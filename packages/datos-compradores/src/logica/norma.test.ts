@@ -38,7 +38,7 @@ describe('parámetros y cierre de la norma', () => {
       cierreVentas: 'un día hábil antes del sorteo',
       actualizacionJugador: '12 meses',
       derechosExplotacion: '14 %',
-      premioMinimo: '40 %',
+      premioMinimo: '30 %',
       retencionIdentidad: '6 meses',
     });
     expect(textoCierreVentas({ regla: 'horas_antes', horasAntes: 1 })).toBe('1 hora antes del sorteo');

@@ -2,7 +2,7 @@ import { mockRouter, reiniciar } from "./simulaciones";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import C19Rifador from "@/pantallas/f3/C19Rifador";
 import C20Preguntas from "@/pantallas/f3/C20Preguntas";
-import C21Editar from "@/pantallas/f3/C21Editar";
+import C21Editar, { validarAlias } from "@/pantallas/f3/C21Editar";
 import C21MiPerfil from "@/pantallas/f3/C21MiPerfil";
 import C22OtroComprador from "@/pantallas/f3/C22OtroComprador";
 import C23Privacidad from "@/pantallas/f3/C23Privacidad";
@@ -19,12 +19,11 @@ describe("C19 · Perfil del rifador", () => {
         <C19Rifador />
       </ProveedorDePrueba>,
     );
-    expect(await screen.findByText("Motos del Valle S.A.S.")).toBeTruthy();
+    expect(await screen.findAllByText("Motos del Valle S.A.S.")).not.toHaveLength(0);
     expect(screen.getByText("3.400")).toBeTruthy();
-    expect(screen.getByText("Activas · 1")).toBeTruthy();
     expect(screen.getByText("Moto Yamaha MT-03 2027")).toBeTruthy();
     expect(screen.getByText(RESPONSABLE)).toBeTruthy();
-    expect(screen.getByText("Ganó el 0318")).toBeTruthy();
+    expect(screen.getByText("Ganó el 0318 · 30/10/2026")).toBeTruthy();
     await fireEvent.press(screen.getByText("Escribirle"));
     await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/chat/c-motos-del-valle"));
   });
@@ -41,7 +40,7 @@ describe("C19 · Perfil del rifador", () => {
     expect(await screen.findByText("Seguir")).toBeTruthy();
     expect(screen.getByText("3.399")).toBeTruthy();
     await fireEvent.press(screen.getByText("Entregas"));
-    expect(screen.getByText("Entregada el 12/11/2026 · Medellín")).toBeTruthy();
+    expect(screen.getByText(/12\/11\/2026/)).toBeTruthy();
     expect(screen.getByText("Mostramos el número ganador, no el nombre de quien ganó.")).toBeTruthy();
   });
 });
@@ -57,8 +56,8 @@ describe("C20 · Preguntas", () => {
     );
     expect(await screen.findByText("¿Qué día es el sorteo y con qué lotería?")).toBeTruthy();
     expect(screen.getByText("18 preguntas")).toBeTruthy();
-    expect(screen.getByText("Respuesta automática")).toBeTruthy();
-    expect(screen.getByText("Rifador")).toBeTruthy();
+    expect(screen.getAllByText("Automática").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Motos del Valle S.A.S.").length).toBeGreaterThan(0);
     expect(screen.getByText("Sin respuesta todavía")).toBeTruthy();
     expect(screen.getByText("Ocultamos esta pregunta porque incumplía las reglas.")).toBeTruthy();
     expect(screen.queryByText(RESPONSABLE)).toBeNull();
@@ -71,11 +70,12 @@ describe("C20 · Preguntas", () => {
       </ProveedorDePrueba>,
     );
     await screen.findByText("18 preguntas");
-    await fireEvent.press(screen.getByText("Preguntar"));
-    const campo = screen.getByLabelText("Pregunta");
+    await fireEvent.press(screen.getByText("Hacer una pregunta"));
+    const campo = screen.getByLabelText("Tu pregunta");
     await fireEvent.changeText(campo, "Llámame al 300 123 4567 por favor");
     expect(screen.getByText("Quita el teléfono, correo o enlace para publicar. Aquí no se comparten datos de contacto ni de pago.")).toBeTruthy();
     await fireEvent.changeText(campo, "¿La moto trae garantía de fábrica?");
+    expect(screen.queryByText(/^Quita el teléfono/)).toBeNull();
     expect(screen.getByText("34/280")).toBeTruthy();
     const botones = screen.getAllByText("Preguntar");
     await fireEvent.press(botones[botones.length - 1]!);
@@ -97,11 +97,27 @@ describe("C21 · Mi perfil", () => {
     expect(screen.getByText("Tu nombre y tus datos de contacto no se muestran en tu perfil.")).toBeTruthy();
     expect(screen.getByText("Motos")).toBeTruthy();
     expect(screen.getByText("Nevera Samsung 400 L")).toBeTruthy();
-    expect(screen.getByText("Visible en tu perfil")).toBeTruthy();
+    expect(screen.getByText("Boleto 0058 · Visible en tu perfil")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Editar" }));
     expect(mockRouter.push).toHaveBeenCalledWith("/perfil/editar");
     await fireEvent.press(screen.getByText("Ver cómo te ven"));
     expect(screen.getByText("Así te ven otros compradores")).toBeTruthy();
+  });
+
+  it.each([
+    ["sale", true],
+    ["no sale", false],
+  ])("la ciudad %s en la vista pública según la privacidad", async (_, mostrar) => {
+    const repo = crearRepoPrueba();
+    await repo.guardarPrivacidad({ ...(await repo.privacidad()), mostrarCiudad: mostrar });
+    await render(
+      <ProveedorDePrueba repositorio={repo}>
+        <C21MiPerfil />
+      </ProveedorDePrueba>,
+    );
+    await fireEvent.press(await screen.findByText("Ver cómo te ven"));
+    expect(screen.getByText("Así te ven otros compradores")).toBeTruthy();
+    expect(screen.queryAllByText("Medellín")).toHaveLength(mostrar ? 1 : 0);
   });
 
   it("Editar valida el alias y pide confirmar antes de descartar", async () => {
@@ -116,8 +132,9 @@ describe("C21 · Mi perfil", () => {
     expect(await screen.findByText("Ese alias ya existe. Prueba con otro.")).toBeTruthy();
     await fireEvent.changeText(alias, "l!");
     await fireEvent.press(screen.getByText("Guardar"));
-    expect(await screen.findByText("Usa entre 3 y 20 caracteres: letras, números, punto o guion bajo.")).toBeTruthy();
-    await fireEvent.press(screen.getByText("Cancelar"));
+    expect(await screen.findByText("Usa entre 3 y 20 caracteres: letras, números, espacios, punto o guion.")).toBeTruthy();
+    expect(validarAlias("Valeria Peñalosa", "")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Cerrar"));
     expect(screen.getByText("¿Descartar los cambios?")).toBeTruthy();
   });
 });
@@ -132,8 +149,9 @@ describe("C22 · Perfil de otro comprador", () => {
         <C22OtroComprador />
       </ProveedorDePrueba>,
     );
-    expect(await screen.findByText("andres.m eligió mostrar solo su alias, su foto y sus intereses.")).toBeTruthy();
+    expect(await screen.findByText(/^andres\.m eligió mostrar solo su alias, .*sus intereses/)).toBeTruthy();
     expect(screen.getByText("Viajes")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Más opciones"));
     await fireEvent.press(screen.getByText("Bloquear"));
     expect(screen.getByText("¿Bloquear a andres.m?")).toBeTruthy();
     const botones = screen.getAllByText("Bloquear");

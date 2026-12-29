@@ -1,261 +1,259 @@
 'use client';
 
 /**
- * R14 · «Comparte tu rifa»: miniaturas de las piezas (tarjeta del tablero) y panel lateral con la
- * vista previa de la historia, la publicación y el mensaje de texto (rweb/f6.md, mesa «Compartir»).
- * En escritorio no hay hoja nativa de compartir: el panel descarga o copia.
+ * R14 · Pestaña «Compartir»: el enlace, las piezas listas (historia, publicación, mensaje y código QR) y la vista previa.
+ * Las imágenes se arman en el navegador (`pieza-imagen.ts`). El nivel de garantías y la línea responsable son fijos.
  */
-import { useState, type CSSProperties } from 'react';
-import { cifrasEnPalabras, formatearCantidad, formatearFecha, formatearPesos, loteria, textoAyudaSorteo, type Rifa, type Rifador, type TamanoRifa } from '@clover/datos-rifadores';
-import { PanelDerecho } from '@/locales/dialogo';
-import { Icono } from '@/locales/icono';
-import { InsigniaVerificado } from '@clover/ui-web';
+import { useRef, useState, type ReactNode } from 'react';
+import { cifrasEnPalabras, cifrasGanadoras, formatearFecha, formatearPesos, loteria, type Rifa, type Rifador, type TamanoRifa } from '@clover/datos-rifadores';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import { Boton, FotoPremio, InsigniaVerificado, QrMarcador, TEXTO_NIVEL } from '@clover/ui-web';
+import { BarraAccion, dibujoCategoria } from '@/locales/kit';
+import { copiarTexto } from './comunes';
+import { bajarArchivo, FilaPanel, ListaPanel } from './panel-piezas';
+import { imagenPieza, imagenQr } from './pieza-imagen';
 
-export type Pieza = 'historia' | 'publicacion' | 'mensaje';
+export type Pieza = 'historia' | 'publicacion' | 'mensaje' | 'qr';
 
-const RESPONSABLE = 'Juega con responsabilidad · +18 · Aplican condiciones';
+export const RESPONSABLE = 'Juega con responsabilidad · +18 · Aplican condiciones';
 
-/** «Motos del Valle S.A.S.» → «Motos del Valle» (para el mensaje de texto). */
-function nombreCorto(nombre: string): string {
-  return nombre.replace(/\s+S\.A\.S\.?$/i, '').trim();
+const PIEZAS: { clave: Pieza; icono: NombreIcono; nombre: string; corto: string; apoyo: string; texto: string; medida?: string; compartir: string; archivo?: string }[] = [
+  { clave: 'historia', icono: 'celular', nombre: 'Historia', corto: 'Historia', apoyo: 'Vertical', texto: 'Para Instagram, Facebook y estados de WhatsApp.', medida: '1080 × 1920', compartir: 'Compartir la historia', archivo: 'historia' },
+  { clave: 'publicacion', icono: 'imagen', nombre: 'Publicación', corto: 'Publicación', apoyo: 'Cuadro 4 a 5', texto: 'Para el muro de Instagram y Facebook.', medida: '1080 × 1350', compartir: 'Compartir la publicación', archivo: 'publicacion' },
+  { clave: 'mensaje', icono: 'mensajes', nombre: 'Mensaje', corto: 'Mensaje', apoyo: 'Texto con tu enlace', texto: 'Listo para pegar en WhatsApp o en un correo.', compartir: 'Compartir el mensaje' },
+  { clave: 'qr', icono: 'qr', nombre: 'Código QR', corto: 'QR', apoyo: 'Para imprimir', texto: 'Imprímelo o ponlo en tu vitrina.', compartir: 'Compartir el código', archivo: 'codigo-qr' },
+];
+
+/** «una Moto…»; si no se sabe el género del premio, dos puntos. */
+function premioEnFrase(rifa: Rifa): string {
+  return /^(moto|bicicleta|casa|consola|camioneta|nevera|finca)\b/i.test(rifa.titulo) ? ` una ${rifa.titulo}` : `: ${rifa.titulo}`;
 }
 
-/** Texto exacto del mensaje (rifa/f6.md, R14 · «Mensaje de texto»), armado con los datos de la rifa. */
-export function mensajeDeTexto(rifa: Rifa, rifador: Rifador): string {
-  return (
-    `En ${nombreCorto(rifador.nombre)} rifamos una ${rifa.titulo}. ${formatearCantidad(rifa.boletos)} boletos a ${formatearPesos(rifa.precio)}. ` +
-    `Sorteo el ${formatearFecha(rifa.fechaSorteo)} a las ${rifa.horaSorteo} con la ${loteria(rifa.loteria).nombre}. ` +
-    `Rifa autorizada: ${rifa.autorizacion ?? ''}. Compra tu boleto aquí: ${rifa.enlace} · ${RESPONSABLE}`
-  );
+function conQueSortea(rifa: Rifa): string {
+  return rifa.tipoSorteo === 'aleatorio' ? 'número al azar en vivo' : loteria(rifa.loteria).nombre;
 }
 
-/** Campo de enlace de solo lectura con «Copiar». */
-export function CampoEnlace({ enlace, alCopiar }: { enlace: string; alCopiar: () => void }) {
-  return (
-    <div className="w6-enlace">
-      <span aria-label={`Enlace de la rifa: ${enlace}`}>{enlace}</span>
-      <button className="cl-btn cl-btn--texto" type="button" onClick={alCopiar}>
-        Copiar
-      </button>
-    </div>
-  );
+/** Los renglones del mensaje, con el enlace aparte para resaltarlo. */
+export function lineasMensaje(rifa: Rifa): { antes: string[]; enlace: string; legal: string } {
+  return {
+    antes: [
+      `Estoy rifando${premioEnFrase(rifa)}.`,
+      `Boleto: ${formatearPesos(rifa.precio)}`,
+      `Sorteo: ${formatearFecha(rifa.fechaSorteo)}, ${conQueSortea(rifa)}`,
+      rifa.autorizacion ? `Rifa autorizada: ${rifa.autorizacion}.` : 'Rifa verificada por Clover: rifador y premio revisados.',
+    ],
+    enlace: rifa.enlace,
+    legal: RESPONSABLE,
+  };
 }
 
-/** Botón de texto «Descargar el código QR de la rifa» (descarga el marcador del QR). */
-export function DescargarQr({ estilo }: { estilo?: CSSProperties }) {
-  return (
-    <a className="cl-btn cl-btn--texto" href="/marca/qr-marcador.svg" download="codigo-qr-de-la-rifa.svg" style={{ alignSelf: 'flex-start', marginLeft: -12, ...estilo }}>
-      <Icono nombre="qr" tamano={20} />
-      Descargar el código QR de la rifa
-    </a>
-  );
+export function mensajeDeTexto(rifa: Rifa): string {
+  const m = lineasMensaje(rifa);
+  return [...m.antes, m.enlace, '', m.legal].join('\n');
 }
 
-/** Las tres miniaturas de las piezas. Clic → panel con esa pieza elegida. */
-export function Miniaturas({ alElegir, carrusel }: { alElegir: (p: Pieza) => void; carrusel?: boolean }) {
-  return (
-    <div className={carrusel ? 'w6-m-carrusel' : 'w6-piezas'}>
-      <button className="w6-pieza r6-boton" type="button" aria-label="Historia, 1080 × 1920" onClick={() => alElegir('historia')}>
-        <span className="w6-mini w6-mini--historia" aria-hidden="true">
-          <span className="w6-mini__marca">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/marca/clover_horizontal_negativo_sinfondo.svg" alt="" />
-          </span>
-          <span className="w6-mini__foto">
-            <Icono nombre="premio" tamano={16} />
-          </span>
-          <span className="w6-mini__linea w6-mini__linea--negra" />
-          <span className="w6-mini__linea" style={{ width: '50%' }} />
-          <span className="w6-mini__linea" style={{ width: '70%' }} />
-          <span className="w6-mini__linea" style={{ width: '62%' }} />
-          <span className="w6-mini__chip" />
-          <span className="w6-mini__pie" />
-        </span>
-        <span className="w6-pieza__nombre">
-          Historia<span className="w6-mono">1080 × 1920</span>
-        </span>
-      </button>
-      <button className="w6-pieza r6-boton" type="button" aria-label="Publicación, 1080 × 1350" onClick={() => alElegir('publicacion')}>
-        <span className="w6-mini w6-mini--post" aria-hidden="true">
-          <span className="w6-mini__marca">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/marca/clover_horizontal_negativo_sinfondo.svg" alt="" />
-          </span>
-          <span className="w6-mini__cuerpo">
-            <span className="w6-mini__foto">
-              <Icono nombre="premio" tamano={16} />
-            </span>
-            <span>
-              <span className="w6-mini__linea w6-mini__linea--negra" style={{ width: '100%' }} />
-              <span className="w6-mini__linea" />
-              <span className="w6-mini__linea" style={{ width: '80%' }} />
-              <span className="w6-mini__chip" style={{ width: '100%' }} />
-            </span>
-          </span>
-          <span className="w6-mini__pie" />
-        </span>
-        <span className="w6-pieza__nombre">
-          Publicación<span className="w6-mono">1080 × 1350</span>
-        </span>
-      </button>
-      <button className="w6-pieza r6-boton" type="button" aria-label="Mensaje de texto" onClick={() => alElegir('mensaje')}>
-        <span className="w6-mini w6-mini--msj" aria-hidden="true">
-          <span className="w6-mini__burbuja">
-            <span className="w6-mini__linea" />
-            <span className="w6-mini__linea" style={{ width: '85%' }} />
-            <span className="w6-mini__linea" style={{ width: '90%' }} />
-            <span className="w6-mini__linea" style={{ width: '60%' }} />
-            <span className="w6-mini__linea" style={{ width: '75%' }} />
-          </span>
-        </span>
-        <span className="w6-pieza__nombre">Mensaje de texto</span>
-      </button>
-    </div>
-  );
-}
-
-/** Contenido común de la historia y la publicación. */
-/** «Ganan las últimas tres cifras del premio mayor.» según la regla del tamaño de la rifa. */
-function comoGana(rifa: Rifa, tamano: TamanoRifa): string {
+/** «Ganan las últimas tres cifras del premio mayor.» */
+function reglaCorta(rifa: Rifa, tamano: TamanoRifa): string {
+  if (rifa.tipoSorteo === 'aleatorio') return `Ganan las últimas ${cifrasEnPalabras(cifrasGanadoras(tamano))} cifras del número al azar.`;
   const r = tamano.regla;
-  if (r.tipo === 'ultimas-cifras') return `Ganan las últimas ${cifrasEnPalabras(r.cifras)} cifras del premio mayor.`;
-  return textoAyudaSorteo(tamano, rifa.loteria, formatearFecha(rifa.fechaSorteo));
+  if (r.tipo === 'ultimas-cifras') return `Ganan las ${r.cifras >= tamano.cifras ? '' : 'últimas '}${cifrasEnPalabras(r.cifras)} cifras del premio mayor.`;
+  const serie = r.cifrasSerie === 1 ? 'la última cifra de la serie' : `las últimas ${cifrasEnPalabras(r.cifrasSerie)} cifras de la serie`;
+  return `Gana el número que forman ${serie} y las ${cifrasEnPalabras(r.cifrasNumero)} cifras del premio mayor.`;
 }
 
-function Pieza({ rifa, rifador, tamano, formato }: { rifa: Rifa; rifador: Rifador; tamano: TamanoRifa; formato: 'historia' | 'publicacion' }) {
-  const lot = loteria(rifa.loteria).nombre;
-  const datos = (
-    <>
-      <p className="w6-historia__nombre">{rifa.titulo}</p>
-      <p className="w6-historia__premio">Premio avaluado en {formatearPesos(rifa.premio.valor)}</p>
-      <dl className="w6-historia__datos">
-        <dt>BOLETO</dt>
-        <dd>{formatearPesos(rifa.precio)}</dd>
-        <dt>BOLETOS</dt>
-        <dd>{formatearCantidad(rifa.boletos)}</dd>
-        <dt>SORTEO</dt>
-        <dd>
-          {formatearFecha(rifa.fechaSorteo)} · {rifa.horaSorteo}
-        </dd>
-      </dl>
-      <p className="w6-historia__texto">
-        {lot} · {comoGana(rifa, tamano)}
-      </p>
-      <span className="w6-historia__sello">
-        {rifador.verificado ? <InsigniaVerificado tamano={16} decorativo /> : <Icono nombre="autorizacion" tamano={16} />}
-        {rifador.verificado ? 'Rifador verificado · ' : ''}Autorizada · {rifa.autorizacion}
-      </span>
-      <p className="w6-historia__texto" style={{ color: '#000' }}>
-        Rifa de {rifador.nombre}
-      </p>
-    </>
-  );
-  const compra = (
-    <div className="w6-historia__compra">
-      <div>
-        <span className="w6-historia__chip">Compra tu boleto en Clover</span>
-        <p className="w6-historia__url">{rifa.enlace}</p>
-      </div>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/marca/qr-marcador.svg" alt="Código QR de la rifa (marcador)" />
-    </div>
-  );
-  const foto = (
-    <div className="w6-historia__foto">
-      <Icono nombre="premio" tamano={48} />
-    </div>
-  );
+/** Enlace de la rifa con «Copiar». */
+export function EnlaceRifa({ enlace, alAvisar }: { enlace: string; alAvisar: (texto: string) => void }) {
+  const [copiado, setCopiado] = useState(false);
+  const copiar = async () => {
+    const pudo = await copiarTexto(enlace);
+    setCopiado(pudo);
+    alAvisar(pudo ? 'Enlace copiado' : 'No pudimos copiar. Mantén presionado el enlace para copiarlo.');
+  };
   return (
-    <div className={formato === 'historia' ? 'w6-historia-caja' : 'w6-historia-caja r6-publicacion-caja'}>
-      <div className={formato === 'historia' ? 'w6-historia' : 'w6-historia r6-publicacion'}>
-        <div className="w6-historia__marca">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/marca/clover_horizontal_negativo_sinfondo.svg" alt="Clover" />
-        </div>
-        {formato === 'historia' ? (
-          <div className="w6-historia__cuerpo">
-            {foto}
-            {datos}
-            {compra}
-          </div>
-        ) : (
-          <div className="w6-historia__cuerpo r6-publicacion__cuerpo">
-            {foto}
-            <div className="r6-publicacion__datos">{datos}</div>
-            <div className="r6-publicacion__compra">{compra}</div>
-          </div>
-        )}
-        <p className="w6-historia__legal">{RESPONSABLE}</p>
-      </div>
+    <div className="rw-p-enlace">
+      <span aria-label={`Enlace de la rifa: ${enlace}`}>{enlace}</span>
+      <Boton compacto onClick={() => void copiar()}>
+        {copiado ? 'Copiado' : 'Copiar'}
+      </Boton>
     </div>
   );
 }
 
-const NOMBRES: Record<Pieza, string> = { historia: 'Historia', publicacion: 'Publicación', mensaje: 'Mensaje de texto' };
-
-/** Panel lateral «Comparte tu rifa». */
-export function PanelCompartir({
-  rifa,
-  rifador,
-  tamano,
-  inicial,
-  alCerrar,
-  alCopiarEnlace,
-  alCopiarMensaje,
-}: {
-  rifa: Rifa;
-  rifador: Rifador;
-  tamano: TamanoRifa;
-  inicial: Pieza;
-  alCerrar: () => void;
-  alCopiarEnlace: () => void;
-  alCopiarMensaje: (texto: string) => void;
-}) {
-  const [pieza, setPieza] = useState<Pieza>(inicial);
-  const mensaje = mensajeDeTexto(rifa, rifador);
-  return (
-    <PanelDerecho etiqueta="Comparte tu rifa" alCerrar={alCerrar} className="w6-panel r6-panel">
-      <div className="w6-panel__cabeza">
-        <h2 className="w6-h3 r6-foco-titulo" tabIndex={-1} data-foco-inicial>
-          Comparte tu rifa
-        </h2>
-        <button className="cl-btn-icono" type="button" aria-label="Cerrar" onClick={alCerrar}>
-          <Icono nombre="cerrar" />
-        </button>
+function VistaPieza({ pieza, rifa, rifador, tamano }: { pieza: Pieza; rifa: Rifa; rifador: Rifador; tamano: TamanoRifa }) {
+  if (pieza === 'mensaje') {
+    const m = lineasMensaje(rifa);
+    return (
+      <div className="rw-p-mensaje">
+        {m.antes.map((l) => (
+          <p key={l}>{l}</p>
+        ))}
+        <p>
+          <b>{m.enlace}</b>
+        </p>
+        <p className="rw-p-mensaje__legal">{m.legal}</p>
       </div>
-      <div className="w6-panel__cuerpo r6-panel__cuerpo">
-        <div className="cl-segmentado" role="tablist" aria-label="Pieza para compartir">
-          {(Object.keys(NOMBRES) as Pieza[]).map((p) => (
-            <button key={p} role="tab" type="button" aria-selected={pieza === p} onClick={() => setPieza(p)}>
-              {NOMBRES[p]}
+    );
+  }
+  if (pieza === 'qr')
+    return (
+      <div className="rw-p-qr">
+        <span className="rw-p-qr__marco">
+          <QrMarcador etiqueta={`Código QR de ${rifa.titulo}`} />
+        </span>
+        <h4>{rifa.titulo}</h4>
+        <p>{rifa.enlace}</p>
+        <p className="rw-p-qr__legal">{RESPONSABLE}</p>
+      </div>
+    );
+  const categoria = dibujoCategoria(rifa.premio.categoria);
+  return (
+    <div className={`rw-p-pieza rw-p-pieza--${pieza}`} role="img" aria-label={`${pieza === 'historia' ? 'Historia' : 'Publicación'} de ${rifa.titulo}: ${formatearPesos(rifa.precio)} el boleto, sortea el ${formatearFecha(rifa.fechaSorteo)}, ${conQueSortea(rifa)}. ${RESPONSABLE}`}>
+      <FotoPremio {...(categoria ? { categoria } : {})} className="rw-p-pieza__foto" />
+      <div className="rw-p-pieza__datos">
+        <b className="rw-p-pieza__titulo">{rifa.titulo}</b>
+        <b className="rw-p-pieza__precio">{formatearPesos(rifa.precio)} el boleto</b>
+        <span className="rw-p-pieza__linea">
+          Sortea el {formatearFecha(rifa.fechaSorteo)}
+          <span className="rw-solo-celular"> · {rifa.horaSorteo}</span>
+        </span>
+        {pieza === 'historia' ? (
+          <span className="rw-p-pieza__linea rw-solo-celular">
+            {conQueSortea(rifa).replace(/^n/, 'N')}. {reglaCorta(rifa, tamano)}
+          </span>
+        ) : null}
+        <span className="rw-p-pieza__pie">
+          <span className="rw-p-pieza__linea rw-solo-celular">Rifa de {rifador.nombre}</span>
+          <span className="rw-p-pieza__nivel">
+            <InsigniaVerificado tamano={16} tono="pino" decorativo />
+            {rifa.autorizacion ? `${TEXTO_NIVEL.cinco} · ${rifa.autorizacion}` : TEXTO_NIVEL.verificada}
+          </span>
+          <span className="rw-p-pieza__legal">{RESPONSABLE}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** Comparte con la hoja del sistema. `false` si el navegador no la tiene; cancelar cuenta como hecho. */
+async function hojaDelSistema(datos: ShareData): Promise<boolean> {
+  if (typeof navigator.share !== 'function' || (datos.files && !navigator.canShare?.(datos))) return false;
+  try {
+    await navigator.share(datos);
+    return true;
+  } catch (e) {
+    return e instanceof DOMException && e.name === 'AbortError';
+  }
+}
+
+export function PestanaCompartir({ rifa, rifador, tamano, piezaInicial = 'historia', alAvisar, aviso }: { rifa: Rifa; rifador: Rifador; tamano: TamanoRifa; piezaInicial?: Pieza; alAvisar: (texto: string) => void; aviso?: ReactNode }) {
+  const [pieza, setPieza] = useState<Pieza>(piezaInicial);
+  const [haciendo, setHaciendo] = useState<'compartir' | 'descargar' | null>(null);
+  const vista = useRef<HTMLDivElement>(null);
+  const p = PIEZAS.find((x) => x.clave === pieza) as (typeof PIEZAS)[number];
+  const mensaje = mensajeDeTexto(rifa);
+
+  const crear = async (): Promise<File> => {
+    const caja = vista.current as HTMLElement;
+    const blob =
+      pieza === 'qr'
+        ? await imagenQr(caja)
+        : await imagenPieza(
+            pieza as 'historia' | 'publicacion',
+            {
+              titulo: rifa.titulo,
+              precio: `${formatearPesos(rifa.precio)} el boleto`,
+              lineas: [`Sortea el ${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}`, conQueSortea(rifa).replace(/^n/, 'N'), rifa.enlace],
+              nivel: rifa.autorizacion ? `${TEXTO_NIVEL.cinco} · ${rifa.autorizacion}` : TEXTO_NIVEL.verificada,
+              legal: RESPONSABLE,
+            },
+            caja,
+          );
+    return new File([blob], `${p.archivo}-${rifa.id}.png`, { type: 'image/png' });
+  };
+
+  const compartir = async () => {
+    setHaciendo('compartir');
+    try {
+      if (pieza === 'mensaje') {
+        if (await hojaDelSistema({ title: rifa.titulo, text: mensaje })) return;
+        alAvisar((await copiarTexto(mensaje)) ? 'Mensaje copiado' : 'No pudimos copiar el mensaje');
+        return;
+      }
+      const archivo = await crear();
+      if (await hojaDelSistema({ title: rifa.titulo, text: mensaje, files: [archivo] })) return;
+      const bajo = bajarArchivo(archivo.name, archivo);
+      const copio = await copiarTexto(mensaje);
+      alAvisar(bajo ? (copio ? 'Imagen descargada y mensaje copiado' : 'Imagen descargada') : 'No pudimos crear la imagen. Intenta de nuevo.');
+    } catch {
+      alAvisar('No pudimos crear la imagen. Intenta de nuevo.');
+    } finally {
+      setHaciendo(null);
+    }
+  };
+
+  const descargar = async () => {
+    if (pieza === 'mensaje') {
+      alAvisar((await copiarTexto(mensaje)) ? 'Mensaje copiado' : 'No pudimos copiar el mensaje');
+      return;
+    }
+    setHaciendo('descargar');
+    try {
+      const archivo = await crear();
+      alAvisar(bajarArchivo(archivo.name, archivo) ? (pieza === 'qr' ? 'Código descargado' : 'Imagen descargada') : 'No pudimos descargar la imagen');
+    } catch {
+      alAvisar('No pudimos crear la imagen. Intenta de nuevo.');
+    } finally {
+      setHaciendo(null);
+    }
+  };
+
+  const principal = (
+    <Boton variante="compra" icono="compartir" cargando={haciendo === 'compartir'} onClick={() => void compartir()}>
+      {p.compartir}
+    </Boton>
+  );
+
+  return (
+    <div className="rw-p-compartir">
+      {aviso}
+      <h2 className="cl-solo-lector">Compartir la rifa</h2>
+      <div className="rw-p-compartir__lista">
+        <h3>Enlace de tu rifa</h3>
+        <EnlaceRifa enlace={rifa.enlace} alAvisar={alAvisar} />
+        <h3 className="rw-solo-escritorio">Piezas listas</h3>
+        <ListaPanel etiqueta="Piezas listas" className="rw-solo-escritorio">
+          {PIEZAS.map((x) => (
+            <FilaPanel key={x.clave} icono={x.icono} titulo={x.nombre} apoyo={x.apoyo} elegida={x.clave === pieza} alElegir={() => setPieza(x.clave)} />
+          ))}
+        </ListaPanel>
+        <p className="rw-p-compartir__nota rw-solo-escritorio">La línea de juego responsable no se puede quitar.</p>
+      </div>
+      <section className="rw-p-compartir__pieza" aria-label={p.nombre}>
+        <div className="rw-p-chips rw-solo-celular" role="group" aria-label="Pieza">
+          {PIEZAS.map((x) => (
+            <button key={x.clave} type="button" className="cl-chip" aria-pressed={x.clave === pieza} onClick={() => setPieza(x.clave)}>
+              {x.corto}
             </button>
           ))}
         </div>
-        {pieza === 'mensaje' ? (
-          <div className="r6-mensaje" role="tabpanel" aria-label="Mensaje de texto">
-            <p>{mensaje}</p>
-          </div>
-        ) : (
-          <div className="w6-vista" role="tabpanel" aria-label={pieza === 'historia' ? 'Vista previa de la historia, 1080 × 1920' : 'Vista previa de la publicación, 1080 × 1350'}>
-            <Pieza rifa={rifa} rifador={rifador} tamano={tamano} formato={pieza} />
-          </div>
-        )}
-        <CampoEnlace enlace={rifa.enlace} alCopiar={alCopiarEnlace} />
-        <DescargarQr estilo={{ margin: '-8px 0 0 -12px' }} />
+        <h3 className="rw-solo-escritorio">{p.nombre}</h3>
+        <p className="rw-p-compartir__para rw-solo-escritorio">
+          {p.texto} {p.medida ? `${p.medida}.` : null}
+        </p>
+        <div ref={vista} className="rw-p-compartir__vista">
+          <VistaPieza pieza={pieza} rifa={rifa} rifador={rifador} tamano={tamano} />
+        </div>
+        <p className="rw-p-compartir__nota rw-solo-celular">{p.medida ? `Sale en ${p.medida}. ` : ''}La línea de juego responsable no se puede quitar.</p>
+        <div className="rw-p-compartir__botones">
+          <span className="rw-solo-escritorio">{principal}</span>
+          <Boton variante="secundario" cargando={haciendo === 'descargar'} onClick={() => void descargar()}>
+            {pieza === 'mensaje' ? 'Copiar el texto' : 'Descargar'}
+          </Boton>
+        </div>
+      </section>
+      <div className="rw-p-solo-barra">
+        <BarraAccion accion={principal} />
       </div>
-      <div className="w6-panel__pie">
-        {pieza === 'mensaje' ? (
-          <button className="cl-btn" type="button" onClick={() => alCopiarMensaje(mensaje)}>
-            <Icono nombre="copiar" tamano={20} />
-            Copiar el mensaje
-          </button>
-        ) : (
-          <button className="cl-btn" type="button">
-            <Icono nombre="descargar" tamano={20} />
-            Descargar
-          </button>
-        )}
-      </div>
-    </PanelDerecho>
+    </div>
   );
 }

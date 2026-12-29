@@ -26,13 +26,13 @@ afterEach(cleanup);
 describe("menú lateral contraíble", () => {
   it("el botón es un botón con nombre y aria-expanded, y alterna el estado", () => {
     render(<MenuLateral persona={andrea} pendientes={pendientes} salir={salir} preferencia="abierto" />);
-    const boton = screen.getByRole("button", { name: "Cerrar menú" });
+    const boton = screen.getByRole("button", { name: "Contraer menú" });
     expect(boton.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(boton);
     const abrir = screen.getByRole("button", { name: "Abrir menú" });
     expect(abrir.getAttribute("aria-expanded")).toBe("false");
     expect(document.cookie).toContain("clover_panel_menu=contraido");
-    expect(screen.getByRole("navigation", { name: "Panel" }).className).toContain("px-menu--contraido");
+    expect(screen.getByRole("navigation", { name: "Panel" }).className).toContain("is-contraido");
   });
 
   it("contraído conserva el nombre accesible de cada enlace y los contadores", () => {

@@ -1,168 +1,83 @@
 'use client';
 
-/** Diálogos del chat: reportar, bloquear, confirmar y antes/después (hojas de la app → diálogo centrado). */
-import { useState, type ReactNode } from 'react';
-import { Dialogo } from '@/locales/dialogo';
-import { Icono } from '@/locales/icono';
+/** Reportar y bloquear a una persona, y comparar un texto antes y después. */
+import { useState } from 'react';
+import { AreaTexto, Boton, Campo, Icono } from '@clover/ui-web';
+import { sinCortar } from '@/locales/f5/comun';
+import { Dialogo } from '@/locales/kit';
+import { Confirmar, Radios, useEstable } from './comun';
 
-export const MOTIVOS_REPORTE = [
-  'Pide o envía pagos por fuera de Clover',
-  'Comparte datos de contacto',
-  'Lenguaje ofensivo o acoso',
-  'Se hace pasar por otra persona',
-  'Otro motivo',
-] as const;
+export const MOTIVOS_REPORTE = ['Me pide pagar o cobrar por fuera', 'Me ofende o me amenaza', 'Se hace pasar por otra persona', 'Es menor de edad', 'Otra cosa'] as const;
 
-export function DialogoReportar({ alias, alEnviar, alCerrar, alBloquear }: { alias: string; alEnviar: (motivo: string) => Promise<void>; alCerrar: () => void; alBloquear: () => void }) {
+/** Al enviarlo llama a `alListo`: la conversación muestra que lo recibimos. */
+export function DialogoReportar({ alias, grupo, pregunta, alEnviar, alCerrar, alListo }: { alias: string; grupo?: boolean; pregunta?: boolean; alEnviar: (motivo: string) => Promise<void>; alCerrar: () => void; alListo: () => void }) {
   const [motivo, setMotivo] = useState<string>(MOTIVOS_REPORTE[0]);
   const [detalles, setDetalles] = useState('');
-  const [paso, setPaso] = useState<'form' | 'enviando' | 'listo' | 'error'>('form');
-
-  if (paso === 'listo') {
-    return (
-      <Dialogo etiqueta="Recibimos tu reporte" alCerrar={alCerrar}>
-        <span className="cl-icono-caja">
-          <Icono nombre="check-circulo" />
-        </span>
-        <h2 className="cl-h3">Recibimos tu reporte</h2>
-        <p className="w7-gris">Te avisamos en Mensajes cuando lo revisemos. Si quieres, también puedes bloquear a {alias}.</p>
-        <div className="w-dialogo__botones">
-          <button className="cl-btn cl-btn--secundario" type="button" onClick={alBloquear}>
-            Bloquear a {alias}
-          </button>
-          <button className="cl-btn" type="button" onClick={alCerrar} data-foco-inicial>
-            Listo
-          </button>
-        </div>
-      </Dialogo>
-    );
-  }
-
+  const [paso, setPaso] = useState<'form' | 'enviando' | 'error'>('form');
+  const cerrar = useEstable(alCerrar);
+  const enviar = async () => {
+    setPaso('enviando');
+    try {
+      await alEnviar(detalles.trim() ? `${motivo}: ${detalles.trim()}` : motivo);
+      alListo();
+    } catch {
+      setPaso('error');
+    }
+  };
   return (
-    <Dialogo etiqueta={`Reportar a ${alias}`} alCerrar={alCerrar}>
-      <h2 className="cl-h3">Reportar a {alias}</h2>
-      <p className="w7-gris">Cuéntanos qué pasó. El equipo de Clover revisa la conversación; {alias} no sabrá quién la reportó.</p>
-      <div className="w7-radios" role="radiogroup" aria-label="Motivo del reporte">
-        {MOTIVOS_REPORTE.map((m) => (
-          <label key={m} className="cl-casilla w7-radio">
-            <input type="radio" name="motivo" checked={motivo === m} onChange={() => setMotivo(m)} />
-            <span className="cl-casilla__texto">{m}</span>
-          </label>
-        ))}
-      </div>
-      <label className="cl-campo">
-        <span className="cl-campo__etiqueta">Detalles (opcional)</span>
-        <span className="cl-entrada w7-area">
-          <textarea style={{ height: 72 }} placeholder="Escribe lo que pasó" value={detalles} onChange={(e) => setDetalles(e.target.value)} />
-        </span>
-      </label>
-      <p className="w7-fila w7-pie" style={{ alignItems: 'flex-start' }}>
-        <Icono nombre="documento" tamano={16} />
-        <span>Adjuntamos los últimos 20 mensajes, incluido lo que ocultamos, para que el equipo pueda revisarlo.</span>
+    <Dialogo
+      abierto
+      alCerrar={cerrar}
+      titulo={`¿Qué pasó ${grupo ? 'en' : 'con'} ${alias}?`}
+      pie={
+        <Boton cargando={paso === 'enviando'} onClick={enviar}>
+          Enviar el reporte
+        </Boton>
+      }
+    >
+      <Radios etiqueta="Motivo del reporte" valor={motivo} alCambiar={setMotivo} opciones={MOTIVOS_REPORTE.map((m) => ({ valor: m, texto: m }))} />
+      <Campo etiqueta="Detalles" opcional className="rw-m-detalles">
+        <AreaTexto valor={detalles} alCambiar={setDetalles} filas={2} maxLength={500} placeholder="Escribe lo que pasó" />
+      </Campo>
+      <p className="rw-m-apoyo">
+        {pregunta ? 'Clover recibe esta pregunta.' : 'Clover recibe los últimos 20 mensajes, con lo que ocultamos.'} {grupo ? 'El grupo' : alias} no se entera.
       </p>
       {paso === 'error' ? (
-        <p className="w7-fila w7-pie" role="alert">
-          <Icono nombre="alerta" tamano={16} />
-          No se envió. Haz clic para reintentar.
+        <p className="rw-m-fallo" role="alert">
+          <Icono nombre="alerta" tamano={20} />
+          No pudimos enviar tu reporte. Inténtalo de nuevo.
         </p>
       ) : null}
-      <div className="w-dialogo__botones">
-        <button className="cl-btn cl-btn--secundario" type="button" onClick={alCerrar}>
-          Cancelar
-        </button>
-        <button
-          className="cl-btn"
-          type="button"
-          disabled={!motivo || paso === 'enviando'}
-          onClick={async () => {
-            setPaso('enviando');
-            try {
-              await alEnviar(detalles.trim() ? `${motivo}: ${detalles.trim()}` : motivo);
-              setPaso('listo');
-            } catch {
-              setPaso('error');
-            }
-          }}
-        >
-          Enviar el reporte
-        </button>
-      </div>
     </Dialogo>
   );
 }
 
-export function DialogoBloquear({ alias, alBloquear, alCerrar }: { alias: string; alBloquear: () => void; alCerrar: () => void }) {
+export function DialogoBloquear({ alias, alBloquear, alCerrar, ocupado }: { alias: string; alBloquear: () => void; alCerrar: () => void; ocupado?: boolean }) {
   return (
-    <Dialogo etiqueta={`¿Bloquear a ${alias}?`} alCerrar={alCerrar}>
-      <h2 className="cl-h3">¿Bloquear a {alias}?</h2>
-      <p>No podrá escribirte ni ver tus respuestas en este chat. Sus boletos siguen vigentes y participa en el sorteo igual.</p>
-      <div className="w-dialogo__botones">
-        <button className="cl-btn cl-btn--secundario" type="button" onClick={alCerrar}>
-          Cancelar
-        </button>
-        <button className="cl-btn" type="button" onClick={alBloquear}>
-          Bloquear
-        </button>
-      </div>
-    </Dialogo>
+    <Confirmar
+      titulo={`¿Bloquear a ${alias}?`}
+      texto="No podrá escribirte. Sus boletos siguen vigentes y participa en el sorteo igual."
+      si="Bloquear"
+      peligro
+      {...(ocupado ? { ocupado } : {})}
+      alSi={alBloquear}
+      alNo={alCerrar}
+    />
   );
 }
 
-/** Confirmación con título, texto, contenido y dos botones (secundario a la izquierda). */
-export function DialogoConfirmar({
-  titulo,
-  texto,
-  children,
-  confirmar,
-  cancelar,
-  alConfirmar,
-  alCerrar,
-  ancho,
-}: {
-  titulo: string;
-  texto?: ReactNode;
-  children?: ReactNode;
-  confirmar: string;
-  cancelar: string;
-  alConfirmar: () => void;
-  alCerrar: () => void;
-  ancho?: number;
-}) {
+/** «Ahora dice» y «Va a decir», en dos bloques. */
+export function AntesDespues({ antes, despues, etiquetas = ['Ahora dice', 'Va a decir'] }: { antes: string; despues: string; etiquetas?: [string, string] }) {
   return (
-    <Dialogo etiqueta={titulo} alCerrar={alCerrar} {...(ancho ? { ancho } : {})}>
-      <h2 className="cl-h3">{titulo}</h2>
-      {texto ? <p>{texto}</p> : null}
-      {children}
-      <div className="w-dialogo__botones">
-        <button className="cl-btn cl-btn--secundario" type="button" onClick={alCerrar}>
-          {cancelar}
-        </button>
-        <button className="cl-btn" type="button" onClick={alConfirmar}>
-          {confirmar}
-        </button>
+    <div className="rw-m-cambio">
+      <div>
+        <b>{etiquetas[0]}</b>
+        <p>{sinCortar(antes)}</p>
       </div>
-    </Dialogo>
-  );
-}
-
-/** Diálogo antes/después (Hoja de confirmación con antes y después de f7). */
-export function DialogoAntesDespues({ titulo, antes, despues, alConfirmar, alCerrar }: { titulo: string; antes: string; despues: string; alConfirmar: () => void; alCerrar: () => void }) {
-  return (
-    <DialogoConfirmar titulo={titulo} confirmar="Sí, cambiar" cancelar="Cancelar" alConfirmar={alConfirmar} alCerrar={alCerrar}>
-      <div className="w7-antes-despues">
-        <div className="w7-antes">
-          <span className="cl-campo__etiqueta" style={{ display: 'block', marginBottom: 4 }}>
-            Antes
-          </span>
-          {antes}
-        </div>
-        <div className="w7-despues">
-          <span className="cl-campo__etiqueta" style={{ display: 'block', marginBottom: 4 }}>
-            Después
-          </span>
-          {despues}
-        </div>
+      <div className="is-nuevo">
+        <b>{etiquetas[1]}</b>
+        <p>{sinCortar(despues)}</p>
       </div>
-    </DialogoConfirmar>
+    </div>
   );
 }

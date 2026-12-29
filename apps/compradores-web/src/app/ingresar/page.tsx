@@ -28,12 +28,11 @@ export default function PaginaIngresar() {
   }, [cargando, comprador, pedido, router, volver]);
 
   return (
-    <Marco activa={null} sinPestanas celular={{ titulo: 'Tu cuenta', atras: () => router.back() }}>
-      <div className="cw-pagina cw-f1-ingresar">
-        <div className="cw-f1-ingresar__tarjeta">
+    <Marco activa={null} pie sinPestanas celular={{ titulo: 'Tu cuenta', atras: () => router.back() }}>
+      <div className="cw-pagina cw-p-ingresar">
+        <div>
           <FormularioIngreso
             pasoInicial={pedido ?? 'contacto'}
-            idFormDatos="ingresar-datos"
             textoFinal="Continuar"
             alTerminar={(existia) => {
               if (existia) {

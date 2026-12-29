@@ -1,77 +1,98 @@
 /**
- * C10 · Detalle de boleto. El boleto nominativo (vertical, pág. 23) con QR y código, su estado,
- * cómo se elige al ganador, la línea de tiempo de la rifa y sus datos. «Verificar» abre C15 con el
- * código puesto. Guardar en fotos (react-native-view-shot + expo-media-library), compartir y copiar.
+ * C10 · Detalle de boleto: los boletos que tienes en la rifa (se deslizan o se eligen por su número), con su QR y su código, cómo va el sorteo, sus datos, cómo sale el ganador y la
+ * historia de la rifa. «Verificar» abre C15 con el código puesto. Guardar en fotos, compartir y copiar van en «···».
  */
-import {
-  type EventoLinea,
-  type Reclamo,
-  fecha,
-  fechaHora,
-  miles,
-  nombreLoteria,
-  numeroBoleto,
-  pesos,
-  porcentaje,
-} from "@clover/datos-compradores";
+import { type BoletoConRifa, type EventoLinea, type Reclamo, esCombo, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, numeroBoleto, pesos, porcentaje, premioRecibido } from "@clover/datos-compradores";
+import { Boleto, type EstadoBoleto, ModalCapa, useReducirMovimiento } from "@clover/ui-movil";
 import * as MediaLibrary from "expo-media-library";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useRef, useState, type ComponentRef } from "react";
-import { Modal, Pressable, Share, View } from "react-native";
+import { FlatList, Share, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { captureRef } from "react-native-view-shot";
-import { useCarga } from "@/datos/repositorio";
+import { useDocumento } from "@/datos/documentos";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import {
   Aviso,
-  Boleto,
   Boton,
   BotonIcono,
   Cabecera,
-  CajaIcono,
+  Datos,
   Desplazable,
+  Dock,
+  Enlace,
   Esqueleto,
   Estado,
-  Etiqueta,
   Fila,
+  Grupo,
   Hoja,
+  LineaResponsable,
   Pantalla,
   Pasos,
-  PieFijo,
   Progreso,
   Qr,
-  SelloGarantias,
   Seccion,
+  SelloGarantias,
+  Tarjeta,
   Texto,
   useAtrasAndroid,
   type PasoVisual,
 } from "@/locales";
 import { PermisoPrevio, abrirAjustesTelefono, usePermiso } from "@/permisos/permisos";
-import { color, esquina, espacio, fuente, margen } from "@/tema";
-import { CeldaNumero, ListaDatos, TextoPartes, copiarTexto, verificadoExtra } from "./comun/componentes";
+import { claro, color, espacio, margen } from "@/tema";
+import { AsiSaleElGanador, autorizacionDe, Enlaces } from "../comun/rifa";
+import { RecordarEnBoleto } from "../compra2026/recordar";
+import { RegalosDeLaRifa } from "../cuenta/regalo-entradas";
+import { copiarTexto, FichaNumero } from "./comun/componentes";
 import { useAhora } from "./comun/estado";
-import { ETIQUETA_BOLETO, comoSeElige, cuentaRegresiva, ganadorDe } from "./comun/texto";
+import { cuentaRegresiva, ganadorDe } from "./comun/texto";
+
+const ESTADO_BOLETO: Record<"en_venta" | "sorteo_pendiente" | "ganador" | "no_ganador", EstadoBoleto> = {
+  en_venta: "vigente",
+  sorteo_pendiente: "por-confirmar",
+  ganador: "ganador",
+  no_ganador: "no-ganador",
+};
+
+/** Con más boletos que estos, el resto de los números se abre con «Ver los N». */
+const NUMEROS_A_LA_VISTA = 12;
 
 export default function C10DetalleBoleto() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { avisar } = useApp();
+  const repo = useRepositorio();
+  const abrirDocumento = useDocumento();
   const ahora = useAhora(1000);
   const carga = useCarga(
     async (r) => {
       const datos = await r.boleto(id);
+      const mios = (await r.boletos().catch((): BoletoConRifa[] => [])).filter((b) => b.rifa.id === datos.rifa.id).map((b) => (b.boleto.id === datos.boleto.id ? datos : b));
+      if (!mios.includes(datos)) mios.push(datos);
+      mios.sort((a, b) => a.boleto.numero.localeCompare(b.boleto.numero));
+      const ganador = mios.find((b) => b.boleto.estado === "ganador");
       const [linea, comprador, reclamo] = await Promise.all([
         r.lineaTiempo(datos.rifa.id).catch((): EventoLinea[] => []),
         r.sesion().catch(() => null),
-        datos.boleto.estado === "ganador" ? r.reclamo(id).catch((): Reclamo | null => null) : Promise.resolve(null),
+        ganador ? r.reclamo(ganador.boleto.id).catch((): Reclamo | null => null) : Promise.resolve(null),
       ]);
-      return { ...datos, linea, comprador, reclamo };
+      return { mios, rifa: datos.rifa, rifador: datos.rifador, linea, comprador, reclamo };
     },
     [id],
   );
   const permisoFotos = usePermiso("guardarFotos");
-  const refBoleto = useRef<ComponentRef<typeof View>>(null);
+  const capturas = useRef<Record<string, ComponentRef<typeof View> | null>>({});
+  const carrusel = useRef<FlatList<BoletoConRifa>>(null);
+  const reducir = useReducirMovimiento();
+  const ventana = useWindowDimensions();
+  const [anchoMedido, setAncho] = useState(0);
+  const ancho = anchoMedido || ventana.width;
+  const [elegido, setElegido] = useState(id);
+  const [todos, setTodos] = useState(false);
   const [hoja, setHoja] = useState<"cerrada" | "opciones" | "previa">("cerrada");
   const [avisoFotos, setAvisoFotos] = useState(false);
+  const { top: arriba } = useSafeAreaInsets();
   const [qrGrande, setQrGrande] = useState(false);
 
   useAtrasAndroid(() => {
@@ -89,7 +110,7 @@ export default function C10DetalleBoleto() {
       <Pantalla>
         <Cabecera titulo="Tu boleto" onAtras={volver} />
         {carga.estado === "error" ? (
-          <Estado icono="error-circulo" titulo="No pudimos abrir tu boleto" texto="Revisa tu conexión e intenta de nuevo." accion={{ texto: "Intentar de nuevo", onPress: carga.reintentar }} />
+          <Estado error icono="alerta" titulo="No pudimos abrir tu boleto" texto="Revisa tu conexión e intenta de nuevo." accion={{ texto: "Intentar de nuevo", onPress: carga.reintentar }} />
         ) : (
           <EsqueletoBoleto />
         )}
@@ -97,16 +118,25 @@ export default function C10DetalleBoleto() {
     );
   }
 
-  const { boleto, rifa, rifador, linea, comprador, reclamo } = carga.datos;
+  const { mios, rifa, rifador, linea, comprador } = carga.datos;
+  const posicion = Math.max(0, mios.findIndex((b) => b.boleto.id === elegido));
+  const boleto = (mios[posicion] as BoletoConRifa).boleto;
+  const reclamo = boleto.estado === "ganador" ? carga.datos.reclamo : null;
+  const varios = mios.length > 1;
+  const visibles = todos || mios.length <= NUMEROS_A_LA_VISTA ? mios : mios.slice(0, NUMEROS_A_LA_VISTA);
+  const elegir = (i: number) => {
+    const b = mios[i];
+    if (!b) return;
+    setElegido(b.boleto.id);
+    carrusel.current?.scrollToIndex({ index: i, animated: !reducir });
+  };
   const numero = numeroBoleto(boleto.numero, rifa.cifras);
-  const etiqueta = ETIQUETA_BOLETO[boleto.estado];
   const cuenta = boleto.estado === "en_venta" || boleto.estado === "sorteo_pendiente" ? cuentaRegresiva(rifa, ahora) : null;
   const pct = porcentaje(rifa.vendidos, rifa.cantidadBoletos);
   const ganadorNumero = rifa.resultado ? ganadorDe(rifa, rifa.resultado) : null;
   const mensaje = `Mi boleto ${numero} de la rifa ${rifa.nombre}. Verifícalo con el código ${boleto.codigo}.`;
-  const garantias = [rifa.garantias.rifadorVerificado, rifa.garantias.premioVerificado, true, rifa.garantias.polizaVigente, rifa.garantias.derechosPagados].filter(Boolean).length;
 
-  const capturar = () => captureRef(refBoleto.current as Parameters<typeof captureRef>[0], { format: "png", quality: 1, result: "tmpfile" });
+  const capturar = () => captureRef(capturas.current[boleto.id] as Parameters<typeof captureRef>[0], { format: "png", quality: 1, result: "tmpfile" });
 
   async function guardarEnFotos() {
     try {
@@ -161,6 +191,31 @@ export default function C10DetalleBoleto() {
     if (await copiarTexto(boleto.codigo)) avisar("Código copiado");
   }
 
+  const talon = ({ boleto: b }: BoletoConRifa) => (
+    <View
+      ref={(v) => {
+        capturas.current[b.id] = v;
+      }}
+      collapsable={false}
+      style={{ backgroundColor: claro.pagina }}
+    >
+      <Boleto
+        rifa={rifa.nombre}
+        numero={numeroBoleto(b.numero, rifa.cifras)}
+        codigo={b.codigo}
+        rifador={rifador.nombre}
+        nivel={nivelDe(rifa)}
+        sorteo={fecha(rifa.fechaSorteo)}
+        alCopiar={() => void copiar()}
+        alAbrirQr={() => setQrGrande(true)}
+        loteria={rifa.loteria}
+        valor={pesos(b.valor, b.moneda)}
+        titular={b.titular}
+        estado={ESTADO_BOLETO[b.estado]}
+      />
+    </View>
+  );
+
   const pasos = pasosLinea({
     numero,
     compradoEn: boleto.compradoEn,
@@ -173,148 +228,158 @@ export default function C10DetalleBoleto() {
     pct,
   });
 
+  const combo = esCombo(rifa);
+  const enJuego = boleto.estado === "en_venta";
+  const [titulo, texto] =
+    boleto.estado === "ganador"
+      ? [`Ganaste con el ${numero}`, reclamo && !premioRecibido(reclamo) ? (combo && reclamo.combo && reclamo.pasos.identidad === "hecho" ? `Has recibido ${reclamo.combo.entregados} de ${reclamo.combo.total} premios.` : `Reclama ${combo ? "tus premios" : "tu premio"} antes del ${fecha(reclamo.plazo)}.`) : combo ? "Guardamos tu boleto y las actas de la entrega." : "Guardamos tu boleto y el acta de la entrega."]
+      : boleto.estado === "no_ganador" && ganadorNumero
+        ? [`Ganó el ${ganadorNumero}`, "Guardamos tu boleto y la evidencia del sorteo."]
+        : enJuego
+          ? [cuenta?.texto ?? "En juego", `El sorteo es el ${fecha(rifa.fechaSorteo)} a las ${hora(rifa.fechaSorteo)}. Te avisamos apenas salga.`]
+          : ["Confirmando el resultado", "Comparamos el premio mayor en dos fuentes oficiales antes de publicarlo."];
+  const pideReclamo = boleto.estado === "ganador" && reclamo && !premioRecibido(reclamo);
+  const verificar = () => router.push(`/verificar/${boleto.codigo}`);
+
   return (
     <Pantalla sinZonaInferior>
       <Cabecera
         titulo="Tu boleto"
         onAtras={volver}
-        acciones={<BotonIcono icono="compartir" etiqueta="Guardar o compartir" onPress={() => setHoja("opciones")} />}
+        acciones={<BotonIcono variante="relleno" icono="mas-opciones" etiqueta="Guardar o compartir" onPress={() => setHoja("opciones")} />}
       />
-      <Desplazable contentContainerStyle={{ paddingTop: espacio[2] }}>
+      <Desplazable>
         {avisoFotos ? (
           <Aviso>
-            <View style={{ gap: espacio[1] }}>
-              <Texto>Para guardar tu boleto, permite el acceso a tus fotos en los ajustes del teléfono.</Texto>
-              <Boton variante="texto" onPress={abrirAjustesTelefono} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }}>
-                Abrir ajustes del teléfono
-              </Boton>
-            </View>
+            <Texto>Para guardar tu boleto, permite el acceso a tus fotos en los ajustes del teléfono.</Texto>
+            <Enlace onPress={abrirAjustesTelefono}>Abrir ajustes del teléfono</Enlace>
           </Aviso>
         ) : null}
 
-        <Pressable onPress={() => setQrGrande(true)} accessibilityRole="button" accessibilityLabel={`Código QR del boleto ${numero}. Toca para ampliarlo`}>
-          <View ref={refBoleto} collapsable={false} style={{ backgroundColor: color.papel, paddingVertical: espacio[1] }}>
-            <Boleto
-              rifa={rifa.nombre}
-              numero={numero}
-              codigo={boleto.codigo}
-              rotulo="BOLETO DIGITAL"
-              legal="Juega con responsabilidad · +18 · Aplican condiciones"
-              datos={[
-                { rotulo: "SORTEO", valor: fechaHora(rifa.fechaSorteo) },
-                { rotulo: "LOTERÍA", valor: rifa.loteria },
-                { rotulo: "VALOR", valor: pesos(boleto.valor) },
-                { rotulo: "TITULAR", valor: boleto.titular },
-              ]}
-            />
-          </View>
-        </Pressable>
-
-        <View style={{ gap: espacio[2] }} accessibilityLiveRegion="polite">
-          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: espacio[2] }}>
-            <Etiqueta tono={etiqueta.tono} icono={etiqueta.icono}>
-              {etiqueta.texto}
-            </Etiqueta>
-            {cuenta ? (
-              <Texto accessibilityLabel={cuenta.hablado} style={{ fontFamily: fuente.mono, fontWeight: "500" }}>
-                {cuenta.texto}
-              </Texto>
-            ) : null}
-          </View>
-          {boleto.estado === "ganador" ? (
-            <Texto>
-              Ganaste con el <Texto nivel="dato">{numero}</Texto>.
-            </Texto>
-          ) : boleto.estado === "no_ganador" && ganadorNumero ? (
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <Texto>
-                Ganó el <Texto nivel="dato">{ganadorNumero}</Texto>.
-              </Texto>
-              <Boton variante="texto" onPress={() => router.push(`/rifa/${rifa.id}/resultado`)}>
-                Ver resultado
-              </Boton>
+        {varios ? (
+          <View style={{ gap: espacio[3] }}>
+            <View style={{ marginHorizontal: -margen }} onLayout={(e) => setAncho(Math.round(e.nativeEvent.layout.width))}>
+              <FlatList
+                key={ancho}
+                ref={carrusel}
+                testID="mis-boletos"
+                data={mios}
+                extraData={elegido}
+                keyExtractor={(b) => b.boleto.id}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                initialScrollIndex={posicion}
+                initialNumToRender={2}
+                windowSize={3}
+                getItemLayout={(_, i) => ({ length: ancho, offset: ancho * i, index: i })}
+                onMomentumScrollEnd={(e) => {
+                  const b = mios[Math.round(e.nativeEvent.contentOffset.x / Math.max(1, ancho))];
+                  if (b) setElegido(b.boleto.id);
+                }}
+                renderItem={({ item }) => <View style={{ width: ancho, paddingHorizontal: margen, paddingBottom: espacio[6] }}>{talon(item)}</View>}
+              />
             </View>
-          ) : (
-            <Texto nivel="datoPie" tono="2">{`Sorteo ${fechaHora(rifa.fechaSorteo)} · ${nombreLoteria(rifa.loteria)}`}</Texto>
-          )}
+            <Texto nivel="h3" accessibilityLiveRegion="polite">{`Boleto ${posicion + 1} de ${mios.length}`}</Texto>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: espacio[2] }}>
+              {visibles.map((b, i) => {
+                const n = numeroBoleto(b.boleto.numero, rifa.cifras);
+                return (
+                  <FichaNumero
+                    key={b.boleto.id}
+                    numero={n}
+                    tono={b.boleto.estado === "ganador" ? "ganador" : i === posicion ? "normal" : "claro"}
+                    elegido={i === posicion}
+                    etiqueta={`Ver el boleto ${n}`}
+                    onPress={() => elegir(i)}
+                  />
+                );
+              })}
+              {visibles.length < mios.length ? <Enlace onPress={() => setTodos(true)}>{`Ver los ${mios.length}`}</Enlace> : null}
+            </View>
+          </View>
+        ) : (
+          mios.map((b) => <View key={b.boleto.id}>{talon(b)}</View>)
+        )}
+
+        <View style={{ gap: espacio[1] }} accessibilityLiveRegion="polite" accessible accessibilityLabel={`${cuenta?.hablado ?? titulo}. ${texto}`}>
+          <Texto nivel="h2">{titulo}</Texto>
+          <Texto>{texto}</Texto>
         </View>
 
-        <Seccion titulo="Tus números en esta rifa">
-          <View style={{ flexDirection: "row" }}>
-            <CeldaNumero numero={numero} estado={boleto.estado === "ganador" ? "ganador" : "tuyo"} />
-          </View>
-          <ListaDatos
-            filas={[
-              ...(comprador
-                ? [{ rotulo: "Titular", valor: `${comprador.nombre} ${comprador.apellido} · C.C. terminada en ${comprador.documentoTerminaEn}` }]
-                : [{ rotulo: "Titular", valor: boleto.titular }]),
-              { rotulo: "Comprado el", valor: fecha(boleto.compradoEn), mono: true },
-              { rotulo: "Pagaste", valor: pesos(boleto.valor), mono: true },
+        <Datos
+          pares={[
+            { rotulo: "Titular", valor: comprador ? `${comprador.nombre} ${comprador.apellido}` : boleto.titular },
+            ...(comprador ? [{ rotulo: "Documento", valor: `C.C. *${comprador.documentoTerminaEn}` }] : []),
+            { rotulo: "Comprado el", valor: fecha(boleto.compradoEn) },
+            { rotulo: "Pagaste", valor: pesos(boleto.valor, boleto.moneda) },
+          ]}
+        />
+
+        {rifa.resultado ? null : <AsiSaleElGanador rifa={rifa} />}
+        {enJuego ? <RecordarEnBoleto rifaId={rifa.id} /> : null}
+
+        <RegalosDeLaRifa rifaId={rifa.id} />
+
+        <Seccion titulo="Cómo va la rifa">
+          <Tarjeta>
+            <Pasos pasos={pasos} />
+          </Tarjeta>
+        </Seccion>
+
+        <Seccion titulo="La rifa">
+          <Datos
+            pares={[
+              { rotulo: "Rifador", valor: rifador.nombre },
+              { rotulo: "Premio", valor: pesos(rifa.valorPremio, rifa.moneda) },
+              { rotulo: "Boletos", valor: miles(rifa.cantidadBoletos) },
+              { rotulo: "Precio del boleto", valor: pesos(rifa.precioBoleto, rifa.moneda) },
             ]}
           />
+          <SelloGarantias nivel={nivelDe(rifa)} resolucion={autorizacionDe(rifa)} onPress={() => router.push(`/rifa/${rifa.id}/garantias`)} />
         </Seccion>
 
-        <Seccion titulo="Cómo se elige al ganador">
-          {comoSeElige(rifa, numero).map((p, i) => (
-            <TextoPartes key={i} partes={p} />
-          ))}
-        </Seccion>
-
-        <Seccion titulo="Línea de tiempo de la rifa">
-          <Pasos pasos={pasos} />
-        </Seccion>
-
-        <Seccion titulo="Datos de la rifa">
-          <ListaDatos
-            filas={[
-              { rotulo: "Rifador", valor: rifador.nombre, extra: verificadoExtra(rifador.verificado) },
-              { rotulo: "Premio", valor: pesos(rifa.valorPremio), mono: true },
-              { rotulo: "Boletos", valor: miles(rifa.cantidadBoletos), mono: true },
-              { rotulo: "Precio del boleto", valor: pesos(rifa.precioBoleto), mono: true },
-              { rotulo: "Autorización", valor: rifa.garantias.autorizacion, mono: true },
-            ]}
-          />
-          <SelloGarantias cumplidas={garantias} onPress={() => router.push(`/rifa/${rifa.id}/garantias`)} />
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2], marginLeft: -espacio[3] }}>
-            <Boton variante="texto" onPress={() => router.push(`/rifa/${rifa.id}`)}>
-              Ver la rifa
-            </Boton>
-            <Boton variante="texto" onPress={() => router.push(`/canal/canal-${rifa.id}`)}>
-              Canal de la rifa
-            </Boton>
-          </View>
-        </Seccion>
+        <Enlaces>
+          <Enlace onPress={() => router.push(`/rifa/${rifa.id}`)}>Ver la rifa</Enlace>
+          <Enlace onPress={() => router.push(`/canal/canal-${rifa.id}`)}>Canal de la rifa</Enlace>
+          <Enlace onPress={() => router.push({ pathname: "/reclamo/nuevo", params: { boletoId: boleto.id } })}>Tengo un problema</Enlace>
+        </Enlaces>
+        <LineaResponsable />
       </Desplazable>
 
-      <PieFijo enPestanas style={{ paddingBottom: espacio[3] }}>
-        {boleto.estado === "ganador" && reclamo && !(reclamo.entrega?.recibido ?? false) ? (
-          <>
-            <Boton bloque onPress={() => router.push(`/premio/${boleto.id}`)}>
-              Reclamar mi premio
-            </Boton>
-            <Boton bloque variante="secundario" onPress={() => router.push(`/verificar/${boleto.codigo}`)}>
-              Verificar
-            </Boton>
-          </>
+      <Dock>
+        {pideReclamo ? (
+          <Boton onPress={() => router.push(`/premio/${boleto.id}`)}>{combo ? (reclamo.pasos.identidad === "hecho" ? "Ver mis premios" : "Reclamar mis premios") : "Reclamar mi premio"}</Boton>
+        ) : boleto.estado === "no_ganador" || boleto.estado === "sorteo_pendiente" ? (
+          <Boton onPress={() => router.push(`/rifa/${rifa.id}/resultado`)}>{boleto.estado === "no_ganador" ? "Ver el resultado" : "Ver cómo va"}</Boton>
         ) : (
-          <Boton bloque onPress={() => router.push(`/verificar/${boleto.codigo}`)}>
-            Verificar
-          </Boton>
+          <Boton onPress={() => void compartir()}>Compartir boleto</Boton>
         )}
-        <Texto nivel="pie" tono="2" alineacion="center">
-          Cualquiera puede comprobar este boleto con el QR o el código, sin cuenta.
-        </Texto>
-      </PieFijo>
+        <Boton variante="secundario" onPress={verificar}>
+          Verificar
+        </Boton>
+      </Dock>
 
-      <Hoja visible={hoja === "opciones"} onCerrar={() => setHoja("cerrada")} titulo={`Tu boleto ${numero}`}>
-        <View>
-          <Fila titulo="Guardar imagen en tus fotos" izquierda={<CajaIcono icono="descargar" tamano={40} />} onPress={() => void pedirGuardar()} />
-          <Fila titulo="Compartir" izquierda={<CajaIcono icono="compartir" tamano={40} />} onPress={() => void compartir()} />
-          <Fila titulo="Copiar código" detalle={boleto.codigo} detalleMono izquierda={<CajaIcono icono="copiar" tamano={40} />} onPress={() => void copiar()} linea={false} />
-        </View>
+      <Hoja visible={hoja === "opciones"} onCerrar={() => setHoja("cerrada")} titulo={`Boleto ${numero}`}>
+        <Grupo>
+          <Fila icono="descargar" titulo="Guardar la imagen" detalle="En tus fotos" onPress={() => void pedirGuardar()} />
+          {repo.modo === "api" ? (
+            <Fila
+              icono="documento"
+              titulo="Guardar en PDF"
+              detalle="El comprobante de tu boleto"
+              onPress={() => {
+                setHoja("cerrada");
+                void abrirDocumento(`/boletos/${encodeURIComponent(boleto.id)}/comprobante.pdf`);
+              }}
+            />
+          ) : null}
+          <Fila icono="compartir" titulo="Compartir" onPress={() => void compartir()} />
+          <Fila icono="copiar" titulo="Copiar el código" detalle={boleto.codigo} sinFlecha onPress={() => void copiar()} linea={false} />
+        </Grupo>
       </Hoja>
 
-      <Hoja visible={hoja === "previa"} onCerrar={() => setHoja("cerrada")}>
+      <Hoja visible={hoja === "previa"} onCerrar={() => setHoja("cerrada")} titulo="Guardar la imagen">
         <View style={{ marginHorizontal: -margen }}>
           <PermisoPrevio
             forma="fotos"
@@ -327,15 +392,29 @@ export default function C10DetalleBoleto() {
         </View>
       </Hoja>
 
-      <Modal visible={qrGrande} animationType="fade" onRequestClose={() => setQrGrande(false)}>
-        <View style={{ flex: 1, backgroundColor: color.papel, alignItems: "center", justifyContent: "center", gap: espacio[5], padding: margen }}>
-          <Qr tamano={280} etiqueta={`Código QR del boleto ${numero}`} />
-          <Texto nivel="dato">{boleto.codigo}</Texto>
-          <Boton variante="secundario" onPress={() => setQrGrande(false)}>
-            Cerrar
-          </Boton>
+      <ModalCapa visible={qrGrande} animationType="fade" onRequestClose={() => setQrGrande(false)}>
+        <View style={{ flex: 1, backgroundColor: color.lienzo, paddingHorizontal: margen, paddingTop: arriba + espacio[2], paddingBottom: margen }}>
+          <View style={{ alignItems: "flex-end" }}>
+            <BotonIcono variante="relleno" icono="cerrar" etiqueta="Cerrar" onPress={() => setQrGrande(false)} />
+          </View>
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: espacio[4] }}>
+            <Texto nivel="display" adjustsFontSizeToFit numberOfLines={1} style={{ fontSize: 92, lineHeight: 96, letterSpacing: -4 }}>
+              {numero}
+            </Texto>
+            <View style={{ padding: espacio[2], borderWidth: 1, borderColor: color.borde, borderRadius: 20 }}>
+              <Qr tamano={272} etiqueta={`Código QR del boleto ${numero}`} />
+            </View>
+            <View style={{ alignItems: "center", gap: espacio[1] }}>
+              <Texto nivel="h2" alineacion="center">
+                {boleto.codigo}
+              </Texto>
+              <Texto nivel="pie" tono="2" alineacion="center">
+                Cualquiera puede comprobarlo, sin cuenta.
+              </Texto>
+            </View>
+          </View>
         </View>
-      </Modal>
+      </ModalCapa>
     </Pantalla>
   );
 }
@@ -412,19 +491,9 @@ export function pasosLinea(d: {
 function EsqueletoBoleto() {
   return (
     <View style={{ paddingHorizontal: margen, gap: espacio[4], paddingTop: espacio[2] }} accessible accessibilityLabel="Cargando tu boleto">
-      <View style={{ height: 230, backgroundColor: color.neutro[900], borderTopLeftRadius: 16 }} />
-      <View style={{ height: 260, backgroundColor: color.neutro[100], ...esquina.m, borderTopLeftRadius: 0 }} />
+      <Esqueleto alto={440} />
       <Esqueleto alto={24} ancho={160} />
       <Esqueleto alto={16} ancho="80%" />
-      {[0, 1, 2].map((i) => (
-        <View key={i} style={{ flexDirection: "row", gap: espacio[3] }}>
-          <Esqueleto alto={24} ancho={24} />
-          <View style={{ flex: 1, gap: espacio[1] }}>
-            <Esqueleto alto={16} ancho="40%" />
-            <Esqueleto alto={14} ancho="70%" />
-          </View>
-        </View>
-      ))}
     </View>
   );
 }

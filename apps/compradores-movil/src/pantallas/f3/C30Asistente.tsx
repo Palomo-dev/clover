@@ -1,21 +1,27 @@
 /**
  * C30 · Asistente y C31 · Compra guiada en el chat (mismo hilo).
- * El asistente se identifica siempre como inteligencia artificial: «Asistente de Clover · IA» en la
- * primera burbuja, la etiqueta del encabezado y la línea fija bajo la barra. Responde con
+ * El asistente se identifica siempre como inteligencia artificial: en la presentación, en el
+ * encabezado y en la línea fija bajo la barra. Responde con
  * `repo.preguntarAsistente` (guion). Comprar pide dos toques de Laura: «Sí, reservar» (`repo.reservar`)
  * y el botón del formulario de la pasarela (`repo.pagar`). La app nunca ve datos de tarjeta, y un
  * mensaje que parece un número de tarjeta no se envía.
  */
 import {
   AVISO_TARJETA,
+  ErrorDatos,
+  frenoDe,
   MEDIOS_PAGO,
   hora,
+  lugaresDeError,
   numeroBoleto,
   pareceTarjeta,
+  pesos,
+  pideUbicacion,
   segundosRestantes,
   type AccionAsistente,
   type BoletoConRifa,
   type Boleto,
+  type FrenoDeCompra,
   type MedioPago,
   type Mensaje,
   type Reserva,
@@ -23,23 +29,29 @@ import {
   type Rifa,
   type Rifador,
 } from "@clover/datos-compradores";
-import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, Share, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { GrupoOpciones } from "@clover/ui-movil";
+import { router, type Href } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, Pressable, ScrollView, Share, View } from "react-native";
 import { codigoError, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Boton, BotonIcono, Campo, Esqueleto, Etiqueta, Hoja, LineaResponsable, Pantalla, Texto, useAtrasAndroid, useTema } from "@/locales";
-import { color, esquina, espacio, margen } from "@/tema";
-import { AutoriaAsistente, BoletoAprobado, FranjaPasarela, PasarelaChat, Pensando, ResumenCompra, Temporizador, textoAprobado } from "./comun/asistente";
-import { AvisoBloqueoChat, BarraEscritura, Burbuja, SeparadorFecha, copiarTexto, textoSeparador } from "./comun/chat";
-import { AvatarAsistente, BoletoCompacto, BotonOpcion, ChipSugerencia, FilaSugerencias, MenuHoja } from "./comun/piezas";
-import { SelloCompleto, TarjetaRifa } from "./comun/tarjetas";
+import { useControl } from "@/estado/control";
+import { Aviso, Boton, BotonIcono, Cabecera, Campo, Esqueleto, Fila, Grupo, Hoja, LineaResponsable, Pantalla, Texto, useAtrasAndroid } from "@/locales";
+import { BotonesPorLugar, PropuestaVarios } from "@/pantallas/compra2026/asistente-extra";
+import { ubicacionConLimite } from "@/pantallas/compra2026/ubicacion";
+import { AyudaDelAsistente } from "@/pantallas/control/asistente";
+import { pegarPesos } from "@/pantallas/cuenta/textos";
+import { TemporizadorReserva } from "@/pantallas/f1/comun/piezas";
+import { FichaNumero } from "@/pantallas/f2/comun/componentes";
+import { espacio, margen } from "@/tema";
+import { BoletoAprobado, FranjaPasarela, PasarelaChat, Pensando, Respuesta, ResumenCompra, textoAprobado } from "./comun/asistente";
+import { AvisoBloqueoChat, BarraEscritura, Burbuja, MarcoHilo, SeparadorFecha, copiarTexto, textoSeparador } from "./comun/chat";
+import { AvatarAsistente, BoletoCompacto, BotonOpcion, ChipSugerencia, FilaSugerencias, MenuHoja, Nota } from "./comun/piezas";
+import { SelloCompleto, TarjetaRespuesta } from "./comun/tarjetas";
 
-const PRESENTACION =
-  "Hola, Laura. Soy el Asistente de Clover, una inteligencia artificial. Te ayudo a buscar rifas, entender sus garantías y revisar tus boletos. Puedo equivocarme: antes de comprar, revisa los datos en la ficha de la rifa.";
+const PRESENTACION = "Soy el Asistente de Clover, una inteligencia artificial. Busco rifas, te explico sus garantías y reviso tus boletos. Puedo equivocarme: antes de comprar, mira los datos en la ficha de la rifa.";
 const SUGERENCIAS = ["Rifas de tecnología", "Menos de $ 50.000", "¿Cómo se elige al ganador?", "Mis boletos"];
-const SUGERENCIAS_INICIO = ["Busca rifas por premio o presupuesto", "¿Cómo sé que una rifa es legal?", "¿Cómo van mis boletos?", "¿Cómo se elige al ganador?"];
+const SUGERENCIAS_INICIO = ["Rifas de motos por menos de $ 100.000", "¿Cómo sé que una rifa es confiable?", "¿Cuándo juegan mis boletos?", "¿Cómo reclamo un premio?"];
 const MOTIVOS_REPORTE = ["Tiene datos equivocados", "No respondió lo que pregunté", "Me empujó a comprar", "Otro motivo"];
 const CUENTA_INCOMPLETA = "Para comprar necesito que completes tu cuenta: nombre, documento y declaración de mayoría de edad.";
 
@@ -49,22 +61,26 @@ type Item =
   | { tipo: "franja"; id: string; texto: string }
   | { tipo: "reserva"; id: string; compraId: string }
   | { tipo: "aprobado"; id: string; compraId: string }
-  | { tipo: "vencida"; id: string; compraId: string }
+  | { tipo: "vencida"; id: string; compraId: string; rechazo: boolean }
   | { tipo: "cuenta"; id: string }
+  /** Lo que contestó el servidor al reservar o pagar: mínimo, lugar, ventas en pausa, registro… */
+  | { tipo: "razon"; id: string; texto: string; ir?: { texto: string; ruta: string }; otra?: { texto: string; compra: Compra } }
   | { tipo: "pensando"; id: string }
   | { tipo: "error"; id: string; pregunta?: string; reserva?: { compra: Compra; eco: string } };
 
-type Fase = "propuesta" | "reservando" | "reservada" | "pagando" | "rechazada" | "aprobada" | "vencida";
+/** `sin_confirmar`: falló la conexión al pagar y la reserva sigue. `rechazada` y `vencida`: los números quedaron libres. */
+type Fase = "propuesta" | "reservando" | "reservada" | "pagando" | "sin_confirmar" | "rechazada" | "aprobada" | "vencida";
 interface Compra {
   id: string;
   resumenId: string;
   rifaId: string;
-  numero: string;
+  numeros: string[];
   fase: Fase;
   medio: MedioPago;
   reserva?: Reserva;
-  boleto?: Boleto;
+  boletos?: Boleto[];
   aprobadoEn?: Date;
+  referencia?: string;
 }
 
 let contador = 0;
@@ -88,8 +104,7 @@ function itemsDeHistorial(mensajes: Mensaje[]): Item[] {
 export default function C30Asistente() {
   const repo = useRepositorio();
   const app = useApp();
-  const tema = useTema();
-  const zonas = useSafeAreaInsets();
+  const { recargar: recargarControl } = useControl();
   const [estado, setEstado] = useState<"cargando" | "listo">("cargando");
   const [items, setItems] = useState<Item[]>([]);
   const [fichas, setFichas] = useState<Record<string, { rifa: Rifa; rifador: Rifador }>>({});
@@ -158,13 +173,14 @@ export default function C30Asistente() {
 
   /* ---------- Temporizador de la reserva ---------- */
 
-  const marcarVencida = useCallback((c: Compra) => {
-    setCompra((x) => (x && x.id === c.id ? { ...x, fase: "vencida" } : x));
-    setItems((l) => (l.some((i) => i.tipo === "vencida" && i.compraId === c.id) ? l : [...l, { tipo: "vencida", id: nuevoId("vencida"), compraId: c.id }]));
+  /** Se acabó el tiempo o la pasarela rechazó el pago: los números quedaron libres y se ofrece volver a reservar. */
+  const marcarVencida = useCallback((c: Compra, rechazo = false) => {
+    setCompra((x) => (x && x.id === c.id ? { ...x, fase: rechazo ? "rechazada" : "vencida" } : x));
+    setItems((l) => (l.some((i) => i.tipo === "vencida" && i.compraId === c.id) ? l : [...l, { tipo: "vencida", id: nuevoId("vencida"), compraId: c.id, rechazo }]));
   }, []);
 
   const vence = compra?.reserva?.vence;
-  const reservaActiva = compra !== null && (compra.fase === "reservada" || compra.fase === "rechazada" || compra.fase === "pagando");
+  const reservaActiva = compra !== null && (compra.fase === "reservada" || compra.fase === "sin_confirmar" || compra.fase === "pagando");
   useEffect(() => {
     if (!vence || !reservaActiva || !compra) return;
     const c = compra;
@@ -203,8 +219,7 @@ export default function C30Asistente() {
         } else {
           setItems((l) => [...l.filter((i) => i.tipo !== "pensando"), { tipo: "asistente", id, fecha: ahoraIso(), r }]);
           const conf = r.confirmacion;
-          const numero = conf?.numeros[0];
-          if (conf && numero) setCompra({ id: nuevoId("compra"), resumenId: id, rifaId: conf.rifaId, numero, fase: "propuesta", medio: "tarjeta" });
+          if (conf && conf.numeros.length > 0) setCompra({ id: nuevoId("compra"), resumenId: id, rifaId: conf.rifaId, numeros: conf.numeros, fase: "propuesta", medio: "tarjeta" });
         }
       } catch {
         if (mio !== turno.current) return;
@@ -237,46 +252,81 @@ export default function C30Asistente() {
 
   /* ---------- Reservar y pagar (siempre por un toque de Laura) ---------- */
 
+  const decir = (razon: string, ir?: { texto: string; ruta: string }, otra?: { texto: string; compra: Compra }) => setItems((l) => [...l, { tipo: "razon", id: nuevoId("razon"), texto: razon, ir, otra }]);
+
+  /** Su límite o su pausa no dejan: se dice cuánto sí alcanza y dónde verlo. */
+  const porControl = (f: FrenoDeCompra, c: Compra) => {
+    void recargarControl();
+    if (f.tipo !== "limite") return decir(f.mensaje, { texto: f.tipo === "falta_limite" ? "Poner un límite" : "Ver tu control", ruta: f.tipo === "falta_limite" ? "/perfil/control/limite" : "/perfil/control" });
+    const otra = f.alcanzan > 0 && f.alcanzan < c.numeros.length ? { texto: `Reservar ${f.alcanzan} · ${pesos(f.alcanzan * f.precio, f.moneda)}`, compra: { ...c, id: nuevoId("compra"), numeros: c.numeros.slice(0, f.alcanzan), fase: "propuesta" as const } } : undefined;
+    decir(otra ? `${f.mensaje} Te alcanza para ${f.alcanzan}.` : f.mensaje, { texto: "Ver mi límite", ruta: "/perfil/control" }, otra);
+  };
+
   const reservar = async (c: Compra, eco: string) => {
     setItems((l) => [...l, { tipo: "yo", id: nuevoId("yo"), texto: eco, fecha: ahoraIso() }]);
     setCompra({ ...c, fase: "reservando" });
     try {
-      const reserva = await repo.reservar(c.rifaId, [c.numero]);
+      /* La ubicación acompaña la compra solo si ya dio el permiso: aquí no se pide. */
+      const ubicacion = await ubicacionConLimite(3000);
+      const reserva = await (ubicacion ? repo.reservar(c.rifaId, c.numeros, { ubicacion }) : repo.reservar(c.rifaId, c.numeros));
       setReloj(ahoraMs());
       setCompra({ ...c, fase: "reservada", reserva });
       setItems((l) => [...l, { tipo: "reserva", id: nuevoId("reserva"), compraId: c.id }]);
     } catch (e) {
       setCompra(null);
       const codigo = codigoError(e);
-      if (codigo === "sin_sesion") setItems((l) => [...l, { tipo: "cuenta", id: nuevoId("cuenta") }]);
-      else if (codigo === "no_disponible") void preguntar(`¿Está libre el ${c.numero}?`);
+      const freno = frenoDe(e);
+      if (freno) porControl(freno, c);
+      else if (codigo === "sin_sesion") setItems((l) => [...l, { tipo: "cuenta", id: nuevoId("cuenta") }]);
+      else if (codigo === "no_disponible") void preguntar(`¿Está libre el ${c.numeros[0]}?`);
+      else if (pideUbicacion(e)) decir((e as ErrorDatos).message, { texto: "Seguir en la rifa", ruta: `/numeros/${c.rifaId}` });
+      else if (e instanceof ErrorDatos && codigo !== "sin_conexion" && e.message) decir(e.message);
       else setItems((l) => [...l, { tipo: "error", id: nuevoId("error"), reserva: { compra: c, eco } }]);
     }
   };
 
-  const pagar = async () => {
+  const pagar = async (rechaza: boolean) => {
     if (!compra?.reserva) return;
     const c = compra;
     const reserva = compra.reserva;
     setCompra({ ...c, fase: "pagando" });
     try {
-      const r = await repo.pagar(reserva.id, c.medio);
+      const ubicacion = await ubicacionConLimite(3000);
+      const r = await repo.pagar(reserva.id, c.medio, { ...(ubicacion ? { ubicacion } : {}), ...(rechaza ? { simularRechazo: true } : {}) });
       if (r.estado === "aprobado") {
-        setCompra({ ...c, fase: "aprobada", boleto: r.boletos[0], aprobadoEn: new Date() });
+        setCompra({ ...c, fase: "aprobada", boletos: r.boletos, aprobadoEn: new Date(), referencia: r.referencia });
         setItems((l) => [...l, { tipo: "aprobado", id: nuevoId("aprobado"), compraId: c.id }]);
         void cargarBoletos();
-      } else if (r.estado === "rechazado") {
-        setCompra({ ...c, fase: "rechazada" });
       } else {
-        marcarVencida(c);
+        marcarVencida(c, r.estado === "rechazado");
       }
-    } catch {
-      setCompra({ ...c, fase: "rechazada" });
+    } catch (e) {
+      const freno = frenoDe(e);
+      if (freno) {
+        setCompra(null);
+        await repo.liberarReserva(reserva.id).catch(() => undefined);
+        porControl(freno, c);
+      } else if (lugaresDeError(e)) {
+        /* No se vende donde está: se sueltan los números y no se cobra. */
+        setCompra(null);
+        await repo.liberarReserva(reserva.id).catch(() => undefined);
+        decir((e as ErrorDatos).message);
+      } else if (pideUbicacion(e)) {
+        setCompra({ ...c, fase: "reservada" });
+        decir((e as ErrorDatos).message, { texto: "Seguir en el pago", ruta: `/compra/${reserva.id}` });
+      } else if (codigoError(e) === "reserva_vencida") {
+        marcarVencida(c);
+      } else if (e instanceof ErrorDatos && e.codigo !== "sin_conexion" && e.message) {
+        setCompra({ ...c, fase: "reservada" });
+        decir(e.message);
+      } else {
+        setCompra({ ...c, fase: "sin_confirmar" });
+      }
     }
   };
 
   const volverAReservar = (c: Compra) => {
-    const nueva: Compra = { id: nuevoId("compra"), resumenId: c.resumenId, rifaId: c.rifaId, numero: c.numero, fase: "propuesta", medio: c.medio };
+    const nueva: Compra = { id: nuevoId("compra"), resumenId: c.resumenId, rifaId: c.rifaId, numeros: c.numeros, fase: "propuesta", medio: c.medio };
     void reservar(nueva, "Volver a reservar");
   };
 
@@ -286,6 +336,7 @@ export default function C30Asistente() {
     else if (a.destino === "boletos") router.push("/boletos");
     else if (a.destino === "boleto" && a.id) router.push(`/boleto/${a.id}`);
     else if (a.destino === "premio" && a.id) router.push(`/premio/${a.id}`);
+    else if (a.destino === "control") router.push("/perfil/control");
     else if (a.destino === "completar_cuenta") completarCuenta();
   };
 
@@ -331,17 +382,18 @@ export default function C30Asistente() {
         );
       case "pensando":
         return (
-          <BurbujaAsistente>
+          <Respuesta>
             <Pensando />
-          </BurbujaAsistente>
+          </Respuesta>
         );
       case "error":
         return (
-          <BurbujaAsistente conBorde>
+          <Respuesta>
             <Texto>No pude responder ahora. Intenta de nuevo.</Texto>
             <Boton
-              variante="texto"
-              style={{ alignSelf: "flex-start", marginLeft: -espacio[3] }}
+              compacto
+              variante="secundario"
+              style={{ alignSelf: "flex-start" }}
               onPress={() => {
                 setItems((l) => l.filter((i) => i.id !== item.id));
                 if (item.pregunta) void preguntar(item.pregunta);
@@ -350,19 +402,44 @@ export default function C30Asistente() {
             >
               Reintentar
             </Boton>
-          </BurbujaAsistente>
+          </Respuesta>
         );
       case "cuenta":
         return (
-          <BurbujaAsistente>
+          <Respuesta>
             <Texto>{CUENTA_INCOMPLETA}</Texto>
             <Boton bloque onPress={completarCuenta}>
               Completar mi cuenta
             </Boton>
-          </BurbujaAsistente>
+          </Respuesta>
         );
+      case "razon": {
+        const { ir, otra } = item;
+        return (
+          <Respuesta>
+            <Texto>{pegarPesos(item.texto)}</Texto>
+            {otra ? (
+              <Boton
+                bloque
+                variante="compra"
+                onPress={() => {
+                  setItems((l) => l.map((i) => (i.id === item.id ? { ...item, otra: undefined } : i)));
+                  void reservar(otra.compra, otra.texto);
+                }}
+              >
+                {otra.texto}
+              </Boton>
+            ) : null}
+            {ir ? (
+              <Boton compacto variante="secundario" style={{ alignSelf: "flex-start" }} onPress={() => router.push(ir.ruta as Href)}>
+                {ir.texto}
+              </Boton>
+            ) : null}
+          </Respuesta>
+        );
+      }
       case "franja":
-        return <FranjaPasarela texto={item.texto.replace(/^Pago aprobado · /, "Pago aprobado · ")} />;
+        return <FranjaPasarela texto={item.texto} />;
       case "asistente":
         return (
           <RespuestaVista
@@ -373,85 +450,100 @@ export default function C30Asistente() {
             onEnviar={enviar}
             onAccion={accion}
             onLargo={() => setOpcionesDe(item)}
-            onCopiar={() => void copiarTexto(item.r.texto).then((ok) => app.avisar(ok ? "Copiamos la respuesta." : "No pudimos copiar la respuesta."))}
+            onCopiar={() => void copiarTexto(item.r.texto).then((ok) => app.avisar(ok ? "Copiamos la respuesta." : "No pudimos copiar la respuesta.", "falla"))}
             onReportar={() => setReportarDe(item.id)}
-            onReservar={(c) => void reservar(c, "Sí, reservar")}
+            onReservar={(c) => void reservar(c, c.numeros.length > 1 ? `Sí, reservar los ${c.numeros.length}` : "Sí, reservar")}
             sesion={app.sesion}
           />
         );
       case "reserva": {
         const c = compra?.id === item.compraId ? compra : null;
         const ficha = c ? fichas[c.rifaId] : undefined;
-        const numero = c && ficha ? numeroBoleto(c.numero, ficha.rifa.cifras) : (c?.numero ?? "");
+        const numeros = (c?.numeros ?? []).map((n) => (ficha ? numeroBoleto(n, ficha.rifa.cifras) : n));
+        const varios = numeros.length > 1;
         return (
-          <View style={{ gap: espacio[3] }}>
-            <BurbujaAsistente>
-              <Texto>{`Listo, reservé el ${numero} a tu nombre. Paga en el formulario de la pasarela de pagos. Yo no veo los datos de tu tarjeta.`}</Texto>
-              {c && (c.fase === "reservada" || c.fase === "pagando" || c.fase === "rechazada") ? <Temporizador segundos={segundos} /> : null}
-            </BurbujaAsistente>
+          <Respuesta>
+            <Texto>{`Listo, ${varios ? `los ${numeros.length} números están reservados` : `el ${numeros[0] ?? "número"} está reservado`} a tu nombre. Paga en el formulario de la pasarela: yo no veo los datos de tu tarjeta.`}</Texto>
+            {c && (c.fase === "reservada" || c.fase === "pagando" || c.fase === "sin_confirmar") ? <TemporizadorReserva numeros={numeros} segundos={segundos} /> : null}
             {c && ficha && c.reserva ? (
               c.fase === "aprobada" && c.aprobadoEn ? (
-                <FranjaPasarela texto={textoAprobado(c.reserva.total, c.aprobadoEn)} />
+                <FranjaPasarela texto={textoAprobado(c.reserva.total, c.aprobadoEn, c.reserva.moneda, c.referencia)} />
+              ) : c.fase === "rechazada" ? (
+                <FranjaPasarela texto="La pasarela rechazó el pago. No se hizo ningún cobro." />
               ) : c.fase === "vencida" ? (
-                <FranjaPasarela texto={`Tu reserva venció y el ${numero} quedó libre. No se cobró nada.`} />
+                <FranjaPasarela texto={`Tu reserva venció y ${varios ? "los números quedaron libres" : `el ${numeros[0]} quedó libre`}. No se cobró nada.`} />
               ) : (
                 <>
                   <PasarelaChat
-                    rifa={ficha.rifa}
-                    numero={c.numero}
                     total={c.reserva.total}
+                    moneda={c.reserva.moneda}
                     medio={c.medio}
                     pagando={c.fase === "pagando"}
-                    rechazado={c.fase === "rechazada"}
+                    sinConfirmar={c.fase === "sin_confirmar"}
                     onCambiarMedio={() => setMedios(true)}
-                    onPagar={() => void pagar()}
+                    onPagar={(rechaza) => void pagar(rechaza)}
                   />
                   <LineaResponsable />
                 </>
               )
             ) : null}
-          </View>
+          </Respuesta>
         );
       }
       case "aprobado": {
         const c = compra?.id === item.compraId ? compra : null;
         const ficha = c ? fichas[c.rifaId] : undefined;
-        if (!c || !ficha || !c.boleto) return null;
-        const b = c.boleto;
+        const b = c?.boletos?.[0];
+        if (!c || !ficha || !b) return null;
+        const total = c.boletos?.length ?? 1;
+        if (total > 1)
+          return (
+            <Respuesta>
+              <Texto>{`Pago aprobado. Tus ${total} boletos ya están a tu nombre.`}</Texto>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
+                {c.boletos?.map((x) => (
+                  <FichaNumero key={x.id} numero={numeroBoleto(x.numero, ficha.rifa.cifras)} onPress={() => router.push(`/boleto/${x.id}`)} />
+                ))}
+              </View>
+              <Boton bloque onPress={() => c.reserva && router.push(`/compra/${c.reserva.id}/boleto`)}>
+                Ver mis boletos
+              </Boton>
+              <Nota>Te uniste al canal de la rifa.</Nota>
+              <LineaResponsable />
+            </Respuesta>
+          );
         return (
-          <BurbujaAsistente>
-            <Texto>{`Pago aprobado. Tu boleto ${numeroBoleto(b.numero, ficha.rifa.cifras)} ya está a tu nombre.`}</Texto>
-            <BoletoAprobado rifa={ficha.rifa} numero={b.numero} titular={b.titular} codigo={b.codigo} />
+          <Respuesta>
+            <Texto>{`Pago aprobado. El ${numeroBoleto(b.numero, ficha.rifa.cifras)} es tuyo.`}</Texto>
+            <BoletoAprobado rifa={ficha.rifa} numero={b.numero} titular={b.titular} codigo={b.codigo} rifador={ficha.rifador.nombre} alCopiar={() => void copiarTexto(b.codigo).then((ok) => ok && app.avisar("Copiamos el código."))} />
             <Boton bloque onPress={() => c.reserva && router.push(`/compra/${c.reserva.id}/boleto`)}>
               Ver mi boleto
             </Boton>
             <Boton
               bloque
-              variante="texto"
+              variante="secundario"
               icono="compartir"
               onPress={() => void Share.share({ message: `Mi boleto ${numeroBoleto(b.numero, ficha.rifa.cifras)} de la rifa ${ficha.rifa.nombre} en Clover.` }).catch(() => undefined)}
             >
               Compartir
             </Boton>
-            <Texto nivel="pie" tono="2">
-              Te uniste al canal de la rifa.
-            </Texto>
+            <Nota>Te uniste al canal de la rifa.</Nota>
             <LineaResponsable />
-          </BurbujaAsistente>
+          </Respuesta>
         );
       }
       case "vencida": {
         const c = compra?.id === item.compraId ? compra : null;
         return (
-          <BurbujaAsistente>
-            <Texto>¿Lo reservo otra vez?</Texto>
-            <Boton bloque deshabilitado={!c || c.fase !== "vencida"} onPress={() => c && volverAReservar(c)}>
+          <Respuesta>
+            <Texto>{`${item.rechazo ? "El pago no pasó" : "Se acabó el tiempo"} y ${(c?.numeros.length ?? 1) > 1 ? "los números quedaron libres" : `el ${c?.numeros[0] ?? "número"} quedó libre`}. No se cobró nada.`}</Texto>
+            <Boton bloque deshabilitado={!c || (c.fase !== "vencida" && c.fase !== "rechazada")} onPress={() => c && volverAReservar(c)}>
               Volver a reservar
             </Boton>
-            <Boton bloque variante="texto" onPress={() => c && router.push(`/numeros/${c.rifaId}`)}>
-              Elegir otro número
+            <Boton bloque variante="secundario" onPress={() => c && router.push(`/numeros/${c.rifaId}`)}>
+              {(c?.numeros.length ?? 1) > 1 ? "Elegir otros números" : "Elegir otro número"}
             </Boton>
-          </BurbujaAsistente>
+          </Respuesta>
         );
       }
     }
@@ -465,49 +557,16 @@ export default function C30Asistente() {
 
   return (
     <Pantalla sinZonaInferior>
-      <View style={{ minHeight: 56, flexDirection: "row", alignItems: "center", gap: espacio[1], paddingHorizontal: espacio[1], borderBottomWidth: 1, borderBottomColor: tema.linea }}>
-        <BotonIcono icono="atras" etiqueta="Volver" onPress={volver} deshabilitado={pagando} />
-        <AvatarAsistente tamano={32} />
-        <View style={{ flex: 1, gap: 2, marginLeft: espacio[1] }}>
-          <Texto nivel="cuerpoFuerte" accessibilityRole="header">
-            Asistente de Clover
-          </Texto>
-          <View style={{ alignSelf: "flex-start", height: 24, paddingHorizontal: 8, justifyContent: "center", backgroundColor: color.neutro[100], ...esquina.s }}>
-            <Texto nivel="pieFuerte">Inteligencia artificial</Texto>
-          </View>
-        </View>
-        <BotonIcono icono="mas-opciones" etiqueta="Más opciones" onPress={() => setMenu(true)} />
-      </View>
+      <Cabecera
+        onAtras={volver}
+        titulo="Asistente de Clover"
+        subtitulo="Inteligencia artificial"
+        inicio={<AvatarAsistente tamano={40} />}
+        acciones={<BotonIcono variante="relleno" icono="mas-opciones" etiqueta="Más opciones" onPress={() => setMenu(true)} />}
+      />
 
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        {estado === "cargando" ? (
-          <View style={{ flex: 1, padding: margen, gap: espacio[4] }} accessibilityRole="progressbar" accessibilityLabel="Cargando la conversación">
-            <Esqueleto alto={96} ancho="85%" />
-            <Esqueleto alto={48} ancho="60%" style={{ alignSelf: "flex-end" }} />
-            <Esqueleto alto={160} ancho="85%" />
-            <Esqueleto alto={48} ancho="55%" style={{ alignSelf: "flex-end" }} />
-          </View>
-        ) : (
-          <FlatList
-            inverted
-            initialNumToRender={60}
-            data={filas}
-            keyExtractor={(i) => i.id}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingHorizontal: margen, paddingVertical: espacio[3], gap: espacio[3] }}
-            ListHeaderComponent={
-              inicio ? (
-                <View style={{ gap: espacio[2] }}>
-                  {SUGERENCIAS_INICIO.map((s) => (
-                    <ChipSugerencia key={s} texto={s} grande onPress={() => enviar(s)} />
-                  ))}
-                </View>
-              ) : undefined
-            }
-            renderItem={renderItem}
-          />
-        )}
-        <View style={{ paddingBottom: zonas.bottom }}>
+      <MarcoHilo
+        pie={
           <BarraEscritura
             valor={texto}
             onCambio={(t) => {
@@ -515,31 +574,59 @@ export default function C30Asistente() {
               setAvisoTarjeta(false);
             }}
             onEnviar={() => enviar()}
-            marcador="Pregúntale al asistente"
-            pensando={pensando}
-            onDetener={detener}
+            marcador="Pregunta lo que quieras"
+            onDetener={pensando ? detener : undefined}
             arriba={
-              <>
-                {avisoTarjeta ? (
-                  <View style={{ paddingHorizontal: margen, paddingTop: espacio[2] }}>
-                    <AvisoBloqueoChat texto={AVISO_TARJETA} />
-                  </View>
-                ) : null}
-                {!inicio ? <FilaSugerencias sugerencias={SUGERENCIAS} onElegir={(s) => enviar(s)} /> : null}
-              </>
+              avisoTarjeta ? (
+                <View style={{ paddingHorizontal: margen, paddingTop: espacio[2] }}>
+                  <AvisoBloqueoChat texto={AVISO_TARJETA} />
+                </View>
+              ) : !inicio && !reservaActiva ? (
+                <FilaSugerencias sugerencias={SUGERENCIAS} onElegir={(s) => enviar(s)} />
+              ) : null
             }
-            abajo={
-              <Texto nivel="pie" tono="2" alineacion="center" style={{ paddingHorizontal: margen, paddingBottom: espacio[2] }}>
-                El asistente es una inteligencia artificial y puede equivocarse.
-              </Texto>
-            }
+            abajo="Es una inteligencia artificial y puede equivocarse"
           />
-        </View>
-      </KeyboardAvoidingView>
+        }
+      >
+        {(hueco) =>
+          estado === "cargando" ? (
+            <View style={{ flex: 1, padding: margen, gap: espacio[4] }} accessibilityRole="progressbar" accessibilityLabel="Cargando la conversación">
+              <Esqueleto alto={96} ancho="85%" />
+              <Esqueleto alto={48} ancho="60%" style={{ alignSelf: "flex-end" }} />
+              <Esqueleto alto={160} ancho="85%" />
+              <Esqueleto alto={48} ancho="55%" style={{ alignSelf: "flex-end" }} />
+            </View>
+          ) : inicio ? (
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: margen, paddingTop: espacio[4], paddingBottom: hueco + espacio[4], gap: espacio[5] }}>
+              <View style={{ gap: espacio[3] }}>
+                <Texto nivel="h1">{app.sesion ? `Hola, ${app.sesion.nombre.split(" ")[0]}. ¿Qué buscas hoy?` : "Hola. ¿Qué buscas hoy?"}</Texto>
+                <Texto tono="2">{PRESENTACION}</Texto>
+              </View>
+              <Grupo>
+                {SUGERENCIAS_INICIO.map((s, i) => (
+                  <Fila key={s} titulo={s} onPress={() => enviar(s)} linea={i < SUGERENCIAS_INICIO.length - 1} />
+                ))}
+              </Grupo>
+            </ScrollView>
+          ) : (
+            <FlatList
+              inverted
+              initialNumToRender={60}
+              data={filas}
+              keyExtractor={(i) => i.id}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingHorizontal: margen, paddingTop: hueco, paddingBottom: espacio[3], gap: espacio[5] }}
+              renderItem={renderItem}
+            />
+          )
+        }
+      </MarcoHilo>
 
       <MenuHoja
         visible={menu}
         onCerrar={() => setMenu(false)}
+        titulo="Tu asistente"
         opciones={[
           { texto: "Conversación nueva", icono: "crear", onPress: conversacionNueva },
           { texto: "Reportar una respuesta", icono: "reportar", onPress: () => setReportarDe(ultimaRespuesta?.id ?? "presentacion") },
@@ -549,22 +636,38 @@ export default function C30Asistente() {
       <MenuHoja
         visible={opcionesDe !== null}
         onCerrar={() => setOpcionesDe(null)}
+        titulo="Respuesta"
         opciones={
           opcionesDe
             ? [
-                { texto: "Copiar", icono: "copiar", onPress: () => void copiarTexto(opcionesDe.r.texto).then((ok) => app.avisar(ok ? "Copiamos la respuesta." : "No pudimos copiar la respuesta.")) },
+                { texto: "Copiar", icono: "copiar", onPress: () => void copiarTexto(opcionesDe.r.texto).then((ok) => app.avisar(ok ? "Copiamos la respuesta." : "No pudimos copiar la respuesta.", "falla")) },
                 { texto: "Reportar esta respuesta", icono: "reportar", onPress: () => setReportarDe(opcionesDe.id) },
               ]
             : []
         }
       />
-      <Hoja visible={comoFunciona} onCerrar={() => setComoFunciona(false)} titulo="Cómo funciona el asistente">
-        <Texto>El Asistente de Clover es una inteligencia artificial. Busca rifas, explica sus garantías y revisa tus boletos con los datos de Clover.</Texto>
-        <Texto>Puede equivocarse: antes de comprar, revisa los datos en la ficha de la rifa. No recomienda números por suerte ni predice resultados.</Texto>
-        <Texto>Nunca reserva ni paga por ti: solo lo hace cuando tocas «Sí, reservar» y después el botón de pago de la pasarela. No ve ni guarda los datos de tu tarjeta.</Texto>
-        <Boton bloque onPress={() => setComoFunciona(false)}>
-          Entendido
-        </Boton>
+      <Hoja
+        visible={comoFunciona}
+        onCerrar={() => setComoFunciona(false)}
+        titulo="Cómo funciona"
+        acciones={
+          <Boton bloque onPress={() => setComoFunciona(false)}>
+            Entendido
+          </Boton>
+        }
+      >
+        <Grupo>
+          <Fila icono="buscar" titulo="Busca rifas y números libres" />
+          <Fila icono="autorizacion" titulo="Explica garantías y resultados" />
+          <Fila icono="boleto" titulo="Te acompaña a comprar" detalle="Tú confirmas cada paso" linea={false} />
+        </Grupo>
+        <Texto nivel="h3" accessibilityRole="header">
+          Lo que no hace
+        </Texto>
+        <Texto>Ver ni guardar los datos de tu tarjeta.</Texto>
+        <Texto>Recomendar números por suerte ni predecir resultados.</Texto>
+        <Texto>Reservar o pagar sin tu confirmación.</Texto>
+        <Nota>Es una inteligencia artificial y puede equivocarse: antes de comprar, mira los datos en la ficha de la rifa.</Nota>
       </Hoja>
       <HojaReportarRespuesta
         respuestaId={reportarDe}
@@ -579,7 +682,7 @@ export default function C30Asistente() {
           medio={compra?.medio ?? "tarjeta"}
           onUsar={(m) => {
             setMedios(false);
-            setCompra((c) => (c ? { ...c, medio: m, fase: c.fase === "rechazada" ? "reservada" : c.fase } : c));
+            setCompra((c) => (c ? { ...c, medio: m, fase: c.fase === "sin_confirmar" ? "reservada" : c.fase } : c));
           }}
         />
       </Hoja>
@@ -588,15 +691,6 @@ export default function C30Asistente() {
 }
 
 /* ---------- Piezas de la pantalla ---------- */
-
-function BurbujaAsistente({ children, conBorde }: { children: ReactNode; conBorde?: boolean }) {
-  const tema = useTema();
-  return (
-    <View style={{ alignSelf: "stretch", backgroundColor: tema.fondo, borderWidth: 1, borderColor: conBorde ? color.neutro[300] : tema.linea, padding: espacio[4], gap: espacio[3], borderRadius: 16, borderTopLeftRadius: 0 }}>
-      {children}
-    </View>
-  );
-}
 
 function RespuestaVista({
   item,
@@ -630,28 +724,27 @@ function RespuestaVista({
   const conf = r.confirmacion;
   const fichaConf = conf ? fichas[conf.rifaId] : undefined;
   const esCompraActiva = compra !== null && compra.resumenId === item.id;
-  const numeroConf = esCompraActiva ? compra.numero : conf?.numeros[0];
+  const numerosConf = (esCompraActiva ? compra.numeros : conf?.numeros) ?? [];
+  const numeroConf = numerosConf[0];
+  const activo = esCompraActiva && !item.historial && (compra.fase === "propuesta" || compra.fase === "reservando");
   const libres = /libres: ([\d, ]+)\./.exec(r.texto)?.[1]?.split(", ") ?? [];
   const algunaEnVenta = rifas.some((f) => f.rifa.estado === "en_venta");
 
   return (
     <Pressable onLongPress={onLargo} delayLongPress={350} accessibilityHint="Mantén presionado para copiar o reportar">
-      <BurbujaAsistente>
-        {item.primera ? <AutoriaAsistente /> : null}
+      <Respuesta>
         <Texto>{r.texto}</Texto>
-        {rifas.map(({ rifa, rifador }) => (
-          <TarjetaRifa
+        {rifas.map(({ rifa }) => (
+          <TarjetaRespuesta
             key={rifa.id}
             rifa={rifa}
-            rifador={rifador}
-            datosEnLineas
             acciones={
-              <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[2], paddingTop: espacio[2] }}>
-                <Boton variante="secundario" onPress={() => router.push(`/rifa/${rifa.id}`)}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
+                <Boton compacto variante="secundario" onPress={() => router.push(`/rifa/${rifa.id}`)}>
                   Ver la rifa
                 </Boton>
                 {rifa.estado === "en_venta" ? (
-                  <Boton variante="texto" onPress={() => onEnviar(`Quiero elegir números de la ${rifa.nombre}`)}>
+                  <Boton compacto etiqueta={`Elegir números: ${rifa.nombre}`} onPress={() => onEnviar(`Quiero elegir números para ${rifa.nombre}`)}>
                     Elegir números
                   </Boton>
                 ) : null}
@@ -660,43 +753,46 @@ function RespuestaVista({
           />
         ))}
         {algunaEnVenta ? <LineaResponsable /> : null}
-        {garantias ? <SelloCompleto rifa={garantias.rifa} /> : null}
+        {garantias ? <SelloCompleto rifa={garantias.rifa} rifador={garantias.rifador} /> : null}
         {susBoletos.map((b) => (
           <BoletoCompacto key={b.boleto.id} numero={b.boleto.numero} rifa={b.rifa} estado={b.boleto.estado} onPress={() => router.push(`/boleto/${b.boleto.id}`)} />
         ))}
-        {conf && fichaConf && numeroConf ? (
+        {conf && fichaConf && numerosConf.length > 1 ? (
+          <PropuestaVarios
+            rifa={fichaConf.rifa}
+            numeros={numerosConf}
+            activo={activo}
+            reservando={esCompraActiva && compra.fase === "reservando"}
+            onReservar={() => esCompraActiva && onReservar(compra)}
+            onCambiar={() => router.push(`/numeros/${conf.rifaId}`)}
+          />
+        ) : conf && fichaConf && numeroConf ? (
           <ResumenCompra
             rifa={fichaConf.rifa}
             rifador={fichaConf.rifador}
             numero={numeroConf}
             comprador={sesion}
-            activo={esCompraActiva && !item.historial && (compra.fase === "propuesta" || compra.fase === "reservando")}
+            activo={activo}
             reservando={esCompraActiva && compra.fase === "reservando"}
             pregunta={conf.pregunta}
             onReservar={() => esCompraActiva && onReservar(compra)}
             onCambiar={() => router.push(`/numeros/${conf.rifaId}`)}
           />
         ) : null}
+        {r.porLugar ? <BotonesPorLugar ciudad={r.porLugar.ciudad} /> : null}
         {libres.length > 0 ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
             {libres.map((n) => (
-              <Pressable
-                key={n}
-                onPress={() => onEnviar(`¿Está libre el ${n}?`)}
-                accessibilityRole="button"
-                accessibilityLabel={`Número ${n}, disponible`}
-                style={{ minWidth: 64, height: 48, paddingHorizontal: espacio[3], borderWidth: 1, borderColor: color.neutro[300], alignItems: "center", justifyContent: "center", ...esquina.s }}
-              >
-                <Texto nivel="dato">{n}</Texto>
-              </Pressable>
+              <FichaNumero key={n} numero={n} onPress={() => onEnviar(`¿Está libre el ${n}?`)} etiqueta={`Número ${n}, disponible`} />
             ))}
           </View>
         ) : null}
+        {r.ayudaJuego ? <AyudaDelAsistente linea={r.ayudaJuego.linea} vieja={item.historial} /> : null}
         {r.textoFinal ? <Texto>{r.textoFinal}</Texto> : null}
         {r.acciones && r.acciones.length > 0 ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", marginLeft: -espacio[3] }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
             {r.acciones.map((a) => (
-              <Boton key={a.texto} variante="texto" onPress={() => onAccion(a)}>
+              <Boton key={a.texto} compacto variante="secundario" onPress={() => onAccion(a)}>
                 {a.texto}
               </Boton>
             ))}
@@ -706,20 +802,18 @@ function RespuestaVista({
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
             {r.sugerencias.map((s) =>
               s === "Uno al azar" ? (
-                <Boton key={s} variante="texto" icono="azar" onPress={() => onEnviar(s)}>
-                  {s}
-                </Boton>
+                <ChipSugerencia key={s} texto={s} icono="azar" onPress={() => onEnviar(s)} />
               ) : (
                 <ChipSugerencia key={s} texto={s} onPress={() => onEnviar(s)} />
               ),
             )}
           </View>
         ) : null}
-        <View style={{ flexDirection: "row", marginLeft: -espacio[3], marginBottom: -espacio[3] }}>
+        <View style={{ flexDirection: "row", marginLeft: -espacio[3], marginTop: -espacio[2] }}>
           <BotonIcono icono="copiar" etiqueta="Copiar la respuesta" onPress={onCopiar} />
           <BotonIcono icono="reportar" etiqueta="Reportar la respuesta" onPress={onReportar} />
         </View>
-      </BurbujaAsistente>
+      </Respuesta>
     </Pressable>
   );
 }
@@ -729,11 +823,11 @@ function HojaMedios({ medio, onUsar }: { medio: MedioPago; onUsar: (m: MedioPago
   const orden: MedioPago[] = ["pse", "tarjeta", "nequi", "daviplata"];
   return (
     <>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Medio de pago">
+      <GrupoOpciones etiqueta="Elige un medio">
         {orden.map((m) => (
           <BotonOpcion key={m} texto={MEDIOS_PAGO[m]} elegido={elegido === m} onPress={() => setElegido(m)} />
         ))}
-      </View>
+      </GrupoOpciones>
       <Boton bloque onPress={() => onUsar(elegido)}>
         Usar este medio
       </Boton>
@@ -764,15 +858,15 @@ function HojaReportarRespuesta({ respuestaId, onCerrar, onEnviado }: { respuesta
   };
   return (
     <Hoja visible={respuestaId !== null} onCerrar={onCerrar} titulo="¿Qué está mal en esta respuesta?" bloqueada={enviando}>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Motivo">
+      <GrupoOpciones etiqueta="Elige un motivo">
         {MOTIVOS_REPORTE.map((m) => (
           <BotonOpcion key={m} texto={m} elegido={motivo === m} onPress={() => setMotivo(m)} />
         ))}
-      </View>
+      </GrupoOpciones>
       <Campo etiqueta="Cuéntanos más (opcional)" multilinea maxLength={500} value={detalle} onChangeText={setDetalle} />
-      {error ? <Etiqueta tono="alerta">No pudimos enviar el reporte. Intenta de nuevo.</Etiqueta> : null}
+      {error ? <Aviso tono="alerta">No pudimos enviar el reporte. Intenta de nuevo.</Aviso> : null}
       <Boton bloque deshabilitado={!motivo} cargando={enviando} onPress={() => void enviar()}>
-        {enviando ? "Enviando…" : "Enviar el reporte"}
+        {enviando ? "Enviando…" : "Enviar reporte"}
       </Boton>
     </Hoja>
   );

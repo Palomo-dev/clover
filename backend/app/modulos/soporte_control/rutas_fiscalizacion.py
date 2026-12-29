@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.db import obtener_db
 from app.core.errores import ErrorClover
 from app.core.paginacion import Paginacion, paginacion
+from app.documentos import reportes
 from app.modulos.acceso import permisos
 from app.modulos.acceso.dependencias import requiere_exportar, requiere_permiso
 from app.modulos.acceso.modelos import Usuario
@@ -109,9 +110,11 @@ def acta(codigo: str, lector: Usuario = Depends(_ver), db: Session = Depends(obt
 
 @router.post(
     "/exportaciones",
-    summary="Exportar un reporte (rifas, ventas, resultados, derechos, bitácora o ficha) en PDF o CSV (A12, A10)",
+    summary="Exportar un reporte (rifas, ventas, resultados, derechos, bitácora, ficha) en PDF, Excel o CSV (A12, A10)",
     response_class=Response,
-    responses={200: {"content": {"application/pdf": {}, "text/csv": {}}, "description": "Archivo con marca de agua"}},
+    responses={
+        200: {"content": {t: {} for t in reportes.TIPO.values()}, "description": "Dice quién lo exportó y su huella"}
+    },
 )
 def exportacion(
     cuerpo: PedidoExportacion, actor: Usuario = Depends(_exportar), db: Session = Depends(obtener_db)

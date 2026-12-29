@@ -78,7 +78,10 @@ class MensajeComprador(Estricto):
 
 
 class ReporteAutomatica(Estricto):
-    registro_id: str = Field(max_length=40)
+    registro_id: str | None = Field(default=None, max_length=40, description="Id en el registro (rifador)")
+    mensaje_id: str | None = Field(
+        default=None, max_length=64, description="Id del mensaje automático en el chat, si no tienes el del registro"
+    )
     motivo_codigo: str = Field(max_length=40, examples=["dato_equivocado"])
     detalle: str | None = Field(default=None, max_length=600)
 
@@ -112,6 +115,9 @@ class CambioLimite(Estricto):
 class ContenidoEntrada(Estricto):
     texto: str = Field(default="", max_length=4000)
     subtitulos: list[str] = Field(default_factory=list, max_length=200)
+    rifa_codigo: str | None = Field(
+        default=None, max_length=12, description="Rifa del video: revisa que no afirme garantías que no tiene"
+    )
 
 
 # ---- salidas -------------------------------------------------------------------------------------------------------
@@ -148,6 +154,7 @@ class Presentacion(BaseModel):
 class ConversacionSalida(BaseModel):
     id: str
     app: str
+    titulo: str = Field(description="Lo primero que preguntó la persona, o «Conversación nueva»")
     contexto: dict[str, Any]
     creada_en: datetime | None
     actividad_en: datetime | None

@@ -3,9 +3,11 @@
 from sqlalchemy import select
 
 from app.modulos.auditoria.modelos import EventoAuditoria
+from app.modulos.catalogo.modelos import Motivo
 from app.modulos.rifas.modelos import EstadoRifa
 from app.modulos.social_contenido import preguntas
-from tests.fabricas import cabeceras, crear_rifa, crear_rifador, crear_usuario, sesion_para
+from tests.fabricas import cabeceras, crear_rifa, crear_rifador, sesion_para
+from tests.social_contenido.ayudas import crear_usuario_con_alias as crear_usuario
 from tests.social_contenido.ayudas import moderador, rifa_en_venta
 
 PREGUNTA = "¿La moto se entrega matriculada o hay que pagar la matrícula aparte?"
@@ -26,7 +28,10 @@ def test_preguntar_y_responder_en_publico(cliente, db) -> None:
     assert p["alias"] == "andres.m" and p["sin_respuesta_texto"] == "Sin respuesta todavía"
     assert p["mensaje"] == "Publicamos tu pregunta. Te avisamos cuando el rifador responda."
     pend = cliente.get("/rifador/preguntas", headers=cabeceras(t_rif)).json()
-    assert pend["conteos"] == {"pendientes": 1, "respondidas": 0} and pend["items"][0]["codigo"] == p["codigo"]
+    assert (
+        pend["conteos"] == {"pendientes": 1, "respondidas": 0, "ocultas": 0}
+        and pend["items"][0]["codigo"] == p["codigo"]
+    )
     resp = cliente.put(
         f"/rifador/preguntas/{p['codigo']}/respuesta",
         headers=cabeceras(t_rif),
@@ -47,6 +52,7 @@ def test_preguntar_y_responder_en_publico(cliente, db) -> None:
     assert cliente.get("/rifador/preguntas?estado=respondidas", headers=cabeceras(t_rif)).json()["conteos"] == {
         "pendientes": 0,
         "respondidas": 1,
+        "ocultas": 0,
     }
     sin = cliente.get(f"/rifas/{rifa.codigo}/preguntas?filtro=sin_responder").json()
     assert sin["items"] == [] and sin["vacio"]["titulo"] == "Todas las preguntas tienen respuesta."
@@ -195,3 +201,68 @@ def test_lista_publica_por_cursor(cliente, db) -> None:
             break
         url = f"/rifas/{rifa.codigo}/preguntas?limite=2&cursor={pag['siguiente_cursor']}"
     assert sorted(vistos) == sorted(codigos) and len(vistos) == 5
+
+
+def test_deshacer_el_ocultamiento_y_reportar(cliente, db) -> None:
+    rifador, _ = crear_rifador(db)
+    t_rif = sesion_para(db, rifador)
+    rifa = rifa_en_venta(db, rifador, con_numeros=False)
+    _, t_andres = crear_usuario(db, nombres="Andrés", apellidos="Mejía")
+    _, t_otro = crear_rifador(db, nombre_titular="Otro S.A.S.")
+    codigo = _preguntar(cliente, t_andres, rifa).json()["codigo"]
+    url = f"/rifador/preguntas/{codigo}/ocultamiento"
+    assert cliente.post(url, headers=cabeceras(t_rif)).status_code == 200
+    ocultas = cliente.get("/rifador/preguntas?estado=ocultas", headers=cabeceras(t_rif)).json()
+    assert [p["codigo"] for p in ocultas["items"]] == [codigo] and ocultas["items"][0]["puedes_mostrarla"] is True
+    assert ocultas["conteos"] == {"pendientes": 0, "respondidas": 0, "ocultas": 1}
+    assert cliente.get("/rifador/preguntas?estado=ocultas", headers=cabeceras(t_otro)).json()["items"] == []
+    for token in (t_otro, t_andres):
+        assert cliente.delete(url, headers=cabeceras(token)).status_code in (403, 404)
+    assert cliente.get(f"/rifas/{rifa.codigo}/preguntas").json()["items"][0].get("texto") is None
+    assert cliente.delete(url, headers=cabeceras(t_rif)).status_code == 200
+    assert cliente.get(f"/rifas/{rifa.codigo}/preguntas").json()["items"][0]["texto"] == PREGUNTA
+    assert "pregunta.mostrada" in list(db.scalars(select(EventoAuditoria.accion)))
+    # Reportar da un código RP-….
+    r = cliente.post(
+        "/reportes",
+        headers=cabeceras(t_rif),
+        json={"objeto_tipo": "pregunta", "objeto_id": codigo, "motivo_codigo": "acoso"},
+    )
+    assert r.status_code == 201 and r.json()["codigo"].startswith("RP-"), r.text
+
+
+def test_lo_que_oculto_clover_no_lo_muestra_el_rifador(cliente, db) -> None:
+    rifador, _ = crear_rifador(db)
+    t_rif = sesion_para(db, rifador)
+    rifa = rifa_en_venta(db, rifador, con_numeros=False)
+    _, t_andres = crear_usuario(db, nombres="Andrés", apellidos="Mejía")
+    codigo = _preguntar(cliente, t_andres, rifa).json()["codigo"]
+    motivo = db.scalar(select(Motivo.codigo).where(Motivo.lista == "ocultar_pregunta").order_by(Motivo.orden))
+    preguntas.ocultar_por_moderacion(
+        db, moderador(db)[0], codigo, {"motivo_codigo": motivo, "motivo_detalle": "Lleva datos de otra persona"}
+    )
+    r = cliente.delete(f"/rifador/preguntas/{codigo}/ocultamiento", headers=cabeceras(t_rif))
+    assert r.status_code == 409 and r.json()["error"]["codigo"] == "OCULTA_POR_CLOVER"
+    [p] = cliente.get("/rifador/preguntas?estado=ocultas", headers=cabeceras(t_rif)).json()["items"]
+    assert p["puedes_mostrarla"] is False
+
+
+def test_el_asistente_propone_solo_lo_que_sabe(cliente, db):
+    rifador, t_rif = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    _, t_comp = crear_usuario(db)
+
+    def proponer(texto, token=t_rif):  # type: ignore[no-untyped-def]
+        codigo = _preguntar(cliente, t_comp, rifa, texto).json()["codigo"]
+        return cliente.post(f"/asistente/preguntas/{codigo}/sugerencia", headers=cabeceras(token))
+
+    r = proponer("¿Cuándo es el sorteo?")
+    assert r.status_code == 200, r.text
+    assert r.json()["sugerencia"].startswith("El sorteo es el ") and "antes de publicar" in r.json()["aviso"]
+    assert "misma probabilidad" in proponer("¿Qué número me recomiendas?").json()["sugerencia"]
+    # Lo que no entiende o solo sabe quien rifa: nada, en vez de un texto de relleno.
+    assert proponer("¿Trae los dos cascos y la alarma puesta?").json()["sugerencia"] is None
+    # Proponer no publica.
+    assert cliente.get("/rifador/preguntas", headers=cabeceras(t_rif)).json()["items"][0]["respuesta"] is None
+    _, ajeno = crear_rifador(db)
+    assert proponer("¿Cuánto vale el boleto?", ajeno).status_code == 404

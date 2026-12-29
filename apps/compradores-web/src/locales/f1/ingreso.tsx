@@ -1,9 +1,8 @@
 'use client';
 
 /**
- * C5 · Registro o ingreso: contacto, código y datos (diseno/cweb/f1/C5-1440*.html, C5-390.html).
- * A 1440 los tres pasos viven en una página de arriba a abajo; en celular se ve un paso a la vez
- * con «Paso N de 3». Lo usa C5 (dentro de la compra) y /ingresar (sin los pasos de compra).
+ * C5 · Ingreso: contacto, código y datos, un paso a la vez (tableros Ingreso, Codigo, CodigoError, Datos,
+ * IngresoSolo, IngresoError y CodigoSolo). Lo usa C5 (dentro de la compra) y /ingresar (sin los pasos de compra).
  */
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import {
@@ -14,7 +13,8 @@ import {
   validarCorreo,
   type TipoDocumento,
 } from '@clover/datos-compradores';
-import { Icono } from '@/locales';
+import { Campo, Casilla, Entrada, Icono } from '@clover/ui-web';
+import { useIngresoCelular } from '@/datos/ingreso-celular';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Aviso } from './comun';
 import { PasosMovil } from './compra';
@@ -30,8 +30,9 @@ const TIPOS: { id: TipoDocumento; texto: string }[] = [
 
 const ERRORES = {
   celular: 'Escribe un celular de 10 cifras que empiece por 3.',
+  celularCorto: 'Escribe las 10 cifras de tu celular.',
   correo: 'Escribe un correo válido, por ejemplo nombre@correo.com.',
-  codigo: (quedan: number) => `El código no es correcto. Te quedan ${quedan} ${quedan === 1 ? 'intento' : 'intentos'}.`,
+  codigo: (quedan: number) => `Ese no es. ${quedan === 1 ? 'Te queda 1 intento' : `Te quedan ${quedan} intentos`}.`,
   vencido: 'Este código venció. Pide uno nuevo.',
   intentos: 'Hiciste demasiados intentos. Espera 10 minutos o usa tu correo.',
   nombres: 'Escribe tus nombres como aparecen en tu documento.',
@@ -67,16 +68,6 @@ export function validarDatos(d: DatosFormulario): Partial<Record<keyof DatosForm
 
 export function datosCompletos(d: DatosFormulario): boolean {
   return Boolean(d.nombre.trim() && d.apellido.trim() && d.documento.trim() && d.mayor && d.terminos && d.datos);
-}
-
-function ErrorCampo({ id, texto }: { id: string; texto?: string }) {
-  if (!texto) return null;
-  return (
-    <p className="cl-campo__error" id={id}>
-      <Icono nombre="alerta" tam={16} />
-      {texto}
-    </p>
-  );
 }
 
 /** Campo de código (OTP): 6 casillas, un solo campo lógico; avance automático y pegado completo. */
@@ -119,7 +110,7 @@ export function CampoCodigo({
     else if (e.key === 'ArrowRight' && i < 5) refs.current[i + 1]?.focus();
   };
   return (
-    <div className={`cw-f1-otp${error ? ' is-error' : ''}`} role="group" aria-label="Código de 6 cifras" aria-describedby={error ? idError : undefined}>
+    <div className="cl-codigo" role="group" aria-label="Código de 6 cifras" aria-describedby={error ? idError : undefined}>
       {cifras.map((c, i) => (
         <input
           key={i}
@@ -154,9 +145,8 @@ export function CampoCodigo({
 }
 
 /**
- * Formulario de ingreso. `alTerminar` recibe si la cuenta ya existía.
- * `accionDatos` es dónde va el botón final del paso de datos en escritorio (el resumen lateral en C5);
- * si no se pasa, el botón va al final del formulario.
+ * Formulario de ingreso. `alTerminar` recibe si la cuenta ya existía. Fuera de la compra pide además declarar
+ * la mayoría de edad antes de enviar el código.
  */
 export function FormularioIngreso({
   pasoInicial = 'contacto',
@@ -164,10 +154,7 @@ export function FormularioIngreso({
   alTerminar,
   alCambiarPaso,
   textoFinal,
-  idFormDatos,
-  alCambiarDatos,
   enCompra,
-  bajoTitulo,
   alCuentaNueva,
 }: {
   pasoInicial?: PasoIngreso;
@@ -176,10 +163,7 @@ export function FormularioIngreso({
   alTerminar: (existia: boolean) => void;
   alCambiarPaso?: (p: PasoIngreso) => void;
   textoFinal: string;
-  idFormDatos: string;
-  alCambiarDatos?: (d: DatosFormulario) => void;
   enCompra?: boolean;
-  bajoTitulo?: ReactNode;
   /**
    * Cuenta nueva (el código se confirmó y no hay cuenta con datos): en la compra, nombre y documento salen
    * de «Completa tu registro» y no se piden aquí. Sin esto, sigue el paso de datos.
@@ -191,9 +175,11 @@ export function FormularioIngreso({
   const uid = useId();
   const [pasoInterno, setPaso] = useState<PasoIngreso>(pasoInicial);
   const paso = pasoControlado ?? pasoInterno;
-  const [medio, setMedio] = useState<'celular' | 'correo'>('celular');
+  const conCelular = useIngresoCelular();
+  const [elegido, setMedio] = useState<'celular' | 'correo' | null>(null);
   const [celular, setCelular] = useState(pasoInicial === 'contacto' ? '' : '300 000 0000');
   const [correo, setCorreo] = useState('');
+  const medio = !conCelular ? 'correo' : (elegido ?? (correo ? 'correo' : 'celular'));
   const [errorContacto, setErrorContacto] = useState<string | undefined>();
   const [enviando, setEnviando] = useState(false);
   const [errorRed, setErrorRed] = useState<string | null>(null);
@@ -217,10 +203,6 @@ export function FormularioIngreso({
     setPaso(p);
     alCambiarPaso?.(p);
   };
-  const cambiarDatos = (d: DatosFormulario) => {
-    setDatos(d);
-    alCambiarDatos?.(d);
-  };
 
   useEffect(() => {
     if (paso !== 'codigo' || reenviar <= 0) return;
@@ -236,11 +218,16 @@ export function FormularioIngreso({
   const enviarCodigo = async () => {
     const invalido = medio === 'celular' ? validarCelular(celular) : validarCorreo(correo);
     if (invalido) {
-      setErrorContacto(medio === 'celular' ? ERRORES.celular : ERRORES.correo);
+      setErrorContacto(medio !== 'celular' ? ERRORES.correo : contacto.length < 10 ? ERRORES.celularCorto : ERRORES.celular);
       document.getElementById(`${uid}-contacto`)?.focus();
       return;
     }
     setErrorContacto(undefined);
+    if (!enCompra && !datos.mayor) {
+      setErroresDatos({ mayor: ERRORES.mayor });
+      document.getElementById(`${uid}-mayor`)?.focus();
+      return;
+    }
     setErrorRed(null);
     setEnviando(true);
     try {
@@ -266,13 +253,18 @@ export function FormularioIngreso({
     setEnviando(true);
     setErrorCodigo(undefined);
     setErrorRed(null);
+    // Si ya entró, el botón sigue quieto hasta que abra la página siguiente: el código no sirve dos veces.
+    let sale = false;
     try {
       const { existe } = await repo.verificarCodigo(contacto, valor);
       if (existe) {
         await marcarIngreso();
+        sale = true;
         alTerminar(true);
-      } else if (alCuentaNueva) alCuentaNueva(contacto);
-      else irA('datos');
+      } else if (alCuentaNueva) {
+        sale = true;
+        alCuentaNueva(contacto);
+      } else irA('datos');
     } catch (e) {
       if (e instanceof ErrorDatos && e.codigo === 'codigo_invalido') {
         const quedan = intentos - 1;
@@ -282,7 +274,7 @@ export function FormularioIngreso({
         setErrorCodigo(ERRORES.vencido);
       } else setErrorRed(ERRORES.conexion);
     } finally {
-      setEnviando(false);
+      if (!sale) setEnviando(false);
     }
   };
 
@@ -317,299 +309,205 @@ export function FormularioIngreso({
   };
 
   const numeroPaso = paso === 'contacto' ? 1 : paso === 'codigo' ? 2 : 3;
-  const boton = (texto: string, al: () => void, deshabilitado: boolean, escritorio: 'secundario' | 'oculto') => (
+  const titulo = (p: PasoIngreso, texto: string, apoyo: string) => (
     <>
-      {escritorio === 'secundario' && (
-        <button className="cl-btn cl-btn--secundario cw-f1-m16 cw-f1-btn-160 cw-solo-escritorio" type="button" disabled={deshabilitado || enviando} onClick={al}>
-          {enviando ? 'Enviando…' : texto}
-        </button>
-      )}
-      <div className="cw-f1-accion-movil cw-f1-solo-movil">
-        <button className="cl-btn cl-btn--bloque" type="button" disabled={deshabilitado || enviando} onClick={al}>
-          {enviando ? 'Enviando…' : texto}
-        </button>
-      </div>
+      <h1 id={`${uid}-titulo-${p}`} tabIndex={-1}>
+        {texto}
+      </h1>
+      <p className="cw-com__apoyo">{apoyo}</p>
     </>
   );
-
-  // En la compra, lo que sigue es «Completa tu registro» (norma §3.3.2.1), no el paso de datos.
-  const atenuado = alCuentaNueva ? (
-    <div className="cw-f1-col cw-f1-datos-atenuado cw-solo-escritorio">
-      <h2 className="cl-h3 cw-f1-atenuado">Completa tu registro</h2>
-      <p className="cl-cuerpo cl-texto-2 cw-f1-m8">Estos datos los exige la norma de rifas de Colombia. Se piden una sola vez.</p>
-    </div>
-  ) : (
-    <div className="cw-f1-col cw-f1-datos-atenuado cw-solo-escritorio">
-      <h2 className="cl-h3 cw-f1-atenuado">Completa tus datos</h2>
-      <p className="cl-cuerpo cl-texto-2 cw-f1-m8">El boleto queda a tu nombre. Usa los datos de tu documento: los pedimos si ganas.</p>
-    </div>
-  );
-
+  const avisoRed = errorRed && <Aviso tipo="error">{errorRed}</Aviso>;
   const casilla = (clave: 'mayor' | 'terminos' | 'datos', texto: ReactNode) => (
-    <div className="cw-f1-col">
-      <label className={`cl-casilla${erroresDatos[clave] ? ' is-error' : ''}`}>
-        <input
-          id={`${uid}-${clave}`}
-          type="checkbox"
-          checked={datos[clave]}
-          disabled={enviando}
-          aria-describedby={erroresDatos[clave] ? `${uid}-${clave}-error` : undefined}
-          aria-invalid={erroresDatos[clave] ? true : undefined}
-          onChange={(e) => cambiarDatos({ ...datos, [clave]: e.target.checked })}
-        />
-        <span className="cl-casilla__texto">{texto}</span>
-      </label>
-      <ErrorCampo id={`${uid}-${clave}-error`} texto={erroresDatos[clave]} />
-    </div>
+    <Casilla
+      id={`${uid}-${clave}`}
+      marcada={datos[clave]}
+      deshabilitado={enviando}
+      alCambiar={(v) => {
+        setDatos({ ...datos, [clave]: v });
+        if (v && erroresDatos[clave]) setErroresDatos(Object.fromEntries(Object.entries(erroresDatos).filter(([k]) => k !== clave)));
+      }}
+      {...(erroresDatos[clave] ? { error: erroresDatos[clave] } : {})}
+    >
+      {texto}
+    </Casilla>
   );
+  const campo = (clave: 'nombre' | 'apellido' | 'documento', etiqueta: string, resto: { autoComplete?: string; mono?: boolean; inputMode?: 'numeric' | 'text'; ayuda?: string } = {}) => {
+    const { ayuda, ...entrada } = resto;
+    const error = erroresDatos[clave];
+    return (
+      <Campo etiqueta={etiqueta} idControl={`${uid}-${clave}`} deshabilitado={enviando} {...(error ? { error } : ayuda ? { ayuda } : {})}>
+        <Entrada valor={datos[clave]} alCambiar={(v) => setDatos({ ...datos, [clave]: v })} {...entrada} />
+      </Campo>
+    );
+  };
+  const cambiarContacto = medio === 'celular' ? 'Cambiar número' : 'Cambiar correo';
+  const reloj = `${String(Math.floor(reenviar / 60)).padStart(2, '0')}:${String(reenviar % 60).padStart(2, '0')}`;
+  const puedeReenviar = reenviar <= 0 || errorCodigo === ERRORES.vencido;
 
   return (
-    <div className={`cw-f1-form cw-f1-col cw-f1-ingreso is-${paso}`}>
-      {bajoTitulo}
+    <div className={`cw-ingreso${enCompra ? '' : ' cw-ingreso--solo'}`}>
       <PasosMovil paso={numeroPaso} />
-      <h1 className={`cl-h2 cw-f1-titulo-ingreso${paso !== 'contacto' ? ' cw-solo-escritorio' : ''}`} id={`${uid}-titulo-contacto`} tabIndex={-1}>
-        Ingresa o crea tu cuenta
-      </h1>
-      <p className={`cl-cuerpo cl-texto-2 cw-f1-m8${paso !== 'contacto' ? ' cw-solo-escritorio' : ''}`}>
-        Te enviamos un código para confirmar que eres tú. No necesitas contraseña.
-      </p>
 
       {paso === 'contacto' && (
-        <>
-          <div className="cl-segmentado cw-f1-m24 cw-f1-segmentado" role="tablist" aria-label="Cómo te enviamos el código">
-            {(['celular', 'correo'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="tab"
-                aria-selected={medio === m}
-                onClick={() => {
-                  setMedio(m);
-                  setErrorContacto(undefined);
-                }}
-              >
-                {m === 'celular' ? 'Celular' : 'Correo'}
-              </button>
-            ))}
-          </div>
-          <form
-            className={`cl-campo cw-f1-m16${errorContacto ? ' is-error' : ''}`}
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              void enviarCodigo();
-            }}
-          >
-            <label className="cl-campo__etiqueta" htmlFor={`${uid}-contacto`}>
-              {medio === 'celular' ? 'Número de celular' : 'Correo electrónico'}
-            </label>
-            <div className={`cl-entrada${medio === 'celular' ? ' cl-entrada--mono' : ''}`}>
-              {medio === 'celular' && <span className="cl-entrada__prefijo">+57</span>}
-              <input
-                id={`${uid}-contacto`}
-                type={medio === 'celular' ? 'tel' : 'email'}
-                inputMode={medio === 'celular' ? 'tel' : 'email'}
-                autoComplete={medio === 'celular' ? 'tel-national' : 'email'}
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder={medio === 'celular' ? '300 000 0000' : 'laura@ejemplo.com'}
-                value={medio === 'celular' ? celular : correo}
-                disabled={enviando}
-                aria-invalid={errorContacto ? true : undefined}
-                aria-describedby={`${uid}-contacto-nota`}
-                onChange={(e) => (medio === 'celular' ? setCelular(e.target.value) : setCorreo(e.target.value))}
-              />
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void enviarCodigo();
+          }}
+        >
+          {enCompra
+            ? titulo('contacto', '¿A dónde te enviamos el código?', 'Sirve para ingresar o crear tu cuenta. No necesitas contraseña.')
+            : titulo('contacto', 'Ingresa o crea tu cuenta', 'Te enviamos un código. No necesitas contraseña.')}
+          {conCelular ? (
+            <div className="cw-ingreso__medio" role="tablist" aria-label="Cómo te enviamos el código">
+              {(['celular', 'correo'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={medio === m}
+                  onClick={() => {
+                    setMedio(m);
+                    setErrorContacto(undefined);
+                  }}
+                >
+                  {m === 'celular' ? 'Celular' : 'Correo'}
+                </button>
+              ))}
             </div>
-            {errorContacto ? (
-              <ErrorCampo id={`${uid}-contacto-nota`} texto={errorContacto} />
-            ) : (
-              <p className="cl-campo__ayuda" id={`${uid}-contacto-nota`}>
-                {medio === 'celular' ? 'Te enviamos un SMS con un código de 6 cifras.' : 'Te enviamos un correo con un código de 6 cifras.'}
-              </p>
-            )}
-          </form>
-          {errorRed && (
-            <Aviso tipo="error" className="cw-f1-m16">
-              {errorRed}
-            </Aviso>
-          )}
-          {boton('Enviar código', () => void enviarCodigo(), false, 'secundario')}
-          {enCompra && atenuado}
-        </>
+          ) : null}
+          <Campo
+            className="cw-ingreso__campo"
+            idControl={`${uid}-contacto`}
+            etiqueta={medio === 'celular' ? 'Número de celular' : 'Correo electrónico'}
+            deshabilitado={enviando}
+            {...(errorContacto ? { error: errorContacto } : { ayuda: medio === 'celular' ? 'Te llega un SMS con seis cifras.' : 'Te llega un correo con seis cifras.' })}
+          >
+            <Entrada
+              key={medio}
+              tipo={medio === 'celular' ? 'telefono' : 'correo'}
+              autoComplete={medio === 'celular' ? 'tel-national' : 'email'}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder={medio === 'celular' ? '300 000 0000' : 'laura@ejemplo.com'}
+              valor={medio === 'celular' ? celular : correo}
+              alCambiar={medio === 'celular' ? setCelular : setCorreo}
+              {...(medio === 'celular' ? { prefijo: '+57' } : {})}
+            />
+          </Campo>
+          {avisoRed}
+          <div className="cw-com__acciones">
+            <button className="cl-btn" type="submit" disabled={enviando}>
+              {enviando ? 'Enviando…' : 'Enviar código'}
+            </button>
+            {!enCompra && casilla('mayor', 'Tengo 18 años o más.')}
+          </div>
+        </form>
       )}
 
       {paso === 'codigo' && (
-        <>
-          <h2 className="cl-h3 cw-f1-sub" id={`${uid}-titulo-codigo`} tabIndex={-1}>
-            Escribe el código
-          </h2>
-          <p className="cl-cuerpo cl-texto-2 cw-f1-m8 cw-f1-fila cw-f1-envuelve" style={{ gap: 4 }}>
-            {medio === 'celular' ? `Lo enviamos por SMS al ${contactoVisible}.` : `Lo enviamos por correo a ${contactoVisible}.`}
-            <button className="cl-btn cl-btn--texto cw-f1-btn-corto" type="button" onClick={() => irA('contacto')}>
-              {medio === 'celular' ? 'Cambiar número' : 'Cambiar correo'}
-            </button>
-          </p>
-          <p className="cl-campo__etiqueta cw-f1-m16" id={`${uid}-codigo-rotulo`}>
-            Código de 6 cifras
-          </p>
-          <div className="cw-f1-m8">
-            <CampoCodigo
-              valor={codigo}
-              error={Boolean(errorCodigo)}
-              idError={`${uid}-codigo-error`}
-              deshabilitado={enviando || intentos <= 0}
-              alCambiar={(v) => {
-                setCodigo(v);
-                setErrorCodigo(undefined);
-                if (v.replace(/\D/g, '').length === 6) void confirmar(v);
-              }}
-            />
-          </div>
-          {errorCodigo ? (
-            <div className="cw-f1-m12">
-              <ErrorCampo id={`${uid}-codigo-error`} texto={errorCodigo} />
-            </div>
-          ) : (
-            <p className="cl-pie cl-texto-2 cw-f1-m12">
-              {minutosCodigo ? `El código sirve por ${minutosCodigo} ${minutosCodigo === 1 ? 'minuto' : 'minutos'}.` : 'El código sirve por unos minutos.'}
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void confirmar();
+          }}
+        >
+          {titulo(
+            'codigo',
+            'Escribe el código',
+            `Lo enviamos por ${medio === 'celular' ? 'SMS al' : 'correo a'} ${contactoVisible}. Sirve por ${minutosCodigo ? `${minutosCodigo} ${minutosCodigo === 1 ? 'minuto' : 'minutos'}` : 'unos minutos'}.`,
+          )}
+          <CampoCodigo
+            valor={codigo}
+            error={Boolean(errorCodigo)}
+            idError={`${uid}-codigo-error`}
+            deshabilitado={enviando || intentos <= 0}
+            alCambiar={(v) => {
+              setCodigo(v);
+              setErrorCodigo(undefined);
+              if (v.replace(/\D/g, '').length === 6) void confirmar(v);
+            }}
+          />
+          {errorCodigo && (
+            <p className="cw-ingreso__error" id={`${uid}-codigo-error`} role="alert">
+              <Icono nombre="alerta" tamano={20} />
+              {errorCodigo}
             </p>
           )}
-          <div className="cw-f1-fila cw-f1-m8 cw-f1-envuelve cw-f1-reenviar">
-            <button
-              className="cl-btn cl-btn--texto cw-f1-btn-corto"
-              type="button"
-              disabled={reenviar > 0 && errorCodigo !== ERRORES.vencido}
-              onClick={() => void enviarCodigo()}
-            >
-              {reenviar > 0 && errorCodigo !== ERRORES.vencido
-                ? `Reenviar código en ${String(Math.floor(reenviar / 60)).padStart(2, '0')}:${String(reenviar % 60).padStart(2, '0')}`
-                : 'Reenviar código'}
+          {!puedeReenviar && <p className="cw-ingreso__espera">Reenviar en {reloj}</p>}
+          <div className="cw-ingreso__enlaces">
+            <button className="cl-enlace" type="button" onClick={() => irA('contacto')}>
+              {cambiarContacto}
             </button>
             {medio === 'celular' && (
               <button
-                className="cl-btn cl-btn--texto cw-f1-btn-corto"
+                className="cl-enlace"
                 type="button"
                 onClick={() => {
                   setMedio('correo');
                   irA('contacto');
                 }}
               >
-                Prefiero recibirlo por correo
+                {enCompra ? 'Prefiero recibirlo por correo' : 'Usar mi correo'}
               </button>
             )}
           </div>
-          {errorRed && (
-            <Aviso tipo="error" className="cw-f1-m16">
-              {errorRed}
-            </Aviso>
-          )}
-          {boton('Confirmar', () => void confirmar(), codigo.replace(/\D/g, '').length !== 6 || intentos <= 0, 'secundario')}
-          {enCompra && <div className="cw-f1-m48">{atenuado}</div>}
-        </>
+          {avisoRed}
+          <div className="cw-com__acciones">
+            <button className="cl-btn" type="submit" disabled={enviando || codigo.replace(/\D/g, '').length !== 6 || intentos <= 0}>
+              {enviando ? 'Enviando…' : 'Confirmar'}
+            </button>
+            {puedeReenviar && (
+              <button className="cl-btn cl-btn--secundario" type="button" disabled={enviando} onClick={() => void enviarCodigo()}>
+                Reenviar código
+              </button>
+            )}
+          </div>
+        </form>
       )}
 
       {paso === 'datos' && (
         <form
-          id={idFormDatos}
-          className="cw-f1-col"
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
             void enviarDatos();
           }}
         >
-          <div className="cw-f1-contacto cw-f1-m24 cw-solo-escritorio">
-            <Icono nombre="check-circulo" />
-            <span className="cl-dato">{medio === 'celular' ? `+57 ${contactoVisible}` : contactoVisible}</span>
-            <button className="cl-btn cl-btn--texto" type="button" onClick={() => irA('contacto')}>
-              {medio === 'celular' ? 'Cambiar número' : 'Cambiar correo'}
+          {titulo('datos', '¿A nombre de quién?', 'El boleto queda a tu nombre. Usa los datos de tu documento: los pedimos si ganas.')}
+          <p className="cw-ingreso__contacto">
+            <Icono nombre="check-circulo" tamano={20} />
+            {medio === 'celular' ? `+57 ${contactoVisible}` : contactoVisible}
+            <button className="cl-btn cl-btn--texto cl-btn--compacto" type="button" onClick={() => irA('contacto')}>
+              {cambiarContacto}
             </button>
-          </div>
-          <h2 className="cl-h3 cw-f1-sub cw-f1-sub-datos" id={`${uid}-titulo-datos`} tabIndex={-1}>
-            Completa tus datos
-          </h2>
-          <p className="cl-cuerpo cl-texto-2 cw-f1-m8">El boleto queda a tu nombre. Usa los datos de tu documento: los pedimos si ganas.</p>
-          <div className="cw-f1-dos cw-f1-m24">
-            <div className={`cl-campo${erroresDatos.nombre ? ' is-error' : ''}`}>
-              <label className="cl-campo__etiqueta" htmlFor={`${uid}-nombre`}>
-                Nombres
-              </label>
-              <div className="cl-entrada">
-                <input
-                  id={`${uid}-nombre`}
-                  type="text"
-                  autoComplete="given-name"
-                  value={datos.nombre}
-                  disabled={enviando}
-                  aria-invalid={erroresDatos.nombre ? true : undefined}
-                  aria-describedby={erroresDatos.nombre ? `${uid}-nombre-error` : undefined}
-                  onChange={(e) => cambiarDatos({ ...datos, nombre: e.target.value })}
-                />
-              </div>
-              <ErrorCampo id={`${uid}-nombre-error`} texto={erroresDatos.nombre} />
-            </div>
-            <div className={`cl-campo${erroresDatos.apellido ? ' is-error' : ''}`}>
-              <label className="cl-campo__etiqueta" htmlFor={`${uid}-apellido`}>
-                Apellidos
-              </label>
-              <div className="cl-entrada">
-                <input
-                  id={`${uid}-apellido`}
-                  type="text"
-                  autoComplete="family-name"
-                  value={datos.apellido}
-                  disabled={enviando}
-                  aria-invalid={erroresDatos.apellido ? true : undefined}
-                  aria-describedby={erroresDatos.apellido ? `${uid}-apellido-error` : undefined}
-                  onChange={(e) => cambiarDatos({ ...datos, apellido: e.target.value })}
-                />
-              </div>
-              <ErrorCampo id={`${uid}-apellido-error`} texto={erroresDatos.apellido} />
-            </div>
-          </div>
-          <div className="cw-f1-dos cw-f1-m24" style={{ alignItems: 'start' }}>
-            <div className="cl-campo">
-              <label className="cl-campo__etiqueta" htmlFor={`${uid}-tipo`}>
-                Tipo de documento
-              </label>
-              <div className="cl-entrada cw-f1-campo-select">
-                <select id={`${uid}-tipo`} value={datos.tipo} disabled={enviando} onChange={(e) => cambiarDatos({ ...datos, tipo: e.target.value as TipoDocumento })}>
+          </p>
+          <div className="cw-ingreso__datos">
+            {campo('nombre', 'Nombres', { autoComplete: 'given-name' })}
+            {campo('apellido', 'Apellidos', { autoComplete: 'family-name' })}
+            <Campo etiqueta="Tipo de documento" idControl={`${uid}-tipo`} deshabilitado={enviando}>
+              <span className="cl-entrada cw-selector">
+                <select id={`${uid}-tipo`} value={datos.tipo} disabled={enviando} onChange={(e) => setDatos({ ...datos, tipo: e.target.value as TipoDocumento })}>
                   {TIPOS.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.texto}
                     </option>
                   ))}
                 </select>
-                <Icono nombre="abajo" />
-              </div>
-            </div>
-            <div className={`cl-campo${erroresDatos.documento ? ' is-error' : ''}`}>
-              <label className="cl-campo__etiqueta" htmlFor={`${uid}-documento`}>
-                Número de documento
-              </label>
-              <div className="cl-entrada cl-entrada--mono">
-                <input
-                  id={`${uid}-documento`}
-                  type="text"
-                  inputMode={datos.tipo === 'CC' || datos.tipo === 'CE' ? 'numeric' : 'text'}
-                  value={datos.documento}
-                  disabled={enviando}
-                  aria-invalid={erroresDatos.documento ? true : undefined}
-                  aria-describedby={`${uid}-documento-nota`}
-                  onChange={(e) => cambiarDatos({ ...datos, documento: e.target.value })}
-                />
-              </div>
-              {erroresDatos.documento ? (
-                <ErrorCampo id={`${uid}-documento-nota`} texto={erroresDatos.documento} />
-              ) : (
-                <p className="cl-campo__ayuda" id={`${uid}-documento-nota`}>
-                  Sin puntos ni espacios.
-                </p>
-              )}
-            </div>
+                <Icono nombre="abajo" tamano={20} />
+              </span>
+            </Campo>
+            {campo('documento', 'Número de documento', {
+              mono: true,
+              inputMode: datos.tipo === 'CC' || datos.tipo === 'CE' ? 'numeric' : 'text',
+              ayuda: 'Sin puntos ni espacios.',
+            })}
           </div>
-          <div className="cw-f1-m16 cw-f1-col cw-f1-casillas">
+          <div className="cw-ingreso__casillas">
             {casilla('mayor', 'Declaro que soy mayor de 18 años.')}
             {casilla(
               'terminos',
@@ -624,21 +522,17 @@ export function FormularioIngreso({
             {casilla(
               'datos',
               <>
-                Autorizo el tratamiento de mis datos personales según la{' '}
+                Autorizo el tratamiento de mis datos según la{' '}
                 <a className="cl-enlace" href="/perfil/cuenta#datos" target="_blank" rel="noreferrer">
-                  Política de tratamiento de datos
+                  Política de datos
                 </a>
                 .
               </>,
             )}
           </div>
-          {errorRed && (
-            <Aviso tipo="error" className="cw-f1-m16">
-              {errorRed}
-            </Aviso>
-          )}
-          <div className={enCompra ? 'cw-f1-solo-movil cw-f1-final-movil' : 'cw-f1-final-movil'}>
-            <button className="cl-btn cl-btn--bloque cw-f1-m24" type="submit" disabled={!datosCompletos(datos) || enviando}>
+          {avisoRed}
+          <div className="cw-com__acciones">
+            <button className="cl-btn" type="submit" disabled={!datosCompletos(datos) || enviando}>
               {enviando ? 'Enviando…' : textoFinal}
             </button>
           </div>

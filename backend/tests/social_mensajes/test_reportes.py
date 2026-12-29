@@ -90,8 +90,10 @@ def test_varios_reportantes_se_agrupan_y_suben_el_riesgo(cliente: Any, db: Any) 
     g = cliente.post("/grupos", json={"nombre": "Rifas Eje Cafetero"}, headers=h(e["t_laura"])).json()
     personas = [comprador(db, a) for a in ("pao.v", "diana.s", "karen.h")]
     cod = g["enlace"]["codigo"]
-    for _, t in personas:
+    for u, t in personas:
         cliente.post(f"/grupos/{g['id']}/union", json={"enlace": cod}, headers=h(t))
+        r = cliente.post(f"/grupos/{g['id']}/solicitudes/{u.id}/aceptacion", headers=h(e["t_laura"]))
+        assert r.status_code == 200, r.text
     codigos = []
     for _, t in personas:
         r = _reportar(cliente, t, objeto_tipo="grupo", objeto_id=g["id"], motivo_codigo="spam", salir_del_grupo=True)

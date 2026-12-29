@@ -27,6 +27,8 @@ import type { Permiso, Rol, Sesion } from "../datos/tipos/comun";
  * | Operar la transmisión                | Sí | —   | —   | —   | Sí  | —   |
  * | Ver la cola de sellado               | Sí | Sí  | —   | Sí  | Sí  | Ver |
  * | Reintentar un lote de sellado        | —  | —   | —   | Sí  | Sí  | —   |
+ * | Confirmar cuentas bancarias          | —  | Sí  | —   | —   | Sí  | —   |
+ * | Decidir las fotos por revisar        | Sí | —   | Sí  | —   | Sí  | —   |
  *
  * Transparencia (TA1–TA4): el doble control son dos personas distintas con `sorteos.armar`
  * (una arma, otra aprueba el armado) y dos con `sorteos.firmar_acta`. Nadie pide, repite ni
@@ -56,16 +58,16 @@ export const PERMISOS_POR_ROL: Record<Rol, Permiso[]> = {
     VER_COLAS, OPERAR_RIFAS, RESOLVER_CASOS,
     ["sorteos.capturar", "sorteos.confirmar", "sorteos.corregir", "entregas.cerrar", "finanzas.pedir"],
     ["sorteos.armar", "sorteos.firmar_acta", "transmision.ver", "transmision.operar", "sellado.ver"],
-    MODERAR, SANCIONAR,
+    MODERAR, SANCIONAR, ["fotos.decidir"],
   ),
   finanzas: [
-    "tablero.ver", "finanzas.ver", "finanzas.pedir", "finanzas.aprobar", "finanzas.devolver",
+    "tablero.ver", "finanzas.ver", "finanzas.pedir", "finanzas.aprobar", "finanzas.devolver", "cuentas.confirmar",
     "entregas.ver", "reclamos.ver", "bitacora.ver", "bitacora.exportar", "configuracion.ver", "configuracion.proponer",
     "sellado.ver",
   ],
   moderacion: unicos(
     ["tablero.ver", "videos.ver", "reportes.ver", "sanciones.ver", "asistente.ver", "reclamos.ver", "bitacora.ver", "configuracion.ver"],
-    MODERAR, SANCIONAR,
+    MODERAR, SANCIONAR, ["fotos.decidir"],
   ),
   cumplimiento: unicos(
     VER_COLAS, OPERAR_RIFAS, RESOLVER_CASOS,
@@ -77,8 +79,8 @@ export const PERMISOS_POR_ROL: Record<Rol, Permiso[]> = {
     VER_COLAS, OPERAR_RIFAS, RESOLVER_CASOS,
     ["sorteos.capturar", "sorteos.confirmar", "sorteos.corregir", "entregas.cerrar"],
     ["sorteos.armar", "sorteos.firmar_acta", "transmision.ver", "transmision.operar", "sellado.ver", "sellado.reintentar"],
-    ["finanzas.pedir", "finanzas.aprobar", "finanzas.devolver"],
-    MODERAR, SANCIONAR,
+    ["finanzas.pedir", "finanzas.aprobar", "finanzas.devolver", "cuentas.confirmar"],
+    MODERAR, SANCIONAR, ["fotos.decidir"],
     ["bitacora.exportar", "configuracion.proponer", "configuracion.editar", "configuracion.aprobar", "fiscalizacion.ver"],
   ),
   fiscalizacion: ["fiscalizacion.ver", "fiscalizacion.exportar"],

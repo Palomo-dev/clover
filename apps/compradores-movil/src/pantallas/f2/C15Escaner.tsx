@@ -3,6 +3,7 @@
  * al 60 %; lee solo QR (`barcodeScannerSettings`). Un QR de Clover cierra el escáner y muestra el
  * resultado en el verificador; un QR de otro sitio no abre nada. Antes, Permiso previo o estado negado.
  */
+import { respaldoDeQr } from "@clover/datos-compradores";
 import { type BarcodeScanningResult, CameraView } from "expo-camera";
 import { Stack, router } from "expo-router";
 import { useRef, useState } from "react";
@@ -14,7 +15,7 @@ import { EncabezadoCamara, MarcoVisor } from "./comun/componentes";
 import { ConCamara, type TextosCamara } from "./comun/ConCamara";
 import { devolverEscaneo } from "./comun/estado";
 import { codigoDeTexto } from "./comun/texto";
-import { BotonLinterna } from "./C13Camara";
+import { BotonLinterna } from "./comun/VisorCedula";
 
 export default function C15Escaner() {
   const cerrar = () => (router.canGoBack() ? router.back() : router.replace("/verificar"));
@@ -42,7 +43,7 @@ function Escaner({ onCerrar, onEscribir, textos }: { onCerrar: () => void; onEsc
 
   function alLeer(r: BarcodeScanningResult) {
     if (leido.current) return;
-    const codigo = codigoDeTexto(r.data);
+    const codigo = codigoDeTexto(r.data) ?? respaldoDeQr(r.data);
     if (!codigo) {
       if (ultimoAjeno.current !== r.data) {
         ultimoAjeno.current = r.data;
@@ -67,7 +68,7 @@ function Escaner({ onCerrar, onEscribir, textos }: { onCerrar: () => void; onEsc
   return (
     <Pantalla negativa>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <EncabezadoCamara titulo="Escanear el QR" onCerrar={onCerrar} derecha={<BotonLinterna encendida={linterna} onPress={() => setLinterna((v) => !v)} />} />
+      <EncabezadoCamara titulo="Escanear" onCerrar={onCerrar} derecha={<BotonLinterna encendida={linterna} onPress={() => setLinterna((v) => !v)} />} />
       <View style={{ flex: 1 }}>
         <CameraView
           style={StyleSheet.absoluteFill}
@@ -82,16 +83,21 @@ function Escaner({ onCerrar, onEscribir, textos }: { onCerrar: () => void; onEsc
           alto={240}
           abajo={
             <View style={{ gap: espacio[3], alignItems: "center", alignSelf: "stretch" }} accessibilityLiveRegion="polite">
-              <Texto alineacion="center" style={{ color: color.papel }}>
-                Apunta al QR del talón del boleto
-              </Texto>
-              {ajeno ? <Aviso style={{ alignSelf: "stretch" }}>Este QR no es de un boleto de Clover.</Aviso> : null}
+              <View style={{ gap: 2 }}>
+                <Texto nivel="h3" alineacion="center">
+                  Apunta al QR del boleto
+                </Texto>
+                <Texto alineacion="center" tono="2">
+                  Lo lee solo
+                </Texto>
+              </View>
+              {ajeno ? <Aviso style={{ alignSelf: "stretch" }}>Este QR no es de Clover.</Aviso> : null}
             </View>
           }
         />
       </View>
-      <View style={{ paddingHorizontal: margen, paddingVertical: espacio[4], backgroundColor: color.tinta, alignItems: "center" }}>
-        <Boton variante="texto" onPress={onEscribir}>
+      <View style={{ paddingHorizontal: margen, paddingVertical: espacio[4], backgroundColor: color.estructura, alignItems: "center" }}>
+        <Boton bloque variante="secundario" onPress={onEscribir}>
           Escribir el código
         </Boton>
       </View>

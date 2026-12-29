@@ -1,0 +1,157 @@
+/** Lo que completa el panel con el servidor (segunda ronda): videos, bloqueos, premios, libros de finanzas, pedidos y advertencias. */
+import { beforeEach, describe, expect, it } from "vitest";
+import { bloqueoDe, codigoCategoria, nombreLugar, premioReportadoDe, premiosVideoDe, riesgoAsistenteDe } from "./complementos";
+import { crearRepositorioApi, type RepositorioApi } from "./index";
+import { hiloDe } from "./moderacion";
+import { responsableDe } from "./mapeo";
+import { porFueraDe } from "./regalos";
+import { cambioDePais, pedido, pedidoDe } from "./respaldos";
+
+interface Llamada {
+  metodo: string;
+  ruta: string;
+  consulta: Record<string, string>;
+  cuerpo: unknown;
+}
+
+const T = "token-de-prueba";
+const AHORA = "2026-12-25T10:00:00-05:00";
+let llamadas: Llamada[];
+let rutas: Map<string, () => { estado?: number; cuerpo: unknown }>;
+let repo: RepositorioApi;
+
+const con = (permisos: string[]) =>
+  rutas.set("GET /usuarios/yo", () => ({
+    cuerpo: { id: "u-1", codigo: "US-200001", nombres: "Camila", apellidos: "Ríos", nombre_publico: "Camila R.", roles: ["finanzas"], permisos, solo_lectura: false, usuario_panel: "crios" },
+  }));
+const ultima = () => llamadas.at(-1);
+
+beforeEach(() => {
+  llamadas = [];
+  rutas = new Map();
+  rutas.set("GET /entorno", () => ({ cuerpo: { entorno: "ensayo", es_ensayo: true, hora_servidor: AHORA } }));
+  repo = crearRepositorioApi("ensayo", {
+    base: "http://api.prueba",
+    tokenDeLaPeticion: async () => T,
+    fetch: async (entrada, init) => {
+      const url = new URL(String(entrada));
+      const l: Llamada = { metodo: init?.method ?? "GET", ruta: url.pathname, consulta: Object.fromEntries(url.searchParams), cuerpo: typeof init?.body === "string" ? JSON.parse(init.body) : undefined };
+      llamadas.push(l);
+      const x = rutas.get(`${l.metodo} ${l.ruta}`)?.() ?? { estado: 404, cuerpo: { error: { codigo: "NO_ENCONTRADO", mensaje: "No encontramos lo que buscas.", detalles: {} } } };
+      return new Response(JSON.stringify(x.cuerpo), { status: x.estado ?? 200, headers: { "Content-Type": "application/json" } });
+    },
+  });
+});
+
+describe("lecturas", () => {
+  it("premios de un video: un estado que no conocemos queda sin analizar", () => {
+    const x = premiosVideoDe({ duracion_segundos: 30, faltan: 1, texto: "Falta uno.", premios: [{ premio_id: "p-1", nombre: "Moto", desde: 0, hasta: 12, estado: "reconocido" }, { premio_id: "p-2", nombre: "Casco", estado: "raro" }] }, true);
+    expect(x).toMatchObject({ duracion: 30, faltan: 1, puede: true, premios: [{ id: "p-1", desde: 0, hasta: 12, estado: "reconocido" }, { estado: "sin_analizar" }] });
+    expect(x.premios[1]).not.toHaveProperty("desde");
+  });
+
+  it("riesgo del asistente y bloqueo de una cuenta", () => {
+    expect(riesgoAsistenteDe({ nivel: "otro", puntaje: 12, senales: [{ texto: "Es su primera rifa", peso: 5 }] })).toMatchObject({ nivel: "bajo", puntaje: 12, senales: [{ peso: 5 }] });
+    const b = { id: "b-1", usuario: { codigo: "US-1", nombre: "Laura R." }, estado: "vigente", motivo_codigo: "otro", motivo_detalle: "x", bloqueado_por: { clave: "agomez" }, bloqueado_en: AHORA };
+    expect(bloqueoDe(b)).toMatchObject({ vigente: true, usuario: { id: "US-1", nombre: "Laura R." }, bloqueo: { quien: "agomez" } });
+    expect(bloqueoDe(b)).not.toHaveProperty("levantamiento");
+    expect(bloqueoDe({ ...b, estado: "levantado", levantado_en: AHORA, levantado_por: { clave: "vortiz" } })).toMatchObject({ vigente: false, levantamiento: { quien: "vortiz" } });
+  });
+
+  it("quiénes no participan en un regalo: un motivo que no conocemos cuenta en otros", () => {
+    expect(porFueraDe({ rifador_y_equipo: 2, misma_persona: 1, misma_cuenta: 0, misma_direccion: 3 })).toEqual({ rifadorYEquipo: 2, mismaPersona: 1, mismaCuenta: 0, mismaDireccion: 3, otros: 0 });
+    expect(porFueraDe({ motivo_nuevo: 4, otro_mas: 1 })).toMatchObject({ mismaDireccion: 0, otros: 5 });
+  });
+
+  it("premio reportado: sin pago no hay fecha", () => {
+    const p = premioReportadoDe({ rifa_codigo: "RF-00194", loteria: "medellin", numero_sorteo: 4712, combinacion_ganadora: "0027", premio: "Lavadora", valor_premio: 1_800_000, estado_premio: "pendiente" });
+    expect(p).toMatchObject({ rifa: "RF-00194", numeroSorteo: "4712", valor: 1_800_000 });
+    expect(p).not.toHaveProperty("pagado");
+  });
+
+  it("los lugares del DANE se leen con mayúsculas normales y las categorías pasan a código", () => {
+    expect(nombreLugar("ANTIOQUIA")).toBe("Antioquia");
+    expect(nombreLugar("BOGOTÁ, D.C.")).toBe("Bogotá, D. C.");
+    expect(nombreLugar("SAN ANDRÉS DE LAS PALMAS")).toBe("San Andrés de las Palmas");
+    expect(codigoCategoria(" Tecnología y Hogar ")).toBe("tecnologia-y-hogar");
+  });
+
+  it("responsable: clave, nombre conocido o nadie", () => {
+    expect(responsableDe({ responsable: { clave: "vortiz", nombre: "Valentina Ortiz" } })).toEqual({ responsable: "vortiz" });
+    expect(responsableDe({ responsable: null })).toEqual({});
+  });
+
+  it("la conversación reportada pone a la izquierda a quien reportaron y marca lo oculto", () => {
+    const h = hiloDe({
+      conversacion: { tipo: "uno_a_uno", participantes: ["laura.r", "@juanca88"] },
+      mensajes: [{ id: "1", autor: "laura.r", autor_id: "a", texto: "Hola", enviado_en: AHORA }, { id: "2", autor: "juanca88", autor_id: "b", texto: "Paga por fuera", enviado_en: AHORA, reportado: true, estado: "oculto" }],
+    }, undefined);
+    expect(h?.participantes).toEqual(["@laura.r", "@juanca88"]);
+    expect(h?.mensajes.map((m) => m.lado)).toEqual(["derecha", "izquierda"]);
+    expect(h?.mensajes[1]).toMatchObject({ oculto: true, resaltado: "reportado" });
+    expect(hiloDe({ mensajes: [] }, "b")).toBeUndefined();
+  });
+});
+
+describe("pedidos de dos personas", () => {
+  const base = { codigo: "DA-1", motivo: { texto: "Otro.", detalle: "Lo pidió la entidad" }, primera: { quien: { clave: "dcardenas" }, cuando: AHORA }, puedes_aprobar: false, razon: "Lo pediste tú." };
+
+  it("el correo de la autoridad y el país dicen cómo quedan", () => {
+    expect(pedidoDe({ ...base, accion: "configuracion.parametro", objeto_id: "correo_autoridad", datos: { valor: "avisos@entidad.example" } })).toMatchObject({ titulo: "Cambiar el correo de la autoridad", cambio: "avisos@entidad.example", motivo: "Otro. Lo pidió la entidad", puedeAprobar: false, razon: "Lo pediste tú." });
+    expect(pedidoDe({ ...base, accion: "configuracion.parametro", objeto_id: "correo_autoridad", datos: { valor: "" } }).cambio).toBe("Queda vacío");
+    expect(pedidoDe({ ...base, accion: "configuracion.pais", datos: { cambio: { autoridad: "Servicio de Rentas", idioma_legal: "es" } } }).cambio).toBe("Autoridad: Servicio de Rentas · Textos legales en español");
+    expect(cambioDePais({ autoridad: null, activo: false })).toBe("Autoridad: sin definir · Queda cerrado");
+  });
+
+  it("al pedir, avisa si nadie más puede aprobar", () => {
+    expect(pedido({ aviso: "Nadie más lo puede aprobar." })).toBe("Pediste el cambio. Nadie más lo puede aprobar.");
+    expect(pedido({})).toBe("Pediste el cambio. Falta que otra persona lo apruebe.");
+  });
+});
+
+describe("rutas", () => {
+  it("bloquear, ocultar una pregunta y reintentar una devolución", async () => {
+    con(["reclamos.bloquear"]);
+    const m = { codigo: "otro", detalle: "Prueba de identidad que no coincide" };
+    rutas.set("POST /admin/usuarios/US-1/bloqueo", () => ({ cuerpo: {} }));
+    rutas.set("POST /admin/preguntas/PG-1/ocultamiento", () => ({ cuerpo: {} }));
+    rutas.set("DELETE /admin/preguntas/PG-1/ocultamiento", () => ({ cuerpo: {} }));
+    rutas.set("POST /admin/finanzas/devoluciones/MV-1/reintento", () => ({ estado: 409, cuerpo: { error: { codigo: "ESTADO_INVALIDO", mensaje: "Esa devolución ya se pagó.", detalles: {} } } }));
+    expect(await repo.bloquearCuenta(T, "US-1" as never, m)).toMatchObject({ ok: true });
+    expect(ultima()?.cuerpo).toEqual({ motivo_codigo: "otro", motivo_detalle: m.detalle });
+    expect(await repo.ocultarPregunta(T, "PG-1", m)).toMatchObject({ ok: true });
+    expect(await repo.mostrarPregunta(T, "PG-1")).toMatchObject({ ok: true });
+    expect(ultima()?.metodo).toBe("DELETE");
+    expect(await repo.reintentarDevolucion(T, "MV-1" as never)).toMatchObject({ ok: false, mensaje: "Esa devolución ya se pagó." });
+  });
+
+  it("derechos y comisiones mandan los filtros; lo que no se ha liquidado no sale en cero", async () => {
+    con(["finanzas.ver"]);
+    rutas.set("GET /admin/finanzas/derechos", () => ({ cuerpo: { items: [{ rifa: { codigo: "RF-1", nombre: "Moto", rifador: "Motos" }, estado: "por_liquidar", total_emitido: 100, pagado: 14, por_girar: 14, causado: null, por_devolver: null }], total: 1 } }));
+    const d = await repo.derechosFinanzas(T, { segmento: "por_liquidar", busqueda: "moto", loteria: "bogota" } as never);
+    if (!d.ok) throw new Error(d.mensaje);
+    expect(llamadas.find((l) => l.ruta === "/admin/finanzas/derechos")?.consulta).toMatchObject({ segmento: "por_liquidar", q: "moto", loteria: "bogota" });
+    expect(JSON.stringify(d.valor)).toContain('"porGirar":14');
+    expect(JSON.stringify(d.valor)).not.toContain("porDevolver");
+  });
+});
+
+describe("advertencia propuesta (A9 a A15)", () => {
+  const usuario = { id: "u-6", codigo: "US-200006", nombre: "Celulares del Eje S.A.S." };
+  const sancion = { codigo: "SN-00004", tipo: "advertencia", estado: "por_aprobar", desde: AHORA, motivo: { codigo: "estafa" }, detalle_usuario: "Enviaste un enlace de pago." };
+
+  it("la cola y el detalle la leen como advertencia, no como levantar una expulsión", async () => {
+    con(["sanciones.ver", "sanciones.expulsar", "reportes.ver", "sanciones.decidir"]);
+    rutas.set("GET /admin/sanciones", () => ({ cuerpo: { items: [{ codigo: "SN-00004", usuario, que: "Advertencia", tipo: "advertencia", motivo: { codigo: "estafa" }, estado: "aprobacion_1_de_2", vence_en: AHORA }], total: 1, pagina: 1, por_pagina: 20, paginas: 1 } }));
+    const doble = (accion: string) => ({ codigo: "DA-1", accion, aprobacion_1: { quien: { clave: "agomez" }, cuando: AHORA }, motivo: { codigo: "estafa", detalle: "x" }, puedes_aprobar: true });
+    let accion = "sancion.advertir";
+    rutas.set("GET /admin/sanciones/SN-00004", () => ({ cuerpo: { usuario, sancion, doble_aprobacion: doble(accion), antecedentes: [], historial: [] } }));
+    const c = await repo.colaSanciones(T, { pestana: "pendientes" });
+    expect(c.elementos[0]).toMatchObject({ id: "SN-00004", pedido: { clase: "advertencia" } });
+    expect(await repo.detalleSancion(T, "SN-00004" as never)).toMatchObject({ clase: "doble_aprobacion", aprobacion: { accion: "advertir_usuario", primera: { quien: "agomez" } } });
+    accion = "sancion.levantar_expulsion";
+    expect(await repo.detalleSancion(T, "SN-00004" as never)).toMatchObject({ aprobacion: { accion: "levantar_expulsion" } });
+    accion = "sancion.expulsar";
+    expect(await repo.detalleSancion(T, "SN-00004" as never)).toMatchObject({ aprobacion: { accion: "expulsar_usuario" } });
+  });
+});

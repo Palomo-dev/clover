@@ -82,13 +82,13 @@ export const catalogoCategorias: CatalogoCategorias = {
 };
 
 /** Categoría de la lista única de cada rifa de ejemplo (su grupo es su `categoria`). */
-function enCategoria(codigo: string): Pick<Rifa, 'categoriaCodigo' | 'grupo' | 'grupoNombre'> {
+export function enCategoria(codigo: string): Pick<Rifa, 'categoriaCodigo' | 'grupo' | 'grupoNombre'> {
   const c = catalogoCategorias.categorias.find((x) => x.codigo === codigo);
   if (!c) throw new Error(`Categoría desconocida: ${codigo}`);
   return { categoriaCodigo: c.codigo, grupo: c.grupo, grupoNombre: c.grupoNombre };
 }
 
-const garantias: Garantias = {
+export const garantias: Garantias = {
   rifadorVerificado: true,
   premioVerificado: true,
   autorizacion: 'Res. 0000 de 2026',
@@ -111,6 +111,8 @@ export const rifadores: Rifador[] = [
       'Concesionario de motos en Cali. Rifamos motos nuevas, con factura a nombre nuestro, matrícula y SOAT incluidos.',
     rifasRealizadas: 12,
     premiosEntregados: 12,
+    entregasATiempo: { cuantos: 12, total: 12 },
+    reclamosResueltos: { cuantos: 3, total: 3 },
     seguidores: 3400,
   },
   {
@@ -157,13 +159,13 @@ export const rifadores: Rifador[] = [
 ];
 
 /** Cantidad de boletos con las cifras y la regla del sorteo que le corresponden. */
-const tamano = (cantidadBoletos: number) => ({
+export const tamano = (cantidadBoletos: number) => ({
   cantidadBoletos,
   cifras: cifrasDe(cantidadBoletos),
   reglaSorteo: reglaSorteo(cantidadBoletos),
 });
 
-const reglasBase = (loteria: string, cantidadBoletos: number) => [
+export const reglasBase = (loteria: string, cantidadBoletos: number) => [
   reglaSorteo(cantidadBoletos).usaSerie
     ? `El ganador sale de la serie y el premio mayor de la Lotería de ${loteria}.`
     : `El ganador sale de las últimas cifras del premio mayor de la Lotería de ${loteria}.`,
@@ -223,10 +225,11 @@ export const rifas: Rifa[] = [
     reservados: 18,
     loteria: 'Medellín',
     fechaSorteo: '2027-01-15T23:00:00-05:00',
-    cierreVentas: '2027-01-15T18:00:00-05:00',
+    cierreVentas: '2027-01-14T23:00:00-05:00',
     estado: 'en_venta',
     rifadorId: 'motos-del-valle',
     garantias,
+    nivel: 'verificada',
     reglas: reglasBase('Medellín', 1000),
     preguntas: 18,
   },
@@ -243,11 +246,12 @@ export const rifas: Rifa[] = [
     vendidos: 41,
     reservados: 0,
     loteria: 'Manizales',
-    fechaSorteo: '2026-12-23T23:00:00-05:00',
-    cierreVentas: '2026-12-23T18:00:00-05:00',
+    fechaSorteo: '2027-01-13T23:00:00-05:00',
+    cierreVentas: '2027-01-12T23:00:00-05:00',
     estado: 'en_venta',
     rifadorId: 'celulares-del-eje',
     garantias,
+    nivel: 'verificada',
     reglas: reglasBase('Manizales', 100),
     preguntas: 4,
   },
@@ -265,16 +269,17 @@ export const rifas: Rifa[] = [
     reservados: 0,
     loteria: 'Bogotá',
     fechaSorteo: '2027-01-07T23:00:00-05:00',
-    cierreVentas: '2027-01-07T18:00:00-05:00',
+    cierreVentas: '2027-01-06T23:00:00-05:00',
     estado: 'en_venta',
     rifadorId: 'electro-hogar-cali',
     garantias,
+    nivel: 'verificada',
     reglas: reglasBase('Bogotá', 100),
     preguntas: 2,
   },
   {
     // 100.000 boletos (00000 a 99999): cuentan la última cifra de la serie y el premio mayor.
-    // Premio de $ 95.000.000: 47,5 % de lo emitido (100.000 × $ 2.000 = $ 200.000.000), sobre el 40 % mínimo.
+    // Premio de $ 95.000.000: 47,5 % de lo emitido (100.000 × $ 2.000 = $ 200.000.000), sobre el 30 % mínimo.
     id: 'carro-electrico-2027',
     nombre: 'Carro eléctrico compacto 2027',
     premioCorto: 'el carro',
@@ -289,10 +294,11 @@ export const rifas: Rifa[] = [
     reservados: 600,
     loteria: 'Boyacá',
     fechaSorteo: '2027-02-27T23:00:00-05:00',
-    cierreVentas: '2027-02-27T18:00:00-05:00',
+    cierreVentas: '2027-02-26T23:00:00-05:00',
     estado: 'en_venta',
     rifadorId: 'autos-del-pacifico',
     garantias,
+    nivel: 'cinco',
     reglas: reglasBase('Boyacá', 100000),
     preguntas: 0,
   },
@@ -310,10 +316,11 @@ export const rifas: Rifa[] = [
     reservados: 0,
     loteria: 'Manizales',
     fechaSorteo: '2026-12-02T23:00:00-05:00',
-    cierreVentas: '2026-12-02T18:00:00-05:00',
+    cierreVentas: '2026-12-01T23:00:00-05:00',
     estado: 'sorteo_pendiente',
     rifadorId: 'celulares-del-eje',
     garantias,
+    nivel: 'verificada',
     reglas: reglasBase('Manizales', 100),
     preguntas: 9,
   },
@@ -331,10 +338,11 @@ export const rifas: Rifa[] = [
     reservados: 0,
     loteria: 'Bogotá',
     fechaSorteo: '2026-11-26T23:00:00-05:00',
-    cierreVentas: '2026-11-26T18:00:00-05:00',
+    cierreVentas: '2026-11-25T23:00:00-05:00',
     estado: 'sorteada',
     rifadorId: 'electro-hogar-cali',
     garantias,
+    nivel: 'verificada',
     reglas: reglasBase('Bogotá', 100),
     preguntas: 6,
     resultado: resultados[0],
@@ -353,15 +361,23 @@ export const rifas: Rifa[] = [
     reservados: 0,
     loteria: 'Boyacá',
     fechaSorteo: '2026-11-21T23:00:00-05:00',
-    cierreVentas: '2026-11-21T18:00:00-05:00',
+    cierreVentas: '2026-11-20T23:00:00-05:00',
     estado: 'sorteada',
     rifadorId: 'electro-hogar-cali',
     garantias,
+    nivel: 'verificada',
     reglas: reglasBase('Boyacá', 100),
     preguntas: 3,
     resultado: resultados[1],
   },
 ];
+
+/** C19 · Entregas: cuándo y en qué ciudad se entregó cada premio. */
+export const entregasPasadas: Record<string, { entregadoEn: string; ciudad: string }> = {
+  'honda-cb190r': { entregadoEn: '2026-11-12T12:00:00-05:00', ciudad: 'Medellín' },
+  'suzuki-gixxer-250': { entregadoEn: '2026-09-09T12:00:00-05:00', ciudad: 'Cali' },
+  'bajaj-pulsar-ns200': { entregadoEn: '2026-07-08T12:00:00-05:00', ciudad: 'Palmira' },
+};
 
 export const rifasPasadas: Record<string, RifaPasada[]> = {
   'motos-del-valle': [
@@ -394,7 +410,7 @@ export const comprador: Comprador = {
   celular: '300 000 0000',
   documentoTerminaEn: '4821',
   intereses: ['Motos', 'Tecnología', 'Hogar'],
-  siguiendo: ['motos-del-valle'],
+  siguiendo: ['motos-del-valle', 'electro-hogar-cali', 'andres-m', 'caro-g'],
   mayorDeEdad: true,
 };
 
@@ -430,7 +446,7 @@ export const reclamos: Reclamo[] = [
   {
     boletoId: 'b-0058',
     rifaId: 'nevera-samsung-400',
-    plazo: '2026-12-26T23:59:00-05:00',
+    plazo: '2027-11-26T23:59:00-05:00', // un año desde el sorteo
     pasos: { identidad: 'hecho', entrega: 'hecho', declaracion: 'pendiente' },
     fechas: { identidad: '2026-12-01T10:00:00-05:00', entrega: '2026-12-01T16:00:00-05:00' }, // horas supuestas
     entrega: {

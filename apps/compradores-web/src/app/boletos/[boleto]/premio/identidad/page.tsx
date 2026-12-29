@@ -1,553 +1,597 @@
 'use client';
 
 /**
- * C13 · Verificación del ganador (`/boletos/[boleto]/premio/identidad`).
- * En escritorio, por defecto «Continuar en el celular» con un QR de un solo uso; la cámara del computador
- * es la segunda opción y usa el permiso del navegador (getUserMedia). Las fotos no salen del navegador:
- * solo se pasan al repositorio de datos de ejemplo.
- * Revisión: `?reclamo=inicial|revision|rechazado`, `?celular=frente|conectado|vencido`, `?dialogo=camara|persona`.
+ * C13 · Verificar la identidad de quien ganó (tableros Verificacion…, Camara…, Selfie y los de tableta).
+ * En computador y tableta se elige entre seguir en el celular, con un QR de un solo uso, o la cámara del equipo; en
+ * celular se toman las fotos ahí mismo. Cada foto llega aquí ya revisada por el servidor; la autorización de los datos
+ * biométricos se pide antes de la selfie.
+ * Revisión: `?reclamo=inicial|revision|rechazado|declaracion`, `?celular=qr|frente|conectado|vencido`,
+ * `?fotos=listas|error`, `?dialogo=camara|persona`.
  */
 import Link from 'next/link';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useId, useState } from 'react';
-import { ErrorDatos, fecha, hora, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
-import { useConsulta } from '@/datos/consulta';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import { falloDeFoto, fecha, hora, type Comprador, type FalloFoto, type Reclamo } from '@clover/datos-compradores';
+import { Casilla, Etiqueta, InsigniaVerificado, QrMarcador } from '@clover/ui-web';
 import { useParametros } from '@/datos/parametros';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
-import { Icono, Marco, Migas, Pagina } from '@/locales';
+import { Icono, Migas, Pagina } from '@/locales';
+import { Columnas, Dialogo, Encabezado, EstadoCentrado, Tarjeta } from '@/locales/kit';
+import { QrEnlace } from '@/locales/compra2026/qr';
 import {
-  Aviso,
-  ColumnaProceso,
-  ErrorZona,
-  EsqueletoProceso,
-  SinPremio,
-  esSinPremio,
-  Modal,
-  Qr,
+  Cuadro,
+  Filas,
+  Franja,
+  Historia,
+  PantallaPremio,
   VisorCamara,
+  conPunto,
+  copiarTexto,
+  enlaceReclamoPremio,
+  premioDe,
   reclamoDemo,
-  useAvisoBreve,
+  useAviso,
   useMedia,
-  useRequiereSesion,
+  type DatosPremio,
   type ModoCamara,
 } from '@/locales/f2';
 
 type Captura = 'frente' | 'respaldo' | 'selfie';
-const CAPTURAS: { id: Captura; titulo: string; texto: string; icono: string; boton: string; falta: string }[] = [
-  { id: 'frente', titulo: 'Cédula · frente', texto: 'Lado con tu foto', icono: 'cedula', boton: 'Tomar foto', falta: 'frente de la cédula' },
-  { id: 'respaldo', titulo: 'Cédula · respaldo', texto: 'Lado con el código de barras', icono: 'cedula', boton: 'Tomar foto', falta: 'respaldo de la cédula' },
-  { id: 'selfie', titulo: 'Selfie con prueba de vida', texto: 'Te pediremos girar la cabeza y parpadear', icono: 'prueba-vida', boton: 'Empezar', falta: 'selfie' },
+const CAPTURAS: { id: Captura; titulo: string; texto: string; icono: NombreIcono; boton: string; falta: string }[] = [
+  { id: 'frente', titulo: 'Cédula, frente', texto: 'Con buena luz', icono: 'documento', boton: 'Tomar foto', falta: 'frente de la cédula' },
+  { id: 'respaldo', titulo: 'Cédula, respaldo', texto: 'Sin reflejos', icono: 'documento', boton: 'Tomar foto', falta: 'respaldo de la cédula' },
+  { id: 'selfie', titulo: 'Selfie con prueba de vida', texto: 'Sin gafas ni gorra', icono: 'perfil', boton: 'Empezar', falta: 'selfie' },
 ];
-const MOTIVO = 'La foto del respaldo de la cédula está borrosa y no se leen los datos.';
-const MARCADOR = 'marcador';
+/** Nombres de la API para la foto que hay que repetir. */
+const DE_LA_API: Record<string, Captura> = { cedula_frente: 'frente', cedula_reverso: 'respaldo', selfie: 'selfie' };
+const LADOS = CAPTURAS.map((c) => c.id);
+interface Foto {
+  /** Para mostrarla. Sin imagen: la recibió Clover desde el celular (solo en revisión). */
+  imagen?: string;
+  ref: string;
+}
+const GUARDADA: Foto = { ref: '' };
+const AUTORIZACION =
+  'Autorizo a Clover a tratar mis datos biométricos (las fotos de mi rostro y de mi cédula) solo para verificar que soy la persona ganadora. Sé que son datos sensibles y que no tengo obligación de autorizarlo.';
+
+/** Las fotos que toca tomar otra vez después de un rechazo. Si no se sabe cuáles, todas. */
+function porRepetir(rechazo: Reclamo['rechazo']): Captura[] {
+  const claves = rechazo?.fotosARepetir ?? (rechazo?.fotoARepetir ? [rechazo.fotoARepetir] : []);
+  const lados = claves.map((c) => DE_LA_API[c]).filter((c) => c !== undefined);
+  return lados.length > 0 ? lados : LADOS;
+}
 
 export default function PaginaIdentidad() {
-  const conSesion = useRequiereSesion();
-  const { boleto: id } = useParams<{ boleto: string }>();
-  const consulta = useConsulta<{ actual: BoletoConRifa; reclamo: Reclamo }>(
-    async (repo) => {
-      // Sin premio (el boleto no ganó) no se pregunta por él: la API respondería 404 (C12–C14 sin premio).
-      const actual = await repo.boleto(id);
-      if (actual.boleto.estado !== 'ganador') throw new ErrorDatos('no_encontrado', 'Este boleto no tiene premio.');
-      return { actual, reclamo: await repo.reclamo(id) };
-    },
-    [id, conSesion],
-  );
   return (
-    <Marco activa="boletos" celular={{ titulo: 'Verifica tu identidad', atras: `/boletos/${id}/premio` }}>
-      <Pagina className="cw-f2-pagina--migas cw-f2-c13">
-        {consulta.estado === 'listo' ? (
-          <Identidad actual={consulta.datos.actual} reclamoReal={consulta.datos.reclamo} alCambio={consulta.poner} />
-        ) : (
-          <>
-            <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: 'Verifica tu identidad' }]} />
-            {consulta.estado === 'error' && esSinPremio(consulta.error) ? (
-              <div className="cw-f2-zona-error">
-                <SinPremio boletoId={id} />
-              </div>
-            ) : consulta.estado === 'error' ? (
-              <div className="cw-f2-zona-error">
-                <ErrorZona titulo="No pudimos cargar tu premio" texto="Intenta de nuevo en un momento." alReintentar={consulta.recargar} />
-              </div>
-            ) : (
-              <EsqueletoProceso />
-            )}
-          </>
-        )}
-      </Pagina>
-    </Marco>
+    <PantallaPremio titulo="Tu identidad" hoja="Tu identidad" volverAlPremio>
+      {(datos, poner) => <Identidad datos={datos} poner={poner} />}
+    </PantallaPremio>
   );
 }
 
-function Identidad({
-  actual,
-  reclamoReal,
-  alCambio,
-}: {
-  actual: BoletoConRifa;
-  reclamoReal: Reclamo;
-  alCambio: (d: { actual: BoletoConRifa; reclamo: Reclamo }) => void;
-}) {
+function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremio) => void }) {
   const params = useSearchParams();
   const router = useRouter();
   const repo = useRepositorio();
   const { comprador } = useSesion();
-  const idCasilla = useId();
-  const reclamo = reclamoDemo(reclamoReal, params.get('reclamo'));
-  const { boleto, rifa, rifador } = actual;
+  const { boleto, rifa, rifador } = datos.actual;
+  const reclamo = reclamoDemo(datos.reclamo, params.get('reclamo'));
   const base = `/boletos/${boleto.id}/premio`;
-  const reclamoHref = `/perfil/cuenta/reclamo?tipo=entrega&boleto=${boleto.id}`;
-  const tableta = useMedia('(max-width: 1279px)');
-  const celular = useMedia('(max-width: 767px)');
-  const demoCel = params.get('celular');
+  const estado = reclamo.pasos.identidad;
+  const rechazada = estado === 'rechazado';
+  // Se repite solo lo que falló; las demás las guarda el servidor.
+  const rechazo = reclamo.rechazo;
+  const aRepetir = rechazada ? porRepetir(rechazo) : LADOS;
+  const enCelular = useMedia('(max-width: 767px)');
+  const enTableta = useMedia('(max-width: 1023px)');
+  const demoCelular = params.get('celular');
+  const demoFotos = params.get('fotos');
+  const demoCamara = params.get('dialogo') === 'camara';
 
-  const [opcion, setOpcion] = useState<'celular' | 'computador' | null>(params.get('dialogo') === 'camara' ? 'computador' : null);
-  const elegida = opcion ?? (tableta ? 'computador' : 'celular');
-  const rechazada = reclamo.pasos.identidad === 'rechazado';
-  const [fotos, setFotos] = useState<Partial<Record<Captura, string>>>(() =>
-    rechazada ? { frente: MARCADOR, selfie: MARCADOR } : demoCel === 'frente' ? { frente: MARCADOR } : {},
+  const [elegida, setElegida] = useState<'opciones' | 'celular' | 'fotos'>(demoCelular ? 'celular' : demoCamara || demoFotos || rechazada ? 'fotos' : 'opciones');
+  const [fotos, setFotos] = useState<Partial<Record<Captura, Foto>>>(() =>
+    demoFotos
+      ? { frente: GUARDADA, respaldo: GUARDADA, selfie: GUARDADA }
+      : demoCelular === 'conectado'
+        ? { frente: GUARDADA, respaldo: GUARDADA }
+        : demoCelular === 'frente'
+          ? { frente: GUARDADA }
+          : {},
   );
   const [autoriza, setAutoriza] = useState(false);
-  const [visor, setVisor] = useState<ModoCamara | null>(params.get('dialogo') === 'camara' ? 'frente' : null);
+  const [visor, setVisor] = useState<ModoCamara | null>(demoCamara ? 'frente' : null);
   const [persona, setPersona] = useState(params.get('dialogo') === 'persona');
-  const [envio, setEnvio] = useState<{ estado: 'nada' | 'enviando' | 'error'; pct: number; enviadas?: Date }>({ estado: 'nada', pct: 0 });
+  const [pidiendo, setPidiendo] = useState<'no' | 'si' | 'error'>('no');
+  const [autorizando, setAutorizando] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [fallo, setFallo] = useState<FalloFoto | null>(demoFotos === 'error' ? { motivo: 'conexion', titulo: 'No pudimos enviar tus fotos', texto: 'Revisa tu conexión: tus fotos siguen aquí.' } : null);
   const [enviadasEn, setEnviadasEn] = useState<Date | null>(null);
-  const [vence, setVence] = useState(() => (demoCel === 'vencido' ? 0 : 600));
-  const [smsEnviado, setSmsEnviado] = useState(false);
-  const { mostrar, aviso } = useAvisoBreve();
+  const [vence, setVence] = useState(() => (demoCelular === 'vencido' ? 0 : 600));
+  const { mostrar, aviso } = useAviso();
   // Cuánto se guardan las fotos (`identidad_ganador_retencion_meses`), de los parámetros.
   const retencion = useParametros()?.textos.retencionIdentidad;
 
-  // El QR de un solo uso vence en 10 minutos.
+  const guardada = (c: Captura) => rechazada && !aRepetir.includes(c);
+  const lista = (c: Captura) => Boolean(fotos[c]) || guardada(c);
+  const completas = LADOS.every(lista);
+  const pantalla = enCelular || (elegida === 'celular' && completas) ? 'fotos' : elegida;
+  const conectado = demoCelular === 'conectado' || demoCelular === 'frente';
+
+  // El QR de un solo uso, que sigue sin entrar de nuevo, está diseñado y le falta el servidor: solo se ve en revisión.
   useEffect(() => {
-    if (elegida !== 'celular' || vence <= 0) return;
+    if (pantalla !== 'celular' || !demoCelular || conectado || vence <= 0) return;
     const t = window.setTimeout(() => setVence((s) => s - 1), 1000);
     return () => window.clearTimeout(t);
-  }, [elegida, vence]);
-
-  const faltan = [
-    ...CAPTURAS.filter((c) => !fotos[c.id]).map((c) => c.falta),
-    ...(autoriza ? [] : ['autorización']),
-  ];
-  const listo = faltan.length === 0;
-  const textoFaltan = faltan.length > 1 ? `${faltan.slice(0, -1).join(', ')} y ${faltan[faltan.length - 1]}` : faltan[0];
+  }, [pantalla, demoCelular, conectado, vence]);
 
   const enviar = async () => {
-    setEnvio({ estado: 'enviando', pct: 0 });
-    for (const pct of [20, 40, 60, 80]) {
-      await new Promise((r) => window.setTimeout(r, 180));
-      setEnvio({ estado: 'enviando', pct });
-    }
+    setEnviando(true);
+    setFallo(null);
     try {
-      const nuevo = await repo.enviarVerificacion(boleto.id, {
-        cedula: [fotos.frente ?? '', fotos.respaldo ?? ''],
-        selfie: fotos.selfie ?? '',
-      });
+      const nuevo = await repo.enviarVerificacion(boleto.id, { cedula: [fotos.frente?.ref, fotos.respaldo?.ref], selfie: fotos.selfie?.ref });
       setEnviadasEn(new Date());
-      setEnvio({ estado: 'nada', pct: 100 });
+      // Si toca repetir, se toman otra vez.
+      setFotos({});
       if (params.get('reclamo')) router.replace(`${base}/identidad`);
-      alCambio({ actual, reclamo: nuevo });
-    } catch {
-      setEnvio({ estado: 'error', pct: 0 });
+      poner({ actual: datos.actual, reclamo: nuevo });
+    } catch (e) {
+      const f = falloDeFoto(e);
+      setFallo(f.motivo === 'conexion' ? { ...f, titulo: 'No pudimos enviar tus fotos', texto: 'Revisa tu conexión: tus fotos siguen aquí.' } : f);
+    } finally {
+      setEnviando(false);
     }
   };
 
-  const columna = (
-    <ColumnaProceso
-      rifa={rifa}
-      rifador={rifador}
-      reclamo={reclamo}
-      pantalla="identidad"
-      ayuda={
-        <>
-          <Link className="cl-btn cl-btn--texto" href={`/mensajes/asistente?pregunta=${encodeURIComponent('¿Cómo reclamo mi premio?')}`}>
-            Preguntas sobre tu premio
-          </Link>
-          <Link className="cl-btn cl-btn--texto" href={reclamoHref}>
-            Abrir un reclamo
-          </Link>
-        </>
-      }
-    />
-  );
-  const migas = (
-    <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: rifa.nombre, href: `/boletos/${boleto.id}` }, { texto: 'Verifica tu identidad' }]} />
-  );
+  /** Sin datos biométricos: la cédula se muestra el día de la entrega. */
+  const verificarEnPersona = async () => {
+    setPidiendo('si');
+    try {
+      const nuevo = await repo.enviarVerificacion(boleto.id, { cedula: [] }, { biometriaAutorizada: false });
+      setPersona(false);
+      setPidiendo('no');
+      if (params.get('reclamo')) router.replace(`${base}/identidad`);
+      poner({ actual: datos.actual, reclamo: nuevo });
+    } catch {
+      setPidiendo('error');
+    }
+  };
 
-  // En revisión o aprobada: resultado del paso, sin formulario.
-  if (reclamo.pasos.identidad === 'en_revision' || reclamo.pasos.identidad === 'hecho') {
-    const revision = reclamo.pasos.identidad === 'en_revision';
-    const enviadas = enviadasEn ?? new Date();
+  if (estado === 'en_revision')
     return (
-      <>
-        {migas}
-        <div className="cw-reticula cw-f2-proceso-reticula">
-          {columna}
-          <section className="cw-f2-panel" aria-label="Verifica tu identidad">
-            <div className="cw-f2-resultado-paso" role="status">
-              <span className={`cl-icono-caja cw-f2-caja-48${revision ? '' : ' cl-icono-caja--verde'}`}>
-                <Icono nombre="verificado" />
-              </span>
-              <h1 className="cl-h1">{revision ? 'Recibimos tus fotos' : 'Identidad verificada'}</h1>
-              <p className="cl-cuerpo" style={{ maxWidth: 588 }}>
-                {revision
-                  ? `Las revisamos en menos de 24 horas. Te avisamos por notificación y a ${comprador?.correo ?? 'tu correo'}.`
-                  : `Ya puedes coordinar la entrega con ${rifador.nombre}`}
-                {!revision && !rifador.nombre.endsWith('.') ? '.' : ''}
-              </p>
-              {revision && (
-                <dl className="cl-datos cl-datos--una">
-                  <div>
-                    <dt>Enviadas el</dt>
-                    <dd className="cl-dato">
-                      {fecha(enviadas)} · {hora(enviadas)}
-                    </dd>
-                  </div>
-                </dl>
-              )}
-              <div style={{ marginTop: 8 }}>
-                {revision ? (
-                  <Link className="cl-btn cw-f2-btn-200" href={base}>
-                    Volver a mi premio
-                  </Link>
-                ) : (
-                  <Link className="cl-btn" href={`${base}/entrega`}>
-                    Coordinar la entrega
-                  </Link>
-                )}
-              </div>
-            </div>
-          </section>
-        </div>
-      </>
+      <Pagina className="cw-llena">
+        <EstadoCentrado
+          icono="reloj"
+          titulo="Recibimos tus fotos"
+          texto={`Las revisamos en menos de 24 horas. Te avisamos por notificación y a ${comprador?.correo ?? 'tu correo'}.`}
+          acciones={
+            <Link className="cl-btn" href={base}>
+              Volver a mi premio
+            </Link>
+          }
+        >
+          {enviadasEn && (
+            <p className="cw-verifica__enviadas">
+              Enviadas el {fecha(enviadasEn)} · {hora(enviadasEn)}
+            </p>
+          )}
+        </EstadoCentrado>
+      </Pagina>
     );
-  }
 
-  const enviando = envio.estado === 'enviando';
-  const conectado = demoCel === 'conectado';
+  if (estado === 'hecho' && reclamo.modalidadIdentidad === 'en_persona')
+    return (
+      <Pagina className="cw-llena">
+        <EstadoCentrado
+          icono="cedula"
+          titulo="Te verificas en persona"
+          texto={conPunto(`Lleva tu cédula original y tu boleto el día de la entrega. Ya puedes acordarla con ${rifador.nombre}`)}
+          acciones={
+            <Link className="cl-btn" href={`${base}/entrega`}>
+              Coordinar la entrega
+            </Link>
+          }
+        />
+      </Pagina>
+    );
+
+  if (estado === 'hecho')
+    return (
+      <Pagina className="cw-llena">
+        <div className="cw-estado" role="status">
+          <InsigniaVerificado tamano={40} decorativo className="cw-verifica__insignia" />
+          <h1 className="cw-estado__titulo">Sí, eres tú</h1>
+          <p className="cw-estado__texto cw-verifica__lista">{conPunto(`Tu identidad quedó verificada. Ya puedes acordar la entrega con ${rifador.nombre}`)}</p>
+          <div className="cw-estado__acciones">
+            <Link className="cl-btn" href={`${base}/entrega`}>
+              Coordinar la entrega
+            </Link>
+          </div>
+        </div>
+      </Pagina>
+    );
+
+  /** La cámara para una foto. La selfie, solo después de autorizar. */
+  const abrir = (c: Captura) => (c === 'selfie' && !autoriza ? setAutorizando(true) : setVisor(c));
+  const siguiente = (tengo: Partial<Record<Captura, Foto>>) => LADOS.find((c) => !tengo[c] && !guardada(c));
+  const repetir = rechazada ? siguiente(fotos) : undefined;
+  const faltan = [...CAPTURAS.filter((c) => !lista(c.id)).map((c) => c.falta), ...(autoriza ? [] : ['autorización'])];
+  const listo = faltan.length === 0;
+  const textoFaltan = faltan.length > 1 ? `${faltan.slice(0, -1).join(', ')} y ${faltan[faltan.length - 1]}` : faltan[0];
+  const guardado = `Guardamos tus fotos cifradas y las borramos ${retencion ? `${retencion} ` : ''}después de entregado el premio.`;
+  const equipo = enTableta ? 'esta tableta' : 'este computador';
+  const enlace = typeof window === 'undefined' ? '' : `${window.location.origin}${base}/identidad`;
+  const copiarEnlace = async () => {
+    const bien = await copiarTexto(enlace);
+    mostrar(bien ? 'Copiamos el enlace.' : 'No pudimos copiar el enlace. Escanea el código.', bien ? 'copiar' : 'alerta');
+  };
+  const usarCamara = () => {
+    setElegida('fotos');
+    const falta = siguiente(fotos);
+    if (falta) abrir(falta);
+  };
+
+  const migas = <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: premioDe(rifa), href: base }, { texto: 'Tu identidad' }]} />;
+  const datosTitular = <Titular numero={boleto.numero} comprador={comprador} titular={boleto.titular} premio={rifa.nombre} boletoId={boleto.id} consejos={!completas} />;
+  const enPersona = (
+    <button type="button" className="cw-enlace" disabled={enviando} onClick={() => setPersona(true)}>
+      Prefiero verificarme en persona
+    </button>
+  );
+  const tarjetas = (conCamara: boolean) => (
+    <ul className="cw-capturas" aria-label="Tus fotos">
+      {CAPTURAS.map((c) => {
+        const foto = fotos[c.id];
+        const falla = rechazada && !lista(c.id);
+        return (
+          <li key={c.id} className={falla ? 'is-mala' : lista(c.id) ? 'is-lista' : undefined}>
+            <div className="cw-captura__foto">
+              {foto?.imagen ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={foto.imagen} alt={`Tu foto: ${c.titulo}`} />
+              ) : (
+                <Icono nombre={falla ? 'alerta' : c.icono} tam={48} />
+              )}
+            </div>
+            <h2>{c.titulo}</h2>
+            <div className="cw-captura__pie">
+              <span>{falla ? 'Repítela' : lista(c.id) ? 'Lista' : c.texto}</span>
+              {(foto || falla) && (
+                <button
+                  type="button"
+                  className="cw-enlace"
+                  disabled={enviando}
+                  aria-label={`Repetir: ${c.titulo}`}
+                  onClick={() => {
+                    setFotos((f) => ({ ...f, [c.id]: undefined }));
+                    if (conCamara) abrir(c.id);
+                  }}
+                >
+                  Repetir
+                </button>
+              )}
+              {!lista(c.id) && !falla && conCamara && (
+                <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" aria-label={`${c.boton}: ${c.titulo}`} onClick={() => abrir(c.id)}>
+                  {c.boton}
+                </button>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     <>
-      {migas}
-      <div className="cw-reticula cw-f2-proceso-reticula">
-        {columna}
-        <section className="cw-f2-panel" aria-label="Verifica tu identidad" aria-busy={enviando || undefined}>
-          {rechazada ? (
-            <div className="cw-f2-rechazo" role="alert">
-              <span className="cl-icono-caja cw-f2-caja-48">
-                <Icono nombre="alerta" />
-              </span>
-              <h1 className="cl-h1">No pudimos verificar tu identidad</h1>
-              <p className="cl-cuerpo-fuerte">Motivo</p>
-              <p className="cl-cuerpo">{MOTIVO}</p>
-              <p className="cl-cuerpo">Vuelve a tomar solo esa foto. Las demás quedan guardadas.</p>
+      <Pagina className="cw-verifica">
+        {migas}
+        {pantalla === 'opciones' && (
+          <Columnas ancho={320} className="cw-verifica__columnas" etiquetaLateral="A nombre de quién está el boleto" lateral={datosTitular}>
+            <Encabezado titulo="¿Cómo quieres tomar las fotos?" apoyo="Son dos fotos de tu cédula y una selfie. Toma menos de 2 minutos y revisamos en menos de 24 horas." />
+            <div className="cw-verifica__opciones">
+              <section className="cl-bloque--menta">
+                <div className="cw-verifica__opcion">
+                  <Cuadro icono="celular" tono="negro" />
+                  <Etiqueta tono="activa">Recomendado</Etiqueta>
+                </div>
+                <h2>Con mi celular</h2>
+                <p>Escaneas un código y las tomas con la cámara del celular. Salen más claras.</p>
+                <button type="button" className="cl-btn cl-btn--bloque" onClick={() => setElegida('celular')}>
+                  Continuar en el celular
+                  <Icono nombre="adelante" />
+                </button>
+              </section>
+              <section>
+                <div className="cw-verifica__opcion">
+                  <Cuadro icono="camara" />
+                </div>
+                <h2>Con {equipo}</h2>
+                <p>Usas la cámara de este equipo. Necesitas buena luz y la cédula a la mano.</p>
+                <button type="button" className="cl-btn cl-btn--secundario cl-btn--bloque" onClick={usarCamara}>
+                  Usar la cámara
+                </button>
+              </section>
             </div>
-          ) : (
-            <>
-              <h1 className="cl-h1">Verifica tu identidad</h1>
-              <p className="cl-cuerpo" style={{ marginTop: 16, maxWidth: 588 }}>
-                Confirmamos que eres la titular del boleto <span className="cl-mono">{boleto.numero}</span> antes de entregarte el premio.
-              </p>
-            </>
-          )}
-          <dl className="cl-datos cl-datos--una" style={{ marginTop: 24 }}>
+            <div className="cw-enlaces cw-verifica__enlaces">{enPersona}</div>
+            <p className="cw-apoyo">{guardado}</p>
+          </Columnas>
+        )}
+
+        {pantalla === 'celular' && !demoCelular && (
+          <div className="cw-verifica__celular">
+            <Tarjeta className="cw-verifica__qr">
+              <QrEnlace enlace={enlace} etiqueta="Código QR para seguir en el celular" />
+            </Tarjeta>
             <div>
-              <dt>Titular del boleto</dt>
-              <dd>
-                {comprador ? `${comprador.nombre} ${comprador.apellido}` : boleto.titular} · C.C. terminada en{' '}
-                <span className="cl-mono">{comprador?.documentoTerminaEn}</span>
-              </dd>
-            </div>
-          </dl>
-          <p className="cw-f2-ayuda" style={{ marginTop: 8, maxWidth: 588 }}>
-            Tu cédula debe coincidir con estos datos. Si no coincide,{' '}
-            <Link className="cl-btn cl-btn--texto cw-f2-enlace-ayuda" href={reclamoHref}>
-              abre un reclamo
-            </Link>{' '}
-            antes de seguir.
-          </p>
-
-          <section className="cw-f2-seccion cw-f2-seccion--32" aria-label="Antes de empezar">
-            <h2 className="cl-h3">Antes de empezar</h2>
-            <ul className="cw-f2-consejos">
-              <li>
-                <Icono nombre="cedula" tam={20} />
-                <span>Usa tu cédula original, no fotocopias ni fotos de otra pantalla.</span>
-              </li>
-              <li>
-                <Icono nombre="ojo" tam={20} />
-                <span>Busca buena luz y evita el flash y los reflejos.</span>
-              </li>
-              <li>
-                <Icono nombre="imagen" tam={20} />
-                <span>Que se vean las cuatro esquinas de la cédula.</span>
-              </li>
-              <li>
-                <Icono nombre="prueba-vida" tam={20} />
-                <span>Para la selfie: rostro descubierto, sin gafas oscuras ni gorra.</span>
-              </li>
-            </ul>
-          </section>
-
-          {!celular && (
-            <section className="cw-f2-seccion cw-f2-seccion--32" aria-label="Con qué cámara">
-              <h2 className="cl-h3" id="titulo-camara">
-                ¿Con qué cámara quieres hacerlo?
-              </h2>
-              <div className="cw-f2-opciones" role="radiogroup" aria-labelledby="titulo-camara">
-                {(
-                  [
-                    ['celular', 'Continuar en el celular', 'Recomendado: la cámara del celular enfoca mejor la cédula.'],
-                    [
-                      'computador',
-                      `Usar la cámara de este ${tableta ? 'dispositivo' : 'computador'}`,
-                      'Necesitas una cámara que funcione en este navegador.',
-                    ],
-                  ] as const
-                ).map(([valor, titulo, texto]) => (
-                  <label key={valor} className={`cw-f2-opcion${elegida === valor ? ' is-elegida' : ''}`}>
-                    <input type="radio" name="camara" value={valor} checked={elegida === valor} onChange={() => setOpcion(valor)} disabled={enviando} />
-                    <span>
-                      <b>{titulo}</b>
-                      <small>{texto}</small>
-                    </span>
-                  </label>
-                ))}
+              <Encabezado titulo="Escanea el código con tu celular" apoyo="Se abre esta misma página. Ingresa allá con tu cuenta y toma las fotos." />
+              <Tarjeta className="cw-verifica__guia">
+                <Historia
+                  etiqueta="Cómo seguir en el celular"
+                  pasos={[
+                    { titulo: 'Escanea el código', texto: 'Con la cámara del celular', estado: 'actual' },
+                    { titulo: 'Ingresa con tu cuenta', texto: 'Al entrar allá, tu cuenta se cierra aquí', estado: 'pendiente' },
+                    { titulo: 'Toma las dos fotos y la selfie', texto: 'Te avisamos cuando las revisemos', estado: 'pendiente' },
+                  ]}
+                />
+              </Tarjeta>
+              <Tarjeta className="cw-verifica__sms">
+                <Cuadro icono="copiar" />
+                <div>
+                  <h2>¿No puedes escanearlo?</h2>
+                  <p>Copia el enlace y ábrelo en tu celular.</p>
+                </div>
+                <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" onClick={() => void copiarEnlace()}>
+                  Copiar el enlace
+                </button>
+              </Tarjeta>
+              <div className="cw-enlaces cw-verifica__enlaces">
+                <button type="button" className="cw-enlace" onClick={usarCamara}>
+                  Usar la cámara de {equipo}
+                </button>
+                {enPersona}
               </div>
-            </section>
-          )}
+            </div>
+          </div>
+        )}
 
-          {elegida === 'celular' && !celular && (
-            <div className={`cw-f2-celular${conectado ? ' is-conectado' : ''}`} style={{ marginTop: 24 }}>
-              <div className="cw-f2-celular__cuerpo">
-                {vence > 0 ? (
-                  <Qr etiqueta="Código QR para continuar en el celular" tam={184} className="cw-f2-qr-celular" />
-                ) : (
-                  <div className="cw-f2-qr-vencido">
-                    <p className="cl-cuerpo">Este código venció.</p>
-                    <button className="cl-btn cl-btn--secundario" type="button" onClick={() => setVence(600)}>
-                      Generar otro código
-                    </button>
-                  </div>
-                )}
-                <div className="cw-f2-celular__lado">
-                  <ol>
-                    <li>1. Apunta la cámara de tu celular a este código.</li>
-                    <li>2. Toma las fotos en el celular. No necesitas la app ni iniciar sesión.</li>
-                    <li>3. Vuelve aquí: esta página se actualiza sola.</li>
-                  </ol>
+        {pantalla === 'celular' && demoCelular && (
+          <div className="cw-verifica__celular">
+            <Tarjeta className={`cw-verifica__qr${conectado ? ' is-conectado' : ''}`}>
+              {vence > 0 ? (
+                <QrMarcador etiqueta="Código QR para seguir en el celular" />
+              ) : (
+                <p className="cw-verifica__vencido">Este código venció</p>
+              )}
+              {conectado ? (
+                <div role="status">
+                  <p className="cw-verifica__vence">Celular conectado</p>
+                  <p className="cw-apoyo">Sigue los pasos en la pantalla del celular.</p>
+                </div>
+              ) : (
+                <>
                   {vence > 0 && (
-                    <p className="cw-f2-ayuda">
-                      El código vence en{' '}
-                      <span className="cl-mono cw-f2-vence">
-                        {String(Math.floor(vence / 60)).padStart(2, '0')}:{String(vence % 60).padStart(2, '0')}
-                      </span>
+                    <p className="cw-verifica__vence">
+                      Vence en {String(Math.floor(vence / 60)).padStart(2, '0')}:{String(vence % 60).padStart(2, '0')}
                     </p>
                   )}
-                  <button
-                    className="cl-btn cl-btn--texto"
-                    type="button"
-                    onClick={() => {
-                      setSmsEnviado(true);
-                      mostrar(`Te enviamos el enlace al ${comprador?.celular ?? ''}.`);
-                    }}
-                  >
-                    <span>
-                      Enviar el enlace por SMS al <span className="cl-mono">{comprador?.celular}</span>
-                    </span>
+                  <button type="button" className={vence > 0 ? 'cw-enlace' : 'cl-btn'} onClick={() => setVence(600)}>
+                    Generar otro código
                   </button>
-                </div>
+                </>
+              )}
+            </Tarjeta>
+            <div>
+              <Encabezado
+                titulo={conectado ? 'Tu celular está conectado' : 'Escanea el código con tu celular'}
+                apoyo={conectado ? 'No cierres esta página. Aquí ves cada foto apenas llega.' : 'Se abre directo en la cámara. No tienes que volver a ingresar.'}
+              />
+              <Tarjeta className="cw-verifica__guia">
+                <Historia
+                  etiqueta="Cómo seguir en el celular"
+                  pasos={[
+                    { titulo: 'Escanea el código', texto: 'Con la cámara del celular', estado: conectado ? 'hecho' : 'actual' },
+                    {
+                      titulo: 'Toma las dos fotos y la selfie',
+                      texto: conectado ? `${CAPTURAS.filter((c) => fotos[c.id]).length} de 3 fotos recibidas` : 'El celular te va guiando',
+                      estado: conectado ? 'actual' : 'pendiente',
+                    },
+                    { titulo: 'Vuelve a esta página', texto: 'Se actualiza sola', estado: 'pendiente' },
+                  ]}
+                />
+              </Tarjeta>
+              {conectado ? (
+                tarjetas(false)
+              ) : (
+                <Tarjeta className="cw-verifica__sms">
+                  <Cuadro icono="mensajes" />
+                  <div>
+                    <h2>¿No puedes escanearlo?</h2>
+                    <p>Te enviamos el enlace por SMS al {comprador?.celular}.</p>
+                  </div>
+                  <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" onClick={() => mostrar(`Te enviamos el enlace al ${comprador?.celular ?? ''}`, 'enviar')}>
+                    Enviar el enlace
+                  </button>
+                </Tarjeta>
+              )}
+              <div className="cw-enlaces cw-verifica__enlaces">
+                <button type="button" className="cw-enlace" onClick={usarCamara}>
+                  Usar la cámara de {equipo}
+                </button>
+                {enPersona}
               </div>
-              <div className="cw-f2-celular__franja" role="status">
-                {conectado ? (
-                  <>
-                    <Icono nombre="verificado" tam={20} />
-                    Tu celular está conectado. Sigue en el celular.
-                  </>
-                ) : (
-                  <>
-                    <span className="cw-f2-puntos" aria-hidden="true">
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                    Esperando tu celular…
-                  </>
-                )}
-              </div>
-              {smsEnviado && <span className="cl-oculto">SMS enviado</span>}
             </div>
-          )}
-
-          <section className="cw-f2-seccion cw-f2-seccion--32" aria-label="Tus fotos">
-            <h2 className="cl-h3">Tus fotos</h2>
-            <div className="cw-f2-capturas">
-              {CAPTURAS.map((c) => {
-                const foto = fotos[c.id];
-                const malo = rechazada && c.id === 'respaldo' && !foto;
-                const conBotones = elegida === 'computador' || celular;
-                return (
-                  <div key={c.id} className={`cw-f2-captura${malo ? ' is-error' : ''}`}>
-                    {foto ? (
-                      <div className="cl-foto">
-                        {foto === MARCADOR ? (
-                          <Icono nombre="imagen" tam={20} />
-                        ) : (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={foto} alt={`Foto: ${c.titulo}`} />
-                        )}
-                      </div>
-                    ) : (
-                      <span className="cl-icono-caja">
-                        <Icono nombre={c.icono} />
-                      </span>
-                    )}
-                    <div>
-                      <b>{c.titulo}</b>
-                      <small className={malo ? 'cl-texto-error' : undefined}>{malo ? 'Tómala de nuevo' : c.texto}</small>
-                    </div>
-                    <div className="cw-f2-captura__lado">
-                      {foto ? (
-                        <>
-                          <span className="cw-f2-lista-ok">
-                            <Icono nombre="check-circulo" />
-                            Lista
-                          </span>
-                          <button
-                            className="cl-btn cl-btn--texto"
-                            type="button"
-                            disabled={enviando}
-                            onClick={() => {
-                              setFotos((f) => ({ ...f, [c.id]: undefined }));
-                              if (conBotones) setVisor(c.id);
-                            }}
-                          >
-                            Volver a tomar
-                          </button>
-                        </>
-                      ) : conBotones ? (
-                        <button className="cl-btn cl-btn--secundario" type="button" disabled={enviando} onClick={() => setVisor(c.id)}>
-                          {malo ? 'Tómala de nuevo' : c.boton}
-                        </button>
-                      ) : (
-                        <span className="cw-f2-ayuda" aria-label="Esperando la foto del celular">
-                          <Icono nombre="reloj" tam={20} />
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <div className="cw-f2-casilla" style={{ marginTop: 24 }}>
-            <label className="cl-casilla" htmlFor={idCasilla}>
-              <input id={idCasilla} type="checkbox" checked={autoriza} disabled={enviando} onChange={(e) => setAutoriza(e.target.checked)} />
-              <span className="cl-casilla__texto">
-                Autorizo a Clover a tratar mis datos biométricos (las fotos de mi rostro y de mi cédula) solo para verificar que soy la persona ganadora. Sé que son
-                datos sensibles y que no estoy obligada a autorizarlo.
-              </span>
-            </label>
-            <Link className="cl-btn cl-btn--texto cw-f2-politica" href="/perfil/cuenta#datos">
-              Lee la política de tratamiento de datos
-            </Link>
           </div>
-          <div className="cw-f2-fila" style={{ marginTop: 16, gap: 4 }}>
-            <p className="cw-f2-ayuda">
-              Guardamos tus fotos cifradas y las borramos {retencion ? `${retencion} después de entregado el premio` : 'después de entregado el premio'}.
-            </p>
-            <button className="cl-btn cl-btn--texto cw-f2-boton-ayuda" type="button" onClick={() => setPersona(true)}>
-              Prefiero verificarme en persona
-            </button>
-          </div>
+        )}
 
-          {envio.estado === 'error' && (
-            <Aviso tipo="error" className="cw-f2-aviso-690" style={{ marginTop: 24 }}>
-              <p>No pudimos enviar tus fotos. Revisa tu conexión e intenta de nuevo. Tus fotos siguen aquí.</p>
-            </Aviso>
-          )}
-
-          <div className="cw-f2-enviar">
-            {enviando ? (
-              <div className="cw-f2-enviando" role="status">
-                <div className="cl-progreso">
-                  <div className="cl-progreso__barra" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={envio.pct} aria-label="Enviando tus fotos">
-                    <span style={{ ['--valor' as string]: `${envio.pct}%` }} />
-                  </div>
-                  <div className="cl-progreso__texto">
-                    <span>Enviando tus fotos… {envio.pct} %</span>
-                  </div>
+        {pantalla === 'fotos' && (
+          <Columnas ancho={320} className="cw-verifica__columnas" etiquetaLateral="A nombre de quién está el boleto" lateral={datosTitular}>
+            <Encabezado
+              titulo={rechazada && aRepetir.length === 1 ? 'Falta una foto clara' : rechazada ? 'No pudimos verificarte' : 'Dos fotos de tu cédula y una selfie'}
+              apoyo={
+                rechazada && aRepetir.length < LADOS.length
+                  ? `${conPunto(rechazo?.motivo ?? '')} ${aRepetir.length === 1 ? 'Repite solo esa foto' : 'Repite solo las marcadas'}; lo demás quedó guardado.`
+                  : rechazada
+                    ? `${conPunto(rechazo?.motivo ?? '')} Toma las fotos de nuevo, o abre un reclamo si los datos del boleto están mal.`
+                  : 'Toma menos de 2 minutos. Revisamos en menos de 24 horas.'
+              }
+            />
+            {tarjetas(true)}
+            {enviando && (
+              <Tarjeta className="cw-verifica__enviando">
+                <div>
+                  <b role="status">Mirando que seas tú</b>
                 </div>
-                <p className="cw-f2-ayuda">No cierres esta página hasta que termine.</p>
-              </div>
-            ) : (
-              <>
-                {rechazada && !fotos.respaldo ? (
-                  <button className="cl-btn" type="button" onClick={() => setVisor('respaldo')}>
-                    Volver a tomar la foto
-                  </button>
-                ) : (
-                  <button className="cl-btn cw-f2-btn-200" type="button" disabled={!listo} onClick={() => void enviar()} aria-describedby={listo ? undefined : 'faltan-c13'}>
-                    Enviar
-                  </button>
-                )}
-                {!listo && (
-                  <p className="cw-f2-ayuda" id="faltan-c13">
-                    Faltan: {textoFaltan}.
-                  </p>
-                )}
-                {rechazada && <p className="cw-f2-ayuda">Si vuelve a fallar, una persona del equipo de Clover te escribe para ayudarte.</p>}
-              </>
+                <span className="cw-verifica__barra" aria-hidden="true" />
+                <p className="cw-apoyo">Comparamos tu selfie con la foto de tu cédula. No cierres esta página.</p>
+              </Tarjeta>
             )}
-          </div>
-        </section>
-      </div>
+            {fallo && (
+              <Franja icono="alerta" tono="ambar" className="cw-verifica__error">
+                {conPunto(fallo.titulo)} {fallo.texto}
+              </Franja>
+            )}
+            <div className="cw-verifica__autoriza">
+              <Casilla marcada={autoriza} alCambiar={setAutoriza} deshabilitado={enviando}>
+                {AUTORIZACION}
+              </Casilla>
+              <div className="cw-enlaces">
+                <Link className="cw-enlace" href="/perfil/cuenta#datos">
+                  Leer la política de datos
+                </Link>
+                {enPersona}
+              </div>
+            </div>
+            {repetir ? (
+              <button type="button" className="cl-btn cl-btn--bloque" onClick={() => abrir(repetir)}>
+                {aRepetir.length === 1 ? 'Repetir la foto' : 'Repetir las fotos'}
+              </button>
+            ) : (
+              <button type="button" className="cl-btn cl-btn--bloque" disabled={!listo || enviando} onClick={() => void enviar()} aria-describedby={listo ? undefined : 'faltan-c13'}>
+                {enviando ? 'Enviando…' : fallo ? 'Enviar de nuevo' : 'Enviar'}
+              </button>
+            )}
+            <div className="cw-verifica__notas">
+              {!listo && !repetir && <p id="faltan-c13">{faltan.length === 1 ? 'Falta: ' : 'Faltan: '}{textoFaltan}.</p>}
+              {rechazada && <p>{rechazo?.contactoPersona ? 'Alguien del equipo de Clover te escribe para ayudarte.' : 'Si vuelve a fallar, alguien del equipo de Clover te escribe para ayudarte.'}</p>}
+              <p>{guardado}</p>
+            </div>
+          </Columnas>
+        )}
+      </Pagina>
 
       <VisorCamara
         abierto={visor !== null}
         modo={visor ?? 'frente'}
+        cuenta={visor === 'frente' ? 'Foto 1 de 3' : visor === 'respaldo' ? 'Foto 2 de 3' : undefined}
         alCerrar={() => setVisor(null)}
-        textoSalida="Prefiero verificarme en persona"
+        textoSalida={enCelular || visor === 'selfie' ? 'Lo hago en persona' : 'Seguir en el celular'}
         alSalida={() => {
+          if (enCelular || visor === 'selfie') setPersona(true);
+          else setElegida('celular');
           setVisor(null);
-          setPersona(true);
         }}
-        alCapturar={(foto) => {
-          const actualModo = visor;
-          if (!actualModo || actualModo === 'qr') return;
-          setFotos((f) => ({ ...f, [actualModo]: foto }));
-          // Del frente pasa al respaldo («2 de 2»).
-          setVisor(actualModo === 'frente' && !fotos.respaldo ? 'respaldo' : null);
+        alCapturar={(imagen, ref) => {
+          if (!visor || visor === 'qr') return;
+          const nuevas = { ...fotos, [visor]: { imagen, ref } };
+          setFotos(nuevas);
+          setVisor(null);
+          // De una foto pasa a la siguiente que falte.
+          const falta = siguiente(nuevas);
+          if (falta) abrir(falta);
         }}
       />
 
-      <Modal abierto={persona} alCerrar={() => setPersona(false)} idTitulo="titulo-persona">
-        <h2 className="cl-h2" id="titulo-persona">
-          Verificarte en persona
-        </h2>
-        <p className="cl-cuerpo">
-          Si no quieres autorizar el uso de tus datos biométricos, puedes verificarte el día de la entrega mostrando tu cédula original a {rifador.nombre}
-          {rifador.nombre.endsWith('.') ? '' : '.'} La entrega
-          puede tardar más en coordinarse.
-        </p>
-        <div className="cw-dialogo__pie">
-          <button className="cl-btn cl-btn--texto" type="button" onClick={() => setPersona(false)}>
-            Volver
-          </button>
-          <button
-            className="cl-btn"
-            type="button"
-            onClick={() => {
-              setPersona(false);
-              router.push(base);
-            }}
-          >
-            Elegir verificación en persona
-          </button>
-        </div>
-      </Modal>
+      <Dialogo
+        abierto={autorizando}
+        alCerrar={() => setAutorizando(false)}
+        titulo="Antes de tu selfie"
+        className="cw-dialogo--460 cw-verifica__persona"
+        pie={
+          <>
+            <button
+              type="button"
+              className="cl-btn cl-btn--secundario"
+              onClick={() => {
+                setAutorizando(false);
+                setPersona(true);
+              }}
+            >
+              Prefiero en persona
+            </button>
+            <button
+              type="button"
+              className="cl-btn"
+              onClick={() => {
+                setAutoriza(true);
+                setAutorizando(false);
+                setVisor('selfie');
+              }}
+            >
+              Autorizo y sigo
+            </button>
+          </>
+        }
+      >
+        <p>{AUTORIZACION}</p>
+      </Dialogo>
+
+      <Dialogo
+        abierto={persona}
+        alCerrar={() => setPersona(false)}
+        titulo="También en persona"
+        className="cw-dialogo--460 cw-verifica__persona"
+        pie={
+          <>
+            <button type="button" className="cl-btn cl-btn--secundario" onClick={() => setPersona(false)}>
+              Volver
+            </button>
+            <button type="button" className="cl-btn" disabled={pidiendo === 'si'} onClick={() => void verificarEnPersona()}>
+              {pidiendo === 'si' ? 'Un momento…' : 'Verificarme en persona'}
+            </button>
+          </>
+        }
+      >
+        <p>Llevas tu cédula original y tu boleto el día de la entrega, y así no usamos tus datos biométricos. Coordinarla puede tardar un poco más.</p>
+        {pidiendo === 'error' && (
+          <Franja icono="alerta" tono="ambar">
+            No pudimos guardarlo. Revisa tu conexión e intenta de nuevo.
+          </Franja>
+        )}
+      </Dialogo>
       {aviso}
+    </>
+  );
+}
+
+function Titular({ numero, comprador, titular, premio, boletoId, consejos }: { numero: string; comprador: Comprador | null; titular: string; premio: string; boletoId: string; consejos: boolean }) {
+  return (
+    <>
+      <Tarjeta className="cw-verifica__titular">
+        <p className="cw-verifica__rotulo">Boleto ganador</p>
+        <p className="cw-verifica__numero">{numero}</p>
+        <Filas
+          datos={[
+            ['Titular', comprador ? `${comprador.nombre} ${comprador.apellido}` : titular],
+            comprador?.documentoTerminaEn && ['Documento', `C.C. *${comprador.documentoTerminaEn}`],
+            ['Premio', premio],
+          ]}
+        />
+      </Tarjeta>
+      <p className="cw-apoyo cw-verifica__coincide">
+        Tu cédula debe coincidir con estos datos. Si no coincide, <Link href={enlaceReclamoPremio(boletoId)}>abre un reclamo</Link> antes de seguir.
+      </p>
+      {consejos && (
+        <section className="cw-verifica__consejos">
+          <h2>Para que salgan bien</h2>
+          <ul>
+            <li>Usa tu cédula original, no fotocopias ni fotos de otra pantalla.</li>
+            <li>Busca buena luz y evita el flash y los reflejos.</li>
+            <li>Que se vean las cuatro esquinas de la cédula.</li>
+            <li>Para la selfie, el rostro descubierto, sin gafas oscuras ni gorra.</li>
+          </ul>
+        </section>
+      )}
     </>
   );
 }

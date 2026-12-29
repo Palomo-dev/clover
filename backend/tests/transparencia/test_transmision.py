@@ -46,7 +46,8 @@ def test_caida_de_la_principal_pasa_sola_a_la_alterna(db: Session, cliente: Test
     transmision.vigilar(db)
     tx = _tx(db, e)
     assert tx.senal_activa == "alterna" and tx.alterna == "al_aire" and tx.principal == "caida"
-    tipos = [ev.tipo for ev in db.scalars(select(EventoTransmision).where(EventoTransmision.transmision_id == tx.id))]
+    en_orden = select(EventoTransmision).where(EventoTransmision.transmision_id == tx.id).order_by(EventoTransmision.id)
+    tipos = [ev.tipo for ev in db.scalars(en_orden)]
     assert tipos[-2:] == ["principal_caida", "cambio_alterna"]
     p = cliente.get(f"/rifas/{e.rifa.codigo}/sorteo-en-vivo").json()
     assert p["transmision"]["reconectando"] is False and p["transmision"]["senal"] == "alterna"

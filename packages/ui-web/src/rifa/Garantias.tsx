@@ -3,16 +3,21 @@ import type { NombreIcono } from "@clover/tokens/iconos";
 import { cx } from "../utilidades/cx";
 import { Icono } from "../base/Icono";
 import { InsigniaVerificado } from "../base/InsigniaVerificado";
+import { Aviso } from "../estados/Aviso";
 import { Etiqueta } from "./Etiqueta";
+import { FRASE_SIN_AUTORIZACION, SelloGarantias, type NivelGarantias } from "./SelloGarantias";
+
+/** Las cinco, en su orden: rifador y premio verificados, autorización, entrega respaldada y derechos pagados. */
+export type ClaveGarantia = "rifador" | "premio" | "autorizacion" | "entrega" | "derechos";
 
 export interface ItemGarantia {
-  clave: string;
+  clave: ClaveGarantia | (string & {});
   titulo: string;
-  /** Detalle en mono: «Res. 0000 de 2026», «$ 32.000.000 · hasta 15/02/2027». */
+  /** El dato que la prueba: «Factura revisada», «Hasta $ 32.000.000». */
   detalle: string;
-  /** Ícono de la garantía: premio, autorizacion, poliza, derechos-pagados. La fila con clave «rifador» usa siempre la insignia de rifador verificado. */
-  icono: NombreIcono;
-  /** «listo» (por defecto) o «pendiente» (solo del lado del rifador y del panel). */
+  /** Solo si la clave no es una de las cinco. La fila «rifador» usa siempre la insignia de verificado. */
+  icono?: NombreIcono;
+  /** «listo» (por defecto) o «pendiente». */
   estado?: "listo" | "pendiente";
   /** Ruta del comprobante: el ítem es un enlace. */
   comprobante?: string;
@@ -22,6 +27,11 @@ export interface ItemGarantia {
 
 export interface GarantiasProps extends HTMLAttributes<HTMLElement> {
   items: readonly ItemGarantia[];
+  /**
+   * Lo que ve quien compra: el sello del nivel y, en «verificada», la frase de que aún no hay autorización.
+   * Sin nivel es la vista de revisión del rifador y del panel: dice cuántas faltan.
+   */
+  nivel?: NivelGarantias;
   /** Título del bloque. Por defecto «Garantías». */
   titulo?: string;
   /** Nivel del título (h2 o h3). Por defecto h3, como en la ficha. */
@@ -30,41 +40,62 @@ export interface GarantiasProps extends HTMLAttributes<HTMLElement> {
   comoEnlace?: ElementType;
 }
 
-/** Sello completo de garantías (cl-garantias): cada una con su estado y comprobante. */
+const ICONOS: Record<ClaveGarantia, NombreIcono> = {
+  rifador: "verificado",
+  premio: "premio",
+  autorizacion: "autorizacion",
+  entrega: "poliza",
+  derechos: "derechos-pagados",
+};
+
+/** Garantías de una rifa (cl-garantias): cada una con su estado y su comprobante. */
 export function Garantias({
   items,
+  nivel,
   titulo = "Garantías",
   nivelTitulo = 3,
   comoEnlace,
   className,
   ...resto
 }: GarantiasProps) {
-  const listas = items.filter((i) => (i.estado ?? "listo") === "listo").length;
-  const completas = listas === items.length;
+  const faltan = items.filter((i) => i.estado === "pendiente").length;
   const Titulo = nivelTitulo === 2 ? "h2" : "h3";
   const Enlace = comoEnlace ?? "a";
   return (
     <section className={cx("cl-garantias", className)} {...resto}>
       <div className="cl-garantias__cabeza">
-        <Titulo className="cl-h3">{titulo}</Titulo>
-        <Etiqueta tono={completas ? "exito" : "pendiente"} icono={completas ? "check" : "reloj"}>
-          {listas} de {items.length}
-        </Etiqueta>
+        <Titulo className="cl-h2">{titulo}</Titulo>
+        {nivel ? (
+          <SelloGarantias nivel={nivel} />
+        ) : (
+          <Etiqueta tono={faltan ? "pendiente" : "exito"} icono={faltan ? "reloj" : "check"}>
+            {faltan === 0 ? "Completas" : faltan === 1 ? "Falta 1" : `Faltan ${faltan}`}
+          </Etiqueta>
+        )}
       </div>
+      <div className="cl-garantias__lista">
       {items.map((item) => {
         const pendiente = item.estado === "pendiente";
+        // Dentro de un <button> solo vale contenido en línea.
+        const enBoton = !item.comprobante && item.alVer !== undefined;
+        const Caja = enBoton ? "span" : "div";
+        const Linea = enBoton ? "span" : "p";
         const contenido: ReactNode = (
           <>
-            <span className="cl-icono-caja">
-              {item.clave === "rifador" ? <InsigniaVerificado tamano={24} decorativo /> : <Icono nombre={item.icono} />}
+            <span className={cx("cl-icono-caja", pendiente && "cl-icono-caja--gris")}>
+              {item.clave === "rifador" ? (
+                <InsigniaVerificado tamano={24} decorativo />
+              ) : (
+                <Icono nombre={item.icono ?? ICONOS[item.clave as ClaveGarantia] ?? "check-circulo"} tamano={24} />
+              )}
             </span>
-            <div>
-              <p className="cl-garantias__titulo">{item.titulo}</p>
-              <p className="cl-garantias__detalle">{item.detalle}</p>
-            </div>
+            <Caja className="cl-garantias__texto">
+              <Linea className="cl-garantias__titulo">{item.titulo}</Linea>
+              <Linea className="cl-garantias__detalle">{item.detalle}</Linea>
+            </Caja>
             <span className="cl-garantias__estado">
               <Icono
-                nombre={pendiente ? "reloj" : "check-circulo"}
+                nombre={pendiente ? "reloj" : "check"}
                 tamano={20}
                 etiqueta={pendiente ? "Pendiente" : "Cumplida"}
               />
@@ -92,6 +123,8 @@ export function Garantias({
           </div>
         );
       })}
+      </div>
+      {nivel === "verificada" && <Aviso role="note">{FRASE_SIN_AUTORIZACION}</Aviso>}
     </section>
   );
 }

@@ -27,12 +27,20 @@ router = APIRouter(tags=["Cuenta"])
 
 
 class Preferencias(BaseModel):
-    """C16 · Notificaciones. `resultados` va siempre activa («Siempre te avisamos si ganas o no»)."""
+    """C16 · Notificaciones. `resultados` y `premios` van siempre activas («Siempre te avisamos si ganas o no»).
+    Los avisos de pagos y de seguridad no salen aquí: siempre llegan."""
 
     sorteos: bool = Field(description="Recordatorio el día del sorteo")
     resultados: bool = Field(description="Resultados de mis sorteos (fija: siempre activa)")
     novedades_rifas: bool = Field(description="Rifas nuevas según tus intereses")
     mensajes: bool = Field(description="Mensajes nuevos")
+    premios: bool = Field(True, description="Premios y entregas (fija: siempre activa)")
+    seguidos: bool = Field(False, description="Rifas nuevas de quienes sigo")
+    correo: bool = Field(False, description="Recibir también por correo las rifas nuevas")
+    preguntas: bool = Field(True, description="Quien rifa: preguntas en sus rifas")
+    revisiones: bool = Field(True, description="Quien rifa: respuestas de las revisiones")
+    sorteo_entrega: bool = Field(True, description="Quien rifa: sorteo y entrega")
+    resumen_ventas: bool = Field(False, description="Quien rifa: resumen de ventas, cada día a las 20:00")
     fijas: list[str] = Field(description="Las que no se pueden apagar")
 
 
@@ -43,6 +51,13 @@ class PreferenciasEntrada(BaseModel):
     resultados: bool | None = None
     novedades_rifas: bool | None = None
     mensajes: bool | None = None
+    premios: bool | None = None
+    seguidos: bool | None = None
+    correo: bool | None = None
+    preguntas: bool | None = None
+    revisiones: bool | None = None
+    sorteo_entrega: bool | None = None
+    resumen_ventas: bool | None = None
 
 
 class CuentaSalida(BaseModel):
@@ -51,7 +66,11 @@ class CuentaSalida(BaseModel):
     id: str
     codigo: str
     correo: str | None
-    celular: str | None
+    celular: str | None = Field(description="Confirmado con un código: el único con el que se ingresa")
+    celular_por_confirmar: str | None = Field(
+        default=None,
+        description="El que escribió en su registro y aún no confirma. Se confirma con el cambio de contacto (C16)",
+    )
     alias: str | None
     nombres: str | None
     apellidos: str | None
@@ -68,6 +87,8 @@ class CuentaSalida(BaseModel):
     puede_cambiar_nombre: bool = Field(description="false si ya tiene boletos emitidos (el boleto es nominativo)")
     documento_texto: str | None
     creado_en: datetime | None
+    idioma: str | None = Field(description="es, en o pt. null: el del teléfono o navegador")
+    pais: str = Field(description="Donde compra o rifa. No depende del idioma")
 
 
 class CambiosCuenta(BaseModel):
@@ -78,6 +99,8 @@ class CambiosCuenta(BaseModel):
     apellidos: str | None = Field(default=None, max_length=80)
     ciudad: str | None = Field(default=None, max_length=80)
     intereses: list[str] | None = Field(default=None, max_length=20)
+    idioma: str | None = Field(default=None, max_length=8, description="es, en o pt; null quita la preferencia")
+    pais: str | None = Field(default=None, max_length=2, description="Uno activo de `GET /paises`")
 
 
 class SolicitudContacto(BaseModel):
@@ -119,7 +142,7 @@ def ver_cuenta(usuario: Usuario = Depends(usuario_actual), db: Session = Depends
 @router.patch(
     "/usuarios/yo",
     response_model=CuentaSalida,
-    summary="Cambiar datos sueltos: alias, nombres, apellidos, ciudad, intereses (C16, C18)",
+    summary="Cambiar datos sueltos: alias, nombres, apellidos, ciudad, intereses, idioma y país (C16, C18)",
 )
 def actualizar_cuenta(
     cuerpo: CambiosCuenta, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)

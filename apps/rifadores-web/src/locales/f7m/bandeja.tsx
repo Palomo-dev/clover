@@ -1,18 +1,22 @@
 'use client';
 
 /**
- * Bandeja del chat (R22, y a la izquierda de R23, R24 y R25): buscador, fila fijada del asistente,
- * banda de preguntas, filtros y filas de conversación. Con el filtro «Grupos» lista los grupos
- * que administra (R25) con su etiqueta de rol.
+ * La lista de Mensajes (R22, y a la izquierda de cada conversación): buscador, filtros, preguntas sin responder, el
+ * asistente y las conversaciones, con sus opciones. Archivados y bloqueados tienen su propia vista.
  */
 import Link from 'next/link';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { formatearCantidad, type Conversacion, type Grupo, type TipoConversacion } from '@clover/datos-rifadores';
-import { useDatos } from '@/datos/proveedor';
-import { Icono } from '@/locales/icono';
-import { AvisoBreve, MenuOpciones, cuandoCorto, iniciales, inicialesNombre } from './comun';
+import { Boton, Buscador, Chip, Icono } from '@clover/ui-web';
+import { useDatos, useRepositorio } from '@/datos/proveedor';
+import { EstadoCentrado, horaAhora, useUltimos } from '@/locales/kit';
+import { Av, AvatarIA, Caja, MenuMas, cuandoCorto, plural, useAvisos, type FilaMas } from './comun';
+import { useMensajesNuevos } from './en-vivo';
+import { DialogoBloquear, DialogoReportar } from './dialogos';
+import { bandeja, conCambios, useAjustar, useBandeja } from './estado-bandeja';
 
 export type Filtro = 'todos' | TipoConversacion;
+type Vista = 'bandeja' | 'archivados' | 'bloqueados';
 
 const FILTROS: { id: Filtro; texto: string }[] = [
   { id: 'todos', texto: 'Todos' },
@@ -21,333 +25,486 @@ const FILTROS: { id: Filtro; texto: string }[] = [
   { id: 'grupo', texto: 'Grupos' },
 ];
 
-const SIN_RESULTADOS: Record<Exclude<Filtro, 'todos'>, { titulo: string; texto?: string }> = {
-  canal: { titulo: 'No tienes canales.', texto: 'Cada rifa en venta tiene su canal. Se crea solo cuando empiezan las ventas.' },
-  grupo: { titulo: 'No tienes grupos.' },
-  comprador: { titulo: 'No tienes chats con compradores.' },
+const SIN_FILAS: Record<Exclude<Filtro, 'todos'>, { titulo: string; texto: string }> = {
+  canal: { titulo: 'Aún no tienes canales', texto: 'Cada rifa en venta tiene su canal. Se crea solo cuando empiezan las ventas.' },
+  grupo: { titulo: 'Aún no tienes grupos', texto: 'Sirven para conversar con quienes te siguen.' },
+  comprador: { titulo: 'Nadie te ha escrito', texto: 'Cuando alguien te escriba, lo ves aquí.' },
 };
 
-const ROL: Record<Grupo['rol'], string> = { Creador: 'Creado por ti', Administrador: 'Administras' };
-
-export interface PropsBandeja {
+export interface OpcionesLista {
   /** Conversación (CV-…) o grupo (GR-…) abierto en el centro. */
   abierta?: string;
-  filtroInicial?: Filtro;
-  /** Fuerza el estado vacío (mesa R22 · Vacío). */
-  vacia?: boolean;
-  /** Tarjeta previa de notificaciones (N1), entre el buscador y la fila del asistente. */
-  notificaciones?: ReactNode;
-  /** Cambia cuando se envía algo, para releer la bandeja. */
+  /** Cambia cuando se envía algo, para releer la lista. */
   version?: number;
-  /** Fuerza la lista de grupos vacía (mesa R25 · Vacío). */
-  sinGrupos?: boolean;
-}
-
-interface DatosBandeja {
-  hoy: string;
-  conversaciones: Conversacion[];
-  grupos: Grupo[];
-  pendientes: number;
-  rifas: Record<string, string>;
-  nombres: Record<string, string>;
+  /** Variante de la pantalla: `vacio`, `cargando`, `error`, `sin-red`. */
+  variante?: string;
 }
 
 export function useDatosBandeja(version = 0) {
-  return useDatos<DatosBandeja>(async (r) => {
-    const [sesion, conversaciones, grupos, preguntas, rifas] = await Promise.all([
-      r.obtenerSesion(),
-      r.listarConversaciones(),
-      r.listarGrupos(),
-      r.listarPreguntas(),
-      r.listarRifas(),
-    ]);
-    // Nombres de los compradores (para las iniciales del avatar), desde sus compras.
-    const ids = [...new Set(conversaciones.map((c) => c.rifaId).filter((x): x is string => Boolean(x)))];
-    const ventas = (await Promise.all(ids.map((id) => r.listarVentasRecientes(id, 100)))).flat();
-    const nombres: Record<string, string> = {};
-    for (const v of ventas) nombres[v.comprador.alias] = v.comprador.nombre;
-    return {
-      hoy: sesion?.hoy ?? new Date().toISOString().slice(0, 10),
-      conversaciones,
-      grupos,
-      pendientes: preguntas.filter((p) => !p.respuesta).length,
-      rifas: Object.fromEntries(rifas.map((x) => [x.id, x.titulo])),
-      nombres,
-    };
-  }, [version]);
+  return useDatos(
+    async (r) => {
+      const [sesion, activas, archivadas, grupos, preguntas, rifas] = await Promise.all([r.obtenerSesion(), r.listarConversaciones(), r.listarArchivadas().catch(() => []), r.listarGrupos(), r.listarPreguntas(), r.listarRifas()]);
+      const conversaciones = [...activas, ...archivadas.filter((a) => !activas.some((c) => c.id === a.id))];
+      const enVenta = rifas.filter((x) => x.estado === 'En venta');
+      const automaticas = await Promise.all(enVenta.map((x) => r.obtenerAutomaticas(x.id).then((c) => c.activa, () => null)));
+      return {
+        hoy: sesion?.hoy ?? new Date().toISOString().slice(0, 10),
+        conversaciones,
+        grupos,
+        pendientes: preguntas.filter((p) => !p.respuesta).length,
+        /** Rifas con las respuestas automáticas encendidas; `null` si no se pudo saber. */
+        automaticas: automaticas.every((a) => a === null) ? null : automaticas.filter(Boolean).length,
+        enVenta: enVenta[0]?.id ?? null,
+        hora: horaAhora(),
+      };
+    },
+    [version],
+  );
 }
 
-/** Conversación del grupo: el repositorio no las enlaza, se buscan por nombre. */
+/** Conversación del grupo. */
 export function conversacionDeGrupo(grupo: Grupo, conversaciones: Conversacion[]): Conversacion | undefined {
-  return conversaciones.find((c) => c.tipo === 'grupo' && c.titulo === grupo.nombre);
+  // Con la API son la misma cosa y comparten código; en el ejemplo se juntan por nombre.
+  return conversaciones.find((c) => c.tipo === 'grupo' && (c.id === grupo.id || c.titulo === grupo.nombre));
 }
 
-export function Bandeja({ abierta, filtroInicial = 'todos', vacia, notificaciones, version, sinGrupos }: PropsBandeja) {
-  const datos = useDatosBandeja(version);
-  const [filtro, setFiltro] = useState<Filtro>(filtroInicial);
+/** Todo lo que sabe la lista. Va aparte para que el centro de Mensajes diga lo mismo (buscar, cargar, error). */
+export function useLista({ abierta, version = 0, variante = '' }: OpcionesLista = {}) {
+  const [vuelta, setVuelta] = useState(0);
+  const carga = useDatosBandeja(version * 1000 + vuelta);
+  const { datos: ultimos, viejo } = useUltimos(carga);
+  useMensajesNuevos(() => setVuelta((v) => v + 1));
+  const guardado = useBandeja();
+  const [filtro, setFiltro] = useState<Filtro>('todos');
   const [busqueda, setBusqueda] = useState('');
-  const [archivadas, setArchivadas] = useState<string[]>([]);
-  const [silenciadas, setSilenciadas] = useState<string[]>([]);
-  const [leidas, setLeidas] = useState<Record<string, boolean>>({});
-  const [aviso, setAviso] = useState<{ texto: string; deshacer?: () => void } | null>(null);
-  const cerrarAviso = useCallback(() => setAviso(null), []);
+  const [vista, setVista] = useState<Vista>('bandeja');
 
-  const d = datos.estado === 'listo' ? datos.datos : null;
-  const conversaciones = useMemo(() => (vacia || !d ? [] : d.conversaciones.filter((c) => !archivadas.includes(c.id))), [d, vacia, archivadas]);
-  const sinNada = datos.estado === 'listo' && conversaciones.length === 0 && archivadas.length === 0;
-
-  const q = busqueda.trim().toLowerCase();
-  const visibles = conversaciones.filter((c) => (filtro === 'todos' || c.tipo === filtro) && (!q || `${c.titulo} ${c.ultimo}`.toLowerCase().includes(q)));
-  const grupos = filtro === 'grupo' && d && !sinGrupos ? d.grupos.filter((g) => !q || `${g.nombre} ${g.descripcion}`.toLowerCase().includes(q)) : [];
-
-  const noLeidos = (c: Conversacion) => {
-    if (c.id === abierta) return 0;
-    if (c.id in leidas) return leidas[c.id] ? 0 : Math.max(1, c.sinLeer);
-    return c.sinLeer;
+  const d = variante === 'cargando' || variante === 'error' ? null : ultimos;
+  const estado = variante === 'cargando' || variante === 'error' ? variante : d ? 'listo' : carga.estado;
+  const todas = useMemo(
+    () => (!d || variante === 'vacio' ? [] : d.conversaciones.map((c) => conCambios(c, guardado)).map((c) => (c.id === abierta ? { ...c, sinLeer: 0 } : c))),
+    [d, variante, abierta, guardado],
+  );
+  const activas = todas.filter((c) => !c.archivada);
+  const q = busqueda.trim();
+  const visibles = activas.filter((c) => (q ? `${c.titulo} ${c.ultimo}`.toLowerCase().includes(q.toLowerCase()) : filtro === 'todos' || c.tipo === filtro));
+  return {
+    d,
+    estado,
+    viejo: viejo || variante === 'sin-red',
+    recargar: () => setVuelta((v) => v + 1),
+    abierta,
+    filtro,
+    setFiltro,
+    q,
+    busqueda,
+    setBusqueda,
+    vista,
+    setVista,
+    activas,
+    visibles,
+    archivadas: todas.filter((c) => c.archivada),
+    bloqueadas: todas.filter((c) => c.bloqueada),
+    vacia: estado === 'listo' && todas.length === 0,
+    sinLeer: activas.reduce((n, c) => n + c.sinLeer, 0),
   };
+}
+export type Lista = ReturnType<typeof useLista>;
 
-  const archivar = (c: Conversacion) => {
-    setArchivadas((a) => [...a, c.id]);
-    setAviso({ texto: `Archivamos la conversación con ${c.titulo}.`, deshacer: () => setArchivadas((a) => a.filter((x) => x !== c.id)) });
-  };
-  const silenciar = (c: Conversacion) => setSilenciadas((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]));
+/* --- Estados que se dicen en el centro y, en celular, en la lista ----------- */
 
+export function EstadoSinResultados({ l, nivel = 2 }: { l: Lista; nivel?: 1 | 2 }) {
   return (
-    <aside className="w-chat__bandeja w7-bandeja r7m-bandeja" aria-label="Bandeja">
-      <div className="w7-buscar">
-        <label className="cl-entrada">
-          <Icono nombre="buscar" tamano={20} />
-          <input type="search" placeholder="Buscar en mensajes" aria-label="Buscar en mensajes" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-        </label>
-      </div>
-      {notificaciones}
-      <Link className="w7-fijada" href="/asistente">
-        <span className="cl-icono-caja w7-caja48">
-          <Icono nombre="asistente" />
-        </span>
-        <span className="w7-conv__texto">
-          <span className="w7-conv__nombre">Asistente de Clover</span>
-          <span className="w7-conv__sub">Inteligencia artificial</span>
-          <span className="w7-conv__vista">Te ayudo con tus rifas, tus videos y tus respuestas.</span>
-        </span>
-        <Icono nombre="fijar" tamano={16} etiqueta="Fijada" />
-      </Link>
-      {datos.estado === 'cargando' ? (
-        <div className="r7m-esqueletos" role="status" aria-live="polite">
-          <span className="r7m-oculto">Cargando tus mensajes…</span>
-          {Array.from({ length: 5 }, (_, i) => (
-            <div key={i} className="r7m-esqueleto-fila">
-              <span className="cl-esqueleto r7m-esq-av" />
-              <span className="r7m-esq-lineas">
-                <span className="cl-esqueleto" style={{ width: '60%' }} />
-                <span className="cl-esqueleto" style={{ width: '40%' }} />
-                <span className="cl-esqueleto" style={{ width: '85%' }} />
-              </span>
-            </div>
-          ))}
-        </div>
+    <EstadoCentrado
+      nivel={nivel}
+      icono="buscar"
+      titulo={`No encontramos a «${l.q}»`}
+      texto="Busca por alias o por una palabra del mensaje."
+      acciones={
+        <Boton variante="secundario" onClick={() => l.setBusqueda('')}>
+          Borrar la búsqueda
+        </Boton>
+      }
+    />
+  );
+}
+
+export function EstadoErrorMensajes({ alReintentar }: { alReintentar: () => void }) {
+  return <EstadoCentrado tono="error" nivel={2} titulo="No pudimos cargar tus mensajes" texto="Siguen guardados. Vuelve a intentar." acciones={<Boton onClick={alReintentar}>Reintentar</Boton>} />;
+}
+
+export function EstadoSinMensajes({ rifa }: { rifa: string | null }) {
+  return (
+    <EstadoCentrado
+      nivel={2}
+      icono="mensajes"
+      titulo="Aquí te escriben tus compradores"
+      texto="Cuando tu rifa esté en venta, sus preguntas llegan a esta bandeja."
+      acciones={
+        <Boton href={rifa ? `/rifas/${rifa}?pestana=compartir` : '/rifas'} comoEnlace={Link}>
+          {rifa ? 'Compartir mi rifa' : 'Ver mis rifas'}
+        </Boton>
+      }
+    />
+  );
+}
+
+/* --- La lista --------------------------------------------------------------- */
+
+/** Con su propio estado: al lado de una conversación. */
+export function Bandeja({ aviso, ...opciones }: OpcionesLista & { aviso?: ReactNode }) {
+  const l = useLista(opciones);
+  return <ListaMensajes l={l} aviso={aviso} />;
+}
+
+/** `centro`: el centro ya dice que no hay resultados o que falló; aquí solo se repite en celular. */
+export function ListaMensajes({ l, aviso, centro }: { l: Lista; aviso?: ReactNode; centro?: boolean }) {
+  const tira = useRef<HTMLDivElement>(null);
+  const repo = useRepositorio();
+  const { mostrar, dibujo } = useAvisos();
+  const [persona, setPersona] = useState<{ c: Conversacion; que: 'reportar' | 'bloquear' } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const { d } = l;
+  const clase = centro ? 'rw-solo-celular' : undefined;
+
+  const ajustar = useAjustar(useCallback((m: string) => mostrar(m, { icono: 'alerta' }), [mostrar]));
+
+  const silenciar = (c: Conversacion) => {
+    const antes = Boolean(c.silenciada);
+    mostrar(antes ? `Ya te avisamos de ${c.titulo}.` : `Silenciaste a ${c.titulo}.`, { icono: antes ? 'volumen' : 'silencio', deshacer: () => void ajustar({ ...c, silenciada: !antes }, { silenciada: antes }) });
+    void ajustar(c, { silenciada: !antes });
+  };
+  const archivar = (c: Conversacion, si = true) => {
+    mostrar(si ? 'Archivaste la conversación.' : 'La conversación volvió a Mensajes.', { icono: 'archivar', deshacer: () => void ajustar({ ...c, archivada: si }, { archivada: !si }) });
+    void ajustar(c, { archivada: si });
+  };
+  const administro = (c: Conversacion) => c.tipo === 'grupo' && Boolean(d?.grupos.some((g) => conversacionDeGrupo(g, [c]) && g.rol !== 'Miembro'));
+  const opcionesDe = (c: Conversacion): FilaMas[] => {
+    const archivada = l.vista === 'archivados';
+    return [
+      { icono: 'check', texto: c.sinLeer ? 'Marcar como leída' : 'Marcar como no leída', alElegir: () => void ajustar(c, { noLeida: !c.sinLeer }) },
+      c.silenciada ? { icono: 'volumen', texto: 'Volver a avisarme', alElegir: () => silenciar(c) } : { icono: 'silencio', texto: 'Silenciar', alElegir: () => silenciar(c) },
+      // Los canales y los grupos que administras no se archivan.
+      ...(c.tipo === 'canal' || administro(c) ? [] : [{ icono: 'archivar' as const, texto: archivada ? 'Volver a Mensajes' : 'Archivar', alElegir: () => archivar(c, !archivada) }]),
+      ...(c.tipo === 'comprador' ? [{ icono: 'reportar' as const, texto: 'Reportar', alElegir: () => setPersona({ c, que: 'reportar' }) }] : []),
+      ...(c.tipo === 'comprador' && !l.bloqueadas.some((b) => b.id === c.id) ? [{ icono: 'bloquear' as const, texto: 'Bloquear', alElegir: () => setPersona({ c, que: 'bloquear' }) }] : []),
+    ];
+  };
+  const fila = (c: Conversacion) => (
+    <FilaConversacion key={c.id} c={c} hoy={d?.hoy ?? ''} q={l.vista === 'bandeja' ? l.q : ''} abierta={l.abierta === c.id} silenciada={Boolean(c.silenciada)} opciones={opcionesDe(c)} {...(c.tipo === 'grupo' && d ? { grupo: d.grupos.find((g) => conversacionDeGrupo(g, [c])) } : {})} />
+  );
+
+  const capas = (
+    <>
+      {persona?.que === 'reportar' ? (
+        <DialogoReportar
+          alias={persona.c.titulo}
+          alEnviar={(motivo) => repo.reportarConversacion(persona.c.id, motivo)}
+          alCerrar={() => setPersona(null)}
+          alListo={() => {
+            setPersona(null);
+            mostrar('Recibimos tu reporte. Clover lo revisa.');
+          }}
+        />
       ) : null}
-      {datos.estado === 'error' ? (
-        <div className="r-estado" role="alert">
-          <p className="cl-h3">No pudimos cargar tus mensajes.</p>
-          <p className="cl-texto-2">Revisa tu conexión e inténtalo de nuevo.</p>
-          <button className="cl-btn cl-btn--secundario" type="button" onClick={datos.recargar}>
+      {persona?.que === 'bloquear' ? (
+        <DialogoBloquear
+          alias={persona.c.titulo}
+          ocupado={ocupado}
+          alCerrar={() => setPersona(null)}
+          alBloquear={async () => {
+            setOcupado(true);
+            try {
+              await repo.bloquearConversacion(persona.c.id);
+              bandeja.bloquear(persona.c.id, true);
+              l.recargar();
+              mostrar(`Bloqueaste a ${persona.c.titulo}.`, { icono: 'bloquear' });
+            } catch {
+              mostrar(`No pudimos bloquear a ${persona.c.titulo}. Inténtalo de nuevo.`, { icono: 'alerta' });
+            }
+            setOcupado(false);
+            setPersona(null);
+          }}
+        />
+      ) : null}
+      {dibujo}
+    </>
+  );
+
+  if (l.vista !== 'bandeja' && d) {
+    const bloqueados = l.vista === 'bloqueados';
+    const filas = bloqueados ? l.bloqueadas : l.archivadas;
+    return (
+      <>
+        <div className="rw-m-volver">
+          <button type="button" className="cl-btn-icono cl-btn-icono--relleno" aria-label="Volver a Mensajes" onClick={() => l.setVista('bandeja')}>
+            <Icono nombre="atras" />
+          </button>
+          <h1>{bloqueados ? 'Bloqueados' : 'Archivados'}</h1>
+        </div>
+        {filas.length ? (
+          <>
+            <ul className="rw-m-filas">
+              {bloqueados
+                ? filas.map((c) => (
+                    <li key={c.id} className="rw-m-fila">
+                      <Av alias={c.titulo} />
+                      <span className="rw-m-fila__texto">
+                        <b>{c.titulo}</b>
+                        <span>{c.ultimo && c.instante ? `Última vez: ${cuandoCorto(c.instante, d.hoy)}` : 'Todavía no hay mensajes'}</span>
+                      </span>
+                      <Boton
+                        compacto
+                        variante="secundario"
+                        aria-label={`Desbloquear a ${c.titulo}`}
+                        onClick={() => {
+                          void repo.desbloquearConversacion(c.id).then(
+                            () => {
+                              bandeja.bloquear(c.id, false);
+                              mostrar(`Desbloqueaste a ${c.titulo}.`, { deshacer: () => void repo.bloquearConversacion(c.id).then(() => bandeja.bloquear(c.id, true)) });
+                            },
+                            () => mostrar(`No pudimos desbloquear a ${c.titulo}. Inténtalo de nuevo.`, { icono: 'alerta' }),
+                          );
+                        }}
+                      >
+                        Desbloquear
+                      </Boton>
+                    </li>
+                  ))
+                : filas.map(fila)}
+            </ul>
+            <p className="rw-m-apoyo">{bloqueados ? 'No te pueden escribir. Sus boletos siguen vigentes.' : 'Si te escriben, vuelven a Mensajes.'}</p>
+          </>
+        ) : (
+          <SinFilas titulo={bloqueados ? 'No has bloqueado a nadie' : 'No tienes conversaciones archivadas'} texto={bloqueados ? 'A quien bloquees lo puedes desbloquear desde aquí.' : 'Archiva una conversación desde sus opciones para guardarla aquí.'} />
+        )}
+        {capas}
+      </>
+    );
+  }
+
+  const filtros = [...FILTROS].sort((a, b) => Number(b.id === l.filtro) - Number(a.id === l.filtro));
+  const grupos = l.filtro === 'grupo' && !l.q && d ? d.grupos.filter((g) => !conversacionDeGrupo(g, d.conversaciones)) : [];
+  return (
+    <>
+      <div className="rw-m-titulo">
+        <h1>Mensajes</h1>
+        <MenuMas
+          etiqueta="Más opciones de Mensajes"
+          titulo="Mensajes"
+          filas={[
+            { icono: 'historial', texto: 'Actualizar', alElegir: l.recargar },
+            {
+              icono: 'automatica',
+              texto: 'Respuestas automáticas',
+              href: '/respuestas-automaticas',
+              ...(d && d.automaticas !== null ? { apoyo: d.automaticas ? `Encendidas para ${plural(d.automaticas, 'rifa', 'rifas')}` : 'Apagadas' } : {}),
+            },
+            { icono: 'usuarios', texto: 'Grupos', href: '/mensajes/grupos', ...(d ? { apoyo: plural(d.grupos.length, 'grupo', 'grupos') } : {}) },
+            { icono: 'archivar', texto: 'Archivados', apoyo: plural(l.archivadas.length, 'conversación', 'conversaciones'), alElegir: () => l.setVista('archivados') },
+            { icono: 'bloquear', texto: 'Bloqueados', apoyo: plural(l.bloqueadas.length, 'persona', 'personas'), alElegir: () => l.setVista('bloqueados') },
+          ]}
+        />
+      </div>
+      {l.estado === 'error' || l.vacia ? null : <Buscador className="rw-m-buscador" valor={l.busqueda} alCambiar={l.setBusqueda} etiqueta="Buscar por nombre o mensaje" />}
+      {l.viejo && d ? (
+        <div className="rw-m-linea" role="status">
+          <Icono nombre="sin-red" tamano={24} />
+          <p>Sin conexión. Esto es de las {d.hora}.</p>
+          <button type="button" onClick={l.recargar}>
             Reintentar
           </button>
         </div>
       ) : null}
-      {d && !sinNada ? (
+
+      {l.estado === 'cargando' ? <ListaCargando /> : null}
+      {l.estado === 'error' ? (
+        <div className={clase}>
+          <EstadoErrorMensajes alReintentar={l.recargar} />
+        </div>
+      ) : null}
+      {l.vacia ? (
         <>
-          {d.pendientes > 0 ? (
-            <Link className="w7-banda" href="/preguntas">
-              <span className="cl-icono-caja">
-                <Icono nombre="preguntar" tamano={20} />
-              </span>
-              <span className="w7-conv__texto">
-                <span className="w7-fuerte">
-                  Tienes <span className="w7-d">{d.pendientes}</span> {d.pendientes === 1 ? 'pregunta' : 'preguntas'} sin responder
-                </span>
-                <span className="w7-pie">Son públicas: las ven todos en la ficha de la rifa.</span>
+          <ul className="rw-m-filas">
+            <FilaAsistente />
+          </ul>
+          <div className={clase}>
+            <EstadoSinMensajes rifa={d?.enVenta ?? null} />
+          </div>
+        </>
+      ) : null}
+
+      {d && !l.vacia && l.q ? (
+        l.visibles.length ? (
+          <>
+            <p className="rw-m-apoyo" role="status">
+              {plural(l.visibles.length, 'resultado', 'resultados')}
+            </p>
+            <ul className="rw-m-filas rw-m-filas--cerca">{l.visibles.map(fila)}</ul>
+          </>
+        ) : (
+          <div className={clase}>
+            <EstadoSinResultados l={l} />
+          </div>
+        )
+      ) : null}
+
+      {d && !l.vacia && !l.q ? (
+        <>
+          <div ref={tira} className="rw-m-filtros" role="group" aria-label="Filtrar">
+            {filtros.map((f) => (
+              <Chip
+                key={f.id}
+                seleccionado={l.filtro === f.id}
+                alPresionar={() => {
+                  l.setFiltro(f.id);
+                  // El elegido pasa de primero: en celular la tira vuelve al comienzo para que se vea.
+                  tira.current?.scrollTo?.({ left: 0 });
+                }}
+              >
+                {f.texto}
+              </Chip>
+            ))}
+          </div>
+          {l.viejo ? null : aviso}
+          {l.filtro === 'todos' && d.pendientes > 0 && !aviso ? (
+            <Link className="rw-m-banda" href="/preguntas">
+              <Icono nombre="info" tamano={24} />
+              <span>
+                <b>{plural(d.pendientes, 'pregunta', 'preguntas')} sin responder</b>
+                <small>Son públicas, en la ficha de tu rifa</small>
               </span>
               <Icono nombre="adelante" tamano={20} />
             </Link>
           ) : null}
-          <div className="w7-filtros" role="group" aria-label="Filtrar">
-            {FILTROS.map((f) => (
-              <button key={f.id} className="cl-chip" type="button" aria-pressed={filtro === f.id} onClick={() => setFiltro(f.id)}>
-                {f.texto}
-              </button>
-            ))}
-            <Link className="cl-btn cl-btn--texto" href="/mensajes/grupos">
-              Ver grupos
-            </Link>
-          </div>
-          {filtro === 'grupo' ? <p className="w7-bandeja-ayuda">Grupos para conversar con tus seguidores. Las ventas y los pagos van siempre por la rifa, nunca por el grupo.</p> : null}
-          <div className="r7m-filas">
-            {filtro === 'grupo'
-              ? grupos.map((g) => {
-                  const c = conversacionDeGrupo(g, d.conversaciones);
-                  const n = c ? noLeidos(c) : 0;
-                  return (
-                    <Link key={g.id} className="w7-conv" href={`/mensajes/grupos?grupo=${g.id}`} {...(abierta === g.id || (c && abierta === c.id) ? { 'aria-current': 'true' as const } : {})}>
-                      <span className="cl-icono-caja w7-caja48">
-                        <Icono nombre="usuarios" />
-                      </span>
-                      <span className="w7-conv__texto">
-                        <span className="w7-conv__nombre">{g.nombre}</span>
-                        <span className="w7-conv__sub r7m-sub-rol">
-                          <span className={`cl-etiqueta${g.rol === 'Administrador' ? ' w7-rol-borde' : ''}`}>{ROL[g.rol]}</span>
-                          <span>
-                            <span className="w7-mono">{formatearCantidad(g.miembros)}</span> miembros
-                          </span>
-                        </span>
-                        <span className="w7-conv__vista">{c?.ultimo ?? g.descripcion}</span>
-                      </span>
-                      <span className="w7-conv__lado">
-                        {c ? <span className="w7-mono-pie">{cuandoCorto(c.instante, d.hoy)}</span> : null}
-                        {n > 0 ? (
-                          <span className="w7-noleidos" aria-label={`${n} sin leer`}>
-                            {n}
-                          </span>
-                        ) : null}
-                      </span>
-                    </Link>
-                  );
-                })
-              : visibles.map((c) => (
-                  <FilaConversacion
-                    key={c.id}
-                    c={c}
-                    hoy={d.hoy}
-                    rifa={c.rifaId ? d.rifas[c.rifaId] : undefined}
-                    nombre={d.nombres[c.titulo]}
-                    abierta={abierta === c.id}
-                    noLeidos={noLeidos(c)}
-                    silenciada={silenciadas.includes(c.id)}
-                    alSilenciar={() => silenciar(c)}
-                    alArchivar={c.tipo === 'canal' ? undefined : () => archivar(c)}
-                    alMarcar={() => setLeidas((l) => ({ ...l, [c.id]: noLeidos(c) > 0 }))}
-                  />
-                ))}
-            {(filtro === 'grupo' ? grupos.length === 0 && !sinGrupos : visibles.length === 0) ? (
-              <div className="r7m-sin-resultados">
-                {q ? (
-                  <p className="w7-gris">No encontramos “{busqueda.trim()}” en tus mensajes.</p>
-                ) : filtro !== 'todos' ? (
-                  <>
-                    <p className="w7-fuerte">{SIN_RESULTADOS[filtro].titulo}</p>
-                    {SIN_RESULTADOS[filtro].texto ? <p className="w7-pie">{SIN_RESULTADOS[filtro].texto}</p> : null}
-                    {filtro === 'grupo' ? (
-                      <Link className="cl-btn cl-btn--secundario w7-btn-chico" href="/mensajes/grupos?estado=crear">
-                        Crear un grupo
-                      </Link>
-                    ) : null}
-                  </>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+          {l.visibles.length || grupos.length || l.filtro === 'todos' ? (
+            <ul className="rw-m-filas">
+              {l.filtro === 'todos' ? <FilaAsistente /> : null}
+              {l.visibles.map(fila)}
+              {grupos.map((g) => (
+                <li key={g.id} className="rw-m-fila" data-elegida={l.abierta === g.id || undefined}>
+                  <Link href={`/mensajes/grupos?grupo=${g.id}`} {...(l.abierta === g.id ? { 'aria-current': 'true' as const } : {})}>
+                    <Caja icono="usuarios" />
+                    <span className="rw-m-fila__texto">
+                      <b>{g.nombre}</b>
+                      <span>{g.descripcion || `${formatearCantidad(g.miembros)} miembros`}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <SinFilas {...SIN_FILAS[l.filtro]}>
+              {l.filtro === 'grupo' ? (
+                <Boton compacto variante="secundario" href="/mensajes/grupos?estado=crear" comoEnlace={Link}>
+                  Crear un grupo
+                </Boton>
+              ) : null}
+            </SinFilas>
+          )}
+          {l.filtro === 'grupo' && (l.visibles.length || grupos.length) ? (
+            <Boton bloque variante="secundario" className="rw-m-todos" href="/mensajes/grupos" comoEnlace={Link}>
+              Ver todos los grupos
+            </Boton>
+          ) : null}
         </>
       ) : null}
-      {aviso ? (
-        <AvisoBreve
-          texto={aviso.texto}
-          alCerrar={cerrarAviso}
-          {...(aviso.deshacer
-            ? {
-                accion: {
-                  texto: 'Deshacer',
-                  alElegir: () => {
-                    aviso.deshacer?.();
-                    setAviso(null);
-                  },
-                },
-              }
-            : {})}
-        />
-      ) : null}
-    </aside>
+      {capas}
+    </>
   );
 }
 
-function FilaConversacion({
-  c,
-  hoy,
-  rifa,
-  nombre,
-  abierta,
-  noLeidos,
-  silenciada,
-  alSilenciar,
-  alArchivar,
-  alMarcar,
-}: {
-  c: Conversacion;
-  hoy: string;
-  rifa?: string;
-  nombre?: string;
-  abierta: boolean;
-  noLeidos: number;
-  silenciada: boolean;
-  alSilenciar: () => void;
-  alArchivar?: () => void;
-  alMarcar: () => void;
-}) {
-  const automatica = c.ultimo.startsWith('Respuesta automática:');
-  const sub =
-    c.tipo === 'canal'
-      ? `Canal · ${formatearCantidad(c.miembros ?? 0)} compradores`
-      : c.tipo === 'grupo'
-        ? `Grupo · ${formatearCantidad(c.miembros ?? 0)} miembros`
-        : (rifa ?? '');
-  const opciones = [
-    { texto: noLeidos > 0 ? 'Marcar como leído' : 'Marcar como no leído', icono: 'check', alElegir: alMarcar },
-    { texto: silenciada ? 'Quitar silencio' : 'Silenciar', icono: 'silencio', alElegir: alSilenciar },
-    ...(alArchivar ? [{ texto: 'Archivar', icono: 'descargar', alElegir: alArchivar }] : []),
-  ];
+function SinFilas({ titulo, texto, children }: { titulo: string; texto: string; children?: ReactNode }) {
   return (
-    <div className="r7m-fila">
-      <Link className="w7-conv" href={`/mensajes/${c.id}`} {...(abierta ? { 'aria-current': 'true' as const } : {})}>
-        {c.tipo === 'comprador' ? (
-          <span className="cl-avatar w7-av48" aria-hidden="true">
-            {nombre ? inicialesNombre(nombre) : iniciales(c.titulo)}
+    <div className="rw-m-nada">
+      <b>{titulo}</b>
+      <p>{texto}</p>
+      {children}
+    </div>
+  );
+}
+
+function ListaCargando() {
+  return (
+    <div className="rw-m-cargando" role="status">
+      <span className="cl-solo-lector">Cargando tus mensajes…</span>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i}>
+          <span className="cl-esqueleto" />
+          <span>
+            <i className="cl-esqueleto" />
+            <i className="cl-esqueleto" />
           </span>
-        ) : (
-          <span className="cl-icono-caja w7-caja48">
-            <Icono nombre={c.tipo === 'canal' ? 'canal' : 'usuarios'} />
-          </span>
-        )}
-        <span className="w7-conv__texto">
-          <span className="w7-conv__nombre">{c.titulo}</span>
-          <span className="w7-conv__sub">
-            {sub}
-            {silenciada ? <Icono nombre="silencio" tamano={16} etiqueta="Silenciada" /> : null}
-          </span>
-          <span className="w7-conv__vista">
-            {automatica ? <Icono nombre="automatica" tamano={16} /> : null}
-            {c.ultimo}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FilaAsistente() {
+  return (
+    <li className="rw-m-fila">
+      <Link href="/asistente">
+        <AvatarIA />
+        <span className="rw-m-fila__texto">
+          <b>Asistente de Clover</b>
+          <small>Inteligencia artificial</small>
+          <span>¿En qué te ayudo con tu rifa?</span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+/** Lo buscado, resaltado. */
+function Resaltado({ texto, q }: { texto: string; q: string }) {
+  const i = q ? texto.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  return i < 0 ? (
+    <>{texto}</>
+  ) : (
+    <>
+      {texto.slice(0, i)}
+      <mark>{texto.slice(i, i + q.length)}</mark>
+      {texto.slice(i + q.length)}
+    </>
+  );
+}
+
+function FilaConversacion({ c, hoy, q, abierta, silenciada, opciones, grupo }: { c: Conversacion; hoy: string; q: string; abierta: boolean; silenciada: boolean; opciones: FilaMas[]; grupo?: Grupo | undefined }) {
+  const titulo = c.tipo === 'canal' ? `Canal · ${c.titulo.replace(/ · Canal$/, '')}` : c.titulo;
+  return (
+    <li
+      className="rw-m-fila"
+      data-elegida={abierta || undefined}
+      data-sin-leer={c.sinLeer > 0 || undefined}
+      // Clic derecho, o mantener el dedo: las mismas opciones del botón.
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.currentTarget.querySelector<HTMLElement>('[aria-expanded="false"]')?.click();
+      }}
+    >
+      <Link href={grupo && c.tipo === 'grupo' ? `/mensajes/grupos?grupo=${grupo.id}` : `/mensajes/${c.id}`} onClick={() => bandeja.marcar(c, 0)} {...(abierta ? { 'aria-current': 'true' as const } : {})}>
+        {c.tipo === 'comprador' ? <Av alias={c.titulo} /> : <Caja icono={c.tipo === 'canal' ? 'canal' : 'usuarios'} tono={c.tipo === 'canal' ? 'pino' : 'menta'} />}
+        <span className="rw-m-fila__texto">
+          <b>
+            <Resaltado texto={titulo} q={q} />
+          </b>
+          <span>
+            {c.ultimo ? <Resaltado texto={c.ultimo} q={q} /> : 'Todavía no hay mensajes'}
           </span>
         </span>
-        <span className="w7-conv__lado">
-          <span className="w7-mono-pie">{cuandoCorto(c.instante, hoy)}</span>
-          {noLeidos > 0 ? (
-            <span className="w7-noleidos" aria-label={`${noLeidos} sin leer`}>
-              {noLeidos}
+        <span className="rw-m-fila__lado">
+          <time dateTime={c.instante}>{cuandoCorto(c.instante, hoy)}</time>
+          {c.sinLeer > 0 ? (
+            <span className="rw-m-cuenta" role="img" aria-label={`${c.sinLeer} sin leer`}>
+              {c.sinLeer}
             </span>
+          ) : silenciada ? (
+            <Icono nombre="silencio" tamano={16} etiqueta="Silenciada" />
           ) : null}
         </span>
       </Link>
-      <div className="r7m-fila__acciones">
-        <button className="cl-btn-icono" type="button" aria-label={silenciada ? `Quitar silencio a ${c.titulo}` : `Silenciar a ${c.titulo}`} title={silenciada ? 'Quitar silencio' : 'Silenciar'} onClick={alSilenciar}>
-          <Icono nombre="silencio" tamano={20} />
-        </button>
-        {alArchivar ? (
-          <button className="cl-btn-icono" type="button" aria-label={`Archivar la conversación con ${c.titulo}`} title="Archivar" onClick={alArchivar}>
-            <Icono nombre="descargar" tamano={20} />
-          </button>
-        ) : null}
-        <MenuOpciones etiqueta={`Más opciones de ${c.titulo}`} opciones={opciones} />
-      </div>
-    </div>
+      <MenuMas className="rw-m-fila__mas" etiqueta={`Opciones de ${titulo}`} titulo={titulo} filas={opciones} variante="normal" lado="izquierda" />
+    </li>
   );
 }

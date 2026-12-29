@@ -22,7 +22,7 @@ export function crearRepositorio(opciones: OpcionesEjemplo = {}): RepositorioRif
     if (api) return api;
     console.warn("La implementación de API aún no existe en @clover/datos-rifadores; se usan los datos de ejemplo.");
   }
-  return crearRepositorioEjemplo({ latencia: 250, ensayo: configuracion.ensayo, ...opciones });
+  return crearRepositorioEjemplo({ latencia: 250, ensayo: configuracion.ensayo, completo: true, ...opciones });
 }
 
 const Contexto = createContext<RepositorioRifadores | null>(null);
@@ -87,4 +87,11 @@ export function useCarga<T>(cargar: (repo: RepositorioRifadores) => Promise<T>, 
   const fijar = useCallback((datos: T) => setResultado({ clave, estado: { estado: "listo", datos } }), [clave]);
 
   return { ...estado, recargar, actualizando, fijar, reintentar };
+}
+
+/** Los últimos datos buenos de una carga: siguen a la vista mientras se piden otros o si la red se cae. */
+export function useUltimos<T>(datos: T | undefined): T | undefined {
+  const [ultimos, setUltimos] = useState(datos);
+  if (datos !== undefined && datos !== ultimos) setUltimos(datos);
+  return datos ?? ultimos;
 }

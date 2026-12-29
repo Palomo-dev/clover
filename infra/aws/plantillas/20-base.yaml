@@ -1,0 +1,468 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Clover 20 - Base. Red privada, PostgreSQL administrado con copias y recuperacion a un punto en el tiempo, archivos
+  en S3, secretos generados por AWS (nadie los ve ni los copia), roles de las tareas y cluster. Lo aplica una persona.
+
+Parameters:
+  ClaseBase:
+    Type: String
+    Default: db.t4g.micro
+    AllowedValues: [db.t4g.micro, db.t4g.small, db.t4g.medium, db.m7g.large]
+    Description: Tamano de la base. Cambiarlo reinicia la base (unos minutos) o usa la replica si es Multi-AZ.
+  BaseEnDosZonas:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Copia en espera en otra zona, con cambio automatico. Duplica el costo de la base.
+  DiasDeCopias:
+    Type: Number
+    Default: 14
+    MinValue: 7
+    MaxValue: 35
+    Description: Dias hacia atras a los que se puede recuperar la base, a cualquier segundo.
+  ProveedorCorreo:
+    Type: String
+    Default: ses
+    AllowedValues: [ses, resend]
+    Description: Con resend se crea un secreto vacio para su llave, que se llena a mano en la consola.
+  ListaCloudFront:
+    Type: String
+    Default: pl-3b927c52
+    AllowedPattern: "pl-[0-9a-f]+"
+    Description: >-
+      Lista de prefijos com.amazonaws.global.cloudfront.origin-facing en us-east-1. Comprobarla en VPC,
+      Managed prefix lists, antes de aplicar.
+  UsaAsistente:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Crea el secreto de la llave del proveedor de modelos del asistente (se llena a mano).
+
+Conditions:
+  DosZonas: !Equals [!Ref BaseEnDosZonas, "si"]
+  ConResend: !Equals [!Ref ProveedorCorreo, resend]
+  ConAsistente: !Equals [!Ref UsaAsistente, "si"]
+
+Resources:
+  # ---- Red ----------------------------------------------------------------------------------------------------
+  # Dos zonas. Se evita use1-az3: alli no hay Fargate con ARM ni origenes privados de CloudFront.
+  # Publicas: las tareas, con direccion propia para SALIR a internet (evita un NAT de 33 USD al mes). Nadie entra:
+  # su grupo de seguridad solo acepta al balanceador. Privadas: balanceador y base, sin ruta a internet.
+  Red:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: clover }]
+  Puerta:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{ Key: Name, Value: clover }]
+  PuertaEnRed:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Red, InternetGatewayId: !Ref Puerta }
+  PublicaA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Red
+      CidrBlock: 10.20.0.0/24
+      AvailabilityZoneId: use1-az1
+      Tags: [{ Key: Name, Value: clover-publica-a }]
+  PublicaB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Red
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZoneId: use1-az2
+      Tags: [{ Key: Name, Value: clover-publica-b }]
+  PrivadaA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Red
+      CidrBlock: 10.20.10.0/24
+      AvailabilityZoneId: use1-az1
+      Tags: [{ Key: Name, Value: clover-privada-a }]
+  PrivadaB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Red
+      CidrBlock: 10.20.11.0/24
+      AvailabilityZoneId: use1-az2
+      Tags: [{ Key: Name, Value: clover-privada-b }]
+  RutasPublicas:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Red
+      Tags: [{ Key: Name, Value: clover-publicas }]
+  SalidaInternet:
+    Type: AWS::EC2::Route
+    DependsOn: PuertaEnRed
+    Properties:
+      RouteTableId: !Ref RutasPublicas
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref Puerta
+  RutaPublicaA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicaA, RouteTableId: !Ref RutasPublicas }
+  RutaPublicaB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicaB, RouteTableId: !Ref RutasPublicas }
+  RutasPrivadas:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Red
+      Tags: [{ Key: Name, Value: clover-privadas }]
+  RutaPrivadaA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivadaA, RouteTableId: !Ref RutasPrivadas }
+  RutaPrivadaB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivadaB, RouteTableId: !Ref RutasPrivadas }
+  # Gratis: los archivos van a S3 por dentro de AWS.
+  CaminoS3:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Red
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
+      VpcEndpointType: Gateway
+      RouteTableIds: [!Ref RutasPublicas]
+
+  # ---- Quien puede hablar con quien ---------------------------------------------------------------------------
+  GrupoBalanceador:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Clover balanceador - solo entra CloudFront
+      VpcId: !Ref Red
+      SecurityGroupIngress:
+        - Description: Solo desde CloudFront
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourcePrefixListId: !Ref ListaCloudFront
+      Tags: [{ Key: Name, Value: clover-balanceador }]
+  GrupoWeb:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Clover webs - solo entra el balanceador
+      VpcId: !Ref Red
+      SecurityGroupIngress:
+        - Description: Balanceador
+          IpProtocol: tcp
+          FromPort: 3000
+          ToPort: 3000
+          SourceSecurityGroupId: !Ref GrupoBalanceador
+      Tags: [{ Key: Name, Value: clover-web }]
+  GrupoApi:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Clover API - entran el balanceador y las webs
+      VpcId: !Ref Red
+      SecurityGroupIngress:
+        - Description: Balanceador
+          IpProtocol: tcp
+          FromPort: 8000
+          ToPort: 8000
+          SourceSecurityGroupId: !Ref GrupoBalanceador
+        - Description: Servidores de las webs (panel y rifadores)
+          IpProtocol: tcp
+          FromPort: 8000
+          ToPort: 8000
+          SourceSecurityGroupId: !Ref GrupoWeb
+      Tags: [{ Key: Name, Value: clover-api }]
+  GrupoBase:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Clover base - solo entra la API
+      VpcId: !Ref Red
+      SecurityGroupIngress:
+        - Description: API y migraciones
+          IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref GrupoApi
+      # Una base no tiene por que iniciar conexiones: sin esta regla AWS abre toda la salida.
+      SecurityGroupEgress:
+        - Description: Sin salida
+          IpProtocol: icmp
+          FromPort: 252
+          ToPort: 86
+          CidrIp: 127.0.0.1/32
+      Tags: [{ Key: Name, Value: clover-base }]
+
+  # ---- Secretos ------------------------------------------------------------------------------------------------
+  SecretoBase:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: clover/base
+      Description: Usuario y clave de PostgreSQL
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"clover"}'
+        GenerateStringKey: password
+        PasswordLength: 48
+        ExcludePunctuation: true
+  SecretoApp:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: clover/app
+      Description: CLOVER_SECRETO_APP - firma de las huellas de los codigos de un solo uso
+      GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true }
+  SecretoPasarela:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: clover/pasarela
+      Description: CLOVER_PASARELA_SECRETO - firma de los avisos de la pasarela (hoy simulada)
+      GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true }
+  SecretoBanco:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: clover/banco
+      Description: CLOVER_BANCO_SECRETO - firma de los avisos del banco (hoy simulado)
+      GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true }
+  # Si se pierde, los numeros de cuenta no se recuperan. 43 letras y numeros son 32 bytes en base64.
+  SecretoBoveda:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: clover/boveda
+      Description: CLOVER_BOVEDA_CLAVES - cifra las cuentas bancarias. Para rotar - nueva,vieja y cli rotar-boveda
+      GenerateSecretString: { PasswordLength: 43, ExcludePunctuation: true }
+  SecretoResend:
+    Type: AWS::SecretsManager::Secret
+    Condition: ConResend
+    Properties:
+      Name: clover/resend
+      Description: CLOVER_RESEND_API_KEY - pegar la llave en la consola (Retrieve secret value, Edit)
+  SecretoAsistente:
+    Type: AWS::SecretsManager::Secret
+    Condition: ConAsistente
+    Properties:
+      Name: clover/asistente
+      Description: ANTHROPIC_API_KEY del asistente - pegar la llave en la consola
+
+  # ---- PostgreSQL ----------------------------------------------------------------------------------------------
+  SubredesBase:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Clover - subredes privadas
+      SubnetIds: [!Ref PrivadaA, !Ref PrivadaB]
+  AjustesBase:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Family: postgres16
+      Description: Clover - exige conexion cifrada y anota consultas lentas
+      Parameters:
+        rds.force_ssl: "1"
+        log_min_duration_statement: "2000"
+        # Con parametros escritos en el registro podrian quedar datos personales.
+        log_parameter_max_length: "0"
+        idle_in_transaction_session_timeout: "60000"
+  Base:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      DBInstanceIdentifier: clover
+      Engine: postgres
+      EngineVersion: "16"
+      EngineLifecycleSupport: open-source-rds-extended-support-disabled
+      DBInstanceClass: !Ref ClaseBase
+      DBName: clover
+      MasterUsername: !Sub "{{resolve:secretsmanager:${SecretoBase}:SecretString:username}}"
+      MasterUserPassword: !Sub "{{resolve:secretsmanager:${SecretoBase}:SecretString:password}}"
+      AllocatedStorage: "20"
+      MaxAllocatedStorage: 100
+      StorageType: gp3
+      StorageEncrypted: true
+      MultiAZ: !If [DosZonas, true, false]
+      DBSubnetGroupName: !Ref SubredesBase
+      VPCSecurityGroups: [!Ref GrupoBase]
+      DBParameterGroupName: !Ref AjustesBase
+      PubliclyAccessible: false
+      # Horas de Colombia: copia a la 1:30 a. m.; mantenimiento el domingo a las 3 a. m.
+      BackupRetentionPeriod: !Ref DiasDeCopias
+      PreferredBackupWindow: "06:30-07:00"
+      PreferredMaintenanceWindow: "sun:08:00-sun:09:00"
+      CopyTagsToSnapshot: true
+      AutoMinorVersionUpgrade: true
+      DeletionProtection: true
+      EnableCloudwatchLogsExports: [postgresql]
+
+  # ---- Archivos ------------------------------------------------------------------------------------------------
+  Archivos:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "clover-archivos-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      # Un archivo borrado o pisado por error se puede recuperar durante 30 dias.
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - Id: versiones-viejas
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 2 }
+  ArchivosPolitica:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Archivos
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SoloCifrado
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt Archivos.Arn, !Sub "${Archivos.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  # ---- Roles ---------------------------------------------------------------------------------------------------
+  # Arranca el contenedor: baja la imagen, escribe el registro y lee SOLO los secretos de Clover.
+  RolEjecucion:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: clover-ejecucion
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+      Policies:
+        - PolicyName: secretos
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:clover/*"
+  # Lo que puede hacer la API mientras corre: sus archivos y enviar correo. Nada mas.
+  RolTareaApi:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: clover-tarea-api
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: archivos-y-correo
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: SusArchivos
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${Archivos.Arn}/clover/*"
+              # Sin permiso de listar, S3 responde 403 (no 404) cuando falta un archivo y la API no sabria que no existe.
+              - Sid: SaberSiExiste
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Archivos.Arn
+                Condition: { StringLike: { "s3:prefix": "clover/*" } }
+              - Sid: EnviarCorreo
+                Effect: Allow
+                Action: ses:SendEmail
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
+                  - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/clover"
+              # Solo sirve en una tarea suelta abierta a proposito con --enable-execute-command (LEEME, La primera
+              # persona del panel). El servicio de la API no la tiene encendida.
+              - Sid: ConsolaDeUnaTareaSuelta
+                Effect: Allow
+                Action:
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:OpenDataChannel
+                Resource: "*"
+  # Las webs no necesitan ningun permiso de AWS.
+  RolTareaWeb:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: clover-tarea-web
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+
+  # ---- Donde corren las tareas -----------------------------------------------------------------------------------
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: clover
+      ClusterSettings: [{ Name: containerInsights, Value: disabled }]
+  NombresInternos:
+    Type: AWS::ServiceDiscovery::PrivateDnsNamespace
+    Properties:
+      Name: clover.interno
+      Vpc: !Ref Red
+      Description: Nombres internos - la API es api.clover.interno
+  # Las webs de rifadores y del panel hablan con la API por dentro, sin salir a internet.
+  NombreApi:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: api
+      NamespaceId: !Ref NombresInternos
+      DnsConfig:
+        RoutingPolicy: MULTIVALUE
+        DnsRecords: [{ Type: A, TTL: 10 }]
+      HealthCheckCustomConfig: { FailureThreshold: 1 }
+
+Outputs:
+  RedId: { Value: !Ref Red, Export: { Name: clover-red } }
+  SubredesPublicas: { Value: !Sub "${PublicaA},${PublicaB}", Export: { Name: clover-subredes-publicas } }
+  SubredesPrivadas: { Value: !Sub "${PrivadaA},${PrivadaB}", Export: { Name: clover-subredes-privadas } }
+  GrupoBalanceadorId: { Value: !Ref GrupoBalanceador, Export: { Name: clover-grupo-balanceador } }
+  GrupoWebId: { Value: !Ref GrupoWeb, Export: { Name: clover-grupo-web } }
+  GrupoApiId: { Value: !Ref GrupoApi, Export: { Name: clover-grupo-api } }
+  BaseServidor: { Value: !GetAtt Base.Endpoint.Address, Export: { Name: clover-base-servidor } }
+  SecretoBaseArn: { Value: !Ref SecretoBase, Export: { Name: clover-secreto-base } }
+  SecretoAppArn: { Value: !Ref SecretoApp, Export: { Name: clover-secreto-app } }
+  SecretoPasarelaArn: { Value: !Ref SecretoPasarela, Export: { Name: clover-secreto-pasarela } }
+  SecretoBovedaArn: { Value: !Ref SecretoBoveda, Export: { Name: clover-secreto-boveda } }
+  SecretoBancoArn: { Value: !Ref SecretoBanco, Export: { Name: clover-secreto-banco } }
+  SecretoResendArn:
+    Condition: ConResend
+    Value: !Ref SecretoResend
+    Export: { Name: clover-secreto-resend }
+  SecretoAsistenteArn:
+    Condition: ConAsistente
+    Value: !Ref SecretoAsistente
+    Export: { Name: clover-secreto-asistente }
+  ArchivosNombre: { Value: !Ref Archivos, Export: { Name: clover-archivos } }
+  RolEjecucionArn: { Value: !GetAtt RolEjecucion.Arn, Export: { Name: clover-rol-ejecucion } }
+  RolTareaApiArn: { Value: !GetAtt RolTareaApi.Arn, Export: { Name: clover-rol-tarea-api } }
+  RolTareaWebArn: { Value: !GetAtt RolTareaWeb.Arn, Export: { Name: clover-rol-tarea-web } }
+  NombreApiArn: { Value: !GetAtt NombreApi.Arn, Export: { Name: clover-nombre-api } }

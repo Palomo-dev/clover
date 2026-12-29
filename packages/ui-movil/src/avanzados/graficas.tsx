@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { Pressable, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { espacio, esquina, medida } from "@clover/tokens";
 import { Icono, familiaPara, useTema } from "../base";
-import { formatoNumero, sans } from "./_comun";
+import { formatoNumero, sans, titular } from "./_comun";
 
 export interface DatoGrafica {
   /** Etiqueta del eje X, ya escrita: «24/11», «lu», «Semana 3». */
@@ -42,18 +42,21 @@ export const marcasEje = (techo: number, formato: (v: number) => string): number
 export function SinDatos() {
   const tema = useTema();
   return (
-    <View style={{ minHeight: 96, alignItems: "center", justifyContent: "center", gap: espacio[2], ...esquina.m, backgroundColor: tema.superficie }}>
-      <Icono nombre="tablero" tamano={24} color={tema.texto2} />
-      <Text style={[sans("cuerpo"), { color: tema.texto2 }]}>Sin datos todavía.</Text>
+    <View style={{ minHeight: 96, alignItems: "center", justifyContent: "center", gap: espacio[2], ...esquina.chica, backgroundColor: tema.superficieHundida }}>
+      <Icono nombre="tablero" tamano={24} color={tema.textoTerciario} />
+      <Text style={[sans("cuerpo"), { color: tema.textoTerciario }]}>Sin datos todavía.</Text>
     </View>
   );
 }
 
-/** Ancho aproximado de un texto en Geist Mono 12 (0,6 em por carácter). */
+/** Valor sobre una barra: familia de marca 13/800. */
+export const textoSvgValor = { fontFamily: familiaPara(800, true), fontSize: 13 } as const;
+
+/** Ancho aproximado de un texto en la familia de marca 12 (0,6 em por carácter). */
 export const anchoMono12 = (texto: string): number => Math.ceil(texto.length * 7.4);
 
-/** Estilo de texto SVG en mono 12. */
-export const textoSvgMono = { fontFamily: familiaPara(500, true), fontSize: 12 } as const;
+/** Texto de los ejes: Inter 12 en seminegrita. */
+export const textoSvgMono = { fontFamily: familiaPara(600), fontSize: 12 } as const;
 
 /** Mayor y menor de una lista de datos. */
 export const extremos = (datos: readonly DatoGrafica[]): { mayor?: DatoGrafica; menor?: DatoGrafica } => {
@@ -96,10 +99,10 @@ export function MarcoGrafica({ titulo, descripcion, resumen, tabla, dibujo, list
     <View testID={testID} style={[{ gap: espacio[3] }, style]}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[2] }}>
         <View style={{ flexShrink: 1, gap: 2 }}>
-          <Text accessibilityRole="header" style={[sans("cuerpo", "seminegrita"), { color: tema.texto }]}>
+          <Text accessibilityRole="header" style={[titular(), { color: tema.texto }]}>
             {titulo}
           </Text>
-          {typeof descripcion === "string" ? <Text style={[sans("pie", "regular"), { color: tema.texto2 }]}>{descripcion}</Text> : descripcion}
+          {typeof descripcion === "string" ? <Text style={[sans("pie", "regular"), { color: tema.textoTerciario }]}>{descripcion}</Text> : descripcion}
         </View>
         {tabla === "alternable" ? (
           <Pressable
@@ -114,7 +117,7 @@ export function MarcoGrafica({ titulo, descripcion, resumen, tabla, dibujo, list
               alignItems: "center",
               gap: espacio[1],
               borderRadius: 999,
-              backgroundColor: pressed ? tema.superficie : "transparent",
+              backgroundColor: pressed ? tema.superficieHundida : "transparent",
             })}
           >
             <Icono nombre={comoLista ? "tablero" : "menu"} tamano={20} />
@@ -148,10 +151,10 @@ export function EncabezadoLista({ eje, valores }: { eje: string; valores: string
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ flexDirection: "row", justifyContent: "space-between", gap: espacio[3], paddingBottom: espacio[1], borderBottomWidth: 1, borderBottomColor: tema.texto }}
+      style={{ flexDirection: "row", justifyContent: "space-between", gap: espacio[3], paddingBottom: espacio[1], borderBottomWidth: 1, borderBottomColor: tema.borde }}
     >
-      <Text style={[sans("pie", "medio"), { color: tema.texto2 }]}>{eje}</Text>
-      <Text style={[sans("pie", "medio"), { color: tema.texto2 }]}>{valores.join(" · ")}</Text>
+      <Text style={[sans("pie", "medio"), { color: tema.textoTerciario }]}>{eje}</Text>
+      <Text style={[sans("pie", "medio"), { color: tema.textoTerciario }]}>{valores.join(" · ")}</Text>
     </View>
   );
 }
@@ -184,11 +187,11 @@ export function FilaLista({
         gap: espacio[3],
         paddingVertical: espacio[2],
         borderBottomWidth: ultima ? 0 : 1,
-        borderBottomColor: tema.linea,
+        borderBottomColor: tema.borde,
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[2], flexShrink: 1 }}>
-        {resaltada ? <Icono nombre="ganador" tamano={16} color={tema.textoVerde} /> : null}
+        {resaltada ? <Icono nombre="ganador" tamano={16} color={tema.textoSecundario} /> : null}
         <Text style={[sans("cuerpo", resaltada ? "seminegrita" : "regular"), { color: tema.texto, flexShrink: 1 }]}>{etiqueta}</Text>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: espacio[3] }}>{children}</View>

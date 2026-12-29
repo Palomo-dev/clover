@@ -1,56 +1,68 @@
 'use client';
 
 /**
- * R4 · Estado de la verificación (diseno/rweb/src/R4-1440*.html). Lee `obtenerVerificacion`.
- * `?estado=revision|rechazada|videollamada` pinta esas variantes con las fechas de la verificación del repositorio.
+ * R4 · Estado de la verificación. Lee `obtenerVerificacion`.
+ * Si pidió la videollamada, `v.videollamada` dice si ya tiene hora y, mientras está agendada, el enlace para entrar.
+ * `?estado=revision|rechazada|videollamada|videollamada-agendada|aprobada` pinta esas variantes con las fechas de la verificación del
+ * repositorio; `?estado=rechazada&motivo=frente|reverso|selfie|representante|vencida` elige el motivo.
  */
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { formatearFecha, sumarDias, type EstadoVerificacion, type ReglasRifa, type Rifador, type Verificacion } from '@clover/datos-rifadores';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import { formatearFecha, sumarDias, type EstadoVerificacion as EstadoDeVerificacion, type ReglasRifa, type Rifador, type Verificacion } from '@clover/datos-rifadores';
+import { Bloque, Boton, ElementoLista, Etiqueta, InsigniaVerificado, Lista, Pasos, type PasoDato } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
-import { Dialogo } from '@/locales/dialogo';
-import { Cargando, ErrorCarga } from '@/locales/estados';
-import { Icono } from '@/locales/icono';
-import { MarcoEntrada } from '@/locales/marcos';
+import { Dialogo, EstadoCentrado } from '@/locales/kit';
+import { EnlaceSalida, MarcoPasos, PASOS_ALTA } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
-import { BarraAlta, BotonBarra, MarcaAlta, fechaHora, sumarMinutos } from './comun';
-import { InsigniaVerificado } from '@clover/ui-web';
+import { fechaHora, sumarMinutos } from './comun';
+import { AccionesAlta, CargandoAlta, CedulaDibujada, EnlaceAlta, Silueta, TituloAlta } from './piezas-alta';
 
-/** Catálogo de motivos de rechazo de rifa/f4.md §R4 (mismo texto del panel A3). */
+/** Motivos de rechazo: `clave` reconoce el texto que escribe quien revisa en el panel. */
 export const MOTIVOS = [
   {
+    id: 'reverso',
     clave: /reverso/i,
-    motivo: 'El reverso de la cédula quedó cortado: no se ven los números de la parte de abajo.',
-    pasos: ['Pon la cédula sobre una superficie oscura.', 'Aleja un poco el celular hasta ver las cuatro esquinas.', 'Toma de nuevo solo el reverso.'],
-    boton: 'Corregir la foto del reverso',
+    titulo: 'El reverso quedó cortado',
+    motivo: 'No se ven los números de la parte de abajo.',
+    pasos: ['Pon la cédula sobre una superficie oscura', 'Aleja un poco el celular hasta ver las cuatro esquinas', 'Toma de nuevo solo el reverso'],
+    boton: 'Repetir el reverso',
     ruta: '/identidad?paso=reverso',
   },
   {
+    id: 'frente',
     clave: /frente|borrosa/i,
-    motivo: 'La foto del frente está borrosa y no se leen tus datos.',
-    pasos: ['Toma de nuevo el frente con buena luz y el celular quieto.'],
-    boton: 'Corregir la foto del frente',
+    titulo: 'No se lee tu cédula',
+    motivo: 'La foto del frente salió borrosa y no se ven tus datos.',
+    pasos: ['Sácala del estuche', 'Ponla sobre una mesa, sin flash', 'Toma de nuevo el frente, con el celular quieto'],
+    boton: 'Repetir el frente',
     ruta: '/identidad?paso=frente',
   },
   {
+    id: 'selfie',
     clave: /selfie/i,
-    motivo: 'La selfie no coincide con la foto de tu cédula.',
-    pasos: ['Repite la selfie mirando de frente, sin gafas ni gorra. Si cambiaste mucho de aspecto, pide videollamada.'],
+    titulo: 'La selfie no coincide',
+    motivo: 'La cara no se parece a la de la cédula. Suele pasar por poca luz.',
+    pasos: ['Pon la luz de frente', 'Quítate gafas y gorra', 'Si cambiaste mucho de aspecto, pide la videollamada'],
     boton: 'Repetir la selfie',
     ruta: '/identidad?paso=selfie',
   },
   {
+    id: 'representante',
     clave: /c[aá]mara de comercio|representante/i,
-    motivo: 'El nombre de la cédula no coincide con el representante legal del certificado de Cámara de Comercio.',
-    pasos: ['Revisa que el certificado sea el más reciente o que se verifique la persona que figura como representante legal.'],
+    titulo: 'El representante no coincide',
+    motivo: 'El nombre de la cédula no es el del representante legal en el certificado de Cámara de Comercio.',
+    pasos: ['Revisa que el certificado sea el más reciente', 'Debe verificarse la persona que figura como representante legal'],
     boton: 'Revisar mis datos',
     ruta: '/registro',
   },
   {
+    id: 'vencida',
     clave: /vencida|reportada/i,
+    titulo: 'Tu cédula no está vigente',
     motivo: 'La cédula está vencida o reportada.',
-    pasos: ['Verifícate con tu cédula vigente. Si crees que es un error, escríbenos.'],
+    pasos: ['Verifícate con tu cédula vigente', 'Si crees que es un error, escríbenos'],
     boton: 'Hablar con soporte',
     ruta: '/historial?seccion=soporte',
   },
@@ -60,313 +72,304 @@ export function motivoDe(texto?: string) {
   return MOTIVOS.find((m) => texto && m.clave.test(texto)) ?? MOTIVOS[0];
 }
 
-type Variante = EstadoVerificacion | 'videollamada';
+type Variante = EstadoDeVerificacion | 'videollamada';
 
-function Hito({ estado, titulo, fecha, sans }: { estado: 'hecho' | 'actual' | 'pendiente' | 'observacion'; titulo: string; fecha: string; sans?: boolean }) {
+/** Solo se abre un enlace seguro: llega en un dato. */
+const enlaceSeguro = (url: string | undefined) => (url && /^https:\/\//i.test(url) ? url : undefined);
+
+const SALIDA = <EnlaceSalida href="/inicio">Ir al inicio</EnlaceSalida>;
+
+function Marco({ paso, pasos, capas, children }: { paso: 3 | 4; pasos?: readonly PasoDato[]; capas?: ReactNode; children: ReactNode }) {
   return (
-    <li className={`cl-paso is-${estado}`} {...(estado === 'actual' || estado === 'observacion' ? { 'aria-current': 'step' as const } : {})}>
-      <span className="cl-paso__marca">
-        {estado === 'hecho' ? <Icono nombre="check" tamano={16} /> : estado === 'observacion' ? <Icono nombre="alerta" tamano={16} /> : estado === 'actual' ? '2' : '3'}
-      </span>
-      <div>
-        <p className="cl-paso__titulo">{titulo}</p>
-        <p className="cl-paso__fecha" style={sans ? { fontFamily: 'var(--cl-tipografia-familia-sans)' } : undefined}>
-          {fecha}
+    <MarcoPasos
+      pasos={PASOS_ALTA}
+      actual={paso}
+      ancho={pasos ? 'angosto' : 'normal'}
+      salida={SALIDA}
+      capas={capas}
+      {...(pasos
+        ? {
+            etiquetaLateral: 'Tu verificación',
+            lateral: (
+              <>
+                <h2 className="rw-al-seccion">Tu verificación</h2>
+                <Pasos className="rw-al-pasos" pasos={pasos} aria-label="Línea de tiempo de la verificación" />
+              </>
+            ),
+          }
+        : {})}
+    >
+      {children}
+    </MarcoPasos>
+  );
+}
+
+function Siguiente({ titulo, filas }: { titulo: string; filas: readonly { icono: NombreIcono; titulo: string; detalle?: string; href?: string; final?: ReactNode }[] }) {
+  return (
+    <>
+      <h2 className="rw-al-seccion">{titulo}</h2>
+      <Lista className="rw-al-tarjeta" sinLineaFinal>
+        {filas.map((f) => (
+          <ElementoLista key={f.titulo} icono={f.icono} titulo={f.titulo} {...(f.detalle ? { detalle: f.detalle } : {})} {...(f.href ? { href: f.href, comoEnlace: Link } : {})} {...(f.final ? { final: f.final } : {})} />
+        ))}
+      </Lista>
+    </>
+  );
+}
+
+function Aprobada({ v, rifador }: { v: Verificacion; rifador: Rifador }) {
+  const resuelta = fechaHora(v.resuelta ?? v.enviada);
+  const empresa = rifador.tipoPersona === 'juridica' && rifador.representante;
+  return (
+    <Marco
+      paso={4}
+      pasos={[
+        { titulo: 'Datos enviados', fecha: fechaHora(v.enviada), estado: 'hecho' },
+        { titulo: 'Revisados por Clover', fecha: resuelta, estado: 'hecho' },
+        { titulo: 'Aprobada', fecha: resuelta, estado: 'hecho' },
+      ]}
+    >
+      <Bloque tono="trebol" className="rw-verif">
+        <InsigniaVerificado tamano={40} tono="pino" decorativo />
+        <h1>Identidad verificada</h1>
+        <p>
+          {empresa ? `${rifador.representante?.nombre} quedó con la verificación aprobada como representante legal de ${rifador.nombre.replace(/\.$/, '')}.` : 'Ya eres un rifador verificado.'} Tu perfil muestra la insignia.
         </p>
-      </div>
-    </li>
+      </Bloque>
+      <Siguiente
+        titulo="Qué sigue"
+        filas={[
+          { icono: 'banco', titulo: 'Registra tu cuenta bancaria', detalle: 'Ahí te desembolsamos', href: '/banco' },
+          { icono: 'crear', titulo: 'Crea tu primera rifa', detalle: 'El premio lo verificamos en cada rifa', href: '/crear/premio' },
+        ]}
+      />
+      <AccionesAlta>
+        <Boton iconoFinal="adelante" href="/banco" comoEnlace={Link}>
+          Registrar mi cuenta
+        </Boton>
+      </AccionesAlta>
+    </Marco>
   );
 }
 
-function Filas({ items }: { items: { icono: string; texto: ReactNode }[] }) {
-  return (
-    <ul className="w4-filas">
-      {items.map((f, i) => (
-        <li key={i}>
-          {f.icono === 'insignia' ? <InsigniaVerificado tamano={20} decorativo /> : <Icono nombre={f.icono} tamano={20} />}
-          <span>{f.texto}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Estado({ v, variante, rifador, real, reglas }: { v: Verificacion; variante: Variante; rifador: Rifador; real: boolean; reglas: ReglasRifa }) {
-  const router = useRouter();
-  const [avisarCorreo, setAvisarCorreo] = useState(false);
+function EnRevision({ v, video, rifador, real, reglas }: { v: Verificacion; video: boolean; rifador: Rifador; real: boolean; reglas: ReglasRifa }) {
+  const [avisos, setAvisos] = useState<'sin-pedir' | 'activas' | 'correo'>('sin-pedir');
   const [permiso, setPermiso] = useState(false);
-  const enRevision = variante === 'En revisión manual' || variante === 'videollamada';
 
   // Permiso de notificaciones: 600 ms después, solo si el navegador no ha preguntado y la revisión es real.
   useEffect(() => {
-    if (!real || !enRevision || typeof Notification === 'undefined' || Notification.permission !== 'default') return undefined;
+    if (!real || typeof Notification === 'undefined' || Notification.permission !== 'default') return undefined;
     const t = setTimeout(() => setPermiso(true), 600);
     return () => clearTimeout(t);
-  }, [real, enRevision]);
+  }, [real]);
 
   async function activar() {
     setPermiso(false);
     try {
-      const r = await Notification.requestPermission();
-      if (r !== 'granted') setAvisarCorreo(true);
+      setAvisos((await Notification.requestPermission()) === 'granted' ? 'activas' : 'correo');
     } catch {
-      setAvisarCorreo(true);
+      setAvisos('correo');
     }
   }
 
-  const juridica = rifador.tipoPersona === 'juridica';
+  // La fecha límite la calcula la API (días hábiles, festivos y hora límite de los parámetros). Solo la
+  // fuente de ejemplo, que no la trae, la arma con los mismos parámetros (sin escribir plazos a mano).
+  const llamada = video ? v.videollamada : undefined;
+  const agendada = llamada?.estado === 'agendada' ? llamada.agendadaPara : undefined;
+  const enlace = agendada ? enlaceSeguro(llamada?.enlace) : undefined;
+  const estimada = llamada?.agendarAntesDe ?? v.respuestaEstimada?.en;
+  const dias = video ? reglas.verificacionVideollamadaDiasHabiles : reglas.verificacionDiasHabiles;
+  const limite = estimada
+    ? `${formatearFecha(estimada.slice(0, 10))} · ${estimada.slice(11, 16)}`
+    : dias !== undefined
+      ? `${formatearFecha(sumarDias(v.enviada.slice(0, 10), dias))}${reglas.verificacionHoraLimite ? ` · ${reglas.verificacionHoraLimite}` : ''}`
+      : '—';
+
   const enviada = fechaHora(v.enviada);
-  const resuelta = fechaHora(v.resuelta ?? v.enviada);
-  const motivo = motivoDe(v.motivo);
-
-  let caja: ReactNode;
-  let etiqueta: ReactNode;
-  let titulo: ReactNode;
-  let cuerpo: string;
-  let hitos: ReactNode;
-  let bloque: ReactNode;
-  let accion: ReactNode;
-
-  if (variante === 'Aprobada') {
-    caja = (
-      <span className="w4-estado-caja r4-caja-insignia">
-        <InsigniaVerificado tamano={40} decorativo />
-      </span>
-    );
-    etiqueta = (
-      <span className="cl-etiqueta cl-etiqueta--exito">
-        <Icono nombre="check" tamano={16} />
-        Aprobada
-      </span>
-    );
-    titulo = <h2 className="cl-h1 w4-estado__titulo">Identidad verificada</h2>;
-    cuerpo = juridica ? `${rifador.representante?.nombre ?? ''} quedó verificado como representante legal de ${rifador.nombre}` : 'Ya eres un rifador verificado.';
-    if (juridica && !cuerpo.endsWith('.')) cuerpo += '.';
-    hitos = (
-      <>
-        <Hito estado="hecho" titulo="Enviada" fecha={enviada} />
-        <Hito estado="hecho" titulo="Revisada" fecha={resuelta} />
-        <Hito estado="hecho" titulo="Aprobada" fecha={resuelta} />
-      </>
-    );
-    bloque = (
-      <div>
-        <h3 className="cl-h3">Qué sigue</h3>
-        <Filas
-          items={[
-            { icono: 'banco', texto: 'Registra la cuenta donde te enviamos el dinero.' },
-            { icono: 'insignia', texto: 'Tu perfil muestra la insignia de rifador verificado. La pone Clover; no se edita.' },
-          ]}
-        />
-      </div>
-    );
-    accion = (
-      <div className="w4-accion" style={{ marginTop: 32 }}>
-        <button className="cl-btn" type="button" onClick={() => router.push('/banco')}>
-          Continuar
-        </button>
-      </div>
-    );
-  } else if (enRevision) {
-    const video = variante === 'videollamada';
-    // La fecha límite la calcula la API (días hábiles, festivos y hora límite de los parámetros). Solo la
-    // fuente de ejemplo, que no la trae, la arma con los mismos parámetros (sin escribir plazos a mano).
-    const estimada = v.respuestaEstimada?.en;
-    const dias = video ? reglas.verificacionVideollamadaDiasHabiles : reglas.verificacionDiasHabiles;
-    const limite = estimada
-      ? `${formatearFecha(estimada.slice(0, 10))} · ${estimada.slice(11, 16)}`
-      : dias !== undefined
-        ? `${formatearFecha(sumarDias(v.enviada.slice(0, 10), dias))}${reglas.verificacionHoraLimite ? ` · ${reglas.verificacionHoraLimite}` : ''}`
-        : '—';
-    caja = (
-      <span className="cl-icono-caja w4-estado-caja">
-        <Icono nombre="reloj" />
-      </span>
-    );
-    etiqueta = (
-      <span className="cl-etiqueta cl-etiqueta--pendiente">
-        <Icono nombre="reloj" tamano={16} />
-        En revisión manual
-      </span>
-    );
-    titulo = <h2 className="cl-h2 w4-estado__titulo">Estamos revisando tus datos</h2>;
-    cuerpo = video
-      ? `Elegiste verificarte por videollamada. Te escribimos a ${rifador.correo} para agendarla.`
-      : 'Una persona de nuestro equipo está mirando tus fotos. Pasa cuando la revisión automática no alcanza a confirmar algo, no significa que haya un problema.';
-    hitos = (
-      <>
-        <Hito estado="hecho" titulo="Enviada" fecha={enviada} />
-        <Hito estado="actual" titulo="En revisión manual" fecha={`Desde ${fechaHora(sumarMinutos(v.enviada, 1))}`} />
-        <Hito estado="pendiente" titulo="Respuesta" fecha="Pendiente" sans />
-      </>
-    );
-    bloque = (
-      <div>
-        <div className="w4-tiempo">
-          <p className="w4-rotulo">RESPUESTA A MÁS TARDAR</p>
-          <p className="w4-dato20">{limite}</p>
-          <p className="w4-pie cl-texto-2">
-            {video ? (
-              reglas.verificacionVideollamadaDiasHabiles !== undefined ? (
-                <>
-                  Hasta <span className="w4-n">{reglas.verificacionVideollamadaDiasHabiles}</span> días hábiles.
-                </>
-              ) : (
-                v.respuestaEstimada?.pie ?? null
-              )
-            ) : v.respuestaEstimada?.pie ? (
-              v.respuestaEstimada.pie
-            ) : (
-              <>
-                Normalmente es en menos de <span className="w4-n">1</span> día hábil. Te avisamos por correo y aquí.
-              </>
-            )}
-          </p>
-        </div>
-        <h3 className="cl-h3" style={{ marginTop: 24 }}>
-          Mientras tanto
-        </h3>
-        <Filas
-          items={[
-            { icono: 'banco', texto: 'Puedes registrar tu cuenta bancaria y preparar tu primera rifa como borrador.' },
-            { icono: 'info', texto: 'Para enviar una rifa a revisión necesitas la verificación aprobada.' },
-            ...(avisarCorreo ? [{ icono: 'correo', texto: `Te avisaremos por correo a ${rifador.correo}.` }] : []),
-          ]}
-        />
-      </div>
-    );
-    accion = (
-      <div className="w4-accion" style={{ marginTop: 32 }}>
-        <button className="cl-btn" type="button" onClick={() => router.push('/banco')}>
-          Continuar
-        </button>
-        <Link className="w4-enlace" href="/inicio">
-          Ir al inicio
-        </Link>
-      </div>
-    );
-  } else {
-    caja = (
-      <span className="cl-icono-caja w4-estado-caja">
-        <Icono nombre="error-circulo" />
-      </span>
-    );
-    etiqueta = (
-      <span className="cl-etiqueta cl-etiqueta--alerta">
-        <Icono nombre="error-circulo" tamano={16} />
-        Rechazada
-      </span>
-    );
-    titulo = <h2 className="cl-h2 w4-estado__titulo">Falta corregir una foto</h2>;
-    cuerpo = 'Lo demás quedó bien. Solo tienes que repetir lo que te indicamos.';
-    hitos = (
-      <>
-        <Hito estado="hecho" titulo="Enviada" fecha={enviada} />
-        <Hito estado="hecho" titulo="Revisada" fecha={resuelta} />
-        <Hito estado="observacion" titulo="Rechazada" fecha={resuelta} />
-      </>
-    );
-    bloque = (
-      <div>
-        <div className="w4-motivo">
-          <p className="w4-rotulo">MOTIVO</p>
-          <p className="cl-cuerpo-fuerte">{motivo.motivo}</p>
-          <span className="w4-mini" role="img" aria-label="Miniatura de la foto rechazada" />
-        </div>
-        <h3 className="cl-h3" style={{ marginTop: 24 }}>
-          Cómo corregirlo
-        </h3>
-        <ol className="w4-numerada">
-          {motivo.pasos.map((p, i) => (
-            <li key={p}>
-              <span className="w4-n">{i + 1}.</span>
-              <span>{p}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
-    );
-    accion = (
-      <div className="w4-acc-estado">
-        <button className="cl-btn" type="button" style={{ width: 380 }} onClick={() => router.push(motivo.ruta)}>
-          {motivo.boton}
-        </button>
-        <p className="w4-pie cl-texto-2">
-          Puedes corregir y reenviar las veces que necesites.
-          <br />
-          <Link className="w4-enlace" href="/historial?seccion=soporte" style={{ fontSize: 12 }}>
-            ¿Crees que es un error? Escríbenos
-          </Link>
-        </p>
-      </div>
-    );
-  }
+  const pasos: PasoDato[] = video
+    ? [
+        { titulo: 'Videollamada pedida', fecha: enviada, estado: 'hecho' },
+        agendada ? { titulo: 'Videollamada agendada', fecha: fechaHora(agendada), estado: 'actual' } : { titulo: 'Por agendar', detalle: 'Revisa tu correo', estado: 'actual' },
+        { titulo: 'Respuesta', detalle: 'Pendiente', estado: 'pendiente' },
+      ]
+    : [
+        { titulo: 'Datos enviados', fecha: enviada, estado: 'hecho' },
+        { titulo: 'En revisión', fecha: `Desde ${fechaHora(sumarMinutos(v.enviada, 1))}`, detalle: 'Una persona de Clover los mira', estado: 'actual' },
+        { titulo: 'Respuesta', detalle: 'Pendiente', estado: 'pendiente' },
+      ];
 
   return (
-    <div className="w4-estado r4-estado">
-      {caja}
-      {etiqueta}
-      {titulo}
-      <p className="cl-cuerpo cl-texto-2 w4-estado__cuerpo">{cuerpo}</p>
-      <div className="w4-estado__cols r4-estado-cols">
-        <ol className="cl-pasos w4-hitos" aria-label="Línea de tiempo de la verificación">
-          {hitos}
-        </ol>
-        {bloque}
-      </div>
-      {accion}
-      {permiso ? (
-        <Dialogo etiqueta="¿Te avisamos cuando tengamos respuesta?" alCerrar={() => setPermiso(false)} className="w4-dialogo">
-          <span className="cl-icono-caja">
-            <Icono nombre="notificaciones" tamano={32} />
-          </span>
-          <h2 className="cl-h3">¿Te avisamos cuando tengamos respuesta?</h2>
-          <p className="cl-cuerpo">Activa las notificaciones y te contamos apenas revisemos tu identidad. Después te avisamos de ventas, preguntas y del sorteo de tus rifas.</p>
-          <p className="w4-pie cl-texto-2">Puedes cambiarlo cuando quieras en Perfil, Notificaciones.</p>
-          <div className="w-dialogo__botones">
-            <button className="cl-btn cl-btn--secundario" type="button" onClick={() => setPermiso(false)}>
-              Ahora no
-            </button>
-            <button className="cl-btn" type="button" data-foco-inicial onClick={() => void activar()}>
-              Activar notificaciones
-            </button>
-          </div>
+    <Marco
+      paso={3}
+      pasos={pasos}
+      capas={
+        <Dialogo
+          abierto={permiso}
+          alCerrar={() => setPermiso(false)}
+          titulo="¿Te avisamos cuando tengamos respuesta?"
+          pie={
+            <>
+              <Boton variante="secundario" onClick={() => setPermiso(false)}>
+                Ahora no
+              </Boton>
+              <Boton onClick={() => void activar()}>Activar notificaciones</Boton>
+            </>
+          }
+        >
+          <p>Te contamos apenas revisemos tu identidad. Después te avisamos de ventas, preguntas y del sorteo de tus rifas.</p>
+          <p className="rw-al-pie">Puedes cambiarlo cuando quieras en Historial, Notificaciones.</p>
         </Dialogo>
-      ) : null}
-    </div>
+      }
+    >
+      <Bloque tono="menta" className="rw-verif">
+        <h1 className="rw-verif__rotulo">{agendada ? 'Tu videollamada es el' : video ? 'Videollamada por agendar' : 'Estamos revisando tus datos'}</h1>
+        <p className="rw-verif__dato">{agendada ? fechaHora(agendada) : video && dias !== undefined ? `${dias} días hábiles` : limite}</p>
+        <p className="rw-verif__rotulo">{agendada ? 'Dura unos 10 minutos' : video ? (dias !== undefined ? `Como máximo, hasta el ${limite}` : 'Como máximo') : 'Respuesta a más tardar'}</p>
+      </Bloque>
+      <p className="rw-al-texto">
+        {agendada
+          ? `Ten a mano tu cédula original y busca un lugar con luz. ${enlace ? 'Entra a la hora acordada con el botón de abajo.' : `El enlace te llega a ${rifador.correo}.`}`
+          : video
+          ? `Te escribimos a ${rifador.correo} para acordar la hora.`
+          : `${v.respuestaEstimada?.pie || 'Normalmente es en menos de 1 día hábil. Te avisamos aquí y por correo.'} No significa que haya un problema.`}
+      </p>
+      <Siguiente
+        titulo="Mientras tanto"
+        filas={[
+          { icono: 'banco', titulo: 'Registra tu cuenta bancaria', detalle: 'La usamos cuando tengas un desembolso', href: '/banco' },
+          { icono: 'crear', titulo: 'Prepara el borrador de tu rifa', detalle: 'La envías cuando te aprobemos', href: '/crear/premio' },
+          avisos === 'sin-pedir'
+            ? {
+                icono: 'notificaciones',
+                titulo: 'Te avisamos la respuesta',
+                detalle: 'Activa las notificaciones',
+                final: (
+                  <EnlaceAlta alPresionar={() => void activar()} etiqueta="Activar las notificaciones">
+                    Activar
+                  </EnlaceAlta>
+                ),
+              }
+            : avisos === 'activas'
+              ? { icono: 'notificaciones', titulo: 'Notificaciones activadas', detalle: 'Te avisamos aquí y por correo' }
+              : { icono: 'correo', titulo: 'Te avisaremos por correo', detalle: rifador.correo },
+        ]}
+      />
+      <AccionesAlta>
+        {enlace ? (
+          <Boton variante="compra" icono="video" href={enlace} target="_blank" rel="noopener noreferrer">
+            Entrar a la videollamada
+          </Boton>
+        ) : (
+          <Boton variante="compra" href="/banco" comoEnlace={Link}>
+            Continuar
+          </Boton>
+        )}
+        <Boton variante="secundario" href="/inicio" comoEnlace={Link}>
+          Ir al inicio
+        </Boton>
+      </AccionesAlta>
+    </Marco>
   );
 }
 
-const VARIANTES: Record<string, Variante> = { revision: 'En revisión manual', rechazada: 'Rechazada', videollamada: 'videollamada', aprobada: 'Aprobada' };
+function Rechazada({ v, motivo: pedido }: { v: Verificacion; motivo: string | null }) {
+  const m = MOTIVOS.find((x) => x.id === pedido) ?? motivoDe(v.motivo);
+  const revisada = fechaHora(v.resuelta ?? v.enviada);
+  return (
+    <Marco
+      paso={3}
+      pasos={[
+        { titulo: 'Datos enviados', fecha: fechaHora(v.enviada), estado: 'hecho' },
+        { titulo: 'Revisados por Clover', fecha: revisada, estado: 'hecho' },
+        { titulo: 'Hay que corregir algo', fecha: revisada, estado: 'observacion' },
+      ]}
+    >
+      <Etiqueta tono="alerta">Hay que corregir algo</Etiqueta>
+      <TituloAlta apoyo={m.motivo}>{m.titulo}</TituloAlta>
+      <div className="rw-dibujo rw-dibujo--gris" role="img" aria-label="Dibujo de la foto que hay que repetir">
+        {m.id === 'selfie' ? <Silueta /> : <CedulaDibujada reverso={m.id === 'reverso'} borrosa={m.id === 'frente'} />}
+      </div>
+      <h2 className="rw-al-seccion">Cómo corregirlo</h2>
+      <ol className="rw-lista-corta">
+        {m.pasos.map((p, i) => (
+          <li key={p}>
+            <b aria-hidden="true">{i + 1}</b>
+            <span>{p}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="rw-al-pie">Lo demás quedó bien. Puedes corregir y reenviar las veces que necesites.</p>
+      <EnlaceAlta href="/historial?seccion=soporte">¿Crees que es un error? Escríbenos</EnlaceAlta>
+      <AccionesAlta>
+        <Boton variante="compra" href={m.ruta} comoEnlace={Link}>
+          {m.boton}
+        </Boton>
+      </AccionesAlta>
+    </Marco>
+  );
+}
+
+/** Variante para ver la videollamada con hora. */
+const AGENDADA: NonNullable<Verificacion['videollamada']> = { estado: 'agendada', agendarAntesDe: '2026-12-03T17:00:00-05:00', agendadaPara: '2026-12-02T15:30:00-05:00', enlace: 'https://videollamada.invalid/clover' };
+
+const VARIANTES: Record<string, Variante> = { revision: 'En revisión manual', rechazada: 'Rechazada', videollamada: 'videollamada', 'videollamada-agendada': 'videollamada', aprobada: 'Aprobada' };
 
 export function EstadoVerificacion() {
-  const router = useRouter();
   const variante = useVariante();
+  const motivo = useSearchParams().get('motivo');
   const datos = useDatos(async (r) => {
     const [verificacion, rifador, reglas] = await Promise.all([r.obtenerVerificacion(), r.obtenerRifador(), r.obtenerReglas()]);
     return { verificacion, rifador, reglas };
   }, []);
 
-  const forzada = VARIANTES[variante];
-  const estado: Variante | null = datos.estado === 'listo' ? (forzada ?? datos.datos.verificacion?.estado ?? null) : null;
-  const marca = <MarcaAlta paso={2} estados={estado === 'Aprobada' ? ['hecho', 'hecho', 'pendiente'] : ['hecho', 'actual', 'pendiente']} />;
-
-  let contenido: ReactNode;
-  if (datos.estado === 'cargando') contenido = <Cargando texto="Cargando el estado de tu verificación…" filas={3} />;
-  else if (datos.estado === 'error' || !datos.datos.verificacion || !estado) {
-    contenido = <ErrorCarga titulo="No pudimos traer el estado de tu verificación." texto="" reintentar={datos.recargar} />;
-  } else {
-    contenido = <Estado key={variante} v={datos.datos.verificacion} variante={estado} rifador={datos.datos.rifador} real={!forzada} reglas={datos.datos.reglas} />;
+  if (datos.estado === 'cargando') {
+    return (
+      <Marco paso={3}>
+        <CargandoAlta etiqueta="Cargando el estado de tu verificación" />
+      </Marco>
+    );
   }
-
-  return (
-    <MarcoEntrada marca={marca} claseTrabajo="w4-trabajo r4-trabajo">
-      <BarraAlta titulo="Verificación" izquierda={<BotonBarra icono="cerrar" etiqueta="Ir al inicio" alPulsar={() => router.push('/inicio')} />} />
-      <header className="w-cabecera-movil r4-movil r4-cabecera-alta">
-        <BotonBarra icono="cerrar" etiqueta="Ir al inicio" alPulsar={() => router.push('/inicio')} />
-        <p className="w4-barra__titulo">Verificación</p>
-      </header>
-      <div className="w4-cuerpo w4-cuerpo--ancho w4-cuerpo--centro">{contenido}</div>
-    </MarcoEntrada>
-  );
+  if (datos.estado === 'error') {
+    return (
+      <Marco paso={3}>
+        <EstadoCentrado
+          tono="error"
+          icono="sin-red"
+          titulo="No pudimos cargar tu estado"
+          texto="Tu verificación sigue su curso. Intenta de nuevo en un momento."
+          acciones={
+            <>
+              <Boton onClick={datos.recargar}>Reintentar</Boton>
+              <Boton variante="secundario" href="/inicio" comoEnlace={Link}>
+                Ir al inicio
+              </Boton>
+            </>
+          }
+        />
+      </Marco>
+    );
+  }
+  const { verificacion: leida, rifador, reglas } = datos.datos;
+  const v = leida && variante === 'videollamada-agendada' ? { ...leida, videollamada: AGENDADA } : leida;
+  if (!v) {
+    return (
+      <Marco paso={3}>
+        <EstadoCentrado
+          icono="cedula"
+          titulo="Aún no has enviado tu verificación"
+          texto="Son cuatro pasos y tarda unos 3 minutos. Ten a mano tu cédula original."
+          acciones={
+            <Boton variante="compra" href="/identidad" comoEnlace={Link}>
+              Verificar mi identidad
+            </Boton>
+          }
+        />
+      </Marco>
+    );
+  }
+  const forzada = VARIANTES[variante];
+  const estado = forzada ?? v.estado;
+  if (estado === 'Aprobada') return <Aprobada v={v} rifador={rifador} />;
+  if (estado === 'Rechazada') return <Rechazada v={v} motivo={motivo} />;
+  return <EnRevision key={variante} v={v} video={estado === 'videollamada' || (!forzada && Boolean(v.videollamada) && v.videollamada?.estado !== 'resuelta')} rifador={rifador} real={!forzada} reglas={reglas} />;
 }

@@ -1,6 +1,6 @@
 "use client";
-import { ErrorCola } from "@/locales/operacion/estados";
+import { ErrorCola } from "@/locales/estados";
 
-export default function ErrorPagina() {
-  return <ErrorCola que="los pendientes" ruta="/tablero" />;
+export default function ErrorTablero() {
+  return <ErrorCola titulo="Tablero" que="el tablero" ruta="/tablero" conTablero={false} />;
 }

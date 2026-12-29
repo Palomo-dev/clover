@@ -46,12 +46,12 @@ export function AvisoVentasEnPausa({
   className?: string;
 }) {
   return (
-    <div className={['cl-aviso', 'cl-aviso--alerta', 'cw-pausa', className ?? ''].filter(Boolean).join(' ')} role="status" id={id}>
+    <div className={['cw-pausa', className ?? ''].filter(Boolean).join(' ')} role="status" id={id}>
       <Icono nombre="alerta" />
-      <div className="cw-pausa__texto">
-        <p className="cl-cuerpo-fuerte">{TITULO_PAUSA}</p>
-        {pausa.motivo && <p className="cl-cuerpo">{pausa.motivo}</p>}
-        <p className="cl-pie">
+      <div>
+        <b>{TITULO_PAUSA}</b>
+        {pausa.motivo && <p>{pausa.motivo}</p>}
+        <p>
           {sinCobro ? 'Tu reserva no se cobró. ' : ''}
           Mientras tanto no se puede reservar ni pagar. Los boletos ya comprados siguen vigentes.
         </p>

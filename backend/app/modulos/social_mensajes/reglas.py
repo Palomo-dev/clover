@@ -62,6 +62,29 @@ LISTA_DESCARTE = "descarte"
 LISTA_CONFIRMAR = "confirmar_sancion"
 LISTA_LEVANTAR = "levantar_sancion"
 LISTA_RECHAZAR_EXPULSION = "rechazar_expulsion"
+LISTA_RECHAZAR_FOTO = "rechazar_foto"
+
+MOTIVOS += [
+    {
+        "lista": LISTA_RECHAZAR_FOTO,
+        "codigo": codigo,
+        "texto": texto,
+        "minimo_detalle": 10,
+        "detalle_opcional": codigo != "otro",
+        "orden": orden,
+        "activo": True,
+    }
+    for orden, (codigo, texto) in enumerate(
+        (
+            ("menores", "Se ve una persona menor de edad"),
+            ("contacto", "Muestra un teléfono, un correo, un enlace o un dato de pago"),
+            ("sensible", "Tiene violencia, contenido sexual u odio"),
+            ("promesa", "Promete ganar o mete afán"),
+            ("ajena", "Usa la imagen o la marca de alguien más"),
+            ("otro", "No cumple las reglas de la comunidad"),
+        )
+    )
+]
 
 # ---- Parámetros (todos «supuesto»: decisiones de producto, no de ley) ----------------------------------------
 _REF = "Supuesto de producto (social_mensajes, PLAN.md §7)"
@@ -90,6 +113,36 @@ PARAMETROS: list[dict[str, Any]] = [
     },
     {"clave": "grupo_miembros_maximo", "valor": 5000, "unidad": "miembros", "descripcion": "Miembros de un grupo"},
     {"clave": "invitaciones_por_dia", "valor": 100, "unidad": "invitaciones", "descripcion": "Invitaciones por día"},
+    {
+        "clave": "solicitudes_mensaje_por_dia",
+        "valor": 10,
+        "unidad": "solicitudes",
+        "descripcion": "Personas nuevas a las que alguien les manda una solicitud de mensaje en un día",
+    },
+    {
+        "clave": "solicitud_mensajes_maximo",
+        "valor": 1,
+        "unidad": "mensajes",
+        "descripcion": "Mensajes que caben en una solicitud mientras no la acepten",
+    },
+    {
+        "clave": "solicitudes_grupo_por_dia",
+        "valor": 20,
+        "unidad": "solicitudes",
+        "descripcion": "Grupos a los que una persona pide entrar en un día",
+    },
+    {
+        "clave": "grupo_espera_dias",
+        "valor": 30,
+        "unidad": "días",
+        "descripcion": "Días para volver a pedir entrar a un grupo que no aceptó",
+    },
+    {
+        "clave": "grupo_enlace_dias",
+        "valor": 7,
+        "unidad": "días",
+        "descripcion": "Días que sirve el enlace de invitación de un grupo, si quien lo crea no elige otros",
+    },
     {"clave": "reportes_por_dia", "valor": 20, "unidad": "reportes", "descripcion": "Reportes por día por persona"},
     {
         "clave": "reporte_evidencias_maximo",
@@ -170,6 +223,8 @@ AVISO_SEGURIDAD = (
 )
 REGLAS_GRUPO = "Reglas del grupo: nada de ventas por fuera de Clover, teléfonos ni enlaces de pago."
 AVISO_CANAL = "Canal de solo lectura."
+AVISO_SOLICITUD_ENVIADA = "Le llegó como solicitud. Podrás seguir escribiendo cuando la acepte."
+AVISO_SOLICITUD_RECIBIDA = "No sabe que lo leíste hasta que aceptes."
 
 AVISOS_FILTRO: dict[str, str] = {
     "telefono": (

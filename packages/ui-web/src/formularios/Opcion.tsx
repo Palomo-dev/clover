@@ -12,13 +12,19 @@ export interface OpcionProps extends Omit<ComponentPropsWithRef<"input">, "type"
   children: ReactNode;
 }
 
-/** Opción única (radio) dentro de GrupoOpciones, con el aspecto de cl-casilla. */
+/** Opción única (radio) dentro de GrupoOpciones: tarjeta chica (cl-opcion); la elegida, Menta con borde Pino. */
 export function Opcion({ seleccionada, alElegir, descripcion, deshabilitado, className, onChange, name, children, ...resto }: OpcionProps) {
   const grupo = useGrupoOpciones();
   const idDescripcion = `${useId()}descripcion`;
   const inactiva = deshabilitado ?? grupo?.deshabilitado ?? false;
   return (
-    <label className={cx("cl-casilla", grupo?.invalido && "is-error", inactiva && "is-deshabilitado", className)}>
+    <label className={cx(
+        "cl-casilla cl-opcion",
+        seleccionada && "is-elegida",
+        grupo?.invalido && "is-error",
+        inactiva && "is-deshabilitado",
+        className,
+      )}>
       <input
         type="radio"
         name={name ?? grupo?.nombre}

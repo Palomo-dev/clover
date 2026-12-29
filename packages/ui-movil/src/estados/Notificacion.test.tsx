@@ -12,8 +12,8 @@ describe("Notificacion", () => {
       </Notificacion>,
     );
     expect(screen.getByTestId("n").props.role).toBe("status");
-    expect(estilo(screen.getByTestId("n")).backgroundColor).toBe(color.tinta);
-    expect(estilo(screen.getByText("Enlace copiado")).color).toBe(color.papel);
+    expect(estilo(screen.getByTestId("n")).backgroundColor).toBe(color.estructura);
+    expect(estilo(screen.getByText("Enlace copiado")).color).toBe(color.sobreEstructura);
     await fireEvent.press(screen.getByRole("button", { name: "Cerrar aviso" }));
     expect(alCerrar).toHaveBeenCalled();
   });

@@ -1,6 +1,6 @@
 /**
  * Formatos de Clover: `$ 80.000`, `04/12/2026`, `10:42`. Todo número, monto,
- * fecha, hora, id y código se muestra en Geist Mono y sin abreviar.
+ * fecha, hora, id y código se muestra sin abreviar y con cifras de igual ancho.
  * Las fechas se leen como hora de Bogotá (UTC−5, sin horario de verano).
  */
 import type { Loteria, ModoOperador } from "../datos/tipos/comun";
@@ -55,6 +55,22 @@ export function fechaHora(iso: string): string {
   return `${fecha(iso)} ${hora(iso)}`;
 }
 
+/** «04/12 09:15»: en colas e historiales, donde el año sobra. */
+export function fechaCorta(iso: string): string {
+  if (!valida(iso)) return "—";
+  const p = partes(iso);
+  return `${p.dia}/${p.mes} ${p.hora}:${p.minuto}`;
+}
+
+/** «hoy 14:12», «ayer 10:55» o «05/12 07:15»: cuándo, visto desde `ahora`. */
+export function cuando(iso: string, ahora: string): string {
+  if (!valida(iso)) return "—";
+  const f = fecha(iso);
+  if (f === fecha(ahora)) return `hoy ${hora(iso)}`;
+  if (f === fecha(new Date(new Date(ahora).getTime() - 24 * 60 * 60 * 1000).toISOString())) return `ayer ${hora(iso)}`;
+  return fechaCorta(iso);
+}
+
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 export function diaSemana(iso: string): string {
   if (!valida(iso)) return "";
@@ -70,12 +86,17 @@ export function boleto(n: number | string, totalBoletos = 10_000): string {
   return String(n).padStart(cifras, "0");
 }
 
-export const NOMBRE_LOTERIA: Record<Loteria, string> = {
+const LOTERIAS: Record<string, string> = {
   medellin: "Lotería de Medellín",
   manizales: "Lotería de Manizales",
   bogota: "Lotería de Bogotá",
   boyaca: "Lotería de Boyacá",
 };
+
+/** El servidor puede traer otras loterías, y las rifas con número al azar no tienen ninguna. */
+export const NOMBRE_LOTERIA = new Proxy(LOTERIAS, {
+  get: (t, k) => (typeof k !== "string" ? undefined : (t[k] ?? (k === "" || k === "undefined" || /aleatorio|azar/i.test(k) ? "Número al azar" : `Lotería de ${k.charAt(0).toUpperCase()}${k.slice(1)}`))),
+}) as Record<Loteria, string>;
 
 export const NOMBRE_MODO: Record<ModoOperador, string> = {
   simulado: "Simulado",

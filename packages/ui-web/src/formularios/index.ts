@@ -1,5 +1,6 @@
 export { Campo, type CampoProps } from "./Campo";
 export { Entrada, type EntradaProps, type TipoEntrada } from "./Entrada";
+export { Buscador, type BuscadorProps } from "./Buscador";
 export { AreaTexto, type AreaTextoProps } from "./AreaTexto";
 export { Selector, type SelectorProps, type OpcionSelector } from "./Selector";
 export { CodigoVerificacion, type CodigoVerificacionProps } from "./CodigoVerificacion";
@@ -9,3 +10,4 @@ export { Opcion, type OpcionProps } from "./Opcion";
 export { Interruptor, type InterruptorProps } from "./Interruptor";
 export { CargaArchivo, type CargaArchivoProps, type EstadoCarga } from "./CargaArchivo";
 export { useCampo, type ContextoCampo } from "./contextoCampo";
+export { TarjetaInteres, type TarjetaInteresProps } from "./TarjetaInteres";

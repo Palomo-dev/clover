@@ -1,18 +1,24 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { crearRepositorioEjemplo } from "@/datos/ejemplo";
+import { CODIGO_ENSAYO, CONTRASENA_ENSAYO } from "@/datos/ejemplo/equipo";
+import type { ClavePersona, IdRifa, Resultado } from "@/datos/tipos/comun";
 import type { FilaEntrega, RevisionEntrega as TRevision } from "@/datos/tipos/dinero";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 
-import { lineaRifa } from "./ColaEntregas";
-import { ConMono, conPunto, fechaDia, HistorialG2, plural, SugerenciaG2 } from "./piezas";
+import { ConMono } from "@/locales/ConMono";
+import { Historial } from "@/locales/bloques";
+import { conNombres, conPunto, dia } from "../piezas";
+import { DetalleEntrega, pasosEntrega } from "./DetalleEntrega";
 import { RevisionEntrega, sinMarcar } from "./RevisionEntrega";
+import { diasDeAtraso, enumerar, fechaFila, lineaRifa, textoCita } from "./util";
 
 afterEach(cleanup);
 
 const REVISION: TRevision[] = [
-  { codigo: "acta_nombre_boleto", texto: "El acta tiene el nombre del ganador y el número de boleto", marcado: true },
+  { codigo: "acta_nombre_boleto", texto: "El acta tiene el nombre de quien ganó y el número de boleto", marcado: true },
   { codigo: "fecha_entrega", texto: "La fecha de entrega es 03/12/2026", marcado: true },
   { codigo: "serial_factura", texto: "El serial del premio coincide con la factura", marcado: false },
 ];
@@ -25,47 +31,35 @@ const fila = (x: Partial<FilaEntrega>): FilaEntrega => ({
 });
 
 describe("A8 · piezas", () => {
-  it("la línea 2 de la cola usa el boleto con cuatro cifras o dice que el ganador está por confirmar", () => {
-    expect(lineaRifa(fila({ ganador: { id: "US-100318", alias: "pao.v" }, boleto: 85 }))).toBe("RF-00143 · pao.v · N.º 0085");
-    expect(lineaRifa(fila({ estado: "esperando_resultado" }))).toBe("RF-00143 · Ganador por confirmar");
+  it("la línea 2 de la cola dice quién ganó o que está por confirmar", () => {
+    expect(lineaRifa(fila({ ganador: { id: "US-100318", alias: "pao.v" }, boleto: 85 }))).toBe("RF-00143 · pao.v");
+    expect(lineaRifa(fila({ ganador: { id: "US-100318", alias: "pao.v", nombre: "Paola Vargas" }, boleto: 85 }))).toBe("RF-00143 · Paola Vargas");
+    expect(lineaRifa(fila({ estado: "esperando_resultado" }))).toBe("RF-00143 · por confirmar");
   });
 
   it("las fechas sin hora no se corren un día y los textos no duplican el punto", () => {
-    expect(fechaDia("2026-12-29")).toBe("29/12/2026");
+    expect(dia("2026-12-29")).toBe("29/12/2026");
     expect(conPunto("Ruedas de Boyacá S.A.S.")).toBe("Ruedas de Boyacá S.A.S.");
     expect(conPunto("Hogar")).toBe("Hogar.");
-    expect(plural(1, "vencida", "vencidas")).toBe("1 vencida");
-    expect(plural(6, "pendiente", "pendientes")).toBe("6 pendientes");
   });
 
   it("los números, ids y fechas van en Mono", () => {
     const { container } = render(<ConMono texto="Partida abierta de + $ 150.000 en MV-004801 el 03/12/2026 21:14" />);
-    const mono = [...container.querySelectorAll(".cl-dato")].map((x) => x.textContent);
-    expect(mono).toEqual(["$ 150.000", "MV-004801", "03/12/2026 21:14"]);
+    const mono = [...container.querySelectorAll(".cl-mono")].map((x) => x.textContent);
+    expect(mono).toEqual(["$ 150.000", "MV-004801", "03/12/2026", "21:14"]);
   });
 
-  it("la sugerencia dice la confianza y que decide una persona, sin botones", () => {
-    render(<SugerenciaG2 sugerencia={{ accion: "Revisar", motivo: "La foto no deja ver el serial.", confianza: 91 }} />);
-    const s = screen.getByRole("region", { name: "Sugerencia del asistente" });
-    expect(s.textContent).toContain("Confianza 91 %");
-    expect(s.textContent).toContain("Es una sugerencia. Decide una persona.");
-    expect(s.querySelector("button, a")).toBeNull();
-  });
-
-  it("el historial nombra al rifador por su razón social y a las reglas como «Regla automática»", () => {
+  it("el historial nombra al rifador por su razón social", () => {
     render(
-      <HistorialG2
-        eventos={[
-          { cuando: "2026-12-03T18:22:00-05:00", actor: { tipo: "usuario", id: "US-101201" }, accion: "Subió el acta de entrega" },
-          { cuando: "2026-12-03T19:52:00-05:00", actor: { tipo: "regla", nombre: "Chat" }, accion: "Bloqueó un enlace de pago" },
-        ]}
-        equipo={[]}
-        nombres={{ "US-101201": "Ruedas de Boyacá S.A.S." }}
+      <Historial
+        eventos={conNombres(
+          [{ cuando: "2026-12-03T18:22:00-05:00", actor: { tipo: "usuario", id: "US-101201" }, accion: "Subió el acta de entrega" }],
+          { "US-101201": "Ruedas de Boyacá S.A.S." },
+        )}
         hrefBitacora="/bitacora?rifa=RF-00143"
       />,
     );
-    expect(screen.getByText("Ruedas de Boyacá S.A.S. · Subió el acta de entrega")).toBeTruthy();
-    expect(screen.getByText("Regla automática · Bloqueó un enlace de pago")).toBeTruthy();
+    expect(screen.getByText("Ruedas de Boyacá S.A.S.").parentElement?.textContent).toBe("Ruedas de Boyacá S.A.S. subió el acta de entrega");
   });
 });
 
@@ -75,7 +69,7 @@ describe("A8 · lista de revisión", () => {
   });
 
   it("sin permiso para cerrar, las casillas se ven pero no se marcan", () => {
-    render(<RevisionEntrega documentos={null} revision={REVISION} cierre={null} />);
+    render(<RevisionEntrega revision={REVISION} cierre={null} />);
     const casillas = screen.getAllByRole("checkbox") as HTMLInputElement[];
     expect(casillas).toHaveLength(3);
     expect(casillas.every((c) => c.disabled)).toBe(true);
@@ -85,7 +79,6 @@ describe("A8 · lista de revisión", () => {
   it("quien puede cerrar marca y desmarca las casillas", () => {
     render(
       <RevisionEntrega
-        documentos={null}
         revision={REVISION}
         cierre={{ abierto: false, hrefCerrar: "/entregas?id=RF-00143", rifa: "RF-00143", texto: "…", accion: async () => ({}) }}
       />,
@@ -94,5 +87,80 @@ describe("A8 · lista de revisión", () => {
     expect(serial.disabled).toBe(false);
     fireEvent.click(serial);
     expect(serial.checked).toBe(true);
+  });
+});
+
+describe("A8 · fechas", () => {
+  it("atraso, cita y fecha de la fila", () => {
+    expect(diasDeAtraso("2026-11-29", "2026-12-04")).toBe(5);
+    expect(diasDeAtraso("2026-12-19", "2026-12-04")).toBe(0);
+    expect(textoCita("2026-12-05T10:00:00-05:00", "2026-12-04")).toBe("Mañana, 10:00");
+    expect(textoCita("2026-12-04T22:30:00-05:00", "2026-12-04")).toBe("Hoy, 22:30");
+    expect(textoCita("2026-12-09T08:00:00-05:00", "2026-12-04")).toBe("09/12/2026, 08:00");
+    expect(fechaFila(fila({ vence: "2026-11-29" }), "2026-12-04")).toBe("29/11");
+    expect(fechaFila(fila({ estado: "esperando_resultado" }), "2026-12-04")).toBe("—");
+    expect(fechaFila(fila({ estado: "cerrada", cerrada: "2026-12-04T10:42:00-05:00" }), "2026-12-04")).toBe("hoy 10:42");
+    expect(fechaFila(fila({ estado: "cerrada", cerrada: "2026-12-02T10:42:00-05:00" }), "2026-12-04")).toBe("02/12");
+    expect(enumerar(["el acta", "la declaración", "la foto"])).toBe("el acta, la declaración y la foto");
+  });
+
+  it("en una entrega vencida, el paso que no se hizo queda como falla", () => {
+    const seguimiento = [{ texto: "Sorteo confirmado", hecho: true }, { texto: "Entrega sin agendar", hecho: false }, { texto: "Entrega cerrada", hecho: false }];
+    expect(pasosEntrega({ seguimiento, estado: "vencida", vence: "2026-11-29" }).map((x) => x.estado)).toEqual(["hecho", "falla", "falta"]);
+    expect(pasosEntrega({ seguimiento, estado: "por_agendar", vence: "2026-12-29" }).map((x) => x.estado)).toEqual(["hecho", "ahora", "falta"]);
+  });
+});
+
+describe("A8 · barra de decisión", () => {
+  function valor<T>(r: Resultado<T>): T {
+    if (!r.ok) throw new Error(`${r.error}: ${r.mensaje}`);
+    return r.valor;
+  }
+
+  async function pintar(clave: ClavePersona, id: IdRifa, antes?: (repo: ReturnType<typeof crearRepositorioEjemplo>, token: string) => Promise<unknown>) {
+    const repo = crearRepositorioEjemplo("ensayo");
+    const intento = valor(await repo.ingresar(clave, CONTRASENA_ENSAYO)).intento;
+    const { token } = valor(await repo.verificarCodigo(intento, CODIGO_ENSAYO));
+    await antes?.(repo, token);
+    const sesion = await repo.sesion(token);
+    if (!sesion) throw new Error("sesión");
+    const d = valor(await repo.detalleEntrega(token, id));
+    return render(<DetalleEntrega d={d} sesion={sesion} equipo={await repo.equipo()} parametros={{ id }} plazoDias={30} />);
+  }
+
+  it("vencida: proponer sanción, escribir y abrir el caso", async () => {
+    await pintar("agomez", "RF-00146");
+    expect(screen.getByText("5 días")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Proponer sanción" }).getAttribute("href")).toContain("/sanciones?q=Hogar");
+    expect(screen.getByRole("link", { name: "Escribir al rifador" }).getAttribute("href")).toContain("accion=escribir");
+    expect(screen.getByRole("link", { name: "Abrir caso de incumplimiento" }).getAttribute("href")).toContain("accion=incumplimiento");
+    expect(screen.queryByRole("link", { name: "Cerrar la entrega" })).toBeNull();
+  });
+
+  it("sin la declaración, «Cerrar» va con candado y dice qué falta", async () => {
+    await pintar("agomez", "RF-00149");
+    const cerrar = screen.getByRole("button", { name: "Cerrar" }) as HTMLButtonElement;
+    expect(cerrar.disabled).toBe(true);
+    expect(document.getElementById(cerrar.getAttribute("aria-describedby") ?? "")?.textContent).toContain("Se cierra cuando estén el acta, la declaración y la foto.");
+  });
+
+  it("con todo subido se puede cerrar; quien no cierra entregas no ve la barra y ve el código enmascarado", async () => {
+    await pintar("agomez", "RF-00143");
+    expect(screen.getByRole("link", { name: "Cerrar la entrega" }).getAttribute("href")).toContain("accion=cerrar");
+    cleanup();
+    const { container } = await pintar("crios", "RF-00143");
+    expect(container.querySelector(".cl-acciones")).toBeNull();
+    expect(screen.getByText("Solo lo ve completo quien cierra entregas.")).toBeTruthy();
+  });
+
+  it("cerrada: lleva a pedir el desembolso", async () => {
+    await pintar("agomez", "RF-00143", (repo, t) => repo.cerrarEntrega(t, "RF-00143", { revisado: true, revision: {} }));
+    expect(screen.getByRole("link", { name: "Pedir el desembolso" }).getAttribute("href")).toBe("/finanzas?id=RF-00143&accion=pedir");
+  });
+
+  it("sin resultado: solo se puede ir a Sorteos", async () => {
+    await pintar("agomez", "RF-00139");
+    expect(screen.getByRole("link", { name: "Ir a Sorteos" }).getAttribute("href")).toBe("/sorteos?id=RF-00139");
+    expect(screen.queryByText("Ganador")).toBeNull();
   });
 });

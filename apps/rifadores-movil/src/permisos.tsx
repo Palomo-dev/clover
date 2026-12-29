@@ -3,13 +3,14 @@
  * concedido o negado (con «Abrir Ajustes»). En iOS y Android usa los módulos de Expo; en web
  * (revisión a 390 × 844) simula el diálogo del sistema para poder recorrer el flujo.
  */
+import { ModalCapa } from "@clover/ui-movil";
 import { Camera } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import * as Notifications from "expo-notifications";
 import { useCallback, useEffect, useState } from "react";
-import { Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Texto } from "@/locales";
-import { claro, espacio } from "@/tema";
+import { claro, color, espacio, radio } from "@/tema";
 
 export type TipoPermiso = "camara" | "microfono" | "fotos" | "notificaciones";
 export type EstadoPermiso = "sin-pedir" | "concedido" | "negado";
@@ -39,12 +40,12 @@ const esWeb = Platform.OS === "web";
 /** Textos del diálogo del sistema simulado (los reales los pone iOS/Android con app.json). */
 const DIALOGOS: Record<TipoPermiso, { titulo: string; texto: string }> = {
   camara: {
-    titulo: "«Clover» quiere acceder a la cámara",
-    texto: "Clover usa tu cámara para fotografiar tu cédula, tomar la selfie de verificación y grabar videos de tus rifas.",
+    titulo: "«Clover» quiere usar la cámara",
+    texto: "Para tomar fotos de tu cédula, tu selfie y tus premios, y grabar videos de tus rifas.",
   },
-  microfono: { titulo: "«Clover» quiere acceder al micrófono", texto: "Clover usa el micrófono para grabar el audio de los videos de tus rifas." },
-  fotos: { titulo: "«Clover» quiere acceder a tus fotos", texto: "Clover usa tus fotos para subir las del premio, las evidencias y tus videos." },
-  notificaciones: { titulo: "«Clover» quiere enviarte notificaciones", texto: "Las notificaciones pueden incluir alertas, sonidos e insignias." },
+  microfono: { titulo: "«Clover» quiere usar el micrófono", texto: "Para grabar el sonido de los videos de tus rifas." },
+  fotos: { titulo: "«Clover» quiere ver tus fotos", texto: "Para subir las fotos del premio, las evidencias y tus videos." },
+  notificaciones: { titulo: "«Clover» quiere enviarte notificaciones", texto: "Pueden incluir avisos, sonidos y globos." },
 };
 
 /** `textos` reemplaza el título y el texto del diálogo simulado (cada flujo trae los suyos del diseño). */
@@ -111,7 +112,7 @@ export function DialogoSistema({
   onNoPermitir: () => void;
 }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onNoPermitir}>
+    <ModalCapa visible={visible} transparent animationType="fade" onRequestClose={onNoPermitir}>
       <View style={estilos.velo}>
         <View style={estilos.dialogo} accessibilityViewIsModal accessibilityRole="alert">
           <View style={{ padding: espacio[4], gap: espacio[1] }}>
@@ -124,25 +125,23 @@ export function DialogoSistema({
           </View>
           <View style={estilos.botones}>
             <Pressable style={estilos.boton} onPress={onNoPermitir} accessibilityRole="button">
-              <Texto style={{ color: "#0A60D6" }}>No permitir</Texto>
+              <Texto>No permitir</Texto>
             </Pressable>
-            <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: claro.lineaControl }} />
+            <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: claro.borde }} />
             <Pressable style={estilos.boton} onPress={onPermitir} accessibilityRole="button">
-              <Texto nivel="cuerpoFuerte" style={{ color: "#0A60D6" }}>
-                Permitir
-              </Texto>
+              <Texto nivel="cuerpoFuerte">Permitir</Texto>
             </Pressable>
           </View>
         </View>
       </View>
-    </Modal>
+    </ModalCapa>
   );
 }
 
 const estilos = StyleSheet.create({
-  velo: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", alignItems: "center", justifyContent: "center" },
-  dialogo: { width: 270, borderRadius: 14, backgroundColor: "#F2F2F2", overflow: "hidden" },
-  botones: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: claro.lineaControl },
+  velo: { flex: 1, backgroundColor: color.veloModal, alignItems: "center", justifyContent: "center" },
+  dialogo: { width: 280, borderRadius: radio.celda, backgroundColor: claro.superficieElevada, overflow: "hidden" },
+  botones: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: claro.borde },
   boton: { flex: 1, height: 48, alignItems: "center", justifyContent: "center" },
 });
 

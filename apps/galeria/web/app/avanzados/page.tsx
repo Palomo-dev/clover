@@ -32,7 +32,7 @@ const motivoSorteo = (fecha: string): string | null => {
 const costos: CostoSimulador[] = [
   { etiqueta: "Derechos de explotación", valor: (ingresos) => ingresos * 0.14, detalle: "14 % de lo vendido" },
   { etiqueta: "Comisión de Clover", valor: (ingresos) => ingresos * 0.08, detalle: "8 % de lo vendido" },
-  { etiqueta: "Póliza de cumplimiento", valor: 400_000 },
+  { etiqueta: "Respaldo de la entrega", valor: 400_000 },
   { etiqueta: "Premio", valor: 32_000_000, detalle: "Moto Yamaha MT-03 2027" },
 ];
 
@@ -114,7 +114,7 @@ function DemoCalendarioLibre() {
 
 function DemoSimulador({ precioInicial }: { precioInicial: number }) {
   const [v, setV] = useState({ precio: precioInicial, boletos: 1_000 });
-  return <Simulador {...v} alCambiar={setV} costos={costos} escenarios={[100, 60]} premio={32_000_000} />;
+  return <Simulador {...v} alCambiar={setV} costos={costos} escenarios={[100, 60]} premio={32_000_000} minimoPremio={0.3} />;
 }
 
 function DemoPasarela({ inicial, cargando = false }: { inicial?: ClaveMedio; cargando?: boolean }) {
@@ -146,7 +146,7 @@ export default function PaginaAvanzados() {
           <h2 className="cl-h2">Calendario</h2>
           <p>
             R9. Solo ofrece fechas válidas y dice por qué las otras no. Flechas, Inicio/Fin, RePág/AvPág (con Mayús, año) y Enter.
-            Días en mono; la elegida en tinta.
+            Los días con sorteo en Menta; la fecha elegida en Trébol.
           </p>
         </header>
         <p className="g-clases">
@@ -168,7 +168,7 @@ export default function PaginaAvanzados() {
         <header>
           <h2 className="cl-h2">Gráficas</h2>
           <p>
-            A2, A7 y R14. SVG propio, ejes y valores en mono 12. Gris y tinta para todo; el verde solo para lo resaltado. Cada una
+            A2, A7 y R14. SVG propio, textos de 12. Gris para todo; el Trébol solo para lo resaltado. Cada una
             trae su tabla equivalente.
           </p>
         </header>
@@ -264,8 +264,8 @@ export default function PaginaAvanzados() {
             <DemoSimulador precioInicial={35_000} />
           </div>
           <div className="g-item g-movil">
-            <span className="g-nota">Solo lectura · premio bajo el 40 %</span>
-            <Simulador precio={80_000} boletos={1_000} costos={[...costos.slice(0, 3), { etiqueta: "Premio", valor: 30_000_000 }]} premio={30_000_000} titulo="Así te queda" />
+            <span className="g-nota">Solo lectura · premio bajo el 30 %</span>
+            <Simulador precio={80_000} boletos={1_000} costos={[...costos.slice(0, 3), { etiqueta: "Premio", valor: 20_000_000 }]} premio={20_000_000} minimoPremio={0.3} titulo="Así te queda" />
           </div>
         </div>
       </section>

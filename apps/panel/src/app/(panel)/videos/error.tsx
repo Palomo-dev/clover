@@ -1,6 +1,7 @@
 "use client";
-import { ErrorCola } from "@/locales/moderacion/estados";
+
+import { ErrorCola } from "@/locales/estados";
 
 export default function ErrorPantalla() {
-  return <ErrorCola titulo="Moderación de videos" que="los videos" ruta="/videos" />;
+  return <ErrorCola titulo="Videos" que="los videos" ruta="/videos" />;
 }

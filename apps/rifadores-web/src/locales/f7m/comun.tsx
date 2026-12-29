@@ -1,132 +1,465 @@
 'use client';
 
 /**
- * Piezas comunes del chat del rifador (R22 a R26): fechas cortas, fragmento oculto,
- * avisos de bloqueo, tarjeta de rifa fija, aviso breve y menú de opciones.
+ * Piezas comunes de Mensajes, canal, grupos, preguntas y asistente (R22 a R28): las tres columnas, avatares,
+ * menús, confirmaciones, elegir una, lo que se oculta y las fechas cortas.
  */
 import Link from 'next/link';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  AVISOS_CHAT,
-  formatearCantidad,
-  formatearFecha,
-  formatearHora,
-  formatearPesos,
-  loteria,
-  type AvisoOcultado,
-  type Rifa,
-} from '@clover/datos-rifadores';
-import { Icono } from '@/locales/icono';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import { formatearCantidad, formatearFecha, formatearHora, ocultarContactos, validarArchivo, type AvisoOcultado, type Grupo, type PropositoArchivo, type RepositorioRifadores, type Rifa } from '@clover/datos-rifadores';
+import { Boton, BotonIcono, Icono, InsigniaVerificado } from '@clover/ui-web';
+import { useRepositorio } from '@/datos/proveedor';
+import { AvisoFlotante, CerrarMenu, Dialogo, FilaMenu, MenuEmergente, MiniaturaPremio } from '@/locales/kit';
 
 /** Lo que `ocultarContactos` deja en lugar de un teléfono o un enlace. */
 export const MARCA_OCULTO = '••••';
 
-/** `09:34` si es de hoy; `28/11/2026` si es de otro día (bandeja). */
-export function cuandoCorto(instante: string, hoy: string): string {
-  return instante.slice(0, 10) === hoy ? formatearHora(instante) : formatearFecha(instante);
+/** Una función que no cambia de una vez a otra pero siempre corre la última versión (los diálogos la necesitan). */
+export function useEstable<A extends unknown[], R>(f: (...a: A) => R): (...a: A) => R {
+  const ref = useRef(f);
+  useLayoutEffect(() => {
+    ref.current = f;
+  });
+  return useCallback((...a: A) => ref.current(...a), []);
 }
 
-/** Iniciales de un nombre o de un alias: «Laura Restrepo» → LR, «laura.r» → LR. */
+/* --- Fechas y nombres ------------------------------------------------------ */
+
+const diaAntes = (dia: string) => new Date(Date.parse(`${dia}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+/** `09:34` si es de hoy, «Ayer», o `28/11/2026`. Vacío si todavía no hay ningún mensaje. */
+export function cuandoCorto(instante: string, hoy: string): string {
+  if (!instante) return '';
+  const dia = instante.slice(0, 10);
+  return dia === hoy ? formatearHora(instante) : dia === diaAntes(hoy) ? 'Ayer' : formatearFecha(instante);
+}
+
+/** «Hoy», «Ayer» o la fecha, para separar los días de una conversación. */
+export const diaCorto = (dia: string, hoy: string): string => (dia === hoy ? 'Hoy' : dia === diaAntes(hoy) ? 'Ayer' : formatearFecha(dia));
+
+/** Iniciales de un alias: «laura.r» → LR, «juanca88» → JU. */
 export function iniciales(texto: string): string {
   const partes = texto.split(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]+/).filter(Boolean);
-  if (partes.length === 0) return '?';
   const [a = '', b = ''] = partes;
-  return (b ? `${a.charAt(0)}${b.charAt(0)}` : a.slice(0, 2)).toUpperCase();
+  return (b ? `${a.charAt(0)}${b.charAt(0)}` : a.slice(0, 2)).toUpperCase() || '?';
 }
 
-/** Iniciales de un nombre propio, con las palabras en mayúscula (como el menú): «Motos del Valle S.A.S.» → MV. */
+/** Iniciales de un nombre propio, con las palabras en mayúscula: «Motos del Valle S.A.S.» → MV. */
 export function inicialesNombre(nombre: string): string {
   const palabras = nombre.split(/\s+/).filter((p) => /^[A-ZÁÉÍÓÚÑ]/.test(p));
   return palabras.length >= 2 ? palabras.slice(0, 2).map((p) => p[0]).join('') : iniciales(nombre);
 }
 
-/** «Laura Restrepo» → «Laura R.» (en el chat solo se ve el nombre y la inicial del apellido). */
-export function nombreCorto(nombre: string): string {
-  const [primero, segundo] = nombre.split(/\s+/);
-  return segundo ? `${primero} ${segundo[0]}.` : (primero ?? nombre);
+export const plural = (n: number, uno: string, varios: string) => `${formatearCantidad(n)} ${n === 1 ? uno : varios}`;
+
+/* --- Avatares y cajas ------------------------------------------------------ */
+
+export function Av({ alias, lado = 48, pino }: { alias: string; lado?: 32 | 44 | 48 | 72 | 76; pino?: boolean }) {
+  return (
+    <span className={`rw-m-av rw-m-av--${lado}${pino ? ' is-pino' : ''}`} aria-hidden="true">
+      {pino ? inicialesNombre(alias) : iniciales(alias)}
+    </span>
+  );
 }
+
+/** El asistente siempre es el trébol sobre negro. */
+export function AvatarIA({ lado = 48 }: { lado?: 20 | 22 | 32 | 44 | 48 | 64 }) {
+  return (
+    <span className={`rw-m-ia rw-m-ia--${lado}`} aria-hidden="true">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/marca/clover_simbolo_negativo_sinfondo.svg" alt="" />
+    </span>
+  );
+}
+
+export function Caja({ icono, tono = 'menta', lado = 48, className }: { icono: NombreIcono; tono?: 'menta' | 'pino'; lado?: 44 | 48 | 52 | 76; className?: string }) {
+  return (
+    <span className={`rw-m-caja rw-m-caja--${lado}${tono === 'pino' ? ' is-pino' : ''}${className ? ` ${className}` : ''}`} aria-hidden="true">
+      <Icono nombre={icono} tamano={lado === 76 ? 32 : 24} />
+    </span>
+  );
+}
+
+/** Por qué no sirve un archivo (tipo o tamaño), o `null`. */
+export const errorArchivo = (proposito: PropositoArchivo, f: File): string | null => validarArchivo(proposito, { nombre: f.name, tipo: f.type, tamano: f.size })?.mensaje ?? null;
+
+/** Una foto que da el repositorio: su dirección local, o si no se pudo abrir. `clave` null: no hay foto que pedir. */
+export function useFoto(clave: string | null, leer: (r: RepositorioRifadores) => Promise<Blob>): { url: string | null; fallo: boolean } {
+  const repo = useRepositorio();
+  const pedir = useEstable(leer);
+  const [foto, setFoto] = useState<{ clave: string; url: string | null } | null>(null);
+  useEffect(() => {
+    if (!clave) return;
+    let vivo = true;
+    let url: string | null = null;
+    pedir(repo).then(
+      (b) => {
+        if (!vivo) return;
+        url = URL.createObjectURL(b);
+        setFoto({ clave, url });
+      },
+      () => vivo && setFoto({ clave, url: null }),
+    );
+    return () => {
+      vivo = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [clave, repo, pedir]);
+  const suya = foto?.clave === clave ? foto : null;
+  return { url: suya?.url ?? null, fallo: Boolean(suya && !suya.url) };
+}
+
+/** La foto del grupo o, si no tiene, su ícono. */
+export function CajaGrupo({ grupo, lado }: { grupo?: Grupo | undefined; lado: 44 | 52 | 76 }) {
+  const { url } = useFoto(grupo?.conFoto ? grupo.id : null, (r) => r.leerFotoGrupo(grupo?.id ?? ''));
+  if (!url) return <Caja icono="usuarios" lado={lado} />;
+  return (
+    <span className={`rw-m-caja rw-m-caja--${lado} rw-m-caja--foto`} aria-hidden="true">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="" />
+    </span>
+  );
+}
+
+/* --- Las tres columnas ----------------------------------------------------- */
+
+/**
+ * Lista, centro y, desde 1024, el lateral. En celular se ve una sola: `panel` dice cuál, y con «centro»
+ * la conversación ocupa toda la pantalla.
+ */
+export function Trio({ panel, lista, etiquetaLista, centro, etiquetaCentro, lado, etiquetaLado, className }: {
+  panel: 'lista' | 'centro';
+  lista: ReactNode;
+  etiquetaLista: string;
+  centro: ReactNode;
+  etiquetaCentro: string;
+  lado?: ReactNode;
+  etiquetaLado?: string;
+  className?: string;
+}) {
+  return (
+    <main className="rw-contenedor rw-m-pagina">
+      <div className={`rw-m${lado ? ' con-lado' : ''}${className ? ` ${className}` : ''}`} data-panel={panel}>
+        <section className="rw-m__lista" aria-label={etiquetaLista}>
+          {lista}
+        </section>
+        <section className="rw-m__centro" aria-label={etiquetaCentro}>
+          {centro}
+        </section>
+        {lado ? (
+          <aside className="rw-m__lado" aria-label={etiquetaLado}>
+            {lado}
+          </aside>
+        ) : null}
+      </div>
+    </main>
+  );
+}
+
+/** Barra de arriba de una conversación. En celular trae volver. */
+export function BarraHilo({ volver, etiquetaVolver = 'Volver a Mensajes', alVolver, inicio, titulo, apoyo, acciones, nivel = 1 }: {
+  volver?: string;
+  etiquetaVolver?: string;
+  alVolver?: () => void;
+  inicio?: ReactNode;
+  titulo: ReactNode;
+  apoyo?: ReactNode;
+  acciones?: ReactNode;
+  nivel?: 1 | 2;
+}) {
+  const Titulo = nivel === 1 ? 'h1' : 'h2';
+  return (
+    <header className="rw-m-barra">
+      {alVolver ? (
+        <span className="rw-solo-celular">
+          <BotonIcono icono="atras" etiqueta={etiquetaVolver} onClick={alVolver} />
+        </span>
+      ) : volver ? (
+        <Link className="cl-btn-icono rw-solo-celular" href={volver} aria-label={etiquetaVolver}>
+          <Icono nombre="atras" />
+        </Link>
+      ) : null}
+      {inicio}
+      <div className="rw-m-barra__texto">
+        <Titulo>{titulo}</Titulo>
+        {apoyo ? <p>{apoyo}</p> : null}
+      </div>
+      {acciones}
+    </header>
+  );
+}
+
+/* --- Menú de opciones ------------------------------------------------------ */
+
+export interface FilaMas {
+  icono: NombreIcono;
+  texto: ReactNode;
+  apoyo?: ReactNode;
+  href?: string;
+  alElegir?: () => void;
+  deshabilitada?: boolean;
+}
+
+/** Coloca el menú junto a su botón, por encima de lo que recorta, y lo sube si abajo no cabe. */
+function Colocar({ lado }: { lado: 'derecha' | 'izquierda' }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const pop = ref.current?.closest<HTMLElement>('.rw-pop');
+    const ancla = pop?.parentElement;
+    if (!pop || !ancla) return;
+    const poner = () => {
+      const a = ancla.getBoundingClientRect();
+      const x = Math.max(16, Math.min(lado === 'derecha' ? a.right - pop.offsetWidth : a.left, window.innerWidth - pop.offsetWidth - 16));
+      const abajo = a.bottom + 8;
+      const y = abajo + pop.offsetHeight <= window.innerHeight - 16 ? abajo : Math.max(16, a.top - 8 - pop.offsetHeight);
+      pop.style.setProperty('--x', `${x}px`);
+      pop.style.setProperty('--y', `${y}px`);
+    };
+    // En celular el menú es una hoja: tocar el velo (que es del ancla) la cierra.
+    const velo = (e: MouseEvent) => {
+      if (e.target === ancla) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    };
+    poner();
+    pop.querySelector<HTMLElement>('.rw-pop__fila')?.focus({ preventScroll: true });
+    window.addEventListener('resize', poner);
+    document.addEventListener('scroll', poner, true);
+    ancla.addEventListener('mousedown', velo);
+    return () => {
+      window.removeEventListener('resize', poner);
+      document.removeEventListener('scroll', poner, true);
+      ancla.removeEventListener('mousedown', velo);
+    };
+  }, [lado]);
+  return <span ref={ref} hidden />;
+}
+
+/** «…» con sus opciones. En celular sube como hoja, con `titulo`. Las flechas pasan de una fila a otra. */
+export function MenuMas({ etiqueta, titulo, filas, nota, icono = 'mas-opciones', variante = 'relleno', lado = 'derecha', ancho, className }: {
+  etiqueta: string;
+  titulo: ReactNode;
+  filas: FilaMas[];
+  nota?: ReactNode;
+  icono?: NombreIcono;
+  variante?: 'normal' | 'relleno';
+  lado?: 'derecha' | 'izquierda';
+  /** 340 para adjuntar; 320 los demás. */
+  ancho?: 340;
+  className?: string;
+}) {
+  const flechas = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const todas = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('.rw-pop__fila:not(:disabled)'));
+    if (!todas.length) return;
+    e.preventDefault();
+    const i = todas.indexOf(document.activeElement as HTMLElement);
+    todas[(i + (e.key === 'ArrowDown' ? 1 : -1) + todas.length) % todas.length]?.focus();
+  };
+  return (
+    <div className="rw-m-ancla" onKeyDown={flechas}>
+      <MenuEmergente
+        etiqueta={etiqueta}
+        lado={lado}
+        className={`rw-m-menu${ancho ? ' rw-m-menu--340' : ''}${className ? ` ${className}` : ''}`}
+        boton={(p) => <BotonIcono icono={icono} etiqueta={etiqueta} variante={variante} {...p} />}
+      >
+        <Colocar lado={lado} />
+        <div className="rw-m-menu__cabeza rw-solo-celular">
+          <b>{titulo}</b>
+          <CerrarMenu />
+        </div>
+        {filas.map((f, i) => (
+          <FilaMenu
+            key={i}
+            icono={f.icono}
+            {...(f.apoyo ? { apoyo: f.apoyo } : {})}
+            {...(f.href ? { href: f.href } : {})}
+            {...(f.alElegir ? { alElegir: f.alElegir } : {})}
+            {...(f.deshabilitada ? { deshabilitada: true } : {})}
+          >
+            {f.texto}
+          </FilaMenu>
+        ))}
+        {nota ? <p className="rw-m-menu__nota">{nota}</p> : null}
+      </MenuEmergente>
+    </div>
+  );
+}
+
+/* --- Diálogos -------------------------------------------------------------- */
+
+/** Una pregunta y dos salidas. `peligro`: borra, bloquea o cierra algo. */
+export function Confirmar({ titulo, texto, si, no = 'Cancelar', alSi, alNo, peligro, compra, ocupado, ancho, children }: {
+  titulo: string;
+  texto?: ReactNode;
+  si: string;
+  no?: string;
+  alSi: () => void;
+  alNo: () => void;
+  peligro?: boolean;
+  /** La acción principal de la vista: publicar, crear. */
+  compra?: boolean;
+  ocupado?: boolean;
+  ancho?: 440 | 520 | 600;
+  children?: ReactNode;
+}) {
+  const cerrar = useEstable(alNo);
+  return (
+    <Dialogo
+      abierto
+      alCerrar={cerrar}
+      titulo={titulo}
+      {...(ancho ? { ancho } : {})}
+      pie={
+        <>
+          <Boton variante="secundario" onClick={alNo}>
+            {no}
+          </Boton>
+          <Boton variante={peligro ? 'destructivo' : compra ? 'compra' : 'principal'} cargando={ocupado ?? false} onClick={alSi}>
+            {si}
+          </Boton>
+        </>
+      }
+    >
+      {texto ? <p>{texto}</p> : null}
+      {children}
+    </Dialogo>
+  );
+}
+
+/** Elegir una sola, con el círculo a la derecha. */
+export function Radios<V extends string>({ etiqueta, valor, alCambiar, opciones }: {
+  etiqueta: string;
+  valor: V | null;
+  alCambiar: (v: V) => void;
+  opciones: readonly { valor: V; texto: ReactNode; apoyo?: ReactNode }[];
+}) {
+  const nombre = useId();
+  return (
+    <div className="rw-m-radios" role="radiogroup" aria-label={etiqueta}>
+      {opciones.map((o) => (
+        <label key={o.valor}>
+          <span>
+            <b>{o.texto}</b>
+            {o.apoyo ? <small>{o.apoyo}</small> : null}
+          </span>
+          <input type="radio" className="rw-radio" name={nombre} checked={valor === o.valor} onChange={() => alCambiar(o.valor)} />
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/* --- Avisos cortos --------------------------------------------------------- */
+
+export interface Aviso {
+  texto: string;
+  icono?: NombreIcono;
+  deshacer?: () => void;
+}
+
+/** El aviso negro de abajo, con «Deshacer» si se puede. */
+export function useAvisos() {
+  const [aviso, setAviso] = useState<Aviso | null>(null);
+  const cerrar = useCallback(() => setAviso(null), []);
+  const mostrar = useCallback((texto: string, mas: Omit<Aviso, 'texto'> = {}) => setAviso({ texto, ...mas }), []);
+  const dibujo = aviso ? (
+    <AvisoFlotante
+      texto={aviso.texto}
+      alCerrar={cerrar}
+      {...(aviso.icono ? { icono: aviso.icono } : {})}
+      {...(aviso.deshacer
+        ? {
+            accion: {
+              etiqueta: 'Deshacer',
+              alPresionar: () => {
+                aviso.deshacer?.();
+                cerrar();
+              },
+            },
+          }
+        : {})}
+    />
+  ) : null;
+  return { mostrar, dibujo };
+}
+
+/** Copia un texto; `false` si el navegador no deja. */
+export async function copiar(texto: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* --- Lo que se oculta ------------------------------------------------------ */
 
 const ETIQUETA_OCULTO: Record<AvisoOcultado, string> = { telefono: 'Teléfono oculto', 'enlace-pago': 'Enlace oculto' };
 
 /**
- * Texto de un mensaje con lo oculto dibujado como Fragmento oculto (f7): píldora con el ícono
- * «ojo tachado» y «Teléfono oculto» o «Enlace oculto». Lo original nunca llega a la pantalla;
- * la marca `••••` del repositorio queda dentro de la píldora para lectores y copias.
+ * Texto de un mensaje con lo oculto dibujado como píldora: «Teléfono oculto» o «Enlace oculto». Lo original nunca llega
+ * a la pantalla; la marca `••••` del repositorio queda dentro de la píldora para lectores y copias.
  */
-export function TextoConOcultos({ texto, avisos }: { texto: string; avisos?: AvisoOcultado[] }) {
+export function TextoConOcultos({ texto, avisos }: { texto: string; avisos?: AvisoOcultado[] | undefined }) {
   const trozos = texto.split(MARCA_OCULTO);
   if (trozos.length === 1) return <>{texto}</>;
-  const tipos = avisos && avisos.length ? avisos : (['telefono'] as AvisoOcultado[]);
+  const tipos = avisos?.length ? avisos : (['telefono'] as AvisoOcultado[]);
   return (
     <>
-      {trozos.map((t, i) => {
-        const tipo = tipos[Math.min(i, tipos.length - 1)] ?? 'telefono';
-        return (
-          <Fragment key={i}>
-            {t}
-            {i < trozos.length - 1 ? (
-              <span className="cl-dato-oculto w7-oculto">
-                <Icono nombre="ojo-tachado" tamano={16} />
-                <span className="r7m-oculto">{MARCA_OCULTO} </span>
-                {ETIQUETA_OCULTO[tipo]}
-              </span>
-            ) : null}
-          </Fragment>
-        );
-      })}
+      {trozos.map((t, i) => (
+        <Fragment key={i}>
+          {t}
+          {i < trozos.length - 1 ? (
+            <span className="rw-m-oculto">
+              <Icono nombre="ojo-tachado" tamano={16} />
+              <span className="cl-solo-lector">{MARCA_OCULTO} </span>
+              {ETIQUETA_OCULTO[tipos[Math.min(i, tipos.length - 1)] ?? 'telefono']}
+            </span>
+          ) : null}
+        </Fragment>
+      ))}
     </>
   );
 }
 
-/** Aviso de bloqueo en chat (COMUN): centrado, visible para las dos partes. */
-export function AvisoBloqueo({ tipo }: { tipo: AvisoOcultado }) {
-  return (
-    <p className="cl-chat__bloqueo" role="note">
-      <Icono nombre="candado" tamano={20} />
-      <span>{AVISOS_CHAT[tipo]}</span>
-    </p>
-  );
+/** Qué lleva este texto que no se puede compartir. */
+export const detectarContactos = (texto: string): AvisoOcultado[] => (texto.trim() ? ocultarContactos(texto).avisos : []);
+
+/** Error de un texto público (novedad, respuesta): el teléfono primero. */
+export function errorContacto(texto: string, mensajes: Record<AvisoOcultado, string>): string | null {
+  const a = detectarContactos(texto);
+  return a.includes('telefono') ? mensajes.telefono : a.includes('enlace-pago') ? mensajes['enlace-pago'] : null;
 }
 
-/** Texto con cifras y fechas en Geist Mono (`w7-d`), como lo marcan las mesas. */
-export function ConCifras({ texto }: { texto: string }) {
-  const partes = texto.split(/(\$ \d+(?:\.\d{3})*|\d{2}\/\d{2}\/\d{4}|\d{1,2}:\d{2}|Res\. \d+ de \d{4}|N\.º \d+|\d+(?:\.\d{3})*)/g);
-  return (
-    <>
-      {partes.map((p, i) =>
-        i % 2 === 1 ? (
-          <span key={i} className="w7-d">
-            {p}
-          </span>
-        ) : (
-          <Fragment key={i}>{p}</Fragment>
-        ),
-      )}
-    </>
-  );
-}
+/** Cómo se dice el nivel de garantías de una rifa: sale de sus datos, nunca se supone. */
+export const selloDe = (rifa: Rifa): string => (rifa.autorizacion ? '5 garantías' : 'Verificada por Clover');
 
-/** Tarjeta de rifa en chat, variante fija (R23, R24): lleva al panel de la rifa. */
-export function TarjetaRifaFija({ rifa }: { rifa: Rifa }) {
-  const porcentaje = Math.round((rifa.vendidos / rifa.boletos) * 100);
+const ESTADO_CITA: Partial<Record<Rifa['estado'], string>> = {
+  'Ventas cerradas': 'Ventas cerradas',
+  Sorteada: 'Sorteada',
+  'Ganador no vendido': 'Ganador no vendido',
+  'Premio entregado': 'Premio entregado',
+  Liquidada: 'Terminada',
+};
+
+/** La rifa de la que se habla: lleva a su página. */
+export function RifaCitada({ rifa, className }: { rifa: Rifa; className?: string }) {
+  const estado = ESTADO_CITA[rifa.estado];
   return (
-    <Link className="w7-tarjeta-fija" href={`/rifas/${rifa.id}`} aria-label={`${rifa.titulo}: ver el panel de la rifa`}>
-      <span className="cl-foto">
-        <Icono nombre="premio" tamano={20} />
-      </span>
-      <span className="w7-pila-1" style={{ minWidth: 0, gap: 0 }}>
-        <span className="w7-fuerte w7-corta">{rifa.titulo}</span>
-        <span className="w7-pie">
-          <span className="w7-mono">{formatearPesos(rifa.precio)}</span> · <span className="w7-mono">{formatearCantidad(rifa.vendidos)}</span> de{' '}
-          <span className="w7-mono">{formatearCantidad(rifa.boletos)}</span> vendidos
-        </span>
-        <span className="cl-progreso">
-          <span className="cl-progreso__barra" style={{ display: 'block' }}>
-            <span style={{ ['--valor' as string]: `${porcentaje}%` }} />
-          </span>
-        </span>
-        <span className="w7-pie">
-          Sorteo <span className="w7-mono">{`${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}`}</span> · {loteria(rifa.loteria).nombre}
+    <Link className={`rw-m-rifa${className ? ` ${className}` : ''}`} href={`/rifas/${rifa.id}`}>
+      <MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" className="rw-m-rifa__foto" />
+      <span className="rw-m-rifa__texto">
+        <b>{rifa.titulo}</b>
+        <span>
+          {estado ? (
+            estado
+          ) : (
+            <>
+              <InsigniaVerificado tamano={16} /> {selloDe(rifa)}
+            </>
+          )}
         </span>
       </span>
       <Icono nombre="adelante" tamano={20} />
@@ -134,107 +467,39 @@ export function TarjetaRifaFija({ rifa }: { rifa: Rifa }) {
   );
 }
 
-/** Aviso breve (toast) abajo al centro, con acción opcional («Deshacer»). */
-export function AvisoBreve({ texto, accion, alCerrar, error }: { texto: string; accion?: { texto: string; alElegir: () => void }; alCerrar: () => void; error?: boolean }) {
-  useEffect(() => {
-    const t = setTimeout(alCerrar, 6000);
-    return () => clearTimeout(t);
-  }, [alCerrar, texto]);
-  return (
-    <div className="cl-toast w7-toast r7m-toast" role="status" aria-live="polite">
-      <Icono nombre={error ? 'alerta' : 'check-circulo'} tamano={20} className={error ? 'r7m-toast__alerta' : undefined} />
-      <span>{texto}</span>
-      {accion ? (
-        <button className="cl-btn cl-btn--texto w7-toast__accion" type="button" onClick={accion.alElegir}>
-          {accion.texto}
-        </button>
-      ) : null}
-    </div>
-  );
+/** Campo de texto que crece con lo escrito, hasta `max` líneas de 22. */
+export function useCrece(ref: React.RefObject<HTMLTextAreaElement | null>, valor: string, max = 5) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(max * 22 + 22, el.scrollHeight)}px`;
+  }, [ref, valor, max]);
 }
 
-export interface OpcionMenu {
-  texto: string;
-  icono?: string;
-  alElegir: () => void;
-}
-
-/** Botón «Más opciones» con su menú (equivale a la hoja inferior de la app). Escape cierra. */
-export function MenuOpciones({ etiqueta = 'Más opciones', opciones, icono = 'mas-opciones', claseBoton }: { etiqueta?: string; opciones: OpcionMenu[]; icono?: string; claseBoton?: string }) {
-  const [abierto, setAbierto] = useState(false);
-  const caja = useRef<HTMLDivElement>(null);
-  const boton = useRef<HTMLButtonElement>(null);
+/** Baja al final cuando llega algo nuevo. Con `piezas`, si la última no cabe entera, se ve desde su comienzo. */
+export function useAlFinal(cuantos: number, piezas?: string) {
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!abierto) return;
-    caja.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-    const fuera = (e: MouseEvent) => {
-      if (caja.current && !caja.current.contains(e.target as Node)) setAbierto(false);
+    const el = ref.current;
+    if (!el) return;
+    // Vacío se ve desde el comienzo. Con mensajes, lo último, aunque la letra o una foto lleguen después y lo empujen.
+    const bajar = () => {
+      el.scrollTop = cuantos ? el.scrollHeight : 0;
+      const ultima = piezas ? [...el.querySelectorAll(piezas)].at(-1) : undefined;
+      if (!cuantos || !ultima) return;
+      const sobra = el.getBoundingClientRect().top + 12 - ultima.getBoundingClientRect().top;
+      if (sobra > 0) el.scrollTop -= sobra;
     };
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setAbierto(false);
-        boton.current?.focus();
-      }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        const items = Array.from(caja.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
-        const i = items.indexOf(document.activeElement as HTMLButtonElement);
-        const sig = e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
-        items[sig]?.focus();
-      }
-    };
-    document.addEventListener('mousedown', fuera);
-    document.addEventListener('keydown', tecla);
+    bajar();
+    if (!cuantos || typeof ResizeObserver === 'undefined') return;
+    const mira = new ResizeObserver(bajar);
+    for (const hijo of el.children) mira.observe(hijo);
+    const fin = setTimeout(() => mira.disconnect(), 1500);
     return () => {
-      document.removeEventListener('mousedown', fuera);
-      document.removeEventListener('keydown', tecla);
+      clearTimeout(fin);
+      mira.disconnect();
     };
-  }, [abierto]);
-  return (
-    <div className="r7m-menu" ref={caja}>
-      <button ref={boton} className={`cl-btn-icono${claseBoton ? ` ${claseBoton}` : ''}`} type="button" aria-label={etiqueta} aria-haspopup="menu" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
-        <Icono nombre={icono} />
-      </button>
-      {abierto ? (
-        <div className="r7m-menu__lista" role="menu" aria-label={etiqueta}>
-          {opciones.map((o) => (
-            <button
-              key={o.texto}
-              type="button"
-              role="menuitem"
-              className="r7m-menu__item"
-              onClick={() => {
-                setAbierto(false);
-                o.alElegir();
-              }}
-            >
-              {o.icono ? <Icono nombre={o.icono} tamano={20} /> : null}
-              {o.texto}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** Columna de contexto vacía (gris 50) mientras no hay conversación abierta. */
-export function ContextoVacio() {
-  return <aside className="w-chat__contexto w7-contexto--vacio" aria-label="Contexto" />;
-}
-
-/** Centro con estado vacío del chat (R22, R25). */
-export function CentroVacio({ icono, titulo, texto, children, etiqueta = 'Conversación' }: { icono: string; titulo: string; texto: string; children?: ReactNode; etiqueta?: string }) {
-  return (
-    <section className="w-chat__hilo" aria-label={etiqueta} style={{ justifyContent: 'center' }}>
-      <div className="cl-estado">
-        <span className="cl-icono-caja cl-icono-caja--l">
-          <Icono nombre={icono} tamano={48} />
-        </span>
-        <h2 className="cl-estado__titulo">{titulo}</h2>
-        <p className="cl-estado__texto">{texto}</p>
-        {children ? <div className="cl-grupo-botones">{children}</div> : null}
-      </div>
-    </section>
-  );
+  }, [cuantos, piezas]);
+  return ref;
 }

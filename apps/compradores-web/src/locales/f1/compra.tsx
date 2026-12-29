@@ -1,13 +1,12 @@
 'use client';
 
 /**
- * Compra (C4 a C8): navegación reducida con pasos, temporizadores de la reserva y resumen de compra,
- * con el marcado de las mesas `diseno/cweb/f1/C5-1440.html` y `C6-1440.html`.
+ * Compra (C5 a C7): cabecera con pasos, reloj de la reserva y resumen (tableros Ingreso, Codigo, Datos y Pago).
+ * Estilos en `compra.css`.
  */
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  DURACION_RESERVA_MS,
   fechaHora,
   nombreLoteria,
   pesos,
@@ -15,13 +14,13 @@ import {
   segundosRestantes,
   temporizador,
   temporizadorHablado,
-  type Comprador,
   type Reserva,
   type Rifa,
   type Rifador,
 } from '@clover/datos-compradores';
-import { BandaEnsayo, CabeceraCelular, Firma, Icono, Responsable, useSalirCompra } from '@/locales';
-import { ensayo } from '@/datos/proveedor';
+import { CabeceraCelular, Firma, Icono, Pie, useSalirCompra } from '@/locales';
+import { Esqueleto, FotoRifa } from '@/locales/kit';
+import { SelloYFrase } from './comun';
 
 /** Segundos que le quedan a la reserva (derivados de la hora). Llama `alVencer` una sola vez al llegar a cero. */
 export function useSegundos(vence: string | undefined, alVencer?: () => void): number | null {
@@ -55,65 +54,25 @@ function AnuncioPorVencer({ seg }: { seg: number }) {
   );
 }
 
-/** Temporizador compacto de la navegación reducida: ícono reloj y «08:55». */
+/** Reloj de la cabecera de compra: píldora Menta con «08:55», y ámbar cuando se está acabando. */
 export function RelojReserva({ seg }: { seg: number }) {
-  const porVencer = reservaPorVencer(seg);
   return (
-    <span
-      className={`cw-f1-reloj${porVencer ? ' is-por-vencer' : ''}`}
-      role="timer"
-      aria-label={`Tu reserva vence en ${temporizadorHablado(seg)}`}
-    >
-      <Icono nombre={porVencer ? 'alerta' : 'reloj'} />
+    <span className={`cw-reloj${reservaPorVencer(seg) ? ' is-por-vencer' : ''}`} role="timer" aria-label={`Tu reserva vence en ${temporizadorHablado(seg)}`}>
+      <Icono nombre="reloj" tam={20} />
       <span aria-hidden="true">{temporizador(seg)}</span>
     </span>
   );
 }
 
-function listaNumeros(numeros: string[]): string {
-  if (numeros.length <= 1) return numeros[0] ?? '';
-  return `${numeros.slice(0, -1).join(', ')} y ${numeros[numeros.length - 1]}`;
-}
-
-/** Temporizador de reserva compacto: «Reservamos el 0427 por 08:55». */
-export function TemporizadorCorto({ seg, numeros }: { seg: number; numeros: string[] }) {
-  const porVencer = reservaPorVencer(seg);
+/** «Tu reserva vence en 09:22», en tarjeta (C6). Ámbar cuando se está acabando. */
+export function TarjetaReloj({ seg }: { seg: number }) {
   return (
-    <div className={`cw-f1-temporizador-s${porVencer ? ' is-por-vencer' : ''}`}>
-      <Icono nombre={porVencer ? 'alerta' : 'boleto'} />
-      <span>
-        {numeros.length > 1 ? `Reservamos el ${listaNumeros(numeros)} por` : `Reservamos el ${numeros[0] ?? ''} por`}
-      </span>
-      <b role="timer" aria-label={`${temporizadorHablado(seg)}`}>
-        {temporizador(seg)}
-      </b>
-      <AnuncioPorVencer seg={seg} />
-    </div>
-  );
-}
-
-/** Temporizador de reserva completo (C6): tiempo grande, barra negra que se vacía y explicación. */
-export function TemporizadorCompleto({ seg }: { seg: number }) {
-  const porVencer = reservaPorVencer(seg);
-  const lleno = Math.max(0, Math.min(100, Math.round((seg * 1000 * 100) / DURACION_RESERVA_MS)));
-  return (
-    <div className={`cw-f1-temporizador${porVencer ? ' is-por-vencer' : ''}`} role="timer" aria-label={`Tu reserva vence en ${temporizadorHablado(seg)}`}>
-      <p className="cl-pie cl-texto-2">
-        {porVencer && <Icono nombre="alerta" tam={16} />}
-        Tu reserva vence en
+    <div className={`cw-vence${reservaPorVencer(seg) ? ' is-por-vencer' : ''}`} role="timer" aria-label={`Tu reserva vence en ${temporizadorHablado(seg)}`}>
+      <p aria-hidden="true">
+        <b>Tu reserva vence en</b>
+        <span>Después, los números quedan libres</span>
       </p>
-      <p className="cw-f1-mono28 cw-f1-m4" aria-hidden="true">
-        {temporizador(seg)}
-      </p>
-      <div className="cw-f1-barra-tiempo cw-f1-m8" aria-hidden="true">
-        <span style={{ width: `${lleno}%` }} />
-      </div>
-      <p className="cl-cuerpo cl-texto-2 cw-f1-m8">
-        {porVencer
-          ? 'Termina el pago ahora. Si el tiempo se acaba, tus números se liberan.'
-          : 'Si no pagas antes, tus números vuelven a estar disponibles.'}
-      </p>
-      <AnuncioPorVencer seg={seg} />
+      <strong aria-hidden="true">{temporizador(seg)}</strong>
     </div>
   );
 }
@@ -121,8 +80,9 @@ export function TemporizadorCompleto({ seg }: { seg: number }) {
 const PASOS = ['Números', 'Tus datos', 'Pago'] as const;
 
 /**
- * Navegación reducida de compra (C5, C6 y C8 en escritorio) y encabezado de paso en celular.
- * `alSalir` reemplaza el diálogo «¿Salir de la compra?» (C8: ya no hay reserva).
+ * Marco de compra (C5 y C6), sin menú: firma, los tres pasos, el reloj de la reserva y la salida.
+ * En tableta la firma es el símbolo y «Salir» va corto; en celular, la cabecera de paso de la app.
+ * `alSalir` reemplaza el diálogo «¿Salir de la compra?» cuando ya no hay reserva (menor de edad).
  */
 export function MarcoCompraF1({
   paso,
@@ -131,153 +91,150 @@ export function MarcoCompraF1({
   children,
   celular,
   alSalir,
-  bandaEnsayo,
 }: {
   paso: 1 | 2 | 3;
   reserva?: Reserva;
   seg?: number | null;
   children: ReactNode;
-  celular: { titulo?: string; atras?: string | (() => void); acciones?: ReactNode; cerrar?: () => void };
+  celular: { titulo?: string; atras?: string | (() => void) };
   alSalir?: () => void;
-  bandaEnsayo?: boolean;
 }) {
   const { abrir, dialogo } = useSalirCompra(reserva);
+  const reloj = typeof seg === 'number' ? <RelojReserva seg={seg} /> : null;
   return (
     <div className="cw-raiz cw-f1-compra-raiz">
       <div className="cw-cabeza-fija">
-        {(ensayo || bandaEnsayo) && <BandaEnsayo />}
-        <header className="cw-nav cw-nav--compra cw-f1-nav-compra cw-solo-escritorio">
-          <div className="cw-contenedor">
-            <span className="cw-nav__logo">
-              <Firma />
-            </span>
-            <ol className="cw-f1-pasos" aria-label="Pasos de la compra">
-              {PASOS.map((p, i) => (
-                <li key={p} className={i + 1 < paso ? 'is-hecho' : undefined} aria-current={i + 1 === paso ? 'step' : undefined}>
-                  <span>
-                    {i + 1 < paso && <Icono nombre="check" />}
-                    {p}
-                    {i + 1 < paso && <span className="cl-oculto"> (hecho)</span>}
-                  </span>
+        <header className="cw-paga cw-solo-escritorio">
+          <span className="cw-paga__firma">
+            <Firma className="cw-paga__firma-larga" />
+            <Firma simbolo className="cw-paga__firma-corta" />
+          </span>
+          <ol className="cw-paga__pasos" aria-label="Pasos de la compra">
+            {PASOS.map((p, i) => {
+              const hecho = i + 1 < paso;
+              return (
+                <li key={p} className={hecho ? 'is-hecho' : undefined} aria-current={i + 1 === paso ? 'step' : undefined}>
+                  <i aria-hidden="true">{hecho ? <Icono nombre="check" tam={16} /> : i + 1}</i>
+                  {p}
+                  {hecho && <span className="cl-oculto"> (hecho)</span>}
                 </li>
-              ))}
-            </ol>
-            <div className="cw-nav__lado">
-              {typeof seg === 'number' && <RelojReserva seg={seg} />}
-              <button type="button" className="cl-btn cl-btn--texto" onClick={alSalir ?? abrir}>
-                Salir de la compra
-              </button>
-            </div>
+              );
+            })}
+          </ol>
+          <div className="cw-paga__lado">
+            {reloj}
+            <button type="button" className="cl-btn cl-btn--texto" aria-label="Salir de la compra" onClick={alSalir ?? abrir}>
+              Salir<span className="cw-paga__resto"> de la compra</span>
+            </button>
           </div>
         </header>
-        {celular.cerrar ? (
-          <header className="cw-f1-cabecera-cerrar cw-f1-solo-movil">
-            <button className="cl-btn-icono" type="button" aria-label="Cerrar" onClick={celular.cerrar}>
-              <Icono nombre="cerrar" />
-            </button>
-          </header>
-        ) : (
-          <CabeceraCelular titulo={celular.titulo} atras={celular.atras} acciones={celular.acciones} />
-        )}
+        {/* Con números guardados, volver es salir de la compra: se pregunta antes de liberarlos. */}
+        <CabeceraCelular
+          titulo={celular.titulo}
+          atras={reserva && !alSalir && typeof celular.atras === 'string' ? abrir : celular.atras}
+          acciones={reloj ?? undefined}
+        />
       </div>
       <main id="contenido">{children}</main>
+      {typeof seg === 'number' && <AnuncioPorVencer seg={seg} />}
+      <div className="cw-solo-escritorio">
+        <Pie />
+      </div>
       {!alSalir && dialogo}
     </div>
   );
 }
 
-/** Pasos con avance de celular: tres segmentos y «Paso 3 de 3». */
+/** Pasos del ingreso en celular: tres segmentos y «Paso 2 de 3». */
 export function PasosMovil({ paso }: { paso: 1 | 2 | 3 }) {
   return (
-    <div className="cw-f1-pasos-movil cw-f1-solo-movil">
+    <div className="cw-pasos cw-solo-celular">
       <div aria-hidden="true">
         {[1, 2, 3].map((i) => (
           <span key={i} className={i > paso ? 'is-pendiente' : undefined} />
         ))}
       </div>
-      <p className="cw-f1-mono12 cl-texto-2">Paso {paso} de 3</p>
+      <p>Paso {paso} de 3</p>
     </div>
   );
 }
 
-/** Rifa (nombre y rifador) del resumen de compra. */
-export function CabezaResumen({ rifa, rifador, enlace }: { rifa: Rifa; rifador: Rifador; enlace?: boolean }) {
-  if (enlace) {
-    return (
-      <Link className="cw-f1-resumen-rifa" href={`/rifas/${rifa.id}`}>
-        <span className="cl-foto">
-          <Icono nombre="premio" />
-        </span>
-        <span className="cw-f1-col">
-          <span className="cl-h3">{rifa.nombre}</span>
-          <span className="cl-pie cl-texto-2">{rifador.nombre}</span>
-        </span>
-      </Link>
-    );
-  }
-  return (
-    <div className="cw-f1-col">
-      <p className="cl-h3">{rifa.nombre}</p>
-      <p className="cl-pie cl-texto-2">{rifador.nombre}</p>
-    </div>
+/** Foto, nombre de la rifa y una línea de apoyo. */
+export function CabezaResumen({ rifa, apoyo, enlace }: { rifa: Rifa; /** El rifador, o la fecha del sorteo. */ apoyo: string; enlace?: boolean }) {
+  const dentro = (
+    <>
+      <span className="cw-rifa-corta__foto">
+        <FotoRifa rifa={rifa} />
+      </span>
+      <span>
+        <b>{rifa.nombre}</b>
+        <small>{apoyo}</small>
+      </span>
+    </>
+  );
+  return enlace ? (
+    <Link className="cw-rifa-corta" href={`/rifas/${rifa.id}`}>
+      {dentro}
+    </Link>
+  ) : (
+    <div className="cw-rifa-corta">{dentro}</div>
   );
 }
 
-/** Filas del resumen de compra (C5, C6): sorteo, lotería, números, precio, cantidad y total. */
-export function FilasResumen({ rifa, numeros, className }: { rifa: Rifa; numeros: string[]; className?: string }) {
+/** Resumen al lado del ingreso y del registro: la rifa, sus datos, los números y el total. */
+export function ResumenCompra({ rifa, rifador, numeros }: { rifa: Rifa; rifador: Rifador; numeros: string[] }) {
   return (
-    <dl className={['cw-f1-filas', className ?? ''].filter(Boolean).join(' ')}>
-      <div>
-        <dt>Sorteo</dt>
-        <dd>{fechaHora(rifa.fechaSorteo)}</dd>
+    <>
+      <div className="cw-tarjeta cw-com-resumen">
+        <CabezaResumen rifa={rifa} apoyo={rifador.nombre} />
+        <dl>
+          <div>
+            <dt>Sorteo</dt>
+            <dd>{fechaHora(rifa.fechaSorteo)}</dd>
+          </div>
+          <div>
+            <dt>{rifa.loteria ? 'Lotería' : 'Se elige con'}</dt>
+            <dd>{nombreLoteria(rifa.loteria)}</dd>
+          </div>
+          <div>
+            <dt>Precio por boleto</dt>
+            <dd>{pesos(rifa.precioBoleto, rifa.moneda)}</dd>
+          </div>
+        </dl>
+        <div className="cw-com-resumen__pie">
+          <NumerosCompra numeros={numeros} />
+          <p>
+            <span>Total</span>
+            <b>{pesos(rifa.precioBoleto * numeros.length, rifa.moneda)}</b>
+          </p>
+        </div>
       </div>
-      <div>
-        <dt>Lotería</dt>
-        <dd>{nombreLoteria(rifa.loteria)}</dd>
-      </div>
-      <div className="cw-f1-fila-numeros">
-        <dt>Tus números</dt>
-        <dd>
-          <span className="cw-f1-chips-num cw-f1-chips-num--derecha">
-            {numeros.map((n) => (
-              <span key={n} className="cw-f1-chip-num cw-f1-chip-num--fijo">
-                {n}
-              </span>
-            ))}
-          </span>
-        </dd>
-      </div>
-      <div>
-        <dt>Precio por boleto</dt>
-        <dd>{pesos(rifa.precioBoleto)}</dd>
-      </div>
-      <div>
-        <dt>Cantidad</dt>
-        <dd>{numeros.length}</dd>
-      </div>
-      <div className="cw-f1-total">
-        <dt>Total</dt>
-        <dd className="cw-f1-mono20">{pesos(rifa.precioBoleto * numeros.length)}</dd>
-      </div>
-    </dl>
+      <SelloYFrase rifa={rifa} />
+    </>
   );
 }
 
-/** «El boleto queda a nombre de Laura Restrepo · C.C. terminada en 4821.» */
-export function TitularBoleto({ comprador, className }: { comprador: Comprador | null; className?: string }) {
-  if (!comprador?.nombre.trim()) return null;
+/** Los números de la compra, en fichas negras (o Trébol sobre negro). */
+export function NumerosCompra({ numeros, sobreNegro }: { numeros: string[]; sobreNegro?: boolean }) {
   return (
-    <p className={['cl-pie cl-texto-2', className ?? ''].filter(Boolean).join(' ')}>
-      El boleto queda a nombre de {comprador.nombre} {comprador.apellido} · C.C. terminada en {comprador.documentoTerminaEn}.
-    </p>
+    <ul className="cw-com-numeros" aria-label="Tus números">
+      {numeros.map((n) => (
+        <li key={n} className={`cl-numero ${sobreNegro ? 'is-ganador' : 'is-seleccionado'}`}>
+          {n}
+        </li>
+      ))}
+    </ul>
   );
 }
 
-/** Línea de juego responsable dentro de un bloque con margen. */
-export function ResponsableBloque({ className }: { className?: string }) {
+/** Silueta del resumen mientras se lee la reserva. */
+export function ResumenCargando({ alto = 380 }: { alto?: number }) {
   return (
-    <div className={className ?? 'cw-f1-m12'}>
-      <Responsable />
+    <div aria-busy="true">
+      <span className="cl-oculto" role="status">
+        Cargando
+      </span>
+      <Esqueleto alto={alto} />
     </div>
   );
 }

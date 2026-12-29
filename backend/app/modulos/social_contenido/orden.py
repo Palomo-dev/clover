@@ -1,0 +1,364 @@
+"""El orden de «Para ti»: primero se quita lo que la persona no puede comprar y lo que pidió no ver, y luego se ordena.
+
+    100 = lo que le gusta 35 + cierra pronto 20 + le interesa a mucha gente 20 + es nueva 15 + variedad 10
+
+- **Le gusta**: el gusto de la persona por la categoría del premio. Un combo entra por el premio que más le interese;
+  tener más premios no suma.
+- **Cierra pronto**: completo en los últimos 3 días de venta y baja hasta cero a los 30. Si ya sabemos qué le gusta,
+  solo cuenta en eso.
+- **Le interesa a mucha gente**: personas distintas que compraron o preguntaron (ver `gustos.tomar_pulso`).
+- **Es nueva**: publicada hace 48 horas o menos.
+- **Variedad**: al armar la lista, sube lo que no se parece a lo último que salió.
+- Si dijo «No me interesa» por el precio, las rifas con el boleto igual o más caro quedan con `QUEDA` de sus puntos;
+  si lo dijo por ser combo, los combos. Bajan, no desaparecen.
+
+Nunca salen más de dos videos seguidos del mismo rifador si hay otros, y uno de cada diez es de algo distinto a lo de
+siempre. Nadie paga por salir primero. La base ordena por partes (`MAXIMO` videos) y esa parte se guarda, así la lista
+no cambia mientras la persona baja.
+"""
+
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import Numeric, and_, case, cast, exists, func, literal, or_, select
+from sqlalchemy.orm import Session
+
+from app.modulos.acceso.modelos import Usuario
+from app.modulos.catalogo import servicio as catalogo
+from app.modulos.jugadores.lugar import LugarPersona
+from app.modulos.rifas import lugares, premios
+from app.modulos.rifas.modelos import EstadoRifa, PremioRifa, Rifa
+from app.modulos.social_contenido import comun, relaciones
+from app.modulos.social_contenido.gustos import Gusto
+from app.modulos.social_contenido.modelos import (
+    Descarte,
+    EstadoVideo,
+    ListaDescubrir,
+    PulsoRifa,
+    Video,
+    Vista,
+)
+
+MAXIMO = 200
+VENTANA = 30  # cuántos se comparan para elegir el siguiente
+SEGUIDOS = 2
+CADA_DISTINTO = 10
+MINUTOS_COMPARTIDA = 5
+QUEDA = Decimal("0.3")
+PARTES = ("gusto", "cierra_pronto", "interesa", "nueva", "variedad")
+CLAVES_PESO = {
+    "gusto": "soc_feed_peso_gusto",
+    "cierra_pronto": "soc_feed_peso_cierra_pronto",
+    "interesa": "soc_feed_peso_interesa",
+    "nueva": "soc_feed_peso_nueva",
+    "variedad": "soc_feed_peso_variedad",
+}
+
+
+def pesos(db: Session) -> dict[str, float]:
+    """Los cinco pesos, llevados a 100 por si alguno se cambió suelto."""
+    valores = comun.parametros(db, CLAVES_PESO.values())
+    crudos = {k: float(valores[c]) for k, c in CLAVES_PESO.items()}
+    total = sum(crudos.values()) or 1.0
+    return {k: v * 100 / total for k, v in crudos.items()}
+
+
+def filtros_publicos(visor_id: uuid.UUID | None, donde: LugarPersona | None = None) -> list[Any]:
+    """`donde`: solo las rifas que se venden en ese lugar. Sin él, las de cualquier lugar."""
+    condiciones = [Video.estado == EstadoVideo.PUBLICADO, Rifa.estado == EstadoRifa.EN_VENTA]
+    if donde is not None:
+        condiciones.append(lugares.filtro(donde))
+    if visor_id is not None:
+        condiciones.append(~Video.rifador_id.in_(relaciones.ids_bloqueados_con_sub(visor_id)))
+    return condiciones
+
+
+def _alias(db: Session) -> dict[str, list[str]]:
+    """Código de categoría → cómo puede estar escrita en el premio (nombre o código, en minúsculas)."""
+    return {c.codigo: [c.codigo, c.nombre.lower()] for c in catalogo.categorias(db, solo_usables=False)}
+
+
+def _gusto_por_rifa(db: Session, gusto: Gusto) -> Any | None:
+    """Cuánto le gusta cada rifa: lo del premio que más le gusta. Se saca una vez por rifa y no por cada video."""
+    alias = _alias(db)
+    categoria = func.lower(PremioRifa.categoria)
+    casos = [(categoria.in_(alias[c]), Decimal(str(w))) for c, w in gusto.pesos.items() if c in alias]
+    if not casos:
+        return None
+    suyas = [n for c in gusto.pesos if c in alias for n in alias[c]]
+    return (
+        select(PremioRifa.rifa_id, func.max(case(*casos, else_=Decimal(0))).label("peso"))
+        .where(categoria.in_(suyas))
+        .group_by(PremioRifa.rifa_id)
+        .subquery()
+    )
+
+
+def _sql_puntos(db: Session, gusto: Gusto, t0: datetime, por_rifa: Any | None) -> dict[str, Any]:
+    p = pesos(db)
+    t = literal(t0)
+    interes: Any = literal(Decimal(0)) if por_rifa is None else func.coalesce(por_rifa.c.peso, Decimal(0))
+    dias = func.extract("epoch", Rifa.cierre_ventas_en - t) / 86400
+    v = comun.parametros(db, ("soc_feed_cierre_dias_pleno", "soc_feed_cierre_dias_cero", "soc_feed_nueva_horas"))
+    pleno = Decimal(str(v["soc_feed_cierre_dias_pleno"]))
+    cero = max(Decimal(str(v["soc_feed_cierre_dias_cero"])), pleno + 1)
+    cierre: Any = func.coalesce(func.greatest(0, func.least(1, (cero - dias) / (cero - pleno))), 0)
+    if gusto.conocido:
+        cierre = case((interes > 0, cierre), else_=0)
+    if not gusto.cierran_pronto:
+        cierre = literal(0)
+    horas = int(v["soc_feed_nueva_horas"])
+    nueva: Any = case((Video.publicado_en >= t0 - timedelta(hours=horas), 1), else_=0) if gusto.nuevas else literal(0)
+    # Con «Aprender de lo que hago» apagado solo cuentan lo elegido, el lugar y las fechas.
+    gente: Any = func.coalesce(PulsoRifa.interes, 0) if gusto.aprende else literal(0)
+    crudos = {"gusto": interes, "cierra_pronto": cierre, "interesa": gente, "nueva": nueva}
+    queda = _cuanto_queda(gusto)
+    return {k: func.round(cast(v, Numeric(12, 6)) * Decimal(str(p[k])) * queda, 4) for k, v in crudos.items()}
+
+
+def _cuanto_queda(gusto: Gusto) -> Any:
+    """1, o `QUEDA` si la rifa es de lo que la persona dijo que no le interesa."""
+    no_quiere = []
+    if gusto.precio_desde is not None:
+        no_quiere.append(Rifa.precio_boleto >= gusto.precio_desde)
+    if gusto.sin_combos:
+        combos = select(PremioRifa.rifa_id).group_by(PremioRifa.rifa_id).having(func.count() > 1)
+        no_quiere.append(Rifa.id.in_(combos))
+    return case((or_(*no_quiere), QUEDA), else_=Decimal(1)) if no_quiere else Decimal(1)
+
+
+@dataclass
+class Fila:
+    video_id: uuid.UUID
+    codigo: str
+    rifa_id: uuid.UUID
+    rifador_id: uuid.UUID
+    publicado_en: datetime
+    base: Decimal
+    partes: dict[str, float]
+    categoria: str | None = None  # la que más le gusta de la rifa; si ninguna, la del primer premio
+    distinto: bool = False
+
+
+def _consultar(
+    db: Session, gusto: Gusto, condiciones: list[Any], t0: datetime, limite: int, corte: dict[str, Any] | None
+) -> list[Fila]:
+    por_rifa = _gusto_por_rifa(db, gusto)
+    partes = _sql_puntos(db, gusto, t0, por_rifa)
+    total = sum(partes.values(), start=literal(Decimal(0)))
+    # Se ordena por fuera para que el corte use los mismos puntos ya redondeados.
+    q = (
+        select(
+            Video.id,
+            Video.codigo,
+            Video.rifa_id,
+            Video.rifador_id,
+            Video.publicado_en,
+            total.label("base"),
+            *(v.label(k) for k, v in partes.items()),
+        )
+        .join(Rifa, Rifa.id == Video.rifa_id)
+        .outerjoin(PulsoRifa, PulsoRifa.rifa_id == Rifa.id)
+        .where(*condiciones)
+    )
+    if por_rifa is not None:
+        q = q.outerjoin(por_rifa, por_rifa.c.rifa_id == Rifa.id)
+    if gusto.nunca:
+        alias = _alias(db)
+        vetadas = [n for c in gusto.nunca for n in alias.get(c, [])]
+        # Un combo sigue saliendo si tiene algún premio que la persona no haya vetado.
+        q = q.where(
+            exists().where(
+                PremioRifa.rifa_id == Rifa.id,
+                func.coalesce(func.lower(PremioRifa.categoria), "").not_in(vetadas),
+            )
+        )
+    s = q.subquery()
+    q2 = select(s)
+    if corte is not None:
+        base, publicado = Decimal(corte["s"]), datetime.fromisoformat(corte["p"])
+        q2 = q2.where(
+            or_(
+                s.c.base < base,
+                and_(s.c.base == base, s.c.publicado_en < publicado),
+                and_(s.c.base == base, s.c.publicado_en == publicado, s.c.codigo < corte["c"]),
+            )
+        )
+    filas = db.execute(q2.order_by(s.c.base.desc(), s.c.publicado_en.desc(), s.c.codigo.desc()).limit(limite)).all()
+    return [
+        Fila(
+            f.id,
+            f.codigo,
+            f.rifa_id,
+            f.rifador_id,
+            f.publicado_en,
+            f.base,
+            {k: float(getattr(f, k)) for k in partes},
+        )
+        for f in filas
+    ]
+
+
+def _poner_categorias(db: Session, filas: list[Fila], gusto: Gusto) -> None:
+    codigos = premios.codigos_categoria(db)
+    por_rifa: dict[uuid.UUID, list[str]] = {}
+    for rifa_id, categoria in db.execute(
+        select(PremioRifa.rifa_id, PremioRifa.categoria)
+        .where(PremioRifa.rifa_id.in_({f.rifa_id for f in filas}))
+        .order_by(PremioRifa.orden)
+    ):
+        codigo = codigos.get((categoria or "").lower())
+        if codigo and codigo not in gusto.nunca:
+            por_rifa.setdefault(rifa_id, []).append(codigo)
+    for f in filas:
+        suyas = por_rifa.get(f.rifa_id, [])
+        f.categoria = max(suyas, key=lambda c: gusto.pesos.get(c, 0.0), default=None)
+
+
+def _acomodar(filas: list[Fila], distintos: list[Fila], peso_variedad: float) -> list[Fila]:
+    """Suma la variedad y evita más de dos seguidos del mismo rifador, sin sacar a nadie de la lista."""
+    quedan, aparte = list(filas), list(distintos)
+    salida: list[Fila] = []
+
+    def cansa(f: Fila) -> bool:
+        ultimos = [x.rifador_id for x in salida[-SEGUIDOS:]]
+        return len(ultimos) == SEGUIDOS and all(r == f.rifador_id for r in ultimos)
+
+    while quedan or aparte:
+        if aparte and (not quedan or len(salida) % CADA_DISTINTO == CADA_DISTINTO - 1):
+            i = next((n for n, f in enumerate(aparte) if not cansa(f)), 0)
+            elegido = aparte.pop(i)
+            elegido.distinto = True
+            elegido.partes["variedad"] = peso_variedad
+            salida.append(elegido)
+            continue
+        rifadores = {x.rifador_id for x in salida[-3:]}
+        categorias = {x.categoria for x in salida[-3:]}
+        mejor, puntos, variedad = -1, -1.0, 0.0
+        for n, f in enumerate(quedan):
+            if n >= VENTANA and mejor >= 0:
+                break
+            if cansa(f):
+                continue
+            v = peso_variedad * ((f.rifador_id not in rifadores) + (f.categoria not in categorias)) / 2
+            if float(f.base) + v > puntos:
+                mejor, puntos, variedad = n, float(f.base) + v, v
+        elegido = quedan.pop(max(mejor, 0))
+        elegido.partes["variedad"] = variedad
+        salida.append(elegido)
+    return salida
+
+
+def ordenar(
+    db: Session,
+    gusto: Gusto,
+    condiciones: list[Any],
+    t0: datetime,
+    corte: dict[str, Any] | None = None,
+    apartados: list[str] | None = None,
+    maximo: int = MAXIMO,
+) -> tuple[list[Fila], dict[str, Any] | None, list[str]]:
+    """La siguiente parte de la lista, desde dónde sigue la que viene y los que ya salieron por «algo distinto»."""
+    apartados = list(apartados or [])
+    if apartados:
+        condiciones = [*condiciones, Video.id.not_in([uuid.UUID(i) for i in apartados])]
+    filas = _consultar(db, gusto, condiciones, t0, maximo + 1, corte)
+    sigue = None
+    if len(filas) > maximo:
+        filas = filas[:maximo]
+        u = filas[-1]
+        sigue = {"s": str(u.base), "p": u.publicado_en.isoformat(), "c": u.codigo}
+    distintos: list[Fila] = []
+    if gusto.distinto and gusto.conocido and sigue is not None:
+        # Todo lo de esta parte puede ser de lo mismo: se trae aparte lo mejor de lo que la persona no suele ver.
+        conocidas = [n for c, a in _alias(db).items() if gusto.pesos.get(c) for n in a]
+        ajeno = Rifa.id.not_in(select(PremioRifa.rifa_id).where(func.lower(PremioRifa.categoria).in_(conocidas)))
+        ya = {f.video_id for f in filas}
+        distintos = [
+            f
+            for f in _consultar(db, gusto, [*condiciones, ajeno], t0, maximo // CADA_DISTINTO, None)
+            if f.video_id not in ya
+        ]
+        apartados += [str(f.video_id) for f in distintos]
+    elif gusto.distinto and gusto.conocido:
+        distintos = [f for f in filas if not f.partes["gusto"]][: len(filas) // CADA_DISTINTO]
+        fuera = {f.video_id for f in distintos}
+        filas = [f for f in filas if f.video_id not in fuera]
+    _poner_categorias(db, [*filas, *distintos], gusto)
+    return _acomodar(filas, distintos, pesos(db)["variedad"]), sigue, apartados
+
+
+# ---- La lista guardada -----------------------------------------------------------------------------------------
+
+
+def _clave(persona: LugarPersona, todas: bool) -> str:
+    municipio = persona.municipio.codigo if persona.municipio else "-"
+    return f"{persona.departamento or '-'}|{municipio}|{int(persona.fuera_del_pais)}|{int(todas)}"
+
+
+def condiciones_de(visor: Usuario | None, persona: LugarPersona, todas: bool) -> list[Any]:
+    condiciones = filtros_publicos(visor.id if visor else None, None if todas else persona)
+    if visor is not None:
+        # Con NOT IN y no con NOT EXISTS: la base arma una sola vez lo que la persona ya vio. Con NOT EXISTS lo
+        # recorría por cada video cuando sus vistas eran recientes y las estadísticas todavía no las contaban.
+        condiciones.append(Video.id.not_in(select(Vista.video_id).where(Vista.usuario_id == visor.id)))
+        condiciones.append(Video.id.not_in(select(Descarte.video_id).where(Descarte.usuario_id == visor.id)))
+    return condiciones
+
+
+def lista(
+    db: Session,
+    visor: Usuario | None,
+    gusto: Gusto,
+    persona: LugarPersona,
+    todas: bool,
+    anterior: ListaDescubrir | None = None,
+) -> ListaDescubrir:
+    """Arma y guarda una lista (o la parte que sigue de `anterior`). Sin sesión, todos los del mismo lugar comparten
+    la misma por unos minutos. Sin commit."""
+    clave = None if visor else _clave(persona, todas)
+    ahora = comun.ahora()
+    if clave and anterior is None:
+        ya = db.scalar(
+            select(ListaDescubrir)
+            .where(
+                ListaDescubrir.clave == clave,
+                ListaDescubrir.creada_en >= ahora - timedelta(minutes=MINUTOS_COMPARTIDA),
+            )
+            .order_by(ListaDescubrir.creada_en.desc())
+            .limit(1)
+        )
+        if ya is not None:
+            return ya
+    t0 = anterior.creada_en if anterior else ahora
+    filas, sigue, apartados = ordenar(
+        db,
+        gusto,
+        condiciones_de(visor, persona, todas),
+        t0,
+        anterior.corte if anterior else None,
+        anterior.apartados if anterior else None,
+    )
+    nueva = ListaDescubrir(
+        usuario_id=visor.id if visor else None,
+        # Las partes que siguen no se ofrecen como comienzo a otra persona.
+        clave=clave if anterior is None else None,
+        creada_en=t0,
+        videos=[
+            {
+                "id": str(f.video_id),
+                "p": [round(f.partes.get(k, 0.0), 2) for k in PARTES],
+                "c": f.categoria,
+                **({"d": True} if f.distinto else {}),
+            }
+            for f in filas
+        ],
+        corte=sigue,
+        apartados=apartados,
+    )
+    db.add(nueva)
+    db.flush()
+    return nueva

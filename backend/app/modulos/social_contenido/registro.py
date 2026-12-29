@@ -7,7 +7,7 @@ Reglas: docs/backend-modulos.md. Pedidos a la integradora: INTEGRAR.md. Plan: PL
 """
 
 from app.core.modulos import Modulo
-from app.modulos.social_contenido import rutas_panel, rutas_publicas, rutas_rifador
+from app.modulos.social_contenido import rutas_gustos, rutas_panel, rutas_publicas, rutas_rifador
 from app.modulos.social_contenido.comun import PARAMETROS
 from app.modulos.social_contenido.motivos import MOTIVOS
 
@@ -16,7 +16,15 @@ def _al_iniciar() -> None:
     """Suscripciones, proveedores (`relaciones`, `preguntas`), objetivos de reporte y propósitos. Idempotente."""
     from app.core import eventos, proveedores
     from app.modulos.archivos import tipos
-    from app.modulos.social_contenido import adaptador_video, objetivos, preguntas, relaciones, videos
+    from app.modulos.social_contenido import (
+        adaptador_video,
+        gustos,
+        objetivos,
+        orden_panel,
+        preguntas,
+        relaciones,
+        videos,
+    )
 
     tipos.registrar_proposito(adaptador_video.PROPOSITO_VIDEO, adaptador_video.LIMITE_VIDEO)
     tipos.registrar_proposito(adaptador_video.PROPOSITO_PORTADA, adaptador_video.LIMITE_PORTADA)
@@ -26,12 +34,38 @@ def _al_iniciar() -> None:
     proveedores.registrar_objetivo_reporte("pregunta", objetivos.ObjetivoPregunta())
     proveedores.registrar_objetivo_reporte("perfil", objetivos.ObjetivoPerfil())
     eventos.suscribir("rifa.estado_cambiado", videos.al_cambiar_estado_rifa)
+    eventos.suscribir("usuario.cuenta_actualizada", relaciones.al_actualizar_cuenta)
+    eventos.suscribir("pregunta.creada", gustos.al_preguntar)
+    eventos.suscribir("pago.estado_cambiado", gustos.al_pagar)
+    eventos.suscribir("usuario.cuenta_eliminada", gustos.al_eliminar_cuenta)
+    orden_panel.registrar()
 
 
 def _trabajo_retirar(db):  # type: ignore[no-untyped-def]
     from app.modulos.social_contenido import videos
 
     return videos.retirar_videos_sin_venta(db)
+
+
+def _trabajo_gustos(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import gustos
+
+    return gustos.aprender(db)
+
+
+def _trabajo_pulso(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import gustos
+
+    return gustos.tomar_pulso(db)
+
+
+def _trabajo_reconocer(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import reconocimiento
+
+    return reconocimiento.reconocer_pendientes(db)
+
+
+_PERMISOS_DESCUBRIR = ["descubrir.ver", "descubrir.proponer", "descubrir.aprobar"]
 
 
 def _semilla_ensayo(db):  # type: ignore[no-untyped-def]
@@ -43,11 +77,23 @@ def _semilla_ensayo(db):  # type: ignore[no-untyped-def]
 MODULO = Modulo(
     nombre="social_contenido",
     descripcion="Social: contenido (videos, Descubrir, perfiles, seguidores, privacidad, bloqueos y preguntas)",
-    routers=[rutas_publicas.router, rutas_rifador.router, rutas_panel.router],
+    routers=[rutas_publicas.router, rutas_gustos.router, rutas_rifador.router, rutas_panel.router, rutas_gustos.panel],
+    permisos={
+        "superadministrador": _PERMISOS_DESCUBRIR,
+        "administrador": _PERMISOS_DESCUBRIR,
+        "operaciones": _PERMISOS_DESCUBRIR,
+        "moderacion": ["descubrir.ver"],
+        "cumplimiento": ["descubrir.ver"],
+    },
     motivos=MOTIVOS,
     parametros=PARAMETROS,
     sembrar_ensayo=_semilla_ensayo,
-    trabajos={"retirar_videos_sin_venta": _trabajo_retirar},
+    trabajos={
+        "retirar_videos_sin_venta": _trabajo_retirar,
+        "aprender_gustos": _trabajo_gustos,
+        "pulso_de_rifas": _trabajo_pulso,
+        "reconocer_premios": _trabajo_reconocer,
+    },
     al_iniciar=_al_iniciar,
     plan_contrato=[
         ("C17", "GET", "/descubrir", "Feed de videos «Para ti» o «Siguiendo», por cursor"),
@@ -61,6 +107,11 @@ MODULO = Modulo(
         ("C17", "PUT", "/videos/{codigo}/no-me-interesa", "No me interesa"),
         ("C17", "GET", "/cuenta/guardados", "Mis guardados"),
         ("C18", "GET", "/descubrir/intereses", "Opciones de intereses (se guardan con PATCH /usuarios/yo)"),
+        ("C17", "GET", "/videos/{codigo}/por-que", "Por qué veo esto"),
+        ("C18", "GET", "/cuenta/gustos", "Lo que te gusta"),
+        ("C18", "PATCH", "/cuenta/gustos", "Aprender de lo que hago y qué más me muestran"),
+        ("C18", "DELETE", "/cuenta/gustos", "Borrar lo aprendido"),
+        ("C18", "PUT", "/cuenta/gustos/categorias/{categoria}", "Mostrarme más, menos o nunca"),
         ("C19", "GET", "/rifadores/{codigo}/perfil", "Perfil del rifador"),
         ("C19", "GET", "/rifadores/{codigo}/rifas", "Rifas activas o pasadas"),
         ("C19", "GET", "/rifadores/{codigo}/videos", "Videos del rifador"),
@@ -76,6 +127,12 @@ MODULO = Modulo(
         ("C21", "GET", "/usuarios/{codigo}/seguidos", "Seguidos (si lo muestra)"),
         ("C21", "GET", "/perfiles/{codigo}/foto", "Foto de perfil"),
         ("C22", "GET", "/compradores/{alias}", "Perfil de otro comprador"),
+        ("C19", "GET", "/rifas/{codigo}/portada", "Primera foto del premio, sin sesión"),
+        ("C3", "GET", "/rifas/{codigo}/fotos/{n}", "Cada foto de la rifa, sin sesión"),
+        ("C3", "GET", "/rifas/{codigo}/premios/{orden}/fotos/{n}", "Cada foto de un premio del combo, sin sesión"),
+        ("C21", "GET", "/cuenta/amigos", "Mis amigos"),
+        ("C22", "GET", "/comunidad", "Tu gente en Clover"),
+        ("C22", "GET", "/comunidad/busqueda", "Buscar un alias o un grupo"),
         ("C23", "GET", "/cuenta/privacidad", "Mi privacidad"),
         ("C23", "PUT", "/cuenta/privacidad", "Guardar privacidad"),
         ("C23", "GET", "/cuenta/bloqueos", "Bloqueados"),
@@ -90,6 +147,7 @@ MODULO = Modulo(
         ("R26", "GET", "/rifador/preguntas", "Preguntas de mis rifas"),
         ("R26", "PUT", "/rifador/preguntas/{codigo}/respuesta", "Responder o editar"),
         ("R26", "POST", "/rifador/preguntas/{codigo}/ocultamiento", "Ocultar una pregunta"),
+        ("R26", "DELETE", "/rifador/preguntas/{codigo}/ocultamiento", "Deshacer: volver a mostrarla"),
         ("A13", "GET", "/admin/videos", "Cola de moderación"),
         ("A13", "GET", "/admin/videos/{codigo}", "Detalle"),
         ("A13", "POST", "/admin/videos/{codigo}/toma", "Tomar"),
@@ -98,6 +156,11 @@ MODULO = Modulo(
         ("A13", "POST", "/admin/videos/{codigo}/aprobacion/deshacer", "Deshacer la aprobación"),
         ("A13", "POST", "/admin/videos/{codigo}/rechazo", "Rechazar con motivo"),
         ("A13", "POST", "/admin/videos/{codigo}/retiro", "Retirar por moderación"),
+        ("A13", "GET", "/admin/descubrir", "Cómo ordena Descubrir"),
+        ("A13", "POST", "/admin/descubrir/pesos", "Pedir el cambio de los pesos"),
+        ("A13", "POST", "/admin/descubrir/ejemplo", "Lo que vería una persona de ejemplo"),
+        ("A13", "GET", "/admin/videos/{codigo}/premios", "Premios que salen en el video"),
+        ("A13", "PUT", "/admin/videos/{codigo}/premios", "Confirmar o corregir los premios"),
         ("A13", "GET", "/admin/rifas/{codigo}/territorio", "Territorio autorizado"),
         ("A13", "PUT", "/admin/rifas/{codigo}/territorio", "Registrar territorio"),
         ("A14", "POST", "/admin/preguntas/{codigo}/ocultamiento", "Ocultar pregunta"),

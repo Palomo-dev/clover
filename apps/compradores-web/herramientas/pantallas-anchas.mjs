@@ -4,7 +4,8 @@
 // Mide el contenido principal (`main#contenido`) de Descubrir, Rifas, la ficha, Boletos y Perfil en
 // 1280, 1440, 1600 y 1920, con sesión, y falla si:
 //  - la banda vacía de un lado supera a la del otro en más que el margen lateral (la menor de las dos);
-//  - el contenedor de página no crece hasta min(1600, ancho − 2 × margen) (margen = 8,33 % del ancho, 32 a 160 px).
+//  - el contenedor de página no crece hasta min(1600, espacio − 2 × margen).
+// El espacio es lo que queda a la derecha del menú lateral (240 px, u 80 contraído); el margen es `--cw-margen`.
 //
 // Uso (con el servidor de desarrollo en 3101): npm run prueba:anchas -w @clover/compradores-web
 //   o: node herramientas/pantallas-anchas.mjs [--fotos]   (--fotos guarda capturas en .capturas/anchas/)
@@ -42,15 +43,20 @@ async function tokenLaura() {
 
 const MEDIR = `(() => {
   const W = innerWidth;
+  const menu = document.querySelector('.cl-menu-sitio');
+  const ini = menu ? Math.round(Math.max(0, menu.getBoundingClientRect().right)) : 0;
+  const margen = parseFloat(getComputedStyle(document.querySelector('.cw-raiz') || document.body).getPropertyValue('--cw-margen')) || 40;
   const main = document.querySelector('main#contenido') || document.querySelector('main');
   if (!main) return { error: 'sin main' };
   const fijo = (e) => { for (let a = e; a && a !== main; a = a.parentElement) { const p = getComputedStyle(a).position; if (p === 'fixed') return true; } return false; };
   const hojas = [...main.querySelectorAll('*')].filter((e) => {
     const r = e.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1 || r.width >= W - 2) return false;
+    if (r.width <= 1 || r.height <= 1 || r.width >= W - ini - 2) return false; // sin los avisos solo para lectores de pantalla
     const cs = getComputedStyle(e);
     if (cs.visibility === 'hidden' || cs.opacity === '0') return false;
     if (fijo(e)) return false;
+    // Una tarjeta con fondo propio cuenta hasta su borde, aunque su texto sea más angosto.
+    if (/tarjeta|verificador__inicio|cl-hero/.test(String(e.className)) && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') return true;
     // Contenido real: hojas, imágenes, controles y bloques con texto propio.
     return e.children.length === 0 || /^(IMG|SVG|BUTTON|INPUT|A|P|H1|H2|H3|LABEL)$/.test(e.tagName.toUpperCase());
   });
@@ -58,7 +64,7 @@ const MEDIR = `(() => {
   let izq = Infinity, der = -Infinity;
   for (const e of hojas) { const r = e.getBoundingClientRect(); izq = Math.min(izq, r.left); der = Math.max(der, r.right); }
   const cont = [...main.querySelectorAll('.cw-contenedor')].map((e) => Math.round(e.getBoundingClientRect().width));
-  return { izq: Math.round(Math.max(0, izq)), der: Math.round(Math.max(0, W - der)), contenedor: cont.length ? Math.max(...cont) : null };
+  return { ini, margen, izq: Math.round(Math.max(0, izq - ini)), der: Math.round(Math.max(0, W - der)), contenedor: cont.length ? Math.max(...cont) : null };
 })()`;
 
 const perfil = mkdtempSync(join(tmpdir(), 'cw-anchas-'));
@@ -103,14 +109,13 @@ try {
 
   for (const ancho of ANCHOS) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: ancho, height: 1000, deviceScaleFactor: 1, mobile: false });
-    const margen = Math.min(160, Math.max(32, ancho * 0.08333));
-    const esperado = Math.min(1600, ancho - 2 * margen);
     for (const ruta of rutas) {
       await ir(ruta);
       const m = await evaluar(MEDIR);
       const problemas = [];
       if (m?.error) problemas.push(m.error);
       else {
+        const esperado = Math.min(1600, ancho - m.ini - 2 * m.margen);
         const menor = Math.min(m.izq, m.der);
         const sobra = Math.abs(m.izq - m.der);
         if (sobra > Math.max(menor, 24)) problemas.push(`banda de ${sobra} px de más a la ${m.der > m.izq ? 'derecha' : 'izquierda'} (márgenes ${m.izq} | ${m.der})`);

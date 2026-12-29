@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.core import reloj
 from app.modulos.acceso import permisos
+from app.modulos.catalogo import niveles
 from app.modulos.catalogo.modelos import CategoriaPremio, Loteria, Parametro, TamanoRifa
 from app.modulos.soporte_control import configuracion
 from app.modulos.soporte_control.modelos import SopCambioConfig, SopCaso
@@ -85,21 +86,21 @@ def test_finanzas_propone_pero_no_aprueba(cliente, db) -> None:  # type: ignore[
 
 def test_un_parametro_de_ley_solo_cambia_con_una_norma(cliente, db) -> None:  # type: ignore[no-untyped-def]
     (_, ha), _ = _dos_superadmins(db)
-    r = _pedir(cliente, ha, seccion="parametro", objeto="premio_minimo_pb", cambio={"valor": 3500})
+    r = _pedir(cliente, ha, seccion="parametro", objeto="derechos_explotacion_pb", cambio={"valor": 1500})
     assert r.status_code == 422 and codigo_error(r) == "NORMA_REQUERIDA"
     r = cliente.post(
         "/admin/configuracion/cambios",
         json={
             "seccion": "parametro",
-            "objeto": "premio_minimo_pb",
-            "cambio": {"valor": 3500},
+            "objeto": "derechos_explotacion_pb",
+            "cambio": {"valor": 1500},
             "motivo_codigo": "norma_autoridad",
             "motivo_detalle": "Decreto 0000 de 2027, artículo 5.",
         },
         headers=ha,
     )
     assert r.status_code == 201
-    assert _valor(db, "premio_minimo_pb") == 4000
+    assert _valor(db, "derechos_explotacion_pb") == 1400
 
 
 def test_validaciones_de_un_cambio(cliente, db) -> None:  # type: ignore[no-untyped-def]
@@ -181,6 +182,8 @@ def test_loterias_tamanos_y_categorias_con_doble_aprobacion(cliente, db) -> None
         )
     )
     assert db.get(Loteria, "cauca").nombre == "Lotería del Cauca"
+    r = _pedir(cliente, ha, seccion="loteria", objeto="boyaca", cambio={"habilitada": False})
+    assert r.status_code == 422 and codigo_error(r) == "SIN_CAMBIOS"
     r = _pedir(cliente, ha, seccion="loteria", objeto="huila", cambio={"habilitada": True})
     assert codigo_error(r) == "LOTERIA_INCOMPLETA"
     # Tamaño «por validar» → «habilitado».
@@ -297,3 +300,87 @@ def test_otros_roles_no_cambian_configuracion(cliente, db) -> None:  # type: ign
     r = _pedir(cliente, hop, seccion="parametro", objeto="pasarela_pb", cambio={"valor": 310})
     assert r.status_code == 403 and codigo_error(r) == "SIN_PERMISO"
     assert cliente.get("/admin/configuracion", headers=hop).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("clave", "malo", "bueno"),
+    [
+        ("cierre_ventas_regla", "cuando_sea", None),
+        ("cierre_ventas_hora", "25:00", "22:00"),
+        ("max_numeros_por_compra", 0, 50),
+        ("compra_minima_tope_pesos", 0, 50_000),
+        ("compra_minima_tope_boletos", 0, 50),
+        ("plazo_reclamo_premio_meses", 0, 6),
+        ("plazo_entrega_vivienda_dias", 0, 120),
+        ("combo_minimo_premios", 1, 3),
+        ("combo_maximo_premios", 11, 4),
+        ("combo_tope_sin_poliza", 0, 80_000_000),
+        ("vigencia_tradicion_dias", 0, 45),
+        ("vigencia_avaluo_meses", 0, 6),
+        ("prorroga_vivienda_dias", 0, 20),
+        ("impuesto_premio_pb", 10_001, 1_900),
+        (
+            "sop_regla_compra_masiva",
+            {"ventana_minutos": 10},
+            {"ventana_minutos": 15, "boletos": 150, "compras": 3},
+        ),
+    ],
+)
+def test_los_parametros_de_venta_no_aceptan_valores_sin_sentido(cliente, db, clave, malo, bueno) -> None:  # type: ignore[no-untyped-def]
+    (_, h), _ = _dos_superadmins(db)
+    # Un parámetro de ley solo cambia con su norma: con ese motivo se llega a la comprobación del valor.
+    norma = {"motivo_codigo": "norma_autoridad", "motivo_detalle": "Decreto 0000 de 2027, artículo 5."}
+    r = _pedir(cliente, h, seccion="parametro", objeto=clave, cambio={"valor": malo}, **norma)
+    assert r.status_code == 422 and codigo_error(r) == "VALOR_INVALIDO", r.text
+    if bueno is not None:
+        r = _pedir(cliente, h, seccion="parametro", objeto=clave, cambio={"valor": bueno}, **norma)
+        assert r.status_code == 201, r.text
+
+
+def test_pagina_de_resultados_de_la_loteria(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    """Null mientras nadie la escriba; la escribe el equipo con doble aprobación y sale en el resultado de la rifa."""
+    from tests.fabricas import crear_admin, crear_rifa, crear_rifador
+    from tests.test_sorteos import _cerrar
+
+    (_, ha), (_, hb) = _dos_superadmins(db)
+    rifador, _ = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    codigo = rifa.loteria_codigo
+    _cerrar(cliente, rifa, crear_admin(db)[1])  # deja programado el sorteo
+
+    def _enlaces():  # type: ignore[no-untyped-def]
+        db.expire_all()
+        resultado = cliente.get(f"/rifas/{rifa.codigo}/resultado").json()["resultados_url"]
+        en_vivo = cliente.get(f"/rifas/{rifa.codigo}/sorteo-en-vivo").json()["loteria"]["resultados_url"]
+        catalogo = next(x for x in cliente.get("/loterias").json() if x["codigo"] == codigo)["resultados_url"]
+        return resultado, en_vivo, catalogo
+
+    assert _enlaces() == (None, None, None)
+    for mala in ("http://loteria.example", "javascript:alert(1)", "https://sin-dominio", "https://a@b.example/x"):
+        r = _pedir(cliente, ha, seccion="loteria", objeto=codigo, cambio={"resultados_url": mala})
+        assert r.status_code == 422 and codigo_error(r) == "ENLACE_INVALIDO", mala
+    url = "https://loteria.example/resultados"
+    ap = _pedir(cliente, ha, seccion="loteria", objeto=codigo, cambio={"resultados_url": url}).json()
+    assert _enlaces() == (None, None, None)
+    assert cliente.post(f"/admin/aprobaciones/{ap['id']}/aprobacion", json={}, headers=hb).status_code == 200
+    assert _enlaces() == (url, url, url)
+
+
+def test_el_premio_minimo_se_cambia_desde_el_panel_para_todas(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    (_, ha), (_, hb) = _dos_superadmins(db)
+
+    def publicado() -> int:
+        db.expire_all()
+        filas = cliente.get("/parametros").json()["parametros"]
+        return next(p["valor"] for p in filas if p["clave"] == "premio_minimo_pb")
+
+    assert publicado() == 3000
+    r = _pedir(cliente, ha, seccion="parametro", objeto="premio_minimo_pb", cambio={"valor": 3500})
+    assert r.status_code == 201, r.text
+    assert publicado() == 3000
+    r = cliente.post(f"/admin/aprobaciones/{r.json()['id']}/aprobacion", json={}, headers=hb)
+    assert r.status_code == 200, r.text
+    # Lo leen las apps y también la regla con la que se revisa cada rifa.
+    assert publicado() == 3500
+    for nivel in ("verificada", "cinco_garantias"):
+        assert niveles.parametros_vigentes(db, nivel).premio_minimo_pb == 3500

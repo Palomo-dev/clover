@@ -1,184 +1,264 @@
 /**
- * Piezas de video del Flujo 7: Tarjeta de reglas de contenido (completa y compacta), hoja
- * «Reglas de contenido», miniatura 9:16, Etiqueta de estado de video (cuatro variantes que se
- * distinguen sin color), Fila de métricas, Tarjeta de video y Lista de chequeo con estado.
+ * Piezas de video del Flujo 7: las reglas (listas, fila corta y pantalla completa), el cuadro 9:16 con lo que Clover
+ * agrega solo, la etiqueta de estado, las cifras, la tarjeta de «Mis videos» y la revisión del asistente.
  */
-import { Pressable, StyleSheet, View } from "react-native";
-import { formatearCantidad, type EstadoVideo } from "@clover/datos-rifadores";
-import { Boton, Hoja, Icono, Texto, type NombreIcono } from "@/locales";
-import { claro, color, esquina, espacio, margen } from "@/tema";
-import { Enlace } from "./comun";
+import { Bloque, Ilustracion, TEXTO_NIVEL, ModalCapa } from "@clover/ui-movil";
+import { useState, type ReactNode } from "react";
+import { Image, Pressable, StyleSheet, View } from "react-native";
+import { formatearCantidad, formatearFecha, type EstadoVideo, type Rifa, type Video } from "@clover/datos-rifadores";
+import {
+  Boton,
+  dibujoCategoria,
+  Enlace,
+  Etiqueta,
+  Fila,
+  Grupo,
+  Icono,
+  Pantalla,
+  Seccion,
+  Tarjeta,
+  Texto,
+  TituloGrande,
+  useTema,
+  type NombreIcono,
+} from "@/locales";
+import { useFoto } from "@/datos/fotos";
+import { color, esquina, espacio } from "@/tema";
+import { Esqueleto, LogoAsistente } from "./comun";
 import type { FilaChequeo, VideoF7 } from "./guion";
 
-// ---------------------------------------------------------------- Reglas de contenido
+// ---------------------------------------------------------------- Reglas
 
-const DEBE_TENER = [
-  "Formato vertical (9:16)",
-  "Ligado a una rifa en venta",
-  "El premio real, el mismo de la rifa",
-  "Solo personas adultas en cámara",
-  "La fecha del sorteo y el precio del boleto, dichos o escritos",
+const DEBE_TENER = ["Formato vertical, de 15 a 60 segundos", "Una rifa que esté en venta", "El premio real, el mismo de la rifa", "Solo personas adultas", "La fecha del sorteo y el precio del boleto"];
+const NO_PUEDE = [
+  "Menores de edad",
+  "Dinero en efectivo ni lujo ostentoso",
+  "Promesas como «seguro ganas»",
+  "Teléfonos, redes, enlaces o datos de pago",
+  "Decir que la rifa tiene autorización, si todavía no la tiene",
 ];
-const NO_PUEDE = ["Menores de edad", "Dinero en efectivo ni lujo ostentoso", "Promesas como “gana seguro”", "Teléfonos, redes, enlaces o datos de pago"];
 
-export const REGLAS_COMPACTAS = "Reglas: vertical, rifa en venta, premio real, adultos, fecha y precio. Sin menores, efectivo, promesas ni contactos.";
+export const REGLAS_COMPACTAS = "Vertical, premio real, adultos, sin contactos";
 
+/** `compacta`: una fila con «Ver» (cuando ya hay video). Completa: las dos listas. */
 export function ReglasContenido({ compacta, onVerReglas }: { compacta?: boolean; onVerReglas: () => void }) {
   if (compacta) {
     return (
-      <View style={estilos.compacta}>
-        <Icono nombre="info" tamano={20} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Texto nivel="pie">{REGLAS_COMPACTAS}</Texto>
-          <Enlace texto="Ver reglas" onPress={onVerReglas} verde pequeno />
-        </View>
-      </View>
+      <Grupo>
+        <Fila
+          icono="info"
+          titulo="Reglas del video"
+          detalle={REGLAS_COMPACTAS}
+          derecha={
+            <Enlace enFila etiqueta="Ver las reglas del video" onPress={onVerReglas}>
+              Ver
+            </Enlace>
+          }
+        />
+      </Grupo>
     );
   }
   return (
-    <View style={estilos.reglas}>
-      <Texto nivel="h3">Reglas para que publiquemos tu video</Texto>
-      <Texto nivel="pie" tono="secundario">
-        Lo revisa una persona del equipo de Clover. Si no cumple, lo rechazamos y te decimos por qué.
-      </Texto>
-      <ListaReglas titulo="Debe tener" icono="check" filas={DEBE_TENER} />
-      <ListaReglas titulo="No puede tener" icono="cerrar" filas={NO_PUEDE} />
-      <View style={estilos.franja}>
-        <Icono nombre="candado" tamano={20} />
-        <Texto nivel="pie" style={{ flex: 1 }}>
-          Lo ponemos nosotros: el número de autorización (Res. <Texto nivel="pie" mono>0000</Texto> de <Texto nivel="pie" mono>2026</Texto>) y la línea “Juega con responsabilidad · +18 · Aplican condiciones” se sobreimprimen solos en tu video.
+    <View style={{ gap: 26 }}>
+      <ListaReglas titulo="Tu video debe tener" cumple filas={DEBE_TENER} />
+      <ListaReglas titulo="No puede tener" filas={NO_PUEDE} />
+      <View style={{ gap: espacio[3], marginTop: -espacio[2] }}>
+        <Texto nivel="pie" tono="secundario">
+          Lo ponemos nosotros: el sello de tu rifa y la línea «+18 · Juega con responsabilidad» salen solos en tu video.
         </Texto>
+        <Enlace onPress={onVerReglas}>Ver todas las reglas</Enlace>
       </View>
-      <Enlace texto="Ver todas las reglas" onPress={onVerReglas} verde />
     </View>
   );
 }
 
-function ListaReglas({ titulo, icono, filas }: { titulo: string; icono: NombreIcono; filas: string[] }) {
+function ListaReglas({ titulo, cumple, filas }: { titulo: string; cumple?: boolean; filas: string[] }) {
+  const tema = useTema();
   return (
-    <View style={{ gap: espacio[1] }}>
-      <Texto nivel="rotulo" tono="secundario">
-        {titulo}
-      </Texto>
-      {filas.map((f) => (
-        <View key={f} style={{ flexDirection: "row", gap: espacio[2], alignItems: "flex-start" }}>
-          <View style={{ paddingTop: 4 }}>
-            <Icono nombre={icono} tamano={16} etiqueta={icono === "check" ? "Debe tener" : "No puede tener"} />
-          </View>
-          <Texto style={{ flex: 1 }}>{f}</Texto>
-        </View>
-      ))}
+    <Seccion titulo={titulo}>
+      <View style={{ gap: 10 }}>
+        {filas.map((f) => (
+          <LineaMarcada key={f} icono={cumple ? "check" : "cerrar"} tinta={cumple ? tema.textoSecundario : tema.alertaTexto} etiqueta={cumple ? "Debe tener" : "No puede tener"}>
+            {f}
+          </LineaMarcada>
+        ))}
+      </View>
+    </Seccion>
+  );
+}
+
+/** Una frase con su chulo o su equis al comienzo. */
+export function LineaMarcada({ icono = "check", tinta, etiqueta, children }: { icono?: NombreIcono; tinta?: string; etiqueta?: string; children: string }) {
+  const tema = useTema();
+  return (
+    <View style={{ flexDirection: "row", gap: 10 }}>
+      <View style={{ paddingTop: 2 }}>
+        <Icono nombre={icono} tamano={20} color={tinta ?? tema.textoSecundario} etiqueta={etiqueta} />
+      </View>
+      <Texto style={{ flex: 1 }}>{children}</Texto>
     </View>
   );
 }
 
 const REGLAS_COMPLETAS: [string, string][] = [
-  ["El video", "Vertical (9:16), de 15 a 60 segundos. Ligado a una de tus rifas en venta. Muestra el premio real, el mismo de la rifa, nuevo y sobre un fondo limpio."],
+  ["El video", "Vertical, de 15 a 60 segundos, con el premio real sobre un fondo limpio."],
   ["Las personas", "Solo adultos. Nunca menores de edad, ni de fondo."],
-  [
-    "Lo que dices",
-    "Di o escribe la fecha del sorteo y el precio del boleto. Explica que el ganador sale de la lotería. Nada de “gana seguro”, “últimos boletos” si no es verdad ni “tu suerte va a cambiar”. Nada que invite a endeudarse.",
-  ],
-  ["Lo que no se muestra", "Dinero en efectivo, fajos de billetes, lujo ostentoso, casinos o apuestas."],
-  ["Contacto y pagos", "Sin teléfonos, redes, correos, enlaces ni cuentas para pagar. Los boletos solo se pagan dentro de Clover."],
-  ["Lo que agrega Clover", "El número de autorización y la línea “Juega con responsabilidad · +18 · Aplican condiciones” se sobreimprimen solos."],
+  ["Lo que dices", "Di o escribe la fecha del sorteo y el precio. Nada de «seguro ganas», ni de «últimos boletos» si no es verdad. Nada que invite a endeudarse."],
+  ["Lo que no se muestra", "Dinero en efectivo, lujo ostentoso, casinos o apuestas."],
+  ["Contacto y pagos", "Sin teléfonos, redes, correos, enlaces ni cuentas. Los boletos se pagan solo en Clover."],
+  ["Lo que agrega Clover", "El sello de tu rifa y la línea de juego responsable salen solos en el video."],
 ];
 
+/** Las reglas completas, a pantalla entera. */
 export function HojaReglas({ visible, onCerrar }: { visible: boolean; onCerrar: () => void }) {
   return (
-    <Hoja visible={visible} onCerrar={onCerrar} titulo="Reglas de contenido" alta accion={<Boton texto="Entendido" onPress={onCerrar} bloque />}>
-      {REGLAS_COMPLETAS.map(([t, x]) => (
-        <View key={t} style={{ gap: espacio[1] }}>
-          <Texto nivel="cuerpoFuerte">{t}</Texto>
-          <Texto tono="secundario">{x}</Texto>
-        </View>
-      ))}
-    </Hoja>
+    <ModalCapa visible={visible} animationType="slide" onRequestClose={onCerrar}>
+      {visible ? (
+        <Pantalla cabecera={{ cerrar: onCerrar }} accion={<Boton texto="Entendido" onPress={onCerrar} bloque />}>
+          <TituloGrande>Reglas de los videos</TituloGrande>
+          <View style={{ gap: espacio[4] }}>
+            {REGLAS_COMPLETAS.map(([t, x]) => (
+              <View key={t} style={{ gap: 2 }}>
+                <Texto nivel="h3">{t}</Texto>
+                <Texto nivel="pie" tono="secundario">
+                  {x}
+                </Texto>
+              </View>
+            ))}
+          </View>
+        </Pantalla>
+      ) : null}
+    </ModalCapa>
   );
 }
 
-// ---------------------------------------------------------------- Miniatura y sobreimpresión
+// ---------------------------------------------------------------- Cuadro del video
 
-export function Miniatura({ ancho, alto, duracion, apagada, sobreimpresion }: { ancho: number; alto: number; duracion?: string; apagada?: boolean; sobreimpresion?: boolean }) {
+/** Lo que se sabe del premio para pintar el cuadro mientras no hay imagen del video. */
+export interface CuadroVideo {
+  imagen?: string;
+  categoria?: string;
+}
+
+/**
+ * Cuadro 9:16. Sin imagen propia muestra el dibujo del premio sobre negro: nunca una foto que no sea del premio real.
+ */
+export function Miniatura({
+  ancho,
+  alto,
+  duracion,
+  apagada,
+  sobreimpresion,
+  sello,
+  imagen,
+  categoria,
+  children,
+}: {
+  ancho: number;
+  alto: number;
+  duracion?: string;
+  apagada?: boolean;
+  sobreimpresion?: boolean;
+  sello?: string;
+  children?: ReactNode;
+} & CuadroVideo) {
+  const dibujo = dibujoCategoria(categoria);
+  const grande = ancho > 160;
   return (
-    <View style={[estilos.miniatura, { width: ancho, height: alto, backgroundColor: apagada ? claro.superficie : color.neutro[700] }]} importantForAccessibility="no-hide-descendants">
-      <Icono nombre="video" tamano={ancho > 100 ? 48 : 24} color={apagada ? claro.texto3 : color.neutro[400]} />
-      {apagada ? <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(255,255,255,0.5)" }]} /> : null}
-      {duracion ? (
-        <View style={estilos.duracion}>
-          <Texto nivel="pie" mono style={{ color: color.papel }}>
-            {duracion}
-          </Texto>
-        </View>
-      ) : null}
-      {sobreimpresion ? <Sobreimpresion /> : null}
+    <View style={[grande ? esquina.bloque : esquina.chica, estilos.miniatura, { width: ancho, height: alto }]} importantForAccessibility={children ? "auto" : "no-hide-descendants"}>
+      <View style={[StyleSheet.absoluteFill, estilos.centrado, apagada ? { opacity: 0.35 } : null]}>
+        {imagen ? (
+          <Image source={{ uri: imagen }} resizeMode="cover" style={{ width: ancho, height: alto }} />
+        ) : dibujo ? (
+          <Ilustracion categoria={dibujo} tamano={Math.round(Math.min(ancho * 0.72, 200))} sobreOscuro />
+        ) : (
+          <Icono nombre="video" tamano={grande ? 48 : 24} color={color.energia} />
+        )}
+      </View>
+      {duracion ? <Duracion valor={duracion} grande={grande} /> : null}
+      {sobreimpresion ? <Sobreimpresion sello={sello} /> : null}
+      {children}
     </View>
   );
 }
 
-/** Lo que Clover agrega solo al video: autorización y juego responsable. */
-export function Sobreimpresion() {
+/** Un video del servidor: con su portada guardada se ve la portada; si no, el dibujo del premio. */
+export function MiniaturaVideo({ video, ...resto }: { video: { id: string; conPortada?: boolean } } & Omit<Parameters<typeof Miniatura>[0], "imagen">) {
+  const { uri } = useFoto(video.conPortada ? `portada:${video.id}` : null, (r) => r.leerPortadaVideo(video.id));
+  return <Miniatura {...resto} imagen={uri} />;
+}
+
+/** Duración sobre el video: arriba a la derecha en grande, abajo a la izquierda en miniatura. */
+export function Duracion({ valor, grande }: { valor: string; grande?: boolean }) {
+  return (
+    <View style={[estilos.duracion, grande ? { top: 12, right: 12, borderRadius: 8 } : { left: 8, bottom: 8, borderRadius: 6, paddingHorizontal: 6 }]}>
+      <Texto nivel="datoPie" tono="sobreTinta">
+        {valor}
+      </Texto>
+    </View>
+  );
+}
+
+/** Lo que Clover agrega solo al video: el sello de la rifa y la línea de juego responsable. */
+export function Sobreimpresion({ sello = TEXTO_NIVEL.verificada }: { sello?: string }) {
   return (
     <View style={estilos.sobreimpresion}>
-      <Texto nivel="pie" mono style={{ color: color.papel }}>
-        Autorizada · Res. 0000 de 2026
+      <Texto nivel="rotulo" tono="sobreTinta" centrado>
+        {sello}
       </Texto>
-      <Texto nivel="pie" style={{ color: color.papel }}>
-        Juega con responsabilidad · +18 · Aplican condiciones
+      <Texto nivel="rotulo" tono="sobreTinta" centrado>
+        +18 · Juega con responsabilidad
       </Texto>
     </View>
   );
 }
+
+/** «Verificada por Clover» o «5 garantías · Res. 1234 de 2026», para la franja del video. */
+export const selloDe = (rifa?: { autorizacion?: string }): string => (rifa?.autorizacion ? `${TEXTO_NIVEL.cinco} · ${rifa.autorizacion}` : TEXTO_NIVEL.verificada);
 
 // ---------------------------------------------------------------- Etiqueta de estado de video
 
-const ESTADOS: Record<EstadoVideo, { icono: NombreIcono; fondo: string; borde: string; tinta: string; discontinuo?: boolean }> = {
-  "En revisión": { icono: "reloj", fondo: claro.superficie2, borde: claro.superficie2, tinta: color.tinta },
-  Publicado: { icono: "check", fondo: color.verdeTrebol, borde: color.verdeTrebol, tinta: color.tinta },
-  Rechazado: { icono: "error-circulo", fondo: color.papel, borde: color.tinta, tinta: color.tinta },
-  Retirado: { icono: "ojo-tachado", fondo: claro.superficie, borde: color.neutro[400], tinta: color.neutro[600], discontinuo: true },
+const ESTADOS: Record<EstadoVideo, { icono: NombreIcono; tipo: "exito" | "ganador" | "alerta" | "pendiente" }> = {
+  "En revisión": { icono: "reloj", tipo: "exito" },
+  Publicado: { icono: "check", tipo: "ganador" },
+  Rechazado: { icono: "alerta", tipo: "alerta" },
+  Retirado: { icono: "pausa", tipo: "pendiente" },
 };
 
-export function EtiquetaVideo({ estado }: { estado: EstadoVideo }) {
-  const c = ESTADOS[estado];
-  return (
-    <View style={[estilos.etiqueta, { backgroundColor: c.fondo, borderColor: c.borde, borderStyle: c.discontinuo ? "dashed" : "solid" }]}>
-      <Icono nombre={c.icono} tamano={16} color={c.tinta} />
-      <Texto nivel="pie" style={{ color: c.tinta }}>
-        {estado}
-      </Texto>
-    </View>
-  );
+export function EtiquetaVideo({ estado, persona }: { estado: EstadoVideo; persona?: boolean }) {
+  return <Etiqueta texto={estado} tipo={ESTADOS[estado].tipo} icono={persona ? "perfil" : ESTADOS[estado].icono} />;
 }
 
-// ---------------------------------------------------------------- Métricas
+// ---------------------------------------------------------------- Cifras
 
 export interface Metrica {
   etiqueta: string;
-  valor: number;
+  /** Número, o el texto ya armado («7 días»). */
+  valor: number | string;
 }
 
-/** Tres cifras en mono. `arriba`: etiqueta encima (tarjetas); si no, debajo (resumen). */
+const cifra = (v: number | string) => (typeof v === "number" ? formatearCantidad(v) : v);
+
+/** Tres cifras en fila. `arriba`: rótulo encima (tarjetas); si no, debajo. */
 export function FilaMetricas({ metricas, arriba, grande }: { metricas: Metrica[]; arriba?: boolean; grande?: boolean }) {
   return (
-    <View style={estilos.metricas}>
-      {metricas.map((m) => (
-        <View key={m.etiqueta} style={{ flex: 1, gap: 2 }} accessible accessibilityLabel={`${m.etiqueta}: ${formatearCantidad(m.valor)}`}>
-          {arriba ? (
-            <Texto nivel="pie" tono="secundario">
-              {m.etiqueta}
-            </Texto>
-          ) : null}
-          <Texto nivel={grande ? "h3" : "cuerpoFuerte"} mono>
-            {formatearCantidad(m.valor)}
+    <View style={{ flexDirection: "row", gap: grande ? 32 : 24 }}>
+      {metricas.map((m) => {
+        const rotulo = (
+          <Texto nivel="rotulo" tono="secundario">
+            {m.etiqueta}
           </Texto>
-          {!arriba ? (
-            <Texto nivel="pie" tono="secundario">
-              {m.etiqueta}
+        );
+        return (
+          <View key={m.etiqueta} accessible accessibilityLabel={`${m.etiqueta}: ${cifra(m.valor)}`}>
+            {arriba ? rotulo : null}
+            <Texto nivel="h3" accessibilityRole="text">
+              {cifra(m.valor)}
             </Texto>
-          ) : null}
-        </View>
-      ))}
+            {arriba ? null : rotulo}
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -189,132 +269,170 @@ export const metricasDe = (v: VideoF7): Metrica[] | null =>
     : [
         { etiqueta: "Vistas", valor: v.vistas },
         { etiqueta: "Guardados", valor: v.guardados ?? 0 },
-        { etiqueta: "Boletos vendidos", valor: v.boletos ?? 0 },
+        { etiqueta: "Boletos", valor: v.boletos ?? 0 },
       ];
+
+/** Un video de la API con la forma de las tarjetas y del detalle. */
+export const aVideoF7 = (v: Video, rifas: readonly Pick<Rifa, "id" | "titulo">[]): VideoF7 => ({
+  id: v.id,
+  titulo: v.titulo,
+  rifa: rifas.find((r) => r.id === v.rifaId)?.titulo ?? "",
+  estado: v.estado,
+  rifaId: v.rifaId,
+  linea: `Enviado el ${formatearFecha(v.enviado)} · ${v.duracion}`,
+  ...(v.estado === "Publicado" || v.estado === "Retirado" ? { vistas: v.vistas, guardados: v.guardados, boletos: v.ventas } : {}),
+  ...(v.motivo ? { motivo: v.motivo } : {}),
+  duracion: v.duracion,
+  texto: v.texto ?? "",
+  ...(v.conPortada ? { conPortada: true } : {}),
+});
 
 // ---------------------------------------------------------------- Tarjeta de video
 
-export function TarjetaVideo({ video, onPress, onCorregir, onEscribir }: { video: VideoF7; onPress: () => void; onCorregir: () => void; onEscribir: () => void }) {
+export function TarjetaVideo({
+  video,
+  cuadro,
+  onPress,
+  onCorregir,
+}: {
+  video: VideoF7;
+  cuadro?: CuadroVideo;
+  onPress: () => void;
+  onCorregir: () => void;
+}) {
   const metricas = metricasDe(video);
   return (
-    <View style={estilos.tarjeta}>
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${video.titulo}, ${video.estado}. Ver detalle`} style={{ flexDirection: "row", gap: espacio[3] }}>
-        <Miniatura ancho={72} alto={128} duracion={video.duracion} apagada={video.estado === "Retirado"} />
-        <View style={{ flex: 1, gap: espacio[1] }}>
+    <Tarjeta style={{ padding: 14 }}>
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${video.titulo}, ${video.estado}. Ver el video`} style={({ pressed }) => [{ flexDirection: "row", gap: 14 }, pressed ? { opacity: 0.7 } : null]}>
+        <MiniaturaVideo video={video} ancho={84} alto={126} duracion={video.duracion} apagada={video.estado === "Retirado"} categoria={cuadro?.categoria ?? "motos"} />
+        <View style={{ flex: 1, minWidth: 0 }}>
           <EtiquetaVideo estado={video.estado} />
-          <Texto nivel="cuerpoFuerte">{video.titulo}</Texto>
+          <Texto nivel="h3" style={{ marginTop: espacio[2] }} accessibilityRole="text">
+            {video.titulo}
+          </Texto>
           <Texto nivel="pie" tono="secundario">
             {video.rifa}
           </Texto>
-          <Texto nivel="pie" mono tono="secundario">
-            {video.linea}
+          <Texto nivel="pie" tono="secundario">
+            {video.linea.split(" · ")[0]}
           </Texto>
-          {video.estado === "En revisión" ? (
-            <Texto nivel="pie" tono="secundario">
-              Lo revisa una persona del equipo de Clover. Las cifras aparecen cuando se publique.
-            </Texto>
-          ) : null}
-          {video.estado === "Retirado" && video.motivo ? (
-            <Texto nivel="pie" tono="secundario">
-              {video.motivo}
-            </Texto>
-          ) : null}
         </View>
       </Pressable>
-      {video.estado === "Rechazado" && video.motivo ? (
+      {video.estado === "Rechazado" ? (
         <>
-          <View style={estilos.motivo}>
-            <Texto nivel="pie" style={{ fontWeight: "600" }}>
-              Motivo
-            </Texto>
-            <Texto nivel="pie">{video.motivo}</Texto>
-          </View>
-          <Boton texto="Subir versión corregida" variante="secundario" onPress={onCorregir} bloque />
-          <Pressable onPress={onEscribir} accessibilityRole="button" style={{ minHeight: 40, justifyContent: "center" }}>
-            <Texto nivel="pie" tono="secundario">
-              ¿Crees que es un error? <Texto nivel="pie" style={{ textDecorationLine: "underline", fontWeight: "600", color: color.tinta }}>Escríbenos</Texto>
-            </Texto>
-          </Pressable>
+          {video.motivo ? <Texto nivel="pie">{video.motivo}</Texto> : null}
+          <Boton texto="Subir versión corregida" variante="secundario" compacto onPress={onCorregir} />
         </>
       ) : null}
       {metricas ? <FilaMetricas metricas={metricas} arriba /> : null}
-    </View>
+    </Tarjeta>
   );
 }
 
 export function TarjetaVideoEsqueleto() {
   return (
-    <View style={[estilos.tarjeta, { flexDirection: "row" }]} accessibilityLabel="Cargando" accessibilityRole="progressbar">
-      <View style={[estilos.miniatura, { width: 72, height: 128, backgroundColor: claro.superficie2 }]} />
-      <View style={{ flex: 1, gap: espacio[2] }}>
-        <View style={{ height: 16, width: "40%", backgroundColor: claro.superficie2, borderRadius: 4 }} />
-        <View style={{ height: 16, width: "90%", backgroundColor: claro.superficie2, borderRadius: 4 }} />
-        <View style={{ height: 12, width: "70%", backgroundColor: claro.superficie2, borderRadius: 4 }} />
+    <Tarjeta style={{ padding: 14, flexDirection: "row", gap: 14 }}>
+      <Esqueleto ancho={84} alto={126} />
+      <View style={{ flex: 1, gap: 10 }} accessibilityLabel="Cargando" accessibilityRole="progressbar">
+        <Esqueleto ancho="45%" alto={24} />
+        <Esqueleto ancho="90%" alto={16} />
+        <Esqueleto ancho="70%" alto={12} />
       </View>
-    </View>
+    </Tarjeta>
   );
 }
 
 // ---------------------------------------------------------------- Lista de chequeo
 
-export function ListaChequeo({
-  filas,
-  onAccion,
-}: {
-  filas: readonly FilaChequeo[];
-  onAccion?: (accion: NonNullable<FilaChequeo["accion"]>) => void;
-}) {
+/** Títulos cortos de cada punto, cuando cumple y cuando no. */
+const PUNTOS: Record<string, { cumple: string; falla: string; nota: string }> = {
+  vertical: { cumple: "Está en vertical", falla: "No está en vertical", nota: "Grábalo con el celular parado." },
+  rifa: { cumple: "Va con una rifa en venta", falla: "Falta la rifa", nota: "Elige una rifa en venta." },
+  premio: { cumple: "Se ve el premio", falla: "No se ve el premio", nota: "Muestra el premio real de la rifa." },
+  adultos: { cumple: "Solo hay adultos", falla: "Aparece un menor de edad", nota: "Graba solo con personas adultas." },
+  fecha: { cumple: "Dice la fecha y el precio", falla: "Falta la fecha y el precio", nota: "No se oyen ni se leen en el video. Puedes ponerlos en el texto." },
+  promesas: { cumple: "Sin promesas de ganar", falla: "Suena a promesa", nota: "En el segundo 21 dices «seguro te la llevas». Repite esa parte o córtala." },
+  efectivo: { cumple: "Sin dinero en efectivo ni lujo", falla: "Se ve dinero en efectivo", nota: "Corta esa parte o grábala de nuevo." },
+  menores: { cumple: "Sin menores de edad", falla: "Aparece un menor de edad", nota: "Graba solo con personas adultas." },
+  contacto: { cumple: "Sin teléfonos ni enlaces", falla: "Hay un teléfono o un enlace", nota: "Quítalo: los boletos se pagan solo en Clover." },
+};
+const punto = (f: FilaChequeo) => PUNTOS[f.id] ?? { cumple: f.texto, falla: f.texto, nota: f.observacion ?? "" };
+
+/** Lo que hay que revisar, cada cosa en su tarjeta con su salida; lo que cumple va plegado al final. */
+export function ListaChequeo({ filas, onAccion, abierta = false }: { filas: readonly FilaChequeo[]; onAccion?: (accion: NonNullable<FilaChequeo["accion"]>) => void; abierta?: boolean }) {
+  const tema = useTema();
+  const [ver, setVer] = useState(abierta);
+  const cumplen = filas.filter((f) => f.cumple);
+  const n = cumplen.length;
   return (
-    <View>
-      {filas.map((f, i) => (
-        <View key={f.id} style={[estilos.chequeo, i > 0 && { borderTopWidth: 1, borderTopColor: claro.linea }]}>
-          <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "flex-start" }}>
-            <View style={{ paddingTop: 2 }}>
-              <Icono nombre={f.cumple ? "check" : "alerta"} tamano={20} />
-            </View>
-            <Texto nivel={f.cumple ? "cuerpo" : "cuerpoFuerte"} style={{ flex: 1 }}>
-              {f.texto}
-            </Texto>
-            <View style={[estilos.estadoChequeo, !f.cumple && { borderWidth: 1, borderColor: color.tinta }]}>
-              <Texto nivel="pie" style={{ fontWeight: "600" }}>
-                {f.cumple ? "Cumple" : "Revisar"}
+    <View style={{ gap: espacio[3] }}>
+      {filas
+        .filter((f) => !f.cumple)
+        .map((f) => (
+          <Tarjeta key={f.id} style={{ padding: 18, flexDirection: "row", gap: 10 }}>
+            <Icono nombre="alerta" tamano={24} color={tema.alertaTexto} etiqueta="Por revisar" />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Texto nivel="h3" accessibilityRole="text">
+                {punto(f).falla}
               </Texto>
-            </View>
-          </View>
-          {!f.cumple && f.observacion ? (
-            <View style={{ paddingLeft: 28, gap: espacio[2] }}>
-              <Texto nivel="pie">{f.observacion}</Texto>
-              {f.accion === "agregar-texto" && onAccion ? (
-                <Boton texto="Agregar al texto" variante="secundario" onPress={() => onAccion("agregar-texto")} style={{ alignSelf: "flex-start" }} />
+              <Texto nivel="pie" tono="secundario">
+                {f.observacion ?? punto(f).nota}
+              </Texto>
+              {f.accion && onAccion ? (
+                <Boton
+                  texto={f.accion === "agregar-texto" ? "Agregar al texto" : "Ver el segundo 21"}
+                  variante="secundario"
+                  compacto
+                  onPress={() => f.accion && onAccion(f.accion)}
+                  style={{ marginTop: 10 }}
+                />
               ) : null}
-              {f.accion === "ver-segundo" && onAccion ? <Enlace texto="Ver el segundo 00:21" onPress={() => onAccion("ver-segundo")} pequeno /> : null}
             </View>
-          ) : null}
-        </View>
-      ))}
+          </Tarjeta>
+        ))}
+      {n > 0 ? (
+        <Grupo>
+          <Pressable onPress={() => setVer((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: ver }} accessibilityLabel={`${n} ${n === 1 ? "cosa cumple" : "cosas cumplen"}`}>
+            <Fila titulo={`${n} ${n === 1 ? "cosa cumple" : "cosas cumplen"}`} derecha={<Icono nombre={ver ? "arriba" : "abajo"} tamano={20} color={tema.textoTerciario} />} />
+          </Pressable>
+          {ver ? cumplen.map((f) => <Fila key={f.id} titulo={punto(f).cumple} izquierda={<Icono nombre="check" tamano={20} color={tema.textoSecundario} />} />) : null}
+        </Grupo>
+      ) : null}
     </View>
   );
 }
 
+// ---------------------------------------------------------------- Revisión del asistente
+
+/** Bloque Menta del asistente: qué está haciendo o qué encontró. */
+export function BloqueRevision({ titulo, detalle, avance }: { titulo: string; detalle: string; avance?: number }) {
+  return (
+    <Bloque tono="menta" style={{ gap: 0 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 }}>
+        <LogoAsistente tamano={32} />
+        <Texto nivel="pieFuerte" tono="verde">
+          Asistente · Inteligencia artificial
+        </Texto>
+      </View>
+      <Texto nivel="h1" tono="verde" style={{ fontSize: 28, lineHeight: 33 }} accessibilityLiveRegion="polite">
+        {titulo}
+      </Texto>
+      <Texto nivel="pieFuerte" tono="verde">
+        {detalle}
+      </Texto>
+      {avance !== undefined ? (
+        <View style={estilos.riel} accessible accessibilityRole="progressbar" accessibilityLabel={titulo} accessibilityValue={{ min: 0, max: 100, now: avance }}>
+          <View style={{ width: `${avance}%`, height: 8, borderRadius: 4, backgroundColor: color.estructura }} />
+        </View>
+      ) : null}
+    </Bloque>
+  );
+}
+
 const estilos = StyleSheet.create({
-  reglas: { ...esquina.m, backgroundColor: claro.superficie, padding: espacio[4], gap: espacio[3] },
-  compacta: {
-    flexDirection: "row",
-    gap: espacio[2],
-    backgroundColor: claro.superficie,
-    paddingHorizontal: margen,
-    paddingVertical: espacio[2],
-    borderBottomWidth: 1,
-    borderBottomColor: claro.linea,
-  },
-  franja: { flexDirection: "row", gap: espacio[2], borderTopWidth: 1, borderTopColor: claro.linea, paddingTop: espacio[3] },
-  miniatura: { ...esquina.s, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  duracion: { position: "absolute", left: 4, bottom: 4, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 4, paddingHorizontal: 4 },
-  sobreimpresion: { position: "absolute", left: 0, right: 0, bottom: 0, padding: espacio[2], backgroundColor: "rgba(0,0,0,0.6)", gap: 2 },
-  etiqueta: { ...esquina.s, borderWidth: 1, flexDirection: "row", alignItems: "center", gap: espacio[1], paddingHorizontal: espacio[2], paddingVertical: 2, alignSelf: "flex-start" },
-  metricas: { flexDirection: "row", gap: espacio[3] },
-  tarjeta: { ...esquina.m, borderWidth: 1, borderColor: claro.linea, padding: espacio[3], gap: espacio[3] },
-  motivo: { ...esquina.s, backgroundColor: claro.superficie, padding: espacio[3], gap: espacio[1] },
-  chequeo: { paddingVertical: espacio[3], gap: espacio[2] },
-  estadoChequeo: { ...esquina.s, paddingHorizontal: espacio[2], paddingVertical: 2 },
+  miniatura: { overflow: "hidden", backgroundColor: color.estructura },
+  riel: { marginTop: 14, height: 8, borderRadius: 4, backgroundColor: color.energiaHundida },
+  centrado: { alignItems: "center", justifyContent: "center" },
+  duracion: { position: "absolute", backgroundColor: color.estructura, paddingHorizontal: 8, paddingVertical: 2 },
+  sobreimpresion: { position: "absolute", left: 0, right: 0, bottom: 0, paddingVertical: 9, paddingHorizontal: 12, backgroundColor: color.estructura },
 });

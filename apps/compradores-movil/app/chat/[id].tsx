@@ -1,2 +1,5 @@
 /** C25 · Conversación */
-export { default } from "@/pantallas/f3/C25Conversacion";
+import { conSesion } from "@/pantallas/cuenta/piezas";
+import Contenido from "@/pantallas/f3/C25Conversacion";
+
+export default conSesion(Contenido, "Ingresa para ver tus mensajes.");

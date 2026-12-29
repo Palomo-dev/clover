@@ -1,73 +1,27 @@
 /**
- * Transparencia del sorteo en el repositorio de API: mientras el módulo `transparencia` del backend no esté en el
- * contrato, todo se delega al respaldo y queda en `faltantes`; el mapeo tolerante lee las formas del backend
+ * Transparencia del sorteo en el repositorio de API: rutas del contrato y mapeo tolerante de las formas del backend
  * (`backend/app/modulos/transparencia/`: `rutas.py`, `sellado.estado_sello`, `verificador._respuesta`,
  * `publico.pagina_sorteo` y `publico.prueba_sorteo`).
  */
 import { describe, expect, it } from 'vitest';
-import { crearRepositorioEjemplo } from '../ejemplo/repositorio';
-import { RIFA_TRACER_ID } from '../ejemplo/transparencia';
 import { verificarPruebaInclusion } from '../logica/transparencia';
 import { construirArbolMerkle } from '../logica/transparencia';
 import { sha256Hex } from '../logica/hash';
-import { crearRepositorioApi, RUTAS_TRANSPARENCIA, rutaLista } from './index';
+import { RUTAS_TRANSPARENCIA, rutaLista } from './index';
+import { errorDe, repoDePrueba } from './prueba-servidor';
 import { comprobacionDe, estadoSelloDe, paginaPublicaDe, selloDe, sorteoDe, verificacionSelloDe } from './mapeo-transparencia';
 
-const METODOS = [
-  'selloBoleto',
-  'comprobarSello',
-  'verificarBoletoPdf',
-  'reportarArchivo',
-  'sorteo',
-  'suscribirSorteo',
-  'paginaPublicaSorteo',
-  'recordarSorteo',
-] as const;
-
-function repoSinRed(conRespaldo = true) {
-  const llamadas: string[] = [];
-  const repo = crearRepositorioApi({
-    baseUrl: 'http://127.0.0.1:8000',
-    fetch: (async (url: string) => {
-      llamadas.push(String(url));
-      throw new Error('sin red en esta prueba');
-    }) as unknown as typeof fetch,
-    ...(conRespaldo ? { respaldo: crearRepositorioEjemplo({ ahora: () => new Date('2026-12-01T10:05:00-05:00') }) } : {}),
-    EventSource: null,
-  });
-  return { repo, llamadas };
-}
-
-describe('API · transparencia todavía sin contrato', () => {
-  it('las rutas no están en «listo»: los ocho métodos quedan en faltantes', () => {
-    for (const ruta of Object.values(RUTAS_TRANSPARENCIA)) expect(rutaLista(ruta)).toBe(false);
-    const { repo } = repoSinRed();
-    expect(repo.faltantes).toEqual(expect.arrayContaining([...METODOS]));
+describe('API · transparencia', () => {
+  it('las rutas están en «listo»; solo el aviso de un país no tiene ruta', () => {
+    for (const ruta of Object.values(RUTAS_TRANSPARENCIA)) expect(rutaLista(ruta), ruta).toBe(true);
+    expect(repoDePrueba().repo.faltantes).toEqual([]);
   });
 
-  it('delega al respaldo sin llamar a la red', async () => {
-    const { repo, llamadas } = repoSinRed();
-    expect((await repo.selloBoleto('b-0427')).estado).toBe('sellado');
-    expect(await repo.comprobarSello('CLV-0427-7KQ2')).toMatchObject({ encontrado: true, resultado: 'valido_sellado' });
-    expect(await repo.verificarBoletoPdf('boleto-0472.pdf')).toMatchObject({ resultado: 'no_coincide' });
-    expect((await repo.sorteo(RIFA_TRACER_ID, { simular: 'resultado' })).resultado?.numero).toBe('31508');
-    expect((await repo.paginaPublicaSorteo(RIFA_TRACER_ID)).enlace).toBe('https://sorteos.clover.co/RF-00231');
-    expect(await repo.recordarSorteo(RIFA_TRACER_ID, true)).toEqual({ activo: true, minutosAntes: 15 });
-    const vistos: string[] = [];
-    const cancelar = repo.suscribirSorteo(RIFA_TRACER_ID, (s) => vistos.push(s.momento));
-    await new Promise((r) => setTimeout(r, 10));
-    cancelar();
-    expect(vistos).toEqual(['antes']);
-    expect(llamadas).toHaveLength(0);
-  });
-
-  it('sin respaldo: no_implementado', async () => {
-    const { repo } = repoSinRed(false);
-    await expect(repo.selloBoleto('b-0427')).rejects.toMatchObject({ codigo: 'no_implementado' });
-    const errores: unknown[] = [];
-    repo.suscribirSorteo('RF-00231', () => undefined, (e) => errores.push(e));
-    await new Promise((r) => setTimeout(r, 5));
-    expect(errores).toHaveLength(1);
+  it('el sello pide sesión y sale de su ruta', async () => {
+    const { repo, llamadas } = repoDePrueba({ 'GET /boletos/B-1/sello': { cuerpo: { numero: 15, codigo: 'ENSAYO-CLV-0015-4A3V', sello: estadoSello } } });
+    expect(await repo.selloBoleto('B-1')).toMatchObject({ estado: 'sellado', numero: '0015', codigo: 'CLV-0015-4A3V' });
+    expect(llamadas.map((l) => l.ruta)).toEqual(['/boletos/B-1/sello']);
+    expect((await errorDe(repoDePrueba({}, { sinSesion: true }).repo.selloBoleto('B-1'))).codigo).toBe('sin_sesion');
   });
 });
 
@@ -200,6 +154,21 @@ describe('mapeo · verificador (GET /verificador/{codigo}/sello, POST /verificad
 });
 
 describe('mapeo · sorteo (GET /rifas/{codigo}/sorteo-en-vivo y /prueba-sorteo)', () => {
+  it('en una rifa de 1.000 el número ganador se escribe como el boleto, para que quien ganó se entere', () => {
+    const s = sorteoDe({
+      rifa: { codigo: 'RF-1', nombre: 'Moto', boletos: 1000 },
+      tipo_sorteo: 'gna',
+      regla: { cifras: 3 },
+      tus_boletos: ['427'],
+      sorteo: { intento: 1, momento: 'resultado', estado: 'ganador' },
+      resultado: { numero_aleatorio: '98765432427', ultimas_cifras: '427', cifras: 3, numero_ganador: '427', vendido: true },
+      intentos: [{ intento: 1, estado: 'ganador', numero_ganador: '427' }],
+    });
+    expect(s.resultado?.numero).toBe('0427');
+    expect(s.tusBoletos).toContain(s.resultado?.numero);
+    expect(s.intentos[0]?.numero).toBe('0427');
+  });
+
   const rifa = {
     codigo: 'RF-00231',
     nombre: 'Yamaha Tracer 9 GT 2027',
@@ -285,8 +254,11 @@ describe('mapeo · sorteo (GET /rifas/{codigo}/sorteo-en-vivo y /prueba-sorteo)'
     const s = sorteoDe(base, prueba);
     expect(s).toMatchObject({ momento: 'resultado', resultado: { numero: '31508', vendido: true, ganador: { titular: 'Ana P.' } }, ensayo: true });
     expect(s.numeroAleatorio).toMatchObject({ ultimasCifras: '31508', solicitadoEn: '2027-02-05T20:00:00-05:00', fuente: { servicio: 'Chainlink VRF' } });
-    expect(s.detallesTecnicos).toMatchObject({ bloque: '[n.º de bloque]', confirmacionesPedidas: '[n]' });
-    expect(s.pasos[1]?.en).toBe('2027-02-05T20:00:00-05:00');
+    expect(s.detallesTecnicos).toMatchObject({ bloque: 'No disponible', confirmacionesPedidas: 'No disponible', red: 'No disponible' });
+    expect(s.pasos).toMatchObject([
+      { estado: 'hecho', en: '2027-02-04T20:00:00-05:00' },
+      { estado: 'hecho', en: '2027-02-05T20:00:00-05:00' },
+    ]);
     const caida = sorteoDe({ ...base, sorteo: { momento: 'en_vivo', estado: 'solicitado' }, resultado: null, transmision: { estado: 'en_vivo', reconectando: true, senal: 'alterna' } });
     expect(caida.transmision).toMatchObject({ estado: 'reconectando', senal: 'alterna', corte: { titulo: 'La transmisión se cortó un momento' } });
   });

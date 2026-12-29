@@ -1,11 +1,22 @@
 "use client";
 import type { ComponentPropsWithRef } from "react";
 import { cx } from "../utilidades/cx";
+import { Icono } from "../base/Icono";
+import { claseNumero } from "./claseNumero";
 
-export type EstadoNumero = "libre" | "reservado" | "vendido" | "seleccionado" | "mio" | "ganador";
+/** Los siete estados. «libre» es el Disponible de `estadosNumero`; «mio» y «tuyo» son el mismo. */
+export type EstadoNumero =
+  | "libre"
+  | "seleccionado"
+  | "reservado"
+  | "vendido"
+  | "mio"
+  | "tuyo"
+  | "no-vendido"
+  | "ganador";
 
 export interface NumeroProps extends Omit<ComponentPropsWithRef<"button">, "children" | "disabled"> {
-  /** Número de cuatro cifras: «0427». */
+  /** Número completo, con sus ceros: «0427», «04270». Nunca abreviado. */
   numero: string;
   estado?: EstadoNumero;
   /** Se llama al tocar un número libre o seleccionado. */
@@ -16,10 +27,12 @@ export interface NumeroProps extends Omit<ComponentPropsWithRef<"button">, "chil
 
 const textoEstado: Record<EstadoNumero, string | null> = {
   libre: null,
+  seleccionado: null,
   reservado: "reservado",
   vendido: "vendido",
-  seleccionado: null,
   mio: "tu boleto",
+  tuyo: "tu boleto",
+  "no-vendido": "no vendido",
   ganador: "ganador",
 };
 
@@ -27,17 +40,23 @@ const textoEstado: Record<EstadoNumero, string | null> = {
 export const numeroElegible = (estado: EstadoNumero): boolean => estado === "libre" || estado === "seleccionado";
 
 /**
- * Celda de número de 48 px con esquina ganadora (cl-numero). Los estados se distinguen por forma,
- * no solo por color: reservado con borde discontinuo, vendido tachado.
+ * Celda de número de 48 px con Esquina Ganadora (cl-numero). Los estados se distinguen también por forma,
+ * no solo por color: reservado con reloj, vendido tachado, no vendido con borde discontinuo y ganador con anillo.
  */
 export function Numero({ numero, estado = "libre", alAlternar, estatico, className, onClick, ...resto }: NumeroProps) {
-  const clase = cx("cl-numero", estado !== "libre" && `is-${estado}`, className);
+  const clase = cx("cl-numero", claseNumero(estado), className);
   const sufijo = textoEstado[estado];
   const etiqueta = sufijo ? `${numero}, ${sufijo}` : undefined;
+  const contenido = (
+    <>
+      {numero}
+      {estado === "reservado" && <Icono nombre="reloj" tamano={16} className="cl-numero__reloj" />}
+    </>
+  );
   if (estatico) {
     return (
       <span className={clase} aria-label={etiqueta} role={etiqueta ? "img" : undefined} style={resto.style} id={resto.id}>
-        {numero}
+        {contenido}
       </span>
     );
   }
@@ -55,7 +74,7 @@ export function Numero({ numero, estado = "libre", alAlternar, estatico, classNa
       }}
       {...resto}
     >
-      {numero}
+      {contenido}
     </button>
   );
 }

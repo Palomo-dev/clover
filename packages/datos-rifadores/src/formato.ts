@@ -2,7 +2,7 @@
  * Formatos de Clover: pesos con punto de miles (`$ 80.000`), fechas `DD/MM/AAAA`,
  * horas `HH:MM`, boletos `N.º 0427`, porcentajes `2,9 %`. Nunca se abrevia.
  */
-import type { FechaISO, InstanteISO, Pesos } from './tipos';
+import type { Extracto, FechaISO, InstanteISO, Pesos } from './tipos';
 
 /** Signo menos tipográfico, el que usan los diseños en los descuentos. */
 export const MENOS = '−';
@@ -15,12 +15,12 @@ export function agruparMiles(n: number): string {
 
 /**
  * `$ 80.000`. Con `signo: true` los negativos llevan `− $ 2.320.000`
- * y los positivos `+ $ 1.120.000`.
+ * y los positivos `+ $ 1.120.000`. Los espacios no se parten: el signo y la cifra van siempre en el mismo renglón.
  */
 export function formatearPesos(valor: Pesos, opciones: { signo?: boolean } = {}): string {
-  const texto = `$ ${agruparMiles(valor)}`;
-  if (valor < 0) return `${MENOS} ${texto}`;
-  if (opciones.signo && valor > 0) return `+ ${texto}`;
+  const texto = `$\u00a0${agruparMiles(valor)}`;
+  if (valor < 0) return `${MENOS}\u00a0${texto}`;
+  if (opciones.signo && valor > 0) return `+\u00a0${texto}`;
   return texto;
 }
 
@@ -120,4 +120,15 @@ export function diasEntre(a: FechaISO, b: FechaISO): number {
   const [a1, m1, d1] = partesFecha(a);
   const [a2, m2, d2] = partesFecha(b);
   return Math.round((Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1)) / 86_400_000);
+}
+
+/** Las cuatro cifras del extracto, con los nombres del PDF y del Excel. */
+export function resumenExtracto(filas: Extracto['porRifa']): Extracto['resumen'] {
+  const suma = (k: 'vendido' | 'transferido' | 'guardadas' | 'teQueda') => filas.reduce((s, f) => s + f[k], 0);
+  return [
+    { clave: 'vendido', texto: 'Vendido', valor: suma('vendido') },
+    { clave: 'transferido', texto: 'Te transferimos', valor: suma('transferido') },
+    { clave: 'guardadas', texto: 'Ventas guardadas', valor: suma('guardadas') },
+    { clave: 'te_queda', texto: 'Te queda después de comisión y pasarela', valor: suma('teQueda') },
+  ];
 }

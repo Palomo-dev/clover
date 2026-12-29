@@ -1,17 +1,24 @@
 import { render, screen } from "@testing-library/react-native";
+import { color } from "@clover/tokens";
 import { SelloGarantias } from "./SelloGarantias";
-import { esMono } from "../utiles-prueba";
+import { esMono, estilo } from "../utiles-prueba";
 
 describe("SelloGarantias", () => {
-  it("compacto: «Garantías 5/5» con la cuenta en mono", async () => {
-    await render(<SelloGarantias />);
-    expect(screen.getByLabelText("Garantías 5 de 5")).toBeTruthy();
-    expect(esMono(screen.getByText("5/5"))).toBe(true);
+  it("sin nivel dice lo que menos promete y nunca muestra la autorización", async () => {
+    await render(<SelloGarantias resolucion="Res. 1234 de 2026" />);
+    expect(screen.getByLabelText("Verificada por Clover")).toBeTruthy();
+    expect(screen.queryByText(/Res\. 1234/)).toBeNull();
   });
 
-  it("con resolución: «Autorizada · Res. 0000 de 2026» sin abreviar", async () => {
-    await render(<SelloGarantias resolucion="Res. 0000 de 2026" />);
-    expect(screen.getByLabelText("Autorizada, Res. 0000 de 2026")).toBeTruthy();
-    expect(esMono(screen.getByText("Res. 0000 de 2026"))).toBe(true);
+  it("es una cápsula Menta con texto Pino", async () => {
+    await render(<SelloGarantias testID="s" />);
+    expect(estilo(screen.getByTestId("s")).backgroundColor).toBe(color.energia);
+    expect(estilo(screen.getByText("Verificada por Clover")).color).toBe(color.sobreEnergia);
+  });
+
+  it("con las cinco: el número de la autorización completo", async () => {
+    await render(<SelloGarantias nivel="cinco" resolucion="Res. 1234 de 2026" />);
+    expect(screen.getByLabelText("5 garantías, Res. 1234 de 2026")).toBeTruthy();
+    expect(esMono(screen.getByText(/· Res\. 1234 de 2026$/))).toBe(true);
   });
 });

@@ -18,6 +18,12 @@ from app.modulos.acceso.notificador_correo import (
 from tests.piloto.conftest import LLAVE, FalsoResend, config_real
 
 
+@pytest.fixture(autouse=True)
+def _sin_bloqueos(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Estas pruebas no usan base: si otra ya cargó la app, los rebotes de `avisos` quedan registrados."""
+    monkeypatch.setattr(nc, "_bloqueos", [])
+
+
 def _cliente(falso: FalsoResend, esperas: list[float] | None = None, intentos: int = 3) -> ClienteResend:
     return ClienteResend(
         LLAVE, transporte=falso, esperar=(esperas if esperas is not None else []).append, intentos=intentos
@@ -111,4 +117,4 @@ def test_sin_llave_el_notificador_no_arranca(monkeypatch) -> None:  # type: igno
     assert e.value.codigo == "NOTIFICADOR_NO_CONFIGURADO"
     with pytest.raises(ErrorEnvio):
         ClienteResend("")
-    assert nc.ConfigCorreo(notificador="correo").faltantes() == ["CLOVER_RESEND_API_KEY", "CLOVER_CORREO_REMITENTE"]
+    assert nc.ConfigCorreo(notificador="correo").faltantes() == ["CLOVER_SES_REGION", "CLOVER_CORREO_REMITENTE"]

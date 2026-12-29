@@ -5,9 +5,9 @@
  * ubicación y la pide; con ella propone el municipio («Estás en Medellín, Antioquia») y deja cambiarlo
  * («No es mi municipio» → buscador). Sin permiso o sin resultado, el buscador de municipios.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { textoMunicipio, type Municipio } from '@clover/datos-compradores';
-import { Icono } from '@/locales';
+import { Icono } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
 import { BuscadorMunicipios } from './campos';
 import { pedirUbicacion, permisoUbicacion } from './ubicacion';
@@ -18,7 +18,7 @@ type Estado = 'revisando' | 'explicar' | 'ubicando' | 'propuesto' | 'buscador';
 // El municipio es el de residencia (plan Coljuegos A-05); «La norma pide saber desde qué municipio compras.»
 // queda para la ubicación de cada compra (C6).
 const TEXTOS = {
-  titulo: 'Dónde vives',
+  titulo: 'Municipio de residencia',
   explicacion: 'La norma pide tu municipio de residencia. Podemos proponerlo con tu ubicación.',
   usar: 'Usar mi ubicación',
   buscar: 'Prefiero buscarlo',
@@ -34,15 +34,12 @@ export function SeccionMunicipio({
   alCambiar,
   error,
   deshabilitado,
-  children,
 }: {
   id: string;
   valor: Municipio | undefined;
   alCambiar: (m: Municipio | undefined) => void;
   error?: string;
   deshabilitado?: boolean;
-  /** Lo que va después del municipio en la misma sección (la dirección de residencia). */
-  children?: ReactNode;
 }) {
   const repo = useRepositorio();
   const [estado, setEstado] = useState<Estado>(valor ? 'propuesto' : 'revisando');
@@ -103,68 +100,63 @@ export function SeccionMunicipio({
   };
 
   return (
-    <section className="cw-reg-grupo" aria-labelledby={`${id}-titulo`}>
-      <h3 className="cl-h3 cw-reg-titulo" id={`${id}-titulo`} tabIndex={-1}>
+    <div className="cl-campo cw-reg-municipio" role="group" aria-labelledby={`${id}-titulo`}>
+      <p className={estado === 'buscador' ? 'cl-oculto' : 'cl-campo__etiqueta'} id={`${id}-titulo`} tabIndex={-1}>
         {TEXTOS.titulo}
-      </h3>
-      <p className="cl-cuerpo cl-texto-2 cw-f1-m4">{TEXTOS.explicacion}</p>
+      </p>
 
-      <p className="cw-reg-ubicando cw-f1-m16" role="status" hidden={estado !== 'ubicando'}>
-        <Icono nombre="ubicacion" />
+      <p className="cw-reg-municipio__caja" role="status" hidden={estado !== 'ubicando'}>
+        <Icono nombre="ubicacion" tamano={20} />
         {estado === 'ubicando' ? TEXTOS.ubicando : ''}
       </p>
 
       {estado === 'explicar' && (
-        <div className="cw-f1-fila cw-f1-envuelve cw-f1-m16" style={{ gap: 8 }}>
+        <>
           <button type="button" className="cl-btn cl-btn--secundario" disabled={deshabilitado} onClick={() => void ubicar()}>
-            <Icono nombre="ubicacion" />
+            <Icono nombre="ubicacion" tamano={20} />
             {TEXTOS.usar}
           </button>
-          <button type="button" className="cl-btn cl-btn--texto" disabled={deshabilitado} onClick={aBuscador}>
+          <button type="button" className="cl-enlace" disabled={deshabilitado} onClick={aBuscador}>
             {TEXTOS.buscar}
           </button>
-        </div>
+        </>
       )}
 
       {estado === 'propuesto' && valor && (
-        <div className="cw-reg-propuesto cw-f1-m16">
-          <Icono nombre="ubicacion" />
-          <p className="cl-cuerpo" role="status">
-            {porUbicacion ? 'Estás en ' : `${TEXTOS.elegido} `}
-            <b>{textoMunicipio(valor)}</b>
-            <span className="cl-oculto">, código DANE </span>
-            <span className="cl-dato cl-texto-2 cw-reg-dane">{valor.codigoDane}</span>
+        <>
+          <p className="cw-reg-municipio__caja" role="status">
+            <span>
+              {porUbicacion ? 'Estás en ' : `${TEXTOS.elegido} `}
+              <b>{textoMunicipio(valor)}</b>
+              <span className="cl-oculto">, código DANE {valor.codigoDane}</span>
+            </span>
           </p>
-          <button type="button" className="cl-btn cl-btn--texto cw-f1-btn-corto" disabled={deshabilitado} onClick={aBuscador}>
+          <button type="button" className="cl-enlace" disabled={deshabilitado} onClick={aBuscador}>
             No es mi municipio
           </button>
-        </div>
+        </>
       )}
 
       {estado === 'buscador' && (
-        <div className="cw-f1-m16 cw-f1-col">
-          {nota && <p className="cl-pie cl-texto-2 cw-reg-nota">{nota}</p>}
-          <div className={nota ? 'cw-f1-m12' : undefined}>
-            <BuscadorMunicipios
-              id={id}
-              etiqueta="Municipio de residencia"
-              valor={valor ?? null}
-              alCambiar={(m) => alCambiar(m ?? undefined)}
-              error={error}
-              deshabilitado={deshabilitado}
-              enfocar={enfocar}
-              ayuda={valor ? `Departamento: ${valor.departamento} · código DANE ${valor.codigoDane}` : undefined}
-            />
-          </div>
-        </div>
+        <BuscadorMunicipios
+          id={id}
+          etiqueta={TEXTOS.titulo}
+          valor={valor ?? null}
+          alCambiar={(m) => alCambiar(m ?? undefined)}
+          error={error}
+          deshabilitado={deshabilitado}
+          enfocar={enfocar}
+          ayuda={valor ? `Departamento: ${valor.departamento} · código DANE ${valor.codigoDane}` : undefined}
+        />
       )}
+      {nota && estado === 'buscador' && <p className="cl-campo__ayuda">{nota}</p>}
+      {(estado === 'explicar' || (estado === 'buscador' && !nota && !valor)) && <p className="cl-campo__ayuda">{TEXTOS.explicacion}</p>}
       {error && estado !== 'buscador' && (
-        <p className="cl-campo__error cw-f1-m8" id={`${id}-nota`}>
-          <Icono nombre="alerta" tam={16} />
+        <p className="cl-campo__error" id={`${id}-nota`}>
+          <Icono nombre="alerta" tamano={16} />
           {error}
         </p>
       )}
-      {children}
-    </section>
+    </div>
   );
 }

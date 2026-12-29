@@ -1,117 +1,383 @@
 /**
- * R28 · Respuestas automáticas. Interruptor por rifa, cuándo contesta, temas con ejemplo, lo que
- * nunca contesta y el registro (cada respuesta marcada «Respuesta automática · Inteligencia
- * artificial»). `obtenerAutomaticas` / `guardarAutomaticas`. `?variante=` cambios · primera-vez ·
- * desactivado · sin-temas · sin-rifas · registro-vacio · guardado · salir · reportar · cargando · error.
+ * R28 · Respuestas automáticas. Ajustes: en qué rifas, cuándo, qué puede contestar y qué nunca contesta. Registro:
+ * cada pregunta con lo que respondió el asistente. Con la API, los ejemplos de cada tema y el registro son los del servidor.
+ * `?segmento=registro`. `?variante=` cambios · primera-vez · desactivado · sin-temas · sin-rifas · registro-vacio ·
+ * guardado · salir · opciones · reportar · reportada · cargando · error.
  */
+import { TEXTO_NIVEL } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { formatearCantidad, formatearFecha, formatearHora, type ConfiguracionAutomatica, type RegistroAutomatico, type Rifa, type TemaAutomatico } from "@clover/datos-rifadores";
+import { View } from "react-native";
+import {
+  formatearCantidad,
+  formatearFecha,
+  formatearHora,
+  formatearPesos,
+  loteria,
+  MOTIVOS_REPORTE_AUTOMATICA,
+  sumarDias,
+  type ConfiguracionAutomatica,
+  type MotivoReporteAutomatica,
+  type RegistroAutomatico,
+  type Rifa,
+  type TemaAutomatico,
+} from "@clover/datos-rifadores";
+import { mensajeServidor } from "@/datos/errores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
-import { Boton, ErrorCarga, Etiqueta, Hoja, Icono, Interruptor, Pantalla, Separador, Seccion, Tarjeta, Texto, Vacio } from "@/locales";
-import { claro, color, esquina, espacio } from "@/tema";
-import { AvisoBreve, CampoTexto, Dialogo, ETIQUETA_AUTOMATICA, Enlace, Esqueleto, EtiquetaIA, FilaAccion, Radio, useAvisoBreve } from "@/flujos/f7/comun";
-import { NUNCA_CONTESTA, REGISTRO_F7, RESUMEN_REGISTRO, TEMAS_F7, type FilaRegistro, type TemaF7 } from "@/flujos/f7/guion";
+import { sinCorte, useAtras } from "@/flujos/f6/partes";
+import { Boton, BotonIcono, ErrorCarga, Etiqueta, Fila, Grupo, Hoja, InterruptorSolo, Lista, MiniaturaPremio, Pantalla, Seccion, Segmentado, Separador, Tarjeta, Texto, TituloGrande, Vacio } from "@/locales";
+import { espacio } from "@/tema";
+import { AvisoBreve, CampoTexto, Dialogo, FilaAccion, FilaMarca, FilasEsqueleto, LogoAsistente, NotaError, useAvisoBreve } from "@/flujos/f7/comun";
+import { REGISTRO_F7, RESUMEN_REGISTRO, TEMAS_F7, type FilaRegistro } from "@/flujos/f7/guion";
+import { sinMarcas } from "@/flujos/f7/ocultos";
+import { FilaMetricas } from "@/flujos/f7/video";
 
-/** Temas del diseño ↔ temas del paquete («ganador» se guarda como `premio`). */
-const A_REPO: Record<TemaF7, TemaAutomatico> = { fecha: "fecha", precio: "precio", ganador: "premio", autorizacion: "autorizacion", entrega: "entrega" };
 type Cuando = "10" | "instante";
+type Tema = Exclude<TemaAutomatico, "pago">;
+type Temas = Record<Tema, boolean>;
+
+const TEMAS: { id: Tema; titulo: string; ejemplo: (r: Rifa) => string }[] = [
+  {
+    id: "precio",
+    titulo: "Precio y cómo comprar",
+    ejemplo: (r) => `Cada boleto cuesta ${formatearPesos(r.precio)}. Quedan ${formatearCantidad(r.boletos - r.vendidos)} de ${formatearCantidad(r.boletos)}.`,
+  },
+  { id: "fecha", titulo: "Fecha y forma del sorteo", ejemplo: (r) => `Es el ${formatearFecha(r.fechaSorteo)} con la ${loteria(r.loteria).nombre}.` },
+  { id: "premio", titulo: "El premio", ejemplo: (r) => `El premio es ${r.titulo}, con factura.` },
+  { id: "entrega", titulo: "La entrega", ejemplo: () => TEMAS_F7.find((t) => t.id === "entrega")?.ejemplo ?? "" },
+  {
+    id: "autorizacion",
+    titulo: "Garantías de la rifa",
+    ejemplo: (r) =>
+      r.autorizacion
+        ? `Tiene las 5 garantías. La autorización es la ${r.autorizacion}.`
+        : "No tiene todavía autorización de operador. Clover verificó al rifador, revisó el premio y respalda la entrega.",
+  },
+  { id: "ganador", titulo: "Cómo se elige a quien gana", ejemplo: () => "" },
+];
+/** «Cómo se elige» solo sale si el servidor lo trae entre sus temas. */
+const temasDe = (c: ConfiguracionAutomatica | undefined) => TEMAS.filter((t) => (c?.temasDisponibles ? c.temasDisponibles.includes(t.id) : t.id !== "ganador"));
+const NUNCA = ["Pagos por fuera de Clover", "Promesas de ganar", "Datos personales", "Quejas y devoluciones", "Cuándo tendrá autorización la rifa"];
+const MOTIVOS = Object.entries(MOTIVOS_REPORTE_AUTOMATICA) as [MotivoReporteAutomatica, string][];
+
+const deRepo = (c: ConfiguracionAutomatica): Temas => ({ precio: c.temas.precio, fecha: c.temas.fecha, premio: c.temas.premio, entrega: c.temas.entrega, autorizacion: c.temas.autorizacion, ganador: !!c.temas.ganador });
+const abrirConversacion = (conversacion: string) => router.push({ pathname: "/mensajes/[conversacion]", params: { conversacion } });
+const irse = () => (router.canGoBack() ? router.back() : router.replace("/mensajes"));
+
+interface RifaConfig {
+  rifa: Rifa;
+  config: ConfiguracionAutomatica;
+}
 
 export default function RespuestasAutomaticas() {
   const { variante = "" } = useLocalSearchParams<{ variante?: string }>();
   const carga = useCarga(async (r) => {
-    const rifas = await r.listarRifas();
-    const rifa = rifas.find((x) => x.estado === "En venta");
-    return { rifa, config: rifa ? await r.obtenerAutomaticas(rifa.id) : null };
+    const enVenta = (await r.listarRifas()).filter((x) => x.estado === "En venta");
+    return Promise.all(
+      enVenta.map(async (rifa): Promise<RifaConfig> => {
+        const config = await r.obtenerAutomaticas(rifa.id);
+        // Una configuración de otra rifa sirve de punto de partida, pero apagada.
+        return { rifa, config: config.rifaId === rifa.id ? config : { ...config, rifaId: rifa.id, activa: false } };
+      }),
+    );
   });
-  const cabecera = { titulo: "Respuestas automáticas" };
+  const titulo = <TituloGrande>Respuestas automáticas</TituloGrande>;
   if (variante === "error" || carga.estado === "error") {
     return (
-      <Pantalla cabecera={cabecera}>
-        <ErrorCarga mensaje="No pudimos cargar tus respuestas automáticas." onReintentar={carga.reintentar} />
+      <Pantalla cabecera={{}}>
+        {titulo}
+        <ErrorCarga titulo="No pudimos cargar tus respuestas" mensaje="Siguen funcionando como las dejaste. Revisa tu conexión y vuelve a intentar." onReintentar={carga.reintentar} />
       </Pantalla>
     );
   }
   if (variante === "cargando" || carga.estado === "cargando") {
     return (
-      <Pantalla cabecera={cabecera}>
-        {[72, 120, 240, 160].map((a, i) => (
-          <Esqueleto key={i} alto={a} />
-        ))}
+      <Pantalla cabecera={{}}>
+        {titulo}
+        <FilasEsqueleto bloque={132} filas={5} etiqueta="Cargando tus respuestas automáticas" />
       </Pantalla>
     );
   }
-  const { rifa, config } = carga.datos;
-  if (variante === "sin-rifas" || !rifa || !config) {
+  if (variante === "sin-rifas" || carga.datos.length === 0) {
     return (
-      <Pantalla cabecera={cabecera}>
+      <Pantalla cabecera={{}}>
+        {titulo}
         <Vacio
           icono="automatica"
-          titulo="Las respuestas automáticas funcionan con rifas en venta"
-          texto="Ahora no tienes ninguna. Cuando una rifa esté en venta, podrás activarlas aquí."
-          accion={<Boton texto="Ir a Mis rifas" variante="secundario" onPress={() => router.push("/mis-rifas")} />}
+          titulo="Todavía no hay nada que contestar"
+          texto="Cuando tengas una rifa en venta, el asistente puede contestar las preguntas repetidas."
+          accion={<Boton texto="Ver mis rifas" onPress={() => router.push("/mis-rifas")} bloque />}
         />
       </Pantalla>
     );
   }
-  return <Formulario rifa={rifa} config={config} variante={variante} />;
+  return <Formulario rifas={carga.datos} variante={variante} />;
 }
 
-function Formulario({ rifa, config, variante }: { rifa: Rifa; config: ConfiguracionAutomatica; variante: string }) {
+function Formulario({ rifas, variante }: { rifas: RifaConfig[]; variante: string }) {
+  const { segmento } = useLocalSearchParams<{ segmento?: string }>();
   const repo = useRepositorio();
-  const deRepo = (c: ConfiguracionAutomatica) => Object.fromEntries(TEMAS_F7.map((t) => [t.id, Boolean(c.temas[A_REPO[t.id]])])) as Record<TemaF7, boolean>;
-  const baseActiva = variante === "primera-vez" || variante === "desactivado" ? false : config.activa;
-  const [base, setBase] = useState(() => ({ activa: baseActiva, cuando: "10" as Cuando, temas: deRepo(config) }));
-  const [activa, setActiva] = useState(variante === "primera-vez" ? true : baseActiva);
-  const [cuando, setCuando] = useState<Cuando>("10");
-  const [temas, setTemas] = useState<Record<TemaF7, boolean>>(() => {
-    const t = deRepo(config);
-    if (variante === "sin-temas") return Object.fromEntries(TEMAS_F7.map((x) => [x.id, false])) as Record<TemaF7, boolean>;
-    if (variante === "cambios") return { ...t, entrega: true };
-    return t;
+  const enRegistro = segmento === "registro" || ["registro-vacio", "opciones", "reportar", "reportada"].includes(variante);
+  const [vista, setVista] = useState<"ajustes" | "registro">(enRegistro ? "registro" : "ajustes");
+  const [base, setBase] = useState(() => {
+    const apagadas = variante === "primera-vez" || variante === "desactivado";
+    const principal = rifas.find((r) => r.config.activa) ?? rifas[0];
+    return {
+      activas: apagadas ? [] : rifas.filter((r) => r.config.activa).map((r) => r.rifa.id),
+      cuando: (principal?.config.modo === "al_instante" ? "instante" : "10") as Cuando,
+      temas: principal ? deRepo(principal.config) : ({} as Temas),
+    };
   });
-  const [registro, setRegistro] = useState<FilaRegistro[]>(variante === "registro-vacio" ? [] : REGISTRO_F7);
-  const [verMas, setVerMas] = useState(false);
+  const [activas, setActivas] = useState<readonly string[]>(variante === "primera-vez" ? rifas.slice(0, 1).map((r) => r.rifa.id) : base.activas);
+  const [cuando, setCuando] = useState<Cuando>(variante === "cambios" || variante === "salir" ? "instante" : base.cuando);
+  const [temas, setTemas] = useState<Temas>(() => {
+    if (variante === "sin-temas") return { precio: false, fecha: false, premio: false, entrega: false, autorizacion: false, ganador: false };
+    return variante === "cambios" ? { ...base.temas, entrega: true } : base.temas;
+  });
   const [activar, setActivar] = useState(variante === "primera-vez");
   const [salir, setSalir] = useState(variante === "salir");
-  const [reportar, setReportar] = useState<FilaRegistro | null>(null);
-  const [motivo, setMotivo] = useState<null | "reportar" | string>(variante === "reportar" ? "reportar" : null);
-  const [detalles, setDetalles] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const [fallo, setFallo] = useState<string | null>(null);
   const toast = useAvisoBreve();
 
   useEffect(() => {
-    if (variante === "guardado") toast.mostrar("Guardamos tus respuestas automáticas.");
+    if (variante === "guardado") toast.mostrar("Guardamos los cambios.");
+    // Solo al entrar con la variante.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variante]);
 
-  const quedan = rifa.boletos - rifa.vendidos;
-  const ejemplo = (t: (typeof TEMAS_F7)[number]) =>
-    t.id === "precio" ? `Cada boleto cuesta $ ${formatearCantidad(rifa.precio)}. Quedan ${formatearCantidad(quedan)} de ${formatearCantidad(rifa.boletos)}.` : t.ejemplo;
-  const ninguno = activa && !Object.values(temas).some(Boolean);
-  const cambios =
-    activa !== base.activa || cuando !== base.cuando || TEMAS_F7.some((t) => temas[t.id] !== base.temas[t.id]);
-  const puedeGuardar = cambios && !ninguno;
+  const disponibles = temasDe(rifas[0]?.config);
+  const elegidos = disponibles.filter((t) => temas[t.id]);
+  const ninguno = activas.length > 0 && elegidos.length === 0;
+  const rifasCambiaron = rifas.some((r) => activas.includes(r.rifa.id) !== base.activas.includes(r.rifa.id));
+  const cambios = rifasCambiaron || cuando !== base.cuando || disponibles.some((t) => temas[t.id] !== base.temas[t.id]);
+  const primeraVez = base.activas.length === 0 && activas.length > 0;
+  const muestra = rifas.find((r) => activas.includes(r.rifa.id)) ?? rifas[0];
+  /** Con la API, lo que de verdad contestaría. */
+  const dice = (t: (typeof TEMAS)[number]) => {
+    const frase = !muestra ? "" : repo.origen === "api" ? muestra.config.ejemplos?.[t.id] : t.ejemplo(muestra.rifa);
+    return frase ? `«${sinCorte(frase)}»` : undefined;
+  };
 
-  const guardar = async () => {
+  const guardar = async (alTerminar?: () => void) => {
     setActivar(false);
+    setSalir(false);
     setGuardando(true);
+    setFallo(null);
     try {
-      const temasRepo = { ...config.temas };
-      for (const t of TEMAS_F7) temasRepo[A_REPO[t.id]] = temas[t.id];
-      await repo.guardarAutomaticas({ rifaId: rifa.id, activa, temas: temasRepo });
-      setBase({ activa, cuando, temas });
-      toast.mostrar("Guardamos tus respuestas automáticas.");
+      // Las que siguen apagadas no se tocan. De las demás, primero las que se apagan: la última queda encendida.
+      const tocadas = rifas.filter(({ rifa: { id } }) => !activas.length || activas.includes(id) || base.activas.includes(id));
+      const orden = tocadas.sort((a, b) => Number(activas.includes(a.rifa.id)) - Number(activas.includes(b.rifa.id)));
+      for (const { rifa, config } of orden) {
+        await repo.guardarAutomaticas({ rifaId: rifa.id, activa: activas.includes(rifa.id), modo: cuando === "instante" ? "al_instante" : "espera", temas: { ...config.temas, ...temas } });
+      }
+      setBase({ activas: [...activas], cuando, temas });
+      if (alTerminar) alTerminar();
+      else toast.mostrar("Guardamos los cambios.");
+    } catch (e) {
+      setFallo(mensajeServidor(e) ?? "No pudimos guardar. Tus respuestas siguen como estaban.");
     } finally {
       setGuardando(false);
     }
   };
-  const alGuardar = () => (activa && !base.activa ? setActivar(true) : void guardar());
-  const volver = () => (cambios ? setSalir(true) : router.canGoBack() ? router.back() : router.replace("/mensajes"));
+  const volver = () => (cambios ? setSalir(true) : irse());
+  useAtras(cambios, () => setSalir(true));
 
-  const masRegistro = async () => {
-    setVerMas(true);
+  const ajustes = (
+    <>
+      <Seccion titulo="En qué rifas">
+        <Grupo>
+          {rifas.map(({ rifa }) => (
+            <Fila
+              key={rifa.id}
+              izquierda={<MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" lado={44} />}
+              titulo={rifa.titulo}
+              detalle={rifa.autorizacion ? `${TEXTO_NIVEL.cinco} · ${rifa.autorizacion}` : TEXTO_NIVEL.verificada}
+              derecha={
+                <InterruptorSolo
+                  activo={activas.includes(rifa.id)}
+                  etiqueta={`Respuestas automáticas en ${rifa.titulo}`}
+                  onCambiar={(v) => setActivas((a) => (v ? [...a, rifa.id] : a.filter((id) => id !== rifa.id)))}
+                />
+              }
+            />
+          ))}
+        </Grupo>
+      </Seccion>
+
+      <Seccion titulo="Cuándo contesta">
+        <View accessibilityRole="radiogroup" accessibilityLabel="Cuándo contesta">
+          <Grupo>
+            <FilaMarca tipo="radio" marcada={cuando === "10"} titulo="A los 10 minutos" detalle="Si contestas tú antes, el asistente no responde" onPress={() => setCuando("10")} />
+            <FilaMarca tipo="radio" marcada={cuando === "instante"} titulo="Al instante" detalle="Contesta apenas preguntan" onPress={() => setCuando("instante")} />
+          </Grupo>
+        </View>
+      </Seccion>
+
+      <Seccion titulo="Qué puede contestar">
+        {ninguno ? <NotaError>Elige al menos un tema.</NotaError> : null}
+        <Grupo>
+          {disponibles.map((t) => (
+            <FilaMarca key={t.id} tipo="casilla" marcada={temas[t.id]} titulo={t.titulo} detalle={dice(t)} onPress={() => setTemas((x) => ({ ...x, [t.id]: !x[t.id] }))} />
+          ))}
+        </Grupo>
+        <Texto nivel="pie" tono="secundario">
+          Usa solo los datos de la rifa. Si no los tiene, te pasa la pregunta.
+        </Texto>
+      </Seccion>
+
+      <Seccion titulo="Nunca contesta">
+        <Grupo>
+          {NUNCA.map((n) => (
+            <Fila key={n} icono="ojo-tachado" titulo={n} />
+          ))}
+        </Grupo>
+        <Texto nivel="pie" tono="secundario">
+          Si le preguntan algo de esto, le dice al comprador que te pasó la pregunta y te avisa.
+        </Texto>
+      </Seccion>
+    </>
+  );
+
+  return (
+    <Pantalla
+      cabecera={{ atras: volver }}
+      accion={
+        cambios && vista === "ajustes" ? (
+          <>
+            <Texto nivel="pieFuerte" centrado tono={fallo ? "error" : "primario"} accessibilityLiveRegion="polite">
+              {ninguno ? "Elige al menos un tema para guardar." : (fallo ?? "Tienes cambios sin guardar.")}
+            </Texto>
+            <Boton texto={fallo ? "Reintentar" : "Guardar"} onPress={() => (primeraVez ? setActivar(true) : void guardar())} deshabilitado={ninguno} cargando={guardando} bloque />
+          </>
+        ) : undefined
+      }
+      encima={<AvisoBreve icono="check" texto={toast.aviso?.texto ?? ""} visible={Boolean(toast.aviso)} onCerrar={toast.cerrar} />}
+    >
+      <TituloGrande>Respuestas automáticas</TituloGrande>
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <LogoAsistente tamano={28} />
+        <Texto style={{ flex: 1, fontSize: 15, lineHeight: 22 }}>
+          El asistente contesta por ti las preguntas repetidas. Cada una llega marcada como «Respuesta automática» y como inteligencia artificial.
+        </Texto>
+      </View>
+      <Segmentado
+        etiqueta="Ajustes o registro"
+        opciones={[
+          { valor: "ajustes", texto: "Ajustes" },
+          { valor: "registro", texto: "Registro" },
+        ]}
+        valor={vista}
+        onCambiar={setVista}
+      />
+      {vista === "ajustes" ? ajustes : repo.origen === "api" ? <RegistroServidor avisar={toast.mostrar} /> : <RegistroEjemplo rifa={rifas[0]?.rifa} variante={variante} avisar={toast.mostrar} />}
+
+      <Hoja
+        visible={activar}
+        onCerrar={() => setActivar(false)}
+        titulo="Antes de encenderlas"
+        accion={
+          <>
+            <Boton texto="Encender" variante="compra" onPress={() => void guardar()} bloque />
+            <Boton texto="Ahora no" variante="secundario" onPress={() => setActivar(false)} bloque />
+          </>
+        }
+      >
+        <Lista suelta>
+          <Fila icono="mensajes" titulo="Tus compradores sabrán que es IA" detalle="Cada respuesta lo dice" />
+          {cuando === "10" ? (
+            <Fila icono="reloj" titulo="Tú tienes 10 minutos primero" detalle="Si contestas antes, no responde" />
+          ) : (
+            <Fila icono="reloj" titulo="Contesta al instante" detalle="Puedes seguir tú la conversación" />
+          )}
+          <Fila icono="ojo" titulo="Todo queda en el registro" detalle="Puedes corregir cualquier respuesta" />
+        </Lista>
+        <Texto nivel="pie" tono="secundario">
+          Contesta en {rifas.filter((r) => activas.includes(r.rifa.id)).map((r) => r.rifa.titulo).join(" y ")}: {elegidos.map((t) => t.titulo.toLowerCase()).join(", ")}.
+        </Texto>
+      </Hoja>
+
+      <Dialogo
+        visible={salir}
+        titulo="¿Salir sin guardar?"
+        texto="Lo que cambiaste se pierde. Tus respuestas automáticas siguen como estaban."
+        onCerrar={() => setSalir(false)}
+        botones={[
+          ninguno || primeraVez
+            ? { texto: "Seguir editando", onPress: () => setSalir(false), principal: true }
+            : { texto: "Guardar y salir", onPress: () => void guardar(irse), principal: true },
+          { texto: "Salir sin guardar", onPress: () => (setSalir(false), irse()), peligro: true },
+        ]}
+      />
+    </Pantalla>
+  );
+}
+
+// ---------------------------------------------------------------- Registro
+
+/** «09:12» es de hoy; con fecha, queda «29/11/2026, 21:40». */
+const cuandoFue = (cuando: string) => (cuando.includes(" ") ? cuando.replace(" ", ", ") : `Hoy, ${cuando}`);
+
+interface Linea {
+  id: string;
+  /** Quién preguntó, si se sabe, y cuándo. */
+  quien: string;
+  pregunta: string;
+  respuesta?: string;
+  /** Tema y rifa. */
+  pie?: string;
+  /** «Pasada a ti» y por qué. */
+  estado?: string;
+  porQue?: string;
+  /** Vacía: ya no está, y se abre la bandeja. */
+  conversacion: string;
+  reportable: boolean;
+  reportada: boolean;
+}
+
+const abrirChat = (l: Linea) => (l.conversacion ? abrirConversacion(l.conversacion) : router.push("/mensajes"));
+
+/** Las últimas 100 de todas las rifas. El servidor no dice quién preguntó: eso se ve en la conversación. */
+function RegistroServidor({ avisar }: { avisar: (texto: string) => void }) {
+  const repo = useRepositorio();
+  const carga = useCarga(async (r) => {
+    const [filas, rifas, sesion] = await Promise.all([r.listarRespuestasAutomaticas(), r.listarRifas(), r.obtenerSesion()]);
+    return { filas, titulos: new Map(rifas.map((x) => [x.id, x.titulo])), hoy: sesion?.hoy ?? "" };
+  });
+  if (carga.estado === "error") return <ErrorCarga titulo="No pudimos cargar el registro" mensaje="Revisa tu conexión y vuelve a intentar." onReintentar={carga.reintentar} />;
+  if (carga.estado !== "listo") return <FilasEsqueleto filas={4} etiqueta="Cargando el registro" />;
+  const { filas, titulos, hoy } = carga.datos;
+  const desde = hoy ? sumarDias(hoy, -6) : "";
+  const recientes = filas.filter((f) => f.instante.slice(0, 10) >= desde);
+  const contesto = recientes.filter((f) => f.respuesta).length;
+  return (
+    <Registro
+      resumen={{ contesto, paso: recientes.length - contesto, dias: 7 }}
+      lineas={filas.map((f) => ({
+        id: f.id,
+        quien: cuandoFue(f.instante.startsWith(hoy) && hoy ? formatearHora(f.instante) : `${formatearFecha(f.instante)} ${formatearHora(f.instante)}`),
+        pregunta: sinMarcas(f.pregunta),
+        ...(f.respuesta ? { respuesta: f.respuesta } : { estado: f.estadoTexto, porQue: f.porQue }),
+        pie: [f.tema, titulos.get(f.rifaId)].filter(Boolean).join(" · "),
+        conversacion: f.conversacionId ?? "",
+        reportable: f.puedesReportarla,
+        reportada: f.reportada,
+      }))}
+      avisar={avisar}
+      onReportar={(l, motivo, detalle) => repo.reportarRespuestaAutomatica(l.id, motivo, detalle)}
+    />
+  );
+}
+
+function RegistroEjemplo({ rifa, variante, avisar }: { rifa?: Rifa; variante: string; avisar: (texto: string) => void }) {
+  const repo = useRepositorio();
+  const [registro, setRegistro] = useState<FilaRegistro[]>(variante === "registro-vacio" ? [] : REGISTRO_F7);
+  const [completo, setCompleto] = useState(false);
+  const primera = REGISTRO_F7.find((r) => r.respuesta)?.id;
+  const [dias = "7", contesto = "0", paso = "0"] = RESUMEN_REGISTRO.match(/\d+/g) ?? [];
+  const verMas = async () => {
+    if (!rifa) return;
+    setCompleto(true);
     const extra: RegistroAutomatico[] = await repo.listarRegistroAutomatico(rifa.id).catch(() => []);
     setRegistro((rs) => [
       ...rs,
@@ -125,208 +391,152 @@ function Formulario({ rifa, config, variante }: { rifa: Rifa; config: Configurac
       })),
     ]);
   };
-
-  const temasActivos = TEMAS_F7.filter((t) => temas[t.id]).map((t) => t.titulo.charAt(0).toLowerCase() + t.titulo.slice(1));
-
   return (
-    <Pantalla
-      cabecera={{ titulo: "Respuestas automáticas", atras: volver }}
-      accion={
-        <>
-          {cambios ? (
-            <Texto nivel="pie" tono="secundario" centrado accessibilityLiveRegion="polite">
-              Tienes cambios sin guardar.
-            </Texto>
-          ) : null}
-          <Boton texto="Guardar" onPress={alGuardar} deshabilitado={!puedeGuardar} cargando={guardando} bloque />
-        </>
-      }
-    >
-      <Texto tono="secundario">
-        Cuando no alcanzas a responder, el Asistente de Clover contesta preguntas frecuentes con los datos de tu rifa. Cada respuesta llega marcada como “Respuesta automática” y como inteligencia artificial.
-      </Texto>
-
-      <Seccion titulo="Por rifa">
-        <Interruptor activo={activa} onCambiar={setActiva} etiqueta={rifa.titulo} detalle={`En venta · Sorteo ${formatearFecha(rifa.fechaSorteo)}`} />
-        <Texto nivel="pie" tono="secundario">
-          Solo funciona en rifas en venta.
-        </Texto>
-      </Seccion>
-
-      <Seccion titulo="Cuándo contesta">
-        <View accessibilityRole="radiogroup" style={!activa && { opacity: 0.5 }} pointerEvents={activa ? "auto" : "none"}>
-          <Radio marcado={cuando === "10"} texto="Si no respondo en 10 minutos" onPress={() => setCuando("10")} />
-          <Radio marcado={cuando === "instante"} texto="Al instante" onPress={() => setCuando("instante")} />
-        </View>
-        <Texto nivel="pie" tono={activa ? "secundario" : "deshabilitado"}>
-          Si contestas tú antes, el asistente no responde.
-        </Texto>
-      </Seccion>
-
-      <Seccion titulo="Temas que puede contestar">
-        <View>
-          {TEMAS_F7.map((t) => (
-            <Pressable
-              key={t.id}
-              onPress={activa ? () => setTemas((x) => ({ ...x, [t.id]: !x[t.id] })) : undefined}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: temas[t.id], disabled: !activa }}
-              accessibilityLabel={`${t.titulo}. Ejemplo: ${ejemplo(t)}`}
-              style={estilos.tema}
-            >
-              <View style={[estilos.casilla, temas[t.id] && activa && { backgroundColor: color.tinta, borderColor: color.tinta }, temas[t.id] && !activa && { backgroundColor: claro.texto3, borderColor: claro.texto3 }, !activa && { borderColor: claro.texto3 }]}>
-                {temas[t.id] ? <Icono nombre="check" tamano={16} color={color.papel} /> : null}
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Texto tono={activa ? "primario" : "deshabilitado"}>{t.titulo}</Texto>
-                <Texto nivel="pie" tono={activa ? "secundario" : "deshabilitado"}>
-                  «{ejemplo(t)}»
-                </Texto>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-        {ninguno ? (
-          <View style={{ flexDirection: "row", gap: espacio[1] }} accessibilityLiveRegion="polite">
-            <Icono nombre="error-circulo" tamano={16} color={claro.error} />
-            <Texto nivel="pie" tono="error" style={{ flex: 1 }}>
-              Elige al menos un tema o apaga las respuestas automáticas.
-            </Texto>
-          </View>
-        ) : null}
-        <Texto nivel="pie" tono="secundario">
-          {activa ? "Usa solo los datos de la rifa y de tu descripción. Si algo no está ahí, no lo inventa." : "Activa el interruptor para elegir temas."}
-        </Texto>
-      </Seccion>
-
-      <Tarjeta variante="gris">
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <Texto nivel="h3" style={{ flex: 1 }}>
-            Nunca contesta
-          </Texto>
-          <Icono nombre="candado" tamano={20} etiqueta="No editable" />
-        </View>
-        {NUNCA_CONTESTA.map((n) => (
-          <View key={n} style={{ flexDirection: "row", gap: espacio[2] }}>
-            <Icono nombre="cerrar" tamano={16} />
-            <Texto style={{ flex: 1 }}>{n}</Texto>
-          </View>
-        ))}
-        <Texto nivel="pie" tono="secundario">
-          Si le preguntan algo de esto o algo que no sabe, no contesta: le dice al comprador “Le pasé tu pregunta a Motos del Valle S.A.S. Te responderá por este chat.” y te avisa.
-        </Texto>
-      </Tarjeta>
-
-      <Seccion titulo="Registro de lo respondido">
-        <Texto nivel="pie" mono tono="secundario">
-          {RESUMEN_REGISTRO}
-        </Texto>
-        {registro.length === 0 ? (
-          <Texto tono="secundario">Aún no hay respuestas automáticas. Cuando el asistente conteste algo, lo verás aquí con la hora.</Texto>
-        ) : (
-          registro.map((r, i) => (
-            <View key={r.id}>
-              {i > 0 ? <Separador /> : null}
-              <Pressable onLongPress={r.respuesta ? () => setReportar(r) : undefined} accessibilityHint={r.respuesta ? "Mantén presionado para reportar esta respuesta" : undefined} style={{ gap: espacio[2], paddingVertical: espacio[3] }}>
-                <View style={{ flexDirection: "row", gap: espacio[2] }}>
-                  <Texto nivel="pie" mono tono="secundario">
-                    {r.cuando}
-                  </Texto>
-                  <Texto nivel="pie" style={{ fontWeight: "600" }}>
-                    {r.alias}
-                  </Texto>
-                </View>
-                <Texto>«{r.pregunta}»</Texto>
-                {r.respuesta ? (
-                  <View style={estilos.automatica}>
-                    <EtiquetaIA texto={ETIQUETA_AUTOMATICA} icono="automatica" />
-                    <Texto>{r.respuesta}</Texto>
-                  </View>
-                ) : (
-                  <View style={{ flexDirection: "row", gap: espacio[2] }}>
-                    <Icono nombre="alerta" tamano={20} />
-                    <Texto style={{ flex: 1 }}>{r.pasada}</Texto>
-                  </View>
-                )}
-                <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], flexWrap: "wrap" }}>
-                  {r.tema ? <Etiqueta texto={r.tema} /> : <Etiqueta texto="Pasada a ti" tipo="alerta" />}
-                  <Enlace
-                    texto={r.respuesta ? "Ver conversación" : "Responder"}
-                    onPress={() => router.push({ pathname: "/mensajes/[conversacion]", params: { conversacion: r.conversacion } })}
-                    pequeno
-                  />
-                </View>
-              </Pressable>
-            </View>
-          ))
-        )}
-        {registro.length > 0 && !verMas ? <Boton texto="Ver más" variante="texto" onPress={() => void masRegistro()} /> : null}
-        <Texto nivel="pie" tono="secundario">
-          Si una respuesta automática está mal, escríbele al comprador desde la conversación. Puedes reportarla al equipo de Clover desde el menú de la respuesta.
-        </Texto>
-      </Seccion>
-
-      <AvisoBreve texto={toast.aviso?.texto ?? ""} visible={Boolean(toast.aviso)} onCerrar={toast.cerrar} abajo={96} />
-
-      <Hoja
-        visible={activar}
-        onCerrar={() => setActivar(false)}
-        titulo="¿Activar respuestas automáticas?"
-        accion={
-          <>
-            <Boton texto="Activar" onPress={() => void guardar()} bloque />
-            <Boton texto="Cancelar" variante="secundario" onPress={() => setActivar(false)} bloque />
-          </>
-        }
-      >
-        <Texto>
-          El asistente contestará por ti, en {rifa.titulo}, estos temas: {temasActivos.join(", ")}. Cada respuesta llevará la etiqueta “Respuesta automática”.
-        </Texto>
-      </Hoja>
-
-      <Hoja visible={Boolean(reportar) && motivo === null} onCerrar={() => setReportar(null)} accion={<Boton texto="Cancelar" variante="secundario" onPress={() => setReportar(null)} bloque />}>
-        <FilaAccion icono="reportar" texto="Reportar esta respuesta" onPress={() => setMotivo("reportar")} />
-      </Hoja>
-      <Hoja
-        visible={motivo !== null}
-        onCerrar={() => (setMotivo(null), setReportar(null))}
-        titulo="¿Qué tiene de malo?"
-        accion={
-          <Boton
-            texto="Enviar"
-            deshabilitado={motivo === "reportar"}
-            onPress={() => {
-              setMotivo(null);
-              setReportar(null);
-              setDetalles("");
-              toast.mostrar("Gracias. El equipo de Clover la revisa.");
-            }}
-            bloque
-          />
-        }
-      >
-        {["Dato equivocado", "No debía contestar esto", "Otro motivo"].map((m) => (
-          <Radio key={m} marcado={motivo === m} texto={m} onPress={() => setMotivo(m)} />
-        ))}
-        <CampoTexto etiqueta="Detalles (opcional)" valor={detalles} onCambiar={setDetalles} lineas={3} />
-      </Hoja>
-
-      <Dialogo
-        visible={salir}
-        titulo="¿Salir sin guardar?"
-        texto="Tus respuestas automáticas siguen como estaban."
-        onCerrar={() => setSalir(false)}
-        botones={[
-          { texto: "Seguir editando", onPress: () => setSalir(false), principal: true },
-          { texto: "Salir sin guardar", onPress: () => (setSalir(false), router.canGoBack() ? router.back() : router.replace("/mensajes")) },
-        ]}
-      />
-    </Pantalla>
+    <Registro
+      resumen={{ contesto: Number(contesto), paso: Number(paso), dias: Number(dias) }}
+      lineas={registro.map((r) => ({
+        id: r.id,
+        quien: `${r.alias} · ${cuandoFue(r.cuando)}`,
+        pregunta: r.pregunta,
+        ...(r.respuesta ? { respuesta: r.respuesta } : { estado: "Pasada a ti", porQue: r.pasada }),
+        pie: r.tema && `${r.tema}${rifa ? ` · ${rifa.titulo}` : ""}`,
+        conversacion: r.conversacion,
+        reportable: Boolean(r.respuesta),
+        reportada: variante === "reportada" && r.id === primera,
+      }))}
+      avisar={avisar}
+      onReportar={() => Promise.resolve()}
+      onVerMas={completo ? undefined : () => void verMas()}
+      abre={variante === "opciones" || variante === "reportar" ? { que: variante, id: primera } : undefined}
+    />
   );
 }
 
-const estilos = StyleSheet.create({
-  tema: { flexDirection: "row", gap: espacio[3], alignItems: "flex-start", paddingVertical: espacio[3], minHeight: 48 },
-  casilla: { width: 24, height: 24, borderRadius: 4, borderWidth: 1, borderColor: claro.lineaControl, alignItems: "center", justifyContent: "center" },
-  automatica: { ...esquina.m, borderWidth: 1, borderColor: color.neutro[400], padding: espacio[3], gap: espacio[1] },
-});
+const DE_ENTRADA = 10;
+
+function Registro({
+  resumen,
+  lineas,
+  avisar,
+  onReportar,
+  onVerMas,
+  abre,
+}: {
+  resumen: { contesto: number; paso: number; dias: number };
+  lineas: readonly Linea[];
+  avisar: (texto: string) => void;
+  onReportar: (l: Linea, motivo: MotivoReporteAutomatica, detalle: string) => Promise<void>;
+  onVerMas?: () => void;
+  /** Con qué hoja abre (variantes del ejemplo). */
+  abre?: { que: "opciones" | "reportar"; id?: string };
+}) {
+  const deEntrada = (que: "opciones" | "reportar") => (abre?.que === que ? (lineas.find((l) => l.id === abre.id) ?? null) : null);
+  const [opciones, setOpciones] = useState<Linea | null>(() => deEntrada("opciones"));
+  const [reportar, setReportar] = useState<Linea | null>(() => deEntrada("reportar"));
+  const [motivo, setMotivo] = useState<MotivoReporteAutomatica>("dato_equivocado");
+  const [detalles, setDetalles] = useState("");
+  const [reportadas, setReportadas] = useState<readonly string[]>([]);
+  const [enviando, setEnviando] = useState(false);
+  const [fallo, setFallo] = useState<string | null>(null);
+  const [todas, setTodas] = useState(false);
+  const yaReportada = (l: Linea) => l.reportada || reportadas.includes(l.id);
+
+  const enviar = async (l: Linea) => {
+    setEnviando(true);
+    setFallo(null);
+    try {
+      await onReportar(l, motivo, detalles);
+      setReportadas((x) => [...x, l.id]);
+      setReportar(null);
+      setDetalles("");
+      setMotivo("dato_equivocado");
+      avisar("Gracias. Revisamos esa respuesta.");
+    } catch (e) {
+      setFallo(mensajeServidor(e) ?? "No pudimos enviar el reporte. Inténtalo de nuevo.");
+    }
+    setEnviando(false);
+  };
+
+  if (lineas.length === 0) return <Vacio icono="mensajes" titulo="Aún no ha contestado nada" texto="Aquí verás cada pregunta y lo que respondió el asistente." />;
+  return (
+    <>
+      <Tarjeta style={{ padding: 18 }}>
+        <FilaMetricas
+          arriba
+          metricas={[
+            { etiqueta: "Contestó", valor: resumen.contesto },
+            { etiqueta: "Te pasó", valor: resumen.paso },
+            { etiqueta: "Últimos", valor: `${resumen.dias} días` },
+          ]}
+        />
+      </Tarjeta>
+      <View>
+        {(todas ? lineas : lineas.slice(0, DE_ENTRADA)).map((l, i) => (
+          <View key={l.id}>
+            {i > 0 ? <Separador /> : null}
+            <View style={{ paddingVertical: espacio[4], gap: espacio[2] }}>
+              <View style={{ marginTop: -espacio[2] }}>
+                <View style={{ flexDirection: "row", alignItems: "center", marginRight: -espacio[2] }}>
+                  <Texto nivel="datoPie" tono="secundario" style={{ flex: 1 }}>
+                    {l.quien}
+                  </Texto>
+                  <BotonIcono icono="mas-opciones" etiqueta={`Opciones de «${l.pregunta}»`} onPress={() => setOpciones(l)} />
+                </View>
+                <Texto nivel="cuerpoFuerte" style={{ fontWeight: "700", marginTop: -espacio[1] }}>
+                  {l.pregunta}
+                </Texto>
+              </View>
+              {l.respuesta ? (
+                <View style={{ flexDirection: "row", gap: espacio[2] }} accessible accessibilityLabel={`Respuesta automática, inteligencia artificial: ${l.respuesta}`}>
+                  <LogoAsistente tamano={20} />
+                  <Texto style={{ flex: 1, fontSize: 15, lineHeight: 21 }}>{sinCorte(l.respuesta)}</Texto>
+                </View>
+              ) : (
+                <>
+                  <Etiqueta texto={l.estado ?? "Pasada a ti"} tipo="exito" icono="perfil" />
+                  {l.porQue ? (
+                    <Texto nivel="pie" tono="secundario">
+                      {l.porQue}
+                    </Texto>
+                  ) : null}
+                  <Boton texto="Responder" compacto onPress={() => abrirChat(l)} style={{ alignSelf: "flex-start" }} />
+                </>
+              )}
+              {l.respuesta && (yaReportada(l) || l.pie) ? (
+                <Texto nivel="datoPie" tono="secundario">
+                  {yaReportada(l) ? "Reportada · la revisa el equipo de Clover" : l.pie}
+                </Texto>
+              ) : null}
+            </View>
+          </View>
+        ))}
+      </View>
+      {onVerMas || (!todas && lineas.length > DE_ENTRADA) ? <Boton texto="Ver más" variante="secundario" onPress={() => (setTodas(true), onVerMas?.())} bloque /> : null}
+
+      <Hoja visible={opciones !== null} onCerrar={() => setOpciones(null)} titulo={opciones?.respuesta ? "Esta respuesta" : "Esta pregunta"}>
+        <Lista suelta>
+          <FilaAccion icono="mensajes" texto="Ver la conversación" onPress={() => (setOpciones(null), opciones && abrirChat(opciones))} />
+          <FilaAccion icono="editar" texto="Responder yo" onPress={() => (setOpciones(null), opciones && abrirChat(opciones))} />
+          {opciones?.reportable && !yaReportada(opciones) ? <FilaAccion icono="alerta" texto="Reportar esta respuesta" onPress={() => (setOpciones(null), setReportar(opciones))} /> : null}
+        </Lista>
+      </Hoja>
+      <Hoja
+        visible={reportar !== null}
+        bloqueada={enviando}
+        onCerrar={() => (setReportar(null), setFallo(null))}
+        titulo="¿Qué estuvo mal?"
+        accion={<Boton texto="Enviar el reporte" cargando={enviando} onPress={() => reportar && void enviar(reportar)} bloque />}
+      >
+        <View accessibilityRole="radiogroup" accessibilityLabel="¿Qué estuvo mal?">
+          <Lista suelta>
+            {MOTIVOS.map(([clave, texto]) => (
+              <FilaMarca key={clave} tipo="radio" marcada={motivo === clave} titulo={texto} onPress={() => setMotivo(clave)} />
+            ))}
+          </Lista>
+        </View>
+        <CampoTexto etiqueta="Cuéntanos más, si quieres" valor={detalles} onCambiar={setDetalles} lineas={3} placeholder="Por ejemplo: el SOAT sí está incluido" />
+        {fallo ? <NotaError>{fallo}</NotaError> : null}
+      </Hoja>
+    </>
+  );
+}

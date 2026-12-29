@@ -26,9 +26,9 @@ describe("A7 · liquidación A-21 sobre los derechos", () => {
     expect(c.gastosAdministracion.valor).toBe(35_000);
     expect(c.total).toBe(3_535_000);
     render(<LiquidacionDerechos derechos={3_500_000} cargos={c} />);
-    expect(screen.getByText("Gastos de administración").textContent).toContain("1 % de los derechos");
+    expect(screen.getByText("Gastos de administración").closest("div")?.textContent).toContain("1 % de los derechos");
     const t = filaTimbre();
-    expect(t.texto).toContain("Pendiente: falta el valor de la UVT del año (lo da el contador)");
+    expect(t.texto).toContain("falta el valor de la UVT, lo da el contador");
     expect(t.monto).toBe("—");
     expect(screen.getByText("Total a liquidar").closest("div")?.querySelector("dd")?.textContent).toBe("$ 3.535.000");
   });
@@ -38,7 +38,7 @@ describe("A7 · liquidación A-21 sobre los derechos", () => {
     expect(c.timbre.estado).toBe("no_aplica");
     expect(c.total).toBe(3_535_000);
     render(<LiquidacionDerechos derechos={3_500_000} cargos={c} />);
-    expect(filaTimbre().texto).toContain("No aplica: los derechos no superan 6.000 UVT");
+    expect(filaTimbre().texto).toContain("no aplica: los derechos no superan 6.000 UVT");
     expect(filaTimbre().monto).toBe("—");
   });
 
@@ -49,7 +49,7 @@ describe("A7 · liquidación A-21 sobre los derechos", () => {
     expect(c.total).toBe(3_570_000);
     render(<LiquidacionDerechos derechos={3_500_000} cargos={c} />);
     expect(filaTimbre().monto).toBe("$ 35.000");
-    expect(filaTimbre().texto).not.toContain("Pendiente");
+    expect(filaTimbre().texto).not.toContain("falta el valor");
     expect(screen.getByText("Total a liquidar").closest("div")?.querySelector("dd")?.textContent).toBe("$ 3.570.000");
   });
 });

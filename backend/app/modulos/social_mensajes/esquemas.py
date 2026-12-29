@@ -1,5 +1,6 @@
 """Cuerpos de las peticiones (las respuestas son diccionarios documentados en ENTREGA.md)."""
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -35,6 +36,37 @@ class Ajustes(_Base):
     silenciada: bool | None = None
     archivada: bool | None = None
     no_leida: bool | None = None
+    en_perfil: bool | None = Field(None, description="Solo grupos: que salga en mi perfil, si muestro mis grupos")
+
+
+class CompraAlRifador(BaseModel):
+    rifa_codigo: str
+    rifa_titulo: str | None
+    rifa_estado: str
+    boletos: int
+    numeros: list[str] = Field(description="Hasta 100, con sus ceros («0427»)")
+    pagado: int = Field(description="Pesos por esos boletos")
+    primera_compra_en: datetime
+
+
+class CompradorDelChat(BaseModel):
+    """Nunca lleva nombre, teléfono, documento ni correo: el rifador solo conoce el alias."""
+
+    conversacion_id: str
+    codigo: str = Field(description="US-… para bloquear (`PUT /bloqueos/{codigo}`) o reportar")
+    alias: str
+    foto_url: str | None = Field(description="Solo si la persona la muestra")
+    en_clover_desde: int = Field(description="Año")
+    te_sigue: bool
+    te_sigue_desde: datetime | None
+    te_sigue_desde_texto: str | None = Field(description="«Te sigue desde el 14/11/2026»")
+    compras: list[CompraAlRifador] = Field(description="Solo de tus rifas, la más reciente primero")
+    boletos: int
+    pagado: int
+    primera_compra_en: datetime | None
+    primera_compra_texto: str | None = Field(description="«Te compró por primera vez el 02/12/2026»")
+    vacio: str | None
+    nota: str
 
 
 class NuevoGrupo(_Base):
@@ -46,6 +78,10 @@ class NuevoGrupo(_Base):
     )
     enlace_activo: bool = True
     entrada: Literal["invitacion", "seguidores"] = "invitacion"
+    publico: bool = Field(False, description="Sale en la búsqueda y cualquiera puede pedir entrar")
+    categoria: str | None = Field(
+        None, max_length=40, description="Grupo de interés del catálogo; obligatoria si es público"
+    )
 
 
 class CambiosGrupo(_Base):
@@ -54,6 +90,12 @@ class CambiosGrupo(_Base):
     foto_ref: str | None = None
     enlace_activo: bool | None = None
     entrada: Literal["invitacion", "seguidores"] | None = None
+    publico: bool | None = None
+    categoria: str | None = Field(None, max_length=40)
+
+
+class NuevoEnlace(_Base):
+    dias: Literal[1, 7, 30] | None = Field(None, description="Cuántos días sirve; vacío = el valor de Clover (7)")
 
 
 class Invitar(_Base):
@@ -126,3 +168,13 @@ class Cambio(_Base):
 
 class Nota(_Base):
     nota: str | None = None
+
+
+class DecisionFoto(BaseModel):
+    """Rechazar pide un motivo de `GET /admin/motivos?lista=rechazar_foto`."""
+
+    decision: Literal["aprobar", "rechazar"]
+    motivo_codigo: str | None = Field(default=None, max_length=48)
+    motivo_detalle: str | None = Field(
+        default=None, max_length=500, description="Solo lo lee el equipo. Obligatorio si la revisión automática frenó"
+    )

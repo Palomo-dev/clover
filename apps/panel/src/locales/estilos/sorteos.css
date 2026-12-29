@@ -1,0 +1,278 @@
+/* Sorteos, cabina, transmisión y sellado. Solo lo que no está en @clover/ui-web, panel.css ni operacion.css. Prefijo pn-, colores y radios de los tokens. */
+
+/* Sellado ------------------------------------------------------------------- */
+.pn-huella{font-family:var(--cl-familia-tecnica);font-size:.9375rem;line-height:1.625rem;overflow-wrap:anywhere}
+.pn-intentos.pn-tabla{margin-top:0}
+.pn-intentos :is(th,td):not(:last-child){width:104px}
+
+/* Escenario negro: cabina y transmisión ---------------------------------------- */
+.pn-escena{padding:24px 28px 32px;background:#000}
+/* Con candado, el botón va claro también sobre negro, como en el tablero */
+.pn-escena .cl-btn.cl-btn:is(:disabled,[aria-disabled="true"]){background:#E3E9E6;color:#4C5C55}
+.pn-escena__cabeza{display:flex;align-items:flex-start;gap:16px;margin-bottom:20px}
+.pn-escena__cabeza > div:nth-child(2){flex:1;min-width:0}
+.pn-escena h1{font-family:var(--cl-familia-marca);font-size:2.125rem;line-height:2.5rem;font-weight:800;letter-spacing:-.045em;text-wrap:balance}
+.pn-escena h2{font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.375rem;font-weight:700;letter-spacing:-.02em}
+.pn-escena__cabeza > .cl-etiqueta{flex:none}
+.pn-escena__antes{color:var(--cl-texto-terciario);font-weight:600}
+.pn-escena__volver{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--cl-superficie-hundida);color:var(--cl-texto)}
+.pn-escena__volver:hover{background:var(--cl-borde)}
+.pn-escena__reloj{flex:none;text-align:right}
+.pn-escena__cifra{display:block;font-family:var(--cl-familia-marca);font-size:3.25rem;line-height:3.5rem;font-weight:800;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.pn-escena__reloj.is-listo .pn-escena__cifra{color:var(--cl-protagonista)}
+.pn-escena__rejilla{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:16px;align-items:start}
+.pn-escena__rejilla > div,.pn-escena__pila{display:grid;gap:16px;min-width:0}
+.pn-escena__enlace{display:inline-flex;align-items:center;gap:6px;color:var(--cl-texto-secundario);font-weight:600;text-decoration:none}
+.pn-escena__enlace:hover{text-decoration:underline;text-underline-offset:3px}
+.pn-escena__mal{color:var(--cl-alerta-texto)}
+@media (max-width:1199px){.pn-escena__rejilla{grid-template-columns:minmax(0,1fr)}}
+
+.pn-pieza{min-width:0;padding:20px 22px;border-radius:20px 0 20px 20px;background:var(--cl-superficie)}
+.pn-pieza__cabeza{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.pn-pieza__intro{margin-bottom:10px}
+.pn-pieza__nota{margin-top:12px;font-size:.8125rem;line-height:1.125rem}
+.pn-pieza__pie{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:14px}
+.pn-pieza__pie > .pn-tenue{flex:1;min-width:0;font-size:.8125rem;line-height:1.125rem}
+.pn-pieza > .pn-forma{margin-top:12px}
+.pn-pieza__cabeza + .pn-forma{margin-top:0}
+.pn-escena .pn-forma > .cl-btn{align-self:flex-start}
+.pn-pieza--aviso{display:flex;align-items:flex-start;gap:14px}
+.pn-pieza--aviso > .cl-icono{flex:none;color:var(--cl-texto-secundario)}
+.pn-pieza--aviso.is-mal > .cl-icono{color:var(--cl-alerta-texto)}
+.pn-pieza--aviso p{margin-top:4px}
+.pn-pieza--detener{display:flex;align-items:center;gap:16px}
+.pn-pieza--detener > p{flex:1}
+.pn-pieza--detener > a.cl-btn{color:var(--cl-alerta-hundida)}
+
+/* Rótulo y valor, una fila por línea */
+.pn-filas{margin:0}
+.pn-filas > div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--cl-borde)}
+.pn-filas > div:last-child{padding-bottom:0}
+.pn-filas dt{flex:none;color:var(--cl-texto-terciario)}
+.pn-filas dd{min-width:0;margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+
+.pn-comprobado,.pn-firmas,.pn-canales,.pn-pasos,.pn-barras{margin:0;padding:0;list-style:none}
+.pn-comprobado li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--cl-borde)}
+.pn-comprobado li:last-child{padding-bottom:0}
+.pn-comprobado li > :first-child{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-comprobado li.is-falla > :first-child{background:var(--cl-alerta);color:#fff}
+.pn-comprobado b{flex:1;font-weight:600}
+.pn-comprobado .pn-tenue{text-align:right}
+
+.pn-firmas li,.pn-canales li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--cl-borde)}
+.pn-firmas li:last-child,.pn-canales li:last-child{padding-bottom:0}
+.pn-firmas .cl-avatar{flex:none;width:38px;height:38px;font-size:.8125rem;background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-firmas li > :nth-child(2),.pn-canales li > div{flex:1;min-width:0}
+.pn-firmas :is(b,small),.pn-canales :is(b,small){display:block}
+.pn-firmas b,.pn-canales b{font-weight:600}
+.pn-firmas small,.pn-canales small{color:var(--cl-texto-terciario);font-size:.8125rem;line-height:1.125rem}
+.pn-firmas li > :last-child,.pn-canales li > :last-child{font-weight:600}
+.pn-firmas .is-lista,.pn-canales .is-al_aire > :last-child{color:var(--cl-texto-secundario)}
+.pn-canales li > :first-child{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--cl-superficie-hundida)}
+.pn-canales .is-al_aire > :first-child{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-canales .is-caida > :first-child{background:var(--cl-alerta);color:#fff}
+.pn-canales .is-caida > :last-child{color:var(--cl-alerta-texto)}
+.pn-canales + .pn-filas{margin-top:12px}
+
+.pn-pasos li{display:flex;align-items:flex-start;gap:12px;padding:8px 0}
+.pn-pasos li:first-child{padding-top:0}
+.pn-pasos li:last-child{padding-bottom:0}
+.pn-pasos li > span{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--cl-superficie-hundida);font-family:var(--cl-familia-marca);font-size:.75rem;font-weight:800}
+.pn-pasos .is-hecho > span{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-pasos .is-ahora > span{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.pn-pasos .is-falla > span{background:var(--cl-alerta);color:#fff}
+.pn-pasos li > div{padding-top:3px}
+.pn-pasos b{font-weight:600}
+.pn-pasos p{color:var(--cl-texto-terciario);font-size:.8125rem;line-height:1.125rem}
+
+/* Lo que ven los compradores */
+.pn-monitor{position:relative;height:250px;overflow:hidden;border-radius:var(--cl-esquina-chica);background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,0) 40%,rgba(0,0,0,.78)),linear-gradient(180deg,var(--cl-protagonista),var(--cl-sobre-energia))}
+.pn-monitor > :is(.cl-ilustracion,.cl-icono){position:absolute;left:50%;top:46%;width:236px;height:236px;transform:translate(-50%,-50%)}
+.pn-monitor > .cl-icono{width:120px;height:120px;color:var(--cl-sobre-energia)}
+.pn-monitor > .cl-ilustracion{--cl-lienzo:var(--cl-energia);--cl-estructura:#000}
+.pn-monitor__marcas{position:absolute;left:14px;top:14px;display:flex;gap:8px}
+.pn-monitor .is-vivo{background:var(--cl-alerta);color:#fff}
+.pn-monitor .is-programada{background:#fff;color:#000}
+.pn-monitor .is-conectados{background:#000;color:#fff}
+.pn-monitor__texto{position:absolute;inset:auto 0 0;display:flex;flex-direction:column;gap:4px;padding:48px 16px 14px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.72) 48%)}
+.pn-monitor__texto b{font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.75rem;font-weight:800;letter-spacing:-.03em}
+.pn-monitor__texto span{font-size:.75rem;line-height:1rem}
+
+/* Esperando el número: una balota vacía por cifra */
+.pn-espera{padding:36px 0 30px;text-align:center}
+.pn-espera > div{display:flex;justify-content:center;gap:12px;margin-bottom:26px}
+.pn-espera > div > span{display:grid;place-items:center;width:84px;height:104px;border-radius:22px 0 22px 22px;background:var(--cl-superficie-hundida)}
+.pn-espera > div > span::after{content:"";width:14px;height:14px;border-radius:50%;background:var(--cl-protagonista);animation:pn-late 1.6s ease-in-out infinite alternate}
+.pn-espera > div > span:nth-child(2n)::after{animation-delay:.3s}
+.pn-espera h2{font-size:1.625rem;line-height:2rem;font-weight:800;letter-spacing:-.04em}
+.pn-espera p{margin-top:6px}
+@keyframes pn-late{to{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.pn-espera > div > span::after{animation:none}}
+
+/* Resultado */
+.pn-gana{display:flex;align-items:flex-start;gap:28px}
+.pn-gana__boleto{margin-top:8px;padding:12px 32px;border-radius:28px 0 28px 28px;background:var(--cl-energia);color:var(--cl-sobre-energia);font-family:var(--cl-familia-marca);font-size:4.75rem;line-height:5.25rem;font-weight:800;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.pn-gana__boleto.is-sin{background:var(--cl-superficie-hundida);color:var(--cl-texto-terciario)}
+.pn-gana > :last-child{flex:1;padding-top:28px}
+.pn-gana h2{font-size:1.625rem;line-height:2rem;font-weight:800;letter-spacing:-.04em}
+.pn-gana h2 + p{margin-top:4px}
+.pn-gana__rotulo{margin-top:24px}
+.pn-gana__numero{margin-top:6px;color:var(--cl-texto-terciario);font-family:var(--cl-familia-tecnica);font-size:.9375rem;line-height:1.5rem;overflow-wrap:anywhere}
+.pn-gana__numero b{color:var(--cl-texto-secundario)}
+
+/* Qué hacer cuando no responde: la elegida en Menta */
+.pn-caminos{display:grid;gap:8px;margin:0;padding:0;border:0}
+.pn-caminos > :is(label,div){position:relative;display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:var(--cl-esquina-celda);box-shadow:inset 0 0 0 1px var(--cl-borde);cursor:pointer}
+.pn-caminos > div{cursor:default}
+.pn-caminos > :is(label:has(:checked),.is-elegido){background:var(--cl-energia);color:var(--cl-sobre-energia);box-shadow:none}
+.pn-caminos > label:has(:disabled){color:var(--cl-texto-terciario);cursor:not-allowed}
+.pn-caminos > label:focus-within{outline:2px solid var(--cl-foco);outline-offset:2px}
+.pn-caminos input{flex:none;appearance:none;width:20px;height:20px;margin:0;border:1.5px solid var(--cl-borde-control);border-radius:50%;outline:0;cursor:inherit}
+.pn-caminos input:checked{border:6px solid var(--cl-sobre-energia);background:#fff}
+.pn-caminos span{flex:1}
+.pn-caminos :is(b,small){display:block}
+.pn-caminos b{font-weight:600}
+.pn-caminos small{font-size:.8125rem;line-height:1.125rem}
+.pn-caminos .cl-icono{flex:none}
+.pn-caminos + .pn-firmas{margin-top:14px}
+
+/* Campos blancos sobre negro */
+.pn-escena .cl-negativo .cl-entrada{background:#fff;color:#000}
+.pn-escena .cl-negativo .cl-entrada input::placeholder,.pn-escena .cl-negativo .cl-entrada .cl-icono{color:#5F6B65}
+.pn-escena .cl-casilla{min-height:0;padding-block:6px}
+.pn-lista-prueba > .cl-casilla{padding-block:10px;border-top:1px solid var(--cl-borde)}
+.pn-lista-prueba > .cl-casilla:last-child{padding-bottom:0}
+
+/* Controles y audiencia */
+.pn-controles{display:grid;justify-items:start;gap:10px}
+.pn-audiencia{display:flex;gap:28px;margin-bottom:14px}
+.pn-audiencia :is(b,span){display:block}
+.pn-audiencia b{font-family:var(--cl-familia-marca);font-size:2rem;line-height:2.375rem;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.pn-audiencia__barras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.pn-barras li{display:flex;align-items:center;gap:12px;padding:5px 0}
+.pn-barras li > :first-child{flex:none;width:120px;color:var(--cl-texto-terciario)}
+.pn-barras li > :nth-child(2){flex:1;height:8px;border-radius:999px;background:var(--cl-superficie-hundida);overflow:hidden}
+.pn-barras i{display:block;height:8px;border-radius:999px;background:var(--cl-protagonista)}
+.pn-barras b{flex:none;width:42px;text-align:right;font-family:var(--cl-familia-marca);font-weight:700}
+
+/* Sorteos: calendario ------------------------------------------------------------ */
+.pn-pila{display:grid;gap:12px;align-content:start;min-width:0}
+.pn-calendario{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--cl-borde)}
+.pn-calendario__cabeza{display:flex;align-items:center;padding:0 4px 8px}
+.pn-calendario__cabeza > h2{flex:1}
+.pn-calendario__cabeza > a{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:var(--cl-texto)}
+.pn-calendario__cabeza > a:hover{background:var(--cl-superficie-hundida)}
+.pn-calendario__dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.pn-calendario__rotulo{text-align:center;font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-secundario)}
+.pn-dia{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:40px;border-radius:12px 0 12px 12px;color:var(--cl-texto);text-decoration:none}
+.pn-dia b{font-family:var(--cl-familia-marca);font-size:.875rem;line-height:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
+.pn-dia > span{display:flex;gap:2px;height:4px}
+.pn-dia i{width:4px;height:4px;border-radius:50%;background:currentColor}
+.pn-dia.is-fuera{justify-content:flex-start;padding-top:7px;box-sizing:border-box;color:var(--cl-texto-terciario)}
+.pn-dia.is-fuera b{font-weight:500}
+a.pn-dia:hover{background:var(--cl-superficie-hundida)}
+.pn-dia.is-por-confirmar,a.pn-dia.is-por-confirmar:hover{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-dia.is-hoy,a.pn-dia.is-hoy:hover{background:var(--cl-accion);color:var(--cl-sobre-accion)}
+.pn-dia.is-abierto{box-shadow:inset 0 0 0 1px var(--cl-borde-control)}
+.pn-dia.is-elegido{outline:2px solid var(--cl-texto);outline-offset:-2px}
+.pn-dia.is-hoy.is-elegido{outline-offset:1px}
+.pn-calendario__leyenda{display:flex;gap:14px;margin-top:8px;padding:0 4px;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario)}
+.pn-calendario__leyenda > span{display:flex;align-items:center;gap:6px}
+.pn-calendario__leyenda i{width:10px;height:10px;border-radius:3px;background:var(--cl-accion)}
+.pn-calendario__leyenda .is-por-confirmar{background:var(--cl-energia);box-shadow:inset 0 0 0 1px var(--cl-sobre-energia)}
+@media (forced-colors:active){.pn-dia.is-hoy{outline:2px solid Highlight}}
+
+/* Con número aleatorio, bajo la cola de hoy */
+.pn-aleatorios__cabeza{align-items:center;padding:14px 16px 10px}
+.pn-aleatorios__cabeza > .cl-icono{color:var(--cl-sobre-energia)}
+.pn-aleatorios{margin:0;padding:0;list-style:none}
+.pn-aleatorios a{display:flex;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--cl-borde);color:var(--cl-texto);text-decoration:none}
+.pn-aleatorios a:hover{background:var(--cl-superficie-hundida)}
+.pn-aleatorios a > b{flex:none;width:46px;font-family:var(--cl-familia-marca);font-weight:800;font-variant-numeric:tabular-nums}
+.pn-aleatorios a > span{flex:1;min-width:0}
+.pn-aleatorios a > span > span{display:block;overflow:hidden;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.pn-aleatorios small{display:block;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario)}
+.pn-aleatorios .cl-icono{flex:none}
+
+/* Premio mayor → boleto → quién gana */
+.pn-boleto-grande{display:inline-block;padding:4px 16px;border-radius:16px 0 16px 16px;background:var(--cl-energia);color:var(--cl-sobre-energia);font-family:var(--cl-familia-marca);font-size:2.5rem;line-height:3rem;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.pn-boleto-grande.is-gris{background:var(--cl-superficie-hundida);color:var(--cl-texto)}
+.pn-boleto-grande.is-chico{padding:4px 12px;border-radius:14px 0 14px 14px;font-size:2.125rem;line-height:2.5rem}
+.pn-resultado{display:flex;align-items:flex-start;gap:20px}
+.pn-resultado > .pn-flecha{flex:none;align-self:center;margin-top:14px;color:var(--cl-texto-secundario)}
+.pn-resultado .pn-boleto-grande{margin-top:4px}
+.pn-resultado__mayor{font-family:var(--cl-familia-marca);font-size:2.75rem;line-height:3.125rem;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pn-resultado__mayor > span{color:#84908A}
+.pn-resultado__quien{flex:1;min-width:0;padding-top:20px}
+.pn-nota-fuentes.is-mal{color:var(--cl-texto)}
+.pn-nota-fuentes b{font-weight:700}
+.pn-gana-dialogo{display:flex;align-items:center;gap:14px}
+
+/* Dos fuentes */
+.pn-fuente{min-width:0;padding:16px;border-radius:var(--cl-esquina-chica);box-shadow:inset 0 0 0 1px var(--cl-borde)}
+.pn-fuente__tipo{min-height:40px;margin-top:2px;font-weight:500}
+.pn-fuente__numero{margin-top:8px;font-family:var(--cl-familia-marca);font-size:2.5rem;line-height:2.875rem;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.pn-fuente__quien{margin:10px 0;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario)}
+.pn-fuente.is-falla{box-shadow:inset 0 0 0 1px var(--cl-alerta)}
+.pn-fuente.is-falla .pn-fuente__numero{color:var(--cl-alerta-texto)}
+.pn-fuente.is-falta{background:var(--cl-superficie-hundida);box-shadow:none}
+.pn-fuente.is-falta .pn-fuente__tipo{min-height:0}
+.pn-comparacion{margin-top:14px;border-top:1px solid var(--cl-borde)}
+.pn-comparacion > .cl-pliegue[open]{padding-bottom:12px}
+.pn-flecha{flex:none;width:24px;height:24px}
+.pn-pie-seccion{margin-top:8px;color:var(--cl-texto-terciario)}
+
+/* Antes y después de una corrección */
+.pn-cambio{display:flex;align-items:center;gap:14px}
+.pn-cambio > .pn-flecha{flex:none;color:var(--cl-texto-secundario)}
+.pn-cambio__caja{flex:1;min-width:0;padding:16px 18px;border-radius:var(--cl-esquina-chica);background:var(--cl-superficie-hundida)}
+.pn-cambio__caja.is-nueva{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-cambio__caja .pn-fuente__numero{margin-top:4px;color:var(--cl-texto)}
+.pn-cambio__caja > :last-child{margin-top:10px}
+.pn-cambio__caja b{font-weight:700}
+
+/* Quién puede hacer qué */
+.pn-quienes{margin:0;padding:0;list-style:none}
+.pn-quienes li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--cl-borde)}
+.pn-quienes li > div{flex:1;min-width:0}
+.pn-quienes :is(b,div > span){display:block}
+.pn-quienes b{font-weight:600}
+.pn-quienes div > span{font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario)}
+.pn-quienes li > :last-child{flex:none;max-width:55%;color:var(--cl-texto-terciario);text-align:right}
+
+/* Boletería y números */
+.pn-descargas{display:flex;gap:8px}
+.pn-proporcion{display:flex;gap:3px;height:12px;margin-bottom:12px}
+.pn-proporcion > span{min-width:6px;border-radius:999px;background:var(--cl-protagonista)}
+.pn-proporcion > span + span{background:var(--cl-borde)}
+.pn-numeros-sueltos{line-height:1.5rem;font-variant-numeric:tabular-nums}
+.pn-numeros{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin:0;padding:0;list-style:none}
+.pn-numeros li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--cl-borde)}
+.pn-numeros li > :first-child{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--cl-superficie-hundida);font-size:.75rem;font-weight:700}
+.pn-numeros li > :nth-child(2){flex:1}
+.pn-numeros b{font-weight:600;font-variant-numeric:tabular-nums}
+/* Secciones enteras dentro de un pliegue que es toda la sección */
+.cl-pliegue.pn-secciones-pliegue{margin-block:-12px}
+.pn-secciones-pliegue > .cl-detalle__seccion{padding-inline:0}
+
+/* Captura: una casilla por cifra */
+.pn-cada-cifra{margin:0;padding:0;border:0}
+.pn-cada-cifra > legend{margin-bottom:6px;padding:0}
+.pn-cada-cifra > div{display:flex;gap:8px}
+.pn-cada-cifra input:not([type="hidden"]){box-sizing:border-box;width:60px;height:64px;padding:0;border:1px solid var(--cl-borde-control);border-radius:14px 0 14px 14px;background:var(--cl-lienzo);color:var(--cl-texto);font-family:var(--cl-familia-marca);font-size:1.75rem;font-weight:800;text-align:center;caret-color:transparent}
+.pn-cada-cifra input:focus{outline:2px solid var(--cl-foco);outline-offset:1px}
+/* Una hoja ajena separa los campos seguidos: aquí la separación la da la rejilla */
+:is(.pn-trio,.pn-fuente-nueva > .pn-par) > .cl-campo + .cl-campo{margin-top:0}
+.pn-trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.pn-fuente-nueva{display:flex;flex-direction:column;gap:12px;margin:0;padding:0;border:0}
+.pn-fuente-nueva > legend{margin-bottom:8px;padding:0;font-family:var(--cl-familia-marca);font-weight:700}
+.pn-evidencia{border-block:1px solid var(--cl-borde)}
+
+/* La evidencia en grande */
+.pn-evidencia-escena{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;height:340px;margin-top:16px;border-radius:var(--cl-esquina-chica);background:#000;color:#fff}
+.pn-balotas{display:flex;gap:10px}
+.pn-balotas > span{display:grid;place-items:center;width:62px;height:62px;border-radius:50%;background:#fff;color:#000;font-family:var(--cl-familia-marca);font-size:1.875rem;font-weight:800}
+.pn-evidencia-escena__barra{display:flex;align-items:center;gap:12px;width:520px;max-width:88%;margin-top:40px}
+.pn-evidencia-escena__barra > span{flex:1;height:4px;border-radius:999px;background:#48524D}
+.pn-evidencia-escena__barra i{display:block;width:46%;height:4px;border-radius:999px;background:var(--cl-protagonista)}
+.pn-evidencia-escena__barra small{font-size:.75rem;font-weight:500}

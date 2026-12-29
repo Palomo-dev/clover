@@ -1,0 +1,119 @@
+/* ==========================================================================
+   Kit 2026 (src/locales/kit). Guía: src/locales/kit/LEEME.md
+   ========================================================================== */
+
+/* Encabezado de página */
+.cw-encabezado{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 24px;margin-bottom:24px}
+.cw-encabezado__texto{min-width:0}
+.cw-encabezado h1{font-family:var(--cl-familia-marca);font-size:2.5rem;line-height:2.75rem;letter-spacing:-.045em;font-weight:800;text-wrap:balance;overflow-wrap:anywhere}
+.cw-encabezado p{margin-top:10px;font-size:1.0625rem;line-height:1.5625rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-encabezado__acciones{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+
+/* Contenido y lateral */
+.cw-columnas{--cw-lateral:380px;display:grid;grid-template-columns:minmax(0,1fr) var(--cw-lateral);gap:40px;align-items:start}
+.cw-columnas--232{--cw-lateral:232px}
+.cw-columnas--320{--cw-lateral:320px}
+.cw-columnas--424{--cw-lateral:424px}
+.cw-columnas--izquierda{grid-template-columns:var(--cw-lateral) minmax(0,1fr)}
+.cw-columnas__contenido{min-width:0}
+.cw-columnas__lateral{min-width:0;align-self:stretch}
+.cw-columnas__fijo{position:sticky;top:calc(var(--cw-cabeza) + 16px)}
+
+/* Tarjeta y sus secciones */
+.cw-tarjeta{padding:24px;border-radius:var(--cl-esquina-tarjeta);background:var(--cl-superficie-elevada);box-shadow:var(--cl-elevacion-tarjeta)}
+.cw-seccion-t + .cw-seccion-t{margin-top:20px;padding-top:20px;border-top:1px solid var(--cl-borde)}
+.cw-seccion-t__cabeza{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px}
+.cw-seccion-t h2{font-family:var(--cl-familia-marca);font-size:1.25rem;line-height:1.625rem;letter-spacing:-.02em;font-weight:700}
+.cw-seccion-t h3{font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.5rem;letter-spacing:-.01em;font-weight:700}
+.cw-seccion-t__cabeza p{margin-top:2px;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+
+/* Rejilla de tarjetas del catálogo */
+.cw-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(224px,1fr));gap:20px}
+
+ul.cw-rejilla{margin:0;padding:0;list-style:none}
+.cw-rejilla > li{min-width:0;max-width:none}
+
+/* Menú emergente */
+.cw-pop-ancla{position:relative}
+.cw-pop{position:absolute;z-index:50;top:calc(100% + 8px);max-width:calc(100vw - 32px);max-height:calc(100dvh - 120px);overflow:auto;padding:8px 16px;border-radius:24px 0 24px 24px;background:#fff;color:#000;box-shadow:0 0 0 1px rgba(6,61,39,.09),0 18px 44px rgba(6,61,39,.22);animation:cw-pop-entra .16s var(--cl-mov-curva) both;transform-origin:top right}
+@keyframes cw-pop-entra{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+.cw-pop--240{width:240px}
+.cw-pop--288{width:288px}
+.cw-pop--336{width:336px}
+.cw-pop--derecha{right:0}
+.cw-pop--izquierda{left:0}
+.cw-pop__fila{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 0;border:0;background:none;color:inherit;text-align:left;text-decoration:none;cursor:pointer}
+.cw-pop__fila + .cw-pop__fila{border-top:1px solid var(--cl-borde)}
+.cw-pop__fila:disabled{color:var(--cl-texto-deshabilitado);cursor:not-allowed}
+.cw-pop__fila:focus-visible,.cw-pop__fila:has(:focus-visible){outline:2px solid #000;outline-offset:2px;border-radius:12px}
+.cw-pop__icono{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:11px 0 11px 11px;background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.cw-pop__icono .cl-icono{width:18px;height:18px}
+.cw-pop__texto{flex:1;min-width:0;display:flex;flex-direction:column}
+.cw-pop__texto b{font-size:1rem;line-height:1.375rem;font-weight:600}
+.cw-pop__texto small{font-size:.875rem;line-height:1.1875rem;font-weight:500;color:var(--cl-texto-terciario)}
+@media (hover:hover){a.cw-pop__fila:hover b,button.cw-pop__fila:not(:disabled):hover b,label.cw-pop__fila:hover b{text-decoration:underline;text-underline-offset:3px}}
+.cw-radio{appearance:none;flex:none;width:24px;height:24px;margin:0;border:1.5px solid var(--cl-borde-control);border-radius:50%;background:#fff;cursor:pointer}
+.cw-radio:checked{border:7px solid #000}
+.cw-radio:focus-visible{outline:0}
+
+/* Estado centrado */
+.cw-estado{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;max-width:560px;min-height:min(560px,60dvh);margin:0 auto;padding:24px 0 56px;text-align:center}
+.cw-estado__icono{display:grid;place-items:center;width:96px;height:96px;border-radius:24px 0 24px 24px;background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.cw-estado__icono .cl-icono{width:43px;height:43px}
+.cw-estado--error .cw-estado__icono{background:var(--cl-superficie-elevada);color:var(--cl-texto);box-shadow:var(--cl-elevacion-tarjeta)}  /* el error no es rojo */
+.cw-estado--aviso .cw-estado__icono{background:var(--cl-reserva);color:#000}
+.cw-estado--exito .cw-estado__icono{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.cw-estado__titulo{margin-top:24px;font-family:var(--cl-familia-marca);font-size:2.75rem;line-height:3rem;letter-spacing:-.045em;font-weight:800;text-wrap:balance}
+.cw-estado__texto{margin-top:12px;font-size:1.0625rem;line-height:1.625rem;font-weight:500;color:var(--cl-texto-terciario);text-wrap:pretty}
+.cw-estado__acciones{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:28px}
+.cw-estado__acciones .cl-btn{min-width:180px}
+
+/* Barra de acción fija: píldora en tableta, pegada abajo en celular */
+.cw-accion,.cw-accion-aire{display:none}
+.cw-accion__fila{display:flex;align-items:center;gap:16px;min-width:0}
+.cw-accion__valor{flex:1;min-width:0;display:flex;flex-direction:column}
+.cw-accion__valor b{font-family:var(--cl-familia-marca);font-size:1.625rem;line-height:1.875rem;letter-spacing:-.04em;font-weight:800;white-space:nowrap}
+.cw-accion__valor span{font-size:.8125rem;line-height:1.125rem;font-weight:600;color:var(--cl-texto-secundario)}
+.cw-accion__botones{display:flex;gap:12px}
+.cw-accion__fila > .cw-accion__botones:first-child{flex:1}
+.cw-accion__fila > .cw-accion__botones:first-child > .cl-btn{flex:1}
+
+/* Esqueletos */
+.cw-esq-pila{display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
+.cw-esq-tarjeta{overflow:hidden;border-radius:var(--cl-esquina-tarjeta);background:var(--cl-superficie-elevada);box-shadow:var(--cl-elevacion-tarjeta)}
+.cw-esq-tarjeta .cw-esq-pila{padding:16px 18px 22px}
+.cw-esq-tarjeta__foto{display:block;height:184px;border-radius:0}
+.cw-esq-fila{display:flex;align-items:center;gap:16px;padding:12px 0}
+.cw-esq-fila + .cw-esq-fila{border-top:1px solid var(--cl-borde)}
+.cw-esq-fila__icono{flex:none;width:44px;height:44px;border-radius:14px 0 14px 14px}
+
+@media (max-width:1023px){
+  .cw-columnas{grid-template-columns:minmax(0,1fr);gap:24px}
+  .cw-columnas__fijo{position:static}
+  .cw-accion{position:fixed;z-index:20;left:32px;right:32px;bottom:calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:center;gap:8px;min-height:80px;padding:12px 14px 12px 26px;border-radius:40px}
+  .cw-accion-aire{display:block;flex:none;height:112px}
+  .cw-con-pestanas .cw-accion{bottom:var(--cw-abajo)}
+}
+@media (max-width:767px){
+  .cw-encabezado{margin-bottom:16px;align-items:flex-end;gap:12px}
+  .cw-encabezado h1{font-size:1.875rem;line-height:2.125rem;letter-spacing:-.035em}
+  .cw-encabezado p{margin-top:6px;font-size:.9375rem;line-height:1.375rem}
+  .cw-tarjeta{padding:20px}
+  .cw-rejilla{grid-template-columns:minmax(0,1fr);gap:16px}
+  .cw-estado{min-height:52dvh;padding:16px 0 32px}
+  .cw-estado__icono{width:80px;height:80px}
+  .cw-estado__icono .cl-icono{width:36px;height:36px}
+  .cw-estado__titulo{font-size:1.75rem;line-height:2rem;letter-spacing:-.03em}
+  .cw-estado__texto{font-size:1rem;line-height:1.5rem}
+  .cw-estado__acciones{align-self:stretch;flex-direction:column}
+  .cw-accion{left:0;right:0;bottom:0;min-height:0;padding:14px 20px calc(14px + env(safe-area-inset-bottom));border-radius:28px 28px 0 0;border-width:1px 0 0}
+  .cw-con-pestanas .cw-accion{left:16px;right:16px;border-radius:28px}
+  .cw-accion-aire{height:96px}
+  .cw-accion__botones{flex:none}
+  .cw-accion__valor b{font-size:1.25rem;line-height:1.5rem}
+}
+@media (prefers-reduced-motion:reduce){.cw-pop{animation:none}}
+
+/* Etiqueta de lo que todavía no está y el icono de 40 */
+.cl-etiqueta--pendiente{background:var(--cl-superficie-hundida);color:var(--cl-texto)}
+.cl-icono--40{width:40px;height:40px}

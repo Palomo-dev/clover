@@ -29,9 +29,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
-from app.core.config import obtener_settings
+from app.core.config import ModoOperador, obtener_settings
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.core.paginacion import Pagina, Paginacion
+from app.modulos.acceso import asignaciones
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.catalogo import servicio as catalogo
@@ -39,9 +40,9 @@ from app.modulos.catalogo.modelos import Loteria
 from app.modulos.operador import servicio as operador
 from app.modulos.operador.modelos import EstadoTramite, TramiteOperador
 from app.modulos.rifadores.modelos import PerfilRifador
-from app.modulos.rifas import ciclo
+from app.modulos.rifas import azar, ciclo, premios
 from app.modulos.rifas import servicio as srv
-from app.modulos.rifas.modelos import MAQUINA_RIFA, EstadoRifa, Rifa
+from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
 E = EstadoRifa
 
@@ -49,7 +50,7 @@ LISTA_OBSERVACIONES = "observaciones"
 LISTA_NEGACION = "negacion"
 LISTA_DESISTIR = "desistir"
 MODO_SIMULADO = "simulado"
-DETALLE_SIMULADO = "Respuesta simulada del operador (entorno de ensayo)."
+DETALLE_SIMULADO = "Respuesta simulada del operador."
 
 PASOS = ("por_radicar", "esperando", "por_registrar", "autorizada", "negada")
 ESTADOS_AUTORIZADOS = (
@@ -78,9 +79,14 @@ def _datos_radicacion(db: Session, rifa: Rifa) -> dict[str, Any]:
         "rifa": rifa.codigo,
         "premio": rifa.nombre_premio,
         "valor_premio": rifa.valor_premio,
+        "premios": [
+            {"orden": p.orden, "nombre": p.nombre, "categoria": p.categoria, "valor": p.valor}
+            for p in premios.de_rifa(db, rifa.id)
+        ],
         "cantidad_boletos": rifa.cantidad_boletos,
         "precio_boleto": rifa.precio_boleto,
         "total_emitido": rifa.total_emitido,
+        "tipo_sorteo": rifa.tipo_sorteo,
         "loteria": lot.nombre if lot else rifa.loteria_codigo,
         "fecha_sorteo": srv.bogota(rifa.fecha_sorteo).isoformat() if rifa.fecha_sorteo else None,
         "poliza": rifa.poliza_numero,
@@ -123,7 +129,7 @@ def _autorizar(db: Session, rifa: Rifa, numero: str, actor: Usuario, motivo: str
 
 def radicar(db: Session, codigo: str, actor: Usuario, radicacion: dict[str, Any] | None = None) -> dict[str, Any]:
     rifa = _rifa_bloqueada(db, codigo)
-    MAQUINA_RIFA.validar(rifa.estado, E.RADICADA)
+    ciclo.validar_transicion(rifa, E.RADICADA)
     radicacion = {k: v for k, v in (radicacion or {}).items() if v is not None}
     datos = _datos_radicacion(db, rifa)
     radicado_manual = str(radicacion.get("radicado") or "").strip()
@@ -468,6 +474,7 @@ def _filas(db: Session, rifas: list[Rifa]) -> list[dict[str, Any]]:
     inicios = [v for v in llegada.values()]
     libres = srv.festivos_para(db, min(inicios) if inicios else None, srv.PLAZO_RESPUESTA_OPERADOR_DIAS_HABILES)
     ahora = reloj.ahora()
+    a_cargo = asignaciones.responsables(db, "autorizacion", [r.codigo for r in rifas])
     salida = []
     for r in rifas:
         t = tramites.get(r.id)
@@ -516,7 +523,8 @@ def _filas(db: Session, rifas: list[Rifa]) -> list[dict[str, Any]]:
                 "estado": r.estado,
                 "paso": paso,
                 "modo": r.modo_operador,
-                "loteria": lots.get(r.loteria_codigo or ""),
+                "tipo_sorteo": r.tipo_sorteo,
+                "loteria": azar.nombre_sorteo(r, lots.get(r.loteria_codigo or "")),
                 "loteria_codigo": r.loteria_codigo,
                 "fecha_sorteo": srv.bogota(r.fecha_sorteo),
                 "radicado": r.radicado or (t.radicado if t is not None and paso != "por_radicar" else None),
@@ -527,7 +535,7 @@ def _filas(db: Session, rifas: list[Rifa]) -> list[dict[str, Any]]:
                 "dias_habiles": dias,
                 "respuesta": recibida,
                 "numero_autorizacion": r.numero_autorizacion,
-                "responsable": None,
+                "responsable": a_cargo.get(r.codigo) if paso not in ("autorizada", "negada") else None,
             }
         )
     return salida
@@ -545,7 +553,12 @@ def cola(
     loteria: str | None = None,
     q: str | None = None,
 ) -> Pagina[dict[str, Any]]:
-    consulta = select(Rifa).outerjoin(PerfilRifador, PerfilRifador.usuario_id == Rifa.rifador_id)
+    # Las «Verificadas por Clover» no pasan por el operador: nunca entran en esta cola.
+    consulta = (
+        select(Rifa)
+        .outerjoin(PerfilRifador, PerfilRifador.usuario_id == Rifa.rifador_id)
+        .where(Rifa.modo_operador != ModoOperador.SIN_OPERADOR)
+    )
     if paso == "por_radicar":
         consulta = consulta.where(Rifa.estado == E.APROBADA)
     elif paso in ("esperando", "por_registrar"):

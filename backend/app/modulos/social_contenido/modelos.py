@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import (
     ARRAY,
     CheckConstraint,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -19,6 +20,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    Uuid,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -55,11 +57,6 @@ class OrigenRetiro(StrEnum):
     MODERACION = "moderacion"
 
 
-class AlcanceTerritorio(StrEnum):
-    NACIONAL = "nacional"
-    DEPARTAMENTAL = "departamental"
-
-
 class OrigenOcultamiento(StrEnum):
     RIFADOR = "rifador"
     MODERACION = "moderacion"
@@ -87,7 +84,7 @@ class PerfilSocial(Base):
     __tablename__ = "soc_perfiles"
     __table_args__ = (
         check_enum("quien_escribe", QuienEscribe),
-        CheckConstraint("alias ~ '^[a-z0-9._]{3,20}$'", name="alias_formato"),
+        CheckConstraint("char_length(alias) BETWEEN 3 AND 20 AND alias = btrim(alias)", name="alias_formato"),
         Index("uq_soc_perfiles_alias", text("lower(alias)"), unique=True),
     )
 
@@ -98,6 +95,9 @@ class PerfilSocial(Base):
     mostrar_intereses: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
     mostrar_siguiendo: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
     mostrar_premios: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
+    mostrar_ciudad: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
+    mostrar_grupos: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
+    mostrar_rifas: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
     quien_escribe: Mapped[str] = mapped_column(String(12), nullable=False, default=QuienEscribe.SEGUIDOS)
     creado_en: Mapped[datetime] = _momento_servidor()
     actualizado_en: Mapped[datetime] = _momento_servidor()
@@ -152,6 +152,7 @@ class Video(Base):
     rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id"), nullable=False)
     rifador_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
     estado: Mapped[str] = mapped_column(String(16), nullable=False, default=EstadoVideo.EN_REVISION)
+    titulo: Mapped[str | None] = mapped_column(String(80))  # optativo
     texto: Mapped[str] = mapped_column(String(150), nullable=False)
     archivo_ref: Mapped[str] = mapped_column(String(40), nullable=False)
     nombre_archivo: Mapped[str | None] = mapped_column(String(160))
@@ -162,6 +163,8 @@ class Video(Base):
     ancho: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     alto: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     fuente: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)  # lo que devuelve el adaptador
+    # Los premios que el rifador dijo que salen. null: no lo dijo; vacía: muestra otra cosa de la rifa.
+    premios_dichos: Mapped[list[uuid.UUID] | None] = mapped_column(ARRAY(Uuid()))
     chequeos: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
     riesgo: Mapped[str] = mapped_column(String(8), nullable=False, default=Riesgo.BAJO)
     recibido_en: Mapped[datetime] = mapped_column(nullable=False)
@@ -179,6 +182,8 @@ class Video(Base):
     retiro_origen: Mapped[str | None] = mapped_column(String(12))
     retiro_motivo: Mapped[str | None] = mapped_column(String(500))
     historial: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
+    # Lo que se oye y se lee en el video, según el análisis: {transcripcion, texto_en_pantalla, analizado_en}.
+    analisis: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     creado_en: Mapped[datetime] = _momento_servidor()
 
 
@@ -203,6 +208,17 @@ class Guardado(Base):
     guardado_en: Mapped[datetime] = mapped_column(nullable=False)
 
 
+class RifaGuardada(Base):
+    """Las rifas que guardó cada persona, tengan video o no. Guardar un video guarda su rifa."""
+
+    __tablename__ = "soc_rifas_guardadas"
+    __table_args__ = (Index("ix_soc_rifas_guardadas_rifa", "rifa_id"),)
+
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id", ondelete="CASCADE"), primary_key=True)
+    guardada_en: Mapped[datetime] = mapped_column(nullable=False)
+
+
 class Compartido(Base):
     __tablename__ = "soc_compartidos"
 
@@ -213,32 +229,15 @@ class Compartido(Base):
 
 
 class Descarte(Base):
-    """«No me interesa»: el video sale del feed de esa persona."""
+    """«No me interesa»: el video sale del feed de esa persona. `motivo`: precio o combo, si lo dijo."""
 
     __tablename__ = "soc_descartes"
+    __table_args__ = (CheckConstraint("motivo IS NULL OR motivo IN ('precio', 'combo')", name="motivo_valido"),)
 
     usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
     video_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("soc_videos.id", ondelete="CASCADE"), primary_key=True)
+    motivo: Mapped[str | None] = mapped_column(String(10))
     creado_en: Mapped[datetime] = _momento_servidor()
-
-
-class TerritorioRifa(Base):
-    """Dónde está autorizada una rifa. Sin fila = nacional (supuesto, ver PLAN.md §1.9)."""
-
-    __tablename__ = "soc_territorios_rifa"
-    __table_args__ = (
-        check_enum("alcance", AlcanceTerritorio),
-        CheckConstraint(
-            "alcance = 'nacional' OR cardinality(departamentos) > 0", name="departamental_con_departamentos"
-        ),
-    )
-
-    rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id", ondelete="CASCADE"), primary_key=True)
-    alcance: Mapped[str] = mapped_column(String(16), nullable=False)
-    departamentos: Mapped[list[str]] = mapped_column(ARRAY(String(2)), nullable=False, default=list)
-    fuente: Mapped[str] = mapped_column(String(120), nullable=False)
-    actualizado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
-    actualizado_en: Mapped[datetime] = _momento_servidor()
 
 
 class Pregunta(Base):
@@ -272,3 +271,104 @@ class Pregunta(Base):
     oculta_motivo: Mapped[str | None] = mapped_column(Text)
     oculta_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
     oculta_en: Mapped[datetime | None]
+
+
+# ---- Descubrir según el gusto ---------------------------------------------------------------------------------
+
+
+class EstadoReconocimiento(StrEnum):
+    RECONOCIDO = "reconocido"  # el análisis está seguro
+    POR_CONFIRMAR = "por_confirmar"  # poca seguridad o no se vio: lo confirma una persona
+    CONFIRMADO = "confirmado"
+    NO_APARECE = "no_aparece"  # una persona dijo que ese premio no sale en el video
+
+
+class VideoPremio(Base):
+    """En qué segundos sale cada premio de la rifa."""
+
+    __tablename__ = "soc_video_premios"
+    __table_args__ = (
+        check_enum("estado", EstadoReconocimiento),
+        CheckConstraint("desde IS NULL OR (desde >= 0 AND hasta > desde)", name="segundos_en_orden"),
+        Index("ix_soc_video_premios_por_confirmar", "video_id", postgresql_where=text("estado = 'por_confirmar'")),
+    )
+
+    video_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("soc_videos.id", ondelete="CASCADE"), primary_key=True)
+    premio_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("premios_rifa.id", ondelete="CASCADE"), primary_key=True)
+    desde: Mapped[int | None] = mapped_column(SmallInteger)
+    hasta: Mapped[int | None] = mapped_column(SmallInteger)
+    seguridad_pb: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    estado: Mapped[str] = mapped_column(String(16), nullable=False)
+    revisado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    revisado_en: Mapped[datetime | None]
+
+
+class TipoSenal(StrEnum):
+    VISTA = "vista"
+    GUARDADO = "guardado"
+    COMPARTIDO = "compartido"
+    PREGUNTA = "pregunta"
+    COMPRA = "compra"  # solo que compró: nunca cuánto ni cuántos boletos
+    DESCARTE = "descarte"
+
+
+class SenalGusto(Base):
+    """Una por persona, tipo, video o rifa y categoría: repetir lo mismo no suma."""
+
+    __tablename__ = "soc_gustos_senales"
+    __table_args__ = (check_enum("tipo", TipoSenal), Index("ix_soc_gustos_senales_en", "en"))
+
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(12), primary_key=True)
+    objeto_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)  # el video o la rifa
+    categoria: Mapped[str] = mapped_column(String(40), primary_key=True)
+    fuerza: Mapped[float] = mapped_column(Float, nullable=False)
+    en: Mapped[datetime] = mapped_column(nullable=False)
+
+
+class GustoPersona(Base):
+    """Lo que Descubrir usa de cada persona. Sin fila: aprende y todavía no sabe nada."""
+
+    __tablename__ = "soc_gustos_persona"
+
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    aprender: Mapped[bool] = mapped_column(nullable=False, default=True, server_default=text("true"))
+    cierran_pronto: Mapped[bool] = mapped_column(nullable=False, default=True, server_default=text("true"))
+    nuevas: Mapped[bool] = mapped_column(nullable=False, default=True, server_default=text("true"))
+    distinto: Mapped[bool] = mapped_column(nullable=False, default=True, server_default=text("true"))
+    ajustes: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
+    aprendido: Mapped[dict[str, float]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'")
+    )  # categoría → puntos de lo que hizo, sin lo elegido
+    calculado_en: Mapped[datetime | None]
+    pendiente: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
+    borrado_en: Mapped[datetime | None]
+
+
+class PulsoRifa(Base):
+    """A cuánta gente distinta le interesó cada rifa en venta en los últimos días."""
+
+    __tablename__ = "soc_rifas_pulso"
+
+    rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id", ondelete="CASCADE"), primary_key=True)
+    personas: Mapped[int] = mapped_column(Integer, nullable=False)
+    interes: Mapped[float] = mapped_column(Float, nullable=False)  # de 0 a 1
+    calculado_en: Mapped[datetime] = mapped_column(nullable=False)
+
+
+class ListaDescubrir(Base):
+    """El orden que se le armó a alguien, para que no cambie ni repita mientras baja. Dura pocas horas."""
+
+    __tablename__ = "soc_listas_descubrir"
+    __table_args__ = (
+        Index("ix_soc_listas_descubrir_creada", "creada_en"),
+        Index("ix_soc_listas_descubrir_clave", "clave", "creada_en"),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    usuario_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
+    clave: Mapped[str | None] = mapped_column(String(40))  # sin sesión: el lugar; se comparte unos minutos
+    creada_en: Mapped[datetime] = mapped_column(nullable=False)
+    videos: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    corte: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # desde dónde sigue la siguiente parte
+    apartados: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)

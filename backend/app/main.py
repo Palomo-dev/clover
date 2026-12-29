@@ -11,8 +11,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import configure_mappers
 
 from app import modelos  # noqa: F401  (registra todas las tablas)
+from app.core import eventos, limites
 from app.core import modulos as modulos_extension
 from app.core.config import Entorno, obtener_settings
 from app.core.db import nueva_sesion
@@ -35,11 +37,15 @@ from app.modulos.boletos import numeros as boletos_numeros
 from app.modulos.boletos import rutas as boletos
 from app.modulos.catalogo import rutas as catalogo
 from app.modulos.catalogo import servicio as catalogo_servicio
+from app.modulos.internacional import rutas as internacional
 from app.modulos.jugadores import rutas as jugadores
 from app.modulos.jugadores import servicio as jugadores_servicio
 from app.modulos.operador import rutas as operador
+from app.modulos.operador import servicio as operador_servicio
+from app.modulos.pagos import pendientes as pagos_pendientes
 from app.modulos.pagos import rutas as pagos
 from app.modulos.pagos import servicio as pagos_servicio
+from app.modulos.rifadores import recordatorio_banco
 from app.modulos.rifadores import rutas as rifadores
 from app.modulos.rifas import rutas as rifas
 from app.modulos.sorteos import rutas as sorteos
@@ -47,7 +53,7 @@ from app.modulos.sorteos import servicio as sorteos_servicio
 from app.trabajos import ciclo, registrar_trabajo
 
 DESCRIPCION = """
-API de **Clover**, plataforma de rifas legales en Colombia.
+API de **Clover**, plataforma de rifas de Colombia.
 
 - Errores con formato único: `{"error": {"codigo", "mensaje", "detalles"}}`. El `codigo` es estable;
   el `mensaje` está en español y se puede mostrar tal cual.
@@ -58,14 +64,25 @@ API de **Clover**, plataforma de rifas legales en Colombia.
 """
 
 
+def _preparar(app: FastAPI) -> None:
+    """Lo que FastAPI y SQLAlchemy dejan para la primera petición. FastAPI arma los esquemas de cada módulo la primera
+    vez que busca una ruta en él: le tocaba a la primera persona que usara uno de los últimos (regalos) y tardaba varios
+    segundos. Buscar una ruta que no existe los arma todos."""
+    configure_mappers()
+    for ruta in app.router.routes:
+        ruta.matches({"type": "http", "method": "GET", "path": "/-", "root_path": "", "headers": [], "app": app})
+
+
 @asynccontextmanager
 async def _vida(app: FastAPI) -> AsyncIterator[None]:
     with nueva_sesion() as db:
         catalogo_servicio.cargar_reloj(db)
+    await asyncio.to_thread(_preparar, app)
     tarea = None
-    intervalo = obtener_settings().trabajos_intervalo_segundos
+    s = obtener_settings()
+    intervalo = s.trabajos_intervalo_segundos
     if intervalo > 0:
-        tarea = asyncio.create_task(ciclo(intervalo))
+        tarea = asyncio.create_task(ciclo(intervalo, s.trabajos_intervalo_rapido_segundos))
     yield
     if tarea is not None:
         tarea.cancel()
@@ -90,7 +107,12 @@ def crear_app() -> FastAPI:
     registrar_trabajo("liberar_reservas_vencidas", boletos_numeros.trabajo_liberar_reservas)
     registrar_trabajo("cerrar_ventas_vencidas", sorteos_servicio.cerrar_ventas_vencidas)
     registrar_trabajo("aprobar_pagos_simulados", pagos_servicio.trabajo_aprobar_simulados)
+    registrar_trabajo("preguntar_pagos_pendientes", pagos_pendientes.preguntar)
     registrar_trabajo("purgar_lecturas_documento", jugadores_servicio.trabajo_purgar_lecturas)
+    registrar_trabajo("reintentar_eventos", eventos.reintentar)
+    registrar_trabajo("insistir_al_operador", operador_servicio.insistir)
+    registrar_trabajo("limpiar_limites", limites.limpiar)
+    registrar_trabajo("recordar_cuenta_bancaria", recordatorio_banco.trabajo_recordar)
     # Orden: el último que se agrega es el de afuera. Afuera CORS y registro; adentro las barreras.
     if not s.permite_herramientas_de_ensayo:
         app.add_middleware(GuardaEnsayo, modo="cerrado")
@@ -106,11 +128,27 @@ def crear_app() -> FastAPI:
         allow_origins=s.lista_cors,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", "X-Token-Reserva", "X-Request-Id", "If-None-Match"],
-        expose_headers=["ETag", "X-Request-Id"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Token-Reserva",
+            "X-Request-Id",
+            "If-None-Match",
+            "Accept-Language",
+        ],
+        expose_headers=[
+            "ETag",
+            "X-Request-Id",
+            "Content-Disposition",
+            "X-Huella",
+            "X-Filas",
+            "X-Exportacion",
+            "Content-Language",
+        ],
     )
     for modulo in (
         catalogo,
+        internacional,
         acceso,
         acceso_cuenta,
         rifadores,

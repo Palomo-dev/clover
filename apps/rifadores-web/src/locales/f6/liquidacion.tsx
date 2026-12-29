@@ -1,38 +1,40 @@
 'use client';
 
 /**
- * R17 · Liquidación (rweb/f6.md, plantilla Tablero). Mesas: R17-1440 (transferido),
- * `?estado=revision` y `?estado=comprobante` (diálogo del comprobante). Variantes sin mesa:
- * `aprobado`, `devuelto`, `cargando` y `error`. Todas las cifras salen de `obtenerLiquidacion`;
- * los porcentajes y su origen («Supuesto» o «Regla legal»), de `obtenerReglas`.
- * La línea del desembolso trae los pasos hechos y el actual (`actual: true`, sin fecha si aún no
- * ocurre): el actual se muestra en curso. La cuenta de destino y el texto de la doble aprobación salen
- * de la API cuando vienen.
+ * R17 · Liquidación: cuánto te desembolsa Clover, en qué va el pago y la cuenta grupo por grupo.
+ * Tableros: Liquidacion, LiqDetalle, LiqNoCuadra, LiqAprobada, LiqTransferida, LiqComprobante, LiqDevuelta y LiqCargando.
+ *
+ * Abre en lo que diga la línea del desembolso. `?estado=` para revisar: espera, revision, detalle, no-cuadra, aprobado, devuelto,
+ * comprobante, negativo, sin-liquidacion, cargando, error.
+ * Las cifras salen de `obtenerLiquidacion` y los porcentajes de `obtenerReglas`. La hora de los pasos y la referencia del
+ * comprobante todavía no vienen del servidor: solo salen con los datos de ejemplo.
  */
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState } from 'react';
 import {
-  formatearCantidad,
   formatearFecha,
   formatearPesos,
   formatearPorcentaje,
-  MENOS,
+  type Conversacion,
   type EstadoDesembolso,
   type Liquidacion,
-  type OrigenPorcentaje,
   type ReglasRifa,
   type ResultadoSorteo,
   type Rifa,
   type Rifador,
+  type PedidoDescarga,
 } from '@clover/datos-rifadores';
+import { Bloque, Boton, Icono } from '@clover/ui-web';
+import { descargar } from '@/datos/descargas';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Dialogo } from '@/locales/dialogo';
-import { Cargando, ErrorCarga } from '@/locales/estados';
-import { Icono } from '@/locales/icono';
-import { MarcoEscritorio } from '@/locales/marcos';
+import { AvisoFlotante, Dialogo, EstadoCentrado } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
-import { EtiquetaContorno, FranjaLegal, migasRifa, Paso, TituloConEtiqueta, useRifaId, type EstadoPaso } from './comunes';
+import { rutaConversacion, useRifaId } from './comunes';
+import { cuentaDe, type GrupoCuenta } from './cuenta';
+import { cuentaCombo, esperaEntregas, PagoGuardado, pasosCombo } from './liquidacion-combo';
 import { REFERENCIA_LIQUIDACION } from './datos-locales';
+import { bajarPdf } from './pdf';
+import { Acciones, CargandoRifa, Datos, ErrorRifa, Fila, Filas, LineaPasos, MarcoRifa, type Dato, type PasoLinea } from './piezas-sorteo';
 
 interface DatosLiquidacion {
   rifa: Rifa;
@@ -40,332 +42,361 @@ interface DatosLiquidacion {
   reglas: ReglasRifa;
   rifador: Rifador;
   resultado: ResultadoSorteo | null;
+  conversaciones: Conversacion[];
 }
 
-type Fase = 'revision' | 'aprobado' | 'transferido' | 'devuelto';
+type Fase = 'espera' | 'revision' | 'aprobado' | 'transferido' | 'devuelto';
+
+const POR_VARIANTE: Record<string, Fase> = {
+  espera: 'espera',
+  revision: 'revision',
+  detalle: 'revision',
+  'no-cuadra': 'revision',
+  negativo: 'revision',
+  aprobado: 'aprobado',
+  devuelto: 'devuelto',
+  comprobante: 'transferido',
+};
+
+const SOPORTE = '/historial?seccion=soporte';
+/** Horas de la escena de ejemplo. */
+const HORAS: Partial<Record<EstadoDesembolso | 'devuelta', string>> = { 'Entrega registrada': '10:35', Transferido: '14:08', devuelta: '15:40' };
 
 export function LiquidacionRifa() {
   const id = useRifaId();
   const variante = useVariante();
   const datos = useDatos<DatosLiquidacion>(async (r) => {
-    const [rifa, liquidacion, reglas, rifador, resultado] = await Promise.all([r.obtenerRifa(id), r.obtenerLiquidacion(id), r.obtenerReglas(), r.obtenerRifador(), r.obtenerResultado(id)]);
-    return { rifa, liquidacion, reglas, rifador, resultado };
+    const [rifa, liquidacion, reglas, rifador, resultado, conversaciones] = await Promise.all([
+      r.obtenerRifa(id),
+      r.obtenerLiquidacion(id),
+      r.obtenerReglas(),
+      r.obtenerRifador(),
+      r.obtenerResultado(id),
+      r.listarConversaciones(),
+    ]);
+    return { rifa, liquidacion, reglas, rifador, resultado, conversaciones };
   }, [id]);
 
-  if (variante === 'error' || datos.estado === 'error' || (datos.estado === 'listo' && !datos.datos.liquidacion)) {
-    return (
-      <MarcoEscritorio activo="rifas" migas="Mis rifas" titulo="Liquidación">
-        <ErrorCarga titulo="No pudimos cargar tu liquidación. Revisa tu conexión." texto="" reintentar={datos.recargar} />
-      </MarcoEscritorio>
-    );
-  }
-  if (variante === 'cargando' || datos.estado === 'cargando') {
-    return (
-      <MarcoEscritorio activo="rifas" migas="Mis rifas" titulo="Liquidación">
-        <Cargando texto="Cargando la liquidación…" />
-      </MarcoEscritorio>
-    );
-  }
+  if (variante === 'error' || datos.estado === 'error') return <ErrorRifa id={id} tituloCelular="Liquidación" titulo="No pudimos cargar tu liquidación" alReintentar={datos.recargar} />;
+  if (variante === 'cargando' || datos.estado === 'cargando') return <CargandoRifa id={id} titulo="Liquidación" etiqueta="Cargando tu liquidación" />;
   const d = datos.datos;
-  const liq = d.liquidacion as Liquidacion;
-  const forzada = variante === 'revision' || variante === 'aprobado' || variante === 'devuelto';
-  const fase: Fase = forzada ? (variante as Fase) : faseReal(liq);
-  return <Pantalla d={d} liq={liq} fase={fase} real={!forzada} comprobanteAbierto={variante === 'comprobante'} />;
+  return <Pantalla key={variante} d={d} liq={variante === 'sin-liquidacion' ? null : d.liquidacion} variante={variante} />;
 }
 
-const PASOS_DESEMBOLSO: readonly EstadoDesembolso[] = ['Entrega registrada', 'En revisión', 'Aprobado', 'Transferido'];
-
-/** Fase según la línea: el paso marcado `actual` manda; sin él (fuente de ejemplo), el último paso con fecha. */
-function faseReal(liq: Liquidacion): Fase {
-  const enCurso = liq.linea.find((l) => l.actual);
-  if (enCurso) return enCurso.estado === 'Transferido' ? (enCurso.fecha ? 'transferido' : 'aprobado') : 'revision';
-  const ultimo = liq.linea[liq.linea.length - 1];
-  return ultimo?.estado === 'Transferido' && ultimo.fecha ? 'transferido' : 'revision';
+/** El paso marcado `actual` manda; sin él, el último paso con fecha. */
+export function faseReal(liq: Liquidacion): Fase {
+  if (liq.devuelto) return 'devuelto';
+  const paso = liq.linea.find((l) => l.actual) ?? [...liq.linea].reverse().find((l) => l.fecha);
+  if (!paso || (paso.estado === 'Entrega registrada' && paso.actual && !paso.fecha)) return 'espera';
+  if (paso.estado === 'Transferido') return paso.fecha ? 'transferido' : 'aprobado';
+  return paso.estado === 'Aprobado' && paso.fecha ? 'aprobado' : 'revision';
 }
 
-/** Chip «Supuesto» o «Regla legal» según el origen del porcentaje. */
-function Origen({ origen }: { origen: OrigenPorcentaje }) {
-  return <span className="w6-supuesto">{origen === 'ley' ? 'Regla legal' : 'Supuesto'}</span>;
+function pasosDe(liq: Liquidacion, fase: Fase, reglas: ReglasRifa, escena: boolean, devuelta: string): PasoLinea[] {
+  const paso = (e: EstadoDesembolso) => liq.linea.find((l) => l.estado === e);
+  const fecha = (e: EstadoDesembolso) => {
+    const f = paso(e)?.fecha;
+    return f ? `${formatearFecha(f)}${escena && HORAS[e] ? ` · ${HORAS[e]}` : ''}` : '';
+  };
+  const nota = liq.linea.find((l) => l.actual)?.nota ?? '';
+  const doble = liq.textoDobleAprobacion ?? (liq.dobleAprobacion ? `La revisan dos personas, por ser más de ${formatearPesos(reglas.umbralDobleAprobacion)}` : '');
+  const aprobada = fase === 'aprobado' || fase === 'transferido' || fase === 'devuelto';
+  return [
+    { titulo: 'Entrega registrada', detalle: fase === 'espera' ? nota || 'Haz el acta cuando entregues el premio' : fecha('Entrega registrada'), estado: fase === 'espera' ? 'actual' : 'hecho' },
+    {
+      titulo: 'En revisión',
+      detalle: aprobada && fecha('En revisión') ? fecha('En revisión') : doble || (fase === 'revision' && nota) || 'La revisa una persona de Clover',
+      estado: aprobada ? 'hecho' : fase === 'revision' ? 'actual' : 'pendiente',
+    },
+    { titulo: 'Aprobado', detalle: aprobada ? fecha('Aprobado') : liq.dobleAprobacion ? 'Faltan las dos revisiones' : 'Falta la revisión', estado: aprobada ? 'hecho' : 'pendiente' },
+    ...(fase === 'devuelto' ? [{ titulo: 'El banco la devolvió', detalle: devuelta, estado: 'observacion' } satisfies PasoLinea] : []),
+    {
+      titulo: 'Transferido',
+      detalle: fase === 'transferido' ? fecha('Transferido') : fase === 'devuelto' ? 'Cuando corrijas la cuenta' : (fase === 'aprobado' && nota) || (reglas.pagoDiasHabiles ? `Llega en máximo ${reglas.pagoDiasHabiles} días hábiles` : 'Llega en 1 día hábil'),
+      estado: fase === 'transferido' ? 'hecho' : fase === 'aprobado' ? 'actual' : 'pendiente',
+    },
+  ];
 }
 
-function Fila({ titulo, formula, valor }: { titulo: ReactNode; formula?: ReactNode; valor: string }) {
-  return (
-    <div className="w6-desglose__fila">
-      <div>
-        <p>{titulo}</p>
-        {formula ? <small>{formula}</small> : null}
-      </div>
-      <span>{valor}</span>
-    </div>
-  );
-}
-
-const ETIQUETA: Record<Fase, string> = { revision: 'En revisión', aprobado: 'Aprobado', transferido: 'Transferido', devuelto: 'Pago devuelto' };
-
-function Pantalla({ d, liq, fase, real, comprobanteAbierto }: { d: DatosLiquidacion; liq: Liquidacion; fase: Fase; real: boolean; comprobanteAbierto: boolean }) {
-  const { rifa, reglas, rifador } = d;
-  // Referencia del comprobante: marcador de la escena, solo con la fuente de ejemplo.
-  const escena = useRepositorio().origen === 'ejemplo';
-  const [comprobante, setComprobante] = useState(comprobanteAbierto);
-  const p = reglas.porcentajes;
-  const emitido = rifa.boletos * rifa.precio;
-  const vendidos = Math.round(liq.ventas / rifa.precio);
-  const derechosAdelanto = liq.derechosAjustados + liq.devolucionDerechos;
-  const comisionAdelanto = liq.comisionAjustada + liq.devolucionComision;
-  const poliza = liq.adelanto - derechosAdelanto - comisionAdelanto;
-  const netoCostos = liq.desembolso - liq.adelanto;
-  const netoPremio = netoCostos - rifa.premio.valor;
-  const cuenta = rifador.cuentaBancaria;
-  // Cuenta de destino: la de la API si viene; si no, la cuenta bancaria del rifador.
-  const destino = liq.cuentaDestino;
-  const terminaEn = destino?.terminaEn || liq.cuentaTerminaEn;
-  const titular = destino?.titular || cuenta?.titular || rifador.nombre;
-  const tipoCuenta = destino ? `${destino.banco} · ${destino.tipo}` : (cuenta?.tipo ?? '');
-  const transferido = fase === 'transferido';
-  const etiqueta = transferido ? (
-    <span className="cl-etiqueta cl-etiqueta--exito">
-      <Icono nombre="check" tamano={16} />
-      Transferido
-    </span>
-  ) : (
-    <EtiquetaContorno>{real && liq.estadoTexto ? liq.estadoTexto : ETIQUETA[fase]}</EtiquetaContorno>
-  );
-
-  // Línea de tiempo del desembolso: siempre los cuatro pasos. Hechos antes del actual, el actual en curso
-  // (aunque no tenga fecha) y los siguientes pendientes. El paso `actual` de la API manda sobre la fase.
-  const indiceActual: Record<Fase, number> = { revision: 1, aprobado: 3, transferido: 4, devuelto: 3 };
-  const enCurso = real ? liq.linea.find((l) => l.actual) : undefined;
-  const actual = enCurso ? PASOS_DESEMBOLSO.indexOf(enCurso.estado) : indiceActual[fase];
-  const fechaDe = (e: EstadoDesembolso) => liq.linea.find((l) => l.estado === e)?.fecha;
-  const textos = (e: EstadoDesembolso, i: number): { fecha?: string; texto?: ReactNode } => {
-    const nota = enCurso && i === actual && enCurso.nota ? enCurso.nota : undefined;
-    if (e === 'En revisión') {
-      const desde = i <= actual ? (fechaDe('En revisión') ?? fechaDe('Entrega registrada')) : undefined;
-      return { ...(desde ? { fecha: `Desde el ${formatearFecha(desde)}` } : {}), ...(nota ? { texto: nota } : {}) };
-    }
-    const f = fechaDe(e);
-    if (e === 'Aprobado') {
-      return {
-        ...(i < actual && f ? { fecha: formatearFecha(f) } : {}),
-        ...(liq.dobleAprobacion
-          ? {
-              texto: liq.textoDobleAprobacion ? (
-                liq.textoDobleAprobacion
-              ) : (
-                <>
-                  Con doble aprobación, por ser más de <span className="w6-mono">{formatearPesos(reglas.umbralDobleAprobacion)}</span>.
-                </>
-              ),
-            }
-          : nota
-            ? { texto: nota }
-            : {}),
-      };
-    }
-    if (e === 'Transferido') {
-      if (fase === 'aprobado' && f) return { fecha: `Programado para el ${formatearFecha(f)}` };
-      return { ...(i < actual && f ? { fecha: `${formatearFecha(f)} · Cuenta terminada en ${terminaEn}` } : {}), ...(nota ? { texto: nota } : {}) };
-    }
-    return { ...(i < actual && f ? { fecha: formatearFecha(f) } : {}), ...(nota ? { texto: nota } : {}) };
+function Pantalla({ d, liq, variante }: { d: DatosLiquidacion; liq: Liquidacion | null; variante: string }) {
+  const repo = useRepositorio();
+  const escena = repo.origen === 'ejemplo';
+  const { rifa: original, reglas, rifador, resultado, conversaciones } = d;
+  // Para ver el resultado negativo con los datos de ejemplo.
+  const rifa = variante === 'negativo' ? { ...original, premio: { ...original.premio, valor: 90_000_000 } } : original;
+  const [comprobante, setComprobante] = useState(variante === 'comprobante');
+  const [abiertos, setAbiertos] = useState<'todos' | string[]>(variante === 'detalle' ? 'todos' : []);
+  const [aviso, setAviso] = useState('');
+  const cerrar = useCallback(() => setComprobante(false), []);
+  const base = `/rifas/${encodeURIComponent(rifa.id)}`;
+  // En un combo la plata sale completa: mientras falte un premio, espera.
+  const guardada = Boolean(liq && esperaEntregas(liq));
+  const fase: Fase = !liq || guardada ? 'espera' : (POR_VARIANTE[variante] ?? faseReal(liq));
+  const marco = {
+    rifa,
+    activa: 'pago' as const,
+    tituloCelular: 'Liquidación',
+    etapa: fase === 'transferido' || (liq?.combo && !guardada) ? ('terminada' as const) : ('cerrada' as const),
+    vendidos: resultado?.vendidosAlCierre ?? (liq ? Math.round(liq.ventas / rifa.precio) : rifa.vendidos),
+    canal: rutaConversacion(conversaciones, (c) => c.tipo === 'canal' && c.rifaId === rifa.id),
   };
 
-  const formulaDesembolso = `${formatearPesos(liq.ventas)} ${MENOS} ${formatearPesos(liq.pasarela)} + ${formatearPesos(liq.devolucionDerechos)} + ${formatearPesos(liq.devolucionComision)}`;
+  if (!liq) {
+    return (
+      <MarcoRifa {...marco} {...(rifa.estado === 'En venta' ? { etapa: 'venta' as const } : {})}>
+        <EstadoCentrado
+          icono="finanzas"
+          nivel={2}
+          titulo={rifa.estado === 'Premio entregado' ? 'Estamos haciendo tu liquidación' : rifa.estado === 'Sorteada' ? 'Tu liquidación aparece cuando entregues el premio' : 'Tu liquidación aparece cuando se cierre el sorteo'}
+          texto={rifa.estado === 'Premio entregado' ? 'Clover ya validó el acta. Aquí vas a ver cuánto te llega, en qué va el pago y la cuenta completa.' : 'Aquí vas a ver cuánto te desembolsa Clover, en qué va el pago y la cuenta completa.'}
+          acciones={
+            rifa.estado === 'Premio entregado' || rifa.estado === 'Sorteada' ? (
+              <Boton href={`${base}/entrega`} comoEnlace={Link}>
+                Ver la entrega
+              </Boton>
+            ) : (
+              <Boton href={`${base}/sorteo`} comoEnlace={Link}>
+                Ver el sorteo
+              </Boton>
+            )
+          }
+        />
+      </MarcoRifa>
+    );
+  }
+
+  const cuenta = cuentaDe(liq, rifa, reglas.porcentajes);
+  // La cuenta de un combo va renglón por renglón con las cifras del servidor: siempre suma.
+  const cuadra = (cuenta.cuadra || Boolean(liq.combo)) && variante !== 'no-cuadra';
+  const registrada = rifador.cuentaBancaria;
+  const destino = liq.cuentaDestino;
+  const banco = destino?.banco ?? registrada?.banco;
+  const tipo = destino?.tipo ?? registrada?.tipo;
+  const terminaEn = destino?.terminaEn || liq.cuentaTerminaEn || registrada?.terminaEn || '';
+  const titular = destino?.titular ?? registrada?.titular ?? rifador.nombre;
+  const documento = titular === registrada?.titular ? registrada.documentoTitular : titular === rifador.nombre ? rifador.nit : undefined;
+  const fechaTransferida = liq.linea.find((l) => l.estado === 'Transferido')?.fecha;
+  const cuando = fechaTransferida ? `${formatearFecha(fechaTransferida)}${escena ? ` · ${HORAS.Transferido}` : ''}` : '';
+  const transferido = fase === 'transferido';
+  const devuelto = fase === 'devuelto';
+  const combo = liq.combo ? { ...liq, combo: liq.combo } : null;
+  const pasos = combo && !guardada ? pasosCombo(combo, fase, reglas.umbralDobleAprobacion) : pasosDe(liq, fase, reglas, escena, escena && fechaTransferida ? `${formatearFecha(fechaTransferida)} · ${HORAS.devuelta}` : liq.devuelto?.motivo ?? `La cuenta terminada en ${terminaEn} no la recibió`);
+
+  const estaAbierto = (g: GrupoCuenta) => abiertos === 'todos' || abiertos.includes(g.titulo);
+  const todos = cuenta.grupos.every(estaAbierto);
+  const alternar = (g: GrupoCuenta) => {
+    const lista = cuenta.grupos.filter(estaAbierto).map((x) => x.titulo);
+    setAbiertos(lista.includes(g.titulo) ? lista.filter((x) => x !== g.titulo) : [...lista, g.titulo]);
+  };
+
+  const resultadoFilas: Dato[] = [
+    { concepto: 'Te desembolsamos', valor: formatearPesos(liq.desembolso) },
+    ...(liq.comisionDescontada === undefined ? [{ concepto: 'Pagaste por adelantado', valor: formatearPesos(-liq.adelanto), ...(cuenta.textoAdelanto ? { apoyo: cuenta.textoAdelanto } : {}) }] : []),
+    { concepto: 'Después de costos', valor: formatearPesos(cuenta.despuesDeCostos) },
+    { concepto: 'Valor del premio', valor: formatearPesos(-rifa.premio.valor) },
+    { concepto: 'Te queda', valor: formatearPesos(cuenta.teQueda), fuerte: true },
+  ];
+  const comprobanteFilas: Dato[] = [
+    { concepto: 'Valor', valor: formatearPesos(liq.desembolso), fuerte: true },
+    ...(cuando ? [{ concepto: 'Fecha', valor: cuando }] : []),
+    ...(banco ? [{ concepto: 'Banco', valor: banco }] : []),
+    { concepto: 'Cuenta', valor: [tipo, `termina en ${terminaEn}`].filter(Boolean).join(' · ') },
+    { concepto: 'Titular', valor: titular },
+    ...(documento ? [{ concepto: rifador.tipoPersona === 'juridica' ? 'NIT' : 'Documento', valor: documento }] : []),
+    ...(escena || liq.comprobante?.referencia ? [{ concepto: 'Referencia', valor: liq.comprobante?.referencia ?? REFERENCIA_LIQUIDACION }] : []),
+  ];
+  const textos = (filas: Dato[]) => filas.map((f) => [f.concepto, String(f.valor)] as const);
+  const bajar = async (clave: PedidoDescarga['clave'], nombre: string, titulo: string, renglones: Parameters<typeof bajarPdf>[1]['renglones'], listo: string) => {
+    const r = await descargar(repo, { clave, rifaId: rifa.id }, () => bajarPdf(nombre, { titulo, renglones }));
+    setAviso(r.ok ? listo : r.mensaje);
+  };
+  const bajarCuenta = () =>
+    void bajar(
+      'liquidacion',
+      `liquidacion-${rifa.id}.pdf`,
+      transferido ? 'Liquidación' : 'Liquidación en curso',
+      [
+        ['Rifa', `${rifa.titulo} · ${rifa.id}`],
+        ['Titular', titular],
+        ['Estado', liq.estadoTexto ?? pasos.find((p) => p.estado === 'actual' || p.estado === 'observacion')?.titulo ?? 'Transferido'],
+        '',
+        ...cuenta.grupos.flatMap((g) => [g.titulo, ...g.filas.map((f) => [f.formula ? `${f.concepto} (${f.formula})` : f.concepto, f.valor] as const), '']),
+        ['Desembolso', formatearPesos(liq.desembolso)],
+        ...(cuadra ? ['', 'Tu resultado', ...textos(resultadoFilas)] : []),
+        '',
+        'Es una referencia. No incluye impuestos ni otros gastos de tu empresa. Son porcentajes de ejemplo.',
+      ],
+      'Liquidación descargada.',
+    );
+  const notaPoliza = cuenta.poliza > 0 ? `La póliza${reglas.porcentajes.poliza.valor ? ` (${formatearPorcentaje(reglas.porcentajes.poliza.valor)} del valor del premio)` : ''} no se devuelve. ` : '';
 
   return (
-    <MarcoEscritorio
-      activo="rifas"
-      migas={migasRifa(rifa)}
-      titulo={<TituloConEtiqueta titulo="Liquidación" etiqueta={etiqueta} />}
-      acciones={
-        <button className="cl-btn cl-btn--secundario" type="button">
-          <Icono nombre="descargar" tamano={20} />
-          Descargar la liquidación en PDF
-        </button>
+    <MarcoRifa
+      {...marco}
+      capas={
+        <>
+          <Dialogo
+            abierto={comprobante}
+            alCerrar={cerrar}
+            titulo="Comprobante"
+            ancho={520}
+            pie={
+              <Boton
+                icono="descargar"
+                onClick={() => {
+                  cerrar();
+                  void bajar('transferencia', `comprobante-${rifa.id}.pdf`, 'Comprobante de transferencia', [['Rifa', `${rifa.titulo} · ${rifa.id}`], ...textos(comprobanteFilas)], 'Comprobante descargado.');
+                }}
+              >
+                Descargar PDF
+              </Boton>
+            }
+          >
+            <Datos filas={comprobanteFilas} />
+          </Dialogo>
+          {aviso ? <AvisoFlotante texto={aviso} alCerrar={() => setAviso('')} /> : null}
+        </>
       }
-      sinContenido
     >
-      <FranjaLegal
-        rifa={rifa}
-        extra={
-          <span>
-            <span className="w6-mono">{formatearCantidad(vendidos)}</span> de <span className="w6-mono">{formatearCantidad(rifa.boletos)}</span> boletos vendidos
-          </span>
-        }
-      />
-      <main className="w6-contenido r6-contenido">
-        <div className="w6-cifras">
-          <div className="w6-cifra">
-            <span className="w6-cifra__nombre">{transferido ? 'Te desembolsamos' : 'Te vamos a desembolsar'}</span>
-            <span className="w6-cifra__valor" data-prueba="desembolso">
-              {formatearPesos(liq.desembolso)}
-            </span>
-            <span className="w6-cifra__nota">
-              {destino ? `A ${destino.banco} · ${destino.tipo}` : 'A la cuenta'} terminada en <span className="w6-mono">{terminaEn}</span> · {titular}
-            </span>
-          </div>
-          <div className="w6-cifra">
-            <span className="w6-cifra__nombre">Pagaste por adelantado</span>
-            <span className="w6-cifra__valor">{formatearPesos(liq.adelanto)}</span>
-            <span className="w6-cifra__nota">
-              Derechos <span className="w6-mono">{formatearPesos(derechosAdelanto)}</span> + comisión <span className="w6-mono">{formatearPesos(comisionAdelanto)}</span> + póliza <span className="w6-mono">{formatearPesos(poliza)}</span>{' '}
-              <Origen origen={p.poliza.origen} />
-            </span>
-          </div>
-          <div className="w6-cifra">
-            <span className="w6-cifra__nombre">Neto después de costos</span>
-            <span className="w6-cifra__valor">{formatearPesos(netoCostos)}</span>
-          </div>
-          <div className="w6-cifra">
-            <span className="w6-cifra__nombre">Neto después del premio</span>
-            <span className="w6-cifra__valor">{formatearPesos(netoPremio)}</span>
-            <span className="w6-cifra__nota">
-              Valor del premio · <span className="w6-mono">{formatearPesos(-rifa.premio.valor)}</span>
-            </span>
-          </div>
-        </div>
-        <div className="w6-pie" style={{ margin: '16px 0 24px' }}>
-          <p>
-            La póliza (<span className="w6-mono">{formatearPorcentaje(p.poliza.valor)}</span> del valor del premio) no se devuelve.
-          </p>
-          <p>Este resultado es una referencia para ti. No incluye impuestos ni otros gastos de tu empresa.</p>
-        </div>
-        <div className="w-reticula">
-          <section className="w6-tarjeta w-c8" aria-label="Desglose">
-            <h2 className="w6-h3">Desglose</h2>
-            <p className="w6-desglose__grupo">Ventas</p>
-            <Fila titulo="Boletos vendidos" formula={`${formatearCantidad(vendidos)} × ${formatearPesos(rifa.precio)}`} valor={formatearPesos(liq.ventas)} />
-            <Fila
-              titulo={
+      <div className="rw-dos rw-dos--480">
+        <div className="rw-dos__principal">
+          {combo && guardada ? (
+            <PagoGuardado liq={combo} rutaEntrega={`${base}/entrega`} />
+          ) : (
+          <Bloque tono={transferido || combo ? 'trebol' : 'menta'}>
+            <div className="rw-monto rw-monto--pago">
+              <span>{combo ? 'Te enviamos' : transferido ? 'Te desembolsamos' : 'Te vamos a desembolsar'}</span>
+              <b data-prueba="desembolso">{formatearPesos(liq.desembolso)}</b>
+              {devuelto ? (
+                <span>La plata sigue segura en Clover</span>
+              ) : (
                 <>
-                  Pasarela de pagos <Origen origen={p.pasarela.origen} />
+                  <span>{banco ? `${banco}, cuenta terminada en\u00a0${terminaEn}` : `Cuenta terminada en\u00a0${terminaEn}`}</span>
+                  <span>{titular}</span>
+                  {transferido && cuando ? <span>{cuando}</span> : fase === 'aprobado' && fechaTransferida ? <span>Llega el {formatearFecha(fechaTransferida)}</span> : null}
                 </>
-              }
-              formula={`${formatearPorcentaje(p.pasarela.valor)} de lo vendido`}
-              valor={formatearPesos(-liq.pasarela)}
-            />
-            <p className="w6-desglose__grupo">
-              Derechos de explotación <Origen origen={p.derechos.origen} />
-            </p>
-            <Fila titulo="Pagaste por adelantado" formula={`${formatearPorcentaje(p.derechos.valor)} de ${formatearPesos(emitido)} emitidos`} valor={formatearPesos(derechosAdelanto)} />
-            <Fila titulo="Corresponden a lo vendido" formula={`${formatearPorcentaje(p.derechos.valor)} de ${formatearPesos(liq.ventas)}`} valor={formatearPesos(liq.derechosAjustados)} />
-            <Fila titulo="Te devolvemos" valor={formatearPesos(liq.devolucionDerechos, { signo: true })} />
-            <p className="w6-desglose__grupo">
-              Comisión de Clover <Origen origen={p.comision.origen} />
-            </p>
-            <Fila titulo="Pagaste por adelantado" formula={`${formatearPorcentaje(p.comision.valor)} de ${formatearPesos(emitido)} emitidos`} valor={formatearPesos(comisionAdelanto)} />
-            <Fila titulo="Corresponde a lo vendido" formula={`${formatearPorcentaje(p.comision.valor)} de ${formatearPesos(liq.ventas)}`} valor={formatearPesos(liq.comisionAjustada)} />
-            <Fila titulo="Te devolvemos" valor={formatearPesos(liq.devolucionComision, { signo: true })} />
-            <div className="w6-desglose__fila w6-desglose__total">
+              )}
+            </div>
+          </Bloque>
+          )}
+          {devuelto ? (
+            <div className="rw-aviso-pago is-alerta rw-aire-12" role="alert">
+              <Icono nombre="alerta" />
               <div>
-                <p>Desembolso</p>
-                <small>{formulaDesembolso}</small>
+                <h2>Tu banco devolvió la transferencia</h2>
+                <p>{escena ? 'El número de cuenta no existe. Revísalo y la enviamos otra vez.' : 'Revisa tus datos bancarios y la enviamos otra vez.'}</p>
               </div>
-              <span>{formatearPesos(liq.desembolso)}</span>
             </div>
-            <p className="w6-pie" style={{ marginTop: 12 }}>
-              Porcentajes de ejemplo. Los valores finales los confirma Clover.
-            </p>
-          </section>
-
-          <section className="w6-tarjeta w-c4 r6-fija" aria-label="Estado del desembolso">
-            <h2 className="w6-h3" style={{ marginBottom: 20 }}>
-              Estado del desembolso
-            </h2>
-            {fase === 'revision' ? (
-              <div className="cl-aviso" style={{ marginBottom: 20 }}>
-                <Icono nombre="reloj" />
-                <p>Liberamos tu desembolso cuando Clover valide la entrega del premio.</p>
-              </div>
-            ) : null}
-            {fase === 'devuelto' ? (
-              <div className="cl-aviso cl-aviso--alerta" style={{ marginBottom: 20 }} role="alert">
-                <Icono nombre="alerta" className="r6-icono-negro" />
-                <p>El banco devolvió la transferencia a la cuenta terminada en {terminaEn}. Revisa tus datos bancarios y la volvemos a enviar.</p>
-              </div>
-            ) : null}
-            <ol className="cl-pasos" aria-label="Pasos del desembolso">
-              {PASOS_DESEMBOLSO.map((paso, i) => {
-                const estado: EstadoPaso = i < actual ? 'hecho' : i === actual ? 'actual' : 'pendiente';
-                const t = textos(paso, i);
-                return <Paso key={paso} estado={estado} n={i + 1} titulo={paso} fecha={t.fecha} texto={t.texto} envuelto />;
-              })}
-            </ol>
-            {fase === 'devuelto' ? (
-              <Link className="cl-btn cl-btn--bloque" href="/cuenta/banco" style={{ marginTop: 24 }}>
-                Revisar datos bancarios
+          ) : null}
+          {cuadra ? null : (
+            <div className="rw-aviso-pago rw-aire-12" role="status">
+              <Icono nombre="info" />
+              <p>Estamos revisando esta cuenta. Escríbenos si tienes dudas.</p>
+              <Link className="cl-enlace" href={SOPORTE}>
+                Escribir
               </Link>
-            ) : transferido ? (
-              <button className="cl-btn cl-btn--bloque" type="button" style={{ marginTop: 24 }} onClick={() => setComprobante(true)}>
-                Ver comprobante
-              </button>
-            ) : (
-              <>
-                <p className="w6-pie" style={{ marginTop: 24 }} id="r6-ayuda-comprobante">
-                  El comprobante aparece cuando hagamos la transferencia.
-                </p>
-                <button className="cl-btn cl-btn--bloque" type="button" disabled aria-describedby="r6-ayuda-comprobante" style={{ marginTop: 8 }}>
-                  Ver comprobante
-                </button>
-              </>
-            )}
-            <Link className="cl-btn cl-btn--texto cl-btn--bloque" href="/historial?seccion=soporte" style={{ marginTop: 8 }}>
-              ¿Algo no cuadra? Escríbenos
-            </Link>
-          </section>
+            </div>
+          )}
+          {guardada ? null : (
+            <section className={combo ? 'rw-aire-12' : 'rw-aire-28'} aria-label="Cómo va">
+              {combo ? null : <h2 className="rw-h2">Cómo va</h2>}
+              <LineaPasos etiqueta="Pasos del desembolso" pasos={pasos} />
+            </section>
+          )}
+          {devuelto ? (
+            <Acciones>
+              <Boton variante="compra" href="/cuenta/banco" comoEnlace={Link}>
+                Revisar datos bancarios
+              </Boton>
+            </Acciones>
+          ) : transferido ? (
+            <Acciones>
+              <Boton onClick={() => setComprobante(true)}>Ver comprobante</Boton>
+            </Acciones>
+          ) : combo ? (
+            guardada ? null : (
+              <Acciones>
+                <Boton icono="descargar" onClick={bajarCuenta}>
+                  Descargar en PDF
+                </Boton>
+              </Acciones>
+            )
+          ) : fase === 'espera' ? (
+            <Acciones>
+              <Boton variante="compra" href={`${base}/entrega`} comoEnlace={Link}>
+                Ir a la entrega
+              </Boton>
+            </Acciones>
+          ) : null}
         </div>
-      </main>
 
-      {comprobante ? (
-        <Dialogo etiqueta="Comprobante de transferencia" alCerrar={() => setComprobante(false)} className="r6-dialogo-comprobante">
-          <div className="w6-tarjeta__cabeza">
-            <h2 className="w6-h3 r6-foco-titulo" tabIndex={-1} data-foco-inicial>
-              Comprobante de transferencia
-            </h2>
-            <button className="cl-btn-icono" type="button" aria-label="Cerrar" style={{ margin: '-8px -8px 0 0' }} onClick={() => setComprobante(false)}>
-              <Icono nombre="cerrar" />
-            </button>
-          </div>
-          <div className="w6-datos">
-            <div className="w6-datos__fila">
-              <span>Fecha</span>
-              <span>{fechaDe('Transferido') ? formatearFecha(fechaDe('Transferido') as string) : ''}</span>
+        <div className="rw-dos__lateral">
+          <section aria-label="La cuenta">
+            <div className="rw-cabeza-enlace">
+              <h2 className="rw-h2">La cuenta</h2>
+              {combo ? null : (
+                <button type="button" className="cl-enlace" onClick={() => setAbiertos(todos ? [] : 'todos')}>
+                  {todos ? 'Cerrar los grupos' : 'Ver todo'}
+                </button>
+              )}
             </div>
-            <div className="w6-datos__fila">
-              <span>Valor</span>
-              <span>{formatearPesos(liq.desembolso)}</span>
+            {combo ? (
+              <Datos className="rw-filas" filas={cuentaCombo(liq, rifa, reglas.porcentajes)} />
+            ) : (
+            <div className="rw-filas">
+              {cuenta.grupos.map((g) => (
+                <Grupo key={g.titulo} grupo={g} abierto={estaAbierto(g)} alAlternar={() => alternar(g)} />
+              ))}
+              <Datos className="rw-grupo__total" filas={[{ concepto: 'Desembolso', valor: formatearPesos(liq.desembolso), apoyo: cuenta.textoDesembolso, fuerte: true }]} />
             </div>
-            <div className="w6-datos__fila">
-              <span>Titular</span>
-              <span className="w6-texto">{titular}</span>
+            )}
+          </section>
+          {combo && guardada ? (
+            <div className="rw-c-tarjeta rw-ec-aviso">
+              <Icono nombre="info" tamano={20} />
+              <p>No lo mandamos por partes: así quien ganó sabe que va a recibir todo.</p>
             </div>
-            <div className="w6-datos__fila">
-              <span>NIT</span>
-              <span>{cuenta?.documentoTitular ?? rifador.nit}</span>
-            </div>
-            <div className="w6-datos__fila">
-              <span>Cuenta</span>
-              <span className="w6-texto">
-                {tipoCuenta} terminada en <span className="w6-dato">{terminaEn}</span>
-              </span>
-            </div>
-            {escena ? (
-              <div className="w6-datos__fila">
-                <span>Referencia</span>
-                <span>{REFERENCIA_LIQUIDACION}</span>
-              </div>
-            ) : null}
-          </div>
-          <div className="w-dialogo__botones">
-            <button className="cl-btn cl-btn--secundario" type="button" onClick={() => setComprobante(false)}>
-              Cerrar
-            </button>
-            <button className="cl-btn" type="button">
-              <Icono nombre="descargar" tamano={20} />
-              Descargar (PDF)
-            </button>
-          </div>
-        </Dialogo>
-      ) : null}
-    </MarcoEscritorio>
+          ) : null}
+          {devuelto || !cuadra || guardada ? null : (
+            <section className="rw-aire-28" aria-label="Tu resultado">
+              <h2 className="rw-h2">Tu resultado</h2>
+              {cuenta.teQueda < 0 ? (
+                <Bloque tono="pino">
+                  <div className="rw-monto rw-monto--pago">
+                    <span>En esta rifa pusiste más de lo que recibiste</span>
+                    <b>{formatearPesos(-cuenta.teQueda)}</b>
+                  </div>
+                </Bloque>
+              ) : null}
+              <Datos className={`rw-filas${cuenta.teQueda < 0 ? ' rw-aire-12' : ''}`} filas={resultadoFilas} />
+              <p className="rw-nota rw-aire-12">
+                {notaPoliza}Es una referencia para ti. No incluye impuestos ni otros gastos de tu empresa. Son porcentajes de ejemplo: los valores finales los confirma Clover.
+              </p>
+            </section>
+          )}
+          <Filas className="rw-aire-20">
+            {combo && !guardada && !transferido && !devuelto ? null : <Fila icono="descargar" titulo="Descargar en PDF" alPresionar={bajarCuenta} />}
+            <Fila icono="mensajes" titulo="¿Algo no cuadra? Escríbenos" href={SOPORTE} />
+          </Filas>
+        </div>
+      </div>
+    </MarcoRifa>
+  );
+}
+
+/** Un grupo de la cuenta: cerrado dice cuánto suma; abierto, cada renglón con su fórmula. */
+function Grupo({ grupo, abierto, alAlternar }: { grupo: GrupoCuenta; abierto: boolean; alAlternar: () => void }) {
+  const id = `r17-${grupo.titulo.replace(/\s/g, '-').toLowerCase()}`;
+  return (
+    <div className="rw-grupo">
+      <button type="button" aria-expanded={abierto} aria-controls={id} onClick={alAlternar}>
+        <span>{grupo.titulo}</span>
+        <b>{grupo.neto}</b>
+        <Icono nombre={abierto ? 'arriba' : 'abajo'} tamano={16} />
+      </button>
+      <div id={id} hidden={!abierto}>
+        <Datos filas={grupo.filas.map((f) => ({ concepto: f.concepto, valor: f.valor, ...(f.formula ? { apoyo: f.formula } : {}) }))} />
+      </div>
+    </div>
   );
 }

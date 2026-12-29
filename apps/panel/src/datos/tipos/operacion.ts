@@ -20,6 +20,8 @@ import type {
   FechaHora, FiltroCola, IdMovimiento, IdRadicado, IdRifa, IdUsuario, Loteria, ModoOperador, Motivo,
   OpcionMotivo, Pagina, Pantalla, PantallaCola, Pesos, PremioMayor, Resultado, Riesgo, Sugerencia,
 } from "./comun";
+import type { RevisionAutomatica } from "./automatica";
+import type { ArchivoSubido, LineaLeida, RifaServidor } from "./servidor";
 import type { RazonBloqueo } from "../../reglas/aprobacion";
 
 // ───────────────────────────── Piezas compartidas por A2–A6 ─────────────────────────────
@@ -35,14 +37,18 @@ export type RazonBloqueoOperacion =
   | "faltan_documentos"
   | "lo_decide_otra_persona"
   /** A-16: el sorteo no da los días mínimos desde la solicitud o la radicación. */
-  | "plazo_minimo_sorteo";
+  | "plazo_minimo_sorteo"
+  /** El rol de la sesión no tiene ese permiso en el servidor. */
+  | "sin_permiso"
+  /** Todavía no toca: el servidor no ofrece la acción en este estado. */
+  | "estado";
 
 // ───────────────────────────── Coljuegos (bloque a de docs/coljuegos/PLAN.md) ─────────────────────────────
 
 /**
  * A-01 y A-15: cuándo se vende una rifa. La venta empieza sola en la última de dos fechas
  * (la pedida por el rifador, `fecha_inicio_venta`, y el cargue del acto administrativo) y
- * cierra el día hábil anterior al sorteo, a la hora del sorteo (`cierreDeVentas`). El día
+ * cierra el día hábil anterior al sorteo, a las 23:00 (`cierreDeVentas`). El día
  * del sorteo no se vende.
  */
 export interface CalendarioVenta {
@@ -52,7 +58,7 @@ export interface CalendarioVenta {
   acto?: FechaHora;
   /** La última de las dos; vacío mientras falte el acto. */
   inicio?: FechaHora;
-  /** Día hábil anterior al sorteo, a la hora del sorteo. */
+  /** Día hábil anterior al sorteo, a las 23:00. */
   cierre: FechaHora;
 }
 
@@ -131,6 +137,8 @@ export interface Archivo {
   nota?: string;
   /** false cuando no se pudo leer (estado «No pudimos leer este PDF»). */
   legible?: boolean;
+  /** El archivo mismo, cuando se acaba de elegir. Así llega al servidor y no solo su nombre. */
+  subido?: ArchivoSubido;
 }
 
 /** Fila del bloque «Historial»: el evento de la bitácora con el nombre ya resuelto. */
@@ -195,8 +203,10 @@ export interface ResumenCola {
   grupo: GrupoCola;
   nombre: string;
   ruta: string;
-  pendientes: number;
-  vencenHoy: number;
+  /** null = no se pudo contar (se muestra «—»). */
+  pendientes: number | null;
+  /** null = la cola no dice cuántos vencen hoy. */
+  vencenHoy: number | null;
   /** «Recibido · más antiguo». */
   masAntiguo?: FechaHora;
   /** null = la cola no tiene puntaje del asistente (se muestra «—»). */
@@ -220,20 +230,24 @@ export interface Alerta {
   rifa?: IdRifa;
   estado: EstadoAlerta;
   descarte?: Aprobacion & { motivo: Motivo };
+  /** Se cierra sola cuando se resuelve: no se descarta a mano. */
+  fija?: boolean;
 }
 
 export interface SorteoDelDia {
   rifa: IdRifa;
   nombre: string;
-  rifador: string;
+  rifador?: string;
   loteria: Loteria;
   sorteo: FechaHora;
   estado: EstadoRifa;
   boletos: CantidadBoletos;
   vendidos: number;
-  tamano: ReglaTamano;
-  cierreVentas: FechaHora;
-  reportePrevioAntes: FechaHora;
+  tamano?: ReglaTamano;
+  cierreVentas?: FechaHora;
+  reportePrevioAntes?: FechaHora;
+  /** El número sale al azar, sin lotería. */
+  alAzar?: boolean;
   /** Asignación del sorteo: quiénes capturan y quién confirma. */
   capturan: ClavePersona[];
   confirma?: ClavePersona;
@@ -300,6 +314,8 @@ export interface FilaPerfil {
   /** Plazo de 24 horas desde que llegó. */
   vence: FechaHora;
   estado: EstadoPerfil;
+  /** Cuándo se aprobó o se rechazó. */
+  decidido?: FechaHora;
   /** Por qué está en la cola (tercera línea de la fila elegida). */
   motivoCola: string;
   responsable?: ClavePersona;
@@ -334,9 +350,15 @@ export interface ImagenVerificacion {
   tomada?: FechaHora;
   /** Etiqueta superpuesta en la selfie: prueba de vida (0 a 100). */
   pruebaDeVida?: number;
-  /** false → «El proveedor no devolvió la selfie.» + «Consultar de nuevo». */
   disponible: boolean;
+  /** Referencia de la foto en el servidor; sin ella (datos de ejemplo) se pinta un dibujo de muestra. */
+  archivo?: string;
+  /** Por qué no está disponible. */
+  falta?: "borrada" | "sin_foto" | "reservada";
 }
+
+/** ¿Hay alguna foto que abrir? */
+export const sePuedeComparar = (imagenes: ImagenVerificacion[]): boolean => imagenes.some((x) => x.disponible);
 
 export interface DatosPerfil {
   nombreCompleto: string;
@@ -351,16 +373,22 @@ export interface DatosPerfil {
   cuentaCreada: Fecha;
   /** «Rifador · persona natural», «Rifador · representante legal de …», «Comprador». */
   pideSer: string;
-  compras: { boletos: number; rifas: number };
+  /** Con el servidor, `rifas` cuenta las compras y llega el `valor`. */
+  compras: { boletos: number; rifas: number; valor?: number };
   reportes: number;
 }
 
 export type AccionPerfil = "aprobar" | "rechazar" | "asignar" | "ver_documento";
 
 export interface DetallePerfil extends FilaPerfil {
+  /** Lo que dijo la revisión automática (solo con el servidor). */
+  revision?: RevisionAutomatica;
   alias: string;
   sugerencia?: Sugerencia;
   imagenes: ImagenVerificacion[];
+  /** Solo empresas: referencia del certificado de Cámara de Comercio y lo que se leyó de él. */
+  certificado?: string;
+  lecturaCertificado?: LineaLeida[];
   consulta: { id: string; cuando: FechaHora; proveedor: string };
   pruebas: PruebaIdentidad[];
   /** true si algún puntaje está bajo el umbral: aprobar pide casilla y nota (≥ 20 caracteres). */
@@ -421,6 +449,16 @@ export type CodigoRegla =
   | "factura_rifador"
   | "derechos";
 
+/**
+ * Nivel de la rifa. «autorizada»: las 5 garantías, con derechos, póliza y permiso de la autoridad.
+ * «verificada»: Verificada por Clover, sin derechos ni permiso; la publica el rifador al aprobarla.
+ * Sin dato (la API todavía no lo entrega) es «autorizada».
+ */
+export type NivelRifa = "autorizada" | "verificada";
+
+/** Premio mínimo frente al total emitido, el mismo para todas las rifas: parámetro y texto de respaldo. */
+export const PISO_PREMIO = { parametro: "premio_minimo_pb", pb: 3000, texto: "30 %" };
+
 export interface FiltroRifas extends FiltroCola {
   pestana?: PestanaRifas;
   riesgo?: Riesgo;
@@ -428,6 +466,7 @@ export interface FiltroRifas extends FiltroCola {
   /** «Regla que no cumple». */
   regla?: CodigoRegla;
   responsable?: ClavePersona;
+  nivel?: NivelRifa;
 }
 
 /** «Devolver»: uno o más motivos de la lista + mensaje obligatorio para el rifador. */
@@ -444,14 +483,17 @@ export interface FilaRevision {
   rifadorId: IdUsuario;
   rifador: string;
   riesgo: Riesgo;
-  /** Valor del premio y su porcentaje del total emitido (38,3 → «38,3 % del total»). */
+  /** Valor del premio y su porcentaje del total emitido (28,8 → «28,8 % del total»). */
   premio: Pesos;
   porcentajePremio: number;
+  nivel?: NivelRifa;
   loteria: Loteria;
   recibido: FechaHora;
   /** Plazo de 72 horas desde que llegó. */
   vence: FechaHora;
   estado: EstadoRevision;
+  /** En qué va la rifa después de aprobada. */
+  estadoRifa?: EstadoRifa;
   reglasQueFallan: CodigoRegla[];
   responsable?: ClavePersona;
   aprobacion?: Aprobacion;
@@ -478,7 +520,7 @@ export interface ResumenRifas {
 export interface ChequeoRegla {
   codigo: CodigoRegla;
   tipo: "regla" | "riesgo";
-  /** «$ 3.450.000 de $ 9.000.000 = 38,3 % · mínimo $ 3.600.000». */
+  /** «$ 3.450.000 de $ 12.000.000 = 28,8 % · mínimo $ 3.600.000». */
   dato: string;
   cumple: boolean;
 }
@@ -521,7 +563,8 @@ export interface DetalleRevision extends FilaRevision {
     fotos: string[];
     descripcion: string;
     categoria: string;
-    estadoDeclarado: "Nuevo";
+    /** Vacío si nadie lo declaró. */
+  estadoDeclarado: "Nuevo" | "";
     /** Precio de referencia del asistente: solo informativo. */
     precioReferencia?: { valor: Pesos; nota: string };
   };
@@ -537,7 +580,8 @@ export interface DetalleRevision extends FilaRevision {
     serial: string;
     serialEnFoto: boolean;
   };
-  poliza: {
+  /** Solo las autorizadas. */
+  poliza?: {
     archivo: Archivo;
     numero: string;
     tomador: string;
@@ -563,24 +607,34 @@ export interface DetalleRevision extends FilaRevision {
   /** Pestaña «Rechazadas»: apelación del rifador. */
   apelacion?: { archivo: Archivo; cuando: FechaHora };
   derechosPagados?: Pesos;
+  /** Con la API: reglas con las palabras del servidor, semáforo, premios, compra mínima y lugar de venta. */
+  servidor?: RifaServidor;
   /** Personas que no pueden decidir esta revisión (quien la rechazó, tras una reapertura). */
   excluidos: ClavePersona[];
   historial: EventoDetalle[];
   acciones: AccionOfrecida<AccionRevision>[];
 }
 
+/** El código `premio_menor_40` es el de la API; el porcentaje sale del parámetro. */
 export const MOTIVOS_DEVOLVER_RIFA: OpcionMotivo[] = [
-  { codigo: "premio_menor_40", texto: "El premio vale menos del 40 % del total emitido" },
+  { codigo: "premio_menor_40", texto: `El premio vale menos del ${PISO_PREMIO.texto} del total emitido` },
   { codigo: "factura_no_rifador", texto: "La factura no está a nombre del rifador" },
   { codigo: "falta_factura", texto: "Falta la factura o no se lee" },
   { codigo: "serial_no_coincide", texto: "El serial no coincide con la factura o las fotos" },
   { codigo: "poliza_no_cubre", texto: "La póliza no cubre el valor del premio" },
   { codigo: "poliza_vence", texto: "La póliza vence antes de la entrega del premio" },
   { codigo: "sorteo_30_dias", texto: "El sorteo no da los días mínimos desde la solicitud" },
-  { codigo: "faltan_derechos", texto: "Faltan los derechos del 14 % o no están conciliados" },
+  { codigo: "faltan_derechos", texto: "Faltan los derechos de explotación o no están conciliados" },
   { codigo: "fotos_insuficientes", texto: "Las fotos o la descripción del premio no alcanzan" },
   { codigo: "otro", texto: "Otro motivo (descríbelo)" },
 ];
+
+/** Los motivos que aplican al nivel: una Verificada por Clover no lleva póliza ni derechos. */
+export function motivosDevolverRifa(nivel: NivelRifa = "autorizada", piso = PISO_PREMIO.texto): OpcionMotivo[] {
+  return MOTIVOS_DEVOLVER_RIFA.filter((m) => nivel === "autorizada" || !["poliza_no_cubre", "poliza_vence", "faltan_derechos"].includes(m.codigo)).map((m) =>
+    m.codigo === "premio_menor_40" ? { ...m, texto: `El premio vale menos del ${piso} del total emitido` } : m,
+  );
+}
 
 /** Qué motivo de devolución corresponde a cada regla que no se cumple. */
 export const MOTIVO_POR_REGLA: Record<CodigoRegla, string> = {
@@ -596,7 +650,7 @@ export const MOTIVO_POR_REGLA: Record<CodigoRegla, string> = {
 export const MOTIVOS_RECHAZO_RIFA: OpcionMotivo[] = [
   { codigo: "premio_dinero_o_usado", texto: "El premio es dinero o un bien usado" },
   { codigo: "premio_ajeno", texto: "El premio no le pertenece al rifador" },
-  { codigo: "maximo_rifas_mes", texto: "Supera el máximo de 2 rifas al mes" },
+  { codigo: "maximo_rifas_mes", texto: "Supera el máximo de rifas al mes" },
   { codigo: "documentos_falsos", texto: "Documentos falsos o alterados" },
   { codigo: "categoria_no_permitida", texto: "La categoría del premio no está permitida" },
   { codigo: "sancion_vigente", texto: "El rifador tiene una sanción vigente" },
@@ -676,6 +730,8 @@ export interface ResumenAutorizaciones {
   porRegistrar: number;
   porRadicar: number;
   esperando: number;
+  /** De los pendientes. La API todavía no lo entrega. */
+  vencenHoy?: number;
 }
 
 export type TipoRespuesta = "autorizada" | "con_observaciones" | "negada";
@@ -963,6 +1019,10 @@ export interface DetalleSorteo extends FilaSorteo {
   separacion: SeparacionSorteo;
   correccion?: CorreccionResultado;
   pedidoNuevaCaptura?: Aprobacion & { fuente: 1 | 2; nota: string };
+  /** A quiénes se les puede pedir que confirmen ahora, según el servidor. */
+  aQuienPedir?: { id: string; nombre: string }[];
+  /** El pedido que sigue en pie. No confirma nada: cualquiera que pueda confirma antes. */
+  pedidoConfirmacion?: { a?: string; pidio?: string; cuando: FechaHora; nota?: string };
   /** A-01 y A-15. */
   venta?: CalendarioVenta;
   /** A-10. */
@@ -1103,7 +1163,7 @@ export interface SorteoAleatorio {
   armo?: Aprobacion;
   aprobo?: Aprobacion;
   /** Quién aprobó la rifa en A4: no arma ni firma. */
-  aproboLaRifa: Aprobacion;
+  aproboLaRifa?: Aprobacion;
   /** Personas que pueden ser la persona 2 (tienen `sorteos.armar`, no armaron ni aprobaron la rifa). */
   puedenAprobar: ClavePersona[];
   solicitud?: SolicitudAzar;
@@ -1144,7 +1204,7 @@ export interface SenalTransmision {
 /** Momento de la transmisión: prueba en el canal alterno, en vivo, o en vivo por la alterna. */
 export type MomentoTransmision = "prueba" | "en_vivo" | "alterna";
 
-export type AccionTransmision = "pasar_alterna" | "volver_principal" | "mostrar_aviso" | "guardar_prueba";
+export type AccionTransmision = "pasar_alterna" | "volver_principal" | "mostrar_aviso" | "guardar_prueba" | "empezar" | "terminar";
 
 /** TA2 · transmisión del sorteo. Desde aquí no se puede escribir un número. */
 export interface Transmision {
@@ -1154,6 +1214,8 @@ export interface Transmision {
   sorteo: FechaHora;
   momento: MomentoTransmision;
   alAireDesde?: FechaHora;
+  /** Ya se terminó: cuándo salió del aire. */
+  terminada?: FechaHora;
   senales: SenalTransmision[];
   datos: { audioVideo: string; retraso: string; portada: string; grabacion: string };
   destinos: { destino: string; estado: "al_aire" | "caido" | "privado"; ahora: number }[];
@@ -1207,7 +1269,8 @@ export interface RepositorioOperacion {
   reabrirAlerta(token: string, id: string): Promise<Resultado<Alerta>>;
 
   /** Común a A3–A5: «Pasar a otra persona». */
-  pasarAOtraPersona(token: string, ref: RefAsignable, a: ClavePersona): Promise<Resultado>;
+  /** El servidor pide el motivo (lista `pasar_caso`). */
+  pasarAOtraPersona(token: string, ref: RefAsignable, a: ClavePersona, motivo?: Motivo): Promise<Resultado>;
 
   // A3 · Perfiles
   colaPerfiles(token: string, filtro: FiltroPerfiles): Promise<PaginaCola<FilaPerfil, PestanaPerfiles, ResumenPerfiles>>;
@@ -1215,13 +1278,13 @@ export interface RepositorioOperacion {
   aprobarPerfil(token: string, id: IdUsuario, opciones?: OpcionesAprobarPerfil): Promise<Resultado<FilaPerfil>>;
   rechazarPerfil(token: string, id: IdUsuario, motivo: Motivo, opciones: OpcionesRechazarPerfil): Promise<Resultado<FilaPerfil>>;
   /** «Ver completo»: devuelve el documento sin enmascarar y deja el registro en la bitácora. */
-  verDocumento(token: string, id: IdUsuario): Promise<Resultado<{ documento: string }>>;
+  verDocumento(token: string, id: IdUsuario, para?: string, motivo?: Motivo): Promise<Resultado<{ documento: string }>>;
 
   // A4 · Revisión de rifas
   colaRevision(token: string, filtro: FiltroRifas): Promise<PaginaCola<FilaRevision, PestanaRifas, ResumenRifas>>;
   detalleRevision(token: string, id: IdRifa): Promise<DetalleRevision | null>;
-  /** Solo si todas las reglas se cumplen. Quien aprueba queda fuera del sorteo de la rifa (A6). */
-  aprobarRifa(token: string, id: IdRifa): Promise<Resultado<FilaRevision>>;
+  /** Solo si todas las reglas se cumplen. Quien aprueba queda fuera del sorteo de la rifa (A6). `nota` es interna. */
+  aprobarRifa(token: string, id: IdRifa, nota?: string): Promise<Resultado<FilaRevision>>;
   devolverRifa(token: string, id: IdRifa, devolucion: Devolucion): Promise<Resultado<FilaRevision>>;
   rechazarRifa(token: string, id: IdRifa, motivo: Motivo): Promise<Resultado<FilaRevision>>;
   /** Aprobación 1 de 2 de la reapertura de una rifa rechazada. */
@@ -1251,8 +1314,8 @@ export interface RepositorioOperacion {
   capturarFuente(token: string, id: IdRifa, fuente: 1 | 2, datos: DatosCaptura): Promise<Resultado<CapturaFuente>>;
   /** Una tercera persona; bloqueado si las fuentes no coinciden. Pide la casilla «Revisé las dos evidencias». */
   confirmarResultado(token: string, id: IdRifa, opciones: { revisoEvidencias: boolean }): Promise<Resultado<BoletoGanador>>;
-  /** «Pedirle a Daniel Cárdenas que confirme»: aviso interno. */
-  pedirConfirmacion(token: string, id: IdRifa, a: ClavePersona): Promise<Resultado>;
+  /** Le avisa a esa persona. No confirma nada. `a` es una clave del equipo o un `id` de `aQuienPedir`. */
+  pedirConfirmacion(token: string, id: IdRifa, a: string, nota?: string): Promise<Resultado>;
   /** «Qué debe revisar» es obligatorio. */
   pedirNuevaCaptura(token: string, id: IdRifa, fuente: 1 | 2, nota: string): Promise<Resultado>;
   enviarReportePrevio(token: string, id: IdRifa): Promise<Resultado>;

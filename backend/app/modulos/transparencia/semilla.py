@@ -8,20 +8,42 @@
 
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.boletos.modelos import Boleto, EstadoBoleto
+from app.modulos.boletos.modelos import Boleto, EstadoBoleto, EstadoNumero, NumeroRifa
+from app.modulos.boletos.numeros import inicializar_numeros
+from app.modulos.catalogo import servicio as catalogo
 from app.modulos.rifadores.modelos import PerfilRifador
-from app.modulos.rifas.modelos import EstadoRifa, ModoPoliza, Rifa
+from app.modulos.rifas import ciclo, reglas
+from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa, ModoPoliza, Rifa
+from app.modulos.sorteos import aleatorio
 from app.modulos.sorteos.modelos import ReporteVentas
 from app.modulos.transparencia import sellado, sorteo, transmision
-from app.modulos.transparencia.modelos import ConfigSorteo
 
 CODIGO = "RF-00231"
 VENDIDOS = 1_500
+
+
+def _con_sus_papeles(db: Session, rifa: Rifa, titular: str) -> None:
+    """Pago previo, factura, serial y resolución, como los de cualquier rifa autorizada."""
+    from scripts import muestras
+
+    rifador = db.get(Usuario, rifa.rifador_id)
+    assert rifador is not None and rifa.enviada_en is not None
+    params = catalogo.parametros(db)
+    rifa.parametros_congelados = params.como_dict()
+    previo = reglas.pago_previo(params, rifa.cantidad_boletos or 0, rifa.precio_boleto or 0, rifa.valor_premio or 0)
+    muestras.pago_previo(db, rifa, previo, rifa.enviada_en, "000000")
+    factura = muestras.documento(db, rifador, "factura", rifa, f"A nombre de {titular}")
+    for i, (tipo, ref, datos) in enumerate(
+        (("factura", factura, {"a_nombre_de": titular}), ("serial", "serial.jpg", {"serial": "TRACER-000231"}))
+    ):
+        db.add(EvidenciaRifa(rifa_id=rifa.id, tipo=tipo, archivo_ref=ref, datos=datos, orden=i))
+    rifa.poliza_documento_ref = muestras.documento(db, rifador, "poliza", rifa)
+    muestras.resolucion(db, rifa, rifador)
 
 
 def ensayo(db: Session) -> list[str]:
@@ -34,18 +56,23 @@ def ensayo(db: Session) -> list[str]:
     ahora = reloj.ahora()
     manana = (ahora + timedelta(days=1)).date()
     sorteo_en = datetime.combine(manana, time(20, 0), tzinfo=reloj.ZONA_NEGOCIO)
-    cierre = sorteo_en - timedelta(days=1)
+    cierre = catalogo.cierre_de_ventas(db, catalogo.parametros(db), manana)
+    enviada = ahora - timedelta(days=45)
+    while ciclo.cupo_mes(db, perfil.usuario_id, enviada).restantes == 0:  # máximo 2 al mes
+        enviada -= timedelta(days=31)
     rifa = Rifa(
         codigo=CODIGO,
         rifador_id=perfil.usuario_id,
         estado=EstadoRifa.VENTAS_CERRADAS,
         modo_operador="simulado",
+        nivel_garantias="cinco_garantias",
         nombre_premio="Yamaha Tracer 9 GT 2027",
         categoria="Motos",
         descripcion="Yamaha Tracer 9 GT 2027, 0 kilómetros, con factura a nombre de Motos del Valle S.A.S.",
         valor_premio=82_000_000,
         cantidad_boletos=100_000,
         precio_boleto=2_000,
+        tipo_sorteo="gna",
         loteria_codigo=None,
         fecha_sorteo=sorteo_en,
         cierre_ventas_en=cierre,
@@ -57,14 +84,20 @@ def ensayo(db: Session) -> list[str]:
         radicado="RAD-SIM-00231",
         numero_autorizacion="Res. 0000 de 2026",
         autorizada_en=ahora - timedelta(days=40),
-        enviada_en=ahora - timedelta(days=45),
+        enviada_en=enviada,
         publicada_en=ahora - timedelta(days=39),
         ventas_cerradas_en=min(cierre, ahora),
     )
     db.add(rifa)
     db.flush()
-    db.add(ConfigSorteo(rifa_id=rifa.id, tipo_sorteo="gna", actualizado_en=ahora))
+    _con_sus_papeles(db, rifa, perfil.nombre_titular)
     numeros = [427, *[n for n in range(31000, 31000 + VENDIDOS * 7, 7) if n != 427][: VENDIDOS - 1]]
+    inicializar_numeros(db, rifa)
+    db.execute(
+        update(NumeroRifa)
+        .where(NumeroRifa.rifa_id == rifa.id, NumeroRifa.numero.in_(numeros))
+        .values(estado=EstadoNumero.VENDIDO)
+    )
     for n in numeros:
         db.add(
             Boleto(
@@ -96,11 +129,12 @@ def ensayo(db: Session) -> list[str]:
     lista = sellado.sellar_lista_vendidos(db, rifa)
     s = sorteo.asegurar_sorteo(db, rifa)
     if s is not None:
+        aleatorio.programar(db, rifa, s.intento, s.programado_para)
         tx = transmision.asegurar(db, s)
         tx.prueba = {
             "items": [{"clave": k, "que": v, "ok": True} for k, v in transmision.LISTA_PRUEBA.items()],
             "hecha": True,
-            "notas": "Prueba de ensayo sembrada.",
+            "notas": "Prueba hecha antes del sorteo.",
             "hecha_en": ahora.isoformat(),
             "hecha_hora": ahora.strftime("%H:%M"),
             "hecha_por": None,

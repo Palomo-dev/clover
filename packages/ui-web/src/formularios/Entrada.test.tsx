@@ -54,6 +54,19 @@ describe("Entrada", () => {
     expect(screen.getByRole("searchbox", { name: "Buscar" })).toBeInTheDocument();
   });
 
+  it("la de buscar es píldora, por el tipo o por el ícono", () => {
+    render(
+      <>
+        <Entrada tipo="buscar" aria-label="Por tipo" />
+        <Entrada icono="buscar" aria-label="Por ícono" />
+        <Entrada aria-label="Nombre" />
+      </>,
+    );
+    expect(screen.getByLabelText("Por tipo").parentElement).toHaveClass("cl-entrada--buscar");
+    expect(screen.getByLabelText("Por ícono").parentElement).toHaveClass("cl-entrada--buscar");
+    expect(screen.getByLabelText("Nombre").parentElement).not.toHaveClass("cl-entrada--buscar");
+  });
+
   it("error sin Campo marca aria-invalid", () => {
     render(<Entrada error aria-label="Cédula" />);
     expect(screen.getByRole("textbox", { name: "Cédula" })).toHaveAttribute("aria-invalid", "true");

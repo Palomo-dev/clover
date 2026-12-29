@@ -15,7 +15,7 @@ export interface RedactarProps extends Omit<HTMLAttributes<HTMLFormElement>, "on
   deshabilitado?: boolean;
 }
 
-/** Barra para escribir un mensaje (cl-redactar): adjuntar, caja de texto y enviar. */
+/** Píldora para escribir un mensaje (cl-redactar): adjuntar, texto y enviar. */
 export function Redactar({
   valor,
   alCambiar,
@@ -44,7 +44,7 @@ export function Redactar({
           enterKeyHint="send"
         />
       </label>
-      <BotonIcono icono="enviar" etiqueta="Enviar" variante="tinta" type="submit" deshabilitado={deshabilitado || !valor.trim()} />
+      <BotonIcono icono="enviar" etiqueta="Enviar" variante="compra" type="submit" deshabilitado={deshabilitado || !valor.trim()} />
     </form>
   );
 }

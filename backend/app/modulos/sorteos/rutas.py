@@ -24,6 +24,7 @@ from app.modulos.sorteos.esquemas import (
     CierreSalida,
     DiaCalendario,
     LiquidacionSalida,
+    PedidoConfirmacion,
     PedidoCorreccion,
     PedidoNuevaCaptura,
     RechazoCorreccion,
@@ -128,6 +129,20 @@ def confirmar(
     sorteo_id: uuid.UUID, actor: Usuario = Depends(confirmar_sorteos), db: Session = Depends(obtener_db)
 ) -> SorteoDetalle:
     return SorteoDetalle(**servicio.confirmar_resultado(db, sorteo_id, actor))
+
+
+@router.post(
+    "/admin/sorteos/{sorteo_id}/pedidos-confirmacion",
+    response_model=SorteoDetalle,
+    summary="Pedirle a una persona del equipo que confirme: le llega un correo y queda en la bitácora (A6)",
+)
+def pedir_confirmacion(
+    sorteo_id: uuid.UUID,
+    cuerpo: PedidoConfirmacion,
+    actor: Usuario = Depends(requiere_permiso("sorteos.capturar", "sorteos.confirmar")),
+    db: Session = Depends(obtener_db),
+) -> SorteoDetalle:
+    return SorteoDetalle(**servicio.pedir_confirmacion(db, sorteo_id, cuerpo.responsable, cuerpo.nota, actor))
 
 
 @router.post(

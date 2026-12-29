@@ -1,0 +1,74 @@
+# Revisa el servidor en cada solicitud de cambios: estilo (ruff) y la suite completa con PostgreSQL 16.
+# Solo prueba: no despliega, no usa secretos y no puede escribir en el repositorio.
+name: Servidor
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: servidor-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  ruff:
+    name: Estilo (ruff)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install "$(grep '^ruff==' requirements-dev.txt)"
+      - run: ruff check app tests scripts
+
+  pruebas:
+    name: Pruebas ${{ matrix.parte }} de 8
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false # si una parte falla, las demás igual terminan y se ve todo de una vez
+      matrix:
+        parte: [1, 2, 3, 4, 5, 6, 7, 8]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: clover
+          POSTGRES_PASSWORD: solo-para-pruebas
+          POSTGRES_DB: clover_test
+          POSTGRES_INITDB_ARGS: "-c synchronous_commit=off -c fsync=off" # la base se bota al terminar
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U clover -d clover_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      CLOVER_DATABASE_URL: postgresql+psycopg://clover:solo-para-pruebas@127.0.0.1:5432/clover_test
+      CLOVER_DATABASE_URL_PRUEBAS: postgresql+psycopg://clover:solo-para-pruebas@127.0.0.1:5432/clover_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.lock
+            backend/requirements-dev.txt
+      - run: pip install -r requirements.lock -r requirements-dev.txt
+      - run: python -m scripts.repartir_pruebas ${{ matrix.parte }} 8 > partes.txt && cat partes.txt
+      - run: xargs python -m pytest --tb=short -rf --durations=10 < partes.txt

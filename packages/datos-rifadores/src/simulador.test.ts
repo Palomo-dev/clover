@@ -9,16 +9,16 @@ const moto: EntradaSimulador = { boletos: 1000, precio: 80_000, valorPremio: 32_
 describe('simulador · rifa de la moto (diseno/rifa/COMUN.md)', () => {
   const r = simular(moto);
 
-  it('total emitido y premio mínimo del 40 %', () => {
+  it('total emitido y premio mínimo del 30 %', () => {
     expect(r.totalEmitido).toBe(80_000_000);
-    expect(r.premioMinimo).toBe(32_000_000);
+    expect(r.premioMinimo).toBe(24_000_000);
     expect(r.cumplePremioMinimo).toBe(true);
     expect(r.faltaAlPremio).toBe(0);
   });
 
   it('paga por adelantado $ 18.240.000 = derechos + comisión + póliza', () => {
     expect(r.adelanto).toEqual({ derechos: 11_200_000, comision: 6_400_000, poliza: 640_000, total: 18_240_000 });
-    expect(formatearPesos(r.adelanto.total)).toBe('$ 18.240.000');
+    expect(formatearPesos(r.adelanto.total)).toBe('$\u00a018.240.000');
   });
 
   it('con póliza propia el adelanto es $ 17.600.000', () => {
@@ -65,14 +65,14 @@ describe('simulador · rifa de la moto (diseno/rifa/COMUN.md)', () => {
   });
 });
 
-describe('aviso del 40 % (R8, variante de error)', () => {
-  it('a $ 90.000 el premio debe valer $ 36.000.000', () => {
-    const r = simular({ ...moto, precio: 90_000 });
+describe('aviso del premio mínimo (R8, variante de error)', () => {
+  it('a $ 120.000 el premio debe valer $ 36.000.000', () => {
+    const r = simular({ ...moto, precio: 120_000 });
     expect(r.cumplePremioMinimo).toBe(false);
     expect(r.premioMinimo).toBe(36_000_000);
     expect(r.faltaAlPremio).toBe(4_000_000);
     expect(avisoPremioMinimo(r, moto.valorPremio, (p) => formatearPesos(p))).toBe(
-      'Con este precio, el premio debe valer al menos $ 36.000.000. El tuyo vale $ 32.000.000. Baja el precio o la cantidad de boletos.',
+      'Con este precio, el premio debe valer al menos $\u00a036.000.000. El tuyo vale $\u00a032.000.000. Baja el precio o la cantidad de boletos.',
     );
   });
 
@@ -85,7 +85,7 @@ describe('simulador con 100.000 boletos (tamaño por validar)', () => {
   it('100.000 × $ 2.000 con premio de $ 90.000.000', () => {
     const r = simular({ boletos: 100_000, precio: 2_000, valorPremio: 90_000_000, porcentajes: REGLAS.porcentajes });
     expect(r.totalEmitido).toBe(200_000_000);
-    expect(r.premioMinimo).toBe(80_000_000);
+    expect(r.premioMinimo).toBe(60_000_000);
     expect(r.cumplePremioMinimo).toBe(true);
     expect(r.adelanto).toEqual({ derechos: 28_000_000, comision: 16_000_000, poliza: 1_800_000, total: 45_800_000 });
     expect(r.siVendeTodo.pasarela).toBe(5_800_000);
@@ -114,7 +114,7 @@ describe('los porcentajes son parámetros', () => {
 
   it('marca cada porcentaje como ley o supuesto', () => {
     expect(REGLAS.porcentajes.derechos.origen).toBe('ley');
-    expect(REGLAS.porcentajes.premioMinimo.origen).toBe('ley');
+    expect(REGLAS.porcentajes.premioMinimo.origen).toBe('supuesto');
     expect(REGLAS.porcentajes.comision.origen).toBe('supuesto');
     expect(REGLAS.porcentajes.poliza.origen).toBe('supuesto');
     expect(REGLAS.porcentajes.pasarela.origen).toBe('supuesto');

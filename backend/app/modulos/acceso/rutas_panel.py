@@ -10,11 +10,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import obtener_db
+from app.modulos.acceso import asignaciones, permisos
 from app.modulos.acceso import pendientes as servicio_pendientes
-from app.modulos.acceso import permisos
-from app.modulos.acceso.dependencias import requiere_permiso
-from app.modulos.acceso.esquemas import MatrizPermisos, Pendientes, PersonaEquipo
-from app.modulos.acceso.modelos import ROLES_PANEL, ROLES_SOLO_LECTURA, Usuario, UsuarioRol
+from app.modulos.acceso.dependencias import lectura_panel, requiere_permiso
+from app.modulos.acceso.esquemas import MatrizPermisos, Pendientes, PersonaEquipo, PersonasAsignables
+from app.modulos.acceso.modelos import ROLES_PANEL, ROLES_SOLO_LECTURA, TipoAsignacion, Usuario, UsuarioRol
 
 router = APIRouter(prefix="/admin", tags=["Panel · Equipo y permisos"])
 
@@ -85,3 +85,15 @@ def pendientes(
     db: Session = Depends(obtener_db),
 ) -> Pendientes:
     return Pendientes(**servicio_pendientes.pendientes(db))
+
+
+@router.get(
+    "/asignaciones/personas",
+    response_model=PersonasAsignables,
+    summary="A quién se le puede pasar un perfil, una rifa o una autorización (A3, A4, A5)",
+)
+def personas_asignables(
+    tipo: TipoAsignacion, lector: Usuario = Depends(lectura_panel), db: Session = Depends(obtener_db)
+) -> dict[str, Any]:
+    permisos.exigir(db, lector, asignaciones.PERMISO[tipo])
+    return {"personas": asignaciones.personas(db, tipo)}

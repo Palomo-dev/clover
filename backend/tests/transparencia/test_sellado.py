@@ -2,16 +2,21 @@
 
 from datetime import timedelta
 
+import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.modulos.acceso.modelos import MensajeSimulado
+from app.modulos.auditoria import servicio as auditoria
 from app.modulos.auditoria.modelos import EventoAuditoria
+from app.modulos.boletos.modelos import Boleto
+from app.modulos.catalogo.modelos import Parametro
+from app.modulos.rifas.modelos import Rifa
 from app.modulos.transparencia import adaptadores, sellado
 from app.modulos.transparencia.modelos import Ancla, Huella, IntentoLote, ListaVendidos, Lote
-from tests.fabricas import ir_a
+from tests.fabricas import cabeceras, crear_fiscalizador, ir_a
 from tests.transparencia import ayudas
 
 
@@ -83,6 +88,7 @@ def test_falla_reintentos_con_espera_creciente_y_revision(db: Session) -> None:
 
 
 def test_reintento_manual_y_aviso_a_las_24_horas(db: Session, cliente: TestClient) -> None:
+    db.get(Parametro, "correo_autoridad").valor = "avisos@autoridad.test"
     e = ayudas.escena(db, tipo="loteria", cerrar=False)
     adaptadores.sellador().fallar(1)
     sellado.armar_lotes(db, forzar=True)
@@ -96,7 +102,7 @@ def test_reintento_manual_y_aviso_a_las_24_horas(db: Session, cliente: TestClien
     assert sellado.avisar_demoras(db) == 0
     db.commit()
     destinos = set(db.scalars(select(MensajeSimulado.destino).where(MensajeSimulado.asunto.like("%demorado%"))))
-    assert "autoridad@ensayo.clover.co" in destinos and e.rifador.correo in destinos
+    assert "avisos@autoridad.test" in destinos and e.rifador.correo in destinos
     # Reintento manual desde el panel (TA3b): queda en la bitácora con quien lo hizo.
     adaptadores.sellador().fallar(0)
     r = cliente.post(f"/admin/transparencia/lotes/{lote.codigo}/reintento", headers=e.h("andrea"))
@@ -191,3 +197,82 @@ def test_ancla_guarda_lo_de_la_tabla_15_2_11(db: Session, cliente: TestClient) -
     assert fila["estado_anchor"] == "confirmado" and fila["altura_block"]
     assert r.json()["huella_coincide"] is True and r.json()["prueba_merkle_valida"] is True
     assert db.scalar(select(func.count()).select_from(Ancla)) == 1
+
+
+def test_el_trabajo_no_deja_tomada_la_rifa_ni_la_bitacora(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cerrar ventas tardó 76 s: el trabajo hacía todo en una transacción y retenía la rifa mientras armaba los PDF."""
+    e = ayudas.escena(db, tipo="loteria", cerrar=False)
+    db.execute(delete(Huella))
+    db.commit()
+    libres: list[str] = []
+
+    def nadie_espera(en: str) -> None:
+        with Session(db.get_bind()) as otra:
+            otra.execute(select(Rifa.id).where(Rifa.id == e.rifa.id).with_for_update(nowait=True))
+            assert otra.scalar(select(func.pg_try_advisory_xact_lock(auditoria._CANDADO_BITACORA))) is True, en
+        libres.append(en)
+
+    pdf_real, sellador = sellado.emitir_pdf, adaptadores.sellador()
+    envio_real = sellador.enviar
+    monkeypatch.setattr(sellado, "emitir_pdf", lambda *a: (nadie_espera("pdf"), pdf_real(*a))[1])
+    monkeypatch.setattr(sellador, "enviar", lambda *a: (nadie_espera("envio"), envio_real(*a))[1])
+    ir_a(reloj.ahora() + timedelta(hours=1))
+    sellado.trabajo_sellos(db)  # guarda las huellas y los PDF
+    sellado.trabajo_sellos(db)
+    ir_a(reloj.ahora() + timedelta(hours=1))
+    sellado.trabajo_sellos(db)  # arma el lote y lo envía
+    assert libres.count("pdf") == len(e.boletos) and "envio" in libres
+
+
+def test_la_lista_de_la_autoridad_dice_el_mismo_estado_que_cada_boleto(db: Session, cliente: TestClient) -> None:
+    from app.core.paginacion import Paginacion
+
+    e = ayudas.escena(db, tipo="loteria", cerrar=False)
+    _f, token = crear_fiscalizador(db)
+    h = cabeceras(token)
+    url = "/admin/transparencia/autoridad/boletos"
+
+    def comparar(esperado: str) -> None:
+        db.expire_all()
+        lista = sellado.listar_boletos(db, Paginacion(1, 100))
+        reales = {x.huella: sellado.estado_sello(db, x) for x in db.scalars(select(Huella)) if x.tipo == "boleto"}
+        assert lista["total"] == len(reales) == 4
+        por_api = cliente.get(url, params={"estado": esperado}, headers=h).json()
+        assert por_api["total"] == 4
+        for fila in por_api["boletos"]:
+            assert fila["estado"] == reales[fila["huella"]]["estado"] == esperado
+
+    comparar("pendiente")
+    sellado.armar_lotes(db, forzar=True)
+    sellado.enviar_lotes(db)
+    db.commit()
+    comparar("sellando")
+    ir_a(reloj.ahora() + timedelta(minutes=3))
+    sellado.completar_sellos(db)
+    db.commit()
+    comparar("sellado")
+    p = cliente.get(url, params={"por_pagina": 3, "pagina": 2}, headers=h).json()
+    assert (p["total"], len(p["boletos"])) == (4, 1)
+    b = e.boletos[0]
+    p = cliente.get(url, params={"q": b.codigo_verificacion}, headers=h).json()
+    assert p["total"] == 1
+    assert cliente.get(url, params={"q": "NO-EXISTE"}, headers=h).json()["total"] == 0
+
+
+def test_comprobar_un_boleto_vuelve_a_calcular_su_huella(db: Session, cliente: TestClient) -> None:
+    """La lista muestra el sello guardado; la comprobación no se fía de él."""
+    e = ayudas.escena(db, tipo="loteria", cerrar=False)
+    ayudas.sellar_todo(db)
+    _f, token = crear_fiscalizador(db)
+    b = e.boletos[0]
+    url = f"/admin/transparencia/autoridad/boletos/{b.codigo_verificacion}"
+    bien = cliente.get(url, headers=cabeceras(token)).json()
+    db.execute(text("SET LOCAL session_replication_role = replica"))
+    db.execute(update(Boleto).where(Boleto.id == b.id).values(precio_pagado=Boleto.precio_pagado + 1))
+    db.commit()
+    mal = cliente.get(url, headers=cabeceras(token)).json()
+    assert bien != mal and _coincide(bien) is True and _coincide(mal) is False
+
+
+def _coincide(r: dict) -> bool:
+    return r["huella_coincide"]

@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/acciones/operacion", () => {
   const nada = vi.fn(async () => ({}));
   return { armarSorteo: nada, aprobarArmado: nada, detenerSorteo: nada, firmarActa: nada, proponerFalla: nada, aprobarFalla: nada };
@@ -59,7 +59,7 @@ describe("TA1 · ningún botón de número", () => {
   it("TA1e muestra reenviar como pregunta abierta, sin poder elegirla", async () => {
     const { d, roles, ahora } = await vista("agomez", "RF-00234");
     render(<ConducirSorteo d={d} ahora={ahora} persona={{ clave: "agomez", rol: "operaciones" }} ruta="/sorteos?id=RF-00234" roles={roles} />);
-    expect(screen.getByText("Por definir con Coljuegos")).toBeTruthy();
+    expect(screen.getByText(/falta que la autoridad diga si se permite/)).toBeTruthy();
     const reenviar = screen.getByRole("radio", { name: /Reenviar la misma solicitud/ }) as HTMLInputElement;
     expect(reenviar.disabled).toBe(true);
     expect(screen.getByRole("radio", { name: /Seguir esperando/ })).toBeTruthy();

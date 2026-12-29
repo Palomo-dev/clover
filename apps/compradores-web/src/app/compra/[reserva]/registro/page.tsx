@@ -11,9 +11,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorDatos, type DatosJugador, type EstadoRegistro } from '@clover/datos-compradores';
 import { useConsulta, useDemo } from '@/datos/consulta';
-import { ensayo, useRepositorio, useSesion } from '@/datos/proveedor';
+import { useRepositorio, useSesion } from '@/datos/proveedor';
+import { Esqueleto } from '@/locales/kit';
 import { Aviso } from '@/locales/f1/comun';
-import { CabezaResumen, FilasResumen, MarcoCompraF1, ResponsableBloque, TemporizadorCorto, useSegundos } from '@/locales/f1/compra';
+import { MarcoCompraF1, ResumenCargando, ResumenCompra, useSegundos } from '@/locales/f1/compra';
 import { CLAVES, memoria, useGuardado, type CuentaNueva } from '@/locales/f1/memoria';
 import { useCompra } from '@/locales/f1/usarCompra';
 import { RegistroJugador, type VistaRegistro } from '@/locales/registro/registro';
@@ -35,7 +36,7 @@ export default function PaginaRegistroCompra() {
   const contactoCuenta = cuentaNueva?.contacto ?? (sinDatos ? comprador?.correo || comprador?.celular : undefined);
   const vista = params.get('vista') as VistaRegistro | null;
   const pasoManual = Number(params.get('paso')) || undefined;
-  const verEnsayo = ensayo || demo === 'ensayo';
+  const verEnsayo = demo === 'ensayo';
   const [menor, setMenor] = useState(false);
   const [errorReserva, setErrorReserva] = useState(false);
 
@@ -98,6 +99,10 @@ export default function PaginaRegistroCompra() {
       }
     } catch (e) {
       if (e instanceof ErrorDatos && e.codigo === 'reserva_vencida') return irAVencida();
+      // La pantalla de números explica la compra mínima y el lugar de venta.
+      if (e instanceof ErrorDatos && (e.codigo === 'compra_minima' || e.codigo === 'fuera_de_lugar') && compra.estado === 'listo') {
+        return router.replace(`/rifas/${compra.rifa.id}/numeros?numeros=${compra.numeros.join(',')}`);
+      }
       setErrorReserva(true);
       return;
     }
@@ -129,25 +134,19 @@ export default function PaginaRegistroCompra() {
       paso={2}
       reserva={menor ? undefined : (reserva ?? undefined)}
       seg={menor ? null : seg}
-      bandaEnsayo={verEnsayo}
       alSalir={menor ? () => router.push('/descubrir') : undefined}
       celular={{ titulo: 'Completa tu registro', atras: menor ? '/descubrir' : volver }}
     >
-      <div className="cw-pagina cw-f1-c5 cw-reg-pagina">
-        <div className="cw-contenedor cw-reticula">
-          <section className="cw-c8 cw-f1-col">
-            {compra.estado === 'listo' && typeof seg === 'number' && !menor && (
-              <div className="cw-f1-solo-movil cw-f1-temporizador-movil">
-                <TemporizadorCorto seg={seg} numeros={compra.numeros} />
-              </div>
-            )}
+      <div className="cw-pagina">
+        <div className={`cw-contenedor ${menor ? '' : 'cw-com'}`}>
+          <section>
             {compra.estado === 'error' && compra.codigo !== 'reserva_vencida' ? (
               <Aviso tipo="error">No encontramos tu reserva. Vuelve a elegir tus números.</Aviso>
             ) : registro.estado === 'error' ? (
               <Aviso
                 tipo="error"
                 accion={
-                  <button type="button" className="cl-btn cl-btn--texto cw-f1-btn-corto" onClick={registro.recargar}>
+                  <button type="button" className="cl-btn cl-btn--texto" onClick={registro.recargar}>
                     Reintentar
                   </button>
                 }
@@ -159,7 +158,8 @@ export default function PaginaRegistroCompra() {
                 contexto="compra"
                 comprador={comprador}
                 estado={estado}
-                cuentaNueva={Boolean(cuentaNueva)}
+                cuentaNueva={Boolean(contactoCuenta)}
+                contacto={contactoCuenta}
                 ensayo={verEnsayo}
                 vista={vista}
                 pasoManual={pasoManual}
@@ -168,40 +168,19 @@ export default function PaginaRegistroCompra() {
                 alMenor={alMenor}
               />
             ) : (
-              <div aria-busy="true" className="cw-f1-form cw-f1-col" style={{ gap: 12 }}>
+              <div aria-busy="true">
                 <span className="cl-oculto" role="status">
                   Cargando
                 </span>
-                <span className="cl-esqueleto cl-esqueleto--titulo" />
-                <span className="cl-esqueleto" style={{ height: 72 }} />
-                <span className="cl-esqueleto" style={{ height: 72 }} />
-                <span className="cl-esqueleto" style={{ height: 72 }} />
+                <Esqueleto alto={320} />
               </div>
             )}
-            {errorReserva && (
-              <Aviso tipo="error" className="cw-f1-m16">
-                No pudimos reservar tus números. Vuelve a elegirlos.
-              </Aviso>
-            )}
+            {errorReserva && <Aviso tipo="error">No pudimos reservar tus números. Vuelve a elegirlos.</Aviso>}
           </section>
 
           {!menor && (
-            <aside className="cw-c4 cw-fija cw-f1-resumen cw-f1-c5-resumen" aria-label="Resumen de compra">
-              {compra.estado === 'listo' ? (
-                <>
-                  {typeof seg === 'number' && <TemporizadorCorto seg={seg} numeros={compra.numeros} />}
-                  <div className="cw-f1-m16">
-                    <CabezaResumen rifa={compra.rifa} rifador={compra.rifador} />
-                  </div>
-                  <FilasResumen rifa={compra.rifa} numeros={compra.numeros} className="cw-f1-m16" />
-                  <ResponsableBloque />
-                </>
-              ) : (
-                <div aria-busy="true" className="cw-f1-col" style={{ gap: 12 }}>
-                  <span className="cl-esqueleto" style={{ height: 40 }} />
-                  <span className="cl-esqueleto" style={{ height: 200 }} />
-                </div>
-              )}
+            <aside className="cw-com__lado" aria-label="Resumen de compra">
+              {compra.estado === 'listo' ? <ResumenCompra rifa={compra.rifa} rifador={compra.rifador} numeros={compra.numeros} /> : <ResumenCargando />}
             </aside>
           )}
         </div>

@@ -76,17 +76,17 @@ export function Navegacion() {
       </Estado>
       <Estado nombre="Barra inferior · compradores">
         <View style={marco}>
-          <BarraPestanas conjunto="compradores" activa={pestanaC} alCambiar={setPestanaC} insignias={{ mensajes: 3 }} />
+          <BarraPestanas conjunto="compradores" activa={pestanaC} alCambiar={setPestanaC} insignias={{ mensajes: 3 }} style={{ position: "relative" }} />
         </View>
       </Estado>
       <Estado nombre="Rifadores">
         <View style={marco}>
-          <BarraPestanas conjunto="rifadores" activa={pestanaR} alCambiar={setPestanaR} />
+          <BarraPestanas conjunto="rifadores" activa={pestanaR} alCambiar={setPestanaR} style={{ position: "relative" }} />
         </View>
       </Estado>
       <Estado nombre="En negativo · sobre video">
         <Negativo>
-          <BarraPestanas conjunto="compradores" activa="descubrir" alCambiar={() => undefined} />
+          <BarraPestanas conjunto="compradores" activa="descubrir" alCambiar={() => undefined} style={{ position: "relative" }} />
         </Negativo>
       </Estado>
       <Estado nombre="Chips de filtro">

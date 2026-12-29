@@ -1,0 +1,238 @@
+/* ==========================================================================
+   Flujo 1 · La compra: ingreso, datos, pago, pasarela, confirmación, fallos y boleto recién comprado
+   (locales/f1/compra, ingreso, pasarela, boleto). El marco (`cw-paga`) está en marco.css; el registro, en registro.css.
+   ========================================================================== */
+
+/* La rifa en corto: foto, nombre y rifador (también en el resumen de números) */
+.cw-rifa-corta{display:flex;align-items:center;gap:14px;min-width:0;color:inherit;text-decoration:none}
+.cw-rifa-corta__foto{position:relative;flex:none;width:72px;height:72px;overflow:hidden;border-radius:16px 0 16px 16px}
+.cw-rifa-corta__foto > *{width:100%;height:100%;border-radius:inherit}
+.cw-rifa-corta > span:last-child{min-width:0;display:flex;flex-direction:column}
+.cw-rifa-corta b{font-family:var(--cl-familia-marca);font-size:1.125rem;line-height:1.5rem;letter-spacing:-.02em;font-weight:700;overflow-wrap:anywhere}
+.cw-rifa-corta small{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+@media (hover:hover){a.cw-rifa-corta:hover b{text-decoration:underline;text-underline-offset:3px}}
+
+/* Dos columnas: el formulario (640) y el resumen (424). En tableta, primero el formulario. */
+.cw-com{display:grid;grid-template-columns:minmax(0,640px) minmax(320px,424px);justify-content:space-between;align-items:start;gap:clamp(32px,5vw,64px)}
+.cw-com > *{min-width:0}
+.cw-com__lado{position:sticky;top:calc(var(--cw-cabeza) + 24px)}
+.cw-com__lado .cw-sellofrase{margin-top:16px}
+.cw-com h1,.cw-fallo h1{font-family:var(--cl-familia-marca);font-size:2.5rem;line-height:2.75rem;letter-spacing:-.045em;font-weight:800;text-wrap:balance}
+.cw-com h1:focus{outline:none}
+.cw-com h2{font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;letter-spacing:-.035em;font-weight:800}
+.cw-com__apoyo{margin-top:10px;font-size:1.0625rem;line-height:1.5625rem;font-weight:500;color:var(--cl-texto-terciario);text-wrap:pretty}
+.cw-com__acciones{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:28px}
+.cw-com .cl-aviso{margin-top:20px}
+
+.cw-reloj{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;background:var(--cl-energia);color:#000;font-family:var(--cl-familia-marca);font-size:1.0625rem;font-weight:800;white-space:nowrap}
+.cw-reloj .cl-icono{width:18px;height:18px}
+.cw-reloj.is-por-vencer{background:var(--cl-reserva)}
+
+.cw-com-resumen{padding:22px}
+.cw-com-resumen .cw-rifa-corta__foto{width:80px;height:80px;border-radius:18px 0 18px 18px}
+.cw-com-resumen dl{margin:14px 0 0}
+.cw-com-resumen dl > div{display:flex;justify-content:space-between;gap:20px;padding:12px 0}
+.cw-com-resumen dl > div + div{border-top:1px solid var(--cl-borde)}
+.cw-com-resumen dt{font-size:.875rem;line-height:1.5rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-com-resumen dd{margin:0;font-weight:600;text-align:right}
+.cw-com-resumen__pie{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-top:6px}
+.cw-com-resumen__pie p{flex:none;text-align:right}
+.cw-com-resumen__pie p span{display:block;font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-terciario)}
+.cw-com-resumen__pie p b{font-family:var(--cl-familia-marca);font-size:1.875rem;line-height:2.125rem;letter-spacing:-.045em;font-weight:800;white-space:nowrap}
+.cw-com-numeros{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.cw-com-numeros .cl-numero{display:grid;place-items:center;max-width:none;min-height:44px;padding:0 14px;font-size:1.125rem}
+
+/* Ingreso, código y datos */
+.cw-ingreso{max-width:640px}
+.cw-ingreso__campo{max-width:480px;margin-top:20px}
+.cw-ingreso__medio{display:inline-flex;margin-top:24px;padding:4px;border-radius:999px;background:var(--cl-superficie-elevada);box-shadow:0 0 0 1px var(--cl-borde)}
+.cw-ingreso__medio button{min-height:44px;padding:0 28px;border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.cw-ingreso__medio button[aria-selected="true"]{background:var(--cl-accion);color:var(--cl-sobre-accion)}
+.cw-ingreso .cl-codigo{max-width:480px;margin-top:24px}
+.cw-ingreso .cl-codigo input{height:64px;font-size:1.75rem}
+.cw-ingreso__error{display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:600;color:var(--cl-alerta-texto)}
+.cw-ingreso__espera{margin-top:20px;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-ingreso__enlaces{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:8px}
+.cw-ingreso__enlaces .cl-enlace,.cw-com__acciones .cl-enlace{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;font:inherit;font-size:.875rem;font-weight:600;cursor:pointer}
+.cw-ingreso__datos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start;margin-top:28px}
+.cw-ingreso__casillas{margin-top:20px}
+.cw-ingreso__casillas .cl-casilla{padding-block:7px;min-height:38px}
+.cw-ingreso__casillas .cl-casilla__texto{font-size:.9375rem;line-height:1.5rem;font-weight:500}
+.cw-ingreso__contacto{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:16px;font-weight:600}
+.cw-selector{position:relative}
+.cw-selector select{padding-right:32px}
+.cw-selector .cl-icono{position:absolute;right:16px;pointer-events:none;color:var(--cl-texto)}
+/* Sin compra: el mismo formulario en la tarjeta de /ingresar */
+.cw-ingreso h1{font-family:var(--cl-familia-marca);font-weight:800;text-wrap:balance}
+.cw-ingreso h1:focus{outline:none}
+.cw-ingreso--solo h1{font-size:2rem;line-height:2.25rem;letter-spacing:-.04em}
+.cw-ingreso--solo .cw-com__acciones{flex-direction:column;align-items:stretch;gap:12px;margin-top:24px}
+.cw-ingreso--solo .cw-ingreso__datos{grid-template-columns:minmax(0,1fr)}
+.cw-ingreso .cl-aviso{margin-top:20px}
+.cw-pasos{margin-bottom:20px}
+.cw-pasos > div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.cw-pasos span{height:4px;border-radius:2px;background:var(--cl-protagonista)}
+.cw-pasos .is-pendiente{background:var(--cl-borde)}
+.cw-pasos p{margin-top:8px;font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-terciario)}
+
+/* Pago */
+.cw-pago__dato{display:flex;align-items:center;gap:14px;padding:16px;margin-top:12px}
+h1 + .cw-pago__dato{margin-top:24px}
+.cw-pago__dato .cl-icono-caja{flex:none}
+.cw-pago__dato > span:nth-child(2){flex:1;min-width:0}
+.cw-pago__dato b{display:block;font-family:var(--cl-familia-marca);line-height:1.375rem;letter-spacing:-.02em;font-weight:700}
+.cw-pago__dato small{display:block;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-pago__dato > .cl-btn{flex:none}
+.cw-pago__dato.is-aviso .cl-icono-caja{background:var(--cl-reserva);color:#000}
+.cw-com .cw-pago__titulo{margin-top:28px}
+.cw-formas{margin-top:12px;padding:4px 20px}
+.cw-formas label{display:flex;align-items:center;gap:14px;padding:12px 0;cursor:pointer}
+.cw-formas label > span:nth-child(2){flex:1;min-width:0}
+.cw-formas b{display:block;font-weight:600;line-height:1.5rem}
+.cw-formas small{display:block;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-formas input{appearance:none;flex:none;width:24px;height:24px;margin:0;border:2px solid var(--cl-borde-campo);border-radius:50%;background:var(--cl-lienzo);cursor:pointer}
+.cw-formas input:checked{border:7px solid var(--cl-accion)}
+.cw-dialogo .cw-formas{margin:0;padding:0;background:none;box-shadow:none}
+.cw-pago__medio{width:100%;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.cw-pago__medio .cl-enlace{font-size:.875rem;font-weight:600}
+.cw-pago__nota{display:flex;gap:10px;margin-top:16px;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-pago__nota .cl-icono{flex:none;width:18px;height:18px}
+.cw-vence{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px;border-radius:20px 0 20px 20px;background:var(--cl-superficie-elevada);box-shadow:var(--cl-elevacion-tarjeta)}
+.cw-vence p{font-size:.8125rem;line-height:1.125rem;font-weight:500}
+.cw-vence p b{display:block;font-family:var(--cl-familia-marca);font-size:1rem;line-height:1.375rem;letter-spacing:-.02em;font-weight:700}
+.cw-vence strong{font-family:var(--cl-familia-marca);font-size:2.125rem;line-height:2.5rem;letter-spacing:-.04em;font-weight:800}
+.cw-vence.is-por-vencer{background:var(--cl-reserva);box-shadow:none;color:#000}
+.cw-pago__total{margin-top:14px;padding:24px;border-radius:var(--cl-esquina-bloque)}
+.cw-pago__total .cw-rifa-corta__foto{width:64px;height:64px}
+.cw-pago__total .cw-rifa-corta small,.cw-pago__total > p{font-size:.8125rem;line-height:1.125rem;color:var(--cl-energia)}
+.cw-pago__total > p{margin-top:22px;font-weight:600}
+.cw-pago__total > strong{display:block;font-family:var(--cl-familia-marca);font-size:clamp(2.75rem,5vw,3.75rem);line-height:1.04;letter-spacing:-.05em;font-weight:800;color:var(--cl-protagonista);white-space:nowrap}
+.cw-pago__total > div:last-child{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;font-size:.8125rem;line-height:1.125rem;font-weight:600}
+.cw-pago__total > div:last-child > span{flex:none}
+.cw-pago__cierre > .cl-btn{min-height:56px;margin-top:16px;font-size:1.0625rem}
+.cw-pago__acepta{margin-top:12px;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario);text-align:center}
+.cw-pago__acepta b{display:block;margin-top:4px;font-weight:600}
+
+/* Pasarela simulada */
+.cw-velo > .cw-pasarela.cw-dialogo{width:min(480px,100%)}
+.cw-dialogo__cuerpo > p.cw-pasarela__quien{display:flex;align-items:center;gap:8px;font-size:.875rem;line-height:1.25rem;font-weight:600;color:var(--cl-texto-terciario)}
+.cw-pasarela__quien .cl-icono{width:18px;height:18px}
+.cw-dialogo__cuerpo > p.cw-pasarela__monto{margin-top:10px;font-family:var(--cl-familia-marca);font-size:2.75rem;line-height:3.125rem;letter-spacing:-.05em;font-weight:800;color:var(--cl-texto)}
+.cw-dialogo__cuerpo > p.cw-pasarela__concepto{margin-top:2px;font-size:.875rem;line-height:1.25rem}
+.cw-pasarela form{display:grid;gap:18px;margin-top:18px}
+.cw-pasarela__dos{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.cw-dialogo__cuerpo > p.cw-pasarela__nota{margin-top:16px;font-size:.8125rem;line-height:1.125rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-pasarela__nota .cl-enlace{min-height:32px;padding:0;border:0;background:none;font:inherit;font-weight:600;cursor:pointer}
+.cw-pasarela--app .cw-dialogo__pie{flex-direction:column-reverse}
+.cw-pasarela--app .cw-dialogo__pie .cl-btn{flex:none;width:100%}
+
+/* Confirmando: toda la pantalla en Trébol */
+.cw-confirma{display:flex;flex-direction:column;min-height:100dvh;background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.cw-confirma > header{display:flex;align-items:center;height:80px;padding:0 48px}
+.cw-confirma > header img{height:46px;width:auto}
+.cw-confirma > main{flex:1;display:flex;align-items:center;gap:96px;padding:0 min(160px,8vw) 40px}
+.cw-confirma > main > img{flex:none;width:min(340px,30vw);height:auto;transform:rotate(12deg);animation:cw-confirma 9s linear infinite}
+@keyframes cw-confirma{from{transform:rotate(12deg)}to{transform:rotate(372deg)}}
+.cw-confirma h1{max-width:9em;font-family:var(--cl-familia-marca);font-size:clamp(2.75rem,5vw,4.5rem);line-height:1.03;letter-spacing:-.05em;font-weight:800;text-wrap:balance}
+.cw-confirma p{max-width:520px;margin-top:18px;font-size:1.25rem;line-height:1.875rem;font-weight:500}
+.cw-confirma p + p{margin-top:28px;font-size:1rem;line-height:1.5rem;font-weight:600}
+@media (prefers-reduced-motion:reduce){.cw-confirma > main > img{animation:none}}
+
+/* El pago no pasó, o se acabó el tiempo */
+.cw-fallo{width:min(640px,100%);margin:auto;padding-block:24px}
+.cw-fallo__icono{display:grid;place-items:center;width:72px;height:72px;border-radius:20px 0 20px 20px;background:var(--cl-reserva);color:#000}
+.cw-fallo__icono .cl-icono{width:32px;height:32px}
+.cw-fallo h1{margin-top:22px;font-size:3rem;line-height:3.25rem}
+.cw-fallo h2{margin:28px 0 10px;font-family:var(--cl-familia-marca);font-size:1rem;line-height:1.375rem;letter-spacing:-.02em;font-weight:700}
+.cw-fallo ul{margin:0;padding:4px 16px;list-style:none}
+.cw-fallo li{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:none;min-height:64px}
+.cw-fallo li + li{border-top:1px solid var(--cl-borde)}
+.cw-fallo li b{font-family:var(--cl-familia-marca);font-size:1.625rem;line-height:2rem;letter-spacing:-.03em;font-weight:800}
+.cw-fallo__referencia{margin-top:20px;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario);overflow-wrap:anywhere}
+.cw-fallo__legal{margin-top:20px;font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-terciario)}
+
+/* Tu boleto, recién comprado */
+.cw-jugando{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:clamp(32px,4vw,56px);align-items:start;padding-top:8px}
+.cw-jugando > *{min-width:0}
+.cw-jugando__otro{display:none}
+.cw-jugando__cual{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;margin-top:20px;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-jugando__cual > div{display:flex;gap:8px}
+.cw-jugando .cw-huella{margin-top:16px}
+.cw-activar{display:flex;align-items:center;gap:16px;margin-top:20px;padding:20px}
+.cw-activar > .cl-icono-caja{width:52px;height:52px;border-radius:16px 0 16px 16px}
+.cw-activar > div:nth-child(2){flex:1;min-width:0}
+.cw-activar > div:last-child{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.cw-activar h2{font-size:1.0625rem;line-height:1.4375rem;letter-spacing:-.02em;font-weight:700}
+.cw-activar p{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-jugando__sello{width:64px;height:64px}
+.cw-jugando__lado h1{margin-top:18px;font-family:var(--cl-familia-marca);font-size:3.25rem;line-height:3.375rem;letter-spacing:-.045em;font-weight:800;text-wrap:balance}
+.cw-jugando__lado > p{margin-top:12px;font-size:1.125rem;line-height:1.6875rem;font-weight:500;color:var(--cl-texto-secundario)}
+.cw-jugando__lado > div{display:grid;gap:10px;margin-top:24px}
+.cw-jugando__lado small{display:block;margin-top:18px;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario);overflow-wrap:anywhere}
+.cw-pausa{display:flex;gap:12px;padding:16px;border-radius:20px 0 20px 20px;background:var(--cl-reserva);color:#000}
+.cw-pausa > .cl-icono{flex:none}
+.cw-pausa b{font-family:var(--cl-familia-marca);line-height:1.5rem;letter-spacing:-.02em}
+.cw-pausa p{margin-top:4px;font-size:.875rem;line-height:1.25rem;font-weight:500}
+.cw-pago__cierre > .cw-pausa{margin-top:16px}
+@media print{
+  .cw-cabeza-fija,.cw-barra-tableta,.cw-barra-celular,.cw-lado,.cw-pie{display:none!important}
+  .cw-jugando{display:block}
+  .cw-jugando__otro{display:block;margin-top:24px}
+  .cw-jugando__cual,.cw-jugando__lado,.cw-activar{display:none!important}
+  .cw-boleto-2026{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+
+@media (max-width:1023px){
+  .cw-jugando{grid-template-columns:minmax(0,1fr);gap:28px}
+  .cw-com{grid-template-columns:minmax(0,1fr);gap:28px}
+  .cw-com__lado{position:static}
+  .cw-com .cw-ingreso{max-width:none}
+  .cw-confirma > main{flex-direction:column;justify-content:center;align-items:center;gap:40px;padding:0 64px 60px}
+  .cw-confirma > main > div{width:100%}
+  .cw-confirma h1{font-size:4.5rem}
+}
+@media (min-width:768px) and (max-width:1023px){
+  .cw-fallo{padding-block:132px 24px}
+  .cw-com__lado .cw-sellofrase__legal{display:none}  /* ya va en el pie, justo debajo */
+}
+@media (max-width:767px){
+  .cw-f1-compra-raiz .cw-pagina{padding-top:16px}
+  .cw-com{gap:24px}
+  .cw-com h1,.cw-ingreso--solo h1{font-size:1.75rem;line-height:2rem}
+  .cw-com__apoyo{font-size:1rem;line-height:1.5rem}
+  .cw-com__acciones{flex-direction:column;align-items:stretch;gap:8px}
+  .cw-com__acciones .cl-enlace{justify-content:center}
+  .cw-ingreso__campo,.cw-ingreso .cl-codigo{max-width:none}
+  .cw-ingreso__medio{display:grid;grid-template-columns:1fr 1fr}
+  .cw-ingreso__datos{grid-template-columns:minmax(0,1fr);gap:16px;margin-top:20px}
+  .cw-reloj{min-height:36px;padding:0 12px;font-size:.9375rem}
+  /* En el pago, primero el reloj y el total, como en la app; el botón va en la barra de abajo. */
+  .cw-pago .cw-com__lado{display:contents}
+  .cw-pago .cw-pago__arriba{order:-1}
+  .cw-pago__cierre > .cl-btn{display:none}
+  .cw-f1-compra-raiz:has(.cw-vence) .cw-reloj{display:none}
+  .cw-pago .cw-com__form > div.cw-pago__dato:first-of-type{margin-top:0}
+  .cw-pago__dato:has(> .cl-btn){flex-wrap:wrap}
+  .cw-pago__dato:has(> .cl-btn) > span:nth-child(2){flex-basis:calc(100% - 62px)}
+  .cw-pago__dato > .cl-btn{width:100%}
+  .cw-pago__total{padding:20px}
+  .cw-confirma > header{height:56px;padding:0 20px}
+  .cw-confirma > header img{height:38px}
+  .cw-confirma > main{gap:32px;padding:0 20px 40px}
+  .cw-confirma > main > img{width:200px}
+  .cw-confirma h1{font-size:2.75rem}
+  .cw-confirma p{font-size:1.0625rem;line-height:1.625rem}
+  /* Como en la app: el titular, el boleto y después los botones. */
+  .cw-jugando{gap:0;padding-top:0}
+  .cw-jugando__lado,.cw-jugando__boleto:not([role]){display:contents}
+  .cw-jugando .cw-activar{order:2}
+  .cw-jugando__sello{display:none}
+  .cw-jugando__lado h1{order:-2;margin:0;font-size:2.125rem;line-height:2.375rem}
+  .cw-jugando__lado > p{order:-1;margin:8px 0 20px;font-size:1rem;line-height:1.5rem}
+  .cw-activar{flex-wrap:wrap;align-items:flex-start}
+  .cw-activar > div:last-child{width:100%}
+  .cw-fallo{width:calc(100% - 2*var(--cw-margen));padding-block:16px}
+  .cw-fallo__legal{display:none}
+  .cw-fallo__icono{width:64px;height:64px}
+  .cw-fallo h1{font-size:2.125rem;line-height:2.375rem}
+}

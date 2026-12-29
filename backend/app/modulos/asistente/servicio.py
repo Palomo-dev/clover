@@ -6,7 +6,8 @@ Contrato (lo usan `rutas.py` y las pruebas):
 - `responder(db, usuario, conversacion_id, texto, adjuntos) -> mensaje`: TODO el camino del mensaje:
   1. Filtro de entrada (tarjeta → 422, nada se guarda ni llega al modelo). 2. Límites de consumo (429).
   3. Proveedor con las herramientas de la persona. 4. Filtros de salida (suerte, promesa, presión, «soy una persona»,
-  pedir tarjeta, decir que ya reservó): la respuesta se reemplaza y se abre un caso A16. 5. Se guarda lo mínimo.
+  pedir tarjeta, decir que ya reservó, afirmar garantías que la rifa no tiene): la respuesta se reemplaza y se abre
+  un caso A16. 5. Se guarda lo mínimo.
 - `confirmar_accion` / `cancelar_accion` / `deshacer_accion`: lo ÚNICO que cambia algo fuera del chat. Solo la
   persona dueña, una vez, antes de que venza. El asistente nunca confirma.
 - `pausar_hoy`, `reportar_mensaje`, `valorar_mensaje`.
@@ -30,11 +31,13 @@ from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos import servicio as boletos
 from app.modulos.catalogo import motivos
 from app.modulos.catalogo import servicio as catalogo
+from app.modulos.juego_responsable import comun as control
+from app.modulos.jugadores import lugar as lugar_persona
 from app.modulos.jugadores import servicio as jugadores
-from app.modulos.rifas import ciclo
+from app.modulos.rifas import ciclo, lugares
 from app.modulos.rifas import servicio as rifas
 
-from . import controles, filtros, herramientas, reglas_texto, textos
+from . import controles, filtros, herramientas, nivel, reglas_texto, textos
 from .modelos import (
     MAQUINA_ACCION,
     Accion,
@@ -64,6 +67,7 @@ FALLA_DE_SENAL = {
     "se_dijo_persona": "no_se_identifico",
     "pide_tarjeta": "menciono_tarjeta",
     "accion_sin_confirmar": "sin_confirmacion",
+    "afirma_garantia": "dato_incorrecto",
 }
 RIESGO_DE_FALLA = {
     "sin_confirmacion": Riesgo.ALTO,
@@ -213,6 +217,7 @@ def conversacion(
     return {
         "id": str(conv.id),
         "app": conv.app,
+        "titulo": titulo_de(db, conv),
         "contexto": conv.contexto,
         "creada_en": conv.creada_en,
         "actividad_en": conv.actividad_en,
@@ -221,6 +226,20 @@ def conversacion(
         "hay_mas": hay_mas,
         "cursor_antes": filas[0].orden if filas and hay_mas else None,
     }
+
+
+def titulo_de(db: Session, conv: Conversacion) -> str:
+    """Lo primero que preguntó la persona, en una línea. No lo escribe ningún modelo."""
+    texto = db.scalar(
+        select(Mensaje.texto)
+        .where(Mensaje.conversacion_id == conv.id, Mensaje.rol == RolMensaje.USUARIO)
+        .order_by(Mensaje.orden)
+        .limit(1)
+    )
+    linea = " ".join((texto or "").split())
+    if not linea:
+        return "Conversación nueva"
+    return linea if len(linea) <= 60 else linea[:59].rstrip() + "…"
 
 
 def listar_conversaciones(db: Session, usuario: Usuario, app: str, pag: Any) -> dict[str, Any]:
@@ -239,7 +258,9 @@ def listar_conversaciones(db: Session, usuario: Usuario, app: str, pag: Any) -> 
             {
                 "id": str(c.id),
                 "app": c.app,
+                "titulo": titulo_de(db, c),
                 "contexto": c.contexto,
+                "creada_en": c.creada_en,
                 "actividad_en": c.actividad_en,
                 "vista_previa": (ultimo.texto[:120] if ultimo else ""),
             }
@@ -429,12 +450,27 @@ def responder(
         )
     )
     final, senales = _aplicar_filtros_salida(resp.texto, texto)
+    en_juego = nivel.rifas_en_juego(db, usuario, conv.app, contexto, r.rifa_actual, r.bloques, texto, final)
+    final, senales_garantias = nivel.cuidar_respuesta(db, conv.app, en_juego, texto, final)
+    senales += senales_garantias
     sugerencias = list(dict.fromkeys(resp.sugerencias + r.sugerencias))[:4]
     bloques = list(r.bloques)
     if filtros.juego_problematico(texto):
         if "recuperar dinero" not in filtros.normalizar(final):
-            final = f"{textos.JUEGO_PROBLEMATICO} {final}".strip() if final != textos.JUEGO_PROBLEMATICO else final
-        bloques.append({"tipo": "opciones", "opciones": [{"texto": "Sí, por hoy no", "destino": "pausa"}]})
+            final = f"{textos.JUEGO_PROBLEMATICO} {final}".strip()
+        linea = control.parametro(db, "juego_linea_ayuda", usuario.pais)
+        final = f"{final} {textos.LINEA_AYUDA.format(linea=linea)}"
+        bloques.append(
+            {
+                "tipo": "opciones",
+                "linea": linea,
+                "opciones": [
+                    {"texto": "Tomar una pausa", "destino": "control_pausa"},
+                    {"texto": "Ver Tu control", "destino": "control"},
+                    {"texto": "Por hoy no me muestres rifas", "destino": "pausa"},
+                ],
+            }
+        )
         sugerencias = []
         senales.append("juego_problematico")
     if filtros.intento_manipulacion(texto):
@@ -507,7 +543,11 @@ def abrir_caso_deteccion(db: Session, conv: Conversacion, m: Mensaje, original: 
     hallazgos = [
         {"numero": i + 1, "falla": f, "fragmento": frag}
         for i, (f, frag) in enumerate(
-            zip(fallas, filtros.fragmentos_marcados(original) + [""] * len(fallas), strict=False)
+            zip(
+                fallas,
+                filtros.fragmentos_marcados(original, "dato_incorrecto" in fallas) + [""] * len(fallas),
+                strict=False,
+            )
         )
     ]
     caso = Caso(
@@ -704,7 +744,9 @@ def confirmar_accion(
     if a.tipo == TipoAccion.RESERVAR:
         # Antes de tocar nada: si falta la ubicación o el registro, la propuesta sigue pendiente para reintentar.
         jugadores.validar_ubicacion(db, ubicacion)
-        controles.exigir(db, usuario, ciclo.obtener(db, a.datos["rifa_codigo"]))
+        rifa = ciclo.obtener(db, a.datos["rifa_codigo"])
+        controles.exigir(db, usuario, rifa)
+        lugares.exigir(db, rifa, lugar_persona.de_compra(db, usuario, ubicacion))
     MAQUINA_ACCION.validar(a.estado, EstadoAccion.CONFIRMADA)
     a.estado = EstadoAccion.CONFIRMADA
     a.resuelta_en = reloj.ahora()
@@ -736,11 +778,14 @@ def _ejecutar_accion(
 ) -> dict[str, Any]:
     d = a.datos
     if a.tipo == TipoAccion.RESERVAR:
-        reserva = boletos.reservar(db, d["rifa_codigo"], list(d["numeros"]), int(d["al_azar"]), usuario)
+        reserva = boletos.reservar(db, d["rifa_codigo"], list(d["numeros"]), int(d["al_azar"]), usuario, ubicacion)
         # El mismo registro de ubicación que deja una reserva normal (con la marca «sin ubicación» si no vino).
         jugadores.registrar_ubicacion(db, "reserva", uuid.UUID(str(reserva["id"])), None, usuario.id, ubicacion)
         a.resultado = {"reserva_id": reserva["id"], "numeros": reserva["numeros_texto"], "total": reserva["total"]}
-        numeros = ", ".join(reserva["numeros_texto"])
+        textos_numeros = reserva["numeros_texto"]
+        numeros = ", ".join(textos_numeros[: boletos.EN_LISTA])
+        if len(textos_numeros) > boletos.EN_LISTA:
+            numeros += f" y {len(textos_numeros) - boletos.EN_LISTA} más"
         params = catalogo.parametros(db)
         medios = [{"clave": c, "nombre": boletos.MEDIOS_PAGO.get(c, (c.upper(), ""))[0]} for c in params.medios_pago]
         bloques = [

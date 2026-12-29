@@ -69,7 +69,7 @@ export function resumenConteo(c: { vendidos: number; reservados: number; disponi
 export type EstadoNorma = EstadoNumero | 'No vendido' | 'Ganador';
 
 /** Estados de la rifa en los que las ventas ya cerraron. */
-const CERRADAS: readonly EstadoRifa[] = ['Ventas cerradas', 'Sorteada', 'Premio entregado', 'Liquidada'];
+const CERRADAS: readonly EstadoRifa[] = ['Ventas cerradas', 'Sorteada', 'Ganador no vendido', 'Premio entregado', 'Liquidada'];
 
 export function ventasYaCerradas(estado: EstadoRifa): boolean {
   return CERRADAS.includes(estado);

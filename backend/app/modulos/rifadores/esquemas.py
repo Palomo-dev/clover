@@ -7,9 +7,11 @@ Ninguna respuesta lleva el documento ni el número de cuenta completos: como muc
 
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+from app.modulos.acceso.esquemas import PersonaPanel
 
 # ---- R2 · Registro ------------------------------------------------------------------------------
 
@@ -32,6 +34,30 @@ class SolicitudRegistro(BaseModel):
     mayor_de_edad: bool = False
     acepta_terminos: bool = False
     autoriza_datos: bool = False
+
+
+class SolicitudValidacion(BaseModel):
+    """R2 · Lo que se puede revisar antes de enviar el código. Sin sesión: no se guarda nada."""
+
+    tipo_persona: Literal["natural", "juridica"]
+    nit: str | None = Field(default=None, max_length=24, examples=["900.000.000-5"], description="Solo jurídica")
+    cedula: str | None = Field(
+        default=None, max_length=24, description="La de la persona o, en jurídica, la del representante legal"
+    )
+    canal: Literal["correo", "celular"] = Field(description="Por dónde quiere recibir el código")
+    destino: str | None = Field(default=None, max_length=254, examples=["andres@ejemplo.com"])
+
+
+class CampoPorCorregir(BaseModel):
+    campo: str = Field(description="«nit», «cedula» o «destino»")
+    codigo: str
+    mensaje: str
+
+
+class ValidacionRegistro(BaseModel):
+    puede_seguir: bool = Field(description="true: pide el código con `POST /acceso/codigos`")
+    campos: list[CampoPorCorregir] = Field(description="Lo que hay que corregir, junto al campo")
+    aviso: str = Field(description="Frase fija para mostrar siempre: no dice si ya hay una cuenta")
 
 
 class PerfilRifadorRespuesta(BaseModel):
@@ -96,6 +122,18 @@ class RespuestaEstimada(BaseModel):
     pie: str
 
 
+class VideollamadaRifador(BaseModel):
+    """La videollamada de esta verificación. `estado`: pedida (por agendar), agendada o resuelta."""
+
+    id: uuid.UUID
+    estado: Literal["pedida", "agendada", "resuelta"]
+    pedida_en: datetime
+    agendar_antes_de: datetime = Field(description="A más tardar cuándo la agendamos")
+    agendada_para: datetime | None
+    enlace: str | None = Field(description="Solo mientras está agendada")
+    inasistencias: int
+
+
 class EstadoVerificacionRespuesta(BaseModel):
     """R4 · Estado de la verificación (Aprobada, En revisión manual, Rechazada)."""
 
@@ -113,12 +151,36 @@ class EstadoVerificacionRespuesta(BaseModel):
     enlace: str | None
     pie: str | None
     puede_reintentar: bool
+    videollamada: VideollamadaRifador | None = None
     intento: int
     enviada_en: datetime | None
     resuelta_en: datetime | None
 
 
 # ---- R5 · Cuenta bancaria ------------------------------------------------------------------------
+
+
+class LecturaPapel(BaseModel):
+    """Una línea de lo que se leyó del certificado frente a lo que escribió el rifador."""
+
+    clave: str
+    texto: str
+    estado: Literal["coincide", "no_coincide", "sin_leer"]
+    dice: str | None = Field(default=None, description="Lo que dice el papel, si hace falta mostrarlo")
+
+
+class SolicitudLectura(BaseModel):
+    certificacion_ref: str = Field(max_length=120, description="ARC-… con proposito=certificacion_bancaria")
+
+
+class LecturaCertificacion(BaseModel):
+    """Lo que dice la certificación, para llenar el formulario. Lo que no se leyó con seguridad va en null."""
+
+    leida: bool = Field(description="Falso si el servidor no lee documentos (entorno de pruebas)")
+    banco: str | None = Field(description="Tal como está en la lista de bancos")
+    tipo: Literal["ahorros", "corriente"] | None
+    numero: str | None = Field(description="Completo: lo acaba de subir su dueño. No se guarda")
+    expedida: date | None
 
 
 class SolicitudCuentaBancaria(BaseModel):
@@ -132,6 +194,31 @@ class SolicitudCuentaBancaria(BaseModel):
     # Lo que «lee» la certificación simulada. Si no viene, se asume que coincide.
     titular_certificacion: str | None = Field(default=None, max_length=160)
     numero_certificacion_ultimos4: str | None = Field(default=None, min_length=4, max_length=4)
+    codigo: str | None = Field(
+        default=None, max_length=6, description="Obligatorio: el de `POST /rifador/cuenta-bancaria/codigo`"
+    )
+
+
+class SolicitudCodigoCuenta(SolicitudCuentaBancaria):
+    """Los mismos datos con los que después se guarda: el código solo sirve para esa cuenta."""
+
+    canal: Literal["correo", "celular"] | None = Field(default=None, description="Sin él, lo elige Clover")
+
+
+class CodigoCuentaEnviado(BaseModel):
+    canal: str
+    destino: str = Field(description="Tapado: «la***@ejemplo.com» o «*** 4567»")
+    otros_canales: list[str] = Field(description="Por dónde más se puede pedir")
+    cifras: int
+    vence_en: datetime
+    reenviar_en_segundos: int
+    cuenta: str = Field(description="«terminada en 4321»")
+
+
+class RecordatorioBanco(BaseModel):
+    enviado_a: str | None = Field(description="Tapado. null: no tiene correo, el enlace queda en la app")
+    proximo_en: datetime | None = Field(description="Cuándo le volvemos a recordar, si no la registra antes")
+    texto: str
 
 
 class CuentaBancariaRespuesta(BaseModel):
@@ -145,7 +232,16 @@ class CuentaBancariaRespuesta(BaseModel):
     nit_visible: str | None
     certificacion_ref: str
     confirmada: bool
+    estado: Literal["por_confirmar", "confirmada", "devuelta"]
+    estado_visible: str
+    devuelta_en: datetime | None = None
+    motivo_devolucion: str | None = Field(default=None, description="Qué debe corregir; solo si se devolvió")
     creada_en: datetime
+    verificada_en: datetime | None = None
+    pagos_automaticos_desde: datetime | None = Field(
+        default=None, description="Los pagos automáticos esperan unos días a una cuenta nueva. null: sin confirmar"
+    )
+    espera_texto: str | None = Field(default=None, description="Para mostrar mientras dura la espera")
     mensaje: str | None = None
 
 
@@ -207,6 +303,7 @@ class RifaInicio(BaseModel):
     recaudo_texto: str | None
     numero_autorizacion: str | None
     enviada_texto: str | None
+    nivel_garantias: str = Field(description="«verificada» o «cinco_garantias»")
 
 
 class TareaInicio(BaseModel):
@@ -273,6 +370,54 @@ class VerificacionPanel(BaseModel):
     permitir_nuevo_intento: bool | None = Field(
         default=None, description="Solo en rechazadas: si el rifador puede corregir y enviar de nuevo"
     )
+    revision_automatica: dict[str, Any] | None = Field(
+        default=None, description="Semáforo: `color` (verde, amarillo, rojo), `texto`, `accion` y `razones`"
+    )
+    responsable: PersonaPanel | None = Field(default=None, description="A quién se le pasó, si se le pasó a alguien")
+
+
+class ComprasPersona(BaseModel):
+    cantidad: int
+    boletos: int
+    valor: int
+
+
+class ReportesPersona(BaseModel):
+    abiertos: int
+    total: int
+
+
+class ImagenVerificacion(BaseModel):
+    codigo: Literal["cedula_frente", "cedula_reverso", "selfie"]
+    estado: Literal["disponible", "borrada", "sin_foto", "reservada"] = Field(
+        description="«borrada»: pasó el plazo para guardarla; «reservada»: existe, pero no te toca verla"
+    )
+    referencia: str | None = Field(description="Solo si está disponible: se abre en `/archivos/{ref}/contenido`")
+    tomada: datetime | None
+
+
+class VerificacionDetalle(VerificacionPanel):
+    nacimiento: date | None = Field(description="null si no ha dado su registro de jugador")
+    intento: int = Field(description="Cuál de sus envíos es este")
+    intentos: int
+    compras: ComprasPersona
+    reportes: ReportesPersona
+    puedes_ver_documento: bool
+    imagenes: list[ImagenVerificacion]
+    certificado_url: str | None = Field(default=None, description="El de Cámara de Comercio; solo empresas")
+    certificado_lectura: list[LecturaPapel] | None = Field(default=None, description="null: no se leyó")
+
+
+class VerDocumento(BaseModel):
+    motivo_codigo: str | None = Field(default=None, description="Lista «ver_documento»")
+    motivo_detalle: str | None = Field(default=None, max_length=1000)
+
+
+class DocumentoCompleto(BaseModel):
+    tipo: str
+    numero: str
+    terminado_en: str
+    visto_en: datetime
 
 
 class DecisionVerificacion(BaseModel):
@@ -298,9 +443,91 @@ class DecisionVerificacion(BaseModel):
     )
 
 
+class CuentaBancariaPanel(BaseModel):
+    """La cuenta para quien la confirma: titular y últimos 4, nunca el número completo."""
+
+    id: uuid.UUID
+    estado: Literal["por_confirmar", "confirmada", "devuelta"]
+    estado_visible: str
+    activa: bool
+    rifador_id: uuid.UUID
+    usuario_codigo: str | None
+    nombre_titular: str = Field(description="Titular verificado del perfil")
+    titular_coincide: bool = Field(description="El titular de la cuenta es el del perfil")
+    banco: str
+    tipo: str
+    tipo_visible: str
+    ultimos4: str
+    titular: str
+    certificacion_ref: str
+    certificacion_url: str | None = Field(description="null si no es un archivo subido (datos de ensayo)")
+    lectura: list[LecturaPapel] | None = Field(default=None, description="null: esta certificación no se leyó")
+    registrada_en: datetime
+    verificada_en: datetime | None
+    devuelta_en: datetime | None
+    motivo_codigo: str | None
+    motivo: str | None
+    motivo_detalle: str | None
+    revisada_por: str | None
+
+
+class DecisionCuenta(BaseModel):
+    """Confirmar, o devolver con un motivo de `GET /admin/motivos?lista=devolver_cuenta_bancaria`."""
+
+    decision: Literal["confirmar", "devolver"]
+    motivo_codigo: str | None = Field(default=None, max_length=48, examples=["titular_distinto"])
+    motivo_detalle: str | None = Field(default=None, max_length=500, description="Lo lee el rifador")
+
+
+class DecisionCuentaRespuesta(BaseModel):
+    mensaje: str
+    cuenta: CuentaBancariaPanel
+
+
 class DecisionRespuesta(BaseModel):
     mensaje: str
     verificacion: VerificacionPanel
+
+
+class VideollamadaPanel(BaseModel):
+    id: uuid.UUID
+    verificacion_id: uuid.UUID
+    rifador_id: uuid.UUID
+    usuario_codigo: str | None
+    nombre_titular: str
+    representante_nombre: str | None
+    tipo_persona: str
+    estado: str = Field(description="pedida, agendada o resuelta")
+    estado_visible: str
+    pedida_en: datetime
+    agendar_antes_de: datetime
+    vencida: bool = Field(description="Sigue sin agendar y ya pasó el plazo")
+    agendada_para: datetime | None
+    agendada_por: str | None
+    enlace: str | None
+    inasistencias: int
+    resultado: str | None = Field(description="aprobada o rechazada")
+    resuelta_en: datetime | None
+    resuelta_por: str | None
+
+
+class AgendaVideollamada(BaseModel):
+    cuando: datetime = Field(description="Con zona horaria; sin ella se toma la hora de Colombia")
+    enlace: str = Field(
+        max_length=400, description="Enlace https de la sala", examples=["https://sala.ejemplo.com/abc"]
+    )
+
+
+class ResultadoVideollamada(BaseModel):
+    """Aprobar o rechazar pide lo mismo que `POST /admin/verificaciones/{id}/decision`. «No asistió» la deja otra vez
+    por agendar."""
+
+    resultado: Literal["aprobada", "rechazada", "no_asistio"]
+    motivo_codigo: str | None = Field(default=None, max_length=48)
+    motivo_detalle: str | None = Field(default=None, max_length=1000)
+    permitir_nuevo_intento: bool | None = None
+    nota: str | None = Field(default=None, max_length=1000)
+    confirma_revision: bool | None = None
 
 
 # ---- R14 · Panel de la rifa (ventas) ----------------------------------------------------------------
@@ -324,15 +551,26 @@ class VentasDia(BaseModel):
     recaudo: int
 
 
+class VentasDepartamento(BaseModel):
+    nombre: str = Field(description="«Antioquia»; «Otros o sin dato» junta los de pocos compradores")
+    boletos: int
+
+
 class VentasRifaRespuesta(BaseModel):
     """R14 · Ventas en vivo de una rifa: hoy, total, compradores, últimos 7 días y reservas vivas."""
 
     rifa_codigo: str
+    estado: str = Field(description="El de la rifa en este momento: cambia al confirmarse el sorteo")
+    estado_visible: str
     actualizado_en: datetime
     emitidos: int
     hoy: VentasRifaHoy
     total: VentasRifaTotal
     compradores_distintos: int
+    compras: int = Field(description="Cuántas compras, contadas igual que `/ventas/recientes`")
+    por_departamento: list[VentasDepartamento] = Field(
+        description="Boletos por departamento, sin la ubicación de nadie: solo se nombra desde 3 compradores"
+    )
     por_dia: list[VentasDia] = Field(description="Los últimos 7 días, del más antiguo a hoy (con ceros)")
     reservados_ahora: int
     proxima_reserva_vence: datetime | None
@@ -351,6 +589,16 @@ class VentaReciente(BaseModel):
     hora: datetime
 
 
+class NumeroVendido(BaseModel):
+    """Un número de mi rifa. Sin nombre, documento ni contacto de quien lo compró."""
+
+    numero: int
+    texto: str = Field(description="«0427», con el ancho del tamaño de la rifa")
+    estado: str = Field(description="disponible | reservado | vendido")
+    alias: str | None = Field(description="Alias de quien lo compró, o «Comprador» si no tiene. null si no se vendió")
+    comprado_en: datetime | None
+
+
 # ---- R18 · Historial y documentos -----------------------------------------------------------------
 
 
@@ -359,6 +607,7 @@ class HistorialFila(BaseModel):
     nombre: str | None
     estado: str
     estado_visible: str
+    nivel_garantias: str | None = Field(description="«verificada» o «cinco_garantias»")
     fecha_sorteo: datetime | None
     loteria: str | None
     cantidad_boletos: int | None
@@ -369,6 +618,51 @@ class HistorialFila(BaseModel):
     boletos_texto: str = Field(description="«1.000 boletos a $ 80.000 · 900 vendidos»")
     sorteo_texto: str | None = Field(description="«Sorteo 15/01/2027 · Lotería de Medellín»")
     ganador_texto: str | None = Field(description="«Ganó el N.º 0427 · Premio entregado 22/01/2027»")
+
+
+class RenovacionDocumento(BaseModel):
+    estado: Literal["en_revision", "devuelta"]
+    enviada_en: datetime
+    motivo: str | None = Field(description="Por qué se devolvió y qué corregir")
+
+
+class SolicitudCertificado(BaseModel):
+    archivo_ref: str = Field(
+        min_length=1, max_length=120, description="De `POST /archivos` con propósito `certificado_camara`"
+    )
+
+
+class CertificadoPanel(BaseModel):
+    """El certificado nuevo de una empresa, junto al vigente, para quien lo revisa."""
+
+    id: uuid.UUID
+    estado: Literal["en_revision", "aprobada", "devuelta"]
+    estado_visible: str
+    usuario_codigo: str | None
+    nombre_titular: str
+    nit: str | None
+    representante_nombre: str | None
+    certificado_url: str | None = Field(description="null si no es un archivo subido")
+    certificado_actual_url: str | None = Field(description="El vigente del perfil; null si es este o no hay archivo")
+    lectura: list[LecturaPapel] | None = Field(default=None, description="null: este certificado no se leyó")
+    enviada_en: datetime
+    resuelta_en: datetime | None
+    motivo: str | None
+    motivo_detalle: str | None
+    revisada_por: str | None
+
+
+class DecisionCertificado(BaseModel):
+    """Aprobar, o devolver con un motivo de `GET /admin/motivos?lista=devolver_certificado`."""
+
+    decision: Literal["aprobar", "devolver"]
+    motivo_codigo: str | None = Field(default=None, max_length=48, examples=["ilegible"])
+    motivo_detalle: str | None = Field(default=None, max_length=500, description="Lo lee el rifador")
+
+
+class DecisionCertificadoRespuesta(BaseModel):
+    mensaje: str
+    certificado: CertificadoPanel
 
 
 class DocumentoRifador(BaseModel):
@@ -382,6 +676,9 @@ class DocumentoRifador(BaseModel):
     detalle: str | None
     rifa_codigo: str | None
     rifa_nombre: str | None
+    renovacion: RenovacionDocumento | None = Field(
+        default=None, description="Lo último que mandaste para reemplazarlo. null si ya se aprobó o no has mandado"
+    )
 
 
 class DocumentosRespuesta(BaseModel):
@@ -399,6 +696,18 @@ class InsigniaPublica(BaseModel):
     explicacion: str
 
 
+class RegalosCumplidos(BaseModel):
+    cumplidos: int
+    total: int
+    texto: str = Field(description="«5 de 5 a tiempo»")
+
+
+class Cumplimiento(BaseModel):
+    cuantos: int
+    total: int
+    texto: str = Field(description="«5 de 6 a tiempo»")
+
+
 class PerfilPublicoRespuesta(BaseModel):
     """R19 · Lo que ven los compradores. La insignia y las cifras las pone el sistema."""
 
@@ -410,6 +719,13 @@ class PerfilPublicoRespuesta(BaseModel):
     insignia: InsigniaPublica
     rifas_realizadas: int
     premios_entregados: int
+    entregas_a_tiempo: Cumplimiento | None = Field(
+        default=None, description="Premios entregados dentro del plazo de su rifa. null: aún no ha entregado"
+    )
+    reclamos_resueltos: Cumplimiento | None = Field(
+        default=None, description="Reclamos de quienes compraron que ya tienen respuesta. null: no ha tenido"
+    )
+    regalos: RegalosCumplidos | None = Field(default=None, description="null: no ha hecho regalos")
     en_clover_desde: str = Field(description="«03/2025»")
     en_clover_desde_en: datetime
     linea: str = Field(description="«Cali · En Clover desde 03/2025»")

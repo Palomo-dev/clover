@@ -5,7 +5,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ForeignKey, Index, SmallInteger, String, Text, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, SmallInteger, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -52,6 +52,14 @@ class Canal(StrEnum):
     CELULAR = "celular"
 
 
+class Proposito(StrEnum):
+    """Para qué sirve un código. Uno de ingreso no autoriza un cambio de cuenta bancaria, ni al revés."""
+
+    INGRESO = "ingreso"
+    CUENTA_BANCARIA = "cuenta_bancaria"
+    AUTOEXCLUSION = "autoexclusion"
+
+
 class PlataformaPush(StrEnum):
     IOS = "ios"
     ANDROID = "android"
@@ -78,6 +86,7 @@ class Usuario(Base):
             postgresql_where=text("numero_documento IS NOT NULL"),
         ),
         check_enum("tipo_documento", TipoDocumento),
+        CheckConstraint("idioma IN ('es', 'en', 'pt')", name="idioma_valido"),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -89,6 +98,11 @@ class Usuario(Base):
     )  # US-100214
     correo: Mapped[str | None] = mapped_column(String(254))
     celular: Mapped[str | None] = mapped_column(String(16))  # +573000000000
+    # Confirmado: escribió un código que le llegó ahí. Cambiado: lo puso o lo reemplazó después de crear la cuenta.
+    correo_confirmado_en: Mapped[datetime | None]
+    correo_cambiado_en: Mapped[datetime | None]
+    celular_confirmado_en: Mapped[datetime | None]
+    celular_cambiado_en: Mapped[datetime | None]
     alias: Mapped[str | None] = mapped_column(String(40))
     nombres: Mapped[str | None] = mapped_column(String(80))
     apellidos: Mapped[str | None] = mapped_column(String(80))
@@ -101,6 +115,9 @@ class Usuario(Base):
     datos_autorizados_en: Mapped[datetime | None]
     activo: Mapped[bool] = mapped_column(nullable=False, default=True)
     creado_en: Mapped[datetime] = creado_en()
+    # En qué idioma lee y en qué país compra: son cosas distintas. Sin idioma se usa el del teléfono o navegador.
+    idioma: Mapped[str | None] = mapped_column(String(2))
+    pais: Mapped[str] = mapped_column(ForeignKey("paises.codigo"), nullable=False, default="CO", server_default="CO")
     # Segunda ronda: datos sueltos de la cuenta (C16) y del ingreso al panel (A1).
     ciudad: Mapped[str | None] = mapped_column(String(80))
     intereses: Mapped[list[str] | None] = mapped_column(JSONB)
@@ -119,6 +136,11 @@ class Usuario(Base):
     @property
     def lista_roles(self) -> list[str]:
         return sorted(r.rol for r in self.roles)
+
+    @property
+    def celular_confirmado(self) -> str | None:
+        """El celular, solo si se confirmó con un código. El único que sirve para ingresar o recibir códigos."""
+        return self.celular if self.celular_confirmado_en else None
 
     def tiene_rol(self, *roles: str) -> bool:
         return any(r.rol in roles for r in self.roles)
@@ -168,7 +190,18 @@ class CodigoAcceso(Base):
     __tablename__ = "codigos_acceso"
     __table_args__ = (
         Index("ix_codigos_acceso_destino", "destino", "creado_en"),
+        Index(
+            "ix_codigos_acceso_usuario",
+            "usuario_id",
+            "proposito",
+            "creado_en",
+            postgresql_where=text("usuario_id IS NOT NULL"),
+        ),
         check_enum("canal", Canal),
+        check_enum("proposito", Proposito),
+        CheckConstraint(
+            "proposito = 'ingreso' OR (usuario_id IS NOT NULL AND ligado_a IS NOT NULL)", name="atado_a_una_persona"
+        ),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -179,6 +212,12 @@ class CodigoAcceso(Base):
     intentos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
     usado_en: Mapped[datetime | None]
     creado_en: Mapped[datetime] = creado_en()
+    proposito: Mapped[str] = mapped_column(
+        String(24), nullable=False, default=Proposito.INGRESO, server_default="ingreso"
+    )
+    # Solo en los que no son de ingreso (acceso/confirmaciones.py): de quién es y qué autoriza exactamente.
+    usuario_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"))
+    ligado_a: Mapped[str | None] = mapped_column(String(64), info=SENSIBLE)
 
 
 class Sesion(Base):
@@ -247,3 +286,28 @@ class PermisoRol(Base):
 
     rol: Mapped[str] = mapped_column(String(24), primary_key=True)
     permiso: Mapped[str] = mapped_column(String(48), primary_key=True)
+
+
+class TipoAsignacion(StrEnum):
+    PERFIL = "perfil"  # una verificación de identidad (A3)
+    RIFA = "rifa"  # una rifa en revisión (A4)
+    AUTORIZACION = "autorizacion"  # una rifa ante el operador (A5)
+
+
+class AsignacionPanel(Base):
+    """A quién se le pasó un caso del panel. La última de cada objeto es la que vale; las demás quedan de historia."""
+
+    __tablename__ = "asignaciones_panel"
+    __table_args__ = (
+        check_enum("tipo", TipoAsignacion),
+        Index("ix_asignaciones_panel_objeto", "tipo", "objeto", "asignada_en"),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    tipo: Mapped[str] = mapped_column(String(16), nullable=False)
+    objeto: Mapped[str] = mapped_column(String(64), nullable=False)  # RF-… o el id de la verificación
+    responsable_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    por_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    motivo_codigo: Mapped[str] = mapped_column(String(48), nullable=False)
+    motivo_detalle: Mapped[str] = mapped_column(Text, nullable=False)
+    asignada_en: Mapped[datetime] = mapped_column(nullable=False)

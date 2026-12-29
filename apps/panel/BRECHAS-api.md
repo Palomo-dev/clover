@@ -1,5 +1,72 @@
 # Panel · brechas con la API
 
+**Al 25/12/2026.** Contrato: `docs/api/openapi.json` (477 esquemas, 567 rutas; migración `0038`). Los tipos de `src/datos/api/contrato.ts` ya se regeneraron. Con `CLOVER_DATOS=api` el panel **no mezcla datos de ejemplo**: lo que no tiene ruta sale vacío o dice «todavía no está disponible».
+
+Lo de esta sección manda. Lo que sigue, desde «Rondas anteriores», es historial del 01/12/2026 y ya no describe el panel.
+
+## Conectado el 25/12/2026
+
+| Pantalla | Qué | Rutas |
+| --- | --- | --- |
+| `/automatica` | Resumen, áreas (también Fotos), mínimos, probar un mínimo, casos, muestra al azar, apagar, encender con dos personas | `/admin/revision-automatica/…` |
+| `/respaldos` | Casos, compra con dos personas, tope, póliza, fondo, anular, reporte en PDF y Excel | `/admin/respaldos/…` |
+| `/regalos` | Cola, detener, comprobar, resolver, pedir prueba, sancionar | `/admin/regalos/…` |
+| `/juego` | Resumen, autoexclusiones, ver datos con motivo, pedidos a soporte, compras por devolver, cuentas repetidas, regresos, informe y constancia | `/admin/juego/…` |
+| `/configuracion?pestana=juego` | Reglas de Tu control y montos de cada país; se proponen y los aprueba otra persona | `/admin/configuracion` (`parametros[].rango`), `/admin/aprobaciones` |
+| `/perfiles/videollamadas` | Agendar, aprobar, rechazar, no llegó | `/admin/videollamadas/…` |
+| `/finanzas/cuentas` y ficha de Perfiles | Confirmar o devolver la cuenta bancaria, con la certificación | `/admin/cuentas-bancarias/…` |
+| `/videos/fotos` | Publicar o rechazar fotos de grupos y novedades | `/admin/fotos/…` |
+| `/finanzas`, segmento «Solos» | Pagos que salen solos: frenar uno o apagarlos | `/admin/finanzas/…` |
+| `/sorteos/reprogramar` y `/sorteos/avisos` | Reprogramar el sorteo al azar con motivo y franja; avisos a la autoridad | `/admin/transparencia/…` |
+| `/configuracion` | Todo sale de una sola lectura. Países y página de resultados de cada lotería, con doble aprobación | `/admin/configuracion/…` |
+| `/rifas`, `/entregas`, `/autorizaciones` | Combos y entrega por premio, compra mínima, lugar de venta, respaldo, piso del premio y documentos que arma el servidor | `/admin/rifas/{codigo}/documentos` y las rutas que trae |
+| Archivos | Radicado, respuesta de la autoridad, evidencias, cotización y actas se suben de verdad | `POST /archivos` |
+| `/configuracion` · Ventas | Suspender (inmediato) y reanudar (dos personas), con el aviso si nadie más puede aprobar | `/admin/ventas/suspension` |
+| `/configuracion` · Países y Equipo | Cambiar un país y el correo de la autoridad, con dos personas; nota cuando falta la segunda persona | `/admin/configuracion/cambios`, `segunda_aprobacion` |
+| `/finanzas` · Derechos y Comisiones | Colas con filtros y reportes en PDF y Excel, también el de compradores | `/admin/finanzas/{derechos,comisiones,compradores}…` |
+| `/finanzas` · Conciliación y Contracargos | Buscador y filtros por lotería y rifador | `q`, `loteria`, `rifador` |
+| `/finanzas` · Derechos | Segmento «Girados», registrar el giro con su soporte, aprobarlo o rechazarlo con otra persona y ver el giro hecho | `POST /admin/finanzas/derechos/{rifa}/giro`, propósito `soporte_giro` |
+| `/sorteos` | Pedirle la confirmación a una persona de `pueden_confirmar`; se ve a quién y cuándo. Pedirla no confirma | `POST /admin/sorteos/{id}/pedidos-confirmacion` |
+| `/respaldos` | «Valor comercial del equivalente» y «Por qué es equivalente» salen solo con «No, uno equivalente» | `PUT /admin/respaldos/casos/{codigo}/cotizacion` |
+| Desembolsos, Videos, Sanciones, Soporte, Fiscalización | `liquidacion.aplica_derechos`, chequeo `sello`, `retiro`, `vence_en`, `respuesta_antes_de` y `rifa_nombre` | los detalles que ya se leían |
+| `/finanzas/cortes`, `/entregas/premios` | Cortes leídos con rango de fechas, reintentar una devolución y reporte de premios | `/admin/finanzas/cortes`, `…/reintento`, `/admin/entregas/reporte-premios` |
+| `/perfiles`, `/rifas`, `/autorizaciones` | Pasar el caso; en Perfiles, documento completo con motivo, nacimiento, intento, compras y reportes | `…/asignacion`, `…/documento`, `/admin/asignaciones/personas` |
+| `/perfiles/bloqueos` | Bloquear una cuenta, levantar el bloqueo y ver la lista | `/admin/bloqueos`, `/admin/usuarios/{codigo}/bloqueo` |
+| `/rifas` | Territorio autorizado, solo en rifas autorizadas | `/admin/rifas/{codigo}/territorio` |
+| `/entregas` | Escribirle al rifador y abrir el caso por incumplimiento | `…/mensajes`, `…/incumplimiento` |
+| `/videos` | Qué premio sale, retirar un video, pesos de Descubrir con ejemplo | `…/premios`, `…/retiro`, `/admin/descubrir…` |
+| `/reportes`, `/reclamos` | Conversación reportada, ocultar o mostrar una pregunta, escribir en un caso, volver a evaluar fraude | `…/conversacion`, `…/ocultamiento`, `/admin/casos/{codigo}/mensajes`, `/admin/fraude/evaluaciones` |
+| `/sanciones` | La advertencia propuesta desde un chat se aprueba o se rechaza en Pendientes | `sancion.advertir` |
+| `/regalos` | Cuarto motivo por fuera, `misma_direccion`; uno desconocido sale como «por otro motivo». Lo que la persona agrega al reclamo | `por_fuera`, `reclamo.informacion[]` |
+| `/configuracion` · Países | Cuántas personas pidieron «Avísame cuando abran» | `interesados` |
+| `/bitacora` | Tipo, evento y origen se filtran en el servidor, también al exportar | `/admin/bitacora/eventos`, `…/exportaciones` |
+| `/fiscalizacion` | Boletos sellados paginados y con búsqueda; cada comprobante baja del archivo que da la ficha | `/admin/transparencia/autoridad/boletos`, `comprobantes[].archivo` |
+| `/sorteos/transmision`, `/sellado`, `/sorteos/avisos`, `/asistente/riesgo` | Inicio y fin, CSV del sellado, liberar un correo, cola de riesgo | `/admin/transparencia/…`, `/admin/avisos/…`, `/admin/asistente/riesgo/…` |
+
+## Sin ruta en el servidor
+
+| Dónde | Qué falta | Qué ve la persona |
+| --- | --- | --- |
+| Sanciones | Deshacer un levantamiento | Dice que ponga la sanción otra vez |
+
+`/admin/piloto/*` tiene ruta y no lleva pantalla, por decisión del 25/12/2026.
+
+## Lo que el servidor debe corregir
+
+Nada abierto. Resueltos el 25/12/2026 (ver `docs/api/CAMBIOS.md`): la explicación de una aprobación en rojo queda en la bitácora, los filtros `solo_adultos` y `sin_efectivo` de videos y el «la» delante de todo premio. Finanzas responde en 0,03 a 0,1 s en el servidor: los 2 s que se vieron eran de la máquina de desarrollo cargada.
+
+## Reglas nuevas del panel
+
+- Permisos `cuentas.confirmar` y `fotos.decidir` en `src/reglas/permisos.ts`. Los de `revision.*`, `respaldos.*`, `regalos.*`, `juego.*` y `descubrir.*` solo llegan del servidor: con datos de ejemplo esas pantallas no salen en el menú.
+- El código del boleto llega sin prefijo. El panel no lo agrega ni lo quita.
+- El número completo de un documento vuelve al diálogo, se oculta a los 30 segundos y no va en ninguna dirección.
+- Abrir un perfil queda en la bitácora; el historial del perfil no muestra esas consultas.
+- La página de resultados la propone quien tenga `configuracion.proponer`. Si solo la pidiera superadministración y hubiera una sola persona con ese rol, nadie podría aprobarla.
+
+---
+
+# Rondas anteriores (historial, 01/12/2026)
+
 Contrato: `docs/api/openapi.json` de la **tercera ronda** (01/12/2026: módulo «dinero y entrega», registro del jugador, piloto cerrado · 268 esquemas, 199 operaciones). Las rutas de A7, A8 y A6 «no vendido» no tienen `response_model`: el panel lee su forma de `backend/app/modulos/dinero_entrega` (`src/datos/api/dinero.ts`, campo por campo y sin romper si falta uno). Tipos en `src/datos/api/contrato.ts` (`npm run api:tipos`). Implementación en `src/datos/api/` (`cliente.ts`, `mapeo.ts`, `index.ts`, `dinero.ts`); se elige con `CLOVER_DATOS=api` y `CLOVER_API_URL` (por omisión `http://127.0.0.1:8000`). Errores: `docs/api/ERRORES.md`; el panel traduce el `codigo` a `CodigoError` y muestra el `mensaje` tal cual.
 
 Convención: ~~tachado~~ = lo pedía una ronda anterior y **quedó resuelto** (se dice en cuál). Lo que no está tachado sigue faltando. Los pedidos nuevos de la tercera ronda, con ruta y campo exactos, están en **§6**.
@@ -22,11 +89,11 @@ Convención: ~~tachado~~ = lo pedía una ronda anterior y **quedó resuelto** (s
 | A6 | Ganador no vendido: fila «Reprogramar» (en «Pendientes» si espera decisión, en «Próximos» si ya hay nuevo intento), detalle con `reprogramacion` (nueva fecha, lotería, decisión); el ganador no vendido sale con `vendido: false`; `503 MODULO_NO_DISPONIBLE` = «todavía no disponible» (el detalle sigue sin la reprogramación) | `GET /admin/rifas/{codigo}/ganador-no-vendido` · `POST …/resolucion` (extra `resolverGanadorNoVendido` del repositorio «api»: la interfaz común no tiene la operación, §4) |
 | A7 | Encabezado (pendientes, partidas, desembolsos por aprobar, corte, conteos por pestaña y segmento); **desembolsos** (cola por segmento y umbral, detalle con liquidación, cuenta, chequeos, quién pidió; pedir, aprobar, retener, liberar; la segunda aprobación sobre el umbral va por `/admin/aprobaciones`); **conciliación** (cola, detalle con partidas; anular boleto, explicar, pedir devolución desde la partida, conciliar); **devoluciones** (cola, detalle; aprobar —la segunda por `/admin/aprobaciones`—, retener); **contracargos** (cola, detalle, responder con evidencias, aceptar) | `GET /admin/finanzas/resumen` · `/admin/finanzas/desembolsos…` (`/solicitud`, `/aprobacion`, `POST`/`DELETE /retencion`) · `/admin/finanzas/conciliacion…` (`/partidas/{id}/anulacion`, `/explicacion`, `/devolucion`, `/cierre`) · `/admin/finanzas/devoluciones…` · `/admin/finanzas/contracargos…` (`/respuesta`, `/aceptacion`) · `POST /admin/aprobaciones/{id}/aprobacion` |
 | A8 | Cola por pestaña con conteos, vencidas y búsqueda; estado del premio y plazo de reclamo; detalle (ganador, resultado, premio, documentos, lista de revisión, seguimiento, historial); cerrar (devuelve lo que quedó sin marcar), pedir corrección, abrir caso por incumplimiento | `GET /admin/entregas`, `…/{codigo}` · `POST …/cierre`, `…/correccion`, `…/incumplimiento` |
-| A10 · A12 | Bitácora paginada y filtrada en el servidor, detalle por id, exportación CSV (deja registro), integridad | `GET /admin/bitacora/eventos`, `…/eventos/{id}` · `POST /admin/bitacora/exportaciones` · `GET /admin/bitacora/integridad` |
+| A10 · A12 | Bitácora paginada y filtrada en el servidor, detalle por id, exportación en PDF, Excel y CSV (deja registro), integridad | `GET /admin/bitacora/eventos`, `…/eventos/{id}` · `POST /admin/bitacora/exportaciones` · `GET /admin/bitacora/integridad` |
 | A11 | Tamaños, porcentajes y límites (todos los de A11, también plazo de entrega y umbral), categorías, matriz de permisos, equipo; **cambiar un parámetro con doble aprobación** (proponer, aprobar, rechazar); interruptor de ventas leído de `ventas_suspendidas` si existe (hoy no existe: ventas activas y «Suspender» bloqueado, §6.1) | `GET /tamanos-rifa` · `GET /parametros` · `GET /admin/permisos` · `GET /admin/equipo` · `/admin/aprobaciones` (`configuracion.cambiar_parametro`) |
 | Todas | Banda de ensayo y hora del servidor | `GET /entorno` |
 
-**Sigue con datos de ejemplo** (misma sesión: el token de la API se registra en el ejemplo): A2 (todo menos las cifras de A3–A6), A3 «ver documento completo» y «pasar a otra persona», A6 «pedir confirmación», A7 pestañas «Derechos» y «Comisiones», descargar el corte y exportar partidas, A8 «escribir al rifador», A9, A11 (loterías, tamaños, categorías, matriz y roles: se leen de la API pero no se cambian), A12 (todo menos la pestaña Bitácora), A13–A16.
+**Sigue con datos de ejemplo** (misma sesión: el token de la API se registra en el ejemplo): A2 (todo menos las cifras de A3–A6), A3 «ver documento completo» y «pasar a otra persona», A6 «pedir confirmación», A7 pestañas «Derechos» y «Comisiones», A8 «escribir al rifador», A9, A11 (loterías, tamaños, categorías, matriz y roles: se leen de la API pero no se cambian), A12 (todo menos la pestaña Bitácora), A13–A16.
 
 **Prioridad de la tercera ronda del backend**
 
@@ -35,7 +102,7 @@ Convención: ~~tachado~~ = lo pedía una ronda anterior y **quedó resuelto** (s
 2. **A12 fiscalización** (resumen, tablas, ficha, comprobantes, exportación con marca de agua).
 3. **A2:** tablero (sorteos del día, alertas y su descarte) y `riesgo_alto` en `GET /admin/pendientes`.
 4. **Responsable y asignación** en las colas (A3–A5, A9, A13–A16) y **sugerencias del asistente**.
-5. **A3 con datos del proveedor** (imágenes, puntajes, intento) y lectura auditada del documento completo.
+5. **Hecho el 28/12/2026.** A3 con las fotos, los puntajes y el intento, y lectura auditada del documento completo.
 6. **Listas de motivos de dinero sin «otro»** (19 listas; ver §0.3): bloquea, por ejemplo, proponer un cambio de A11 con «Otro motivo».
 7. **A11:** cambiar loterías, tamaños, categorías, matriz y roles (con doble aprobación donde aplique) y `vigente_desde` en el cambio de parámetros.
 8. **A13–A16** (moderación y asistente).
@@ -74,7 +141,7 @@ Convención: ~~tachado~~ = lo pedía una ronda anterior y **quedó resuelto** (s
 - ~~`permitir_nuevo_intento` y su bloqueo por motivo; nota mínima y casilla al aprobar con el proveedor en revisión manual.~~ Resuelto en la segunda ronda (`NUEVO_INTENTO_NO_PERMITIDO`, `CONFIRMACION_REQUERIDA`, nota de 20).
 - ~~`riesgo` en la fila.~~ Resuelto en la segunda ronda.
 - **Falta:**
-  - `imagenes: [{ codigo: "cedula_frente"|"cedula_reverso"|"selfie", url_firmada, tomada: datetime, prueba_de_vida?: int }]` (hoy «El proveedor no devolvió la imagen»); `pruebas: [{ codigo: "rostro"|"vida"|"documento"|"datos"|"edad"|"listas", valor: int|null, umbral: int|null, resultado_texto, estado }]`; `datos: { nacimiento: date, celular_verificado: date|null, correo_verificado: date|null, cuenta_creada: date, compras: { boletos, rifas }, reportes: int }`; `intento: { numero, maximo }`; `decidida_por: { clave, nombre }`.
+  - **Hecho el 28/12/2026** (`imagenes` y `revision_automatica.puntajes`; ver `docs/api/CAMBIOS.md`). Se había pedido así: `imagenes: [{ codigo: "cedula_frente"|"cedula_reverso"|"selfie", url_firmada, tomada: datetime, prueba_de_vida?: int }]` (hoy «El proveedor no devolvió la imagen»); `pruebas: [{ codigo: "rostro"|"vida"|"documento"|"datos"|"edad"|"listas", valor: int|null, umbral: int|null, resultado_texto, estado }]`; `datos: { nacimiento: date, celular_verificado: date|null, correo_verificado: date|null, cuenta_creada: date, compras: { boletos, rifas }, reportes: int }`; `intento: { numero, maximo }`; `decidida_por: { clave, nombre }`.
   - Verificación de **compradores** (la cola solo trae rifadores).
   - `POST /admin/verificaciones/{id}/documento` → `{ documento: string }` (lectura auditada). Hoy «Ver completo» sale del ejemplo.
   - Cada consulta de la cola escribe `panel.verificaciones_consultadas` (§0.5).
@@ -121,7 +188,7 @@ Convención: ~~tachado~~ = lo pedía una ronda anterior y **quedó resuelto** (s
 ### A10 · Bitácora
 
 - ~~Paginación, `hasta`, filtros por rifa, quien y texto; actor con nombre; `rifa_codigo`; detalle por id; exportación que deja registro.~~ Resuelto en la segunda ronda (`/admin/bitacora/eventos`, `…/{id}`, `POST /admin/bitacora/exportaciones`).
-- **Falta:** filtros por tipo de acción y origen en el servidor (con ellos el panel trae todas las páginas y filtra); `antes`, `despues`, `sesion`, `ip`, `pantalla` y el nombre de la rifa en el evento; exportar en PDF (`422 FORMATO_NO_DISPONIBLE`).
+- **Falta:** filtros por tipo de acción y origen en el servidor (con ellos el panel trae todas las páginas y filtra); `antes`, `despues`, `sesion`, `ip`, `pantalla` y el nombre de la rifa en el evento. Exportar en PDF, Excel y CSV ya funciona.
 
 ### A11 · Configuración
 
@@ -131,7 +198,7 @@ Convención: ~~tachado~~ = lo pedía una ronda anterior y **quedó resuelto** (s
 ### A12 · Fiscalización
 
 - ~~El fiscalizador nunca escribe.~~ Resuelto en la segunda ronda (`403 SOLO_LECTURA`, probado en vivo) y sus consultas quedan en la bitácora (`fiscalizacion.consulta`).
-- **Falta:** `GET /fiscalizacion/resumen`; `GET /fiscalizacion/{rifas,ventas,resultados,derechos}?desde&hasta&loteria&estado&rifador&q&pagina` (con totales de página); ficha y comprobantes (PDF) auditados; `POST /fiscalizacion/exportaciones` con marca de agua y huella. Hoy solo la pestaña Bitácora sale de la API; el encabezado y las otras cuatro pestañas son del ejemplo.
+- **Falta:** `GET /fiscalizacion/resumen`; `GET /fiscalizacion/{rifas,ventas,resultados,derechos}?desde&hasta&loteria&estado&rifador&q&pagina` (con totales de página); ficha y comprobantes (PDF) auditados; `POST /fiscalizacion/exportaciones` con marca de agua y huella. Ya van por la API las exportaciones (`POST /fiscalizacion/exportaciones`), el acta y el estado de cada comprobante; sin ruta: sorteos, transmisiones, sellos en PDF y Excel, y los demás comprobantes (el panel lo dice, no entrega uno de ejemplo). De las tablas, solo la pestaña Bitácora sale de la API; el encabezado y las otras cuatro pestañas son del ejemplo.
 
 ### A13 · Moderación de videos · A14 · Reportes · A15 · Sanciones · A16 · Calidad del asistente
 

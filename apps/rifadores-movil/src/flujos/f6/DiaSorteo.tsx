@@ -18,18 +18,39 @@ import {
   type Rifa,
 } from "@clover/datos-rifadores";
 import { DIA_SORTEO_EN_VIVO, DIA_SORTEO_GANADOR, DIA_SORTEO_PREPARACION, DIA_SORTEO_SIN_VENDER } from "@clover/datos-rifadores/ejemplo";
+import { Calendario } from "@clover/ui-movil";
 import * as Clipboard from "expo-clipboard";
-import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { router, type Href } from "expo-router";
+import { useEffect, useState, type ReactNode } from "react";
 import { Linking, Share, StyleSheet, View } from "react-native";
-import { useCarga, useRepositorio } from "@/datos/repositorio";
-import { Aviso, Boton, Campo, ErrorCarga, Etiqueta, Icono, Pantalla, Texto } from "@/locales";
-import { color, esquina, espacio } from "@/tema";
-import { leerFechaTexto, leerHoraTexto } from "@/flujos/f5/tipo-sorteo";
-import { Esqueleto, Hueso, HuesosFilas, LineaTiempo, Rotulo, Toast, useCuentaRegresiva, useToast, type PasoLinea } from "./componentes";
-import { IconoSorteo } from "./iconos-sorteo";
-import { elegirVariante } from "./logica";
-import { BotonSorteo, Datos, EtiquetaClara, Huella, NumeroGrande, SeccionTR } from "./transparencia";
+import { useRepositorio } from "@/datos/repositorio";
+import {
+  AvisoSinRed,
+  Bloque,
+  Boton,
+  BotonIcono,
+  Campo,
+  CifraMonumental,
+  Enlace,
+  ErrorCarga,
+  Fila,
+  Grupo,
+  Hoja,
+  Icono,
+  MiniaturaPremio,
+  Pantalla,
+  Pasos,
+  Seccion,
+  Tarjeta,
+  Texto,
+  Vacio,
+  type TonoMiniatura,
+} from "@/locales";
+import { claro, color, conLuz, espacio, margen, negativo, radio } from "@/tema";
+import { leerHoraTexto } from "@/flujos/f5/tipo-sorteo";
+import { BloqueGanador, NumeroSuelto } from "./ganador";
+import { elegirVariante, urlDe } from "./logica";
+import { FilasDato, PastillaEnlace, Silueta, useAviso, useCargaViva, useCuentaRegresiva, type Paso } from "./partes";
 
 const VARIANTES = ["datos", "preparacion", "en-vivo", "ganador", "sin-vender", "sin-vender-enviada", "cargando", "error"] as const;
 type Variante = (typeof VARIANTES)[number];
@@ -68,31 +89,43 @@ function hoyBogota(): string {
   return new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
-/** Pasos de la API para la línea de tiempo: fecha y detalle en mono si ya pasó; si no, el detalle como texto. */
-export function pasosDia(pasos: DiaSorteo["preparacion"], fechaSorteo: string, soloHora = false): PasoLinea[] {
+export interface PasoDia {
+  titulo: string;
+  estado: DiaSorteo["preparacion"][number]["estado"];
+  detalle?: string;
+  nota?: string;
+}
+
+/** Pasos de la API para la línea de tiempo: fecha y detalle si ya pasó; si no, el detalle como nota. */
+export function pasosDia(pasos: DiaSorteo["preparacion"], fechaSorteo: string, soloHora = false): PasoDia[] {
   return pasos.map((p) => {
     const cuando = p.fecha
       ? soloHora
         ? horaConSegundos(p.fecha)
         : `${p.fecha.slice(0, 10) === fechaSorteo ? "Hoy" : formatearFecha(p.fecha)} ${p.fecha.slice(0, 10) === fechaSorteo ? formatearHora(p.fecha) : `· ${formatearHora(p.fecha)}`}`
       : undefined;
-    const enMono = p.estado === "hecho";
-    const detalle = [cuando, enMono ? p.detalle : undefined].filter(Boolean).join(" · ");
+    const hecho = p.estado === "hecho";
+    const detalle = [cuando, hecho ? p.detalle : undefined].filter(Boolean).join(" · ");
     return {
       titulo: p.titulo,
       estado: p.estado,
       ...(detalle ? { detalle } : {}),
-      ...(!enMono && p.detalle ? { nota: p.detalle } : {}),
+      ...(!hecho && p.detalle ? { nota: p.detalle } : {}),
     };
   });
 }
+
+const aPasos = (pasos: PasoDia[]): Paso[] => pasos.map((p) => ({ titulo: p.titulo, estado: p.estado, fecha: p.detalle, texto: p.nota }));
+
+const compartirSorteo = (dia: DiaSorteo) =>
+  void Share.share({ message: `Mira en vivo el sorteo «${dia.titulo}», el ${formatearFecha(dia.fecha)} a las ${dia.hora}: ${urlDe(dia.enlace)}`, title: dia.titulo });
 
 // ---------------------------------------------------------------- Pantalla
 
 export function DiaSorteoAleatorio({ id, variante: param }: { id: string; variante?: string | string[] }) {
   const variante: Variante = elegirVariante(param, VARIANTES, "datos");
   const repo = useRepositorio();
-  const carga = useCarga(
+  const carga = useCargaViva(
     async (r) => {
       const [dia, rifa, reglas] = await Promise.all([
         r.obtenerDiaSorteo(id),
@@ -103,206 +136,254 @@ export function DiaSorteoAleatorio({ id, variante: param }: { id: string; varian
     },
     [id],
   );
-  const toast = useToast();
+  const { aviso, avisar } = useAviso();
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState<DiaSorteo | null>(null);
 
-  // En vivo se actualiza solo cada 5 segundos (supuesto), salvo en las variantes de revisión.
+  // En vivo se actualiza solo cada 5 segundos (supuesto). Antes, desde un minuto antes de la hora: así pasa a «en vivo» sin salir.
   const { recargar } = carga;
-  const estadoDatos = carga.estado === "listo" ? carga.datos.dia?.estado : undefined;
+  const diaLeido = carga.estado === "listo" ? carga.datos.datos.dia : null;
+  const estadoDatos = diaLeido?.estado;
+  const inicia = diaLeido ? Date.parse(diaLeido.instante) : NaN;
   useEffect(() => {
-    if (variante !== "datos" || estadoDatos !== "en_vivo") return;
-    const t = setInterval(recargar, 5000);
+    if (variante !== "datos" || (estadoDatos !== "en_vivo" && estadoDatos !== "preparacion")) return;
+    const t = setInterval(() => {
+      if (estadoDatos === "en_vivo" || Date.now() > inicia - 60_000) recargar();
+    }, 5000);
     return () => clearInterval(t);
-  }, [variante, estadoDatos, recargar]);
+  }, [variante, estadoDatos, inicia, recargar]);
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace(`/rifa/${id}/panel`));
 
   if (variante === "error" || carga.estado === "error") {
     return (
       <Pantalla cabecera={{ titulo: "Día del sorteo", atras: volver }}>
-        <ErrorCarga mensaje={carga.estado === "error" ? carga.error : "No pudimos cargar el sorteo. Revisa tu conexión."} onReintentar={carga.reintentar} />
+        <ErrorCarga titulo="No pudimos cargar el sorteo" mensaje="El sorteo sigue su curso. Revisa tu conexión e intenta de nuevo." onReintentar={carga.reintentar} />
       </Pantalla>
     );
   }
   if (variante === "cargando" || carga.estado === "cargando") {
     return (
       <Pantalla cabecera={{ titulo: "Día del sorteo", atras: volver }}>
-        <Esqueleto>
-          <Hueso ancho="40%" />
-          <Hueso ancho="70%" alto={32} />
-          <Hueso alto={180} />
-          <HuesosFilas n={4} alto={40} />
-        </Esqueleto>
+        <Silueta etiqueta="Cargando el día del sorteo" bloque={200} />
       </Pantalla>
     );
   }
 
-  const { rifa, reglas } = carga.datos;
+  const { rifa, reglas } = carga.datos.datos;
   const forzada = FORZADAS[variante];
   const base: DiaSorteo | null =
     variante === "sin-vender-enviada"
       ? DIA_SORTEO_SIN_VENDER.reprogramacion
         ? { ...DIA_SORTEO_SIN_VENDER, reprogramacion: { ...DIA_SORTEO_SIN_VENDER.reprogramacion, enviada: "2027-02-05T20:12:00-05:00" } }
         : DIA_SORTEO_SIN_VENDER
-      : (forzada ?? carga.datos.dia);
+      : (forzada ?? carga.datos.datos.dia);
   const dia = enviado ?? base;
 
   if (!dia) {
     return (
       <Pantalla cabecera={{ titulo: "Día del sorteo", atras: volver }}>
-        <Aviso icono="reloj" texto="Todavía no hay datos del día del sorteo de esta rifa." />
+        <Vacio icono="reloj" titulo="Todavía no hay nada que ver" texto="Aquí sigues el sorteo de esta rifa cuando se acerque la fecha." />
       </Pantalla>
     );
   }
 
+  const comun = { dia, rifa, volver, aviso, avisar };
   switch (dia.estado) {
     case "preparacion":
-      return <Preparacion dia={dia} escenaForzada={variante === "preparacion"} volver={volver} toast={toast} />;
+      return <Preparacion {...comun} escenaForzada={variante === "preparacion"} />;
     case "en_vivo":
-      return <EnVivo dia={dia} rifa={rifa} volver={volver} />;
+      return <EnVivo {...comun} viejos={carga.datos.viejos} onReintentar={recargar} />;
     case "con_ganador":
-      return <ConGanador dia={dia} volver={volver} />;
+      return <ConGanador {...comun} />;
     case "sin_vender":
       return (
         <SinVender
-          dia={dia}
+          {...comun}
           reglas={reglas}
-          volver={volver}
           enviando={enviando}
           onEnviar={async (propuesta) => {
             setEnviando(true);
             try {
-              const r = await repo.pedirReprogramacion(id, propuesta);
-              setEnviado(r);
+              setEnviado(await repo.pedirReprogramacion(id, propuesta));
             } catch (e) {
-              toast.mostrar(e instanceof Error ? e.message : "No pudimos enviar la solicitud. Intenta de nuevo.");
+              avisar(e instanceof Error ? e.message : "No pudimos enviar la solicitud. Intenta de nuevo.", "alerta");
             } finally {
               setEnviando(false);
             }
           }}
-          toast={toast.texto}
         />
       );
   }
 }
 
+interface Comun {
+  dia: DiaSorteo;
+  rifa: Rifa | null;
+  volver: () => void;
+  aviso: ReactNode;
+  avisar: (texto: string) => void;
+}
+
+const cabeceraDe = ({ dia, rifa, volver }: Comun, tono: TonoMiniatura) => ({
+  titulo: dia.titulo,
+  atras: volver,
+  inicio: rifa ? <MiniaturaPremio categoria={rifa.premio.categoria} tono={tono} lado={40} /> : undefined,
+});
+
 // ---------------------------------------------------------------- TR2a · Antes
 
-function Preparacion({ dia, escenaForzada, volver, toast }: { dia: DiaSorteo; escenaForzada: boolean; volver: () => void; toast: ReturnType<typeof useToast> }) {
-  const hoy = escenaForzada ? dia.fecha : hoyBogota();
-  const esHoy = hoy === dia.fecha;
-  const desde = escenaForzada ? new Date(Date.parse(dia.instante) - MINUTOS_ANTES_ESCENA * 60_000).toISOString() : new Date().toISOString();
-  const falta = useCuentaRegresiva(desde, dia.instante);
-  const enlace = dia.enlace;
+function Preparacion({ escenaForzada, ...c }: Comun & { escenaForzada: boolean }) {
+  const { dia } = c;
+  const esHoy = (escenaForzada ? dia.fecha : hoyBogota()) === dia.fecha;
+  const [desde] = useState(() => (escenaForzada ? new Date(Date.parse(dia.instante) - MINUTOS_ANTES_ESCENA * 60_000) : new Date()).toISOString());
+  const falta = textoFalta(useCuentaRegresiva(desde, dia.instante));
+  const cuando = `${esHoy ? "Hoy," : "El"} ${formatearFecha(dia.fecha)} a las ${dia.hora}`;
   const redes = dia.redes.length > 1 ? `${dia.redes.slice(0, -1).join(", ")} y ${dia.redes[dia.redes.length - 1]}` : (dia.redes[0] ?? "");
 
   const copiar = async () => {
-    await Clipboard.setStringAsync(`https://${enlace}`);
-    toast.mostrar("Enlace copiado");
+    await Clipboard.setStringAsync(urlDe(dia.enlace));
+    c.avisar("Enlace copiado.");
   };
-  const compartir = () => void Share.share({ message: `Mira el sorteo de la ${dia.titulo} en vivo, el ${formatearFecha(dia.fecha)} a las ${dia.hora}: https://${enlace}`, title: dia.titulo });
 
   return (
     <Pantalla
-      cabecera={{ titulo: esHoy ? "Sorteo de hoy" : "Día del sorteo", atras: volver }}
+      cabecera={cabeceraDe(c, "menta")}
+      encima={c.aviso}
+      contenidoStyle={{ gap: 14 }}
       accion={
-        <>
-          <Toast texto={toast.texto} />
-          <BotonSorteo texto="Ver la transmisión" icono="en-vivo" bloque onPress={() => void Linking.openURL(`https://${enlace}`)} etiqueta="Ver la transmisión en la página del sorteo" />
-        </>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Boton texto="Ver la transmisión" icono="reproducir" bloque onPress={() => void Linking.openURL(urlDe(dia.enlace))} etiqueta="Ver la transmisión en la página del sorteo" />
+          </View>
+          <BotonIcono icono="compartir" etiqueta="Compartir el enlace del sorteo" relleno onPress={() => compartirSorteo(dia)} />
+        </View>
       }
     >
-      <View style={{ gap: espacio[1] }}>
-        <Rotulo>{dia.titulo}</Rotulo>
-        <Texto nivel="h2">{esHoy ? `Hoy a las ${dia.hora}` : `El ${formatearFecha(dia.fecha)} a las ${dia.hora}`}</Texto>
-        <Texto nivel="pie" mono tono="secundario" accessibilityLabel={`Faltan ${textoFalta(falta)}, número aleatorio en vivo`}>
-          Faltan{" "}
-          <Texto nivel="pie" mono>
-            {textoFalta(falta)}
-          </Texto>{" "}
-          · número aleatorio en vivo
-        </Texto>
-      </View>
-
-      <SeccionTR titulo="Todo listo para el sorteo">
-        <LineaTiempo pasos={pasosDia(dia.preparacion, dia.fecha)} />
-      </SeccionTR>
-
-      <SeccionTR titulo="Comparte el enlace">
-        <Huella texto={enlace} etiqueta={`Enlace del sorteo: ${enlace}`} />
-        <View style={estilos.botones}>
-          <Boton texto="Copiar" variante="secundario" icono="copiar" onPress={() => void copiar()} etiqueta={`Copiar el enlace ${enlace}`} />
-          <Boton texto="Compartir" variante="secundario" icono="compartir" onPress={compartir} etiqueta="Compartir el enlace del sorteo" />
+      <Bloque tono="menta" style={{ gap: 0 }}>
+        <View accessible accessibilityLabel={`Falta ${falta}. ${cuando}, número al azar en vivo`}>
+          <Texto nivel="pieFuerte" tono="verde">
+            Falta
+          </Texto>
+          <CifraMonumental valor={falta} tono="verde" />
+          <Texto nivel="pieFuerte" tono="verde">
+            {cuando}
+          </Texto>
         </View>
-        <Texto nivel="pie" tono="secundario">
-          {redes ? `También sale en ${redes} de Clover. ` : ""}Ya avisamos a los <Texto nivel="pie" mono tono="secundario">{formatearCantidad(dia.avisados)}</Texto> compradores.
-        </Texto>
-      </SeccionTR>
+        {/* Sin el dato no se afirma que se avisó. */}
+        {dia.avisados > 0 ? <View style={estilos.avisados}>
+          <Icono nombre="check" tamano={20} color={color.sobreEnergia} />
+          <Texto nivel="cuerpoFuerte" tono="verde" style={{ flex: 1, fontSize: 15 }}>
+            Ya avisamos a los {formatearCantidad(dia.avisados)} compradores
+          </Texto>
+        </View> : null}
+      </Bloque>
+
+      <Seccion titulo="Cómo será" style={{ marginTop: espacio[2] }}>
+        <Tarjeta>
+          <Pasos pasos={aPasos(pasosDia(dia.preparacion, esHoy ? dia.fecha : ""))} />
+        </Tarjeta>
+      </Seccion>
+
+      <Seccion titulo="Compártelo" style={{ marginTop: espacio[2] }}>
+        <PastillaEnlace enlace={dia.enlace} onCopiar={() => void copiar()} />
+        {redes ? (
+          <Texto nivel="pie" tono="secundario">
+            También sale en {redes} de Clover.
+          </Texto>
+        ) : null}
+      </Seccion>
     </Pantalla>
   );
 }
 
 // ---------------------------------------------------------------- TR2c · En vivo
 
-function EnVivo({ dia, rifa, volver }: { dia: DiaSorteo; rifa: Rifa | null; volver: () => void }) {
+function EnVivo({ viejos, onReintentar, ...c }: Comun & { viejos: string | null; onReintentar: () => void }) {
+  const { dia, rifa } = c;
   const total = dia.transmision?.total;
   const numero = dia.resultado?.numero;
+  const garantia = rifa?.autorizacion ?? "Verificada por Clover";
   return (
-    <Pantalla cabecera={{ titulo: "Sorteo en vivo", atras: volver }}>
+    <Pantalla cabecera={cabeceraDe(c, "trebol")} contenidoStyle={{ gap: 14 }} accion={<Boton texto="Compartir la transmisión" icono="compartir" bloque onPress={() => compartirSorteo(dia)} />}>
       <View
-        style={estilos.video}
+        style={[estilos.video, conLuz("negro")]}
         accessible
         accessibilityRole="image"
-        accessibilityLabel={`Transmisión en vivo${total !== undefined ? `, ${formatearCantidad(total)} personas conectadas` : ""}. ${numero ? `Número: ${numero}` : "Esperando el número"}.`}
+        accessibilityLiveRegion="polite"
+        accessibilityLabel={`Transmisión en vivo${total !== undefined ? `, ${formatearCantidad(total)} personas conectadas` : ""}. ${viejos ? "Se cortó tu conexión. " : ""}${numero ? `Número: ${numero}` : "Esperando el número"}. ${garantia}`}
       >
         <View style={estilos.videoArriba}>
-          <View style={estilos.vivo}>
-            <View style={estilos.vivoPunto} />
-            <Texto nivel="rotulo" mono style={{ color: color.tinta }}>
+          <View style={[estilos.pastilla, { backgroundColor: color.alerta }]}>
+            <Texto nivel="rotulo" style={{ color: color.sobreAlerta }}>
               En vivo
             </Texto>
           </View>
-          {total !== undefined ? (
-            <View style={estilos.conectados}>
-              <Icono nombre="usuarios" tamano={16} color={color.papel} />
-              <Texto nivel="pie" mono tono="sobreTinta">
-                {formatearCantidad(total)}
+          {viejos || total !== undefined ? (
+            <View style={[estilos.pastilla, { backgroundColor: color.estructura }]}>
+              <Texto nivel="rotulo" tono="sobreTinta">
+                {viejos ?? `${formatearCantidad(total ?? 0)} conectados`}
               </Texto>
             </View>
           ) : null}
         </View>
-        <View style={{ alignItems: "center", gap: espacio[2] }}>
-          <Texto nivel="rotulo" mono style={{ color: "rgba(255,255,255,0.78)" }}>
-            {numero ? "Número" : "Esperando el número"}
-          </Texto>
-          <Texto mono style={estilos.numeroMedio}>
-            {numero ?? "· · · · ·"}
-          </Texto>
-        </View>
+        {viejos ? (
+          <View style={estilos.centro}>
+            <Texto nivel="h2" tono="sobreTinta" centrado>
+              Se cortó tu conexión
+            </Texto>
+            <Texto nivel="pie" centrado style={{ color: negativo.textoSecundario }}>
+              El sorteo sigue. Estamos volviendo a entrar.
+            </Texto>
+          </View>
+        ) : (
+          <View style={estilos.centro}>
+            <Texto nivel="pieFuerte" style={{ color: negativo.textoSecundario }}>
+              {numero ? "Número" : "Esperando el número"}
+            </Texto>
+            {numero ? (
+              <Texto nivel="display" accessibilityRole="text" tono="sobreTinta" style={{ fontSize: 60, lineHeight: 66 }}>
+                {numero}
+              </Texto>
+            ) : (
+              <View style={{ flexDirection: "row", gap: 32, paddingVertical: espacio[5] }}>
+                {Array.from({ length: String((rifa?.boletos ?? 100_000) - 1).length }, (_, i) => (
+                  <View key={i} style={estilos.punto} />
+                ))}
+              </View>
+            )}
+          </View>
+        )}
         <View style={estilos.franja}>
-          <Texto nivel="pie" tono="sobreTinta" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {rifa?.autorizacion ?? ""}
-          </Texto>
-          <Texto nivel="pie" tono="sobreTinta" numberOfLines={1}>
-            +18 · Juega con responsabilidad
+          <Texto nivel="rotulo" tono="sobreTinta" centrado>
+            {garantia} · +18 · Juega con responsabilidad
           </Texto>
         </View>
       </View>
 
-      {dia.transmision ? (
-        <SeccionTR titulo="Quién lo está viendo">
-          <Datos filas={dia.transmision.audiencia.map((a) => ({ etiqueta: a.canal, valor: formatearCantidad(a.personas), mono: true }))} />
-          <Texto nivel="pie" tono="secundario">
-            Las cifras de cada red las da la red; pueden tardar en actualizarse.
-          </Texto>
-        </SeccionTR>
-      ) : null}
+      {viejos ? <AvisoSinRed texto={`Últimos datos de las ${viejos}.`} onReintentar={onReintentar} /> : null}
 
       {dia.pasos ? (
-        <SeccionTR titulo="Paso a paso" vivo>
-          <LineaTiempo pasos={pasosDia(dia.pasos, dia.fecha, true)} />
-        </SeccionTR>
+        <View accessibilityLiveRegion="polite">
+          <Seccion titulo="Paso a paso" style={{ marginTop: espacio[2] }}>
+            <Tarjeta>
+              <Pasos pasos={aPasos(pasosDia(dia.pasos, dia.fecha, true))} />
+            </Tarjeta>
+          </Seccion>
+        </View>
+      ) : null}
+
+      {dia.transmision && !viejos ? (
+        <Seccion titulo="Quién lo está viendo" style={{ marginTop: espacio[2] }}>
+          <Tarjeta style={{ paddingVertical: espacio[1] }}>
+            <FilasDato
+              filas={[
+                ...dia.transmision.audiencia.map((a) => ({ concepto: a.canal, valor: formatearCantidad(a.personas) })),
+                { concepto: "Total", valor: formatearCantidad(dia.transmision.total), fuerte: true, detalle: "La cuenta de cada red la da la red y puede tardar" },
+              ]}
+            />
+          </Tarjeta>
+        </Seccion>
       ) : null}
     </Pantalla>
   );
@@ -310,192 +391,178 @@ function EnVivo({ dia, rifa, volver }: { dia: DiaSorteo; rifa: Rifa | null; volv
 
 // ---------------------------------------------------------------- TR2d · Hay ganador
 
-function ConGanador({ dia, volver }: { dia: DiaSorteo; volver: () => void }) {
+function ConGanador(c: Comun) {
+  const { dia } = c;
   const r = dia.resultado;
+  const [prueba, setPrueba] = useState(false);
   if (!r) return null;
+  const registrado = `${formatearFecha(r.registrado)} · ${horaConSegundos(r.registrado)}`;
   return (
-    <Pantalla
-      cabecera={{ titulo: "Resultado", atras: volver }}
-      accion={<Boton texto="Ir a la entrega del premio" bloque onPress={() => router.push(`/rifa/${dia.rifaId}/entrega`)} />}
-    >
-      <NumeroGrande
-        rotulo="Boleto ganador"
-        numero={r.numero}
-        leer={`Boleto ganador ${r.numero}, vendido`}
-        etiqueta={<Etiqueta texto="Vendido" tipo="ganador" />}
+    <Pantalla cabecera={cabeceraDe(c, "trebol")} contenidoStyle={{ gap: 14 }} accion={<Boton texto="Ir a la entrega del premio" bloque onPress={() => router.push(`/rifa/${dia.rifaId}/entrega`)} />}>
+      <BloqueGanador
+        boleto={r.numero}
+        definitivo
+        nombre={r.ganador ? `${r.ganador.nombre} · ${r.ganador.ciudad}` : "Boleto vendido"}
+        detalle="No tienes que registrar nada: el resultado y su prueba ya quedaron guardados."
       />
-      <Datos
-        filas={[
-          ...(r.ganador ? [{ etiqueta: "Quién ganó", valor: `${r.ganador.nombre} · ${r.ganador.ciudad}` }] : []),
-          { etiqueta: "Número al azar", valor: r.numeroAlAzar, mono: true },
-          { etiqueta: "Registrado", valor: `${formatearFecha(r.registrado)} · ${horaConSegundos(r.registrado)}`, mono: true },
-          { etiqueta: "Prueba", valor: r.prueba, mono: true },
-        ]}
-      />
-      <Aviso
-        titulo="No tienes que registrar nada"
-        texto="Con número aleatorio el sistema registra el ganador y el enlace a la prueba solo. Con lotería, tú los escribes."
-      />
-      <SeccionTR titulo="Lo que sigue">
-        <LineaTiempo
-          pasos={[
-            { titulo: "Clover verifica a quien ganó", nota: "Identidad y boleto, antes de la entrega.", estado: "actual" },
-            { titulo: "Entregas el premio", nota: "Coordina fecha y lugar en Mensajes.", estado: "pendiente" },
+      <Seccion titulo="Lo que sigue" style={{ marginTop: espacio[2] }}>
+        <Tarjeta>
+          <Pasos
+            pasos={[
+              { titulo: "Clover verifica a quien ganó", texto: "Identidad y boleto, antes de la entrega", estado: "actual" },
+              { titulo: "Entregas el premio", texto: "Coordina fecha y lugar", estado: "pendiente" },
+              { titulo: "Te desembolsamos", texto: "Después de la entrega", estado: "pendiente" },
+            ]}
+          />
+        </Tarjeta>
+        <Grupo>
+          <Fila icono="azar" titulo="Un número que nadie puede escoger" detalle={`${registrado} · Ver la prueba`} onPress={() => setPrueba(true)} />
+        </Grupo>
+      </Seccion>
+      <Hoja
+        visible={prueba}
+        onCerrar={() => setPrueba(false)}
+        titulo="Un número al azar que nadie puede escoger"
+        accion={
+          <Boton
+            texto="Compartir la prueba"
+            icono="compartir"
+            bloque
+            onPress={() => void Share.share({ title: dia.titulo, message: `Sorteo · ${dia.titulo}: boleto ganador ${r.numero}. Número al azar ${r.numeroAlAzar}, registrado el ${registrado}. Prueba: ${r.prueba}. ${urlDe(dia.enlace)}` })}
+          />
+        }
+      >
+        <Texto>Clover lo pide a un generador público. Cualquiera puede revisar que nadie lo cambió: ni tú, ni Clover.</Texto>
+        <FilasDato
+          filas={[
+            { concepto: "Boleto ganador", valor: r.numero },
+            { concepto: "Número al azar", valor: r.numeroAlAzar },
+            { concepto: "Registrado", valor: registrado },
+            { concepto: "Prueba", valor: r.prueba },
           ]}
         />
-      </SeccionTR>
+      </Hoja>
     </Pantalla>
   );
 }
 
-// ---------------------------------------------------------------- TR2e · Sin vender: pedir una nueva fecha
+// ---------------------------------------------------------------- TR2e · Sin vender: proponer una nueva fecha
 
-function SinVender({
-  dia,
-  reglas,
-  volver,
-  enviando,
-  onEnviar,
-  toast,
-}: {
-  dia: DiaSorteo;
-  reglas: ReglasRifa | null;
-  volver: () => void;
-  enviando: boolean;
-  onEnviar: (p: { fecha: string; hora: string }) => Promise<void>;
-  toast: string | null;
-}) {
+export function SinVender({ reglas, enviando, onEnviar, ...c }: Comun & { reglas: ReglasRifa | null; enviando: boolean; onEnviar: (p: { fecha: string; hora: string }) => Promise<void> }) {
+  const { dia } = c;
   const r = dia.resultado;
   const rep = dia.reprogramacion;
-  const [fecha, setFecha] = useState(rep ? formatearFecha(rep.fechaPropuesta) : "");
+  const [fecha, setFecha] = useState(rep?.fechaPropuesta ?? "");
   const [hora, setHora] = useState(rep?.horaPropuesta ?? "");
   const [errores, setErrores] = useState<{ fecha?: string; hora?: string }>({});
   if (!r) return null;
+  const autorizada = Boolean(c.rifa?.autorizacion);
   const enviada = rep?.enviada;
   const desde = reglas?.sorteoAleatorio?.horaDesde;
   const hasta = reglas?.sorteoAleatorio?.horaHasta;
+  const rango = desde || hasta ? `Entre las ${desde ?? "00:00"} y las ${hasta ?? "23:59"}.` : undefined;
+  const cabecera = cabeceraDe(c, "menta");
+
+  if (enviada && rep) {
+    return (
+      <Pantalla cabecera={cabecera} encima={c.aviso} contenidoStyle={{ gap: 14 }}>
+        <View accessibilityLiveRegion="polite">
+          <Bloque tono="menta" style={{ gap: espacio[2] }}>
+            <Texto nivel="h1" tono="verde">
+              {autorizada ? "Enviaste la solicitud" : "Clover está revisando tu fecha"}
+            </Texto>
+            <Texto nivel="cuerpoFuerte" tono="verde">
+              {autorizada ? "Te avisamos aquí cuando la autoridad responda. Puede pedir otra fecha." : "Te avisamos aquí cuando responda. Puede proponerte otra."}
+            </Texto>
+          </Bloque>
+        </View>
+        <Tarjeta style={{ paddingVertical: espacio[1] }}>
+          <FilasDato
+            filas={[
+              { concepto: "Fecha propuesta", valor: `${formatearFecha(rep.fechaPropuesta)} · ${rep.horaPropuesta}` },
+              { concepto: "Motivo", valor: rep.motivo },
+              { concepto: "Vuelven a participar", valor: formatearCantidad(rep.boletosQueSiguen) },
+              { concepto: "Enviada", valor: `${formatearFecha(enviada)} · ${formatearHora(enviada)}` },
+            ]}
+          />
+        </Tarjeta>
+        <Grupo>
+          <Fila icono="canal" titulo="Escribir en el canal" detalle="Les llega a todos tus compradores" onPress={() => router.push(`/mensajes/canal/${dia.rifaId}` as Href)} />
+        </Grupo>
+      </Pantalla>
+    );
+  }
 
   const enviar = () => {
     const e: { fecha?: string; hora?: string } = {};
-    const f = leerFechaTexto(fecha);
     const h = leerHoraTexto(hora);
-    if (!f) e.fecha = "Escribe la fecha así: dd/mm/aaaa.";
-    else if (f <= dia.fecha) e.fecha = `Elige una fecha después del ${formatearFecha(dia.fecha)}.`;
+    if (!fecha) e.fecha = "Elige una fecha.";
+    else if (fecha <= dia.fecha) e.fecha = `Elige una fecha después del ${formatearFecha(dia.fecha)}.`;
     if (!h) e.hora = "Escribe la hora así: hh:mm.";
-    else if ((desde && h < desde) || (hasta && h > hasta)) e.hora = `Entre las ${desde ?? "00:00"} y las ${hasta ?? "23:59"}.`;
+    else if ((desde && h < desde) || (hasta && h > hasta)) e.hora = rango;
     setErrores(e);
-    if (e.fecha || e.hora || !f || !h) return;
-    void onEnviar({ fecha: f, hora: h });
+    if (e.fecha || e.hora || !h) return;
+    void onEnviar({ fecha, hora: h });
   };
 
   return (
-    <Pantalla
-      cabecera={{ titulo: "Resultado", atras: volver }}
-      accion={
-        enviada ? undefined : (
-          <>
-            <Toast texto={toast} />
-            <Boton texto="Enviar la solicitud" bloque cargando={enviando} onPress={enviar} />
-          </>
-        )
-      }
-    >
-      <NumeroGrande
-        rotulo="Número sorteado"
-        numero={r.numero}
-        leer={`Número sorteado ${r.numero}, sin vender, próximo a reprogramar`}
-        etiqueta={<EtiquetaClara texto="Sin vender · próximo a reprogramar" />}
-      />
+    <Pantalla cabecera={cabecera} encima={c.aviso} accion={<Boton texto="Enviar la solicitud" variante="compra" bloque cargando={enviando} onPress={enviar} />}>
+      <NumeroSuelto rotulo="Salió el número" numero={r.numero} titulo="Propón una nueva fecha">
+        {`El ${r.numero} no se vendió, así que no hay ganador en este intento. ${autorizada ? "Con tu propuesta se le pide a la autoridad la nueva fecha; puede responder con otra." : "Clover revisa la fecha que propongas."}`}
+      </NumeroSuelto>
 
-      {enviada && rep ? (
-        <>
-          <View accessibilityLiveRegion="polite">
-            <Aviso
-              icono="check-circulo"
-              titulo="Enviaste la solicitud"
-              texto={`Pediste el sorteo para el ${formatearFecha(rep.fechaPropuesta)} a las ${rep.horaPropuesta}. Te avisamos aquí cuando la autoridad responda; puede pedir otra fecha.`}
-            />
-          </View>
-          <Datos
-            filas={[
-              { etiqueta: "Nueva fecha propuesta", valor: `${formatearFecha(rep.fechaPropuesta)} · ${rep.horaPropuesta}`, mono: true },
-              { etiqueta: "Enviada", valor: `${formatearFecha(enviada)} · ${formatearHora(enviada)}`, mono: true },
-              { etiqueta: "Motivo", valor: rep.motivo },
-              { etiqueta: "Soporte", valor: rep.soporte },
-              { etiqueta: "Boletos que siguen", valor: formatearCantidad(rep.boletosQueSiguen), mono: true },
-            ]}
-          />
-        </>
-      ) : (
-        <>
-          <View style={{ gap: espacio[2] }}>
-            <Texto nivel="h3">Pide una nueva fecha</Texto>
-            <Texto>
-              El <Texto mono>{r.numero}</Texto> no se vendió, así que no hay ganador en este intento. La norma te pide solicitar a la autoridad la
-              reprogramación del sorteo. Ya llenamos lo que sabemos.
+      <View style={{ gap: espacio[2] }}>
+        <Calendario
+          etiqueta="Nueva fecha propuesta"
+          valor={fecha || undefined}
+          minimo={diaSiguiente(dia.fecha)}
+          mesInicial={dia.fecha.slice(0, 7)}
+          alElegir={(f) => (setFecha(f), setErrores((e) => ({ ...e, fecha: undefined })))}
+        />
+        {errores.fecha ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }} accessibilityRole="alert">
+            <Icono nombre="alerta" tamano={16} color={claro.alertaTexto} />
+            <Texto nivel="rotulo" tono="error" style={{ flex: 1 }}>
+              {errores.fecha}
             </Texto>
           </View>
-          <View style={{ gap: espacio[4] }}>
-            <Campo
-              etiqueta="Nueva fecha propuesta"
-              value={fecha}
-              onChangeText={(t) => (setFecha(t), setErrores((e) => ({ ...e, fecha: undefined })))}
-              placeholder="dd/mm/aaaa"
-              mono
-              keyboardType="numbers-and-punctuation"
-              maxLength={10}
-              ayuda="La autoridad puede pedir otra."
-              error={errores.fecha}
-            />
-            <Campo
-              etiqueta="Hora"
-              value={hora}
-              onChangeText={(t) => (setHora(t), setErrores((e) => ({ ...e, hora: undefined })))}
-              placeholder="hh:mm"
-              mono
-              keyboardType="numbers-and-punctuation"
-              maxLength={5}
-              error={errores.hora}
-            />
-            {rep ? (
-              <Datos
-                filas={[
-                  { etiqueta: "Motivo", valor: rep.motivo },
-                  { etiqueta: "Soporte", valor: rep.soporte },
-                  { etiqueta: "Boletos que siguen", valor: formatearCantidad(rep.boletosQueSiguen), mono: true },
-                ]}
-              />
-            ) : null}
-          </View>
-        </>
-      )}
+        ) : null}
+      </View>
+
+      <Campo
+        etiqueta="Hora"
+        value={hora}
+        onChangeText={(t) => (setHora(t), setErrores((e) => ({ ...e, hora: undefined })))}
+        placeholder="hh:mm"
+        mono
+        keyboardType="numbers-and-punctuation"
+        maxLength={5}
+        ayuda={rango}
+        error={errores.hora}
+      />
+
+      {rep ? (
+        <Texto nivel="pie" tono="secundario">
+          {`${rep.boletosQueSiguen === 1 ? "Vuelve a participar el boleto vendido" : `Vuelven a participar los ${formatearCantidad(rep.boletosQueSiguen)} boletos vendidos`}. ${autorizada ? "La autoridad" : "Clover"} puede proponerte otra fecha.`}
+        </Texto>
+      ) : null}
+      <Enlace onPress={() => router.push("/cuenta/historial?segmento=soporte" as Href)}>Hablar con soporte</Enlace>
     </Pantalla>
   );
 }
 
-const estilos = StyleSheet.create({
-  botones: { flexDirection: "row", gap: espacio[3], flexWrap: "wrap" },
-  video: { ...esquina.m, aspectRatio: 16 / 9, backgroundColor: color.tinta, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  videoArriba: { position: "absolute", top: espacio[3], left: espacio[3], right: espacio[3], flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  vivo: { ...esquina.s, flexDirection: "row", alignItems: "center", gap: 6, height: 24, paddingHorizontal: espacio[2], backgroundColor: color.papel },
-  vivoPunto: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.tinta },
-  conectados: { flexDirection: "row", alignItems: "center", gap: 6 },
-  numeroMedio: { fontSize: 40, lineHeight: 43, letterSpacing: -0.4, color: color.papel },
-  franja: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingVertical: 6,
-    paddingHorizontal: espacio[3],
-    backgroundColor: "rgba(0,0,0,0.72)",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: espacio[2],
-  },
-});
-
-/** Ícono de «en vivo» para filas y tarjetas que llevan a esta pantalla. */
-export function IconoEnVivo({ tamano = 20 }: { tamano?: 16 | 20 | 24 }) {
-  return <IconoSorteo nombre="en-vivo" tamano={tamano} />;
+function diaSiguiente(iso: string): string {
+  const t = new Date(`${iso}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + 1);
+  return t.toISOString().slice(0, 10);
 }
+
+const estilos = StyleSheet.create({
+  avisados: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: espacio[4], paddingTop: 14, borderTopWidth: 1, borderTopColor: color.energiaHundida },
+  video: { marginHorizontal: -margen, minHeight: 254, backgroundColor: color.estructura, overflow: "hidden" },
+  videoArriba: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: espacio[4], paddingTop: 14 },
+  pastilla: { height: 28, justifyContent: "center", paddingHorizontal: espacio[3], borderRadius: radio.pildora },
+  centro: { flex: 1, alignItems: "center", justifyContent: "center", gap: 6, padding: espacio[4] },
+  punto: { width: 26, height: 26, borderRadius: 13, backgroundColor: color.lienzo },
+  franja: { paddingVertical: espacio[2], paddingHorizontal: espacio[4], backgroundColor: color.estructura },
+});

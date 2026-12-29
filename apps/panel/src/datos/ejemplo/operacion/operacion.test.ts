@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { crearRepositorioEjemplo } from "../index";
 import { CODIGO_ENSAYO, CONTRASENA_ENSAYO } from "../equipo";
 import type { ClavePersona, Entorno, Motivo } from "../../tipos/comun";
-import type { DatosCaptura } from "../../tipos/operacion";
+import { motivosDevolverRifa, type DatosCaptura } from "../../tipos/operacion";
 
 type Repo = ReturnType<typeof crearRepositorioEjemplo>;
 
@@ -62,7 +62,7 @@ describe("pendientes y colas del diseño", () => {
     expect(a4.pestanas).toMatchObject({ devueltas: 5, rechazadas: 3 });
     const a5 = await repo.colaAutorizaciones(t.andrea, {});
     expect(a5.elementos.map((f) => f.id)).toEqual(["RF-00167", "RF-00161", "RF-00165", "RF-00166", "RF-00176", "RF-00162", "RF-00164"]);
-    expect(a5.resumen).toEqual({ pendientes: 9, porRegistrar: 2, porRadicar: 3, esperando: 4 });
+    expect(a5.resumen).toEqual({ pendientes: 9, porRegistrar: 2, porRadicar: 3, esperando: 4, vencenHoy: 3 });
     const a6 = await repo.colaSorteos(t.andrea, {});
     expect(a6.elementos.map((f) => f.id)).toEqual(["RF-00139", "RF-00163", "RF-00168"]);
     expect(a6.resumen).toEqual({ pendientes: 3, porConfirmar: 1, hoy: 1, correcciones: 1 });
@@ -229,12 +229,38 @@ describe("A4 · Revisión de rifas", () => {
     const { repo, t } = await preparar();
     const d = await repo.detalleRevision(t.andrea, "RF-00170");
     expect(d?.chequeo.filter((c) => c.cumple)).toHaveLength(4);
-    expect(d?.chequeo[0]?.dato).toBe("$ 3.450.000 de $ 9.000.000 = 38,3 % · mínimo $ 3.600.000");
+    expect(d?.chequeo[0]?.dato).toBe("$ 3.450.000 de $ 12.000.000 = 28,8 % · mínimo $ 3.600.000");
     expect(d?.acciones.find((a) => a.accion === "aprobar")?.bloqueo?.texto).toBe(
       "No puedes aprobar: 2 reglas no se cumplen. Devuélvela para que Sergio las corrija o recházala.",
     );
     expect(d?.motivosDelChequeo).toEqual(["premio_menor_40", "factura_no_rifador"]);
     expect(await repo.aprobarRifa(t.andrea, "RF-00170")).toMatchObject({ ok: false, error: "estado_invalido" });
+  });
+
+  it("el premio mínimo es el mismo, 30 %, con 5 garantías y Verificada por Clover", async () => {
+    const { repo, t } = await preparar();
+    const autorizada = await repo.detalleRevision(t.andrea, "RF-00177");
+    expect(autorizada?.nivel).toBeUndefined();
+    expect(autorizada?.chequeo[0]?.dato).toBe("$ 1.899.000 de $ 3.500.000 = 54,3 % · mínimo $ 1.050.000");
+    const verificada = await repo.detalleRevision(t.andrea, "RF-00172");
+    expect(verificada?.nivel).toBe("verificada");
+    expect(verificada?.chequeo[0]?.dato).toBe("$ 2.399.000 de $ 4.000.000 = 60,0 % · mínimo $ 1.200.000");
+    expect(verificada?.chequeo.map((c) => c.codigo)).not.toContain("poliza");
+    expect(verificada?.chequeo.map((c) => c.codigo)).not.toContain("derechos");
+    expect(verificada?.poliza).toBeUndefined();
+    const p = await repo.parametros();
+    expect(p.premio_minimo_pb?.texto).toBe("30 %");
+    expect((await repo.colaRevision(t.andrea, { nivel: "verificada" })).elementos.map((f) => f.id)).toEqual(["RF-00172"]);
+  });
+
+  it("una Verificada por Clover aprobada no pasa por Autorizaciones y no se devuelve por póliza", async () => {
+    const { repo, t } = await preparar();
+    expect(motivosDevolverRifa("verificada", "30 %").map((m) => m.codigo)).not.toContain("poliza_vence");
+    expect(motivosDevolverRifa("verificada", "30 %").find((m) => m.codigo === "premio_menor_40")?.texto).toContain("30 %");
+    expect(await repo.aprobarRifa(t.andrea, "RF-00172", "Llamé al rifador.")).toMatchObject({ ok: true });
+    expect(await repo.detalleTramite(t.andrea, "RF-00172")).toBeNull();
+    expect((await repo.colaAutorizaciones(t.andrea, {})).total).toBe(9);
+    expect((await repo.detalleRevision(t.andrea, "RF-00172"))?.historial[0]?.detalle).toContain("Llamé al rifador.");
   });
 
   it("aprueba la RF-00177: pasa a Autorizaciones y quien aprobó queda fuera del sorteo", async () => {

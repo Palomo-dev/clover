@@ -1,141 +1,248 @@
 import type { ReactNode } from "react";
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { SvgXml } from "react-native-svg";
-import { color, espacio, radio } from "@clover/tokens";
-import { Icono } from "../base/Icono";
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import Svg, { Path, SvgXml } from "react-native-svg";
+import { color, espacio, esquina, radio, temas, type NombreTema } from "@clover/tokens";
+import type { NombreIcono } from "@clover/tokens/iconos";
+import { Boton } from "../base/Boton";
+import { CifraMonumental } from "../base/CifraMonumental";
 import { LineaPunteada } from "../base/LineaPunteada";
-import { Logo } from "../base/Logo";
+import { conLuz } from "../base/luz";
 import { Texto } from "../base/Texto";
-import { Negativo, ProveedorTema, useTema } from "../base/tema";
-import { Etiqueta } from "./Etiqueta";
+import { ProveedorTema } from "../base/tema";
+import { Etiqueta, type TonoEtiqueta } from "./Etiqueta";
+import { SelloGarantias, type NivelGarantias } from "./SelloGarantias";
 import { QR_MARCADOR } from "./datosQr";
 
-export type EstadoBoleto = "vigente" | "ganador" | "no-ganador";
+export type EstadoBoleto = "vigente" | "por-confirmar" | "ganador" | "no-ganador" | "vencido";
 
 export interface BoletoProps {
-  /** Vertical en el celular; horizontal para compartir (versión principal del manual). */
+  /** Vertical en el celular; horizontal para compartir. */
   orientacion?: "vertical" | "horizontal";
-  /** Cuatro cifras siempre: "0427". */
+  /** Todas sus cifras: "0427". */
   numero: string;
   rifa: string;
-  /** "15/01/2027 23:00". */
+  /** Quién la organiza: «Motos del Valle S.A.S.». */
+  rifador?: string;
+  /** «15/01/2027», con hora si hace falta. */
   sorteo: string;
-  /** "$ 80.000". */
+  /** "$ 80.000". Se lee siempre y se ve en el horizontal. */
   valor: string;
+  /** Se lee siempre y se ve en el horizontal. */
   titular: string;
   /** "Medellín". */
   loteria: string;
   /** "CLV-7F3K-0427". */
   codigo?: string;
+  /** El sello de la rifa, arriba a la derecha. Sin él no se muestra ninguno. */
+  nivel?: NivelGarantias;
   /** QR real; por defecto, un QR de marcador (no funcional). */
   qr?: ReactNode;
+  /** Al tocar el QR, para verlo grande. */
+  alAbrirQr?: () => void;
+  /** Botón «Copiar» bajo el código. */
+  alCopiar?: () => void;
   estado?: EstadoBoleto;
-  /** Línea legal del cuerpo; por defecto la de juego responsable. */
+  /** Botones al pie, en la parte blanca («Compartir boleto», «Ver acta»). Responden aparte del boleto. */
+  acciones?: ReactNode;
+  /** Línea al pie del talón. La de juego responsable la pone la pantalla. */
   legal?: string;
-  /** Añadido móvil: color del fondo detrás del boleto, para la muesca (cl-boleto-muesca). */
-  colorMuesca?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
-const MUESCA = 32;
+/** Radio de la muesca. */
+const MUESCA = 10;
 
-function Dato({ nombre, valor, horizontal }: { nombre: string; valor: string; horizontal: boolean }) {
+interface Cabecera {
+  tema: NombreTema;
+  fondo: string;
+  luz?: "trebol" | "negro";
+  tono: TonoEtiqueta;
+  icono?: NombreIcono;
+  texto: string;
+  leido: string;
+}
+
+const PAPEL_APAGADO = temas.claro.superficieHundida;
+
+/** Verde Trébol mientras juega, negro si ganó y gris cuando ya se sorteó. El estado va siempre con palabra. */
+const CABECERA: Record<EstadoBoleto, Cabecera> = {
+  vigente: { tema: "trebol", fondo: temas.trebol.fondo, luz: "trebol", tono: "activa", icono: "check", texto: "Pagado", leido: "" },
+  "por-confirmar": { tema: "trebol", fondo: temas.trebol.fondo, luz: "trebol", tono: "activa", icono: "reloj", texto: "Por confirmar", leido: " Resultado por confirmar." },
+  ganador: { tema: "negativo", fondo: temas.negativo.fondo, luz: "negro", tono: "ganador", icono: "ganador", texto: "Ganador", leido: " Ganador." },
+  "no-ganador": { tema: "claro", fondo: PAPEL_APAGADO, tono: "activa", texto: "Sorteado", leido: " No ganador." },
+  vencido: { tema: "claro", fondo: PAPEL_APAGADO, tono: "activa", texto: "Vencido", leido: " Vencido." },
+};
+
+type Esquina = "arriba-izquierda" | "arriba-derecha" | "abajo-izquierda" | "abajo-derecha";
+
+/** El cuadro de una esquina con su cuarto de círculo recortado: lo que falta es transparente, no pintado. */
+const RECORTE: Record<Esquina, string> = {
+  "arriba-izquierda": "M10 0H11V11H0V10A10 10 0 0 0 10 0Z",
+  "arriba-derecha": "M1 0H0V11H11V10A10 10 0 0 1 1 0Z",
+  "abajo-izquierda": "M10 11H11V0H0V1A10 10 0 0 1 10 11Z",
+  "abajo-derecha": "M1 11H0V0H11V1A10 10 0 0 0 1 11Z",
+};
+
+function EsquinaCortada({ donde, relleno }: { donde: Esquina; relleno: string }) {
   return (
-    <View style={horizontal ? null : estilos.dato}>
-      <Texto nivel="rotulo">{nombre}</Texto>
-      <Texto nivel="dato" numberOfLines={1} style={{ marginTop: 2 }}>
-        {valor}
-      </Texto>
+    // 11 en vez de 10: monta un punto sobre lo de al lado para que no quede una rendija entre las dos piezas.
+    <Svg width={MUESCA + 1} height={MUESCA + 1} viewBox="0 0 11 11">
+      <Path d={RECORTE[donde]} fill={relleno} />
+    </Svg>
+  );
+}
+
+/** Franja del troquel: dos esquinas recortadas y papel en el medio. El fondo de la página se ve por el corte. */
+function Franja({ lado, relleno, vertical }: { lado: "antes" | "despues"; relleno: string; vertical: boolean }) {
+  const [una, otra]: [Esquina, Esquina] = vertical
+    ? lado === "antes"
+      ? ["abajo-izquierda", "abajo-derecha"]
+      : ["arriba-izquierda", "arriba-derecha"]
+    : lado === "antes"
+      ? ["arriba-derecha", "abajo-derecha"]
+      : ["arriba-izquierda", "abajo-izquierda"];
+  const monta = lado === "antes" ? (vertical ? { marginTop: -1 } : { marginLeft: -1 }) : vertical ? { marginBottom: -1 } : { marginRight: -1 };
+  return (
+    <View pointerEvents="none" style={[{ flexDirection: vertical ? "row" : "column" }, monta]}>
+      <EsquinaCortada donde={una} relleno={relleno} />
+      <View style={[{ flex: 1, backgroundColor: relleno }, vertical ? { marginHorizontal: -1 } : { marginVertical: -1 }]} />
+      <EsquinaCortada donde={otra} relleno={relleno} />
     </View>
   );
 }
 
 /**
- * Boleto digital (equivale a cl-boleto, página 23 del manual): cuerpo negro con la firma en negativo,
- * la rifa en Título 2 y los datos en mono; talón blanco con número, QR y código de verificación.
- * Flota: lleva sombra.
+ * Boleto digital (equivale a cl-boleto): arriba, a color pleno, el estado, el sello, el número monumental, la rifa y el
+ * sorteo; troquel con dos muescas recortadas de verdad; abajo, en blanco, el código para verificarlo y el QR.
  */
 export function Boleto({
   orientacion = "vertical",
   numero,
   rifa,
+  rifador,
   sorteo,
   valor,
   titular,
   loteria,
   codigo,
+  nivel,
   qr,
+  alAbrirQr,
+  alCopiar,
   estado = "vigente",
-  legal = "Juega con responsabilidad · +18 · Aplican condiciones",
-  colorMuesca,
+  acciones,
+  legal,
   style,
   testID,
 }: BoletoProps) {
-  const tema = useTema();
-  const h = orientacion === "horizontal";
-  const muesca = colorMuesca ?? tema.fondo;
-  const nombre = `Boleto N.º ${numero}. ${rifa}. Sorteo ${sorteo}. Valor ${valor}. Titular ${titular}. Lotería de ${loteria}.${
-    estado === "ganador" ? " Ganador." : estado === "no-ganador" ? " No ganador." : ""
+  const vertical = orientacion === "vertical";
+  const cabecera = CABECERA[estado];
+  const apagado = cabecera.tema === "claro";
+  const nombre = `Boleto N.º ${numero}. ${rifa}.${rifador ? ` ${rifador}.` : ""} Sorteo ${sorteo}. Valor ${valor}. Titular ${titular}. Lotería de ${loteria}.${
+    cabecera.leido
   }${codigo ? ` Código de verificación ${codigo}.` : ""}`;
+  const numeral = <CifraMonumental tamano="numero" valor={numero} style={estilos.numero} />;
+  const caja = <View style={estilos.qr}>{qr ?? <SvgXml xml={QR_MARCADOR} width="100%" height="100%" />}</View>;
 
   return (
-    <View
-      testID={testID}
-      accessible
-      accessibilityLabel={nombre}
-      style={[h ? estilos.horizontal : estilos.vertical, estilos.sombra, style]}
-    >
-      <Negativo style={[estilos.cuerpo, h ? estilos.cuerpoH : estilos.cuerpoV]}>
-        <View style={estilos.cabeza}>
-          <View style={{ marginVertical: -8, marginLeft: -8 }}>
-            <Logo variante="horizontal_negativo_sinfondo" alto={44} etiqueta={null} />
+    <View testID={testID} style={[vertical ? estilos.vertical : estilos.horizontal, style]}>
+      {/* La sombra solo cae debajo del talón: en los lados mancharía las muescas. */}
+      <View pointerEvents="none" style={estilos.sombra} />
+      <ProveedorTema nombre={cabecera.tema}>
+        <View accessible accessibilityLabel={nombre} style={vertical ? null : estilos.ladoH}>
+          <View style={[estilos.cabecera, vertical ? estilos.cabeceraV : estilos.cabeceraH, { backgroundColor: cabecera.fondo }, cabecera.luz ? conLuz(cabecera.luz) : null]}>
+            <View style={estilos.firma}>
+              <Etiqueta tono={cabecera.tono} icono={cabecera.icono} style={estilos.estado}>
+                {cabecera.texto}
+              </Etiqueta>
+              {nivel && !apagado ? <SelloGarantias nivel={nivel} style={estilos.sello} /> : null}
+            </View>
+            {estado === "ganador" || apagado ? (
+              <ProveedorTema nombre={cabecera.tema} ajuste={{ texto: apagado ? temas.claro.textoTerciario : color.protagonista }}>
+                {numeral}
+              </ProveedorTema>
+            ) : (
+              numeral
+            )}
+            <View>
+              <Texto nivel="h2" style={estilos.rifa}>
+                {rifa}
+              </Texto>
+              {rifador ? (
+                <Texto nivel="compacto" tono="secundario" numberOfLines={1} style={estilos.fuerte}>
+                  {rifador}
+                </Texto>
+              ) : null}
+            </View>
+            <View style={[estilos.datos, { borderTopColor: apagado ? temas.claro.bordeControl : temas[cabecera.tema].borde }]}>
+              <Texto nivel="metadato" tono="secundario" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {`Lotería de ${loteria}`}
+              </Texto>
+              <Texto nivel="metadato" tono="secundario" numberOfLines={1}>
+                {sorteo}
+              </Texto>
+            </View>
+            {vertical ? null : (
+              <View style={estilos.persona}>
+                <Texto nivel="metadato" tono="secundario" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {titular}
+                </Texto>
+                <Texto nivel="metadato" tono="secundario">
+                  {valor}
+                </Texto>
+              </View>
+            )}
           </View>
-          <Texto nivel="rotulo">Boleto digital</Texto>
+          <Franja lado="antes" relleno={cabecera.fondo} vertical={vertical} />
         </View>
-        <Texto nivel="h2">{rifa}</Texto>
-        <View style={h ? estilos.datosH : estilos.datosV}>
-          <Dato nombre="Sorteo" valor={sorteo} horizontal={h} />
-          <Dato nombre="Valor" valor={valor} horizontal={h} />
-          <Dato nombre="Titular" valor={titular} horizontal={h} />
-          <Dato nombre="Lotería" valor={loteria} horizontal={h} />
-        </View>
-        <Texto nivel="pie" mono tono="secundario">
-          {legal}
-        </Texto>
-      </Negativo>
+      </ProveedorTema>
 
       <ProveedorTema nombre="claro">
-        <View style={[estilos.talon, h ? estilos.talonH : estilos.talonV]}>
-          <LineaPunteada
-            orientacion={h ? "vertical" : "horizontal"}
-            color={color.neutro[300]}
-            style={h ? estilos.perforacionH : estilos.perforacionV}
-          />
-          <View style={[estilos.muesca, h ? estilos.muescaH : estilos.muescaV, { backgroundColor: muesca }]} />
-          {estado !== "vigente" ? (
-            <Etiqueta tono={estado === "ganador" ? "ganador" : "neutra"} icono={estado === "ganador" ? "ganador" : undefined}>
-              {estado === "ganador" ? "Ganador" : "No ganador"}
-            </Etiqueta>
-          ) : null}
-          <Texto nivel="rotulo">Número</Texto>
-          <Texto nivel="h1" mono>
-            {numero}
-          </Texto>
-          <View style={{ width: h ? 96 : 120, height: h ? 96 : 120 }}>
-            {qr ?? <SvgXml xml={QR_MARCADOR} width="100%" height="100%" />}
+        <View style={vertical ? null : estilos.talonLado}>
+          <Franja lado="despues" relleno={color.lienzo} vertical={vertical} />
+          <View style={[estilos.talon, vertical ? estilos.talonV : estilos.talonH]}>
+            <View style={vertical ? estilos.pruebaV : estilos.pruebaH}>
+              {vertical ? (
+                <View style={estilos.columna}>
+                  {codigo ? (
+                    <View>
+                      <Texto nivel="metadato" tono="secundario">
+                        Código verificable
+                      </Texto>
+                      <Texto nivel="h3" numberOfLines={1} adjustsFontSizeToFit style={estilos.codigo}>
+                        {codigo}
+                      </Texto>
+                    </View>
+                  ) : null}
+                  {alCopiar ? (
+                    <Boton variante="secundario" compacto icono="copiar" etiqueta="Copiar el código" onPress={alCopiar} style={estilos.copiar}>
+                      Copiar
+                    </Boton>
+                  ) : null}
+                </View>
+              ) : null}
+              {alAbrirQr ? (
+                <Pressable onPress={alAbrirQr} accessibilityRole="button" accessibilityLabel={`Código QR del boleto ${numero}. Toca para ampliarlo`}>
+                  {caja}
+                </Pressable>
+              ) : (
+                caja
+              )}
+              {vertical ? null : (
+                <Texto nivel="metadato" tono="secundario">
+                  Escanéalo para verificar
+                </Texto>
+              )}
+            </View>
+            {legal ? (
+              <Texto nivel="metadato" tono="secundario" centrado={!vertical}>
+                {legal}
+              </Texto>
+            ) : null}
+            {acciones ? <View style={estilos.acciones}>{acciones}</View> : null}
           </View>
-          <View style={estilos.verificacion}>
-            <Icono nombre="verificado" tamano={16} color={color.tinta} />
-            <Texto nivel="rotulo" style={{ color: color.textoVerde }}>
-              {h ? "Verificación" : "Código de verificación"}
-            </Texto>
-          </View>
-          {codigo && !h ? (
-            <Texto nivel="dato" style={{ letterSpacing: 0.84 }}>
-              {codigo}
-            </Texto>
-          ) : null}
+          <LineaPunteada orientacion={vertical ? "horizontal" : "vertical"} color="#C4CFC9" grosor={2} style={vertical ? estilos.troquelV : estilos.troquelH} />
         </View>
       </ProveedorTema>
     </View>
@@ -144,31 +251,37 @@ export function Boleto({
 
 const estilos = StyleSheet.create({
   vertical: { width: "100%", maxWidth: 358, alignSelf: "center" },
-  horizontal: { flexDirection: "row", width: 680, maxWidth: 680 },
-  sombra: {
-    shadowColor: "#000000",
-    shadowOpacity: 0.14,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-    borderTopLeftRadius: radio.m,
-    borderBottomLeftRadius: radio.m,
-    borderBottomRightRadius: radio.m,
+  horizontal: { width: 680, maxWidth: 680, flexDirection: "row" },
+  ladoH: { flex: 1, flexDirection: "row" },
+  sombra: { position: "absolute", left: 26, right: 26, bottom: 2, height: 64, borderRadius: radio.bloque, boxShadow: "0px 14px 26px 6px rgba(6,61,39,0.20)" },
+  cabecera: { gap: 14, paddingHorizontal: espacio[5], paddingTop: 18 },
+  cabeceraV: { paddingBottom: 6, borderTopLeftRadius: esquina.bloque.borderTopLeftRadius },
+  cabeceraH: { flex: 1, paddingBottom: 18, borderTopLeftRadius: esquina.bloque.borderTopLeftRadius, borderBottomLeftRadius: esquina.bloque.borderBottomLeftRadius },
+  firma: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[2] },
+  estado: { minHeight: 28, paddingHorizontal: 12, flexShrink: 0 },
+  sello: { minHeight: 28, paddingRight: 12, flexShrink: 1 },
+  numero: { marginLeft: -4, marginVertical: -4 },
+  rifa: { fontWeight: "800" },
+  fuerte: { fontWeight: "600" },
+  datos: { flexDirection: "row", justifyContent: "space-between", gap: espacio[3], paddingTop: espacio[3], borderTopWidth: 1 },
+  persona: { flexDirection: "row", justifyContent: "space-between", gap: espacio[3], marginTop: -8 },
+  talonLado: { width: 220, flexDirection: "row" },
+  talon: { gap: espacio[4], backgroundColor: color.lienzo },
+  talonV: {
+    paddingTop: 12,
+    paddingHorizontal: espacio[5],
+    paddingBottom: espacio[5],
+    borderBottomLeftRadius: esquina.bloque.borderBottomLeftRadius,
+    borderBottomRightRadius: esquina.bloque.borderBottomRightRadius,
   },
-  cuerpo: { gap: espacio[5], padding: espacio[5] },
-  cuerpoV: { borderTopLeftRadius: radio.m },
-  cuerpoH: { flex: 1, borderTopLeftRadius: radio.m, borderBottomLeftRadius: radio.m },
-  cabeza: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[3] },
-  datosV: { flexDirection: "row", flexWrap: "wrap", rowGap: espacio[3], columnGap: espacio[4] },
-  datosH: { flexDirection: "row", flexWrap: "wrap", rowGap: espacio[3], columnGap: espacio[6], width: 300 },
-  dato: { minWidth: "44%", flexGrow: 1 },
-  talon: { alignItems: "center", gap: espacio[3], padding: espacio[5], backgroundColor: color.papel },
-  talonV: { borderBottomLeftRadius: radio.m, borderBottomRightRadius: radio.m },
-  talonH: { width: 196, justifyContent: "center", borderBottomRightRadius: radio.m },
-  perforacionV: { position: "absolute", top: 0, left: 0, right: 0 },
-  perforacionH: { position: "absolute", top: 0, bottom: 0, left: 0 },
-  muesca: { position: "absolute", width: MUESCA, height: MUESCA, borderRadius: MUESCA / 2 },
-  muescaV: { top: -17, left: "50%", marginLeft: -MUESCA / 2 },
-  muescaH: { left: -17, top: "50%", marginTop: -MUESCA / 2 },
-  verificacion: { flexDirection: "row", alignItems: "center", gap: 6 },
+  talonH: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: espacio[4], paddingRight: espacio[4], paddingLeft: 6, borderBottomRightRadius: esquina.bloque.borderBottomRightRadius },
+  pruebaV: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[4] },
+  pruebaH: { alignItems: "center", gap: espacio[2] },
+  columna: { flex: 1, minWidth: 0, gap: espacio[3] },
+  codigo: { fontSize: 19, lineHeight: 26, letterSpacing: -0.57 },
+  copiar: { alignSelf: "flex-start" },
+  qr: { width: 120, height: 120, padding: 12, borderRadius: 18, backgroundColor: color.lienzo, boxShadow: "0px 0px 0px 1px rgba(6,61,39,0.09)" },
+  acciones: { flexDirection: "row", flexWrap: "wrap", gap: espacio[2] },
+  troquelV: { position: "absolute", top: -1, left: MUESCA * 2, right: MUESCA * 2 },
+  troquelH: { position: "absolute", left: -1, top: MUESCA * 2, bottom: MUESCA * 2 },
 });

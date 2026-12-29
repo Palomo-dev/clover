@@ -1,13 +1,13 @@
 /**
- * TA3 · Cola de sellado (componentes de servidor sin estado). Marcado de
- * diseno/sorteo/p/TA3a.html y TA3b.html. Una sola ancla (decisión del usuario):
- * Bitcoin con OpenTimestamps; la columna «Ancla rápida» del diseño no se muestra.
+ * TA3 · Cola de sellado (componentes de servidor sin estado). Una sola ancla (decisión del
+ * usuario): Bitcoin con OpenTimestamps.
  */
-import Link from "next/link";
-import { TEXTO_ANCLA, type AnclaSello, type ColaSellado, type FilaLote, type PestanaSellado } from "@/datos/tipos/dinero";
-import { EnlaceFila, urlCon, type Parametros } from "@/locales/cola";
+import type { ColaSellado, FilaLote, PestanaSellado } from "@/datos/tipos/dinero";
+import { urlCon, type Parametros } from "@/locales/cola";
+import { ColaSinFilas } from "@/locales/estados";
 import { hora, numero } from "@/locales/formato";
 import { Icono } from "@/locales/Icono";
+import { Cola, Fila, Herramientas } from "@/locales/marco";
 
 export const RUTA_SELLADO = "/sellado";
 
@@ -17,195 +17,80 @@ export const PESTANAS_SELLADO: { codigo: PestanaSellado; texto: string }[] = [
   { codigo: "sellados", texto: "Sellados" },
 ];
 
+const VACIA: Record<PestanaSellado, string> = { lotes: "No hay lotes por sellar.", falla: "No hay lotes con falla.", sellados: "No hay lotes sellados." };
+
 export function leerPestanaSellado(v: string | undefined): PestanaSellado {
   return PESTANAS_SELLADO.some((p) => p.codigo === v) ? (v as PestanaSellado) : "lotes";
 }
 
-/** «00:55–01:00». */
-export const franja = (l: Pick<FilaLote, "desde" | "hasta">, separador = "–") => `${hora(l.desde)}${separador}${hora(l.hasta)}`;
+/** «09:45 a 09:50». */
+export const franja = (l: Pick<FilaLote, "desde" | "hasta">) => `${hora(l.desde)} a ${hora(l.hasta)}`;
 
-/** Línea de resumen bajo el título: «Hoy 3.412 sellados · 1.290 en camino · 4 con falla», o la de la pestaña «Con falla». */
-export function textoResumen(cola: ColaSellado, pestana: PestanaSellado): string {
-  if (pestana === "falla") {
-    const lotes = cola.filas.total;
-    const boletos = cola.filas.elementos.reduce((t, f) => t + f.boletos, 0);
-    return `${numero(lotes)} ${lotes === 1 ? "lote" : "lotes"} con falla · ${numero(boletos)} ${boletos === 1 ? "boleto" : "boletos"}`;
-  }
+/** «412 boletos», «1 boleto». */
+export const boletosDe = (n: number) => `${numero(n)} ${n === 1 ? "boleto" : "boletos"}`;
+
+/** Línea bajo el título: «Hoy: 3.412 boletos sellados · 1.290 en camino · 4 con falla». */
+export function textoResumen(cola: ColaSellado): string {
   const r = cola.resumen;
-  return `Hoy ${numero(r.hoySellados)} sellados · ${numero(r.enCamino)} en camino · ${numero(r.conFalla)} con falla`;
+  return `Hoy: ${numero(r.hoySellados)} boletos sellados · ${numero(r.enCamino)} en camino · ${numero(r.conFalla)} con falla`;
 }
 
-export function CabeceraSellado({ resumen }: { resumen: string }) {
+/** «1 lote con falla», en negro junto al título. Sin fallas no sale. */
+export function MarcaFalla({ n }: { n: number }) {
+  if (n <= 0) return null;
   return (
-    <div className="cl-panel-cabecera">
-      <div className="cl-pila px-ta3-titulo">
-        <span className="cl-rotulo">Cola</span>
-        <h1 className="cl-h2">Sellado de boletos</h1>
-        <span className="cl-dato cl-texto-2">{resumen}</span>
-      </div>
-    </div>
+    <span className="cl-etiqueta cl-etiqueta--activa">
+      <Icono nombre="alerta" tam={16} />
+      {numero(n)} {n === 1 ? "lote" : "lotes"} con falla
+    </span>
   );
 }
 
-export function PestanasSellado({ actual, conteos }: { actual: PestanaSellado; conteos: Record<PestanaSellado, number | null> }) {
-  return (
-    <nav className="cl-pestanas px-pestanas px-ta3-pestanas" aria-label="Lotes de sellado">
-      {PESTANAS_SELLADO.map((p) => {
-        const n = conteos[p.codigo];
-        return (
-          <Link key={p.codigo} href={p.codigo === "lotes" ? RUTA_SELLADO : `${RUTA_SELLADO}?pestana=${p.codigo}`} aria-current={p.codigo === actual ? "page" : undefined}>
-            {p.texto}
-            {n !== null && n > 0 && <span className="cl-mono">{numero(n)}</span>}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-/** Estado del lote como en el diseño (`s-estado`): verde solo en «Sellado». */
-export function EstadoLote({ l }: { l: FilaLote }) {
+/** Lo que dice cada fila a la derecha: el estado y su dato. */
+export function estadoDeFila(l: FilaLote): { dato: string; detalle?: string } {
+  const con = (dato: string, detalle?: string) => {
+    const texto = [detalle, l.enRevision ? "En revisión" : undefined].filter(Boolean).join(" · ");
+    return { dato, ...(texto ? { detalle: texto } : {}) };
+  };
   switch (l.estado) {
     case "sellado":
-      return (
-        <span className="px-ta3-estado px-ta3-estado--ok">
-          <Icono nombre="check" tam={16} />
-          Sellado
-        </span>
-      );
+      return con("Sellado", l.bloque !== undefined ? `Bloque ${numero(l.bloque)}` : undefined);
     case "falla":
-      return (
-        <span className="px-ta3-estado px-ta3-estado--fallo">
-          <Icono nombre="cerrar" tam={16} />
-          Falla · intento {l.intentos}/{l.maxIntentos}
-          {l.enRevision ? " · en revisión" : ""}
-        </span>
-      );
+      return con("Falla", `Intento ${l.intentos} de ${l.maxIntentos}`);
     case "esperando_bloque":
-      return <span className="px-ta3-estado">Esperando bloque{l.enRevision ? " · en revisión" : ""}</span>;
+      return con("Esperando", "Bitcoin");
     case "en_cola":
-      return <span className="px-ta3-estado">En cola{l.enRevision ? " · en revisión" : ""}</span>;
+      return con("En cola");
   }
 }
 
-function CeldaLote({ l, href }: { l: FilaLote; href: string }) {
+export function ListaLotes({ cola, pestana, elegido, p }: { cola: ColaSellado; pestana: PestanaSellado; elegido?: string; p: Parametros }) {
   return (
-    <td>
-      <EnlaceFila href={href}>
-        <span className="cl-tabla__principal cl-mono">{l.id}</span>
-        <span className="cl-tabla__sub">{franja(l)}</span>
-      </EnlaceFila>
-    </td>
-  );
-}
-
-function celdaAncla(l: FilaLote) {
-  if (l.estado === "sellado" && l.bloque !== undefined) return <td className="cl-mono">{numero(l.bloque)}</td>;
-  if (l.estado === "esperando_bloque") return <td className="cl-texto-2">pendiente</td>;
-  return <td className="cl-texto-2">—</td>;
-}
-
-export function TablaLotes({
-  filas,
-  pestana,
-  ancla,
-  elegido,
-  href,
-}: {
-  filas: FilaLote[];
-  pestana: PestanaSellado;
-  ancla: AnclaSello;
-  elegido?: string;
-  href: (id: string) => string;
-}) {
-  const falla = pestana === "falla";
-  return (
-    <div className="cl-tabla-envoltura">
-      <table className="cl-tabla px-ta3-tabla">
-        <caption className="cl-oculto">{falla ? "Lotes con falla" : pestana === "sellados" ? "Lotes sellados" : "Lotes de sellado"}</caption>
-        <thead>
-          {falla ? (
-            <tr>
-              <th scope="col">Lote</th>
-              <th scope="col" className="cl-tabla__num">
-                Boletos
-              </th>
-              <th scope="col">Error</th>
-              <th scope="col" className="cl-tabla__num">
-                Intentos
-              </th>
-              <th scope="col">Próximo</th>
-            </tr>
-          ) : (
-            <tr>
-              <th scope="col">Lote</th>
-              <th scope="col" className="cl-tabla__num">
-                Boletos
-              </th>
-              <th scope="col">{TEXTO_ANCLA[ancla]}</th>
-              <th scope="col">Estado</th>
-            </tr>
-          )}
-        </thead>
-        <tbody>
-          {filas.map((l) => (
-            <tr key={l.id} aria-selected={l.id === elegido}>
-              <CeldaLote l={l} href={href(l.id)} />
-              <td className="cl-tabla__num">{numero(l.boletos)}</td>
-              {falla ? (
-                <>
-                  <td>{l.error ?? "—"}</td>
-                  <td className="cl-tabla__num">
-                    {l.intentos} de {l.maxIntentos}
-                  </td>
-                  <td className="cl-mono">{l.proximo ? hora(l.proximo) : "—"}</td>
-                </>
-              ) : (
-                <>
-                  {celdaAncla(l)}
-                  <td>
-                    <EstadoLote l={l} />
-                  </td>
-                </>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** Paginación «1 a 8 de 38» con flechas «Anterior» y «Siguiente». */
-export function PaginacionSellado({ total, pagina, porPagina, p }: { total: number; pagina: number; porPagina: number; p: Parametros }) {
-  const paginas = Math.max(1, Math.ceil(total / porPagina));
-  if (paginas <= 1) return null;
-  const desde = (pagina - 1) * porPagina + 1;
-  const hasta = Math.min(total, pagina * porPagina);
-  const ir = (n: number) => urlCon(RUTA_SELLADO, p, { pagina: n === 1 ? undefined : n, id: undefined, accion: undefined });
-  return (
-    <div className="cl-paginacion">
-      <span>{`${numero(desde)} a ${numero(hasta)} de ${numero(total)}`}</span>
-      <nav className="cl-fila" aria-label="Páginas">
-        {pagina > 1 ? (
-          <Link className="cl-btn-icono" href={ir(pagina - 1)} aria-label="Anterior" scroll={false}>
-            <Icono nombre="atras" />
-          </Link>
-        ) : (
-          <button type="button" className="cl-btn-icono" aria-label="Anterior" disabled>
-            <Icono nombre="atras" />
-          </button>
-        )}
-        {pagina < paginas ? (
-          <Link className="cl-btn-icono" href={ir(pagina + 1)} aria-label="Siguiente" scroll={false}>
-            <Icono nombre="adelante" />
-          </Link>
-        ) : (
-          <button type="button" className="cl-btn-icono" aria-label="Siguiente" disabled>
-            <Icono nombre="adelante" />
-          </button>
-        )}
-      </nav>
-    </div>
+    <Cola
+      etiqueta="Cola de lotes"
+      ruta={RUTA_SELLADO}
+      parametros={p}
+      rotulos={["Lote", "Estado"]}
+      total={cola.filas.total}
+      pagina={cola.filas.pagina}
+      porPagina={cola.filas.porPagina}
+      herramientas={<Herramientas ruta={RUTA_SELLADO} parametros={p} buscar="Lote, rifa o boleto" etiquetaBuscar="Buscar por lote, rifa o boleto" />}
+      vacia={<ColaSinFilas ruta={RUTA_SELLADO} parametros={p} ninguno="Ningún lote" titulo={VACIA[pestana]} />}
+    >
+      {cola.filas.elementos.map((l) => {
+        const e = estadoDeFila(l);
+        return (
+          <Fila
+            key={l.id}
+            href={urlCon(RUTA_SELLADO, p, { id: l.id, accion: undefined })}
+            elegida={l.id === elegido}
+            titulo={l.id}
+            detalle={`${franja(l)} · ${boletosDe(l.boletos)}`}
+            dato={e.dato}
+            {...(e.detalle ? { datoDetalle: e.detalle } : {})}
+          />
+        );
+      })}
+    </Cola>
   );
 }

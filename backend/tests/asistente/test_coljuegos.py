@@ -198,7 +198,7 @@ def test_a03_el_plazo_de_la_reserva_es_el_del_parametro_no_uno_propio(cliente, d
     rifa, _, token = _escenario(db)
     _param(db, "reserva_minutos", 7)
     m = _proponer(cliente, token, rifa)
-    assert "7:00 minutos" in bloques(m, "resumen_compra")[0]["pregunta"]
+    assert "7 minutos" in bloques(m, "resumen_compra")[0]["pregunta"]
     c = confirmar(cliente, token, _accion(m)).json()
     assert 6 * 60 < c["reserva"]["segundos_restantes"] <= 7 * 60
     db.expire_all()

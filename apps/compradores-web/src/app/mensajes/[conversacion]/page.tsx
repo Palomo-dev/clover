@@ -4,13 +4,14 @@
  * C25 Conversación, C26 Grupo y C28 Canal de la rifa (`/mensajes/[conversacion]`).
  * `/mensajes/nueva?rifador=<id>` o `?comprador=<id>` abre una conversación nueva (C25, «Escribirle»).
  */
+import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import type { Conversacion } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
-import { ErrorCarga } from '@/locales';
+import { Icono } from '@/locales';
 import { Canal } from '@/locales/f3/canal';
 import { ChatGrupo } from '@/locales/f3/grupo';
-import { ChatUnoAUno, EsqueletoHilo } from '@/locales/f3/uno-a-uno';
+import { ChatUnoAUno, ErrorHilo, EsqueletoHilo } from '@/locales/f3/uno-a-uno';
 
 export default function PaginaConversacion() {
   const { conversacion } = useParams<{ conversacion: string }>();
@@ -47,30 +48,27 @@ export default function PaginaConversacion() {
         fecha: new Date().toISOString(),
         noLeidos: 0,
         contraparteId: perfil.id,
+        // El primer mensaje a quien no la sigue llega como solicitud.
+        ...(perfil.meSigue ? {} : { solicitud: 'enviada' as const }),
       };
     },
     [id, rifadorNuevo, compradorNuevo],
   );
 
-  if (c.estado === 'cargando') {
+  if (c.estado !== 'listo') {
     return (
-      <section className="cw-conversacion" aria-label="Conversación">
-        <div className="cw-conversacion__cabeza" />
-        <EsqueletoHilo />
-      </section>
-    );
-  }
-  if (c.estado === 'error') {
-    return (
-      <section className="cw-conversacion" aria-label="Conversación">
-        <div className="cw-vacio-centro">
-          <ErrorCarga titulo="No pudimos cargar la conversación." alReintentar={c.recargar} />
+      <section className="cw-m-chat" aria-label="Conversación">
+        <div className="cw-m-cabeza">
+          <Link className="cl-btn-icono cw-solo-celular" href="/mensajes" aria-label="Volver a Mensajes">
+            <Icono nombre="atras" />
+          </Link>
         </div>
+        {c.estado === 'error' ? <ErrorHilo titulo="No cargó la conversación" alReintentar={c.recargar} /> : <EsqueletoHilo />}
       </section>
     );
   }
   const conv = c.datos;
   if (conv.tipo === 'grupo') return <ChatGrupo key={conv.id} conv={conv} />;
   if (conv.tipo === 'canal') return <Canal key={conv.id} conv={conv} />;
-  return <ChatUnoAUno key={conv.id} conv={conv} nueva={nueva} />;
+  return <ChatUnoAUno key={conv.id} conv={conv} />;
 }

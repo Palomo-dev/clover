@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { ConMono, EtiquetaRiesgo, PieCola, Vence } from "./piezas";
+import { Paginacion } from "@/locales/marco";
+import { ConMono, EtiquetaRiesgo } from "./piezas";
 import { DialogoRechazarPerfil } from "./perfiles";
 import { DialogoDevolver } from "./revision";
-import { AvisoVentasSuspendidas, NumerosRifa } from "./coljuegos";
+import { MOTIVOS_DEVOLVER_RIFA } from "@/datos/tipos/operacion";
+import { AvisoVentasSuspendidas } from "./coljuegos";
+import { corta, larga, NumerosRifa } from "./sorteos";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 
@@ -30,25 +33,21 @@ describe("piezas de Operación", () => {
     expect(mono).toEqual(["20:00", "RF-00163", "$ 1.260.000"]);
   });
 
-  it("«Vence» dice «hoy» con la hora, o la fecha si es otro día", () => {
-    render(<Vence vence="2026-12-04T14:12:00-05:00" ahora={AHORA} />);
-    expect(screen.getByText("hoy")).toBeTruthy();
-    expect(screen.getByText("14:12")).toBeTruthy();
-    cleanup();
-    render(<Vence vence="2026-12-05T07:15:00-05:00" ahora={AHORA} />);
-    expect(screen.getByText("05/12/2026")).toBeTruthy();
+  it("los plazos dicen «hoy» con la hora, o la fecha si es otro día", () => {
+    expect(corta("2026-12-04T14:12:00-05:00", AHORA)).toBe("hoy 14:12");
+    expect(corta("2026-12-05T07:15:00-05:00", AHORA)).toBe("05/12 07:15");
+    expect(larga("2026-12-05T07:15:00-05:00", AHORA)).toBe("05/12/2026 07:15");
   });
 
-  it("el riesgo alto no depende solo del color: lleva texto e ícono", () => {
-    const { container } = render(<EtiquetaRiesgo riesgo="alto" largo />);
+  it("el riesgo se dice con texto, no solo con color", () => {
+    render(<EtiquetaRiesgo riesgo="alto" largo />);
     expect(screen.getByText("Riesgo alto")).toBeTruthy();
-    expect(container.querySelector("svg")).toBeTruthy();
   });
 
   it("el pie de la cola dice cuántos se muestran", () => {
-    render(<PieCola mostrados={8} total={23} pagina={1} porPagina={8} ruta="/perfiles" parametros={{}} />);
-    expect(screen.getByText("Mostrando 8 de 23")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Siguiente" })).toBeTruthy();
+    render(<Paginacion total={23} pagina={1} porPagina={8} ruta="/perfiles" parametros={{}} />);
+    expect(screen.getByText("1 a 8 de 23")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /siguiente/i })).toBeTruthy();
   });
 });
 
@@ -80,6 +79,7 @@ describe("A4 · devolver una rifa", () => {
         id="RF-00170"
         rifador="Sergio Patiño"
         texto="La rifa pasa a Devuelta."
+        motivos={MOTIVOS_DEVOLVER_RIFA}
         delChequeo={["premio_menor_40", "factura_no_rifador"]}
         redaccion="Hola, Sergio. Faltan dos cambios."
       />,
@@ -90,7 +90,7 @@ describe("A4 · devolver una rifa", () => {
     expect(mensaje.value).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Usar la redacción del asistente" }));
     expect(mensaje.value).toBe("Hola, Sergio. Faltan dos cambios.");
-    expect(screen.getByText("Texto propuesto por el asistente: revísalo antes de enviar")).toBeTruthy();
+    expect(screen.getByText("Texto propuesto por el asistente: revísalo antes de enviarlo.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Ver los otros/ }));
     expect(screen.getAllByRole("checkbox")).toHaveLength(10);
   });

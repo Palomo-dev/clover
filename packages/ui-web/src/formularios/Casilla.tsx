@@ -6,14 +6,14 @@ import { Icono } from "../base/Icono";
 export interface CasillaProps extends Omit<ComponentPropsWithRef<"input">, "type" | "checked" | "disabled" | "children"> {
   marcada: boolean;
   alCambiar: (marcada: boolean) => void;
-  /** Qué pasa si no se marca y cómo arreglarlo (rojo funcional, solo formularios). */
+  /** Qué pasa si no se marca y cómo arreglarlo (en Alerta, con ícono). */
   error?: string;
   deshabilitado?: boolean;
   /** Texto de la casilla. */
   children: ReactNode;
 }
 
-/** Casilla de verificación de 24 px con esquina ganadora (cl-casilla). Toda la fila es tocable (48 px). */
+/** Casilla de verificación de 24 px (cl-casilla): marcada, negra con chulo blanco. Toda la fila es tocable (48 px). */
 export function Casilla({ marcada, alCambiar, error, deshabilitado, className, onChange, children, ...resto }: CasillaProps) {
   const idError = `${useId()}error`;
   return (

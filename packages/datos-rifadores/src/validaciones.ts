@@ -72,7 +72,7 @@ export function validarValorPremio(valor: Pesos): MensajeError {
   return Number.isInteger(valor) && valor > 0 ? null : 'Escribe el valor del premio en pesos.';
 }
 
-/** Regla del 40 %: el mensaje de `COMUN.md`. */
+/** Regla del premio mínimo: el mensaje de `COMUN.md`. */
 export function validarPremioMinimo(boletos: CantidadBoletos, precio: Pesos, valorPremio: Pesos, reglas: ReglasRifa): MensajeError {
   const r = simular({ boletos, precio, valorPremio, porcentajes: reglas.porcentajes });
   if (r.cumplePremioMinimo) return null;
@@ -148,6 +148,8 @@ export function ocultarContactos(texto: string): TextoFiltrado {
 export const LIMITES_ARCHIVO: Record<PropositoArchivo, { tipos: readonly string[]; mb: number }> = {
   foto_premio: { tipos: ['JPG', 'PNG', 'WEBP'], mb: 10 },
   foto_perfil: { tipos: ['JPG', 'PNG', 'WEBP'], mb: 10 },
+  foto_regalo: { tipos: ['JPG', 'PNG', 'WEBP'], mb: 10 },
+  prueba_regalo: { tipos: ['JPG', 'PNG', 'PDF', 'MP4', 'MOV'], mb: 100 },
   foto_entrega: { tipos: ['JPG', 'PNG', 'WEBP'], mb: 10 },
   video_premio: { tipos: ['MOV', 'MP4'], mb: 100 },
   evidencia: { tipos: ['PDF'], mb: 10 },
@@ -157,6 +159,12 @@ export const LIMITES_ARCHIVO: Record<PropositoArchivo, { tipos: readonly string[
   acta_entrega: { tipos: ['PDF'], mb: 10 },
   declaracion_jurada: { tipos: ['PDF'], mb: 10 },
   identidad: { tipos: ['JPG', 'PNG'], mb: 10 },
+  evidencia_foto: { tipos: ['JPG', 'PNG', 'PDF'], mb: 10 },
+  video_contenido: { tipos: ['MOV', 'MP4'], mb: 200 },
+  portada_video: { tipos: ['JPG', 'PNG', 'WEBP'], mb: 10 },
+  adjunto_mensaje: { tipos: ['JPG', 'PNG', 'WEBP'], mb: 10 },
+  foto_grupo: { tipos: ['JPG', 'PNG', 'WEBP'], mb: 10 },
+  adjunto_reclamo: { tipos: ['JPG', 'PNG', 'PDF'], mb: 10 },
 };
 
 /** «Solo PDF, hasta 10 MB.» / «JPG, PNG o WEBP, hasta 10 MB.»: lo que se dice antes de subir. */

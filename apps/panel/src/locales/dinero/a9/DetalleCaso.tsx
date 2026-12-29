@@ -1,313 +1,245 @@
 /**
- * A9 · detalle de un caso (cl-detalle): soporte, alerta de fraude o bloqueo en
- * un chat. Marcado de diseno/panel/fuente/A09.html, A09-1-alerta.html y
- * A09-2-bloqueo.html. Lo que la persona no puede hacer no se muestra.
+ * A9 · detalle de un caso: soporte, alerta de fraude o bloqueo en un chat. Una sola tarjeta:
+ * qué pasó, lo que encontramos, la sugerencia, qué hacemos, la persona, el historial y la
+ * barra de decisión; y sus diálogos. Lo que la persona no puede hacer no se muestra.
  */
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { Avatar, Datos, Detalle, ListaReglas, SeccionDetalle } from "@clover/ui-web";
 import type { ClavePersona, Persona, Sesion } from "@/datos/tipos/comun";
 import {
-  ETIQUETA_CASO, MOTIVOS_DINERO, textoMotivo,
-  type DatoEtiquetado, type DetalleCaso as TDetalle, type DetalleCasoAlerta, type DetalleCasoBloqueo, type DetalleCasoSoporte, type MensajeChat,
+  MOTIVOS_DINERO, textoMotivo,
+  type CuentaAlerta, type DatoEtiquetado, type DetalleCaso as TDetalle, type DetalleCasoAlerta, type DetalleCasoBloqueo, type DetalleCasoSoporte,
+  type ParticipanteCaso,
 } from "@/datos/tipos/dinero";
+import { escribirEnCaso } from "@/acciones/servidor";
+import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
 import { decidirAlerta, escalarCaso, levantarBloqueoCuenta, reasignarCaso, resolverBloqueoChat, resolverCaso } from "@/acciones/dinero";
+import { Historial, Sugerencia } from "@/locales/bloques";
+import { Rotulo } from "@/locales/CampoMotivo";
+import { ConMono } from "@/locales/ConMono";
 import { urlCon, type Parametros } from "@/locales/cola";
-import { fecha, fechaHora, hora } from "@/locales/formato";
-import { Icono, type NombreIcono } from "@/locales/Icono";
+import { Dialogo, PieDialogo } from "@/locales/Dialogo";
+import { fechaHora } from "@/locales/formato";
+import { Icono } from "@/locales/Icono";
+import { BarraDecision, BotonEnlace, EnlaceTexto } from "@/locales/marco";
+import { conArroba, Conversacion, DatoBloqueado, inicialesDe, MensajeDe, plazo, type MensajeEnBurbuja } from "@/locales/moderacion/conversacion";
+import { EnlaceAccion } from "@/locales/moderacion/EnlaceAccion";
+import { Etiq, EtiquetaRiesgo } from "@/locales/operacion/piezas";
 import { PERMISOS_POR_ROL, tienePermiso } from "@/reglas/permisos";
 import { DialogoDinero } from "../DialogoDinero";
-import { nombrePersona } from "../piezas";
-import { ConMono, ETIQUETA_RIESGO, EtiquetaG2, fechaDia, HistorialG2, Seccion, SugerenciaG2 } from "../a8/piezas";
-import { DatosJugador, IngresoBloqueado } from "../a8/coljuegos";
+import { conNombres, conPunto, dia, nombrePersona } from "../piezas";
+import { DatosJugador, documentoCorto, textoCanal, viveEn } from "../a8/coljuegos";
 import { DecisionAlerta } from "./DecisionAlerta";
 import { DecisionBloqueo } from "./DecisionBloqueo";
+import { DialogoReasignar } from "./DialogoReasignar";
+import { leerHallazgos } from "./hallazgos";
 import { ResolucionSoporte } from "./ResolucionSoporte";
+import { nombreDe, ORIGEN, RUTA } from "./util";
 
-const RUTA = "/reclamos";
+type ConHref = (accion: string, extra?: Record<string, string>) => string;
 
-const ORIGEN: Record<TDetalle["origen"], string> = {
-  usuario: "usuario",
-  asistente: "asistente",
-  regla: "regla automática",
-  persona: "persona del equipo",
-  sistema: "sistema",
-};
+// ───────────────────────────── Cabeza ─────────────────────────────
 
-/** «Partida abierta…» → «partida abierta…» detrás de «Conciliación:»; los ids y nombres propios no se tocan. */
-function enMinuscula(texto: string): string {
-  return /^[A-ZÁÉÍÓÚÑ][a-záéíóúñ ]/.test(texto) && !/^[A-Z]{2}-/.test(texto) ? texto.charAt(0).toLowerCase() + texto.slice(1) : texto;
-}
-
-function Hallazgos({ datos }: { datos: DatoEtiquetado[] }) {
-  const tabla = datos.filter((d) => !d.enlace);
-  const citas = datos.filter((d) => d.enlace);
+function Etiquetas({ d, yo }: { d: TDetalle; yo: ClavePersona }) {
+  if (d.estado === "cerrado") return <Etiq texto="Cerrado" tono="base" icono="check" />;
+  const estado =
+    d.estado === "esperando_finanzas" ? (
+      <Etiq texto="Esperando a Finanzas" icono="reloj" />
+    ) : d.estado === "escalado_cumplimiento" ? (
+      <Etiq texto={d.tipo === "alerta" ? "Escalada a Cumplimiento" : "Escalado a Cumplimiento"} icono="reloj" />
+    ) : (
+      <Etiq texto={d.tipo === "soporte" ? "Abierto" : "Por decidir"} tono="activa" />
+    );
   return (
-    <Seccion titulo="Lo que encontramos">
-      {tabla.length > 0 && (
-        <dl className="cl-datos">
-          {tabla.map((d) => (
-            <div key={d.etiqueta}>
-              <dt>{d.etiqueta}</dt>
-              <dd>
-                <ConMono texto={d.valor} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {citas.map((d) => (
-        <p key={d.etiqueta} className="px-g2-cita">
-          {d.etiqueta}: <ConMono texto={enMinuscula(d.valor)} />.{" "}
-          {d.enlace && (
-            <a className="px-g2-enlace" href={d.enlace.ruta}>
-              {d.enlace.texto}
-            </a>
-          )}
-        </p>
-      ))}
-    </Seccion>
+    <>
+      {estado}
+      {d.tipo === "soporte" && d.responsable === yo && <Etiq texto="Tuyo" />}
+      {d.riesgo && <EtiquetaRiesgo riesgo={d.riesgo} largo />}
+      {d.tipo === "alerta" && <Etiq texto={ORIGEN[d.origen]} tono="base" />}
+    </>
   );
 }
 
-function iconoRelacionado(etiqueta: string): NombreIcono {
-  if (etiqueta.startsWith("CS-")) return "alerta";
-  if (etiqueta.startsWith("RF-")) return "entregas";
-  if (etiqueta.startsWith("MV-")) return "finanzas";
-  return "info";
+function referencia(d: TDetalle): string {
+  const rifa = d.rifa ? [d.rifa.nombre, d.rifa.id] : [];
+  if (d.tipo === "alerta") {
+    // Cerrada, ya no lleva la etiqueta de quién la marcó.
+    const origen = ORIGEN[d.origen];
+    return [d.id, ...rifa, ...(d.estado === "cerrado" ? [origen.charAt(0).toLowerCase() + origen.slice(1)] : []), fechaHora(d.recibido)].join(" · ");
+  }
+  return [d.id, ...rifa].join(" · ");
+}
+
+// ───────────────────────────── Secciones ─────────────────────────────
+
+function Hallazgos({ d }: { d: DetalleCasoSoporte }) {
+  const { reglas, datos, enlace } = leerHallazgos(d);
+  if (reglas.length === 0 && datos.length === 0) return null;
+  return (
+    <SeccionDetalle titulo="Lo que encontramos" {...(enlace ? { accion: <EnlaceTexto href={enlace.ruta}>{enlace.texto}</EnlaceTexto> } : {})}>
+      {reglas.length > 0 && <ListaReglas reglas={reglas} />}
+      {datos.length > 0 && <Datos columnas={datos.length === 1 ? 1 : 2} filas={datos.map((x) => ({ etiqueta: x.etiqueta, valor: <ConMono texto={x.valor} /> }))} />}
+    </SeccionDetalle>
+  );
 }
 
 function Relacionados({ datos }: { datos: DatoEtiquetado[] }) {
   if (datos.length === 0) return null;
   return (
-    <Seccion titulo="Relacionado">
-      <ul className="px-g2-comprobantes">
-        {datos.map((d) => (
-          <li key={d.etiqueta}>
-            <Icono nombre={iconoRelacionado(d.etiqueta)} />
+    <SeccionDetalle titulo="Relacionado">
+      <ul className="pn-relacionados">
+        {datos.map((x) => (
+          <li key={x.etiqueta}>
             <span>
-              <ConMono texto={d.valor} />
-              <small>{d.etiqueta}</small>
+              <b>{x.valor}</b> · {x.etiqueta}
             </span>
-            {d.enlace ? (
-              <a className="px-g2-enlace" href={d.enlace.ruta} aria-label={`${d.enlace.texto}: ${d.valor}`}>
-                {d.enlace.texto}
-              </a>
-            ) : (
-              <span />
+            {x.enlace && (
+              <BotonEnlace compacto href={x.enlace.ruta} aria-label={`${x.enlace.texto}: ${x.valor}`}>
+                {x.enlace.texto}
+              </BotonEnlace>
             )}
           </li>
         ))}
       </ul>
-    </Seccion>
+    </SeccionDetalle>
   );
 }
 
-function Cuentas({ d, hrefLevantar }: { d: DetalleCasoAlerta; hrefLevantar?: (usuario: string) => string }) {
+const contracargos = (c: CuentaAlerta) =>
+  c.boletos === 0 && c.contracargos === 0 ? "Ninguno" : `${c.contracargos} de ${c.boletos} ${c.boletos === 1 ? "boleto" : "boletos"}`;
+
+function Cuentas({ d, con, puedeLevantar }: { d: DetalleCasoAlerta; con: ConHref; puedeLevantar: boolean }) {
+  const registro = new Set(d.participantes.filter((p) => p.datos).map((p) => p.usuario.id));
   return (
-    <Seccion titulo="Cuentas">
-      <div className="px-comparar">
+    <SeccionDetalle titulo={d.cuentas.length === 1 ? "Cuenta" : "Cuentas"}>
+      <div className="pn-lado-a-lado">
         {d.cuentas.map((c) => (
-          <div key={c.usuario.id} className="px-g2-lado px-g2-lado--pila">
-            <span className="cl-cuerpo-fuerte">
-              {c.usuario.alias}
-              {c.bloqueada && (
-                <>
-                  {" "}
-                  <span className="cl-etiqueta cl-etiqueta--neutra">Bloqueada</span>
-                </>
-              )}
-            </span>
-            <dl>
+          <div key={c.usuario.id}>
+            <div className="pn-quien">
+              <Avatar nombre={c.usuario.alias} decorativo {...(inicialesDe(c.usuario.alias) ? { iniciales: inicialesDe(c.usuario.alias) as string } : {})} />
               <div>
-                <dt>Documento</dt>
-                <dd>{c.documento}</dd>
+                <b>{conArroba(c.usuario.alias)}</b>
               </div>
-              <div>
-                <dt>Creada</dt>
-                <dd>{fechaDia(c.creada)}</dd>
-              </div>
-              <div>
-                <dt>Identidad verificada</dt>
-                <dd>{c.identidadVerificada ? fechaDia(c.identidadVerificada) : "Sin verificar"}</dd>
-              </div>
-              <div>
-                <dt>Boletos · contracargos</dt>
-                <dd>
-                  {c.boletos} · {c.contracargos}
-                </dd>
-              </div>
-            </dl>
-            {c.bloqueada && hrefLevantar && (
-              <Link className="px-g2-enlace" href={hrefLevantar(c.usuario.id)} scroll={false}>
-                Levantar bloqueo
-              </Link>
+              {c.bloqueada && <Etiq texto="Bloqueada" tono="activa" />}
+            </div>
+            <Datos
+              columnas={d.cuentas.length === 1 ? 4 : 2}
+              filas={[
+                { etiqueta: "Documento", valor: c.documento },
+                { etiqueta: "Creada", valor: dia(c.creada) },
+                { etiqueta: "Identidad", valor: c.identidadVerificada ? "Verificada" : "Sin verificar", ...(c.identidadVerificada ? { nota: `El ${dia(c.identidadVerificada)}` } : {}) },
+                { etiqueta: "Contracargos", valor: contracargos(c) },
+              ]}
+            />
+            {((c.bloqueada && puedeLevantar) || registro.has(c.usuario.id)) && (
+              <p className="pn-enlaces">
+                {registro.has(c.usuario.id) && <EnlaceTexto href={con("datos", { usuario: c.usuario.id })}>Todos los datos</EnlaceTexto>}
+                {c.bloqueada && puedeLevantar && <EnlaceTexto href={con("levantar-cuenta", { usuario: c.usuario.id })}>Levantar el bloqueo</EnlaceTexto>}
+              </p>
             )}
           </div>
         ))}
       </div>
-    </Seccion>
+    </SeccionDetalle>
   );
 }
 
-/** Un trozo del mensaje: texto o el dato bloqueado (que nunca viaja: solo su marcador). */
-function Partes({ m }: { m: MensajeChat }) {
+/** A-07: el ingreso que se bloqueó y, si es una sola cuenta, de quién es. */
+export function IngresoBloqueado({ d, cuenta }: { d: Pick<DetalleCasoAlerta, "ingreso">; cuenta?: CuentaAlerta }) {
+  if (!d.ingreso) return null;
+  const i = d.ingreso;
   return (
-    <>
-      {m.partes.map((p, i) =>
-        p.tipo === "texto" ? (
-          <span key={i}>{p.texto}</span>
-        ) : (
-          <span key={i} className="cl-dato-oculto">
-            <Icono nombre="candado" />
-            {p.dato === "telefono" ? "teléfono bloqueado" : "enlace de pago bloqueado"}
-          </span>
-        ),
-      )}
-    </>
+    <SeccionDetalle titulo="Qué pasó">
+      <Datos
+        filas={[
+          { etiqueta: "Dónde", valor: textoCanal(i.canal) },
+          { etiqueta: "Motivo", valor: i.motivo },
+          ...(i.intentos !== undefined ? [{ etiqueta: "Intentos", valor: String(i.intentos) }] : []),
+          { etiqueta: "Cuándo", valor: fechaHora(i.cuando) },
+          ...(cuenta
+            ? [
+                { etiqueta: "Cuenta", valor: conArroba(cuenta.usuario.alias) },
+                { etiqueta: "Documento", valor: cuenta.documento },
+                { etiqueta: "Creada", valor: dia(cuenta.creada) },
+                { etiqueta: "Identidad", valor: cuenta.identidadVerificada ? `Verificada el ${dia(cuenta.identidadVerificada)}` : "Sin verificar" },
+                { etiqueta: "Contracargos", valor: contracargos(cuenta) },
+              ]
+            : []),
+        ]}
+      />
+    </SeccionDetalle>
   );
 }
 
-const PAPEL: Record<"rifador" | "ganador" | "comprador", string> = { rifador: "rifador", ganador: "ganador", comprador: "comprador" };
-
-function Conversacion({ d }: { d: DetalleCasoBloqueo }) {
-  const cuandos = d.conversacion.map((m, i) => {
-    const anterior = d.conversacion[i - 1];
-    return anterior && fecha(anterior.cuando) === fecha(m.cuando) ? hora(m.cuando) : fechaHora(m.cuando);
-  });
-  return (
-    <Seccion titulo="Conversación">
-      <div className="px-g2-chat">
-        {d.conversacion.map((m, i) => {
-          const cuando = cuandos[i];
-          if (m.autor.tipo === "sistema") {
-            return (
-              <div key={i} className="cl-chat__bloqueo">
-                <Icono nombre="candado" />
-                <span>
-                  {m.partes.map((p) => (p.tipo === "texto" ? p.texto : "")).join("")}{" "}
-                  <time className="cl-mono" dateTime={m.cuando}>
-                    {cuando}
-                  </time>
-                </span>
-              </div>
-            );
-          }
-          const bloqueado = m.partes.some((p) => p.tipo === "bloqueado");
-          return (
-            <div key={i} className={`cl-burbuja cl-burbuja--ajena${bloqueado ? " px-g2-resaltada" : ""}`}>
-              <span className="cl-burbuja__autor">
-                {m.autor.usuario.alias} · {PAPEL[m.autor.papel]}
-              </span>
-              <Partes m={m} />
-              <time className="cl-burbuja__hora" dateTime={m.cuando}>
-                {cuando}
-              </time>
-            </div>
-          );
-        })}
-      </div>
-    </Seccion>
-  );
+function mensajesDe(d: DetalleCasoBloqueo): MensajeEnBurbuja[] {
+  return d.conversacion.map((m, i) => ({
+    clave: String(i),
+    lado: m.autor.tipo === "sistema" ? "aviso" : m.autor.papel === "rifador" ? "propia" : "ajena",
+    autor: m.autor.tipo === "sistema" ? "" : `${nombreDe(m.autor.usuario)} · ${m.autor.papel}`,
+    cuando: m.cuando,
+    contenido: m.partes.map((x, j) =>
+      x.tipo === "texto" ? (
+        <span key={j}>{x.texto}</span>
+      ) : (
+        <DatoBloqueado key={j} rojo={d.estado !== "cerrado"}>
+          {x.dato === "telefono" ? "teléfono bloqueado" : "enlace bloqueado"}
+        </DatoBloqueado>
+      ),
+    ),
+  }));
 }
 
-/** A-05: «Datos del jugador» por cada participante que traiga su registro. */
-function Jugadores({ d }: { d: TDetalle }) {
-  const con = d.participantes.filter((p) => p.datos);
-  if (con.length === 0) return null;
-  return (
-    <>
-      {con.map((p) =>
-        p.datos ? (
-          <Seccion key={p.usuario.id} titulo={con.length > 1 || d.tipo !== "soporte" ? `Datos del jugador · ${p.usuario.alias}` : "Datos del jugador"}>
-            <DatosJugador datos={p.datos} />
-          </Seccion>
-        ) : null,
-      )}
-    </>
-  );
+const PAPEL: Record<NonNullable<ParticipanteCaso["papel"]>, string> = { rifador: "Rifador", ganador: "Ganador", comprador: "Persona" };
+
+/** Quién es: la cuenta y, si se registró para comprar (A-05), su documento y dónde vive. El resto va en «Todos los datos». */
+function Personas({ personas, con }: { personas: ParticipanteCaso[]; con: ConHref }) {
+  return personas.map((p) => (
+    <SeccionDetalle
+      key={p.usuario.id}
+      titulo={p.papel ? PAPEL[p.papel] : "Persona"}
+      {...(p.datos ? { accion: <EnlaceTexto href={con("datos", { usuario: p.usuario.id })}>Todos los datos</EnlaceTexto> } : {})}
+    >
+      <Datos
+        filas={[
+          { etiqueta: "Cuenta", valor: `${conArroba(p.usuario.alias)} · ${p.usuario.id}` },
+          ...(p.datos ? [{ etiqueta: "Documento", valor: documentoCorto(p.datos) }] : []),
+          ...(p.datos && viveEn(p.datos) ? [{ etiqueta: "Vive en", valor: viveEn(p.datos) }] : []),
+        ]}
+      />
+    </SeccionDetalle>
+  ));
 }
 
-function Cierre({ d, equipo }: { d: TDetalle; equipo: Persona[] }) {
-  if (!d.cierre) return null;
+function Cierre({ d, equipo, hrefBitacora }: { d: TDetalle; equipo: Persona[]; hrefBitacora: string }) {
   const c = d.cierre;
+  if (!c) return null;
+  const quien = nombrePersona(c.quien, equipo);
+  const soloRespuesta = !!c.respuesta && !c.motivo && /con información/i.test(c.resultado);
+  const motivo = c.motivo ? textoMotivo(c.motivo.codigo) : undefined;
   return (
-    <Seccion titulo="Cierre">
-      <dl className="cl-datos">
-        <div>
-          <dt>Cerrado</dt>
-          <dd className="cl-dato">{fechaHora(c.cuando)}</dd>
-        </div>
-        <div>
-          <dt>Quién</dt>
-          <dd>{nombrePersona(c.quien, equipo)}</dd>
-        </div>
-        <div>
-          <dt>Resultado</dt>
-          <dd>{c.resultado}</dd>
-        </div>
-        {c.motivo && (
-          <div>
-            <dt>Motivo</dt>
-            <dd>
-              {textoMotivo(c.motivo.codigo)}
-              {c.motivo.detalle ? ` · ${c.motivo.detalle}` : ""}
-            </dd>
-          </div>
-        )}
-      </dl>
-      {c.respuesta && <p className="px-g2-cita">{c.respuesta}</p>}
-    </Seccion>
+    <>
+      {c.respuesta && (
+        <SeccionDetalle titulo={d.tipo === "bloqueo" ? "Lo que escribimos" : "Lo que respondimos"}>
+          <MensajeDe nombre={quien} cuando={c.cuando}>
+            {c.respuesta}
+          </MensajeDe>
+        </SeccionDetalle>
+      )}
+      {!soloRespuesta && (
+        <SeccionDetalle titulo="Cierre" {...(d.historial.length === 0 ? { accion: <EnlaceTexto href={hrefBitacora}>Ver todo en la bitácora</EnlaceTexto> } : {})}>
+          <p className="pn-cuerpo">
+            <b className="pn-fuerte">{conPunto(motivo ? `${c.resultado}: ${motivo.charAt(0).toLowerCase()}${motivo.slice(1)}` : c.resultado)}</b> {c.motivo?.detalle}
+          </p>
+          <p className="pn-pequeno pn-tenue">
+            {quien} · {fechaHora(c.cuando)}
+          </p>
+        </SeccionDetalle>
+      )}
+    </>
   );
 }
 
-function Cabeza({ d }: { d: TDetalle }) {
-  const usuario = d.participantes[0]?.usuario;
-  let ids: ReactNode;
-  if (d.tipo === "soporte") {
-    ids = (
-      <>
-        {d.id}
-        {usuario ? ` · ${usuario.alias} · ${usuario.id}` : ""}
-        {d.rifa && (
-          <>
-            <br />
-            {d.rifa.id} · {d.rifa.nombre}
-          </>
-        )}
-      </>
-    );
-  } else if (d.tipo === "alerta") {
-    ids = `${d.id} · Origen: ${ORIGEN[d.origen]} · ${fechaHora(d.recibido)}`;
-  } else {
-    ids = (
-      <>
-        {d.id}
-        {d.rifa ? ` · Chat de ${d.rifa.id}` : ""}
-        <br />
-        {d.participantes.map((p) => p.usuario.alias).join(" y ")}
-      </>
-    );
-  }
-  const cerrado = d.estado === "cerrado";
-  return (
-    <div className="cl-detalle__cabeza">
-      <span className="px-g2-ids">{ids}</span>
-      <h2 className="cl-h3">{d.asunto}</h2>
-      <div className="px-g2-etiquetas">
-        {d.tipo !== "soporte" && d.riesgo && !cerrado ? <EtiquetaG2 etiqueta={ETIQUETA_RIESGO[d.riesgo]} /> : <EtiquetaG2 etiqueta={ETIQUETA_CASO[d.estado]} />}
-        {cerrado && d.cierre ? (
-          <span className="cl-etiqueta cl-etiqueta--neutra">
-            Cerrado <span className="cl-mono">{fechaHora(d.cierre.cuando)}</span>
-          </span>
-        ) : (
-          <span className="cl-etiqueta cl-etiqueta--pendiente">
-            Vence <span className="cl-mono">{fechaHora(d.vence)}</span>
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
+// ───────────────────────────── Detalle ─────────────────────────────
 
 export function DetalleCaso({
   d,
@@ -315,212 +247,222 @@ export function DetalleCaso({
   equipo,
   parametros,
   accion,
+  enCola = {},
 }: {
   d: TDetalle;
   sesion: Sesion;
   equipo: Persona[];
   parametros: Parametros;
   accion?: string;
+  /** Casos abiertos que ya tiene cada persona, para «Reasignar». */
+  enCola?: Partial<Record<ClavePersona, number>>;
 }) {
+  const yo = sesion.persona.clave;
   const volver = urlCon(RUTA, parametros, { accion: undefined, usuario: undefined });
-  const con = (a: string, extra: Record<string, string> = {}) => urlCon(RUTA, parametros, { accion: a, usuario: undefined, ...extra });
+  const con: ConHref = (a, extra = {}) => urlCon(RUTA, parametros, { accion: a, usuario: undefined, ...extra });
   const abierto = d.estado !== "cerrado";
   const resolver = abierto && d.acciones.resolver === true;
-  const escalar = abierto && d.acciones.escalar === true;
+  // Escalado ya está: no se escala dos veces.
+  const escalar = abierto && d.acciones.escalar === true && d.estado === "abierto";
   const reasignar = abierto && d.acciones.reasignar === true;
   const aFinanzas = d.tipo === "soporte";
+  const destino = aFinanzas ? "Finanzas" : "Cumplimiento";
 
   const nombres: Record<string, string> = {};
-  for (const p of d.participantes) nombres[p.usuario.id] = p.usuario.alias;
-  if (d.rifa) nombres[d.rifa.rifadorId] = d.rifa.rifador;
-  const historial = <HistorialG2 eventos={d.historial} equipo={equipo} nombres={nombres} hrefBitacora={`/bitacora?q=${d.id}`} />;
-  const sugerencia = d.sugerencia ? <SugerenciaG2 sugerencia={d.sugerencia} /> : null;
-  const cierre = (
+  for (const p of d.participantes) nombres[p.usuario.id] = nombreDe(p.usuario);
+  if (d.rifa) nombres[d.rifa.rifadorId] ??= d.rifa.rifador;
+
+  const hrefBitacora = `/bitacora?q=${d.id}`;
+  const eventos = conNombres(d.historial, nombres).map((e) => (e.actor.tipo === "regla" ? { ...e, quien: "Regla automática" } : e));
+  const sugerencia = d.sugerencia ? (
+    <SeccionDetalle>
+      <Sugerencia sugerencia={d.sugerencia} />
+    </SeccionDetalle>
+  ) : null;
+
+  const enlaceReasignar = <EnlaceTexto href={con("reasignar")}>Reasignar</EnlaceTexto>;
+  const quienLoTiene = d.responsable === yo ? null : d.responsable ? `${d.tipo === "alerta" ? "La" : "Lo"} tiene ${nombrePersona(d.responsable, equipo)}` : "Sin responsable";
+  const responsable: ReactNode = !abierto ? null : !reasignar ? (
+    quienLoTiene && `${quienLoTiene}.`
+  ) : d.responsable === yo ? (
+    enlaceReasignar
+  ) : d.responsable ? (
     <>
-      <Jugadores d={d} />
-      <Cierre d={d} equipo={equipo} />
+      {quienLoTiene} · {enlaceReasignar}
+    </>
+  ) : (
+    <>
+      Sin responsable · <EnlaceAccion accion={reasignarCaso} ocultos={{ id: d.id, a: yo, volver }} texto="Asignarme" /> · <EnlaceTexto href={con("reasignar")}>Pasar</EnlaceTexto>
     </>
   );
 
+  const cuentas = d.tipo === "alerta" ? d.cuentas : [];
+  const enCuentas = new Set(cuentas.map((c) => c.usuario.id));
+  const personas = d.participantes.filter((p) => !enCuentas.has(p.usuario.id) && (d.tipo !== "bloqueo" || !!p.datos));
+  const despues = (
+    <>
+      <Cierre d={d} equipo={equipo} hrefBitacora={hrefBitacora} />
+      <Personas personas={personas} con={con} />
+      {(d.historial.length > 0 || abierto) && <Historial eventos={eventos} equipo={equipo} hrefBitacora={hrefBitacora} />}
+    </>
+  );
+  const comun = {
+    despues,
+    hrefCerrar: volver,
+    ...(accion ? { accion } : {}),
+    ...(escalar ? { escalar: con("escalar") } : {}),
+    ...(responsable ? { responsable } : {}),
+  };
+
   let antes: ReactNode;
-  let despues: ReactNode;
-  let cuerpo: ReactNode;
+  let cuerpo: ReactNode = null;
 
   if (d.tipo === "soporte") {
     const s: DetalleCasoSoporte = d;
+    const persona = s.participantes[0]?.usuario;
     antes = (
       <>
-        <Seccion titulo="Mensaje del usuario">
-          <div className="px-g2-burbuja">
+        <SeccionDetalle>
+          <MensajeDe nombre={persona ? nombreDe(persona) : "La persona"} cuando={s.mensaje.cuando} {...(s.canal ? { nota: s.canal } : {})}>
             {s.mensaje.texto}
-            <time dateTime={s.mensaje.cuando}>
-              {fechaHora(s.mensaje.cuando)}
-              {s.canal ? ` · ${s.canal}` : ""}
-            </time>
-          </div>
-        </Seccion>
-        {sugerencia}
-        {s.hallazgos.length > 0 && <Hallazgos datos={s.hallazgos} />}
-      </>
-    );
-    despues = (
-      <>
-        {cierre}
-        <Seccion titulo="Caso">
-          <dl className="cl-datos">
-            <div>
-              <dt>Recibido</dt>
-              <dd className="cl-dato">{fechaHora(s.recibido)}</dd>
-            </div>
-            <div>
-              <dt>Responsable</dt>
-              <dd>{s.responsable ? nombrePersona(s.responsable, equipo) : "Sin asignar"}</dd>
-            </div>
-            {s.canal && (
-              <div>
-                <dt>Canal</dt>
-                <dd>{s.canal}</dd>
-              </div>
+          </MensajeDe>
+          {abierto && s.respuestaAntes && (
+            <p className="pn-nota pn-tras-mensaje" role="note">
+              <Icono nombre="reloj" />
+              <span>
+                {persona ? nombreDe(persona) : "La persona"} espera la respuesta antes del <b className="pn-fuerte">{fechaHora(s.respuestaAntes)}</b>. La fecha de arriba es la meta del equipo.
+              </span>
+            </p>
+          )}
+        </SeccionDetalle>
+        {(s.puedeEscribir || !!s.conversacion?.length) && (
+          <SeccionDetalle titulo="Mensajes" {...(s.puedeEscribir ? { accion: <BotonEnlace compacto href={con("escribir")} scroll={false}>Escribir</BotonEnlace> } : {})}>
+            {s.conversacion?.length ? (
+              s.conversacion.map((m) => (
+                <MensajeDe key={m.id} nombre={m.autor} cuando={m.cuando} {...(m.interna ? { nota: "Nota del equipo" } : m.delEquipo ? { nota: "Clover" } : {})}>
+                  {m.texto}
+                </MensajeDe>
+              ))
+            ) : (
+              <p className="pn-tenue">Nadie le ha escrito todavía.</p>
             )}
-          </dl>
-        </Seccion>
-        {historial}
+          </SeccionDetalle>
+        )}
+        <Hallazgos d={s} />
+        {sugerencia}
       </>
     );
-    cuerpo = (
-      <ResolucionSoporte
-        key={s.id}
-        datos={{
-          id: s.id,
-          alias: s.participantes[0]?.usuario.alias ?? "el usuario",
-          ...(s.rifa ? { rifa: { id: s.rifa.id, nombre: s.rifa.nombre } } : {}),
-          ...(s.boleto ? { boleto: { numero: s.boleto.numero, libre: s.boleto.libre, alternativas: s.boleto.alternativas, ...(s.rifa ? { total: s.rifa.boletos } : {}) } } : {}),
-          ...(s.pago ? { pago: { valor: s.pago.valor } } : {}),
-          disponibles: resolver ? s.resoluciones.filter((r) => r.disponible).map((r) => r.codigo) : [],
-          ...(s.resolucionSugerida ? { sugerida: s.resolucionSugerida } : {}),
-          respuesta: s.respuestaSugerida,
-        }}
-        antes={antes}
-        despues={despues}
-        accion={accion}
-        hrefCerrar={volver}
-        hrefs={{ resolver: con("resolver"), cerrarSinAccion: con("cerrar-sin-accion") }}
-        {...(escalar ? { escalar: { href: con("escalar"), texto: "Escalar a Finanzas" } } : {})}
-        {...(reasignar ? { reasignar: con("reasignar") } : {})}
-        resolverCaso={resolverCaso}
-      />
-    );
+    if (resolver) {
+      cuerpo = (
+        <ResolucionSoporte
+          key={s.id}
+          {...comun}
+          datos={{
+            id: s.id,
+            persona: persona ? nombreDe(persona) : "la persona",
+            ...(s.rifa ? { rifa: { id: s.rifa.id, nombre: s.rifa.nombre } } : {}),
+            ...(s.boleto ? { boleto: { numero: s.boleto.numero, libre: s.boleto.libre, alternativas: s.boleto.alternativas, ...(s.rifa ? { total: s.rifa.boletos } : {}) } } : {}),
+            ...(s.pago ? { pago: { valor: s.pago.valor, movimiento: s.pago.movimiento } } : {}),
+            disponibles: s.resoluciones.filter((r) => r.disponible).map((r) => r.codigo),
+            ...(s.resolucionSugerida ? { sugerida: s.resolucionSugerida } : {}),
+            respuesta: s.respuestaSugerida,
+          }}
+          antes={antes}
+          hrefs={{ resolver: con("resolver"), cerrarSinAccion: con("cerrar-sin-accion") }}
+          resolverCaso={resolverCaso}
+        />
+      );
+    }
   } else if (d.tipo === "alerta") {
     const a: DetalleCasoAlerta = d;
-    const puedeLevantar = tienePermiso(sesion, "reclamos.bloquear");
+    const unica = a.ingreso && a.cuentas.length === 1 && !a.cuentas[0]?.bloqueada ? a.cuentas[0] : undefined;
     antes = (
       <>
-        {a.ingreso && <IngresoBloqueado ingreso={a.ingreso} />}
+        <IngresoBloqueado d={a} {...(unica ? { cuenta: unica } : {})} />
+        {a.cuentas.length > 0 && !unica && <Cuentas d={a} con={con} puedeLevantar={tienePermiso(sesion, "reclamos.bloquear")} />}
         {a.clase !== "ingreso_bloqueado" && sugerencia}
-        {a.cuentas.length > 0 && <Cuentas d={a} {...(puedeLevantar ? { hrefLevantar: (u: string) => con("levantar-cuenta", { usuario: u }) } : {})} />}
         <Relacionados datos={a.relacionados} />
       </>
     );
-    despues = (
-      <>
-        {cierre}
-        {historial}
-      </>
-    );
-    const libres = a.cuentas.filter((c) => !c.bloqueada).map((c) => ({ id: c.usuario.id, alias: c.usuario.alias }));
-    cuerpo = resolver ? (
-      <DecisionAlerta
-        key={a.id}
-        id={a.id}
-        cuentas={libres}
-        {...(a.decisionSugerida ? { sugerida: a.decisionSugerida } : {})}
-        {...(a.entregaPausable ? { entregaPausable: a.entregaPausable } : {})}
-        pausarSugerido={!!a.decisionSugerida?.pausarEntrega}
-        antes={antes}
-        despues={despues}
-        accion={accion}
-        hrefCerrar={volver}
-        hrefs={{ bloquear: con("bloquear"), descartar: con("descartar") }}
-        {...(escalar ? { escalar: con("escalar") } : {})}
-        {...(reasignar ? { reasignar: con("reasignar") } : {})}
-        decidirAlerta={decidirAlerta}
-      />
-    ) : null;
+    if (resolver) {
+      cuerpo = (
+        <DecisionAlerta
+          key={a.id}
+          {...comun}
+          id={a.id}
+          cuentas={a.cuentas.filter((c) => !c.bloqueada).map((c) => ({ id: c.usuario.id, alias: c.usuario.alias }))}
+          {...(a.decisionSugerida ? { sugerida: a.decisionSugerida } : {})}
+          {...(a.entregaPausable ? { entregaPausable: a.entregaPausable } : {})}
+          pausarSugerido={!!a.decisionSugerida?.pausarEntrega}
+          antes={antes}
+          hrefs={{ bloquear: con("bloquear"), descartar: con("descartar") }}
+          decidirAlerta={decidirAlerta}
+        />
+      );
+    }
   } else {
     const b: DetalleCasoBloqueo = d;
     antes = (
       <>
+        <SeccionDetalle titulo="Conversación">
+          <Conversacion mensajes={mensajesDe(b)} />
+        </SeccionDetalle>
         {sugerencia}
-        <Conversacion d={b} />
       </>
     );
-    despues = (
-      <>
-        {cierre}
-        {historial}
-      </>
-    );
-    const otro = b.participantes.find((p) => p.papel !== "rifador")?.usuario.alias;
-    cuerpo = resolver ? (
-      <DecisionBloqueo
-        key={b.id}
-        id={b.id}
-        dato={b.dato}
-        {...(otro ? { destinatario: otro } : {})}
-        {...(b.rifa ? { rifa: b.rifa.id } : {})}
-        mensajeSugerido={b.mensajeSugerido}
-        bloqueoVigente={b.bloqueoVigente}
-        antes={antes}
-        despues={despues}
-        accion={accion}
-        hrefCerrar={volver}
-        hrefs={{ resolver: con("resolver"), levantar: con("levantar") }}
-        {...(escalar ? { escalar: con("escalar") } : {})}
-        resolverBloqueoChat={resolverBloqueoChat}
-      />
-    ) : null;
+    if (resolver) {
+      const otro = b.participantes.find((p) => p.papel !== "rifador");
+      cuerpo = (
+        <DecisionBloqueo
+          key={b.id}
+          {...comun}
+          id={b.id}
+          dato={b.dato}
+          {...(otro ? { destinatario: { nombre: nombreDe(otro.usuario), papel: otro.papel === "ganador" ? "ganador" : "comprador" } } : {})}
+          mensajeSugerido={b.mensajeSugerido}
+          bloqueoVigente={b.bloqueoVigente}
+          antes={antes}
+          hrefs={{ resolver: con("resolver"), levantar: con("levantar") }}
+          resolverBloqueoChat={resolverBloqueoChat}
+        />
+      );
+    }
   }
 
   // Sin decisión posible (caso cerrado o sin permiso): el cuerpo solo se lee.
   if (!cuerpo) {
     cuerpo = (
       <>
-        <div className="cl-detalle__cuerpo">
-          {antes}
-          {despues}
-        </div>
-        {(escalar || reasignar) && (
-          <div className="cl-acciones">
-            <div className="px-g2-acciones-fila">
-              {escalar && (
-                <Link className="cl-btn cl-btn--secundario" href={con("escalar")} scroll={false}>
-                  {aFinanzas ? "Escalar a Finanzas" : "Escalar a Cumplimiento"}
-                </Link>
-              )}
-            </div>
-            {reasignar && (
-              <Link className="px-g2-enlace" href={con("reasignar")} scroll={false}>
-                Reasignar
-              </Link>
-            )}
-          </div>
+        {antes}
+        {despues}
+        {!abierto ? (
+          <BarraDecision responsable="Un caso cerrado no se cambia." />
+        ) : (
+          (escalar || responsable) && (
+            <BarraDecision {...(responsable ? { responsable } : {})}>{escalar && <BotonEnlace href={con("escalar")}>Escalar a {destino}</BotonEnlace>}</BarraDecision>
+          )
         )}
       </>
     );
   }
 
-  const usuarioLevantar = typeof parametros.usuario === "string" ? parametros.usuario : undefined;
-  const cuentaLevantar = d.tipo === "alerta" ? d.cuentas.find((c) => c.usuario.id === usuarioLevantar && c.bloqueada) : undefined;
-  const personas = equipo.filter((p) => p.clave !== d.responsable && PERMISOS_POR_ROL[p.rol].includes("reclamos.resolver"));
+  const usuario = typeof parametros.usuario === "string" ? parametros.usuario : undefined;
+  const cuentaLevantar = cuentas.find((c) => c.usuario.id === usuario && c.bloqueada);
+  const jugador = d.participantes.find((p) => p.usuario.id === usuario && p.datos);
+  const elegibles = equipo.filter((p) => p.clave !== d.responsable && PERMISOS_POR_ROL[p.rol].includes("reclamos.resolver"));
 
   return (
-    <aside className="cl-detalle" aria-label={`Detalle del caso ${d.id}`}>
-      <Cabeza d={d} />
+    <Detalle
+      titulo={d.asunto}
+      referencia={referencia(d)}
+      estado={<Etiquetas d={d} yo={yo} />}
+      vence={abierto ? { etiqueta: d.vence < sesion.ahora ? "Venció" : "Vence", valor: plazo(d.vence, sesion.ahora) } : { etiqueta: "Cerrado", valor: plazo(d.cierre?.cuando ?? d.cerrado ?? d.vence, sesion.ahora) }}
+    >
       {cuerpo}
 
       {escalar && (
         <DialogoDinero
-          titulo={aFinanzas ? "¿Escalar el caso a Finanzas?" : "¿Escalar el caso a Cumplimiento?"}
+          titulo={`¿Escalar a ${destino}?`}
           abierto={accion === "escalar"}
           hrefCerrar={volver}
           accion={escalarCaso}
@@ -528,46 +470,54 @@ export function DetalleCaso({
           textoBoton="Escalar"
           texto={
             aFinanzas
-              ? `El caso ${d.id} queda «Esperando a Finanzas» hasta que Finanzas responda.`
-              : `El caso ${d.id} queda «Escalado a Cumplimiento» hasta que Cumplimiento decida.`
+              ? "El caso queda «Esperando a Finanzas» y pasa a la persona que lo atiende allá."
+              : `${d.tipo === "alerta" ? "La alerta queda «Escalada a Cumplimiento»" : "El caso queda «Escalado a Cumplimiento»"} y pasa a la persona que decide allá.`
           }
         >
           <div className="cl-campo">
             <label className="cl-campo__etiqueta" htmlFor="a9-nota-escalar">
-              {aFinanzas ? "Nota para Finanzas (opcional)" : "Nota para Cumplimiento (opcional)"}
+              <Rotulo texto="Explícalo (obligatorio)" />
             </label>
             <span className="cl-entrada">
-              <textarea id="a9-nota-escalar" name="nota" rows={3} maxLength={1000} />
+              <textarea id="a9-nota-escalar" name="nota" rows={3} required minLength={10} maxLength={1000} placeholder={aFinanzas ? "Qué necesitas de Finanzas" : "Qué te preocupa"} />
             </span>
           </div>
         </DialogoDinero>
       )}
-      {reasignar && personas.length > 0 && (
-        <DialogoDinero
-          titulo={`Reasignar el caso ${d.id}`}
+      {reasignar && elegibles.length > 0 && (
+        <DialogoReasignar
+          id={d.id}
+          que={d.tipo === "alerta" ? "esta alerta" : "este caso"}
+          {...(d.responsable && d.responsable !== yo ? { hoy: `Hoy ${d.tipo === "alerta" ? "la" : "lo"} tiene ${nombrePersona(d.responsable, equipo)}.` } : {})}
+          personas={elegibles.map((p) => ({ clave: p.clave, nombre: p.nombre, rol: p.rolTexto, enCola: enCola[p.clave] ?? 0 }))}
           abierto={accion === "reasignar"}
           hrefCerrar={volver}
           accion={reasignarCaso}
+        />
+      )}
+      {d.tipo === "soporte" && d.puedeEscribir && (
+        <DialogoServidor
+          titulo="Escribir en el caso"
+          abierto={accion === "escribir"}
+          hrefCerrar={volver}
+          accion={escribirEnCaso}
           ocultos={{ id: d.id }}
-          textoBoton="Reasignar"
-          texto={`Hoy lo tiene ${d.responsable ? nombrePersona(d.responsable, equipo) : "nadie"}. La persona que elijas lo ve en «Asignados a mí».`}
-        >
-          <div className="cl-campo">
-            <label className="cl-campo__etiqueta" htmlFor="a9-reasignar">
-              Responsable
-            </label>
-            <span className="cl-entrada">
-              <select id="a9-reasignar" name="a" defaultValue={personas[0]?.clave as ClavePersona}>
-                {personas.map((p) => (
-                  <option key={p.clave} value={p.clave}>
-                    {p.nombre} · {p.rolTexto}
-                  </option>
-                ))}
-              </select>
-              <Icono nombre="abajo" />
-            </span>
-          </div>
-        </DialogoDinero>
+          textoBoton="Enviar"
+          campos={[
+            {
+              nombre: "para",
+              tipo: "opciones",
+              etiqueta: "Quién lo lee",
+              valor: "persona",
+              opciones: [
+                { valor: "persona", texto: "La persona del caso. Le llega un aviso" },
+                { valor: "equipo", texto: "Solo el equipo. Es una nota interna" },
+              ],
+            },
+            { nombre: "texto", tipo: "area", etiqueta: "Mensaje", maximo: 2000, filas: 5 },
+            { nombre: "esperar", tipo: "casilla", etiqueta: "Queda esperando su respuesta." },
+          ]}
+        />
       )}
       {cuentaLevantar && (
         <DialogoDinero
@@ -576,11 +526,25 @@ export function DetalleCaso({
           hrefCerrar={volver}
           accion={levantarBloqueoCuenta}
           ocultos={{ usuario: cuentaLevantar.usuario.id }}
-          textoBoton="Levantar bloqueo"
-          texto="La cuenta vuelve a poder comprar, chatear y reclamar premios."
+          textoBoton="Levantar"
+          texto="Vuelve a comprar, chatear y reclamar premios desde ahora."
           motivo={{ opciones: MOTIVOS_DINERO.levantar_bloqueo_cuenta }}
         />
       )}
-    </aside>
+      {jugador?.datos && (
+        <Dialogo
+          titulo={`Datos de ${nombreDe(jugador.usuario)}`}
+          abierto={accion === "datos"}
+          hrefCerrar={volver}
+          ancho={560}
+          detalle="Los pide la norma para comprar boletos. Del documento solo se ven las últimas cuatro cifras."
+        >
+          <div className="pn-dialogo__forma">
+            <DatosJugador datos={jugador.datos} />
+            <PieDialogo hrefCerrar={volver} cancelar="Cerrar" />
+          </div>
+        </Dialogo>
+      )}
+    </Detalle>
   );
 }

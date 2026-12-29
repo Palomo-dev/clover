@@ -27,6 +27,7 @@ from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.pagos import servicio as pagos
+from app.modulos.rifadores import boveda
 from app.modulos.rifadores.modelos import (
     CuentaBancaria,
     EstadoVerificacion,
@@ -37,11 +38,12 @@ from app.modulos.rifadores.modelos import (
 from app.modulos.rifas import reglas
 from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa, HistorialEstadoRifa, ModoPoliza, Rifa
 from app.modulos.sorteos.modelos import CapturaResultado, EstadoSorteo, ReporteVentas, Sorteo
+from scripts import muestras
 
 POR_COLA = 2
 _azar = random.Random()
 
-# nombre, categoría, valor del premio, boletos, precio, lotería (todas cumplen el 40 %)
+# nombre, categoría, valor del premio, boletos, precio, lotería (todas cumplen el premio mínimo)
 PREMIOS = [
     ("Bicicleta Trek Marlin 5", "Bicicletas y deporte", 3_500_000, 100, 60_000, "boyaca"),
     ("Televisor Samsung Neo QLED 65 pulgadas", "Electrodomésticos", 8_900_000, 100, 200_000, "medellin"),
@@ -104,13 +106,14 @@ def _rifador_verificado(db: Session) -> Usuario:
         )
     )
     db.flush()
+    ultimos4 = f"{_azar.randint(0, 9999):04d}"
     db.add(
         CuentaBancaria(
             rifador_id=u.id,
             banco="Banco Ejemplo",
             tipo="corriente",
-            ultimos4=f"{_azar.randint(0, 9999):04d}",
-            boveda_ref=f"BOV-SIM-{codigo_alfanumerico(10)}",
+            ultimos4=ultimos4,
+            boveda_ref=boveda.guardar(db, u.id, f"00000000{ultimos4}"),
             titular=empresa,
             certificacion_ref="certificacion-bancaria.pdf",
             confirmada=True,
@@ -131,32 +134,32 @@ def _rifa(db: Session, estado: str, sorteo_en: datetime | None = None) -> Rifa:
         sorteo_en = reloj.en_bogota(fecha, lot.hora_sorteo)
     previo = reglas.pago_previo(params, cantidad, precio, premio)
     ahora = reloj.ahora()
+    # Una rifa que ya cerró ventas se envió con el tiempo que pide la regla; las demás llegaron hoy.
+    cerrada = estado == EstadoRifa.VENTAS_CERRADAS
+    enviada = sorteo_en - timedelta(days=50) if cerrada else ahora - timedelta(hours=5)
+    entre_pasos = timedelta(days=3) if cerrada else timedelta(minutes=1)
     andrea = _andrea(db)
     r = Rifa(
         rifador_id=rifador.id,
         estado=estado,
         modo_operador="simulado",
+        nivel_garantias="cinco_garantias",
         nombre_premio=nombre,
         categoria=categoria,
-        descripcion=f"{nombre}, nuevo, con factura a nombre del rifador. Caso pendiente de ensayo.",
+        descripcion=f"{nombre}, nuevo, con factura a nombre del rifador.",
         valor_premio=premio,
         cantidad_boletos=cantidad,
         precio_boleto=precio,
         loteria_codigo=loteria,
         fecha_sorteo=sorteo_en,
-        cierre_ventas_en=sorteo_en - timedelta(hours=params.cierre_ventas_horas_antes),
+        cierre_ventas_en=catalogo.cierre_de_ventas(db, params, sorteo_en.date()),
         poliza_modo=ModoPoliza.ALIADA,
         poliza_aseguradora="Aseguradora aliada",
         poliza_numero="000000",
         poliza_valor_asegurado=premio,
         poliza_vigente_hasta=(sorteo_en + timedelta(days=30 * params.poliza_meses_despues_sorteo + 2)).date(),
-        derechos_pagados=previo.derechos,
-        comision_pagada=previo.comision,
-        poliza_pagada=previo.poliza,
-        comprobante_derechos=codigo_alfanumerico(6),
-        pago_previo_referencia=f"PG-PEND-{codigo_alfanumerico(6)}",
         parametros_congelados=params.como_dict(),
-        enviada_en=ahora - timedelta(hours=5),
+        enviada_en=enviada,
     )
     db.add(r)
     db.flush()
@@ -167,9 +170,9 @@ def _rifa(db: Session, estado: str, sorteo_en: datetime | None = None) -> Rifa:
         r.radicado, r.numero_autorizacion, r.autorizada_en = (
             f"RAD-SIM-{codigo_alfanumerico(8)}",
             "Res. 0000 de 2026",
-            ahora,
+            enviada + 3 * entre_pasos,
         )
-        r.publicada_en = ahora - timedelta(days=31)
+        r.publicada_en = enviada + 4 * entre_pasos
         r.ventas_cerradas_en = r.cierre_ventas_en
         pasos += ["radicada", "autorizada", "en_venta", "ventas_cerradas"]
     anterior = "borrador"
@@ -181,31 +184,29 @@ def _rifa(db: Session, estado: str, sorteo_en: datetime | None = None) -> Rifa:
                 desde=anterior,
                 hacia=hacia,
                 actor_id=actor,
-                ocurrido_en=ahora - timedelta(hours=5) + timedelta(minutes=i),
+                ocurrido_en=r.cierre_ventas_en if hacia == "ventas_cerradas" else enviada + i * entre_pasos,
             )
         )
         anterior = hacia
+    perfil = db.get(PerfilRifador, rifador.id)
+    titular = perfil.nombre_titular if perfil else f"{rifador.nombres} {rifador.apellidos}"
     for orden, (tipo, ref, datos) in enumerate(
         [("foto", f"foto-{i}.jpg", {}) for i in range(1, 4)]
         + [
-            ("factura", "factura.pdf", {"numero": codigo_alfanumerico(6), "a_nombre_de": "titular", "valor": premio}),
+            (
+                "factura",
+                muestras.documento(db, rifador, "factura", r, f"A nombre de {titular}"),
+                {"numero": codigo_alfanumerico(6), "a_nombre_de": titular, "valor": premio},
+            ),
             ("serial", "serial.jpg", {"serial": codigo_alfanumerico(12)}),
-            ("propiedad", "propiedad.pdf", {}),
+            ("propiedad", muestras.documento(db, rifador, "propiedad", r), {}),
         ]
     ):
         db.add(EvidenciaRifa(rifa_id=r.id, tipo=tipo, archivo_ref=ref, datos=datos, orden=orden))
-    pagos.asentar(
-        db,
-        f"Pago previo de {r.codigo} (pendientes de ensayo)",
-        [
-            ("pasarela_por_cobrar", previo.total, 0),
-            ("derechos_por_pagar_operador", 0, previo.derechos),
-            ("comision_cobrada_anticipada", 0, previo.comision),
-            ("poliza_por_pagar_aseguradora", 0, previo.poliza),
-        ],
-        rifa_id=r.id,
-    )
-    db.flush()
+    r.poliza_documento_ref = muestras.documento(db, rifador, "poliza", r)
+    if r.numero_autorizacion:
+        muestras.resolucion(db, r, andrea or rifador)
+    muestras.pago_previo(db, r, previo, enviada, codigo_alfanumerico(6))
     return r
 
 
@@ -255,7 +256,7 @@ def _sorteo_jugado(db: Session, con_capturas: bool) -> Rifa:
     recaudo = len(vendidos) * (r.precio_boleto or 0)
     pagos.asentar(
         db,
-        f"Ventas de {r.codigo} (pendientes de ensayo)",
+        f"Ventas de {r.codigo} (pendientes)",
         [("pasarela_por_cobrar", recaudo, 0), ("custodia_compradores", 0, recaudo)],
         rifa_id=r.id,
     )

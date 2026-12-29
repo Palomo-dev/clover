@@ -41,7 +41,7 @@ Pestañas (`app/(pestanas)/_layout.tsx`), en este orden: **Descubrir · Rifas ·
 | C13 Verificación | `/premio/[id]/verificacion` (+ `/camara?lado=frente|reverso`, `/selfie`) | pila; cámara a pantalla completa |
 | C14 Entrega | `/premio/[id]/entrega` | pila; hojas de fecha y confirmación |
 | C15 Verificador público | `/verificar` y `/verificar/escaner` | sin cuenta; también por enlace profundo `clover://verificar/[codigo]` |
-| C16 Cuenta y soporte | `/(pestanas)/perfil/cuenta`, `/reclamo/nuevo` | pila dentro de Perfil |
+| C16 Cuenta y soporte | `/(pestanas)/perfil/cuenta`, `/reclamo` (lista), `/reclamo/[id]`, `/reclamo/nuevo` | pila dentro de Perfil; los reclamos, pila global |
 | C19 Perfil del rifador | `/rifador/[id]` | pila global |
 | C20 Preguntas | `/rifa/[id]/preguntas` | pila; hoja «Preguntar» |
 | C21 Mi perfil | `/(pestanas)/perfil` y `/(pestanas)/perfil/editar` | raíz |
@@ -49,7 +49,7 @@ Pestañas (`app/(pestanas)/_layout.tsx`), en este orden: **Descubrir · Rifas ·
 | C23 Privacidad | `/(pestanas)/perfil/privacidad` | pila |
 | C24 Mensajes | `/(pestanas)/mensajes` | raíz; asistente fijado arriba |
 | C25 Conversación | `/chat/[id]` | pila sin pestañas |
-| C26 Grupo | `/grupo/[id]` (+ `/miembros`, `/rifas`) | pila sin pestañas |
+| C26 Grupo | `/grupo/[id]` (+ `/miembros`, `/rifas`) | pila; el chat no lleva pestañas, la cabecera abre miembros y rifas |
 | C27 Crear grupo | `/grupo/nuevo` | modal |
 | C28 Canal de la rifa | `/canal/[id]` | pila |
 | C29 Reportar | `/reportar?tipo=&id=` | modal |
@@ -132,3 +132,40 @@ Uno por flujo, cada uno en su carpeta: `src/pantallas/f1` (C17, C18, C1–C8), `
 - `npx expo start --web --port 8101` y capturas a 390 × 844 de cada pantalla y estado, comparadas con `diseno/comp/ver/*.png`.
 - Emulador de Android: este equipo tiene el SDK en `%LOCALAPPDATA%\Android\Sdk` (adb 1.0.41, fuera del PATH) y el dispositivo virtual `Medium_Phone_API_35`. Se prueba ahí con Expo Go o una compilación de desarrollo local, sin servicios de Expo.
 - Sin dispositivo real no se comprueban: cámara y lectura de QR, diálogos de permisos del sistema, notificaciones, reproducción de video y gestos táctiles finos.
+
+## Segunda tanda · Persona A
+
+Comprar y recibir (combos, compra mínima, lugar, registro de jugador, respaldo, código de entrega y sorteo). **Terminada el 25/12/2026.** Código en `src/pantallas/compra2026/` y en C1–C7, C9–C12, C14–C17 y C30. Sin commits.
+
+**Hecho**
+
+- Comparadas con su tablero todas las pantallas del reparto, más Registro, RegistroRevisar, RegistroMenor, SorteoResultado y SorteoSinVender. Las diferencias que se dejan están en `ENTREGA.md`.
+- Recorridas con clics en la web de Expo a 390 de ancho, contra el servidor real. El detalle está en `ENTREGA.md`.
+- Pruebas en `pruebas/compra2026/` (comprar, recibir, registro, sesión, asistente, token).
+
+**Falta**
+
+- Probar en un teléfono: cámara, GPS, `expo-secure-store`, elegir archivos y descargar PDF.
+- Hecho el 28/12/2026: sorteo con número al azar recorrido con el servidor real (antes, en vivo, señal caída, con ganador, sin vender y la prueba). En el celular falta verlo con video de verdad.
+- SorteoVivo, SorteoCaida, la grabación y PruebaSorteo están construidos (`compra2026/Sorteo.tsx`, `SorteoPrueba.tsx`, `sorteo-piezas.tsx`). La grabación y las redes solo se abren si el servidor da un enlace https.
+- Decidir si en la web de Expo la sesión sigue en `localStorage`, como en la web de compradores. En iOS y Android el token solo va en `expo-secure-store`.
+
+**Para quien siga (Persona B)**
+
+- Perfil, Mensajes, chat, Cuenta, Editar perfil y Privacidad ya piden cuenta con `conSesion(Pantalla, texto, raiz)` de `src/pantallas/cuenta/piezas.tsx`, puesto en su archivo de ruta. Antes, sin cuenta, decían «Revisa tu conexión». `ConSesion` ya no exige `ruta`.
+- Si el servidor cierra la sesión, `src/datos/sesion-perdida.ts` avisa y la app la quita. No hay que manejar ese caso en cada pantalla.
+
+## Segunda tanda · Persona B
+
+Cuenta y comunidad (regalos, gustos, idioma y país, comunidad, avisos, perfil, mensajes, grupos, cuenta y reclamos). **Terminada el 25/12/2026.** Código en `src/pantallas/cuenta/`, `src/pantallas/f3/` y C16. Sin commits.
+
+**Hecho**
+
+- Comparadas con su tablero todas las pantallas del reparto, incluidas las que estaban a medias.
+- Recorridas con clics en la web de Expo a 390 de ancho, contra el servidor real. El detalle está en `ENTREGA.md`.
+- Cerrados los pendientes de «comprar y recibir»: formato de la declaración, fechas y premio aceptado del respaldo, cierre en el verificador, aviso de la nueva fecha, «Ya lo recibí» y «Cerrar» del QR.
+
+**Falta**
+
+- Probar en un teléfono. La lista está en `ENTREGA.md`, «Solo se puede probar en un teléfono».
+- Lo que depende del servidor está en `BRECHAS-api.md`.

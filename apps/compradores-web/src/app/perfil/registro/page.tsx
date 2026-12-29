@@ -9,9 +9,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import type { EstadoRegistro } from '@clover/datos-compradores';
 import { useConsulta, useDemo } from '@/datos/consulta';
-import { ensayo } from '@/datos/proveedor';
-import { Cargando, ErrorCarga, Esqueleto, Marco, Migas, Pagina } from '@/locales';
-import { AvisoFlotante } from '@/locales/f1/comun';
+import { Marco, Migas, Pagina } from '@/locales';
+import { AvisoFlotante, Cargando, EstadoErrorCarga, Esqueleto } from '@/locales/kit';
 import { useExigirSesion } from '@/locales/f3/sesion';
 import { RegistroJugador, type VistaRegistro } from '@/locales/registro/registro';
 
@@ -28,41 +27,34 @@ export default function PaginaRegistroPerfil() {
   const cerrarAviso = useCallback(() => setAviso(null), []);
 
   return (
-    <Marco activa="perfil" celular={{ titulo: 'Tus datos de registro', atras: '/perfil/cuenta' }}>
-      <Pagina className="cw-reg-pagina">
+    <Marco activa="perfil" pie celular={{ titulo: 'Tus datos de registro', atras: '/perfil/cuenta' }}>
+      <Pagina>
         <Migas pasos={[{ texto: 'Perfil', href: '/perfil' }, { texto: 'Cuenta y soporte', href: '/perfil/cuenta' }, { texto: 'Tus datos de registro' }]} />
-        <div className="cw-reg-perfil">
-          {registro.estado === 'listo' ? (
-            <RegistroJugador
-              key={vuelta}
-              contexto="perfil"
-              comprador={comprador}
-              estado={registro.datos}
-              ensayo={ensayo || demo === 'ensayo'}
-              vista={vista}
-              pasoManual={pasoManual}
-              alTerminar={(e) => {
-                registro.poner(e);
-                setVuelta((v) => v + 1);
-                // [pendiente de comp/]
-                setAviso('Guardamos tus datos.');
-                if (vista) router.replace('/perfil/registro');
-              }}
-            />
-          ) : registro.estado === 'error' ? (
-            <ErrorCarga titulo="No pudimos cargar tus datos" texto="Revisa tu conexión e inténtalo de nuevo." alReintentar={registro.recargar} />
-          ) : (
-            <Cargando>
-              <div className="cw-f1-form cw-f1-col" style={{ gap: 12 }}>
-                <Esqueleto alto={32} ancho="60%" />
-                <Esqueleto alto={16} />
-                <Esqueleto alto={200} />
-              </div>
-            </Cargando>
-          )}
-        </div>
+        {registro.estado === 'listo' ? (
+          <RegistroJugador
+            key={vuelta}
+            contexto="perfil"
+            comprador={comprador}
+            estado={registro.datos}
+            ensayo={demo === 'ensayo'}
+            vista={vista}
+            pasoManual={pasoManual}
+            alTerminar={(e) => {
+              registro.poner(e);
+              setVuelta((v) => v + 1);
+              setAviso('Guardamos tus datos.');
+              if (vista) router.replace('/perfil/registro');
+            }}
+          />
+        ) : registro.estado === 'error' ? (
+          <EstadoErrorCarga titulo="No pudimos cargar tus datos" alReintentar={registro.recargar} />
+        ) : (
+          <Cargando>
+            <Esqueleto alto={320} />
+          </Cargando>
+        )}
       </Pagina>
-      <AvisoFlotante texto={aviso} tipo="exito" alCerrar={cerrarAviso} />
+      {aviso && <AvisoFlotante texto={aviso} icono="check-circulo" alCerrar={cerrarAviso} />}
     </Marco>
   );
 }

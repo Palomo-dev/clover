@@ -1,24 +1,8 @@
-import { View } from "react-native";
-import { SvgXml } from "react-native-svg";
-import { LOGOS } from "./logos-datos";
+import { Logo as LogoBase } from "@clover/ui-movil";
+import { logos, type NombreLogo } from "@clover/tokens/logos";
 
-/** Logo de Clover tal cual (`diseno/marca/logo`). Firma horizontal a 112 px por defecto (mínimo 96). */
-export function Logo({
-  variante = "horizontal",
-  negativo,
-  ancho = 112,
-}: {
-  variante?: "horizontal" | "simbolo";
-  negativo?: boolean;
-  ancho?: number;
-}) {
-  const clave =
-    variante === "horizontal" ? (negativo ? "horizontalNegativo" : "horizontalPositivo") : negativo ? "simboloNegativo" : "simboloPositivo";
-  const proporcion = variante === "horizontal" ? 2265.35 / 5743.99 : 1;
-  const alto = Math.round(ancho * proporcion);
-  return (
-    <View accessible accessibilityRole="image" accessibilityLabel="Clover" style={{ width: ancho, height: alto }}>
-      <SvgXml xml={LOGOS[clave]} width={ancho} height={alto} />
-    </View>
-  );
+/** Logo original de Clover por su ancho (el componente compartido lo mide por el alto). */
+export function Logo({ variante = "horizontal", negativo, ancho = 112 }: { variante?: "horizontal" | "simbolo"; negativo?: boolean; ancho?: number }) {
+  const nombre = `${variante}_${negativo ? "negativo" : "positivo"}_sinfondo` as NombreLogo;
+  return <LogoBase variante={nombre} alto={Math.round(ancho / logos[nombre].proporcion)} />;
 }

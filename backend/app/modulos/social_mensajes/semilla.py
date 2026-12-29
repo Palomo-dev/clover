@@ -134,11 +134,13 @@ def ensayo(db: Session) -> list[str]:
         entrada=EntradaGrupo.INVITACION,
         enlace_codigo="7KQ2M",
         enlace_activo=True,
+        enlace_vence_en=reloj.ahora() + timedelta(days=30),
         estado=EstadoConversacion.ACTIVA,
     )
     if db.scalar(select(Conversacion.id).where(Conversacion.enlace_codigo == "7KQ2M")):
         g.enlace_codigo = None
         g.enlace_activo = False
+        g.enlace_vence_en = None
     db.add(g)
     db.flush()
     ahora = reloj.ahora()
@@ -171,7 +173,7 @@ def ensayo(db: Session) -> list[str]:
         db,
         canal_moto,
         rifador,
-        "Empezamos la venta. La rifa está autorizada. El sorteo es con la Lotería de Medellín.",
+        "Empezamos la venta. Clover verificó la rifa. El sorteo es con la Lotería de Medellín.",
         TipoMensaje.NOVEDAD,
         titulo="Empezamos la venta",
     )

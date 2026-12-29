@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Burbuja } from "./Burbuja";
 
 describe("Burbuja", () => {
-  it("propia con la hora en mono", () => {
+  it("propia con la hora", () => {
     render(
       <Burbuja tipo="propia" hora="10:41">
         Hola. ¿La moto viene con SOAT?

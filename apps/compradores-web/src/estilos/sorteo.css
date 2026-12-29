@@ -1,147 +1,169 @@
 /* ==========================================================================
-   Compradores web · sorteo.css
-   Ajustes de producción de la transparencia del sorteo (TC1–TC5) sobre s.css, que es copia sin tocar de
-   diseno/sorteo/s.css. Prefijo cw-s-. Celular < 768 · tableta 768–1279 · escritorio ≥ 1280 (adaptable.css); las
-   pantallas de transparencia pasan a dos columnas desde 1024.
+   Sorteo, sello y prueba (TC1, TC3, TC4 y TC5). El verificador (C15, TC2) va en verificador.css.
    ========================================================================== */
 
-/* --- Lo que cambia entre la mesa de celular (390) y la web (1440) ------------ */
-.cw-s-ancho,.cw-s-ancho-flex,.cw-s-ancho-en-linea{display:none}
-.cw-s-angosto{display:block}
-.cw-s-angosto-flex{display:flex}
-.cw-s-angosto-en-linea{display:inline}
-@media (min-width:1024px){
-  .cw-s-ancho{display:block}
-  .cw-s-ancho-flex{display:flex}
-  .cw-s-ancho-en-linea{display:inline}
-  .cw-s-angosto,.cw-s-angosto-flex,.cw-s-angosto-en-linea{display:none}
-}
-.c2-datos > div.cw-s-ancho{display:none}
-@media (min-width:1024px){
-  .c2-datos > div.cw-s-ancho{display:flex}
-  .c2-datos > div.cw-s-angosto{display:none}
-}
-.cw-s-blanco{color:#fff}
-.cw-s-blanco-2{color:rgba(255,255,255,.78)}
-.cw-s-resalte{font-weight:500;background:var(--cl-superficie-2);padding:0 2px}
-.cw-s-b{font-weight:500}
-button.s-red{cursor:pointer;font:500 12px/17px var(--cl-tipografia-familia-sans)}
-.s-red:hover{border-color:var(--cl-texto)}
-.s-red:focus-visible,.cw-s-arrastrar:focus-visible{outline:2px solid var(--cl-color-marca-tinta);outline-offset:2px}
-.s-lista-puntos li .cl-cuerpo{font-size:inherit;line-height:inherit}
-
 /* --- TC1 · Sello del boleto (C10 y C7) -------------------------------------- */
-.cw-s-talon{margin-top:12px;justify-content:center;text-align:center}
-.cw-s-c10-sello{margin-top:24px;display:flex;flex-direction:column;gap:32px}
-.cw-s-sello .cl-grupo-botones--apilado .cl-btn,.cw-s-soporte{text-decoration:none}
-.cw-s-soporte{margin-top:-16px}
-.cw-s-prueba{display:flex;flex-direction:column;gap:16px}
-.cw-s-prueba details summary{cursor:pointer}
-.cw-s-fila-pie{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
-.cw-s-copiar{padding-left:0;padding-right:0;min-height:32px}
-.cw-s-dialogo{padding-top:4px}
-.cw-s-franja{align-self:stretch;text-align:left;margin-top:16px}
-.cw-s-franja__enlace{align-self:flex-start;margin-left:-12px}
-.cw-s-seccion .s-lista-puntos li{font-size:14px;line-height:20px}
 
-/* Enlace al sorteo desde C2, C10 y C11 */
-.cw-s-enlaces{margin-left:-12px;flex-wrap:wrap}
-.cw-s-enlaces--c11{margin-top:24px}
+/* --------------------------------------------------------------- TC4 · TC5 · El sorteo */
+.cw-sorteo .cw-encabezado{margin-bottom:20px}
+.cw-sorteo__columnas{--cw-lateral:352px;gap:28px}
+.cw-sorteo__columnas .cw-columnas__fijo{display:flex;flex-direction:column;gap:16px}
+.cw-sorteo__columnas .cw-columnas__fijo > .cw-enlace{align-self:flex-start;margin-block:-8px}
+.cw-sorteo__columnas .cw-tarjeta h2{font-size:1rem;line-height:1.375rem}
+.cw-sorteo__tuyos.cw-tarjeta,.cw-sorteo__redes.cw-tarjeta,.cw-sorteo__rifa.cw-tarjeta,.cw-sorteo__pasos.cw-tarjeta{padding:20px}
+.cw-sorteo__fichas{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.cw-sorteo__fichas .cw-ficha{min-width:74px;height:52px;font-size:1.375rem}
+.cw-sorteo__pasos > h2,.cw-prueba-sorteo .cw-sorteo__pasos > h2{margin-bottom:14px;font-size:1rem;line-height:1.375rem}
+.cw-sorteo__pasos > .cw-apoyo{margin-top:14px}
+.cw-sorteo__ingresa a{color:var(--cl-texto-secundario);font-weight:700;text-underline-offset:4px}
+.cw-sorteo__reclamar{min-height:54px}
+.cw-sorteo__falla,.cw-sorteo__nota,.cw-sorteo__sueltas{margin-top:16px}
+.cw-sorteo__nota b{font-weight:600;color:var(--cl-texto);overflow-wrap:anywhere}
+.cw-sorteo__asi.cw-tarjeta,.cw-sorteo__resumen{margin-top:14px}
+.cw-sorteo__asi .cw-apoyo:first-of-type{margin-top:8px}
+.cw-sorteo__asi .cw-apoyo:last-child{margin-top:6px}
+.cw-sorteo__titulo{margin:32px 0 12px;font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;letter-spacing:-.03em;font-weight:800}
+.cw-sorteo__intento{margin-top:28px}
+.cw-sorteo__intento h2{font-family:var(--cl-familia-marca);font-size:2rem;line-height:2.25rem;letter-spacing:-.04em;font-weight:800}
+.cw-sorteo__intento p{margin:8px 0 20px;font-size:1rem;line-height:1.5rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-redes{display:flex;flex-wrap:wrap;gap:8px}
+.cw-redes .cl-chip{color:inherit;text-decoration:none;cursor:pointer}
+.cw-sorteo__redes .cw-redes{margin-top:12px}
+.cw-sorteo__redes .cl-chip{background:var(--cl-pagina);box-shadow:none}
+.cw-recordar > .cw-apoyo{margin-top:6px;text-align:center}
+.cw-recordar > .cw-apoyo:empty{display:none}
+.cw-recordar > .cl-btn[aria-pressed="true"]{background:var(--cl-energia);color:var(--cl-sobre-energia);box-shadow:none}
 
-/* --- TC2 · Verificador público (C15) ---------------------------------------- */
-.cw-s-verificador{display:flex;flex-direction:column;gap:32px}
-.cw-s-verificador__formas{display:flex;flex-direction:column;gap:24px;min-width:0}
-.cw-s-verificador__titulo{display:flex;flex-direction:column;gap:8px}
-.cw-s-verificador__resultado{min-width:0;scroll-margin-top:96px}
-.cw-s-verificador__resultado:empty{display:none}
-.cw-s-forma[hidden]{display:none}
-.cw-s-segmentado{max-width:400px}
-.cw-s-arrastrar{width:100%;font:inherit;color:inherit;background:var(--cl-fondo);cursor:pointer;transition:background-color 120ms,border-color 120ms}
-.cw-s-arrastrar:hover,.cw-s-arrastrar.is-encima{border-color:var(--cl-texto);background:var(--cl-superficie)}
-.cw-s-arrastrar:disabled{cursor:progress;opacity:.7}
-.cw-s-arrastrar__icono{justify-content:center}
-.cw-s-arrastrar__boton{pointer-events:none;margin-top:4px}
-.cw-s-archivo{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--cl-superficie);border-radius:8px}
-.cw-s-archivo__nombre{overflow-wrap:anywhere}
-.cw-s-vacio{align-items:center;text-align:center;padding:48px 24px}
-.cw-pagina .cw-s-vacio p{max-width:none;align-self:stretch}
-.cw-s-resultado{display:flex;flex-direction:column;gap:24px}
-.cw-s-resultado__cabeza{display:flex;align-items:center;gap:16px}
-.cw-s-resultado__titulo:focus{outline:none}
-.cw-s-resultado__cuerpo{display:flex;flex-direction:column;gap:24px}
-.cw-s-resultado__col{display:flex;flex-direction:column;gap:24px;min-width:0}
-.cw-s-navegador{align-items:flex-start}
-.cw-s-navegador .cl-icono{flex:none;margin-top:1px}
-.s-dif th.cw-s-dif-dato{font-weight:400;color:var(--cl-texto);padding:8px 4px 8px 0;border-bottom:1px solid var(--cl-linea)}
-.cw-s-verificador__pie{margin:0}
+/* La transmisión */
+.cw-video{position:relative;display:grid;place-items:center;width:100%;height:440px;overflow:hidden;border-radius:32px 0 32px 32px;background:linear-gradient(180deg,#26302c,#0c120f);color:#fff;text-align:center}
+.cw-video--corto{height:360px}
+.cw-video:fullscreen{width:100%;height:100%;border-radius:0}
+.cw-video__estado{position:absolute;z-index:1;left:20px;top:20px}
+.cw-video__cortado{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:4px 10px;border-radius:999px;background:var(--cl-reserva);color:var(--cl-sobre-reserva);font-size:.75rem;line-height:1rem;font-weight:700}
+.cw-video__controles{position:absolute;z-index:1;right:16px;top:14px;display:flex;gap:8px}
+.cw-video__centro{padding:0 24px 24px;font-weight:600;color:var(--cl-energia);font-variant-numeric:tabular-nums}
+.cw-video__titulo{margin-bottom:8px;font-family:var(--cl-familia-marca);font-size:2.5rem;line-height:2.75rem;letter-spacing:-.045em;font-weight:800;color:#fff;text-wrap:balance}
+.cw-video__numero{font-family:var(--cl-familia-marca);font-size:min(9.375rem,20vw);line-height:1;letter-spacing:-.055em;font-weight:800;color:#fff}
+.cw-video .cw-video__franja{position:absolute;left:0;right:0;bottom:0;max-width:none;padding:9px 20px;background:rgba(0,0,0,.6);font-size:.75rem;line-height:1rem;font-weight:600}
+
+/* Lo que va debajo del video */
+.cw-marcador{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:14px;padding:24px 28px;border-radius:var(--cl-esquina-bloque);container-type:inline-size}
+.cw-marcador--trebol{background:var(--cl-luz-trebol),var(--cl-protagonista);color:#000}
+.cw-marcador--menta{background:var(--cl-energia);color:#000}
+.cw-marcador--pino{background:var(--cl-luz-pino),var(--cl-autoridad);color:#fff}
+.cw-marcador--negro{background:var(--cl-luz-negro),#000;color:#fff}
+.cw-marcador__texto{min-width:0;max-width:320px}
+.cw-marcador h2{font-family:inherit;font-size:1rem;line-height:1.5rem;letter-spacing:0;font-weight:600}
+.cw-marcador p{margin-top:4px;font-size:.875rem;line-height:1.25rem;font-weight:600;opacity:.86;font-variant-numeric:tabular-nums}
+.cw-marcador__valor{flex:none;font-family:var(--cl-familia-marca);font-size:min(6rem,17cqi);line-height:1;letter-spacing:-.055em;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cw-marcador--grande .cw-marcador__valor{font-size:min(7.5rem,20cqi)}
+.cw-marcador--negro .cw-marcador__valor{color:var(--cl-protagonista)}
+.cw-marcador__puntos{display:flex;gap:26px;align-items:center;height:80px;padding-right:8px}
+.cw-marcador__puntos i{width:14px;height:14px;background:var(--cl-protagonista);animation:cw-late 1.6s ease-in-out infinite}
+.cw-marcador__puntos i:nth-of-type(2){animation-delay:.15s}
+.cw-marcador__puntos i:nth-of-type(3){animation-delay:.3s}
+.cw-marcador__puntos i:nth-of-type(4){animation-delay:.45s}
+.cw-marcador__puntos i:nth-of-type(5){animation-delay:.6s}
+@keyframes cw-late{50%{opacity:.35}}
+.cw-cuenta{display:flex;align-items:baseline;gap:.12em;font-size:min(4rem,10.5cqi)}
+.cw-cuenta small{margin-left:.12em;font-size:.42em;letter-spacing:0}
+
+/* Rifa con lotería */
+.cw-loteria{padding:36px;border-radius:var(--cl-esquina-bloque);background:var(--cl-luz-pino),var(--cl-autoridad);color:#fff}
+.cw-loteria h2{font-family:var(--cl-familia-marca);font-size:2.125rem;line-height:2.375rem;letter-spacing:-.045em;font-weight:800;text-wrap:balance}
+.cw-loteria p{max-width:560px;margin:12px 0 20px;font-size:1.0625rem;line-height:1.625rem;font-weight:500;color:var(--cl-energia)}
+
+/* El número al azar */
+.cw-azar{max-width:none;font-family:var(--cl-familia-marca);font-size:2.25rem;line-height:3.125rem;letter-spacing:-.02em;font-weight:800;font-variant-numeric:tabular-nums}
+.cw-azar b{display:inline-block;margin-left:4px;padding:0 10px;border-radius:10px 0 10px 10px;background:var(--cl-protagonista);color:#000;line-height:2.875rem;font-weight:800}
+.cw-azar--completo{font-family:var(--cl-familia-tecnica);font-size:.875rem;line-height:1.625rem;letter-spacing:0;font-weight:500;overflow-wrap:anywhere}
+.cw-azar--completo b{margin-left:2px;padding:0 5px;border-radius:5px 0 5px 5px;line-height:1.375rem;font-weight:600}
+
+/* Esqueletos del sorteo */
+.cw-sorteo__esqueleto{display:flex;flex-direction:column;gap:24px}
+.cw-sorteo__esqueleto > div > div{display:flex;flex-direction:column;gap:14px}
+.cw-sorteo__esqueleto .cw-columnas{--cw-lateral:352px;gap:28px}
+.cw-sorteo__esqueleto > div .cl-esqueleto{border-radius:var(--cl-esquina-bloque)}
+
+/* --------------------------------------------------------------- TC3 · Cómo se elige y la prueba */
+.cw-como__cabeza{margin-bottom:8px}
+.cw-como__cabeza .cw-encabezado__texto{max-width:760px}
+.cw-como__pasos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:24px 0 0;padding:0;list-style:none}
+.cw-como__pasos > li{max-width:none;padding:22px}
+.cw-como__pasos h2{margin-top:16px}
+.cw-como__pasos p{margin-top:4px;font-size:.9375rem;line-height:1.375rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-como__pareja{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start;margin-top:20px}
+.cw-como__ejemplo{padding:28px;border-radius:var(--cl-esquina-bloque);background:var(--cl-luz-pino),var(--cl-autoridad);color:#fff}
+.cw-como__ejemplo h2,.cw-como__lado .cw-tarjeta h2{font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;letter-spacing:-.03em;font-weight:800}
+.cw-como__ejemplo .cw-azar{margin-top:12px;font-size:min(2.75rem,8vw);line-height:3.75rem}
+.cw-como__ejemplo .cw-azar b{margin-left:8px;padding:0 12px;border-radius:12px 0 12px 12px;line-height:3.5rem}
+.cw-como__ejemplo > p:last-child{margin-top:10px;font-weight:500;color:var(--cl-energia)}
+.cw-como__lado{display:flex;flex-direction:column;gap:20px}
+.cw-como__lado .cw-tarjeta{padding:28px}
+.cw-como__lado p{margin-top:8px;font-size:1rem;line-height:1.5rem;font-weight:500}
+.cw-como__acciones{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 16px;margin-top:28px}
+.cw-como__esqueleto{display:flex;flex-direction:column;gap:20px}
+.cw-como__esqueleto .cw-como__pasos,.cw-como__esqueleto .cw-como__pareja{margin-top:0}
+.cw-como__esqueleto > div .cl-esqueleto{border-radius:var(--cl-esquina-tarjeta)}
+
+.cw-prueba-sorteo__columnas{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:28px;align-items:start}
+.cw-prueba-sorteo__columnas > div{min-width:0}
+.cw-prueba-sorteo__numero{padding:32px;border-radius:var(--cl-esquina-bloque);background:var(--cl-luz-pino),var(--cl-autoridad);color:#fff;container-type:inline-size}
+.cw-prueba-sorteo__numero h2{font-size:1rem;line-height:1.5rem;font-weight:600;color:var(--cl-energia)}
+.cw-prueba-sorteo__grande{max-width:none;margin:10px 0 0 -8px;font-family:var(--cl-familia-marca);font-size:min(11rem,32cqi);line-height:.91;letter-spacing:-.06em;font-weight:800;font-variant-numeric:tabular-nums}
+.cw-prueba-sorteo__numero hr{height:1px;margin:22px 0;border:0;background:rgba(255,255,255,.18)}
+.cw-prueba-sorteo__numero .cw-azar{font-size:2rem;line-height:2.875rem}
+.cw-prueba-sorteo__numero .cw-azar b{line-height:2.625rem}
+.cw-prueba-sorteo__numero .cw-azar--completo{margin-top:4px;font-size:.875rem;line-height:1.625rem}
+.cw-prueba-sorteo__numero .cw-azar--completo b{line-height:1.375rem}
+.cw-prueba-sorteo__numero summary{display:inline-flex;align-items:center;min-height:44px;font-size:.875rem;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.cw-prueba-sorteo .cw-sorteo__pasos{margin-top:16px;padding:22px}
+.cw-prueba-sorteo__datos.cw-tarjeta{padding:22px}
+.cw-prueba-sorteo__datos h3,.cw-tecnicos h3{margin:10px 0 8px;font-size:1rem;line-height:1.5rem;font-weight:600}
+.cw-prueba-sorteo__botones{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0 8px}
+p.cw-huella-2026{max-width:none;padding:14px 16px;border-radius:var(--cl-esquina-chica);background:var(--cl-superficie-hundida);font-family:var(--cl-familia-tecnica);font-size:.8125rem;line-height:1.375rem;overflow-wrap:anywhere;user-select:all}
+.cw-huella-2026 > span{display:block;max-width:36ch}
+.cw-tecnicos__antes{margin-top:12px;font-weight:500}
+.cw-numerados{display:flex;flex-direction:column;gap:10px;margin:16px 0 0;padding:0;list-style:none;counter-reset:paso}
+.cw-numerados > li{display:flex;gap:12px;max-width:none;counter-increment:paso}
+.cw-numerados > li::before{content:counter(paso);flex:none;width:18px;font-family:var(--cl-familia-marca);font-size:1.125rem;line-height:1.5rem;font-weight:800;color:var(--cl-texto-secundario)}
+.cw-numerados b{font-weight:600}
+.cw-numerados p{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+
 @media (max-width:1023px){
-  /* Celular y tableta: con un resultado, el formulario se va (TC2b, TC2c) y vuelve con «Comprobar otro boleto». */
-  .cw-s-verificador.is-con-resultado .cw-s-verificador__formas{display:none}
-  .cw-s-verificador__titulo .cl-h1{font-size:28px;line-height:32px}
-  .cw-s-resultado .s-caja.cw-s-caja{padding:0;border:0;background:none;gap:12px}
-  .cw-s-datos-boleto > div:first-child{border-top:1px solid var(--cl-linea)}
+  .cw-prueba-sorteo__columnas{grid-template-columns:minmax(0,1fr);gap:16px}
 }
-@media (min-width:1024px){
-  .cw-s-verificador{display:grid;grid-template-columns:400px minmax(0,1fr);gap:32px;align-items:start}
-  .cw-s-verificador__pie{grid-column:1 / -1}
-  .cw-s-arrastrar{padding:40px 24px}
-  .cw-s-resultado__cabeza .cl-icono-caja{width:64px;height:64px}
-  .cw-s-resultado__cabeza .cl-icono-caja .cl-icono{width:32px;height:32px}
-  .cw-s-resultado__titulo{font-size:28px;line-height:32px;letter-spacing:-0.02em}
-  .cw-s-botones-fila{flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px 24px}
-  .cw-s-resultado--angosto{max-width:560px}
-}
-@media (min-width:1280px){
-  .cw-s-resultado__cuerpo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
-}
-
-/* --- TC3 · TC4 · TC5 · Sorteo ----------------------------------------------- */
-.cw-s-pagina .cw-migas{margin-bottom:24px}
-.cw-s-una{width:100%;max-width:760px;margin:0 auto}
-.cw-s-dos{display:flex;flex-direction:column;gap:32px}
-.cw-s-col{min-width:0}
-.cw-s-lado,.cw-s-lado-publico{flex-direction:column;gap:16px;min-width:0}
-.cw-s-lado-publico{display:flex}
-.cw-s-error{max-width:560px;margin:32px auto 0}
-.cw-s-encabezado{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}
-.cw-s-encabezado--publica{margin-bottom:0;align-items:center}
-.cw-s-titulo-escritorio{text-align:center;margin-bottom:24px}
-.cw-s-rifa-fila{display:flex;align-items:center;gap:12px;padding:12px;background:var(--cl-superficie);border-radius:16px 0 16px 16px}
-.cw-s-pasos-v{margin:0;padding:0;list-style:none}
-.cw-s-destacado{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
-.cw-s-azar{margin:0}
-.cw-s-botones .cl-btn{text-decoration:none}
-.cw-s-texto-izq{align-self:flex-start;margin-left:-12px}
-.cw-s-video-zona{display:flex;flex-direction:column;gap:8px;min-width:0}
-.cw-s-video .s-video__franja{gap:12px}
-.cw-s-video .s-video__franja span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.cw-s-video .s-video__centro .cl-h3{color:#fff}
-.cw-s-video--publica{border-radius:16px 0 16px 16px}
-.cw-s-controles{margin-top:4px}
-.cw-s-nota-video{margin:0}
-.cw-s-tu-boleto{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--cl-linea);border-radius:16px 0 16px 16px}
-.cw-s-tu-boleto__numeros{display:flex;flex-wrap:wrap;gap:4px;flex:none}
-.cw-s-tu-boleto .cl-numero{width:72px}
-.s-caja .cw-s-tu-boleto{border:0;padding:0}
-.cw-s-recordar{display:flex;flex-direction:column;gap:4px}
-.cw-s-recordar .cl-pie:empty{display:none}
-.cw-s-enlace-unico{margin:0 0 16px;overflow-wrap:anywhere}
-.cw-s-pie-publico{border-top:1px solid var(--cl-linea);padding:16px 0;font:500 12px/17px var(--cl-tipografia-familia-sans);color:var(--cl-texto-2)}
-.cw-s-pie-publico .cw-contenedor{display:flex;justify-content:space-between;gap:8px 24px;flex-wrap:wrap}
-.cw-s-hoja .cw-dialogo__cabeza{margin-bottom:8px}
 @media (max-width:767px){
-  .cw-s-pagina .cw-migas{display:none}
-  .cw-s-video .s-video__franja{font-size:11px}
-  .cw-s-video .s-video__centro{padding:0 16px}
-}
-@media (min-width:1024px){
-  .cw-s-dos{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:32px;align-items:start}
-  .cw-s-lado{position:sticky;top:calc(72px + 24px + var(--cw-alto-banda,0px))}
-  .cw-s-numero-publico{font-size:96px;line-height:96px}
-}
-@media (min-width:1600px){
-  .cw-s-dos{grid-template-columns:minmax(0,1fr) 400px}
+  .cw-sorteo .cw-encabezado h1{display:none}
+  .cw-sorteo--publico .cw-encabezado h1{display:block}
+  .cw-sorteo .cw-encabezado p{margin-top:0}
+  .cw-sorteo__columnas,.cw-sorteo__esqueleto .cw-columnas{gap:16px}
+  .cw-video{height:300px;border-radius:var(--cl-esquina-bloque)}
+  .cw-video--corto{height:240px}
+  .cw-video__titulo{font-size:1.75rem;line-height:2rem}
+  .cw-video__numero{font-size:min(6rem,24vw)}
+  .cw-video .cw-video__franja{padding:8px 14px;font-size:.6875rem}
+  .cw-marcador{flex-direction:column;align-items:flex-start;gap:8px;padding:20px 22px}
+  .cw-marcador__texto{max-width:none}
+  .cw-marcador__valor{font-size:min(4.5rem,24cqi)}
+  .cw-marcador--grande .cw-marcador__valor{font-size:min(6rem,30cqi)}
+  .cw-marcador__puntos{height:44px}
+  .cw-cuenta{font-size:min(3.25rem,15cqi)}
+  .cw-loteria{padding:24px 22px}
+  .cw-loteria h2{font-size:1.625rem;line-height:1.875rem}
+  .cw-loteria p{font-size:1rem;line-height:1.5rem}
+  .cw-azar{font-size:1.75rem;line-height:2.5rem}
+  .cw-azar b{line-height:2.25rem}
+  .cw-como__pasos,.cw-como__pareja{grid-template-columns:minmax(0,1fr);gap:12px;margin-top:16px}
+  .cw-como__pareja{margin-top:12px}
+  .cw-como__lado{gap:12px}
+  .cw-como__ejemplo,.cw-como__lado .cw-tarjeta{padding:22px}
+  .cw-como__ejemplo h2,.cw-como__lado .cw-tarjeta h2{font-size:1.25rem;line-height:1.5625rem}
+  .cw-como__acciones{flex-direction:column;align-items:stretch}
+  .cw-como__acciones .cl-btn{width:100%}
+  .cw-como__acciones .cw-enlace{align-self:center}
+  .cw-prueba-sorteo__numero{padding:24px 22px}
 }
 @media (prefers-reduced-motion:reduce){
-  .cw-s-arrastrar{transition:none}
+  .cw-marcador__puntos i{animation:none;transition:none}
 }

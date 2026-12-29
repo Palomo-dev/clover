@@ -1,28 +1,33 @@
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { espacio, medida } from "@clover/tokens";
+import { espacio, esquina, medida } from "@clover/tokens";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
-import { estiloFoco, type EstadoPulsable } from "../base/interaccion";
+import { estiloFoco, estiloPulsado, type EstadoPulsable } from "../base/interaccion";
+import { useReducirMovimiento } from "../base/movimiento";
 import { FotoPremio } from "../rifa/FotoPremio";
 
 export interface ContextoChatProps {
   /** Rifa de la que se habla. */
   titulo: string;
-  /** "$ 80.000 · 15/01/2027", en mono. */
+  /** "$ 80.000 · 15/01/2027", en la familia de marca. */
   detalle: string;
+  /** Miniatura del premio, de 48. Por defecto, el marcador. */
+  foto?: ReactNode;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
-/** Franja con la rifa de la conversación (equivale a cl-chat__contexto). */
-export function ContextoChat({ titulo, detalle, onPress, style, testID }: ContextoChatProps) {
+/** Franja con la rifa de la conversación (equivale a cl-chat__contexto): superficie hundida, sin líneas. */
+export function ContextoChat({ titulo, detalle, foto, onPress, style, testID }: ContextoChatProps) {
   const tema = useTema();
-  const base = [estilos.franja, { backgroundColor: tema.superficie, borderBottomColor: tema.linea }];
+  const reducir = useReducirMovimiento();
+  const base = [estilos.franja, { backgroundColor: tema.superficieHundida }];
   const contenido = (
     <>
-      <FotoPremio tono="fuerte" tamanoIcono={20} style={estilos.foto} />
+      {foto ? <View style={[estilos.foto, esquina.celda, { overflow: "hidden" }]}>{foto}</View> : <FotoPremio style={estilos.foto} />}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Texto nivel="cuerpo-fuerte" numberOfLines={1}>
           {titulo}
@@ -31,7 +36,7 @@ export function ContextoChat({ titulo, detalle, onPress, style, testID }: Contex
           {detalle}
         </Texto>
       </View>
-      {onPress ? <Icono nombre="adelante" tamano={20} color={tema.texto2} /> : null}
+      {onPress ? <Icono nombre="adelante" tamano={20} color={tema.textoTerciario} /> : null}
     </>
   );
   return onPress ? (
@@ -41,7 +46,7 @@ export function ContextoChat({ titulo, detalle, onPress, style, testID }: Contex
       accessibilityRole="button"
       accessibilityLabel={`${titulo}, ${detalle}`}
       accessibilityHint="Abre la rifa"
-      style={(e: EstadoPulsable) => [base, estiloFoco(e, tema, -2), style]}
+      style={(e: EstadoPulsable) => [base, estiloPulsado(e, reducir), estiloFoco(e, tema, -2), style]}
     >
       {contenido}
     </Pressable>
@@ -59,7 +64,6 @@ const estilos = StyleSheet.create({
     gap: espacio[3],
     paddingVertical: espacio[2],
     paddingHorizontal: medida.margenMovil,
-    borderBottomWidth: 1,
   },
   foto: { width: 48, height: 48, aspectRatio: undefined },
 });

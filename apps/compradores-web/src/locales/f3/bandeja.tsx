@@ -1,16 +1,20 @@
 'use client';
 
-/** Bandeja de Mensajes (C24): buscador, filtros, asistente fijado, tarjeta de notificaciones y filas. */
+/** Bandeja de Mensajes (C24): buscador, filtros, Asistente de primero, permiso de notificaciones y filas. */
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { fechaBandeja, type Conversacion, type TipoConversacion } from '@clover/datos-compradores';
-import { Esqueleto, ErrorCarga, Icono } from '@/locales';
-import { AvatarAsistente, avisar, iniciales, Insignia, MenuMas, type OpcionMenu } from './comunes';
-import { textoPlano } from './chat';
+import { Buscador, Chip } from '@clover/ui-web';
+import { useConsulta } from '@/datos/consulta';
+import { useExcluida } from '@/datos/control';
+import { useRepositorio } from '@/datos/proveedor';
+import { Esqueleto, Icono } from '@/locales';
+import { Av, AvatarAsistente, avisar, FotoMini, MenuMas, type OpcionMenu } from './comunes';
+import { FranjaSinRed, textoPlano, useMensajes, type Filtro } from './chat';
 import { useReportar } from './reportar';
+import { FilaSolicitudes, ListaSolicitudes } from '../cuenta2026/solicitudes';
 
-type Filtro = 'todos' | 'rifador' | 'comprador' | 'grupo' | 'canal';
 const FILTROS: { id: Filtro; texto: string }[] = [
   { id: 'todos', texto: 'Todos' },
   { id: 'rifador', texto: 'Rifadores' },
@@ -22,23 +26,42 @@ const VACIO_FILTRO: Record<Exclude<Filtro, 'todos'>, string> = {
   grupo: 'No estás en ningún grupo.',
   rifador: 'Todavía no le has escrito a ningún rifador.',
   comprador: 'Todavía no le has escrito a ningún comprador.',
-  canal: 'Cuando compres un boleto, te unimos al canal de esa rifa.',
+  canal: 'Sin canales todavía.',
 };
 
 const sinTildes = (t: string) =>
   t
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
-export function AvatarConversacion({ c, tam = 48 }: { c: Pick<Conversacion, 'tipo' | 'nombre'>; tam?: 48 | 's' }) {
-  if (c.tipo === 'asistente') return <AvatarAsistente tam={tam === 's' ? 's' : 48} />;
-  const clase = `cl-avatar ${tam === 's' ? 'cl-avatar--s' : 'cw-f3-avatar-48'}${c.tipo === 'rifador' || c.tipo === 'canal' ? ' cl-avatar--rifador' : ''}`;
-  return (
-    <span className={clase} aria-hidden="true">
-      {c.tipo === 'grupo' ? <Icono nombre="usuarios" tam={20} /> : c.tipo === 'canal' ? <Icono nombre="canal" tam={20} /> : iniciales(c.nombre)}
-    </span>
-  );
+/** Las conversaciones que pasan el filtro y la búsqueda (sin el Asistente, que va aparte). */
+export function filtrar(conversaciones: Conversacion[], filtro: Filtro, busqueda: string): Conversacion[] {
+  const q = sinTildes(busqueda.trim());
+  return conversaciones
+    .filter((c) => c.tipo !== 'asistente' && c.solicitud !== 'recibida')
+    .filter((c) => filtro === 'todos' || c.tipo === (filtro as TipoConversacion))
+    .filter((c) => !q || sinTildes(`${c.nombre} ${textoPlano(c.vistaPrevia)}`).includes(q));
+}
+
+function FotoDeCanal({ rifaId }: { rifaId?: string }) {
+  const c = useConsulta(async (r) => (rifaId ? (await r.rifa(rifaId)).rifa : null), [rifaId]);
+  return <FotoMini rifa={c.datos ?? undefined} />;
+}
+
+/** 46 en la bandeja (el canal, con la foto de su rifa) y 42 en la cabecera del chat. */
+/** La foto del grupo solo se entrega con sesión: se baja con el repositorio. Mientras llega, el dibujo. */
+function FotoDeGrupo({ ruta, nombre, tam }: { ruta: string; nombre: string; tam: 42 | 46 }) {
+  const foto = useConsulta(async (r) => URL.createObjectURL((await r.descargar(ruta)).contenido), [ruta]);
+  return <Av nombre={nombre} tam={tam} {...(foto.estado === 'listo' ? { imagen: foto.datos } : { icono: 'usuarios' as const })} />;
+}
+
+export function AvatarConversacion({ c, tam = 46 }: { c: Pick<Conversacion, 'tipo' | 'nombre' | 'rifaId' | 'verificado' | 'foto'>; tam?: 42 | 46 }) {
+  if (c.tipo === 'asistente') return <AvatarAsistente tam={tam} />;
+  if (c.tipo === 'canal') return tam === 46 ? <FotoDeCanal rifaId={c.rifaId} /> : <Av nombre={c.nombre} tam={tam} rifador icono="canal" />;
+  if (c.tipo === 'grupo' && c.foto) return <FotoDeGrupo ruta={c.foto} nombre={c.nombre} tam={tam} />;
+  if (c.tipo === 'grupo') return <Av nombre={c.nombre} tam={tam} icono="usuarios" />;
+  return <Av nombre={c.nombre} tam={tam} rifador={c.tipo === 'rifador'} verificado={c.verificado ?? false} />;
 }
 
 /* --- Tarjeta de notificaciones (Permiso previo, versión web) --------------- */
@@ -89,42 +112,31 @@ function TarjetaNotificaciones({ forzar }: { forzar: boolean }) {
 
   if (estado === 'oculta') return null;
   return (
-    <div className="cw-f3-permiso" role="region" aria-label="Notificaciones">
-      <span className="cl-icono-caja">
-        <Icono nombre="notificaciones" />
-      </span>
-      <button className="cl-btn-icono" type="button" aria-label="Ahora no" onClick={ahoraNo}>
-        <Icono nombre="cerrar" />
-      </button>
-      {estado === 'pedir' ? (
-        <>
-          <p className="cl-cuerpo-fuerte">Entérate cuando te respondan</p>
-          <p className="cl-pie">
-            Te avisamos cuando te escriba un rifador, cuando haya novedades en el canal de tus rifas y cuando salga el resultado de tus sorteos.
-            Tú eliges cuáles recibir en Cuenta y soporte.
-          </p>
-          <div className="cl-grupo-botones">
-            <button className="cl-btn" type="button" onClick={() => void activar()}>
-              Activar notificaciones
+    <div className="cw-m-permiso" role="region" aria-label="Notificaciones">
+      <Icono nombre="notificaciones" />
+      <div>
+        {estado === 'pedir' ? (
+          <>
+            <b>Entérate cuando te respondan</b>
+            <p>Te avisamos de mensajes, novedades de tus rifas y resultados. Tú eliges cuáles en Cuenta y soporte.</p>
+          </>
+        ) : (
+          <>
+            <b>Las notificaciones están apagadas</b>
+            <p>Puedes perderte respuestas y el resultado de tus sorteos. Actívalas en la configuración de tu navegador.</p>
+          </>
+        )}
+        <div className="cw-m-permiso__botones">
+          {estado === 'pedir' && (
+            <button className="cl-btn cl-btn--compacto" type="button" onClick={() => void activar()}>
+              Activar
             </button>
-            <button className="cl-btn cl-btn--texto" type="button" onClick={ahoraNo}>
-              Ahora no
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="cl-cuerpo-fuerte">Las notificaciones están apagadas</p>
-          <p className="cl-pie">
-            Así no te enterarás a tiempo de las respuestas ni del resultado de tus sorteos. Puedes activarlas en la configuración de tu navegador.
-          </p>
-          <div className="cl-grupo-botones">
-            <button className="cl-btn cl-btn--texto" type="button" onClick={ahoraNo}>
-              Ahora no
-            </button>
-          </div>
-        </>
-      )}
+          )}
+          <button className="cl-btn cl-btn--compacto cl-btn--texto" type="button" onClick={ahoraNo}>
+            Ahora no
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -134,26 +146,35 @@ function TarjetaNotificaciones({ forzar }: { forzar: boolean }) {
 export function Bandeja({
   estado,
   conversaciones,
+  solicitudes,
   elegida,
+  filtro,
+  alFiltrar,
+  busqueda,
+  alBuscar,
   alReintentar,
-  vacio,
 }: {
   estado: 'cargando' | 'listo' | 'error';
   conversaciones: Conversacion[];
+  /** De personas a las que no sigue: esperan su respuesta. */
+  solicitudes: Conversacion[];
   elegida?: string;
+  filtro: Filtro;
+  alFiltrar: (f: Filtro) => void;
+  busqueda: string;
+  alBuscar: (t: string) => void;
   alReintentar: () => void;
-  vacio: boolean;
 }) {
   const router = useRouter();
   const params = useSearchParams();
   const reportar = useReportar();
-  const [filtro, setFiltro] = useState<Filtro>('todos');
-  const [busqueda, setBusqueda] = useState('');
-  const [silenciadas, setSilenciadas] = useState<string[]>([]);
+  const { abrirNuevo } = useMensajes();
+  const repo = useRepositorio();
+  /** Lo que se cambió aquí; lo demás sale de cada conversación. */
+  const [silencio, setSilencio] = useState<Record<string, boolean>>({});
+  const estaCallada = (c: Conversacion) => silencio[c.id] ?? c.silenciada ?? false;
   const [archivadas, setArchivadas] = useState<string[]>([]);
-  const [enLinea, setEnLinea] = useState(true);
-  const buscador = useRef<HTMLInputElement>(null);
-  const lista = useRef<HTMLDivElement>(null);
+  const raiz = useRef<HTMLElement>(null);
 
   // «/» lleva al buscador.
   useEffect(() => {
@@ -161,177 +182,203 @@ export function Bandeja({
       const t = e.target as HTMLElement;
       if (e.key === '/' && !/input|textarea|select/i.test(t.tagName) && !t.isContentEditable) {
         e.preventDefault();
-        buscador.current?.focus();
+        raiz.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
       }
     };
     document.addEventListener('keydown', tecla);
-    const linea = () => setEnLinea(window.navigator.onLine);
-    linea();
-    window.addEventListener('online', linea);
-    window.addEventListener('offline', linea);
-    return () => {
-      document.removeEventListener('keydown', tecla);
-      window.removeEventListener('online', linea);
-      window.removeEventListener('offline', linea);
-    };
+    return () => document.removeEventListener('keydown', tecla);
   }, []);
 
+  const soloSolicitudes = params.get('ver') === 'solicitudes';
   const asistente = conversaciones.find((c) => c.tipo === 'asistente');
-  const filas = useMemo(() => {
-    const q = sinTildes(busqueda.trim());
-    return (vacio ? [] : conversaciones)
-      .filter((c) => c.tipo !== 'asistente' && !archivadas.includes(c.id))
-      .filter((c) => filtro === 'todos' || c.tipo === (filtro as TipoConversacion))
-      .filter((c) => !q || sinTildes(`${c.nombre} ${textoPlano(c.vistaPrevia)}`).includes(q));
-  }, [conversaciones, filtro, busqueda, archivadas, vacio]);
+  // Con la autoexclusión activa los grupos y canales quedan aparte y en silencio; nada invita a ver rifas.
+  const excluida = useExcluida();
+  const pasan = useMemo(() => filtrar(conversaciones, excluida ? 'todos' : filtro, busqueda).filter((c) => !archivadas.includes(c.id)), [conversaciones, excluida, filtro, busqueda, archivadas]);
+  const deVenta = (c: Conversacion) => c.tipo === 'grupo' || c.tipo === 'canal';
+  const filas = excluida ? pasan.filter((c) => !deVenta(c)) : pasan;
+  const silenciados = excluida ? pasan.filter(deVenta) : [];
 
   // ↑/↓ recorren las filas; Enter abre (es un enlace).
   const flechas = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const enlaces = Array.from(lista.current?.querySelectorAll<HTMLElement>('[data-fila]') ?? []);
+    const enlaces = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-fila]'));
     const i = enlaces.indexOf(document.activeElement as HTMLElement);
     if (i < 0) return;
     e.preventDefault();
     enlaces[e.key === 'ArrowDown' ? Math.min(i + 1, enlaces.length - 1) : Math.max(i - 1, 0)]?.focus();
   };
 
-  const silenciar = (c: Conversacion) => {
-    setSilenciadas((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]));
-    if (c.tipo === 'grupo') avisar('Silenciaste el grupo.', 'info');
-    else if (c.tipo === 'canal') avisar('Silenciaste este canal. Igual te avisamos del resultado del sorteo.', 'info');
-  };
-
   const opciones = (c: Conversacion): OpcionMenu[] => {
-    const s = { texto: 'Silenciar', alElegir: () => silenciar(c) };
-    const rep = { texto: 'Reportar', alElegir: () => reportar(c.tipo === 'grupo' ? 'grupo' : 'conversacion', c.id) };
-    if (c.tipo === 'canal') return [s, rep];
+    const callada = estaCallada(c);
+    const silenciar: OpcionMenu = {
+      texto: 'Silenciar',
+      icono: 'silencio',
+      apoyo: c.tipo === 'canal' ? 'Igual te avisamos el resultado del sorteo' : 'No te avisamos de mensajes nuevos',
+      activo: callada,
+      alElegir: () => {
+        setSilencio((s) => ({ ...s, [c.id]: !callada }));
+        repo.ajustarConversacion(c.id, { silenciada: !callada }).catch(() => {
+          setSilencio((s) => ({ ...s, [c.id]: callada }));
+          avisar('No pudimos guardar el cambio. Intenta de nuevo.', 'error');
+        });
+      },
+    };
+    const reporte: OpcionMenu = {
+      texto: c.tipo === 'grupo' ? 'Reportar grupo' : c.tipo === 'canal' ? 'Reportar canal' : 'Reportar conversación',
+      icono: 'reportar',
+      alElegir: () => reportar(c.tipo === 'grupo' ? 'grupo' : 'conversacion', c.id),
+    };
+    if (c.tipo === 'canal') return [silenciar, reporte];
     return [
-      s,
-      { texto: 'Archivar', alElegir: () => setArchivadas((a) => [...a, c.id]) },
-      rep,
+      silenciar,
+      {
+        texto: 'Archivar',
+        icono: 'guardar',
+        alElegir: () => {
+          setArchivadas((a) => [...a, c.id]);
+          repo.ajustarConversacion(c.id, { archivada: true }).then(
+            () => avisar('Archivaste la conversación.'),
+            () => {
+              setArchivadas((a) => a.filter((x) => x !== c.id));
+              avisar('No pudimos archivarla. Intenta de nuevo.', 'error');
+            },
+          );
+        },
+      },
+      reporte,
       c.tipo === 'grupo'
-        ? { texto: 'Salir del grupo', alElegir: () => router.push(`/mensajes/${c.id}?dialogo=salir`) }
-        : { texto: 'Bloquear', alElegir: () => router.push(`/mensajes/${c.id}?dialogo=bloquear`) },
+        ? { texto: 'Salir del grupo', icono: 'salir', alElegir: () => router.push(`/mensajes/${c.id}?dialogo=salir`) }
+        : { texto: 'Bloquear', icono: 'bloquear', alElegir: () => router.push(`/mensajes/${c.id}?dialogo=bloquear`) },
     ];
   };
 
   return (
-    <aside className="cw-bandeja" aria-label="Bandeja de mensajes">
-      <div className="cw-f3-bandeja__titulo">
-        <h1 className="cl-h3">Mensajes</h1>
-        <Link className="cl-btn-icono" href="/mensajes/nuevo-grupo" aria-label="Crear grupo" data-tip="Crear grupo">
-          <Icono nombre="mas" />
-        </Link>
+    <aside ref={raiz} className="cw-m-bandeja" aria-label="Bandeja de mensajes">
+      <div className="cw-m-bandeja__titulo">
+        <h1>Mensajes</h1>
+        {!excluida && (
+          <button type="button" className="cl-btn-icono cl-btn-icono--tinta" aria-label="Nuevo mensaje o grupo" onClick={abrirNuevo}>
+            <Icono nombre="mas" tam={20} />
+          </button>
+        )}
       </div>
-      <div className="cw-f3-bandeja__herr">
-        <label className="cl-entrada">
-          <Icono nombre="buscar" tam={20} />
-          <input
-            ref={buscador}
-            type="search"
-            placeholder="Busca por nombre o mensaje"
-            aria-label="Busca por nombre o mensaje"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-          />
-        </label>
-        <div className="cw-f3-chips" role="group" aria-label="Filtrar conversaciones">
+      <Buscador className="cw-m-buscador" valor={busqueda} alCambiar={alBuscar} etiqueta="Nombre o mensaje" />
+      {!excluida && (
+        <div className="cw-m-filtros" role="group" aria-label="Filtrar conversaciones">
           {FILTROS.map((f) => (
-            <button key={f.id} className="cl-chip" type="button" aria-pressed={filtro === f.id} onClick={() => setFiltro(f.id)}>
+            <Chip key={f.id} seleccionado={filtro === f.id} alPresionar={() => alFiltrar(f.id)}>
               {f.texto}
-            </button>
+            </Chip>
           ))}
         </div>
-      </div>
-      <div className="cw-bandeja__lista" ref={lista} onKeyDown={flechas}>
-        {filtro === 'todos' && (
-          <div className="cw-f3-fila-caja">
-            <Link
-              className="cw-f3-asistente"
-              href="/mensajes/asistente"
-              aria-current={elegida === 'asistente' ? 'true' : undefined}
-              data-fila
-            >
-              <AvatarAsistente tam={48} />
-              <span className="cw-f3-asistente__texto">
-                <b>{asistente?.nombre ?? 'Asistente de Clover'}</b>
-                <span className="cl-etiqueta">Inteligencia artificial</span>
-                <span>{asistente?.vistaPrevia ?? 'Pregúntame por rifas, garantías o tus boletos.'}</span>
-              </span>
-              <Icono nombre="fijar" tam={20} etiqueta="Fijado" />
-            </Link>
-            <MenuMas
-              className="cw-f3-fila-mas cw-f3-fila-mas--asistente"
-              tam={20}
-              opciones={[{ texto: 'Silenciar', alElegir: () => avisar('Silenciaste el asistente.', 'info') }]}
-            />
-          </div>
+      )}
+      <div className="cw-m-lista" onKeyDown={flechas}>
+        <FranjaSinRed />
+        {soloSolicitudes ? (
+          <ListaSolicitudes solicitudes={solicitudes} elegida={elegida} />
+        ) : (
+          <>
+        {filtro === 'todos' && !busqueda.trim() && (
+          <Link className="cw-m-fila" href="/mensajes/asistente" aria-current={elegida === 'asistente' ? 'true' : undefined} data-fila>
+            <AvatarAsistente />
+            <span className="cw-m-fila__texto">
+              <b>{asistente?.nombre ?? 'Asistente de Clover'}</b>
+              <small>Inteligencia artificial</small>
+            </span>
+          </Link>
         )}
-        {filtro === 'todos' && <TarjetaNotificaciones forzar={params.get('notificaciones') === '1'} />}
-        {!enLinea && (
-          <div className="cl-aviso cl-aviso--exito cw-f3-aviso-bandeja" role="status">
-            <Icono nombre="info" />
-            <p className="cl-pie">Sin conexión. Te mostramos lo último que cargó.</p>
-          </div>
-        )}
-        {filtro === 'canal' && filas.length > 0 && <p className="cl-pie cl-texto-2 cw-f3-ayuda-bandeja">Te unimos al canal de cada rifa en la que compras.</p>}
+        {!excluida && filtro === 'todos' && !busqueda.trim() && <FilaSolicitudes solicitudes={solicitudes} elegida={elegida} />}
+        {!excluida && filtro === 'todos' && !busqueda.trim() && <TarjetaNotificaciones forzar={params.get('notificaciones') === '1'} />}
         {estado === 'cargando' && (
           <div aria-busy="true">
             <span className="cl-oculto" role="status">
               Cargando
             </span>
             {[0, 1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="cw-fila-chat" aria-hidden="true">
-                <span className="cl-esqueleto" style={{ width: 48, height: 48, borderRadius: '50%' }} />
-                <div className="cw-f3-pila">
+              <div key={i} className="cw-m-fila" aria-hidden="true">
+                <span className="cl-esqueleto cw-m-esq-avatar" />
+                <span className="cw-m-fila__texto">
                   <Esqueleto ancho="60%" />
                   <Esqueleto ancho="90%" />
-                </div>
-                <span />
+                </span>
               </div>
             ))}
           </div>
         )}
-        {estado === 'error' && <ErrorCarga titulo="No pudimos cargar tus mensajes." alReintentar={alReintentar} />}
+        {estado === 'error' && (
+          <p className="cw-m-lista__nota" role="alert">
+            No cargaron tus mensajes.{' '}
+            <button type="button" className="cl-enlace" onClick={alReintentar}>
+              Reintentar
+            </button>
+          </p>
+        )}
         {estado === 'listo' &&
           filas.map((c) => (
-            <div key={c.id} className="cw-f3-fila-caja">
-              <Link className="cw-fila-chat" href={`/mensajes/${c.id}`} aria-current={elegida === c.id ? 'true' : undefined} data-fila>
+            <div key={c.id} className="cw-m-fila-caja">
+              <Link className="cw-m-fila" href={`/mensajes/${c.id}`} aria-current={elegida === c.id ? 'true' : undefined} data-fila>
                 <AvatarConversacion c={c} />
-                <div style={{ minWidth: 0 }}>
-                  <p className="cw-fila-chat__nombre">
-                    <span className="cw-f3-corta">{c.nombre}</span>
-                    {c.verificado && <Insignia />}
-                    {c.tipo === 'grupo' && <span className="cl-etiqueta">Grupo</span>}
-                    {c.tipo === 'canal' && <span className="cl-etiqueta">Canal</span>}
-                    {silenciadas.includes(c.id) && <Icono nombre="silencio" tam={16} etiqueta="Silenciado" />}
-                  </p>
-                  <p className="cw-fila-chat__ultimo">{textoPlano(c.vistaPrevia)}</p>
-                </div>
-                <div className="cw-fila-chat__lado">
-                  <time dateTime={c.fecha}>{fechaBandeja(c.fecha, new Date())}</time>
-                  {c.noLeidos > 0 && elegida !== c.id && (
-                    <span className="cw-contador" aria-label={`${c.noLeidos} sin leer`}>
-                      {c.noLeidos}
-                    </span>
-                  )}
-                </div>
+                <span className="cw-m-fila__texto">
+                  <span className="cw-m-fila__arriba">
+                    <b>
+                      <span>{c.nombre}</span>
+                      {estaCallada(c) && <Icono nombre="silencio" tam={16} etiqueta="Silenciado" />}
+                    </b>
+                    {c.fecha && <time dateTime={c.fecha}>{fechaBandeja(c.fecha, new Date())}</time>}
+                  </span>
+                  <span className="cw-m-fila__abajo">
+                    <small>{textoPlano(c.vistaPrevia)}</small>
+                    {c.noLeidos > 0 && elegida !== c.id && (
+                      <span className="cw-m-cuenta" aria-label={`${c.noLeidos} sin leer`}>
+                        {c.noLeidos}
+                      </span>
+                    )}
+                  </span>
+                </span>
               </Link>
-              <MenuMas className="cw-f3-fila-mas" tam={20} opciones={opciones(c)} />
+              <MenuMas etiqueta={`Opciones de ${c.nombre}`} className="cw-m-fila-mas" clase="cl-btn-icono cw-m-chico" opciones={opciones(c)} />
             </div>
           ))}
-        {estado === 'listo' && filas.length === 0 && busqueda.trim() && (
-          <p className="cl-cuerpo cl-texto-2 cw-f3-ayuda-bandeja">No encontramos conversaciones con “{busqueda.trim()}”.</p>
+        {silenciados.length > 0 && (
+          <section className="cw-m-callados" aria-labelledby="m-callados">
+            <h2 id="m-callados">Silenciados</h2>
+            {silenciados.map((c) => {
+              const dentro = (
+                <>
+                  <Av nombre={c.nombre} tam={46} icono={c.tipo === 'grupo' ? 'usuarios' : 'canal'} />
+                  <span className="cw-m-fila__texto">
+                    <b>{c.nombre}</b>
+                    <small>{c.tipo === 'grupo' ? 'Puedes leerlo. No llegan avisos' : 'No se muestra mientras dure la autoexclusión'}</small>
+                  </span>
+                </>
+              );
+              return c.tipo === 'grupo' ? (
+                <Link key={c.id} className="cw-m-fila" href={`/mensajes/${c.id}`} aria-current={elegida === c.id ? 'true' : undefined} data-fila>
+                  {dentro}
+                </Link>
+              ) : (
+                <div key={c.id} className="cw-m-fila is-callada">
+                  {dentro}
+                </div>
+              );
+            })}
+          </section>
         )}
-        {estado === 'listo' && filas.length === 0 && !busqueda.trim() && filtro !== 'todos' && (
-          <div className="cw-f3-ayuda-bandeja cw-f3-pila">
-            <p className="cl-cuerpo cl-texto-2">{VACIO_FILTRO[filtro]}</p>
+        {estado === 'listo' && pasan.length === 0 && busqueda.trim() && <p className="cw-m-lista__nota">No encontramos conversaciones con «{busqueda.trim()}».</p>}
+        {estado === 'listo' && filas.length === 0 && !busqueda.trim() && !excluida && filtro !== 'todos' && (
+          <p className="cw-m-lista__nota">
+            {VACIO_FILTRO[filtro]}{' '}
             {filtro === 'grupo' && (
-              <Link className="cl-btn cl-btn--texto cw-f3-plano" href="/mensajes/nuevo-grupo" style={{ alignSelf: 'flex-start' }}>
+              <Link className="cl-enlace" href="/mensajes/nuevo-grupo">
                 Crear un grupo
               </Link>
             )}
-          </div>
+          </p>
+        )}
+        {estado === 'listo' && filas.length === 0 && !busqueda.trim() && (excluida || filtro === 'todos') && (
+          <p className="cw-m-lista__nota cw-solo-celular">{excluida ? 'Aquí siguen tus chats sobre boletos y premios, y soporte.' : 'Aquí verás tus chats, tus grupos y los canales de las rifas en las que compres.'}</p>
+        )}
+          </>
         )}
       </div>
     </aside>

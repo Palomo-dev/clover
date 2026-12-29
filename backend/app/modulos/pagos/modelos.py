@@ -47,7 +47,8 @@ MAQUINA_PAGO = MaquinaEstados[EstadoPago](
         # Segunda ronda: si la rifa rechazada se reabre (doble aprobación) y la devolución aún no salió,
         # la devolución se anula y el pago vuelve a aprobado.
         EstadoPago.POR_DEVOLVER: [EstadoPago.DEVUELTO, EstadoPago.APROBADO],
-        EstadoPago.RECHAZADO: [],
+        # La pasarela lo rechazó y después sí lo cobró: no se emite nada, se devuelve.
+        EstadoPago.RECHAZADO: [EstadoPago.POR_DEVOLVER],
         EstadoPago.DEVUELTO: [],
     },
 )

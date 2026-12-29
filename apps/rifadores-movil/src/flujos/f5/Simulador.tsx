@@ -1,256 +1,277 @@
 /**
- * Simulador en vivo de R8: tarjeta de la regla del 40 %, tarjeta negra «Pagas por adelantado»,
- * escenarios lado a lado, hoja «Cómo se calcula» y barra de resultado sobre el teclado.
- * Recibe las cuentas ya armadas (`cuentasR8`), así se puede probar sin pantalla.
+ * Simulador en vivo de «Números y precio»: la regla del premio mínimo, lo que queda en cada escenario, las
+ * cuentas por grupos, la hoja «Cómo se calcula» y la barra sobre el teclado. Recibe las cuentas ya armadas
+ * (`cuentasR8`). El `Simulador` de `@clover/ui-movil` no modela el adelanto, los ajustes ni la póliza.
  */
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 import { formatearPorcentaje, type ReglasRifa } from "@clover/datos-rifadores";
-import { Boton, Icono, Segmentado, Tarjeta, Texto, Hoja } from "@/locales";
-import { claro, color, esquina, espacio } from "@/tema";
-import { ChipOrigenF5, Enlace, Esqueleto, FilaDesglose } from "./componentes";
-import type { CuentasR8 } from "./cuentas";
+import { Bloque, Boton, Enlace, Hoja, Icono, Segmentado, Separador, Tarjeta, Texto } from "@/locales";
+import { claro, color, espacio, radio, temas } from "@/tema";
+import { FilaDesglose, Nota } from "./componentes";
+import type { CuentasR8, FilaCuenta } from "./cuentas";
 
-const NOTA_PORCENTAJES = "Porcentajes de ejemplo. Los valores finales los confirma Clover.";
+type Escenario = "todo" | "parcial";
 
-function Cifra({ valor, nivel = "cuerpo", calculando, sobreTinta }: { valor: string; nivel?: "cuerpo" | "h3" | "h2"; calculando?: boolean; sobreTinta?: boolean }) {
-  if (calculando) return <Esqueleto ancho={nivel === "h2" ? 180 : 112} alto={nivel === "h2" ? 28 : 18} style={sobreTinta ? { backgroundColor: color.neutro[700] } : undefined} />;
-  return (
-    <Texto nivel={nivel} mono tono={sobreTinta ? "sobreTinta" : "primario"}>
-      {valor}
-    </Texto>
-  );
-}
+const NOTA_PORCENTAJES = "Los boletos que no se vendan no participan. Son estimaciones con porcentajes de ejemplo.";
 
-/** Tarjeta «Regla del 40 %». */
-export function TarjetaRegla({ c, reglas, calculando }: { c: CuentasR8; reglas: ReglasRifa; calculando?: boolean }) {
-  const pm = reglas.porcentajes.premioMinimo;
+/** Total emitido y premio mínimo, con la barra que muestra si el premio alcanza. */
+export function TarjetaRegla({ c, reglas, valorPremio, calculando, combo }: { c: CuentasR8; reglas: ReglasRifa; valorPremio?: number; calculando?: boolean; combo?: boolean }) {
+  const pm = formatearPorcentaje(reglas.porcentajes.premioMinimo.valor);
+  const minimo = c.r?.premioMinimo ?? 0;
+  // La marca del mínimo va al 80 % de la barra: así se ve cuánto sobra o cuánto falta.
+  const lleno = minimo > 0 && valorPremio ? Math.max(4, Math.min(98, (valorPremio / minimo) * 80)) : 0;
+  const mal = !c.cumple && !calculando;
+  const elPremio = combo ? "Tu combo" : "Tu premio";
   const estado = calculando
     ? "Calculando…"
-    : !c.listas
-      ? null
-      : c.cumple
-        ? c.justo
-          ? "Cumple. Tu premio está justo en el mínimo."
-          : "Cumple. Tu premio supera el mínimo."
-        : `No cumple. Faltan ${c.falta} de valor de premio.`;
+    : c.cumple
+      ? c.justo
+        ? `Cumple. ${elPremio} está justo en el mínimo.`
+        : `Cumple. ${elPremio} supera el mínimo.`
+      : combo
+        ? `No cumple. Faltan ${c.falta} en premios.`
+        : `No cumple. Faltan ${c.falta} de valor en el premio.`;
   return (
-    <Tarjeta>
-      <View style={estilos.fila} accessible accessibilityLabel={`Total emitido, ${c.baseTotal}: ${c.totalEmitido}`}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Texto>Total emitido</Texto>
-          <Texto nivel="pie" tono="secundario" mono>
-            {c.baseTotal}
+    <Tarjeta style={{ padding: 18 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: espacio[3] }}>
+        <View accessible accessibilityLabel={`Total emitido, ${c.baseTotal}: ${c.totalEmitido}`}>
+          <Texto nivel="rotulo" tono="secundario">
+            Total emitido
+          </Texto>
+          <Texto nivel="h3" accessibilityRole="text">
+            {c.totalEmitido}
           </Texto>
         </View>
-        <Cifra valor={c.totalEmitido} calculando={calculando} />
+        <View accessible accessibilityLabel={`Premio mínimo, ${pm} del total emitido: ${c.premioMinimo}`}>
+          <Texto nivel="rotulo" tono="secundario">
+            Premio mínimo, {pm}
+          </Texto>
+          <Texto nivel="h3" accessibilityRole="text">
+            {c.premioMinimo}
+          </Texto>
+        </View>
       </View>
-      <View style={[estilos.fila, estilos.lineaArriba]} accessible accessibilityLabel={`Premio mínimo, ${formatearPorcentaje(pm.valor)} del total emitido: ${c.premioMinimo}`}>
-        <View style={{ flex: 1, gap: 4 }}>
-          <View style={estilos.envolver}>
-            <Texto>Premio mínimo</Texto>
-            <ChipOrigenF5 origen={pm.origen} />
-          </View>
-          <Texto nivel="pie" tono="secundario">
-            {formatearPorcentaje(pm.valor)} del total emitido
-          </Texto>
-        </View>
-        <Cifra valor={c.premioMinimo} calculando={calculando} />
+      <View style={estilos.barra} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View style={{ width: `${lleno}%`, height: "100%", borderRadius: radio.pildora, backgroundColor: mal ? color.alerta : color.protagonista }} />
+        <View style={estilos.marca} />
       </View>
-      {estado ? (
-        <View style={[estilos.envolver, estilos.lineaArriba, { flexWrap: "nowrap", alignItems: "flex-start" }]} accessibilityLiveRegion="polite">
-          {calculando ? null : (
-            <Icono nombre={c.cumple ? "check-circulo" : "alerta"} tamano={20} color={c.cumple ? color.verdeTrebol : color.tinta} />
-          )}
-          <Texto nivel="cuerpoFuerte" style={{ flex: 1 }}>
-            {estado}
-          </Texto>
-        </View>
-      ) : null}
-      {c.listas && c.cumple && !calculando ? (
-        <Texto nivel="pie" tono="secundario">
-          Si subes el precio o la cantidad, el premio ya no alcanza.
+      <View style={{ flexDirection: "row", gap: espacio[2] }} accessibilityLiveRegion="polite">
+        <Icono nombre={calculando ? "reloj" : mal ? "alerta" : "check"} tamano={20} color={mal ? claro.alertaTexto : claro.textoSecundario} />
+        <Texto nivel="pieFuerte" tono={mal ? "error" : "primario"} style={{ flex: 1, fontSize: 15 }}>
+          {estado}
         </Texto>
-      ) : null}
-    </Tarjeta>
-  );
-}
-
-/** Tarjeta negra «Pagas por adelantado»: la cifra más grande de la pantalla. */
-export function TarjetaAdelanto({ c, calculando }: { c: CuentasR8; calculando?: boolean }) {
-  return (
-    <Tarjeta variante="tinta">
-      <Texto nivel="rotulo" mono tono="sobreTinta2">
-        PAGAS POR ADELANTADO
-      </Texto>
-      <Cifra valor={c.adelanto} nivel="h2" calculando={calculando} sobreTinta />
-      <View style={{ gap: espacio[3] }}>
-        {c.filasAdelanto.map((f) =>
-          calculando ? (
-            <View key={f.concepto} style={estilos.fila}>
-              <Texto tono="sobreTinta" style={{ flex: 1 }}>
-                {f.concepto}
-              </Texto>
-              <Cifra valor={f.valor} calculando sobreTinta />
-            </View>
-          ) : (
-            <FilaDesglose key={f.concepto} fila={f} sobreTinta />
-          ),
-        )}
       </View>
-      <Texto nivel="pie" style={{ color: color.neutro[300] }}>
-        {c.notaAjuste}
-      </Texto>
     </Tarjeta>
   );
 }
 
-function TarjetaEscenario({ e, calculando }: { e: CuentasR8["todo"]; calculando?: boolean }) {
+/** Bloque Menta «Te quedan», con los dos escenarios. */
+export function TeQuedan({ c, escenario, onEscenario, calculando }: { c: CuentasR8; escenario: Escenario; onEscenario: (e: Escenario) => void; calculando?: boolean }) {
+  const e = c[escenario];
+  const otro = c[escenario === "todo" ? "parcial" : "todo"];
   return (
-    <View style={estilos.escenario} accessible accessibilityLabel={`${e.titulo}: ${e.base}. Te quedan ${e.teQuedan}. Ganancia estimada ${e.ganancia}.`}>
-      <Texto nivel="cuerpoFuerte">{e.titulo}</Texto>
-      <Texto nivel="pie" mono tono="secundario">
-        {e.base.split("$ ").join("$\u00A0")}
-      </Texto>
-      <View style={{ gap: 2, marginTop: espacio[2] }}>
-        <Texto nivel="pie" tono="secundario">
+    <Bloque tono="menta" style={{ padding: 20 }}>
+      <View style={estilos.riel} accessibilityRole="radiogroup" accessibilityLabel="Escenario">
+        {(["todo", "parcial"] as const).map((k) => {
+          const activa = k === escenario;
+          return (
+            <Pressable
+              key={k}
+              onPress={() => onEscenario(k)}
+              accessibilityRole="radio"
+              accessibilityLabel={c[k].titulo}
+              accessibilityState={{ checked: activa }}
+              hitSlop={{ top: 4, bottom: 4 }}
+              style={[estilos.opcion, activa ? { backgroundColor: color.sobreEnergia } : null]}
+            >
+              <Texto nivel="pieFuerte" tono={activa ? "sobreTinta" : "verde"}>
+                {c[k].titulo}
+              </Texto>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={calculando ? { opacity: 0.45 } : null} accessible accessibilityLabel={`${e.titulo}: ${e.base}. Te quedan ${e.teQuedan}. Ganancia estimada ${e.ganancia}, después del premio.`}>
+        <Texto nivel="pieFuerte" tono="verde">
           Te quedan
         </Texto>
-        <Cifra valor={e.teQuedan} nivel="h3" calculando={calculando} />
-      </View>
-      <View style={{ gap: 2 }}>
-        <Texto nivel="pie" tono="secundario">
-          Ganancia estimada
+        <Texto nivel="display" accessibilityRole="text" tono="verde" numberOfLines={1} adjustsFontSizeToFit style={estilos.monumental}>
+          {e.teQuedan}
         </Texto>
-        <Cifra valor={e.ganancia} calculando={calculando} />
+        <Texto nivel="pieFuerte" tono="verde">
+          {c.despuesDe ?? e.base}
+        </Texto>
+        <View style={estilos.linea} />
+        <Texto nivel="pie" tono="verde">
+          {otro.titulo}, te quedan {otro.teQuedan}
+        </Texto>
+        {c.despuesDe ? null : (
+        <Texto nivel="pie" tono="verde">
+          Ganancia estimada{" "}
+          <Texto nivel="pie" mono tono="verde">
+            {e.ganancia}
+          </Texto>
+          , después del premio
+        </Texto>
+        )}
       </View>
-      <Texto nivel="pie" tono="secundario">
-        Después de restar el premio
-      </Texto>
-    </View>
+    </Bloque>
   );
 }
 
-/** Bloque «Lo que te queda» con los dos escenarios lado a lado. */
-export function Escenarios({ c, calculando, onVerCalculo }: { c: CuentasR8; calculando?: boolean; onVerCalculo: () => void }) {
+function GrupoCuentas({ titulo, filas }: { titulo: string; filas: FilaCuenta[] }) {
+  if (filas.length === 0) return null;
   return (
     <View style={{ gap: espacio[3] }}>
-      <Texto nivel="h3">Lo que te queda</Texto>
-      <Texto nivel="pie" tono="secundario">
-        Lo que te desembolsamos, menos lo que pagaste por adelantado. Son estimaciones: lo que vendas depende de tu rifa.
+      <Texto nivel="rotulo" tono="verde">
+        {titulo}
       </Texto>
-      <View style={{ flexDirection: "row", gap: espacio[2] }}>
-        <TarjetaEscenario e={c.todo} calculando={calculando} />
-        <TarjetaEscenario e={c.parcial} calculando={calculando} />
-      </View>
-      <Enlace texto="Ver el cálculo completo" onPress={onVerCalculo} />
-    </View>
-  );
-}
-
-/** Nota común de porcentajes y pasarela. */
-export function NotaPorcentajes({ reglas }: { reglas: ReglasRifa }) {
-  const pas = reglas.porcentajes.pasarela;
-  return (
-    <View style={estilos.nota}>
-      <Icono nombre="info" tamano={20} />
-      <View style={{ flex: 1, gap: espacio[2] }}>
-        <Texto nivel="pie">{NOTA_PORCENTAJES}</Texto>
-        <View style={estilos.envolver}>
-          <Texto nivel="pie">
-            Pasarela de pagos: <Texto nivel="pie" mono>{formatearPorcentaje(pas.valor)}</Texto> de lo vendido.
-          </Texto>
-          <ChipOrigenF5 origen={pas.origen} />
+      {filas.map((f, i) => (
+        <View key={f.concepto} style={{ gap: espacio[3] }}>
+          {i > 0 ? <Separador /> : null}
+          <FilaDesglose fila={f} />
         </View>
-      </View>
+      ))}
     </View>
   );
 }
 
-/** Todas las cuentas de R8 (o la tarjeta gris si no cumple el 40 %). */
-export function CuentasR8Vista({ c, reglas, calculando, onVerCalculo }: { c: CuentasR8; reglas: ReglasRifa; calculando?: boolean; onVerCalculo: () => void }) {
+/** «Las cuentas»: lo que pagas ahora, lo que entra, lo que sale y con cuánto te quedas. */
+function LasCuentas({ c, escenario, onVerCalculo }: { c: CuentasR8; escenario: Escenario; onVerCalculo: () => void }) {
+  const filas = c[escenario].filas;
+  const cierre = filas.filter((f) => f.grupo === "cierre");
+  return (
+    <View style={{ gap: espacio[4], marginTop: espacio[2] }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Texto nivel="h2">Las cuentas</Texto>
+        <Enlace onPress={onVerCalculo}>Cómo se calcula</Enlace>
+      </View>
+      <Tarjeta style={{ gap: espacio[5] }}>
+        {c.filasAdelanto.length > 0 ? <GrupoCuentas titulo="Pagas ahora" filas={c.filasAdelanto} /> : null}
+        <GrupoCuentas titulo="Entra" filas={filas.filter((f) => f.grupo === "entra")} />
+        <View style={{ gap: espacio[3] }}>
+          <GrupoCuentas titulo="Sale" filas={filas.filter((f) => f.grupo === "sale")} />
+          {cierre.map((f) => (
+            <View key={f.concepto} style={{ gap: espacio[3] }}>
+              <Separador />
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[3] }} accessible accessibilityLabel={`${f.concepto}: ${f.valor}`}>
+                <Texto nivel={f.total ? "cuerpoFuerte" : "cuerpo"}>{f.concepto}</Texto>
+                <Texto nivel={f.total ? "h2" : "dato"} accessibilityRole="text" style={f.total ? { fontSize: 20 } : null}>
+                  {f.valor}
+                </Texto>
+              </View>
+            </View>
+          ))}
+        </View>
+      </Tarjeta>
+      <Texto nivel="pie" tono="secundario">
+        {c.notaAjuste} {NOTA_PORCENTAJES}
+      </Texto>
+    </View>
+  );
+}
+
+/** Todo lo que va bajo el precio: la regla y, si se cumple, el bloque Menta con las cuentas. */
+export function CuentasR8Vista({ c, reglas, valorPremio, calculando, onVerCalculo, combo, bajoRegla }: { combo?: boolean; /** Compra mínima o «Cómo lo arreglas», entre la regla y las cuentas. */ bajoRegla?: ReactNode; c: CuentasR8; reglas: ReglasRifa; valorPremio?: number; calculando?: boolean; onVerCalculo: (e: Escenario) => void }) {
+  const [escenario, setEscenario] = useState<Escenario>("todo");
+  if (!c.listas) return null;
   return (
     <>
-      <TarjetaRegla c={c} reglas={reglas} calculando={calculando} />
-      {c.listas && !c.cumple ? (
-        <Tarjeta variante="gris">
-          <Texto>
-            Las cuentas aparecen cuando la rifa cumpla la regla del <Texto mono>{formatearPorcentaje(reglas.porcentajes.premioMinimo.valor)}</Texto>.
+      <TarjetaRegla c={c} reglas={reglas} valorPremio={valorPremio} calculando={calculando} combo={combo} />
+      {bajoRegla}
+      {!c.cumple && combo ? null : !c.cumple ? (
+        <Tarjeta style={{ alignItems: "center", gap: 4, paddingVertical: 20 }}>
+          <Texto nivel="h3" centrado>
+            Las cuentas aparecen cuando cumplas la regla del {formatearPorcentaje(reglas.porcentajes.premioMinimo.valor)}
+          </Texto>
+          <Texto nivel="pie" tono="secundario" centrado>
+            Ajusta el precio, la cantidad o el premio para seguir.
           </Texto>
         </Tarjeta>
       ) : (
         <>
-          <TarjetaAdelanto c={c} calculando={calculando} />
-          <Escenarios c={c} calculando={calculando} onVerCalculo={onVerCalculo} />
+          <TeQuedan c={c} escenario={escenario} onEscenario={setEscenario} calculando={calculando} />
+          {calculando ? null : (
+            <>
+              <LasCuentas c={c} escenario={escenario} onVerCalculo={() => onVerCalculo(escenario)} />
+              <Nota texto="Esta rifa no tiene todavía autorización de operador. Clover revisa tu identidad y el premio, y la aprueba a mano." />
+            </>
+          )}
         </>
       )}
-      <NotaPorcentajes reglas={reglas} />
     </>
   );
 }
 
-/** Hoja «Cómo se calcula» con pestañas «Si vendes todo» / «Si vendes el 60 %». */
-export function HojaCalculo({ visible, onCerrar, c, inicial = "todo" }: { visible: boolean; onCerrar: () => void; c: CuentasR8; inicial?: "todo" | "parcial" }) {
-  const [pestana, setPestana] = useState<"todo" | "parcial">(inicial);
-  const e = pestana === "todo" ? c.todo : c.parcial;
+/** Hoja «Cómo se calcula»: cada fila con su base y de dónde sale el porcentaje. */
+export function HojaCalculo({ visible, onCerrar, c, reglas, inicial = "todo" }: { visible: boolean; onCerrar: () => void; c: CuentasR8; reglas: ReglasRifa; inicial?: Escenario }) {
+  const [pestana, setPestana] = useState<Escenario>(inicial);
+  const e = c[pestana];
+  const pm = reglas.porcentajes.premioMinimo;
   return (
-    <Hoja visible={visible} onCerrar={onCerrar} titulo="Cómo se calcula" alta accion={<Boton texto="Cerrar" variante="secundario" bloque onPress={onCerrar} />}>
-      <Segmentado
-        etiqueta="Escenario"
-        valor={pestana}
-        onCambiar={setPestana}
-        opciones={[
-          { valor: "todo", texto: c.todo.titulo },
-          { valor: "parcial", texto: c.parcial.titulo },
-        ]}
-      />
-      <View style={{ gap: espacio[3] }}>
-        {e.filas.map((f) => (
-          <FilaDesglose key={f.concepto} fila={f} />
-        ))}
-      </View>
-      <View style={{ gap: espacio[1] }}>
-        <Texto nivel="pie" tono="secundario">
-          {NOTA_PORCENTAJES}
+    <Hoja visible={visible} onCerrar={onCerrar} titulo="Cómo se calcula" accion={<Boton texto="Entendido" bloque onPress={onCerrar} />}>
+      <View style={{ gap: espacio[4] }}>
+        <Segmentado
+          etiqueta="Escenario"
+          valor={pestana}
+          onCambiar={setPestana}
+          opciones={[
+            { valor: "todo", texto: c.todo.titulo },
+            { valor: "parcial", texto: c.parcial.titulo },
+          ]}
+        />
+        <Texto nivel="rotulo" tono="verde">
+          La regla
         </Texto>
+        <FilaDesglose conOrigen fila={{ concepto: "Premio mínimo", base: `${formatearPorcentaje(pm.valor)} del total emitido`, valor: c.premioMinimo, origen: pm.origen }} />
+        {c.filasAdelanto.length > 0 ? (
+          <Texto nivel="rotulo" tono="verde">
+            Pagas ahora
+          </Texto>
+        ) : null}
+        {c.filasAdelanto.map((f) => (
+          <FilaDesglose key={f.concepto} fila={f} conOrigen />
+        ))}
+        <Texto nivel="rotulo" tono="verde">
+          Al cerrar las ventas
+        </Texto>
+        {e.filas.map((f) => (
+          <FilaDesglose key={f.concepto} fila={f} conOrigen />
+        ))}
         <Texto nivel="pie" tono="secundario">
-          Los boletos que no se vendan no participan en el sorteo.
+          {c.notaAjuste} {NOTA_PORCENTAJES} Los valores finales los confirma Clover.
         </Texto>
       </View>
     </Hoja>
   );
 }
 
-/** Barra de resultado de 56 px pegada encima del teclado mientras se escribe el precio. */
+/** Lo que va encima del teclado mientras se escribe el precio. */
 export function BarraResultado({ c, reglas, onListo }: { c: CuentasR8; reglas: ReglasRifa; onListo: () => void }) {
   const pm = formatearPorcentaje(reglas.porcentajes.premioMinimo.valor);
   return (
-    <View style={estilos.resultado} accessibilityLiveRegion="polite">
-      <View style={{ flex: 1 }}>
-        <Texto nivel="pie" tono="secundario">
-          {c.cumple ? "Pagas ahora" : "Premio mínimo"}
-        </Texto>
-        <Texto mono>{c.cumple ? c.adelanto : c.premioMinimo}</Texto>
-      </View>
-      <View style={[estilos.envolver, { flexWrap: "nowrap" }]}>
-        <Icono nombre={c.cumple ? "check-circulo" : "alerta"} tamano={20} color={c.cumple ? color.verdeTrebol : color.tinta} />
+    <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
+      <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
         <Texto nivel="cuerpoFuerte">
-          {c.cumple ? "Cumple el " : "No cumple el "}
-          <Texto nivel="cuerpoFuerte" mono>
-            {pm}
-          </Texto>
+          {!c.cumple ? "Premio mínimo" : reglas.porcentajes.sinPagoPrevio ? "Te quedan si vendes todo" : "Pagas ahora"} <Texto nivel="cuerpoFuerte" mono>{!c.cumple ? c.premioMinimo : reglas.porcentajes.sinPagoPrevio ? c.todo.teQuedan : c.adelanto}</Texto>
         </Texto>
+        {c.listas ? (
+          <Texto nivel="rotulo" tono={c.cumple ? "secundario" : "error"}>
+            {c.cumple ? `Cumple el ${pm}` : `No cumple el ${pm}`}
+          </Texto>
+        ) : null}
       </View>
-      <Boton texto="Listo" variante="texto" onPress={onListo} />
+      <Boton texto="Listo" compacto onPress={onListo} />
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
-  fila: { flexDirection: "row", alignItems: "flex-start", gap: espacio[3] },
-  lineaArriba: { borderTopWidth: 1, borderTopColor: claro.linea, paddingTop: espacio[3] },
-  envolver: { flexDirection: "row", alignItems: "center", gap: espacio[2], flexWrap: "wrap" },
-  escenario: { ...esquina.m, flex: 1, borderWidth: 1, borderColor: claro.linea, padding: espacio[3], gap: 4 },
-  nota: { ...esquina.m, flexDirection: "row", gap: espacio[3], padding: espacio[4], backgroundColor: claro.superficie },
-  resultado: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: espacio[3] },
+  barra: { height: 12, borderRadius: radio.pildora, backgroundColor: claro.superficieHundida, marginVertical: 5 },
+  marca: { position: "absolute", left: "80%", top: -5, width: 3, height: 22, borderRadius: 2, backgroundColor: claro.texto },
+  riel: { flexDirection: "row", padding: 4, borderRadius: radio.pildora, backgroundColor: temas.menta.superficieHundida },
+  opcion: { flex: 1, minHeight: 40, borderRadius: radio.pildora, alignItems: "center", justifyContent: "center", paddingHorizontal: espacio[2] },
+  monumental: { fontSize: 50, lineHeight: 54 },
+  linea: { height: 1, backgroundColor: temas.menta.borde, marginVertical: espacio[3] },
 });

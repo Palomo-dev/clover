@@ -7,7 +7,7 @@ export interface NegativoProps extends HTMLAttributes<HTMLElement> {
   children?: ReactNode;
 }
 
-/** Contenedor en negativo (cl-negativo): blanco sobre negro; el verde de texto pasa a Verde Trébol. */
+/** Contenedor en negativo (cl-negativo): blanco sobre negro; el texto secundario pasa a Menta. */
 export function Negativo({ como: Elemento = "div", className, children, ...resto }: NegativoProps) {
   return (
     <Elemento className={cx("cl-negativo", className)} {...resto}>

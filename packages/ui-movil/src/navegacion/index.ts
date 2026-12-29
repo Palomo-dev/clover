@@ -1,6 +1,7 @@
 export { Cabecera, type CabeceraProps, type VarianteCabecera } from "./Cabecera";
 export {
   BarraPestanas,
+  altoBarraPestanas,
   PESTANAS,
   type BarraPestanasProps,
   type ConjuntoPestanas,
@@ -8,6 +9,7 @@ export {
   type ClaveCompradores,
   type ClaveRifadores,
 } from "./BarraPestanas";
+export { DockAccion, type DockAccionProps, type FichaDock } from "./DockAccion";
 export { Chip, type ChipProps } from "./Chip";
 export { Chips, type ChipsProps } from "./Chips";
 export { Segmentado, type SegmentadoProps, type OpcionSegmentado } from "./Segmentado";

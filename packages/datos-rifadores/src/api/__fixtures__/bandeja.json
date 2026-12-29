@@ -1,0 +1,130 @@
+{
+ "items": [
+  {
+   "id": "6dde5a96-e908-42c7-aeb1-3cfcbf588cbb",
+   "codigo": "CV-000004",
+   "tipo": "canal",
+   "nombre": "Moto Yamaha MT-03 2027",
+   "verificado": false,
+   "contraparte": null,
+   "soy_rifador": false,
+   "rifa": {
+    "codigo": "RF-00142",
+    "titulo": "Moto Yamaha MT-03 2027"
+   },
+   "miembros": null,
+   "rol": "lector",
+   "vista_previa": "Tú: Ya casi es el sorteo.",
+   "ultimo_mensaje_en": "2026-12-25T05:23:32.785922-05:00",
+   "no_leidos": 0,
+   "silenciada": false,
+   "archivada": false,
+   "estado": "activa",
+   "foto_url": null,
+   "solicitud": null,
+   "compradores": null
+  },
+  {
+   "id": "f0a55c7f-1034-4567-a552-708e6987d92c",
+   "codigo": "CV-000016",
+   "tipo": "grupo",
+   "nombre": "Amigos de la moto",
+   "verificado": false,
+   "contraparte": null,
+   "soy_rifador": false,
+   "rifa": null,
+   "miembros": 1,
+   "rol": "creador",
+   "vista_previa": "Creaste el grupo.",
+   "ultimo_mensaje_en": "2026-12-25T05:23:31.764516-05:00",
+   "no_leidos": 0,
+   "silenciada": false,
+   "archivada": false,
+   "estado": "activa",
+   "foto_url": null,
+   "solicitud": null,
+   "publico": false,
+   "categoria": null,
+   "en_perfil": false
+  },
+  {
+   "id": "20a1e941-e568-4946-bdae-63209923374c",
+   "codigo": "CV-000001",
+   "tipo": "rifador",
+   "nombre": "laura.r",
+   "verificado": false,
+   "contraparte": {
+    "id": "03bb613e-9192-4dba-be71-a68552f147d3",
+    "codigo": "US-200008",
+    "nombre": "laura.r",
+    "tipo": "comprador",
+    "verificado": false,
+    "foto_url": null
+   },
+   "soy_rifador": true,
+   "rifa": {
+    "codigo": "RF-00142",
+    "titulo": "Moto Yamaha MT-03 2027"
+   },
+   "miembros": null,
+   "rol": "rifador",
+   "vista_previa": "Tú: Hola, mi número es [teléfono oculto]",
+   "ultimo_mensaje_en": "2026-12-25T05:23:31.311709-05:00",
+   "no_leidos": 0,
+   "silenciada": false,
+   "archivada": false,
+   "estado": "activa",
+   "foto_url": null,
+   "solicitud": null
+  },
+  {
+   "id": "e5538cb1-a3ef-4d83-a25f-8b49bad5bd76",
+   "codigo": "CV-000008",
+   "tipo": "canal",
+   "nombre": "Casco y chaqueta para moto",
+   "verificado": false,
+   "contraparte": null,
+   "soy_rifador": false,
+   "rifa": {
+    "codigo": "RF-00186",
+    "titulo": "Casco y chaqueta para moto"
+   },
+   "miembros": null,
+   "rol": "lector",
+   "vista_previa": "",
+   "ultimo_mensaje_en": null,
+   "no_leidos": 0,
+   "silenciada": false,
+   "archivada": false,
+   "estado": "activa",
+   "foto_url": null,
+   "solicitud": null,
+   "compradores": null
+  },
+  {
+   "id": "3da7957f-d5ad-4e8d-9456-35dbf7e34df9",
+   "codigo": "CV-000009",
+   "tipo": "canal",
+   "nombre": "Yamaha Tracer 9 GT 2027",
+   "verificado": false,
+   "contraparte": null,
+   "soy_rifador": false,
+   "rifa": {
+    "codigo": "RF-00231",
+    "titulo": "Yamaha Tracer 9 GT 2027"
+   },
+   "miembros": null,
+   "rol": "lector",
+   "vista_previa": "",
+   "ultimo_mensaje_en": null,
+   "no_leidos": 0,
+   "silenciada": false,
+   "archivada": false,
+   "estado": "activa",
+   "foto_url": null,
+   "solicitud": null,
+   "compradores": null
+  }
+ ],
+ "total": 5
+}

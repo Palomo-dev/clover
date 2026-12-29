@@ -1,7 +1,7 @@
 """Rutas del panel: A14 Reportes y A15 Sanciones. Permisos de la matriz de A11 en cada ruta; el fiscalizador lee
 (con `fiscalizacion.ver`) y recibe 403 SOLO_LECTURA al decidir."""
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -10,7 +10,7 @@ from app.core.db import obtener_db
 from app.core.paginacion import Paginacion, paginacion
 from app.modulos.acceso.dependencias import requiere_permiso
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.social_mensajes import decisiones, esquemas, panel_sanciones, reportes
+from app.modulos.social_mensajes import decisiones, esquemas, fotos, panel_sanciones, reportes
 
 router = APIRouter(prefix="/admin", tags=["Panel · reportes y sanciones"])
 
@@ -157,3 +157,27 @@ def cambiar_apelacion(
     return decisiones.cambiar_por_apelacion(
         db, actor, codigo, cuerpo.nueva_sancion, cuerpo.dias, cuerpo.motivo_codigo, cuerpo.respuesta
     )
+
+
+# ---- Fotos en revisión ------------------------------------------------------------------------------------------
+
+
+@router.get("/fotos", summary="Fotos de grupos, novedades y grupos públicos por revisar, la más antigua primero")
+def cola_fotos(
+    estado: Literal["en_revision", "publicada", "rechazada", "retirada", "todas"] = Query("en_revision"),
+    pag: Paginacion = Depends(paginacion),
+    _: Usuario = Depends(requiere_permiso("fotos.decidir", "reportes.ver", lectura=True)),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    filas, total = fotos.cola(db, pag, estado)
+    return pag.armar(filas, total).model_dump()
+
+
+@router.post("/fotos/{codigo}/decision", summary="Publicar una foto o rechazarla con motivo")
+def decidir_foto(
+    codigo: str,
+    cuerpo: esquemas.DecisionFoto,
+    actor: Usuario = Depends(requiere_permiso("fotos.decidir")),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    return fotos.decidir(db, actor, codigo, cuerpo.decision, cuerpo.motivo_codigo, cuerpo.motivo_detalle)

@@ -1,6 +1,7 @@
 """Panel, segunda ronda: A1 (contraseña + segundo factor, bloqueo, inactividad), A2 (pendientes) y A10 (bitácora)."""
 
 import csv
+import hashlib
 import io
 import re
 import uuid
@@ -17,6 +18,7 @@ from app.modulos.acceso.panel import fijar_contrasena
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.rifadores.modelos import EstadoVerificacion, VerificacionIdentidad
+from app.modulos.soporte_control.modelos import SopExportacion
 from app.modulos.sorteos.modelos import Sorteo
 from tests.fabricas import cabeceras, crear_fiscalizador, crear_rifa, crear_rifador, crear_usuario, ir_a
 
@@ -306,6 +308,7 @@ def test_exportar_la_bitacora_deja_registro(cliente, db):
     )
     assert r.status_code == 200, r.text
     assert r.headers["content-type"] == "text/csv; charset=utf-8"
+    assert r.headers["x-huella"] == hashlib.sha256(r.content).hexdigest()
     filas = list(csv.DictReader(io.StringIO(r.content.decode("utf-8-sig"))))
     assert {f["accion"] for f in filas} == {"rifa.aprobada", "reserva.asociada"}
     assert all(f["rifa_codigo"] == rifa.codigo for f in filas)
@@ -319,5 +322,53 @@ def test_exportar_la_bitacora_deja_registro(cliente, db):
     r = cliente.post("/admin/bitacora/exportaciones", headers=cabeceras(t_fin), json={"formato": "pdf"})
     assert r.status_code == 200, r.text
     assert r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
+    # La huella es la misma que quedó guardada con la exportación.
+    assert r.headers["x-huella"] == hashlib.sha256(r.content).hexdigest() == db.scalar(select(SopExportacion.huella))
     r = cliente.post("/admin/bitacora/exportaciones", headers=cabeceras(t_fin), json={"formato": "xlsx"})
+    assert r.status_code == 200 and "clover-bitacora-" in r.headers["content-disposition"]
+    r = cliente.post("/admin/bitacora/exportaciones", headers=cabeceras(t_fin), json={"formato": "doc"})
     assert r.status_code == 422 and r.json()["error"]["codigo"] == "FORMATO_NO_DISPONIBLE"
+
+
+def test_bitacora_filtra_por_tipo_evento_y_origen(cliente, db):
+    andrea, _ = crear_usuario(db, ("operaciones",), "Andrea", "Gómez")
+    rifador, _ = crear_rifador(db)
+    laura, _ = crear_usuario(db, nombres="Laura")
+    for accion, actor in (
+        ("rifa.aprobada", andrea),
+        ("rifa.rechazada", andrea),
+        ("sesion.abierta", laura),
+        ("sesion.cerrada", laura),
+        ("boleto.comprado", laura),
+        ("rifa.creada", rifador),
+        ("liquidacion.creada", None),
+    ):
+        auditoria.registrar(db, accion, "prueba", "1", actor, {})
+    db.commit()
+    _, t = crear_usuario(db, (Rol.ADMINISTRADOR,), "Valentina", "Ortiz")
+    h = cabeceras(t)
+
+    def acciones(**filtros):
+        r = cliente.get("/admin/bitacora/eventos", params={"entidad": "prueba", **filtros}, headers=h)
+        assert r.status_code == 200, r.text
+        return {i["accion"]: (i["tipo"], i["evento"], i["origen"]) for i in r.json()["items"]}
+
+    todas = acciones()
+    assert todas["rifa.aprobada"] == ("aprobacion", None, "persona")
+    assert todas["sesion.cerrada"] == ("ingreso", "cierre", "comprador")
+    assert todas["liquidacion.creada"] == ("desembolso", None, "sistema")
+    assert set(acciones(tipo="ingreso")) == {"sesion.abierta", "sesion.cerrada"}
+    assert set(acciones(tipo=["ingreso", "desembolso"])) == {"sesion.abierta", "sesion.cerrada", "liquidacion.creada"}
+    assert set(acciones(evento="compra")) == {"boleto.comprado"}
+    assert set(acciones(origen="rifador")) == {"rifa.creada"}
+    assert set(acciones(origen="comprador", tipo="ingreso", evento="cierre")) == {"sesion.cerrada"}
+    for malo in ("tipo", "evento", "origen"):
+        assert cliente.get("/admin/bitacora/eventos", params={malo: "nada"}, headers=h).status_code == 422
+
+    # Al exportar valen los mismos filtros, y queda dicho cuáles.
+    pedido = {"formato": "csv", "filtros": {"entidad": "prueba", "tipo": ["ingreso"], "evento": ["cierre"]}}
+    r = cliente.post("/admin/bitacora/exportaciones", json=pedido, headers=h)
+    assert r.status_code == 200, r.text
+    assert "sesion.cerrada" in r.text and "sesion.abierta" not in r.text and "rifa.aprobada" not in r.text
+    nota = db.scalars(select(EventoAuditoria).where(EventoAuditoria.accion == "bitacora.exportada")).one()
+    assert nota.datos["filtros"]["tipo"] == "ingreso" and nota.datos["filas"] == 1

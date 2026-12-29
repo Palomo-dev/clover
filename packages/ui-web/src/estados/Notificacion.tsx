@@ -7,7 +7,7 @@ import { Icono } from "../base/Icono";
 export interface NotificacionProps extends HTMLAttributes<HTMLDivElement> {
   /** «Enlace copiado». */
   children: ReactNode;
-  /** Por defecto «check», en Verde Trébol sobre negro. */
+  /** Por defecto «check», en Menta sobre negro. */
   icono?: NombreIcono;
   /** Botón de texto: <Boton variante="texto">Deshacer</Boton>. */
   accion?: ReactNode;
@@ -15,7 +15,7 @@ export interface NotificacionProps extends HTMLAttributes<HTMLDivElement> {
   alCerrar?: () => void;
 }
 
-/** Aviso emergente negro (cl-toast, role=status). Flota: lleva sombra. */
+/** Aviso emergente (cl-toast, role=status): cápsula negra que flota. */
 export function Notificacion({ children, icono = "check", accion, alCerrar, className, ...resto }: NotificacionProps) {
   const extra = accion || alCerrar;
   return (

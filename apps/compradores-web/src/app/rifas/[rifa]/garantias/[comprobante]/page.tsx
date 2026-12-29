@@ -1,36 +1,68 @@
 'use client';
 
-/** C3 · Vista del comprobante como página propia (celular y tableta angosta): `/rifas/<rifa>/garantias/poliza`. */
+/** C3 · El comprobante en su página (tableta y celular): `/rifas/<rifa>/garantias/premio`. */
 import { useParams } from 'next/navigation';
-import { ErrorCarga, Marco } from '@/locales';
+import { useState } from 'react';
+import { Marco, Migas } from '@/locales';
+import { Cargando, EstadoCentrado } from '@/locales/kit';
 import { useConsulta } from '@/datos/consulta';
-import { ORDEN_GARANTIAS, VisorComprobante, fichaGarantia, type TipoGarantia } from '@/locales/f1/garantias';
+import { PestanasPremio, esCombo } from '@/locales/compra2026/combo';
+import { ORDEN_GARANTIAS, VisorComprobante, comprobanteDePremio, conComprobante, fichaGarantia, type TipoGarantia } from '@/locales/f1/garantias';
 
 export default function PaginaComprobante() {
   const { rifa: id, comprobante } = useParams<{ rifa: string; comprobante: string }>();
-  const tipo: TipoGarantia = ORDEN_GARANTIAS.includes(comprobante as TipoGarantia) ? (comprobante as TipoGarantia) : 'rifador';
+  const tipo: TipoGarantia = ORDEN_GARANTIAS.includes(comprobante as TipoGarantia) ? (comprobante as TipoGarantia) : 'premio';
   const consulta = useConsulta(async (r) => {
     // Los porcentajes de la norma (derechos, premio mínimo) salen de los parámetros; si fallan, sin la cifra.
     const [ficha, comprobantes, parametros] = await Promise.all([r.rifa(id), r.comprobantes(id), r.parametros().catch(() => null)]);
     return { ...ficha, comprobantes, parametros };
   }, [id]);
-  const ficha = consulta.estado === 'listo' ? fichaGarantia(tipo, consulta.datos.rifa, consulta.datos.rifador, consulta.datos.parametros) : null;
+  const datos = consulta.estado === 'listo' ? consulta.datos : null;
+  const ficha = datos ? conComprobante(fichaGarantia(tipo, datos.rifa, datos.rifador, datos.parametros), datos.comprobantes) : null;
+  const [cual, setCual] = useState(0);
+  const premios = tipo === 'premio' && datos && esCombo(datos.rifa) ? (datos.rifa.premios ?? []) : [];
+  const premio = premios[cual];
+  const archivo = datos?.comprobantes.find((c) => c.tipo === tipo)?.documento;
 
   return (
     <Marco activa="rifas" pie celular={{ titulo: ficha?.titulo ?? 'Garantías', atras: `/rifas/${id}/garantias` }}>
-      <div className="cw-pagina cw-f1-comprobante">
+      <div className="cw-pagina">
         <div className="cw-contenedor">
           {consulta.estado === 'error' ? (
-            <ErrorCarga titulo="No pudimos cargar las garantías" texto="Revisa tu conexión e inténtalo de nuevo." alReintentar={consulta.recargar} />
-          ) : !ficha || consulta.estado !== 'listo' ? (
-            <div aria-busy="true">
-              <span className="cl-oculto" role="status">
-                Cargando
-              </span>
-              <span className="cl-esqueleto" style={{ display: 'block', height: 460 }} aria-hidden="true" />
-            </div>
+            <EstadoCentrado
+              tono="error"
+              titulo="No pudimos cargar las garantías"
+              texto="Revisa tu conexión e inténtalo de nuevo."
+              acciones={
+                <button className="cl-btn" type="button" onClick={consulta.recargar}>
+                  Reintentar
+                </button>
+              }
+            />
+          ) : !ficha || !datos ? (
+            <Cargando etiqueta="Cargando el comprobante">
+              <span className="cl-esqueleto cw-c3__esq" />
+            </Cargando>
           ) : (
-            <VisorComprobante movil ficha={ficha} documento={consulta.datos.comprobantes.find((c) => c.tipo === tipo)?.documento} />
+            <>
+              <Migas
+                pasos={[
+                  { texto: 'Rifas', href: '/rifas' },
+                  { texto: datos.rifa.nombre, href: `/rifas/${id}` },
+                  { texto: 'Garantías', href: `/rifas/${id}/garantias` },
+                  { texto: ficha.titulo },
+                ]}
+              />
+              {ficha.cumplida ? (
+                <VisorComprobante
+                  key={premio?.id}
+                  ficha={premio ? comprobanteDePremio(ficha, premio) : ficha}
+                  {...(premio ? { antes: <PestanasPremio premios={premios} cual={cual} alCambiar={setCual} /> } : {})}
+                  {...(archivo ? { archivo } : {})} />
+              ) : (
+                <EstadoCentrado tono="error" icono="reloj" titulo={ficha.titulo} texto={ficha.descripcion} />
+              )}
+            </>
           )}
         </div>
       </div>

@@ -1,150 +1,92 @@
-/**
- * Controles locales (botones, campos, casillas, chips). Se reemplazan por `@clover/ui-movil`
- * cuando esté listo; la API sigue las clases de `diseno/clover/clover.css`.
- */
-import { forwardRef, type ReactNode } from "react";
+/** Controles de `@clover/ui-movil` con los nombres de propiedades que usan las pantallas de esta app. */
 import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Switch,
-  TextInput,
-  View,
-  type StyleProp,
-  type TextInputInstance,
-  type TextInputProps,
-  type ViewStyle,
-} from "react-native";
-import { claro, color, espacio, estilosTexto, medida, mono, radio } from "../tema";
-import { Icono, type NombreIcono } from "./Icono";
+  AreaTexto,
+  Boton as BotonBase,
+  BotonIcono as BotonIconoBase,
+  Buscador,
+  Campo as CampoBase,
+  Casilla as CasillaBase,
+  Chip as ChipBase,
+  Entrada,
+  Interruptor as InterruptorBase,
+  ProveedorTema,
+  Segmentado as SegmentadoBase,
+  type BotonIconoProps,
+  type VarianteBoton as VarianteBase,
+} from "@clover/ui-movil";
+import { forwardRef, type ComponentRef, type ReactNode } from "react";
+import { Platform, ScrollView, View, type StyleProp, type TextInput, type TextInputProps, type ViewStyle } from "react-native";
+import { espacio, margen } from "../tema";
+import type { NombreIcono } from "./Icono";
 import { Texto } from "./Texto";
 
-// ---------------------------------------------------------------- Botón
+export { Buscador };
 
-export type VarianteBoton = "primario" | "compra" | "secundario" | "texto" | "sobreTinta" | "secundarioSobreTinta";
+/* ---------- Botones ---------- */
+
+/** `compra` (Verde Trébol) es la acción que avanza y va una sola vez por pantalla. `destructivo` siempre se confirma. */
+export type VarianteBoton = "primario" | "compra" | "secundario" | "suave" | "texto" | "destructivo" | "sobreTinta" | "secundarioSobreTinta";
+
+const VARIANTES: Record<VarianteBoton, VarianteBase> = {
+  primario: "principal",
+  compra: "compra",
+  secundario: "secundario",
+  suave: "suave",
+  texto: "texto",
+  destructivo: "destructivo",
+  sobreTinta: "principal",
+  secundarioSobreTinta: "secundario",
+};
 
 export interface PropsBoton {
   texto: string;
   onPress?: () => void;
   variante?: VarianteBoton;
   icono?: NombreIcono;
-  /** Ícono a la derecha (p. ej. «adelante»). */
   iconoFinal?: NombreIcono;
   deshabilitado?: boolean;
   cargando?: boolean;
   bloque?: boolean;
-  /** Dato en mono a la derecha del texto (p. ej. el total). */
+  /** 44 de alto: dentro de una tarjeta o de una fila. */
+  compacto?: boolean;
+  /** Cifra a la derecha del texto (el total). */
   dato?: string;
   etiqueta?: string;
-  pista?: string;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }
 
-const fondos: Record<VarianteBoton, string> = {
-  primario: color.tinta,
-  compra: color.verdeTrebol,
-  secundario: "transparent",
-  texto: "transparent",
-  sobreTinta: color.papel,
-  secundarioSobreTinta: "transparent",
-};
-const textos: Record<VarianteBoton, string> = {
-  primario: color.papel,
-  compra: color.tinta,
-  secundario: color.tinta,
-  texto: color.tinta,
-  sobreTinta: color.tinta,
-  secundarioSobreTinta: color.papel,
-};
-
-/** Botón en píldora de 48 px. «compra» es el único verde y va una vez por pantalla. */
-export function Boton({
-  texto,
-  onPress,
-  variante = "primario",
-  icono,
-  iconoFinal,
-  deshabilitado,
-  cargando,
-  bloque,
-  dato,
-  etiqueta,
-  pista,
-  style,
-}: PropsBoton) {
-  const inactivo = deshabilitado || cargando;
-  const borde =
-    variante === "secundario" ? color.tinta : variante === "secundarioSobreTinta" ? color.papel : "transparent";
-  const fondo = inactivo && variante !== "texto" && !variante.startsWith("secundario") ? claro.superficie2 : fondos[variante];
-  const tinta = inactivo ? claro.texto3 : textos[variante];
-  return (
-    <Pressable
-      onPress={inactivo ? undefined : onPress}
-      accessibilityRole="button"
-      accessibilityLabel={etiqueta ?? (dato ? `${texto}, ${dato}` : texto)}
-      accessibilityHint={pista}
-      accessibilityState={{ disabled: Boolean(inactivo), busy: Boolean(cargando) }}
-      style={({ pressed }) => [
-        estilos.boton,
-        { backgroundColor: fondo, borderColor: inactivo && borde !== "transparent" ? claro.linea : borde },
-        variante === "texto" && estilos.botonTexto,
-        bloque && estilos.bloque,
-        pressed && !inactivo && { opacity: 0.8 },
-        style,
-      ]}
-    >
-      {cargando ? <ActivityIndicator color={tinta} /> : icono ? <Icono nombre={icono} tamano={20} color={tinta} /> : null}
-      <Texto nivel="cuerpoFuerte" style={{ color: tinta }} numberOfLines={1}>
-        {texto}
-      </Texto>
-      {dato ? (
-        <Texto nivel="cuerpoFuerte" mono style={{ color: tinta }}>
-          {dato}
-        </Texto>
-      ) : null}
-      {iconoFinal ? <Icono nombre={iconoFinal} tamano={20} color={tinta} /> : null}
-    </Pressable>
+export function Boton({ texto, variante = "primario", dato, etiqueta, ...resto }: PropsBoton) {
+  const boton = (
+    <BotonBase variante={VARIANTES[variante]} dato={dato} etiqueta={etiqueta ?? (dato ? `${texto}, ${dato}` : texto)} {...resto}>
+      {texto}
+    </BotonBase>
   );
+  return variante === "sobreTinta" || variante === "secundarioSobreTinta" ? <ProveedorTema nombre="negativo">{boton}</ProveedorTema> : boton;
 }
 
-export interface PropsBotonIcono {
-  icono: NombreIcono;
-  etiqueta: string;
-  onPress?: () => void;
+/** Círculo de 48. `relleno` es el blanco con aro de las cabeceras; `variante` pide otro. Siempre con etiqueta. */
+export interface PropsBotonIcono extends BotonIconoProps {
   relleno?: boolean;
   sobreTinta?: boolean;
-  deshabilitado?: boolean;
+}
+export function BotonIcono({ relleno, sobreTinta, variante, ...resto }: PropsBotonIcono) {
+  const boton = <BotonIconoBase variante={variante ?? (relleno ? (sobreTinta ? "sobre-video" : "relleno") : "normal")} {...resto} />;
+  return sobreTinta ? <ProveedorTema nombre="negativo">{boton}</ProveedorTema> : boton;
 }
 
-/** Botón de solo ícono: 48 × 48 de área táctil, con nombre para el lector de pantalla. */
-export function BotonIcono({ icono, etiqueta, onPress, relleno, sobreTinta, deshabilitado }: PropsBotonIcono) {
-  const tinta = deshabilitado ? claro.texto3 : sobreTinta ? color.papel : color.tinta;
-  return (
-    <Pressable
-      onPress={deshabilitado ? undefined : onPress}
-      accessibilityRole="button"
-      accessibilityLabel={etiqueta}
-      accessibilityState={{ disabled: Boolean(deshabilitado) }}
-      hitSlop={4}
-      style={({ pressed }) => [
-        estilos.botonIcono,
-        relleno && { backgroundColor: sobreTinta ? color.neutro[800] : claro.superficie },
-        pressed && { opacity: 0.7 },
-      ]}
-    >
-      <Icono nombre={icono} tamano={24} color={tinta} />
-    </Pressable>
-  );
-}
+/* ---------- Campo ---------- */
 
-// ---------------------------------------------------------------- Campo
-
-export interface PropsCampo extends Omit<TextInputProps, "style"> {
+export interface PropsCampo extends Omit<TextInputProps, "style" | "value" | "placeholder"> {
   etiqueta: string;
+  value?: string;
+  placeholder?: string;
   ayuda?: string;
   error?: string | null;
   prefijo?: string;
   sufijo?: string;
+  icono?: NombreIcono;
+  /** Cifras en la familia de marca. */
   mono?: boolean;
   deshabilitado?: boolean;
   /** Ícono o botón al final del campo. */
@@ -152,66 +94,27 @@ export interface PropsCampo extends Omit<TextInputProps, "style"> {
   style?: StyleProp<ViewStyle>;
 }
 
-/** Campo de texto con etiqueta (12/17), ayuda y error en rojo (el rojo solo vive en formularios). */
-export const Campo = forwardRef<TextInputInstance, PropsCampo>(function Campo(
-  { etiqueta, ayuda, error, prefijo, sufijo, mono: esMono, deshabilitado, accesorio, style, multiline, ...resto },
+/** Campo con su etiqueta, ayuda y error, y la entrada adentro. */
+export const Campo = forwardRef<ComponentRef<typeof TextInput>, PropsCampo>(function Campo(
+  { etiqueta, value = "", placeholder, ayuda, error, prefijo, sufijo, icono, mono, deshabilitado, accesorio, style, multiline, editable = true, ...entrada },
   ref,
 ) {
-  const conError = Boolean(error);
+  const apagado = deshabilitado || !editable;
   return (
-    <View style={[{ gap: espacio[2] }, style]}>
-      <Texto nivel="pie" tono={deshabilitado ? "deshabilitado" : "primario"}>
-        {etiqueta}
-      </Texto>
-      <View
-        style={[
-          estilos.entrada,
-          multiline && { minHeight: 112, alignItems: "flex-start", paddingVertical: espacio[3] },
-          { borderColor: conError ? claro.error : claro.lineaControl, borderWidth: conError ? 2 : 1 },
-          deshabilitado && { backgroundColor: claro.superficie, borderColor: claro.linea },
-        ]}
-      >
-        {prefijo ? (
-          <Texto tono="secundario" mono={esMono}>
-            {prefijo}
-          </Texto>
-        ) : null}
-        <TextInput
-          ref={ref}
-          editable={!deshabilitado}
-          accessibilityLabel={etiqueta}
-          accessibilityHint={error ?? ayuda}
-          aria-invalid={conError}
-          placeholderTextColor={claro.texto2}
-          multiline={multiline}
-          style={[
-            estilosTexto.cuerpo,
-            esMono && mono,
-            { flex: 1, color: deshabilitado ? claro.texto3 : claro.texto, paddingVertical: 0, minHeight: 24 },
-            multiline && { textAlignVertical: "top" },
-          ]}
-          {...resto}
-        />
-        {sufijo ? <Texto tono="secundario">{sufijo}</Texto> : null}
-        {accesorio}
-      </View>
-      {conError ? (
-        <View style={estilos.filaError} accessibilityLiveRegion="polite">
-          <Icono nombre="error-circulo" tamano={16} color={claro.error} />
-          <Texto nivel="pie" tono="error" style={{ flex: 1 }}>
-            {error}
-          </Texto>
-        </View>
-      ) : ayuda ? (
-        <Texto nivel="pie" tono="secundario">
-          {ayuda}
-        </Texto>
-      ) : null}
-    </View>
+    <CampoBase etiqueta={etiqueta} ayuda={ayuda} error={error ?? undefined} deshabilitado={apagado} style={style}>
+      {multiline ? (
+        <>
+          <AreaTexto valor={value} marcador={placeholder} deshabilitado={apagado} {...entrada} />
+          {accesorio}
+        </>
+      ) : (
+        <Entrada ref={ref} valor={value} marcador={placeholder} prefijo={prefijo} sufijo={sufijo} final={accesorio} icono={icono} mono={mono} {...entrada} />
+      )}
+    </CampoBase>
   );
 });
 
-// ---------------------------------------------------------------- Casilla e interruptor
+/* ---------- Casilla e interruptor ---------- */
 
 export interface PropsCasilla {
   marcada: boolean;
@@ -219,36 +122,16 @@ export interface PropsCasilla {
   children: ReactNode;
   error?: string | null;
   etiqueta?: string;
+  testID?: string;
 }
 
-export function Casilla({ marcada, onCambiar, children, error, etiqueta }: PropsCasilla) {
-  return (
-    <View style={{ gap: espacio[2] }}>
-      <Pressable
-        onPress={() => onCambiar(!marcada)}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: marcada }}
-        accessibilityLabel={etiqueta}
-        style={estilos.casillaFila}
-      >
-        <View
-          style={[
-            estilos.casilla,
-            { borderColor: error ? claro.error : claro.lineaControl, borderWidth: error ? 2 : 1 },
-            marcada && { backgroundColor: color.tinta, borderColor: color.tinta },
-          ]}
-        >
-          {marcada ? <Icono nombre="check" tamano={16} color={color.papel} /> : null}
-        </View>
-        <View style={{ flex: 1 }}>{typeof children === "string" ? <Texto>{children}</Texto> : children}</View>
-      </Pressable>
-      {error ? (
-        <Texto nivel="pie" tono="error">
-          {error}
-        </Texto>
-      ) : null}
-    </View>
-  );
+export function Casilla({ onCambiar, error, ...resto }: PropsCasilla) {
+  return <CasillaBase alCambiar={onCambiar} error={error ?? undefined} {...resto} />;
+}
+
+/** El interruptor sin texto, para la derecha de una `Fila` que ya lo dice. */
+export function InterruptorSolo({ activo, onCambiar, etiqueta, deshabilitado, testID }: Omit<PropsInterruptor, "detalle">) {
+  return <InterruptorBase activo={activo} alCambiar={onCambiar} etiqueta={etiqueta} etiquetaVisible={false} deshabilitado={deshabilitado} testID={testID} />;
 }
 
 export interface PropsInterruptor {
@@ -257,34 +140,29 @@ export interface PropsInterruptor {
   etiqueta: string;
   detalle?: string;
   deshabilitado?: boolean;
+  testID?: string;
 }
 
-export function Interruptor({ activo, onCambiar, etiqueta, detalle, deshabilitado }: PropsInterruptor) {
+/** Fila con texto, detalle e interruptor. */
+export function Interruptor({ activo, onCambiar, etiqueta, detalle, deshabilitado, testID }: PropsInterruptor) {
   return (
-    <View style={estilos.interruptorFila}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Texto>{etiqueta}</Texto>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], minHeight: 60, paddingVertical: espacio[2] }}>
+      <View style={{ flex: 1 }} accessibilityElementsHidden={Platform.OS === "ios" && !detalle}>
+        <Texto nivel="cuerpoFuerte" tono={deshabilitado ? "deshabilitado" : "primario"}>
+          {etiqueta}
+        </Texto>
         {detalle ? (
           <Texto nivel="pie" tono="secundario">
             {detalle}
           </Texto>
         ) : null}
       </View>
-      <Switch
-        value={activo}
-        onValueChange={onCambiar}
-        disabled={deshabilitado}
-        accessibilityLabel={etiqueta}
-        trackColor={{ false: color.neutro[400], true: color.tinta }}
-        thumbColor={color.papel}
-        ios_backgroundColor={color.neutro[300]}
-        {...({ activeThumbColor: color.papel, activeTrackColor: color.tinta } as object)}
-      />
+      <InterruptorBase activo={activo} alCambiar={onCambiar} etiqueta={etiqueta} etiquetaVisible={false} deshabilitado={deshabilitado} testID={testID} />
     </View>
   );
 }
 
-// ---------------------------------------------------------------- Chips y segmentado
+/* ---------- Chips y segmentado ---------- */
 
 export interface PropsChip {
   texto: string;
@@ -292,36 +170,29 @@ export interface PropsChip {
   onPress?: () => void;
   cuenta?: number;
   icono?: NombreIcono;
-  /** Chip de sugerencia de la IA: borde discontinuo. */
-  sugerido?: boolean;
+  iconoFinal?: NombreIcono;
+  deshabilitado?: boolean;
+  testID?: string;
 }
 
-/** Chip de 40 px a la vista con 48 de área táctil. */
-export function Chip({ texto, activo, onPress, cuenta, icono, sugerido }: PropsChip) {
+export function Chip({ texto, activo, ...resto }: PropsChip) {
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: Boolean(activo) }}
-      accessibilityLabel={cuenta !== undefined ? `${texto}, ${cuenta}` : texto}
-      hitSlop={{ top: 4, bottom: 4 }}
-      style={[
-        estilos.chip,
-        activo && { backgroundColor: color.tinta, borderColor: color.tinta },
-        sugerido && { borderStyle: "dashed" },
-      ]}
-    >
-      {icono ? <Icono nombre={icono} tamano={16} color={activo ? color.papel : color.tinta} /> : null}
-      <Texto nivel="pie" style={{ color: activo ? color.papel : color.tinta }} numberOfLines={1}>
-        {texto}
-      </Texto>
-      {cuenta !== undefined ? (
-        <Texto nivel="pie" mono style={{ color: activo ? color.papel : claro.texto2 }}>
-          {cuenta}
-        </Texto>
-      ) : null}
-    </Pressable>
+    <ChipBase seleccionado={activo} {...resto}>
+      {texto}
+    </ChipBase>
   );
+}
+
+/** Chips que se reparten en renglones o, con `corrida`, en una sola línea que se desliza de borde a borde. */
+export function FilaChips({ children, style, corrida }: { children: ReactNode; style?: StyleProp<ViewStyle>; corrida?: boolean }) {
+  if (corrida) {
+    return (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -margen, flexGrow: 0 }} contentContainerStyle={{ gap: espacio[2], paddingHorizontal: margen, paddingVertical: 1 }}>
+        {children}
+      </ScrollView>
+    );
+  }
+  return <View style={[{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }, style]}>{children}</View>;
 }
 
 export interface PropsSegmentado<T extends string> {
@@ -332,72 +203,5 @@ export interface PropsSegmentado<T extends string> {
 }
 
 export function Segmentado<T extends string>({ opciones, valor, onCambiar, etiqueta }: PropsSegmentado<T>) {
-  return (
-    <View style={estilos.segmentado} accessibilityRole="tablist" accessibilityLabel={etiqueta}>
-      {opciones.map((o) => {
-        const activo = o.valor === valor;
-        return (
-          <Pressable
-            key={o.valor}
-            onPress={() => onCambiar(o.valor)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activo }}
-            style={[estilos.segmento, activo && { backgroundColor: color.papel, borderColor: color.tinta, borderWidth: 1 }]}
-          >
-            <Texto nivel="pie" style={{ fontWeight: activo ? "600" : "500" }}>
-              {o.texto}
-            </Texto>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+  return <SegmentadoBase opciones={opciones.map((o) => ({ clave: o.valor, etiqueta: o.texto }))} activa={valor} alCambiar={onCambiar} etiqueta={etiqueta} />;
 }
-
-const estilos = StyleSheet.create({
-  boton: {
-    minHeight: medida.controlAlto,
-    borderRadius: radio.pildora,
-    paddingHorizontal: espacio[5],
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: espacio[2],
-    borderWidth: 1,
-  },
-  botonTexto: { paddingHorizontal: espacio[2], borderWidth: 0 },
-  bloque: { alignSelf: "stretch" },
-  botonIcono: {
-    width: medida.areaTactil,
-    height: medida.areaTactil,
-    borderRadius: radio.pildora,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  entrada: {
-    minHeight: medida.controlAlto,
-    borderRadius: radio.s,
-    paddingHorizontal: espacio[4],
-    flexDirection: "row",
-    alignItems: "center",
-    gap: espacio[2],
-    backgroundColor: color.papel,
-  },
-  filaError: { flexDirection: "row", gap: espacio[1], alignItems: "flex-start" },
-  casillaFila: { flexDirection: "row", gap: espacio[3], alignItems: "flex-start", minHeight: medida.areaTactil, paddingVertical: espacio[3] },
-  casilla: { width: 24, height: 24, borderRadius: 4, alignItems: "center", justifyContent: "center", backgroundColor: color.papel },
-  interruptorFila: { flexDirection: "row", alignItems: "center", gap: espacio[3], minHeight: medida.areaTactil, paddingVertical: espacio[2] },
-  chip: {
-    height: medida.chipAlto,
-    paddingHorizontal: espacio[4],
-    borderRadius: radio.pildora,
-    borderWidth: 1,
-    borderColor: claro.lineaControl,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: espacio[2],
-    marginVertical: 4,
-  },
-  segmentado: { flexDirection: "row", backgroundColor: claro.superficie, borderRadius: radio.pildora, padding: 4, gap: 4 },
-  segmento: { flex: 1, minHeight: 40, borderRadius: radio.pildora, alignItems: "center", justifyContent: "center" },
-});

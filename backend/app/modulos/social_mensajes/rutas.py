@@ -2,7 +2,7 @@
 reportes y sanciones propias. Rutas delgadas: la lógica está en los servicios del módulo."""
 
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, BinaryIO
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, WebSocket
 from fastapi.responses import StreamingResponse
@@ -11,9 +11,23 @@ from sqlalchemy.orm import Session
 from app.core.db import obtener_db
 from app.core.errores import ErrorClover, NoAutenticado
 from app.core.limites import limitar
-from app.modulos.acceso.dependencias import token_actual, usuario_actual, usuario_para_apelar
+from app.modulos.acceso.dependencias import token_actual, usuario_actual, usuario_opcional, usuario_para_apelar
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.social_mensajes import canal, decisiones, esquemas, grupos, reglas, reportes, servicio, tiempo_real
+from app.modulos.archivos.modelos import Archivo
+from app.modulos.social_mensajes import (
+    canal,
+    decisiones,
+    entrada_grupos,
+    esquemas,
+    grupos,
+    perfil_comprador,
+    reglas,
+    reportes,
+    servicio,
+    solicitudes,
+    tiempo_real,
+)
+from app.modulos.social_mensajes.modelos import Conversacion, Mensaje
 
 router = APIRouter(tags=["Mensajes · conversaciones"])
 router_grupos = APIRouter(tags=["Mensajes · grupos y canal"])
@@ -90,7 +104,7 @@ def eventos(
     return StreamingResponse(
         tiempo_real.flujo_sse(usuario_id, token or "", request, despues),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )
 
 
@@ -110,7 +124,10 @@ def adjunto(
     referencia: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
 ) -> StreamingResponse:
     archivo, flujo = servicio.abrir_adjunto(db, usuario, referencia)
+    return _servir_foto(archivo, flujo)
 
+
+def _servir_foto(archivo: Archivo, flujo: BinaryIO) -> StreamingResponse:
     def partes() -> Iterator[bytes]:
         try:
             while parte := flujo.read(256 * 1024):
@@ -153,6 +170,17 @@ def detalle(
     return servicio.detalle(db, usuario, ident)
 
 
+@router.get(
+    "/conversaciones/{ident}/comprador",
+    response_model=esquemas.CompradorDelChat,
+    summary="Quien me escribe, visto por el rifador: alias y lo que compró en mis rifas (R23)",
+)
+def comprador_del_chat(
+    ident: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> dict[str, Any]:
+    return perfil_comprador.ver(db, usuario, ident)
+
+
 @router.get("/conversaciones/{ident}/mensajes", summary="Mensajes con cursor (antes / despues)")
 def mensajes(
     ident: str,
@@ -165,6 +193,11 @@ def mensajes(
     return servicio.mensajes(db, usuario, ident, antes, despues, limite)
 
 
+def _mensaje_enviado(db: Session, m: Mensaje, usuario: Usuario) -> dict[str, Any]:
+    conv = db.get(Conversacion, m.conversacion_id)
+    return servicio.salidas(db, [m], usuario.id, con_lecturas=True, conv=conv)[0]  # `lo_vieron`: solo en un canal
+
+
 @router.post("/conversaciones/{ident}/mensajes", summary="Enviar un mensaje (filtro de contacto y pago en el servidor)")
 def enviar(
     ident: str,
@@ -175,7 +208,7 @@ def enviar(
 ) -> dict[str, Any]:
     m, nuevo = servicio.enviar(db, usuario, ident, cuerpo.texto, cuerpo.adjuntos, cuerpo.rifa_codigo, cuerpo.id_cliente)
     response.status_code = 201 if nuevo else 200
-    return servicio.salidas(db, [m], usuario.id)[0]
+    return _mensaje_enviado(db, m, usuario)
 
 
 @router.post("/conversaciones/{ident}/lectura", summary="Marcar como leído hasta una secuencia")
@@ -190,6 +223,38 @@ def ajustes(
     ident: str, cuerpo: esquemas.Ajustes, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
 ) -> dict[str, Any]:
     return servicio.ajustes(db, usuario, ident, cuerpo.model_dump(exclude_none=True))
+
+
+# ---- Solicitudes de mensaje (C24, C25) -------------------------------------------------------------------------
+
+
+@router.get("/mensajes/solicitudes", summary="Solicitudes de mensaje que me llegaron")
+def solicitudes_mensaje(
+    usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> dict[str, Any]:
+    return solicitudes.listar(db, usuario)
+
+
+@router.post("/mensajes/solicitudes/{ident}/aceptacion", summary="Aceptar: queda como un chat normal")
+def aceptar_solicitud(
+    ident: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> dict[str, Any]:
+    return solicitudes.aceptar(db, usuario, ident)
+
+
+@router.post("/mensajes/solicitudes/{ident}/rechazo", status_code=204, summary="«No, gracias»: no se le avisa a nadie")
+def rechazar_solicitud(
+    ident: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> Response:
+    solicitudes.rechazar(db, usuario, ident)
+    return Response(status_code=204)
+
+
+@router.post("/mensajes/solicitudes/{ident}/bloqueo", summary="Rechazar y bloquear a quien la mandó")
+def bloquear_solicitud(
+    ident: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> dict[str, Any]:
+    return solicitudes.bloquear(db, usuario, ident)
 
 
 # ---- Grupos (C26, C27, R25) ------------------------------------------------------------------------------------
@@ -215,13 +280,40 @@ def mis_invitaciones(usuario: Usuario = Depends(usuario_actual), db: Session = D
 
 @router_grupos.get(
     "/grupos/enlace/{codigo}",
-    summary="Vista previa de un enlace de invitación",
-    dependencies=[Depends(limitar("grupos_enlace"))],
+    summary="Vista previa de un enlace de invitación. Sin sesión: nombre, tema, descripción y cuántas personas",
+    dependencies=[Depends(limitar("grupos_enlace", 20))],
 )
 def vista_enlace(
-    codigo: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+    codigo: str, usuario: Usuario | None = Depends(usuario_opcional), db: Session = Depends(obtener_db)
 ) -> dict[str, Any]:
-    return grupos.vista_enlace(db, usuario, codigo)
+    return entrada_grupos.vista_enlace(db, usuario, codigo)
+
+
+@router_grupos.get(
+    "/grupos/publicos",
+    summary="Buscar grupos públicos por nombre o categoría",
+    dependencies=[Depends(limitar("grupos_publicos"))],
+)
+def grupos_publicos(
+    q: str | None = Query(None, max_length=40, description="Parte del nombre (3 letras o más)"),
+    categoria: str | None = Query(None, max_length=40, description="Grupo de interés del catálogo"),
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    return entrada_grupos.publicos(db, usuario, q, categoria)
+
+
+@router_grupos.get(
+    "/grupos/para-invitar",
+    summary="Mis grupos para invitar a una persona, y en cuáles ya está",
+    dependencies=[Depends(limitar("grupos_para_invitar"))],
+)
+def grupos_para_invitar(
+    persona: str = Query(..., alias="usuario", max_length=40, description="uuid o código «US-100214»"),
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    return entrada_grupos.para_invitar(db, usuario, persona)
 
 
 @router_grupos.get("/grupos/{ident}", summary="Detalle del grupo (C26)")
@@ -277,13 +369,77 @@ def invitar(
 
 @router_grupos.post(
     "/grupos/{ident}/union",
-    summary="Entrar: aceptar la invitación, por enlace o como seguidor",
+    summary="Aceptar la invitación, o pedir entrar por enlace, a un grupo público o como seguidor",
     dependencies=[Depends(limitar("grupos_union"))],
 )
 def unirse(
     ident: str, cuerpo: esquemas.Unirse, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
 ) -> dict[str, Any]:
-    return grupos.unirse(db, usuario, ident, cuerpo.enlace)
+    return entrada_grupos.unirse(db, usuario, ident, cuerpo.enlace)
+
+
+@router_grupos.delete("/grupos/{ident}/solicitud", status_code=204, summary="Retirar mi solicitud para entrar")
+def cancelar_solicitud_grupo(
+    ident: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> Response:
+    entrada_grupos.cancelar_solicitud(db, usuario, ident)
+    return Response(status_code=204)
+
+
+@router_grupos.get("/grupos/{ident}/solicitudes", summary="Quién pide entrar (administradores)")
+def solicitudes_grupo(
+    ident: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> dict[str, Any]:
+    return entrada_grupos.solicitudes(db, usuario, ident)
+
+
+@router_grupos.post("/grupos/{ident}/solicitudes/{persona}/aceptacion", summary="Aceptar a quien pide entrar")
+def aceptar_solicitud_grupo(
+    ident: str, persona: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> dict[str, Any]:
+    return entrada_grupos.aceptar(db, usuario, ident, persona)
+
+
+@router_grupos.post(
+    "/grupos/{ident}/solicitudes/{persona}/rechazo", status_code=204, summary="No aceptar a quien pide entrar"
+)
+def rechazar_solicitud_grupo(
+    ident: str, persona: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> Response:
+    entrada_grupos.rechazar(db, usuario, ident, persona)
+    return Response(status_code=204)
+
+
+@router_grupos.get("/grupos/{ident}/invitables", summary="A quién puedo invitar: a quienes sigo, o mis seguidores")
+def invitables(
+    ident: str,
+    q: str | None = Query(None, max_length=40),
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    return entrada_grupos.invitables(db, usuario, ident, q)
+
+
+@router_grupos.get(
+    "/grupos/{ident}/foto",
+    response_class=StreamingResponse,
+    summary="Foto del grupo (miembros, invitados y quien tenga el enlace; todos si es público)",
+    responses={200: {"content": {"image/*": {}}}},
+)
+def foto_grupo(
+    ident: str,
+    enlace: str | None = Query(None, max_length=12),
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> StreamingResponse:
+    archivo, flujo = entrada_grupos.abrir_foto(db, usuario, ident, enlace)
+    return _servir_foto(archivo, flujo)
+
+
+@router_grupos.post("/grupos/{ident}/cierre", status_code=204, summary="Cerrar el grupo para siempre (creador)")
+def cerrar_grupo(ident: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)) -> Response:
+    grupos.cerrar(db, usuario, ident)
+    return Response(status_code=204)
 
 
 @router_grupos.post("/grupos/{ident}/invitacion/rechazo", status_code=204, summary="Rechazar una invitación")
@@ -294,11 +450,24 @@ def rechazar_invitacion(
     return Response(status_code=204)
 
 
-@router_grupos.post("/grupos/{ident}/enlace", summary="Generar otro enlace de invitación")
+@router_grupos.post(
+    "/grupos/{ident}/enlace", summary="Generar otro enlace de invitación, con vencimiento; el anterior deja de servir"
+)
 def nuevo_enlace(
-    ident: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+    ident: str,
+    cuerpo: esquemas.NuevoEnlace | None = None,
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
-    return grupos.regenerar_enlace(db, usuario, ident)
+    return grupos.regenerar_enlace(db, usuario, ident, cuerpo.dias if cuerpo else None)
+
+
+@router_grupos.delete("/grupos/{ident}/enlace", status_code=204, summary="Revocar el enlace (administradores)")
+def revocar_enlace(
+    ident: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> Response:
+    grupos.revocar_enlace(db, usuario, ident)
+    return Response(status_code=204)
 
 
 @router_grupos.delete(
@@ -346,7 +515,7 @@ def publicar_novedad(
     db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
     m = canal.publicar_novedad(db, usuario, codigo, cuerpo.texto, cuerpo.titulo, cuerpo.foto_ref, cuerpo.id_cliente)
-    return servicio.salidas(db, [m], usuario.id)[0]
+    return _mensaje_enviado(db, m, usuario)
 
 
 @router_grupos.delete(

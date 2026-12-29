@@ -1,4 +1,4 @@
-"""Dinero en pesos colombianos ENTEROS. Nunca flotantes.
+"""Dinero en unidades ENTERAS de la moneda de cada rifa (pesos colombianos en Colombia). Nunca flotantes ni centavos.
 
 Los porcentajes se guardan en puntos básicos (pb): 14 % = 1400 pb, 2,9 % = 290 pb.
 Redondeo: al peso más cercano, mitades hacia arriba (supuesto anotado en docs/arquitectura.md).
@@ -15,10 +15,10 @@ def porcentaje(monto: int, pb: int) -> int:
     return (monto * pb + PB_TOTAL // 2) // PB_TOTAL
 
 
-def formato_pesos(monto: int) -> str:
-    """$ 80.000 — como lo muestran las pantallas."""
+def formato_pesos(monto: int, moneda: str = "COP") -> str:
+    """«$ 80.000», como lo muestran las pantallas. En la moneda de otro país dice cuál es: «MXN 1.500»."""
     signo = "− " if monto < 0 else ""
-    return f"{signo}$ {abs(monto):,}".replace(",", ".")
+    return f"{signo}{'$' if moneda == 'COP' else moneda} {abs(monto):,}".replace(",", ".")
 
 
 def formato_pb(pb: int) -> str:

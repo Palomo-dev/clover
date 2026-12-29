@@ -1,11 +1,12 @@
 "use client";
 import type { ElementType, HTMLAttributes } from "react";
 import type { NombreIcono } from "@clover/tokens/iconos";
+import { TextoApp } from "../idiomas/Idioma";
 import { cx } from "../utilidades/cx";
 import { formatearEntero } from "../utilidades/formato";
 import { Icono } from "../base/Icono";
 
-export type ClaveCompradores = "descubrir" | "rifas" | "boletos" | "mensajes" | "perfil";
+export type ClaveCompradores = "descubrir" | "rifas" | "boletos" | "mensajes" | "control" | "perfil";
 export type ClaveRifadores = "inicio" | "mis-rifas" | "crear" | "mensajes" | "perfil";
 export type ClavePestana = ClaveCompradores | ClaveRifadores;
 
@@ -23,16 +24,24 @@ export const pestanasCompradores: readonly PestanaDef[] = [
   { clave: "perfil", etiqueta: "Perfil", icono: "perfil" },
 ];
 
+/** Con la autoexclusión activa no hay rifas que mostrar. */
+export const pestanasExcluidas: readonly PestanaDef[] = [
+  { clave: "boletos", etiqueta: "Boletos", icono: "boleto" },
+  { clave: "mensajes", etiqueta: "Mensajes", icono: "mensajes" },
+  { clave: "control", etiqueta: "Tu control", icono: "reloj" },
+  { clave: "perfil", etiqueta: "Perfil", icono: "perfil" },
+];
+
 export const pestanasRifadores: readonly PestanaDef[] = [
   { clave: "inicio", etiqueta: "Inicio", icono: "inicio" },
-  { clave: "mis-rifas", etiqueta: "Mis rifas", icono: "mis-rifas" },
+  { clave: "mis-rifas", etiqueta: "Mis rifas", icono: "tablero" },
   { clave: "crear", etiqueta: "Crear", icono: "mas" },
   { clave: "mensajes", etiqueta: "Mensajes", icono: "mensajes" },
   { clave: "perfil", etiqueta: "Perfil", icono: "perfil" },
 ];
 
 export interface BarraPestanasProps extends Omit<HTMLAttributes<HTMLElement>, "onChange"> {
-  conjunto: "compradores" | "rifadores";
+  conjunto: "compradores" | "compradores-excluidos" | "rifadores";
   /** Clave de la pestaña activa (aria-current="page"). */
   activa: ClavePestana;
   /** Sin enlaces, cada pestaña es un botón que llama aquí. */
@@ -41,13 +50,18 @@ export interface BarraPestanasProps extends Omit<HTMLAttributes<HTMLElement>, "o
   enlaces?: Partial<Record<ClavePestana, string>>;
   /** Componente de enlace (por ejemplo, Link de Next.js). Por defecto <a>. */
   comoEnlace?: ElementType;
-  /** Cuentas sin leer: { mensajes: 3 }. */
-  insignias?: Partial<Record<ClavePestana, number>>;
-  /** Sobre video (cl-tabbar--negativo). */
+  /** Cuentas sin leer: { mensajes: 3 }. `null` es «sin dato» y se ve como «—». */
+  insignias?: Partial<Record<ClavePestana, number | null>>;
+  /** Sobre video: vidrio oscuro y la activa en cápsula blanca (cl-tabbar--negativo). */
   negativo?: boolean;
+  /** Pegada abajo de la ventana, para que el contenido pase por detrás del vidrio. Deja aire al final de la página. */
+  fija?: boolean;
 }
 
-/** Barra inferior de cinco pestañas (cl-tabbar). La activa va en negro, nunca en verde. */
+/**
+ * Barra de pestañas (cl-tabbar): píldora de vidrio que flota separada 12 de los bordes.
+ * La activa va en una cápsula Menta con ícono y texto Pino; «Crear» es un círculo negro.
+ */
 export function BarraPestanas({
   conjunto,
   activa,
@@ -56,14 +70,24 @@ export function BarraPestanas({
   comoEnlace,
   insignias,
   negativo,
+  fija,
   className,
   "aria-label": etiqueta = "Principal",
   ...resto
 }: BarraPestanasProps) {
-  const lista = conjunto === "compradores" ? pestanasCompradores : pestanasRifadores;
+  const lista = conjunto === "compradores" ? pestanasCompradores : conjunto === "compradores-excluidos" ? pestanasExcluidas : pestanasRifadores;
   const Enlace = comoEnlace ?? "a";
   return (
-    <nav className={cx("cl-tabbar", negativo && "cl-tabbar--negativo", className)} aria-label={etiqueta} {...resto}>
+    <nav
+      className={cx(
+        "cl-tabbar cl-vidrio cl-vidrio--pildora",
+        negativo ? "cl-vidrio--oscuro cl-tabbar--negativo" : "cl-vidrio--claro",
+        fija && "cl-tabbar--fija",
+        className,
+      )}
+      aria-label={etiqueta}
+      {...resto}
+    >
       {lista.map((p) => {
         const esCrear = p.clave === "crear";
         const cuenta = insignias?.[p.clave];
@@ -71,13 +95,21 @@ export function BarraPestanas({
           <>
             {esCrear ? (
               <span className="cl-icono-caja">
-                <Icono nombre={p.icono} tamano={20} />
+                <Icono nombre={p.icono} />
               </span>
             ) : (
               <Icono nombre={p.icono} />
             )}
-            {p.etiqueta}
-            {cuenta !== undefined && cuenta > 0 && (
+            {esCrear ? <span className="cl-solo-lector"><TextoApp>{p.etiqueta}</TextoApp></span> : <TextoApp>{p.etiqueta}</TextoApp>}
+            {cuenta === null && (
+              <>
+                <span className="cl-tabbar__aviso is-sin-dato" aria-hidden="true">
+                  —
+                </span>
+                <span className="cl-solo-lector"> (sin dato)</span>
+              </>
+            )}
+            {!!cuenta && cuenta > 0 && (
               <>
                 <span className="cl-tabbar__aviso" aria-hidden="true">
                   {formatearEntero(cuenta)}
@@ -89,6 +121,7 @@ export function BarraPestanas({
         );
         const comunes = {
           className: esCrear ? "cl-tabbar__crear" : undefined,
+          "data-seccion": p.clave,
           "aria-current": p.clave === activa ? ("page" as const) : undefined,
         };
         const href = enlaces?.[p.clave];

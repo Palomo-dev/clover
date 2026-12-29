@@ -1,11 +1,12 @@
 'use client';
 
 /**
- * Carga de archivo (comp/f2) en web: clic abre el selector del sistema y también se puede arrastrar
- * el archivo encima (la zona se marca con borde negro). El archivo se queda en el navegador: no se envía a ningún servicio.
+ * Zona para subir un archivo: se arrastra encima o se elige con el botón. Quien la usa decide qué hacer con él.
+ * Estilos en `src/estilos/premio.css`.
  */
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Icono } from '@/locales';
+import { useId, useState, type ReactNode } from 'react';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import { Cuadro } from './comunes';
 
 export const TIPOS_ACEPTADOS = ['application/pdf', 'image/jpeg', 'image/png'];
 export const MAXIMO_BYTES = 10 * 1024 * 1024;
@@ -27,30 +28,31 @@ export function ZonaCarga({
   titulo,
   ayuda,
   icono = 'subir',
+  boton = 'Elegir un archivo',
+  acepta = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png',
   multiple,
   alElegir,
   descrita,
   className,
-  style,
 }: {
   titulo: string;
-  ayuda: ReactNode;
-  icono?: string;
+  ayuda?: ReactNode;
+  icono?: NombreIcono;
+  /** Texto del botón. */
+  boton?: string;
+  acepta?: string;
   multiple?: boolean;
   alElegir: (archivos: File[]) => void;
   /** id del mensaje de error asociado. */
   descrita?: string;
   className?: string;
-  style?: CSSProperties;
 }) {
   const id = useId();
-  const entrada = useRef<HTMLInputElement>(null);
   const [encima, setEncima] = useState(false);
   return (
     <label
       htmlFor={id}
-      className={['cl-carga cw-f2-carga', encima ? 'is-encima' : '', className ?? ''].filter(Boolean).join(' ')}
-      style={style}
+      className={['cw-carga', encima ? 'is-encima' : '', className ?? ''].filter(Boolean).join(' ')}
       onDragOver={(e) => {
         e.preventDefault();
         setEncima(true);
@@ -63,19 +65,17 @@ export function ZonaCarga({
         if (lista.length) alElegir(lista);
       }}
     >
-      <span className="cl-icono-caja">
-        <Icono nombre={icono} />
-      </span>
-      <span className="cw-f2-carga__texto">
-        <strong>{titulo}</strong>
-        <span className="cw-f2-ayuda">{ayuda}</span>
+      <Cuadro icono={icono} />
+      <strong>{titulo}</strong>
+      {ayuda && <span className="cw-carga__ayuda">{ayuda}</span>}
+      <span className="cl-btn cl-btn--secundario cl-btn--compacto" aria-hidden="true">
+        {boton}
       </span>
       <input
-        ref={entrada}
         id={id}
         className="cl-oculto"
         type="file"
-        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+        accept={acepta}
         multiple={multiple}
         aria-describedby={descrita}
         onChange={(e) => {

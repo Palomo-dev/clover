@@ -3,42 +3,36 @@
  * del premio y prueba de propiedad. Coljuegos 2025 (A-13): factura y prueba de propiedad van solo
  * en los tipos de `LIMITES_ARCHIVO.evidencia` (hoy, solo PDF): se elige el archivo directo con
  * expo-document-picker, sin cámara ni galería, y se revisa con `validarArchivo`. La foto del chasis
- * o del serial sigue siendo una foto (`foto_premio`): hoja con cámara (pantalla previa y diálogo),
+ * o del serial sigue siendo una foto (`evidencia_foto`): hoja con cámara (pantalla previa y diálogo),
  * galería (pantalla previa) o archivo.
+ * La lectura de la factura es opcional: su resultado se revisa en la hoja «Lo que leímos» y se corrige en
+ * «Corrige lo que haga falta»; nada se usa sin confirmarlo.
  * Modo corrección (`?modo=correccion&rifa=RF-…`), desde R13 «Corregir»: solo la factura observada.
  *
  * Variantes: leida, vacio, leyendo, no-pudo, ilegible, error-formato, error-tamano, otro-nombre,
- * valor-distinto, errores, hoja-documento, camara-previa, permiso-negado.
+ * valor-distinto, errores, hoja-documento, camara-previa, permiso-negado, hoja-lectura, hoja-corregir, camara.
  */
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Linking, Platform, Pressable, StyleSheet, View, type ScrollViewInstance } from "react-native";
-import { formatearFecha, formatearPesos, textoArchivosPermitidos, type PropositoArchivo, type Rifa } from "@clover/datos-rifadores";
+import { Linking, Platform, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { ErrorRepositorio, agruparMiles, formatearFecha, formatearPesos, textoArchivosPermitidos, type PropositoArchivo, type Rifa } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
 import { usePermiso } from "@/permisos";
-import { Boton, Campo, Cargando, Hoja, Icono, Separador, Texto } from "@/locales";
+import { Boton, Campo, Cargando, Enlace, ErrorCarga, Fila, Hoja, Icono, Lista, Logo, Pantalla, Seccion, Separador, Tarjeta, Texto } from "@/locales";
 import { claro, color, esquina, espacio } from "@/tema";
-import { archivoLista, cambiarF5, nuevoIdArchivo, simularSubida, useDatosF5, type ArchivoLocal, type IdCarga } from "@/flujos/f5/almacen";
+import { archivoLista, cambiarF5, nuevoIdArchivo, subir, useDatosF5, type ArchivoLocal, type IdCarga } from "@/flujos/f5/almacen";
 import { CamaraDocumento } from "@/flujos/f5/CamaraDocumento";
 import { admiteImagenes, revisarArchivo, tiposSelector } from "@/flujos/f5/coljuegos";
-import {
-  CargaArchivo,
-  Encabezado,
-  Enlace,
-  ErrorCampo,
-  Esqueleto,
-  FilaDato,
-  MarcoPaso,
-  PantallaPermiso,
-  Verificado,
-  useAvisoBreve,
-  useIrAError,
-} from "@/flujos/f5/componentes";
-import { LECTURA_FACTURA, LIMITES, MB } from "@/flujos/f5/datos";
+import { Archivo, Encabezado, MarcoPaso, PantallaPermiso, TarjetaDocumento, sinCortar, useAvisoBreve, useIrAError } from "@/flujos/f5/componentes";
+import { LECTURA_FACTURA, LIMITES, MB, horaLocal } from "@/flujos/f5/datos";
 import { useParametrosF5, useSembrar } from "@/flujos/f5/variante";
+import { comboEjemplo } from "@/flujos/combo/ejemplo";
+import { CorregirCombo } from "@/flujos/combo/CorregirCombo";
+import { EvidenciasCombo } from "@/flujos/combo/EvidenciasCombo";
+import { IconoSorteo } from "@/flujos/f6/iconos-sorteo";
 
 type IdDoc = Exclude<IdCarga, "poliza">;
 type Errores = Partial<Record<"factura" | "vin" | "motor" | "chasis" | "propiedad", string>>;
@@ -46,13 +40,33 @@ type Errores = Partial<Record<"factura" | "vin" | "motor" | "chasis" | "propieda
 const NOMBRE_ACCESIBLE: Record<IdDoc, string> = { factura: "factura", chasis: "foto del chasis", propiedad: "prueba de propiedad" };
 /**
  * Propósito de cada carga (A-13). Factura y prueba de propiedad son documentos: `evidencia` (solo PDF).
- * Decisión: la foto del chasis o del serial sigue como imagen (las fotos no cambian con la norma); se revisa
- * con los tipos de `foto_premio` hasta que la API publique un propósito propio para esa foto.
+ * Decisión: la foto del chasis o del serial sigue como imagen (las fotos no cambian con la norma); sube
+ * con `evidencia_foto`: es una prueba para el equipo, no una foto del premio.
  */
-const PROPOSITO: Record<IdDoc, PropositoArchivo> = { factura: "evidencia", chasis: "foto_premio", propiedad: "evidencia" };
+const PROPOSITO: Record<IdDoc, PropositoArchivo> = { factura: "evidencia", chasis: "evidencia_foto", propiedad: "evidencia" };
+/** Quien compró según la factura del ejemplo «a nombre de otro». */
+const OTRO_COMPRADOR = "Comercializadora (marcador)";
 const sinPermisoDeGaleria = Platform.OS === "android" && typeof Platform.Version === "number" && Platform.Version >= 33;
 
+/** El premio, sus papeles si es un combo, o la corrección de lo que devolvió el equipo. */
 export default function Evidencias() {
+  const { variante, desde, modo, rifa: rifaId } = useParametrosF5();
+  const { premio } = useLocalSearchParams<{ premio?: string }>();
+  const { borrador, hoy } = useBorrador();
+  const deCombo = variante?.startsWith("combo");
+  useSembrar(deCombo ? variante : undefined, ({ ejemplo }) => ejemplo(comboEjemplo(variante === "combo-listas" ? "listo" : undefined)));
+  const corrige = useCarga(async (r) => (modo === "correccion" && rifaId ? Promise.all([r.obtenerRifa(rifaId), r.obtenerRifador()]) : null), [modo, rifaId]);
+  if (modo === "correccion" && rifaId) {
+    const volver = () => (router.canGoBack() ? router.back() : router.replace({ pathname: "/rifa/[id]/revision", params: { id: rifaId } }));
+    if (!corrige.datos) return <Pantalla cabecera={{ titulo: "Corregir", atras: volver }}>{corrige.error ? <ErrorCarga onReintentar={corrige.recargar} /> : <Cargando />}</Pantalla>;
+    const [suya, rifador] = corrige.datos;
+    if (suya.combo) return <CorregirCombo rifa={suya} plan={suya.combo} titular={rifador.nombre} hoy={hoy} premioId={premio} />;
+  } else if (borrador?.combo) return <EvidenciasCombo desde={desde} />;
+  if (deCombo) return <MarcoPaso paso="evidencias"><Cargando /></MarcoPaso>;
+  return <EvidenciasDelPremio />;
+}
+
+function EvidenciasDelPremio() {
   const { variante, desde, modo, rifa: rifaId } = useParametrosF5();
   const correccion = modo === "correccion";
   const repo = useRepositorio();
@@ -68,15 +82,21 @@ export default function Evidencias() {
 
   const [errores, setErrores] = useState<Errores>({});
   const [hoja, setHoja] = useState<IdDoc | null>(null);
+  /** Permiso negado: pantalla con «Abrir Ajustes» y la salida por archivo. */
   const [sinAcceso, setSinAcceso] = useState<null | "camara" | "fotos">(null);
+  const [hojaLectura, setHojaLectura] = useState<null | "leimos" | "corregir">(null);
   const [previa, setPrevia] = useState<null | "camara" | "fotos">(null);
   const [camara, setCamara] = useState(false);
   const [destino, setDestino] = useState<IdDoc>("factura");
   const [valorLeido, setValorLeido] = useState<number | null>(null);
   const [otroNombre, setOtroNombre] = useState(false);
-  const [negadoForzado, setNegadoForzado] = useState(false);
+  const [productoLeido, setProductoLeido] = useState<string>(LECTURA_FACTURA.producto);
   const [nuevaFactura, setNuevaFactura] = useState(false);
+  const [datosNuevos, setDatosNuevos] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
+  /** La lectura de la factura solo existe en el ejemplo: con la API no se muestran datos que nadie leyó. */
+  const conLectura = repo.origen === "ejemplo";
   const cancelar = useRef<Partial<Record<IdDoc, () => void>>>({});
 
   useSembrar(correccion ? "correccion" : variante, ({ ejemplo }) => {
@@ -91,6 +111,8 @@ export default function Evidencias() {
     };
     switch (v) {
       case "correccion":
+        // Con la API los archivos son los de la rifa; aquí solo se siembran los del ejemplo.
+        if (repo.origen === "api") return cambiarF5({ cargas: {}, vin: "", motor: "", lectura: "ninguna" });
         return cambiarF5({
           cargas: {
             factura: { ...archivoLista("factura-moto.pdf", 3.1 * MB), estado: "ilegible" },
@@ -125,10 +147,10 @@ export default function Evidencias() {
       case "errores":
         cambiarF5({ cargas: {}, vin: "000000000000000", motor: "", lectura: "ninguna" });
         return setErrores({
-          factura: "Sube la factura de compra.",
-          vin: "El número de chasis tiene 17 caracteres. Llevas 15.",
+          factura: "Sube la factura en PDF.",
+          vin: "El chasis tiene 17 caracteres. Van 15.",
           motor: "Escribe el número de motor.",
-          chasis: "Sube la foto del número de chasis.",
+          chasis: "Agrega la foto del chasis.",
           propiedad: "Sube la prueba de propiedad.",
         });
       case "hoja-documento":
@@ -142,9 +164,16 @@ export default function Evidencias() {
         return setPrevia("camara");
       case "permiso-negado":
         cambiarF5({ cargas: {}, lectura: "ninguna" });
-        setNegadoForzado(true);
         setDestino("chasis");
-        return setHoja("chasis");
+        return setSinAcceso("camara");
+      case "camara":
+        cambiarF5({ cargas: {}, lectura: "ninguna" });
+        setDestino("chasis");
+        return setCamara(true);
+      case "hoja-lectura":
+      case "hoja-corregir":
+        cambiarF5({ lectura: "leida", vin: "", motor: "" });
+        return setHojaLectura(v === "hoja-lectura" ? "leimos" : "corregir");
       default:
         // «leida»: la factura leída por el asistente y la prueba subiendo (mesa R10a).
         cambiarF5({ lectura: "leida" });
@@ -168,27 +197,27 @@ export default function Evidencias() {
     const estado = (ok: boolean) => (ok ? ("Cargada" as const) : ("Pendiente" as const));
     const nuevas = borrador.evidencias.map((e) =>
       e.id === "factura"
-        ? { ...e, estado: estado(listaFactura), ...(factura && listaFactura ? { archivo: factura.nombre } : {}) }
+        ? { ...e, estado: estado(listaFactura), ...(factura && listaFactura ? { archivo: factura.referencia ?? factura.nombre } : {}) }
         : e.id === "serial"
           ? {
               ...e,
               estado: estado(listoSerial),
               ...(chasis && listoSerial
                 ? {
-                    archivo: chasis.nombre,
+                    archivo: chasis.referencia ?? chasis.nombre,
                     // La API exige el serial con la evidencia: chasis y motor en motos, serial en lo demás.
-                    datos: esMoto ? { vin: f5.vin.trim(), numero_motor: f5.motor.trim() } : { serial: f5.vin.trim() },
+                    datos: esMoto ? { vin: f5.vin.trim(), numero_motor: f5.motor.trim() } : { [categoria === "Celulares" ? "imei" : "serial"]: f5.vin.trim() },
                   }
                 : {}),
             }
-          : { ...e, estado: estado(listaPropiedad), ...(propiedad && listaPropiedad ? { archivo: propiedad.nombre } : {}) },
+          : { ...e, estado: estado(listaPropiedad), ...(propiedad && listaPropiedad ? { archivo: propiedad.referencia ?? propiedad.nombre } : {}) },
     );
     if (JSON.stringify(nuevas) !== JSON.stringify(borrador.evidencias)) cambiar({ evidencias: nuevas });
-  }, [borrador, correccion, listaFactura, listoSerial, listaPropiedad, factura, chasis, propiedad, cambiar, esMoto, f5.vin, f5.motor]);
+  }, [borrador, correccion, listaFactura, listoSerial, listaPropiedad, factura, chasis, propiedad, cambiar, categoria, esMoto, f5.vin, f5.motor]);
 
   if (!borrador || !reglas) {
     return (
-      <MarcoPaso paso={correccion ? null : 4}>
+      <MarcoPaso paso={correccion ? null : "evidencias"} scrollRef={scroll}>
         <Cargando />
       </MarcoPaso>
     );
@@ -196,8 +225,11 @@ export default function Evidencias() {
 
   const rifador = cuenta.datos;
   const valorPremio = (correccion ? rifa.datos?.premio.valor : borrador.premio.valor) ?? 0;
-  const etiquetaSerial = esMoto ? "Número de chasis (VIN)" : categoria === "Celulares" ? "IMEI" : "Número de serie";
-  const enElPremio = esMoto ? "la moto" : "el premio";
+  const etiquetaSerial = esMoto ? "Número de chasis" : categoria === "Celulares" ? "IMEI" : "Número de serie";
+  const nombreFoto = esMoto ? "Foto del chasis" : "Foto del serial";
+  const nombreRifador = rifador?.nombre ?? "tu empresa";
+  const conPunto = (t: string) => (t.endsWith(".") ? t : `${t}.`);
+  const errorOtroNombre = `Está a nombre de ${conPunto(OTRO_COMPRADOR)} Debe estar a nombre de ${conPunto(nombreRifador)}`;
 
   // ---- Archivos
   const ponerCarga = (id: IdDoc, a: ArchivoLocal | undefined) => cambiarF5((d) => ({ cargas: { ...d.cargas, [id]: a } }));
@@ -212,12 +244,12 @@ export default function Evidencias() {
     const revision = revisarArchivo(PROPOSITO[id], { nombre, tipo: mime, bytes });
     if (revision) return ponerCarga(id, { ...base, estado: revision.estado, mensaje: revision.mensaje });
     ponerCarga(id, base);
-    if (id === "factura" && correccion) setNuevaFactura(true);
-    cancelar.current[id] = simularSubida((progreso, fin) =>
+    if (correccion) setNuevaFactura(true);
+    cancelar.current[id] = subir(repo, PROPOSITO[id], base, mime, (cambio) =>
       cambiarF5((d) => {
         const actual = d.cargas[id];
         if (!actual || actual.id !== base.id) return {};
-        return { cargas: { ...d.cargas, [id]: { ...actual, progreso, estado: fin ? "lista" : "subiendo" } } };
+        return { cargas: { ...d.cargas, [id]: { ...actual, ...cambio, ...(cambio.estado === "lista" ? { subida: horaLocal() } : {}) } } };
       }),
     );
   };
@@ -238,34 +270,31 @@ export default function Evidencias() {
     recibir(id, a.fileName ?? a.uri.split("/").pop() ?? "foto.jpg", a.fileSize ?? 0, a.uri, a.mimeType);
   };
 
-  const negadoCamara = negadoForzado || camaraPermiso.estado === "negado";
-  const negadoFotos = !sinPermisoDeGaleria && fotosPermiso.estado === "negado";
+  /** En el celular vuelve a consultar un permiso negado: pudo activarlo en Ajustes. */
+  const sigueNegado = async (p: typeof camaraPermiso) => p.estado === "negado" && (Platform.OS === "web" || (await p.pedir()) !== "concedido");
 
-  const elegirGaleria = (id: IdDoc) => {
-    if (negadoFotos) return setSinAcceso("fotos");
-    if (!sinPermisoDeGaleria && fotosPermiso.estado === "sin-pedir") {
-      setHoja(null);
-      return setPrevia("fotos");
-    }
+  const elegirGaleria = async (id: IdDoc) => {
+    setHoja(null);
+    if (!sinPermisoDeGaleria && fotosPermiso.estado === "sin-pedir") return setPrevia("fotos");
+    if (!sinPermisoDeGaleria && (await sigueNegado(fotosPermiso))) return setSinAcceso("fotos");
     void abrirGaleria(id);
   };
-  const tomarFoto = () => {
-    if (negadoCamara) return setSinAcceso("camara");
+  const tomarFoto = async () => {
     setHoja(null);
-    if (camaraPermiso.estado === "concedido") return setCamara(true);
-    setPrevia("camara");
+    if (camaraPermiso.estado === "sin-pedir") return setPrevia("camara");
+    if (await sigueNegado(camaraPermiso)) return setSinAcceso("camara");
+    setCamara(true);
   };
   const continuarPermiso = async () => {
     const tipo = previa;
     const e = tipo === "camara" ? await camaraPermiso.pedir() : await fotosPermiso.pedir();
     setPrevia(null);
-    if (e !== "concedido") return;
+    if (e !== "concedido") return setSinAcceso(tipo);
     if (tipo === "camara") setCamara(true);
     else void abrirGaleria(destino);
   };
   const agregar = (id: IdDoc) => {
     setDestino(id);
-    setSinAcceso(null);
     // Solo PDF: sin cámara ni galería, se abre el selector de archivos directo.
     if (!admiteImagenes(PROPOSITO[id])) return void elegirArchivo(id);
     setHoja(id);
@@ -276,22 +305,23 @@ export default function Evidencias() {
     cambiarF5({ lectura: "leyendo" });
     setTimeout(() => cambiarF5({ lectura: "leida" }), 1200);
   };
-  const usarDatos = (corregir?: boolean) => {
-    cambiarF5({ lectura: "confirmada", vin: LECTURA_FACTURA.vin, motor: LECTURA_FACTURA.motor });
+  const guardarLectura = (datos: { vin: string; motor: string }) => {
+    cambiarF5({ lectura: "confirmada", ...datos });
     setErrores((e) => ({ ...e, vin: undefined, motor: undefined }));
-    if (corregir) setTimeout(() => irA("vin"), 100);
+    setHojaLectura(null);
   };
+  const leido = valorLeido ?? valorPremio;
 
   // ---- Siguiente
   const siguiente = () => {
     const e: Errores = {};
-    if (!factura || factura.estado !== "lista") e.factura = "Sube la factura de compra.";
-    else if (otroNombre) e.factura = `La factura está a nombre de otra persona o empresa. El premio debe estar facturado a nombre de ${rifador?.nombre ?? "tu empresa"}`;
+    if (!factura || factura.estado !== "lista") e.factura = "Sube la factura en PDF.";
+    else if (otroNombre) e.factura = errorOtroNombre;
     const vin = f5.vin.trim();
-    if (!vin) e.vin = esMoto ? "Escribe el número de chasis." : `Escribe el ${etiquetaSerial}.`;
-    else if (esMoto && vin.length !== LIMITES.vin) e.vin = `El número de chasis tiene ${LIMITES.vin} caracteres. Llevas ${vin.length}.`;
+    if (!vin) e.vin = esMoto ? "Escribe el número de chasis." : `Escribe el ${categoria === "Celulares" ? "IMEI" : "número de serie"}.`;
+    else if (esMoto && vin.length !== LIMITES.vin) e.vin = `El chasis tiene ${LIMITES.vin} caracteres. Van ${vin.length}.`;
     if (esMoto && !f5.motor.trim()) e.motor = "Escribe el número de motor.";
-    if (!chasis || chasis.estado !== "lista") e.chasis = esMoto ? "Sube la foto del número de chasis." : "Sube la foto del número de serie.";
+    if (!chasis || chasis.estado !== "lista") e.chasis = esMoto ? "Agrega la foto del chasis." : "Agrega la foto del serial.";
     if (!propiedad || propiedad.estado !== "lista") e.propiedad = "Sube la prueba de propiedad.";
     setErrores(e);
     const primero = (["factura", "vin", "motor", "chasis", "propiedad"] as const).find((k) => e[k]);
@@ -299,17 +329,34 @@ export default function Evidencias() {
     cambiar({ paso: Math.max(borrador.paso, 5) });
     void guardar();
     if (desde) router.back();
-    else router.push("/crear-rifa/poliza");
+    // Una «Verificada por Clover» no lleva póliza.
+    else router.push(reglas.porcentajes.sinPagoPrevio ? "/crear-rifa/resumen" : "/crear-rifa/poliza");
   };
 
+  // ---- Corrección: la prueba que el equipo pidió cambiar. El serial se puede corregir sin otra foto.
+  const pruebas = rifa.datos?.evidencias ?? [];
+  const pedida = pruebas.find((x) => x.estado === "Por corregir")?.id;
+  const observada = pedida === "serial" || pedida === "propiedad" ? pedida : "factura";
+  const idObservada: IdDoc = observada === "serial" ? "chasis" : observada;
+  const cargaObservada = f5.cargas[idObservada];
+  const datosGuardados = pruebas.find((x) => x.id === "serial")?.datos ?? {};
+  const claveSerial = "vin" in datosGuardados || rifa.datos?.premio.categoria === "Motos" ? "vin" : "imei" in datosGuardados ? "imei" : "serial";
+  const camposSerial = observada !== "serial" ? [] : claveSerial === "vin" ? ["vin", "numero_motor"] : [claveSerial];
+  const datoSerial = (k: string) => datosNuevos[k] ?? String(datosGuardados[k] ?? "");
+  const cambiados = Object.fromEntries(camposSerial.filter((k) => datoSerial(k).trim() !== String(datosGuardados[k] ?? "")).map((k) => [k, datoSerial(k).trim()]));
+  const serialMal = Object.entries(cambiados).some(([k, v]) => !v || (k === "vin" && v.length !== LIMITES.vin));
+  const archivoSirve = nuevaFactura ? cargaObservada?.estado === "lista" : Object.keys(cambiados).length > 0;
+
   const reenviar = async () => {
-    if (!rifaId || !factura) return;
+    if (!rifaId) return;
     setEnviando(true);
+    setErrorEnvio(null);
     try {
-      await repo.corregirRifa(rifaId, "factura", factura.nombre);
+      const nuevo = nuevaFactura ? cargaObservada : undefined;
+      await repo.corregirRifa(rifaId, observada, nuevo ? (nuevo.referencia ?? nuevo.nombre) : undefined, Object.keys(cambiados).length > 0 ? cambiados : undefined);
       router.replace({ pathname: "/rifa/[id]/revision", params: { id: rifaId, aviso: "correccion" } });
-    } catch {
-      aviso.mostrar("No pudimos enviar tu corrección. Intenta de nuevo.");
+    } catch (e) {
+      setErrorEnvio(e instanceof ErrorRepositorio && e.codigo !== "red" ? e.message : "No pudimos enviar la corrección. Lo que cambiaste sigue aquí.");
     } finally {
       setEnviando(false);
     }
@@ -318,199 +365,292 @@ export default function Evidencias() {
   const observacion = rifa.datos?.linea.find((h) => h.estado === "Con observaciones");
   const barraCorreccion = (
     <>
-      <Texto nivel="pie" tono="secundario">
-        No tienes que pagar de nuevo.
+      <Texto nivel="pie" tono="secundario" centrado>
+        {rifa.datos?.nivelGarantias === "verificada" ? "La revisamos otra vez y te avisamos." : "No tienes que pagar de nuevo."}
       </Texto>
-      <Boton texto="Reenviar a revisión" bloque deshabilitado={!nuevaFactura || factura?.estado !== "lista"} cargando={enviando} onPress={() => void reenviar()} />
+      <Boton
+        variante="compra"
+        texto={errorEnvio ? "Intentar de nuevo" : "Reenviar a revisión"}
+        bloque
+        deshabilitado={!archivoSirve || serialMal}
+        cargando={enviando}
+        onPress={() => void reenviar()}
+      />
     </>
   );
 
-  const tarjetaCarga = (id: IdDoc, textoAgregar: string, opciones: { bloqueada?: boolean; resaltada?: boolean } = {}) => {
-    // Lo que se acepta se dice antes de subir, con el texto del paquete («Solo PDF, hasta 10 MB.»).
-    const ayuda = textoArchivosPermitidos(PROPOSITO[id]);
+  const carga = (id: IdDoc, textoAgregar: string, extra: { etiquetaAgregar?: string; leyendo?: string | null; tituloLista?: string; detalleLista?: string } = {}) => {
     const a = f5.cargas[id];
     return (
-      <CargaArchivo
-        archivo={a}
+      <Archivo
+        // Una factura que se lee bien pero está a nombre de otro tampoco sirve: se dice en su tarjeta.
+        archivo={id === "factura" && otroNombre && a ? { ...a, estado: "ilegible", mensaje: errorOtroNombre } : a}
         textoAgregar={textoAgregar}
-        ayuda={ayuda}
-        icono={id === "chasis" ? "imagen" : "documento"}
+        ayuda={textoArchivosPermitidos(PROPOSITO[id])}
         nombreAccesible={NOMBRE_ACCESIBLE[id]}
         onAgregar={() => agregar(id)}
         onCancelar={() => {
           cancelar.current[id]?.();
           ponerCarga(id, undefined);
         }}
-        onVer={() => a?.uri && void Linking.openURL(a.uri).catch(() => undefined)}
+        onVer={a?.uri ? () => void Linking.openURL(a.uri ?? "").catch(() => undefined) : undefined}
         onCambiar={() => agregar(id)}
-        onReintentar={() => (a?.estado === "ilegible" && admiteImagenes(PROPOSITO[id]) ? tomarFoto() : agregar(id))}
-        textoReintentar={a?.estado === "ilegible" && admiteImagenes(PROPOSITO[id]) ? "Tomar otra foto" : "Elegir otro archivo"}
         error={errores[id] ?? null}
-        {...opciones}
+        {...extra}
       />
     );
   };
 
-  return (
-    <MarcoPaso
-      paso={correccion ? null : 4}
-      titulo={correccion ? "Corregir rifa" : "Crear rifa"}
-      sinGuardar={correccion}
-      scrollRef={scroll}
-      {...(correccion
-        ? {
-            barra: barraCorreccion,
-            onAtras: () => (router.canGoBack() ? router.back() : router.replace({ pathname: "/rifa/[id]/revision", params: { id: rifaId ?? "" } })),
-          }
-        : { siguiente: { texto: desde === "resumen" ? "Volver al resumen" : "Siguiente", onPress: siguiente } })}
-      encima={aviso.nodo}
-    >
-      {correccion ? (
-        <View style={estilos.observacion} accessibilityRole="alert">
-          <Icono nombre="alerta" tamano={20} />
-          <View style={{ flex: 1, gap: espacio[1] }}>
-            <Texto nivel="cuerpoFuerte">
-              Observación del <Texto nivel="cuerpoFuerte" mono>{formatearFecha(observacion?.fecha ?? "2026-11-12")}</Texto>
-            </Texto>
-            <Texto nivel="pie">
-              La factura no se lee: no se distinguen el número ni la fecha. Sube el PDF original, completo y legible.
-            </Texto>
-          </View>
-        </View>
+  const tarjetaFactura = (
+    <TarjetaDocumento icono="factura" titulo="Factura de compra" detalle={`PDF a nombre de ${nombreRifador}`}>
+      {carga("factura", "Subir PDF", {
+        etiquetaAgregar: "Subir factura en PDF",
+        leyendo: f5.lectura === "leyendo" ? "Subida. Leyendo los datos…" : null,
+        ...(correccion && nuevaFactura && factura ? { detalleLista: `Factura nueva${factura.subida ? ` · subida hoy ${factura.subida}` : ""}` } : {}),
+      })}
+      {conLectura && !correccion && factura?.estado === "lista" && !otroNombre ? (
+        <FranjaLectura estado={f5.lectura} leido={leido} valorPremio={valorPremio} datos={datosLeidos()} onLeer={leer} onRevisar={() => setHojaLectura("leimos")} />
       ) : null}
+    </TarjetaDocumento>
+  );
 
-      <Encabezado
-        titulo="Pruebas del premio"
-        bajada="Con estos documentos verificamos que el premio es nuevo y es tuyo."
-        derecha={
-          correccion ? null : (
-            <Texto nivel="pie" accessibilityLabel={`${listas} de 3 listas`}>
-              <Texto nivel="pie" mono>{listas}</Texto> de <Texto nivel="pie" mono>3</Texto> listas
+  function datosLeidos(): DatoLeido[] {
+    const nombre = (borrador?.premio.nombre ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    const mismoArticulo = nombre.length > 0 && nombre.every((palabra) => productoLeido.toLowerCase().includes(palabra));
+    const serial = f5.vin.trim();
+    const motor = f5.motor.trim();
+    return [
+      { etiqueta: "Comprador", valor: nombreRifador, coincide: true, nota: "Coincide con tu cuenta" },
+      ...(rifador?.nit ? [{ etiqueta: "NIT", valor: rifador.nit, coincide: true, nota: "Coincide" }] : []),
+      { etiqueta: "Artículo", valor: productoLeido, coincide: mismoArticulo, nota: mismoArticulo ? "Coincide con el premio" : "Revisa que sea el mismo" },
+      { etiqueta: "Valor", valor: formatearPesos(leido), coincide: leido === valorPremio, nota: leido === valorPremio ? "Coincide con el premio" : `En el premio escribiste ${formatearPesos(valorPremio)}` },
+      {
+        etiqueta: esMoto ? "Chasis" : "Serial",
+        valor: LECTURA_FACTURA.vin,
+        ...(serial ? { coincide: serial === LECTURA_FACTURA.vin, nota: serial === LECTURA_FACTURA.vin ? "Coincide" : `Escribiste ${serial}` } : { nota: "Lo escribimos por ti" }),
+      },
+      ...(esMoto
+        ? [
+            {
+              etiqueta: "Motor",
+              valor: LECTURA_FACTURA.motor,
+              ...(motor ? { coincide: motor === LECTURA_FACTURA.motor, nota: motor === LECTURA_FACTURA.motor ? "Coincide" : `Escribiste ${motor}` } : { nota: "Lo escribimos por ti" }),
+            },
+          ]
+        : []),
+      { etiqueta: "Fecha", valor: formatearFecha(LECTURA_FACTURA.fecha) },
+      { etiqueta: "Factura", valor: LECTURA_FACTURA.numero },
+      { etiqueta: "Vendedor", valor: LECTURA_FACTURA.vendedor },
+    ];
+  }
+
+  if (correccion) {
+    return (
+      <MarcoPaso
+        paso={null}
+        titulo="Corregir"
+        sinGuardar
+        barra={barraCorreccion}
+        onAtras={() => (router.canGoBack() ? router.back() : router.replace({ pathname: "/rifa/[id]/revision", params: { id: rifaId ?? "" } }))}
+        encima={aviso.nodo}
+      >
+        {errorEnvio ? (
+          <Tarjeta style={{ flexDirection: "row", alignItems: "center", paddingVertical: espacio[3] }}>
+            <Icono nombre="sin-red" tamano={20} color={claro.textoSecundario} />
+            <Texto nivel="pieFuerte" style={{ flex: 1 }} accessibilityRole="alert">
+              {errorEnvio}
             </Texto>
-          )
-        }
-      />
+          </Tarjeta>
+        ) : (
+          <Tarjeta style={{ gap: espacio[2], padding: 18 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Icono nombre="alerta" tamano={24} color={claro.alertaTexto} />
+              <Texto nivel="h2" accessibilityRole="header">
+                Qué corregir
+              </Texto>
+            </View>
+            <Texto>{[observacion?.nota ? conPunto(observacion.nota) : "", observada === "factura" ? "Sube el PDF original que te dio el vendedor, completo y legible." : ""].filter(Boolean).join(" ")}</Texto>
+            <Texto nivel="pie" tono="secundario">
+              Equipo de Clover{observacion ? ` · ${formatearFecha(observacion.fecha)}` : ""}
+            </Texto>
+          </Tarjeta>
+        )}
+        {observada === "factura" ? (
+          tarjetaFactura
+        ) : (
+          <TarjetaDocumento
+            icono={observada === "serial" ? "etiqueta" : "documento"}
+            {...(observada === "serial" ? { dibujo: DIBUJO_SERIAL } : {})}
+            titulo={observada === "serial" ? "Serial del premio" : "Prueba de propiedad"}
+            detalle={observada === "serial" ? "Como está grabado en el premio" : "En PDF"}
+          >
+            {camposSerial.map((k) => (
+              <Campo
+                key={k}
+                etiqueta={k === "vin" ? "Número de chasis" : k === "numero_motor" ? "Número de motor" : k === "imei" ? "IMEI" : "Número de serie"}
+                value={datoSerial(k)}
+                autoCapitalize="characters"
+                maxLength={k === "vin" ? LIMITES.vin : 40}
+                onChangeText={(t) => setDatosNuevos((d) => ({ ...d, [k]: k === "vin" ? t.replace(/[^0-9A-Za-z]/g, "").toUpperCase() : t.toUpperCase() }))}
+                error={k === "vin" && cambiados.vin !== undefined && cambiados.vin.length !== LIMITES.vin ? `El chasis tiene ${LIMITES.vin} caracteres. Van ${cambiados.vin.length}.` : undefined}
+              />
+            ))}
+            {carga(idObservada, observada === "serial" ? "Cambiar la foto" : "Subir PDF")}
+          </TarjetaDocumento>
+        )}
+        <Seccion titulo="Sin cambios">
+          <Lista>
+            {observada === "factura" ? null : <Fila icono="factura" titulo="Factura de compra" detalle="Aprobada" derecha={<Icono nombre="check" tamano={20} color={claro.textoSecundario} />} chevron={false} />}
+            {observada === "serial" ? null : <Fila izquierda={<CajaSerial />} titulo="Serial del premio" detalle="Aprobado" derecha={<Icono nombre="check" tamano={20} color={claro.textoSecundario} />} chevron={false} />}
+            {observada === "propiedad" ? null : <Fila icono="documento" titulo="Prueba de propiedad" detalle="Aprobada" derecha={<Icono nombre="check" tamano={20} color={claro.textoSecundario} />} chevron={false} />}
+          </Lista>
+        </Seccion>
+      </MarcoPaso>
+    );
+  }
 
-      <View onLayout={registrar("factura")} style={[{ gap: espacio[3] }, correccion && estilos.resaltada]}>
-        <Texto nivel="h3">Factura de compra</Texto>
+  return (
+    <MarcoPaso paso="evidencias" scrollRef={scroll} siguiente={{ texto: desde === "resumen" ? "Volver al resumen" : "Siguiente", onPress: siguiente }} encima={aviso.nodo}>
+      <Encabezado titulo="Pruebas del premio" bajada="Con esto el equipo de Clover verifica, uno por uno, que el premio es nuevo y es tuyo." />
+
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${listas} de 3 pruebas listas`}>
+        <Texto nivel="h1">{listas} de 3</Texto>
         <Texto nivel="pie" tono="secundario">
-          A nombre de {rifador?.nombre ?? "tu empresa"}, con NIT, fecha y valor a la vista. {textoArchivosPermitidos(PROPOSITO.factura)}
+          pruebas listas
         </Texto>
-        {tarjetaCarga("factura", "Agregar factura en PDF")}
+      </View>
+
+      <View onLayout={registrar("factura")} style={{ gap: espacio[3] }}>
+        {tarjetaFactura}
         {otroNombre ? (
-          <ErrorCampo texto={`La factura está a nombre de otra persona o empresa. El premio debe estar facturado a nombre de ${rifador?.nombre ?? "tu empresa"}`} />
+          <Texto nivel="pie" tono="secundario">
+            Pídele al vendedor una factura a nombre de tu empresa. Sin eso no podemos revisar la rifa.
+          </Texto>
         ) : null}
-        {!correccion && factura?.estado === "lista" ? (
-          <LecturaAsistente
-            estado={f5.lectura}
-            rifador={rifador ? { nombre: rifador.nombre, nit: rifador.nit ?? "" } : null}
-            valorPremio={valorPremio}
-            valorLeido={valorLeido ?? valorPremio}
-            otroNombre={otroNombre}
-            onLeer={leer}
-            onUsar={() => usarDatos()}
-            onCorregir={() => usarDatos(true)}
-            onVer={() => cambiarF5({ lectura: "leida" })}
-          />
+        {factura?.estado === "lista" && !otroNombre && f5.lectura !== "ninguna" && f5.lectura !== "leyendo" && f5.lectura !== "no-pudo" && leido !== valorPremio ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+            <Boton compacto texto="Cambiar el premio" onPress={() => router.push({ pathname: "/crear-rifa/premio", params: { foco: "valor", desde: "evidencias" } })} />
+            <Boton compacto variante="secundario" texto="Subir otra factura" onPress={() => agregar("factura")} />
+          </View>
         ) : null}
       </View>
 
-      <View style={{ gap: espacio[3] }}>
-        <Texto nivel="h3">Serial del premio</Texto>
-        <Texto nivel="pie" tono="secundario">
-          Están en la factura y grabados en {enElPremio}.
-        </Texto>
-        <View onLayout={registrar("vin")}>
-          <Campo
-            etiqueta={etiquetaSerial}
-            value={f5.vin}
-            mono
-            autoCapitalize="characters"
-            maxLength={serialLargo || 40}
-            onChangeText={(t) => {
-              cambiarF5({ vin: t.replace(/[^0-9A-Za-z]/g, "").toUpperCase() });
-              setErrores((e) => ({ ...e, vin: undefined }));
-            }}
-            editable={!correccion}
-            deshabilitado={correccion}
-            ayuda={esMoto ? `${LIMITES.vin} letras y números.` : undefined}
-            error={errores.vin}
-            sufijo={serialLargo ? `${f5.vin.length}/${serialLargo}` : undefined}
-          />
-        </View>
-        {esMoto ? (
-          <View onLayout={registrar("motor")}>
+      <View onLayout={registrar("serial")}>
+        <TarjetaDocumento icono="etiqueta" dibujo={DIBUJO_SERIAL} titulo="Serial del premio" detalle={esMoto ? "Como están grabados en la moto" : "Como está grabado en el premio"}>
+          <View onLayout={registrar("vin", "serial")}>
             <Campo
-              etiqueta="Número de motor"
-              value={f5.motor}
-              mono
+              etiqueta={etiquetaSerial}
+              placeholder={esMoto ? `${LIMITES.vin} caracteres` : "Como sale en la factura"}
+              value={f5.vin}
               autoCapitalize="characters"
+              maxLength={serialLargo || 40}
               onChangeText={(t) => {
-                cambiarF5({ motor: t.toUpperCase() });
-                setErrores((e) => ({ ...e, motor: undefined }));
+                cambiarF5({ vin: t.replace(/[^0-9A-Za-z]/g, "").toUpperCase() });
+                setErrores((e) => ({ ...e, vin: undefined }));
               }}
-              deshabilitado={correccion}
-              error={errores.motor}
+              error={errores.vin}
+              accesorio={
+                serialLargo ? (
+                  <Texto nivel="rotulo" tono="secundario" accessibilityLabel={`${f5.vin.length} de ${serialLargo} caracteres`}>
+                    {`${f5.vin.length}/${serialLargo}`}
+                  </Texto>
+                ) : undefined
+              }
             />
           </View>
-        ) : null}
-        <View onLayout={registrar("chasis")} style={{ gap: espacio[2] }}>
-          <Texto nivel="pie">{esMoto ? "Foto del número de chasis en la moto" : "Foto del número de serie en el premio"}</Texto>
-          {tarjetaCarga("chasis", esMoto ? "Agregar foto del chasis" : "Agregar foto del serial", { bloqueada: correccion })}
-        </View>
+          {esMoto ? (
+            <View onLayout={registrar("motor", "serial")}>
+              <Campo
+                etiqueta="Número de motor"
+                placeholder="Como sale en la factura"
+                value={f5.motor}
+                autoCapitalize="characters"
+                onChangeText={(t) => {
+                  cambiarF5({ motor: t.toUpperCase() });
+                  setErrores((e) => ({ ...e, motor: undefined }));
+                }}
+                error={errores.motor}
+              />
+            </View>
+          ) : null}
+          <View onLayout={registrar("chasis", "serial")}>{carga("chasis", esMoto ? "Agregar foto del chasis" : "Agregar foto del serial", { tituloLista: nombreFoto })}</View>
+        </TarjetaDocumento>
       </View>
 
-      <View onLayout={registrar("propiedad")} style={{ gap: espacio[3] }}>
-        <Texto nivel="h3">Prueba de propiedad</Texto>
-        <Texto nivel="pie" tono="secundario">
-          Un documento que muestre que {esMoto ? "la moto es nueva" : "el premio es nuevo"} y está en tu poder: certificado del distribuidor o certificado de inventario firmado por tu contador.{" "}
-          {textoArchivosPermitidos(PROPOSITO.propiedad)}
+      <View onLayout={registrar("propiedad")}>
+        <TarjetaDocumento icono="documento" titulo="Prueba de propiedad" detalle={esMoto ? "Tarjeta de propiedad o certificado, en PDF" : "Certificado del distribuidor o de tu contador, en PDF"}>
+          {carga("propiedad", "Subir PDF", { etiquetaAgregar: "Subir prueba de propiedad en PDF" })}
+        </TarjetaDocumento>
+      </View>
+
+      <Hoja visible={hoja !== null} onCerrar={() => setHoja(null)} titulo={nombreFoto}>
+        <Lista suelta>
+          <Fila icono="camara" titulo="Tomar la foto" detalle="Completo y sin reflejos" onPress={() => void tomarFoto()} />
+          <Fila icono="imagen" titulo="Elegir de mis fotos" onPress={() => void elegirGaleria(destino)} />
+          <Fila icono="documento" titulo="Elegir un archivo" detalle={textoArchivosPermitidos(PROPOSITO[destino]).replace(/\.$/, "")} onPress={() => void elegirArchivo(destino)} />
+        </Lista>
+        <Texto nivel="pie" tono="secundario" style={{ paddingVertical: espacio[3] }}>
+          La factura y la prueba de propiedad solo se reciben en PDF.
         </Texto>
-        {tarjetaCarga("propiedad", "Agregar prueba de propiedad en PDF", { bloqueada: correccion })}
-      </View>
-
-      <Hoja visible={hoja !== null} onCerrar={() => setHoja(null)} titulo={esMoto ? "Agregar foto del chasis" : "Agregar foto del serial"}>
-        {sinAcceso ? (
-          <View style={{ gap: espacio[3] }} accessibilityLiveRegion="polite">
-            <Texto>
-              {sinAcceso === "camara"
-                ? "Clover no tiene acceso a tu cámara. Actívalo en Ajustes o elige un archivo."
-                : "Clover no tiene acceso a tus fotos. Actívalo en Ajustes o elige un archivo."}
-            </Texto>
-            <Boton texto={Platform.OS === "android" ? "Abrir configuración" : "Abrir Ajustes"} bloque onPress={() => void Linking.openSettings()} />
-            <Boton texto="Elegir un archivo" variante="secundario" bloque onPress={() => void elegirArchivo(destino)} />
-          </View>
-        ) : (
-          <View>
-            <OpcionOrigen icono="camara" texto="Tomar foto" nota={negadoCamara ? "Sin acceso. Actívalo en Ajustes." : undefined} onPress={tomarFoto} />
-            <Separador />
-            <OpcionOrigen icono="imagen" texto="Elegir de la galería" nota={negadoFotos ? "Sin acceso. Actívalo en Ajustes." : undefined} onPress={() => elegirGaleria(destino)} />
-            <Separador />
-            <OpcionOrigen icono="documento" texto="Elegir un archivo" onPress={() => void elegirArchivo(destino)} />
-            <Boton texto="Cancelar" variante="texto" bloque onPress={() => setHoja(null)} />
-          </View>
-        )}
       </Hoja>
+
+      <HojaLectura
+        visible={hojaLectura === "leimos"}
+        datos={datosLeidos()}
+        confirmada={f5.lectura === "confirmada"}
+        onCerrar={() => setHojaLectura(null)}
+        onUsar={() => guardarLectura({ vin: LECTURA_FACTURA.vin, motor: LECTURA_FACTURA.motor })}
+        onCorregir={() => setHojaLectura("corregir")}
+      />
+      {hojaLectura === "corregir" ? (
+        <HojaCorregir
+          esMoto={esMoto}
+          etiquetaSerial={etiquetaSerial}
+          inicial={{ producto: productoLeido, valor: leido, vin: f5.vin || LECTURA_FACTURA.vin, motor: f5.motor || LECTURA_FACTURA.motor }}
+          onCerrar={() => setHojaLectura(null)}
+          onGuardar={(d) => {
+            setProductoLeido(d.producto);
+            setValorLeido(d.valor);
+            guardarLectura({ vin: d.vin, motor: d.motor });
+          }}
+        />
+      ) : null}
 
       <PantallaPermiso
         visible={previa !== null}
-        icono={previa === "camara" ? "camara" : "imagen"}
-        titulo={previa === "camara" ? "Toma la foto del serial" : "Elige la foto del serial"}
-        texto={
-          previa === "camara"
-            ? `Clover necesita tu cámara para fotografiar el número ${esMoto ? "de chasis de la moto" : "de serie del premio"}. La foto solo se usa para revisar tu rifa.`
-            : `Clover necesita acceso a tus fotos para subir la foto del número ${esMoto ? "de chasis" : "de serie"}. Solo subimos lo que elijas.`
-        }
+        icono={previa === "fotos" ? "imagen" : "camara"}
+        titulo={previa === "fotos" ? `Elige la ${nombreFoto.toLowerCase()}` : `Toma la ${nombreFoto.toLowerCase()}`}
+        texto={previa === "fotos" ? "Clover solo ve las que tú escojas. Tu celular te pedirá el permiso." : "Solo la usamos para revisar tu rifa. Tu celular te pedirá el permiso de la cámara."}
+        puntos={previa === "fotos" ? ["Puedes dar acceso a unas pocas", "Lo cambias cuando quieras en Ajustes"] : ["Que el número salga completo y sin reflejos", "Lo cambias cuando quieras en Ajustes"]}
         onContinuar={() => void continuarPermiso()}
-        onAhoraNo={() => setPrevia(null)}
+        segundo={{ texto: "Ahora no", onPress: () => setPrevia(null) }}
+        onCerrar={() => setPrevia(null)}
       >
-        {previa === "camara" ? camaraPermiso.dialogo : fotosPermiso.dialogo}
+        {previa === "fotos" ? fotosPermiso.dialogo : camaraPermiso.dialogo}
       </PantallaPermiso>
+      <PantallaPermiso
+        visible={sinAcceso !== null}
+        icono={sinAcceso === "fotos" ? "imagen" : "camara"}
+        titulo={sinAcceso === "fotos" ? "Las fotos están desactivadas" : "La cámara está desactivada"}
+        texto={sinAcceso === "fotos" ? "Actívalas en Ajustes, Clover, Fotos. También puedes tomar la foto o elegir un archivo." : "Actívala en Ajustes, Clover, Cámara. También puedes elegir una foto o un archivo."}
+        segundo={{
+          texto: "Elegir un archivo",
+          onPress: () => {
+            setSinAcceso(null);
+            void elegirArchivo(destino);
+          },
+        }}
+        onCerrar={() => setSinAcceso(null)}
+      />
 
       <CamaraDocumento
         visible={camara}
-        guia={esMoto ? "Encuadra el número de chasis completo y sin reflejos." : "Encuadra el número de serie completo y sin reflejos."}
+        titulo={nombreFoto}
         onCancelar={() => setCamara(false)}
+        onArchivo={() => {
+          setCamara(false);
+          void elegirArchivo(destino);
+        }}
         onUsar={(f) => {
           setCamara(false);
           recibir(destino, f.nombre, f.bytes, f.uri, "image/jpeg");
@@ -520,143 +660,149 @@ export default function Evidencias() {
   );
 }
 
-function OpcionOrigen({ icono, texto, nota, onPress }: { icono: "camara" | "imagen" | "documento"; texto: string; nota?: string; onPress: () => void }) {
+const DIBUJO_SERIAL = <IconoSorteo nombre="en-vivo" tamano={24} color={color.sobreEnergia} />;
+
+const CajaSerial = () => <View style={estilos.cajaSerial}>{DIBUJO_SERIAL}</View>;
+
+interface DatoLeido {
+  etiqueta: string;
+  valor: string;
+  /** Sin definir cuando no hay con qué compararlo. */
+  coincide?: boolean;
+  nota?: string;
+}
+
+/** Franja gris del asistente dentro de la tarjeta de la factura: ofrece leerla, dice cómo va y qué encontró. */
+function FranjaLectura({
+  estado,
+  datos,
+  leido,
+  valorPremio,
+  onLeer,
+  onRevisar,
+}: {
+  estado: ReturnType<typeof useDatosF5>["lectura"];
+  datos: DatoLeido[];
+  leido: number;
+  valorPremio: number;
+  onLeer: () => void;
+  onRevisar: () => void;
+}) {
+  const comparables = datos.filter((d) => d.coincide !== undefined);
+  const coinciden = comparables.filter((d) => d.coincide).length;
+  const [titulo, detalle, accion] = ((): [string, string, { texto: string; onPress: () => void } | null] => {
+    if (estado === "ninguna") return ["Leer la factura con el asistente", "Opcional. Es inteligencia artificial", { texto: "Leer", onPress: onLeer }];
+    if (estado === "leyendo") return ["Leyendo tu factura…", "Puedes seguir con lo demás", null];
+    if (estado === "no-pudo") return ["No pudimos leer esta factura", "No es un error: el equipo la revisa igual. Escribe tú el serial.", { texto: "Reintentar", onPress: onLeer }];
+    if (leido !== valorPremio) return [`La factura dice ${formatearPesos(leido)}`, `En el premio escribiste ${formatearPesos(valorPremio)}`, { texto: "Revisar", onPress: onRevisar }];
+    return [`Coinciden ${coinciden} de ${comparables.length} datos`, "Leído con inteligencia artificial", { texto: estado === "confirmada" ? "Ver" : "Revisar", onPress: onRevisar }];
+  })();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={nota ? `${texto}. ${nota}` : texto} style={estilos.origen}>
-      <Icono nombre={icono} tamano={24} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Texto>{texto}</Texto>
-        {nota ? (
-          <Texto nivel="pie" tono="secundario">
-            {nota}
-          </Texto>
-        ) : null}
+    <View style={estilos.franja} accessibilityLiveRegion="polite">
+      <SelloAsistente />
+      <View style={{ flex: 1 }}>
+        <Texto nivel="pieFuerte">{sinCortar(titulo)}</Texto>
+        <Texto nivel="rotulo" tono="secundario">
+          {sinCortar(detalle)}
+        </Texto>
       </View>
-    </Pressable>
+      {accion ? (
+        <View style={{ alignSelf: "center" }}>
+          <Enlace onPress={accion.onPress} etiqueta={`${accion.texto}: ${titulo}`}>
+            {accion.texto}
+          </Enlace>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
-/** Tarjeta de lectura del Asistente de Clover (simulada; los datos se confirman antes de usarse). */
-function LecturaAsistente({
-  estado,
-  rifador,
-  valorPremio,
-  valorLeido,
-  otroNombre,
-  onLeer,
-  onUsar,
-  onCorregir,
-  onVer,
-}: {
-  estado: ReturnType<typeof useDatosF5>["lectura"];
-  rifador: { nombre: string; nit: string } | null;
-  valorPremio: number;
-  valorLeido: number;
-  otroNombre: boolean;
-  onLeer: () => void;
-  onUsar: () => void;
-  onCorregir: () => void;
-  onVer: () => void;
-}) {
-  const cabecera = (
-    <View style={estilos.envolver}>
-      <Icono nombre="asistente" tamano={20} />
-      <Texto nivel="cuerpoFuerte">Asistente de Clover</Texto>
-      <View style={estilos.chipIA}>
-        <Texto nivel="pie">Inteligencia artificial</Texto>
-      </View>
-    </View>
-  );
-  if (estado === "ninguna") {
-    return (
-      <View style={{ gap: espacio[2] }}>
-        <Boton texto="Leer la factura con el asistente" icono="asistente" variante="secundario" bloque onPress={onLeer} />
-        <Texto nivel="pie" tono="secundario">
-          Asistente de Clover · Inteligencia artificial. Es opcional.
+const SelloAsistente = () => (
+  <View style={estilos.sello}>
+    <Logo variante="simbolo" negativo ancho={16} />
+  </View>
+);
+
+/** «Lo que leímos»: cada dato con lo que se pudo comparar. Nada se usa hasta tocar «Sí, usar estos datos». */
+function HojaLectura({ visible, datos, confirmada, onCerrar, onUsar, onCorregir }: { visible: boolean; datos: DatoLeido[]; confirmada: boolean; onCerrar: () => void; onUsar: () => void; onCorregir: () => void }) {
+  return (
+    <Hoja
+      visible={visible}
+      onCerrar={onCerrar}
+      titulo="Lo que leímos"
+      accion={
+        <View style={{ gap: 10 }}>
+          <Boton texto={confirmada ? "Entendido" : "Sí, usar estos datos"} variante={confirmada ? "primario" : "compra"} bloque onPress={confirmada ? onCerrar : onUsar} />
+          <Boton texto="Corregir un dato" variante="secundario" bloque onPress={onCorregir} />
+        </View>
+      }
+    >
+      <View style={{ flexDirection: "row", gap: 10, alignItems: "center", paddingBottom: espacio[2] }}>
+        <SelloAsistente />
+        <Texto nivel="pie" tono="secundario" style={{ flex: 1 }}>
+          Lo leyó el asistente con inteligencia artificial. Puede equivocarse: revisa cada dato.
         </Texto>
       </View>
-    );
-  }
-  if (estado === "confirmada") {
-    return (
-      <View style={[estilos.envolver, { flexWrap: "nowrap" }]}>
-        <Icono nombre="check-circulo" tamano={20} color={color.verdeTrebol} />
-        <Texto style={{ flex: 1 }}>Datos de la factura confirmados.</Texto>
-        <Enlace texto="Ver" etiqueta="Ver los datos de la factura" onPress={onVer} />
-      </View>
-    );
-  }
-  if (estado === "leyendo") {
-    return (
-      <View style={estilos.lectura} accessibilityLiveRegion="polite" accessibilityLabel="Leyendo tu factura…">
-        {cabecera}
-        <Texto>Leyendo tu factura…</Texto>
-        {[0, 1, 2, 3].map((i) => (
-          <View key={i} style={{ gap: 6 }}>
-            <Esqueleto ancho={80} alto={12} />
-            <Esqueleto ancho="70%" alto={16} />
-          </View>
-        ))}
-      </View>
-    );
-  }
-  if (estado === "no-pudo") {
-    return (
-      <View style={estilos.lectura} accessibilityLiveRegion="polite">
-        {cabecera}
-        <Texto>No pudimos leer los datos. Puedes seguir sin el asistente: el equipo de Clover revisa la factura igual.</Texto>
-      </View>
-    );
-  }
-  const coincide = valorLeido === valorPremio;
-  return (
-    <View style={estilos.lectura} accessibilityLiveRegion="polite">
-      {cabecera}
-      <Texto>Leímos tu factura. Revisa que estos datos estén bien:</Texto>
-      <FilaDato etiqueta="Vendedor" valor={LECTURA_FACTURA.vendedor} />
-      <FilaDato
-        etiqueta="Comprador"
-        valor={otroNombre ? "Comercializadora (marcador) · NIT 901.000.000-0" : rifador ? `${rifador.nombre} · NIT ${rifador.nit}` : "—"}
-        extra={otroNombre ? null : <Verificado texto="Coincide con tu cuenta" />}
-      />
-      <FilaDato etiqueta="Factura N.º" valor={LECTURA_FACTURA.numero} mono />
-      <FilaDato etiqueta="Fecha" valor={formatearFecha(LECTURA_FACTURA.fecha)} mono />
-      <FilaDato etiqueta="Producto" valor={LECTURA_FACTURA.producto} />
-      <FilaDato
-        etiqueta="Valor total"
-        valor={formatearPesos(valorLeido)}
-        mono
-        extra={
-          coincide ? (
-            <Verificado texto="Coincide con el valor del premio" />
-          ) : (
-            <View style={{ gap: espacio[1] }}>
-              <View style={[estilos.envolver, { flexWrap: "nowrap", alignItems: "flex-start" }]}>
-                <Icono nombre="alerta" tamano={20} />
-                <Texto nivel="pie" style={{ flex: 1 }}>
-                  La factura dice {formatearPesos(valorLeido)} y el premio vale {formatearPesos(valorPremio)}. Revisa el valor en el paso 1.
+      {datos.map((d, i) => (
+        <View key={d.etiqueta}>
+          {i > 0 ? <Separador /> : null}
+          <View style={estilos.dato} accessible accessibilityLabel={`${d.etiqueta}: ${d.valor}.${d.nota ? ` ${d.nota}.` : ""}`}>
+            <View style={{ flexShrink: 0, maxWidth: "46%" }}>
+              <Texto>{d.etiqueta}</Texto>
+              {d.nota ? (
+                <Texto nivel="rotulo" tono={d.coincide === false ? "error" : "secundario"}>
+                  {d.nota}
                 </Texto>
-              </View>
-              <Enlace texto="Ir al paso 1" onPress={() => router.push({ pathname: "/crear-rifa/premio", params: { foco: "valor", desde: "evidencias" } })} />
+              ) : null}
             </View>
-          )
-        }
-      />
-      <FilaDato etiqueta="Número de chasis (VIN)" valor={LECTURA_FACTURA.vin} mono />
-      <Texto nivel="pie" tono="secundario">
-        El asistente puede equivocarse. Revisa cada dato antes de confirmar.
-      </Texto>
-      <Boton texto="Sí, usar estos datos" variante="secundario" bloque onPress={onUsar} />
-      <Boton texto="Corregir un dato" variante="texto" bloque onPress={onCorregir} />
-    </View>
+            <Texto nivel="dato" style={{ flex: 1, textAlign: "right" }}>
+              {d.valor}
+            </Texto>
+          </View>
+        </View>
+      ))}
+    </Hoja>
+  );
+}
+
+interface DatosCorregidos {
+  producto: string;
+  valor: number;
+  vin: string;
+  motor: string;
+}
+
+/** «Corrige lo que haga falta»: ajusta lo que leyó el asistente y deja el serial escrito. */
+function HojaCorregir({ inicial, esMoto, etiquetaSerial, onCerrar, onGuardar }: { inicial: DatosCorregidos; esMoto: boolean; etiquetaSerial: string; onCerrar: () => void; onGuardar: (d: DatosCorregidos) => void }) {
+  const [d, setD] = useState(inicial);
+  return (
+    <Hoja visible onCerrar={onCerrar} titulo="Corrige lo que haga falta" accion={<Boton variante="compra" texto="Guardar los datos" bloque onPress={() => onGuardar({ ...d, producto: d.producto.trim() || inicial.producto, vin: d.vin.trim(), motor: d.motor.trim() })} />}>
+      <View style={{ gap: espacio[4] }}>
+        <Campo etiqueta="Artículo" value={d.producto} onChangeText={(t) => setD({ ...d, producto: t })} />
+        <Campo etiqueta="Valor" prefijo="$" placeholder="0" keyboardType="number-pad" inputMode="numeric" value={d.valor ? agruparMiles(d.valor) : ""} onChangeText={(t) => setD({ ...d, valor: Number(t.replace(/\D/g, "")) })} />
+        <Campo
+          etiqueta={etiquetaSerial}
+          value={d.vin}
+          autoCapitalize="characters"
+          maxLength={esMoto ? LIMITES.vin : 40}
+          onChangeText={(t) => setD({ ...d, vin: t.replace(/[^0-9A-Za-z]/g, "").toUpperCase() })}
+          accesorio={
+            esMoto ? (
+              <Texto nivel="rotulo" tono="secundario">
+                {`${d.vin.length}/${LIMITES.vin}`}
+              </Texto>
+            ) : undefined
+          }
+        />
+        {esMoto ? <Campo etiqueta="Número de motor" placeholder="Como sale en la factura" value={d.motor} autoCapitalize="characters" onChangeText={(t) => setD({ ...d, motor: t.toUpperCase() })} /> : null}
+      </View>
+    </Hoja>
   );
 }
 
 const estilos = StyleSheet.create({
-  observacion: { ...esquina.m, flexDirection: "row", gap: espacio[3], padding: espacio[4], borderWidth: 1, borderColor: color.tinta },
-  resaltada: { ...esquina.m, borderWidth: 2, borderColor: color.tinta, padding: espacio[3] },
-  envolver: { flexDirection: "row", alignItems: "center", gap: espacio[2], flexWrap: "wrap" },
-  chipIA: { ...esquina.s, borderWidth: 1, borderColor: claro.lineaControl, paddingHorizontal: espacio[2], paddingVertical: 2 },
-  lectura: { ...esquina.m, borderWidth: 1, borderColor: claro.linea, padding: espacio[4], gap: espacio[3] },
-  origen: { flexDirection: "row", alignItems: "center", gap: espacio[3], minHeight: 56, paddingVertical: espacio[2] },
+  franja: { ...esquina.chica, borderTopRightRadius: esquina.chica.borderTopLeftRadius, flexDirection: "row", alignItems: "center", gap: 10, padding: espacio[3], paddingHorizontal: 14, backgroundColor: claro.pagina },
+  sello: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: color.estructura },
+  cajaSerial: { ...esquina.celda, width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: color.energia },
+  dato: { flexDirection: "row", alignItems: "flex-start", gap: espacio[4], paddingVertical: espacio[3] },
 });

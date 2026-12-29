@@ -5,6 +5,7 @@
     reenviar_reporte(db, codigo, actor) -> dict              # A6: reintenta el reporte previo sin radicado
     capturar_resultado(db, sorteo_id, datos, actor) -> dict  # A6: fuente 1 o 2 (se puede reemplazar)
     confirmar_resultado(db, sorteo_id, actor) -> dict        # A6: tercera persona; ganador o no vendido
+    pedir_confirmacion(db, sorteo_id, responsable, nota, actor)  # A6: le avisa a quien puede confirmar
     pedir_nueva_captura(db, sorteo_id, fuente, nota, actor)  # A6: marca la captura; no cuenta hasta reemplazarla
     listar_sorteos(db, estado=None) / detalle_sorteo(db, sorteo_id, usuario)
     calendario(db, mes) -> list[dict]                        # A6: días del mes con sorteos y pendientes
@@ -15,8 +16,11 @@
     liquidar(db, codigo, actor) -> dict                      # R17 / A6: liquidación con asientos
     ver_liquidacion(db, codigo, rifador=None) -> dict
 
+Un sorteo con número aleatorio (`tipo = 'gna'`) no se captura, confirma ni corrige aquí: el resultado lo aplica
+`sorteos/aleatorio.py` cuando el módulo `transparencia` recibe el número con su prueba.
+
 Las operaciones de escritura hacen commit al final. Los boletos pasan a ganador / no ganador con
-`_resolver_boletos` (UPDATE validado con MAQUINA_BOLETO), única escritura sobre tablas de boletos.
+`resolver_boletos` (UPDATE validado con MAQUINA_BOLETO), única escritura sobre tablas de boletos.
 """
 
 import uuid
@@ -29,7 +33,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import eventos, reloj
+from app.core import eventos, proveedores, reloj, validacion
 from app.core.dinero import formato_pb, formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.modulos.acceso import permisos
@@ -44,11 +48,11 @@ from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Loteria
 from app.modulos.catalogo.servicio import Parametros
 from app.modulos.operador import servicio as operador
-from app.modulos.operador.modelos import TipoTramite, TramiteOperador
+from app.modulos.operador.modelos import EstadoTramite, TipoTramite, TramiteOperador
 from app.modulos.pagos import servicio as pagos
 from app.modulos.rifadores.modelos import CuentaBancaria, TipoCuenta
-from app.modulos.rifas import ciclo, reglas
-from app.modulos.rifas.modelos import ESTADO_VISIBLE_RIFADOR, EstadoRifa, HistorialEstadoRifa, Rifa
+from app.modulos.rifas import azar, ciclo, garantias, premios, reglas
+from app.modulos.rifas.modelos import EstadoRifa, HistorialEstadoRifa, Rifa, TipoSorteo
 from app.modulos.sorteos.esquemas import SolicitudCaptura
 from app.modulos.sorteos.modelos import (
     MAQUINA_SORTEO,
@@ -67,7 +71,11 @@ REGLA_SORTEAR_DE_NUEVO = "sortear_de_nuevo"
 # Mínimo de la nota escrita de «pedir nueva captura»: el mismo mínimo general de los motivos del panel.
 MINIMO_NOTA = MINIMO_DETALLE_RECHAZO_LIBRE
 NOTA_DESEMBOLSO = "Se desembolsa cuando la entrega del premio esté registrada."
-CONFIRMADO_POR_PUBLICO = "Equipo de sorteos de Clover, en dos fuentes oficiales"
+CONFIRMADO_POR_PUBLICO = "Equipo de sorteos de Clover, en dos fuentes distintas"
+CONFIRMADO_POR_LA_PRUEBA = "La prueba del número aleatorio, que cualquiera puede comprobar"
+RAZON_SIN_CAPTURA = (
+    "Este sorteo usa un número aleatorio: el número llega solo, con su prueba. Nadie lo captura ni lo confirma."
+)
 _PALABRA_CIFRAS = {2: "dos", 3: "tres", 4: "cuatro"}
 _ESTADOS_LIQUIDABLES = {EstadoRifa.SORTEADA, EstadoRifa.PREMIO_ENTREGADO, EstadoRifa.LIQUIDADA}
 ACCION_CORREGIR = "sorteo.corregir"
@@ -107,6 +115,11 @@ def _nombre_loteria(db: Session, codigo: str | None) -> str:
     return lot.nombre if lot else (codigo or "")
 
 
+def _nombre_del_sorteo(db: Session, sorteo: Sorteo) -> str:
+    """La lotería o «Número aleatorio»."""
+    return azar.NOMBRE if sorteo.tipo == TipoSorteo.GNA else _nombre_loteria(db, sorteo.loteria_codigo)
+
+
 def _persona(db: Session, usuario_id: uuid.UUID | None) -> dict[str, str] | None:
     if usuario_id is None:
         return None
@@ -137,6 +150,8 @@ def _fmt(db: Session, rifa: Rifa, numero: int) -> str:
 
 
 def _regla(db: Session, rifa: Rifa, sorteo: Sorteo) -> str:
+    if sorteo.tipo == TipoSorteo.GNA:
+        return azar.como_se_elige(_params_rifa(db, rifa), rifa.cantidad_boletos, _fecha(sorteo.fecha_sorteo))
     loteria = _nombre_loteria(db, sorteo.loteria_codigo)
     partes = _regla_de(sorteo)["partes"]
     if len(partes) != 1 or partes[0]["fuente"] != "numero":
@@ -153,6 +168,8 @@ def _regla(db: Session, rifa: Rifa, sorteo: Sorteo) -> str:
 
 
 def _regla_no_vendido(db: Session, rifa: Rifa) -> str:
+    if azar.es_gna(rifa):
+        return azar.regla_no_vendido(_params_rifa(db, rifa))
     loteria = _nombre_loteria(db, rifa.loteria_codigo)
     if _params_rifa(db, rifa).regla_ganador_no_vendido == REGLA_SORTEAR_DE_NUEVO:
         return (
@@ -281,6 +298,7 @@ def _enviar_reporte(db: Session, rifa: Rifa, rep: ReporteVentas, actor: Any) -> 
     datos = {
         "rifa": rifa.codigo,
         "autorizacion": rifa.numero_autorizacion,
+        "tipo_sorteo": rifa.tipo_sorteo,
         "loteria": rifa.loteria_codigo,
         "fecha_sorteo": rifa.fecha_sorteo.isoformat() if rifa.fecha_sorteo else None,
         "emitidos": rep.emitidos,
@@ -291,14 +309,15 @@ def _enviar_reporte(db: Session, rifa: Rifa, rep: ReporteVentas, actor: Any) -> 
         "numeros_vendidos": vendidos,
     }
     try:
-        _, respuesta = operador.tramitar(
+        respuesta = operador.tramitar_si_hay(
             db, rifa.modo_operador, "reportar_boleteria", datos, rifa.id, rifa.rifador_id, actor
         )
     except ErrorClover as e:
         log.warning("reporte_previo_sin_enviar", rifa=rifa.codigo, codigo=e.codigo)
         auditoria.registrar(db, "reporte_ventas.envio_fallido", "rifa", rifa.codigo, actor, {"codigo": e.codigo})
         return
-    rep.radicado_operador = respuesta.radicado
+    if respuesta is not None:
+        rep.radicado_operador = respuesta.radicado
 
 
 def _cerrar(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
@@ -352,11 +371,12 @@ def _cerrar(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
     params = _params_rifa(db, rifa)
     sorteo = Sorteo(
         rifa_id=rifa.id,
+        tipo=rifa.tipo_sorteo,
         intento=1,
         loteria_codigo=rifa.loteria_codigo,
         fecha_sorteo=rifa.fecha_sorteo,
         cifras=catalogo.cifras_para(params, emitidos),
-        regla=catalogo.regla_para(params, emitidos),
+        regla=None if azar.es_gna(rifa) else catalogo.regla_para(params, emitidos),
         estado=EstadoSorteo.PROGRAMADO,
     )
     db.add(sorteo)
@@ -389,7 +409,9 @@ def _cerrar(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
         "mensaje": (
             f"Cerramos las ventas: {vendidos} de {emitidos} boletos vendidos. "
             + (
-                "El reporte previo ya está en el operador."
+                "La lista de boletos vendidos quedó guardada antes del sorteo."
+                if garantias.es_verificada(rifa)
+                else "El reporte previo ya está en el operador."
                 if rep.radicado_operador
                 else "El reporte previo no se pudo enviar al operador: reintenta el envío."
             )
@@ -419,6 +441,9 @@ def cerrar_ventas_vencidas(db: Session) -> int:
         except ErrorClover as e:
             db.rollback()
             log.warning("cierre_automatico_fallido", rifa=codigo, codigo=e.codigo)
+        except Exception:  # sea lo que sea, no frena el cierre de las demás: esta se intenta de nuevo en la otra vuelta
+            db.rollback()
+            log.exception("cierre_automatico_con_error", rifa=codigo)
     return cerradas
 
 
@@ -427,6 +452,8 @@ def reenviar_reporte(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
     rep = _reporte(db, rifa.id)
     if rep is None:
         raise Conflicto("SIN_REPORTE_PREVIO", "Esta rifa todavía no tiene reporte previo: primero cierra las ventas.")
+    if garantias.es_verificada(rifa):
+        raise Conflicto("SIN_OPERADOR", "Esta rifa no pasa por un operador: no hay a quién enviarle el reporte.")
     if rep.radicado_operador:
         raise Conflicto("REPORTE_YA_ENVIADO", "El reporte previo ya está en el operador.")
     _separacion_rifa(db, rifa, actor, "enviar el reporte previo de esta rifa")
@@ -450,7 +477,13 @@ def _exigir_hora_del_sorteo(db: Session, sorteo: Sorteo) -> None:
         )
 
 
+def _exigir_loteria(sorteo: Sorteo) -> None:
+    if sorteo.tipo == TipoSorteo.GNA:
+        raise Conflicto("SORTEO_SIN_CAPTURA", RAZON_SIN_CAPTURA)
+
+
 def _exigir_programado(sorteo: Sorteo) -> None:
+    _exigir_loteria(sorteo)
     if sorteo.estado != EstadoSorteo.PROGRAMADO:
         raise Conflicto(
             "SORTEO_CONFIRMADO",
@@ -611,7 +644,100 @@ def pedir_nueva_captura(db: Session, sorteo_id: uuid.UUID, fuente: int, nota: st
     return salida
 
 
-def _resolver_boletos(db: Session, rifa_id: uuid.UUID, ganador_id: uuid.UUID) -> int:
+def _quienes_confirman(db: Session, rifa: Rifa, sorteo: Sorteo, capturas: dict[int, CapturaResultado]) -> list[Usuario]:
+    """A quiénes se les puede pedir: tienen el permiso, no aprobaron la rifa ni capturaron una de sus fuentes. Vacía
+    mientras el sorteo no se pueda confirmar."""
+    listo = sorteo.estado == EstadoSorteo.PROGRAMADO and sorteo.tipo != TipoSorteo.GNA
+    if not listo or _diferencias(capturas) != [] or _pendientes_de_recaptura(capturas):
+        return []
+    fuera = {*ciclo.quien_aprobo(db, rifa.id), *(c.capturado_por for c in capturas.values())}
+    return [u for u in permisos.personas_con(db, "sorteos.confirmar") if u.id not in fuera]
+
+
+def _pedido_confirmacion(db: Session, sorteo: Sorteo) -> dict[str, Any] | None:
+    """El último pedido que sigue en pie. Si después se reemplazó una captura, ya no vale: hay que pedirlo otra vez."""
+    ev = db.scalar(
+        select(EventoAuditoria)
+        .where(
+            EventoAuditoria.entidad == "sorteo",
+            EventoAuditoria.entidad_id == str(sorteo.id),
+            EventoAuditoria.accion.in_(("sorteo.confirmacion_pedida", "sorteo.captura_reemplazada")),
+        )
+        .order_by(EventoAuditoria.id.desc())
+        .limit(1)
+    )
+    if ev is None or ev.accion != "sorteo.confirmacion_pedida" or sorteo.estado != EstadoSorteo.PROGRAMADO:
+        return None
+    datos = ev.datos or {}
+    return {
+        "responsable": _persona(db, _uuid_o_none(datos.get("responsable"))),
+        "pedido_por": _persona(db, _uuid_o_none(ev.actor_id)),
+        "pedido_en": _bogota(ev.ocurrido_en),
+        "nota": datos.get("nota"),
+    }
+
+
+def pedir_confirmacion(
+    db: Session, sorteo_id: uuid.UUID, responsable: str, nota: str | None, actor: Any
+) -> dict[str, Any]:
+    """A6 · Le pide a una persona del equipo que confirme. No confirma nada ni le da un permiso que no tenga: le llega
+    un correo y queda en la bitácora. Cualquier otra con permiso puede confirmar antes."""
+    from app.modulos.acceso import asignaciones
+    from app.modulos.acceso.notificador import notificador
+
+    sorteo = _sorteo(db, sorteo_id, bloquear=True)
+    _exigir_programado(sorteo)
+    rifa = _rifa_por_id(db, sorteo.rifa_id)
+    capturas = _capturas(db, sorteo.id)
+    if _diferencias(capturas) != [] or _pendientes_de_recaptura(capturas):
+        raise Conflicto(
+            "SORTEO_SIN_COMPARAR",
+            "Primero captura las dos fuentes y revisa que coincidan. Después pide la confirmación.",
+        )
+    persona = asignaciones.buscar(db, responsable)
+    if persona.id not in {u.id for u in _quienes_confirman(db, rifa, sorteo, capturas)}:
+        raise Conflicto(
+            "NO_PUEDE_CONFIRMAR",
+            "Esa persona no puede confirmar este sorteo: aprobó la rifa, capturó una fuente o no tiene el permiso.",
+        )
+    ya = _pedido_confirmacion(db, sorteo)
+    if ya and ya["responsable"] and str(ya["responsable"]["id"]) == str(persona.id):
+        raise Conflicto("CONFIRMACION_YA_PEDIDA", "Ya le pediste a esa persona que confirme este sorteo.")
+    texto = (nota or "").strip()
+    avisada = False
+    if persona.correo:
+        try:
+            with db.begin_nested():
+                notificador().enviar(
+                    db,
+                    "correo",
+                    persona.correo,
+                    f"Confirma el sorteo de {rifa.codigo}",
+                    f"Te pidieron confirmar el sorteo de {rifa.codigo} · {rifa.nombre_premio}. Las dos fuentes "
+                    f"coinciden. Entra al panel, en Sorteos, y revísalo antes de confirmar."
+                    + (f"\n\nNota: {texto}" if texto else ""),
+                )
+            avisada = True
+        except Exception:  # el pedido queda igual: se ve en el sorteo y en la bitácora
+            log.exception("pedido_confirmacion_sin_correo", sorteo=str(sorteo.id))
+    auditoria.registrar(
+        db,
+        "sorteo.confirmacion_pedida",
+        "sorteo",
+        sorteo.id,
+        actor,
+        {"rifa": rifa.codigo, "responsable": str(persona.id), "nota": texto or None, "avisada": avisada},
+    )
+    db.commit()
+    salida = detalle_sorteo(db, sorteo.id, actor)
+    nombre = (_persona(db, persona.id) or {}).get("nombre", "esa persona")
+    salida["mensaje"] = f"Le pedimos a {nombre} que confirme. " + (
+        "Le llegó un correo." if avisada else "No pudimos mandarle el correo: avísale tú."
+    )
+    return salida
+
+
+def resolver_boletos(db: Session, rifa_id: uuid.UUID, ganador_id: uuid.UUID) -> int:
     """Boleto ganador → ganador; el resto de los vigentes → no_ganador. Validado con MAQUINA_BOLETO."""
     MAQUINA_BOLETO.validar(EstadoBoleto.VIGENTE, EstadoBoleto.GANADOR)
     MAQUINA_BOLETO.validar(EstadoBoleto.VIGENTE, EstadoBoleto.NO_GANADOR)
@@ -669,13 +795,13 @@ def _resolver(
     if boleto is not None:
         sorteo.resultado = ResultadoSorteo.GANADOR_VENDIDO
         sorteo.boleto_ganador_id = boleto.id
-        no_ganadores = _resolver_boletos(db, rifa.id, boleto.id)
+        no_ganadores = resolver_boletos(db, rifa.id, boleto.id)
         if rifa.estado != EstadoRifa.SORTEADA:
             ciclo.cambiar_estado(
                 db, rifa, EstadoRifa.SORTEADA, actor, motivo=f"resultado_confirmado{motivo_extra}", datos=datos_estado
             )
         mensaje = (
-            f"Resultado confirmado. El boleto N.º {_fmt(db, rifa, numero_ganador)} ganó la "
+            f"Resultado confirmado. El boleto N.º {_fmt(db, rifa, numero_ganador)} ganó: "
             f"{rifa.nombre_premio}. Queda en la bitácora."
         )
         efecto: dict[str, Any] = {"boleto_ganador": _fmt(db, rifa, numero_ganador), "no_ganadores": no_ganadores}
@@ -713,27 +839,46 @@ def _resolver(
     return mensaje, {"boleto_ganador": None, "nuevo_intento": siguiente.intento if siguiente else None}
 
 
+SIN_OPERADOR_AUN = " El operador no respondió: le volvemos a mandar el resultado hasta que lo reciba."
+
+
+def reportar_resultado(db: Session, rifa: Rifa, sorteo: Sorteo, datos: dict[str, Any], actor: Any) -> bool:
+    """Lo mismo con lotería que con número aleatorio: el número ya salió y es público. Si el operador no responde, el
+    resultado queda, se anota y se le insiste. Devuelve False si quedó pendiente."""
+    correccion = f"-{datos['correccion']}" if datos.get("correccion") else ""
+    base = {
+        "rifa": rifa.codigo,
+        "referencia": f"{rifa.codigo}-{sorteo.intento}{correccion}",
+        "intento": sorteo.intento,
+        "fecha_sorteo": sorteo.fecha_sorteo.isoformat(),
+        "resultado": sorteo.resultado,
+    }
+    tramite = operador.tramitar_o_insistir(
+        db, rifa.modo_operador, "registrar_resultado", {**base, **datos}, rifa.id, rifa.rifador_id, actor
+    )
+    if tramite is None or tramite.estado != EstadoTramite.FALLIDO:
+        return True
+    codigo = tramite.respuesta.get("codigo")
+    log.warning("resultado_sin_registrar_en_operador", rifa=rifa.codigo, codigo=codigo)
+    auditoria.registrar(db, "sorteo.registro_fallido", "sorteo", sorteo.id, actor, {"codigo": codigo})
+    return False
+
+
 def _registrar_en_operador(
     db: Session, rifa: Rifa, sorteo: Sorteo, capturas: dict[int, CapturaResultado], actor: Any, **extra: Any
-) -> None:
-    operador.tramitar(
+) -> bool:
+    return reportar_resultado(
         db,
-        rifa.modo_operador,
-        "registrar_resultado",
+        rifa,
+        sorteo,
         {
-            "rifa": rifa.codigo,
-            "intento": sorteo.intento,
             "loteria": sorteo.loteria_codigo,
-            "fecha_sorteo": sorteo.fecha_sorteo.isoformat(),
             "numero_premio_mayor": sorteo.numero_premio_mayor,
             "serie": sorteo.serie,
             "numero_ganador": _fmt(db, rifa, sorteo.numero_ganador or 0),
-            "resultado": sorteo.resultado,
             "fuentes": [capturas[1].nombre_fuente, capturas[2].nombre_fuente],
             **extra,
         },
-        rifa.id,
-        rifa.rifador_id,
         actor,
     )
 
@@ -781,7 +926,8 @@ def confirmar_resultado(db: Session, sorteo_id: uuid.UUID, actor: Any) -> dict[s
     premio = capturas[1].numero_premio_mayor
     mensaje, efecto = _resolver(db, rifa, sorteo, premio, capturas[1].serie, actor)
     db.flush()
-    _registrar_en_operador(db, rifa, sorteo, capturas, actor)
+    if not _registrar_en_operador(db, rifa, sorteo, capturas, actor):
+        mensaje += SIN_OPERADOR_AUN
     auditoria.registrar(
         db,
         "sorteo.confirmado",
@@ -844,7 +990,8 @@ def _resumen(
         "rifa_codigo": rifa.codigo,
         "rifa_nombre": rifa.nombre_premio,
         "rifa_estado": rifa.estado,
-        "loteria": _nombre_loteria(db, sorteo.loteria_codigo),
+        "tipo_sorteo": sorteo.tipo,
+        "loteria": _nombre_del_sorteo(db, sorteo),
         "fecha_sorteo": _bogota(sorteo.fecha_sorteo),
         "intento": sorteo.intento,
         "cifras": sorteo.cifras,
@@ -910,14 +1057,17 @@ def _separacion(
     uid = getattr(usuario, "id", None)
     puede_cap = usuario is not None and permisos.puede(db, usuario, "sorteos.capturar")
     puede_conf = usuario is not None and permisos.puede(db, usuario, "sorteos.confirmar")
-    programado = sorteo.estado == EstadoSorteo.PROGRAMADO
+    gna = sorteo.tipo == TipoSorteo.GNA
+    programado = sorteo.estado == EstadoSorteo.PROGRAMADO and not gna
     recaptura = _pendientes_de_recaptura(capturas)
     dif = _diferencias(capturas)
     puede_capturar = puede_cap and programado and uid not in aprobaron
     puede_confirmar = (
         puede_conf and programado and uid not in aprobaron and dif == [] and not recaptura and uid not in capturaron
     )
-    if sorteo.estado == EstadoSorteo.CONFIRMADO:
+    if gna:
+        razon = RAZON_SIN_CAPTURA
+    elif sorteo.estado == EstadoSorteo.CONFIRMADO:
         razon = "El resultado ya está confirmado."
     elif not puede_cap and not puede_conf:
         razon = "Tu rol solo permite consultar."
@@ -936,7 +1086,9 @@ def _separacion(
 
     razon_correccion: str | None = None
     puede_corregir = usuario is not None and permisos.puede(db, usuario, "sorteos.corregir")
-    if sorteo.estado != EstadoSorteo.CONFIRMADO:
+    if gna:
+        razon_correccion = "Un número aleatorio con su prueba no se corrige."
+    elif sorteo.estado != EstadoSorteo.CONFIRMADO:
         razon_correccion = "Solo se corrige un resultado confirmado."
     elif not puede_corregir:
         razon_correccion = "Tu rol no puede pedir correcciones del resultado."
@@ -944,6 +1096,8 @@ def _separacion(
         razon_correccion = "No puedes pedir la corrección: aprobaste esta rifa."
     elif rifa.estado not in _ESTADOS_CORREGIBLES:
         razon_correccion = "La rifa ya avanzó a la entrega o la liquidación: el resultado no se corrige aquí."
+    elif _premios_entregados(db, rifa):
+        razon_correccion = "Ya se entregó uno de los premios del combo: el resultado no se corrige aquí."
     elif db.scalar(select(Liquidacion.id).where(Liquidacion.rifa_id == rifa.id)) is not None:
         razon_correccion = "La rifa ya tiene liquidación: el resultado no se corrige aquí."
     elif _correcciones_pendientes(db, [sorteo.id]):
@@ -1084,7 +1238,12 @@ def detalle_sorteo(db: Session, sorteo_id: uuid.UUID, usuario: Any) -> dict[str,
                 Boleto.rifa_id == rifa.id, Boleto.numero == numero, Boleto.estado == EstadoBoleto.VIGENTE
             )
         )
-    siguiente = db.scalar(select(Sorteo).where(Sorteo.rifa_id == rifa.id, Sorteo.intento == sorteo.intento + 1))
+    siguiente = db.scalar(
+        select(Sorteo)
+        .where(Sorteo.rifa_id == rifa.id, Sorteo.intento > sorteo.intento)
+        .order_by(Sorteo.intento)
+        .limit(1)
+    )
     return {
         **_resumen(db, sorteo, rifa, capturas),
         "regla": _regla(db, rifa, sorteo),
@@ -1092,6 +1251,7 @@ def detalle_sorteo(db: Session, sorteo_id: uuid.UUID, usuario: Any) -> dict[str,
         "diferencias": dif or [],
         "numero_premio_mayor": sorteo.numero_premio_mayor,
         "serie": sorteo.serie,
+        "transaccion": sorteo.transaccion,
         "numero_ganador": _fmt(db, rifa, numero) if numero is not None else None,
         "boleto_ganador": _boleto_dict(db, rifa, boleto) if boleto else None,
         "reporte": _reporte_dict(_reporte(db, rifa.id)),
@@ -1101,6 +1261,8 @@ def detalle_sorteo(db: Session, sorteo_id: uuid.UUID, usuario: Any) -> dict[str,
         "mensaje": None,
         "anteriores": _anteriores(db, sorteo),
         "correccion": _correccion(db, sorteo),
+        "pueden_confirmar": [_persona(db, u.id) for u in _quienes_confirman(db, rifa, sorteo, capturas)],
+        "pedido_confirmacion": _pedido_confirmacion(db, sorteo),
     }
 
 
@@ -1132,8 +1294,8 @@ def calendario(db: Session, mes: str) -> list[dict[str, Any]]:
     for s in sorteos:
         fila = dia(_fecha_del_sorteo(s))
         fila["sorteos"] += 1
-        if s.estado != EstadoSorteo.PROGRAMADO:
-            continue
+        if s.estado != EstadoSorteo.PROGRAMADO or s.tipo == TipoSorteo.GNA:
+            continue  # con número aleatorio nadie captura ni confirma
         capturas = por_sorteo[s.id]
         validas = len(capturas) - len(_pendientes_de_recaptura(capturas))
         if validas == 2:
@@ -1158,7 +1320,7 @@ def _programado(db: Session, sorteo: Sorteo | None) -> dict[str, Any] | None:
     return {
         "id": str(sorteo.id),
         "intento": sorteo.intento,
-        "loteria": _nombre_loteria(db, sorteo.loteria_codigo),
+        "loteria": _nombre_del_sorteo(db, sorteo),
         "fecha_sorteo": _bogota(sorteo.fecha_sorteo),
     }
 
@@ -1174,9 +1336,15 @@ def _sorteo_por_texto(db: Session, objeto_id: str, bloquear: bool = False) -> So
     return _sorteo(db, sid, bloquear=bloquear)
 
 
+def _premios_entregados(db: Session, rifa: Rifa) -> int:
+    """En un combo la rifa sigue «sorteada» hasta la última acta: con una validada, el resultado ya no se toca."""
+    return proveedores.obtener("entregas").premios_entregados(db, rifa.id) if rifa.es_combo else 0
+
+
 def _exigir_corregible(db: Session, sorteo: Sorteo, rifa: Rifa) -> Sorteo | None:
     """Solo se corrige el último resultado confirmado de una rifa sin entrega ni liquidación. Devuelve el
     intento siguiente si existe (programado y sin capturas; si ya avanzó, no se corrige)."""
+    _exigir_loteria(sorteo)
     if sorteo.estado != EstadoSorteo.CONFIRMADO:
         raise Conflicto(
             "SORTEO_NO_CONFIRMADO",
@@ -1189,6 +1357,13 @@ def _exigir_corregible(db: Session, sorteo: Sorteo, rifa: Rifa) -> Sorteo | None
             "CORRECCION_NO_PERMITIDA",
             "La rifa ya avanzó a la entrega del premio: su resultado no se corrige desde Sorteos.",
             detalles={"estado": rifa.estado},
+        )
+    entregados = _premios_entregados(db, rifa)
+    if entregados:
+        raise Conflicto(
+            "CORRECCION_NO_PERMITIDA",
+            "Ya se entregó uno de los premios del combo: su resultado no se corrige desde Sorteos.",
+            detalles={"premios_entregados": entregados},
         )
     posteriores = [s for s in _sorteos_de(db, rifa.id) if s.intento > sorteo.intento]
     if any(s.estado == EstadoSorteo.CONFIRMADO for s in posteriores) or len(posteriores) > 1:
@@ -1240,7 +1415,11 @@ def validar_correccion(db: Session, objeto_id: str, datos: dict[str, Any], actor
             "Revisa las dos fuentes nuevas: cada una lleva fuente (1 o 2), nombre, premio mayor de 4 cifras, "
             "serie de 3 y evidencia.",
             422,
-            detalles={"errores": [{"campo": ".".join(map(str, x["loc"])), "mensaje": x["msg"]} for x in e.errors()]},
+            detalles={
+                "errores": [
+                    {"campo": ".".join(map(str, x["loc"])), "mensaje": validacion.explicar(x)} for x in e.errors()
+                ]
+            },
         ) from e
     if sorted(f.fuente for f in fuentes) != [1, 2]:
         raise ErrorClover(
@@ -1350,7 +1529,8 @@ def aplicar_correccion(db: Session, aprobacion: Aprobacion, actor: Any) -> dict[
         borrado = {"id": str(siguiente.id), "intento": siguiente.intento}
         db.delete(siguiente)
     db.flush()
-    _registrar_en_operador(db, rifa, sorteo, capturas, actor, correccion=aprobacion.codigo)
+    if not _registrar_en_operador(db, rifa, sorteo, capturas, actor, correccion=aprobacion.codigo):
+        mensaje += SIN_OPERADOR_AUN
     despues = _foto_resultado(db, rifa, sorteo)
     auditoria.registrar(
         db,
@@ -1394,6 +1574,32 @@ def aplicar_correccion(db: Session, aprobacion: Aprobacion, actor: Any) -> dict[
 # ---- Resultado consultable (C11) y vista del rifador (R15) -------------------------------------------
 
 
+def _mensaje_gna(
+    db: Session,
+    rifa: Rifa,
+    sorteo: Sorteo,
+    estado: str,
+    cifras_txt: str | None,
+    ganador: Boleto | None,
+    nuevo: Sorteo | None,
+) -> str | None:
+    if estado == "esperando_sorteo":
+        return None
+    if estado == "confirmando":
+        return (
+            f"El sorteo estaba programado para el {_fecha(sorteo.fecha_sorteo)} a las {_hora(sorteo.fecha_sorteo)}. "
+            "Publicamos el número apenas llegue con su prueba. Si se cambia la fecha, te avisamos."
+        )
+    if ganador is not None:
+        return f"El número aleatorio termina en {cifras_txt}: gana el boleto {_fmt(db, rifa, ganador.numero)}."
+    sigue = (
+        f"El sorteo se repite el {_fecha(nuevo.fecha_sorteo)} y los boletos siguen participando."
+        if nuevo is not None
+        else "Clover te avisa cómo sigue la rifa."
+    )
+    return f"El número {cifras_txt} no se vendió. {sigue}" if cifras_txt else sigue
+
+
 def _resultado(db: Session, rifa: Rifa, usuario: Any | None) -> dict[str, Any] | None:
     sorteos = _sorteos_de(db, rifa.id)
     if not sorteos:
@@ -1413,14 +1619,17 @@ def _resultado(db: Session, rifa: Rifa, usuario: Any | None) -> dict[str, Any] |
         estado = "confirmando"
     else:
         estado = "esperando_sorteo"
-    loteria = _nombre_loteria(db, sorteo.loteria_codigo)
+    gna = sorteo.tipo == TipoSorteo.GNA
+    loteria = _nombre_del_sorteo(db, sorteo)
     ganador = db.get(Boleto, sorteo.boleto_ganador_id) if sorteo.boleto_ganador_id else None
     cifras_txt = _cifras_txt(sorteo, sorteo.numero_ganador) if sorteo.numero_ganador is not None else None
     mensaje: str | None = None
-    if estado == "confirmando":
+    if gna:
+        mensaje = _mensaje_gna(db, rifa, sorteo, estado, cifras_txt, ganador, nuevo)
+    elif estado == "confirmando":
         mensaje = (
             f"La {loteria} jugó su sorteo el {_fecha(sorteo.fecha_sorteo)} a las {_hora(sorteo.fecha_sorteo)}. "
-            "Comparamos el premio mayor en dos fuentes oficiales antes de publicarlo."
+            "Comparamos el premio mayor en dos fuentes distintas antes de publicarlo."
         )
     elif confirmado and ganador is not None:
         partes = _regla_de(sorteo)["partes"]
@@ -1447,7 +1656,12 @@ def _resultado(db: Session, rifa: Rifa, usuario: Any | None) -> dict[str, Any] |
     salida: dict[str, Any] = {
         "rifa_codigo": rifa.codigo,
         "rifa_nombre": rifa.nombre_premio,
+        "es_combo": rifa.es_combo,
+        "premios": premios.breves_de(db, rifa),
+        "tipo_sorteo": sorteo.tipo,
+        "transaccion": sorteo.transaccion,
         "loteria": loteria,
+        "resultados_url": catalogo.pagina_de_resultados(db, None if gna else sorteo.loteria_codigo),
         "fecha_sorteo": _bogota(sorteo.fecha_sorteo),
         "intento": sorteo.intento,
         "estado": estado,
@@ -1476,7 +1690,7 @@ def _resultado(db: Session, rifa: Rifa, usuario: Any | None) -> dict[str, Any] |
             else []
         ),
         "confirmado_en": _bogota(sorteo.confirmado_en),
-        "confirmado_por": CONFIRMADO_POR_PUBLICO if confirmado else None,
+        "confirmado_por": (CONFIRMADO_POR_LA_PRUEBA if gna else CONFIRMADO_POR_PUBLICO) if confirmado else None,
         "mensaje": mensaje,
         "nuevo_sorteo": _programado(db, nuevo),
     }
@@ -1547,15 +1761,20 @@ def sorteo_rifador(db: Session, codigo: str, rifador: Any) -> dict[str, Any]:
         reporte_previo["linea_tiempo"] = _linea_reporte(db, rifa, rep, enviado, resultado)
     ganador = ganador_entrega = None
     if resultado and resultado["ganador_vendido"]:
-        ganador = {"numero": resultado["numero_ganador"], "nombre_publico": resultado["ganador_nombre_publico"]}
-        ganador_entrega = _ganador_entrega(db, sorteos, resultado)
+        ganador_entrega = _ganador_entrega(db, rifa, sorteos, resultado)
+        ganador = {k: ganador_entrega[k] for k in ("numero", "nombre_publico")}
+        resultado["ganador_nombre_publico"] = ganador["nombre_publico"]
     regla = _regla(db, rifa, sorteos[0]) if sorteos else None
     return {
         "rifa_codigo": rifa.codigo,
         "rifa_nombre": rifa.nombre_premio,
+        "es_combo": rifa.es_combo,
+        "premios": premios.breves_de(db, rifa),
         "estado": rifa.estado,
-        "estado_visible": ESTADO_VISIBLE_RIFADOR.get(rifa.estado, rifa.estado),
-        "loteria": _nombre_loteria(db, rifa.loteria_codigo),
+        "estado_visible": garantias.estado_visible(rifa),
+        "nivel_garantias": rifa.nivel_garantias,
+        "tipo_sorteo": rifa.tipo_sorteo,
+        "loteria": azar.nombre_sorteo(rifa, _nombre_loteria(db, rifa.loteria_codigo)),
         "fecha_sorteo": _bogota(rifa.fecha_sorteo),
         "cierre_ventas_en": _bogota(rifa.cierre_ventas_en),
         "cierre": cierre,
@@ -1567,7 +1786,13 @@ def sorteo_rifador(db: Session, codigo: str, rifador: Any) -> dict[str, Any]:
         "ganador_entrega": ganador_entrega,
         "ventas_cerradas_en": _bogota(rep.generado_en) if rep else _bogota(rifa.ventas_cerradas_en),
         "resultado_publicado_en": publicado_en,
+        "siguiente_intento": _programado(db, _por_jugar_otra_vez(sorteos)),
     }
+
+
+def _por_jugar_otra_vez(sorteos: list[Sorteo]) -> Sorteo | None:
+    """El intento que falta después de uno que cayó en un número sin vender."""
+    return next((s for s in sorteos if s.intento > 1 and s.estado == EstadoSorteo.PROGRAMADO), None)
 
 
 def _hito(paso: str, titulo: str, hecho: bool, fecha: datetime | None) -> dict[str, Any]:
@@ -1596,15 +1821,20 @@ def _linea_reporte(
 ) -> list[dict[str, Any]]:
     """R15 (a) · Ventas cerradas → lista a Clover → lista al operador → sorteo → resultado publicado."""
     fecha_sorteo = resultado["fecha_sorteo"] if resultado else _bogota(rifa.fecha_sorteo)
-    loteria = resultado["loteria"] if resultado else _nombre_loteria(db, rifa.loteria_codigo)
+    loteria = _nombre_loteria(db, rifa.loteria_codigo)
     publicado = resultado["confirmado_en"] if resultado else None
+    al_operador = (
+        []
+        if garantias.es_verificada(rifa)
+        else [_hito("lista_al_operador", "Lista enviada al operador", enviado is not None, enviado)]
+    )
     return [
         _hito("ventas_cerradas", "Ventas cerradas", True, rep.generado_en),
         _hito("lista_a_clover", "Lista enviada a Clover", True, rep.generado_en),
-        _hito("lista_al_operador", "Lista enviada al operador", enviado is not None, enviado),
+        *al_operador,
         _hito(
             "sorteo",
-            f"Sorteo de la {loteria}",
+            "Sorteo con número aleatorio" if azar.es_gna(rifa) else f"Sorteo de la {loteria}",
             fecha_sorteo is not None and reloj.ahora() >= fecha_sorteo,
             fecha_sorteo,
         ),
@@ -1612,28 +1842,34 @@ def _linea_reporte(
     ]
 
 
-def _ganador_entrega(db: Session, sorteos: list[Sorteo], resultado: dict[str, Any]) -> dict[str, Any]:
-    """R15 (c) · Datos del ganador para coordinar la entrega: nombre del titular nominativo y ciudad.
-    Nunca documento ni contacto directo. La verificación del ganador es de otra ronda: queda «pendiente»."""
+def _ganador_entrega(db: Session, rifa: Rifa, sorteos: list[Sorteo], resultado: dict[str, Any]) -> dict[str, Any]:
+    """R15 (c) · Datos del ganador para coordinar la entrega: el alias y la ciudad; el nombre, desde que se verifica.
+    Nunca documento ni contacto directo. En qué va su identidad lo dice `dinero_entrega`, el dueño de la entrega."""
     sorteo = next((s for s in reversed(sorteos) if s.boleto_ganador_id is not None), None)
     boleto = db.get(Boleto, sorteo.boleto_ganador_id) if sorteo and sorteo.boleto_ganador_id else None
     titular = db.get(Usuario, boleto.titular_id) if boleto else None
     publicado = resultado["confirmado_en"]
+    entregas: proveedores.Entregas = proveedores.obtener("entregas")
+    identidad = entregas.identidad_ganador(db, rifa.id) or {}
+    avisado, enviada = identidad.get("avisado_en"), identidad.get("enviada_en")
+    verificada = identidad.get("verificada_en")
     return {
         "numero": resultado["numero_ganador"],
-        "nombre_publico": resultado["ganador_nombre_publico"] or (boleto.titular_nombre_publico if boleto else ""),
-        "nombre_completo": boleto.titular_nombre if boleto else None,
+        "nombre_publico": (boleto.titular_nombre_publico if boleto and verificada else None)
+        or (titular.alias if titular else None)
+        or "Comprador",
+        "nombre_completo": boleto.titular_nombre if boleto and verificada else None,
         "ciudad": titular.ciudad if titular else None,
-        "verificacion_identidad": "pendiente",
-        "verificacion_identidad_texto": "Verificando identidad",
+        "verificacion_identidad": identidad.get("estado", "pendiente"),
+        "verificacion_identidad_texto": identidad.get("texto", "Todavía no verifica su identidad"),
         "resultado_publicado_en": publicado,
-        "notificado_en": None,
-        "identidad_verificada_en": None,
+        "notificado_en": _bogota(avisado),
+        "identidad_verificada_en": _bogota(verificada),
         "linea_tiempo": [
             _hito("resultado_publicado", "Resultado publicado", publicado is not None, publicado),
-            _hito("ganador_notificado", "Ganador notificado", False, None),
-            _hito("verificando_identidad", "Verificando identidad", False, None),
-            _hito("identidad_verificada", "Identidad verificada", False, None),
+            _hito("ganador_notificado", "Ganador notificado", avisado is not None, avisado),
+            _hito("verificando_identidad", "Verificando identidad", enviada is not None, enviada),
+            _hito("identidad_verificada", "Identidad verificada", verificada is not None, verificada),
         ],
     }
 
@@ -1642,12 +1878,15 @@ def _ganador_entrega(db: Session, sorteos: list[Sorteo], resultado: dict[str, An
 
 
 _CLAVES_PORCENTAJE = ("pasarela_pb", "derechos_explotacion_pb", "comision_plataforma_pb", "poliza_prima_pb")
+_SOLO_CON_OPERADOR = ("derechos_explotacion_pb", "poliza_prima_pb")
 
 
 def _porcentajes(db: Session, params: Parametros, congelados: bool) -> dict[str, Any]:
     fuentes = {p.clave: p for p in catalogo.listar_parametros(db)}
     salida = {}
     for clave in _CLAVES_PORCENTAJE:
+        if params.comision_al_liquidar and clave in _SOLO_CON_OPERADOR:
+            continue  # «Verificada por Clover»: esos costos no existen, ni en 0 %
         pb = int(getattr(params, clave))
         p = fuentes.get(clave)
         salida[clave] = {
@@ -1749,6 +1988,8 @@ def _liquidacion_dict(db: Session, rifa: Rifa, liq: Liquidacion) -> dict[str, An
     return {
         "rifa_codigo": rifa.codigo,
         "rifa_nombre": rifa.nombre_premio,
+        "es_combo": rifa.es_combo,
+        "premios": premios.breves_de(db, rifa),
         "boletos_vendidos": liq.boletos_vendidos,
         "boletos_emitidos": rifa.cantidad_boletos,
         "precio_boleto": rifa.precio_boleto,
@@ -1761,6 +2002,8 @@ def _liquidacion_dict(db: Session, rifa: Rifa, liq: Liquidacion) -> dict[str, An
         "comision_pagada": liq.comision_pagada,
         "comision_causada": liq.comision_causada,
         "devolucion_comision": liq.devolucion_comision,
+        "comision_descontada": liq.comision_descontada,
+        "nivel_garantias": rifa.nivel_garantias,
         "poliza_pagada": liq.poliza_pagada,
         "desembolso": liq.desembolso,
         "pagado_por_adelantado": liq.pagado_por_adelantado,
@@ -1820,6 +2063,7 @@ def liquidar(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
         comision_pagada=comision_pagada,
         comision_causada=esc.comision_causada,
         devolucion_comision=esc.devolucion_comision,
+        comision_descontada=esc.comision_descontada,
         poliza_pagada=poliza_pagada,
         desembolso=esc.desembolso,
         pagado_por_adelantado=esc.pagado_por_adelantado,
@@ -1840,7 +2084,9 @@ def liquidar(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
     lineas = [
         ("custodia_compradores", esc.ventas, 0),
         ("pasarela_costos", 0, esc.costo_pasarela),
-        ("rifador_por_pagar", 0, esc.ventas - esc.costo_pasarela),
+        ("rifador_por_pagar", 0, esc.ventas - esc.costo_pasarela - esc.comision_descontada),
+        # «Verificada por Clover»: la comisión sale de lo vendido y desde ya es ingreso de Clover.
+        ("comision_ganada", 0, esc.comision_descontada),
         ("derechos_por_pagar_operador", esc.devolucion_derechos, 0),
         ("rifador_por_pagar", 0, esc.devolucion_derechos),
         ("comision_cobrada_anticipada", esc.devolucion_comision, 0),
@@ -1848,7 +2094,7 @@ def liquidar(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
     ]
     if any(d or c for _, d, c in lineas):
         pagos.asentar(db, f"Liquidación de la rifa {rifa.codigo}", lineas, rifa_id=rifa.id)
-    operador.tramitar(
+    operador.tramitar_si_hay(
         db,
         rifa.modo_operador,
         "liquidar_derechos",
@@ -1876,9 +2122,15 @@ def liquidar(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
             "costo_pasarela": esc.costo_pasarela,
             "devolucion_derechos": esc.devolucion_derechos,
             "devolucion_comision": esc.devolucion_comision,
+            "comision_descontada": esc.comision_descontada,
             "desembolso": esc.desembolso,
             "desembolso_texto": formato_pesos(esc.desembolso),
         },
+    )
+    eventos.publicar(
+        db,
+        "dinero.rifa_liquidada",
+        {"rifa_codigo": rifa.codigo, "ventas": esc.ventas, "comision": esc.comision_causada, "neto": esc.desembolso},
     )
     db.commit()
     return _liquidacion_dict(db, rifa, liq)

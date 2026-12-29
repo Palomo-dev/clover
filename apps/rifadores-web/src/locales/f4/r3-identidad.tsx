@@ -1,171 +1,266 @@
 'use client';
 
 /**
- * R3 · Verificación de identidad (diseno/rweb/src/R3-1440*.html).
- * Servicio de identidad SIMULADO: las fotos son archivos locales (`<input type="file">`) o cuadros
- * de la cámara web; nada sale del navegador. La cámara se pide solo tras un clic, con la pantalla
- * previa (R3.P) y el estado negado dibujado. Al enviar se llama a `enviarIdentidad`.
+ * R3 · Verificación de identidad: los cuatro pasos, cómo tomar las fotos, la cámara a pantalla completa y el celular.
+ * El servidor revisa cada foto apenas se toma o se sube (`revisarCedula`) y manda los pasos de la prueba de vida; aquí se
+ * dice qué falló. Al enviar van las referencias de lo que ya aceptó (`enviarIdentidad`). La cámara se pide solo tras un
+ * clic, con la pantalla previa y el estado negado.
  */
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { type Rifador } from '@clover/datos-rifadores';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import { ErrorRepositorio, falloDeFoto, type FalloFoto, type Rifador } from '@clover/datos-rifadores';
+import { GUIA_VIDA } from '@clover/tokens/prueba-vida';
+import { Bloque, Boton, Casilla, ElementoLista, Icono, Lista, Qr, QrMarcador, usePruebaVida } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Dialogo } from '@/locales/dialogo';
-import { Cargando, ErrorCarga } from '@/locales/estados';
-import { Icono } from '@/locales/icono';
-import { MarcoEntrada } from '@/locales/marcos';
+import { Dialogo, EstadoCentrado, EstadoErrorCarga } from '@/locales/kit';
+import { DialogoBiometria, DialogoDatosPersonales, EnlaceSalida, MarcoPasos, PASOS_ALTA } from '@/locales/marcos';
+import { useReglas } from '@/locales/reglas';
 import { useVariante } from '@/locales/variante';
-import { BarraAlta, MarcaAlta, minutosSegundos, useArchivoLocal, useCuentaRegresiva, type ArchivoLocal } from './comun';
+import { minutosSegundos, useArchivoLocal, useCuentaRegresiva, type ArchivoLocal } from './comun';
+import { AccionesAlta, AvisoRed, CargandoAlta, CedulaDibujada, EnlaceAlta, SeRevisaSolo, Silueta, TituloAlta } from './piezas-alta';
 
 export type Fila = 'frente' | 'reverso' | 'autorizacion' | 'selfie';
+type Cara = 'frente' | 'reverso';
 type EstadoFila = 'pendiente' | 'lista' | 'error';
-type Foto = 'frente' | 'reverso' | 'selfie';
+type Fallo = { motivo?: string; titulo: string; texto: string };
+/** Una foto de la cámara o de un archivo; con `ref`, el servidor ya la aceptó. */
+type Foto = { url: string; contenido?: Blob; nombre?: string; ref?: string };
 
 export type Vista =
+  | { tipo: 'resumen' }
+  | { tipo: 'como' }
+  | { tipo: 'cedula-antes'; cara: Cara }
   | { tipo: 'subir' }
-  | { tipo: 'previa' }
-  | { tipo: 'error'; motivo: string }
-  | { tipo: 'permiso' }
-  | { tipo: 'bloqueada' }
-  | { tipo: 'camara-cedula' }
+  | { tipo: 'permiso'; para: Cara | 'selfie' }
+  | { tipo: 'bloqueada'; para: Cara | 'selfie' }
+  | { tipo: 'camara-cedula'; cara: Cara }
+  | { tipo: 'revisando'; cara: Cara }
+  | { tipo: 'previa'; cara: Cara }
+  | { tipo: 'error'; cara: Cara; fallo: Fallo }
   | { tipo: 'autorizacion' }
   | { tipo: 'selfie-antes' }
   | { tipo: 'selfie-camara'; simulada?: boolean }
   | { tipo: 'selfie-lista' }
+  | { tipo: 'selfie-fallo' }
   | { tipo: 'celular' }
-  | { tipo: 'resumen' };
+  | { tipo: 'videollamada' };
 
 interface Estado {
   filas: Record<Fila, EstadoFila>;
-  abierta: Fila | null;
   vista: Vista;
-  /** Vista a la que vuelve «Ahora no» o «Mejor sigo en este computador». */
-  anterior: Vista;
   autoriza: boolean;
 }
 
-const ORDEN: Fila[] = ['frente', 'reverso', 'autorizacion', 'selfie'];
+const ORDEN: readonly Fila[] = ['frente', 'reverso', 'autorizacion', 'selfie'];
 
-const FILAS: Record<Fila, { titulo: string; icono: string; cabecera: string; numero: string }> = {
-  frente: { titulo: 'Cédula: frente', icono: 'cedula', cabecera: 'Cédula: frente', numero: '1 de 4' },
-  reverso: { titulo: 'Cédula: reverso', icono: 'cedula', cabecera: 'Cédula: reverso', numero: '2 de 4' },
-  autorizacion: { titulo: 'Autorización de datos biométricos', icono: 'candado', cabecera: 'Autorización', numero: '3 de 4' },
-  selfie: { titulo: 'Selfie con prueba de vida', icono: 'prueba-vida', cabecera: 'Selfie', numero: '4 de 4' },
+const FILAS: Record<Fila, { titulo: string; icono: NombreIcono; falta: string; sigue: string; tomar: string; repetir: string }> = {
+  frente: { titulo: 'Cédula: frente', icono: 'perfil', falta: 'Falta el frente de la cédula.', sigue: 'Empieza por el frente de la cédula.', tomar: 'Tomar el frente', repetir: 'Repetir el frente' },
+  reverso: { titulo: 'Cédula: reverso', icono: 'tarjeta', falta: 'Falta el reverso de la cédula.', sigue: 'Sigue el reverso de la cédula.', tomar: 'Tomar el reverso', repetir: 'Repetir el reverso' },
+  autorizacion: { titulo: 'Autorización biométrica', icono: 'huella', falta: 'Falta la autorización para la selfie.', sigue: 'Sigue la autorización para la selfie.', tomar: 'Dar la autorización', repetir: 'Dar la autorización' },
+  selfie: { titulo: 'Selfie en vivo', icono: 'camara', falta: 'Falta la selfie.', sigue: 'Sigue la selfie en vivo.', tomar: 'Tomar la selfie', repetir: 'Repetir la selfie' },
 };
 
-const INSTRUCCIONES = ['Pon tu cara dentro del óvalo', 'Gira despacio la cabeza a la derecha', 'Ahora a la izquierda', 'Mira de frente y parpadea'];
+const SIN_ESQUINAS: Fallo = { titulo: 'No vemos las cuatro esquinas', texto: 'Aleja un poco la cédula de la cámara.' };
+const NO_ES_IMAGEN: Fallo = { titulo: 'Ese archivo no sirve', texto: 'Sube una foto JPG o PNG de tu cédula original.' };
+const MUY_PESADA: Fallo = { titulo: 'La foto pesa mucho', texto: 'Pesa más de 10 MB. Elige una más liviana.' };
+const ERROR_ENVIO = 'No pudimos enviar tus fotos. Revisa tu conexión.';
+const SIN_CUADRO: Fallo = { titulo: 'La foto no salió', texto: 'Apoya los codos y espera a que la cámara enfoque.' };
 
-const MOTIVO_ESQUINAS = 'No vemos las cuatro esquinas. Aleja un poco el celular.';
-const MOTIVO_NO_CEDULA = 'No reconocemos una cédula colombiana. Usa la cédula original.';
-
-function filas(listas: Fila[], extra: Partial<Record<Fila, EstadoFila>> = {}): Record<Fila, EstadoFila> {
+function filas(listas: readonly Fila[], extra: Partial<Record<Fila, EstadoFila>> = {}): Record<Fila, EstadoFila> {
   const r = { frente: 'pendiente', reverso: 'pendiente', autorizacion: 'pendiente', selfie: 'pendiente' } as Record<Fila, EstadoFila>;
   for (const f of listas) r[f] = 'lista';
   return { ...r, ...extra };
 }
 
-/** Estado inicial de cada mesa (`?estado=`) o del paso a corregir (`?paso=reverso`). */
+/** Estado inicial de cada variante (`?estado=`) o del paso a corregir (`?paso=reverso`). */
 export function estadoInicial(variante: string, paso: string | null): Estado {
-  const base = (e: Omit<Estado, 'anterior' | 'autoriza'> & { autoriza?: boolean }): Estado => ({ anterior: { tipo: 'subir' }, autoriza: false, ...e });
-  const tresListas: Fila[] = ['frente', 'reverso', 'autorizacion'];
+  const dos: Fila[] = ['frente', 'reverso'];
+  const tres: Fila[] = [...dos, 'autorizacion'];
+  const e = (listas: readonly Fila[], vista: Vista, extra?: Partial<Record<Fila, EstadoFila>>): Estado => ({ filas: filas(listas, extra), vista, autoriza: listas.includes('autorizacion') });
   switch (variante) {
+    case 'como':
+      return e([], { tipo: 'como' });
+    case 'cedula-antes':
+      return e([], { tipo: 'cedula-antes', cara: 'frente' });
+    case 'subir':
+      return e(['frente'], { tipo: 'subir' });
+    case 'camara-cedula':
+      return e([], { tipo: 'camara-cedula', cara: 'frente' });
     case 'frente-lista':
-      return base({ filas: filas([]), abierta: 'frente', vista: { tipo: 'previa' } });
+      return e([], { tipo: 'previa', cara: 'frente' });
     case 'reverso-error':
-      return base({ filas: filas(['frente'], { reverso: 'error' }), abierta: 'reverso', vista: { tipo: 'error', motivo: MOTIVO_ESQUINAS } });
+      return e(['frente'], { tipo: 'error', cara: 'reverso', fallo: SIN_ESQUINAS }, { reverso: 'error' });
+    case 'mitad':
+    case 'despues':
+      return e(dos, { tipo: 'resumen' });
     case 'autorizacion':
-      return base({ filas: filas(['frente', 'reverso']), abierta: 'autorizacion', vista: { tipo: 'autorizacion' } });
+    case 'autorizacion-falta':
+      return e(dos, { tipo: 'autorizacion' });
     case 'permiso':
-      return base({ filas: filas([]), abierta: 'frente', vista: { tipo: 'permiso' } });
+      return e([], { tipo: 'permiso', para: 'frente' });
+    case 'selfie-antes':
+      return e(tres, { tipo: 'selfie-antes' });
     case 'camara-web':
-      return base({ filas: filas(tresListas), abierta: 'selfie', vista: { tipo: 'selfie-camara', simulada: true }, autoriza: true });
+      return e(tres, { tipo: 'selfie-camara', simulada: true });
+    case 'selfie-lista':
+      return e(tres, { tipo: 'selfie-lista' });
+    case 'selfie-fallo':
+      return e(tres, { tipo: 'selfie-fallo' });
     case 'camara-bloqueada':
-      return base({ filas: filas(tresListas), abierta: 'selfie', vista: { tipo: 'bloqueada' }, autoriza: true });
+      return e(tres, { tipo: 'bloqueada', para: 'selfie' });
     case 'celular':
-      return { ...base({ filas: filas(tresListas), abierta: 'selfie', vista: { tipo: 'celular' }, autoriza: true }), anterior: { tipo: 'selfie-antes' } };
+      return e(tres, { tipo: 'celular' });
+    case 'videollamada':
+      return e(dos, { tipo: 'videollamada' });
     case 'todo-listo':
-      return base({ filas: filas(ORDEN), abierta: null, vista: { tipo: 'resumen' }, autoriza: true });
+    case 'enviando':
+    case 'error-envio':
+      return e(ORDEN, { tipo: 'resumen' });
     default:
       break;
   }
-  if (paso === 'reverso' || paso === 'frente') {
-    return base({ filas: filas(ORDEN.filter((f) => f !== paso)), abierta: paso, vista: { tipo: 'subir' }, autoriza: true });
-  }
-  if (paso === 'selfie') return base({ filas: filas(tresListas), abierta: 'selfie', vista: { tipo: 'selfie-antes' }, autoriza: true });
-  return base({ filas: filas([]), abierta: 'frente', vista: { tipo: 'subir' } });
+  if (paso === 'reverso' || paso === 'frente' || paso === 'selfie') return e(ORDEN.filter((f) => f !== paso), { tipo: 'resumen' }, { [paso]: 'error' });
+  return e([], { tipo: 'resumen' });
 }
 
-function Consejos({ items }: { items: { icono: string; texto: ReactNode }[] }) {
+function blobDe(dataUrl: string): Blob {
+  const binario = atob(dataUrl.split(',')[1] ?? '');
+  return new Blob([Uint8Array.from(binario, (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
+}
+
+/** La prueba de vida: un movimiento a la vez, con lo que el servidor vio en cada foto. */
+function SelfieEnVivo({
+  conectarVideo,
+  cuadro,
+  alCerrar,
+  alListo,
+  alFallar,
+}: {
+  conectarVideo: (el: HTMLVideoElement | null) => void;
+  cuadro: () => string | undefined;
+  alCerrar: () => void;
+  alListo: (foto: Foto) => void;
+  alFallar: (fallo: FalloFoto) => void;
+}) {
+  const repo = useRepositorio();
+  const ultima = useRef('');
+  const { estado } = usePruebaVida<string>(true, {
+    empezar: () => repo.empezarPruebaVida(),
+    darPaso: (id, paso, imagen) => repo.pasoPruebaVida(id, paso, blobDe(imagen)),
+    tomar: async () => {
+      const imagen = cuadro();
+      if (imagen) ultima.current = imagen;
+      return imagen ?? null;
+    },
+    falloDe: falloDeFoto,
+  });
+  const avisos = useRef({ alListo, alFallar });
+  useEffect(() => {
+    avisos.current = { alListo, alFallar };
+  });
+  useEffect(() => {
+    if (estado.fase === 'lista') avisos.current.alListo({ url: ultima.current, ref: estado.selfie });
+    if (estado.fase === 'detenida') avisos.current.alFallar(estado.fallo);
+  }, [estado]);
+
+  const paso = estado.fase === 'paso' ? estado : null;
+  const guia = paso ? GUIA_VIDA[paso.paso] : null;
   return (
-    <ul className="w4-consejos">
-      {items.map((c, i) => (
-        <li key={i}>
-          <Icono nombre={c.icono} tamano={20} />
-          <span>{c.texto}</span>
+    <Foco
+      titulo={paso ? `Selfie en vivo · Paso ${paso.hechos + 1} de ${paso.total}` : 'Selfie en vivo'}
+      h1={paso?.fallo?.titulo ?? guia?.pide ?? 'Un momento…'}
+      apoyo={paso?.revisando ? 'Quédate así, estamos mirando' : (paso?.fallo?.texto ?? guia?.detalle ?? 'La cámara avanza sola')}
+      alCerrar={alCerrar}
+    >
+      <Ovalo progreso={paso ? ((paso.hechos + 0.4) / paso.total) * 100 : 0}>
+        <video ref={conectarVideo} muted playsInline aria-label="Vista de la cámara" />
+      </Ovalo>
+    </Foco>
+  );
+}
+
+function Consejos({ items }: { items: readonly (readonly [NombreIcono, string])[] }) {
+  return (
+    <ul className="rw-lista-corta">
+      {items.map(([icono, texto]) => (
+        <li key={texto}>
+          <Icono nombre={icono} tamano={20} />
+          <span>{texto}</span>
         </li>
       ))}
     </ul>
   );
 }
 
-/** Cédula dibujada como marcador sobrio, o la foto local si la hay. */
-function VistaCedula({ url, cortada, error, lista, etiqueta }: { url?: string; cortada?: boolean; error?: boolean; lista?: boolean; etiqueta: string }) {
+/** Pantalla completa negra: la cámara y lo que salió de ella. */
+function Foco({ titulo, h1, apoyo, alCerrar, pie, children }: { titulo: string; h1: string; apoyo?: string; alCerrar: () => void; pie?: ReactNode; children: ReactNode }) {
   return (
-    <div className={`w4-vista${error ? ' w4-vista--error' : ''}`} role="img" aria-label={etiqueta}>
-      {url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="r4-vista-foto" src={url} alt="" />
-      ) : (
-        <span className={`w4-vista__cedula${cortada ? ' w4-vista__cedula--cortada' : ''}`} aria-hidden="true">
-          <i />
-          <b />
-          <b />
-          <b />
-        </span>
-      )}
-      {lista ? <Icono nombre="check-circulo" className="w4-check w4-vista__marca" /> : null}
+    <div className="rw-raiz rw-foco">
+      <header className="rw-foco__cabeza">
+        <button type="button" className="rw-foco__cerrar" aria-label="Cerrar" onClick={alCerrar}>
+          <Icono nombre="cerrar" tamano={20} />
+        </button>
+        <p>{titulo}</p>
+      </header>
+      <main id="contenido" className="rw-foco__centro">
+        {children}
+        <h1 aria-live="polite">{h1}</h1>
+        {apoyo ? <p className="rw-foco__apoyo">{apoyo}</p> : null}
+      </main>
+      <div className="rw-foco__pie">{pie}</div>
     </div>
   );
 }
 
-function Anillo({ progreso }: { progreso: number }) {
+function Ovalo({ progreso, children }: { progreso: number; children: ReactNode }) {
+  const forma = { x: 5, y: 5, width: 340, height: 440, rx: 170, pathLength: 100 };
   return (
-    <svg className="w4-selfie__anillo" viewBox="0 0 236 304" aria-hidden="true">
-      <ellipse cx="118" cy="152" rx="115" ry="149" fill="none" stroke="#00B86B" strokeWidth="4" strokeLinecap="round" pathLength="100" strokeDasharray={`${progreso} ${100 - progreso}`} strokeDashoffset="-75" />
-    </svg>
-  );
-}
-
-function CamaraTachada() {
-  return (
-    <svg className="cl-icono cl-icono--32" viewBox="0 0 24 24" aria-hidden="true">
-      <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M8 6.5L9.5 4H14.5L16 6.5H19A2.5 2.5 0 0 1 21.5 9V17.5A2.5 2.5 0 0 1 19 20H5A2.5 2.5 0 0 1 2.5 17.5V9A2.5 2.5 0 0 1 5 6.5Z" />
-        <circle cx="12" cy="13" r="3.5" />
-        <path d="M3 3L21 21" />
-      </g>
-    </svg>
+    <div className="rw-ovalo">
+      <div className="rw-ovalo__dentro">{children}</div>
+      <svg viewBox="0 0 350 450" aria-hidden="true">
+        <rect className="rw-ovalo__fondo" {...forma} />
+        {progreso > 0 ? <rect className="rw-ovalo__avance" {...forma} strokeDasharray={progreso >= 100 ? undefined : `${progreso} ${100 - progreso}`} /> : null}
+      </svg>
+    </div>
   );
 }
 
 /** Solo en ensayo: `?verificacion=aprobada|revision_manual|rechazada` elige qué responde el proveedor simulado. */
 const ESCENARIOS = ['aprobada', 'revision_manual', 'rechazada'] as const;
 
-function Identidad({ rifador, inicial }: { rifador: Rifador; inicial: Estado }) {
+function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: Estado; variante: string }) {
   // Plazo de la verificación por videollamada: de `GET /parametros`, no escrito a mano.
-  const reglas = useDatos((r) => r.obtenerReglas(), []);
-  const diasVideollamada = reglas.estado === 'listo' ? reglas.datos.verificacionVideollamadaDiasHabiles : undefined;
+  const diasVideollamada = useReglas()?.verificacionVideollamadaDiasHabiles;
   const repo = useRepositorio();
   const pedido = useSearchParams().get('verificacion');
   const escenarioEnsayo = ESCENARIOS.find((x) => x === pedido);
   const router = useRouter();
-  const [e, setE] = useState<Estado>(inicial);
-  const [fotos, setFotos] = useState<Partial<Record<Foto, string>>>({});
-  const [pendiente, setPendiente] = useState<string | undefined>(undefined);
-  const [videollamada, setVideollamada] = useState(false);
-  const [enviando, setEnviando] = useState(false);
-  const [errorEnvio, setErrorEnvio] = useState(false);
-  const [pasoSelfie, setPasoSelfie] = useState(e.vista.tipo === 'selfie-camara' && e.vista.simulada ? 1 : 0);
+  const deEjemplo = repo.origen === 'ejemplo';
+  // El servidor recibe las tres fotos juntas: después de un rechazo se toman todas de nuevo.
+  const [e, setE] = useState<Estado>(() => {
+    if (deEjemplo || variante) return inicial;
+    const { frente, reverso, selfie } = inicial.filas;
+    const de = (x: EstadoFila) => (x === 'error' ? 'error' : 'pendiente');
+    return { ...inicial, filas: { frente: de(frente), reverso: de(reverso), autorizacion: 'pendiente', selfie: de(selfie) }, autoriza: false };
+  });
+  const [anterior, setAnterior] = useState<Vista>({ tipo: 'resumen' });
+  const [fotos, setFotos] = useState<Partial<Record<Cara | 'selfie', Foto>>>({});
+  const [pendiente, setPendiente] = useState<Foto | null>(null);
+  const [falloSelfie, setFalloSelfie] = useState<Fallo | null>(null);
+  /** Cambia con cada pantalla: una respuesta que llega tarde ya no cuenta. */
+  const turno = useRef(0);
+  const [cara, setCara] = useState<Cara>('frente');
+  /** Con qué se están tomando las fotos: al usar una se vuelve a la cámara o a los archivos. */
+  const [medio, setMedio] = useState<'camara' | 'archivos' | null>(null);
+  const [faltaMarcar, setFaltaMarcar] = useState(variante === 'autorizacion-falta');
+  const [fallosSelfie, setFallosSelfie] = useState(0);
+  const [enviando, setEnviando] = useState(variante === 'enviando');
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(variante === 'error-envio' ? ERROR_ENVIO : null);
+  const [pidiendo, setPidiendo] = useState(false);
+  const [errorLlamada, setErrorLlamada] = useState<string | null>(null);
+  const [salir, setSalir] = useState(variante === 'despues');
+  const [legal, setLegal] = useState<'datos' | 'biometria' | null>(null);
   const [venceQr, reiniciarQr] = useCuentaRegresiva(600);
   const flujo = useRef<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
@@ -176,91 +271,138 @@ function Identidad({ rifador, inicial }: { rifador: Rifador; inicial: Estado }) 
   }, []);
   useEffect(() => apagarCamara, [apagarCamara]);
 
-  const ir = (vista: Vista, cambios: Partial<Estado> = {}) => {
-    if (vista.tipo !== 'camara-cedula' && vista.tipo !== 'selfie-camara') apagarCamara();
-    setE((s) => ({ ...s, ...cambios, vista, anterior: s.vista.tipo === 'celular' || s.vista.tipo === 'permiso' ? s.anterior : s.vista }));
-  };
+  const v = e.vista;
 
-  const esCedula = e.abierta === 'frente' || e.abierta === 'reverso';
-  const todas = ORDEN.every((f) => e.filas[f] === 'lista');
+  // Al cambiar de pantalla el foco va al título: el lector la anuncia y Tab sigue desde ahí.
+  const primeraVez = useRef(true);
+  useEffect(() => {
+    if (primeraVez.current) {
+      primeraVez.current = false;
+      return;
+    }
+    const h = document.querySelector<HTMLElement>('#contenido h1');
+    if (h) {
+      h.tabIndex = -1;
+      h.focus({ preventScroll: true });
+    }
+    window.scrollTo?.({ top: 0 });
+  }, [v.tipo]);
 
-  function siguienteAbierta(f: Record<Fila, EstadoFila>): { abierta: Fila | null; vista: Vista } {
-    const prox = ORDEN.find((x) => f[x] !== 'lista');
-    if (!prox) return { abierta: null, vista: { tipo: 'resumen' } };
-    if (prox === 'autorizacion') return { abierta: prox, vista: { tipo: 'autorizacion' } };
-    if (prox === 'selfie') return { abierta: prox, vista: { tipo: 'selfie-antes' } };
-    return { abierta: prox, vista: { tipo: 'subir' } };
-  }
+  const ir = useCallback(
+    (vista: Vista, cambios: Partial<Estado> = {}) => {
+      turno.current += 1;
+      if (vista.tipo !== 'camara-cedula' && vista.tipo !== 'selfie-camara') apagarCamara();
+      setE((s) => ({ ...s, ...cambios, vista }));
+    },
+    [apagarCamara],
+  );
+  const resumen = useCallback(() => {
+    setPendiente(null);
+    ir({ tipo: 'resumen' });
+  }, [ir]);
 
-  function marcarLista(fila: Fila) {
-    apagarCamara();
-    setE((s) => {
-      const f = { ...s.filas, [fila]: 'lista' as EstadoFila };
-      return { ...s, filas: f, ...siguienteAbierta(f) };
-    });
-  }
+  const enFoco = ['camara-cedula', 'revisando', 'previa', 'error', 'selfie-camara', 'selfie-lista', 'selfie-fallo'].includes(v.tipo);
+  useEffect(() => {
+    if (!enFoco) return undefined;
+    const tecla = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') resumen();
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [enFoco, resumen]);
+
+  const listos = ORDEN.filter((f) => e.filas[f] === 'lista').length;
+  const siguiente = ORDEN.find((f) => e.filas[f] !== 'lista') ?? null;
+  const conError = ORDEN.some((f) => e.filas[f] === 'error');
 
   function abrir(fila: Fila) {
-    if (fila === 'selfie' && e.filas.autorizacion !== 'lista') return;
-    apagarCamara();
-    setPendiente(undefined);
-    const estado = e.filas[fila];
-    let vista: Vista;
-    if (fila === 'autorizacion') vista = { tipo: 'autorizacion' };
-    else if (fila === 'selfie') vista = estado === 'lista' ? { tipo: 'selfie-lista' } : { tipo: 'selfie-antes' };
-    else vista = estado === 'lista' ? { tipo: 'previa' } : { tipo: 'subir' };
-    setE((s) => ({ ...s, abierta: fila, vista }));
+    if (enviando || (fila === 'selfie' && e.filas.autorizacion !== 'lista')) return;
+    const lista = e.filas[fila] === 'lista';
+    if (fila === 'autorizacion') ir({ tipo: 'autorizacion' });
+    else if (fila === 'selfie') ir(lista ? { tipo: 'selfie-lista' } : { tipo: 'selfie-antes' });
+    else {
+      setCara(fila);
+      if (lista) ir({ tipo: 'previa', cara: fila });
+      else if (medio === 'camara') ir({ tipo: 'cedula-antes', cara: fila });
+      else ir(medio === 'archivos' ? { tipo: 'subir' } : { tipo: 'como' });
+    }
   }
 
-  function marcarError(motivo: string, url?: string) {
-    const fila = e.abierta;
-    if (fila !== 'frente' && fila !== 'reverso') return;
-    setPendiente(url);
-    setE((s) => ({ ...s, filas: { ...s.filas, [fila]: 'error' }, vista: { tipo: 'error', motivo } }));
+  function marcarError(c: Cara, fallo: Fallo, foto?: Foto) {
+    setPendiente(foto ?? null);
+    ir({ tipo: 'error', cara: c, fallo }, { filas: { ...e.filas, [c]: 'error' } });
+  }
+
+  /** El servidor mira que sea la cédula y que se lea, apenas se toma o se sube. */
+  async function revisar(c: Cara, foto: Foto & { contenido: Blob }) {
+    setPendiente(foto);
+    ir({ tipo: 'revisando', cara: c });
+    const vez = turno.current;
+    try {
+      const ref = await repo.revisarCedula(c === 'reverso' ? 'respaldo' : 'frente', foto.contenido);
+      if (turno.current !== vez) return;
+      setPendiente({ ...foto, ref });
+      ir({ tipo: 'previa', cara: c });
+    } catch (x) {
+      if (turno.current === vez) marcarError(c, falloDeFoto(x), foto);
+    }
   }
 
   // ---- Archivo local para la cédula
   const archivo = useArchivoLocal('r3-archivo', (a: ArchivoLocal) => {
+    setMedio('archivos');
     if (!/^image\/(jpeg|png)$/.test(a.tipo) && !/\.(jpe?g|png)$/i.test(a.nombre)) {
-      marcarError(MOTIVO_NO_CEDULA, a.url);
+      marcarError(cara, NO_ES_IMAGEN);
       return;
     }
     if (a.bytes > 10 * 1024 * 1024) {
-      marcarError('Pesa más de 10 MB.', a.url);
+      marcarError(cara, MUY_PESADA, { url: a.url });
       return;
     }
-    setPendiente(a.url);
-    ir({ tipo: 'previa' });
+    if (!a.archivo) return marcarError(cara, SIN_CUADRO);
+    void revisar(cara, { url: a.url, nombre: a.nombre, contenido: a.archivo });
   });
+  function elegirArchivo(c: Cara) {
+    setCara(c);
+    archivo.abrir();
+  }
 
-  function usarFoto() {
-    const fila = e.abierta;
-    if (fila !== 'frente' && fila !== 'reverso') return;
-    if (pendiente) setFotos((f) => ({ ...f, [fila]: pendiente }));
-    setPendiente(undefined);
-    marcarLista(fila);
+  function usarFoto(c: Cara) {
+    if (pendiente) setFotos((f) => ({ ...f, [c]: pendiente }));
+    setPendiente(null);
+    const nuevas = { ...e.filas, [c]: 'lista' as EstadoFila };
+    const otra = (['frente', 'reverso'] as const).find((x) => nuevas[x] !== 'lista');
+    if (otra) setCara(otra);
+    if (otra && medio === 'camara') void encenderCamara(otra, nuevas);
+    else ir(medio === 'archivos' && pendiente ? { tipo: 'subir' } : { tipo: 'resumen' }, { filas: nuevas });
   }
 
   // ---- Cámara web: solo tras un clic
-  async function encenderCamara(destino: 'camara-cedula' | 'selfie-camara') {
+  async function encenderCamara(para: Cara | 'selfie', nuevas: Record<Fila, EstadoFila> = e.filas) {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      ir({ tipo: 'bloqueada' });
+      ir({ tipo: 'bloqueada', para }, { filas: nuevas });
       return;
     }
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: destino === 'selfie-camara' ? { facingMode: 'user' } : true, audio: false });
-      flujo.current = s;
-      setPasoSelfie(0);
-      ir(destino === 'selfie-camara' ? { tipo: 'selfie-camara' } : { tipo: 'camara-cedula' });
+      flujo.current ??= await navigator.mediaDevices.getUserMedia({
+        // La letra de la cédula es pequeña: se pide la mejor imagen que dé la cámara.
+        video: para === 'selfie' ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      ir(para === 'selfie' ? { tipo: 'selfie-camara' } : { tipo: 'camara-cedula', cara: para }, { filas: nuevas });
     } catch {
-      ir({ tipo: 'bloqueada' });
+      ir({ tipo: 'bloqueada', para }, { filas: nuevas });
     }
   }
 
   const [permisoVisto, setPermisoVisto] = useState(false);
-  function pedirCamara() {
-    if (permisoVisto || flujo.current) void encenderCamara(esCedula ? 'camara-cedula' : 'selfie-camara');
-    else ir({ tipo: 'permiso' });
+  function pedirCamara(para: Cara | 'selfie') {
+    if (para !== 'selfie') setMedio('camara');
+    if (permisoVisto) void encenderCamara(para);
+    else {
+      setAnterior(v);
+      ir({ tipo: 'permiso', para });
+    }
   }
 
   const conectarVideo = useCallback((el: HTMLVideoElement | null) => {
@@ -272,568 +414,753 @@ function Identidad({ rifador, inicial }: { rifador: Rifador; inicial: Estado }) 
   }, []);
 
   function cuadro(): string | undefined {
-    const v = video.current;
-    if (!v || !v.videoWidth) return undefined;
+    const el = video.current;
+    if (!el || !el.videoWidth) return undefined;
     const c = document.createElement('canvas');
-    c.width = v.videoWidth;
-    c.height = v.videoHeight;
-    c.getContext('2d')?.drawImage(v, 0, 0);
-    return c.toDataURL('image/jpeg', 0.85);
+    c.width = el.videoWidth;
+    c.height = el.videoHeight;
+    c.getContext('2d')?.drawImage(el, 0, 0);
+    return c.toDataURL('image/jpeg', 0.9);
   }
 
-  // Secuencia de la prueba de vida con la cámara real.
-  const enSelfieReal = e.vista.tipo === 'selfie-camara' && !e.vista.simulada;
-  useEffect(() => {
-    if (!enSelfieReal) return undefined;
-    const t = setInterval(() => setPasoSelfie((p) => Math.min(p + 1, INSTRUCCIONES.length)), 2500);
-    return () => clearInterval(t);
-  }, [enSelfieReal]);
-  useEffect(() => {
-    if (!enSelfieReal || pasoSelfie < INSTRUCCIONES.length) return undefined;
-    const t = setTimeout(() => {
-      const url = cuadro();
-      if (url) setFotos((f) => ({ ...f, selfie: url }));
-      apagarCamara();
-      setE((s) => ({ ...s, filas: { ...s.filas, selfie: 'lista' }, vista: { tipo: 'selfie-lista' } }));
-    }, 1200);
-    return () => clearTimeout(t);
-  }, [enSelfieReal, pasoSelfie, apagarCamara]);
+  function disparar(c: Cara) {
+    const url = cuadro();
+    if (!url) {
+      marcarError(c, SIN_CUADRO);
+      return;
+    }
+    void revisar(c, { url, contenido: blobDe(url) });
+  }
 
-  // Ensayo: no hay celular de verdad al otro lado del QR. Se simula que la selfie se terminó allá
-  // a los 5 segundos, y se dice en pantalla. Fuera de ensayo la pantalla sigue esperando.
+  // Ensayo: no hay celular de verdad al otro lado del QR. Se simula que se terminó allá a los 5 segundos, y se dice
+  // en pantalla. Fuera de ensayo la pantalla sigue esperando.
   const sesion = useDatos((r) => r.obtenerSesion(), []);
   const ensayo = sesion.estado === 'listo' && !!sesion.datos?.ensayo;
-  const enCelularEnsayo = ensayo && e.vista.tipo === 'celular';
+  const enCelularEnsayo = deEjemplo && ensayo && v.tipo === 'celular' && variante !== 'celular';
   useEffect(() => {
     if (!enCelularEnsayo) return undefined;
-    const t = setTimeout(() => setE((s) => ({ ...s, filas: { ...s.filas, selfie: 'lista' }, vista: { tipo: 'selfie-lista' } })), 5000);
+    const t = setTimeout(
+      () =>
+        setE((s) => {
+          const dosCaras = s.filas.frente === 'lista' && s.filas.reverso === 'lista';
+          return { ...s, filas: { ...s.filas, ...(dosCaras ? { selfie: 'lista' as const } : { frente: 'lista' as const, reverso: 'lista' as const }) }, vista: { tipo: 'resumen' } };
+        }),
+      5000,
+    );
     return () => clearTimeout(t);
   }, [enCelularEnsayo]);
 
   async function enviar() {
+    // Las pantallas de muestra (`?estado=`) no traen fotos: solo la fuente de ejemplo las da por buenas.
+    const de = (cual: Cara | 'selfie') => fotos[cual]?.ref ?? (deEjemplo ? `${cual}.jpg` : '');
+    const falta = (['frente', 'reverso', 'selfie'] as const).find((c) => !de(c));
+    if (falta) return setE((s) => ({ ...s, filas: { ...s.filas, [falta]: 'error' } }));
     setEnviando(true);
-    setErrorEnvio(false);
+    setErrorEnvio(null);
     try {
-      // Las fotos se quedan en el navegador (verificación simulada): a la API van solo sus referencias.
       await repo.enviarIdentidad({
-        frente: 'cedula-frente.jpg',
-        reverso: 'cedula-reverso.jpg',
-        selfie: 'selfie.jpg',
+        frente: de('frente'),
+        reverso: de('reverso'),
+        selfie: de('selfie'),
         autorizaBiometricos: e.autoriza,
         ...(escenarioEnsayo ? { escenarioEnsayo } : {}),
       });
       router.replace('/identidad/estado');
-    } catch {
-      setErrorEnvio(true);
+    } catch (x) {
+      const f = falloDeFoto(x);
+      setErrorEnvio(f.motivo === 'conexion' ? ERROR_ENVIO : `${f.titulo}. ${f.texto}`);
       setEnviando(false);
     }
   }
 
   const juridica = rifador.tipoPersona === 'juridica';
   const quien = rifador.representante?.nombre ?? rifador.nombre;
-  const cedula = rifador.representante?.cedula ?? '';
+  const pedirVideollamada = () => {
+    setAnterior(v);
+    ir({ tipo: 'videollamada' });
+  };
 
-  // ---------------------------------------------------------------- Zona derecha
-  const cabeza = e.abierta ? (
-    <div className="w4-paso-abierto__cabeza">
-      <h3 className="cl-cuerpo-fuerte">{FILAS[e.abierta].cabecera}</h3>
-      <span className="cl-dato cl-texto-2">{FILAS[e.abierta].numero}</span>
-    </div>
-  ) : null;
+  const enviarVideollamada = async () => {
+    setPidiendo(true);
+    setErrorLlamada(null);
+    try {
+      await repo.pedirVideollamada();
+      router.replace('/identidad/estado');
+    } catch (x) {
+      setErrorLlamada(x instanceof ErrorRepositorio && x.codigoApi && x.codigo !== 'red' ? x.message : 'No pudimos pedir la videollamada. Inténtalo de nuevo.');
+      setPidiendo(false);
+    }
+  };
 
-  const botonesAlternos = (
-    <div className="w4-fila-btn">
-      <button className="cl-btn cl-btn--secundario" type="button" onClick={pedirCamara}>
-        <Icono nombre="camara" tamano={20} />
-        Tomar foto
-      </button>
-      <button className="cl-btn cl-btn--secundario" type="button" onClick={() => ir({ tipo: 'celular' })}>
-        <Icono nombre="qr" tamano={20} />
-        Continúa en tu celular
-      </button>
-    </div>
-  );
+  const entrada = <input id="r3-archivo" className="cl-solo-lector" type="file" accept="image/jpeg,image/png" onChange={archivo.alCambiar} tabIndex={-1} aria-label="Elegir la foto de la cédula" />;
 
-  let zona: ReactNode;
-  let etiquetaZona = e.abierta ? FILAS[e.abierta].cabecera : 'Resumen de la verificación';
-  let claseZona = 'w4-paso-abierto';
-  const v = e.vista;
-  const fotoActual = e.abierta === 'frente' || e.abierta === 'reverso' ? (pendiente ?? fotos[e.abierta]) : undefined;
-
-  if (v.tipo === 'subir') {
-    zona = (
+  // ---------------------------------------------------------------- Pantallas negras
+  if (v.tipo === 'camara-cedula') {
+    const reverso = v.cara === 'reverso';
+    return (
+      <Foco
+        titulo={FILAS[v.cara].titulo}
+        h1={reverso ? 'Ahora, el reverso' : 'Encuadra el frente de tu cédula'}
+        apoyo={reverso ? 'El lado del código de barras' : 'Que se vean las cuatro esquinas'}
+        alCerrar={resumen}
+        pie={<button type="button" className="rw-obturador" aria-label="Tomar foto" onClick={() => disparar(v.cara)} />}
+      >
+        <div className="rw-marco">
+          <video ref={conectarVideo} muted playsInline aria-label="Vista de la cámara" />
+        </div>
+      </Foco>
+    );
+  }
+  if (v.tipo === 'revisando') {
+    const c = v.cara;
+    return (
+      <Foco
+        titulo={FILAS[c].titulo}
+        h1="Revisando la foto…"
+        apoyo="Miramos que sea tu cédula y que se lea todo"
+        alCerrar={resumen}
+        pie={
+          <Boton variante="secundario" onClick={() => (medio === 'camara' ? void encenderCamara(c) : ir({ tipo: 'subir' }))}>
+            {medio === 'camara' ? 'Repetir la foto' : 'Cambiar la foto'}
+          </Boton>
+        }
+      >
+        <div className="rw-marco" role="img" aria-label="La foto que estamos revisando">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {pendiente ? <img src={pendiente.url} alt="" /> : null}
+        </div>
+      </Foco>
+    );
+  }
+  if (v.tipo === 'previa') {
+    const url = pendiente?.url ?? fotos[v.cara]?.url;
+    return (
+      <Foco
+        titulo={FILAS[v.cara].titulo}
+        h1="Se lee bien"
+        apoyo={v.cara === 'frente' ? 'Es tu cédula y se leen tus datos' : 'Leímos el respaldo completo'}
+        alCerrar={resumen}
+        pie={
+          <>
+            <Boton
+              variante="secundario"
+              onClick={() => {
+                setPendiente(null);
+                if (medio === 'camara') void encenderCamara(v.cara);
+                else ir({ tipo: medio === 'archivos' ? 'subir' : 'como' });
+              }}
+            >
+              Repetir
+            </Boton>
+            <Boton variante="compra" onClick={() => usarFoto(v.cara)}>
+              Usar esta foto
+            </Boton>
+          </>
+        }
+      >
+        <div className="rw-marco is-bien" role="img" aria-label={v.cara === 'reverso' ? 'Foto del reverso de la cédula' : 'Foto del frente de la cédula'}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {url ? <img src={url} alt="" /> : <CedulaDibujada reverso={v.cara === 'reverso'} />}
+        </div>
+      </Foco>
+    );
+  }
+  if (v.tipo === 'error') {
+    // La foto puede estar bien: lo que falló fue mandarla.
+    const contenido = v.fallo.motivo === 'conexion' || v.fallo.motivo === 'otro' ? pendiente?.contenido : undefined;
+    return (
       <>
-        {cabeza}
-        <h4 className="cl-h3">{e.abierta === 'reverso' ? 'Ahora el reverso' : 'Toma la foto del frente'}</h4>
+        <Foco
+          titulo={FILAS[v.cara].titulo}
+          h1={v.fallo.titulo}
+          apoyo={v.fallo.texto}
+          alCerrar={resumen}
+          pie={
+            <>
+              <Boton variante="secundario" icono="subir" onClick={() => elegirArchivo(v.cara)}>
+                Subir un archivo
+              </Boton>
+              <Boton variante={contenido ? 'secundario' : 'compra'} onClick={() => pedirCamara(v.cara)}>
+                Repetir
+              </Boton>
+              {pendiente && contenido ? (
+                <Boton variante="compra" onClick={() => void revisar(v.cara, { ...pendiente, contenido })}>
+                  Revisar otra vez
+                </Boton>
+              ) : null}
+            </>
+          }
+        >
+          <div className="rw-marco is-mal" role="img" aria-label="La foto que no sirvió">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {pendiente ? <img src={pendiente.url} alt="" /> : <CedulaDibujada borrosa reverso={v.cara === 'reverso'} />}
+          </div>
+        </Foco>
+        {entrada}
+      </>
+    );
+  }
+  if (v.tipo === 'selfie-camara' && v.simulada) {
+    return (
+      <Foco titulo="Selfie en vivo · Paso 2 de 4" h1={GUIA_VIDA.derecha.pide} apoyo={GUIA_VIDA.derecha.detalle} alCerrar={resumen}>
+        <Ovalo progreso={38}>
+          <Silueta />
+        </Ovalo>
+      </Foco>
+    );
+  }
+  if (v.tipo === 'selfie-camara') {
+    return (
+      <SelfieEnVivo
+        conectarVideo={conectarVideo}
+        cuadro={cuadro}
+        alCerrar={resumen}
+        alListo={(foto) => {
+          setPendiente(foto);
+          setFallosSelfie(0);
+          ir({ tipo: 'selfie-lista' });
+        }}
+        alFallar={(f) => {
+          setFalloSelfie(f);
+          setFallosSelfie((n) => n + 1);
+          ir({ tipo: 'selfie-fallo' });
+        }}
+      />
+    );
+  }
+  if (v.tipo === 'selfie-lista') {
+    const url = pendiente?.url ?? fotos.selfie?.url;
+    return (
+      <Foco
+        titulo="Selfie en vivo"
+        h1="Ya tenemos tu selfie"
+        apoyo="Se ve clara y es en vivo"
+        alCerrar={resumen}
+        pie={
+          <>
+            <Boton variante="secundario" onClick={() => pedirCamara('selfie')}>
+              Repetir
+            </Boton>
+            <Boton
+              variante="compra"
+              onClick={() => {
+                if (pendiente) setFotos((f) => ({ ...f, selfie: pendiente }));
+                setPendiente(null);
+                ir({ tipo: 'resumen' }, { filas: { ...e.filas, selfie: 'lista' } });
+              }}
+            >
+              Usar esta selfie
+            </Boton>
+          </>
+        }
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <Ovalo progreso={100}>{url ? <img src={url} alt="Tu selfie" /> : <Silueta />}</Ovalo>
+      </Foco>
+    );
+  }
+  if (v.tipo === 'selfie-fallo') {
+    const varias = fallosSelfie >= 3;
+    const otra = (
+      <Boton variante={varias ? 'secundario' : 'compra'} onClick={() => pedirCamara('selfie')}>
+        Intentar otra vez
+      </Boton>
+    );
+    return (
+      <Foco
+        titulo="Selfie en vivo"
+        h1={varias ? '¿Sigue sin funcionar?' : (falloSelfie?.titulo ?? 'No alcanzamos a verte')}
+        apoyo={varias ? 'Puedes verificarte por videollamada con una persona de Clover.' : (falloSelfie?.texto ?? 'Busca un lugar con luz, donde no haya nadie más, y vuelve a empezar.')}
+        alCerrar={resumen}
+        pie={
+          <>
+            {otra}
+            {varias ? (
+              <Boton variante="compra" onClick={pedirVideollamada}>
+                Verificarme por videollamada
+              </Boton>
+            ) : null}
+          </>
+        }
+      >
+        <Ovalo progreso={0}>
+          <Silueta />
+        </Ovalo>
+      </Foco>
+    );
+  }
+
+  // ---------------------------------------------------------------- Pantallas con los pasos
+  let cuerpo: ReactNode;
+  let lateral = true;
+
+  if (v.tipo === 'como') {
+    cuerpo = (
+      <>
+        <TituloAlta apoyo="Con el celular salen mejor. Tu registro sigue abierto aquí.">¿Con qué tomas las fotos?</TituloAlta>
+        <div className="rw-al-pila rw-al-pila--16">
+          <div className="rw-como">
+            <button
+              type="button"
+              className="es-principal"
+              onClick={() => {
+                setAnterior(v);
+                reiniciarQr(600);
+                ir({ tipo: 'celular' });
+              }}
+            >
+              <span className="rw-como__tope">
+                <span className="rw-como__caja">
+                  <Icono nombre="celular" tamano={32} />
+                </span>
+                <span className="rw-como__sello">Recomendado</span>
+              </span>
+              <b>Con tu celular</b>
+              <small>Escaneas un código y tomas las fotos allá.</small>
+            </button>
+            <button type="button" onClick={() => ir({ tipo: 'cedula-antes', cara })}>
+              <span className="rw-como__caja">
+                <Icono nombre="camara" tamano={32} />
+              </span>
+              <b>Con este equipo</b>
+              <small>Usas la cámara de este equipo.</small>
+            </button>
+          </div>
+          <Lista className="rw-al-tarjeta" sinLineaFinal>
+            <ElementoLista
+              icono="subir"
+              titulo="Subir archivos"
+              detalle="JPG o PNG de hasta 10 MB"
+              alPresionar={() => {
+                setMedio('archivos');
+                ir({ tipo: 'subir' });
+              }}
+            />
+            <ElementoLista icono="video" titulo="Prefiero una videollamada" detalle="La hace una persona de Clover" alPresionar={pedirVideollamada} />
+          </Lista>
+        </div>
+      </>
+    );
+  } else if (v.tipo === 'cedula-antes') {
+    cuerpo = (
+      <>
+        <div className="rw-dibujo">
+          <CedulaDibujada reverso={v.cara === 'reverso'} />
+        </div>
+        <TituloAlta>{v.cara === 'reverso' ? 'Ahora, el reverso' : 'Que se lea todo'}</TituloAlta>
         <Consejos
           items={[
-            { icono: 'cedula', texto: 'Usa la cédula original, no una fotocopia ni una foto de otra pantalla.' },
-            { icono: 'imagen', texto: 'Ponla sobre una superficie oscura y lisa.' },
-            { icono: 'escanear', texto: 'Que se vean las cuatro esquinas, sin reflejos.' },
+            ['rayo', 'Busca buena luz, sin flash'],
+            ['tarjeta', 'Saca la original del estuche y ponla sobre una superficie lisa'],
+            ['ojo', 'Que quepan las cuatro esquinas, sin reflejos'],
           ]}
         />
-        <p className="w4-pie cl-texto-2">Sirven la cédula amarilla con hologramas y la cédula digital.</p>
-        <div className={`cl-carga w4-carga${archivo.encima ? ' is-encima r4-encima' : ''}`} {...archivo.soltar}>
-          <Icono nombre="subir" tamano={32} className="r4-negro" />
-          <strong>Arrastra el archivo aquí</strong>
-          <button className="cl-btn" type="button" onClick={archivo.abrir}>
-            Subir una imagen
-          </button>
-          <span className="w4-pie">
-            JPG o PNG hasta <span className="w4-n">10 MB</span>
-          </span>
-        </div>
-        {botonesAlternos}
+        <p className="rw-al-pie">Sirven la cédula amarilla con hologramas y la cédula digital.</p>
+        <AccionesAlta>
+          <Boton variante="compra" icono="camara" onClick={() => pedirCamara(v.cara)}>
+            Tomar foto
+          </Boton>
+          <Boton
+            variante="secundario"
+            onClick={() => {
+              setMedio('archivos');
+              ir({ tipo: 'subir' });
+            }}
+          >
+            Subir un archivo
+          </Boton>
+        </AccionesAlta>
       </>
     );
-  } else if (v.tipo === 'previa') {
-    zona = (
+  } else if (v.tipo === 'subir') {
+    const ambas = e.filas.frente === 'lista' && e.filas.reverso === 'lista';
+    cuerpo = (
       <>
-        {cabeza}
-        <VistaCedula url={fotoActual} lista etiqueta={e.abierta === 'reverso' ? 'Foto del reverso de la cédula' : 'Foto del frente de la cédula'} />
-        <h4 className="cl-h3">Se lee bien</h4>
-        {e.abierta === 'frente' ? (
-          <p className="w4-pie cl-texto-2">
-            Leímos: {quien} · C.C. <span className="w4-n">{cedula}</span>
-          </p>
-        ) : null}
-        <div className="w4-fila-btn">
-          <button className="cl-btn" type="button" onClick={usarFoto}>
-            Usar esta foto
-          </button>
-          <button className="cl-btn cl-btn--secundario" type="button" onClick={() => ir({ tipo: 'subir' })}>
-            Tomar otra
-          </button>
+        <TituloAlta apoyo="JPG o PNG de hasta 10 MB cada una.">Sube las dos caras</TituloAlta>
+        <div className="rw-caras">
+          {(['frente', 'reverso'] as const).map((c) => {
+            const estado = e.filas[c];
+            return (
+              <button
+                key={c}
+                type="button"
+                className={`${estado === 'lista' ? 'is-lista' : estado === 'error' ? 'is-alerta' : ''}${archivo.encima && cara === c ? ' is-encima' : ''}`}
+                onClick={() => elegirArchivo(c)}
+                {...archivo.soltar}
+                onDragOver={(ev) => {
+                  setCara(c);
+                  archivo.soltar.onDragOver(ev);
+                }}
+              >
+                <Icono nombre={estado === 'lista' ? 'check' : estado === 'error' ? 'alerta' : 'subir'} tamano={32} />
+                <b>{c === 'frente' ? 'Frente' : 'Reverso'}</b>
+                <small>{estado === 'lista' ? `${fotos[c]?.nombre ?? `cedula-${c}.jpg`} · se lee bien` : estado === 'error' ? 'Sube la foto otra vez' : 'Arrastra el archivo o búscalo'}</small>
+              </button>
+            );
+          })}
         </div>
-      </>
-    );
-  } else if (v.tipo === 'error') {
-    zona = (
-      <>
-        {cabeza}
-        <VistaCedula url={fotoActual} cortada error etiqueta={e.abierta === 'reverso' ? 'Foto del reverso de la cédula, cortada' : 'Foto del frente de la cédula, con error'} />
-        <h4 className="cl-h3">Toma la foto otra vez</h4>
-        <p className="w4-error" role="alert">
-          <Icono nombre="error-circulo" tamano={20} />
-          <span>{v.motivo}</span>
-        </p>
-        <div className="w4-fila-btn">
-          <button className="cl-btn" type="button" onClick={archivo.abrir}>
-            <Icono nombre="subir" tamano={20} />
-            Subir una imagen
-          </button>
-          <button className="cl-btn cl-btn--secundario" type="button" onClick={pedirCamara}>
-            <Icono nombre="camara" tamano={20} />
-            Tomar otra vez
-          </button>
-        </div>
+        <AccionesAlta>
+          <Boton variante="compra" deshabilitado={!ambas} onClick={resumen}>
+            Continuar
+          </Boton>
+          <Boton variante="secundario" onClick={() => pedirCamara(e.filas.frente === 'lista' ? 'reverso' : 'frente')}>
+            Usar la cámara
+          </Boton>
+        </AccionesAlta>
       </>
     );
   } else if (v.tipo === 'permiso') {
-    etiquetaZona = 'Permiso de la cámara';
-    zona = (
-      <>
-        {cabeza}
-        <span className="cl-icono-caja w4-permiso-caja">
-          <Icono nombre="camara" tamano={48} />
-        </span>
-        <h4 className="cl-h2">Clover necesita tu cámara</h4>
-        <p className="cl-cuerpo">La usamos para fotografiar tus documentos, tu cédula y la selfie de la verificación. Solo se enciende cuando tú lo pides.</p>
-        <Consejos
-          items={[
-            { icono: 'documento', texto: 'Fotos de certificados y documentos que te pidamos.' },
-            { icono: 'cedula', texto: 'Fotos de tu cédula, por ambas caras.' },
-            { icono: 'prueba-vida', texto: 'Una selfie en vivo para confirmar que eres tú.' },
-            { icono: 'candado', texto: 'No grabamos nada fuera de estos pasos.' },
-          ]}
-        />
-        <p className="w4-pie cl-texto-2">Ahora tu navegador te pedirá el permiso.</p>
-        <div className="cl-fila" style={{ gap: 24 }}>
-          <button
-            className="cl-btn"
-            type="button"
-            style={{ width: 200 }}
-            onClick={() => {
-              setPermisoVisto(true);
-              void encenderCamara(esCedula ? 'camara-cedula' : 'selfie-camara');
-            }}
-          >
-            Continuar
-          </button>
-          <button className="w4-enlace r4-boton-enlace" type="button" onClick={() => ir(e.anterior)}>
-            Ahora no
-          </button>
-        </div>
-      </>
+    lateral = false;
+    cuerpo = (
+      <EstadoCentrado
+        icono="camara"
+        titulo="Clover necesita tu cámara"
+        texto="Para tomar las fotos de tu cédula y la selfie. Solo se enciende cuando tú lo pides. El navegador te pedirá el permiso."
+        acciones={
+          <>
+            <Boton
+              onClick={() => {
+                setPermisoVisto(true);
+                void encenderCamara(v.para);
+              }}
+            >
+              Continuar
+            </Boton>
+            <Boton variante="secundario" onClick={() => ir(anterior)}>
+              Ahora no
+            </Boton>
+          </>
+        }
+      />
     );
   } else if (v.tipo === 'bloqueada') {
-    zona = (
-      <>
-        {cabeza}
-        <span className="cl-icono-caja cl-icono-caja--l w4-permiso-caja">
-          <CamaraTachada />
-        </span>
-        <h4 className="cl-h2">La cámara está desactivada para Clover</h4>
-        <p className="cl-cuerpo">Sin la cámara no podemos hacer la selfie en vivo. Actívala en la configuración del sitio de tu navegador y recarga esta página.</p>
-        <div className="w4-fila-btn" style={{ marginTop: 8 }}>
-          <button className="cl-btn" type="button" onClick={() => void encenderCamara(esCedula ? 'camara-cedula' : 'selfie-camara')}>
-            Ya la activé
-          </button>
-          <button className="cl-btn cl-btn--secundario" type="button" onClick={() => ir({ tipo: 'celular' })}>
-            <Icono nombre="qr" tamano={20} />
-            Continúa en tu celular
-          </button>
-        </div>
-        {esCedula ? (
-          <button className="cl-btn cl-btn--secundario" type="button" onClick={archivo.abrir}>
-            <Icono nombre="subir" tamano={20} />
-            Subir una imagen
-          </button>
-        ) : null}
-        <button className="w4-enlace r4-boton-enlace" type="button" style={{ alignSelf: 'flex-start' }} onClick={() => setVideollamada(true)}>
-          Verifícate por videollamada
-        </button>
-      </>
-    );
-  } else if (v.tipo === 'camara-cedula') {
-    zona = (
-      <>
-        {cabeza}
-        <p className="cl-cuerpo-fuerte">{e.abierta === 'reverso' ? 'Encuadra el reverso de tu cédula' : 'Encuadra el frente de tu cédula'}</p>
-        <div className="w4-vista r4-video-cedula">
-          <video ref={conectarVideo} muted playsInline aria-label="Vista de la cámara web" />
-          <span className="r4-guia" aria-hidden="true" />
-        </div>
-        <p className="cl-cuerpo cl-texto-2" aria-live="polite">
-          Buscando las cuatro esquinas…
-        </p>
-        <div className="w4-fila-btn">
-          <button
-            className="cl-btn"
-            type="button"
-            onClick={() => {
-              const url = cuadro();
-              if (url) setPendiente(url);
-              ir({ tipo: 'previa' });
+    lateral = false;
+    cuerpo = (
+      <EstadoCentrado
+        icono="camara-no"
+        titulo="La cámara está desactivada"
+        texto="Actívala en el candado de la barra de direcciones y vuelve a cargar la página."
+        acciones={
+          <>
+            <Boton onClick={() => void encenderCamara(v.para)}>Ya la activé</Boton>
+            <Boton variante="secundario" onClick={pedirVideollamada}>
+              Verificarme por videollamada
+            </Boton>
+          </>
+        }
+      >
+        <p className="rw-al-otra">
+          <EnlaceAlta
+            alPresionar={() => {
+              setAnterior(v);
+              reiniciarQr(600);
+              ir({ tipo: 'celular' });
             }}
           >
-            <Icono nombre="camara" tamano={20} />
-            Tomar foto
-          </button>
-          <button className="cl-btn cl-btn--secundario" type="button" onClick={archivo.abrir}>
-            Subir una imagen
-          </button>
+            Seguir en mi celular
+          </EnlaceAlta>
+          {v.para !== 'selfie' ? (
+            <EnlaceAlta
+              alPresionar={() => {
+                setMedio('archivos');
+                ir({ tipo: 'subir' });
+              }}
+            >
+              Subir un archivo
+            </EnlaceAlta>
+          ) : null}
+        </p>
+      </EstadoCentrado>
+    );
+  } else if (v.tipo === 'celular' && !deEjemplo) {
+    cuerpo = (
+      <>
+        <TituloAlta apoyo="Apunta la cámara a este código. Se abre esta misma página.">Sigue en tu celular</TituloAlta>
+        <div className="rw-qr">
+          <Qr valor={`${window.location.origin}/identidad`} etiqueta="Código QR para seguir en el celular" />
+          <div>
+            <h2>Ingresa allá con tu cuenta</h2>
+            <p>Toma las fotos y envíalas desde el celular. Al entrar allá, tu cuenta se cierra aquí.</p>
+            <EnlaceAlta alPresionar={() => ir(e.filas.reverso === 'lista' && e.filas.frente === 'lista' ? { tipo: 'selfie-antes' } : { tipo: 'cedula-antes', cara })}>Usar este equipo</EnlaceAlta>
+          </div>
+        </div>
+      </>
+    );
+  } else if (v.tipo === 'celular') {
+    cuerpo = (
+      <>
+        <TituloAlta apoyo="Apunta la cámara a este código. No tienes que instalar nada.">Sigue en tu celular</TituloAlta>
+        <div className="rw-qr">
+          <QrMarcador etiqueta="Código QR para seguir en el celular" />
+          <div>
+            <h2>{venceQr > 0 ? `El código vence en ${minutosSegundos(venceQr)}` : 'El código venció'}</h2>
+            <p>Es de un solo uso y solo abre tu verificación.</p>
+            <p className="rw-qr__espera" role="status">
+              <Icono nombre="reloj" tamano={20} />
+              {enCelularEnsayo ? 'Esperando tu celular. En ensayo simulamos que terminas allá.' : 'Esperando tu celular…'}
+            </p>
+            {venceQr > 0 ? null : (
+              <div>
+                <EnlaceAlta alPresionar={() => reiniciarQr(600)}>Pedir otro código</EnlaceAlta>
+              </div>
+            )}
+            <EnlaceAlta alPresionar={() => ir(e.filas.reverso === 'lista' && e.filas.frente === 'lista' ? { tipo: 'selfie-antes' } : { tipo: 'cedula-antes', cara })}>Usar este equipo</EnlaceAlta>
+          </div>
         </div>
       </>
     );
   } else if (v.tipo === 'autorizacion') {
-    claseZona = 'w4-paso-abierto w4-paso-abierto--pie';
-    zona = (
+    cuerpo = (
       <>
-        {cabeza}
-        <div className="w4-paso-abierto__desliza">
-          <h4 className="cl-h2">Tu cara, solo para verificarte</h4>
-          <p className="cl-cuerpo">Vamos a comparar tu selfie con la foto de tu cédula para confirmar que eres tú. Tu imagen facial es un dato sensible, por eso te pedimos permiso aparte.</p>
-          <Consejos
-            items={[
-              { icono: 'verificado', texto: 'Para qué: verificar tu identidad y evitar que alguien rife con tu nombre.' },
-              { icono: 'usuarios', texto: 'Quién: Clover y su proveedor de verificación, que no puede usarla para nada más.' },
-              {
-                icono: 'reloj',
-                texto: (
-                  <>
-                    Cuánto tiempo: borramos las imágenes a los <span className="w4-n">90</span> días; guardamos solo el resultado.
-                  </>
-                ),
-              },
-              { icono: 'candado', texto: 'Tus derechos: consultar, corregir o retirar este permiso en Perfil, Privacidad.' },
-            ]}
-          />
-          <p className="w4-pie cl-texto-2">No es obligatorio autorizarlo. Si no lo haces, te verificamos por videollamada.</p>
-          <label className="cl-casilla w4-consentimiento">
-            <input type="checkbox" checked={e.autoriza} onChange={(ev) => setE((s) => ({ ...s, autoriza: ev.target.checked }))} aria-describedby="r3-autoriza-pie" />
-            <span className="cl-casilla__texto">Autorizo a Clover a tratar mi imagen facial para verificar mi identidad.</span>
-          </label>
-          <a className="w4-enlace" href="#autorizacion-completa" style={{ alignSelf: 'flex-start' }}>
-            Lee la autorización completa
-          </a>
+        <TituloAlta apoyo="La foto de tu cara es un dato sensible. Por eso te pedimos permiso aparte.">Tu cara, solo para verificarte</TituloAlta>
+        <ul className="rw-lista-corta">
+          {(
+            [
+              ['perfil', 'Para qué', 'Comparar tu selfie con la foto de tu cédula y evitar que alguien rife con tu nombre.'],
+              ['poliza', 'Quién la ve', 'Clover y su proveedor de verificación, que no puede usarla para nada más.'],
+              ['reloj', 'Cuánto tiempo', '90 días. Después la borramos y guardamos solo el resultado.'],
+              ['documento', 'Tus derechos', 'Puedes consultarla, corregirla o pedir que la borremos.'],
+            ] as const
+          ).map(([icono, t, x]) => (
+            <li key={t}>
+              <Icono nombre={icono} tamano={20} />
+              <span>
+                {t}
+                <small>{x}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="rw-al-fuerte">No es obligatorio. Si no lo autorizas, te verificamos por videollamada.</p>
+        <div className="rw-al-casillas">
+          <Casilla
+            marcada={e.autoriza}
+            alCambiar={(x) => {
+              setE((s) => ({ ...s, autoriza: x }));
+              setFaltaMarcar(false);
+            }}
+            {...(faltaMarcar ? { error: 'Marca la casilla para autorizar.' } : {})}
+          >
+            Autorizo a Clover a tratar mi imagen facial para verificar mi identidad.
+          </Casilla>
+          <EnlaceAlta alPresionar={() => setLegal('biometria')}>Lee la autorización completa</EnlaceAlta>
         </div>
-        <div className="w4-paso-abierto__acciones">
-          {!e.autoriza ? (
-            <p className="w4-pie cl-texto-2" id="r3-autoriza-pie">
-              Marca la casilla para autorizar.
-            </p>
-          ) : null}
-          <div className="w4-fila-btn">
-            <button className="cl-btn cl-btn--secundario" type="button" onClick={() => setVideollamada(true)}>
-              Prefiero no autorizarlo
-            </button>
-            <button className="cl-btn" type="button" disabled={!e.autoriza} onClick={() => marcarLista('autorizacion')}>
-              Autorizar y seguir
-            </button>
-          </div>
-        </div>
+        <AccionesAlta>
+          <Boton
+            variante="compra"
+            onClick={() => {
+              if (!e.autoriza) setFaltaMarcar(true);
+              else ir({ tipo: e.filas.selfie === 'lista' ? 'resumen' : 'selfie-antes' }, { filas: { ...e.filas, autorizacion: 'lista' } });
+            }}
+          >
+            Autorizar y seguir
+          </Boton>
+          <Boton variante="secundario" onClick={pedirVideollamada}>
+            Prefiero no autorizarlo
+          </Boton>
+        </AccionesAlta>
       </>
     );
   } else if (v.tipo === 'selfie-antes') {
-    zona = (
+    cuerpo = (
       <>
-        {cabeza}
-        <h4 className="cl-h3">Ahora, una selfie en vivo</h4>
+        <div className="rw-dibujo">
+          <Silueta />
+        </div>
+        <TituloAlta>Ahora, una selfie en vivo</TituloAlta>
         <Consejos
           items={[
-            { icono: 'prueba-vida', texto: 'Quítate gafas oscuras, gorra y tapabocas.' },
-            { icono: 'imagen', texto: 'Busca luz de frente, no detrás de ti.' },
-            { icono: 'reloj', texto: 'Te pediremos mover la cabeza despacio.' },
+            ['rayo', 'Pon la luz de frente'],
+            ['ojo-tachado', 'Sin gafas, gorra ni tapabocas'],
+            ['perfil', 'Que no salga nadie más en la imagen'],
           ]}
         />
-        <div className="w4-fila-btn">
-          <button className="cl-btn" type="button" onClick={pedirCamara}>
+        <p className="rw-al-pie">Te pediremos mover la cabeza despacio.</p>
+        <AccionesAlta>
+          <Boton variante="compra" onClick={() => pedirCamara('selfie')}>
             Empezar
-          </button>
-          <button className="cl-btn cl-btn--secundario" type="button" onClick={() => ir({ tipo: 'celular' })}>
-            <Icono nombre="qr" tamano={20} />
-            Continúa en tu celular
-          </button>
-        </div>
+          </Boton>
+          <Boton
+            variante="secundario"
+            onClick={() => {
+              setAnterior(v);
+              reiniciarQr(600);
+              ir({ tipo: 'celular' });
+            }}
+          >
+            Seguir en mi celular
+          </Boton>
+        </AccionesAlta>
       </>
     );
-  } else if (v.tipo === 'selfie-camara') {
-    const paso = Math.min(pasoSelfie, INSTRUCCIONES.length - 1);
-    const listo = !v.simulada && pasoSelfie >= INSTRUCCIONES.length;
-    zona = (
-      <>
-        {cabeza}
-        <h4 className="cl-h3 cl-centrado" aria-live="polite">
-          {listo ? 'Listo, procesando…' : INSTRUCCIONES[paso]}
-        </h4>
-        <div className="w4-selfie" role="img" aria-label={v.simulada ? 'Vista de la cámara web con el óvalo guía, a la mitad' : 'Vista de la cámara web con el óvalo guía'}>
-          <div className="w4-selfie__ovalo r4-ovalo">
-            {v.simulada ? <span className="w4-pie">Cámara web</span> : <video ref={conectarVideo} muted playsInline />}
-          </div>
-          <Anillo progreso={Math.min(100, (v.simulada ? 2 : pasoSelfie) * 25)} />
-        </div>
-        <p className="cl-dato cl-texto-2 cl-centrado">Paso {paso + 1} de 4</p>
-      </>
-    );
-  } else if (v.tipo === 'selfie-lista') {
-    zona = (
-      <>
-        {cabeza}
-        <div className="w4-selfie r4-selfie-lista" role="img" aria-label="Selfie lista">
-          <div className="w4-selfie__ovalo r4-ovalo">
-            {fotos.selfie ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={fotos.selfie} alt="" />
-            ) : null}
-          </div>
-          <Icono nombre="check-circulo" className="w4-check r4-selfie-check" />
-        </div>
-        <h4 className="cl-h3">Listo, ya tenemos tu selfie</h4>
-        <button className="cl-btn" type="button" onClick={() => setE((s) => ({ ...s, ...siguienteAbierta(s.filas) }))}>
-          Seguir
-        </button>
-      </>
-    );
-  } else if (v.tipo === 'celular') {
-    zona = (
-      <>
-        {cabeza}
-        <h4 className="cl-h3">Continúa en tu celular</h4>
-        <p className="cl-cuerpo">Escanea este código con la cámara de tu celular. Allá terminas este paso y aquí ves el resultado.</p>
-        <div className="w4-qr">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/marca/qr-marcador.svg" alt="Código QR para seguir en el celular" width={200} height={200} />
-        </div>
-        <p className="cl-dato cl-texto-2 cl-centrado">El código vence en {minutosSegundos(venceQr)}</p>
-        <p className="w4-esperando" role="status">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="cl-giro" src="/marca/clover_simbolo_positivo_sinfondo.svg" alt="" />
-          Esperando tu celular…
-        </p>
-        {enCelularEnsayo ? <p className="w4-pie cl-texto-2 cl-centrado">Entorno de ensayo: simulamos que terminas en el celular.</p> : null}
-        <button
-          className="w4-enlace r4-boton-enlace"
-          type="button"
-          style={{ alignSelf: 'center' }}
-          onClick={() => {
-            reiniciarQr(600);
-            ir(e.anterior);
-          }}
-        >
-          Mejor sigo en este computador
-        </button>
-      </>
+  } else if (v.tipo === 'videollamada') {
+    cuerpo = (
+      <EstadoCentrado
+        icono="video"
+        titulo="Te verificamos por videollamada"
+        texto="Dura unos 10 minutos y la hace una persona de Clover. Ten a mano tu cédula original."
+        acciones={
+          <>
+            <Boton variante="compra" cargando={pidiendo} onClick={() => void enviarVideollamada()}>
+              Pedir la videollamada
+            </Boton>
+            <Boton variante="secundario" onClick={() => ir(anterior)}>
+              {e.filas.frente === 'lista' && e.filas.reverso === 'lista' ? 'Volver a la selfie' : 'Volver'}
+            </Boton>
+          </>
+        }
+      >
+        <Lista className="rw-al-tarjeta rw-al-tarjeta--centro" sinLineaFinal>
+          <ElementoLista icono="reloj" titulo={diasVideollamada === undefined ? 'Te respondemos pronto' : `Hasta ${diasVideollamada} días hábiles`} detalle="Para agendarla" />
+          <ElementoLista icono="correo" titulo="Te escribimos a tu correo" detalle={rifador.correo} />
+        </Lista>
+        {errorLlamada ? (
+          <p className="cl-campo__error" role="alert">
+            <Icono nombre="alerta" tamano={16} />
+            {errorLlamada}
+          </p>
+        ) : null}
+      </EstadoCentrado>
     );
   } else {
-    const minis: { fila: Fila; vista: ReactNode }[] = [
-      // eslint-disable-next-line @next/next/no-img-element
-      { fila: 'frente', vista: fotos.frente ? <img src={fotos.frente} alt="" /> : <span className="w4-vista__cedula w4-vista__cedula--mini"><i /><b /><b /><b /></span> },
-      // eslint-disable-next-line @next/next/no-img-element
-      { fila: 'reverso', vista: fotos.reverso ? <img src={fotos.reverso} alt="" /> : <span className="w4-vista__cedula w4-vista__cedula--mini"><b /><b /><b /></span> },
-      { fila: 'autorizacion', vista: <Icono nombre="candado" tamano={32} /> },
-      // eslint-disable-next-line @next/next/no-img-element
-      { fila: 'selfie', vista: fotos.selfie ? <img className="r4-mini-selfie" src={fotos.selfie} alt="" /> : <span className="w4-mini-ovalo" /> },
-    ];
-    zona = (
-      <ul className="w4-resumen-fotos">
-        {minis.map((m) => (
-          <li key={m.fila} className="w4-mini-res">
-            <div className="w4-mini-res__vista r4-mini-vista" aria-hidden="true">
-              {m.vista}
-            </div>
-            <p className="cl-cuerpo-fuerte">{FILAS[m.fila].titulo}</p>
-            <p className="w4-mini-res__estado">
-              <Icono nombre="check-circulo" tamano={16} className="w4-check" />
-              Lista
-            </p>
-          </li>
-        ))}
-      </ul>
+    const frase = enviando
+      ? 'No cierres esta ventana.'
+      : errorEnvio
+        ? 'Tus fotos siguen guardadas aquí.'
+        : siguiente === null
+          ? 'Revisa y envía.'
+          : conError
+            ? FILAS[siguiente].falta
+            : FILAS[siguiente].sigue;
+    cuerpo = (
+      <>
+        {juridica ? (
+          <TituloAlta apoyo={`${quien}, por ${rifador.nombre}`}>Verifica al representante legal</TituloAlta>
+        ) : (
+          <TituloAlta apoyo="Lo haces una sola vez. Tarda unos 3 minutos.">Verifica tu identidad</TituloAlta>
+        )}
+        <div className="rw-al-pila rw-al-pila--16">
+          <Bloque tono="menta" className="rw-avance" role="status">
+            <b>{enviando ? 'Enviando…' : `${listos} de 4 listos`}</b>
+            <p>{frase}</p>
+            <span className="rw-avance__barras" aria-hidden="true">
+              {ORDEN.map((f, i) => (
+                <i key={f} className={i < listos ? 'is-hecho' : undefined} />
+              ))}
+            </span>
+          </Bloque>
+          <Lista className="rw-al-tarjeta" sinLineaFinal aria-label="Pasos de la verificación">
+            {ORDEN.map((f) => {
+              const estado = e.filas[f];
+              const cerrada = f === 'selfie' && e.filas.autorizacion !== 'lista';
+              const sigue = f === siguiente;
+              return (
+                <ElementoLista
+                  key={f}
+                  className={`rw-al-fila is-${estado === 'lista' ? 'lista' : estado === 'error' ? 'alerta' : sigue ? 'sigue' : 'normal'}`}
+                  icono={estado === 'lista' ? 'check' : estado === 'error' ? 'alerta' : FILAS[f].icono}
+                  titulo={FILAS[f].titulo}
+                  detalle={estado === 'lista' ? 'Lista' : estado === 'error' ? 'Toma la foto otra vez' : cerrada ? 'Primero da la autorización' : sigue ? 'Sigue' : 'Pendiente'}
+                  alPresionar={() => abrir(f)}
+                  aria-disabled={cerrada || enviando || undefined}
+                  aria-current={sigue ? 'step' : undefined}
+                  {...(estado === 'lista' ? { final: <span className="rw-al-ver">Ver</span> } : {})}
+                />
+              );
+            })}
+          </Lista>
+          {errorEnvio ? <AvisoRed>{errorEnvio}</AvisoRed> : null}
+          <div>
+            <p className="rw-al-pie">Tus fotos viajan cifradas y solo se usan para verificarte.</p>
+            <EnlaceAlta alPresionar={() => setLegal('datos')}>Cómo cuidamos tus datos</EnlaceAlta>
+          </div>
+        </div>
+        <AccionesAlta>
+          {enviando ? (
+            <Boton variante="secundario" deshabilitado aria-busy>
+              Enviando…
+            </Boton>
+          ) : siguiente === null ? (
+            <Boton variante="compra" onClick={() => void enviar()}>
+              {errorEnvio ? 'Reintentar' : 'Enviar'}
+            </Boton>
+          ) : (
+            <Boton variante="compra" onClick={() => abrir(siguiente)}>
+              {e.filas[siguiente] === 'error' ? FILAS[siguiente].repetir : FILAS[siguiente].tomar}
+            </Boton>
+          )}
+        </AccionesAlta>
+      </>
     );
   }
 
+  const atras = () => {
+    if (v.tipo === 'resumen') setSalir(true);
+    else if (v.tipo === 'permiso' || v.tipo === 'videollamada' || v.tipo === 'celular') ir(anterior);
+    else resumen();
+  };
+
   return (
-    <>
-      <div className="w4-encabezado">
-        <h2 className="cl-h2">{juridica ? 'Verifica al representante legal' : 'Verifica tu identidad'}</h2>
-        <p className="cl-cuerpo cl-texto-2">{juridica ? `${quien}, como representante legal de ${rifador.nombre.replace(/\.$/, '')}. Lo haces una sola vez.` : 'Lo haces una sola vez. Tarda unos 3 minutos.'}</p>
-      </div>
+    <MarcoPasos
+      pasos={PASOS_ALTA}
+      actual={3}
+      ancho={lateral ? 'angosto' : 'normal'}
+      atras={{ etiqueta: 'Volver', alPresionar: atras }}
+      salida={<EnlaceSalida alPresionar={() => setSalir(true)}>Seguir después</EnlaceSalida>}
+      {...(lateral ? { lateral: <SeRevisaSolo />, etiquetaLateral: 'Cómo te verificamos' } : {})}
+      capas={
+        <>
+          <DialogoDespues abierto={salir} alCerrar={() => setSalir(false)} />
+          <DialogoDatosPersonales abierto={legal === 'datos'} alCerrar={() => setLegal(null)} />
+          <DialogoBiometria abierto={legal === 'biometria'} alCerrar={() => setLegal(null)} />
+        </>
+      }
+    >
+      {cuerpo}
+      {!lateral || v.tipo === 'resumen' || v.tipo === 'videollamada' ? null : (
+        <p className="rw-al-otra rw-solo-escritorio">
+          <EnlaceAlta alPresionar={atras}>Volver</EnlaceAlta>
+        </p>
+      )}
+      {entrada}
+    </MarcoPasos>
+  );
+}
 
-      <div className="w4-zonas r4-zonas">
-        <div className="w4-zona-izq">
-          <nav className="w4-lista-pasos" aria-label="Pasos de la verificación">
-            {ORDEN.map((f) => {
-              const estado = e.filas[f];
-              const deshabilitada = f === 'selfie' && e.filas.autorizacion !== 'lista';
-              const abierta = e.abierta === f;
-              const texto = deshabilitada ? 'Primero da la autorización' : estado === 'lista' ? 'Lista' : estado === 'error' ? 'Toma la foto otra vez' : 'Pendiente';
-              return (
-                <button
-                  key={f}
-                  type="button"
-                  className={`w4-fila-paso r4-fila-boton${abierta ? ' is-abierta' : ''}${deshabilitada ? ' is-deshabilitada' : ''}${estado === 'error' ? ' is-error' : ''}`}
-                  aria-current={abierta ? 'step' : undefined}
-                  aria-disabled={deshabilitada || undefined}
-                  onClick={() => abrir(f)}
-                >
-                  <span className="cl-icono-caja">
-                    <Icono nombre={FILAS[f].icono} tamano={20} />
-                  </span>
-                  <span>
-                    <span className="w4-fila-paso__titulo">{FILAS[f].titulo}</span>
-                    <span className="w4-fila-paso__estado">{texto}</span>
-                  </span>
-                  {estado === 'lista' ? (
-                    <Icono nombre="check-circulo" className="w4-check" etiqueta="Lista" />
-                  ) : estado === 'error' ? (
-                    <Icono nombre="error-circulo" etiqueta="Con error" />
-                  ) : (
-                    <Icono nombre="adelante" tamano={20} />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="cl-aviso" style={{ marginTop: 24 }}>
-            <Icono nombre="candado" />
-            <p>
-              Tus fotos viajan cifradas y solo se usan para verificarte.{' '}
-              <a className="w4-enlace" href="#como-cuidamos-tus-datos">
-                Cómo cuidamos tus datos
-              </a>
-            </p>
-          </div>
-
-          <div className="w4-enviar">
-            {errorEnvio ? (
-              <div className="cl-aviso" role="alert">
-                <Icono nombre="alerta" />
-                <p>No pudimos enviar. Tus fotos siguen guardadas en este navegador. Revisa tu conexión e inténtalo de nuevo.</p>
-              </div>
-            ) : null}
-            {enviando ? (
-              <p className="w4-pie cl-texto-2" role="status">
-                Enviando tus fotos… No cierres esta pantalla.
-              </p>
-            ) : !todas ? (
-              <p className="w4-pie cl-texto-2">Completa los cuatro pasos para enviar.</p>
-            ) : null}
-            <button className="cl-btn" type="button" disabled={!todas || enviando} onClick={() => void enviar()}>
-              {errorEnvio ? 'Reintentar' : 'Enviar'}
-            </button>
-          </div>
-        </div>
-
-        <section className={claseZona} aria-label={etiquetaZona}>
-          {zona}
-        </section>
-      </div>
-
-      <input id="r3-archivo" className="cl-oculto" type="file" accept="image/jpeg,image/png" onChange={archivo.alCambiar} tabIndex={-1} aria-label="Elegir la foto de la cédula" />
-
-      {videollamada ? (
-        <Dialogo etiqueta="Verifícate sin la selfie" alCerrar={() => setVideollamada(false)} className="w4-dialogo">
-          <h2 className="cl-h3">Verifícate sin la selfie</h2>
-          <p className="cl-cuerpo">Una persona del equipo de Clover revisa tu cédula contigo en una videollamada de 10 minutos. Te escribimos para agendarla.{diasVideollamada !== undefined ? ` Tarda hasta ${diasVideollamada} días hábiles.` : ''}</p>
-          <div className="w-dialogo__botones">
-            <button className="cl-btn cl-btn--secundario" type="button" onClick={() => setVideollamada(false)}>
-              Volver
-            </button>
-            <button className="cl-btn" type="button" data-foco-inicial onClick={() => router.replace('/identidad/estado?estado=videollamada')}>
-              Pedir videollamada
-            </button>
-          </div>
-        </Dialogo>
-      ) : null}
-    </>
+function DialogoDespues({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
+  const router = useRouter();
+  return (
+    <Dialogo
+      abierto={abierto}
+      alCerrar={alCerrar}
+      titulo="¿Terminas después?"
+      pie={
+        <>
+          <Boton variante="secundario" onClick={() => router.push('/inicio')}>
+            Terminar después
+          </Boton>
+          <Boton variante="compra" onClick={alCerrar}>
+            Seguir verificando
+          </Boton>
+        </>
+      }
+    >
+      <p>Puedes terminar desde Inicio cuando quieras. Sin verificar tu identidad no puedes enviar una rifa a revisión.</p>
+    </Dialogo>
   );
 }
 
 export function VerificacionIdentidad() {
   const variante = useVariante();
   const paso = useSearchParams().get('paso');
-  const rifador = useDatos((r) => r.obtenerRifador(), []);
-  const router = useRouter();
-  const [salir, setSalir] = useState(false);
-  const marca = <MarcaAlta paso={2} estados={['hecho', 'actual', 'pendiente']} />;
-  const masTarde = (
-    <button className="cl-btn cl-btn--texto" type="button" onClick={() => setSalir(true)}>
-      Más tarde
-    </button>
-  );
-
-  return (
-    <MarcoEntrada marca={marca} claseTrabajo="w4-trabajo r4-trabajo">
-      <BarraAlta titulo="Verificación" derecha={masTarde} estilo={{ paddingLeft: 64, paddingRight: 48 }} />
-      <header className="w-cabecera-movil r4-movil r4-cabecera-alta" style={{ paddingLeft: 16 }}>
-        <p className="w4-barra__titulo">Verificación</p>
-        <span style={{ marginLeft: 'auto' }}>{masTarde}</span>
-      </header>
-      <div className="w4-cuerpo w4-cuerpo--ancho r4-cuerpo-r3">
-        {rifador.estado === 'cargando' ? (
-          <Cargando />
-        ) : rifador.estado === 'error' ? (
-          <ErrorCarga reintentar={rifador.recargar} />
-        ) : (
-          <Identidad key={`${variante}-${paso ?? ''}`} rifador={rifador.datos} inicial={estadoInicial(variante, paso)} />
-        )}
-      </div>
-        {salir ? (
-        <Dialogo etiqueta="¿Terminas después?" alCerrar={() => setSalir(false)} className="w4-dialogo">
-          <h2 className="cl-h3">¿Terminas después?</h2>
-          <p className="cl-cuerpo">Guardamos lo que ya hiciste. Puedes terminar desde Inicio cuando quieras.</p>
-          <div className="w-dialogo__botones">
-            <button className="cl-btn cl-btn--secundario" type="button" onClick={() => router.push('/inicio')}>
-              Terminar después
-            </button>
-            <button className="cl-btn" type="button" data-foco-inicial onClick={() => setSalir(false)}>
-              Seguir verificando
-            </button>
-          </div>
-        </Dialogo>
-      ) : null}
-    </MarcoEntrada>
-  );
+  const pedido = useDatos((r) => r.obtenerRifador(), []);
+  if (pedido.estado !== 'listo') {
+    return (
+      <MarcoPasos pasos={PASOS_ALTA} actual={3} ancho="angosto" salida={<EnlaceSalida href="/inicio">Seguir después</EnlaceSalida>}>
+        {pedido.estado === 'cargando' ? <CargandoAlta /> : <EstadoErrorCarga alReintentar={pedido.recargar} />}
+      </MarcoPasos>
+    );
+  }
+  const rifador: Rifador = variante === 'natural' ? { ...pedido.datos, tipoPersona: 'natural' } : pedido.datos;
+  return <Identidad key={`${variante}-${paso ?? ''}`} rifador={rifador} inicial={estadoInicial(variante, paso)} variante={variante} />;
 }

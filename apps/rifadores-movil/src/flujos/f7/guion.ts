@@ -4,7 +4,7 @@
  * existe en el repositorio (registro de respuestas, novedades del canal, guion del asistente,
  * cifras de los videos) vive aquí y se anota en el informe del flujo.
  */
-import type { AvisoOcultado, EstadoVideo } from "@clover/datos-rifadores";
+import { formatearCantidad, formatearFecha, type AvisoOcultado, type EstadoVideo, type Rifa } from "@clover/datos-rifadores";
 
 // ---------------------------------------------------------------- Perfil (R19)
 
@@ -47,7 +47,7 @@ export const REVISION_PREVIA: FilaChequeo[] = [
     id: "promesas",
     texto: "Sin promesas",
     cumple: false,
-    observacion: "En el segundo 00:21 dices “seguro te la llevas”. Es una promesa de ganar. Graba de nuevo ese tramo o córtalo.",
+    observacion: "En el segundo 00:21 dices «seguro te la llevas». Es una promesa de ganar. Graba de nuevo ese tramo o córtalo.",
     accion: "ver-segundo",
   },
   { id: "efectivo", texto: "Sin dinero en efectivo ni lujo ostentoso", cumple: true },
@@ -68,6 +68,9 @@ export interface VideoF7 {
   boletos?: number;
   motivo?: string;
   texto: string;
+  /** Solo los del servidor. */
+  rifaId?: string;
+  conPortada?: boolean;
 }
 
 /** Los cinco videos de R21 (el paquete trae otros títulos y cifras). */
@@ -166,28 +169,36 @@ export const CHAT_LAURA: MensajeGuion[] = [
   { id: "g6", autor: "comprador", texto: "Alguien me mandó este enlace para pagar más barato: •••• ¿Es de ustedes?", hora: "09:34", avisos: ["enlace-pago"] },
 ];
 
-export const SUGERENCIAS_CHAT = [
+/** Qué puede decir el rifador de las garantías: depende de si su rifa ya tiene autorización. */
+export const fraseGarantias = (rifa: Rifa): string =>
+  rifa.autorizacion
+    ? `La rifa está autorizada con la ${rifa.autorizacion}.`
+    : "Esta rifa no tiene todavía autorización de operador. Clover verificó nuestra identidad y revisó el premio.";
+
+/** Respuestas que propone el asistente: solo llenan la caja de escribir. */
+export const sugerenciasChat = (rifa: Rifa): string[] => [
   "No es nuestro. Los boletos solo se pagan dentro de Clover, en la ficha de la rifa.",
   "Si alguien te escribe por fuera de Clover para cobrarte, repórtalo desde el menú del chat.",
-  "Puedes ver la autorización y la póliza en la ficha de la rifa.",
+  rifa.autorizacion ? "Puedes ver la autorización y la factura en la ficha de la rifa." : "Puedes ver qué verificó Clover y la factura en la ficha de la rifa.",
 ];
 
-export const AVISO_PRIVADO =
-  "Esta conversación es privada. Los teléfonos y los enlaces de pago se ocultan solos. Puedes reportar o bloquear desde el menú.";
+export const AVISO_PRIVADO = "Esta conversación es privada. Los teléfonos y los enlaces de pago se ocultan solos.";
+export const AVISO_GRUPO = "Las ventas y los pagos van siempre por la rifa, nunca por el grupo.";
 
-/** Aviso que ve el rifador antes de enviar (R23, variante 4). */
-export const AVISO_ANTES_DE_ENVIAR: Record<AvisoOcultado, string> = {
-  telefono: "Tu mensaje tiene un número de teléfono. Si lo envías, lo ocultamos. En Clover los datos de contacto no se comparten por chat.",
-  "enlace-pago": "Tu mensaje tiene un enlace de pago. Si lo envías, lo ocultamos. Los boletos solo se pagan dentro de Clover.",
+/** Antes de enviar un teléfono o un enlace: se corrige, o se envía sabiendo que sale oculto. */
+export const ANTES_DE_ENVIAR: Record<AvisoOcultado, { titulo: string; texto: (alias: string) => string }> = {
+  telefono: { titulo: "Tu mensaje lleva un teléfono", texto: (alias) => `Lo vamos a ocultar. ${alias} puede escribirte aquí cuando quiera.` },
+  "enlace-pago": { titulo: "Tu mensaje lleva un enlace de pago", texto: () => "Lo vamos a ocultar. Los boletos solo se pagan dentro de Clover." },
 };
 
 export const MOTIVOS_REPORTE = [
-  "Pide o envía pagos por fuera de Clover",
-  "Comparte datos de contacto",
-  "Lenguaje ofensivo o acoso",
+  "Me pide pagar o cobrar por fuera",
+  "Me ofende o me amenaza",
   "Se hace pasar por otra persona",
-  "Otro motivo",
+  "Es menor de edad",
+  "Otra cosa",
 ];
+export const CODIGO_REPORTE = "RP-00418";
 
 // ---------------------------------------------------------------- Canal (R24)
 
@@ -199,34 +210,43 @@ export interface Novedad {
   foto?: string;
 }
 
-export const NOVEDADES: Novedad[] = [
+const SORTEO = "15/01/2027 a las 23:00 con la Lotería de Medellín";
+
+/** Lo publicado en el canal, de lo más nuevo a lo más viejo. */
+export const novedadesDe = (rifa: Rifa): Novedad[] => [
   {
-    id: "n1",
-    fecha: "21/11/2026 · 09:00",
-    texto: "Empezamos la venta. La rifa está autorizada con la Res. 0000 de 2026. El sorteo es el 15/01/2027 a las 23:00 con la Lotería de Medellín.",
-    vistas: 214,
+    id: "n3",
+    fecha: "28/11/2026 · 11:05",
+    texto: "Van 602 boletos vendidos de 1.000. Gracias por participar. Gana el boleto cuyas 3 últimas cifras coincidan con las del premio mayor.",
+    vistas: 389,
   },
   {
     id: "n2",
     fecha: "25/11/2026 · 16:20",
-    texto: "Llegó la moto a nuestra sede en Cali. Está nueva, en su caja. La factura y la póliza están en la ficha de la rifa.",
+    texto: "Llegó la moto a nuestra sede en Cali. Está nueva, en su caja. La factura está en la ficha de la rifa.",
     vistas: 356,
     foto: "Foto de la moto en su caja, en la sede de Cali",
   },
   {
-    id: "n3",
-    fecha: "28/11/2026 · 11:05",
-    texto: "Van 602 boletos vendidos de 1.000. Gracias por participar. El ganador es el boleto cuyas últimas tres cifras coinciden con las del premio mayor de la Lotería de Medellín del 15/01/2027.",
-    vistas: 389,
+    id: "n1",
+    fecha: "21/11/2026 · 09:00",
+    texto: `Empezamos la venta. ${fraseGarantias(rifa)} El sorteo es el ${SORTEO}.`,
+    vistas: 214,
   },
 ];
 
-export const IDEAS_CANAL = [
-  { titulo: "Contar cuántos boletos quedan", texto: "Van 640 boletos vendidos de 1.000. Quedan 360. El sorteo es el 15/01/2027 a las 23:00 con la Lotería de Medellín." },
-  { titulo: "Recordar la fecha del sorteo", texto: "Recuerden: el sorteo es el 15/01/2027 a las 23:00 con la Lotería de Medellín." },
+/** Ideas del asistente para una novedad, con las cifras de hoy. */
+export const ideasCanal = (rifa: Rifa): { titulo: string; detalle: string; texto: string }[] => [
   {
-    titulo: "Explicar cómo se elige al ganador",
-    texto: "El ganador es el boleto cuyas últimas tres cifras coinciden con las del premio mayor de la Lotería de Medellín del 15/01/2027.",
+    titulo: "Cuántos boletos quedan",
+    detalle: `Van ${formatearCantidad(rifa.vendidos)} vendidos de ${formatearCantidad(rifa.boletos)}. Quedan ${formatearCantidad(rifa.boletos - rifa.vendidos)}.`,
+    texto: `Van ${formatearCantidad(rifa.vendidos)} boletos vendidos de ${formatearCantidad(rifa.boletos)}. Quedan ${formatearCantidad(rifa.boletos - rifa.vendidos)}. El sorteo es el ${SORTEO}.`,
+  },
+  { titulo: "Recordar la fecha", detalle: "El sorteo es el 15/01/2027 a las 23:00.", texto: `El sorteo es el ${SORTEO}.${rifa.cierreVentas ? ` Las ventas cierran el ${formatearFecha(rifa.cierreVentas)} a las 23:00.` : ""}` },
+  {
+    titulo: "Cómo se elige al ganador",
+    detalle: "Cuentan las 3 últimas cifras del premio mayor.",
+    texto: "Gana el boleto cuyas 3 últimas cifras coincidan con las del premio mayor de la Lotería de Medellín del 15/01/2027.",
   },
 ];
 export const COMPRADORES_CANAL = 412;
@@ -234,29 +254,6 @@ export const MAX_NOVEDAD = 500;
 
 // ---------------------------------------------------------------- Grupos (R25)
 
-export interface GrupoF7 {
-  id: string;
-  nombre: string;
-  rol: "Creado por ti" | "Administras";
-  miembros: number;
-  vista: string;
-  fecha: string;
-  sinLeer: number;
-}
-
-/** Los dos grupos de R25 (el paquete trae «Compradores MT-03» con 96 miembros). */
-export const GRUPOS_F7: GrupoF7[] = [
-  { id: "GR-1", nombre: "Moteros del Valle", rol: "Creado por ti", miembros: 248, vista: "andres.m: ¿Para cuándo la próxima rifa?", fecha: "29/11/2026", sinLeer: 5 },
-  {
-    id: "GR-2",
-    nombre: "Clientes Motos del Valle Cali",
-    rol: "Administras",
-    miembros: 1120,
-    vista: "Tú: Recuerden que el sorteo es el 15/01/2027.",
-    fecha: "27/11/2026",
-    sinLeer: 0,
-  },
-];
 export const MAX_GRUPOS = 5;
 
 // ---------------------------------------------------------------- Preguntas (R26)
@@ -305,22 +302,55 @@ export const PREGUNTAS_F7: PreguntaF7[] = [
     cuando: "28/11/2026",
     texto: "¿Qué pasa si no se venden todos los boletos?",
     sugerencia:
-      "La rifa se sortea igual el 15/01/2027 con la Lotería de Medellín, se vendan o no todos los boletos. Solo participan los boletos vendidos. Si el número ganador no se vendió, el premio se sortea de nuevo entre los boletos vendidos con el siguiente sorteo de la Lotería de Medellín.",
+      "El sorteo es el 15/01/2027, se vendan o no todos los boletos. Solo participan los vendidos. Si el número cae en uno sin vender, proponemos una nueva fecha y Clover la aprueba.",
   },
 ];
 export const RESPONDIDAS_TOTAL = 23;
 
+/** Las más recientes de las respondidas: otras preguntas, no las que siguen pendientes. */
+export const RESPONDIDAS_F7: PreguntaF7[] = [
+  {
+    id: "r1",
+    repoId: "PR-11",
+    alias: "caro.vel",
+    cuando: "27/11/2026",
+    texto: "¿Puedo recoger la moto en otra ciudad?",
+    sugerencia: "",
+    respuesta: "La entregamos en nuestra sede de Cali. Acordamos contigo el día y la hora.",
+  },
+  {
+    id: "r2",
+    repoId: "PR-12",
+    alias: "motero.cali",
+    cuando: "26/11/2026",
+    texto: "¿Con qué lotería juega?",
+    sugerencia: "",
+    respuesta: "Con la Lotería de Medellín, el 15/01/2027 a las 23:00. Gana el boleto que coincida con las tres últimas cifras del premio mayor.",
+  },
+  {
+    id: "r3",
+    repoId: "PR-13",
+    alias: "sandra.mz",
+    cuando: "25/11/2026",
+    texto: "¿La moto es nueva?",
+    sugerencia: "",
+    respuesta: "Sí, es modelo 2027 y tiene 0 kilómetros. La factura está a nombre de Motos del Valle S.A.S.",
+  },
+];
+
 // ---------------------------------------------------------------- Asistente (R27)
 
-export const PRESENTACION_ASISTENTE =
-  "Hola. Soy el Asistente de Clover, una inteligencia artificial. Te ayudo a crear tu rifa y tus videos. Puedo equivocarme: revisa lo que te sugiero. No cambio nada sin que lo confirmes.";
 export const PIE_ASISTENTE = "El asistente es una inteligencia artificial y puede equivocarse. No cambia nada sin tu confirmación.";
 export const DESCRIPCION_ANTES = "Moto MT03 nueva modelo 2027.";
+/** El asistente usa solo lo que ya está escrito en la rifa. */
 export const DESCRIPCION_SUGERIDA =
   "Moto Yamaha MT-03 2027, nueva, 0 kilómetros. Se entrega matriculada a nombre de quien gane, con SOAT por un año y garantía de fábrica. Factura a nombre de Motos del Valle S.A.S. Valor del premio: $ 32.000.000. Entrega en nuestra sede de Cali.";
+export const OTRA_DESCRIPCION =
+  "Yamaha MT-03 2027 nueva, 0 kilómetros, con factura a nombre de Motos del Valle S.A.S. Se entrega matriculada y con SOAT en nuestra sede de Cali. Valor: $ 32.000.000.";
 
+export const ARCHIVO_FACTURA = "factura-mt03.pdf";
 export const FACTURA_LEIDA: { etiqueta: string; valor: string; estado: string; revisar?: boolean; mono?: boolean }[] = [
-  { etiqueta: "Vendedor", valor: "Distribuidora de motos (marcador)", estado: "Leído" },
+  { etiqueta: "Vendedor", valor: "Distribuidora de motos", estado: "Leído" },
   { etiqueta: "A nombre de", valor: "Motos del Valle S.A.S. · NIT 900.000.000-0", estado: "Coincide con tu cuenta" },
   { etiqueta: "Producto", valor: "Yamaha MT-03 2027", estado: "Coincide con tu rifa" },
   { etiqueta: "Estado", valor: "Nueva, 0 kilómetros", estado: "Cumple la regla" },
@@ -330,24 +360,23 @@ export const FACTURA_LEIDA: { etiqueta: string; valor: string; estado: string; r
   { etiqueta: "Número de motor", valor: "000000?00", estado: "Revisar", revisar: true, mono: true },
 ];
 
-export const PENDIENTES_RIFA: { texto: string; listo: boolean; paso?: string }[] = [
-  { texto: "Premio, fotos y video", listo: true },
-  { texto: "Números y precio: 1.000 boletos a $ 80.000", listo: true },
-  { texto: "Sorteo: 15/01/2027 · 23:00 · Lotería de Medellín", listo: true },
-  { texto: "Factura", listo: true },
-  { texto: "Serial y número de motor", listo: false, paso: "/crear-rifa/evidencias" },
-  { texto: "Prueba de propiedad (tarjeta de propiedad o certificado)", listo: false, paso: "/crear-rifa/evidencias" },
-  { texto: "Póliza por $ 32.000.000: cotízala o sube la tuya", listo: false, paso: "/crear-rifa/poliza" },
+export const PENDIENTES_RIFA: { texto: string; listo: boolean; detalle?: string; paso?: "/crear-rifa/evidencias" }[] = [
+  { texto: "Fotos y descripción", listo: true },
+  { texto: "Números y precio", listo: true },
+  { texto: "Fecha del sorteo", listo: true },
+  { texto: "Factura del premio", listo: true },
+  { texto: "Serial y número de motor", listo: false, detalle: "Paso 4 · Evidencias", paso: "/crear-rifa/evidencias" },
+  { texto: "Prueba de propiedad", listo: false, detalle: "Paso 4 · Evidencias", paso: "/crear-rifa/evidencias" },
 ];
 
-export const GUION_VIDEO: { tiempo: string; imagen: string; dices: string }[] = [
-  { tiempo: "00:00–00:05", imagen: "La moto completa, de frente.", dices: "Esta es la Yamaha MT-03 2027 que rifamos en Clover." },
-  { tiempo: "00:05–00:15", imagen: "Detalles: tablero, llantas, factura en la mano.", dices: "Es nueva, 0 kilómetros, y se entrega matriculada y con SOAT." },
-  { tiempo: "00:15–00:25", imagen: "Tú a cuadro, junto a la moto.", dices: "Son 1.000 boletos a $ 80.000. El sorteo es el 15/01/2027 con la Lotería de Medellín." },
+export const guionVideo = (rifa: Rifa): { tiempo: string; imagen: string; dices: string }[] => [
+  { tiempo: "0 a 5 s", imagen: "La moto completa, de frente", dices: "Esta es la Yamaha MT-03 2027 que rifamos en Clover." },
+  { tiempo: "5 a 15 s", imagen: "Tablero, llantas y la factura", dices: "Es nueva, 0 kilómetros, y se entrega matriculada y con SOAT." },
+  { tiempo: "15 a 25 s", imagen: "Tú, junto a la moto", dices: "Son 1.000 boletos de $ 80.000. El sorteo es el 15/01/2027 con la Lotería de Medellín." },
   {
-    tiempo: "00:25–00:30",
-    imagen: "La moto de lado.",
-    dices: "La autorización y la póliza están en la ficha. Solo para mayores de 18. Juega con responsabilidad.",
+    tiempo: "25 a 30 s",
+    imagen: "La moto de lado",
+    dices: `${rifa.autorizacion ? "La autorización está en la ficha." : "Clover verificó al rifador y el premio."} Solo para mayores de 18. Juega con responsabilidad.`,
   },
 ];
 
@@ -372,13 +401,13 @@ export const TEMAS_F7: { id: TemaF7; titulo: string; ejemplo: string }[] = [
     titulo: "Cómo se elige al ganador",
     ejemplo: "Gana el boleto cuyas últimas tres cifras coinciden con las del premio mayor de la Lotería de Medellín del 15/01/2027.",
   },
-  { id: "autorizacion", titulo: "Autorización y póliza", ejemplo: "La rifa está autorizada con la Res. 0000 de 2026 y tiene la Póliza N.º 000000 por $ 32.000.000." },
+  { id: "autorizacion", titulo: "Autorización y garantías", ejemplo: "No tiene todavía autorización de operador. Clover verificó al rifador, revisó el premio y respalda la entrega." },
   { id: "entrega", titulo: "Entrega del premio", ejemplo: "Se entrega en nuestra sede de Cali, matriculada y con SOAT. Coordinamos la fecha con quien gane." },
 ];
 
 export const NUNCA_CONTESTA = [
   "Pagos por fuera de Clover",
-  "Promesas de ganar o “trucos” para ganar",
+  "Promesas de ganar o «trucos» para ganar",
   "Datos personales tuyos o de otros compradores",
   "Quejas, reclamos y devoluciones",
 ];

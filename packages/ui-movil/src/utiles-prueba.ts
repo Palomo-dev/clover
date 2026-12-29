@@ -10,11 +10,14 @@ interface ConEstilo {
 export const estilo = (el: ConEstilo): TextStyle & Record<string, unknown> =>
   (StyleSheet.flatten(el.props.style as TextStyle) ?? {}) as TextStyle & Record<string, unknown>;
 
-/** ¿El elemento usa Geist Mono? */
-export const esMono = (el: ConEstilo): boolean => String(estilo(el).fontFamily ?? "").includes(familiaMovil.monoMedio);
+/** ¿El elemento usa la familia de marca (cifras y titulares)? */
+export const esMono = (el: ConEstilo): boolean =>
+  [familiaMovil.marcaSeminegrita, familiaMovil.marcaNegrita, familiaMovil.marcaExtra].some((f) =>
+    String(estilo(el).fontFamily ?? "").includes(f),
+  );
 
 const BLANCOS = new Set(["#FFFFFF", "#FFF", "WHITE"]);
 /** Regla de marca: nunca texto blanco sobre Verde Trébol. */
 export const esBlancoSobreVerde = (texto: ConEstilo, fondo: ConEstilo): boolean =>
   BLANCOS.has(String(estilo(texto).color ?? "").toUpperCase()) &&
-  String(estilo(fondo).backgroundColor ?? "").toUpperCase() === color.verdeTrebol.toUpperCase();
+  String(estilo(fondo).backgroundColor ?? "").toUpperCase() === color.protagonista.toUpperCase();

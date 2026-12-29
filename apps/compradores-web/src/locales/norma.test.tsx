@@ -87,9 +87,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('A-09 · Huella del boleto en C15', () => {
-  const verificar = async (repo: RepositorioCompradores) => {
+  const verificar = async (repo: RepositorioCompradores, titulo = 'Es real') => {
     render(<Verificador repo={repo} codigoInicial="CLV-0427-7KQ2" />);
-    await screen.findByRole('heading', { name: 'Boleto válido' }, { timeout: 5000 });
+    await screen.findByRole('heading', { name: titulo }, { timeout: 5000 });
   };
   const conHuella = (extra: Partial<Extract<VerificacionBoleto, { valido: true }>>) => {
     const base = crearRepositorioEjemplo({ latenciaMs: 0 });
@@ -120,7 +120,7 @@ describe('A-09 · Huella del boleto en C15', () => {
   });
 
   it('la huella no coincide: aviso sobrio, sin decir que no se alteró', async () => {
-    await verificar(conHuella({ hash: HASH, hashCoincide: false }));
+    await verificar(conHuella({ hash: HASH, hashCoincide: false }), 'La prueba no coincide');
     expect(screen.getByText(TEXTO_HUELLA_NO_COINCIDE)).toBeTruthy();
     expect(screen.queryByText(TEXTO_HUELLA_COINCIDE)).toBeNull();
   });
@@ -157,7 +157,7 @@ describe('A-10 · Estados de los números con el vocabulario de la norma', () =>
     expect(screen.getByRole('gridcell', { name: '0427, ya es tuyo' })).toBeTruthy();
     expect(screen.getByRole('gridcell', { name: '0002, vendido' })).toBeTruthy();
     const leyenda = within(screen.getByRole('list', { name: 'Leyenda' }));
-    for (const t of ['Disponible', 'Reservado', 'Vendido', 'Tuyo', 'No vendido', 'Ganador']) expect(leyenda.getByText(t)).toBeTruthy();
+    for (const t of ['Libre', 'Elegido', 'Reservado', 'Vendido', 'Tuyo', 'No vendido', 'Ganador']) expect(leyenda.getByText(t)).toBeTruthy();
   });
 
   it('C4 después del cierre: los números sin vender dicen «No vendido» y la leyenda lo suma', async () => {
@@ -187,7 +187,9 @@ describe('A-14 · Ventas en pausa', () => {
     expect(await screen.findByText('Las ventas están en pausa')).toBeTruthy();
     expect(screen.getByText(MOTIVO)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('gridcell', { name: /disponible$/ })[0]!);
-    for (const b of screen.getAllByRole('button', { name: 'Reservar' })) {
+    const reservar = screen.getAllByRole('button', { name: 'Reservar 1' });
+    expect(reservar.length).toBeGreaterThan(0);
+    for (const b of reservar) {
       expect(b).toHaveProperty('disabled', true);
       expect(b.getAttribute('aria-describedby')).toBe('c4-pausa');
     }
@@ -222,9 +224,12 @@ describe('A-14 · Ventas en pausa', () => {
     render(<PaginaPago />);
     const aviso = await screen.findByText('Las ventas están en pausa', undefined, { timeout: 5000 });
     expect(aviso.closest('#c6-pausa')?.textContent).toContain('Tu reserva no se cobró.');
-    const pagar = screen.getByRole('button', { name: /^Pagar/ });
-    expect(pagar.getAttribute('aria-disabled')).toBe('true');
-    expect(pagar.getAttribute('aria-describedby')).toBe('c6-pausa');
+    // El de la columna y el de la barra de abajo (celular).
+    const botones = screen.getAllByRole('button', { name: /^Pagar/ });
+    for (const pagar of botones) {
+      expect(pagar.getAttribute('aria-disabled') === 'true' || (pagar as HTMLButtonElement).disabled).toBe(true);
+    }
+    expect(botones.some((b) => b.getAttribute('aria-describedby') === 'c6-pausa')).toBe(true);
   });
 });
 
@@ -234,7 +239,7 @@ describe('A-01 a A-03 · Plazos tomados de los parámetros', () => {
     h.params = { rifa: MOTO };
     h.ruta = `/rifas/${MOTO}/numeros`;
     render(<PaginaNumeros />);
-    await waitFor(() => expect(screen.getAllByText(/los guardamos 15 minutos mientras pagas/).length).toBeGreaterThan(0), { timeout: 5000 });
+    await waitFor(() => expect(screen.getAllByText(/guardamos tus números 15 minutos mientras pagas/).length).toBeGreaterThan(0), { timeout: 5000 });
     expect(screen.queryByText(/10 minutos/)).toBeNull();
   });
 
@@ -243,22 +248,45 @@ describe('A-01 a A-03 · Plazos tomados de los parámetros', () => {
     h.params = { reserva: 'nueva' };
     h.busqueda = `motivo=vencida&rifa=${MOTO}&numeros=0500`;
     render(<PaginaFallido />);
-    expect(await screen.findByText(/Pasaron los 15 minutos y no recibimos el pago/, undefined, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText(/Pasaron los 15 minutos sin recibir el pago/, undefined, { timeout: 5000 })).toBeTruthy();
     expect(await screen.findByText('Disponible')).toBeTruthy();
   });
 
   it('C3: los derechos y el premio mínimo salen de los parámetros; sin ellos, sin cifra', async () => {
     const repo = crearRepositorioEjemplo({ latenciaMs: 0 });
-    const { rifa, rifador } = await repo.rifa(MOTO);
+    // Con las cinco garantías: en una «Verificada por Clover» no se afirma que haya derechos pagados.
+    const { rifa, rifador } = await repo.rifa('carro-electrico-2027');
     const p = { ...parametrosNorma(), derechosExplotacionPb: 1500 };
     p.textos = { ...p.textos, derechosExplotacion: '15 %' };
     const derechos = fichaGarantia('derechos', rifa, rifador, p);
-    expect(derechos.descripcion).toContain('el 15 % del total de boletos emitidos');
+    expect(derechos.descripcion).toContain('el 15 % del total de boletos');
     expect(derechos.filas.find((f) => f.rotulo === 'Base')?.valor).toMatch(/^15 % de \$/);
-    expect(fichaGarantia('premio', rifa, rifador, parametrosNorma()).descripcion).toContain('el mínimo exigido es el 40 %');
+    expect(fichaGarantia('premio', rifa, rifador, parametrosNorma()).descripcion).toContain('el mínimo exigido es el 30 %');
     const sin = fichaGarantia('derechos', rifa, rifador, null);
     expect(sin.descripcion).not.toMatch(/\d+ %/);
     expect(sin.filas.some((f) => f.rotulo === 'Base')).toBe(false);
+    const moto = await repo.rifa(MOTO);
+    expect(fichaGarantia('derechos', moto.rifa, moto.rifador, p).descripcion).toBe('Todavía no. Se pagan al autorizar la rifa.');
+  });
+});
+
+describe('C14 · Mostrar mis premios en mi perfil', () => {
+  it('empieza como está en Privacidad y guarda el cambio', async () => {
+    const base = crearRepositorioEjemplo({ latenciaMs: 0 });
+    const guardarPrivacidad = vi.fn(base.guardarPrivacidad.bind(base));
+    h.repo = con(base, { guardarPrivacidad });
+    h.comprador = LAURA;
+    h.params = { boleto: 'b-0058' };
+    h.busqueda = 'reclamo=completo';
+    h.ruta = '/boletos/b-0058/premio/entrega';
+    render(<PaginaEntrega />);
+    const opcion = await screen.findByRole('switch', { name: 'Mostrar mis premios en mi perfil' }, { timeout: 5000 });
+    expect(opcion.getAttribute('aria-checked') ?? String((opcion as HTMLInputElement).checked)).toBe('true');
+    await act(async () => {
+      fireEvent.click(opcion);
+    });
+    await waitFor(() => expect(guardarPrivacidad).toHaveBeenCalledTimes(1));
+    expect(guardarPrivacidad.mock.calls[0]![0]).toMatchObject({ mostrarPremios: false });
   });
 });
 
@@ -272,12 +300,14 @@ describe('C14 · Declaración jurada', () => {
     h.busqueda = 'reclamo=declaracion';
     h.ruta = '/boletos/b-0058/premio/entrega';
     render(<PaginaEntrega />);
-    const zona = (await screen.findByText('Subir la declaración firmada', undefined, { timeout: 5000 })).closest('label')!;
+    fireEvent.click(await screen.findByRole('button', { name: 'Subir' }, { timeout: 5000 }));
+    const zona = (await screen.findByText('Arrastra aquí el archivo')).closest('label')!;
     const entrada = document.getElementById(zona.htmlFor) as HTMLInputElement;
     const archivo = new File(['%PDF-1.4'], 'declaracion.pdf', { type: 'application/pdf' });
     await act(async () => {
       fireEvent.change(entrada, { target: { files: [archivo] } });
     });
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Sube la declaración' })).getByRole('button', { name: 'Subir' }));
     await waitFor(() => expect(subirDeclaracion).toHaveBeenCalledTimes(1), { timeout: 3000 });
     const [boleto, enviado] = subirDeclaracion.mock.calls[0]!;
     expect(boleto).toBe('b-0058');

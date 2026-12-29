@@ -12,7 +12,7 @@ cuenta_expulsada(db, usuario_id) -> bool
 exigir_sin_suspension(db, usuario)                               # comprar, crear o publicar: 403 CUENTA_SUSPENDIDA,
                                                                  #   CUENTA_EXPULSADA o CUENTA_BLOQUEADA_POR_REVISION
 cerrar_sesion(db, token)
-completar_datos(db, usuario, datos) -> Usuario
+completar_datos(db, usuario, datos, idioma=None) -> Usuario      # guarda qué versión de los textos aceptó
 agregar_rol(db, usuario, rol)
 normalizar_destino(canal, destino) -> str
 """
@@ -25,12 +25,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import eventos, proveedores, reloj
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover, SinPermiso
 from app.core.seguridad import codigo_numerico, comparar, huella, huella_con_secreto, token_opaco
 from app.modulos.acceso import permisos
-from app.modulos.acceso.modelos import Canal, CodigoAcceso, Rol, Sesion, TipoSesion, Usuario, UsuarioRol
+from app.modulos.acceso.modelos import Canal, CodigoAcceso, Proposito, Rol, Sesion, TipoSesion, Usuario, UsuarioRol
 from app.modulos.acceso.notificador import notificador
 from app.modulos.acceso.panel import (
     PANEL_INACTIVIDAD_MINUTOS,
@@ -189,7 +189,10 @@ def solicitar_codigo(db: Session, canal: str, destino: str) -> dict[str, Any]:
             raise error_cuenta_expulsada()  # sin el código de la sanción: quien pide aún no probó que es el dueño
     ahora = reloj.ahora()
     ultimo = db.scalar(
-        select(CodigoAcceso).where(CodigoAcceso.destino == destino).order_by(CodigoAcceso.creado_en.desc()).limit(1)
+        select(CodigoAcceso)
+        .where(CodigoAcceso.destino == destino, CodigoAcceso.proposito == Proposito.INGRESO)
+        .order_by(CodigoAcceso.creado_en.desc())
+        .limit(1)
     )
     if ultimo is not None:
         if ultimo.intentos >= s.otp_max_intentos and ahora < ultimo.creado_en + timedelta(
@@ -238,7 +241,11 @@ def _verificar_codigo(db: Session, destino: str, codigo: str) -> None:
     ahora = reloj.ahora()
     registro = db.scalar(
         select(CodigoAcceso)
-        .where(CodigoAcceso.destino == destino, CodigoAcceso.usado_en.is_(None))
+        .where(
+            CodigoAcceso.destino == destino,
+            CodigoAcceso.usado_en.is_(None),
+            CodigoAcceso.proposito == Proposito.INGRESO,
+        )
         .order_by(CodigoAcceso.creado_en.desc())
         .limit(1)
         .with_for_update()
@@ -263,10 +270,11 @@ def _verificar_codigo(db: Session, destino: str, codigo: str) -> None:
                 f"Hiciste demasiados intentos. Espera {s.otp_bloqueo_minutos} minutos o usa tu correo.",
                 429,
             )
-        plural = "intento" if restantes == 1 else "intentos"
         raise ErrorClover(
             "CODIGO_INCORRECTO",
-            f"El código no es correcto. Te quedan {restantes} {plural}.",
+            f"El código no es correcto. Te quedan {restantes} intentos."
+            if restantes > 1
+            else "El código no es correcto. Te queda 1 intento.",
             400,
             detalles={"intentos_restantes": restantes},
         )
@@ -274,8 +282,42 @@ def _verificar_codigo(db: Session, destino: str, codigo: str) -> None:
 
 
 def buscar_por_destino(db: Session, canal: str, destino: str) -> Usuario | None:
-    columna = Usuario.correo if canal == Canal.CORREO else Usuario.celular
-    return db.scalar(select(Usuario).where(columna == destino))
+    """La cuenta a la que se entra con ese contacto. Un celular sin confirmar no lleva a ninguna: pudo escribirlo
+    cualquiera."""
+    if canal == Canal.CORREO:
+        return db.scalar(select(Usuario).where(Usuario.correo == destino))
+    return db.scalar(select(Usuario).where(Usuario.celular == destino, Usuario.celular_confirmado_en.is_not(None)))
+
+
+def liberar_celular(db: Session, celular: str, dueno_id: uuid.UUID | None) -> None:
+    """Quien probó con el código que el celular es suyo se lo quita a quien lo tenía sin confirmar. Sin commit."""
+    otro = db.scalar(
+        select(Usuario).where(Usuario.celular == celular, Usuario.celular_confirmado_en.is_(None)).with_for_update()
+    )
+    if otro is None or otro.id == dueno_id:
+        return
+    otro.celular = None
+    db.flush()  # antes de ponerlo en la otra cuenta: el celular es único
+    auditoria.registrar(db, "usuario.celular_sin_confirmar_retirado", "usuario", otro.id, None, {})
+
+
+def contacto_confirmado(usuario: Usuario, canal: str, cambiado: bool = False) -> None:
+    """Escribió un código que le llegó a ese contacto. `cambiado`: lo acaba de poner en una cuenta que ya existía."""
+    ahora = reloj.ahora()
+    if canal == Canal.CORREO:
+        usuario.correo_confirmado_en = ahora
+        usuario.correo_cambiado_en = ahora if cambiado else usuario.correo_cambiado_en
+    else:
+        usuario.celular_confirmado_en = ahora
+        usuario.celular_cambiado_en = ahora if cambiado else usuario.celular_cambiado_en
+
+
+def _confirmar_al_ingresar(usuario: Usuario, canal: str) -> None:
+    """La primera vez que entra con un contacto queda confirmado. Si ya tenía otro confirmado, este es nuevo."""
+    por_correo = canal == Canal.CORREO
+    if (usuario.correo_confirmado_en if por_correo else usuario.celular_confirmado_en) is None:
+        otro = usuario.celular_confirmado_en if por_correo else usuario.correo_confirmado_en
+        contacto_confirmado(usuario, canal, cambiado=otro is not None)
 
 
 def agregar_rol(db: Session, usuario: Usuario, rol: str) -> None:
@@ -308,6 +350,8 @@ def ingresar(db: Session, canal: str, destino: str, codigo: str, app: str) -> tu
         if app == "panel":
             db.commit()  # el código queda usado
             raise SinPermiso("Esta cuenta no tiene acceso al panel.")
+        if canal == Canal.CELULAR:
+            liberar_celular(db, destino, None)
         usuario = Usuario(
             correo=destino if canal == Canal.CORREO else None,
             celular=destino if canal == Canal.CELULAR else None,
@@ -334,6 +378,7 @@ def ingresar(db: Session, canal: str, destino: str, codigo: str, app: str) -> tu
             raise SinPermiso("Esta cuenta no tiene acceso al panel.")
         if app == "compradores":
             agregar_rol(db, usuario, Rol.COMPRADOR)
+    _confirmar_al_ingresar(usuario, canal)
     token = token_opaco()
     s = obtener_settings()
     ahora = reloj.ahora()
@@ -380,6 +425,9 @@ def _cerrar_otras_sesiones(db: Session, usuario: Usuario) -> None:
         vieja.revocada_motivo = "reemplazada"
     if abiertas:
         auditoria.registrar(db, "sesion.reemplazada", "usuario", usuario.id, usuario, {"cerradas": len(abiertas)})
+        eventos.publicar(
+            db, "sesion.reemplazada", {"usuario_id": str(usuario.id), "momento": reloj.ahora().isoformat()}
+        )
 
 
 def usuario_por_token(db: Session, token: str) -> Usuario | None:
@@ -436,7 +484,9 @@ def cerrar_sesion(db: Session, token: str) -> None:
         db.commit()
 
 
-def completar_datos(db: Session, usuario: Usuario, datos: dict[str, Any]) -> Usuario:
+def completar_datos(db: Session, usuario: Usuario, datos: dict[str, Any], idioma: str | None = None) -> Usuario:
+    from app.modulos.internacional import textos
+
     """C5 paso 3: nombres, apellidos, documento y declaraciones. El boleto queda a este nombre."""
     if not datos.get("mayor_de_edad"):
         raise ErrorClover("MAYORIA_DE_EDAD_REQUERIDA", "Para comprar debes ser mayor de 18 años.", 422)
@@ -453,6 +503,7 @@ def completar_datos(db: Session, usuario: Usuario, datos: dict[str, Any]) -> Usu
         )
     )
     if otro is not None:
+        proveedores.obtener("juego_responsable").documento_en_otra_cuenta(db, usuario, datos["tipo_documento"], numero)
         raise ErrorClover(
             "DOCUMENTO_YA_REGISTRADO",
             "Este documento ya tiene una cuenta. Ingresa con el celular o el correo de esa cuenta.",
@@ -476,6 +527,8 @@ def completar_datos(db: Session, usuario: Usuario, datos: dict[str, Any]) -> Usu
     usuario.mayor_de_edad_declarado_en = usuario.mayor_de_edad_declarado_en or ahora
     usuario.terminos_aceptados_en = usuario.terminos_aceptados_en or ahora
     usuario.datos_autorizados_en = usuario.datos_autorizados_en or ahora
+    textos.aceptar(db, usuario, textos.DE_COMPRADORES, idioma)
+    proveedores.obtener("juego_responsable").al_guardar_documento(db, usuario)
     auditoria.registrar(db, "usuario.datos_completados", "usuario", usuario.id, usuario, {})
     db.commit()
     db.refresh(usuario)

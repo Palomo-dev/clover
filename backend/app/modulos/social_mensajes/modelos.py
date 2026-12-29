@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     ForeignKey,
     Identity,
     Index,
@@ -47,7 +48,15 @@ class EstadoConversacion(StrEnum):
 
 class EntradaGrupo(StrEnum):
     INVITACION = "invitacion"  # entra quien recibe una invitación o el enlace y lo acepta
-    SEGUIDORES = "seguidores"  # además, cualquier seguidor del creador (grupos de rifadores, R25)
+    SEGUIDORES = "seguidores"  # además, cualquier seguidor del creador puede pedir entrar (grupos de rifadores, R25)
+
+
+class EstadoSolicitud(StrEnum):
+    """Solicitud de mensaje: quien escribe a una persona que solo recibe de quienes sigue."""
+
+    PENDIENTE = "pendiente"
+    ACEPTADA = "aceptada"
+    RECHAZADA = "rechazada"  # quien la mandó nunca lo sabe: la sigue viendo como enviada
 
 
 class RolParticipante(StrEnum):
@@ -61,6 +70,7 @@ class RolParticipante(StrEnum):
 class EstadoParticipante(StrEnum):
     ACTIVO = "activo"
     INVITADO = "invitado"
+    SOLICITADO = "solicitado"  # pidió entrar; falta que un administrador lo acepte
     RECHAZO = "rechazo"
     SALIO = "salio"
     QUITADO = "quitado"
@@ -130,9 +140,14 @@ MAQUINA_PARTICIPANTE = MaquinaEstados[EstadoParticipante](
     "la participación",
     {
         EstadoParticipante.INVITADO: [EstadoParticipante.ACTIVO, EstadoParticipante.RECHAZO],
+        EstadoParticipante.SOLICITADO: [
+            EstadoParticipante.ACTIVO,
+            EstadoParticipante.RECHAZO,
+            EstadoParticipante.INVITADO,
+        ],
         EstadoParticipante.ACTIVO: [EstadoParticipante.SALIO, EstadoParticipante.QUITADO],
-        EstadoParticipante.RECHAZO: [EstadoParticipante.INVITADO, EstadoParticipante.ACTIVO],
-        EstadoParticipante.SALIO: [EstadoParticipante.INVITADO, EstadoParticipante.ACTIVO],
+        EstadoParticipante.RECHAZO: [EstadoParticipante.INVITADO, EstadoParticipante.SOLICITADO],
+        EstadoParticipante.SALIO: [EstadoParticipante.INVITADO],  # «Para volver, alguien tiene que invitarte»
         EstadoParticipante.QUITADO: [EstadoParticipante.INVITADO],
     },
 )
@@ -211,6 +226,18 @@ class Conversacion(Base):
             postgresql_where=text("enlace_codigo IS NOT NULL"),
         ),
         Index("ix_msj_conversaciones_creador", "creado_por", "tipo"),
+        CheckConstraint(
+            "solicitud IS NULL OR (solicitud IN ('pendiente', 'aceptada', 'rechazada') AND solicitud_de IS NOT NULL)",
+            name="solicitud_valida",
+        ),
+        CheckConstraint("NOT publico OR (tipo = 'grupo' AND categoria IS NOT NULL)", name="publico_solo_grupo"),
+        Index("ix_msj_conversaciones_publicas", "categoria", postgresql_where=text("publico")),
+        Index(
+            "ix_msj_conversaciones_solicitud",
+            "solicitud_de",
+            "creada_en",
+            postgresql_where=text("solicitud IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -228,9 +255,18 @@ class Conversacion(Base):
     entrada: Mapped[str] = mapped_column(String(16), nullable=False, default=EntradaGrupo.INVITACION)
     enlace_codigo: Mapped[str | None] = mapped_column(String(12))
     enlace_activo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Un enlace sin fecha de vencimiento no sirve: todo enlace vence (`grupos.enlace_vigente`).
+    enlace_vence_en: Mapped[datetime | None]
     estado: Mapped[str] = mapped_column(String(16), nullable=False, default=EstadoConversacion.ACTIVA)
     ultima_secuencia: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     ultimo_mensaje_en: Mapped[datetime | None]
+    # Solicitud de mensaje (solo uno a uno): None si se escribieron directo.
+    solicitud: Mapped[str | None] = mapped_column(String(12))
+    solicitud_de: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    solicitud_respondida_en: Mapped[datetime | None]
+    # Grupo público: sale en la búsqueda y cualquiera puede pedir entrar. `categoria`: grupo de interés del catálogo.
+    publico: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    categoria: Mapped[str | None] = mapped_column(String(40))
     creada_en: Mapped[datetime] = creado_en()
 
 
@@ -256,6 +292,10 @@ class Participante(Base):
     silenciada: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     archivada: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     marcada_no_leida: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    solicitado_en: Mapped[datetime | None]
+    solicitud_rechazada_en: Mapped[datetime | None]
+    # ¿El grupo sale en mi perfil? None: solo si el grupo es público.
+    en_perfil: Mapped[bool | None]
 
 
 class Mensaje(Base):
@@ -292,6 +332,47 @@ class Mensaje(Base):
     cambiado_en: Mapped[datetime | None]
     id_cliente: Mapped[str | None] = mapped_column(String(64))
     creado_en: Mapped[datetime] = creado_en()
+
+
+class EstadoFoto(StrEnum):
+    EN_REVISION = "en_revision"
+    PUBLICADA = "publicada"
+    RECHAZADA = "rechazada"
+    RETIRADA = "retirada"  # la quitó o la cambió quien la subió
+
+
+MSJ_FOTO_CODIGO_SEQ = Sequence("msj_foto_codigo_seq", start=1)
+
+
+class Foto(Base):
+    """Una foto que verá mucha gente: la de un grupo (sin mensaje) o la de una novedad o un grupo público."""
+
+    __tablename__ = "msj_fotos"
+    __table_args__ = (
+        check_enum("estado", EstadoFoto),
+        CheckConstraint("estado <> 'rechazada' OR motivo_codigo IS NOT NULL", name="rechazada_con_motivo"),
+        UniqueConstraint("mensaje_id", "referencia", name="uq_msj_fotos_mensaje_referencia"),
+        Index("ix_msj_fotos_estado", "estado", "subida_en"),
+        Index("ix_msj_fotos_conversacion", "conversacion_id", "subida_en"),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    codigo: Mapped[str] = mapped_column(
+        String(16), unique=True, nullable=False, server_default=_codigo("FT", "msj_foto_codigo_seq", 6)
+    )
+    referencia: Mapped[str] = mapped_column(String(40), nullable=False)
+    conversacion_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("msj_conversaciones.id", ondelete="CASCADE"), nullable=False
+    )
+    mensaje_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("msj_mensajes.id", ondelete="CASCADE"))
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    estado: Mapped[str] = mapped_column(String(16), nullable=False, default=EstadoFoto.EN_REVISION)
+    motivo_codigo: Mapped[str | None] = mapped_column(String(48))
+    motivo_texto: Mapped[str | None] = mapped_column(String(200))
+    motivo_detalle: Mapped[str | None] = mapped_column(String(500))  # solo lo lee el equipo
+    decidida_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    decidida_en: Mapped[datetime | None]
+    subida_en: Mapped[datetime] = mapped_column(nullable=False)
 
 
 class Intento(Base):

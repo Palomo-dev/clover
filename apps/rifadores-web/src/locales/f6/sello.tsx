@@ -1,267 +1,285 @@
 'use client';
 
 /**
- * TR3 · Sello de los boletos de la rifa (amplía R14). Diseño aprobado `diseno/sorteo/` (mesas TR3a normal y TR3b con
- * sellos demorados) y `docs/coljuegos/PLAN-transparencia.md` §1.2. Un solo registro público por ahora (decisión del
- * usuario). Ruta `/rifas/[id]/sello`; `?estado=demorados` muestra la mesa TR3b con sus datos de ejemplo.
- * Todo sale de `obtenerSello` y `reporteSellos`; sin datos del sello (la API para cuentas que no son la sembrada), un
- * estado vacío honesto.
+ * TR3 · Sello de los boletos de la rifa (amplía R14). Ruta `/rifas/[id]/sello`; `?estado=demorados` muestra los datos de
+ * ejemplo con sellos demorados, `todos` y `vacio` los otros dos momentos. Un solo registro público. Todo sale de `obtenerSello` y `reporteSellos`; sin datos del
+ * sello, un vacío honesto sin cifras ni descarga.
  */
-import Link from 'next/link';
-import { useId, type CSSProperties } from 'react';
-import { formatearCantidad, formatearFecha, formatearHora, type Rifa, type SelloBoletos } from '@clover/datos-rifadores';
+import { useSearchParams } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
+import { formatearCantidad, formatearFecha, formatearHora, type Conversacion, type Rifa, type SelloBoletos } from '@clover/datos-rifadores';
 import { SELLO_MOTO_DEMORADOS } from '@clover/datos-rifadores/ejemplo';
+import { Boton, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Cargando, ErrorCarga } from '@/locales/estados';
-import { Icono } from '@/locales/icono';
-import { MarcoEscritorio } from '@/locales/marcos';
+import { AvisoFlotante, CabeceraRifa, Cargando, EsqueletoRifa, EstadoCentrado, Migas, rutasDeRifa } from '@/locales/kit';
+import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
-import { AvisoBreve, copiarTexto, FranjaLegal, migasRifa, useAvisoBreve, useRifaId } from './comunes';
+import { copiarTexto, rutaConversacion, useRifaId } from './comunes';
+import { descargar as bajarDelServidor } from '@/datos/descargas';
+import { bajarArchivo, FilaPanel, ListaPanel } from './panel-piezas';
 
 const TITULO = 'Sello de tus boletos';
-
-/** «Mis rifas / Moto Yamaha MT-03 2027 / Sello». */
-function migasSello(rifa: Rifa): string {
-  return `${migasRifa(rifa)} / Sello`;
-}
 
 /** `30/11/2026 · 23:58`. */
 function fechaYHora(instante: string): string {
   return `${formatearFecha(instante)} · ${formatearHora(instante)}`;
 }
 
-/** Descarga un texto como archivo con un enlace temporal. Devuelve si se pudo. */
-export function descargarTexto(nombre: string, texto: string, tipo = 'text/csv;charset=utf-8'): boolean {
-  try {
-    const url = URL.createObjectURL(new Blob([texto], { type: tipo }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = nombre;
-    a.rel = 'noopener';
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-    return true;
-  } catch {
-    return false;
-  }
+/** `?estado=` solo adelanta otros momentos del mismo sello. */
+function previa(variante: string, sello: SelloBoletos | null): SelloBoletos | null {
+  if (variante === 'demorados') return SELLO_MOTO_DEMORADOS;
+  if (sello && variante === 'todos') return { ...sello, sellados: sello.vendidos, sellando: 0, demorados: 0, listaDemorados: [] };
+  if (sello && variante === 'vacio') return { ...sello, vendidos: 0, sellados: 0, sellando: 0, demorados: 0, listaDemorados: [] };
+  return sello;
 }
 
 export function SelloRifa() {
   const id = useRifaId();
   const variante = useVariante();
-  const datos = useDatos<{ rifa: Rifa; sello: SelloBoletos | null }>(async (r) => {
-    const [rifa, sello] = await Promise.all([r.obtenerRifa(id), r.obtenerSello(id)]);
-    return { rifa, sello };
+  const datos = useDatos<{ rifa: Rifa; sello: SelloBoletos | null; hoy: string; conversaciones: Conversacion[] }>(async (r) => {
+    const [rifa, sello, sesion, conversaciones] = await Promise.all([r.obtenerRifa(id), r.obtenerSello(id), r.obtenerSesion(), r.listarConversaciones().catch(() => [])]);
+    return { rifa, sello, hoy: sesion?.hoy ?? '', conversaciones };
   }, [id]);
+  const tecnico = useSearchParams().get('vista') === 'tecnico';
+  const atras = `/rifas/${encodeURIComponent(id)}`;
 
   if (variante === 'error' || datos.estado === 'error') {
     return (
-      <MarcoEscritorio activo="rifas" migas="Mis rifas" titulo={TITULO}>
-        <ErrorCarga titulo="No pudimos cargar el sello de tus boletos." texto="Revisa tu conexión." reintentar={datos.recargar} />
-      </MarcoEscritorio>
+      <Marco activo="rifas" celular={{ atras }}>
+        <EstadoCentrado
+          tono="error"
+          icono="sin-red"
+          titulo="No pudimos cargar el sello"
+          texto="Tus boletos se siguen sellando solos. Revisa tu conexión e intenta de nuevo."
+          acciones={<Boton onClick={datos.recargar}>Reintentar</Boton>}
+        />
+      </Marco>
     );
   }
   if (variante === 'cargando' || datos.estado === 'cargando') {
     return (
-      <MarcoEscritorio activo="rifas" migas="Mis rifas" titulo={TITULO}>
-        <Cargando texto="Cargando el sello…" />
-      </MarcoEscritorio>
+      <Marco activo="rifas" celular={{ atras }}>
+        <Cargando etiqueta="Cargando el sello de tus boletos">
+          <EsqueletoRifa />
+          <div className="rw-p-esq">
+            <div>
+              <span className="cl-esqueleto rw-p-esq__titulo" />
+              <span className="cl-esqueleto rw-p-esq__sello" />
+              <span className="cl-esqueleto rw-p-esq__lista" />
+            </div>
+            <span className="cl-esqueleto rw-p-esq__lateral" />
+          </div>
+        </Cargando>
+      </Marco>
     );
   }
-  const { rifa } = datos.datos;
-  const sello = variante === 'demorados' ? SELLO_MOTO_DEMORADOS : datos.datos.sello;
+  const { rifa, hoy, conversaciones } = datos.datos;
+  const sello = previa(variante, datos.datos.sello);
+  const canal = rutaConversacion(conversaciones, (c) => c.tipo === 'canal' && c.rifaId === rifa.id);
+  const resumen = rutasDeRifa(rifa).resumen;
+  const verTecnico = tecnico && !!sello;
   return (
-    <MarcoEscritorio activo="rifas" migas={migasSello(rifa)} titulo={TITULO} sinContenido>
-      <FranjaLegal rifa={rifa} />
-      <main className="w6-contenido r6-contenido r6-tr-contenido">
-        <Link className="w6-m-atras r6-movil r6-tr-atras" href={`/rifas/${encodeURIComponent(rifa.id)}`}>
-          <Icono nombre="atras" tamano={20} />
-          Volver a la rifa
-        </Link>
-        {sello ? <Sello rifa={rifa} sello={sello} /> : <SinSello rifa={rifa} />}
-      </main>
-    </MarcoEscritorio>
+    <Marco activo="rifas" celular={verTecnico ? { titulo: 'Detalle técnico', atras: `${resumen}/sello` } : { atras }}>
+      <CabeceraRifa rifa={rifa} activa="resumen" canal={canal} />
+      {/* En celular la cabecera de la rifa no sale: el título de la página se lee igual. */}
+      <h1 className="cl-solo-lector rw-p-solo-celular">{TITULO} · {rifa.titulo}</h1>
+      <div className="rw-solo-escritorio">
+        <Migas pasos={[{ texto: 'Resumen', href: resumen }, ...(verTecnico ? [{ texto: TITULO, href: `${resumen}/sello` }, { texto: 'Detalle técnico' }] : [{ texto: TITULO }])]} />
+      </div>
+      {!sello || sello.vendidos === 0 ? <SinSello sello={sello} /> : <Sello rifa={rifa} sello={sello} hoy={hoy} tecnico={tecnico} />}
+    </Marco>
   );
 }
 
-function SinSello({ rifa }: { rifa: Rifa }) {
+function SinSello({ sello }: { sello: SelloBoletos | null }) {
   return (
-    <div className="r6-tr r6-tr--lectura">
-      <section className="w6-tarjeta w-pila-2" aria-label={TITULO} role="status">
-        <p className="cl-rotulo">{rifa.titulo}</p>
-        <h2 className="w6-h3">Todavía no hay datos del sello</h2>
-        <p>Cada boleto que vendes queda con un sello público que prueba que no se alteró. Cuando Clover tenga el sello de los boletos de esta rifa, aquí verás cuántos están sellados.</p>
-      </section>
+    <section aria-label={TITULO} role="status">
+      <EstadoCentrado
+        nivel={1}
+        icono="candado"
+        titulo={sello ? 'Aún no hay boletos' : 'Todavía no hay datos del sello'}
+        texto={
+          sello
+            ? 'Cuando vendas el primer boleto, su sello empieza solo.'
+            : 'Cada boleto que vendes queda con un sello público que prueba que no se alteró. Cuando Clover tenga el sello de los boletos de esta rifa, aquí verás cuántos están sellados.'
+        }
+      />
+    </section>
+  );
+}
+
+function Dos({ principal, lateral }: { principal: ReactNode; lateral: ReactNode }) {
+  return (
+    <div className="rw-p-sello">
+      <div className="rw-p-sello__principal">{principal}</div>
+      <div className="rw-p-sello__lateral">{lateral}</div>
     </div>
   );
 }
 
-function Sello({ rifa, sello }: { rifa: Rifa; sello: SelloBoletos }) {
+function Sello({ rifa, sello, hoy, tecnico }: { rifa: Rifa; sello: SelloBoletos; hoy: string; tecnico: boolean }) {
   const repo = useRepositorio();
-  const [aviso, avisar] = useAvisoBreve();
-  const idDemorados = useId();
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [descargando, setDescargando] = useState(false);
+  const todos = sello.sellados >= sello.vendidos;
   const demorados = sello.demorados > 0;
-  const porcentaje = sello.vendidos ? Math.floor((sello.sellados * 100) / sello.vendidos) : 0;
+  // Hacia abajo: nunca parece completo si falta uno.
+  const pct = Math.floor((sello.sellados * 100) / sello.vendidos);
+  const cuenta = `${formatearCantidad(sello.sellados)} de ${formatearCantidad(sello.vendidos)}`;
+  const intentos = sello.listaDemorados[0]?.intentos;
+  const enCamino = `${formatearCantidad(sello.sellando)} en camino`;
 
   const compartirVerificador = async () => {
-    avisar((await copiarTexto(sello.verificador)) ? 'Enlace copiado' : 'No pudimos copiar el enlace');
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'Verificador público de Clover', text: `Comprueba tu boleto de ${rifa.titulo} con el código, el QR o el PDF: https://${sello.verificador}` });
+        return;
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') return;
+      }
+    }
+    setAviso((await copiarTexto(sello.verificador)) ? 'Enlace copiado' : 'No pudimos copiar el enlace');
   };
   const descargar = async () => {
+    setDescargando(true);
     try {
+      if (repo.origen === 'api') {
+        const r = await bajarDelServidor(repo, { clave: 'sellos', rifaId: rifa.id, formato: 'csv' }, () => false);
+        setAviso(r.ok ? 'Reporte descargado' : r.mensaje);
+        return;
+      }
       const csv = await repo.reporteSellos(rifa.id);
-      if (!descargarTexto(`sellos-${rifa.id}.csv`, csv)) avisar('No pudimos descargar el reporte');
+      setAviso(bajarArchivo(`sellos-${rifa.id}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' })) ? 'Reporte descargado' : 'No pudimos descargar el reporte');
     } catch {
-      avisar('No pudimos descargar el reporte');
+      setAviso('No pudimos descargar el reporte');
+    } finally {
+      setDescargando(false);
     }
   };
+  const cuandoVuelve = (instante: string) => `Vuelve a intentar ${instante.slice(0, 10) === hoy ? 'hoy' : `el ${formatearFecha(instante)}`} a las ${formatearHora(instante)}`;
+  const flotante = aviso ? <AvisoFlotante texto={aviso} icono={aviso.startsWith('No pudimos') ? 'alerta' : 'check'} alCerrar={() => setAviso(null)} /> : null;
 
-  return (
-    <div className="r6-tr">
-      <div className="r6-tr__principal">
-        {demorados ? (
-          <>
-            <p className="cl-rotulo">{rifa.titulo}</p>
-            <div className="cl-aviso cl-aviso--tinta" role="status">
-              <Icono nombre="alerta" />
-              <div>
-                <p className="cl-cuerpo-fuerte">
-                  {formatearCantidad(sello.demorados)} {sello.demorados === 1 ? 'boleto con sello demorado' : 'boletos con sello demorado'}
-                </p>
-                <p className="cl-pie">El registro público no respondió. Clover los reintenta solo; tus compradores y sus boletos no se afectan.</p>
-              </div>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="w-pila-1">
-              <p className="cl-rotulo">{rifa.titulo}</p>
-              <h2 className="cl-h2">Tus {formatearCantidad(sello.vendidos)} boletos vendidos tienen huella</h2>
-            </div>
-            <p className="cl-cuerpo">Cada boleto que vendes queda con un sello público que prueba que no se alteró. No tienes que hacer nada: Clover lo hace solo.</p>
-            <div className="cl-progreso">
-              <div
-                className="cl-progreso__barra"
-                role="progressbar"
-                aria-label="Boletos sellados"
-                aria-valuemin={0}
-                aria-valuemax={sello.vendidos}
-                aria-valuenow={sello.sellados}
-                aria-valuetext={`${formatearCantidad(sello.sellados)} de ${formatearCantidad(sello.vendidos)} boletos sellados`}
-              >
-                <span style={{ '--valor': `${porcentaje}%` } as CSSProperties} />
-              </div>
-              <div className="cl-progreso__texto" aria-hidden="true">
-                <span>
-                  <b>{formatearCantidad(sello.sellados)}</b> sellados
-                </span>
-                <span>de {formatearCantidad(sello.vendidos)}</span>
-              </div>
-            </div>
-          </>
-        )}
-        <dl className="r6-datos">
-          <div>
-            <dt>Sellados</dt>
-            <dd className="cl-dato">{formatearCantidad(sello.sellados)}</dd>
-          </div>
-          <div>
-            <dt>{demorados ? 'Sellando' : 'Sellando (normal, unas horas)'}</dt>
-            <dd className="cl-dato">{formatearCantidad(sello.sellando)}</dd>
-          </div>
-          <div>
-            <dt>Con sello demorado</dt>
-            <dd className="cl-dato">{formatearCantidad(sello.demorados)}</dd>
-          </div>
-          {!demorados && sello.ultimoSello ? (
-            <div>
-              <dt>Último sello</dt>
-              <dd className="cl-dato">{fechaYHora(sello.ultimoSello)}</dd>
-            </div>
-          ) : null}
-        </dl>
-        {demorados ? (
-          <>
-            <section className="r6-seccion" aria-labelledby={idDemorados}>
-              <h3 className="cl-h3" id={idDemorados}>
-                Demorados
-              </h3>
-              <ul className="cl-lista r6-lista" aria-labelledby={idDemorados}>
-                {sello.listaDemorados.map((b) => (
-                  <li className="cl-lista__fila" key={b.numero}>
-                    <span className="r6-numero-boleto">
-                      <span className="cl-oculto">Boleto </span>
-                      {b.numero}
-                    </span>
-                    <div className="cl-lista__texto">
-                      <p className="cl-cuerpo-fuerte">
-                        Intento {b.intento} de {b.intentos}
-                      </p>
-                      <p className="cl-pie cl-texto-2">El próximo a las {formatearHora(b.proximo)}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <p className="cl-pie cl-texto-2">
-              Si en {formatearCantidad(sello.horasRevision)} horas siguen sin sello, los revisa el equipo de Clover y te avisamos. El sorteo no se mueve por esto.
-            </p>
-          </>
-        ) : null}
-      </div>
-      <div className="r6-tr__lateral">
-        <section className="r6-seccion r6-tr__tarjeta" aria-label="Para tus compradores">
-          <h3 className="cl-h3">Para tus compradores</h3>
-          <p className="cl-cuerpo">Cualquiera puede comprobar un boleto en el verificador público, con el código, el QR o el PDF.</p>
-          <div className="r6-botones">
-            <button className="cl-btn cl-btn--secundario" type="button" onClick={() => void compartirVerificador()}>
-              <Icono nombre="compartir" tamano={20} />
-              Compartir el verificador
-            </button>
-          </div>
-          <p className="w6-pie">
-            Se copia el enlace <span className="w6-mono">{sello.verificador}</span> para que lo pegues donde quieras.
-          </p>
-        </section>
-        <button className="cl-btn cl-btn--texto r6-descarga" type="button" onClick={() => void descargar()}>
-          <Icono nombre="descargar" tamano={20} />
-          Descargar el reporte de sellos (CSV)
-        </button>
-      </div>
-      <AvisoBreve texto={aviso} />
-    </div>
-  );
-}
-
-/** Acceso corto al sello desde R14: «634 de 640 sellados» y el enlace a `/rifas/[id]/sello`. */
-export function AccesoSello({ rifaId, sello, movil }: { rifaId: string; sello: SelloBoletos | null; movil?: boolean }) {
-  const resumen = sello
-    ? sello.demorados > 0
-      ? `${formatearCantidad(sello.sellados)} de ${formatearCantidad(sello.vendidos)} sellados · ${formatearCantidad(sello.demorados)} demorados`
-      : `${formatearCantidad(sello.sellados)} de ${formatearCantidad(sello.vendidos)} sellados`
-    : 'Todavía no hay datos del sello';
-  const ruta = `/rifas/${encodeURIComponent(rifaId)}/sello`;
-  if (movil) {
+  if (tecnico) {
+    const filas: [string, string][] = [
+      ...(sello.ultimoSello ? [['Último sello', fechaYHora(sello.ultimoSello)] as [string, string]] : []),
+      ['Sellados', formatearCantidad(sello.sellados)],
+      ['En camino', formatearCantidad(sello.sellando)],
+      ['Con sello demorado', formatearCantidad(sello.demorados)],
+      ...(intentos ? [['Intentos por boleto', `Hasta ${intentos}`] as [string, string]] : []),
+      ['Red', 'Registro público'],
+    ];
     return (
-      <Link className="w6-m-fila r6-acceso-sello" href={ruta}>
-        <span>{TITULO}</span>
-        <span className="w6-dato r6-acceso-sello__dato">{resumen}</span>
-        <Icono nombre="adelante" tamano={20} className="w6-empuje" />
-      </Link>
+      <>
+        <Dos
+          principal={
+            <>
+              <h2 className="cl-solo-lector">Detalle técnico</h2>
+              <dl className="rw-p-datos rw-p-datos--tarjeta">
+                {filas.map(([c, v]) => (
+                  <div key={c}>
+                    <dt>{c}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          }
+          lateral={
+            <section className="rw-p-sello__que">
+              <h2>Reporte</h2>
+              <p>Trae número, huella, estado, registro y fecha de cada boleto.</p>
+              <Boton bloque icono="descargar" cargando={descargando} onClick={() => void descargar()}>
+                Descargar el reporte (CSV)
+              </Boton>
+            </section>
+          }
+        />
+        {flotante}
+      </>
     );
   }
+
   return (
-    <Link className="w6-garantia r6-acceso-sello" href={ruta}>
-      <span className="cl-icono-caja">
-        <Icono nombre="check-circulo" />
-      </span>
-      <div>
-        <p>{TITULO}</p>
-        <small className="w6-mono">{resumen}</small>
-      </div>
-      <Icono nombre="adelante" tamano={20} className="r6-acceso-sello__flecha" />
-    </Link>
+    <>
+      <Dos
+        principal={
+          <>
+            <h2 className="rw-p-sello__titulo">{TITULO}</h2>
+            {todos ? (
+              <div className="rw-p-sello__todos">
+                <span className="cl-icono-caja cl-icono-caja--l">
+                  <Icono nombre="check" tamano={32} />
+                </span>
+                <div>
+                  <h3>Todos tus boletos están sellados</h3>
+                  <p>
+                    {cuenta}
+                    {sello.ultimoSello ? ` · terminó el ${fechaYHora(sello.ultimoSello)}` : ''}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="rw-p-sello__cifra">
+                  {cuenta} <span>boletos sellados</span>
+                </p>
+                <div className="rw-p-sello__barra" role="progressbar" aria-label="Boletos sellados" aria-valuemin={0} aria-valuemax={sello.vendidos} aria-valuenow={sello.sellados} aria-valuetext={`${cuenta} boletos sellados`}>
+                  <i style={{ width: `${pct}%` }} />
+                </div>
+                <p className="rw-p-sello__camino">
+                  {demorados ? `${enCamino} y ${formatearCantidad(sello.demorados)} ${sello.demorados === 1 ? 'demorado' : 'demorados'}.` : `${enCamino}. Es normal: tarda unas horas.`}
+                  {sello.ultimoSello ? ` Último sello: ${fechaYHora(sello.ultimoSello)}.` : ''}
+                </p>
+              </>
+            )}
+            {demorados ? (
+              <section className="rw-p-demorados" aria-label="Boletos demorados">
+                <div className="rw-p-demorados__cabeza">
+                  <Icono nombre="reloj" />
+                  <div>
+                    <h3>{sello.demorados === 1 ? '1 boleto se demora en sellarse' : `${formatearCantidad(sello.demorados)} boletos se demoran en sellarse`}</h3>
+                    <p>El registro público no respondió. Clover los reintenta solo. El sorteo no se mueve por esto.</p>
+                  </div>
+                </div>
+                <dl className="rw-p-datos">
+                  {sello.listaDemorados.map((b) => (
+                    <div key={b.numero}>
+                      <dt>
+                        <span className="cl-solo-lector">Boleto </span>
+                        {b.numero}
+                      </dt>
+                      <dd>
+                        Intento {b.intento} de {b.intentos}
+                      </dd>
+                      <dd className="rw-p-datos__nota">{cuandoVuelve(b.proximo)}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="rw-p-nota">Si en {formatearCantidad(sello.horasRevision)} horas siguen sin sello, los revisa el equipo de Clover y te avisamos.</p>
+              </section>
+            ) : null}
+          </>
+        }
+        lateral={
+          <>
+            <section className="rw-p-sello__que">
+              <h2>Qué es el sello</h2>
+              <p>Cada boleto tiene una huella: un código que sale de sus datos. Si alguien cambia el boleto, la huella deja de coincidir. Guardamos esa huella en un registro público.</p>
+              <p className="rw-p-nota">No tienes que hacer nada: Clover lo hace solo.</p>
+            </section>
+            <Boton variante="secundario" icono="compartir" bloque onClick={() => void compartirVerificador()}>
+              Compartir el verificador
+            </Boton>
+            <p className="rw-p-nota rw-p-sello__verificador">
+              Con ese enlace, tus compradores revisan su boleto. <span>{sello.verificador}</span>
+            </p>
+            <ListaPanel>
+              <FilaPanel icono="ajustes" titulo="Detalle técnico" apoyo="Último sello, intentos y reporte" href={`/rifas/${encodeURIComponent(rifa.id)}/sello?vista=tecnico`} />
+            </ListaPanel>
+          </>
+        }
+      />
+      {flotante}
+    </>
   );
 }

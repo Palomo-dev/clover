@@ -1,109 +1,138 @@
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import type { NombreIcono } from "@clover/tokens/iconos";
 import { cx } from "../utilidades/cx";
-import { Icono } from "../base/Icono";
-import { Logo } from "../base/Logo";
-import { TEXTO_RESPONSABLE } from "../estados/LineaResponsable";
-import { Etiqueta } from "./Etiqueta";
+import { Boton } from "../base/Boton";
+import { Etiqueta, type TonoEtiqueta } from "./Etiqueta";
 import { QrMarcador } from "./QrMarcador";
+import { SelloGarantias, type NivelGarantias } from "./SelloGarantias";
+
+export type EstadoBoleto = "vigente" | "por-confirmar" | "ganador" | "no-ganador" | "vencido";
 
 export interface BoletoProps extends HTMLAttributes<HTMLElement> {
   /** Vertical en el celular (por defecto); horizontal para compartir y escritorio. */
   orientacion?: "vertical" | "horizontal";
-  /** Número de cuatro cifras: «0427». */
+  /** Número completo, con sus ceros: «0427», «04270». */
   numero: string;
   /** Nombre de la rifa: «Moto Yamaha MT-03 2027». */
   rifa: string;
-  /** Fecha y hora del sorteo: «15/01/2027 23:00». */
+  /** Quién la organiza: «Motos del Valle S.A.S.». */
+  rifador?: string;
+  /** «15/01/2027», con hora si hace falta. */
   sorteo: string;
-  /** Valor del boleto: «$ 80.000». */
+  /** Valor del boleto: «$ 80.000». Se lee siempre y se ve en el horizontal. */
   valor: string;
+  /** Se lee siempre y se ve en el horizontal. */
   titular: string;
   /** Lotería: «Medellín». */
   loteria: string;
   /** Código de verificación: «CLV-7F3K-0427». Solo se ve en el vertical. */
   codigo?: string;
+  /** El sello de la rifa, arriba a la derecha. Sin él no se muestra ninguno. */
+  nivel?: NivelGarantias;
   /** QR real. Por defecto el marcador gráfico del diseño. */
   qr?: ReactNode;
-  /** «ganador» o «no-ganador» suman una etiqueta en la cabeza. */
-  estado?: "vigente" | "ganador" | "no-ganador";
-  /** Línea legal fija. */
+  /** Al tocar el QR, para verlo grande. */
+  alAbrirQr?: () => void;
+  /** Botón «Copiar» bajo el código. */
+  alCopiar?: () => void;
+  /** Verde Trébol mientras juega, negro si ganó y gris cuando ya se sorteó. El estado va siempre con palabra. */
+  estado?: EstadoBoleto;
+  /** Botones al pie: compartir, ver el acta. */
+  acciones?: ReactNode;
+  /** Línea al pie del talón. La de juego responsable la pone la pantalla. */
   legal?: string;
-  /** Color del fondo detrás del boleto, para la muesca (--cl-boleto-muesca). */
-  colorMuesca?: string;
 }
 
-/** Boleto digital (cl-boleto): cuerpo negro con la firma, talón blanco con número, QR y verificación. */
+const ESTADO: Record<EstadoBoleto, { clase: string; tono: TonoEtiqueta; icono?: NombreIcono; texto: string }> = {
+  vigente: { clase: "cl-bloque--trebol", tono: "activa", icono: "check", texto: "Pagado" },
+  "por-confirmar": { clase: "cl-bloque--trebol", tono: "activa", icono: "reloj", texto: "Por confirmar" },
+  ganador: { clase: "cl-bloque--negro", tono: "ganador", icono: "ganador", texto: "Ganador" },
+  "no-ganador": { clase: "cl-boleto__cuerpo--apagado", tono: "activa", texto: "Sorteado" },
+  vencido: { clase: "cl-boleto__cuerpo--apagado", tono: "activa", texto: "Vencido" },
+};
+
+/**
+ * Boleto digital (cl-boleto): arriba, a color pleno, el estado, el sello, el número monumental, la rifa y el sorteo;
+ * troquel con dos muescas recortadas de verdad; abajo, en blanco, el código para verificarlo y el QR.
+ */
 export function Boleto({
   orientacion = "vertical",
   numero,
   rifa,
+  rifador,
   sorteo,
   valor,
   titular,
   loteria,
   codigo,
+  nivel,
   qr,
+  alAbrirQr,
+  alCopiar,
   estado = "vigente",
-  legal = TEXTO_RESPONSABLE,
-  colorMuesca,
+  acciones,
+  legal,
   className,
   style,
   ...resto
 }: BoletoProps) {
   const horizontal = orientacion === "horizontal";
-  const estilo = colorMuesca ? ({ ...style, "--cl-boleto-muesca": colorMuesca } as CSSProperties) : style;
+  const { clase, tono, icono, texto } = ESTADO[estado];
+  const apagado = estado === "no-ganador" || estado === "vencido";
+  const codigoQr = qr ?? <QrMarcador />;
   return (
     <article
       className={cx("cl-boleto", horizontal && "cl-boleto--horizontal", className)}
       aria-label={`Boleto N.º ${numero}, ${rifa}`}
-      style={estilo}
+      style={{ "--cl-caracteres": numero.length, ...style } as CSSProperties}
       {...resto}
     >
-      <div className="cl-boleto__cuerpo">
+      <div className={cx("cl-boleto__cuerpo", clase)}>
         <div className="cl-boleto__cabeza">
-          <Logo variante="horizontal_negativo_sinfondo" alto={44} />
-          {estado === "ganador" ? (
-            <Etiqueta tono="ganador" icono="ganador">
-              Ganador
-            </Etiqueta>
-          ) : estado === "no-ganador" ? (
-            <Etiqueta tono="neutra">No ganador</Etiqueta>
-          ) : (
-            <span className="cl-boleto__rotulo">Boleto digital</span>
-          )}
+          <Etiqueta tono={tono} icono={icono}>
+            {texto}
+          </Etiqueta>
+          {nivel && !apagado && <SelloGarantias nivel={nivel} />}
         </div>
-        <h3 className="cl-boleto__rifa">{rifa}</h3>
-        <dl className="cl-boleto__datos">
-          <div>
-            <dt>Sorteo</dt>
-            <dd>{sorteo}</dd>
-          </div>
-          <div>
-            <dt>Valor</dt>
-            <dd>{valor}</dd>
-          </div>
-          <div>
-            <dt>Titular</dt>
-            <dd>{titular}</dd>
-          </div>
-          <div>
-            <dt>Lotería</dt>
-            <dd>{loteria}</dd>
-          </div>
-        </dl>
-        <p className="cl-boleto__legal">{legal}</p>
+        <p className="cl-boleto__numero">{numero}</p>
+        <div>
+          <h3 className="cl-boleto__rifa">{rifa}</h3>
+          {rifador && <p className="cl-boleto__rifador">{rifador}</p>}
+        </div>
+        <p className="cl-boleto__datos">
+          <span>Lotería de {loteria}</span>
+          <span>{sorteo}</span>
+        </p>
+        <p className={cx("cl-boleto__persona", !horizontal && "cl-solo-lector")}>
+          <span>{titular}</span> <span>{valor}</span>
+        </p>
       </div>
       <div className="cl-boleto__talon">
-        <span className="cl-boleto__rotulo" style={{ color: "#5E5E5E" }}>
-          Número
-        </span>
-        <span className="cl-boleto__numero">{numero}</span>
-        {qr ?? <QrMarcador />}
-        <span className="cl-boleto__verificacion">
-          <Icono nombre="verificado" tamano={16} />
-          {horizontal ? "Verificación" : "Código de verificación"}
-        </span>
-        {!horizontal && codigo && <span className="cl-boleto__codigo">{codigo}</span>}
+        {!horizontal && (
+          <div className="cl-boleto__comprobante">
+            {codigo && (
+              <p>
+                <span className="cl-boleto__rotulo">Código verificable</span>
+                <span className="cl-boleto__codigo">{codigo}</span>
+              </p>
+            )}
+            {alCopiar && (
+              <Boton variante="secundario" compacto icono="copiar" aria-label="Copiar el código" onClick={alCopiar}>
+                Copiar
+              </Boton>
+            )}
+          </div>
+        )}
+        {alAbrirQr ? (
+          <button type="button" className="cl-boleto__marco" onClick={alAbrirQr} aria-label={`Código QR del boleto ${numero}. Toca para ampliarlo`}>
+            {codigoQr}
+          </button>
+        ) : (
+          <span className="cl-boleto__marco">{codigoQr}</span>
+        )}
+        {horizontal && <span className="cl-boleto__rotulo">Escanéalo para verificar</span>}
+        {legal && <p className="cl-boleto__legal">{legal}</p>}
+        {acciones && <div className="cl-boleto__acciones">{acciones}</div>}
       </div>
     </article>
   );

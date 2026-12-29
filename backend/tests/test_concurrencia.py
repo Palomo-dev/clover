@@ -129,3 +129,51 @@ def test_la_base_impide_dos_boletos_vigentes_del_mismo_numero(db):
     with pytest.raises(IntegrityError, match="uq_boletos_rifa_numero_vigente"):
         db.commit()
     db.rollback()
+
+
+def test_compras_de_cien_que_se_cruzan_no_se_bloquean(db):
+    """Cien números por compra, pedidos en orden contrario: sin candados en orden, se esperarían para siempre."""
+    rifador, _ = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    compradores = _compradores(db, 10)
+    pedidos = [
+        list(range(i * 20, i * 20 + 100)) if i % 2 else list(range(i * 20 + 99, i * 20 - 1, -1)) for i in range(10)
+    ]
+
+    resultados = _en_paralelo(list(zip(compradores, pedidos, strict=True)), rifa.codigo)
+
+    assert all(r == "NUMEROS_NO_DISPONIBLES" or len(r) == 36 for r in resultados), resultados
+    ganadoras = [r for r in resultados if len(r) == 36]
+    assert ganadoras
+    db.expire_all()
+    reservas = list(db.scalars(select(Reserva).where(Reserva.rifa_id == rifa.id)))
+    todos = [n for r in reservas for n in r.numeros]
+    assert len(reservas) == len(ganadoras) and len(todos) == len(set(todos)) == 100 * len(ganadoras)
+    reservados = db.scalar(select(func.count()).where(NumeroRifa.rifa_id == rifa.id, NumeroRifa.estado == "reservado"))
+    assert reservados == len(todos)
+
+
+def test_diez_compras_de_cien_al_azar_caben_justo(db):
+    """1.000 boletos y diez compras simultáneas de 100 al azar: nadie recibe un número repetido."""
+    rifador, _ = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    compradores = _compradores(db, 10)
+    barrera = threading.Barrier(10)
+
+    def intento(usuario_id: uuid.UUID) -> list[int] | str:
+        with nueva_sesion() as s:
+            usuario = s.get(Usuario, usuario_id)
+            barrera.wait(timeout=30)
+            try:
+                return servicio.reservar(s, rifa.codigo, [], 100, usuario)["numeros"]
+            except ErrorClover as e:
+                return e.codigo
+
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        resultados = list(ex.map(intento, compradores))
+
+    listas = [r for r in resultados if isinstance(r, list)]
+    # Las últimas pueden no alcanzar a completar 100 mientras otra tiene números en la mano: reciben el error normal.
+    assert all(r == "NUMEROS_NO_DISPONIBLES" for r in resultados if isinstance(r, str)), resultados
+    todos = [n for r in listas for n in r]
+    assert len(listas) >= 5 and len(todos) == len(set(todos)) == 100 * len(listas)

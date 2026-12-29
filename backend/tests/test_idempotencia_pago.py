@@ -134,7 +134,7 @@ def test_libro_cuadra_con_compras_rechazos_y_devoluciones(cliente, db):
     _, tardio = _pago_pendiente(cliente, db, (3,))
     _enviar(cliente, *pagos.aviso_simulado(aprobado, "aprobado"))
     _enviar(cliente, *pagos.aviso_simulado(rechazado, "rechazado"))
-    ir_a(reloj.ahora() + timedelta(minutes=11))
+    ir_a(reloj.ahora() + timedelta(minutes=21))
     numeros.trabajo_liberar_reservas(db)
     r = _enviar(cliente, *pagos.aviso_simulado(tardio, "aprobado"))
     assert r.json()["efecto"] == "por_devolver"

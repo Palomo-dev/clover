@@ -272,22 +272,32 @@ def cuenta_bancaria_compartida(db: Session) -> int:
 
 
 def compra_masiva(db: Session) -> int:
+    """Varias compras de la misma persona que juntas pasan del tope en la ventana. Una sola compra grande (se permiten
+    hasta 100 boletos) no abre alerta: lo raro es repetirlas seguidas."""
     cfg = declaraciones.valor(db, declaraciones.P_REGLA_COMPRA)
     minutos = int(cfg["ventana_minutos"])
     desde = reloj.ahora() - timedelta(minutes=minutos)
+    # Una compra es un pago (o su reserva); un boleto emitido sin ninguno de los dos cuenta como su propia compra.
+    compra = func.coalesce(Boleto.pago_id, Boleto.reserva_id, Boleto.id)
     filas = db.execute(
         select(
-            Boleto.titular_id, Boleto.rifa_id, func.count(), func.min(Boleto.emitido_en), func.max(Boleto.emitido_en)
+            Boleto.titular_id,
+            func.count(),
+            func.count(compra.distinct()),
+            func.array_agg(Boleto.rifa_id.distinct()),
+            func.min(Boleto.emitido_en),
+            func.max(Boleto.emitido_en),
         )
         .where(Boleto.emitido_en >= desde)
-        .group_by(Boleto.titular_id, Boleto.rifa_id)
-        .having(func.count() >= int(cfg["boletos"]))
+        .group_by(Boleto.titular_id)
+        .having(func.count() > int(cfg["boletos"]), func.count(compra.distinct()) >= int(cfg.get("compras", 2)))
     ).all()
     nuevas = 0
-    for titular, rifa_id, total, primero, ultimo in filas:
+    for titular, total, compras, rifa_ids, primero, ultimo in filas:
         u = db.get(Usuario, titular)
-        rifa = db.get(Rifa, rifa_id)
+        codigos = sorted(db.scalars(select(Rifa.codigo).where(Rifa.id.in_(rifa_ids))))
         duracion = max(1, int((ultimo - primero).total_seconds() // 60) + 1)
+        de = codigos[0] if len(codigos) == 1 else f"{len(codigos)} rifas ({', '.join(codigos)})"
         _, creada = alertas.registrar(
             db,
             clase=ClaseAlerta.FRAUDE,
@@ -296,10 +306,17 @@ def compra_masiva(db: Session) -> int:
             nivel=NivelAlerta.MEDIO,
             confianza=CONFIANZA["compra_masiva"],
             titulo="Compra masiva",
-            explicacion=f"{_quien(u)} compró {total} boletos de {rifa.codigo} en {duracion} minutos.",
-            evidencia={"boletos": total, "minutos": duracion, "rifa_codigo": rifa.codigo, "cuentas": [_ficha(db, u)]},
+            explicacion=f"{_quien(u)} compró {total} boletos de {de} en {compras} compras y {duracion} minutos.",
+            evidencia={
+                "boletos": total,
+                "compras": compras,
+                "minutos": duracion,
+                "rifa_codigo": codigos[0] if len(codigos) == 1 else None,
+                "rifas": codigos,
+                "cuentas": [_ficha(db, u)],
+            },
             usuarios=[titular],
-            rifa_id=rifa_id,
+            rifa_id=rifa_ids[0] if len(rifa_ids) == 1 else None,
             conteo=total,
         )
         nuevas += int(creada)
@@ -339,6 +356,7 @@ def al_contacto_bloqueado(db: Session, datos: dict[str, Any]) -> None:
             "conversacion_ref": datos.get("conversacion_ref"),
             "mensaje_ref": datos.get("mensaje_ref"),
             "emisor": quien,
+            "emisor_codigo": emisor.codigo if emisor else None,
             "receptor": _quien(receptor) if receptor else None,
         },
         usuarios=[x for x in (emisor.id if emisor else None, receptor.id if receptor else None) if x],

@@ -25,12 +25,12 @@ describe("Tabla", () => {
     expect(tabla).toHaveClass("cl-tabla");
   });
 
-  it("pone los datos en mono sin partir y alinea los montos a la derecha", () => {
+  it("no parte los datos y alinea los montos a la derecha", () => {
     render(<Tabla etiqueta="Rifas" columnas={columnas} filas={filas} />);
     const monto = screen.getByText("$ 32.000.000");
     expect(monto).toHaveClass("cl-tabla__dato");
     expect(monto.closest("td")).toHaveClass("cl-tabla__num");
-    expect(screen.getByText("1.000 × $ 80.000")).toHaveClass("cl-tabla__sub", "cl-mono");
+    expect(screen.getByText("1.000 × $ 80.000")).toHaveClass("cl-tabla__sub", "cl-tabla__sub--dato");
   });
 
   it("sin alElegir es una tabla estática, sin filas enfocables", () => {

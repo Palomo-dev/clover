@@ -1,7 +1,8 @@
 """Cómo se muestra una persona en el chat, sin datos personales.
 
-Rifador: nombre del titular y si está verificado. Comprador: su alias; si no tiene, «comprador.» + las cuatro
-últimas cifras de su código (nunca su nombre ni su documento: C23 «Tu nombre… nunca se muestran»).
+Rifador: nombre del titular y si está verificado. Comprador: el alias de su perfil social (proveedor `relaciones`);
+si no lo ha abierto, el de su cuenta, y si no tiene, «comprador.» + las cuatro últimas cifras de su código (nunca su
+nombre ni su documento: C23 «Tu nombre… nunca se muestran»). La foto, solo si la muestra.
 Consultas de solo lectura sobre tablas del núcleo (`usuarios`, `perfiles_rifador`).
 """
 
@@ -11,6 +12,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import proveedores
 from app.modulos.acceso.modelos import ROLES_PANEL, Usuario, UsuarioRol
 from app.modulos.rifadores.modelos import EstadoVerificacion, PerfilRifador
 
@@ -23,6 +25,7 @@ class Persona:
     es_rifador: bool
     verificado: bool
     foto_ref: str | None
+    foto_url: str | None = None
 
     def salida(self) -> dict[str, object]:
         return {
@@ -31,6 +34,7 @@ class Persona:
             "nombre": self.nombre,
             "tipo": "rifador" if self.es_rifador else "comprador",
             "verificado": self.verificado,
+            "foto_url": self.foto_url,
         }
 
 
@@ -48,6 +52,7 @@ def personas(db: Session, ids: set[uuid.UUID | None]) -> dict[uuid.UUID, Persona
     perfiles = {
         p.usuario_id: p for p in db.scalars(select(PerfilRifador).where(PerfilRifador.usuario_id.in_(ids_validos)))
     }
+    fichas = proveedores.obtener("relaciones").fichas(db, ids_validos - set(perfiles))
     salida: dict[uuid.UUID, Persona] = {}
     for uid, u in usuarios.items():
         p = perfiles.get(uid)
@@ -59,9 +64,12 @@ def personas(db: Session, ids: set[uuid.UUID | None]) -> dict[uuid.UUID, Persona
                 True,
                 p.estado_verificacion == EstadoVerificacion.APROBADA,
                 p.foto_ref,
+                f"/perfiles/{u.codigo}/foto" if p.foto_ref else None,
             )
         else:
-            salida[uid] = Persona(uid, u.codigo, _nombre_comprador(u), False, False, None)
+            ficha = fichas.get(uid) or {}
+            nombre = ficha.get("alias") or _nombre_comprador(u)
+            salida[uid] = Persona(uid, u.codigo, nombre, False, False, None, ficha.get("foto_url"))
     return salida
 
 

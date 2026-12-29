@@ -15,6 +15,16 @@ def equipo(db: Session, rol: str, nombre: str = "Andrea", apellido: str = "Góme
     return u, cabeceras(token)
 
 
+def equipo_que_entra(
+    db: Session, rol: str, nombre: str = "Andrea", apellido: str = "Gómez"
+) -> tuple[Any, dict[str, str]]:
+    """Como `equipo`, con contraseña del panel: solo así cuenta como persona que puede atender o aprobar."""
+    u, h = equipo(db, rol, nombre, apellido)
+    u.contrasena_huella = "huella-de-prueba"
+    db.commit()
+    return u, h
+
+
 def comprador(db: Session, nombre: str = "Laura", **k: Any) -> tuple[Any, dict[str, str]]:
     u, token = crear_usuario(db, nombres=nombre, **k)
     return u, cabeceras(token)

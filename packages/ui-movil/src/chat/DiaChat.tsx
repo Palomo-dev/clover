@@ -3,18 +3,18 @@ import { espacio } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 
 export interface DiaChatProps {
-  /** «HOY», «AYER», «28/11/2026». */
+  /** «Hoy», «Ayer», «28/11/2026». */
   children: string;
   style?: StyleProp<TextStyle>;
   testID?: string;
 }
 
-/** Separador de día en la conversación (equivale a cl-chat__dia), en mono. */
+/** Separador de día en la conversación (equivale a cl-chat__dia). */
 export function DiaChat({ children, style, testID }: DiaChatProps) {
   return (
     <Texto
       testID={testID}
-      nivel="pie"
+      nivel="metadato"
       mono
       tono="secundario"
       accessibilityRole="header"

@@ -1,2 +1,5 @@
 /** C26 · Rifas del grupo */
-export { default } from "@/pantallas/f3/C26Rifas";
+import { conSesion } from "@/pantallas/cuenta/piezas";
+import Contenido from "@/pantallas/f3/C26Rifas";
+
+export default conSesion(Contenido, "Ingresa para ver este grupo.");

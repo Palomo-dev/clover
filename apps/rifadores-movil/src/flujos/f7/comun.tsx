@@ -1,40 +1,71 @@
 /**
- * Piezas comunes del Flujo 7 que no están en `src/locales`: aviso breve (toast), esqueletos,
- * diálogo con aspecto nativo, campo con contador, fila de acción de hoja, hoja de confirmación
- * con antes y después y la etiqueta de inteligencia artificial.
+ * Piezas comunes del Flujo 7, armadas con las compartidas: aviso breve con «Deshacer», diálogo con los botones en
+ * el orden que pida la pantalla, campo con contador, filas que se marcan, hoja con antes y después, y la marca del asistente.
  */
+import { AreaTexto, Campo, Dialogo as DialogoBase, Entrada, Notificacion } from "@clover/ui-movil";
+import { formatearCantidad } from "@clover/datos-rifadores";
 import { useEffect, useState, type ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
-import { Boton, Hoja, Icono, Texto, type NombreIcono } from "@/locales";
-import { claro, color, esquina, espacio, estilosTexto, margen, medida, radio } from "@/tema";
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import {
+  Aviso,
+  Boton,
+  Enlace as EnlaceBase,
+  Esqueleto as EsqueletoBase,
+  Fila,
+  Hoja,
+  Icono,
+  Logo,
+  ProveedorTema,
+  Texto,
+  useHuecoInferior,
+  useTema,
+  type NombreIcono,
+} from "@/locales";
+import { color, espacio, margen, medida } from "@/tema";
 
-// ---------------------------------------------------------------- Etiqueta de IA
+// ---------------------------------------------------------------- Marca del asistente
 
-export const ETIQUETA_ASISTENTE = "Asistente de Clover · Inteligencia artificial";
-export const ETIQUETA_SUGERIDA = "Sugerida por el asistente · Inteligencia artificial";
-export const ETIQUETA_AUTOMATICA = "Respuesta automática · Inteligencia artificial";
 
-export function EtiquetaIA({ texto, icono = "asistente", sobreTinta }: { texto: string; icono?: NombreIcono; sobreTinta?: boolean }) {
+/** El trébol sobre un círculo negro: así se ve siempre el asistente. */
+export function LogoAsistente({ tamano = 32 }: { tamano?: number }) {
   return (
-    <View style={estilos.etiquetaIA}>
-      <Icono nombre={icono} tamano={16} color={sobreTinta ? color.papel : claro.texto2} />
-      <Texto nivel="pie" tono={sobreTinta ? "sobreTinta2" : "secundario"} style={{ flexShrink: 1 }}>
-        {texto}
-      </Texto>
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: tamano, height: tamano, borderRadius: tamano / 2, backgroundColor: color.estructura, alignItems: "center", justifyContent: "center" }}
+    >
+      <Logo variante="simbolo" negativo ancho={Math.round(tamano * 0.72)} />
     </View>
+  );
+}
+
+/** Píldora «Ayuda» de la cabecera: abre el asistente. */
+export function BotonAyuda({ onPress, etiqueta = "Pedir ayuda al asistente" }: { onPress: () => void; etiqueta?: string }) {
+  const tema = useTema();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta}
+      hitSlop={4}
+      style={({ pressed }) => [estilos.ayuda, { borderColor: tema.borde, backgroundColor: pressed ? tema.superficieHundida : tema.superficieElevada }]}
+    >
+      <LogoAsistente tamano={30} />
+      <Texto nivel="pieFuerte">Ayuda</Texto>
+    </Pressable>
   );
 }
 
 // ---------------------------------------------------------------- Aviso breve
 
-/** Aviso breve sobre la barra inferior: fondo negro, ícono de éxito en Verde Trébol, «Deshacer» opcional. */
+/** Aviso negro sobre el dock, cinco segundos, con «Deshacer» si se pide. Va en `encima` de `Pantalla`. */
 export function AvisoBreve({
   texto,
   visible,
   onCerrar,
   accion,
   onAccion,
-  abajo = espacio[4],
+  abajo,
   icono = "check-circulo",
 }: {
   texto: string;
@@ -45,25 +76,19 @@ export function AvisoBreve({
   abajo?: number;
   icono?: NombreIcono;
 }) {
+  const hueco = useHuecoInferior();
   useEffect(() => {
     if (!visible) return;
     const t = setTimeout(onCerrar, 5000);
     return () => clearTimeout(t);
-  }, [visible, onCerrar]);
+    // `texto`: un aviso nuevo vuelve a contar los cinco segundos.
+  }, [visible, texto, onCerrar]);
   if (!visible) return null;
   return (
-    <View style={[estilos.toast, { bottom: abajo }]} accessibilityLiveRegion="polite" accessibilityRole="alert">
-      <Icono nombre={icono} tamano={20} color={icono === "check-circulo" ? color.verdeTrebol : color.papel} />
-      <Texto tono="sobreTinta" style={{ flex: 1 }}>
+    <View pointerEvents="box-none" style={{ position: "absolute", left: margen, right: margen, bottom: abajo ?? hueco + espacio[3] }}>
+      <Notificacion icono={icono} accion={accion && onAccion ? <EnlaceBase enFila onPress={onAccion}>{accion}</EnlaceBase> : undefined}>
         {texto}
-      </Texto>
-      {accion ? (
-        <Pressable onPress={onAccion} accessibilityRole="button" style={estilos.toastAccion} hitSlop={4}>
-          <Texto nivel="cuerpoFuerte" tono="sobreTinta" style={{ textDecorationLine: "underline" }}>
-            {accion}
-          </Texto>
-        </Pressable>
-      ) : null}
+      </Notificacion>
     </View>
   );
 }
@@ -81,63 +106,58 @@ export function useAvisoBreve() {
 // ---------------------------------------------------------------- Esqueletos
 
 export function Esqueleto({ ancho = "100%", alto = 16, redondo, style }: { ancho?: number | `${number}%`; alto?: number; redondo?: boolean; style?: StyleProp<ViewStyle> }) {
-  return (
-    <View
-      importantForAccessibility="no-hide-descendants"
-      style={[{ width: ancho, height: alto, backgroundColor: claro.superficie2, borderRadius: redondo ? alto / 2 : 4 }, style]}
-    />
-  );
+  return <EsqueletoBase alto={alto} ancho={ancho} style={[redondo ? { borderRadius: alto / 2, borderTopRightRadius: alto / 2 } : null, style]} />;
 }
 
-export function LineasEsqueleto({ lineas = 3 }: { lineas?: number }) {
+/** Pantalla cargando: un bloque opcional y filas con su miniatura. */
+export function FilasEsqueleto({ filas = 4, bloque, etiqueta = "Cargando" }: { filas?: number; bloque?: number; etiqueta?: string }) {
   return (
-    <View style={{ gap: espacio[2] }} accessibilityLabel="Cargando" accessibilityRole="progressbar">
-      {Array.from({ length: lineas }, (_, i) => (
-        <Esqueleto key={i} ancho={i === lineas - 1 ? "60%" : "100%"} alto={12} />
+    <View style={{ gap: 18 }} accessibilityLabel={etiqueta} accessibilityRole="progressbar">
+      {bloque ? <Esqueleto alto={bloque} /> : null}
+      {Array.from({ length: filas }, (_, i) => (
+        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <Esqueleto ancho={52} alto={52} />
+          <View style={{ flex: 1, gap: 10 }}>
+            <Esqueleto ancho="80%" alto={16} />
+            <Esqueleto ancho="50%" alto={12} />
+          </View>
+        </View>
       ))}
     </View>
   );
 }
 
-// ---------------------------------------------------------------- Diálogo nativo
+// ---------------------------------------------------------------- Diálogo
 
 export interface BotonDialogo {
   texto: string;
   onPress: () => void;
+  /** Negro y de primero: lo que conviene. */
   principal?: boolean;
+  /** Rojo suave: borra o cierra algo que no vuelve. */
+  peligro?: boolean;
 }
 
-/** Diálogo con aspecto del sistema (iOS); en Android tomaría la forma de Material con los mismos textos. */
+/** Pregunta con dos o más salidas. El botón principal va de primero; los demás, en el orden en que llegan. */
 export function Dialogo({ visible, titulo, texto, botones, onCerrar }: { visible: boolean; titulo: string; texto: string; botones: BotonDialogo[]; onCerrar: () => void }) {
+  const orden = [...botones.filter((b) => b.principal), ...botones.filter((b) => !b.principal)];
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCerrar}>
-      <View style={estilos.dialogoVelo}>
-        <View style={estilos.dialogo} accessibilityViewIsModal accessibilityRole="alert">
-          <View style={{ padding: espacio[4], gap: espacio[1] }}>
-            <Texto nivel="cuerpoFuerte" centrado>
-              {titulo}
-            </Texto>
-            <Texto nivel="pie" centrado>
-              {texto}
-            </Texto>
-          </View>
-          <View style={[estilos.dialogoBotones, botones.length > 2 && { flexDirection: "column" }]}>
-            {botones.map((b, i) => (
-              <Pressable
-                key={b.texto}
-                onPress={b.onPress}
-                accessibilityRole="button"
-                style={[estilos.dialogoBoton, i > 0 && (botones.length > 2 ? estilos.lineaArriba : estilos.lineaIzquierda)]}
-              >
-                <Texto nivel={b.principal ? "cuerpoFuerte" : "cuerpo"} style={{ color: "#0A60D6" }} centrado>
-                  {b.texto}
-                </Texto>
-              </Pressable>
+    <ProveedorTema nombre="claro">
+      <DialogoBase
+        abierto={visible}
+        alCerrar={onCerrar}
+        titulo={titulo}
+        descripcion={texto}
+        conCerrar={false}
+        acciones={
+          <>
+            {orden.map((b) => (
+              <Boton key={b.texto} bloque texto={b.texto} variante={b.peligro ? "destructivo" : b.principal ? "primario" : "secundario"} onPress={b.onPress} />
             ))}
-          </View>
-        </View>
-      </View>
-    </Modal>
+          </>
+        }
+      />
+    </ProveedorTema>
   );
 }
 
@@ -156,83 +176,83 @@ export interface PropsCampoTexto {
   autoFocus?: boolean;
 }
 
-/** Campo con etiqueta y contador en mono a la derecha («22 / 40»); el contador pasa a rojo si se pasa. */
+/** Campo con el contador debajo («22 de 40»). Si hay error, el error ocupa ese lugar. */
 export function CampoTexto({ etiqueta, valor, onCambiar, max, ayuda, error, placeholder, lineas = 1, deshabilitado, autoFocus }: PropsCampoTexto) {
-  const pasado = max !== undefined && valor.length > max;
-  const conError = Boolean(error);
+  const cuenta = max !== undefined ? `${formatearCantidad(valor.length)} de ${formatearCantidad(max)}` : undefined;
   return (
-    <View style={{ gap: espacio[2] }}>
-      <View style={estilos.campoCabeza}>
-        <Texto nivel="pie" style={{ flex: 1 }}>
-          {etiqueta}
-        </Texto>
-        {max !== undefined ? (
-          <Texto nivel="pie" mono tono={pasado ? "error" : "secundario"} accessibilityLabel={`${valor.length} de ${max} caracteres`}>
-            {valor.length} / {max}
-          </Texto>
-        ) : null}
-      </View>
-      <View
-        style={[
-          estilos.entrada,
-          lineas > 1 && { minHeight: 24 * lineas + 24, alignItems: "flex-start", paddingVertical: espacio[3] },
-          { borderColor: conError ? claro.error : claro.lineaControl, borderWidth: conError ? 2 : 1 },
-          deshabilitado && { backgroundColor: claro.superficie, borderColor: claro.linea },
-        ]}
-      >
-        <TextInput
-          value={valor}
-          onChangeText={onCambiar}
-          editable={!deshabilitado}
-          placeholder={placeholder}
-          placeholderTextColor={claro.texto2}
-          multiline={lineas > 1}
-          autoFocus={autoFocus}
-          accessibilityLabel={etiqueta}
-          accessibilityHint={error ?? ayuda}
-          aria-invalid={conError}
-          style={[estilosTexto.cuerpo, { flex: 1, color: claro.texto, paddingVertical: 0, minHeight: 24 }, lineas > 1 && { textAlignVertical: "top", minHeight: 24 * lineas }]}
-        />
-      </View>
-      {conError ? (
-        <View style={{ flexDirection: "row", gap: espacio[1] }} accessibilityLiveRegion="polite">
-          <Icono nombre="error-circulo" tamano={16} color={claro.error} />
-          <Texto nivel="pie" tono="error" style={{ flex: 1 }}>
-            {error}
-          </Texto>
-        </View>
-      ) : ayuda ? (
-        <Texto nivel="pie" tono="secundario">
-          {ayuda}
+    <Campo etiqueta={etiqueta} error={error ?? undefined} ayuda={ayuda} deshabilitado={deshabilitado}>
+      {lineas > 1 ? (
+        <AreaTexto valor={valor} onChangeText={onCambiar} filas={lineas} marcador={placeholder} autoFocus={autoFocus} />
+      ) : (
+        <Entrada valor={valor} onChangeText={onCambiar} marcador={placeholder} autoFocus={autoFocus} />
+      )}
+      {cuenta && !error ? (
+        <Texto nivel="datoPie" tono="secundario" accessibilityLabel={`${cuenta} letras`}>
+          {cuenta}
         </Texto>
       ) : null}
-    </View>
+    </Campo>
   );
 }
 
-// ---------------------------------------------------------------- Filas de hoja y radios
+// ---------------------------------------------------------------- Filas de hoja y filas que se marcan
 
-export function FilaAccion({ icono, texto, onPress }: { icono?: NombreIcono; texto: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [estilos.filaAccion, pressed && { backgroundColor: claro.superficie }]}>
-      {icono ? <Icono nombre={icono} tamano={24} /> : null}
-      <Texto style={{ flex: 1 }}>{texto}</Texto>
-    </Pressable>
-  );
+export function FilaAccion({ icono, texto, detalle, onPress }: { icono?: NombreIcono; texto: string; detalle?: string; onPress: () => void }) {
+  return <Fila icono={icono} titulo={texto} detalle={detalle} onPress={onPress} />;
 }
 
-export function Radio({ marcado, texto, detalle, onPress }: { marcado: boolean; texto: string; detalle?: string; onPress: () => void }) {
+/**
+ * Fila de un `Grupo` o una `Lista` que se marca con lo que va a su derecha: `radio` (una sola), `casilla` (varias)
+ * o `check` (la elegida lleva un chulo).
+ */
+export function FilaMarca({
+  tipo,
+  marcada,
+  titulo,
+  detalle,
+  marca,
+  izquierda,
+  deshabilitada,
+  onPress,
+}: {
+  tipo: "radio" | "casilla" | "check";
+  marcada: boolean;
+  titulo: string;
+  detalle?: ReactNode;
+  marca?: boolean;
+  izquierda?: ReactNode;
+  deshabilitada?: boolean;
+  onPress: () => void;
+}) {
+  const tema = useTema();
+  const casilla = tipo === "casilla";
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: marcado }} style={estilos.radioFila}>
-      <View style={[estilos.radio, marcado && { borderColor: color.tinta, borderWidth: 2 }]}>{marcado ? <View style={estilos.radioPunto} /> : null}</View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Texto>{texto}</Texto>
-        {detalle ? (
-          <Texto nivel="pie" mono tono="secundario">
-            {detalle}
-          </Texto>
-        ) : null}
-      </View>
+    <Pressable
+      onPress={onPress}
+      disabled={deshabilitada}
+      role={casilla ? "checkbox" : "radio"}
+      aria-checked={marcada}
+      accessibilityState={{ checked: marcada, disabled: Boolean(deshabilitada) }}
+      accessibilityLabel={typeof detalle === "string" ? `${titulo}, ${detalle}` : titulo}
+      style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+    >
+      <Fila
+        titulo={titulo}
+        detalle={detalle}
+        marca={marca}
+        izquierda={izquierda}
+        derecha={
+          tipo === "check" ? (
+            marcada ? <Icono nombre="check" tamano={24} color={tema.textoSecundario} /> : <View style={{ width: 24 }} />
+          ) : deshabilitada ? null : casilla ? (
+            <View style={[estilos.casilla, marcada ? { backgroundColor: tema.accion, borderColor: tema.accion } : { borderColor: tema.bordeCampo }]}>
+              {marcada ? <Icono nombre="check" tamano={16} color={color.protagonista} /> : null}
+            </View>
+          ) : (
+            <View style={[estilos.radio, marcada ? { borderWidth: 7, borderColor: tema.accion } : { borderWidth: 2, borderColor: tema.bordeCampo }]} />
+          )
+        }
+      />
     </Pressable>
   );
 }
@@ -256,7 +276,9 @@ export function HojaAntesDespues({
   antes,
   despues,
   pie,
-  confirmar = "Sí, cambiar",
+  confirmar = "Usar este texto",
+  cancelar = "Dejarlo como está",
+  rotuloDespues = "Así queda",
   onConfirmar,
   onCancelar,
 }: {
@@ -267,6 +289,8 @@ export function HojaAntesDespues({
   despues: string;
   pie?: string;
   confirmar?: string;
+  cancelar?: string;
+  rotuloDespues?: string;
   onConfirmar: () => void;
   onCancelar: () => void;
 }) {
@@ -279,31 +303,30 @@ export function HojaAntesDespues({
       accion={
         <>
           <Boton texto={confirmar} onPress={onConfirmar} bloque />
-          <Boton texto="Cancelar" variante="secundario" onPress={onCancelar} bloque />
+          <Boton texto={cancelar} variante="secundario" onPress={onCancelar} bloque />
         </>
       }
     >
       {donde ? (
-        <View style={{ gap: espacio[1] }}>
-          <Texto nivel="pie" tono="secundario">
-            Dónde cambia
-          </Texto>
-          <Texto>{donde}</Texto>
-        </View>
+        <Texto nivel="pie" tono="secundario">
+          {donde}
+        </Texto>
       ) : null}
-      <View style={estilos.antes}>
-        <Texto nivel="pie" tono="secundario">
-          Antes
+      <View style={{ gap: espacio[1] }}>
+        <Texto nivel="rotulo" tono="secundario">
+          Ahora
         </Texto>
-        <Texto tono="secundario">{antes || "(vacío)"}</Texto>
+        <Texto tono="secundario">{antes || "Sin texto"}</Texto>
       </View>
-      <View style={estilos.despues}>
-        <Texto nivel="pie" tono="secundario">
-          Después
+      <View style={{ gap: espacio[1] }}>
+        <Texto nivel="rotulo" tono="secundario">
+          {rotuloDespues}
         </Texto>
-        <Texto>
+        <Texto nivel="cuerpoFuerte">
           {igual}
-          <Texto style={{ textDecorationLine: "underline" }}>{nuevo}</Texto>
+          <Texto nivel="cuerpoFuerte" tono="verde">
+            {nuevo}
+          </Texto>
         </Texto>
       </View>
       {pie ? (
@@ -315,73 +338,55 @@ export function HojaAntesDespues({
   );
 }
 
-// ---------------------------------------------------------------- Bloque gris con ícono (avisos del flujo)
+// ---------------------------------------------------------------- Aviso con ícono
 
 export function BloqueGris({ icono = "info", texto, children, centrado }: { icono?: NombreIcono; texto?: string; children?: ReactNode; centrado?: boolean }) {
   return (
-    <View style={[estilos.bloqueGris, centrado && { alignSelf: "center" }]}>
-      <Icono nombre={icono} tamano={20} color={claro.texto2} />
-      <View style={{ flex: 1, gap: espacio[2] }}>
-        {texto ? (
-          <Texto nivel="pie" tono="secundario">
-            {texto}
-          </Texto>
-        ) : null}
+    <Aviso icono={icono} texto={texto} style={centrado ? { alignSelf: "center" } : undefined}>
+      {children}
+    </Aviso>
+  );
+}
+
+/** Nota de alerta en una línea: arriba del botón del dock o debajo de un título. */
+export function NotaError({ children }: { children: string }) {
+  const tema = useTema();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }} accessibilityLiveRegion="polite">
+      <Icono nombre="alerta" tamano={16} color={tema.alertaTexto} />
+      <Texto nivel="rotulo" tono="error" style={{ flexShrink: 1 }}>
         {children}
-      </View>
+      </Texto>
     </View>
   );
 }
 
-/** Botón de texto subrayado (enlaces y acciones pequeñas). `verde` para los enlaces en Verde Texto. */
-export function Enlace({ texto, onPress, verde, pequeno, icono }: { texto: string; onPress: () => void; verde?: boolean; pequeno?: boolean; icono?: NombreIcono }) {
-  const tinta = verde ? claro.textoVerde : color.tinta;
+/** Nota centrada arriba del botón del dock. */
+export function NotaDock({ children }: { children: string }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8} style={estilos.enlace}>
-      {icono ? <Icono nombre={icono} tamano={16} color={tinta} /> : null}
-      <Texto nivel={pequeno ? "pie" : "cuerpoFuerte"} style={{ color: tinta, textDecorationLine: "underline" }}>
+    <Texto nivel="rotulo" tono="verde" centrado accessibilityLiveRegion="polite">
+      {children}
+    </Texto>
+  );
+}
+
+/** Enlace subrayado del flujo; con `icono`, el ícono va antes. */
+export function Enlace({ texto, onPress, icono }: { texto: string; onPress: () => void; verde?: boolean; pequeno?: boolean; icono?: NombreIcono }) {
+  const tema = useTema();
+  if (!icono) return <EnlaceBase onPress={onPress}>{texto}</EnlaceBase>;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Icono nombre={icono} tamano={16} color={tema.textoSecundario} />
+      <EnlaceBase enFila onPress={onPress}>
         {texto}
-      </Texto>
-    </Pressable>
+      </EnlaceBase>
+    </View>
   );
 }
 
 const estilos = StyleSheet.create({
-  etiquetaIA: { flexDirection: "row", alignItems: "center", gap: espacio[1] },
-  toast: {
-    position: "absolute",
-    left: margen,
-    right: margen,
-    backgroundColor: color.tinta,
-    borderRadius: radio.m,
-    paddingHorizontal: espacio[4],
-    minHeight: medida.controlAlto + 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: espacio[3],
-  },
-  toastAccion: { minHeight: medida.areaTactil, justifyContent: "center" },
-  dialogoVelo: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", alignItems: "center", justifyContent: "center" },
-  dialogo: { width: 290, borderRadius: 14, backgroundColor: "#F2F2F2", overflow: "hidden" },
-  dialogoBotones: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: claro.lineaControl },
-  dialogoBoton: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: espacio[2] },
-  lineaIzquierda: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: claro.lineaControl },
-  lineaArriba: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: claro.lineaControl },
-  campoCabeza: { flexDirection: "row", alignItems: "center", gap: espacio[2] },
-  entrada: {
-    minHeight: medida.controlAlto,
-    borderRadius: radio.s,
-    paddingHorizontal: espacio[4],
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: color.papel,
-  },
-  filaAccion: { flexDirection: "row", alignItems: "center", gap: espacio[3], minHeight: 56 },
-  radioFila: { flexDirection: "row", alignItems: "center", gap: espacio[3], minHeight: 56, paddingVertical: espacio[2] },
-  radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: claro.lineaControl, alignItems: "center", justifyContent: "center" },
-  radioPunto: { width: 12, height: 12, borderRadius: 6, backgroundColor: color.tinta },
-  antes: { ...esquina.m, backgroundColor: claro.superficie, padding: espacio[4], gap: espacio[1] },
-  despues: { ...esquina.m, borderWidth: 1, borderColor: color.tinta, padding: espacio[4], gap: espacio[1] },
-  bloqueGris: { ...esquina.m, backgroundColor: claro.superficie, padding: espacio[4], flexDirection: "row", gap: espacio[3] },
-  enlace: { flexDirection: "row", alignItems: "center", gap: espacio[1], minHeight: 40, alignSelf: "flex-start" },
+  etiquetaIA: { flexDirection: "row", alignItems: "center", gap: 6 },
+  ayuda: { flexDirection: "row", alignItems: "center", gap: espacio[2], height: medida.areaTactil, paddingLeft: 9, paddingRight: espacio[4], borderRadius: 24, borderWidth: 1 },
+  casilla: { width: 26, height: 26, borderWidth: 2, borderTopLeftRadius: 9, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, alignItems: "center", justifyContent: "center" },
+  radio: { width: 24, height: 24, borderRadius: 12, backgroundColor: color.lienzo },
 });

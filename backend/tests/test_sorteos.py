@@ -138,7 +138,7 @@ def test_cierre_anticipado_rechazado(cliente, db):
     assert r.status_code == 409
     error = r.json()["error"]
     assert error["codigo"] == "CIERRE_ANTICIPADO"
-    assert "a las 20:00" in error["mensaje"]
+    assert "a las 23:00" in error["mensaje"]
     assert error["detalles"]["cierre_ventas_en"].startswith(
         f"{rifa.cierre_ventas_en.astimezone(reloj.ZONA_NEGOCIO):%Y-%m-%d}"
     )
@@ -219,6 +219,29 @@ def test_trabajo_cierra_las_rifas_vencidas(db):
     assert db.get(Rifa, lejana.id).estado == "en_venta"
     rep = db.scalar(select(ReporteVentas).where(ReporteVentas.rifa_id == vencida.id))
     assert rep.generado_por is None and rep.radicado_operador
+
+
+def test_un_error_inesperado_en_una_rifa_no_frena_el_cierre_de_las_demas(db, monkeypatch):
+    con_error, _, _ = _rifa(db)
+    rifador, _ = crear_rifador(db)
+    dia = con_error.fecha_sorteo.astimezone(reloj.ZONA_NEGOCIO).date()
+    sanas = [crear_rifa(db, rifador, estado="en_venta", fecha_sorteo=dia) for _ in range(2)]
+    ids = [r.id for r in (con_error, *sanas)]
+    cerrar = servicio._cerrar
+
+    def _cerrar(sesion, codigo, actor):
+        if codigo == con_error.codigo:
+            sesion.execute(text("SELECT 1 / 0"))  # la base falla: no es un ErrorClover y la transacción queda rota
+        return cerrar(sesion, codigo, actor)
+
+    monkeypatch.setattr(servicio, "_cerrar", _cerrar)
+    ir_a(con_error.cierre_ventas_en + timedelta(minutes=1))
+    assert servicio.cerrar_ventas_vencidas(db) == 2
+    db.expire_all()
+    assert [db.get(Rifa, i).estado for i in ids] == ["en_venta", "ventas_cerradas", "ventas_cerradas"]
+
+    monkeypatch.setattr(servicio, "_cerrar", cerrar)
+    assert servicio.cerrar_ventas_vencidas(db) == 1  # la que falló se cierra en la vuelta siguiente
 
 
 # ---- Cifras y fuentes -----------------------------------------------------------------------------
@@ -427,7 +450,7 @@ def test_ganador_vendido_y_los_demas_no_ganadores(cliente, db):
     assert r15["cierre"]["vendidos"] == 22 and r15["cierre"]["no_vendidos"] == 978
     assert r15["cierre"]["recaudo"] == 22 * 80_000
     assert r15["reporte_previo"]["radicado"].startswith("RAD-SIM-")
-    assert r15["ganador"] == {"numero": "0427", "nombre_publico": "Laura R."}
+    assert r15["ganador"] == {"numero": "0427", "nombre_publico": "Comprador"}  # sin alias
     assert "1000004821" not in r.text
     _, token_ajeno = crear_rifador(db)
     assert cliente.get(f"/rifador/rifas/{rifa.codigo}/sorteo", headers=cabeceras(token_ajeno)).status_code == 404
@@ -462,7 +485,10 @@ def test_ganador_no_vendido_y_segundo_intento(cliente, db):
     assert pub["ganador_nombre_publico"] is None
     assert pub["nuevo_sorteo"]["intento"] == 2 and pub["mensaje"].startswith("El número 427 no se vendió")
     r15 = cliente.get(f"/rifador/rifas/{rifa.codigo}/sorteo", headers=cabeceras(token_rifador)).json()
-    assert r15["estado_visible"] == "Ventas cerradas" and r15["ganador"] is None
+    assert r15["estado_visible"] == "Ganador no vendido" and r15["ganador"] is None
+    vivo = cliente.get(f"/rifas/{rifa.codigo}/sorteo-en-vivo").json()
+    assert vivo["loteria"]["intento"] == 2 and vivo["loteria"]["anterior"]["numero_ganador"] == "0427"
+    assert vivo["rifa"]["fecha_sorteo"] == vivo["loteria"]["fecha"]
 
     # Intento 2: sale 1234 → gana el 0234, que sí se vendió.
     ir_a(segunda + timedelta(minutes=30))

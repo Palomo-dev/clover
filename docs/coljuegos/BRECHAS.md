@@ -180,7 +180,7 @@ Rutas de código relativas a `backend/app/` salvo que se diga otra cosa.
 | RQ-082 | Submódulos habilitados uno a uno | No aplica | Parcial | El orden de Clover es distinto: cobra antes de revisar; no hay submódulos de documentos, liquidación, pago y notificación ante la autoridad. |
 | RQ-083 | Datos de creación de la rifa | Parcial | Parcial | Premio, cantidad, precio, total emitido calculado; faltan fechas de inicio y fin de venta como dato del gestor y plan de premios detallado (un solo premio: `rifas/modelos.py:123–126`). |
 | RQ-084 | Plan de premios con y sin IVA | No cumple | No cumple | No hay IVA en el modelo. |
-| RQ-085 | Plan de premios ≥ 40 % de la emisión antes de IVA | Parcial | Parcial | `premio_minimo_pb` = 4000 y `reglas.regla_40` (`rifas/servicio.py:530`); sin separar IVA. |
+| RQ-085 | Plan de premios ≥ 40 % de la emisión antes de IVA | Parcial | Parcial | `premio_minimo_pb` = 3000 (un solo mínimo para todas las rifas, decisión del 26/12/2026; si la norma exige 40 %, se cambia en el panel) y `reglas.regla_40` (`rifas/servicio.py:530`); sin separar IVA. |
 | RQ-086 | Plan verificado → cargue de documentos | No aplica | Parcial | Las evidencias se cargan en cualquier orden. |
 | RQ-087 | Anterioridad de la solicitud garantizada | Parcial | Parcial | Igual que RQ-006. |
 | RQ-088 | Documentos solo para gestores registrados con creación cumplida | No aplica | Parcial | Solo el rifador dueño sube evidencias a su rifa. |

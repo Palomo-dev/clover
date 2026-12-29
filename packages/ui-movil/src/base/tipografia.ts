@@ -1,64 +1,58 @@
 import { Platform, type TextStyle } from "react-native";
-import { familiaMovil, tipo, type NivelTipo } from "@clover/tokens";
-
-/** Niveles de Texto: los siete de la escala más «cuerpo-fuerte» y «rotulo», como las clases cl-*. */
-export type NivelTexto = NivelTipo | "cuerpo-fuerte" | "rotulo";
-
-type Peso = 400 | 500 | 600;
+import { familia, familiaMovil, tipo, type NivelTipo, type Peso } from "@clover/tokens";
 
 /**
- * En la web (react-native-web) se añade un respaldo por si Geist aún no carga;
- * en iOS y Android el nombre debe ser exacto (un peso por familia).
+ * Niveles de Texto. `tecnico` (monoespaciada del sistema) es solo para huellas y códigos largos.
+ * `display`, `h3` y `pie` son de 2025: usa `monumental`, `h2` y `metadato`.
  */
-const conRespaldo = (familia: string, mono: boolean): string =>
-  Platform.OS === "web"
-    ? `"${familia}", ${mono ? "ui-monospace, monospace" : "system-ui, sans-serif"}`
-    : familia;
+export type NivelTexto = NivelTipo | "cuerpo-fuerte" | "rotulo" | "tecnico";
 
-/** Familia registrada para un peso. Geist Mono solo existe en 500. */
-export function familiaPara(peso: Peso, mono = false): string {
-  if (mono) return conRespaldo(familiaMovil.monoMedio, true);
-  const familia =
-    peso === 600 ? familiaMovil.sansSeminegrita : peso === 500 ? familiaMovil.sansMedio : familiaMovil.sansRegular;
-  return conRespaldo(familia, false);
+type FamiliaTexto = "marca" | "texto";
+
+/** En la web (react-native-web) va un respaldo mientras carga la fuente; en nativo el nombre debe ser exacto. */
+const conRespaldo = (nombre: string): string => (Platform.OS === "web" ? `"${nombre}", system-ui, sans-serif` : nombre);
+
+const marca = (peso: number): string =>
+  peso >= 800 ? familiaMovil.marcaExtra : peso >= 700 ? familiaMovil.marcaNegrita : familiaMovil.marcaSeminegrita;
+const texto = (peso: number): string =>
+  peso >= 600 ? familiaMovil.textoSeminegrita : peso >= 500 ? familiaMovil.textoMedio : familiaMovil.textoRegular;
+
+/**
+ * Familia y peso listos para un `style`. En iOS el texto va con la fuente del sistema (SF Pro), que se pide
+ * dejando `fontFamily` sin poner y usando `fontWeight`. En lo demás cada peso es su propia familia.
+ */
+export function estiloFamilia(peso: Peso, cual: FamiliaTexto = "texto"): TextStyle {
+  if (cual === "marca") return { fontFamily: conRespaldo(marca(peso)), fontVariant: ["tabular-nums"] };
+  if (Platform.OS === "ios") return { fontWeight: String(peso) as TextStyle["fontWeight"], fontVariant: ["tabular-nums"] };
+  return { fontFamily: conRespaldo(texto(peso)), fontVariant: ["tabular-nums"] };
 }
 
-/** Tracking del manual en px absolutos. Mono lleva 0,02 em (0,06 em en rótulos). */
-const tracking = (tamano: number, em: number): number => Math.round(tamano * em * 100) / 100;
+/** @deprecated usa `estiloFamilia(peso, "marca" | "texto")`: en iOS el texto es la fuente del sistema y no tiene nombre. */
+export function familiaPara(peso: Peso, mono = false): string {
+  return conRespaldo(mono ? marca(peso) : texto(peso));
+}
 
-/**
- * Estilo de texto de la escala estricta (64, 40, 28, 20, 16, 12; 14 solo en mono).
- * Nunca usa `fontWeight`: en React Native cada peso es su propia familia.
- */
+/** Estilo de un nivel de la escala. `mono` pone cualquier nivel en la familia de marca (cifras). */
 export function estiloTexto(nivel: NivelTexto = "cuerpo", mono = false): TextStyle {
-  if (nivel === "rotulo") {
+  if (nivel === "tecnico") {
     return {
-      fontFamily: familiaPara(500, true),
-      fontSize: tipo.pie.tamano,
-      lineHeight: tipo.pie.alturaLinea,
-      letterSpacing: tracking(tipo.pie.tamano, 0.06),
-      textTransform: "uppercase",
+      fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: familia.tecnica }),
+      fontSize: tipo.compacto.tamano,
+      lineHeight: tipo.compacto.alturaLinea,
     };
   }
-  if (nivel === "cuerpo-fuerte") {
-    return {
-      fontFamily: familiaPara(mono ? 500 : 600, mono),
-      fontSize: tipo.cuerpo.tamano,
-      lineHeight: tipo.cuerpo.alturaLinea,
-      letterSpacing: mono ? tracking(tipo.cuerpo.tamano, 0.02) : 0,
-    };
-  }
-  const t = tipo[nivel];
-  const esMono = mono || t.mono;
+  const base = nivel === "rotulo" ? "metadato" : nivel === "cuerpo-fuerte" ? "cuerpo" : nivel;
+  const t = tipo[base];
+  const enMarca = mono || t.familia === "marca";
+  const peso: Peso = nivel === "cuerpo-fuerte" ? 600 : enMarca && t.peso < 600 ? 600 : t.peso;
   return {
-    fontFamily: familiaPara(t.peso, esMono),
+    ...estiloFamilia(peso, enMarca ? "marca" : "texto"),
     fontSize: t.tamano,
     lineHeight: t.alturaLinea,
-    letterSpacing: esMono ? tracking(t.tamano, 0.02) : t.espaciadoLetras,
-    ...(esMono ? { fontVariant: ["tabular-nums"] as TextStyle["fontVariant"] } : null),
+    letterSpacing: t.espaciadoLetras,
   };
 }
 
-/** Atajo: texto de dato (Geist Mono 500) al tamaño de la escala que se pida. */
-export const estiloDato = (nivel: Exclude<NivelTexto, "rotulo" | "cuerpo-fuerte"> = "dato"): TextStyle =>
+/** Cifra (familia de marca, tabular) al nivel que se pida. */
+export const estiloDato = (nivel: Exclude<NivelTexto, "rotulo" | "cuerpo-fuerte" | "tecnico"> = "dato"): TextStyle =>
   estiloTexto(nivel, true);

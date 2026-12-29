@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.db import obtener_db
+from app.core.limites import limitar
 from app.core.paginacion import Pagina, Paginacion, paginacion
 from app.modulos.acceso.dependencias import usuario_actual
 from app.modulos.acceso.modelos import Usuario
@@ -108,6 +109,8 @@ class DatosJugadorSalida(BaseModel):
     celular: str | None = None
     municipio: str | None = None
     municipio_nombre: str | None = None
+    direccion: str | None = Field(default=None, description="Dirección de residencia. Solo la ve la persona")
+    expuesta_politicamente: bool | None = Field(default=None, description="null: no lo ha declarado")
 
 
 class RegistroJugador(BaseModel):
@@ -166,6 +169,10 @@ class DatosJugadorEntrada(BaseModel):
     correo: str | None = Field(default=None, max_length=254, description="Por omisión, el de la cuenta")
     celular: str | None = Field(default=None, max_length=20)
     municipio: str | None = Field(default=None, pattern=r"^\d{5}$", description="Donde vive (código DANE)")
+    direccion: str | None = Field(default=None, max_length=160, description="Dirección de residencia")
+    expuesta_politicamente: bool | None = Field(
+        default=None, description="La persona declara si es (o fue hace poco) expuesta políticamente"
+    )
     lectura_id: str | None = Field(default=None, description="La de POST /cuenta/jugador/lecturas, si escaneó")
     confirmados: list[str] = Field(
         default_factory=list, description="Campos que Clover propuso y la persona aceptó (p. ej. «municipio»)"
@@ -183,6 +190,7 @@ def ver(usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtene
     status_code=201,
     tags=CUENTA,
     summary="Leer el documento: devuelve los campos con su confianza y fuente (no guarda nada como dato)",
+    dependencies=[Depends(limitar("documento", 20))],
 )
 def leer(
     cuerpo: FotosDocumento, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)

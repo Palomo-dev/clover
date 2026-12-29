@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { obtenerRepositorio } from "@/datos";
+import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
 import type { IdMovimiento, IdRifa, IdUsuario, Loteria, Resultado } from "@/datos/tipos/comun";
 import type { FiltroFinanzas } from "@/datos/tipos/dinero";
-import { ColaVacia } from "@/locales/bloques";
 import { param, urlCon, type Parametros } from "@/locales/cola";
-import { fechaHora, NOMBRE_LOTERIA } from "@/locales/formato";
+import { ColaVacia, DetalleVacio } from "@/locales/estados";
+import { cuando, fechaHora, NOMBRE_LOTERIA } from "@/locales/formato";
+import { Icono } from "@/locales/Icono";
+import { Cola, EnlaceTexto, Herramientas, Pagina, PanelFiltros, Pestanas, VencenHoy } from "@/locales/marco";
 import { exigirPantalla } from "@/locales/sesion";
+import { tienePermiso } from "@/reglas/permisos";
 import {
-  AvisoCola, CabeceraFinanzas, ColaConciliacion, ColaContracargos, ColaDerechos, ColaDesembolsos, ColaDevoluciones,
-  HerramientasCola, idDesembolso, PestanasFinanzas, PieCola,
+  FilasConciliacion, FilasContracargos, FilasDerechos, FilasDesembolsos, FilasDevoluciones, filtrosDe, idDesembolso, ROTULOS, Segmentos, SinFilas,
 } from "@/locales/dinero/a7/cola";
 import { cargosDerechos } from "@/locales/dinero/a7/cargos";
 import { Comisiones } from "@/locales/dinero/a7/comisiones";
@@ -19,13 +21,15 @@ import {
 import {
   DialogosConciliacion, DialogosContracargo, DialogosDerechos, DialogosDesembolso, DialogosDevolucion,
 } from "@/locales/dinero/a7/dialogos";
-import type { ContextoA7 } from "@/locales/dinero/a7/piezas-detalle";
-import { AYUDA, leerPestana, leerSegmento, RUTA, VACIO } from "@/locales/dinero/a7/util";
+import { AYUDA, leerPestana, leerSegmento, NOMBRE_FILAS, PESTANAS, plural, RUTA, VACIO_SEGMENTO, type ContextoA7 } from "@/locales/dinero/a7/util";
+import { AvisoSolos, DetallePagoSolo, DialogosSolos, FilasSolos } from "@/locales/dinero/a7/solos";
+import { Nota } from "@/locales/dinero/piezas";
+import { Libro } from "@/locales/servidor/finanzas";
 
 export const metadata = { title: "Finanzas" };
 
 const POR_PAGINA = 8;
-const NUMERO_PALABRA = ["", "un", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"];
+const SIN_DIALOGO = { accion: undefined, partida: undefined, motivo: undefined, comprador: undefined, hoja: undefined };
 
 /** Lectura del repositorio: sin permiso → /sin-permiso; cualquier otro error → error.tsx (ERR-503). */
 function exigir<T>(r: Resultado<T>): T {
@@ -34,19 +38,11 @@ function exigir<T>(r: Resultado<T>): T {
   throw new Error(r.mensaje);
 }
 
-function DetalleNoEncontrado({ texto }: { texto: string }) {
-  return (
-    <div className="cl-detalle__cuerpo">
-      <p className="cl-cuerpo cl-texto-2">{texto}</p>
-    </div>
-  );
-}
-
 /**
- * A7 · Finanzas. Estados por URL (plan/g2.md):
- * principal `?id=MV-004812` · 6.a `?pestana=conciliacion&id=RF-00151` · separación `?id=MV-004797` ·
- * 6.b `?id=MV-004812&accion=aprobar` · `accion=retener|liberar|pedir` ·
- * `?pestana=devoluciones&id=MV-004820&accion=aprobar|retener` · `?pestana=derechos&id=RF-00158&accion=pedir-saldo|verificar` ·
+ * A7 · Finanzas. Estados por URL:
+ * `?id=MV-004812` · `?segmento=por_aprobar|retenidos|pagados` · `?filtros=1` ·
+ * `?id=MV-004812&accion=aprobar|retener|liberar|pedir` ·
+ * `?pestana=devoluciones&id=MV-004820&accion=aprobar|retener|compradores` · `?pestana=derechos&id=RF-00158&accion=pedir-saldo|verificar` ·
  * `?pestana=conciliacion&id=RF-00151&accion=anular-boleto|explicar|pedir-devolucion|abrir-caso&partida=MV-…` · `accion=conciliar` ·
  * `?pestana=contracargos&id=MV-004611&accion=responder|aceptar` · `?pestana=comisiones&periodo=2026-11`.
  */
@@ -71,63 +67,138 @@ export default async function Finanzas({ searchParams }: { searchParams: Promise
     ...(rifador ? { rifador: rifador as IdUsuario } : {}),
     ...(pestana === "comisiones" && periodo ? { periodo } : {}),
   };
-  const [cola, equipo, todas] = await Promise.all([
+  // Con el servidor, las devoluciones solo se buscan: no reciben rifador ni lotería. Derechos y comisiones son otra tabla.
+  const conApi = fuenteDeDatos() === "api";
+  const seFiltra = !conApi || pestana === "desembolsos" || pestana === "conciliacion" || pestana === "contracargos";
+  const [cola, equipo, tablero, todas, cuentas] = await Promise.all([
     repo.colaFinanzas(token, filtro).then(exigir),
     repo.equipo(),
-    // Para el menú «Rifador»: los rifadores de la pestaña, sin los demás filtros.
-    pestana === "comisiones"
+    repo.tablero(token),
+    // Para el filtro «Rifador»: los rifadores de la pestaña, sin los demás filtros.
+    pestana === "comisiones" || segmento === "solos" || !seFiltra
       ? Promise.resolve(null)
       : repo.colaFinanzas(token, { pestana, ...(pestana === "desembolsos" ? { segmento } : {}), porPagina: 500 }).then(exigir),
+    conApi ? repo.cuentasBancarias(token, "por_confirmar") : Promise.resolve(null),
   ]);
 
   const accion = param(p, "accion");
   const resumen = cola.resumen;
-  const hrefCorte = `${RUTA}/corte`;
-  const cabecera = (
+  const hoy = sesion.ahora.slice(0, 10);
+  const marco = {
+    titulo: "Finanzas",
+    marcas: <VencenHoy n={tablero?.colas.find((x) => x.cola === "A7")?.vencenHoy ?? 0} />,
+    descripcion: `${plural(resumen.pendientes, "pendiente", "pendientes")} · corte de la pasarela de ${cuando(resumen.corte.error?.mostrado ?? resumen.corte.cuando, sesion.ahora)}`,
+    acciones: (
+      <a className="cl-btn cl-btn--secundario" href={`${RUTA}/corte`} download>
+        <Icono nombre="descargar" />
+        Descargar el corte
+      </a>
+    ),
+  };
+  const pestanas = (aviso?: ReactNode) => (
     <>
-      <CabeceraFinanzas resumen={resumen} hrefCorte={hrefCorte} />
-      <PestanasFinanzas resumen={resumen} actual={pestana} />
+      <Pestanas
+        etiqueta="Pestañas de Finanzas"
+        ruta={RUTA}
+        parametros={p}
+        actual={pestana}
+        soltar={["q", "segmento", "umbral", "loteria", "rifador", "periodo", ...Object.keys(SIN_DIALOGO)]}
+        pestanas={[
+          ...PESTANAS.map((x) => ({ ...x, conteo: resumen.pestanas[x.codigo] ?? 0 })),
+          ...(cuentas?.ok ? [{ codigo: "cuentas", texto: "Cuentas", conteo: cuentas.valor.filas.length, href: "/finanzas/cuentas" }] : []),
+          ...(conApi ? [{ codigo: "cortes", texto: "Cortes", href: "/finanzas/cortes" }, { codigo: "por-revisar", texto: "Por revisar", href: "/finanzas/por-revisar" }] : []),
+        ]}
+      />
+      {aviso && <div className="pn-aviso-paso">{aviso}</div>}
     </>
   );
 
   if (cola.pestana === "comisiones") {
     return (
-      <div className="px-g2-pagina px-a7">
-        {cabecera}
+      <Pagina {...marco} pestanas={pestanas()}>
         <Comisiones informe={cola.informe} />
-      </div>
+      </Pagina>
+    );
+  }
+
+  if (cola.pestana === "libro") {
+    return (
+      <Pagina {...marco} pestanas={pestanas()}>
+        <Libro cual={cola.cual} repo={repo} token={token} p={p} hoy={hoy} puedePedir={tienePermiso(sesion, "finanzas.pedir")} />
+      </Pagina>
+    );
+  }
+
+  if (pestana === "desembolsos" && segmento === "solos") {
+    const s = exigir(await repo.pagosSolos(token));
+    const id = param(p, "id") ?? s.filas[0]?.rifa.id;
+    const d = s.filas.find((x) => x.rifa.id === id);
+    const pp: Parametros = id ? { ...p, id } : p;
+    const accion = param(p, "accion");
+    return (
+      <Pagina
+        {...marco}
+        pestanas={pestanas(<AvisoSolos s={s} p={pp} />)}
+        cola={
+          <Cola
+            etiqueta="Cola de pagos que salen solos"
+            ruta={RUTA}
+            parametros={p}
+            herramientas={<Segmentos p={p} actual="solos" conteos={resumen.segmentos} />}
+            rotulos={ROTULOS.desembolsos}
+            total={s.filas.length}
+            pagina={1}
+            porPagina={Math.max(s.filas.length, 1)}
+            vacia={<ColaVacia {...VACIO_SEGMENTO.solos} />}
+          >
+            <FilasSolos filas={s.filas} ahora={sesion.ahora} href={(x) => urlCon(RUTA, p, { id: x, ...SIN_DIALOGO })} {...(id ? { elegido: id } : {})} />
+          </Cola>
+        }
+      >
+        {d ? <DetallePagoSolo d={d} s={s} p={pp} ahora={sesion.ahora} /> : <DetalleVacio titulo="Elige un pago" texto="Aquí ves por qué sale solo y hasta cuándo puedes frenarlo." />}
+        <DialogosSolos s={s} volver={urlCon(RUTA, pp, SIN_DIALOGO)} {...(d ? { d } : {})} {...(accion ? { accion } : {})} />
+      </Pagina>
     );
   }
 
   const rifadores = new Map<string, string>();
-  if (todas && todas.pestana !== "comisiones") {
+  if (todas && todas.pestana !== "comisiones" && todas.pestana !== "libro") {
     for (const f of todas.filas.elementos as { rifa: { rifadorId: string; rifador: string } }[]) rifadores.set(f.rifa.rifadorId, f.rifa.rifador);
   }
   const listaRifadores = [...rifadores].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+
+  const filtros = seFiltra ? filtrosDe(pestana, listaRifadores) : [];
 
   // Fila elegida: la de la URL o la primera de la cola.
   const ids: string[] =
     cola.pestana === "desembolsos" ? cola.filas.elementos.map(idDesembolso)
     : cola.pestana === "conciliacion" || cola.pestana === "derechos" ? cola.filas.elementos.map((f) => f.rifa.id)
     : cola.filas.elementos.map((f) => f.id);
-  const id = param(p, "id") ?? ids[0];
+  const filtrando = param(p, "filtros") === "1";
+  const id = filtrando ? undefined : (param(p, "id") ?? ids[0]);
   const pp: Parametros = id ? { ...p, id } : p;
-  const href = (x: string) => urlCon(RUTA, p, { id: x, accion: undefined, partida: undefined, motivo: undefined });
-  const volver = urlCon(RUTA, pp, { accion: undefined, partida: undefined, motivo: undefined });
-  const c: ContextoA7 = { yo: sesion.persona.clave, equipo, p: pp, hoy: sesion.ahora.slice(0, 10), permisos: sesion.permisos };
+  const href = (x: string) => urlCon(RUTA, p, { id: x, filtros: undefined, ...SIN_DIALOGO });
+  const volver = urlCon(RUTA, pp, SIN_DIALOGO);
+  const c: ContextoA7 = { yo: sesion.persona.clave, equipo, p: pp, hoy, permisos: sesion.permisos };
 
-  let tabla: ReactNode;
-  let detalle: ReactNode = <DetalleNoEncontrado texto="Elige un elemento de la cola para ver su detalle." />;
+  const propsFilas = { href, hoy, ...(id ? { elegido: id } : {}) };
+  let filas: ReactNode;
+  let detalle: ReactNode =
+    pestana === "desembolsos" && segmento === "pagados" ? (
+      <DetalleVacio titulo="Elige un desembolso" texto="Aquí ves el desglose, la cuenta y el comprobante." />
+    ) : (
+      <DetalleVacio titulo="Elige un movimiento" texto="Aquí ves el desglose y lo que falta para pagar." />
+    );
   let dialogos: ReactNode = null;
   let aviso: ReactNode = null;
   const noEncontrado = (r: Resultado<unknown>) => {
     if (!r.ok && r.error === "sin_permiso") redirect("/sin-permiso");
-    return <DetalleNoEncontrado texto={r.ok ? "" : r.mensaje} />;
+    return <DetalleVacio titulo="No encontramos este movimiento" texto={r.ok ? "" : r.mensaje} />;
   };
 
   switch (cola.pestana) {
     case "desembolsos": {
-      tabla = <ColaDesembolsos filas={cola.filas.elementos} segmento={cola.segmento} elegido={id} href={href} />;
+      filas = <FilasDesembolsos filas={cola.filas.elementos} {...propsFilas} />;
       if (id) {
         const r = await repo.detalleDesembolso(token, id as IdMovimiento | IdRifa);
         if (r.ok) {
@@ -138,16 +209,12 @@ export default async function Finanzas({ searchParams }: { searchParams: Promise
       break;
     }
     case "conciliacion": {
-      tabla = <ColaConciliacion filas={cola.filas.elementos} elegido={id} href={href} />;
+      filas = <FilasConciliacion filas={cola.filas.elementos} {...(id ? { elegido: id } : {})} href={href} />;
       if (resumen.corte.error) {
         aviso = (
-          <AvisoCola alerta>
-            No pudimos leer el corte de la pasarela de hoy. Mostramos el del <span className="cl-dato">{fechaHora(resumen.corte.error.mostrado)}</span>.{" "}
-            <a className="px-g2-enlace" href={urlCon(RUTA, pp, {})}>
-              Reintentar
-            </a>{" "}
-            <span className="cl-dato cl-texto-2">{resumen.corte.error.codigo}</span>
-          </AvisoCola>
+          <Nota rol="alert" accion={<a className="cl-enlace" href={urlCon(RUTA, pp, {})}>Reintentar</a>}>
+            No pudimos leer el corte de la pasarela de hoy. Mostramos el del {fechaHora(resumen.corte.error.mostrado)}. {resumen.corte.error.codigo}
+          </Nota>
         );
       }
       if (id) {
@@ -161,7 +228,7 @@ export default async function Finanzas({ searchParams }: { searchParams: Promise
       break;
     }
     case "derechos": {
-      tabla = <ColaDerechos filas={cola.filas.elementos} elegido={id} href={href} />;
+      filas = <FilasDerechos filas={cola.filas.elementos} {...propsFilas} />;
       if (id) {
         const [r, parametros] = await Promise.all([repo.detalleDerechos(token, id as IdRifa), repo.parametros()]);
         if (r.ok) {
@@ -172,7 +239,7 @@ export default async function Finanzas({ searchParams }: { searchParams: Promise
       break;
     }
     case "devoluciones": {
-      tabla = <ColaDevoluciones filas={cola.filas.elementos} elegido={id} href={href} />;
+      filas = <FilasDevoluciones filas={cola.filas.elementos} {...propsFilas} />;
       if (id) {
         const r = await repo.detalleDevolucion(token, id as IdMovimiento);
         if (r.ok) {
@@ -183,17 +250,13 @@ export default async function Finanzas({ searchParams }: { searchParams: Promise
       break;
     }
     case "contracargos": {
-      tabla = <ColaContracargos filas={cola.filas.elementos} elegido={id} href={href} />;
+      filas = <FilasContracargos filas={cola.filas.elementos} {...propsFilas} />;
       if (cola.alerta) {
         const n = resumen.pestanas.contracargos ?? 0;
         aviso = (
-          <AvisoCola>
-            {n > 1 ? `Los ${NUMERO_PALABRA[n] ?? n} contracargos por responder están ligados` : "El contracargo por responder está ligado"} a la alerta{" "}
-            <span className="cl-dato">{cola.alerta}</span> en Reclamos y fraude.{" "}
-            <a className="px-g2-enlace" href={`/reclamos?pestana=alertas&id=${cola.alerta}`}>
-              Ver alerta
-            </a>
-          </AvisoCola>
+          <Nota accion={<EnlaceTexto href={`/reclamos?pestana=alertas&id=${cola.alerta}`}>Ver la alerta</EnlaceTexto>}>
+            {n > 1 ? `Los ${n} contracargos por responder vienen de la misma alerta` : "El contracargo por responder viene de una alerta"}: {cola.alerta}.
+          </Nota>
         );
       }
       if (id) {
@@ -208,34 +271,40 @@ export default async function Finanzas({ searchParams }: { searchParams: Promise
   }
 
   const total = cola.filas.total;
-  const conFiltros = !!(q || loteria || rifador || param(p, "umbral"));
-  const textoVacio = conFiltros
-    ? "No hay resultados con estos filtros."
-    : cola.pestana === "desembolsos" && cola.segmento !== "por_aprobar"
-      ? `No hay desembolsos ${{ abiertos: "abiertos", retenidos: "retenidos", pagados: "pagados", por_aprobar: "por aprobar" }[cola.segmento]}.`
-      : VACIO[cola.pestana];
-
+  const [uno, varios] = NOMBRE_FILAS[cola.pestana];
+  const desembolsos = cola.pestana === "desembolsos";
   return (
-    <div className="px-g2-pagina px-a7">
-      {cabecera}
-      <div className="cl-panel-area">
-        <section className="cl-panel-cola" aria-label="Cola">
-          <HerramientasCola p={p} pestana={pestana} segmento={segmento} segmentos={resumen.segmentos} rifadores={listaRifadores} />
-          {aviso}
-          {cola.filas.elementos.length > 0 ? (
-            tabla
-          ) : (
-            <div className="px-a7-vacio">
-              <ColaVacia titulo={textoVacio} {...(conFiltros ? { texto: "Prueba con otra búsqueda o quita los filtros." } : {})} />
-            </div>
-          )}
-          <PieCola ayuda={AYUDA[cola.pestana]} total={total} pagina={cola.filas.pagina} porPagina={cola.filas.porPagina} p={p} />
-        </section>
-        <aside className="cl-detalle" aria-label="Detalle">
-          {detalle}
-        </aside>
-      </div>
+    <Pagina
+      {...marco}
+      pestanas={pestanas(aviso)}
+      cola={
+        <Cola
+          etiqueta={`Cola de ${varios}`}
+          ruta={RUTA}
+          parametros={p}
+          herramientas={
+            <>
+              {(seFiltra || pestana === "devoluciones") && <Herramientas ruta={RUTA} parametros={p} buscar="Rifa, rifador o movimiento" filtros={filtros} conservar={["pestana", "segmento"]} />}
+              {desembolsos && <Segmentos p={p} actual={segmento} conteos={resumen.segmentos} />}
+            </>
+          }
+          rotulos={ROTULOS[cola.pestana]}
+          total={total}
+          pagina={cola.filas.pagina}
+          porPagina={cola.filas.porPagina}
+          nota={AYUDA[cola.pestana]}
+          vacia={<SinFilas p={p} pestana={cola.pestana} segmento={segmento} filtros={filtros} abiertos={resumen.segmentos.abiertos} />}
+        >
+          {filas}
+        </Cola>
+      }
+    >
+      {filtrando ? (
+        <PanelFiltros ruta={RUTA} parametros={p} filtros={filtros} resultado={plural(total, uno, varios)} conservar={["pestana", "q", "segmento"]} />
+      ) : (
+        detalle
+      )}
       {dialogos}
-    </div>
+    </Pagina>
   );
 }

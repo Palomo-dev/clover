@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * Marco de Mensajes (C24 a C31): bandeja 360 · conversación · contexto 360.
+ * Marco de Mensajes (C24 a C31): tres tarjetas a lo alto de la ventana (bandeja, conversación y lateral).
  * La bandeja vive aquí para que no se vuelva a cargar al cambiar de conversación.
- * En celular se ve un panel a la vez (`data-panel`).
+ * En celular se ve una a la vez (`data-panel`) y la conversación tapa la cabecera y la barra de pestañas.
  */
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
@@ -12,7 +12,8 @@ import { useConsulta } from '@/datos/consulta';
 import { Marco } from '@/locales';
 import { Avisos } from '@/locales/f3/comunes';
 import { Bandeja } from '@/locales/f3/bandeja';
-import { Contexto, usePanelContexto } from '@/locales/f3/chat';
+import { DialogoNuevo } from '@/locales/f3/centro';
+import { Contexto, usePanelContexto, type Filtro } from '@/locales/f3/chat';
 import { DialogoReportar } from '@/locales/f3/reportar';
 import { useExigirSesion } from '@/locales/f3/sesion';
 
@@ -23,17 +24,27 @@ export default function MarcoMensajes({ children }: { children: ReactNode }) {
   const segmento = ruta.split('/')[2];
   const nuevoGrupo = segmento === 'nuevo-grupo';
   const abierta = segmento && !nuevoGrupo ? decodeURIComponent(segmento) : undefined;
+  const vacio = params.get('demo') === 'vacio';
 
   const [vuelta, setVuelta] = useState(0);
   const c = useConsulta((repo) => (comprador ? repo.conversaciones() : Promise.resolve([] as Conversacion[])), [comprador?.id, vuelta]);
+  // Las solicitudes van aparte: si no cargan, la bandeja sigue igual.
+  const s = useConsulta((repo) => (comprador ? repo.solicitudesMensajes().catch(() => []) : Promise.resolve([] as Conversacion[])), [comprador?.id, vuelta]);
+  const [solicitudes, setSolicitudes] = useState<Conversacion[]>([]);
+  if (s.estado === 'listo' && s.datos !== solicitudes) setSolicitudes(s.datos);
   // Mientras se vuelve a leer, la bandeja muestra lo último que cargó (sin esqueleto).
   const [ultimo, setUltimo] = useState<Conversacion[] | null>(null);
   if (c.estado === 'listo' && c.datos !== ultimo) setUltimo(c.datos);
   const lista = useMemo(() => c.datos ?? ultimo ?? [], [c.datos, ultimo]);
-  const estado = c.estado === 'cargando' && ultimo ? 'listo' : c.estado;
+  const estado = !comprador ? 'cargando' : c.estado === 'cargando' && ultimo ? 'listo' : c.estado;
+
+  const [filtro, setFiltro] = useState<Filtro>('todos');
+  const [busqueda, setBusqueda] = useState('');
+  const [nuevo, setNuevo] = useState(false);
+  const abrirNuevo = useCallback(() => setNuevo(true), []);
 
   const panel = usePanelContexto();
-  // Al abrir otra conversación: la bandeja descuenta sus no leídos y la hoja lateral se cierra.
+  // Al abrir otra conversación: la bandeja descuenta sus no leídos y el lateral en diálogo se cierra.
   const [previa, setPrevia] = useState(abierta);
   if (previa !== abierta) {
     setPrevia(abierta);
@@ -49,29 +60,32 @@ export default function MarcoMensajes({ children }: { children: ReactNode }) {
       cerrarPanel: panel.cerrarPanel,
       refrescarBandeja,
       conversaciones: lista,
+      estado,
+      filtro,
+      busqueda,
+      abrirNuevo,
     }),
-    [panel.panel, panel.hoja, panel.mostrarPanel, panel.cerrarPanel, refrescarBandeja, lista],
+    [panel.panel, panel.hoja, panel.mostrarPanel, panel.cerrarPanel, refrescarBandeja, lista, estado, filtro, busqueda, abrirNuevo],
   );
-
-  const sinContexto = !abierta || !panel.panel;
-  const nombre = abierta === 'asistente' ? 'Asistente de Clover' : lista.find((x) => x.id === abierta)?.nombre;
 
   return (
     <Contexto.Provider value={valor}>
-      <Marco activa="mensajes" sinPestanas={Boolean(abierta)} celular={abierta ? { titulo: nombre ?? 'Mensajes', atras: '/mensajes' } : undefined}>
-        <div
-          className={`cw-mensajes cw-f3-mensajes${sinContexto ? ' cw-mensajes--sin-contexto' : ''}`}
-          data-panel={abierta ? 'conversacion' : 'bandeja'}
-        >
+      <Marco activa="mensajes">
+        <div className="cw-m" data-panel={abierta ? 'conversacion' : 'bandeja'}>
           <Bandeja
-            estado={comprador ? estado : 'cargando'}
-            conversaciones={lista}
+            estado={estado}
+            conversaciones={vacio ? [] : lista}
+            solicitudes={vacio ? [] : solicitudes}
             elegida={abierta}
+            filtro={filtro}
+            alFiltrar={setFiltro}
+            busqueda={busqueda}
+            alBuscar={setBusqueda}
             alReintentar={c.recargar}
-            vacio={params.get('demo') === 'vacio'}
           />
           {children}
         </div>
+        <DialogoNuevo abierto={nuevo} alCerrar={() => setNuevo(false)} />
         <DialogoReportar conversacionId={abierta} />
         <Avisos />
       </Marco>

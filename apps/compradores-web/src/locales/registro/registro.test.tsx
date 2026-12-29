@@ -107,6 +107,7 @@ const COMPLETO: EstadoRegistro = { completo: true, requiereConfirmacion: false, 
 
 function falso(cambios: Partial<Record<keyof RepositorioCompradores, unknown>> = {}) {
   const repo = {
+    revisarCedula: vi.fn(async (lado: string) => `ARC-${lado}`),
     leerDocumento: vi.fn(async () => lectura()),
     buscarMunicipios: vi.fn(async (t: string) => [MEDELLIN, ENVIGADO].filter((m) => m.nombre.toLowerCase().startsWith(t.toLowerCase().slice(0, 3)))),
     municipioPorUbicacion: vi.fn(async () => MEDELLIN),
@@ -120,14 +121,19 @@ function falso(cambios: Partial<Record<keyof RepositorioCompradores, unknown>> =
   return repo;
 }
 
-/** Sube la foto del frente y sigue sin reverso: llega a la confirmación. */
-async function subirFoto() {
-  const opcion = screen.getByText('Sube una foto').closest('label')!;
-  const entrada = opcion.querySelector('input[type="file"]')!;
+async function elegirFoto(lado: 'Frente' | 'Respaldo') {
+  const entrada = (await screen.findByText(lado)).closest('label')!.querySelector('input[type="file"]')!;
   await act(async () => {
     fireEvent.change(entrada, { target: { files: [new File(['x'], 'cedula.jpg', { type: 'image/jpeg' })] } });
   });
-  fireEvent.click(await screen.findByRole('button', { name: 'Mi documento no tiene reverso' }));
+}
+
+/** Sube los dos lados y sigue: llega a la confirmación. */
+async function subirFoto() {
+  fireEvent.click(screen.getByRole('button', { name: 'Subir una foto' }));
+  await elegirFoto('Frente');
+  await elegirFoto('Respaldo');
+  fireEvent.click(await screen.findByRole('button', { name: 'Continuar' }));
 }
 
 /** Elige el municipio en el buscador (sin geolocalización en jsdom, va directo al buscador). */
@@ -143,12 +149,15 @@ function escribirDireccion(texto = 'Calle 10 # 43A-30') {
   fireEvent.change(screen.getByLabelText('Dirección de residencia'), { target: { value: texto } });
 }
 
-const confirmar = () => screen.getByRole('button', { name: 'Confirmar mis datos' });
+const confirmar = () => screen.getByRole('button', { name: 'Confirmar' });
 
 let geolocalizacion: PropertyDescriptor | undefined;
 let permisos: PropertyDescriptor | undefined;
 let medios: PropertyDescriptor | undefined;
 beforeEach(() => {
+  // jsdom no trae las direcciones locales de los archivos.
+  let n = 0;
+  Object.assign(URL, { createObjectURL: () => `blob:foto-${(n += 1)}`, revokeObjectURL: () => undefined });
   geolocalizacion = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
   permisos = Object.getOwnPropertyDescriptor(navigator, 'permissions');
   medios = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
@@ -173,14 +182,15 @@ describe('Registro · escanear y confirmar', () => {
     const alTerminar = vi.fn();
     render(<RegistroJugador contexto="compra" comprador={LAURA} estado={{ completo: false, requiereConfirmacion: false }} alTerminar={alTerminar} />);
 
-    expect(screen.getByRole('heading', { name: 'Completa tu registro' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Escanea tu cédula' })).toBeTruthy();
     expect(screen.getByText('Estos datos los exige la norma de rifas de Colombia. Se piden una sola vez.')).toBeTruthy();
     await subirFoto();
 
-    await screen.findByRole('heading', { name: 'Revisa tus datos' });
+    await screen.findByRole('heading', { name: 'Revisa y confirma' });
     expect(repo.leerDocumento).toHaveBeenCalledTimes(1);
+    expect(repo.leerDocumento).toHaveBeenCalledWith({ frente: 'ARC-frente', reverso: 'ARC-respaldo' }, undefined);
     // Agrupado y lleno: nada por revisar.
-    for (const grupo of ['Documento', 'Nombre', 'Nacimiento', 'Expedición']) expect(screen.getByRole('group', { name: grupo })).toBeTruthy();
+    for (const grupo of ['Documento', 'Dónde vives y contacto']) expect(screen.getByRole('group', { name: grupo })).toBeTruthy();
     expect((screen.getByLabelText('Número de documento') as HTMLInputElement).value).toBe('1036654821');
     expect((screen.getByLabelText('Primer apellido') as HTMLInputElement).value).toBe('Restrepo');
     expect((screen.getByLabelText('Fecha de nacimiento: año') as HTMLInputElement).value).toBe('1994');
@@ -222,12 +232,12 @@ describe('Registro · escanear y confirmar', () => {
       <RegistroJugador contexto="compra" comprador={LAURA} estado={{ completo: false, requiereConfirmacion: false }} alTerminar={vi.fn()} />,
     );
     await subirFoto();
-    await screen.findByRole('heading', { name: 'Revisa tus datos' });
+    await screen.findByRole('heading', { name: 'Revisa y confirma' });
     escribirDireccion();
     unmount();
 
     render(<RegistroJugador contexto="compra" comprador={LAURA} estado={{ completo: false, requiereConfirmacion: false }} alTerminar={vi.fn()} />);
-    expect(screen.getByRole('heading', { name: 'Revisa tus datos' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Revisa y confirma' })).toBeTruthy();
     expect((screen.getByLabelText('Número de documento') as HTMLInputElement).value).toBe('1036654821');
     expect((screen.getByLabelText('Dirección de residencia') as HTMLInputElement).value).toBe('Calle 10 # 43A-30');
     // No se volvió a leer el documento.
@@ -242,9 +252,9 @@ describe('Registro · escanear y confirmar', () => {
     });
     render(<RegistroJugador contexto="compra" comprador={LAURA} estado={{ completo: false, requiereConfirmacion: false }} alTerminar={vi.fn()} />);
     await subirFoto();
-    await screen.findByRole('heading', { name: 'Revisa tus datos' });
+    await screen.findByRole('heading', { name: 'Revisa y confirma' });
 
-    expect(screen.getByText('Revisa los 2 datos marcados.')).toBeTruthy();
+    expect(screen.getByText('2 datos no se leyeron bien. Los demás ya están listos.')).toBeTruthy();
     const apellido = screen.getByLabelText('Primer apellido') as HTMLInputElement;
     expect(apellido.value).toBe('');
     expect(apellido.getAttribute('aria-invalid')).toBe('true');
@@ -264,13 +274,42 @@ describe('Registro · escanear y confirmar', () => {
     expect(confirmar()).toHaveProperty('disabled', false);
   }, 15000);
 
+  it('una foto que no es de una cédula: dice por qué y no deja seguir hasta cambiarla', async () => {
+    const mala = new ErrorDatos('documento_ilegible', 'No vemos una cédula. Pon tu cédula dentro del marco.', {
+      codigoApi: 'DOCUMENTO_NO_SIRVE',
+      detalles: { motivo: 'no_es_cedula', titulo: 'No vemos una cédula', lado: 'frente' },
+    });
+    const repo = falso({ revisarCedula: vi.fn(async (lado: string) => `ARC-${lado}`).mockRejectedValueOnce(mala) });
+    render(<RegistroJugador contexto="compra" comprador={LAURA} estado={{ completo: false, requiereConfirmacion: false }} alTerminar={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Subir una foto' }));
+    await elegirFoto('Frente');
+    expect(await screen.findByText('No vemos una cédula. Pon tu cédula dentro del marco.')).toBeTruthy();
+    await elegirFoto('Respaldo');
+    expect(screen.getByRole('button', { name: 'Continuar' })).toHaveProperty('disabled', true);
+    await elegirFoto('Frente');
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    await screen.findByRole('heading', { name: 'Revisa y confirma' });
+    expect(repo.leerDocumento).toHaveBeenCalledTimes(1);
+  }, 15000);
+
+  it('si los dos lados no son de la misma cédula, lo dice', async () => {
+    const e = new ErrorDatos('documento_ilegible', 'Los dos lados no son de la misma cédula. Toma el frente y el respaldo de la tuya.', {
+      codigoApi: 'DOCUMENTO_NO_SIRVE',
+      detalles: { motivo: 'lados_distintos', titulo: 'Los dos lados no son de la misma cédula' },
+    });
+    falso({ leerDocumento: vi.fn(async () => Promise.reject(e)) });
+    render(<RegistroJugador contexto="compra" comprador={LAURA} estado={{ completo: false, requiereConfirmacion: false }} alTerminar={vi.fn()} />);
+    await subirFoto();
+    expect(await screen.findByRole('heading', { name: 'Los dos lados no son de la misma cédula' })).toBeTruthy();
+  });
+
   it('documento ilegible: ofrece intentar de nuevo o escribirlos', async () => {
     falso({ leerDocumento: vi.fn(async () => Promise.reject(new ErrorDatos('documento_ilegible'))) });
     render(<RegistroJugador contexto="compra" comprador={LAURA} estado={{ completo: false, requiereConfirmacion: false }} alTerminar={vi.fn()} />);
     await subirFoto();
-    await screen.findByRole('heading', { name: 'No pudimos leer tu documento' });
-    expect(screen.getByRole('button', { name: 'Intentar de nuevo' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Prefiero escribirlos' })).toBeTruthy();
+    await screen.findByRole('heading', { name: 'No se alcanza a leer' });
+    expect(screen.getByRole('button', { name: 'Intentar otra vez' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Escribir los datos' })).toBeTruthy();
   });
 });
 
@@ -307,7 +346,7 @@ describe('Registro · cámara', () => {
     falso();
     render(<RegistroJugador contexto="compra" comprador={LAURA} estado={{ completo: false, requiereConfirmacion: false }} alTerminar={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Escanea tu cédula/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Escanear cédula' }));
     // Primero la explicación; el navegador no pregunta todavía.
     await screen.findByRole('heading', { name: 'Vamos a usar tu cámara' });
     expect(getUserMedia).not.toHaveBeenCalled();
@@ -318,11 +357,11 @@ describe('Registro · cámara', () => {
     await screen.findByRole('heading', { name: 'Permite el acceso a la cámara en tu navegador.' });
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Intentar de nuevo' })).toBeTruthy();
-    expect(screen.getByText('Sube una foto').closest('label')?.querySelector('input[type="file"]')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Subir una foto' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Prefiero escribirlos' }));
 
     // Camino manual: pasos con el avance a la vista.
-    await screen.findByRole('heading', { name: 'Tu documento' });
+    await screen.findByRole('heading', { name: '¿Cuál es tu documento?' });
     expect(screen.getByText('Paso 1 de 4')).toBeTruthy();
   });
 });
@@ -337,10 +376,10 @@ describe('Registro · municipio', () => {
     const repo = falso();
     render(<RegistroJugador contexto="compra" comprador={LAURA} estado={{ completo: false, requiereConfirmacion: false }} alTerminar={vi.fn()} />);
     await subirFoto();
-    await screen.findByRole('heading', { name: 'Revisa tus datos' });
+    await screen.findByRole('heading', { name: 'Revisa y confirma' });
 
     // Explica para qué es antes de pedirla.
-    expect(screen.getByText('La norma pide tu municipio de residencia. Podemos proponerlo con tu ubicación.')).toBeTruthy();
+    expect(await screen.findByText('La norma pide tu municipio de residencia. Podemos proponerlo con tu ubicación.')).toBeTruthy();
     expect(getCurrentPosition).not.toHaveBeenCalled();
     await act(async () => {
       fireEvent.click(await screen.findByRole('button', { name: /Usar mi ubicación/ }));
@@ -362,7 +401,7 @@ describe('Registro · municipio', () => {
     await subirFoto();
 
     await screen.findByText('Medellín, Antioquia', { selector: 'b' });
-    expect(screen.getByText(/Estás en/)).toBeTruthy();
+    expect(screen.getByText(/Vives en|Estás en/)).toBeTruthy();
     expect(repo.municipioPorUbicacion).toHaveBeenCalledWith({ latitud: 6.2442, longitud: -75.5812, precision: 30 });
     fireEvent.click(screen.getByRole('button', { name: 'No es mi municipio' }));
     expect(await screen.findByRole('combobox', { name: 'Municipio de residencia' })).toBeTruthy();
@@ -384,7 +423,7 @@ describe('Registro · menor de edad', () => {
       />,
     );
     await subirFoto();
-    await screen.findByRole('heading', { name: 'Revisa tus datos' });
+    await screen.findByRole('heading', { name: 'Revisa y confirma' });
     await elegirMunicipio();
     fireEvent.click(screen.getByRole('checkbox', { name: /Autorizo el tratamiento/ }));
     escribirDireccion();
@@ -392,8 +431,8 @@ describe('Registro · menor de edad', () => {
       fireEvent.click(confirmar());
     });
 
-    await screen.findByRole('heading', { name: 'Para comprar en Clover debes ser mayor de edad.' });
-    expect(screen.getByText('Cuando cumplas 18, aquí te esperamos.')).toBeTruthy();
+    await screen.findByRole('heading', { name: 'Aún no puedes comprar' });
+    expect(screen.getByText('Para comprar en Clover debes ser mayor de edad. Cuando cumplas 18, aquí te esperamos.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Ir a Descubrir' }).getAttribute('href')).toBe('/descubrir');
     expect(alMenor).toHaveBeenCalledTimes(1);
     expect(repo.guardarDatosJugador).not.toHaveBeenCalled();
@@ -421,8 +460,24 @@ describe('Registro · menor de edad', () => {
     fireEvent.change(within(grupo).getByLabelText('Fecha de nacimiento: año'), { target: { value: '2012' } });
     await elegirMunicipio('Mede', /Medellín/, 'Lugar de nacimiento');
     fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
-    await screen.findByRole('heading', { name: 'Para comprar en Clover debes ser mayor de edad.' });
+    await screen.findByRole('heading', { name: 'Aún no puedes comprar' });
     expect(alMenor).toHaveBeenCalledTimes(1);
+    expect(repo.guardarDatosJugador).not.toHaveBeenCalled();
+  }, 15000);
+});
+
+describe('Registro · a mano', () => {
+  it('trae el contacto con que se ingresó y, al terminar, vuelve al paso donde falta un dato', async () => {
+    const repo = falso();
+    render(<RegistroJugador contexto="compra" comprador={null} contacto="nueva@ejemplo.com" estado={{ completo: false, requiereConfirmacion: false }} vista="manual" pasoManual={4} alTerminar={vi.fn()} />);
+    expect(screen.getByText('Paso 4 de 4')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('Correo electrónico').value).toBe('nueva@ejemplo.com');
+    await elegirMunicipio();
+    escribirDireccion();
+    fireEvent.change(screen.getByLabelText('Número de celular'), { target: { value: '3000000912' } });
+    for (const c of screen.getAllByRole('checkbox')) fireEvent.click(c);
+    fireEvent.click(screen.getByRole('button', { name: 'Terminar' }));
+    expect(await screen.findByText('Paso 1 de 4')).toBeTruthy();
     expect(repo.guardarDatosJugador).not.toHaveBeenCalled();
   }, 15000);
 });
@@ -449,7 +504,7 @@ describe('Registro · recordatorio de 12 meses', () => {
     const repo = falso();
     render(<RegistroJugador contexto="perfil" comprador={LAURA} estado={VENCIDO} alTerminar={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
-    await screen.findByRole('heading', { name: 'Revisa tus datos' });
+    await screen.findByRole('heading', { name: 'Revisa y confirma' });
     const celular = screen.getByLabelText('Número de celular') as HTMLInputElement;
     expect(celular.value).toBe('3001234567');
     expect(screen.getByText(/Vives en/)).toBeTruthy();

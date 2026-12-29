@@ -51,9 +51,10 @@ def plazo_reclamo(db: Session, fecha_sorteo: datetime) -> datetime:
     return fin_del_dia(dia + timedelta(days=int(catalogo.parametros(db).plazo_reclamo_premio_dias)))
 
 
-def plazo_entrega(db: Session, desde: datetime) -> datetime:
-    """Plazo del rifador para entregar (`plazo_entrega_dias`), desde que el ganador reclama (supuesto, ENTREGA.md)."""
-    return fin_del_dia(desde + timedelta(days=int(catalogo.parametros(db).plazo_entrega_dias)))
+def plazo_entrega(db: Session, desde: datetime, categoria: str | None = None) -> datetime:
+    """Plazo del rifador para entregar, desde que se verifica a quien ganó: `plazo_entrega_dias`, o
+    `plazo_entrega_vivienda_dias` si el premio es una vivienda."""
+    return fin_del_dia(desde + timedelta(days=catalogo.dias_de_entrega(db, categoria)))
 
 
 def plazo_declaracion(db: Session, entregado_en: datetime) -> datetime:
@@ -108,38 +109,44 @@ def _huella(entrega: Entrega, codigo: str) -> str:
     return huella_con_secreto(f"premio:{entrega.id}:{_normalizar(codigo)}", obtener_settings().secreto_app)
 
 
-def nuevo_codigo(entrega: Entrega) -> str:
-    """Genera el código, guarda su huella y lo devuelve en claro UNA sola vez (para el correo o la pantalla)."""
+def nuevo_codigo(entregas: list[Entrega]) -> str:
+    """Genera el código, guarda su huella y lo devuelve en claro UNA sola vez (para el correo o la pantalla).
+    Es uno solo para todos los premios de un combo; cada entrega guarda su propia huella."""
     import secrets
 
     plano = "".join(secrets.choice(ALFABETO_CODIGO) for _ in range(LARGO_CODIGO))
     ahora = reloj.ahora()
-    entrega.codigo_huella = _huella(entrega, plano)
-    entrega.codigo_generado_en = ahora
-    entrega.codigo_vence_en = entrega.plazo_reclamo
-    entrega.codigo_intentos = 0
+    for entrega in entregas:
+        entrega.codigo_huella = _huella(entrega, plano)
+        entrega.codigo_generado_en = ahora
+        entrega.codigo_vence_en = entrega.plazo_reclamo
+        entrega.codigo_intentos = 0
     return f"{plano[:4]}-{plano[4:]}"
 
 
-def exigir_codigo(db: Session, entrega: Entrega, codigo: str | None) -> None:
-    """Valida el código que digita el rifador. Un intento fallido queda contado aunque la operación falle."""
+def exigir_codigo(db: Session, entrega: Entrega, codigo: str | None, todas: list[Entrega] | None = None) -> None:
+    """Valida el código que digita el rifador. Un intento fallido queda contado aunque la operación falle, y cuenta
+    para todos los premios del combo (`todas`): el código es el mismo y no se prueba una vez por premio."""
     maximo = int(comun.parametro(db, "codigo_verificacion_max_intentos"))
     if entrega.codigo_huella is None:
         raise Conflicto("CODIGO_NO_GENERADO", "Este premio todavía no tiene código de verificación.")
     if entrega.codigo_intentos >= maximo:
         raise Conflicto(
             "CODIGO_BLOQUEADO",
-            "El código se bloqueó por intentos fallidos. Pídele al ganador que genere uno nuevo en su app.",
+            "El código se bloqueó por intentos fallidos. Pídele a quien ganó que genere uno nuevo en su app.",
         )
     if entrega.codigo_vence_en is not None and reloj.ahora() > entrega.codigo_vence_en:
         raise Conflicto("CODIGO_VENCIDO", "El código de verificación venció junto con el plazo para reclamar.")
     if not comparar(_huella(entrega, codigo or ""), entrega.codigo_huella):
-        entrega.codigo_intentos += 1
+        fallidos = entrega.codigo_intentos + 1
+        for e in todas or [entrega]:
+            if e.codigo_validado_en is None:
+                e.codigo_intentos = fallidos
         restantes = max(maximo - entrega.codigo_intentos, 0)
         raise ErrorClover(
             "CODIGO_INVALIDO",
-            "El código no coincide. Pídeselo de nuevo al ganador: lo tiene en su correo y en su app."
-            + (f" Te quedan {restantes} intentos." if restantes else ""),
+            "El código no coincide. Pídeselo de nuevo a quien ganó: está en su correo y en su app."
+            + (f" Te quedan {restantes} intentos." if restantes > 1 else " Te queda 1 intento." if restantes else ""),
             422,
             detalles={"restantes": restantes},
         )

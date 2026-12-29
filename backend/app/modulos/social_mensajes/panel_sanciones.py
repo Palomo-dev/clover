@@ -1,12 +1,12 @@
 """A15 · Sanciones: cola por pestaña y detalle de una sanción (`SN-…`) o una apelación (`AP-…`).
 
-Pestañas: pendientes (apelaciones por resolver + expulsiones y levantamientos esperando la segunda
-aprobación), advertidos, suspendidos (vigentes, termina antes primero), expulsados y levantadas.
+Pestañas: pendientes (apelaciones por resolver + expulsiones, levantamientos y advertencias propuestas que esperan la
+segunda aprobación), advertidos, suspendidos (vigentes, termina antes primero), expulsados y levantadas.
 Ver el detalle deja evento en la bitácora (muestra lo que se sancionó, enmascarado).
 """
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -32,6 +32,11 @@ from app.modulos.social_mensajes.modelos import (
     TipoSancion,
 )
 
+QUE_ESPERA = {
+    decisiones.ACCION_EXPULSAR: "Expulsión",
+    decisiones.ACCION_LEVANTAR_EXPULSION: "Levantar expulsión",
+    decisiones.ACCION_ADVERTIR: "Advertencia",
+}
 PESTANAS = ("pendientes", "advertidos", "suspendidos", "expulsados", "levantadas")
 
 
@@ -79,17 +84,17 @@ def cola(
             filas.append(fila)
         for ap in db.scalars(
             select(Aprobacion).where(
-                Aprobacion.accion.in_([decisiones.ACCION_EXPULSAR, decisiones.ACCION_LEVANTAR_EXPULSION]),
+                Aprobacion.accion.in_(decisiones.ACCIONES_SEGUNDA),
                 Aprobacion.estado == EstadoAprobacion.PENDIENTE,
             )
         ):
             s = db.scalar(select(Sancion).where(Sancion.codigo == ap.objeto_id))
             if s is None:
                 continue
-            que = "Expulsión" if ap.accion == decisiones.ACCION_EXPULSAR else "Levantar expulsión"
+            que = QUE_ESPERA[ap.accion]
             filas.append(
                 {
-                    **_fila_sancion(db, s, nombres, que, "aprobacion_1_de_2", ap.pedida_en + timedelta(days=1)),
+                    **_fila_sancion(db, s, nombres, que, "aprobacion_1_de_2", _vence(ap)),
                     "aprobacion": ap.codigo,
                 }
             )
@@ -129,14 +134,14 @@ def cola(
         "pendientes": db.scalar(select(func.count()).where(Apelacion.estado == EstadoApelacion.POR_RESOLVER))
         + db.scalar(
             select(func.count()).where(
-                Aprobacion.accion.in_([decisiones.ACCION_EXPULSAR, decisiones.ACCION_LEVANTAR_EXPULSION]),
+                Aprobacion.accion.in_(decisiones.ACCIONES_SEGUNDA),
                 Aprobacion.estado == EstadoAprobacion.PENDIENTE,
             )
         ),
         "apelaciones": db.scalar(select(func.count()).where(Apelacion.estado == EstadoApelacion.POR_RESOLVER)),
         "esperan_segunda_aprobacion": db.scalar(
             select(func.count()).where(
-                Aprobacion.accion.in_([decisiones.ACCION_EXPULSAR, decisiones.ACCION_LEVANTAR_EXPULSION]),
+                Aprobacion.accion.in_(decisiones.ACCIONES_SEGUNDA),
                 Aprobacion.estado == EstadoAprobacion.PENDIENTE,
             )
         ),
@@ -156,9 +161,14 @@ def _lo_sancionado(db: Session, s: Sancion) -> dict[str, Any] | None:
     return {"caso": caso.codigo if caso else None, **copia}
 
 
+def _vence(ap: Aprobacion) -> datetime:
+    """La segunda aprobación se da en un día: la misma hora en la cola y en el detalle."""
+    return ap.pedida_en + timedelta(days=1)
+
+
 def _bloque_aprobacion(db: Session, s: Sancion, lector: Usuario) -> dict[str, Any] | None:
     ap = None
-    for accion in (decisiones.ACCION_EXPULSAR, decisiones.ACCION_LEVANTAR_EXPULSION):
+    for accion in decisiones.ACCIONES_SEGUNDA:
         candidata = decisiones.aprobacion_de(db, s, accion)
         if candidata is not None and candidata.estado == EstadoAprobacion.PENDIENTE:
             ap = candidata
@@ -178,6 +188,7 @@ def _bloque_aprobacion(db: Session, s: Sancion, lector: Usuario) -> dict[str, An
         "accion": ap.accion,
         "aprobacion_1": {"quien": reportes._nombre_equipo(db, ap.pedida_por), "cuando": ap.pedida_en},
         "motivo": {"codigo": ap.motivo_codigo, "detalle": ap.motivo_detalle},
+        "vence_en": _vence(ap),
         "puedes_aprobar": puede and razon is None,
         "razon": razon,
     }

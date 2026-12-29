@@ -10,47 +10,50 @@
  * Revisión: `?vista=elegir|camara|negada|leyendo|confirmacion|parcial|ilegible|manual|menor|recordatorio`
  * (y `&paso=1..4` con `manual`).
  */
+import { EnlaceDocumento } from '@/datos/documentos';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   CAMPOS_LECTURA,
   documentoQueVence,
-  ErrorDatos,
   GENEROS,
   TIPOS_IDENTIFICACION,
   camposPorRevisar,
   datosDesdeLectura,
   esMayorDeEdad,
+  falloDeFoto,
   formatoCelular,
   limpiarCelular,
   validarDatosJugador,
+  ErrorDatos,
   type BorradorJugador,
   type CampoLectura,
   type Comprador,
   type DatosJugador,
   type ErroresJugador,
   type EstadoRegistro,
+  type FalloFoto,
   type ParametrosCompra,
   type Genero,
   type LecturaDocumento,
   type TipoIdentificacion,
 } from '@clover/datos-compradores';
-import { Icono } from '@/locales';
-import { useRepositorio } from '@/datos/proveedor';
+import { Casilla, Icono } from '@clover/ui-web';
+import { EstadoCentrado } from '@/locales/kit';
+import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { useParametros } from '@/datos/parametros';
-import { Aviso, SimboloGirando } from '@/locales/f1/comun';
+import { Aviso } from '@/locales/f1/comun';
 import { VisorCamara } from '@/locales/f2/camara';
-import { ZonaCarga } from '@/locales/f2/carga';
-import { CampoFecha, CampoLista, CampoLugar, CampoTexto, fechaCorta } from './campos';
+import { CampoFecha, CampoFoto, CampoLista, CampoLugar, CampoTexto, fechaCorta } from './campos';
 import { SeccionMunicipio } from './municipio';
 import { guardarBorrador, leerBorrador } from '@/locales/borrador';
 
 export type Simulacion = 'completa' | 'parcial' | 'ilegible';
-/** «Cada 12 meses te pedimos confirmarlos…», con el plazo de los parámetros (`jugador_actualizacion_meses`). */
+/** «Te lo preguntamos cada 12 meses…», con el plazo de los parámetros (`jugador_actualizacion_meses`). */
 export function textoRecordatorio(p: ParametrosCompra | null): string {
   return p
-    ? `Cada ${p.textos.actualizacionJugador} te pedimos confirmarlos, como pide la norma.`
-    : 'Cada cierto tiempo te pedimos confirmarlos, como pide la norma.';
+    ? `Te lo preguntamos cada ${p.textos.actualizacionJugador} para que tus boletos y premios lleguen bien.`
+    : 'Te lo preguntamos cada cierto tiempo para que tus boletos y premios lleguen bien.';
 }
 
 /** Lo que se guarda del registro a medio llenar (30 minutos, en la pestaña). */
@@ -68,65 +71,30 @@ export type VistaRegistro =
   | 'camara'
   | 'negada'
   | 'reverso'
+  | 'subir'
   | 'leyendo'
   | 'ilegible'
   | 'confirmacion'
   | 'parcial'
   | 'manual'
   | 'menor'
+  | 'en-uso'
   | 'recordatorio'
   | 'resumen';
 
 /** Línea honesta del registro (texto del usuario). */
 export const LINEA_NORMA = 'Estos datos los exige la norma de rifas de Colombia. Se piden una sola vez.';
 
-// [pendiente de comp/] textos nuevos del registro. Son del usuario: «Completa tu registro», «Escanea tu
-// cédula», «Sube una foto», «Prefiero escribirlos», «Leyendo tu cédula…», «Revisa este dato», la línea de
-// la norma, el mensaje de menor de edad, «¿Tus datos siguen igual?», «Sí, siguen igual», «Actualizar»,
-// «Permite el acceso a la cámara en tu navegador.», «Intentar de nuevo» y «Simular lectura».
 const T = {
-  escanearAyuda: 'Con la cámara: lees el frente y el reverso.',
-  subirAyuda: 'Una foto de cada lado de tu documento.',
-  escribirAyuda: 'Llenas los datos a mano en 4 pasos.',
   fotos: 'Usamos las fotos solo para leer tus datos y verificar que eres tú.',
-  camaraTitulo: 'Vamos a usar tu cámara',
-  camaraTexto: 'Tu navegador te va a pedir permiso. Solo la usamos para tomar la foto de tu cédula, por los dos lados.',
-  camaraAbrir: 'Abrir la cámara',
-  reversoTitulo: 'Ahora, el reverso',
-  reversoTexto: 'Atrás están la fecha y el lugar de nacimiento y de expedición.',
-  frenteListo: 'Frente listo',
-  reversoEscanear: 'Escanear el reverso',
-  reversoSubir: 'Sube el reverso',
-  sinReverso: 'Mi documento no tiene reverso',
-  subirTitulo: 'Sube una foto del frente',
-  subirFormato: 'JPG o PNG, hasta 10 MB.',
   formato: 'Sube una foto en JPG o PNG.',
-  ilegibleTitulo: 'No pudimos leer tu documento',
-  ilegibleTexto: 'Prueba con más luz, sin reflejos y con el documento completo dentro de la foto.',
-  errorLectura: 'No pudimos leer tu documento. Revisa tu conexión e inténtalo de nuevo.',
-  confirmarTitulo: 'Revisa tus datos',
-  confirmarTexto: 'Los leímos de tu documento. Corrige lo que no esté bien.',
-  porRevisar: (n: number) => (n === 1 ? 'Revisa el dato marcado.' : `Revisa los ${n} datos marcados.`),
-  escanearOtra: 'Escanear de nuevo',
-  confirmar: 'Confirmar mis datos',
+  peso: 'Sube una foto de 10 MB o menos.',
+  porRevisar: (n: number) => (n === 1 ? 'Un dato no se leyó bien. Los demás ya están listos.' : `${n} datos no se leyeron bien. Los demás ya están listos.`),
+  escribir: 'Prefiero escribirlos',
   guardando: 'Guardando…',
   faltan: 'Completa los datos marcados para continuar.',
   errorGuardar: 'No pudimos guardar tus datos. Revisa tu conexión e inténtalo de nuevo.',
-  continuar: 'Continuar',
-  atras: 'Atrás',
-  contacto: 'Contacto',
-  correoCuenta: 'Es el correo de tu cuenta.',
-  celularAyuda: '10 cifras, empieza por 3.',
-  direccionAyuda: 'Calle o carrera y número, por ejemplo Calle 10 # 43A-30.',
-  autoriza: 'Autorizo el tratamiento de mis datos personales según la',
-  politica: 'Política de tratamiento de datos',
-  terminos: 'Términos y condiciones',
-  menorTexto: 'Cuando cumplas 18, aquí te esperamos.',
-  irDescubrir: 'Ir a Descubrir',
-
   confirmados: (f: string, v: string) => `Los confirmaste el ${f}. Te pediremos revisarlos de nuevo el ${v}.`,
-  actualizarMis: 'Actualizar mis datos',
-  menorAviso: 'Revisa la fecha de nacimiento.',
 };
 
 /**
@@ -152,7 +120,13 @@ const DATOS_REVISION: DatosJugador = {
   autorizaDatos: true,
 };
 
-const PASOS_MANUAL = ['Tu documento', 'Tu nombre', 'Tu nacimiento', 'Dónde vives y contacto'] as const;
+/** Los cuatro pasos a mano: rótulo de la barra, título y apoyo. */
+const PASOS_MANUAL = [
+  ['Tu documento', '¿Cuál es tu documento?', 'Cópialo como aparece en la cédula.'],
+  ['Tu nombre', '¿Cómo te llamas?', 'Con los mismos nombres y apellidos de la cédula.'],
+  ['Tu nacimiento', '¿Cuándo naciste?', 'Para comprar debes ser mayor de edad.'],
+  ['Dónde vives', '¿Dónde vives?', 'Así sabemos a dónde llevar tu premio.'],
+] as const;
 
 const CAMPOS_PASO: (keyof DatosJugador)[][] = [
   ['tipoIdentificacion', 'numeroIdentificacion', 'vencimientoDocumento', 'fechaExpedicion', 'lugarExpedicion'],
@@ -183,15 +157,14 @@ export function camposVacios(d: BorradorJugador, terminos?: boolean): (keyof Dat
   return faltan;
 }
 
-/** Imagen de la cámara (data URL) como Blob para el lector. */
-function blobDe(dataUrl: string): Blob {
-  const [cabeza = '', cuerpo = ''] = dataUrl.split(',');
-  const tipo = /data:([^;]+)/.exec(cabeza)?.[1] ?? 'image/jpeg';
-  const binario = atob(cuerpo);
-  const bytes = new Uint8Array(binario.length);
-  for (let i = 0; i < binario.length; i += 1) bytes[i] = binario.charCodeAt(i);
-  return new Blob([bytes], { type: tipo });
+type Lado = 'frente' | 'respaldo';
+/** Un lado de la cédula: la foto elegida, y su referencia cuando el servidor ya dijo que sirve. */
+interface FotoLado {
+  url: string;
+  ref?: string;
+  fallo?: FalloFoto;
 }
+type Fotos = Partial<Record<Lado, FotoLado>>;
 
 /** Imagen de prueba para revisar con `?vista=` (la API exige una imagen real): un JPEG pequeño hecho en un lienzo. */
 function imagenDeRevision(): Promise<Blob> {
@@ -223,6 +196,11 @@ function partirNombre(texto: string | undefined): [string, string] {
   return [primero, resto.join(' ')];
 }
 
+function deContacto(contacto?: string): BorradorJugador {
+  if (!contacto) return {};
+  return contacto.includes('@') ? { correo: contacto } : { celular: formatoCelular(limpiarCelular(contacto)) };
+}
+
 /** Lo que se sabe de la cuenta: correo, celular y, si los hay, nombres y apellidos. */
 export function baseDesdeCuenta(c: Comprador | null): BorradorJugador {
   if (!c) return {};
@@ -238,39 +216,31 @@ export function baseDesdeCuenta(c: Comprador | null): BorradorJugador {
 
 /** Resumen de los datos de registro, agrupado como la confirmación. */
 export function ResumenRegistro({ datos }: { datos: DatosJugador }) {
-  const nombre = [datos.primerNombre, datos.segundoNombre, datos.primerApellido, datos.segundoApellido].filter(Boolean).join(' ');
-  const grupo = (titulo: string, filas: [string, ReactNode, boolean?][]) => (
-    <section className="cw-reg-resumen__grupo" aria-label={titulo}>
-      <h3 className="cl-h3">{titulo}</h3>
-      <dl className="cl-datos cw-f1-m12">
-        {filas.map(([t, v, mono]) => (
-          <div key={t}>
-            <dt>{t}</dt>
-            <dd className={mono ? 'cl-dato' : undefined}>{v}</dd>
-          </div>
-        ))}
-      </dl>
+  const grupo = (titulo: string, filas: [string, ReactNode][]) => (
+    <section className="cw-tarjeta" aria-label={titulo}>
+      <h2>{titulo}</h2>
+      <Filas filas={filas} />
     </section>
   );
   return (
     <div className="cw-reg-resumen">
       {grupo('Documento', [
         ['Tipo', TIPOS_IDENTIFICACION[datos.tipoIdentificacion]],
-        ['Número', datos.numeroIdentificacion, true],
+        ['Número', datos.numeroIdentificacion],
         ...(documentoQueVence(datos.tipoIdentificacion) && datos.vencimientoDocumento
-          ? ([['Vence', fechaCorta(datos.vencimientoDocumento), true]] as [string, ReactNode, boolean][])
+          ? ([['Vence', fechaCorta(datos.vencimientoDocumento)]] as [string, ReactNode][])
           : []),
       ])}
       {grupo('Nombre', [
-        ['Nombre completo', nombre],
+        ['Nombre completo', nombreCompleto(datos)],
         ['Género', GENEROS[datos.genero]],
       ])}
       {grupo('Nacimiento', [
-        ['Fecha', fechaCorta(datos.fechaNacimiento), true],
+        ['Fecha', fechaCorta(datos.fechaNacimiento)],
         ['Lugar', datos.lugarNacimiento.texto],
       ])}
       {grupo('Expedición', [
-        ['Fecha', fechaCorta(datos.fechaExpedicion), true],
+        ['Fecha', fechaCorta(datos.fechaExpedicion)],
         ['Lugar', datos.lugarExpedicion.texto],
       ])}
       {grupo('Dónde vives', [
@@ -278,31 +248,70 @@ export function ResumenRegistro({ datos }: { datos: DatosJugador }) {
         [
           'Municipio',
           <>
-            {datos.municipio.nombre} <span className="cl-dato cl-texto-2">· {datos.municipio.codigoDane}</span>
+            {datos.municipio.nombre} <span className="cw-reg-dane">· {datos.municipio.codigoDane}</span>
           </>,
         ],
         ['Dirección', datos.direccion ?? ''],
       ])}
       {grupo('Contacto', [
-        ['Correo', datos.correo, true],
-        ['Celular', formatoCelular(datos.celular), true],
+        ['Correo', datos.correo],
+        ['Celular', formatoCelular(datos.celular)],
       ])}
     </div>
   );
 }
 
-/** Barra de avance del camino manual (`cl-pasos-barra`): «Paso 2 de 4» (el título del paso va debajo). */
+function Filas({ filas }: { filas: [string, ReactNode][] }) {
+  return (
+    <dl className="cw-reg-filas">
+      {filas.map(([t, v]) => (
+        <div key={t}>
+          <dt>{t}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Barra del camino a mano: cuatro tramos rotulados. */
 function BarraPasos({ paso }: { paso: number }) {
   return (
-    <div className="cl-pasos-barra cw-f1-m24">
-      <div className="cl-pasos-barra__segmentos" aria-hidden="true">
-        {PASOS_MANUAL.map((p, i) => (
-          <span key={p} className={i + 1 < paso ? 'is-hecho' : i + 1 === paso ? 'is-actual' : undefined} />
-        ))}
-      </div>
-      <p className="cl-pasos-barra__texto">
+    <div className="cw-reg-barra">
+      <p className="cl-oculto">
         Paso {paso} de {PASOS_MANUAL.length}
       </p>
+      <ol aria-hidden="true">
+        {PASOS_MANUAL.map(([rotulo], i) => (
+          <li key={rotulo} className={i + 1 === paso ? 'is-actual' : i + 1 < paso ? 'is-hecho' : undefined}>
+            {rotulo}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** «Por qué te lo pedimos», al lado del registro cuando no hay una compra en curso. */
+function PorQue() {
+  return (
+    <div className="cw-reg-porque cl-bloque--pino">
+      <h2>Por qué te lo pedimos</h2>
+      <p>Con tus datos el boleto queda a tu nombre y nadie más puede cobrar tu premio.</p>
+      <ul>
+        <li>
+          <Icono nombre="verificado" tamano={20} />
+          Solo mayores de 18
+        </li>
+        <li>
+          <Icono nombre="candado" tamano={20} />
+          Tus fotos solo se usan para verificarte
+        </li>
+        <li>
+          <Icono nombre="ojo" tamano={20} />
+          El rifador no ve tu documento
+        </li>
+      </ul>
     </div>
   );
 }
@@ -315,7 +324,9 @@ export interface PropsRegistro {
   estado: EstadoRegistro | null;
   /** Cuenta nueva: además se aceptan los términos (antes en C5). */
   cuentaNueva?: boolean;
-  /** Muestra «Simular lectura» (solo con la banda de ensayo). */
+  /** El correo o el celular con el que acaba de confirmar el código: no se vuelve a escribir. */
+  contacto?: string | undefined;
+  /** Muestra «Simular lectura» (solo en las vistas de diseño, `?demo=ensayo`). */
   ensayo?: boolean;
   /** Pantalla para revisar el diseño (`?vista=`). */
   vista?: VistaRegistro | null;
@@ -325,8 +336,41 @@ export interface PropsRegistro {
   alTerminar: (e: EstadoRegistro) => void;
   /** Al llegar a la pantalla de menor de edad (en compra: liberar la reserva). */
   alMenor?: () => void;
-  /** Contenido bajo el título (el temporizador en celular). */
-  bajoTitulo?: ReactNode;
+}
+
+/** Su documento ya tiene otra cuenta: entra con esa. Aquí no se dice nada más de ella. */
+function DocumentoEnUso({ cedula, alSoltar }: { cedula: boolean; /** La reserva es de esta cuenta y con ella no se puede pagar: queda libre. */ alSoltar?: () => void }) {
+  const { comprador, salir } = useSesion();
+  return (
+    <div role="alert">
+      <EstadoCentrado
+        tono="vacio"
+        nivel={1}
+        icono="cedula"
+        titulo={cedula ? 'Esta cédula ya tiene cuenta' : 'Este documento ya tiene cuenta'}
+        texto="Entra con ella para ver tus boletos y premios. Si no recuerdas el correo, te ayudamos."
+        acciones={
+          <>
+            <Link
+              className="cl-btn"
+              href="/ingresar"
+              onClick={() => {
+                alSoltar?.();
+                if (comprador) void salir().catch(() => undefined);
+              }}
+            >
+              Entrar a mi cuenta
+            </Link>
+            <Link className="cl-btn cl-btn--secundario" href={`/perfil/cuenta/reclamo?tipo=cuenta&texto=${encodeURIComponent('No recuerdo el correo de mi otra cuenta.')}`}>
+              No recuerdo el correo
+            </Link>
+          </>
+        }
+      >
+        <p className="cw-apoyo">Por reserva no decimos nada más aquí. El detalle llega al correo de esa cuenta.</p>
+      </EstadoCentrado>
+    </div>
+  );
 }
 
 export function RegistroJugador({
@@ -334,18 +378,18 @@ export function RegistroJugador({
   comprador,
   estado,
   cuentaNueva,
+  contacto,
   ensayo,
   vista,
   pasoManual,
   antesDeGuardar,
   alTerminar,
   alMenor,
-  bajoTitulo,
 }: PropsRegistro) {
   const repo = useRepositorio();
   const parametros = useParametros();
   const uid = useId();
-  const base = useMemo(() => baseDesdeCuenta(comprador), [comprador]);
+  const base = useMemo(() => ({ ...deContacto(contacto), ...baseDesdeCuenta(comprador) }), [comprador, contacto]);
   const guardados = estado?.datos ?? (vista === 'recordatorio' || vista === 'resumen' ? DATOS_REVISION : undefined);
   const leeAlEntrar = vista === 'confirmacion' || vista === 'parcial' || vista === 'ilegible';
   const inicial: VistaRegistro = leeAlEntrar
@@ -362,11 +406,11 @@ export function RegistroJugador({
   const [errores, setErrores] = useState<ErroresJugador>({});
   const [paso, setPaso] = useState(borrador?.paso ?? Math.min(4, Math.max(1, pasoManual ?? 1)));
   const [simular, setSimular] = useState<Simulacion>(vista === 'parcial' ? 'parcial' : vista === 'ilegible' ? 'ilegible' : 'completa');
-  const [origen, setOrigen] = useState<'camara' | 'archivo'>('camara');
-  const [frente, setFrente] = useState<Blob | null>(null);
-  const [visor, setVisor] = useState<'frente' | 'respaldo' | null>(null);
+  const [fotos, setFotos] = useState<Fotos>({});
+  const vistaFrente = fotos.frente?.url;
+  const [visor, setVisor] = useState<Lado | null>(null);
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null);
-  const [errorLectura, setErrorLectura] = useState(false);
+  const [fallo, setFallo] = useState<FalloFoto | null>(null);
   const [terminos, setTerminos] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState(false);
@@ -404,7 +448,7 @@ export function RegistroJugador({
   );
 
   // Revisión con `?vista=`: las pantallas que dependen de una lectura la hacen al entrar.
-  const leerRef = useRef<(f: Blob, r?: Blob) => Promise<void>>(async () => undefined);
+  const leerRef = useRef<(f: string | Blob, r?: string) => Promise<void>>(async () => undefined);
   useEffect(() => {
     if (vista === 'confirmacion' || vista === 'parcial' || vista === 'ilegible') {
       void imagenDeRevision().then((imagen) => leerRef.current(imagen));
@@ -416,9 +460,10 @@ export function RegistroJugador({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const leer = async (f: Blob, r?: Blob) => {
+  /** Las dos fotos ya las aceptó el servidor: aquí se sacan los datos. */
+  const leer = async (f: string | Blob, r?: string) => {
     setPantalla('leyendo');
-    setErrorLectura(false);
+    setFallo(null);
     try {
       const lectura = await repo.leerDocumento({ frente: f, ...(r ? { reverso: r } : {}) }, ensayo || vista ? { simular } : undefined);
       if (lecturaVacia(lectura)) {
@@ -439,7 +484,7 @@ export function RegistroJugador({
       setErrores({});
       setPantalla('confirmacion');
     } catch (e) {
-      if (!(e instanceof ErrorDatos && e.codigo === 'documento_ilegible')) setErrorLectura(true);
+      setFallo(falloDeFoto(e));
       setPantalla('ilegible');
     }
   };
@@ -465,6 +510,9 @@ export function RegistroJugador({
   const enfocarPrimero = (campos: (keyof DatosJugador)[]) => {
     const primero = ORDEN.find((c) => campos.includes(c));
     if (!primero) return;
+    // A mano, el dato por corregir puede estar en un paso anterior: se vuelve a ese paso para que se vea.
+    const suPaso = CAMPOS_PASO.findIndex((d) => (d as readonly string[]).includes(primero)) + 1;
+    if (pantalla === 'manual' && suPaso > 0 && suPaso !== paso) setPaso(suPaso);
     window.setTimeout(() => {
       const el = document.getElementById(`${uid}-${primero}`) ?? document.getElementById(`${uid}-${primero}-titulo`);
       el?.focus();
@@ -494,9 +542,9 @@ export function RegistroJugador({
       else if (err instanceof ErrorDatos && err.codigo === 'documento_vencido') {
         setErrores({ vencimientoDocumento: err.message || 'Tu documento está vencido.' });
         enfocarPrimero(['vencimientoDocumento']);
-      } else if (err instanceof ErrorDatos && (err.codigo === 'documento_en_uso' || /documento/i.test(err.message))) {
-        // El documento ya tiene otra cuenta (mismo texto que C5).
-        setErrores({ numeroIdentificacion: 'Este documento ya tiene una cuenta. Ingresa con el celular o el correo de esa cuenta.' });
+      } else if (err instanceof ErrorDatos && err.codigo === 'documento_en_uso') irA('en-uso');
+      else if (err instanceof ErrorDatos && /documento/i.test(err.message)) {
+        setErrores({ numeroIdentificacion: err.message });
         enfocarPrimero(['numeroIdentificacion']);
       } else setErrorGuardar(true);
     } finally {
@@ -537,7 +585,7 @@ export function RegistroJugador({
 
   const camposDocumento = (
     <>
-      <div className="cw-f1-dos cw-reg-fila">
+      <div className="cw-reg-dos">
         <CampoLista
           id={id('tipoIdentificacion')}
           etiqueta="Tipo de documento"
@@ -560,7 +608,7 @@ export function RegistroJugador({
         />
       </div>
       {datos.tipoIdentificacion && documentoQueVence(datos.tipoIdentificacion) && (
-        <div className="cw-f1-dos cw-reg-fila">
+        <div className="cw-reg-dos">
           <CampoFecha
             id={id('vencimientoDocumento')}
             etiqueta="Fecha de vencimiento del documento"
@@ -574,7 +622,7 @@ export function RegistroJugador({
     </>
   );
   const camposExpedicion = (
-    <div className="cw-f1-dos cw-reg-fila">
+    <div className="cw-reg-dos">
       <CampoFecha
         id={id('fechaExpedicion')}
         etiqueta="Fecha de expedición"
@@ -595,7 +643,7 @@ export function RegistroJugador({
   );
   const camposNombre = (
     <>
-      <div className="cw-f1-dos cw-reg-fila">
+      <div className="cw-reg-dos">
         <CampoTexto
           id={id('primerNombre')}
           etiqueta="Primer nombre"
@@ -615,7 +663,7 @@ export function RegistroJugador({
           {...marca('segundoNombre')}
         />
       </div>
-      <div className="cw-f1-dos cw-reg-fila">
+      <div className="cw-reg-dos">
         <CampoTexto
           id={id('primerApellido')}
           etiqueta="Primer apellido"
@@ -634,7 +682,7 @@ export function RegistroJugador({
           {...marca('segundoApellido')}
         />
       </div>
-      <div className="cw-f1-dos cw-reg-fila">
+      <div className="cw-reg-dos">
         <CampoLista
           id={id('genero')}
           etiqueta="Género"
@@ -648,7 +696,7 @@ export function RegistroJugador({
     </>
   );
   const camposNacimiento = (
-    <div className="cw-f1-dos cw-reg-fila">
+    <div className="cw-reg-dos">
       <CampoFecha
         id={id('fechaNacimiento')}
         etiqueta="Fecha de nacimiento"
@@ -667,244 +715,200 @@ export function RegistroJugador({
       />
     </div>
   );
-  const correoCuenta = Boolean(comprador?.correo);
+  const correoCuenta = Boolean(comprador?.correo) || Boolean(contacto?.includes('@'));
   const camposContacto = (
     <>
-      <SeccionMunicipio
-        id={id('municipio')}
-        valor={datos.municipio}
-        alCambiar={(m) => cambiar('municipio', m)}
-        error={errores.municipio}
-        deshabilitado={guardando}
-      >
-        <div className="cw-reg-fila">
-          <CampoTexto
-            id={id('direccion')}
-            etiqueta="Dirección de residencia"
-            valor={datos.direccion ?? ''}
-            alCambiar={(v) => cambiar('direccion', v)}
-            autocompletar="street-address"
-            ayuda={T.direccionAyuda}
-            deshabilitado={guardando}
-            {...marca('direccion')}
-          />
-        </div>
-      </SeccionMunicipio>
-      <section className="cw-reg-grupo" aria-labelledby={id('contacto-titulo')}>
-        <h3 className="cl-h3" id={id('contacto-titulo')}>
-          {T.contacto}
-        </h3>
-        <div className="cw-f1-dos cw-reg-fila">
-          <CampoTexto
-            id={id('celular')}
-            etiqueta="Número de celular"
-            valor={datos.celular ?? ''}
-            alCambiar={(v) => cambiar('celular', v)}
-            tipo="tel"
-            modo="tel"
-            mono
-            prefijo="+57"
-            autocompletar="tel-national"
-            ayuda={T.celularAyuda}
-            deshabilitado={guardando}
-            {...marca('celular')}
-          />
-          {correoCuenta ? (
-            <div className="cl-campo is-deshabilitado">
-              <label className="cl-campo__etiqueta" htmlFor={id('correo')}>
-                Correo electrónico
-              </label>
-              <div className="cl-entrada cl-entrada--mono">
-                <input id={id('correo')} type="email" readOnly value={datos.correo ?? ''} aria-describedby={id('correo-nota')} />
-              </div>
-              <p className="cl-campo__ayuda" id={id('correo-nota')}>
-                {T.correoCuenta}
-              </p>
-            </div>
-          ) : (
-            <CampoTexto
-              id={id('correo')}
-              etiqueta="Correo electrónico"
-              valor={datos.correo ?? ''}
-              alCambiar={(v) => cambiar('correo', v)}
-              tipo="email"
-              modo="email"
-              autocompletar="email"
-              deshabilitado={guardando}
-              {...marca('correo')}
-            />
-          )}
-        </div>
-      </section>
-      <div className="cw-f1-col cw-f1-casillas cw-f1-m16">
+      <div className="cw-reg-dos">
+        <SeccionMunicipio
+          id={id('municipio')}
+          valor={datos.municipio}
+          alCambiar={(m) => cambiar('municipio', m)}
+          error={errores.municipio}
+          deshabilitado={guardando}
+        />
+        <CampoTexto
+          id={id('direccion')}
+          etiqueta="Dirección de residencia"
+          valor={datos.direccion ?? ''}
+          alCambiar={(v) => cambiar('direccion', v)}
+          autocompletar="street-address"
+          ayuda="Calle o carrera y número, por ejemplo Calle 10 # 43A-30."
+          deshabilitado={guardando}
+          {...marca('direccion')}
+        />
+      </div>
+      <div className="cw-reg-dos">
+        <CampoTexto
+          id={id('correo')}
+          etiqueta="Correo electrónico"
+          valor={datos.correo ?? ''}
+          alCambiar={(v) => cambiar('correo', v)}
+          tipo="email"
+          modo="email"
+          autocompletar="email"
+          soloLectura={correoCuenta}
+          {...(correoCuenta ? { ayuda: 'Es el correo de tu cuenta.' } : {})}
+          deshabilitado={guardando}
+          {...marca('correo')}
+        />
+        <CampoTexto
+          id={id('celular')}
+          etiqueta="Número de celular"
+          valor={datos.celular ?? ''}
+          alCambiar={(v) => cambiar('celular', v)}
+          tipo="tel"
+          modo="tel"
+          mono
+          prefijo="+57"
+          autocompletar="tel-national"
+          ayuda="10 cifras, empieza por 3."
+          deshabilitado={guardando}
+          {...marca('celular')}
+        />
+      </div>
+      <div className="cw-ingreso__casillas">
         {cuentaNueva && (
-          <label className="cl-casilla">
-            <input id={id('terminos')} type="checkbox" checked={terminos} disabled={guardando} onChange={(e) => setTerminos(e.target.checked)} />
-            <span className="cl-casilla__texto">
-              Acepto los{' '}
-              <a className="cl-enlace" href="/ejemplo/terminos.pdf" target="_blank" rel="noreferrer">
-                {T.terminos}
-              </a>
-              .
-            </span>
-          </label>
+          <Casilla id={id('terminos')} marcada={terminos} deshabilitado={guardando} alCambiar={setTerminos}>
+            Acepto los{' '}
+            <EnlaceDocumento className="cl-enlace" ejemplo="/ejemplo/terminos.pdf" api="/legales/terminos.pdf">
+              Términos y condiciones
+            </EnlaceDocumento>
+            .
+          </Casilla>
         )}
-        <div className="cw-f1-col">
-          <label className={`cl-casilla${errores.autorizaDatos ? ' is-error' : ''}`}>
-            <input
-              id={id('autorizaDatos')}
-              type="checkbox"
-              checked={datos.autorizaDatos === true}
-              disabled={guardando}
-              aria-invalid={errores.autorizaDatos ? true : undefined}
-              aria-describedby={errores.autorizaDatos ? id('autorizaDatos-nota') : undefined}
-              onChange={(e) => cambiar('autorizaDatos', e.target.checked)}
-            />
-            <span className="cl-casilla__texto">
-              {T.autoriza}{' '}
-              <a className="cl-enlace" href="/ejemplo/tratamiento-de-datos.pdf" target="_blank" rel="noreferrer">
-                {T.politica}
-              </a>
-              .
-            </span>
-          </label>
-          {errores.autorizaDatos && (
-            <p className="cl-campo__error" id={id('autorizaDatos-nota')}>
-              <Icono nombre="alerta" tam={16} />
-              {errores.autorizaDatos}
-            </p>
-          )}
-        </div>
+        <Casilla
+          id={id('autorizaDatos')}
+          marcada={datos.autorizaDatos === true}
+          deshabilitado={guardando}
+          alCambiar={(v) => cambiar('autorizaDatos', v)}
+          {...(errores.autorizaDatos ? { error: errores.autorizaDatos } : {})}
+        >
+          Autorizo el tratamiento de mis datos personales según la{' '}
+          <EnlaceDocumento className="cl-enlace" ejemplo="/ejemplo/tratamiento-de-datos.pdf" api="/legales/politica-datos.pdf">
+            Política de tratamiento de datos
+          </EnlaceDocumento>
+          .
+        </Casilla>
       </div>
     </>
   );
 
   const faltan = camposVacios(datos, cuentaNueva ? terminos : undefined);
   const idFaltan = id('faltan');
-  const botonFinal = (texto: string, al: () => void, bloquear: boolean) => (
-    <div className="cw-f1-final-movil cw-reg-final">
+  const botonFinal = (texto: string, bloquear: boolean, resto: ReactNode) => (
+    <>
       {bloquear && (
-        <p className="cl-pie cl-texto-2" id={idFaltan}>
+        <p className="cw-reg-faltan" id={idFaltan}>
           {T.faltan}
         </p>
       )}
-      <button
-        className="cl-btn cw-reg-boton"
-        type="submit"
-        disabled={bloquear || guardando}
-        aria-describedby={bloquear ? idFaltan : undefined}
-        onClick={(e) => {
-          e.preventDefault();
-          al();
-        }}
-      >
-        {guardando ? T.guardando : texto}
-      </button>
-    </div>
-  );
-  const avisoGuardar = errorGuardar && (
-    <Aviso tipo="error" className="cw-f1-m16">
-      {T.errorGuardar}
-    </Aviso>
-  );
-
-  const h1 = contexto === 'compra' || !estado?.completo ? 'Completa tu registro' : 'Tus datos de registro';
-  const encabezado = (sub?: string, texto?: ReactNode) => (
-    <>
-      <h1 className="cl-h2 cw-reg-h1" ref={sub ? undefined : titulo} tabIndex={-1}>
-        {h1}
-      </h1>
-      {bajoTitulo}
-      <p className="cl-cuerpo cl-texto-2 cw-f1-m8">{LINEA_NORMA}</p>
-      {sub && (
-        <h2 className="cl-h3 cw-f1-m24 cw-reg-h2" ref={titulo} tabIndex={-1}>
-          {sub}
-        </h2>
-      )}
-      {texto && <p className="cl-cuerpo cl-texto-2 cw-f1-m8">{texto}</p>}
+      <div className="cw-com__acciones">
+        <button className="cl-btn" type="submit" disabled={bloquear || guardando} aria-describedby={bloquear ? idFaltan : undefined}>
+          {guardando ? T.guardando : texto}
+        </button>
+        {resto}
+      </div>
     </>
+  );
+  const avisoGuardar = errorGuardar && <Aviso tipo="error">{T.errorGuardar}</Aviso>;
+  const aMano = () => {
+    setPaso(1);
+    setDatos((d) => (d.tipoIdentificacion ? d : { ...d, tipoIdentificacion: 'CC' }));
+    irA('manual');
+  };
+  const aSubir = () => {
+    setErrorArchivo(null);
+    setFotos({});
+    irA('subir');
+  };
+  const urls = useRef<string[]>([]);
+  useEffect(() => {
+    const abiertas = urls.current;
+    return () => abiertas.forEach((u) => URL.revokeObjectURL(u));
+  }, []);
+  /** El servidor mira la foto apenas se elige. */
+  const revisar = async (lado: Lado, archivo: File) => {
+    const url = URL.createObjectURL(archivo);
+    urls.current.push(url);
+    // Si se cambió la foto antes de la respuesta, ya no cuenta.
+    const poner = (con: Partial<FotoLado>) => setFotos((f) => (f[lado]?.url === url ? { ...f, [lado]: { url, ...con } } : f));
+    setFotos((f) => ({ ...f, [lado]: { url } }));
+    try {
+      poner({ ref: await repo.revisarCedula(lado, archivo, 'registro') });
+    } catch (e) {
+      poner({ fallo: falloDeFoto(e) });
+    }
+  };
+  const actualizar = () => {
+    setDatos({ ...(guardados ?? base) });
+    setPorRevisar(new Set());
+    setLeido(false);
+    setFotos({});
+    irA('confirmacion');
+  };
+  const encabezado = (texto: string, apoyo?: ReactNode, sobre?: string) => (
+    <>
+      {sobre && <p className="cw-reg-sobre">{sobre}</p>}
+      <h1 ref={titulo} tabIndex={-1}>
+        {texto}
+      </h1>
+      {apoyo && <p className="cw-com__apoyo">{apoyo}</p>}
+    </>
+  );
+  const PASO_1 = 'Paso 1 de 2';
+  const miniatura = leido && vistaFrente && (
+    <div className="cw-tarjeta cw-reg-miniatura">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={vistaFrente} alt="Foto del frente de tu documento" />
+      <p>Compara con tu documento antes de confirmar.</p>
+    </div>
   );
 
   // ---- Pantallas -------------------------------------------------------------------------------
   let cuerpo: ReactNode;
+  let lado: ReactNode = <PorQue />;
   switch (pantalla) {
     case 'elegir':
       cuerpo = (
         <>
-          {encabezado()}
-          <div className="cw-f1-medios cw-f1-m24" role="group" aria-label="Cómo quieres llenar tus datos">
-            <button type="button" className="cw-f1-medio cw-f1-medio--fila cw-reg-opcion" onClick={() => {
-                setOrigen('camara');
-                irA('camara');
-              }}>
+          {encabezado('Escanea tu cédula', 'La leemos y tú solo confirmas. Se hace una vez.', PASO_1)}
+          <div className="cw-reg-modos" role="group" aria-label="Cómo quieres llenar tus datos">
+            <div className="cw-tarjeta is-primero">
               <span className="cl-icono-caja">
                 <Icono nombre="camara" />
               </span>
-              <span>
-                <b>Escanea tu cédula</b>
-                <small>{T.escanearAyuda}</small>
-              </span>
-              <Icono nombre="adelante" />
-            </button>
-            <label className="cw-f1-medio cw-reg-opcion">
+              <h2>Con la cámara</h2>
+              <p>Pon la cédula frente a la cámara.</p>
+              <button type="button" className="cl-btn" onClick={() => irA('camara')}>
+                Escanear cédula
+              </button>
+            </div>
+            <div className="cw-tarjeta">
               <span className="cl-icono-caja">
                 <Icono nombre="subir" />
               </span>
-              <span>
-                <b>Sube una foto</b>
-                <small>{T.subirAyuda}</small>
-              </span>
-              <Icono nombre="adelante" />
-              <input
-                className="cl-oculto"
-                type="file"
-                accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-                aria-describedby={errorArchivo ? id('archivo-nota') : undefined}
-                onChange={(e) => {
-                  const f = e.currentTarget.files?.[0];
-                  e.currentTarget.value = '';
-                  if (!f) return;
-                  if (!/^image\/(jpeg|png)$/.test(f.type) && !/\.(jpe?g|png)$/i.test(f.name)) return setErrorArchivo(T.formato);
-                  setErrorArchivo(null);
-                  setOrigen('archivo');
-                  setFrente(f);
-                  irA('reverso');
-                }}
-              />
-            </label>
-            <button type="button" className="cw-f1-medio cw-f1-medio--fila cw-reg-opcion" onClick={() => {
-                setPaso(1);
-                irA('manual');
-              }}>
-              <span className="cl-icono-caja">
-                <Icono nombre="editar" />
-              </span>
-              <span>
-                <b>Prefiero escribirlos</b>
-                <small>{T.escribirAyuda}</small>
-              </span>
-              <Icono nombre="adelante" />
+              <h2>Con una foto</h2>
+              <p>Una del frente y otra del respaldo.</p>
+              <button type="button" className="cl-btn cl-btn--secundario" onClick={aSubir}>
+                Subir una foto
+              </button>
+            </div>
+          </div>
+          <div className="cw-com__acciones">
+            <button type="button" className="cl-enlace" onClick={aMano}>
+              {T.escribir}
             </button>
           </div>
-          {errorArchivo && (
-            <p className="cl-campo__error cw-f1-m8" id={id('archivo-nota')} role="alert">
-              <Icono nombre="alerta" tam={16} />
-              {errorArchivo}
-            </p>
-          )}
-          <p className="cw-f1-nota cw-f1-m16">
-            <Icono nombre="candado" />
-            <span>{T.fotos}</span>
-          </p>
+          <p className="cw-reg-nota">{T.fotos}</p>
+          <p className="cw-reg-nota">{LINEA_NORMA}</p>
           {ensayo && (
-            <fieldset className="cw-f1-pasarela__simulada cw-reg-simular cw-f1-m24">
+            <fieldset className="cw-reg-simular">
               <legend className="cl-oculto">Simular lectura</legend>
               <span aria-hidden="true">Simular lectura:</span>
-              {(['completa', 'parcial', 'ilegible'] as const).map((s, i) => (
-                <label key={s} className="cw-reg-simular__opcion">
-                  {i > 0 && <span aria-hidden="true">·</span>}
-                  <input type="radio" name={id('simular')} checked={simular === s} onChange={() => setSimular(s)} />
-                  {s}
+              {(['completa', 'parcial', 'ilegible'] as const).map((x) => (
+                <label key={x}>
+                  <input type="radio" name={id('simular')} checked={simular === x} onChange={() => setSimular(x)} />
+                  {x}
                 </label>
               ))}
             </fieldset>
@@ -916,8 +920,12 @@ export function RegistroJugador({
     case 'camara':
       cuerpo = (
         <>
-          {encabezado(T.camaraTitulo, T.camaraTexto)}
-          <div className="cw-reg-acciones cw-f1-m24">
+          {encabezado(
+            'Vamos a usar tu cámara',
+            'Tu navegador te va a pedir permiso. Solo la usamos para tomar la foto de tu cédula, por los dos lados.',
+            PASO_1,
+          )}
+          <div className="cw-com__acciones">
             <button
               type="button"
               className="cl-btn"
@@ -925,19 +933,18 @@ export function RegistroJugador({
                 const medios = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
                 if (!medios?.getUserMedia) return irA('negada');
                 try {
-                  const s = await medios.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-                  s.getTracks().forEach((t) => t.stop());
+                  const flujo = await medios.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+                  flujo.getTracks().forEach((t) => t.stop());
                   setVisor('frente');
                 } catch {
                   irA('negada');
                 }
               }}
             >
-              <Icono nombre="camara" />
-              {T.camaraAbrir}
+              Abrir la cámara
             </button>
-            <button type="button" className="cl-btn cl-btn--texto" onClick={() => irA('elegir')}>
-              {T.atras}
+            <button type="button" className="cl-enlace" onClick={() => irA('elegir')}>
+              Volver
             </button>
           </div>
         </>
@@ -946,99 +953,98 @@ export function RegistroJugador({
 
     case 'negada':
       cuerpo = (
-        <>
-          {encabezado()}
-          <div className="cw-reg-negada cw-f1-m24" role="alert">
-            <span className="cl-icono-caja">
-              <Icono nombre="camara" />
-            </span>
-            <h2 className="cl-h3" ref={titulo} tabIndex={-1}>
-              Permite el acceso a la cámara en tu navegador.
-            </h2>
-          </div>
-          <div className="cw-reg-acciones cw-f1-m16">
-            <button type="button" className="cl-btn cl-btn--secundario" onClick={() => irA('camara')}>
+        <div role="alert">
+          <span className="cw-fallo__icono">
+            <Icono nombre="camara-no" tamano={32} />
+          </span>
+          {encabezado('Permite el acceso a la cámara en tu navegador.', 'Cuando lo permitas, vuelve a intentarlo. También puedes subir una foto o escribir los datos.')}
+          <div className="cw-com__acciones">
+            <button type="button" className="cl-btn" onClick={() => irA('camara')}>
               Intentar de nuevo
             </button>
-            <label className="cl-btn cl-btn--secundario cw-reg-subir">
-              <Icono nombre="subir" />
-              Sube una foto
-              <input
-                className="cl-oculto"
-                type="file"
-                accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-                onChange={(e) => {
-                  const f = e.currentTarget.files?.[0];
-                  e.currentTarget.value = '';
-                  if (!f) return;
-                  setOrigen('archivo');
-                  setFrente(f);
-                  irA('reverso');
-                }}
-              />
-            </label>
-            <button type="button" className="cl-btn cl-btn--texto" onClick={() => {
-                setPaso(1);
-                irA('manual');
-              }}>
-              Prefiero escribirlos
+            <button type="button" className="cl-btn cl-btn--secundario" onClick={aSubir}>
+              Subir una foto
+            </button>
+            <button type="button" className="cl-enlace" onClick={aMano}>
+              {T.escribir}
             </button>
           </div>
-        </>
+        </div>
       );
       break;
 
     case 'reverso':
       cuerpo = (
         <>
-          {encabezado(T.reversoTitulo, T.reversoTexto)}
-          <p className="cw-reg-listo cw-f1-m16">
-            <Icono nombre="check-circulo" />
-            {T.frenteListo}
+          {encabezado('Ahora, el respaldo', 'Con el código de barras comprobamos los datos del frente.', PASO_1)}
+          <p className="cw-reg-listo">
+            <Icono nombre="check-circulo" tamano={20} />
+            Frente listo
           </p>
-          {origen === 'camara' ? (
-            <div className="cw-reg-acciones cw-f1-m24">
-              <button type="button" className="cl-btn" onClick={() => setVisor('respaldo')}>
-                <Icono nombre="camara" />
-                {T.reversoEscanear}
-              </button>
-            </div>
-          ) : (
-            <div className="cw-f1-m24">
-              <ZonaCarga
-                titulo={T.reversoSubir}
-                ayuda={T.subirFormato}
-                icono="cedula"
-                alElegir={([f]) => {
-                  if (!f) return;
-                  if (!/^image\/(jpeg|png)$/.test(f.type) && !/\.(jpe?g|png)$/i.test(f.name)) return setErrorArchivo(T.formato);
-                  setErrorArchivo(null);
-                  if (frente) void leer(frente, f);
-                }}
-                descrita={errorArchivo ? id('archivo-nota') : undefined}
-              />
-              {errorArchivo && (
-                <p className="cl-campo__error cw-f1-m8" id={id('archivo-nota')} role="alert">
-                  <Icono nombre="alerta" tam={16} />
-                  {errorArchivo}
-                </p>
-              )}
-            </div>
-          )}
-          <button type="button" className="cl-btn cl-btn--texto cw-f1-m8 cw-reg-alinear" onClick={() => frente && void leer(frente)}>
-            {T.sinReverso}
-          </button>
+          <div className="cw-com__acciones">
+            <button type="button" className="cl-btn" onClick={() => setVisor('respaldo')}>
+              Escanear el respaldo
+            </button>
+            <button type="button" className="cl-enlace" onClick={aMano}>
+              {T.escribir}
+            </button>
+          </div>
         </>
       );
       break;
 
+    case 'subir': {
+      const elegir = (lado: Lado, f: File) => {
+        if (!/^image\/(jpeg|png)$/.test(f.type) && !/\.(jpe?g|png)$/i.test(f.name)) return setErrorArchivo(T.formato);
+        if (f.size > 10 * 1024 * 1024) return setErrorArchivo(T.peso);
+        setErrorArchivo(null);
+        void revisar(lado, f);
+      };
+      const { frente, respaldo } = fotos;
+      const nota = errorArchivo ? { descrita: id('archivo-nota') } : {};
+      cuerpo = (
+        <>
+          {encabezado('Sube las dos caras', 'Una foto del frente y otra del respaldo.', PASO_1)}
+          <div className="cw-reg-modos">
+            <CampoFoto titulo="Frente" foto={frente} alElegir={(f) => elegir('frente', f)} {...nota} />
+            <CampoFoto titulo="Respaldo" foto={respaldo} alElegir={(f) => elegir('respaldo', f)} {...nota} />
+          </div>
+          {errorArchivo && (
+            <p className="cl-campo__error" id={id('archivo-nota')} role="alert">
+              <Icono nombre="alerta" tamano={16} />
+              {errorArchivo}
+            </p>
+          )}
+          <div className="cw-com__acciones">
+            <button type="button" className="cl-btn" disabled={!frente?.ref || !respaldo?.ref} onClick={() => frente?.ref && respaldo?.ref && void leer(frente.ref, respaldo.ref)}>
+              Continuar
+            </button>
+            <button type="button" className="cl-enlace" onClick={() => irA('elegir')}>
+              Volver
+            </button>
+          </div>
+        </>
+      );
+      break;
+    }
+
     case 'leyendo':
       cuerpo = (
         <>
-          {encabezado()}
-          <div className="cw-reg-leyendo cw-f1-m24" role="status" aria-live="polite">
-            <SimboloGirando />
-            <p className="cl-h3">Leyendo tu cédula…</p>
+          {encabezado('Leyendo tus datos', 'Toma unos segundos.', PASO_1)}
+          <div className="cw-tarjeta cw-reg-leyendo" role="status">
+            <span className="cl-oculto">Leyendo tu cédula…</span>
+            {vistaFrente ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={vistaFrente} alt="" />
+            ) : (
+              <div>
+                <Icono nombre="cedula" tamano={32} />
+              </div>
+            )}
+            <span className="cw-reg-leyendo__barra" />
+            <span className="cl-esqueleto" />
+            <span className="cl-esqueleto" />
           </div>
         </>
       );
@@ -1047,19 +1053,35 @@ export function RegistroJugador({
     case 'ilegible':
       cuerpo = (
         <>
-          {encabezado(errorLectura ? undefined : T.ilegibleTitulo)}
-          <Aviso tipo="error" className="cw-f1-m16">
-            {errorLectura ? T.errorLectura : T.ilegibleTexto}
-          </Aviso>
-          <div className="cw-reg-acciones cw-f1-m24">
-            <button type="button" className="cl-btn cl-btn--secundario" onClick={() => irA('elegir')}>
-              Intentar de nuevo
+          <p className="cw-reg-sobre">{PASO_1}</p>
+          <div role="alert">
+            <span className="cw-fallo__icono">
+              <Icono nombre="alerta" tamano={32} />
+            </span>
+            {fallo?.motivo === 'conexion'
+              ? encabezado('No pudimos leer tu documento', 'Revisa tu conexión e inténtalo de nuevo.')
+              : fallo && fallo.motivo !== 'otro'
+                ? encabezado(fallo.titulo, fallo.texto)
+                : encabezado('No se alcanza a leer', 'Puede ser la luz, un reflejo o que la foto quedó movida.')}
+          </div>
+          <div className="cw-com__acciones">
+            <button
+              type="button"
+              className="cl-btn"
+              onClick={() => {
+                // Si lo que falló fue la conexión, las fotos siguen sirviendo.
+                const { frente, respaldo } = fotos;
+                if (fallo?.motivo === 'conexion' && frente?.ref && respaldo?.ref) void leer(frente.ref, respaldo.ref);
+                else irA('elegir');
+              }}
+            >
+              Intentar otra vez
             </button>
-            <button type="button" className="cl-btn cl-btn--texto" onClick={() => {
-                setPaso(1);
-                irA('manual');
-              }}>
-              Prefiero escribirlos
+            <button type="button" className="cl-btn cl-btn--secundario" onClick={aSubir}>
+              Subir una foto
+            </button>
+            <button type="button" className="cl-enlace" onClick={aMano}>
+              Escribir los datos
             </button>
           </div>
         </>
@@ -1068,44 +1090,41 @@ export function RegistroJugador({
 
     case 'confirmacion': {
       const n = porRevisar.size;
+      if (miniatura) lado = miniatura;
       cuerpo = (
         <form
-          className="cw-f1-col"
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
             void guardar();
           }}
         >
-          {encabezado(T.confirmarTitulo, leido ? T.confirmarTexto : undefined)}
-          {n > 0 && (
-            <Aviso className="cw-f1-m16">
-              <b>{T.porRevisar(n)}</b>
-            </Aviso>
+          {encabezado(
+            'Revisa y confirma',
+            n > 0 ? T.porRevisar(n) : leido ? 'Los leímos de tu documento. Corrige lo que no esté bien.' : LINEA_NORMA,
+            leido ? 'Paso 2 de 2' : undefined,
           )}
+          {contexto === 'compra' && miniatura}
           <fieldset className="cw-reg-grupo">
-            <legend className="cl-h3">Documento</legend>
+            <legend>Documento</legend>
             {camposDocumento}
-          </fieldset>
-          <fieldset className="cw-reg-grupo">
-            <legend className="cl-h3">Nombre</legend>
+            {camposExpedicion}
+            {camposNacimiento}
             {camposNombre}
           </fieldset>
           <fieldset className="cw-reg-grupo">
-            <legend className="cl-h3">Nacimiento</legend>
-            {camposNacimiento}
+            <legend>Dónde vives y contacto</legend>
+            {camposContacto}
           </fieldset>
-          <fieldset className="cw-reg-grupo">
-            <legend className="cl-h3">Expedición</legend>
-            {camposExpedicion}
-          </fieldset>
-          {camposContacto}
           {avisoGuardar}
-          {botonFinal(T.confirmar, () => void guardar(), faltan.length > 0)}
-          {leido && (
-            <button type="button" className="cl-btn cl-btn--texto cw-f1-m8 cw-reg-alinear" onClick={() => irA('elegir')}>
-              {T.escanearOtra}
-            </button>
+          {botonFinal(
+            'Confirmar',
+            faltan.length > 0,
+            leido && (
+              <button type="button" className="cl-btn cl-btn--secundario" onClick={() => irA('elegir')}>
+                Escanear de nuevo
+              </button>
+            ),
           )}
         </form>
       );
@@ -1115,97 +1134,102 @@ export function RegistroJugador({
     case 'manual': {
       const delPaso = CAMPOS_PASO[paso - 1] ?? [];
       const bloquear = faltan.some((c) => c !== 'terminos' && delPaso.includes(c)) || (paso === 4 && faltan.includes('terminos'));
+      const [, pregunta, apoyo] = PASOS_MANUAL[paso - 1] ?? PASOS_MANUAL[0];
       cuerpo = (
         <form
-          className="cw-f1-col"
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
             continuarManual();
           }}
         >
-          {encabezado()}
           <BarraPasos paso={paso} />
-          <h2 className="cl-h3 cw-f1-m24 cw-reg-h2" ref={titulo} tabIndex={-1}>
-            {PASOS_MANUAL[paso - 1]}
-          </h2>
-          {paso === 1 && (
-            <>
-              {camposDocumento}
-              {camposExpedicion}
-            </>
-          )}
-          {paso === 2 && camposNombre}
-          {paso === 3 && camposNacimiento}
-          {paso === 4 && camposContacto}
+          {encabezado(pregunta, apoyo)}
+          <div className="cw-reg-campos">
+            {paso === 1 && (
+              <>
+                {camposDocumento}
+                {camposExpedicion}
+              </>
+            )}
+            {paso === 2 && camposNombre}
+            {paso === 3 && camposNacimiento}
+            {paso === 4 && camposContacto}
+          </div>
           {avisoGuardar}
-          {botonFinal(paso === 4 ? T.confirmar : T.continuar, continuarManual, bloquear)}
-          <button
-            type="button"
-            className="cl-btn cl-btn--texto cw-f1-m8 cw-reg-alinear"
-            onClick={() => {
-              setErrores({});
-              if (paso === 1) irA('elegir');
-              else setPaso(paso - 1);
-            }}
-          >
-            {T.atras}
-          </button>
+          {botonFinal(
+            paso === 4 ? 'Terminar' : 'Continuar',
+            bloquear,
+            <>
+              {paso > 1 && (
+                <button
+                  type="button"
+                  className="cl-btn cl-btn--secundario"
+                  onClick={() => {
+                    setErrores({});
+                    setPaso(paso - 1);
+                  }}
+                >
+                  Atrás
+                </button>
+              )}
+              <button type="button" className="cl-enlace" onClick={() => irA('elegir')}>
+                Prefiero escanear
+              </button>
+            </>,
+          )}
         </form>
       );
       break;
     }
 
+    case 'en-uso':
+      return <DocumentoEnUso cedula={datos.tipoIdentificacion === 'CC'} alSoltar={alMenor} />;
+
     case 'menor':
-      cuerpo = (
-        <div className="cw-f1-estado-zona cw-reg-menor" role="alert">
-          <span className="cl-icono-caja">
-            <Icono nombre="info" />
-          </span>
-          <h1 className="cl-h2" ref={titulo} tabIndex={-1}>
-            Para comprar en Clover debes ser mayor de edad.
-          </h1>
-          <p className="cl-cuerpo cl-texto-2">{T.menorTexto}</p>
-          <Link className="cl-btn" href="/descubrir">
-            {T.irDescubrir}
-          </Link>
+      return (
+        <div role="alert">
+          <EstadoCentrado
+            tono="vacio"
+            nivel={1}
+            icono="info"
+            titulo="Aún no puedes comprar"
+            texto="Para comprar en Clover debes ser mayor de edad. Cuando cumplas 18, aquí te esperamos."
+            acciones={
+              <Link className="cl-btn" href="/descubrir">
+                Ir a Descubrir
+              </Link>
+            }
+          />
         </div>
       );
-      break;
 
     case 'recordatorio':
       cuerpo = (
         <>
-          <h1 className="cl-h2 cw-reg-h1" ref={titulo} tabIndex={-1}>
-            ¿Tus datos siguen igual?
-          </h1>
-          {bajoTitulo}
-          <p className="cl-cuerpo cl-texto-2 cw-f1-m8">{textoRecordatorio(parametros)}</p>
+          {encabezado('¿Tus datos siguen igual?', textoRecordatorio(parametros))}
           {guardados && (
-            <div className="cw-f1-m24">
-              <ResumenRegistro datos={guardados} />
+            <div className="cw-tarjeta cw-reg-iguales">
+              <Filas
+                filas={[
+                  ['Nombre', nombreCompleto(guardados)],
+                  [TIPOS_IDENTIFICACION[guardados.tipoIdentificacion], guardados.numeroIdentificacion],
+                  ['Vives en', `${guardados.municipio.nombre}, ${guardados.municipio.departamento}`],
+                  ['Dirección', guardados.direccion ?? ''],
+                  ['Correo', guardados.correo],
+                  ['Celular', formatoCelular(guardados.celular)],
+                ]}
+              />
             </div>
           )}
           {avisoGuardar}
-          <div className="cw-f1-final-movil cw-reg-final">
-            <div className="cw-reg-acciones">
-              <button className="cl-btn" type="button" disabled={guardando} onClick={() => void confirmarVigentes()}>
-                {guardando ? T.guardando : 'Sí, siguen igual'}
-              </button>
-              <button
-                className="cl-btn cl-btn--secundario"
-                type="button"
-                disabled={guardando}
-                onClick={() => {
-                  setDatos({ ...(guardados ?? base) });
-                  setPorRevisar(new Set());
-                  setLeido(false);
-                  irA('confirmacion');
-                }}
-              >
-                Actualizar
-              </button>
-            </div>
+          <div className="cw-com__acciones">
+            <button className="cl-btn" type="button" disabled={guardando} onClick={() => void confirmarVigentes()}>
+              {guardando ? T.guardando : 'Sí, siguen igual'}
+            </button>
+            <button className="cl-btn cl-btn--secundario" type="button" disabled={guardando} onClick={actualizar}>
+              Actualizar
+            </button>
           </div>
         </>
       );
@@ -1214,29 +1238,14 @@ export function RegistroJugador({
     case 'resumen':
       cuerpo = (
         <>
-          <h1 className="cl-h2 cw-reg-h1" ref={titulo} tabIndex={-1}>
-            {h1}
-          </h1>
-          <p className="cl-cuerpo cl-texto-2 cw-f1-m8">
-            {estado?.confirmadoEn && estado.vence ? T.confirmados(fechaCorta(estado.confirmadoEn.slice(0, 10)), fechaCorta(estado.vence.slice(0, 10))) : LINEA_NORMA}
-          </p>
-          {guardados && (
-            <div className="cw-f1-m24">
-              <ResumenRegistro datos={guardados} />
-            </div>
+          {encabezado(
+            'Tus datos de registro',
+            estado?.confirmadoEn && estado.vence ? T.confirmados(fechaCorta(estado.confirmadoEn.slice(0, 10)), fechaCorta(estado.vence.slice(0, 10))) : LINEA_NORMA,
           )}
-          <div className="cw-reg-acciones cw-f1-m32">
-            <button
-              className="cl-btn cl-btn--secundario"
-              type="button"
-              onClick={() => {
-                setDatos({ ...(guardados ?? base) });
-                setPorRevisar(new Set());
-                setLeido(false);
-                irA('confirmacion');
-              }}
-            >
-              {T.actualizarMis}
+          {guardados && <ResumenRegistro datos={guardados} />}
+          <div className="cw-com__acciones">
+            <button className="cl-btn" type="button" onClick={actualizar}>
+              Actualizar mis datos
             </button>
           </div>
         </>
@@ -1244,28 +1253,42 @@ export function RegistroJugador({
       break;
   }
 
-  return (
-    <div className={`cw-f1-form cw-f1-col cw-reg is-${pantalla}`}>
+  const formulario = (
+    <div className="cw-reg">
       {cuerpo}
       <VisorCamara
         abierto={visor !== null}
         modo={visor ?? 'frente'}
+        para="registro"
         alCerrar={() => setVisor(null)}
-        alCapturar={(foto) => {
-          const blob = blobDe(foto);
-          const lado = visor;
+        alCapturar={(url, ref) => {
           setVisor(null);
-          if (lado === 'frente') {
-            setFrente(blob);
+          if (visor === 'frente') {
+            setFotos({ frente: { url, ref } });
             irA('reverso');
-          } else if (frente) void leer(frente, blob);
+          } else {
+            setFotos((f) => ({ ...f, respaldo: { url, ref } }));
+            if (fotos.frente?.ref) void leer(fotos.frente.ref, ref);
+          }
         }}
-        textoSalida="Sube una foto"
+        textoSalida="Subir una foto"
         alSalida={() => {
           setVisor(null);
-          irA('elegir');
+          aSubir();
         }}
       />
     </div>
   );
+  // En la compra, al lado va el resumen de la compra (lo pone la página).
+  if (contexto === 'compra') return formulario;
+  return (
+    <div className="cw-com">
+      {formulario}
+      <aside className="cw-com__lado" aria-label="Sobre tus datos">
+        {lado}
+      </aside>
+    </div>
+  );
 }
+
+const nombreCompleto = (d: DatosJugador) => [d.primerNombre, d.segundoNombre, d.primerApellido, d.segundoApellido].filter(Boolean).join(' ');

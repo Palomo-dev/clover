@@ -14,11 +14,13 @@ from app.modulos.soporte_control import declaraciones, rutas_app, rutas_fiscaliz
 def _al_iniciar() -> None:
     """Acciones de doble aprobación, eventos, propósito de archivo y proveedor. Idempotente."""
     from app.core import eventos, proveedores
+    from app.documentos import reportes
     from app.modulos.archivos import tipos
     from app.modulos.auditoria import consultas as bitacora
-    from app.modulos.soporte_control import casos, configuracion, contrato, reglas
+    from app.modulos.soporte_control import casos, configuracion, contrato, fiscalizacion, reglas, ventas
 
     configuracion.registrar_acciones()
+    ventas.registrar_acciones()
     eventos.suscribir("pago.estado_cambiado", reglas.al_cambiar_pago)
     eventos.suscribir("mensaje.contacto_bloqueado", reglas.al_contacto_bloqueado)
     # social_mensajes publica «mensaje.filtrado» (no «mensaje.contacto_bloqueado»): adaptador de la integradora.
@@ -27,11 +29,14 @@ def _al_iniciar() -> None:
     tipos.registrar_proposito(casos.PROPOSITO_ADJUNTO, tipos.DOCUMENTOS)
     # Interfaz del núcleo (app/core/proveedores.py): acceso la consulta al ingresar y en cada sesión.
     proveedores.registrar("bloqueos_cuenta", contrato.BloqueosCuenta())
-    # A10: POST /admin/bitacora/exportaciones con formato «pdf» (pedido 4 de INTEGRAR.md).
-    bitacora.registrar_formato(
-        "pdf",
-        bitacora.FormatoExtra(contrato.exportar_bitacora_pdf, "application/pdf", "bitacora-clover.pdf"),
-    )
+    proveedores.registrar("asuntos_abiertos", contrato.AsuntosAbiertos())  # pagos que salen solos (dinero_entrega)
+    # `archivos` la consulta cuando la autoridad abre la factura o la póliza de un premio.
+    proveedores.registrar("fiscalizacion", fiscalizacion.Documentos())
+    # A10: POST /admin/bitacora/exportaciones con formato «pdf» o «xlsx» (pedido 4 de INTEGRAR.md).
+    for formato in ("pdf", "xlsx"):
+        bitacora.registrar_formato(
+            formato, bitacora.FormatoExtra(contrato.exportar_bitacora(formato), reportes.TIPO[formato], formato)
+        )
 
 
 def _trabajo_fraude(db):  # type: ignore[no-untyped-def]
@@ -56,6 +61,7 @@ MODULO = Modulo(
     nombre="soporte_control",
     descripcion="Soporte y control: reclamos, fraude, configuración con doble aprobación y fiscalización",
     routers=[rutas_app.router, rutas_panel.router, rutas_fiscalizacion.router],
+    permisos=declaraciones.PERMISOS,
     motivos=declaraciones.MOTIVOS,
     parametros=declaraciones.PARAMETROS,
     trabajos={"evaluar_fraude": _trabajo_fraude, "aplicar_cambios_programados": _trabajo_programados},
@@ -90,6 +96,9 @@ MODULO = Modulo(
         ("A11", "GET", "/admin/configuracion", "Toda la configuración"),
         ("A11", "POST", "/admin/configuracion/cambios", "Pedir un cambio (doble aprobación)"),
         ("A11", "GET", "/admin/configuracion/historial", "Historial de cambios"),
+        ("A11", "GET", "/admin/ventas/suspension", "Si las ventas están suspendidas, quién y por qué"),
+        ("A11", "POST", "/admin/ventas/suspension", "Suspender todas las ventas"),
+        ("A11", "DELETE", "/admin/ventas/suspension", "Pedir que se reanuden (doble aprobación)"),
         ("A12", "GET", "/fiscalizacion/resumen", "Encabezado"),
         ("A12", "GET", "/fiscalizacion/rifas", "Pestaña Rifas"),
         ("A12", "GET", "/fiscalizacion/ventas", "Pestaña Ventas"),

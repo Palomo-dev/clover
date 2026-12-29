@@ -12,11 +12,13 @@ tamano_para_crear(db, cantidad) -> TamanoRifa         # valida que el tamaño se
 regla_para(params, cantidad) -> dict                  # regla de sorteo de ese tamaño
 numero_ganador(regla, numero_premio_mayor, serie) -> int
 formato_numero(params, cantidad, n) -> str            # «0427», «0027», «05427»
+festivos(db, desde, hasta) -> set[date]              # calculados (cualquier año) y los de la tabla
+cierre_de_ventas(db, params, dia_sorteo) -> datetime  # día hábil anterior al sorteo, a la hora del parámetro
 cargar_reloj(db) / fijar_reloj(db, delta, actor)    # reloj de ensayo
 """
 
 from dataclasses import MISSING, dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -25,7 +27,9 @@ from sqlalchemy.orm import Session
 from app.core import reloj
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover, NoEncontrado
+from app.core.idiomas import nombre_en_espanol
 from app.modulos.auditoria import servicio as auditoria
+from app.modulos.catalogo import festivos as calendario
 from app.modulos.catalogo.modelos import CategoriaPremio, Festivo, Loteria, Parametro, RelojEnsayo, TamanoRifa
 
 
@@ -45,7 +49,6 @@ class Parametros:
     regla_ganador_no_vendido: str
     reserva_minutos: int
     max_numeros_por_compra: int
-    cierre_ventas_horas_antes: int
     edad_minima: int
     devolver_si_no_se_autoriza: bool
     categorias_premio: list[str]
@@ -53,10 +56,34 @@ class Parametros:
     ancho_minimo_numero: int = 4
     umbral_doble_aprobacion: int = 20_000_000
     plazo_entrega_dias: int = 30
-    plazo_reclamo_premio_dias: int = 30
+    plazo_entrega_vivienda_dias: int = 90
+    plazo_reclamo_premio_dias: int = 365
+    cierre_ventas_regla: str = "dia_habil_anterior"
+    cierre_ventas_hora: str = "23:00"
+    # Compra mínima optativo de cada rifa: hasta dónde puede obligar (en pesos y en boletos).
+    compra_minima_tope_pesos: int = 100_000
+    compra_minima_tope_boletos: int = 100
+    # Combos: varios premios en una rifa (todos para la misma persona).
+    combo_minimo_premios: int = 2
+    combo_maximo_premios: int = 5
+    combo_tope_sin_poliza: int = 50_000_000
+    vigencia_tradicion_dias: int = 30
+    vigencia_avaluo_meses: int = 12
+    impuesto_premio_pb: int = 2000
+    prorroga_vivienda_dias: int = 15
     verificacion_dias_habiles: int = 2
     verificacion_videollamada_dias_habiles: int = 3
     verificacion_hora_limite: str = "18:00"
+    # Nivel «Verificada por Clover» (ver catalogo/niveles.py): reglas propias y comisión descontada al liquidar.
+    verificada_max_rifas_mes: int = 2
+    verificada_dias_minimos_sorteo: int = 30
+    # Que nadie aparte una rifa entera sin pagar (boletos/apartados.py).
+    apartados_max_persona: int = 100
+    apartados_max_sin_sesion: int = 20
+    apartados_max_direccion_pb: int = 1000
+    compras_por_minuto_cuenta: int = 10
+    compras_por_minuto_direccion: int = 60
+    comision_al_liquidar: bool = False  # no es un parámetro editable: lo pone `niveles.params_de_nivel`
     # Del catálogo `tamanos_rifa` (no de la tabla de parámetros): cantidad -> cifras y cantidad -> regla.
     tamanos_rifa: dict[int, int] = field(default_factory=dict)
     reglas_sorteo: dict[int, dict[str, Any]] = field(default_factory=dict)
@@ -230,48 +257,16 @@ class FechaSorteo:
     cierre_ventas_en: datetime
 
 
+# Semana Santa junta como mucho cuatro días sin trabajo; quince cubren cualquier puente y un decreto encima.
+DIAS_ATRAS_CIERRE = 15
+
+
 def primera_fecha_posible(params: Parametros, hoy: date) -> date:
     """«A más de 30 días»: el día 31 después de hoy es el primero válido (10/11/2026 → 11/12/2026)."""
     return hoy + timedelta(days=params.dias_minimos_sorteo + 1)
 
 
-def _fecha_sorteo(lot: Loteria, params: Parametros, dia: date) -> FechaSorteo:
-    sorteo_en = reloj.en_bogota(dia, lot.hora_sorteo)
-    return FechaSorteo(
-        loteria=lot.codigo,
-        fecha=dia,
-        sorteo_en=sorteo_en,
-        cierre_ventas_en=sorteo_en - timedelta(hours=params.cierre_ventas_horas_antes),
-    )
-
-
-def fechas_validas(db: Session, codigo: str, desde: date | None = None, hasta: date | None = None) -> list[FechaSorteo]:
-    params = parametros(db)
-    lot = loteria(db, codigo)
-    hoy = reloj.hoy_bogota()
-    inicio = max(desde or hoy, primera_fecha_posible(params, hoy))
-    fin = hasta or (inicio + timedelta(days=92))
-    if (fin - inicio).days > 400:
-        fin = inicio + timedelta(days=400)
-    dia = inicio + timedelta(days=(lot.dia_semana - inicio.weekday()) % 7)
-    salida = []
-    while dia <= fin:
-        salida.append(_fecha_sorteo(lot, params, dia))
-        dia += timedelta(days=7)
-    return salida
-
-
-def validar_fecha_sorteo(db: Session, codigo: str, fecha: date) -> FechaSorteo:
-    """Valida que la fecha sea día de sorteo de esa lotería y esté a más de N días de hoy."""
-    params = parametros(db)
-    lot = loteria(db, codigo)
-    if fecha.weekday() != lot.dia_semana:
-        dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"]
-        raise ErrorClover(
-            "FECHA_SORTEO_INVALIDA",
-            f"La {lot.nombre} juega los {dias[lot.dia_semana]}. Elige otra fecha.",
-            detalles={"loteria": lot.codigo},
-        )
+def exigir_anticipacion(fecha: date, params: Parametros) -> None:
     primera = primera_fecha_posible(params, reloj.hoy_bogota())
     if fecha < primera:
         raise ErrorClover(
@@ -280,7 +275,68 @@ def validar_fecha_sorteo(db: Session, codigo: str, fecha: date) -> FechaSorteo:
             f"La primera posible es el {primera:%d/%m/%Y}.",
             detalles={"primera_fecha_posible": primera.isoformat()},
         )
-    return _fecha_sorteo(lot, params, fecha)
+
+
+def cierre_de_ventas(db: Session, params: Parametros, dia_sorteo: date, libres: set[date] | None = None) -> datetime:
+    """Las ventas cierran el día hábil anterior al sorteo, a la hora `cierre_ventas_hora` de Colombia. Los hábiles van
+    de lunes a viernes, sin festivos. `libres`: festivos ya leídos (listas de fechas sin una consulta por fecha)."""
+    if libres is None:
+        libres = festivos(db, dia_sorteo - timedelta(days=DIAS_ATRAS_CIERRE), dia_sorteo)
+    dia = dia_sorteo - timedelta(days=1)
+    while dia.weekday() >= 5 or dia in libres:
+        dia -= timedelta(days=1)
+    return reloj.en_bogota(dia, time.fromisoformat(params.cierre_ventas_hora))
+
+
+def _fecha_sorteo(
+    db: Session, lot: Loteria, params: Parametros, dia: date, libres: set[date] | None = None
+) -> FechaSorteo:
+    sorteo_en = reloj.en_bogota(dia, lot.hora_sorteo)
+    return FechaSorteo(
+        loteria=lot.codigo,
+        fecha=dia,
+        sorteo_en=sorteo_en,
+        cierre_ventas_en=cierre_de_ventas(db, params, dia, libres),
+    )
+
+
+def fechas_validas(
+    db: Session,
+    codigo: str,
+    desde: date | None = None,
+    hasta: date | None = None,
+    params: Parametros | None = None,
+) -> list[FechaSorteo]:
+    """`params`: los del nivel de la rifa (`niveles.parametros_vigentes`); sin él, los generales."""
+    params = params or parametros(db)
+    lot = loteria(db, codigo)
+    hoy = reloj.hoy_bogota()
+    inicio = max(desde or hoy, primera_fecha_posible(params, hoy))
+    fin = hasta or (inicio + timedelta(days=92))
+    if (fin - inicio).days > 400:
+        fin = inicio + timedelta(days=400)
+    dia = inicio + timedelta(days=(lot.dia_semana - inicio.weekday()) % 7)
+    libres = festivos(db, dia - timedelta(days=DIAS_ATRAS_CIERRE), fin)
+    salida = []
+    while dia <= fin:
+        salida.append(_fecha_sorteo(db, lot, params, dia, libres))
+        dia += timedelta(days=7)
+    return salida
+
+
+def validar_fecha_sorteo(db: Session, codigo: str, fecha: date, params: Parametros | None = None) -> FechaSorteo:
+    """Valida que la fecha sea día de sorteo de esa lotería y esté a más de N días de hoy (N según el nivel)."""
+    params = params or parametros(db)
+    lot = loteria(db, codigo)
+    if fecha.weekday() != lot.dia_semana:
+        dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"]
+        raise ErrorClover(
+            "FECHA_SORTEO_INVALIDA",
+            f"La {lot.nombre} juega los {dias[lot.dia_semana]}. Elige otra fecha.",
+            detalles={"loteria": lot.codigo},
+        )
+    exigir_anticipacion(fecha, params)
+    return _fecha_sorteo(db, lot, params, fecha)
 
 
 def siguiente_sorteo(db: Session, codigo: str, despues_de: datetime) -> FechaSorteo:
@@ -289,7 +345,13 @@ def siguiente_sorteo(db: Session, codigo: str, despues_de: datetime) -> FechaSor
     lot = loteria(db, codigo)
     dia = despues_de.astimezone(reloj.ZONA_NEGOCIO).date() + timedelta(days=1)
     dia += timedelta(days=(lot.dia_semana - dia.weekday()) % 7)
-    return _fecha_sorteo(lot, params, dia)
+    return _fecha_sorteo(db, lot, params, dia)
+
+
+def pagina_de_resultados(db: Session, codigo: str | None) -> str | None:
+    """Dónde publica la lotería sus resultados, si el equipo ya escribió la dirección (A11)."""
+    lot = db.get(Loteria, codigo) if codigo else None
+    return lot.resultados_url if lot else None
 
 
 # ---- Reloj de ensayo ----------------------------------------------------------------------------
@@ -343,8 +405,9 @@ def categorias(db: Session, solo_usables: bool = True) -> list[CategoriaPremio]:
 
 
 def categoria(db: Session, valor: str, para_crear: bool = True) -> CategoriaPremio:
-    """Busca por código («computadores-y-tecnologia») o por nombre («Computadores y tecnología»)."""
-    valor_n = (valor or "").strip()
+    """Busca por código («computadores-y-tecnologia») o por nombre («Computadores y tecnología»), en
+    cualquiera de nuestros idiomas."""
+    valor_n = nombre_en_espanol((valor or "").strip())
     fila = db.get(CategoriaPremio, valor_n.lower()) or db.scalar(
         select(CategoriaPremio).where(CategoriaPremio.nombre.ilike(valor_n))
     )
@@ -359,12 +422,33 @@ def categoria(db: Session, valor: str, para_crear: bool = True) -> CategoriaPrem
     return fila
 
 
+CATEGORIA_VIVIENDA = "vivienda"
+
+
+def dias_de_entrega(db: Session, categoria_premio: str | None) -> int:
+    """Días que tiene el rifador para entregarlo desde que se verifica a quien ganó. La vivienda lleva más (escritura y
+    registro). `categoria_premio`: el nombre o el código, como la guarda la rifa."""
+    params = parametros(db)
+    valor = (categoria_premio or "").strip().lower()
+    vivienda = db.get(CategoriaPremio, CATEGORIA_VIVIENDA)
+    if valor and valor in {CATEGORIA_VIVIENDA, vivienda.nombre.lower() if vivienda else CATEGORIA_VIVIENDA}:
+        return params.plazo_entrega_vivienda_dias
+    return params.plazo_entrega_dias
+
+
 def categorias_de_grupo(db: Session, grupo: str) -> list[CategoriaPremio]:
     return [c for c in categorias(db, solo_usables=False) if c.grupo == grupo]
 
 
 def festivos(db: Session, desde: date, hasta: date) -> set[date]:
-    return set(db.scalars(select(Festivo.fecha).where(Festivo.fecha >= desde, Festivo.fecha <= hasta)))
+    """Los que manda la ley, calculados para cualquier año, más los que se agreguen a la tabla (un día cívico)."""
+    de_tabla = db.scalars(select(Festivo.fecha).where(Festivo.fecha >= desde, Festivo.fecha <= hasta))
+    return calendario.entre(desde, hasta) | set(de_tabla)
+
+
+def festivos_con_nombre(db: Session, anio: int) -> list[tuple[date, str]]:
+    filas = db.scalars(select(Festivo).where(Festivo.fecha >= date(anio, 1, 1), Festivo.fecha <= date(anio, 12, 31)))
+    return sorted(({f.fecha: f.nombre for f in filas} | calendario.festivos_de(anio)).items())
 
 
 def es_habil(db: Session, dia: date) -> bool:
@@ -372,7 +456,7 @@ def es_habil(db: Session, dia: date) -> bool:
 
 
 def sumar_dias_habiles(db: Session, desde: datetime, dias: int, hora: str | None = None) -> datetime:
-    """`dias` días hábiles (lunes a viernes, sin festivos de la tabla) después de `desde`, a la `hora` dada."""
+    """`dias` días hábiles (lunes a viernes, sin festivos) después de `desde`, a la `hora` dada."""
     inicio = desde.astimezone(reloj.ZONA_NEGOCIO)
     libres = festivos(db, inicio.date(), inicio.date() + timedelta(days=dias * 3 + 15))
     dia = inicio.date()

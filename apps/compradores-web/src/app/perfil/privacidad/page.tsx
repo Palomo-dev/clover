@@ -4,18 +4,22 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import type { Privacidad, Visibilidad } from '@clover/datos-compradores';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import Link from 'next/link';
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio } from '@/datos/proveedor';
-import { Cargando, Esqueleto, ErrorCarga, Icono, Marco, Pagina } from '@/locales';
-import { Avisos, avisar, Confirmar, iniciales, PestanasAjustes, SubnavAjustes } from '@/locales/f3/comunes';
+import { Cargando, Icono, Marco, Pagina } from '@/locales';
+import { Encabezado, EstadoErrorCarga } from '@/locales/kit';
+import { Av, Avisos, avisar, Confirmar, Modal, SubnavAjustes } from '@/locales/f3/comunes';
+import { NotaPerfil } from '@/locales/f3/perfil-publico';
 import { useExigirSesion } from '@/locales/f3/sesion';
 
-type Interruptor = 'mostrarFoto' | 'mostrarIntereses' | 'mostrarSiguiendo' | 'mostrarPremios';
-const INTERRUPTORES: { clave: Interruptor; texto: string; ayuda?: string }[] = [
-  { clave: 'mostrarFoto', texto: 'Foto' },
-  { clave: 'mostrarIntereses', texto: 'Intereses' },
-  { clave: 'mostrarSiguiendo', texto: 'A quién sigues' },
-  { clave: 'mostrarPremios', texto: 'Premios ganados', ayuda: 'Muestra la rifa y el número, nunca el valor que cobraste ni tus datos.' },
+type Clave = 'mostrarFoto' | 'mostrarIntereses' | 'mostrarSiguiendo' | 'mostrarPremios';
+const INTERRUPTORES: { clave: Clave; icono: NombreIcono; texto: string; ayuda?: string }[] = [
+  { clave: 'mostrarFoto', icono: 'imagen', texto: 'Foto' },
+  { clave: 'mostrarIntereses', icono: 'guardar', texto: 'Intereses' },
+  { clave: 'mostrarSiguiendo', icono: 'siguiendo', texto: 'A quién sigo' },
+  { clave: 'mostrarPremios', icono: 'premio', texto: 'Premios ganados', ayuda: 'La rifa, nunca el valor' },
 ];
 const OPCIONES: { valor: Visibilidad; texto: string }[] = [
   { valor: 'todos', texto: 'Todos' },
@@ -24,39 +28,27 @@ const OPCIONES: { valor: Visibilidad; texto: string }[] = [
 ];
 
 export default function PaginaPrivacidad() {
-  const { comprador } = useExigirSesion('/perfil/privacidad');
-  const c = useConsulta((repo) => repo.privacidad(), [comprador?.id]);
+  const { comprador, cargando } = useExigirSesion('/perfil/privacidad');
+  const c = useConsulta((repo) => repo.privacidad(), [comprador?.id], { activa: !cargando });
   return (
     <Marco activa="perfil" pie celular={{ titulo: 'Privacidad', atras: '/perfil' }}>
-      <Pagina className="cw-f3">
-        <h1 className="cl-h1">Perfil</h1>
-        {c.estado === 'listo' ? (
-          <Formulario inicial={c.datos} />
-        ) : (
-          <>
-            <PestanasAjustes activa="privacidad" />
-            <div className="cw-reticula cw-f3-ajustes">
-              <SubnavAjustes activa="privacidad" />
-              <div className="cw-f3-pila cw-f3-pila--5 cw-f3-contenido-ajustes">
-                <h2 className="cl-h2">Privacidad</h2>
-                {c.estado === 'error' ? (
-                  <ErrorCarga titulo="No pudimos cargar tu privacidad." alReintentar={c.recargar} />
-                ) : (
-                  <Cargando etiqueta="Cargando tu privacidad">
-                    {[0, 1, 2].map((i) => (
-                      <div key={i} className="cw-f3-pila" style={{ marginTop: 24 }}>
-                        <Esqueleto ancho={200} alto={20} />
-                        <Esqueleto ancho="100%" />
-                        <Esqueleto ancho="90%" />
-                        <Esqueleto ancho="70%" />
-                      </div>
-                    ))}
-                  </Cargando>
-                )}
-              </div>
-            </div>
-          </>
-        )}
+      <Pagina>
+        <div className="cw-ajustes">
+          <SubnavAjustes activa="privacidad" />
+          <div className="cw-ajustes__contenido">
+            <Encabezado titulo="Privacidad" />
+            {c.estado === 'listo' && <Formulario inicial={c.datos} />}
+            {c.estado === 'error' && <EstadoErrorCarga nivel={2} titulo="No cargó tu privacidad" alReintentar={c.recargar} />}
+            {c.estado === 'cargando' && (
+              <Cargando etiqueta="Cargando tu privacidad">
+                <div className="cw-p-columnas">
+                  <span className="cl-esqueleto cw-p-esq-alto" />
+                  <span className="cl-esqueleto cw-p-esq-bloque" />
+                </div>
+              </Cargando>
+            )}
+          </div>
+        </div>
       </Pagina>
       <Avisos />
     </Marco>
@@ -110,14 +102,16 @@ function Formulario({ inicial }: { inicial: Privacidad }) {
     };
   }, [cambios]);
 
-  const guardar = async () => {
+  const guardar = async (): Promise<boolean> => {
     setGuardando(true);
     try {
       await repo.guardarPrivacidad(borrador);
       setGuardado(borrador);
       avisar('Guardamos tus cambios.');
+      return true;
     } catch {
       avisar('No pudimos guardar tus cambios. Revisa tu conexión e intenta de nuevo.', 'error');
+      return false;
     } finally {
       setGuardando(false);
     }
@@ -138,125 +132,142 @@ function Formulario({ inicial }: { inicial: Privacidad }) {
     }
   };
 
+  const salir = () => {
+    const destino = salirA;
+    setBorrador(guardado);
+    setSalirA(null);
+    if (destino) window.setTimeout(() => router.push(destino), 0);
+  };
+
   return (
     <>
-      <PestanasAjustes activa="privacidad" />
-      <div className="cw-reticula cw-f3-ajustes">
-        <SubnavAjustes activa="privacidad" />
-        <form
-          className="cw-f3-pila cw-f3-pila--5 cw-f3-contenido-ajustes"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void guardar();
-          }}
-        >
-          <h2 className="cl-h2">Privacidad</h2>
-          <section className="cw-f3-seccion" style={{ marginTop: 8, gap: 0 }} aria-labelledby={`${id}-ver`}>
-            <h3 className="cl-h3" id={`${id}-ver`} style={{ marginBottom: 8 }}>
-              Qué se ve en tu perfil
-            </h3>
-            <div className="cw-f3-ajuste">
-              <div>
-                <label className="cl-cuerpo" htmlFor={`${id}-alias`}>
-                  Alias
-                </label>
-                <small id={`${id}-alias-ayuda`}>Siempre visible</small>
-              </div>
-              <input id={`${id}-alias`} type="checkbox" role="switch" className="cl-interruptor" checked disabled aria-describedby={`${id}-alias-ayuda`} />
-            </div>
-            {INTERRUPTORES.map((i) => (
-              <div key={i.clave} className="cw-f3-ajuste">
-                <div>
-                  <label className="cl-cuerpo" htmlFor={`${id}-${i.clave}`}>
-                    {i.texto}
-                  </label>
-                  {i.ayuda && <small id={`${id}-${i.clave}-ayuda`}>{i.ayuda}</small>}
-                </div>
-                <input
-                  id={`${id}-${i.clave}`}
-                  type="checkbox"
-                  role="switch"
-                  className="cl-interruptor"
-                  checked={borrador[i.clave]}
-                  onChange={(e) => setBorrador((b) => ({ ...b, [i.clave]: e.target.checked }))}
-                  aria-describedby={i.ayuda ? `${id}-${i.clave}-ayuda` : undefined}
-                />
-              </div>
-            ))}
-            <p className="cw-f3-nota" style={{ marginTop: 12 }}>
-              <Icono nombre="candado" />
-              Tu nombre, documento, celular, correo y boletos nunca se muestran a otros compradores.
-            </p>
-          </section>
-
-          <section className="cw-f3-seccion cw-f3-opciones" style={{ marginTop: 24, gap: 4 }}>
-            <h3 className="cl-h3" id={`${id}-escribir`} style={{ marginBottom: 4 }}>
-              Quién puede escribirte
-            </h3>
-            <div role="radiogroup" aria-labelledby={`${id}-escribir`} aria-describedby={`${id}-escribir-ayuda`}>
-              {OPCIONES.map((o) => (
-                <label key={o.valor} className="cl-casilla">
-                  <input
-                    type="radio"
-                    name={`${id}-escribir`}
-                    checked={borrador.quienPuedeEscribir === o.valor}
-                    onChange={() => setBorrador((b) => ({ ...b, quienPuedeEscribir: o.valor }))}
-                  />
-                  <span className="cl-casilla__texto">{o.texto}</span>
-                </label>
-              ))}
-            </div>
-            <p className="cl-campo__ayuda" id={`${id}-escribir-ayuda`}>
-              No cambia los canales de tus rifas, los grupos en los que ya estás ni los avisos de Clover. Las invitaciones a grupos siguen esta
-              misma regla.
-            </p>
-          </section>
-
-          <section className="cw-f3-seccion" style={{ marginTop: 24, gap: 0 }}>
-            <h3 className="cl-h3" style={{ marginBottom: 8 }}>
-              Bloqueados · <span className="cw-f3-mono">{bloqueados.length}</span>
-            </h3>
-            {bloqueados.length === 0 && <p className="cl-cuerpo cl-texto-2">No has bloqueado a nadie.</p>}
-            {bloqueados.map((b) => (
-              <div key={b.id} className="cw-f3-bloq">
-                <span className="cl-avatar" aria-hidden="true">
-                  {iniciales(b.alias)}
-                </span>
-                <span className="cl-cuerpo">{b.alias}</span>
-                <button type="button" className="cl-btn cl-btn--texto" onClick={() => setDesbloquear(b)} aria-label={`Desbloquear a ${b.alias}`}>
-                  Desbloquear
-                </button>
-              </div>
-            ))}
-            <p className="cl-campo__ayuda" style={{ marginTop: 12 }}>
-              Las personas bloqueadas no pueden escribirte, ver tu perfil ni invitarte a grupos. No les avisamos.
-            </p>
-          </section>
-
-          <div style={{ marginTop: 24 }}>
-            <button className="cl-btn" type="submit" disabled={!cambios || guardando}>
-              {guardando ? 'Guardando…' : 'Guardar'}
-            </button>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void guardar();
+        }}
+      >
+        <div className="cw-p-columnas">
+          <div>
+            <section aria-labelledby={`${id}-ver`}>
+              <h2 className="cw-p-subtitulo" id={`${id}-ver`}>
+                Qué ven otros compradores
+              </h2>
+              <ul className="cw-p-lista">
+                <li className="cw-p-ajuste">
+                  <span className="cw-p-caja">
+                    <Icono nombre="perfil" tam={20} />
+                  </span>
+                  <span className="cw-p-fila__texto">
+                    <b>Alias</b>
+                    <small>Siempre visible</small>
+                  </span>
+                  <Icono nombre="candado" tam={20} />
+                </li>
+                {INTERRUPTORES.map((i) => (
+                  <li key={i.clave}>
+                    <label className="cw-p-ajuste">
+                      <span className="cw-p-caja">
+                        <Icono nombre={i.icono} tam={20} />
+                      </span>
+                      <span className="cw-p-fila__texto">
+                        <b>{i.texto}</b>
+                        {i.ayuda && <small id={`${id}-${i.clave}`}>{i.ayuda}</small>}
+                      </span>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        className="cl-interruptor"
+                        aria-label={i.texto}
+                        checked={borrador[i.clave]}
+                        onChange={(e) => setBorrador((b) => ({ ...b, [i.clave]: e.target.checked }))}
+                        aria-describedby={i.ayuda ? `${id}-${i.clave}` : undefined}
+                      />
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <NotaPerfil icono="candado">Tu nombre, documento, celular, correo y lo que gastas nunca se muestran.</NotaPerfil>
           </div>
-        </form>
-      </div>
+          <div>
+            <section>
+              <h2 className="cw-p-subtitulo" id={`${id}-escribir`}>
+                Quién puede escribirte
+              </h2>
+              <div className="cw-p-lista" role="radiogroup" aria-labelledby={`${id}-escribir`} aria-describedby={`${id}-escribir-ayuda`}>
+                {OPCIONES.map((o) => (
+                  <label key={o.valor} className="cw-p-ajuste">
+                    <span className="cw-p-fila__texto">
+                      <b>{o.texto}</b>
+                    </span>
+                    <input
+                      type="radio"
+                      className="cw-radio"
+                      name={`${id}-escribir`}
+                      checked={borrador.quienPuedeEscribir === o.valor}
+                      onChange={() => setBorrador((b) => ({ ...b, quienPuedeEscribir: o.valor }))}
+                    />
+                  </label>
+                ))}
+              </div>
+              <p className="cw-m-letra cw-p-aire" id={`${id}-escribir-ayuda`}>
+                Los canales de tus rifas, tus grupos y los avisos de Clover siguen igual. Las invitaciones a grupos usan esta misma regla.
+              </p>
+            </section>
+            <section>
+              <h2 className="cw-p-subtitulo">Bloqueados · {bloqueados.length}</h2>
+              {bloqueados.length > 0 && (
+                <ul className="cw-p-lista">
+                  {bloqueados.map((b) => (
+                    <li key={b.id} className="cw-p-ajuste">
+                      <Av nombre={b.alias} tam={52} />
+                      <span className="cw-p-fila__texto">
+                        <b>{b.alias}</b>
+                      </span>
+                      <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" onClick={() => setDesbloquear(b)} aria-label={`Desbloquear a ${b.alias}`}>
+                        Desbloquear
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="cw-m-letra cw-p-aire">
+                {bloqueados.length === 0 ? 'No has bloqueado a nadie. ' : ''}
+                Las personas bloqueadas no pueden escribirte, ver tu perfil ni invitarte a grupos. No les avisamos.
+              </p>
+            </section>
+          </div>
+        </div>
+        <div className="cw-p-guardar">
+          <button className="cl-btn" type="submit" disabled={!cambios || guardando}>
+            {guardando ? 'Guardando…' : 'Guardar'}
+          </button>
+          <Link className="cl-btn cl-btn--secundario" href="/perfil?ver=publico">
+            <Icono nombre="ojo" tam={20} />
+            Ver cómo te ven
+          </Link>
+        </div>
+      </form>
 
-      <Confirmar
+      <Modal
         abierto={salirA !== null}
         alCerrar={() => setSalirA(null)}
         titulo="¿Salir sin guardar?"
-        texto="Tus cambios de privacidad no se guardarán."
-        confirmar={{
-          texto: 'Salir sin guardar',
-          alElegir: () => {
-            const destino = salirA;
-            setBorrador(guardado);
-            setSalirA(null);
-            if (destino) window.setTimeout(() => router.push(destino), 0);
-          },
-        }}
-        cancelar="Seguir editando"
-      />
+        ancho={480}
+        pie={
+          <>
+            <button type="button" className="cl-btn cl-btn--secundario" onClick={salir}>
+              Salir sin guardar
+            </button>
+            <button type="button" className="cl-btn" disabled={guardando} onClick={() => void guardar().then((si) => si && salirA && router.push(salirA))}>
+              Guardar y salir
+            </button>
+          </>
+        }
+      >
+        <p>Cambiaste tu privacidad y todavía no la guardas.</p>
+      </Modal>
       <Confirmar
         abierto={desbloquear !== null}
         alCerrar={() => setDesbloquear(null)}

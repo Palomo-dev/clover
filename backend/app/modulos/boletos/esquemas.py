@@ -10,6 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.core.paginacion import Pagina
+from app.modulos.rifas.esquemas_premios import PremioBreve
 
 # ---- Peticiones ---------------------------------------------------------------------------------
 
@@ -61,15 +62,20 @@ class ResumenRifa(BaseModel):
     precio_texto: str | None
     cantidad_boletos: int | None
     valor_premio: int | None
-    loteria: str | None
+    tipo_sorteo: str = Field(default="loteria", description="«loteria» o «gna» (número aleatorio)")
+    loteria: str | None = Field(description="Con número aleatorio dice «Número aleatorio»")
     loteria_corta: str | None
     fecha_sorteo: datetime | None
     sorteo_texto: str | None
     cierre_ventas_en: datetime | None
     cierre_texto: str | None
     numero_autorizacion: str | None
+    nivel_garantias: str | None = Field(default=None, description="«verificada» o «cinco_garantias»")
+    sello_compacto: str | None = Field(default=None, description="«5 garantías · Res. …» o «Verificada por Clover»")
     linea: str  # «$ 80.000 · 1.000 boletos · Sorteo 15/01/2027 · Lotería de Medellín»
     rifador_id: str | None = Field(default=None, description="Código público del rifador («US-100214»)")
+    es_combo: bool = Field(default=False, description="Quien gana se lleva todos los premios")
+    premios: list[PremioBreve] = Field(default_factory=list, description="Los premios, si es un combo; vacía si no")
 
 
 class NumeroConEstado(BaseModel):
@@ -92,6 +98,7 @@ class PasoLineaTiempo(BaseModel):
     estado: Literal["hecho", "actual", "pendiente"]
     progreso: dict[str, Any] | None = None
     fecha: datetime | None = Field(default=None, description="Fecha del paso (ISO), cuando la hay")
+    en_curso: bool = Field(default=False, description="El paso ya empezó y sigue: «En venta» mientras se vende")
 
 
 # ---- C4 · Números -------------------------------------------------------------------------------
@@ -126,8 +133,16 @@ class NumerosRifa(BaseModel):
     disponibles_texto: str
     tamano_bloque: int  # 100 en rifas de hasta 10.000; cantidad/100 en las más grandes
     bloques: list[Bloque]
+    bloque_sugerido: Bloque | None = Field(
+        default=None, description="Dónde abrir: el primer bloque con números disponibles. null si no queda ninguno"
+    )
     mios: list[int]  # números de mis reservas activas
     max_numeros_por_compra: int
+    compra_minima: int = Field(default=1, description="Boletos por compra como mínimo. 1: sin mínimo")
+    compra_minima_vigente: int = Field(
+        default=1, description="El mínimo que se exige ahora: 1 si quedan menos boletos que `compra_minima`"
+    )
+    pago_minimo: int = Field(default=0, description="Lo que cuesta la compra mínima, en pesos")
     max_rango: int  # números por consulta en /numeros/rango
     reserva_minutos: int
     desde: int | None = Field(default=None, description="Inicio del rango de los bloques")
@@ -197,6 +212,7 @@ class ReservaCreada(BaseModel):
     cantidad: int
     precio_unitario: int
     total: int
+    moneda: str = Field(default="COP", description="En qué moneda van los montos (ISO)")
     total_texto: str
     expira_en: datetime
     segundos_restantes: int
@@ -225,6 +241,7 @@ class ResumenCompra(BaseModel):
     precio_texto: str
     cantidad: int
     total: int
+    moneda: str = Field(default="COP", description="En qué moneda van los montos (ISO)")
     total_texto: str
     titular_texto: str | None  # «El boleto queda a nombre de Laura Restrepo · C.C. terminada en 4821.»
     boton: str  # «Pagar $ 80.000»
@@ -247,6 +264,7 @@ class DetalleReserva(BaseModel):
     precio_unitario: int
     cantidad: int
     total: int
+    moneda: str = Field(default="COP", description="En qué moneda van los montos (ISO)")
     total_texto: str
     expira_en: datetime
     segundos_restantes: int
@@ -261,6 +279,7 @@ class DetalleReserva(BaseModel):
 class PagoIniciado(BaseModel):
     referencia: str
     monto: int
+    moneda: str = Field(default="COP", description="En qué moneda van los montos (ISO)")
     estado: str
     medio: str
     url_pasarela: str
@@ -274,7 +293,7 @@ class Talon(BaseModel):
     id: str
     rifa_codigo: str
     rifa: str | None
-    etiqueta: str  # «BOLETO DIGITAL» o «BOLETO DE ENSAYO»
+    etiqueta: str  # «BOLETO DIGITAL»
     datos: list[FilaDato]  # SORTEO, LOTERÍA, VALOR, TITULAR
     linea_responsable: str
     numero: int
@@ -282,10 +301,14 @@ class Talon(BaseModel):
     codigo_verificacion: str
     qr_contenido: str
     estado: str
-    codigo_corto: str | None = Field(default=None, description="El código sin el prefijo «ENSAYO-»")
+    codigo_corto: str | None = Field(
+        default=None, description="El mismo código (se conserva para las apps que ya lo leen)"
+    )
     comprado_en: datetime | None = None
     valor: int | None = Field(default=None, description="Valor pagado por el boleto, en pesos")
     titular: str | None = Field(default=None, description="«Laura R.»")
+    es_combo: bool = Field(default=False, description="Quien gana se lleva todos los premios")
+    premios: list[PremioBreve] = Field(default_factory=list, description="Los premios, si es un combo; vacía si no")
 
 
 class ConfirmacionCompra(BaseModel):
@@ -390,6 +413,7 @@ class DetalleBoleto(BaseModel):
     linea_tiempo: list[PasoLineaTiempo]
     datos_rifa: list[FilaDato]
     rifador_verificado: bool
+    nivel_garantias: str | None = Field(default=None, description="«verificada» o «cinco_garantias»")
     sello: dict[str, Any]
     acciones: list[str]
     ayuda_verificar: str
@@ -426,7 +450,8 @@ class Verificacion(BaseModel):
     sorteo_texto: str | None
     rifador: str | None
     rifador_verificado: bool
-    autorizacion: str | None
+    autorizacion: str | None = Field(description="null en «verificada»: nunca un número de relleno")
+    nivel_garantias: str | None = Field(default=None, description="«verificada» o «cinco_garantias»")
     sello: dict[str, Any]
     historial: list[PasoLineaTiempo]
     anulado_en: datetime | None = None
@@ -434,12 +459,17 @@ class Verificacion(BaseModel):
     motivo_anulacion: str | None = None
     texto: str | None = None
     # Segunda ronda (aditivos): datos para la app sin leer textos.
-    codigo_corto: str | None = Field(default=None, description="El código sin el prefijo «ENSAYO-»")
+    codigo_corto: str | None = Field(
+        default=None, description="El mismo código (se conserva para las apps que ya lo leen)"
+    )
     rifa_codigo: str | None = None
+    es_combo: bool = Field(default=False, description="Quien gana se lleva todos los premios")
+    premios: list[PremioBreve] = Field(default_factory=list, description="Los premios, si es un combo; vacía si no")
     cantidad_boletos: int | None = None
     vendidos: int | None = None
     cierre_ventas_en: datetime | None = None
     fecha_sorteo: datetime | None = None
+    tipo_sorteo: str = Field(default="loteria", description="«loteria» o «gna» (número aleatorio)")
     loteria: str | None = None
     regla: str | None = Field(default=None, description="«las 3 últimas cifras del número del premio mayor»")
     cifras: int | None = Field(default=None, description="Cifras que cuentan para ganar")

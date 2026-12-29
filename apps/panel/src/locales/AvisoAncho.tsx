@@ -1,8 +1,7 @@
 "use client";
 /**
- * Aviso de una sola vez cuando la ventana mide menos de 1280 px. Se recuerda en el
- * navegador (localStorage) para no repetirlo. El panel sigue usable: menú en franja de
- * íconos y el contenido se desplaza en horizontal dentro de su zona.
+ * Aviso sobre la pantalla cuando la ventana mide menos de 1280 px. Al cerrarlo se recuerda en el
+ * navegador (localStorage) y no vuelve. El panel sigue usable: menú en franja de íconos.
  */
 import { useEffect, useState } from "react";
 import { ANCHO_RECOMENDADO, CLAVE_AVISO_ANCHO } from "./constantes";
@@ -13,7 +12,6 @@ export function AvisoAncho() {
   useEffect(() => {
     try {
       if (window.innerWidth < ANCHO_RECOMENDADO && !window.localStorage.getItem(CLAVE_AVISO_ANCHO)) {
-        window.localStorage.setItem(CLAVE_AVISO_ANCHO, "visto");
         // Se muestra después de montar para no pintar distinto que el servidor.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setVisible(true);
@@ -23,12 +21,20 @@ export function AvisoAncho() {
     }
   }, []);
   if (!visible) return null;
+  const cerrar = () => {
+    setVisible(false);
+    try {
+      window.localStorage.setItem(CLAVE_AVISO_ANCHO, "visto");
+    } catch {
+      // Sin localStorage vuelve a salir en la próxima pantalla.
+    }
+  };
   return (
-    <div className="px-aviso-ancho" role="status">
-      <Icono nombre="info" />
-      <span>El panel está pensado para pantallas de 1280 px o más.</span>
-      <button type="button" className="cl-btn-icono" aria-label="Cerrar el aviso" onClick={() => setVisible(false)}>
-        <Icono nombre="cerrar" />
+    <div className="pn-aviso-ancho" role="status">
+      <Icono nombre="menu" />
+      <span>El panel está pensado para pantallas de 1280 px o más. Aquí contrajimos el menú para darte espacio.</span>
+      <button type="button" aria-label="Cerrar el aviso" onClick={cerrar}>
+        <Icono nombre="cerrar" tam={16} />
       </button>
     </div>
   );

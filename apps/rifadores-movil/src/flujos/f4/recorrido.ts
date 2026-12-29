@@ -53,7 +53,7 @@ export const RECORRIDO_F4: { codigo: string; nombre: string; ruta: string }[] = 
 
   { codigo: "R3.3", nombre: "Autorización biométrica · sin marcar", ruta: "/alta/verificacion/biometria" },
   { codigo: "R3.3", nombre: "Autorización biométrica · marcada", ruta: "/alta/verificacion/biometria?variante=marcada" },
-  { codigo: "R3.3", nombre: "Autorización biométrica · videollamada", ruta: "/alta/verificacion/biometria?variante=hoja" },
+  { codigo: "R3.3", nombre: "Autorización biométrica · videollamada", ruta: "/alta/verificacion/videollamada?desde=selfie" },
 
   { codigo: "R3.4", nombre: "Selfie · antes", ruta: "/alta/verificacion/selfie" },
   { codigo: "R3.4", nombre: "Selfie · capturando (paso 2)", ruta: "/alta/verificacion/selfie?variante=capturando&paso=2" },
@@ -78,6 +78,7 @@ export const RECORRIDO_F4: { codigo: string; nombre: string; ruta: string }[] = 
   { codigo: "R5", nombre: "Cuenta bancaria · leyendo", ruta: "/cuenta/datos-bancarios?desde=alta&variante=leyendo" },
   { codigo: "R5", nombre: "Cuenta bancaria · elige tu banco", ruta: "/cuenta/datos-bancarios?desde=alta&variante=bancos" },
   { codigo: "R5", nombre: "Cuenta bancaria · guardando", ruta: "/cuenta/datos-bancarios?desde=alta&variante=guardando" },
+  { codigo: "R5+", nombre: "Datos bancarios · Código al celular", ruta: "/cuenta/datos-bancarios?desde=alta&variante=codigo-sms" },
   { codigo: "R5", nombre: "Cuenta bancaria · guardada", ruta: "/cuenta/datos-bancarios?desde=alta&variante=exito" },
   { codigo: "R5", nombre: "Cuenta bancaria · error de red", ruta: "/cuenta/datos-bancarios?desde=alta&variante=error-red" },
   { codigo: "R5", nombre: "Cuenta bancaria · «Lo hago después»", ruta: "/cuenta/datos-bancarios?desde=alta&variante=despues" },

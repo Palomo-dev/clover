@@ -1,17 +1,17 @@
 import { render, screen } from "@testing-library/react-native";
-import { color } from "@clover/tokens";
+import { color, contraste, temas } from "@clover/tokens";
 import { Aviso } from "./Aviso";
 import { estilo } from "../utiles-prueba";
 
 describe("Aviso", () => {
-  it("alerta: role alert, en tinta y nunca en rojo", async () => {
+  it("alerta: role alert, con el texto en negro, nunca en rojo", async () => {
     await render(
       <Aviso tono="alerta" titulo="El premio vale menos del 40 %." testID="a">
         Sube el valor del premio.
       </Aviso>,
     );
     expect(screen.getByTestId("a").props.role).toBe("alert");
-    expect(estilo(screen.getByText("El premio vale menos del 40 %.")).color).not.toBe(color.error);
+    expect(estilo(screen.getByText("El premio vale menos del 40 %.")).color).not.toBe(color.alertaTexto);
   });
 
   it("éxito: role status", async () => {
@@ -21,5 +21,20 @@ describe("Aviso", () => {
       </Aviso>,
     );
     expect(screen.getByTestId("a").props.role).toBe("status");
+  });
+
+  it("cada tono pone su fondo y el texto pasa AA encima", async () => {
+    const casos = [
+      { tono: "info", fondo: temas.claro.superficieElevada },
+      { tono: "exito", fondo: color.energia },
+      { tono: "alerta", fondo: color.alertaSuave },
+      { tono: "tinta", fondo: color.estructura },
+    ] as const;
+    for (const { tono, fondo } of casos) {
+      const { unmount } = await render(<Aviso tono={tono} titulo={tono} testID="a" />);
+      expect(estilo(screen.getByTestId("a")).backgroundColor).toBe(fondo);
+      expect(contraste(String(estilo(screen.getByText(tono)).color), fondo)).toBeGreaterThanOrEqual(4.5);
+      await unmount();
+    }
   });
 });

@@ -91,7 +91,7 @@ fuente «supuesto» (pasarán a parámetros cuando la integradora lo habilite):
 | `pagos_rechazados` | ≥ 3 pagos rechazados seguidos de un pagador (los últimos N, en 24 h) | medio · 72; ≥ 5 → alto · 88 |
 | `documento_compartido` | El mismo número de documento en ≥ 2 cuentas (comprador con otro tipo de documento, o rifador cuyo documento es el de otra cuenta) | alto · 94 |
 | `cuenta_bancaria_compartida` | Cuentas activas de ≥ 2 rifadores con el mismo banco, tipo y últimos 4 dígitos (coincidencia parcial: el número completo no se guarda) | medio · 60 |
-| `compra_masiva` | ≥ 30 boletos de una cuenta en una rifa en 10 min | medio · 76 |
+| `compra_masiva` | 2 o más compras de una cuenta que suman más de 100 boletos en 10 min | medio · 76 |
 | `contacto_fuera` | Lo reporta el módulo de mensajes (teléfono o enlace de pago) | enlace de pago: alto · 89; teléfono: medio · 68 |
 
 No se repite una alerta abierta con la misma huella (regla + sujetos + rifa). Si una alerta se descartó, solo

@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react-native";
+import { color } from "@clover/tokens";
 import { Avatar, iniciales } from "./Avatar";
 import { estilo } from "../utiles-prueba";
 
@@ -8,7 +9,7 @@ describe("Avatar", () => {
     expect(iniciales("Laura Restrepo")).toBe("LR");
   });
 
-  it("es una imagen con el nombre; persona redonda, rifador con esquina ganadora", async () => {
+  it("las personas, en círculo Menta; los rifadores, en Esquina Ganadora y Pino", async () => {
     await render(
       <>
         <Avatar nombre="Laura Restrepo" testID="p" />
@@ -16,7 +17,9 @@ describe("Avatar", () => {
       </>,
     );
     expect(screen.getByRole("image", { name: "Laura Restrepo" })).toBeTruthy();
-    expect(estilo(screen.getByTestId("p")).borderRadius).toBe(20);
-    expect(estilo(screen.getByTestId("r")).borderTopRightRadius).toBe(0);
+    expect(estilo(screen.getByTestId("p"))).toMatchObject({ borderRadius: 20, backgroundColor: color.energia });
+    expect(estilo(screen.getByTestId("r"))).toMatchObject({ borderTopRightRadius: 0, backgroundColor: color.autoridad });
+    expect(estilo(screen.getByText("LR")).color).toBe(color.sobreEnergia);
+    expect(estilo(screen.getByText("MV")).color).toBe(color.energia);
   });
 });

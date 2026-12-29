@@ -1,0 +1,315 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Clover 50 - Servicios. Pone a correr la API y las tres webs, las escala y avisa si algo falla. La actualiza GitHub,
+  despues de migrar la base. Si la version nueva no arranca sana, ECS vuelve sola a la anterior.
+
+Parameters:
+  Etiqueta:
+    Type: String
+    AllowedPattern: "[0-9a-f]{40}"
+    Description: Commit que se despliega (etiqueta de las imagenes de las webs).
+  TareaApi:
+    Type: String
+    AllowedPattern: "arn:aws:ecs:.+:task-definition/clover-api:[0-9]+"
+    Description: Salida TareaArn de la pila clover-tarea-api.
+  MaximoApi:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    MaxValue: 6
+    Description: >-
+      Copias de la API cuando hay mucha gente. Cada una abre hasta 30 conexiones; con db.t4g.micro no pasar de 2.
+  MaximoCompradores: { Type: Number, Default: 3, MinValue: 1, MaxValue: 10 }
+
+Resources:
+  Registro:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties: { LogGroupName: /clover/web, RetentionInDays: 30 }
+
+  ServicioApi:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: api
+      Cluster: clover
+      TaskDefinition: !Ref TareaApi
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 120
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      # Direccion publica solo para salir (correo, S3, imagenes). Nadie entra por ella: ver los grupos de 20-base.
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!ImportValue clover-grupo-api]
+      LoadBalancers: [{ ContainerName: api, ContainerPort: 8000, TargetGroupArn: !ImportValue clover-destino-api }]
+      ServiceRegistries: [{ RegistryArn: !ImportValue clover-nombre-api }]
+
+  TareaCompradores:
+    Type: AWS::ECS::TaskDefinition
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Retain
+    DependsOn: Registro
+    Properties:
+      Family: clover-compradores
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: 256
+      Memory: 512
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      TaskRoleArn: !ImportValue clover-rol-tarea-web
+      ContainerDefinitions:
+        - Name: web
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/clover/compradores-web:${Etiqueta}"
+          Essential: true
+          StopTimeout: 30
+          PortMappings: [{ ContainerPort: 3000, Protocol: tcp }]
+          LinuxParameters: { InitProcessEnabled: true }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/web, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: compradores }
+          Environment:
+            - { Name: NODE_ENV, Value: production }
+  ServicioCompradores:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: compradores
+      Cluster: clover
+      TaskDefinition: !Ref TareaCompradores
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!ImportValue clover-grupo-web]
+      LoadBalancers: [{ ContainerName: web, ContainerPort: 3000, TargetGroupArn: !ImportValue clover-destino-compradores }]
+
+  TareaRifadores:
+    Type: AWS::ECS::TaskDefinition
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Retain
+    DependsOn: Registro
+    Properties:
+      Family: clover-rifadores
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: 256
+      Memory: 512
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      TaskRoleArn: !ImportValue clover-rol-tarea-web
+      ContainerDefinitions:
+        - Name: web
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/clover/rifadores-web:${Etiqueta}"
+          Essential: true
+          StopTimeout: 30
+          PortMappings: [{ ContainerPort: 3000, Protocol: tcp }]
+          LinuxParameters: { InitProcessEnabled: true }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/web, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: rifadores }
+          Environment:
+            - { Name: NODE_ENV, Value: production }
+  ServicioRifadores:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: rifadores
+      Cluster: clover
+      TaskDefinition: !Ref TareaRifadores
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!ImportValue clover-grupo-web]
+      LoadBalancers: [{ ContainerName: web, ContainerPort: 3000, TargetGroupArn: !ImportValue clover-destino-rifadores }]
+
+  TareaPanel:
+    Type: AWS::ECS::TaskDefinition
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Retain
+    DependsOn: Registro
+    Properties:
+      Family: clover-panel
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: 256
+      Memory: 512
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      TaskRoleArn: !ImportValue clover-rol-tarea-web
+      ContainerDefinitions:
+        - Name: web
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/clover/panel:${Etiqueta}"
+          Essential: true
+          StopTimeout: 30
+          PortMappings: [{ ContainerPort: 3000, Protocol: tcp }]
+          LinuxParameters: { InitProcessEnabled: true }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/web, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: panel }
+          Environment:
+            - { Name: NODE_ENV, Value: production }
+            - { Name: CLOVER_DATOS, Value: api }
+            - { Name: CLOVER_API_URL, Value: "http://api.clover.interno:8000" }
+  ServicioPanel:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: panel
+      Cluster: clover
+      TaskDefinition: !Ref TareaPanel
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!ImportValue clover-grupo-web]
+      LoadBalancers: [{ ContainerName: web, ContainerPort: 3000, TargetGroupArn: !ImportValue clover-destino-panel }]
+
+  # ---- Escalado ---------------------------------------------------------------------------------------------------
+  EscalaApi:
+    Type: AWS::ApplicationAutoScaling::ScalableTarget
+    DependsOn: ServicioApi
+    Properties:
+      ServiceNamespace: ecs
+      ScalableDimension: ecs:service:DesiredCount
+      ResourceId: service/clover/api
+      MinCapacity: 1
+      MaxCapacity: !Ref MaximoApi
+  EscalaPorApi:
+    Type: AWS::ApplicationAutoScaling::ScalingPolicy
+    Properties:
+      PolicyName: clover-api-procesador
+      PolicyType: TargetTrackingScaling
+      ScalingTargetId: !Ref EscalaApi
+      TargetTrackingScalingPolicyConfiguration:
+        TargetValue: 60
+        ScaleInCooldown: 300
+        ScaleOutCooldown: 60
+        PredefinedMetricSpecification: { PredefinedMetricType: ECSServiceAverageCPUUtilization }
+  EscalaCompradores:
+    Type: AWS::ApplicationAutoScaling::ScalableTarget
+    DependsOn: ServicioCompradores
+    Properties:
+      ServiceNamespace: ecs
+      ScalableDimension: ecs:service:DesiredCount
+      ResourceId: service/clover/compradores
+      MinCapacity: 1
+      MaxCapacity: !Ref MaximoCompradores
+  EscalaPorCompradores:
+    Type: AWS::ApplicationAutoScaling::ScalingPolicy
+    Properties:
+      PolicyName: clover-compradores-procesador
+      PolicyType: TargetTrackingScaling
+      ScalingTargetId: !Ref EscalaCompradores
+      TargetTrackingScalingPolicyConfiguration:
+        TargetValue: 60
+        ScaleInCooldown: 300
+        ScaleOutCooldown: 60
+        PredefinedMetricSpecification: { PredefinedMetricType: ECSServiceAverageCPUUtilization }
+
+  # ---- Alarmas (llegan al correo de 10-cuenta) --------------------------------------------------------------------
+  AlarmaApiCaida:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: clover-api-caida
+      AlarmDescription: Ninguna copia de la API responde.
+      Namespace: AWS/ApplicationELB
+      MetricName: HealthyHostCount
+      Dimensions: [{ Name: TargetGroup, Value: !ImportValue clover-destino-api-nombre }, { Name: LoadBalancer, Value: !ImportValue clover-balanceador-nombre }]
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!ImportValue clover-avisos-arn]
+      OKActions: [!ImportValue clover-avisos-arn]
+  AlarmaFallas:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: clover-fallas-5xx
+      AlarmDescription: 20 respuestas con falla o mas en 5 minutos (API o webs).
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions: [{ Name: LoadBalancer, Value: !ImportValue clover-balanceador-nombre }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 20
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue clover-avisos-arn]
+      OKActions: [!ImportValue clover-avisos-arn]
+  AlarmaBaseProcesador:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: clover-base-procesador
+      AlarmDescription: La base lleva 15 minutos por encima del 80 por ciento.
+      Namespace: AWS/RDS
+      MetricName: CPUUtilization
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: clover }]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 80
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue clover-avisos-arn]
+      OKActions: [!ImportValue clover-avisos-arn]
+  AlarmaBaseEspacio:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: clover-base-espacio
+      AlarmDescription: A la base le quedan menos de 4 GB libres.
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: clover }]
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 4000000000
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue clover-avisos-arn]
+      OKActions: [!ImportValue clover-avisos-arn]
+  AlarmaBaseConexiones:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: clover-base-conexiones
+      AlarmDescription: La base tiene 70 conexiones abiertas o mas.
+      Namespace: AWS/RDS
+      MetricName: DatabaseConnections
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: clover }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 70
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue clover-avisos-arn]
+      OKActions: [!ImportValue clover-avisos-arn]

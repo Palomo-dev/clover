@@ -1,27 +1,27 @@
 """Avisos firmados del banco y de la pasarela (servidor a servidor). Idempotentes.
 
-procesar(db, origen, cuerpo, firma) -> dict
-    origen «banco»:    {evento_id, tipo: "transferencia", referencia: "TR-…", resultado: "pagada"|"devuelta", motivo?}
-    origen «pasarela»: {evento_id, tipo: "devolucion", referencia: "DV-…", resultado: "hecha"|"fallida", motivo?}
-                       {evento_id, tipo: "contracargo", referencia_contracargo, pago_referencia, monto, motivo, numero?}
-                       {evento_id, tipo: "contracargo_resuelto", referencia_contracargo, resultado: "ganado"|"perdido"}
-Firma HMAC-SHA256 del cuerpo (cabecera X-Firma). El mismo `evento_id` solo produce efectos una vez; además cada
-efecto se protege por estado y por la clave única del asiento.
+procesar(db, origen, cuerpo, firma) -> dict      lo que llega por la red: comprueba la firma y lo traduce el proveedor
+aplicar(db, origen, aviso) -> dict               el efecto, llegue por un aviso o porque se le preguntó
+
+origen «banco»: transferencia. Origen «pasarela»: devolucion, contracargo, contracargo_resuelto. Los datos de cada uno
+están en `Banco.leer_aviso` (proveedores.py) y `Pasarela.leer_aviso` (pagos/pasarela.py). El mismo `evento_id` solo
+produce efectos una vez; además cada efecto se protege por estado y por la clave única del asiento.
 """
 
-import json
+from collections.abc import Mapping
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
-from app.core.seguridad import firma_valida
+from app.core.externos import IGNORADO, Aviso, AvisoIlegible, FirmaInvalida
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.dinero_entrega import contracargos, desembolsos, devoluciones
 from app.modulos.dinero_entrega.modelos import AvisoExterno
+from app.modulos.dinero_entrega.proveedores import banco
+from app.modulos.pagos.pasarela import pasarela
 
 TIPOS = {
     "banco": {"transferencia"},
@@ -29,21 +29,25 @@ TIPOS = {
 }
 
 
-def _secreto(origen: str) -> str:
-    """En ensayo el banco simulado firma con el mismo secreto de la pasarela (ver INTEGRAR.md: secreto propio)."""
-    s = obtener_settings()
-    return str(getattr(s, "banco_secreto", None) or s.pasarela_secreto) if origen == "banco" else s.pasarela_secreto
-
-
-def procesar(db: Session, origen: str, cuerpo: bytes, firma: str | None) -> dict[str, Any]:
-    if not firma_valida(cuerpo, firma or "", _secreto(origen)):
-        raise ErrorClover("FIRMA_INVALIDA", "El aviso no viene firmado por el banco o la pasarela.", 401)
+def procesar(db: Session, origen: str, cuerpo: bytes, firma: str | Mapping[str, str] | None) -> dict[str, Any]:
+    """`firma`: la del simulado, o las cabeceras del aviso: cada proveedor firma a su manera."""
+    cabeceras = {"x-firma": firma or ""} if firma is None or isinstance(firma, str) else firma
     try:
-        aviso = json.loads(cuerpo)
-        evento_id = str(aviso["evento_id"])
-        tipo = str(aviso["tipo"])
-    except (ValueError, KeyError, TypeError) as e:
+        aviso = (
+            pasarela().leer_aviso(cuerpo, cabeceras) if origen == "pasarela" else banco().leer_aviso(cuerpo, cabeceras)
+        )
+    except FirmaInvalida as e:
+        raise ErrorClover("FIRMA_INVALIDA", "El aviso no viene firmado por el banco o la pasarela.", 401) from e
+    except AvisoIlegible as e:
         raise ErrorClover("AVISO_INVALIDO", "El aviso está incompleto.", 400) from e
+    if aviso.tipo == IGNORADO:
+        return {"evento_id": aviso.evento_id, "duplicado": False, "efecto": IGNORADO}
+    return aplicar(db, origen, aviso)
+
+
+def aplicar(db: Session, origen: str, recibido: Aviso) -> dict[str, Any]:
+    """Un aviso que ya se comprobó y se tradujo. Hace commit."""
+    evento_id, tipo, aviso = recibido.evento_id, recibido.tipo, recibido.datos
     if tipo not in TIPOS.get(origen, set()):
         raise ErrorClover(
             "AVISO_INVALIDO", "Tipo de aviso desconocido.", 400, detalles={"tipos": sorted(TIPOS.get(origen, set()))}

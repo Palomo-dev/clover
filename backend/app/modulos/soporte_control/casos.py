@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.core import eventos, reloj
+from app.core import eventos, reloj, textos
 from app.core.errores import ErrorClover, NoEncontrado
 from app.core.paginacion import Paginacion
 from app.modulos.acceso.modelos import Rol, Usuario
@@ -45,7 +45,7 @@ from app.modulos.soporte_control.modelos import (
 PROPOSITO_ADJUNTO = "adjunto_reclamo"
 MAX_ADJUNTOS = 3
 DESCRIPCION_MIN, DESCRIPCION_MAX = 20, 1000
-MENSAJE_MAX = 2000
+MENSAJE_MAX = textos.MENSAJE_MAX
 RESPUESTA_MIN = 20
 
 TIPOS_POR_PERFIL: dict[str, list[tuple[str, str]]] = {
@@ -126,25 +126,6 @@ def _rifa_codigo(db: Session, caso: SopCaso) -> str | None:
     if caso.rifa_id is None:
         return None
     return db.scalar(select(Rifa.codigo).where(Rifa.id == caso.rifa_id))
-
-
-def _validar_texto(texto: str | None, minimo: int, maximo: int, campo: str, codigo: str) -> str:
-    limpio = (texto or "").strip()
-    if len(limpio) < minimo:
-        raise ErrorClover(
-            codigo,
-            f"Cuéntanos un poco más: escribe al menos {minimo} caracteres.",
-            422,
-            detalles={"campo": campo, "minimo": minimo},
-        )
-    if len(limpio) > maximo:
-        raise ErrorClover(
-            "TEXTO_MUY_LARGO",
-            f"El texto no puede pasar de {maximo} caracteres.",
-            422,
-            detalles={"campo": campo, "maximo": maximo},
-        )
-    return limpio
 
 
 def _adjuntos(db: Session, refs: list[str] | None, dueno: uuid.UUID) -> list[str]:
@@ -268,7 +249,7 @@ def abrir_desde_app(db: Session, usuario: Usuario, perfil: str, datos: dict[str,
                 422,
                 detalles={"campo": "tipo", "opciones": sorted(validos)},
             )
-        descripcion = _validar_texto(
+        descripcion = textos.libre(
             datos.get("descripcion"), DESCRIPCION_MIN, DESCRIPCION_MAX, "descripcion", "DESCRIPCION_CORTA"
         )
         rifa = _rifa_del_usuario(db, usuario, perfil, datos.get("rifa_codigo"))
@@ -304,6 +285,7 @@ def abrir_desde_app(db: Session, usuario: Usuario, perfil: str, datos: dict[str,
             f"Recibimos tu reclamo {caso.numero_publico}",
             f"Tu número es {caso.numero_publico}. Te respondemos en máximo "
             f"{declaraciones.valor(db, declaraciones.P_PLAZO_RECLAMO)} días hábiles, antes del {fecha}.",
+            reclamo=caso.numero_publico,
         )
         _publicar(db, caso)
         db.commit()
@@ -350,7 +332,7 @@ def mensaje_usuario(
     try:
         caso = propio(db, usuario, perfil, numero, bloquear=True)
         _exigir_abierto(caso)
-        limpio = _validar_texto(texto, 1, MENSAJE_MAX, "texto", "MENSAJE_VACIO")
+        limpio = textos.libre(texto, 1, MENSAJE_MAX, "texto", "MENSAJE_VACIO")
         refs = _adjuntos(db, adjuntos, usuario.id)
         if caso.estado == EstadoCaso.ESPERANDO_USUARIO:
             _cambiar(caso, EstadoCaso.EN_TRAMITE)
@@ -453,8 +435,9 @@ def abrir_caso_sistema(
     rifa_id: uuid.UUID | None = None,
     referencia: str | None = None,
     area: str = AreaCaso.OPERACIONES,
+    actor: Usuario | None = None,
 ) -> SopCaso:
-    """Caso abierto por el sistema (otro módulo o una regla). NO hace commit."""
+    """Caso abierto desde otro módulo o por una regla. `actor`: la persona del equipo que lo pidió. NO hace commit."""
     if tipo not in set(TipoCaso):
         tipo = TipoCaso.OTRO
     caso = _nuevo(
@@ -472,15 +455,16 @@ def abrir_caso_sistema(
     db.add(
         SopMensajeCaso(
             caso_id=caso.id,
-            autor_tipo=AutorMensaje.SISTEMA,
+            autor_id=actor.id if actor else None,
+            autor_tipo=AutorMensaje.EQUIPO if actor else AutorMensaje.SISTEMA,
             texto=caso.descripcion,
             adjuntos=[],
             interno=True,
             creado_en=caso.recibido_en,
         )
     )
-    comun.evento(db, "Abrió el caso", "Sistema", None, caso_id=caso.id)
-    _bitacora(db, "caso.abierto", caso, None)
+    comun.evento(db, "Abrió el caso", asunto if actor else "Sistema", actor, caso_id=caso.id)
+    _bitacora(db, "caso.abierto", caso, actor)
     return caso
 
 
@@ -490,7 +474,7 @@ def abrir_desde_panel(db: Session, actor: Usuario, datos: dict[str, Any]) -> Sop
         tipo = datos.get("tipo") or TipoCaso.PAGO
         if tipo not in set(TipoCaso):
             raise ErrorClover("TIPO_INVALIDO", "Elige un tipo de caso válido.", 422, detalles={"campo": "tipo"})
-        descripcion = _validar_texto(
+        descripcion = textos.libre(
             datos.get("descripcion"), DESCRIPCION_MIN, DESCRIPCION_MAX, "descripcion", "DESCRIPCION_CORTA"
         )
         usuario = comun.usuario_por_codigo(db, datos["usuario_codigo"]) if datos.get("usuario_codigo") else None
@@ -563,7 +547,7 @@ def responder(
         if caso is None:
             raise NoEncontrado("No encontramos ese caso.", "CASO_NO_ENCONTRADO")
         _exigir_abierto(caso)
-        limpio = _validar_texto(texto, 1, MENSAJE_MAX, "texto", "MENSAJE_VACIO")
+        limpio = textos.libre(texto, 1, MENSAJE_MAX, "texto", "MENSAJE_VACIO")
         if caso.responsable_id is None:
             caso.responsable_id = actor.id
         if not interno:
@@ -591,6 +575,7 @@ def responder(
                 db.get(Usuario, caso.usuario_id),
                 f"Respondimos tu caso {caso.numero_publico}",
                 "Tienes una respuesta del equipo de soporte de Clover. Ábrela en Cuenta y soporte.",
+                reclamo=caso.numero_publico,
             )
         db.commit()
     except Exception:
@@ -625,7 +610,7 @@ def resolver(
         _exigir_abierto(caso)
         respuesta_limpia = (respuesta or "").strip()
         if resultado == ResultadoCaso.ACCION_TOMADA:
-            respuesta_limpia = _validar_texto(respuesta, RESPUESTA_MIN, MENSAJE_MAX, "respuesta", "RESPUESTA_REQUERIDA")
+            respuesta_limpia = textos.libre(respuesta, RESPUESTA_MIN, MENSAJE_MAX, "respuesta", "RESPUESTA_REQUERIDA")
             _cambiar(caso, EstadoCaso.RESUELTO)
         elif resultado == ResultadoCaso.SIN_ACCION:
             motivo = motivos.validar(db, "cerrar_sin_accion", motivo_codigo, motivo_detalle)
@@ -673,6 +658,7 @@ def resolver(
                 db.get(Usuario, caso.usuario_id),
                 f"Cerramos tu caso {caso.numero_publico}",
                 "Tu caso tiene respuesta del equipo de soporte de Clover. Ábrela en Cuenta y soporte.",
+                reclamo=caso.numero_publico,
             )
         db.commit()
     except Exception:

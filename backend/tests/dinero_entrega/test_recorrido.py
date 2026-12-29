@@ -24,13 +24,13 @@ def test_recorrido_completo_ganador_a_desembolso(cliente, db):
     assert p["numero"] == "0427" and p["variante"] == "inicial"
     assert p["pasos"] == {"identidad": "pendiente", "entrega": "pendiente", "declaracion": "pendiente"}
     assert p["titular"]["documento_ultimos4"] == "4821"
-    assert p["dias_restantes"] == 30 and "no tiene costo" in p["aviso"]
+    assert p["dias_restantes"] in (365, 366) and "no tiene costo" in p["aviso"]  # un año, bisiesto o no
     boleto = p["boleto_id"]
 
     # R16 · El rifador no puede coordinar antes de la verificación.
     r = a.proponer(cliente, esc)
     assert r.status_code == 409 and r.json()["error"]["codigo"] == "COORDINACION_NO_DISPONIBLE"
-    assert "verifique al ganador" in r.json()["error"]["mensaje"]
+    assert "verifique a quien ganó" in r.json()["error"]["mensaje"]
     vista = cliente.get(f"/rifador/rifas/{rifa.codigo}/entrega", headers=esc.rifador.h).json()
     assert vista["ganador"]["nombre_completo"] is None and vista["puede_proponer"] is False
 

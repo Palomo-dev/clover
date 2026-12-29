@@ -7,6 +7,7 @@ import { router } from "expo-router";
 import { View } from "react-native";
 import { useApp } from "@/estado/app";
 import { Cabecera, Desplazable, Pantalla } from "@/locales";
+import { margen } from "@/tema";
 import { PermisoPrevio, usePermiso } from "@/permisos/permisos";
 
 export default function C16Permiso() {
@@ -24,11 +25,11 @@ export default function C16Permiso() {
     <Pantalla>
       <Cabecera onAtras={cerrar} iconoAtras="cerrar" etiquetaAtras="Cerrar" />
       <Desplazable>
-        <View style={{ marginHorizontal: -16 }}>
+        <View style={{ marginHorizontal: -margen }}>
           <PermisoPrevio
             forma="notificaciones"
-            titulo="Te avisamos lo importante"
-            texto="Activa las notificaciones para saber el resultado de tus sorteos, los pasos para reclamar un premio y los mensajes de los rifadores. Tú eliges cuáles recibir."
+            titulo="¿Te avisamos el resultado?"
+            texto="También los pasos para reclamar un premio y los mensajes de los rifadores. Tú eliges cuáles."
             boton="Activar notificaciones"
             onPermitir={() => void activar()}
             onAhoraNo={cerrar}

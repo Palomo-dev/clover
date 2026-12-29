@@ -204,7 +204,7 @@ describe('parámetros (`GET /parametros`)', () => {
             parametro('medios_pago', ['pse', 'tarjeta', 'nequi', 'daviplata']),
             parametro('entrega_franjas', ['09:00-12:00', '12:00-15:00']),
             parametro('derechos_explotacion_pb', 1400),
-            parametro('premio_minimo_pb', 4000),
+            parametro('premio_minimo_pb', 3000),
             parametro('identidad_ganador_retencion_meses', 6),
           ],
           tamanos_rifa: [],
@@ -223,8 +223,8 @@ describe('parámetros (`GET /parametros`)', () => {
       textos: { reserva: '10 minutos', plazoReclamo: '30 días', cierreVentas: '3 horas antes del sorteo', actualizacionJugador: '12 meses' },
     });
     expect(p.mediosPago[0]).toEqual({ codigo: 'pse', nombre: 'PSE' });
-    expect(p).toMatchObject({ derechosExplotacionPb: 1400, premioMinimoPb: 4000, retencionIdentidadMeses: 6 });
-    expect(p.textos).toMatchObject({ derechosExplotacion: '14 %', premioMinimo: '40 %', retencionIdentidad: '6 meses' });
+    expect(p).toMatchObject({ derechosExplotacionPb: 1400, premioMinimoPb: 3000, retencionIdentidadMeses: 6 });
+    expect(p.textos).toMatchObject({ derechosExplotacion: '14 %', premioMinimo: '30 %', retencionIdentidad: '6 meses' });
     expect(p.ventasSuspendidas).toBeUndefined();
     await repo.parametros();
     expect(llamadas).toHaveLength(1);
@@ -365,14 +365,36 @@ describe('premio (C12–C14)', () => {
     expect(llamadas[0]?.cuerpo).toMatchObject({ formulario: { proposito: 'declaracion_jurada', archivo: { nombre: 'declaracion.pdf' } } });
     expect(llamadas[1]?.cuerpo).toEqual({ archivo_ref: 'ARC-DECL' });
     expect(r.declaracion).toEqual({ nombre: 'declaracion.pdf', tamano: 8 });
+    // En la web de la app móvil la foto llega como dirección `data:` o `blob:`; tiene que viajar como archivo.
+    await repo.subirDeclaracion(BOLETO, { nombre: 'firmada.jpg', tamano: 8, contenido: { uri: 'data:image/jpeg;base64,iVBORw0KGgo=', nombre: 'firmada.jpg' } });
+    expect(llamadas[2]?.cuerpo).toMatchObject({ formulario: { proposito: 'declaracion_jurada', archivo: { nombre: 'firmada.jpg', tipo: 'image/jpeg' } } });
     const e = await errorDe(repo.subirDeclaracion(BOLETO, { nombre: 'declaracion.pdf', tamano: 8 }));
     expect(e.codigo).toBe('desconocido');
   });
 
-  it('los boletos del respaldo («b-0058») siguen en el respaldo', async () => {
-    const { repo, llamadas } = repoDePrueba();
-    expect((await repo.reclamo('b-0058')).rifaId).toBe('nevera-samsung-400');
-    expect(llamadas).toEqual([]);
+  it('combo: la entrega se hace premio por premio (`?premio=`)', async () => {
+    const combo = {
+      nombre: 'Combo para el hogar',
+      valor: 10200000,
+      total: 2,
+      entregados: 1,
+      texto: 'Ya vas en 1 de 2',
+      premios: [
+        { id: 'P-1', orden: 1, nombre: 'Nevera', valor: 3200000, recibido_en: '2027-01-05T10:00:00-05:00', estado_texto: 'Recibido' },
+        { id: 'P-2', orden: 2, nombre: 'Televisor', valor: 2900000, recibido_en: null, estado_texto: 'Por coordinar' },
+      ],
+    };
+    const cuerpo = premio({ combo, premio: { id: 'P-2', orden: 2, nombre: 'Televisor', valor: 2900000 } });
+    const { repo, llamadas } = repoDePrueba({
+      [`GET /premios/${BOLETO}`]: { cuerpo },
+      [`POST /premios/${BOLETO}/recibido`]: { cuerpo },
+    });
+    const r = await repo.reclamo(BOLETO);
+    expect(r).toMatchObject({ premioId: 'P-2', combo: { total: 2, entregados: 1, premios: [{ id: 'P-1', entregado: true }, { id: 'P-2', entregado: false }] } });
+    await repo.confirmarRecibido(BOLETO);
+    expect(llamadas.at(-1)?.consulta).toEqual({ premio: 'P-2' });
+    await repo.reclamo(BOLETO, { premioId: 'P-1' });
+    expect(llamadas.at(-1)?.consulta).toEqual({ premio: 'P-1' });
   });
 });
 

@@ -1,5 +1,14 @@
-import { SeccionColor, SeccionForma, SeccionIconos, SeccionLogos, SeccionTipografia } from "../componentes/SeccionesFundamentos";
-import { SeccionBoleto, SeccionBotones, SeccionNumeros, SeccionProgreso, SeccionRifa, SeccionSello } from "../componentes/SeccionesRifa";
+import {
+  SeccionColor,
+  SeccionForma,
+  SeccionIconos,
+  SeccionLogos,
+  SeccionMovimiento,
+  SeccionObsoletos,
+  SeccionTipografia,
+  SeccionVidrio,
+} from "../componentes/SeccionesFundamentos";
+import { SeccionBoleto, SeccionBotones, SeccionCompra, SeccionNumeros, SeccionProgreso, SeccionRifa, SeccionSello } from "../componentes/SeccionesRifa";
 import { SeccionInsignia } from "../componentes/SeccionInsignia";
 import { SeccionFormularios, SeccionNavegacion, SeccionPasos } from "../componentes/SeccionesFormularios";
 import {
@@ -11,13 +20,15 @@ import {
   SeccionVideo,
 } from "../componentes/SeccionesConversacion";
 
-/** Galería de @clover/ui-web, en el orden de diseno/clover/componentes.html. */
+/** Galería de @clover/ui-web: fundamentos y componentes con sus estados. */
 export default function Inicio() {
   return (
     <main>
       <SeccionColor />
       <SeccionTipografia />
       <SeccionForma />
+      <SeccionVidrio />
+      <SeccionMovimiento />
       <SeccionLogos />
       <SeccionIconos />
       <SeccionBotones />
@@ -25,6 +36,7 @@ export default function Inicio() {
       <SeccionSello />
       <SeccionInsignia />
       <SeccionNumeros />
+      <SeccionCompra />
       <SeccionBoleto />
       <SeccionProgreso />
       <SeccionFormularios />
@@ -36,6 +48,7 @@ export default function Inicio() {
       <SeccionEstados />
       <SeccionAvisos />
       <SeccionCapas />
+      <SeccionObsoletos />
     </main>
   );
 }

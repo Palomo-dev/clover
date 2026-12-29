@@ -17,4 +17,9 @@ describe("Etiqueta", () => {
     const etiqueta = screen.getByText("Rechazado");
     expect(etiqueta.querySelector("svg")).toHaveClass("cl-icono--16");
   });
+
+  it("la de alerta siempre lleva ícono", () => {
+    render(<Etiqueta tono="alerta">Riesgo alto</Etiqueta>);
+    expect(screen.getByText("Riesgo alto").querySelector("svg")).not.toBeNull();
+  });
 });

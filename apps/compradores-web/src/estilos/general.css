@@ -1,0 +1,90 @@
+/* ==========================================================================
+   Compradores web · general.css
+   Lo común a todas las pantallas que no es del sistema (@clover/ui-web) ni del marco: contenedor, diálogos, menú de
+   Perfil, video y puntos de quiebre. Celular < 768 · Tableta 768–1279 · Escritorio ≥ 1280.
+   ========================================================================== */
+
+.cl-numero.is-seleccionado{border-color:var(--cl-color-marca-tinta);background:var(--cl-color-marca-tinta);color:var(--cl-color-marca-papel)}
+
+.cl-pasos-barra__segmentos span.is-actual{background:var(--cl-color-marca-tinta)}
+
+.cw-contenedor{width:1200px;margin:0 auto}
+
+.cw-pagina{flex:1;min-height:0;padding:48px 0 64px}
+
+.cw-menu{position:absolute;z-index:20;width:240px;padding:8px;background:var(--cl-fondo);border:1px solid var(--cl-linea);border-radius:var(--cl-forma-esquina-m);box-shadow:var(--cl-sombra-2)}
+.cw-menu a{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:var(--cl-forma-radio-s);color:var(--cl-texto);text-decoration:none}
+.cw-menu a:hover,.cw-menu a[aria-current="page"]{background:var(--cl-superficie)}
+.cw-menu hr{border:0;border-top:1px solid var(--cl-linea);margin:8px 0}
+
+.cw-galeria{display:flex;flex-direction:column;gap:12px}
+.cw-galeria__principal{width:100%;aspect-ratio:4/3;border-radius:var(--cl-forma-esquina-m)}
+
+.cw-velo{position:absolute;inset:0;z-index:30;background:rgba(0,0,0,.48);display:grid;place-items:center}
+.cw-dialogo{position:relative;width:588px;max-height:820px;overflow:hidden;display:flex;flex-direction:column;gap:24px;padding:32px;background:var(--cl-fondo);border-radius:var(--cl-forma-esquina-l);box-shadow:var(--cl-sombra-2)}
+.cw-dialogo--ancho{width:792px}
+.cw-dialogo__cabeza{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.cw-dialogo__cabeza .cl-btn-icono{margin:-8px -8px 0 0}
+.cw-dialogo__pie{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+
+.cw-video{position:relative;width:439px;max-width:100%;height:780px;flex:none;border-radius:16px;overflow:hidden;background:var(--cl-color-neutro-800)}
+.cw-video .cl-video{position:absolute;inset:0;border-radius:inherit}
+
+a.cl-sello{text-decoration:none}
+
+
+
+html,body{margin:0;padding:0}
+body.cl-app{min-height:100dvh;background:var(--cl-pagina)}
+.cw-raiz{min-height:100dvh;display:flex;flex-direction:column;overflow-x:clip}
+/* clip (no hidden): recorta sobrantes sin crear un contenedor de desplazamiento, así sticky sigue funcionando */
+.cw-raiz > main{flex:1;display:flex;flex-direction:column;min-width:0}
+
+/* Navegación fija arriba */
+.cw-cabeza-fija{position:sticky;top:0;z-index:40}
+.cw-menu{right:0;top:calc(100% + 8px)}
+.cw-menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:var(--cl-forma-radio-s);background:none;color:var(--cl-texto);text-align:left;cursor:pointer}
+.cw-menu button:hover{background:var(--cl-superficie)}
+
+/* Diálogos sobre la ventana */
+.cw-velo{position:fixed;z-index:60;padding:16px}
+.cw-dialogo{width:min(588px,100%);max-height:calc(100dvh - 32px);overflow:auto}
+.cw-dialogo--ancho{width:min(792px,100%)}
+.cw-dialogo:focus{outline:none}
+
+/* Filas de chips desplazables: dentro de flex o grid no deben ensanchar a su contenedor */
+.cl-chips{min-width:0;max-width:100%}
+
+/* Escritorio ancho: el texto corrido conserva un ancho de lectura cómodo. */
+@media (min-width:1280px){
+  main .cw-pagina :where(p,li,dd){max-width:72ch}
+}
+
+/* Solo un ancho: se oculta lo que no toca, sin tocar el display propio de cada pieza */
+@media (min-width:768px){.cw-solo-celular{display:none!important}}
+
+/* --- Celular: menos de 768 ----------------------------------------------- */
+@media (max-width:767px){
+  .cw-solo-escritorio{display:none!important}
+
+  .cw-pagina{padding:16px 0 32px}
+
+  .cw-dialogo{padding:24px}
+  .cw-velo{place-items:end center;padding:0}
+  .cw-velo > .cw-dialogo{width:100%;border-radius:var(--cl-forma-esquina-l) var(--cl-forma-esquina-l) 0 0;max-height:90dvh}
+}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:0.01ms!important;transition-duration:0.01ms!important}
+}
+
+/* Enlace para saltar al contenido: visible al recibir foco */
+.cw-saltar:focus{position:fixed!important;left:16px;top:16px;z-index:100;width:auto;height:auto;clip:auto;padding:12px 16px;background:var(--cl-fondo);border:2px solid var(--cl-color-marca-tinta);border-radius:var(--cl-forma-radio-pildora)}
+
+/* Norma de Coljuegos: ventas en pausa (A-14) y huella del boleto (A-09). */
+.cw-huella{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cw-huella__fila{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-width:0}
+.cw-huella__codigo{font:500 14px/20px var(--cl-tipografia-familia-mono);color:var(--cl-texto);overflow-wrap:anywhere}
+.cw-huella__completa{font:500 12px/18px var(--cl-tipografia-familia-mono);color:var(--cl-texto-2);overflow-wrap:anywhere;user-select:all}
+.cw-huella__coincide{display:flex;align-items:center;gap:8px;color:var(--cl-texto)}
+.cw-huella .cl-btn--texto{padding-left:0;padding-right:0}

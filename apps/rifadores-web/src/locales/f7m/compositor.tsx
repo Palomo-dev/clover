@@ -1,114 +1,139 @@
 'use client';
 
 /**
- * Compositor del chat (Barra de escritura, base §5.5): caja de varias líneas (hasta 5),
- * Intro envía y Mayús + Intro salta de línea. Encima, la línea del texto sugerido por el
- * asistente o el aviso previo cuando el mensaje lleva un teléfono o un enlace de pago.
+ * Donde se escribe un mensaje: crece hasta cinco líneas, Intro envía y Mayús + Intro salta de línea. Si lleva un
+ * teléfono o un enlace de pago no sale de una vez: primero se elige entre corregirlo o enviarlo oculto.
  */
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { ocultarContactos, type AvisoOcultado } from '@clover/datos-rifadores';
-import { Icono } from '@/locales/icono';
+import { forwardRef, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import type { AvisoOcultado } from '@clover/datos-rifadores';
+import { Boton, Icono } from '@clover/ui-web';
+import { detectarContactos, useCrece } from './comun';
 
-export const AVISO_PREVIO: Record<AvisoOcultado, string> = {
-  telefono: 'Tu mensaje tiene un número de teléfono. Si lo envías, lo ocultamos. En Clover los datos de contacto no se comparten por chat.',
-  'enlace-pago': 'Tu mensaje tiene un enlace de pago. Si lo envías, lo ocultamos. Los boletos solo se pagan dentro de Clover.',
+/** Antes de enviar: qué se va a ocultar y por qué. */
+export const ANTES_DE_ENVIAR: Record<AvisoOcultado, { titulo: string; texto: (alias: string) => string }> = {
+  telefono: { titulo: 'Tu mensaje lleva un teléfono', texto: (alias) => `Lo vamos a ocultar. ${alias} puede escribirte aquí cuando quiera.` },
+  'enlace-pago': { titulo: 'Tu mensaje lleva un enlace', texto: () => 'Lo vamos a ocultar. Los boletos solo se pagan dentro de Clover.' },
 };
-
-const ALTO_MIN = 72;
-const ALTO_MAX = 144; // cinco líneas de 24 + 24 de relleno
-
-export interface PropsCompositor {
-  valor: string;
-  alCambiar: (v: string) => void;
-  alEnviar: () => void;
-  /** El texto vino de un chip del asistente: muestra su línea y «Quitar». */
-  sugerido?: boolean;
-  alQuitarSugerido?: () => void;
-  enviando?: boolean;
-}
-
-export interface RefCompositor {
-  enfocar: () => void;
-}
 
 /** Intro envía; Mayús + Intro (o una composición de teclado en curso) no. */
 export function esEnvio(e: KeyboardEvent<HTMLTextAreaElement>): boolean {
   return e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing;
 }
 
-export const Compositor = forwardRef<RefCompositor, PropsCompositor>(function Compositor({ valor, alCambiar, alEnviar, sugerido, alQuitarSugerido, enviando }, ref) {
+export interface RefCompositor {
+  enfocar: () => void;
+}
+
+export interface PropsCompositor {
+  valor: string;
+  alCambiar: (v: string) => void;
+  alEnviar: () => void;
+  etiqueta?: string;
+  /** A quién se le escribe, para el aviso de lo que se oculta. */
+  alias?: string;
+  /** El texto vino de una sugerencia: muestra su línea y «Quitar». */
+  sugerido?: boolean;
+  alQuitarSugerido?: () => void;
+  enviando?: boolean;
+  /** Empieza con el aviso de lo que se oculta a la vista. */
+  revisando?: boolean;
+  /** El botón de adjuntar, a la izquierda. */
+  adjuntar?: ReactNode;
+  /** Debajo de la caja, en letra pequeña. */
+  nota?: ReactNode;
+  /** Sin revisar contactos: al asistente se le puede escribir cualquier cosa. */
+  libre?: boolean;
+}
+
+export const Compositor = forwardRef<RefCompositor, PropsCompositor>(function Compositor(
+  { valor, alCambiar, alEnviar, etiqueta = 'Escribe un mensaje', alias = 'Tu grupo', sugerido, alQuitarSugerido, enviando, revisando = false, adjuntar, nota, libre },
+  ref,
+) {
   const area = useRef<HTMLTextAreaElement>(null);
-  useImperativeHandle(ref, () => ({
-    enfocar: () => {
-      const el = area.current;
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-    },
-  }));
-  useLayoutEffect(() => {
+  const [revisar, setRevisar] = useState(revisando);
+  const idAviso = useId();
+  const enfocar = () => {
     const el = area.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(ALTO_MAX, Math.max(ALTO_MIN, el.scrollHeight))}px`;
-  }, [valor]);
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  };
+  useImperativeHandle(ref, () => ({ enfocar }));
+  useCrece(area, valor);
 
-  const avisos = valor.trim() ? ocultarContactos(valor).avisos : [];
+  const avisos = libre ? [] : detectarContactos(valor);
+  const antes = revisar && avisos[0] ? ANTES_DE_ENVIAR[avisos.includes('telefono') ? 'telefono' : 'enlace-pago'] : null;
   const vacio = !valor.trim();
+  const mandar = () => {
+    setRevisar(false);
+    alEnviar();
+  };
   const enviar = () => {
-    if (!vacio && !enviando) alEnviar();
+    if (vacio || enviando) return;
+    if (avisos.length) setRevisar(true);
+    else mandar();
   };
 
-  const redactar = (
-    <div className="w7-redactar">
-      <button className="cl-btn-icono" type="button" aria-label="Adjuntar" disabled title="Adjuntar fotos todavía no está disponible en la web">
-        <Icono nombre="adjuntar" />
-      </button>
-      <label className="cl-entrada">
+  // Siempre el mismo árbol: si el aviso apareciera envolviendo la caja, el campo perdería el foco.
+  return (
+    <div className="rw-m-pie">
+      <div aria-live="polite">
+        {antes ? (
+          <div className="rw-m-antes" id={idAviso}>
+            <Icono nombre="candado" tamano={24} />
+            <div>
+              <b>{antes.titulo}</b>
+              <p>{antes.texto(alias)}</p>
+            </div>
+            <div className="rw-m-antes__botones">
+              <Boton
+                compacto
+                onClick={() => {
+                  setRevisar(false);
+                  enfocar();
+                }}
+              >
+                Editar
+              </Boton>
+              <Boton compacto variante="secundario" onClick={mandar}>
+                Enviar oculto
+              </Boton>
+            </div>
+          </div>
+        ) : sugerido && valor ? (
+          <p className="rw-m-sugerido">
+            Texto sugerido. Revísalo antes de enviar.
+            <button type="button" onClick={alQuitarSugerido}>
+              Quitar
+            </button>
+          </p>
+        ) : null}
+      </div>
+      <div className="rw-m-escribir">
+        {adjuntar}
         <textarea
           ref={area}
-          placeholder="Escribe un mensaje"
-          aria-label="Escribe un mensaje"
+          rows={1}
+          placeholder={etiqueta}
+          aria-label={etiqueta}
           value={valor}
-          onChange={(e) => alCambiar(e.target.value)}
+          onChange={(e) => {
+            setRevisar(false);
+            alCambiar(e.target.value);
+          }}
           onKeyDown={(e) => {
             if (esEnvio(e)) {
               e.preventDefault();
               enviar();
             }
           }}
-          {...(avisos.length ? { 'aria-describedby': 'r7m-aviso-previo' } : {})}
+          {...(antes ? { 'aria-describedby': idAviso } : {})}
         />
-      </label>
-      <button className="cl-btn" type="button" disabled={vacio || enviando} onClick={enviar}>
-        <Icono nombre="enviar" tamano={20} />
-        Enviar
-      </button>
-    </div>
-  );
-
-  // Siempre el mismo árbol: si el aviso apareciera envolviendo la caja, el campo perdería el foco.
-  return (
-    <div className="w7-compositor">
-      {avisos.length ? (
-        <div id="r7m-aviso-previo" aria-live="polite">
-          {avisos.map((a) => (
-            <div key={a} className="w7-redactar__aviso w7-aviso-gris">
-              <Icono nombre="candado" tamano={16} />
-              <span>{AVISO_PREVIO[a]}</span>
-            </div>
-          ))}
-        </div>
-      ) : sugerido ? (
-        <div className="w7-redactar__aviso">
-          <Icono nombre="asistente" tamano={16} />
-          <span>Texto sugerido por el asistente. Revísalo y edítalo antes de enviar.</span>
-          <button className="cl-btn cl-btn--texto" type="button" onClick={alQuitarSugerido}>
-            Quitar
-          </button>
-        </div>
-      ) : null}
-      {redactar}
+        <button className="rw-m-enviar" type="button" aria-label="Enviar" disabled={vacio || enviando} onClick={enviar}>
+          <Icono nombre="arriba" tamano={24} />
+        </button>
+      </div>
+      {nota ? <p className="rw-m-pie__nota">{nota}</p> : null}
     </div>
   );
 });

@@ -57,7 +57,7 @@ export function HojaInferior({
         {...resto}
       >
         <div className="cl-seccion__titulo">
-          <h2 className="cl-h3" id={idTitulo}>
+          <h2 className="cl-h2" id={idTitulo}>
             {titulo}
           </h2>
           {extra}

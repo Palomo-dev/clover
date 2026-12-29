@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { obtenerRepositorio, type Repositorio } from "@/datos";
 import type { ClavePersona, IdRifa, IdUsuario, Motivo, Resultado } from "@/datos/tipos/comun";
-import type { DatosCaptura, NuevaFuente, RefAsignable, RespuestaARegistrar, RespuestaSimulada } from "@/datos/tipos/operacion";
+import type { Archivo, DatosCaptura, NuevaFuente, RefAsignable, RespuestaARegistrar, RespuestaSimulada } from "@/datos/tipos/operacion";
 import { aEstado, avisar, leerMotivo, type EstadoAccion } from "./comun";
 import { leerToken } from "@/locales/sesion";
 
@@ -18,6 +18,18 @@ const motivo = (fd: FormData): Motivo => {
   const m = leerMotivo(fd);
   return { codigo: m.codigo ?? "", detalle: m.detalle ?? "" };
 };
+
+/** Un archivo del formulario: su nombre, su peso y, si se acaba de elegir, el archivo mismo. */
+async function archivoDe(fd: FormData, k: string, def = ""): Promise<Archivo | undefined> {
+  const nombre = texto(fd, k) || def;
+  if (!nombre) return undefined;
+  const f = fd.get(`${k}_archivo`);
+  return {
+    nombre,
+    peso: texto(fd, `${k}_peso`) || "—",
+    ...(f instanceof File && f.size > 0 ? { subido: { nombre: f.name, tipo: f.type || "application/octet-stream", bytes: new Uint8Array(await f.arrayBuffer()) } } : {}),
+  };
+}
 
 function volverDe(fd: FormData): string {
   const v = texto(fd, "volver");
@@ -56,12 +68,13 @@ export async function reabrirAlerta(_: EstadoAccion, fd: FormData) {
 export async function pasarAOtraPersona(_: EstadoAccion, fd: FormData) {
   const pantalla = texto(fd, "pantalla");
   const ref = (pantalla === "A3" ? { pantalla, id: id(fd) as IdUsuario } : { pantalla, id: id(fd) as IdRifa }) as RefAsignable;
-  return correr(fd, (r, t) => r.pasarAOtraPersona(t, ref, texto(fd, "a") as ClavePersona));
+  return correr(fd, (r, t) => r.pasarAOtraPersona(t, ref, texto(fd, "a") as ClavePersona, fd.has("motivo_codigo") ? motivo(fd) : undefined));
 }
 
 // ───────────────────────────── A3 · Perfiles ─────────────────────────────
 
-export async function aprobarPerfil(_: EstadoAccion, fd: FormData) {
+export async function aprobarPerfil(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  if (!marcado(fd, "revision")) return { ok: false, mensaje: "Marca que revisaste la cédula y la selfie." };
   return correr(fd, (r, t) =>
     r.aprobarPerfil(t, id(fd) as IdUsuario, { revisionConfirmada: marcado(fd, "revision"), nota: texto(fd, "nota") }),
   );
@@ -77,14 +90,18 @@ export async function rechazarPerfil(_: EstadoAccion, fd: FormData) {
 export async function verDocumento(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
   const token = await leerToken();
   if (!token) redirect("/ingreso");
-  const r = await obtenerRepositorio().verDocumento(token, id(fd) as IdUsuario);
+  const r = await obtenerRepositorio().verDocumento(token, id(fd) as IdUsuario, texto(fd, "para"), fd.has("motivo_codigo") ? motivo(fd) : undefined);
   return r.ok ? { ok: true, mensaje: r.valor.documento } : aEstado(r);
 }
 
 // ───────────────────────────── A4 · Revisión de rifas ─────────────────────────────
 
 export async function aprobarRifa(_: EstadoAccion, fd: FormData) {
-  return correr(fd, (r, t) => r.aprobarRifa(t, id(fd) as IdRifa));
+  // El diálogo pide confirmar cada comprobación (`revisiones` dice cuántas muestra).
+  if (fd.getAll("revision").length < (Number(texto(fd, "revisiones")) || 1)) {
+    return { ok: false, mensaje: "Marca lo que revisaste antes de aprobar." };
+  }
+  return correr(fd, (r, t) => r.aprobarRifa(t, id(fd) as IdRifa, texto(fd, "nota") || undefined));
 }
 
 export async function devolverRifa(_: EstadoAccion, fd: FormData) {
@@ -114,11 +131,13 @@ export async function rechazarReapertura(_: EstadoAccion, fd: FormData) {
 
 export async function radicar(_: EstadoAccion, fd: FormData) {
   const radicado = texto(fd, "radicado");
+  const comprobante = await archivoDe(fd, "comprobante");
+  if (radicado && !comprobante) return { ok: false, mensaje: "Sube el sello de recibido que te dieron en la ventanilla." };
   const datos = radicado
     ? {
         radicado: radicado as `RAD-${string}`,
         fecha: isoBogota(texto(fd, "fecha")),
-        comprobante: { nombre: texto(fd, "comprobante") || "comprobante-radicacion.pdf", peso: "—" },
+        comprobante: comprobante as Archivo,
       }
     : undefined;
   return correr(fd, (r, t) => r.radicar(t, id(fd) as IdRifa, datos));
@@ -131,11 +150,13 @@ export async function registrarRespuesta(_: EstadoAccion, fd: FormData) {
   else if (tipo === "negada") respuesta = { tipo, motivo: motivo(fd) };
   else {
     const nota = texto(fd, "nota");
+    const documento = await archivoDe(fd, "documento");
     respuesta = {
       tipo: "autorizada",
       numero: texto(fd, "numero"),
       fechaResolucion: texto(fd, "fecha_resolucion"),
       vigenteHasta: texto(fd, "vigente_hasta"),
+      ...(documento ? { documento } : {}),
       ...(nota ? { nota } : {}),
     };
   }
@@ -156,18 +177,19 @@ export async function desistirTramite(_: EstadoAccion, fd: FormData) {
 
 // ───────────────────────────── A6 · Sorteos ─────────────────────────────
 
-function captura(fd: FormData, p = ""): DatosCaptura {
+async function captura(fd: FormData, p = ""): Promise<DatosCaptura> {
   return {
     tipo: texto(fd, `${p}tipo`),
     premio: { numero: texto(fd, `${p}numero`), serie: texto(fd, `${p}serie`) },
     numeroSorteo: texto(fd, `${p}sorteo`),
     fechaSorteo: texto(fd, `${p}fecha`),
-    evidencia: { nombre: texto(fd, `${p}evidencia`) || "evidencia.pdf", peso: "—" },
+    evidencia: (await archivoDe(fd, `${p}evidencia`, "evidencia.pdf")) as Archivo,
   };
 }
 
 export async function capturarFuente(_: EstadoAccion, fd: FormData) {
-  return correr(fd, (r, t) => r.capturarFuente(t, id(fd) as IdRifa, texto(fd, "fuente") === "2" ? 2 : 1, captura(fd)));
+  const datos = await captura(fd);
+  return correr(fd, (r, t) => r.capturarFuente(t, id(fd) as IdRifa, texto(fd, "fuente") === "2" ? 2 : 1, datos));
 }
 
 export async function confirmarResultado(_: EstadoAccion, fd: FormData) {
@@ -175,7 +197,9 @@ export async function confirmarResultado(_: EstadoAccion, fd: FormData) {
 }
 
 export async function pedirConfirmacion(_: EstadoAccion, fd: FormData) {
-  return correr(fd, (r, t) => r.pedirConfirmacion(t, id(fd) as IdRifa, texto(fd, "a") as ClavePersona));
+  const a = texto(fd, "a");
+  if (!a) return { ok: false, error: "dato_invalido", mensaje: "Elige a quién pedírselo.", campos: { a: "Elige a quién pedírselo." } } satisfies EstadoAccion;
+  return correr(fd, (r, t) => r.pedirConfirmacion(t, id(fd) as IdRifa, a, texto(fd, "nota") || undefined));
 }
 
 export async function pedirNuevaCaptura(_: EstadoAccion, fd: FormData) {
@@ -189,8 +213,10 @@ export async function enviarReportePrevio(_: EstadoAccion, fd: FormData) {
 }
 
 export async function pedirCorreccionResultado(_: EstadoAccion, fd: FormData) {
-  const fuente = (p: string): NuevaFuente => ({ ...captura(fd, p), quien: texto(fd, `${p}quien`) as ClavePersona });
-  return correr(fd, (r, t) => r.pedirCorreccionResultado(t, id(fd) as IdRifa, motivo(fd), [fuente("f1_"), fuente("f2_")]));
+  const fuente = async (p: string): Promise<NuevaFuente> => ({ ...(await captura(fd, p)), quien: texto(fd, `${p}quien`) as ClavePersona });
+  const f1 = await fuente("f1_");
+  const f2 = await fuente("f2_");
+  return correr(fd, (r, t) => r.pedirCorreccionResultado(t, id(fd) as IdRifa, motivo(fd), [f1, f2]));
 }
 
 export async function aprobarCorreccionResultado(_: EstadoAccion, fd: FormData) {

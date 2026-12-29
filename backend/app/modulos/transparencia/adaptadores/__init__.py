@@ -12,6 +12,7 @@ Las pruebas cambian cualquiera por un doble con `usar(...)` y vuelven con `resta
 import os
 from typing import Any
 
+from app.core.config import Entorno, obtener_settings
 from app.core.errores import ErrorClover
 
 _dobles: dict[str, Any] = {}
@@ -74,6 +75,38 @@ def transmisor() -> Any:
         else:
             raise ErrorClover("ADAPTADOR_DESCONOCIDO", f"CLOVER_TRN_TRANSMISION={nombre} no existe.", 500)
     return _cache[("transmisor", nombre)]
+
+
+def _es_produccion() -> bool:
+    return obtener_settings().entorno == Entorno.PRODUCCION
+
+
+def generador_listo() -> bool:
+    """Si el generador elegido puede dar un número que valga aquí: en producción nunca uno simulado, y uno declarado
+    pero sin construir (`listo = False`) no vale en ninguna parte."""
+    g = generador()
+    return bool(getattr(g, "listo", True)) and (not _es_produccion() or bool(getattr(g, "es_real", False)))
+
+
+def exigir_generador() -> None:
+    if not generador_listo():
+        raise ErrorClover(
+            "GENERADOR_NO_DISPONIBLE",
+            "El sorteo con número aleatorio no está disponible en este ambiente: falta conectar el generador real, "
+            "con prueba pública. No se pide ningún número.",
+            503,
+        )
+
+
+def comprobar_produccion() -> None:
+    """Al arrancar: en producción no se publica un sello de mentira, ni se arranca sin poder sellar."""
+    if not _es_produccion():
+        return
+    s = sellador()
+    if not getattr(s, "es_real", False):
+        raise RuntimeError("En producción el sello de los boletos no puede ser simulado: CLOVER_TRN_SELLADOR.")
+    if hasattr(s, "comprobar"):
+        s.comprobar()  # sin la biblioteca, mejor no arrancar que vender boletos sin sello
 
 
 def usar(**dobles: Any) -> None:

@@ -51,7 +51,7 @@ interface Trazo {
   guiones?: string;
 }
 const trazoDe = (serie: SerieLinea, i: number, tinta: string, gris: string, gris2: string): Trazo => {
-  if (serie.resaltada) return { stroke: color.verdeTrebol, ancho: 3 };
+  if (serie.resaltada) return { stroke: color.protagonista, ancho: 3 };
   const sinResaltar: Trazo[] = [
     { stroke: tinta, ancho: 2 },
     { stroke: gris, ancho: 2, guiones: "6 4" },
@@ -97,8 +97,8 @@ export function GraficaLinea({
   const techo = techoRedondo(Math.max(0, ...todos));
   const marcas = marcasEje(techo, formato);
   const resumen = resumirLinea(titulo, series, formato);
-  const gris = tema.lineaControl;
-  const gris2 = tema.texto2;
+  const gris = tema.textoTerciario;
+  const gris2 = tema.textoTerciario;
 
   const dibujar = (ancho: number) => {
     if (etiquetas.length === 0) return <SinDatos />;
@@ -118,8 +118,8 @@ export function GraficaLinea({
       <Svg width={ancho} height={arriba + alto + abajo}>
         {marcas.map((m) => (
           <G key={m}>
-            <Line x1={ejeIzq} x2={ancho - derecha} y1={y(m)} y2={y(m)} stroke={m === 0 ? tema.texto : tema.linea} strokeWidth={1} />
-            <TextoSvg {...textoSvgMono} x={ejeIzq - 8} y={y(m) + 4} fill={tema.texto2} textAnchor="end">
+            <Line x1={ejeIzq} x2={ancho - derecha} y1={y(m)} y2={y(m)} stroke={m === 0 ? tema.bordeCampo : tema.borde} strokeWidth={1} />
+            <TextoSvg {...textoSvgMono} x={ejeIzq - 8} y={y(m) + 4} fill={tema.textoTerciario} textAnchor="end">
               {formato(m)}
             </TextoSvg>
           </G>
@@ -131,7 +131,7 @@ export function GraficaLinea({
               {...textoSvgMono}
               x={x(i)}
               y={arriba + alto + 16}
-              fill={tema.texto2}
+              fill={tema.textoTerciario}
               textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}
             >
               {e}
@@ -155,7 +155,7 @@ export function GraficaLinea({
               />
               {s.resaltada
                 ? s.puntos.map((p, j) => (
-                    <Circle key={j} cx={x(j)} cy={y(p.valor)} r={4} fill={color.verdeTrebol} stroke={color.tinta} strokeWidth={1} />
+                    <Circle key={j} cx={x(j)} cy={y(p.valor)} r={6} fill={color.protagonista} stroke={tema.superficieElevada} strokeWidth={3} />
                   ))
                 : null}
             </G>
@@ -177,9 +177,9 @@ export function GraficaLinea({
           <View key={s.nombre} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Svg width={24} height={12}>
               <Line x1={2} x2={22} y1={6} y2={6} stroke={t.stroke} strokeWidth={t.ancho} strokeDasharray={t.guiones} strokeLinecap="round" />
-              {s.resaltada ? <Circle cx={12} cy={6} r={4} fill={color.verdeTrebol} stroke={color.tinta} strokeWidth={1} /> : null}
+              {s.resaltada ? <Circle cx={12} cy={6} r={4} fill={color.protagonista} /> : null}
             </Svg>
-            <Text style={[sans("pie", "medio"), { color: tema.texto2 }]}>{s.nombre}</Text>
+            <Text style={[sans("pie", "medio"), { color: tema.textoTerciario }]}>{s.nombre}</Text>
           </View>
         );
       })}
@@ -215,8 +215,8 @@ export function GraficaLinea({
             const p = s.puntos[i];
             return p ? (
               <View key={s.nombre} style={{ flexDirection: "row", alignItems: "baseline", gap: espacio[1] }}>
-                {series.length > 1 ? <Text style={[sans("pie"), { color: tema.texto2 }]}>{s.nombre}</Text> : null}
-                <Dato colorTexto={s.resaltada ? tema.textoVerde : tema.texto}>{formato(p.valor)}</Dato>
+                {series.length > 1 ? <Text style={[sans("pie"), { color: tema.textoTerciario }]}>{s.nombre}</Text> : null}
+                <Dato colorTexto={s.resaltada ? tema.textoSecundario : tema.texto}>{formato(p.valor)}</Dato>
               </View>
             ) : null;
           })}

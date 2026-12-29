@@ -4,11 +4,11 @@ import Svg, { Circle, G, Path } from "react-native-svg";
 import { iconos, type NodoIcono, type NombreIcono } from "@clover/tokens/iconos";
 import { useTema } from "./tema";
 
-export type TamanoIcono = 16 | 20 | 24 | 32 | 48;
+export type TamanoIcono = 16 | 20 | 24 | 32 | 48 | 96;
 
 export interface IconoProps {
   nombre: NombreIcono;
-  /** 24 en interfaz, 20 en listas densas, 16 en etiquetas y sellos, 32–48 en estados vacíos. */
+  /** 24 en interfaz, 20 en listas densas, 16 en etiquetas y sellos, 32–48 en estados vacíos, 96 en un bloque de ilustración. */
   tamano?: TamanoIcono;
   /** Color; por defecto el texto del tema. Verde sobre blanco: `temas.claro.textoVerde`, nunca Verde Trébol. */
   color?: string;

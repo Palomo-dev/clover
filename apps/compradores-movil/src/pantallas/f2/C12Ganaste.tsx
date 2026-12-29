@@ -6,9 +6,12 @@ import { type Reclamo, fecha, numeroBoleto, pesos } from "@clover/datos-comprado
 import { router, useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import { useCarga } from "@/datos/repositorio";
-import { Aviso, Boton, Cabecera, Desplazable, Esqueleto, Estado, Etiqueta, Pantalla, PieFijo, Texto } from "@/locales";
-import { espacio, margen } from "@/tema";
-import { ListaDatos, MarcadorPremio, PasosAvance, verificadoExtra, type PasoAvance } from "./comun/componentes";
+import { Aviso, Boton, Cabecera, Datos, Desplazable, Dock, Enlace, Esqueleto, Estado, Etiqueta, LineaResponsable, Pantalla, TituloGrande } from "@/locales";
+import { espacio, esquina, margen } from "@/tema";
+import { Enlaces, FotoRifa } from "../comun/rifa";
+import { FilaPlazoVencido } from "../compra2026/caso-piezas";
+import { TarjetaPremios } from "../compra2026/combo";
+import { FichaNumero, PasosAvance, type PasoAvance } from "./comun/componentes";
 import { useAhora } from "./comun/estado";
 import { MOTIVO_RECHAZO, conPunto } from "./comun/texto";
 
@@ -28,7 +31,7 @@ export function estadoPremio(reclamo: Reclamo, rifador: string, ahora: Date) {
       : identidad === "en_revision"
         ? { titulo: "Verifica tu identidad", estado: "En revisión", forma: "disponible", texto: "Recibimos tus fotos. Te avisamos en menos de 24 horas." }
         : identidad === "rechazado"
-          ? { titulo: "Verifica tu identidad", estado: "Rechazada", forma: "disponible", destacado: true, texto: MOTIVO_RECHAZO }
+          ? { titulo: "Verifica tu identidad", estado: "Rechazada", forma: "disponible", destacado: true, texto: reclamo.rechazo?.motivo ?? MOTIVO_RECHAZO }
           : { titulo: "Verifica tu identidad", estado: "Por hacer", forma: "disponible", destacado: true, texto: "Foto de tu cédula por ambas caras y una selfie. Toma unos 3 minutos." };
 
   const textoEntrega = conPunto(`Acuerda fecha, hora y lugar con ${rifador}`);
@@ -43,7 +46,7 @@ export function estadoPremio(reclamo: Reclamo, rifador: string, ahora: Date) {
             ? { titulo: "Coordina la entrega", estado: "Propuesta nueva", forma: "disponible", destacado: true, texto: `${rifador} propuso entregarte tu premio el ${fecha(e.fecha)}, ${franja}.` }
             : { titulo: "Coordina la entrega", estado: "Por hacer", forma: "disponible", destacado: true, texto: textoEntrega };
 
-  const textoDeclaracion = "Declaras que recibiste el premio y que eres la titular del boleto. Se firma el día de la entrega.";
+  const textoDeclaracion = "Declaras que recibiste el premio y que el boleto es tuyo. Se firma el día de la entrega.";
   const paso3: PasoAvance =
     entrega !== "hecho"
       ? { titulo: "Firma la declaración jurada", estado: "Después del paso 2", forma: "bloqueado", texto: textoDeclaracion }
@@ -60,7 +63,7 @@ export function estadoPremio(reclamo: Reclamo, rifador: string, ahora: Date) {
   const accion: { texto: string; destino: "verificacion" | "entrega" | "reclamo" } = vencido
     ? { texto: "Abrir un reclamo", destino: "reclamo" }
     : identidad === "pendiente"
-      ? { texto: "Empezar", destino: "verificacion" }
+      ? { texto: "Verificar mi identidad", destino: "verificacion" }
       : identidad === "en_revision"
         ? { texto: "Ver el estado", destino: "verificacion" }
         : identidad === "rechazado"
@@ -74,15 +77,11 @@ export function estadoPremio(reclamo: Reclamo, rifador: string, ahora: Date) {
                 : { texto: "Coordinar la entrega", destino: "entrega" };
 
   const dias = Math.max(0, Math.floor((Date.parse(reclamo.plazo) - ahora.getTime()) / DIA));
-  const diasTexto = dias === 1 ? "1 día" : `${dias} días`;
-  const plazo =
-    identidad === "hecho" || vencido
-      ? null
-      : dias <= 7
-        ? `Te quedan ${diasTexto} para verificar tu identidad: hasta el ${fecha(reclamo.plazo)}.`
-        : `Tienes hasta el ${fecha(reclamo.plazo)} para verificar tu identidad. Te quedan ${diasTexto}.`;
+  const plazo = identidad === "hecho" || vencido ? null : `Son tres pasos. Hazlo antes del ${fecha(reclamo.plazo)}.`;
 
-  return { pasos, hechos, accion, plazo, vencido, recibido };
+  const quedan = plazo === null ? null : dias === 1 ? "Te queda 1 día" : `Te quedan ${dias} días`;
+
+  return { pasos, hechos, accion, plazo, quedan, vencido, recibido };
 }
 
 export default function C12Ganaste() {
@@ -103,7 +102,7 @@ export default function C12Ganaste() {
       <Pantalla>
         <Cabecera titulo="Tu premio" onAtras={volver} />
         {carga.estado === "error" ? (
-          <Estado icono="error-circulo" titulo="No pudimos cargar tu premio" texto="Intenta de nuevo en un momento." accion={{ texto: "Intentar de nuevo", onPress: carga.reintentar }} />
+          <Estado error icono="alerta" titulo="No pudimos cargar tu premio" texto="Intenta de nuevo en un momento." accion={{ texto: "Intentar de nuevo", onPress: carga.reintentar }} />
         ) : (
           <View style={{ padding: margen, gap: espacio[4] }} accessible accessibilityLabel="Cargando tu premio">
             <Esqueleto alto={160} />
@@ -120,64 +119,70 @@ export default function C12Ganaste() {
   }
 
   const { boleto, rifa, rifador, reclamo } = carga.datos;
-  const p = estadoPremio(reclamo, rifador.nombre, ahora);
+  const base = estadoPremio(reclamo, rifador.nombre, ahora);
+  const { combo } = reclamo;
+  /* Un combo se entrega premio por premio: con la identidad lista, todo sigue en «Tus premios». */
+  const p = combo && !base.vencido && reclamo.pasos.identidad === "hecho" ? { ...base, recibido: combo.entregados >= combo.total, accion: { texto: "Ver mis premios", destino: "entrega" as const } } : base;
+  const atrasada = !p.recibido && Boolean(reclamo.venceEntrega && ahora.getTime() > Date.parse(reclamo.venceEntrega));
   const ir = () =>
     p.accion.destino === "reclamo" ? reclamar() : router.push(p.accion.destino === "verificacion" ? `/verificacion/${boleto.id}` : `/premio/${boleto.id}/entrega`);
 
+  const [titulo, detalle] = p.vencido
+    ? ["Se venció el plazo", `El plazo para reclamar terminó el ${fecha(reclamo.plazo)}. Si tuviste un problema para hacerlo, cuéntanos y lo revisamos.`]
+    : combo
+      ? p.recibido
+        ? [`Ya son tuyos los ${combo.total}`, `Guardamos las ${combo.total} actas en tu boleto.`]
+        : [`Son tuyos los ${combo.total}. Ahora reclámalos`, p.plazo ?? "Ya verificamos tu identidad. Cada premio tiene su fecha y su acta."]
+      : p.recibido && reclamo.entrega
+        ? ["Ya es tuyo", `Entregado el ${fecha(reclamo.entrega.fecha)}. Guardamos el acta y tu declaración.`]
+        : ["Es tuyo. Ahora reclámalo", p.plazo ?? "Ya verificamos tu identidad. Falta la entrega."];
+
   return (
     <Pantalla sinZonaInferior>
-      <Cabecera titulo="Tu premio" onAtras={volver} />
-      <Desplazable contentContainerStyle={{ paddingTop: espacio[2] }}>
-        <View style={{ gap: espacio[3] }}>
-          <MarcadorPremio alto={160} nota="FOTO DEL PREMIO" />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[2] }}>
-            <Texto nivel="h3" style={{ flex: 1 }}>
-              {rifa.nombre}
-            </Texto>
-            <Etiqueta tono="ganador" icono="ganador">
-              Ganador
+      <Cabecera titulo={combo ? "Tus premios" : "Tu premio"} onAtras={volver} />
+      <Desplazable>
+        <View>
+          <FotoRifa rifa={rifa} proporcion="16:10" style={esquina.bloque} />
+          <View style={{ position: "absolute", left: 14, bottom: 14 }}>
+            <FichaNumero numero={numeroBoleto(boleto.numero, rifa.cifras)} tono="ganador" />
+          </View>
+        </View>
+
+        <View style={{ gap: espacio[3] }} accessibilityLiveRegion="polite">
+          <TituloGrande detalle={detalle}>{titulo}</TituloGrande>
+          {p.quedan ? (
+            <Etiqueta tono="pendiente" icono="reloj" style={{ alignSelf: "flex-start" }}>
+              {p.quedan}
             </Etiqueta>
-          </View>
-          <ListaDatos
-            filas={[
-              { rotulo: "Valor del premio", valor: pesos(rifa.valorPremio), mono: true },
-              { rotulo: "Tu boleto", valor: numeroBoleto(boleto.numero, rifa.cifras), mono: true },
-              { rotulo: "Rifador", valor: rifador.nombre, extra: verificadoExtra(rifador.verificado) },
-            ]}
-          />
+          ) : null}
         </View>
 
-        <Texto nivel="h2">Ganaste. Ahora reclama tu premio.</Texto>
+        {atrasada && !combo ? <FilaPlazoVencido boletoId={boleto.id} clover={Boolean(rifa.garantias.respaldo)} /> : null}
 
-        {p.vencido ? (
-          <View style={{ gap: espacio[3] }}>
-            <Aviso icono="reloj">{`El plazo para reclamar venció el ${fecha(reclamo.plazo)}.`}</Aviso>
-            <Texto>Si crees que es un error o tuviste un problema para reclamar, abre un reclamo y lo revisamos.</Texto>
-          </View>
-        ) : p.recibido && reclamo.entrega ? (
-          <Aviso tono="exito">{`Premio entregado el ${fecha(reclamo.entrega.fecha)}. Guardamos el acta y tu declaración en tu cuenta.`}</Aviso>
-        ) : p.plazo ? (
-          <Aviso icono="reloj">{p.plazo}</Aviso>
-        ) : null}
+        {combo && reclamo.pasos.identidad === "hecho" ? <TarjetaPremios premios={rifa.premios ?? []} /> : <PasosAvance pasos={p.pasos} hechos={p.hechos} onPress={ir} />}
 
-        <PasosAvance pasos={p.pasos} hechos={p.hechos} />
+        <Datos
+          pares={[
+            { rotulo: combo ? "Premios" : "Premio", valor: rifa.nombre },
+            { rotulo: "Valor", valor: pesos(rifa.valorPremio, rifa.moneda) },
+            { rotulo: "Rifador", valor: rifador.nombre },
+            { rotulo: "Se sorteó", valor: fecha(rifa.fechaSorteo) },
+          ]}
+        />
 
-        <Aviso icono="candado">Reclamar tu premio no tiene costo. Nadie de Clover ni del rifador te va a pedir dinero, claves ni códigos para entregártelo.</Aviso>
+        <Aviso icono="candado">Reclamar no tiene costo. Nadie de Clover ni del rifador te va a pedir dinero, claves ni códigos.</Aviso>
 
-        <View style={{ alignItems: "flex-start", marginLeft: -espacio[3] }}>
-          <Boton variante="texto" onPress={() => router.push({ pathname: "/asistente", params: { pregunta: `¿Cómo reclamo mi premio de la rifa ${rifa.nombre}?` } })}>
-            Preguntas sobre tu premio
-          </Boton>
-          <Boton variante="texto" onPress={reclamar}>
-            Abrir un reclamo
-          </Boton>
-        </View>
+        <Enlaces>
+          <Enlace onPress={() => router.push({ pathname: "/asistente", params: { pregunta: `¿Cómo reclamo mi premio de la rifa ${rifa.nombre}?` } })}>Preguntas sobre tu premio</Enlace>
+          <Enlace onPress={reclamar}>Abrir un reclamo</Enlace>
+        </Enlaces>
+        <LineaResponsable />
       </Desplazable>
-      <PieFijo enPestanas style={{ paddingBottom: espacio[3] }}>
-        <Boton bloque onPress={ir}>
+      <Dock>
+        <Boton variante={p.accion.destino === "verificacion" ? "compra" : "principal"} onPress={ir}>
           {p.accion.texto}
         </Boton>
-      </PieFijo>
+      </Dock>
     </Pantalla>
   );
 }

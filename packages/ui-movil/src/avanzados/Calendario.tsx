@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { esquina, espacio, medida, radio } from "@clover/tokens";
-import { BotonIcono, Icono, useTema } from "../base";
-import { Dato, mono, sans } from "./_comun";
+import { color, esquina, espacio, medida, radio, sombra, type Tema } from "@clover/tokens";
+import { BotonIcono, Icono, estiloFamilia, useTema } from "../base";
+import { Dato, sans, titular } from "./_comun";
 import {
   DIAS_CORTOS,
   aIso,
@@ -58,7 +58,13 @@ export interface CalendarioProps {
 type EstadoDia = "elegida" | "disponible" | "apagada";
 
 const ANCHO_CELDA = medida.areaTactil; // 48
-const LADO_DIA = 44;
+const LADO_DIA = 46;
+
+/** Disponible en Menta; la elegida en Trébol con anillo negro, para que se note también sin color. */
+const pinta = (estado: EstadoDia, tema: Tema): ViewStyle =>
+  estado === "elegida"
+    ? { backgroundColor: color.protagonista, boxShadow: `0 0 0 2px ${tema.accion}` }
+    : { backgroundColor: estado === "disponible" ? color.energia : "transparent" };
 
 /**
  * Calendario para elegir la fecha (y la hora) del sorteo. Componente nuevo (R9): no existía clase `cl-*`;
@@ -120,19 +126,27 @@ export function Calendario({
   const horaFija = !alElegirHora || !horas || horas.length < 2;
 
   return (
-    <View testID={testID} style={[{ gap: espacio[3] }, style]}>
+    <View
+      testID={testID}
+      style={[
+        { gap: espacio[3], padding: espacio[4], maxWidth: 392, width: "100%", backgroundColor: tema.superficieElevada },
+        esquina.tarjeta,
+        sombra.tarjeta,
+        style,
+      ]}
+    >
       {/* Cabeza: mes anterior · mes · mes siguiente */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <BotonIcono icono="atras" etiqueta="Mes anterior" deshabilitado={!hayAnterior} onPress={() => setVista(anterior)} />
+        <BotonIcono icono="atras" etiqueta="Mes anterior" style={{ backgroundColor: tema.pagina }} deshabilitado={!hayAnterior} onPress={() => setVista(anterior)} />
         <Text
           accessibilityRole="header"
           accessibilityLiveRegion="polite"
           accessibilityLabel={`${etiqueta}: ${tituloMes}`}
-          style={[sans("cuerpo", "seminegrita"), { color: tema.texto }]}
+          style={[titular(), { color: tema.texto }]}
         >
-          {nombreMes(vista.mes)} <Text style={[mono(16), { color: tema.texto }]}>{vista.anio}</Text>
+          {tituloMes}
         </Text>
-        <BotonIcono icono="adelante" etiqueta="Mes siguiente" deshabilitado={!haySiguiente} onPress={() => setVista(siguiente)} />
+        <BotonIcono icono="adelante" etiqueta="Mes siguiente" style={{ backgroundColor: tema.pagina }} deshabilitado={!haySiguiente} onPress={() => setVista(siguiente)} />
       </View>
 
       {/* Días de la semana (decorativos: cada día ya dice su nombre) */}
@@ -142,15 +156,15 @@ export function Calendario({
         importantForAccessibility="no-hide-descendants"
       >
         {DIAS_CORTOS.map((d) => (
-          <Text key={d} style={[sans("pie", "medio"), { flex: 1, textAlign: "center", color: tema.texto2 }]}>
+          <Text key={d} style={[sans("pie", "medio"), { flex: 1, textAlign: "center", color: tema.textoTerciario }]}>
             {d}
           </Text>
         ))}
       </View>
 
-      <View style={{ alignSelf: "center", width: "100%", maxWidth: ANCHO_CELDA * 7, gap: 4 }}>
+      <View style={{ alignSelf: "center", width: "100%", maxWidth: ANCHO_CELDA * 7, gap: 2 }}>
         {semanas.map((semana, s) => (
-          <View key={s} style={{ flexDirection: "row" }}>
+          <View key={s} style={{ flexDirection: "row", gap: 2 }}>
             {semana.map((iso, d) => {
               if (!iso) return <View key={`h${d}`} style={{ flex: 1, height: ANCHO_CELDA }} />;
               const { estado, motivo } = estadoDe(iso);
@@ -171,17 +185,22 @@ export function Calendario({
                 >
                   <View
                     style={{
-                      width: LADO_DIA,
+                      width: "100%",
+                      maxWidth: LADO_DIA,
                       height: LADO_DIA,
-                      ...esquina.s,
-                      borderWidth: 1,
-                      borderColor: elegida ? tema.texto : apagada ? "transparent" : tema.texto,
-                      backgroundColor: elegida ? tema.accion : "transparent",
+                      ...esquina.celda,
+                      ...pinta(estado, tema),
                       alignItems: "center",
                       justifyContent: "center",
                     }}
                   >
-                    <Dato colorTexto={elegida ? tema.sobreAccion : apagada ? tema.texto3 : tema.texto}>{dia}</Dato>
+                    <Dato
+                      tamano={16}
+                      colorTexto={elegida ? color.sobreProtagonista : apagada ? tema.textoTerciario : color.sobreEnergia}
+                      style={estiloFamilia(apagada ? 500 : 800, "marca")}
+                    >
+                      {String(Number(dia))}
+                    </Dato>
                   </View>
                 </Pressable>
               );
@@ -202,11 +221,11 @@ export function Calendario({
         <Icono nombre="fecha" tamano={20} />
         {valor ? (
           <>
-            <Text style={[sans("cuerpo"), { color: tema.texto2 }]}>Fecha elegida</Text>
+            <Text style={[sans("cuerpo"), { color: tema.textoTerciario }]}>Fecha elegida</Text>
             <Dato testID="calendario-fecha">{`${aTextoFecha(valor)}${conHora && hora ? ` · ${hora}` : ""}`}</Dato>
           </>
         ) : (
-          <Text style={[sans("cuerpo"), { color: tema.texto2 }]}>Elige una fecha en el calendario.</Text>
+          <Text style={[sans("cuerpo"), { color: tema.textoTerciario }]}>Elige una fecha en el calendario.</Text>
         )}
       </View>
 
@@ -214,12 +233,12 @@ export function Calendario({
         <View style={{ gap: espacio[2] }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[2] }}>
             <Text style={[sans("cuerpo", "medio"), { color: tema.texto }]}>{etiquetaHora}</Text>
-            {horaFija ? <Icono nombre="candado" tamano={16} color={tema.texto2} /> : null}
+            {horaFija ? <Icono nombre="candado" tamano={16} color={tema.textoTerciario} /> : null}
           </View>
           {horaFija ? (
             <View accessible accessibilityLabel={`${etiquetaHora}: ${hora ?? horas?.[0] ?? "sin definir"}${ayudaHora ? `. ${ayudaHora}` : ""}`}>
               <Dato tamano={16}>{hora ?? horas?.[0] ?? "--:--"}</Dato>
-              {ayudaHora ? <Text style={[sans("pie"), { color: tema.texto2 }]}>{ayudaHora}</Text> : null}
+              {ayudaHora ? <Text style={[sans("pie"), { color: tema.textoTerciario }]}>{ayudaHora}</Text> : null}
             </View>
           ) : (
             <View accessibilityRole="radiogroup" accessibilityLabel={etiquetaHora} style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
@@ -238,8 +257,8 @@ export function Calendario({
                       paddingHorizontal: espacio[4],
                       borderRadius: radio.pildora,
                       borderWidth: 1,
-                      borderColor: activa ? tema.texto : tema.lineaControl,
-                      backgroundColor: activa ? tema.accion : "transparent",
+                      borderColor: activa ? tema.accion : tema.borde,
+                      backgroundColor: activa ? tema.accion : tema.superficieElevada,
                       alignItems: "center",
                       justifyContent: "center",
                     }}
@@ -250,7 +269,7 @@ export function Calendario({
               })}
             </View>
           )}
-          {!horaFija && ayudaHora ? <Text style={[sans("pie"), { color: tema.texto2 }]}>{ayudaHora}</Text> : null}
+          {!horaFija && ayudaHora ? <Text style={[sans("pie"), { color: tema.textoTerciario }]}>{ayudaHora}</Text> : null}
         </View>
       ) : null}
     </View>
@@ -259,10 +278,10 @@ export function Calendario({
 
 function Leyenda() {
   const tema = useTema();
-  const muestras: { clave: EstadoDia; texto: string; dia: string }[] = [
-    { clave: "disponible", texto: "Disponible", dia: "08" },
-    { clave: "elegida", texto: "Elegida", dia: "15" },
-    { clave: "apagada", texto: "No disponible", dia: "14" },
+  const muestras: { clave: EstadoDia; texto: string }[] = [
+    { clave: "disponible", texto: "Disponible" },
+    { clave: "elegida", texto: "Elegida" },
+    { clave: "apagada", texto: "No disponible" },
   ];
   return (
     <View
@@ -274,24 +293,14 @@ function Leyenda() {
         <View key={m.clave} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <View
             style={{
-              width: 24,
-              height: 24,
-              borderTopLeftRadius: 6,
+              width: 16,
+              height: 16,
+              borderRadius: 5,
               borderTopRightRadius: 0,
-              borderBottomRightRadius: 6,
-              borderBottomLeftRadius: 6,
-              borderWidth: 1,
-              borderColor: m.clave === "apagada" ? "transparent" : tema.texto,
-              backgroundColor: m.clave === "elegida" ? tema.accion : "transparent",
-              alignItems: "center",
-              justifyContent: "center",
+              ...(m.clave === "apagada" ? { borderWidth: 1, borderColor: tema.bordeCampo } : pinta(m.clave, tema)),
             }}
-          >
-            <Dato tamano={12} colorTexto={m.clave === "elegida" ? tema.sobreAccion : m.clave === "apagada" ? tema.texto3 : tema.texto}>
-              {m.dia}
-            </Dato>
-          </View>
-          <Text style={[sans("pie", "medio"), { color: tema.texto2 }]}>{m.texto}</Text>
+          />
+          <Text style={[sans("pie", "medio"), { color: tema.textoTerciario }]}>{m.texto}</Text>
         </View>
       ))}
     </View>

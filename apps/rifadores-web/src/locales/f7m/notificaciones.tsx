@@ -1,12 +1,12 @@
 'use client';
 
 /**
- * Permiso de notificaciones en Mensajes (R22): tarjeta previa N1 dentro de la bandeja y,
- * si el navegador lo niega, la línea N3. `Notification.requestPermission()` solo se llama
- * tras un clic. El diálogo del navegador de la mesa es un dibujo (lo pinta el navegador real).
+ * Permiso de avisos en Mensajes (R22): la tarjeta para pedirlo y, si el navegador lo niega, la línea que lo dice.
+ * `Notification.requestPermission()` solo se llama tras un clic; el diálogo lo pone el navegador.
  */
-import { useState } from 'react';
-import { Icono } from '@/locales/icono';
+import { useCallback, useState } from 'react';
+import { Boton, BotonIcono, Icono } from '@clover/ui-web';
+import { Dialogo } from '@/locales/kit';
 
 type Paso = 'oculto' | 'previa' | 'negado';
 
@@ -17,15 +17,10 @@ function permisoActual(): NotificationPermission | 'sin-soporte' {
   return Notification.permission;
 }
 
-/**
- * `forzar`: «previa» (mesa R22 · Notificaciones, con el diálogo del navegador dibujado) o «negado».
- * Sin forzar no se muestra: la mesa principal de R22 se dibuja sin la tarjeta (decisión, ver informe).
- */
+/** `forzar`: «previa» o «negado». Sin forzar no se muestra: así está el tablero principal de Mensajes. */
 export function useNotificaciones(forzar?: 'previa' | 'negado') {
   const [paso, setPaso] = useState<Paso>(forzar ?? 'oculto');
-  const [dibujo, setDibujo] = useState(forzar === 'previa');
   const pedir = async () => {
-    setDibujo(false);
     if (permisoActual() === 'sin-soporte') {
       setPaso('negado');
       return;
@@ -34,7 +29,6 @@ export function useNotificaciones(forzar?: 'previa' | 'negado') {
     setPaso(r === 'granted' ? 'oculto' : r === 'denied' ? 'negado' : 'previa');
   };
   const ahoraNo = () => {
-    setDibujo(false);
     setPaso('oculto');
     try {
       window.localStorage.setItem(CLAVE, '1');
@@ -42,60 +36,37 @@ export function useNotificaciones(forzar?: 'previa' | 'negado') {
       /* sin almacenamiento: vuelve a salir la próxima vez */
     }
   };
-  return { paso, dibujo, pedir, ahoraNo, negar: () => (setDibujo(false), setPaso('negado')) };
+  return { paso, pedir, ahoraNo };
 }
 
 export function TarjetaNotificaciones({ paso, pedir, ahoraNo }: { paso: Paso; pedir: () => void; ahoraNo: () => void }) {
+  const [ayuda, setAyuda] = useState(false);
+  const cerrar = useCallback(() => setAyuda(false), []);
   if (paso === 'oculto') return null;
-  if (paso === 'negado') {
+  if (paso === 'previa') {
     return (
-      <p className="r7m-n3" role="status">
-        <Icono nombre="notificaciones" tamano={20} />
-        <span>Las notificaciones están desactivadas. Revisa Mensajes con frecuencia o actívalas desde el candado de la barra de direcciones.</span>
-        <button className="cl-btn-icono" type="button" aria-label="Cerrar el aviso de notificaciones" onClick={ahoraNo}>
-          <Icono nombre="cerrar" tamano={20} />
-        </button>
-      </p>
+      <section className="rw-m-permiso" aria-label="Avisos">
+        <Icono nombre="notificaciones" tamano={24} />
+        <p>Entérate cuando te escriban</p>
+        <Boton compacto onClick={pedir} aria-label="Activar los avisos">
+          Activar
+        </Boton>
+        <BotonIcono icono="cerrar" tamanoIcono={20} etiqueta="Ahora no" onClick={ahoraNo} />
+      </section>
     );
   }
   return (
-    <section className="w7-n1" aria-label="Notificaciones">
-      <div className="w7-n1__cabeza">
-        <span className="cl-icono-caja">
-          <Icono nombre="notificaciones" tamano={20} />
-        </span>
-        <div className="w7-pila-1">
-          <h2 className="cl-h3">Entérate cuando te escriban</h2>
-          <p className="w7-pie">Te avisamos de mensajes de compradores, preguntas nuevas y de la revisión de tus rifas y videos. Nada de publicidad.</p>
-        </div>
-      </div>
-      <div className="w7-fila">
-        <button className="cl-btn w7-btn-chico" type="button" onClick={pedir}>
-          Activar notificaciones
-        </button>
-        <button className="cl-btn cl-btn--texto w7-btn-chico" type="button" onClick={ahoraNo}>
-          Ahora no
+    <>
+      <div className="rw-m-linea" role="status">
+        <Icono nombre="sin-notificaciones" tamano={24} />
+        <p>Tienes los avisos apagados en este navegador.</p>
+        <button type="button" onClick={() => setAyuda(true)}>
+          Encender
         </button>
       </div>
-    </section>
-  );
-}
-
-/** Dibujo del diálogo del navegador (marcador «clover.co»), arriba a la izquierda. */
-export function DialogoNavegador({ alPermitir, alBloquear }: { alPermitir: () => void; alBloquear: () => void }) {
-  return (
-    <div className="w-permiso w7-permiso-nav" role="dialog" aria-label="Permiso del navegador">
-      <p>
-        <span className="w7-fuerte">clover.co</span> quiere mostrar notificaciones
-      </p>
-      <div className="w-permiso__botones">
-        <button className="cl-btn cl-btn--secundario" type="button" onClick={alBloquear}>
-          Bloquear
-        </button>
-        <button className="cl-btn cl-btn--secundario" type="button" onClick={alPermitir}>
-          Permitir
-        </button>
-      </div>
-    </div>
+      <Dialogo abierto={ayuda} alCerrar={cerrar} titulo="Enciende los avisos" ancho={440} pie={<Boton onClick={cerrar}>Entendido</Boton>}>
+        <p>Tu navegador los tiene bloqueados y solo tú puedes cambiarlo. Toca el ícono que está junto a la dirección de Clover, busca Notificaciones y elige Permitir.</p>
+      </Dialogo>
+    </>
   );
 }

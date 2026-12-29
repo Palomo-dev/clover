@@ -24,3 +24,36 @@ export function useSesionReemplazada(): string | null {
   }, []);
   return mensaje;
 }
+
+const EVENTO_VENCIDA = 'clover-sesion-vencida';
+
+/** Lo llama el repositorio de la API (`alSesionVencida`) cuando la sesión venció o no hay ninguna. */
+export function avisarSesionVencida() {
+  if (typeof window === 'undefined') return;
+  // Ya está ingresando, o mira una página pública: no hace falta avisarle.
+  if (/^\/(bienvenida|registro|rc)(\/|$)/.test(window.location.pathname)) return;
+  window.dispatchEvent(new Event(EVENTO_VENCIDA));
+}
+
+/** `true` desde que venció la sesión. */
+export function useSesionVencida(): boolean {
+  const [vencida, setVencida] = useState(false);
+  useEffect(() => {
+    const oir = () => setVencida(true);
+    window.addEventListener(EVENTO_VENCIDA, oir);
+    return () => window.removeEventListener(EVENTO_VENCIDA, oir);
+  }, []);
+  return vencida;
+}
+
+/** Donde el repositorio de la API guarda la sesión de esta pestaña. */
+export const LLAVE_SESION = 'clover-rifadores-token';
+
+/** Cierra la sesión en este navegador. Quien llama lleva a `/bienvenida`. */
+export function cerrarSesion() {
+  try {
+    window.sessionStorage.removeItem(LLAVE_SESION);
+  } catch {
+    /* sin almacenamiento: no hay sesión guardada */
+  }
+}

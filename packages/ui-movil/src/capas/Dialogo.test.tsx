@@ -20,4 +20,15 @@ describe("Dialogo", () => {
     await render(<Dialogo abierto={false} alCerrar={() => undefined} titulo="Oculto" />);
     expect(screen.queryByText("Oculto")).toBeNull();
   });
+
+  it("tocar el velo cierra, salvo que se pida lo contrario", async () => {
+    const alCerrar = jest.fn();
+    const velo = () => screen.getByLabelText("Cerrar", { includeHiddenElements: true });
+    await render(<Dialogo abierto alCerrar={alCerrar} titulo="Aviso" conCerrar={false} />);
+    await fireEvent.press(velo());
+    expect(alCerrar).toHaveBeenCalledTimes(1);
+    await screen.rerender(<Dialogo abierto alCerrar={alCerrar} titulo="Aviso" conCerrar={false} cerrarConVelo={false} />);
+    await fireEvent.press(velo());
+    expect(alCerrar).toHaveBeenCalledTimes(1);
+  });
 });

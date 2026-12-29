@@ -1,26 +1,28 @@
 /**
- * R3.0 · Verificación de identidad: resumen de los cuatro pasos. Sin atrás (el código ya se
- * validó): «Más tarde» abre la hoja «¿Terminas después?». La verificación es simulada.
+ * R3.0 · Verificación de identidad: resumen de los cuatro pasos. No se devuelve al código (ya se validó): volver y
+ * «Más tarde» abren la hoja «¿Terminas después?». Al enviar, las fotos se suben al servidor.
  * `?variante=` pendiente (por defecto: lo que haya en el dispositivo) · listo · error-foto ·
  * enviando · error-envio · salir · natural
  */
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useEffect, useState } from "react";
-import { BackHandler, Platform, StyleSheet, View } from "react-native";
+import { BackHandler, Platform, View } from "react-native";
+import { mensajeServidor } from "@/datos/errores";
 import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Aviso, Boton, Hoja, Icono, Pantalla, Separador, Texto } from "@/locales";
-import { claro, espacio } from "@/tema";
-import { Avance, EnlaceEnLinea, Esqueleto, FilaPaso, HojaDocumento } from "@/flujos/f4/componentes";
+import { BarraPasos, Bloque, Boton, Enlace, Fila, Grupo, Hoja, Pantalla, Texto, TituloGrande, type NombreIcono } from "@/locales";
+import { claro, color, espacio, radio } from "@/tema";
+import { enviarIdentidad } from "@/flujos/f4/acciones";
+import { AvisoRed, CajaEstado, ErrorLinea, HojaDocumento } from "@/flujos/f4/componentes";
 import { cambiarAlta, useAlta, type EstadoPaso, type IdPaso } from "@/flujos/f4/estado";
 import { reiniciarPila } from "@/flujos/f4/navegar";
-import { conPunto, usePerfilAlta } from "@/flujos/f4/perfil";
+import { usePerfilAlta } from "@/flujos/f4/perfil";
 
-const PASOS: { id: IdPaso; titulo: string; icono: "cedula" | "candado" | "prueba-vida"; ruta: string }[] = [
-  { id: "frente", titulo: "Cédula: frente", icono: "cedula", ruta: "/alta/verificacion/cedula?cara=frente" },
-  { id: "reverso", titulo: "Cédula: reverso", icono: "cedula", ruta: "/alta/verificacion/cedula?cara=reverso" },
-  { id: "biometria", titulo: "Autorización de datos biométricos", icono: "candado", ruta: "/alta/verificacion/biometria" },
-  { id: "selfie", titulo: "Selfie con prueba de vida", icono: "prueba-vida", ruta: "/alta/verificacion/selfie" },
+const PASOS: { id: IdPaso; titulo: string; icono: NombreIcono; ruta: Href; boton: string; repetir: string; sigue: string; falta: string }[] = [
+  { id: "frente", titulo: "Cédula: frente", icono: "perfil", ruta: "/alta/verificacion/cedula?cara=frente", boton: "Tomar el frente", repetir: "Repetir el frente", sigue: "Empieza por el frente de la cédula.", falta: "Falta el frente de la cédula." },
+  { id: "reverso", titulo: "Cédula: reverso", icono: "tarjeta", ruta: "/alta/verificacion/cedula?cara=reverso", boton: "Tomar el reverso", repetir: "Repetir el reverso", sigue: "Sigue el reverso de la cédula.", falta: "Falta el reverso de la cédula." },
+  { id: "biometria", titulo: "Autorización biométrica", icono: "huella", ruta: "/alta/verificacion/biometria", boton: "Dar la autorización", repetir: "Dar la autorización", sigue: "Sigue la autorización para la selfie.", falta: "Falta la autorización para la selfie." },
+  { id: "selfie", titulo: "Selfie en vivo", icono: "camara", ruta: "/alta/verificacion/selfie", boton: "Tomar la selfie", repetir: "Repetir la selfie", sigue: "Sigue la selfie en vivo.", falta: "Falta la selfie en vivo." },
 ];
 
 const TODO_LISTO: Record<IdPaso, EstadoPaso> = { frente: "lista", reverso: "lista", biometria: "lista", selfie: "lista" };
@@ -33,6 +35,7 @@ export default function ResumenVerificacion() {
   const { perfil } = usePerfilAlta();
   const [enviando, setEnviando] = useState(variante === "enviando");
   const [errorEnvio, setErrorEnvio] = useState(variante === "error-envio");
+  const [motivo, setMotivo] = useState<string | null>(null);
   const [salir, setSalir] = useState(variante === "salir");
   const [documento, setDocumento] = useState(false);
 
@@ -40,10 +43,12 @@ export default function ResumenVerificacion() {
     variante === "listo" || variante === "enviando" || variante === "error-envio"
       ? TODO_LISTO
       : variante === "error-foto"
-        ? { ...alta.pasos, frente: "error" }
+        ? { ...TODO_LISTO, frente: "error" }
         : alta.pasos;
   const natural = variante === "natural" || perfil.tipo === "natural";
-  const listos = PASOS.every((p) => pasos[p.id] === "lista");
+  const listos = PASOS.filter((p) => pasos[p.id] === "lista").length;
+  // Primero lo que hay que repetir; si no, lo que sigue en orden.
+  const siguiente = PASOS.find((p) => pasos[p.id] === "error") ?? PASOS.find((p) => pasos[p.id] !== "lista");
 
   // Android: el botón atrás del sistema abre «¿Terminas después?».
   useEffect(() => {
@@ -57,18 +62,15 @@ export default function ResumenVerificacion() {
 
   const enviar = async () => {
     setErrorEnvio(false);
+    setMotivo(null);
     setEnviando(true);
     try {
-      await repo.enviarIdentidad({
-        frente: alta.fotos.frente ?? "frente-local",
-        reverso: alta.fotos.reverso ?? "reverso-local",
-        selfie: alta.fotos.selfie ?? "selfie-local",
-        autorizaBiometricos: true,
-      });
+      await enviarIdentidad(repo);
       cambiarAlta({ verificacionAMedias: false, videollamada: false });
       reiniciarPila("/alta/estado");
-    } catch {
+    } catch (e) {
       setEnviando(false);
+      setMotivo(mensajeServidor(e));
       setErrorEnvio(true);
     }
   };
@@ -80,107 +82,102 @@ export default function ResumenVerificacion() {
     reiniciarPila("/inicio");
   };
 
-  if (enviando) {
-    return (
-      <Pantalla cabecera={{ titulo: "Verificación", atras: false }}>
-        <Avance paso={2} />
-        <View style={{ gap: espacio[4] }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Esqueleto alto={32} ancho="80%" />
-          {PASOS.map((p) => (
-            <View key={p.id} style={{ flexDirection: "row", gap: espacio[3], alignItems: "center" }}>
-              <Esqueleto alto={40} ancho={40} />
-              <View style={{ flex: 1, gap: espacio[2] }}>
-                <Esqueleto alto={16} ancho="70%" />
-                <Esqueleto alto={12} ancho="30%" />
-              </View>
-            </View>
-          ))}
-        </View>
-        <View style={estilos.enviando} accessibilityLiveRegion="polite">
-          <Texto nivel="cuerpoFuerte" centrado>
-            Enviando tus fotos…
-          </Texto>
-          <Texto tono="secundario" centrado>
-            No cierres esta pantalla.
-          </Texto>
-        </View>
-      </Pantalla>
-    );
-  }
+  const frase = enviando
+    ? "No cierres esta pantalla."
+    : errorEnvio
+      ? "Tus fotos siguen guardadas en este celular."
+      : !siguiente
+        ? "Revisa y envía."
+        : pasos[siguiente.id] === "error"
+          ? siguiente.falta
+          : siguiente.sigue;
 
   return (
     <Pantalla
-      cabecera={{
-        titulo: "Verificación",
-        atras: false,
-        acciones: <Boton texto="Más tarde" variante="texto" onPress={() => setSalir(true)} />,
-      }}
+      cabecera={{ titulo: "Tu identidad", atras: enviando ? false : () => setSalir(true), acciones: enviando ? undefined : <Enlace onPress={() => setSalir(true)}>Más tarde</Enlace> }}
+      bajoCabecera={<BarraPasos actual={2} total={3} nombre="Tu identidad" />}
       accion={
-        <>
-          {errorEnvio ? (
-            <View accessibilityLiveRegion="polite">
-              <Aviso
-                tipo="tinta"
-                icono="alerta"
-                texto="No pudimos enviar. Tus fotos siguen guardadas en este celular. Revisa tu conexión e inténtalo de nuevo."
-              />
-            </View>
-          ) : null}
-          {!listos ? (
-            <Texto nivel="pie" tono="secundario">
-              Completa los cuatro pasos para enviar.
+        enviando ? (
+          <Boton texto="Enviando…" variante="secundario" cargando bloque />
+        ) : siguiente ? (
+          <>
+            <Texto nivel="rotulo" tono="verde" centrado>
+              Completa los cuatro pasos para enviar
             </Texto>
-          ) : null}
-          <Boton texto={errorEnvio ? "Reintentar" : "Enviar"} deshabilitado={!listos} bloque onPress={() => void enviar()} />
-        </>
+            <Boton texto={pasos[siguiente.id] === "error" ? siguiente.repetir : siguiente.boton} variante="compra" bloque onPress={() => router.push(siguiente.ruta)} />
+          </>
+        ) : (
+          <Boton texto={errorEnvio ? "Reintentar" : "Enviar"} variante="compra" bloque onPress={() => void enviar()} />
+        )
       }
+      contenidoStyle={{ gap: 14 }}
     >
-      <Avance paso={2} />
-      <View style={{ gap: espacio[2] }}>
-        <Texto nivel="h2">{natural ? "Verifica tu identidad" : "Verifica al representante legal"}</Texto>
-        <Texto tono="secundario">
-          {natural
-            ? "Lo haces una sola vez. Tarda unos 3 minutos."
-            : `${perfil.persona}, como representante legal de ${conPunto(perfil.titular)} Lo haces una sola vez.`}
-        </Texto>
+      <View style={{ marginBottom: espacio[1] }}>
+        <TituloGrande detalle={natural ? "Lo haces una sola vez. Tarda unos 3 minutos." : [perfil.persona, perfil.titular && `por ${perfil.titular}`].filter(Boolean).join(", ")}>
+          {natural ? "Verifica tu identidad" : "Verifica al\nrepresentante legal"}
+        </TituloGrande>
       </View>
 
-      <View>
-        {PASOS.map((p, i) => {
+      <Bloque tono="menta" style={{ padding: espacio[5], gap: 0 }}>
+        <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${enviando ? "Enviando tus fotos" : `${listos} de 4 listos`}. ${frase}`}>
+          <Texto nivel="display" style={{ fontSize: 44, lineHeight: 48, color: color.sobreEnergia }}>
+            {enviando ? "Enviando…" : `${listos} de 4 listos`}
+          </Texto>
+          <Texto nivel="cuerpoFuerte" style={{ fontSize: 15, lineHeight: 22, marginTop: 6, color: color.sobreEnergia }}>
+            {frase}
+          </Texto>
+        </View>
+        <View style={{ flexDirection: "row", gap: 6, marginTop: espacio[4] }}>
+          {[0, 1, 2, 3].map((i) => (
+            <View key={i} style={{ flex: 1, height: 6, borderRadius: radio.pildora, backgroundColor: color.sobreEnergia, opacity: i < listos ? 1 : 0.16 }} />
+          ))}
+        </View>
+      </Bloque>
+
+      <Grupo>
+        {PASOS.map((p) => {
           const e = pasos[p.id];
           const bloqueada = p.id === "selfie" && pasos.biometria !== "lista";
-          const detalle = bloqueada ? "Primero da la autorización" : e === "lista" ? "Lista" : e === "error" ? "Toma la foto otra vez" : "Pendiente";
+          const sigue = e === "pendiente" && siguiente?.id === p.id;
+          const detalle = bloqueada ? "Primero da la autorización" : e === "lista" ? "Lista" : e === "error" ? "Toma la foto otra vez" : sigue ? "Sigue" : "Pendiente";
+          // Con la autorización pendiente, tocar la selfie lleva primero a darla.
+          const abrir = enviando ? undefined : () => router.push(bloqueada ? "/alta/verificacion/biometria" : p.ruta);
           return (
-            <View key={p.id}>
-              {i > 0 ? <Separador /> : null}
-              <FilaPaso
-                caja
-                icono={p.icono}
-                titulo={p.titulo}
-                detalle={detalle}
-                detalleTono={e === "error" ? "error" : "secundario"}
-                deshabilitado={bloqueada}
-                etiqueta={`${p.titulo}: ${detalle}`}
-                onPress={() => router.push(p.ruta as never)}
-                derecha={
-                  e === "lista" ? (
-                    <Icono nombre="check-circulo" tamano={24} color={claro.textoVerde} etiqueta="Lista" />
-                  ) : e === "error" ? (
-                    <Icono nombre="error-circulo" tamano={24} color={claro.error} etiqueta="Con error" />
-                  ) : undefined
-                }
-              />
-            </View>
+            <Fila
+              key={p.id}
+              izquierda={<CajaEstado estado={e === "pendiente" ? (sigue ? "sigue" : "pendiente") : e} icono={p.icono} />}
+              titulo={p.titulo}
+              detalle={
+                e === "error" ? (
+                  <Texto nivel="pieFuerte" style={{ color: claro.alertaTexto }}>
+                    {detalle}
+                  </Texto>
+                ) : (
+                  detalle
+                )
+              }
+              etiqueta={`${p.titulo}: ${detalle}`}
+              onPress={abrir}
+              chevron={Boolean(abrir) && e !== "lista"}
+              derecha={
+                e === "lista" ? (
+                  <View style={{ borderBottomWidth: 1.5, borderBottomColor: claro.textoSecundario }}>
+                    <Texto nivel="pieFuerte" tono="verde">
+                      Ver
+                    </Texto>
+                  </View>
+                ) : undefined
+              }
+            />
           );
         })}
-      </View>
+      </Grupo>
 
-      <Aviso tipo="info" icono="candado">
-        <Texto>
-          Tus fotos viajan cifradas y solo se usan para verificarte.{" "}
-          <EnlaceEnLinea onPress={() => setDocumento(true)}>Cómo cuidamos tus datos</EnlaceEnLinea>
-        </Texto>
-      </Aviso>
+      {errorEnvio ? motivo ? <ErrorLinea>{motivo}</ErrorLinea> : <AvisoRed>No pudimos enviar tus fotos. Revisa tu conexión.</AvisoRed> : null}
+      <Texto nivel="pie" tono="secundario">
+        Tus fotos viajan cifradas y solo se usan para verificarte.
+      </Texto>
+      <Enlace onPress={() => setDocumento(true)}>Cómo cuidamos tus datos</Enlace>
 
       <Hoja
         visible={salir}
@@ -188,18 +185,14 @@ export default function ResumenVerificacion() {
         titulo="¿Terminas después?"
         accion={
           <>
-            <Boton texto="Seguir verificando" bloque onPress={() => setSalir(false)} />
+            <Boton texto="Seguir verificando" variante="compra" bloque onPress={() => setSalir(false)} />
             <Boton texto="Terminar después" variante="secundario" bloque onPress={terminarDespues} />
           </>
         }
       >
-        <Texto>Guardamos lo que ya hiciste. Puedes terminar desde Inicio cuando quieras.</Texto>
+        <Texto>Guardamos lo que llevas. Sin verificar tu identidad no puedes enviar una rifa a revisión.</Texto>
       </Hoja>
-      <HojaDocumento titulo="Cómo cuidamos tus datos" visible={documento} onCerrar={() => setDocumento(false)} />
+      <HojaDocumento cual={documento ? "datos" : null} onCerrar={() => setDocumento(false)} />
     </Pantalla>
   );
 }
-
-const estilos = StyleSheet.create({
-  enviando: { alignItems: "center", gap: espacio[1], paddingVertical: espacio[6] },
-});

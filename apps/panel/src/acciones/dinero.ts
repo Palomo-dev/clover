@@ -50,6 +50,8 @@ function sinCasilla(fd: FormData, nombre: string, mensaje: string): EstadoAccion
 
 const id = (fd: FormData) => texto(fd, "id");
 const rifa = (fd: FormData) => texto(fd, "rifa") as IdRifa;
+/** En un combo, cuál de los premios. */
+const premio = (fd: FormData) => texto(fd, "premio") || undefined;
 const mv = (fd: FormData) => id(fd) as IdMovimiento;
 
 // ───────────────────────────── A7 · Desembolsos ─────────────────────────────
@@ -121,6 +123,8 @@ export async function pedirSaldoDerechos(_: EstadoAccion, fd: FormData) {
 }
 
 export async function verificarPagoDerechos(_: EstadoAccion, fd: FormData) {
+  const falta = sinCasilla(fd, "comprobante", "Marca «El comprobante coincide con el movimiento del banco.»");
+  if (falta) return falta;
   return correr(fd, "/finanzas", (r, t) => r.verificarPagoDerechos(t, rifa(fd)));
 }
 
@@ -144,19 +148,19 @@ export async function cerrarEntrega(_: EstadoAccion, fd: FormData) {
   if (falta) return falta;
   const revision: Partial<Record<CodigoRevisionEntrega, boolean>> = {};
   for (const c of REVISION) if (fd.has(`revision_${c}`) || fd.has(`hay_${c}`)) revision[c] = marcado(fd, `revision_${c}`);
-  return correr(fd, "/entregas", (r, t) => r.cerrarEntrega(t, rifa(fd), { revisado: true, revision }));
+  return correr(fd, "/entregas", (r, t) => r.cerrarEntrega(t, rifa(fd), { revisado: true, revision }, premio(fd)));
 }
 
 export async function pedirCorreccion(_: EstadoAccion, fd: FormData) {
-  return correr(fd, "/entregas", (r, t) => r.pedirCorreccion(t, rifa(fd), motivo(fd)));
+  return correr(fd, "/entregas", (r, t) => r.pedirCorreccion(t, rifa(fd), motivo(fd), premio(fd)));
 }
 
 export async function abrirCasoIncumplimiento(_: EstadoAccion, fd: FormData) {
-  return correr(fd, "/entregas", (r, t) => r.abrirCasoIncumplimiento(t, rifa(fd), motivo(fd)));
+  return correr(fd, "/entregas", (r, t) => r.abrirCasoIncumplimiento(t, rifa(fd), motivo(fd), premio(fd)));
 }
 
 export async function escribirAlRifador(_: EstadoAccion, fd: FormData) {
-  return correr(fd, "/entregas", (r, t) => r.escribirAlRifador(t, rifa(fd), texto(fd, "mensaje")));
+  return correr(fd, "/entregas", (r, t) => r.escribirAlRifador(t, rifa(fd), texto(fd, "mensaje"), premio(fd)));
 }
 
 // ───────────────────────────── A9 · Reclamos y fraude ─────────────────────────────
@@ -230,7 +234,14 @@ export async function proponerCambioConfiguracion(_: EstadoAccion, fd: FormData)
   if (tipo === "numero" && (crudo === "" || Number.isNaN(nuevo))) {
     return { ok: false, error: "estado_invalido", mensaje: "Escribe un número.", campos: { nuevo: "Escribe un número." } } satisfies EstadoAccion;
   }
-  return correr(fd, "/configuracion", (r, t) => r.proponerCambioConfiguracion(t, { objeto, nuevo, vigenteDesde: texto(fd, "vigente"), motivo: motivo(fd) }));
+  const comun = { vigenteDesde: texto(fd, "vigente"), motivo: motivo(fd) };
+  // «Cambiar día u hora» de una lotería: si cambian los dos, son dos cambios con el mismo motivo.
+  const hora = texto(fd, "hora_nueva");
+  return correr(fd, "/configuracion", async (r, t) => {
+    const primero = await r.proponerCambioConfiguracion(t, { objeto, nuevo, ...comun });
+    if (!primero.ok || !hora || objeto.tipo !== "loteria") return primero;
+    return r.proponerCambioConfiguracion(t, { objeto: { ...objeto, campo: "hora" }, nuevo: hora, ...comun });
+  });
 }
 
 /** A-14: suspende ya todas las ventas, con motivo (lista `suspender_ventas`). Reanudar va por `proponerCambioConfiguracion` con objeto «ventas». */

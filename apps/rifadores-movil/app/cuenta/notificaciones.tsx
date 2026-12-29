@@ -1,68 +1,94 @@
 /**
- * Ajustes de notificaciones (Perfil → «Notificaciones»). Sin mesa en el diseño: ajustes simples
- * con el estado del permiso del sistema y qué avisos recibir. `?variante=` negado.
+ * Ajustes de notificaciones (Perfil → «Notificaciones»): qué avisos recibir y el estado del permiso del sistema.
+ * `?variante=` negado.
  */
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Linking, Platform, View } from "react-native";
-import { Boton, Interruptor, Pantalla, Seccion, Separador, Texto } from "@/locales";
+import { Linking, View } from "react-native";
+import type { PreferenciasAvisos } from "@clover/datos-rifadores";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { AvisoEmergente, Boton, ErrorCarga, Fila, Grupo, InterruptorSolo, Pantalla, Tarjeta, Texto, TituloGrande, type NombreIcono } from "@/locales";
 import { usePermiso } from "@/permisos";
 import { espacio } from "@/tema";
-import { AvisoBreve, BloqueGris, useAvisoBreve } from "@/flujos/f7/comun";
+import { FilasEsqueleto, useAvisoBreve } from "@/flujos/f7/comun";
 
-const AVISOS = [
-  { id: "mensajes", titulo: "Mensajes de compradores", detalle: "Cuando un comprador te escribe por chat." },
-  { id: "preguntas", titulo: "Preguntas nuevas", detalle: "Preguntas públicas sobre tus rifas." },
-  { id: "revision", titulo: "Revisión de rifas y videos", detalle: "Cuando Clover aprueba, observa o rechaza algo tuyo." },
-  { id: "ventas", titulo: "Resumen de ventas", detalle: "Un resumen al final del día, con los boletos vendidos." },
-  { id: "sorteo", titulo: "Sorteo y entrega", detalle: "Cierre de ventas, resultado del sorteo y pasos de la entrega." },
-] as const;
+const AVISOS: { id: keyof PreferenciasAvisos; titulo: string; detalle: string; icono: NombreIcono }[] = [
+  { id: "mensajes", titulo: "Mensajes", detalle: "Compradores, canales y grupos", icono: "mensajes" },
+  { id: "preguntas", titulo: "Preguntas", detalle: "En la ficha de tus rifas", icono: "preguntar" },
+  { id: "revisiones", titulo: "Revisiones", detalle: "Tus rifas, videos y documentos", icono: "ojo" },
+  { id: "resumenVentas", titulo: "Resumen de ventas", detalle: "Cada día a las 20:00", icono: "finanzas" },
+  { id: "sorteoEntrega", titulo: "Sorteo y entrega", detalle: "Fechas, ganador y entrega", icono: "premio" },
+];
 
 export default function Notificaciones() {
   const { variante = "" } = useLocalSearchParams<{ variante?: string }>();
   const permiso = usePermiso("notificaciones");
-  const [activos, setActivos] = useState<Record<string, boolean>>({ mensajes: true, preguntas: true, revision: true, ventas: true, sorteo: true });
+  const repo = useRepositorio();
+  const carga = useCarga((r) => r.obtenerPreferenciasAvisos());
+  /** Lo que se acaba de tocar, encima de lo leído. */
+  const [cambios, setCambios] = useState<Partial<PreferenciasAvisos>>({});
+  const activos = carga.datos ? { ...carga.datos, ...cambios } : null;
   const toast = useAvisoBreve();
+  const cambiar = async (id: keyof PreferenciasAvisos, titulo: string, v: boolean) => {
+    setCambios((c) => ({ ...c, [id]: v }));
+    try {
+      await repo.guardarPreferenciasAvisos({ [id]: v });
+      toast.mostrar(v ? `Activamos «${titulo}».` : `Desactivamos «${titulo}».`);
+    } catch {
+      setCambios((c) => ({ ...c, [id]: !v }));
+      toast.mostrar(`No pudimos guardar «${titulo}». Inténtalo de nuevo.`);
+    }
+  };
   const negado = variante === "negado" || permiso.estado === "negado";
+  const sinPedir = !negado && permiso.estado === "sin-pedir";
 
   return (
-    <Pantalla cabecera={{ titulo: "Notificaciones" }}>
+    <Pantalla cabecera={{}} encima={<AvisoEmergente texto={toast.aviso?.texto ?? ""} visible={Boolean(toast.aviso)} />} contenidoStyle={{ gap: espacio[4] }}>
+      <TituloGrande detalle={negado ? "Los avisos de seguridad y de pagos siempre llegan por correo." : "Los avisos de seguridad y de pagos siempre llegan."}>Notificaciones</TituloGrande>
+
       {negado ? (
-        <BloqueGris icono="sin-notificaciones" texto="Las notificaciones están desactivadas en tu teléfono. Revisa Mensajes con frecuencia o actívalas en Ajustes.">
-          <Boton texto={Platform.OS === "android" ? "Abrir configuración" : "Abrir Ajustes"} variante="secundario" onPress={() => void Linking.openSettings()} style={{ alignSelf: "flex-start" }} />
-        </BloqueGris>
-      ) : permiso.estado === "sin-pedir" ? (
-        <BloqueGris icono="notificaciones" texto="Te avisamos de mensajes de compradores, preguntas nuevas y de la revisión de tus rifas y videos. Nada de publicidad.">
-          <Boton texto="Activar notificaciones" onPress={() => void permiso.pedir()} style={{ alignSelf: "flex-start" }} />
-        </BloqueGris>
+        <Tarjeta style={{ gap: 2 }}>
+          <Texto nivel="h3">Tu celular tiene apagados los avisos</Texto>
+          <Texto nivel="pie" tono="secundario">
+            Actívalos en los ajustes del celular para usar estas opciones.
+          </Texto>
+          <Boton texto="Abrir los ajustes" bloque onPress={() => void Linking.openSettings()} style={{ marginTop: espacio[3] }} />
+        </Tarjeta>
+      ) : sinPedir ? (
+        <Tarjeta style={{ gap: 2 }}>
+          <Texto nivel="h3">Entérate a tiempo</Texto>
+          <Texto nivel="pie" tono="secundario">
+            Te avisamos de mensajes, preguntas y revisiones. Nada de publicidad.
+          </Texto>
+          <Boton texto="Activar notificaciones" bloque onPress={() => void permiso.pedir()} style={{ marginTop: espacio[3] }} />
+        </Tarjeta>
       ) : null}
       {permiso.dialogo}
 
-      <Seccion titulo="Qué te avisamos">
-        <View>
-          {AVISOS.map((a, i) => (
-            <View key={a.id}>
-              {i > 0 ? <Separador /> : null}
-              <Interruptor
-                etiqueta={a.titulo}
+      {activos ? (
+        <View style={{ opacity: negado ? 0.55 : 1 }}>
+          <Grupo>
+            {AVISOS.map((a) => (
+              <Fila
+                key={a.id}
+                icono={a.icono}
+                titulo={a.titulo}
                 detalle={a.detalle}
-                activo={Boolean(activos[a.id]) && !negado}
-                deshabilitado={negado}
-                onCambiar={(v) => {
-                  setActivos((x) => ({ ...x, [a.id]: v }));
-                  toast.mostrar(v ? `Activamos «${a.titulo}».` : `Desactivamos «${a.titulo}».`);
-                }}
+                derecha={<InterruptorSolo etiqueta={`${a.titulo}: ${a.detalle}`} activo={activos[a.id] && !negado} deshabilitado={negado} onCambiar={(v) => void cambiar(a.id, a.titulo, v)} />}
               />
-            </View>
-          ))}
+            ))}
+          </Grupo>
         </View>
-      </Seccion>
-      <View style={{ gap: espacio[2] }}>
+      ) : carga.estado === "error" ? (
+        <ErrorCarga onReintentar={carga.reintentar} />
+      ) : (
+        <FilasEsqueleto filas={5} etiqueta="Cargando tus notificaciones" />
+      )}
+      {negado && activos ? (
         <Texto nivel="pie" tono="secundario">
-          Los avisos de seguridad y de pagos siempre llegan, aunque apagues los demás.
+          Se activan cuando permitas las notificaciones.
         </Texto>
-      </View>
-      <AvisoBreve texto={toast.aviso?.texto ?? ""} visible={Boolean(toast.aviso)} onCerrar={toast.cerrar} />
+      ) : null}
     </Pantalla>
   );
 }

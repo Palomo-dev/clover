@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { esquina, espacio, medida, sombra } from "@clover/tokens";
+import { espacio, esquina, medida, sombra } from "@clover/tokens";
 import { BotonIcono } from "../base/BotonIcono";
 import { Texto } from "../base/Texto";
+import { estiloFamilia } from "../base/tipografia";
 import { useTema } from "../base/tema";
 import { Velo } from "./Velo";
 
@@ -12,7 +13,7 @@ export interface DialogoProps {
   titulo: string;
   descripcion?: string;
   children?: ReactNode;
-  /** Botones (apilados, la acción principal primero). */
+  /** Botones apilados, la acción principal primero. Pásalos con `bloque`: van a todo el ancho. */
   acciones?: ReactNode;
   /** Botón de cerrar arriba (por defecto sí). */
   conCerrar?: boolean;
@@ -23,7 +24,7 @@ export interface DialogoProps {
 
 /**
  * Diálogo centrado (role=dialog, modal). En la web react-native-web atrapa el foco y cierra con Escape;
- * en Android cierra con Atrás. Tarjeta con esquina ganadora grande y sombra 2 (flota).
+ * en Android cierra con Atrás. Esquina Ganadora de 28 y elevación de capa.
  */
 export function Dialogo({
   abierto,
@@ -45,10 +46,10 @@ export function Dialogo({
         aria-modal
         accessibilityLabel={titulo}
         accessibilityViewIsModal
-        style={[estilos.caja, esquina.l, sombra[2], { backgroundColor: tema.fondo }]}
+        style={[estilos.caja, esquina.bloque, sombra.capa, { backgroundColor: tema.fondo }]}
       >
         <View style={estilos.cabeza}>
-          <Texto nivel="h3" style={estilos.titulo}>
+          <Texto nivel="h2" style={[estiloFamilia(800, "marca"), estilos.titulo]}>
             {titulo}
           </Texto>
           {conCerrar ? <BotonIcono icono="cerrar" etiqueta="Cerrar" onPress={alCerrar} style={estilos.cerrar} /> : null}

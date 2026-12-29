@@ -7,7 +7,7 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
   nombre: string;
   /** 32 (cl-avatar--s), 40 (por defecto) o 72 (cl-avatar--l). */
   tamano?: 32 | 40 | 72;
-  /** Rifadores y empresas: esquina ganadora. Personas: redondo. */
+  /** Rifadores y empresas (cl-avatar--rifador): Esquina Ganadora en Pino. Las personas van en círculo Menta. */
   rifador?: boolean;
   /** Foto. Sin ella, las iniciales. */
   imagen?: string;
@@ -17,7 +17,7 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
   decorativo?: boolean;
 }
 
-/** Avatar con iniciales o foto (cl-avatar). */
+/** Avatar con iniciales o foto (cl-avatar): círculo Menta para las personas y Esquina Ganadora en Pino para los rifadores. */
 export function Avatar({ nombre, tamano = 40, rifador, imagen, iniciales, decorativo, className, ...resto }: AvatarProps) {
   return (
     <span
@@ -28,7 +28,7 @@ export function Avatar({ nombre, tamano = 40, rifador, imagen, iniciales, decora
       {...resto}
     >
       {imagen ? (
-        <img src={imagen} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        <img className="cl-avatar__imagen" src={imagen} alt="" />
       ) : (
         (iniciales ?? sacarIniciales(nombre))
       )}

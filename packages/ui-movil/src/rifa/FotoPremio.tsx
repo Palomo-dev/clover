@@ -1,23 +1,31 @@
+import { useContext, useState } from "react";
 import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { color, esquina } from "@clover/tokens";
+import { color, espacio, esquina, radio, temas } from "@clover/tokens";
+import { esCategoria, type NombreCategoria } from "@clover/tokens/categorias";
+import type { NombreIcono } from "@clover/tokens/iconos";
 import { Icono, type TamanoIcono } from "../base/Icono";
+import { Ilustracion } from "../base/Ilustracion";
+import { PatronGiro } from "../base/PatronGiro";
 import { Texto } from "../base/Texto";
-import { useNombreTema, useTema } from "../base/tema";
+import { ProveedorTema, useTema } from "../base/tema";
+import { ContextoMarcoFoto } from "./marcoFoto";
 
 export type ProporcionFoto = "4:3" | "1:1" | "16:9" | "16:10";
 
 export interface FotoPremioProps {
-  /** `16:10` es un añadido móvil (la destacada). */
+  /** `16:10` es la de las tarjetas. */
   proporcion?: ProporcionFoto;
-  /** Nota visible en mono («FOTO DEL PREMIO»), como en la web. */
+  /** Nota visible del marcador («Foto del premio pendiente»). Con foto no se muestra. */
   etiqueta?: string;
-  /** Foto real del premio (URL). Nunca fotos de terceros. */
+  /** Foto real del premio (URL). Nunca fotos de terceros. Sin ella va el marcador Menta. */
   imagen?: string;
   /** Texto accesible de la foto; sin él, es decorativa. */
   alt?: string;
-  /** Añadido móvil: tamaño del ícono de premio. */
+  /** Categoría del premio («motos»), para dibujarla en el marcador sin foto; o un ícono, si no es un premio. */
+  categoria?: NombreCategoria | NombreIcono;
+  /** Añadido móvil: tamaño del ícono del marcador; por defecto sale del tamaño de la foto. */
   tamanoIcono?: TamanoIcono;
-  /** Añadido móvil: gris 200 (dentro de tarjetas grises). */
+  /** @deprecated el marcador es Menta sobre cualquier fondo: ya no cambia nada. */
   tono?: "normal" | "fuerte";
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -25,43 +33,86 @@ export interface FotoPremioProps {
 
 const RAZON: Record<ProporcionFoto, number> = { "4:3": 4 / 3, "1:1": 1, "16:9": 16 / 9, "16:10": 16 / 10 };
 
-/** Marcador gris de la foto del premio (equivale a cl-foto). Nunca fotos de terceros. */
+/** Caja blanca del ícono: 72 en una foto grande y más chica en miniaturas, para que se vea el Menta alrededor. */
+const cajaPara = (lado: number): { caja: number; icono: TamanoIcono } => {
+  if (lado > 0 && lado < 72) return { caja: 28, icono: 16 };
+  if (lado > 0 && lado < 128) return { caja: 48, icono: 24 };
+  return { caja: 72, icono: 32 };
+};
+
+/** Sin foto: bloque Menta con el patrón Giro y la categoría en una caja blanca. Nunca gris con un regalo. */
+function Marcador({ categoria = "imagen", etiqueta, tamanoIcono }: Pick<FotoPremioProps, "categoria" | "etiqueta" | "tamanoIcono">) {
+  const [lado, setLado] = useState(0);
+  const { caja, icono } = cajaPara(lado);
+  return (
+    <ProveedorTema nombre="menta">
+      <View
+        onLayout={({ nativeEvent: { layout } }) => setLado(Math.round(Math.min(layout.width, layout.height)))}
+        style={[StyleSheet.absoluteFill, estilos.marcador]}
+      >
+        <PatronGiro style={StyleSheet.absoluteFill} />
+        <View style={[estilos.caja, caja === 72 ? esquina.chica : esquina.celda, { width: caja, height: caja }]}>
+          {esCategoria(categoria) ? <Ilustracion categoria={categoria} tamano={Math.round(caja * 0.66)} /> : <Icono nombre={categoria} tamano={tamanoIcono ?? icono} color={color.sobreEnergia} />}
+        </View>
+        {etiqueta ? (
+          <View style={estilos.nota}>
+            <Texto nivel="metadato" tono="verde" numberOfLines={1}>
+              {etiqueta}
+            </Texto>
+          </View>
+        ) : null}
+      </View>
+    </ProveedorTema>
+  );
+}
+
+/** Foto del premio (equivale a cl-foto). Dentro de una TarjetaRifa va a sangre y llena su hueco. */
 export function FotoPremio({
   proporcion = "1:1",
   etiqueta,
   imagen,
   alt,
-  tamanoIcono = 32,
-  tono = "normal",
+  categoria,
+  tamanoIcono,
   style,
   testID,
 }: FotoPremioProps) {
   const tema = useTema();
-  const enNegativo = useNombreTema() === "negativo";
-  const fondo = enNegativo ? color.neutro[800] : tono === "fuerte" ? color.neutro[200] : tema.superficie2;
+  const enMarco = useContext(ContextoMarcoFoto);
   return (
     <View
       testID={testID}
       accessible={Boolean(alt)}
       accessibilityRole={alt ? "image" : undefined}
       accessibilityLabel={alt}
-      style={[estilos.foto, esquina.s, { aspectRatio: RAZON[proporcion], backgroundColor: fondo }, style]}
+      style={[
+        estilos.foto,
+        enMarco ? StyleSheet.absoluteFill : [esquina.celda, { aspectRatio: RAZON[proporcion] }],
+        { backgroundColor: imagen ? tema.superficieHundida : temas.menta.fondo },
+        style,
+      ]}
     >
       {imagen ? (
         <Image source={{ uri: imagen }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
       ) : (
-        <Icono nombre="premio" tamano={tamanoIcono} color={enNegativo ? color.neutro[400] : tema.texto2} />
+        <Marcador categoria={categoria} etiqueta={etiqueta} tamanoIcono={tamanoIcono} />
       )}
-      {etiqueta && !imagen ? (
-        <Texto nivel="pie" mono tono="secundario" numberOfLines={1} style={estilos.nota}>
-          {etiqueta}
-        </Texto>
-      ) : null}
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
-  foto: { alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  nota: { position: "absolute", left: 8, right: 8, bottom: 6, letterSpacing: 0.48 },
+  foto: { overflow: "hidden" },
+  marcador: { alignItems: "center", justifyContent: "center" },
+  caja: { alignItems: "center", justifyContent: "center", backgroundColor: color.lienzo },
+  nota: {
+    position: "absolute",
+    bottom: espacio[2],
+    maxWidth: "92%",
+    minHeight: 24,
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderRadius: radio.pildora,
+    backgroundColor: color.lienzo,
+  },
 });

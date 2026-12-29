@@ -45,6 +45,26 @@
               "scheme": "https",
               "host": "clover.co",
               "pathPrefix": "/v"
+            },
+            {
+              "scheme": "https",
+              "host": "clover.co",
+              "pathPrefix": "/g/"
+            },
+            {
+              "scheme": "https",
+              "host": "clover.co",
+              "pathPrefix": "/rc/"
+            },
+            {
+              "scheme": "https",
+              "host": "clover.co",
+              "pathPrefix": "/perfil/regalos"
+            },
+            {
+              "scheme": "https",
+              "host": "clover.co",
+              "pathPrefix": "/avisos"
             }
           ],
           "category": [
@@ -88,6 +108,12 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "La norma de rifas pide saber desde qué municipio compras. Clover usa tu ubicación solo al comprar y al completar tu registro."
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
         }
       ]
     ],

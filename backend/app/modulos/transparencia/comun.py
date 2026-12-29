@@ -1,9 +1,10 @@
 """Piezas comunes: parámetros, huellas canónicas, formatos y búsquedas."""
 
+import calendar
 import hashlib
 import json
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.core.errores import ErrorClover, NoEncontrado
+from app.modulos.boletos.numeros import formato_numero
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.rifas.modelos import Rifa
 
@@ -198,12 +200,39 @@ PARAMETROS: list[dict[str, Any]] = [
         "descripcion": "La nueva fecha de un sorteo reprogramado debe quedar al menos estas horas en el futuro.",
     },
     {
+        "clave": "gna_hora_desde",
+        "valor": "08:00",
+        "unidad": "hora",
+        "fuente": SUPUESTO,
+        "referencia": "Decisión de producto, 25/12/2026; la norma no fija la hora",
+        "descripcion": "Primera hora de Colombia a la que se puede poner un sorteo con número aleatorio. No cambia "
+        "los sorteos ya programados.",
+    },
+    {
+        "clave": "gna_hora_hasta",
+        "valor": "22:00",
+        "unidad": "hora",
+        "fuente": SUPUESTO,
+        "referencia": "Decisión de producto, 25/12/2026; la norma no fija la hora",
+        "descripcion": "Última hora de Colombia a la que se puede poner un sorteo con número aleatorio. No cambia "
+        "los sorteos ya programados.",
+    },
+    {
+        "clave": "gna_hora_omision",
+        "valor": "20:00",
+        "unidad": "hora",
+        "fuente": SUPUESTO,
+        "referencia": "Decisión de producto, 25/12/2026",
+        "descripcion": "Hora que propone Clover para el sorteo con número aleatorio si el rifador no elige otra.",
+    },
+    {
         "clave": "correo_autoridad",
-        "valor": "autoridad@ensayo.clover.co",
+        "valor": "",
         "unidad": "correo",
         "fuente": SUPUESTO,
         "referencia": f"{NORMA}, §2 p. 22 (detectar fallas y reportarlas por correo). Lo define la autoridad",
-        "descripcion": "Correo de la autoridad competente para los avisos de falla del sorteo y del sello.",
+        "descripcion": "Correo de la autoridad competente para los avisos del sorteo y del sello de las rifas "
+        "autorizadas. Vacío: los avisos quedan pendientes en el panel y salen cuando se configure.",
     },
     # --- Transmisión (§2.2) ---
     {
@@ -239,6 +268,15 @@ PARAMETROS: list[dict[str, Any]] = [
         "descripcion": "Minutos antes de la hora autorizada en que sale al aire la transmisión.",
     },
     {
+        "clave": "grabacion_meses_guardada",
+        "valor": 24,
+        "unidad": "meses",
+        "fuente": SUPUESTO,
+        "referencia": "Decisión de producto, 25/12/2026. POR CONFIRMAR CON EL ABOGADO: cuánto exige guardar la norma",
+        "descripcion": "Meses que se guarda la grabación del sorteo, desde la fecha del sorteo. No cambia las "
+        "grabaciones ya guardadas.",
+    },
+    {
         "clave": "sorteo_pagina_publica_url",
         "valor": "https://sorteos.clover.co/{rifa}",
         "unidad": "url",
@@ -259,6 +297,15 @@ PARAMETROS: list[dict[str, Any]] = [
 
 def parametro(db: Session, clave: str) -> Any:
     return catalogo.parametro(db, clave)
+
+
+def donde_queda_el_numero() -> str:
+    """Dónde se guarda el número al azar. Con el generador simulado no se nombra una cadena de bloques que no hay."""
+    from app.modulos.transparencia import adaptadores
+
+    if getattr(adaptadores.generador(), "es_real", False):
+        return "el número queda en la cadena de bloques y cualquiera puede revisarlo"
+    return "el número queda guardado con su prueba y cualquiera puede revisarlo"
 
 
 # ------------------------------------------------------------------ huellas
@@ -307,6 +354,17 @@ def fecha_hora(instante: datetime | None) -> str | None:
     return t.strftime("%d/%m/%Y · %H:%M")
 
 
+def instante(v: datetime) -> datetime:
+    """Una fecha que llega sin zona es hora de Colombia."""
+    return v if v.tzinfo else v.replace(tzinfo=reloj.ZONA_NEGOCIO)
+
+
+def sumar_meses(dia: date, meses: int) -> date:
+    total = dia.month - 1 + meses
+    anio, mes = dia.year + total // 12, total % 12 + 1
+    return date(anio, mes, min(dia.day, calendar.monthrange(anio, mes)[1]))
+
+
 def hora_seg(instante: datetime | None) -> str | None:
     if not instante:
         return None
@@ -339,7 +397,13 @@ def cifras(db: Session, cantidad: int | None) -> int:
 
 
 def numero_texto(numero: int | None, cifras_: int) -> str | None:
+    """Con las cifras justas del tamaño: así queda en lo que se sella (huellas, listas y actas) y no cambia nunca."""
     return None if numero is None else str(numero).zfill(cifras_)
+
+
+def numero_boleto(numero: int | None, cifras_: int) -> str | None:
+    """Como lo ve la gente en su boleto (0427 aunque la rifa sea de 1.000): se compara y se muestra siempre igual."""
+    return None if numero is None else formato_numero(numero, 10**cifras_)
 
 
 def nuevo_id() -> uuid.UUID:

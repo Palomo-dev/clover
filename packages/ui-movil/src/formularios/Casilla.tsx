@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { espacio, medida } from "@clover/tokens";
+import { color, espacio, medida } from "@clover/tokens";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
-import { useTema } from "../base/tema";
+import { useTema, useTemaOscuro } from "../base/tema";
 import { estiloFoco, type EstadoPulsable } from "../base/interaccion";
+import { useColorAlerta } from "./control";
+import { MensajeError } from "./MensajeError";
 
 export interface CasillaProps {
   marcada: boolean;
@@ -18,10 +20,12 @@ export interface CasillaProps {
   testID?: string;
 }
 
-/** Casilla de verificación (equivale a cl-casilla con checkbox). Toda la fila es el objetivo táctil. */
+/** Casilla de verificación (equivale a cl-casilla con checkbox). Marcada: negra con chulo Trébol. Toda la fila es el objetivo táctil. */
 export function Casilla({ marcada, alCambiar, children, error, deshabilitado = false, style, testID }: CasillaProps) {
   const tema = useTema();
-  const borde = error ? tema.error : marcada ? tema.accion : tema.lineaControl;
+  const colorAlerta = useColorAlerta();
+  const oscuro = useTemaOscuro();
+  const borde = error ? colorAlerta : marcada ? tema.accion : tema.bordeCampo;
   return (
     <Pressable
       testID={testID}
@@ -38,24 +42,17 @@ export function Casilla({ marcada, alCambiar, children, error, deshabilitado = f
           estilos.caja,
           {
             borderColor: borde,
-            borderWidth: error ? 2 : 1.5,
+            borderWidth: 2,
             backgroundColor: marcada ? tema.accion : tema.fondo,
             opacity: deshabilitado ? 0.5 : 1,
           },
         ]}
       >
-        {marcada ? <Icono nombre="check" tamano={16} color={tema.sobreAccion} /> : null}
+        {marcada ? <Icono nombre="check" tamano={16} color={oscuro ? tema.sobreAccion : color.protagonista} /> : null}
       </View>
       <View style={estilos.texto}>
         {typeof children === "string" ? <Texto>{children}</Texto> : children}
-        {error ? (
-          <View style={estilos.error}>
-            <Icono nombre="alerta" tamano={16} color={tema.error} />
-            <Texto nivel="pie" tono="error" style={{ flex: 1 }}>
-              {error}
-            </Texto>
-          </View>
-        ) : null}
+        {error ? <MensajeError>{error}</MensajeError> : null}
       </View>
     </Pressable>
   );
@@ -74,11 +71,10 @@ const estilos = StyleSheet.create({
     height: 24,
     alignItems: "center",
     justifyContent: "center",
-    borderTopLeftRadius: 6,
+    borderTopLeftRadius: 8,
     borderTopRightRadius: 0,
-    borderBottomRightRadius: 6,
-    borderBottomLeftRadius: 6,
+    borderBottomRightRadius: 8,
+    borderBottomLeftRadius: 8,
   },
   texto: { flex: 1, gap: espacio[1] },
-  error: { flexDirection: "row", gap: 6, alignItems: "flex-start" },
 });

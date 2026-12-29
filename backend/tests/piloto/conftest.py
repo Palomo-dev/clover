@@ -55,6 +55,7 @@ class Correo:
 def config_real(**k: Any) -> ConfigCorreo:
     return ConfigCorreo(
         notificador="correo",
+        correo_proveedor="resend",
         resend_api_key=SecretStr(LLAVE),
         correo_remitente="Clover <hola@clover.test>",
         **k,

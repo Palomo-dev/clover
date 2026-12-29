@@ -10,39 +10,53 @@
  *   aprobación) · A5 trámites (`/admin/tramites`, radicar, respuesta del operador, desistir,
  *   respuesta simulada en ensayo) · A6 sorteos (calendario, capturas con número y serie,
  *   nueva captura, confirmación, corrección con doble aprobación, cierre y reporte previo)
- *   · A7 liquidación con su cuenta · A10/A12 bitácora `/eventos`, detalle y exportación CSV
+ *   · A7 liquidación con su cuenta · A10/A12 bitácora `/eventos`, detalle y exportación en PDF, Excel y CSV
+ *   · A12 exportar reportes, ver y descargar comprobantes (`/fiscalizacion/*`)
  *   · A11 tamaños, parámetros, matriz, equipo y cambio de un parámetro con doble aprobación.
  *
- * Todo lo demás (finanzas, entregas, reclamos, moderación, sanciones, asistente, alertas…)
- * sale del repositorio de ejemplo con la misma sesión: el token de la API se registra en
- * `ctx.sesiones` del ejemplo con la persona del equipo.
+ * - Lo demás está repartido por tema: tablero.ts, rifas.ts, dinero.ts, casos.ts, moderacion.ts,
+ *   transparencia.ts, configuracion.ts, fiscal.ts, automatica.ts, respaldos.ts, regalos.ts y pagosSolos.ts.
+ *
+ * Aquí NUNCA entran datos de ejemplo: lo que el servidor no tiene responde vacío o «todavía no está disponible».
  *
  * Las reglas (permisos por la matriz, motivo, doble aprobación, separación de funciones)
  * ahora las valida el servidor: el panel manda lo que la persona eligió y muestra el
  * `mensaje` del error tal cual.
  */
 import { createHash } from "node:crypto";
+import { nombreArchivo } from "../archivos";
 import type { RegistroBitacora, Repositorio } from "../repositorio";
 import type {
   ClavePersona, DobleAprobacion, Festivo, IdRifa, IdUsuario, Pagina, Parametro, Parametros, Pendientes, Permiso, Persona,
-  Resultado, Rol, Sesion,
+  Resultado, Sesion,
 } from "../tipos/comun";
 import type {
-  CalendarioSorteos, DiaCalendario, FilaPerfil, FilaRevision, FilaSorteo, FilaTramite, PestanaAutorizaciones,
+  Archivo, CalendarioSorteos, DiaCalendario, FilaPerfil, FilaRevision, FilaSorteo, FilaTramite, PestanaAutorizaciones,
   PestanaPerfiles, PestanaRifas, PestanaSorteos, Radicado,
 } from "../tipos/operacion";
 import type {
-  ArchivoExportado, Bloqueo as BloqueoDinero, CambioConfiguracion, ClaveAjuste, Configuracion,
-  DetalleRegistroBitacora, FilaMatrizPermisos, IdCambioConfiguracion, PersonaConfigurada, TablaBitacora, ValorMatriz,
+  ArchivoExportado, DetalleRegistroBitacora, EntradaExportarBitacora, TablaBitacora,
 } from "../tipos/dinero";
-import { crearRepositorioEjemplo } from "../ejemplo";
-import type { Contexto } from "../ejemplo/contexto";
-import { EQUIPO } from "../ejemplo/equipo";
 import { PERMISOS_POR_ROL } from "../../reglas/permisos";
 import type * as C from "./contrato";
 import { ErrorApi, comoFallo, crearCliente, type Metodo, type OpcionesPedido } from "./cliente";
 import * as M from "./mapeo";
-import { operacionesDinero, type J } from "./dinero";
+import { operacionesAutomatica } from "./automatica";
+import { operacionesCasos } from "./casos";
+import { hecho, revisionDe, type Nucleo } from "./comun";
+import { operacionesComplementos } from "./complementos";
+import { operacionesConfiguracion, operacionesPaises } from "./configuracion";
+import { operacionesDescargasDinero, operacionesDinero, operacionesEntregas, type J } from "./dinero";
+import { operacionesFiscal } from "./fiscal";
+import { operacionesModeracion } from "./moderacion";
+import { operacionesCuentasFotos } from "./cuentasFotos";
+import { operacionesPagosSolos, operacionesVideollamadas } from "./pagosSolos";
+import { operacionesJuego } from "./juego";
+import { operacionesRegalos } from "./regalos";
+import { operacionesPedidos, operacionesRespaldos, subir } from "./respaldos";
+import { operacionesRifas, rifaServidorDe, sugerenciaDe } from "./rifas";
+import { operacionesTablero } from "./tablero";
+import { operacionesTransparencia } from "./transparencia";
 
 /** Página de la API: `{items, total, pagina, por_pagina, paginas}` (ESTADO.md). */
 export interface PaginaApi<T> {
@@ -58,8 +72,6 @@ export interface OpcionesApi {
   base?: string;
   /** Para las pruebas: `fetch` simulado. */
   fetch?: typeof fetch;
-  /** Repositorio de ejemplo para lo que la API no cubre (se crea uno si no se da). */
-  ejemplo?: Repositorio & { ctx: Contexto };
   /**
    * Token de la petición en curso, para las operaciones comunes que no reciben token
    * (`pendientes`, `rifa`, `bitacora`, `equipo`). Por omisión lee la cookie de la sesión del panel.
@@ -78,7 +90,6 @@ export interface Integridad {
 
 /** Lo que el repositorio «api» agrega a la interfaz común (ver «Pedidos a la sesión» en BRECHAS-api.md). */
 export interface ExtrasApi {
-  ctx: Contexto;
   /** A6: cierre de ventas y reporte previo (`POST /admin/rifas/{codigo}/cierre-ventas`). */
   cerrarVentas(token: string, id: IdRifa): Promise<Resultado<C.CierreSalida>>;
   /**
@@ -129,6 +140,8 @@ const g = globalThis as unknown as { __cloverPanelActores?: Map<string, ClavePer
 const ACTORES = (g.__cloverPanelActores ??= new Map<string, ClavePersona>());
 const CIERRES = (g.__cloverPanelCierres2 ??= new Map<string, MotivoCierre>());
 
+const SIN_PENDIENTES: Pendientes = { A3: 0, A4: 0, A5: 0, A6: 0, A7: 0, A8: 0, A9: 0, A13: 0, A14: 0, A15: 0, A16: 0 };
+
 const PESTANA_A3_PANEL: Record<Exclude<PestanaPerfiles, "todos">, FilaPerfil["estado"]> = {
   por_revisar: "por_revisar",
   aprobados: "aprobado",
@@ -158,41 +171,17 @@ const PESTANA_A5: Record<FilaTramite["paso"], PestanaAutorizaciones | null> = {
   desistida: null,
 };
 const ORDEN_RIESGO = { alto: 0, medio: 1, bajo: 2 } as const;
-const MSJ_NO_CONECTADO_A11 =
-  "Con la API, por ahora solo se cambian los porcentajes y límites (con doble aprobación). Loterías, tamaños, categorías, permisos y roles se cambian desde el backend.";
+/** La API compara con la hora: un día sin hora deja por fuera todo lo que pasó en él. */
+const inicioDelDia = (d: string | undefined): string | undefined => (d?.length === 10 ? `${d}T00:00:00-05:00` : d);
+const finDelDia = (d: string | undefined): string | undefined => (d?.length === 10 ? `${d}T23:59:59-05:00` : d);
 const SESION_TERMINADA = "Tu sesión terminó. Vuelve a ingresar.";
 
-/** Ajustes de A11 → clave del parámetro de la API. */
-const CLAVE_AJUSTE: Partial<Record<ClaveAjuste, string>> = {
-  derechos: "derechos_explotacion_pb",
-  premio_minimo: "premio_minimo_pb",
-  comision: "comision_plataforma_pb",
-  pasarela: "pasarela_pb",
-  rifas_mes: "max_rifas_mes",
-  dias_sorteo: "dias_minimos_sorteo",
-  plazo_entrega: "plazo_entrega_dias",
-  umbral_desembolso: "umbral_doble_aprobacion",
-};
-
-/** Filas de la matriz de A11 → permiso que la decide en la API. */
-const PERMISO_FILA: Record<string, string> = {
-  tablero: "tablero.ver",
-  perfiles: "perfiles.decidir",
-  rifas: "rifas.decidir",
-  autorizaciones: "autorizaciones.tramitar",
-  sorteos: "sorteos.confirmar",
-  entregas: "entregas.cerrar",
-  pedir_desembolsos: "finanzas.pedir",
-  aprobar_desembolsos: "finanzas.aprobar",
-  devoluciones: "finanzas.devolver",
-  casos: "reclamos.resolver",
-  moderar: "videos.decidir",
-  sancionar: "sanciones.decidir",
-  bitacora: "bitacora.ver",
-  exportar: "bitacora.exportar",
-  porcentajes: "configuracion.editar",
-  roles: "configuracion.editar",
-  fiscalizacion: "fiscalizacion.ver",
+/** Nombres del servidor → permisos con los que trabajan las pantallas de transparencia. */
+const PERMISOS_TRANSPARENCIA: Record<string, Permiso[]> = {
+  "transparencia.sorteo": ["sorteos.armar", "sorteos.firmar_acta"],
+  "transparencia.transmision": ["transmision.operar"],
+  "transparencia.sellos": ["sellado.reintentar"],
+  "transparencia.ver": ["transmision.ver", "sellado.ver"],
 };
 
 function falla(error: Extract<Resultado, { ok: false }>["error"], mensaje: string): Extract<Resultado, { ok: false }> {
@@ -214,28 +203,50 @@ function coincide(texto: string | undefined, ...campos: (string | undefined | nu
 const motivoApi = (m: { codigo: string; detalle: string }) => ({ motivo_codigo: m.codigo, motivo_detalle: m.detalle.trim() });
 
 export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: OpcionesApi = {}): RepositorioApi {
-  const ej = opciones.ejemplo ?? crearRepositorioEjemplo(entorno);
-  const ctx = ej.ctx;
   const cli = crearCliente({ base: opciones.base, fetch: opciones.fetch });
   const tokenDeLaPeticion = opciones.tokenDeLaPeticion ?? tokenDeCookie;
   const cacheMs = (opciones.cacheSegundos ?? 30) * 1000;
   const sesiones = new Map<string, SesionApi>();
 
   /** Todo pedido con sesión pasa por aquí: un 401 por inactividad cierra la sesión en el panel. */
-  async function pedir<T>(metodo: Metodo, ruta: string, token: string | undefined, o: Omit<OpcionesPedido, "token"> = {}): Promise<T> {
+  async function conSesion<T>(token: string | undefined, hacer: () => Promise<T>): Promise<T> {
     try {
-      return await cli.pedir<T>(metodo, ruta, { ...o, token });
+      return await hacer();
     } catch (e) {
       if (token && e instanceof ErrorApi && (e.codigoApi === "NO_AUTENTICADO" || e.codigoApi === "SESION_REEMPLAZADA")) {
         if (e.codigoApi === "SESION_REEMPLAZADA") CIERRES.set(token, "reemplazada");
         else if (e.detalles.motivo === "inactividad") CIERRES.set(token, "inactividad");
         sesiones.delete(token);
-        ctx.sesiones.delete(token);
       }
       throw e;
     }
   }
-  const get = <T>(token: string | undefined, ruta: string, consulta?: OpcionesPedido["consulta"]) => pedir<T>("GET", ruta, token, { consulta });
+  const pedir = <T>(metodo: Metodo, ruta: string, token: string | undefined, o: Omit<OpcionesPedido, "token"> = {}) =>
+    conSesion(token, () => cli.pedir<T>(metodo, ruta, { ...o, token }));
+  /** Un archivo del servidor (PDF, Excel, CSV) con sus bytes intactos y el nombre, la huella y las filas de sus cabeceras. */
+  async function bajar(s: SesionApi, token: string, metodo: Metodo, ruta: string, nombre: string, o: Omit<OpcionesPedido, "token"> = {}): Promise<ArchivoExportado> {
+    const a = await conSesion(token, () => cli.bajar(metodo, ruta, { ...o, token }));
+    return {
+      nombre: a.nombre ?? nombre,
+      tipoContenido: a.tipo,
+      contenido: a.bytes,
+      registros: a.filas ?? 1,
+      generado: await ahoraApi(),
+      pidio: s.persona.clave,
+      huella: a.huella ?? createHash("sha256").update(a.bytes).digest("hex"),
+      ...(a.exportacion ? { exportacion: a.exportacion } : {}),
+    };
+  }
+  // Dos partes de una misma pantalla que piden lo mismo a la vez comparten la respuesta.
+  const enCurso = new Map<string, Promise<unknown>>();
+  const get = <T>(token: string | undefined, ruta: string, consulta?: OpcionesPedido["consulta"]): Promise<T> => {
+    const clave = JSON.stringify([token, ruta, consulta]);
+    const ya = enCurso.get(clave);
+    if (ya) return ya as Promise<T>;
+    const x = pedir<T>("GET", ruta, token, { consulta }).finally(() => enCurso.delete(clave));
+    enCurso.set(clave, x);
+    return x;
+  };
   const post = <T>(token: string, ruta: string, cuerpo?: unknown) => pedir<T>("POST", ruta, token, { cuerpo });
   const r = (id: string) => encodeURIComponent(id);
 
@@ -287,14 +298,12 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     const s: SesionApi = {
       usuario: u,
       persona,
-      permisos: u.permisos ?? PERMISOS_POR_ROL[persona.rol],
+      permisos: (u.permisos ?? PERMISOS_POR_ROL[persona.rol]).flatMap((p) => [p, ...(PERMISOS_TRANSPARENCIA[p] ?? [])]),
       soloLectura: u.solo_lectura ?? persona.rol === "fiscalizacion",
     };
     sesiones.set(token, s);
     CIERRES.delete(token);
     ACTORES.set(u.id, persona.clave);
-    // Las partes de ejemplo aceptan la sesión si la persona está en el equipo de ejemplo.
-    if (EQUIPO.some((p) => p.clave === persona.clave)) ctx.sesiones.set(token, persona.clave);
     return s;
   }
   async function yo(token: string): Promise<C.UsuarioPublico | null> {
@@ -349,7 +358,10 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     try {
       return await fn(s.sesion);
     } catch (e) {
-      return comoFallo(e);
+      return (e as { falla?: Extract<Resultado, { ok: false }> }).falla ?? comoFallo(e);
+    } finally {
+      // Lo que cambió puede mover los pendientes del menú y las alertas.
+      for (const k of memo.keys()) if (k.startsWith("pendientes:")) memo.delete(k);
     }
   }
 
@@ -452,10 +464,11 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       confirmar: puede(s, "sorteos.confirmar"),
       reporte: puede(s, "sorteos.capturar"),
       corregir: puede(s, "sorteos.corregir"),
+      yo: s.persona.clave,
     };
     if (!res) return d.estado === "en_venta" ? M.detalleSorteoDeRifa(d, cat, permisos.reporte) : null;
     const det = await get<C.SorteoDetalle>(token, `/admin/sorteos/${res.id}`);
-    const confirman = EQUIPO.filter((p) => PERMISOS_POR_ROL[p.rol].includes("sorteos.confirmar")).map((p) => p.clave);
+    const confirman = (await equipoDe(token)).filter((p) => PERMISOS_POR_ROL[p.rol].includes("sorteos.confirmar")).map((p) => M.claveONombre(p.nombre));
     const numeros = M.conteoNumeros(det);
     const base = { ...M.detalleSorteo(det, d, cat, ahora, permisos, confirman, await correccionDe(token, det)), ...(numeros ? { numeros } : {}) };
     // A-20: número ganador no vendido → «Próximo a reprogramar» con la decisión que da la API.
@@ -471,81 +484,125 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     return reprogramacion ? { ...base, reprogramacion } : base;
   }
 
-  // ── A11 ──
-  function cambioDe(a: C.AprobacionSalida, par: C.ParametroSalida[]): CambioConfiguracion {
-    const clave = (Object.entries(CLAVE_AJUSTE) as [ClaveAjuste, string][]).find(([, v]) => v === a.objeto_id)?.[0] ?? (a.objeto_id as ClaveAjuste);
-    const p = par.find((x) => x.clave === a.objeto_id);
-    const enPanel = (v: unknown) => (typeof v === "number" && p?.unidad === "pb" ? v / 100 : (v as number | boolean | string));
-    const datos = (a.datos ?? {}) as Record<string, unknown>;
-    const doble = M.dobleAprobacion(a);
-    return {
-      id: a.codigo as IdCambioConfiguracion,
-      objeto: { tipo: "ajuste", clave },
-      nombre: p?.descripcion || a.titulo,
-      anterior: enPanel(datos.anterior ?? datos.valor_anterior ?? p?.valor ?? ""),
-      nuevo: enPanel(datos.valor ?? ""),
-      vigenteDesde: typeof datos.vigente_desde === "string" ? datos.vigente_desde : M.fechaDe(a.primera.cuando ?? new Date().toISOString()),
-      doble,
-      estado: a.estado === "aprobada" ? "aprobado" : a.estado === "rechazada" || a.estado === "cancelada" ? "rechazado" : "pendiente",
-      comentario: a.segunda?.nota ?? undefined,
-    };
+  // ── A10 y A12 · archivos ──
+  /** El mismo servicio para A10 y para la pestaña Bitácora de A12: es el que acepta los filtros de la tabla. */
+  function bajarBitacora(s: SesionApi, token: string, e: EntradaExportarBitacora): Promise<ArchivoExportado> {
+    const f = e.filtros ?? {};
+    return bajar(s, token, "POST", "/admin/bitacora/exportaciones", nombreArchivo(e.formato, "bitacora", e.desde, e.hasta), {
+      cuerpo: {
+        formato: e.formato,
+        desde: `${e.desde}T00:00:00-05:00`,
+        hasta: `${e.hasta}T23:59:59-05:00`,
+        filtros: { rifa_codigo: f.rifa, quien: f.quien ?? f.persona ?? f.codigoUsuario ?? f.usuario, q: f.busqueda, tipo: f.tipos, evento: f.eventos, origen: f.origenes },
+      },
+    });
   }
-  function matrizDe(m: C.MatrizPermisos, base: FilaMatrizPermisos[]): FilaMatrizPermisos[] {
-    const tiene = (rol: string, p: string) => ((m.matriz as Record<string, string[] | undefined>)[rol] ?? []).includes(p);
-    const valor = (codigo: string, rol: Rol): ValorMatriz => {
-      if (codigo === "porcentajes") return tiene(rol, "configuracion.editar") ? "si" : tiene(rol, "configuracion.proponer") ? "proponer" : "no";
-      if (codigo === "exportar") return tiene(rol, "bitacora.exportar") || tiene(rol, "fiscalizacion.exportar") ? "si" : "no";
-      if (codigo === "bitacora") return tiene(rol, "bitacora.ver") ? "si" : tiene(rol, "fiscalizacion.ver") ? "ver" : "no";
-      if (codigo === "fiscalizacion") return tiene(rol, "fiscalizacion.exportar") || rol === "superadministrador" ? (tiene(rol, "fiscalizacion.ver") ? "si" : "no") : tiene(rol, "fiscalizacion.ver") ? "ver" : "no";
-      const p = PERMISO_FILA[codigo];
-      return p && tiene(rol, p) ? "si" : "no";
-    };
-    const roles: Rol[] = ["operaciones", "finanzas", "moderacion", "cumplimiento", "superadministrador", "fiscalizacion"];
-    return base.map((f) => (PERMISO_FILA[f.codigo] ? { ...f, valores: Object.fromEntries(roles.map((rol) => [rol, valor(f.codigo, rol)])) as Record<Rol, ValorMatriz> } : f));
+  // ── Equipo ──
+  /** Un rol que no ve el equipo trabaja sin esa lista. */
+  async function equipoDe(token: string): Promise<Persona[]> {
+    const lista = await guardado(`equipo:${token}`, () => get<C.PersonaEquipo[]>(token, "/admin/equipo")).catch(() => []);
+    return lista.map(M.personaDeEquipo).filter((p): p is Persona => Boolean(p));
   }
+
+  /** Sube el archivo y devuelve su referencia. Si no hay archivo nuevo, queda el nombre que ya había. */
+  const referencia = async (token: string, a: Archivo, proposito: string): Promise<string> => (a.subido ? await subir(n, token, proposito, a.subido) : a.nombre.trim());
+
+  /** Lo que usan los adaptadores de cada tema. */
+  const n: Nucleo = {
+    get: (token, ruta, consulta) => get(token, ruta, consulta),
+    pedir: (metodo, ruta, token, o = {}) => pedir(metodo, ruta, token, o),
+    todas: (token, ruta, consulta) => todas<J>(token, ruta, consulta),
+    async bajar(token, metodo, ruta, nombre, o = {}) {
+      const s = await asegurarSesion(token);
+      if (!s) throw new ErrorApi(401, "sin_permiso", SESION_TERMINADA);
+      return bajar(s, token, metodo, ruta, nombre, o);
+    },
+    escribir: (token, fn) => escribir(token, fn),
+    lectura,
+    puede: (s, p) => Boolean(s && !s.soloLectura && s.permisos.includes(p)),
+    ahora: ahoraApi,
+    equipo: equipoDe,
+  };
+  const porcentajes = async () => {
+    const p = await parametrosPanel();
+    const pct = (k: string) => (typeof p[k]?.valor === "number" ? (p[k]?.valor as number) / 100 : 0);
+    return { comision: pct("comision_plataforma_pb"), derechos: pct("derechos_explotacion_pb"), pasarela: pct("pasarela_pb") };
+  };
+  const { pendientesDe: pendientesDelMenu, ...tablero } = operacionesTablero(n, (clave, fn) => guardado(clave, fn, 10_000));
 
   const repo: RepositorioApi = {
-    ...ej,
-    ctx,
-
-    // ═════════════ A7 y A8 · módulo «dinero y entrega» (ver dinero.ts) ═════════════
+    ...tablero,
+    ...operacionesRifas(n),
     ...operacionesDinero({
-      ej,
       get: <T>(token: string, ruta: string, consulta?: OpcionesPedido["consulta"]) => get<T>(token, ruta, consulta),
       pedir: <T>(metodo: "POST" | "DELETE", ruta: string, token: string, o: { cuerpo?: unknown; consulta?: OpcionesPedido["consulta"] } = {}) =>
         pedir<T>(metodo, ruta, token, o),
       escribir: (token, fn) => escribir(token, () => fn()),
       leer,
-      porcentajes: async () => {
-        const p = await parametrosPanel();
-        const pct = (k: string) => (typeof p[k]?.valor === "number" ? (p[k]?.valor as number) / 100 : 0);
-        return { comision: pct("comision_plataforma_pb"), derechos: pct("derechos_explotacion_pb") };
-      },
+      porcentajes,
       ahora: ahoraApi,
     }),
+    ...operacionesDescargasDinero(n),
+    ...operacionesEntregas(n),
+    pasarAOtraPersona: (token, ref, a, m) =>
+      escribir(token, async () => {
+        const v = ref.pantalla === "A3" ? await verificacionDe(token, ref.id) : undefined;
+        if (ref.pantalla === "A3" && !v) return falla("no_encontrado", "No encontramos ese perfil.");
+        const objeto = v ? `verificaciones/${r(v.id)}` : `${ref.pantalla === "A4" ? "rifas" : "tramites"}/${r(ref.id)}`;
+        const x = await pedir<J>("POST", `/admin/${objeto}/asignacion`, token, { cuerpo: { responsable: a, ...(m ? motivoApi(m) : {}) } });
+        return hecho(undefined, x, "Ya lo tiene la otra persona.");
+      }),
+    // La única lectura con el número completo: vuelve al diálogo y no se guarda en ninguna parte.
+    verDocumento: (token, id, _para, m) =>
+      escribir(token, async () => {
+        const v = await verificacionDe(token, id);
+        if (!v) return falla("no_encontrado", "No encontramos ese perfil.");
+        const x = await pedir<J>("POST", `/admin/verificaciones/${r(v.id)}/documento`, token, { cuerpo: m ? motivoApi(m) : {} });
+        return { ok: true, valor: { documento: [x.tipo, x.numero].filter(Boolean).join(" ") }, mensaje: "" };
+      }),
+    ...operacionesCasos(n),
+    ...operacionesModeracion(n),
+    ...operacionesTransparencia(n),
+    ...operacionesConfiguracion(n, () => memo.clear()),
+    ...operacionesFiscal({
+      ...n,
+      porcentajes,
+      async bajarBitacora(token, e) {
+        const s = await asegurarSesion(token);
+        if (!s) throw new ErrorApi(401, "sin_permiso", SESION_TERMINADA);
+        return bajarBitacora(s, token, e);
+      },
+    }),
+    ...operacionesAutomatica(n),
+    ...operacionesRespaldos(n),
+    ...operacionesPedidos(n),
+    ...operacionesRegalos(n),
+    ...operacionesJuego(n),
+    ...operacionesPagosSolos(n),
+    ...operacionesVideollamadas(n),
+    ...operacionesCuentasFotos(n),
+    ...operacionesComplementos(n),
+    ...operacionesPaises(n),
 
     // ═════════════ Común · parámetros y festivos ═════════════
 
-    async parametros() {
+    parametros: parametrosPanel,
+
+    async tamanosRifa(token) {
+      if (!(await lectura(token, "configuracion.ver", "rifas.ver", "sorteos.ver", "fiscalizacion.ver"))) return falla("sin_permiso", "Tu rol no puede ver los tamaños de rifa.");
       try {
-        return await parametrosPanel();
-      } catch {
-        return ej.parametros(); // la API no responde: los de ejemplo, para no romper la pantalla
+        return { ok: true, valor: (await tamanos()).map((t) => M.tamanoConfigurado(t)), mensaje: "" };
+      } catch (e) {
+        return comoFallo(e);
       }
     },
 
     async festivos() {
-      try {
-        const ahora = await ahoraApi();
-        const anio = Number(ahora.slice(0, 4));
-        const listas = await Promise.all(
-          [anio, anio + 1].map((a) => guardado(`festivos:${a}`, () => get<C.FestivoSalida[]>(undefined, "/calendario/festivos", { anio: a }))),
-        );
-        const festivos: Festivo[] = listas.flat().map((f) => ({ fecha: f.fecha, nombre: f.nombre }));
-        return festivos;
-      } catch {
-        return ej.festivos();
-      }
+      const anio = Number((await ahoraApi()).slice(0, 4));
+      const listas = await Promise.all(
+        [anio, anio + 1].map((a) => guardado(`festivos:${a}`, () => get<C.FestivoSalida[]>(undefined, "/calendario/festivos", { anio: a }))),
+      );
+      return listas.flat().map((f): Festivo => ({ fecha: f.fecha, nombre: f.nombre }));
     },
 
     // ═════════════ Común · A1 ingreso, sesión y salir ═════════════
@@ -591,7 +648,6 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       const s = u ? registrar(token, u) : null;
       if (!s) {
         sesiones.delete(token);
-        ctx.sesiones.delete(token);
         return null;
       }
       return aSesion(s);
@@ -604,35 +660,18 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     async salir(token) {
       await cli.pedir("DELETE", "/acceso/sesiones/actual", { token }).catch(() => undefined);
       sesiones.delete(token);
-      ctx.sesiones.delete(token);
     },
 
     async equipo() {
       const token = await tokenDeLaPeticion();
-      if (!token || !(await asegurarSesion(token))) return ej.equipo();
-      try {
-        const lista = await guardado(`equipo:${token}`, () => get<C.PersonaEquipo[]>(token, "/admin/equipo"));
-        const personas = lista.map(M.personaDeEquipo).filter((p): p is Persona => Boolean(p));
-        return personas.length ? personas : ej.equipo();
-      } catch {
-        return ej.equipo();
-      }
+      return token ? equipoDe(token) : [];
     },
 
     // ═════════════ Común · pendientes, rifa y bitácora ═════════════
 
     async pendientes() {
-      const base = await ej.pendientes();
       const token = await tokenDeLaPeticion();
-      if (!token || !(await asegurarSesion(token))) return base;
-      try {
-        // GET /admin/pendientes no escribe en la bitácora; se guarda 2 s porque el menú y el tablero lo piden juntos.
-        const p = await guardado(`pendientes:${token}`, () => get<C.Pendientes>(token, "/admin/pendientes"), 2000);
-        const valor: Pendientes = { ...base, A3: p.A3.pendientes, A4: p.A4.pendientes, A5: p.A5.pendientes, A6: p.A6.pendientes };
-        return valor;
-      } catch {
-        return base;
-      }
+      return token ? pendientesDelMenu(token) : SIN_PENDIENTES;
     },
 
     async rifa(id) {
@@ -644,15 +683,18 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
           if (!(e instanceof ErrorApi && (e.codigo === "no_encontrado" || e.codigo === "sin_permiso"))) throw e;
         }
       }
-      return ej.rifa(id);
+      return null;
     },
+
+    /** El panel no tiene una ficha suelta de usuario en el servidor: cada pantalla trae la suya. */
+    usuario: () => Promise.resolve(null),
 
     async bitacora(f) {
       const token = await tokenDeLaPeticion();
-      if (!token || !(await lectura(token, "bitacora.ver", "fiscalizacion.ver"))) return ej.bitacora(f);
+      if (!token || !(await lectura(token, "bitacora.ver", "fiscalizacion.ver"))) return { elementos: [], total: 0, pagina: 1, porPagina: f.porPagina ?? 25 };
       const porPagina = f.porPagina ?? 25;
       const p = await get<PaginaApi<C.EventoPanel>>(token, "/admin/bitacora/eventos", {
-        desde: f.desde, hasta: f.hasta, rifa_codigo: f.rifa, quien: f.persona, q: f.busqueda, pagina: f.pagina ?? 1, por_pagina: Math.min(100, porPagina),
+        desde: inicioDelDia(f.desde), hasta: finDelDia(f.hasta), rifa_codigo: f.rifa, quien: f.persona, q: f.busqueda, pagina: f.pagina ?? 1, por_pagina: Math.min(100, porPagina),
       });
       const elementos: RegistroBitacora[] = p.items.map((e) => {
         const fila = M.filaBitacoraEvento(e);
@@ -662,38 +704,6 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
         };
       });
       return { elementos, total: p.total, pagina: p.pagina, porPagina: p.por_pagina };
-    },
-
-    // ═════════════ A2 · Tablero (ejemplo, con los pendientes de A3–A6 de la API) ═════════════
-
-    async tablero(token) {
-      const t = await ej.tablero(token);
-      if (!t || !(await asegurarSesion(token))) return t;
-      let p: C.Pendientes | null = null;
-      try {
-        p = await guardado(`pendientes:${token}`, () => get<C.Pendientes>(token, "/admin/pendientes"), 2000);
-      } catch {
-        p = null;
-      }
-      const deApi = (c: { cola: string }): c is { cola: "A3" | "A4" | "A5" | "A6" } => ["A3", "A4", "A5", "A6"].includes(c.cola);
-      // A3–A6: pendientes, vencen hoy y el más antiguo salen de /admin/pendientes; «riesgo alto» no viene.
-      const colas = t.colas.map((c) => {
-        if (!deApi(c) || !p) return c;
-        const x = p[c.cola];
-        return { ...c, pendientes: x.pendientes, vencenHoy: x.vencen_hoy ?? 0, masAntiguo: M.aBogota(x.mas_antiguo), riesgoAlto: null };
-      });
-      const primero = t.cifras.primeroQueVence;
-      return {
-        ...t,
-        ahora: await ahoraApi(),
-        colas,
-        cifras: {
-          ...t.cifras,
-          pendientes: colas.reduce((s, c) => s + (c.conAcceso ? c.pendientes : 0), 0),
-          vencenHoy: colas.reduce((s, c) => s + (c.conAcceso ? c.vencenHoy : 0), 0),
-          primeroQueVence: primero && !deApi(primero) ? primero : undefined,
-        },
-      };
     },
 
     // ═════════════ A3 · Perfiles ═════════════
@@ -738,11 +748,19 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     async detallePerfil(token, id) {
       const s = await lectura(token, "perfiles.ver");
       if (!s) return null;
-      const v = await verificacionDe(token, id);
-      if (!v) return null;
-      const evs = await eventosDe(token, { entidad: "verificacion_identidad", entidad_id: v.id });
+      const fila = await verificacionDe(token, id);
+      if (!fila) return null;
+      const [v, evs] = await Promise.all([
+        get<C.VerificacionPanel>(token, `/admin/verificaciones/${r(fila.id)}`),
+        eventosDe(token, { entidad: "verificacion_identidad", entidad_id: fila.id }),
+      ]);
       const decision = evs.find((e) => /aprob|rechaz|decision/.test(e.accion));
-      return M.detallePerfil(v, historialDeEventos(evs), puede(s, "perfiles.decidir"), (decision?.actor?.clave ?? undefined) as ClavePersona | undefined);
+      const revision = revisionDe((v as unknown as J).revision_automatica);
+      return {
+        // Cada vez que alguien abre el perfil queda en la bitácora; aquí solo va lo que le pasó al caso.
+        ...M.detallePerfil(v, historialDeEventos(evs.filter((e) => !/consultadas?$/.test(e.accion))), puede(s, "perfiles.decidir"), (decision?.actor?.clave ?? undefined) as ClavePersona | undefined),
+        ...(revision ? { revision } : {}),
+      };
     },
 
     async aprobarPerfil(token, id, opciones) {
@@ -812,7 +830,14 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       if (!s) return null;
       try {
         const [d, cat] = await Promise.all([detalleRifa(token, id), tamanos()]);
-        const det = M.detalleRevision(d, cat, puede(s, "rifas.decidir"));
+        const papeles = d.estado === "en_revision" ? await pendientesDe(token, { accion: "rifa.aceptar_papel", rifa_codigo: id }) : [];
+        const sugerencia = sugerenciaDe((d as unknown as J).sugerencia);
+        const det = {
+          ...M.detalleRevision(d, cat, puede(s, "rifas.decidir")),
+          ...M.responsableDe(d),
+          servidor: rifaServidorDe(d, papeles as unknown as J[]),
+          ...(sugerencia ? { sugerencia } : {}),
+        };
         if (d.estado !== "rechazada") return det;
         const ap = (await pendientesDe(token, { accion: "rifa.reabrir", rifa_codigo: id }))[0] ?? null;
         return {
@@ -896,7 +921,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       if (!s) return null;
       try {
         const [d, t, ensayo] = await Promise.all([detalleRifa(token, id), tramiteDe(token, id).catch(() => undefined), esEnsayo()]);
-        return M.detalleTramite(d, await ahoraApi(), { tramitar: puede(s, "autorizaciones.tramitar"), ensayo }, undefined, t);
+        return { ...M.detalleTramite(d, await ahoraApi(), { tramitar: puede(s, "autorizaciones.tramitar"), ensayo }, undefined, t), ...M.responsableDe(d) };
       } catch (e) {
         if (e instanceof ErrorApi && e.codigo === "no_encontrado") return null;
         throw e;
@@ -907,7 +932,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       return escribir(token, async (s) => {
         // Modo propio: lo escrito a mano. En ensayo, el operador simulado espera la respuesta para poder registrarla.
         const cuerpo = datos
-          ? { radicado: datos.radicado, fecha: datos.fecha, comprobante_ref: datos.comprobante.nombre }
+          ? { radicado: datos.radicado, fecha: datos.fecha, comprobante_ref: await referencia(token, datos.comprobante, "evidencia") }
           : (await esEnsayo())
             ? { esperar_respuesta: true }
             : undefined;
@@ -937,7 +962,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
                 numero: respuesta.numero,
                 fecha_resolucion: respuesta.fechaResolucion,
                 vigente_hasta: respuesta.vigenteHasta,
-                documento_ref: respuesta.documento?.nombre,
+                documento_ref: respuesta.documento ? await referencia(token, respuesta.documento, "evidencia") : undefined,
                 observacion: respuesta.nota,
               }
             : respuesta.tipo === "con_observaciones"
@@ -1048,7 +1073,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
           nombre_fuente: datos.tipo.trim(),
           numero_premio_mayor: datos.premio.numero,
           serie: datos.premio.serie,
-          evidencia_ref: datos.evidencia.nombre.trim(),
+          evidencia_ref: await referencia(token, datos.evidencia, "evidencia_resultado"),
           ...(datos.numeroSorteo?.trim() ? { numero_sorteo_loteria: datos.numeroSorteo.trim() } : {}),
           ...(datos.fechaSorteo ? { fecha_sorteo_loteria: datos.fechaSorteo.slice(0, 10) } : {}),
         });
@@ -1087,21 +1112,31 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       });
     },
 
+    async pedirConfirmacion(token, id, a, nota) {
+      return escribir(token, async () => {
+        const res = await sorteoDe(token, id);
+        if (!res) return falla("estado_invalido", "Esta rifa todavía no tiene sorteo.");
+        const det = await post<C.SorteoDetalle>(token, `/admin/sorteos/${res.id}/pedidos-confirmacion`, { responsable: a, ...(nota?.trim() ? { nota: nota.trim() } : {}) });
+        const quien = det.pedido_confirmacion?.responsable?.nombre;
+        return { ok: true, valor: undefined, mensaje: `Le pedimos a ${quien ?? "esa persona"} que confirme. El sorteo sigue sin confirmar.` };
+      });
+    },
+
     async pedirCorreccionResultado(token, id, motivo, fuentes) {
       return escribir(token, async () => {
         const res = await sorteoDe(token, id);
         if (!res) return falla("estado_invalido", "Esta rifa todavía no tiene sorteo.");
         const a = await post<C.AprobacionSalida>(token, `/admin/sorteos/${res.id}/correccion`, {
           ...motivoApi(motivo),
-          fuentes: fuentes.map((f, i) => ({
+          fuentes: await Promise.all(fuentes.map(async (f, i) => ({
             fuente: i + 1,
             nombre_fuente: f.tipo.trim(),
             numero_premio_mayor: f.premio.numero,
             serie: f.premio.serie,
-            evidencia_ref: f.evidencia.nombre.trim(),
+            evidencia_ref: await referencia(token, f.evidencia, "evidencia_resultado"),
             ...(f.numeroSorteo?.trim() ? { numero_sorteo_loteria: f.numeroSorteo.trim() } : {}),
             ...(f.fechaSorteo ? { fecha_sorteo_loteria: f.fechaSorteo.slice(0, 10) } : {}),
-          })),
+          }))),
         });
         return { ok: true, valor: M.dobleAprobacion(a), mensaje: `Pediste la corrección (${a.codigo}). Falta la segunda aprobación; la entrega queda en pausa.` };
       });
@@ -1170,24 +1205,12 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     async bitacoraTabla(token, f) {
       if (!(await lectura(token, "bitacora.ver", "fiscalizacion.ver"))) return falla("sin_permiso", "Tu rol no puede ver la bitácora.");
       try {
-        const consulta = { desde: f.desde, hasta: f.hasta, rifa_codigo: f.rifa, quien: f.quien ?? f.persona, q: f.busqueda };
+        const consulta = { desde: inicioDelDia(f.desde), hasta: finDelDia(f.hasta), rifa_codigo: f.rifa, quien: f.quien ?? f.persona ?? f.codigoUsuario, q: f.busqueda, tipo: f.tipos, evento: f.eventos, origen: f.origenes };
         const porPagina = f.porPagina ?? 25;
         const pagina = f.pagina ?? 1;
-        // Tipo y origen no son filtros de la API: con ellos se trae todo y se filtra aquí.
-        const local = Boolean(f.tipos?.length || f.origenes?.length);
-        let filas: ReturnType<typeof M.filaBitacoraEvento>[];
-        let total: number;
-        if (local) {
-          filas = (await eventosDe(token, consulta))
-            .map(M.filaBitacoraEvento)
-            .filter((x) => (!f.tipos?.length || f.tipos.includes(x.tipo)) && (!f.origenes?.length || f.origenes.includes(x.origen)));
-          total = filas.length;
-          filas = filas.slice((pagina - 1) * porPagina, pagina * porPagina);
-        } else {
-          const p = await get<PaginaApi<C.EventoPanel>>(token, "/admin/bitacora/eventos", { ...consulta, pagina, por_pagina: Math.min(100, porPagina) });
-          filas = p.items.map(M.filaBitacoraEvento);
-          total = p.total;
-        }
+        const p = await get<PaginaApi<C.EventoPanel>>(token, "/admin/bitacora/eventos", { ...consulta, pagina, por_pagina: Math.min(100, porPagina) });
+        const filas = p.items.map(M.filaBitacoraEvento);
+        const total = p.total;
         const tabla: TablaBitacora = {
           resumen: { total, desde: f.desde, hasta: f.hasta, ultimo: pagina === 1 ? filas[0]?.cuando : undefined },
           filas: { elementos: filas, total, pagina, porPagina },
@@ -1226,28 +1249,8 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
 
     async exportarBitacora(token, entrada) {
       return escribir(token, async (s) => {
-        const filtros = entrada.filtros ?? {};
-        const contenido = await pedir<string>("POST", "/admin/bitacora/exportaciones", token, {
-          cuerpo: {
-            formato: entrada.formato,
-            desde: `${entrada.desde}T00:00:00-05:00`,
-            hasta: `${entrada.hasta}T23:59:59-05:00`,
-            filtros: { rifa_codigo: filtros.rifa, quien: filtros.quien ?? filtros.persona, q: filtros.busqueda },
-          },
-        });
-        const texto = typeof contenido === "string" ? contenido : JSON.stringify(contenido);
-        // Sin la marca de orden de bytes (BOM) del CSV.
-        const lineas = (texto.charCodeAt(0) === 0xfeff ? texto.slice(1) : texto).split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#"));
-        const archivo: ArchivoExportado = {
-          nombre: `bitacora_${entrada.desde}_a_${entrada.hasta}.csv`,
-          tipoContenido: "text/csv; charset=utf-8",
-          contenido: texto,
-          registros: Math.max(0, lineas.length - 1),
-          generado: await ahoraApi(),
-          pidio: s.persona.clave,
-          huella: createHash("sha256").update(texto).digest("hex"),
-        };
-        return { ok: true, valor: archivo, mensaje: "Bitácora exportada. La exportación queda en la bitácora." };
+        const archivo = await bajarBitacora(s, token, entrada);
+        return { ok: true, valor: archivo, mensaje: `Exportación lista: ${archivo.nombre}. Queda en la bitácora.` };
       });
     },
 
@@ -1269,139 +1272,6 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
         return comoFallo(e);
       }
     },
-
-    // ═════════════ A11 · Configuración ═════════════
-
-    async configuracion(token) {
-      const base = await ej.configuracion(token);
-      const s = await lectura(token, "configuracion.ver");
-      if (!base.ok || !s) return base;
-      try {
-        const [cat, par, matriz, equipo, cambios] = await Promise.all([
-          tamanos(),
-          parametros(),
-          get<C.MatrizPermisos>(token, "/admin/permisos").catch(() => null),
-          get<C.PersonaEquipo[]>(token, "/admin/equipo").catch(() => null),
-          pendientesDe(token, { accion: "configuracion.cambiar_parametro" }),
-        ]);
-        const porClave = new Map(par.parametros.map((p) => [p.clave, p]));
-        const listaCambios = cambios.map((a) => cambioDe(a, par.parametros));
-        const categorias = porClave.get("categorias_premio")?.valor;
-        const noConectado: BloqueoDinero = { razon: "estado" };
-        const sinPermiso: BloqueoDinero = { razon: s.soloLectura ? "solo_lectura" : "sin_permiso" };
-        const equipoConfig: PersonaConfigurada[] | null = equipo
-          ? equipo
-              .map((p) => ({ p, persona: M.personaDeEquipo(p) }))
-              .filter((x): x is { p: C.PersonaEquipo; persona: Persona } => Boolean(x.persona))
-              .map(({ p, persona }) => ({
-                clave: persona.clave,
-                nombre: persona.nombre,
-                rol: persona.rol,
-                rolTexto: persona.rolTexto,
-                ultimoIngreso: M.aBogota(p.ultimo_ingreso),
-                segundoPaso: p.segundo_factor,
-              }))
-          : null;
-        const valor: Configuracion = {
-          ...base.valor,
-          ajustes: base.valor.ajustes.map((a) => {
-            const clave = CLAVE_AJUSTE[a.clave];
-            const v = M.valorParametro(porClave.get(clave ?? ""));
-            const pendiente = listaCambios.find((c) => c.objeto.tipo === "ajuste" && c.objeto.clave === a.clave)?.id;
-            return v === undefined ? { ...a, pendiente } : { ...a, valor: v, pendiente, programado: undefined };
-          }),
-          tamanos: cat.map((t) => M.tamanoConfigurado(t, base.valor.tamanos.find((x) => x.boletos === t.cantidad)?.rifasAbiertas ?? 0)),
-          categorias: Array.isArray(categorias)
-            ? {
-                ...base.valor.categorias,
-                permitidas: categorias.map((nombre) => ({
-                  codigo: String(nombre).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_"),
-                  nombre: String(nombre),
-                  habilitada: true,
-                })),
-              }
-            : base.valor.categorias,
-          // A-14: el interruptor sale de `ventas_suspendidas`. Mientras la API no lo tenga, las ventas siguen
-          // activas (no hay cómo suspenderlas) y el botón queda bloqueado (BRECHAS-api.md, A11).
-          ventas: porClave.has("ventas_suspendidas")
-            ? {
-                suspendidas: porClave.get("ventas_suspendidas")?.valor === true,
-                texto: porClave.get("ventas_suspendidas")?.texto ?? undefined,
-                referencia: porClave.get("ventas_suspendidas")?.referencia || undefined,
-              }
-            : { suspendidas: false },
-          matriz: matriz ? matrizDe(matriz, base.valor.matriz) : base.valor.matriz,
-          equipo: equipoConfig ?? base.valor.equipo,
-          cambios: listaCambios,
-          acciones: {
-            proponer: puede(s, "configuracion.proponer") ? true : sinPermiso,
-            guardar: noConectado,
-            suspender: noConectado,
-            reanudar: noConectado,
-            cambios: Object.fromEntries(
-              cambios.map((a) => [
-                a.codigo,
-                {
-                  aprobar: a.puedes_aprobar ? true : { razon: /pediste|propusiste/i.test(a.razon ?? "") ? "propusiste_el_cambio" : "sin_permiso" },
-                  rechazar: a.puedes_rechazar ? true : { razon: /pediste|propusiste/i.test(a.razon ?? "") ? "propusiste_el_cambio" : "sin_permiso" },
-                },
-              ]),
-            ) as Configuracion["acciones"]["cambios"],
-          },
-        };
-        return { ok: true, valor, mensaje: base.mensaje };
-      } catch (e) {
-        return comoFallo(e);
-      }
-    },
-
-    async tamanosRifa(token) {
-      if (!(await lectura(token, "configuracion.ver", "rifas.ver", "sorteos.ver", "fiscalizacion.ver"))) {
-        return falla("sin_permiso", "Tu rol no puede ver los tamaños de rifa.");
-      }
-      try {
-        return { ok: true, valor: (await tamanos()).map((t) => M.tamanoConfigurado(t)), mensaje: "" };
-      } catch (e) {
-        return comoFallo(e);
-      }
-    },
-
-    async proponerCambioConfiguracion(token, entrada) {
-      if (entrada.objeto.tipo !== "ajuste" || !CLAVE_AJUSTE[entrada.objeto.clave]) return falla("estado_invalido", MSJ_NO_CONECTADO_A11);
-      const clave = CLAVE_AJUSTE[entrada.objeto.clave] as string;
-      return escribir(token, async () => {
-        const par = await parametros();
-        const p = par.parametros.find((x) => x.clave === clave);
-        const valor = typeof entrada.nuevo === "number" && p?.unidad === "pb" ? Math.round(entrada.nuevo * 100) : entrada.nuevo;
-        const a = await post<C.AprobacionSalida>(token, "/admin/aprobaciones", {
-          accion: "configuracion.cambiar_parametro",
-          objeto_id: clave,
-          ...motivoApi(entrada.motivo),
-          datos: { valor },
-        });
-        return { ok: true, valor: cambioDe(a, par.parametros), mensaje: `Cambio propuesto (${a.codigo}). Falta la segunda aprobación.` };
-      });
-    },
-
-    async aprobarCambioConfiguracion(token, id, entrada) {
-      return escribir(token, async () => {
-        const a = await post<C.AprobacionSalida>(token, `/admin/aprobaciones/${r(id)}/aprobacion`, { nota: entrada.comentario?.trim() || null });
-        return { ok: true, valor: cambioDe(a, (await parametros()).parametros), mensaje: "Cambio aprobado. Queda en la bitácora." };
-      });
-    },
-
-    async rechazarCambioConfiguracion(token, id, motivo) {
-      return escribir(token, async () => {
-        const a = await post<C.AprobacionSalida>(token, `/admin/aprobaciones/${r(id)}/rechazo`, motivoApi(motivo));
-        return { ok: true, valor: cambioDe(a, (await parametros()).parametros), mensaje: "Cambio rechazado. Queda en la bitácora." };
-      });
-    },
-
-    guardarConfiguracion: () => Promise.resolve(falla("estado_invalido", MSJ_NO_CONECTADO_A11)),
-
-    // A-14: la API todavía no tiene el interruptor general de ventas (parámetro `ventas_suspendidas`).
-    suspenderVentas: () =>
-      Promise.resolve(falla("estado_invalido", "Con la API todavía no se pueden suspender las ventas: falta el interruptor en el backend.")),
 
     // ═════════════ Extras ═════════════
 

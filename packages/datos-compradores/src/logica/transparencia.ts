@@ -227,12 +227,12 @@ export function huellaEnGrupos(huella: string, tamano = 8): string {
 }
 
 /**
- * Lee lo que trae el QR del boleto: el enlace del verificador («https://clover.co/verificador/CLV-0427-7KQ2?h=a3f9…»)
- * o solo el código. `null` si no es un boleto de Clover.
+ * Lee lo que trae el QR del boleto: el enlace del verificador («https://clover.co/verificador/CLV-0427-7KQ2?h=a3f9…»),
+ * su dirección corta («https://clover.co/v/CLV-0427-7KQ2», la de los documentos) o solo el código. `null` si no es un boleto de Clover.
  */
 export function leerQrBoleto(texto: string): { codigo: string; huella?: string } | null {
   const crudo = texto.trim();
-  const enEnlace = /verificador\/([^/?#\s]+)/i.exec(crudo);
+  const enEnlace = /\/(?:verificador|v)\/([^/?#\s]+)/i.exec(crudo);
   const codigo = normalizarCodigo(decodeURIComponent(enEnlace?.[1] ?? crudo));
   if (!CODIGO_BOLETO.test(codigo)) return null;
   const huella = /[?&]h(?:uella)?=(?:0x)?([0-9a-f]{64})/i.exec(crudo)?.[1]?.toLowerCase();

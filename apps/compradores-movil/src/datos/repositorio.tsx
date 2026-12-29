@@ -3,43 +3,43 @@
  * `EXPO_PUBLIC_DATOS=ejemplo` (por defecto) usa los datos de ejemplo en memoria de `@clover/datos-compradores`;
  * `EXPO_PUBLIC_DATOS=api` usa la implementación de API del mismo paquete cuando exista (ver `BRECHAS-api.md`).
  */
-import { type RepositorioCompradores } from "@clover/datos-compradores";
+import { conInvitado, type RepositorioCompradores } from "@clover/datos-compradores";
 import { crearRepositorioApi } from "@clover/datos-compradores/api";
-import { crearRepositorioEjemplo } from "@clover/datos-compradores/ejemplo";
+import { crearRepositorioEjemplo, ESCENAS_CONTROL, type EscenaControl } from "@clover/datos-compradores/ejemplo";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { configuracion } from "../config";
+import { almacenInvitado } from "./invitado";
+import { leerArchivo } from "./selector";
+import { avisarSesionPerdida } from "./sesion-perdida";
+import { almacenToken } from "./token";
 
 /** En el emulador de Android, «localhost» es el propio emulador: el equipo se ve como 10.0.2.2. */
 function urlApi(url: string): string {
   return Platform.OS === "android" ? url.replace(/\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/, "//10.0.2.2") : url;
 }
 
-/**
- * Dónde vive el token de sesión. En web, en `localStorage` (sobrevive a recargar la página).
- * En el teléfono, en memoria: falta un almacén seguro (`expo-secure-store`; ver BRECHAS-api.md).
- */
-function almacenToken(): { token?: () => string | null; guardarToken?: (t: string | null) => void } {
-  const almacen = Platform.OS === "web" ? (globalThis as { localStorage?: Storage }).localStorage : undefined;
-  if (!almacen) return {};
-  const CLAVE = "clover.compradores.token";
-  return {
-    token: () => almacen.getItem(CLAVE),
-    guardarToken: (t) => (t ? almacen.setItem(CLAVE, t) : almacen.removeItem(CLAVE)),
-  };
+/** En web y con datos de ejemplo, `?control=pausa` abre «Tu control» en ese estado para mirarlo. */
+function escenaControl(): EscenaControl | undefined {
+  if (Platform.OS !== "web") return undefined;
+  const pedida = new URLSearchParams((globalThis as { location?: { search: string } }).location?.search ?? "").get("control");
+  return ESCENAS_CONTROL.find((e) => e === pedida);
 }
 
-export function crearRepositorio(): RepositorioCompradores {
+/** Con cuenta o sin ella, las pantallas llaman lo mismo: sin sesión, seguir, guardar e intereses quedan en el teléfono. */
+export const crearRepositorio = (): RepositorioCompradores => conInvitado(crearSegunEntorno(), almacenInvitado);
+
+function crearSegunEntorno(): RepositorioCompradores {
   if (configuracion.datos === "api") {
-    /* Lo que el contrato aún no ofrece (social, premio C12–C14, Descubrir) sale del repositorio de ejemplo.
-       El token de sesión queda en memoria (falta un almacén seguro; ver BRECHAS-api.md). */
+    /* En modo API no hay datos de ejemplo: lo que no tiene ruta falla con `no_implementado`. */
     return crearRepositorioApi({
       baseUrl: urlApi(configuracion.apiUrl),
-      respaldo: crearRepositorioEjemplo({ latenciaMs: 0 }),
+      ...(Platform.OS === "web" ? {} : { leerArchivo }),
       ...almacenToken(),
+      alPerderSesion: avisarSesionPerdida,
     });
   }
-  return crearRepositorioEjemplo({ latenciaMs: 250 });
+  return crearRepositorioEjemplo({ latenciaMs: 250, rifasNuevas: true, alPerderSesion: avisarSesionPerdida, control: escenaControl() });
 }
 
 const Contexto = createContext<RepositorioCompradores | null>(null);
@@ -118,12 +118,22 @@ export function useCarga<T>(cargar: (repo: RepositorioCompradores) => Promise<T>
 
   const reintentar = useCallback(() => void ejecutar(false), [ejecutar]);
 
+  /** Vuelve a pedir sin que se note: al regresar a la pantalla. Si falla, queda lo que ya se veía. */
+  const refrescar = useCallback(async () => {
+    try {
+      const datos = await cargarRef.current(repo);
+      if (vivo.current) setEstado({ estado: "listo", datos });
+    } catch (error) {
+      if (vivo.current) setEstado((e) => (e.estado === "listo" ? e : { estado: "error", error }));
+    }
+  }, [repo]);
+
   /** Cambia los datos en memoria sin volver a pedirlos (p. ej. tras seguir o guardar). */
   const actualizar = useCallback((f: (d: T) => T) => {
     setEstado((e) => (e.estado === "listo" ? { estado: "listo", datos: f(e.datos) } : e));
   }, []);
 
-  return { ...estado, actualizando, recargar, reintentar, actualizar };
+  return { ...estado, actualizando, recargar, refrescar, reintentar, actualizar };
 }
 
 /** Texto del error para mostrar: usa el código de `ErrorDatos` si lo hay. */

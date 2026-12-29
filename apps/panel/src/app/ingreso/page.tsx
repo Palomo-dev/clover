@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { entorno, fuenteDeDatos } from "@/datos";
+import { fuenteDeDatos } from "@/datos";
 import { fechaHora } from "@/locales/formato";
 import { param, type Parametros } from "@/locales/cola";
 import { sesionActual } from "@/locales/sesion";
@@ -21,7 +21,6 @@ export default async function PaginaIngreso({ searchParams }: { searchParams: Pr
   const usuario = param(p, "usuario");
   return (
     <Ingreso
-      entorno={entorno() === "produccion" ? "Producción" : "Ensayo"}
       vista={vista}
       {...(usuario ? { usuarioInicial: usuario } : {})}
       inactividad={param(p, "motivo") === "inactividad"}

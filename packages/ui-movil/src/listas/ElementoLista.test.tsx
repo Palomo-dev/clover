@@ -11,6 +11,6 @@ describe("ElementoLista", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Último pago, 2 boletos, $ 160.000" }));
     expect(alPulsar).toHaveBeenCalled();
     expect(esMono(screen.getByText("$ 160.000"))).toBe(true);
-    expect(estilo(screen.getByTestId("f")).minHeight).toBeGreaterThanOrEqual(56);
+    expect(estilo(screen.getByTestId("f")).minHeight).toBeGreaterThanOrEqual(60);
   });
 });

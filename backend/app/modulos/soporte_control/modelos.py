@@ -301,6 +301,7 @@ class SeccionConfig(StrEnum):
     CATEGORIA = "categoria"
     PERMISO = "permiso"
     ROL_PERSONA = "rol_persona"
+    PAIS = "pais"
 
 
 class EstadoCambioConfig(StrEnum):

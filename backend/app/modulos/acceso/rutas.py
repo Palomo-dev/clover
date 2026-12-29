@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.db import obtener_db
 from app.core.limites import limitar
 from app.modulos.acceso import panel, rutas_panel, servicio
-from app.modulos.acceso.dependencias import token_actual, usuario_actual
+from app.modulos.acceso.dependencias import idioma_pedido, token_actual, usuario_actual
 from app.modulos.acceso.esquemas import (
     CodigoEnviado,
     DatosComprador,
@@ -70,9 +70,12 @@ def yo(usuario: Usuario = Depends(usuario_actual)) -> UsuarioPublico:
     summary="Completar nombre, documento y mayoría de edad (C5 paso 3)",
 )
 def completar_datos(
-    cuerpo: DatosComprador, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+    cuerpo: DatosComprador,
+    usuario: Usuario = Depends(usuario_actual),
+    idioma: str = Depends(idioma_pedido),
+    db: Session = Depends(obtener_db),
 ) -> UsuarioPublico:
-    return UsuarioPublico.de(servicio.completar_datos(db, usuario, cuerpo.model_dump()))
+    return UsuarioPublico.de(servicio.completar_datos(db, usuario, cuerpo.model_dump(), idioma))
 
 
 @router.post(

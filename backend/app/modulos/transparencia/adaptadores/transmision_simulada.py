@@ -20,11 +20,11 @@ def _semilla(ref: str) -> int:
 
 class TransmisorSimulado:
     nombre = "simulada"
-    proveedor = "Transmisión de ensayo (simulada)"
+    proveedor = "Transmisión simulada"
     es_real = False
 
     def preparar(self, ref: str, portada: dict[str, Any], destinos: list[dict[str, Any]]) -> dict[str, Any]:
-        return {"ingesta_principal": f"ensayo://{ref}/principal", "ingesta_alterna": f"ensayo://{ref}/alterna"}
+        return {"ingesta_principal": f"simulada://{ref}/principal", "ingesta_alterna": f"simulada://{ref}/alterna"}
 
     def senales(self, ref: str, principal: str, alterna: str) -> dict[str, Any]:
         return {
@@ -68,4 +68,4 @@ class TransmisorSimulado:
     def finalizar(self, ref: str, inicio: datetime | None, fin: datetime) -> dict[str, Any]:
         duracion = int((fin - inicio).total_seconds()) if inicio else 0
         huella = hashlib.sha256(f"ENSAYO-GRABACION|{ref}|{duracion}".encode()).hexdigest()
-        return {"duracion_segundos": duracion, "huella": huella, "ref": f"ensayo://{ref}/grabacion.mp4"}
+        return {"duracion_segundos": duracion, "huella": huella, "ref": f"simulada://{ref}/grabacion.mp4"}

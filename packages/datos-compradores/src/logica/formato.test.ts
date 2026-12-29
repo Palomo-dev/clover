@@ -21,6 +21,11 @@ describe('pesos', () => {
     expect(pesos(0)).toBe('$ 0');
     expect(miles(1000)).toBe('1.000');
   });
+
+  it('la moneda de otro país se dice por su nombre; «$» son solo pesos colombianos', () => {
+    expect(pesos(80000, 'COP')).toBe('$ 80.000');
+    expect(pesos(1500, 'MXN')).toBe('MXN 1.500');
+  });
 });
 
 describe('fechas en hora de Colombia', () => {

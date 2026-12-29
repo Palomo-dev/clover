@@ -1,0 +1,390 @@
+{
+ "codigo": "RF-00189",
+ "nivel_garantias": "verificada",
+ "nivel_nombre": "Verificada por Clover",
+ "estado": "aprobada",
+ "estado_visible": "Aprobada",
+ "modo_operador": "sin_operador",
+ "moneda": "COP",
+ "creada_en": "2026-11-20T05:18:20.413767-05:00",
+ "actualizada_en": "2026-12-25T05:18:19.811898-05:00",
+ "enviada_en": "2026-11-21T05:18:20.413767-05:00",
+ "publicada_en": null,
+ "premio": {
+  "nombre": "Casco integral",
+  "categoria": "Motos",
+  "categoria_codigo": "motos",
+  "descripcion": "Casco integral, nuevo y con factura. Ejemplo de desarrollo.",
+  "valor": 900000,
+  "fotos": [],
+  "portada": null,
+  "video": null
+ },
+ "plan_premios": {
+  "es_combo": false,
+  "nombre": "Casco integral",
+  "nombre_automatico": false,
+  "minimo": 1,
+  "maximo": 1,
+  "cuantos": 1,
+  "suma": 900000,
+  "suma_texto": null,
+  "listos_texto": "0 de 1 premio con todo listo",
+  "cumplen_texto": "0 de 1 cumple",
+  "premios": [
+   {
+    "id": "09f3e779-3294-4cf1-b64d-7127c4fd7451",
+    "orden": 1,
+    "nombre": "Casco integral",
+    "detalle": null,
+    "categoria": "Motos",
+    "categoria_codigo": "motos",
+    "valor": 900000,
+    "valor_texto": "$ 900.000",
+    "tipo": "vehiculo",
+    "descripcion": "Casco integral, nuevo y con factura. Ejemplo de desarrollo.",
+    "datos": {},
+    "fotos": [],
+    "portada": null,
+    "papeles": [
+     {
+      "tipo": "factura",
+      "nombre": "Factura de compra",
+      "listo": false,
+      "id": null,
+      "archivo_ref": null,
+      "datos": {},
+      "subido_en": null
+     },
+     {
+      "tipo": "serial",
+      "nombre": "Número de chasis",
+      "listo": false,
+      "id": null,
+      "archivo_ref": null,
+      "datos": {},
+      "subido_en": null
+     },
+     {
+      "tipo": "propiedad",
+      "nombre": "Prueba de propiedad",
+      "listo": false,
+      "id": null,
+      "archivo_ref": null,
+      "datos": {},
+      "subido_en": null
+     }
+    ],
+    "papeles_texto": "0 de 3",
+    "listo": false,
+    "estado": "aprobado",
+    "estado_texto": "Aprobado",
+    "revisado_en": null,
+    "motivos": [],
+    "observacion": null,
+    "puede_editar": false,
+    "chequeo": [
+     {
+      "clave": "factura",
+      "papel": "factura",
+      "regla": "Factura a nombre del rifador",
+      "dato": "Sin factura",
+      "cumple": false,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "serial",
+      "papel": "serial",
+      "regla": "Número de chasis con su foto",
+      "dato": "No está",
+      "cumple": false,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "propiedad",
+      "papel": "propiedad",
+      "regla": "Prueba de propiedad del rifador",
+      "dato": "No está",
+      "cumple": false,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "fotos",
+      "papel": "foto",
+      "regla": "Al menos 3 fotos",
+      "dato": "0 fotos",
+      "cumple": false,
+      "aceptada": false,
+      "aceptable": false
+     }
+    ],
+    "cumple": false,
+    "plazo_dias": 30
+   }
+  ],
+  "gastos": {
+   "quien_paga": null,
+   "impuesto_pb": 2000,
+   "impuesto": 180000,
+   "filas": [
+    {
+     "clave": "impuesto",
+     "titulo": "Impuesto por el premio",
+     "detalle": "20 % de $ 900.000",
+     "monto": 180000
+    },
+    {
+     "clave": "traspasos",
+     "titulo": "Traspasos y matrículas",
+     "detalle": "Del premio: moto",
+     "monto": null
+    }
+   ],
+   "texto": null,
+   "nota": "El porcentaje es de ejemplo. Confírmalo con tu contador."
+  },
+  "arreglos": [],
+  "entrega_texto": "Moto, en 30 días."
+ },
+ "numeros": {
+  "cantidad": 100,
+  "tamano_por_validar": false,
+  "aviso_tamano": null,
+  "precio": 20000,
+  "total_emitido": 2000000,
+  "numeracion": "N.º 0000 a N.º 0099",
+  "ayuda": "Boletos del N.º 0000 al N.º 0099. Gana el que coincida con las 2 últimas cifras del número del premio mayor.",
+  "ayuda_precio": "En pesos, sin centavos. Con 100 boletos, el precio máximo para tu premio es $ 30.000.",
+  "regla_40": {
+   "total_emitido": 2000000,
+   "premio_minimo": 600000,
+   "valor_premio": 900000,
+   "cumple": true,
+   "precio_maximo": 30000,
+   "mensaje": null,
+   "estado": "Cumple la regla del 30 %."
+  },
+  "compra_minima": 1,
+  "compra_minima_detalle": {
+   "cantidad": 1,
+   "maximo": 5,
+   "pago_minimo": 20000,
+   "texto": "Sin compra mínima",
+   "cumple": true,
+   "mensaje": null,
+   "tope_pesos": 100000,
+   "tope_boletos": 100
+  }
+ },
+ "sorteo": {
+  "tipo_sorteo": "loteria",
+  "loteria": {
+   "codigo": "medellin",
+   "nombre": "Lotería de Medellín",
+   "juega": "Juega los viernes · 23:00"
+  },
+  "fecha_sorteo": "2027-01-29T23:00:00-05:00",
+  "fecha_texto": "Viernes 29/01/2027 · 23:00",
+  "cierre_ventas_en": "2027-01-28T23:00:00-05:00",
+  "cierre_texto": "28/01/2027 · 23:00",
+  "ganador": "Las 2 últimas cifras del número del premio mayor",
+  "como_se_elige": "El ganador es el boleto que coincide con las 2 últimas cifras del número del premio mayor de la Lotería de Medellín del 29/01/2027.",
+  "ejemplo": "Si el premio mayor es 5427, gana el boleto N.º 0027.",
+  "rango": "Tus boletos van del N.º 0000 al N.º 0099.",
+  "regla_no_vendido": "Si ese boleto no se vendió, el premio se sortea de nuevo entre los boletos vendidos con el siguiente sorteo de la Lotería de Medellín, el 05/02/2027.",
+  "siguiente_sorteo": "2027-02-05T23:00:00-05:00",
+  "lugar": {
+   "tipo": "pais",
+   "pais": "CO",
+   "codigos": [],
+   "lugares": [],
+   "texto": "Todo el país"
+  }
+ },
+ "evidencias": [],
+ "evidencias_listas": "0 de 3 listas",
+ "poliza": {
+  "modo": null,
+  "aseguradora": null,
+  "numero": null,
+  "valor_asegurado": null,
+  "vigente_hasta": null,
+  "documento_ref": null,
+  "tipo": null,
+  "prima": null,
+  "prima_texto": null,
+  "vigencia_minima": null,
+  "requisitos": [],
+  "texto": null,
+  "aplica": false
+ },
+ "pasos": [
+  {
+   "numero": 1,
+   "clave": "premio",
+   "nombre": "Premio",
+   "completo": false
+  },
+  {
+   "numero": 2,
+   "clave": "numeros",
+   "nombre": "Números y precio",
+   "completo": true
+  },
+  {
+   "numero": 3,
+   "clave": "sorteo",
+   "nombre": "Sorteo",
+   "completo": true
+  },
+  {
+   "numero": 4,
+   "clave": "evidencias",
+   "nombre": "Evidencias",
+   "completo": false
+  },
+  {
+   "numero": 5,
+   "clave": "resumen",
+   "nombre": "Resumen",
+   "completo": true
+  }
+ ],
+ "faltantes": [
+  {
+   "paso": "premio",
+   "campo": "fotos",
+   "codigo": "FALTAN_FOTOS",
+   "mensaje": "Sube al menos 3 fotos del premio. Llevas 0.",
+   "premio_id": null
+  },
+  {
+   "paso": "evidencias",
+   "campo": "factura",
+   "codigo": "FALTA_FACTURA",
+   "mensaje": "Sube la factura de compra.",
+   "premio_id": null
+  },
+  {
+   "paso": "evidencias",
+   "campo": "serial",
+   "codigo": "FALTA_SERIAL",
+   "mensaje": "Escribe el serial del premio y sube su foto.",
+   "premio_id": null
+  },
+  {
+   "paso": "evidencias",
+   "campo": "propiedad",
+   "codigo": "FALTA_PROPIEDAD",
+   "mensaje": "Sube la prueba de propiedad.",
+   "premio_id": null
+  }
+ ],
+ "pago_previo": null,
+ "observaciones": null,
+ "que_corregir": null,
+ "radicado": null,
+ "numero_autorizacion": null,
+ "autorizada_en": null,
+ "linea_tiempo": [
+  {
+   "clave": "enviada",
+   "titulo": "Enviada",
+   "estado": "hecho",
+   "fecha": "2026-11-21T05:18:20.413767-05:00",
+   "detalle": null
+  },
+  {
+   "clave": "aprobada",
+   "titulo": "Aprobada por Clover",
+   "estado": "actual",
+   "fecha": "2026-11-22T05:18:20.413767-05:00",
+   "detalle": "El equipo de Clover aprobó tu rifa. Ya puedes publicarla."
+  },
+  {
+   "clave": "en_venta",
+   "titulo": "En venta",
+   "estado": "pendiente",
+   "fecha": null,
+   "detalle": "Desde que la publiques hasta el 28/01/2027 · 23:00."
+  }
+ ],
+ "sello": {
+  "nivel": "verificada",
+  "nivel_nombre": "Verificada por Clover",
+  "completo": false,
+  "resumen": "En revisión por Clover",
+  "aviso": "Esta rifa no tiene todavía autorización de operador, póliza ni derechos pagados.",
+  "filas": [
+   {
+    "clave": "rifador_verificado",
+    "titulo": "Rifador verificado",
+    "cumple": true,
+    "dato": "NIT 900000000-0",
+    "estado": "cumplida",
+    "explicacion": "Revisamos la identidad del rifador y sus documentos.",
+    "evidencia": {
+     "texto": "Identidad y documentos revisados",
+     "fecha": "2025-03-03T10:42:00-05:00"
+    }
+   },
+   {
+    "clave": "premio_verificado",
+    "titulo": "Premio verificado",
+    "cumple": false,
+    "dato": null,
+    "estado": "pendiente",
+    "explicacion": "Revisamos la factura, el serial y la propiedad del premio.",
+    "evidencia": null
+   },
+   {
+    "clave": "autorizada",
+    "titulo": "Autorización de operador",
+    "cumple": false,
+    "dato": null,
+    "estado": "no_aplica",
+    "explicacion": "Esta rifa no tiene todavía autorización de operador.",
+    "evidencia": null
+   },
+   {
+    "clave": "poliza_vigente",
+    "titulo": "Póliza",
+    "cumple": false,
+    "dato": null,
+    "estado": "no_aplica",
+    "explicacion": "Esta rifa no tiene todavía póliza.",
+    "evidencia": null
+   },
+   {
+    "clave": "derechos_pagados",
+    "titulo": "Derechos de explotación",
+    "cumple": false,
+    "dato": null,
+    "estado": "no_aplica",
+    "explicacion": "Esta rifa no tiene todavía derechos pagados.",
+    "evidencia": null
+   }
+  ]
+ },
+ "cupo": {
+  "mes": "2026-12",
+  "nombre_mes": "diciembre",
+  "usadas": 0,
+  "maximo": 2,
+  "restantes": 2,
+  "proximo_mes_desde": "2027-01-01",
+  "texto": "Al enviarla, usas 1 de tus 2 rifas de diciembre."
+ },
+ "acciones": {
+  "puede_editar": false,
+  "puede_pagar": false,
+  "puede_enviar": false,
+  "puede_reenviar": false,
+  "puede_publicar": true
+ },
+ "enlace": "https://ensayo.clover.example/r/RF-00189",
+ "puede_descartar": false
+}

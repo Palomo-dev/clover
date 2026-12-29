@@ -1,12 +1,9 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { cx } from "../utilidades/cx";
 import { formatearEntero } from "../utilidades/formato";
-import { Boton } from "../base/Boton";
 import { Icono } from "../base/Icono";
-import { TEXTO_RESPONSABLE } from "../estados/LineaResponsable";
 import { Avatar } from "../perfil/Avatar";
-import { Progreso } from "./Progreso";
-import { SelloGarantias } from "./SelloGarantias";
+import { TEXTO_NIVEL, type NivelGarantias } from "./SelloGarantias";
 import { Verificado } from "./Verificado";
 
 export interface VideoProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
@@ -16,15 +13,15 @@ export interface VideoProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"
   rifadorVerificado?: boolean;
   /** Precio por boleto: «$ 80.000». */
   precio: string;
-  /** Fecha y hora del sorteo: «15/01/2027 23:00». */
+  /** Día del sorteo: «26 feb» o «15/01/2027 23:00». */
   fechaSorteo: string;
   vendidos: number;
   total: number;
-  /** «Lotería de Medellín» (a la derecha del progreso). */
-  loteria?: string;
-  /** «Res. 0000 de 2026» (autorización visible). */
-  resolucion?: string;
-  /** El medio: <video> o imagen. Sin él, el marcador gris con el ícono de video. */
+  /** Qué se puede decir de la rifa. Por defecto «verificada», lo que menos promete. */
+  nivel?: NivelGarantias;
+  /** Cápsulas bajo el título: compra mínima («Mínimo 5») o los premios de un combo. */
+  fichas?: readonly string[];
+  /** El medio: <video> o imagen. Sin él, un fondo oscuro con el ícono de video. */
   children?: ReactNode;
   /** Barra de arriba (logo, sonido, buscar). */
   arriba?: ReactNode;
@@ -36,19 +33,22 @@ export interface VideoProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"
   alGuardar?: () => void;
   alCompartir?: () => void;
   alPreguntar?: () => void;
-  /** Conteos en mono, sin abreviar. */
+  /** Conteos completos, sin abreviar. */
   guardados?: number;
   compartidos?: number;
   preguntas?: number;
-  /** Acción de compra. Por defecto «Elegir números» hacia hrefCompra o alElegir. */
+  /** Acción de compra propia. Por defecto, una barra Trébol con «Elegir números» y el precio. */
   accion?: ReactNode;
+  /** Texto de la barra de compra: «Elegir 5 números». */
+  textoCompra?: string;
   hrefCompra?: string;
   alElegir?: () => void;
 }
 
 /**
- * Video vertical a pantalla completa ligado a una rifa (cl-video): rifador, premio, precio,
- * porcentaje vendido, sello, autorización y juego responsable; a la derecha, seguir, guardar, compartir y preguntar.
+ * Video vertical a pantalla completa ligado a una rifa (cl-video). El video manda: abajo quedan solo el rifador, el
+ * premio, cuándo se sortea, una acción de compra con su precio y la línea legal; a la derecha, seguir, guardar,
+ * compartir y preguntar. El resto vive en la ficha.
  */
 export function Video({
   titulo,
@@ -58,8 +58,8 @@ export function Video({
   fechaSorteo,
   vendidos,
   total,
-  loteria,
-  resolucion,
+  nivel = "verificada",
+  fichas = [],
   children,
   arriba,
   estadoSistema,
@@ -73,51 +73,59 @@ export function Video({
   compartidos,
   preguntas,
   accion,
+  textoCompra = "Elegir números",
   hrefCompra,
   alElegir,
   className,
   ...resto
 }: VideoProps) {
+  const contenidoCompra = (
+    <>
+      <span>{textoCompra}</span> <span>{precio}</span>
+    </>
+  );
   const compra =
     accion ??
     (hrefCompra !== undefined ? (
-      <Boton variante="compra" bloque href={hrefCompra}>
-        Elegir números
-      </Boton>
+      <a className="cl-video__compra" href={hrefCompra}>
+        {contenidoCompra}
+      </a>
     ) : (
-      <Boton variante="compra" bloque onClick={alElegir}>
-        Elegir números
-      </Boton>
+      <button type="button" className="cl-video__compra" onClick={alElegir}>
+        {contenidoCompra}
+      </button>
     ));
-  const cuenta = (n?: number) => (n === undefined ? null : formatearEntero(n));
-  const etiquetaConCuenta = (accion: string, n?: number) => (n === undefined ? accion : `${accion} (${formatearEntero(n)})`);
+  const conCuenta = (nombre: string, n?: number) => (n === undefined ? nombre : `${nombre} (${formatearEntero(n)})`);
+  const disponibles = Math.max(0, total - vendidos);
   return (
     <div className={cx("cl-video", className)} {...resto}>
       <div className="cl-video__medio">{children ?? <Icono nombre="video" tamano={48} />}</div>
-      {estadoSistema}
+      {estadoSistema !== undefined && <div className="cl-video__estado">{estadoSistema}</div>}
       {arriba && <div className={cx("cl-video__arriba", estadoSistema !== undefined && "cl-video__arriba--con-estado")}>{arriba}</div>}
       <div className="cl-video__info">
-        <div className="cl-video__rifador">
-          <Avatar nombre={rifador} tamano={32} rifador decorativo />
-          {rifador}
-          {rifadorVerificado && <Verificado soloIcono />}
+        <div className="cl-video__datos">
+          <div className="cl-video__rifador">
+            {rifador}
+            {rifadorVerificado && <Verificado soloIcono />}
+          </div>
+          <h2 className="cl-video__premio">{titulo}</h2>
+          <p className="cl-video__cuando">
+            Sortea el {fechaSorteo} · {formatearEntero(disponibles)} {disponibles === 1 ? "disponible" : "disponibles"}
+          </p>
         </div>
-        <h2 className="cl-video__premio">{titulo}</h2>
-        <dl className="cl-rifa__cifras">
-          <dt>Boleto</dt>
-          <dd>{precio}</dd>
-          <dt>Sorteo</dt>
-          <dd>{fechaSorteo}</dd>
-        </dl>
-        <Progreso vendidos={vendidos} total={total} fina texto={loteria} />
-        <div className="cl-fila">
-          <SelloGarantias />
-          {resolucion && <span className="cl-video__legal">{resolucion}</span>}
-        </div>
+        {fichas.length > 0 && (
+          <ul className="cl-video__fichas" role="list">
+            {fichas.map((f) => (
+              <li key={f} className="cl-vidrio cl-vidrio--oscuro cl-vidrio--pildora">
+                {f}
+              </li>
+            ))}
+          </ul>
+        )}
         {compra}
-        <p className="cl-video__legal">{TEXTO_RESPONSABLE}</p>
+        <p className="cl-video__legal">{TEXTO_NIVEL[nivel]} · +18 · Juega con responsabilidad</p>
       </div>
-      <div className="cl-video__lateral cl-video__lateral--sobre-info">
+      <div className="cl-video__lateral">
         {alSeguir && (
           <button
             type="button"
@@ -136,30 +144,24 @@ export function Video({
           <button
             type="button"
             className={cx("cl-video__accion", guardado && "is-activo")}
-            aria-label={etiquetaConCuenta("Guardar", guardados)}
+            aria-label={conCuenta("Guardar", guardados)}
             aria-pressed={guardado}
             onClick={alGuardar}
           >
-            <span className="cl-video__circulo">
-              <Icono nombre="guardar" />
-            </span>
-            {cuenta(guardados)}
+            <Icono nombre="guardar" />
+            {guardado ? "Guardado" : "Guardar"}
           </button>
         )}
         {alCompartir && (
-          <button type="button" className="cl-video__accion" aria-label={etiquetaConCuenta("Compartir", compartidos)} onClick={alCompartir}>
-            <span className="cl-video__circulo">
-              <Icono nombre="compartir" />
-            </span>
-            {cuenta(compartidos)}
+          <button type="button" className="cl-video__accion" aria-label={conCuenta("Compartir", compartidos)} onClick={alCompartir}>
+            <Icono nombre="compartir" />
+            Compartir
           </button>
         )}
         {alPreguntar && (
-          <button type="button" className="cl-video__accion" aria-label={etiquetaConCuenta("Preguntar", preguntas)} onClick={alPreguntar}>
-            <span className="cl-video__circulo">
-              <Icono nombre="preguntar" />
-            </span>
-            {cuenta(preguntas)}
+          <button type="button" className="cl-video__accion" aria-label={conCuenta("Preguntar", preguntas)} onClick={alPreguntar}>
+            <Icono nombre="preguntar" />
+            Preguntar
           </button>
         )}
       </div>

@@ -1,16 +1,17 @@
 import { useId, useMemo, type ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { Icono } from "../base/Icono";
+import { espacio } from "@clover/tokens";
 import { Texto } from "../base/Texto";
-import { useTema } from "../base/tema";
-import { familiaPara } from "../base/tipografia";
+import { estiloFamilia } from "../base/tipografia";
 import { ContextoCampo, type DatosCampo } from "./contextoCampo";
+import { EtiquetaCampo } from "./EtiquetaCampo";
+import { MensajeError } from "./MensajeError";
 
 export interface CampoProps {
   /** Etiqueta visible; también es el nombre accesible del control. */
   etiqueta: string;
   ayuda?: string;
-  /** Qué pasó y cómo arreglarlo. Pone el control en rojo (el rojo es solo para formularios). */
+  /** Qué pasó y cómo arreglarlo. Pone el borde del control en alerta. */
   error?: string;
   opcional?: boolean;
   /** Atenúa y deshabilita el control. */
@@ -26,7 +27,6 @@ export interface CampoProps {
  * Enlaza la etiqueta y la ayuda o el error con el control hijo por contexto.
  */
 export function Campo({ etiqueta, ayuda, error, opcional = false, deshabilitado = false, children, style, testID }: CampoProps) {
-  const tema = useTema();
   const base = useId();
   const idEtiqueta = `${base}-etiqueta`;
   const idDescripcion = error || ayuda ? `${base}-descripcion` : undefined;
@@ -43,20 +43,16 @@ export function Campo({ etiqueta, ayuda, error, opcional = false, deshabilitado 
   );
   return (
     <View style={[estilos.campo, style]} testID={testID}>
-      <Texto nivel="pie" nativeID={idEtiqueta} importantForAccessibility="no" accessibilityElementsHidden>
+      <EtiquetaCampo nativeID={idEtiqueta} opcional={opcional}>
         {etiqueta}
-        {opcional ? <Texto nivel="pie" tono="secundario"> (opcional)</Texto> : null}
-      </Texto>
+      </EtiquetaCampo>
       <ContextoCampo.Provider value={valor}>{children}</ContextoCampo.Provider>
       {error ? (
-        <View style={estilos.error} nativeID={idDescripcion} accessibilityLiveRegion="polite">
-          <Icono nombre="alerta" tamano={16} color={tema.error} />
-          <Texto nivel="pie" tono="error" style={estilos.textoError}>
-            {error}
-          </Texto>
-        </View>
+        <MensajeError nativeID={idDescripcion} accessibilityLiveRegion="polite">
+          {error}
+        </MensajeError>
       ) : ayuda ? (
-        <Texto nivel="pie" tono="secundario" nativeID={idDescripcion} style={{ fontFamily: familiaPara(400) }}>
+        <Texto nivel="metadato" tono="secundario" nativeID={idDescripcion} style={[estiloFamilia(500), { letterSpacing: 0 }]}>
           {ayuda}
         </Texto>
       ) : null}
@@ -65,8 +61,6 @@ export function Campo({ etiqueta, ayuda, error, opcional = false, deshabilitado 
 }
 
 const estilos = StyleSheet.create({
-  campo: { gap: 6, minWidth: 0 },
-  error: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
-  textoError: { flex: 1 },
+  campo: { gap: espacio[2], minWidth: 0 },
 });
 

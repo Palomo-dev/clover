@@ -1,5 +1,8 @@
 # Variables de entorno por servicio
 
+> En AWS no se llenan a mano: las pone `infra/aws/plantillas/40-tarea-api.yaml` y `50-servicios.yaml`, y los secretos los
+> genera `20-base.yaml`. Lo de abajo explica para qué sirve cada una; los valores son los de Railway y Vercel.
+
 **Secreta** = va solo en el gestor de variables del proveedor (Railway o Vercel → *Variables*, marcada como
 sensible), nunca en el repositorio, en un chat ni en una captura. Las demás no son secretas pero igual se
 configuran allá. Plantillas sin valores: `infra/env/*.env.example`.
@@ -19,13 +22,26 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_SECRETO_APP` | **sí** | 48+ caracteres aleatorios | Firma de las huellas de códigos de un solo uso y de los destinos en el registro de envíos |
 | `CLOVER_PASARELA_SECRETO` | **sí** | 48+ caracteres, distinto | Firma de los avisos de la pasarela simulada |
 | `CLOVER_BANCO_SECRETO` | **sí** | 48+ caracteres, distinto | Firma de los avisos del banco simulado (dinero_entrega) |
-| `CLOVER_NOTIFICADOR` | no | `correo` | Correo real con Resend (con `simulado` los códigos van al buzón: prohibido en internet) |
-| `CLOVER_RESEND_API_KEY` | **sí** | llave de Resend con permiso *Sending access* solo para el dominio | Enviar correos |
-| `CLOVER_CORREO_REMITENTE` | no | `Clover <hola@DOMINIO>` | Remitente (dominio verificado en Resend) |
+| `CLOVER_PASARELA` | no | `simulada` | Quién cobra y devuelve: un nombre de `pagos/pasarela.py`. En producción `simulada` no vale: responde 503 |
+| `CLOVER_BANCO` | no | `simulado` | Quién les paga a los rifadores: un nombre de `dinero_entrega/proveedores.py`. En producción `simulado` no vale: responde 503 |
+| `CLOVER_PUSH`, `CLOVER_SMS` | no | `simulado` | Quién manda las notificaciones y los SMS: un nombre de `avisos/canales.py`. En producción `simulado` no vale: el aviso queda solo en la app |
+| `CLOVER_BOVEDA_CLAVES` | **sí** | 32 bytes al azar en base64 | Cifra los números de las cuentas bancarias. **Guardar una copia fuera de línea:** si se pierde, no se recuperan. En producción, sin ella la API no arranca |
+| `CLOVER_NOTIFICADOR` | no | `correo` | Correo real con Amazon SES (con `simulado` los códigos van al buzón: prohibido en internet) |
+| `CLOVER_CORREO_PROVEEDOR` | no | `ses` (por defecto) | Proveedor. No usar `resend` en internet: su política prohíbe los juegos de azar |
+| `CLOVER_SES_REGION` | no | `us-east-1` (donde se verificó el dominio) | Enviar correos. No lleva llave: usa el rol de la tarea en AWS |
+| `CLOVER_CORREO_REMITENTE` | no | `Clover <hola@DOMINIO>` | Remitente (dominio verificado en Amazon SES) |
 | `CLOVER_CORREO_RESPONDER_A` | no | vacío o `soporte@DOMINIO` | A dónde llegan las respuestas |
+| `CLOVER_SES_TEMA_AVISOS` | no | ARN del tema de SNS | Rebotes y quejas de Amazon SES. El tema debe firmar con `SignatureVersion` 2 y mandar a `POST /avisos/correo/ses`. Vacío: no se reciben |
 | `CLOVER_PILOTO_CERRADO` | no | `true` | Solo invitados reciben códigos |
 | `CLOVER_PILOTO_RELLENO_MS` | no | `150-450` | Espera al omitir un código (el tiempo no delata quién está invitado) |
+| `CLOVER_LECTOR_DOCUMENTO` | no | `propio` | Quién lee la cédula: `propio` (en el mismo servidor, sin mandarla a nadie), `proveedor` (contratado; todavía responde 503) o `simulado` (solo pruebas) |
+| `CLOVER_IDENTIDAD` | no | `propio` | Quién compara el rostro y hace la prueba de vida: los mismos tres valores. Con `propio` la API necesita 1 procesador y 2 GB |
 | `CLOVER_ALMACEN` | no | `s3` | Archivos fuera del disco del contenedor |
+| `CLOVER_BD_SERVIDOR`, `_PUERTO`, `_NOMBRE`, `_USUARIO`, `_CLAVE`, `_SSL` | la clave, **sí** | solo en AWS | La base por partes, en vez de `CLOVER_DATABASE_URL` |
+| `CLOVER_SES_CONJUNTO` | no | `clover` en AWS | Conjunto de configuración de SES: por ahí llegan rebotes y quejas |
+| `CLOVER_KEEPALIVE_SEGUNDOS`, `CLOVER_APAGADO_SEGUNDOS` | no | `130` y `20` en AWS | Más que la espera del balanceador (120), y tiempo para terminar lo que se está atendiendo |
+| `ANTHROPIC_API_KEY` | en producción | **secreta** | Llave del asistente. Con ella, el proveedor pasa solo a `claude`. En el computador va en `backend/.env`; se prueba con `python -m scripts.probar_asistente` |
+| `CLOVER_ASISTENTE_PROVEEDOR` | no | `simulado` o `claude` | Solo para forzar uno. En producción, con `simulado` la API no arranca |
 | `CLOVER_S3_ENDPOINT` | no | `https://<cuenta>.r2.cloudflarestorage.com` (R2) · `https://s3.<región>.amazonaws.com` (AWS) · `https://<proyecto>.supabase.co/storage/v1/s3` | Servicio S3 |
 | `CLOVER_S3_REGION` | no | `auto` (R2) o la región | Firma V4 |
 | `CLOVER_S3_BUCKET` | no | `clover-piloto` | Balde **privado** (sin acceso público) |
@@ -36,10 +52,14 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_S3_URL_SEGUNDOS` | no | `300` | Vida de un enlace de descarga firmado (máximo 900) |
 | `CLOVER_ALMACEN_CARPETA` | no | `/tmp/clover-almacen` | Solo mientras el núcleo no aplique el pedido N3 (se pierde en cada despliegue) |
 | `CLOVER_URL_PUBLICA` | no | `https://DOMINIO` | Enlaces en correos y para compartir rifas |
+| `CLOVER_URL_RIFADORES` | no | `https://rifadores.DOMINIO` | Botones de los correos a quien rifa |
 | `CLOVER_URL_VERIFICADOR` | no | `https://DOMINIO/verificar` | Enlace de verificación de boletos |
+| `CLOVER_TRN_SELLADOR` | no | `simulado` en el piloto; `opentimestamps` en producción | Sello público de los boletos. En producción, con `simulado` la API no arranca. El real necesita la biblioteca `opentimestamps` en `requirements.lock` y salida a internet |
+| `CLOVER_TRN_GENERADOR` | no | `simulado` (el real no está construido) | Número aleatorio. En producción, con `simulado` el sorteo con número aleatorio queda «no disponible» |
+| `CLOVER_TRN_TRANSMISION` | no | `simulada` (la real no está construida) | Transmisión en vivo |
 | `CLOVER_CORS_ORIGENES` | no | `https://DOMINIO,https://www.DOMINIO` | Orígenes que pueden llamar desde el navegador |
 | `CLOVER_PROXIES_CONFIABLES` | no | `100.64.0.0/10` (verificar) | De quién se acepta `X-Forwarded-For` para leer la IP real |
-| `CLOVER_LIMITE_CONSULTAS_MINUTO` | no | `30` | Límite por IP en rutas sensibles (códigos, verificador, archivos) |
+| `CLOVER_LIMITE_CONSULTAS_MINUTO` | no | `30` | Límite por IP en rutas sensibles (códigos, verificador, archivos). Se cuenta en PostgreSQL, entre todas las copias de la API |
 | `CLOVER_LIMITE_CONCURRENCIA` | no | `200` | Peticiones simultáneas antes de responder 503 |
 | `CLOVER_LOG_NIVEL` | no | `INFO` | Nunca `DEBUG` en internet |
 | `CLOVER_LOG_JSON` | no | `true` | Registros estructurados |
@@ -84,7 +104,7 @@ apagado); si hace falta entrar desde afuera para una copia, se prende un rato y 
 | `CLOVER_ENTORNO` | no | `ensayo` | |
 
 Recomendado: proteger el panel con *Vercel Authentication* o *Password Protection* además del ingreso propio
-(mientras sea ensayo, al panel se entra con código al correo, sin contraseña).
+(al panel se entra con usuario, contraseña y código al correo; la contraseña se fija con `cli contrasena`).
 
 ## Apps móviles (EAS)
 
@@ -93,9 +113,11 @@ Solo variables públicas (quedan dentro de la app): `EXPO_PUBLIC_CLOVER_API_URL=
 
 ## Rotación
 
-1. Resend: crear llave nueva → cambiar `CLOVER_RESEND_API_KEY` → desplegar → borrar la vieja en Resend.
-2. S3: igual, con el par de llaves.
+1. Correo (Amazon SES): no hay llave que rotar; las credenciales del rol de la tarea se renuevan solas.
+2. S3: crear el par de llaves nuevo → cambiar las variables → desplegar → borrar el viejo. En AWS, con el rol, no aplica.
 3. `CLOVER_SECRETO_APP`: al cambiarlo, los códigos pendientes dejan de servir (vencen en 10 min de todos modos) y
    las huellas viejas del registro de envíos ya no se pueden comparar. Las sesiones NO dependen de él.
 4. `CLOVER_PASARELA_SECRETO` / `CLOVER_BANCO_SECRETO`: los avisos simulados en vuelo fallan la firma; se repiten.
-5. Base: *Regenerate password* en Railway → la referencia `${{Postgres.PGPASSWORD}}` se actualiza sola → redesplegar.
+5. `CLOVER_BOVEDA_CLAVES`: poner la nueva ADELANTE de la vieja (`nueva,vieja`) → desplegar → `cli rotar-boveda` → cuando
+   diga que no queda ninguna con otra clave, quitar la vieja → desplegar. Nunca reemplazarla de una.
+6. Base: *Regenerate password* en Railway → la referencia `${{Postgres.PGPASSWORD}}` se actualiza sola → redesplegar.

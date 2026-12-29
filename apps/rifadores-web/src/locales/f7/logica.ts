@@ -89,14 +89,43 @@ export function fraseSorteoYPrecio(rifa: Pick<Rifa, 'fechaSorteo' | 'loteria' | 
 /** El texto dice la fecha del sorteo y el precio del boleto. */
 export function mencionaFechaYPrecio(texto: string, rifa: Pick<Rifa, 'fechaSorteo' | 'precio'>): boolean {
   const limpio = texto.replace(/\s+/g, ' ');
-  const precio = formatearPesos(rifa.precio);
+  const precio = formatearPesos(rifa.precio).replace(/\s/g, ' ');
   return limpio.includes(formatearFecha(rifa.fechaSorteo)) && (limpio.includes(precio) || limpio.includes(precio.replace('$ ', '$')));
 }
 
 /** Une el texto y la frase nueva con un espacio. */
 export function agregarFrase(texto: string, frase: string): string {
   const base = texto.trim();
-  return base ? `${base} ${frase}` : frase;
+  return base ? `${base}${/[.!?…]$/.test(base) ? '' : '.'} ${frase}` : frase;
+}
+
+/** El cuadro elegido como portada, en JPG. `null` si el navegador no lo puede sacar: queda solo el segundo. */
+export function cuadroDeVideo(url: string, segundo: number): Promise<Blob | null> {
+  return new Promise((listo) => {
+    const v = document.createElement('video');
+    const fin = (b: Blob | null) => {
+      clearTimeout(limite);
+      v.removeAttribute('src');
+      listo(b);
+    };
+    const limite = setTimeout(() => fin(null), 8000);
+    v.muted = true;
+    v.preload = 'auto';
+    v.onerror = () => fin(null);
+    v.onloadeddata = () => {
+      v.onseeked = () => {
+        const lienzo = document.createElement('canvas');
+        lienzo.width = v.videoWidth;
+        lienzo.height = v.videoHeight;
+        const dibujo = lienzo.getContext('2d');
+        if (!dibujo || !v.videoWidth) return fin(null);
+        dibujo.drawImage(v, 0, 0);
+        lienzo.toBlob(fin, 'image/jpeg', 0.88);
+      };
+      v.currentTime = Math.min(segundo, Math.max(0, v.duration - 0.1));
+    };
+    v.src = url;
+  });
 }
 
 /** `mm:ss` de una duración en segundos. */
@@ -190,7 +219,7 @@ export const TEMAS_VISIBLES: { id: TemaAutomatico; titulo: string; enDialogo: st
   { id: 'fecha', titulo: 'Fecha y lotería del sorteo', enDialogo: 'fecha y lotería del sorteo' },
   { id: 'precio', titulo: 'Precio y boletos disponibles', enDialogo: 'precio y boletos disponibles' },
   { id: 'premio', titulo: 'Cómo se elige al ganador', enDialogo: 'cómo se elige al ganador' },
-  { id: 'autorizacion', titulo: 'Autorización y póliza', enDialogo: 'autorización y póliza' },
+  { id: 'autorizacion', titulo: 'Autorización y garantías', enDialogo: 'autorización y garantías' },
   { id: 'entrega', titulo: 'Entrega del premio', enDialogo: 'entrega del premio' },
 ];
 
@@ -227,6 +256,8 @@ export function ejemploTema(tema: TemaAutomatico, rifa: Rifa, reglas: ReglasRifa
       return `La rifa está autorizada con la ${rifa.autorizacion ?? 'resolución en trámite'} y tiene ${rifa.poliza?.numero ?? 'póliza'} por ${formatearPesos(rifa.poliza?.valorAsegurado ?? rifa.premio.valor)}.`;
     case 'entrega':
       return `Se entrega en nuestra sede de ${rifador.ciudad}, matriculada y con SOAT. Coordinamos la fecha con quien gane.`;
+    case 'ganador':
+      return 'Clover le avisa a quien gana por la app y por correo. Nadie paga por recibir el premio.';
     case 'pago':
       return '';
   }

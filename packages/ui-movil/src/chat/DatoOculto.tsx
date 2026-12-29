@@ -17,9 +17,9 @@ export function DatoOculto({ children = "dato oculto", testID }: DatoOcultoProps
     <Texto
       testID={testID}
       nivel="dato"
-      tono="secundario"
+      tono="verde"
       accessibilityLabel={`${children}, bloqueado por seguridad`}
-      style={{ backgroundColor: tema.fondo, lineHeight: 20 }}
+      style={{ backgroundColor: tema.superficieHundida }}
     >
       {/* Espacios duros: el dato oculto no se parte entre líneas. */}
       {`\u00A0${children.replace(/ /g, "\u00A0")}\u00A0`}

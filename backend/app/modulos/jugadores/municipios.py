@@ -10,6 +10,7 @@ Ubicar un punto:
 
 import csv
 import math
+import re
 import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
@@ -33,6 +34,22 @@ RADIO_TIERRA_KM = 6371.0
 def normalizar(texto: str) -> str:
     sin_tildes = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode("ascii")
     return " ".join(sin_tildes.lower().replace(",", " ").replace(".", " ").split())
+
+
+_EN_MINUSCULA = {"de", "del", "la", "las", "los", "el", "y"}
+
+
+def nombre_propio(texto: str) -> str:
+    """El nombre oficial viene en mayúsculas: «NORTE DE SANTANDER» → «Norte de Santander»."""
+    palabras = []
+    for i, p in enumerate((texto or "").split()):
+        if "." in p:  # «D.C.»
+            palabras.append(p.replace(".", ". ").strip())
+        elif i and p.lower() in _EN_MINUSCULA:
+            palabras.append(p.lower())
+        else:
+            palabras.append(p[:1].upper() + p[1:].lower())
+    return " ".join(palabras)
 
 
 def filas_oficiales() -> list[dict[str, Any]]:
@@ -92,6 +109,40 @@ def buscar(
     total = db.scalar(select(func.count()).select_from(consulta.subquery())) or 0
     filas = db.scalars(consulta.order_by(Municipio.departamento_codigo, Municipio.nombre).offset(desde).limit(cuantos))
     return list(filas), total
+
+
+# Cómo se les dice a las ciudades cuyo nombre oficial es más largo.
+_NOMBRE_CORRIENTE = {
+    "bogota": "Bogotá",
+    "bogota d c": "Bogotá",
+    "cali": "Cali",
+    "santiago de cali": "Cali",
+    "cartagena": "Cartagena",
+    "cartagena de indias": "Cartagena",
+    "cucuta": "Cúcuta",
+    "san jose de cucuta": "Cúcuta",
+}
+
+
+def ciudad_en(db: Session, direccion: str | None) -> str | None:
+    """El municipio de una dirección escrita a mano («Calle 10 # 5-20, Cali» → «Cali»), para mostrarlo en público.
+
+    Mira las partes entre comas de atrás para adelante y solo acepta una que sea, completa, el nombre de un municipio
+    del DANE («…, Montería, Córdoba»: el departamento se salta). Si no está segura responde None: nunca devuelve un
+    pedazo de la dirección."""
+    partes = [normalizar(p) for p in re.split(r"[,\n;]", direccion or "") if p.strip()]
+    if not partes:
+        return None
+    deptos = {normalizar(d) for d in db.scalars(select(Municipio.departamento).distinct())}
+    for parte in reversed(partes):
+        if parte in _NOMBRE_CORRIENTE:
+            return _NOMBRE_CORRIENTE[parte]
+        if not parte or parte in deptos:
+            continue
+        for m in db.scalars(select(Municipio).where(Municipio.nombre_busqueda.like(f"{parte}%"))):
+            if normalizar(m.nombre) == parte:
+                return nombre_propio(m.nombre)
+    return None
 
 
 def departamentos(db: Session) -> list[dict[str, Any]]:

@@ -15,10 +15,11 @@ import type * as ModNotificaciones from "expo-notifications";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, Platform, View } from "react-native";
 import { TEXTOS } from "../config";
+import { CajaIcono } from "../locales/bloques";
 import { Boton } from "../locales/controles";
 import { Icono, type NombreIcono } from "../locales/Icono";
 import { Texto, useTema } from "../locales/Texto";
-import { esquina, espacio, margen } from "../tema";
+import { espacio, margen } from "../tema";
 
 type ModuloNotificaciones = typeof ModNotificaciones;
 
@@ -219,9 +220,13 @@ export function PermisoNegado({
 function CajaPermiso({ icono, tachado }: { icono: NombreIcono; tachado?: boolean }) {
   const tema = useTema();
   return (
-    <View style={{ width: 64, height: 64, alignItems: "center", justifyContent: "center", backgroundColor: tema.superficie, ...esquina.m }}>
-      <Icono nombre={icono} tamano={32} />
-      {tachado ? <View style={{ position: "absolute", width: 40, height: 2, backgroundColor: tema.texto, transform: [{ rotate: "-45deg" }] }} /> : null}
+    <View style={{ alignSelf: "flex-start" }}>
+      <CajaIcono icono={icono} grande tono={tachado ? "gris" : undefined} />
+      {tachado ? (
+        <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" }}>
+          <View style={{ width: 40, height: 2, backgroundColor: tema.texto, transform: [{ rotate: "-45deg" }] }} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -236,6 +241,30 @@ export function configurarNotificaciones() {
     });
   } catch {
     /* Si el módulo no está disponible, la app sigue sin avisos locales. */
+  }
+}
+
+/** Avisa cada vez que se toca una notificación, también la que abrió la app. Devuelve cómo dejar de escuchar. */
+export function alTocarNotificacion(hacer: (datos: unknown) => void): (() => void) | undefined {
+  if (Platform.OS === "web" || (EN_EXPO_GO && Platform.OS === "android")) return undefined;
+  try {
+    const n = moduloNotificaciones();
+    if (!n) return undefined;
+    const atender = (r: ModNotificaciones.NotificationResponse | null) => {
+      if (r) hacer(r.notification.request.content.data);
+    };
+    const primera = n.getLastNotificationResponse();
+    if (primera) {
+      n.clearLastNotificationResponse();
+      atender(primera);
+    }
+    const s = n.addNotificationResponseReceivedListener((r) => {
+      n.clearLastNotificationResponse();
+      atender(r);
+    });
+    return () => s.remove();
+  } catch {
+    return undefined;
   }
 }
 
@@ -259,12 +288,13 @@ export async function avisoLocal(titulo: string, cuerpo: string, segundos = 5) {
 /**
  * Ubicación actual si ya hay permiso (no lo pide: para eso, `usePermiso("ubicacion")` y su Permiso previo).
  * Nunca falla ni bloquea: sin permiso, sin señal o en web sin geolocalización devuelve null y la compra sigue.
+ * `nueva`: no sirve una de hace un momento (al reintentar). En la web, expo-location acepta guardadas de cualquier edad.
  */
-export async function obtenerUbicacion(): Promise<Ubicacion | null> {
+export async function obtenerUbicacion(nueva = false): Promise<Ubicacion | null> {
   try {
     const permiso = await Location.getForegroundPermissionsAsync();
     if (!permiso.granted) return null;
-    const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, ...(Platform.OS === "web" ? { maximumAge: nueva ? 0 : 60_000 } : null) });
     return {
       latitud: p.coords.latitude,
       longitud: p.coords.longitude,

@@ -8,13 +8,13 @@ export interface EsqueletoProps extends HTMLAttributes<HTMLElement> {
   alto?: number | string;
 }
 
-/** Marcador de contenido mientras carga (cl-esqueleto). Pulsa suave; quieto con «reducir movimiento». */
+/** Marcador con la forma de lo que llega (cl-esqueleto). Lo recorre un brillo suave; quieto con «reducir movimiento». */
 export function Esqueleto({ forma = "linea", ancho, alto, className, style, ...resto }: EsqueletoProps) {
   if (forma === "tarjeta") {
     return (
-      <div className={cx("cl-rifa", className)} style={{ background: "#fff", padding: 0, ...style }} aria-hidden="true" {...resto}>
-        <span className="cl-esqueleto" style={{ width: 96, height: 96, borderRadius: "var(--cl-forma-esquina-s)" }} />
-        <div className="cl-pila" style={{ gap: 10, paddingTop: 4 }}>
+      <div className={cx("cl-esqueleto-tarjeta", className)} style={style} aria-hidden="true" {...resto}>
+        <span className="cl-esqueleto cl-esqueleto-tarjeta__foto" />
+        <div className="cl-esqueleto-tarjeta__texto">
           <span className="cl-esqueleto cl-esqueleto--titulo" />
           <span className="cl-esqueleto cl-esqueleto--texto" style={{ width: "50%" }} />
           <span className="cl-esqueleto cl-esqueleto--texto" />

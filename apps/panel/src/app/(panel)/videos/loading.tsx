@@ -1,5 +1,5 @@
-import { CargandoCola } from "@/locales/moderacion/estados";
+import { CargandoCola } from "@/locales/estados";
 
 export default function Cargando() {
-  return <CargandoCola titulo="Moderación de videos" filas={8} ancho />;
+  return <CargandoCola titulo="Videos" filas={8} />;
 }

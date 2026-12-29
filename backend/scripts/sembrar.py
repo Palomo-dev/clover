@@ -10,7 +10,12 @@ Qué deja:
 - Rifadores verificados: Motos del Valle S.A.S. (12 rifas, 12 premios entregados), Celulares del Eje
   S.A.S. y Electro Hogar Cali S.A.S.
 - Rifas en venta: RF-00142 «Moto Yamaha MT-03 2027» (640 de 1.000 vendidos), RF-00151 «iPhone 17 Pro»,
-  RF-00183 «Portátil 14 pulgadas» y RF-00184 «Lavadora 20 kg».
+  RF-00183 «Portátil 14 pulgadas» y RF-00184 «Lavadora 20 kg», en todo el país y sin compra mínima.
+  RF-00185 «Audífonos inalámbricos» (compra mínima de 5 boletos), RF-00186 «Casco y chaqueta para moto» (solo en
+  Valle del Cauca) y RF-00187 «Nevera 300 litros» (solo en Santiago de Cali). Todas son «Verificada por Clover», como
+  en los ejemplos de las apps, menos RF-00186: esa tiene las 5 garantías, para ver ese camino.
+- Un combo, «Verificada por Clover»: RF-00188 «Combo: nevera, televisor y celular», 3 premios por $ 10.200.000 para
+  una sola persona, en 1.000 boletos de $ 20.000.
 - Compradora Laura Restrepo («laura.r», C.C. terminada en 4821) con su boleto 0427 de la moto.
 
 Las fechas son las de la historia de las pantallas (hoy = 30/11/2026). Todo es ficticio.
@@ -18,8 +23,10 @@ Las fechas son las de la historia de las pantallas (hoy = 30/11/2026). Todo es f
 
 import argparse
 import sys
+import uuid
 import zlib
 from datetime import date, datetime, time, timedelta
+from typing import Any
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
@@ -33,8 +40,10 @@ from app.core.semilla_catalogo import sembrar_todo
 from app.modulos.acceso.modelos import Rol, Usuario, UsuarioRol
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
+from app.modulos.catalogo import niveles
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.pagos import servicio as pagos
+from app.modulos.rifadores import boveda
 from app.modulos.rifadores.modelos import (
     CuentaBancaria,
     EstadoVerificacion,
@@ -42,14 +51,17 @@ from app.modulos.rifadores.modelos import (
     TipoPersona,
     VerificacionIdentidad,
 )
-from app.modulos.rifas import reglas
+from app.modulos.rifas import garantias, premios, reglas
 from app.modulos.rifas.modelos import (
     EstadoRifa,
     EvidenciaRifa,
     HistorialEstadoRifa,
     ModoPoliza,
+    PremioRifa,
     Rifa,
+    RifaLugar,
 )
+from scripts import muestras
 from scripts.semilla_equipo import sembrar_equipo
 
 Z = reloj.ZONA_NEGOCIO
@@ -73,7 +85,9 @@ def _usuario(
     instante = _bog(desde)
     u = Usuario(
         correo=correo,
+        correo_confirmado_en=instante,
         celular=celular,
+        celular_confirmado_en=instante if celular else None,
         nombres=nombres,
         apellidos=apellidos,
         alias=alias,
@@ -147,7 +161,7 @@ def _rifador(
             banco="Banco Ejemplo",
             tipo="corriente",
             ultimos4=ultimos4,
-            boveda_ref=f"BOV-SIM-{codigo_alfanumerico(10)}",
+            boveda_ref=boveda.guardar(db, u.id, f"00000000{ultimos4}"),
             titular=titular,
             certificacion_ref="certificacion-bancaria.pdf",
             confirmada=True,
@@ -155,6 +169,12 @@ def _rifador(
     )
     db.flush()
     return u
+
+
+def _titular(db: Session, rifador: Usuario) -> str:
+    """El nombre que lleva la factura del premio: el del perfil, persona o empresa."""
+    perfil = db.get(PerfilRifador, rifador.id)
+    return perfil.nombre_titular if perfil else f"{rifador.nombres} {rifador.apellidos}"
 
 
 def _rifa(
@@ -172,8 +192,15 @@ def _rifa(
     creada: str,
     historial: list[tuple[str, str, str | None]],
     admin: Usuario,
+    compra_minima: int = 1,
+    lugar: tuple[str, list[str]] = ("pais", []),
+    nivel: str = niveles.NivelGarantias.VERIFICADA,
 ) -> Rifa:
-    params = catalogo.parametros(db)
+    """Una rifa de un premio, en venta. En «Verificada por Clover» no hay póliza, operador ni pago previo."""
+    con_operador = nivel == niveles.NivelGarantias.CINCO_GARANTIAS
+    if not con_operador:
+        historial = [h for h in historial if h[0] not in ("radicada", "autorizada")]
+    params = niveles.params_de_nivel(catalogo.parametros(db), nivel)
     lot = catalogo.loteria(db, loteria)
     sorteo_en = datetime.combine(date.fromisoformat(sorteo), lot.hora_sorteo, tzinfo=Z)
     previo = reglas.pago_previo(params, cantidad, precio, premio)
@@ -181,31 +208,30 @@ def _rifa(
         codigo=codigo,
         rifador_id=rifador.id,
         estado=EstadoRifa.EN_VENTA,
-        modo_operador="simulado",
+        modo_operador="simulado" if con_operador else "sin_operador",
+        nivel_garantias=nivel,
         nombre_premio=nombre,
         categoria=categoria,
         descripcion=descripcion,
         valor_premio=premio,
         cantidad_boletos=cantidad,
         precio_boleto=precio,
+        compra_minima=compra_minima,
+        tipo_lugar=lugar[0],
         loteria_codigo=loteria,
         fecha_sorteo=sorteo_en,
-        cierre_ventas_en=sorteo_en - timedelta(hours=params.cierre_ventas_horas_antes),
-        poliza_modo=ModoPoliza.ALIADA,
-        poliza_aseguradora="Aseguradora aliada",
-        poliza_numero="000000",
-        poliza_valor_asegurado=premio,
-        poliza_vigente_hasta=(sorteo_en + timedelta(days=30 * params.poliza_meses_despues_sorteo + 2)).date(),
-        derechos_pagados=previo.derechos,
-        comision_pagada=previo.comision,
-        poliza_pagada=previo.poliza,
-        comprobante_derechos="000000",
-        pago_previo_referencia=f"PG-SEMILLA-{codigo[-5:]}",
+        cierre_ventas_en=catalogo.cierre_de_ventas(db, params, sorteo_en.date()),
         parametros_congelados=params.como_dict(),
-        radicado=f"RAD-2026-{codigo[-5:]}",
-        numero_autorizacion="Res. 0000 de 2026",
         creada_en=_bog(creada, "09:30"),
     )
+    if con_operador:
+        r.poliza_modo = ModoPoliza.ALIADA
+        r.poliza_aseguradora = "Aseguradora aliada"
+        r.poliza_numero = "000000"
+        r.poliza_valor_asegurado = premio
+        r.poliza_vigente_hasta = (sorteo_en + timedelta(days=30 * params.poliza_meses_despues_sorteo + 2)).date()
+        r.radicado = f"RAD-2026-{codigo[-5:]}"
+        r.numero_autorizacion = "Res. 0000 de 2026"
     for hacia, cuando, _motivo in historial:
         instante = _bog(cuando, "10:00")
         if hacia == "en_revision" and r.enviada_en is None:
@@ -216,6 +242,7 @@ def _rifa(
             r.publicada_en = instante
     db.add(r)
     db.flush()
+    db.add_all([RifaLugar(rifa_id=r.id, codigo=c) for c in lugar[1]])
     anterior = "borrador"
     for hacia, cuando, motivo in historial:
         actor = admin.id if hacia in ("aprobada", "devuelta", "radicada") else rifador.id
@@ -237,11 +264,11 @@ def _rifa(
             ("video", f"{codigo.lower()}-video.mp4", {"duracion_s": 42}),
             (
                 "factura",
-                "factura-premio.pdf",
-                {"numero": "000000", "a_nombre_de": "titular", "valor": premio},
+                muestras.documento(db, rifador, "factura", r, f"A nombre de {_titular(db, rifador)}"),
+                {"numero": "000000", "a_nombre_de": _titular(db, rifador), "valor": premio},
             ),
             ("serial", "serial.jpg", {"serial": "00000000000000000"}),
-            ("propiedad", "prueba-propiedad.pdf", {}),
+            ("propiedad", muestras.documento(db, rifador, "propiedad", r), {}),
         ]
     ):
         db.add(EvidenciaRifa(rifa_id=r.id, tipo=tipo, archivo_ref=ref, datos=datos, orden=i))
@@ -252,16 +279,128 @@ def _rifa(
         ),
         {"r": r.id, "n": cantidad},
     )
-    pagos.asentar(
-        db,
-        f"Pago previo de {codigo} (semilla)",
-        [
-            ("pasarela_por_cobrar", previo.total, 0),
-            ("derechos_por_pagar_operador", 0, previo.derechos),
-            ("comision_cobrada_anticipada", 0, previo.comision),
-            ("poliza_por_pagar_aseguradora", 0, previo.poliza),
-        ],
-        rifa_id=r.id,
+    if not con_operador:
+        _revisada(db, r, admin, next(_bog(cuando, "10:00") for hacia, cuando, _ in historial if hacia == "aprobada"))
+        return r
+    r.poliza_documento_ref = muestras.documento(db, rifador, "poliza", r)
+    if r.autorizada_en is not None:
+        muestras.resolucion(db, r, admin)
+    assert r.enviada_en is not None
+    muestras.pago_previo(db, r, previo, r.enviada_en, "000000")
+    return r
+
+
+def _revisada(db: Session, r: Rifa, admin: Usuario, cuando: datetime) -> None:
+    """Lo que comprobó la persona que aprobó una rifa verificada, y sus premios aprobados."""
+    db.flush()
+    hechas = [
+        {
+            "clave": x.clave,
+            "confirmado": True,
+            "nota": "Comparado con el precio de dos tiendas en línea." if x.base.exige_nota else None,
+        }
+        for x in garantias.puntos(db, r)
+    ]
+    garantias.registrar_revision(db, r, admin, hechas).revisada_en = cuando
+    for p in premios.de_rifa(db, r.id):
+        premios.aprobar(p, admin)
+        p.revisado_en = cuando
+
+
+def _combo(
+    db: Session,
+    codigo: str,
+    rifador: Usuario,
+    titular: str,
+    lista: list[dict[str, Any]],
+    cantidad: int,
+    precio: int,
+    loteria: str,
+    sorteo: str,
+    creada: str,
+    historial: list[tuple[str, str]],
+    admin: Usuario,
+) -> Rifa:
+    """Un combo «Verificada por Clover»: varios premios para una sola persona, cada uno con su factura y su serial. Sin
+    póliza, autorización ni pago previo, que en ese nivel no existen."""
+    params = niveles.params_de_nivel(catalogo.parametros(db), "verificada")
+    lot = catalogo.loteria(db, loteria)
+    sorteo_en = datetime.combine(date.fromisoformat(sorteo), lot.hora_sorteo, tzinfo=Z)
+    fechas = {hacia: _bog(cuando) for hacia, cuando in historial}
+    r = Rifa(
+        codigo=codigo,
+        rifador_id=rifador.id,
+        estado=EstadoRifa.EN_VENTA,
+        modo_operador="sin_operador",
+        nivel_garantias="verificada",
+        es_combo=True,
+        quien_paga_gastos="ganador",
+        cantidad_boletos=cantidad,
+        precio_boleto=precio,
+        loteria_codigo=loteria,
+        fecha_sorteo=sorteo_en,
+        cierre_ventas_en=catalogo.cierre_de_ventas(db, params, sorteo_en.date()),
+        parametros_congelados=params.como_dict(),
+        creada_en=_bog(creada, "09:30"),
+        enviada_en=fechas["en_revision"],
+        publicada_en=fechas["en_venta"],
+    )
+    db.add(r)
+    db.flush()
+    for i, p in enumerate(lista, start=1):
+        premio = PremioRifa(
+            id=uuid.uuid4(),
+            rifa_id=r.id,
+            orden=i,
+            nombre=p["nombre"],
+            categoria=p["categoria"],
+            descripcion=p["descripcion"],
+            valor=p["valor"],
+            datos={"nuevo": True},
+        )
+        db.add(premio)
+        db.flush()
+        papeles = [
+            *(("foto", f"{codigo.lower()}-premio-{i}-foto-{n}.jpg", {}) for n in range(1, 4)),
+            (
+                "factura",
+                muestras.documento(db, rifador, "factura", r, p["nombre"]),
+                {"a_nombre_de": titular, "valor": p["valor"]},
+            ),
+            ("serial", f"serial-premio-{i}.jpg", {"serial": p["serial"]}),
+        ]
+        for n, (tipo, ref, datos) in enumerate(papeles):
+            db.add(
+                EvidenciaRifa(
+                    rifa_id=r.id,
+                    premio_id=premio.id,
+                    tipo=tipo,
+                    archivo_ref=ref,
+                    datos=datos,
+                    orden=n,
+                    creada_en=r.creada_en,
+                )
+            )
+    premios.sincronizar(db, r)
+    _revisada(db, r, admin, fechas["aprobada"])
+    anterior = "borrador"
+    for hacia, cuando in historial:
+        db.add(
+            HistorialEstadoRifa(
+                rifa_id=r.id,
+                desde=anterior,
+                hacia=hacia,
+                actor_id=admin.id if hacia == "aprobada" else rifador.id,
+                ocurrido_en=_bog(cuando),
+            )
+        )
+        anterior = hacia
+    db.execute(
+        text(
+            "INSERT INTO numeros_rifa (rifa_id, numero, estado) "
+            "SELECT :r, g, 'disponible' FROM generate_series(0, :n - 1) g"
+        ),
+        {"r": r.id, "n": cantidad},
     )
     return r
 
@@ -319,6 +458,12 @@ def _vender_relleno(
 def sembrar(db: Session) -> None:
     if db.scalar(select(func.count()).select_from(Rifa)):
         print("La base ya tiene rifas. Usa --reiniciar para empezar de cero.")
+        ejemplo = db.scalar(select(Rifa.nivel_garantias).where(Rifa.codigo == "RF-00142"))
+        if ejemplo not in (None, niveles.NivelGarantias.VERIFICADA):
+            # Sembrada antes de los dos niveles: sus rifas de ejemplo tienen un pago previo y derechos que no van.
+            print(
+                "OJO: es una base de ejemplo vieja. RF-00142 y otras salen con derechos que no pagan: usa --reiniciar."
+            )
         return
 
     # Equipo del panel (panel/COMUN.md §5)
@@ -405,7 +550,7 @@ def sembrar(db: Session) -> None:
             ("en_revision", "2026-11-12", "Subiste la factura de nuevo."),
             ("aprobada", "2026-11-13", None),
             ("radicada", "2026-11-14", None),
-            ("autorizada", "2026-11-20", "Res. 0000 de 2026"),
+            ("autorizada", "2026-11-20", None),
             ("en_venta", "2026-11-21", None),
         ],
         andrea,
@@ -493,8 +638,108 @@ def sembrar(db: Session) -> None:
     )
     _vender_relleno(db, lavadora, 23, relleno, set(), _bog("2026-11-25", "08:00"), _bog("2026-11-30", "09:30"))
 
+    en_venta_desde_el_27 = [
+        ("en_revision", "2026-11-17", None),
+        ("aprobada", "2026-11-19", None),
+        ("radicada", "2026-11-20", None),
+        ("autorizada", "2026-11-26", None),
+        ("en_venta", "2026-11-27", None),
+    ]
+    audifonos = _rifa(
+        db,
+        "RF-00185",
+        celulares,
+        "Audífonos inalámbricos",
+        "Celulares",
+        "Audífonos inalámbricos con cancelación de ruido, nuevos y sellados, con factura.",
+        900_000,
+        1000,
+        2_000,
+        "manizales",
+        "2027-01-20",
+        "2026-11-17",
+        en_venta_desde_el_27,
+        andrea,
+        compra_minima=5,
+    )
+    _vender_relleno(db, audifonos, 185, relleno, set(), _bog("2026-11-27", "10:00"), _bog("2026-11-30", "09:40"))
+    casco = _rifa(
+        db,
+        "RF-00186",
+        motos,
+        "Casco y chaqueta para moto",
+        "Motos",
+        "Casco integral certificado y chaqueta con protecciones, nuevos, con factura.",
+        1_800_000,
+        1000,
+        4_000,
+        "medellin",
+        "2027-01-22",
+        "2026-11-17",
+        en_venta_desde_el_27,
+        andrea,
+        lugar=("departamento", ["76"]),
+        nivel=niveles.NivelGarantias.CINCO_GARANTIAS,
+    )
+    _vender_relleno(db, casco, 120, relleno, set(), _bog("2026-11-27", "10:00"), _bog("2026-11-30", "09:45"))
+    nevera = _rifa(
+        db,
+        "RF-00187",
+        electro,
+        "Nevera 300 litros",
+        "Electrodomésticos",
+        "Nevera no frost de 300 litros, nueva, con factura y garantía de fábrica. Se entrega en Cali.",
+        2_100_000,
+        100,
+        40_000,
+        "bogota",
+        "2027-01-21",
+        "2026-11-17",
+        en_venta_desde_el_27,
+        andrea,
+        lugar=("municipio", ["76001"]),
+    )
+    _vender_relleno(db, nevera, 18, relleno, set(), _bog("2026-11-27", "10:00"), _bog("2026-11-30", "09:50"))
+    combo = _combo(
+        db,
+        "RF-00188",
+        electro,
+        "Electro Hogar Cali S.A.S.",
+        [
+            {
+                "nombre": "Nevera no frost de 400 litros",
+                "categoria": "Electrodomésticos",
+                "descripcion": "Nevera no frost de 400 litros, nueva, con factura y garantía de fábrica.",
+                "valor": 3_200_000,
+                "serial": "NEV-400-000188",
+            },
+            {
+                "nombre": "Televisor de 65 pulgadas",
+                "categoria": "Computadores y tecnología",
+                "descripcion": "Televisor 4K de 65 pulgadas, nuevo y sellado, con factura.",
+                "valor": 2_900_000,
+                "serial": "TV-65-000188",
+            },
+            {
+                "nombre": "Celular de 256 GB",
+                "categoria": "Celulares",
+                "descripcion": "Celular de 256 GB, nuevo y sellado, con factura.",
+                "valor": 4_100_000,
+                "serial": "CEL-256-000188",
+            },
+        ],
+        1000,
+        20_000,
+        "medellin",
+        "2027-01-29",
+        "2026-10-28",
+        [("en_revision", "2026-10-29"), ("aprobada", "2026-11-03"), ("en_venta", "2026-11-24")],
+        andrea,
+    )
+    _vender_relleno(db, combo, 210, relleno, set(), _bog("2026-11-24", "11:00"), _bog("2026-11-30", "09:55"))
+
     # Recaudo en custodia de lo vendido (un asiento por rifa, para que el libro cuadre con los boletos)
-    for r in (moto, iphone, portatil, lavadora):
+    for r in (moto, iphone, portatil, lavadora, audifonos, casco, nevera, combo):
         total = db.scalar(select(func.coalesce(func.sum(Boleto.precio_pagado), 0)).where(Boleto.rifa_id == r.id))
         pagos.asentar(
             db,
@@ -509,7 +754,7 @@ def sembrar(db: Session) -> None:
         "sistema",
         None,
         None,
-        {"rifas": ["RF-00142", "RF-00151", "RF-00183", "RF-00184"]},
+        {"rifas": ["RF-00142", "RF-00151", "RF-00183", "RF-00184", "RF-00185", "RF-00186", "RF-00187", "RF-00188"]},
     )
     sembrar_equipo(db)
     db.commit()

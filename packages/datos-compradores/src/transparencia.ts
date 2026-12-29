@@ -332,6 +332,8 @@ export interface RifaDelSorteo {
   vendidos?: number;
   precioBoleto: Pesos;
   valorPremio: Pesos;
+  /** Moneda de los montos (ISO), solo si no son pesos colombianos: cada rifa va en la moneda de su país. */
+  moneda?: string;
   fechaSorteo: FechaISO;
   cierreVentas: FechaISO;
   /** Cifras con que se escribe el número («00427» → 5). */
@@ -497,10 +499,13 @@ export interface SorteoConLoteria {
   numeroGanador?: string;
 }
 
-/** Recordatorio del sorteo («Avisarme 15 minutos antes», TC4a). */
+/** Recordatorio del sorteo (TC4a): un aviso el día antes o, si se activa después de esa hora, la mañana del sorteo. */
 export interface RecordatorioSorteo {
   activo: boolean;
-  minutosAntes: number;
+  /** Cuándo sale el aviso; no viene si no está activo o si ya salió. */
+  avisaEn?: FechaISO;
+  /** Lo que se dice al activarlo, si la fuente lo trae. */
+  texto?: string;
 }
 
 /** El sorteo de una rifa para el comprador (TC3, TC4). */

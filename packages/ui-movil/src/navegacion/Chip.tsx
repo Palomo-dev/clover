@@ -6,7 +6,9 @@ import type { NombreIcono } from "@clover/tokens/iconos";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
-import { estiloFoco, holgura, type EstadoPulsable } from "../base/interaccion";
+import { estiloFamilia } from "../base/tipografia";
+import { useReducirMovimiento } from "../base/movimiento";
+import { estiloFoco, estiloPulsado, holgura, type EstadoPulsable } from "../base/interaccion";
 
 export interface ChipProps {
   children: ReactNode;
@@ -14,11 +16,13 @@ export interface ChipProps {
   icono?: NombreIcono;
   /** Añadido móvil: ícono al final («Precio ▾»). */
   iconoFinal?: NombreIcono;
-  /** Añadido móvil: cuenta en mono (cl-chip__cuenta). */
+  /** Añadido móvil: cuenta, como cifra (cl-chip__cuenta). */
   cuenta?: string | number;
   /** Añadido móvil: borde discontinuo (sugerencias del chat). */
   discontinuo?: boolean;
   deshabilitado?: boolean;
+  /** Texto accesible si el visible no basta («5 boletos»). */
+  etiqueta?: string;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -33,18 +37,26 @@ export function Chip({
   cuenta,
   discontinuo: discontinuoProp,
   deshabilitado = false,
+  etiqueta,
   onPress,
   style,
   testID,
 }: ChipProps) {
   const tema = useTema();
+  const reducir = useReducirMovimiento();
   const sugerencia = useContext(ContextoSugerencias);
   const discontinuo = discontinuoProp ?? sugerencia;
-  const tinta = deshabilitado ? tema.texto3 : seleccionado ? tema.sobreAccion : tema.texto;
+  const tinta = deshabilitado ? tema.textoDeshabilitado : seleccionado ? tema.sobreAccion : tema.texto;
+  const fondo = (e: EstadoPulsable): string => {
+    const hundido = (e.hovered || e.pressed) && !deshabilitado;
+    if (seleccionado) return hundido ? tema.accionHundida : tema.accion;
+    return hundido ? tema.superficieHundida : tema.fondo;
+  };
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityLabel={etiqueta}
       accessibilityState={{ selected: seleccionado, disabled: deshabilitado }}
       disabled={deshabilitado}
       onPress={onPress}
@@ -53,19 +65,20 @@ export function Chip({
         estilos.chip,
         {
           borderStyle: discontinuo ? "dashed" : "solid",
-          backgroundColor: seleccionado ? tema.accion : tema.fondo,
-          borderColor: seleccionado ? tema.accion : (e.hovered || e.pressed) && !deshabilitado ? tema.texto : tema.linea,
+          backgroundColor: fondo(e),
+          borderColor: seleccionado ? "transparent" : tema.borde,
         },
+        deshabilitado ? null : estiloPulsado(e, reducir),
         estiloFoco(e, tema),
         style,
       ]}
     >
       {icono ? <Icono nombre={icono} tamano={16} color={tinta} /> : null}
-      <Texto numberOfLines={1} style={{ color: tinta, lineHeight: 20 }}>
+      <Texto nivel="compacto" style={[estiloFamilia(600), { color: tinta }]}>
         {children}
       </Texto>
       {cuenta !== undefined ? (
-        <Texto nivel="pie" mono style={{ color: tinta }}>
+        <Texto nivel="metadato" mono style={{ color: tinta }}>
           {String(cuenta)}
         </Texto>
       ) : null}
@@ -79,7 +92,8 @@ const estilos = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    height: medida.chipAlto,
+    // Mínimo, no fijo: con el texto del sistema grande el chip crece.
+    minHeight: medida.chipAlto,
     paddingHorizontal: espacio[4],
     borderWidth: 1,
     borderRadius: radio.pildora,

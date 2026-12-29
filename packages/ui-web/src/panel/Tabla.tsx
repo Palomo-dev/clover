@@ -8,11 +8,11 @@ export interface ColumnaTabla {
   titulo: string;
   /** "fin" alinea a la derecha (montos y cantidades). */
   alineacion?: "inicio" | "fin";
-  /** Celda en Geist Mono 14, sin partirse (códigos, montos, fechas). */
+  /** Código, monto o fecha: no se parte. */
   mono?: boolean;
   /** Celda en seminegrita: el nombre de la fila. */
   principal?: boolean;
-  /** La segunda línea (subs) va en mono. Por defecto, igual que `mono`. */
+  /** La segunda línea (subs) tampoco se parte. Por defecto, igual que `mono`. */
   subMono?: boolean;
 }
 
@@ -129,7 +129,7 @@ export function Tabla<F extends FilaTabla>({
                 <td key={c.clave} className={cx(c.alineacion === "fin" && "cl-tabla__num")}>
                   <span className={cx(c.mono && "cl-tabla__dato", c.principal && "cl-tabla__principal")}>{fila.celdas[c.clave]}</span>
                   {sub !== undefined && sub !== null && (
-                    <span className={cx("cl-tabla__sub", subMono && "cl-mono cl-tabla__sub--dato")}>{sub}</span>
+                    <span className={cx("cl-tabla__sub", subMono && "cl-tabla__sub--dato")}>{sub}</span>
                   )}
                 </td>
               );

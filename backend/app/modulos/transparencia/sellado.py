@@ -7,24 +7,31 @@ rifador y a la autoridad. El boleto sigue válido todo el tiempo (§7.1.5).
 """
 
 import hashlib
+import re
 import uuid
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, false, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core import eventos, reloj
+from app import trabajos
+from app.core import eventos, proveedores, reloj
 from app.core.errores import ErrorClover, NoEncontrado
+from app.core.paginacion import Paginacion
+from app.documentos import personas
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.acceso.notificador import notificador
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
+from app.modulos.boletos.numeros import PREFIJO_ENSAYO, codigo_publico
+from app.modulos.documentos import armar
+from app.modulos.jugadores.modelos import UbicacionCompra
 from app.modulos.pagos.modelos import Pago
 from app.modulos.rifas.modelos import Rifa
-from app.modulos.transparencia import adaptadores, comun, merkle, pdf
+from app.modulos.transparencia import adaptadores, autoridad, comun, merkle, pdf
 from app.modulos.transparencia.adaptadores import ErrorAdaptador
 from app.modulos.transparencia.modelos import (
     MAQUINA_LOTE,
@@ -42,6 +49,7 @@ from app.modulos.transparencia.modelos import (
 log = structlog.get_logger()
 
 VERSION_SUSTITUTA = "trn-1"
+VERSION_BOLETO = "trn-2"  # como la trn-1, con el código tal como lo ve la persona
 
 
 def ajustes(db: Session) -> dict[str, Any]:
@@ -52,14 +60,8 @@ def ajustes(db: Session) -> dict[str, Any]:
 
 
 def tipo_sorteo(db: Session, rifa: Rifa) -> str:
-    """A-11: si el núcleo ya tiene `rifas.tipo_sorteo`, manda ese; si no, el sustituto de este módulo."""
-    del_nucleo = getattr(rifa, "tipo_sorteo", None)
-    if del_nucleo:
-        return str(del_nucleo)
-    from app.modulos.transparencia.modelos import ConfigSorteo
-
-    fila = db.get(ConfigSorteo, rifa.id)
-    return fila.tipo_sorteo if fila else "loteria"
+    """Cómo se elige al ganador: lo guarda la rifa (`rifas.tipo_sorteo`)."""
+    return str(rifa.tipo_sorteo or "loteria")
 
 
 def titular_en_clave(titular_id: uuid.UUID) -> str:
@@ -67,14 +69,29 @@ def titular_en_clave(titular_id: uuid.UUID) -> str:
     return hashlib.sha256(f"clover-titular|{titular_id}".encode()).hexdigest()
 
 
-def contenido_sustituto(db: Session, boleto: Boleto, rifa: Rifa) -> dict[str, Any]:
-    """Contenido canónico de la huella mientras el núcleo no publique la suya (A-09)."""
+def _municipio_de_compra(db: Session, boleto: Boleto) -> str | None:
+    """Código DANE de donde estaba la persona al reservar (null si no compartió su ubicación)."""
+    if boleto.reserva_id is None:
+        return None
+    return db.scalar(
+        select(UbicacionCompra.municipio)
+        .where(UbicacionCompra.reserva_id == boleto.reserva_id, UbicacionCompra.etapa == "reserva")
+        .order_by(UbicacionCompra.registrada_en, UbicacionCompra.id)
+        .limit(1)
+    )
+
+
+def contenido_sustituto(db: Session, boleto: Boleto, rifa: Rifa, version: str = VERSION_BOLETO) -> dict[str, Any]:
+    """Contenido canónico de la huella mientras el núcleo no publique la suya (A-09). Para comprobar una huella ya
+    guardada se pide con SU versión: así las viejas siguen dando igual."""
     cifras = comun.cifras(db, rifa.cantidad_boletos)
     pago_ref = db.scalar(select(Pago.referencia).where(Pago.id == boleto.pago_id)) if boleto.pago_id else None
     tipo = tipo_sorteo(db, rifa)
     return {
-        "v": VERSION_SUSTITUTA,
-        "codigo": boleto.codigo_verificacion,
+        "v": version,
+        "codigo": boleto.codigo_verificacion
+        if version == VERSION_SUSTITUTA
+        else codigo_publico(boleto.codigo_verificacion),
         "rifa": rifa.codigo,
         "numero": comun.numero_texto(boleto.numero, cifras),
         "titular": titular_en_clave(boleto.titular_id),
@@ -85,14 +102,14 @@ def contenido_sustituto(db: Session, boleto: Boleto, rifa: Rifa) -> dict[str, An
         "sorteo": comun.iso(rifa.fecha_sorteo),
         "autorizacion": rifa.numero_autorizacion,
         "pago": pago_ref,
-        "municipio": None,  # A-08 (municipio DANE de la compra) aún no existe en el núcleo
+        "municipio": _municipio_de_compra(db, boleto),
     }
 
 
 def _visible(db: Session, boleto: Boleto, rifa: Rifa) -> dict[str, Any]:
     cifras = comun.cifras(db, rifa.cantidad_boletos)
     return {
-        "codigo": boleto.codigo_verificacion,
+        "codigo": codigo_publico(boleto.codigo_verificacion),
         "rifa": rifa.nombre_premio,
         "numero": comun.numero_texto(boleto.numero, cifras),
         "titular": boleto.titular_nombre_publico,
@@ -102,23 +119,46 @@ def _visible(db: Session, boleto: Boleto, rifa: Rifa) -> dict[str, Any]:
 
 
 def generar_pdf(db: Session, boleto: Boleto, rifa: Rifa, h: Huella) -> bytes:
-    visible = _visible(db, boleto, rifa)
-    url = str(comun.parametro(db, "verificador_url")).format(codigo=boleto.codigo_verificacion, huella=h.huella)
-    lineas = [
-        "Boleto Clover",
-        f"Rifa: {visible['rifa']}",
-        f"Numero: {visible['numero']}",
-        f"Titular: {visible['titular']}",
-        f"Codigo de verificacion: {boleto.codigo_verificacion}",
-        f"Valor: $ {comun.miles(boleto.precio_pagado)}",
-        f"Vendido: {visible['venta']}",
-        f"Sorteo: {comun.fecha_hora(rifa.fecha_sorteo)}",
-        f"Autorizacion: {rifa.numero_autorizacion or '-'}",
-        f"Huella (SHA-256): {h.huella}",
-        f"Verificador (QR): {url}",
-        "Juega con responsabilidad. +18.",
-    ]
-    return pdf.generar(lineas, h.contenido, visible, h.version)
+    """El boleto con la marca, con los datos de verificación por dentro (los lee `pdf.leer`)."""
+    oculto = pdf.datos_ocultos(h.contenido, _visible(db, boleto, rifa), h.version)
+    return personas.boleto(armar.rifa(db, rifa), armar.boleto(db, rifa, boleto, h.huella), oculto=oculto)
+
+
+def emitir_pdf(db: Session, boleto: Boleto, rifa: Rifa, h: Huella) -> bytes:
+    """Genera el PDF y anota su huella. Sin commit.
+
+    `hash_pdf` es la del último que se entregó; las de antes quedan en `hashes_pdf_previos`, porque el archivo que ya se
+    guardó sigue siendo bueno aunque después cambie la fecha del sorteo, llegue la autorización o cambie el diseño.
+    """
+    datos = generar_pdf(db, boleto, rifa, h)
+    nueva = comun.sha256_hex(datos)
+    if nueva != h.hash_pdf:
+        previos = [x for x in (h.hashes_pdf_previos or []) if x != nueva]
+        h.hashes_pdf_previos = [*previos, h.hash_pdf] if h.hash_pdf else previos
+        h.hash_pdf = nueva
+        db.flush()
+    return datos
+
+
+def es_pdf_emitido(h: Huella, hash_archivo: str) -> bool:
+    return hash_archivo == h.hash_pdf or hash_archivo in (h.hashes_pdf_previos or [])
+
+
+def emitir_pdf_pendientes(db: Session, limite: int = 200) -> int:
+    """Anota la huella del PDF de los boletos que nadie ha descargado (§15.2.11). Va aparte del pago: cada PDF tarda
+    unas décimas y una compra puede traer 100 boletos. Sin commit."""
+    filas = db.execute(
+        select(Huella, Boleto, Rifa)
+        .join(Boleto, Boleto.id == Huella.boleto_id)
+        .join(Rifa, Rifa.id == Boleto.rifa_id)
+        .where(Huella.hash_pdf.is_(None))
+        .order_by(Huella.calculada_en)
+        .limit(limite)
+        .with_for_update(of=Huella, skip_locked=True)
+    ).all()
+    for h, b, r in filas:
+        emitir_pdf(db, b, r, h)
+    return len(filas)
 
 
 def registrar_huella_boleto(db: Session, boleto: Boleto) -> Huella:
@@ -151,14 +191,13 @@ def registrar_huella_boleto(db: Session, boleto: Boleto) -> Huella:
             boleto_id=boleto.id,
             rifa_id=rifa.id,
             huella=comun.huella_de(contenido),
-            version=VERSION_SUSTITUTA,
+            version=VERSION_BOLETO,
             origen=OrigenHuella.SUSTITUTO,
             contenido=contenido,
             calculada_en=reloj.ahora(),
         )
     db.add(h)
     db.flush()
-    h.hash_pdf = comun.sha256_hex(generar_pdf(db, boleto, rifa, h))
     return h
 
 
@@ -266,16 +305,23 @@ def sellar_lista_vendidos(db: Session, rifa: Rifa) -> ListaVendidos:
 
 
 def al_cambiar_rifa(db: Session, datos: dict[str, Any]) -> None:
-    """Suscriptor de `rifa.estado_cambiado`: al cerrar ventas, sella la lista de vendidos (sin commit)."""
-    if datos.get("hacia") != "ventas_cerradas":
+    """Suscriptor de `rifa.estado_cambiado`: al cerrar ventas, sella la lista de vendidos; si la rifa se cancela, cierra
+    su sorteo con número aleatorio (sin commit)."""
+    if datos.get("hacia") not in ("ventas_cerradas", "cancelada"):
         return
     rifa = db.get(Rifa, uuid.UUID(datos["rifa_id"]))
-    if rifa is not None:
+    if rifa is None:
+        return
+    if datos["hacia"] == "ventas_cerradas":
         sellar_lista_vendidos(db, rifa)
+        return
+    from app.modulos.transparencia import sorteo
+
+    sorteo.al_cancelar_rifa(db, rifa)
 
 
-def sellar_listas_pendientes(db: Session) -> int:
-    """Barrido: rifas con ventas cerradas (o después) sin lista sellada."""
+def sellar_listas_pendientes(db: Session, limite: int | None = None) -> int:
+    """Barrido: rifas con ventas cerradas (o después) sin lista sellada. Sin commit."""
     from app.modulos.rifas.modelos import EstadoRifa
 
     estados = [
@@ -290,6 +336,7 @@ def sellar_listas_pendientes(db: Session) -> int:
             select(Rifa)
             .outerjoin(ListaVendidos, ListaVendidos.rifa_id == Rifa.id)
             .where(Rifa.estado.in_(estados), ListaVendidos.id.is_(None))
+            .limit(limite)
         )
     )
     for r in rifas:
@@ -419,21 +466,16 @@ def _enviar_lote(db: Session, lote: Lote, ajustes_: dict[str, Any], actor: Usuar
     return True
 
 
-def enviar_lotes(db: Session) -> int:
-    """Envía los lotes pendientes y reintenta los que fallaron cuando les toca. Sin commit."""
-    ahora = reloj.ahora()
-    ajustes_ = ajustes(db)
-    lotes = list(
-        db.scalars(
-            select(Lote)
-            .where(
-                (Lote.estado == EstadoLote.PENDIENTE)
-                | ((Lote.estado == EstadoLote.FALLA) & (Lote.proximo_intento_en <= ahora))
-            )
-            .order_by(Lote.id)
-            .with_for_update()
-        )
+def _por_enviar() -> Any:
+    return (Lote.estado == EstadoLote.PENDIENTE) | (
+        (Lote.estado == EstadoLote.FALLA) & (Lote.proximo_intento_en <= reloj.ahora())
     )
+
+
+def enviar_lotes(db: Session, limite: int | None = None) -> int:
+    """Envía los lotes pendientes y reintenta los que fallaron cuando les toca. Sin commit."""
+    ajustes_ = ajustes(db)
+    lotes = list(db.scalars(select(Lote).where(_por_enviar()).order_by(Lote.id).limit(limite).with_for_update()))
     enviados = 0
     for lote in lotes:
         if _enviar_lote(db, lote, ajustes_):
@@ -442,20 +484,22 @@ def enviar_lotes(db: Session) -> int:
     return enviados
 
 
-def completar_sellos(db: Session) -> int:
+def _por_completar() -> Any:
+    return (
+        (Ancla.estado == EstadoAncla.PENDIENTE)
+        & (Ancla.adaptador == adaptadores.sellador().nombre)
+        & (Ancla.proxima_revision_en <= reloj.ahora())
+    )
+
+
+def completar_sellos(db: Session, limite: int | None = None) -> int:
     """Pide la prueba completa de los lotes «sellando» cuando les toca. Sin commit."""
     ahora = reloj.ahora()
     ajustes_ = ajustes(db)
     sellador = adaptadores.sellador()
     anclas = list(
         db.scalars(
-            select(Ancla)
-            .where(
-                Ancla.estado == EstadoAncla.PENDIENTE,
-                Ancla.adaptador == sellador.nombre,
-                Ancla.proxima_revision_en <= ahora,
-            )
-            .with_for_update()
+            select(Ancla).where(_por_completar()).order_by(Ancla.proxima_revision_en).limit(limite).with_for_update()
         )
     )
     completados = 0
@@ -515,7 +559,6 @@ def avisar_demoras(db: Session) -> int:
             )
         )
     )
-    correo = str(comun.parametro(db, "correo_autoridad"))
     for lote in lotes:
         rifas = list(
             db.scalars(select(Rifa).join(Huella, Huella.rifa_id == Rifa.id).where(Huella.lote_id == lote.id).distinct())
@@ -524,11 +567,19 @@ def avisar_demoras(db: Session) -> int:
             f"El lote {lote.codigo} ({lote.cantidad} huellas) lleva más de {horas} horas sin sello público. "
             "Los boletos siguen siendo válidos; Clover lo está revisando."
         )
-        notificador().enviar(db, "correo", correo, f"Sello demorado: {lote.codigo}", texto)
+        if any(autoridad.aplica(r) for r in rifas):  # un lote con solo rifas verificadas no va a ninguna autoridad
+            autoridad.avisar(db, None, f"Sello demorado: {lote.codigo}", texto)
         for r in rifas:
-            rifador = db.get(Usuario, r.rifador_id)
-            if rifador is not None and rifador.correo:
-                notificador().enviar(db, "correo", rifador.correo, "Algunos boletos tienen el sello demorado", texto)
+            proveedores.obtener("avisos").avisar(
+                db,
+                r.rifador_id,
+                "sorteo_rifador",
+                "Algunos boletos tienen el sello demorado",
+                "Siguen siendo válidos. Clover lo está revisando.",
+                cuerpo=texto,
+                clave=f"sello_demorado:{lote.codigo}:{r.codigo}",
+                enlace=("mi_rifa_sello", {"rifa": r.codigo}),
+            )
         lote.aviso_demora_en = reloj.ahora()
         auditoria.registrar(
             db, "transparencia.sello_demorado", "lote", lote.codigo, None, {"horas": horas, "rifas": len(rifas)}
@@ -538,12 +589,38 @@ def avisar_demoras(db: Session) -> int:
     return len(lotes)
 
 
-def trabajo_sellos(db: Session) -> int:
-    """Trabajo en segundo plano: huellas que falten, listas al cierre, lotes, envíos, pruebas y avisos."""
-    total = registrar_boletos_pendientes(db) + sellar_listas_pendientes(db)
-    total += armar_lotes(db) + enviar_lotes(db) + completar_sellos(db) + avisar_demoras(db)
-    db.commit()
+def _por_tandas(db: Session, paso: Callable[[Session, int], int], tanda: int, tope: int) -> int:
+    """Corre `paso` de a pocos, con commit en cada tanda, hasta que no quede nada, se llegue al tope o se acabe el
+    turno del trabajo."""
+    total = 0
+    while total < tope:
+        hechos = paso(db, tanda)
+        db.commit()
+        total += hechos
+        if hechos < tanda or not trabajos.sigue():
+            break
     return total
+
+
+def trabajo_sellos(db: Session) -> int:
+    """Trabajo en segundo plano: huellas que falten, listas al cierre, lotes, envíos, pruebas, avisos y PDF.
+
+    Con commit seguido: una huella nueva deja tomada su rifa y la bitácora tiene un solo candado para todos. En una
+    sola transacción, cerrar ventas esperaba hasta que terminaran los envíos por red y los 200 PDF.
+    """
+    total = _por_tandas(db, registrar_boletos_pendientes, 25, 2000)
+    total += _por_tandas(db, sellar_listas_pendientes, 1, 200)
+    total += armar_lotes(db)
+    db.commit()
+    for paso, modelo, faltan in ((enviar_lotes, Lote, _por_enviar), (completar_sellos, Ancla, _por_completar)):
+        for _ in range(db.scalar(select(func.count()).select_from(modelo).where(faltan())) or 0):
+            total += paso(db, 1)  # cada uno sale por red
+            db.commit()
+            if not trabajos.sigue():
+                break
+    total += avisar_demoras(db)
+    db.commit()
+    return total + _por_tandas(db, emitir_pdf_pendientes, 5, 200)
 
 
 def lote_por_codigo(db: Session, codigo: str, bloquear: bool = False) -> Lote:
@@ -652,9 +729,114 @@ def estado_sello(db: Session, h: Huella) -> dict[str, Any]:
     return salida
 
 
+# El mismo estado de `estado_sello`, en la base: para listar sin abrir cada lote ni cada archivo `.ots`.
+_estado_sql = case(
+    (Lote.estado == EstadoLote.SELLADO, "sellado"),
+    (Lote.estado == EstadoLote.SELLANDO, "sellando"),
+    (or_(Lote.id.is_(None), Lote.estado == EstadoLote.PENDIENTE), "pendiente"),
+    else_="demorado",
+)
+
+
+def _busqueda_boleto(texto: str) -> Any:
+    """Solo cifras: el número del boleto. Lo demás: parte de su código, o el comienzo de su huella (ocho o más)."""
+    limpio = texto.strip().lower()
+    if limpio.isdigit() and len(limpio) <= 6:
+        # En el contenido el número puede ir con ceros a la izquierda: se busca con o sin ellos.
+        return func.ltrim(Huella.contenido["numero"].as_string(), "0") == limpio.lstrip("0")
+    if corta := re.fullmatch(r"([0-9a-f]{4,})(?:…|\.\.\.)([0-9a-f]{4,})", limpio):  # como la muestran las pantallas
+        return and_(Huella.huella.startswith(corta[1]), Huella.huella.endswith(corta[2]))
+    seguido = re.sub(r"[^a-z0-9]", "", limpio.removeprefix(PREFIJO_ENSAYO.lower()))
+    if not seguido:
+        return false()
+    codigo = func.replace(func.lower(func.replace(Huella.referencia, PREFIJO_ENSAYO, "")), "-", "")
+    condicion = codigo.contains(seguido, autoescape=True)
+    if re.fullmatch(r"[0-9a-f]{8,64}", seguido):
+        return or_(condicion, Huella.huella.startswith(seguido, autoescape=True))
+    return condicion
+
+
+def listar_boletos(
+    db: Session,
+    pag: Paginacion,
+    *,
+    q: str | None = None,
+    rifa_id: uuid.UUID | None = None,
+    estado: str | None = None,
+) -> dict[str, Any]:
+    """Boletos con su sello guardado, por páginas. No comprueba nada: comprobar es `verificador.comprobar_boleto`, que
+    vuelve a calcular la huella en el momento."""
+    condiciones: list[Any] = [Huella.tipo == TipoHuella.BOLETO]
+    if rifa_id is not None:
+        condiciones.append(Huella.rifa_id == rifa_id)
+    if q and q.strip():
+        condiciones.append(_busqueda_boleto(q))
+    if estado:
+        condiciones.append(_estado_sql == estado)
+    ancla = (
+        select(Ancla.lote_id, Ancla.altura_block, Ancla.confirmado_en)
+        .distinct(Ancla.lote_id)
+        .order_by(Ancla.lote_id, Ancla.enviado_en.desc())
+        .subquery()
+    )
+    total = (
+        db.scalar(
+            select(func.count()).select_from(Huella).outerjoin(Lote, Lote.id == Huella.lote_id).where(*condiciones)
+        )
+        or 0
+    )
+    filas = db.execute(
+        select(
+            Huella.referencia,
+            Huella.contenido,
+            Huella.huella,
+            _estado_sql.label("estado"),
+            Rifa.nombre_premio,
+            ancla.c.altura_block,
+            ancla.c.confirmado_en,
+        )
+        .outerjoin(Lote, Lote.id == Huella.lote_id)
+        .outerjoin(ancla, ancla.c.lote_id == Huella.lote_id)
+        .outerjoin(Rifa, Rifa.id == Huella.rifa_id)
+        .where(*condiciones)
+        .order_by(Huella.calculada_en.desc(), Huella.id)
+        .offset(pag.desde)
+        .limit(pag.por_pagina)
+    )
+    boletos = [
+        {
+            "codigo": codigo_publico(f.referencia),
+            "numero": f.contenido.get("numero"),
+            "rifa": f.contenido.get("rifa"),
+            "rifa_nombre": f.nombre_premio,
+            "huella": f.huella,
+            "huella_corta": comun.corta(f.huella),
+            "bloque": f.altura_block,
+            "sellado_en": comun.iso(f.confirmado_en),
+            "estado": f.estado,
+        }
+        for f in filas
+    ]
+    sellados = (
+        select(func.count())
+        .select_from(Huella)
+        .join(Lote, Lote.id == Huella.lote_id)
+        .where(Huella.tipo == TipoHuella.BOLETO, Lote.estado == EstadoLote.SELLADO)
+    )
+    hoja = pag.armar(boletos, total)
+    return {
+        "total": total,
+        "total_sellados": db.scalar(sellados) or 0,
+        "pagina": hoja.pagina,
+        "por_pagina": hoja.por_pagina,
+        "paginas": hoja.paginas,
+        "boletos": boletos,
+    }
+
+
 def _cadena_texto(adaptador: str) -> str:
     return {"opentimestamps": "Registro público de Bitcoin, con OpenTimestamps"}.get(
-        adaptador, "Registro de ensayo (simulado: no es una cadena pública)"
+        adaptador, "Registro simulado: no es una cadena pública"
     )
 
 

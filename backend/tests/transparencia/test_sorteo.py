@@ -121,8 +121,9 @@ def test_la_solicitud_sale_sola_a_la_hora_autorizada(db: Session, cliente: TestC
     assert len(doble.solicitudes) == 1
     # La página pública lo muestra, con los boletos de quien mira.
     p = cliente.get(f"/rifas/{e.rifa.codigo}/sorteo-en-vivo", headers=e.h("comprador")).json()
-    assert p["sorteo"]["momento"] == "resultado" and p["resultado"]["numero_ganador"] == "427"
-    assert "427" in p["tus_boletos"]
+    assert p["sorteo"]["momento"] == "resultado" and p["resultado"]["numero_ganador"] == "0427"
+    # Igual que en el boleto: si no, a quien ganó le saldría que perdió.
+    assert p["resultado"]["numero_ganador"] in p["tus_boletos"]
 
 
 def test_nadie_puede_sortear_dos_veces_ni_cambiar_el_numero(db: Session, cliente: TestClient) -> None:
@@ -166,7 +167,7 @@ def test_nadie_puede_sortear_dos_veces_ni_cambiar_el_numero(db: Session, cliente
     # Ni reprogramar un sorteo con ganador vendido.
     r = cliente.post(
         f"/admin/transparencia/sorteos/{rifa.codigo}/reprogramaciones",
-        json={"acto": "Res. 1 de 2027", "nueva_fecha": (reloj.ahora() + timedelta(days=5)).isoformat()},
+        json={"acto": "Res. 1 de 2027", "nueva_fecha": ayudas.en_dias(5).isoformat()},
         headers=e.h("andrea"),
     )
     assert r.status_code == 409
@@ -218,13 +219,13 @@ def test_universo_emitidos_numero_sin_vender_queda_proximo_a_reprogramar(db: Ses
     assert t["reprogramacion"]["necesaria"] is True and t["reprogramacion"]["motivo"] == "Número ganador sin vender"
     r = cliente.post(
         f"/rifador/rifas/{e.rifa.codigo}/reprogramaciones",
-        json={"fecha_propuesta": (reloj.ahora() + timedelta(days=8)).isoformat()},
+        json={"fecha_propuesta": ayudas.en_dias(8).isoformat()},
         headers=e.h("rifador"),
     )
     assert r.status_code == 201, r.text
     # Persona 1 registra la autorización; la misma persona no la confirma; otra sí.
     base = f"/admin/transparencia/sorteos/{e.rifa.codigo}"
-    nueva = reloj.ahora() + timedelta(days=9)
+    nueva = ayudas.en_dias(9)
     r = cliente.post(
         f"{base}/reprogramaciones",
         json={"acto": "Res. 0001 de 2027", "nueva_fecha": nueva.isoformat()},
@@ -266,7 +267,15 @@ def test_extremo_a_extremo_con_el_generador_simulado(db: Session, cliente: TestC
     assert s.estado == ("ganador" if s.numero_ganador % 2 == 0 else "sin_vender")
     # El simulado es determinista y su «prueba» se recalcula.
     assert adaptadores.generador().verificar(int(s.numero_aleatorio), s.prueba)
-    assert s.prueba["tipo"] == "ENSAYO"
+    assert s.prueba["tipo"] == "SIMULADA"
+    p = cliente.get(f"/rifas/{e.rifa.codigo}/prueba-sorteo").json()
+    assert p["datos"].pop("ensayo") is True and "ensayo" not in str(p["datos"]).lower()
+    nota = cliente.get(f"/rifas/{e.rifa.codigo}/sorteo-en-vivo").json()["nota_video"]
+    assert "cadena de bloques" not in nota and "guardado con su prueba" in nota
+    # Una prueba de antes, calculada con el dominio viejo, se sigue comprobando.
+    vieja = {**s.prueba, "algoritmo": "sha256('clover-ensayo-gna|' + semilla + '|' + solicitud)"}
+    numero = type(adaptadores.generador())._numero(vieja["semilla"], vieja["solicitud"], "clover-ensayo-gna")
+    assert adaptadores.generador().verificar(numero, vieja) and numero != int(s.numero_aleatorio)
     # La autoridad lo comprueba en el momento contra la lista sellada.
     fiscal = crear_admin(db)  # cualquiera con transparencia.ver
     del fiscal
@@ -297,10 +306,10 @@ def test_sin_respuesta_abre_la_falla_y_se_reenvia_la_misma_solicitud(db: Session
     ayudas.ejecutar(db)
     s = _s(db, e)
     assert s.estado == "sin_respuesta" and s.aviso_falla_en is not None
-    from app.modulos.acceso.modelos import MensajeSimulado
+    from app.modulos.transparencia.modelos import AvisoAutoridad
 
     assert db.scalar(
-        select(func.count()).select_from(MensajeSimulado).where(MensajeSimulado.asunto.like("Falla del sorteo%"))
+        select(func.count()).select_from(AvisoAutoridad).where(AvisoAutoridad.asunto.like("Falla del sorteo%"))
     )
     p = cliente.get(f"/rifas/{e.rifa.codigo}/sorteo-en-vivo").json()
     assert p["sorteo"]["falla"]
@@ -365,6 +374,8 @@ def test_no_armado_a_tiempo_avisa_y_pide_reprogramar(db: Session, cliente: TestC
     ir_a(ayudas.hora_sorteo(e) - timedelta(minutes=4))
     ayudas.ejecutar(db)
     assert _s(db, e).estado == "no_armado"
+    aviso = cliente.put(f"/rifas/{e.rifa.codigo}/recordatorio", headers=e.h("comprador"))
+    assert aviso.status_code == 200 and "nueva fecha" in aviso.json()["texto"], aviso.text
     r = cliente.post(f"/admin/transparencia/sorteos/{e.rifa.codigo}/confirmacion", headers=e.h("valentina"))
     assert r.status_code == 409
 
@@ -435,15 +446,11 @@ def test_tipo_de_sorteo_del_rifador(db: Session, cliente: TestClient) -> None:
     rifa = crear_rifa(db, rifador, estado=ER.BORRADOR, cantidad=100000)
     h = {"Authorization": f"Bearer {token}"}
     r = cliente.get(f"/rifador/rifas/{rifa.codigo}/tipo-sorteo", headers=h).json()
-    loteria = next(o for o in r["opciones"] if o["tipo"] == "loteria")
-    assert loteria["disponible"] is False  # 100.000 boletos: solo número aleatorio (TR1b)
-    assert (
-        cliente.put(f"/rifador/rifas/{rifa.codigo}/tipo-sorteo", json={"tipo_sorteo": "loteria"}, headers=h).status_code
-        == 409
-    )
+    assert all(o["disponible"] for o in r["opciones"])  # 100.000 boletos: los dos tipos (la lotería, con serie)
     r = cliente.put(f"/rifador/rifas/{rifa.codigo}/tipo-sorteo", json={"tipo_sorteo": "gna"}, headers=h)
     assert r.status_code == 200 and r.json()["tipo_sorteo"] == "gna"
     # Ya autorizada no se cambia.
+    rifa.nivel_garantias = "cinco_garantias"
     rifa.estado = ER.AUTORIZADA
     db.commit()
     assert (

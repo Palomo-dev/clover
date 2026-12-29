@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Piezas comunes de Mensajes (C24 a C31): contexto del marco de tres paneles, cabecera de la
- * conversación, hilo, burbujas con datos ocultos, Barra de escritura y panel de contexto.
+ * Piezas comunes de Mensajes (C24 a C31): contexto de las tres tarjetas, cabecera de la conversación, hilo,
+ * burbujas con datos ocultos, barra de escribir y lateral. Estilos en `src/estilos/mensajes.css`.
  */
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -17,29 +17,38 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+  type ReactNode, type ChangeEvent } from 'react';
 import { fecha, hora, pareceTelefono, trozos, type Conversacion, type Mensaje } from '@clover/datos-compradores';
-import { Icono } from '@/locales';
+import { Dialogo, Esqueleto, Icono } from '@/locales';
+import { useConsulta } from '@/datos/consulta';
+import { useMedia, useSinRed } from '@/locales/f1/comun';
 import { useHidratado } from '@/datos/hidratado';
 import { guardarBorrador, leerBorrador } from '@/locales/borrador';
-import { avisar, copiar, MenuMas } from './comunes';
+import { copiar, MenuMas, type OpcionMenu } from './comunes';
 
 /* ------------------------------------------------------------------------- */
 /* Contexto del marco de Mensajes                                            */
 /* ------------------------------------------------------------------------- */
 
 export interface ContextoMensajes {
-  /** Panel de contexto abierto en escritorio (se recuerda entre conversaciones). */
+  /** Lateral abierto en escritorio (se recuerda entre conversaciones). */
   panel: boolean;
-  /** Panel como hoja lateral en tableta y celular. */
+  /** Lateral abierto en un diálogo, donde no cabe al lado (menos de 1280). */
   hoja: boolean;
   mostrarPanel: () => void;
   cerrarPanel: () => void;
   /** Vuelve a leer la bandeja (vista previa, no leídos). */
   refrescarBandeja: () => void;
   conversaciones: Conversacion[];
+  estado: 'cargando' | 'listo' | 'error';
+  /** Lo que está filtrando la bandeja: el centro lo acompaña. */
+  filtro: Filtro;
+  busqueda: string;
+  /** Abre «Nuevo»: escribirle a un rifador, crear un grupo o preguntarle al Asistente. */
+  abrirNuevo: () => void;
 }
+
+export type Filtro = 'todos' | 'rifador' | 'comprador' | 'grupo' | 'canal';
 
 export const Contexto = createContext<ContextoMensajes>({
   panel: true,
@@ -48,6 +57,10 @@ export const Contexto = createContext<ContextoMensajes>({
   cerrarPanel: () => undefined,
   refrescarBandeja: () => undefined,
   conversaciones: [],
+  estado: 'listo',
+  filtro: 'todos',
+  busqueda: '',
+  abrirNuevo: () => undefined,
 });
 
 export const useMensajes = () => useContext(Contexto);
@@ -96,98 +109,77 @@ export function CabeceraChat({
   nombre,
   subtitulo,
   href,
-  acciones,
+  opciones,
   silenciado,
+  textoPanel = 'Ver detalles',
 }: {
   avatar: ReactNode;
   nombre: ReactNode;
   subtitulo?: ReactNode;
   href?: string;
-  acciones?: ReactNode;
+  opciones: OpcionMenu[];
   silenciado?: boolean;
+  /** Cómo se llama el lateral cuando no cabe al lado y se abre en un diálogo. */
+  textoPanel?: string;
 }) {
-  const { panel, mostrarPanel } = useMensajes();
+  const { panel, mostrarPanel, cerrarPanel } = useMensajes();
   const router = useRouter();
+  const sinLateral = useMedia('(max-width: 1279px)');
   const contenido = (
     <>
       {avatar}
-      <div>
+      <span className="cw-m-cabeza__texto">
         <b>
-          {nombre}
+          <span>{nombre}</span>
           {silenciado && <Icono nombre="silencio" tam={16} etiqueta="Silenciado" />}
         </b>
-        {subtitulo}
-      </div>
+        {subtitulo && <small>{subtitulo}</small>}
+      </span>
     </>
   );
+  const delPanel: OpcionMenu = sinLateral
+    ? { texto: textoPanel, icono: 'info', alElegir: mostrarPanel }
+    : panel
+      ? { texto: 'Ocultar el panel', icono: 'info', alElegir: cerrarPanel }
+      : { texto: 'Mostrar el panel', icono: 'info', alElegir: mostrarPanel };
   return (
-    <div className="cw-conversacion__cabeza cw-f3-cabeza-chat">
-      <button type="button" className="cl-btn-icono cw-f3-solo-celular" aria-label="Volver a Mensajes" onClick={() => router.push('/mensajes')}>
+    <header className="cw-m-cabeza">
+      <button type="button" className="cl-btn-icono cw-solo-celular" aria-label="Volver a Mensajes" onClick={() => router.push('/mensajes')}>
         <Icono nombre="atras" />
       </button>
       {href ? (
-        <Link className="cw-f3-cabeza-chat__id" href={href}>
+        <Link className="cw-m-cabeza__id" href={href}>
           {contenido}
         </Link>
+      ) : sinLateral ? (
+        <button type="button" className="cw-m-cabeza__id" onClick={mostrarPanel}>
+          {contenido}
+        </button>
       ) : (
-        <div className="cw-f3-cabeza-chat__id">{contenido}</div>
+        <div className="cw-m-cabeza__id">{contenido}</div>
       )}
-      <div className="cw-f3-cabeza-chat__acciones">
-        {acciones}
-        <button
-          type="button"
-          className={`cl-btn-icono cw-f3-mostrar-panel${panel ? ' cw-f3-solo-angosto' : ''}`}
-          aria-label="Mostrar el panel"
-          data-tip="Mostrar el panel"
-          onClick={mostrarPanel}
-        >
-          <Icono nombre="info" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** Botón de ícono con tooltip que repite su nombre accesible. */
-export function BotonIcono({ icono, etiqueta, alElegir }: { icono: string; etiqueta: string; alElegir: () => void }) {
-  return (
-    <button type="button" className="cl-btn-icono" aria-label={etiqueta} data-tip={etiqueta} onClick={alElegir}>
-      <Icono nombre={icono} />
-    </button>
+      <MenuMas clase="cl-btn-icono cw-m-contorno" ancho={288} opciones={[...opciones, delPanel]} />
+    </header>
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* Panel de contexto                                                         */
+/* Lateral: al lado desde 1280; antes, en un diálogo                         */
 /* ------------------------------------------------------------------------- */
 
-export function PanelContexto({ titulo, children, className }: { titulo: string; children: ReactNode; className?: string }) {
+export function PanelContexto({ titulo, children }: { titulo: string; children: ReactNode }) {
   const { panel, hoja, cerrarPanel } = useMensajes();
-  const caja = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (hoja) caja.current?.querySelector<HTMLElement>('button')?.focus();
-  }, [hoja]);
-  if (!panel && !hoja) return null;
   return (
-    <aside
-      ref={caja}
-      className={['cw-contexto cw-f3-contexto', hoja ? 'is-hoja' : '', className ?? ''].filter(Boolean).join(' ')}
-      aria-label={titulo}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          cerrarPanel();
-        }
-      }}
-    >
-      <div className="cw-f3-contexto__cabeza">
-        <h2 className="cl-h3">{titulo}</h2>
-        <button type="button" className="cl-btn-icono" aria-label="Cerrar el panel" data-tip="Cerrar el panel" onClick={cerrarPanel}>
-          <Icono nombre="cerrar" />
-        </button>
-      </div>
-      <div className="cw-f3-contexto__cuerpo">{children}</div>
-    </aside>
+    <>
+      {panel && (
+        <aside className="cw-m-lado" aria-label={titulo}>
+          {children}
+        </aside>
+      )}
+      <Dialogo abierto={hoja} alCerrar={cerrarPanel} titulo={titulo}>
+        <div className="cw-m-lado cw-m-lado--dialogo">{children}</div>
+      </Dialogo>
+    </>
   );
 }
 
@@ -195,14 +187,15 @@ export function PanelContexto({ titulo, children, className }: { titulo: string;
 /* Hilo                                                                      */
 /* ------------------------------------------------------------------------- */
 
-/** Texto con «teléfono oculto» y «enlace de pago oculto» pintados como Dato oculto. */
+/** Texto con «teléfono oculto» y «enlace de pago oculto» en su píldora. */
 export function TextoChat({ texto }: { texto: string }) {
   return (
     <>
       {trozos(texto).map((t, i) =>
         t.oculto ? (
-          <span key={i} className="cl-dato-oculto">
-            {t.texto}
+          <span key={i} className="cl-dato-oculto cw-oculto">
+            <Icono nombre="ojo-tachado" tam={16} />
+            <span>{t.texto}</span>
           </span>
         ) : (
           <span key={i}>{t.texto}</span>
@@ -243,6 +236,7 @@ export function Hilo({
   const ref = useRef<HTMLDivElement>(null);
   // Pegado abajo mientras la persona no suba a leer; sigue pegado si el hilo cambia de alto.
   const pegado = useRef(true);
+  const altura = useRef(0);
   useLayoutEffect(() => {
     const el = ref.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -254,18 +248,29 @@ export function Hilo({
     const obs = new ResizeObserver(() => {
       if (pegado.current) el.scrollTop = el.scrollHeight;
     });
+    const vigilar = () => Array.from(el.children).forEach((c) => obs.observe(c));
     obs.observe(el);
-    Array.from(el.children).forEach((c) => obs.observe(c));
-    return () => obs.disconnect();
+    vigilar();
+    // Un renglón que se reemplaza por otro («pensando» por la respuesta) no cambia la cuenta.
+    const cambios = new MutationObserver(vigilar);
+    cambios.observe(el, { childList: true });
+    return () => {
+      obs.disconnect();
+      cambios.disconnect();
+    };
   }, [cuenta]);
   return (
     <div
       ref={ref}
       onScroll={(e) => {
         const el = e.currentTarget;
-        pegado.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+        // Se despega solo si la persona sube: si lo que creció fue el hilo, sigue pegado.
+        const subio = el.scrollTop < altura.current;
+        altura.current = el.scrollTop;
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) pegado.current = true;
+        else if (subio) pegado.current = false;
       }}
-      className={['cw-conversacion__hilo cw-f3-hilo', clase ?? ''].filter(Boolean).join(' ')}
+      className={['cw-m-hilo', clase ?? ''].filter(Boolean).join(' ')}
       role={rol}
       aria-live={rol === 'log' ? 'polite' : undefined}
       aria-label={etiqueta}
@@ -284,7 +289,7 @@ export function conDias<T extends { fecha: string }>(lista: T[], pintar: (m: T) 
     const dia = fecha(m.fecha);
     if (dia !== ultimo) {
       salida.push(
-        <p key={`dia-${dia}-${clave(m)}`} className="cw-f3-dia">
+        <p key={`dia-${dia}-${clave(m)}`} className="cw-m-dia">
           {textoDia(m.fecha)}
         </p>,
       );
@@ -307,88 +312,95 @@ export interface MensajeLocal extends Mensaje {
   original?: string;
 }
 
-/** Burbuja de texto con su menú (Copiar · Reportar mensaje), hora y estado. */
+/** Foto de un mensaje: el servidor solo la entrega con sesión, así que se baja con el repositorio. */
+function FotoMensaje({ ruta }: { ruta: string }) {
+  const foto = useConsulta(async (r) => URL.createObjectURL((await r.descargar(ruta)).contenido), [ruta]);
+  if (foto.estado === 'error') return <TextoChat texto="No pudimos cargar la foto." />;
+  if (foto.estado === 'cargando') return <Esqueleto alto={160} />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className="cw-m-imagen" src={foto.datos} alt="Foto del mensaje" />;
+}
+
+/** Burbuja con la hora adentro y su menú (Copiar · Reportar mensaje). */
 export function Burbuja({
   m,
+  avatar,
   autor,
   alReportar,
   alReintentar,
 }: {
   m: MensajeLocal;
+  /** En los grupos, abajo a la izquierda. */
+  avatar?: ReactNode;
   autor?: ReactNode;
   alReportar?: () => void;
   alReintentar?: () => void;
 }) {
   const propia = m.autor === 'yo';
-  const enviando = m.estado === 'enviando';
   return (
-    <div className={`cw-f3-msj${propia ? ' cw-f3-msj--propia' : ''} cw-f3-msj--menu`}>
-      {autor}
-      <div className="cw-f3-msj__fila">
-        <div className={`cl-burbuja ${propia ? 'cl-burbuja--propia' : 'cl-burbuja--ajena'}${m.fallido ? ' cw-f3-burbuja-error' : ''}`}>
+    <div className={`cw-m-msj${propia ? ' is-propia' : ''}`}>
+      {autor && <span className={`cw-m-autor${avatar ? ' cw-m-autor--sangria' : ''}`}>{autor}</span>}
+      <div className="cw-m-msj__fila">
+        {avatar}
+        <div className={`cl-burbuja ${propia ? 'cl-burbuja--propia' : 'cl-burbuja--ajena'}`}>
           {m.imagen ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img className="cw-f3-burbuja-imagen" src={m.imagen} alt="Foto que enviaste" />
+            <img className="cw-m-imagen" src={m.imagen} alt="Foto que enviaste" />
           ) : (
-            <TextoChat texto={m.texto} />
+            <>
+              {m.fotos?.map((f) => <FotoMensaje key={f} ruta={f} />)}
+              {m.texto && <TextoChat texto={m.texto} />}
+            </>
+          )}
+          {!m.fallido && (
+            <span className="cl-burbuja__hora">
+              {hora(m.fecha)}
+              {m.estado === 'enviando' ? ' · Enviando…' : propia && m.estado === 'visto' ? ' · Visto' : ''}
+            </span>
           )}
         </div>
         <MenuMas
-          className="cw-f3-msj__mas"
-          tam={20}
+          className="cw-m-msj__mas"
+          clase="cl-btn-icono cw-m-chico"
+          ancho={240}
+          lado={propia ? 'derecha' : 'izquierda'}
           opciones={[
-            { texto: 'Copiar', alElegir: () => void copiar(textoPlano(m.texto), 'Copiamos el mensaje.') },
-            ...(alReportar && !propia ? [{ texto: 'Reportar mensaje', alElegir: alReportar }] : []),
+            { texto: 'Copiar', icono: 'copiar', alElegir: () => void copiar(textoPlano(m.texto), 'Copiamos el mensaje.') },
+            ...(alReportar && !propia ? [{ texto: 'Reportar mensaje', icono: 'reportar' as const, alElegir: alReportar }] : []),
           ]}
         />
       </div>
-      {m.fallido ? (
-        <span className="cw-f3-hora cw-f3-fila" style={{ gap: 8 }}>
-          No se envió.
-          <button type="button" className="cl-btn cl-btn--texto cw-f3-plano" onClick={alReintentar}>
+      {m.fallido && (
+        <p className="cw-m-fallo" role="alert">
+          <Icono nombre="alerta" tam={16} />
+          No se envió
+          <button type="button" className="cl-enlace" onClick={alReintentar}>
             Reintentar
           </button>
-        </span>
-      ) : enviando ? (
-        <span className="cw-f3-hora cw-f3-fila" style={{ gap: 4 }}>
-          <Icono nombre="reloj" tam={16} />
-          Enviando…
-        </span>
-      ) : (
-        <span className="cw-f3-hora">
-          {hora(m.fecha)}
-          {propia && m.estado === 'visto' ? ' · Visto' : ''}
-        </span>
+        </p>
       )}
-      {propia && m.ocultos?.includes('telefono') && <p className="cw-f3-nota cw-f3-remitente">{AVISO_TELEFONO_REMITENTE}</p>}
-      {propia && m.ocultos?.includes('enlace_pago') && <p className="cw-f3-nota cw-f3-remitente">{AVISO_ENLACE_REMITENTE}</p>}
+      {propia && m.ocultos?.includes('telefono') && <p className="cw-m-nota-msj">{AVISO_TELEFONO_REMITENTE}</p>}
+      {propia && m.ocultos?.includes('enlace_pago') && <p className="cw-m-nota-msj">{AVISO_ENLACE_REMITENTE}</p>}
     </div>
   );
 }
 
-/** Aviso de bloqueo en chat (lo ve quien recibe el mensaje). */
+/** Aviso bajo un mensaje con un dato que ocultamos (lo ve quien lo recibe) o sobre la barra de escribir. */
 export function AvisoBloqueo({ texto, acciones }: { texto: string; acciones?: ReactNode }) {
   return (
-    <div className="cl-chat__bloqueo cw-f3-bloqueo" role="note">
-      <Icono nombre="candado" tam={20} />
-      {acciones ? (
-        <div>
-          <p>{texto}</p>
-          <div className="cl-grupo-botones">{acciones}</div>
-        </div>
-      ) : (
-        <p>{texto}</p>
-      )}
-    </div>
+    <p className="cw-m-bloqueo" role="note">
+      {texto} {acciones}
+    </p>
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* Barra de escritura                                                        */
+/* Barra de escribir                                                         */
 /* ------------------------------------------------------------------------- */
 
 export function Redactar({
   marcador,
+  ayuda = marcador,
   alEnviar,
   adjuntar,
   deshabilitado,
@@ -396,10 +408,14 @@ export function Redactar({
   alDetener,
   avisoTelefono = true,
   bloqueoExterno,
-  textoSinConexion = 'Sin conexión. Tus mensajes se enviarán cuando vuelvas a tener internet.',
+  sugerencias,
+  pie,
   borrador,
 }: {
+  /** Nombre accesible del campo. */
   marcador: string;
+  /** Texto gris del campo, si es distinto del nombre. */
+  ayuda?: string;
   /** Devuelve false si el texto no se debe borrar. */
   alEnviar: (texto: string) => unknown;
   adjuntar?: { alElegirFoto: (f: File) => void; alCompartirRifa: () => void };
@@ -409,7 +425,10 @@ export function Redactar({
   alDetener?: () => void;
   avisoTelefono?: boolean;
   bloqueoExterno?: ReactNode;
-  textoSinConexion?: string;
+  /** Chips encima de la barra. */
+  sugerencias?: ReactNode;
+  /** Línea pequeña debajo de la barra. */
+  pie?: ReactNode;
   /**
    * Clave del borrador en la pestaña (por defecto, la ruta y el marcador): lo escrito y no enviado sobrevive a una
    * recarga o a volver a ingresar (sesión única). `false`: sin borrador.
@@ -427,28 +446,18 @@ export function Redactar({
     setEscrito({ clave: claveBorrador, texto: t });
     if (claveBorrador) guardarBorrador(claveBorrador, t);
   };
-  const [enLinea, setEnLinea] = useState(true);
+  const tactil = useMedia('(pointer: coarse)');
   const campo = useRef<HTMLTextAreaElement>(null);
   const archivo = useRef<HTMLInputElement>(null);
+  const camara = useRef<HTMLInputElement>(null);
   const id = useId();
-
-  useEffect(() => {
-    const actualizar = () => setEnLinea(window.navigator.onLine);
-    actualizar();
-    window.addEventListener('online', actualizar);
-    window.addEventListener('offline', actualizar);
-    return () => {
-      window.removeEventListener('online', actualizar);
-      window.removeEventListener('offline', actualizar);
-    };
-  }, []);
 
   // Crece hasta 5 líneas.
   useLayoutEffect(() => {
     const el = campo.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 24 * 5 + 22)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 24 * 5 + 20)}px`;
   }, [texto]);
 
   const enviar = () => {
@@ -458,96 +467,97 @@ export function Redactar({
   };
 
   const telefono = avisoTelefono && pareceTelefono(texto);
+  const elegir = (f?: File) => {
+    if (f) adjuntar?.alElegirFoto(f);
+  };
+  const entradaImagen = {
+    type: 'file',
+    accept: 'image/jpeg,image/png',
+    hidden: true,
+    onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      elegir(e.target.files?.[0]);
+      e.target.value = '';
+    },
+  };
 
   return (
-    <>
-      {!enLinea && (
-        <div className="cl-aviso cl-aviso--exito cw-f3-aviso-barra" role="status">
-          <Icono nombre="info" />
-          <p className="cl-cuerpo">{textoSinConexion}</p>
-        </div>
-      )}
+    <div className="cw-m-pie">
       {telefono && (
-        <div className="cl-aviso cl-aviso--exito cw-f3-aviso-barra" role="status" id={`${id}-tel`}>
-          <Icono nombre="info" />
-          <p className="cl-cuerpo">Parece un número de teléfono. Lo ocultaremos al enviar.</p>
-        </div>
+        <p className="cw-m-aviso-barra" role="status" id={`${id}-tel`}>
+          <Icono nombre="ojo-tachado" tam={16} />
+          Parece un número de teléfono. Lo ocultaremos al enviar.
+        </p>
       )}
       {bloqueoExterno}
-      <div className="cl-redactar cw-f3-redactar">
+      {sugerencias}
+      <div className="cw-m-redactar">
         {adjuntar && (
           <MenuMas
             etiqueta="Adjuntar"
             icono="mas"
+            lado="izquierda"
             opciones={[
-              { texto: 'Elegir una foto', alElegir: () => archivo.current?.click() },
-              { texto: 'Compartir una rifa', alElegir: adjuntar.alCompartirRifa },
+              { texto: 'Subir una imagen', icono: 'imagen', alElegir: () => archivo.current?.click() },
+              ...(tactil ? [{ texto: 'Usar la cámara', icono: 'camara' as const, alElegir: () => camara.current?.click() }] : []),
+              { texto: 'Compartir una rifa', icono: 'boleto', alElegir: adjuntar.alCompartirRifa },
             ]}
           />
         )}
         {adjuntar && (
-          <input
-            ref={archivo}
-            type="file"
-            accept="image/jpeg,image/png"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) adjuntar.alElegirFoto(f);
-              e.target.value = '';
-            }}
-          />
+          <>
+            <input ref={archivo} {...entradaImagen} />
+            <input ref={camara} capture="environment" {...entradaImagen} />
+          </>
         )}
-        <label className="cl-entrada">
-          <textarea
-            ref={campo}
-            rows={1}
-            value={texto}
-            placeholder={marcador}
-            aria-label={marcador}
-            aria-describedby={telefono ? `${id}-tel` : undefined}
-            disabled={deshabilitado}
-            onChange={(e) => setTexto(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                enviar();
-              }
-            }}
-          />
-        </label>
+        <textarea
+          ref={campo}
+          rows={1}
+          value={texto}
+          placeholder={ayuda}
+          aria-label={marcador}
+          aria-describedby={telefono ? `${id}-tel` : undefined}
+          disabled={deshabilitado}
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              enviar();
+            }
+          }}
+        />
         {ocupado ? (
-          <button type="button" className="cl-btn-icono cl-btn-icono--tinta" aria-label="Detener" data-tip="Detener" onClick={alDetener}>
-            <span className="cw-f3-cuadro" aria-hidden="true" />
+          <button type="button" className="cl-btn-icono cl-btn-icono--tinta" aria-label="Detener" onClick={alDetener}>
+            <span className="cw-m-cuadro" aria-hidden="true" />
           </button>
         ) : (
-          <button
-            type="button"
-            className="cl-btn-icono cl-btn-icono--tinta"
-            aria-label="Enviar"
-            data-tip="Enviar"
-            disabled={!texto.trim() || deshabilitado}
-            onClick={enviar}
-          >
-            <Icono nombre="enviar" />
+          <button type="button" className="cl-btn-icono cl-btn-icono--compra" aria-label="Enviar" disabled={!texto.trim() || deshabilitado} onClick={enviar}>
+            <Icono nombre="arriba" />
           </button>
         )}
       </div>
-    </>
-  );
-}
-
-/** Franja que reemplaza la Barra de escritura (bloqueado, fuera del grupo…). */
-export function FranjaSinEscribir({ texto, accion }: { texto: string; accion?: ReactNode }) {
-  return (
-    <div className="cw-f3-sin-escribir" role="status">
-      <p className="cl-cuerpo">{texto}</p>
-      {accion}
+      {pie && <p>{pie}</p>}
     </div>
   );
 }
 
-/** Aviso cuando algo no se pudo hacer en el chat. */
-export function avisarError(texto = 'No pudimos hacerlo. Intenta de nuevo.') {
-  avisar(texto, 'error');
+/** Franja amarilla bajo la cabecera cuando no hay internet. */
+export function FranjaSinRed({ texto = 'Sin conexión. Esto es lo último que cargó.' }: { texto?: string }) {
+  const sinRed = useSinRed();
+  if (!sinRed) return null;
+  return (
+    <p className="cw-m-sinred" role="status">
+      <Icono nombre="sin-red" tam={20} />
+      {texto}
+    </p>
+  );
+}
+
+/** Lo que va en lugar de la barra de escribir (bloqueado, fuera del grupo…). */
+export function FranjaSinEscribir({ texto, accion }: { texto: string; accion?: ReactNode }) {
+  return (
+    <div className="cw-m-cerrado" role="status">
+      <p>{texto}</p>
+      {accion}
+    </div>
+  );
 }

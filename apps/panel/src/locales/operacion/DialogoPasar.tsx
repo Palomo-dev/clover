@@ -1,5 +1,5 @@
 /** «Pasar a otra persona» (A3–A5): diálogo con la lista de quienes pueden decidir en esa cola. */
-import type { ClavePersona } from "@/datos/tipos/comun";
+import type { ClavePersona, OpcionMotivo } from "@/datos/tipos/comun";
 import { pasarAOtraPersona } from "@/acciones/operacion";
 import { Icono } from "@/locales/Icono";
 import { DialogoAccion } from "./DialogoAccion";
@@ -13,25 +13,29 @@ export function DialogoPasar({
   que,
   personas,
   actual,
+  motivos,
 }: {
   abierto: boolean;
   hrefCerrar: string;
   pantalla: "A3" | "A4" | "A5";
   id: string;
   que: string;
-  personas: ClavePersona[];
+  personas: (ClavePersona | { clave: ClavePersona; nombre: string })[];
   actual?: ClavePersona;
+  /** Con el servidor, pasar un caso pide el motivo. */
+  motivos?: OpcionMotivo[];
 }) {
   return (
     <DialogoAccion
       titulo={`¿A quién le pasas ${que}?`}
+      detalle="La persona que elijas queda como responsable y lo ve en su cola. Queda en la bitácora."
       abierto={abierto}
       hrefCerrar={hrefCerrar}
       accion={pasarAOtraPersona}
       ocultos={{ id, pantalla }}
       textoBoton="Pasar"
+      {...(motivos ? { motivo: { opciones: motivos, etiquetaDetalle: "Explícalo (opcional)", detalleOpcional: true, filas: 2 } } : {})}
     >
-      <p className="cl-cuerpo cl-texto-2">La persona que elijas queda como responsable y lo ve en su cola. Queda en la bitácora.</p>
       <div className="cl-campo">
         <label className="cl-campo__etiqueta" htmlFor="pasar-a">
           Responsable
@@ -42,14 +46,15 @@ export function DialogoPasar({
               Elige una persona
             </option>
             {personas
-              .filter((c) => c !== actual)
+              .map((c) => (typeof c === "string" ? { clave: c, nombre: NOMBRE_PERSONA[c] } : c))
+              .filter((c) => c.clave !== actual)
               .map((c) => (
-                <option key={c} value={c}>
-                  {NOMBRE_PERSONA[c]}
+                <option key={c.clave} value={c.clave}>
+                  {c.nombre}
                 </option>
               ))}
           </select>
-          <Icono nombre="abajo" />
+          <Icono nombre="abajo" tam={16} />
         </span>
       </div>
     </DialogoAccion>

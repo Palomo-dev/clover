@@ -7,20 +7,20 @@
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AVISO_TARJETA,
   ErrorDatos,
   fecha,
   fechaHora,
-  hora,
-  miles,
   nombreLoteria,
   pareceTarjeta,
   pesos,
   reservaPorVencer,
   segundosRestantes,
   temporizador,
+  MEDIOS_PAGO,
+  nivelDe,
   type AccionAsistente,
   type Boleto,
   type BoletoConRifa,
@@ -31,16 +31,24 @@ import {
   type RespuestaAsistente,
   type Rifa,
   type Rifador,
+  frenoDe,
+  type FrenoDeCompra,
 } from '@clover/datos-compradores';
-import { InsigniaVerificado } from '@clover/ui-web';
+import { pegarPesos } from '@/locales/cuenta2026/regalo-piezas';
+import { Boleto as BoletoPieza, Chip, FRASE_SIN_AUTORIZACION, Numero } from '@clover/ui-web';
+import type { NombreIcono } from '@clover/tokens/iconos';
 import { useConsulta } from '@/datos/consulta';
+import { useControl } from '@/datos/control';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
-import { Esqueleto, Icono, Progreso, Responsable } from '@/locales';
-import { AvatarAsistente, compartir, copiar, Foto, Insignia, MenuMas, Modal, Sello, SelloRes } from './comunes';
-import { AvisoBloqueo, BotonIcono, CabeceraChat, Hilo, PanelContexto, Redactar, textoDia, textoPlano } from './chat';
+import { AyudaDelAsistente } from '@/locales/control/asistente';
+import { Esqueleto, Icono, Responsable } from '@/locales';
+import { FotoRifa } from '@/locales/kit';
+import { AvatarAsistente, compartir, copiar, Modal, Sello, sorteaEl } from './comunes';
+import { AvisoBloqueo, CabeceraChat, FranjaSinRed, Hilo, PanelContexto, Redactar, textoDia, textoPlano, useMensajes } from './chat';
 import { useReportar } from './reportar';
 import { Pasarela, PasarelaPlegada } from './pasarela';
-import { EsqueletoHilo } from './uno-a-uno';
+import { ErrorHilo, EsqueletoHilo } from './uno-a-uno';
+import { BotonesPorLugar, PropuestaVarios } from '@/locales/compra2026/asistente-extra';
 import { ubicacionParaCompra } from '@/locales/registro/ubicacion';
 import { TITULO_PAUSA, pausaDeError } from '@/locales/ventas-pausa';
 
@@ -49,20 +57,23 @@ function textoPausa(pausa: { motivo?: string }, conReserva: boolean): string {
   return `${TITULO_PAUSA}.${pausa.motivo ? ` ${pausa.motivo}` : ''}${conReserva ? ' Tu reserva no se cobró.' : ''} Mientras tanto no puedo reservar ni pagar.`;
 }
 
-const PRESENTACION =
-  'Hola, Laura. Soy el Asistente de Clover, una inteligencia artificial. Te ayudo a buscar rifas, entender sus garantías y revisar tus boletos. Puedo equivocarme: antes de comprar, revisa los datos en la ficha de la rifa.';
+const LINEA_IA = 'Es una inteligencia artificial y puede equivocarse';
 const SUGERENCIAS = ['Rifas de tecnología', 'Menos de $ 50.000', '¿Cómo se elige al ganador?', 'Mis boletos'];
-const SUGERENCIAS_INICIO = [
-  'Busca rifas por premio o presupuesto',
-  '¿Cómo sé que una rifa es legal?',
-  '¿Cómo van mis boletos?',
-  '¿Cómo se elige al ganador?',
+const SUGERENCIAS_INICIO = ['Rifas de motos por menos de $ 100.000', '¿Cómo sé que una rifa es confiable?', '¿Cuándo juegan mis boletos?', '¿Cómo reclamo un premio?'];
+const PUEDE: [NombreIcono, string][] = [
+  ['buscar', 'Buscar rifas y números libres'],
+  ['autorizacion', 'Explicar garantías y resultados'],
+  ['boleto', 'Acompañarte a comprar'],
 ];
 const NO_HACE = [
   'No ve ni guarda los datos de tu tarjeta.',
   'No recomienda números por suerte ni predice resultados.',
   'No reserva ni paga sin que lo confirmes.',
 ];
+/** La bienvenida ya se presenta: el saludo guardado en el historial no se repite. */
+const esPresentacion = (i: Item) => i.k === 'ia' && /Soy el Asistente de Clover/.test(i.r.texto);
+
+const RESERVA_OTRA_VEZ = '¿Lo reservo otra vez?';
 
 /* --- Modelo del hilo ------------------------------------------------------- */
 
@@ -73,13 +84,19 @@ type Item =
   | { k: 'fallo'; id: string; pregunta: string; fecha: string }
   | { k: 'plegada'; id: string; texto: string; dato?: string; fecha: string }
   | { k: 'reservado'; id: string; fecha: string }
+  | { k: 'freno'; id: string; fecha: string; texto: string; ir: { texto: string; ruta: string }; otra?: { texto: string; rifaId: string; numeros: string[] } }
   | { k: 'pasarela'; id: string; fecha: string };
 
-type EstadoCompra = 'confirmar' | 'reservando' | 'pago' | 'procesando' | 'rechazado' | 'aprobado' | 'vencida';
+type EstadoCompra = 'confirmar' | 'reservando' | 'pago' | 'procesando' | 'sin_confirmar' | 'aprobado' | 'vencida';
 interface Compra {
   rifaId: string;
   numeros: string[];
+  /** `sin_confirmar`: falló la conexión al pagar y la reserva sigue. */
   estado: EstadoCompra;
+  /** `vencida` porque la pasarela rechazó el pago, no por el tiempo. */
+  porRechazo?: boolean;
+  /** La del pago aprobado, para reclamos. */
+  referencia?: string;
   reserva?: Reserva;
 }
 
@@ -106,7 +123,11 @@ export function Asistente() {
   const repo = useRepositorio();
   const router = useRouter();
   const reportar = useReportar();
+  const { cerrarPanel } = useMensajes();
   const { comprador } = useSesion();
+  const { recargar: recargarControl } = useControl();
+  // Lo de otro día: la pausa se toma desde «Tu control», no desde un mensaje viejo.
+  const [viejos, setViejos] = useState<ReadonlySet<string>>(new Set());
   const historial = useConsulta((r) => r.mensajes('asistente'), []);
   const misBoletos = useConsulta((r) => r.boletos().catch(() => [] as BoletoConRifa[]), []);
   const [items, setItems] = useState<Item[] | null>(null);
@@ -115,6 +136,7 @@ export function Asistente() {
   const [boletosNuevos, setBoletosNuevos] = useState<Boleto[]>([]);
   const [pagadoEn, setPagadoEn] = useState<string | null>(null);
   const [rechazo, setRechazo] = useState(false);
+  const [medioUsado, setMedioUsado] = useState<MedioPago>('tarjeta');
   const [tarjetaEnChat, setTarjetaEnChat] = useState(false);
   const [enLinea, setEnLinea] = useState(true);
   const [como, setComo] = useState(false);
@@ -124,8 +146,9 @@ export function Asistente() {
 
   // El hilo empieza con lo que guarda el repositorio; las respuestas nuevas son eco local.
   if (historial.estado === 'listo' && items === null) {
-    const inicial = historial.datos.map(desdeRepositorio);
+    const inicial = historial.datos.map(desdeRepositorio).filter((i) => !esPresentacion(i));
     setItems(inicial);
+    setViejos(new Set(inicial.map((i) => i.id)));
     // Las confirmaciones viejas ya se respondieron.
     setRespondidas(inicial.filter((i) => i.k === 'ia' && i.r.confirmacion).map((i) => i.id));
   }
@@ -180,9 +203,26 @@ export function Asistente() {
 
   /* --- Compra guiada ------------------------------------------------------- */
 
+  /** Su límite o su pausa no dejan: se dice cuánto sí alcanza y dónde verlo. */
+  const porControl = (f: FrenoDeCompra, rifaId: string, numeros: string[]) => {
+    void recargarControl();
+    const base = { k: 'freno' as const, id: nuevoId(), fecha: ahoraIso() };
+    if (f.tipo !== 'limite') {
+      const falta = f.tipo === 'falta_limite';
+      return agregar({ ...base, texto: f.mensaje, ir: { texto: falta ? 'Poner un límite' : 'Ver tu control', ruta: falta ? '/perfil/control?abrir=limite' : '/perfil/control' } });
+    }
+    const cabe = f.alcanzan > 0 && f.alcanzan < numeros.length;
+    agregar({
+      ...base,
+      texto: cabe ? `${f.mensaje} Te alcanza para ${f.alcanzan}.` : f.mensaje,
+      ir: { texto: 'Ver mi límite', ruta: '/perfil/control' },
+      ...(cabe ? { otra: { texto: `Reservar ${f.alcanzan} · ${pesos(f.alcanzan * f.precio, f.moneda)}`, rifaId, numeros: numeros.slice(0, f.alcanzan) } } : {}),
+    });
+  };
+
   const reservar = async (itemId: string, rifaId: string, numeros: string[]) => {
     setRespondidas((r) => [...r, itemId]);
-    agregar({ k: 'yo', id: nuevoId(), texto: 'Sí, reservar', fecha: ahoraIso() });
+    agregar({ k: 'yo', id: nuevoId(), texto: numeros.length > 1 ? `Sí, reservar los ${numeros.length}` : 'Sí, reservar', fecha: ahoraIso() });
     if (comprador && (!comprador.mayorDeEdad || !comprador.documentoTerminaEn)) {
       agregar({
         k: 'ia',
@@ -206,6 +246,8 @@ export function Asistente() {
       agregar({ k: 'reservado', id: nuevoId(), fecha: ahoraIso() }, { k: 'pasarela', id: nuevoId(), fecha: ahoraIso() });
     } catch (e) {
       setCompra(null);
+      const freno = frenoDe(e);
+      if (freno) return porControl(freno, rifaId, numeros);
       const enPausa = pausaDeError(e);
       if (enPausa) {
         agregar({ k: 'ia', id: nuevoId(), fecha: ahoraIso(), r: { texto: textoPausa(enPausa, false) } });
@@ -215,61 +257,72 @@ export function Asistente() {
         // El guion propone números libres cercanos.
         const r = await repo.preguntarAsistente(`¿Está libre el ${numeros[0]}?`).catch(() => null);
         agregar({ k: 'ia', id: nuevoId(), fecha: ahoraIso(), r: r ?? { texto: e.message } });
+      } else if (e instanceof ErrorDatos && (e.codigo === 'compra_minima' || e.codigo === 'fuera_de_lugar')) {
+        agregar({ k: 'ia', id: nuevoId(), fecha: ahoraIso(), r: { texto: e.message } });
       } else {
         agregar({ k: 'fallo', id: nuevoId(), pregunta: `¿Está libre el ${numeros[0] ?? ''}?`, fecha: ahoraIso() });
       }
     }
   };
 
-  const pagar = async (medio: MedioPago) => {
+  const pagar = async (medio: MedioPago, rechaza: boolean) => {
     if (!compra?.reserva) return;
+    setMedioUsado(medio);
     setCompra({ ...compra, estado: 'procesando' });
     setRechazo(false);
     try {
       const { ubicacion } = await ubicacionParaCompra();
-      const r = await repo.pagar(compra.reserva.id, medio, ubicacion ? { ubicacion } : undefined);
+      const r = await repo.pagar(compra.reserva.id, medio, { ...(rechaza ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}) });
       if (r.estado === 'aprobado') {
         const cuando = ahoraIso();
         setPagadoEn(cuando);
         setBoletosNuevos(r.boletos);
-        setCompra({ ...compra, estado: 'aprobado' });
+        setCompra({ ...compra, estado: 'aprobado', referencia: r.referencia });
         agregar({
           k: 'ia',
           id: nuevoId(),
           fecha: cuando,
           compra: true,
           r: {
-            texto: `Pago aprobado. Tu boleto ${r.boletos.map((b) => b.numero).join(', ')} ya está a tu nombre.`,
+            texto:
+              r.boletos.length > 1
+                ? `Pago aprobado. Tus ${r.boletos.length} boletos ya están a tu nombre.`
+                : `Pago aprobado. Tu boleto ${r.boletos.map((b) => b.numero).join(', ')} ya está a tu nombre.`,
             boletos: r.boletos.map((b) => b.id),
             textoFinal: 'Te uniste al canal de la rifa.',
           },
         });
         misBoletos.recargar();
-      } else if (r.estado === 'rechazado') {
-        setCompra({ ...compra, estado: 'rechazado' });
-        setRechazo(true);
-      } else vencer();
+      } else vencer(r.estado === 'rechazado');
     } catch (e) {
+      const freno = frenoDe(e);
+      if (freno) {
+        // No se cobró: los números quedan libres.
+        setCompra(null);
+        await repo.liberarReserva(compra.reserva.id).catch(() => undefined);
+        return porControl(freno, compra.rifaId, compra.numeros);
+      }
       const enPausa = pausaDeError(e);
       if (enPausa) {
-        setCompra({ ...compra, estado: 'rechazado' });
+        setCompra({ ...compra, estado: 'sin_confirmar' });
         agregar({ k: 'ia', id: nuevoId(), fecha: ahoraIso(), r: { texto: textoPausa(enPausa, true) } });
         return;
       }
-      setCompra({ ...compra, estado: 'rechazado' });
+      setCompra({ ...compra, estado: 'sin_confirmar' });
       setRechazo(true);
     }
   };
 
-  const vencer = useCallback(() => {
-    setCompra((c) => (c && c.estado !== 'aprobado' ? { ...c, estado: 'vencida' } : c));
+  /** Se acabó el tiempo o la pasarela rechazó el pago: los números quedaron libres. */
+  const vencer = useCallback((porRechazo = false) => {
+    setCompra((c) => (c && c.estado !== 'aprobado' ? { ...c, estado: 'vencida', porRechazo } : c));
     setItems((l) => [
       ...(l ?? []),
       {
         k: 'ia',
         id: `ia-vencida-${++n.current}`,
         fecha: ahoraIso(),
-        r: { texto: '¿Lo reservo otra vez?' },
+        r: { texto: RESERVA_OTRA_VEZ },
       },
     ]);
   }, []);
@@ -283,7 +336,7 @@ export function Asistente() {
   }, [compra?.reserva, compra?.estado]);
   const segundos = compra?.reserva ? segundosRestantes(compra.reserva.vence, ahora) : 600;
   useEffect(() => {
-    if (compra?.reserva && segundos === 0 && (compra.estado === 'pago' || compra.estado === 'rechazado')) vencer();
+    if (compra?.reserva && segundos === 0 && (compra.estado === 'pago' || compra.estado === 'sin_confirmar')) vencer();
   }, [segundos, compra, vencer]);
 
   const nueva = () => {
@@ -306,111 +359,124 @@ export function Asistente() {
   const enPanel = compra && compra.estado !== 'vencida' ? compra : (propuesta ?? compra);
   const compraAbierta = propuesta !== null || (compra !== null && compra.estado !== 'aprobado' && compra.estado !== 'vencida');
   const inicio = items !== null && lista.length === 0;
+  const ultima = lista[lista.length - 1];
   const ultimaIa = [...lista].reverse().find((i) => i.k === 'ia');
+
+  const reservaViva = compra?.estado === 'pago' || compra?.estado === 'procesando' || compra?.estado === 'sin_confirmar';
 
   return (
     <>
-      <section className="cw-conversacion" aria-label="Asistente de Clover">
+      <section className={`cw-m-chat cw-ia${inicio ? ' cw-ia--inicio' : ''}`} aria-label="Asistente de Clover">
         <CabeceraChat
-          avatar={<AvatarAsistente />}
+          avatar={<AvatarAsistente tam={42} />}
           nombre="Asistente de Clover"
-          subtitulo={<span className="cl-etiqueta">Inteligencia artificial</span>}
-          acciones={
-            <>
-              <BotonIcono icono="editar" etiqueta="Conversación nueva" alElegir={nueva} />
-              <MenuMas
-                opciones={[
-                  { texto: 'Reportar una respuesta', alElegir: () => ultimaIa && reportar('respuesta', ultimaIa.id) },
-                  { texto: 'Cómo funciona el asistente', alElegir: () => setComo(true) },
-                ]}
-              />
-            </>
-          }
+          subtitulo="Inteligencia artificial"
+          textoPanel={enPanel ? 'Ver tu compra' : 'Qué puede hacer'}
+          opciones={[
+            { texto: 'Conversación nueva', icono: 'editar', alElegir: nueva },
+            ...(ultimaIa ? [{ texto: 'Reportar una respuesta', icono: 'reportar' as const, alElegir: () => reportar('respuesta', ultimaIa.id) }] : []),
+            { texto: 'Lo que hace y lo que no', icono: 'info', alElegir: () => setComo(true) },
+          ]}
         />
-        {historial.estado === 'cargando' || items === null ? (
-          historial.estado === 'error' ? (
-            <div className="cw-vacio-centro">
-              <p className="cl-cuerpo">No pude responder ahora. Intenta de nuevo.</p>
+        <FranjaSinRed texto="Sin conexión. Tu pregunta se enviará cuando vuelvas a tener internet." />
+        {historial.estado === 'error' ? (
+          <ErrorHilo titulo="No pude responder ahora" alReintentar={historial.recargar} />
+        ) : items === null ? (
+          <EsqueletoHilo />
+        ) : inicio ? (
+          <div className="cw-ia-bienvenida">
+            <div className="cw-ia-bienvenida__bloque">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/marca/clover_simbolo_negativo_sinfondo.svg" alt="" width={36} height={36} />
+              <h2>
+                Hola{comprador?.nombre ? `, ${comprador.nombre}` : ''}.
+                <br />
+                ¿Qué buscas hoy?
+              </h2>
             </div>
-          ) : (
-            <EsqueletoHilo />
-          )
+            <div className="cw-ia-bienvenida__opciones" role="group" aria-label="Sugerencias">
+              {SUGERENCIAS_INICIO.map((s) => (
+                <button key={s} type="button" onClick={() => void preguntar(s)}>
+                  {s.replaceAll('$ ', '$\u00a0')}
+                  <Icono nombre="adelante" tam={20} />
+                </button>
+              ))}
+            </div>
+          </div>
         ) : (
           <Hilo etiqueta="Conversación con el asistente" cuenta={lista.length}>
-            <RespuestaIa id="presentacion" r={{ texto: PRESENTACION }} />
-            {inicio && (
-              <div className="cw-f3-inicio-ia" role="group" aria-label="Sugerencias">
-                {SUGERENCIAS_INICIO.map((s) => (
-                  <button key={s} type="button" className="cl-chip" onClick={() => void preguntar(s)}>
-                    {s}
-                  </button>
-                ))}
-              </div>
-            )}
             {conDiasItems(lista, (i) => {
               switch (i.k) {
                 case 'yo':
                   return (
-                    <div key={i.id} className="cw-f3-msj cw-f3-msj--propia">
+                    <div key={i.id} className="cw-m-msj is-propia">
                       <div className="cl-burbuja cl-burbuja--propia">{i.texto}</div>
-                      <span className="cw-f3-hora">{hora(i.fecha)}</span>
                     </div>
                   );
                 case 'pensando':
                   return (
-                    <div key={i.id} className="cw-f3-msj">
-                      <div className="cl-burbuja cl-burbuja--asistente cw-f3-pensando" role="status">
-                        <span className="cw-f3-puntos" aria-hidden="true">
+                    <Respuesta key={i.id}>
+                      <p className="cw-ia-pensando" role="status">
+                        <span aria-hidden="true">
                           <i />
                           <i />
                           <i />
                         </span>
                         Pensando…
-                      </div>
-                    </div>
+                      </p>
+                    </Respuesta>
                   );
                 case 'fallo':
                   return (
-                    <div key={i.id} className="cw-f3-msj">
-                      <div className="cl-burbuja cl-burbuja--asistente cw-f3-burbuja-error">No pude responder ahora. Intenta de nuevo.</div>
-                      <button type="button" className="cl-btn cl-btn--texto cw-f3-plano" onClick={() => void preguntar(i.pregunta, i.id)}>
+                    <Respuesta key={i.id}>
+                      <p>No pude responder ahora. Intenta de nuevo.</p>
+                      <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" onClick={() => void preguntar(i.pregunta, i.id)}>
                         Reintentar
                       </button>
-                    </div>
+                    </Respuesta>
                   );
                 case 'plegada':
-                  return (
-                    <div key={i.id} className="cw-f3-msj cw-f3-msj--ancha">
-                      <PasarelaPlegada texto={i.texto} dato={i.dato} />
-                    </div>
-                  );
+                  return <PasarelaPlegada key={i.id} texto={i.texto} dato={i.dato} />;
                 case 'reservado':
                   return (
-                    <div key={i.id} className="cw-f3-msj">
-                      <div className="cl-burbuja cl-burbuja--asistente">
-                        <span className="cl-oculto">Asistente de Clover, inteligencia artificial, dice: </span>
-                        Listo, reservé el {compra?.numeros.join(', ')} a tu nombre. Paga en el formulario de la pasarela de pagos. Yo no veo los datos
-                        de tu tarjeta.
+                    <Respuesta key={i.id}>
+                      <p>
+                        {(compra?.numeros.length ?? 0) > 1 ? `Listo, tus ${compra?.numeros.length} números están reservados` : `Listo, el ${compra?.numeros.join(', ')} está reservado`} a tu nombre. Paga en el formulario de la pasarela de pagos. Yo no veo los datos de
+                        tu tarjeta.
+                      </p>
+                      {compra?.reserva && reservaViva && <TemporizadorReserva segundos={segundos} />}
+                    </Respuesta>
+                  );
+                case 'freno':
+                  return (
+                    <Respuesta key={i.id}>
+                      <p>{pegarPesos(i.texto)}</p>
+                      <div className="cw-ia-botones">
+                        {i.otra && !respondidas.includes(i.id) && (
+                          <button type="button" className="cl-btn cl-btn--compra" onClick={() => i.otra && void reservar(i.id, i.otra.rifaId, i.otra.numeros)}>
+                            {pegarPesos(i.otra.texto)}
+                          </button>
+                        )}
+                        <Link className="cl-btn cl-btn--secundario" href={i.ir.ruta}>
+                          {i.ir.texto}
+                        </Link>
                       </div>
-                      {compra?.reserva && (compra.estado === 'pago' || compra.estado === 'procesando' || compra.estado === 'rechazado') && (
-                        <TemporizadorReserva segundos={segundos} />
-                      )}
-                    </div>
+                    </Respuesta>
                   );
                 case 'pasarela':
                   return (
                     <PasoPasarela
                       key={i.id}
                       compra={compra}
-                      segundos={segundos}
+                      medio={medioUsado}
                       rechazo={rechazo}
                       enLinea={enLinea}
                       pagadoEn={pagadoEn}
-                      alPagar={(m) => void pagar(m)}
+                      alPagar={(m, rechaza) => void pagar(m, rechaza)}
                     />
                   );
                 case 'ia': {
-                  const vencida = i.r.texto === '¿Lo reservo otra vez?' && compra?.estado === 'vencida';
+                  const vencida = i.r.texto === RESERVA_OTRA_VEZ && compra?.estado === 'vencida';
                   return (
                     <RespuestaIa
                       key={i.id}
@@ -422,16 +488,17 @@ export function Asistente() {
                       reserva={compra?.reserva}
                       comprador={comprador}
                       respondida={respondidas.includes(i.id)}
+                      vieja={viejos.has(i.id)}
                       alPreguntar={(t) => void preguntar(t)}
                       alReservar={(rifaId, numeros) => void reservar(i.id, rifaId, numeros)}
                       alCambiarNumero={(rifaId) => router.push(`/rifas/${rifaId}/numeros`)}
                       extra={
                         vencida && compra ? (
-                          <div className="cl-grupo-botones">
+                          <div className="cw-ia-botones">
                             <button type="button" className="cl-btn" onClick={() => void reservar(i.id, compra.rifaId, compra.numeros)}>
                               Volver a reservar
                             </button>
-                            <button type="button" className="cl-btn cl-btn--texto" onClick={() => router.push(`/rifas/${compra.rifaId}/numeros`)}>
+                            <button type="button" className="cl-btn cl-btn--secundario" onClick={() => router.push(`/rifas/${compra.rifaId}/numeros`)}>
                               Elegir otro número
                             </button>
                           </div>
@@ -442,98 +509,105 @@ export function Asistente() {
                 }
               }
             })}
+            {!compraAbierta && enLinea && ultima?.k === 'ia' && !ultima.r.sugerencias?.length && (
+              <div className="cw-ia-chips" role="group" aria-label="Sugerencias">
+                {SUGERENCIAS.map((s) => (
+                  <Chip key={s} alPresionar={() => void preguntar(s)}>
+                    {s.replaceAll('$ ', '$\u00a0')}
+                  </Chip>
+                ))}
+              </div>
+            )}
           </Hilo>
-        )}
-        {!compraAbierta && !inicio && enLinea && (
-          <div className="cw-f3-sugerencias" role="group" aria-label="Sugerencias">
-            {SUGERENCIAS.map((s) => (
-              <button key={s} type="button" className="cl-chip" onClick={() => void preguntar(s)}>
-                {s}
-              </button>
-            ))}
-          </div>
         )}
         <Redactar
           marcador="Pregúntale al asistente"
+          ayuda="Pregunta lo que quieras"
           alEnviar={enviar}
           avisoTelefono={false}
           ocupado={lista.some((i) => i.k === 'pensando')}
           alDetener={detener}
-          textoSinConexion="Sin conexión. Tu pregunta se enviará cuando vuelvas a tener internet."
           bloqueoExterno={tarjetaEnChat ? <AvisoBloqueo texto={AVISO_TARJETA} /> : undefined}
+          pie={LINEA_IA}
         />
-        <p className="cw-f3-linea-ia">El asistente es una inteligencia artificial y puede equivocarse.</p>
       </section>
 
       {enPanel ? (
         <PanelCompra compra={enPanel} segundos={segundos} pagadoEn={pagadoEn} />
       ) : (
-        <PanelContexto titulo="Lo que puede hacer el asistente">
-          {!inicio && (
-            <div className="cw-f3-sugerencia-bloque">
-              {SUGERENCIAS_INICIO.map((s) => (
-                <button key={s} type="button" className="cl-chip" onClick={() => void preguntar(s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="cw-f3-pila">
-            <p className="cl-cuerpo-fuerte">Lo que no hace</p>
-            {NO_HACE.map((t) => (
-              <p key={t} className="cw-f3-fila" style={{ alignItems: 'flex-start', gap: 8 }}>
-                <Icono nombre="candado" />
-                <span className="cl-cuerpo">{t}</span>
-              </p>
-            ))}
+        <PanelContexto titulo="Qué puede hacer">
+          <div className="cw-m-tarjeta cw-ia-puede">
+            <h2>Qué puede hacer</h2>
+            <ListaPuede />
+            <button
+              type="button"
+              className="cl-btn cl-btn--secundario cl-btn--compacto cl-btn--bloque"
+              onClick={() => {
+                cerrarPanel();
+                setComo(true);
+              }}
+            >
+              Lo que hace y lo que no
+            </button>
           </div>
-          <div className="cw-f3-pila">
-            <h3 className="cl-h3">Tus boletos</h3>
-            {misBoletos.estado === 'cargando' && <Esqueleto alto={56} />}
-            {boletos.map((b) => (
-              <BoletoCompacto key={b.boleto.id} b={b} />
-            ))}
-            <Link className="cl-btn cl-btn--texto cw-f3-plano" href="/boletos" style={{ alignSelf: 'flex-start' }}>
-              Ver mis boletos
-            </Link>
-          </div>
+          <p className="cw-m-letra">No ve ni guarda los datos de tu tarjeta. No recomienda números por suerte.</p>
         </PanelContexto>
       )}
 
       <Modal
         abierto={como}
         alCerrar={() => setComo(false)}
-        titulo="Cómo funciona el asistente"
+        titulo="Lo que hace y lo que no"
+        ancho={520}
         pie={
           <button type="button" className="cl-btn" onClick={() => setComo(false)}>
             Entendido
           </button>
         }
       >
-        <p className="cl-cuerpo">{PRESENTACION}</p>
-        <div className="cw-f3-pila">
-          <p className="cl-cuerpo-fuerte">Lo que no hace</p>
+        <h3 className="cw-m-subtitulo">Puede</h3>
+        <ListaPuede />
+        <h3 className="cw-m-subtitulo cw-ia-no">No hace</h3>
+        <ul className="cw-ia-lista">
           {NO_HACE.map((t) => (
-            <p key={t} className="cl-cuerpo">
+            <li key={t}>
+              <span className="cw-ia-caja cw-ia-caja--gris">
+                <Icono nombre="cerrar" tam={20} />
+              </span>
               {t}
-            </p>
+            </li>
           ))}
-        </div>
+        </ul>
+        <p className="cw-m-letra">{LINEA_IA}: antes de comprar, mira los datos en la ficha de la rifa.</p>
       </Modal>
     </>
   );
 }
 
-/** Separador de día antes del primer mensaje de cada día (la presentación va antes, sin separador). */
+function ListaPuede() {
+  return (
+    <ul className="cw-ia-lista">
+      {PUEDE.map(([icono, t]) => (
+        <li key={t}>
+          <span className="cw-ia-caja">
+            <Icono nombre={icono} tam={20} />
+          </span>
+          {t}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Separador de día antes del primer mensaje de cada día. */
 function conDiasItems(lista: Item[], pintar: (i: Item) => ReactNode): ReactNode[] {
   const salida: ReactNode[] = [];
   let ultimo = '';
-  lista.forEach((i, idx) => {
-    if (idx === 0 && i.k === 'ia' && i.r.texto === PRESENTACION) return;
+  lista.forEach((i) => {
     const dia = fecha(i.fecha);
     if (dia !== ultimo) {
       salida.push(
-        <p key={`dia-${i.id}`} className="cw-f3-dia">
+        <p key={`dia-${i.id}`} className="cw-m-dia">
           {textoDia(i.fecha)}
         </p>,
       );
@@ -546,18 +620,29 @@ function conDiasItems(lista: Item[], pintar: (i: Item) => ReactNode): ReactNode[
 
 /* --- Piezas de la respuesta ------------------------------------------------- */
 
+/** Respuesta sin burbuja: el símbolo de Clover a la izquierda y el contenido al lado. */
+function Respuesta({ children }: { children: ReactNode }) {
+  return (
+    <div className="cw-ia-respuesta">
+      <AvatarAsistente tam={32} />
+      <div className="cw-ia-respuesta__cuerpo">
+        <span className="cl-oculto">Asistente de Clover, inteligencia artificial, dice: </span>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function AccionesIa({ id, texto }: { id: string; texto: string }) {
   const reportar = useReportar();
   return (
-    <div className="cw-f3-acciones-ia">
-      <button type="button" className="cl-btn-icono" aria-label="Copiar" data-tip="Copiar" onClick={() => void copiar(textoPlano(texto), 'Copiamos el mensaje.')}>
-        <Icono nombre="copiar" />
+    <div className="cw-ia-acciones">
+      <button type="button" className="cl-btn-icono" aria-label="Copiar" title="Copiar" onClick={() => void copiar(textoPlano(texto), 'Copiamos el mensaje.')}>
+        <Icono nombre="copiar" tam={20} />
       </button>
-      {id !== 'presentacion' && (
-        <button type="button" className="cl-btn-icono" aria-label="Reportar esta respuesta" data-tip="Reportar esta respuesta" onClick={() => reportar('respuesta', id)}>
-          <Icono nombre="reportar" />
-        </button>
-      )}
+      <button type="button" className="cl-btn-icono" aria-label="Reportar esta respuesta" title="Reportar esta respuesta" onClick={() => reportar('respuesta', id)}>
+        <Icono nombre="reportar" tam={20} />
+      </button>
     </div>
   );
 }
@@ -574,6 +659,8 @@ function destino(a: AccionAsistente): string {
       return `/boletos/${a.id ?? ''}`;
     case 'premio':
       return `/boletos/${a.id ?? ''}/premio`;
+    case 'control':
+      return '/perfil/control';
     case 'completar_cuenta':
       return `/ingresar?volver=${encodeURIComponent('/mensajes/asistente')}`;
   }
@@ -588,6 +675,7 @@ function RespuestaIa({
   reserva,
   comprador,
   respondida,
+  vieja,
   alPreguntar,
   alReservar,
   alCambiarNumero,
@@ -601,34 +689,41 @@ function RespuestaIa({
   reserva?: Reserva;
   comprador?: Comprador | null;
   respondida?: boolean;
+  vieja?: boolean;
   alPreguntar?: (t: string) => void;
   alReservar?: (rifaId: string, numeros: string[]) => void;
   alCambiarNumero?: (rifaId: string) => void;
   extra?: ReactNode;
 }) {
-  const ancha = Boolean(r.rifas?.length || r.boletos?.length || r.garantiasDe || r.confirmacion);
+  const g = useFicha(r.garantiasDe);
   const libres = /ya no está disponible/.test(r.texto) ? (r.texto.split('libres:')[1]?.match(/\b\d{4}\b/g) ?? []) : [];
   const principal = r.acciones?.find((a) => a.destino === 'completar_cuenta');
+  const otras = compra ? [] : (r.acciones ?? []).filter((a) => a.destino !== 'completar_cuenta');
+  // Lo que se dice de las garantías sale de los datos de la rifa, no del texto de la respuesta: nunca promete de más.
+  const texto = r.garantiasDe && g.datos ? textoGarantias(g.datos.rifa) : libres.length > 0 ? 'Ese ya se vendió. Estos están libres y son parecidos:' : r.texto;
+  const compactos = compra ? [] : (r.boletos ?? []).map((bid) => boletos.find((x) => x.boleto.id === bid)).filter((b): b is BoletoConRifa => b !== undefined);
+  if (r.garantiasDe && g.estado === 'cargando') {
+    return (
+      <Respuesta>
+        <Esqueleto alto={240} />
+      </Respuesta>
+    );
+  }
   return (
-    <div className={`cw-f3-msj${ancha ? ' cw-f3-msj--ancha' : ''}`}>
-      <div className="cl-burbuja cl-burbuja--asistente">
-        <span className="cl-oculto">Asistente de Clover, inteligencia artificial, dice: </span>
-        {r.texto}
-      </div>
+    <Respuesta>
+      <p>{texto}</p>
       {libres.length > 0 && (
-        <div className="cw-f3-fila" role="group" aria-label="Números libres">
+        <div className="cw-ia-libres" role="group" aria-label="Números libres">
           {libres.map((nmr) => (
-            <button key={nmr} type="button" className="cl-numero cw-f3-celda-libre" onClick={() => alPreguntar?.(`¿Está libre el ${nmr}?`)}>
-              {nmr}
-            </button>
+            <Numero key={nmr} numero={nmr} estado="libre" onClick={() => alPreguntar?.(`¿Está libre el ${nmr}?`)} />
           ))}
         </div>
       )}
-      {r.rifas?.map((rid) => <TarjetaIa key={rid} rifaId={rid} alElegirNumeros={(nombre) => alPreguntar?.(`Quiero reservar un número de ${nombre}`)} />)}
-      {r.rifas && r.rifas.length > 0 && <Responsable className="cw-f3-izq" />}
-      {r.garantiasDe && <GarantiasCompletas rifaId={r.garantiasDe} />}
+      {r.rifas?.map((rid) => <TarjetaIa key={rid} rifaId={rid} alComprar={(nombre) => alPreguntar?.(`Quiero reservar un número de ${nombre}`)} />)}
+      {r.rifas && r.rifas.length > 0 && <Responsable />}
+      {g.datos && <GarantiasIa rifa={g.datos.rifa} />}
       {r.confirmacion && (
-        <ResumenCompra
+        <Propuesta
           rifaId={r.confirmacion.rifaId}
           numeros={r.confirmacion.numeros}
           pregunta={r.confirmacion.pregunta}
@@ -638,134 +733,118 @@ function RespuestaIa({
           alCambiar={() => alCambiarNumero?.(r.confirmacion?.rifaId ?? '')}
         />
       )}
-      {r.boletos && compra
-        ? r.boletos.map((bid) => {
-            const b = boletos.find((x) => x.boleto.id === bid);
-            const nuevo = boletosNuevos.find((x) => x.id === bid);
-            return <BoletoGrande key={bid} b={b} nuevo={nuevo} reserva={reserva} />;
-          })
-        : r.boletos?.map((bid) => {
-            const b = boletos.find((x) => x.boleto.id === bid);
-            return b ? <BoletoCompacto key={bid} b={b} ancho /> : null;
-          })}
-      {r.textoFinal &&
-        (compra ? (
-          <p className="cl-pie cl-texto-2">{r.textoFinal}</p>
-        ) : (
-          <div className="cl-burbuja cl-burbuja--asistente">{r.textoFinal}</div>
+      {compra &&
+        r.boletos?.map((bid) => (
+          <BoletoPagado key={bid} b={boletos.find((x) => x.boleto.id === bid)} nuevo={boletosNuevos.find((x) => x.id === bid)} reserva={reserva} />
         ))}
-      {compra && r.boletos && <Responsable className="cw-f3-izq" />}
+      {compactos.length > 0 && <MisBoletos boletos={compactos} />}
+      {r.textoFinal && <p className={compra ? 'cw-m-letra' : undefined}>{r.textoFinal}</p>}
+      {compra && r.boletos && <Responsable />}
       {principal && (
         <Link className="cl-btn" href={destino(principal)}>
           {principal.texto}
         </Link>
       )}
-      {r.acciones && !compra && r.acciones.some((a) => a.destino !== 'completar_cuenta') && (
-        <div className="cl-grupo-botones" style={{ gap: 16 }}>
-          {r.acciones
-            .filter((a) => a.destino !== 'completar_cuenta')
-            .map((a) => (
-              <Link key={a.texto} className="cl-btn cl-btn--texto cw-f3-plano" href={destino(a)}>
-                {a.texto}
-              </Link>
-            ))}
-        </div>
-      )}
-      {r.sugerencias && r.sugerencias.length > 0 && (
-        <div className="cw-f3-fila cw-f3-sugerencias-ia" role="group" aria-label="Sugerencias">
-          {r.sugerencias.map((s) => (
-            <button key={s} type="button" className="cl-chip" onClick={() => alPreguntar?.(s)}>
-              {s}
-            </button>
+      {otras.length > 0 && (
+        <div className="cw-ia-botones">
+          {otras.map((a, i) => (
+            <Link key={`${a.destino}-${a.id ?? ''}`} className={`cl-btn${i > 0 || r.porLugar ? ' cl-btn--secundario' : ''}`} href={destino(a)}>
+              {a.texto}
+            </Link>
           ))}
         </div>
       )}
+      {r.ayudaJuego && <AyudaDelAsistente linea={r.ayudaJuego.linea} {...(vieja ? { vieja } : {})} />}
+      {r.porLugar && <BotonesPorLugar {...(r.porLugar.ciudad ? { ciudad: r.porLugar.ciudad } : {})} />}
       {extra}
-      <AccionesIa id={id} texto={r.texto} />
-    </div>
+      <AccionesIa id={id} texto={texto} />
+      {r.sugerencias && r.sugerencias.length > 0 && (
+        <div className="cw-ia-chips" role="group" aria-label="Sugerencias">
+          {r.sugerencias.map((s) => (
+            <Chip key={s} alPresionar={() => alPreguntar?.(s)}>
+              {s.replaceAll('$ ', '$\u00a0')}
+            </Chip>
+          ))}
+        </div>
+      )}
+    </Respuesta>
   );
 }
 
-function useFicha(rifaId: string) {
-  return useConsulta<{ rifa: Rifa; rifador: Rifador }>((r) => r.rifa(rifaId), [rifaId]);
+function useFicha(rifaId: string | undefined) {
+  return useConsulta<{ rifa: Rifa; rifador: Rifador } | null>(async (r) => (rifaId ? r.rifa(rifaId) : null), [rifaId]);
 }
 
-function TarjetaIa({ rifaId, alElegirNumeros }: { rifaId: string; alElegirNumeros: (nombre: string) => void }) {
+function TarjetaIa({ rifaId, alComprar }: { rifaId: string; alComprar: (nombre: string) => void }) {
   const f = useFicha(rifaId);
   // Si la rifa no se puede leer, el mensaje sigue sin la tarjeta (no se queda cargando).
   if (f.estado === 'error') return null;
-  if (!f.datos) return <Esqueleto alto={220} ancho={480} />;
-  const { rifa, rifador } = f.datos;
+  if (!f.datos) return <Esqueleto alto={300} />;
+  const { rifa } = f.datos;
   return (
-    <div className="cw-f3-chat-rifa">
-      <div className="cw-f3-chat-rifa__arriba">
-        <Foto />
-        <div className="cw-f3-pila" style={{ gap: 4 }}>
-          <p className="cl-cuerpo-fuerte">{rifa.nombre}</p>
-          <p className="cl-cuerpo">
-            Premio de <span className="cw-f3-mono">{pesos(rifa.valorPremio)}</span>
-          </p>
-          <p className="cl-pie cw-f3-fila" style={{ gap: 4 }}>
-            {rifador.nombre}
-            {rifador.verificado && <Insignia />}
-          </p>
-          <div className="cw-f3-lineas">
-            <span>
-              {pesos(rifa.precioBoleto)} por boleto · {miles(rifa.cantidadBoletos)} boletos
-            </span>
-            <span>Sorteo {fechaHora(rifa.fechaSorteo)}</span>
-            <span>{nombreLoteria(rifa.loteria)}</span>
-          </div>
-        </div>
+    <div className="cw-ia-tarjeta cw-ia-rifa">
+      <div className="cw-ia-rifa__foto">
+        <FotoRifa rifa={rifa} />
       </div>
-      <Progreso vendidos={rifa.vendidos} total={rifa.cantidadBoletos} />
-      <div className="cw-f3-chat-rifa__abajo">
-        <Sello garantias={rifa.garantias} />
-        <span className="cw-f3-res">{rifa.garantias.autorizacion}</span>
-        <div className="cw-f3-chat-rifa__botones">
-          <Link className="cl-btn cl-btn--secundario" href={`/rifas/${rifa.id}`}>
-            Ver la rifa
-          </Link>
-          {rifa.estado === 'en_venta' && (
-            <button type="button" className="cl-btn cl-btn--texto" onClick={() => alElegirNumeros(rifa.nombre)}>
-              Elegir números
-            </button>
-          )}
-        </div>
+      <b>{rifa.nombre}</b>
+      <small>{sorteaEl(rifa)}</small>
+      <p className="cw-ia-rifa__precio">
+        <strong>{pesos(rifa.precioBoleto, rifa.moneda)}</strong>
+        <Sello rifa={rifa} />
+      </p>
+      <div className="cw-ia-pares">
+        <Link className="cl-btn cl-btn--secundario" href={`/rifas/${rifa.id}`}>
+          Ver la rifa
+        </Link>
+        {rifa.estado === 'en_venta' && (
+          <button type="button" className="cl-btn" onClick={() => alComprar(rifa.nombre)}>
+            Comprar
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
-function GarantiasCompletas({ rifaId }: { rifaId: string }) {
-  const f = useFicha(rifaId);
-  if (!f.datos) return <Esqueleto alto={240} ancho={480} />;
-  const g = f.datos.rifa.garantias;
-  const filas: { icono: string; texto: string; ok: boolean }[] = [
-    { icono: 'verificado', texto: 'Rifador verificado', ok: g.rifadorVerificado },
+const textoGarantias = (rifa: Rifa) =>
+  nivelDe(rifa) === 'cinco'
+    ? 'Esta rifa tiene las cinco garantías. Cada una tiene su comprobante en la ficha.'
+    : 'Clover revisó a quien rifa y el premio. Todavía no tiene autorización de operador.';
+
+function GarantiasIa({ rifa }: { rifa: Rifa }) {
+  const g = rifa.garantias;
+  const cinco = nivelDe(rifa) === 'cinco';
+  const filas: { icono: NombreIcono; texto: string; ok: boolean; apoyo?: string }[] = [
+    { icono: 'autorizacion', texto: 'Rifador verificado', ok: g.rifadorVerificado },
     { icono: 'premio', texto: 'Premio verificado', ok: g.premioVerificado },
-    { icono: 'autorizacion', texto: `Autorizada · ${g.autorizacion}`, ok: Boolean(g.autorizacion) },
-    { icono: 'poliza', texto: 'Póliza vigente', ok: g.polizaVigente },
-    { icono: 'derechos-pagados', texto: 'Derechos pagados', ok: g.derechosPagados },
+    ...(cinco
+      ? [
+          { icono: 'verificado' as const, texto: 'Autorización', ok: true, apoyo: g.autorizacion },
+          { icono: 'poliza' as const, texto: g.respaldo ? 'Entrega respaldada' : 'Póliza vigente', ok: g.polizaVigente },
+          { icono: 'derechos-pagados' as const, texto: 'Derechos pagados', ok: g.derechosPagados },
+        ]
+      : [{ icono: 'reloj' as const, texto: 'Autorización', ok: false, apoyo: 'Todavía no la tiene' }]),
   ];
   return (
-    <div className="cl-garantias cw-f3-garantias">
-      {filas.map((f2) => (
-        <div key={f2.texto} className={`cl-garantias__item${f2.ok ? '' : ' is-pendiente'}`}>
-          <span className="cl-icono-caja">
-            {f2.icono === 'verificado' ? <InsigniaVerificado tamano={24} decorativo /> : <Icono nombre={f2.icono} />}
+    <ul className="cw-ia-tarjeta cw-ia-filas">
+      {filas.map((f) => (
+        <li key={f.texto}>
+          <span className={`cw-ia-caja${f.ok ? '' : ' cw-ia-caja--gris'}`}>
+            <Icono nombre={f.icono} tam={20} />
           </span>
-          <p className="cl-garantias__titulo">{f2.texto}</p>
-          <span className="cl-garantias__estado">
-            <Icono nombre={f2.ok ? 'check-circulo' : 'reloj'} tam={20} etiqueta={f2.ok ? 'Al día' : 'Pendiente'} />
+          <span className="cw-m-fila__texto">
+            <b>{f.texto}</b>
+            {f.apoyo && <small>{f.apoyo}</small>}
           </span>
-        </div>
+          {f.ok ? <Icono nombre="check" tam={20} etiqueta="Al día" /> : !f.apoyo && <small>Pendiente</small>}
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
-function ResumenCompra({
+/** La compra propuesta: nada se reserva sin tocar «Sí, reservar». */
+function Propuesta({
   rifaId,
   numeros,
   pregunta,
@@ -784,67 +863,58 @@ function ResumenCompra({
 }) {
   const f = useFicha(rifaId);
   const [ocupado, setOcupado] = useState(false);
-  if (!f.datos) return <Esqueleto alto={320} ancho={480} />;
+  if (!f.datos) return <Esqueleto alto={280} />;
   const { rifa, rifador } = f.datos;
-  const [antes, despues] = pregunta.split('10:00');
+  if (numeros.length > 1)
+    return (
+      <>
+        <PropuestaVarios
+          rifa={rifa}
+          numeros={numeros}
+          respondida={respondida ?? false}
+          ocupado={ocupado}
+          alReservar={() => {
+            setOcupado(true);
+            alReservar();
+          }}
+          alCambiar={alCambiar}
+        />
+        <Responsable />
+      </>
+    );
   return (
-    <div className="cw-f3-resumen">
-      <div className="cw-f3-pila" style={{ gap: 0 }}>
-        <p className="cl-cuerpo-fuerte">{rifa.nombre}</p>
-        <p className="cl-cuerpo cl-texto-2">{rifador.nombre}</p>
-      </div>
-      <dl className="cw-f3-filas">
-        <div>
-          <dt>Número</dt>
-          <dd>
-            {numeros.map((nmr) => (
-              <span key={nmr} className="cl-numero is-seleccionado cw-f3-celda">
-                <Icono nombre="check" tam={16} />
-                {nmr}
-              </span>
-            ))}
-          </dd>
+    <>
+      <div className="cw-ia-propuesta">
+        <p className="cw-ia-propuesta__rifa">
+          {rifa.nombre}
+          <span className="cl-oculto"> · {rifador.nombre}</span>
+        </p>
+        <div className="cw-ia-propuesta__numero">
+          <strong className={numeros.length > 1 ? 'is-varios' : undefined}>
+            <span className="cl-oculto">{numeros.length === 1 ? 'Boleto ' : 'Boletos '}</span>
+            {numeros.join(' · ')}
+          </strong>
+          <span>
+            Total
+            <b>{pesos(rifa.precioBoleto * numeros.length, rifa.moneda)}</b>
+          </span>
         </div>
-        <div>
-          <dt>Precio del boleto</dt>
-          <dd>{pesos(rifa.precioBoleto)}</dd>
-        </div>
-        <div>
-          <dt>Cantidad</dt>
-          <dd>
-            {numeros.length} {numeros.length === 1 ? 'boleto' : 'boletos'}
-          </dd>
-        </div>
-        <div>
-          <dt>Sorteo</dt>
-          <dd>
-            {fechaHora(rifa.fechaSorteo)} · {nombreLoteria(rifa.loteria)}
-          </dd>
-        </div>
-        {comprador && (
-          <div>
-            <dt>A nombre de</dt>
-            <dd>
-              {comprador.nombre} {comprador.apellido} · C.C. terminada en {comprador.documentoTerminaEn}
-            </dd>
-          </div>
-        )}
-        <div className="cw-f3-filas__total">
-          <dt>Total</dt>
-          <dd>{pesos(rifa.precioBoleto * numeros.length)}</dd>
-        </div>
-      </dl>
-      {!respondida && (
-        <>
-          <p className="cl-cuerpo">
-            {antes}
-            {despues !== undefined && <span className="cw-f3-mono">10:00</span>}
-            {despues}
-          </p>
-          <div className="cl-grupo-botones">
+        <p>
+          {fechaHora(rifa.fechaSorteo)} · {nombreLoteria(rifa.loteria)}
+          {comprador && (
+            <>
+              <br />A nombre de {comprador.nombre} {comprador.apellido}
+              {comprador.documentoTerminaEn && `, C.C. *${comprador.documentoTerminaEn}`}
+            </>
+          )}
+        </p>
+        <Sello rifa={rifa} />
+        {!respondida && (
+          <>
+            <p>{pregunta}</p>
             <button
               type="button"
-              className="cl-btn"
+              className="cl-btn cl-btn--compra cl-btn--bloque"
               disabled={ocupado}
               onClick={() => {
                 setOcupado(true);
@@ -853,22 +923,23 @@ function ResumenCompra({
             >
               {ocupado ? 'Reservando…' : 'Sí, reservar'}
             </button>
-            <button type="button" className="cl-btn cl-btn--secundario" onClick={alCambiar}>
-              Cambiar número
-            </button>
-          </div>
-        </>
+          </>
+        )}
+      </div>
+      {!respondida && (
+        <button type="button" className="cl-enlace cw-ia-cambiar" onClick={alCambiar}>
+          Cambiar número
+        </button>
       )}
       <Responsable />
-    </div>
+    </>
   );
 }
 
 function TemporizadorReserva({ segundos }: { segundos: number }) {
   const alerta = reservaPorVencer(segundos);
   return (
-    <span className={`cw-f3-temporizador${alerta ? ' is-por-vencer' : ''}`} role="timer" aria-live={alerta ? 'assertive' : 'off'}>
-      <Icono nombre={alerta ? 'alerta' : 'reloj'} tam={20} />
+    <span className={`cw-ia-reloj${alerta ? ' is-por-vencer' : ''}`} role="timer" aria-live={alerta ? 'assertive' : 'off'}>
       Tu reserva vence en <b>{temporizador(segundos)}</b>
     </span>
   );
@@ -876,117 +947,128 @@ function TemporizadorReserva({ segundos }: { segundos: number }) {
 
 function PasoPasarela({
   compra,
-  segundos,
+  medio,
   rechazo,
   enLinea,
   pagadoEn,
   alPagar,
 }: {
   compra: Compra | null;
-  segundos: number;
+  medio: MedioPago;
   rechazo: boolean;
   enLinea: boolean;
   pagadoEn: string | null;
-  alPagar: (m: MedioPago) => void;
+  alPagar: (m: MedioPago, rechaza: boolean) => void;
 }) {
-  const f = useFicha(compra?.rifaId ?? '');
+  const f = useFicha(compra?.rifaId);
   if (!compra?.reserva || !f.datos) return null;
   const { reserva } = compra;
   const numero = reserva.numeros.join(', ');
   if (compra.estado === 'aprobado' && pagadoEn) {
-    const ref = reserva.id.replace(/\D/g, '').padStart(6, '0');
-    return (
-      <div className="cw-f3-msj cw-f3-msj--ancha">
-        <PasarelaPlegada texto="Pago aprobado" dato={`${pesos(reserva.total)} · ${fechaHora(pagadoEn)} · Ref. ${ref}`} />
-      </div>
-    );
+    return <PasarelaPlegada texto="Pago aprobado" dato={`${pesos(reserva.total, reserva.moneda)} · ${fechaHora(pagadoEn)}${compra.referencia ? ` · Ref. ${compra.referencia}` : ''}`} />;
   }
   if (compra.estado === 'vencida') {
     return (
-      <div className="cw-f3-msj cw-f3-msj--ancha">
-        <PasarelaPlegada texto={`Tu reserva venció y el ${numero} quedó libre. No se cobró nada.`} />
-      </div>
+      <Respuesta>
+        <p role="status">{compra.porRechazo ? 'El pago no pasó' : 'Se acabó el tiempo'} y {reserva.numeros.length > 1 ? 'tus números quedaron libres' : `el ${numero} quedó libre`}. No se cobró nada.</p>
+      </Respuesta>
     );
   }
+  const procesando = compra.estado === 'procesando';
+  const enCelular = medio === 'nequi' || medio === 'daviplata';
   return (
-    <div className="cw-f3-msj cw-f3-msj--ancha">
-      <Pasarela
-        rifa={f.datos.rifa}
-        numero={numero}
-        total={reserva.total}
-        procesando={compra.estado === 'procesando'}
-        sinConexion={!enLinea}
-        alConfirmar={alPagar}
-        rechazo={
-          rechazo ? (
-            <div className="cw-f3-pila" style={{ gap: 8 }}>
-              <div className="cl-aviso cl-aviso--alerta" role="alert">
-                <Icono nombre="alerta" />
-                <p className="cl-cuerpo">La pasarela rechazó el pago. No se cobró nada. Tu reserva sigue activa.</p>
-              </div>
-              <TemporizadorReserva segundos={segundos} />
-            </div>
-          ) : undefined
-        }
-      />
-      {compra.estado !== 'procesando' && <Responsable className="cw-f3-izq" />}
-    </div>
+    <Respuesta>
+      {procesando && (
+        <>
+          <p>{enCelular ? `Estamos esperando la confirmación de ${MEDIOS_PAGO[medio]}.` : 'Estamos confirmando tu pago.'}</p>
+          <div className="cw-ia-aprueba" role="status">
+            <b>{enCelular ? `Aprueba el pago en ${MEDIOS_PAGO[medio]}` : 'Procesando pago…'}</b>
+            {pesos(reserva.total, reserva.moneda)} · No cierres esta pantalla
+          </div>
+          {!enLinea && (
+            <p className="cw-m-letra">
+              Sin conexión. Si ya elegiste «Confirmar y pagar», no lo elijas otra vez: te confirmamos el resultado apenas vuelva la conexión.
+            </p>
+          )}
+        </>
+      )}
+      {/* El formulario sigue montado mientras el pago se confirma: si lo rechazan, conserva el medio elegido. */}
+      <div className="cw-ia-pago" hidden={procesando}>
+        <Pasarela
+          rifa={f.datos.rifa}
+          numero={numero}
+          total={reserva.total}
+          {...(reserva.moneda ? { moneda: reserva.moneda } : {})}
+          procesando={procesando}
+          sinConexion={!enLinea}
+          alConfirmar={alPagar}
+          rechazo={rechazo ? <p role="alert">No pudimos confirmar el pago. Revisa tu conexión e inténtalo otra vez: {reserva.numeros.length > 1 ? 'tus números siguen reservados' : `el ${numero} sigue reservado`}.</p> : undefined}
+        />
+        <Responsable />
+      </div>
+    </Respuesta>
   );
 }
 
-const ESTADO_BOLETO: Record<Boleto['estado'], { texto: string; clase: string }> = {
-  en_venta: { texto: 'En venta', clase: 'cl-etiqueta--activa' },
-  sorteo_pendiente: { texto: 'Sorteo pendiente', clase: 'cl-etiqueta--pendiente' },
-  ganador: { texto: 'Ganador', clase: 'cl-etiqueta--ganador' },
-  no_ganador: { texto: 'No ganador', clase: 'cl-etiqueta--neutra' },
+const ESTADO_BOLETO: Record<Boleto['estado'], string> = {
+  en_venta: '',
+  sorteo_pendiente: 'por confirmar',
+  ganador: 'ganó',
+  no_ganador: 'no ganó',
 };
 
-function BoletoCompacto({ b, ancho }: { b: BoletoConRifa; ancho?: boolean }) {
-  const e = ESTADO_BOLETO[b.boleto.estado];
+function MisBoletos({ boletos }: { boletos: BoletoConRifa[] }) {
   return (
-    <Link className="cw-f3-boleto" href={`/boletos/${b.boleto.id}`} style={ancho ? { width: 480, maxWidth: '100%' } : undefined}>
-      <span className="cw-f3-boleto__numero">{b.boleto.numero}</span>
-      <span className="cw-f3-pila" style={{ gap: 0 }}>
-        <span className="cl-cuerpo-fuerte cw-f3-corta">{b.rifa.nombre}</span>
-        <span className="cl-pie cl-mono cl-texto-2">Sorteo {fecha(b.rifa.fechaSorteo)}</span>
-      </span>
-      <span className={`cl-etiqueta ${e.clase}`}>{e.texto}</span>
-    </Link>
+    <ul className="cw-ia-tarjeta cw-ia-filas">
+      {boletos.map(({ boleto, rifa }) => (
+        <li key={boleto.id}>
+          <Link href={`/boletos/${boleto.id}`}>
+            <span className="cw-m-fila__texto">
+              <b>{boleto.numero}</b>
+              <small>
+                {rifa.nombre} · {ESTADO_BOLETO[boleto.estado] || fecha(rifa.fechaSorteo)}
+              </small>
+            </span>
+            {boleto.estado === 'ganador' ? <span className="cl-etiqueta cl-etiqueta--ganador">Ganador</span> : <Icono nombre="adelante" tam={20} />}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function BoletoGrande({ b, nuevo, reserva }: { b?: BoletoConRifa; nuevo?: Boleto; reserva?: Reserva }) {
+const ESTADO_PIEZA = { en_venta: 'vigente', sorteo_pendiente: 'por-confirmar', ganador: 'ganador', no_ganador: 'no-ganador' } as const;
+
+/** El boleto recién pagado, con la misma pieza de Boletos. */
+function BoletoPagado({ b, nuevo, reserva }: { b?: BoletoConRifa; nuevo?: Boleto; reserva?: Reserva }) {
   const boleto = nuevo ?? b?.boleto;
-  const f = useFicha(boleto?.rifaId ?? b?.rifa.id ?? '');
-  if (!boleto || !f.datos) return <Esqueleto alto={160} ancho={480} />;
-  const { rifa } = f.datos;
-  const e = ESTADO_BOLETO[boleto.estado];
-  const verMiBoleto = nuevo && reserva ? `/compra/${reserva.id}/boleto` : `/boletos/${boleto.id}`;
+  const f = useFicha(boleto?.rifaId ?? b?.rifa.id);
+  if (!boleto || !f.datos) return <Esqueleto alto={400} />;
+  const { rifa, rifador } = f.datos;
+  const codigo = boleto.codigoCorto ?? boleto.codigo;
   return (
     <>
-      <div className="cw-f3-boleto-grande">
-        <div className="cw-f3-pila">
-          <span className="cl-h2 cl-mono">{boleto.numero}</span>
-          <p className="cl-cuerpo-fuerte">{rifa.nombre}</p>
-          <p className="cl-dato">
-            Sorteo {fechaHora(rifa.fechaSorteo)} · {nombreLoteria(rifa.loteria)}
-          </p>
-          <p className="cl-cuerpo">{boleto.titular}</p>
-          <div className="cw-f3-fila">
-            <span className={`cl-etiqueta ${e.clase}`}>{e.texto}</span>
-            <span className="cw-f3-res">{boleto.codigoCorto ?? boleto.codigo}</span>
-          </div>
-        </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/qr-marcador.svg" alt="Código QR del boleto" />
-      </div>
-      <div className="cl-grupo-botones">
-        <Link className="cl-btn" href={verMiBoleto}>
-          Ver mi boleto
-        </Link>
-        <button type="button" className="cl-btn cl-btn--texto" onClick={() => void compartir(`/boletos/${boleto.id}`, `Boleto ${boleto.numero}`)}>
+      <BoletoPieza
+        numero={boleto.numero}
+        rifa={rifa.nombre}
+        rifador={rifador.nombre}
+        sorteo={fecha(rifa.fechaSorteo)}
+        valor={pesos(boleto.valor, boleto.moneda)}
+        titular={boleto.titular}
+        loteria={rifa.loteria}
+        nivel={nivelDe(rifa)}
+        estado={ESTADO_PIEZA[boleto.estado]}
+        codigo={codigo}
+        alCopiar={() => void copiar(codigo, 'Copiamos el código.')}
+      />
+      <div className="cw-ia-pares">
+        <button type="button" className="cl-btn cl-btn--secundario" onClick={() => void compartir(`/boletos/${boleto.id}`, `Boleto ${boleto.numero}`)}>
+          <Icono nombre="compartir" tam={20} />
           Compartir
         </button>
+        <Link className="cl-btn" href={nuevo && reserva ? `/compra/${reserva.id}/boleto` : `/boletos/${boleto.id}`}>
+          Ver mi boleto
+        </Link>
       </div>
     </>
   );
@@ -994,64 +1076,48 @@ function BoletoGrande({ b, nuevo, reserva }: { b?: BoletoConRifa; nuevo?: Boleto
 
 function PanelCompra({ compra, segundos, pagadoEn }: { compra: Compra; segundos: number; pagadoEn: string | null }) {
   const f = useFicha(compra.rifaId);
-  const rifa = f.datos?.rifa;
-  const rifador = f.datos?.rifador;
-  const total = useMemo(() => (rifa ? rifa.precioBoleto * compra.numeros.length : 0), [rifa, compra.numeros.length]);
+  if (!f.datos) {
+    return (
+      <PanelContexto titulo="Tu compra">
+        <Esqueleto alto={320} />
+      </PanelContexto>
+    );
+  }
+  const { rifa, rifador } = f.datos;
   return (
     <PanelContexto titulo="Tu compra">
-      {!rifa || !rifador ? (
-        <Esqueleto alto={200} />
-      ) : (
-        <>
-          <div className="cw-f3-fila" style={{ alignItems: 'flex-start' }}>
-            <Foto className="cw-f3-foto-72" />
-            <div className="cw-f3-pila" style={{ gap: 2 }}>
-              <p className="cl-cuerpo-fuerte">{rifa.nombre}</p>
-              <p className="cl-pie cw-f3-fila" style={{ gap: 4 }}>
-                {rifador.nombre}
-                {rifador.verificado && <Insignia />}
-              </p>
-            </div>
+      <div className="cw-m-tarjeta">
+        <div className="cw-m-tarjeta__foto">
+          <FotoRifa rifa={rifa} />
+        </div>
+        <b>{rifa.nombre}</b>
+        <small>{rifador.nombre}</small>
+        <dl className="cw-ia-datos">
+          <div>
+            <dt>{compra.numeros.length === 1 ? 'Boleto' : 'Boletos'}</dt>
+            <dd>{compra.numeros.join(', ')}</dd>
           </div>
-          <dl className="cw-f3-filas">
-            <div>
-              <dt>Número</dt>
-              <dd>{compra.numeros.join(', ')}</dd>
-            </div>
-            <div>
-              <dt>Total</dt>
-              <dd>{pesos(total)}</dd>
-            </div>
-            <div style={{ alignItems: 'flex-start' }}>
-              <dt>Sorteo</dt>
-              <dd>
-                {fechaHora(rifa.fechaSorteo)}
-                <br />
-                {nombreLoteria(rifa.loteria)}
-              </dd>
-            </div>
-          </dl>
-          {compra.estado === 'aprobado' && pagadoEn ? (
-            <p className="cw-f3-temporizador">
-              <Icono nombre="check-circulo" tam={20} />
-              Pago aprobado
-            </p>
-          ) : compra.reserva && compra.estado !== 'vencida' ? (
-            <TemporizadorReserva segundos={segundos} />
-          ) : (
-            <p className="cw-f3-temporizador">
-              <Icono nombre="reloj" tam={20} />
-              Sin reservar todavía
-            </p>
-          )}
-          <SelloRes rifa={rifa} />
-          <p className="cw-f3-nota">
-            <Icono nombre="candado" />
-            El Asistente de Clover no ve ni guarda los datos de tu tarjeta.
+          <div>
+            <dt>Total</dt>
+            <dd>{pesos(rifa.precioBoleto * compra.numeros.length, rifa.moneda)}</dd>
+          </div>
+          <div>
+            <dt>Sorteo</dt>
+            <dd>{fecha(rifa.fechaSorteo)}</dd>
+          </div>
+        </dl>
+        {compra.estado === 'aprobado' && pagadoEn ? (
+          <p className="cw-ia-reloj">
+            Pago aprobado
+            <Icono nombre="check" tam={20} />
           </p>
-          <Responsable />
-        </>
-      )}
+        ) : (
+          compra.reserva && compra.estado !== 'vencida' && <TemporizadorReserva segundos={segundos} />
+        )}
+        <Sello rifa={rifa} />
+        {nivelDe(rifa) !== 'cinco' && <small>{FRASE_SIN_AUTORIZACION}</small>}
+      </div>
+      <p className="cw-m-letra">El asistente no ve ni guarda los datos de tu tarjeta.</p>
     </PanelContexto>
   );
 }

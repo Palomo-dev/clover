@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * C5 · Registro o ingreso (diseno/cweb/f1/C5-1440.html, C5-1440-codigo.html, C5-390.html).
+ * C5 · Registro o ingreso (tableros Ingreso, Codigo, CodigoError y Datos).
  * Con sesión salta a C6. Para revisar un paso: `?paso=codigo` o `?paso=datos`.
  * Cuenta nueva: después del código sigue «Completa tu registro» (`/compra/[reserva]/registro`), que pide
  * nombre y documento una sola vez; C5 ya no los pide.
@@ -9,16 +9,14 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorDatos } from '@clover/datos-compradores';
-import { Icono } from '@/locales';
+import { EstadoCentrado } from '@/locales/kit';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Aviso } from '@/locales/f1/comun';
-import { CabezaResumen, FilasResumen, MarcoCompraF1, ResponsableBloque, TemporizadorCorto, useSegundos } from '@/locales/f1/compra';
-import { FormularioIngreso, datosCompletos, type DatosFormulario, type PasoIngreso } from '@/locales/f1/ingreso';
+import { MarcoCompraF1, ResumenCargando, ResumenCompra, useSegundos } from '@/locales/f1/compra';
+import { FormularioIngreso, type PasoIngreso } from '@/locales/f1/ingreso';
 import { memoria } from '@/locales/f1/memoria';
 import { useCompra } from '@/locales/f1/usarCompra';
 import { ubicacionParaCompra } from '@/locales/registro/ubicacion';
-
-const ID_FORM = 'c5-datos';
 
 export default function PaginaIngresoCompra() {
   const router = useRouter();
@@ -28,7 +26,6 @@ export default function PaginaIngresoCompra() {
   const compra = useCompra();
   const pedido = params.get('paso') as PasoIngreso | null;
   const [paso, setPaso] = useState<PasoIngreso>(pedido ?? 'contacto');
-  const [datos, setDatos] = useState<DatosFormulario | null>(null);
   const [errorReserva, setErrorReserva] = useState(false);
 
   const reserva = compra.estado === 'listo' ? compra.reserva : null;
@@ -70,6 +67,10 @@ export default function PaginaIngresoCompra() {
       }
     } catch (e) {
       if (e instanceof ErrorDatos && e.codigo === 'reserva_vencida') return irAVencida();
+      // La pantalla de números explica la compra mínima y el lugar de venta.
+      if (e instanceof ErrorDatos && (e.codigo === 'compra_minima' || e.codigo === 'fuera_de_lugar') && compra.estado === 'listo') {
+        return router.replace(`/rifas/${compra.rifa.id}/numeros?numeros=${compra.numeros.join(',')}`);
+      }
       setErrorReserva(true);
       return;
     }
@@ -91,82 +92,41 @@ export default function PaginaIngresoCompra() {
     else router.back();
   };
 
-  const completo = datos ? datosCompletos(datos) : false;
-  const ponerDatos = useCallback((d: DatosFormulario) => setDatos(d), []);
-
   return (
     <MarcoCompraF1 paso={2} reserva={reserva ?? undefined} seg={seg} celular={{ titulo: 'Tu cuenta', atras: volver }}>
-      <div className="cw-pagina cw-f1-c5">
-        <div className="cw-contenedor cw-reticula">
-          <section className="cw-c8 cw-f1-col">
-            {compra.estado === 'listo' && typeof seg === 'number' && (
-              <div className="cw-f1-solo-movil cw-f1-temporizador-movil">
-                <TemporizadorCorto seg={seg} numeros={compra.numeros} />
-              </div>
-            )}
+      <div className="cw-pagina">
+        <div className="cw-contenedor cw-com">
+          <section>
             {compra.estado === 'error' && compra.codigo !== 'reserva_vencida' ? (
-              <div className="cw-f1-estado-zona" role="alert">
-                <span className="cl-icono-caja">
-                  <Icono nombre="alerta" />
-                </span>
-                <h1 className="cl-h3">No encontramos tu reserva</h1>
-                <p className="cl-cuerpo cl-texto-2">Revisa tu conexión e inténtalo de nuevo.</p>
-                <button type="button" className="cl-btn cl-btn--secundario" onClick={compra.recargar}>
-                  Reintentar
-                </button>
-              </div>
+              <EstadoCentrado
+                tono="error"
+                titulo="No encontramos tu reserva"
+                texto="Revisa tu conexión e inténtalo de nuevo."
+                acciones={
+                  <button type="button" className="cl-btn" onClick={compra.recargar}>
+                    Reintentar
+                  </button>
+                }
+              />
             ) : (
               <FormularioIngreso
                 key={pedido ?? 'normal'}
                 pasoInicial={pedido ?? 'contacto'}
                 enCompra
-                idFormDatos={ID_FORM}
                 textoFinal="Continuar al pago"
                 paso={paso}
                 alCambiarPaso={setPaso}
-                alCambiarDatos={ponerDatos}
                 alTerminar={(e) => void alTerminar(e)}
                 alCuentaNueva={alCuentaNueva}
               />
             )}
-            {errorReserva && (
-              <Aviso tipo="error" className="cw-f1-m16">
-                No pudimos reservar tus números. Vuelve a elegirlos.
-              </Aviso>
-            )}
+            {errorReserva && <Aviso tipo="error">No pudimos reservar tus números. Vuelve a elegirlos.</Aviso>}
           </section>
-
-          <aside className="cw-c4 cw-fija cw-f1-resumen cw-f1-c5-resumen" aria-label="Resumen de compra">
-            {compra.estado === 'listo' ? (
-              <>
-                {typeof seg === 'number' && <TemporizadorCorto seg={seg} numeros={compra.numeros} />}
-                <div className="cw-f1-m16">
-                  <CabezaResumen rifa={compra.rifa} rifador={compra.rifador} />
-                </div>
-                <FilasResumen rifa={compra.rifa} numeros={compra.numeros} className="cw-f1-m16" />
-                {paso === 'datos' && completo ? null : (
-                  <p className="cl-pie cl-texto-2 cw-f1-m16" id="c5-ayuda">
-                    Completa tus datos para continuar.
-                  </p>
-                )}
-                <button
-                  className={`cl-btn cl-btn--bloque ${paso === 'datos' && completo ? 'cw-f1-m16' : 'cw-f1-m8'}`}
-                  type="submit"
-                  form={ID_FORM}
-                  disabled={paso !== 'datos' || !completo}
-                  aria-describedby={paso === 'datos' && completo ? undefined : 'c5-ayuda'}
-                >
-                  Continuar al pago
-                </button>
-                <ResponsableBloque />
-              </>
-            ) : (
-              <div aria-busy="true" className="cw-f1-col" style={{ gap: 12 }}>
-                <span className="cl-esqueleto" style={{ height: 40 }} />
-                <span className="cl-esqueleto" style={{ height: 200 }} />
-              </div>
-            )}
-          </aside>
+          {compra.estado !== 'error' && (
+            <aside className="cw-com__lado" aria-label="Resumen de compra">
+              {compra.estado === 'listo' ? <ResumenCompra rifa={compra.rifa} rifador={compra.rifador} numeros={compra.numeros} /> : <ResumenCargando />}
+            </aside>
+          )}
         </div>
       </div>
     </MarcoCompraF1>

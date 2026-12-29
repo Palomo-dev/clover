@@ -1,4 +1,4 @@
-"""Sellador simulado (ensayo): determinista, sin red. Todo lo que devuelve dice «ENSAYO».
+"""Sellador simulado (ensayo): determinista, sin red. Todo lo que devuelve dice «simulado».
 
 - `enviar(raiz)`: devuelve un identificador derivado de la raíz. Si se programaron fallas (`fallar(n)`, solo
   desde el endpoint de ensayo o las pruebas), las próximas n llamadas fallan con tiempo de espera.
@@ -31,8 +31,8 @@ class Completado:
 
 class SelladorSimulado:
     nombre = "simulado"
-    cadena = "ensayo"
-    cadena_texto = "Registro de ensayo (simulado)"
+    cadena = "simulado"
+    cadena_texto = "Registro simulado"
     es_real = False
 
     def __init__(self) -> None:
@@ -51,10 +51,10 @@ class SelladorSimulado:
             raise ValueError("Solo se sella una raíz SHA-256 de 32 bytes")
         if self._fallas > 0:
             self._fallas -= 1
-            raise ErrorAdaptador("Sin respuesta del registro público de ensayo (tiempo de espera, 30 s)")
+            raise ErrorAdaptador("Sin respuesta del registro público simulado (tiempo de espera, 30 s)")
         self.raices_enviadas.append(raiz)
         tx = hashlib.sha256(b"ENSAYO-ANCLA|" + raiz).hexdigest()
-        return Envio(id_anchor=f"ensayo-{tx[:40]}", calendarios=[{"url": "ensayo", "respondio": True}])
+        return Envio(id_anchor=f"simulado-{tx[:40]}", calendarios=[{"url": "simulado", "respondio": True}])
 
     def completar(
         self, id_anchor: str, ots: bytes | None, enviado_en: datetime, ajustes: dict[str, Any]

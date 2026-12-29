@@ -4,15 +4,19 @@
  * Tras la primera compra, el Permiso previo de notificaciones. Sin gesto de volver: se sale con cerrar.
  */
 import {
+  cuantosPremios,
+  esCombo,
+  faltan,
   fecha,
-  fechaHora,
   MEDIOS_PAGO,
+  nivelDe,
   nombreLoteria,
   pesos,
   type BoletoConRifa,
   type Comprador,
   type Reserva,
 } from "@clover/datos-compradores";
+import { Boleto, CeldaNumero, useReducirMovimiento } from "@clover/ui-movil";
 import * as Linking from "expo-linking";
 import * as MediaLibrary from "expo-media-library";
 import { router, useLocalSearchParams } from "expo-router";
@@ -20,19 +24,23 @@ import * as Sharing from "expo-sharing";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
-import { configuracion, TEXTOS } from "@/config";
-import { useCarga } from "@/datos/repositorio";
+import { useDocumento } from "@/datos/documentos";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Boleto, Boton, Cabecera, Esqueleto, Estado, Fila, Hoja, LineaResponsable, Pantalla, Texto, useAtrasAndroid } from "@/locales";
+import { Boton, BotonIcono, Cabecera, CajaIcono, Desplazable, Dock, Enlace, Esqueleto, Estado, Fila, Grupo, Hoja, LineaResponsable, Pantalla, Texto, TituloGrande, useAtrasAndroid } from "@/locales";
 import { PermisoNegado, usePermiso } from "@/permisos/permisos";
-import { color, espacio, margen } from "@/tema";
+import { claro, color, espacio, margen } from "@/tema";
+import { TarjetaPremios } from "../compra2026/combo";
+import { copiarTexto } from "../f2/comun/componentes";
 import { compra } from "./comun/compra";
-import { IconoEnContenedor, listaConY, SimboloGirando } from "./comun/piezas";
+import { listaConY, SimboloGirando } from "./comun/piezas";
 
 interface DatosBoleto {
   reserva: Reserva;
   boletos: BoletoConRifa[];
   sesion: Comprador | null;
+  /** Quién organiza la rifa. */
+  rifador: string;
 }
 
 export default function C7Boleto() {
@@ -41,11 +49,11 @@ export default function C7Boleto() {
   const carga = useCarga<DatosBoleto>(
     async (r) => {
       const reserva = await r.reserva(reservaId);
-      const [todos, sesion] = await Promise.all([r.boletos(), r.sesion()]);
+      const [todos, sesion, ficha] = await Promise.all([r.boletos(), r.sesion(), r.rifa(reserva.rifaId)]);
       const boletos = todos.filter((b) => b.rifa.id === reserva.rifaId && reserva.numeros.includes(b.boleto.numero));
       if (boletos.length === 0) throw new Error("Boleto sin generar");
       boletos.sort((a, b) => a.boleto.numero.localeCompare(b.boleto.numero));
-      return { reserva, boletos, sesion };
+      return { reserva, boletos, sesion, rifador: ficha.rifador.nombre };
     },
     [reservaId],
   );
@@ -54,9 +62,13 @@ export default function C7Boleto() {
   const [anchoMedido, setAncho] = useState(0);
   const width = anchoMedido || ventana.width;
   const [pagina, setPagina] = useState(0);
+  const repo = useRepositorio();
+  const abrirDocumento = useDocumento();
   const [hojaGuardar, setHojaGuardar] = useState(false);
   const [negado, setNegado] = useState(false);
   const [avisoNotificaciones, setAvisoNotificaciones] = useState(false);
+  const carrusel = useRef<ComponentRef<typeof ScrollView>>(null);
+  const reducir = useReducirMovimiento();
   const capturas = useRef<(ComponentRef<typeof View> | null)[]>([]);
   const fotos = usePermiso("guardarFotos");
   const notificaciones = usePermiso("notificaciones");
@@ -83,10 +95,8 @@ export default function C7Boleto() {
     return true;
   });
 
-  const ensayo = configuracion.ensayo;
   const datos = carga.estado === "listo" ? carga.datos : null;
   const actual = datos?.boletos[Math.min(pagina, datos.boletos.length - 1)];
-  const codigoDe = (c: string) => (ensayo ? `ENSAYO-${c}` : c);
 
   const capturar = async (): Promise<string> => {
     const vista = capturas.current[pagina];
@@ -107,18 +117,23 @@ export default function C7Boleto() {
       await MediaLibrary.Asset.create(uri);
       app.avisar("Guardamos tu boleto.");
     } catch {
-      app.avisar("No pudimos guardar el boleto. Inténtalo de nuevo.");
+      app.avisar("No pudimos guardar el boleto. Inténtalo de nuevo.", "falla");
     }
   };
 
-  const guardarArchivo = async () => {
+  const guardarArchivo = async (todos = false) => {
     setHojaGuardar(false);
+    if (repo.modo === "api") {
+      const referencia = compra.pago(reservaId)?.referencia;
+      if (todos && referencia) return abrirDocumento(`/pagos/${encodeURIComponent(referencia)}/boletos.pdf`);
+      return abrirDocumento(actual ? `/boletos/${encodeURIComponent(actual.boleto.id)}/comprobante.pdf` : undefined);
+    }
     try {
       const uri = await capturar();
       if (!(await Sharing.isAvailableAsync())) throw new Error("Compartir no disponible");
       await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "Guardar boleto", UTI: "public.png" });
     } catch {
-      app.avisar("No pudimos guardar el boleto. Inténtalo de nuevo.");
+      app.avisar("No pudimos guardar el boleto. Inténtalo de nuevo.", "falla");
     }
   };
 
@@ -144,160 +159,182 @@ export default function C7Boleto() {
     }
   };
 
+  const copiarCodigo = async (codigo: string) => {
+    if (await copiarTexto(codigo)) app.avisar("Copiamos el código.");
+  };
+
   const activarNotificaciones = async () => {
     app.marcarNotificacionesPreguntadas();
     setAvisoNotificaciones(false);
     await notificaciones.solicitar();
   };
 
+  const irABoletos = () => {
+    cerrar();
+    router.navigate("/boletos");
+  };
+  const varios = (datos?.boletos.length ?? 1) > 1;
+
   return (
-    <Pantalla testID="c7">
-      <Cabecera titulo="Tu boleto" iconoAtras="cerrar" etiquetaAtras="Cerrar" onAtras={cerrar} />
+    <Pantalla sinZonaInferior testID="c7">
+      <Cabecera
+        iconoAtras="cerrar"
+        etiquetaAtras="Cerrar"
+        onAtras={cerrar}
+        acciones={actual ? <BotonIcono variante="relleno" icono="descargar" etiqueta="Guardar boleto" onPress={() => setHojaGuardar(true)} /> : undefined}
+      />
       {carga.estado === "cargando" ? (
-        <View style={{ flex: 1, paddingHorizontal: margen, gap: espacio[5], paddingTop: espacio[4] }} accessible accessibilityRole="progressbar" accessibilityLabel="Generando tu boleto…">
+        <View style={{ paddingHorizontal: margen, gap: espacio[5], paddingTop: espacio[4] }} accessible accessibilityRole="progressbar" accessibilityLabel="Generando tu boleto…">
           <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
             <SimboloGirando tamano={32} />
             <Texto tono="2">Generando tu boleto…</Texto>
           </View>
-          <View>
-            <Esqueleto alto={320} style={{ backgroundColor: color.neutro[800], borderTopLeftRadius: 16, borderRadius: 0 }} />
-            <Esqueleto alto={248} style={{ backgroundColor: color.neutro[50], borderBottomLeftRadius: 16, borderBottomRightRadius: 16, borderRadius: 0 }} />
-          </View>
+          <Esqueleto alto={440} />
         </View>
       ) : carga.estado === "error" || !datos || !actual ? (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: margen, paddingTop: espacio[4], gap: espacio[3] }}>
-          <IconoEnContenedor icono="verificado" tono="verde" />
-          <Texto nivel="h3">{ensayo ? "Compra de ensayo confirmada" : "Compra confirmada"}</Texto>
-          <Estado
-            icono="alerta"
-            titulo="Tu pago se aprobó, pero no pudimos mostrar el boleto."
-            texto="Ya está a tu nombre y lo encuentras en Boletos."
-            accion={{
-              texto: "Ir a Boletos",
-              onPress: () => {
-                cerrar();
-                router.navigate("/boletos");
-              },
-            }}
-          />
-        </ScrollView>
+        <Desplazable>
+          <TituloGrande detalle="Ya está a tu nombre.">Tu pago se aprobó</TituloGrande>
+          <Estado icono="boleto" titulo="No pudimos mostrar el boleto" texto="Lo encuentras en Boletos." accion={{ texto: "Ir a Boletos", onPress: irABoletos }} />
+        </Desplazable>
       ) : (
-        <ScrollView contentContainerStyle={{ paddingBottom: espacio[6], gap: espacio[5] }}>
-          {/* Confirmación mesurada */}
-          <View style={{ paddingHorizontal: margen, gap: espacio[2] }} accessibilityLiveRegion="polite">
-            <IconoEnContenedor icono="verificado" tono="verde" />
-            <Texto nivel="h3" accessibilityRole="header" style={{ marginTop: espacio[2] }}>
-              {ensayo ? "Compra de ensayo confirmada" : "Compra confirmada"}
-            </Texto>
-            <Texto>
-              {datos.boletos.length === 1
-                ? `Tu boleto ${actual.boleto.numero} ya está a tu nombre. El sorteo es el ${fecha(actual.rifa.fechaSorteo)} con la ${nombreLoteria(actual.rifa.loteria)}.`
-                : `Tus ${datos.boletos.length} boletos ya están a tu nombre: ${listaConY(datos.boletos.map((b) => b.boleto.numero))}.`}
-            </Texto>
-            <Texto nivel="pie" tono="2">
-              {ensayo ? "No se hizo ningún cobro." : textoPago(reservaId, datos)}
-            </Texto>
+        <Desplazable contentContainerStyle={{ gap: espacio[5] }}>
+          <View accessibilityLiveRegion="polite">
+            <TituloGrande
+              detalle={`${varios ? `Tus ${datos.boletos.length} boletos quedaron a tu nombre.` : "Tu boleto quedó a tu nombre."} Faltan ${faltan(new Date(), actual.rifa.fechaSorteo)}.`}
+            >
+              {esCombo(actual.rifa) ? `Ya juegas por los ${cuantosPremios(actual.rifa)}` : varios ? `Ya juegas con ${datos.boletos.length}` : "Ya estás jugando"}
+            </TituloGrande>
           </View>
 
-          {/* Boleto (o carrusel si son varios) */}
-          <View onLayout={(e) => setAncho(Math.round(e.nativeEvent.layout.width))}>
+          <View style={{ marginHorizontal: -margen }} onLayout={(e) => setAncho(Math.round(e.nativeEvent.layout.width))}>
             <ScrollView
+              ref={carrusel}
               horizontal
               pagingEnabled
-              scrollEnabled={datos.boletos.length > 1}
+              scrollEnabled={varios}
               showsHorizontalScrollIndicator={false}
               onMomentumScrollEnd={(e) => setPagina(Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width)))}
             >
               {datos.boletos.map((b, i) => (
-                <View key={b.boleto.id} style={{ width, paddingHorizontal: margen }}>
+                <View key={b.boleto.id} style={{ width, paddingHorizontal: margen, paddingBottom: espacio[6] }}>
                   <Pressable onLongPress={() => setHojaGuardar(true)} delayLongPress={400} accessible={false}>
                     <View
                       ref={(v) => {
                         capturas.current[i] = v;
                       }}
                       collapsable={false}
-                      style={{ backgroundColor: color.papel, paddingVertical: espacio[1] }}
+                      style={{ backgroundColor: claro.pagina }}
                     >
                       <Boleto
                         rifa={b.rifa.nombre}
                         numero={b.boleto.numero}
-                        codigo={codigoDe(b.boleto.codigo)}
-                        rotulo={ensayo ? "BOLETO DE ENSAYO" : "BOLETO DIGITAL"}
-                        legal={TEXTOS.responsable}
-                        datos={[
-                          { rotulo: "SORTEO", valor: fechaHora(b.rifa.fechaSorteo) },
-                          { rotulo: "LOTERÍA", valor: b.rifa.loteria },
-                          { rotulo: "VALOR", valor: pesos(b.boleto.valor) },
-                          { rotulo: "TITULAR", valor: b.boleto.titular },
-                        ]}
+                        codigo={b.boleto.codigo}
+                        rifador={datos.rifador}
+                        nivel={nivelDe(b.rifa)}
+                        sorteo={fecha(b.rifa.fechaSorteo)}
+                        loteria={b.rifa.loteria}
+                        valor={pesos(b.boleto.valor, b.boleto.moneda)}
+                        titular={b.boleto.titular}
+                        alCopiar={() => void copiarCodigo(b.boleto.codigo)}
                       />
                     </View>
                   </Pressable>
                 </View>
               ))}
             </ScrollView>
-            {datos.boletos.length > 1 ? (
-              <View style={{ alignItems: "center", gap: espacio[2], paddingTop: espacio[3] }} accessible accessibilityLabel={`Boleto ${pagina + 1} de ${datos.boletos.length}`}>
-                <Texto nivel="dato">{`${pagina + 1} de ${datos.boletos.length}`}</Texto>
+            {varios ? (
+              <View style={{ alignItems: "center", gap: espacio[2] }} accessible accessibilityLabel={`Boleto ${pagina + 1} de ${datos.boletos.length}`}>
                 <View style={{ flexDirection: "row", gap: 6 }}>
                   {datos.boletos.map((b, i) => (
-                    <View key={b.boleto.id} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i === pagina ? color.tinta : color.neutro[200] }} />
+                    <View key={b.boleto.id} style={{ width: i === pagina ? 22 : 7, height: 7, borderRadius: 4, backgroundColor: i === pagina ? color.estructura : claro.bordeControl }} />
                   ))}
                 </View>
               </View>
             ) : null}
+            <Texto nivel="pie" tono="2" alineacion="center">
+              {[varios ? `Boleto ${pagina + 1} de ${datos.boletos.length}` : null, actual.boleto.titular, pesos(actual.boleto.valor, actual.boleto.moneda)].filter(Boolean).join(" · ")}
+            </Texto>
           </View>
 
-          <View style={{ paddingHorizontal: margen, gap: espacio[3] }}>
-            <View style={{ flexDirection: "row", gap: espacio[4] }}>
-              <Boton icono="descargar" style={{ flex: 1 }} onPress={() => setHojaGuardar(true)}>
-                Guardar
-              </Boton>
-              <Boton variante="secundario" icono="compartir" style={{ flex: 1 }} onPress={() => void compartir()}>
-                Compartir
-              </Boton>
+          {esCombo(actual.rifa) ? (
+            <View style={{ gap: espacio[3] }}>
+              <Texto nivel="h2" accessibilityRole="header">
+                Lo que te llevas si sale
+              </Texto>
+              <TarjetaPremios premios={actual.rifa.premios ?? []} />
             </View>
-            <Boton
-              variante="texto"
-              onPress={() => {
-                cerrar();
-                router.navigate("/boletos");
-              }}
-            >
-              Ver mis boletos
-            </Boton>
-            <LineaResponsable />
-          </View>
-        </ScrollView>
+          ) : null}
+          {varios ? (
+            <View style={{ gap: espacio[3] }}>
+              <Texto nivel="h2" accessibilityRole="header">
+                {datos.boletos.length === 2 ? "El otro" : `Los otros ${datos.boletos.length - 1}`}
+              </Texto>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 9 }}>
+                {datos.boletos.map((b, i) =>
+                  b === actual ? null : (
+                    <View key={b.boleto.id} style={{ flexBasis: "47%", flexGrow: 1, maxWidth: "50%" }}>
+                      <CeldaNumero
+                        reducir={reducir}
+                        numero={b.boleto.numero}
+                        estado="tuyo"
+                        etiqueta={`Ver el boleto ${b.boleto.numero}`}
+                        onPress={() => {
+                          setPagina(i);
+                          carrusel.current?.scrollTo({ x: i * width, animated: !reducir });
+                        }}
+                      />
+                    </View>
+                  ),
+                )}
+              </View>
+            </View>
+          ) : null}
+
+          <Texto nivel="pie" tono="2" alineacion="center">
+            {textoPago(reservaId, datos)}
+          </Texto>
+          {notificaciones.estado !== "concedido" ? (
+            <Enlace centrado onPress={() => setAvisoNotificaciones(true)}>
+              Avísame el resultado
+            </Enlace>
+          ) : null}
+          <LineaResponsable />
+        </Desplazable>
       )}
 
+      {actual ? (
+        <Dock>
+          <Boton icono="compartir" onPress={() => void compartir()}>
+            Compartir
+          </Boton>
+          <Boton variante="secundario" etiqueta="Ver mis boletos" onPress={irABoletos}>
+            Mis boletos
+          </Boton>
+        </Dock>
+      ) : null}
+
       <Hoja visible={hojaGuardar} onCerrar={() => setHojaGuardar(false)} titulo="Guardar boleto">
-        <View>
+        <Grupo>
           <Fila icono="imagen" titulo="Guardar imagen" onPress={() => void guardarImagen()} />
-          <Fila icono="documento" titulo="Guardar PDF" onPress={() => void guardarArchivo()} linea={(datos?.boletos.length ?? 1) > 1} />
-          {(datos?.boletos.length ?? 1) > 1 ? <Fila icono="documento" titulo="Guardar todos en un PDF" onPress={() => void guardarArchivo()} linea={false} /> : null}
-        </View>
+          <Fila icono="documento" titulo="Guardar PDF" onPress={() => void guardarArchivo()} linea={varios} />
+          {varios && (repo.modo !== "api" || compra.pago(reservaId)?.referencia) ? <Fila icono="documento" titulo="Guardar todos en un PDF" onPress={() => void guardarArchivo(true)} linea={false} /> : null}
+        </Grupo>
       </Hoja>
 
-      <Hoja visible={negado} onCerrar={() => setNegado(false)}>
+      <Hoja visible={negado} onCerrar={() => setNegado(false)} titulo="Permite el acceso a tus fotos">
         <PermisoNegado forma="fotos" texto="Para guardar tu boleto, permite el acceso a tus fotos en los ajustes del teléfono." />
       </Hoja>
 
-      {/* Permiso previo (nuevo) de notificaciones, antes del diálogo del sistema. */}
+      {/* Se pregunta aquí antes del diálogo del sistema, que solo sale una vez. */}
       <Hoja
         visible={avisoNotificaciones}
         onCerrar={() => {
           app.marcarNotificacionesPreguntadas();
           setAvisoNotificaciones(false);
         }}
-      >
-        <View style={{ gap: espacio[3] }}>
-          <IconoEnContenedor icono="fecha" />
-          <Texto nivel="h3" accessibilityRole="header">
-            ¿Te avisamos del sorteo?
-          </Texto>
-          <Texto tono="2">Te escribimos cuando se acerque el sorteo, cuando salga el resultado y si hay novedades de tus rifas. Nada más.</Texto>
-          <View style={{ gap: espacio[2], marginTop: espacio[2] }}>
+        titulo="¿Te avisamos del sorteo?"
+        acciones={
+          <View style={{ gap: espacio[2] }}>
             <Boton bloque onPress={() => void activarNotificaciones()}>
               Activar notificaciones
             </Boton>
@@ -312,6 +349,13 @@ export default function C7Boleto() {
               Ahora no
             </Boton>
           </View>
+        }
+      >
+        <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
+          <CajaIcono icono="notificaciones" />
+          <Texto tono="2" style={{ flex: 1 }}>
+            Cuando se acerque el sorteo, cuando salga el resultado y si hay novedades de tus rifas. Nada más.
+          </Texto>
         </View>
       </Hoja>
     </Pantalla>
@@ -321,7 +365,7 @@ export default function C7Boleto() {
 /** «Pagaste $ 80.000 con PSE el 30/11/2026. Te enviamos el comprobante a laura@ejemplo.com.» */
 function textoPago(reservaId: string, datos: DatosBoleto): string {
   const pago = compra.pago(reservaId);
-  const total = pesos(datos.reserva.total);
+  const total = pesos(datos.reserva.total, datos.reserva.moneda);
   const cuando = fecha(datos.boletos[0]?.boleto.compradoEn ?? new Date());
   const con = pago ? ` con ${MEDIOS_PAGO[pago.medio]}` : "";
   const correo = datos.sesion?.correo ? ` Te enviamos el comprobante a ${datos.sesion.correo}.` : "";

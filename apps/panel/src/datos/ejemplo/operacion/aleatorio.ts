@@ -96,8 +96,8 @@ const SERVICIO = "Chainlink VRF v2.5";
 function revisionDe(sorteo: FechaHora, vendidos: number, huella: string, prueba: string): RevisionArmado[] {
   const ayer = "03/12/2026";
   return [
-    { codigo: "ventas", que: "Ventas cerradas", enOrden: true, detalle: `${ayer} · ${hora(sorteo)} · ${vendidos.toLocaleString("es-CO")} vendidos` },
-    { codigo: "boleteria", que: "Boletería reportada", enOrden: true, detalle: `a la autoridad · ${ayer} · ${hora(sumarHoras(sorteo, 5 / 60))}` },
+    { codigo: "ventas", que: "Ventas cerradas", enOrden: true, detalle: `${ayer} · 23:00 · ${vendidos.toLocaleString("es-CO")} vendidos` },
+    { codigo: "boleteria", que: "Boletería reportada", enOrden: true, detalle: `a la autoridad · ${ayer} · 23:05` },
     { codigo: "lista", que: "Lista de vendidos sellada", enOrden: true, detalle: `huella ${huella} · bloque confirmado` },
     { codigo: "contrato", que: "Contrato del sorteo", enOrden: true, detalle: `${CONTRATO} · auditoría [firma] 12/2026` },
     { codigo: "saldo", que: "Saldo del servicio de azar", enOrden: true, detalle: "alcanza para 14 solicitudes" },
@@ -401,7 +401,7 @@ export function crearAleatorio(ctx: Contexto, est: EstadoOperacion): Metodos {
       { tipo: "alterna", nombre: "Alterna · segundo proveedor", detalle: t.conAlterna ? "4,5 Mbps · 720p 30 fps" : "lista · cambia sola si la principal cae 5 s", estado: t.conAlterna ? "al_aire" : "en_espera" },
     ];
     const monitor: Transmision["monitor"] = !enVivo
-      ? { rotulo: "Portada", texto: `Sorteo de la ${r.nombre}` }
+      ? { rotulo: "Portada", texto: `Sorteo: ${r.nombre}` }
       : a?.respuesta && a.ganador
         ? { rotulo: "Número recibido", texto: "Número recibido", numero: boleto(a.ganador.numero, r.boletos) }
         : { rotulo: "Monitor", texto: a?.solicitud && segs(a.solicitud.enviada, ahora) >= MAX_ESPERA ? "Estamos esperando el número" : "Esperando el número" };

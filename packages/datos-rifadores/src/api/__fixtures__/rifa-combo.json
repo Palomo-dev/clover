@@ -1,0 +1,658 @@
+{
+ "codigo": "RF-00188",
+ "nivel_garantias": "verificada",
+ "nivel_nombre": "Verificada por Clover",
+ "estado": "en_venta",
+ "estado_visible": "En venta",
+ "modo_operador": "sin_operador",
+ "moneda": "COP",
+ "creada_en": "2026-11-18T09:30:00-05:00",
+ "actualizada_en": "2026-12-25T05:17:25.487247-05:00",
+ "enviada_en": "2026-11-19T10:00:00-05:00",
+ "publicada_en": "2026-11-24T10:00:00-05:00",
+ "premio": {
+  "nombre": "Combo: nevera, televisor y celular",
+  "categoria": "Electrodomésticos",
+  "categoria_codigo": "electrodomesticos",
+  "descripcion": null,
+  "valor": 10200000,
+  "fotos": [
+   "rf-00188-premio-1-foto-1.jpg",
+   "rf-00188-premio-1-foto-2.jpg",
+   "rf-00188-premio-1-foto-3.jpg",
+   "rf-00188-premio-2-foto-1.jpg",
+   "rf-00188-premio-2-foto-2.jpg",
+   "rf-00188-premio-2-foto-3.jpg",
+   "rf-00188-premio-3-foto-1.jpg",
+   "rf-00188-premio-3-foto-2.jpg",
+   "rf-00188-premio-3-foto-3.jpg"
+  ],
+  "portada": "rf-00188-premio-1-foto-1.jpg",
+  "video": null
+ },
+ "plan_premios": {
+  "es_combo": true,
+  "nombre": "Combo: nevera, televisor y celular",
+  "nombre_automatico": true,
+  "minimo": 2,
+  "maximo": 5,
+  "cuantos": 3,
+  "suma": 10200000,
+  "suma_texto": "3 premios por $ 10.200.000",
+  "listos_texto": "3 de 3 premios con todo listo",
+  "cumplen_texto": "3 de 3 cumplen",
+  "premios": [
+   {
+    "id": "13fa9ee0-565e-4fc4-b617-b6569b696008",
+    "orden": 1,
+    "nombre": "Nevera no frost de 400 litros",
+    "detalle": "Nuevo",
+    "categoria": "Electrodomésticos",
+    "categoria_codigo": "electrodomesticos",
+    "valor": 3200000,
+    "valor_texto": "$ 3.200.000",
+    "tipo": "articulo",
+    "descripcion": "Nevera no frost de 400 litros, nueva, con factura y garantía de fábrica.",
+    "datos": {
+     "nuevo": true
+    },
+    "fotos": [
+     "rf-00188-premio-1-foto-1.jpg",
+     "rf-00188-premio-1-foto-2.jpg",
+     "rf-00188-premio-1-foto-3.jpg"
+    ],
+    "portada": "rf-00188-premio-1-foto-1.jpg",
+    "papeles": [
+     {
+      "tipo": "factura",
+      "nombre": "Factura de compra",
+      "listo": true,
+      "id": "27474384-776f-40c0-afe9-964cc3ce7d10",
+      "archivo_ref": "factura-premio-1.pdf",
+      "datos": {
+       "valor": 3200000,
+       "a_nombre_de": "Electro Hogar Cali S.A.S."
+      },
+      "subido_en": "2026-11-18T09:30:00-05:00"
+     },
+     {
+      "tipo": "serial",
+      "nombre": "Serial",
+      "listo": true,
+      "id": "df57b986-758b-4b7a-91a0-c08cee534386",
+      "archivo_ref": "serial-premio-1.jpg",
+      "datos": {
+       "serial": "NEV-400-000188"
+      },
+      "subido_en": "2026-11-18T09:30:00-05:00"
+     }
+    ],
+    "papeles_texto": "Listo",
+    "listo": true,
+    "estado": "aprobado",
+    "estado_texto": "Aprobado",
+    "revisado_en": "2026-11-23T10:00:00-05:00",
+    "motivos": [],
+    "observacion": null,
+    "puede_editar": false,
+    "chequeo": [
+     {
+      "clave": "factura",
+      "papel": "factura",
+      "regla": "Factura a nombre del rifador",
+      "dato": "Factura a nombre de Electro Hogar Cali S.A.S.",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "factura_valor",
+      "papel": "factura",
+      "regla": "El valor declarado es el de la factura",
+      "dato": "Dice $ 3.200.000",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "serial",
+      "papel": "serial",
+      "regla": "Serial con su foto",
+      "dato": "NEV-400-000188",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "serial_unico",
+      "papel": "serial",
+      "regla": "El serial no está en otra rifa",
+      "dato": "No sale en otra rifa",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "fotos",
+      "papel": "foto",
+      "regla": "Al menos 3 fotos",
+      "dato": "3 fotos",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     }
+    ],
+    "cumple": true,
+    "plazo_dias": 30
+   },
+   {
+    "id": "0e9c036f-f0ca-4fbc-ac99-9f32e3770e41",
+    "orden": 2,
+    "nombre": "Televisor de 65 pulgadas",
+    "detalle": "Nuevo",
+    "categoria": "Computadores y tecnología",
+    "categoria_codigo": "computadores-y-tecnologia",
+    "valor": 2900000,
+    "valor_texto": "$ 2.900.000",
+    "tipo": "articulo",
+    "descripcion": "Televisor 4K de 65 pulgadas, nuevo y sellado, con factura.",
+    "datos": {
+     "nuevo": true
+    },
+    "fotos": [
+     "rf-00188-premio-2-foto-1.jpg",
+     "rf-00188-premio-2-foto-2.jpg",
+     "rf-00188-premio-2-foto-3.jpg"
+    ],
+    "portada": "rf-00188-premio-2-foto-1.jpg",
+    "papeles": [
+     {
+      "tipo": "factura",
+      "nombre": "Factura de compra",
+      "listo": true,
+      "id": "500fe0bd-5d8b-4533-96c7-a4f4559640b3",
+      "archivo_ref": "factura-premio-2.pdf",
+      "datos": {
+       "valor": 2900000,
+       "a_nombre_de": "Electro Hogar Cali S.A.S."
+      },
+      "subido_en": "2026-11-18T09:30:00-05:00"
+     },
+     {
+      "tipo": "serial",
+      "nombre": "Serial",
+      "listo": true,
+      "id": "c101e637-4b26-46d7-a34c-e63e47b18fa3",
+      "archivo_ref": "serial-premio-2.jpg",
+      "datos": {
+       "serial": "TV-65-000188"
+      },
+      "subido_en": "2026-11-18T09:30:00-05:00"
+     }
+    ],
+    "papeles_texto": "Listo",
+    "listo": true,
+    "estado": "aprobado",
+    "estado_texto": "Aprobado",
+    "revisado_en": "2026-11-23T10:00:00-05:00",
+    "motivos": [],
+    "observacion": null,
+    "puede_editar": false,
+    "chequeo": [
+     {
+      "clave": "factura",
+      "papel": "factura",
+      "regla": "Factura a nombre del rifador",
+      "dato": "Factura a nombre de Electro Hogar Cali S.A.S.",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "factura_valor",
+      "papel": "factura",
+      "regla": "El valor declarado es el de la factura",
+      "dato": "Dice $ 2.900.000",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "serial",
+      "papel": "serial",
+      "regla": "Serial con su foto",
+      "dato": "TV-65-000188",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "serial_unico",
+      "papel": "serial",
+      "regla": "El serial no está en otra rifa",
+      "dato": "No sale en otra rifa",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "fotos",
+      "papel": "foto",
+      "regla": "Al menos 3 fotos",
+      "dato": "3 fotos",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     }
+    ],
+    "cumple": true,
+    "plazo_dias": 30
+   },
+   {
+    "id": "d0af4f13-8d1f-463d-81b7-40dd93185040",
+    "orden": 3,
+    "nombre": "Celular de 256 GB",
+    "detalle": "Nuevo",
+    "categoria": "Celulares",
+    "categoria_codigo": "celulares",
+    "valor": 4100000,
+    "valor_texto": "$ 4.100.000",
+    "tipo": "articulo",
+    "descripcion": "Celular de 256 GB, nuevo y sellado, con factura.",
+    "datos": {
+     "nuevo": true
+    },
+    "fotos": [
+     "rf-00188-premio-3-foto-1.jpg",
+     "rf-00188-premio-3-foto-2.jpg",
+     "rf-00188-premio-3-foto-3.jpg"
+    ],
+    "portada": "rf-00188-premio-3-foto-1.jpg",
+    "papeles": [
+     {
+      "tipo": "factura",
+      "nombre": "Factura de compra",
+      "listo": true,
+      "id": "47ea52d4-b081-4cef-b2bc-77563759379e",
+      "archivo_ref": "factura-premio-3.pdf",
+      "datos": {
+       "valor": 4100000,
+       "a_nombre_de": "Electro Hogar Cali S.A.S."
+      },
+      "subido_en": "2026-11-18T09:30:00-05:00"
+     },
+     {
+      "tipo": "serial",
+      "nombre": "Serial",
+      "listo": true,
+      "id": "a0cd0fc8-0012-4b87-a9cc-27f551a942c8",
+      "archivo_ref": "serial-premio-3.jpg",
+      "datos": {
+       "serial": "CEL-256-000188"
+      },
+      "subido_en": "2026-11-18T09:30:00-05:00"
+     }
+    ],
+    "papeles_texto": "Listo",
+    "listo": true,
+    "estado": "aprobado",
+    "estado_texto": "Aprobado",
+    "revisado_en": "2026-11-23T10:00:00-05:00",
+    "motivos": [],
+    "observacion": null,
+    "puede_editar": false,
+    "chequeo": [
+     {
+      "clave": "factura",
+      "papel": "factura",
+      "regla": "Factura a nombre del rifador",
+      "dato": "Factura a nombre de Electro Hogar Cali S.A.S.",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "factura_valor",
+      "papel": "factura",
+      "regla": "El valor declarado es el de la factura",
+      "dato": "Dice $ 4.100.000",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "serial",
+      "papel": "serial",
+      "regla": "Serial con su foto",
+      "dato": "CEL-256-000188",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "serial_unico",
+      "papel": "serial",
+      "regla": "El serial no está en otra rifa",
+      "dato": "No sale en otra rifa",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     },
+     {
+      "clave": "fotos",
+      "papel": "foto",
+      "regla": "Al menos 3 fotos",
+      "dato": "3 fotos",
+      "cumple": true,
+      "aceptada": false,
+      "aceptable": false
+     }
+    ],
+    "cumple": true,
+    "plazo_dias": 30
+   }
+  ],
+  "gastos": {
+   "quien_paga": "ganador",
+   "impuesto_pb": 2000,
+   "impuesto": 2040000,
+   "filas": [
+    {
+     "clave": "impuesto",
+     "titulo": "Impuesto por el premio",
+     "detalle": "20 % de $ 10.200.000",
+     "monto": 2040000
+    }
+   ],
+   "texto": "Los paga quien gane: impuesto del premio. Son unos $ 2.040.000 solo de impuesto.",
+   "nota": "El porcentaje es de ejemplo. Confírmalo con tu contador."
+  },
+  "arreglos": [],
+  "entrega_texto": "Nevera, televisor y celular, en 30 días."
+ },
+ "numeros": {
+  "cantidad": 1000,
+  "tamano_por_validar": false,
+  "aviso_tamano": null,
+  "precio": 20000,
+  "total_emitido": 20000000,
+  "numeracion": "N.º 0000 a N.º 0999",
+  "ayuda": "Boletos del N.º 0000 al N.º 0999. Gana el que coincida con las 3 últimas cifras del número del premio mayor.",
+  "ayuda_precio": "En pesos, sin centavos. Con 1.000 boletos, el precio máximo para tu premio es $ 34.000.",
+  "regla_40": {
+   "total_emitido": 20000000,
+   "premio_minimo": 6000000,
+   "valor_premio": 10200000,
+   "cumple": true,
+   "precio_maximo": 34000,
+   "mensaje": null,
+   "estado": "Cumple la regla del 30 %."
+  },
+  "compra_minima": 1,
+  "compra_minima_detalle": {
+   "cantidad": 1,
+   "maximo": 5,
+   "pago_minimo": 20000,
+   "texto": "Sin compra mínima",
+   "cumple": true,
+   "mensaje": null,
+   "tope_pesos": 100000,
+   "tope_boletos": 100
+  }
+ },
+ "sorteo": {
+  "tipo_sorteo": "loteria",
+  "loteria": {
+   "codigo": "medellin",
+   "nombre": "Lotería de Medellín",
+   "juega": "Juega los viernes · 23:00"
+  },
+  "fecha_sorteo": "2027-01-29T23:00:00-05:00",
+  "fecha_texto": "Viernes 29/01/2027 · 23:00",
+  "cierre_ventas_en": "2027-01-28T23:00:00-05:00",
+  "cierre_texto": "28/01/2027 · 23:00",
+  "ganador": "Las 3 últimas cifras del número del premio mayor",
+  "como_se_elige": "El ganador es el boleto que coincide con las 3 últimas cifras del número del premio mayor de la Lotería de Medellín del 29/01/2027.",
+  "ejemplo": "Si el premio mayor es 5427, gana el boleto N.º 0427.",
+  "rango": "Tus boletos van del N.º 0000 al N.º 0999.",
+  "regla_no_vendido": "Si ese boleto no se vendió, el premio se sortea de nuevo entre los boletos vendidos con el siguiente sorteo de la Lotería de Medellín, el 05/02/2027.",
+  "siguiente_sorteo": "2027-02-05T23:00:00-05:00",
+  "lugar": {
+   "tipo": "pais",
+   "pais": "CO",
+   "codigos": [],
+   "lugares": [],
+   "texto": "Todo el país"
+  }
+ },
+ "evidencias": [
+  {
+   "id": "500fe0bd-5d8b-4533-96c7-a4f4559640b3",
+   "premio_id": "0e9c036f-f0ca-4fbc-ac99-9f32e3770e41",
+   "tipo": "factura",
+   "archivo_ref": "factura-premio-2.pdf",
+   "datos": {
+    "valor": 2900000,
+    "a_nombre_de": "Electro Hogar Cali S.A.S."
+   },
+   "orden": 3,
+   "creada_en": "2026-11-18T09:30:00-05:00"
+  },
+  {
+   "id": "27474384-776f-40c0-afe9-964cc3ce7d10",
+   "premio_id": "13fa9ee0-565e-4fc4-b617-b6569b696008",
+   "tipo": "factura",
+   "archivo_ref": "factura-premio-1.pdf",
+   "datos": {
+    "valor": 3200000,
+    "a_nombre_de": "Electro Hogar Cali S.A.S."
+   },
+   "orden": 3,
+   "creada_en": "2026-11-18T09:30:00-05:00"
+  },
+  {
+   "id": "47ea52d4-b081-4cef-b2bc-77563759379e",
+   "premio_id": "d0af4f13-8d1f-463d-81b7-40dd93185040",
+   "tipo": "factura",
+   "archivo_ref": "factura-premio-3.pdf",
+   "datos": {
+    "valor": 4100000,
+    "a_nombre_de": "Electro Hogar Cali S.A.S."
+   },
+   "orden": 3,
+   "creada_en": "2026-11-18T09:30:00-05:00"
+  },
+  {
+   "id": "a0cd0fc8-0012-4b87-a9cc-27f551a942c8",
+   "premio_id": "d0af4f13-8d1f-463d-81b7-40dd93185040",
+   "tipo": "serial",
+   "archivo_ref": "serial-premio-3.jpg",
+   "datos": {
+    "serial": "CEL-256-000188"
+   },
+   "orden": 4,
+   "creada_en": "2026-11-18T09:30:00-05:00"
+  },
+  {
+   "id": "df57b986-758b-4b7a-91a0-c08cee534386",
+   "premio_id": "13fa9ee0-565e-4fc4-b617-b6569b696008",
+   "tipo": "serial",
+   "archivo_ref": "serial-premio-1.jpg",
+   "datos": {
+    "serial": "NEV-400-000188"
+   },
+   "orden": 4,
+   "creada_en": "2026-11-18T09:30:00-05:00"
+  },
+  {
+   "id": "c101e637-4b26-46d7-a34c-e63e47b18fa3",
+   "premio_id": "0e9c036f-f0ca-4fbc-ac99-9f32e3770e41",
+   "tipo": "serial",
+   "archivo_ref": "serial-premio-2.jpg",
+   "datos": {
+    "serial": "TV-65-000188"
+   },
+   "orden": 4,
+   "creada_en": "2026-11-18T09:30:00-05:00"
+  }
+ ],
+ "evidencias_listas": "6 de 6 listas",
+ "poliza": {
+  "modo": null,
+  "aseguradora": null,
+  "numero": null,
+  "valor_asegurado": null,
+  "vigente_hasta": null,
+  "documento_ref": null,
+  "tipo": null,
+  "prima": null,
+  "prima_texto": null,
+  "vigencia_minima": null,
+  "requisitos": [],
+  "texto": null,
+  "aplica": false
+ },
+ "pasos": [
+  {
+   "numero": 1,
+   "clave": "premio",
+   "nombre": "Premio",
+   "completo": true
+  },
+  {
+   "numero": 2,
+   "clave": "numeros",
+   "nombre": "Números y precio",
+   "completo": true
+  },
+  {
+   "numero": 3,
+   "clave": "sorteo",
+   "nombre": "Sorteo",
+   "completo": true
+  },
+  {
+   "numero": 4,
+   "clave": "evidencias",
+   "nombre": "Evidencias",
+   "completo": true
+  },
+  {
+   "numero": 5,
+   "clave": "resumen",
+   "nombre": "Resumen",
+   "completo": true
+  }
+ ],
+ "faltantes": [],
+ "pago_previo": null,
+ "observaciones": null,
+ "que_corregir": null,
+ "radicado": null,
+ "numero_autorizacion": null,
+ "autorizada_en": null,
+ "linea_tiempo": [
+  {
+   "clave": "enviada",
+   "titulo": "Enviada",
+   "estado": "hecho",
+   "fecha": "2026-11-19T10:00:00-05:00",
+   "detalle": null
+  },
+  {
+   "clave": "aprobada",
+   "titulo": "Aprobada por Clover",
+   "estado": "hecho",
+   "fecha": "2026-11-23T10:00:00-05:00",
+   "detalle": null
+  },
+  {
+   "clave": "en_venta",
+   "titulo": "En venta",
+   "estado": "actual",
+   "fecha": "2026-11-24T10:00:00-05:00",
+   "detalle": null
+  }
+ ],
+ "sello": {
+  "nivel": "verificada",
+  "nivel_nombre": "Verificada por Clover",
+  "completo": false,
+  "resumen": "Verificada por Clover",
+  "aviso": "Esta rifa no tiene todavía autorización de operador, póliza ni derechos pagados.",
+  "filas": [
+   {
+    "clave": "rifador_verificado",
+    "titulo": "Rifador verificado",
+    "cumple": true,
+    "dato": "NIT 900333444-5",
+    "estado": "cumplida",
+    "explicacion": "Revisamos la identidad del rifador y sus documentos.",
+    "evidencia": {
+     "texto": "Identidad y documentos revisados",
+     "fecha": "2025-06-20T10:42:00-05:00"
+    }
+   },
+   {
+    "clave": "premio_verificado",
+    "titulo": "Los 3 premios verificados",
+    "cumple": true,
+    "dato": null,
+    "estado": "cumplida",
+    "explicacion": "Revisamos cada premio, uno por uno, con sus papeles.",
+    "evidencia": {
+     "texto": "3 de 3 premios revisados",
+     "fecha": "2026-11-23T10:00:00-05:00"
+    }
+   },
+   {
+    "clave": "autorizada",
+    "titulo": "Autorización de operador",
+    "cumple": false,
+    "dato": null,
+    "estado": "no_aplica",
+    "explicacion": "Esta rifa no tiene todavía autorización de operador.",
+    "evidencia": null
+   },
+   {
+    "clave": "poliza_vigente",
+    "titulo": "Entrega respaldada",
+    "cumple": true,
+    "dato": "Respaldo RC-00188",
+    "estado": "cumplida",
+    "explicacion": "Clover S.A.S. responde ante quien gane si el rifador no entrega el premio en 30 días. No es un seguro ni una póliza.",
+    "evidencia": {
+     "texto": "Respaldo RC-00188",
+     "fecha": "2026-12-05T05:18:20.317955-05:00"
+    }
+   },
+   {
+    "clave": "derechos_pagados",
+    "titulo": "Derechos de explotación",
+    "cumple": false,
+    "dato": null,
+    "estado": "no_aplica",
+    "explicacion": "Esta rifa no tiene todavía derechos pagados.",
+    "evidencia": null
+   }
+  ]
+ },
+ "cupo": {
+  "mes": "2026-12",
+  "nombre_mes": "diciembre",
+  "usadas": 0,
+  "maximo": 2,
+  "restantes": 2,
+  "proximo_mes_desde": "2027-01-01",
+  "texto": "Al enviarla, usas 1 de tus 2 rifas de diciembre."
+ },
+ "acciones": {
+  "puede_editar": false,
+  "puede_pagar": false,
+  "puede_enviar": false,
+  "puede_reenviar": false,
+  "puede_publicar": false
+ },
+ "enlace": "https://ensayo.clover.example/r/RF-00188",
+ "puede_descartar": false
+}

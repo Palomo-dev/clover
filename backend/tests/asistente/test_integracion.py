@@ -12,6 +12,7 @@
 import inspect
 import re
 import socket
+import sys
 from datetime import timedelta
 from typing import Any
 
@@ -88,8 +89,9 @@ def test_en_produccion_el_simulado_no_arranca_y_claude_no_cae_al_simulado(monkey
         config_asistente.ajustes.cache_clear()
         activo = proveedores.proveedor_activo()
         assert isinstance(activo, proveedores.ProveedorClaude)
+        monkeypatch.setitem(sys.modules, "anthropic", None)  # como si el paquete no estuviera instalado
         with pytest.raises(Exception) as e:
-            activo._cliente_sdk()  # el paquete `anthropic` no está en requirements.txt: import perezoso
+            activo._cliente_sdk()
         assert getattr(e.value, "codigo", "") == "ASISTENTE_NO_DISPONIBLE"
     finally:
         config_asistente.ajustes.cache_clear()
@@ -278,3 +280,24 @@ def test_compra_guiada_respeta_los_controles_reales_de_la_compra_normal(cliente:
     r = confirmar(cliente, token, accion)  # la propuesta de antes de la sanción tampoco reserva
     assert r.status_code == 403 and r.json()["error"]["codigo"] == "CUENTA_SUSPENDIDA"
     assert _reservas(db) == 1
+
+
+def test_la_llave_enciende_a_claude_y_llega_al_cliente(monkeypatch):
+    """Con la llave en `.env` basta: responde Claude y el SDK la recibe. Vacía, sigue el simulado."""
+    from app.modulos.asistente.config import AjustesAsistente, NombreProveedor
+    from app.modulos.asistente.proveedores import ProveedorClaude
+
+    monkeypatch.delenv("CLOVER_ASISTENTE_PROVEEDOR", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", " ")
+    assert AjustesAsistente(_env_file=None).proveedor == NombreProveedor.SIMULADO
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "llave-inventada")
+    con_llave = AjustesAsistente(_env_file=None)
+    assert con_llave.proveedor == NombreProveedor.CLAUDE
+    assert "llave-inventada" not in repr(con_llave)
+    monkeypatch.setattr("app.modulos.asistente.proveedores.ajustes", lambda: con_llave)
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    assert ProveedorClaude()._cliente_sdk().api_key == "llave-inventada"
+    # Decirlo de forma explícita manda.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "llave-inventada")
+    monkeypatch.setenv("CLOVER_ASISTENTE_PROVEEDOR", "simulado")
+    assert AjustesAsistente(_env_file=None).proveedor == NombreProveedor.SIMULADO

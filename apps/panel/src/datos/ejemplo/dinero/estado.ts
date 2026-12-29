@@ -8,7 +8,7 @@ import type {
   Rol, Sugerencia,
 } from "../../tipos/comun";
 import type {
-  Ajuste, CambioConfiguracion, ClaseAlerta, CategoriaPremio, CodigoEvidencia, DatoEtiquetado, DecisionAlerta, DocumentoEntrega,
+  Ajuste, CambioConfiguracion, ClaseAlerta, CategoriaPremio, CodigoEvidencia, DatoEtiquetado, DecisionAlerta, DetalleContracargo, DocumentoEntrega,
   EstadoCaso, EstadoContracargo, EstadoDerechos, EstadoDesembolso, EstadoDevolucion, EstadoEntrega, FilaMatrizPermisos,
   LoteriaConfigurada, MensajeChat, OrigenCaso, PasoSeguimiento, ResolucionSoporte, RevisionEntrega, TamanoConfigurado,
   TipoCaso, TipoPartida,
@@ -104,7 +104,7 @@ export interface ContracargoInterno {
   motivoBanco: string;
   evidencias: { codigo: CodigoEvidencia; texto: string; disponible: boolean }[];
   alerta?: IdCaso;
-  respuesta?: { quien: ClavePersona; cuando: FechaHora; evidencias: CodigoEvidencia[] };
+  respuesta?: DetalleContracargo["respuesta"];
   aceptado?: { quien: ClavePersona; cuando: FechaHora; motivo: Motivo };
 }
 
@@ -376,8 +376,8 @@ function contracargos(): ContracargoInterno[] {
 // ───────────────────────────── A8 ─────────────────────────────
 
 const REVISION_143: RevisionEntrega[] = [
-  { codigo: "acta_nombre_boleto", texto: "El acta tiene el nombre del ganador y el número de boleto", marcado: true },
-  { codigo: "acta_firmas", texto: "El acta tiene las firmas del rifador y del ganador", marcado: true },
+  { codigo: "acta_nombre_boleto", texto: "El acta tiene el nombre de quien ganó y el número de boleto", marcado: true },
+  { codigo: "acta_firmas", texto: "El acta tiene las firmas de quien rifa y de quien ganó", marcado: true },
   { codigo: "declaracion_firmada", texto: "La declaración juramentada está completa y firmada", marcado: true },
   { codigo: "fecha_entrega", texto: "La fecha de entrega es 03/12/2026", marcado: true },
   { codigo: "serial_factura", texto: "El serial del premio coincide con la factura", marcado: false },
@@ -814,14 +814,15 @@ function configuracion(): ConfiguracionInterna {
       { loteria: "boyaca", dia: "sabado", hora: "22:40", cifras: [2, 3, 4], rifasAbiertas: [], habilitada: true },
     ],
     ajustes: [
-      { clave: "derechos", nombre: "Derechos de explotación", ayuda: "Del total de boletos emitidos. El rifador los paga por adelantado.", unidad: "porcentaje", valor: 14 },
-      { clave: "premio_minimo", nombre: "Premio mínimo", ayuda: "Valor del premio frente al total emitido.", unidad: "porcentaje", valor: 40 },
+      { clave: "derechos", nombre: "Derechos de explotación", ayuda: "Del total de boletos emitidos. Los paga el rifador por adelantado.", unidad: "porcentaje", valor: 14 },
+      { clave: "premio_minimo", nombre: "Premio mínimo", ayuda: "Valor del premio frente al total emitido. Rige para todas las rifas.", unidad: "porcentaje", valor: 30 },
       { clave: "comision", nombre: "Comisión de Clover", ayuda: "De lo vendido. Se descuenta del desembolso.", unidad: "porcentaje", valor: 8 },
-      { clave: "pasarela", nombre: "Costo de pasarela", ayuda: "De lo vendido, por transacción. Se descuenta del desembolso.", unidad: "porcentaje", valor: 2.9 },
-      { clave: "rifas_mes", nombre: "Máximo de rifas al mes por rifador", ayuda: "Cuenta las rifas creadas en el mes calendario.", unidad: "rifas", valor: 2 },
-      { clave: "dias_sorteo", nombre: "Días mínimos entre la creación y el sorteo", ayuda: "El sorteo queda a más de estos días.", unidad: "dias", valor: 30 },
-      { clave: "plazo_entrega", nombre: "Plazo para entregar el premio", ayuda: "Desde la confirmación del sorteo.", unidad: "dias", valor: 30 },
-      { clave: "umbral_desembolso", nombre: "Desembolso que pide doble aprobación", ayuda: "Desde este valor, dos personas aprueban.", unidad: "pesos", valor: 20_000_000 },
+      { clave: "pasarela", nombre: "Costo de la pasarela", ayuda: "De lo vendido, por transacción. Se descuenta del desembolso.", unidad: "porcentaje", valor: 2.9 },
+      { clave: "rifas_mes", nombre: "Rifas al mes por rifador", ayuda: "Cuenta las creadas en el mes.", unidad: "rifas", valor: 2 },
+      { clave: "dias_sorteo", nombre: "Días entre la creación y el sorteo", ayuda: "El sorteo queda a más de estos días.", unidad: "dias", valor: 30 },
+      { clave: "plazo_entrega", nombre: "Plazo para entregar el premio", ayuda: "Desde que se confirma el sorteo.", unidad: "dias", valor: 30 },
+      { clave: "umbral_desembolso", nombre: "Desembolso con doble aprobación", ayuda: "Por encima de este valor, dos personas aprueban.", unidad: "pesos", valor: 20_000_000 },
+      { clave: "regalo_dinero", nombre: "Regalo en dinero", ayuda: "Lo pasa el rifador, directo a quien gana. Clover no recibe esa plata.", unidad: "si_no", valor: 1 },
     ],
     tamanos: TAMANOS_EJEMPLO.map((t) => ({ ...t })),
     categorias: [
@@ -861,15 +862,32 @@ function configuracion(): ConfiguracionInterna {
     roles: {},
     cambios: [
       {
-        id: "CF-0007", objeto: { tipo: "ajuste", clave: "pasarela" }, nombre: "Costo de pasarela", anterior: 2.9, nuevo: 3.1, vigenteDesde: "2027-01-01",
+        id: "CF-0007", objeto: { tipo: "ajuste", clave: "pasarela" }, nombre: "Costo de la pasarela", anterior: 2.9, nuevo: 3.1, vigenteDesde: "2027-01-01",
         doble: {
           accion: "cambiar_porcentajes",
-          motivo: { codigo: "tarifa_proveedor", detalle: "La pasarela nos avisó la nueva tarifa el 01/12/2026 (comunicado adjunto)." },
+          motivo: { codigo: "tarifa_proveedor", detalle: "La pasarela nos avisó la nueva tarifa el 01/12/2026." },
           primera: ap("crios", "2026-12-03T16:45"),
         },
         comunicado: { nombre: "Comunicado de la pasarela · nueva tarifa", fecha: "2026-12-01" },
         efecto: { vendido: 25_000_000, netoActual: 22_275_000, netoNuevo: 22_225_000 },
         estado: "pendiente",
+      },
+      // Los que ya rigen: salen en «Últimos cambios».
+      {
+        id: "CF-0006", objeto: { tipo: "ajuste", clave: "rifas_mes" }, nombre: "Rifas al mes por rifador", anterior: 1, nuevo: 2, vigenteDesde: "2026-11-01",
+        doble: {
+          accion: "cambiar_porcentajes", motivo: { codigo: "comite_producto", detalle: "Dos rifas al mes por rifador desde noviembre." },
+          primera: ap("crios", "2026-10-28T09:20"), segunda: ap("dcardenas", "2026-10-28T15:05"),
+        },
+        estado: "aprobado",
+      },
+      {
+        id: "CF-0005", objeto: { tipo: "loteria", loteria: "boyaca", campo: "habilitada" }, nombre: "Lotería de Boyacá · Habilitada", anterior: false, nuevo: true, vigenteDesde: "2026-10-15",
+        doble: {
+          accion: "cambiar_loterias", motivo: { codigo: "comite_producto", detalle: "Se suma la Lotería de Boyacá." },
+          primera: ap("vortiz", "2026-10-13T10:12"), segunda: ap("dcardenas", "2026-10-14T08:40"),
+        },
+        estado: "aprobado",
       },
     ],
   };

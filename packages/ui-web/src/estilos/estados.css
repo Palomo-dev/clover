@@ -1,0 +1,78 @@
+/* Estados 2026: vacío, error, carga, avisos, cuenta, ensayo y línea de juego responsable. */
+
+/* Vacío y error ------------------------------------------------------------ */
+.cl-estado{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--cl-espacio-3);padding:var(--cl-espacio-6) var(--cl-espacio-5)}
+/* El ícono sobre un trozo del patrón Giro. El patrón nunca pasa detrás del texto. */
+.cl-estado__figura{position:relative;display:grid;place-items:center;width:min(100%,240px);height:120px;margin-bottom:var(--cl-espacio-2)}
+.cl-estado__patron{position:absolute;inset:0}
+.cl-estado__figura .cl-icono-caja{position:relative;box-shadow:0 0 0 8px var(--cl-pagina)}
+.cl-estado--error .cl-icono-caja{background:var(--cl-superficie-elevada);color:var(--cl-texto);box-shadow:0 0 0 1px var(--cl-borde),0 0 0 8px var(--cl-pagina)}  /* el error no es rojo */
+.cl-estado__titulo{font-family:var(--cl-familia-marca);font-size:var(--cl-tipografia-escala-h2-size);line-height:var(--cl-tipografia-escala-h2-line);letter-spacing:var(--cl-tipografia-escala-h2-tracking);font-weight:700;text-wrap:balance}
+.cl-estado__texto{max-width:34ch;font-size:1rem;line-height:1.5rem;color:var(--cl-texto-terciario);text-wrap:pretty}
+.cl-estado .cl-grupo-botones{margin-top:var(--cl-espacio-3);justify-content:center}
+.cl-estado__codigo{font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600;color:var(--cl-texto-terciario)}
+
+/* Giro del símbolo: 12° en 600 ms, y vuelve ---------------------------------- */
+.cl-giro{display:block;animation:cl-giro calc(var(--cl-mov-celebracion) * 2) var(--cl-mov-curva) infinite alternate;transform-origin:50% 50%}
+.cl-giro--una{animation-iteration-count:1;animation-direction:normal;animation-duration:var(--cl-mov-celebracion);animation-fill-mode:both}
+@keyframes cl-giro{from{transform:rotate(0)}to{transform:rotate(var(--cl-mov-giro))}}
+.cl-cargando{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--cl-espacio-4);padding:var(--cl-espacio-7) var(--cl-espacio-5);color:var(--cl-texto-terciario)}
+.cl-cargando .cl-giro{width:56px;height:56px}
+.cl-cargando__texto{font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);font-weight:600}
+
+/* Esqueleto: la forma de lo que llega, con un brillo que la recorre ----------- */
+.cl-esqueleto{position:relative;display:block;overflow:hidden;border-radius:var(--cl-radio-celda);background:var(--cl-borde)}
+.cl-esqueleto::after{content:"";position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--cl-lienzo) 64%,transparent),transparent);animation:cl-brillo 1.6s ease-in-out infinite}
+.cl-esqueleto--texto{height:12px;border-radius:6px}
+.cl-esqueleto--titulo{height:20px;width:70%;border-radius:10px}
+@keyframes cl-brillo{to{transform:translateX(100%)}}
+.cl-esqueleto-tarjeta{display:grid;grid-template-columns:112px 1fr;min-height:128px;overflow:hidden;border-radius:var(--cl-esquina-tarjeta);background:var(--cl-superficie-elevada);box-shadow:var(--cl-elevacion-tarjeta)}
+.cl-esqueleto-tarjeta__foto{border-radius:0}
+.cl-esqueleto-tarjeta__texto{display:flex;flex-direction:column;justify-content:center;gap:var(--cl-espacio-3);padding:var(--cl-espacio-4)}
+
+@media (prefers-reduced-motion:reduce){
+  .cl-giro,.cl-esqueleto::after{animation:none!important}
+}
+[data-cl-movimiento="reducido"] .cl-giro,[data-cl-movimiento="reducido"] .cl-esqueleto::after{animation:none!important}
+
+/* Avisos ------------------------------------------------------------------ */
+.cl-aviso{display:grid;grid-template-columns:auto 1fr;gap:var(--cl-espacio-3);align-items:start;padding:var(--cl-espacio-3) var(--cl-espacio-4) var(--cl-espacio-3) var(--cl-espacio-3);
+  border-radius:20px 0 20px 20px;background:var(--cl-superficie-elevada);color:var(--cl-texto);font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);font-weight:500;box-shadow:var(--cl-elevacion-tarjeta)}
+.cl-aviso--exito,.cl-aviso--alerta,.cl-aviso--tinta{box-shadow:none}
+.cl-aviso .cl-icono{width:20px;height:20px}
+.cl-aviso > .cl-icono{margin-top:2px}
+.cl-aviso b{font-weight:600}
+.cl-aviso__icono{display:grid;place-items:center;width:32px;height:32px;border-radius:10px 0 10px 10px;background:var(--cl-superficie-hundida);color:var(--cl-texto-secundario)}
+.cl-aviso__icono + *{padding-top:var(--cl-espacio-1)}
+/* Aviso con acción: la acción va debajo del texto, en la misma columna. */
+.cl-aviso__cuerpo{display:flex;flex-direction:column;gap:var(--cl-espacio-2);align-items:flex-start}
+.cl-aviso__cuerpo > .cl-btn--texto{margin-left:calc(-1*var(--cl-espacio-3))}
+/* En los tonos con fondo propio, los enlaces y botones de texto toman el color del aviso. */
+.cl-aviso--exito,.cl-aviso--tinta{--cl-texto-secundario:currentColor;--cl-superficie-hundida:color-mix(in srgb,currentColor 14%,transparent);--cl-foco:currentColor}
+.cl-aviso--exito{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.cl-aviso--exito .cl-aviso__icono{background:var(--cl-sobre-energia);color:var(--cl-energia)}
+.cl-aviso--alerta{background:var(--cl-alerta-suave)}
+.cl-aviso--alerta .cl-aviso__icono{background:var(--cl-alerta);color:var(--cl-sobre-alerta)}
+.cl-aviso--alerta > .cl-icono{color:var(--cl-alerta-texto)}
+.cl-aviso--tinta{background:var(--cl-accion);color:var(--cl-sobre-accion)}
+
+/* Cuenta regresiva: la cápsula de Reserva, el único amarillo del sistema ------ */
+.cl-cuenta{display:inline-flex;align-items:center;gap:4px;padding:3px 10px 3px 8px;border-radius:var(--cl-radio-pildora);background:var(--cl-reserva);color:var(--cl-sobre-reserva);
+  font-family:var(--cl-familia-marca);font-size:.875rem;line-height:1.125rem;font-weight:700;white-space:nowrap;vertical-align:middle}
+.cl-cuenta .cl-icono{width:16px;height:16px}
+.cl-cuenta--grande{gap:var(--cl-espacio-2);padding:var(--cl-espacio-2) var(--cl-espacio-5) var(--cl-espacio-2) var(--cl-espacio-4);font-size:2.25rem;line-height:1.2;font-weight:800;letter-spacing:-.02em}
+.cl-cuenta--grande .cl-icono{width:28px;height:28px}
+
+/* Entorno de ensayo ---------------------------------------------------------- */
+.cl-banda-ensayo{flex:none;position:relative;z-index:5;display:flex;align-items:center;gap:var(--cl-espacio-2);min-height:36px;padding:6px var(--cl-margen-movil);
+  background:var(--cl-autoridad);color:var(--cl-sobre-autoridad);font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:500}
+.cl-banda-ensayo b{flex:none;padding:3px 10px;border-radius:var(--cl-radio-pildora);background:var(--cl-energia);color:var(--cl-sobre-energia);font-weight:700}
+
+/* Línea obligatoria en toda pantalla donde se compra --------------------------- */
+.cl-responsable{font-size:var(--cl-tipografia-escala-legal-size);line-height:var(--cl-tipografia-escala-legal-line);font-weight:500;color:var(--cl-texto-terciario);text-align:center;text-wrap:balance}
+.cl-responsable--izquierda{text-align:left}
+
+@media (forced-colors:active){
+  .cl-aviso,.cl-cuenta,.cl-banda-ensayo b,.cl-esqueleto{border:1px solid CanvasText}
+}

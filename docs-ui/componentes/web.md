@@ -19,6 +19,8 @@ Reglas comunes:
 - Solo llevan `"use client"` los que tienen estado o crean manejadores: formularios con contexto, `BarraPestanas`, `Pestanas`, `Segmentado`, `CuadriculaNumeros`, `Numero`, `Dialogo`, `HojaInferior`, `Redactar`. Los demás se pueden pintar desde un Server Component (sin pasarles funciones).
 - La galería con todos los estados está en `apps/galeria/web` (puerto 3100).
 
+> **Diseño 2026.** Las medidas y colores de abajo que no coincidan con [SISTEMA-2026.md](../SISTEMA-2026.md), sección 4, son de la versión anterior.
+
 ## Base
 
 ### Texto
@@ -310,6 +312,7 @@ Clase: `cl-pasos`, `cl-paso.is-hecho|is-actual|is-observacion|is-pendiente` y `c
 | `Pasos.pasos` | `{ titulo; detalle?; fecha?; estado }[]` | `estado`: hecho, actual, observacion, pendiente |
 | `BarraPasos.actual`, `total` | `number` | «Paso 2 de 6» |
 | `BarraPasos.titulo` | `string` | Nombre del paso |
+| `BarraPasos.nota` | `string` | Algo corto a la derecha («Guardado 09:41»). Con esta prop, el nombre va junto al paso: «Paso 2 de 6 · Números y precio». |
 
 Accesibilidad: `<ol>`; el actual lleva `aria-current="step"` y cada paso dice su estado a lectores («Hecho: …»). La barra es un `progressbar` con `aria-valuetext`.
 
@@ -328,7 +331,8 @@ Clase: `cl-rifa`, `__cuerpo`, `__nombre`, `__datos`, `__pie`, `__cifras`, `cl-ri
 | `rifador`, `verificado` | | — | Línea del rifador |
 | `destacada` | `boolean` | — | Negativo, una por pantalla |
 | `etiqueta` | `ReactNode` | — | Etiqueta extra en el pie |
-| `sello` | `ReactNode` | «Garantías 5/5» | `null` para quitarlo |
+| `nivel` | `"verificada"`, `"cinco"` | `"verificada"` | Qué dice el sello |
+| `sello` | `ReactNode` | El sello de su nivel | `null` para quitarlo |
 | `foto`, `accion` | `ReactNode` | marcador, «Elegir números» | |
 | `href` / `alPresionar` / `comoEnlace` | | — | Enlace, botón o artículo |
 | `nivelTitulo` | `2 \| 3 \| 4` | `3` | Encabezado |
@@ -341,7 +345,13 @@ Accesibilidad: la de lista es un solo enlace; la destacada es un `article` con s
 
 ### FotoPremio
 
-Clase: `cl-foto`, `--4x3`, `--16x9`, `__nota`. Props: `proporcion` (`"1:1"`), `etiqueta` (nota en mono), `tamanoIcono` (32), `imagen`, `alt`. Decorativa salvo con imagen y alt. Nunca fotos de terceros.
+Clase: `cl-foto`, `--4x3`, `--16x9`, `__nota`. Props: `proporcion` (`"1:1"`), `etiqueta` (nota en mono), `tamanoIcono` (32), `imagen`, `alt`, `categoria` («motos», o un ícono si no es un premio: dibuja la categoría en el marcador sin foto). Decorativa salvo con imagen y alt. Nunca fotos de terceros.
+
+### Ilustracion y TarjetaInteres
+
+Los diez dibujos de categoría viven en `@clover/tokens/categorias` y los usan las cinco apps: cambiar uno allí lo cambia en todas. `Ilustracion { categoria; tamano? = 44; sobreTrebol?; sobreOscuro? }` es decorativa. `TarjetaInteres { categoria; texto; elegida; alAlternar }` es la losa de «¿Qué te gusta?»: dibujo, nombre y marca; elegida, a Trébol pleno.
+
+Accesibilidad: es una casilla (`checkbox`) con su nombre y si está marcada; no depende solo del color.
 
 ### Etiqueta
 
@@ -363,8 +373,8 @@ Clase: `cl-sello`, `__cuenta`; `cl-garantias`, `__cabeza`, `__item`, `__titulo`,
 
 | Prop | Tipo | Para qué |
 | --- | --- | --- |
-| `SelloGarantias.cuenta` | `string` («5/5») | Compacto |
-| `SelloGarantias.resolucion` | `string` | «Autorizada · Res. 0000 de 2026» |
+| `SelloGarantias.nivel` | `"verificada"`, `"cinco"` | «Verificada por Clover» o «5 garantías» |
+| `SelloGarantias.resolucion` | `string` | Solo con `nivel="cinco"` y un número real |
 | `Garantias.items` | `{ clave; titulo; detalle; icono; estado?; comprobante?; alVer? }[]` | Cada garantía |
 | `Garantias.titulo`, `nivelTitulo`, `comoEnlace` | | |
 
@@ -372,17 +382,19 @@ Accesibilidad: el estado de cada ítem es un ícono con nombre («Cumplida», «
 
 ### Boleto
 
-Clase: `cl-boleto`, `--horizontal`, `__cuerpo`, `__cabeza`, `__rifa`, `__datos`, `__legal`, `__talon`, `__numero`, `__qr`, `__verificacion`, `__codigo`.
-
 | Prop | Tipo | Por defecto | Para qué |
 | --- | --- | --- | --- |
-| `orientacion` | `"vertical" \| "horizontal"` | `"vertical"` | Celular o escritorio |
-| `numero`, `rifa`, `sorteo`, `valor`, `titular`, `loteria` | `string` | — | Datos en mono |
-| `codigo` | `string` | — | Solo en el vertical |
-| `qr` | `ReactNode` | marcador | QR real |
-| `estado` | `"vigente" \| "ganador" \| "no-ganador"` | `"vigente"` | Etiqueta en la cabeza |
-| `legal` | `string` | línea responsable | |
-| `colorMuesca` | `string` | fondo | `--cl-boleto-muesca` |
+| `orientacion` | `"vertical" \| "horizontal"` | `"vertical"` | Celular, o para compartir y escritorio |
+| `numero`, `rifa`, `sorteo`, `valor`, `titular`, `loteria` | `string` | — | Se leen siempre; valor y titular solo se ven en el horizontal |
+| `rifador` | `string` | — | Quién la organiza |
+| `nivel` | `"verificada" \| "cinco"` | — | El sello de la rifa. Sin él no se muestra ninguno |
+| `codigo`, `alCopiar` | `string`, función | — | Código de verificación y su botón «Copiar» |
+| `qr`, `alAbrirQr` | `ReactNode`, función | `QrMarcador` | QR real, y verlo grande |
+| `estado` | `"vigente" \| "por-confirmar" \| "ganador" \| "no-ganador" \| "vencido"` | `"vigente"` | Trébol mientras juega, negro si ganó, gris si ya se sorteó; siempre con palabra |
+| `acciones` | `ReactNode` | — | Botones al pie |
+| `legal` | `string` | — | Línea al pie del talón; la de juego responsable la pone la pantalla |
+
+Las dos muescas del troquel son **recortes de verdad**: se ve el fondo que haya detrás. No se pintan círculos ni existe `colorMuesca`.
 
 Accesibilidad: `article` con nombre «Boleto N.º 0427, …»; el QR de marcador es `role="img"` con nombre. `QrMarcador` se exporta aparte.
 

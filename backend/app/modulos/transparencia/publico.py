@@ -11,10 +11,14 @@ from app.core import reloj
 from app.core.errores import NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
+from app.modulos.catalogo import servicio as catalogo
 from app.modulos.rifadores.modelos import PerfilRifador
+from app.modulos.rifas import premios
 from app.modulos.rifas.modelos import Rifa
+from app.modulos.sorteos import fechas
+from app.modulos.sorteos.modelos import EstadoSorteo
 from app.modulos.sorteos.modelos import Sorteo as SorteoNucleo
-from app.modulos.transparencia import adaptadores, comun, sellado, sorteo, transmision
+from app.modulos.transparencia import adaptadores, autoridad, comun, sellado, sorteo, transmision
 from app.modulos.transparencia.modelos import Acta, SorteoGna, TipoSorteo
 
 E = sorteo.E
@@ -33,11 +37,20 @@ def _rifa_publica(db: Session, rifa: Rifa) -> dict[str, Any]:
         "vendidos": lista[0].vendidos if lista else None,
         "valor_boleto": rifa.precio_boleto,
         "premio": rifa.valor_premio,
-        "fecha_sorteo": comun.iso(rifa.fecha_sorteo),
+        "es_combo": rifa.es_combo,
+        "premios": premios.breves_de(db, rifa),
+        "fecha_sorteo": comun.iso(fechas.vigente(db, rifa)),
         "cierre_ventas": comun.iso(rifa.cierre_ventas_en),
         "cierre_ventas_texto": comun.fecha_hora(rifa.cierre_ventas_en),
         "estado": rifa.estado,
     }
+
+
+def _regla_loteria(db: Session, rifa: Rifa) -> str:
+    """«las 3 últimas cifras del número del premio mayor»; con 100.000 boletos, también la serie."""
+    params = catalogo.parametros(db)
+    regla = params.reglas_sorteo.get(rifa.cantidad_boletos or 0)
+    return catalogo.descripcion_regla(regla) if regla else "las últimas cifras del premio mayor"
 
 
 def _regla(db: Session, rifa: Rifa, tipo: str) -> dict[str, Any]:
@@ -47,7 +60,7 @@ def _regla(db: Session, rifa: Rifa, tipo: str) -> dict[str, Any]:
             "tipo": "loteria",
             "titulo": f"Esta rifa se sortea con la lotería ({rifa.loteria_codigo})",
             "cifras": cifras,
-            "explicacion": f"Gana el boleto que coincide con las últimas {cifras} cifras del premio mayor.",
+            "explicacion": f"Gana el boleto que coincide con {_regla_loteria(db, rifa)}.",
             "transmision_obligatoria": False,
             "nota": "Con lotería la norma no exige transmisión (§2.2 p. 22: la pide para los sorteos con número "
             "aleatorio). El número ganador lo registra el rifador y Clover lo compara con dos fuentes.",
@@ -65,8 +78,9 @@ def _regla(db: Session, rifa: Rifa, tipo: str) -> dict[str, Any]:
             "lo tocó.",
             f"Las últimas {cifras} cifras: si ese boleto se vendió, gana.",
         ],
-        "sin_vender": "No hay ganador en ese intento. El sorteo queda «próximo a reprogramar» y el rifador pide una "
-        "nueva fecha a la autoridad. Tu boleto sigue participando.",
+        "sin_vender": "No hay ganador en ese intento. El sorteo queda «próximo a reprogramar» y "
+        + ("el rifador pide una nueva fecha a la autoridad." if autoridad.aplica(rifa) else "se pone una nueva fecha.")
+        + " Tu boleto sigue participando.",
         "variante": "Sortear entre todos los números emitidos, como dice la norma (p. 36). La otra opción, sortear "
         "solo entre los vendidos, evita reprogramar pero hay que preguntarla a Coljuegos.",
         "transmision_obligatoria": True,
@@ -77,7 +91,7 @@ def _tus_boletos(db: Session, rifa: Rifa, usuario: Usuario | None, cifras: int) 
     if usuario is None:
         return []
     return [
-        comun.numero_texto(n, cifras) or ""
+        comun.numero_boleto(n, cifras) or ""
         for n in db.scalars(
             select(Boleto.numero)
             .where(Boleto.rifa_id == rifa.id, Boleto.titular_id == usuario.id, Boleto.estado != EstadoBoleto.ANULADO)
@@ -150,15 +164,30 @@ def pagina_sorteo(db: Session, codigo: str, usuario: Usuario | None) -> dict[str
         "aviso_legal": "+18 · Juega con responsabilidad",
     }
     if tipo == TipoSorteo.LOTERIA:
-        nucleo = db.scalar(
-            select(SorteoNucleo).where(SorteoNucleo.rifa_id == rifa.id).order_by(SorteoNucleo.intento.desc()).limit(1)
+        intentos = list(
+            db.scalars(
+                select(SorteoNucleo).where(SorteoNucleo.rifa_id == rifa.id).order_by(SorteoNucleo.intento.desc())
+            )
         )
+        nucleo = intentos[0] if intentos else None
+        # Salió un número sin vender: el que viene es otro intento, y el que ya jugó no se pierde de vista.
+        previo = next((x for x in intentos[1:] if x.estado == EstadoSorteo.CONFIRMADO), None)
         base["loteria"] = {
             "loteria": rifa.loteria_codigo,
-            "fecha": comun.iso(rifa.fecha_sorteo),
+            "fecha": comun.iso(nucleo.fecha_sorteo if nucleo else rifa.fecha_sorteo),
+            "intento": nucleo.intento if nucleo else 1,
             "estado": nucleo.estado if nucleo else None,
-            "numero_ganador": comun.numero_texto(nucleo.numero_ganador, cifras) if nucleo else None,
+            "numero_ganador": comun.numero_boleto(nucleo.numero_ganador, cifras) if nucleo else None,
             "resultado": nucleo.resultado if nucleo else None,
+            "anterior": {
+                "intento": previo.intento,
+                "fecha": comun.iso(previo.fecha_sorteo),
+                "numero_ganador": comun.numero_boleto(previo.numero_ganador, cifras),
+                "resultado": previo.resultado,
+            }
+            if previo
+            else None,
+            "resultados_url": catalogo.pagina_de_resultados(db, rifa.loteria_codigo),
         }
         lista = sellado.lista_de(db, rifa.id)
         base["lista_vendidos"] = {"huella": lista[1].huella, "vendidos": lista[0].vendidos} if lista else None
@@ -179,7 +208,7 @@ def pagina_sorteo(db: Session, codigo: str, usuario: Usuario | None) -> dict[str
                 "hora_autorizada": comun.iso(s.programado_para),
                 "hora_autorizada_texto": comun.fecha_hora(s.programado_para),
                 "faltan_segundos": max(0, int((s.programado_para - ahora).total_seconds())),
-                "falla": "Estamos esperando el número: la solicitud sigue abierta en la cadena."
+                "falla": "Estamos esperando el número: la solicitud sigue abierta."
                 if s.estado == E.SIN_RESPUESTA
                 else None,
                 "reenvios": s.reenvios,
@@ -187,8 +216,7 @@ def pagina_sorteo(db: Session, codigo: str, usuario: Usuario | None) -> dict[str
             "transmision": tx,
             "pasos": _pasos_publicos(db, rifa, s),
             "resultado": sorteo._resultado(db, rifa, s),
-            "nota_video": "El resultado no depende de la transmisión: el número queda en la cadena de bloques y "
-            "cualquiera puede revisarlo.",
+            "nota_video": f"El resultado no depende de la transmisión: {comun.donde_queda_el_numero()}.",
             "intentos": [sorteo._intento_corto(x) for x in sorteo.intentos(db, rifa.id)],
         }
     )
@@ -235,7 +263,7 @@ def prueba_sorteo(db: Session, codigo: str, intento: int | None) -> dict[str, An
             {"titulo": "Número pedido, en vivo", "hora": comun.iso(s.solicitud_en)},
             {"titulo": "Número recibido con su prueba", "hora": comun.iso(s.recibido_en)},
             {
-                "titulo": f"Ganador: el boleto {comun.numero_texto(s.numero_ganador, s.cifras)}"
+                "titulo": f"Ganador: el boleto {comun.numero_boleto(s.numero_ganador, s.cifras)}"
                 if s.vendido
                 else "Sin ganador en este intento",
                 "detalle": f"Vendido el {boleto_venta}" if boleto_venta else None,
@@ -261,10 +289,12 @@ def prueba_sorteo(db: Session, codigo: str, intento: int | None) -> dict[str, An
             "respuesta_tardia": s.respuesta_tardia,
             "ensayo": not getattr(adaptadores.generador(), "es_real", False),
         },
-        "grabacion": (tx.grabacion if tx else None),
+        "grabacion": transmision.grabacion_vista(db, s, tx) if tx else None,
         "acta_huella": acta.huella if acta else None,
         "comprobarlo": [
-            "Abre la respuesta en el explorador: verás el número al azar y que el contrato aceptó su prueba.",
+            "Abre la respuesta en el explorador: verás el número al azar y que el contrato aceptó su prueba."
+            if explorador
+            else "Repite el cálculo con la semilla y la solicitud de la prueba: da el mismo número al azar.",
             f"Toma las últimas {s.cifras} cifras, en decimal.",
             "Busca ese número en la lista de vendidos y compara su huella con la de arriba.",
         ],
@@ -313,7 +343,7 @@ def sorteos_autoridad(db: Session) -> list[dict[str, Any]]:
                 "autorizacion": s.acto or rifa.numero_autorizacion,
                 "intento": s.intento,
                 "fecha": comun.iso(s.programado_para),
-                "numero": comun.numero_texto(s.numero_ganador, s.cifras),
+                "numero": comun.numero_boleto(s.numero_ganador, s.cifras),
                 "transaccion": s.respuesta_ref,
                 "estado": s.estado,
                 "estado_texto": sorteo.ESTADOS_TEXTO[E(s.estado)],
@@ -349,8 +379,8 @@ def comprobar_sorteo(db: Session, codigo: str, intento: int | None) -> dict[str,
         if coincide
         else ("Aún no hay número" if coincide is None else "Algo no coincide con lo publicado"),
         "prueba_verificada_ahora": prueba_ok,
-        "ganador_publicado": comun.numero_texto(s.numero_ganador, s.cifras),
-        "ganador_recalculado": comun.numero_texto(ganador_recalculado, s.cifras),
+        "ganador_publicado": comun.numero_boleto(s.numero_ganador, s.cifras),
+        "ganador_recalculado": comun.numero_boleto(ganador_recalculado, s.cifras),
         "lista_coincide": lista_ok,
         "transaccion": s.respuesta_ref,
         "fecha_hora": comun.iso(s.recibido_en),
@@ -388,6 +418,8 @@ def transmisiones_autoridad(db: Session) -> list[dict[str, Any]]:
                 "al_aire": rep.get("al_aire"),
                 "unicos": rep.get("unicos"),
                 "fallas": len(rep.get("fallas") or []),
+                "cortes": rep.get("cortes"),
+                "grabacion_guardada_hasta": (rep.get("grabacion") or {}).get("guardada_hasta"),
                 "estado": tx.estado,
             }
         )

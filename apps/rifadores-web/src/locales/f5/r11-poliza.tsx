@@ -1,20 +1,38 @@
 'use client';
 
 /**
- * R11 · Póliza. Mesas: R11-1440 (cotización de la aseguradora aliada, simulada) y R11-1440-propia
- * (sube su propia póliza con `subirArchivo('poliza')` y el borrador guarda su referencia en
- * `poliza.documentoRef`; el adelanto baja porque `simular` recibe `polizaPropia`).
+ * R11 · Póliza del premio: se cotiza con la aseguradora aliada (cotización simulada) o se sube una propia con
+ * `subirArchivo('poliza')`, cuya referencia queda en `poliza.documentoRef`. El adelanto cambia solo: `simular` recibe
+ * `polizaPropia`. En un combo la póliza cubre todos los premios; si es «Verificada por Clover», responde Clover
+ * (`combo-garantia.tsx`). Estados: `propia`, `propia-error`, `sin-elegir`, `cotizando`, `cotizada`, `error-cotizar`.
  */
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { agruparMiles, aplicarPorcentaje, formatearFecha, formatearPesos, textoArchivosPermitidos, type BorradorRifa } from '@clover/datos-rifadores';
+import { agruparMiles, aplicarPorcentaje, diasEntre, formatearFecha, formatearPesos, formatearPorcentaje, textoArchivosPermitidos, type BorradorRifa } from '@clover/datos-rifadores';
+import { Boton, Icono } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
-import { Icono } from '@/locales/icono';
+import { Dialogo, Esqueleto, horaAhora } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
 import { AsistentePasos } from './asistente-pasos';
-import { AvisoSimulado, ChipOrigen, ChipSupuesto, formatearMB, leerPesos, M, mensajeSubida, monoNumeros, Pct, revisarArchivo } from './comun';
+import { plazoDe } from './combo';
+import { BloqueGarantia, FilasMonto, GarantiaDelCombo, TITULO_GARANTIA } from './combo-garantia';
+import { ListaPremios } from './combo-piezas';
+import { leerPesos, megas, mensajeSubida, revisarArchivo, sinCortar } from './comun';
 import { useAsistente } from './contexto';
-import { MESES_VIGENCIA_POLIZA, nuevaClave, vigenciaMinima } from './ejemplo';
-import { SimuladorConCalculo } from './simulador';
+import { CargaPdf, type ArchivoConError } from './documento';
+import { nuevaClave, vigenciaMinima } from './ejemplo';
+import { CampoForm, describe, Enlace, ErrorTexto, ListaOpciones, useFija, VistaPrevia } from './piezas';
+
+/** Hasta aquí responde Clover en una «Verificada»; por encima, una aseguradora. */
+const TOPE_CLOVER = 50_000_000;
+
+type Campo = 'archivo' | 'aseguradora' | 'numero' | 'valor' | 'vigencia';
+type Cotizacion = 'cotizando' | 'lista' | 'error';
+
+const OPCIONES = [
+  { clave: 'aliada', titulo: 'Cotizar con la aseguradora aliada', detalle: 'La pagas aquí, con lo demás' },
+  { clave: 'propia', titulo: 'Subir una póliza propia', detalle: 'Si ya tienes una que cumple' },
+] as const;
 
 function fechaDeTexto(t: string): string | null {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t.trim());
@@ -22,38 +40,75 @@ function fechaDeTexto(t: string): string | null {
 }
 
 export function R11Poliza() {
+  const { borrador, reglas, estado } = useAsistente();
+  // Hasta que el borrador llegue no se sabe si es un combo, y de eso depende si el paso existe.
+  if (estado !== 'listo') return <AsistentePasos paso={6} titulo={TITULO_GARANTIA} lateral={null}>{null}</AsistentePasos>;
+  return borrador.combo && reglas?.porcentajes.sinPagoPrevio ? <GarantiaDelCombo /> : <PolizaDelPremio />;
+}
+
+function PolizaDelPremio() {
   const a = useAsistente();
   const repo = useRepositorio();
   const variante = useVariante();
   const { borrador: b, locales: l, reglas } = a;
+  const router = useRouter();
+  // Una «Verificada por Clover» no lleva póliza: este paso no existe en su camino.
+  const sinPoliza = !!reglas?.porcentajes.sinPagoPrevio;
+  useEffect(() => {
+    if (sinPoliza) router.replace('/crear/resumen');
+  }, [sinPoliza, router]);
   const [error, setError] = useState<string | null>(null);
-  const [errores, setErrores] = useState<Record<string, string>>({});
-  const [cotizando, setCotizando] = useState(false);
-  const archivoRef = useRef<HTMLInputElement>(null);
-  const aplicada = useRef(false);
+  const [errores, setErrores] = useState<Partial<Record<Campo, string>>>({});
+  /** `?estado=propia-error` muestra el error del valor hasta que se cambie. */
+  const [valorTocado, setValorTocado] = useState(false);
+  const [cotizacion, setCotizacion] = useState<Cotizacion>(variante === 'cotizando' ? 'cotizando' : variante === 'error-cotizar' ? 'error' : 'lista');
+  const [condiciones, setCondiciones] = useState(false);
+  const cerrarCondiciones = useFija(() => setCondiciones(false));
+  const reloj = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(reloj.current), []);
+
   const valor = b.premio.valor ?? 0;
   const vigencia = b.fechaSorteo ? vigenciaMinima(b.fechaSorteo) : null;
-  const prima = reglas ? aplicarPorcentaje(valor, reglas.porcentajes.poliza.valor) : 0;
-
-  // Mesa «Póliza propia».
-  useEffect(() => {
-    if (variante !== 'propia' || aplicada.current || a.estado !== 'listo') return;
-    aplicada.current = true;
-    a.cambiar((x) => ({ ...x, poliza: { modo: 'propia', numero: x.poliza?.numero ?? '000000', valorAsegurado: x.premio.valor ?? 0, costo: 0, vigente: true } }));
-  }, [variante, a]);
-
+  const pPoliza = reglas?.porcentajes.poliza.valor ?? 0;
+  const prima = aplicarPorcentaje(valor, pPoliza);
+  const errorValor = errores.valor ?? (variante === 'propia-error' && !valorTocado ? textoCubre(25_000_000, valor) : undefined);
   const modo = b.poliza?.modo;
   const propia = l.polizaPropia;
+  const archivo = propia.archivo as ArchivoConError | null;
 
-  const elegirModo = (m: 'aliada' | 'propia') => {
-    setError(null);
-    if (m === 'aliada') {
-      setCotizando(true);
+  // Los estados del tablero, sobre el borrador que haya.
+  const sembrada = useRef(false);
+  useEffect(() => {
+    if (sembrada.current || a.estado !== 'listo' || !variante) return;
+    sembrada.current = true;
+    if (variante === 'propia' || variante === 'propia-error') {
+      const mal = variante === 'propia-error';
+      a.cambiar((x) => ({ ...x, poliza: { modo: 'propia', numero: x.poliza?.numero ?? '0000000', valorAsegurado: mal ? 25_000_000 : (x.premio.valor ?? 0), costo: 0, vigente: true } }));
+      if (mal) {
+        a.cambiarLocales((x) => ({ ...x, polizaPropia: { ...x.polizaPropia, archivo: { nombre: 'poliza-moto.pdf', bytes: megas(0.6) } } }));
+      }
+    } else if (variante === 'sin-elegir') {
+      a.cambiar((x) => ({ ...x, poliza: undefined }));
+    } else if (variante !== 'cotizando') {
       a.cambiarLocales((x) => ({ ...x, polizaElegida: false }));
-      setTimeout(() => setCotizando(false), 400);
+    }
+  }, [variante, a]);
+
+  const cotizar = () => {
+    setCotizacion('cotizando');
+    clearTimeout(reloj.current);
+    reloj.current = setTimeout(() => setCotizacion('lista'), 400);
+  };
+
+  const elegirModo = (m: string) => {
+    setError(null);
+    if (m === modo) return;
+    if (m === 'aliada') {
+      a.cambiarLocales((x) => ({ ...x, polizaElegida: false }));
+      cotizar();
       a.cambiar((x) => ({ ...x, poliza: { modo: 'aliada', valorAsegurado: x.premio.valor ?? 0, costo: prima, vigente: true } }));
     } else {
-      const documentoRef = propia.archivo?.subiendo ? undefined : propia.archivo?.referencia;
+      const documentoRef = archivo?.subiendo ? undefined : archivo?.referencia;
       a.cambiar((x) => ({
         ...x,
         poliza: { modo: 'propia', numero: propia.numero, valorAsegurado: x.poliza?.valorAsegurado ?? x.premio.valor ?? 0, costo: 0, vigente: true, ...(documentoRef ? { documentoRef } : {}) },
@@ -61,31 +116,41 @@ export function R11Poliza() {
     }
   };
 
-  const cambiarPoliza = (c: Partial<NonNullable<BorradorRifa['poliza']>>) =>
-    a.cambiar((x) => (x.poliza ? { ...x, poliza: { ...x.poliza, ...c } } : x));
+  const cambiarPoliza = (c: Partial<NonNullable<BorradorRifa['poliza']>>) => a.cambiar((x) => (x.poliza ? { ...x, poliza: { ...x.poliza, ...c } } : x));
+  const cambiarPropia = (c: Partial<typeof propia>) => a.cambiarLocales((x) => ({ ...x, polizaPropia: { ...x.polizaPropia, ...c } }));
+  const limpiar = (k: Campo) => setErrores((e) => Object.fromEntries(Object.entries(e).filter(([c]) => c !== k)));
 
   /** Sube la póliza al elegirla; el borrador guarda la referencia solo si la subida sale bien. */
   const subir = (f: File) => {
     const e = revisarArchivo('poliza', f);
     if (e) return setErrores((x) => ({ ...x, archivo: e }));
-    setErrores((x) => ({ ...x, archivo: '' }));
-    const anterior = propia.archivo;
+    limpiar('archivo');
+    const anterior = archivo;
     const clave = nuevaClave();
-    a.cambiarLocales((x) => ({ ...x, polizaPropia: { ...x.polizaPropia, archivo: { nombre: f.name, bytes: f.size, url: URL.createObjectURL(f), subiendo: true, clave } } }));
+    cambiarPropia({ archivo: { nombre: f.name, bytes: f.size, url: URL.createObjectURL(f), subiendo: true, clave } });
+    const siVigente = (fn: (x: NonNullable<typeof propia.archivo>) => typeof propia.archivo) => {
+      let vigente = false;
+      a.cambiarLocales((x) => {
+        const actual = x.polizaPropia.archivo;
+        if (actual?.clave !== clave) return x;
+        vigente = true;
+        return { ...x, polizaPropia: { ...x.polizaPropia, archivo: fn(actual) } };
+      });
+      return vigente;
+    };
     repo.subirArchivo('poliza', f, f.name).then(
       (s) => {
-        const l2 = a.cambiarLocales((x) =>
-          x.polizaPropia.archivo?.clave === clave
-            ? { ...x, polizaPropia: { ...x.polizaPropia, archivo: { ...x.polizaPropia.archivo, subiendo: false, referencia: s.referencia, ...(s.simulado ? { simulado: true } : {}) } } }
-            : x,
-        );
-        if (l2.polizaPropia.archivo?.clave === clave) cambiarPoliza({ documentoRef: s.referencia });
+        if (siVigente((x) => ({ ...x, subiendo: false, referencia: s.referencia, subida: horaAhora(), ...(s.simulado ? { simulado: true } : {}) }))) cambiarPoliza({ documentoRef: s.referencia });
       },
       (err: unknown) => {
-        a.cambiarLocales((x) => (x.polizaPropia.archivo?.clave === clave ? { ...x, polizaPropia: { ...x.polizaPropia, archivo: anterior } } : x));
-        setErrores((x) => ({ ...x, archivo: mensajeSubida(err) }));
+        if (siVigente(() => anterior)) setErrores((x) => ({ ...x, archivo: mensajeSubida(err) }));
       },
     );
+  };
+
+  const quitar = () => {
+    cambiarPropia({ archivo: null });
+    cambiarPoliza({ documentoRef: undefined });
   };
 
   const validar = () => {
@@ -94,299 +159,244 @@ export function R11Poliza() {
       return false;
     }
     if (modo === 'aliada') {
+      if (cotizacion !== 'lista') return false;
       a.cambiarLocales((x) => ({ ...x, polizaElegida: true }));
       return true;
     }
-    const e: Record<string, string> = {};
-    if (!propia.archivo) e.archivo = 'Sube la póliza en PDF.';
-    else if (propia.archivo.subiendo) e.archivo = 'Espera a que termine de subir la póliza.';
+    const e: Partial<Record<Campo, string>> = {};
+    if (!archivo) e.archivo = 'Sube la póliza en PDF.';
+    else if (archivo.subiendo) e.archivo = 'Espera a que termine de subir la póliza.';
     if (!propia.aseguradora.trim()) e.aseguradora = 'Escribe el nombre de la aseguradora.';
     if (!propia.numero.trim()) e.numero = 'Escribe el número de póliza.';
     const cubre = b.poliza?.valorAsegurado ?? 0;
-    if (cubre < valor) e.valor = `La póliza cubre ${formatearPesos(cubre)}. Debe cubrir al menos ${formatearPesos(valor)}, el valor del premio.`;
-    const hasta = fechaDeTexto(propia.vigencia.includes('-') ? formatearFecha(propia.vigencia) : propia.vigencia);
-    if (vigencia && (!hasta || hasta < vigencia)) e.vigencia = `La póliza vence el ${hasta ? formatearFecha(hasta) : propia.vigencia}. Debe estar vigente al menos hasta el ${formatearFecha(vigencia)}.`;
+    if (cubre < valor) e.valor = textoCubre(cubre, valor);
+    const hasta = fechaDeTexto(vigenciaTexto);
+    if (vigencia && !hasta) e.vigencia = 'Escribe hasta cuándo está vigente: DD/MM/AAAA.';
+    else if (vigencia && hasta && hasta < vigencia) e.vigencia = `La póliza vence el ${formatearFecha(hasta)}. Debe estar vigente al menos hasta el ${formatearFecha(vigencia)}.`;
     setErrores(e);
-    return Object.values(e).every((v) => !v);
+    const primero = (['archivo', 'aseguradora', 'numero', 'valor', 'vigencia'] as const).find((k) => e[k]);
+    if (primero) document.getElementById(`r11-${primero}`)?.focus();
+    return !primero;
   };
 
-  const campoError = (k: string) =>
-    errores[k] ? (
-      <span className="cl-campo__error" id={`r11-${k}-error`}>
-        <Icono nombre="alerta" tamano={16} />
-        <span>{errores[k]}</span>
-      </span>
-    ) : null;
   const vigenciaTexto = propia.vigencia.includes('-') ? formatearFecha(propia.vigencia) : propia.vigencia;
+  const combo = b.combo;
+  const nPremios = combo?.premios.length ?? 0;
+  // Lo que dura la póliza después de la última entrega: las viviendas tardan más.
+  const despues = combo && vigencia && b.fechaSorteo ? diasEntre(b.fechaSorteo, vigencia) - Math.max(0, ...combo.premios.map(plazoDe)) : 0;
+  const cotizada = modo === 'aliada' && cotizacion === 'lista';
+  const elegida = cotizada && l.polizaElegida;
 
   return (
-    <AsistentePasos paso={5} validar={validar} simulador={reglas ? <SimuladorConCalculo borrador={b} reglas={reglas} /> : null}>
-      <div className="w5-form">
-        <div className="w5-encabezado">
-          <h2>Póliza del premio</h2>
-          <p>La póliza respalda que el ganador reciba su premio.</p>
-        </div>
-        <section className="w5-tarjeta w5-tarjeta--gris w5-reglas" aria-label="Requisito">
-          <span className="cl-icono-caja" style={{ background: '#fff' }}>
-            <Icono nombre="verificado" />
-          </span>
-          <div className="w5-pila-1">
-            <p>
-              Debe cubrir al menos el valor del premio: <M>{formatearPesos(valor)}</M>.
-            </p>
-            {vigencia ? (
-              <p>
-                Debe estar vigente hasta el <M>{formatearFecha(vigencia)}</M>, <M>{MESES_VIGENCIA_POLIZA}</M> meses después del sorteo. <ChipSupuesto />
-              </p>
-            ) : null}
+    <AsistentePasos
+      paso={6}
+      titulo={combo ? TITULO_GARANTIA : 'Póliza del premio'}
+      apoyo={combo ? 'Es una de las cinco garantías de tu rifa.' : 'Respalda que el ganador reciba su premio.'}
+      validar={validar}
+      lateral={combo ? <ListaPremios titulo="Lo que cubre" premios={combo.premios} /> : <VistaPrevia hasta="sorteo" borrador={b} />}
+      etiquetaLateral={combo ? 'Lo que cubre' : 'Así la verán quienes te compran'}
+      {...(cotizada && !elegida
+        ? { accion: { texto: 'Elegir esta póliza', alPresionar: () => a.cambiarLocales((x) => ({ ...x, polizaElegida: true })) } }
+        : combo && !modo
+          ? { accion: { texto: 'Elegir esta póliza', alPresionar: () => { elegirModo('aliada'); a.cambiarLocales((x) => ({ ...x, polizaElegida: true })); } } }
+        : !modo || (modo === 'aliada' && !cotizada)
+          ? { accion: { texto: 'Siguiente', variante: 'suave' as const, alPresionar: validar, deshabilitada: !!modo } }
+          : {})}
+      capas={
+        <Dialogo abierto={condiciones} alCerrar={cerrarCondiciones} titulo="Condiciones de la póliza" pie={<Boton onClick={cerrarCondiciones}>Entendido</Boton>}>
+          <dl className="rw-c-reglamento">
+            <div>
+              <dt>Qué cubre</dt>
+              <dd>{sinCortar(combo ? `Los ${nPremios} premios, ${formatearPesos(valor)}, uno por uno, si alguno no se entrega.` : `El valor del premio, ${formatearPesos(valor)}, si no se le entrega al ganador.`)}</dd>
+            </div>
+            <div>
+              <dt>Desde y hasta cuándo</dt>
+              <dd>
+                {vigencia && b.fechaSorteo
+                  ? `Desde que se expide hasta el ${formatearFecha(vigencia)}, ${diasEntre(b.fechaSorteo, vigencia)} días después del sorteo.`
+                  : 'Desde que se expide. La fecha final sale de la fecha del sorteo.'}
+              </dd>
+            </div>
+            <div>
+              <dt>Quién la expide</dt>
+              <dd>La aseguradora aliada, cuando confirmemos tu pago. El nombre se define en el contrato. La prima no se devuelve.</dd>
+            </div>
+            <div>
+              <dt>Qué no cubre</dt>
+              <dd>Los gastos de tu empresa ni los boletos sin vender.</dd>
+            </div>
+          </dl>
+        </Dialogo>
+      }
+    >
+      {combo ? (
+        <>
+          <BloqueGarantia tono="menta" icono="poliza" titulo={valor > TOPE_CLOVER ? `Tu combo vale más de ${formatearPesos(TOPE_CLOVER)}` : `Una aseguradora responde por los ${nPremios} premios`}>
+            {valor > TOPE_CLOVER ? `Hasta ese valor responde Clover. Para el tuyo hace falta la póliza de una aseguradora, que cubra los ${nPremios} premios.` : 'Si alguno no se entrega a tiempo, lo cubre la póliza.'}
+          </BloqueGarantia>
+          {modo === 'propia' || (modo === 'aliada' && cotizacion !== 'lista') ? null : (
+            <FilasMonto
+              etiqueta="La póliza"
+              filas={[
+                { concepto: 'Cubre', valor: formatearPesos(valor), detalle: `Los ${nPremios} premios, uno por uno` },
+                { concepto: 'Cuesta', valor: formatearPesos(prima), detalle: `${formatearPorcentaje(pPoliza)} · se paga una sola vez` },
+                ...(vigencia ? [{ concepto: 'Hasta', valor: formatearFecha(vigencia), detalle: despues > 0 ? `${despues} días después de la última entrega` : 'Cuatro meses después del sorteo' }] : []),
+              ]}
+            />
+          )}
+          <div className="rw-c-cotizacion__enlaces">
+            {modo === 'propia' ? (
+              <Enlace onClick={() => elegirModo('aliada')}>Cotizar con la aseguradora aliada</Enlace>
+            ) : (
+              <>
+                <Enlace onClick={() => elegirModo('propia')}>Ya tengo una póliza</Enlace>
+                <Enlace onClick={() => setCondiciones(true)}>Ver las condiciones</Enlace>
+                {elegida ? <Enlace onClick={() => a.cambiarLocales((x) => ({ ...x, polizaElegida: false }))}>No usar esta póliza</Enlace> : null}
+              </>
+            )}
           </div>
-        </section>
-        <div className="w5-opciones" role="radiogroup" aria-label="Cómo vas a asegurar el premio" {...(error ? { 'aria-describedby': 'r11-error' } : {})}>
-          {(
-            [
-              ['aliada', 'Cotizar con la aseguradora aliada', 'La pagas aquí, junto con los derechos y la comisión.'],
-              ['propia', 'Subir una póliza propia', 'Si ya tienes una que cumple el requisito.'],
-            ] as const
-          ).map(([m, t, d]) => (
-            <button key={m} type="button" role="radio" aria-checked={modo === m} className={`w5-opcion${modo === m ? ' is-elegida' : ''}`} style={{ minHeight: 96 }} onClick={() => elegirModo(m)}>
-              <span className="w5-radio" />
-              <div className="w5-pila-1">
-                <p className="w5-opcion__t">{t}</p>
-                <p className="w5-opcion__d">{d}</p>
-              </div>
-            </button>
-          ))}
+        </>
+      ) : null}
+      {combo ? null : <section className="rw-c-menta rw-c-pagas rw-c-cubrir" aria-label="Lo que debe cubrir">
+        <p>Debe cubrir al menos</p>
+        <strong>{sinCortar(formatearPesos(valor))}</strong>
+        <p>{vigencia ? `El valor del premio, vigente hasta el ${formatearFecha(vigencia)}: cuatro meses después del sorteo.` : 'El valor del premio, vigente hasta cuatro meses después del sorteo.'}</p>
+      </section>}
+      {combo ? null : <div className="rw-c-formas-poliza">
+        <h2 className="rw-c-rotulo">Elige una opción</h2>
+        <div className="rw-c-tarjeta rw-c-tarjeta--lista" {...(error ? { 'aria-describedby': 'r11-error' } : {})}>
+          <ListaOpciones etiqueta="Cómo vas a asegurar el premio" opciones={OPCIONES.map((o) => ({ ...o, figura: <Icono nombre={o.clave === 'aliada' ? 'poliza' : 'subir'} /> }))} elegida={modo ?? null} alElegir={elegirModo} />
         </div>
-        {error ? (
-          <span className="cl-campo__error" id="r11-error" role="alert">
-            <Icono nombre="alerta" tamano={16} />
-            <span>{error}</span>
-          </span>
-        ) : null}
+        <ErrorTexto id="r11-error">{error}</ErrorTexto>
+      </div>}
 
-        {modo === 'aliada' && reglas ? (
-          cotizando ? (
-            <section className="w5-tarjeta w5-tarjeta--tinta w5-pila-3" aria-label="Cotización" role="status">
-              <p className="w5-gris">Cotizando con la aseguradora aliada…</p>
-              <div className="cl-esqueleto" style={{ height: 120, borderRadius: 12, background: 'var(--cl-color-neutro-100)' }} />
-            </section>
-          ) : (
-            <>
-              <section className="w5-tarjeta w5-tarjeta--tinta w5-pila-3" aria-label="Cotización">
-                <div className="w5-fila-sep">
-                  <div>
-                    <p className="cl-rotulo">Cotización</p>
-                    <p className="w5-h4">Aseguradora aliada</p>
-                  </div>
-                  <span className="cl-icono-caja">
-                    <Icono nombre="poliza" />
-                  </span>
-                </div>
-                <dl className="w5-dl">
-                  <div style={{ gridColumn: '1/-1' }}>
-                    <dt>Tipo</dt>
-                    <dd>Póliza de cumplimiento para la entrega del premio</dd>
-                  </div>
-                  <div>
-                    <dt>Valor asegurado</dt>
-                    <dd className="w5-dato">{formatearPesos(valor)}</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      Vigencia <ChipSupuesto />
-                    </dt>
-                    <dd>Desde la expedición hasta el {vigencia ? <M>{formatearFecha(vigencia)}</M> : '—'}</dd>
-                  </div>
-                </dl>
-                <hr className="w5-linea" />
-                <div className="w5-des">
-                  <span className="w5-des__et w5-fuerte">
-                    Prima
-                    <ChipOrigen origen={reglas.porcentajes.poliza.origen} />
-                  </span>
-                  <span className="w5-des__cifra" style={{ fontSize: 20, lineHeight: '25px' }}>
-                    {formatearPesos(prima)}
-                  </span>
-                  <span className="w5-des__base">
-                    <Pct p={reglas.porcentajes.poliza} /> del valor del premio
-                  </span>
-                </div>
-                <p className="w5-pie w5-gris">La aseguradora la expide cuando confirmemos tu pago. La prima no se devuelve.</p>
-                <p>
-                  <a className="w5-enlace" href="#condiciones" onClick={(e) => e.preventDefault()}>
-                    Ver condiciones de la póliza
-                  </a>
-                </p>
-              </section>
-              {l.polizaElegida ? (
-                <div className="w5-fila-sep" style={{ padding: '4px 0' }}>
-                  <p className="w5-estado" role="status">
-                    <Icono nombre="verificado" tamano={20} className="w5-ico-verde" />
-                    Elegiste esta póliza. La pagas en el resumen.
-                  </p>
-                  <button className="cl-btn cl-btn--texto" type="button" style={{ minHeight: 40 }} onClick={() => a.cambiarLocales((x) => ({ ...x, polizaElegida: false }))}>
-                    Cambiar
-                  </button>
-                </div>
-              ) : (
-                <button className="cl-btn" type="button" style={{ alignSelf: 'flex-start' }} onClick={() => a.cambiarLocales((x) => ({ ...x, polizaElegida: true }))}>
-                  Elegir esta póliza
-                </button>
-              )}
-            </>
-          )
-        ) : null}
-
-        {modo === 'propia' ? (
-          <section className="w5-pila-4" aria-label="Póliza propia">
-            <div className={`cl-campo${errores.archivo ? ' is-error' : ''}`}>
-              <span className="cl-campo__etiqueta" id="r11-pdf">
-                Póliza en PDF
-              </span>
-              <input
-                ref={archivoRef}
-                className="cl-oculto"
-                type="file"
-                accept="application/pdf,.pdf"
-                aria-labelledby="r11-pdf"
-                {...(errores.archivo ? { 'aria-invalid': true, 'aria-describedby': 'r11-archivo-error' } : {})}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) subir(f);
-                  e.target.value = '';
-                }}
-              />
-              {propia.archivo ? (
-                <div className="w5-archivo">
-                  <span className="cl-icono-caja">
-                    <Icono nombre="poliza" />
-                  </span>
-                  <div className="w5-pila-1" style={{ minWidth: 0 }}>
-                    <p className="w5-archivo__nombre">{propia.archivo.nombre}</p>
-                    {propia.archivo.subiendo ? (
-                      <p className="w5-pie w5-gris" role="status" aria-live="polite">
-                        Subiendo…{propia.archivo.bytes > 0 ? <> · <M>{formatearMB(propia.archivo.bytes).replace(' MB', '')}</M> MB</> : null}
-                      </p>
-                    ) : propia.archivo.progreso !== undefined && propia.archivo.progreso < 100 ? (
-                      <>
-                        <p className="w5-pie w5-gris">
-                          Subiendo… <M>{propia.archivo.progreso}</M>&nbsp;% · <M>{formatearMB(propia.archivo.bytes).replace(' MB', '')}</M> MB
-                        </p>
-                        <div className="cl-progreso cl-progreso--fina">
-                          <div className="cl-progreso__barra" role="progressbar" aria-valuenow={propia.archivo.progreso} aria-valuemin={0} aria-valuemax={100} aria-label="Subiendo la póliza">
-                            <span style={{ ['--valor' as string]: `${propia.archivo.progreso}%` }} />
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <p className="w5-fila" style={{ gap: 8 }}>
-                        {propia.archivo.bytes > 0 ? <span className="w5-pie w5-gris w5-mono">{formatearMB(propia.archivo.bytes)}</span> : null}
-                        <span className="w5-coincide">
-                          <Icono nombre="verificado" tamano={16} />
-                          Lista
-                        </span>
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    className="cl-btn cl-btn--texto"
-                    type="button"
-                    style={{ minHeight: 40 }}
-                    onClick={() => {
-                      a.cambiarLocales((x) => ({ ...x, polizaPropia: { ...x.polizaPropia, archivo: null } }));
-                      cambiarPoliza({ documentoRef: undefined });
-                    }}
-                  >
-                    {propia.archivo.subiendo || (propia.archivo.progreso !== undefined && propia.archivo.progreso < 100) ? 'Cancelar' : 'Quitar'}
-                  </button>
-                </div>
-              ) : (
-                <div className={`w5-soltar-grande${errores.archivo ? ' is-error' : ''}`} style={{ minHeight: 120 }}>
-                  <p className="w5-h4" style={{ color: 'var(--cl-texto)' }}>
-                    Arrastra el archivo aquí
-                  </p>
-                  <button className="cl-btn cl-btn--secundario" type="button" onClick={() => archivoRef.current?.click()}>
-                    Elegir archivo
-                  </button>
-                </div>
-              )}
-              {campoError('archivo')}
-              <span className="cl-campo__ayuda">{monoNumeros(textoArchivosPermitidos('poliza'))}</span>
-              <AvisoSimulado simulado={propia.archivo?.simulado} />
+      {modo === 'aliada' && reglas ? (
+        cotizacion === 'cotizando' ? (
+          <section className="rw-c-tarjeta rw-c-cotizando" aria-label="Cotización" role="status">
+            <h2>Cotizando con la aseguradora…</h2>
+            <Esqueleto forma="bloque" ancho="70%" alto={40} />
+            <Esqueleto forma="bloque" ancho="100%" alto={14} />
+            <Esqueleto forma="bloque" ancho="84%" alto={14} />
+          </section>
+        ) : cotizacion === 'error' ? (
+          <section className="rw-c-tarjeta rw-c-aviso rw-c-aviso--neutro" role="alert">
+            <Icono nombre="sin-red" />
+            <h2>No pudimos cotizar en este momento</h2>
+            <p>Intenta de nuevo o sube una póliza propia.</p>
+            <Boton compacto onClick={cotizar}>
+              Intentar de nuevo
+            </Boton>
+          </section>
+        ) : combo ? null : (
+          <section className="rw-c-cotizacion" aria-label="Cotización">
+            <div className="rw-c-menta rw-c-pagas">
+              <p>
+                {elegida ? 'Póliza elegida' : 'Prima'} · {sinCortar(formatearPorcentaje(pPoliza))} del premio
+              </p>
+              <strong>{sinCortar(formatearPesos(prima))}</strong>
+              <p role="status">{elegida ? 'La pagas al enviar la rifa' : 'Un solo pago'}</p>
             </div>
-            <div className="w5-fila-campos w5-fila-campos--308">
-              <div className={`cl-campo${errores.aseguradora ? ' is-error' : ''}`}>
-                <label className="cl-campo__etiqueta" htmlFor="r11-aseguradora">
+            <dl className="rw-c-tarjeta rw-c-tarjeta--lista rw-r-filas">
+              <div>
+                <dt>Valor asegurado</dt>
+                <dd>{sinCortar(formatearPesos(valor))}</dd>
+              </div>
+              <div>
+                <dt>
+                  Cubre
+                  <small>Desde que se expide</small>
+                </dt>
+                <dd>{vigencia ? `Hasta el ${formatearFecha(vigencia)}` : 'Según la fecha del sorteo'}</dd>
+              </div>
+              <div>
+                <dt>
                   Aseguradora
-                </label>
-                <span className="cl-entrada">
-                  <input
-                    id="r11-aseguradora"
-                    value={propia.aseguradora}
-                    aria-invalid={!!errores.aseguradora}
-                    onChange={(e) => a.cambiarLocales((x) => ({ ...x, polizaPropia: { ...x.polizaPropia, aseguradora: e.target.value } }))}
-                  />
-                </span>
-                {campoError('aseguradora')}
+                  <small>Por definir en el contrato</small>
+                </dt>
+                <dd>La aliada de Clover</dd>
               </div>
-              <div className={`cl-campo${errores.numero ? ' is-error' : ''}`}>
-                <label className="cl-campo__etiqueta" htmlFor="r11-numero">
-                  Número de póliza
-                </label>
-                <span className="cl-entrada cl-entrada--mono">
-                  <input
-                    id="r11-numero"
-                    value={propia.numero}
-                    aria-invalid={!!errores.numero}
-                    onChange={(e) => {
-                      const numero = e.target.value;
-                      a.cambiarLocales((x) => ({ ...x, polizaPropia: { ...x.polizaPropia, numero } }));
-                      cambiarPoliza({ numero });
-                    }}
-                  />
-                </span>
-                {campoError('numero')}
-              </div>
-              <div className={`cl-campo${errores.valor ? ' is-error' : ''}`}>
-                <label className="cl-campo__etiqueta" htmlFor="r11-valor">
-                  Valor asegurado
-                </label>
-                <span className="cl-entrada cl-entrada--mono">
-                  <span className="cl-entrada__prefijo">$</span>
-                  <input
-                    id="r11-valor"
-                    inputMode="numeric"
-                    value={b.poliza?.valorAsegurado ? agruparMiles(b.poliza.valorAsegurado) : ''}
-                    aria-invalid={!!errores.valor}
-                    onChange={(e) => cambiarPoliza({ valorAsegurado: leerPesos(e.target.value) ?? 0 })}
-                  />
-                </span>
-                {campoError('valor')}
-              </div>
-              <div className={`cl-campo${errores.vigencia ? ' is-error' : ''}`}>
-                <label className="cl-campo__etiqueta" htmlFor="r11-vigencia">
-                  Vigente hasta
-                </label>
-                <span className="cl-entrada cl-entrada--mono">
-                  <input
-                    id="r11-vigencia"
-                    value={vigenciaTexto}
-                    placeholder="DD/MM/AAAA"
-                    aria-invalid={!!errores.vigencia}
-                    onChange={(e) => a.cambiarLocales((x) => ({ ...x, polizaPropia: { ...x.polizaPropia, vigencia: e.target.value } }))}
-                  />
-                  <Icono nombre="fecha" tamano={20} />
-                </span>
-                {campoError('vigencia')}
-              </div>
-            </div>
-            <div className="w5-nota">
-              <Icono nombre="info" tamano={20} />
-              <p style={{ fontSize: 16, lineHeight: '24px' }}>Revisamos la póliza con la aseguradora antes de autorizar la rifa. No pagas póliza en Clover.</p>
+            </dl>
+            <div className="rw-c-cotizacion__enlaces">
+              <Enlace onClick={() => setCondiciones(true)}>Ver las condiciones</Enlace>
+              {elegida ? <Enlace onClick={() => a.cambiarLocales((x) => ({ ...x, polizaElegida: false }))}>No usar esta póliza</Enlace> : null}
             </div>
           </section>
-        ) : null}
-      </div>
+        )
+      ) : null}
+
+      {modo === 'propia' ? (
+        <section className="rw-c-propia" aria-label="Póliza propia">
+          <div>
+            <CargaPdf id="r11-archivo" nombre="póliza en PDF" archivo={archivo} textoAgregar="Subir la póliza en PDF" error={errores.archivo} alElegir={subir} alCancelar={quitar} />
+            {!archivo ? <p className="cl-campo__ayuda">{sinCortar(textoArchivosPermitidos('poliza'))}</p> : null}
+          </div>
+          <CampoForm id="r11-aseguradora" etiqueta="Aseguradora" error={errores.aseguradora}>
+            <span className="cl-entrada">
+              <input
+                id="r11-aseguradora"
+                value={propia.aseguradora}
+                {...describe('r11-aseguradora', errores.aseguradora)}
+                onChange={(e) => {
+                  limpiar('aseguradora');
+                  cambiarPropia({ aseguradora: e.target.value });
+                }}
+              />
+            </span>
+          </CampoForm>
+          <CampoForm id="r11-numero" etiqueta="Número de póliza" error={errores.numero}>
+            <span className="cl-entrada">
+              <input
+                id="r11-numero"
+                value={propia.numero}
+                {...describe('r11-numero', errores.numero)}
+                onChange={(e) => {
+                  const numero = e.target.value;
+                  limpiar('numero');
+                  cambiarPropia({ numero });
+                  cambiarPoliza({ numero });
+                }}
+              />
+            </span>
+          </CampoForm>
+          <CampoForm id="r11-valor" etiqueta="Valor asegurado" error={errorValor} ayuda={`Al menos ${formatearPesos(valor)}`}>
+            <span className="cl-entrada">
+              <span aria-hidden="true">$</span>
+              <input
+                id="r11-valor"
+                inputMode="numeric"
+                value={b.poliza?.valorAsegurado ? agruparMiles(b.poliza.valorAsegurado) : ''}
+                {...describe('r11-valor', errorValor, true)}
+                onChange={(e) => {
+                  limpiar('valor');
+                  setValorTocado(true);
+                  cambiarPoliza({ valorAsegurado: leerPesos(e.target.value) ?? 0 });
+                }}
+              />
+            </span>
+          </CampoForm>
+          <CampoForm id="r11-vigencia" etiqueta="Vigente hasta" error={errores.vigencia} ayuda={vigencia ? `Al menos hasta el ${formatearFecha(vigencia)}` : 'Cuatro meses después del sorteo'}>
+            <span className="cl-entrada">
+              <input
+                id="r11-vigencia"
+                inputMode="numeric"
+                value={vigenciaTexto}
+                placeholder="DD/MM/AAAA"
+                {...describe('r11-vigencia', errores.vigencia, true)}
+                onChange={(e) => {
+                  limpiar('vigencia');
+                  cambiarPropia({ vigencia: e.target.value });
+                }}
+              />
+              <Icono nombre="fecha" tamano={20} />
+            </span>
+          </CampoForm>
+          <p className="rw-c-pequeno">La confirmamos con la aseguradora antes de pedir la autorización. No pagas póliza en Clover.</p>
+        </section>
+      ) : null}
     </AsistentePasos>
   );
+}
+
+function textoCubre(cubre: number, valor: number): string {
+  return `Cubre ${formatearPesos(cubre)}. Debe cubrir al menos ${formatearPesos(valor)}, el valor del premio.`;
 }

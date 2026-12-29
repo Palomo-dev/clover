@@ -5,9 +5,10 @@ import { Boton } from "../base/Boton";
 import { BotonIcono } from "../base/BotonIcono";
 import { CajaIcono } from "../base/CajaIcono";
 import { Giro } from "../base/Giro";
-import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
-import { useTema } from "../base/tema";
+import { ProveedorTema, useNombreTema, useTema } from "../base/tema";
+import { useColorAlerta } from "./control";
+import { MensajeError } from "./MensajeError";
 
 export type EstadoCarga = "vacio" | "cargando" | "listo" | "error";
 
@@ -51,17 +52,19 @@ export function CargaArchivo({
   testID,
 }: CargaArchivoProps) {
   const tema = useTema();
+  const nombreTema = useNombreTema();
+  const colorAlerta = useColorAlerta();
 
   if (estado === "listo") {
     return (
-      <View testID={testID} style={[estilos.archivo, esquina.m, { borderColor: tema.linea }, style]}>
-        <CajaIcono icono={icono} />
+      <View testID={testID} style={[estilos.archivo, esquina.chica, { borderColor: tema.borde, backgroundColor: tema.superficieElevada }, style]}>
+        <CajaIcono icono={icono} tono="verde" />
         <View style={{ flex: 1, minWidth: 0 }} accessible accessibilityLabel={`${titulo}. Archivo listo: ${nombreArchivo ?? ""}`}>
-          <Texto nivel="cuerpo-fuerte" numberOfLines={1} ellipsizeMode="middle">
+          <Texto nivel="cuerpo-fuerte">
             {nombreArchivo}
           </Texto>
           {detalleArchivo ? (
-            <Texto nivel="pie" tono="secundario">
+            <Texto nivel="compacto" tono="secundario">
               {detalleArchivo}
             </Texto>
           ) : null}
@@ -80,32 +83,30 @@ export function CargaArchivo({
       accessibilityLiveRegion="polite"
       style={[
         estilos.carga,
-        esquina.m,
-        { borderColor: conError ? tema.error : tema.lineaControl, backgroundColor: tema.superficie },
+        esquina.tarjeta,
+        { borderColor: conError ? colorAlerta : tema.borde, backgroundColor: tema.superficieHundida },
         style,
       ]}
     >
-      {estado === "cargando" ? <Giro tamano={32} /> : <Icono nombre={icono} tamano={32} color={tema.texto2} />}
+      {estado === "cargando" ? <Giro tamano={32} /> : <CajaIcono icono={icono} tono="verde" />}
       <Texto nivel="cuerpo-fuerte" centrado>
         {estado === "cargando" ? `Subiendo ${nombreArchivo ?? "el archivo"}` : titulo}
       </Texto>
       {ayuda && estado !== "cargando" ? (
-        <Texto nivel="pie" tono="secundario" centrado>
+        <Texto nivel="compacto" tono="secundario" centrado>
           {ayuda}
         </Texto>
       ) : null}
       {conError && error ? (
-        <View style={estilos.error} role="alert">
-          <Icono nombre="alerta" tamano={16} color={tema.error} />
-          <Texto nivel="pie" tono="error">
-            {error}
-          </Texto>
-        </View>
+        <MensajeError role="alert">{error}</MensajeError>
       ) : null}
       {estado !== "cargando" ? (
-        <Boton variante="secundario" icono={conError ? "subir" : iconoAccion} onPress={alElegir} style={{ alignSelf: "center" }}>
-          {conError ? "Intentar de nuevo" : textoAccion}
-        </Boton>
+        // Sobre el área hundida el botón gris no se vería: aquí su relleno es el de las tarjetas.
+        <ProveedorTema nombre={nombreTema} ajuste={{ superficieHundida: tema.superficieElevada, borde: tema.superficie }}>
+          <Boton variante="secundario" icono={conError ? "subir" : iconoAccion} onPress={alElegir} style={estilos.boton}>
+            {conError ? "Intentar de nuevo" : textoAccion}
+          </Boton>
+        </ProveedorTema>
       ) : null}
     </View>
   );
@@ -123,5 +124,5 @@ const estilos = StyleSheet.create({
     borderStyle: "dashed",
   },
   archivo: { flexDirection: "row", alignItems: "center", gap: espacio[3], padding: espacio[3], borderWidth: 1 },
-  error: { flexDirection: "row", alignItems: "center", gap: 6 },
+  boton: { alignSelf: "center", marginTop: espacio[2] },
 });

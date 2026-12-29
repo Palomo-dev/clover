@@ -1,5 +1,7 @@
 """Arranque en internet: no arranca con secretos de ejemplo, CORS abierto, buzón simulado ni disco local."""
 
+import base64
+
 import pytest
 from pydantic import SecretStr
 
@@ -19,13 +21,12 @@ def _bien() -> tuple[Settings, ConfigPiloto, ConfigCorreo, ConfigAlmacen]:
         database_url="postgresql+psycopg://u:clave@db.interno:5432/railway",
         secreto_app=SECRETO_APP,
         pasarela_secreto=SECRETO_PASARELA,
+        boveda_claves="uno:" + base64.b64encode(b"1" * 32).decode(),
         cors_origenes="https://clover.example.co,https://rifadores.clover.example.co",
         url_publica="https://clover.co",
         url_verificador="https://clover.co/verificar",
     )
-    correo = ConfigCorreo(
-        notificador="correo", resend_api_key=SecretStr("re_x" * 8), correo_remitente="Clover <hola@clover.co>"
-    )
+    correo = ConfigCorreo(notificador="correo", ses_region="us-east-1", correo_remitente="Clover <hola@clover.co>")
     almacen = ConfigAlmacen(
         almacen="s3",
         s3_endpoint="https://c.r2.cloudflarestorage.com",
@@ -51,6 +52,7 @@ def test_secretos_de_ejemplo_cors_abierto_y_buzon_no_pasan() -> None:
     for variable in (
         "CLOVER_SECRETO_APP",
         "CLOVER_PASARELA_SECRETO",
+        "CLOVER_BOVEDA_CLAVES",
         "CLOVER_NOTIFICADOR",
         "CLOVER_ALMACEN",
         "CLOVER_URL_PUBLICA",
@@ -65,7 +67,7 @@ def test_secretos_de_ejemplo_cors_abierto_y_buzon_no_pasan() -> None:
 def test_correo_real_sin_llave_ni_remitente_y_piloto_abierto() -> None:
     s, p, _, a = _bien()
     texto = "\n".join(configuracion.problemas(s, p, ConfigCorreo(notificador="correo", piloto_cerrado=False), a))
-    assert "CLOVER_RESEND_API_KEY" in texto and "CLOVER_CORREO_REMITENTE" in texto and "CLOVER_PILOTO_CERRADO" in texto
+    assert "CLOVER_SES_REGION" in texto and "CLOVER_CORREO_REMITENTE" in texto and "CLOVER_PILOTO_CERRADO" in texto
 
 
 def test_el_arranque_se_niega_con_la_lista(monkeypatch) -> None:  # type: ignore[no-untyped-def]

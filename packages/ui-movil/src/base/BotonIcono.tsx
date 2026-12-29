@@ -1,12 +1,15 @@
-import { Pressable, type StyleProp, type ViewStyle } from "react-native";
-import { color, medida } from "@clover/tokens";
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { color, medida, sombra } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { Icono, type TamanoIcono } from "./Icono";
-import { useNombreTema, useTema } from "./tema";
-import { estiloFoco, type EstadoPulsable } from "./interaccion";
+import { useTema } from "./tema";
+import { useTraduccion } from "./traduccion";
+import { Vidrio } from "./Vidrio";
+import { useReducirMovimiento } from "./movimiento";
+import { estiloFoco, estiloPulsado, type EstadoPulsable } from "./interaccion";
 
-/** `relleno` es un añadido móvil (cl-btn-icono--relleno); `sobre-video` es el círculo translúcido del video. */
-export type VarianteBotonIcono = "normal" | "relleno" | "tinta" | "sobre-video";
+/** `relleno` blanco con borde; `tinta` negro; `compra` Trébol (enviar); `sobre-video`, círculo de vidrio oscuro sobre foto o video. */
+export type VarianteBotonIcono = "normal" | "relleno" | "tinta" | "compra" | "sobre-video";
 
 export interface BotonIconoProps {
   icono: NombreIcono;
@@ -35,26 +38,38 @@ export function BotonIcono({
   testID,
 }: BotonIconoProps) {
   const tema = useTema();
-  const enNegativo = useNombreTema() === "negativo";
+  const traducir = useTraduccion();
+  const reducir = useReducirMovimiento();
+  const enVidrio = variante === "sobre-video" && !presionado;
   let fondo = "transparent";
   let tinta: string = tema.texto;
-  let borde = "transparent";
-  if (variante === "relleno") fondo = tema.superficie2;
+  if (variante === "relleno") fondo = tema.superficieElevada;
+  if (variante === "compra") {
+    fondo = color.protagonista;
+    tinta = color.sobreProtagonista;
+  }
   if (variante === "tinta") {
     fondo = tema.accion;
     tinta = tema.sobreAccion;
   }
   if (variante === "sobre-video") {
-    fondo = presionado ? color.papel : "rgba(0,0,0,0.45)";
-    tinta = presionado ? color.tinta : color.papel;
-    borde = "rgba(255,255,255,0.2)";
+    fondo = presionado ? color.lienzo : "transparent";
+    tinta = presionado ? color.texto : color.lienzo;
   }
-  if (deshabilitado) tinta = tema.texto3;
+  if (presionado && variante !== "sobre-video") {
+    fondo = tema.accion;
+    tinta = tema.sobreAccion;
+  }
+  if (deshabilitado) {
+    tinta = tema.textoDeshabilitado;
+    if (variante === "tinta" || variante === "compra") fondo = tema.superficieHundida;
+  }
 
   const hundido = (e: EstadoPulsable): string | null => {
     if (deshabilitado || !(e.pressed || e.hovered)) return null;
-    if (variante === "tinta") return enNegativo ? color.neutro[100] : color.neutro[800];
-    if (variante === "normal") return tema.superficie;
+    if (variante === "compra") return color.protagonistaHundido;
+    if (variante === "tinta" || (presionado && variante !== "sobre-video")) return tema.accionHundida;
+    if (variante === "normal" || variante === "relleno") return tema.superficieHundida;
     return null;
   };
 
@@ -64,7 +79,7 @@ export function BotonIcono({
       onPress={deshabilitado ? undefined : onPress}
       disabled={deshabilitado}
       accessibilityRole="button"
-      accessibilityLabel={etiqueta}
+      accessibilityLabel={traducir ? traducir(etiqueta) : etiqueta}
       accessibilityState={{ disabled: deshabilitado, selected: presionado }}
       style={(e: EstadoPulsable) => [
         {
@@ -74,14 +89,18 @@ export function BotonIcono({
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: hundido(e) ?? fondo,
-          borderWidth: variante === "sobre-video" ? 1 : 0,
-          borderColor: borde,
         },
+        variante === "relleno" && !presionado ? sombra.tarjeta : null,
+        deshabilitado ? null : estiloPulsado(e, reducir),
         estiloFoco(e, tema),
         style,
       ]}
     >
-      <Icono nombre={icono} tamano={tamanoIcono} color={tinta} />
+      {enVidrio ? <Vidrio modo="oscuro" forma="circulo" interactivo style={StyleSheet.absoluteFill} /> : null}
+      {/* En su propia vista para que en web quede por encima del vidrio, que va en posición absoluta. */}
+      <View pointerEvents="none">
+        <Icono nombre={icono} tamano={tamanoIcono} color={tinta} />
+      </View>
     </Pressable>
   );
 }

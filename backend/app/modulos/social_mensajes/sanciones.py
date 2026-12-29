@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
@@ -28,6 +28,7 @@ from app.core.errores import ErrorClover
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.aprobaciones.modelos import Aprobacion, EstadoAprobacion
 from app.modulos.social_mensajes.modelos import (
+    Caso,
     EstadoSancion,
     Intento,
     Sancion,
@@ -194,6 +195,41 @@ def resumen(ef: Efecto | None) -> dict[str, Any] | None:
 
 class ProveedorSanciones:
     """Interfaz `sanciones` del núcleo (`app.core.proveedores`)."""
+
+    def aplicar(
+        self,
+        db: Session,
+        actor: Usuario,
+        usuario: uuid.UUID,
+        tipo: str,
+        dias: int | None,
+        motivo_codigo: str,
+        detalle_usuario: str,
+        nota_interna: str,
+    ) -> str:
+        from app.modulos.social_mensajes import decisiones
+
+        s = decisiones.aplicar(db, actor, usuario, tipo, dias, motivo_codigo, detalle_usuario, nota_interna, None)
+        return s.codigo
+
+    def reportes_de(self, db: Session, usuario: uuid.UUID) -> dict[str, int]:
+        abiertos, total = db.execute(
+            select(func.count().filter(Caso.resuelto_en.is_(None)), func.count()).where(Caso.reportado_id == usuario)
+        ).one()
+        return {"abiertos": abiertos, "total": total}
+
+    def proponer_advertencia(
+        self,
+        db: Session,
+        actor: Usuario,
+        usuario: uuid.UUID,
+        motivo_codigo: str,
+        detalle_usuario: str,
+        nota_interna: str,
+    ) -> str:
+        from app.modulos.social_mensajes import decisiones
+
+        return decisiones.proponer_advertencia(db, actor, usuario, motivo_codigo, detalle_usuario, nota_interna).codigo
 
     def vigente(self, db: Session, usuario: uuid.UUID) -> dict[str, Any] | None:
         ef = efecto(db, usuario)

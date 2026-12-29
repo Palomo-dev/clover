@@ -9,6 +9,9 @@ Mismas reglas que `AlmacenLocal`:
   llaves del balde). Todo vive bajo `CLOVER_S3_PREFIJO`.
 - `url_firmada(ruta, segundos)` da un enlace de descarga firmado y corto (máximo 15 minutos).
 
+Credenciales: con `CLOVER_S3_ACCESS_KEY_ID` y `CLOVER_S3_SECRET_ACCESS_KEY` se usan esas llaves (R2, Supabase,
+MinIO). Sin ellas, en ECS se usa el rol de la tarea (temporales, se renuevan solas: `credenciales_aws.py`).
+
 Firma AWS Signature V4 hecha aquí, con la biblioteca estándar: sin boto3 ni dependencias nuevas. El secreto
 nunca sale del proceso (solo viaja la firma) y nunca va en errores ni registros.
 """
@@ -35,6 +38,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.core import reloj
 from app.core.errores import ErrorClover
 from app.modulos.archivos.almacen import _PATRON_RUTA, EXTENSIONES_PERMITIDAS, RutaAlmacenInvalida
+from app.modulos.archivos.credenciales_aws import (
+    Credenciales,
+    CredencialesFijas,
+    credenciales_de_tarea,
+    hay_rol_de_tarea,
+)
 
 log = structlog.get_logger("clover.almacen")
 
@@ -70,15 +79,21 @@ class ConfigAlmacen(BaseSettings):
     def usa_s3(self) -> bool:
         return self.almacen == "s3"
 
+    @property
+    def usa_rol_de_tarea(self) -> bool:
+        """Sin llaves configuradas y dentro de ECS: firma el rol de la tarea."""
+        return not self.s3_access_key_id and not self.s3_secret_access_key.get_secret_value() and hay_rol_de_tarea()
+
     def faltantes(self) -> list[str]:
         faltan = []
+        rol = self.usa_rol_de_tarea
         if not self.s3_endpoint.startswith("https://"):
             faltan.append("CLOVER_S3_ENDPOINT")
         for nombre, valor in (
             ("CLOVER_S3_BUCKET", self.s3_bucket),
             ("CLOVER_S3_REGION", self.s3_region),
-            ("CLOVER_S3_ACCESS_KEY_ID", self.s3_access_key_id),
-            ("CLOVER_S3_SECRET_ACCESS_KEY", self.s3_secret_access_key.get_secret_value()),
+            ("CLOVER_S3_ACCESS_KEY_ID", rol or self.s3_access_key_id),
+            ("CLOVER_S3_SECRET_ACCESS_KEY", rol or self.s3_secret_access_key.get_secret_value()),
         ):
             if not valor:
                 faltan.append(nombre)
@@ -102,9 +117,10 @@ def _q(texto: str, seguro: str = "-_.~") -> str:
 
 
 class FirmadorV4:
-    def __init__(self, llave_id: str, secreto: str, region: str, servicio: str = "s3") -> None:
+    def __init__(self, llave_id: str, secreto: str, region: str, servicio: str = "s3", token: str = "") -> None:
         self.llave_id = llave_id
         self._secreto = secreto
+        self._token = token  # solo con credenciales temporales (rol de la tarea)
         self.region = region
         self.servicio = servicio
 
@@ -140,6 +156,8 @@ class FirmadorV4:
         fecha = amz[:8]
         host = urllib.parse.urlsplit(url).netloc
         todas = {**cabeceras, "host": host, "x-amz-date": amz, "x-amz-content-sha256": carga_huella}
+        if self._token:
+            todas["x-amz-security-token"] = self._token
         consulta = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query, keep_blank_values=True))
         canonica, firmadas = self._canonica(metodo, url, todas, consulta, carga_huella)
         texto = f"AWS4-HMAC-SHA256\n{amz}\n{self._alcance(fecha)}\n{hashlib.sha256(canonica.encode()).hexdigest()}"
@@ -161,6 +179,8 @@ class FirmadorV4:
             "X-Amz-Expires": str(int(segundos)),
             "X-Amz-SignedHeaders": "host",
         }
+        if self._token:
+            consulta["X-Amz-Security-Token"] = self._token
         canonica, _ = self._canonica(metodo, url, {"host": partes.netloc}, consulta, "UNSIGNED-PAYLOAD")
         texto = f"AWS4-HMAC-SHA256\n{amz}\n{self._alcance(fecha)}\n{hashlib.sha256(canonica.encode()).hexdigest()}"
         consulta["X-Amz-Signature"] = self._firma(fecha, texto)
@@ -211,10 +231,11 @@ class AlmacenS3:
         config: ConfigAlmacen,
         transporte: TransporteS3 = transporte_urllib,
         ahora: Callable[[], datetime] | None = None,
+        credenciales: Credenciales | None = None,
     ) -> None:
         self.config = config
-        self._firmador = FirmadorV4(
-            config.s3_access_key_id, config.s3_secret_access_key.get_secret_value(), config.s3_region
+        self._credenciales = credenciales or CredencialesFijas(
+            config.s3_access_key_id, config.s3_secret_access_key.get_secret_value()
         )
         self._transporte = transporte
         self._ahora = ahora or (lambda: datetime.now(UTC))  # la firma usa la hora real, no el reloj de ensayo
@@ -223,6 +244,14 @@ class AlmacenS3:
 
     def __repr__(self) -> str:
         return f"AlmacenS3(balde={self.config.s3_bucket!r})"
+
+    def _firmador(self) -> FirmadorV4:
+        try:
+            c = self._credenciales.obtener()
+        except Exception as exc:
+            log.error("almacen_sin_credenciales", tipo=type(exc).__name__)
+            raise _no_disponible() from None
+        return FirmadorV4(c.llave_id, c.secreto, self.config.s3_region, token=c.token)
 
     # --- rutas -----------------------------------------------------------------------------------------------
     @staticmethod
@@ -243,7 +272,7 @@ class AlmacenS3:
 
     def _pedir(self, metodo: str, url: str, cuerpo: bytes | BinaryIO | None = None, **extra: str) -> RespuestaS3:
         carga = extra.pop("carga_huella", _VACIO)
-        cabeceras = self._firmador.firmar_cabeceras(metodo, url, extra, carga, self._ahora())
+        cabeceras = self._firmador().firmar_cabeceras(metodo, url, extra, carga, self._ahora())
         try:
             return self._transporte(metodo, url, cabeceras, cuerpo, self.config.s3_timeout_segundos)
         except Exception as exc:
@@ -304,12 +333,18 @@ class AlmacenS3:
         """Enlace GET firmado, entre 30 s y 15 min. Quien lo recibe descarga directo del balde."""
         s = segundos or self.config.s3_url_segundos
         s = max(30, min(int(s), URL_MAXIMO_SEGUNDOS))
-        return self._firmador.url_prefirmada("GET", self._url(self._validar(ruta_interna)), s, self._ahora())
+        return self._firmador().url_prefirmada("GET", self._url(self._validar(ruta_interna)), s, self._ahora())
 
     @staticmethod
     def _cerrar(r: RespuestaS3) -> None:
         if r.flujo is not None and hasattr(r.flujo, "close"):
             r.flujo.close()
+
+
+@lru_cache
+def _almacen() -> AlmacenS3:
+    c = config_almacen()
+    return AlmacenS3(c, credenciales=credenciales_de_tarea() if c.usa_rol_de_tarea else None)
 
 
 def almacen_s3() -> AlmacenS3:
@@ -319,4 +354,4 @@ def almacen_s3() -> AlmacenS3:
         raise ErrorClover(
             "ALMACEN_NO_CONFIGURADO", "Todavía no podemos recibir ni entregar archivos. Inténtalo más tarde.", 503
         )
-    return AlmacenS3(c)
+    return _almacen()

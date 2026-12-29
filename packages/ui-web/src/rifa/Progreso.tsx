@@ -1,4 +1,5 @@
 import type { CSSProperties, HTMLAttributes } from "react";
+import { useIdioma } from "../idiomas/Idioma";
 import { cx } from "../utilidades/cx";
 import { formatearEntero, porcentaje } from "../utilidades/formato";
 
@@ -9,12 +10,13 @@ export interface ProgresoProps extends HTMLAttributes<HTMLDivElement> {
   texto?: string;
   /** Nombre accesible de la barra. Por defecto «Boletos vendidos». */
   etiqueta?: string;
-  /** Barra de 4 px para listas (cl-progreso--fina). */
+  /** Barra de 6 px para listas (cl-progreso--fina). */
   fina?: boolean;
 }
 
-/** Barra de progreso de ventas (cl-progreso) en Verde Trébol, con el porcentaje en mono. */
+/** Barra de progreso de ventas (cl-progreso) en Verde Trébol, con el porcentaje siempre escrito. */
 export function Progreso({ vendidos, total, texto, etiqueta = "Boletos vendidos", fina, className, ...resto }: ProgresoProps) {
+  const { t } = useIdioma();
   const valor = porcentaje(vendidos, total);
   const derecha = texto ?? `${formatearEntero(vendidos)} de ${formatearEntero(total)}`;
   return (
@@ -22,19 +24,19 @@ export function Progreso({ vendidos, total, texto, etiqueta = "Boletos vendidos"
       <div
         className="cl-progreso__barra"
         role="progressbar"
-        aria-label={etiqueta}
+        aria-label={t(etiqueta)}
         aria-valuenow={valor}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuetext={`${valor} % vendido, ${formatearEntero(vendidos)} de ${formatearEntero(total)}`}
+        aria-valuetext={t(`${valor} % vendido, ${formatearEntero(vendidos)} de ${formatearEntero(total)}`)}
       >
         <span style={{ "--valor": `${valor}%` } as CSSProperties} />
       </div>
       <div className="cl-progreso__texto">
         <span aria-hidden="true">
-          <b>{valor} %</b> vendido
+          <b>{t(`${valor} %`)}</b> {t("vendido")}
         </span>
-        <span aria-hidden={texto === undefined || undefined}>{derecha}</span>
+        <span aria-hidden={texto === undefined || undefined}>{t(derecha)}</span>
       </div>
     </div>
   );

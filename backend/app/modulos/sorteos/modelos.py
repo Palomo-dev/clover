@@ -6,13 +6,14 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, SmallInteger, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, SmallInteger, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 from app.core.estados import MaquinaEstados
 from app.core.modelos_comunes import check_enum, creado_en, id_uuid
+from app.modulos.rifas.modelos import TipoSorteo
 
 
 class EstadoSorteo(StrEnum):
@@ -55,13 +56,16 @@ class Sorteo(Base):
     __table_args__ = (
         check_enum("estado", EstadoSorteo),
         check_enum("resultado", ResultadoSorteo),
+        check_enum("tipo", TipoSorteo),
+        CheckConstraint("(tipo = 'loteria') = (loteria_codigo IS NOT NULL)", name="loteria_segun_tipo"),
         UniqueConstraint("rifa_id", "intento", name="uq_sorteos_rifa_intento"),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
     rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id"), nullable=False, index=True)
     intento: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
-    loteria_codigo: Mapped[str] = mapped_column(ForeignKey("loterias.codigo"), nullable=False)
+    tipo: Mapped[str] = mapped_column(String(16), nullable=False, default=TipoSorteo.LOTERIA, server_default="loteria")
+    loteria_codigo: Mapped[str | None] = mapped_column(ForeignKey("loterias.codigo"))  # vacía con número aleatorio
     fecha_sorteo: Mapped[datetime] = mapped_column(nullable=False)
     cifras: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     # Regla del tamaño con la que se arma el ganador (copiada al crear el sorteo).
@@ -70,6 +74,8 @@ class Sorteo(Base):
     numero_premio_mayor: Mapped[str | None] = mapped_column(String(8))
     serie: Mapped[str | None] = mapped_column(String(8))
     numero_ganador: Mapped[int | None]
+    # Con número aleatorio: la transacción que trajo el número (§15.2.8 y §15.2.12).
+    transaccion: Mapped[str | None] = mapped_column(String(130))
     resultado: Mapped[str | None] = mapped_column(String(24))
     boleto_ganador_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("boletos.id"))
     confirmado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
@@ -130,6 +136,8 @@ class Liquidacion(Base):
     comision_pagada: Mapped[int] = mapped_column(nullable=False)
     comision_causada: Mapped[int] = mapped_column(nullable=False)
     devolucion_comision: Mapped[int] = mapped_column(nullable=False)
+    # Comisión que se descuenta al liquidar («Verificada por Clover» no la paga por adelantado).
+    comision_descontada: Mapped[int] = mapped_column(nullable=False, default=0, server_default=text("0"))
     poliza_pagada: Mapped[int] = mapped_column(nullable=False)
     desembolso: Mapped[int] = mapped_column(nullable=False)
     pagado_por_adelantado: Mapped[int] = mapped_column(nullable=False)

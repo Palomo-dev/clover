@@ -288,6 +288,17 @@ def sugerencias(
 
 
 @router.post(
+    "/asistente/preguntas/{codigo}/sugerencia",
+    tags=[TAG_APP],
+    summary="R26 · Una respuesta sugerida para una pregunta pública de mi rifa, o null. Nunca se publica sola",
+)
+def sugerencia_pregunta(
+    codigo: str, rifador: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db), _l: None = _limite
+) -> dict[str, Any]:
+    return automaticas.sugerencia_pregunta(db, rifador, codigo)
+
+
+@router.post(
     "/asistente/respuestas-automaticas/reporte",
     tags=[TAG_APP],
     summary="Reportar una respuesta automática (R28 desde el registro, o el comprador que la recibió)",
@@ -295,7 +306,8 @@ def sugerencias(
 def reportar_automatica(
     datos: ReporteAutomatica, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
 ) -> dict[str, Any]:
-    return automaticas.reportar(db, usuario, _uuid(datos.registro_id, "registro"), datos.motivo_codigo, datos.detalle)
+    registro_id = _uuid(datos.registro_id, "registro") if datos.registro_id else None
+    return automaticas.reportar(db, usuario, registro_id, datos.motivo_codigo, datos.detalle, datos.mensaje_id)
 
 
 @router.get(
@@ -312,6 +324,21 @@ def mis_automaticas(rifador: Usuario = Depends(solo_rifador), db: Session = Depe
         if not items
         else None,
     }
+
+
+@router.get(
+    "/rifador/respuestas-automaticas/registro",
+    tags=[TAG_RIFADOR],
+    summary="R28 · Registro de todas mis rifas: lo que contestó y lo que me pasó (paginado)",
+)
+def registro_de_todas(
+    rifa: str | None = Query(None, max_length=12, description="Código de una de mis rifas"),
+    estado: Literal["respondida", "pasada", "pendiente", "cancelada"] | None = Query(None),
+    pag: Paginacion = Depends(paginacion),
+    rifador: Usuario = Depends(solo_rifador),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    return automaticas.registro(db, rifador, rifa, pag, estado)
 
 
 @router.get(
@@ -346,11 +373,12 @@ def guardar_automaticas(
 )
 def registro_automaticas(
     codigo: str = Path(..., max_length=12),
+    estado: Literal["respondida", "pasada", "pendiente", "cancelada"] | None = Query(None),
     pag: Paginacion = Depends(paginacion),
     rifador: Usuario = Depends(solo_rifador),
     db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
-    return automaticas.registro(db, rifador, codigo, pag)
+    return automaticas.registro(db, rifador, codigo, pag, estado)
 
 
 @router.post(
@@ -510,5 +538,7 @@ def riesgo_rifa(
     tags=[TAG_PANEL],
     summary="A13 · Revisión previa de un video (texto y subtítulos) contra las reglas de contenido",
 )
-def riesgo_contenido(datos: ContenidoEntrada, _: Usuario = Depends(_riesgo_videos)) -> dict[str, Any]:
-    return riesgo.contenido(datos.texto, datos.subtitulos)
+def riesgo_contenido(
+    datos: ContenidoEntrada, _: Usuario = Depends(_riesgo_videos), db: Session = Depends(obtener_db)
+) -> dict[str, Any]:
+    return riesgo.contenido(db, datos.texto, datos.subtitulos, datos.rifa_codigo)

@@ -130,7 +130,7 @@ def test_pago_aprobado_sin_boleto_se_devuelve(cliente, db):
     # Laura reserva, crea el pago y la reserva vence antes del aviso: el pago queda «por devolver».
     r = cliente.post(f"/rifas/{esc.rifa.codigo}/reservas", json={"numeros": [500]}, headers=esc.laura.h)
     p = cliente.post(f"/reservas/{r.json()['id']}/pagos", json={"medio": "pse"}, headers=esc.laura.h).json()
-    a.ir_a(a.reloj.ahora() + timedelta(minutes=11))
+    a.ir_a(a.reloj.ahora() + timedelta(minutes=21))
     db.expire_all()
     from app.modulos.pagos import servicio as pagos
 

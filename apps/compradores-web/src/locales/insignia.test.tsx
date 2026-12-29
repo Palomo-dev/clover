@@ -1,15 +1,30 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Rifa } from '@clover/datos-compradores';
 import { cleanup, render, screen } from '@testing-library/react';
-import { RifadorPie } from './f1/comun';
-import { Verificado } from './f2/piezas';
+import { TarjetaDeRifa } from './kit';
+import { Respuesta } from './sorteo/comprobacion';
 import { Insignia } from './f3/comunes';
 
 afterEach(cleanup);
 
+const RIFA = {
+  id: 'moto-1',
+  nombre: 'Moto Yamaha',
+  categoria: 'Motos',
+  precioBoleto: 80000,
+  fechaSorteo: '2027-01-15T23:00:00-05:00',
+  loteria: 'Medellín',
+  cantidadBoletos: 1000,
+  vendidos: 640,
+  reservados: 18,
+  estado: 'en_venta',
+  nivel: 'verificada',
+} as unknown as Rifa;
+
 /** Desde el 01/12/2026 el rifador verificado se marca con el sello ondulado (InsigniaVerificado), no con el escudo. */
 describe('Insignia de rifador verificado', () => {
   it('C1 · tarjeta: junto al nombre va el sello solo, con nombre accesible «Rifador verificado»', () => {
-    const { container } = render(<RifadorPie rifador={{ nombre: 'Motos del Valle S.A.S.', verificado: true }} />);
+    const { container } = render(<TarjetaDeRifa rifa={{ ...RIFA, rifadorNombre: 'Motos del Valle S.A.S.', rifadorVerificado: true }} />);
     const sello = screen.getByRole('img', { name: 'Rifador verificado' });
     expect(sello.tagName.toLowerCase()).toBe('svg');
     expect(sello.classList.contains('cl-insignia-verificado')).toBe(true);
@@ -23,15 +38,15 @@ describe('Insignia de rifador verificado', () => {
   });
 
   it('C1 · sin verificar no hay sello', () => {
-    render(<RifadorPie rifador={{ nombre: 'Laura Restrepo', verificado: false }} />);
+    render(<TarjetaDeRifa rifa={{ ...RIFA, rifadorNombre: 'Laura Restrepo', rifadorVerificado: false }} />);
     expect(screen.queryByRole('img', { name: 'Rifador verificado' })).toBeNull();
   });
 
-  it('«Verificado» (C10, C15): el sello es decorativo porque el texto ya lo dice', () => {
-    const { container } = render(<Verificado />);
+  it('C15 · «Es real»: el sello es decorativo porque el texto ya lo dice', () => {
+    const { container } = render(<Respuesta tono="trebol" titulo="Es real" texto="Participa en el sorteo del 15/01/2027." />);
     const sello = container.querySelector('svg.cl-insignia-verificado');
     expect(sello?.getAttribute('aria-hidden')).toBe('true');
-    expect(container.textContent).toBe('Verificado');
+    expect(screen.getByRole('heading', { name: 'Es real' })).toBeTruthy();
     expect(screen.queryByRole('img')).toBeNull();
   });
 

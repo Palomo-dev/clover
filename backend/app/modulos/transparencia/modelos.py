@@ -1,7 +1,7 @@
 """Tablas del módulo `transparencia` (prefijo `trn_`). Solo tipos estándar: JSON, LargeBinary, Uuid.
 
 Correspondencia con el modelo de datos de la norma (§15.2):
-- §15.2.8 `tipo_de_sorteo` → `trn_config_sorteo.tipo_sorteo` (sustituto de A-11);
+- §15.2.8 `tipo_de_sorteo` → `rifas.tipo_sorteo` (del núcleo);
   `hash_transaccion_blockchain_sorteo` → `trn_sorteos.respuesta_ref`.
 - §15.2.9 `código_hash` / `hash_boleto` → `trn_huellas.huella`; `id_blockchain_boleto` → `trn_huellas.id`.
 - §15.2.11 boletos en blockchain → `trn_huellas` + `trn_lotes` (`registro_anchor`) + `trn_anclas`.
@@ -17,18 +17,21 @@ from sqlalchemy import (
     JSON,
     Boolean,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     SmallInteger,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 from app.core.estados import MaquinaEstados
 from app.core.modelos_comunes import check_enum, creado_en, id_uuid
+from app.modulos.rifas.modelos import TipoSorteo as TipoSorteo  # del núcleo; se reexporta para el módulo
 
 # ============================================================== sello
 
@@ -65,7 +68,8 @@ class Huella(Base):
     version: Mapped[str] = mapped_column(String(16), nullable=False)
     origen: Mapped[str] = mapped_column(String(16), nullable=False)
     contenido: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
-    hash_pdf: Mapped[str | None] = mapped_column(String(64))
+    hash_pdf: Mapped[str | None] = mapped_column(String(64))  # del último PDF entregado; nulo si aún no se genera
+    hashes_pdf_previos: Mapped[list[str] | None] = mapped_column(JSON)  # los que se entregaron antes, también buenos
     lote_id: Mapped[int | None] = mapped_column(ForeignKey("trn_lotes.id"), index=True)
     indice: Mapped[int | None] = mapped_column(Integer)
     prueba: Mapped[list[dict[str, str]] | None] = mapped_column(JSON)
@@ -178,23 +182,6 @@ class ListaVendidos(Base):
 # ============================================================== sorteo con número aleatorio
 
 
-class TipoSorteo(StrEnum):
-    LOTERIA = "loteria"
-    GNA = "gna"
-
-
-class ConfigSorteo(Base):
-    """Tipo de sorteo de la rifa mientras el núcleo no lo tenga (A-11)."""
-
-    __tablename__ = "trn_config_sorteo"
-    __table_args__ = (check_enum("tipo_sorteo", TipoSorteo),)
-
-    rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id"), primary_key=True)
-    tipo_sorteo: Mapped[str] = mapped_column(String(16), nullable=False)
-    actualizado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
-    actualizado_en: Mapped[datetime] = mapped_column(nullable=False)
-
-
 class EstadoSorteoGna(StrEnum):
     PROGRAMADO = "programado"
     ARMANDO = "armando"  # persona 1 armó; falta la 2
@@ -207,23 +194,25 @@ class EstadoSorteoGna(StrEnum):
     SUSPENDIDO = "suspendido"  # suspendido sin respuesta, con doble control
     NO_ARMADO = "no_armado"  # no se armó a tiempo
     REPROGRAMADO = "reprogramado"  # cerrado: existe un intento nuevo
+    CANCELADO = "cancelado"  # la rifa se canceló: no se sortea
 
 
 E = EstadoSorteoGna
 MAQUINA_SORTEO_GNA = MaquinaEstados[EstadoSorteoGna](
     "el sorteo con número aleatorio",
     {
-        E.PROGRAMADO: [E.ARMANDO, E.NO_ARMADO, E.DETENIDO],
-        E.ARMANDO: [E.ARMADO, E.NO_ARMADO, E.DETENIDO],
-        E.ARMADO: [E.SOLICITADO, E.DETENIDO],
-        E.SOLICITADO: [E.GANADOR, E.SIN_VENDER, E.SIN_RESPUESTA],
-        E.SIN_RESPUESTA: [E.GANADOR, E.SIN_VENDER, E.SUSPENDIDO, E.SOLICITADO],
-        E.SIN_VENDER: [E.REPROGRAMADO],
-        E.SUSPENDIDO: [E.REPROGRAMADO],
-        E.DETENIDO: [E.REPROGRAMADO],
-        E.NO_ARMADO: [E.REPROGRAMADO],
+        E.PROGRAMADO: [E.ARMANDO, E.NO_ARMADO, E.DETENIDO, E.CANCELADO],
+        E.ARMANDO: [E.ARMADO, E.NO_ARMADO, E.DETENIDO, E.CANCELADO],
+        E.ARMADO: [E.SOLICITADO, E.DETENIDO, E.CANCELADO],
+        E.SOLICITADO: [E.GANADOR, E.SIN_VENDER, E.SIN_RESPUESTA, E.CANCELADO],
+        E.SIN_RESPUESTA: [E.GANADOR, E.SIN_VENDER, E.SUSPENDIDO, E.SOLICITADO, E.CANCELADO],
+        E.SIN_VENDER: [E.REPROGRAMADO, E.CANCELADO],
+        E.SUSPENDIDO: [E.REPROGRAMADO, E.CANCELADO],
+        E.DETENIDO: [E.REPROGRAMADO, E.CANCELADO],
+        E.NO_ARMADO: [E.REPROGRAMADO, E.CANCELADO],
         E.GANADOR: [],
         E.REPROGRAMADO: [],
+        E.CANCELADO: [],
     },
 )
 ESTADOS_CERRADOS_GNA = {E.SIN_VENDER, E.SUSPENDIDO, E.DETENIDO, E.NO_ARMADO}
@@ -339,6 +328,24 @@ class Reprogramacion(Base):
     aprobada_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
     aprobada_en: Mapped[datetime | None]
     nuevo_sorteo_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("trn_sorteos.id"))
+
+
+class AvisoAutoridad(Base):
+    """Aviso a la autoridad competente. Sin correo configurado queda pendiente (`enviado_en` vacío) y no se pierde."""
+
+    __tablename__ = "trn_avisos_autoridad"
+    __table_args__ = (
+        Index("ix_trn_avisos_autoridad_pendientes", "creado_en", postgresql_where=text("enviado_en IS NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    rifa_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("rifas.id"), index=True)
+    asunto: Mapped[str] = mapped_column(String(200), nullable=False)
+    texto: Mapped[str] = mapped_column(Text, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(nullable=False)
+    intentos: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    enviado_en: Mapped[datetime | None]
+    destino: Mapped[str | None] = mapped_column(String(254))
 
 
 class Acta(Base):

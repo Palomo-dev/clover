@@ -13,20 +13,45 @@
  * Variables de entorno:
  * - NEXT_PUBLIC_CLOVER_DATOS = ejemplo | api (por defecto, ejemplo)
  * - NEXT_PUBLIC_CLOVER_API_URL = URL base de la API (solo con api)
- * - NEXT_PUBLIC_CLOVER_ENSAYO = 1 para la banda de ensayo
+ * - NEXT_PUBLIC_CLOVER_ENSAYO = 1 en ensayo (muestra las ayudas para simular; no cambia ningún código)
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Comprador, RepositorioCompradores } from '@clover/datos-compradores';
-import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
+import { conInvitado, type Comprador, type RepositorioCompradores } from '@clover/datos-compradores';
+import { ESCENAS_CONTROL, crearRepositorioEjemplo, type EscenaControl } from '@clover/datos-compradores/ejemplo';
 import { crearRepositorioApi } from '@clover/datos-compradores/api';
+import { AvisoInvitado } from '@/locales/aviso-invitado';
 import { AvisoSesionPerdida } from '@/locales/sesion-perdida';
+import { URL_API } from './entorno';
 import { useHidratado } from './hidratado';
+import { almacenInvitado } from './invitado';
 import { alCambiarSesionPerdida, avisarSesionPerdida, conAvisoDeSesion, sesionPerdidaActual } from './sesion-perdida';
 
 export { useHidratado } from './hidratado';
 
 const CLAVE_SESION = 'clover-compradores-sesion';
 const CLAVE_TOKEN = 'clover-compradores-token';
+const CLAVE_RESERVAS = 'clover-compradores-reservas';
+
+/** Las reservas sin sesión de esta pestaña: así recargar no las pierde. */
+const tokensReserva = {
+  leer(): Record<string, string> {
+    if (typeof window === 'undefined') return {};
+    try {
+      return JSON.parse(window.sessionStorage.getItem(CLAVE_RESERVAS) ?? '{}') as Record<string, string>;
+    } catch {
+      return {};
+    }
+  },
+  guardar(tokens: Record<string, string>) {
+    if (typeof window === 'undefined') return;
+    try {
+      window.sessionStorage.setItem(CLAVE_RESERVAS, JSON.stringify(tokens));
+    } catch {
+      // Sin almacenamiento, siguen en memoria.
+    }
+  },
+};
+
 
 let repositorio: RepositorioCompradores | null = null;
 
@@ -38,29 +63,39 @@ function sesionGuardada(): boolean {
 /** La sesión se perdió (sesión única o vencida): se anota para el aviso. */
 const alPerderSesion = (motivo: 'reemplazada' | 'vencida') => avisarSesionPerdida(motivo);
 
+/** Con datos de ejemplo, `?control=` al abrir la página muestra «Tu control» en ese momento (ver `ESCENAS_CONTROL`). */
+function escenaControl(): EscenaControl | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const pedida = new URLSearchParams(window.location.search).get('control');
+  return ESCENAS_CONTROL.find((e) => e === pedida);
+}
+
 /** Repositorio según el entorno (el de ejemplo vive en memoria). */
 function crearSegunEntorno(): RepositorioCompradores {
   const modo = process.env.NEXT_PUBLIC_CLOVER_DATOS ?? 'ejemplo';
   if (modo === 'api') {
-    // Lo que el contrato aún no ofrece (lo social, Descubrir) sale del repositorio de ejemplo.
+    // En modo API no hay datos de ejemplo: lo que no tiene ruta falla con `no_implementado` (ver BRECHAS-api.md).
     return crearRepositorioApi({
-      baseUrl: process.env.NEXT_PUBLIC_CLOVER_API_URL ?? 'http://127.0.0.1:8000',
+      baseUrl: URL_API,
       token: () => (typeof window === 'undefined' ? null : window.localStorage.getItem(CLAVE_TOKEN)),
       guardarToken: (t) => {
         if (typeof window === 'undefined') return;
         if (t) window.localStorage.setItem(CLAVE_TOKEN, t);
         else window.localStorage.removeItem(CLAVE_TOKEN);
       },
+      tokensReserva,
       alPerderSesion,
-      respaldo: crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada() }),
     });
   }
-  return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), alPerderSesion });
+  return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), rifasNuevas: true, alPerderSesion, control: escenaControl() });
 }
 
-/** Repositorio único de la pestaña, envuelto para notar `sesion_reemplazada` en cualquier llamada. */
+/** Nota `sesion_reemplazada` en cualquier llamada y, sin cuenta, deja en este navegador lo que la persona sigue, guarda y le gusta. */
+const envolver = (repo: RepositorioCompradores) => conAvisoDeSesion(conInvitado(repo, almacenInvitado));
+
+/** Repositorio único de la pestaña. */
 export function obtenerRepositorio(): RepositorioCompradores {
-  if (!repositorio) repositorio = conAvisoDeSesion(crearSegunEntorno());
+  if (!repositorio) repositorio = envolver(crearSegunEntorno());
   return repositorio;
 }
 
@@ -69,7 +104,7 @@ export function obtenerRepositorio(): RepositorioCompradores {
  * Al crear un repositorio de ejemplo para la prueba, pásale `alPerderSesion: avisarSesionPerdida`.
  */
 export function ponerRepositorio(repo: RepositorioCompradores | null): void {
-  repositorio = repo ? conAvisoDeSesion(repo) : null;
+  repositorio = repo ? envolver(repo) : null;
 }
 
 export const ensayo = process.env.NEXT_PUBLIC_CLOVER_ENSAYO === '1';
@@ -148,6 +183,7 @@ export function ProveedorDatos({ children }: { children: ReactNode }) {
     <Contexto.Provider value={valor}>
       {children}
       <AvisoSesionPerdida />
+      <AvisoInvitado sinCuenta={!cargando && !comprador} />
     </Contexto.Provider>
   );
 }

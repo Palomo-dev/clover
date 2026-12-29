@@ -4,9 +4,5 @@
 import { CentroVacio } from '@/locales/f3/centro';
 
 export default function PaginaMensajes() {
-  return (
-    <section className="cw-conversacion" aria-label="Conversación">
-      <CentroVacio />
-    </section>
-  );
+  return <CentroVacio />;
 }

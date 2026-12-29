@@ -11,7 +11,7 @@ export interface ChipProps extends Omit<ComponentPropsWithRef<"button">, "disabl
   icono?: NombreIcono;
   /** Ícono de 16 después del texto (por ejemplo, «abajo» en un desplegable). */
   iconoFinal?: NombreIcono;
-  /** Conteo en mono: «12». */
+  /** Conteo: «12». */
   cuenta?: number;
   alPresionar?: () => void;
   deshabilitado?: boolean;

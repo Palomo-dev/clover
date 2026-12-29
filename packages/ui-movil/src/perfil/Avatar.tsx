@@ -1,7 +1,8 @@
 import { Image, View, type StyleProp, type ViewStyle } from "react-native";
 import { color, esquina } from "@clover/tokens";
+import { useNombreTema, useTemaOscuro } from "../base/tema";
 import { Texto } from "../base/Texto";
-import { familiaPara, type NivelTexto } from "../base/tipografia";
+import { estiloFamilia, type NivelTexto } from "../base/tipografia";
 
 export type TamanoAvatar = 32 | 40 | 48 | 64 | 72;
 
@@ -11,7 +12,7 @@ export interface AvatarProps {
   tamano?: TamanoAvatar;
   /** URL de la foto; sin ella van las iniciales. */
   imagen?: string;
-  /** Rifadores y empresas llevan esquina ganadora; personas, redondo. */
+  /** Rifador o empresa: Esquina Ganadora en Pino. Las personas van en círculo Menta. */
   rifador?: boolean;
   /** Iniciales propias; por defecto salen del nombre. */
   iniciales?: string;
@@ -30,9 +31,11 @@ export const iniciales = (nombre: string): string =>
     .map((p) => p[0])
     .join("") || nombre.slice(0, 1).toUpperCase();
 
-const NIVEL: Record<TamanoAvatar, NivelTexto> = { 32: "pie", 40: "cuerpo-fuerte", 48: "cuerpo-fuerte", 64: "h3", 72: "h3" };
+const NIVEL: Record<TamanoAvatar, NivelTexto> = { 32: "metadato", 40: "dato", 48: "dato", 64: "h2", 72: "precio" };
 
-/** Avatar (equivale a cl-avatar): gris 200 con iniciales en tinta, o la foto. */
+const ESQUINA_32 = { borderRadius: 10, borderTopRightRadius: 0 } as const;
+
+/** Avatar (equivale a cl-avatar): círculo Menta para las personas y Esquina Ganadora en Pino para los rifadores, o la foto. */
 export function Avatar({
   nombre,
   tamano = 40,
@@ -43,7 +46,12 @@ export function Avatar({
   style,
   testID,
 }: AvatarProps) {
-  const forma = rifador ? (tamano >= 64 ? esquina.m : esquina.s) : { borderRadius: tamano / 2 };
+  const oscuro = useTemaOscuro();
+  const enMenta = useNombreTema() === "menta";
+  const forma = !rifador ? { borderRadius: tamano / 2 } : tamano >= 64 ? esquina.tarjeta : tamano === 32 ? ESQUINA_32 : esquina.celda;
+  // Sobre negro o Pino, el Pino no resalta: pasa a Menta. Sobre Menta, el círculo pasa a blanco.
+  const enPino = rifador && !oscuro;
+  const fondo = enPino ? color.autoridad : enMenta ? color.lienzo : color.energia;
   return (
     <View
       testID={testID}
@@ -53,7 +61,7 @@ export function Avatar({
       accessibilityElementsHidden={decorativo}
       importantForAccessibility={decorativo ? "no-hide-descendants" : "yes"}
       style={[
-        { width: tamano, height: tamano, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: color.neutro[200] },
+        { width: tamano, height: tamano, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: fondo },
         forma,
         style,
       ]}
@@ -63,7 +71,9 @@ export function Avatar({
       ) : (
         <Texto
           nivel={NIVEL[tamano]}
-          style={[{ color: color.tinta }, tamano === 32 ? { fontFamily: familiaPara(600) } : null]}
+          accessibilityRole="none"
+          maxFontSizeMultiplier={1.2}
+          style={[estiloFamilia(800, "marca"), { color: enPino ? color.energia : color.sobreEnergia }]}
           importantForAccessibility="no"
         >
           {propias ?? iniciales(nombre)}

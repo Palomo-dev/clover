@@ -25,9 +25,9 @@ export function AvisoBloqueo({ children, titulo, icono = "candado", style, testI
       testID={testID}
       role="note"
       accessibilityLiveRegion="polite"
-      style={[estilos.aviso, esquina.s, { backgroundColor: tema.superficie, borderColor: tema.linea }, style]}
+      style={[estilos.aviso, esquina.chica, { backgroundColor: tema.superficieHundida }, style]}
     >
-      <Icono nombre={icono} tamano={20} />
+      <Icono nombre={icono} tamano={20} color={tema.textoSecundario} />
       <Texto style={{ flex: 1 }}>
         {titulo ? <Texto nivel="cuerpo-fuerte">{`${titulo} `}</Texto> : null}
         {children}
@@ -43,6 +43,5 @@ const estilos = StyleSheet.create({
     alignSelf: "stretch",
     gap: espacio[2],
     padding: espacio[3],
-    borderWidth: 1,
   },
 });

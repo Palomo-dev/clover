@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Cargando } from "./Cargando";
 
 describe("Cargando", () => {
-  it("es un status con el símbolo que gira (decorativo) y el texto en mono", () => {
+  it("es un status con el símbolo que gira (decorativo) y el texto", () => {
     const { container } = render(<Cargando texto="Cargando rifas" />);
     expect(screen.getByRole("status", { name: "Cargando rifas" })).toHaveClass("cl-cargando");
     const simbolo = container.querySelector("img");

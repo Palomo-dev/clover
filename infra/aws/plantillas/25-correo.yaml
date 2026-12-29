@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Clover 25 - Correo. Dominio de envio en Amazon SES con firma DKIM, y el aviso a la API de cada rebote o queja. Lo
+  aplica una persona. Salir del modo de prueba de SES se pide aparte, en la consola.
+
+Parameters:
+  Dominio:
+    Type: String
+    AllowedPattern: "[a-z0-9-]+([.][a-z0-9-]+)+"
+    Description: Dominio propio, sin www. Los correos salen de hola@ ese dominio.
+  ZonaRoute53:
+    Type: String
+    Default: ""
+    Description: Id de la zona en Route 53. Vacio si el DNS esta en otra parte (los registros salen en Outputs).
+  ConectarAvisos:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Poner si cuando la API ya responda en internet. Ella confirma la suscripcion sola.
+
+Conditions:
+  ConZona: !Not [!Equals [!Ref ZonaRoute53, ""]]
+  Conectar: !Equals [!Ref ConectarAvisos, "si"]
+
+Resources:
+  Conjunto:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: clover
+      # Un correo que rebota para siempre o que alguien marca como no deseado no se vuelve a intentar.
+      SuppressionOptions: { SuppressedReasons: [BOUNCE, COMPLAINT] }
+      ReputationOptions: { ReputationMetricsEnabled: true }
+      DeliveryOptions: { TlsPolicy: REQUIRE }
+  Identidad:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: !Ref Dominio
+      ConfigurationSetAttributes: { ConfigurationSetName: !Ref Conjunto }
+      DkimAttributes: { SigningEnabled: true }
+      MailFromAttributes:
+        MailFromDomain: !Sub "correo.${Dominio}"
+        BehaviorOnMxFailure: USE_DEFAULT_VALUE
+
+  Rebotes:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: clover-correo
+      # La API solo acepta firmas de la version 2 (SHA-256).
+      SignatureVersion: "2"
+  RebotesPolitica:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref Rebotes]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SoloSesDeEstaCuenta
+            Effect: Allow
+            Principal: { Service: ses.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref Rebotes
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+  RebotesDesdeSes:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    DependsOn: RebotesPolitica
+    Properties:
+      ConfigurationSetName: !Ref Conjunto
+      EventDestination:
+        Name: rebotes-y-quejas
+        Enabled: true
+        MatchingEventTypes: [bounce, complaint]
+        SnsDestination: { TopicARN: !Ref Rebotes }
+  RebotesALaApi:
+    Type: AWS::SNS::Subscription
+    Condition: Conectar
+    Properties:
+      TopicArn: !Ref Rebotes
+      Protocol: https
+      Endpoint: !Sub "https://api.${Dominio}/avisos/correo/ses"
+
+  Registros:
+    Type: AWS::Route53::RecordSetGroup
+    Condition: ConZona
+    Properties:
+      HostedZoneId: !Ref ZonaRoute53
+      RecordSets:
+        - { Name: !GetAtt Identidad.DkimDNSTokenName1, Type: CNAME, TTL: "300", ResourceRecords: [!GetAtt Identidad.DkimDNSTokenValue1] }
+        - { Name: !GetAtt Identidad.DkimDNSTokenName2, Type: CNAME, TTL: "300", ResourceRecords: [!GetAtt Identidad.DkimDNSTokenValue2] }
+        - { Name: !GetAtt Identidad.DkimDNSTokenName3, Type: CNAME, TTL: "300", ResourceRecords: [!GetAtt Identidad.DkimDNSTokenValue3] }
+        - { Name: !Sub "correo.${Dominio}", Type: MX, TTL: "300", ResourceRecords: [!Sub "10 feedback-smtp.${AWS::Region}.amazonses.com"] }
+        - { Name: !Sub "correo.${Dominio}", Type: TXT, TTL: "300", ResourceRecords: ['"v=spf1 include:amazonses.com ~all"'] }
+        - { Name: !Sub "_dmarc.${Dominio}", Type: TXT, TTL: "300", ResourceRecords: ['"v=DMARC1; p=quarantine; adkim=r; aspf=r"'] }
+
+Outputs:
+  TemaRebotes: { Value: !Ref Rebotes, Export: { Name: clover-correo-rebotes } }
+  RegistroCname1: { Value: !Sub "${Identidad.DkimDNSTokenName1} CNAME ${Identidad.DkimDNSTokenValue1}" }
+  RegistroCname2: { Value: !Sub "${Identidad.DkimDNSTokenName2} CNAME ${Identidad.DkimDNSTokenValue2}" }
+  RegistroCname3: { Value: !Sub "${Identidad.DkimDNSTokenName3} CNAME ${Identidad.DkimDNSTokenValue3}" }
+  RegistroMx: { Value: !Sub "correo.${Dominio} MX 10 feedback-smtp.${AWS::Region}.amazonses.com" }
+  RegistroSpf: { Value: !Sub "correo.${Dominio} TXT v=spf1 include:amazonses.com ~all" }
+  RegistroDmarc: { Value: !Sub "_dmarc.${Dominio} TXT v=DMARC1; p=quarantine; adkim=r; aspf=r" }

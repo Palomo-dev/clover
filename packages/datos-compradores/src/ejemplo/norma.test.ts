@@ -139,7 +139,7 @@ describe('ejemplo · norma de Coljuegos', () => {
 
   it('parámetros: los porcentajes y la retención de la norma, con su texto', async () => {
     const p = await crearRepositorioEjemplo({ latenciaMs: 0 }).parametros();
-    expect(p).toMatchObject({ derechosExplotacionPb: 1400, premioMinimoPb: 4000, retencionIdentidadMeses: 6 });
-    expect(p.textos).toMatchObject({ derechosExplotacion: '14 %', premioMinimo: '40 %', retencionIdentidad: '6 meses', reserva: '10 minutos' });
+    expect(p).toMatchObject({ derechosExplotacionPb: 1400, premioMinimoPb: 3000, retencionIdentidadMeses: 6 });
+    expect(p.textos).toMatchObject({ derechosExplotacion: '14 %', premioMinimo: '30 %', retencionIdentidad: '6 meses', reserva: '10 minutos' });
   });
 });

@@ -49,8 +49,5 @@ export const ENTREGA_ESCENA = {
 /** R17 · Referencia del comprobante de transferencia. */
 export const REFERENCIA_LIQUIDACION = 'LQ-0000-2027';
 
-/** R18 · Reputación que el repositorio no calcula: entregas a tiempo y reclamos resueltos. */
-export const REPUTACION_ESCENA = { aTiempo: 12, reclamosResueltos: 3, reclamos: 3 };
-
 /** R18 · Aviso del certificado de cámara de comercio por vencer. */
 export const CERTIFICADO_POR_VENCER = '2026-12-02';

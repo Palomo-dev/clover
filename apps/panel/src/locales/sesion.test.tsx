@@ -56,7 +56,7 @@ describe("A-06 · sesión reemplazada", () => {
   });
 
   it("A1 avisa «Abriste el panel en otro dispositivo»", () => {
-    render(<Ingreso entorno="Ensayo" vista="usuario" inactividad={false} reemplazada ahora="04/12/2026 10:42" />);
+    render(<Ingreso vista="usuario" inactividad={false} reemplazada ahora="04/12/2026 10:42" />);
     expect(screen.getByText(/Abriste el panel en otro dispositivo/)).toBeTruthy();
   });
 });

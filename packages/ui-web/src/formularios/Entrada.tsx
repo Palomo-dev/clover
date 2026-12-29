@@ -1,5 +1,5 @@
 "use client";
-import type { ChangeEvent, ComponentPropsWithRef } from "react";
+import type { ChangeEvent, ComponentPropsWithRef, ReactNode } from "react";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { cx } from "../utilidades/cx";
 import { Icono } from "../base/Icono";
@@ -12,18 +12,20 @@ export interface EntradaProps extends Omit<ComponentPropsWithRef<"input">, "type
   /** Valor controlado. Sin valor, la entrada es libre (usa defaultValue si quieres). */
   valor?: string;
   alCambiar?: (valor: string) => void;
-  /** Texto fijo antes del valor, en mono: «$». */
+  /** Texto fijo antes del valor: «$». */
   prefijo?: string;
-  /** Texto fijo después del valor, en mono: «COP». */
+  /** Texto fijo después del valor: «COP». */
   sufijo?: string;
   /** Ícono antes del valor (20 px): «buscar». */
   icono?: NombreIcono;
   /** Ícono después del valor (20 px). */
   iconoFinal?: NombreIcono;
+  /** Un botón al final de la caja: borrar, mostrar la clave. */
+  final?: ReactNode;
   /** Error sin Campo: marca aria-invalid. Dentro de un Campo, lo pone el Campo. */
   error?: boolean;
   deshabilitado?: boolean;
-  /** Valor en Geist Mono: cédula, montos, códigos. */
+  /** Valor en la familia de marca, con cifras tabulares: cédula, montos, códigos. */
   mono?: boolean;
 }
 
@@ -37,7 +39,7 @@ const tipoHtml: Record<TipoEntrada, { type: string; inputMode?: "numeric" | "tel
   buscar: { type: "search", inputMode: "search" },
 };
 
-/** Caja de texto de 48 px (cl-entrada). Va dentro de un Campo para tener etiqueta. */
+/** Caja de texto de 56 px (40 en el panel) (cl-entrada); la de buscar va en píldora. Va dentro de un Campo para tener etiqueta. */
 export function Entrada({
   tipo = "texto",
   valor,
@@ -46,6 +48,7 @@ export function Entrada({
   sufijo,
   icono,
   iconoFinal,
+  final,
   error,
   deshabilitado,
   mono,
@@ -63,7 +66,7 @@ export function Entrada({
     alCambiar?.(e.target.value);
   };
   return (
-    <span className={cx("cl-entrada", mono && "cl-entrada--mono", className)}>
+    <span className={cx("cl-entrada", mono && "cl-entrada--mono", (tipo === "buscar" || icono === "buscar") && "cl-entrada--buscar", className)}>
       {icono && <Icono nombre={icono} tamano={20} />}
       {prefijo && (
         <span className="cl-entrada__prefijo">
@@ -88,6 +91,7 @@ export function Entrada({
         </span>
       )}
       {iconoFinal && <Icono nombre={iconoFinal} tamano={20} />}
+      {final}
     </span>
   );
 }

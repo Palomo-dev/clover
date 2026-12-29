@@ -1,15 +1,14 @@
 /** C20 · Preguntas de la rifa. Preguntas públicas sobre el premio, con las respuestas del rifador marcadas. */
-import { fecha, miles, pareceEnlace, pareceTelefono, pesos, type FiltroPreguntas, type Pregunta, type Rifa, type Rifador } from "@clover/datos-compradores";
-import { router, useLocalSearchParams } from "expo-router";
+import { cantidad, fecha, pareceEnlace, pareceTelefono, type FiltroPreguntas, type Pregunta, type Rifa, type Rifador } from "@clover/datos-compradores";
+import { router, useCanGoBack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { FlatList, Pressable, RefreshControl, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, View, type FlatListProps } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Aviso, Boton, BotonIcono, Cabecera, Campo, Chip, Esqueleto, Estado, Hoja, Icono, Pantalla, Texto, useTema } from "@/locales";
-import { color, esquina, espacio, margen } from "@/tema";
+import { Aviso, Boton, BotonIcono, Cabecera, Campo, Chip, Dock, ErrorCarga, Esqueleto, Estado, Etiqueta, FilaChips, Hoja, Pantalla, PieFijo, Tarjeta, Texto, useHuecoInferior, useTema } from "@/locales";
+import { esquina, espacio, margen } from "@/tema";
 import { iniciales } from "./comun/datos";
-import { AvatarF3, CajaGris, Insignia, MenuHoja, PieSobrePestanas } from "./comun/piezas";
-import { TarjetaCompacta } from "./comun/tarjetas";
+import { AvatarF3, MenuHoja, Nota } from "./comun/piezas";
 
 type Filtro = NonNullable<FiltroPreguntas["filtro"]>;
 const FILTROS: { valor: Filtro; texto: string }[] = [
@@ -24,7 +23,8 @@ const ERROR_CONTACTO = "Quita el teléfono, correo o enlace para publicar. Aquí
 export default function C20Preguntas() {
   const { id = "moto-yamaha-mt03" } = useLocalSearchParams<{ id: string }>();
   const repo = useRepositorio();
-  const { avisar, sesion } = useApp();
+  const { avisar, sesion, conCuenta } = useApp();
+  const hayAtras = useCanGoBack();
   const [filtro, setFiltro] = useState<Filtro>("recientes");
   const rifa = useCarga<{ rifa: Rifa; rifador: Rifador }>((r) => r.rifa(id), [id]);
   const lista = useCarga<Pregunta[]>((r) => r.preguntas(id, { filtro }), [id, filtro]);
@@ -34,10 +34,10 @@ export default function C20Preguntas() {
   const [publicando, setPublicando] = useState(false);
   const [errorPublicar, setErrorPublicar] = useState(false);
 
-  const volver = router.canGoBack() ? () => router.back() : undefined;
+  const volver = hayAtras ? () => router.back() : undefined;
   const conContacto = pareceTelefono(texto) || pareceEnlace(texto) || /\S+@\S+\.\S+/.test(texto);
   const valido = texto.trim().length >= 10 && texto.length <= 280 && !conContacto;
-  const alias = sesion?.alias ?? "laura.r";
+  const alias = sesion?.alias ?? "";
 
   const publicar = async () => {
     setPublicando(true);
@@ -60,15 +60,10 @@ export default function C20Preguntas() {
     return (
       <Pantalla sinZonaInferior>
         <Cabecera titulo="Preguntas" onAtras={volver} />
-        <Estado
-          icono="error-circulo"
-          titulo="No pudimos cargar las preguntas."
-          accion={{
-            texto: "Reintentar",
-            onPress: () => {
-              rifa.reintentar();
-              lista.reintentar();
-            },
+        <ErrorCarga
+          onReintentar={() => {
+            rifa.reintentar();
+            lista.reintentar();
           }}
         />
       </Pantalla>
@@ -82,57 +77,32 @@ export default function C20Preguntas() {
 
   const cabeceraLista = (
     <View style={{ gap: espacio[4], paddingTop: espacio[2], paddingBottom: espacio[4] }}>
-      {r ? (
-        <TarjetaCompacta
-          titulo={r.nombre}
-          lineas={[`${pesos(r.precioBoleto)} · ${miles(r.cantidadBoletos)} boletos · Sorteo ${fecha(r.fechaSorteo)}`]}
-          onPress={() => router.push(`/rifa/${r.id}`)}
-        />
-      ) : (
-        <Esqueleto alto={82} />
-      )}
-      <CajaGris>
-        <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "center" }}>
-          <Icono nombre="preguntar" tamano={20} />
-          <Texto nivel="cuerpoFuerte">Antes de preguntar</Texto>
-        </View>
-        {[
-          "Pregunta sobre el premio, la entrega o el sorteo.",
-          "Tu pregunta y la respuesta las ve todo el mundo.",
-          "No escribas teléfonos, correos ni enlaces de pago: los ocultamos.",
-          "Nada de insultos ni ventas. Las preguntas que incumplan se ocultan.",
-        ].map((t) => (
-          <Texto key={t} nivel="pie">{`· ${t}`}</Texto>
-        ))}
-      </CajaGris>
-      <View style={{ gap: espacio[3] }}>
-        <Texto nivel="dato">{r ? `${miles(r.preguntas)} preguntas` : " "}</Texto>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
-          {FILTROS.map((f) => (
-            <Chip key={f.valor} activo={filtro === f.valor} onPress={() => setFiltro(f.valor)}>
-              {f.texto}
-            </Chip>
-          ))}
-        </View>
+      <View style={{ gap: 2 }}>
+        <Texto nivel="h1">{r ? cantidad(r.preguntas, "pregunta") : " "}</Texto>
+        <Texto tono="2">{r?.nombre ?? " "}</Texto>
       </View>
+      <FilaChips corrida>
+        {FILTROS.map((f) => (
+          <Chip key={f.valor} activo={filtro === f.valor} onPress={() => setFiltro(f.valor)}>
+            {f.texto}
+          </Chip>
+        ))}
+      </FilaChips>
+      <Nota>Las ve todo el mundo. No escribas teléfonos, correos ni enlaces de pago: los ocultamos.</Nota>
     </View>
   );
 
   const vacio =
     lista.estado === "cargando" ? (
-      <View style={{ gap: espacio[5] }} accessibilityRole="progressbar" accessibilityLabel="Cargando preguntas">
+      <View style={{ gap: espacio[3] }} accessibilityRole="progressbar" accessibilityLabel="Cargando preguntas">
         {[0, 1, 2].map((i) => (
-          <View key={i} style={{ gap: espacio[2] }}>
-            <Esqueleto alto={16} ancho="40%" />
-            <Esqueleto alto={40} />
-            <Esqueleto alto={48} ancho="85%" style={{ marginLeft: espacio[4] }} />
-          </View>
+          <Esqueleto key={i} alto={140} />
         ))}
       </View>
     ) : filtro === "sin_responder" ? (
-      <Estado icono="check-circulo" titulo="Todas las preguntas tienen respuesta." />
+      <Estado icono="check-circulo" titulo="Todo está respondido" texto="Si te queda una duda, pregunta." />
     ) : filtro === "respondidas" ? (
-      <Estado icono="preguntar" titulo="Todavía no hay preguntas respondidas." />
+      <Estado icono="preguntar" titulo="Todavía no hay respuestas" texto="Aquí verás lo que conteste el rifador." />
     ) : (
       <Estado
         icono="preguntar"
@@ -144,31 +114,32 @@ export default function C20Preguntas() {
   return (
     <Pantalla sinZonaInferior>
       <Cabecera titulo="Preguntas" onAtras={volver} />
-      <FlatList
+      <ListaPreguntas
         data={lista.estado === "listo" ? preguntas : []}
         keyExtractor={(p) => p.id}
         ListHeaderComponent={cabeceraLista}
         ListEmptyComponent={vacio}
-        contentContainerStyle={{ paddingHorizontal: margen, paddingBottom: espacio[6] }}
-        ItemSeparatorComponent={() => <View style={{ height: espacio[5] }} />}
         refreshControl={<RefreshControl refreshing={lista.actualizando} onRefresh={() => void lista.recargar()} />}
         renderItem={({ item }) => <FilaPregunta p={item} rifador={rifador} onMas={() => setMenu(item)} />}
       />
-      <PieSobrePestanas>
-        {r && !abierta ? (
+      {r && !abierta ? (
+        <PieFijo>
           <Texto tono="2" alineacion="center">
             Las preguntas se cerraron con las ventas.
           </Texto>
-        ) : (
-          <Boton bloque deshabilitado={!r} onPress={() => setHoja(true)}>
-            Preguntar
+        </PieFijo>
+      ) : (
+        <Dock>
+          <Boton bloque icono="preguntar" deshabilitado={!r} onPress={() => conCuenta("Es para publicar tu pregunta con tu alias y avisarte cuando respondan.", () => setHoja(true))}>
+            Hacer una pregunta
           </Boton>
-        )}
-      </PieSobrePestanas>
+        </Dock>
+      )}
 
       <MenuHoja
         visible={menu !== null}
         onCerrar={() => setMenu(null)}
+        titulo="Pregunta"
         opciones={[
           {
             texto: "Reportar pregunta",
@@ -177,10 +148,25 @@ export default function C20Preguntas() {
           },
         ]}
       />
-      <Hoja visible={hoja} onCerrar={() => (publicando ? undefined : setHoja(false))} titulo="Tu pregunta" bloqueada={publicando}>
+      <Hoja
+        visible={hoja}
+        onCerrar={() => (publicando ? undefined : setHoja(false))}
+        titulo="Haz tu pregunta"
+        bloqueada={publicando}
+        acciones={
+          <>
+            <Boton bloque deshabilitado={!valido} cargando={publicando} onPress={() => void publicar()}>
+              {publicando ? "Publicando…" : "Preguntar"}
+            </Boton>
+            <Boton variante="texto" bloque deshabilitado={publicando} onPress={() => setHoja(false)}>
+              Cancelar
+            </Boton>
+          </>
+        }
+      >
         <Campo
-          etiqueta="Pregunta"
-          placeholder="Escribe tu pregunta sobre el premio, la entrega o el sorteo"
+          etiqueta="Tu pregunta"
+          placeholder="Sobre el premio, la entrega o el sorteo"
           multilinea
           autoFocus
           maxLength={280}
@@ -192,84 +178,69 @@ export default function C20Preguntas() {
           error={conContacto ? ERROR_CONTACTO : null}
           deshabilitado={publicando}
           sufijo={
-            <Texto nivel="datoPie" tono="2" style={{ alignSelf: "flex-end", paddingBottom: espacio[2] }}>
+            <Texto nivel="datoPie" tono="2" style={{ alignSelf: "flex-end", paddingTop: espacio[1] }}>
               {`${texto.length}/280`}
             </Texto>
           }
         />
         <Texto nivel="pie" tono="2">{`Se publica con tu alias, ${alias}.`}</Texto>
         {errorPublicar ? <Aviso tono="alerta">No pudimos publicar tu pregunta. Intenta de nuevo.</Aviso> : null}
-        <Boton bloque deshabilitado={!valido} cargando={publicando} onPress={() => void publicar()}>
-          {publicando ? "Publicando…" : "Preguntar"}
-        </Boton>
-        <Boton variante="texto" bloque deshabilitado={publicando} onPress={() => setHoja(false)}>
-          Cancelar
-        </Boton>
       </Hoja>
     </Pantalla>
   );
+}
+
+/** La lista pasa por detrás del botón flotante. */
+function ListaPreguntas(props: FlatListProps<Pregunta>) {
+  const hueco = useHuecoInferior();
+  return <FlatList {...props} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: margen, gap: espacio[3], paddingBottom: hueco + espacio[6] }} />;
 }
 
 function FilaPregunta({ p, rifador, onMas }: { p: Pregunta; rifador?: Rifador; onMas: () => void }) {
   const tema = useTema();
   if (p.oculta) {
     return (
-      <View style={{ backgroundColor: color.neutro[50], padding: espacio[4], ...esquina.m }}>
+      <Tarjeta gris>
         <Texto tono="2">{TEXTO_OCULTA}</Texto>
-      </View>
+      </Tarjeta>
     );
   }
   const abrirPerfil = () => router.push(`/comprador/${p.alias.replace(/\./g, "-")}`);
   return (
-    <View style={{ gap: espacio[3] }}>
-      <View style={{ flexDirection: "row", gap: espacio[3] }}>
-        <Pressable onPress={abrirPerfil} accessibilityRole="button" accessibilityLabel={`Perfil de ${p.alias}`} hitSlop={8}>
+    <Tarjeta style={{ gap: espacio[3] }}>
+      <View style={{ flexDirection: "row", gap: espacio[3], alignItems: "center" }}>
+        <Pressable
+          onPress={abrirPerfil}
+          accessibilityRole="button"
+          accessibilityLabel={`Perfil de ${p.alias}`}
+          hitSlop={8}
+          style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: espacio[3] }}
+        >
           <AvatarF3 iniciales={iniciales(p.alias)} tamano={32} />
+          <Texto nivel="pie" tono="2" style={{ flex: 1 }}>
+            <Texto nivel="pieFuerte">{p.alias}</Texto>
+            {` · ${fecha(p.fecha)}`}
+          </Texto>
         </Pressable>
-        <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "center" }}>
-            <Pressable onPress={abrirPerfil} accessibilityRole="link" hitSlop={12}>
-              <Texto nivel="pieFuerte">{p.alias}</Texto>
-            </Pressable>
-            <Texto nivel="datoPie" tono="2">
-              {fecha(p.fecha)}
-            </Texto>
-          </View>
-          <Texto>{p.texto}</Texto>
-        </View>
-        <BotonIcono icono="mas-opciones" etiqueta={`Más opciones de la pregunta de ${p.alias}`} onPress={onMas} style={{ marginTop: -12, marginRight: -12 }} />
+        <BotonIcono icono="mas-opciones" etiqueta={`Más opciones de la pregunta de ${p.alias}`} onPress={onMas} style={{ marginVertical: -8, marginRight: -12 }} />
       </View>
+      <Texto nivel="cuerpoFuerte">{p.texto}</Texto>
       {p.respuesta ? (
-        <View style={{ marginLeft: espacio[4], paddingLeft: espacio[3], borderLeftWidth: 2, borderLeftColor: tema.linea, gap: espacio[1] }}>
+        <View style={[{ backgroundColor: tema.superficieHundida, padding: espacio[3], gap: espacio[2] }, esquina.chica]}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: espacio[2] }}>
-            <AvatarF3 iniciales={rifador?.iniciales ?? "MV"} tamano={24} empresa />
-            <Texto nivel="pieFuerte">{rifador?.nombre ?? ""}</Texto>
-            {rifador?.verificado ? <Insignia tamano={16} /> : null}
-            {p.respuesta.automatica ? (
-              <View style={{ height: 24, paddingHorizontal: 8, justifyContent: "center", backgroundColor: color.neutro[100], ...esquina.s }}>
-                <Texto nivel="pieFuerte">Respuesta automática</Texto>
-              </View>
-            ) : (
-              <View style={{ height: 24, paddingHorizontal: 8, justifyContent: "center", borderWidth: 1, borderColor: color.tinta, ...esquina.s }}>
-                <Texto nivel="pieFuerte">Rifador</Texto>
-              </View>
-            )}
-            <Texto nivel="datoPie" tono="2">
-              {fecha(p.respuesta.fecha)}
+            <AvatarF3 iniciales={rifador?.iniciales ?? ""} tamano={32} empresa sello={rifador?.verificado} />
+            <Texto nivel="pie" tono="2" style={{ flex: 1 }}>
+              <Texto nivel="pieFuerte">{rifador?.nombre ?? ""}</Texto>
+              {` · ${fecha(p.respuesta.fecha)}`}
             </Texto>
+            {p.respuesta.automatica ? <Etiqueta icono="automatica">Automática</Etiqueta> : null}
           </View>
           <Texto>{p.respuesta.texto}</Texto>
-          {p.respuesta.automatica ? (
-            <Texto nivel="pie" tono="2">
-              La escribió el sistema con los datos de la rifa.
-            </Texto>
-          ) : null}
+          {p.respuesta.automatica ? <Nota>La escribió el sistema con los datos de la rifa.</Nota> : null}
         </View>
       ) : (
-        <Texto nivel="pie" tono="2" style={{ marginLeft: espacio[4] + 32 }}>
-          Sin respuesta todavía
-        </Texto>
+        <Nota>Sin respuesta todavía</Nota>
       )}
-    </View>
+    </Tarjeta>
   );
 }

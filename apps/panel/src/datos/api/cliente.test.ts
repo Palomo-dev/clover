@@ -83,6 +83,29 @@ describe("cliente · pedidos", () => {
     expect(visto?.init?.body).toBe(JSON.stringify({ decision: "aprobar" }));
   });
 
+  it("bajar conserva los bytes y toma nombre, huella, filas y exportación de las cabeceras", async () => {
+    // Todos los valores de byte: leídos como texto, los mayores de 127 se dañan.
+    const original = new Uint8Array([...new TextEncoder().encode("%PDF-1.7\n"), ...Array.from({ length: 256 }, (_, i) => i)]);
+    const cli = crearCliente({
+      base: "http://api.prueba",
+      fetch: async () => new Response(original, {
+        headers: {
+          "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="clover-ficha-rf-00142.pdf"`,
+          "X-Huella": "f".repeat(64), "X-Filas": "12", "X-Exportacion": "EX-00007",
+        },
+      }),
+    });
+    const a = await cli.bajar("GET", "/x");
+    expect(a.bytes).toEqual(original);
+    expect(a).toMatchObject({ tipo: "application/pdf", nombre: "clover-ficha-rf-00142.pdf", huella: "f".repeat(64), filas: 12, exportacion: "EX-00007" });
+  });
+
+  it("bajar lee el error de la API aunque pida un archivo", async () => {
+    const mensaje = "Son 3.120 registros y en PDF caben 2.000. Expórtalo en Excel o acota las fechas.";
+    const cli = crearCliente({ base: "http://api.prueba", fetch: async () => respuesta(422, errorApi("PDF_MUY_LARGO", mensaje)) });
+    await expect(cli.bajar("POST", "/x")).rejects.toMatchObject({ estado: 422, message: mensaje });
+  });
+
   it("204 sin cuerpo no falla", async () => {
     const cli = crearCliente({ base: "http://api.prueba", fetch: async () => new Response(null, { status: 204 }) });
     await expect(cli.pedir("DELETE", "/acceso/sesiones/actual", { token: "tk" })).resolves.toBeUndefined();

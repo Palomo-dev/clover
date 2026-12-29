@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type * as C from "./contrato";
 import { crearRepositorioApi, type PaginaApi, type RepositorioApi } from "./index";
-import type { J } from "./dinero";
+import { detalleContracargo, type J } from "./dinero";
 import { PERMISOS_POR_ROL } from "../../reglas/permisos";
 
 interface Llamada {
@@ -236,7 +236,7 @@ describe("A8 · entregas (/admin/entregas)", () => {
     expect(r.valor.premio).toMatchObject({ valor: 32_000_000, serial: { valor: "9C6KM5H" }, polizaHasta: "2027-05-02" });
     expect(r.valor.historial[0]).toMatchObject({ actor: { tipo: "persona", clave: "agomez" } });
     expect(r.valor.historial[1]?.actor).toEqual({ tipo: "sistema" });
-    expect(r.valor.acciones).toEqual({ cerrar: true, pedirCorreccion: true, abrirCasoIncumplimiento: true, escribirAlRifador: { razon: "estado" } });
+    expect(r.valor.acciones).toMatchObject({ cerrar: true, pedirCorreccion: true, pausar: true, abrirCasoIncumplimiento: true, escribirAlRifador: true, decidirGanador: { razon: "estado" } });
     expect(r.valor.desembolso).toEqual({ estado: "retenido", valor: 17_780_240 });
   });
 
@@ -271,14 +271,14 @@ describe("A7 · finanzas (/admin/finanzas)", () => {
     api.en("GET /admin/finanzas/desembolsos/{codigo}", () => ({ cuerpo: detalleDesembolso() }));
   });
 
-  it("cola: encabezado y desembolsos de la API; «Derechos» sale del ejemplo", async () => {
+  it("cola: encabezado y desembolsos de la API; «Derechos» se lee aparte", async () => {
     const r = await repo.colaFinanzas(t, { pestana: "desembolsos", segmento: "por_aprobar", masDelUmbral: true });
     if (!r.ok) throw new Error(r.mensaje);
     expect(r.valor.resumen).toMatchObject({ pendientes: 3, partidasAbiertas: 1, corte: { cuando: AHORA }, segmentos: { por_aprobar: 1 } });
     expect(r.valor.pestana === "desembolsos" && r.valor.filas.elementos[0]).toMatchObject({ movimiento: "MV-004802", estado: "por_aprobar", valor: 25_000_000, masDelUmbral: true, vence: "2027-01-08" });
     expect(api.llamadas.find((l) => l.ruta === "/admin/finanzas/desembolsos")?.consulta).toMatchObject({ segmento: "por_aprobar", mas_del_umbral: "true" });
     const der = await repo.colaFinanzas(t, { pestana: "derechos" });
-    expect(der.ok && der.valor.pestana).toBe("derechos");
+    expect(der).toMatchObject({ ok: true, valor: { pestana: "libro" } });
   });
 
   it("detalle del desembolso: liquidación, cuenta, chequeos y acciones (por el código MV)", async () => {
@@ -286,7 +286,7 @@ describe("A7 · finanzas (/admin/finanzas)", () => {
     const r = await repo.detalleDesembolso(t, "MV-004802");
     if (!r.ok) throw new Error(r.mensaje);
     expect(api.llamadas.map((l) => l.ruta)).toContain("/admin/finanzas/desembolsos/RF-00210");
-    expect(r.valor.liquidacion).toMatchObject({ vendidos: 400, vendido: 32_000_000, comision: 2_560_000, comisionPorcentaje: 8, pasarelaPorcentaje: 2.9, derechos: { porcentaje: 14, valor: 4_480_000 } });
+    expect(r.valor.liquidacion).toMatchObject({ vendidos: 400, vendido: 32_000_000, comision: 0, devolucionComision: 3_840_000, devolucionDerechos: 6_720_000, comisionPorcentaje: 8, pasarelaPorcentaje: 2.9, derechos: { porcentaje: 14, valor: 11_200_000 } });
     expect(r.valor.cuenta).toEqual({ titular: "Motos del Pacífico S.A.S.", nit: "915510805-1", tipo: "corriente", terminacion: "4321", verificada: "2026-11-01" });
     expect(r.valor.aprobacionesRequeridas).toBe(2);
     expect(r.valor.pidio).toEqual({ quien: "agomez", cuando: AHORA });
@@ -364,13 +364,14 @@ describe("A7 · finanzas (/admin/finanzas)", () => {
       id: "CC-000001", rifa: rifaBreve, usuario: { codigo: "US-104871", alias: "compras.ya" }, boleto: 12, valor: 80_000, estado, recibido: AHORA, vence: "2026-12-11T23:59:00-05:00",
       pago: { referencia: "PG-1", cuando: AHORA, nominativo_a: "Diana S.", medio: "tarjeta" }, motivo_banco: "No reconoce la compra",
       evidencias: [{ codigo: "boleto_nominativo", texto: "Boleto nominativo", disponible: true }],
-      respuesta: null, aceptado: null, acciones: { responder: true, aceptar: true },
+      respuesta: null, aceptado: null, acciones: { responder: true, aceptar: true }, respuesta_llega_al_banco: false,
     });
     api.en("GET /admin/finanzas/contracargos/{codigo}", () => ({ cuerpo: cc("por_responder") }));
-    api.en("POST /admin/finanzas/contracargos/{codigo}/respuesta", () => ({ cuerpo: cc("respondido") }));
+    api.en("POST /admin/finanzas/contracargos/{codigo}/respuesta", () => ({ cuerpo: { ...cc("respondido"), mensaje: "Guardamos la respuesta. Todavía no le llega al banco." } }));
     api.en("POST /admin/finanzas/contracargos/{codigo}/aceptacion", () => ({ cuerpo: cc("perdido") }));
     expect(await repo.detalleContracargo(t, "CC-000001" as never)).toMatchObject({ ok: true, valor: { boleto: 12, motivoBanco: "No reconoce la compra", pago: { nominativoA: "Diana S." }, vence: "2026-12-11" } });
-    expect(await repo.responderContracargo(t, "CC-000001" as never, ["boleto_nominativo"])).toMatchObject({ ok: true, valor: { estado: "respondido" } });
+    expect(await repo.responderContracargo(t, "CC-000001" as never, ["boleto_nominativo"])).toMatchObject({ ok: true, valor: { estado: "respondido" }, mensaje: "Guardamos la respuesta. Todavía no le llega al banco." });
+    expect(detalleContracargo({ ...cc("respondido"), respuesta: { quien: null, cuando: AHORA, evidencias: ["boleto_nominativo"], envio: "enviada", enviada_en: AHORA } }).respuesta).toMatchObject({ envio: "enviada", enviadaEn: expect.any(String) });
     expect(api.escrituras().at(-1)?.cuerpo).toEqual({ evidencias: ["boleto_nominativo"] });
     expect(await repo.aceptarContracargo(t, "CC-000001" as never, { codigo: "sin_evidencia", detalle: "No hay cómo probarlo." })).toMatchObject({ ok: true, valor: { estado: "perdido" } });
   });
@@ -430,16 +431,33 @@ describe("A6 · ganador no vendido y A11 · interruptor de ventas", () => {
     expect(await repo.resolverGanadorNoVendido(t, "RF-00244", "devolver_a_compradores")).toEqual({ ok: false, error: "red", mensaje: "Todavía no está disponible." });
   });
 
-  it("A11 sin `ventas_suspendidas` en la API: ventas activas, suspender y reanudar bloqueados", async () => {
+  it("A11 suspender es inmediato; pedir que se reanuden deja un pedido de dos personas", async () => {
     const t = await ingresar("dcardenas");
-    api.en("GET /tamanos-rifa", () => ({ cuerpo: [] }));
-    api.en("GET /admin/permisos", () => ({ estado: 404, cuerpo: errorApi("NO_ENCONTRADO", "x") }));
-    api.en("GET /admin/equipo", () => ({ cuerpo: [] }));
-    api.en("GET /admin/aprobaciones", () => ({ cuerpo: pag([]) }));
+    api.en("GET /admin/configuracion", () => ({ cuerpo: { puedes: { editar: true } } }));
+    api.en("GET /admin/configuracion/historial", () => ({ cuerpo: pag([]) }));
+    let reanudacion: Record<string, unknown> | null = null;
+    let suspendidas = false;
+    const ventas = () => ({ cuerpo: { suspendidas, desde: suspendidas ? AHORA : null, por: null, motivo: null, reanudacion, puedes_suspender: true, puedes_reanudar: true, aviso: null } });
+    api.en("GET /admin/ventas/suspension", ventas);
+    api.en("POST /admin/ventas/suspension", () => ((suspendidas = true), ventas()));
+    api.en("DELETE /admin/ventas/suspension", () => {
+      reanudacion = {
+        codigo: "DA-00030", estado: "pendiente", motivo: { codigo: "falla_resuelta", detalle: "La pasarela ya responde." }, datos: {},
+        primera: { quien: persona("dcardenas", "Daniel Cárdenas"), cuando: AHORA }, segunda: null, puedes_aprobar: false, puedes_rechazar: false, razon: null,
+      };
+      return ventas();
+    });
     const c = await repo.configuracion(t);
     if (!c.ok) throw new Error(c.mensaje);
-    expect(c.valor.ventas).toEqual({ suspendidas: false });
-    expect(c.valor.acciones.suspender).toEqual({ razon: "estado" });
-    expect(await repo.suspenderVentas(t, { codigo: "otro", detalle: "Prueba de suspensión." })).toMatchObject({ ok: false, error: "estado_invalido" });
+    expect(c.valor.ventas.suspendidas).toBe(false);
+    expect(c.valor.acciones.suspender).toBe(true);
+    expect(await repo.suspenderVentas(t, { codigo: "falla_pasarela", detalle: "La pasarela no responde." })).toMatchObject({ ok: true });
+    expect(api.escrituras().at(-1)?.cuerpo).toEqual({ motivo_codigo: "falla_pasarela", motivo_detalle: "La pasarela no responde." });
+    const p = await repo.proponerCambioConfiguracion(t, { objeto: { tipo: "ventas" }, nuevo: false, vigenteDesde: "2026-12-04", motivo: { codigo: "falla_resuelta", detalle: "La pasarela ya responde." } });
+    expect(p).toMatchObject({ ok: true, valor: { id: "DA-00030", estado: "pendiente" } });
+    expect(api.escrituras().at(-1)).toMatchObject({ metodo: "DELETE", ruta: "/admin/ventas/suspension" });
+    const d = await repo.configuracion(t);
+    expect(d.ok && d.valor.ventas.suspendidas).toBe(true);
+    expect(d.ok && d.valor.cambios.filter((x) => x.id === ("DA-00030" as never))).toHaveLength(1);
   });
 });

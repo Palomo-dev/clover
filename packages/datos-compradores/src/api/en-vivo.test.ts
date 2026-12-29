@@ -12,7 +12,6 @@
  * Nunca paga, ni reinicia ni siembra datos.
  */
 import { describe, expect, it } from 'vitest';
-import { crearRepositorioEjemplo } from '../ejemplo/repositorio';
 import { ErrorDatos } from '../repositorio';
 import type { ConteosRifa, DatosJugador } from '../tipos';
 import { datosDesdeLectura } from '../logica/registro';
@@ -57,7 +56,7 @@ function fetchAnotado() {
 
 describe.skipIf(!EN_VIVO)('API en vivo (ensayo)', () => {
   it('recorre salud, catálogo, ficha, garantías, números, verificador, Laura (solo lectura) y una reserva cancelada', async () => {
-    const repo = crearRepositorioApi({ baseUrl: BASE, respaldo: crearRepositorioEjemplo() });
+    const repo = crearRepositorioApi({ baseUrl: BASE });
 
     // /salud y /entorno
     const salud = await json<{ estado: string }>('/salud');
@@ -87,7 +86,8 @@ describe.skipIf(!EN_VIVO)('API en vivo (ensayo)', () => {
       `grupo Tecnología: ${tecnologia.map((r) => `${r.id} (${r.categoriaCodigo})`).join(', ')} · tecnologia/mas_vendidas: ${porCodigo.map((r) => r.id).join(', ')}`,
     );
     expect(tecnologia.length).toBeGreaterThan(0);
-    expect(tecnologia.every((r) => r.grupo === 'tecnologia')).toBe(true);
+    // Un combo sale en el grupo de cualquiera de sus premios.
+    expect(tecnologia.every((r) => r.grupo === 'tecnologia' || r.esCombo)).toBe(true);
     expect(porCodigo.map((r) => r.id).sort()).toEqual(tecnologia.map((r) => r.id).sort());
     const motos = await repo.rifas({ categoria: 'Motos', loteria: 'Medellín', tamano: 'hasta_1000', orden: 'recientes' });
     informe(`rifas (Motos · Medellín · 101 a 1.000 · recientes): ${motos.map((r) => r.id).join(', ')}`);
@@ -259,7 +259,7 @@ describe.skipIf(!EN_VIVO)('API en vivo (ensayo)', () => {
   }, 60_000);
 
   it('C16 con una cuenta nueva de la prueba: cuenta, preferencias, datos, contacto y eliminación', async () => {
-    const repo = crearRepositorioApi({ baseUrl: BASE, respaldo: crearRepositorioEjemplo() });
+    const repo = crearRepositorioApi({ baseUrl: BASE });
     const marca = Date.now().toString(36);
     const correo = `prueba.paquete.${marca}@ejemplo.com`;
     await repo.enviarCodigo(correo);
@@ -319,7 +319,7 @@ describe.skipIf(!EN_VIVO)('API en vivo (ensayo)', () => {
   }, 120_000);
   it('norma: registro del jugador con una cuenta nueva, ubicación en una reserva cancelada, premios, parámetros y sesión única', async () => {
     const avisos: string[] = [];
-    const repo = crearRepositorioApi({ baseUrl: BASE, respaldo: crearRepositorioEjemplo(), alPerderSesion: (m) => avisos.push(m) });
+    const repo = crearRepositorioApi({ baseUrl: BASE, alPerderSesion: (m) => avisos.push(m) });
     const marca = Date.now().toString(36);
     const correo = `prueba.norma.${marca}@ejemplo.com`;
     await repo.enviarCodigo(correo);
@@ -397,7 +397,7 @@ describe.skipIf(!EN_VIVO)('API en vivo (ensayo)', () => {
       expect(premios).toEqual([]);
 
       // Sesión única (A-06): un segundo ingreso con la misma cuenta deja sin servir el primer token
-      otro = crearRepositorioApi({ baseUrl: BASE, respaldo: crearRepositorioEjemplo() });
+      otro = crearRepositorioApi({ baseUrl: BASE });
       await otro.enviarCodigo(correo);
       await otro.verificarCodigo(correo, await codigoDelBuzon(correo));
       const reemplazo = await repo.estadoRegistro().catch((e: unknown) => e);

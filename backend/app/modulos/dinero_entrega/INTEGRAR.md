@@ -208,8 +208,8 @@ Nada de esto lo hice yo. Ninguno bloquea; los marcados ★ cierran un hueco visi
 6. **catalogo · motivos:** las listas de dinero piden 10 caracteres de detalle aunque el diseño de A7 dice que en
    «aprobar_desembolso» el texto es opcional salvo con «Otro motivo», y no traen `otro` (lo pide también
    `apps/panel/BRECHAS-api.md` §44). Sugiero `detalle_opcional` en `aprobar_desembolso` y agregar `otro`.
-7. **config · `CLOVER_BANCO_SECRETO`.** Hoy el banco simulado firma con `pasarela_secreto`. El módulo ya lee
-   `settings.banco_secreto` si existe.
+7. **config · `CLOVER_BANCO_SECRETO`.** Hecho: el banco firma con el suyo (obligatorio y distinto en
+   producción). El banco se elige con `CLOVER_BANCO` y la pasarela con `CLOVER_PASARELA`.
 8. **eventos:** agregar a la tabla de `docs/backend-modulos.md` §7 los que publica este módulo (arriba).
 9. **Liquidación antes de la entrega:** `sorteos` deja liquidar una rifa sorteada antes de cerrar la entrega; este
    módulo lo respeta (el desembolso queda «retenido» hasta el cierre). Si se prefiere liquidar solo después del

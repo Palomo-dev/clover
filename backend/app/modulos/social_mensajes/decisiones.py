@@ -6,11 +6,12 @@ Acciones de doble aprobación (registradas en `al_iniciar`):
   `rechazar_expulsion`. Mientras está pendiente la cuenta queda en suspensión preventiva; al aprobarse rige la
   expulsión (mensajes ocultos, grupos propios a revisión).
 - `sancion.levantar_expulsion` · pide `sanciones.decidir`, aprueba `sanciones.expulsar`, motivos `levantar_sancion`.
+- `sancion.advertir` · advertencia propuesta al decidir una alerta (A9): pide `reportes.sancionar`, aprueba
+  `sanciones.expulsar`, motivos `sancion`, rechazo `rechazar_expulsion`. Mientras espera no rige ni la ve la persona.
 Separación de funciones: quien puso la sanción (o pidió la expulsión) no resuelve su apelación ni da la segunda
 aprobación (además de «quien pide no aprueba» del núcleo).
 """
 
-import contextlib
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -18,11 +19,10 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core import eventos, reloj
+from app.core import eventos, proveedores, reloj
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.modulos.acceso import permisos
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.acceso.notificador import notificador
 from app.modulos.aprobaciones import servicio as aprobaciones
 from app.modulos.aprobaciones.modelos import Aprobacion, EstadoAprobacion
 from app.modulos.auditoria import servicio as auditoria
@@ -48,22 +48,27 @@ from app.modulos.social_mensajes.modelos import (
 
 ACCION_EXPULSAR = "sancion.expulsar"
 ACCION_LEVANTAR_EXPULSION = "sancion.levantar_expulsion"
+ACCION_ADVERTIR = "sancion.advertir"
+ACCIONES_SEGUNDA = (ACCION_EXPULSAR, ACCION_LEVANTAR_EXPULSION, ACCION_ADVERTIR)
 
 
 def _fecha(d: Any) -> str:
     return d.astimezone(reloj.ZONA_NEGOCIO).strftime("%d/%m/%Y %H:%M") if d else ""
 
 
-def avisar(db: Session, usuario_id: uuid.UUID, asunto: str, cuerpo: str) -> None:
-    """Aviso al usuario por el notificador del núcleo (en ensayo, el buzón simulado). Nunca rompe la decisión."""
-    u = db.get(Usuario, usuario_id)
-    if u is None:
-        return
-    destino, canal = (u.correo, "correo") if u.correo else (u.celular, "sms")
-    if not destino:
-        return
-    with contextlib.suppress(ErrorClover):
-        notificador().enviar(db, canal, destino, asunto, cuerpo)
+def avisar(
+    db: Session, usuario_id: uuid.UUID, asunto: str, cuerpo: str, tipo: str = "cuenta", detalle: str = ""
+) -> None:
+    """Aviso a la persona (en la app, sin el detalle de la decisión; completo por correo). Nunca rompe la decisión."""
+    proveedores.obtener("avisos").avisar(
+        db,
+        usuario_id,
+        tipo,
+        asunto,
+        detalle or "Mira el detalle en Cuenta y soporte.",
+        cuerpo=cuerpo,
+        enlace=("cuenta", {}),
+    )
 
 
 def obtener_sancion(db: Session, codigo: str, bloquear: bool = False) -> Sancion:
@@ -89,6 +94,20 @@ def _reemplazar_vigentes(db: Session, usuario_id: uuid.UUID, nueva: Sancion) -> 
         MAQUINA_SANCION.validar(s.estado, EstadoSancion.REEMPLAZADA)
         s.estado = EstadoSancion.REEMPLAZADA
         nueva.reemplaza_a = s.id
+
+
+def _avisar_aplicada(db: Session, s: Sancion) -> None:
+    texto = {
+        TipoSancion.ADVERTENCIA: "Recibiste una advertencia en Clover.",
+        TipoSancion.SUSPENSION: f"Tu cuenta quedó suspendida hasta el {_fecha(s.hasta)}.",
+    }[TipoSancion(s.tipo)]
+    avisar(
+        db,
+        s.usuario_id,
+        "Una decisión sobre tu cuenta",
+        f"{texto} {s.detalle_usuario} Puedes apelar una vez en los próximos "
+        f"{reglas.parametro(db, 'apelacion_dias_para_apelar')} días desde Cuenta y soporte.",
+    )
 
 
 def aplicar(
@@ -156,18 +175,66 @@ def aplicar(
         s.aprobacion_id = ap.id
         return s
     eventos.publicar(db, "sancion.aplicada", {**datos, "hasta": hasta.isoformat() if hasta else None})
-    texto = {
-        TipoSancion.ADVERTENCIA: "Recibiste una advertencia en Clover.",
-        TipoSancion.SUSPENSION: f"Tu cuenta quedó suspendida hasta el {_fecha(hasta)}.",
-    }[TipoSancion(tipo)]
-    avisar(
-        db,
-        usuario_id,
-        "Una decisión sobre tu cuenta",
-        f"{texto} {s.detalle_usuario} Puedes apelar una vez en los próximos "
-        f"{reglas.parametro(db, 'apelacion_dias_para_apelar')} días desde Cuenta y soporte.",
-    )
+    _avisar_aplicada(db, s)
     return s
+
+
+# ---- Advertencia propuesta desde otra pantalla -----------------------------------------------------------------
+
+
+def proponer_advertencia(
+    db: Session, actor: Usuario, usuario_id: uuid.UUID, motivo_codigo: str, detalle_usuario: str, nota: str
+) -> Sancion:
+    """Una advertencia por aprobar. Sin commit: es parte de la decisión que la propone."""
+    motivo = motivos.validar(db, reglas.LISTA_SANCION, motivo_codigo, detalle_usuario)
+    if actor.id == usuario_id:
+        raise ErrorClover("SANCION_PROPIA", "No puedes sancionarte a ti mismo.", 422)
+    s = Sancion(
+        usuario_id=usuario_id,
+        tipo=TipoSancion.ADVERTENCIA,
+        estado=EstadoSancion.POR_APROBAR,
+        desde=reloj.ahora(),
+        motivo_codigo=motivo.codigo,
+        detalle_usuario=detalle_usuario.strip(),
+        nota_interna=nota.strip() or None,
+        decidida_por=actor.id,
+    )
+    db.add(s)
+    db.flush()
+    db.refresh(s)
+    auditoria.registrar(
+        db,
+        "sancion.advertencia_pedida",
+        "sancion",
+        s.codigo,
+        actor,
+        {"codigo": s.codigo, "usuario": str(usuario_id), "tipo": s.tipo, "motivo": motivo.codigo},
+    )
+    datos = {"usuario_id": str(usuario_id)}
+    ap = aprobaciones.pedir(db, actor, ACCION_ADVERTIR, s.codigo, motivo.codigo, detalle_usuario, datos, commit=False)
+    s.aprobacion_id = ap.id
+    db.flush()
+    return s
+
+
+def _al_aprobar_advertencia(db: Session, ap: Aprobacion, actor: Usuario) -> dict[str, Any]:
+    s = obtener_sancion(db, ap.objeto_id, bloquear=True)
+    MAQUINA_SANCION.validar(s.estado, EstadoSancion.VIGENTE)
+    s.estado = EstadoSancion.VIGENTE
+    s.desde = reloj.ahora()  # el plazo para apelar corre desde que la persona se entera
+    s.datos = {**(s.datos or {}), "segunda_aprobacion_por": str(actor.id)}
+    datos = {"codigo": s.codigo, "usuario": str(s.usuario_id), "tipo": s.tipo, "dias": None, "motivo": s.motivo_codigo}
+    auditoria.registrar(db, "sancion.aplicada", "sancion", s.codigo, actor, {**datos, "aprobacion": ap.codigo})
+    eventos.publicar(db, "sancion.aplicada", {**datos, "hasta": None})
+    _avisar_aplicada(db, s)
+    return {"sancion": s.codigo, "estado": s.estado}
+
+
+def _validar_pedido_advertencia(db: Session, objeto_id: str, datos: dict[str, Any], actor: Usuario) -> dict[str, Any]:
+    s = obtener_sancion(db, objeto_id)
+    if s.tipo != TipoSancion.ADVERTENCIA or s.estado != EstadoSancion.POR_APROBAR:
+        raise Conflicto("SANCION_NO_PENDIENTE", "Esa sanción no es una advertencia por aprobar.")
+    return {**datos, "usuario_id": str(s.usuario_id)}
 
 
 # ---- Expulsión: efecto al aprobarse ----------------------------------------------------------------------------
@@ -353,12 +420,31 @@ def registrar_acciones() -> None:
         lista_motivos=reglas.LISTA_LEVANTAR,
         titulo="Levantar una expulsión",
     )
+    aprobaciones.registrar_accion(
+        ACCION_ADVERTIR,
+        "sancion",
+        "reportes.sancionar",
+        "sanciones.expulsar",
+        _al_aprobar_advertencia,
+        _validar_pedido_advertencia,
+        _sep_expulsion,
+        lista_motivos=reglas.LISTA_SANCION,
+        lista_rechazo=reglas.LISTA_RECHAZAR_EXPULSION,
+        titulo="Poner una advertencia",
+    )
+
+
+def _accion_pendiente(s: Sancion) -> str:
+    """Qué espera la sanción: ponerla (expulsión o advertencia) o levantar la expulsión."""
+    if s.estado != EstadoSancion.POR_APROBAR:
+        return ACCION_LEVANTAR_EXPULSION
+    return ACCION_ADVERTIR if s.tipo == TipoSancion.ADVERTENCIA else ACCION_EXPULSAR
 
 
 def aprobacion_de(db: Session, s: Sancion, accion: str = ACCION_EXPULSAR) -> Aprobacion | None:
-    ap_id = s.aprobacion_id if accion == ACCION_EXPULSAR else s.levantamiento_aprobacion_id
-    if ap_id is not None and accion == ACCION_EXPULSAR:
-        return db.get(Aprobacion, ap_id)
+    if s.aprobacion_id is not None and accion != ACCION_LEVANTAR_EXPULSION:
+        ap = db.get(Aprobacion, s.aprobacion_id)
+        return ap if ap is not None and ap.accion == accion else None
     return db.scalar(
         select(Aprobacion)
         .where(Aprobacion.accion == accion, Aprobacion.objeto_id == s.codigo)
@@ -368,10 +454,10 @@ def aprobacion_de(db: Session, s: Sancion, accion: str = ACCION_EXPULSAR) -> Apr
 
 
 def sincronizar(db: Session, s: Sancion) -> None:
-    """Si la expulsión pedida se rechazó o se retiró (aquí o en /admin/aprobaciones), la deja «rechazada»."""
+    """Si lo pedido se rechazó o se retiró (aquí o en /admin/aprobaciones), la sanción queda «rechazada»."""
     if s.estado != EstadoSancion.POR_APROBAR:
         return
-    ap = aprobacion_de(db, s)
+    ap = aprobacion_de(db, s, _accion_pendiente(s))
     if ap is not None and ap.estado in (EstadoAprobacion.RECHAZADA, EstadoAprobacion.CANCELADA):
         s.estado = EstadoSancion.RECHAZADA
         s.datos = {**(s.datos or {}), "rechazo": ap.rechazo_motivo_codigo}
@@ -382,7 +468,7 @@ def sincronizar(db: Session, s: Sancion) -> None:
 
 def segunda_aprobacion(db: Session, actor: Usuario, codigo: str, nota: str | None) -> Sancion:
     s = obtener_sancion(db, codigo)
-    accion = ACCION_EXPULSAR if s.estado == EstadoSancion.POR_APROBAR else ACCION_LEVANTAR_EXPULSION
+    accion = _accion_pendiente(s)
     ap = aprobacion_de(db, s, accion)
     if ap is None or ap.estado != EstadoAprobacion.PENDIENTE:
         raise Conflicto("SIN_APROBACION_PENDIENTE", "Esta sanción no espera una segunda aprobación.")
@@ -395,7 +481,7 @@ def rechazar_aprobacion(
     db: Session, actor: Usuario, codigo: str, motivo_codigo: str | None, detalle: str | None
 ) -> Sancion:
     s = obtener_sancion(db, codigo)
-    accion = ACCION_EXPULSAR if s.estado == EstadoSancion.POR_APROBAR else ACCION_LEVANTAR_EXPULSION
+    accion = _accion_pendiente(s)
     ap = aprobacion_de(db, s, accion)
     if ap is None or ap.estado != EstadoAprobacion.PENDIENTE:
         raise Conflicto("SIN_APROBACION_PENDIENTE", "Esta sanción no espera una segunda aprobación.")
@@ -640,6 +726,8 @@ def mias(db: Session, usuario: Usuario) -> dict[str, Any]:
         estado = sanciones.estado_efectivo(db, s, ahora)
         if estado == EstadoSancion.RECHAZADA:
             continue  # una expulsión que no se aprobó no es una sanción para el usuario
+        if estado == EstadoSancion.POR_APROBAR and s.tipo == TipoSancion.ADVERTENCIA:
+            continue  # propuesta: no rige hasta que la apruebe otra persona
         a = apelaciones.get(s.id)
         limite = s.desde + timedelta(days=plazo)
         items.append(

@@ -31,11 +31,11 @@ PARAMETROS_BASE: list[dict[str, Any]] = [
     },
     {
         "clave": "premio_minimo_pb",
-        "valor": 4000,
+        "valor": 3000,
         "unidad": "pb",
-        "fuente": LEY,
-        "referencia": DECRETO,
-        "descripcion": "El premio debe valer al menos el 40 % del total emitido.",
+        "fuente": SUPUESTO,
+        "referencia": "Decisión del usuario, 26/12/2026: un solo mínimo para todas las rifas",
+        "descripcion": "El premio debe valer al menos este porcentaje del total emitido.",
     },
     {
         "clave": "max_rifas_mes",
@@ -145,20 +145,101 @@ PARAMETROS_BASE: list[dict[str, Any]] = [
     },
     {
         "clave": "max_numeros_por_compra",
-        "valor": 10,
+        "valor": 100,
         "unidad": "números",
         "fuente": SUPUESTO,
-        "referencia": "Pantalla C4",
+        "referencia": "Decisión del usuario, 24/12/2026 (antes 10, pantalla C4)",
         "descripcion": "Máximo de números en una reserva.",
     },
     {
-        "clave": "cierre_ventas_horas_antes",
-        "valor": 3,
+        "clave": "apartados_max_persona",
+        "valor": 100,
+        "unidad": "números",
+        "fuente": SUPUESTO,
+        "referencia": "Revisión de dinero A6, 28/12/2026",
+        "descripcion": "Números que una persona puede tener apartados a la vez, sin pagar, en una misma rifa.",
+    },
+    {
+        "clave": "apartados_max_sin_sesion",
+        "valor": 20,
+        "unidad": "números",
+        "fuente": SUPUESTO,
+        "referencia": "Revisión de dinero A6, 28/12/2026",
+        "descripcion": "Máximo de números en una reserva hecha sin ingresar a la cuenta.",
+    },
+    {
+        "clave": "apartados_max_direccion_pb",
+        "valor": 1000,
+        "unidad": "pb",
+        "fuente": SUPUESTO,
+        "referencia": "Revisión de dinero A6, 28/12/2026",
+        "descripcion": "Parte de una rifa que se puede tener apartada sin sesión desde una misma dirección: 10 %. Una "
+        "dirección puede ser de varias personas; quien ingresa a su cuenta no usa este cupo.",
+    },
+    {
+        "clave": "compras_por_minuto_cuenta",
+        "valor": 10,
+        "unidad": "peticiones",
+        "fuente": SUPUESTO,
+        "referencia": "Revisión de dinero A6, 28/12/2026",
+        "descripcion": "Reservas por minuto que puede hacer una cuenta, e igual número de pagos.",
+    },
+    {
+        "clave": "compras_por_minuto_direccion",
+        "valor": 60,
+        "unidad": "peticiones",
+        "fuente": SUPUESTO,
+        "referencia": "Revisión de dinero A6, 28/12/2026",
+        "descripcion": "Reservas por minuto desde una misma dirección, e igual número de pagos.",
+    },
+    {
+        "clave": "pago_consulta_minutos",
+        "valor": 5,
+        "unidad": "minutos",
+        "fuente": SUPUESTO,
+        "referencia": "Revisión de dinero A7, 28/12/2026",
+        "descripcion": "Tiempo sin aviso de la pasarela después del cual Clover le pregunta cómo va un pago.",
+    },
+    {
+        "clave": "pago_sin_respuesta_horas",
+        "valor": 24,
         "unidad": "horas",
         "fuente": SUPUESTO,
-        "referencia": "panel/COMUN.md §11.4 y rifa/COMUN.md. El documento base lee en el decreto que las "
-        "boletas no vendidas no se venden el día del sorteo: pendiente del abogado",
-        "descripcion": "Las ventas cierran 3 horas antes del sorteo.",
+        "referencia": "Revisión de dinero A7, 28/12/2026",
+        "descripcion": "Tiempo sin respuesta de la pasarela después del cual un pago pendiente queda para que lo "
+        "revise Finanzas. No se da por rechazado.",
+    },
+    {
+        "clave": "cierre_ventas_regla",
+        "valor": "dia_habil_anterior",
+        "unidad": "regla",
+        "fuente": LEY,
+        "referencia": "Requerimientos técnicos Coljuegos 2025, 2 (pp. 20–21) y 3.3.2.1 (p. 33)",
+        "descripcion": "Las ventas cierran el día hábil anterior al sorteo (lunes a viernes, sin festivos).",
+    },
+    {
+        "clave": "cierre_ventas_hora",
+        "valor": "23:00",
+        "unidad": "hora",
+        "fuente": SUPUESTO,
+        "referencia": "Decisión del usuario, 23/12/2026; la norma fija el día, no la hora",
+        "descripcion": "Hora de Colombia en que cierran las ventas ese día hábil. No cambia las rifas ya publicadas.",
+    },
+    {
+        "clave": "compra_minima_tope_pesos",
+        "valor": 100_000,
+        "unidad": "pesos",
+        "fuente": SUPUESTO,
+        "referencia": "Decisión del usuario, 24/12/2026",
+        "descripcion": "Compra mínima de una rifa: no puede obligar a pagar más de este valor en una compra.",
+    },
+    {
+        "clave": "compra_minima_tope_boletos",
+        "valor": 100,
+        "unidad": "números",
+        "fuente": SUPUESTO,
+        "referencia": "Decisión del usuario, 24/12/2026",
+        "descripcion": "Compra mínima de una rifa: no puede pasar de estos boletos (ni del máximo por compra).",
     },
     {
         "clave": "ancho_minimo_numero",
@@ -346,3 +427,115 @@ TAMANOS_RIFA_BASE: list[dict[str, Any]] = [
         "cuatro siguientes son el número del premio mayor (serie 117, número 5427 → 75427).",
     },
 ]
+
+# Niveles de garantías (decisión del usuario del 23/12/2026; docs-ui/DIRECCION-2026.md §8 bis). En «Verificada por
+# Clover» no hay operador que exija estas reglas: las mantiene Clover para proteger al comprador y se cambian por
+# separado. El premio mínimo no: es uno solo para todas (`premio_minimo_pb`).
+_NIVELES = "Decisión del usuario, 23/12/2026 (DIRECCION-2026 §8 bis)"
+PARAMETROS_BASE.extend(
+    [
+        {
+            "clave": "nivel_garantias_defecto",
+            "valor": "verificada",
+            "unidad": "nivel",
+            "fuente": SUPUESTO,
+            "referencia": _NIVELES,
+            "descripcion": "Nivel con que se envían las rifas nuevas: «verificada» (la revisa y aprueba el equipo de "
+            "Clover) o «cinco_garantias» (con operador). No cambia las rifas ya enviadas.",
+        },
+        {
+            "clave": "verificada_max_rifas_mes",
+            "valor": 2,
+            "unidad": "rifas",
+            "fuente": SUPUESTO,
+            "referencia": f"{_NIVELES}; igual a la regla del otro nivel, por revisar",
+            "descripcion": "Rifas verificadas por Clover: máximo por rifador al mes, contadas por mes de envío.",
+        },
+        {
+            "clave": "verificada_dias_minimos_sorteo",
+            "valor": 30,
+            "unidad": "días",
+            "fuente": SUPUESTO,
+            "referencia": f"{_NIVELES}; igual a la regla del otro nivel, por revisar",
+            "descripcion": "Rifas verificadas por Clover: el sorteo debe estar a MÁS de estos días del envío.",
+        },
+    ]
+)
+
+# ---- Cuenta del rifador (25/12/2026) ----------------------------------------------------------------------------
+_CUENTA = "Diseño del servidor aprobado el 24/12/2026; valores por confirmar"
+PARAMETROS_BASE.extend(
+    [
+        {
+            "clave": "contacto_nuevo_dias",
+            "valor": 7,
+            "unidad": "días",
+            "fuente": SUPUESTO,
+            "referencia": _CUENTA,
+            "descripcion": "Un correo o celular recién puesto no recibe códigos para cambiar la cuenta bancaria "
+            "durante estos días.",
+        },
+        {
+            "clave": "confirmacion_envios_dia",
+            "valor": 6,
+            "unidad": "códigos",
+            "fuente": SUPUESTO,
+            "referencia": _CUENTA,
+            "descripcion": "Máximo de códigos para autorizar la cuenta bancaria que se pueden pedir en 24 horas.",
+        },
+        {
+            "clave": "cuenta_bancos",
+            "valor": [
+                "Bancamía",
+                "Banco Agrario",
+                "Banco AV Villas",
+                "Banco Caja Social",
+                "Banco Cooperativo Coopcentral",
+                "Banco de Bogotá",
+                "Banco de Occidente",
+                "Banco Falabella",
+                "Banco Finandina",
+                "Banco GNB Sudameris",
+                "Banco Mundo Mujer",
+                "Banco Pichincha",
+                "Banco Popular",
+                "Banco Santander",
+                "Banco Serfinanza",
+                "Banco W",
+                "Bancolombia",
+                "Bancoomeva",
+                "BBVA",
+                "Confiar",
+                "Cotrafa",
+                "Davivienda",
+                "Itaú",
+                "JFK Cooperativa Financiera",
+                "Lulo Bank",
+                "Nequi",
+                "Nu",
+                "RappiPay",
+                "Scotiabank Colpatria",
+            ],
+            "unidad": "bancos",
+            "fuente": SUPUESTO,
+            "referencia": "Entidades con cuentas en Colombia; se ajusta en los parámetros",
+            "descripcion": "Bancos que un rifador puede elegir para recibir sus pagos.",
+        },
+        {
+            "clave": "banco_recordatorio_dias",
+            "valor": 3,
+            "unidad": "días",
+            "fuente": SUPUESTO,
+            "referencia": _CUENTA,
+            "descripcion": "Cada cuántos días se recuerda registrar la cuenta a quien eligió «Lo hago después».",
+        },
+        {
+            "clave": "banco_recordatorio_maximo",
+            "valor": 3,
+            "unidad": "recordatorios",
+            "fuente": SUPUESTO,
+            "referencia": _CUENTA,
+            "descripcion": "Cuántas veces se le recuerda, además del correo que sale al pedirlo.",
+        },
+    ]
+)

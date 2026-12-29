@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { radio } from "@clover/tokens";
 import { HojaInferior } from "./HojaInferior";
 import { Boton } from "../base/Boton";
+import { estilo } from "../utiles-prueba";
 
 describe("HojaInferior", () => {
   it("abierta: diálogo modal con título, contenido, acciones y cierre", async () => {
@@ -15,5 +17,11 @@ describe("HojaInferior", () => {
     expect(screen.getByRole("button", { name: "Pagar" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Cerrar" }));
     expect(alCerrar).toHaveBeenCalled();
+  });
+
+  it("radio 28 en las dos esquinas de arriba", async () => {
+    await render(<HojaInferior abierta alCerrar={() => undefined} titulo="Filtros" testID="h" />);
+    const s = estilo(screen.getByTestId("h"));
+    expect([s.borderTopLeftRadius, s.borderTopRightRadius]).toEqual([radio.hoja, radio.hoja]);
   });
 });

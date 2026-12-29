@@ -2,6 +2,7 @@
 seguir, preguntas (C20) y el contenido de videos y fotos."""
 
 import re
+import uuid
 from collections.abc import Iterator
 from typing import Any, BinaryIO, Literal
 
@@ -11,16 +12,34 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.db import obtener_db
+from app.core.limites import limitar
 from app.modulos.acceso.dependencias import usuario_actual, usuario_opcional
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.archivos.modelos import Archivo
-from app.modulos.social_contenido import comun, descubrir, perfiles, preguntas, relaciones
+from app.modulos.archivos import servicio as archivos
+from app.modulos.archivos.modelos import Archivo, PropositoArchivo
+from app.modulos.jugadores import lugar as lugar_persona
+from app.modulos.jugadores.lugar import LugarPersona
+from app.modulos.social_contenido import comun, comunidad, descubrir, perfiles, preguntas, relaciones, tarjetas
 from app.modulos.social_contenido.adaptador_video import servicio_video
 
 router = APIRouter(tags=["Social · contenido"])
 
-DEP = Query(None, description="Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia)")
+TODAS = Query(
+    False, description="Incluye los videos de rifas que no se venden donde está la persona (puede_comprar_aqui=false)"
+)
 Objeto = dict[str, Any]
+
+
+def donde_mira(
+    municipio: str | None = Query(None, max_length=5, description="Municipio de quien mira (código DANE de 5 cifras)"),
+    departamento: str | None = Query(
+        None, description="Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia)"
+    ),
+    visor: Usuario | None = Depends(usuario_opcional),
+    db: Session = Depends(obtener_db),
+) -> LugarPersona:
+    """Lo que diga la consulta; si no dice nada, el municipio del registro."""
+    return lugar_persona.de_consulta(db, visor, municipio, departamento)
 
 
 class CuerpoVista(BaseModel):
@@ -28,7 +47,7 @@ class CuerpoVista(BaseModel):
 
 
 class CuerpoPerfil(BaseModel):
-    alias: str | None = Field(None, description="3 a 20 caracteres: letras, números, punto o guion bajo; único")
+    alias: str | None = Field(None, description="3 a 20 caracteres: letras, números, espacios, punto o guion; único")
     foto_ref: str | None = Field(
         None, description="Referencia ARC-… de POST /archivos (propósito foto_perfil); vacío quita"
     )
@@ -39,6 +58,9 @@ class CuerpoPrivacidad(BaseModel):
     mostrar_intereses: bool | None = None
     mostrar_siguiendo: bool | None = None
     mostrar_premios: bool | None = None
+    mostrar_ciudad: bool | None = Field(None, description="La ciudad de tu cuenta, en tu perfil")
+    mostrar_grupos: bool | None = Field(None, description="Tus grupos; cuáles, con PATCH /conversaciones/{id}/ajustes")
+    mostrar_rifas: bool | None = Field(None, description="Las rifas en las que vas, nunca tus números ni cuánto gastas")
     quien_escribe: Literal["todos", "seguidos", "nadie"] | None = None
 
 
@@ -52,12 +74,13 @@ class CuerpoPregunta(BaseModel):
 @router.get("/descubrir", summary="Feed de videos «Para ti» o «Siguiendo» (C17), por cursor")
 def feed(
     pestana: Literal["para_ti", "siguiendo"] = "para_ti",
-    departamento: str | None = DEP,
+    persona: LugarPersona = Depends(donde_mira),
+    todas: bool = TODAS,
     corte: comun.Corte = Depends(comun.corte),
     visor: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
-    return descubrir.feed(db, visor, pestana, departamento, corte)
+    return descubrir.feed(db, visor, pestana, persona, corte, todas)
 
 
 @router.get(
@@ -70,11 +93,11 @@ def intereses(visor: Usuario | None = Depends(usuario_opcional), db: Session = D
 @router.get("/videos/{codigo}", summary="Un video público (C17)")
 def video(
     codigo: str,
-    departamento: str | None = DEP,
+    persona: LugarPersona = Depends(donde_mira),
     visor: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
-    return descubrir.detalle(db, codigo, visor, departamento)
+    return descubrir.detalle(db, codigo, visor, persona)
 
 
 _RE_RANGO = re.compile(r"^bytes=(\d*)-(\d*)$")
@@ -129,12 +152,11 @@ def _servir(archivo: Archivo, flujo: BinaryIO, rango: str | None, publico: bool)
 )
 def contenido(
     codigo: str,
-    departamento: str | None = DEP,
     range_: str | None = Header(None, alias="Range"),
     visor: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> Response:
-    v = descubrir.video_para_contenido(db, codigo, visor, departamento)
+    v = descubrir.video_para_contenido(db, codigo, visor)
     archivo, flujo = servicio_video().abrir(db, v.archivo_ref)
     return _servir(archivo, flujo, range_, publico=v.estado == "publicado")
 
@@ -142,11 +164,10 @@ def contenido(
 @router.get("/videos/{codigo}/portada", response_class=StreamingResponse, summary="Portada del video")
 def portada(
     codigo: str,
-    departamento: str | None = DEP,
     visor: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> Response:
-    v = descubrir.video_para_contenido(db, codigo, visor, departamento)
+    v = descubrir.video_para_contenido(db, codigo, visor)
     if not v.portada_ref:
         return Response(status_code=404)
     archivo, flujo = servicio_video().abrir(db, v.portada_ref)
@@ -157,21 +178,19 @@ def portada(
 def vista(
     codigo: str,
     cuerpo: CuerpoVista | None = None,
-    departamento: str | None = DEP,
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
-    return descubrir.registrar_vista(db, usuario, codigo, departamento, cuerpo.segundos if cuerpo else 0)
+    return descubrir.registrar_vista(db, usuario, codigo, cuerpo.segundos if cuerpo else 0)
 
 
 @router.put("/videos/{codigo}/guardado", summary="Guardar el video (idempotente)")
 def guardar(
     codigo: str,
-    departamento: str | None = DEP,
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
-    return descubrir.guardar(db, usuario, codigo, departamento)
+    return descubrir.guardar(db, usuario, codigo)
 
 
 @router.delete("/videos/{codigo}/guardado", summary="Quitar de guardados (idempotente)")
@@ -184,28 +203,68 @@ def quitar_guardado(
 @router.post("/videos/{codigo}/compartidos", summary="Contar un compartido y obtener el texto y el enlace")
 def compartir(
     codigo: str,
-    departamento: str | None = DEP,
     visor: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
-    return descubrir.compartir(db, visor, codigo, departamento)
+    return descubrir.compartir(db, visor, codigo)
 
 
 @router.put("/videos/{codigo}/no-me-interesa", summary="«No me interesa»: sale de mi feed (idempotente)")
 def no_me_interesa(
+    codigo: str,
+    premio: uuid.UUID | None = Query(None, description="En un combo, el premio que no le interesa: solo baja ese"),
+    motivo: Literal["precio", "combo"] | None = Query(
+        None, description="Por qué: baja las rifas con boletos de ese precio o más, o las de varios premios"
+    ),
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> Objeto:
+    return descubrir.no_me_interesa(db, usuario, codigo, premio, motivo)
+
+
+@router.delete("/videos/{codigo}/no-me-interesa", summary="Deshacer «No me interesa» (idempotente)")
+def deshacer_no_me_interesa(
     codigo: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
 ) -> Objeto:
-    return descubrir.no_me_interesa(db, usuario, codigo)
+    return descubrir.deshacer_no_me_interesa(db, usuario, codigo)
+
+
+@router.get("/videos/{codigo}/por-que", summary="«Por qué veo esto»: las razones y qué usamos (C17)")
+def por_que(
+    codigo: str,
+    persona: LugarPersona = Depends(donde_mira),
+    visor: Usuario | None = Depends(usuario_opcional),
+    db: Session = Depends(obtener_db),
+) -> Objeto:
+    return descubrir.por_que(db, codigo, visor, persona)
 
 
 @router.get("/cuenta/guardados", summary="Mis videos guardados (por cursor)")
 def guardados(
-    departamento: str | None = DEP,
+    persona: LugarPersona = Depends(donde_mira),
+    todas: bool = TODAS,
     corte: comun.Corte = Depends(comun.corte),
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
-    return descubrir.mis_guardados(db, usuario, departamento, corte)
+    return descubrir.mis_guardados(db, usuario, persona, corte, todas)
+
+
+@router.get("/cuenta/rifas-guardadas", summary="Los códigos de las rifas que guardé")
+def rifas_guardadas(usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)) -> Objeto:
+    return descubrir.rifas_guardadas(db, usuario)
+
+
+@router.put("/rifas/{codigo}/guardada", summary="Guardar la rifa, tenga video o no (idempotente)")
+def guardar_rifa(codigo: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)) -> Objeto:
+    return descubrir.guardar_rifa(db, usuario, codigo)
+
+
+@router.delete("/rifas/{codigo}/guardada", summary="Quitar la rifa de guardadas (idempotente)")
+def quitar_rifa_guardada(
+    codigo: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
+) -> Objeto:
+    return descubrir.quitar_rifa(db, usuario, codigo)
 
 
 # ---- C19 · Perfil del rifador -------------------------------------------------------------------------------
@@ -232,12 +291,13 @@ def rifas_rifador(
 @router.get("/rifadores/{codigo}/videos", summary="Videos publicados del rifador (C19), por cursor")
 def videos_rifador(
     codigo: str,
-    departamento: str | None = DEP,
+    persona: LugarPersona = Depends(donde_mira),
+    todas: bool = TODAS,
     corte: comun.Corte = Depends(comun.corte),
     visor: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
-    return perfiles.videos_rifador(db, visor, codigo, departamento, corte)
+    return perfiles.videos_rifador(db, visor, codigo, persona, corte, todas)
 
 
 @router.get("/rifadores/{codigo}/entregas", summary="Premios entregados con evidencia (C19), por cursor")
@@ -280,8 +340,42 @@ def perfil_comprador(
 @router.get("/perfiles/{codigo}/foto", response_class=StreamingResponse, summary="Foto de perfil (si es visible)")
 def foto(codigo: str, visor: Usuario | None = Depends(usuario_opcional), db: Session = Depends(obtener_db)) -> Response:
     ref = perfiles.referencia_foto(db, visor, codigo)
-    archivo, flujo = servicio_video().abrir(db, ref)
+    archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.FOTO_PERFIL})
     return _servir(archivo, flujo, None, publico=False)
+
+
+@router.get(
+    "/rifas/{codigo}/portada",
+    response_class=StreamingResponse,
+    summary="Primera foto del premio de una rifa publicada (sin sesión)",
+)
+def portada_rifa(codigo: str, db: Session = Depends(obtener_db)) -> Response:
+    ref = tarjetas.referencia_portada(db, codigo)
+    archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.FOTO_PREMIO})
+    return _servir(archivo, flujo, None, publico=True)
+
+
+def _foto_de_rifa(db: Session, ref: str) -> Response:
+    archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.FOTO_PREMIO})
+    return _servir(archivo, flujo, None, publico=True)
+
+
+@router.get(
+    "/rifas/{codigo}/fotos/{n}",
+    response_class=StreamingResponse,
+    summary="Una foto de una rifa publicada, desde 1 (sin sesión). La ficha trae la lista en `fotos_url`",
+)
+def foto_rifa(codigo: str, n: int, db: Session = Depends(obtener_db)) -> Response:
+    return _foto_de_rifa(db, tarjetas.referencia_foto(db, codigo, n))
+
+
+@router.get(
+    "/rifas/{codigo}/premios/{orden}/fotos/{n}",
+    response_class=StreamingResponse,
+    summary="Una foto de un premio del combo, desde 1 (sin sesión). Cada premio trae su lista en `fotos_url`",
+)
+def foto_premio(codigo: str, orden: int, n: int, db: Session = Depends(obtener_db)) -> Response:
+    return _foto_de_rifa(db, tarjetas.referencia_foto(db, codigo, n, orden))
 
 
 @router.get("/cuenta/privacidad", summary="Mi privacidad (C23)")
@@ -321,7 +415,11 @@ def desbloquear(codigo: str, usuario: Usuario = Depends(usuario_actual), db: Ses
 # ---- Seguir ------------------------------------------------------------------------------------------------
 
 
-@router.put("/seguimientos/{codigo}", summary="Seguir a un rifador o a un comprador (idempotente)")
+@router.put(
+    "/seguimientos/{codigo}",
+    summary="Seguir a un rifador o a un comprador (idempotente)",
+    dependencies=[Depends(limitar("seguimientos"))],
+)
 def seguir(codigo: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)) -> Objeto:
     return relaciones.seguir(db, usuario, codigo)
 
@@ -333,24 +431,64 @@ def dejar_de_seguir(
     return relaciones.dejar_de_seguir(db, usuario, codigo)
 
 
+TipoPersona = Literal["comprador", "rifador"]
+
+
 @router.get("/usuarios/{codigo}/seguidores", summary="Quién me sigue (solo el dueño ve la lista), por cursor")
 def seguidores(
     codigo: str,
+    tipo: TipoPersona | None = Query(None, description="Solo compradores o solo rifadores"),
+    sin_seguir: bool = Query(False, description="Solo quienes me siguen y yo no sigo («Seguir también»)"),
     corte: comun.Corte = Depends(comun.corte),
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
-    return perfiles.seguidores(db, usuario, codigo, corte)
+    return perfiles.seguidores(db, usuario, codigo, corte, tipo, sin_seguir)
 
 
 @router.get("/usuarios/{codigo}/seguidos", summary="A quién sigue (si lo muestra), por cursor")
 def seguidos(
     codigo: str,
+    tipo: TipoPersona | None = Query(None, description="Solo compradores o solo rifadores"),
     corte: comun.Corte = Depends(comun.corte),
     visor: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> Objeto:
-    return perfiles.seguidos(db, visor, codigo, corte)
+    return perfiles.seguidos(db, visor, codigo, corte, tipo)
+
+
+@router.get("/cuenta/amigos", summary="Mis amigos: compradores que sigo y me siguen, por cursor")
+def amigos(
+    corte: comun.Corte = Depends(comun.corte),
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> Objeto:
+    return perfiles.amigos(db, usuario, corte)
+
+
+# ---- Comunidad ---------------------------------------------------------------------------------------------
+
+
+@router.get(
+    "/comunidad",
+    summary="«Tu gente en Clover»: personas y grupos por rifas, seguidos e intereses en común",
+    dependencies=[Depends(limitar("comunidad"))],
+)
+def ver_comunidad(usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)) -> Objeto:
+    return comunidad.ver(db, usuario)
+
+
+@router.get(
+    "/comunidad/busqueda",
+    summary="Buscar un alias o un grupo público",
+    dependencies=[Depends(limitar("comunidad_busqueda"))],
+)
+def buscar_comunidad(
+    q: str = Query(..., max_length=40, description="Desde el principio del alias o parte del nombre del grupo"),
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> Objeto:
+    return comunidad.buscar(db, usuario, q)
 
 
 # ---- C20 · Preguntas ----------------------------------------------------------------------------------------

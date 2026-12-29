@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { espacio } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
-import { CajaIcono } from "../base/CajaIcono";
 import { Texto } from "../base/Texto";
+import { IlustracionEstado } from "./IlustracionEstado";
 
 export interface EstadoVacioProps {
   icono?: NombreIcono;
@@ -15,12 +15,12 @@ export interface EstadoVacioProps {
   testID?: string;
 }
 
-/** Estado vacío (equivale a cl-estado): ícono en caja grande, título, detalle y una acción. */
+/** Estado vacío (equivale a cl-estado): ícono en caja Menta sobre el Patrón Giro, título, detalle y una acción. */
 export function EstadoVacio({ icono = "boleto", titulo, detalle, accion, style, testID }: EstadoVacioProps) {
   return (
     <View testID={testID} style={[estilosEstado.estado, style]}>
-      <CajaIcono icono={icono} tamano="l" style={{ marginBottom: espacio[2] }} />
-      <Texto nivel="h3" centrado balanceado>
+      <IlustracionEstado icono={icono} tono="verde" />
+      <Texto nivel="h2" centrado balanceado>
         {titulo}
       </Texto>
       {detalle ? (
@@ -40,6 +40,6 @@ export const estilosEstado = StyleSheet.create({
     paddingVertical: espacio[7],
     paddingHorizontal: espacio[5],
   },
-  detalle: { maxWidth: 300 },
+  detalle: { maxWidth: 320 },
   accion: { marginTop: espacio[3], flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: espacio[3] },
 });

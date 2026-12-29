@@ -149,7 +149,10 @@ def pedir(
     motivo_codigo: str | None,
     motivo_detalle: str | None,
     datos: dict[str, Any] | None = None,
+    *,
+    commit: bool = True,
 ) -> Aprobacion:
+    """Primera aprobación. `commit=False`: el pedido es parte de otra decisión, que lo confirma al terminar."""
     definida = _accion(accion)
     permisos.exigir(db, actor, definida.permiso_pedir)
     objeto_id = (objeto_id or "").strip()
@@ -193,7 +196,8 @@ def pedir(
     db.flush()
     db.refresh(ap)  # trae el código «DA-…» que pone la base
     _evento(db, "aprobacion.pedida", ap, actor, {"motivo_codigo": ap.motivo_codigo, "motivo": ap.motivo_detalle})
-    db.commit()
+    if commit:
+        db.commit()
     return ap
 
 

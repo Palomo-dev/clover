@@ -2,7 +2,14 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "@clover/ui-web/estilos.css";
 import "@/locales/estilos/panel.css";
-import "@/locales/estilos/codigo.css";
+import "@/locales/estilos/operacion.css";
+import "@/locales/estilos/sorteos.css";
+import "@/locales/estilos/dinero.css";
+import "@/locales/estilos/casos.css";
+import "@/locales/estilos/videos.css";
+import "@/locales/estilos/asistente.css";
+import "@/locales/estilos/control.css";
+import "@/locales/estilos/servidor.css";
 
 export const metadata: Metadata = {
   title: { default: "Clover · Panel", template: "%s · Clover · Panel" },
@@ -13,7 +20,7 @@ export const metadata: Metadata = {
 export default function Raiz({ children }: { children: ReactNode }) {
   return (
     <html lang="es-CO">
-      <body className="cl-app">{children}</body>
+      <body className="cl-app" data-cl-tema="panel">{children}</body>
     </html>
   );
 }

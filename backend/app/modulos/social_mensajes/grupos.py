@@ -5,27 +5,41 @@ Reglas del servidor:
 - Máximo de grupos creados por persona y de miembros por grupo (parámetros «supuesto»).
 - Un comprador invita solo a compradores (C27: «Los rifadores no se invitan a grupos»). Un rifador crea grupos
   de seguidores (R25). Invitar respeta «Quién puede escribirte» y los bloqueos (`relaciones.puede_escribir`).
-- Nadie entra sin aceptar: la invitación queda «invitado» hasta que la persona entra.
-- Por enlace: quien tiene el enlace activo entra al aceptarlo. Con entrada «seguidores», un seguidor del
-  creador entra sin invitación.
+- Nadie entra sin aceptar: la invitación queda «invitado» hasta que la persona entra. Entrar por enlace, a un grupo
+  público o como seguidor es pedirlo y que un administrador acepte: todo eso está en `entrada_grupos`.
+- Un grupo es privado salvo que quien lo administra lo haga público, con una categoría.
+- El enlace de invitación vence y se puede revocar. Uno revocado, vencido o cambiado no vuelve a servir nunca.
+- Cerrar un grupo: solo quien lo creó, y no se puede volver a abrir. Quien estaba lo sigue leyendo.
 - Quitar miembros: administradores (no al creador). Nombrar o quitar administradores: el creador.
 - Con una sanción que impide escribir no se crea, no se invita ni se entra a grupos.
 """
 
 import uuid
+from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import eventos, reloj
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.core.seguridad import codigo_alfanumerico
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.auditoria import servicio as auditoria
-from app.modulos.social_mensajes import filtro, personas, reglas, sanciones, servicio, tarjetas, timbre
+from app.modulos.social_mensajes import (
+    entrada_grupos,
+    filtro,
+    fotos,
+    personas,
+    reglas,
+    sanciones,
+    servicio,
+    tarjetas,
+    timbre,
+)
 from app.modulos.social_mensajes.modelos import (
+    MAQUINA_CONVERSACION,
     MAQUINA_PARTICIPANTE,
     Conversacion,
     EntradaGrupo,
@@ -40,33 +54,33 @@ from app.modulos.social_mensajes.modelos import (
 
 PROPOSITO_FOTO_GRUPO = "foto_grupo"
 _ADMIN = (RolParticipante.CREADOR, RolParticipante.ADMINISTRADOR)
-_NO_ENCONTRADO = "No encontramos ese grupo."
+NO_ENCONTRADO = "No encontramos ese grupo."
 
 
-def _grupo(db: Session, ident: str, bloquear: bool = False) -> Conversacion:
+def buscar(db: Session, ident: str, bloquear: bool = False) -> Conversacion:
     try:
         conv = servicio.obtener(db, ident, bloquear=bloquear)
     except NoEncontrado as exc:
-        raise NoEncontrado(_NO_ENCONTRADO, "GRUPO_NO_ENCONTRADO") from exc
+        raise NoEncontrado(NO_ENCONTRADO, "GRUPO_NO_ENCONTRADO") from exc
     if conv.tipo != TipoConversacion.GRUPO:
-        raise NoEncontrado(_NO_ENCONTRADO, "GRUPO_NO_ENCONTRADO")
+        raise NoEncontrado(NO_ENCONTRADO, "GRUPO_NO_ENCONTRADO")
     return conv
 
 
-def _part(db: Session, conv: Conversacion, uid: uuid.UUID) -> Participante | None:
+def participante(db: Session, conv: Conversacion, uid: uuid.UUID) -> Participante | None:
     return db.get(Participante, (conv.id, uid))
 
 
-def _exigir_activo(db: Session, conv: Conversacion, usuario: Usuario) -> Participante:
+def exigir_activo(db: Session, conv: Conversacion, usuario: Usuario) -> Participante:
     sanciones.exigir_no_expulsado(db, usuario)
-    p = _part(db, conv, usuario.id)
+    p = participante(db, conv, usuario.id)
     if p is None or p.estado != EstadoParticipante.ACTIVO:
-        raise NoEncontrado(_NO_ENCONTRADO, "GRUPO_NO_ENCONTRADO")
+        raise NoEncontrado(NO_ENCONTRADO, "GRUPO_NO_ENCONTRADO")
     return p
 
 
-def _exigir_admin(db: Session, conv: Conversacion, usuario: Usuario) -> Participante:
-    p = _exigir_activo(db, conv, usuario)
+def exigir_admin(db: Session, conv: Conversacion, usuario: Usuario) -> Participante:
+    p = exigir_activo(db, conv, usuario)
     if p.rol not in _ADMIN:
         raise SinPermiso("Solo quien administra el grupo puede hacer esto.")
     return p
@@ -122,7 +136,40 @@ def _nuevo_enlace(db: Session) -> str:
     return codigo_alfanumerico(12)  # pragma: no cover
 
 
-def _miembros_activos(db: Session, conv: Conversacion) -> int:
+def _poner_enlace(db: Session, conv: Conversacion, dias: int | None = None) -> None:
+    conv.enlace_codigo = _nuevo_enlace(db)
+    conv.enlace_activo = True
+    conv.enlace_vence_en = reloj.ahora() + timedelta(days=dias or int(reglas.parametro(db, "grupo_enlace_dias")))
+
+
+def quitar_enlace(conv: Conversacion) -> None:
+    """El código se borra: activar el enlace otra vez crea uno nuevo."""
+    conv.enlace_codigo = None
+    conv.enlace_activo = False
+    conv.enlace_vence_en = None
+
+
+def enlace_vigente(conv: Conversacion) -> bool:
+    return bool(
+        conv.enlace_activo
+        and conv.enlace_codigo
+        and conv.enlace_vence_en is not None
+        and conv.enlace_vence_en > reloj.ahora()
+    )
+
+
+def _salida_enlace(conv: Conversacion) -> dict[str, Any]:
+    vigente = enlace_vigente(conv)
+    return {
+        "activo": vigente,
+        "codigo": conv.enlace_codigo if vigente else None,
+        "url": f"/g/{conv.enlace_codigo}" if vigente else None,
+        "vence_en": conv.enlace_vence_en,
+        "vencido": bool(conv.enlace_codigo and not vigente),
+    }
+
+
+def miembros_activos(db: Session, conv: Conversacion) -> int:
     return int(
         db.scalar(
             select(func.count()).where(
@@ -133,16 +180,32 @@ def _miembros_activos(db: Session, conv: Conversacion) -> int:
     )
 
 
-def _sistema(db: Session, conv: Conversacion, texto: str, datos: dict[str, Any] | None = None) -> Mensaje:
+def mensaje_sistema(db: Session, conv: Conversacion, texto: str, datos: dict[str, Any] | None = None) -> Mensaje:
     return servicio.insertar_mensaje(db, conv, None, TipoMensaje.SISTEMA, texto, datos=datos or {})
 
 
-def _alias(db: Session, uid: uuid.UUID) -> str:
+def alias(db: Session, uid: uuid.UUID) -> str:
     p = personas.persona(db, uid)
     return p.nombre if p else "alguien"
 
 
-def _puede_invitar_a(db: Session, invitador: Usuario, invitado_id: uuid.UUID) -> str | None:
+def administradores(db: Session, conv: Conversacion) -> list[uuid.UUID]:
+    return list(
+        db.scalars(
+            select(Participante.usuario_id).where(
+                Participante.conversacion_id == conv.id,
+                Participante.estado == EstadoParticipante.ACTIVO,
+                Participante.rol.in_(_ADMIN),
+            )
+        )
+    )
+
+
+def datos_evento(conv: Conversacion) -> dict[str, Any]:
+    return {"grupo_id": str(conv.id), "grupo_codigo": conv.codigo}
+
+
+def razon_no_invitar(db: Session, invitador: Usuario, invitado_id: uuid.UUID) -> str | None:
     """Razón por la que no se puede invitar a esa persona (o None)."""
     invitado = db.get(Usuario, invitado_id)
     if invitado is None or not invitado.activo or invitado.eliminado_en is not None:
@@ -187,8 +250,8 @@ def _invitar(db: Session, conv: Conversacion, invitador: Usuario, ids: list[str]
             pedidas.append(u.id)
     _exigir_cupo_invitaciones(db, invitador, len(pedidas))
     for uid in pedidas:
-        razon = _puede_invitar_a(db, invitador, uid)
-        p = _part(db, conv, uid)
+        razon = razon_no_invitar(db, invitador, uid)
+        p = participante(db, conv, uid)
         if razon is None and p is not None and p.estado in (EstadoParticipante.ACTIVO, EstadoParticipante.INVITADO):
             razon = "ya_esta" if p.estado == EstadoParticipante.ACTIVO else "ya_invitado"
         if razon is not None:
@@ -205,6 +268,10 @@ def _invitar(db: Session, conv: Conversacion, invitador: Usuario, ids: list[str]
             p.rol = RolParticipante.MIEMBRO
         p.invitado_por = invitador.id
         p.invitado_en = ahora
+        db.flush()
+        eventos.publicar(
+            db, "grupo.invitacion", {**datos_evento(conv), "usuario_id": str(uid), "invitado_por": str(invitador.id)}
+        )
         resultado.append({"usuario": str(uid), "invitado": True, "razon": None})
     return resultado
 
@@ -241,19 +308,21 @@ def crear(db: Session, usuario: Usuario, datos: dict[str, Any]) -> dict[str, Any
         raise ErrorClover("ENTRADA_INVALIDA", "Elige quién puede entrar al grupo.", 422)
     if entrada == EntradaGrupo.SEGUIDORES and not personas.es_rifador(db, usuario.id):
         raise ErrorClover("ENTRADA_INVALIDA", "Solo los grupos de un rifador admiten a sus seguidores.", 422)
+    publico, categoria = _publico_y_categoria(db, bool(datos.get("publico")), datos.get("categoria"))
     ahora = reloj.ahora()
     conv = Conversacion(
         tipo=TipoConversacion.GRUPO,
         nombre=nombre,
         descripcion=descripcion,
-        foto_ref=foto,
         creado_por=usuario.id,
         entrada=entrada,
-        enlace_activo=bool(datos.get("enlace_activo", True)),
+        publico=publico,
+        categoria=categoria,
+        enlace_activo=False,
         estado=EstadoConversacion.ACTIVA,
     )
-    if conv.enlace_activo:
-        conv.enlace_codigo = _nuevo_enlace(db)
+    if datos.get("enlace_activo", True):
+        _poner_enlace(db, conv)
     db.add(conv)
     db.flush()
     db.add(
@@ -266,13 +335,15 @@ def crear(db: Session, usuario: Usuario, datos: dict[str, Any]) -> dict[str, Any
         )
     )
     db.flush()
+    if foto:
+        fotos.enviar_a_revision(db, conv, usuario.id, foto)
     invitaciones = _invitar(db, conv, usuario, list(datos.get("invitar") or []))
     invitados = [i for i in invitaciones if i["invitado"]]
     texto = "Creaste el grupo."
     if invitados:
-        alias = [_alias(db, uuid.UUID(i["usuario"])) for i in invitados]
-        texto = f"Creaste el grupo. Invitaste a {_lista(alias)}."
-    _sistema(db, conv, texto, {"evento": "grupo_creado", "por": str(usuario.id)})
+        nombres = [alias(db, uuid.UUID(i["usuario"])) for i in invitados]
+        texto = f"Creaste el grupo. Invitaste a {_lista(nombres)}."
+    mensaje_sistema(db, conv, texto, {"evento": "grupo_creado", "por": str(usuario.id)})
     auditoria.registrar(
         db, "grupo.creado", "conversacion", conv.id, usuario, {"codigo": conv.codigo, "invitados": len(invitados)}
     )
@@ -287,9 +358,21 @@ def _lista(nombres: list[str]) -> str:
     return ", ".join(nombres[:-1]) + " y " + nombres[-1]
 
 
+def _publico_y_categoria(db: Session, publico: bool, categoria: str | None) -> tuple[bool, str | None]:
+    valor = entrada_grupos.validar_categoria(db, categoria)
+    if publico and valor is None:
+        raise ErrorClover(
+            "CATEGORIA_REQUERIDA",
+            "Elige de qué es el grupo: así lo encuentra la gente a la que le gusta.",
+            422,
+            detalles={"campo": "categoria"},
+        )
+    return publico, valor
+
+
 def editar(db: Session, usuario: Usuario, ident: str, cambios: dict[str, Any]) -> dict[str, Any]:
-    conv = _grupo(db, ident, bloquear=True)
-    _exigir_admin(db, conv, usuario)
+    conv = buscar(db, ident, bloquear=True)
+    exigir_admin(db, conv, usuario)
     sanciones.exigir_puede_escribir(db, usuario, conv.id)
     if conv.estado != EstadoConversacion.ACTIVA:
         raise Conflicto("GRUPO_EN_REVISION", "Este grupo está en revisión o cerrado: no se puede editar.")
@@ -297,52 +380,92 @@ def editar(db: Session, usuario: Usuario, ident: str, cambios: dict[str, Any]) -
         nombre, descripcion = _validar_textos(
             db, usuario, cambios.get("nombre", conv.nombre), cambios.get("descripcion", conv.descripcion)
         )
-        conv = _grupo(db, ident, bloquear=True)
+        conv = buscar(db, ident, bloquear=True)
         conv.nombre, conv.descripcion = nombre, descripcion
     if "foto_ref" in cambios:
         foto = (cambios.get("foto_ref") or "").strip() or None
         if foto:
-            archivos.validar_referencia(db, foto, usuario.id, {PROPOSITO_FOTO_GRUPO})
-        conv.foto_ref = foto
+            if foto != conv.foto_ref:
+                archivos.validar_referencia(db, foto, usuario.id, {PROPOSITO_FOTO_GRUPO})
+                fotos.enviar_a_revision(db, conv, usuario.id, foto)  # la anterior se ve hasta que se apruebe
+        else:
+            fotos.retirar_del_grupo(db, conv)
+            conv.foto_ref = None
     if cambios.get("enlace_activo") is not None:
-        conv.enlace_activo = bool(cambios["enlace_activo"])
-        if conv.enlace_activo and not conv.enlace_codigo:
-            conv.enlace_codigo = _nuevo_enlace(db)
+        if not cambios["enlace_activo"]:
+            quitar_enlace(conv)
+        elif not enlace_vigente(conv):
+            _poner_enlace(db, conv)
     if cambios.get("entrada") is not None:
         if cambios["entrada"] not in {e.value for e in EntradaGrupo}:
             raise ErrorClover("ENTRADA_INVALIDA", "Elige quién puede entrar al grupo.", 422)
         if cambios["entrada"] == EntradaGrupo.SEGUIDORES and not personas.es_rifador(db, conv.creado_por):
             raise ErrorClover("ENTRADA_INVALIDA", "Solo los grupos de un rifador admiten a sus seguidores.", 422)
         conv.entrada = cambios["entrada"]
+    if "publico" in cambios or "categoria" in cambios:
+        era_publico = conv.publico
+        quiere = era_publico if cambios.get("publico") is None else bool(cambios["publico"])
+        conv.publico, conv.categoria = _publico_y_categoria(db, quiere, cambios.get("categoria", conv.categoria))
+        if conv.publico and not era_publico:
+            fotos.revisar_lo_anterior(db, conv)
+            # Quien entró cuando era privado no eligió que se supiera: no aparece en su perfil hasta que lo active.
+            db.execute(
+                update(Participante)
+                .where(Participante.conversacion_id == conv.id, Participante.en_perfil.is_(None))
+                .values(en_perfil=False)
+            )
+        if conv.publico != era_publico:
+            mensaje_sistema(
+                db,
+                conv,
+                f"{alias(db, usuario.id)} hizo {'público' if conv.publico else 'privado'} el grupo.",
+                {"evento": "grupo_publico" if conv.publico else "grupo_privado"},
+            )
     auditoria.registrar(db, "grupo.editado", "conversacion", conv.id, usuario, {"campos": sorted(cambios)})
     db.commit()
     return detalle(db, usuario, str(conv.id))
 
 
-def regenerar_enlace(db: Session, usuario: Usuario, ident: str) -> dict[str, Any]:
-    conv = _grupo(db, ident, bloquear=True)
-    _exigir_admin(db, conv, usuario)
+def regenerar_enlace(db: Session, usuario: Usuario, ident: str, dias: int | None = None) -> dict[str, Any]:
+    """Un enlace nuevo; el anterior deja de servir en ese momento."""
+    conv = buscar(db, ident, bloquear=True)
+    exigir_admin(db, conv, usuario)
     sanciones.exigir_puede_escribir(db, usuario, conv.id)
-    conv.enlace_codigo = _nuevo_enlace(db)
-    conv.enlace_activo = True
+    if conv.estado != EstadoConversacion.ACTIVA:
+        raise Conflicto("GRUPO_EN_REVISION", "Este grupo está en revisión o cerrado: no se puede editar.")
+    _poner_enlace(db, conv, dias)
+    # El código no va a la bitácora: con él se pide entrar.
+    auditoria.registrar(
+        db, "grupo.enlace_creado", "conversacion", conv.id, usuario, {"vence_en": conv.enlace_vence_en.isoformat()}
+    )
     db.commit()
-    return {"enlace": conv.enlace_codigo, "url": f"/g/{conv.enlace_codigo}"}
+    return {"enlace": conv.enlace_codigo, **_salida_enlace(conv)}
+
+
+def revocar_enlace(db: Session, usuario: Usuario, ident: str) -> None:
+    """Se puede repetir. Quien ya pidió entrar sigue en la lista: decide quien administra."""
+    conv = buscar(db, ident, bloquear=True)
+    exigir_admin(db, conv, usuario)
+    if conv.enlace_codigo is not None:
+        quitar_enlace(conv)
+        auditoria.registrar(db, "grupo.enlace_revocado", "conversacion", conv.id, usuario, {})
+    db.commit()
 
 
 # ---- Consultas ------------------------------------------------------------------------------------------------
 
 
 def detalle(db: Session, usuario: Usuario, ident: str) -> dict[str, Any]:
-    conv = _grupo(db, ident)
+    conv = buscar(db, ident)
     sanciones.exigir_no_expulsado(db, usuario)
-    p = _part(db, conv, usuario.id)
+    p = participante(db, conv, usuario.id)
     if p is None or p.estado not in (
         EstadoParticipante.ACTIVO,
         EstadoParticipante.INVITADO,
         EstadoParticipante.SALIO,
         EstadoParticipante.QUITADO,
     ):
-        raise NoEncontrado(_NO_ENCONTRADO, "GRUPO_NO_ENCONTRADO")
+        return entrada_grupos.vista(db, usuario, conv, p)
     admin = p.rol in _ADMIN and p.estado == EstadoParticipante.ACTIVO
     salida: dict[str, Any] = {
         "id": str(conv.id),
@@ -352,20 +475,22 @@ def detalle(db: Session, usuario: Usuario, ident: str) -> dict[str, Any]:
         "foto_ref": conv.foto_ref,
         "estado": conv.estado,
         "entrada": conv.entrada,
-        "miembros": _miembros_activos(db, conv),
+        "publico": conv.publico,
+        "categoria": conv.categoria,
+        "foto_url": f"/grupos/{conv.codigo}/foto" if conv.foto_ref else None,
+        "foto_en_revision": fotos.del_grupo(db, conv, usuario.id),
+        "miembros": miembros_activos(db, conv),
         "mi_rol": p.rol,
         "mi_estado": p.estado,
         "reglas": reglas.REGLAS_GRUPO,
         "creado_por": personas.persona(db, conv.creado_por).salida() if conv.creado_por else None,
         "creado_en": conv.creada_en,
         "enlace": None,
+        "en_perfil": servicio.en_perfil(conv, p) if p.estado == EstadoParticipante.ACTIVO else None,
+        "solicitudes_pendientes": entrada_grupos.contar_solicitudes(db, conv) if admin else None,
     }
     if admin:
-        salida["enlace"] = {
-            "activo": conv.enlace_activo,
-            "codigo": conv.enlace_codigo,
-            "url": f"/g/{conv.enlace_codigo}" if conv.enlace_codigo else None,
-        }
+        salida["enlace"] = _salida_enlace(conv)
     if p.estado == EstadoParticipante.ACTIVO:
         acc = servicio.acceso(db, conv, usuario)
         razon = servicio.razon_no_escribir(db, conv, usuario, acc)
@@ -390,6 +515,8 @@ def mis_grupos(db: Session, usuario: Usuario) -> dict[str, Any]:
             if f["rol"] == RolParticipante.ADMINISTRADOR
             else None
         )
+        conv = db.get(Conversacion, uuid.UUID(str(f["id"]))) if f["rol"] in _ADMIN else None
+        f["solicitudes_pendientes"] = entrada_grupos.contar_solicitudes(db, conv) if conv else None
     creados = db.scalar(
         select(func.count()).where(
             Conversacion.tipo == TipoConversacion.GRUPO,
@@ -397,12 +524,47 @@ def mis_grupos(db: Session, usuario: Usuario) -> dict[str, Any]:
             Conversacion.estado != EstadoConversacion.CERRADA,
         )
     )
-    return {"items": filas, "creados": int(creados or 0), "maximo": int(reglas.parametro(db, "grupos_creados_maximo"))}
+    return {
+        "items": filas,
+        "creados": int(creados or 0),
+        "maximo": int(reglas.parametro(db, "grupos_creados_maximo")),
+        "solicitudes_enviadas": entrada_grupos.mis_solicitudes(db, usuario),
+        "cerrados": _cerrados(db, usuario),
+    }
+
+
+def _cerrados(db: Session, usuario: Usuario) -> list[dict[str, Any]]:
+    """Los grupos cerrados en los que estaba: solo para leer lo que se habló."""
+    filas = db.execute(
+        select(Conversacion, Participante.rol)
+        .join(Participante, Participante.conversacion_id == Conversacion.id)
+        .where(
+            Participante.usuario_id == usuario.id,
+            Participante.estado == EstadoParticipante.ACTIVO,
+            Conversacion.tipo == TipoConversacion.GRUPO,
+            Conversacion.estado == EstadoConversacion.CERRADA,
+        )
+        .order_by(Conversacion.ultimo_mensaje_en.desc().nulls_last(), Conversacion.id)
+        .limit(50)
+    ).all()
+    return [
+        {
+            "id": str(c.id),
+            "codigo": c.codigo,
+            "nombre": c.nombre,
+            "foto_url": f"/grupos/{c.codigo}/foto" if c.foto_ref else None,
+            "rol": rol,
+            "estado": c.estado,
+            "miembros": miembros_activos(db, c),
+            "ultimo_mensaje_en": c.ultimo_mensaje_en,
+        }
+        for c, rol in filas
+    ]
 
 
 def miembros(db: Session, usuario: Usuario, ident: str, q: str | None = None) -> list[dict[str, Any]]:
-    conv = _grupo(db, ident)
-    yo = _exigir_activo(db, conv, usuario)
+    conv = buscar(db, ident)
+    yo = exigir_activo(db, conv, usuario)
     filas = list(
         db.scalars(
             select(Participante).where(
@@ -434,8 +596,8 @@ def miembros(db: Session, usuario: Usuario, ident: str, q: str | None = None) ->
 
 
 def rifas_compartidas(db: Session, usuario: Usuario, ident: str) -> list[dict[str, Any]]:
-    conv = _grupo(db, ident)
-    _exigir_activo(db, conv, usuario)
+    conv = buscar(db, ident)
+    exigir_activo(db, conv, usuario)
     filas = list(
         db.scalars(
             select(Mensaje)
@@ -467,8 +629,8 @@ def rifas_compartidas(db: Session, usuario: Usuario, ident: str) -> list[dict[st
 
 
 def invitar(db: Session, usuario: Usuario, ident: str, ids: list[str]) -> dict[str, Any]:
-    conv = _grupo(db, ident, bloquear=True)
-    _exigir_activo(db, conv, usuario)
+    conv = buscar(db, ident, bloquear=True)
+    exigir_activo(db, conv, usuario)
     sanciones.exigir_puede_escribir(db, usuario, conv.id)
     if conv.estado != EstadoConversacion.ACTIVA:
         raise Conflicto("GRUPO_EN_REVISION", "Este grupo está en revisión: por ahora no se puede invitar.")
@@ -496,7 +658,7 @@ def mis_invitaciones(db: Session, usuario: Usuario) -> list[dict[str, Any]]:
             "grupo_id": str(c.id),
             "codigo": c.codigo,
             "nombre": c.nombre,
-            "miembros": _miembros_activos(db, c),
+            "miembros": miembros_activos(db, c),
             "invitado_por": gente[p.invitado_por].salida() if p.invitado_por in gente else None,
             "invitado_en": p.invitado_en,
         }
@@ -504,88 +666,9 @@ def mis_invitaciones(db: Session, usuario: Usuario) -> list[dict[str, Any]]:
     ]
 
 
-def vista_enlace(db: Session, usuario: Usuario, codigo: str) -> dict[str, Any]:
-    sanciones.exigir_no_expulsado(db, usuario)
-    conv = db.scalar(
-        select(Conversacion).where(
-            Conversacion.enlace_codigo == (codigo or "").strip(),
-            Conversacion.tipo == TipoConversacion.GRUPO,
-            Conversacion.enlace_activo.is_(True),
-            Conversacion.estado == EstadoConversacion.ACTIVA,
-        )
-    )
-    if conv is None:
-        raise NoEncontrado("Este enlace ya no sirve. Pide uno nuevo a quien te invitó.", "ENLACE_NO_VALIDO")
-    p = _part(db, conv, usuario.id)
-    return {
-        "grupo_id": str(conv.id),
-        "nombre": conv.nombre,
-        "descripcion": conv.descripcion,
-        "miembros": _miembros_activos(db, conv),
-        "ya_eres_miembro": bool(p and p.estado == EstadoParticipante.ACTIVO),
-        "reglas": reglas.REGLAS_GRUPO,
-    }
-
-
-def unirse(db: Session, usuario: Usuario, ident: str, enlace: str | None = None) -> dict[str, Any]:
-    conv = _grupo(db, ident, bloquear=True)
-    sanciones.exigir_no_expulsado(db, usuario)
-    if conv.estado != EstadoConversacion.ACTIVA:
-        raise NoEncontrado(_NO_ENCONTRADO, "GRUPO_NO_ENCONTRADO")
-    p = _part(db, conv, usuario.id)
-    if p is not None and p.estado == EstadoParticipante.ACTIVO:
-        return detalle(db, usuario, str(conv.id))
-    por_invitacion = p is not None and p.estado == EstadoParticipante.INVITADO
-    por_enlace = bool(enlace) and conv.enlace_activo and conv.enlace_codigo == (enlace or "").strip()
-    por_seguir = (
-        conv.entrada == EntradaGrupo.SEGUIDORES
-        and conv.creado_por is not None
-        and servicio.relaciones().sigue_a(db, usuario.id, conv.creado_por)
-    )
-    if not (por_invitacion or por_enlace or por_seguir):
-        raise NoEncontrado(_NO_ENCONTRADO, "GRUPO_NO_ENCONTRADO")
-    if p is not None and p.estado == EstadoParticipante.QUITADO and not por_invitacion:
-        raise SinPermiso("Te quitaron de este grupo. Puedes volver si alguien te invita.")
-    sanciones.exigir_puede_escribir(db, usuario, conv.id)
-    if usuario.mayor_de_edad_declarado_en is None:
-        raise ErrorClover(
-            "MAYOR_DE_EDAD_REQUERIDO", "Para entrar a un grupo confirma primero que eres mayor de edad.", 403
-        )
-    if conv.creado_por and servicio.relaciones().esta_bloqueado(db, usuario.id, conv.creado_por):
-        raise NoEncontrado(_NO_ENCONTRADO, "GRUPO_NO_ENCONTRADO")
-    maximo = int(reglas.parametro(db, "grupo_miembros_maximo"))
-    if _miembros_activos(db, conv) >= maximo:
-        raise Conflicto("GRUPO_LLENO", f"Este grupo llegó al máximo de {maximo:,} miembros.".replace(",", "."))
-    ahora = reloj.ahora()
-    if p is None:
-        p = Participante(
-            conversacion_id=conv.id,
-            usuario_id=usuario.id,
-            rol=RolParticipante.MIEMBRO,
-            estado=EstadoParticipante.ACTIVO,
-        )
-        db.add(p)
-    else:
-        MAQUINA_PARTICIPANTE.validar(p.estado, EstadoParticipante.ACTIVO)
-        p.estado = EstadoParticipante.ACTIVO
-        p.rol = RolParticipante.MIEMBRO
-    p.unido_en = ahora
-    p.salio_en = None
-    p.leido_hasta = conv.ultima_secuencia  # no hereda «no leídos» del historial
-    db.flush()
-    if por_invitacion and p.invitado_por:
-        texto = f"{_alias(db, p.invitado_por)} agregó a {_alias(db, usuario.id)}."
-    else:
-        texto = f"{_alias(db, usuario.id)} entró al grupo."
-    _sistema(db, conv, texto, {"evento": "miembro_entro", "usuario": str(usuario.id)})
-    db.commit()
-    timbre.tocar()
-    return detalle(db, usuario, str(conv.id))
-
-
 def rechazar_invitacion(db: Session, usuario: Usuario, ident: str) -> None:
-    conv = _grupo(db, ident, bloquear=True)
-    p = _part(db, conv, usuario.id)
+    conv = buscar(db, ident, bloquear=True)
+    p = participante(db, conv, usuario.id)
     if p is None or p.estado != EstadoParticipante.INVITADO:
         raise NoEncontrado("No tienes una invitación a este grupo.", "INVITACION_NO_ENCONTRADA")
     p.estado = EstadoParticipante.RECHAZO
@@ -596,8 +679,8 @@ def rechazar_invitacion(db: Session, usuario: Usuario, ident: str) -> None:
 
 
 def salir(db: Session, usuario: Usuario, ident: str) -> None:
-    conv = _grupo(db, ident, bloquear=True)
-    p = _exigir_activo(db, conv, usuario)
+    conv = buscar(db, ident, bloquear=True)
+    p = exigir_activo(db, conv, usuario)
     if p.rol == RolParticipante.CREADOR:
         otro_admin = db.scalar(
             select(Participante)
@@ -615,19 +698,37 @@ def salir(db: Session, usuario: Usuario, ident: str) -> None:
     p.estado = EstadoParticipante.SALIO
     p.salio_en = reloj.ahora()
     p.rol = RolParticipante.MIEMBRO
-    _sistema(
-        db, conv, f"{_alias(db, usuario.id)} salió del grupo.", {"evento": "miembro_salio", "usuario": str(usuario.id)}
+    mensaje_sistema(
+        db, conv, f"{alias(db, usuario.id)} salió del grupo.", {"evento": "miembro_salio", "usuario": str(usuario.id)}
     )
     db.commit()
     timbre.tocar()
 
 
+def cerrar(db: Session, usuario: Usuario, ident: str) -> None:
+    """«Los miembros dejan de poder escribir. No se puede volver a abrir.»"""
+    conv = buscar(db, ident, bloquear=True)
+    yo = exigir_activo(db, conv, usuario)
+    if yo.rol != RolParticipante.CREADOR:
+        raise SinPermiso("Solo quien creó el grupo puede cerrarlo.")
+    if conv.estado != EstadoConversacion.ACTIVA:
+        # En revisión decide el equipo de Clover: cerrarlo no borra un reporte.
+        raise Conflicto("GRUPO_EN_REVISION", "Este grupo está en revisión o ya está cerrado.")
+    mensaje_sistema(db, conv, f"{alias(db, usuario.id)} cerró el grupo.", {"evento": "grupo_cerrado"})
+    MAQUINA_CONVERSACION.validar(conv.estado, EstadoConversacion.CERRADA)
+    conv.estado = EstadoConversacion.CERRADA
+    quitar_enlace(conv)
+    auditoria.registrar(db, "grupo.cerrado", "conversacion", conv.id, usuario, {"codigo": conv.codigo})
+    db.commit()
+    timbre.tocar()
+
+
 def quitar(db: Session, usuario: Usuario, ident: str, miembro: str) -> None:
-    conv = _grupo(db, ident, bloquear=True)
-    _exigir_admin(db, conv, usuario)
+    conv = buscar(db, ident, bloquear=True)
+    exigir_admin(db, conv, usuario)
     sanciones.exigir_puede_escribir(db, usuario, conv.id)
     u = personas.buscar_usuario(db, miembro)
-    p = _part(db, conv, u.id) if u else None
+    p = participante(db, conv, u.id) if u else None
     if p is None or p.estado != EstadoParticipante.ACTIVO:
         raise NoEncontrado("Esa persona no está en el grupo.", "MIEMBRO_NO_ENCONTRADO")
     if p.rol == RolParticipante.CREADOR or p.usuario_id == usuario.id:
@@ -636,22 +737,24 @@ def quitar(db: Session, usuario: Usuario, ident: str, miembro: str) -> None:
     p.estado = EstadoParticipante.QUITADO
     p.salio_en = reloj.ahora()
     p.rol = RolParticipante.MIEMBRO
-    _sistema(db, conv, f"{_alias(db, usuario.id)} quitó a {_alias(db, p.usuario_id)}.", {"evento": "miembro_quitado"})
+    mensaje_sistema(
+        db, conv, f"{alias(db, usuario.id)} quitó a {alias(db, p.usuario_id)}.", {"evento": "miembro_quitado"}
+    )
     auditoria.registrar(db, "grupo.miembro_quitado", "conversacion", conv.id, usuario, {"usuario": str(p.usuario_id)})
     db.commit()
     timbre.tocar()
 
 
 def cambiar_rol(db: Session, usuario: Usuario, ident: str, miembro: str, rol: str) -> dict[str, Any]:
-    conv = _grupo(db, ident, bloquear=True)
-    yo = _exigir_activo(db, conv, usuario)
+    conv = buscar(db, ident, bloquear=True)
+    yo = exigir_activo(db, conv, usuario)
     sanciones.exigir_puede_escribir(db, usuario, conv.id)
     if yo.rol != RolParticipante.CREADOR:
         raise SinPermiso("Solo quien creó el grupo nombra o quita administradores.")
     if rol not in (RolParticipante.ADMINISTRADOR, RolParticipante.MIEMBRO):
         raise ErrorClover("ROL_INVALIDO", "El rol puede ser «administrador» o «miembro».", 422)
     u = personas.buscar_usuario(db, miembro)
-    p = _part(db, conv, u.id) if u else None
+    p = participante(db, conv, u.id) if u else None
     if p is None or p.estado != EstadoParticipante.ACTIVO or p.usuario_id == usuario.id:
         raise NoEncontrado("Esa persona no está en el grupo.", "MIEMBRO_NO_ENCONTRADO")
     p.rol = rol
@@ -662,6 +765,6 @@ def cambiar_rol(db: Session, usuario: Usuario, ident: str, miembro: str, rol: st
 def compartir_rifa(
     db: Session, usuario: Usuario, ident: str, rifa_codigo: str, id_cliente: str | None
 ) -> dict[str, Any]:
-    _grupo(db, ident)
+    buscar(db, ident)
     m, _ = servicio.enviar(db, usuario, ident, "", [], rifa_codigo, id_cliente)
     return servicio.salidas(db, [m], usuario.id)[0]

@@ -16,7 +16,7 @@ backend/            (el código; la documentación vive en docs/ de la raíz)
                      herramientas de ensayo
       auditoria/     bitácora solo-agrega con huellas encadenadas
       acceso/        usuarios, roles, códigos de un solo uso, sesiones, notificador simulado
-      rifadores/     perfil del rifador, verificación de identidad (proveedor simulado), cuenta bancaria
+      rifadores/     perfil del rifador, verificación de identidad (con el módulo `identidad`), cuenta bancaria
       rifas/         rifa por pasos, simulador, pago previo, revisión, autorización, publicación, catálogo público
       operador/      capa de operador: interfaz + modos simulado / aliado / propio
       pagos/         pasarela simulada, aviso firmado idempotente, libro de doble partida
@@ -62,7 +62,7 @@ quien llama.
 - **catalogo:** `parametros` (clave, valor JSON, unidad, fuente `ley|supuesto`, referencia), `tamanos_rifa` (cantidad potencia de 10, cifras, regla de sorteo, estado `habilitado|por_validar`, fuente), `loterias`, `reloj_ensayo`.
 - **auditoria:** `eventos_auditoria` (solo agrega: un disparador rechaza UPDATE, DELETE y TRUNCATE; cada fila guarda la huella SHA-256 de la anterior).
 - **acceso:** `usuarios` (documento marcado sensible), `usuario_roles`, `codigos_acceso` (solo huella HMAC del código), `sesiones` (solo huella del token), `buzon_simulado`.
-- **rifadores:** `perfiles_rifador`, `verificaciones_identidad` (sin imágenes: referencia opaca del proveedor), `cuentas_bancarias` (últimos 4 dígitos + referencia de bóveda simulada).
+- **rifadores:** `perfiles_rifador`, `verificaciones_identidad` (las fotos viven en el almacén: aquí van sus referencias, que se sueltan a los 90 días), `cuentas_bancarias` (últimos 4 dígitos + referencia de bóveda simulada).
 - **rifas:** `rifas` (premio, números, sorteo, póliza, pagos previos, parámetros congelados al pagar, autorización, modo de operador grabado), `evidencias_rifa`, `historial_estados_rifa`.
 - **operador:** `tramites_operador`.
 - **pagos:** `pagos`, `notificaciones_pasarela` (`evento_id` único), `movimientos_contables` (doble partida).
@@ -114,7 +114,8 @@ Registros JSON (structlog) con `id_peticion`; nunca se registran cuerpos, tokens
 ## 8. Supuestos de esta arquitectura
 
 - Las colas de trabajo corren dentro del proceso por ahora (`app/trabajos.py`); cada trabajo es idempotente para moverlo a workers sin cambiar su código.
-- El límite de consultas es en memoria (un proceso). Con varias réplicas se cambia por uno compartido.
+- El límite de consultas vive en PostgreSQL (`consultas_recientes`, sin direcciones ni cuentas a la vista): vale igual
+  para todas las copias de la API.
 - Archivos (fotos, facturas, pólizas, documentos) se guardan como referencias opacas: la carga real a almacenamiento privado no está en esta entrega.
 - El panel entra con código de un solo uso, igual que las apps. El segundo factor obligatorio de A1 queda pendiente.
 

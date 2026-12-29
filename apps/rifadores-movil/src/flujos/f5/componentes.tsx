@@ -1,71 +1,61 @@
 /**
- * Piezas locales del flujo 5 que no están en `@/locales` (ver «Componentes que quizá falten»
- * en `f5.md`): marco del asistente con «Guardar y salir» y línea de guardado, campo de
- * selección, hoja con opciones de radio, fila de desglose, chip de origen sobre tinta,
- * esqueleto de carga, aviso breve, carga de archivo, pantalla previa de permiso y fila de dato.
+ * Piezas del flujo 5 que no son de `@/locales`: el marco del asistente (pasos, guardado, salir), el campo
+ * de selección, la hoja con opciones de radio, la tarjeta de cada documento y las pantallas de permiso.
  */
+import { Dialogo, ModalCapa } from "@clover/ui-movil";
 import { router, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { OrigenPorcentaje } from "@clover/datos-rifadores";
 import { useBorrador } from "@/estado/borrador";
-import { BarraPasos, Boton, BotonIcono, ChipOrigen, Hoja, Icono, Pantalla, Separador, Texto, type NombreIcono } from "@/locales";
-import { claro, color, esquina, espacio, margen, medida } from "@/tema";
+import {
+  AvisoEmergente,
+  AvisoSinRed,
+  BarraPasos,
+  Boton,
+  BotonIcono,
+  Cabecera,
+  CajaIcono,
+  ChipOrigen,
+  Enlace,
+  ErrorCarga,
+  Hoja,
+  Icono,
+  Pantalla,
+  Progreso,
+  Separador,
+  Tarjeta,
+  Texto,
+  TituloGrande,
+  type NombreIcono,
+} from "@/locales";
+import { claro, color, esquina, espacio, margen, medida, radio, sombra } from "@/tema";
 import type { ArchivoLocal } from "./almacen";
 import type { FilaCuenta } from "./cuentas";
 import { formatearTamano, horaLocal } from "./datos";
+import { pasosDe, type ClavePaso } from "./pasos";
 
-export const NOMBRES_PASO = ["Premio", "Números y precio", "Sorteo", "Evidencias", "Póliza", "Resumen"] as const;
-export const RUTAS_PASO = [
-  "/crear-rifa/premio",
-  "/crear-rifa/numeros",
-  "/crear-rifa/sorteo",
-  "/crear-rifa/evidencias",
-  "/crear-rifa/poliza",
-  "/crear-rifa/resumen",
-] as const;
+/** El signo y la cifra no se separan al cortar el renglón. */
+export const sinCortar = (t: string) => t.replace(/\$ (?=\d)/g, "$\u00A0");
 
-// ---------------------------------------------------------------- Chip de origen
+// ---------------------------------------------------------------- Filas
 
-/** «Regla legal» o «Supuesto». Sobre la tarjeta negra: borde y texto blancos. */
-export function ChipOrigenF5({ origen, sobreTinta }: { origen: OrigenPorcentaje; sobreTinta?: boolean }) {
-  if (!sobreTinta) return <ChipOrigen origen={origen} />;
-  const ley = origen === "ley";
+/** Concepto con su base debajo y la cifra a la derecha. `conOrigen`: dice si el porcentaje es de ley o un supuesto. */
+export function FilaDesglose({ fila, conOrigen }: { fila: FilaCuenta; conOrigen?: boolean }) {
   return (
-    <View
-      style={[estilos.chipTinta, ley ? { borderColor: color.papel } : { backgroundColor: color.neutro[100], borderColor: color.neutro[100] }]}
-      accessibilityLabel={ley ? "Regla legal" : "Supuesto"}
-    >
-      <Texto nivel="pie" style={{ color: ley ? color.papel : color.neutro[800] }}>
-        {ley ? "Regla legal" : "Supuesto"}
-      </Texto>
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------- Fila de desglose
-
-export function FilaDesglose({ fila, sobreTinta, valorGrande }: { fila: FilaCuenta; sobreTinta?: boolean; valorGrande?: boolean }) {
-  const tono = sobreTinta ? "sobreTinta" : "primario";
-  return (
-    <View style={{ gap: espacio[2] }}>
-      {fila.total ? <Separador sobreTinta={sobreTinta} /> : null}
+    <View style={{ gap: espacio[3] }}>
+      {fila.total ? <Separador /> : null}
       <View style={estilos.desglose} accessible accessibilityLabel={`${fila.concepto}${fila.base ? `, ${fila.base}` : ""}: ${fila.valor}`}>
         <View style={{ flex: 1, gap: 4 }}>
-          <View style={estilos.envolver}>
-            <Texto nivel={fila.total ? "cuerpoFuerte" : "cuerpo"} tono={tono}>
-              {fila.concepto}
-            </Texto>
-            {fila.origen ? <ChipOrigenF5 origen={fila.origen} sobreTinta={sobreTinta} /> : null}
-          </View>
+          <Texto nivel={fila.total ? "cuerpoFuerte" : "cuerpo"}>{fila.concepto}</Texto>
           {fila.base ? (
-            <Texto nivel="pie" tono={sobreTinta ? "sobreTinta2" : "secundario"}>
-              {fila.base}
+            <Texto nivel="pie" tono="secundario">
+              {sinCortar(fila.base)}
             </Texto>
           ) : null}
+          {conOrigen && fila.origen ? <ChipOrigen origen={fila.origen} /> : null}
         </View>
-        <Texto nivel={valorGrande ? "h3" : fila.total ? "cuerpoFuerte" : "cuerpo"} tono={tono} mono style={{ minWidth: 112, textAlign: "right" }}>
+        <Texto nivel={fila.total ? "h3" : "dato"} accessibilityRole="text">
           {fila.valor}
         </Texto>
       </View>
@@ -73,84 +63,80 @@ export function FilaDesglose({ fila, sobreTinta, valorGrande }: { fila: FilaCuen
   );
 }
 
-// ---------------------------------------------------------------- Esqueleto, radio, fila de dato
-
-export function Esqueleto({ ancho = "100%", alto = 16, style }: { ancho?: number | `${number}%`; alto?: number; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ width: ancho, height: alto, borderRadius: 4, backgroundColor: claro.linea }, style]} importantForAccessibility="no" />;
-}
-
-export function Radio({ marcado }: { marcado: boolean }) {
+/** Etiqueta gris a la izquierda y su valor a la derecha (comprobantes y resúmenes). */
+export function FilaDato({ etiqueta, valor, linea = true }: { etiqueta: string; valor: string; linea?: boolean }) {
   return (
-    <View style={[estilos.radio, marcado && { borderColor: color.tinta, borderWidth: 2 }]}>
-      {marcado ? <View style={estilos.radioPunto} /> : null}
-    </View>
-  );
-}
-
-/** Fila de dato en vertical: etiqueta 12/17 arriba, valor abajo. */
-export function FilaDato({ etiqueta, valor, mono, extra }: { etiqueta: string; valor: string; mono?: boolean; extra?: ReactNode }) {
-  return (
-    <View style={{ gap: 2 }} accessible accessibilityLabel={`${etiqueta}: ${valor}`}>
+    <View style={[estilos.dato, linea ? { borderBottomWidth: 1, borderBottomColor: claro.borde } : null]} accessible accessibilityLabel={`${etiqueta}: ${valor}`}>
       <Texto nivel="pie" tono="secundario">
         {etiqueta}
       </Texto>
-      <Texto mono={mono}>{valor}</Texto>
-      {extra}
-    </View>
-  );
-}
-
-/** Ícono verificado + texto («Lista», «Coincide con tu cuenta»): el texto dice el estado. */
-export function Verificado({ texto, verde = true }: { texto: string; verde?: boolean }) {
-  return (
-    <View style={estilos.envolver}>
-      <Icono nombre="check-circulo" tamano={20} color={color.verdeTrebol} />
-      <Texto nivel="pie" tono={verde ? "verde" : "primario"}>
-        {texto}
+      <Texto nivel="pieFuerte" style={{ flex: 1, textAlign: "right" }}>
+        {valor}
       </Texto>
     </View>
   );
 }
 
-/** Enlace de texto en Verde Texto, subrayado, con área táctil de 48 px. */
-export function Enlace({ texto, onPress, etiqueta }: { texto: string; onPress: () => void; etiqueta?: string }) {
+/** Fila de un pago: nombre a la izquierda y cifra en Jakarta a la derecha. `grande`: la primera, con el total. */
+export function FilaPago({ etiqueta, valor, grande, linea = true }: { etiqueta: string; valor: string; grande?: boolean; linea?: boolean }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={etiqueta ?? texto} hitSlop={12} style={{ alignSelf: "flex-start", minHeight: 24, justifyContent: "center" }}>
-      <Texto nivel="cuerpoFuerte" tono="verde" style={{ textDecorationLine: "underline" }}>
+    <View
+      style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: espacio[3], paddingVertical: grande ? 14 : 12, borderBottomWidth: linea ? 1 : 0, borderBottomColor: claro.borde }}
+      accessible
+      accessibilityLabel={`${etiqueta}: ${valor}`}
+    >
+      <Texto nivel={grande ? "cuerpoFuerte" : "cuerpo"} style={grande ? null : { fontSize: 15 }}>
+        {etiqueta}
+      </Texto>
+      <Texto nivel="h3" accessibilityRole="text" style={[{ flexShrink: 1, textAlign: "right" }, grande ? { fontSize: 20, lineHeight: 26 } : { fontSize: 16, lineHeight: 24 }]}>
+        {sinCortar(valor)}
+      </Texto>
+    </View>
+  );
+}
+
+export function Radio({ marcado }: { marcado: boolean }) {
+  return <View style={[estilos.radio, marcado ? { borderWidth: 7, borderColor: claro.accion } : null]} />;
+}
+
+/** Línea con ícono y frase: el cupo, las notas. */
+export function Nota({ icono = "info", texto, tono = "primario" }: { icono?: NombreIcono; texto: string; tono?: "primario" | "secundario" }) {
+  return (
+    <View style={{ flexDirection: "row", gap: espacio[3], alignItems: "flex-start" }}>
+      <Icono nombre={icono} tamano={20} color={tono === "primario" ? claro.textoSecundario : claro.textoTerciario} />
+      <Texto nivel="pie" tono={tono} style={{ flex: 1, fontSize: tono === "primario" ? 15 : 14, lineHeight: tono === "primario" ? 22 : 20 }}>
+        {sinCortar(texto)}
+      </Texto>
+    </View>
+  );
+}
+
+/** Frase con chulo en Pino. */
+export function Punto({ texto, icono = "check" }: { texto: string; icono?: NombreIcono }) {
+  return (
+    <View style={{ flexDirection: "row", gap: espacio[3], alignItems: "flex-start" }}>
+      <Icono nombre={icono} tamano={20} color={claro.textoSecundario} />
+      <Texto nivel="pie" style={{ flex: 1 }}>
         {texto}
       </Texto>
-    </Pressable>
+    </View>
   );
 }
 
 // ---------------------------------------------------------------- Campo de selección
 
-export function CampoSeleccion({
-  etiqueta,
-  valor,
-  vacio,
-  detalle,
-  error,
-  onPress,
-}: {
-  etiqueta: string;
-  valor: string | null;
-  vacio: string;
-  detalle?: string;
-  error?: string | null;
-  onPress: () => void;
-}) {
+export function CampoSeleccion({ etiqueta, valor, vacio, detalle, error, onPress }: { etiqueta: string; valor: string | null; vacio: string; detalle?: string; error?: string | null; onPress: () => void }) {
   return (
     <View style={{ gap: espacio[2] }}>
-      <Texto nivel="pie">{etiqueta}</Texto>
+      <Texto nivel="pieFuerte">{etiqueta}</Texto>
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={`${etiqueta}: ${valor ?? vacio}`}
         accessibilityHint={error ?? undefined}
-        style={[estilos.seleccion, error ? { borderColor: claro.error, borderWidth: 2 } : null]}
+        style={[estilos.seleccion, error ? { borderColor: color.alerta, borderWidth: 2 } : null]}
       >
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1 }}>
           <Texto tono={valor ? "primario" : "secundario"}>{valor ?? vacio}</Texto>
           {valor && detalle ? (
             <Texto nivel="pie" tono="secundario">
@@ -167,10 +153,10 @@ export function CampoSeleccion({
 
 export function ErrorCampo({ texto }: { texto: string }) {
   return (
-    <View style={estilos.envolver} accessibilityLiveRegion="polite" accessibilityRole="alert">
-      <Icono nombre="error-circulo" tamano={16} color={claro.error} />
-      <Texto nivel="pie" tono="error" style={{ flex: 1 }}>
-        {texto}
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }} accessibilityLiveRegion="polite" accessibilityRole="alert">
+      <Icono nombre="alerta" tamano={16} color={claro.alertaTexto} />
+      <Texto nivel="rotulo" tono="error" style={{ flex: 1 }}>
+        {sinCortar(texto)}
       </Texto>
     </View>
   );
@@ -183,6 +169,8 @@ export interface OpcionHoja<T extends string> {
   texto: string;
   detalle?: string;
   clave?: string;
+  /** El dibujo de la categoría o la caja con el ícono. */
+  izquierda?: ReactNode;
 }
 
 export function HojaOpciones<T extends string>({
@@ -193,6 +181,7 @@ export function HojaOpciones<T extends string>({
   elegida,
   onElegir,
   pie,
+  accion,
 }: {
   visible: boolean;
   onCerrar: () => void;
@@ -202,9 +191,10 @@ export function HojaOpciones<T extends string>({
   elegida: string | null;
   onElegir: (o: OpcionHoja<T>) => void;
   pie?: ReactNode;
+  accion?: ReactNode;
 }) {
   return (
-    <Hoja visible={visible} onCerrar={onCerrar} titulo={titulo}>
+    <Hoja visible={visible} onCerrar={onCerrar} titulo={titulo} accion={accion}>
       <View accessibilityRole="radiogroup" accessibilityLabel={titulo}>
         {opciones.map((o, i) => {
           const clave = o.clave ?? o.valor;
@@ -217,17 +207,18 @@ export function HojaOpciones<T extends string>({
                 accessibilityRole="radio"
                 accessibilityState={{ checked: marcado }}
                 accessibilityLabel={o.detalle ? `${o.texto}, ${o.detalle}` : o.texto}
-                style={[estilos.opcion, { minHeight: o.detalle ? 72 : 56 }]}
+                style={[estilos.opcion, { minHeight: o.detalle ? 68 : 57 }]}
               >
-                <Radio marcado={marcado} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Texto nivel={marcado ? "cuerpoFuerte" : "cuerpo"}>{o.texto}</Texto>
+                {o.izquierda}
+                <View style={{ flex: 1 }}>
+                  <Texto nivel="cuerpoFuerte">{o.texto}</Texto>
                   {o.detalle ? (
                     <Texto nivel="pie" tono="secundario">
                       {o.detalle}
                     </Texto>
                   ) : null}
                 </View>
+                <Radio marcado={marcado} />
               </Pressable>
             </View>
           );
@@ -240,15 +231,15 @@ export function HojaOpciones<T extends string>({
 
 // ---------------------------------------------------------------- Aviso breve
 
-/** Aviso breve (toast / snackbar) de 4 s encima de la barra inferior, anunciado al lector. */
+/** Aviso de 4 s que flota encima del dock y se anuncia al lector. `nodo` va en `encima` de la pantalla. */
 export function useAvisoBreve(duracion = 4000) {
-  const [texto, setTexto] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<{ texto: string; icono?: NombreIcono } | null>(null);
   const t = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mostrar = useCallback(
-    (nuevo: string) => {
+    (texto: string, icono?: NombreIcono) => {
       if (t.current) clearTimeout(t.current);
-      setTexto(nuevo);
-      t.current = setTimeout(() => setTexto(null), duracion);
+      setAviso({ texto, icono });
+      t.current = setTimeout(() => setAviso(null), duracion);
     },
     [duracion],
   );
@@ -258,65 +249,111 @@ export function useAvisoBreve(duracion = 4000) {
     },
     [],
   );
-  const nodo = texto ? (
-    <View style={estilos.avisoBreve} accessibilityLiveRegion="polite" accessibilityRole="alert" pointerEvents="none">
-      <Texto nivel="pie" tono="sobreTinta">
-        {texto}
-      </Texto>
-    </View>
-  ) : null;
-  return { mostrar, nodo, texto };
+  const nodo = aviso ? <AvisoEmergente visible texto={aviso.texto} icono={aviso.icono} /> : null;
+  return { mostrar, nodo, texto: aviso?.texto ?? null };
 }
 
 // ---------------------------------------------------------------- Marco del asistente
 
-/** Hora del último guardado del borrador («Guardado 10:42», «Guardando…»). */
+/** «Guardado 09:41», «Guardando…», «Sin guardar» o «Borrador nuevo», a la derecha de los pasos. */
 function useLineaGuardado() {
   const { borrador, guardando, errorGuardado } = useBorrador();
-  const [hora, setHora] = useState(() => (borrador ? horaLocal(borrador.actualizado) : horaLocal()));
+  const [hora, setHora] = useState(() => (borrador ? horaLocal(borrador.actualizado) : null));
   const antes = useRef(guardando);
   useEffect(() => {
     if (antes.current && !guardando) setHora(horaLocal());
     antes.current = guardando;
   }, [guardando]);
   if (guardando) return "Guardando…";
-  // Si la API rechazó el último guardado, se dice (el borrador sigue en el dispositivo).
-  return errorGuardado ? `Sin guardar: ${errorGuardado}` : `Guardado ${hora}`;
+  if (errorGuardado) return "Sin guardar";
+  const p = borrador?.premio;
+  if (borrador && !p?.nombre && !p?.valor && !p?.categoria && !p?.descripcion && !p?.fotos) return "Borrador nuevo";
+  return hora ? `Guardado ${hora}` : "";
 }
 
-/** Cierra el asistente y vuelve a donde se entró (o a Inicio si se llegó por enlace). */
+/**
+ * Cierra el asistente y vuelve a donde se entró (o a Inicio si se llegó por enlace). Si el último cambio
+ * no se pudo guardar, pregunta antes: `dialogo` va montado en la pantalla.
+ */
 export function useSalirAsistente() {
   const navegacion = useNavigation();
-  const { guardar } = useBorrador();
-  return useCallback(async () => {
-    await guardar();
+  const { guardar, errorGuardado } = useBorrador();
+  /** Cada intento de salir; el diálogo sale mientras el último no se haya descartado y el guardado siga fallando. */
+  const [intento, setIntento] = useState(0);
+  const [descartado, setDescartado] = useState(0);
+  const irse = useCallback(() => {
     const padre = navegacion.getParent();
     if (padre?.canGoBack()) padre.goBack();
     else router.replace("/inicio");
-  }, [guardar, navegacion]);
+  }, [navegacion]);
+  const salir = useCallback(async () => {
+    await guardar();
+    // El resultado del guardado llega con el siguiente render: el efecto decide con él.
+    setIntento((n) => n + 1);
+  }, [guardar]);
+  const atendido = useRef(0);
+  useEffect(() => {
+    if (intento === atendido.current) return;
+    atendido.current = intento;
+    if (!errorGuardado) irse();
+  }, [intento, errorGuardado, irse]);
+  const cerrar = () => setDescartado(intento);
+  const dialogo = (
+    <Dialogo
+      abierto={intento > descartado && Boolean(errorGuardado)}
+      alCerrar={cerrar}
+      cerrarConVelo
+      conCerrar={false}
+      titulo="¿Salir sin guardar?"
+      descripcion="El último cambio no se guardó. Lo demás sí está guardado."
+      acciones={
+        <>
+          <Boton bloque texto="Reintentar y salir" onPress={() => void salir()} />
+          <Boton
+            bloque
+            variante="destructivo"
+            texto="Salir sin guardar"
+            onPress={() => {
+              cerrar();
+              irse();
+            }}
+          />
+        </>
+      }
+    />
+  );
+  return { salir, dialogo };
 }
 
 export interface PropsMarcoPaso {
-  /** 1 a 6; `null` en modo corrección (sin línea de paso ni progreso). */
-  paso: number | null;
+  /** `null` en modo corrección (sin barra de pasos). */
+  paso: ClavePaso | null;
+  /** Nombre del paso en la barra, si no es el suyo («Combo»). */
+  nombrePaso?: string;
+  /** Cuenta los pasos como si fuera un combo (o no), antes de guardarlo. */
+  combo?: boolean;
   titulo?: string;
   children: ReactNode;
-  /** Barra inferior. Si no se da, «Siguiente». */
+  /** Contenido del dock. Si no se da, «Siguiente». */
   barra?: ReactNode;
   siguiente?: { texto?: string; onPress: () => void; deshabilitado?: boolean; nota?: string };
   onAtras?: () => void;
-  /** Se ocultan «Guardar y salir» (modo corrección). */
+  /** Sin «Guardar y salir» (modo corrección). */
   sinGuardar?: boolean;
   scrollRef?: RefObject<ScrollViewInstance | null>;
   /** Capa encima de todo (aviso breve, pantallas completas). */
   encima?: ReactNode;
 }
 
-/** Marco común de R7 a R12: barra superior, línea de paso con guardado, progreso, contenido y barra fija. */
-export function MarcoPaso({ paso, titulo = "Crear rifa", children, barra, siguiente, onAtras, sinGuardar, scrollRef, encima }: PropsMarcoPaso) {
+/** Marco común de los pasos: cabecera, barra de pasos con el guardado, contenido y dock. */
+export function MarcoPaso({ paso, nombrePaso, combo, titulo = "Crear rifa", children, barra, siguiente, onAtras, sinGuardar, scrollRef, encima }: PropsMarcoPaso) {
   const linea = useLineaGuardado();
-  const salir = useSalirAsistente();
-  const atras = onAtras ?? (() => (router.canGoBack() ? router.back() : router.replace(RUTAS_PASO[Math.max(0, (paso ?? 2) - 2)] ?? "/crear-rifa/premio")));
+  const { salir, dialogo } = useSalirAsistente();
+  const { borrador, reglas, errorCarga, recargar } = useBorrador();
+  const pasos = pasosDe({ combo: combo ?? Boolean(borrador?.combo), sinPago: reglas?.porcentajes.sinPagoPrevio === true });
+  const lugar = pasos.findIndex((p) => p.clave === paso);
+  const atras = onAtras ?? (() => (router.canGoBack() ? router.back() : router.replace(pasos[Math.max(0, lugar - 1)]?.ruta ?? "/crear-rifa/premio")));
+  const primero = paso === "premio" && !onAtras;
   const accion =
     barra ??
     (siguiente ? (
@@ -326,118 +363,86 @@ export function MarcoPaso({ paso, titulo = "Crear rifa", children, barra, siguie
             {siguiente.nota}
           </Texto>
         ) : null}
-        <Boton texto={siguiente.texto ?? "Siguiente"} onPress={siguiente.onPress} deshabilitado={siguiente.deshabilitado} bloque />
+        <Boton variante="compra" texto={siguiente.texto ?? "Siguiente"} onPress={siguiente.onPress} deshabilitado={siguiente.deshabilitado} bloque />
       </>
     ) : undefined);
   return (
-    <Pantalla cabecera={false} fija accion={accion}>
-      <View style={estilos.cabecera}>
-        <View style={estilos.lado}>
-          {paso === 1 ? (
-            <BotonIcono icono="cerrar" etiqueta="Cerrar y guardar borrador" onPress={() => void salir()} />
-          ) : (
-            <BotonIcono icono="atras" etiqueta={paso === null ? "Volver a la revisión" : "Paso anterior"} onPress={atras} />
-          )}
-        </View>
-        <Texto nivel="cuerpoFuerte" accessibilityRole="header" numberOfLines={1} style={{ flex: 1, textAlign: "center" }}>
-          {titulo}
-        </Texto>
-        <View style={[estilos.lado, { justifyContent: "flex-end" }]}>
-          {sinGuardar ? null : <Boton texto="Guardar y salir" variante="texto" onPress={() => void salir()} />}
-        </View>
-      </View>
-      {paso !== null ? (
-        <View style={estilos.pasos}>
-          <BarraPasos actual={paso} total={6} nombre={NOMBRES_PASO[paso - 1] ?? ""} />
-          <Texto nivel="pie" tono="secundario" style={estilos.guardado} accessibilityLiveRegion="polite">
-            {linea}
-          </Texto>
-        </View>
-      ) : null}
-      <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={estilos.contenido} keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
-      {encima}
+    <Pantalla
+      cabecera={{
+        titulo,
+        atras: false,
+        inicio: (
+          <BotonIcono
+            relleno
+            icono={primero ? "cerrar" : "atras"}
+            etiqueta={primero ? "Cerrar y guardar borrador" : paso === null ? "Volver a la revisión" : "Paso anterior"}
+            onPress={primero ? () => void salir() : atras}
+          />
+        ),
+        acciones: sinGuardar || primero ? undefined : <Enlace onPress={() => void salir()}>Guardar y salir</Enlace>,
+      }}
+      bajoCabecera={paso !== null && !errorCarga ? <BarraPasos actual={lugar + 1} total={pasos.length} nombre={nombrePaso ?? pasos[lugar]?.nombre ?? ""} derecha={linea} /> : undefined}
+      accion={errorCarga ? undefined : accion}
+      encima={
+        <>
+          {encima}
+          {dialogo}
+        </>
+      }
+      scrollProps={scrollRef ? { ref: scrollRef } : undefined}
+    >
+      {errorCarga ? <ErrorCarga titulo="No pudimos abrir tu rifa" onReintentar={recargar} /> : children}
     </Pantalla>
   );
 }
 
-/** Título y bajada de cada paso (28/32 y 16/24 gris). */
+/** Título grande del paso con su frase. Si el último guardado falló, lo dice debajo con «Reintentar». */
 export function Encabezado({ titulo, bajada, derecha }: { titulo: string; bajada?: string; derecha?: ReactNode }) {
+  const { errorGuardado, guardar } = useBorrador();
   return (
-    <View style={{ gap: espacio[2] }}>
-      <Texto nivel="h2">{titulo}</Texto>
-      {bajada || derecha ? (
-        <View style={{ flexDirection: "row", gap: espacio[3], alignItems: "flex-end" }}>
-          {bajada ? (
-            <Texto tono="secundario" style={{ flex: 1 }}>
-              {bajada}
-            </Texto>
-          ) : null}
-          {derecha}
-        </View>
-      ) : null}
+    <View style={{ gap: espacio[4] }}>
+      <TituloGrande detalle={bajada} derecha={derecha}>
+        {titulo}
+      </TituloGrande>
+      {errorGuardado ? <AvisoSinRed texto={errorGuardado} onReintentar={() => void guardar()} /> : null}
     </View>
   );
 }
 
-/** Línea con ícono a la izquierda en 12/17 gris (cupo, notas). */
-export function LineaIcono({ icono, texto, tono = "secundario" }: { icono: NombreIcono; texto: string; tono?: "secundario" | "primario" }) {
-  return (
-    <View style={[estilos.envolver, { alignItems: "flex-start", flexWrap: "nowrap" }]}>
-      <Icono nombre={icono} tamano={20} color={tono === "secundario" ? claro.texto2 : color.tinta} />
-      <Texto nivel="pie" tono={tono} style={{ flex: 1 }}>
-        {texto}
-      </Texto>
-    </View>
-  );
-}
-
-/** Registra la posición de cada campo para subir la vista al primer error. */
+/**
+ * Registra la posición de cada campo para llevar la vista al primer error. `dentroDe` es el grupo registrado que lo
+ * contiene (una tarjeta), porque la posición que llega es la del campo dentro de su grupo. La pantalla pasa el
+ * `scrollRef` también mientras carga: en la web la referencia solo se conecta al montar.
+ */
 export function useIrAError(scroll: RefObject<ScrollViewInstance | null>) {
   const posiciones = useRef<Record<string, number>>({});
-  const registrar = (id: string) => (e: { nativeEvent: { layout: { y: number } } }) => {
+  const grupos = useRef<Record<string, string | undefined>>({});
+  const registrar = (id: string, dentroDe?: string) => (e: { nativeEvent: { layout: { y: number } } }) => {
     posiciones.current[id] = e.nativeEvent.layout.y;
+    grupos.current[id] = dentroDe;
   };
   const irA = (id: string | undefined) => {
     if (!id) return;
-    const y = posiciones.current[id];
-    if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+    const propia = posiciones.current[id];
+    if (propia === undefined) return;
+    const y = propia + (posiciones.current[grupos.current[id] ?? ""] ?? 0);
+    scroll.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
   };
   return { registrar, irA };
 }
 
-// ---------------------------------------------------------------- Carga de archivo
-
-export interface PropsCargaArchivo {
-  archivo: ArchivoLocal | undefined;
-  /** «Agregar factura». */
-  textoAgregar: string;
-  ayuda?: string;
-  icono?: NombreIcono;
-  /** Nombre del documento para las etiquetas accesibles («factura»). */
-  nombreAccesible: string;
-  onAgregar: () => void;
-  onCancelar?: () => void;
-  onVer?: () => void;
-  onCambiar?: () => void;
-  /** «Tomar otra foto» / «Elegir otro archivo». */
-  onReintentar?: () => void;
-  textoReintentar?: string;
-  bloqueada?: boolean;
-  resaltada?: boolean;
-  error?: string | null;
-}
+// ---------------------------------------------------------------- Documentos
 
 const MENSAJES_CARGA: Partial<Record<ArchivoLocal["estado"], (a: ArchivoLocal) => string>> = {
   // Los mensajes de formato y tamaño son los de `validarArchivo` del paquete (A-13), guardados en el archivo.
   "error-formato": (a) => a.mensaje ?? "Este formato no sirve. Elige otro archivo.",
-  "error-tamano": (a) => a.mensaje ?? `El archivo pesa ${formatearTamano(a.bytes)}. Sube uno más liviano.`,
+  "error-tamano": (a) => a.mensaje ?? `Pesa ${formatearTamano(a.bytes)}. Sube uno más liviano.`,
   ilegible: (a) =>
-    /\.pdf$/i.test(a.nombre)
-      ? "No pudimos leer este archivo. Sube el PDF original, completo y legible."
-      : "No pudimos leer este archivo. Sube una foto nítida, sin reflejos y con las cuatro esquinas a la vista.",
+    a.mensaje ??
+    (/\.pdf$/i.test(a.nombre) ? "No se alcanza a leer. Sube el PDF original, no una foto." : "No se alcanza a leer. Sube una foto nítida, completa y sin reflejos."),
 };
+
+export const mensajeCarga = (a: ArchivoLocal | undefined): string | null => (a ? (MENSAJES_CARGA[a.estado]?.(a) ?? null) : null);
 
 /** Nombre largo cortado en el medio, sin perder la extensión: «certificado-inv….pdf». */
 export function nombreCorto(nombre: string, max = 22): string {
@@ -447,177 +452,215 @@ export function nombreCorto(nombre: string, max = 22): string {
   return `${nombre.slice(0, Math.max(4, max - ext.length - 1))}…${ext}`;
 }
 
-/** Carga de archivo con estados vacía, subiendo, lista, error y bloqueada («Sin cambios»). */
-export function CargaArchivo({
-  archivo,
-  textoAgregar,
-  ayuda,
-  icono = "documento",
-  nombreAccesible,
-  onAgregar,
-  onCancelar,
-  onVer,
-  onCambiar,
-  onReintentar,
-  textoReintentar = "Elegir otro archivo",
-  bloqueada,
-  resaltada,
-  error,
-}: PropsCargaArchivo) {
+export interface PropsArchivo {
+  archivo: ArchivoLocal | undefined;
+  /** «Subir PDF», «Agregar foto del chasis». */
+  textoAgregar: string;
+  etiquetaAgregar?: string;
+  /** Límites del archivo, bajo el botón. */
+  ayuda?: string;
+  icono?: NombreIcono;
+  /** Nombre del documento para las etiquetas accesibles («factura»). */
+  nombreAccesible: string;
+  /** Lo que se dice mientras sube y al terminar de subir («Subida. Leyendo los datos…»). */
+  leyendo?: string | null;
+  /** Reemplaza el nombre del archivo cuando ya está listo («Foto del chasis»). */
+  tituloLista?: string;
+  detalleLista?: string;
+  onAgregar: () => void;
+  onCancelar?: () => void;
+  onVer?: () => void;
+  onCambiar?: () => void;
+  bloqueada?: boolean;
+  error?: string | null;
+}
+
+/** El archivo dentro de su tarjeta: vacío, subiendo, listo, con error o bloqueado («Sin cambios»). */
+export function Archivo({ archivo, textoAgregar, etiquetaAgregar, ayuda, icono = "subir", nombreAccesible, leyendo, tituloLista, detalleLista, onAgregar, onCancelar, onVer, onCambiar, bloqueada, error }: PropsArchivo) {
   if (!archivo || archivo.estado === "vacia") {
     return (
       <View style={{ gap: espacio[2] }}>
-        <Pressable
-          onPress={onAgregar}
-          accessibilityRole="button"
-          accessibilityLabel={textoAgregar}
-          style={[estilos.cargaVacia, error ? { borderColor: claro.error, borderWidth: 2, borderStyle: "solid" } : null]}
-        >
-          <Icono nombre="mas" tamano={24} />
-          <Texto nivel="cuerpoFuerte">{textoAgregar}</Texto>
-        </Pressable>
-        {error ? <ErrorCampo texto={error} /> : ayuda ? <Texto nivel="pie" tono="secundario">{ayuda}</Texto> : null}
+        <Boton texto={textoAgregar} etiqueta={etiquetaAgregar} variante="secundario" icono={icono} compacto onPress={onAgregar} style={{ alignSelf: "flex-start" }} />
+        {error ? (
+          <ErrorCampo texto={error} />
+        ) : ayuda ? (
+          <Texto nivel="rotulo" tono="secundario">
+            {ayuda}
+          </Texto>
+        ) : null}
       </View>
     );
   }
-  const mensaje = MENSAJES_CARGA[archivo.estado]?.(archivo) ?? null;
-  const conError = Boolean(mensaje);
+  const mensaje = mensajeCarga(archivo);
   const subiendo = archivo.estado === "subiendo";
-  return (
-    <View style={{ gap: espacio[2] }}>
-      <View
-        style={[
-          estilos.carga,
-          conError && { borderColor: claro.error, borderWidth: 2 },
-          resaltada && !conError && { borderColor: color.tinta, borderWidth: 2 },
-        ]}
-        accessible={subiendo}
-        accessibilityLabel={subiendo ? `Subiendo ${nombreAccesible}, ${archivo.progreso} %` : undefined}
-        accessibilityLiveRegion={subiendo ? "polite" : undefined}
-      >
-        <View style={estilos.cargaFila}>
-          <Icono nombre={conError ? "alerta" : icono} tamano={24} color={conError ? claro.error : color.tinta} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Texto numberOfLines={1}>{nombreCorto(archivo.nombre)}</Texto>
-            {subiendo ? (
-              <Texto nivel="pie" tono="secundario">
-                Subiendo… <Texto nivel="pie" mono tono="secundario">{archivo.progreso} %</Texto>
-              </Texto>
-            ) : (
-              <Texto nivel="pie" mono tono="secundario">
-                {formatearTamano(archivo.bytes)}
-              </Texto>
-            )}
-          </View>
-          {archivo.estado === "lista" ? bloqueada ? <Texto nivel="pie" tono="secundario">Sin cambios</Texto> : <Verificado texto="Lista" /> : null}
+  const nombre = nombreCorto(archivo.nombre, 40);
+  if (mensaje) {
+    return (
+      <View style={[estilos.archivo, estilos.aro]} accessibilityRole="alert">
+        <View style={[estilos.caja, { backgroundColor: claro.alertaSuave }]}>
+          <Icono nombre="alerta" tamano={20} color={claro.alertaTexto} />
         </View>
-        {subiendo ? (
-          <>
-            <View style={estilos.barraCarga} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: archivo.progreso }}>
-              <View style={{ width: `${archivo.progreso}%`, height: "100%", backgroundColor: color.tinta }} />
-            </View>
-            {onCancelar ? <Boton texto="Cancelar" variante="texto" onPress={onCancelar} style={{ alignSelf: "flex-start" }} /> : null}
-          </>
-        ) : archivo.estado === "lista" && !bloqueada ? (
-          <View style={{ flexDirection: "row", gap: espacio[2] }}>
-            {onVer ? <Boton texto="Ver" variante="texto" onPress={onVer} etiqueta={`Ver ${nombreAccesible}`} /> : null}
-            {onCambiar ? <Boton texto="Cambiar" variante="texto" onPress={onCambiar} etiqueta={`Cambiar ${nombreAccesible}`} /> : null}
+        <View style={{ flex: 1 }}>
+          <Texto nivel="cuerpoFuerte" numberOfLines={2}>
+            {nombre}
+          </Texto>
+          <Texto nivel="pie" tono="secundario">
+            {mensaje}
+          </Texto>
+        </View>
+        {onCambiar ? (
+          <View style={{ alignSelf: "center" }}>
+            <Enlace onPress={onCambiar} etiqueta={`Cambiar ${nombreAccesible}`}>
+              Cambiar
+            </Enlace>
           </View>
         ) : null}
       </View>
-      {mensaje ? <ErrorCampo texto={mensaje} /> : error ? <ErrorCampo texto={error} /> : null}
-      {conError && onReintentar ? <Boton texto={textoReintentar} variante="texto" onPress={onReintentar} style={{ alignSelf: "flex-start" }} /> : null}
+    );
+  }
+  if (subiendo || leyendo) {
+    return (
+      <View style={[estilos.archivo, estilos.aro]} accessibilityLabel={subiendo ? `Subiendo ${nombreAccesible}, ${archivo.progreso} %` : undefined} accessibilityLiveRegion="polite">
+        <View style={[estilos.caja, { backgroundColor: color.energia }]}>
+          <Icono nombre="subir" tamano={20} color={color.sobreEnergia} />
+        </View>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Texto nivel="cuerpoFuerte" numberOfLines={2}>
+            {nombre}
+          </Texto>
+          <Texto nivel="pie" tono="secundario">
+            {subiendo ? `Subiendo… ${archivo.progreso} %` : leyendo}
+          </Texto>
+          <Progreso fina valor={subiendo ? archivo.progreso : 100} etiqueta={subiendo ? `Subiendo ${nombreAccesible}` : (leyendo ?? undefined)} />
+        </View>
+        {subiendo && onCancelar ? <BotonIcono icono="cerrar" etiqueta={`Cancelar ${nombreAccesible}`} onPress={onCancelar} /> : null}
+      </View>
+    );
+  }
+  const datos = (
+    <>
+      <Texto nivel="cuerpoFuerte" numberOfLines={2}>
+        {tituloLista ?? nombre}
+      </Texto>
+      <Texto nivel="pie" tono="secundario">
+        {bloqueada ? "Sin cambios" : (detalleLista ?? `${formatearTamano(archivo.bytes)}${archivo.subida ? ` · subida hoy ${archivo.subida}` : ""}`)}
+      </Texto>
+    </>
+  );
+  return (
+    <View style={{ gap: espacio[2] }}>
+      <View style={[estilos.archivo, estilos.aro]}>
+        <View style={[estilos.caja, { backgroundColor: color.protagonista }]}>
+          <Icono nombre="check" tamano={20} color={color.sobreProtagonista} />
+        </View>
+        {onVer && !bloqueada ? (
+          <Pressable onPress={onVer} accessibilityRole="button" accessibilityLabel={`Ver ${nombreAccesible}`} hitSlop={10} style={{ flex: 1 }}>
+            {datos}
+          </Pressable>
+        ) : (
+          <View style={{ flex: 1 }}>{datos}</View>
+        )}
+        {onCambiar && !bloqueada ? (
+          <View style={{ alignSelf: "center" }}>
+            <Enlace onPress={onCambiar} etiqueta={`Cambiar ${nombreAccesible}`}>
+              Cambiar
+            </Enlace>
+          </View>
+        ) : null}
+      </View>
+      {error ? <ErrorCampo texto={error} /> : null}
     </View>
   );
 }
 
-// ---------------------------------------------------------------- Pantalla previa de permiso
+/** Tarjeta de un documento: caja Menta con su ícono, nombre, qué se pide y el archivo. */
+export function TarjetaDocumento({ icono, dibujo, titulo, detalle, derecha, children }: { icono: NombreIcono; dibujo?: ReactNode; titulo: string; detalle?: string; derecha?: ReactNode; children?: ReactNode }) {
+  return (
+    <Tarjeta>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <CajaIcono icono={icono}>{dibujo}</CajaIcono>
+        <View style={{ flex: 1 }}>
+          <Texto nivel="h3">{titulo}</Texto>
+          {detalle ? (
+            <Texto nivel="pie" tono="secundario">
+              {detalle}
+            </Texto>
+          ) : null}
+        </View>
+        {derecha}
+      </View>
+      {children}
+    </Tarjeta>
+  );
+}
 
-/** Pantalla previa de permiso a pantalla completa sobre el asistente (R7 galería, R10 cámara). */
-export function PantallaPermiso({
-  visible,
-  icono,
-  titulo,
-  texto,
-  onContinuar,
-  onAhoraNo,
-  children,
-}: {
+// ---------------------------------------------------------------- Permisos
+
+export interface PropsPantallaPermiso {
   visible: boolean;
   icono: NombreIcono;
   titulo: string;
   texto: string;
-  onContinuar: () => void;
-  onAhoraNo: () => void;
+  puntos?: string[];
+  /** Botón negro: «Continuar» o, si el permiso está negado, «Abrir Ajustes». */
+  onContinuar?: () => void;
+  /** «Ahora no» o la salida que sirve sin el permiso («Tomar una foto»). */
+  segundo: { texto: string; onPress: () => void };
+  onCerrar: () => void;
   children?: ReactNode;
-}) {
+}
+
+/** Permiso a pantalla completa: antes del diálogo del sistema o, sin `onContinuar`, cuando está negado. */
+export function PantallaPermiso({ visible, icono, titulo, texto, puntos, onContinuar, segundo, onCerrar, children }: PropsPantallaPermiso) {
   const zona = useSafeAreaInsets();
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onAhoraNo}>
-      <View style={{ flex: 1, backgroundColor: color.papel, paddingTop: zona.top + espacio[7], paddingBottom: zona.bottom + espacio[3] }}>
-        <View style={{ flex: 1, paddingHorizontal: margen, gap: espacio[4] }}>
-          <View style={estilos.cajaIcono}>
-            <Icono nombre={icono} tamano={32} />
+    <ModalCapa visible={visible} animationType="slide" onRequestClose={onCerrar}>
+      <View style={{ flex: 1, backgroundColor: claro.pagina, paddingTop: zona.top }}>
+        <Cabecera cerrar={onCerrar} />
+        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: margen, paddingTop: espacio[5], paddingBottom: zona.bottom + espacio[8] }}>
+          <CajaIcono icono={icono} tamano="l" tamanoIcono={48} style={{ width: 96, height: 96 }} />
+          <Texto nivel="h1" style={{ marginTop: espacio[5] }}>
+            {titulo}
+          </Texto>
+          <Texto tono="secundario" style={{ marginTop: 10 }}>
+            {texto}
+          </Texto>
+          {puntos ? (
+            <View style={{ gap: espacio[3], marginTop: espacio[5] }}>
+              {puntos.map((p) => (
+                <Punto key={p} texto={p} />
+              ))}
+            </View>
+          ) : null}
+          <View style={{ gap: 10, marginTop: espacio[5] }}>
+            <Boton bloque texto={onContinuar ? "Continuar" : "Abrir Ajustes"} onPress={onContinuar ?? (() => void Linking.openSettings())} />
+            <Boton bloque variante="secundario" texto={segundo.texto} onPress={segundo.onPress} />
           </View>
-          <Texto nivel="h2">{titulo}</Texto>
-          <Texto tono="secundario">{texto}</Texto>
-        </View>
-        <View style={{ paddingHorizontal: margen, gap: espacio[2] }}>
-          <Boton texto="Continuar" onPress={onContinuar} bloque />
-          <Boton texto="Ahora no" variante="texto" onPress={onAhoraNo} bloque />
-        </View>
+        </ScrollView>
         {children}
       </View>
-    </Modal>
+    </ModalCapa>
   );
 }
 
 const estilos = StyleSheet.create({
-  cabecera: { height: medida.cabeceraAlto, flexDirection: "row", alignItems: "center", paddingHorizontal: 4, backgroundColor: color.papel },
-  lado: { minWidth: 120, flexDirection: "row", alignItems: "center" },
-  pasos: { paddingHorizontal: margen, paddingBottom: espacio[2] },
-  guardado: { position: "absolute", right: margen, bottom: espacio[2] },
-  contenido: { paddingHorizontal: margen, paddingTop: espacio[4], paddingBottom: espacio[6], gap: espacio[5] },
-  chipTinta: { ...esquina.s, borderWidth: 1, paddingHorizontal: espacio[2], paddingVertical: 2, alignSelf: "flex-start" },
   desglose: { flexDirection: "row", alignItems: "flex-start", gap: espacio[3] },
-  envolver: { flexDirection: "row", alignItems: "center", gap: espacio[2], flexWrap: "wrap" },
-  radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: claro.lineaControl, alignItems: "center", justifyContent: "center" },
-  radioPunto: { width: 12, height: 12, borderRadius: 6, backgroundColor: color.tinta },
+  dato: { flexDirection: "row", alignItems: "center", gap: espacio[4], minHeight: 48, paddingVertical: espacio[2] },
+  radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: claro.bordeControl, backgroundColor: claro.superficieElevada },
   seleccion: {
-    minHeight: medida.controlAlto,
-    borderRadius: 8,
+    minHeight: medida.campoAlto,
+    borderRadius: radio.chica,
     borderWidth: 1,
-    borderColor: claro.lineaControl,
+    borderColor: claro.bordeCampo,
+    backgroundColor: claro.superficieElevada,
     paddingHorizontal: espacio[4],
     paddingVertical: espacio[2],
     flexDirection: "row",
     alignItems: "center",
     gap: espacio[2],
   },
-  opcion: { flexDirection: "row", alignItems: "center", gap: espacio[3], paddingVertical: espacio[2] },
-  avisoBreve: {
-    position: "absolute",
-    left: margen,
-    right: margen,
-    bottom: espacio[3],
-    backgroundColor: color.tinta,
-    borderRadius: 8,
-    paddingHorizontal: espacio[4],
-    paddingVertical: espacio[3],
-  },
-  cargaVacia: {
-    ...esquina.m,
-    minHeight: 72,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: color.neutro[400],
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: espacio[2],
-  },
-  carga: { ...esquina.m, borderWidth: 1, borderColor: claro.linea, padding: espacio[3], gap: espacio[2] },
-  cargaFila: { flexDirection: "row", alignItems: "center", gap: espacio[3] },
-  barraCarga: { height: 4, borderRadius: 2, backgroundColor: claro.linea, overflow: "hidden" },
-  cajaIcono: { ...esquina.m, width: 64, height: 64, backgroundColor: claro.superficie, alignItems: "center", justifyContent: "center" },
+  opcion: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: espacio[2] },
+  archivo: { ...esquina.chica, flexDirection: "row", alignItems: "center", gap: espacio[3], padding: espacio[3], minHeight: 64 },
+  aro: sombra.tarjeta,
+  caja: { ...esquina.celda, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });

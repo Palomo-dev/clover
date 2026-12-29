@@ -1,33 +1,63 @@
 'use client';
 
 /**
- * C1 · Rifas (diseno/cweb/f1/C1-1440*.html): filtros fijos a la izquierda y tarjetas en 9 columnas.
- * Los chips de categoría son los grupos de la lista única (`catalogoCategorias`): «Tecnología» = Celulares +
- * Computadores y tecnología. El servidor filtra y ordena todo (grupo, precio, fecha, tramo, lotería y orden);
- * la tarjeta ya trae el rifador, así que no se pide nada por tarjeta.
- * URL: `?grupo=<código>` (o `?categoria=<nombre del grupo>`, el enlace viejo), `q`, `precio`, `fecha`, `boletos`, `loteria`, `orden`.
+ * C1 · Rifas (tableros Main, RifasBajar, RifasBuscar, RifasFiltradas, RifasOrden, RifasVacio y los de tableta).
+ * Desde 1024: filtros fijos a la izquierda y tarjetas a la derecha. Tableta: una fila con Filtros, categorías y orden.
+ * Celular: buscador, categorías que se deslizan y orden, como en la app.
+ * Las categorías son los grupos de la lista única (`catalogoCategorias`): «Tecnología» = Celulares + Computadores y
+ * tecnología. El servidor filtra y ordena todo (grupo, precio, fecha, tramo, lotería y orden); la tarjeta ya trae el
+ * rifador, así que no se pide nada por tarjeta.
+ * Lugar (tableros LugarCali, LugarVacio y LugarSin): el servidor deja solo las que se pueden comprar desde la ciudad que se
+ * mira; con «Cerca de ti» salen por secciones. «Combos» (tablero RifasCombos) es una categoría más: `?grupo=combos`.
+ * URL: `?grupo=<código>` (o `?categoria=<nombre del grupo>`, el enlace viejo), `q`, `precio`, `fecha`, `boletos`, `loteria`, `lugar`, `minimo`, `orden`.
  */
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
-import { fecha, miles, pesos, porcentaje, type FiltroRifas, type Rifa } from '@clover/datos-compradores';
-import { Dialogo, Icono, Marco } from '@/locales';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { cantidad, type FiltroRifas, type Rifa } from '@clover/datos-compradores';
+import { ConRifas } from '@/locales/control/en-compra';
+import { Aviso, Buscador, Logo, useIdioma } from '@clover/ui-web';
+import { Icono, Marco } from '@/locales';
+import {
+  AvisoFlotante,
+  Cargando,
+  Columnas,
+  Dialogo,
+  Encabezado,
+  Esqueleto,
+  EsqueletoTarjetas,
+  EstadoCentrado,
+  EstadoErrorCarga,
+  EstadoSinConexion,
+  MenuEmergente,
+  OpcionMenu,
+  TarjetaDeRifa,
+} from '@/locales/kit';
 import { useConsulta, useDemo } from '@/datos/consulta';
+import { useInvitado } from '@/datos/invitado';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
-import { Aviso, DatosClave, ProgresoFino, RifadorPie, SelloCompacto, chipsDeGrupos } from '@/locales/f1/comun';
-import { MenuContextual } from '@/locales/f1/capas';
+import { chipsDeGrupos, useSinRed } from '@/locales/f1/comun';
+import { useLugar, type Ciudad } from '@/locales/compra2026/ciudad';
+import { AvisoCiudad, AvisoViaje, BotonCiudad, DialogoLugar } from '@/locales/compra2026/lugar';
+import { IconoLugar } from '@/locales/compra2026/iconos';
+import { porCercania } from '@/locales/compra2026/lugar-texto';
 
-type Orden = 'para-ti' | 'cercano' | 'precio' | 'recientes';
-const ORDENES: { id: Orden; texto: string }[] = [
-  { id: 'para-ti', texto: 'Para ti' },
-  { id: 'cercano', texto: 'Sorteo más cercano' },
+type Orden = 'para-ti' | 'cerca' | 'cercano' | 'precio' | 'vendidas' | 'recientes';
+const ORDENES: { id: Orden; texto: string; apoyo?: string }[] = [
+  { id: 'para-ti', texto: 'Para ti', apoyo: 'Según tus intereses' },
+  { id: 'cerca', texto: 'Cerca de ti' },
+  { id: 'cercano', texto: 'Sorteo más próximo' },
   { id: 'precio', texto: 'Precio más bajo' },
-  { id: 'recientes', texto: 'Más recientes' },
+  { id: 'vendidas', texto: 'Más vendidas' },
+  { id: 'recientes', texto: 'Nuevas' },
 ];
 const ORDEN_REPO: Record<Orden, NonNullable<FiltroRifas['orden']>> = {
   'para-ti': 'recomendadas',
+  // La página parte la lista en secciones con el lugar de cada rifa; el orden ya viene del servidor.
+  cerca: 'cercania',
   cercano: 'sorteo_cercano',
   precio: 'precio_menor',
+  vendidas: 'mas_vendidas',
   recientes: 'recientes',
 };
 
@@ -47,13 +77,20 @@ const FECHAS = [
   { id: 'adelante', texto: 'Más adelante', desde: 92, hasta: undefined },
 ] as const;
 
-/** El tamaño de la rifa ya no es fijo: los chips son tramos (`cantidadMin` y `cantidadMax`, extremos incluidos). */
+/** El tamaño de la rifa ya no es fijo: se elige por tramos (`cantidadMin` y `cantidadMax`, extremos incluidos). */
 const CANTIDADES = [
   { id: 'hasta-100', texto: 'Hasta 100', min: undefined, max: 100 },
   { id: 'hasta-1000', texto: 'Hasta 1.000', min: 101, max: 1000 },
   { id: 'hasta-10000', texto: 'Hasta 10.000', min: 1001, max: 10000 },
   { id: 'mas-10000', texto: 'Más de 10.000', min: 10001, max: undefined },
 ] as const;
+
+/** «Combos» va con las categorías, pero no es un grupo de la lista única. */
+const COMBOS = 'combos';
+/** Para revisar el diseño de «¿Estás en Cali?» con `?estado=viaje`. */
+const CALI: Ciudad = { municipio: '76001', nombre: 'Cali', departamento: 'Valle del Cauca', origen: 'dispositivo' };
+const MINIMO = [{ id: 'no', texto: 'Sin mínimo' }] as const;
+type Alcance = 'municipio' | 'departamento' | 'pais';
 
 const LOTERIAS = ['Medellín', 'Manizales', 'Bogotá', 'Boyacá'] as const;
 
@@ -64,6 +101,10 @@ interface Filtros {
   fecha: string | null;
   boletos: string | null;
   loteria: string | null;
+  /** Dónde se vende: `municipio`, `departamento` o `pais`. */
+  lugar: string | null;
+  /** `no`: solo las que se compran de a un boleto. */
+  minimo: string | null;
 }
 
 function leerFiltros(p: URLSearchParams): Filtros {
@@ -74,18 +115,23 @@ function leerFiltros(p: URLSearchParams): Filtros {
     fecha: p.get('fecha'),
     boletos: p.get('boletos'),
     loteria: p.get('loteria'),
+    lugar: p.get('lugar'),
+    minimo: p.get('minimo'),
   };
 }
 
 /** Lo que se le pide al servidor: él filtra y ordena; la app no vuelve a filtrar. */
-function filtroRepo(f: Filtros, busqueda: string, orden: Orden, ahora: number): FiltroRifas {
+function filtroRepo(f: Filtros, busqueda: string, orden: Orden, ahora: number, elegida: Ciudad | null): FiltroRifas {
   const precio = PRECIOS.find((x) => x.id === f.precio);
   const fechaF = FECHAS.find((x) => x.id === f.fecha);
   const cant = CANTIDADES.find((x) => x.id === f.boletos);
   const loteria = LOTERIAS.find((l) => l === f.loteria);
   const dia = (n: number) => new Date(ahora + n * DIA).toISOString();
   return {
-    ...(f.grupo ? { grupo: f.grupo } : {}),
+    ...(f.grupo === COMBOS ? { combos: true } : f.grupo ? { grupo: f.grupo } : {}),
+    ...(f.minimo === 'no' ? { sinMinimo: true } : {}),
+    // La ciudad del registro la sabe el servidor: solo se manda la que la persona eligió para mirar.
+    ...(elegida ? { municipio: elegida.municipio } : {}),
     ...(busqueda ? { busqueda } : {}),
     ...(precio?.min !== undefined ? { precioMinimo: precio.min } : {}),
     ...(precio?.max !== undefined ? { precioMaximo: precio.max } : {}),
@@ -98,12 +144,8 @@ function filtroRepo(f: Filtros, busqueda: string, orden: Orden, ahora: number): 
   };
 }
 
-
-function nombreTarjeta(r: Rifa): string {
-  return `${r.nombre}, ${pesos(r.precioBoleto)} por boleto, sorteo ${fecha(r.fechaSorteo)}, ${porcentaje(r.vendidos, r.cantidadBoletos)} % vendido`;
-}
-
-function Chips({
+/** Un grupo de filtros: se elige uno, y al volver a tocarlo se quita. En celular se ven como pastillas. */
+function Grupo({
   titulo,
   opciones,
   elegida,
@@ -111,94 +153,158 @@ function Chips({
   ayuda,
 }: {
   titulo: string;
-  opciones: { id: string; texto: string }[];
+  opciones: readonly { id: string; texto: string }[];
   elegida: string | null;
   alElegir: (id: string | null) => void;
   ayuda?: string;
 }) {
+  const { t } = useIdioma();
   return (
-    <div className="cw-f1-grupo" role="group" aria-label={titulo}>
-      <h3 className="cl-cuerpo-fuerte">{titulo}</h3>
-      <div className="cw-f1-chips">
+    <fieldset className="cw-filtro">
+      <legend>{t(titulo)}</legend>
+      <div className="cw-filtro__opciones">
         {opciones.map((o) => (
-          <button key={o.id} className="cl-chip" type="button" aria-pressed={elegida === o.id} onClick={() => alElegir(elegida === o.id ? null : o.id)}>
-            {o.texto}
-          </button>
+          <label key={o.id} className="cw-filtro__opcion">
+            <input type="checkbox" checked={elegida === o.id} onChange={() => alElegir(elegida === o.id ? null : o.id)} />
+            <span>{t(o.texto)}</span>
+          </label>
         ))}
       </div>
-      {ayuda && <p className="cl-pie cl-texto-2">{ayuda}</p>}
-    </div>
+      {ayuda && <p>{t(ayuda)}</p>}
+    </fieldset>
   );
 }
 
-function Tarjeta({ rifa, guardada, alGuardar }: { rifa: Rifa; guardada: boolean; alGuardar: () => void }) {
+/** El buscador del celular: en tableta y escritorio va en la barra superior. */
+function BuscadorCelular({ q, filtros, alBuscar, alFiltrar }: { q: string; filtros: number; alBuscar: (q: string) => void; alFiltrar?: () => void }) {
+  const { t } = useIdioma();
+  const [valor, setValor] = useState(q);
+  const [previo, setPrevio] = useState(q);
+  if (q !== previo) {
+    setPrevio(q);
+    setValor(q);
+  }
   return (
-    <li className="cw-f1-tarjeta-li">
-      <Link className="cw-f1-tarjeta" href={`/rifas/${rifa.id}`} aria-label={nombreTarjeta(rifa)}>
-        <div className="cl-foto cw-f1-tarjeta__foto">
-          <Icono nombre="premio" tam={48} />
-        </div>
-        <div className="cw-f1-tarjeta__cuerpo">
-          <h3 className="cl-h3">{rifa.nombre}</h3>
-          {rifa.rifadorNombre && <RifadorPie rifador={{ nombre: rifa.rifadorNombre, verificado: rifa.rifadorVerificado ?? false }} />}
-          <DatosClave rifa={rifa} angosto />
-          <ProgresoFino rifa={rifa} />
-          <SelloCompacto rifa={rifa} />
-        </div>
-      </Link>
-      <button
-        type="button"
-        className={`cl-btn-icono cw-f1-tarjeta__guardar${guardada ? ' is-guardada' : ''}`}
-        aria-label={`Guardar ${rifa.nombre}`}
-        aria-pressed={guardada}
-        onClick={alGuardar}
-      >
-        <Icono nombre="guardar" />
-      </button>
+    <Buscador
+      className="cw-solo-celular"
+      etiqueta={t('Busca un premio o un rifador')}
+      ayuda={t('Busca premio o rifador')}
+      valor={valor}
+      alCambiar={(v) => {
+        setValor(v);
+        if (v === '' && q) alBuscar('');
+      }}
+      alBuscar={alBuscar}
+      filtros={filtros}
+      {...(alFiltrar ? { alFiltrar } : {})}
+    />
+  );
+}
+
+/** El Asistente, al final de la lista. `cartas` dice cuántas tarjetas normales van antes, para llenar justo la última fila. */
+function InvitacionAsistente({ href, cartas }: { href: string; cartas: number }) {
+  const { t } = useIdioma();
+  // Sin cuenta, el botón Trébol de la página es «Ingresar o crear cuenta».
+  const { comprador } = useSesion();
+  return (
+    <li className="cw-asistente cl-bloque--negro cw-solo-escritorio" data-resto={cartas % 12}>
+      <Logo variante="simbolo_negativo_sinfondo" alto={40} alt="" />
+      <h2>{t('¿Qué premio estás buscando?')}</h2>
+      <p>{t('Cuéntale al Asistente y te muestra las rifas que se parecen.')}</p>
+      <div className="cw-asistente__pie">
+        <Link className={`cl-btn ${comprador ? 'cl-btn--compra' : 'cl-btn--secundario'}`} href={href}>
+          {t('Preguntarle')}
+          <Icono nombre="adelante" />
+        </Link>
+        <span>{t('Es una inteligencia artificial')}</span>
+      </div>
     </li>
   );
 }
 
-function Esqueletos() {
+/** Al final de los combos, en vez del Asistente: qué es un combo. */
+function QueEsUnCombo({ cartas }: { cartas: number }) {
+  const { t } = useIdioma();
   return (
-    <ul className="cw-f1-resultados" aria-busy="true">
-      <li className="cl-oculto" role="status">
-        Cargando
-      </li>
-      {Array.from({ length: 6 }, (_, i) => (
-        <li key={i} className="cw-f1-esq-tarjeta" aria-hidden="true">
-          <span className="cl-esqueleto" />
-          <div className="cl-pila" style={{ padding: 16 }}>
-            <span className="cl-esqueleto cl-esqueleto--titulo" />
-            <span className="cl-esqueleto cl-esqueleto--texto" style={{ width: '55%' }} />
-            <span className="cl-esqueleto cl-esqueleto--texto" style={{ width: '85%', height: 32 }} />
-            <span className="cl-esqueleto" style={{ height: 4 }} />
-            <span className="cl-esqueleto cl-esqueleto--texto" style={{ width: '65%' }} />
-          </div>
-        </li>
-      ))}
-    </ul>
+    <li className="cw-asistente cw-combo-que cl-bloque--pino" data-resto={cartas % 12}>
+      <span className="cl-icono-caja cl-icono-caja--l">
+        <IconoLugar nombre="corona" />
+      </span>
+      <h2>{t('Un boleto, todos los premios')}</h2>
+      <p>{t('En un combo gana una sola persona y se lleva todo. Cada premio lo revisamos por aparte, y cada uno tiene su fecha de entrega.')}</p>
+    </li>
+  );
+}
+
+/** «Solo en Cali 1»: una sección de las rifas por cercanía. */
+function SeccionLugar({ titulo, cuantas, enlace, children }: { titulo: string; cuantas: number; enlace?: ReactNode; children: ReactNode }) {
+  const { t } = useIdioma();
+  return (
+    <section className="cw-c1__lugar">
+      <div className="cw-c1__lugar-cabeza">
+        <h2>
+          {t(titulo)} <span>{cuantas}</span>
+        </h2>
+        {enlace}
+      </div>
+      <ul className="cw-rejilla cw-c1__lista">{children}</ul>
+    </section>
+  );
+}
+
+function CargandoLista() {
+  const { t } = useIdioma();
+  return (
+    <Cargando etiqueta={t('Cargando rifas')}>
+      <span className="cw-c1__esq-destacada">
+        <span className="cl-esqueleto" />
+        <span>
+          <Esqueleto ancho="50%" alto={28} />
+          <Esqueleto ancho="80%" alto={28} />
+          <Esqueleto ancho="60%" alto={48} />
+          <Esqueleto alto={48} />
+        </span>
+      </span>
+      <EsqueletoTarjetas cuantas={3} className="cw-rejilla cw-c1__lista" />
+    </Cargando>
   );
 }
 
 export default function PaginaRifas() {
+  return (
+    <ConRifas seccion="rifas">
+      <Catalogo />
+    </ConRifas>
+  );
+}
+
+function Catalogo() {
+  const { t } = useIdioma();
   const repo = useRepositorio();
   const router = useRouter();
   const ruta = usePathname();
   const params = useSearchParams();
   const demo = useDemo();
+  const sinRed = useSinRed() || params.get('red') === 'no';
   const { comprador } = useSesion();
   const filtros = leerFiltros(params);
   const busqueda = params.get('q')?.trim() ?? '';
   const orden = (ORDENES.find((o) => o.id === params.get('orden'))?.id ?? 'para-ti') as Orden;
-  const [guardadas, setGuardadas] = useState<string[]>([]);
-  const [hoja, setHoja] = useState(false);
+  const { intereses: sinCuenta } = useInvitado();
+  const suyas = useConsulta((r) => r.rifasGuardadas().catch((): string[] => []), [comprador?.id]);
+  const [cambios, setCambios] = useState<Record<string, boolean>>({});
+  const guardada = (id: string) => cambios[id] ?? suyas.datos?.includes(id) ?? false;
+  const [hoja, setHoja] = useState<'filtros' | 'orden' | null>(null);
+  const cerrarHoja = useCallback(() => setHoja(null), [setHoja]);
+  const [fallo, setFallo] = useState(false);
   const [ultimo, setUltimo] = useState<Rifa[] | null>(null);
   const [ahora] = useState(() => Date.now());
 
-  const filtro = filtroRepo(filtros, busqueda, orden, ahora);
+  const { ciudad, elegida, listo: lugarListo } = useLugar();
+  const [eligiendo, setEligiendo] = useState(false);
+  const filtro = filtroRepo(filtros, busqueda, orden, ahora, elegida);
   const consulta = useConsulta((r) => r.rifas(filtro), [filtro]);
-  // Los grupos de la lista única (chips); si no cargan, queda solo «Todas» y los filtros siguen sirviendo.
+  // Los grupos de la lista única; si no cargan, queda solo «Todas» y los filtros siguen sirviendo.
   const catalogo = useConsulta((r) => r.catalogoCategorias(), []);
   // Lo último que cargó, para no vaciar la lista si falla una actualización (estado de render anterior).
   if (consulta.estado === 'listo' && consulta.datos !== ultimo) setUltimo(consulta.datos);
@@ -215,166 +321,393 @@ export default function PaginaRifas() {
     router.replace(q ? `${ruta}?${q}` : ruta, { scroll: false });
   };
 
-  const activos = [filtros.grupo, filtros.precio, filtros.fecha, filtros.boletos, filtros.loteria].filter(Boolean).length;
-  const limpiar = () => poner({ grupo: null, precio: null, fecha: null, boletos: null, loteria: null });
+  const opcionesLugar = ciudad
+    ? [
+        { id: 'municipio', texto: `Solo ${ciudad.nombre}` },
+        { id: 'departamento', texto: ciudad.departamento },
+        { id: 'pais', texto: 'Todo el país' },
+      ]
+    : [];
+  const limpiar = () => poner({ grupo: null, precio: null, fecha: null, boletos: null, loteria: null, lugar: null, minimo: null });
+  const puestos = [
+    { clave: 'lugar', texto: opcionesLugar.find((x) => x.id === filtros.lugar)?.texto },
+    { clave: 'precio', texto: PRECIOS.find((x) => x.id === filtros.precio)?.texto },
+    { clave: 'minimo', texto: MINIMO.find((x) => x.id === filtros.minimo)?.texto },
+    { clave: 'fecha', texto: FECHAS.find((x) => x.id === filtros.fecha)?.texto },
+    { clave: 'boletos', texto: CANTIDADES.find((x) => x.id === filtros.boletos)?.texto, sufijo: ' boletos' },
+    { clave: 'loteria', texto: LOTERIAS.find((l) => l === filtros.loteria) },
+  ].filter((x) => x.texto);
+  const activos = puestos.length + (filtros.grupo ? 1 : 0);
 
   const grupos = catalogo.estado === 'listo' ? catalogo.datos.grupos : null;
-  const intereses = comprador?.intereses;
-  const categorias = useMemo(() => chipsDeGrupos(grupos ?? [], intereses ?? []), [grupos, intereses]);
-  // El chip activo: por código, o por nombre si llegó por `?categoria=`.
+  const intereses = comprador?.intereses ?? sinCuenta;
+  const categorias = useMemo(() => {
+    const [todas, ...resto] = chipsDeGrupos(grupos ?? [], intereses);
+    return [...(todas ? [todas] : []), { id: COMBOS, texto: 'Combos' }, ...resto];
+  }, [grupos, intereses]);
+  // La categoría activa: por código, o por nombre si llegó por `?categoria=`.
   const grupoActivo = filtros.grupo ? (categorias.find((c) => c.id === filtros.grupo || c.texto === filtros.grupo)?.id ?? filtros.grupo) : 'Todas';
 
-  const datos = consulta.estado === 'listo' ? consulta.datos : consulta.estado === 'error' ? ultimo : null;
-  const lista = datos && demo !== 'vacio' ? datos : [];
   const errorConLista = consulta.estado === 'error' && ultimo !== null;
+  const cargando = consulta.estado === 'cargando' && !ultimo;
+  const actualizando = consulta.estado === 'cargando' && ultimo !== null;
+  const datos = consulta.estado === 'listo' ? consulta.datos : ultimo;
+  const deLugar = filtros.lugar as Alcance | null;
+  const lista = datos && demo !== 'vacio' ? (deLugar ? datos.filter((r) => (r.lugar?.tipo ?? 'pais') === deLugar) : datos) : [];
+  const asistente = comprador ? '/mensajes/asistente' : `/ingresar?volver=${encodeURIComponent('/mensajes/asistente')}`;
 
   const guardar = async (id: string) => {
-    if (!comprador) return router.push(`/ingresar?volver=${encodeURIComponent('/rifas')}`);
-    const nueva = !guardadas.includes(id);
-    setGuardadas((g) => (nueva ? [...g, id] : g.filter((x) => x !== id)));
+    const nueva = !guardada(id);
+    const poner = (si: boolean) => setCambios((c) => ({ ...c, [id]: si }));
+    poner(nueva);
     try {
       await repo.guardarRifa(id, nueva);
     } catch {
-      setGuardadas((g) => (nueva ? g.filter((x) => x !== id) : [...g, id]));
+      poner(!nueva);
+      setFallo(true);
     }
   };
 
+  // Falló y no hay nada que mostrar: el estado ocupa toda la página.
+  if (consulta.estado === 'error' && !ultimo) {
+    return (
+      <Marco activa="rifas" pie>
+        <div className="cw-pagina cw-contenedor cw-c1 cw-c1--estado">
+          {sinRed ? <EstadoSinConexion alReintentar={consulta.recargar} /> : <EstadoErrorCarga alReintentar={consulta.recargar} />}
+        </div>
+      </Marco>
+    );
+  }
+
+  // Se buscó algo que no hay, sin filtros de por medio: también ocupa toda la página. En celular el buscador sigue ahí.
+  if (busqueda && activos === 0 && consulta.estado === 'listo' && lista.length === 0) {
+    return (
+      <Marco activa="rifas" pie>
+        <div className="cw-pagina cw-contenedor cw-c1 cw-c1--estado">
+          <BuscadorCelular q={busqueda} filtros={0} alBuscar={(q) => poner({ q: q.trim() || null })} />
+          <EstadoCentrado
+            icono="buscar"
+            titulo={t('Nada con ese nombre')}
+            texto={t('Prueba con otra palabra o quita algún filtro.')}
+            acciones={
+              <>
+                <button type="button" className="cl-btn" onClick={() => router.push('/rifas')}>
+                  {t('Ver todas las rifas')}
+                </button>
+                <Link className="cl-btn cl-btn--secundario" href={asistente}>
+                  {t('Preguntarle al Asistente')}
+                </Link>
+              </>
+            }
+          />
+        </div>
+      </Marco>
+    );
+  }
+
+  const chipsCategoria = (cuales: typeof categorias) =>
+    cuales.map((c) => (
+      <button key={c.id} type="button" className="cl-chip" aria-pressed={grupoActivo === c.id} onClick={() => poner({ grupo: grupoActivo === c.id ? 'Todas' : c.id })}>
+        {t(c.texto)}
+      </button>
+    ));
+
   const panelFiltros = (
     <>
-      <Chips titulo="Categoría" opciones={categorias} elegida={grupoActivo} alElegir={(id) => poner({ grupo: id ?? 'Todas' })} />
-      <Chips titulo="Precio del boleto" opciones={[...PRECIOS]} elegida={filtros.precio} alElegir={(id) => poner({ precio: id })} />
-      <Chips titulo="Fecha del sorteo" opciones={[...FECHAS]} elegida={filtros.fecha} alElegir={(id) => poner({ fecha: id })} />
-      <Chips
-        titulo="Cantidad de boletos"
-        opciones={[...CANTIDADES]}
-        elegida={filtros.boletos}
-        alElegir={(id) => poner({ boletos: id })}
-        ayuda="Menos boletos, más probabilidad de que salga el tuyo."
-      />
-      <Chips titulo="Lotería" opciones={LOTERIAS.map((l) => ({ id: l, texto: l }))} elegida={filtros.loteria} alElegir={(id) => poner({ loteria: id })} />
+      <div className="cw-c1__categorias" role="group" aria-label={t('Categoría')}>
+        {chipsCategoria(categorias)}
+      </div>
+      <div className="cw-c1__grupos">
+        {opcionesLugar.length > 0 && <Grupo titulo={t('Dónde se vende')} opciones={opcionesLugar} elegida={filtros.lugar} alElegir={(id) => poner({ lugar: id })} />}
+        <Grupo titulo={t('Precio del boleto')} opciones={PRECIOS} elegida={filtros.precio} alElegir={(id) => poner({ precio: id })} />
+        <Grupo titulo={t('Compra mínima')} opciones={MINIMO} elegida={filtros.minimo} alElegir={(id) => poner({ minimo: id })} />
+        <Grupo titulo={t('Fecha del sorteo')} opciones={FECHAS} elegida={filtros.fecha} alElegir={(id) => poner({ fecha: id })} />
+        <Grupo
+          titulo={t('Cantidad de boletos')}
+          opciones={CANTIDADES}
+          elegida={filtros.boletos}
+          alElegir={(id) => poner({ boletos: id })}
+          ayuda={t('Menos boletos, más probabilidad de que salga el tuyo.')}
+        />
+        <Grupo titulo={t('Lotería')} opciones={LOTERIAS.map((l) => ({ id: l, texto: l }))} elegida={filtros.loteria} alElegir={(id) => poner({ loteria: id })} />
+      </div>
     </>
+  );
+
+  const nombreOrden = ORDENES.find((o) => o.id === orden)?.texto;
+  const apoyoOrden = (o: (typeof ORDENES)[number]) => (o.id === 'cerca' && ciudad ? `Primero las de ${ciudad.nombre} y ${ciudad.departamento}` : o.apoyo);
+  const opcionesOrden = (nombre: string) =>
+    ORDENES.map((o) => (
+      <OpcionMenu key={o.id} nombre={nombre} apoyo={apoyoOrden(o)} elegida={orden === o.id} alElegir={() => poner({ orden: o.id })}>
+        {t(o.texto)}
+      </OpcionMenu>
+    ));
+
+  const paraTi = Boolean(comprador) && !busqueda && activos === 0 && orden === 'para-ti';
+  const enCombos = filtros.grupo === COMBOS;
+  // Por cercanía: secciones. Sin nada de la ciudad ni del departamento, la lista normal con su aviso.
+  const cerca = orden === 'cerca' && ciudad && !busqueda && !deLugar ? porCercania(lista) : null;
+  const sinLocales = cerca !== null && !cargando && lista.length > 0 && cerca.municipio.length === 0 && cerca.departamento.length === 0;
+  const porSecciones = cerca !== null && !sinLocales;
+  const sinCiudad = lugarListo && !ciudad && !busqueda;
+  const conDestacada = (orden === 'para-ti' || sinLocales) && lista.length > 0;
+  const enCiudad = ciudad ? ` en ${ciudad.nombre}` : '';
+  const apoyo = enCombos
+    ? cantidad(lista.length, 'rifa con varios premios', 'rifas con varios premios')
+    : sinLocales
+      ? `${cantidad(lista.length, 'rifa')} que puedes comprar en ${ciudad?.nombre}`
+      : porSecciones
+        ? `${cantidad(lista.length, 'rifa')} que puedes ver en ${ciudad?.nombre}`
+        : sinCiudad && activos === 0
+          ? `${cantidad(lista.length, 'rifa')} de todo el país`
+          : `${cantidad(lista.length, 'rifa')} ${paraTi ? `para ti${enCiudad}` : activos === 0 && !busqueda && ciudad ? enCiudad.trim() : 'en venta'}`;
+  const tarjeta = (r: Rifa, destacada = false) => (
+    <li key={r.id} className={destacada ? 'cw-c1__destacada' : undefined}>
+      <TarjetaDeRifa rifa={r} destacada={destacada} guardada={guardada(r.id)} alGuardar={() => guardar(r.id)} />
+    </li>
   );
 
   return (
     <Marco activa="rifas" pie>
-      <div className="cw-pagina cw-f1-c1">
-        <div className="cw-contenedor">
-          <div className="cw-f1-encabezado">
-            <div>
-              <h1 className="cl-h1">Rifas</h1>
-              {consulta.estado === 'cargando' ? (
-                <span className="cl-esqueleto" style={{ width: 120, height: 18 }} aria-label="Cargando" />
-              ) : consulta.estado === 'error' && !errorConLista ? null : (
-                <span className="cl-dato cl-texto-2" aria-live="polite">
-                  {lista.length === 1 ? '1 rifa en venta' : `${miles(lista.length)} rifas en venta`}
-                </span>
-              )}
-            </div>
-            <MenuContextual
-              etiqueta="Ordenar"
-              derecha
-              boton={
-                <>
-                  Ordenar: {ORDENES.find((o) => o.id === orden)?.texto}
-                  <Icono nombre="abajo" />
-                </>
-              }
-              opciones={ORDENES}
-              elegida={orden}
-              alElegir={(id) => poner({ orden: id })}
-            />
-          </div>
-          <p className="cl-responsable cw-f1-responsable-izq cw-f1-m8">Juega con responsabilidad · +18 · Aplican condiciones</p>
-
-          <div className="cw-f1-filtros-fila cw-f1-m16">
-            <button type="button" className="cl-chip" aria-haspopup="dialog" onClick={() => setHoja(true)}>
-              <Icono nombre="filtro" tam={20} />
-              {activos > 0 ? `Filtros · ${activos}` : 'Filtros'}
-            </button>
-            {categorias.slice(0, 5).map((c) => (
-              <button key={c.id} type="button" className="cl-chip" aria-pressed={grupoActivo === c.id} onClick={() => poner({ grupo: c.id })}>
-                {c.texto}
-              </button>
-            ))}
-          </div>
-
-          <div className="cw-reticula cw-f1-m24">
-            <aside className="cw-c3 cw-f1-filtros" aria-label="Filtros">
-              <div className="cw-f1-entre">
-                <h2 className="cl-h3">Filtros</h2>
-                <button className="cl-btn cl-btn--texto cw-f1-btn-corto" type="button" disabled={activos === 0} onClick={limpiar}>
-                  Limpiar
+      <div className="cw-pagina cw-contenedor cw-c1">
+        <Encabezado
+          titulo={t(busqueda ? `«${busqueda}»` : enCombos ? 'Combos' : 'Rifas')}
+          apoyo={
+            <span aria-live="polite">
+              {cargando ? <Esqueleto ancho={140} alto={16} /> : t(apoyo)}
+            </span>
+          }
+          acciones={
+            <>
+            <BotonCiudad className="cw-solo-celular" />
+            <MenuEmergente
+              className="cw-desde-1024"
+              etiqueta={t('Ordenar las rifas')}
+              ancho={336}
+              boton={(p) => (
+                <button type="button" className="cw-c1__orden" {...p}>
+                  {t('Ordenar por')} <b>{t(nombreOrden ?? '')}</b>
+                  <Icono nombre="abajo" tam={16} />
                 </button>
-              </div>
-              {panelFiltros}
-            </aside>
-            <section className="cw-c9" aria-label="Resultados">
-              {errorConLista && (
-                <Aviso tipo="error" className="cw-f1-aviso-lista">
-                  No pudimos actualizar. Mostramos lo último que cargó.
-                </Aviso>
               )}
-              {consulta.estado === 'cargando' && !ultimo ? (
-                <Esqueletos />
-              ) : consulta.estado === 'error' && !errorConLista ? (
-                <div className="cw-f1-estado-zona" role="alert">
-                  <span className="cl-icono-caja">
-                    <Icono nombre="alerta" />
-                  </span>
-                  <h2 className="cl-h3">No pudimos cargar las rifas</h2>
-                  <p className="cl-cuerpo cl-texto-2">Revisa tu conexión e inténtalo de nuevo.</p>
-                  <button className="cl-btn cl-btn--secundario" type="button" onClick={consulta.recargar}>
-                    Reintentar
-                  </button>
-                </div>
-              ) : lista.length === 0 ? (
-                <div className="cw-f1-estado-zona">
-                  <span className="cl-icono-caja">
-                    <Icono nombre="buscar" />
-                  </span>
-                  {busqueda && activos === 0 ? (
-                    <>
-                      <h2 className="cl-h3">No encontramos rifas para &quot;{busqueda}&quot;</h2>
-                      <p className="cl-cuerpo cl-texto-2">Revisa cómo lo escribiste o busca por categoría.</p>
-                    </>
-                  ) : (
-                    <>
-                      <h2 className="cl-h3">No hay rifas con estos filtros</h2>
-                      <p className="cl-cuerpo cl-texto-2">Prueba con otro precio u otra fecha de sorteo.</p>
-                      <button className="cl-btn cl-btn--secundario" type="button" onClick={limpiar}>
-                        Quitar filtros
-                      </button>
-                    </>
-                  )}
-                </div>
-              ) : (
-                <ul className="cw-f1-resultados">
-                  {lista.map((r) => (
-                    <Tarjeta key={r.id} rifa={r} guardada={guardadas.includes(r.id)} alGuardar={() => guardar(r.id)} />
-                  ))}
-                </ul>
-              )}
-            </section>
+            >
+              {opcionesOrden('orden')}
+            </MenuEmergente>
+            </>
+          }
+        />
+
+        <div className="cw-c1__celular cw-solo-celular">
+          <BuscadorCelular q={busqueda} filtros={puestos.length} alBuscar={(q) => poner({ q: q.trim() || null })} alFiltrar={() => setHoja('filtros')} />
+          <div className="cl-chips" role="group" aria-label={t('Categoría')}>
+            {chipsCategoria(categorias)}
+          </div>
+          <div className="cw-c1__fila-orden">
+            <h2>{t(nombreOrden ?? '')}</h2>
+            <button type="button" className="cl-enlace" aria-haspopup="dialog" onClick={() => setHoja('orden')}>
+              {t('Ordenar')}
+            </button>
           </div>
         </div>
+
+        <div className="cw-c1__tableta">
+          <button type="button" className="cl-btn cl-btn--compacto" aria-haspopup="dialog" onClick={() => setHoja('filtros')}>
+            <Icono nombre="filtro" />
+            {t('Filtros')}{puestos.length > 0 && t(` · ${puestos.length}`)}
+          </button>
+          <div className="cw-c1__tableta-chips" role="group" aria-label={t('Categoría')}>
+            {chipsCategoria(categorias)}
+          </div>
+          <MenuEmergente
+            etiqueta={t('Ordenar las rifas')}
+            ancho={336}
+            boton={(p) => (
+              <button type="button" className="cl-btn-icono cl-btn-icono--relleno" aria-label={t(`Ordenar por ${nombreOrden}`)} {...p}>
+                <Icono nombre="abajo" tam={20} />
+              </button>
+            )}
+          >
+            {opcionesOrden('orden-t')}
+          </MenuEmergente>
+        </div>
+
+        <Columnas
+          ancho={232}
+          lado="izquierda"
+          etiquetaLateral="Filtros"
+          className="cw-c1__columnas"
+          lateral={
+            <>
+              <div className="cw-c1__filtros-cabeza">
+                <h2>{t('Filtros')}</h2>
+                {activos > 0 && (
+                  <button type="button" className="cl-enlace" onClick={limpiar}>
+                    {t('Limpiar')}
+                  </button>
+                )}
+              </div>
+              {panelFiltros}
+            </>
+          }
+        >
+          <section className="cw-c1__resultados" aria-label={t('Resultados')} aria-busy={actualizando || undefined}>
+            {!comprador && !cargando && (
+              <div className="cw-c1__visitante cl-bloque--pino cw-solo-escritorio">
+                <div>
+                  <h2>{t('Mira todo sin cuenta')}</h2>
+                  <p>{t('Solo te pedimos un código cuando vayas a reservar.')}</p>
+                </div>
+                <Link className="cl-btn cl-btn--compra" href="/ingresar?volver=%2Frifas">
+                  {t('Ingresar o crear cuenta')}
+                </Link>
+              </div>
+            )}
+            {sinCiudad && !cargando && (
+              <div className={`cw-c1__sin-ciudad${comprador ? '' : ' cw-solo-celular'}`}>
+                <div>
+                  <h2>{t('Solo ves las rifas de todo el país')}</h2>
+                  <p>{t('Con tu ciudad te mostramos también las locales.')}</p>
+                </div>
+                <button type="button" className="cl-btn cl-btn--compra" aria-haspopup="dialog" onClick={() => setEligiendo(true)}>
+                  <Icono nombre="ubicacion" />
+                  {t('Elegir mi ciudad')}
+                </button>
+              </div>
+            )}
+            {sinLocales && (
+              <div className="cw-c1__sin-locales">
+                <span className="cl-icono-caja">
+                  <Icono nombre="ubicacion" />
+                </span>
+                <div>
+                  <h2>{t(`Hoy no hay rifas solo de ${ciudad?.nombre}`)}</h2>
+                  <p>{t(lista.length === 1 ? 'Esta se vende en todo el país y la puedes comprar desde ahí.' : `Estas ${lista.length} se venden en todo el país y las puedes comprar desde ahí.`)}</p>
+                </div>
+              </div>
+            )}
+            {puestos.length > 0 && (
+              <div className="cw-c1__puestos">
+                {puestos.map((x) => (
+                  <button key={x.clave} type="button" className="cw-c1__puesto" aria-label={t(`Quitar ${x.texto}${x.sufijo ?? ''}`)} onClick={() => poner({ [x.clave]: null })}>
+                    {x.texto}
+                    {x.sufijo}
+                    <Icono nombre="cerrar" tam={16} />
+                  </button>
+                ))}
+                <button type="button" className="cl-enlace" onClick={limpiar}>
+                  {t('Quitar filtros')}
+                </button>
+              </div>
+            )}
+            {errorConLista && (
+              <Aviso tono="alerta" className="cw-c1__aviso">
+                {t('No pudimos actualizar. Mostramos lo último que cargó.')}
+              </Aviso>
+            )}
+            {cargando ? (
+              <CargandoLista />
+            ) : lista.length === 0 ? (
+              <EstadoCentrado
+                nivel={2}
+                icono="buscar"
+                titulo={activos > 0 ? t('No hay rifas con estos filtros') : t('No hay rifas en venta por ahora')}
+                texto={activos > 0 ? t('Prueba con otro precio u otra fecha de sorteo.') : t('Vuelve pronto o cambia de ciudad para ver otras.')}
+                acciones={
+                  <>
+                    {activos > 0 && (
+                      <button type="button" className="cl-btn" onClick={limpiar}>
+                        {t('Quitar filtros')}
+                      </button>
+                    )}
+                    <Link className="cl-btn cl-btn--secundario" href={asistente}>
+                      {t('Preguntarle al Asistente')}
+                    </Link>
+                  </>
+                }
+              />
+            ) : porSecciones ? (
+              <>
+                {cerca.municipio.length > 0 && (
+                  <SeccionLugar titulo={t(`Solo en ${ciudad?.nombre}`)} cuantas={cerca.municipio.length}>
+                    {cerca.municipio.map((r) => tarjeta(r))}
+                    <InvitacionAsistente href={asistente} cartas={cerca.municipio.length} />
+                  </SeccionLugar>
+                )}
+                {cerca.departamento.length > 0 && (
+                  <SeccionLugar titulo={t(`En ${ciudad?.departamento}`)} cuantas={cerca.departamento.length}>
+                    {cerca.departamento.map((r) => tarjeta(r))}
+                  </SeccionLugar>
+                )}
+                {cerca.pais.length > 0 && (
+                  <SeccionLugar
+                    titulo={t('En todo el país')}
+                    cuantas={cerca.pais.length}
+                    enlace={
+                      cerca.pais.length > 3 && (
+                        <button type="button" className="cl-enlace" onClick={() => poner({ lugar: 'pais', orden: null })}>
+                          {t(`Ver las ${cerca.pais.length}`)}
+                        </button>
+                      )
+                    }
+                  >
+                    {cerca.pais.slice(0, 3).map((r) => tarjeta(r))}
+                  </SeccionLugar>
+                )}
+              </>
+            ) : (
+              <>
+                <ul className="cw-rejilla cw-c1__lista">
+                  {lista.map((r, i) => tarjeta(r, conDestacada && i === 0))}
+                  {enCombos ? <QueEsUnCombo cartas={lista.length - (conDestacada ? 1 : 0)} /> : !busqueda && <InvitacionAsistente href={asistente} cartas={lista.length - (conDestacada ? 1 : 0)} />}
+                </ul>
+                {busqueda && (
+                  <div className="cw-c1__no-es">
+                    <span className="cw-c1__no-es-simbolo">
+                      <Logo variante="simbolo_negativo_sinfondo" alto={28} alt="" />
+                    </span>
+                    <div>
+                      <h2>{t('¿No es la que buscas?')}</h2>
+                      <p>{t('Cuéntale al Asistente qué premio quieres.')}</p>
+                    </div>
+                    <Link className="cl-btn cl-btn--secundario" href={asistente}>
+                      {t('Preguntarle')}
+                    </Link>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </Columnas>
       </div>
+
       <Dialogo
-        abierto={hoja}
-        alCerrar={() => setHoja(false)}
-        titulo="Filtros"
+        abierto={hoja === 'filtros'}
+        alCerrar={cerrarHoja}
+        titulo={t('Filtros')}
+        ancho
+        className="cw-c1__dialogo"
         pie={
           <>
-            <button className="cl-btn cl-btn--texto" type="button" disabled={activos === 0} onClick={limpiar}>
-              Limpiar
+            <button className="cl-btn cl-btn--secundario" type="button" onClick={limpiar}>
+              {t('Limpiar')}
             </button>
-            <button className="cl-btn cl-btn--principal" type="button" onClick={() => setHoja(false)}>
-              {lista.length === 1 ? 'Ver 1 rifa' : `Ver ${miles(lista.length)} rifas`}
+            <button className="cl-btn" type="button" onClick={cerrarHoja}>
+              {t(`Ver ${cantidad(lista.length, 'rifa')}`)}
             </button>
           </>
         }
       >
-        <div className="cw-f1-filtros cw-f1-filtros--hoja">{panelFiltros}</div>
+        {panelFiltros}
       </Dialogo>
+      <Dialogo abierto={hoja === 'orden'} alCerrar={cerrarHoja} titulo={t('Ordenar')}>
+        <div role="radiogroup" aria-label={t('Ordenar las rifas')}>
+          {opcionesOrden('orden-c')}
+        </div>
+      </Dialogo>
+      <DialogoLugar abierto={eligiendo} alCerrar={() => setEligiendo(false)} />
+      <AvisoViaje forzar={params.get('estado') === 'viaje' ? CALI : undefined} />
+      <AvisoCiudad />
+      {fallo && <AvisoFlotante icono="alerta" texto={t('No pudimos guardar el cambio. Inténtalo de nuevo.')} alCerrar={() => setFallo(false)} />}
     </Marco>
   );
 }

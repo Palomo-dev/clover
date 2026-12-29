@@ -6,12 +6,12 @@
  * Enter en los campos no paga ni envía el chat: el pago sale solo con «Confirmar y pagar».
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { MEDIOS_PAGO, pesos, type MedioPago, type Rifa } from '@clover/datos-compradores';
+import { MEDIOS_PAGO, pesos, rechazaEnPrueba, type MedioPago, type Rifa } from '@clover/datos-compradores';
 import { Icono } from '@/locales';
+import { BANCOS_PSE } from '@/locales/bancos';
 
 const ORDEN: MedioPago[] = ['pse', 'tarjeta', 'nequi', 'daviplata'];
 const CUOTAS = ['1 cuota', '2 cuotas', '3 cuotas', '6 cuotas', '12 cuotas'];
-const BANCOS = ['Banco de ejemplo 1', 'Banco de ejemplo 2', 'Banco de ejemplo 3', 'Banco de ejemplo 4'];
 
 type Errores = Partial<Record<'numero' | 'vence' | 'cvv' | 'nombre' | 'celular' | 'banco', string>>;
 
@@ -48,6 +48,7 @@ export function Pasarela({
   rifa,
   numero,
   total,
+  moneda,
   procesando,
   sinConexion,
   rechazo,
@@ -56,11 +57,14 @@ export function Pasarela({
   rifa: Rifa;
   numero: string;
   total: number;
+  /** Solo si no son pesos colombianos. */
+  moneda?: string;
   procesando: boolean;
   sinConexion: boolean;
   /** Aviso de pago rechazado (va sobre el bloque). */
   rechazo?: ReactNode;
-  alConfirmar: (medio: MedioPago) => void;
+  /** `rechaza`: se escribió el dato de prueba con el que el pago no pasa. */
+  alConfirmar: (medio: MedioPago, rechaza: boolean) => void;
 }) {
   const id = useId();
   const [medio, setMedio] = useState<MedioPago>('tarjeta');
@@ -95,9 +99,10 @@ export function Pasarela({
       return;
     }
     // Los datos de la tarjeta no salen de este formulario.
+    const rechaza = rechazaEnPrueba(medio, medio === 'tarjeta' ? numeroTarjeta : medio === 'pse' ? banco : celular);
     setNumeroTarjeta('');
     setCvv('');
-    alConfirmar(medio);
+    alConfirmar(medio, rechaza);
   };
 
   const campo = (clave: keyof Errores, etiqueta: string, control: ReactNode, ayuda?: string) => (
@@ -120,8 +125,8 @@ export function Pasarela({
   return (
     <>
       {rechazo}
-      <form className="cw-f3-pasarela" aria-label="Formulario de la pasarela de pagos" onSubmit={(e) => e.preventDefault()} onKeyDown={sinEnter}>
-        <div className="cw-f3-pasarela__franja">
+      <form className="cw-pas" aria-label="Formulario de la pasarela de pagos" onSubmit={(e) => e.preventDefault()} onKeyDown={sinEnter}>
+        <div className="cw-pas__franja">
           <div>
             <Icono nombre="candado" />
             <b>Pasarela de pagos</b>
@@ -129,19 +134,19 @@ export function Pasarela({
           </div>
           <p className="cl-pie cl-texto-2">Este formulario es de la pasarela de pagos. El Asistente de Clover no ve ni guarda los datos de tu tarjeta.</p>
         </div>
-        <fieldset className="cw-f3-pasarela__cuerpo" disabled={procesando}>
-          <div className="cw-f3-fila cw-f3-fila--entre">
+        <fieldset className="cw-pas__cuerpo" disabled={procesando}>
+          <div className="cw-pas__total">
             <span className="cl-cuerpo">
-              Boleto <span className="cw-f3-mono">{numero}</span> · {rifa.nombre}
+              Boleto <b>{numero}</b> · {rifa.nombre}
             </span>
-            <span className="cl-dato">Total {pesos(total)}</span>
+            <span className="cl-dato">Total {pesos(total, moneda)}</span>
           </div>
-          <div className="cw-f3-pasarela__medio">
+          <div className="cw-pas__medio">
             <span className="cl-pie cl-texto-2">Medio de pago</span>
             <span className="cl-cuerpo">{MEDIOS_PAGO[medio]}</span>
             <button
               ref={cambiar}
-              className="cl-btn cl-btn--texto"
+              className="cl-btn cl-btn--secundario cl-btn--compacto"
               type="button"
               aria-expanded={elegir}
               onClick={() => {
@@ -154,7 +159,7 @@ export function Pasarela({
             {elegir && (
               <div
                 ref={panel}
-                className="cw-f3-medios"
+                className="cw-pas-medios"
                 role="dialog"
                 aria-label="Medio de pago"
                 onKeyDown={(e) => {
@@ -217,7 +222,7 @@ export function Pasarela({
                   />
                 </div>,
               )}
-              <div className="cw-f3-pasarela__tres">
+              <div className="cw-pas__tres">
                 {campo(
                   'vence',
                   'Vence',
@@ -291,9 +296,9 @@ export function Pasarela({
 
           {medio === 'pse' && (
             <>
-              <fieldset className="cw-f3-pila" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
+              <fieldset className="cw-pas__persona">
                 <legend className="cl-campo__etiqueta">Tipo de persona</legend>
-                <div className="cw-f3-fila">
+                <div className="cw-pas__fila">
                   {(['natural', 'juridica'] as const).map((p) => (
                     <label key={p} className="cl-casilla">
                       <input type="radio" name={`${id}-persona`} checked={persona === p} onChange={() => setPersona(p)} />
@@ -319,7 +324,7 @@ export function Pasarela({
                     aria-describedby={desc('banco')}
                   />
                   <datalist id={`${id}-bancos`}>
-                    {BANCOS.map((b) => (
+                    {BANCOS_PSE.map((b) => (
                       <option key={b} value={b} />
                     ))}
                   </datalist>
@@ -358,7 +363,7 @@ export function Pasarela({
             </div>
           )}
           <button className="cl-btn cl-btn--compra cl-btn--bloque" type="button" onClick={confirmar} disabled={procesando}>
-            {procesando && <span className="cw-f3-girando cw-f3-girando--s" aria-hidden="true" />}
+            {procesando && <span className="cw-girando" aria-hidden="true" />}
             {procesando ? 'Procesando pago…' : 'Confirmar y pagar'}
           </button>
           {procesando && <p className="cl-pie" role="status">No cierres esta pantalla.</p>}
@@ -372,7 +377,7 @@ export function Pasarela({
 /** Franja plegada de la pasarela: «Pago aprobado · $ 80.000 · …» o la reserva vencida. */
 export function PasarelaPlegada({ texto, dato }: { texto: string; dato?: string }) {
   return (
-    <div className="cw-f3-pasarela cw-f3-pasarela--plegada">
+    <div className="cw-pas cw-pas--plegada">
       <Icono nombre="candado" />
       <b>Pasarela de pagos</b>
       <span className="cl-pie">

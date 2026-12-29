@@ -1,10 +1,12 @@
 "use client";
-/** A3 · Perfiles: diálogo de rechazo con vista previa, visor «Comparar lado a lado» y «Ver completo». */
-import { useActionState, useState } from "react";
-import type { CSSProperties } from "react";
+/** A3 · Perfiles: rechazo con vista previa y documento completo. */
+import { conservar } from "@/locales/envio";
+import { useActionState, useEffect, useState } from "react";
 import type { EstadoAccion } from "@/acciones/comun";
 import { MINIMO_NOTA_PERFIL, MOTIVOS_RECHAZO_PERFIL, MOTIVOS_SIN_NUEVO_INTENTO } from "@/datos/tipos/operacion";
-import { BotonCancelar, Dialogo } from "@/locales/Dialogo";
+import type { OpcionMotivo } from "@/datos/tipos/comun";
+import { CampoMotivo } from "@/locales/CampoMotivo";
+import { Dialogo, PieDialogo } from "@/locales/Dialogo";
 import { Icono } from "@/locales/Icono";
 
 type Accion = (previo: EstadoAccion, fd: FormData) => Promise<EstadoAccion>;
@@ -48,14 +50,18 @@ export function DialogoRechazarPerfil({
   const vista = codigo ? MENSAJE_AL_USUARIO[codigo] : undefined;
   const error = estado.ok === false ? estado.mensaje : undefined;
   return (
-    <Dialogo titulo="¿Rechazar este perfil?" abierto={abierto} hrefCerrar={hrefCerrar}>
-      <form action={enviar} className="px-formulario-dialogo" noValidate>
+    <Dialogo
+      titulo="¿Rechazar este perfil?"
+      detalle={`${nombre} recibe el motivo por correo y en la app. Puede seguir comprando boletos.`}
+      abierto={abierto}
+      hrefCerrar={hrefCerrar}
+    >
+      <form action={enviar} onSubmit={conservar(enviar)} className="pn-dialogo__forma" noValidate>
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="volver" value={hrefCerrar} />
-        <p className="cl-cuerpo cl-texto-2">{nombre} recibe el motivo por correo y en la app. Puede seguir comprando boletos.</p>
         <div className="cl-campo">
           <label className="cl-campo__etiqueta" htmlFor="a3-motivo">
-            Motivo (obligatorio)
+            Motivo <span className="pn-rotulo-nota">(obligatorio)</span>
           </label>
           <span className="cl-entrada">
             <select id="a3-motivo" name="motivo_codigo" required value={codigo} onChange={(e) => setCodigo(e.target.value)}>
@@ -68,18 +74,19 @@ export function DialogoRechazarPerfil({
                 </option>
               ))}
             </select>
-            <Icono nombre="abajo" />
+            <Icono nombre="abajo" tam={16} />
           </span>
         </div>
         <div className={`cl-campo${error ? " is-error" : ""}`}>
           <label className="cl-campo__etiqueta" htmlFor="a3-nota">
-            Cuéntanos qué viste (obligatorio, mínimo {MINIMO_NOTA_PERFIL} caracteres; el usuario no lo ve)
+            Cuéntanos qué viste <span className="pn-rotulo-nota">(mínimo {MINIMO_NOTA_PERFIL} caracteres; la persona no lo ve)</span>
           </label>
           <span className="cl-entrada">
             <textarea
               id="a3-nota"
               name="motivo_detalle"
               rows={3}
+              placeholder="Lo que te hizo dudar"
               required
               minLength={MINIMO_NOTA_PERFIL}
               aria-invalid={error ? true : undefined}
@@ -87,7 +94,7 @@ export function DialogoRechazarPerfil({
             />
           </span>
         </div>
-        <label className="cl-casilla" style={{ paddingBlock: 4, minHeight: 0 }}>
+        <label className="cl-casilla">
           <input
             type="checkbox"
             name="nuevo_intento"
@@ -96,17 +103,14 @@ export function DialogoRechazarPerfil({
             onChange={(e) => setPermitir(e.target.checked)}
           />
           <span className="cl-casilla__texto">
-            Permitir un nuevo intento (le {quedan === 1 ? "queda" : "quedan"}{" "}
-            <span className="cl-mono">
-              {quedan} de {maximo}
-            </span>
-            ){sinIntento && codigo ? " · no aplica con este motivo" : ""}
+            Permitir un nuevo intento
+            <small>{sinIntento && codigo ? "No aplica con este motivo" : `Le ${quedan === 1 ? "queda" : "quedan"} ${quedan} de ${maximo}`}</small>
           </span>
         </label>
         {vista && (
-          <div className="px-vista-previa" aria-live="polite">
-            <span className="cl-rotulo">Así lo verá {primerNombre}</span>
-            <p className="cl-cuerpo">
+          <div className="pn-caja-gris" aria-live="polite">
+            <span className="pn-etiqueta">Así lo verá {primerNombre}</span>
+            <p>
               {vista}
               {permitir && !sinIntento ? ` Te ${quedan === 1 ? "queda 1 intento" : `quedan ${quedan} intentos`}.` : ""}
             </p>
@@ -117,102 +121,75 @@ export function DialogoRechazarPerfil({
             {error}
           </p>
         )}
-        <div className="px-dialogo__botones">
-          <BotonCancelar hrefCerrar={hrefCerrar} />
-          <button type="submit" className="cl-btn" disabled={enviando}>
-            Rechazar
-          </button>
-        </div>
+        <PieDialogo hrefCerrar={hrefCerrar} texto="Rechazar" tono="rechazar" enviando={enviando} />
       </form>
     </Dialogo>
   );
 }
 
-/** «Comparar lado a lado»: los controles cambian solo la vista (no hay fotos reales en el panel de ejemplo). */
-export function VisorComparar({ tomada, puntajes }: { tomada: string; puntajes: { rotulo: string; valor: number; umbral: number }[] }) {
-  const [zoom, setZoom] = useState(1);
-  const [giro, setGiro] = useState(0);
-  const [grises, setGrises] = useState(false);
-  const estilo: CSSProperties = { transform: `scale(${zoom}) rotate(${giro}deg)`, filter: grises ? "grayscale(1)" : undefined, transition: "transform .2s" };
-  return (
-    <>
-      <div className="px-comparar">
-        <figure className="px-visor">
-          <div className="cl-foto px-visor__marco">
-            <span style={estilo}>
-              <Icono nombre="cedula" tam={48} />
-            </span>
-          </div>
-          <figcaption className="cl-pie cl-texto-2">Rostro en la cédula</figcaption>
-        </figure>
-        <figure className="px-visor">
-          <div className="cl-foto px-visor__marco">
-            <span style={estilo}>
-              <Icono nombre="camara" tam={48} />
-            </span>
-          </div>
-          <figcaption className="cl-pie cl-texto-2">
-            Selfie en vivo · <span className="cl-mono">{tomada}</span>
-          </figcaption>
-        </figure>
-      </div>
-      <div className="cl-chips" role="toolbar" aria-label="Controles de imagen" style={{ flexShrink: 0 }}>
-        <button type="button" className="cl-chip" onClick={() => setZoom((z) => Math.min(3, z + 0.25))}>
-          <Icono nombre="mas" />
-          Acercar
-        </button>
-        <button type="button" className="cl-chip" onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}>
-          <Icono nombre="menos" />
-          Alejar
-        </button>
-        <button type="button" className="cl-chip" onClick={() => setGiro((g) => (g + 90) % 360)}>
-          Girar
-        </button>
-        <button type="button" className="cl-chip" aria-pressed={grises} onClick={() => setGrises((v) => !v)}>
-          Ver en escala de grises
-        </button>
-      </div>
-      <ul className="px-lista-simple">
-        {puntajes.map((p) => (
-          <li key={p.rotulo}>
-            <span>{p.rotulo}</span>
-            <span className="px-puntaje" style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <span className="px-medidor" style={{ "--valor": `${p.valor}%`, "--umbral": `${p.umbral}%` } as CSSProperties} aria-hidden="true">
-                <span></span>
-                <i></i>
-              </span>
-              <span className="cl-dato">
-                {p.valor}&nbsp;% · umbral {p.umbral}&nbsp;%
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
+const PARA_QUE = ["Comparar con la foto de la cédula", "Confirmar que no hay otra cuenta con el mismo número", "Responder a una autoridad"];
+const SEGUNDOS = 30;
 
-/** «Ver completo» del documento: lo pide al servidor (queda en la bitácora) y lo muestra en su lugar. */
-export function VerDocumento({ accion, id, final }: { accion: Accion; id: string; final: string }) {
+/** «Ver completo»: pide para qué, lo muestra 30 segundos y lo vuelve a ocultar. Queda en la bitácora. */
+export function DialogoDocumento({
+  abierto, hrefCerrar, accion, id, tipo, final, motivos,
+}: {
+  abierto: boolean; hrefCerrar: string; accion: Accion; id: string; tipo: string; final: string;
+  /** Con el servidor, el motivo sale de su lista y se explica. */
+  motivos?: OpcionMotivo[];
+}) {
   const [estado, enviar, enviando] = useActionState(accion, {});
-  if (estado.ok && estado.mensaje) {
-    return (
-      <dd>
-        <span className="cl-mono">{estado.mensaje}</span>
-        <span className="cl-tabla__sub">Quedó en la bitácora que lo viste</span>
-      </dd>
-    );
-  }
+  // El estado que ya se ocultó: al pedirlo de nuevo llega otro y se vuelve a ver.
+  const [oculto, setOculto] = useState<EstadoAccion | null>(null);
+  const visible = abierto && estado.ok === true && estado !== oculto;
+  useEffect(() => {
+    if (!visible) return;
+    const t = window.setTimeout(() => setOculto(estado), SEGUNDOS * 1000);
+    return () => {
+      window.clearTimeout(t);
+      setOculto(estado);
+    };
+  }, [visible, estado]);
   return (
-    <dd>
-      <form action={enviar} style={{ display: "inline" }}>
+    <Dialogo
+      titulo="Ver el número completo"
+      detalle={`Mostrarlo queda en la bitácora con tu usuario. Se vuelve a ocultar en ${SEGUNDOS} segundos.`}
+      abierto={abierto}
+      hrefCerrar={hrefCerrar}
+    >
+      <form action={enviar} onSubmit={conservar(enviar)} className="pn-dialogo__forma">
         <input type="hidden" name="id" value={id} />
-        C.C. terminada en <span className="cl-mono">{final}</span> ·{" "}
-        <button type="submit" className="px-boton-enlace" disabled={enviando}>
-          Ver completo
-        </button>
+        <div className="pn-caja-gris" aria-live="polite">
+          <span className="pn-etiqueta">{tipo === "C.E." ? "Cédula de extranjería" : "Cédula de ciudadanía"}</span>
+          <p className="pn-numero">{visible ? estado.mensaje : `${tipo} •• ••• ${final}`}</p>
+        </div>
+        {motivos ? (
+          <CampoMotivo id="a3-documento" opciones={motivos} filas={2} />
+        ) : (
+          <div className="cl-campo">
+            <label className="cl-campo__etiqueta" htmlFor="a3-para">
+              Para qué lo necesitas <span className="pn-rotulo-nota">(obligatorio)</span>
+            </label>
+            <span className="cl-entrada">
+              <select id="a3-para" name="para" required defaultValue="">
+                <option value="" disabled>
+                  Elige una razón
+                </option>
+                {PARA_QUE.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+              <Icono nombre="abajo" tam={16} />
+            </span>
+          </div>
+        )}
+        {estado.ok === false && (
+          <p className="cl-campo__error" role="alert">
+            {estado.mensaje}
+          </p>
+        )}
+        <PieDialogo hrefCerrar={hrefCerrar} cancelar="Cerrar" texto={`Mostrar ${SEGUNDOS} segundos`} enviando={enviando} bloqueado={visible} />
       </form>
-      <span className="cl-tabla__sub">{estado.ok === false ? estado.mensaje : "Verlo queda en la bitácora"}</span>
-    </dd>
+    </Dialogo>
   );
 }

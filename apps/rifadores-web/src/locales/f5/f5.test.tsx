@@ -8,7 +8,7 @@ import { R8Numeros } from './r8-numeros';
 import { R9Sorteo } from './r9-sorteo';
 import { R12Resumen } from './r12-resumen';
 import { R13Revision } from './r13-revision';
-import { construirLinea, corteDe } from './linea';
+import { construirLinea } from './linea';
 
 const nav = vi.hoisted(() => ({ ruta: '/crear/numeros', params: '' }));
 vi.mock('next/navigation', () => ({
@@ -28,45 +28,58 @@ function montar(ui: React.ReactNode, repo: RepositorioRifadores = crearRepositor
   );
 }
 
-const simulador = () => screen.getByRole('complementary', { name: 'Simulador' });
+const cuentas = () => screen.getByRole('complementary', { name: 'Tus cuentas' });
+const regla = () => screen.getByRole('region', { name: /Regla del/ });
+/** Texto con espacios normales (las cifras llevan espacio duro para no partirse). */
+const texto = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\u00a0/g, ' ');
 
-describe('R8 · cuentas del simulador en pantalla', () => {
+describe('R8 · cuentas en pantalla', () => {
   it('1.000 boletos a $ 80.000 con premio de $ 32.000.000', async () => {
     nav.ruta = '/crear/numeros';
     montar(<R8Numeros />);
     const precio = await screen.findByLabelText('Precio del boleto');
     fireEvent.click(screen.getByRole('radio', { name: '1.000' }));
     fireEvent.change(precio, { target: { value: '80000' } });
-    const sim = simulador();
-    expect(within(sim).getAllByText('$ 80.000.000').length).toBeGreaterThan(0);
-    expect(within(sim).getAllByText('$ 32.000.000').length).toBeGreaterThan(0);
-    expect(within(sim).getByText('$ 18.240.000')).toBeTruthy();
-    expect(within(sim).getByText('$ 59.440.000')).toBeTruthy();
-    expect(within(sim).getByText('$ 35.408.000')).toBeTruthy();
-    expect(within(sim).getByText('$ 27.440.000')).toBeTruthy();
-    expect(within(sim).getByText('$ 3.408.000')).toBeTruthy();
-    // Etiquetas «Supuesto» de comisión, póliza y pasarela, y la nota.
-    expect(within(sim).getAllByText('Supuesto')).toHaveLength(3);
-    expect(within(sim).getByText('Porcentajes de ejemplo. Los valores finales los confirma Clover.')).toBeTruthy();
-    // El total se anuncia.
-    expect(within(sim).getByText('$ 18.240.000').getAttribute('aria-live')).toBe('polite');
+    expect(within(regla()).getByText('$ 80.000.000')).toBeTruthy();
+    expect(within(regla()).getByText('$ 24.000.000')).toBeTruthy();
+    expect(await within(regla()).findByText('Cumple. Tu premio supera el mínimo.')).toBeTruthy();
+    const c = cuentas();
+    // El adelanto va en el pie, junto a «Siguiente».
+    expect(screen.getByText('$ 18.240.000')).toBeTruthy();
+    // Si se vende todo, y lo que queda después del premio.
+    expect(texto(within(c).getByRole('region', { name: 'Lo que te queda' }))).toContain('$ 59.440.000');
+    expect(within(c).getByText('$ 27.440.000')).toBeTruthy();
+    expect(texto(c)).toContain('$ 35.408.000');
+    // El otro escenario, con su ganancia.
+    fireEvent.click(within(within(c).getByRole('region', { name: 'Lo que te queda' })).getAllByRole('tab')[1]!);
+    expect(within(c).getByText('$ 3.408.000')).toBeTruthy();
+    // Lo que te queda se anuncia.
+    expect(c.querySelector('[aria-live="polite"]')?.textContent).toContain('Te quedan');
+    // «Supuesto» en premio mínimo, comisión, póliza y pasarela, y la nota.
+    fireEvent.click(within(c).getByRole('button', { name: 'Cómo se calcula' }));
+    const d = await screen.findByRole('dialog', { name: 'Cómo se calcula' });
+    fireEvent.click(within(d).getByRole('tab', { name: 'Si vendes todo' }));
+    expect(within(d).getAllByText('Supuesto')).toHaveLength(4);
+    expect(texto(d)).toContain('Los valores finales los confirma Clover.');
+    fireEvent.click(within(d).getByRole('button', { name: 'Entendido' }));
     expect((screen.getByRole('button', { name: 'Siguiente' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('con $ 90.000 aparece el aviso del 40 % y «Siguiente» queda deshabilitado', async () => {
+  it('con $ 120.000 aparece el aviso del 30 % y no deja seguir: «Ajustar» lleva al precio', async () => {
     nav.ruta = '/crear/numeros';
     montar(<R8Numeros />);
     const precio = await screen.findByLabelText('Precio del boleto');
-    fireEvent.change(precio, { target: { value: '90000' } });
+    fireEvent.change(precio, { target: { value: '120000' } });
     const error = await screen.findByRole('alert');
-    expect(error.textContent?.replace(new RegExp(String.fromCharCode(160), 'g'), ' ')).toBe('Con este precio, el premio debe valer al menos $ 36.000.000. El tuyo vale $ 32.000.000. Baja el precio o la cantidad de boletos.');
+    expect(texto(error)).toBe('Con este precio, el premio debe valer al menos $ 36.000.000. El tuyo vale $ 32.000.000. Baja el precio o la cantidad de boletos.');
     expect(precio.getAttribute('aria-invalid')).toBe('true');
-    expect((screen.getByRole('button', { name: 'Siguiente' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('Ajusta el precio o la cantidad para seguir.')).toBeTruthy();
-    const sim = simulador();
-    expect(within(sim).getByText('Las cuentas aparecen cuando la rifa cumpla la regla del', { exact: false })).toBeTruthy();
-    expect(within(sim).queryByText('$ 18.240.000')).toBeNull();
-    expect(within(sim).getByText('$ 36.000.000')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Siguiente' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ajustar' }));
+    expect(document.activeElement).toBe(precio);
+    const c = cuentas();
+    expect(within(c).getByText('Las cuentas aparecen cuando cumplas la regla del', { exact: false })).toBeTruthy();
+    expect(screen.queryByText('$ 18.240.000')).toBeNull();
+    expect(within(regla()).getByText('$ 36.000.000')).toBeTruthy();
   });
 
   it('cambia en vivo con la cantidad: 100 boletos a $ 80.000 → total emitido $ 8.000.000', async () => {
@@ -74,9 +87,9 @@ describe('R8 · cuentas del simulador en pantalla', () => {
     montar(<R8Numeros />);
     await screen.findByLabelText('Precio del boleto');
     fireEvent.click(screen.getByRole('radio', { name: '100' }));
-    expect(within(simulador()).getAllByText('$ 8.000.000').length).toBeGreaterThan(0);
+    expect(within(regla()).getByText('$ 8.000.000')).toBeTruthy();
     const ayudas = [...document.querySelectorAll('.cl-campo__ayuda')].map((e) => e.textContent);
-    expect(ayudas).toContain('Boletos del N.º 0000 al N.º 0099. Gana el que coincida con las dos últimas cifras del premio mayor.');
+    expect(ayudas).toContain('Del 0000 al 0099. Ganan las dos últimas cifras del premio mayor.');
   });
 });
 
@@ -93,21 +106,22 @@ describe('R8 · gastos de administración (Coljuegos 2025, A-21)', () => {
     };
   }
 
-  it('con el parámetro, el simulador suma la línea: 1 % de $ 11.200.000 de derechos = $ 112.000', async () => {
+  it('con el parámetro, las cuentas suman la línea: 1 % de $ 11.200.000 de derechos = $ 112.000', async () => {
     nav.ruta = '/crear/numeros';
     montar(<R8Numeros />, conGastos(true));
     const precio = await screen.findByLabelText('Precio del boleto');
     fireEvent.click(screen.getByRole('radio', { name: '1.000' }));
     fireEvent.change(precio, { target: { value: '80000' } });
-    const sim = simulador();
-    expect(within(sim).getByText('Gastos de administración')).toBeTruthy();
-    const fila = within(sim).getByText('Gastos de administración').closest('.w5-des') as HTMLElement;
+    const c = cuentas();
+    const fila = within(c).getByText('Gastos de administración').parentElement!;
     expect(within(fila).getByText('$ 112.000')).toBeTruthy();
-    expect(within(fila).getByText('Regla legal')).toBeTruthy();
     expect(fila.textContent).toContain('de los derechos');
     // El adelanto la incluye: $ 18.240.000 + $ 112.000.
-    expect(within(sim).getByText('$ 18.352.000')).toBeTruthy();
-    expect(within(sim).queryByText('Impuesto de timbre')).toBeNull();
+    expect(await screen.findByText('$ 18.352.000')).toBeTruthy();
+    expect(within(c).queryByText('Impuesto de timbre')).toBeNull();
+    fireEvent.click(within(c).getByRole('button', { name: 'Cómo se calcula' }));
+    const d = await screen.findByRole('dialog', { name: 'Cómo se calcula' });
+    expect(within(within(d).getByText('Gastos de administración').parentElement!).getByText('Regla legal')).toBeTruthy();
   });
 
   it('sin el parámetro, la pantalla queda igual: no hay línea de gastos', async () => {
@@ -116,10 +130,10 @@ describe('R8 · gastos de administración (Coljuegos 2025, A-21)', () => {
     const precio = await screen.findByLabelText('Precio del boleto');
     fireEvent.click(screen.getByRole('radio', { name: '1.000' }));
     fireEvent.change(precio, { target: { value: '80000' } });
-    const sim = simulador();
-    expect(within(sim).getByText('$ 18.240.000')).toBeTruthy();
-    expect(within(sim).queryByText('Gastos de administración')).toBeNull();
-    expect(within(sim).queryByText('$ 112.000')).toBeNull();
+    const c = cuentas();
+    expect(await screen.findByText('$ 18.240.000')).toBeTruthy();
+    expect(within(c).queryByText('Gastos de administración')).toBeNull();
+    expect(within(c).queryByText('$ 112.000')).toBeNull();
   });
 });
 
@@ -134,7 +148,7 @@ describe('R8 · tamaños del catálogo', () => {
     expect(screen.queryByText(NOTA_POR_VALIDAR, { exact: false })).toBeNull();
   });
 
-  it('en ensayo aparece 100.000 con la nota y el simulador calcula con él', async () => {
+  it('en ensayo aparece 100.000 con la nota y las cuentas se hacen con él', async () => {
     nav.ruta = '/crear/numeros';
     montar(<R8Numeros />, crearRepositorioEjemplo({ ensayo: true }));
     await screen.findByLabelText('Precio del boleto');
@@ -143,33 +157,42 @@ describe('R8 · tamaños del catálogo', () => {
     expect(grande.getAttribute('aria-describedby')).toBe('r8-nota-validar');
     fireEvent.click(grande);
     fireEvent.change(screen.getByLabelText('Precio del boleto'), { target: { value: '200' } });
-    expect(within(simulador()).getAllByText('$ 20.000.000').length).toBeGreaterThan(0);
+    expect(within(regla()).getByText('$ 20.000.000')).toBeTruthy();
   });
 });
 
 describe('R9 · calendario', () => {
+  const disponibles = () =>
+    screen
+      .getAllByRole('button')
+      .filter((b) => b.hasAttribute('data-fecha') && b.getAttribute('aria-disabled') === 'false')
+      .map((b) => b.getAttribute('data-fecha')!);
+
   it('con la Lotería de Medellín solo se pueden elegir viernes a más de 30 días del 10/11/2026', async () => {
     nav.ruta = '/crear/sorteo';
     montar(<R9Sorteo />);
+    // Abre en el mes de la fecha elegida; hacia atrás llega hasta el primer mes posible.
+    await screen.findByRole('group', { name: 'Enero 2027' });
+    expect(screen.getByRole('button', { name: '15/01/2027, elegida' })).toBeTruthy();
+    const enero = disponibles();
+    fireEvent.click(screen.getByRole('button', { name: 'Mes anterior' }));
     await screen.findByRole('group', { name: 'Diciembre 2026' });
-    const dias = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-fecha'));
-    const validas = dias.filter((b) => b.getAttribute('aria-disabled') === 'false').map((b) => b.getAttribute('data-fecha')!);
+    expect((screen.getByRole('button', { name: 'Mes anterior' }) as HTMLButtonElement).disabled).toBe(true);
+    const validas = [...disponibles(), ...enero];
     expect(validas).toEqual(['2026-12-11', '2026-12-18', '2026-12-25', '2027-01-01', '2027-01-08', '2027-01-15', '2027-01-22', '2027-01-29']);
     expect(validas.every((f) => diaSemana(f) === 5)).toBe(true);
     // Un jueves no se puede elegir: se explica por qué.
     fireEvent.click(screen.getByRole('button', { name: '17/12/2026, no disponible' }));
     expect(await screen.findByText('El 17/12/2026 no juega la Lotería de Medellín. Elige un viernes.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '15/01/2027, elegida' })).toBeTruthy();
   });
 
   it('los días mínimos se cuentan desde la solicitud de autorización (A-16)', async () => {
     nav.ruta = '/crear/sorteo';
     montar(<R9Sorteo />);
-    await screen.findByRole('group', { name: 'Diciembre 2026' });
-    const texto = `El sorteo debe quedar al menos ${REGLAS.diasMinimosSorteo} días después de radicar la solicitud de autorización.`;
+    await screen.findByRole('group', { name: 'Enero 2027' });
     const explica = document.getElementById('r9-explica')!;
-    expect(explica.textContent).toContain(texto);
-    expect(explica.textContent).toContain('Si la radicación se demora, la fecha puede tener que cambiar.');
+    expect(explica.textContent).toContain(`Al menos ${REGLAS.diasMinimosSorteo} días después de enviar la solicitud`);
+    expect(explica.textContent).toContain('Si la revisión se demora, la fecha puede tener que cambiar.');
     expect(document.body.textContent).not.toContain('días de hoy');
   });
 
@@ -177,11 +200,9 @@ describe('R9 · calendario', () => {
     nav.ruta = '/crear/sorteo';
     const base = crearRepositorioEjemplo();
     montar(<R9Sorteo />, { ...base, obtenerReglas: async () => ({ ...(await base.obtenerReglas()), diasRevisionEsperados: 7 }) });
-    await screen.findByRole('group', { name: 'Diciembre 2026' });
-    const validas = screen
-      .getAllByRole('button')
-      .filter((b) => b.hasAttribute('data-fecha') && b.getAttribute('aria-disabled') === 'false')
-      .map((b) => b.getAttribute('data-fecha'));
+    await screen.findByRole('group', { name: 'Enero 2027' });
+    fireEvent.click(screen.getByRole('button', { name: 'Mes anterior' }));
+    const validas = disponibles();
     // 10/11/2026 + 30 + 7: el viernes 11/12/2026 ya no se ofrece; el primero es el 18/12/2026.
     expect(validas[0]).toBe('2026-12-18');
     expect(document.getElementById('r9-explica')!.textContent).toContain('más 7 días de revisión');
@@ -192,8 +213,7 @@ describe('R9 · calendario', () => {
     const repo = crearRepositorioEjemplo();
     await repo.guardarBorrador({ ...borradorVacio(), boletos: 1000, precio: 80_000, premio: { valor: 32_000_000 }, loteria: 'medellin', fechaSorteo: '2027-02-05' });
     montar(<R9Sorteo />, repo);
-    expect(await screen.findByText('04/02/2027 · 23:00')).toBeTruthy();
-    expect(screen.getByText('Las ventas cierran el día hábil anterior al sorteo.')).toBeTruthy();
+    expect(await screen.findByText('Las ventas cierran el 04/02/2027 a las 23:00, el día hábil anterior.')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/horas antes|Tres horas/);
   });
 
@@ -201,9 +221,9 @@ describe('R9 · calendario', () => {
     nav.ruta = '/crear/sorteo';
     const repo = crearRepositorioEjemplo();
     montar(<R9Sorteo />, repo);
-    expect(await screen.findByText('14/01/2027 · 23:00')).toBeTruthy();
+    expect(await screen.findByText('Las ventas cierran el 14/01/2027 a las 23:00', { exact: false })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '22/01/2027, disponible' }));
-    expect(await screen.findByText('21/01/2027 · 23:00')).toBeTruthy();
+    expect(await screen.findByText('Las ventas cierran el 21/01/2027 a las 23:00', { exact: false })).toBeTruthy();
     expect((await repo.obtenerBorrador())?.cierreVentas).toBe('2027-01-21T23:00:00-05:00');
   });
 
@@ -226,25 +246,37 @@ describe('R9 · calendario', () => {
 
 describe('R13 · línea de tiempo desde rifa.linea', () => {
   it('con observaciones y autorizada, como en las mesas', async () => {
-    const rifa = await crearRepositorioEjemplo().obtenerRifa('RF-00142');
-    const obs = construirLinea(rifa.linea, corteDe(rifa.linea, rifa.estado, ''));
-    expect(obs.map((p) => `${p.tipo}:${p.titulo}:${p.fecha ?? ''}`)).toEqual([
-      'hecho:Enviada:2026-11-10',
-      'hecho:En revisión:2026-11-10',
-      'actual:Con observaciones:2026-11-12',
-      'pendiente:Radicada ante el operador:',
-      'pendiente:Autorizada:',
+    const rifa = await crearRepositorioEjemplo({ cincoGarantias: true }).obtenerRifa('RF-00142');
+    const resumen = (vista: Parameters<typeof construirLinea>[1]) => construirLinea(rifa, vista).map((p) => `${p.tipo}:${p.titulo}:${p.detalles[0] ?? ''}`);
+    expect(resumen('observaciones')).toEqual([
+      'hecho:Enviada:10/11/2026',
+      'hecho:En revisión:10/11/2026',
+      'observacion:Con observaciones:12/11/2026',
+      'pendiente:Aprobada por Clover:',
       'pendiente:En venta:',
     ]);
-    const aut = construirLinea(rifa.linea, corteDe(rifa.linea, rifa.estado, 'autorizada'));
-    expect(aut.map((p) => `${p.tipo}:${p.titulo}:${p.fecha ?? ''}:${p.nota ?? ''}`)).toEqual([
-      'hecho:Enviada:2026-11-10:',
-      'desvio:Con observaciones:2026-11-12:Pedimos la factura legible.',
-      'hecho:Corregida:2026-11-12:Subiste la factura de nuevo.',
-      'hecho:Radicada ante el operador:2026-11-14:',
-      'actual:Autorizada:2026-11-20:',
-      'pendiente:En venta::Desde que la publiques.',
+    const aut = construirLinea(rifa, 'autorizada');
+    expect(aut.map((p) => `${p.tipo}:${p.titulo}`)).toEqual([
+      'hecho:Enviada',
+      'hecho:Con observaciones',
+      'hecho:En revisión',
+      'hecho:Presentada ante el operador',
+      'hecho:Autorizada',
+      'actual:En venta',
     ]);
+    expect(aut[1]?.detalles).toEqual(['Resuelta el 12/11/2026', 'Pedimos la factura legible.']);
+    expect(aut[3]?.detalles).toEqual(['14/11/2026']);
+    expect(aut[4]).toMatchObject({ detalles: [`20/11/2026 · ${rifa.autorizacion}`], resolucion: true });
+    expect(aut[5]?.detalles).toEqual(['Cuando la publiques, hasta el 14/01/2027 a las 23:00']);
+  });
+
+  it('sin operador, la aprueba Clover: no hay pasos ante el operador', async () => {
+    const sin = await crearRepositorioEjemplo().obtenerRifa('RF-00142');
+    expect(sin.nivelGarantias).toBe('verificada');
+    const titulos = construirLinea(sin, 'autorizada').map((p) => p.titulo);
+    expect(titulos).toContain('Aprobada por Clover');
+    expect(titulos).not.toContain('Presentada ante el operador');
+    expect(titulos).not.toContain('Autorizada');
   });
 });
 
@@ -253,14 +285,15 @@ describe('R12 · pagar y enviar (pasarela simulada)', () => {
     nav.ruta = '/crear/resumen';
     const repo = crearRepositorioEjemplo();
     montar(<R12Resumen />, repo);
-    const pagar = await screen.findByRole('button', { name: 'Pagar y enviar a revisión' });
+    const pagar = await screen.findByRole('button', { name: 'Pagar y enviar' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver el detalle' }));
     expect(screen.getAllByText('$ 18.240.000').length).toBeGreaterThan(0);
     fireEvent.click(pagar);
-    const pasarela = await screen.findByRole('dialog', { name: 'Pasarela de pagos' });
-    expect(within(pasarela).getByText('Formulario seguro de la pasarela de pagos. Clover no ve estos datos.')).toBeTruthy();
+    const pasarela = await screen.findByRole('dialog', { name: /Paga \$\s18\.240\.000/ });
+    expect(within(pasarela).getByText('Clover no ve estos datos.', { exact: false })).toBeTruthy();
     expect(within(pasarela).queryAllByRole('textbox')).toHaveLength(0);
-    fireEvent.click(within(pasarela).getByRole('button', { name: 'Pagar' }));
-    expect(await screen.findByText('Tu rifa está en revisión')).toBeTruthy();
+    fireEvent.click(within(pasarela).getByRole('button', { name: 'Ir a mi banco' }));
+    expect(await screen.findByText('Tu rifa está en revisión', undefined, { timeout: 8000 })).toBeTruthy();
     const rifas = await repo.listarRifas();
     expect(rifas).toHaveLength(2);
     expect(rifas[1]?.estado).toBe('En revisión');
@@ -270,26 +303,40 @@ describe('R12 · pagar y enviar (pasarela simulada)', () => {
   it('sin cupo, el repositorio lo rechaza y se muestra el aviso', async () => {
     nav.ruta = '/crear/resumen';
     montar(<R12Resumen />, crearRepositorioEjemplo({ sinCupo: true }));
-    const pagar = await screen.findByRole('button', { name: 'Pagar y enviar a revisión' });
-    expect((pagar as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('Ya creaste 2 rifas en noviembre. Podrás crear otra desde el 01/12/2026.')).toBeTruthy();
-    expect(screen.getByText('Podrás enviarla desde el 01/12/2026.')).toBeTruthy();
+    expect(await screen.findByText('Puedes enviarla desde el 01/12/2026. Queda guardada, lista para ese día.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pagar y enviar' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Pagas ahora' })).toBeNull();
   });
 });
 
 describe('R13 · estado de la revisión', () => {
+  it('«Verificada por Clover»: aprobada sin pago previo, sin resolución y sin decir que está autorizada', async () => {
+    nav.ruta = '/rifas/RF-00142/revision';
+    nav.params = 'estado=autorizada';
+    render(
+      <ProveedorDatos repo={crearRepositorioEjemplo()}>
+        <R13Revision id="RF-00142" />
+      </ProveedorDatos>,
+    );
+    expect((await screen.findAllByRole('button', { name: 'Publicar rifa' })).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Clover aprobó tu rifa').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Res. 0000 de 2026', { exact: false })).toBeNull();
+    expect(screen.queryByText('Tu rifa está autorizada')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Pagaste/ })).toBeNull();
+    nav.params = '';
+  });
+
   it('mesa principal: con observaciones y «Corregir»; autorizada: «Publicar rifa» llama a publicarRifa', async () => {
     nav.ruta = '/rifas/RF-00142/revision';
-    nav.params = '';
-    const repo = crearRepositorioEjemplo();
+    nav.params = 'estado=observaciones';
+    const repo = crearRepositorioEjemplo({ cincoGarantias: true });
     const { unmount } = render(
       <ProveedorDatos repo={repo}>
         <R13Revision id="RF-00142" />
       </ProveedorDatos>,
     );
-    expect((await screen.findAllByText('Qué corregir')).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: 'Corregir' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('$ 18.240.000').length).toBeGreaterThan(0);
+    expect((await screen.findAllByRole('button', { name: /^Corregir/ })).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /Pagaste \$\s18\.240\.000/ }).length).toBeGreaterThan(0);
     unmount();
     nav.params = 'estado=autorizada';
     render(
@@ -298,13 +345,13 @@ describe('R13 · estado de la revisión', () => {
       </ProveedorDatos>,
     );
     const publicar = (await screen.findAllByRole('button', { name: 'Publicar rifa' }))[0]!;
-    expect(screen.getAllByText('Res. 0000 de 2026').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Res. 0000 de 2026', { exact: false }).length).toBeGreaterThan(0);
     fireEvent.click(publicar);
-    const dlg = await screen.findByRole('dialog', { name: '¿Publicar la rifa?' });
+    const dlg = await screen.findByRole('dialog', { name: '¿Publicar tu rifa?' });
     // A-01: el cierre lo da la rifa (día hábil anterior al sorteo), no «N horas antes».
     expect(within(dlg).getByText('14/01/2027 · 23:00')).toBeTruthy();
     fireEvent.click(within(dlg).getByRole('button', { name: 'Publicar ahora' }));
-    expect(await screen.findByText('Tu rifa está en venta.')).toBeTruthy();
+    expect(await screen.findByText('Tu rifa está al aire')).toBeTruthy();
     expect((await repo.obtenerRifa('RF-00142')).linea.at(-1)?.estado).toBe('En venta');
     nav.params = '';
   });

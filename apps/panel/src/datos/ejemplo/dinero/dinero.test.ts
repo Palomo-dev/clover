@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ClavePersona, Motivo, Resultado } from "../../tipos/comun";
+import type { ReporteFiscal } from "../../tipos/dinero";
+import { TIPO_CONTENIDO } from "../../archivos";
 import { crearRepositorioEjemplo } from "../index";
 import { CODIGO_ENSAYO, CONTRASENA_ENSAYO } from "../equipo";
 import { codigoGanadorDe, venceDeclaracion } from "./entregas";
 import { cargosDerechos } from "./util";
 
 type Repo = ReturnType<typeof crearRepositorioEjemplo>;
+
+/** Los primeros bytes de un archivo («%PDF», «PK»); vacío si llegó como texto. */
+const firma = (c: string | Uint8Array, n: number) => (typeof c === "string" ? "" : String.fromCharCode(...c.slice(0, n)));
 
 let repo: Repo;
 const tokens = new Map<ClavePersona, string>();
@@ -140,20 +145,25 @@ describe("fiscalización (fiscal.01)", () => {
     expect(valor(await repo.fiscalResultados(t, {})).filas.total).toBe(10);
     const ficha = valor(await repo.fichaFiscal(t, "RF-00144"));
     expect(ficha.legales.premioPorcentaje).toBe(43.96);
-    expect(ficha.liquidacion.neto).toBe(22_275_000);
+    expect(ficha.liquidacion?.neto).toBe(22_275_000);
     expect(valor(await repo.comprobanteFiscal(t, "RF-00139", "acta_resultado")).disponible).toBe(false);
     const acta = valor(await repo.comprobanteFiscal(t, "RF-00144", "acta_resultado"));
     expect(acta.descripcion).toBe("Lotería de Medellín · 27/11/2026 23:00 · Premio mayor 5381 · Boleto ganador N.º 0381");
     const antes = repo.ctx.bitacora.length;
     const archivo = valor(await repo.exportarFiscalizacion(t, { reporte: "rifas", formato: "csv", desde: "2026-10-01", hasta: "2026-12-04" }));
-    expect(archivo.nombre).toBe("fiscalizacion_rifas_2026-10-01_a_2026-12-04.csv");
+    expect(archivo.nombre).toBe("clover-reporte-rifas-2026-10-01-2026-12-04.csv");
     expect(archivo.registros).toBe(13);
-    expect(archivo.contenido).toContain("RF-00144");
+    const lineas = String(archivo.contenido).split("\r\n");
+    expect(lineas[0]).toBe("\ufeffcodigo,nombre,rifador,autorizacion,loteria,fecha_sorteo,emitidos,vendidos,total_emitido,estado_texto");
+    expect(lineas).toHaveLength(1 + 13 + 1);
+    expect(lineas.find((l) => l.startsWith("RF-00144,"))).toMatch(/,Lotería de Medellín,2026-11-27T23:00:00-05:00,1000,\d+,\d+,/);
     expect(repo.ctx.bitacora.length).toBe(antes + 1);
     expect(repo.ctx.bitacora.at(-1)).toMatchObject({ accion: "Exportó un reporte", actor: { tipo: "persona", clave: "fiscal.01" } });
     const pdf = valor(await repo.exportarFiscalizacion(t, { reporte: "ficha", formato: "pdf", desde: "2026-10-01", hasta: "2026-12-04", rifa: "RF-00144" }));
-    expect(pdf.contenido.startsWith("%PDF-1.4")).toBe(true);
-    expect([...pdf.contenido].every((c) => c.charCodeAt(0) < 128)).toBe(true);
+    expect(pdf).toMatchObject({ nombre: "clover-ficha-rf-00144-2026-12-04.pdf", tipoContenido: "application/pdf", registros: 1 });
+    expect(firma(pdf.contenido, 4)).toBe("%PDF");
+    const ficha2 = await repo.exportarFiscalizacion(t, { reporte: "ficha", formato: "xlsx", desde: "2026-10-01", hasta: "2026-12-04", rifa: "RF-00144" });
+    expect(ficha2).toMatchObject({ ok: false, mensaje: "La ficha completa se exporta en PDF." });
     const bit = valor(await repo.bitacoraTabla(t, { desde: "2026-12-01", hasta: "2026-12-04" }));
     expect(bit.filas.total).toBeGreaterThan(8);
   });
@@ -210,11 +220,23 @@ describe("bitácora", () => {
     const t = await sesion("crios");
     const copia = structuredClone(repo.ctx.bitacora);
     const a = valor(await repo.exportarBitacora(t, { formato: "csv", desde: "2026-12-01", hasta: "2026-12-04" }));
-    expect(a.nombre).toBe("bitacora_2026-12-01_a_2026-12-04.csv");
-    expect(a.contenido).toContain("Huella de integridad");
+    expect(a.nombre).toBe("clover-bitacora-2026-12-01-2026-12-04.csv");
+    const lineas = String(a.contenido).split("\r\n");
+    expect(lineas[0]).toBe("\ufeffcodigo,ocurrido_en,responsable,accion,rifa_codigo,detalle,huella");
+    expect(lineas).toHaveLength(a.registros + 2);
+    expect(lineas.slice(1, -1).every((l) => /^BT-\d{7},2026-12-0[1-4]T/.test(l))).toBe(true);
     expect(repo.ctx.bitacora.slice(0, copia.length)).toEqual(copia);
     expect(repo.ctx.bitacora.at(-1)?.accion).toBe("Exportó la bitácora");
     expect(error(await repo.exportarBitacora(t, { formato: "csv", desde: "2025-01-01", hasta: "2026-12-04" }))).toBe("estado_invalido");
+  });
+
+  it("en PDF y Excel entrega la muestra aprobada, en bytes", async () => {
+    const t = await sesion("crios");
+    const rango = { desde: "2026-12-01", hasta: "2026-12-04" };
+    const pdf = valor(await repo.exportarBitacora(t, { formato: "pdf", ...rango }));
+    expect([pdf.nombre, pdf.tipoContenido, firma(pdf.contenido, 4)]).toEqual(["clover-bitacora-2026-12-01-2026-12-04.pdf", TIPO_CONTENIDO.pdf, "%PDF"]);
+    const xlsx = valor(await repo.exportarBitacora(t, { formato: "xlsx", ...rango }));
+    expect([xlsx.nombre, xlsx.tipoContenido, firma(xlsx.contenido, 2)]).toEqual(["clover-bitacora-2026-12-01-2026-12-04.xlsx", TIPO_CONTENIDO.xlsx, "PK"]);
   });
 
   it("Operaciones lee pero no exporta", async () => {
@@ -301,8 +323,10 @@ describe("camino feliz · A7 Finanzas", () => {
     expect(c.informe.periodo).toBe("2026-11");
     expect(c.informe.totales).toEqual({ rifas: 8, vendido: 58_440_000, comision: 4_675_200, pasarela: 1_694_760, neto: 52_070_040 });
     expect(c.informe.filas.map((f) => f.rifa.id)).toEqual(["RF-00149", "RF-00150", "RF-00152", "RF-00145", "RF-00147", "RF-00144", "RF-00153", "RF-00143"]);
-    expect(valor(await repo.descargarCortePasarela(t)).nombre).toBe("corte_pasarela_2026-12-04.csv");
-    expect(valor(await repo.exportarPartidas(t, "RF-00151")).registros).toBe(3);
+    expect(valor(await repo.descargarCortePasarela(t)).nombre).toBe("clover-corte-pasarela-2026-12-04.csv");
+    const partidas = valor(await repo.exportarPartidas(t, "RF-00151"));
+    expect(partidas).toMatchObject({ nombre: "clover-partidas-rf-00151-2026-12-04.csv", registros: 3 });
+    expect(String(partidas.contenido).split("\r\n")[0]).toBe("\ufeffcodigo,usuario,detalle,valor,estado,nota");
   });
 });
 
@@ -391,7 +415,7 @@ describe("camino feliz · A11 Configuración", () => {
     expect(cfg.tamanos.map((t) => [t.boletos, t.estado])).toEqual([[100, "habilitado"], [1000, "habilitado"], [10000, "habilitado"], [100000, "por_validar"]]);
     expect(error(await repo.aprobarCambioConfiguracion(dc, "CF-0007", { leido: false as unknown as true }))).toBe("estado_invalido");
     const r = await repo.aprobarCambioConfiguracion(dc, "CF-0007", { leido: true });
-    expect(r.ok && r.mensaje).toBe("Cambio aprobado. El costo de pasarela será 3,1 % desde 01/01/2027. Queda en la bitácora.");
+    expect(r.ok && r.mensaje).toBe("Cambio aprobado. Costo de la pasarela: 3,1 % desde el 01/01/2027. Queda en la bitácora.");
     const pasarela = valor(await repo.configuracion(dc)).ajustes.find((a) => a.clave === "pasarela");
     expect(pasarela).toMatchObject({ valor: 2.9, programado: { valor: 3.1, desde: "2027-01-01" } });
   });
@@ -412,7 +436,12 @@ describe("camino feliz · A11 Configuración", () => {
     const c = valor(await repo.proponerCambioConfiguracion(crios, { objeto: { tipo: "ajuste", clave: "comision" }, nuevo: 8.5, vigenteDesde: "2027-02-01", motivo: motivo("comite_producto") }));
     expect(c.efecto).toEqual({ vendido: 25_000_000, netoActual: 22_275_000, netoNuevo: 22_150_000 });
     expect(error(await repo.proponerCambioConfiguracion(crios, { objeto: { tipo: "loteria", loteria: "boyaca", campo: "habilitada" }, nuevo: false, vigenteDesde: "2027-01-01", motivo: motivo("otro") }))).toBe("sin_permiso");
-    expect(error(await repo.proponerCambioConfiguracion(await sesion("dcardenas"), { objeto: { tipo: "ajuste", clave: "premio_minimo" }, nuevo: 35, vigenteDesde: "2027-01-01", motivo: motivo("comite_producto") }))).toBe("estado_invalido");
+    // Un solo premio mínimo para todas las rifas.
+    const pisos = valor(await repo.configuracion(crios)).ajustes.filter((a) => a.clave.startsWith("premio_minimo"));
+    expect(pisos.map((a) => [a.clave, a.valor])).toEqual([["premio_minimo", 30]]);
+    const minimo = { objeto: { tipo: "ajuste", clave: "premio_minimo" }, vigenteDesde: "2027-01-01", motivo: motivo("comite_producto") } as const;
+    expect(error(await repo.proponerCambioConfiguracion(crios, { ...minimo, nuevo: 101 }))).toBe("estado_invalido");
+    expect(valor(await repo.proponerCambioConfiguracion(crios, { ...minimo, nuevo: 25 })).estado).toBe("pendiente");
     expect(valor(await repo.rechazarCambioConfiguracion(await sesion("dcardenas"), c.id, motivo("comite_producto"))).estado).toBe("rechazado");
   });
 
@@ -574,6 +603,28 @@ describe("Coljuegos · A-05, A-07, A-10 y A-25", () => {
     expect(b.filas.elementos.every((f) => f.evento?.codigo === "compra" && f.evento.usuario === "US-104871")).toBe(true);
     const reservas = valor(await repo.bitacoraTabla(t, { codigoUsuario: "US-100552", eventos: ["reserva"] }));
     expect(reservas.filas.elementos.map((f) => f.accion)).toContain("Reservó un boleto");
+  });
+});
+
+describe("A12 · archivos de fiscalización", () => {
+  const reportes: ReporteFiscal[] = ["rifas", "ventas", "resultados", "derechos", "bitacora", "sorteos", "sellos", "transmisiones"];
+  it.each(reportes)("%s sale en PDF, Excel y CSV limpio", async (reporte) => {
+    const t = await sesion("fiscal.01");
+    const e = { reporte, desde: "2026-10-01", hasta: "2026-12-04" };
+    expect(firma(valor(await repo.exportarFiscalizacion(t, { ...e, formato: "pdf" })).contenido, 4)).toBe("%PDF");
+    expect(firma(valor(await repo.exportarFiscalizacion(t, { ...e, formato: "xlsx" })).contenido, 2)).toBe("PK");
+    const csv = valor(await repo.exportarFiscalizacion(t, { ...e, formato: "csv" }));
+    expect(String(csv.contenido).split("\r\n")[0]).toMatch(/^\ufeff[a-z0-9_]+(,[a-z0-9_]+)+$/);
+    expect(csv.registros).toBeGreaterThan(0);
+  });
+
+  it("descarga los comprobantes que dibuja Clover y no inventa los de terceros ni los que no existen", async () => {
+    const t = await sesion("fiscal.01");
+    const acta = valor(await repo.descargarComprobante(t, "RF-00144", "acta_resultado"));
+    expect([acta.nombre, firma(acta.contenido, 4)]).toEqual(["clover-acta-resultado-rf-00144.pdf", "%PDF"]);
+    expect(repo.ctx.bitacora.at(-1)?.accion).toBe("Consultó un comprobante");
+    expect(error(await repo.descargarComprobante(t, "RF-00144", "factura"))).toBe("no_encontrado");
+    expect(error(await repo.descargarComprobante(t, "RF-00139", "acta_resultado"))).toBe("no_encontrado");
   });
 });
 

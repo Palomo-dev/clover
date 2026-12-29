@@ -1,0 +1,68 @@
+{
+ "rifa": {
+  "codigo": "RF-00142",
+  "nombre": "Moto Yamaha MT-03 2027",
+  "estado": "en_venta",
+  "nivel_garantias": "cinco_garantias",
+  "sorteo": "15/01/2027"
+ },
+ "disponible": true,
+ "aviso_disponible": null,
+ "activa": true,
+ "modo": "al_instante",
+ "espera_minutos": 10,
+ "temas": [
+  {
+   "codigo": "fecha",
+   "nombre": "Fecha y lotería del sorteo",
+   "activo": true,
+   "pausado": false,
+   "ejemplo": "El sorteo es el 15/01/2027 a las 23:00, con la Lotería de Medellín."
+  },
+  {
+   "codigo": "precio",
+   "nombre": "Precio y boletos disponibles",
+   "activo": true,
+   "pausado": false,
+   "ejemplo": "Cada boleto cuesta $ 80.000. Quedan 360 de 1.000."
+  },
+  {
+   "codigo": "ganador",
+   "nombre": "Cómo se elige al ganador",
+   "activo": true,
+   "pausado": false,
+   "ejemplo": "El ganador es el boleto que coincide con las 3 últimas cifras del número del premio mayor de la Lotería de Medellín del 15/01/2027."
+  },
+  {
+   "codigo": "autorizacion",
+   "nombre": "Autorización y póliza",
+   "activo": true,
+   "pausado": false,
+   "ejemplo": "La rifa está autorizada con la Res. 0000 de 2026 y tiene póliza N.º 000000 por $ 32.000.000."
+  },
+  {
+   "codigo": "entrega",
+   "nombre": "Entrega del premio",
+   "activo": false,
+   "pausado": false,
+   "ejemplo": "El premio se entrega en Cali. Coordinamos la fecha con quien gane."
+  }
+ ],
+ "nunca_contesta": [
+  "Pagos por fuera de Clover",
+  "Promesas de ganar o «trucos» para ganar",
+  "Datos personales tuyos o de otros compradores",
+  "Quejas, reclamos y devoluciones"
+ ],
+ "nunca_pie": "Si le preguntan algo de esto o algo que no sabe, no contesta: le dice al comprador «Le pasé tu pregunta a Motos del Valle S.A.S. Te responderá por este chat.» y te avisa.",
+ "etiqueta": "Respuesta automática · Inteligencia artificial",
+ "registro": {
+  "ultimos_7_dias": {
+   "respondidas": 1,
+   "pasadas": 1
+  },
+  "texto": "Últimos 7 días: 1 respondidas · 1 pasadas a ti"
+ },
+ "pausa_por_limite": false,
+ "activada_en": "2026-12-25T05:18:09.322706-05:00"
+}

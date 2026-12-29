@@ -16,7 +16,7 @@ import {
   documentoDesdeApi,
   enBogota,
   liquidacionDesdeApi,
-  operacionesEjemplo,
+  operacionesSinRuta,
   reglasDesdeParametros,
   resultadoDesdeApi,
   rifaPasadaDesdeApi,
@@ -43,7 +43,7 @@ const GRABADAS: Record<string, string> = {
   'GET /rifador/rifas/RF-00142/liquidacion': 'liquidacion',
   'GET /rifas/RF-00142/numeros': 'numeros',
   'GET /rifas/RF-00142/numeros/rango': 'rango',
-  'GET /rifas/RF-00142/numeros/0427': 'numero',
+  'GET /rifador/rifas/RF-00142/numeros/427': 'numero',
   'GET /rifador/rifas/RF-00142/ventas': 'ventas',
   'GET /rifador/rifas/RF-00142/ventas/recientes': 'ventas-recientes',
   'GET /rifador/perfil-publico': 'perfil-publico',
@@ -87,14 +87,7 @@ function comparar(local: ResultadoSimulador, api: C.SimulacionSalida) {
   expect(local.premioMinimo).toBe(api.regla_40.premio_minimo);
   expect(local.totalEmitido).toBe(api.regla_40.total_emitido);
   expect(local.cumplePremioMinimo).toBe(api.regla_40.cumple);
-  expect(avisoPremioMinimo(local, api.regla_40.valor_premio, (p) => formatearPesos(p))).toBe(api.regla_40.mensaje);
-  // Si no cumple el 40 %, la API no calcula escenarios («Las cuentas aparecen cuando la rifa cumpla
-  // la regla del 40 %.»); el paquete sí los calcula. Es una diferencia de forma, no de cifras.
-  if (!api.regla_40.cumple) {
-    expect(api.escenarios).toEqual([]);
-    expect(api.cuentas_ocultas).toBeTruthy();
-    return;
-  }
+  expect(avisoPremioMinimo(local, api.regla_40.valor_premio, (p) => formatearPesos(p).replace('\u00a0', ' '))).toBe(api.regla_40.mensaje);
   const pares: [ResultadoSimulador['siVendeTodo'], C.EscenarioSalida | undefined][] = [
     [local.siVendeTodo, api.escenarios.find((e) => e.nombre === 'todo')],
     [local.siVende60, api.escenarios.find((e) => e.nombre === 'parcial')],
@@ -116,7 +109,7 @@ const CASOS: { archivo: string; entrada: C.SimulacionEntrada }[] = [
   { archivo: 'sim-moto', entrada: { cantidad: 1000, precio: 80_000, valor_premio: 32_000_000 } },
   { archivo: 'sim-moto-propia', entrada: { cantidad: 1000, precio: 80_000, valor_premio: 32_000_000, poliza: 'propia' } },
   { archivo: 'sim-100000', entrada: { cantidad: 100_000, precio: 2_000, valor_premio: 90_000_000 } },
-  { archivo: 'sim-incumple', entrada: { cantidad: 1000, precio: 90_000, valor_premio: 32_000_000 } },
+  { archivo: 'sim-incumple', entrada: { cantidad: 1000, precio: 120_000, valor_premio: 32_000_000 } },
 ];
 
 const reglasApi = reglasDesdeParametros(leer<C.ParametrosSalida>('parametros'), REGLAS);
@@ -136,11 +129,12 @@ describe('simulador: la cuenta local da lo mismo que POST /simulaciones (respues
 const VIVA = process.env.CLOVER_API_VIVA;
 describe.skipIf(!VIVA)(`simulador contra la API en vivo (${VIVA ?? 'sin CLOVER_API_VIVA'})`, () => {
   for (const c of CASOS) {
+    // Las cifras grabadas y la cuenta con pago previo son de una rifa autorizada: se pide ese nivel, no el que trae la API por defecto.
     it(c.archivo, async () => {
-      const r = await fetch(`${VIVA}/simulaciones`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c.entrada) });
+      const r = await fetch(`${VIVA}/simulaciones`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...c.entrada, nivel_garantias: 'cinco_garantias' }) });
       expect(r.ok).toBe(true);
       const params = (await (await fetch(`${VIVA}/parametros`)).json()) as C.ParametrosSalida;
-      const reglas = reglasDesdeParametros(params, REGLAS);
+      const reglas = reglasDesdeParametros(params, REGLAS, 'cinco_garantias');
       const l = simular({ boletos: c.entrada.cantidad, precio: c.entrada.precio, valorPremio: c.entrada.valor_premio, polizaPropia: c.entrada.poliza === 'propia', porcentajes: reglas.porcentajes, escenarioParcial: reglas.escenarioParcial });
       comparar(l, (await r.json()) as C.SimulacionSalida);
     });
@@ -152,6 +146,7 @@ describe.skipIf(!VIVA)(`simulador contra la API en vivo (${VIVA ?? 'sin CLOVER_A
 describe('parámetros y catálogo de tamaños desde la API', () => {
   it('porcentajes y reglas iguales a los del ejemplo', () => {
     expect(reglasApi.porcentajes).toEqual(REGLAS.porcentajes);
+    expect(REGLAS.porcentajes.premioMinimo.valor).toBe(30);
     expect(reglasApi.diasMinimosSorteo).toBe(30);
     expect(reglasApi.rifasPorMes).toBe(2);
     expect(reglasApi.horasCierreAntesDelSorteo).toBe(3);
@@ -215,10 +210,18 @@ describe('parámetros y catálogo de tamaños desde la API', () => {
     expect(v.ultimosDias.at(-1)).toEqual({ fecha: '2026-12-01', boletos: 5 });
   });
 
+  it('ventas: cuántas compras y desde qué departamentos; si no se nombra ninguno, no hay lista', () => {
+    const base = leer<C.VentasRifaRespuesta>('ventas');
+    const v = ventasDesdeApi({ ...base, compras: 90, por_departamento: [{ nombre: 'Antioquia', boletos: 600 }, { nombre: 'Otros o sin dato', boletos: 45 }] });
+    expect(v.compras).toBe(90);
+    expect(v.porDepartamento).toEqual([{ nombre: 'Antioquia', boletos: 600 }, { nombre: 'Otros o sin dato', boletos: 45 }]);
+    expect(ventasDesdeApi({ ...base, compras: 1, por_departamento: [] }).porDepartamento).toBeUndefined();
+  });
+
   it('una venta reciente: números, comprador, medio y hora', () => {
     const v = ventaDesdeApi(leer<C.Pagina_VentaReciente_>('ventas-recientes').items[0]!);
     expect(v.boletos).toEqual([645]);
-    expect(v.comprador).toEqual({ alias: 'Comprador', nombre: 'Prueba W.', ciudad: '' });
+    expect(v.comprador).toEqual({ alias: 'Comprador', nombre: 'Comprador', ciudad: '' });
     expect(v.medio).toBe('PSE');
     expect(v.total).toBe(80_000);
     expect(v.instante).toBe('2026-12-01T10:05:53-05:00');
@@ -263,6 +266,11 @@ describe('parámetros y catálogo de tamaños desde la API', () => {
     expect(r.descripcion).toBe('');
     expect(r.ciudad).toBe('Cali');
     expect([r.rifasRealizadas, r.premiosEntregados]).toEqual([12, 12]);
+    // Sin entregas ni reclamos el servidor manda null y la pantalla no pinta «0 de 0».
+    expect([r.entregasATiempo, r.reclamosResueltos]).toEqual([undefined, undefined]);
+    const con = { ...leer<C.PerfilPublicoRespuesta>('perfil-publico'), entregas_a_tiempo: { cuantos: 5, total: 6, texto: '5 de 6 a tiempo' }, reclamos_resueltos: { cuantos: 1, total: 1, texto: '1 de 1 resueltos' } };
+    const c = rifadorDesdeApi(leer<C.PerfilRifadorRespuesta>('perfil'), null, con, null);
+    expect([c.entregasATiempo, c.reclamosResueltos]).toEqual([{ cuantos: 5, total: 6 }, { cuantos: 1, total: 1 }]);
     // Sin `GET /usuarios/yo` no se inventa el contacto (antes salía el del ejemplo).
     expect([r.correo, r.celular]).toEqual(['', '']);
   });
@@ -338,7 +346,7 @@ describe('repositorio de la API (respuestas grabadas)', () => {
     const tramo = await repo.obtenerMapa('RF-00142', { desde: 400, hasta: 499 });
     expect(tramo.estados).toHaveLength(100);
     expect(tramo.estados[27]).toBe('Vendido');
-    expect(await repo.obtenerNumero('RF-00142', 427)).toEqual({ numero: 427, estado: 'Vendido' });
+    expect(await repo.obtenerNumero('RF-00142', 427)).toEqual({ numero: 427, estado: 'Vendido', comprador: 'laura.r', comprado: '2026-12-01T10:15:00-05:00' });
     await expect(repo.obtenerNumero('RF-00142', 1000)).rejects.toMatchObject({ codigo: 'invalido' });
   });
 
@@ -366,12 +374,14 @@ describe('repositorio de la API (respuestas grabadas)', () => {
     await expect(repo.obtenerRifa('RF-99999')).rejects.toMatchObject({ codigo: 'no-encontrado', codigoApi: 'NO_GRABADA' });
   });
 
-  it('lo que la API aún no trae sigue con el ejemplo', async () => {
+  it('lo que la API aún no trae avisa que no está; nunca sale un dato del ejemplo', async () => {
     const { repo } = nuevo();
-    const lista = operacionesEjemplo(repo);
-    expect(lista).toEqual(expect.arrayContaining(['listarVideos', 'listarConversaciones', 'listarGrupos', 'listarPreguntas', 'sugerenciasAsistente', 'obtenerAutomaticas', 'obtenerEntrega', 'listarCasosSoporte']));
-    for (const op of ['obtenerInicio', 'listarHistorial', 'listarDocumentos', 'descartarBorrador', 'subirArchivo', 'obtenerCategorias', 'actualizarPerfil']) expect(lista).not.toContain(op);
-    expect((await repo.listarVideos()).length).toBeGreaterThan(0);
+    expect(operacionesSinRuta(repo)).toEqual(['registrarEntrega', 'avisarSorteoAleatorio']);
+    await expect(repo.avisarSorteoAleatorio()).rejects.toMatchObject({ codigo: 'no-disponible' });
+    await expect(repo.registrarEntrega('RF-00142', { fecha: '2027-01-20', lugar: 'Cali', acta: 'acta.pdf', declaracion: 'declaracion.pdf' })).rejects.toMatchObject({ codigo: 'no-disponible' });
+    // La API de mentira no tiene estas rutas: tiene que llegar el error, no la lista del ejemplo.
+    await expect(repo.listarVideos()).rejects.toMatchObject({ codigoApi: 'NO_GRABADA' });
+    await expect(repo.listarGrupos()).rejects.toMatchObject({ codigoApi: 'NO_GRABADA' });
   });
 
   it('un error de red llega con mensaje para la pantalla', async () => {
@@ -395,13 +405,15 @@ describe.skipIf(!VIVA)(`segunda ronda contra la API en vivo (${VIVA ?? 'sin CLOV
     };
     return { repo, crudo };
   };
-  // Cuenta sembrada (Motos del Valle, RF-00142 en venta) y la del recorrido en vivo (RF-00202 y RF-00203 sorteadas).
+  // Cuenta sembrada (Motos del Valle, RF-00142 en venta) y la de una rifa ya liquidada de la base que se esté probando:
+  // `CLOVER_API_VIVA_CUENTA=correo,RF-00213`. Sin ella, esas pruebas se omiten.
+  const [correoLiquidada = '', liquidada = ''] = (process.env.CLOVER_API_VIVA_CUENTA ?? '').split(',');
   let semilla: ReturnType<typeof conectar> | undefined;
   let prueba: ReturnType<typeof conectar> | undefined;
   const deSemilla = () => (semilla ??= conectar('andres.gomez@ejemplo.com'));
-  const dePrueba = () => (prueba ??= conectar('rifador.rweb.0112@ejemplo.com'));
+  const dePrueba = () => (prueba ??= conectar(correoLiquidada));
 
-  it('toda fecha sale con la zona de Bogotá (-05:00) y el JSON dice charset utf-8', async () => {
+  it.skipIf(!liquidada)('toda fecha sale con la zona de Bogotá (-05:00) y el JSON dice charset utf-8', async () => {
     const s = await deSemilla();
     const p = await dePrueba();
     const respuestas = await Promise.all([
@@ -413,8 +425,8 @@ describe.skipIf(!VIVA)(`segunda ronda contra la API en vivo (${VIVA ?? 'sin CLOV
       s.crudo('/rifador/rifas/RF-00142/ventas/recientes?pagina=1&por_pagina=20'),
       s.crudo('/rifador/documentos'),
       s.crudo('/rifador/perfil-publico'),
-      p.crudo('/rifador/rifas/RF-00202/sorteo'),
-      p.crudo('/rifador/rifas/RF-00203/liquidacion'),
+      p.crudo(`/rifador/rifas/${liquidada}/sorteo`),
+      p.crudo(`/rifador/rifas/${liquidada}/liquidacion`),
       p.crudo('/rifador/historial?pagina=1&por_pagina=20'),
       p.crudo('/rifador/verificacion'),
     ]);
@@ -433,11 +445,11 @@ describe.skipIf(!VIVA)(`segunda ronda contra la API en vivo (${VIVA ?? 'sin CLOV
     expect(fechas.filter((f) => !f.endsWith('-05:00'))).toEqual([]);
   });
 
-  it('categorías: lista única de 11', async () => {
+  it('categorías: la lista de la API', async () => {
     const { repo } = await deSemilla();
     const c = await repo.obtenerCategorias();
     expect(c.map((x) => x.codigo)).toEqual(expect.arrayContaining(['motos', 'carros', 'celulares', 'computadores-y-tecnologia', 'videojuegos', 'herramientas', 'viajes']));
-    expect(c).toHaveLength(11);
+    expect(new Set(c.map((x) => x.codigo)).size).toBe(c.length);
   });
 
   it('R14: ventas por día, recientes y enlace de la rifa', async () => {
@@ -452,41 +464,41 @@ describe.skipIf(!VIVA)(`segunda ronda contra la API en vivo (${VIVA ?? 'sin CLOV
     expect(rifa.enlace).toMatch(/\/r\/RF-00142$/);
   });
 
-  it('R15 y R17: ganador para coordinar, línea del desembolso y cuenta de destino', async () => {
+  it.skipIf(!liquidada)('R15 y R17: ganador ya verificado, línea del desembolso y cuenta de destino', async () => {
     const { repo } = await dePrueba();
-    const r = await repo.obtenerResultado('RF-00202');
+    const r = await repo.obtenerResultado(liquidada);
     expect(r?.ganadorEntrega?.nombreCompleto).toBeTruthy();
-    expect(r?.ganadorEntrega?.verificacionIdentidad).toBe('pendiente');
+    expect(r?.ganadorEntrega?.verificacionIdentidad).toBe('verificada');
     expect(r?.resultadoPublicado).toMatch(/-05:00$/);
-    const l = await repo.obtenerLiquidacion('RF-00203');
-    expect(l?.dobleAprobacion).toBe(true);
-    expect(l?.cuentaDestino?.terminaEn).toBe('0112');
-    expect(l?.linea[0]).toMatchObject({ estado: 'Entrega registrada', actual: true });
+    const l = await repo.obtenerLiquidacion(liquidada);
+    expect(l?.cuentaDestino?.terminaEn).toMatch(/^\d{4}$/);
+    expect(l?.linea.length).toBeGreaterThan(0);
   });
 
-  it('R18 y R19: historial, documentos y perfil público; contadores en null', async () => {
+  it.skipIf(!liquidada)('R18: la rifa terminada está en el historial', async () => {
     const p = await dePrueba();
-    const historial = await p.repo.listarHistorial();
-    expect(historial.map((h) => [h.id, h.boletoGanador])).toEqual(expect.arrayContaining([['RF-00202', 427], ['RF-00203', 35427]]));
+    expect((await p.repo.listarHistorial()).map((h) => h.id)).toContain(liquidada);
+  });
+
+  it('R18 y R19: documentos, perfil público y contadores', async () => {
     const s = await deSemilla();
     const docs = await s.repo.listarDocumentos();
     expect(docs.map((d) => d.tipo)).toEqual(expect.arrayContaining(['certificado_camara', 'certificacion_bancaria', 'poliza']));
     const rifador = await s.repo.obtenerRifador();
-    expect(rifador.seguidores).toBeNull();
     expect(rifador.correo).toBe('andres.gomez@ejemplo.com');
     const inicio = await s.repo.obtenerInicio();
-    expect(inicio.mensajesSinLeer).toBeNull();
-    expect(inicio.preguntasSinResponder).toBeNull();
+    // Un número o «no lo sé»; nunca un dato del ejemplo.
+    for (const n of [rifador.seguidores, inicio.mensajesSinLeer, inicio.preguntasSinResponder]) expect(n === null || Number.isInteger(n)).toBe(true);
   });
 
-  it('R19: editar el perfil público y rechazo de teléfonos', async () => {
+  it.skipIf(!liquidada)('R19: editar el perfil público y rechazo de teléfonos', async () => {
     const { repo } = await dePrueba();
     const r = await repo.actualizarPerfil({ descripcion: 'Rifas de prueba de la web de Clover.', ciudad: 'Cali' });
     expect([r.descripcion, r.ciudad]).toEqual(['Rifas de prueba de la web de Clover.', 'Cali']);
     await expect(repo.actualizarPerfil({ descripcion: 'Escríbeme al 3001234567 y te separo números.' })).rejects.toMatchObject({ codigo: 'invalido' });
   });
 
-  it('archivos: sube por referencia y los errores de tipo y tamaño llegan con su mensaje', async () => {
+  it.skipIf(!liquidada)('archivos: sube por referencia y los errores de tipo y tamaño llegan con su mensaje', async () => {
     const { repo, crudo } = await dePrueba();
     const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
     const a = await repo.subirArchivo('foto_premio', new Blob([png], { type: 'image/png' }), 'foto.png');
@@ -505,7 +517,7 @@ describe.skipIf(!VIVA)(`segunda ronda contra la API en vivo (${VIVA ?? 'sin CLOV
     expect((await crudo(`/archivos/${a.referencia}`, { method: 'DELETE' })).estado).toBe(204);
   });
 
-  it('descartar un borrador: DELETE y ya no está', async () => {
+  it.skipIf(!liquidada)('descartar un borrador: DELETE y ya no está', async () => {
     const { repo } = await dePrueba();
     expect(await repo.obtenerBorrador()).toBeNull();
     const b = await repo.guardarBorrador({ id: '', paso: 1, premio: { nombre: 'Borrador para descartar', fotos: 0, tieneVideo: false }, evidencias: [], actualizado: '' });

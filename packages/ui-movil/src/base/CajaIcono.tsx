@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
 import { color, esquina } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
@@ -6,31 +7,33 @@ import { useTema } from "./tema";
 
 export interface CajaIconoProps {
   icono: NombreIcono;
-  /** `m` = 40 px (esquina 8); `l` = 64 px (esquina 16). */
+  /** `m` = 44 (esquina 14); `l` = 72 (esquina 24). */
   tamano?: "m" | "l";
-  /** `gris` (superficie 2), `tinta` (acción) o `verde` (Verde Trébol con ícono en tinta, nunca blanco). */
+  /** `verde` (Menta con ícono en Pino, por defecto), `gris` (hundida, lo pendiente) o `tinta` (acción). */
   tono?: "gris" | "tinta" | "verde";
   tamanoIcono?: TamanoIcono;
+  /** Dibujo propio en vez del ícono (la insignia de verificado). */
+  children?: ReactNode;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
 /** Contenedor de ícono con esquina ganadora (equivale a cl-icono-caja). Decorativo. */
-export function CajaIcono({ icono, tamano = "m", tono = "gris", tamanoIcono, style, testID }: CajaIconoProps) {
+export function CajaIcono({ icono, tamano = "m", tono = "verde", tamanoIcono, children, style, testID }: CajaIconoProps) {
   const tema = useTema();
-  const lado = tamano === "l" ? 64 : 40;
-  const fondo = tono === "tinta" ? tema.accion : tono === "verde" ? color.verdeTrebol : tema.superficie2;
-  const tinta = tono === "tinta" ? tema.sobreAccion : tono === "verde" ? color.sobreVerde : tema.texto;
+  const lado = tamano === "l" ? 72 : 44;
+  const fondo = tono === "tinta" ? tema.accion : tono === "verde" ? color.energia : tema.superficieHundida;
+  const tinta = tono === "tinta" ? tema.sobreAccion : tono === "verde" ? color.sobreEnergia : tema.textoTerciario;
   return (
     <View
       testID={testID}
       style={[
         { width: lado, height: lado, alignItems: "center", justifyContent: "center", backgroundColor: fondo },
-        tamano === "l" ? esquina.m : esquina.s,
+        tamano === "l" ? esquina.tarjeta : esquina.celda,
         style,
       ]}
     >
-      <Icono nombre={icono} tamano={tamanoIcono ?? (tamano === "l" ? 32 : 24)} color={tinta} />
+      {children ?? <Icono nombre={icono} tamano={tamanoIcono ?? (tamano === "l" ? 32 : 24)} color={tinta} />}
     </View>
   );
 }

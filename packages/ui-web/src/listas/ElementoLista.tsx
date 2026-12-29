@@ -1,18 +1,19 @@
 import type { ElementType, HTMLAttributes, ReactNode } from "react";
 import type { NombreIcono } from "@clover/tokens/iconos";
+import { TextoApp } from "../idiomas/Idioma";
 import { cx } from "../utilidades/cx";
 import { Icono } from "../base/Icono";
 import { InsigniaVerificado } from "../base/InsigniaVerificado";
 
 export interface ElementoListaProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   titulo: string;
-  /** Segunda línea en gris: «Laura Restrepo · laura.r». */
+  /** Segunda línea, en terciario: «Laura Restrepo · laura.r». */
   detalle?: string;
-  /** Dato en mono a la derecha: «$ 160.000». */
+  /** Dato a la derecha, en la familia de marca: «$ 160.000». */
   dato?: string;
   /** Insignia de rifador verificado junto al título (lista de mensajes, rifadores). */
   verificado?: boolean;
-  /** Ícono de 24 a la izquierda. */
+  /** Ícono a la izquierda, en su caja de 44. */
   icono?: NombreIcono;
   /** Lo de la derecha. Por defecto, en filas que navegan, la flecha «adelante». */
   final?: ReactNode;
@@ -39,14 +40,18 @@ export function ElementoLista({
   const navega = href !== undefined || alPresionar !== undefined;
   const contenido = (
     <>
-      {icono && <Icono nombre={icono} />}
+      {icono && (
+        <span className="cl-icono-caja">
+          <Icono nombre={icono} />
+        </span>
+      )}
       <span className="cl-lista__texto">
-        {titulo}
+        <TextoApp>{titulo}</TextoApp>
         {verificado && <InsigniaVerificado tamano={16} />}
         {detalle && (
           <>
             {" "}
-            <small>{detalle}</small>
+            <small><TextoApp>{detalle}</TextoApp></small>
           </>
         )}
       </span>
@@ -54,7 +59,7 @@ export function ElementoLista({
       {final ?? (navega && <Icono nombre="adelante" tamano={20} />)}
     </>
   );
-  const clase = cx("cl-lista__fila", className);
+  const clase = cx("cl-lista__fila", icono && "cl-lista__fila--icono", className);
   if (href !== undefined) {
     const Enlace = comoEnlace ?? "a";
     return (

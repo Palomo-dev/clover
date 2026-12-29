@@ -4,7 +4,7 @@ import { cx } from "../utilidades/cx";
 export interface FilaResumen {
   /** «2 boletos × $ 80.000». */
   etiqueta: string;
-  /** Valor en mono: «$ 160.000». */
+  /** Valor: «$ 160.000». */
   valor: string;
   /** Etiqueta en negro y seminegrita, sin ser el total. */
   fuerte?: boolean;
@@ -12,11 +12,11 @@ export interface FilaResumen {
 
 export interface ResumenProps extends HTMLAttributes<HTMLDListElement> {
   filas: readonly FilaResumen[];
-  /** Fila final con línea arriba y valor de 20: «Total $ 160.000». */
+  /** Fila final con línea arriba y valor en «precio»: «Total $ 160.000». */
   total?: { etiqueta: string; valor: string };
 }
 
-/** Resumen de compra (cl-resumen): etiquetas a la izquierda, valores en mono a la derecha. */
+/** Resumen de compra (cl-resumen): etiquetas en terciario a la izquierda, valores en «dato» a la derecha. */
 export function Resumen({ filas, total, className, ...resto }: ResumenProps) {
   return (
     <dl className={cx("cl-resumen", className)} {...resto}>

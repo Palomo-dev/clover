@@ -1,0 +1,98 @@
+{
+ "rifa_codigo": "RF-00194",
+ "entrega": "EN-000002",
+ "premio": {
+  "id": "360c4557-1026-4b9f-8505-69012aee858c",
+  "orden": 1,
+  "nombre": "Lavadora de 18 kg",
+  "valor": 1900000
+ },
+ "combo": null,
+ "vivienda": null,
+ "estado": "Validada",
+ "estado_interno": "cerrada",
+ "paso": "validacion",
+ "subestado": "validada",
+ "pausada": false,
+ "vence": "2027-01-10T23:59:00-05:00",
+ "vencida": false,
+ "estado_premio": {
+  "codigo": "entregado",
+  "texto": "Entregado",
+  "reporte": "Pagado",
+  "fecha_pago": "2026-12-22T05:18:34.923760-05:00",
+  "prescrito_en": null
+ },
+ "plazo_reclamo": "2027-12-10T23:59:00-05:00",
+ "pide_codigo_verificacion": false,
+ "codigo_validado_en": "2026-12-22T05:18:34.923760-05:00",
+ "ganador": {
+  "nombre_completo": "Laura Restrepo",
+  "nombre_publico": "Laura R.",
+  "documento_ultimos4": "4821",
+  "numero": "0027",
+  "ciudad": null,
+  "identidad_verificada_en": "2026-12-11T05:18:31.882876-05:00",
+  "verificacion_en_persona": false,
+  "ayuda": "Usa estos datos solo para la entrega del premio."
+ },
+ "coordinacion": {
+  "propuesta_por": "rifador",
+  "fecha": "2026-12-21",
+  "franja": "09:00-12:00",
+  "lugar": "Calle 10 # 5-20, Cali",
+  "quien_entrega": "Jorge Valencia",
+  "envio": "Por cuenta del rifador, sin costo para ti",
+  "comentario": null,
+  "propuesta_en": "2026-12-19T05:18:32.606159-05:00",
+  "acordada": true,
+  "confirmada_en": "2026-12-19T05:18:33.160958-05:00",
+  "acta": "AE-000001",
+  "acta_firmada": true,
+  "acta_firmada_en": "2026-12-22T05:18:34.923760-05:00",
+  "declaracion_subida": true,
+  "recibido": true,
+  "telefono_entrega": "3000000000",
+  "direccion_ganador": "Carrera 1 # 2-3, Cali"
+ },
+ "puede_proponer": false,
+ "puede_registrar_acta": false,
+ "ayuda": null,
+ "acta": {
+  "numero": "AE-000001",
+  "entregado_en": "2026-12-22T05:18:34.923760-05:00",
+  "lugar": "Calle 10 # 5-20, Cali",
+  "serial": "LAV-20-000194",
+  "fotos": {
+   "premio": "foto-premio.jpg",
+   "con_ganador": null,
+   "tarjeta_propiedad": null
+  },
+  "autoriza_fotos": true,
+  "autoriza_publicar": false,
+  "firmas": {
+   "entrega": "2026-12-22T05:18:34.923760-05:00",
+   "recibe": "2026-12-22T05:18:34.923760-05:00"
+  },
+  "declaracion_rifador": "Declaro bajo la gravedad de juramento que entregué el premio Lavadora de 18 kg, nuevo y en su empaque, al titular del boleto N.º 0027 de la rifa RF-00194, y que no le cobré ningún valor.",
+  "cedula_vista_en_persona": false,
+  "registrada_en": "2026-12-22T05:18:34.923760-05:00"
+ },
+ "exige_tarjeta_propiedad": false,
+ "declaracion_ganador": {
+  "estado": "recibida",
+  "texto": "Recibida",
+  "subida_en": "2026-12-19T05:18:33.831565-05:00",
+  "vence": "2026-12-30T23:59:00-05:00",
+  "vencida": false,
+  "aviso": null
+ },
+ "correccion": null,
+ "validada_en": "2026-12-23T05:18:35.978658-05:00",
+ "revision_dias_habiles": 5,
+ "franjas": [
+  "09:00-12:00",
+  "12:00-15:00",
+  "15:00-18:00"
+ ]
+}

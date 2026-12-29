@@ -13,33 +13,19 @@ import {
   type Comprador,
 } from "@clover/datos-compradores";
 import { CODIGO_EJEMPLO } from "@clover/datos-compradores/ejemplo";
+import { Campo as CampoBase, CodigoVerificacion, Selector } from "@clover/ui-movil";
 import { router } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, TextInput, View } from "react-native";
+import { View, type TextInput } from "react-native";
 import { configuracion } from "@/config";
+import { useIngresoCelular } from "@/datos/ingresoCelular";
 import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import {
-  Aviso,
-  Boton,
-  Cabecera,
-  Campo,
-  Casilla,
-  Desplazable,
-  Hoja,
-  Icono,
-  LineaResponsable,
-  Pantalla,
-  PieFijo,
-  Segmentado,
-  Texto,
-  useAtrasAndroid,
-  useTema,
-} from "@/locales";
-import { color, espacio, fuente, margen, radio } from "@/tema";
-import { compra, RESERVA_PENDIENTE } from "./comun/compra";
-import { OpcionUnica, TemporizadorCompacto, useReloj } from "./comun/piezas";
+import { Aviso, BarraPasos, Boton, Cabecera, Campo, Casilla, Desplazable, Dock, Enlace, LineaResponsable, Pantalla, Segmentado, Texto, TituloGrande, useAtrasAndroid } from "@/locales";
 import { volverAtras } from "@/navegacion/volver";
+import { espacio, margen } from "@/tema";
+import { compra, RESERVA_PENDIENTE } from "./comun/compra";
+import { TemporizadorReserva, useReloj } from "./comun/piezas";
 
 type Modo = "celular" | "correo";
 const TIPOS = ["Cédula de ciudadanía", "Cédula de extranjería", "Permiso por Protección Temporal", "Pasaporte"] as const;
@@ -51,8 +37,8 @@ const CODIGO_TIPO: Record<(typeof TIPOS)[number], string> = {
   Pasaporte: "PA",
 };
 const LARGO_CODIGO = 6;
-const VIGENCIA_CODIGO_MS = 5 * 60 * 1000;
-const ESPERA_REENVIO_S = 45;
+/** Solo si el servidor no dice los plazos del código. */
+const PLAZOS = { venceMs: 10 * 60 * 1000, esperaMs: 60 * 1000 };
 const INTENTOS = 3;
 
 export default function C5Ingreso() {
@@ -60,9 +46,11 @@ export default function C5Ingreso() {
   const app = useApp();
   const ahora = useReloj();
   const [paso, setPaso] = useState<1 | 2 | 3>(1);
-  const [modo, setModo] = useState<Modo>("celular");
+  const conCelular = useIngresoCelular();
+  const [elegido, setModo] = useState<Modo | null>(null);
   const [celular, setCelular] = useState("");
   const [correo, setCorreo] = useState("");
+  const modo: Modo = !conCelular ? "correo" : (elegido ?? (correo ? "correo" : "celular"));
   const [errorContacto, setErrorContacto] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [errorConexion, setErrorConexion] = useState(false);
@@ -74,12 +62,12 @@ export default function C5Ingreso() {
   const [errorCodigo, setErrorCodigo] = useState<string | null>(null);
   const [intentos, setIntentos] = useState(INTENTOS);
   const [enviadoEn, setEnviadoEn] = useState<number>(0);
+  const [plazos, setPlazos] = useState(PLAZOS);
 
   /* Paso 3 */
   const [nombres, setNombres] = useState("");
   const [apellidos, setApellidos] = useState("");
   const [tipo, setTipo] = useState<(typeof TIPOS)[number]>("Cédula de ciudadanía");
-  const [hojaTipo, setHojaTipo] = useState(false);
   const [documento, setDocumento] = useState("");
   const [mayor, setMayor] = useState(false);
   const [terminos, setTerminos] = useState(false);
@@ -115,6 +103,13 @@ export default function C5Ingreso() {
   });
 
   /* --- Paso 1 --- */
+  /** Pide el código y toma del servidor cuánto sirve y desde cuándo se puede pedir otro. */
+  const pedirCodigo = async () => {
+    const { expiraEn, reenviarDesde } = await repo.enviarCodigo(contacto);
+    const t = Date.now();
+    setPlazos({ venceMs: expiraEn ? Date.parse(expiraEn) - t : PLAZOS.venceMs, esperaMs: reenviarDesde ? Date.parse(reenviarDesde) - t : PLAZOS.esperaMs });
+    setEnviadoEn(t);
+  };
   const enviarCodigo = async () => {
     const error =
       modo === "celular"
@@ -129,8 +124,7 @@ export default function C5Ingreso() {
     setEnviando(true);
     setErrorConexion(false);
     try {
-      await repo.enviarCodigo(contacto);
-      setEnviadoEn(Date.now());
+      await pedirCodigo();
       setCodigo("");
       setErrorCodigo(null);
       setIntentos(INTENTOS);
@@ -143,15 +137,14 @@ export default function C5Ingreso() {
   };
 
   /* --- Paso 2 --- */
-  const restanteReenvio = Math.max(0, ESPERA_REENVIO_S - Math.floor((ahora.getTime() - enviadoEn) / 1000));
-  const codigoVencido = paso === 2 && enviadoEn > 0 && ahora.getTime() - enviadoEn > VIGENCIA_CODIGO_MS;
+  const restanteReenvio = Math.max(0, Math.ceil((plazos.esperaMs - Math.max(0, ahora.getTime() - enviadoEn)) / 1000));
+  const codigoVencido = paso === 2 && enviadoEn > 0 && ahora.getTime() - enviadoEn > plazos.venceMs;
   const sinIntentos = intentos <= 0;
 
   const reenviar = async () => {
     setErrorConexion(false);
     try {
-      await repo.enviarCodigo(contacto);
-      setEnviadoEn(Date.now());
+      await pedirCodigo();
       setCodigo("");
       setErrorCodigo(null);
       setIntentos(INTENTOS);
@@ -248,7 +241,9 @@ export default function C5Ingreso() {
         router.replace(`/compra/${r.id}`);
       } catch (e) {
         compra.setEnCurso(null);
-        app.avisar(e instanceof ErrorDatos ? e.message : "No pudimos reservar tus números. Elige otros.");
+        /* La selección espera en C4: ahí se dice qué números se fueron o dónde se vende la rifa. */
+        compra.guardarSeleccion(pendiente.rifaId, pendiente.numeros);
+        app.avisar(e instanceof ErrorDatos ? e.message : "No pudimos reservar tus números. Elige otros.", "falla");
         router.replace(`/numeros/${pendiente.rifaId}`);
       }
       return;
@@ -260,43 +255,44 @@ export default function C5Ingreso() {
     else router.replace("/descubrir");
   };
 
-  const textoBoton = enviando ? "Enviando…" : paso === 1 ? "Enviar código" : paso === 2 ? "Confirmar" : "Continuar al pago";
+  const textoBoton = enviando ? "Enviando…" : paso === 1 ? "Enviar código" : paso === 2 ? "Confirmar" : enCurso ? "Continuar al pago" : "Crear mi cuenta";
   const accion = paso === 1 ? enviarCodigo : paso === 2 ? () => confirmar() : continuarAlPago;
   const deshabilitado = paso === 2 && (codigo.length !== LARGO_CODIGO || sinIntentos);
 
   return (
     <Pantalla sinZonaInferior testID="c5">
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <>
         <Cabecera titulo="Tu cuenta" onAtras={atras} />
-        <View style={{ paddingHorizontal: margen, gap: espacio[3], paddingBottom: espacio[2] }}>
-          {enCurso && segundos !== null ? <TemporizadorCompacto numeros={enCurso.numeros} segundos={segundos} /> : null}
-          <PasosAvance paso={paso} />
+        <View style={{ paddingHorizontal: margen, gap: espacio[4], paddingBottom: espacio[2] }}>
+          {enCurso && segundos !== null ? <TemporizadorReserva numeros={enCurso.numeros} segundos={segundos} /> : null}
+          <BarraPasos total={3} actual={paso} />
         </View>
 
-        <Desplazable contentContainerStyle={{ gap: espacio[4], paddingTop: espacio[3] }}>
+        <Desplazable contentContainerStyle={{ gap: espacio[5] }}>
           {paso === 1 ? (
             <>
-              <Texto nivel="h2">Ingresa o crea tu cuenta</Texto>
-              <Texto tono="2">Te enviamos un código para confirmar que eres tú. No necesitas contraseña.</Texto>
-              <Segmentado
-                etiqueta="Cómo quieres recibir el código"
-                opciones={[
-                  { valor: "celular", texto: "Celular" },
-                  { valor: "correo", texto: "Correo" },
-                ]}
-                valor={modo}
-                onCambio={(m) => {
-                  setModo(m);
-                  setErrorContacto(null);
-                }}
-              />
+              <TituloGrande detalle="Sirve para ingresar o crear tu cuenta. No necesitas contraseña.">¿A dónde te enviamos el código?</TituloGrande>
+              {conCelular ? (
+                <Segmentado
+                  etiqueta="Cómo quieres recibir el código"
+                  opciones={[
+                    { valor: "celular", texto: "Celular" },
+                    { valor: "correo", texto: "Correo" },
+                  ]}
+                  valor={modo}
+                  onCambio={(m) => {
+                    setModo(m);
+                    setErrorContacto(null);
+                  }}
+                />
+              ) : null}
               {modo === "celular" ? (
                 <Campo
                   etiqueta="Número de celular"
                   prefijo="+57"
                   mono
                   value={celular}
-                  onChangeText={(t) => setCelular(t.replace(/[^\d ]/g, ""))}
+                  onChangeText={(v) => setCelular(v.replace(/[^\d ]/g, ""))}
                   placeholder="300 000 0000"
                   keyboardType="phone-pad"
                   textContentType="telephoneNumber"
@@ -327,57 +323,50 @@ export default function C5Ingreso() {
             </>
           ) : paso === 2 ? (
             <>
-              <Texto nivel="h2">Escribe el código</Texto>
-              <View style={{ gap: espacio[1], alignItems: "flex-start" }}>
-                <Texto tono="2">{modo === "celular" ? `Lo enviamos por SMS al ${contactoVisible}.` : `Lo enviamos al correo ${contactoVisible}.`}</Texto>
-                <Boton variante="texto" style={{ paddingHorizontal: 0 }} onPress={() => setPaso(1)}>
-                  {modo === "celular" ? "Cambiar número" : "Cambiar correo"}
-                </Boton>
-              </View>
-              <CampoCodigo
-                valor={codigo}
-                error={errorCodigo ?? (codigoVencido ? "Este código venció. Pide uno nuevo." : null)}
-                deshabilitado={enviando || sinIntentos}
-                onCambio={(v) => {
-                  setCodigo(v);
-                  setErrorCodigo(null);
-                  if (v.length === LARGO_CODIGO) void confirmar(v);
-                }}
-              />
-              {configuracion.ensayo && repo.modo === "ejemplo" ? (
-                <Texto nivel="datoPie" tono="2">{`Ensayo: usa el código ${CODIGO_EJEMPLO}.`}</Texto>
-              ) : null}
-              <View style={{ alignItems: "flex-start", gap: espacio[1] }}>
+              <TituloGrande detalle={`${modo === "celular" ? `Lo enviamos por SMS al ${contactoVisible}` : `Lo enviamos al correo ${contactoVisible}`}. Sirve por ${Math.max(1, Math.round(plazos.venceMs / 60000))} minutos.`}>Escribe el código</TituloGrande>
+              <CampoBase etiqueta="Código de 6 cifras" error={errorCodigo ?? (codigoVencido ? "Este código venció. Pide uno nuevo." : undefined)}>
+                <CodigoVerificacion
+                  autoFocus
+                  etiqueta="Código de 6 cifras"
+                  valor={codigo}
+                  deshabilitado={enviando || sinIntentos}
+                  alCambiar={(v) => {
+                    setCodigo(v);
+                    setErrorCodigo(null);
+                  }}
+                  alCompletar={(v) => void confirmar(v)}
+                />
+              </CampoBase>
+              {configuracion.ensayo && repo.modo === "ejemplo" ? <Aviso>{`Usa el código ${CODIGO_EJEMPLO}.`}</Aviso> : null}
+              <View style={{ gap: espacio[5] }}>
                 {restanteReenvio > 0 && !codigoVencido ? (
-                  <Boton variante="texto" deshabilitado style={{ paddingHorizontal: 0 }} dato={`00:${String(restanteReenvio).padStart(2, "0")}`}>
-                    Reenviar código en
-                  </Boton>
+                  <Texto tono="2">{`Reenviar en 00:${String(restanteReenvio).padStart(2, "0")}`}</Texto>
                 ) : (
-                  <Boton variante="texto" style={{ paddingHorizontal: 0 }} onPress={() => void reenviar()}>
+                  <Boton variante="secundario" bloque onPress={() => void reenviar()}>
                     Reenviar código
                   </Boton>
                 )}
+                <Enlace onPress={() => setPaso(1)}>{modo === "celular" ? "Cambiar número" : "Cambiar correo"}</Enlace>
                 {modo === "celular" ? (
-                  <Boton
-                    variante="texto"
-                    style={{ paddingHorizontal: 0 }}
+                  <Enlace
                     onPress={() => {
                       setModo("correo");
                       setPaso(1);
                     }}
                   >
                     Prefiero recibirlo por correo
-                  </Boton>
+                  </Enlace>
                 ) : null}
               </View>
             </>
           ) : (
             <>
-              <Texto nivel="h2">Completa tus datos</Texto>
-              <Texto tono="2">El boleto queda a tu nombre. Usa los datos de tu documento: los pedimos si ganas.</Texto>
-              <Campo ref={refNombres} etiqueta="Nombres" value={nombres} onChangeText={setNombres} placeholder="Laura" autoComplete="given-name" textContentType="givenName" error={errores.nombres} deshabilitado={enviando} />
-              <Campo ref={refApellidos} etiqueta="Apellidos" value={apellidos} onChangeText={setApellidos} placeholder="Restrepo" autoComplete="family-name" textContentType="familyName" error={errores.apellidos} deshabilitado={enviando} />
-              <CampoSeleccion etiqueta="Tipo de documento" valor={tipo} onPress={() => setHojaTipo(true)} />
+              <TituloGrande detalle={enCurso ? "El boleto queda a tu nombre. Usa los datos de tu documento: los pedimos si ganas." : "Usa los datos de tu documento: los pedimos si ganas."}>{enCurso ? "¿A nombre de quién?" : "Crea tu cuenta"}</TituloGrande>
+              <Campo ref={refNombres} etiqueta="Nombres" value={nombres} onChangeText={setNombres} placeholder="Laura" autoComplete="given-name" textContentType="givenName" error={errores.nombres} deshabilitado={enviando} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => refApellidos.current?.focus()} />
+              <Campo ref={refApellidos} etiqueta="Apellidos" value={apellidos} onChangeText={setApellidos} placeholder="Restrepo" autoComplete="family-name" textContentType="familyName" error={errores.apellidos} deshabilitado={enviando} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => refDocumento.current?.focus()} />
+              <CampoBase etiqueta="Tipo de documento">
+                <Selector etiqueta="Tipo de documento" valor={tipo} alCambiar={(v) => setTipo(v as (typeof TIPOS)[number])} opciones={TIPOS.map((x) => ({ valor: x, etiqueta: x }))} />
+              </CampoBase>
               <Campo
                 ref={refDocumento}
                 etiqueta="Número de documento"
@@ -390,168 +379,47 @@ export default function C5Ingreso() {
                 error={errores.documento}
                 deshabilitado={enviando}
               />
-              <View>
-                <Casilla marcada={mayor} onCambio={setMayor} error={Boolean(errores.mayor)}>
+              <View style={{ gap: espacio[1] }}>
+                <Casilla marcada={mayor} onCambio={setMayor} error={errores.mayor}>
                   Declaro que soy mayor de 18 años.
                 </Casilla>
-                {errores.mayor ? <ErrorCasilla texto={errores.mayor} /> : null}
-                <Casilla marcada={terminos} onCambio={setTerminos} error={Boolean(errores.autorizacion) && !terminos}>
+                <Casilla marcada={terminos} onCambio={setTerminos} error={terminos ? undefined : errores.autorizacion}>
                   <Texto>
-                    Acepto los <Texto tono="verde" style={{ textDecorationLine: "underline" }}>Términos y condiciones</Texto>.
+                    Acepto los{" "}
+                    <Texto tono="verde" style={{ textDecorationLine: "underline" }}>
+                      Términos y condiciones
+                    </Texto>
+                    .
                   </Texto>
                 </Casilla>
-                <Casilla marcada={tratamiento} onCambio={setTratamiento} error={Boolean(errores.autorizacion) && !tratamiento}>
+                <Casilla marcada={tratamiento} onCambio={setTratamiento} error={tratamiento || !terminos ? undefined : errores.autorizacion}>
                   <Texto>
-                    Autorizo el tratamiento de mis datos personales según la <Texto tono="verde" style={{ textDecorationLine: "underline" }}>Política de tratamiento de datos</Texto>.
+                    Autorizo el tratamiento de mis datos según la{" "}
+                    <Texto tono="verde" style={{ textDecorationLine: "underline" }}>
+                      Política de datos
+                    </Texto>
+                    .
                   </Texto>
                 </Casilla>
-                {errores.autorizacion ? <ErrorCasilla texto={errores.autorizacion} /> : null}
               </View>
             </>
           )}
-        </Desplazable>
-
-        <PieFijo>
           {errorConexion ? (
-            <Aviso>
+            <Aviso tono="alerta">
               {paso === 1 || paso === 2
                 ? "No pudimos enviar el código. Revisa tu conexión e inténtalo de nuevo."
                 : (mensajeApi ?? "No pudimos crear tu cuenta. Revisa tu conexión e inténtalo de nuevo.")}
             </Aviso>
           ) : null}
-          <Boton bloque cargando={enviando} deshabilitado={deshabilitado} onPress={() => void accion()}>
+          <LineaResponsable />
+        </Desplazable>
+
+        <Dock>
+          <Boton cargando={enviando} deshabilitado={deshabilitado} onPress={() => void accion()}>
             {textoBoton}
           </Boton>
-          <LineaResponsable />
-        </PieFijo>
-      </KeyboardAvoidingView>
-
-      <Hoja visible={hojaTipo} onCerrar={() => setHojaTipo(false)} titulo="Tipo de documento">
-        <View accessibilityRole="radiogroup">
-          {TIPOS.map((t) => (
-            <OpcionUnica
-              key={t}
-              texto={t}
-              elegida={tipo === t}
-              onPress={() => {
-                setTipo(t);
-                setHojaTipo(false);
-              }}
-            />
-          ))}
-        </View>
-      </Hoja>
+        </Dock>
+      </>
     </Pantalla>
-  );
-}
-
-/* ---------- Piezas ---------- */
-
-/** Pasos con avance: tres segmentos; hechos y activo en negro, los demás en gris 200. */
-function PasosAvance({ paso }: { paso: number }) {
-  return (
-    <View style={{ gap: espacio[2] }} accessible accessibilityLabel={`Paso ${paso} de 3`}>
-      <View style={{ flexDirection: "row", gap: 4 }}>
-        {[1, 2, 3].map((i) => (
-          <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= paso ? color.tinta : color.neutro[200] }} />
-        ))}
-      </View>
-      <Texto nivel="datoPie" tono="2">{`Paso ${paso} de 3`}</Texto>
-    </View>
-  );
-}
-
-/** Campo de código (OTP): 6 casillas de 48 × 56, avance automático y pegado completo. */
-function CampoCodigo({ valor, error, deshabilitado, onCambio }: { valor: string; error: string | null; deshabilitado: boolean; onCambio: (v: string) => void }) {
-  const tema = useTema();
-  const entrada = useRef<ComponentRef<typeof TextInput>>(null);
-  const [enfocado, setEnfocado] = useState(false);
-  return (
-    <View style={{ gap: espacio[2] }}>
-      <Texto nivel="pieFuerte">Código de 6 cifras</Texto>
-      <Pressable onPress={() => entrada.current?.focus()} accessible={false} style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        {Array.from({ length: LARGO_CODIGO }, (_, i) => {
-          const activa = enfocado && i === Math.min(valor.length, LARGO_CODIGO - 1);
-          return (
-            <View
-              key={i}
-              importantForAccessibility="no-hide-descendants"
-              style={{
-                width: 48,
-                height: 56,
-                alignItems: "center",
-                justifyContent: "center",
-                borderRadius: radio.s,
-                borderWidth: error || activa ? 2 : 1,
-                borderColor: error ? tema.error : activa ? tema.texto : tema.lineaControl,
-                backgroundColor: deshabilitado ? tema.superficie : tema.fondo,
-              }}
-            >
-              <Texto style={{ fontFamily: fuente.mono, fontWeight: "500", fontSize: 20, lineHeight: 25 }}>{valor[i] ?? ""}</Texto>
-            </View>
-          );
-        })}
-        <TextInput
-          ref={entrada}
-          value={valor}
-          onChangeText={(t) => onCambio(t.replace(/\D/g, "").slice(0, LARGO_CODIGO))}
-          onFocus={() => setEnfocado(true)}
-          onBlur={() => setEnfocado(false)}
-          editable={!deshabilitado}
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoComplete="sms-otp"
-          maxLength={LARGO_CODIGO}
-          autoFocus
-          caretHidden
-          accessibilityLabel="Código de 6 cifras"
-          accessibilityHint={error ?? "El código sirve por 5 minutos."}
-          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, opacity: 0.01, color: "transparent" }}
-        />
-      </Pressable>
-      {error ? (
-        <View style={{ flexDirection: "row", gap: 6 }} accessibilityLiveRegion="polite">
-          <Icono nombre="error-circulo" tamano={16} color={tema.error} />
-          <Texto nivel="pieFuerte" tono="error" style={{ flex: 1 }}>
-            {error}
-          </Texto>
-        </View>
-      ) : (
-        <Texto nivel="pie" tono="2">
-          El código sirve por 5 minutos.
-        </Texto>
-      )}
-    </View>
-  );
-}
-
-/** Campo de selección (nuevo): muestra el valor y abre una hoja con las opciones. */
-function CampoSeleccion({ etiqueta, valor, onPress }: { etiqueta: string; valor: string; onPress: () => void }) {
-  const tema = useTema();
-  return (
-    <View style={{ gap: 6 }}>
-      <Texto nivel="pieFuerte">{etiqueta}</Texto>
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={`${etiqueta}: ${valor}. Cambiar`}
-        style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: espacio[2], paddingHorizontal: espacio[4], borderWidth: 1, borderColor: tema.lineaControl, borderRadius: radio.s }}
-      >
-        <Texto style={{ flex: 1 }}>{valor}</Texto>
-        <Icono nombre="abajo" tamano={20} />
-      </Pressable>
-    </View>
-  );
-}
-
-function ErrorCasilla({ texto }: { texto: string }) {
-  const tema = useTema();
-  return (
-    <View style={{ flexDirection: "row", gap: 6, paddingLeft: 36 }} accessibilityLiveRegion="polite">
-      <Icono nombre="error-circulo" tamano={16} color={tema.error} />
-      <Texto nivel="pieFuerte" tono="error" style={{ flex: 1 }}>
-        {texto}
-      </Texto>
-    </View>
   );
 }

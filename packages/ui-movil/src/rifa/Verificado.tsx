@@ -3,7 +3,6 @@ import { espacio } from "@clover/tokens";
 import { ETIQUETA_INSIGNIA } from "@clover/tokens/insignia";
 import { InsigniaVerificado } from "../base/InsigniaVerificado";
 import { Texto } from "../base/Texto";
-import { familiaPara } from "../base/tipografia";
 
 export interface VerificadoProps {
   /** Texto visible («Verificado», «Rifador verificado»). Vacío ("") deja solo el ícono, con texto accesible. */
@@ -16,7 +15,7 @@ export interface VerificadoProps {
 
 /**
  * Insignia de rifador verificado con su texto (equivale a cl-verificado). La pone el sistema, nunca el usuario.
- * Desde el 01/12/2026 usa el sello ondulado (InsigniaVerificado) en vez del escudo del manual.
+ * Usa el sello ondulado (InsigniaVerificado); el texto va en Pino, o en Menta sobre oscuro.
  */
 export function Verificado({ etiqueta = "Verificado", soloIcono = false, style, testID }: VerificadoProps) {
   return (
@@ -29,7 +28,7 @@ export function Verificado({ etiqueta = "Verificado", soloIcono = false, style, 
     >
       <InsigniaVerificado tamano={16} decorativo />
       {etiqueta && !soloIcono ? (
-        <Texto nivel="pie" tono="verde" style={estilos.texto}>
+        <Texto nivel="metadato" tono="verde">
           {etiqueta}
         </Texto>
       ) : null}
@@ -39,5 +38,4 @@ export function Verificado({ etiqueta = "Verificado", soloIcono = false, style, 
 
 const estilos = StyleSheet.create({
   fila: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: espacio[1] },
-  texto: { fontFamily: familiaPara(600) },
 });

@@ -19,6 +19,7 @@ import type {
   Pesos, Resultado, Riesgo, Rol, Sugerencia, TamanoRifa,
 } from "./comun";
 import type { FiltroBitacora } from "../repositorio";
+import type { ImagenVerificacion } from "./operacion";
 
 // ═════════════════════════════ Piezas comunes del grupo ═════════════════════════════
 
@@ -66,21 +67,24 @@ export interface Bloqueo {
   cantidad?: number;
 }
 
-/** Archivo que devuelve una exportación. El contenido viaja como texto (CSV en UTF-8 o PDF en ASCII). */
+/** Archivo que devuelve una exportación. Un PDF o un Excel viajan siempre en bytes: leídos como texto se dañan. */
 export interface ArchivoExportado {
-  /** «bitacora_2026-12-01_a_2026-12-04.csv», «fiscalizacion_rifas_2026-10-01_a_2026-12-04.pdf». */
+  /** «clover-reporte-rifas-2026-10-01-2026-12-04.pdf» (ver datos/archivos.ts). */
   nombre: string;
-  tipoContenido: "text/csv; charset=utf-8" | "application/pdf";
-  contenido: string;
+  /** El del formato pedido, o el tipo real de un archivo guardado (la factura puede ser una foto). */
+  tipoContenido: string;
+  contenido: string | Uint8Array<ArrayBuffer>;
   registros: number;
   generado: FechaHora;
-  /** Quién lo pidió (va dentro del archivo como marca de agua). */
+  /** Quién lo pidió. */
   pidio: ClavePersona;
-  /** Huella de integridad del archivo (64 caracteres hexadecimales). */
+  /** Huella SHA-256 del archivo (64 caracteres hexadecimales). */
   huella: string;
+  /** Código de la exportación en el servidor («X-Exportacion»). */
+  exportacion?: string;
 }
 
-export type FormatoExportacion = "csv" | "pdf";
+export type FormatoExportacion = "pdf" | "xlsx" | "csv";
 
 /** Un dato con su etiqueta, para los bloques `cl-datos` que no tienen estructura fija. */
 export interface DatoEtiquetado {
@@ -209,7 +213,7 @@ export const MOTIVOS_DINERO: Record<ListaMotivosDinero, OpcionMotivo[]> = {
     { codigo: OTRO_MOTIVO, texto: "Otro motivo" },
   ],
   pedir_correccion: [
-    { codigo: "acta_sin_firma", texto: "El acta no tiene la firma del ganador" },
+    { codigo: "acta_sin_firma", texto: "El acta no tiene la firma de quien ganó" },
     { codigo: "boleto_no_coincide", texto: "El número de boleto no coincide" },
     { codigo: "declaracion_incompleta", texto: "La declaración juramentada está incompleta" },
     { codigo: "foto_sin_serial", texto: "La foto no muestra el premio o su serial" },
@@ -218,7 +222,7 @@ export const MOTIVOS_DINERO: Record<ListaMotivosDinero, OpcionMotivo[]> = {
   ],
   caso_incumplimiento: [
     { codigo: "entrega_vencida", texto: "Entrega vencida" },
-    { codigo: "cobro_al_ganador", texto: "El rifador cobró al ganador" },
+    { codigo: "cobro_al_ganador", texto: "El rifador le cobró a quien ganó" },
     { codigo: "premio_distinto", texto: "El premio entregado no es el ofrecido" },
     { codigo: OTRO_MOTIVO, texto: "Otro motivo" },
   ],
@@ -303,7 +307,8 @@ export function textoMotivo(codigo: string): string {
 // ═════════════════════════════ A7 Finanzas ═════════════════════════════
 
 export type PestanaFinanzas = "conciliacion" | "derechos" | "comisiones" | "desembolsos" | "devoluciones" | "contracargos";
-export type SegmentoDesembolsos = "abiertos" | "por_aprobar" | "retenidos" | "pagados";
+/** `solos`: los que salen sin que nadie los pida (solo con el servidor). */
+export type SegmentoDesembolsos = "abiertos" | "por_aprobar" | "solos" | "retenidos" | "pagados";
 
 export interface FiltroFinanzas extends FiltroCola {
   /** Por omisión «desembolsos» (la mesa principal). */
@@ -327,7 +332,7 @@ export interface ResumenFinanzas {
   /** Conteo de cada pestaña; «Comisiones» no lleva conteo (null). */
   pestanas: Record<PestanaFinanzas, number | null>;
   /** Conteo de cada segmento de «Desembolsos» («Pagados» no lo muestra el diseño, pero se da). */
-  segmentos: Record<SegmentoDesembolsos, number>;
+  segmentos: Record<Exclude<SegmentoDesembolsos, "solos">, number> & { solos?: number };
 }
 
 export interface CortePasarela {
@@ -388,6 +393,15 @@ export interface Liquidacion {
   /** vendido − comisión − pasarela − contracargos y devoluciones. */
   neto: Pesos;
   derechos: DerechosPagados;
+  /** `false`: rifa Verificada por Clover. No se pinta nada de derechos. */
+  aplicaDerechos?: boolean;
+  /** Lo que el rifador pagó por adelantado sobre lo emitido y no se causó: vuelve en este desembolso. */
+  devolucionDerechos?: Pesos;
+  devolucionComision?: Pesos;
+  /** Lo que Clover pagó por el premio que el rifador no entregó. */
+  premioComprado?: Pesos;
+  /** Lo que el rifador debía de otras rifas y se descuenta de este pago. */
+  saldosOtrasRifas?: Pesos;
 }
 
 // ── Desembolsos ──
@@ -474,7 +488,7 @@ export interface EntradaAprobarDesembolso {
 
 export type EstadoConciliacion = "con_diferencia" | "conciliado";
 export type EstadoPartida = "abierta" | "explicada" | "resuelta";
-export type TipoPartida = "pago_sin_boleto" | "boleto_sin_pago" | "cobro_duplicado" | "contracargo";
+export type TipoPartida = "pago_sin_boleto" | "boleto_sin_pago" | "cobro_duplicado" | "contracargo" | "valor_distinto";
 export type AccionPartida = "anular_boleto" | "marcar_explicada" | "pedir_devolucion" | "abrir_caso";
 
 export const ETIQUETA_CONCILIACION: Record<EstadoConciliacion, Etiqueta> = {
@@ -673,11 +687,27 @@ export interface Evidencia {
   disponible: boolean;
 }
 
+/** Por qué un contracargo quedó para que lo mire una persona. */
+export type RevisionContracargo = "ya_devuelto" | "parcial_sin_numero" | "devolucion_incompleta" | "respuesta_sin_enviar";
+
+/** En qué va la respuesta: «guardada» es que no hay pasarela conectada y no salió para ninguna parte. */
+export type EnvioRespuesta = "guardada" | "por_enviar" | "enviada" | "rechazada";
+
+export const TEXTO_REVISION: Record<RevisionContracargo, string> = {
+  ya_devuelto: "Este pago ya se había devuelto. El banco lo cobró otra vez.",
+  parcial_sin_numero: "El banco reclamó una parte de la compra y no dijo cuál boleto. No se anula ninguno.",
+  devolucion_incompleta: "El banco devolvió menos de lo que había retenido.",
+  respuesta_sin_enviar: "La respuesta no le ha llegado al banco. Envíala desde la pasarela antes de que venza.",
+};
+
 export interface FilaContracargo {
   id: IdMovimiento;
   rifa: RifaBreve;
   usuario: UsuarioBreve;
   boleto: number;
+  /** Los boletos de la compra que reclama el banco, cuando es más de uno. */
+  boletos?: number[];
+  revision?: RevisionContracargo;
   valor: Pesos;
   estado: EstadoContracargo;
   recibido: FechaHora;
@@ -690,7 +720,9 @@ export interface DetalleContracargo extends FilaContracargo {
   evidencias: Evidencia[];
   /** «Los cinco contracargos llegaron en 48 horas y están ligados a la alerta CS-0424». */
   alerta?: IdCaso;
-  respuesta?: { quien: ClavePersona; cuando: FechaHora; evidencias: CodigoEvidencia[] };
+  respuesta?: { quien: ClavePersona; cuando: FechaHora; evidencias: CodigoEvidencia[]; envio: EnvioRespuesta; enviadaEn?: FechaHora };
+  /** Falso mientras no haya una pasarela conectada: responder solo la guarda. */
+  respuestaLlegaAlBanco: boolean;
   aceptado?: { quien: ClavePersona; cuando: FechaHora; motivo: Motivo };
   historial: EventoHistorial[];
   acciones: { responder: true | Bloqueo; aceptar: true | Bloqueo };
@@ -704,6 +736,8 @@ export type ColaFinanzas = { resumen: ResumenFinanzas } & (
   | { pestana: "comisiones"; informe: InformeComisiones }
   | { pestana: "devoluciones"; filas: Pagina<FilaDevolucion> }
   | { pestana: "contracargos"; filas: Pagina<FilaContracargo>; alerta?: IdCaso }
+  /** Con el servidor, «Derechos» y «Comisiones» son una tabla completa (`libroFinanzas`): aquí solo va el resumen. */
+  | { pestana: "libro"; cual: "derechos" | "comisiones" }
 );
 
 // ═════════════════════════════ A8 Entregas ═════════════════════════════
@@ -755,6 +789,31 @@ export interface FilaEntrega {
   prescribe?: Fecha;
   /** A-19: la declaración jurada se venció sin subirse (alerta en el panel). */
   declaracionVencida?: boolean;
+  /** En un combo hay una entrega por premio: cuál es esta y de cuántos. */
+  cual?: PremioDeEntrega;
+}
+
+export interface PremioDeEntrega {
+  id: string;
+  orden: number;
+  de: number;
+  nombre: string;
+}
+
+/** Los premios de un combo, cada uno con su plazo y su acta. */
+export interface ComboEntrega {
+  texto: string;
+  ayuda: string;
+  entregados: number;
+  total: number;
+  premios: { id: string; orden: number; nombre: string; valor: Pesos; estado: string; validado: boolean; vence?: Fecha; vencida: boolean }[];
+}
+
+/** Una vivienda se entrega con escritura y registro. */
+export interface ViviendaEntrega {
+  pasos: { texto: string; estado: "hecho" | "ahora" | "falta"; detalle?: string }[];
+  prorroga?: { sePuede: boolean; razon?: string; dias: number; venceNuevo?: Fecha };
+  prorrogas: { dias: number; motivo?: string; por?: string }[];
 }
 
 /** A-17 (RQ-137, RQ-140, RQ-269). */
@@ -837,9 +896,15 @@ export interface PasoSeguimiento {
 export interface DetalleEntrega extends FilaEntrega {
   ganadorDatos?: {
     usuario: UsuarioBreve;
-    verificado: { cuando: FechaHora; quien: ClavePersona };
-    documentoCoincide: boolean;
-    mayorDeEdad: boolean;
+    /** Sin `quien`, la verificó el proveedor. */
+    verificado: { cuando: FechaHora; quien?: ClavePersona };
+    /** Con el servidor, cuando todavía no está verificada: «En revisión», «Rechazada»… */
+    sinVerificar?: string;
+    /** Sin el dato, todavía no se ha comparado. */
+    documentoCoincide?: boolean;
+    mayorDeEdad?: boolean;
+    /** La cédula y la selfie que mandó para reclamar. */
+    imagenes?: ImagenVerificacion[];
     /** A-05: registro del jugador (documento con 4 dígitos, sin dirección). */
     datos?: DatosComprador;
   };
@@ -850,9 +915,10 @@ export interface DetalleEntrega extends FilaEntrega {
   resultado?: ResultadoVisible;
   premio: {
     valor: Pesos;
+    /** Vacíos cuando la rifa no los tiene. */
     factura: string;
     serial?: { etiqueta: string; valor: string };
-    polizaHasta: Fecha;
+    polizaHasta: Fecha | "";
     lugar: string;
   };
   documentos: DocumentoEntrega[];
@@ -864,8 +930,23 @@ export interface DetalleEntrega extends FilaEntrega {
   reclamo?: { id: IdCaso; usuario: UsuarioBreve; asunto: string };
   desembolso: { estado: EstadoDesembolso; valor: Pesos };
   correccion?: { quien: ClavePersona; cuando: FechaHora; motivo: Motivo };
+  combo?: ComboEntrega;
+  vivienda?: ViviendaEntrega;
+  /** Lo que el equipo le escribió al rifador por esta entrega. */
+  mensajes?: { texto: string; quien: string; cuando: FechaHora }[];
+  /** Caso de incumplimiento abierto en Reclamos. */
+  incumplimiento?: { caso: IdCaso; cuando?: FechaHora };
+  /** Lo que el sistema leyó en el acta. Es una ayuda: decide una persona. */
+  comprobaciones?: { texto: string; cumple: boolean }[];
+  pausa?: { desde?: FechaHora; motivo: string };
   historial: EventoHistorial[];
   acciones: {
+    /** La identidad de quien ganó quedó para revisión de una persona. */
+    decidirGanador?: true | Bloqueo;
+    /** Detener y reanudar la entrega (solo con el servidor). */
+    pausar?: true;
+    reanudar?: true;
+    darPlazo?: true;
     cerrar: true | Bloqueo;
     pedirCorreccion: true | Bloqueo;
     abrirCasoIncumplimiento: true | Bloqueo;
@@ -932,7 +1013,10 @@ export interface FilaCaso {
   participantes: ParticipanteCaso[];
   rifa?: RifaBreve;
   recibido: FechaHora;
+  /** La meta del equipo. */
   vence: FechaHora;
+  /** El plazo que ve quien escribió. */
+  respuestaAntes?: FechaHora;
   responsable?: ClavePersona;
   riesgo?: Riesgo;
   /** Confianza del asistente o de la regla (0 a 100). */
@@ -981,6 +1065,10 @@ export interface DetalleCasoBase extends FilaCaso {
 export interface DetalleCasoSoporte extends DetalleCasoBase {
   tipo: "soporte";
   mensaje: { texto: string; cuando: FechaHora };
+  /** Lo que se han escrito después, y las notas que solo ve el equipo. */
+  conversacion?: { id: string; autor: string; delEquipo: boolean; interna: boolean; texto: string; cuando: FechaHora }[];
+  /** Se le puede escribir sin cerrar el caso. */
+  puedeEscribir?: boolean;
   hallazgos: DatoEtiquetado[];
   /** Boleto que se emitiría; si ya no está libre, `libre` es false y se ofrecen otros. */
   boleto?: { rifa: IdRifa; numero: number; libre: boolean; alternativas: number[] };
@@ -1048,7 +1136,7 @@ export interface EntradaResolverBloqueo {
   motivo?: Motivo;
   /** «Escribir al ganador» con el texto (si se marca). */
   mensajeGanador?: string;
-  /** «Proponer advertencia al rifador»: queda propuesta para Sanciones (A15); allá se decide. */
+  /** «Proponer advertencia al rifador»: queda en Sanciones, Pendientes (A15); la aprueba otra persona. */
   proponerAdvertencia: boolean;
 }
 
@@ -1176,7 +1264,8 @@ export const MAXIMO_MESES_EXPORTACION = 12;
 
 export type DiaSemana = "lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo";
 
-export type IdCambioConfiguracion = `CF-${string}`;
+/** `CF-…` en el ejemplo; `DA-…` (doble aprobación) o el id del cambio en el servidor. */
+export type IdCambioConfiguracion = `CF-${string}` | `DA-${string}`;
 
 export interface LoteriaConfigurada {
   loteria: Loteria;
@@ -1185,26 +1274,30 @@ export interface LoteriaConfigurada {
   hora: string;
   cifras: (2 | 3 | 4)[];
   rifasAbiertas: { id: IdRifa; estado: EstadoRifa }[];
+  /** Cuántas hay, cuando el servidor no dice cuáles. */
+  cuantasAbiertas?: number;
   habilitada: boolean;
+  /** Dónde publica la lotería sus resultados (solo el servidor). */
+  paginaResultados?: string;
   pendiente?: IdCambioConfiguracion;
 }
 
 /**
- * Ajustes de «Porcentajes y límites». Las cantidades de boletos ya no son un ajuste
+ * Ajustes de «Porcentajes y límites». El premio mínimo es uno solo para todas las rifas. Las cantidades de boletos ya no son un ajuste
  * de lista fija: viven en el catálogo «Tamaños de rifa» (`TamanoConfigurado`).
  */
 export type ClaveAjuste =
   | "derechos" | "premio_minimo" | "comision" | "pasarela" | "rifas_mes" | "dias_sorteo" | "plazo_entrega"
-  | "umbral_desembolso";
+  | "umbral_desembolso" | "rifas_mes_verificada" | "dias_sorteo_verificada" | "compra_minima_pesos" | "compra_minima_boletos" | "pago_solo_tope" | "combo_tope" | "regalo_dinero";
 
-export type UnidadAjuste = "porcentaje" | "rifas" | "dias" | "pesos";
+export type UnidadAjuste = "porcentaje" | "rifas" | "dias" | "pesos" | "boletos" | "si_no";
 
 export interface Ajuste {
   clave: ClaveAjuste;
   nombre: string;
   ayuda: string;
   unidad: UnidadAjuste;
-  /** 14, 2.9, 20000000. */
+  /** 14, 2.9, 20000000. En «si_no», 1 es encendido y 0 es apagado. */
   valor: number;
   /** Cambio aprobado que entra a regir más adelante. */
   programado?: { valor: number; desde: Fecha };
@@ -1252,6 +1345,8 @@ export type ObjetoCambio =
   | { tipo: "tamano"; boletos: CantidadBoletos }
   /** A-14: reanudar las ventas (`nuevo` = false) pasa por doble aprobación; suspender es inmediato. */
   | { tipo: "ventas" };
+/** En el servidor también piden dos personas: categorías, permisos, roles y los demás parámetros. */
+export type ObjetoServidor = { tipo: "categoria" | "permiso" | "rol_persona" | "parametro" | "pagina_resultados" | "pais"; codigo: string };
 
 export type EstadoCambio = "pendiente" | "aprobado" | "rechazado";
 
@@ -1266,8 +1361,8 @@ export type ValorCambio = number | boolean | string;
 
 export interface CambioConfiguracion {
   id: IdCambioConfiguracion;
-  objeto: ObjetoCambio;
-  /** «Costo de pasarela», «Lotería de Boyacá · Habilitada». */
+  objeto: ObjetoCambio | ObjetoServidor;
+  /** «Costo de la pasarela», «Lotería de Boyacá · Habilitada». */
   nombre: string;
   anterior: ValorCambio;
   nuevo: ValorCambio;
@@ -1282,7 +1377,8 @@ export interface CambioConfiguracion {
 }
 
 export interface Configuracion {
-  vigenteDesde: Fecha;
+  /** Sin fecha si nadie ha cambiado nada todavía. */
+  vigenteDesde?: Fecha;
   loterias: LoteriaConfigurada[];
   ajustes: Ajuste[];
   /**
@@ -1291,11 +1387,17 @@ export interface Configuracion {
    */
   ventas: {
     suspendidas: boolean;
+    /** El servidor todavía no tiene cómo suspender todas las ventas a la vez. */
+    sinInterruptor?: true;
     texto?: string;
     referencia?: string;
     cambio?: { quien: ClavePersona; cuando: FechaHora; motivo?: Motivo };
     pendiente?: IdCambioConfiguracion;
+    /** Nadie más puede aprobar la reanudación. */
+    aviso?: string;
   };
+  /** Solo hay una persona que pueda aprobar cambios: lo que ella proponga no lo aprueba nadie. */
+  faltaSegunda?: string;
   /** Sección «Tamaños de rifa» (cambio posterior al diseño aprobado). */
   tamanos: TamanoConfigurado[];
   categorias: { permitidas: CategoriaPremio[]; prohibidas: string[] };
@@ -1310,6 +1412,8 @@ export interface Configuracion {
   acciones: {
     proponer: true | Bloqueo;
     guardar: true | Bloqueo;
+    /** Lo que se guarda (categorías, roles) también espera a otra persona. */
+    guardarPideDos?: true;
     /** A-14: suspender ya (con motivo) y pedir la reanudación (doble aprobación). Opcionales mientras la API no los trae. */
     suspender?: true | Bloqueo;
     reanudar?: true | Bloqueo;
@@ -1372,7 +1476,7 @@ export interface FilaFiscalRifa {
   totalEmitido: Pesos;
   estado: EstadoRifa;
   /** A-10: cuántos números hay en cada estado de la norma. */
-  numeros: Record<EstadoNumero, number>;
+  numeros?: Record<EstadoNumero, number>;
 }
 
 export interface FilaFiscalVenta {
@@ -1457,6 +1561,10 @@ export interface FichaFiscal {
   rifa: RifaBreve;
   nit: string;
   estado: EstadoRifa;
+  /** «Verificada por Clover»: la rifa no tiene autorización de una entidad. */
+  verificada?: boolean;
+  /** Los premios de un combo, con su entrega. */
+  premios?: { orden: number; nombre: string; valor: Pesos; entrega?: string }[];
   legales: {
     autorizacion: string;
     precio: Pesos;
@@ -1465,17 +1573,17 @@ export interface FichaFiscal {
     premio: Pesos;
     /** 43.96 → «43,96 % del total emitido». */
     premioPorcentaje: number;
-    polizaHasta: Fecha;
+    polizaHasta?: Fecha;
   };
   ventas: { vendidos: number; recaudado: Pesos; pasarela: Pesos; estado: EstadoConciliacion };
   resultado?: ResultadoVisible & { boleto: number };
   entrega?: { acta?: Fecha; declaracion?: Fecha; cerrada?: FechaHora };
   derechos: DerechosPagados;
-  liquidacion: { vendido: Pesos; comisionPorcentaje: number; comision: Pesos; pasarelaPorcentaje: number; pasarela: Pesos; neto: Pesos };
+  liquidacion?: { vendido: Pesos; comisionPorcentaje: number; comision: Pesos; pasarelaPorcentaje: number; pasarela: Pesos; neto: Pesos };
   desembolso?: { estado: EstadoDesembolso; aprobaciones: 0 | 1 | 2 };
   comprobantes: ComprobanteFiscal[];
   /** A-10: cuántos números hay en cada estado de la norma. */
-  numeros: Record<EstadoNumero, number>;
+  numeros?: Record<EstadoNumero, number>;
   /** A-05: ganador con su registro (documento con 4 dígitos, sin dirección). */
   ganador?: { usuario: UsuarioBreve; datos?: DatosComprador };
 }
@@ -1624,6 +1732,8 @@ export interface FilaSorteoFiscal {
   reprogramado: boolean;
   /** Momento del sorteo cuando no ha terminado («Programado», «En curso», «Resultado recibido»). */
   momento?: string;
+  /** Cuándo se juega otra vez, si salió un número sin vender. */
+  nuevaFecha?: FechaHora;
 }
 
 export interface DetalleSorteoFiscal extends FilaSorteoFiscal {
@@ -1639,6 +1749,14 @@ export interface DetalleSorteoFiscal extends FilaSorteoFiscal {
   auditoria?: string;
   fuentes?: string;
   acta: { firmadaPor: ClavePersona[]; fecha?: FechaHora };
+  /** Solo con lotería: cuál, y cuándo se registró la segunda publicación. */
+  loteria?: Loteria;
+  segundaFuente?: FechaHora;
+  /** Cuándo se cerró la lista de vendidos y cuándo se vendió el boleto ganador (número aleatorio). */
+  listaCerrada?: FechaHora;
+  ganadorVendido?: Fecha;
+  /** Aviso a los compradores de que el sorteo se repite. */
+  avisado?: FechaHora;
   enlaces: { texto: string; ruta: string }[];
 }
 
@@ -1709,7 +1827,7 @@ export interface DetalleTransmision extends FilaTransmision {
 }
 
 export interface TablaTransparencia<T> {
-  resumen: { boletos?: number; sellados?: number; enCamino?: number; aleatorio?: number; loteria?: number; periodo?: string };
+  resumen: { boletos?: number; sellados?: number; enCamino?: number; aleatorio?: number; loteria?: number; reprogramados?: number; periodo?: string };
   filas: Pagina<T>;
 }
 
@@ -1750,12 +1868,13 @@ export interface RepositorioDinero {
 
   // ── A8 Entregas (entregas.ver · entregas.cerrar)
   colaEntregas(token: string, filtro: FiltroEntregas): R<ColaEntregas>;
-  detalleEntrega(token: string, rifa: IdRifa): R<DetalleEntrega>;
+  /** `premio`: cuál de los premios de un combo; sin él, el más urgente. */
+  detalleEntrega(token: string, rifa: IdRifa, premio?: string): R<DetalleEntrega>;
   /** La rifa pasa a «Premio entregado» y el desembolso queda listo para pedirse en A7. */
-  cerrarEntrega(token: string, rifa: IdRifa, entrada: EntradaCerrarEntrega): R<{ fila: FilaEntrega; sinMarcar: CodigoRevisionEntrega[] }>;
-  pedirCorreccion(token: string, rifa: IdRifa, motivo: Motivo): R<FilaEntrega>;
-  abrirCasoIncumplimiento(token: string, rifa: IdRifa, motivo: Motivo): R<FilaCaso>;
-  escribirAlRifador(token: string, rifa: IdRifa, mensaje: string): R<undefined>;
+  cerrarEntrega(token: string, rifa: IdRifa, entrada: EntradaCerrarEntrega, premio?: string): R<{ fila: FilaEntrega; sinMarcar: CodigoRevisionEntrega[] }>;
+  pedirCorreccion(token: string, rifa: IdRifa, motivo: Motivo, premio?: string): R<FilaEntrega>;
+  abrirCasoIncumplimiento(token: string, rifa: IdRifa, motivo: Motivo, premio?: string): R<FilaCaso>;
+  escribirAlRifador(token: string, rifa: IdRifa, mensaje: string, premio?: string): R<undefined>;
 
   // ── A9 Reclamos y fraude (reclamos.ver · reclamos.resolver · reclamos.bloquear)
   colaReclamos(token: string, filtro: FiltroReclamos): R<ColaReclamos>;
@@ -1806,6 +1925,8 @@ export interface RepositorioDinero {
   fichaFiscal(token: string, rifa: IdRifa): R<FichaFiscal>;
   /** Abre un comprobante. Queda en la bitácora como consulta. */
   comprobanteFiscal(token: string, rifa: IdRifa, tipo: TipoComprobante): R<ComprobanteFiscal>;
+  /** «Descargar PDF» del visor. También queda en la bitácora como consulta. */
+  descargarComprobante(token: string, rifa: IdRifa, tipo: TipoComprobante): R<ArchivoExportado>;
   exportarFiscalizacion(token: string, entrada: EntradaExportarFiscal): R<ArchivoExportado>;
 
   // ── TA3 · Cola de sellado (sellado.ver · sellado.reintentar)

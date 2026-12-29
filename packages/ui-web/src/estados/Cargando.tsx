@@ -3,7 +3,7 @@ import { cx } from "../utilidades/cx";
 import { Logo } from "../base/Logo";
 
 export interface CargandoProps extends HTMLAttributes<HTMLDivElement> {
-  /** Texto en mono debajo del símbolo: «Cargando rifas». Vacío para solo el símbolo. */
+  /** Texto debajo del símbolo: «Cargando rifas». Vacío para solo el símbolo. */
   texto?: string;
   /** Símbolo en negativo (pantallas negras de entrada). */
   negativo?: boolean;

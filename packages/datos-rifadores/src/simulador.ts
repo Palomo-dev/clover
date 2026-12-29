@@ -13,6 +13,9 @@
  *   Los dos siguen a los derechos: se pagan por adelantado sobre los derechos del total emitido y se
  *   ajustan al cerrar sobre los derechos de lo vendido (supuesto hasta que la API publique su cálculo).
  *
+ * - Nivel «Verificada por Clover» (`Porcentajes.sinPagoPrevio`): no se paga nada por adelantado; no hay derechos,
+ *   póliza ni devoluciones, y la comisión de lo vendido se descuenta del desembolso.
+ *
  * Los porcentajes SIEMPRE llegan como parámetro. Las cuentas se hacen en centésimas de
  * punto porcentual (2,9 % → 290) para no arrastrar errores de coma flotante.
  */
@@ -68,6 +71,8 @@ export interface Escenario {
   /** Gastos de administración y timbre ajustados a lo vendido, y lo que se devuelve (A-21; solo si hay parámetro). */
   cargosAjustados?: { gastosAdministracion?: Pesos; timbre?: Pesos };
   devolucionCargos?: Pesos;
+  /** Sin pago previo: comisión que se descuenta de las ventas. */
+  comisionDescontada?: Pesos;
   /** Lo que Clover le transfiere al cerrar. */
   desembolso: Pesos;
   /** Desembolso menos lo pagado por adelantado. */
@@ -99,6 +104,7 @@ export function premioMinimo(boletos: number, precio: Pesos, porcentajes: Porcen
 export function calcularAdelanto(entrada: EntradaSimulador): Adelanto {
   const total = totalEmitido(entrada.boletos, entrada.precio);
   const { porcentajes } = entrada;
+  if (porcentajes.sinPagoPrevio) return { derechos: 0, comision: 0, poliza: 0, total: 0 };
   const derechos = aplicarPorcentaje(total, porcentajes.derechos.valor);
   const comision = aplicarPorcentaje(total, porcentajes.comision.valor);
   const poliza = entrada.polizaPropia ? 0 : aplicarPorcentaje(entrada.valorPremio, porcentajes.poliza.valor);
@@ -112,8 +118,25 @@ export function calcularEscenario(entrada: EntradaSimulador, vendidos: number, a
   const { porcentajes } = entrada;
   const ventas = vendidos * entrada.precio;
   const pasarela = aplicarPorcentaje(ventas, porcentajes.pasarela.valor);
-  const derechosAjustados = aplicarPorcentaje(ventas, porcentajes.derechos.valor);
   const comisionAjustada = aplicarPorcentaje(ventas, porcentajes.comision.valor);
+  if (porcentajes.sinPagoPrevio) {
+    const desembolso = ventas - pasarela - comisionAjustada;
+    return {
+      vendidos,
+      porcentajeVendido: entrada.boletos > 0 ? Math.round((vendidos * 1000) / entrada.boletos) / 10 : 0,
+      ventas,
+      pasarela,
+      derechosAjustados: 0,
+      devolucionDerechos: 0,
+      comisionAjustada,
+      devolucionComision: 0,
+      comisionDescontada: comisionAjustada,
+      desembolso,
+      teQuedan: desembolso,
+      ganancia: desembolso - entrada.valorPremio,
+    };
+  }
+  const derechosAjustados = aplicarPorcentaje(ventas, porcentajes.derechos.valor);
   const devolucionDerechos = adelanto.derechos - derechosAjustados;
   const devolucionComision = adelanto.comision - comisionAjustada;
   const conCargos = adelanto.gastosAdministracion !== undefined || adelanto.timbre !== undefined;
@@ -156,7 +179,7 @@ export function simular(entrada: EntradaSimulador): ResultadoSimulador {
 }
 
 /**
- * Mensaje del aviso del 40 % (R8, variante de error). `null` si cumple.
+ * Mensaje del aviso del premio mínimo (R8, variante de error). `null` si cumple.
  * Texto de `diseno/rifa/COMUN.md`.
  */
 export function avisoPremioMinimo(r: ResultadoSimulador, valorPremio: Pesos, formatear: (p: Pesos) => string): string | null {

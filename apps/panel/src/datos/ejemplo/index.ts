@@ -11,6 +11,7 @@ import { RIFAS_COMUNES } from "./rifas";
 import { USUARIOS_COMUNES } from "./usuarios";
 import { BITACORA_OPERACION, RIFAS_OPERACION, USUARIOS_OPERACION, crearOperacion } from "./operacion";
 import { BITACORA_DINERO, RIFAS_DINERO, USUARIOS_DINERO, crearDinero } from "./dinero";
+import { OPERACIONES_SERVIDOR, type RepositorioServidor } from "../tipos/servidor";
 import { BITACORA_MODERACION, RIFAS_MODERACION, USUARIOS_MODERACION, crearModeracion } from "./moderacion";
 
 const PENDIENTES_VACIOS: Pendientes = {
@@ -68,8 +69,14 @@ export function crearRepositorioEjemplo(entorno: Sesion["entorno"]): Repositorio
   const fallosPorUsuario = new Map<string, number>();
   let contador = 0;
 
+  // Lo que solo existe en el servidor (respaldos, regalos, revisión automática…): aquí no se inventa.
+  const soloServidor = Object.fromEntries(
+    OPERACIONES_SERVIDOR.map((k) => [k, () => Promise.resolve({ ok: false, error: "estado_invalido", mensaje: "Con datos de ejemplo esta parte no está disponible." })]),
+  ) as unknown as RepositorioServidor;
+
   return {
     ctx,
+    ...soloServidor,
     ...operacion.repo,
     ...dinero.repo,
     ...moderacion.repo,

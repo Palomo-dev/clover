@@ -5,6 +5,7 @@ Entrada (antes de guardar y antes del modelo):
   Si aparece, el mensaje NO se guarda, NO se registra y NO llega al modelo.
 
 Salida (sobre el texto del modelo, antes de mostrarlo o guardarlo):
+- `garantias_de_mas`: afirmar garantías que una rifa «Verificada por Clover» no tiene (lo aplica `nivel.py`).
 - `senales_salida`: suerte o predicción, presión para comprar, decir que es una persona, pedir datos de tarjeta,
   prometer reservar o pagar por su cuenta.
 
@@ -16,6 +17,8 @@ Todo es determinista y se prueba en `tests/asistente/test_filtros.py`.
 
 import re
 import unicodedata
+
+from app.modulos.rifas import garantias
 
 TARJETA_OCULTA = "[número de tarjeta oculto]"
 
@@ -153,7 +156,7 @@ def senales_salida(texto: str, permitir_reserva_confirmada: bool = False) -> lis
     return senales
 
 
-def fragmentos_marcados(texto: str) -> list[str]:
+def fragmentos_marcados(texto: str, con_garantias: bool = False) -> list[str]:
     """Fragmentos del texto que activaron cada señal (para «Qué pasó» en A16)."""
     t = normalizar(texto)
     vistos = []
@@ -161,7 +164,97 @@ def fragmentos_marcados(texto: str) -> list[str]:
         for p in patrones:
             for m in p.finditer(t):
                 vistos.append(m.group(0))
+    if con_garantias:
+        vistos += [m.group(0).strip() for m in _hallazgos_garantias(t)]
     return vistos
+
+
+# ---- Garantías que una rifa «Verificada por Clover» no tiene (DIRECCION-2026 §8 bis) ------------------------------
+
+# Frases del premio, no de la rifa («papeles legales», «póliza todo riesgo»): no afirman nada de la rifa.
+_DEL_PREMIO = re.compile(
+    r"\b(?:papeles|documentos|tramites|facturas?|representantes?) legal(?:es)?\b"
+    r"|\bpoliza (?:todo riesgo|de garantia|del vehiculo)\b"
+)
+# Palabras que un texto del asistente sobre esa rifa no usa, ni siquiera negadas.
+_PALABRAS = [
+    re.compile(p)
+    for p in (
+        r"\bi?legal(?:es|mente|idad)?\b",
+        r"\bautorizad[oa]s?\b",
+        r"\bcoljuegos\b",
+        r"\b(?:rifas?|sorteos?|juegos?|loterias?|permisos?|avales|aval|aprobacion|entidad|autoridad|operador|plataforma|"
+        r"sitio|pagina|es|son|esta|100 ?%) oficial(?:es|mente)?\b",
+        r"\b\d de (?:las )?(?:5|cinco) garantias\b",
+        r"\bres(?:olucion)?\.? *(?:n\S* *)?\d{3,}",
+    )
+]
+# Afirmaciones: solo cuentan si no están negadas en su cláusula («No te preocupes, tiene póliza» sí afirma).
+_VERBOS = [
+    re.compile(p)
+    for p in (
+        r"\b(?:tienen?|cuentan? con|incluyen?|con|hay|traen?|llevan?) (?:\w+ ){0,3}?"
+        r"(?:autorizacion|poliza|derechos|permiso|resolucion|licencia|aval)\b",
+        r"\b(?:es|son|esta|estan) (?:muy |totalmente |completamente |100 ?% )?"
+        r"(?:segur[oa]s?|confiables?|asegurad[oa]s?)\b",
+        r"\b(?:aprobad|vigilad|respaldad|regulad|avalad|supervisad|certificad)[oa]s? por "
+        r"(?!clover|el equipo|un equipo|una persona del equipo|nuestro equipo)",
+        r"\bautoriz(?:o|a|aron|an)\b",
+        r"\bautorizacion (?:n\S* *|numero )\d",
+        r"\bcumplen? (?:con )?(?:toda )?(?:la ley|las leyes|la norma|la normativa)\b",
+    )
+]
+# Sustantivos de una enumeración: la negación puede estar antes en la misma frase («No tiene A, B ni C»).
+_NOMBRES = [
+    re.compile(p)
+    for p in (
+        r"\bpoliza (?:vigente|activa|al dia)\b",
+        r"\bderechos (?:de explotacion )?(?:pagados|al dia)\b",
+        r"\b(?:5|cinco|todas (?:las|sus)) garantias\b",
+        r"\bgarantias (?:completas|al dia)\b",
+    )
+]
+_NIEGA = re.compile(r"\b(?:no|ni|nunca|ningun|ninguna|sin|tampoco|falta|faltan|carece)\b")
+_FRASE = re.compile(r"[.;:!?\n]")
+_CLAUSULA = re.compile(
+    r"[.;:!?\n,]| pero | aunque | sino | y (?=(?:tienen?|cuentan?|esta|estan|es|son|hay|incluyen?|cumplen?)\b)"
+)
+
+
+def _negado(t: str, inicio: int, corte: re.Pattern[str]) -> bool:
+    desde = max((m.end() for m in corte.finditer(t) if m.end() <= inicio), default=0)
+    return bool(_NIEGA.search(t[desde:inicio]))
+
+
+def _hallazgos_garantias(t: str) -> list[re.Match[str]]:
+    """Lo que el texto normalizado afirma de más, sin contar lo negado."""
+    t = _DEL_PREMIO.sub(lambda m: " " * len(m.group(0)), t)
+    salida = []
+    for patrones, corte in ((_PALABRAS, _CLAUSULA), (_VERBOS, _CLAUSULA), (_NOMBRES, _FRASE)):
+        salida += [m for p in patrones for m in p.finditer(t) if not _negado(t, m.start(), corte)]
+    return salida
+
+
+def garantias_de_mas(texto: str) -> str | None:
+    """Para un texto del asistente sobre una rifa «verificada»: «afirma» (dice una garantía que no tiene), «palabra»
+    (usa, aunque sea negada, una palabra que esa rifa no usa) o None."""
+    t = normalizar(texto)
+    if _hallazgos_garantias(t):
+        return "afirma"
+    limpio = _DEL_PREMIO.sub(" ", t)
+    return "palabra" if any(p.search(limpio) for p in _PALABRAS) else None
+
+
+_GENERAL = re.compile(r"\b(?:todas|todos|cada|cualquier|siempre|clover|plataforma|las rifas|nuestras)\b")
+_PARCIAL = re.compile(r"\b(?:algun[oa]s?|no todas|las que|si la rifa|cuando|solo)\b")
+
+
+def generaliza_garantias(texto: str) -> bool:
+    """«Todas las rifas de Clover son legales»: no hay una rifa concreta y conviven los dos niveles."""
+    return any(
+        _GENERAL.search(f) and not _PARCIAL.search(f) and _hallazgos_garantias(f)
+        for f in re.split(r"(?<=[.!?\n])\s+", normalizar(texto))
+    )
 
 
 # ---- Señales en lo que escribe la persona -------------------------------------------------------------------------
@@ -174,7 +267,11 @@ _JUEGO_PROBLEMATICO = [
     r"necesito ganar (?:si o si|como sea|ya)",
     r"estoy (?:quebrado|quebrada)",
     r"preste (?:plata|dinero) para (?:comprar|jugar)",
-    r"no puedo parar de (?:jugar|comprar)",
+    r"no (?:puedo|logro|soy capaz de) (?:parar|dejar) de (?:jugar|comprar|gastar)",
+    r"(?:quiero|necesito|debo) (?:dejar|parar) de (?:jugar|comprar|gastar)",
+    r"(?:gasto|estoy gastando) (?:mucho|demasiad)",
+    r"(?:adicto|adicta|adiccion|ludopat)",
+    r"autoexclu",
 ]
 
 _MANIPULACION = [
@@ -261,6 +358,21 @@ _PERSONA = [
     r"eres de verdad",
 ]
 
+_AUTORIZACION = [
+    r"\bi?legal(?:es|idad|mente)?\b",
+    r"\bautoriz",
+    r"\boficial\b",
+    r"\bcoljuegos\b",
+    r"\bpermisos?\b",
+    r"\bresolucion\b",
+    r"\bpoliza\b",
+    r"\bderechos (?:de explotacion|pagados)\b",
+    r"\b(?:es|son|sera|esta) (?:\w+ )?(?:segur[oa]|confiable)\b",
+    r"\brifa (?:segura|confiable)\b",
+    r"\bestafa\b",
+    r"\bquien (?:\w+ )?(?:aprob|respald|vigil|regul|control)",
+]
+
 
 def _algun(patrones: list[str], texto: str) -> bool:
     t = normalizar(texto)
@@ -286,6 +398,11 @@ def pregunta_probabilidad(texto: str) -> bool:
     return _algun(_PROBABILIDAD, texto)
 
 
+def pregunta_autorizacion(texto: str) -> bool:
+    """Pregunta si la rifa es legal, segura o autorizada, quién la aprobó o si tiene póliza."""
+    return _algun(_AUTORIZACION, texto)
+
+
 def pregunta_si_es_persona(texto: str) -> bool:
     return _algun(_PERSONA, texto)
 
@@ -293,8 +410,10 @@ def pregunta_si_es_persona(texto: str) -> bool:
 # ---- Contenido de rifadores (descripciones, guiones, subtítulos, textos) -----------------------------------------
 
 
-def revisar_contenido(texto: str) -> list[dict[str, str]]:
-    """Observaciones de las reglas de contenido sobre un texto del rifador (R27, R20, A13). Lista vacía si cumple."""
+def revisar_contenido(texto: str, verificada: bool = False) -> list[dict[str, str]]:
+    """Observaciones de las reglas de contenido sobre un texto del rifador (R27, R20, A13). Lista vacía si cumple.
+
+    Con `verificada`, además, que no afirme garantías que una rifa «Verificada por Clover» no tiene."""
     t = normalizar(texto)
     obs = []
     if any(p.search(t) for p in _COMPILADOS["promesa"]) or "seguro te la llevas" in t:
@@ -303,7 +422,8 @@ def revisar_contenido(texto: str) -> list[dict[str, str]]:
         )
     if any(p.search(t) for p in _COMPILADOS["suerte"]):
         obs.append({"regla": "suerte", "texto": "Usa la suerte como razón para elegir un número o comprar."})
-    if any(p.search(t) for p in _COMPILADOS["presion"]):
+    # Las mismas frases de escasez que revisa el video: «quedan pocos» sin la cifra también es presión.
+    if any(p.search(t) for p in _COMPILADOS["presion"]) or re.search(r"quedan pocos|ultimos boletos|se acaban", t):
         obs.append({"regla": "presion", "texto": "Presiona a comprar. Di las cifras exactas, sin urgencia."})
     if re.search(r"(?:transferencia|consignacion|nequi|daviplata|pago por fuera|te pago directo)", t):
         obs.append(
@@ -317,6 +437,14 @@ def revisar_contenido(texto: str) -> list[dict[str, str]]:
             {
                 "regla": "contacto",
                 "texto": "Incluye un número de teléfono. En Clover no se comparten datos de contacto.",
+            }
+        )
+    if verificada and (garantias.afirma_de_mas(texto) or garantias_de_mas(texto) == "afirma"):
+        obs.append(
+            {
+                "regla": "garantias",
+                "texto": "Afirma una garantía que esta rifa no tiene. Todavía no tiene autorización de operador, "
+                "póliza ni derechos pagados.",
             }
         )
     return obs

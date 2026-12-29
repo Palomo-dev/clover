@@ -5,5 +5,11 @@ export { Texto, type TextoProps, type NivelTexto, type TonoTexto } from "./Texto
 export { Negativo, type NegativoProps } from "./Negativo";
 export { Boton, type BotonProps, type BotonComoBotonProps, type BotonComoEnlaceProps, type VarianteBoton } from "./Boton";
 export { BotonIcono, type BotonIconoProps, type VarianteBotonIcono } from "./BotonIcono";
+export { Vidrio, type VidrioProps } from "./Vidrio";
+export { Bloque, type BloqueProps } from "./Bloque";
+export { PatronGiro, type PatronGiroProps } from "./PatronGiro";
+export { CifraMonumental, type CifraMonumentalProps } from "./CifraMonumental";
 export { cx } from "../utilidades/cx";
 export { formatearEntero, porcentaje, iniciales } from "../utilidades/formato";
+export { Ilustracion, type IlustracionProps } from "./Ilustracion";
+export { usePruebaVida } from "./usePruebaVida";

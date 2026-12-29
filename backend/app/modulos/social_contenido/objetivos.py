@@ -35,6 +35,7 @@ class ObjetivoVideo:
             "enlace": f"/admin/videos/{v.codigo}",
             "contexto": {
                 "estado": v.estado,
+                "titulo_video": v.titulo,
                 "texto": v.texto,
                 "rifa_codigo": rifa.codigo if rifa else None,
                 "autorizacion": rifa.numero_autorizacion if rifa else None,

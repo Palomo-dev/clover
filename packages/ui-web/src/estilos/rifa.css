@@ -1,0 +1,321 @@
+/* Rifa: tarjeta, foto, sello, garantías, números, avance, etiquetas, video y boleto.
+   Los valores salen de @clover/tokens. Nada de contornos negros, mayúsculas sostenidas ni degradados de adorno. */
+
+/* Tarjeta base ------------------------------------------------------------ */
+.cl-tarjeta{background:var(--cl-superficie-elevada);border-radius:var(--cl-esquina-tarjeta);padding:var(--cl-espacio-4);box-shadow:var(--cl-elevacion-tarjeta)}
+.cl-tarjeta--gris{background:var(--cl-superficie-hundida);box-shadow:none}
+
+/* Foto del premio --------------------------------------------------------- */
+.cl-foto{position:relative;display:grid;place-items:center;overflow:hidden;aspect-ratio:1;
+  background:var(--cl-superficie-hundida);color:var(--cl-texto-secundario);border-radius:var(--cl-esquina-celda)}
+.cl-foto--4x3{aspect-ratio:4/3}
+.cl-foto--16x9{aspect-ratio:16/9}
+.cl-foto__imagen{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* Marcador sin foto: bloque Menta, Patrón Giro y el ícono de la categoría en caja blanca de hasta 72 px */
+.cl-foto--marcador{isolation:isolate;background:var(--cl-lienzo)}
+.cl-foto__patron{position:absolute;inset:0;z-index:0;pointer-events:none}
+.cl-foto__caja{position:relative;z-index:1;display:grid;place-items:center;width:min(72px,64%);aspect-ratio:1;
+  border-radius:24% 0 24% 24%;background:var(--cl-superficie-elevada);color:var(--cl-texto-secundario)}
+.cl-foto__caja .cl-icono{width:50%;height:50%}
+.cl-foto__caja .cl-ilustracion{width:66%;height:66%}
+.cl-foto__nota{position:absolute;z-index:1;left:var(--cl-espacio-2);bottom:var(--cl-espacio-2);max-width:calc(100% - 16px);padding:4px 10px;border-radius:var(--cl-radio-pildora);
+  background:#fff;color:#063D27;font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600}
+
+/* Tarjeta de rifa ---------------------------------------------------------- */
+/* En fila: foto a la izquierda, a sangre. El borde va como sombra para que valga igual en <a>, <button> y <article>. */
+.cl-rifa{position:relative;display:grid;grid-template-columns:112px minmax(0,1fr);overflow:hidden;padding:0;
+  background:var(--cl-superficie-elevada);color:var(--cl-texto);text-decoration:none;
+  border-radius:var(--cl-esquina-tarjeta);box-shadow:var(--cl-elevacion-tarjeta);
+  transition:transform var(--cl-mov-pulsacion) var(--cl-mov-curva)}
+a.cl-rifa:active,button.cl-rifa:active,.cl-rifa--con-guardar:has(.cl-rifa__enlace:active){transform:scale(var(--cl-mov-escala-pulsado))}
+/* El hueco manda: lo que llegue en `foto` lo llena y se recorta, sea cual sea su tamaño */
+.cl-rifa__foto{position:relative;display:block;min-height:112px;overflow:hidden;background:var(--cl-superficie-hundida)}
+.cl-rifa .cl-rifa__foto > *{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;margin:0;aspect-ratio:auto;border-radius:0}
+.cl-rifa .cl-rifa__foto > .cl-foto{display:grid}
+.cl-rifa .cl-rifa__foto img{width:100%;height:100%;object-fit:cover}
+/* Un <svg> no atiende object-fit: crece hasta cubrir con su propia proporción y queda centrado */
+.cl-rifa .cl-rifa__foto > svg{inset:50% auto auto 50%;width:auto;height:auto;min-width:100%;min-height:100%;transform:translate(-50%,-50%)}
+.cl-rifa__cuerpo{min-width:0;display:flex;flex-direction:column;gap:var(--cl-espacio-2);padding:var(--cl-espacio-3) var(--cl-espacio-4)}
+.cl-rifa__nombre{font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.3;letter-spacing:-.01em;font-weight:700;
+  overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cl-rifa__rifador{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--cl-espacio-2);font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);color:var(--cl-texto-terciario)}
+.cl-rifa__datos{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--cl-espacio-2);row-gap:2px;
+  font-family:var(--cl-familia-marca);font-size:var(--cl-tipografia-escala-dato-size);line-height:var(--cl-tipografia-escala-dato-line);font-weight:600;color:var(--cl-texto-terciario)}
+.cl-rifa__datos span{white-space:nowrap}  /* precio y fecha nunca se parten (regla de marca) */
+.cl-rifa__datos .cl-rifa__precio{font-size:1.25rem;line-height:1.3;letter-spacing:-.02em;font-weight:800;color:var(--cl-texto)}
+.cl-rifa__pie{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cl-espacio-2)}
+
+/* Vertical: la del catálogo, con la foto a sangre arriba y todo lo que se decide abajo */
+.cl-rifa--vertical{display:flex;flex-direction:column;border-radius:var(--cl-esquina-bloque)}
+.cl-rifa--vertical > .cl-rifa__foto{flex:none;width:100%;min-height:0;aspect-ratio:16/9}
+.cl-rifa--vertical .cl-rifa__cuerpo{flex:1;gap:0;padding:var(--cl-espacio-4)}
+.cl-rifa--vertical .cl-rifa__nombre{font-size:var(--cl-tipografia-escala-h2-size);line-height:var(--cl-tipografia-escala-h2-line);letter-spacing:var(--cl-tipografia-escala-h2-tracking);font-weight:800}
+.cl-rifa--vertical .cl-rifa__rifador{flex-wrap:nowrap;gap:var(--cl-espacio-1);margin-top:2px;font-weight:600}
+.cl-rifa--vertical .cl-progreso{margin-top:14px}
+.cl-rifa__firma{display:inline-flex;align-items:center;gap:var(--cl-espacio-1);flex:none;max-width:100%}  /* si no cabe todo, cede la lotería */
+.cl-rifa__quien{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-rifa__premio{margin-top:var(--cl-espacio-1);font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);font-weight:600}
+/* El precio manda; «Elegir» lo acompaña y siempre queda en la misma línea */
+.cl-rifa__venta{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-3);margin-top:auto;padding-top:var(--cl-espacio-3)}
+.cl-rifa__cifra{display:flex;flex-direction:column;min-width:0}
+.cl-rifa__valor{font-family:var(--cl-familia-marca);font-size:clamp(1.75rem,9cqi,2.25rem);line-height:1.06;letter-spacing:-.045em;font-weight:800;white-space:nowrap}
+.cl-rifa__rotulo{font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600;color:var(--cl-texto-terciario)}
+.cl-rifa__minimo{margin-top:var(--cl-espacio-1);font-size:.8125rem;line-height:1.125rem;font-weight:700;color:var(--cl-texto)}
+.cl-rifa__elegir{flex:none;min-height:52px;padding:0 18px 0 22px;pointer-events:none}
+.cl-rifa__accion{position:relative;z-index:2;flex:none}
+/* Sobre la foto: cuándo se sortea y el sello arriba; dónde se vende y guardar, abajo */
+.cl-rifa__chapa{position:absolute;z-index:2;left:var(--cl-espacio-3);display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 var(--cl-espacio-3);
+  font-size:var(--cl-tipografia-escala-metadato-size);line-height:1;font-weight:700;white-space:nowrap}
+.cl-rifa__chapa--fecha{top:var(--cl-espacio-3)}
+.cl-rifa__sellos{position:absolute;z-index:2;top:14px;right:var(--cl-espacio-3);display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.cl-rifa--vertical{container-type:inline-size}
+.cl-rifa--vertical > .cl-rifa__chapa--alcance{top:calc(100cqi*9/16 - 44px);padding-left:9px}
+
+/* Guardar sobre la foto: el enlace vive en el título y se extiende a toda la tarjeta */
+.cl-rifa__guardar{position:absolute;z-index:3;top:var(--cl-espacio-2);right:var(--cl-espacio-2)}
+.cl-rifa--vertical > .cl-rifa__guardar{top:calc(100cqi*9/16 - 56px)}
+.cl-rifa:not(.cl-rifa--vertical,.cl-rifa--catalogo) .cl-rifa__guardar{right:auto;left:var(--cl-espacio-2)}  /* en fila la foto está a la izquierda */
+.cl-rifa__enlace{padding:0;border:0;background:none;font:inherit;letter-spacing:inherit;color:inherit;text-align:left;text-decoration:none;cursor:pointer}
+.cl-rifa__enlace::after{content:"";position:absolute;inset:0;z-index:1}
+.cl-rifa .cl-rifa__enlace:focus-visible{outline:none}
+.cl-rifa--con-guardar:has(.cl-rifa__enlace:focus-visible){outline:2px solid var(--cl-foco);outline-offset:2px}
+
+/* Destacada: bloque Trébol con su luz, una por pantalla. Los colores los redefine .cl-bloque--trebol. */
+.cl-rifa--destacada{background:var(--cl-luz-trebol) var(--cl-protagonista);color:var(--cl-sobre-protagonista);box-shadow:0 10px 24px rgba(0,120,70,.16)}
+
+/* Catálogo web (desde 768 px): foto de 184, lo que se decide debajo y el sello al pie. */
+.cl-rifa--catalogo{--cl-rifa-foto:184px;display:flex;flex-direction:column;height:100%;box-shadow:0 0 0 1px rgba(6,61,39,.08),0 8px 20px rgba(6,61,39,.06)}
+.cl-rifa--catalogo > .cl-rifa__foto{flex:none;height:var(--cl-rifa-foto);min-height:0}
+.cl-rifa--catalogo > .cl-rifa__guardar{top:6px;right:6px;left:auto}
+.cl-rifa--catalogo > .cl-rifa__chapa--alcance{top:calc(var(--cl-rifa-foto) - 44px);padding-left:9px}
+.cl-rifa--catalogo > .cl-rifa__cuerpo{flex:1;gap:0;padding:var(--cl-espacio-4) 18px 18px}
+.cl-rifa--catalogo .cl-rifa__nombre{font-size:1.125rem;line-height:1.4375rem}
+.cl-rifa--catalogo .cl-rifa__rifador{flex-direction:column;align-items:flex-start;flex-wrap:nowrap;gap:0;margin-top:2px}
+.cl-rifa--catalogo .cl-rifa__quien{max-width:100%}
+.cl-rifa--catalogo .cl-rifa__valor{font-size:1.75rem;line-height:2rem}
+.cl-rifa--catalogo:not(.cl-rifa--ancha) .cl-rifa__valor--largo{font-size:1.375rem}  /* «COP 50,000», «$ 1.000.000»: cabe junto al botón */
+@media (max-width:1023px){.cl-rifa--catalogo:not(.cl-rifa--ancha) .cl-rifa__valor--largo{font-size:1.125rem}}
+.cl-rifa--catalogo .cl-rifa__venta{padding-top:14px;gap:var(--cl-espacio-2)}
+.cl-rifa--catalogo .cl-progreso{margin-top:14px;gap:var(--cl-espacio-2)}
+.cl-rifa--catalogo .cl-progreso__texto{color:var(--cl-texto)}
+.cl-rifa--catalogo .cl-rifa__pie{margin-top:14px}
+.cl-rifa--catalogo .cl-rifa__elegir.cl-btn--compacto{min-height:40px;padding:6px 18px}
+/* Destacada a lo ancho: la foto llena lo que deja el bloque Trébol de 352 */
+.cl-rifa--ancha{--cl-rifa-foto:376px;--cl-rifa-panel:min(352px,56%);display:grid;grid-template-columns:minmax(0,1fr) var(--cl-rifa-panel);height:auto;border-radius:32px 0 32px 32px;box-shadow:0 12px 28px rgba(0,120,70,.16)}
+.cl-rifa--ancha > .cl-rifa__foto{height:auto;min-height:var(--cl-rifa-foto)}
+.cl-rifa--ancha > .cl-rifa__chapa--fecha{left:var(--cl-espacio-4);top:var(--cl-espacio-4)}
+.cl-rifa--ancha > .cl-rifa__chapa--alcance{left:var(--cl-espacio-4);top:auto;bottom:var(--cl-espacio-4)}
+.cl-rifa--ancha > .cl-rifa__guardar{top:var(--cl-espacio-3);right:calc(var(--cl-rifa-panel) + var(--cl-espacio-3))}
+.cl-rifa--ancha > .cl-rifa__cuerpo{padding:var(--cl-espacio-5);box-shadow:none}
+.cl-rifa--ancha .cl-rifa__pie{margin:0 0 var(--cl-espacio-3)}
+.cl-rifa--ancha .cl-rifa__nombre{font-size:1.625rem;line-height:1.875rem;letter-spacing:-.03em;font-weight:800}
+.cl-rifa--ancha .cl-rifa__rifador{flex-flow:row wrap;align-items:center;gap:0 var(--cl-espacio-1);font-size:.8125rem;font-weight:600;letter-spacing:-.01em;color:inherit}
+.cl-rifa--ancha .cl-rifa__cifra{margin-top:auto;padding-top:var(--cl-espacio-3)}
+.cl-rifa--ancha .cl-rifa__valor{font-size:3.25rem;line-height:3.375rem;letter-spacing:-.05em}
+.cl-rifa--ancha .cl-rifa__rotulo{color:inherit}
+.cl-rifa--ancha .cl-rifa__elegir{width:100%;min-height:48px;margin-top:var(--cl-espacio-4)}
+.cl-rifa--ancha .cl-rifa__elegir .cl-icono{color:var(--cl-protagonista)}
+.cl-rifa--ancha .cl-sello{background:#fff}
+
+/* Sello de garantías ------------------------------------------------------- */
+.cl-sello{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:4px 10px 4px 8px;border-radius:var(--cl-radio-pildora);
+  background:var(--cl-energia);color:var(--cl-sobre-energia);white-space:nowrap;
+  font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600}
+.cl-sello .cl-icono{width:16px;height:16px}
+.cl-rifa--vertical .cl-sello{background:#fff}  /* sobre la foto se lee siempre */
+.cl-sello__dato{font-family:var(--cl-familia-marca);font-weight:700}
+
+/* Lista completa: título con su sello y filas blancas separadas por una línea */
+.cl-garantias{display:flex;flex-direction:column;gap:10px}
+.cl-garantias__cabeza{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--cl-espacio-2) var(--cl-espacio-3)}
+.cl-garantias__lista{overflow:hidden;background:var(--cl-superficie-elevada);color:var(--cl-texto);border-radius:var(--cl-esquina-tarjeta);box-shadow:var(--cl-elevacion-tarjeta)}
+.cl-garantias__item{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:14px;min-height:64px;padding:10px var(--cl-espacio-4);color:inherit;text-decoration:none}
+.cl-garantias__item + .cl-garantias__item{border-top:1px solid var(--cl-linea,var(--cl-borde))}
+.cl-garantias__item:focus-visible{outline-offset:-2px;border-radius:var(--cl-radio-celda)}
+@media (hover:hover){a.cl-garantias__item:hover,button.cl-garantias__item:hover{background:var(--cl-pagina)}}
+.cl-garantias__texto{display:block;min-width:0}
+.cl-garantias__titulo{display:block;font-size:1rem;line-height:1.375rem;font-weight:600}
+.cl-garantias__detalle{display:block;font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);font-weight:500;color:var(--cl-texto-terciario)}
+.cl-garantias__estado{display:grid;place-items:center;width:24px;height:24px;color:#00794A}
+.cl-garantias__item.is-pendiente .cl-garantias__estado{color:var(--cl-texto-terciario)}
+
+/* Cuadrícula de números ----------------------------------------------------- */
+/* A 390 px caben seis columnas de 53 px. Las columnas crecen con el texto, así las cinco cifras no se salen al ampliarlo. */
+.cl-numeros{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(52px,3.25rem),1fr));gap:6px}
+.cl-numeros__fila,.cl-numeros__celda{display:contents}  /* filas y celdas ARIA: no rompen la cuadrícula */
+.cl-numero{position:relative;display:grid;place-items:center;min-height:max(48px,3rem);min-width:0;padding:0;
+  border:1px solid var(--cl-numero-disponible-borde);border-radius:var(--cl-esquina-celda);
+  background:var(--cl-numero-disponible-fondo);color:var(--cl-numero-disponible-texto);
+  font-family:var(--cl-familia-marca);font-size:1rem;line-height:1;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;touch-action:manipulation;
+  transition:background-color var(--cl-mov-micro) var(--cl-mov-curva),transform var(--cl-mov-pulsacion) var(--cl-mov-curva)}
+.cl-numero.is-libre{box-shadow:var(--cl-elevacion-numero)}
+span.cl-numero{cursor:default}
+.cl-numero[aria-disabled="true"]{cursor:not-allowed}
+button.cl-numero:not([aria-disabled="true"]):active{transform:scale(var(--cl-mov-escala-pulsado))}
+@media (hover:hover){button.cl-numero[aria-pressed="false"]:hover{border-color:var(--cl-borde-control)}}
+.cl-numero.is-seleccionado{border-color:var(--cl-numero-seleccionado-borde);background:var(--cl-luz-numero-elegido) var(--cl-numero-seleccionado-fondo);box-shadow:var(--cl-elevacion-numero-elegido);color:var(--cl-numero-seleccionado-texto)}
+.cl-numero.is-reservado{border-color:var(--cl-numero-reservado-borde);background:var(--cl-numero-reservado-fondo);color:var(--cl-numero-reservado-texto)}
+.cl-numero.is-vendido{border-color:var(--cl-numero-vendido-borde);background:var(--cl-numero-vendido-fondo);color:var(--cl-numero-vendido-texto);text-decoration:line-through}
+.cl-numero.is-mio{border-color:var(--cl-numero-tuyo-borde);background:var(--cl-numero-tuyo-fondo);color:var(--cl-numero-tuyo-texto)}
+.cl-numero.is-no-vendido{border-style:dashed;border-color:var(--cl-numero-no-vendido-borde);background:var(--cl-numero-no-vendido-fondo);color:var(--cl-numero-no-vendido-texto)}
+.cl-numero.is-ganador{border-color:transparent;background:var(--cl-numero-ganador-fondo);color:var(--cl-numero-ganador-texto)}
+/* El reloj va en la esquina recta, encima de las cifras: no les quita ancho */
+.cl-numero__reloj{position:absolute;top:3px;right:3px;width:12px;height:12px}
+
+/* Leyenda plegable */
+.cl-leyenda{color:var(--cl-texto-secundario)}
+.cl-leyenda__titulo{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-2);min-height:var(--cl-control-alto);cursor:pointer;list-style:none;
+  font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);font-weight:600}
+.cl-leyenda__titulo::-webkit-details-marker{display:none}
+.cl-leyenda__titulo .cl-icono{transition:transform var(--cl-mov-micro) var(--cl-mov-curva)}
+.cl-leyenda[open] .cl-leyenda__titulo .cl-icono{transform:rotate(180deg)}
+.cl-leyenda__lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:var(--cl-espacio-3) var(--cl-espacio-4);padding-block:var(--cl-espacio-1) var(--cl-espacio-3)}
+.cl-leyenda li{display:flex;align-items:center;gap:var(--cl-espacio-2);font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);color:var(--cl-texto)}
+.cl-leyenda .cl-numero{flex:none;width:36px;min-height:28px;border-radius:8px 0 8px 8px;font-size:.75rem;box-shadow:none}
+.cl-leyenda .cl-numero::before{content:"00";text-decoration:inherit}
+.cl-leyenda .cl-numero.is-reservado::before{content:none}
+.cl-leyenda .cl-numero__reloj{position:static;width:16px;height:16px}
+
+/* Avance de venta ----------------------------------------------------------- */
+.cl-progreso{display:flex;flex-direction:column;gap:6px}
+.cl-progreso__barra{position:relative;height:8px;border-radius:var(--cl-radio-pildora);background:var(--cl-borde);overflow:hidden}
+.cl-progreso__barra > span{position:absolute;inset:0 auto 0 0;width:var(--valor,0%);border-radius:inherit;background:var(--cl-protagonista)}
+.cl-progreso--fina .cl-progreso__barra{height:6px}
+.cl-rifa--destacada .cl-progreso__barra{background:rgba(0,0,0,.16)}
+.cl-rifa--destacada .cl-progreso__barra > span{background:#000}
+.cl-rifa--destacada .cl-progreso__texto{color:var(--cl-sobre-protagonista)}
+.cl-progreso__texto{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 var(--cl-espacio-2);color:var(--cl-texto-terciario);
+  font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600}
+.cl-progreso__texto b{font-weight:700;color:var(--cl-texto)}
+.cl-progreso__texto span{white-space:nowrap}
+@media (forced-colors:active){.cl-progreso__barra{border:1px solid CanvasText}.cl-progreso__barra > span{background:Highlight;forced-color-adjust:none}}
+
+/* Etiquetas de estado -------------------------------------------------------- */
+.cl-etiqueta{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:2px 10px;border:1px solid transparent;border-radius:var(--cl-radio-pildora);
+  background:var(--cl-superficie-hundida);color:var(--cl-texto);white-space:nowrap;
+  font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600}
+.cl-etiqueta .cl-icono{width:14px;height:14px}
+.cl-etiqueta--activa{background:var(--cl-accion);color:var(--cl-sobre-accion)}                       /* En venta, En vivo */
+.cl-etiqueta--ganador{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}           /* Ganador, Destacada */
+.cl-etiqueta--exito{background:var(--cl-energia);color:var(--cl-sobre-energia)}                       /* Autorizada, Aprobado, Pagado */
+.cl-etiqueta--neutra{background:var(--cl-lienzo);border-color:var(--cl-borde);color:var(--cl-texto-terciario)} /* No ganador, Vencida, Retirado */
+.cl-etiqueta--alerta{background:var(--cl-alerta-suave);color:var(--cl-alerta-texto)}                  /* Con observaciones, Rechazado, Riesgo alto */
+.cl-etiqueta--dato{font-family:var(--cl-familia-marca)}                                               /* Res. 0000 de 2026 */
+
+/* Verificado (lo pone el sistema, nunca el usuario). La insignia trae colores fijos en su propio SVG. */
+.cl-verificado{display:inline-flex;align-items:center;gap:4px;color:var(--cl-texto-secundario);font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600}
+.cl-verificado .cl-icono{width:16px;height:16px}
+.cl-insignia-verificado{flex:none;display:inline-block;vertical-align:middle}
+.cl-cabecera__titulo .cl-insignia-verificado,.cl-lista__texto .cl-insignia-verificado{margin-left:4px;vertical-align:-2px}
+
+/* Video vertical a pantalla completa ------------------------------------------- */
+.cl-video{position:relative;isolation:isolate;flex:1;min-height:0;overflow:hidden;background:#121212;color:#fff;
+  --cl-texto:#FFFFFF;--cl-texto-secundario:#FFFFFF;--cl-texto-terciario:#FFFFFF;--cl-lienzo:#000000;--cl-superficie-hundida:rgba(255,255,255,.32);
+  --cl-borde:rgba(255,255,255,.28);--cl-accion:#FFFFFF;--cl-accion-hundida:#EEF2F0;--cl-sobre-accion:#000000;--cl-foco:#FFFFFF}
+.cl-video__medio{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.48)}
+.cl-video__estado{position:relative;z-index:3}  /* la hora y la batería, por encima del degradado de arriba */
+.cl-video__arriba{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:var(--cl-espacio-2) var(--cl-espacio-2) 0 var(--cl-espacio-4)}
+.cl-video__arriba--con-estado{top:44px}
+.cl-video__info{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;flex-direction:column;gap:14px;padding:0 var(--cl-margen-movil) var(--cl-espacio-4)}
+.cl-video__datos{padding-right:68px}
+/* Degradados solo donde hay texto encima, para que se lea: nunca de adorno */
+.cl-video__arriba::before,.cl-video__info::before{content:"";position:absolute;z-index:-1;pointer-events:none}
+.cl-video__arriba::before{inset:0 0 -32px;background:var(--cl-velo-video-arriba)}
+.cl-video__arriba--con-estado::before{top:-44px}
+.cl-video__info::before{inset:-62% 0 0;background:var(--cl-velo-video-abajo)}  /* el texto queda en la parte más oscura (62 %) */
+.cl-video__rifador{display:flex;align-items:center;gap:6px;font-weight:600;font-size:.9375rem;line-height:1.375rem}
+.cl-video__premio{margin-top:var(--cl-espacio-1);font-family:var(--cl-familia-marca);font-size:1.375rem;line-height:1.75rem;letter-spacing:-.035em;font-weight:800;text-wrap:balance}
+.cl-video__cuando{margin-top:var(--cl-espacio-1);font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);font-weight:500}
+.cl-video__fichas{display:flex;flex-wrap:wrap;gap:var(--cl-espacio-2);margin:0;padding:0;list-style:none}
+.cl-video__fichas li{display:inline-flex;align-items:center;height:36px;padding:0 14px;font-size:.8125rem;font-weight:700;white-space:nowrap}
+/* La única acción llena: el texto a la izquierda y el precio a la derecha */
+.cl-video__compra{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-3);width:100%;min-height:54px;padding:0 20px 0 24px;border:0;border-radius:var(--cl-radio-pildora);
+  background:var(--cl-protagonista);color:var(--cl-sobre-protagonista);text-decoration:none;cursor:pointer;
+  font-family:var(--cl-familia-marca);font-size:1.0625rem;letter-spacing:-.02em;font-weight:800;white-space:nowrap;transition:transform var(--cl-mov-pulsacion) var(--cl-mov-curva)}
+.cl-video__compra:active{transform:scale(var(--cl-mov-escala-pulsado))}
+.cl-video__legal{font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:500;color:var(--cl-texto);text-wrap:balance}
+.cl-video__lateral{position:absolute;right:var(--cl-espacio-3);bottom:124px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:20px}
+.cl-video__accion{display:flex;flex-direction:column;align-items:center;gap:4px;width:64px;min-height:48px;border:0;background:none;padding:0;color:#fff;cursor:pointer;touch-action:manipulation;
+  font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600;text-shadow:0 0 4px rgba(0,0,0,.8),0 1px 2px rgba(0,0,0,.8);
+  transition:transform var(--cl-mov-pulsacion) var(--cl-mov-curva)}
+.cl-video__accion:active{transform:scale(var(--cl-mov-escala-pulsado))}
+.cl-video__accion > .cl-icono{width:28px;height:28px}
+.cl-video__accion.is-activo{color:var(--cl-protagonista)}
+.cl-video__seguir{position:relative;margin-bottom:var(--cl-espacio-2)}
+.cl-video__seguir .cl-avatar{width:48px;height:48px;box-shadow:0 0 0 2px #fff;text-shadow:none}
+.cl-video__seguir b{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.cl-video__seguir b .cl-icono{width:14px;height:14px}
+
+/* Boleto digital ---------------------------------------------------------------- */
+/* Cabecera a color pleno (el color lo pone .cl-bloque--trebol o --negro), troquel y talón blanco.
+   Las muescas son un recorte de verdad (máscara): se ve lo que haya detrás, sea cual sea el fondo. */
+.cl-boleto{--cl-m:10px;container-type:inline-size;contain-intrinsic-inline-size:358px;position:relative;isolation:isolate;display:grid;grid-template-rows:auto auto;width:100%;max-width:358px;filter:drop-shadow(0 1px 1px rgba(6,61,39,.10))}
+.cl-boleto::before{content:"";position:absolute;z-index:-1;left:26px;right:26px;bottom:2px;height:64px;border-radius:28px;box-shadow:0 14px 26px 6px rgba(6,61,39,.20)}  /* solo cae debajo: en los lados mancharía las muescas */
+.cl-boleto__cuerpo{display:flex;flex-direction:column;gap:14px;min-width:0;padding:18px 20px 16px;border-radius:var(--cl-radio-bloque) 0 0 0;
+  --cl-corte:radial-gradient(circle at 0 100%,transparent var(--cl-m),#000 calc(var(--cl-m) + .5px)) 0 0/51% 100% no-repeat,radial-gradient(circle at 100% 100%,transparent var(--cl-m),#000 calc(var(--cl-m) + .5px)) 100% 0/51% 100% no-repeat;
+  -webkit-mask:var(--cl-corte);mask:var(--cl-corte)}
+.cl-boleto__cuerpo--apagado{background:var(--cl-superficie-hundida);color:var(--cl-texto)}
+.cl-boleto__cabeza{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-2)}
+.cl-boleto__cabeza > *{min-height:28px;padding-right:12px}
+.cl-boleto__cabeza .cl-etiqueta{padding-left:12px}
+.cl-boleto__numero{margin-left:-4px;font-family:var(--cl-familia-marca);font-variant-numeric:tabular-nums;font-size:min(6.5rem,calc((100cqi - 40px) / (var(--cl-caracteres,4) * .58)));line-height:.91;letter-spacing:-.05em;font-weight:800;white-space:nowrap}
+.cl-bloque--negro .cl-boleto__numero{color:var(--cl-protagonista)}
+.cl-boleto__cuerpo--apagado .cl-boleto__numero{color:var(--cl-texto-terciario)}
+.cl-boleto__rifa{font-family:var(--cl-familia-marca);font-size:var(--cl-tipografia-escala-h2-size);line-height:var(--cl-tipografia-escala-h2-line);letter-spacing:var(--cl-tipografia-escala-h2-tracking);font-weight:800;text-wrap:balance}
+.cl-boleto__rifador{font-size:.875rem;line-height:1.43;font-weight:600;color:var(--cl-texto-secundario)}
+.cl-boleto__datos,.cl-boleto__persona{display:flex;justify-content:space-between;gap:var(--cl-espacio-3);font-size:.8125rem;line-height:1.4;font-weight:600;color:var(--cl-texto-secundario)}
+.cl-boleto__datos{padding-top:12px;border-top:1px solid var(--cl-borde)}
+.cl-boleto__rotulo{display:block;font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600;color:var(--cl-texto-secundario)}
+.cl-boleto__legal{grid-column:1/-1;font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:500;color:var(--cl-texto-secundario);text-wrap:balance}
+/* El talón es papel: blanco con texto negro en cualquier fondo */
+.cl-boleto__talon{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--cl-espacio-4);padding:22px 20px 20px;background:#fff;color:#000;border-radius:0 0 var(--cl-radio-bloque) var(--cl-radio-bloque);
+  --cl-texto:#000000;--cl-texto-secundario:#063D27;--cl-accion:#000000;--cl-accion-hundida:#1F2623;--cl-sobre-accion:#FFFFFF;--cl-superficie-elevada:#FFFFFF;--cl-superficie-hundida:#EEF2F0;--cl-borde:rgba(6,61,39,.12);--cl-foco:#063D27;
+  --cl-corte:radial-gradient(circle at 0 0,transparent var(--cl-m),#000 calc(var(--cl-m) + .5px)) 0 0/51% 100% no-repeat,radial-gradient(circle at 100% 0,transparent var(--cl-m),#000 calc(var(--cl-m) + .5px)) 100% 0/51% 100% no-repeat;
+  -webkit-mask:var(--cl-corte);mask:var(--cl-corte)}
+.cl-boleto__talon::before{content:"";position:absolute;left:20px;right:20px;top:0;border-top:2px dashed #C4CFC9}
+.cl-boleto__comprobante{display:flex;flex-direction:column;align-items:flex-start;gap:var(--cl-espacio-3);min-width:0}
+.cl-boleto__codigo{display:block;font-family:var(--cl-familia-marca);font-variant-numeric:tabular-nums;font-size:1.1875rem;line-height:1.37;font-weight:800;letter-spacing:-.03em;overflow-wrap:anywhere}
+.cl-boleto__marco{flex-shrink:0;display:block;padding:12px;border:0;border-radius:18px;background:#fff;box-shadow:inset 0 0 0 1px rgba(6,61,39,.12)}
+button.cl-boleto__marco{cursor:pointer}
+.cl-boleto__qr{display:block;width:96px;height:96px}
+.cl-boleto__acciones{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:var(--cl-espacio-2)}
+.cl-boleto__acciones > .cl-btn{flex:1 1 auto}
+.cl-boleto--horizontal{contain-intrinsic-inline-size:680px;grid-template-rows:none;grid-template-columns:minmax(0,1fr) 196px;max-width:680px}
+.cl-boleto--horizontal .cl-boleto__cuerpo{border-radius:var(--cl-radio-bloque) 0 0 var(--cl-radio-bloque);
+  --cl-corte:radial-gradient(circle at 100% 0,transparent var(--cl-m),#000 calc(var(--cl-m) + .5px)) 0 0/100% 51% no-repeat,radial-gradient(circle at 100% 100%,transparent var(--cl-m),#000 calc(var(--cl-m) + .5px)) 0 100%/100% 51% no-repeat}
+.cl-boleto--horizontal .cl-boleto__persona{margin-top:-8px}
+.cl-boleto--horizontal .cl-boleto__talon{grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;gap:var(--cl-espacio-2);text-align:center;border-radius:0 0 var(--cl-radio-bloque) 0;
+  --cl-corte:radial-gradient(circle at 0 0,transparent var(--cl-m),#000 calc(var(--cl-m) + .5px)) 0 0/100% 51% no-repeat,radial-gradient(circle at 0 100%,transparent var(--cl-m),#000 calc(var(--cl-m) + .5px)) 0 100%/100% 51% no-repeat}
+.cl-boleto--horizontal .cl-boleto__talon::before{left:0;right:auto;top:20px;bottom:20px;border-top:0;border-left:2px dashed #C4CFC9}
+.cl-boleto--horizontal .cl-boleto__acciones{flex-direction:column;align-self:stretch;justify-self:stretch}
+
+/* Cuántos boletos: el número es lo grande de la pantalla */
+.cl-cantidad{display:flex;flex-direction:column;align-items:center;gap:var(--cl-espacio-4)}
+.cl-cantidad__fila{display:flex;align-items:center;justify-content:space-between;gap:var(--cl-espacio-4);width:100%;max-width:340px}
+.cl-cantidad__boton{flex:none;display:grid;place-items:center;width:60px;height:60px;padding:0;border:0;border-radius:50%;background:var(--cl-lienzo);color:var(--cl-texto);box-shadow:var(--cl-elevacion-tarjeta);cursor:pointer}
+.cl-cantidad__boton:active{transform:scale(var(--cl-mov-escala-pulsado))}
+.cl-cantidad__boton:disabled{background:var(--cl-superficie-hundida);color:var(--cl-texto-deshabilitado);box-shadow:none;cursor:not-allowed;transform:none}
+.cl-cantidad__valor{display:flex;flex-direction:column;align-items:center;min-width:0}
+.cl-cantidad__valor b{font-family:var(--cl-familia-marca);font-size:5.25rem;line-height:.95;font-weight:800;letter-spacing:-.06em;font-variant-numeric:tabular-nums}
+.cl-cantidad__valor span{font-weight:600}
+.cl-cantidad__atajos{display:flex;gap:var(--cl-espacio-2)}
+.cl-cantidad__atajos .cl-chip{min-width:64px;justify-content:center}
+.cl-cantidad__nota{font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);font-weight:500;color:var(--cl-texto-terciario)}
+.cl-elegidos{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
+.cl-elegidos__titulo{font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.5rem;font-weight:800;letter-spacing:-.02em}
+.cl-elegidos__lista{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--cl-espacio-2);margin:0;padding:0;list-style:none}
+.cl-elegidos__lista .cl-numero{width:100%;min-height:44px}
+.cl-elegidos__hueco{display:block;height:44px;border:2px dashed #8FA69B;border-radius:12px 0 12px 12px}
+
+/* Combo: varios premios, un solo ganador */
+.cl-premios{margin:0;padding:0 var(--cl-espacio-4);list-style:none;background:var(--cl-lienzo);border-radius:var(--cl-esquina-tarjeta);box-shadow:var(--cl-elevacion-tarjeta)}
+.cl-premios li{display:flex;align-items:center;gap:var(--cl-espacio-3);padding:var(--cl-espacio-3) 0}
+.cl-premios li + li{border-top:1px solid var(--cl-borde)}
+.cl-premios .cl-foto{flex:none;width:64px;border-radius:var(--cl-esquina-chica)}
+.cl-premios .cl-foto__nota{display:none}
+.cl-premios__texto{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.cl-premios__texto > span:not(.cl-etiqueta){font-size:var(--cl-tipografia-escala-compacto-size);line-height:var(--cl-tipografia-escala-compacto-line);color:var(--cl-texto-terciario)}
+.cl-premios__valor{flex:none;font-family:var(--cl-familia-marca);font-size:.9375rem;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.cl-combo{display:flex;flex-direction:row;align-items:center;gap:14px}
+.cl-combo > div{min-width:0}
+.cl-combo__icono{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:var(--cl-esquina-celda);background:#000;color:var(--cl-protagonista)}

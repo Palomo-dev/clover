@@ -4,15 +4,18 @@ A-02 plazo para reclamar desde la fecha del sorteo, leído de los parámetros ·
 A-18 código único de verificación · A-19 cinco días hábiles para la declaración jurada · A-13 documentos solo en PDF.
 """
 
+import io
 import shutil
 import tempfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from sqlalchemy import select, text
 
 from app.core import reloj
+from app.core.semilla_catalogo import sembrar_todo
 from app.modulos.archivos import almacen as almacen_mod
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.dinero_entrega import desembolsos, entregas, premio
@@ -39,26 +42,36 @@ def _fecha_sorteo(db, esc) -> datetime:
     return db.scalar(select(Sorteo.fecha_sorteo).where(Sorteo.rifa_id == esc.rifa.id))
 
 
-@pytest.fixture
-def plazo_un_anio(db):
-    """El parámetro que pide A-02 (lo crea la integradora en el núcleo; aquí se siembra solo para la prueba)."""
+def _meses(db, valor: int) -> None:
     db.execute(
-        text(
-            "INSERT INTO parametros (clave, valor, unidad, fuente, referencia, descripcion) VALUES "
-            "('plazo_reclamo_premio_meses', '12', 'meses', 'ley', 'Coljuegos §3.3.4 p.37', 'prueba') "
-            "ON CONFLICT (clave) DO UPDATE SET valor = '12'"
-        )
+        text("UPDATE parametros SET valor = to_jsonb(CAST(:v AS int)) WHERE clave = 'plazo_reclamo_premio_meses'"),
+        {"v": valor},
     )
     db.commit()
-    yield
+
+
+@pytest.fixture
+def solo_en_dias(db):
+    """Sin `plazo_reclamo_premio_meses`, manda `plazo_reclamo_premio_dias`. Al terminar vuelve el del catálogo."""
     db.execute(text("DELETE FROM parametros WHERE clave = 'plazo_reclamo_premio_meses'"))
     db.commit()
+    yield
+    sembrar_todo(db)
+    db.commit()
+
+
+@pytest.fixture
+def plazo_corto(db):
+    """Un plazo de 6 meses, para probar que un cambio del parámetro llega a las entregas abiertas."""
+    _meses(db, 6)
+    yield
+    _meses(db, 12)
 
 
 # ---- A-02 · Plazo para reclamar ---------------------------------------------------------------------
 
 
-def test_plazo_de_reclamo_desde_la_fecha_del_sorteo_con_el_parametro_en_dias(cliente, db):
+def test_plazo_de_reclamo_desde_la_fecha_del_sorteo_con_el_parametro_en_dias(cliente, db, solo_en_dias):
     esc, boleto = _listo(cliente, db)
     sorteo = _fecha_sorteo(db, esc).astimezone(reloj.ZONA_NEGOCIO).date()
     dias = catalogo.parametros(db).plazo_reclamo_premio_dias
@@ -69,7 +82,7 @@ def test_plazo_de_reclamo_desde_la_fecha_del_sorteo_con_el_parametro_en_dias(cli
     assert p["plazo"].startswith((sorteo + timedelta(days=dias)).isoformat())
 
 
-def test_plazo_de_un_anio_en_meses_y_se_aplica_a_las_entregas_abiertas(cliente, db, plazo_un_anio):
+def test_plazo_de_un_anio_en_meses_y_se_aplica_a_las_entregas_abiertas(cliente, db):
     esc, boleto = _listo(cliente, db)
     sorteo = _fecha_sorteo(db, esc).astimezone(reloj.ZONA_NEGOCIO).date()
     e = _entrega(db, esc)
@@ -83,29 +96,19 @@ def test_plazo_de_un_anio_en_meses_y_se_aplica_a_las_entregas_abiertas(cliente, 
     assert e.vence_en == premio.fin_del_dia(e.identidad_verificada_en + timedelta(days=dias))
 
 
-def test_si_el_parametro_cambia_las_entregas_sin_reclamar_toman_el_plazo_nuevo(cliente, db):
+def test_si_el_parametro_cambia_las_entregas_sin_reclamar_toman_el_plazo_nuevo(cliente, db, plazo_corto):
     esc, _ = _listo(cliente, db)
     antes = _entrega(db, esc).plazo_reclamo
-    db.execute(
-        text(
-            "INSERT INTO parametros (clave, valor, unidad, fuente, referencia, descripcion) VALUES "
-            "('plazo_reclamo_premio_meses', '12', 'meses', 'ley', 'Coljuegos', 'prueba')"
-        )
-    )
-    db.commit()
-    try:
-        entregas.trabajo_vencer_entregas(db)
-        e = _entrega(db, esc)
-        assert e.plazo_reclamo > antes + timedelta(days=300) and e.codigo_vence_en == e.plazo_reclamo
-    finally:
-        db.execute(text("DELETE FROM parametros WHERE clave = 'plazo_reclamo_premio_meses'"))
-        db.commit()
+    _meses(db, 12)
+    entregas.trabajo_vencer_entregas(db)
+    e = _entrega(db, esc)
+    assert e.plazo_reclamo > antes + timedelta(days=170) and e.codigo_vence_en == e.plazo_reclamo
 
 
 # ---- A-17 · Estados del premio y prescripción --------------------------------------------------------
 
 
-def test_premio_sin_reclamar_prescribe_al_vencer_el_plazo(cliente, db, plazo_un_anio):
+def test_premio_sin_reclamar_prescribe_al_vencer_el_plazo(cliente, db):
     esc, boleto = _listo(cliente, db)
     p = cliente.get(f"/premios/{boleto}", headers=esc.laura.h).json()
     assert p["estado_premio"]["codigo"] == "pendiente_por_reclamar" and p["estado_premio"]["reporte"] == "Por pagar"
@@ -190,7 +193,7 @@ def test_codigo_por_correo_guardado_como_huella_y_aviso_al_rifador(cliente, db):
     buzon_r = cliente.get(
         "/ensayo/buzon", params={"destino": esc.rifador.u.correo, "canal": "correo"}, headers=esc.rifador.h
     )
-    assert any("tiene ganador" in m["asunto"] for m in buzon_r.json())
+    assert any("Ya hay resultado" in m["asunto"] for m in buzon_r.json())
     # El código del correo sirve para registrar la entrega (también en minúsculas y sin guion).
     a.verificar(cliente, esc, boleto)
     a.proponer(cliente, esc, dias=0)
@@ -314,10 +317,22 @@ def _subir(cliente, persona, contenido: bytes, proposito: str, nombre: str):
     )
 
 
+def test_la_foto_de_la_declaracion_se_guarda_en_pdf(cliente, db, almacen):
+    esc, _ = _listo(cliente, db)
+    foto = io.BytesIO()
+    Image.new("RGBA", (900, 1200), (0, 0, 0, 0)).save(foto, format="PNG")
+    r = _subir(cliente, esc.laura, foto.getvalue(), "declaracion_jurada", "Declaración.PNG")
+    assert r.status_code == 201, r.text
+    archivo = r.json()
+    assert archivo["tipo_contenido"] == "application/pdf" and archivo["nombre"] == "Declaración.pdf"
+    contenido = cliente.get(f"/archivos/{archivo['referencia']}/contenido", headers=esc.laura.h).content
+    assert contenido.startswith(b"%PDF-") and len(contenido) == archivo["tamano"]
+
+
 def test_declaracion_y_tarjeta_solo_en_pdf(cliente, db, almacen):
     esc, boleto = _listo(cliente, db)
-    r = _subir(cliente, esc.laura, JPG, "declaracion_jurada", "declaracion.jpg")
-    assert r.status_code == 415, r.text
+    r = _subir(cliente, esc.laura, JPG, "declaracion_jurada", "declaracion.jpg")  # una foto dañada
+    assert r.status_code == 422 and r.json()["error"]["codigo"] == "FOTO_ILEGIBLE", r.text
     pdf = _subir(cliente, esc.laura, PDF, "declaracion_jurada", "declaracion.pdf")
     assert pdf.status_code == 201, pdf.text
     assert _subir(cliente, esc.rifador, PDF, "foto_entrega", "foto.pdf").status_code == 415

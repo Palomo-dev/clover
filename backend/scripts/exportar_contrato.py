@@ -76,6 +76,8 @@ PLAN: list[tuple[str, str, str, str]] = [
     ("C10", "GET", "/boletos/{boleto_id}", "Detalle de boleto con QR"),
     ("C15", "GET", "/verificador/{codigo}", "Verificador público"),
     ("C11", "GET", "/rifas/{codigo}/resultado", "Resultado del sorteo"),
+    ("A3", "GET", "/admin/certificados", "Certificados de empresa nuevos por revisar (paginado)"),
+    ("A3", "POST", "/admin/certificados/{renovacion_id}/decision", "Aprobar o devolver un certificado"),
     ("A3", "GET", "/admin/verificaciones", "Cola de verificaciones (paginado)"),
     ("A3", "POST", "/admin/verificaciones/{verificacion_id}/decision", "Aprobar o rechazar verificación"),
     ("A4", "GET", "/admin/rifas", "Cola de rifas (paginado)"),
@@ -135,9 +137,12 @@ PLAN: list[tuple[str, str, str, str]] = [
     ("A5 · A7 · R4", "GET", "/calendario/festivos", "Festivos de Colombia"),
     ("R14", "GET", "/rifador/rifas/{codigo}/ventas", "Ventas por día y compradores distintos"),
     ("R14", "GET", "/rifador/rifas/{codigo}/ventas/recientes", "Ventas recientes (paginado)"),
+    ("R14", "GET", "/rifador/rifas/{codigo}/numeros/{numero}", "Un número y el alias de quien lo compró"),
     ("R7–R12", "DELETE", "/rifador/rifas/{codigo}", "Descartar un borrador"),
     ("R18", "GET", "/rifador/historial", "Rifas anteriores (paginado)"),
+    ("C16 · R18", "GET", "/ayuda/preguntas", "Preguntas frecuentes de cada app"),
     ("R18", "GET", "/rifador/documentos", "Documentos y su estado"),
+    ("R18", "POST", "/rifador/documentos/certificado", "Mandar un certificado nuevo"),
     ("R19", "GET", "/rifador/perfil-publico", "Perfil público"),
     ("R19", "PATCH", "/rifador/perfil-publico", "Editar el perfil público"),
     ("C2 · C4", "GET", "/rifas/{codigo}/conteos", "Conteos livianos con ETag"),
@@ -161,6 +166,21 @@ PLAN: list[tuple[str, str, str, str]] = [
     ("C5", "PUT", "/cuenta/jugador", "Guardar y confirmar mis datos de jugador"),
     ("C5", "POST", "/cuenta/jugador/lecturas", "Leer el documento (escaneo)"),
     ("C5", "POST", "/cuenta/jugador/confirmacion", "Confirmar que mis datos siguen iguales (12 meses)"),
+    # Cuenta del rifador (25/12/2026)
+    ("R2", "POST", "/rifador/registro/validacion", "Revisar los datos antes de pedir el código de registro"),
+    ("R3 · R4", "POST", "/rifador/verificacion/videollamada", "Pedir la verificación por videollamada"),
+    ("R5", "POST", "/rifador/cuenta-bancaria/codigo", "Código que autoriza la cuenta bancaria"),
+    ("R5", "POST", "/rifador/cuenta-bancaria/recordatorio", "«Lo hago después»: enlace y recordatorios"),
+    ("A3", "GET", "/admin/videollamadas", "Videollamadas de verificación (paginado)"),
+    ("A3", "PUT", "/admin/videollamadas/{videollamada_id}/agenda", "Agendar o cambiar la hora"),
+    ("A3", "POST", "/admin/videollamadas/{videollamada_id}/resultado", "Aprobada, rechazada o no asistió"),
+    # Idiomas y países (25/12/2026)
+    ("Todas", "GET", "/idiomas", "Idiomas de Clover"),
+    ("Todas", "GET", "/paises", "Países, su moneda y su hora"),
+    ("A11", "GET", "/admin/configuracion/paises", "Países con su autoridad"),
+    ("C16", "GET", "/textos-legales/{clave}", "Texto legal por idioma, con su versión"),
+    ("C16", "GET", "/usuarios/yo/textos-legales", "Qué versión acepté y cuál me falta"),
+    ("C16", "POST", "/usuarios/yo/textos-legales", "Aceptar la versión vigente"),
 ]
 
 CONVENCIONES = """## Convenciones del contrato
@@ -168,11 +188,15 @@ CONVENCIONES = """## Convenciones del contrato
 - **Autenticación:** `Authorization: Bearer <token>`; el token sale de `POST /acceso/sesiones`
   (`app`: `compradores`, `rifadores` o `panel`). En ensayo el código llega a `GET /ensayo/buzon`.
 - **Errores:** siempre `{"error": {"codigo": "NUMEROS_NO_DISPONIBLES", "mensaje": "…", "detalles": {…}}}`.
-  El `codigo` es estable y es lo que deciden las apps; el `mensaje` está en español, tuteando, y se puede
-  mostrar tal cual. Validación de campos: `DATOS_INVALIDOS` (422) con `detalles.campos`.
+  El `codigo` es estable y es lo que deciden las apps; el `mensaje` llega en el idioma pedido (o en español si
+  no está traducido), tuteando, y se puede mostrar tal cual. Validación de campos: `DATOS_INVALIDOS`
+  (422) con `detalles.campos`.
+- **Idioma:** el guardado en la persona, luego `Accept-Language`, luego español (`es`, `en`, `pt`). La respuesta
+  dice cuál en `Content-Language`. El país va aparte.
 - **Listados paginados:** `?pagina=1&por_pagina=20` (máximo 100) → `{"items", "total", "pagina",
   "por_pagina", "paginas"}`.
-- **Dinero:** pesos enteros (`80000`), nunca decimales. **Fechas:** ISO 8601 con zona (`-05:00`).
+- **Dinero:** pesos enteros (`80000`), nunca decimales, con su `moneda` (`COP`).
+  **Fechas:** ISO 8601 con zona (`-05:00`).
 - **Números de boleto:** texto con ceros a la izquierda según el tamaño (`"0427"`, `"75427"`), nunca menos
   de 4 cifras. El tamaño y su regla vienen de `GET /parametros` → `tamanos_rifa`.
 - **Entorno:** `GET /entorno` → `banda.visible` y `banda.texto` para pintar la banda de ensayo.
@@ -232,13 +256,26 @@ def main() -> None:
     print(f"Códigos de error documentados: {exportar_errores()}.")
 
 
+def _traducido(mensaje: str) -> bool:
+    """El ejemplo puede venir cortado (la expresión de abajo lee solo la primera línea del mensaje)."""
+    import re
+
+    from app.core.traducciones.errores import ERRORES
+
+    ejemplo = re.sub(r"\{[^}]*\}", "{}", mensaje).strip()
+    return len(ejemplo) > 12 and any(es.startswith(ejemplo) for es in ERRORES)
+
+
 def exportar_errores() -> int:
     """Escribe docs/api/ERRORES.md: cada código de error estable con un mensaje de ejemplo y su módulo."""
     import re
 
+    from app.core.traducciones.errores import POR_CODIGO
+
     patron = re.compile(
-        r'(?:ErrorClover|Conflicto|SinPermiso|NoAutenticado)\(\s*"([A-Z][A-Z0-9_]{3,})",\s*(?:f?"([^"]*)")?'
-        r'|NoEncontrado\(\s*f?"([^"]*)",\s*"([A-Z][A-Z0-9_]{3,})"'
+        r'(?:ErrorClover|Conflicto|SinPermiso|NoAutenticado|\b_error(?:_campo)?|return|return \(|"codigo":)\(?\s*'
+        r'"([A-Z][A-Z0-9]*_[A-Z0-9_]{2,})",\s*(?:"mensaje": )?(?:f?"([^"]*)")?'
+        r'|NoEncontrado\(\s*f?"([^"]*)"(?:\s*f?"[^"]*")*,\s*"([A-Z][A-Z0-9_]{3,})"'
     )
     codigos: dict[str, tuple[str, set[str]]] = {}
     base = Path(__file__).resolve().parents[1] / "app"
@@ -272,14 +309,18 @@ def exportar_errores() -> int:
         "",
         "Generado por `backend/scripts/exportar_contrato.py` a partir del código. Formato de todo error:",
         '`{"error": {"codigo": "…", "mensaje": "…", "detalles": {…}}}`. Las apps deciden por `codigo` (estable)',
-        "y muestran `mensaje` (español, tuteando). Los mensajes con `{…}` llevan datos del caso.",
+        "y muestran `mensaje` (tuteando). Los mensajes con `{…}` llevan datos del caso. «en, pt»: el ejemplo ya está",
+        "traducido; los demás llegan en español (app/core/traducciones/errores.py).",
         "",
-        "| Código | Mensaje de ejemplo | Módulo |",
-        "| --- | --- | --- |",
+        "| Código | Mensaje de ejemplo | Módulo | Traducido |",
+        "| --- | --- | --- | --- |",
     ]
     for codigo in sorted(codigos):
         mensaje, modulos = codigos[codigo]
-        lineas.append(f"| `{codigo}` | {mensaje.replace('|', '/')[:140]} | {', '.join(sorted(modulos))} |")
+        traducido = "en, pt" if codigo in POR_CODIGO or _traducido(mensaje) else ""
+        lineas.append(
+            f"| `{codigo}` | {mensaje.replace('|', '/')[:140]} | {', '.join(sorted(modulos))} | {traducido} |"
+        )
     (DESTINO / "ERRORES.md").write_text("\n".join(lineas) + "\n", encoding="utf-8")
     return len(codigos)
 

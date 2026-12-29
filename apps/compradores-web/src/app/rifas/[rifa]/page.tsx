@@ -1,397 +1,248 @@
 'use client';
 
 /**
- * C2 · Ficha de la rifa (diseno/cweb/f1/C2-1440.html y C2-390.html).
- * Galería y secciones a la izquierda (7 col), columna de compra fija a la derecha (5 col).
- * Por debajo de 1024, una sola columna con la Barra de compra fija abajo.
- * Disponibles y «En vivo» se actualizan solos con `suscribirConteos` (eventos del servidor, o consulta con ETag
+ * C2 · Ficha de la rifa (tableros Ficha, FichaCinco, FichaVisitante, FichaPausa, FichaCerrada, FichaSorteada y los de
+ * tableta). Desde 1024, galería y secciones a la izquierda y la compra fija a la derecha; en tableta y celular, una
+ * columna con la compra también en la barra de abajo.
+ * Disponibles y reservas se actualizan solos con `suscribirConteos` (eventos del servidor, o consulta con ETag
  * si no hay); si la conexión falla se queda el último dato. Sin red, el aviso «Reconectando…».
  */
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
-import {
-  ErrorDatos,
-  faltan,
-  fecha,
-  fechaHora,
-  hora,
-  miles,
-  nombreLoteria,
-  pesos,
-  textoVendidos,
-  type Rifa,
-  type Rifador,
-} from '@clover/datos-compradores';
-import { InsigniaVerificado } from '@clover/ui-web';
-import { Icono, Marco, Migas, Responsable } from '@/locales';
+import { useParams, usePathname } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
+import { ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, type Boleto, type Rifa, frenoDe } from '@clover/datos-compradores';
+import { Aviso, BotonIcono, Etiqueta, Icono, InsigniaVerificado, useIdioma } from '@clover/ui-web';
+import { Marco, Migas } from '@/locales';
+import { BarraAccion, Cargando, Dialogo, Esqueleto, EstadoCentrado } from '@/locales/kit';
 import { useConsulta } from '@/datos/consulta';
+import { useControl } from '@/datos/control';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
+import { RifaOculta, SinComprar } from '@/locales/control/en-compra';
 import { useParametros } from '@/datos/parametros';
 import { AvisoVentasEnPausa, pausaDeVentas } from '@/locales/ventas-pausa';
-import {
-  Aviso,
-  EtiquetaRifa,
-  NombreVerificado,
-  RifadorPie,
-  SelloCompacto,
-  conConteos,
-  disponibles,
-  hrefGrupo,
-  textoSorteo,
-  useAhora,
-  useConteosEnVivo,
-  useSinRed,
-} from '@/locales/f1/comun';
-import { Modal, useCompartir } from '@/locales/f1/capas';
+import { SelloYFrase, conConteos, disponibles, hrefGrupo, useAhora, useConteosEnVivo, useMedia, useSinRed } from '@/locales/f1/comun';
+import { TarjetaCompartir, useCompartir } from '@/locales/f1/capas';
+import { AsiSaleElGanador, Galeria, GarantiasFicha, Plegable, TarjetaRifador, TituloSeccion } from '@/locales/f1/ficha';
 import { textoCompartirRifa } from '@/locales/f1/descubrir';
 import { EnlaceSorteo } from '@/locales/sorteo/enlace';
+import { useLugar } from '@/locales/compra2026/ciudad';
+import { PremiosDelCombo, UnaPersonaGana, cuantosPremios, esCombo } from '@/locales/compra2026/combo';
+import { BandaLugar, LineaLugar } from '@/locales/compra2026/ficha-lugar';
+import { nombreLugar, seCompraDesde } from '@/locales/compra2026/lugar-texto';
+import { FilaMinimo, minimoDe } from '@/locales/compra2026/minimo';
+import { RegalosDeLaRifa } from '@/locales/cuenta2026/regalo-entradas';
+import { BarraOtroPais, TarjetaOtroPais } from '@/locales/cuenta2026/region';
+import { usePaisApp } from '@/idiomas';
 
-const GARANTIAS = (r: Rifa) => ['Rifador verificado', 'Premio verificado', `Autorizada · ${r.garantias.autorizacion}`, 'Póliza vigente', 'Derechos pagados'];
-const TOTAL_MEDIOS = 5;
-
-function Galeria({ rifa, movil }: { rifa: Rifa; movil?: boolean }) {
-  const [i, setI] = useState(0);
-  const [video, setVideo] = useState(false);
-  const esVideo = i === 0;
-  const principal = (
-    <div className={`cl-foto ${movil ? 'cw-f1-galeria-movil' : 'cw-f1-galeria'}`}>
-      {esVideo ? (
-        <button type="button" className="cw-f1-galeria__abrir" aria-label={`Ver video del premio, 0:32`} onClick={() => setVideo(true)}>
-          <span className="cw-f1-reproducir">
-            <Icono nombre="reproducir" tam={32} />
-          </span>
-        </button>
-      ) : (
-        <Icono nombre="premio" tam={48} etiqueta={`Foto ${i} del premio ${rifa.nombre}`} />
-      )}
-      {esVideo && (
-        <span className="cw-f1-pildora" style={{ left: 16, bottom: 16 }}>
-          <Icono nombre="reproducir" tam={16} />
-          Ver video · 0:32
-        </span>
-      )}
-      <span className="cw-f1-pildora cw-f1-pildora--mono" style={{ right: 16, bottom: 16 }} aria-live="polite">
-        {i + 1} / {TOTAL_MEDIOS}
-      </span>
-      <button type="button" className="cl-btn-icono cw-f1-galeria__flecha cw-f1-galeria__flecha--izq" aria-label="Foto anterior" disabled={i === 0} onClick={() => setI(i - 1)}>
-        <Icono nombre="atras" />
-      </button>
-      <button
-        type="button"
-        className="cl-btn-icono cw-f1-galeria__flecha cw-f1-galeria__flecha--der"
-        aria-label="Foto siguiente"
-        disabled={i === TOTAL_MEDIOS - 1}
-        onClick={() => setI(i + 1)}
-      >
-        <Icono nombre="adelante" />
-      </button>
-    </div>
-  );
+function Barra({ rifa }: { rifa: Rifa }) {
+  const { t } = useIdioma();
   return (
-    <div className="cw-f1-galeria-envoltura" role="region" aria-roledescription="carrusel" aria-label={`Fotos y video de ${rifa.nombre}`}>
-      {principal}
-      {!movil && (
-        <div className="cw-f1-miniaturas cw-f1-m16">
-          {Array.from({ length: TOTAL_MEDIOS }, (_, k) => (
-            <button
-              key={k}
-              type="button"
-              className="cl-foto"
-              aria-current={k === i ? 'true' : undefined}
-              aria-label={k === 0 ? 'Video del premio · 0:32' : `Foto ${k}`}
-              onClick={() => setI(k)}
-            >
-              {k === 0 ? (
-                <span className="cw-f1-reproducir cw-f1-reproducir--s">
-                  <Icono nombre="reproducir" />
-                </span>
-              ) : (
-                <Icono nombre="premio" />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-      <Modal abierto={video} alEscape={() => setVideo(false)} etiqueta={`Video de la rifa ${rifa.nombre}`} className="cw-f1-visor-video">
-        <button type="button" className="cl-btn-icono cw-f1-visor-video__cerrar" aria-label="Cerrar" onClick={() => setVideo(false)} data-foco-inicial>
-          <Icono nombre="cerrar" />
-        </button>
-        <Icono nombre="premio" tam={48} />
-        <p className="cl-pie">Video del premio · 0:32 (muestra)</p>
-      </Modal>
+    <div
+      className="cl-progreso__barra"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={porcentaje(rifa.vendidos, rifa.cantidadBoletos)}
+      aria-label={t(`${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} boletos vendidos`)}
+    >
+      <span style={{ ['--valor' as string]: `${porcentaje(rifa.vendidos, rifa.cantidadBoletos)}%` }} />
     </div>
   );
 }
 
-function CajaPrecio({ rifa, vivo }: { rifa: Rifa; vivo: boolean }) {
-  const cerrada = rifa.estado !== 'en_venta';
+/** Lo que se decide para comprar: precio, sorteo y cuántos quedan. */
+function BloqueCompra({ rifa, vivo, ahora, fuera, children }: { rifa: Rifa; vivo: boolean; ahora: Date; fuera: boolean; children: ReactNode }) {
+  const { t } = useIdioma();
   return (
-    <div className="cw-f1-precio">
-      <p className="cw-f1-precio__linea">
-        <span className="cw-f1-mono20">{pesos(rifa.precioBoleto)}</span>
-        <span className="cl-cuerpo cl-texto-2">por boleto</span>
-      </p>
-      <div className="cl-progreso cw-f1-m8">
-        <div
-          className="cl-progreso__barra"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={rifa.cantidadBoletos}
-          aria-valuenow={rifa.vendidos}
-          aria-label={`${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} boletos vendidos`}
-        >
-          <span style={{ ['--valor' as string]: `${cerrada ? 100 : Math.floor((rifa.vendidos / rifa.cantidadBoletos) * 100)}%` }} />
-        </div>
+    <div className="cw-compra cl-bloque cl-bloque--trebol">
+      <div className="cw-compra__fila">
+        <p>
+          <span>{t('Boleto')}</span>
+          <b className={`cw-compra__precio${t(pesos(rifa.precioBoleto, rifa.moneda)).length > 9 ? ' cw-compra__precio--largo' : ''}`}>{t(pesos(rifa.precioBoleto, rifa.moneda))}</b>
+        </p>
+        <p className="cw-compra__sorteo">
+          <span>{t('Sortea el')}</span>
+          <b>
+            <time dateTime={rifa.fechaSorteo}>{t(diaMes(rifa.fechaSorteo))}</time>
+          </b>
+          <small>
+            {t(`${hora(rifa.fechaSorteo)} · faltan ${faltan(ahora, rifa.fechaSorteo)}`)}
+          </small>
+        </p>
       </div>
-      <div className="cw-f1-entre cw-f1-precio__cifras cw-f1-m8">
-        <span className="cl-dato">{textoVendidos(rifa.vendidos, rifa.cantidadBoletos)}</span>
-        {!cerrada && (
-          <span className="cl-dato" aria-live="polite">
-            {miles(disponibles(rifa))} disponibles
+      <div className={`cw-compra__avance${vivo ? ' is-vivo' : ''}`}>
+        <Barra rifa={rifa} />
+        <p>
+          <span>
+            {t(`${miles(rifa.vendidos)} vendidos`)}{rifa.reservados > 0 && t(` · ${miles(rifa.reservados)} en reserva`)}
           </span>
-        )}
+          <span aria-live="polite">{t(`${miles(disponibles(rifa))} disponibles`)}</span>
+        </p>
       </div>
-      {cerrada ? (
-        <p className="cl-pie cl-texto-2 cw-f1-m8">Ventas cerradas</p>
-      ) : (
-        <p className={`cw-f1-vivo cl-pie cl-texto-2 cw-f1-m8${vivo ? ' is-pulso' : ''}`}>En vivo · {miles(rifa.reservados)} en reserva ahora</p>
-      )}
+      {(rifa.compraMinima ?? 1) > 1 && <FilaMinimo rifa={rifa} />}
+      <div className={fuera ? 'cw-compra__fuera' : 'cw-desde-1024'}>{children}</div>
     </div>
   );
 }
 
-function FilasSorteo({ rifa, ahora }: { rifa: Rifa; ahora: Date }) {
+/** Ventas cerradas o sorteada: tu boleto si tienes, y cómo cerró la venta. */
+function Cierre({ rifa, boleto, ahora }: { rifa: Rifa; boleto: Boleto | null; ahora: Date }) {
+  const { t } = useIdioma();
+  const gano = boleto?.estado === 'ganador';
+  const paso = new Date(rifa.fechaSorteo) <= ahora;
+  const texto = gano ? 'Este boleto ganó' : boleto?.estado === 'no_ganador' ? 'Este boleto no ganó' : paso ? 'Confirmando el resultado' : 'Sorteo pendiente';
   return (
     <>
-      <div className="cw-f1-fila-icono">
-        <span className="cl-icono-caja">
-          <Icono nombre="fecha" />
-        </span>
-        <span className="cw-f1-col">
-          <span className="cl-dato">{fechaHora(rifa.fechaSorteo)}</span>
-          <span className="cl-pie cl-texto-2">Faltan {faltan(ahora, rifa.fechaSorteo)}</span>
-        </span>
-      </div>
-      <div className="cw-f1-fila-icono cw-f1-m12">
-        <span className="cl-icono-caja">
-          <Icono nombre="sorteo" />
-        </span>
-        <span className="cl-cuerpo">{nombreLoteria(rifa.loteria)}</span>
-      </div>
-      <p className="cl-pie cl-texto-2 cw-f1-m4">
-        Las ventas cierran el {fecha(rifa.cierreVentas)} a las {hora(rifa.cierreVentas)}.
-      </p>
-    </>
-  );
-}
-
-function Desplegable({ titulo, children, enlace }: { titulo: string; children?: React.ReactNode; enlace?: string }) {
-  const [abierto, setAbierto] = useState(false);
-  if (enlace) {
-    return (
-      <li>
-        <a className="cw-f1-desplegable__fila" href={enlace} target="_blank" rel="noreferrer">
-          <span>{titulo}</span>
-          <Icono nombre="enlace" />
-          <span className="cl-oculto">(se abre en otra pestaña)</span>
-        </a>
-      </li>
-    );
-  }
-  return (
-    <li className={abierto ? 'is-abierto' : undefined}>
-      <button type="button" className="cw-f1-desplegable__fila" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
-        <span>{titulo}</span>
-        <Icono nombre={abierto ? 'arriba' : 'abajo'} />
-      </button>
-      {abierto && <p className="cl-cuerpo cw-f1-desplegable__texto">{children}</p>}
-    </li>
-  );
-}
-
-function Secciones({ rifa, rifador, siguiendo, alSeguir, movil, ahora }: { rifa: Rifa; rifador: Rifador; siguiendo: boolean; alSeguir: () => void; movil?: boolean; ahora: Date }) {
-  const noVendido = rifa.reglas.find((r) => r.startsWith('Si el número ganador no se vendió'));
-  return (
-    <>
-      <section className="cw-seccion" aria-labelledby="sec-sorteo">
-        <h2 className="cl-h3" id="sec-sorteo">
-          Sorteo
-        </h2>
-        {movil && <FilasSorteo rifa={rifa} ahora={ahora} />}
-        <p className="cl-cuerpo">{textoSorteo(rifa)}</p>
-        <EnlaceSorteo rifaId={rifa.id} />
-      </section>
-      <section className="cw-seccion" aria-labelledby="sec-garantias">
-        <h2 className="cl-h3" id="sec-garantias">
-          Garantías
-        </h2>
-        <ul className="cw-f1-garantias" aria-label="5 garantías">
-          {GARANTIAS(rifa).map((g) => (
-            <li key={g}>
-              {g === 'Rifador verificado' ? <InsigniaVerificado tamano={20} decorativo /> : <Icono nombre="verificado" />}
-              {g}
-            </li>
-          ))}
-        </ul>
-        <Link className="cl-btn cl-btn--texto cw-f1-sin-relleno cw-f1-btn-corto" href={`/rifas/${rifa.id}/garantias`} style={{ alignSelf: 'flex-start' }}>
-          Ver comprobantes
-        </Link>
-      </section>
-      <section className="cw-seccion" aria-labelledby="sec-rifador">
-        <h2 className="cl-h3" id="sec-rifador">
-          Rifador
-        </h2>
-        <div className={`cw-f1-rifador${movil ? ' cw-f1-rifador--movil' : ''}`}>
-          <span className="cl-avatar cl-avatar--rifador" aria-hidden="true">
-            {rifador.iniciales}
-          </span>
-          <div className="cw-f1-col">
-            <NombreVerificado rifador={rifador} />
-            <span className="cl-pie cl-texto-2">
-              {rifador.ciudad} · En Clover desde {rifador.enCloverDesde}
+      {boleto && (
+        <div className={`cw-compra cl-bloque cl-bloque--${gano ? 'trebol' : 'negro'}`}>
+          <p>
+            <span>{t('Tu boleto')}</span>
+            <b className="cw-compra__numero">{t(boleto.numero)}</b>
+            <span>{t(texto)}</span>
+          </p>
+          <Link className="cl-btn cl-btn--compra cl-btn--grande cl-btn--bloque" href={gano ? `/boletos/${boleto.id}/premio` : `/boletos/${boleto.id}`}>
+            {t(gano ? 'Reclamar mi premio' : 'Ver mi boleto')}
+            <Icono nombre="adelante" tamano={20} />
+          </Link>
+        </div>
+      )}
+      {!boleto && rifa.resultado && (
+        <div className="cw-compra cl-bloque cl-bloque--negro">
+          <p>
+            <span>{t('Número ganador')}</span>
+            <b className="cw-compra__numero">{t(rifa.resultado.numeroGanador)}</b>
+            <span>
+              {t(nombreLoteria(rifa.loteria))} · {t(fecha(rifa.fechaSorteo))}
             </span>
-          </div>
-          <div className="cw-f1-fila">
-            <button className="cl-btn cl-btn--secundario" type="button" aria-pressed={siguiendo} onClick={alSeguir}>
-              {siguiendo ? 'Siguiendo' : 'Seguir'}
-            </button>
-            <Link className="cl-btn cl-btn--texto" href={`/rifadores/${rifador.id}`}>
-              Ver perfil
-            </Link>
-          </div>
-          <div className="cw-f1-cifras">
-            <div>
-              <b>{miles(rifador.rifasRealizadas)}</b>
-              <span>rifas realizadas</span>
-            </div>
-            <div>
-              <b>{miles(rifador.premiosEntregados)}</b>
-              <span>premios entregados</span>
-            </div>
-            <div>
-              <b>{miles(rifador.seguidores)}</b>
-              <span>seguidores</span>
-            </div>
-          </div>
+          </p>
         </div>
-      </section>
-      <section className="cw-seccion" aria-labelledby="sec-premio">
-        <h2 className="cl-h3" id="sec-premio">
-          Sobre el premio
-        </h2>
-        <p className="cl-cuerpo">Nueva, 0 km, con factura a nombre del rifador. La entrega se coordina con el ganador después del sorteo.</p>
-      </section>
-      <section className="cw-seccion" aria-labelledby="sec-reglas">
-        <h2 className="cl-h3" id="sec-reglas">
-          Reglas
-        </h2>
-        <ul className="cw-f1-desplegable">
-          <Desplegable titulo="Cómo se elige al ganador">
-            El ganador sale de las últimas cifras del premio mayor de la {nombreLoteria(rifa.loteria)} del {fecha(rifa.fechaSorteo)}. El resultado se publica en la app y puedes ver la evidencia oficial.
-          </Desplegable>
-          <Desplegable titulo="Si el número ganador no se vendió">{noVendido ?? 'Texto legal por validar.'}</Desplegable>
-          <Desplegable titulo="Cómo se entrega el premio">
-            Si ganas, verificamos tu identidad y coordinamos la entrega con el rifador. Al recibirlo firmas un acta.
-          </Desplegable>
-          <Desplegable titulo="Reglamento completo" enlace="/perfil/cuenta#terminos" />
-        </ul>
-      </section>
-      <section className="cw-seccion" aria-labelledby="sec-preguntas">
-        <h2 className="cl-h3" id="sec-preguntas">
-          Preguntas
-        </h2>
-        <ul className="cw-f1-desplegable">
-          <li>
-            <Link className="cw-f1-desplegable__fila" href={`/rifas/${rifa.id}/preguntas`}>
-              <span>
-                <Icono nombre="preguntar" />
-                Preguntas sobre esta rifa
-              </span>
-              <Icono nombre="adelante" />
-            </Link>
-          </li>
-          <li>
-            <Link className="cw-f1-desplegable__fila" href={`/mensajes/asistente?rifa=${rifa.id}`}>
-              <span>
-                <Icono nombre="asistente" />
-                <span className="cw-f1-envuelve">
-                  Pregúntale al Asistente de Clover
-                  <span className="cl-etiqueta cl-etiqueta--pendiente">Inteligencia artificial</span>
-                </span>
-              </span>
-              <Icono nombre="adelante" />
-            </Link>
-          </li>
-        </ul>
-      </section>
+      )}
+      <div className="cw-cierre">
+        <div className="cw-compra__fila">
+          <p>
+            <span>{t('Boleto')}</span>
+            <b>{t(pesos(rifa.precioBoleto, rifa.moneda))}</b>
+          </p>
+          <p>
+            <span>{t('Vendidos')}</span>
+            <b>
+              {`${t(miles(rifa.vendidos))} ${t('de')} ${t(miles(rifa.cantidadBoletos))}`}
+            </b>
+          </p>
+        </div>
+        <div className="cl-progreso">
+          <Barra rifa={rifa} />
+        </div>
+        <p className="cw-cierre__texto">{t('Ventas cerradas')}</p>
+      </div>
+      <Link className={`cl-btn cl-btn--bloque${boleto ? ' cl-btn--secundario' : ' cl-btn--grande'}`} href={hrefGrupo(rifa)}>
+        {t('Ver rifas parecidas')}
+      </Link>
     </>
   );
 }
 
-function Cargando() {
+function FichaCargando() {
+  const { t } = useIdioma();
   return (
-    <div className="cw-pagina cw-f1-c2" aria-busy="true">
-      <span className="cl-oculto" role="status">
-        Cargando
-      </span>
+    <div className="cw-pagina">
       <div className="cw-contenedor">
-        <div className="cw-reticula cw-f1-c2-reticula">
-          <div className="cw-c7 cw-f1-col">
-            <div className="cl-foto cw-f1-galeria">
-              <Icono nombre="premio" tam={48} />
+        <Cargando etiqueta={t('Cargando la rifa')}>
+          <div className="cw-larifa-esq">
+            <Esqueleto ancho={280} alto={16} className="cw-solo-escritorio" />
+            <div className="cw-larifa-esq__izq">
+              <span className="cl-esqueleto cw-larifa-esq__foto" />
+              <div className="cw-galeria__minis">
+                {[0, 1, 2, 3, 4].map((n) => (
+                  <span key={n} className="cl-esqueleto" />
+                ))}
+              </div>
+            </div>
+            <div className="cw-larifa-esq__lado">
+              <Esqueleto ancho={100} alto={24} />
+              <Esqueleto ancho="90%" alto={38} />
+              <Esqueleto ancho="60%" alto={18} />
+              <span className="cl-esqueleto cw-larifa-esq__compra" />
+            </div>
+            <div className="cw-larifa-esq__texto">
+              <Esqueleto ancho="40%" alto={26} />
+              <Esqueleto ancho="90%" alto={16} />
+              <Esqueleto ancho="75%" alto={16} />
             </div>
           </div>
-          <aside className="cw-c5 cw-columna cw-f1-compra" aria-hidden="true">
-            <span className="cl-esqueleto" style={{ width: 96, height: 24 }} />
-            <span className="cl-esqueleto cw-f1-m16" style={{ width: '80%', height: 32 }} />
-            <span className="cl-esqueleto cw-f1-m16" style={{ width: '50%', height: 25 }} />
-            <span className="cl-esqueleto cw-f1-m16" style={{ height: 120 }} />
-            <span className="cl-esqueleto cw-f1-m16" style={{ width: '70%', height: 40 }} />
-            <button className="cl-btn cl-btn--bloque cw-f1-m24" type="button" disabled>
-              Elegir números
-            </button>
-          </aside>
-        </div>
+        </Cargando>
       </div>
     </div>
   );
 }
 
 export default function PaginaFicha() {
+  const { t } = useIdioma();
   const { rifa: id } = useParams<{ rifa: string }>();
+  const ruta = usePathname();
   const repo = useRepositorio();
-  const router = useRouter();
-  const { comprador, refrescar } = useSesion();
+  const { comprador, cargando: cargandoSesion, refrescar } = useSesion();
   const ahora = useAhora(60000);
   const consulta = useConsulta((r) => r.rifa(id), [id]);
   const [siguiendo, setSiguiendo] = useState<boolean | null>(null);
-  // Disponibilidad en vivo: se suscribe cuando la ficha cargó y cancela al salir o al cambiar de rifa.
+  const [guardadaElegida, setGuardada] = useState<boolean | null>(null);
+  const [reglamento, setReglamento] = useState(false);
   const { conteos, enVivo } = useConteosEnVivo(repo, id, consulta.estado === 'listo');
   const sinConexion = useSinRed();
   const parametros = useParametros();
+  const { ciudad } = useLugar();
+  // Hoy Clover solo vende en Colombia: desde otro país se mira, pero no se compra.
+  const otroPais = usePaisApp() !== 'CO';
+  // En pausa o con la autoexclusión activa la puede leer, no comprar.
+  const { control } = useControl();
+  const detenida = control !== null && control.estado !== 'libre';
+  const celular = useMedia('(max-width:767px)');
 
   const ficha = consulta.estado === 'listo' ? consulta.datos.rifa : null;
   const rifa = ficha ? conConteos(ficha, conteos) : null;
   const rifador = consulta.estado === 'listo' ? consulta.datos.rifador : null;
+  const rifadorId = rifador?.id;
+  // El video y las preguntas acompañan: si fallan, la ficha sigue sin ellos.
+  const extra = useConsulta(
+    async (r) => {
+      const [videos, preguntas] = await Promise.all([r.videosDeRifador(rifadorId ?? '').catch(() => []), r.preguntas(id).catch(() => [])]);
+      return { video: videos.find((v) => v.rifaId === id) ?? null, pregunta: preguntas.find((p) => p.respuesta && !p.oculta) ?? null };
+    },
+    [id, rifadorId],
+    { activa: rifadorId !== undefined },
+  );
   // «Tu boleto» solo se muestra con las ventas cerradas: solo entonces se piden los boletos.
   const conBoleto = Boolean(comprador) && rifa !== null && rifa.estado !== 'en_venta';
   const tuBoleto = useConsulta(
-    async (r) => (await r.boletos()).find((b) => b.rifa.id === id) ?? null,
+    async (r) => {
+      const mios = (await r.boletos()).filter((b) => b.rifa.id === id);
+      return (mios.find((b) => b.boleto.estado === 'ganador') ?? mios[0])?.boleto ?? null;
+    },
     [id, comprador?.id],
     { activa: conBoleto },
   );
-  const sigue = siguiendo ?? Boolean(rifador && comprador?.siguiendo.includes(rifador.id));
+  // A quién sigue y qué guardó: de la cuenta o, sin ella, de este navegador.
+  const suyo = useConsulta(
+    async (r) => {
+      const [perfil, guardadas] = await Promise.all([r.rifador(rifadorId ?? '').catch(() => null), r.rifasGuardadas().catch((): string[] => [])]);
+      return { sigue: perfil?.loSigo ?? false, guardada: guardadas.includes(id) };
+    },
+    [id, rifadorId, comprador?.id],
+    { activa: rifadorId !== undefined },
+  );
+  const sigue = siguiendo ?? suyo.datos?.sigue ?? false;
+  const guardada = guardadaElegida ?? suyo.datos?.guardada ?? false;
 
   const { compartir, dialogo } = useCompartir({
     titulo: 'Compartir esta rifa',
     texto: rifa ? textoCompartirRifa({ rifa }) : '',
     ruta: `/rifas/${id}`,
+    ...(rifa ? { tarjeta: <TarjetaCompartir rifa={rifa} /> } : {}),
   });
+  const ingresar = `/ingresar?volver=${encodeURIComponent(`/rifas/${id}`)}`;
 
   const seguir = async () => {
     if (!rifador) return;
-    if (!comprador) return router.push(`/ingresar?volver=${encodeURIComponent(`/rifas/${id}`)}`);
     setSiguiendo(!sigue);
     try {
       await repo.seguir(rifador.id, !sigue);
@@ -400,10 +251,7 @@ export default function PaginaFicha() {
       setSiguiendo(sigue);
     }
   };
-
-  const [guardada, setGuardada] = useState(false);
   const guardar = async () => {
-    if (!comprador) return router.push(`/ingresar?volver=${encodeURIComponent(`/rifas/${id}`)}`);
     setGuardada(!guardada);
     try {
       await repo.guardarRifa(id, !guardada);
@@ -412,198 +260,369 @@ export default function PaginaFicha() {
     }
   };
 
+  // Con la autoexclusión activa solo se ven las rifas de las que ya tiene boletos: decide el servidor.
+  if (consulta.estado === 'error' && frenoDe(consulta.error)?.tipo === 'autoexclusion') return <RifaOculta error={consulta.error} />;
+
   const noDisponible =
-    (consulta.estado === 'error' && consulta.error instanceof ErrorDatos && consulta.error.codigo === 'no_encontrado') ||
-    rifa?.estado === 'cancelada';
+    (consulta.estado === 'error' && consulta.error instanceof ErrorDatos && consulta.error.codigo === 'no_encontrado') || rifa?.estado === 'cancelada';
 
-  const acciones = (
-    <button className="cl-btn-icono" type="button" aria-label="Compartir" onClick={compartir}>
-      <Icono nombre="compartir" />
-    </button>
-  );
-
-  let cuerpo: React.ReactNode;
+  let cuerpo: ReactNode;
+  let barra: ReactNode = null;
   if (noDisponible) {
     cuerpo = (
-      <div className="cw-pagina">
-        <div className="cw-contenedor cw-f1-estado-zona">
-          <span className="cl-icono-caja">
-            <Icono nombre="rifas" />
-          </span>
-          <h1 className="cl-h3">Esta rifa ya no está disponible</h1>
-          <p className="cl-cuerpo cl-texto-2">Si compraste un boleto, lo encuentras en Boletos con su estado.</p>
-          <Link className="cl-btn cl-btn--secundario" href="/rifas">
-            Ver rifas
-          </Link>
-        </div>
-      </div>
+      <EstadoCentrado
+        tono="error"
+        icono="buscar"
+        titulo={t('Esta rifa ya no está')}
+        texto={t('El enlace está mal escrito o la rifa se retiró. Si compraste un boleto, sigue en Boletos.')}
+        acciones={
+          <>
+            <Link className="cl-btn" href="/rifas">
+              {t('Ver rifas')}
+            </Link>
+            <Link className="cl-btn cl-btn--secundario" href="/boletos">
+              {t('Mis boletos')}
+            </Link>
+          </>
+        }
+      />
     );
   } else if (consulta.estado === 'error') {
     cuerpo = (
-      <div className="cw-pagina">
-        <div className="cw-contenedor cw-f1-estado-zona" role="alert">
-          <span className="cl-icono-caja">
-            <Icono nombre="alerta" />
-          </span>
-          <h1 className="cl-h3">No pudimos cargar esta rifa</h1>
-          <p className="cl-cuerpo cl-texto-2">Revisa tu conexión e inténtalo de nuevo.</p>
-          <button className="cl-btn cl-btn--secundario" type="button" onClick={consulta.recargar}>
-            Reintentar
+      <EstadoCentrado
+        tono="error"
+        titulo={t('No pudimos cargar esta rifa')}
+        texto={t('Revisa tu conexión e inténtalo de nuevo.')}
+        acciones={
+          <button className="cl-btn" type="button" onClick={consulta.recargar}>
+            {t('Reintentar')}
           </button>
-        </div>
-      </div>
+        }
+      />
     );
   } else if (!rifa || !rifador) {
-    cuerpo = <Cargando />;
+    cuerpo = <FichaCargando />;
   } else {
     const cerrada = rifa.estado !== 'en_venta';
     // Ventas en pausa (A-14): el botón queda a la vista, deshabilitado, con la explicación.
     const pausa = cerrada ? null : pausaDeVentas(rifa, conteos, parametros);
-    const desde = encodeURIComponent(`/rifas/${rifa.id}`);
-    const boletoCompacto =
-      cerrada && tuBoleto.estado === 'listo' && tuBoleto.datos ? (
-        <Link className="cw-f1-boleto-compacto" href={`/boletos/${tuBoleto.datos.boleto.id}`}>
-          <Icono nombre="boleto" />
-          <span>
-            Tu boleto · <b className="cl-dato">{tuBoleto.datos.boleto.numero}</b> · {cerrada ? 'Sorteo pendiente' : 'En venta'}
-          </span>
-          <Icono nombre="adelante" />
-        </Link>
-      ) : null;
-    const botonCompra = cerrada ? (
-      <div className="cw-f1-col cw-f1-m24" style={{ gap: 12 }}>
-        <p className="cl-cuerpo-fuerte">Ventas cerradas</p>
-        <Link className="cl-btn cl-btn--principal cl-btn--bloque" href={hrefGrupo(rifa)}>
-          Ver rifas parecidas
-        </Link>
-      </div>
-    ) : pausa ? (
-      <div className="cw-f1-col cw-f1-m24" style={{ gap: 12 }}>
-        <AvisoVentasEnPausa pausa={pausa} id="c2-pausa" />
-        <button className="cl-btn cl-btn--bloque cw-f1-btn-52" type="button" disabled aria-describedby="c2-pausa">
-          Elegir números
+    const numeros = `/rifas/${rifa.id}/numeros?desde=${encodeURIComponent(`/rifas/${rifa.id}`)}`;
+    const boleto = tuBoleto.estado === 'listo' ? tuBoleto.datos : null;
+    const combo = esCombo(rifa) ? cuantosPremios(rifa) : 0;
+    const libres = disponibles(rifa);
+    const minimo = minimoDe(rifa, libres);
+    // En otra ciudad se puede mirar, pero no comprar.
+    const fuera = !cerrada && !otroPais && ciudad !== null && seCompraDesde(rifa.lugar, ciudad.municipio) === false;
+    const textoElegir = combo && rifa.cantidadBoletos > 1000 ? 'Elegir número' : 'Elegir números';
+    const elegir = (clase: string) =>
+      otroPais ? (
+        <button className={`cl-btn ${clase}`} type="button" disabled>
+          {t('Solo se vende en Colombia')}
         </button>
-      </div>
+      ) : fuera ? (
+        <button className={`cl-btn ${clase}`} type="button" disabled>
+          {t(`Desde ${ciudad.nombre} no la puedes comprar`)}
+        </button>
+      ) : detenida ? (
+        <button className={`cl-btn ${clase}`} type="button" disabled>
+          {t(control.estado === 'pausa' ? 'Estás en pausa' : 'Autoexclusión activa')}
+        </button>
+      ) : pausa ? (
+        <button className={`cl-btn ${clase}`} type="button" disabled aria-describedby="c2-pausa">
+          {t('Elegir números')}
+        </button>
+      ) : (
+        <Link className={`cl-btn cl-btn--compra ${clase}`} href={numeros}>
+          {t(minimo > 1 && clase ? `Elegir ${minimo} · ${pesos(minimo * rifa.precioBoleto, rifa.moneda)}` : textoElegir)}
+          <Icono nombre="adelante" tamano={20} />
+        </Link>
+      );
+    const { video, pregunta } = extra.estado === 'listo' ? extra.datos : { video: null, pregunta: null };
+    const yaDice = (titulo: string) => rifa.reglasTituladas?.some((x) => x.titulo === titulo) ?? false;
+  const noVendido = rifa.reglas.find((r) => r.startsWith('Si el número ganador no se vendió'))?.replace(/^Si el número ganador no se vendió, /, '');
+    const estadoPremio = rifa.reglas.some((r) => r.startsWith('El premio es nuevo, con factura')) ? 'Nuevo, con factura' : null;
+
+    barra = cerrada ? null : otroPais ? (
+      celular && <BarraOtroPais />
+    ) : fuera ? (
+      celular && (
+        <BarraAccion
+          etiqueta={t('Comprar')}
+          accion={
+            <Link className="cl-btn cl-btn--bloque" href="/rifas">
+              {t(`Ver rifas para ${ciudad.nombre}`)}
+            </Link>
+          }
+        >
+          <p className="cw-fuera-barra">
+            <span className="cl-icono-caja">
+              <Icono nombre="ubicacion" />
+            </span>
+            <span>
+              <b>{t(`Desde ${ciudad.nombre} no la puedes comprar`)}</b>
+              <small>{t(`Solo la compran quienes estén en ${rifa.lugar ? nombreLugar(rifa.lugar) : 'otra ciudad'}.`)}</small>
+            </span>
+          </p>
+        </BarraAccion>
+      )
+    ) : detenida ? (
+      <BarraAccion etiqueta={t('Comprar')} accion={null}>
+        <SinComprar />
+      </BarraAccion>
     ) : (
-      <Link className="cl-btn cl-btn--compra cl-btn--bloque cw-f1-m24 cw-f1-btn-52" href={`/rifas/${rifa.id}/numeros?desde=${desde}`}>
-        Elegir números
-      </Link>
+      <BarraAccion
+        etiqueta={t('Comprar')}
+        valor={t(minimo > 1 ? `Desde ${pesos(minimo * rifa.precioBoleto, rifa.moneda)}` : pesos(rifa.precioBoleto, rifa.moneda))}
+        apoyo={t(minimo > 1 ? `${minimo} boletos de ${pesos(rifa.precioBoleto, rifa.moneda)}` : `por boleto · ${miles(libres)} disponibles`)}
+        accion={elegir('')}
+      />
     );
 
     cuerpo = (
-      <>
-        <div className="cw-pagina cw-f1-c2">
-          <div className="cw-contenedor">
-            <Migas
-              pasos={[
-                { texto: 'Rifas', href: '/rifas' },
-                { texto: rifa.categoria, href: hrefGrupo(rifa) },
-                { texto: rifa.nombre },
-              ]}
-            />
-            <div className="cw-reticula cw-f1-c2-reticula">
-              <div className="cw-c7 cw-f1-col cw-f1-c2-izq">
-                <div className="cw-f1-c2-ancha">
-                  <Galeria rifa={rifa} />
-                </div>
-                <div className="cw-f1-c2-angosta">
-                  <Galeria rifa={rifa} movil />
-                  <div className="cw-f1-col cw-f1-c2-cabeza">
-                    <EtiquetaRifa rifa={rifa} className="cw-f1-alinear-inicio" />
-                    <h1 className="cl-h2 cw-f1-m8">{rifa.nombre}</h1>
-                    <RifadorPie rifador={rifador} className="cw-f1-m4" />
-                    {boletoCompacto && <div className="cw-f1-m16">{boletoCompacto}</div>}
-                    <p className="cl-pie cl-texto-2 cw-f1-m16">Valor del premio</p>
-                    <p className="cw-f1-mono20">{pesos(rifa.valorPremio)}</p>
-                    {sinConexion && (
-                      <Aviso className="cw-f1-m16">Los boletos disponibles pueden no estar actualizados. Reconectando…</Aviso>
+      <div className="cw-pagina">
+        <div className="cw-contenedor">
+          <Migas pasos={[{ texto: t('Rifas'), href: '/rifas' }, combo ? { texto: t('Combos'), href: '/rifas?grupo=combos' } : { texto: t(rifa.categoria), href: hrefGrupo(rifa) }, { texto: rifa.nombre }]} />
+          <div className="cw-larifa">
+            <div className="cw-larifa__izq">
+              <Galeria rifa={rifa} video={video} />
+            </div>
+            <aside className="cw-larifa__lado" aria-label={t(cerrada ? 'Sobre esta rifa' : 'Comprar boletos')}>
+              <div className="cw-larifa__fijo">
+                <div className="cw-larifa__cabeza">
+                  <div className="cw-larifa__estado">
+                    {pausa ? (
+                      <Etiqueta tono="pendiente">{t('Ventas en pausa')}</Etiqueta>
+                    ) : cerrada ? (
+                      <Etiqueta tono="pendiente" icono="reloj">
+                        {t(rifa.estado === 'sorteada' ? 'Sorteada' : 'Sorteo pendiente')}
+                      </Etiqueta>
+                    ) : (
+                      <span className="cw-larifa__chapas">
+                        <Etiqueta tono="activa">{t('En venta')}</Etiqueta>
+                        {combo > 0 && (
+                          <Etiqueta tono="exito" icono="premio" className="cw-solo-celular">
+                            {t(`${combo} premios`)}
+                          </Etiqueta>
+                        )}
+                      </span>
                     )}
-                    <div className="cw-f1-m16">
-                      <CajaPrecio rifa={rifa} vivo={enVivo} />
-                    </div>
-                    {pausa && <AvisoVentasEnPausa pausa={pausa} id="c2-pausa-movil" className="cw-f1-m16" />}
+                    <span>
+                      <BotonIcono icono="compartir" variante="relleno" tamanoIcono={20} etiqueta={t('Compartir')} onClick={compartir} />
+                      <BotonIcono icono="guardar" variante="relleno" tamanoIcono={20} etiqueta={t('Guardar')} presionado={guardada} onClick={guardar} />
+                    </span>
                   </div>
+                  <h1>{t(rifa.nombre)}</h1>
+                  <Link className="cw-larifa__rifador" href={`/rifadores/${rifador.id}`}>
+                    {rifador.verificado && <InsigniaVerificado tamano={18} />}
+                    {t(rifador.nombre)}
+                  </Link>
+                  {rifa.lugar && !cerrada && <LineaLugar lugar={rifa.lugar} />}
                 </div>
-                <div className="cw-f1-m48 cw-f1-c2-ancha">
-                  <Secciones rifa={rifa} rifador={rifador} siguiendo={sigue} alSeguir={seguir} ahora={ahora} />
+                <div className="cw-larifa__compra">
+                  {sinConexion && <Aviso>{t('Los boletos disponibles pueden no estar actualizados. Reconectando…')}</Aviso>}
+                  {cerrada ? (
+                    <Cierre rifa={rifa} boleto={boleto} ahora={ahora} />
+                  ) : (
+                    <BloqueCompra rifa={rifa} vivo={enVivo} ahora={ahora} fuera={fuera || otroPais}>
+                      {elegir('cl-btn--grande cl-btn--bloque')}
+                    </BloqueCompra>
+                  )}
+                  {rifa.lugar && !cerrada && !otroPais && <BandaLugar lugar={rifa.lugar} ciudad={ciudad} />}
+                  {detenida && !cerrada && (
+                    <div className="cw-tarjeta cw-solo-escritorio">
+                      <SinComprar />
+                    </div>
+                  )}
+                  {pausa && <AvisoVentasEnPausa pausa={pausa} id="c2-pausa" />}
+                  <SelloYFrase rifa={rifa} extra={cerrada ? undefined : t(`${miles(rifa.cantidadBoletos)} boletos`)} />
+                  {!comprador && !cargandoSesion && (
+                    <div className="cw-larifa__cuenta cw-tarjeta">
+                      <p>
+                        <b>{t('¿Ya tienes cuenta?')}</b>
+                        {t('También puedes elegir primero e ingresar después.')}
+                      </p>
+                      <Link className="cl-btn cl-btn--secundario cl-btn--compacto" href={ingresar}>
+                        {t('Ingresar')}
+                      </Link>
+                    </div>
+                  )}
                 </div>
-                <div className="cw-f1-m48 cw-f1-c2-angosta cw-f1-c2-secciones">
-                  <Secciones rifa={rifa} rifador={rifador} siguiendo={sigue} alSeguir={seguir} ahora={ahora} movil />
-                </div>
+                {otroPais && !cerrada ? <TarjetaOtroPais /> : <TarjetaRifador rifador={rifador} siguiendo={sigue} alSeguir={seguir} />}
               </div>
-              <aside className="cw-c5 cw-columna cw-fija cw-f1-compra cw-f1-c2-ancha" aria-label="Comprar boletos">
-                <div className="cw-f1-entre">
-                  <EtiquetaRifa rifa={rifa} />
-                  <span className="cw-f1-fila" style={{ gap: 0 }}>
-                    <button className={`cl-btn-icono${guardada ? ' is-guardada' : ''}`} type="button" aria-label="Guardar" aria-pressed={guardada} onClick={guardar}>
-                      <Icono nombre="guardar" />
+            </aside>
+            <div className="cw-larifa__resto">
+              {combo > 0 && (
+                <section className="cw-larifa__premio" aria-labelledby="sec-premios">
+                  <TituloSeccion
+                    id="sec-premios"
+                    titulo={t(`Los ${combo} premios`)}
+                    accion={
+                      <p className="cw-larifa__suma">
+                        {t('Suman')} <b>{t(pesos(rifa.valorPremio, rifa.moneda))}</b>
+                      </p>
+                    }
+                  />
+                  <PremiosDelCombo rifa={rifa} />
+                  <UnaPersonaGana n={combo} />
+                </section>
+              )}
+              {!(combo > 0 && !cerrada) && (
+              <section className="cw-larifa__premio" aria-labelledby="sec-premio">
+                <TituloSeccion id="sec-premio" titulo={t(cerrada ? 'Sorteo' : 'El premio')} />
+                {!cerrada && <p>{rifa.descripcion}</p>}
+                <dl className="cw-larifa__datos">
+                  {cerrada && (
+                    <div>
+                      <dt>{t('Fecha')}</dt>
+                      <dd>{t(fechaHora(rifa.fechaSorteo))}</dd>
+                    </div>
+                  )}
+                  {cerrada && (
+                    <div>
+                      <dt>{t(rifa.loteria ? 'Lotería' : 'Se elige con')}</dt>
+                      <dd>{t(rifa.loteria || 'Número aleatorio')}</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>{t('Valor del premio')}</dt>
+                    <dd>{t(pesos(rifa.valorPremio, rifa.moneda))}</dd>
+                  </div>
+                  {!cerrada && estadoPremio && (
+                    <div>
+                      <dt>{t('Estado')}</dt>
+                      <dd>{t(estadoPremio)}</dd>
+                    </div>
+                  )}
+                  {!cerrada && (
+                    <div>
+                      <dt>{t(rifa.loteria ? 'Lotería' : 'Se elige con')}</dt>
+                      <dd>{t(rifa.loteria || 'Número aleatorio')}</dd>
+                    </div>
+                  )}
+                </dl>
+              </section>
+              )}
+              <div className="cw-larifa__ganador">
+                <AsiSaleElGanador rifa={rifa} cierre={!cerrada} />
+                <EnlaceSorteo rifaId={rifa.id} />
+              </div>
+              {!cerrada && !otroPais && !detenida && <RegalosDeLaRifa rifaId={rifa.id} />}
+              <GarantiasFicha rifa={rifa} rifador={rifador} parametros={parametros} />
+              <section className="cw-larifa__reglas" aria-labelledby="sec-reglas">
+                <TituloSeccion
+                  id="sec-reglas"
+                  titulo={t('Reglas')}
+                  accion={
+                    <button type="button" className="cl-enlace" onClick={() => setReglamento(true)}>
+                      {t('Reglamento')}
                     </button>
-                    <button className="cl-btn-icono" type="button" aria-label="Compartir" onClick={compartir}>
-                      <Icono nombre="compartir" />
-                    </button>
-                  </span>
+                  }
+                />
+                <div className="cw-plegables">
+                  {rifa.reglasTituladas?.map((r) => (
+                    <Plegable key={r.titulo} titulo={t(r.titulo)} abierto>
+                      {t(r.texto)}
+                    </Plegable>
+                  ))}
+                  {(rifa.compraMinima ?? 1) > 1 && (
+                    <>
+                      <Plegable titulo={t('Cuántos boletos puedo comprar')} abierto>
+                        {t(`Desde ${rifa.compraMinima} en cada compra. Todos cuestan ${pesos(rifa.precioBoleto, rifa.moneda)}, compres los que compres.`)}
+                      </Plegable>
+                      <Plegable titulo={t('Qué opciones tengo de ganar')} abierto>
+                        {t(`Con ${rifa.compraMinima} boletos juegas con ${rifa.compraMinima} números de ${miles(rifa.cantidadBoletos)}. Todos los números tienen la misma opción.`)}
+                      </Plegable>
+                    </>
+                  )}
+                  {/* Las de esta rifa ya dicen esto, con sus cifras: sin ellas, lo general. */}
+                  {!yaDice('Cómo se elige al ganador') && (
+                    <Plegable titulo={t('Cómo se elige al ganador')}>
+                      {t(
+                        rifa.loteria
+                          ? `Con el premio mayor de la ${nombreLoteria(rifa.loteria)} del ${fecha(rifa.fechaSorteo)}. El resultado se publica aquí, con el enlace a la lotería.`
+                          : `Con un número al azar que se pide en vivo el ${fecha(rifa.fechaSorteo)}. El resultado se publica aquí.`,
+                      )}
+                    </Plegable>
+                  )}
+                  {!rifa.reglasTituladas?.length && (
+                    <Plegable titulo={t('Si el número ganador no se vendió')} abierto={(rifa.compraMinima ?? 1) === 1}>
+                      {t(noVendido ? noVendido.charAt(0).toUpperCase() + noVendido.slice(1) : 'Lo dice el reglamento de esta rifa.')}
+                    </Plegable>
+                  )}
+                  {!yaDice('Cómo se entrega el premio') && (
+                    <Plegable titulo={t('Cómo se entrega el premio')}>
+                      {t('Si ganas, verificamos tu identidad y coordinamos la entrega con el rifador. Al recibirlo firmas un acta.')}
+                    </Plegable>
+                  )}
                 </div>
-                <h1 className="cl-h2 cw-f1-m16">{rifa.nombre}</h1>
-                <RifadorPie rifador={rifador} className="cw-f1-m4" />
-                {boletoCompacto && <div className="cw-f1-m16">{boletoCompacto}</div>}
-                <p className="cl-pie cl-texto-2 cw-f1-m16">Valor del premio</p>
-                <p className="cw-f1-mono20">{pesos(rifa.valorPremio)}</p>
-                {sinConexion && <Aviso className="cw-f1-m16">Los boletos disponibles pueden no estar actualizados. Reconectando…</Aviso>}
-                <div className="cw-f1-m16">
-                  <CajaPrecio rifa={rifa} vivo={enVivo} />
+              </section>
+              <section className="cw-larifa__preguntas" aria-labelledby="sec-preguntas">
+                <TituloSeccion
+                  id="sec-preguntas"
+                  titulo={t('Preguntas')}
+                  accion={
+                    rifa.preguntas > 0 ? (
+                      <Link className="cl-enlace" href={`/rifas/${rifa.id}/preguntas`}>
+                        {t(rifa.preguntas === 1 ? 'Ver la pregunta' : `Ver las ${miles(rifa.preguntas)}`)}
+                      </Link>
+                    ) : null
+                  }
+                />
+                {pregunta ? (
+                  <div className="cw-tarjeta cw-larifa__pregunta">
+                    <b>{pregunta.texto}</b>
+                    <p>{pregunta.respuesta?.texto}</p>
+                    <small>
+                      {rifador.verificado && <InsigniaVerificado tamano={16} />}
+                      {t(rifador.nombre)}
+                    </small>
+                  </div>
+                ) : (
+                  extra.estado === 'listo' && <p>{t(rifa.preguntas > 0 ? 'Todavía no hay respuestas.' : 'Todavía no hay preguntas. Puedes hacer la primera.')}</p>
+                )}
+                <div className="cw-larifa__acciones">
+                  <Link className="cl-btn cl-btn--secundario" href={`/rifas/${rifa.id}/preguntas`}>
+                    {t('Hacer una pregunta')}
+                  </Link>
+                  <Link className="cl-enlace" href={`/mensajes/asistente?rifa=${rifa.id}`}>
+                    {t('Preguntarle al Asistente (inteligencia artificial)')}
+                  </Link>
+                  <Link className="cl-enlace" href={`${ruta}?reportar=${encodeURIComponent(`rifa:${rifa.id}`)}`} scroll={false}>
+                    {t('Reportar esta rifa')}
+                  </Link>
                 </div>
-                <div className="cw-f1-m16">
-                  <FilasSorteo rifa={rifa} ahora={ahora} />
-                </div>
-                <div className="cw-f1-m16">
-                  <SelloCompacto rifa={rifa} href={`/rifas/${rifa.id}/garantias`} />
-                </div>
-                {botonCompra}
-                <div className="cw-f1-m12">
-                  <Responsable />
-                </div>
-              </aside>
+              </section>
             </div>
           </div>
         </div>
-        <div className={`cw-f1-barra-fija cw-f1-c2-angosta${comprador ? ' is-con-pestanas' : ''}`}>
-          <div className="cw-f1-barra__fila">
-            {cerrada ? (
-              <p className="cl-cuerpo-fuerte">Ventas cerradas</p>
-            ) : (
-              <div className="cw-f1-col" style={{ minWidth: 0 }}>
-                {/* En anchos angostos «por boleto» baja de línea en vez de quedar bajo el botón */}
-                <p className="cw-f1-precio__linea" style={{ columnGap: 6, flexWrap: 'wrap' }}>
-                  <span className="cw-f1-mono20">{pesos(rifa.precioBoleto)}</span>
-                  <span className="cl-pie cl-texto-2">por boleto</span>
-                </p>
-                <span className="cw-f1-mono12 cl-texto-2">Sorteo {fecha(rifa.fechaSorteo)}</span>
-              </div>
-            )}
-            {cerrada ? (
-              <Link className="cl-btn cl-btn--principal" href={hrefGrupo(rifa)}>
-                Ver rifas parecidas
-              </Link>
-            ) : pausa ? (
-              <button className="cl-btn cw-f1-barra__boton" type="button" disabled aria-describedby="c2-pausa-movil">
-                Elegir números
-              </button>
-            ) : (
-              <Link className="cl-btn cl-btn--compra cw-f1-barra__boton" href={`/rifas/${rifa.id}/numeros?desde=${desde}`}>
-                Elegir números
-              </Link>
-            )}
-          </div>
-          <Responsable />
-        </div>
-      </>
+      </div>
     );
   }
 
   return (
-    <Marco activa="rifas" pie invitacion celular={{ acciones }}>
+    <Marco activa="rifas" pie invitacion sinPestanas={Boolean(barra)}>
       {cuerpo}
+      {barra}
       {dialogo}
+      {rifa && (
+        <Dialogo
+          abierto={reglamento}
+          alCerrar={() => setReglamento(false)}
+          titulo={t('Reglamento completo')}
+          className="cw-reglamento"
+          pie={
+            <button type="button" className="cl-btn cl-btn--grande cl-btn--bloque" onClick={() => setReglamento(false)}>
+              {t('Entendido')}
+            </button>
+          }
+        >
+          <ol>
+            {rifa.reglas.map((r) => (
+              <li key={r}>{t(r)}</li>
+            ))}
+          </ol>
+        </Dialogo>
+      )}
     </Marco>
   );
 }

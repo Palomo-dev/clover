@@ -10,12 +10,15 @@ export interface InterruptorProps extends Omit<ComponentPropsWithRef<"input">, "
   deshabilitado?: boolean;
 }
 
-/** Interruptor (cl-interruptor, role=switch) con su etiqueta a la izquierda, en una fila de 48 px. */
+/**
+ * Interruptor (cl-interruptor, role=switch) con su etiqueta a la izquierda, en una fila de 48 px.
+ * Activo: Trébol con un chulo negro dentro de la perilla, para no depender del color.
+ */
 export function Interruptor({ activo, alCambiar, etiqueta, deshabilitado, className, onChange, id, ...resto }: InterruptorProps) {
   const idPropio = useId();
   const idControl = id ?? `${idPropio}interruptor`;
   return (
-    <div className={cx("cl-fila cl-fila--entre", className)}>
+    <div className={cx("cl-fila cl-fila--entre cl-interruptor-fila", className)}>
       <label htmlFor={idControl} className="cl-cuerpo">
         {etiqueta}
       </label>

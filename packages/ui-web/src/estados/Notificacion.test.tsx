@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Notificacion } from "./Notificacion";
 
 describe("Notificacion", () => {
-  it("toast negro con role=status", () => {
+  it("cápsula negra con role=status", () => {
     render(<Notificacion>Enlace copiado</Notificacion>);
     expect(screen.getByRole("status")).toHaveClass("cl-toast");
     expect(screen.getByRole("status")).toHaveTextContent("Enlace copiado");

@@ -174,7 +174,7 @@ def test_enganche_por_evento_y_mensajeria(cliente, db) -> None:
         }
     ]
     reg = db.scalar(select(RegistroAutomatico))
-    assert reg.enviado_ref == "MSJ-1" and reg.alias == "Laura R."
+    assert reg.enviado_ref == "MSJ-1" and reg.alias == f"comprador.{laura.codigo[-4:]}"
     # Un mensaje automático no dispara otra respuesta automática.
     eventos.publicar(
         db,

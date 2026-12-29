@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { TIPOS_IDENTIFICACION, type EstadoRegistro } from '@clover/datos-compradores';
 import { Icono } from '@/locales';
+import { Cuadro } from '@/locales/f2/comunes';
 import { useRepositorio } from '@/datos/proveedor';
 import { useParametros } from '@/datos/parametros';
 import { fechaCorta } from './campos';
@@ -41,12 +42,13 @@ export function FilaRegistro() {
     };
   }, [repo]);
   return (
-    <Link className="cl-lista__fila" href="/perfil/registro">
-      <span className="cl-lista__texto">
-        <b>Tus datos de registro</b>
+    <Link className="cw-ajuste" href="/perfil/registro">
+      <Cuadro icono="cedula" />
+      <span className="cw-ajuste__texto">
+        <b>Datos de registro</b>
         <small>{textoFilaRegistro(estado, plazo)}</small>
+        {estado && (!estado.completo || estado.requiereConfirmacion) && <span className="cl-etiqueta cl-etiqueta--pendiente">Por completar</span>}
       </span>
-      {estado && (!estado.completo || estado.requiereConfirmacion) && <span className="cl-etiqueta cl-etiqueta--pendiente">Por completar</span>}
       <Icono nombre="adelante" tam={20} />
     </Link>
   );

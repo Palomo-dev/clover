@@ -1,6 +1,7 @@
 "use client";
-import { ErrorCola } from "@/locales/operacion/estados";
 
-export default function ErrorPagina() {
-  return <ErrorCola que="los sorteos" ruta="/sorteos" />;
+import { ErrorCola } from "@/locales/estados";
+
+export default function ErrorPantalla() {
+  return <ErrorCola titulo="Sorteos" que="los sorteos" ruta="/sorteos" />;
 }

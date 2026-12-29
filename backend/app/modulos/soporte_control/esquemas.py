@@ -70,7 +70,12 @@ class Decision(BaseModel):
     pausar_entrega_rifa: str | None = Field(default=None, examples=["RF-00153"])
     mensaje_al_usuario: str | None = Field(default=None, max_length=1000)
     mensaje_para: str | None = Field(default=None, description="Código US-… de quien recibe el mensaje")
-    proponer_advertencia: bool = False
+    proponer_advertencia: bool = Field(
+        default=False, description="Queda en Sanciones hasta que la apruebe otra persona: `decision_datos.advertencia`"
+    )
+    advertencia_para: str | None = Field(
+        default=None, description="Código US-… de la alerta. En un chat, sin él va a quien escribió el mensaje"
+    )
     nota: str | None = None
 
 
@@ -82,12 +87,13 @@ class BloqueoCuenta(BaseModel):
 
 
 class CambioConfiguracion(BaseModel):
-    seccion: str = Field(description="parametro | loteria | tamano | categoria | permiso | rol_persona")
-    objeto: str = Field(description="Clave del parámetro, código de lotería o categoría, cantidad, rol o código US-…")
+    seccion: str = Field(description="parametro | loteria | tamano | categoria | permiso | rol_persona | pais")
+    objeto: str = Field(description="Clave, código de lotería, categoría o país, cantidad, rol o código US-…")
     cambio: dict[str, Any] = Field(
         description=(
             "parametro {valor} · loteria {habilitada?, dia_semana?, hora_sorteo?, nombre?} · tamano {estado} · "
-            "categoria {estado?, nombre?, grupo?, grupo_nombre?} · permiso {permiso, dar} · rol_persona {rol}"
+            "categoria {estado?, nombre?, grupo?, grupo_nombre?} · permiso {permiso, dar} · rol_persona {rol} · "
+            "pais {autoridad?, idioma_legal?, activo?}"
         )
     )
     vigente_desde: date | None = Field(default=None, description="Si es futura, el cambio rige desde ese día")
@@ -95,9 +101,18 @@ class CambioConfiguracion(BaseModel):
     motivo_detalle: str = ""
 
 
+class MotivoVentas(BaseModel):
+    motivo_codigo: str | None = Field(default=None, description="Lista «suspender_ventas» o «reanudar_ventas»")
+    motivo_detalle: str | None = Field(default=None, max_length=1000)
+
+
 class PedidoExportacion(BaseModel):
-    reporte: str = Field(description="rifas | ventas | resultados | derechos | bitacora | ficha")
-    formato: str = Field(default="pdf", description="pdf | csv")
+    reporte: str = Field(
+        description="rifas | ventas | resultados | derechos | bitacora | ficha; con Transparencia activa, también "
+        "sorteos-y-pruebas | boletos-sellados | transmisiones (sus fechas filtran por el sorteo, la compra o la "
+        "transmisión)"
+    )
+    formato: str = Field(default="pdf", description="pdf | xlsx | csv")
     desde: date | None = None
     hasta: date | None = None
     loteria: str | None = None

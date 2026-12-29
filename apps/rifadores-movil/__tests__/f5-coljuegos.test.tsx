@@ -33,6 +33,7 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParametros,
   useNavigation: () => ({ getParent: () => null }),
   useIsFocused: () => true,
+  useSegments: () => [],
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), navigate: jest.fn(), canGoBack: () => false },
 }));
 
@@ -70,7 +71,7 @@ describe("A-21 · gastos de administración e impuesto de timbre", () => {
   it("sin los parámetros, el simulador queda igual que antes", () => {
     const c = cuentasR8({ ...moto, reglas: REGLAS });
     expect(c.filasAdelanto.map((f) => f.concepto)).toEqual(["Derechos de explotación", "Comisión Clover", "Póliza"]);
-    expect(c.adelanto).toBe("$ 18.240.000");
+    expect(c.adelanto).toBe("$\u00a018.240.000");
     expect(c.notaAjuste).toBe("Derechos y comisión se ajustan a lo que vendas al cerrar. La póliza no se devuelve.");
     expect(c.parcial.filas.some((f) => /gastos|timbre/i.test(f.concepto))).toBe(false);
     const r12 = filasPagoR12({ ...moto, polizaPropia: false, reglas: REGLAS });
@@ -83,10 +84,10 @@ describe("A-21 · gastos de administración e impuesto de timbre", () => {
     const r = simular({ ...moto, porcentajes: CON_CARGOS.porcentajes, escenarioParcial: CON_CARGOS.escenarioParcial });
     const gastos = c.filasAdelanto.find((f) => f.concepto === "Gastos de administración");
     const timbre = c.filasAdelanto.find((f) => f.concepto === "Impuesto de timbre");
-    expect(gastos).toMatchObject({ valor: "$ 112.000", origen: "ley", base: "1 % de los derechos" });
-    expect(timbre).toMatchObject({ valor: "$ 112.000", origen: "ley" });
+    expect(gastos).toMatchObject({ valor: "$\u00a0112.000", origen: "ley", base: "1 % de los derechos" });
+    expect(timbre).toMatchObject({ valor: "$\u00a0112.000", origen: "ley" });
     expect(c.adelanto).toBe(formatearPesos(r.adelanto.total));
-    expect(c.adelanto).toBe("$ 18.464.000");
+    expect(c.adelanto).toBe("$\u00a018.464.000");
     expect(c.filasAdelanto.reduce((s, f) => s + pesos(f.valor), 0)).toBe(r.adelanto.total);
     expect(c.todo.teQuedan).toBe(formatearPesos(r.siVendeTodo.teQuedan));
     expect(c.parcial.teQuedan).toBe(formatearPesos(r.siVende60.teQuedan));
@@ -100,28 +101,28 @@ describe("A-21 · gastos de administración e impuesto de timbre", () => {
     const hasta = filas.findIndex((f) => f.concepto === "Te desembolsamos");
     const suma = filas.slice(0, hasta).reduce((s, f) => s + pesos(f.valor), 0);
     expect(suma).toBe(r.siVende60.desembolso);
-    expect(filas.find((f) => f.concepto === "Te devolvemos gastos de administración")?.valor).toBe("+ $ 44.800");
-    expect(filas.find((f) => f.concepto === "Te devolvemos impuesto de timbre")?.valor).toBe("+ $ 112.000");
+    expect(filas.find((f) => f.concepto === "Te devolvemos gastos de administración")?.valor).toBe("+\u00a0$\u00a044.800");
+    expect(filas.find((f) => f.concepto === "Te devolvemos impuesto de timbre")?.valor).toBe("+\u00a0$\u00a0112.000");
   });
 
   it("el timbre no aplica si los derechos no pasan el umbral", () => {
     const reglas = { ...CON_CARGOS, porcentajes: { ...CON_CARGOS.porcentajes, timbre: { valor: 1, origen: "ley" as const, umbral: 312_000_000 } } };
     const timbre = cuentasR8({ ...moto, reglas }).filasAdelanto.find((f) => f.concepto === "Impuesto de timbre");
-    expect(timbre).toMatchObject({ valor: "$ 0", base: "No aplica: los derechos no superan $ 312.000.000" });
+    expect(timbre).toMatchObject({ valor: "$\u00a00", base: "No aplica: los derechos no superan $\u00a0312.000.000" });
   });
 
   it("R12: «Pagas ahora» con las dos líneas y el total de simular()", () => {
     const pago = filasPagoR12({ ...moto, polizaPropia: false, reglas: CON_CARGOS });
     expect(pago.filas.map((f) => f.concepto)).toEqual(["Derechos de explotación", "Gastos de administración", "Impuesto de timbre", "Comisión Clover", "Póliza"]);
-    expect(pago.total).toBe("$ 18.464.000");
+    expect(pago.total).toBe("$\u00a018.464.000");
   });
 
-  it("R8 pinta las líneas con su chip de origen", async () => {
+  it("R8 pinta las dos líneas nuevas entre lo que pagas ahora", async () => {
     const c = cuentasR8({ ...moto, reglas: CON_CARGOS });
     await render(<CuentasR8Vista c={c} reglas={CON_CARGOS} onVerCalculo={() => undefined} />);
     expect(screen.getByText("Gastos de administración")).toBeTruthy();
     expect(screen.getByText("Impuesto de timbre")).toBeTruthy();
-    expect(screen.getByText("$ 18.464.000")).toBeTruthy();
+    expect(screen.getByText(/18\.464\.000/)).toBeTruthy();
   });
 });
 
@@ -144,16 +145,15 @@ describe("A-01 · cierre de ventas", () => {
   it("R9 lee el cierre del borrador guardado (no «3 horas antes»)", async () => {
     mockParametros = { variante: "elegida" };
     await montar(<Sorteo />);
-    expect(await screen.findByText("14/01/2027 · 23:00", {}, { timeout: 8000 })).toBeTruthy();
-    expect(screen.getByText("Las ventas cierran el día hábil anterior al sorteo.")).toBeTruthy();
+    expect(await screen.findByText("Las ventas cierran el 14/01/2027 a las 23:00, el día hábil anterior.", {}, { timeout: 8000 })).toBeTruthy();
     expect(screen.queryByText(/horas antes del sorteo/)).toBeNull();
   });
 
-  it("R9 sin fecha solo dice la regla", async () => {
+  it("R9 sin fecha no inventa una hora de cierre", async () => {
     mockParametros = { variante: "sin-fecha" };
     await montar(<Sorteo />);
-    expect(await screen.findByText("Las ventas cierran el día hábil anterior al sorteo.")).toBeTruthy();
-    expect(screen.queryByText(/^\d{2}\/\d{2}\/\d{4} · \d{2}:\d{2}$/)).toBeNull();
+    expect(await screen.findByText(/La primera posible es el 11\/12\/2026/)).toBeTruthy();
+    expect(screen.queryByText(/Las ventas cierran el \d{2}\/\d{2}\/\d{4}/)).toBeNull();
   });
 });
 
@@ -163,10 +163,10 @@ describe("A-16 · días desde la solicitud de autorización", () => {
     expect(diasAntesDelSorteo({ ...REGLAS, diasRevisionEsperados: 5 })).toBe(REGLAS.diasMinimosSorteo + 5);
   });
 
-  it("R9 dice que los días se cuentan desde la radicación", async () => {
+  it("R9 dice desde cuándo se puede sortear", async () => {
     mockParametros = { variante: "sin-fecha" };
     await montar(<Sorteo />);
-    expect(await screen.findByText(/se cuentan desde la solicitud de autorización \(radicación\)/)).toBeTruthy();
+    expect(await screen.findByText("Más de 30 días desde hoy. La primera posible es el 11/12/2026.")).toBeTruthy();
   });
 });
 
@@ -183,7 +183,7 @@ describe("A-13 · documentos solo en PDF", () => {
     await montar(<Evidencias />);
     expect((await screen.findAllByText("Solo PDF, hasta 10 MB.")).length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/PDF, JPG o PNG/)).toBeNull();
-    expect(screen.getByText("Agregar factura en PDF")).toBeTruthy();
+    expect(screen.getByLabelText("Subir factura en PDF")).toBeTruthy();
   });
 
   it("R10 rechaza una foto de la factura con el mensaje de validarArchivo", async () => {

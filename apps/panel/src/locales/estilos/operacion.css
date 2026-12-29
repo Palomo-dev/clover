@@ -1,0 +1,67 @@
+/* Rifas, autorizaciones, sorteos, transmisión y sellado. Solo lo que no está en @clover/ui-web ni en panel.css. Prefijo pn-, colores y radios de los tokens. */
+
+/* Separación entre piezas de una misma sección */
+.pn-tras-lista{margin-top:12px}
+.pn-tras-datos{margin-top:16px}
+.cl-pliegue.pn-tras-lista,.cl-pliegue.pn-tras-datos{margin-bottom:-8px;border-top:1px solid var(--cl-borde)}
+.cl-pliegue[open]:is(.pn-tras-lista,.pn-tras-datos){padding-bottom:12px}
+.pn-firma{margin-top:4px}
+/* Secciones enteras dentro de un pliegue */
+.pn-secciones{margin-block:-12px}
+.pn-secciones > .cl-detalle__seccion{padding-inline:0}
+.pn-secciones > .cl-detalle__seccion:last-child{padding-bottom:8px}
+/* «5 garantías», en Verde Pino */
+.pn-etiqueta-pino{background:var(--cl-sobre-energia);color:var(--cl-lienzo)}
+.pn-etiqueta-pino .cl-icono{color:var(--cl-energia)}
+
+/* Fotos del premio */
+.pn-fotos{display:grid;grid-template-columns:repeat(3,minmax(0,212px));gap:16px;margin:0 0 16px;padding:0;list-style:none}
+.pn-fotos li{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;aspect-ratio:212/132;padding:8px 12px;border-radius:14px 0 14px 14px;background:var(--cl-superficie-hundida);color:var(--cl-texto-terciario);font-size:.75rem;line-height:1rem;font-weight:500;text-align:center}
+.pn-fotos .is-premio{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-fotos .is-premio :is(.cl-icono,.cl-ilustracion){width:auto;height:64%}
+
+/* Documento abierto en un diálogo */
+.pn-documento{display:flex;justify-content:center;margin-top:16px;padding:20px;border-radius:14px 0 14px 14px;background:var(--cl-superficie-hundida)}
+.pn-documento > .cl-datos{width:100%}
+.pn-documento__hoja{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;width:300px;height:400px;padding:28px;background:var(--cl-lienzo);box-shadow:0 0 0 1px var(--cl-borde)}
+.pn-documento__hoja i{height:8px;border-radius:4px;background:var(--cl-borde)}
+.pn-documento__hoja .is-linea{height:1px}
+.pn-documento__hoja .is-titulo{height:15px;background:var(--cl-borde-control)}
+
+/* Motivos con casillas y enlaces dentro de un formulario */
+.pn-lista-casillas{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;border:0}
+.pn-lista-casillas > legend{margin-bottom:6px;padding:0}
+.pn-lista-casillas > .pn-boton-enlace{align-self:flex-start;margin-top:4px}
+.pn-campo-pie{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.pn-campo-pie > .cl-campo__ayuda{margin:0}
+.pn-campo-pie > .pn-boton-enlace{flex:none;font-size:.8125rem;line-height:1.125rem}
+
+/* Formularios dentro del detalle */
+.pn-forma{display:flex;flex-direction:column;gap:14px}
+.pn-par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pn-subir{position:relative;cursor:pointer}
+.pn-subir:focus-within{outline:2px solid var(--cl-foco);outline-offset:2px}
+
+/* Una respuesta entre varias: pastilla gris, la elegida en blanco */
+.pn-opciones{display:flex;gap:2px;margin:0 0 2px;padding:4px;border:0;border-radius:var(--cl-radio-pildora);background:var(--cl-borde)}
+.pn-opciones label{position:relative;flex:1;min-width:0;cursor:pointer}
+.pn-opciones input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.pn-opciones span{display:flex;align-items:center;justify-content:center;min-height:32px;padding:0 10px;border-radius:var(--cl-radio-pildora);color:var(--cl-texto-secundario);font-family:var(--cl-familia-marca);font-size:.8125rem;line-height:1.125rem;font-weight:700;text-align:center}
+.pn-opciones input:checked + span{background:var(--cl-lienzo);color:var(--cl-texto)}
+.pn-opciones input:focus-visible + span{outline:2px solid var(--cl-foco);outline-offset:2px}
+@media (forced-colors:active){.pn-opciones input:checked + span{outline:2px solid Highlight}}
+
+/* Pasos de la cola, bajo el buscador */
+
+/* Quién radica, según la lotería */
+.pn-modos{display:flex;flex-direction:column;margin:16px 0 0;padding:0;list-style:none}
+.pn-modos li{padding:12px 0;border-top:1px solid var(--cl-borde)}
+.pn-modos li:first-child{border-top:0;padding-top:0}
+.pn-modos b{font-weight:600}
+.pn-modos p{color:var(--cl-texto-terciario);font-size:.8125rem;line-height:1.125rem}
+/* Una cifra que es un nombre: «Res. 1842 de 2026» */
+.pn-cifra-texto .cl-cifra__valor{font-size:2.25rem;line-height:2.75rem}
+/* Sobre el escenario negro, el error va en blanco: el rojo no se alcanza a leer */
+.cl-negativo .pn-forma > .cl-campo__error{color:var(--cl-texto)}
+/* La hoja común solo baja a 14 px los input: aquí también los textos largos y las listas */
+.pn-forma textarea,.pn-forma select{font-size:.875rem}

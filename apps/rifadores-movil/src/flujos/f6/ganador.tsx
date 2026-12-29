@@ -1,107 +1,164 @@
 /**
- * Resultado oficial (número del premio mayor con las cifras que cuentan subrayadas y las demás
- * en gris; con la serie si la regla la usa) y tarjeta negra del ganador con el símbolo de
- * Clover que gira 12° una sola vez (sin giro con «Reducir movimiento»).
+ * El resultado en R15: el boleto ganador en grande sobre su color, las cifras del premio mayor (en Trébol y subrayadas
+ * las que cuentan, en gris las demás), cómo se formó el número con la serie y la hoja «Cómo se elige al ganador».
  */
-import { movimiento } from "@clover/tokens";
-import { useEffect, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View } from "react-native";
-import { Logo, Texto } from "@/locales";
-import { color, esquina, espacio, mono } from "@/tema";
-import { ChipEstado } from "./componentes";
-import type { CifrasResultado } from "./logica";
+import { numeroBoleto, textoAyudaSorteo, type IdLoteria, type TamanoRifa } from "@clover/datos-rifadores";
+import type { ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+import { Bloque, Boton, CifraMonumental, Hoja, Icono, Texto } from "@/locales";
+import { claro, color, conLuz, espacio, esquina } from "@/tema";
+import { partirPremioMayor, type CifrasResultado } from "./logica";
 
-const grande = { ...mono, fontSize: 40, lineHeight: 43, letterSpacing: 3 };
+const deletrear = (s: string) => s.split("").join(", ");
 
-function Cifras({ gris, cuentan, etiqueta }: { gris: string; cuentan: string; etiqueta: string }) {
+// ---------------------------------------------------------------- El boleto ganador
+
+/** Menta mientras se verifica a quien ganó; Trébol cuando ya es definitivo. */
+export function BloqueGanador({ boleto, definitivo, nombre, detalle }: { boleto: string; definitivo: boolean; nombre: string; detalle?: string }) {
+  const rotulo = definitivo ? "Ganó el boleto" : "Boleto ganador";
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-start" }} accessible accessibilityLabel={etiqueta}>
-      {gris ? <Texto style={[grande, { color: color.neutro[400] }]}>{gris}</Texto> : null}
-      <View style={estilos.subrayado}>
-        <Texto style={grande}>{cuentan}</Texto>
-      </View>
-    </View>
-  );
-}
-
-export function PremioMayor({ numero, serie, partes, explicacion }: { numero: string; serie?: string; partes: CifrasResultado; explicacion: string }) {
-  const deletrear = (s: string) => s.split("").join(", ");
-  return (
-    <View style={{ gap: espacio[2] }}>
-      <View style={{ flexDirection: "row", gap: espacio[5], flexWrap: "wrap" }}>
-        <View style={{ gap: 2 }}>
-          <Texto nivel="pie" tono="secundario">
-            Premio mayor
-          </Texto>
-          <Cifras gris={partes.gris} cuentan={partes.cuentan} etiqueta={`Premio mayor ${numero}. Cuentan: ${deletrear(partes.cuentan)}.`} />
-        </View>
-        {partes.serie && serie ? (
-          <View style={{ gap: 2 }}>
-            <Texto nivel="pie" tono="secundario">
-              Serie
-            </Texto>
-            <Cifras gris={partes.serie.gris} cuentan={partes.serie.cuentan} etiqueta={`Serie ${serie}. Cuenta: ${deletrear(partes.serie.cuentan)}.`} />
-          </View>
-        ) : null}
-      </View>
-      <Texto>{explicacion}</Texto>
-    </View>
-  );
-}
-
-export function TarjetaGanador({ boleto, nombre, detalle }: { boleto: string; nombre: string; detalle?: string }) {
-  const opacidad = useState(() => new Animated.Value(0))[0];
-  const giro = useState(() => new Animated.Value(0))[0];
-  useEffect(() => {
-    let vivo = true;
-    const nativo = Platform.OS !== "web";
-    Animated.timing(opacidad, { toValue: 1, duration: 200, useNativeDriver: nativo }).start();
-    AccessibilityInfo.isReduceMotionEnabled()
-      .catch(() => false)
-      .then((reducir) => {
-        if (!vivo || reducir) return;
-        Animated.timing(giro, {
-          toValue: 1,
-          duration: movimiento.giro.duracionMs,
-          easing: Easing.bezier(...movimiento.giro.curva),
-          useNativeDriver: nativo,
-        }).start();
-      });
-    return () => {
-      vivo = false;
-    };
-  }, [opacidad, giro]);
-  const rotar = giro.interpolate({ inputRange: [0, 1], outputRange: ["0deg", `${movimiento.giro.anguloGrados}deg`] });
-  return (
-    <Animated.View
-      style={[estilos.tarjeta, { opacity: opacidad }]}
-      accessible
-      accessibilityLabel={`Ganador. Boleto ganador ${boleto}. ${nombre}${detalle ? `, ${detalle}` : ""}`}
-    >
-      <View style={{ marginBottom: espacio[2] }}>
-        <ChipEstado texto="Ganador" tipo="verde" icono="ganador" />
-      </View>
-      <Texto nivel="pie" style={{ color: color.neutro[300] }}>
-        Boleto ganador
-      </Texto>
-      <Texto style={[grande, { color: color.papel }]}>{boleto}</Texto>
-      <Texto nivel={detalle ? "cuerpoFuerte" : "cuerpo"} tono="sobreTinta">
+    <Bloque tono={definitivo ? "trebol" : "menta"} style={{ gap: 0 }} accessible accessibilityLabel={`${rotulo} ${boleto}. ${nombre}${detalle ? `. ${detalle}` : ""}`}>
+      <Texto nivel="pieFuerte">{rotulo}</Texto>
+      <CifraMonumental valor={boleto} tamano="numero" tono={definitivo ? "normal" : "verde"} />
+      <Texto nivel="h2" tono={definitivo ? "primario" : "verde"} style={{ marginTop: espacio[1] }}>
         {nombre}
       </Texto>
       {detalle ? (
-        <Texto nivel="pie" tono="sobreTinta2">
+        <Texto nivel="pieFuerte" tono={definitivo ? "primario" : "verde"} style={{ fontSize: 15, lineHeight: 21 }}>
           {detalle}
         </Texto>
       ) : null}
-      <Animated.View style={[estilos.simbolo, { transform: [{ rotate: rotar }] }]}>
-        <Logo variante="simbolo" negativo ancho={40} />
-      </Animated.View>
-    </Animated.View>
+    </Bloque>
+  );
+}
+
+/** El número en grande sobre la página, cuando no hay nada que celebrar todavía. */
+export function NumeroSuelto({ rotulo, numero, titulo, children }: { rotulo: string; numero: string; titulo: string; children: ReactNode }) {
+  return (
+    <View>
+      <Texto nivel="pieFuerte" tono="secundario">
+        {rotulo}
+      </Texto>
+      <CifraMonumental valor={numero} tamano="numero" style={{ maxWidth: 230 }} />
+      <Texto nivel="h1" style={{ marginTop: espacio[2] }}>
+        {titulo}
+      </Texto>
+      <Texto tono="secundario" style={{ marginTop: espacio[2] }}>
+        {children}
+      </Texto>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- Cifras
+
+function Cifra({ c, cuenta }: { c: string; cuenta: boolean }) {
+  return (
+    <View style={[esquina.celda, estilos.cifra, { backgroundColor: cuenta ? color.protagonista : claro.superficieHundida }]}>
+      <Texto nivel="h2" accessibilityRole="text" style={[{ fontSize: 24, lineHeight: 30 }, cuenta ? { color: color.sobreProtagonista, textDecorationLine: "underline" } : { color: claro.textoTerciario }]}>
+        {c}
+      </Texto>
+    </View>
+  );
+}
+
+/** Cada cifra del premio mayor en su casilla. */
+export function CifrasPremio({ numero, partes }: { numero: string; partes: CifrasResultado }) {
+  return (
+    <View style={{ flexDirection: "row", gap: 6 }} accessible accessibilityLabel={`Premio mayor ${numero}. Cuentan: ${deletrear(partes.cuentan)}.`}>
+      {partes.gris.split("").map((c, i) => (
+        <Cifra key={`g${i}`} c={c} cuenta={false} />
+      ))}
+      {partes.cuentan.split("").map((c, i) => (
+        <Cifra key={`c${i}`} c={c} cuenta />
+      ))}
+    </View>
+  );
+}
+
+function FichaNumero({ texto, tono }: { texto: string; tono: "tinta" | "trebol" }) {
+  return (
+    <View style={[esquina.celda, estilos.ficha, { backgroundColor: tono === "tinta" ? color.estructura : color.protagonista }, tono === "tinta" ? conLuz("numeroElegido") : null]}>
+      <Texto nivel="h2" accessibilityRole="text" style={{ color: tono === "tinta" ? color.lienzo : color.sobreProtagonista }}>
+        {texto}
+      </Texto>
+    </View>
+  );
+}
+
+/** «3 (última cifra de la serie) + 5427 (premio mayor)». Solo cuando la regla usa la serie. */
+export function FormaNumero({ numero, serie, partes }: { numero: string; serie: string; partes: CifrasResultado }) {
+  if (!partes.serie) return null;
+  const varias = partes.serie.cuentan.length > 1;
+  return (
+    <View
+      style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: espacio[2] }}
+      accessible
+      accessibilityLabel={`Serie ${serie}. Cuenta: ${deletrear(partes.serie.cuentan)}. Premio mayor ${numero}. Cuentan: ${deletrear(partes.cuentan)}.`}
+    >
+      <FichaNumero texto={partes.serie.cuentan} tono="tinta" />
+      <Texto nivel="pie" tono="secundario">
+        {varias ? `últimas cifras\nde la serie ${serie}` : `última cifra\nde la serie ${serie}`}
+      </Texto>
+      <Icono nombre="mas" tamano={16} />
+      <FichaNumero texto={partes.cuentan} tono="trebol" />
+      <Texto nivel="pie" tono="secundario">
+        {"premio\nmayor"}
+      </Texto>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- Cómo se elige
+
+/** Número de ejemplo mientras no hay resultado. */
+const EJEMPLO = { numero: "5427", serie: "123" };
+
+export function HojaComoSeElige({
+  visible,
+  onCerrar,
+  tamano,
+  loteria,
+  fecha,
+  resultado,
+}: {
+  visible: boolean;
+  onCerrar: () => void;
+  tamano: TamanoRifa;
+  loteria: IdLoteria;
+  /** Fecha del sorteo, ya escrita: «15/01/2027». */
+  fecha: string;
+  resultado?: { numero: string; serie?: string };
+}) {
+  const r = resultado ?? EJEMPLO;
+  const partes = partirPremioMayor(r.numero, r.serie, tamano);
+  return (
+    <Hoja visible={visible} onCerrar={onCerrar} titulo="Cómo se elige al ganador" accion={<Boton texto="Entendido" bloque onPress={onCerrar} />}>
+      <View style={{ gap: espacio[3] }}>
+        <Texto>{textoAyudaSorteo(tamano, loteria, fecha)}</Texto>
+        {resultado ? null : (
+          <Texto nivel="pie" tono="secundario">
+            Por ejemplo, si sale el {EJEMPLO.numero}
+            {partes.serie ? ` con la serie ${EJEMPLO.serie}` : ""}:
+          </Texto>
+        )}
+        {partes.serie ? <FormaNumero numero={r.numero} serie={r.serie ?? ""} partes={partes} /> : <CifrasPremio numero={r.numero} partes={partes} />}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
+          <Icono nombre="adelante" tamano={20} />
+          <FichaNumero texto={numeroBoleto(Number(partes.ganador), tamano.cifras)} tono="tinta" />
+          <Texto nivel="pieFuerte" style={{ flex: 1, fontSize: 15 }}>
+            es el boleto ganador
+          </Texto>
+        </View>
+        <Texto nivel="pie" tono="secundario">
+          Si cae en un boleto sin vender, no hay ganador en ese intento. Los boletos vendidos vuelven a participar en otra fecha.
+        </Texto>
+      </View>
+    </Hoja>
   );
 }
 
 const estilos = StyleSheet.create({
-  subrayado: { borderBottomWidth: 2, borderBottomColor: color.tinta, paddingBottom: 2 },
-  tarjeta: { ...esquina.m, backgroundColor: color.tinta, minHeight: 200, paddingHorizontal: espacio[4], paddingTop: espacio[5], paddingBottom: espacio[4], gap: espacio[2] },
-  simbolo: { position: "absolute", right: 16, bottom: 16 },
+  cifra: { width: 48, height: 54, alignItems: "center", justifyContent: "center" },
+  ficha: { minHeight: 48, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
 });

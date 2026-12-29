@@ -1,17 +1,10 @@
-/** C26 · Grupo, pestaña «Rifas»: rifas compartidas en el grupo, con quién las compartió. */
-import { fecha, miles, pesos, type Rifa } from "@clover/datos-compradores";
-import { router, useLocalSearchParams } from "expo-router";
-import { ScrollView, View } from "react-native";
-import { Estado, LineaResponsable, Texto } from "@/locales";
-import { espacio, margen } from "@/tema";
+/** C26 · Todas las rifas compartidas en el grupo, con quién las compartió. */
+import { type Rifa } from "@clover/datos-compradores";
+import { useLocalSearchParams } from "expo-router";
+import { Desplazable, Estado, LineaResponsable } from "@/locales";
+import { espacio } from "@/tema";
 import { MarcoGrupo, useGrupo } from "./comun/grupo";
-import { TarjetaCompacta } from "./comun/tarjetas";
-
-function lineaRifa(r: Rifa): string {
-  return r.estado === "en_venta"
-    ? `${pesos(r.precioBoleto)} · Sorteo ${fecha(r.fechaSorteo)} · ${miles(r.vendidos)} de ${miles(r.cantidadBoletos)} vendidos`
-    : `Ventas cerradas · Sorteo ${fecha(r.fechaSorteo)}`;
-}
+import { RifaEnChat, lineaRifa } from "./comun/tarjetas";
 
 export default function C26Rifas() {
   const { id = "g-moteros-medellin" } = useLocalSearchParams<{ id: string }>();
@@ -21,32 +14,19 @@ export default function C26Rifas() {
 
   return (
     <MarcoGrupo id={id} pestana="rifas" datos={d} cargando={carga.estado === "cargando"} error={carga.estado === "error"} onReintentar={carga.reintentar}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: margen, paddingVertical: espacio[4], gap: espacio[3] }}>
+      <Desplazable contentContainerStyle={{ paddingTop: espacio[4], gap: espacio[3] }}>
         {rifas.length === 0 ? (
-          <Estado icono="rifas" titulo="Todavía nadie ha compartido una rifa." />
+          <Estado icono="rifas" titulo="Todavía no hay rifas" texto="Comparte una desde el chat del grupo o desde su ficha." />
         ) : (
           <>
-            <Texto nivel="cuerpoFuerte" accessibilityRole="header">
-              Rifas compartidas en el grupo
-            </Texto>
             {rifas.map((r) => {
               const quien = d?.grupo.compartidasPor?.[r.id];
-              return (
-                <TarjetaCompacta
-                  key={r.id}
-                  titulo={r.nombre}
-                  lineas={[lineaRifa(r)]}
-                  abajo={quien ? <Texto nivel="pie" tono="2">{`Compartida por ${quien}`}</Texto> : undefined}
-                  onPress={() => router.push(`/rifa/${r.id}`)}
-                />
-              );
+              return <RifaEnChat key={r.id} rifa={r} detalle={quien ? `${lineaRifa(r)}\nLa compartió ${quien}` : lineaRifa(r)} />;
             })}
-            <View style={{ paddingTop: espacio[2] }}>
-              <LineaResponsable />
-            </View>
+            <LineaResponsable />
           </>
         )}
-      </ScrollView>
+      </Desplazable>
     </MarcoGrupo>
   );
 }

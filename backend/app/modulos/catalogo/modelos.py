@@ -33,6 +33,8 @@ class Loteria(Base):
     dia_semana: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     hora_sorteo: Mapped[time] = mapped_column(Time, nullable=False)
     habilitada: Mapped[bool] = mapped_column(nullable=False, default=True)
+    # Página de la lotería donde publica sus resultados. La escribe el equipo en A11; sin ella no se ofrece el enlace.
+    resultados_url: Mapped[str | None] = mapped_column(String(300))
 
 
 class RelojEnsayo(Base):

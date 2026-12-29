@@ -2,6 +2,24 @@
 
 Fecha: 01/12/2026 (actualizada con la **segunda ronda de la API**). App: `apps/rifadores-web` (Next.js 16.4.6, React 19.3.0, TypeScript 6). Paquete de dominio: `packages/datos-rifadores`. Puerto de desarrollo **3102**.
 
+## De la entrega al pago, con el servidor real (25/12/2026)
+
+**Con clics en la web**, contra la API en una base propia: resultado con alias, identidad verificada, cita (propuesta, contrapropuesta y aceptada), acta con fotos, firmas y código, corrección pedida por Clover, vuelta a la lista del combo, liquidación, pago devuelto por el banco y reenviado, comprobante, extracto y descargas. Se hizo con una rifa sencilla, un combo de dos premios, una entrega atrasada y una rifa en «Ganador no vendido».
+
+**Por la API:** lo que hacen el panel, el banco y quien compra o gana. El reloj de ensayo se adelantó y volvió a la hora real.
+
+**Qué cambió**
+
+- Pagos lee `GET /rifador/extracto`: «Vendido», «Te transferimos», «Ventas guardadas» y «Te queda después de comisión y pasarela». «Guardado en Clover» ya no aparece.
+- «Ganador no vendido» es un estado propio en el paquete, la web y la app móvil. El panel vuelve a leer la rifa cuando cambia de estado.
+- La fecha límite de la entrega es la del servidor y el último día todavía sirve. Con el plazo vencido se puede proponer y se avisa qué puede pasar.
+- Al aceptar la cita de quien ganó se pide dónde y quién entrega. El acta se descarga del servidor.
+- Las 117 capturas de `rediseno/despues/` se compararon con sus tableros. Salieron dos ajustes: el caso de Soporte más reciente va primero y el canal tiene «Compartir» mientras la rifa está en venta.
+
+**Pruebas:** web 291 de 291; paquete 174 pasan y 13 solo corren con la API en vivo; móvil 156 de 156. `tsc` sin errores en los tres. `eslint` sin errores en la web (1 aviso anterior en `sesion-reemplazada.tsx`) y en el paquete.
+
+Lo que falta está en `BRECHAS-api.md`, «Por retomar».
+
 ## ⚠ Para la app móvil de rifadores: cambios en la interfaz del paquete (segunda ronda)
 
 El paquete `@clover/datos-rifadores` cambió de forma **aditiva**, salvo tres tipos que ahora aceptan `null` o son más amplios. Son incompatibles para quien los lea como número:
@@ -42,7 +60,7 @@ npm run dev -w @clover/rifadores-web
 ```
 
 - Por defecto usa los **datos de ejemplo** (la historia de Motos del Valle S.A.S. y la Moto Yamaha MT-03 2027).
-- Con la API: `NEXT_PUBLIC_CLOVER_DATOS=api`. La web llama por el proxy `/api-clover/*` → `CLOVER_API_INTERNA` (por defecto `http://127.0.0.1:8000`). En ensayo entra sola como el rifador sembrado (`NEXT_PUBLIC_CLOVER_CORREO_ENSAYO`, por defecto `andres.gomez@ejemplo.com`) con el código del buzón simulado.
+- Con la API: `NEXT_PUBLIC_CLOVER_DATOS=api`. La web llama por el proxy `/api-clover/*` → `CLOVER_API_INTERNA` (por defecto `http://127.0.0.1:8000`). Con `NEXT_PUBLIC_CLOVER_CORREO_ENSAYO=<correo>` (y solo si la API es de ensayo) entra sola con esa cuenta; sin esa variable se ingresa como siempre.
 - `NEXT_PUBLIC_CLOVER_ENSAYO=1` muestra la banda «Entorno de ensayo · Ninguna compra es real» con los datos de ejemplo (y lista la rifa de 100.000 boletos `RF-00150`).
 - Cada mesa del diseño se revisa con su ruta y `?estado=<sufijo de la mesa>`; la tabla está en `PLAN.md`. Capturas lado a lado: `python apps/rifadores-web/herramientas/captura.py R14-1440-compartir="rifas/RF-00142?estado=compartir"` → `capturas/<MESA>-par.png`.
 
@@ -281,7 +299,6 @@ Pruebas que piden el encargo: las cuentas del simulador en pantalla (R8 muestra 
 
 ## Lo que falta o no pude comprobar
 
-- **Entrega del premio (R16) en vivo:** la API sigue sin ruta de entrega; R16 sigue con datos de ejemplo (las horas de fotos, firmas y acta de la escena) y por eso la liquidación de las rifas de prueba queda en «Espera la entrega del premio».
 - **R14 por día:** `ultimosDias` llega de la API, pero el diseño de R14 no tiene gráfico por día; no se dibuja.
 - **Subidas sin porcentaje:** `POST /archivos` responde al final; se ve «Subiendo…» sin avance (pesa en videos de hasta 100 MB).
 - **Identidad (R3):** las fotos de la cédula y la selfie siguen yendo como nombres de archivo; `CAMBIOS.md` no dice que la verificación valide referencias `ARC-…`.

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { color, esquina, espacio, sombra } from "@clover/tokens";
+import { color, espacio, medida, radio, sombra } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { BotonIcono } from "../base/BotonIcono";
 import { Icono } from "../base/Icono";
@@ -12,14 +12,14 @@ export interface NotificacionProps {
   /** Un Boton de texto («Deshacer»). */
   accion?: ReactNode;
   alCerrar?: () => void;
-  /** Añadido móvil: ícono (verde sobre negro); por defecto "check". */
+  /** Añadido móvil: ícono (Menta sobre negro); por defecto "check". */
   icono?: NombreIcono;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
 /**
- * Aviso emergente (equivale a cl-toast): negro, texto blanco, ícono en Verde Trébol, sombra 2.
+ * Aviso emergente (equivale a cl-toast): cápsula negra flotante, texto blanco e ícono en Menta.
  * Se anuncia como estado. Dónde aparece y cuándo se va lo decide la pantalla.
  */
 export function Notificacion({ children, accion, alCerrar, icono = "check", style, testID }: NotificacionProps) {
@@ -29,9 +29,9 @@ export function Notificacion({ children, accion, alCerrar, icono = "check", styl
         testID={testID}
         role="status"
         accessibilityLiveRegion="polite"
-        style={[estilos.toast, esquina.m, sombra[2], style]}
+        style={[estilos.toast, sombra.flotante, style]}
       >
-        <Icono nombre={icono} tamano={20} color={color.verdeTrebol} />
+        <Icono nombre={icono} tamano={20} color={color.energia} />
         <View style={{ flex: 1 }}>{typeof children === "string" ? <Texto>{children}</Texto> : children}</View>
         {accion}
         {alCerrar ? <BotonIcono icono="cerrar" etiqueta="Cerrar aviso" onPress={alCerrar} style={{ margin: -espacio[2] }} /> : null}
@@ -47,6 +47,9 @@ const estilos = StyleSheet.create({
     gap: espacio[3],
     paddingVertical: espacio[3],
     paddingHorizontal: espacio[4],
-    backgroundColor: color.tinta,
+    minHeight: medida.controlAltoGrande,
+    // 28 es píldora con una línea y sigue siendo una forma limpia con dos o tres.
+    borderRadius: radio.hoja,
+    backgroundColor: color.estructura,
   },
 });

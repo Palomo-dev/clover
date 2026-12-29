@@ -3,7 +3,7 @@
  * teclado y «reducir movimiento». Con temporizadores falsos y el repositorio de ejemplo (sin latencia).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { ElementoDescubrir, RepositorioCompradores } from '@clover/datos-compradores';
 import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
@@ -73,11 +73,14 @@ const pasar = (ms: number) =>
 /** Lo que dura el video en ms, con margen para el último paso del temporizador. */
 const dura = (e: ElementoDescubrir | undefined) => (e?.video.duracion ?? 0) * 1000 + 500;
 const zonaVideo = () => screen.getByRole('region', { name: /^Video de la rifa/ });
-const info = () => document.querySelector('.cw-f1-video__info') as HTMLElement;
-const acciones = () => document.querySelector('.cw-f1-acciones') as HTMLElement;
-const anuncio = () => document.querySelector('.cw-f1-escenario > [role="status"]')?.textContent?.trim();
-const avance = () => (document.querySelector('.cw-f1-video__avance span') as HTMLElement).style.width;
-const pastilla = () => document.querySelector('.cw-f1-pastilla-velocidad');
+const info = () => document.querySelector('.cw-des__arriba') as HTMLElement;
+const acciones = () => document.querySelector('.cw-des__acciones') as HTMLElement;
+const anuncio = () => document.querySelector('.cw-des > [role="status"]')?.textContent?.trim();
+const avance = () => (document.querySelector('.cw-des__avance span') as HTMLElement).style.width;
+const pastilla = () => document.querySelector('.cw-des__rapido');
+/** «Más» tiene lo que se hace con el video: pausar, velocidad, no me interesa y reportar. */
+const abrirMas = () => fireEvent.click(screen.getByRole('button', { name: 'Más' }));
+const opcion = (nombre: RegExp) => within(screen.getByRole('group', { name: 'Opciones del video' })).getByRole('button', { name: nombre });
 const fuiA = (e: ElementoDescubrir | undefined) => expect(h.replace).toHaveBeenLastCalledWith(`/descubrir?v=${e?.video.id}`, { scroll: false });
 
 /** El video mide 300 × 600: tercios en 0–100, 100–200 y 200–300. */
@@ -101,17 +104,18 @@ describe('C17 · avance automático', () => {
     expect(anuncio()).toBe(`Video 2 de ${elementos.length}`);
   });
 
-  it('después del último muestra «Viste todos los videos por ahora»', async () => {
+  it('después del último muestra «Viste todos los videos»', async () => {
     await montar();
-    for (let i = 1; i < elementos.length; i++) fireEvent.click(screen.getByRole('button', { name: 'Siguiente rifa' }));
+    for (let i = 1; i < elementos.length; i++) fireEvent.click(screen.getByRole('button', { name: 'Video siguiente' }));
     fuiA(elementos.at(-1));
     pasar(dura(elementos.at(-1)));
-    expect(screen.getByRole('heading', { name: 'Viste todos los videos por ahora' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Viste todos los videos' })).toBeTruthy();
   });
 
   it('no avanza en pausa', async () => {
     await montar();
-    fireEvent.click(screen.getByRole('button', { name: 'Pausar' }));
+    abrirMas();
+    fireEvent.click(opcion(/^Pausar/));
     expect(anuncio()).toBe('En pausa');
     const antes = avance();
     pasar(dura(elementos[0]) * 2);
@@ -132,7 +136,7 @@ describe('C17 · avance automático', () => {
   it('no avanza con el menú «Más» abierto', async () => {
     await montar();
     fireEvent.click(screen.getByRole('button', { name: 'Más' }));
-    expect(screen.getByRole('menu')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Opciones del video' })).toBeTruthy();
     pasar(dura(elementos[0]));
     expect(h.replace).not.toHaveBeenCalled();
   });
@@ -159,17 +163,15 @@ describe('C17 · información que se oculta sola', () => {
     pasar(200);
     expect(info().hasAttribute('inert')).toBe(true);
     expect(acciones().hasAttribute('inert')).toBe(true);
-    expect(document.querySelector('.cw-f1-video-zona')?.classList.contains('is-info-oculta')).toBe(true);
-    // El panel se contrae, pero «Elegir números» sigue a mano (único botón verde, fuera de lo inerte).
-    const panel = screen.getByRole('complementary', { name: 'Rifa del video' });
-    expect(panel.classList.contains('is-compacto')).toBe(true);
-    const comprar = screen.getByRole('link', { name: 'Elegir números' });
+    expect(document.querySelector('.cw-des')?.classList.contains('is-info-oculta')).toBe(true);
+    // La rifa y «Elegir números» siguen a mano (único botón verde, fuera de lo inerte).
+    expect(screen.getByRole('complementary', { name: 'Rifa del video' }).closest('[inert]')).toBeNull();
+    const comprar = screen.getByRole('link', { name: /^Elegir números/ });
     expect(comprar.closest('[inert]')).toBeNull();
     expect(document.querySelectorAll('.cl-btn--compra')).toHaveLength(1);
 
     tocar();
     expect(info().hasAttribute('inert')).toBe(false);
-    expect(panel.classList.contains('is-compacto')).toBe(false);
     tocar();
     expect(info().hasAttribute('inert')).toBe(true);
   });
@@ -177,7 +179,7 @@ describe('C17 · información que se oculta sola', () => {
   it('cada interacción reinicia la cuenta de 4 s', async () => {
     await montar();
     pasar(3000);
-    fireEvent.pointerDown(document.querySelector('.cw-f1-panel') as HTMLElement, puntero(10));
+    fireEvent.pointerDown(document.querySelector('.cw-des__panel') as HTMLElement, puntero(10));
     pasar(3000);
     expect(info().hasAttribute('inert')).toBe(false);
     pasar(1100);
@@ -195,15 +197,14 @@ describe('C17 · información que se oculta sola', () => {
 
   it('la franja legal y la barra de avance siempre están y nunca quedan inertes', async () => {
     await montar();
-    const legal = () => document.querySelector('.cw-f1-video__legal') as HTMLElement;
-    expect(legal().textContent?.replace(/\u00a0/g, ' ')).toBe(`${elementos[0]?.rifa.garantias.autorizacion} · +18 · Juega con responsabilidad`);
-    const barra = () => document.querySelector('.cw-f1-video__avance') as HTMLElement;
+    const legal = () => document.querySelector('.cw-des__legal') as HTMLElement;
+    expect(legal().textContent?.replace(/\u00a0/g, ' ')).toBe('Verificada por Clover · +18 · Juega con responsabilidad');
+    const barra = () => document.querySelector('.cw-des__avance') as HTMLElement;
     for (const visible of [true, false]) {
       if (!visible) pasar(OCULTAR_INFO_MS + 100);
       expect(info().hasAttribute('inert')).toBe(!visible);
       for (const el of [legal(), barra()]) {
         expect(el.closest('[inert]')).toBeNull();
-        expect(el.closest('.cw-f1-ocultable')).toBeNull();
       }
     }
   });
@@ -244,8 +245,10 @@ describe('C17 · mantener presionado', () => {
     expect(anuncio()).toBe('Reproduciendo');
     pasar(2000);
     expect(avance()).not.toBe(antes);
-    // No quedó en pausa: el botón sigue diciendo «Pausar».
-    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    // No quedó en pausa: la opción sigue diciendo «Pausar».
+    expect(screen.queryByRole('button', { name: 'Reproducir' })).toBeNull();
+    abrirMas();
+    expect(opcion(/^Pausar/)).toBeTruthy();
   });
 
   it('un toque corto no pausa: alterna la información', async () => {
@@ -276,20 +279,19 @@ describe('C17 · teclado y accesibilidad', () => {
     fuiA(elementos[0]);
   });
 
-  it('con Tab el control de velocidad es alcanzable y es un botón de alternancia', async () => {
+  it('con Tab se llega a «Más» y desde ahí se cambia la velocidad, que dice en cuál va', async () => {
     await montar();
     pasar(OCULTAR_INFO_MS + 100);
     expect(info().hasAttribute('inert')).toBe(true);
     // Al usar el teclado la información vuelve antes de que el foco se mueva.
     fireEvent.keyDown(document.body, { key: 'Tab' });
-    const velocidad = screen.getByRole('button', { name: 'Velocidad 2×' });
-    expect(velocidad.closest('[inert]')).toBeNull();
-    expect(velocidad.tabIndex).toBe(0);
-    velocidad.focus();
-    expect(document.activeElement).toBe(velocidad);
-    expect(velocidad.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(velocidad);
-    expect(velocidad.getAttribute('aria-pressed')).toBe('true');
+    const mas = screen.getByRole('button', { name: 'Más' });
+    expect(mas.closest('[inert]')).toBeNull();
+    expect(mas.tabIndex).toBe(0);
+    mas.focus();
+    fireEvent.click(mas);
+    expect(opcion(/^Velocidad/).textContent).toContain('1×');
+    fireEvent.click(opcion(/^Velocidad/));
     expect(pastilla()).not.toBeNull();
     expect(anuncio()).toBe('Velocidad 2×');
   });

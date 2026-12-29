@@ -15,9 +15,12 @@ from pathlib import Path
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from sqlalchemy import create_engine, make_url, text
+from sqlalchemy.pool import NullPool
 
 from alembic import command
 from app.core import modulos
+from app.core.config import obtener_settings
 
 RAIZ = Path(__file__).resolve().parents[2]
 
@@ -45,10 +48,46 @@ def subir(url: str | None = None) -> None:
     command.upgrade(configuracion(url), "heads")
 
 
+ANFITRIONES_LOCALES = {"localhost", "127.0.0.1", "::1", "db", "clover-db"}
+
+
+def exigir_base_de_ensayo(url: str) -> None:
+    """Reiniciar borra todo: solo se puede en este computador y nunca en producción ni con la API en internet."""
+    s = obtener_settings()
+    if s.es_produccion or s.ensayo_en_internet:
+        raise RuntimeError("Esta base no se reinicia: es de producción o de un ensayo en internet.")
+    anfitrion = make_url(url).host
+    if anfitrion not in ANFITRIONES_LOCALES:
+        raise RuntimeError(
+            f"Esta base no se reinicia: está en «{anfitrion}» y solo se borran bases de este computador."
+        )
+
+
 def reiniciar(url: str | None = None) -> None:
-    cfg = configuracion(url)
-    command.downgrade(cfg, "base")
-    command.upgrade(cfg, "heads")
+    """Deja la base como nueva: recrea el esquema y migra desde cero. BORRA TODO.
+
+    No usa los `downgrade`: con datos cargados, varios no pueden volver atrás (las rifas verificadas no caben en el
+    esquema de antes de la 0017).
+    """
+    url = url or obtener_settings().database_url
+    exigir_base_de_ensayo(url)
+    motor = create_engine(url, poolclass=NullPool, isolation_level="AUTOCOMMIT")
+    try:
+        with motor.connect() as con:
+            # Si alguien tiene la base ocupada (la API corriendo), se dice pronto en vez de esperar sin fin.
+            con.execute(text("SET lock_timeout = '15s'"))
+            # Tabla por tabla, cada una en su transacción: borrar el esquema de un golpe bloquea más de mil objetos a
+            # la vez y, con otras bases en uso, PostgreSQL se queda sin espacio («out of shared memory»).
+            tablas = con.scalars(
+                text("SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE schemaname = 'public'")
+            ).all()
+            for tabla in tablas:
+                con.execute(text(f"DROP TABLE IF EXISTS {tabla} CASCADE"))
+            con.execute(text("DROP SCHEMA public CASCADE"))
+            con.execute(text("CREATE SCHEMA public"))
+    finally:
+        motor.dispose()
+    command.upgrade(configuracion(url), "heads")
 
 
 def nueva_revision(modulo: str, mensaje: str, autogenerar: bool = False) -> None:

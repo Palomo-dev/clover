@@ -1,6 +1,6 @@
 "use client";
-import { ErrorPantalla } from "@/locales/dinero/control/estados";
+import { ErrorCola } from "@/locales/estados";
 
 export default function ErrorConfiguracion() {
-  return <ErrorPantalla titulo="Configuración" que="la configuración" ruta="/configuracion" />;
+  return <ErrorCola titulo="Configuración" que="la configuración" ruta="/configuracion" />;
 }

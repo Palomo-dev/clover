@@ -13,6 +13,7 @@ export {
   rifaTracer,
   type OpcionesTransparenciaEjemplo,
 } from './transparencia';
+export { ESCENAS_CONTROL, type EscenaControl } from './control';
 export {
   CODIGO_EJEMPLO,
   coincideClave,

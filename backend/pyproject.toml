@@ -21,8 +21,14 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106"]
 "scripts/**" = ["S105", "S106", "S113"]
+# Los renglones largos son el texto de los documentos: partirlo lo vuelve difícil de leer y de revisar.
+"app/documentos/**" = ["E501", "S311"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "nivel(nombre): nivel de garantías por defecto de la plataforma en esa prueba",
+    "revision_de_fabrica: la revisión automática como nace (las cuatro áreas en observación)",
+]
 filterwarnings = ["ignore::DeprecationWarning", "ignore:Using `httpx`"]

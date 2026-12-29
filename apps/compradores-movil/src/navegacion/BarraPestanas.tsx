@@ -1,13 +1,13 @@
 /**
- * Barra de pestañas de la base (cl-tabbar): 64 px + zona segura, borde superior, ícono de 24 y
- * rótulo 12/500. La activa va en negro (no en verde). En Descubrir va en negativo y opaca.
+ * Conecta la barra de vidrio de `@clover/ui-movil` con el navegador de pestañas. Flota sobre el contenido:
+ * las pantallas dejan su hueco con `useMargenInferior()` (lo hacen solas `Desplazable` y `PieFijo`).
  */
-import { useSegments } from "expo-router";
-import { Pressable, View } from "react-native";
+import { BarraPestanas as Barra, type ClavePestana } from "@clover/ui-movil";
+import { router, useSegments } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { claro, espacio, medida, negativo } from "../tema";
-import { Icono, type NombreIcono } from "../locales/Icono";
-import { Texto } from "../locales/Texto";
+import { useControl, useExcluida } from "../estado/control";
+import { Traducida } from "../idiomas";
+import { rutaConBarra } from "./visibilidad";
 
 /** Lo mínimo que usa la barra de las props que entrega el navegador de pestañas de Expo Router 58. */
 export interface PropsBarraNavegador {
@@ -16,72 +16,34 @@ export interface PropsBarraNavegador {
   navigateToTab: (routeKey: string) => void;
 }
 
-export interface PestanaDef {
-  ruta: string;
-  texto: string;
-  icono: NombreIcono;
-}
+const clave = (nombre: string): ClavePestana => nombre.replace(/[()]/g, "") as ClavePestana;
 
-export const PESTANAS: PestanaDef[] = [
-  { ruta: "descubrir", texto: "Descubrir", icono: "descubrir" },
-  { ruta: "rifas", texto: "Rifas", icono: "rifas" },
-  { ruta: "boletos", texto: "Boletos", icono: "boleto" },
-  { ruta: "mensajes", texto: "Mensajes", icono: "mensajes" },
-  { ruta: "perfil", texto: "Perfil", icono: "perfil" },
-];
-
-export function BarraPestanas({ state, emitter, navigateToTab, avisos = {} }: PropsBarraNavegador & { avisos?: Record<string, number> }) {
-  const zonas = useSafeAreaInsets();
+export function BarraPestanas({ state, emitter, navigateToTab, avisos = {} }: PropsBarraNavegador & { avisos?: Partial<Record<ClavePestana, number>> }) {
+  const { bottom } = useSafeAreaInsets();
   const segmentos = useSegments() as string[];
-  /* Negativa solo sobre el feed de videos (C17), no cuando se apila una ficha encima. */
-  const enNegativo = segmentos[segmentos.length - 1] === "descubrir";
-  const tema = enNegativo ? negativo : claro;
+  const excluida = useExcluida();
+  const { control } = useControl();
+  if (!rutaConBarra(segmentos, excluida)) return null;
+  const enControl = segmentos.includes("control");
   return (
-    <View
-      accessibilityRole="tablist"
-      style={{
-        flexDirection: "row",
-        height: medida.tabbarAlto + zonas.bottom,
-        paddingBottom: zonas.bottom,
-        paddingHorizontal: espacio[2],
-        borderTopWidth: 1,
-        borderTopColor: tema.linea,
-        backgroundColor: tema.fondo,
+    <Traducida>
+    <Barra
+      conjunto={excluida ? "compradores-excluidos" : "compradores"}
+      activa={enControl ? "control" : clave(state.routes[state.index]?.name ?? "")}
+      /* Vidrio oscuro solo sobre el video de Descubrir. */
+      negativo={segmentos[segmentos.length - 1] === "descubrir" && (control?.estado ?? "libre") === "libre"}
+      insignias={avisos}
+      margenInferior={bottom}
+      alCambiar={(c) => {
+        /* «Tu control» vive dentro de Perfil: no es una pestaña del navegador. */
+        if (c === "control") return router.navigate("/perfil/control");
+        if (c === "perfil" && enControl) return router.navigate("/perfil");
+        const ruta = state.routes.find((r) => clave(r.name) === c);
+        if (!ruta) return;
+        const evento = emitter.emit({ type: "tabPress", target: ruta.key, canPreventDefault: true });
+        if (ruta.key !== state.routes[state.index]?.key && !evento.defaultPrevented) navigateToTab(ruta.key);
       }}
-    >
-      {state.routes.map((ruta, i) => {
-        const def = PESTANAS.find((p) => ruta.name.replace(/[()]/g, "") === p.ruta);
-        if (!def) return null;
-        const activa = i === state.index;
-        const c = activa ? tema.texto : tema.texto2;
-        const cuenta = avisos[def.ruta] ?? 0;
-        return (
-          <Pressable
-            key={ruta.key}
-            testID={`pestana-${def.ruta}`}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activa }}
-            accessibilityLabel={cuenta > 0 ? `${def.texto}, ${cuenta} sin leer` : def.texto}
-            onPress={() => {
-              const evento = emitter.emit({ type: "tabPress", target: ruta.key, canPreventDefault: true });
-              if (!activa && !evento.defaultPrevented) navigateToTab(ruta.key);
-            }}
-            style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 4, minHeight: medida.areaTactil }}
-          >
-            <Icono nombre={def.icono} tamano={24} color={c} />
-            <Texto nivel="pieFuerte" style={[{ color: c, letterSpacing: 0.12 }, activa ? { fontWeight: "600" } : null]} numberOfLines={1}>
-              {def.texto}
-            </Texto>
-            {cuenta > 0 ? (
-              <View style={{ position: "absolute", top: 6, left: "50%", marginLeft: 6, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: tema.accion, alignItems: "center", justifyContent: "center" }}>
-                <Texto nivel="datoPie" style={{ color: tema.sobreAccion, fontSize: 11, lineHeight: 14 }}>
-                  {String(cuenta)}
-                </Texto>
-              </View>
-            ) : null}
-          </Pressable>
-        );
-      })}
-    </View>
+    />
+    </Traducida>
   );
 }

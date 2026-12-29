@@ -9,7 +9,7 @@
 //  - falta la línea «Juega con responsabilidad · +18 · Aplican condiciones» en un punto de compra.
 //
 // Uso (con el servidor de desarrollo en 3101): npm run prueba:anchos -w @clover/compradores-web
-//   o: node herramientas/anchos.mjs [--fotos]   (--fotos guarda capturas en .capturas/anchos/)
+//   o: node herramientas/anchos.mjs [--ancho=820] [--fotos]   (--fotos guarda capturas en .capturas/anchos/)
 // Si la API de ensayo responde en 127.0.0.1:8000, la pasada con sesión entra como Laura con el código del buzón.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,7 +20,8 @@ import { fileURLToPath } from 'node:url';
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const APP = process.env.CLOVER_APP_URL ?? 'http://localhost:3101';
 const API = process.env.CLOVER_API_URL ?? 'http://127.0.0.1:8000';
-const ANCHOS = [360, 600, 768, 820, 1024, 1280, 1440];
+const unAncho = Number(process.argv.find((a) => a.startsWith('--ancho='))?.slice(8));
+const ANCHOS = unAncho ? [unAncho] : [360, 600, 768, 820, 1024, 1280, 1440];
 const SECCIONES = ['descubrir', 'rifas', 'boletos', 'mensajes', 'perfil'];
 const RESPONSABLE = 'Juega con responsabilidad · +18 · Aplican condiciones';
 const FOTOS = process.argv.includes('--fotos');
@@ -74,12 +75,14 @@ const REVISAR = `(() => {
   };
   const secciones = {};
   for (const s of ${JSON.stringify(SECCIONES)}) secciones[s] = [...document.querySelectorAll('[data-seccion="' + s + '"]')].some(alcanzable);
+  // Con la barra de compra a la vista (ficha, tableros FichaT y Ficha), las secciones ceden su lugar: se exige el botón y la salida por la firma.
+  const compraFija = [...document.querySelectorAll('.cw-accion a, .cw-accion button')].some(alcanzable) && [...document.querySelectorAll('header a[href="/descubrir"]')].some(alcanzable);
   const cortados = [...document.querySelectorAll('header a, header button, header input, .cl-tabbar a')]
     .filter((e) => visible(e))
     .filter((e) => { const r = e.getBoundingClientRect(); return r.left < -0.5 || r.right > W + 0.5; })
     .map((e) => (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 30));
   const responsable = [...document.querySelectorAll('.cl-responsable, p, span')].some((e) => visible(e) && e.textContent.trim() === ${JSON.stringify(RESPONSABLE)});
-  return { secciones, cortados, desborde: document.documentElement.scrollWidth > W + 1 ? document.documentElement.scrollWidth : 0, responsable };
+  return { secciones, compraFija, cortados, desborde: document.documentElement.scrollWidth > W + 1 ? document.documentElement.scrollWidth : 0, responsable };
 })()`;
 
 const perfil = mkdtempSync(join(tmpdir(), 'cw-anchos-'));
@@ -123,7 +126,7 @@ try {
   const rutas = [
     { ruta: '/descubrir', compra: true },
     { ruta: '/rifas', compra: true },
-    { ruta: rifa, compra: true },
+    { ruta: rifa, compra: true, barraDeCompra: true },
     { ruta: `${rifa}/numeros`, compra: true },
     // Transparencia del sorteo (TC2, TC4, TC5)
     { ruta: '/verificar', compra: false },
@@ -147,10 +150,10 @@ try {
     for (const ancho of ANCHOS) {
       const alto = ancho < 768 ? 800 : 900;
       await cdp('Emulation.setDeviceMetricsOverride', { width: ancho, height: alto, deviceScaleFactor: 1, mobile: ancho < 768 });
-      for (const { ruta, compra } of rutas) {
+      for (const { ruta, compra, barraDeCompra } of rutas) {
         await ir(ruta);
         const r = await evaluar(REVISAR);
-        const faltan = SECCIONES.filter((s) => !r?.secciones?.[s]);
+        const faltan = barraDeCompra && ancho < 1024 && r?.compraFija ? [] : SECCIONES.filter((s) => !r?.secciones?.[s]);
         const problemas = [
           faltan.length ? `sin alcanzar: ${faltan.join(', ')}` : '',
           r?.cortados?.length ? `cortados: ${r.cortados.join(' | ')}` : '',

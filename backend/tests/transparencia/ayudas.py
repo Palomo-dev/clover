@@ -4,7 +4,7 @@ Nunca tocan la red: los adaptadores reales se cambian por dobles."""
 
 import hashlib
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -14,11 +14,11 @@ from sqlalchemy.orm import Session
 from app.core import reloj
 from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.boletos.modelos import Boleto
+from app.modulos.catalogo.niveles import NivelGarantias
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 from app.modulos.sorteos import servicio as sorteos_servicio
 from app.modulos.transparencia import adaptadores, registro, sellado
 from app.modulos.transparencia.adaptadores.azar_simulado import Respuesta, Solicitud
-from app.modulos.transparencia.modelos import ConfigSorteo
 from tests.fabricas import cabeceras, crear_admin, crear_rifa, crear_rifador, crear_usuario, ir_a, vender
 
 PRUEBA_OK = {
@@ -58,12 +58,14 @@ def escena(
     cantidad: int = 1000,
     vendidos: list[int] | None = None,
     cerrar: bool = True,
+    nivel: str = NivelGarantias.CINCO_GARANTIAS,
 ) -> Escena:
     activar()
     rifador, rt = crear_rifador(db)
-    rifa = crear_rifa(db, rifador, estado=EstadoRifa.EN_VENTA, cantidad=cantidad)
+    rifa = crear_rifa(db, rifador, estado=EstadoRifa.EN_VENTA, cantidad=cantidad, nivel=nivel)
     if tipo == "gna":
-        db.add(ConfigSorteo(rifa_id=rifa.id, tipo_sorteo="gna", actualizado_en=reloj.ahora()))
+        rifa.tipo_sorteo = "gna"
+        rifa.loteria_codigo = None
         db.commit()
     comprador, ct = crear_usuario(db, (Rol.COMPRADOR,), "Laura", "Restrepo")
     boletos = vender(db, rifa, vendidos if vendidos is not None else [7, 52, 427, 611], comprador)
@@ -82,6 +84,8 @@ def cerrar_ventas(db: Session, rifa: Rifa, actor: Usuario) -> None:
     ir_a(rifa.cierre_ventas_en + timedelta(minutes=1))
     sorteos_servicio.cerrar_ventas(db, rifa.codigo, actor)
     db.refresh(rifa)
+    # Las ventas cierran el día hábil anterior; el sorteo se arma el mismo día (desde 12 horas antes).
+    ir_a(rifa.fecha_sorteo - timedelta(hours=3))
 
 
 def preparar_transmision(cliente: TestClient, e: Escena) -> None:
@@ -104,6 +108,11 @@ def armar(cliente: TestClient, e: Escena) -> None:
 
 def hora_sorteo(e: Escena) -> datetime:
     return e.rifa.fecha_sorteo
+
+
+def en_dias(dias: int, hora: time = time(20, 0)) -> datetime:
+    """Una fecha dentro de la franja del sorteo, a tantos días de ahora."""
+    return reloj.en_bogota(reloj.en_zona(reloj.ahora()).date() + timedelta(days=dias), hora)
 
 
 class GeneradorDoble:

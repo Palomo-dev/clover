@@ -5,14 +5,22 @@
 import type { ReactNode } from "react";
 import { Text, type StyleProp, type TextStyle } from "react-native";
 import { tipo, type NivelTipo } from "@clover/tokens";
-import { familiaPara, useTema } from "../base";
+import { estiloFamilia, familiaPara, useTema } from "../base";
 
 /* ---------- Tipografía ---------- */
 
 type Peso = "regular" | "medio" | "seminegrita";
 const PESO: Record<Peso, 400 | 500 | 600> = { regular: 400, medio: 500, seminegrita: 600 };
 
-/** Estilo de Geist para hablar, en un nivel de la escala estricta. */
+/** Título de una pieza: familia de marca, 17/24. */
+export const titular = (peso: 700 | 800 = 700): TextStyle => ({
+  ...estiloFamilia(peso, "marca"),
+  fontSize: 17,
+  lineHeight: 24,
+  letterSpacing: -0.34,
+});
+
+/** Estilo de Inter para hablar, en un nivel de la escala. */
 export const sans = (nivel: Exclude<NivelTipo, "dato">, peso?: Peso): TextStyle => {
   const t = tipo[nivel];
   return {
@@ -23,16 +31,16 @@ export const sans = (nivel: Exclude<NivelTipo, "dato">, peso?: Peso): TextStyle 
   };
 };
 
-/** Tamaños permitidos para Geist Mono: los de la escala más 14 (solo en mono). */
+/** Tamaños permitidos para la familia de marca: los de la escala más 14 (solo en mono). */
 export type TamanoMono = 12 | 14 | 16 | 20 | 28;
 const ALTURA_MONO: Record<TamanoMono, number> = { 12: 17, 14: 18, 16: 24, 20: 25, 28: 32 };
 
-/** Geist Mono 500 para todo dato. */
+/** Familia de marca en seminegrita para toda cifra. */
 export const mono = (tamano: TamanoMono = 14): TextStyle => ({
-  fontFamily: familiaPara(500, true),
+  fontFamily: familiaPara(600, true),
   fontSize: tamano,
   lineHeight: ALTURA_MONO[tamano],
-  letterSpacing: Math.round(tamano * 0.02 * 100) / 100,
+  letterSpacing: Math.round(tamano * -0.01 * 100) / 100,
   fontVariant: ["tabular-nums"],
 });
 
@@ -88,5 +96,5 @@ export const sinCorte = (texto: string): string => texto.replace(/ /g, " ");
 /** Línea de juego responsable (equivale a `cl-responsable`). Interna mientras la base no publique `LineaResponsable`. */
 export function LineaResponsableInterna({ children = "Juega con responsabilidad · +18 · Aplican condiciones" }: { children?: string }) {
   const tema = useTema();
-  return <Text style={[mono(12), { color: tema.texto2, textAlign: "center" }]}>{children}</Text>;
+  return <Text style={[mono(12), { color: tema.textoTerciario, textAlign: "center" }]}>{children}</Text>;
 }

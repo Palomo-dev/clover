@@ -19,7 +19,7 @@ from app.modulos.rifas import ciclo
 from app.modulos.rifas import servicio as rifas
 from app.modulos.rifas.modelos import ModoPoliza, Rifa, TipoEvidencia
 
-from . import filtros
+from . import filtros, nivel
 from .modelos import Caso, EstadoCaso
 
 MODELO = "Señal de riesgo (reglas) v1"
@@ -69,7 +69,7 @@ def senales_rifa(db: Session, rifa: Rifa) -> list[dict[str, Any]]:
     umbral = catalogo.parametros(db).umbral_doble_aprobacion
     if rifa.valor_premio and rifa.valor_premio >= umbral:
         s.append({"codigo": "premio_alto", "texto": "Premio de alto valor.", "peso": 10})
-    for o in filtros.revisar_contenido(rifa.descripcion or ""):
+    for o in filtros.revisar_contenido(rifa.descripcion or "", nivel.es_verificada(db, rifa)):
         s.append({"codigo": f"descripcion_{o['regla']}", "texto": f"Descripción: {o['texto']}", "peso": 20})
     abiertos = db.scalar(select(func.count()).where(Caso.rifa_id == rifa.id, Caso.estado == EstadoCaso.POR_REVISAR))
     if abiertos:
@@ -120,9 +120,11 @@ def lote(db: Session, codigos: list[str]) -> list[dict[str, Any]]:
     return salida
 
 
-def contenido(texto: str, subtitulos: list[str] | None) -> dict[str, Any]:
-    """A13 · Revisión previa de un video (texto y subtítulos) contra las reglas de contenido."""
-    obs = filtros.revisar_contenido(" ".join([texto or "", *(subtitulos or [])]))
+def contenido(db: Session, texto: str, subtitulos: list[str] | None, rifa_codigo: str | None = None) -> dict[str, Any]:
+    """A13 · Revisión previa de un video (texto y subtítulos) contra las reglas de contenido. Con el código de su rifa,
+    también que no afirme garantías que esa rifa no tiene."""
+    verificada = bool(rifa_codigo) and nivel.es_verificada(db, ciclo.obtener(db, rifa_codigo or ""))
+    obs = filtros.revisar_contenido(" ".join([texto or "", *(subtitulos or [])]), verificada)
     puntaje = min(100, 35 * len(obs))
     return {
         "nivel": _nivel(puntaje),

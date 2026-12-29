@@ -8,16 +8,33 @@
  * TR1: el bloque «Sorteo» dice cómo se elige al ganador. Con número aleatorio muestra fecha, hora y «Número aleatorio
  * en vivo» (sin lotería) y valida el día y la hora con las mismas reglas que R9.
  *
- * Variantes: listo, hoja-pago, pasarela, pagando, enviado, pendiente, rechazado, sin-cupo,
- * fecha-invalida, poliza-propia, sin-marcar, aleatorio.
+ * Si falta algo del borrador, el resumen lo dice arriba y el botón lleva a completarlo. El pago pendiente, el rechazado
+ * y el que quedó sin respuesta tienen su propia pantalla; en este último se revisa el estado antes de volver a pagar.
+ *
+ * Variantes: listo, hoja-pago, pasarela, pagando, enviado, pendiente, rechazado, sin-respuesta, sin-cupo,
+ * fecha-invalida, faltan, detalle, reglamento, poliza-propia, sin-marcar, aleatorio.
  */
 import { router } from "expo-router";
-import { useEffect, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, Modal, Share, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ModalCapa } from "@clover/ui-movil";
+import { Animated, Easing, Share, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import {
   ErrorRepositorio,
   buscarTamano,
+  conArticulo,
+  deEse,
+  errorMinimo,
+  faltaEnPremio,
+  maximoMinimo,
+  nombreCorto,
+  papelesListos,
+  plazosDe,
+  porCompra,
+  quienesCompran,
+  textoLugar,
+  topesCombo,
+  topesMinima,
+  unir,
   capitalizar,
   cifrasEnPalabras,
   cifrasGanadoras,
@@ -30,35 +47,115 @@ import {
   formatearPorcentaje,
   loteria as datosLoteria,
   mesEnPalabras,
+  type BorradorRifa,
+  type ReglasRifa,
   type Rifa,
   type TamanoRifa,
 } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
-import { Boton, BotonIcono, Cargando, Casilla, Hoja, Icono, Logo, Separador, Tarjeta, Texto } from "@/locales";
-import { claro, color, esquina, espacio, margen } from "@/tema";
+import {
+  Bloque,
+  Boton,
+  CajaIcono,
+  Cargando,
+  Casilla,
+  DockConCifra,
+  Enlace,
+  Fila,
+  Hoja,
+  Icono,
+  Lista,
+  Logo,
+  MiniaturaPremio,
+  Pantalla,
+  ProveedorTema,
+  Segmentado,
+  Tarjeta,
+  Texto,
+  TituloGrande,
+  type NombreIcono,
+} from "@/locales";
+import { claro, color, espacio, margen } from "@/tema";
 import { reiniciarF5, useDatosF5, cambiarF5 } from "@/flujos/f5/almacen";
 import {
-  CampoSeleccion,
-  ChipOrigenF5,
   Encabezado,
-  Enlace,
   ErrorCampo,
   FilaDesglose,
+  FilaPago,
   HojaOpciones,
-  LineaIcono,
   MarcoPaso,
-  Verificado,
+  Nota,
+  sinCortar,
   useAvisoBreve,
+  useIrAError,
+  useSalirAsistente,
 } from "@/flujos/f5/componentes";
 import { diasAntesDelSorteo, textoCierreVentas, useCierreBorrador } from "@/flujos/f5/coljuegos";
-import { filasPagoR12 } from "@/flujos/f5/cuentas";
-import { COMPROBANTE, MEDIOS_PAGO, MESES_VIGENCIA_POLIZA, horaLocal, sumarMeses, type MedioPago } from "@/flujos/f5/datos";
+import { SIN_PAGO_PREVIO, filasPagoR12 } from "@/flujos/f5/cuentas";
+import { COMPROBANTE, MEDIOS_PAGO, MESES_VIGENCIA_POLIZA, horaLocal, soloNumero, sumarMeses, type MedioPago } from "@/flujos/f5/datos";
 import { diaHoraValidos } from "@/flujos/f5/tipo-sorteo";
+import { pasosDe, rutaPaso, type ClavePaso } from "@/flujos/f5/pasos";
+import { comboEjemplo } from "@/flujos/combo/ejemplo";
+import { MosaicoCombo } from "@/flujos/combo/piezas";
+import { useBajar } from "@/datos/documentos";
 import { useParametrosF5, useSembrar } from "@/flujos/f5/variante";
 
-type Fase = "resumen" | "pasarela" | "pagando" | "enviado";
-type Resultado = null | "pendiente" | "rechazado";
+type Fase = "resumen" | "pasarela" | "pagando" | "enviado" | "pendiente" | "rechazado" | "sin-respuesta";
+type Simulado = "aprobado" | "pendiente" | "rechazado";
+
+const ICONO_MEDIO: Record<MedioPago, NombreIcono> = { PSE: "banco", "Tarjeta débito o crédito": "tarjeta", Nequi: "celular", Daviplata: "celular" };
+
+interface Falta {
+  titulo: string;
+  paso: ClavePaso | "gastos";
+  icono: NombreIcono;
+}
+
+/** Lo que falta en el borrador para poder enviarlo, en el orden de los pasos. Sin pago previo no se pide póliza. */
+function loQueFalta(b: BorradorRifa, reglas: ReglasRifa): Falta[] {
+  const faltan: Falta[] = [];
+  const falta = (paso: Falta["paso"], icono: NombreIcono, titulo: string) => faltan.push({ paso, icono, titulo });
+  const plan = b.combo;
+  if (plan) {
+    const { minimo } = topesCombo(reglas, plan);
+    if (plan.premios.length < minimo) falta("premio", "premio", `Agrega al menos ${minimo} premios`);
+    for (const p of plan.premios) {
+      const que = faltaEnPremio(p);
+      if (que) falta("premio", "premio", `Completa ${conArticulo(p)}: ${que}`);
+    }
+    if (!plan.gastos?.quienPaga) falta("gastos", "finanzas", "Elige quién paga los gastos");
+  } else {
+    if (!b.premio.nombre) falta("premio", "premio", "Escribe el nombre del premio");
+    if (!b.premio.valor) falta("premio", "premio", "Escribe el valor del premio");
+  }
+  if (!b.boletos) falta("numeros", "boleto", "Elige cuántos boletos");
+  if (!b.precio) falta("numeros", "boleto", "Escribe el precio del boleto");
+  const minimo = b.compraMinima?.cantidad ?? 1;
+  const topes = topesMinima(reglas);
+  if (minimo > 1 && b.precio && maximoMinimo(b.precio, topes) >= 2 && errorMinimo(minimo, b.precio, topes)) falta("numeros", "boleto", "Cambia la compra mínima");
+  if (!b.lugar) falta("donde", "ubicacion", "Elige dónde se vende");
+  if (b.tipoSorteo !== "aleatorio" && !b.loteria) falta("sorteo", "fecha", "Elige la lotería");
+  if (!b.fechaSorteo) falta("sorteo", "fecha", "Elige la fecha del sorteo");
+  if (b.tipoSorteo === "aleatorio" && b.fechaSorteo && !b.horaSorteo) falta("sorteo", "fecha", "Escribe la hora del sorteo");
+  if (plan) {
+    for (const p of plan.premios) if (!papelesListos(p)) falta("evidencias", "documento", `Sube los papeles ${deEse(p)}`);
+  } else {
+    const pruebas = [
+      ["factura", "factura", "Sube la factura"],
+      ["serial", "documento", "Sube la foto del serial"],
+      ["propiedad", "documento", "Sube la prueba de propiedad"],
+    ] as const;
+    for (const [id, icono, titulo] of pruebas) {
+      const e = b.evidencias.find((x) => x.id === id);
+      if (!e || e.estado === "Pendiente") falta("evidencias", icono, titulo);
+    }
+  }
+  if (!b.poliza && !reglas.porcentajes.sinPagoPrevio) falta("garantia", "poliza", "Elige la póliza");
+  return faltan;
+}
+
+const LUGAR_EJEMPLO: BorradorRifa["lugar"] = { tipo: "departamento", codigos: ["05"], lugares: [{ codigo: "05", nombre: "Antioquia", departamento: "Antioquia" }] };
 
 export default function Resumen() {
   const { variante } = useParametrosF5();
@@ -69,88 +166,79 @@ export default function Resumen() {
   const inicio = useCarga((r) => r.obtenerInicio(), []);
   const cuenta = useCarga((r) => r.obtenerRifador(), []);
   const aviso = useAvisoBreve();
+  const descarga = useBajar();
+  const { salir, dialogo } = useSalirAsistente();
+  const scroll = useRef<ScrollViewInstance | null>(null);
+  const { registrar, irA } = useIrAError(scroll);
   const [fase, setFase] = useState<Fase>("resumen");
-  const [resultado, setResultado] = useState<Resultado>(null);
   const [casillas, setCasillas] = useState({ veraz: false, reglamento: false });
   const [erroresCasillas, setErroresCasillas] = useState(false);
+  const [detalle, setDetalle] = useState(variante === "detalle");
   const [hoja, setHoja] = useState<null | "medio" | "reglamento" | "terminos">(null);
+  const [medioElegido, setMedioElegido] = useState<MedioPago>("PSE");
+  const [revisando, setRevisando] = useState(false);
   const [sinCupoForzado, setSinCupoForzado] = useState(false);
   const [fechaInvalidaForzada, setFechaInvalidaForzada] = useState(false);
-  const [lector, setLector] = useState(false);
-  const [enviado, setEnviado] = useState<{ rifa: Rifa | null; hora: string; medio: MedioPago } | null>(null);
+  const [enviado, setEnviado] = useState<{ rifa: Rifa | null; hora: string; medio: MedioPago; total: string; sinPago?: boolean } | null>(null);
+  /** Envío sin pago que no pasó: el mensaje del servidor. */
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
 
-  useEffect(() => {
-    void AccessibilityInfo.isScreenReaderEnabled().then(setLector);
-    const s = AccessibilityInfo.addEventListener("screenReaderChanged", setLector);
-    return () => s.remove();
-  }, []);
-
-  useSembrar(variante, ({ ejemplo }) => {
-    ejemplo();
+  useSembrar(variante, ({ reglas: r, ejemplo }) => {
+    ejemplo(variante?.startsWith("combo") ? { ...comboEjemplo("listo"), loteria: "medellin" } : { lugar: LUGAR_EJEMPLO });
     const marcar = () => setCasillas({ veraz: true, reglamento: true });
     switch (variante) {
       case "hoja-pago":
         marcar();
         return setHoja("medio");
-      case "pasarela":
+      case "reglamento":
         marcar();
-        return setFase("pasarela");
-      case "pagando":
-        marcar();
-        return setFase("pagando");
+        return setHoja("reglamento");
       case "enviado":
-        setEnviado({ rifa: null, hora: "11:07", medio: "PSE" });
+        setEnviado({ rifa: null, hora: "11:07", medio: "PSE", total: filasPagoR12({ boletos: 1000, precio: 80_000, valorPremio: 32_000_000, polizaPropia: false, reglas: r }).total });
         return setFase("enviado");
+      case "pasarela":
+      case "pagando":
       case "pendiente":
-        marcar();
-        return setResultado("pendiente");
       case "rechazado":
+      case "sin-respuesta":
         marcar();
-        return setResultado("rechazado");
+        return setFase(variante);
       case "sin-cupo":
         marcar();
         return setSinCupoForzado(true);
       case "fecha-invalida":
         marcar();
         return setFechaInvalidaForzada(true);
+      case "faltan":
+        return ejemplo({ fechaSorteo: undefined, evidencias: [], lugar: LUGAR_EJEMPLO });
       case "poliza-propia":
-        ejemplo({ poliza: { modo: "propia", numero: "000000", valorAsegurado: 32_000_000, costo: 0, vigente: true } });
+        ejemplo({ lugar: LUGAR_EJEMPLO, poliza: { modo: "propia", numero: "000000", valorAsegurado: 32_000_000, costo: 0, vigente: true } });
         cambiarF5({ polizaPropia: { aseguradora: "Aseguradora (marcador)", numero: "000000", vigenteHasta: "2027-05-15" }, cotizacionElegida: false });
         return marcar();
       case "sin-marcar":
-        setLector(true);
+        setCasillas({ veraz: true, reglamento: false });
         return setErroresCasillas(true);
       case "aleatorio":
-        ejemplo({ tipoSorteo: "aleatorio", loteria: undefined, fechaSorteo: "2027-02-05", horaSorteo: "20:00" });
+        ejemplo({ lugar: LUGAR_EJEMPLO, tipoSorteo: "aleatorio", loteria: undefined, fechaSorteo: "2027-02-05", horaSorteo: "20:00" });
         return marcar();
       default:
         return marcar();
     }
   });
 
+  // Va antes de la carga: al enviarse, el borrador ya no existe.
+  if (fase === "enviado" && enviado) return <Enviado hoy={hoy} {...enviado} />;
+
   if (!borrador || !reglas) {
     return (
-      <MarcoPaso paso={6}>
+      <MarcoPaso paso="resumen" scrollRef={scroll}>
         <Cargando />
       </MarcoPaso>
     );
   }
 
-  if (fase === "enviado" && enviado) {
-    return <Enviado hoy={hoy} hora={enviado.hora} medio={enviado.medio} total={totalTexto()} rifa={enviado.rifa} />;
-  }
-
-  function totalTexto() {
-    if (!borrador || !reglas) return "—";
-    return filasPagoR12({
-      boletos: borrador.boletos ?? 0,
-      precio: borrador.precio ?? 0,
-      valorPremio: borrador.premio.valor ?? 0,
-      polizaPropia: borrador.poliza?.modo === "propia",
-      reglas,
-    }).total;
-  }
-
+  /** «Verificada por Clover»: se envía a revisión sin pagar nada y sin póliza. */
+  const sinPago = reglas.porcentajes.sinPagoPrevio === true;
   const p = borrador.premio;
   const boletos = borrador.boletos ?? 0;
   const precio = borrador.precio ?? 0;
@@ -186,302 +274,453 @@ export default function Resumen() {
   const nombreRifador = cuenta.datos?.nombre ?? "tu empresa";
   /** «… a nombre de Motos del Valle S.A.S.» sin doble punto final. */
   const conPunto = nombreRifador.endsWith(".") ? nombreRifador : `${nombreRifador}.`;
-  const vigencia = fecha ? formatearFecha(sumarMeses(fecha, MESES_VIGENCIA_POLIZA)) : "—";
+  const hastaPoliza = propia && f5.polizaPropia.vigenteHasta ? formatearFecha(f5.polizaPropia.vigenteHasta) : fecha ? formatearFecha(sumarMeses(fecha, MESES_VIGENCIA_POLIZA)) : null;
   const marcadas = casillas.veraz && casillas.reglamento;
-  const bloqueado = sinCupo || !fechaValida;
-  const deshabilitado = bloqueado || (!lector && !marcadas);
+  const faltan = loQueFalta(borrador, reglas);
+  const cumpleMinimo = pago.r.cumplePremioMinimo;
+  const minimo = formatearPorcentaje(reglas.porcentajes.premioMinimo.valor);
+  /** Sin cupo o con la fecha vencida no se puede pagar: se deja solo lo que ayuda a resolverlo. */
+  const estado = sinCupo ? "sin-cupo" : faltan.length > 0 ? "faltan" : !fechaValida ? "fecha" : !cumpleMinimo ? "minimo" : "listo";
+  const corto = estado === "sin-cupo" || estado === "fecha";
 
-  const editar = (ruta: "premio" | "numeros" | "sorteo" | "evidencias" | "poliza") =>
-    router.push({ pathname: `/crear-rifa/${ruta}`, params: { desde: "resumen" } });
+  const plan = borrador.combo;
+  const pasos = pasosDe({ combo: Boolean(plan), sinPago });
+  /** «Paso 3 de 7 · Dónde se vende». Los gastos son parte del paso 2. */
+  const nombrePaso = (paso: Falta["paso"]) => {
+    const i = pasos.findIndex((x) => x.clave === (paso === "gastos" ? "numeros" : paso));
+    return `Paso ${i + 1} · ${paso === "gastos" ? "Gastos" : paso === "premio" && plan ? "Combo" : (pasos[i]?.nombre ?? "")}`;
+  };
+  const editar = (paso: Falta["paso"]) => router.push({ pathname: paso === "gastos" ? "/crear-rifa/gastos" : rutaPaso(paso), params: { desde: "resumen" } });
+  const conMinimo = (borrador.compraMinima?.cantidad ?? 1) > 1 && precio && maximoMinimo(precio, topesMinima(reglas)) >= 2 ? (borrador.compraMinima?.cantidad ?? 1) : 1;
+  const largos = plan?.premios.filter((x) => x.tipo === "vivienda") ?? [];
 
   const pagar = () => {
     if (!marcadas) {
       setErroresCasillas(true);
+      irA("casillas");
       return;
     }
-    setResultado(null);
-    setFase("pasarela");
+    if (sinPago) void enviarSinPago();
+    else setFase("pasarela");
   };
 
-  const confirmar = async (simulado: "aprobado" | "rechazado" | "pendiente") => {
+  const enviarSinPago = async () => {
+    setRevisando(true);
+    setErrorEnvio(null);
+    try {
+      await guardar();
+      const r = await repo.pagarYEnviar(borrador.id);
+      setEnviado({ rifa: r.rifa, hora: horaLocal(), medio: f5.medioPago, total: pago.total, sinPago: true });
+      setFase("enviado");
+    } catch (e) {
+      if (e instanceof ErrorRepositorio && e.codigo === "sin-cupo") setSinCupoForzado(true);
+      else setErrorEnvio(e instanceof ErrorRepositorio && e.codigo !== "red" ? e.message : "No pudimos enviarla. Tu rifa sigue guardada: revisa tu conexión e intenta de nuevo.");
+    } finally {
+      setRevisando(false);
+    }
+  };
+
+  const confirmar = async (simulado: Simulado) => {
     setFase("pagando");
     if (simulado !== "aprobado") {
-      setTimeout(() => {
-        setFase("resumen");
-        setResultado(simulado);
-      }, 1500);
+      setTimeout(() => setFase(simulado), 1500);
       return;
     }
     try {
       await guardar();
       const r = await repo.pagarYEnviar(borrador.id);
-      setEnviado({ rifa: r.rifa, hora: horaLocal(), medio: f5.medioPago });
+      setEnviado({ rifa: r.rifa, hora: horaLocal(), medio: f5.medioPago, total: pago.total });
       setFase("enviado");
     } catch (e) {
-      setFase("resumen");
-      if (e instanceof ErrorRepositorio && e.codigo === "sin-cupo") setSinCupoForzado(true);
-      else setResultado("rechazado");
+      if (e instanceof ErrorRepositorio && e.codigo === "sin-cupo") {
+        setSinCupoForzado(true);
+        setFase("resumen");
+      } else {
+        // Si se cayó la conexión, el pago pudo haber pasado: no se ofrece pagar otra vez sin revisar.
+        setFase(e instanceof ErrorRepositorio && e.codigo === "red" ? "sin-respuesta" : "rechazado");
+      }
     }
   };
 
-  const barra = (
-    <>
-      <View style={estilos.totalFila} accessible accessibilityLabel={`Total a pagar: ${pago.total}`}>
-        <Texto style={{ flex: 1 }}>Total a pagar</Texto>
-        <Texto nivel="h3" mono>
-          {pago.total}
-        </Texto>
-      </View>
-      {sinCupo ? (
+  /** Pregunta por la rifa: si ya salió de borrador, el pago entró. */
+  const revisarPago = async () => {
+    setRevisando(true);
+    try {
+      const r = await repo.obtenerRifa(borrador.id);
+      if (r.estado !== "Borrador") {
+        setEnviado({ rifa: r, hora: horaLocal(), medio: f5.medioPago, total: pago.total });
+        setFase("enviado");
+        return;
+      }
+      aviso.mostrar("Tu banco aún no confirma el pago. Te avisamos apenas llegue.");
+    } catch (e) {
+      aviso.mostrar(e instanceof ErrorRepositorio && e.codigo === "red" ? "No pudimos revisar el pago. Revisa tu conexión e intenta de nuevo." : "Tu banco aún no confirma el pago. Te avisamos apenas llegue.");
+    } finally {
+      setRevisando(false);
+    }
+  };
+
+  if (fase === "pendiente") {
+    return (
+      <PantallaPago
+        onCerrar={() => void salir()}
+        encima={
+          <>
+            {aviso.nodo}
+            {dialogo}
+          </>
+        }
+        accion={
+          <>
+            <Boton texto="Revisar el estado del pago" bloque cargando={revisando} onPress={() => void revisarPago()} />
+            <Boton texto="Volver al inicio" variante="secundario" bloque onPress={() => void salir()} />
+          </>
+        }
+        titulo="Tu banco está confirmando el pago"
+        detalle="Puede tardar hasta 20 minutos. No tienes que pagar otra vez."
+      >
+        <TarjetaPago>
+          <FilaPago etiqueta="Valor" valor={pago.total} grande />
+          <FilaPago etiqueta="Estado" valor="Pendiente" />
+          <FilaPago etiqueta="Medio" valor={f5.medioPago} linea={false} />
+        </TarjetaPago>
         <Texto nivel="pie" tono="secundario">
-          Podrás enviarla desde el <Texto nivel="pie" mono tono="secundario">{formatearFecha(proxima)}</Texto>.
+          Apenas se confirme, enviamos tu rifa a revisión y te avisamos.
         </Texto>
-      ) : !lector && !marcadas && fechaValida ? (
-        <Texto nivel="pie" tono="secundario">
-          Marca las dos casillas para seguir.
-        </Texto>
-      ) : null}
-      {resultado === "pendiente" ? (
-        <Boton texto="Revisar el estado del pago" variante="secundario" bloque onPress={() => aviso.mostrar("Tu banco aún no confirma el pago. Te avisamos apenas llegue.")} />
-      ) : (
-        <Boton texto={resultado === "rechazado" ? "Intentar de nuevo" : "Pagar y enviar a revisión"} bloque deshabilitado={deshabilitado} onPress={pagar} />
-      )}
-    </>
-  );
+      </PantallaPago>
+    );
+  }
+
+  if (fase === "rechazado") {
+    return (
+      <PantallaPago
+        onCerrar={() => setFase("resumen")}
+        encima={aviso.nodo}
+        accion={
+          <>
+            <Boton texto="Intentar de nuevo" variante="compra" bloque onPress={() => setFase("pasarela")} />
+            <Boton
+              texto="Cambiar medio de pago"
+              variante="secundario"
+              bloque
+              onPress={() => {
+                setMedioElegido(f5.medioPago);
+                setFase("resumen");
+                setHoja("medio");
+              }}
+            />
+          </>
+        }
+        caja={
+          <CajaIcono icono="alerta" tamano="l" style={{ backgroundColor: claro.alertaSuave }}>
+            <Icono nombre="alerta" tamano={32} color={claro.alertaTexto} />
+          </CajaIcono>
+        }
+        titulo="Tu pago no se aprobó"
+        detalle="Tu banco lo rechazó y no se hizo ningún cobro. Tu rifa sigue guardada."
+      >
+        <TarjetaPago>
+          <FilaPago etiqueta="Valor" valor={pago.total} />
+          <FilaPago etiqueta="Medio" valor={f5.medioPago} linea={false} />
+        </TarjetaPago>
+      </PantallaPago>
+    );
+  }
+
+  if (fase === "sin-respuesta") {
+    return (
+      <PantallaPago
+        onCerrar={() => void salir()}
+        encima={
+          <>
+            {aviso.nodo}
+            {dialogo}
+          </>
+        }
+        accion={
+          <>
+            <Boton texto="Revisar el estado del pago" bloque cargando={revisando} onPress={() => void revisarPago()} />
+            <Boton texto="Escribir a soporte" variante="secundario" bloque onPress={() => router.push("/mensajes")} />
+          </>
+        }
+        caja={<CajaIcono icono="sin-red" tamano="l" />}
+        titulo={"No sabemos si tu\u00A0pago\u00A0pasó"}
+        detalle="Revisa el estado antes de intentar de nuevo, para que no pagues dos veces."
+      >
+        <TarjetaPago>
+          <FilaPago etiqueta="Valor" valor={pago.total} />
+          <FilaPago etiqueta="Medio" valor={f5.medioPago} linea={false} />
+        </TarjetaPago>
+      </PantallaPago>
+    );
+  }
+
+  const primera = faltan[0];
+  const barra =
+    estado === "sin-cupo" ? (
+      <Boton texto="Guardar y salir" bloque onPress={() => void salir()} />
+    ) : estado === "faltan" && primera ? (
+      <Boton texto="Completar lo que falta" variante="compra" bloque onPress={() => editar(primera.paso)} />
+    ) : estado === "fecha" ? (
+      <Boton texto="Elegir otra fecha" variante="compra" bloque onPress={() => editar("sorteo")} />
+    ) : estado === "minimo" ? (
+      <Boton texto="Ajustar números y precio" variante="compra" bloque onPress={() => editar("numeros")} />
+    ) : sinPago ? (
+      <Boton texto="Enviar a revisión" variante="compra" bloque cargando={revisando} onPress={pagar} />
+    ) : (
+      <DockConCifra cifra={sinCortar(pago.total)} detalle="Total a pagar">
+        <Boton texto="Pagar y enviar" variante="compra" onPress={pagar} />
+      </DockConCifra>
+    );
+
+  const cifras = tamano ? cifrasEnPalabras(cifrasGanadoras(tamano)) : "";
+  const ganador = tamano ? (aleatorio ? `Últimas ${cifras} cifras del número al azar` : ganadorCorto(tamano)) : null;
+  const hora = aleatorio ? borrador.horaSorteo : lot?.hora;
+  const diaSorteo = fecha ? `${capitalizar(formatearFechaConDia(fecha))}${hora ? ` · ${hora}` : ""}` : "Sin fecha";
+  const textoSinVender = aleatorio
+    ? "Si el número cae en un boleto sin vender, eliges una nueva fecha y Clover la aprueba."
+    : "Si el número cae en un boleto sin vender, no hay ganador en ese intento: se sortea de nuevo entre los boletos vendidos.";
 
   return (
-    <MarcoPaso paso={6} barra={barra} encima={aviso.nodo}>
-      {sinCupo ? (
-        <AvisoNegro icono="fecha">
-          <Texto nivel="pie">
-            Ya creaste <Texto nivel="pie" mono>{reglas.rifasPorMes}</Texto> rifas en {mes}. Podrás crear otra desde el{" "}
-            <Texto nivel="pie" mono>{formatearFecha(proxima)}</Texto>.
-          </Texto>
-          <Texto nivel="pie" tono="secundario">
-            Puedes dejarla lista como borrador y enviarla desde esa fecha.
-          </Texto>
-        </AvisoNegro>
+    <MarcoPaso
+      paso="resumen"
+      barra={barra}
+      scrollRef={scroll}
+      encima={
+        <>
+          {aviso.nodo}
+          {dialogo}
+        </>
+      }
+    >
+      <Encabezado titulo={sinPago ? "Revisa y envía" : "Revisa y paga"} bajada={sinPago ? "El equipo de Clover la revisa y te avisa." : "Al pagar, la enviamos a revisión."} />
+
+      {errorEnvio ? <TarjetaAviso icono="alerta" error titulo="No pudimos enviarla" texto={errorEnvio} /> : null}
+
+      {estado === "sin-cupo" ? (
+        <TarjetaAviso icono="fecha" titulo={`Ya creaste ${reglas.rifasPorMes} rifas en ${mes}`} texto={`Puedes enviarla desde el ${formatearFecha(proxima)}. Queda guardada, lista para ese día.`} />
       ) : null}
-      {resultado === "pendiente" ? (
-        <AvisoNegro icono="fecha">
-          <Texto nivel="pie">Tu banco aún no confirma el pago. Te avisamos apenas llegue. Tu rifa sigue guardada como borrador.</Texto>
-        </AvisoNegro>
+      {estado === "fecha" ? <TarjetaAviso icono="fecha" error titulo="La fecha del sorteo ya está muy cerca" texto="Necesitamos tiempo para revisar tu rifa. Elige otra." /> : null}
+      {estado === "minimo" ? (
+        <TarjetaAviso icono="alerta" error titulo={plan ? `Los premios no llegan al mínimo del ${minimo}` : `El premio no llega al mínimo del ${minimo}`} texto={plan ? "Baja el precio o la cantidad de boletos, o agrega otro premio." : "Baja el precio o la cantidad de boletos, o cambia el valor del premio."} />
       ) : null}
-      {resultado === "rechazado" ? (
-        <AvisoNegro icono="alerta">
-          <Texto nivel="pie">Tu pago no se aprobó. No se hizo ningún cobro. Intenta de nuevo o usa otro medio de pago.</Texto>
-          <Enlace texto="Cambiar medio de pago" onPress={() => setHoja("medio")} />
-        </AvisoNegro>
+      {estado === "faltan" ? (
+        <Tarjeta style={{ gap: espacio[1], padding: 18 }}>
+          <Texto nivel="h2">{faltan.length === 1 ? "Te falta una cosa para enviarla" : `Te faltan ${faltan.length} cosas para enviarla`}</Texto>
+          <Lista suelta>
+            {faltan.map((f) => (
+              <Fila key={f.titulo} icono={f.icono} titulo={f.titulo} detalle={nombrePaso(f.paso)} onPress={() => editar(f.paso)} />
+            ))}
+          </Lista>
+        </Tarjeta>
       ) : null}
 
-      <Encabezado titulo="Revisa y paga" bajada="Revisa tu rifa. Al pagar, la enviamos a revisión." />
+      {estado !== "sin-cupo" && sinPago ? (
+        <Bloque tono="menta" style={{ padding: 20, gap: 6 }}>
+          <Texto nivel="h2" tono="verde" accessibilityRole="header">
+            No pagas nada por adelantado
+          </Texto>
+          <Texto nivel="pieFuerte" tono="verde">
+            {SIN_PAGO_PREVIO.replace("No pagas nada por adelantado. ", "")}
+          </Texto>
+        </Bloque>
+      ) : null}
+      {estado !== "sin-cupo" && !sinPago ? (
+        <Bloque tono="menta" style={{ padding: 20, gap: 6 }}>
+          <Texto nivel="pieFuerte" tono="verde">
+            Pagas ahora
+          </Texto>
+          <Texto nivel="display" tono="verde" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 44, lineHeight: 48 }}>
+            {sinCortar(pago.total)}
+          </Texto>
+          <Texto nivel="pieFuerte" tono="verde">
+            {propia ? "Derechos y comisión de Clover" : "Derechos, comisión de Clover y póliza"}
+          </Texto>
+          <Enlace onPress={() => setDetalle((v) => !v)}>{detalle ? "Ocultar el detalle" : "Ver el detalle"}</Enlace>
+          {detalle ? (
+            <ProveedorTema nombre="claro">
+              <Tarjeta style={{ marginTop: espacio[2] }}>
+                <FilaDesglose fila={{ concepto: "Total emitido", base: `${formatearCantidad(boletos)} boletos × ${formatearPesos(precio)}`, valor: formatearPesos(pago.r.totalEmitido) }} />
+                {pago.filas.map((f) => (
+                  <FilaDesglose key={f.concepto} fila={f} conOrigen />
+                ))}
+                <FilaDesglose fila={{ concepto: "Total a pagar", valor: pago.total, total: true }} />
+                <Texto nivel="rotulo" tono="secundario">
+                  Porcentajes de ejemplo. Los valores finales los confirma Clover.
+                </Texto>
+              </Tarjeta>
+            </ProveedorTema>
+          ) : null}
+        </Bloque>
+      ) : null}
 
-      <Tarjeta>
-        <Bloque titulo="Premio" onEditar={() => editar("premio")}>
-          <View style={{ flexDirection: "row", gap: espacio[3] }}>
-            <View style={estilos.miniatura}>
-              <Icono nombre="premio" tamano={24} color={color.neutro[400]} />
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Texto nivel="cuerpoFuerte">{p.nombre ?? "—"}</Texto>
+      <View style={{ gap: espacio[3] }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+          {plan ? <MosaicoCombo premios={plan.premios} alto={72} style={{ width: 72 }} /> : <MiniaturaPremio lado={72} categoria={p.categoria} imagen={f5.fotos[0]?.uri} />}
+          <View style={{ flex: 1, gap: 2 }}>
+            <Texto nivel="h3" accessibilityRole="text">
+              {p.nombre ?? "Sin nombre"}
+            </Texto>
+            <Texto nivel="pie" tono="secundario">
+              {sinCortar(plan ? `${plan.premios.length} ${plan.premios.length === 1 ? "premio" : "premios"} por ${formatearPesos(plan.suma)}` : `Premio de ${formatearPesos(valor)}`)}
+            </Texto>
+            {plan ? null : (
               <Texto nivel="pie" tono="secundario">
-                {f5.categoriaTexto ?? p.categoria ?? "—"} · <Texto nivel="pie" mono tono="secundario">{p.fotos ?? 0}</Texto> fotos ·{" "}
-                <Texto nivel="pie" mono tono="secundario">{p.tieneVideo ? 1 : 0}</Texto> video
+                {p.fotos ?? 0} {p.fotos === 1 ? "foto" : "fotos"}
+                {p.tieneVideo ? " y 1 video" : ""}
               </Texto>
-            </View>
+            )}
           </View>
-          <Dato etiqueta="Valor del premio" valor={formatearPesos(valor)} />
-        </Bloque>
-        <Separador />
-        <Bloque titulo="Números y precio" onEditar={() => editar("numeros")}>
-          <Dato etiqueta="Boletos" valor={formatearCantidad(boletos)} />
-          {tamano ? <Dato etiqueta="Numeración" valor={`${formatearBoleto(0, tamano.cifras)} a ${formatearBoleto(boletos - 1, tamano.cifras)}`} /> : null}
-          <Dato etiqueta="Precio del boleto" valor={formatearPesos(precio)} />
-          <Dato etiqueta="Total emitido" valor={formatearPesos(pago.r.totalEmitido)} />
-          {pago.r.cumplePremioMinimo ? (
-            <Verificado texto={`Cumple la regla del ${formatearPorcentaje(reglas.porcentajes.premioMinimo.valor)}`} verde={false} />
-          ) : (
-            <ErrorCampo texto={`No cumple la regla del ${formatearPorcentaje(reglas.porcentajes.premioMinimo.valor)}.`} />
-          )}
-        </Bloque>
-        <Separador />
-        <Bloque titulo="Sorteo" onEditar={() => editar("sorteo")} conError={!fechaValida}>
-          {aleatorio ? (
-            <>
-              <Dato etiqueta="Cómo se elige" valor="Número aleatorio en vivo" texto />
-              <Dato
-                etiqueta="Fecha"
-                valor={fecha && borrador.horaSorteo ? `${capitalizar(formatearFechaConDia(fecha))} · ${borrador.horaSorteo}` : "—"}
-                vertical
-              />
-            </>
-          ) : (
-            <>
-              <Dato etiqueta="Lotería" valor={lot?.nombre ?? "—"} texto />
-              <Dato etiqueta="Fecha" valor={fecha && lot ? `${capitalizar(formatearFechaConDia(fecha))} · ${lot.hora}` : "—"} vertical />
-            </>
-          )}
-          <Dato etiqueta="Cierre de ventas" valor={fecha ? (cierre.valor ?? "—") : "—"} />
-          <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "center", flexWrap: "wrap" }}>
-            {cierre.origen ? <ChipOrigenF5 origen={cierre.origen} /> : null}
-            <Texto nivel="pie" tono="secundario" style={{ flexShrink: 1 }}>
-              {cierre.detalle}
-            </Texto>
-          </View>
-          {tamano ? (
-            <Dato
-              etiqueta="Ganador"
-              valor={aleatorio ? `Últimas ${cifrasEnPalabras(cifrasGanadoras(tamano))} cifras del número al azar` : ganadorCorto(tamano)}
-              texto
-              vertical
-            />
-          ) : null}
-          {fecha ? (
-            // A-20 y TR1: si el número cae en un boleto sin vender ya no «se sortea de nuevo» solo.
-            <Texto nivel="pie" tono="secundario">
-              {aleatorio
-                ? "Si cae en un boleto sin vender, pides una nueva fecha a la autoridad y se sortea otra vez, en vivo."
-                : "Si el número ganador cae en un boleto sin vender, no hay ganador en ese intento y se pide a la autoridad una nueva fecha. Clover te guía."}
-            </Texto>
-          ) : null}
-          {!fechaValida ? (
-            <View style={{ gap: espacio[2] }}>
-              <ErrorCampo texto={`La fecha del sorteo ya está a ${diasSorteo} días o menos. Los días se cuentan desde la solicitud de autorización. Elige otra.`} />
-              <Enlace texto="Elegir otra fecha" onPress={() => editar("sorteo")} />
-            </View>
-          ) : null}
-        </Bloque>
-        <Separador />
-        <Bloque titulo="Evidencias" onEditar={() => editar("evidencias")}>
-          <Texto>Factura, serial y prueba de propiedad</Texto>
-          {evidenciasListas === 3 ? (
-            <Verificado texto="3 de 3 listas" verde={false} />
-          ) : (
-            <Texto nivel="pie" tono="secundario">
-              <Texto nivel="pie" mono tono="secundario">{evidenciasListas}</Texto> de <Texto nivel="pie" mono tono="secundario">3</Texto> listas
-            </Texto>
-          )}
-        </Bloque>
-        <Separador />
-        <Bloque titulo="Póliza" onEditar={() => editar("poliza")}>
-          <Texto>{propia ? `Póliza propia · ${f5.polizaPropia.aseguradora || "Aseguradora"}` : "Aseguradora aliada"}</Texto>
-          <Texto nivel="pie" tono="secundario">
-            Cubre <Texto nivel="pie" mono tono="secundario">{formatearPesos(borrador.poliza?.valorAsegurado ?? valor)}</Texto> hasta el{" "}
-            <Texto nivel="pie" mono tono="secundario">{propia && f5.polizaPropia.vigenteHasta ? formatearFecha(f5.polizaPropia.vigenteHasta) : vigencia}</Texto>
-          </Texto>
-        </Bloque>
-      </Tarjeta>
-
-      <Tarjeta style={{ borderColor: color.tinta }}>
-        <Texto nivel="h3">Pagas ahora</Texto>
-        {pago.filas.map((f) => (
-          <FilaDesglose key={f.concepto} fila={f} />
-        ))}
-        <FilaDesglose fila={{ concepto: "Total", valor: pago.total, total: true }} valorGrande />
-        <View style={{ gap: espacio[2] }}>
-          <Texto nivel="pie" tono="secundario">
-            {pago.notaAjuste}
-          </Texto>
-          <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "center", flexWrap: "wrap" }}>
-            <Texto nivel="pie" tono="secundario">
-              Si la rifa no se autoriza, te devolvemos los derechos y la comisión.
-            </Texto>
-            <ChipOrigenF5 origen="supuesto" />
-          </View>
-          <Texto nivel="pie" tono="secundario">
-            Porcentajes de ejemplo. Los valores finales los confirma Clover.
-          </Texto>
+          <Editar que="premio" onPress={() => editar("premio")} />
         </View>
-      </Tarjeta>
 
-      <CampoSeleccion
-        etiqueta="Medio de pago"
-        valor={f5.medioPago}
-        vacio="Elige cómo pagar"
-        onPress={() => setHoja("medio")}
-      />
-      <Texto nivel="pie" tono="secundario" style={{ marginTop: -espacio[3] }}>
-        Paga desde una cuenta o tarjeta a nombre de {conPunto}
-      </Texto>
+        <Lista>
+          <Dato etiqueta="Números y precio" valor={sinCortar(`${formatearCantidad(boletos)} boletos a ${formatearPesos(precio)}`)} onEditar={() => editar("numeros")}>
+            <Linea>{sinCortar(`Total emitido ${formatearPesos(pago.r.totalEmitido)}`)}</Linea>
+            {tamano ? <Linea>{`Del ${formatearBoleto(0, tamano.cifras)} al ${formatearBoleto(boletos - 1, tamano.cifras)}`}</Linea> : null}
+            {conMinimo > 1 ? <Linea>{sinCortar(`Desde ${formatearCantidad(conMinimo)} boletos · ${porCompra(conMinimo, precio)}`)}</Linea> : null}
+            {cumpleMinimo ? <Linea>{plan ? `Los premios cumplen el mínimo del ${minimo}` : `El premio cumple el mínimo del ${minimo}`}</Linea> : <ErrorCampo texto={plan ? `Los premios no cumplen el mínimo del ${minimo}.` : `El premio no cumple el mínimo del ${minimo}.`} />}
+          </Dato>
+          <Dato etiqueta="Dónde se vende" valor={borrador.lugar ? textoLugar(borrador.lugar) : "Sin elegir"} onEditar={() => editar("donde")} />
+          <Dato etiqueta="Sorteo" valor={diaSorteo} onEditar={() => editar("sorteo")}>
+            <Linea>{aleatorio ? "Número al azar en vivo" : (lot?.nombre ?? "Sin lotería")}</Linea>
+            {ganador ? <Linea>{ganador}</Linea> : null}
+            {fecha ? <Linea>{cierre.valor ? `Ventas hasta el ${cierre.valor}` : cierre.detalle}</Linea> : null}
+          </Dato>
+          {plan ? <Dato etiqueta="Gastos e impuesto" valor={plan.gastos?.quienPaga ? (plan.gastos.quienPaga === "rifador" ? "Los pagas tú" : "Los paga quien gane") : "Sin elegir"} onEditar={() => editar("gastos")} /> : null}
+          {plan ? <Dato etiqueta="Papeles" valor={`${plan.premios.filter(papelesListos).length} de ${plan.premios.length} premios con todo listo`} onEditar={() => editar("evidencias")} /> : null}
+          {plan?.premios.length ? (
+            <Dato etiqueta="Entrega" valor={plazosDe(plan.premios)} onEditar={() => editar("garantia")}>
+              {largos[0] ? <Linea>{`${largos.length > 1 ? "Las viviendas tardan" : `${conArticulo(largos[0]).replace(/^./, (c) => c.toUpperCase())} tarda`} más por la escritura`}</Linea> : null}
+            </Dato>
+          ) : null}
+          {plan ? null : (
+            <Dato etiqueta="Evidencias" valor={`${evidenciasListas} de 3 pruebas listas`} onEditar={() => editar("evidencias")} />
+          )}
+          {sinPago ? null : <Dato
+            etiqueta="Póliza"
+            valor={!borrador.poliza ? "Sin elegir" : propia ? `Póliza propia · ${f5.polizaPropia.aseguradora || "Aseguradora"}` : "Aseguradora aliada"}
+            onEditar={() => editar("garantia")}
+          >
+            {borrador.poliza ? (
+              <Linea>
+                {sinCortar(`Cubre ${formatearPesos(borrador.poliza.valorAsegurado ?? valor)}${hastaPoliza ? ` hasta el ${hastaPoliza}` : ""}`)}
+              </Linea>
+            ) : null}
+          </Dato>}
+        </Lista>
+      </View>
 
-      <View style={estilos.avisoGris}>
-        <Icono nombre="candado" tamano={20} />
-        <Texto nivel="pie" style={{ flex: 1 }}>
-          Al pagar, se abre la pasarela de pagos. Clover no ve ni guarda los datos de tu banco ni de tu tarjeta.
+      {sinPago ? null : <View style={{ gap: espacio[3] }}>
+        <Texto nivel="h2" accessibilityRole="header">
+          Medio de pago
         </Texto>
-      </View>
-
-      <View>
-        <Casilla
-          marcada={casillas.veraz}
-          onCambiar={(v) => setCasillas((c) => ({ ...c, veraz: v }))}
-          error={erroresCasillas && !casillas.veraz ? "Marca esta casilla para enviar la rifa." : null}
-        >
-          {`Confirmo que la información y los documentos son verdaderos, y que el premio es nuevo y está a nombre de ${conPunto}`}
-        </Casilla>
-        <Casilla
-          marcada={casillas.reglamento}
-          onCambiar={(v) => setCasillas((c) => ({ ...c, reglamento: v }))}
-          etiqueta="Acepto el reglamento de la rifa y los términos para rifadores."
-          error={erroresCasillas && !casillas.reglamento ? "Marca esta casilla para enviar la rifa." : null}
-        >
-          <Texto>
-            Acepto el{" "}
-            <Texto tono="verde" style={{ textDecorationLine: "underline" }} onPress={() => setHoja("reglamento")} accessibilityRole="link">
-              reglamento de la rifa
-            </Texto>{" "}
-            y los{" "}
-            <Texto tono="verde" style={{ textDecorationLine: "underline" }} onPress={() => setHoja("terminos")} accessibilityRole="link">
-              términos para rifadores
+        <Lista>
+          <Fila
+            icono={ICONO_MEDIO[f5.medioPago]}
+            titulo={f5.medioPago}
+            detalle={`A nombre de ${nombreRifador}`}
+            etiqueta={`Medio de pago: ${f5.medioPago}. Cambiar`}
+            onPress={() => {
+              setMedioElegido(f5.medioPago);
+              setHoja("medio");
+            }}
+          />
+        </Lista>
+        {corto ? null : (
+          <>
+            <Texto nivel="pie" tono="secundario">
+              {pago.notaAjuste} Si Clover no aprueba la rifa, te devolvemos los derechos y la comisión.
             </Texto>
-            .
-          </Texto>
-        </Casilla>
-      </View>
+            {aleatorio ? (
+              <Texto nivel="pie" tono="secundario">
+                {textoSinVender}
+              </Texto>
+            ) : null}
+          </>
+        )}
+      </View>}
 
-      <LineaIcono icono="fecha" texto={`Al enviarla, usas 1 de tus ${reglas.rifasPorMes} rifas de ${mes}.`} />
+      {corto ? null : (
+        <>
+          <Nota texto="Esta rifa no tiene todavía autorización de operador. Clover revisa tu identidad y los papeles del premio. Los compradores verán «Verificada por Clover»." />
+
+          <Lista>
+            <Fila icono="documento" titulo="Reglamento de tu rifa" onPress={() => setHoja("reglamento")} />
+            <Fila icono="documento" titulo="Términos para rifadores" onPress={() => setHoja("terminos")} />
+          </Lista>
+
+          <View onLayout={registrar("casillas")} style={{ gap: espacio[1] }}>
+            <Casilla marcada={casillas.veraz} onCambiar={(v) => setCasillas((c) => ({ ...c, veraz: v }))}>
+              {plan
+                ? `Los ${plan.premios.length} premios ${largos.length ? "" : "son nuevos, "}están a nombre de ${conPunto.replace(/\.$/, "")} y no cambiarán después de publicar.`
+                : `Confirmo que la información y los documentos son verdaderos, y que el premio es nuevo y está a nombre de ${conPunto}`}
+            </Casilla>
+            <Casilla marcada={casillas.reglamento} onCambiar={(v) => setCasillas((c) => ({ ...c, reglamento: v }))}>
+              Leí y acepto el reglamento y los términos.
+            </Casilla>
+            {erroresCasillas && !marcadas ? <ErrorCampo texto="Marca las dos casillas para seguir." /> : null}
+            <Texto nivel="pie" tono="secundario" style={{ marginTop: espacio[2] }}>
+              {`Al enviarla, usas 1 de tus ${reglas.rifasPorMes} rifas de ${mes}.`}
+            </Texto>
+          </View>
+        </>
+      )}
 
       <HojaOpciones
         visible={hoja === "medio"}
         onCerrar={() => setHoja(null)}
-        titulo="Elige cómo pagar"
-        opciones={MEDIOS_PAGO.map((m) => ({ valor: m.valor, texto: m.valor, detalle: m.detalle }))}
-        elegida={f5.medioPago}
-        onElegir={(o) => {
-          cambiarF5({ medioPago: o.valor });
-          setHoja(null);
-        }}
+        titulo="¿Cómo quieres pagar?"
+        opciones={MEDIOS_PAGO.map((m) => ({ valor: m.valor, texto: m.valor, detalle: m.detalle, izquierda: <CajaIcono icono={ICONO_MEDIO[m.valor]} tamanoIcono={20} /> }))}
+        elegida={medioElegido}
+        onElegir={(o) => setMedioElegido(o.valor)}
         pie={
           <Texto nivel="pie" tono="secundario">
-            Todos los medios los procesa la pasarela de pagos.
+            Paga desde una cuenta o tarjeta a nombre de {conPunto} Clover no ve ni guarda los datos de tu banco.
           </Texto>
         }
+        accion={
+          <Boton
+            texto={medioElegido === "Tarjeta débito o crédito" ? "Usar tarjeta" : `Usar ${medioElegido}`}
+            bloque
+            onPress={() => {
+              cambiarF5({ medioPago: medioElegido });
+              setHoja(null);
+            }}
+          />
+        }
       />
-      <Hoja
-        visible={hoja === "reglamento" || hoja === "terminos"}
-        onCerrar={() => setHoja(null)}
-        titulo={hoja === "terminos" ? "Términos para rifadores" : "Reglamento de la rifa"}
-        accion={<Boton texto="Cerrar" variante="secundario" bloque onPress={() => setHoja(null)} />}
-      >
-        <Texto>
-          {hoja === "terminos"
-            ? "Texto de los términos para rifadores (marcador). Lo publica Clover antes de abrir las ventas."
-            : `Reglamento de «${p.nombre ?? "tu rifa"}» (marcador): premio, cantidad y precio de los boletos, lotería, fecha del sorteo y regla del ganador, tal como los ves en este resumen.`}
-        </Texto>
+
+      <Hoja visible={hoja === "reglamento"} onCerrar={() => setHoja(null)} titulo="Reglamento de tu rifa" accion={<Boton texto="Entendido" bloque onPress={() => setHoja(null)} />}>
+        <Regla titulo="Quién rifa">{cuenta.datos?.nit ? `${nombreRifador}, NIT ${cuenta.datos.nit}.` : conPunto}</Regla>
+        <Regla titulo="Qué se rifa">{p.nombre ? sinCortar(plan ? `${p.nombre}: ${unir(plan.premios.map((x) => x.nombre || nombreCorto(x)))}, por ${formatearPesos(valor)}. Todo para una sola persona.` : `${p.nombre}, premio nuevo de ${formatearPesos(valor)}.`) : "El premio que registres."}</Regla>
+        <Regla titulo="Cómo se gana">
+          {ganador && fecha ? `${ganador}${aleatorio ? "" : `, ${lot?.nombre ?? "lotería"}`}, el ${formatearFecha(fecha)}.` : "Con el número del sorteo que elijas."}
+        </Regla>
+        <Regla titulo="Si cae en un boleto sin vender">No hay ganador en ese intento. Se propone una nueva fecha y Clover la aprueba.</Regla>
+        <Regla titulo="Quién puede jugar">{borrador.lugar ? `${quienesCompran(borrador.lugar)}, desde los 18 años.` : "Mayores de 18 años."}</Regla>
+        {conMinimo > 1 ? <Regla titulo="Compra mínima">{sinCortar(`Cada compra es desde ${formatearCantidad(conMinimo)} boletos. Si quedan menos, se pueden llevar los que queden.`)}</Regla> : null}
+      </Hoja>
+
+      <Hoja visible={hoja === "terminos"} onCerrar={() => setHoja(null)} titulo="Términos para rifadores" accion={<Boton texto="Entendido" bloque onPress={() => setHoja(null)} />}>
+        <View style={{ gap: espacio[3] }}>
+          <Texto>Son las reglas de Clover para quien rifa: lo que revisamos, lo que cobramos y lo que pasa si no entregas.</Texto>
+          <Boton variante="secundario" icono="descargar" texto="Descargar en PDF" cargando={descarga.bajando !== null} onPress={() => void descarga.bajar("terminos", () => repo.descargarDocumento({ clave: "terminos_rifadores" }))} style={{ alignSelf: "flex-start" }} />
+          {descarga.fallo ? <ErrorCampo texto={descarga.fallo} /> : null}
+        </View>
       </Hoja>
 
       <HojaPasarela
         visible={fase === "pasarela"}
         total={pago.total}
         medio={f5.medioPago}
-        titular={nombreRifador}
         onCerrar={() => {
           setFase("resumen");
-          aviso.mostrar("No completaste el pago. Tu rifa sigue guardada como borrador.");
+          aviso.mostrar("No completaste el pago. Tu rifa sigue guardada como borrador.", "info");
         }}
         onResultado={(r) => void confirmar(r)}
       />
-      <Pagando visible={fase === "pagando"} onAtras={() => aviso.mostrar("Espera a que confirmemos tu pago.")} />
+      <Pagando visible={fase === "pagando"} total={pago.total} medio={f5.medioPago} onAtras={() => aviso.mostrar("Espera a que confirmemos tu pago.")} />
     </MarcoPaso>
   );
 }
@@ -492,108 +731,140 @@ function ganadorCorto(t: TamanoRifa): string {
   return `Última cifra de la serie y ${cifrasEnPalabras(r.cifrasNumero)} cifras del número del premio mayor`;
 }
 
-function Bloque({ titulo, onEditar, children, conError }: { titulo: string; onEditar: () => void; children: ReactNode; conError?: boolean }) {
+function Linea({ children }: { children: string }) {
   return (
-    <View style={[{ gap: espacio[2] }, conError && estilos.bloqueError]}>
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
-        <Texto nivel="cuerpoFuerte" style={{ flex: 1 }}>
-          {titulo}
-        </Texto>
-        <Enlace texto="Editar" etiqueta={`Editar ${titulo.toLowerCase()}`} onPress={onEditar} />
-      </View>
+    <Texto nivel="pie" tono="secundario">
       {children}
+    </Texto>
+  );
+}
+
+function Editar({ que, onPress }: { que: string; onPress: () => void }) {
+  return (
+    <View style={{ alignSelf: "center" }}>
+      <Enlace etiqueta={`Editar ${que}`} onPress={onPress}>
+        Editar
+      </Enlace>
     </View>
   );
 }
 
-function Dato({ etiqueta, valor, texto, vertical }: { etiqueta: string; valor: string; texto?: boolean; vertical?: boolean }) {
-  if (vertical) {
-    return (
-      <View style={{ gap: 2 }} accessible accessibilityLabel={`${etiqueta}: ${valor}`}>
-        <Texto nivel="pie" tono="secundario">
+/** Fila del resumen: rótulo, dato y su detalle, con «Editar» a la derecha. */
+function Dato({ etiqueta, valor, onEditar, children }: { etiqueta: string; valor: string; onEditar: () => void; children?: ReactNode }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: espacio[3], paddingVertical: espacio[3] }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Texto nivel="rotulo" tono="secundario">
           {etiqueta}
         </Texto>
-        <Texto mono={!texto}>{valor}</Texto>
+        <Texto nivel="cuerpoFuerte">{valor}</Texto>
+        {children}
       </View>
-    );
-  }
-  return (
-    <View style={{ flexDirection: "row", gap: espacio[3] }} accessible accessibilityLabel={`${etiqueta}: ${valor}`}>
-      <Texto tono="secundario" style={{ flex: 1 }}>
-        {etiqueta}
-      </Texto>
-      <Texto mono={!texto}>{valor}</Texto>
+      <Enlace etiqueta={`Editar ${etiqueta.toLowerCase()}`} onPress={onEditar}>
+        Editar
+      </Enlace>
     </View>
   );
 }
 
-function AvisoNegro({ icono, children }: { icono: "fecha" | "alerta"; children: ReactNode }) {
+function TarjetaAviso({ icono, titulo, texto, error }: { icono: NombreIcono; titulo: string; texto: string; error?: boolean }) {
   return (
-    <View style={estilos.avisoNegro} accessibilityRole="alert" accessibilityLiveRegion="polite">
-      <Icono nombre={icono} tamano={20} />
-      <View style={{ flex: 1, gap: espacio[2] }}>{children}</View>
-    </View>
-  );
-}
-
-/** Hoja de la pasarela (92 %): cabecera de Clover y cuerpo ajeno. Simulada en el ensayo. */
-function HojaPasarela({
-  visible,
-  total,
-  medio,
-  titular,
-  onCerrar,
-  onResultado,
-}: {
-  visible: boolean;
-  total: string;
-  medio: MedioPago;
-  titular: string;
-  onCerrar: () => void;
-  onResultado: (r: "aprobado" | "rechazado" | "pendiente") => void;
-}) {
-  const zona = useSafeAreaInsets();
-  const app = medio === "Nequi" || medio === "Daviplata";
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCerrar}>
-      <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.48)" }}>
-        <View style={[estilos.pasarela, { paddingBottom: zona.bottom + espacio[4] }]} accessibilityViewIsModal>
-          <View style={estilos.asa} />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[2] }}>
-            <Icono nombre="candado" tamano={20} />
-            <Texto nivel="h3" style={{ flex: 1 }}>
-              Pasarela de pagos
-            </Texto>
-            <BotonIcono icono="cerrar" etiqueta="Cerrar pago" onPress={onCerrar} />
-          </View>
+    <Tarjeta style={{ padding: 18, gap: espacio[3] }}>
+      <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ gap: espacio[3] }}>
+        <Icono nombre={icono} tamano={24} color={error ? claro.alertaTexto : claro.textoSecundario} />
+        <View style={{ gap: 2 }}>
+          <Texto nivel="h3">{titulo}</Texto>
           <Texto nivel="pie" tono="secundario">
-            Formulario seguro de la pasarela de pagos. Clover no ve estos datos.
+            {texto}
           </Texto>
-          <View style={estilos.formulario}>
-            <Texto tono="secundario">{app ? `Aprueba el pago en tu app de ${medio}.` : "Formulario de la pasarela de pagos"}</Texto>
-            <Texto nivel="h2" mono>
-              {total}
-            </Texto>
-            <Texto nivel="pie" tono="secundario">
-              {medio} · {titular}
-            </Texto>
-            <View style={{ gap: espacio[2], alignSelf: "stretch", marginTop: espacio[4] }}>
-              <Texto nivel="pie" tono="secundario" centrado>
-                Pasarela simulada (entorno de ensayo): elige el resultado.
-              </Texto>
-              <Boton texto="Simular pago aprobado" variante="secundario" bloque onPress={() => onResultado("aprobado")} />
-              <Boton texto="Simular pago pendiente" variante="texto" bloque onPress={() => onResultado("pendiente")} />
-              <Boton texto="Simular pago rechazado" variante="texto" bloque onPress={() => onResultado("rechazado")} />
-            </View>
-          </View>
         </View>
       </View>
-    </Modal>
+    </Tarjeta>
   );
 }
 
-/** «Confirmando tu pago…»: pantalla negra con el símbolo girando 12° en bucle suave. */
-function Pagando({ visible, onAtras }: { visible: boolean; onAtras: () => void }) {
+function Regla({ titulo, children }: { titulo: string; children: string }) {
+  return (
+    <View style={{ gap: 2 }}>
+      <Texto nivel="h3" accessibilityRole="text" style={{ fontSize: 16 }}>
+        {titulo}
+      </Texto>
+      <Linea>{children}</Linea>
+    </View>
+  );
+}
+
+function TarjetaPago({ children }: { children: ReactNode }) {
+  return <Tarjeta style={{ gap: 0, paddingTop: 2, paddingBottom: 6 }}>{children}</Tarjeta>;
+}
+
+/** Pantalla entera de un pago que no terminó: caja con ícono, título, frase, datos y dos salidas. */
+function PantallaPago({ onCerrar, accion, encima, caja, titulo, detalle, children }: { onCerrar: () => void; accion: ReactNode; encima?: ReactNode; caja?: ReactNode; titulo: string; detalle: string; children: ReactNode }) {
+  return (
+    <Pantalla cabecera={{ titulo: "", cerrar: onCerrar }} accion={accion} encima={encima}>
+      <View style={{ gap: 20 }} accessibilityLiveRegion="polite">
+        {caja}
+        <TituloGrande detalle={detalle}>{titulo}</TituloGrande>
+      </View>
+      {children}
+    </Pantalla>
+  );
+}
+
+/** Hoja del pago. La pasarela es simulada: se elige el resultado antes de «ir» al banco. */
+function HojaPasarela({ visible, total, medio, onCerrar, onResultado }: { visible: boolean; total: string; medio: MedioPago; onCerrar: () => void; onResultado: (r: Simulado) => void }) {
+  const [resultado, setResultado] = useState<Simulado>("aprobado");
+  const app = medio === "Nequi" || medio === "Daviplata";
+  const texto = app
+    ? `Apruebas el pago en tu app de ${medio} y vuelves aquí.`
+    : medio === "PSE"
+      ? "Vas a salir a la página segura de tu banco y vuelves aquí."
+      : "Escribes los datos en la página segura de la pasarela y vuelves aquí.";
+  return (
+    <Hoja
+      visible={visible}
+      onCerrar={onCerrar}
+      titulo={sinCortar(`Paga ${total}`)}
+      accion={
+        <>
+          <Boton texto={app ? `Abrir ${medio}` : medio === "PSE" ? "Ir a mi banco" : "Ir a pagar"} variante="compra" bloque onPress={() => onResultado(resultado)} />
+          <Boton texto="Cancelar" variante="secundario" bloque onPress={onCerrar} />
+        </>
+      }
+    >
+      <Tarjeta variante="gris">
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <Icono nombre="candado" tamano={24} color={claro.textoSecundario} />
+          <View style={{ flex: 1 }}>
+            <Texto nivel="cuerpoFuerte">{medio}</Texto>
+            <Texto nivel="pie" tono="secundario">
+              {texto} Clover no ve estos datos.
+            </Texto>
+          </View>
+        </View>
+      </Tarjeta>
+      <View style={{ gap: espacio[2] }}>
+        <Texto nivel="pieFuerte">Resultado del pago</Texto>
+        <Segmentado
+          etiqueta="Resultado del pago de prueba"
+          opciones={[
+            { valor: "aprobado", texto: "Aprobado" },
+            { valor: "pendiente", texto: "Pendiente" },
+            { valor: "rechazado", texto: "Rechazado" },
+          ]}
+          valor={resultado}
+          onCambiar={setResultado}
+        />
+        <Texto nivel="pie" tono="secundario">
+          Pasarela de prueba: no cobra. Elige cómo quieres que responda.
+        </Texto>
+      </View>
+    </Hoja>
+  );
+}
+
+/** «Estamos confirmando tu pago»: pantalla negra con el símbolo girando 12° en bucle suave. */
+function Pagando({ visible, total, medio, onAtras }: { visible: boolean; total: string; medio: MedioPago; onAtras: () => void }) {
   const [giro] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!visible) return;
@@ -608,71 +879,86 @@ function Pagando({ visible, onAtras }: { visible: boolean; onAtras: () => void }
   }, [visible, giro]);
   const rotate = giro.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "12deg"] });
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={onAtras}>
-      <View style={estilos.pagando} accessibilityLiveRegion="polite" accessibilityLabel="Confirmando tu pago…">
+    <ModalCapa visible={visible} animationType="fade" onRequestClose={onAtras}>
+      <View style={estilos.pagando} accessibilityLiveRegion="polite">
         <Animated.View style={{ transform: [{ rotate }] }}>
-          <Logo variante="simbolo" negativo ancho={64} />
+          <Logo variante="simbolo" negativo ancho={88} />
         </Animated.View>
-        <Texto nivel="h3" tono="sobreTinta" centrado>
-          Confirmando tu pago…
-        </Texto>
-        <Texto nivel="pie" style={{ color: color.neutro[300] }} centrado>
-          No cierres la app. Puede tardar unos segundos.
-        </Texto>
+        <View style={{ gap: espacio[3], alignItems: "center", maxWidth: 290 }}>
+          <Texto nivel="h1" tono="sobreTinta" centrado accessibilityRole="header">
+            {"Estamos confirmando tu\u00A0pago"}
+          </Texto>
+          <Texto tono="sobreTinta2" centrado>
+            No cierres la app. Puede tardar unos segundos.
+          </Texto>
+        </View>
+        <View style={{ alignItems: "center" }}>
+          <Texto nivel="h1" tono="sobreTinta" centrado accessibilityRole="text">
+            {sinCortar(total)}
+          </Texto>
+          <Texto nivel="pieFuerte" tono="sobreTinta2" centrado>
+            {medio}
+          </Texto>
+        </View>
       </View>
-    </Modal>
+    </ModalCapa>
   );
 }
 
-/** Pantalla de éxito: «Tu rifa está en revisión» con el comprobante. Al salir vuelve la barra de pestañas. */
-function Enviado({ hoy, hora, medio, total, rifa }: { hoy: string; hora: string; medio: MedioPago; total: string; rifa: Rifa | null }) {
-  const zona = useSafeAreaInsets();
+/** Pantalla de éxito: «Tu rifa está en revisión» con el comprobante. */
+function Enviado({ hoy, hora, medio, total, rifa, sinPago }: { hoy: string; hora: string; medio: MedioPago; total: string; rifa: Rifa | null; sinPago?: boolean }) {
   const fecha = `${formatearFecha(hoy)} · ${hora}`;
   // El comprobante real llega con la rifa (API); con datos de ejemplo, el marcador del diseño.
-  const comprobante = rifa?.comprobanteDerechos ? `Comprobante N.º ${rifa.comprobanteDerechos}` : COMPROBANTE;
+  const comprobante = soloNumero(rifa?.comprobanteDerechos ?? COMPROBANTE);
   const ir = () => {
     reiniciarF5();
     router.replace({ pathname: "/rifa/[id]/revision", params: rifa ? { id: rifa.id } : { id: "RF-00142", variante: "en-revision" } });
   };
   return (
-    <View style={{ flex: 1, backgroundColor: color.papel, paddingTop: zona.top + espacio[7], paddingBottom: zona.bottom + espacio[3] }}>
-      <View style={{ flex: 1, paddingHorizontal: margen, gap: espacio[4] }} accessibilityLiveRegion="polite">
-        <View style={estilos.exito}>
-          <Icono nombre="check" tamano={32} color={color.tinta} />
-        </View>
-        <Texto nivel="h2">Tu rifa está en revisión</Texto>
-        <Texto tono="secundario">Recibimos tu pago. Revisamos el premio, las evidencias y la póliza, y te avisamos aquí y por correo.</Texto>
-        <Tarjeta>
-          <Texto nivel="cuerpoFuerte" mono>
-            {comprobante}
-          </Texto>
-          <Dato etiqueta="Valor" valor={total} />
-          <Dato etiqueta="Fecha" valor={fecha} />
-          <Dato etiqueta="Medio" valor={medio} texto />
-        </Tarjeta>
+    <Pantalla
+      cabecera={{
+        titulo: "",
+        cerrar: () => {
+          reiniciarF5();
+          router.replace("/inicio");
+        },
+      }}
+      accion={
+        <>
+          <Boton texto="Ver cómo va la revisión" bloque onPress={ir} />
+          {sinPago ? null : <Boton
+            texto="Descargar comprobante"
+            icono="descargar"
+            variante="secundario"
+            bloque
+            onPress={() => void Share.share({ message: `Comprobante ${comprobante} · Valor ${total} · Fecha ${fecha} · Medio ${medio}` }).catch(() => undefined)}
+          />}
+        </>
+      }
+    >
+      <View style={{ gap: espacio[3] }}>
+        <Bloque tono="menta" style={{ padding: 20, gap: 22 }} accessibilityLiveRegion="polite">
+          <CajaIcono icono="check" tamano="l" style={{ width: 64, height: 64, backgroundColor: color.lienzo }} />
+          <View style={{ gap: espacio[2] }}>
+            <Texto nivel="h1" tono="verde" accessibilityRole="header">
+              {"Tu rifa está en\u00A0revisión"}
+            </Texto>
+            <Texto nivel="cuerpoFuerte" tono="verde">
+              {sinPago ? "Revisamos el premio y las evidencias, y te avisamos aquí y por correo." : "Recibimos tu pago. Revisamos el premio, las evidencias y la póliza, y te avisamos aquí y por correo."}
+            </Texto>
+          </View>
+        </Bloque>
+        {sinPago ? null : <TarjetaPago>
+          <FilaPago etiqueta="Pagaste" valor={total} grande />
+          <FilaPago etiqueta="Fecha" valor={fecha} />
+          <FilaPago etiqueta="Medio" valor={medio} />
+          <FilaPago etiqueta="Comprobante" valor={comprobante} linea={false} />
+        </TarjetaPago>}
       </View>
-      <View style={{ paddingHorizontal: margen, gap: espacio[2] }}>
-        <Boton texto="Ver el estado de la revisión" bloque onPress={ir} />
-        <Boton
-          texto="Descargar comprobante"
-          variante="texto"
-          bloque
-          onPress={() => void Share.share({ message: `${comprobante} · Valor ${total} · Fecha ${fecha} · Medio ${medio}` }).catch(() => undefined)}
-        />
-      </View>
-    </View>
+    </Pantalla>
   );
 }
 
 const estilos = StyleSheet.create({
-  totalFila: { flexDirection: "row", alignItems: "center", gap: espacio[3] },
-  miniatura: { ...esquina.s, width: 56, height: 56, backgroundColor: color.neutro[100], alignItems: "center", justifyContent: "center" },
-  bloqueError: { ...esquina.s, borderWidth: 2, borderColor: claro.error, padding: espacio[3] },
-  avisoGris: { ...esquina.m, flexDirection: "row", gap: espacio[3], padding: espacio[4], backgroundColor: claro.superficie },
-  avisoNegro: { ...esquina.m, flexDirection: "row", gap: espacio[3], padding: espacio[4], borderWidth: 1, borderColor: color.tinta },
-  pasarela: { minHeight: "92%", backgroundColor: color.papel, borderTopLeftRadius: 24, paddingHorizontal: margen, paddingTop: espacio[2], gap: espacio[3] },
-  asa: { alignSelf: "center", width: 40, height: 4, borderRadius: 2, backgroundColor: color.neutro[300] },
-  formulario: { ...esquina.m, flex: 1, backgroundColor: color.neutro[100], alignItems: "center", justifyContent: "center", padding: espacio[4], gap: espacio[2] },
-  pagando: { flex: 1, backgroundColor: color.tinta, alignItems: "center", justifyContent: "center", gap: espacio[4], paddingHorizontal: margen },
-  exito: { ...esquina.m, width: 64, height: 64, backgroundColor: color.verdeTrebol, alignItems: "center", justifyContent: "center" },
+  pagando: { flex: 1, backgroundColor: color.estructura, alignItems: "center", justifyContent: "center", gap: espacio[6], paddingHorizontal: margen },
 });

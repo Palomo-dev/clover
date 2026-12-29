@@ -2,9 +2,9 @@
  * R15 · Sorteo y resultado: cierre de ventas, reporte previo, resultado oficial con evidencia
  * y verificación del ganador. Lee la rifa, las reglas (tamaño y regla del sorteo) y el
  * resultado del repositorio; con regla «número y serie» muestra la serie y cómo sale el número.
- * Coljuegos 2025: la fecha de cierre la da la rifa (A-01); el plazo para reclamar sale de las reglas (A-02); si el
- * número ganador no se vendió, la rifa queda «Próximo a reprogramar» y se pide al operador otra fecha (A-20).
- * Variantes (`?variante=`): cerradas · esperando · resultado · verificado · rechazada ·
+ * La fecha de cierre la da la rifa y el plazo para reclamar sale de las reglas. Si el número ganador no se vendió, no
+ * hubo ganador en este intento: con la API la fecha siguiente la pone el servidor; en el ejemplo se propone una.
+ * Variantes (`?variante=`): abiertas · cerradas · esperando · resultado · verificando · verificado · rechazada ·
  * sin-vender · cargando · error. `?seccion=reporte|evidencia|verificacion` baja hasta esa parte.
  *
  * TR2 (`diseno/sorteo/p/TR2*.html`): si la rifa es con número aleatorio (`tipoSorteo === "aleatorio"`), esta ruta
@@ -14,52 +14,47 @@
  */
 import {
   explicarGanador,
-  formatearBoleto,
+  faltaEnEntrega,
   formatearCantidad,
   formatearFecha,
+  formatearHora,
   formatearPesos,
   loteria,
+  numeroBoleto,
   tamanoDe,
-  textoAyudaSorteo,
+  type DiaSorteo,
 } from "@clover/datos-rifadores";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useRef, useState } from "react";
 import { StyleSheet, View, type ScrollViewInstance, type ScrollViewProps } from "react-native";
-import { useCarga } from "@/datos/repositorio";
-import { Aviso, Boton, ChipOrigen, Hoja, Pantalla, Progreso, Tarjeta, Texto } from "@/locales";
-import { espacio } from "@/tema";
-import { ESCENA, GANADOR_EXTRA, PUBLICACION, REPORTE_PREVIO } from "@/flujos/f6/complementos";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
 import {
-  BloqueGris,
-  ChipEstado,
-  EncabezadoCierre,
-  Esqueleto,
-  FilaDato,
-  Hueso,
-  LineaTiempo,
-  Marcador,
-  Rotulo,
-  Toast,
-  useCuentaRegresiva,
-  useToast,
-  type PasoLinea,
-} from "@/flujos/f6/componentes";
-import { DiaSorteoAleatorio } from "@/flujos/f6/DiaSorteo";
-import { PremioMayor, TarjetaGanador } from "@/flujos/f6/ganador";
-import {
-  cierreDeVentas,
-  elegirVariante,
-  formatearCuenta,
-  instante,
-  nombreParcial,
-  partirPremioMayor,
-  porcentajeVendido,
-  sumarMinutos,
-  textoCuentan,
-  textoPlazoReclamo,
-} from "@/flujos/f6/logica";
+  Bloque,
+  Boton,
+  CifraMonumental,
+  ErrorCarga,
+  Fila,
+  Grupo,
+  Hoja,
+  Icono,
+  Lista,
+  MiniaturaPremio,
+  Pantalla,
+  Pasos,
+  Seccion,
+  Tarjeta,
+  Texto,
+  Vacio,
+} from "@/locales";
+import { claro, espacio, esquina, temas } from "@/tema";
+import { ESCENA, GANADOR_EXTRA, PUBLICACION } from "@/flujos/f6/complementos";
+import { DiaSorteoAleatorio, SinVender } from "@/flujos/f6/DiaSorteo";
+import { BloqueGanador, CifrasPremio, FormaNumero, HojaComoSeElige, NumeroSuelto } from "@/flujos/f6/ganador";
+import { cierreDeVentas, elegirVariante, formatearCuenta, instante, nombreParcial, partirPremioMayor, textoCuentan, hoyEnBogota } from "@/flujos/f6/logica";
+import { faseSorteo, fechaYHora, pasosGanador, pasosReporte, plazoParaReclamar, type FaseSorteo } from "@/flujos/f6/faseSorteo";
+import { FilasDato, Silueta, useAviso, useCuentaRegresiva } from "@/flujos/f6/partes";
 
-const VARIANTES = ["cerradas", "esperando", "resultado", "verificado", "rechazada", "sin-vender", "cargando", "error"] as const;
+const VARIANTES = ["abiertas", "cerradas", "esperando", "resultado", "verificando", "verificado", "rechazada", "sin-vender", "cargando", "error"] as const;
 type Variante = (typeof VARIANTES)[number];
 
 export default function Sorteo() {
@@ -76,292 +71,365 @@ function SorteoResultado() {
   const id = params.id ?? "RF-00142";
   const datos = useCarga(
     async (repo) => {
-      const [rifa, reglas, resultado] = await Promise.all([repo.obtenerRifa(id), repo.obtenerReglas(), repo.obtenerResultado(id)]);
-      return { rifa, reglas, resultado };
+      const [rifa, reglas, resultado, sello] = await Promise.all([repo.obtenerRifa(id), repo.obtenerReglas(), repo.obtenerResultado(id), repo.obtenerSello(id).catch(() => null)]);
+      const entrega = repo.origen === "api" && resultado?.ganador ? await repo.obtenerEntrega(id).catch(() => null) : null;
+      return { rifa, reglas, resultado, sello, entrega };
     },
     [id],
   );
-  const porDefecto: Variante =
-    datos.estado !== "listo" || !datos.datos.resultado ? "cerradas" : datos.datos.resultado.ganador?.verificado ? "verificado" : "resultado";
+  /** Con la API no se inventan horas, códigos ni documentos que el servidor no entrega. */
+  const api = useRepositorio().origen === "api";
+  const [ahora] = useState(() => Date.now());
+  const porDefecto: Variante = datos.estado !== "listo" ? "cerradas" : faseSorteo(datos.datos.rifa, datos.datos.resultado, api ? ahora : 0);
   const variante = elegirVariante(params.variante, VARIANTES, porDefecto);
-  const toast = useToast();
-  const [visor, setVisor] = useState(false);
+  const { aviso, avisar, descargar, bajando } = useAviso();
+  const [proponiendo, setProponiendo] = useState<DiaSorteo | null>(null);
+  const [hoja, setHoja] = useState<"reporte" | "evidencia" | "como" | null>(params.seccion === "reporte" ? "reporte" : params.seccion === "evidencia" ? "evidencia" : null);
 
   const scroll = useRef<ScrollViewInstance>(null);
   const bajar = (s: string) => (y: number) => {
     if (params.seccion === s) setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, y - espacio[2]), animated: false }), 50);
   };
-  const cabecera = { titulo: "Sorteo y resultado" };
 
   if (variante === "error" || datos.estado === "error") {
     return (
-      <Pantalla cabecera={cabecera}>
-        <Aviso
-          icono="alerta"
-          texto="No pudimos cargar el resultado. Revisa tu conexión."
-          accion={<Boton texto="Reintentar" variante="texto" onPress={datos.reintentar} style={{ alignSelf: "flex-start", marginLeft: -espacio[2] }} />}
-        />
+      <Pantalla cabecera={{ titulo: "Sorteo" }}>
+        <ErrorCarga titulo="No pudimos cargar el resultado" mensaje="Revisa tu conexión e intenta de nuevo." onReintentar={datos.reintentar} />
       </Pantalla>
     );
   }
   if (variante === "cargando" || datos.estado === "cargando") {
     return (
-      <Pantalla cabecera={cabecera}>
-        <Esqueleto>
-          <Hueso ancho="70%" alto={24} />
-          <Hueso ancho="30%" alto={24} />
-          <Hueso alto={160} />
-          <View style={{ gap: espacio[4] }}>
-            {Array.from({ length: 5 }, (_, i) => (
-              <View key={i} style={{ flexDirection: "row", gap: espacio[3], alignItems: "center" }}>
-                <Hueso ancho={24} alto={24} style={{ borderRadius: 12 }} />
-                <Hueso ancho="60%" />
-              </View>
-            ))}
-          </View>
-        </Esqueleto>
+      <Pantalla cabecera={{ titulo: "Sorteo" }}>
+        <Silueta etiqueta="Cargando el sorteo" bloque={240} />
       </Pantalla>
     );
   }
 
-  const { rifa, reglas, resultado } = datos.datos;
+  const { rifa, reglas, resultado, sello, entrega } = datos.datos;
+  const porCoordinar = !entrega || faltaEnEntrega(entrega, hoyEnBogota()) === "coordinar";
   const tamano = tamanoDe(rifa.boletos, reglas.tamanos);
   const nombreLoteria = loteria(rifa.loteria).nombre;
-  // A-01: el cierre lo da la rifa (o el resultado); la app no lo calcula salvo con la regla vieja «horas_antes».
-  const cierre = cierreDeVentas(rifa, reglas, resultado);
-  const fechaCierre = cierre ? formatearFecha(cierre.fecha) : undefined;
+  const operador = Boolean(rifa.autorizacion);
+  // El cierre lo da la rifa o el resultado: la app no lo calcula.
+  const cierre = resultado?.ventasCerradas ?? cierreDeVentas(rifa, reglas, resultado)?.instante;
   const fechaSorteo = formatearFecha(rifa.fechaSorteo);
-  const plazoReclamo = textoPlazoReclamo(reglas.plazoReclamoPremio);
   const vendidos = resultado?.vendidosAlCierre ?? rifa.vendidos;
   const sinVender = rifa.boletos - vendidos;
   const cerradas = variante === "cerradas" || variante === "esperando";
   const ganador = resultado?.ganador;
+  const ge = resultado?.ganadorEntrega;
   const verificado = variante === "verificado";
+  const rechazada = variante === "rechazada";
   const sinVenderGanador = variante === "sin-vender" || (resultado ? !resultado.vendido : false);
+  const avisado = !ge || Boolean(ge.notificado);
+  const codigo = !api && cierre ? `R-${rifa.id.replace(/\D/g, "")}-${cierre.slice(5, 7)}${cierre.slice(8, 10)}` : undefined;
+  const pasosLista = pasosReporte({ cierre, vendidos, sinVender, sello, ejemplo: !api, codigo });
 
-  const despuesDelCierre = (minutos: number) => (cierre ? `${fechaCierre} · ${sumarMinutos(cierre.hora, minutos)}` : undefined);
-  const pasosReporte: PasoLinea[] = [
-    { titulo: "Ventas cerradas", detalle: cierre ? `${fechaCierre} · ${cierre.hora}` : undefined, estado: "hecho" },
-    { titulo: "Lista enviada a Clover", detalle: despuesDelCierre(REPORTE_PREVIO.minutosListaClover), estado: "hecho" },
-    { titulo: "Lista enviada al operador", detalle: despuesDelCierre(REPORTE_PREVIO.minutosListaOperador), estado: "hecho" },
-    { titulo: `Sorteo de la ${nombreLoteria}`, detalle: `${fechaSorteo} · ${rifa.horaSorteo}`, estado: variante === "cerradas" ? "pendiente" : "hecho" },
-    { titulo: "Resultado publicado en Clover", estado: cerradas ? "pendiente" : "hecho" },
-  ];
-
-  const fechaVerificado = ganador ? formatearFecha(ganador.verificado) : "";
-  const pasosVerificacion: PasoLinea[] = [
-    { titulo: "Resultado publicado", detalle: `${fechaSorteo} · ${PUBLICACION.confirmado}`, estado: "hecho" },
-    { titulo: "Ganador notificado", detalle: `${fechaSorteo} · ${PUBLICACION.notificado}`, estado: "hecho" },
-    { titulo: "Verificando identidad", detalle: verificado ? undefined : variante === "rechazada" ? "En revisión" : "En curso", estado: verificado ? "hecho" : "actual" },
-    { titulo: "Identidad verificada", detalle: verificado ? fechaVerificado : undefined, estado: verificado ? "hecho" : "pendiente" },
-  ];
-
-  const ayudaEntrega = verificado ? undefined : "Podrás coordinar la entrega cuando Clover verifique al ganador.";
-  // A-20: sin número ganador vendido no hay entrega que coordinar.
-  const accion = sinVenderGanador && !cerradas ? (
-    <Toast texto={toast.texto} />
-  ) : (
-    <>
-      <Toast texto={toast.texto} />
-      {ayudaEntrega ? (
-        <Texto nivel="pie" tono="secundario" centrado>
-          {ayudaEntrega}
-        </Texto>
-      ) : null}
-      <Boton texto="Coordinar la entrega" bloque deshabilitado={!verificado} onPress={() => router.push(`/rifa/${rifa.id}/entrega?variante=pendiente`)} />
-    </>
-  );
-
-  const partes = resultado ? partirPremioMayor(resultado.numeroPremioMayor, resultado.seriePremioMayor, tamano) : null;
+  /** El intento sin ganador, con la forma que usa la pantalla para proponer otra fecha. */
+  const diaDe = (): DiaSorteo => ({
+    rifaId: rifa.id,
+    titulo: rifa.titulo,
+    tipo: "aleatorio",
+    conduce: "clover",
+    estado: "sin_vender",
+    fecha: rifa.fechaSorteo,
+    hora: rifa.horaSorteo,
+    instante: instante(rifa.fechaSorteo, rifa.horaSorteo),
+    enlace: rifa.enlace,
+    redes: [],
+    avisados: 0,
+    preparacion: [],
+    resultado: { numero: "0315", numeroAlAzar: "", registrado: instante(rifa.fechaSorteo, rifa.horaSorteo), prueba: "", vendido: false },
+    reprogramacion: { fechaPropuesta: "", horaPropuesta: rifa.horaSorteo, motivo: "Boleto sin vender", soporte: "", boletosQueSiguen: vendidos },
+  });
+  const irAlCanal = () => router.push(`/mensajes/canal/${rifa.id}` as Href);
+  // La variante «sin-vender» del ejemplo muestra el premio mayor de su tablero, no el de quien ganó.
+  const premio = resultado ? { numero: sinVenderGanador && resultado.vendido && !api ? "5315" : resultado.numeroPremioMayor, serie: resultado.seriePremioMayor } : null;
+  const partes = premio ? partirPremioMayor(premio.numero, premio.serie, tamano) : null;
+  const plazo = plazoParaReclamar(rifa, reglas);
+  const conSerie = Boolean(partes?.serie);
   const explicacion =
     resultado && partes
       ? tamano.regla.tipo === "ultimas-cifras"
-        ? textoCuentan(tamano, partes.cuentan)
+        ? `${textoCuentan(tamano, partes.cuentan)}.${sinVenderGanador || !avisado ? "" : " Clover ya le avisó a quien ganó."}`
         : explicarGanador({ numero: resultado.numeroPremioMayor, serie: resultado.seriePremioMayor }, tamano)
       : "";
-  const boleto = resultado ? formatearBoleto(resultado.boletoGanador, tamano.cifras) : "";
+  const boleto = resultado && premio ? (premio.numero === resultado.numeroPremioMayor ? numeroBoleto(resultado.boletoGanador, tamano.cifras) : "0315") : "";
+  const parcial = ge?.nombrePublico || (ganador ? nombreParcial(ganador.nombre) : "");
+  const nombre = verificado ? ge?.nombreCompleto || ganador?.nombre || "" : parcial ? `Lo tiene ${parcial}` : "Ya tiene dueño";
+  const ciudad = ge?.ciudad || ganador?.ciudad;
+
+  // Sin número ganador vendido no hay entrega que coordinar; tampoco mientras Clover verifica.
+  const accion =
+    cerradas || !resultado ? undefined : sinVenderGanador ? (
+      api ? undefined : <Boton texto="Proponer una fecha" variante="compra" bloque onPress={() => setProponiendo(diaDe())} />
+    ) : verificado ? (
+      <Boton texto={porCoordinar ? "Coordinar la entrega" : "Ver la entrega"} bloque onPress={() => router.push(`/rifa/${rifa.id}/entrega${api ? "" : "?variante=pendiente"}` as Href)} />
+    ) : rechazada ? (
+      <Boton texto="Escribir en el canal" variante="secundario" bloque onPress={irAlCanal} />
+    ) : undefined;
+
+  const filaComo = <Fila icono="info" titulo="Cómo se elige al ganador" onPress={() => setHoja("como")} />;
+  const filaCanal = <Fila icono="canal" titulo={sinVenderGanador ? "Cuéntales a tus compradores" : "Escribir en el canal"} detalle="Les llega a todos tus compradores" onPress={irAlCanal} />;
+
+  if (proponiendo) {
+    return (
+      <SinVender
+        dia={proponiendo}
+        rifa={rifa}
+        volver={() => setProponiendo(null)}
+        aviso={aviso}
+        avisar={avisar}
+        reglas={reglas}
+        enviando={false}
+        onEnviar={async (p) => setProponiendo({ ...proponiendo, reprogramacion: { motivo: "Boleto sin vender", soporte: "", boletosQueSiguen: vendidos, fechaPropuesta: p.fecha, horaPropuesta: p.hora, enviada: `${rifa.fechaSorteo}T23:40:00-05:00` } })}
+      />
+    );
+  }
+
+  if (variante === "abiertas") {
+    return (
+      <Pantalla cabecera={{ titulo: rifa.titulo, inicio: <MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" lado={40} /> }}>
+        <Vacio
+          icono="reloj"
+          titulo="Las ventas siguen abiertas"
+          texto={`${cierre ? `Cierran el ${formatearFecha(cierre)} a las ${formatearHora(cierre)}. ` : ""}El sorteo es el ${fechaSorteo} a las ${rifa.horaSorteo} con la ${nombreLoteria}. Ese día lo sigues aquí.`}
+          accion={<Boton texto="Ver la rifa" bloque onPress={() => router.replace(`/rifa/${rifa.id}/panel` as Href)} />}
+        />
+      </Pantalla>
+    );
+  }
 
   return (
-    <Pantalla cabecera={cabecera} accion={accion} scrollProps={{ ref: scroll } as ScrollViewProps}>
-      <EncabezadoCierre
-        titulo={rifa.titulo}
-        chip={<ChipEstado texto={cerradas ? "Ventas cerradas" : sinVenderGanador ? "Próximo a reprogramar" : "Sorteada"} />}
-        linea={
-          <Texto tono="secundario">
-            {nombreLoteria} · <Texto mono tono="secundario">{fechaSorteo} · {rifa.horaSorteo}</Texto>
-          </Texto>
-        }
-      />
-
+    <Pantalla
+      cabecera={{ titulo: rifa.titulo, inicio: <MiniaturaPremio categoria={rifa.premio.categoria} tono={verificado ? "trebol" : cerradas ? "pino" : "menta"} lado={40} /> }}
+      accion={accion}
+      encima={aviso}
+      scrollProps={{ ref: scroll } as ScrollViewProps}
+      contenidoStyle={{ gap: 14 }}
+    >
       {cerradas ? (
         <>
-          <Tarjeta>
-            <Texto nivel="pie">{cierre ? `Ventas cerradas el ${fechaCierre} a las ${cierre.hora}` : "Ventas cerradas"}</Texto>
-            <View>
-              <Texto nivel="h1" mono>
-                {formatearCantidad(vendidos)}
-              </Texto>
-              <Texto tono="secundario">
-                de <Texto mono tono="secundario">{formatearCantidad(rifa.boletos)}</Texto> boletos vendidos
-              </Texto>
-            </View>
-            <View style={estilos.progreso} accessible accessibilityRole="progressbar" accessibilityLabel={`${porcentajeVendido(vendidos, rifa.boletos)} % vendido`}>
-              <View style={{ flex: 1 }}>
-                <Progreso valor={porcentajeVendido(vendidos, rifa.boletos)} />
-              </View>
-              <Texto nivel="dato">{porcentajeVendido(vendidos, rifa.boletos)} %</Texto>
-            </View>
-            <View>
-              <FilaDato etiqueta="Recaudo" valor={formatearPesos(vendidos * rifa.precio)} />
-              <FilaDato etiqueta="Sin vender" valor={`${formatearCantidad(sinVender)} boletos`} linea={false} />
-            </View>
-            <Texto nivel="pie" tono="secundario">
-              Los {formatearCantidad(sinVender)} boletos sin vender no participan en el sorteo.
-            </Texto>
-          </Tarjeta>
           {variante === "cerradas" ? (
-            <CuentaSorteo hasta={instante(rifa.fechaSorteo, rifa.horaSorteo)} ayuda={`Hoy, ${fechaSorteo}, a las ${rifa.horaSorteo} · ${nombreLoteria}`} />
+            <Bloque tono="pino" style={{ gap: 0 }}>
+              <CuentaSorteo hasta={instante(rifa.fechaSorteo, rifa.horaSorteo)} ayuda={`${!api || new Date(ahora - 5 * 3600_000).toISOString().slice(0, 10) === rifa.fechaSorteo ? "Hoy, " : ""}${fechaSorteo} · ${rifa.horaSorteo} · ${nombreLoteria}`} />
+              <View style={estilos.pieBloque}>
+                <DatoBloque rotulo="Vendidos" valor={`${formatearCantidad(vendidos)} de ${formatearCantidad(rifa.boletos)}`} />
+                <DatoBloque rotulo="Recaudo" valor={formatearPesos(vendidos * rifa.precio)} />
+              </View>
+            </Bloque>
           ) : (
-            <Aviso icono="reloj" texto="La lotería ya jugó. Estamos confirmando el resultado en dos fuentes oficiales. Te avisamos apenas esté confirmado." />
+            <>
+              <Bloque tono="menta" style={{ gap: espacio[2] }}>
+                <Texto nivel="h1" tono="verde">
+                  Estamos confirmando el resultado
+                </Texto>
+                <Texto nivel="cuerpoFuerte" tono="verde">
+                  La lotería ya jugó. Lo revisamos en dos fuentes de la lotería antes de publicarlo.
+                </Texto>
+              </Bloque>
+              <Grupo>
+                {/* El servidor no dice cuáles son las dos fuentes ni cuál va lista. */}
+                <Fila icono="documento" titulo={api ? "Primera fuente" : `Sitio web de la ${nombreLoteria}`} detalle={api ? "La registra una persona de Clover" : "Consultando…"} />
+                <Fila icono={api ? "documento" : "reproducir"} titulo={api ? "Segunda fuente" : `Transmisión de la ${nombreLoteria}`} detalle={api ? "La registra otra persona" : "Consultando…"} />
+              </Grupo>
+            </>
           )}
-          <View onLayout={(e) => bajar("reporte")(e.nativeEvent.layout.y)}>
+          <Texto nivel="pie" tono="secundario">
+            {sinVender === 1 ? "El boleto sin vender no participa en el sorteo." : sinVender > 0 ? `Los ${formatearCantidad(sinVender)} boletos sin vender no participan en el sorteo.` : "Todos los boletos participan en el sorteo."}
+          </Texto>
+          <Seccion titulo="Reporte antes del sorteo" style={{ marginTop: espacio[2] }}>
             <Tarjeta>
-              <Texto nivel="h3">Reporte previo al sorteo</Texto>
-              <Texto>
-                Es la lista de los <Texto mono>{formatearCantidad(vendidos)}</Texto> boletos vendidos. Se envía antes del sorteo para que nadie pueda cambiarla después.
-              </Texto>
-              <LineaTiempo pasos={pasosReporte} />
-              <FilaDato etiqueta="Código del reporte" valor={REPORTE_PREVIO.codigo} linea={false} />
-              <Boton texto="Ver el reporte (PDF)" variante="secundario" icono="documento" bloque onPress={() => toast.mostrar("Abrimos el reporte previo en PDF")} />
-              <Texto nivel="pie" tono="secundario">
-                Tu copia muestra el número y el alias de cada boleto. Clover y el operador reciben además el nombre y el documento de cada comprador.
-              </Texto>
+              <Pasos pasos={pasosLista} />
             </Tarjeta>
-          </View>
+            <Grupo>
+              <Fila icono="documento" titulo="Ver el reporte" detalle={`PDF · ${formatearCantidad(vendidos)} boletos`} onPress={() => setHoja("reporte")} />
+            </Grupo>
+          </Seccion>
+          <Grupo>
+            {filaComo}
+            {filaCanal}
+          </Grupo>
         </>
       ) : resultado && partes ? (
         <>
-          <Tarjeta>
-            <Texto nivel="pie">
-              Resultado oficial · {nombreLoteria} ·{"\n"}Sorteo del {formatearFecha(resultado.fecha)}
-            </Texto>
-            <PremioMayor numero={resultado.numeroPremioMayor} serie={resultado.seriePremioMayor} partes={partes} explicacion={explicacion} />
-          </Tarjeta>
           {sinVenderGanador ? (
-            <Tarjeta>
-              <Texto>
-                El número {partes.ganador} no se vendió. La rifa queda próxima a reprogramar: Clover le pide al operador una nueva fecha de sorteo para los{" "}
-                <Texto mono>{formatearCantidad(vendidos)}</Texto> boletos vendidos. Te avisamos en esta pantalla cuando la tengamos.
-              </Texto>
-            </Tarjeta>
+            <NumeroSuelto rotulo="Salió el número" numero={boleto} titulo="Nadie tenía ese boleto">
+              {`No hay ganador en este intento. Tu rifa sigue y ${vendidos === 1 ? "el boleto vendido vuelve" : `los ${formatearCantidad(vendidos)} boletos vendidos vuelven`} a participar.`}
+            </NumeroSuelto>
+          ) : rechazada ? (
+            <NumeroSuelto rotulo="Boleto ganador" numero={boleto} titulo="Todavía no pudimos verificar al ganador">
+              El documento no coincide con la compra. Clover habla con esa persona. No le entregues el premio hasta que te avisemos.
+            </NumeroSuelto>
           ) : (
             <>
-              <TarjetaGanador
+              <BloqueGanador
                 boleto={boleto}
-                nombre={verificado && ganador ? ganador.nombre : ganador ? `${ganador.alias} · ${nombreParcial(ganador.nombre)}` : ""}
-                detalle={verificado && ganador ? `${ganador.alias} · C.C. terminada en ${GANADOR_EXTRA.cedulaTerminaEn}` : undefined}
+                definitivo={verificado}
+                nombre={nombre}
+                detalle={
+                  verificado
+                    ? [ciudad, api ? null : `C.C. terminada en ${GANADOR_EXTRA.cedulaTerminaEn} · 6 boletos`].filter(Boolean).join(" · ")
+                    : variante === "verificando"
+                      ? "Podrás coordinar la entrega cuando Clover verifique su identidad"
+                      : "Verás su nombre completo cuando Clover verifique su identidad"
+                }
               />
-              <Texto>
-                El boleto <Texto mono>{boleto}</Texto> ganó la {rifa.premio.nombre}. Clover ya le avisó al ganador.
-              </Texto>
-            </>
-          )}
-          <View onLayout={(e) => bajar("evidencia")(e.nativeEvent.layout.y)}>
-            <Tarjeta>
-              <Texto nivel="h3">Evidencia oficial</Texto>
-              <Marcador icono="documento" texto="Captura del resultado oficial" style={{ aspectRatio: 16 / 9 }} />
-              <Evidencia loteria={nombreLoteria} confirmado={`${formatearFecha(resultado.fecha)} · ${PUBLICACION.confirmado}`} />
-              <Boton texto="Ver la evidencia" variante="secundario" icono="imagen" bloque onPress={() => setVisor(true)} />
-            </Tarjeta>
-          </View>
-          {!sinVenderGanador ? (
-            <View style={{ gap: espacio[4] }} onLayout={(e) => bajar("verificacion")(e.nativeEvent.layout.y)}>
-              <Texto nivel="h3">Verificación del ganador</Texto>
-              <LineaTiempo pasos={pasosVerificacion} />
-              {plazoReclamo ? (
-                <View style={{ gap: espacio[2], alignItems: "flex-start" }}>
-                  <Texto nivel="pie" tono="secundario">
-                    El ganador tiene {plazoReclamo.texto} desde el sorteo para reclamar el premio.
+              {verificado ? (
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <Icono nombre="check" tamano={20} color={claro.textoVerde} />
+                  <Texto nivel="cuerpoFuerte" style={{ flex: 1 }}>
+                    {porCoordinar ? "Identidad verificada. Ya puedes coordinar la entrega." : "Identidad verificada."}
                   </Texto>
-                  <ChipOrigen origen={plazoReclamo.origen} />
                 </View>
               ) : null}
-              {verificado ? (
-                <Aviso tipo="exito" icono="verificado" texto={`Clover verificó la identidad del ganador el ${fechaVerificado}. Ya puedes coordinar la entrega.`} />
-              ) : variante === "rechazada" ? (
-                <Aviso icono="alerta" texto="Clover no pudo verificar la identidad del ganador. Lo estamos revisando con él. Te contamos el resultado en esta pantalla." />
-              ) : (
-                <Aviso icono="reloj" texto="Clover está verificando la identidad del ganador con su cédula y una selfie. No necesitas hacer nada por ahora. Te avisamos cuando termine." />
-              )}
+            </>
+          )}
+
+          {sinVenderGanador ? (
+            <>
+              {api ? (
+                <Texto nivel="pie" tono="secundario">
+                  {resultado.siguienteSorteo
+                    ? `Se sortea de nuevo el ${formatearFecha(resultado.siguienteSorteo)} con la ${nombreLoteria}, entre los boletos vendidos. No tienes que hacer nada.`
+                    : "Clover está definiendo qué sigue. Te avisamos apenas haya una fecha."}
+                </Texto>
+              ) : null}
+              <Grupo>{filaCanal}</Grupo>
+            </>
+          ) : null}
+
+          {!sinVenderGanador ? (
+            <View onLayout={(e) => bajar("verificacion")(e.nativeEvent.layout.y)}>
+              <Seccion titulo="Verificación del ganador" style={{ marginTop: espacio[2] }}>
+                <Tarjeta>
+                  <Pasos pasos={pasosGanador(rifa, resultado, variante as FaseSorteo, !api)} />
+                </Tarjeta>
+              </Seccion>
             </View>
+          ) : null}
+
+          <Seccion titulo={conSerie ? "Así se formó el número" : "Resultado"} style={{ marginTop: espacio[2] }}>
+            <Tarjeta style={{ gap: espacio[3] }}>
+              <Texto nivel="pie" tono="secundario">
+                Premio mayor · {nombreLoteria}
+              </Texto>
+              {conSerie ? <FormaNumero numero={resultado.numeroPremioMayor} serie={resultado.seriePremioMayor ?? ""} partes={partes} /> : <CifrasPremio numero={premio?.numero ?? ""} partes={partes} />}
+              <Texto nivel="pie" tono="secundario">
+                {explicacion}
+              </Texto>
+            </Tarjeta>
+            <Grupo>
+              <Fila icono="imagen" titulo="Evidencia del resultado" detalle="Captura y dos fuentes de la lotería" onPress={() => setHoja("evidencia")} />
+              {filaComo}
+            </Grupo>
+          </Seccion>
+          {!sinVenderGanador && !verificado && !rechazada && plazo ? (
+            <Texto nivel="pie" tono="secundario">
+              {plazo}
+            </Texto>
           ) : null}
         </>
       ) : (
-        <Aviso icono="reloj" texto="Aún no hay resultado de este sorteo." />
+        <Vacio icono="reloj" titulo="Aún no hay resultado" texto="Cuando la lotería juegue y lo confirmemos, lo ves aquí." />
       )}
 
-      <BloqueGris icono="sorteo" titulo="Cómo se elige al ganador">
-        <Texto>{textoAyudaSorteo(tamano, rifa.loteria, fechaSorteo)}</Texto>
-        <Texto>Si el número ganador no se vendió, la rifa queda «Próximo a reprogramar»: Clover le pide al operador una nueva fecha de sorteo para los boletos vendidos.</Texto>
-      </BloqueGris>
-
-      {!cerradas ? (
-        <Boton
-          texto="Escribir en el canal de la rifa"
-          variante="texto"
-          icono="canal"
-          onPress={() => router.push(`/mensajes/canal/${rifa.id}`)}
-          style={{ alignSelf: "flex-start", marginLeft: -espacio[2] }}
+      <Hoja
+        visible={hoja === "reporte"}
+        onCerrar={() => setHoja(null)}
+        titulo="Reporte antes del sorteo"
+        accion={<Boton texto="Descargar PDF" icono="descargar" bloque cargando={bajando === "reporte_previo"} onPress={() => void descargar({ clave: "reporte_previo", rifaId: rifa.id }, "Reporte descargado en tus archivos.").then(() => setHoja(null))} />}
+      >
+        <FilasDato
+          filas={[
+            ...(codigo ? [{ concepto: "Código", valor: codigo }] : []),
+            { concepto: "Boletos vendidos", valor: formatearCantidad(vendidos) },
+            { concepto: "Sin vender", valor: formatearCantidad(sinVender) },
+            ...(cierre ? [{ concepto: "Cierre", valor: fechaYHora(cierre) }] : []),
+          ]}
         />
+        <Texto nivel="pie" tono="secundario">
+          Tú ves el alias y el boleto. {operador ? "Clover y el operador reciben" : "Clover recibe"} además el nombre y el documento de cada comprador.
+        </Texto>
+      </Hoja>
+
+      {resultado ? (
+        <Hoja
+          visible={hoja === "evidencia"}
+          onCerrar={() => setHoja(null)}
+          titulo="Evidencia del resultado"
+          accion={<Boton texto="Descargar" icono="descargar" bloque cargando={bajando === "acta_resultado"} onPress={() => void descargar({ clave: "acta_resultado", rifaId: rifa.id }, "Evidencia descargada en tus archivos.").then(() => setHoja(null))} />}
+        >
+          <View style={[esquina.tarjeta, estilos.captura]} accessible accessibilityLabel={`Captura del resultado: ${resultado.numeroPremioMayor}. ${nombreLoteria}, ${formatearFecha(resultado.fecha)}`}>
+            <Texto nivel="pie" tono="secundario">
+              Captura del resultado
+            </Texto>
+            <Texto nivel="display" accessibilityRole="text" style={{ fontSize: 44, lineHeight: 50 }}>
+              {resultado.numeroPremioMayor}
+            </Texto>
+            <Texto nivel="pie" tono="secundario" centrado>
+              {resultado.seriePremioMayor ? `Serie ${resultado.seriePremioMayor} · ` : ""}
+              {nombreLoteria} · {formatearFecha(resultado.fecha)}
+            </Texto>
+          </View>
+          <Lista suelta>
+            {api ? (
+              <Fila icono="documento" titulo="Dos fuentes de la lotería" detalle="Las registraron dos personas de Clover" />
+            ) : (
+              <>
+                <Fila icono="documento" titulo={`Sitio web de la ${nombreLoteria}`} detalle="Fuente 1" />
+                <Fila icono="reproducir" titulo="Transmisión de la lotería" detalle="Fuente 2" />
+              </>
+            )}
+            <Fila icono="verificado" titulo="Confirmado por Clover" detalle={resultado.resultadoPublicado ? fechaYHora(resultado.resultadoPublicado) : api ? formatearFecha(resultado.fecha) : `${formatearFecha(resultado.fecha)} · ${PUBLICACION.confirmado}`} />
+          </Lista>
+        </Hoja>
       ) : null}
 
-      <Hoja
-        visible={visor}
-        onCerrar={() => setVisor(false)}
-        titulo="Evidencia oficial"
-        alta
-        accion={<Boton texto="Descargar" icono="descargar" bloque onPress={() => (setVisor(false), toast.mostrar("Descargamos la evidencia oficial"))} />}
-      >
-        <Marcador icono="documento" texto="Captura del resultado oficial" style={{ aspectRatio: 3 / 4 }} />
-        {resultado ? <Evidencia loteria={nombreLoteria} confirmado={`${formatearFecha(resultado.fecha)} · ${PUBLICACION.confirmado}`} /> : null}
-      </Hoja>
+      <HojaComoSeElige
+        visible={hoja === "como"}
+        onCerrar={() => setHoja(null)}
+        tamano={tamano}
+        loteria={rifa.loteria}
+        fecha={fechaSorteo}
+        resultado={!cerradas && resultado ? { numero: resultado.numeroPremioMayor, serie: resultado.seriePremioMayor } : undefined}
+      />
     </Pantalla>
   );
 }
 
 function CuentaSorteo({ hasta, ayuda }: { hasta: string; ayuda: string }) {
-  const s = useCuentaRegresiva(ESCENA.cierre, hasta);
+  const api = useRepositorio().origen === "api";
+  const [desde] = useState(() => (api ? new Date().toISOString() : ESCENA.cierre));
+  const cuenta = formatearCuenta(useCuentaRegresiva(desde, hasta));
   return (
-    <Tarjeta>
-      <Texto nivel="pie">El sorteo empieza en</Texto>
-      <Texto nivel="h2" mono accessibilityLabel={`El sorteo empieza en ${formatearCuenta(s)}`}>
-        {formatearCuenta(s)}
+    <View accessible accessibilityLabel={`El sorteo empieza en ${cuenta}. ${ayuda}`}>
+      <Texto nivel="pieFuerte" tono="verde">
+        El sorteo empieza en
       </Texto>
-      <Texto nivel="pie" mono tono="secundario">
+      <CifraMonumental valor={cuenta} />
+      <Texto nivel="pieFuerte" tono="verde" style={{ fontSize: 15, lineHeight: 22 }}>
         {ayuda}
       </Texto>
-    </Tarjeta>
+    </View>
   );
 }
 
-function Evidencia({ loteria: l, confirmado }: { loteria: string; confirmado: string }) {
-  const filas = [
-    ["FUENTE 1", `Sitio oficial de la ${l}`, false],
-    ["FUENTE 2", "Acta del sorteo publicada por la lotería", false],
-    ["CONFIRMADO POR CLOVER", confirmado, true],
-  ] as const;
+function DatoBloque({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
-    <View style={{ gap: espacio[3] }}>
-      {filas.map(([r, v, esMono]) => (
-        <View key={r} style={{ gap: 2 }} accessible accessibilityLabel={`${r.toLowerCase()}: ${v}`}>
-          <Rotulo>{r}</Rotulo>
-          <Texto mono={esMono}>{v}</Texto>
-        </View>
-      ))}
+    <View accessible accessibilityLabel={`${rotulo}: ${valor}`}>
+      <Texto nivel="pieFuerte" tono="verde" style={{ fontSize: 13 }}>
+        {rotulo}
+      </Texto>
+      <Texto nivel="h3" accessibilityRole="text">
+        {valor}
+      </Texto>
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
-  progreso: { flexDirection: "row", alignItems: "center", gap: espacio[3] },
+  pieBloque: { flexDirection: "row", flexWrap: "wrap", gap: espacio[3], columnGap: 28, marginTop: espacio[4], paddingTop: 14, borderTopWidth: 1, borderTopColor: temas.pino.borde },
+  captura: { backgroundColor: claro.superficieHundida, alignItems: "center", paddingVertical: espacio[5], paddingHorizontal: espacio[4] },
 });

@@ -63,8 +63,8 @@ describe("DialogoExportar", () => {
     expect(screen.getByRole("heading", { name: "¿Exportar la bitácora?" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "CSV" }).getAttribute("aria-checked")).toBe("true");
     expect((screen.getByLabelText("Desde") as HTMLInputElement).value).toBe("01/12/2026");
-    expect((screen.getByRole("checkbox", { name: "Aplicar los filtros de la tabla" }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText("589 registros")).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: /^Aplicar los filtros de la tabla/ }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText("589 registros. Máximo 12 meses por exportación.")).toBeTruthy();
   });
 
   it("con un rango de más de 12 meses muestra el error bajo el rango y no descarga", async () => {
@@ -100,6 +100,18 @@ describe("DialogoExportar", () => {
     fireEvent.click(screen.getByRole("button", { name: /Exportar/ }));
     expect((await screen.findByRole("alert")).textContent).toBe("Tu rol no puede exportar la bitácora.");
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("ofrece Excel y manda xlsx; un PDF muy largo muestra el mensaje del servidor y no culpa al rango", async () => {
+    const mensaje = "Son 3.120 registros y en PDF caben 2.000. Expórtalo en Excel o acota las fechas.";
+    const fetch = vi.fn(async () => new Response(mensaje, { status: 400 }));
+    vi.stubGlobal("fetch", fetch);
+    dialogo({ formatos: ["csv", "xlsx", "pdf"] });
+    fireEvent.click(screen.getByRole("radio", { name: "Excel" }));
+    fireEvent.click(screen.getByRole("button", { name: /Exportar/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe(mensaje);
+    expect(screen.getByLabelText("Desde").getAttribute("aria-invalid")).not.toBe("true");
+    expect(String((fetch.mock.calls[0] as unknown[])[0])).toContain("formato=xlsx");
   });
 
   it("en A12 permite elegir el reporte y bloquea la ficha sin rifa elegida", () => {

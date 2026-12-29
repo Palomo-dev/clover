@@ -1,20 +1,21 @@
-/** C26 · Lo que comparten Chat, Miembros y Rifas del grupo: carga, encabezado con pestañas, menú e invitar. */
-import { type Conversacion, type Grupo, type Mensaje, type Rifa } from "@clover/datos-compradores";
+/** C26 · Lo que comparten el chat, los miembros y las rifas del grupo: carga, encabezado, menú, invitar y salir. */
+import { cantidad, ErrorDatos, type Conversacion, type Grupo as DatosDelGrupo, type Mensaje, type Rifa } from "@clover/datos-compradores";
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Share, View } from "react-native";
-import { useCarga } from "@/datos/repositorio";
+import { Pressable, Share, View } from "react-native";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Boton, BotonIcono, Casilla, Dialogo, Esqueleto, Estado, Hoja, Icono, Pantalla, Texto, useTema } from "@/locales";
-import { espacio, fuente, margen } from "@/tema";
+import { Boton, BotonIcono, Cabecera, Dialogo, Enlace, Esqueleto, Estado, Hoja, Pantalla, Texto, useTema } from "@/locales";
+import { espacio, margen } from "@/tema";
 import { copiarTexto } from "./chat";
-import { alternar, useEstadoF3 } from "./estadoLocal";
-import { AvatarF3, MenuHoja, PestanasSeccion } from "./piezas";
+import { marcarSalida, useAjustesConversacion, useEstadoF3 } from "./estadoLocal";
+import { AvatarChatGrupo, FilaInvitar, MenuHoja } from "./piezas";
+import { useCompradoresSeguidos } from "./seguidos";
 
 export type PestanaGrupo = "chat" | "miembros" | "rifas";
 
 export interface DatosGrupo {
-  grupo: Grupo;
+  grupo: DatosDelGrupo;
   conversacion: Conversacion | null;
   mensajes: Mensaje[];
   rifas: Record<string, Rifa>;
@@ -33,13 +34,10 @@ export function useGrupo(id: string) {
   }, [id]);
 }
 
-const RUTA: Record<PestanaGrupo, (id: string) => string> = {
-  chat: (id) => `/grupo/${id}`,
-  miembros: (id) => `/grupo/${id}/miembros`,
-  rifas: (id) => `/grupo/${id}/rifas`,
-};
+/** Cuántas personas hay: la bandeja sabe el total aunque el grupo traiga solo una parte. */
+export const totalMiembros = (d: DatosGrupo) => d.conversacion?.miembros ?? d.grupo.miembros.length;
 
-/** Encabezado del grupo + pestañas de sección + menú, invitar y salir. */
+
 export function MarcoGrupo({ id, pestana, datos, children, cargando, error, onReintentar, invitarAbierto, onInvitarAbierto }: {
   id: string;
   pestana: PestanaGrupo;
@@ -52,56 +50,48 @@ export function MarcoGrupo({ id, pestana, datos, children, cargando, error, onRe
   onInvitarAbierto?: (v: boolean) => void;
 }) {
   const app = useApp();
+  const repo = useRepositorio();
   const local = useEstadoF3();
+  const { estaSilenciada, ajustar } = useAjustesConversacion();
   const [menu, setMenu] = useState(false);
   const [invitarPropio, setInvitarPropio] = useState(false);
-  const [desdeSeguidos, setDesdeSeguidos] = useState(false);
-  const [elegidos, setElegidos] = useState<string[]>([]);
   const [salir, setSalir] = useState(false);
-  const invitar = invitarAbierto ?? invitarPropio;
   const setInvitar = onInvitarAbierto ?? setInvitarPropio;
 
   const nombre = datos?.grupo.nombre ?? datos?.conversacion?.nombre ?? "";
-  const miembros = datos?.conversacion?.miembros ?? datos?.grupo.miembros.length ?? 0;
-  const silenciado = local.silenciadas.includes(id);
-  const enlace = datos?.grupo.enlaceInvitacion ?? "";
-  const volver = () => (router.canGoBack() ? router.back() : router.replace("/mensajes"));
-  const cambiar = (p: PestanaGrupo) => p !== pestana && router.replace(RUTA[p](id));
+  const silenciado = estaSilenciada(datos?.conversacion ?? { id });
+  const salio = local.gruposSalidos.includes(id);
+  const volver = () => (router.canGoBack() ? router.back() : router.replace(pestana === "chat" ? "/mensajes" : `/grupo/${id}`));
+  const verGrupo = () => router.push(`/grupo/${id}/miembros`);
+  const subtitulo = datos ? `${cantidad(totalMiembros(datos), "miembro")}${silenciado ? " · Silenciado" : ""}` : undefined;
 
   return (
-    <Pantalla sinZonaInferior={pestana === "chat"}>
-      <View style={{ minHeight: 56, flexDirection: "row", alignItems: "center", gap: espacio[1], paddingHorizontal: espacio[1] }}>
-        <BotonIcono icono="atras" etiqueta="Volver" onPress={volver} />
-        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: espacio[2] }}>
-          <AvatarF3 icono="usuarios" tamano={32} />
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <Texto nivel="cuerpoFuerte" numberOfLines={1} accessibilityRole="header" style={{ flexShrink: 1 }}>
-                {nombre}
-              </Texto>
-              {silenciado ? <IconoSilencio /> : null}
-            </View>
-            {datos ? (
-              <Texto nivel="pie" tono="2">
-                <Texto nivel="datoPie" tono="2" style={{ fontFamily: fuente.mono }}>
-                  {String(miembros)}
+    <Pantalla sinZonaInferior>
+      <Cabecera
+        titulo={pestana === "rifas" ? "Rifas compartidas" : undefined}
+        onAtras={volver}
+        inicio={
+          pestana === "chat" && nombre ? (
+            // `flex: 99`: la cabecera reserva un hueco detrás de lo que va aquí, y el nombre necesita ese ancho.
+            <Pressable
+              onPress={verGrupo}
+              accessibilityRole="button"
+              accessibilityLabel={[nombre, subtitulo, "Ver miembros y rifas"].filter(Boolean).join(". ")}
+              style={({ pressed }) => ({ flex: 99, minHeight: 48, flexDirection: "row", alignItems: "center", gap: espacio[2], opacity: pressed ? 0.6 : 1 })}
+            >
+              <AvatarChatGrupo foto={datos?.grupo.foto ?? datos?.conversacion?.foto} tamano={40} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Texto nivel="h3" numberOfLines={1}>
+                  {nombre}
                 </Texto>
-                {miembros === 1 ? " miembro" : " miembros"}
-              </Texto>
-            ) : null}
-          </View>
-        </View>
-        <BotonIcono icono="mas-opciones" etiqueta="Más opciones" onPress={() => setMenu(true)} deshabilitado={!datos} />
-      </View>
-      <PestanasSeccion
-        etiqueta="Secciones del grupo"
-        valor={pestana}
-        onCambio={cambiar}
-        opciones={[
-          { valor: "chat", texto: "Chat" },
-          { valor: "miembros", texto: "Miembros" },
-          { valor: "rifas", texto: "Rifas" },
-        ]}
+                <Texto nivel="rotulo" tono="2">
+                  {subtitulo ?? ""}
+                </Texto>
+              </View>
+            </Pressable>
+          ) : undefined
+        }
+        acciones={<BotonIcono variante="relleno" icono="mas-opciones" etiqueta="Más opciones" onPress={() => setMenu(true)} deshabilitado={!datos} />}
       />
       {cargando ? (
         <View style={{ padding: margen, gap: espacio[4] }} accessibilityRole="progressbar" accessibilityLabel="Cargando el grupo">
@@ -110,8 +100,10 @@ export function MarcoGrupo({ id, pestana, datos, children, cargando, error, onRe
           <Esqueleto alto={48} ancho="60%" />
           <Esqueleto alto={48} ancho="60%" style={{ alignSelf: "flex-end" }} />
         </View>
+      ) : error && salio ? (
+        <Estado icono="usuarios" titulo="Ya no eres parte de este grupo." />
       ) : error ? (
-        <Estado icono="error-circulo" titulo="No pudimos cargar el grupo." accion={onReintentar ? { texto: "Reintentar", onPress: onReintentar } : undefined} />
+        <Estado error icono="alerta" titulo="No pudimos cargar el grupo" accion={onReintentar ? { texto: "Reintentar", onPress: onReintentar } : undefined} />
       ) : (
         children
       )}
@@ -119,68 +111,40 @@ export function MarcoGrupo({ id, pestana, datos, children, cargando, error, onRe
       <MenuHoja
         visible={menu}
         onCerrar={() => setMenu(false)}
+        titulo={nombre}
         opciones={[
-          { texto: "Invitar", icono: "usuarios", onPress: () => setInvitar(true) },
+          ...(salio ? [] : [{ texto: "Invitar", detalle: "A quienes sigues o con un enlace", icono: "seguir" as const, onPress: () => setInvitar(true) }]),
+          ...(pestana === "chat" ? [{ texto: "Ver miembros y rifas", icono: "usuarios" as const, onPress: verGrupo }] : []),
           {
-            texto: silenciado ? "Quitar silencio" : "Silenciar",
+            texto: "Silenciar",
+            activo: silenciado,
+            detalle: "No te avisamos de mensajes nuevos",
             icono: "silencio",
             onPress: () => {
-              alternar("silenciadas", id, !silenciado);
-              if (!silenciado) app.avisar("Silenciaste el grupo.");
+              void ajustar(datos?.conversacion ?? { id }, { silenciada: !silenciado }).then((ok) => ok && !silenciado && app.avisar("Silenciaste el grupo."));
             },
           },
-          { texto: "Reportar el grupo", icono: "reportar", onPress: () => router.push({ pathname: "/reportar", params: { tipo: "grupo", id } }) },
-          { texto: "Salir del grupo", icono: "salir", onPress: () => setSalir(true) },
+          { texto: "Reportar grupo", icono: "reportar", onPress: () => router.push({ pathname: "/reportar", params: { tipo: "grupo", id } }) },
+          ...(salio ? [] : [{ texto: "Salir del grupo", icono: "salir" as const, onPress: () => setSalir(true) }]),
         ]}
       />
-      <MenuHoja
-        visible={invitar}
-        onCerrar={() => setInvitar(false)}
-        titulo="Invitar"
-        opciones={[
-          { texto: "Desde a quién sigues", icono: "usuarios", onPress: () => setDesdeSeguidos(true) },
-          { texto: "Copiar enlace", icono: "copiar", onPress: () => void copiarTexto(enlace).then((ok) => app.avisar(ok ? "Copiamos el enlace." : "No pudimos copiar el enlace.")) },
-          { texto: "Compartir enlace", icono: "compartir", onPress: () => void Share.share({ message: `Únete a ${nombre} en Clover: ${enlace}` }).catch(() => undefined) },
-        ]}
-      />
-      <Hoja visible={desdeSeguidos} onCerrar={() => setDesdeSeguidos(false)} titulo="Desde a quién sigues">
-        <View>
-          {local.compradoresSeguidos
-            .filter((c) => !datos?.grupo.miembros.some((m) => m.id === c))
-            .map((c) => (
-              <Casilla key={c} marcada={elegidos.includes(c)} onCambio={(v) => setElegidos((l) => (v ? [...l, c] : l.filter((x) => x !== c)))}>
-                {c.replace(/-/g, ".")}
-              </Casilla>
-            ))}
-          {local.compradoresSeguidos.every((c) => datos?.grupo.miembros.some((m) => m.id === c)) ? (
-            <Texto tono="2">Todas las personas que sigues ya están en el grupo.</Texto>
-          ) : null}
-        </View>
-        <Texto nivel="pie" tono="2">
-          Les llega una invitación. Entran al grupo solo si la aceptan.
-        </Texto>
-        <Boton
-          bloque
-          deshabilitado={elegidos.length === 0}
-          onPress={() => {
-            setDesdeSeguidos(false);
-            setElegidos([]);
-            app.avisar("Enviamos las invitaciones.");
-          }}
-        >
-          Invitar
-        </Boton>
-      </Hoja>
+      {datos ? <HojaInvitar visible={invitarAbierto ?? invitarPropio} onCerrar={() => setInvitar(false)} grupo={datos.grupo} /> : null}
       <Dialogo
         visible={salir}
         titulo={`¿Salir de ${nombre}?`}
-        texto="Dejarás de ver sus mensajes. Puedes volver si alguien te invita."
+        texto="Dejas de ver los mensajes. Para volver, alguien tiene que invitarte."
         confirmar={{
-          texto: "Salir",
+          texto: "Salir del grupo",
+          peligro: true,
           onPress: () => {
             setSalir(false);
-            alternar("gruposSalidos", id, true);
-            if (pestana !== "chat") router.replace(RUTA.chat(id));
+            void repo.salirDeGrupo(id).then(
+              () => {
+                marcarSalida(id);
+                if (pestana !== "chat") router.replace(`/grupo/${id}`);
+              },
+              (e: unknown) => app.avisar(e instanceof ErrorDatos && e.message ? e.message : "No pudimos sacarte del grupo. Intenta de nuevo.", "falla"),
+            );
           },
         }}
         cancelar={{ texto: "Cancelar", onPress: () => setSalir(false) }}
@@ -189,7 +153,88 @@ export function MarcoGrupo({ id, pestana, datos, children, cargando, error, onRe
   );
 }
 
-function IconoSilencio() {
+/** Invitar: el enlace para copiar o compartir y las personas que sigues. */
+function HojaInvitar({ visible, onCerrar, grupo }: { visible: boolean; onCerrar: () => void; grupo: DatosDelGrupo }) {
+  const app = useApp();
   const tema = useTema();
-  return <Icono nombre="silencio" tamano={16} color={tema.texto2} etiqueta="Grupo silenciado" />;
+  const repo = useRepositorio();
+  const seguidos = useCompradoresSeguidos();
+  const [elegidos, setElegidos] = useState<string[]>([]);
+  const enlace = grupo.enlaceInvitacion;
+  const gente = (seguidos.datos ?? []).filter((c) => !grupo.miembros.some((m) => m.id === c.id));
+  const porInvitar = gente.filter((c) => c.aceptaMensajes);
+  const compartir = () => void Share.share({ message: `Únete a ${grupo.nombre} en Clover: ${enlace}` }).catch(() => undefined);
+  return (
+    <Hoja visible={visible} onCerrar={onCerrar} titulo="Invitar">
+      {enlace ? (
+        <View style={{ gap: espacio[2] }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[2], minHeight: 60, paddingLeft: espacio[4], paddingRight: espacio[2], borderRadius: 30, backgroundColor: tema.superficieHundida }}>
+            <View style={{ flex: 1 }}>
+              <Texto nivel="pieFuerte" numberOfLines={1} accessibilityLabel={`Enlace del grupo: ${enlace}`}>
+                {enlace}
+              </Texto>
+            </View>
+            <View>
+              <Boton compacto icono="copiar" etiqueta="Copiar el enlace" onPress={() => void copiarTexto(enlace).then((ok) => (ok ? app.avisar("Copiamos el enlace.") : compartir()))}>
+                Copiar
+              </Boton>
+            </View>
+          </View>
+          <View style={{ alignItems: "flex-start" }}>
+            <Enlace enFila onPress={compartir}>
+              Compartir enlace
+            </Enlace>
+          </View>
+          <Texto nivel="pie" tono="2">
+            Quien lo tenga puede pedir entrar.
+          </Texto>
+        </View>
+      ) : null}
+      <View style={{ gap: espacio[2] }}>
+        <Texto nivel="h3" accessibilityRole="header">
+          Personas que sigues
+        </Texto>
+        {gente.length === 0 ? (
+          <Texto tono="2">
+            {(seguidos.datos ?? []).length > 0 ? "Quienes sigues ya están en el grupo." : enlace ? "Todavía no sigues a ningún comprador. Invita con el enlace." : "Todavía no sigues a ningún comprador."}
+          </Texto>
+        ) : (
+          <View>
+            {gente.map((c, i) => (
+              <FilaInvitar
+                key={c.id}
+                alias={c.alias}
+                foto={c.foto}
+                recibe={c.aceptaMensajes}
+                elegida={elegidos.includes(c.id)}
+                onCambio={(v) => setElegidos((l) => (v ? [...l, c.id] : l.filter((x) => x !== c.id)))}
+                linea={i < gente.length - 1}
+              />
+            ))}
+          </View>
+        )}
+        {porInvitar.length > 0 ? (
+          <Texto nivel="pie" tono="2">
+            Entran al grupo solo si aceptan.
+          </Texto>
+        ) : null}
+      </View>
+      {porInvitar.length > 0 ? (
+        <Boton
+          bloque
+          deshabilitado={elegidos.length === 0}
+          onPress={() => {
+            onCerrar();
+            setElegidos([]);
+            void repo.invitarAGrupo(grupo.id, elegidos).then(
+              () => app.avisar("Enviamos las invitaciones."),
+              (e: unknown) => app.avisar(e instanceof ErrorDatos && e.message ? e.message : "No pudimos invitar. Intenta de nuevo.", "falla"),
+            );
+          }}
+        >
+          {elegidos.length > 0 ? `Invitar a ${elegidos.length}` : "Invitar"}
+        </Boton>
+      ) : null}
+    </Hoja>
+  );
 }

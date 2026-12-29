@@ -29,7 +29,9 @@ export type IdReporte = `RP-${string}`;
 /** Pantallas del panel. A1 es el ingreso y no está en el menú. */
 export type Pantalla =
   | "A1" | "A2" | "A3" | "A4" | "A5" | "A6" | "A7" | "A8"
-  | "A9" | "A10" | "A11" | "A12" | "A13" | "A14" | "A15" | "A16";
+  | "A9" | "A10" | "A11" | "A12" | "A13" | "A14" | "A15" | "A16"
+  /** Lo nuevo de 2026: revisión automática, respaldos, regalos y juego responsable. */
+  | "RV" | "RC" | "RG" | "JR";
 
 /** Pantallas que son una cola con pendientes (llevan número en el menú). */
 export type PantallaCola = "A3" | "A4" | "A5" | "A6" | "A7" | "A8" | "A9" | "A13" | "A14" | "A15" | "A16";
@@ -78,7 +80,16 @@ export type Permiso =
   | "videos.ver" | "videos.decidir"
   | "reportes.ver" | "reportes.sancionar"
   | "sanciones.ver" | "sanciones.decidir" | "sanciones.expulsar"
-  | "asistente.ver" | "asistente.corregir";
+  | "asistente.ver" | "asistente.corregir"
+  /** Lo nuevo del servidor: quién lo tiene lo dice la API (con los datos de ejemplo nadie, y esas secciones no salen). */
+  | "revision.ver" | "revision.apagar" | "revision.encender" | "revision.muestrear"
+  | "respaldos.ver" | "respaldos.gestionar" | "respaldos.aprobar" | "respaldos.pagar"
+  | "regalos.ver" | "regalos.gestionar"
+  | "juego.ver" | "juego.gestionar"
+  | "descubrir.ver" | "descubrir.proponer" | "descubrir.aprobar"
+  | "piloto.ver" | "piloto.invitar"
+  | "cuentas.confirmar" | "fotos.decidir"
+  | "avisos.rebotes" | "ensayo.herramientas" | "ensayo.reloj";
 
 export type Entorno = "produccion" | "ensayo";
 
@@ -232,7 +243,7 @@ export type Actor =
   | { tipo: "usuario"; id: IdUsuario }
   | { tipo: "asistente" }
   | { tipo: "sistema" }
-  /** Una regla automática del sistema («Regla: premio ≥ 40 %»). */
+  /** Una regla automática del sistema («Regla: premio ≥ 30 %»). */
   | { tipo: "regla"; nombre: string }
   /** Alguien de fuera: «Proveedor de identidad», «Pasarela», «Operador aliado», «La autoridad». */
   | { tipo: "externo"; nombre: string };
@@ -274,7 +285,8 @@ export type AccionDobleAprobacion =
   | "habilitar_tamano"
   | "levantar_expulsion"
   | "reanudar_ventas"
-  | "expulsar_usuario";
+  | "expulsar_usuario"
+  | "advertir_usuario";
 
 /** Umbral de los desembolsos que piden doble aprobación (COMUN §8.3). */
 export const UMBRAL_DESEMBOLSO_DOBLE: Pesos = 20_000_000;
@@ -315,7 +327,7 @@ export type CodigoError =
 
 export type Resultado<T = undefined> =
   | { ok: true; valor: T; /** Texto del aviso de éxito: «Perfil aprobado. Queda en la bitácora.» */ mensaje: string }
-  | { ok: false; error: CodigoError; mensaje: string };
+  | { ok: false; error: CodigoError; mensaje: string; /** El campo que el servidor señaló: el mensaje va junto a él. */ campo?: string };
 
 /** Pendientes por cola, para el menú lateral y el tablero. */
 export type Pendientes = Record<PantallaCola, number>;

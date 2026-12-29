@@ -27,6 +27,7 @@ from app.modulos.acceso import permisos
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import motivos
+from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifas.modelos import Rifa
 from app.modulos.soporte_control import comun, declaraciones
 from app.modulos.soporte_control.modelos import (
@@ -391,11 +392,12 @@ def decidir(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
         # Acciones que acompañan la decisión en un chat (A9 6.b): avisar al usuario y proponer una advertencia.
         aviso = (datos.get("mensaje_al_usuario") or "").strip()
         if aviso:
-            destino = comun.usuario_por_codigo(db, datos.get("mensaje_para") or (alerta.usuarios or [""])[-1])
+            destino = comun.usuario_por_codigo(db, datos.get("mensaje_para") or _a_quien_avisar(db, alerta))
             comun.avisar(db, destino, "Un mensaje del equipo de Clover", aviso[:1000])
             resultado["mensaje_enviado_a"] = destino.codigo
         if datos.get("proponer_advertencia"):
             resultado["advertencia_propuesta"] = True
+            resultado["advertencia"] = _proponer_advertencia(db, actor, alerta, datos.get("advertencia_para"))
         alerta.decision_datos = resultado
         _bitacora(
             db,
@@ -427,6 +429,63 @@ def decidir(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
         db.rollback()
         raise
     return alerta
+
+
+def autor_de(db: Session, alerta: SopAlerta, cuentas: list[Usuario]) -> Usuario | None:
+    """Quién escribió el mensaje de una alerta de chat (o la única cuenta de la alerta)."""
+    evidencia = alerta.evidencia or {}
+    if codigo := evidencia.get("emisor_codigo"):
+        return next((u for u in cuentas if u.codigo == codigo), None)
+    if len(cuentas) == 1:
+        return cuentas[0]
+    # Alertas de antes: solo guardaban el nombre de quien escribió.
+    nombre = evidencia.get("emisor")
+    iguales = []
+    for u in cuentas:
+        perfil = db.get(PerfilRifador, u.id)
+        propio = perfil.nombre_titular if perfil else u.alias or u.nombre_publico or u.codigo
+        iguales += [u] if nombre and propio == nombre else []
+    return iguales[0] if len(iguales) == 1 else None
+
+
+def _cuentas(db: Session, alerta: SopAlerta) -> list[Usuario]:
+    ids = [uuid.UUID(str(i)) for i in alerta.usuarios or []]
+    return list(db.scalars(select(Usuario).where(Usuario.id.in_(ids)).order_by(Usuario.id)))
+
+
+def _a_quien_avisar(db: Session, alerta: SopAlerta) -> str:
+    """En un chat, a quien recibió el mensaje; en lo demás, a la última cuenta de la alerta."""
+    cuentas = _cuentas(db, alerta)
+    autor = autor_de(db, alerta, cuentas) if alerta.clase == ClaseAlerta.CHAT else None
+    otras = [u for u in cuentas if autor is not None and u.id != autor.id] or cuentas
+    return otras[-1].codigo if otras else ""
+
+
+def _proponer_advertencia(db: Session, actor: Usuario, alerta: SopAlerta, para: str | None) -> str:
+    """Deja la advertencia por aprobar en Sanciones. La aprueba otra persona; hasta entonces no rige."""
+    cuentas = _cuentas(db, alerta)
+    if para:
+        pedida = comun.usuario_por_codigo(db, para)
+        destino = next((u for u in cuentas if u.id == pedida.id), None)
+    else:
+        destino = autor_de(db, alerta, cuentas)
+    if destino is None:
+        raise ErrorClover(
+            "CUENTA_REQUERIDA",
+            "Elige a qué cuenta de la alerta le propones la advertencia.",
+            422,
+            detalles={"campo": "advertencia_para", "opciones": sorted(u.codigo for u in cuentas)},
+        )
+    enlace = (alerta.evidencia or {}).get("tipo") == "enlace_pago"
+    if alerta.clase == ClaseAlerta.CHAT:
+        motivo = "estafa" if enlace else "datos_contacto"
+        que = "un enlace de pago" if enlace else "un número de teléfono"
+        detalle = f"Intentaste enviar {que} en un chat. Los pagos y el contacto van dentro de Clover."
+    else:
+        motivo, detalle = "otro", "Vimos un uso de tu cuenta que no cumple las reglas de Clover."
+    return proveedores.obtener("sanciones").proponer_advertencia(
+        db, actor, destino.id, motivo, detalle, f"Propuesta al decidir la alerta {alerta.codigo}: {alerta.titulo}"
+    )
 
 
 def _cerrar(

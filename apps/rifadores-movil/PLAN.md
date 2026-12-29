@@ -123,3 +123,48 @@ Verificación de identidad (R3–R4), pasarela (R12), póliza (R11), chat con ec
 ## Reglas que se cumplen en todas
 
 «boleto»; porcentajes con marca ley/supuesto; teléfonos y enlaces de pago ocultos con aviso; banda «Entorno de ensayo · Ninguna compra es real» cuando `EXPO_PUBLIC_ENTORNO=ensayo`; español de Colombia, tuteando; `accessibilityRole`/`accessibilityLabel` en todo lo tocable, objetivos de 48 px; números en Geist Mono sin abreviar; verde ≤ 10 %.
+
+## Segunda tanda · persona A · crear, vender y cobrar (26/12/2026)
+
+Manda el tablero móvil aprobado (`rifa26`). «Servidor» quiere decir recorrido y visto en Expo para web contra la API real; «ejemplo», solo con los datos de ejemplo y sus pruebas.
+
+| Tableros | Dónde está | Estado | En qué difiere del tablero |
+| --- | --- | --- | --- |
+| Bienvenida, Registro*, Codigo*, Ingresar | `app/alta/{bienvenida,registro,codigo}.tsx` | Servidor (persona natural) | Al ingresar no se dice si un correo ya tiene cuenta hasta escribir el código |
+| Cedula*, Selfie*, Biometria*, Verificacion*, Estado* | `app/alta/verificacion/`, `app/alta/estado.tsx` | Servidor, con cámara simulada | — |
+| Videollamada, SesionOtra | `app/alta/verificacion/videollamada.tsx`, `src/navegacion/AvisoSesion.tsx` | Ejemplo | «Tu sesión venció» usa la misma hoja y sí se vio con el servidor |
+| Cuenta* | `app/cuenta/datos-bancarios.tsx` | Servidor | El titular se confirma con el documento registrado; la lista de bancos es de la app |
+| Premio*, Numeros*, Minimo*, Territorio*, Sorteo* (elegir), Evidencias*, Resumen* | `app/crear-rifa/`, `src/flujos/f5/` | Servidor | «Clover registra el número desde dos fuentes» en vez de «Tú registras…» |
+| MinimoCambiar, MinimoQuitar | `app/rifa/[id]/panel.tsx` | Ejemplo | El servidor no tiene ruta: con la API la fila solo se lee |
+| Combo* | `src/flujos/combo/`, `src/flujos/f6/entregaCombo.ts` | Servidor (celular y moto) | Vivienda y carro, solo en ejemplo |
+| Respaldo*, Revision*, GPublicar | `app/rifa/[id]/{respaldo,revision}.tsx` | Servidor (firma, publicar, activo y cerrado) | Póliza propia, tope y caso en uso: ejemplo |
+| G* (cinco garantías) | las mismas pantallas | Servidor: panel, revisión, respaldo y comprobantes | Crear una autorizada y su pago previo: ejemplo |
+| Panel*, Numero*, Sello* | `app/rifa/[id]/{panel,sello}.tsx` | Servidor | Compras, departamentos y premio favorito no salen: el servidor no los trae |
+| Sorteo* (resultado), Dia* | `app/rifa/[id]/sorteo.tsx`, `src/flujos/f6/DiaSorteo.tsx` | Servidor: lotería con ganador; azar en vivo, sin vender y solicitud | «Primera fuente» y «Segunda fuente», sin nombre |
+| Entrega*, Acta* | `app/rifa/[id]/entrega.tsx`, `src/flujos/f6/{EntregaServidor,ActaPasos,firmaPng}` | Servidor | Con el servidor la factura o la tarjeta de propiedad va en PDF, y se pide el código de quien ganó |
+| Liq*, Liquidacion | `app/rifa/[id]/liquidacion.tsx`, `src/flujos/f6/pago.ts` | Servidor | LiqAuto: ejemplo |
+| IdentidadAuto | `app/alta/estado.tsx` | Ejemplo | — |
+
+Cada estado se abre desde Perfil → «Recorrido de pantallas».
+
+## Segunda tanda · persona B · cuenta y comunidad (26/12/2026)
+
+Mismo criterio: «Servidor» es recorrido y visto en Expo para web contra la API real; «ejemplo», solo con los datos de ejemplo.
+
+| Tableros | Dónde está | Estado | En qué difiere del tablero |
+| --- | --- | --- | --- |
+| Regalos*, Regalo* | `app/rifa/[id]/regalos/`, `src/pantallas/regalos/` | Servidor: crear, programar, adelantar, elegir, datos, prueba y canal. Ejemplo: atrasado, prueba que no coincide y cancelar | Dinero sale como «Pronto»: el servidor lo tiene apagado |
+| Notificaciones*, PermisoNotif* (y la lista de avisos) | `app/cuenta/{avisos,notificaciones}.tsx`, `src/pantallas/avisos/` | Servidor. El permiso real, solo en un celular | La lista de avisos no tenía tablero móvil: sigue el de la web |
+| IdiomaPais, IdiomaCambiado, Pais*, MainEN/PT, PanelEN/PT | `app/cuenta/idioma.tsx`, `src/idiomas/` | Servidor, en inglés y portugués | Traducidos: menú, Inicio, panel de la rifa, avisos, idioma y textos legales. Lo demás sigue en español y la pantalla lo dice. «Avísame» de otros países no sale: no hay ruta |
+| Textos legales | `app/cuenta/legal.tsx`, `src/pantallas/cuenta/legales.tsx` | Servidor | Dice que son borradores |
+| Perfil, PerfilPublico, PerfilAsi, PerfilFoto | `app/(pestanas)/perfil.tsx`, `app/cuenta/perfil-publico.tsx` | Servidor: foto, descripción y vista previa | Sin «a tiempo» ni reclamos resueltos: el servidor no los trae |
+| Historial*, Doc* | `app/cuenta/historial.tsx`, `src/pantallas/historial/` | Servidor | DocSubir y DocEnviado, solo ejemplo: el servidor no recibe la renovación, así que con la API lleva a Soporte. Tampoco deja bajar póliza ni resolución |
+| HistorialSoporte, Soporte* | `src/pantallas/historial/soporte.tsx` | Servidor: caso con captura, respuesta del equipo y cierre | — |
+| Subir*, MisVideos, Videos*, Video* | `app/videos/`, `src/flujos/f7/video.tsx`, `src/datos/video.ts` | Servidor: subir, revisar, publicar, corregir y retirar. Ejemplo: cámara, video corto | SubirAuto sin los tres pasos: el servidor no dice en qué etapa va. En el celular la portada es una imagen que se elige |
+| ComboVideo* | — | Sin construir | No hay ruta de quien rifa para marcar qué premios salen |
+| Mensajes*, Conversacion*, Chat*, CompradorPerfil | `app/(pestanas)/mensajes.tsx`, `app/mensajes/`, `src/pantallas/mensajes/` | Servidor: leer, escribir, ocultos, foto, rifa, silenciar, archivar, no leída, reportar y bloqueo de los dos lados | En el celular los mensajes nuevos llegan cada 10 s; en web, al instante |
+| Canal* | `app/mensajes/canal/[rifaId].tsx` | Servidor: publicar con foto y borrar. Ejemplo: canal con resultado | — |
+| Grupos*, Grupo* | `app/cuenta/grupos.tsx`, `src/pantallas/mensajes/grupo.tsx` | Servidor: crear, solicitudes, escribir, editar y cerrar. No se envió ninguna invitación | La lista de Mensajes muestra un ícono en vez de la foto del grupo |
+| Preguntas*, Pregunta* | `app/mensajes/preguntas.tsx` | Servidor: responder, ocultar, mostrar y reportar. Ejemplo: editar la respuesta | PreguntaSugerida, solo ejemplo: no hay ruta |
+| Asistente*, MinimoAsistente | `src/flujos/f7/AsistenteServidor.tsx`, `src/pantallas/asistente/` | Servidor: descripción, factura, evidencias, guion, subtítulos, mínimo, deshacer, sin red y guardadas | «Conversaciones guardadas» y «Nueva conversación» van en el menú, sin tablero. Los subtítulos se copian: no hay ruta para ponerlos |
+| RespuestasAuto, Auto* | `app/cuenta/respuestas-automaticas.tsx` | Servidor: ajustes, encender, apagar, registro y reporte | El registro no dice quién preguntó: el servidor no lo trae |

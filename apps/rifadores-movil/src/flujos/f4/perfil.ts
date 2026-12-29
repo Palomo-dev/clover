@@ -1,11 +1,11 @@
 /**
  * Quién se está dando de alta: lo que escribió en R2 en esta sesión o, si no pasó por R2,
- * el rifador del repositorio. El correo de contacto cae en el marcador del diseño.
+ * el rifador del repositorio. Lo que el servidor no entrega (la cédula completa) queda vacío: nunca se
+ * rellena con un ejemplo.
  */
 import type { Rifador, TipoPersona } from "@clover/datos-rifadores";
 import { useCarga } from "@/datos/repositorio";
 import { useAlta, type RegistroAlta } from "./estado";
-import { CORREO_EJEMPLO } from "./historia";
 
 export interface PerfilAlta {
   tipo: TipoPersona;
@@ -35,15 +35,21 @@ export function armarPerfil(rifador: Rifador | undefined, registro: RegistroAlta
     };
   }
   const juridica = (rifador?.tipoPersona ?? "juridica") === "juridica";
+  const cedula = rifador?.representante?.cedula ?? "";
   return {
     tipo: juridica ? "juridica" : "natural",
-    titular: rifador?.nombre ?? "Motos del Valle S.A.S.",
-    documento: (juridica ? rifador?.nit : rifador?.representante?.cedula) ?? "900.000.000-0",
-    persona: rifador?.representante?.nombre ?? rifador?.nombre ?? "Andrés Gómez",
-    cedula: rifador?.representante?.cedula ?? "0.000.000.000",
-    contacto: CORREO_EJEMPLO,
-    medio: "correo",
+    titular: rifador?.nombre ?? "",
+    documento: (juridica ? rifador?.nit : cedula) ?? "",
+    persona: rifador?.representante?.nombre ?? rifador?.nombre ?? "",
+    cedula,
+    contacto: rifador?.correo ?? rifador?.celular ?? "",
+    medio: rifador?.correo || !rifador?.celular ? "correo" : "celular",
   };
+}
+
+/** «NIT 900.000.000-0» o «C.C. 1.000.004.821». El servidor no entrega la cédula: sin ella no se deja el rótulo solo. */
+export function documentoTitular(p: PerfilAlta): string {
+  return p.documento ? `${p.tipo === "natural" ? "C.C." : "NIT"} ${p.documento}` : "Con tu mismo documento";
 }
 
 export function usePerfilAlta(): { perfil: PerfilAlta; listo: boolean } {

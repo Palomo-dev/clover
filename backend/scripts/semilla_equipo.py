@@ -25,6 +25,8 @@ EQUIPO: list[tuple[str, str, str, str, tuple[str, ...]]] = [
     ("smejia", "santiago.mejia@clover.example", "Santiago", "Mejía", (Rol.MODERACION,)),
     ("vortiz", "valentina.ortiz@clover.example", "Valentina", "Ortiz", (Rol.CUMPLIMIENTO,)),
     ("dcardenas", "daniel.cardenas@clover.example", "Daniel", "Cárdenas", (Rol.SUPERADMINISTRADOR,)),
+    # Segunda superadministración: sin ella nadie puede dar la segunda aprobación de lo que propone Daniel.
+    ("slara", "sofia.lara@clover.example", "Sofía", "Lara", (Rol.SUPERADMINISTRADOR,)),
     ("fiscal.01", "fiscal.01@autoridad.example", "Fiscal", "Uno", (Rol.FISCALIZACION, Rol.FISCALIZADOR)),
 ]
 ROLES_VIEJOS_DEL_PANEL = {Rol.ADMINISTRADOR}

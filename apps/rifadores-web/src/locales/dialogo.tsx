@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Diálogo centrado sobre la pantalla (las hojas inferiores de la app pasan a esto en escritorio).
- * Foco atrapado, Escape cierra y el foco vuelve a quien lo abrió.
+ * Panel lateral del asistente. Foco atrapado, Escape cierra y el foco vuelve a quien lo abrió.
+ * Para diálogos: `kit/dialogo.tsx`.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
 
@@ -44,22 +44,11 @@ export function useFocoAtrapado<T extends HTMLElement>(alCerrar?: () => void) {
   return ref;
 }
 
-export function Dialogo({ etiqueta, alCerrar, children, ancho, className }: { etiqueta: string; alCerrar?: () => void; children: ReactNode; ancho?: number; className?: string }) {
-  const ref = useFocoAtrapado<HTMLDivElement>(alCerrar);
-  return (
-    <div className="w-velo" onMouseDown={(e) => e.target === e.currentTarget && alCerrar?.()}>
-      <div ref={ref} className={`w-dialogo${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={etiqueta} style={ancho ? { width: ancho } : undefined}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 /** Panel lateral derecho (detalles y selecciones). */
 export function PanelDerecho({ etiqueta, alCerrar, children, className }: { etiqueta: string; alCerrar?: () => void; children: ReactNode; className?: string }) {
   const ref = useFocoAtrapado<HTMLElement>(alCerrar);
   return (
-    <aside ref={ref} className={`w-panel-der${className ? ` ${className}` : ''}`} role="dialog" aria-modal="false" aria-label={etiqueta}>
+    <aside ref={ref} className={`rw-panel-derecho${className ? ` ${className}` : ''}`} role="dialog" aria-modal="false" aria-label={etiqueta}>
       {children}
     </aside>
   );

@@ -34,7 +34,7 @@ export const RIFA_TRACER: Rifa = {
   tipoSorteo: 'aleatorio',
   fechaSorteo: '2027-02-05',
   horaSorteo: '20:00',
-  cierreVentas: '2027-02-04T20:00:00-05:00',
+  cierreVentas: '2027-02-04T23:00:00-05:00',
   autorizacion: 'Res. 0000 de 2026',
   poliza: { modo: 'aliada', numero: 'Póliza N.º 000000', valorAsegurado: 82_000_000, costo: 1_640_000, vigente: true },
   comprobanteDerechos: 'Comprobante N.º 000000',
@@ -52,8 +52,8 @@ export const RIFA_TRACER: Rifa = {
 };
 
 const PREPARACION_LISTA: DiaSorteo['preparacion'] = [
-  { paso: 'ventas_cerradas', titulo: 'Ventas cerradas', estado: 'hecho', fecha: '2027-02-04T20:00:00-05:00', detalle: '71.904 de 100.000' },
-  { paso: 'boleteria_reportada', titulo: 'Boletería reportada a la autoridad', estado: 'hecho', fecha: '2027-02-04T20:05:00-05:00' },
+  { paso: 'ventas_cerradas', titulo: 'Ventas cerradas', estado: 'hecho', fecha: '2027-02-04T23:00:00-05:00', detalle: '71.904 de 100.000' },
+  { paso: 'boleteria_reportada', titulo: 'Boletería reportada a la autoridad', estado: 'hecho', fecha: '2027-02-04T23:05:00-05:00' },
   { paso: 'lista_sellada', titulo: 'Lista de vendidos sellada', estado: 'hecho', detalle: 'huella c81d…44f0' },
   { paso: 'prueba_transmision', titulo: 'Prueba de transmisión', estado: 'hecho', fecha: '2027-02-05T14:00:00-05:00', detalle: 'canal alterno · sin fallas' },
   { paso: 'sorteo_en_vivo', titulo: 'Sorteo en vivo', estado: 'actual', detalle: 'Lo conduce el equipo de Clover a las 20:00.' },

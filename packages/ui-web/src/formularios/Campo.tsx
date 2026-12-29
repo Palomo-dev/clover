@@ -5,11 +5,11 @@ import { Icono } from "../base/Icono";
 import { CampoContexto, unirIds } from "./contextoCampo";
 
 export interface CampoProps extends Omit<HTMLAttributes<HTMLElement>, "children"> {
-  /** Texto de la etiqueta, en estilo «Pie y etiquetas». */
+  /** Texto de la etiqueta, arriba del control: 15 seminegrita (14 en escritorio). */
   etiqueta: string;
   /** Ayuda debajo del control (aria-describedby). */
   ayuda?: string;
-  /** Qué pasó y cómo arreglarlo. Pinta el campo en rojo funcional (solo formularios). */
+  /** Qué pasó y cómo arreglarlo. Pinta el campo en Alerta, con ícono. */
   error?: string;
   /** Suma «(opcional)» a la etiqueta. */
   opcional?: boolean;

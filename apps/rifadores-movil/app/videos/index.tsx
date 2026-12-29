@@ -1,144 +1,199 @@
 /**
- * R21 · Mis videos. Estados En revisión · Publicado · Rechazado (con motivo) · Retirado y lo que
- * trajo cada video. `?variante=` cargando · vacio · vacio-sin-rifa · error · filtro-vacio.
+ * R21 · Mis videos. Lo que vendieron en el mes, los filtros por estado y una tarjeta por video.
+ * `?variante=` cargando · vacio · vacio-sin-rifa · error · filtro-vacio · retirados-vacio · menu.
  * `?filtro=` en-revision | publicados | rechazados | retirados.
  */
+import { Bloque, CifraMonumental } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import type { EstadoVideo } from "@clover/datos-rifadores";
-import { useCarga } from "@/datos/repositorio";
-import { Boton, BotonIcono, Chip, ErrorCarga, Icono, Pantalla, Texto, Vacio } from "@/locales";
-import { claro, espacio } from "@/tema";
+import { useAlVolver } from "@/datos/alVolver";
+import { horaBogota } from "@/datos/reloj";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { Boton, BotonIcono, Chip, Enlace, ErrorCarga, FilaChips, Hoja, Lista, Pantalla, Separador, Texto, TituloGrande, Vacio } from "@/locales";
+import { espacio } from "@/tema";
+import { Esqueleto, FilaAccion } from "@/flujos/f7/comun";
 import { RESUMEN_MES, VIDEOS_F7, type VideoF7 } from "@/flujos/f7/guion";
-import { FilaMetricas, TarjetaVideo, TarjetaVideoEsqueleto } from "@/flujos/f7/video";
+import { aVideoF7, FilaMetricas, HojaReglas, TarjetaVideo, TarjetaVideoEsqueleto } from "@/flujos/f7/video";
 
-const TODOS: { id: string; texto: string; estado?: EstadoVideo; sustantivo: string } = { id: "todos", texto: "Todos", sustantivo: "" };
-const FILTROS: (typeof TODOS)[] = [
+interface Filtro {
+  id: string;
+  texto: string;
+  estado?: EstadoVideo;
+  /** Cuando el filtro no tiene videos. */
+  vacio?: { titulo: string; texto?: string };
+}
+const TODOS: Filtro = { id: "todos", texto: "Todos" };
+const FILTROS: Filtro[] = [
   TODOS,
-  { id: "en-revision", texto: "En revisión", estado: "En revisión", sustantivo: "en revisión" },
-  { id: "publicados", texto: "Publicados", estado: "Publicado", sustantivo: "publicados" },
-  { id: "rechazados", texto: "Rechazados", estado: "Rechazado", sustantivo: "rechazados" },
-  { id: "retirados", texto: "Retirados", estado: "Retirado", sustantivo: "retirados" },
+  { id: "en-revision", texto: "En revisión", estado: "En revisión", vacio: { titulo: "No tienes videos en revisión" } },
+  { id: "publicados", texto: "Publicados", estado: "Publicado", vacio: { titulo: "No tienes videos publicados" } },
+  { id: "rechazados", texto: "Rechazados", estado: "Rechazado", vacio: { titulo: "No tienes videos rechazados" } },
+  { id: "retirados", texto: "Retirados", estado: "Retirado", vacio: { titulo: "No has retirado videos", texto: "Los que retires quedan aquí con sus cifras." } },
 ];
 
 /** Ids del ejemplo del paquete: lo demás es lo que subió el rifador en esta sesión. */
 const IDS_EJEMPLO = ["VD-301", "VD-288", "VD-276", "VD-270", "VD-201"];
+const MES = (RESUMEN_MES.titulo.split(" ")[0] ?? "").toLowerCase();
+
+const subir = () => router.push("/videos/subir");
+const escribirASoporte = () => router.push({ pathname: "/cuenta/historial", params: { segmento: "soporte" } });
 
 export default function MisVideos() {
   const { variante = "", filtro: filtroParam } = useLocalSearchParams<{ variante?: string; filtro?: string }>();
-  const carga = useCarga(async (r) => ({ videos: await r.listarVideos(), rifas: await r.listarRifas() }));
-  const [filtro, setFiltro] = useState(filtroParam ?? (variante === "filtro-vacio" ? "rechazados" : "todos"));
+  const repo = useRepositorio();
+  const carga = useCarga(async (r) => {
+    const [videos, rifas, pasadas] = await Promise.all([r.listarVideos(), r.listarRifas(), r.listarHistorial().catch(() => [])]);
+    return { videos, rifas, pasadas, hora: r.origen === "api" ? horaBogota() : "09:41" };
+  });
+  useAlVolver(carga.recargar);
+  const [filtro, setFiltro] = useState(filtroParam ?? (variante === "filtro-vacio" ? "rechazados" : variante === "retirados-vacio" ? "retirados" : "todos"));
+  const [menu, setMenu] = useState(variante === "menu");
+  const [reglas, setReglas] = useState(false);
 
-  const subir = <BotonIcono icono="mas" etiqueta="Subir video" onPress={() => router.push("/videos/subir")} />;
-  const cabecera = { titulo: "Mis videos", acciones: subir };
+  const cabecera = { acciones: <BotonIcono icono="mas-opciones" etiqueta="Más opciones" variante="relleno" onPress={() => setMenu(true)} /> };
+  const titulo = <TituloGrande>Mis videos</TituloGrande>;
+  const dock = <Boton texto="Subir video" icono="mas" variante="compra" onPress={subir} bloque />;
+  const hojas = (
+    <>
+      <Hoja visible={menu} onCerrar={() => setMenu(false)} titulo="Mis videos">
+        <Lista suelta>
+          <FilaAccion icono="historial" texto="Actualizar" {...(carga.estado === "listo" ? { detalle: `Última vez, hoy a las ${carga.datos.hora}` } : {})} onPress={() => (setMenu(false), carga.recargar())} />
+          <FilaAccion icono="ojo" texto="A quién se los mostramos" onPress={() => (setMenu(false), router.push("/videos/como"))} />
+          <FilaAccion icono="info" texto="Reglas de los videos" onPress={() => (setMenu(false), setReglas(true))} />
+          <FilaAccion icono="mensajes" texto="Escribirle a Soporte" onPress={() => (setMenu(false), escribirASoporte())} />
+        </Lista>
+      </Hoja>
+      <HojaReglas visible={reglas} onCerrar={() => setReglas(false)} />
+    </>
+  );
 
   if (variante === "error" || carga.estado === "error") {
     return (
       <Pantalla cabecera={cabecera}>
-        <ErrorCarga mensaje="No pudimos cargar tus videos. Revisa tu conexión e inténtalo de nuevo." onReintentar={carga.reintentar} />
+        {titulo}
+        <ErrorCarga titulo="No pudimos cargar tus videos" mensaje="Los publicados siguen al aire." onReintentar={carga.reintentar} />
+        {hojas}
+      </Pantalla>
+    );
+  }
+  if (variante === "cargando" || carga.estado === "cargando") {
+    return (
+      <Pantalla cabecera={cabecera}>
+        {titulo}
+        <Esqueleto alto={232} />
+        <Esqueleto ancho="45%" alto={24} />
+        <View style={{ gap: espacio[3] }}>
+          <TarjetaVideoEsqueleto />
+          <TarjetaVideoEsqueleto />
+        </View>
+        {hojas}
       </Pantalla>
     );
   }
 
-  const cargando = variante === "cargando" || carga.estado === "cargando";
-  const nuevos: VideoF7[] =
-    carga.estado === "listo"
-      ? carga.datos.videos
-          .filter((v) => !IDS_EJEMPLO.includes(v.id))
-          .map((v) => ({
-            id: v.id,
-            titulo: v.titulo,
-            rifa: carga.datos.rifas.find((r) => r.id === v.rifaId)?.titulo ?? "",
-            estado: v.estado,
-            linea: `Enviado el 30/11/2026 · ${v.duracion}`,
-            duracion: v.duracion,
-            texto: v.titulo,
-          }))
-      : [];
-  let videos = variante === "filtro-vacio" ? VIDEOS_F7.filter((v) => v.estado !== "Rechazado") : [...nuevos, ...VIDEOS_F7];
-  if (variante === "vacio" || variante === "vacio-sin-rifa") videos = [];
-  const sinRifaEnVenta = variante === "vacio-sin-rifa" || (carga.estado === "listo" && !carga.datos.rifas.some((r) => r.estado === "En venta"));
+  const { rifas, pasadas } = carga.datos;
+  const api = repo.origen === "api";
+  const nuevos = carga.datos.videos.filter((v) => api || !IDS_EJEMPLO.includes(v.id)).map((v) => aVideoF7(v, [...rifas, ...pasadas]));
+  const quitar = variante === "filtro-vacio" ? "Rechazado" : variante === "retirados-vacio" ? "Retirado" : null;
+  const videos = variante === "vacio" || variante === "vacio-sin-rifa" ? [] : [...nuevos, ...(api ? [] : VIDEOS_F7)].filter((v) => v.estado !== quitar);
+  const suma = (de: (v: (typeof videos)[number]) => number | undefined) => videos.reduce((s, v) => s + (de(v) ?? 0), 0);
+  const sinRifaEnVenta = variante === "vacio-sin-rifa" || !rifas.some((r) => r.estado === "En venta");
 
-  if (!cargando && videos.length === 0) {
+  if (videos.length === 0) {
     return (
       <Pantalla cabecera={cabecera}>
-        <Vacio
-          icono="video"
-          titulo="Aún no tienes videos"
-          texto={sinRifaEnVenta ? "Para subir un video necesitas una rifa en venta." : "Los videos cortos ayudan a que los compradores conozcan el premio. Cada video va ligado a una rifa en venta."}
-          accion={
-            sinRifaEnVenta ? (
-              <Boton texto="Ir a Mis rifas" onPress={() => router.push("/mis-rifas")} />
-            ) : (
-              <Boton texto="Subir video" onPress={() => router.push("/videos/subir")} />
-            )
-          }
-        />
+        {titulo}
+        {sinRifaEnVenta ? (
+          <Vacio
+            icono="video"
+            titulo="Primero publica una rifa"
+            texto="Cada video va con una rifa en venta."
+            accion={<Boton texto="Crear una rifa" onPress={() => router.push("/crear")} bloque />}
+          />
+        ) : (
+          <Vacio
+            icono="video"
+            titulo="Muestra tu premio en un video"
+            texto="Los compradores ven los videos en Descubrir y entran directo a tu rifa."
+            accion={<Boton texto="Subir mi primer video" variante="compra" onPress={subir} bloque />}
+          />
+        )}
+        {hojas}
       </Pantalla>
     );
   }
 
   const activo = FILTROS.find((f) => f.id === filtro) ?? TODOS;
   const visibles = activo.estado ? videos.filter((v) => v.estado === activo.estado) : videos;
-  const cuenta = (f: (typeof FILTROS)[number]) => (f.estado ? videos.filter((v) => v.estado === f.estado).length : videos.length);
+  const cuenta = (f: Filtro) => (f.estado ? videos.filter((v) => v.estado === f.estado).length : videos.length);
+  // El filtro elegido va de primero: así se ve cuál es sin desplazar.
+  const chips = [activo, ...FILTROS.filter((f) => f.id !== activo.id)];
+  const rifaDe = (v: VideoF7) => rifas.find((r) => (v.rifaId ? r.id === v.rifaId : r.titulo === v.rifa));
 
   return (
-    <Pantalla cabecera={cabecera} onActualizar={carga.recargar} actualizando={carga.actualizando}>
-      <View style={{ gap: espacio[2] }}>
-        <Texto nivel="pie" tono="secundario">
-          Noviembre de <Texto nivel="pie" mono tono="secundario">2026</Texto> · videos publicados
-        </Texto>
-        {cargando ? null : (
+    <Pantalla cabecera={cabecera} onActualizar={carga.recargar} actualizando={carga.actualizando} accion={dock}>
+      {titulo}
+      {activo.estado ? null : (
+        <Bloque tono="pino">
+          <CifraMonumental valor={String(api ? suma((v) => v.boletos) : RESUMEN_MES.boletos)} etiqueta={api ? "Boletos vendidos por tus videos" : `Boletos vendidos en ${MES}`} detalle="Compras hechas hasta 24 horas después de ver un video" />
+          <Separador />
           <FilaMetricas
-            grande
+            arriba
             metricas={[
-              { etiqueta: "vistas", valor: RESUMEN_MES.vistas },
-              { etiqueta: "guardados", valor: RESUMEN_MES.guardados },
-              { etiqueta: "boletos vendidos", valor: RESUMEN_MES.boletos },
+              { etiqueta: "Vistas", valor: api ? suma((v) => v.vistas) : RESUMEN_MES.vistas },
+              { etiqueta: "Guardados", valor: api ? suma((v) => v.guardados) : RESUMEN_MES.guardados },
+              { etiqueta: "Publicados", valor: videos.filter((v) => v.estado === "Publicado").length },
             ]}
           />
-        )}
-      </View>
+        </Bloque>
+      )}
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: espacio[2] }} style={{ marginHorizontal: -16 }}>
-        <View style={{ width: 8 }} />
-        {FILTROS.map((f) => (
-          <Chip key={f.id} texto={f.texto} cuenta={cargando ? undefined : cuenta(f)} activo={f.id === activo.id} onPress={() => setFiltro(f.id)} />
+      <FilaChips corrida>
+        {chips.map((f) => (
+          <Chip key={f.id} texto={f.texto} cuenta={cuenta(f)} activo={f.id === activo.id} onPress={() => setFiltro(f.id)} />
         ))}
-        <View style={{ width: 8 }} />
-      </ScrollView>
+      </FilaChips>
 
-      {cargando ? (
-        <View style={{ gap: espacio[3] }}>
-          <TarjetaVideoEsqueleto />
-          <TarjetaVideoEsqueleto />
-          <TarjetaVideoEsqueleto />
+      {visibles.length === 0 ? (
+        <View style={{ flex: 1, justifyContent: "center", gap: espacio[2] }}>
+          <Texto nivel="h1" accessibilityLiveRegion="polite">
+            {activo.vacio?.titulo ?? ""}
+          </Texto>
+          {activo.vacio?.texto ? <Texto tono="secundario">{activo.vacio.texto}</Texto> : null}
+          <Boton texto="Ver todos" variante="secundario" onPress={() => setFiltro("todos")} bloque style={{ marginTop: espacio[4] }} />
         </View>
-      ) : visibles.length === 0 ? (
-        <Texto tono="secundario" accessibilityLiveRegion="polite">
-          No tienes videos {activo.sustantivo}.
-        </Texto>
       ) : (
         <View style={{ gap: espacio[3] }}>
           {visibles.map((v) => (
             <TarjetaVideo
               key={v.id}
               video={v}
+              cuadro={{ categoria: rifaDe(v)?.premio.categoria ?? v.rifa }}
               onPress={() => router.push({ pathname: "/videos/[id]", params: { id: v.id } })}
-              onCorregir={() => router.push({ pathname: "/videos/subir", params: { texto: v.texto } })}
-              onEscribir={() => router.push("/cuenta/historial")}
+              onCorregir={() => router.push({ pathname: "/videos/subir", params: { texto: v.texto, ...(rifaDe(v) ? { rifa: rifaDe(v)?.id } : {}) } })}
             />
           ))}
         </View>
       )}
 
-      <View style={{ flexDirection: "row", gap: espacio[2] }}>
-        <Icono nombre="info" tamano={16} color={claro.texto2} />
-        <Texto nivel="pie" tono="secundario" style={{ flex: 1 }}>
-          Boletos vendidos: compras hechas en las <Texto nivel="pie" mono tono="secundario">24</Texto> horas siguientes a ver el video, por la misma persona. Es una estimación.
+      {activo.id === "rechazados" && visibles.length > 0 ? (
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: 6 }}>
+          <Texto nivel="pie" tono="secundario">
+            ¿Crees que es un error?
+          </Texto>
+          <Enlace enFila etiqueta="¿Crees que es un error? Escríbenos" onPress={escribirASoporte}>
+            Escríbenos
+          </Enlace>
+        </View>
+      ) : null}
+      {visibles.length > 0 && activo.id !== "rechazados" ? (
+        <Texto nivel="pie" tono="secundario">
+          Los boletos vendidos por video son una estimación.
         </Texto>
-      </View>
+      ) : null}
+      {hojas}
     </Pantalla>
   );
 }

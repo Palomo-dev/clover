@@ -68,7 +68,7 @@ Rama `social_contenido`, una revisión: `social_contenido_0001` (cuelga de `0007
 las tablas y secuencias del módulo (probado: ver `ENTREGA.md`).
 
 Tablas: `soc_perfiles`, `soc_seguimientos`, `soc_bloqueos`, `soc_videos`, `soc_vistas`, `soc_guardados`,
-`soc_compartidos`, `soc_descartes`, `soc_territorios_rifa`, `soc_preguntas`. Secuencias: `soc_video_codigo_seq`
+`soc_compartidos`, `soc_descartes`, `soc_preguntas`. Secuencias: `soc_video_codigo_seq`
 (`VD-00001`) y `soc_pregunta_codigo_seq` (`PR-00001`). Llaves foráneas solo hacia `usuarios` y `rifas`.
 Ninguna tabla de catálogo propia.
 
@@ -91,9 +91,10 @@ para el rifador tenga 20 caracteres) y `aprobar_con_falla`. Nuevas:
 
 ## Parámetros nuevos (con fuente «ley» o «supuesto»)
 
-Todos «supuesto» (ajustables en A11): `soc_feed_peso_intereses` 40, `soc_feed_peso_seguido` 30,
-`soc_feed_peso_sorteo` 20, `soc_feed_peso_novedad` 10, `soc_feed_sorteo_dias_pleno` 7, `soc_feed_sorteo_dias_cero` 60,
-`soc_feed_novedad_horas_pleno` 24, `soc_feed_novedad_dias_cero` 14, `soc_video_duracion_minima` 15,
+Todos «supuesto» (ajustables en A11): `soc_feed_peso_gusto` 35, `soc_feed_peso_cierra_pronto` 20,
+`soc_feed_peso_interesa` 20, `soc_feed_peso_nueva` 15, `soc_feed_peso_variedad` 10, `soc_feed_cierre_dias_pleno` 3,
+`soc_feed_cierre_dias_cero` 30, `soc_feed_nueva_horas` 48, `soc_feed_interes_dias` 7, `soc_reconocer_minimo_pb` 8500,
+`soc_video_duracion_minima` 15,
 `soc_video_duracion_maxima` 60, `soc_video_revision_horas` 24, `soc_video_deshacer_segundos` 10,
 `soc_video_toma_minutos` 30, `soc_atribucion_horas` 24, `soc_preguntas_por_hora` 10, `soc_escasez_umbral_pb` 1000.
 
@@ -145,7 +146,7 @@ asistente lo necesita conviene volverlo una interfaz en `proveedores` (pedido 4)
 2. **Ficha C2 con el conteo real de preguntas:** `GET /rifas/{codigo}` devuelve `preguntas: 0`; usar
    `preguntas.contar_preguntas`. Igual para los contadores de R6/R22 con `pendientes_rifador`. Si no se quiere que
    el núcleo importe un módulo de extensión, una interfaz `preguntas` en `proveedores` con sustituto 0.
-3. **Territorio autorizado desde la autorización.** Hoy una rifa sin fila en `soc_territorios_rifa` es nacional
+3. **Territorio autorizado desde la autorización.** Hoy una rifa sin lugar elegido (`rifas.tipo_lugar = pais`) es nacional
    (supuesto). Si el operador o A5 registran una autorización local, deberían publicar un evento con el alcance
    (`rifa.autorizada` con `departamentos`) o llamar `PUT /admin/rifas/{codigo}/territorio`.
 4. **Interfaz `preguntas` para el asistente** (R28): `responder_automatico(db, pregunta_codigo, texto)` y

@@ -133,11 +133,11 @@ import { cierreDeVentas, sumarDiasHabiles } from "./dias-habiles";
 import { FESTIVOS_EJEMPLO } from "../datos/ejemplo/parametros";
 
 describe("días hábiles (A-01)", () => {
-  it("el cierre es el día hábil anterior al sorteo, a la hora del sorteo", () => {
+  it("el cierre es el día hábil anterior al sorteo, a las 23:00", () => {
     // Viernes 15/01/2027 23:00 → jueves 14/01/2027 23:00.
     expect(cierreDeVentas("2027-01-15T23:00:00-05:00", FESTIVOS_EJEMPLO)).toBe("2027-01-14T23:00:00-05:00");
     // Sábado 05/12/2026 → viernes 04/12/2026.
-    expect(cierreDeVentas("2026-12-05T22:40:00-05:00", FESTIVOS_EJEMPLO)).toBe("2026-12-04T22:40:00-05:00");
+    expect(cierreDeVentas("2026-12-05T22:40:00-05:00", FESTIVOS_EJEMPLO)).toBe("2026-12-04T23:00:00-05:00");
     // Martes 12/01/2027, después del lunes festivo 11/01 → viernes 08/01/2027.
     expect(cierreDeVentas("2027-01-12T23:00:00-05:00", FESTIVOS_EJEMPLO)).toBe("2027-01-08T23:00:00-05:00");
   });

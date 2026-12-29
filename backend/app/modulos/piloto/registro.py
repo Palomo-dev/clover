@@ -1,8 +1,9 @@
 """Declaración del módulo «piloto» (piloto cerrado con correos reales y sin dinero real).
 
 Alcance: lista de invitados, autorización de datos, política de envío de correos (invitados, consentimiento,
-tope diario, registro sin códigos), avisos por correo (boleto emitido, resultado, ganador) y comprobación de
-arranque para internet. Reglas: docs/backend-modulos.md. Pedidos: infra/PEDIDOS.md (y INTEGRAR.md).
+tope diario, registro sin códigos) y comprobación de arranque para internet. Los avisos a las personas son del
+módulo `avisos`, que le pregunta a esta política quién puede recibir y cuánto cupo queda.
+Reglas: docs/backend-modulos.md. Pedidos: infra/PEDIDOS.md (y INTEGRAR.md).
 """
 
 from app.core.modulos import Modulo
@@ -10,14 +11,11 @@ from app.modulos.piloto import rutas
 
 
 def _al_iniciar() -> None:
-    from app.core import eventos
     from app.modulos.acceso import notificador_correo
     from app.modulos.piloto import configuracion, servicio
 
     configuracion.verificar_arranque()  # en internet, no arranca con secretos de ejemplo ni CORS abierto
     notificador_correo.registrar_politica(servicio.PoliticaPiloto())
-    eventos.suscribir("pago.estado_cambiado", servicio.al_cambiar_pago)
-    eventos.suscribir("sorteo.confirmado", servicio.al_confirmar_sorteo)
 
 
 def _enviar_correos(db):  # type: ignore[no-untyped-def]
@@ -44,7 +42,7 @@ MODULO = Modulo(
             "valor": 90,
             "unidad": "correos",
             "fuente": "supuesto",
-            "referencia": "Plan gratis de Resend: 100 correos al día y 3.000 al mes (verificar el plan contratado)",
+            "referencia": "Amazon SES en modo de prueba: 200 correos al día; se sube con el cupo que Amazon apruebe",
             "descripcion": "Máximo de correos que el piloto envía en un día de Bogotá; al llegar, no salen códigos.",
         },
         {

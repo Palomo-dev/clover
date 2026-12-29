@@ -1,241 +1,280 @@
 'use client';
 
 /**
- * R10 · Evidencias. Mesas: R10-1440, R10-1440-error-tamano, R10-1440-correccion.
- * Cada archivo (arrastrar y soltar o `<input type="file">`) se revisa con `validarArchivo` (los
- * mensajes de la API) y se sube con `subirArchivo('evidencia')`; la evidencia del borrador guarda la
- * referencia `ARC-…`. Con la fuente de ejemplo la subida es simulada y así se dice en pantalla.
+ * R10 · Pruebas del premio: factura, serial y prueba de propiedad. Cada PDF (elegido o arrastrado) se revisa con
+ * `validarArchivo` (los mensajes de la API) y se sube con `subirArchivo('evidencia')`; el borrador guarda la referencia.
+ * El serial pasa al borrador completo: la API no recibe la evidencia sin él. La lectura de la factura es opcional y
+ * todavía son marcadores (`LECTURA_FACTURA`); nada se usa sin confirmarlo.
+ * La foto del serial también sirve en JPG o PNG (`evidencia_foto`). Estados: `agregar`, `vacio`, `leyendo`, `no-pudo`, `ilegible`, `otro-nombre`, `valor-distinto`, `error-formato`, `error-tamano`,
+ * y `correccion` (con `rifa=`), que abre `correccion.tsx`.
  */
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { formatearFecha, formatearPesos, textoArchivosPermitidos, type Evidencia, type Rifa } from '@clover/datos-rifadores';
-import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Cargando, ErrorCarga } from '@/locales/estados';
-import { Icono } from '@/locales/icono';
-import { MarcoEscritorio } from '@/locales/marcos';
-import { PanelAsistente } from '@/locales/panel-asistente';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { agruparMiles, formatearFecha, formatearPesos, textoArchivosPermitidos, type Evidencia } from '@clover/datos-rifadores';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import { Boton, Icono, Logo } from '@clover/ui-web';
+import { useRepositorio } from '@/datos/proveedor';
+import { Dialogo, horaAhora } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
-import { AsistentePasos, Aviso, useAvisoBreve } from './asistente-pasos';
-import { AvisoSimulado, formatearMB, M, megas, mensajeSubida, monoNumeros, revisarArchivo } from './comun';
+import { AsistentePasos } from './asistente-pasos';
+import { leerPesos, megas, mensajeSubida, revisarArchivo, sinCortar } from './comun';
 import { useAsistente } from './contexto';
-import { archivoListo, EVIDENCIAS_BASE, nuevaClave, type ArchivoLocal } from './ejemplo';
-import { SimuladorConCalculo } from './simulador';
+import { PapelesDelCombo } from './combo-papeles';
+import { ModoCorreccion } from './correccion';
+import { CargaPdf, TarjetaDocumento, type ArchivoConError } from './documento';
+import { archivoListo, EVIDENCIAS_BASE, LECTURA_FACTURA, nuevaClave, type EstadoLectura } from './ejemplo';
+import { CampoForm, describe, Enlace, useFija, VistaPrevia } from './piezas';
 
 type IdEv = Evidencia['id'];
+type Errores = Partial<Record<IdEv | 'numero' | 'motor', string>>;
 
-/** Lo que se acepta antes de subir, el mismo límite de `POST /archivos` (A-13: solo PDF): «Solo PDF, hasta 10 MB.» */
-const PERMITIDOS = textoArchivosPermitidos('evidencia');
-/** El selector solo ofrece PDF (A-13). */
-const ACEPTA = 'application/pdf,.pdf';
-
-const ICONO: Record<IdEv, string> = { factura: 'factura', serial: 'documento', propiedad: 'documento' };
-const ayuda = (titular?: string): Record<IdEv, string> => ({
-  factura: `${titular ? `A nombre de ${titular}` : 'A tu nombre'}, con NIT, fecha y valor a la vista.`,
-  serial: 'Están en la factura y grabados en la moto.',
-  propiedad: 'Un documento que muestre que la moto es nueva y está en tu poder: certificado del distribuidor o certificado de inventario firmado por tu contador.',
-});
-const FALTA: Record<IdEv, string> = { factura: 'Sube la factura de compra.', serial: 'Sube el PDF con el número de chasis.', propiedad: 'Sube la prueba de propiedad.' };
-const NOMBRE: Record<IdEv, string> = Object.fromEntries(EVIDENCIAS_BASE.map((e) => [e.id, e.nombre])) as Record<IdEv, string>;
-
-/** Mesa «Error de tamaño»: la prueba de propiedad de 14,2 MB. */
-const MESA_GRANDE = { name: 'certificado-inventario.pdf', type: 'application/pdf', size: megas(14.2) };
-
-export interface ArchivoEvidencia extends ArchivoLocal {
-  error?: string;
-}
+export const LARGO_CHASIS = 17;
+export const NOMBRE_EVIDENCIA: Record<IdEv, string> = { factura: 'factura de compra', serial: 'documento del serial', propiedad: 'prueba de propiedad' };
+export const ICONO_EVIDENCIA: Record<IdEv, NombreIcono> = { factura: 'factura', serial: 'etiqueta', propiedad: 'documento' };
+/** «Solo PDF, hasta 10 MB.» (A-13). */
+export const PERMITIDOS = textoArchivosPermitidos('evidencia');
+/** Quien compró según la factura del estado `otro-nombre`. */
+const OTRO_COMPRADOR = 'Comercializadora (marcador)';
+const conPunto = (t: string) => (t.endsWith('.') ? t : `${t}.`);
 
 /** Revisión previa de una evidencia en el navegador, con el mensaje de la API (o null si se puede subir). */
 export function revisarEvidencia(archivo: { name: string; type: string; size: number }): string | null {
   return revisarArchivo('evidencia', archivo);
 }
 
-function Soltar({ error, otro, alElegir }: { error?: string | undefined; otro?: boolean; alElegir: (f: File) => void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const [encima, setEncima] = useState(false);
-  const soltar = (e: DragEvent) => {
-    e.preventDefault();
-    setEncima(false);
-    const f = e.dataTransfer.files[0];
-    if (f) alElegir(f);
-  };
-  return (
-    <>
-      <div
-        className={`w5-soltar-grande${error ? ' is-error' : ''}${encima ? ' r5-encima' : ''}`}
-        {...(error ? { 'aria-describedby': 'r10-error' } : {})}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setEncima(true);
-        }}
-        onDragLeave={() => setEncima(false)}
-        onDrop={soltar}
-      >
-        <span className="w5-soltar__ico">
-          <Icono nombre="subir" />
-        </span>
-        <p className="w5-h4" style={{ color: 'var(--cl-texto)' }}>
-          Arrastra el archivo aquí
-        </p>
-        <button className="cl-btn cl-btn--secundario" type="button" onClick={() => ref.current?.click()}>
-          {otro ? 'Elegir otro archivo' : 'Elegir archivo'}
-        </button>
-        <p className="w5-pie">{monoNumeros(PERMITIDOS)}</p>
-        <input
-          ref={ref}
-          className="cl-oculto"
-          type="file"
-          accept={ACEPTA}
-          aria-label="Elegir archivo"
-          {...(error ? { 'aria-invalid': true, 'aria-describedby': 'r10-error' } : {})}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) alElegir(f);
-            e.target.value = '';
-          }}
-        />
-      </div>
-      {error ? (
-        <p className="w5-error" id="r10-error" role="alert">
-          <Icono nombre="alerta" tamano={16} />
-          <span>{monoNumeros(error)}</span>
-        </p>
-      ) : null}
-    </>
-  );
-}
-
-function Hoja() {
-  return (
-    <div className="w5-pdf__hoja">
-      {['50%', '80%', '100%', '65%', '90%', '100%', '40%', '75%', '55%'].map((w, i) => (
-        <i key={i} style={{ width: w }} />
-      ))}
-    </div>
-  );
-}
-
-function Estado({ a }: { a: ArchivoEvidencia | undefined }) {
-  if (!a) return <p className="w5-doc__estado w5-gris">Falta</p>;
-  if (a.error)
-    return (
-      <p className="w5-doc__estado w5-rojo">
-        <Icono nombre="alerta" tamano={16} />
-        <span>{monoNumeros(a.error)}</span>
-      </p>
-    );
-  if (a.subiendo)
-    return (
-      <p className="w5-doc__estado" role="status" aria-live="polite">
-        Subiendo…
-      </p>
-    );
-  if (a.progreso !== undefined && a.progreso < 100)
-    return (
-      <>
-        <p className="w5-doc__estado">
-          <span>
-            Subiendo… <M>{a.progreso}</M>&nbsp;%
-          </span>
-        </p>
-        <div className="cl-progreso cl-progreso--fina">
-          <div className="cl-progreso__barra" role="progressbar" aria-valuenow={a.progreso} aria-valuemin={0} aria-valuemax={100} aria-label={`Subiendo, ${a.progreso} %`}>
-            <span style={{ ['--valor' as string]: `${a.progreso}%` }} />
-          </div>
-        </div>
-      </>
-    );
-  return (
-    <p className="w5-doc__estado w5-verde">
-      <Icono nombre="verificado" tamano={16} />
-      Lista
-    </p>
-  );
-}
-
-export function lista(a: ArchivoEvidencia | undefined): boolean {
+export function lista(a: ArchivoConError | undefined): boolean {
   return archivoListo(a);
 }
 
 export function R10Evidencias() {
   const variante = useVariante();
-  return variante === 'correccion' ? <ModoCorreccion /> : <R10Asistente variante={variante} />;
+  const { borrador } = useAsistente();
+  if (variante === 'correccion' || variante === 'correccion-serial') return <ModoCorreccion />;
+  return borrador.combo ? <PapelesDelCombo /> : <R10Asistente variante={variante} />;
+}
+
+interface DatoLeido {
+  etiqueta: string;
+  valor: string;
+  /** Sin definir cuando no hay con qué compararlo. */
+  coincide?: boolean;
+  nota?: string;
+}
+
+function SelloAsistente() {
+  return (
+    <span className="rw-c-lee__sello" aria-hidden="true">
+      <Logo variante="simbolo_negativo_sinfondo" alto={16} alt="" />
+    </span>
+  );
+}
+
+/** Franja gris dentro de la tarjeta de la factura: ofrece leerla, dice cómo va y qué encontró. */
+function FranjaLectura({ estado, datos, leido, valorPremio, alLeer, alRevisar }: { estado: EstadoLectura; datos: DatoLeido[]; leido: number; valorPremio: number; alLeer: () => void; alRevisar: () => void }) {
+  const comparables = datos.filter((d) => d.coincide !== undefined);
+  const [titulo, detalle, accion] = ((): [string, string, [string, () => void] | null] => {
+    if (estado === 'ninguna') return ['Leer la factura con el asistente', 'Opcional. Es inteligencia artificial', ['Leer', alLeer]];
+    if (estado === 'leyendo') return ['Leyendo tu factura…', 'Puedes seguir con lo demás', null];
+    if (estado === 'no-pudo') return ['No pudimos leer esta factura', 'No es un error: el equipo la revisa igual. Escribe tú el serial.', ['Reintentar', alLeer]];
+    if (leido !== valorPremio) return [`La factura dice ${formatearPesos(leido)}`, `En el premio escribiste ${formatearPesos(valorPremio)}`, ['Revisar', alRevisar]];
+    return [`Coinciden ${comparables.filter((d) => d.coincide).length} de ${comparables.length} datos`, 'Leído con inteligencia artificial', [estado === 'confirmada' ? 'Ver' : 'Revisar', alRevisar]];
+  })();
+  return (
+    <div className="rw-c-lee" role="status">
+      <SelloAsistente />
+      <p>
+        <b>{sinCortar(titulo)}</b>
+        <span>{sinCortar(detalle)}</span>
+      </p>
+      {accion ? (
+        <Enlace onClick={accion[1]} etiqueta={`${accion[0]}: ${titulo}`}>
+          {accion[0]}
+        </Enlace>
+      ) : null}
+    </div>
+  );
+}
+
+export function CampoSerial({ id, etiqueta, valor, largo, marcador, error, alCambiar }: { id: string; etiqueta: string; valor: string; largo?: number; marcador: string; error?: string | undefined; alCambiar: (v: string) => void }) {
+  return (
+    <CampoForm id={id} etiqueta={etiqueta} error={error}>
+      <span className="cl-entrada">
+        <input id={id} value={valor} maxLength={largo ?? 40} placeholder={marcador} autoCapitalize="characters" autoComplete="off" spellCheck={false} {...describe(id, error)} onChange={(e) => alCambiar(e.target.value.toUpperCase())} />
+        {largo ? (
+          <span className="rw-c-contador" aria-label={`${valor.length} de ${largo} caracteres`}>
+            {valor.length}/{largo}
+          </span>
+        ) : null}
+      </span>
+    </CampoForm>
+  );
+}
+
+interface DatosCorregidos {
+  producto: string;
+  valor: number;
+  numero: string;
+  motor: string;
+}
+
+/** «Corrige lo que haga falta»: ajusta lo que leyó el asistente y deja el serial escrito. */
+function DialogoCorregir({ inicial, esMoto, etiqueta, alCerrar, alGuardar }: { inicial: DatosCorregidos; esMoto: boolean; etiqueta: string; alCerrar: () => void; alGuardar: (d: DatosCorregidos) => void }) {
+  const [d, setD] = useState(inicial);
+  return (
+    <Dialogo
+      abierto
+      alCerrar={alCerrar}
+      ancho={600}
+      titulo="Corrige lo que haga falta"
+      pie={
+        <Boton variante="compra" onClick={() => alGuardar({ ...d, producto: d.producto.trim() || inicial.producto })}>
+          Guardar los datos
+        </Boton>
+      }
+    >
+      <div className="rw-c-form">
+        <CampoForm id="r10-c-producto" etiqueta="Artículo">
+          <span className="cl-entrada">
+            <input id="r10-c-producto" value={d.producto} onChange={(e) => setD({ ...d, producto: e.target.value })} />
+          </span>
+        </CampoForm>
+        <CampoForm id="r10-c-valor" etiqueta="Valor">
+          <span className="cl-entrada">
+            <span aria-hidden="true">$</span>
+            <input id="r10-c-valor" inputMode="numeric" placeholder="0" value={d.valor ? agruparMiles(d.valor) : ''} onChange={(e) => setD({ ...d, valor: leerPesos(e.target.value) ?? 0 })} />
+          </span>
+        </CampoForm>
+        <CampoSerial id="r10-c-numero" etiqueta={etiqueta} valor={d.numero} {...(esMoto ? { largo: LARGO_CHASIS } : {})} marcador="Como sale en la factura" alCambiar={(numero) => setD({ ...d, numero: numero.replace(/[^0-9A-Z]/g, '') })} />
+        {esMoto ? <CampoSerial id="r10-c-motor" etiqueta="Número de motor" valor={d.motor} marcador="Como sale en la factura" alCambiar={(motor) => setD({ ...d, motor })} /> : null}
+      </div>
+    </Dialogo>
+  );
+}
+
+/** Lo que salió de leer la factura: verde si coincide, reloj si todavía no se sabe. */
+function LoRevisado({ filas }: { filas: { titulo: string; detalle: string; estado: 'bien' | 'revisar' | 'espera' }[] }) {
+  return (
+    <section className="rw-c-revisado">
+      <h2>Lo que ya revisamos solos</h2>
+      <ul className="rw-c-tarjeta">
+        {filas.map((f) => (
+          <li key={f.titulo} className={`is-${f.estado}`}>
+            <span className="cl-icono-caja">
+              <Icono nombre={f.estado === 'bien' ? 'check' : f.estado === 'revisar' ? 'alerta' : 'reloj'} />
+            </span>
+            <span className="rw-c-fila__texto">
+              <b>{f.titulo}</b>
+              <small>{sinCortar(f.detalle)}</small>
+              <span className="cl-solo-lector">{f.estado === 'bien' ? 'Bien' : f.estado === 'revisar' ? 'Revisa este dato' : 'Sin revisar'}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p>Sale de leer tu factura con el asistente. Al final, una persona de Clover revisa cada documento.</p>
+    </section>
+  );
 }
 
 function R10Asistente({ variante }: { variante: string }) {
   const a = useAsistente();
-  const AYUDA = ayuda(a.titular.nombre);
-  const { borrador: b, locales: l, reglas } = a;
-  const [elegido, setElegido] = useState<IdEv>(variante === 'error-tamano' ? 'propiedad' : 'factura');
   const repo = useRepositorio();
-  // Mesa «Error de tamaño»: la prueba de propiedad de 14,2 MB de la mesa.
-  const [errores, setErrores] = useState<Partial<Record<IdEv, string>>>(() => {
-    const r = variante === 'error-tamano' ? revisarEvidencia(MESA_GRANDE) : null;
-    return r ? { propiedad: r } : {};
-  });
-  const [confirmada, setConfirmada] = useState(false);
-  const [vin, setVin] = useState('00000000000000000');
-  const [motor, setMotor] = useState('0000000000');
-  const aplicada = useRef(false);
-  /** El serial viaja con su evidencia (la API pide `vin` y `numero_motor`). */
-  const ponerSerial = (v: string, m: string) =>
-    a.cambiar((x) => ({ ...x, evidencias: x.evidencias.map((e) => (e.id === 'serial' ? { ...e, datos: { vin: v, numero_motor: m } } : e)) }));
+  const router = useRouter();
+  const { borrador: b, locales: l } = a;
+  // La lectura de la factura solo existe en el ejemplo: con la API no se muestran datos que nadie leyó.
+  const conLectura = repo.origen === 'ejemplo';
+  const [errores, setErrores] = useState<Errores>({});
+  const [capa, setCapa] = useState<'leimos' | 'corregir' | null>(null);
+  const cerrarCapa = useFija(() => setCapa(null));
+  const [producto, setProducto] = useState<string>(LECTURA_FACTURA.producto);
+  const [valorLeido, setValorLeido] = useState<number | null>(variante === 'valor-distinto' ? 30_500_000 : null);
+  const [otroNombre, setOtroNombre] = useState(variante === 'otro-nombre');
+  const lectura: EstadoLectura = l.lectura ?? 'ninguna';
+  const relojLectura = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(relojLectura.current), []);
 
+  const archivos = l.evidencias as Partial<Record<IdEv, ArchivoConError>>;
+  const serial = l.serial ?? { numero: '', motor: '' };
+  const { categoria } = b.premio;
+  const esMoto = !categoria || categoria === 'Motos';
+  const etiquetaSerial = esMoto ? 'Número de chasis' : categoria === 'Celulares' ? 'IMEI' : 'Número de serie';
+  const serialCompleto = (s: { numero: string; motor: string }) => (esMoto ? s.numero.length === LARGO_CHASIS && !!s.motor.trim() : !!s.numero.trim());
+
+  // Los estados del tablero, sobre el borrador que haya.
+  const sembrada = useRef(false);
   useEffect(() => {
-    if (variante !== 'error-tamano' || aplicada.current || a.estado !== 'listo') return;
-    aplicada.current = true;
-    const r = revisarEvidencia(MESA_GRANDE);
-    a.cambiarLocales((x) => ({ ...x, evidencias: { ...x.evidencias, propiedad: { nombre: MESA_GRANDE.name, bytes: MESA_GRANDE.size, ...(r ? { error: r } : {}) } } }));
+    if (sembrada.current || a.estado !== 'listo' || !variante) return;
+    sembrada.current = true;
+    const factura = (x: ArchivoConError | undefined, extra: { lectura?: EstadoLectura } = {}) =>
+      a.cambiarLocales((d) => ({ ...d, ...extra, evidencias: { ...d.evidencias, factura: x ?? d.evidencias.factura } }) as typeof d);
+    const rechazada = (name: string, type: string, size: number) => {
+      const error = revisarEvidencia({ name, type, size });
+      return factura({ nombre: name, bytes: size, ...(error ? { error } : {}) });
+    };
+    if (variante === 'vacio') a.cambiarLocales((d) => ({ ...d, evidencias: {}, serial: { numero: '', motor: '' }, lectura: 'ninguna' }));
+    if (variante === 'leyendo' || variante === 'no-pudo') factura(undefined, { lectura: variante });
+    if (variante === 'ilegible') factura({ nombre: 'factura-moto.pdf', bytes: megas(3.1), error: 'No se alcanza a leer. Sube el PDF original, no una foto.' });
+    if (variante === 'error-formato') rechazada('factura-moto.jpg', 'image/jpeg', megas(2));
+    if (variante === 'error-tamano') rechazada('factura-moto.pdf', 'application/pdf', megas(14.2));
   }, [variante, a]);
 
-  const archivos = l.evidencias as Partial<Record<IdEv, ArchivoEvidencia>>;
-  const listas = EVIDENCIAS_BASE.filter((e) => lista(archivos[e.id])).length;
+  const listas = EVIDENCIAS_BASE.filter((e) => lista(archivos[e.id]) && (e.id !== 'factura' || !otroNombre) && (e.id !== 'serial' || serialCompleto(serial))).length;
 
-  /** La evidencia del borrador: con la referencia del archivo subido, o pendiente. */
-  const ponerEnBorrador = (id: IdEv, referencia: string | undefined) =>
+  /** Deja la evidencia del borrador como está el archivo: con su referencia, o pendiente. */
+  const ponerEnBorrador = (id: IdEv, referencia: string | undefined, s = serial) =>
     a.cambiar((x) => ({
       ...x,
-      evidencias: x.evidencias.map((e) =>
-        e.id !== id
-          ? e
-          : referencia
-            ? { ...e, archivo: referencia, estado: 'Cargada' as const, ...(id === 'serial' ? { datos: { vin, numero_motor: motor } } : {}) }
-            : { ...e, archivo: undefined, estado: 'Pendiente' as const },
-      ),
+      evidencias: x.evidencias.map((e) => {
+        if (e.id !== id) return e;
+        if (!referencia || (id === 'serial' && !serialCompleto(s))) return { ...e, archivo: undefined, estado: 'Pendiente' as const };
+        return { ...e, archivo: referencia, estado: 'Cargada' as const, ...(id === 'serial' ? { datos: esMoto ? { vin: s.numero, numero_motor: s.motor.trim() } : { [categoria === 'Celulares' ? 'imei' : 'serial']: s.numero.trim() } } : {}) };
+      }),
     }));
+
+  const ponerSerial = (cambio: Partial<typeof serial>) => {
+    const s = { ...serial, ...cambio };
+    const { evidencias } = a.cambiarLocales((x) => ({ ...x, serial: s }));
+    setErrores((e) => ({ ...e, numero: undefined, motor: undefined }) as Errores);
+    const archivo = evidencias.serial;
+    if (archivo && lista(archivo)) ponerEnBorrador('serial', archivo.referencia ?? archivo.nombre, s);
+  };
 
   /** Revisa y sube el archivo; si la API lo rechaza, se muestra su mensaje y no se guarda la referencia. */
   const poner = (id: IdEv, f: File) => {
-    const r = revisarEvidencia(f);
-    if (r) {
-      a.cambiarLocales((x) => ({ ...x, evidencias: { ...x.evidencias, [id]: { nombre: f.name, bytes: f.size, error: r } } }));
-      setErrores((e) => ({ ...e, [id]: r }));
-      return;
+    const guardar = (x: ArchivoConError, extra = {}) => a.cambiarLocales((d) => ({ ...d, ...extra, evidencias: { ...d.evidencias, [id]: x } }));
+    const deFactura = id === 'factura' ? { lectura: 'ninguna' as const } : {};
+    if (id === 'factura') {
+      setOtroNombre(false);
+      setValorLeido(null);
+      setProducto(LECTURA_FACTURA.producto);
+      clearTimeout(relojLectura.current);
     }
     setErrores((e) => ({ ...e, [id]: undefined }));
+    const error = id === 'serial' ? revisarArchivo('evidencia_foto', f) : revisarEvidencia(f);
+    if (error) {
+      guardar({ nombre: f.name, bytes: f.size, error }, deFactura);
+      ponerEnBorrador(id, undefined);
+      return;
+    }
     const clave = nuevaClave();
-    const url = URL.createObjectURL(f);
-    a.cambiarLocales((x) => ({ ...x, evidencias: { ...x.evidencias, [id]: { nombre: f.name, bytes: f.size, url, subiendo: true, clave } } }));
-    repo.subirArchivo('evidencia', f, f.name).then(
+    guardar({ nombre: f.name, bytes: f.size, url: URL.createObjectURL(f), subiendo: true, clave }, deFactura);
+    // Si mientras tanto eligió otro archivo o canceló, la respuesta ya no cuenta.
+    const siVigente = (fn: (x: ArchivoConError) => ArchivoConError) => {
+      let vigente = false;
+      const d = a.cambiarLocales((x) => {
+        const actual = x.evidencias[id];
+        if (actual?.clave !== clave) return x;
+        vigente = true;
+        return { ...x, evidencias: { ...x.evidencias, [id]: fn(actual) } };
+      });
+      return vigente ? d : null;
+    };
+    repo.subirArchivo(id === 'serial' ? 'evidencia_foto' : 'evidencia', f, f.name).then(
       (s) => {
-        const l2 = a.cambiarLocales((x) => {
-          const ev = x.evidencias[id];
-          if (ev?.clave !== clave) return x;
-          return { ...x, evidencias: { ...x.evidencias, [id]: { ...ev, subiendo: false, referencia: s.referencia, ...(s.simulado ? { simulado: true } : {}) } } };
-        });
-        if (l2.evidencias[id]?.clave === clave) ponerEnBorrador(id, s.referencia);
+        const d = siVigente((x) => ({ ...x, subiendo: false, referencia: s.referencia, subida: horaAhora(), ...(s.simulado ? { simulado: true } : {}) }));
+        if (d) ponerEnBorrador(id, s.referencia, d.serial);
       },
       (err: unknown) => {
-        const mensaje = mensajeSubida(err);
-        // Si mientras tanto eligió otro archivo o canceló, esta respuesta ya no cuenta.
-        let vigente = false;
-        a.cambiarLocales((x) => {
-          if (x.evidencias[id]?.clave !== clave) return x;
-          vigente = true;
-          return { ...x, evidencias: { ...x.evidencias, [id]: { nombre: f.name, bytes: f.size, error: mensaje } } };
-        });
-        if (!vigente) return;
-        ponerEnBorrador(id, undefined);
-        setErrores((e) => ({ ...e, [id]: mensaje }));
+        if (siVigente(() => ({ nombre: f.name, bytes: f.size, error: mensajeSubida(err) }))) ponerEnBorrador(id, undefined);
       },
     );
   };
@@ -245,470 +284,189 @@ function R10Asistente({ variante }: { variante: string }) {
     ponerEnBorrador(id, undefined);
   };
 
+  // ---- Lectura con el asistente
+  const leer = () => {
+    a.cambiarLocales((x) => ({ ...x, lectura: 'leyendo' }));
+    clearTimeout(relojLectura.current);
+    relojLectura.current = setTimeout(() => a.cambiarLocales((x) => (x.lectura === 'leyendo' ? { ...x, lectura: 'leida' } : x)), 1200);
+  };
+  const usar = (d: { numero: string; motor: string }) => {
+    a.cambiarLocales((x) => ({ ...x, lectura: 'confirmada' }));
+    ponerSerial(d);
+    setCapa(null);
+  };
+  const valorPremio = b.premio.valor ?? 0;
+  const leido = valorLeido ?? valorPremio;
+  const facturaSirve = lista(archivos.factura) && !otroNombre;
+  const yaLeida = facturaSirve && (lectura === 'leida' || lectura === 'confirmada');
+  const palabras = (b.premio.nombre ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const mismoArticulo = palabras.length > 0 && palabras.every((p) => producto.toLowerCase().includes(p));
+  const comparar = (escrito: string, enFactura: string) => (escrito ? { coincide: escrito === enFactura, nota: escrito === enFactura ? 'Coincide' : `Escribiste ${escrito}` } : { nota: 'Lo escribimos por ti' });
+  const datosLeidos: DatoLeido[] = [
+    { etiqueta: 'Comprador', valor: a.titular.nombre, coincide: true, nota: 'Coincide con tu cuenta' },
+    ...(a.titular.nit ? [{ etiqueta: 'NIT', valor: a.titular.nit, coincide: true, nota: 'Coincide' }] : []),
+    { etiqueta: 'Artículo', valor: producto, coincide: mismoArticulo, nota: mismoArticulo ? 'Coincide con el premio' : 'Revisa que sea el mismo' },
+    { etiqueta: 'Valor', valor: formatearPesos(leido), coincide: leido === valorPremio, nota: leido === valorPremio ? 'Coincide con el premio' : `En el premio escribiste ${formatearPesos(valorPremio)}` },
+    { etiqueta: esMoto ? 'Chasis' : 'Serial', valor: LECTURA_FACTURA.vin, ...comparar(serial.numero, LECTURA_FACTURA.vin) },
+    ...(esMoto ? [{ etiqueta: 'Motor', valor: LECTURA_FACTURA.motor, ...comparar(serial.motor.trim(), LECTURA_FACTURA.motor) }] : []),
+    { etiqueta: 'Fecha', valor: formatearFecha(LECTURA_FACTURA.fecha) },
+    { etiqueta: 'Factura', valor: LECTURA_FACTURA.numero },
+    { etiqueta: 'Vendedor', valor: LECTURA_FACTURA.vendedor },
+  ];
+  const errorNombre = otroNombre ? `Está a nombre de ${conPunto(OTRO_COMPRADOR)} Debe estar a nombre de ${conPunto(a.titular.nombre)}` : undefined;
+
   const validar = () => {
-    const e: Partial<Record<IdEv, string>> = {};
-    for (const ev of EVIDENCIAS_BASE) {
-      const x = archivos[ev.id];
-      if (!x || x.error) e[ev.id] = errores[ev.id] ?? FALTA[ev.id];
-      else if (x.subiendo) e[ev.id] = 'Espera a que termine de subir el archivo.';
-    }
+    const e: Errores = {};
+    const archivo = (id: IdEv, falta: string) => {
+      const x = archivos[id];
+      if (!x) e[id] = falta;
+      else if (x.subiendo) e[id] = 'Espera a que termine de subir el archivo.';
+      else if (x.error) e[id] = x.error;
+    };
+    archivo('factura', 'Sube la factura en PDF.');
+    if (errorNombre) e.factura = errorNombre;
+    const { numero, motor } = serial;
+    if (!numero.trim()) e.numero = esMoto ? 'Escribe el número de chasis.' : `Escribe el ${categoria === 'Celulares' ? 'IMEI' : 'número de serie'}.`;
+    else if (esMoto && numero.length !== LARGO_CHASIS) e.numero = `El chasis tiene ${LARGO_CHASIS} caracteres. Van ${numero.length}.`;
+    if (esMoto && !motor.trim()) e.motor = 'Escribe el número de motor.';
+    archivo('serial', esMoto ? 'Agrega la foto del chasis.' : 'Agrega la foto del serial.');
+    archivo('propiedad', 'Sube la prueba de propiedad.');
     setErrores(e);
-    const primero = EVIDENCIAS_BASE.find((ev) => e[ev.id]);
-    if (primero) {
-      setElegido(primero.id);
-      return false;
-    }
-    // Los marcadores de las mesas que siguen «subiendo» terminan en segundo plano.
-    a.cambiarLocales((x) => ({
-      ...x,
-      evidencias: Object.fromEntries(Object.entries(x.evidencias).map(([k, v]) => [k, v ? { ...v, progreso: 100 } : v])),
-    }));
-    return true;
+    const primero = (['factura', 'numero', 'motor', 'serial', 'propiedad'] as const).find((k) => e[k]);
+    if (!primero) return true;
+    const el = document.getElementById({ factura: 'r10-factura', numero: 'r10-numero', motor: 'r10-motor', serial: 'r10-serial', propiedad: 'r10-propiedad' }[primero]);
+    el?.scrollIntoView?.({ block: 'center' });
+    el?.focus({ preventScroll: true });
+    return false;
   };
 
-  const x = archivos[elegido];
-  const err = errores[elegido];
+  const carga = (id: IdEv, textoAgregar: string, extra: { titulo?: string; leyendo?: string | null; foto?: string; fotoAbierta?: boolean } = {}) => (
+    <CargaPdf
+      id={`r10-${id}-archivo`}
+      nombre={NOMBRE_EVIDENCIA[id]}
+      archivo={archivos[id]}
+      textoAgregar={textoAgregar}
+      error={id === 'factura' && errorNombre ? errorNombre : archivos[id]?.subiendo ? undefined : errores[id]}
+      alElegir={(f) => poner(id, f)}
+      alCancelar={() => cancelar(id)}
+      {...extra}
+    />
+  );
+  const espera = 'espera' as const;
+  const revisar = (bien: boolean) => (bien ? ('bien' as const) : ('revisar' as const));
 
   return (
-    <AsistentePasos paso={4} claseForm="w5-form-ancho" validar={validar} simulador={reglas ? <SimuladorConCalculo borrador={b} reglas={reglas} /> : null}>
-      <div className="w5-form w5-form--696">
-        <div className="w5-encabezado">
-          <h2>Pruebas del premio</h2>
-          <div className="w5-fila-sep">
-            <p>Con estos documentos verificamos que el premio es nuevo y es tuyo.</p>
-            <span className="w5-pie w5-gris" style={{ whiteSpace: 'nowrap' }} aria-live="polite">
-              <M>{listas}</M> de <M>{EVIDENCIAS_BASE.length}</M> listas
-            </span>
-          </div>
-        </div>
-        <div className="w5-docs">
-          <div className="w5-pila-3" role="list" aria-label="Lo que se pide">
-            {EVIDENCIAS_BASE.map((ev) => {
-              const es = ev.id === elegido;
-              return (
-                <button
-                  key={ev.id}
-                  type="button"
-                  role="listitem"
-                  className={`w5-doc r5-doc-boton${es ? ' is-elegido' : ''}`}
-                  {...(es ? { 'aria-current': true } : {})}
-                  onClick={() => setElegido(ev.id)}
-                >
-                  <span className="cl-icono-caja" {...(es ? { style: { background: '#fff' } } : {})}>
-                    <Icono nombre={ICONO[ev.id]} />
-                  </span>
-                  <div className={lista(archivos[ev.id]) || !archivos[ev.id] || archivos[ev.id]?.error ? undefined : 'w5-pila-1'}>
-                    <p className="w5-h4">{ev.nombre}</p>
-                    <Estado a={archivos[ev.id]} />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-          <div className="w5-pila-3">
-            <p className="w5-pie w5-gris">
-              {AYUDA[elegido]}
-              {elegido === 'factura' ? <> {monoNumeros(PERMITIDOS)}</> : null}
-            </p>
-            {elegido === 'serial' ? (
-              <div className="w5-fila-campos" style={{ gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                <div className="cl-campo">
-                  <span className="w5-campo-cab">
-                    <label className="cl-campo__etiqueta" htmlFor="r10-vin">
-                      Número de chasis (VIN)
-                    </label>
-                    <span className="w5-contador">{vin.length}/17</span>
-                  </span>
-                  <span className="cl-entrada cl-entrada--mono">
-                    <input id="r10-vin" value={vin} maxLength={17} onChange={(e) => {
-                        const v = e.target.value.toUpperCase();
-                        setVin(v);
-                        ponerSerial(v, motor);
-                      }} aria-describedby="r10-vin-ayuda" />
-                  </span>
-                  <span className="cl-campo__ayuda" id="r10-vin-ayuda">
-                    17 letras y números.
-                  </span>
-                </div>
-                <div className="cl-campo">
-                  <label className="cl-campo__etiqueta" htmlFor="r10-motor">
-                    Número de motor
-                  </label>
-                  <span className="cl-entrada cl-entrada--mono">
-                    <input id="r10-motor" value={motor} onChange={(e) => {
-                        const m = e.target.value.toUpperCase();
-                        setMotor(m);
-                        ponerSerial(vin, m);
-                      }} />
-                  </span>
-                </div>
-              </div>
-            ) : null}
-            {x && !x.error ? (
+    <AsistentePasos
+      paso={5}
+      titulo="Pruebas del premio"
+      apoyo="Con esto el equipo de Clover verifica, uno por uno, que el premio es nuevo y es tuyo."
+      validar={validar}
+      etiquetaLateral={conLectura ? 'Lo que ya revisamos solos' : 'Así va tu rifa'}
+      lateral={
+        !conLectura ? <VistaPrevia hasta="sorteo" borrador={b} /> : <LoRevisado
+          filas={[
+            { titulo: 'Factura a tu nombre', detalle: a.titular.nombre, estado: otroNombre ? 'revisar' : yaLeida ? 'bien' : espera },
+            { titulo: 'El valor coincide', detalle: valorPremio ? formatearPesos(valorPremio) : 'Con el valor del premio', estado: yaLeida ? revisar(leido === valorPremio) : espera },
+            { titulo: 'Serial en la factura', detalle: serial.numero || etiquetaSerial, estado: yaLeida && serial.numero ? revisar(serial.numero === LECTURA_FACTURA.vin) : espera },
+          ]}
+        />
+      }
+      capas={
+        <>
+          <Dialogo
+            abierto={capa === 'leimos'}
+            alCerrar={cerrarCapa}
+            ancho={600}
+            titulo="Lo que leímos"
+            pie={
               <>
-                <div className="w5-archivo">
-                  <span className="cl-icono-caja">
-                    <Icono nombre={ICONO[elegido]} />
-                  </span>
-                  <div className={lista(x) ? undefined : 'w5-pila-1'} style={{ minWidth: 0 }}>
-                    <p className="w5-archivo__nombre">{x.nombre}</p>
-                    {lista(x) ? (
-                      <p className="w5-fila" style={{ gap: 8 }}>
-                        {x.bytes > 0 ? <span className="w5-pie w5-gris w5-mono">{formatearMB(x.bytes)}</span> : null}
-                        <span className="w5-coincide">
-                          <Icono nombre="verificado" tamano={16} />
-                          Lista
-                        </span>
-                      </p>
-                    ) : (
-                      <Estado a={x} />
-                    )}
-                  </div>
-                  <div className="w5-fila" style={{ gap: 0 }}>
-                    {lista(x) ? (
-                      <>
-                        {x.url ? (
-                          <a className="cl-btn cl-btn--texto" href={x.url} target="_blank" rel="noreferrer">
-                            Ver
-                          </a>
-                        ) : (
-                          <button className="cl-btn cl-btn--texto" type="button">
-                            Ver
-                          </button>
-                        )}
-                        <CambiarArchivo alElegir={(f) => poner(elegido, f)} />
-                      </>
-                    ) : (
-                      <button className="cl-btn cl-btn--texto" type="button" onClick={() => cancelar(elegido)}>
-                        Cancelar
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <AvisoSimulado simulado={x.simulado} />
-                {elegido === 'factura' && lista(x) ? (
-                  <>
-                    <div className="w5-pdf w5-pdf--160" role="img" aria-label={`Vista previa de ${x.nombre}`}>
-                      <Hoja />
-                    </div>
-                    <section className="w5-lectura" aria-label="Lectura del asistente">
-                      <div className="w5-fila" style={{ flexWrap: 'wrap' }}>
-                        <Icono nombre="asistente" tamano={20} />
-                        <span className="w5-h4">Asistente de Clover</span>
-                        <span className="w5-chip w5-chip--ia">Inteligencia artificial</span>
-                      </div>
-                      <p>Leímos tu factura. Revisa que estos datos estén bien:</p>
-                      <dl className="w5-dl">
-                        <div>
-                          <dt>Vendedor</dt>
-                          <dd>
-                            Distribuidora de motos (marcador) · NIT <M>800.000.000-0</M>
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Comprador</dt>
-                          <dd>
-                            {a.titular.nombre}
-                            {a.titular.nit ? (
-                              <>
-                                {' '}· NIT <M>{a.titular.nit}</M>
-                              </>
-                            ) : null}
-                            <br />
-                            <span className="w5-coincide">
-                              <Icono nombre="verificado" tamano={16} />
-                              Coincide con tu cuenta
-                            </span>
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Factura N.º</dt>
-                          <dd>
-                            <M>FE-0000</M>
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Fecha</dt>
-                          <dd>
-                            <M>03/11/2026</M>
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Producto</dt>
-                          <dd>Motocicleta Yamaha MT-03 modelo 2027</dd>
-                        </div>
-                        <div>
-                          <dt>Valor total</dt>
-                          <dd>
-                            <M>{formatearPesos(b.premio.valor ?? 0)}</M>
-                            <br />
-                            <span className="w5-coincide">
-                              <Icono nombre="verificado" tamano={16} />
-                              Coincide con el valor del premio
-                            </span>
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Número de chasis (VIN)</dt>
-                          <dd>
-                            <M>{vin}</M>
-                          </dd>
-                        </div>
-                      </dl>
-                      <p className="w5-pie w5-gris">El asistente puede equivocarse. Revisa cada dato antes de confirmar.</p>
-                      {confirmada ? (
-                        <p className="w5-coincide" role="status">
-                          <Icono nombre="verificado" tamano={16} />
-                          Lista
-                        </p>
-                      ) : (
-                        <div className="w5-fila" style={{ gap: 8 }}>
-                          <button className="cl-btn cl-btn--secundario" type="button" onClick={() => setConfirmada(true)}>
-                            Sí, usar estos datos
-                          </button>
-                          <button className="cl-btn cl-btn--texto" type="button" onClick={() => document.getElementById('r10-vin')?.focus()}>
-                            Corregir un dato
-                          </button>
-                        </div>
-                      )}
-                    </section>
-                  </>
-                ) : null}
+                <Boton variante="secundario" onClick={() => setCapa('corregir')}>
+                  Corregir un dato
+                </Boton>
+                {lectura === 'confirmada' ? (
+                  <Boton onClick={cerrarCapa}>Entendido</Boton>
+                ) : (
+                  <Boton variante="compra" onClick={() => usar({ numero: LECTURA_FACTURA.vin, motor: LECTURA_FACTURA.motor })}>
+                    Sí, usar estos datos
+                  </Boton>
+                )}
               </>
-            ) : (
-              <Soltar error={err} otro={!!x?.error} alElegir={(f) => poner(elegido, f)} />
-            )}
-            {!x?.error && err ? (
-              <p className="w5-error" role="alert">
-                <Icono nombre="alerta" tamano={16} />
-                <span>{err}</span>
-              </p>
-            ) : null}
+            }
+          >
+            <p className="rw-c-leimos__aviso">
+              <SelloAsistente />
+              Lo leyó el asistente con inteligencia artificial. Puede equivocarse: revisa cada dato.
+            </p>
+            <dl className="rw-r-filas rw-c-leimos">
+              {datosLeidos.map((d) => (
+                <div key={d.etiqueta}>
+                  <dt>
+                    {d.etiqueta}
+                    {d.nota ? <small className={d.coincide === false ? 'is-mal' : undefined}>{sinCortar(d.nota)}</small> : null}
+                  </dt>
+                  <dd>{sinCortar(d.valor)}</dd>
+                </div>
+              ))}
+            </dl>
+          </Dialogo>
+          {capa === 'corregir' ? (
+            <DialogoCorregir
+              esMoto={esMoto}
+              etiqueta={etiquetaSerial}
+              inicial={{ producto, valor: leido, numero: serial.numero || LECTURA_FACTURA.vin, motor: serial.motor || LECTURA_FACTURA.motor }}
+              alCerrar={cerrarCapa}
+              alGuardar={(d) => {
+                setProducto(d.producto);
+                setValorLeido(d.valor);
+                usar({ numero: d.numero, motor: d.motor });
+              }}
+            />
+          ) : null}
+        </>
+      }
+    >
+      <p className="rw-c-listas" aria-live="polite">
+        <b>
+          {listas} de {EVIDENCIAS_BASE.length}
+        </b>{' '}
+        pruebas listas
+      </p>
+      <div className="rw-c-docs">
+        <TarjetaDocumento id="r10-factura" icono="factura" titulo="Factura de compra" detalle={`PDF a nombre de ${a.titular.nombre}`} alSoltar={(f) => poner('factura', f)}>
+          {carga('factura', 'Subir PDF', { leyendo: lectura === 'leyendo' ? 'Subida. Leyendo los datos…' : null })}
+          {conLectura && facturaSirve ? <FranjaLectura estado={lectura} datos={datosLeidos} leido={leido} valorPremio={valorPremio} alLeer={leer} alRevisar={() => setCapa('leimos')} /> : null}
+        </TarjetaDocumento>
+        {otroNombre ? <p className="rw-c-pequeno">Pídele al vendedor una factura a nombre de tu empresa. Sin eso no podemos revisar la rifa.</p> : null}
+        {yaLeida && leido !== valorPremio ? (
+          <div className="rw-c-docs__acciones">
+            <Boton compacto onClick={() => router.push('/crear/premio?sigue=1&foco=valor')}>
+              Cambiar el premio
+            </Boton>
+            <Boton compacto variante="secundario" onClick={() => document.getElementById('r10-factura-archivo')?.click()}>
+              Subir otra factura
+            </Boton>
           </div>
-        </div>
+        ) : null}
+
+        <TarjetaDocumento id="r10-serial" icono="etiqueta" titulo="Serial del premio" detalle={esMoto ? 'Como están grabados en la moto' : 'Como está grabado en el premio'} alSoltar={(f) => poner('serial', f)}>
+          <CampoSerial
+            id="r10-numero"
+            etiqueta={etiquetaSerial}
+            valor={serial.numero}
+            {...(esMoto ? { largo: LARGO_CHASIS } : {})}
+            marcador={esMoto ? `${LARGO_CHASIS} caracteres` : 'Como sale en la factura'}
+            error={errores.numero}
+            alCambiar={(v) => ponerSerial({ numero: v.replace(/[^0-9A-Z]/g, '') })}
+          />
+          {esMoto ? <CampoSerial id="r10-motor" etiqueta="Número de motor" valor={serial.motor} marcador="Como sale en la factura" error={errores.motor} alCambiar={(motor) => ponerSerial({ motor })} /> : null}
+          {carga('serial', esMoto ? 'Agregar foto del chasis' : 'Agregar foto del serial', { titulo: esMoto ? 'Foto del chasis' : 'Foto del serial', foto: esMoto ? 'Foto del chasis' : 'Foto del serial', fotoAbierta: variante === 'agregar' })}
+        </TarjetaDocumento>
+
+        <TarjetaDocumento id="r10-propiedad" icono="documento" titulo="Prueba de propiedad" detalle={esMoto ? 'Tarjeta de propiedad o certificado, en PDF' : 'Certificado del distribuidor o de tu contador, en PDF'} alSoltar={(f) => poner('propiedad', f)}>
+          {carga('propiedad', 'Subir PDF')}
+        </TarjetaDocumento>
       </div>
+      <p className="rw-c-pequeno">{sinCortar(PERMITIDOS)}<span className="rw-solo-escritorio"> También puedes arrastrar cada archivo a su tarjeta.</span></p>
     </AsistentePasos>
-  );
-}
-
-function CambiarArchivo({ alElegir }: { alElegir: (f: File) => void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <button className="cl-btn cl-btn--texto" type="button" onClick={() => ref.current?.click()}>
-        Cambiar
-      </button>
-      <input
-        ref={ref}
-        className="cl-oculto"
-        type="file"
-        accept={ACEPTA}
-        aria-label="Cambiar archivo"
-        tabIndex={-1}
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) alElegir(f);
-          e.target.value = '';
-        }}
-      />
-    </>
-  );
-}
-
-async function primeraRifa(r: { listarRifas: () => Promise<Rifa[]> }): Promise<Rifa> {
-  const [rifa] = await r.listarRifas();
-  if (!rifa) throw new Error('No encontramos la rifa.');
-  return rifa;
-}
-
-/** Modo corrección (desde R13 «Corregir»): solo la evidencia observada, sin pago nuevo. */
-function ModoCorreccion() {
-  const repo = useRepositorio();
-  const quien = useDatos((r) => r.obtenerRifador(), []);
-  const AYUDA = ayuda(quien.estado === 'listo' ? quien.datos.nombre : undefined);
-  const router = useRouter();
-  const params = useSearchParams();
-  const idPedido = params.get('rifa');
-  const datos = useDatos(async (r): Promise<Rifa> => (idPedido ? r.obtenerRifa(idPedido) : await primeraRifa(r)), [idPedido]);
-  const [archivo, setArchivo] = useState<ArchivoLocal | null>(null);
-  const [error, setError] = useState<string | undefined>();
-  const subida = useRef('');
-  const [enviando, setEnviando] = useState(false);
-  const [ia, setIa] = useState(false);
-  const [aviso, setAviso] = useAvisoBreve();
-
-  const rifa = datos.estado === 'listo' ? datos.datos : null;
-  const observada: IdEv = rifa?.evidencias.find((e) => e.estado === 'Por corregir')?.id ?? 'factura';
-  const obs = rifa?.linea.find((h) => h.estado === 'Con observaciones');
-
-  const reenviar = async () => {
-    if (!rifa || !archivo?.referencia) return;
-    setEnviando(true);
-    await repo.corregirRifa(rifa.id, observada, archivo.referencia);
-    setAviso('Enviamos tu corrección.');
-    setTimeout(() => router.push(`/rifas/${rifa.id}/revision`), 1200);
-  };
-
-  return (
-    <div className="r5-enfoque r5-con-ia">
-      <MarcoEscritorio
-        activo="rifas"
-        enfoque
-        sinContenido
-        migas={`Mis rifas / ${rifa?.titulo ?? ''}`}
-        titulo="Corregir rifa"
-        acciones={
-          <button className="w5-btn-ia" type="button" aria-expanded={ia} onClick={() => setIa((v) => !v)}>
-            <Icono nombre="asistente" tamano={20} />
-            Asistente de Clover<small>Inteligencia artificial</small>
-          </button>
-        }
-        capas={<Aviso texto={aviso} />}
-      >
-        {datos.estado === 'cargando' ? (
-          <main className="w5-corr">
-            <Cargando />
-          </main>
-        ) : datos.estado === 'error' || !rifa ? (
-          <main className="w5-corr">
-            <ErrorCarga reintentar={datos.recargar} />
-          </main>
-        ) : (
-          <>
-            <main className="w5-corr">
-              <div className="w5-corr__contenido">
-                <div className="cl-aviso cl-aviso--alerta" role="status">
-                  <Icono nombre="alerta" />
-                  <div className="w5-pila-1">
-                    <p className="w5-h4">
-                      Observación del <M>{obs ? formatearFecha(obs.fecha) : ''}</M>
-                    </p>
-                    <p>La factura no se lee: no se distinguen el número ni la fecha. Sube el PDF original, completo y legible.</p>
-                  </div>
-                </div>
-                <div className="w5-docs w5-docs--452">
-                  <div className="w5-pila-3" role="list" aria-label="Evidencias de la rifa">
-                    {EVIDENCIAS_BASE.map((ev) =>
-                      ev.id === observada ? (
-                        <div key={ev.id} className="w5-doc w5-doc--corregir" role="listitem" aria-current="true">
-                          <span className="cl-icono-caja" style={{ background: '#fff' }}>
-                            <Icono nombre={ICONO[ev.id]} />
-                          </span>
-                          <div>
-                            <p className="w5-h4">{NOMBRE[ev.id]}</p>
-                            {archivo?.referencia ? (
-                              <p className="w5-doc__estado w5-verde">
-                                <Icono nombre="verificado" tamano={16} />
-                                Lista
-                              </p>
-                            ) : (
-                              <p className="w5-doc__estado">
-                                <Icono nombre="alerta" tamano={16} />
-                                Por corregir
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      ) : (
-                        <div key={ev.id} className="w5-doc" role="listitem">
-                          <span className="cl-icono-caja">
-                            <Icono nombre={ICONO[ev.id]} />
-                          </span>
-                          <div>
-                            <p className="w5-h4">{NOMBRE[ev.id]}</p>
-                            <p className="w5-doc__estado">
-                              <span className="w5-verde w5-fila" style={{ gap: 4 }}>
-                                <Icono nombre="verificado" tamano={16} />
-                                Lista
-                              </span>
-                              <span className="w5-gris">·</span>
-                              <span className="w5-gris w5-fila" style={{ gap: 4 }}>
-                                <Icono nombre="candado" tamano={16} />
-                                Sin cambios
-                              </span>
-                            </p>
-                          </div>
-                        </div>
-                      ),
-                    )}
-                  </div>
-                  <div className="w5-pila-3">
-                    <div className="w5-pila-1">
-                      <h2 className="w5-h3">{NOMBRE[observada]}</h2>
-                      <p className="w5-pie w5-gris">
-                        {AYUDA[observada]} {monoNumeros(PERMITIDOS)}
-                      </p>
-                    </div>
-                    {archivo ? (
-                      <div className="w5-archivo">
-                        <span className="cl-icono-caja">
-                          <Icono nombre={ICONO[observada]} />
-                        </span>
-                        <div style={{ minWidth: 0 }}>
-                          <p className="w5-archivo__nombre">{archivo.nombre}</p>
-                          {archivo.subiendo ? (
-                            <p className="w5-pie w5-gris" role="status" aria-live="polite">
-                              Subiendo…
-                            </p>
-                          ) : (
-                            <p className="w5-pie w5-gris w5-mono">{formatearMB(archivo.bytes)}</p>
-                          )}
-                        </div>
-                        <button
-                          className="cl-btn cl-btn--texto"
-                          type="button"
-                          onClick={() => {
-                            subida.current = '';
-                            setArchivo(null);
-                          }}
-                        >
-                          {archivo.subiendo ? 'Cancelar' : 'Cambiar'}
-                        </button>
-                      </div>
-                    ) : (
-                      <Soltar
-                        error={error}
-                        otro={!!error}
-                        alElegir={(f) => {
-                          const r = revisarEvidencia(f);
-                          setError(r ?? undefined);
-                          if (r) return;
-                          const clave = nuevaClave();
-                          subida.current = clave;
-                          setArchivo({ nombre: f.name, bytes: f.size, subiendo: true });
-                          repo.subirArchivo('evidencia', f, f.name).then(
-                            (s) => {
-                              if (subida.current !== clave) return;
-                              setArchivo({ nombre: f.name, bytes: f.size, referencia: s.referencia, ...(s.simulado ? { simulado: true } : {}) });
-                            },
-                            (err: unknown) => {
-                              if (subida.current !== clave) return;
-                              setArchivo(null);
-                              setError(mensajeSubida(err));
-                            },
-                          );
-                        }}
-                      />
-                    )}
-                    <AvisoSimulado simulado={archivo?.simulado} />
-                  </div>
-                </div>
-              </div>
-            </main>
-            <div className="w5-corr__barra">
-              <div className="w5-corr__barra-in">
-                <p className="w5-barra-ayuda" id="r10-ayuda-corr">
-                  No tienes que pagar de nuevo.
-                </p>
-                <button className="cl-btn" type="button" disabled={!archivo?.referencia || enviando} aria-describedby="r10-ayuda-corr" onClick={() => void reenviar()}>
-                  Reenviar a revisión
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-        {ia ? <PanelAsistente alCerrar={() => setIa(false)} /> : null}
-      </MarcoEscritorio>
-    </div>
   );
 }

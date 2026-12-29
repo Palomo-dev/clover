@@ -11,6 +11,7 @@ import {
   type ElementoDescubrir,
   type FiltroPreguntas,
   type FiltroRifas,
+  type OpcionesPremio,
   type OpcionesLectura,
   type OpcionesPago,
   type OpcionesReserva,
@@ -19,6 +20,7 @@ import {
   type TamanoRifa,
   type RepositorioCompradores,
 } from '../repositorio';
+import type { PasoVida, PruebaVida } from '@clover/tokens/prueba-vida';
 import type {
   ArchivoSubido,
   Boleto,
@@ -58,9 +60,13 @@ import type {
   ResultadoPago,
   Rifa,
   Rifador,
+  RespaldoPremio,
+  TuLugar,
   VerificacionBoleto,
+  GrupoResumen,
+  Persona,
 } from '../tipos';
-import { cantidad, fecha, miles, numeroBoleto, partesColombia } from '../logica/formato';
+import { cantidad, fecha, miles, numeroBoleto, partesColombia, pesos } from '../logica/formato';
 import { AVISO_TARJETA, filtrarMensaje, pareceEnlace, pareceTarjeta, pareceTelefono } from '../logica/chat';
 import { MAXIMO_NUMEROS, venceReserva, ventasAbiertas } from '../logica/reserva';
 import { hashBoleto } from '../logica/hash';
@@ -74,9 +80,13 @@ import { documentoQueVence,
   municipioMasCercano,
   soloMunicipio,
   validarDatosJugador,
+  limpiarAlias,
+  validarAlias,
 } from '../logica/registro';
 import { municipioPorCodigo, municipios as municipiosEjemplo } from './municipios';
 import { crearTransparenciaEjemplo, type OpcionesTransparenciaEjemplo } from './transparencia';
+import { crearControlEjemplo, type EscenaControl } from './control';
+import { crearCuentaComunidadEjemplo } from './cuenta-comunidad';
 import {
   formatoCelular,
   limpiarCelular,
@@ -97,6 +107,7 @@ import {
   boletos as boletosEjemplo,
   comprador as compradorEjemplo,
   comprobantesDe,
+  entregasPasadas,
   reclamos as reclamosEjemplo,
   rifadores as rifadoresEjemplo,
   rifas as rifasEjemplo,
@@ -104,11 +115,30 @@ import {
   videos as videosEjemplo,
 } from './catalogo';
 import {
+  AYUDA_CODIGO,
+  boletosOcultos,
+  casoAcordado,
+  casoDeCombo,
+  casoNuevo,
+  numerosLibres,
+  reclamosOcultos,
+  respaldos as respaldosEjemplo,
+  respaldosPremio,
+  rifadoresNuevos,
+  rifasNuevas as rifasNuevasEjemplo,
+  todoElPais,
+  rifasOcultas,
+  seVendeEn,
+  videosNuevos,
+  viviendaCombo,
+} from './tanda2-compra';
+import {
   ENLACE_GRUPO_NUEVO,
   conversaciones as conversacionesEjemplo,
   grupos as gruposEjemplo,
   guionAsistente,
   mensajes as mensajesEjemplo,
+  motivosReporte as motivosEjemplo,
   perfiles as perfilesEjemplo,
   preferencias as preferenciasEjemplo,
   preguntas as preguntasEjemplo,
@@ -116,6 +146,11 @@ import {
   detallesReclamosCuenta,
   reclamosCuenta as reclamosCuentaEjemplo,
   respuestaPorDefecto,
+  mensajeSolicitud,
+  seguidoresLaura,
+  solicitudesGrupos,
+  solicitudesRecibidas,
+  vanPorLoMismo,
 } from './social';
 
 export interface OpcionesEjemplo {
@@ -153,6 +188,8 @@ export interface OpcionesEjemplo {
    * Reservar y pagar fallan con `ventas_suspendidas`.
    */
   ventasSuspendidas?: boolean | { motivo?: string; rifas?: Id[] };
+  /** Suma rifas con lo nuevo del servidor: un combo, una con compra mínima y una que solo se vende en Cali. */
+  rifasNuevas?: boolean;
   /** Cambia parámetros de la norma (`parametros()`), p. ej. `{ reservaMinutos: 15 }`. */
   parametros?: Partial<Omit<ParametrosCompra, 'textos'>>;
   /**
@@ -160,6 +197,8 @@ export interface OpcionesEjemplo {
    * sorteo con número aleatorio, y el guion del sorteo en vivo. Ver `OpcionesTransparenciaEjemplo`.
    */
   transparencia?: OpcionesTransparenciaEjemplo;
+  /** «Tu control» en un estado concreto, para mirar cada pantalla. Sin esto, libre y sin límites. */
+  control?: EscenaControl;
 }
 
 const MENSAJE_SESION_REEMPLAZADA =
@@ -193,6 +232,15 @@ function datosLaura(): DatosJugador {
 /** Confirmación de los datos de Laura: el 30/11/2026, antes de su primera compra; vencida, el 20/11/2025. */
 const CONFIRMADO_LAURA = '2026-11-30T10:05:00-05:00';
 const CONFIRMADO_VENCIDO = '2025-11-20T10:05:00-05:00';
+
+const PASOS_VIDA: PasoVida[] = ['frente', 'derecha', 'izquierda', 'cerca'];
+const pasoDeEjemplo = (hechos: number): PruebaVida => ({
+  id: 'prueba-ejemplo',
+  pasos: PASOS_VIDA,
+  hechos,
+  siguiente: PASOS_VIDA[hechos] ?? null,
+  selfie: hechos >= PASOS_VIDA.length ? 'ARC-EJEMPLO-SELFIE' : null,
+});
 
 const MENSAJE_ILEGIBLE =
   'No pudimos leer tu cédula. Toma la foto con buena luz, sin reflejos y con la cédula completa dentro del marco.';
@@ -334,20 +382,27 @@ const FECHAS_RIFA: Record<Id, { autorizada: FechaISO; enVenta: FechaISO }> = {
 // Repositorio
 // ---------------------------------------------------------------------------
 
+/** Los códigos de entrega que salen, uno distinto cada vez que se piden. */
+const CODIGOS_ENTREGA = ['K7QM-4T9X', 'P3WD-8H2N', 'R6JC-5V7L'];
+
 export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): RepositorioCompradores {
   const latencia = opciones.latenciaMs ?? 0;
   const ahora = opciones.ahora ?? (() => new Date());
   const pagoRechazado = opciones.pagoRechazado ?? false;
+  let codigosPedidos = 0;
 
   // Estado en memoria, clonado para que cada instancia sea independiente.
   const suspension = opciones.ventasSuspendidas;
-  const rifasIniciales = clonar(rifasEjemplo).map((r) => {
+  const rifasIniciales = clonar(opciones.rifasNuevas ? [...rifasEjemplo, ...rifasNuevasEjemplo] : rifasEjemplo).map((r) => {
     const suspendida =
       suspension === true || (typeof suspension === 'object' && (!suspension.rifas || suspension.rifas.includes(r.id)));
     if (suspendida) {
       const motivo = typeof suspension === 'object' ? suspension.motivo : undefined;
       r.ventasSuspendidas = motivo ? { motivo } : {};
     }
+    const respaldo = opciones.rifasNuevas ? respaldosEjemplo.find((x) => x.rifa.id === r.id) : undefined;
+    if (respaldo) r.garantias = { ...r.garantias, poliza: '', respaldo: respaldo.codigo };
+    if (opciones.rifasNuevas) r.lugar ??= clonar(todoElPais);
     return r;
   });
   /** Hash del boleto (A-09): determinista, con los datos del boleto y del sorteo. */
@@ -361,16 +416,25 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     sesion: opciones.sesionIniciada ?? true,
     comprador: clonar(compradorEjemplo) as Comprador,
     rifas: rifasIniciales,
-    rifadores: clonar(rifadoresEjemplo),
+    rifadores: clonar(opciones.rifasNuevas ? [...rifadoresEjemplo, ...rifadoresNuevos] : rifadoresEjemplo),
     rifasPasadas: clonar(rifasPasadasEjemplo),
-    videos: clonar(videosEjemplo),
+    videos: clonar(opciones.rifasNuevas ? [...videosEjemplo, ...videosNuevos] : videosEjemplo),
+    /** Solo se abren por su id: no salen en el catálogo ni en la lista de boletos. */
+    ocultos: {
+      rifas: clonar(opciones.rifasNuevas ? rifasOcultas : []),
+      boletos: clonar(opciones.rifasNuevas ? boletosOcultos : []),
+      reclamos: clonar(opciones.rifasNuevas ? reclamosOcultos : []),
+    },
+    respaldosPremio: clonar(respaldosPremio) as Record<Id, RespaldoPremio>,
     boletos: clonar(boletosEjemplo).map(conHash),
     reclamos: clonar(reclamosEjemplo),
     preguntas: clonar(preguntasEjemplo),
     perfiles: clonar(perfilesEjemplo),
     privacidad: clonar(privacidadEjemplo),
     conversaciones: clonar(conversacionesEjemplo),
-    mensajes: clonar(mensajesEjemplo),
+    mensajes: clonar([...mensajesEjemplo, mensajeSolicitud]),
+    solicitudes: clonar(solicitudesRecibidas),
+    solicitudesGrupos: clonar(solicitudesGrupos),
     grupos: clonar(gruposEjemplo),
     preferencias: clonar(preferenciasEjemplo),
     permisoNotificaciones: 'concedido' as const,
@@ -401,6 +465,36 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
   /** Estado de los números de otros compradores, por rifa: se genera solo cuando se pide la rifa. */
   const mapas = new Map<Id, Uint8Array>();
 
+  const visible = (id: Id) => id !== e.comprador.id && !e.privacidad.bloqueados.some((b) => b.id === id);
+  const esMiembro = (g: Grupo) => g.miembros.some((m) => m.id === e.comprador.id);
+
+  function buscarGrupo(id: Id): Grupo {
+    const g = e.grupos.find((x) => x.id === id);
+    if (!g) throw new ErrorDatos('no_encontrado', 'No encontramos ese grupo.');
+    return g;
+  }
+
+  function personaDe(id: Id): Persona | undefined {
+    const loSigo = e.comprador.siguiendo.includes(id);
+    const c = e.perfiles.find((p) => p.id === id);
+    if (c) {
+      const meSigue = seguidoresLaura.includes(id);
+      return { id, nombre: c.alias, alias: c.alias, tipo: 'comprador', ...(c.ciudad ? { ciudad: c.ciudad } : {}), loSigo, meSigue, esAmigo: loSigo && meSigue };
+    }
+    const r = e.rifadores.find((x) => x.id === id);
+    return r ? { id, nombre: r.nombre, tipo: 'rifador', ciudad: r.ciudad, verificado: r.verificado, loSigo } : undefined;
+  }
+
+  const resumenGrupo = (g: Grupo): GrupoResumen => ({
+    id: g.id,
+    nombre: g.nombre,
+    cantidadMiembros: g.cantidadMiembros ?? g.miembros.length,
+    estado: esMiembro(g) ? 'miembro' : (g.estado ?? 'fuera'),
+    ...(g.descripcion ? { descripcion: g.descripcion } : {}),
+    ...(g.categoria ? { categoria: g.categoria } : {}),
+    ...(g.publico !== undefined ? { publico: g.publico } : {}),
+  });
+
   const pausa = (): Promise<void> =>
     latencia > 0 ? new Promise((resolver) => setTimeout(resolver, latencia)) : Promise.resolve();
 
@@ -424,6 +518,18 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     if (!e.sesion) throw new ErrorDatos('sin_sesion', 'Inicia sesión para continuar.');
   }
 
+  /** Un reclamo propio que todavía se puede contestar o cerrar (C16). */
+  function reclamoAbierto(id: Id) {
+    exigirSesion();
+    const reclamo = e.reclamosCuenta.find((r) => r.id === id);
+    if (!reclamo) throw new ErrorDatos('no_encontrado', 'No encontramos ese reclamo.');
+    if (reclamo.estado === 'cerrado') {
+      throw new ErrorDatos('desconocido', 'Este caso ya está cerrado. Si necesitas algo más, abre uno nuevo.', { codigoApi: 'CASO_CERRADO' });
+    }
+    const extra = (e.detallesReclamos[id] ??= { detalle: '', mensajes: [] });
+    return { reclamo, extra };
+  }
+
   function exigirVentasActivas(rifa: Rifa, numeros: string[]): void {
     if (rifa.ventasSuspendidas) {
       throw new ErrorDatos('ventas_suspendidas', MENSAJE_VENTAS_SUSPENDIDAS, {
@@ -444,7 +550,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
   }
 
   function buscarRifa(id: Id): Rifa {
-    const rifa = e.rifas.find((r) => r.id === id);
+    const rifa = e.rifas.find((r) => r.id === id) ?? e.ocultos.rifas.find((r) => r.id === id);
     if (!rifa) throw new ErrorDatos('no_encontrado', 'No encontramos esa rifa.');
     return rifa;
   }
@@ -456,22 +562,127 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
   }
 
   function buscarBoleto(id: Id): Boleto {
-    const boleto = e.boletos.find((b) => b.id === id);
+    const boleto = e.boletos.find((b) => b.id === id) ?? e.ocultos.boletos.find((b) => b.id === id);
     if (!boleto) throw new ErrorDatos('no_encontrado', 'No encontramos ese boleto.');
     return boleto;
   }
 
   function buscarConversacion(id: Id): Conversacion {
-    const c = e.conversaciones.find((x) => x.id === id);
+    const c = e.conversaciones.find((x) => x.id === id) ?? e.solicitudes.find((x) => x.id === id);
     if (!c) throw new ErrorDatos('no_encontrado', 'No encontramos esa conversación.');
     return c;
   }
 
   function buscarReclamo(boletoId: Id): Reclamo {
-    const r = e.reclamos.find((x) => x.boletoId === boletoId);
+    const r = e.reclamos.find((x) => x.boletoId === boletoId) ?? e.ocultos.reclamos.find((x) => x.boletoId === boletoId);
     if (!r) throw new ErrorDatos('no_encontrado', 'Este boleto no tiene un premio por reclamar.');
     return r;
   }
+
+  /** En un combo, el premio pedido o el primero que falte por entregar, con su propia entrega. */
+  function conPremio(r: Reclamo, premioId?: Id): Reclamo {
+    if (!r.combo) return r;
+    const premios = r.combo.premios;
+    const p = premioId ? premios.find((x) => x.id === premioId) : (premios.find((x) => !x.entregado) ?? premios[0]);
+    if (!p) throw new ErrorDatos('no_encontrado', 'Ese premio no es de este combo.');
+    return {
+      ...r,
+      premioId: p.id,
+      premio: { nombre: p.nombre, valor: p.valor },
+      pasos: { identidad: r.pasos.identidad, entrega: p.cita || p.entregado ? 'hecho' : 'pendiente', declaracion: p.entregado ? 'hecho' : 'pendiente' },
+      ...(p.venceEntrega ? { venceEntrega: p.venceEntrega } : {}),
+      ...(p.id === 'pr-apto' && p.estadoCodigo === 'en_escritura' ? { vivienda: viviendaCombo } : {}),
+      ...(p.cita
+        ? {
+            entrega: {
+              fecha: p.cita.fecha,
+              franja: p.cita.franja,
+              lugar: p.cita.lugar ?? '',
+              quienEntrega: 'Grupo Vivir Medellín S.A.S.',
+              envio: 'Por cuenta del rifador, sin costo para ti',
+              acordada: true,
+              acta: 'N.º 000000',
+              actaFirmada: p.entregado,
+              declaracionSubida: true,
+              recibido: p.entregado,
+            },
+          }
+        : {}),
+    };
+  }
+
+  /** Dónde está la persona: la ciudad que eligió para mirar o, si no, la de su registro. */
+  function lugarDeLaPersona(filtro: FiltroRifas = {}): TuLugar {
+    const codigo = filtro.municipio ?? (filtro.departamento ? undefined : e.sesion ? e.jugador?.municipio.codigoDane : undefined);
+    const m = codigo ? municipioPorCodigo(codigo) : undefined;
+    const origen = filtro.municipio || filtro.departamento ? 'consulta' : 'registro';
+    if (m) return { municipio: m.codigoDane, municipioNombre: m.nombre, departamento: m.codigoDane.slice(0, 2), departamentoNombre: m.departamento, origen };
+    if (filtro.departamento) {
+      const nombre = municipiosEjemplo.find((x) => x.codigoDane.startsWith(filtro.departamento ?? ''))?.departamento;
+      return { departamento: filtro.departamento, ...(nombre ? { departamentoNombre: nombre } : {}), origen };
+    }
+    return { origen: 'desconocido' };
+  }
+
+  /** La rifa vista desde un lugar: si se puede comprar ahí. */
+  function desde(rifa: Rifa, lugar: TuLugar): Rifa {
+    if (!rifa.lugar) return rifa;
+    const puede = seVendeEn(rifa.lugar, lugar);
+    const { puedeComprarAqui: _antes, ...resto } = rifa;
+    return { ...resto, tuLugar: lugar, ...(puede === undefined ? {} : { puedeComprarAqui: puede }) };
+  }
+
+  /** Frena la compra donde la rifa no se vende. Manda el lugar del dispositivo; sin él, el del registro. */
+  function exigirLugar(rifa: Rifa, ubicacion?: Ubicacion): void {
+    if (!rifa.lugar) return;
+    const cerca = ubicacion ? municipioMasCercano(municipiosEjemplo, ubicacion) : undefined;
+    if (ubicacion && !cerca) {
+      throw new ErrorDatos('fuera_de_lugar', `Esta rifa solo se vende ${rifa.lugar.tipo === 'pais' ? 'en Colombia' : `en ${rifa.lugar.texto}`}. Según tu ubicación, estás fuera de ese lugar. Puedes verla, pero no comprarla.`, {
+        lugar: rifa.lugar,
+        tuLugar: { origen: 'dispositivo' } satisfies TuLugar,
+      });
+    }
+    if (rifa.lugar.tipo === 'pais') return;
+    const lugar: TuLugar = cerca ? { ...lugarDeLaPersona({ municipio: cerca.codigoDane }), origen: 'dispositivo' } : lugarDeLaPersona();
+    const puede = seVendeEn(rifa.lugar, lugar);
+    if (puede) return;
+    const detalles = { lugar: rifa.lugar, tuLugar: lugar };
+    if (puede === undefined) {
+      throw new ErrorDatos(
+        'lugar_desconocido',
+        `Esta rifa solo se vende en ${rifa.lugar.texto}. Para comprar, activa tu ubicación o completa el municipio en tu registro.`,
+        detalles,
+      );
+    }
+    const estas = `${lugar.municipioNombre} (${lugar.departamentoNombre})`;
+    throw new ErrorDatos(
+      'fuera_de_lugar',
+      `Esta rifa solo se vende en ${rifa.lugar.texto}. ${lugar.origen === 'registro' ? 'Según tu registro, vives' : 'Según tu ubicación, estás'} en ${estas}. Puedes verla, pero no comprarla.`,
+      detalles,
+    );
+  }
+
+  /** El respaldo de un premio ganado; sin caso abierto, el rifador todavía está a tiempo. */
+  function respaldoDelPremio(boletoId: Id, opcionesPremio?: OpcionesPremio): RespaldoPremio {
+    const r = conPremio(buscarReclamo(boletoId), opcionesPremio?.premioId);
+    const hallado = e.respaldosPremio[boletoId];
+    if (hallado) return hallado;
+    const rifa = buscarRifa(r.rifaId);
+    return (e.respaldosPremio[boletoId] = {
+      rifaId: rifa.id,
+      premio: r.premio?.nombre ?? rifa.nombre,
+      valorPremio: r.premio?.valor ?? rifa.valorPremio,
+      ...(rifa.garantias.respaldo ? { respaldo: rifa.garantias.respaldo } : {}),
+      puedePedir: false,
+      ...(r.venceEntrega
+        ? { venceRifador: r.venceEntrega, porQueNo: { codigo: 'PLAZO_VIGENTE', texto: `El rifador tiene hasta el ${fecha(r.venceEntrega)} para entregarte el premio.` } }
+        : {}),
+      puedeResponder: false,
+      puedeConfirmar: false,
+    });
+  }
+
+  const pasoNoDisponible = (mensaje: string, codigoApi: string) => new ErrorDatos('paso_no_disponible', mensaje, { codigoApi });
 
   function conRifa(boleto: Boleto): BoletoConRifa {
     const rifa = buscarRifa(boleto.rifaId);
@@ -576,10 +787,11 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     const vendidosOtros = Math.max(0, rifa.vendidos - propios.comprados.size);
     const reservadosOtros = Math.max(0, rifa.reservados - propios.reservados.size);
 
+    const libres = new Set((numerosLibres[rifa.id] ?? []).map(Number));
     const candidatos = new Int32Array(total);
     let largo = 0;
     for (let i = 0; i < total; i++) {
-      if (!propios.comprados.has(i) && !propios.reservados.has(i)) candidatos[largo++] = i;
+      if (!propios.comprados.has(i) && !propios.reservados.has(i) && !libres.has(i)) candidatos[largo++] = i;
     }
     const marcar = Math.min(largo, vendidosOtros + reservadosOtros);
     const azar = azarCon(hash(rifa.id));
@@ -632,6 +844,8 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
   /** Elige al azar hasta `cantidad` números disponibles (sin los de `fuera`), ordenados. */
   function elegirDisponibles(rifa: Rifa, cantidadPedida: number, fuera: Set<number> = new Set()): string[] {
     const estado = lectorDe(rifa);
+    const conocidos = (numerosLibres[rifa.id] ?? []).filter((n) => estado(Number(n)) === 'disponible' && !fuera.has(Number(n)));
+    if (cantidadPedida > 0 && conocidos.length >= cantidadPedida) return conocidos.slice(0, cantidadPedida);
     const libres: number[] = [];
     for (let i = 0; i < rifa.cantidadBoletos; i++) if (estado(i) === 'disponible' && !fuera.has(i)) libres.push(i);
     const azar = azarCon(hash(`${rifa.id}:azar:${++e.contador}`));
@@ -831,6 +1045,31 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     };
   }
 
+  /** «Quiero 1 boleto del carro eléctrico» cuando son desde 5, y «¿Por qué no puedo comprar el iPhone?» de otra ciudad. */
+  function porMinimoOLugar(texto: string): RespuestaAsistente | undefined {
+    const de = (id: Id) => e.rifas.find((r) => r.id === id);
+    const carro = de('carro-minimo-5');
+    const minimo = carro?.compraMinima ?? 1;
+    if (carro && minimo > 1 && coincideClave(texto, 'carro electrico') && /\b(quiero|reserv\w*|compr\w*)\b/i.test(texto)) {
+      const pedidos = Number(/\b(\d{1,2})\b(?=\s+(?:boletos?|n[uú]meros?))/i.exec(texto)?.[1] ?? 1);
+      const cuantos = Math.max(pedidos, Math.min(minimo, carro.cantidadBoletos - carro.vendidos));
+      const intro = pedidos < cuantos ? `Esa rifa se compra desde ${minimo} boletos. Son ${pesos(cuantos * carro.precioBoleto, carro.moneda)} en total. ` : '';
+      return {
+        texto: `${intro}Estos ${cuantos} están libres:`,
+        confirmacion: { pregunta: `¿Reservo los ${cuantos}?`, accion: 'reservar', rifaId: carro.id, numeros: elegirDisponibles(carro, cuantos) },
+      };
+    }
+    const iphone = de('iphone-17-cali');
+    if (iphone?.lugar && coincideClave(texto, 'por que no puedo comprar') && /iphone/i.test(texto)) {
+      const ciudad = lugarDeLaPersona().municipioNombre ?? 'Medellín';
+      return {
+        texto: `Esa rifa solo se vende en ${iphone.lugar.lugares[0]?.nombre ?? 'otra ciudad'} y tú estás en ${ciudad}. Cuenta dónde estás al pagar.`,
+        porLugar: { rifaId: iphone.id, ciudad },
+      };
+    }
+    return undefined;
+  }
+
   function boletosActuales(resp: RespuestaAsistente): RespuestaAsistente {
     const mios = e.boletos;
     if (mios.length === 0) return { texto: 'Todavía no tienes boletos.' };
@@ -863,9 +1102,69 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     opciones: opciones.transparencia ?? {},
   });
 
+  /** Regalos, avisos, gustos, idioma y país. */
+  const { seOculta, ...cuentaComunidad } = crearCuentaComunidadEjemplo({
+    ahora,
+    pausa,
+    haySesion: () => e.sesion,
+    exigirSesion,
+    comprador: () => e.comprador,
+    rifa: (id) => e.rifas.find((r) => r.id === id),
+    rifador: (id) => e.rifadores.find((r) => r.id === id),
+    video: (id) => e.videos.find((v) => v.id === id),
+    grupos: () => catalogoEjemplo.grupos.map((g) => ({ codigo: g.codigo, nombre: g.nombre })),
+  });
+
+  const soltar = (r: ReservaInterna) => {
+    r.estado = 'liberada';
+    const rifa = buscarRifa(r.rifaId);
+    rifa.reservados = Math.max(0, rifa.reservados - r.numeros.length);
+    avisar(rifa.id);
+  };
+  const misReservas = () => {
+    vencerReservas();
+    return [...e.reservas.values()].filter((r) => r.estado === 'activa' && r.conDueno);
+  };
+  /** Límites, pausa y autoexclusión. */
+  const { exigirPuedeComprar, exigirLimite, bloqueado, exigirVerRifa, ...control } = crearControlEjemplo({
+    ahora,
+    pausa,
+    exigirSesion,
+    haySesion: () => e.sesion,
+    boletos: () => e.boletos,
+    rifa: (id) => e.rifas.find((r) => r.id === id),
+    enReserva: (menos) => misReservas().filter((r) => r.id !== menos).reduce((s, r) => s + r.total, 0),
+    soltarReservas: () => misReservas().forEach(soltar),
+    correo: () => e.comprador.correo,
+    ...(opciones.control ? { escena: opciones.control } : {}),
+  });
+
+  /** Chat nuevo: nace con el primer mensaje. A quien no sigue a Laura le llega como solicitud. */
+  function abrirChat(id: Id): Conversacion {
+    const persona = personaDe(id);
+    if (!persona) throw new ErrorDatos('no_encontrado', 'Este perfil ya no está disponible.');
+    const previa = e.conversaciones.find((c) => c.contraparteId === id && (c.tipo === 'comprador' || c.tipo === 'rifador'));
+    if (previa) return previa;
+    const nueva: Conversacion = {
+      id: `c-${id}`,
+      tipo: persona.tipo === 'rifador' ? 'rifador' : 'comprador',
+      nombre: persona.nombre,
+      ...(persona.verificado ? { verificado: true } : {}),
+      vistaPrevia: '',
+      fecha: isoColombia(ahora()),
+      noLeidos: 0,
+      contraparteId: id,
+      ...(persona.tipo === 'comprador' && !persona.meSigue ? { solicitud: 'enviada' as const } : {}),
+    };
+    e.conversaciones.push(nueva);
+    return nueva;
+  }
+
   const repo: RepositorioCompradores = {
     modo: 'ejemplo',
     ...transparencia,
+    ...cuentaComunidad,
+    ...control,
 
     // Sesión y cuenta ---------------------------------------------------------
 
@@ -873,6 +1172,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       await pausa();
       reemplazarSiToca();
       return e.sesion ? clonar(e.comprador) : null;
+    },
+
+    async ingresoCelular() {
+      return true;
     },
 
     async enviarCodigo(contacto) {
@@ -951,13 +1254,14 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       e.preferencias = { ...prefs, resultados: true, pasosPremio: true };
     },
 
-    async abrirReclamo(tema, detalle, rifaId) {
+    async abrirReclamo(tema, detalle, rifaId, adjuntos = []) {
       await pausa();
       exigirSesion();
       if (!tema.trim()) throw new ErrorDatos('desconocido', 'Elige el tipo de reclamo.');
       if (detalle.trim().length < 20) {
         throw new ErrorDatos('desconocido', 'Cuéntanos un poco más: escribe al menos 20 caracteres.');
       }
+      if (adjuntos.length > 3) throw new ErrorDatos('desconocido', 'Son máximo 3 archivos.');
       const id = `REC-2026-${(e.siguienteReclamo++).toString().padStart(4, '0')}`;
       const abierto = isoColombia(ahora());
       const nuevo: ReclamoCuenta = {
@@ -971,7 +1275,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       e.detallesReclamos[id] = {
         detalle: detalle.trim(),
         ...(rifaId ? { rifaId } : {}),
-        mensajes: [{ id: `m-${id}-1`, autor: 'yo', fecha: abierto, texto: detalle.trim() }],
+        mensajes: [{ id: `m-${id}-1`, autor: 'yo', fecha: abierto, texto: detalle.trim(), ...(adjuntos.length ? { adjuntos: adjuntos.length } : {}) }],
       };
       return { id };
     },
@@ -996,8 +1300,9 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         cambios[campo] = valor.trim();
       }
       if (datos.alias !== undefined) {
-        const alias = datos.alias.trim();
-        if (alias.length < 3) throw new ErrorDatos('desconocido', 'El alias debe tener al menos 3 caracteres.', { campo: 'alias' });
+        const alias = limpiarAlias(datos.alias);
+        const error = validarAlias(alias);
+        if (error) throw new ErrorDatos('desconocido', error, { campo: 'alias' });
         cambios.alias = alias;
       }
       // Como en la API: el correo y el celular solo cambian con código (`pedirCambioContacto`).
@@ -1076,22 +1381,40 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return clonar({ ...reclamo, ...extra });
     },
 
+    async escribirEnReclamo(id, texto): Promise<ReclamoCuentaDetalle> {
+      await pausa();
+      const { reclamo, extra } = reclamoAbierto(id);
+      if (!texto.trim()) throw new ErrorDatos('desconocido', 'Escribe tu mensaje.');
+      extra.mensajes.push({ id: `m-${id}-${extra.mensajes.length + 1}`, autor: 'yo', fecha: isoColombia(ahora()), texto: texto.trim() });
+      return clonar({ ...reclamo, ...extra });
+    },
+
+    async cerrarReclamo(id): Promise<ReclamoCuentaDetalle> {
+      await pausa();
+      const { reclamo, extra } = reclamoAbierto(id);
+      reclamo.estado = 'cerrado';
+      reclamo.cerradoEn = isoColombia(ahora());
+      delete reclamo.respuestaAntesDe;
+      return clonar({ ...reclamo, ...extra });
+    },
+
     // Descubrir e intereses ---------------------------------------------------
 
     async descubrir() {
       await pausa();
+      if (bloqueado()) return [];
       const peso = (rifa: Rifa) =>
         (e.comprador.siguiendo.includes(rifa.rifadorId) ? 2 : 0) + (e.comprador.intereses.includes(rifa.categoria) ? 1 : 0);
       const elementos: ElementoDescubrir[] = [];
       for (const video of e.videos) {
         const rifa = e.rifas.find((r) => r.id === video.rifaId);
-        if (!rifa || rifa.estado !== 'en_venta') continue;
+        if (!rifa || rifa.estado !== 'en_venta' || seOculta(video, rifa)) continue;
         elementos.push({
           video,
           rifa,
           rifador: buscarRifador(rifa.rifadorId),
-          siguiendo: e.comprador.siguiendo.includes(rifa.rifadorId),
-          guardada: e.guardadas.has(rifa.id),
+          siguiendo: e.sesion && e.comprador.siguiendo.includes(rifa.rifadorId),
+          guardada: e.sesion && e.guardadas.has(rifa.id),
         });
       }
       return clonar(elementos.sort((a, b) => peso(b.rifa) - peso(a.rifa)));
@@ -1099,20 +1422,29 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
     async guardarIntereses(categorias: Categoria[]) {
       await pausa();
+      exigirSesion();
       e.comprador.intereses = [...new Set(categorias)];
     },
 
     async guardarRifa(rifaId, guardada) {
       await pausa();
+      exigirSesion();
       buscarRifa(rifaId);
       if (guardada) e.guardadas.add(rifaId);
       else e.guardadas.delete(rifaId);
+    },
+
+    async rifasGuardadas() {
+      await pausa();
+      exigirSesion();
+      return [...e.guardadas];
     },
 
     // Catálogo y ficha ------------------------------------------------------------
 
     async rifas(filtro: FiltroRifas = {}) {
       await pausa();
+      if (bloqueado()) return [];
       let lista = e.rifas.filter((r) => r.estado === 'en_venta');
       // Grupo por código o por nombre, como `grupo=` en la API («tecnologia» o «Tecnología»).
       const grupo = filtro.grupo ?? (filtro.categoria && filtro.categoria !== 'Todas' ? filtro.categoria : undefined);
@@ -1128,6 +1460,11 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
           return c !== undefined && (claves.has(sinTildes(c.codigo)) || claves.has(sinTildes(c.nombre)));
         });
       }
+      if (filtro.combos) lista = lista.filter((r) => r.esCombo === true);
+      const donde = lugarDeLaPersona(filtro);
+      lista = lista.map((r) => desde(r, donde));
+      if (!filtro.todas) lista = lista.filter((r) => !r.lugar || r.puedeComprarAqui === true);
+      if (filtro.sinMinimo) lista = lista.filter((r) => (r.compraMinima ?? 1) <= 1);
       if (filtro.cantidadMin !== undefined) {
         const minimo = filtro.cantidadMin;
         lista = lista.filter((r) => r.cantidadBoletos >= minimo);
@@ -1176,6 +1513,12 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         case 'recientes':
           lista.sort((a, b) => Date.parse(enVentaDesde(b)) - Date.parse(enVentaDesde(a)));
           break;
+        case 'cercania': {
+          // Dentro de cada grupo, el sorteo más próximo; al final, las que no se venden donde está.
+          const lejos = (r: Rifa) => (r.puedeComprarAqui === false ? 3 : ['municipio', 'departamento', 'pais'].indexOf(r.lugar?.tipo ?? 'pais'));
+          lista.sort((a, b) => lejos(a) - lejos(b) || Date.parse(a.fechaSorteo) - Date.parse(b.fechaSorteo));
+          break;
+        }
       }
       // Como la tarjeta de la API: el nombre del rifador va en la rifa (C1 no lo pide aparte).
       return clonar(lista).map((r) => {
@@ -1189,9 +1532,16 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return clonar(catalogoEjemplo);
     },
 
+    async lugarCatalogo(filtro: FiltroRifas = {}) {
+      const aqui = await repo.rifas({ ...filtro, todas: false });
+      const todas = await repo.rifas({ ...filtro, todas: true });
+      return { lugar: lugarDeLaPersona(filtro), fuera: todas.length - aqui.length };
+    },
+
     async rifa(id) {
       await pausa();
-      const rifa = buscarRifa(id);
+      exigirVerRifa(id);
+      const rifa = desde(buscarRifa(id), lugarDeLaPersona());
       return clonar({ rifa, rifador: buscarRifador(rifa.rifadorId) });
     },
 
@@ -1329,6 +1679,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       await pausa();
       const rifa = buscarRifa(rifaId);
       const pedidos = [...new Set(numeros.map((n) => numeroBoleto(n, rifa.cifras)))].sort();
+      exigirPuedeComprar();
       exigirVentasActivas(rifa, pedidos);
       if (rifa.estado !== 'en_venta' || !ventasAbiertas(rifa.cierreVentas, ahora())) {
         throw new ErrorDatos('no_disponible', 'Las ventas de esta rifa están cerradas.', { numeros: pedidos });
@@ -1340,6 +1691,17 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         throw new ErrorDatos('no_disponible', `Puedes reservar hasta ${MAXIMO_NUMEROS} números por compra.`, {
           numeros: pedidos,
           maximo: MAXIMO_NUMEROS,
+        });
+      }
+      exigirLugar(rifa, opcionesReserva.ubicacion);
+      // Como en la API: si quedan menos boletos que el mínimo, se venden sueltos.
+      const libres = rifa.cantidadBoletos - rifa.vendidos - rifa.reservados;
+      const minimo = libres >= (rifa.compraMinima ?? 1) ? (rifa.compraMinima ?? 1) : 1;
+      if (pedidos.length < minimo) {
+        const faltan = minimo - pedidos.length;
+        throw new ErrorDatos('compra_minima', `Esta rifa se compra desde ${minimo} boletos. Te ${faltan === 1 ? 'falta 1' : `faltan ${faltan}`}.`, {
+          minimo,
+          elegidos: pedidos.length,
         });
       }
       const estado = lectorDe(rifa);
@@ -1354,6 +1716,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
             : `Estos números ya no están disponibles: ${listaConY(ocupados)}.`;
         throw new ErrorDatos('no_disponible', mensaje, { numeros: ocupados });
       }
+      exigirLimite(rifa.precioBoleto, pedidos.length, minimo);
       const creada = ahora();
       const reserva: ReservaInterna = {
         id: siguienteId('reserva'),
@@ -1426,9 +1789,13 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
           { pantalla: 'registro_jugador' },
         );
       }
-      exigirVentasActivas(buscarRifa(r.rifaId), r.numeros);
+      exigirPuedeComprar();
+      const enVenta = buscarRifa(r.rifaId);
+      exigirVentasActivas(enVenta, r.numeros);
+      exigirLimite(enVenta.precioBoleto, r.numeros.length, 1, r.id);
       // Como en la API: pagar una reserva hecha sin sesión la deja a nombre de quien paga.
       r.conDueno = true;
+      exigirLugar(buscarRifa(r.rifaId), opcionesPago.ubicacion ?? r.ubicacion);
       if (opcionesPago.ubicacion) r.ubicacionPago = clonar(opcionesPago.ubicacion);
       const rifa = buscarRifa(r.rifaId);
       if (pagoRechazado || opcionesPago.simularRechazo) {
@@ -1494,10 +1861,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return clonar(e.reclamos);
     },
 
-    async reclamo(boletoId) {
+    async reclamo(boletoId, opcionesPremio) {
       await pausa();
       exigirSesion();
-      return clonar(buscarReclamo(boletoId));
+      return clonar(conPremio(buscarReclamo(boletoId), opcionesPremio?.premioId));
     },
 
     async enviarVerificacion(boletoId, archivos, opcionesVerificacion: OpcionesVerificacion = {}) {
@@ -1511,7 +1878,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         r.fechas = { ...r.fechas, identidad: isoColombia(ahora()) };
         return clonar(r);
       }
-      if (archivos.cedula.length < 2 || !archivos.selfie) {
+      if (!r.rechazo && (!archivos.cedula[0] || !archivos.cedula[1] || !archivos.selfie)) {
         throw new ErrorDatos('desconocido', 'Faltan fotos: la cédula por ambas caras y la selfie.');
       }
       const escenario = opcionesVerificacion.simular ?? 'en_revision';
@@ -1521,6 +1888,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         r.rechazo = {
           motivo: escenario === 'rechazada' ? 'La foto del respaldo de la cédula salió borrosa.' : 'La cédula no coincide con el titular del boleto.',
           ...(escenario === 'rechazada' ? { fotoARepetir: 'cedula_reverso' } : {}),
+          fotosARepetir: escenario === 'rechazada' ? ['cedula_reverso'] : ['cedula_frente', 'cedula_reverso'],
           intento,
           contactoPersona: intento >= 2,
         };
@@ -1545,14 +1913,14 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return clonar(r);
     },
 
-    async proponerEntrega(boletoId, fechaPropuesta, franja, _comentario) {
+    async proponerEntrega(boletoId, fechaPropuesta, franja, _comentario, opciones) {
       await pausa();
       exigirSesion();
       const r = buscarReclamo(boletoId);
       r.entrega = {
         fecha: fechaPropuesta,
         franja,
-        lugar: r.entrega?.lugar ?? '',
+        lugar: opciones?.direccion ? `Tu dirección en ${e.comprador.ciudad}: ${opciones.direccion}` : (r.entrega?.lugar ?? ''),
         quienEntrega: r.entrega?.quienEntrega ?? '',
         envio: r.entrega?.envio ?? '',
         acordada: false,
@@ -1576,10 +1944,93 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return clonar(r);
     },
 
-    async confirmarRecibido(boletoId) {
+    async pedirCodigoEntrega(boletoId) {
       await pausa();
       exigirSesion();
       const r = buscarReclamo(boletoId);
+      if (r.codigoEntrega?.validadoEn) throw new ErrorDatos('codigo_usado', 'Ya entregaste tu código al recibir el premio.', { codigoApi: 'CODIGO_YA_USADO' });
+      if (!r.combo && !r.entrega?.acordada) throw new ErrorDatos('no_disponible', 'Disponible cuando acuerden la entrega');
+      if (r.combo ? r.combo.entregados === r.combo.total : r.entrega?.recibido) {
+        throw pasoNoDisponible('Este premio ya no necesita código: está entregado o prescrito.', 'CODIGO_NO_DISPONIBLE');
+      }
+      // Cada vez sale uno nuevo; el código solo va en esta respuesta, como en la API.
+      const codigo = CODIGOS_ENTREGA[codigosPedidos++ % CODIGOS_ENTREGA.length] ?? 'K7QM-4T9X';
+      r.codigoEntrega = { bloqueado: false, generadoEn: isoColombia(ahora()), ayuda: AYUDA_CODIGO };
+      return clonar({ ...conPremio(r), codigoEntrega: { ...r.codigoEntrega, codigo } });
+    },
+
+    // Respaldo de entrega -------------------------------------------------------
+
+    async respaldo(codigo) {
+      await pausa();
+      const cifras = codigo.replace(/\D/g, '');
+      const buscado = `RC-${cifras.padStart(5, '0')}`;
+      const r = cifras ? respaldosEjemplo.find((x) => x.codigo === buscado) : undefined;
+      if (!r) {
+        throw new ErrorDatos('no_encontrado', `El código ${cifras ? buscado : codigo.trim()} no es de Clover. No compres un boleto que muestre ese respaldo.`, { codigoApi: 'RESPALDO_NO_EXISTE' });
+      }
+      return clonar(r);
+    },
+
+    async respaldoPremio(boletoId, opcionesPremio) {
+      await pausa();
+      exigirSesion();
+      return clonar(respaldoDelPremio(boletoId, opcionesPremio));
+    },
+
+    async pedirRespaldo(boletoId, pedido, opcionesPremio) {
+      await pausa();
+      exigirSesion();
+      const r = respaldoDelPremio(boletoId, opcionesPremio);
+      if (r.caso) throw pasoNoDisponible('Ya pediste que Clover responda por este premio.', 'RESPALDO_YA_PEDIDO');
+      if (!r.puedePedir) throw new ErrorDatos('plazo_vigente', r.porQueNo?.texto ?? 'El rifador todavía está a tiempo de entregarte el premio.', { codigoApi: 'PLAZO_VIGENTE', detalles: { vence: r.venceRifador } });
+      const direccion = pedido.direccion.trim();
+      if (direccion.length < 8 || direccion.length > 200) throw new ErrorDatos('desconocido', 'Escribe la dirección completa, con la ciudad.', { campos: { direccion: 'Escribe la dirección completa, con la ciudad.' } });
+      r.caso = { ...(r.respaldo ? casoNuevo() : casoDeCombo(isoColombia(ahora()))), motivo: pedido.motivo, direccion, pedidoEn: isoColombia(ahora()) };
+      r.puedePedir = false;
+      return clonar(r);
+    },
+
+    async responderRespaldo(boletoId, acepta, opcionesPremio) {
+      await pausa();
+      exigirSesion();
+      const r = respaldoDelPremio(boletoId, opcionesPremio);
+      if (!r.caso || !r.puedeResponder) throw pasoNoDisponible('Este caso ya va en otro paso.', 'CASO_EN_OTRO_PASO');
+      const { motivo, direccion, pedidoEn } = r.caso;
+      r.caso = { ...(acepta ? casoAcordado() : casoNuevo()), motivo, direccion, pedidoEn };
+      r.puedeResponder = false;
+      r.puedeConfirmar = acepta;
+      return clonar(r);
+    },
+
+    async confirmarRespaldo(boletoId, opcionesPremio) {
+      await pausa();
+      exigirSesion();
+      const r = respaldoDelPremio(boletoId, opcionesPremio);
+      if (!r.caso || !r.puedeConfirmar) throw pasoNoDisponible('Este caso ya va en otro paso.', 'CASO_EN_OTRO_PASO');
+      const hoy = isoColombia(ahora());
+      r.caso = { ...r.caso, estado: 'entregado', recibidoEn: hoy, entregadoEn: hoy, pasos: r.caso.pasos.map((p) => ({ ...p, hecho: true })) };
+      r.puedeConfirmar = false;
+      return clonar(r);
+    },
+
+    async confirmarRecibido(boletoId, opcionesPremio) {
+      await pausa();
+      exigirSesion();
+      const r = buscarReclamo(boletoId);
+      if (r.combo) {
+        const p = r.combo.premios.find((x) => x.id === conPremio(r, opcionesPremio?.premioId).premioId);
+        if (!p || p.entregado) throw pasoNoDisponible('Ya confirmaste que recibiste este premio.', 'ENTREGA_CERRADA');
+        if (p.estadoCodigo !== 'cita_acordada') throw new ErrorDatos('no_disponible', 'Disponible cuando acuerden la entrega');
+        Object.assign(p, { entregado: true, estado: 'Recibido', estadoCodigo: 'recibido', recibidoEn: isoColombia(ahora()) });
+        delete p.cita;
+        const total = r.combo.total;
+        r.combo.entregados = r.combo.premios.filter((x) => x.entregado).length;
+        const todos = r.combo.entregados === total;
+        r.combo.texto = todos ? `Ya tienes los ${total}` : `Ya vas en ${r.combo.entregados} de ${total}`;
+        if (todos) r.pasos = { ...r.pasos, entrega: 'hecho', declaracion: 'hecho' };
+        return clonar(conPremio(r, p.id));
+      }
       const entrega = r.entrega;
       if (!entrega?.acordada) throw new ErrorDatos('no_disponible', 'Disponible cuando acuerden la entrega');
       const diaEntrega = Date.parse(`${entrega.fecha.slice(0, 10)}T00:00:00-05:00`);
@@ -1591,6 +2042,18 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       r.pasos.declaracion = 'hecho';
       r.fechas = { ...r.fechas, declaracion: isoColombia(ahora()) };
       return clonar(r);
+    },
+
+    // Descargas: los PDF los arma el servidor; en ejemplo no hay --------------------
+
+    async documentos() {
+      await pausa();
+      return [];
+    },
+
+    async descargar() {
+      await pausa();
+      throw new ErrorDatos('no_implementado', 'En los datos de ejemplo no hay documentos para descargar.');
     },
 
     // Verificador público --------------------------------------------------------
@@ -1627,6 +2090,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
           cifras: rifa.cifras,
           reglaSorteo: rifa.reglaSorteo,
           garantias: rifa.garantias,
+          nivel: rifa.nivel,
           ...(rifa.resultado ? { resultado: rifa.resultado } : {}),
         },
         rifador: { nombre: rifador.nombre, verificado: rifador.verificado },
@@ -1648,7 +2112,8 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
     async rifador(id) {
       await pausa();
-      return clonar(buscarRifador(id));
+      const loSigo = e.sesion && e.comprador.siguiendo.includes(id);
+      return { ...clonar(buscarRifador(id)), ...(loSigo ? { loSigo } : {}) };
     },
 
     async rifasDeRifador(id) {
@@ -1667,18 +2132,24 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return clonar(e.videos.filter((v) => suyas.has(v.rifaId)));
     },
 
-    async seguir(rifadorId, seguir) {
+    async entregasDeRifador(id) {
+      await pausa();
+      buscarRifador(id);
+      return (e.rifasPasadas[id] ?? [])
+        .filter((r) => r.premioEntregado)
+        .map((r) => ({ rifaId: r.id, premio: r.nombre, numeroGanador: r.numeroGanador, fechaSorteo: r.fechaSorteo, ...(entregasPasadas[r.id] ?? { entregadoEn: r.fechaSorteo }) }));
+    },
+
+    async seguir(usuarioId, seguir) {
       await pausa();
       exigirSesion();
-      const rifador = buscarRifador(rifadorId);
-      const yaLoSigue = e.comprador.siguiendo.includes(rifadorId);
-      if (seguir && !yaLoSigue) {
-        e.comprador.siguiendo.push(rifadorId);
-        rifador.seguidores += 1;
-      } else if (!seguir && yaLoSigue) {
-        e.comprador.siguiendo = e.comprador.siguiendo.filter((x) => x !== rifadorId);
-        rifador.seguidores = Math.max(0, rifador.seguidores - 1);
-      }
+      const comprador = e.perfiles.find((p) => p.id === usuarioId);
+      const rifador = comprador ? undefined : buscarRifador(usuarioId);
+      const yaLoSigue = e.comprador.siguiendo.includes(usuarioId);
+      if (seguir === yaLoSigue) return;
+      e.comprador.siguiendo = seguir ? [...e.comprador.siguiendo, usuarioId] : e.comprador.siguiendo.filter((x) => x !== usuarioId);
+      if (rifador) rifador.seguidores = Math.max(0, rifador.seguidores + (seguir ? 1 : -1));
+      else if (comprador) comprador.loSigo = seguir;
     },
 
     async preguntas(rifaId, filtro: FiltroPreguntas = {}) {
@@ -1719,9 +2190,24 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
     async perfilComprador(id): Promise<PerfilComprador> {
       await pausa();
-      const perfil = e.perfiles.find((p) => p.id === id);
+      const perfil = e.perfiles.find((p) => p.id === id || p.alias === id);
       if (!perfil) throw new ErrorDatos('no_encontrado', 'Este perfil ya no está disponible.');
-      return clonar(perfil);
+      if (perfil.id === e.comprador.id || !e.sesion) return clonar(perfil);
+      const persona = personaDe(perfil.id);
+      const misRifas = new Set(e.boletos.filter((b) => b.estado === 'en_venta' || b.estado === 'sorteo_pendiente').map((b) => b.rifaId));
+      const grupos = perfil.grupos?.map((g) => ({ ...g, ...(e.grupos.some((x) => x.id === g.id && esMiembro(x)) ? { tuTambien: true } : {}) }));
+      const rifas = perfil.rifas?.map((r) => ({ ...r, ...(misRifas.has(r.id) ? { tuTambien: true } : {}) }));
+      const n = [grupos?.filter((g) => 'tuTambien' in g).length ?? 0, rifas?.filter((r) => 'tuTambien' in r).length ?? 0] as const;
+      const comun = [n[0] ? `${n[0]} ${n[0] === 1 ? 'grupo' : 'grupos'}` : '', n[1] ? `${n[1]} ${n[1] === 1 ? 'rifa' : 'rifas'}` : ''].filter(Boolean);
+      return clonar({
+        ...perfil,
+        loSigo: persona?.loSigo ?? false,
+        meSigue: persona?.meSigue ?? false,
+        esAmigo: persona?.esAmigo ?? false,
+        ...(grupos ? { grupos } : {}),
+        ...(rifas ? { rifas } : {}),
+        ...(comun.length ? { enComun: `Tienen en común ${comun.join(' y ')}` } : {}),
+      });
     },
 
     async privacidad() {
@@ -1758,6 +2244,59 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       });
     },
 
+    // Comunidad -----------------------------------------------------------------
+
+    async seguidos(id) {
+      await pausa();
+      exigirSesion();
+      if (id && id !== e.comprador.id) return [];
+      return e.comprador.siguiendo.map(personaDe).filter((p): p is Persona => p !== undefined);
+    },
+
+    async seguidores(id) {
+      await pausa();
+      exigirSesion();
+      if (id && id !== e.comprador.id) return [];
+      return seguidoresLaura.filter(visible).map(personaDe).filter((p): p is Persona => p !== undefined);
+    },
+
+    async amigos() {
+      await pausa();
+      exigirSesion();
+      return seguidoresLaura.filter(visible).map(personaDe).filter((p): p is Persona => p?.esAmigo === true);
+    },
+
+    async comunidad() {
+      await pausa();
+      exigirSesion();
+      return {
+        personas: vanPorLoMismo
+          .filter((x) => visible(x.id) && !e.comprador.siguiendo.includes(x.id))
+          .map((x): Persona | undefined => {
+            const persona = personaDe(x.id);
+            const rifa = e.rifas.find((r) => r.id === x.rifaId);
+            return persona && rifa ? { ...persona, motivo: rifa.nombre, rifaEnComun: { id: rifa.id, nombre: rifa.nombre } } : persona;
+          })
+          .filter((p): p is Persona => p !== undefined),
+        grupos: e.grupos.filter((g) => g.publico && !esMiembro(g)).map(resumenGrupo),
+        nota: 'Solo sale quien elige mostrar sus rifas.',
+      };
+    },
+
+    async buscarEnComunidad(texto) {
+      await pausa();
+      exigirSesion();
+      const q = sinTildes(texto.trim());
+      if (q.length < 3) return { personas: [], grupos: [] };
+      return {
+        personas: [...e.perfiles, ...e.rifadores]
+          .filter((p) => visible(p.id) && sinTildes(p.alias).includes(q))
+          .map((p) => personaDe(p.id))
+          .filter((p): p is Persona => p !== undefined),
+        grupos: e.grupos.filter((g) => g.publico && sinTildes(g.nombre).includes(q)).map(resumenGrupo),
+      };
+    },
+
     // Mensajes ------------------------------------------------------------------
 
     async conversaciones() {
@@ -1786,12 +2325,14 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return clonar(lista);
     },
 
-    async enviarMensaje(conversacionId, texto) {
+    async enviarMensaje(conversacionId, texto, opciones = {}) {
       await pausa();
       exigirSesion();
-      const conversacion = buscarConversacion(conversacionId);
+      const conversacion = conversacionId.startsWith('nueva-') ? abrirChat(conversacionId.slice(6)) : buscarConversacion(conversacionId);
       const limpio = texto.trim();
-      if (!limpio) throw new ErrorDatos('desconocido', 'Escribe un mensaje.');
+      const rifa = opciones.rifaId ? buscarRifa(opciones.rifaId) : null;
+      const conFoto = Boolean(opciones.fotos?.length);
+      if (!limpio && !rifa && !conFoto) throw new ErrorDatos('desconocido', 'Escribe un mensaje.');
       if (conversacion.tipo === 'canal') throw new ErrorDatos('bloqueado', 'Canal de solo lectura.');
       const bloqueadoPorMi = e.privacidad.bloqueados.some((b) => b.id === conversacion.contraparteId);
       if (conversacion.bloqueada || bloqueadoPorMi) {
@@ -1803,29 +2344,138 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       const filtrado = filtrarMensaje(limpio);
       const mensaje: Mensaje = {
         id: siguienteId('mensaje'),
-        conversacionId,
+        conversacionId: conversacion.id,
         autor: 'yo',
         fecha: isoColombia(ahora()),
-        tipo: 'texto',
-        texto: filtrado.texto,
+        tipo: rifa ? 'rifa' : 'texto',
+        texto: rifa ? rifa.nombre : filtrado.texto,
+        ...(rifa ? { rifaId: rifa.id } : {}),
         ...(filtrado.ocultos.length > 0 ? { ocultos: filtrado.ocultos } : {}),
         estado: 'enviado',
       };
+      // Las fotos no se guardan en los datos de ejemplo: solo las ve quien las eligió.
+      if (conFoto && !limpio) return clonar(mensaje);
       e.mensajes.push(mensaje);
-      conversacion.vistaPrevia = filtrado.texto;
+      conversacion.vistaPrevia = mensaje.texto;
       conversacion.fecha = mensaje.fecha;
+      if (conversacion.solicitud === 'enviada') conversacion.noPuedeEscribir = `Espera a que ${conversacion.nombre} acepte tu solicitud.`;
       return clonar(mensaje);
+    },
+
+    async ajustarConversacion(id, ajustes) {
+      await pausa();
+      exigirSesion();
+      Object.assign(buscarConversacion(id), ajustes);
+    },
+
+    async solicitudesMensajes() {
+      await pausa();
+      exigirSesion();
+      return clonar(e.solicitudes);
+    },
+
+    async responderSolicitudMensaje(id, aceptar) {
+      await pausa();
+      exigirSesion();
+      const c = buscarConversacion(id);
+      e.solicitudes = e.solicitudes.filter((x) => x.id !== id);
+      if (!aceptar) return;
+      delete c.solicitud;
+      if (!e.conversaciones.includes(c)) e.conversaciones.push(c);
     },
 
     async grupo(id): Promise<Grupo> {
       await pausa();
       exigirSesion();
-      const g = e.grupos.find((x) => x.id === id);
-      if (!g) throw new ErrorDatos('no_encontrado', 'No encontramos ese grupo.');
+      return clonar(buscarGrupo(id));
+    },
+
+    async grupoPorEnlace(codigo) {
+      await pausa();
+      const g = e.grupos.find((x) => x.enlaceInvitacion.endsWith(`/${codigo}`));
+      if (!g) throw new ErrorDatos('no_encontrado', 'Este enlace ya no sirve.');
+      return resumenGrupo(g);
+    },
+
+    async unirseAGrupo(id) {
+      await pausa();
+      exigirSesion();
+      const g = buscarGrupo(id);
+      // Con o sin enlace, quien administra decide: queda como solicitud.
+      if (!esMiembro(g)) g.estado = 'solicitado';
       return clonar(g);
     },
 
-    async crearGrupo(nombre, invitados) {
+    async retirarseDeGrupo(id) {
+      await pausa();
+      exigirSesion();
+      const g = buscarGrupo(id);
+      if (!esMiembro(g)) g.estado = 'fuera';
+    },
+
+    async invitacionesGrupos() {
+      await pausa();
+      exigirSesion();
+      return e.grupos.filter((g) => g.estado === 'invitado').map(resumenGrupo);
+    },
+
+    async solicitudesGrupo(id) {
+      await pausa();
+      exigirSesion();
+      buscarGrupo(id);
+      return (e.solicitudesGrupos[id] ?? []).map(personaDe).filter((p): p is Persona => p !== undefined);
+    },
+
+    async responderSolicitudGrupo(id, personaId, aceptar) {
+      await pausa();
+      exigirSesion();
+      const g = buscarGrupo(id);
+      const pendientes = e.solicitudesGrupos[id] ?? [];
+      const persona = personaDe(personaId);
+      if (!pendientes.includes(personaId) || !persona) throw new ErrorDatos('no_encontrado', 'Esta solicitud ya no está.');
+      e.solicitudesGrupos[id] = pendientes.filter((x) => x !== personaId);
+      g.solicitudesPendientes = e.solicitudesGrupos[id].length;
+      if (aceptar) g.miembros.push({ id: personaId, alias: persona.nombre });
+    },
+
+    async invitarAGrupo(id) {
+      await pausa();
+      exigirSesion();
+      // Entran cuando acepten: la lista de miembros no cambia.
+      buscarGrupo(id);
+    },
+
+    async quitarMiembro(id, personaId) {
+      await pausa();
+      exigirSesion();
+      const g = buscarGrupo(id);
+      g.miembros = g.miembros.filter((m) => m.id !== personaId);
+    },
+
+    async salirDeGrupo(id) {
+      await pausa();
+      exigirSesion();
+      const g = buscarGrupo(id);
+      g.miembros = g.miembros.filter((m) => m.id !== e.comprador.id);
+      e.conversaciones = e.conversaciones.filter((c) => c.id !== id);
+    },
+
+    async compartirRifaEnGrupo(id, rifaId) {
+      await pausa();
+      exigirSesion();
+      const g = buscarGrupo(id);
+      const rifa = buscarRifa(rifaId);
+      if (!g.rifas.includes(rifaId)) g.rifas.push(rifaId);
+      g.compartidasPor = { ...g.compartidasPor, [rifaId]: e.comprador.alias };
+      e.mensajes.push({ id: siguienteId('mensaje'), conversacionId: id, autor: 'yo', fecha: isoColombia(ahora()), tipo: 'rifa', texto: rifa.nombre, rifaId, estado: 'enviado' });
+    },
+
+    async motivosReporte() {
+      await pausa();
+      return clonar(motivosEjemplo);
+    },
+
+    async crearGrupo(nombre, invitados, opcionesGrupo = {}) {
       await pausa();
       exigirSesion();
       const limpio = nombre.trim();
@@ -1845,7 +2495,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         nombre: limpio,
         miembros: [{ id: e.comprador.id, alias: e.comprador.alias, admin: true }],
         rifas: [],
-        enlaceInvitacion: ENLACE_GRUPO_NUEVO,
+        enlaceInvitacion: opcionesGrupo.enlace === false ? '' : ENLACE_GRUPO_NUEVO,
+        ...(opcionesGrupo.descripcion?.trim() ? { descripcion: opcionesGrupo.descripcion.trim() } : {}),
+        ...(opcionesGrupo.publico ? { publico: true } : {}),
+        ...(opcionesGrupo.categoria ? { categoria: opcionesGrupo.categoria } : {}),
       };
       const textoSistema =
         aliases.length > 0 ? `Creaste el grupo. Invitaste a ${listaConY(aliases)}.` : 'Creaste el grupo.';
@@ -1877,6 +2530,8 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     async preguntarAsistente(texto) {
       await pausa();
       exigirSesion();
+      const especial = porMinimoOLugar(texto);
+      if (especial) return especial;
       const regla = guionAsistente.find((r) => r.claves.some((c) => coincideClave(texto, c)));
       let respuesta = clonar(regla?.respuesta ?? respuestaPorDefecto);
       if (respuesta.confirmacion?.accion === 'reservar') respuesta = resolverReserva(respuesta, texto);
@@ -1900,6 +2555,22 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       const modo = opcionesLectura.simular ?? opciones.lecturaDocumento ?? 'completa';
       if (modo === 'ilegible') throw new ErrorDatos('documento_ilegible', MENSAJE_ILEGIBLE);
       return lecturaSimulada(personaDeLaCedula(), modo);
+    },
+
+    async revisarCedula(lado) {
+      await pausa();
+      if (opciones.lecturaDocumento === 'ilegible') throw new ErrorDatos('documento_ilegible', MENSAJE_ILEGIBLE);
+      return `ARC-EJEMPLO-${lado.toUpperCase()}`;
+    },
+
+    async empezarPruebaVida() {
+      await pausa();
+      return pasoDeEjemplo(0);
+    },
+
+    async pasoPruebaVida(_id, paso) {
+      await pausa();
+      return pasoDeEjemplo(PASOS_VIDA.indexOf(paso) + 1);
     },
 
     async departamentos(): Promise<Departamento[]> {

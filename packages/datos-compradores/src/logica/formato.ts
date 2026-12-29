@@ -2,6 +2,7 @@
  * Formato de pesos, fechas y números para Colombia, sin depender de Intl
  * (el resultado es idéntico en Node, navegadores y Hermes de React Native).
  */
+import type { NivelRifa, Rifa } from '../tipos';
 import type { FechaISO, Pesos } from '../tipos';
 
 /** Pone punto de miles: 32000000 → «32.000.000». */
@@ -11,9 +12,12 @@ export function miles(n: number): string {
   return signo + entero.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-/** «$ 80.000». Siempre completo, nunca abreviado. */
-export function pesos(valor: Pesos): string {
-  return `$ ${miles(valor)}`;
+/**
+ * «$ 80.000». Siempre completo, nunca abreviado. Con la moneda de otro país dice cuál es: «MXN 1.500». El signo «$»
+ * solo quiere decir pesos colombianos. Los montos van en unidades enteras, sin centavos, en todas las monedas.
+ */
+export function pesos(valor: Pesos, moneda?: string): string {
+  return moneda && moneda !== 'COP' ? `${moneda} ${miles(valor)}` : `$ ${miles(valor)}`;
 }
 
 /** Cifras de un entero: 0 → 1, 999 → 3, 99999 → 5. */
@@ -57,7 +61,8 @@ interface PartesFecha {
  * Si el texto trae otra zona, se convierte a Colombia.
  */
 export function partesColombia(fecha: FechaISO | Date): PartesFecha {
-  const ms = typeof fecha === 'string' ? Date.parse(fecha) : fecha.getTime();
+  // Una fecha sin hora («2027-02-02», como llegan las citas) es ese día en Colombia, no la medianoche en Greenwich.
+  const ms = typeof fecha === 'string' ? Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(fecha) ? `${fecha}T00:00:00-05:00` : fecha) : fecha.getTime();
   if (Number.isNaN(ms)) throw new Error(`Fecha no válida: ${String(fecha)}`);
   const d = new Date(ms - 5 * 60 * 60 * 1000);
   return {
@@ -74,23 +79,28 @@ const dos = (n: number) => n.toString().padStart(2, '0');
 
 /** «15/01/2027» */
 export function fecha(valor: FechaISO | Date): string {
+  // Hay pasos sin fecha todavía (el resultado de una rifa en venta): se dejan en blanco en vez de tumbar la pantalla.
+  if (valor === '') return '';
   const p = partesColombia(valor);
   return `${dos(p.dia)}/${dos(p.mes)}/${p.anio}`;
 }
 
 /** «23:00» */
 export function hora(valor: FechaISO | Date): string {
+  if (valor === '') return '';
   const p = partesColombia(valor);
   return `${dos(p.hora)}:${dos(p.minuto)}`;
 }
 
 /** «15/01/2027 · 23:00» */
 export function fechaHora(valor: FechaISO | Date): string {
+  if (valor === '') return '';
   return `${fecha(valor)} · ${hora(valor)}`;
 }
 
 /** «03/2025» */
 export function mesAnio(valor: FechaISO | Date): string {
+  if (valor === '') return '';
   const p = partesColombia(valor);
   return `${dos(p.mes)}/${p.anio}`;
 }
@@ -100,6 +110,8 @@ export function mesAnio(valor: FechaISO | Date): string {
  * «10:45» o «28/11/2026».
  */
 export function fechaBandeja(valor: FechaISO, hoy: FechaISO | Date): string {
+  // Una conversación sin mensajes puede llegar sin fecha.
+  if (!valor) return '';
   return fecha(valor) === fecha(hoy) ? hora(valor) : fecha(valor);
 }
 
@@ -114,9 +126,14 @@ export function textoVendidos(vendidos: number, total: number): string {
   return `${miles(vendidos)} de ${miles(total)} vendidos · ${porcentaje(vendidos, total)} %`;
 }
 
-/** «Lotería de Medellín» */
+const LOTERIAS_CON_DEL = /^(Valle|Cauca|Huila|Tolima|Quindío|Meta)\b/;
+
+/** «Lotería de Medellín», «Lotería del Valle». */
 export function nombreLoteria(loteria: string): string {
-  return `Lotería de ${loteria}`;
+  // Las rifas con número al azar no llevan lotería.
+  if (!loteria.trim()) return 'Número aleatorio';
+  if (LOTERIAS_CON_DEL.test(loteria)) return `Lotería del ${loteria}`;
+  return loteria === 'Cruz Roja' ? 'Lotería de la Cruz Roja' : `Lotería de ${loteria}`;
 }
 
 /** Plural sencillo: (1, 'boleto') → «1 boleto»; (3, 'boleto') → «3 boletos». */
@@ -144,4 +161,22 @@ export function faltan(desde: FechaISO | Date, hasta: FechaISO | Date): string {
   if (min >= 60 * 24) return cantidad(Math.floor(min / (60 * 24)), 'día');
   if (min >= 60) return cantidad(Math.floor(min / 60), 'hora');
   return cantidad(min, 'minuto');
+}
+
+/**
+ * Qué se puede decir de las garantías de una rifa. Si la fuente no lo dice, «cinco» solo cuando todo está cumplido
+ * y hay número de autorización; ante cualquier duda, «verificada», que es lo que menos promete.
+ */
+export function nivelDe(rifa: Pick<Rifa, 'garantias' | 'nivel'>): NivelRifa {
+  if (rifa.nivel) return rifa.nivel;
+  const g = rifa.garantias;
+  return g.rifadorVerificado && g.premioVerificado && g.autorizacion && g.polizaVigente && g.derechosPagados ? 'cinco' : 'verificada';
+}
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] as const;
+
+/** «15 ene»: la fecha corta de las cifras grandes. El año va en el texto completo. */
+export function diaMes(valor: FechaISO | Date): string {
+  const p = partesColombia(valor);
+  return `${p.dia} ${MESES[p.mes - 1]}`;
 }

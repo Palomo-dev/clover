@@ -1,16 +1,17 @@
 /**
  * Elegir una foto (C21, C25, C26, C27): hoja con «Tomar foto» · «Elegir de la galería» · («Quitar foto»),
  * Permiso previo de cámara antes del diálogo del sistema, estado negado con «Abrir ajustes del teléfono»
- * y recorte circular a pantalla completa con «Usar foto» y «Repetir». La galería usa el selector del
+ * y ajuste en círculo a pantalla completa con «Usar foto» y «Elegir otra». La galería usa el selector del
  * sistema, que no pide permiso.
  */
-import * as ImagePicker from "expo-image-picker";
+import { ModalCapa } from "@clover/ui-movil";
 import { useState } from "react";
-import { Image, Modal, View } from "react-native";
+import { Image, View } from "react-native";
 import { Boton, Hoja, ProveedorTema, Texto } from "@/locales";
 import { PermisoNegado, PermisoPrevio, usePermiso } from "@/permisos/permisos";
-import { color, espacio, margen, negativo } from "@/tema";
+import { color, espacio, margen } from "@/tema";
 import { MenuHoja, type OpcionMenu } from "./piezas";
+import { abrirCamara, abrirGaleria } from "@/datos/selector";
 
 type Paso = "cerrado" | "menu" | "previo" | "negado";
 type Origen = "camara" | "galeria";
@@ -55,8 +56,8 @@ export function SelectorFoto({ visible, onCerrar, titulo, previo, onFoto, onQuit
     try {
       const r =
         origen === "camara"
-          ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 })
-          : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+          ? await abrirCamara({ mediaTypes: ["images"], quality: 0.8 })
+          : await abrirGaleria({ mediaTypes: ["images"], quality: 0.8 });
       const uri = r.canceled ? undefined : r.assets[0]?.uri;
       if (uri) entregar(uri, origen);
       else cerrar();
@@ -78,7 +79,7 @@ export function SelectorFoto({ visible, onCerrar, titulo, previo, onFoto, onQuit
   };
 
   const opciones: OpcionMenu[] = [
-    { texto: "Tomar foto", icono: "camara", onPress: () => void tomarFoto() },
+    { texto: "Tomar una foto", icono: "camara", onPress: () => void tomarFoto() },
     { texto: "Elegir de la galería", icono: "imagen", onPress: () => void abrir("galeria") },
     ...(onQuitar
       ? [
@@ -99,12 +100,12 @@ export function SelectorFoto({ visible, onCerrar, titulo, previo, onFoto, onQuit
     <>
       {/* Al tocar una opción, la hoja se cierra y la opción decide el paso siguiente. */}
       <MenuHoja visible={pasoVisible === "menu"} onCerrar={cerrar} titulo={titulo} opciones={opciones} />
-      <Hoja visible={pasoVisible === "previo"} onCerrar={cerrar}>
+      <Hoja visible={pasoVisible === "previo"} onCerrar={cerrar} titulo="Tomar una foto">
         <View style={{ marginHorizontal: -margen }}>
           <PermisoPrevio forma="camara" titulo={previo.titulo} texto={previo.texto} boton="Continuar" onPermitir={() => void continuarPermiso()} onAhoraNo={cerrar} />
         </View>
       </Hoja>
-      <Hoja visible={pasoVisible === "negado"} onCerrar={cerrar}>
+      <Hoja visible={pasoVisible === "negado"} onCerrar={cerrar} titulo="Tomar una foto">
         <View style={{ marginHorizontal: -margen }}>
           <PermisoNegado
             forma="camara"
@@ -131,29 +132,32 @@ export function SelectorFoto({ visible, onCerrar, titulo, previo, onFoto, onQuit
   );
 }
 
-/** Recorte de foto: pantalla negra, máscara circular, «Usar foto» y «Repetir». */
+/** Así queda tu foto: pantalla negra, recorte en círculo, «Usar foto» y «Elegir otra». */
 export function Recorte({ uri, onUsar, onRepetir, onCerrar }: { uri: string | null; onUsar: () => void; onRepetir: () => void; onCerrar: () => void }) {
   const lado = 300;
   return (
-    <Modal visible={uri !== null} animationType="fade" onRequestClose={onCerrar}>
-      <ProveedorTema tema={negativo}>
-      <View style={{ flex: 1, backgroundColor: color.tinta, alignItems: "center", justifyContent: "center", gap: espacio[6], padding: margen }}>
-        <Texto nivel="cuerpoFuerte" style={{ color: color.papel }} accessibilityRole="header">
-          Recorta tu foto
-        </Texto>
-        <View style={{ width: lado, height: lado, borderRadius: lado / 2, overflow: "hidden", borderWidth: 2, borderColor: color.papel }}>
-          {uri ? <Image source={{ uri }} style={{ width: lado, height: lado }} accessibilityLabel="Vista previa de la foto" /> : null}
+    <ModalCapa visible={uri !== null} animationType="fade" onRequestClose={onCerrar}>
+      <ProveedorTema nombre="negativo">
+        <View style={{ flex: 1, backgroundColor: color.estructura, alignItems: "center", justifyContent: "center", gap: espacio[6], padding: margen }}>
+          <View style={{ gap: espacio[1], alignItems: "center" }}>
+            <Texto nivel="h2">Así se verá tu foto</Texto>
+            <Texto tono="2" alineacion="center">
+              La mostramos en círculo.
+            </Texto>
+          </View>
+          <View style={{ width: lado, height: lado, borderRadius: lado / 2, overflow: "hidden" }}>
+            {uri ? <Image source={{ uri }} style={{ width: lado, height: lado }} accessibilityLabel="Vista previa de la foto" /> : null}
+          </View>
+          <View style={{ alignSelf: "stretch", gap: espacio[2] }}>
+            <Boton bloque variante="compra" onPress={onUsar}>
+              Usar foto
+            </Boton>
+            <Boton bloque variante="secundario" onPress={onRepetir}>
+              Elegir otra
+            </Boton>
+          </View>
         </View>
-        <View style={{ alignSelf: "stretch", gap: espacio[2] }}>
-          <Boton bloque onPress={onUsar}>
-            Usar foto
-          </Boton>
-          <Boton bloque variante="texto" onPress={onRepetir}>
-            Repetir
-          </Boton>
-        </View>
-      </View>
       </ProveedorTema>
-    </Modal>
+    </ModalCapa>
   );
 }

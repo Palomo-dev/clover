@@ -5,16 +5,16 @@
  * La subida real a `POST /archivos` la hace el repositorio cuando la API esté conectada.
  */
 import { textoArchivosPermitidos, validarArchivo, type PropositoArchivo } from "@clover/datos-rifadores";
-import * as DocumentPicker from "expo-document-picker";
 import { useState } from "react";
 import { View } from "react-native";
-import { Boton, Texto, type NombreIcono } from "@/locales";
-import { espacio } from "@/tema";
+import { Boton, Icono, Texto, type NombreIcono } from "@/locales";
+import { claro, espacio } from "@/tema";
 import { mimeDe } from "./logica";
+import { abrirArchivos } from "@/datos/selector";
 
 /** Abre el selector con los tipos del propósito y revisa el archivo. `null` si la persona cancela. */
 export async function elegirDocumento(proposito: PropositoArchivo): Promise<{ nombre: string; uri: string; tipo?: string } | { error: string } | null> {
-  const r = await DocumentPicker.getDocumentAsync({ type: mimeDe(proposito) });
+  const r = await abrirArchivos({ type: mimeDe(proposito) });
   if (r.canceled) return null;
   const a = r.assets[0];
   if (!a) return null;
@@ -29,7 +29,7 @@ export function CargaDocumento({
   proposito,
   texto,
   etiqueta,
-  icono = "adjuntar",
+  icono = "subir",
   archivo,
   onArchivo,
 }: {
@@ -54,10 +54,19 @@ export function CargaDocumento({
     onArchivo(r.nombre);
   };
   return (
-    <View style={{ gap: espacio[1], alignItems: "flex-start" }}>
+    <View style={{ gap: espacio[2], alignItems: "flex-start" }}>
+      {archivo ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[2] }}>
+          <Icono nombre="check" tamano={20} color={claro.textoVerde} />
+          <Texto nivel="cuerpoFuerte" style={{ flexShrink: 1 }}>
+            {archivo}
+          </Texto>
+        </View>
+      ) : null}
       <Boton
         texto={archivo ? "Cambiar el archivo" : texto}
         variante="secundario"
+        compacto
         icono={icono}
         etiqueta={`${archivo ? "Cambiar el archivo" : (etiqueta ?? texto)}. ${permitidos}`}
         onPress={() => void elegir()}
@@ -65,13 +74,8 @@ export function CargaDocumento({
       <Texto nivel="pie" tono="secundario">
         {permitidos}
       </Texto>
-      {archivo ? (
-        <Texto nivel="pie" mono>
-          {archivo}
-        </Texto>
-      ) : null}
       {error ? (
-        <Texto nivel="pie" tono="error" accessibilityLiveRegion="polite">
+        <Texto nivel="pieFuerte" tono="error" accessibilityLiveRegion="polite">
           {error}
         </Texto>
       ) : null}

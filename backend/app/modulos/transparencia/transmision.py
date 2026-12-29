@@ -10,19 +10,19 @@
 - Al finalizar, la grabación queda con su huella, que se sella como un boleto.
 """
 
-from datetime import timedelta
+import uuid
+from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.acceso.notificador import notificador
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.rifas.modelos import Rifa
-from app.modulos.transparencia import adaptadores, comun, sellado
+from app.modulos.transparencia import adaptadores, autoridad, comun, sellado
 from app.modulos.transparencia.modelos import (
     MAQUINA_TRANSMISION,
     EstadoSenal,
@@ -44,6 +44,9 @@ REDES_NOMBRE = {
     "instagram": "Instagram",
     "kick": "Kick",
 }
+
+# Evento de caída → señal que cayó.
+CAIDAS = {"principal_caida": "principal", "alterna_caida": "alterna"}
 
 LISTA_PRUEBA = {
     "portada": "Imagen nítida y portada con imagen, título y descripción",
@@ -83,7 +86,7 @@ def asegurar(db: Session, s: SorteoGna) -> Transmision:
         {"clave": "app", "nombre": "App de compradores", "tipo": "propio", "estado": "lista"},
     ] + [{"clave": r, "nombre": f"{REDES_NOMBRE.get(r, r)} · Clover", "tipo": "red", "estado": "lista"} for r in redes]
     portada = {
-        "titulo": f"Sorteo de la {rifa.nombre_premio}",
+        "titulo": f"Sorteo: {rifa.nombre_premio}",
         "descripcion": f"{comun.fecha_hora(s.programado_para)} · número aleatorio en vivo",
         "imagen": f"rifa:{rifa.codigo}:portada",
         "lista": True,
@@ -238,12 +241,11 @@ def reportar_senal(db: Session, tx: Transmision, senal: str, estado: str, actor:
             _evento(db, tx, "alterna_ok", "La señal alterna volvió", actor)
     if tx.principal == EstadoSenal.CAIDA and tx.alterna == EstadoSenal.CAIDA and tx.estado == EstadoTransmision.EN_VIVO:
         _evento(db, tx, "sin_senal", "Las dos señales cayeron: sigue el paso a paso en la página y la app", actor)
-        notificador().enviar(
+        autoridad.avisar(
             db,
-            "correo",
-            str(comun.parametro(db, "correo_autoridad")),
+            rifa,
             f"Transmisión sin señal: {rifa.codigo if rifa else ''}",
-            "Las dos señales de la transmisión cayeron. El sorteo sigue: el número sale de la cadena de bloques.",
+            f"Las dos señales de la transmisión cayeron. El sorteo sigue: {comun.donde_queda_el_numero()}.",
         )
     auditoria.registrar(
         db,
@@ -315,6 +317,44 @@ def finalizar(db: Session, codigo: str, actor: Usuario) -> dict[str, Any]:
     return vista_panel(db, rifa)
 
 
+def _guardada_hasta(db: Session, s: SorteoGna) -> date:
+    """Se cuenta desde el sorteo. El plazo (24 meses) está por confirmar con el abogado."""
+    dia = reloj.en_zona(s.programado_para).date()
+    return comun.sumar_meses(dia, int(comun.parametro(db, "grabacion_meses_guardada")))
+
+
+def guardada_hasta(db: Session, s: SorteoGna, tx: Transmision) -> date | None:
+    """La fecha con que se guardó; una grabación anterior a esta regla usa el plazo de hoy."""
+    if not tx.grabacion:
+        return None
+    fija = tx.grabacion.get("guardada_hasta")
+    return date.fromisoformat(fija) if fija else _guardada_hasta(db, s)
+
+
+def grabacion_vista(db: Session, s: SorteoGna, tx: Transmision) -> dict[str, Any] | None:
+    hasta = guardada_hasta(db, s, tx)
+    if hasta is None:
+        return None
+    return {
+        **(tx.grabacion or {}),
+        "guardada_hasta": hasta.isoformat(),
+        "guardada_hasta_texto": f"Guardada hasta el {hasta:%d/%m/%Y}",
+    }
+
+
+def cortes(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, int]]:
+    """Cuántas veces cayó cada señal, por transmisión: principal, alterna y el total."""
+    salida = {i: {"principal": 0, "alterna": 0, "total": 0} for i in ids}
+    for tx_id, tipo, n in db.execute(
+        select(EventoTransmision.transmision_id, EventoTransmision.tipo, func.count())
+        .where(EventoTransmision.transmision_id.in_(ids), EventoTransmision.tipo.in_(CAIDAS))
+        .group_by(EventoTransmision.transmision_id, EventoTransmision.tipo)
+    ):
+        salida[tx_id][CAIDAS[tipo]] = int(n)
+        salida[tx_id]["total"] += int(n)
+    return salida
+
+
 def _finalizar(db: Session, rifa: Rifa, s: SorteoGna, tx: Transmision, actor: Usuario | None) -> None:
     MAQUINA_TRANSMISION.validar(tx.estado, EstadoTransmision.FINALIZADA)
     ahora = reloj.ahora()
@@ -323,7 +363,7 @@ def _finalizar(db: Session, rifa: Rifa, s: SorteoGna, tx: Transmision, actor: Us
     tx.fin_en = ahora
     tx.destinos = [{**d, "estado": "finalizada"} for d in tx.destinos]
     grabacion = adaptadores.transmisor().finalizar(_ref(s, rifa), tx.inicio_en, ahora)
-    tx.grabacion = grabacion
+    tx.grabacion = {**grabacion, "guardada_hasta": _guardada_hasta(db, s).isoformat()}
     tx.resumen = {**ultimos, "pico": tx.pico}
     sellado.registrar_documento(
         db,
@@ -550,7 +590,8 @@ def vista_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
         "lista_prueba": LISTA_PRUEBA,
         "avisos": AVISOS,
         "eventos": _eventos(db, tx),
-        "grabacion": tx.grabacion,
+        "cortes": cortes(db, [tx.id])[tx.id],
+        "grabacion": grabacion_vista(db, s, tx),
         "monitor": _monitor(db, s),
         "sin_numero": "El resultado aparece en pantalla solo; desde aquí no se puede escribir un número.",
         "pregunta_abierta": "§2.2 pide internet dedicado con fibra y «como mínimo 40 Mbps dedicados»; no dice si "
@@ -561,7 +602,7 @@ def vista_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
 def _monitor(db: Session, s: SorteoGna) -> dict[str, Any]:
     from app.modulos.transparencia.sorteo import ESTADOS_TEXTO, E
 
-    numero = comun.numero_texto(s.numero_ganador, s.cifras) if s.numero_aleatorio else None
+    numero = comun.numero_boleto(s.numero_ganador, s.cifras) if s.numero_aleatorio else None
     return {"estado": ESTADOS_TEXTO[E(s.estado)], "numero_recibido": numero}
 
 
@@ -571,6 +612,7 @@ def publica(db: Session, s: SorteoGna) -> dict[str, Any] | None:
         return None
     conmutar_al_consultar(db, tx)
     aud = audiencia_actual(db, tx)
+    grabacion = grabacion_vista(db, s, tx)
     return {
         "estado": tx.estado,
         "en_vivo": tx.estado == EstadoTransmision.EN_VIVO,
@@ -580,8 +622,10 @@ def publica(db: Session, s: SorteoGna) -> dict[str, Any] | None:
         "conectados": aud["total"] if aud else 0,
         "portada": tx.portada,
         "destinos": [{"clave": d["clave"], "nombre": d["nombre"], "estado": d.get("estado")} for d in tx.destinos],
-        "grabacion": {"duracion_segundos": tx.grabacion["duracion_segundos"], "huella": tx.grabacion["huella"]}
-        if tx.grabacion
+        "grabacion": {
+            k: grabacion[k] for k in ("duracion_segundos", "huella", "guardada_hasta", "guardada_hasta_texto")
+        }
+        if grabacion
         else None,
         "inicio": comun.iso(tx.inicio_en),
         "fin": comun.iso(tx.fin_en),
@@ -601,7 +645,8 @@ def reporte(db: Session, s: SorteoGna) -> dict[str, Any] | None:
         "estado": tx.estado,
         "hora_autorizada": comun.iso(s.programado_para),
         "al_aire": {"desde": comun.iso(tx.inicio_en), "hasta": comun.iso(tx.fin_en)},
-        "grabacion": tx.grabacion,
+        "grabacion": grabacion_vista(db, s, tx),
+        "cortes": cortes(db, [tx.id])[tx.id],
         "destinos": [d["nombre"] for d in tx.destinos],
         "pico": tx.pico,
         "unicos": (aud.get("propia") or {}).get("unicos"),

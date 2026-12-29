@@ -1,20 +1,28 @@
 import type { ComponentPropsWithRef, ElementType, ReactNode } from "react";
 import type { NombreIcono } from "@clover/tokens/iconos";
+import { TextoApp } from "../idiomas/Idioma";
 import { cx } from "../utilidades/cx";
 import { Icono } from "./Icono";
 
-export type VarianteBoton = "principal" | "compra" | "secundario" | "texto";
+export type VarianteBoton = "principal" | "compra" | "secundario" | "suave" | "texto" | "destructivo";
 
 interface BotonBase {
-  /** «principal» negro; «compra» verde con texto negro, una por pantalla; «secundario» con borde; «texto» subrayado. */
+  /**
+   * «principal» negro; «compra» Verde Trébol con texto negro, uno por pantalla; «secundario» blanco con borde;
+   * «suave» Menta; «texto» subrayado; «destructivo» rojo, siempre con confirmación.
+   */
   variante?: VarianteBoton;
   /** Ocupa todo el ancho (cl-btn--bloque). */
   bloque?: boolean;
+  /** 56 px de alto: el botón del dock de acción. */
+  grande?: boolean;
+  /** 40 px de alto y sin sombra: dentro de filas, tablas y tarjetas. */
+  compacto?: boolean;
   /** Ícono antes del texto (20 px). */
   icono?: NombreIcono;
   /** Ícono después del texto (20 px). */
   iconoFinal?: NombreIcono;
-  /** Parte en Geist Mono después del texto, ya formateada: «$ 160.000». */
+  /** Cifra después del texto, ya formateada: «$ 160.000». */
   dato?: string;
   /** Muestra el reloj, anuncia «Cargando» y no responde a clics. */
   cargando?: boolean;
@@ -38,14 +46,18 @@ const claseVariante: Record<VarianteBoton, string | false> = {
   principal: false,
   compra: "cl-btn--compra",
   secundario: "cl-btn--secundario",
+  suave: "cl-btn--suave",
   texto: "cl-btn--texto",
+  destructivo: "cl-btn--destructivo",
 };
 
-/** Botón píldora de 48 px (cl-btn). */
+/** Botón en píldora de 48 px, 56 con `grande` o 40 con `compacto` (cl-btn). */
 export function Boton(props: BotonProps) {
   const {
     variante = "principal",
     bloque,
+    grande,
+    compacto,
     icono,
     iconoFinal,
     dato,
@@ -54,11 +66,11 @@ export function Boton(props: BotonProps) {
     className,
     children,
   } = props;
-  const clase = cx("cl-btn", claseVariante[variante], bloque && "cl-btn--bloque", className);
+  const clase = cx("cl-btn", claseVariante[variante], bloque && "cl-btn--bloque", grande && "cl-btn--grande", compacto && "cl-btn--compacto", className);
   const contenido = (
     <>
       {cargando ? <Icono nombre="reloj" tamano={20} /> : icono && <Icono nombre={icono} tamano={20} />}
-      {children}
+      <TextoApp>{children}</TextoApp>
       {dato && (
         <>
           {" "}
@@ -72,7 +84,7 @@ export function Boton(props: BotonProps) {
 
   if (props.href !== undefined) {
     const {
-      variante: _v, bloque: _b, icono: _i, iconoFinal: _f, dato: _d, cargando: _c, deshabilitado: _x,
+      variante: _v, bloque: _b, grande: _g, compacto: _p, icono: _i, iconoFinal: _f, dato: _d, cargando: _c, deshabilitado: _x,
       className: _k, children: _h, href, comoEnlace, ...resto
     } = props;
     const Enlace = comoEnlace ?? "a";
@@ -92,7 +104,7 @@ export function Boton(props: BotonProps) {
   }
 
   const {
-    variante: _v, bloque: _b, icono: _i, iconoFinal: _f, dato: _d, cargando: _c, deshabilitado: _x,
+    variante: _v, bloque: _b, grande: _g, compacto: _p, icono: _i, iconoFinal: _f, dato: _d, cargando: _c, deshabilitado: _x,
     className: _k, children: _h, href: _href, comoEnlace: _e, type = "button", onClick, ...resto
   } = props;
   return (

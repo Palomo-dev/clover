@@ -7,8 +7,8 @@ describe("CajaIcono", () => {
   it("verde: Verde Trébol con esquina ganadora", async () => {
     await render(<CajaIcono icono="ganador" tono="verde" testID="c" />);
     const s = estilo(screen.getByTestId("c"));
-    expect(s.backgroundColor).toBe(color.verdeTrebol);
+    expect(s.backgroundColor).toBe(color.energia);
     expect(s.borderTopRightRadius).toBe(0);
-    expect(s.width).toBe(40);
+    expect(s.width).toBe(44);
   });
 });

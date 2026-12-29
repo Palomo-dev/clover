@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import Svg, { G, Line, Path, Text as TextoSvg } from "react-native-svg";
 import { color } from "@clover/tokens";
-import { useTema } from "../base";
+import { useTema, useTemaOscuro } from "../base";
 import { Dato } from "./_comun";
 import {
   EncabezadoLista,
@@ -15,9 +15,14 @@ import {
   marcasEje,
   techoRedondo,
   textoSvgMono,
+  textoSvgValor,
   type DatoGrafica,
   type ModoTabla,
 } from "./graficas";
+
+/** Las barras que no se resaltan: gris verdoso, y Menta tenue sobre negro o Pino. */
+const BARRA = "#C2D0C9";
+const BARRA_OSCURA = "rgba(184,245,212,.28)";
 
 /** Una barra: etiqueta del eje X ya escrita y su valor. */
 export type DatoBarra = DatoGrafica;
@@ -80,6 +85,7 @@ export function GraficaBarras({
   testID,
 }: GraficaBarrasProps) {
   const tema = useTema();
+  const oscuro = useTemaOscuro();
   const techo = techoRedondo(Math.max(0, ...datos.map((d) => d.valor)));
   const marcas = marcasEje(techo, formato);
   const resumen = resumirBarras(titulo, datos, formato, resaltada);
@@ -101,8 +107,8 @@ export function GraficaBarras({
       <Svg width={ancho} height={arriba + alto + abajo}>
         {marcas.map((m) => (
           <G key={m}>
-            <Line x1={ejeIzq} x2={ancho} y1={y(m)} y2={y(m)} stroke={m === 0 ? tema.texto : tema.linea} strokeWidth={1} />
-            <TextoSvg {...textoSvgMono} x={ejeIzq - 8} y={y(m) + 4} fill={tema.texto2} textAnchor="end">
+            <Line x1={ejeIzq} x2={ancho} y1={y(m)} y2={y(m)} stroke={m === 0 ? tema.bordeCampo : tema.borde} strokeWidth={1} />
+            <TextoSvg {...textoSvgMono} x={ejeIzq - 8} y={y(m) + 4} fill={tema.textoTerciario} textAnchor="end">
               {formato(m)}
             </TextoSvg>
           </G>
@@ -116,14 +122,12 @@ export function GraficaBarras({
               {h > 0 ? (
                 <Path
                   testID={esResaltada ? "barra-resaltada" : `barra-${i}`}
-                  d={barra(x, y(d.valor), anchoBarra, h, 4)}
-                  fill={esResaltada ? color.verdeTrebol : tema.lineaControl}
-                  stroke={esResaltada ? color.tinta : "none"}
-                  strokeWidth={esResaltada ? 1 : 0}
+                  d={barra(x, y(d.valor), anchoBarra, h, Math.min(10, anchoBarra / 3))}
+                  fill={esResaltada ? color.protagonista : oscuro ? BARRA_OSCURA : BARRA}
                 />
               ) : null}
               {esResaltada ? (
-                <TextoSvg {...textoSvgMono} x={x + anchoBarra / 2} y={y(d.valor) - 6} fill={tema.texto} textAnchor="middle">
+                <TextoSvg {...textoSvgValor} x={x + anchoBarra / 2} y={y(d.valor) - 6} fill={tema.texto} textAnchor="middle">
                   {formato(d.valor)}
                 </TextoSvg>
               ) : null}
@@ -132,7 +136,7 @@ export function GraficaBarras({
                   {...textoSvgMono}
                   x={x + anchoBarra / 2}
                   y={arriba + alto + 16}
-                  fill={esResaltada ? tema.texto : tema.texto2}
+                  fill={esResaltada ? tema.texto : tema.textoTerciario}
                   textAnchor="middle"
                 >
                   {d.etiqueta}

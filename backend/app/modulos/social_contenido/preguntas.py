@@ -106,6 +106,7 @@ def _salida(p: Pregunta, alias: dict[uuid.UUID, str], rifador: dict[str, Any], p
     if para_rifador:
         salida["oculta_motivo"] = p.oculta_motivo
         salida["oculta_origen"] = p.oculta_origen
+        salida["puedes_mostrarla"] = p.oculta and p.oculta_origen == OrigenOcultamiento.RIFADOR
     return salida
 
 
@@ -239,8 +240,8 @@ def preguntar(db: Session, autor: Usuario, rifa_codigo: str, texto: Any) -> dict
 def listar_rifador(
     db: Session, rifador: Usuario, estado: str, rifa_codigo: str | None, corte: comun.Corte
 ) -> dict[str, Any]:
-    if estado not in ("pendientes", "respondidas"):
-        raise ErrorClover("FILTRO_INVALIDO", "Elige «pendientes» o «respondidas».", 422)
+    if estado not in ("pendientes", "respondidas", "ocultas"):
+        raise ErrorClover("FILTRO_INVALIDO", "Elige «pendientes», «respondidas» u «ocultas».", 422)
     base_rifas = select(Rifa.id).where(Rifa.rifador_id == rifador.id)
     rifa = None
     if rifa_codigo:
@@ -248,15 +249,15 @@ def listar_rifador(
         if rifa is None:
             raise NoEncontrado("No encontramos esa rifa entre las tuyas.", "RIFA_NO_ENCONTRADA")
         base_rifas = select(Rifa.id).where(Rifa.id == rifa.id)
-    visibles = and_(Pregunta.rifa_id.in_(base_rifas), Pregunta.oculta.is_(False))
+    condicion = {
+        "pendientes": and_(Pregunta.oculta.is_(False), Pregunta.respuesta.is_(None)),
+        "respondidas": and_(Pregunta.oculta.is_(False), Pregunta.respuesta.is_not(None)),
+        "ocultas": Pregunta.oculta.is_(True),
+    }
     conteos = db.execute(
-        select(
-            func.count().filter(Pregunta.respuesta.is_(None)).label("pendientes"),
-            func.count().filter(Pregunta.respuesta.is_not(None)).label("respondidas"),
-        ).where(visibles)
+        select(*(func.count().filter(c).label(k) for k, c in condicion.items())).where(Pregunta.rifa_id.in_(base_rifas))
     ).one()
-    q = select(Pregunta).where(visibles)
-    q = q.where(Pregunta.respuesta.is_(None) if estado == "pendientes" else Pregunta.respuesta.is_not(None))
+    q = select(Pregunta).where(Pregunta.rifa_id.in_(base_rifas), condicion[estado])
     cur = comun.cursor_de(corte, f"r26_{estado}")
     if cur:
         q = q.where(
@@ -281,7 +282,7 @@ def listar_rifador(
         items,
         hay_mas,
         {"tipo": f"r26_{estado}", "t": ultimo.creada_en, "c": ultimo.codigo} if ultimo else None,
-        conteos={"pendientes": int(conteos.pendientes), "respondidas": int(conteos.respondidas)},
+        conteos={k: int(n) for k, n in conteos._mapping.items()},
         aviso="Las preguntas y tus respuestas son públicas: las ve cualquiera en la ficha de la rifa.",
         vacio=None
         if filas or cur or estado != "pendientes"
@@ -345,6 +346,14 @@ def ocultar_por_rifador(db: Session, rifador: Usuario, codigo: str, motivo: str 
     return _ocultar(db, p, rifa, rifador, OrigenOcultamiento.RIFADOR, (motivo or "").strip()[:500] or None)
 
 
+def mostrar_por_rifador(db: Session, rifador: Usuario, codigo: str) -> dict[str, Any]:
+    """«Deshacer»: solo lo que ocultó el mismo rifador. Lo que ocultó el equipo de Clover lo decide el equipo."""
+    p, _rifa_propia = _propia(db, rifador, codigo)
+    if p.oculta and p.oculta_origen != OrigenOcultamiento.RIFADOR:
+        raise Conflicto("OCULTA_POR_CLOVER", "Esta pregunta la ocultó el equipo de Clover.")
+    return _mostrar(db, p, rifador)
+
+
 def ocultar_por_moderacion(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> dict[str, Any]:
     p = _pregunta(db, codigo, bloquear=True)
     m = catalogo_motivos.validar(db, "ocultar_pregunta", datos.get("motivo_codigo"), datos.get("motivo_detalle"))
@@ -375,14 +384,18 @@ def _ocultar(
 
 
 def mostrar_por_moderacion(db: Session, actor: Usuario, codigo: str) -> dict[str, Any]:
-    p = _pregunta(db, codigo, bloquear=True)
+    return _mostrar(db, _pregunta(db, codigo, bloquear=True), actor)
+
+
+def _mostrar(db: Session, p: Pregunta, actor: Usuario) -> dict[str, Any]:
     if not p.oculta:
         return {"codigo": p.codigo, "oculta": False, "mensaje": "La pregunta ya estaba visible."}
+    origen = p.oculta_origen
     p.oculta = False
     p.oculta_origen = p.oculta_motivo = None
     p.oculta_por = None
     p.oculta_en = None
-    auditoria.registrar(db, "pregunta.mostrada", "pregunta", p.codigo, actor, {})
+    auditoria.registrar(db, "pregunta.mostrada", "pregunta", p.codigo, actor, {"la_oculto": origen})
     db.commit()
     return {"codigo": p.codigo, "oculta": False, "mensaje": "La pregunta vuelve a verse."}
 
@@ -451,3 +464,7 @@ class PreguntasClover:
 
     def responder_automatico(self, db: Session, pregunta_codigo: str, texto: str) -> dict[str, Any]:
         return responder_automatico(db, pregunta_codigo, texto)
+
+    def texto_para_responder(self, db: Session, rifador: Usuario, pregunta_codigo: str) -> tuple[str, uuid.UUID]:
+        p, rifa = _propia(db, rifador, pregunta_codigo, bloquear=False)
+        return p.texto, rifa.id

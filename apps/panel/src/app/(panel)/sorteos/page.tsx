@@ -1,626 +1,249 @@
-import Link from "next/link";
-import { ConducirSorteo } from "@/locales/operacion/ConducirSorteo";
-import type { MomentoSorteoAleatorio } from "@/datos/tipos/operacion";
-import type { IdRifa } from "@/datos/tipos/comun";
-import { Boleteria, BloqueReprogramacion, FilasVenta, NumerosRifa } from "@/locales/operacion/coljuegos";
-import type { CSSProperties } from "react";
-import { obtenerRepositorio } from "@/datos";
-import type { ClavePersona, Loteria, Persona } from "@/datos/tipos/comun";
-import type {
-  CalendarioSorteos, CapturaFuente, DetalleSorteo, FaltaSorteo, FilaComparacion, FilaSorteo, PestanaSorteos,
-} from "@/datos/tipos/operacion";
-import { MOTIVOS_CORRECCION, MOTIVOS_RECHAZO_CORRECCION } from "@/datos/tipos/operacion";
+import type { ReactNode } from "react";
+import { Cifra, Datos, Detalle, Pliegue, SeccionDetalle } from "@clover/ui-web";
 import {
-  aprobarCorreccionResultado, capturarFuente, confirmarResultado, enviarReportePrevio, pedirConfirmacion, pedirCorreccionResultado,
-  pedirNuevaCaptura, rechazarCorreccionResultado,
+  aprobarCorreccionResultado, confirmarResultado, enviarReportePrevio, pedirConfirmacion, pedirNuevaCaptura, rechazarCorreccionResultado,
 } from "@/acciones/operacion";
+import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
+import type { IdRifa, Loteria } from "@/datos/tipos/comun";
+import type { DetalleSorteo, FaltaSorteo, FilaSorteo, FilaSorteoAleatorio, MomentoSorteoAleatorio, PestanaSorteos } from "@/datos/tipos/operacion";
+import { MOTIVOS_CORRECCION, MOTIVOS_RECHAZO_CORRECCION } from "@/datos/tipos/operacion";
+import { Historial, Razon } from "@/locales/bloques";
 import { param, urlCon, type Parametros } from "@/locales/cola";
-import { BloqueDobleAprobacion, ColaVacia } from "@/locales/bloques";
-import { boleto, fecha, fechaHora, hora, NOMBRE_LOTERIA, numero, pesos } from "@/locales/formato";
+import { ColaSinFilas, ColaVacia, DetalleVacio } from "@/locales/estados";
+import { fecha, fechaCorta, fechaHora, hora, NOMBRE_LOTERIA, numero } from "@/locales/formato";
 import { Icono } from "@/locales/Icono";
-import { exigirPantalla } from "@/locales/sesion";
-import { PERMISOS_POR_ROL } from "@/reglas/permisos";
 import {
-  Bloqueado, BotonAccion, ConMono, Etiq, EtiquetaEstado, HistorialG1, NOMBRE_PERSONA, Pasos, PestanasCola, PieCola, RazonBloqueo,
-  esHoy, minuscula,
-} from "@/locales/operacion/piezas";
+  BarraDecision, BotonConCandado, BotonEnlace, Cola, EnlaceQuieto, EnlaceTexto, Fila, Herramientas, Pagina, PanelFiltros, Pestanas, type Filtro,
+} from "@/locales/marco";
+import { MiniPremio } from "@/locales/MiniPremio";
+import { exigirPantalla } from "@/locales/sesion";
+import { CampoNota, DialogoCapturar, DialogoPedirCorreccion, type DatosDelSorteo } from "@/locales/operacion/captura";
+import { ConducirSorteo } from "@/locales/operacion/ConducirSorteo";
 import { DialogoAccion } from "@/locales/operacion/DialogoAccion";
+import { esHoy, ESTADO_RIFA, Etiq, EtiquetaEstado, minuscula, NOMBRE_PERSONA } from "@/locales/operacion/piezas";
+import {
+  BoletoGrande, BoleteriaCierre, Calendario, corta, Correccion, DialogoEvidencia, DosFuentes, Flecha, larga, LineaDeTiempo, MasDelSorteo, NuevaFecha, QuienPuede, ResultadoSorteo,
+} from "@/locales/operacion/sorteos";
+import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
+import { PERMISOS_POR_ROL } from "@/reglas/permisos";
 
 export const metadata = { title: "Sorteos" };
 
 const RUTA = "/sorteos";
-const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-const ROL: Record<string, string> = {
-  operaciones: "Operaciones", cumplimiento: "Cumplimiento", superadministrador: "Superadministrador", finanzas: "Finanzas", moderacion: "Moderación",
-};
+/** Se quedan al buscar y al filtrar. */
+const CONSERVAR = ["pestana", "mes", "dia"];
 const LOT_CORTA = (l: Loteria) => NOMBRE_LOTERIA[l].replace("Lotería de ", "");
+
+const FILTROS: Filtro[] = [
+  {
+    nombre: "loteria",
+    etiqueta: "Lotería",
+    opciones: [{ valor: "", texto: "Todas" }, ...Object.entries(NOMBRE_LOTERIA).map(([valor, texto]) => ({ valor, texto }))],
+  },
+];
 
 const MOMENTO_ALEATORIO: Record<MomentoSorteoAleatorio, string> = {
   por_armar: "por armar", armado_1: "armado 1 de 2", armado: "armado", esperando: "esperando el número",
-  resultado: "resultado y acta", falla: "falla · sin respuesta", suspendido: "suspendido", detenido: "detenido",
+  resultado: "resultado y acta", falla: "falla, sin respuesta", suspendido: "suspendido", detenido: "detenido",
 };
 
-function textoFalta(f: FaltaSorteo, ahora: string): string {
-  switch (f.tipo) {
+/** Derecha de la fila: el plazo o el avance, y qué se espera. */
+function datoDeFila(f: FilaSorteo, ahora: string): [string, string] {
+  const x = f.falta;
+  switch (x.tipo) {
     case "confirmar":
-      return `Confirmar antes de ${esHoy(f.antes, ahora) ? "" : `${fecha(f.antes)} `}${hora(f.antes)}`;
+      return [corta(x.antes, ahora), "Por confirmar"];
     case "reporte_previo":
-      return `Reporte previo antes de ${hora(f.antes)}`;
-    case "cierre_ventas":
-      return `Ventas cierran ${fecha(f.a)} ${hora(f.a)}`;
+      return [corta(x.antes, ahora), "Reporte previo"];
     case "sorteo":
-      return `Sorteo a las ${hora(f.a)}`;
+      return [corta(x.a, ahora), "Juega"];
     case "capturar_fuentes":
-      return `Falta capturar la fuente ${f.faltan.join(" y la ")}`;
+      return [x.faltan.length === 2 ? "2 fuentes" : `Fuente ${x.faltan[0]}`, "Por capturar"];
     case "correccion":
-      return `Corrección: aprobación ${f.aprobacion} de 2`;
+      return [`${x.aprobacion} de 2`, "Corrección"];
     case "reprogramar":
-      return f.respuesta === "esperando" ? "Reprogramación: esperando al operador" : f.respuesta === "aprobada" ? "Reprogramación aprobada" : "Reprogramación negada";
+      return [{ esperando: "Sin ganador", aprobada: "Fecha aprobada", negada: "Fecha negada" }[x.respuesta], "Se reprograma"];
+    case "cierre_ventas":
+      return [corta(f.sorteo, ahora), `Cierra ${esHoy(x.a, ahora) ? `hoy ${hora(x.a)}` : fechaCorta(x.a).slice(0, 5)}`];
     case "nada":
-      return "Confirmado";
+      return ["Confirmado", f.estado === "sorteada" ? "Pasó a Entregas" : ESTADO_RIFA[f.estado].texto];
   }
 }
 
-function mesSiguiente(mes: string, delta: number): string {
-  const [a, m] = mes.split("-").map(Number);
-  const d = new Date(Date.UTC(a ?? 2026, (m ?? 1) - 1 + delta, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+const correccionAbierta = (d: DetalleSorteo) => !!d.correccion && !d.correccion.doble.segunda && !d.correccion.doble.rechazo;
+
+function Etiquetas({ d }: { d: DetalleSorteo }) {
+  const r = d.reprogramacion;
+  if (correccionAbierta(d)) {
+    return (
+      <>
+        <Etiq texto="Corrección 1 de 2" tono="activa" />
+        <Etiq texto="Entrega en pausa" icono="pausa" />
+      </>
+    );
+  }
+  if (r) {
+    return (
+      <>
+        <Etiq texto="Se reprograma" tono="activa" />
+        {!r.respuesta ? (
+          <Etiq texto="Esperando al operador" />
+        ) : r.respuesta.tipo === "aprobada" ? (
+          <Etiq texto="Fecha aprobada" tono="exito" icono="check" />
+        ) : (
+          <Etiq texto="Fecha negada" tono="alerta" icono="cerrar" />
+        )}
+      </>
+    );
+  }
+  switch (d.falta.tipo) {
+    case "confirmar":
+      return (
+        <>
+          <Etiq texto="Resultado por confirmar" tono="activa" />
+          {d.coinciden === false ? <Etiq texto="Las fuentes no coinciden" tono="alerta" icono="cerrar" /> : d.coinciden && <Etiq texto="Las 2 fuentes coinciden" tono="exito" icono="check" />}
+        </>
+      );
+    case "reporte_previo":
+      return (
+        <>
+          <Etiq texto="Ventas cerradas" />
+          <Etiq texto="Falta el reporte previo" tono="activa" />
+        </>
+      );
+    case "sorteo":
+      return (
+        <>
+          <Etiq texto="Ventas cerradas" />
+          <Etiq texto="Reporte enviado" tono="exito" icono="check" />
+        </>
+      );
+    case "capturar_fuentes":
+      return (
+        <>
+          <Etiq texto="Ya jugó" />
+          <Etiq texto={d.falta.faltan.length === 2 ? "Faltan las 2 fuentes" : `Falta la fuente ${d.falta.faltan[0]}`} tono="activa" />
+        </>
+      );
+    case "cierre_ventas":
+      return <Etiq texto="A la venta" tono="exito" icono="check" />;
+    default:
+      return (
+        <>
+          <Etiq texto="Resultado confirmado" tono="exito" icono="check" />
+          {d.correccion && <Etiq texto={d.correccion.doble.segunda ? "Corregido" : "Corrección rechazada"} />}
+          {d.estado !== "sorteada" && <EtiquetaEstado estado={d.estado} />}
+        </>
+      );
+  }
 }
 
-function Calendario({ cal, p, dia, delSorteo }: { cal: CalendarioSorteos; p: Parametros; dia?: string; delSorteo?: string }) {
-  const [a, m] = cal.mes.split("-");
-  const hoyF = cal.semanas.flat().find((x) => x.esHoy)?.fecha ?? "";
+function venceDe(d: DetalleSorteo, ahora: string): { etiqueta: string; valor: string } {
+  if (d.correccion && correccionAbierta(d)) return { etiqueta: "Pedida", valor: corta(d.correccion.doble.primera.cuando, ahora) };
+  const f: FaltaSorteo = d.falta;
+  if (f.tipo === "confirmar") return { etiqueta: "Confirmar antes de", valor: corta(f.antes, ahora) };
+  if (f.tipo === "reporte_previo") return { etiqueta: "Reporte antes de", valor: corta(f.antes, ahora) };
+  return new Date(d.sorteo) > new Date(ahora) ? { etiqueta: "Juega", valor: larga(d.sorteo, ahora) } : { etiqueta: "Jugó", valor: corta(d.sorteo, ahora) };
+}
+
+function NumeroAleatorio({ filas }: { filas: FilaSorteoAleatorio[] }) {
   return (
-    <div className="px-calendario-caja">
-      <div className="px-calendario__cabeza">
-        <h2 className="cl-cuerpo-fuerte" id="cal-titulo">
-          {MESES[Number(m) - 1]} de {a}
+    <section className="pn-tarjeta" aria-labelledby="a6-aleatorio">
+      <div className="pn-tarjeta__cabeza pn-aleatorios__cabeza">
+        <h2 className="cl-h3" id="a6-aleatorio">
+          Con número aleatorio
         </h2>
-        <div className="cl-fila" style={{ gap: 4 }}>
-          <Link className="cl-btn-icono" href={urlCon(RUTA, p, { mes: mesSiguiente(cal.mes, -1), dia: undefined })} aria-label="Mes anterior" scroll={false}>
-            <Icono nombre="atras" />
-          </Link>
-          <Link className="cl-btn-icono" href={urlCon(RUTA, p, { mes: mesSiguiente(cal.mes, 1), dia: undefined })} aria-label="Mes siguiente" scroll={false}>
-            <Icono nombre="adelante" />
-          </Link>
-        </div>
+        <Icono nombre="azar" />
       </div>
-      <div className="px-calendario__dias" aria-hidden="true">
-        {["L", "M", "M", "J", "V", "S", "D"].map((d, i) => (
-          <span key={i}>{d}</span>
-        ))}
-      </div>
-      <div className="px-calendario" role="group" aria-labelledby="cal-titulo">
-        {cal.semanas.flat().map((d) => {
-          const num = d.fecha.slice(8);
-          const etiqueta = `${Number(num)} de ${MESES[Number(d.fecha.slice(5, 7)) - 1]?.toLowerCase()}${d.sorteos ? `, ${d.sorteos} ${d.sorteos === 1 ? "sorteo" : "sorteos"}` : ""}${d.porConfirmar ? ", por confirmar" : ""}${d.esHoy ? ", hoy" : ""}`;
-          const clase = `px-dia${!d.delMes ? " is-fuera" : ""}${d.esHoy ? " is-hoy" : ""}${(dia ?? delSorteo) === d.fecha ? " is-elegido" : ""}${d.delMes && !d.sorteos && d.fecha < hoyF ? " is-pasado" : ""}`;
-          return d.delMes ? (
-            <Link
-              key={d.fecha}
-              className={clase}
-              href={urlCon(RUTA, p, { dia: dia === d.fecha ? undefined : d.fecha, id: undefined, accion: undefined, pagina: undefined })}
-              aria-label={etiqueta}
-              aria-pressed={dia === d.fecha}
-              scroll={false}
-            >
-              <span className="px-dia__num">{num}</span>
-              {d.sorteos > 0 && <span className="px-dia__cuenta">{d.sorteos}</span>}
-              {d.porConfirmar && <span className="px-dia__punto" />}
-            </Link>
-          ) : (
-            <span key={d.fecha} className={clase} aria-hidden="true">
-              <span className="px-dia__num">{num}</span>
-            </span>
-          );
-        })}
-      </div>
-      <p className="px-calendario__leyenda">
-        <span>
-          <i className="px-leyenda-punto" />
-          por confirmar
-        </span>
-        <span>
-          <i className="px-leyenda-hoy" />
-          hoy
-        </span>
-        <span>
-          <span className="px-dia__cuenta" style={{ position: "static" }}>
-            2
-          </span>
-          sorteos del día
-        </span>
-      </p>
-    </div>
-  );
-}
-
-function Fuente({ f, falla, rifaBoletos }: { f: CapturaFuente; falla: boolean; rifaBoletos: number }) {
-  const video = f.evidencia.nombre.endsWith(".mp4");
-  void rifaBoletos;
-  return (
-    <article className={`px-fuente${falla ? " is-falla" : ""}`} aria-label={`Fuente ${f.fuente}`}>
-      <span className="cl-rotulo">Fuente {f.fuente}</span>
-      <p className="px-texto-12 cl-texto-2">{f.tipo}</p>
-      <p className="px-fuente__numero">{f.premio.numero}</p>
-      <dl className="px-lista-mini">
-        <div>
-          <dt>Serie</dt>
-          <dd className="cl-mono">{f.premio.serie}</dd>
-        </div>
-        <div>
-          <dt>Sorteo</dt>
-          <dd className="cl-mono">
-            N.º {f.numeroSorteo} · {fecha(`${f.fechaSorteo}T12:00:00-05:00`)}
-          </dd>
-        </div>
-        <div>
-          <dt>Capturó</dt>
-          <dd>{NOMBRE_PERSONA[f.quien]}</dd>
-        </div>
-        <div>
-          <dt>Hora</dt>
-          <dd className="cl-mono">{fechaHora(f.cuando)}</dd>
-        </div>
-      </dl>
-      <div className="cl-archivo">
-        <Icono nombre={video ? "video" : "documento"} />
-        <span className="px-archivo__texto">
-          <span className="cl-pie cl-mono px-una-linea">{f.evidencia.nombre}</span>
-          <span className="cl-pie cl-mono cl-texto-2">{[f.evidencia.peso, f.evidencia.nota].filter(Boolean).join(" · ")}</span>
-          <a className="px-enlace-pie" href="#">
-            {video ? "Ver el video" : f.evidencia.nombre.endsWith(".png") ? "Ver la publicación" : "Ver"}
-          </a>
-        </span>
-      </div>
-    </article>
-  );
-}
-
-function TablaComparacion({ filas }: { filas: FilaComparacion[] }) {
-  const nombre = { numero: "Premio mayor", serie: "Serie", sorteo: "Sorteo", fecha: "Fecha" };
-  return (
-    <table className="px-tabla-detalle">
-      <caption className="cl-oculto">Comparación de las dos fuentes</caption>
-      <thead>
-        <tr>
-          <th scope="col">Campo</th>
-          <th scope="col" className="cl-tabla__num">
-            Fuente 1
-          </th>
-          <th scope="col" className="cl-tabla__num">
-            Fuente 2
-          </th>
-          <th scope="col">Resultado</th>
-        </tr>
-      </thead>
-      <tbody>
-        {filas.map((f) => (
-          <tr key={f.campo} className={f.coinciden ? undefined : "is-falla"}>
-            <td>{nombre[f.campo]}</td>
-            <td className="cl-tabla__num cl-dato">{f.fuente1}</td>
-            <td className="cl-tabla__num cl-dato">{f.fuente2}</td>
-            <td>
-              <span className={`px-estado-prueba${f.coinciden ? "" : " is-falla"}`}>
-                <Icono nombre={f.coinciden ? "check" : "error-circulo"} className={f.coinciden ? "px-check" : undefined} />
-                {f.coinciden ? "Coinciden" : "No coinciden"}
-              </span>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function cifrasTexto(n: number): string {
-  return ["", "La última cifra", "Las dos últimas cifras", "Las tres últimas cifras", "Las cuatro cifras", "Las cinco cifras"][n] ?? `${n} cifras`;
-}
-
-function Comparador({ d }: { d: DetalleSorteo }) {
-  const f1 = d.fuentes[1];
-  const f2 = d.fuentes[2];
-  if (!f1 && !f2) return null;
-  const falla = d.coinciden === false;
-  const premioFalla = d.comparacion.find((c) => c.campo === "numero" && !c.coinciden);
-  const tabla = d.comparacion.length > 0 && <TablaComparacion filas={d.comparacion} />;
-  return (
-    <section className="px-bloque" aria-labelledby="s-fuentes">
-      <div className="px-bloque__titulo">
-        <h3 className="cl-cuerpo-fuerte" id="s-fuentes">
-          Resultado en dos fuentes
-        </h3>
-        {d.coinciden === true && <Etiq texto="Coinciden" tono="exito" icono="check" />}
-        {falla && <Etiq texto="No coinciden" tono="alerta" icono="error-circulo" />}
-      </div>
-      {falla && tabla}
-      <div className="px-comparar">
-        {f1 && <Fuente f={f1} falla={false} rifaBoletos={d.boletos} />}
-        {f2 && <Fuente f={f2} falla={falla} rifaBoletos={d.boletos} />}
-      </div>
-      <div className="px-resultado">
-        {d.resultado ? (
-          <>
-            <span className="cl-cuerpo">
-              {d.tamano.cifras <= 4 ? `${cifrasTexto(d.tamano.cifras)} del premio mayor: ` : "Última cifra de la serie y las cuatro del premio mayor: "}
-              <span className="cl-mono">
-                {d.tamano.cifras <= 4 ? d.resultado.premio.numero : `${d.resultado.premio.serie} · ${d.resultado.premio.numero}`} →
-              </span>
-            </span>
-            <span className="px-resultado__cifra">{boleto(d.resultado.numero, d.boletos)}</span>
-          </>
-        ) : (
-          <span className="cl-cuerpo">{falla ? "No hay boleto ganador hasta que las fuentes coincidan." : "Falta una fuente para calcular el boleto ganador."}</span>
-        )}
-      </div>
-      {!falla && tabla}
-      {premioFalla && <span className="cl-oculto">El premio mayor no coincide.</span>}
-      <p className="cl-pie cl-texto-2">Una fuente capturada no se edita: se reemplaza con una nueva captura y la anterior queda en el historial.</p>
-    </section>
-  );
-}
-
-function Separacion({ d, equipo }: { d: DetalleSorteo; equipo: Persona[] }) {
-  const s = d.separacion;
-  const rol = (c: ClavePersona) => ROL[equipo.find((x) => x.clave === c)?.rol ?? ""] ?? "";
-  return (
-    <section className="px-bloque" aria-labelledby="s-separacion">
-      <h3 className="cl-cuerpo-fuerte" id="s-separacion">
-        Separación de funciones
-      </h3>
-      <ul className="px-separacion">
-        <li className="is-bloqueo">
-          <Icono nombre="candado" />
-          <span>
-            Aprobó la rifa · {NOMBRE_PERSONA[s.aprobo.quien]} · <span className="cl-mono">{fechaHora(s.aprobo.cuando)}</span>
-            <small>No puede capturar ni confirmar este sorteo</small>
-          </span>
-        </li>
-        {[1, 2].map((n) => {
-          const quien = n === 1 ? (s.fuente1 ?? s.asignados.fuente1) : (s.fuente2 ?? s.asignados.fuente2);
-          const hecho = n === 1 ? s.fuente1 : s.fuente2;
-          return quien ? (
-            <li key={n}>
-              <Icono nombre="usuarios" />
+      <ul className="pn-aleatorios" role="list">
+        {filas.map((x) => (
+          <li key={x.id}>
+            <EnlaceQuieto href={`${RUTA}?id=${x.id}`}>
+              <b>{hora(x.sorteo)}</b>
               <span>
-                {hecho ? `Capturó la fuente ${n}` : `Fuente ${n}`} · {NOMBRE_PERSONA[quien]}
+                <span>{x.nombre}</span>
+                <small>
+                  {x.id} · {MOMENTO_ALEATORIO[x.momento]}
+                </small>
               </span>
-            </li>
-          ) : null;
-        })}
-        {s.confirmo ? (
-          <li>
-            <Icono nombre="check-circulo" />
-            <span>
-              Confirmó · {NOMBRE_PERSONA[s.confirmo.quien]} · <span className="cl-mono">{fechaHora(s.confirmo.cuando)}</span>
-            </span>
+              <Icono nombre="adelante" tam={16} />
+            </EnlaceQuieto>
           </li>
-        ) : (
-          <li>
-            <Icono nombre="check-circulo" />
-            <span>
-              Puede confirmar · {s.puedenConfirmar.map((c) => `${NOMBRE_PERSONA[c]} (${rol(c)})`).join(", ") || "otra persona del equipo que no haya aprobado la rifa"}
-            </span>
-          </li>
-        )}
+        ))}
       </ul>
     </section>
   );
 }
 
-function Correccion({ d, equipo }: { d: DetalleSorteo; equipo: Persona[] }) {
-  const c = d.correccion;
-  if (!c) return null;
-  const abierta = !c.doble.segunda && !c.doble.rechazo;
-  const aprobo = d.separacion.aprobo.quien;
-  const motivoTexto = MOTIVOS_CORRECCION.find((m) => m.codigo === c.doble.motivo.codigo)?.texto ?? c.doble.motivo.codigo;
-  const nombreCifras = cifrasTexto(d.tamano.cifras).replace("Las ", "").replace("La ", "");
+/** A la venta o recién cerrada: cuántos boletos se han vendido y cómo se gana. */
+function Vendidos({ d, ahora }: { d: DetalleSorteo; ahora: string }) {
+  const dias = Math.round((Date.parse(`${d.sorteo.slice(0, 10)}T00:00:00Z`) - Date.parse(`${ahora.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
+  const enVenta = d.falta.tipo === "cierre_ventas";
   return (
-    <>
-      <section className="px-bloque" aria-label="Doble aprobación">
-        <BloqueDobleAprobacion doble={c.doble} equipo={equipo} />
-        {abierta && (
-          <p className="cl-pie cl-texto-2">
-            La segunda la da alguien de Operaciones, Cumplimiento o Superadministrador que no sea {NOMBRE_PERSONA[c.doble.primera.quien]} ni {NOMBRE_PERSONA[aprobo]} (aprobó
-            la rifa).
-          </p>
-        )}
-      </section>
-      <section className="px-bloque" aria-label="Motivo">
-        <dl className="cl-datos cl-datos--una">
-          <div>
-            <dt>Motivo</dt>
-            <dd className="px-fuerte">{motivoTexto}</dd>
-          </div>
-          <div>
-            <dt>Explicación de {NOMBRE_PERSONA[c.doble.primera.quien]}</dt>
-            <dd>
-              <ConMono texto={c.doble.motivo.detalle} />
-            </dd>
-          </div>
-        </dl>
-      </section>
-      <section className="px-bloque" aria-labelledby="s-antes">
-        <h3 className="cl-cuerpo-fuerte" id="s-antes">
-          Antes y después
-        </h3>
-        <table className="px-tabla-detalle">
-          <caption className="cl-oculto">Resultado antes y después de la corrección</caption>
-          <thead>
-            <tr>
-              <th scope="col">Campo</th>
-              <th scope="col">Antes</th>
-              <th scope="col">Después</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Premio mayor</td>
-              <td className="cl-dato">
-                {c.antes.premio.numero} · serie {c.antes.premio.serie}
-              </td>
-              <td className="cl-dato px-fuerte">
-                {c.despues.premio.numero} · serie {c.despues.premio.serie}
-              </td>
-            </tr>
-            <tr>
-              <td>{nombreCifras.charAt(0).toUpperCase() + nombreCifras.slice(1)}</td>
-              <td className="cl-dato">{c.antes.numero}</td>
-              <td className="cl-dato px-fuerte">{c.despues.numero}</td>
-            </tr>
-            <tr className="is-destacada">
-              <td>Boleto ganador</td>
-              <td>
-                <span className="cl-mono">N.º {boleto(c.antes.numero, d.boletos)}</span>
-                {c.antes.ganador && (
-                  <span className="cl-tabla__sub">
-                    {c.antes.ganador.nombre} ({c.antes.ganador.alias})
-                  </span>
-                )}
-              </td>
-              <td>
-                <span className="cl-mono px-fuerte">N.º {boleto(c.despues.numero, d.boletos)}</span>
-                {c.despues.ganador && (
-                  <span className="cl-tabla__sub">
-                    {c.despues.ganador.nombre} ({c.despues.ganador.alias})
-                  </span>
-                )}
-              </td>
-            </tr>
-            <tr>
-              <td>Confirmó</td>
-              <td>
-                {c.antes.confirmo ? NOMBRE_PERSONA[c.antes.confirmo.quien] : "—"}
-                {c.antes.confirmo && <span className="cl-tabla__sub cl-mono">{fechaHora(c.antes.confirmo.cuando)}</span>}
-              </td>
-              <td className="cl-dato">{c.doble.segunda ? NOMBRE_PERSONA[c.doble.segunda.quien] : "—"}</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-      <section className="px-bloque" aria-labelledby="s-nuevas">
-        <div className="px-bloque__titulo">
-          <h3 className="cl-cuerpo-fuerte" id="s-nuevas">
-            Nuevas fuentes
-          </h3>
-          {c.coinciden ? <Etiq texto="Coinciden" tono="exito" icono="check" /> : <Etiq texto="No coinciden" tono="alerta" icono="error-circulo" />}
-        </div>
-        <div className="px-comparar">
-          {c.fuentes.map((f) => (
-            <Fuente key={f.fuente} f={f} falla={false} rifaBoletos={d.boletos} />
-          ))}
-        </div>
-      </section>
-      {abierta && (
-        <div className="cl-aviso" role="note">
-          <Icono nombre="pausa" />
-          <p>
-            La entrega del premio está en pausa desde <span className="cl-mono">{fechaHora(c.pausaEntregaDesde)}</span>.
-            {c.antes.ganador && c.despues.ganador
-              ? ` Si se aprueba: avisamos a ${c.antes.ganador.nombre} y a ${c.despues.ganador.nombre} y la entrega se reinicia con ${c.despues.ganador.nombre}. ${c.antes.ganador.nombre?.split(" ")[0]} recibe una explicación y el contacto de soporte.`
-              : " Si se aprueba, avisamos a los compradores y la entrega se reinicia con el nuevo ganador."}
-          </p>
-        </div>
-      )}
-    </>
-  );
-}
-
-function Boleto({ d }: { d: DetalleSorteo }) {
-  const g = d.ganador;
-  if (!g) return null;
-  return (
-    <section className="px-bloque" aria-labelledby="s-boleto">
-      <h3 className="cl-cuerpo-fuerte" id="s-boleto">
-        {g.confirmado ? "Boleto ganador" : "Boleto ganador según las fuentes"}
-      </h3>
-      <div className="px-boleto">
-        <span className="cl-icono-caja cl-icono-caja--l">
-          <Icono nombre="boleto" tam={32} />
-        </span>
-        <div>
-          <p className="px-fuente__numero">Boleto N.º {boleto(g.numero, d.boletos)}</p>
-          {g.comprador ? (
-            <p className="cl-cuerpo">
-              {g.comprador.nombre ?? g.comprador.alias} ·{" "}
-              <span className="cl-mono">
-                {g.comprador.alias} · {g.comprador.id}
-              </span>
-            </p>
-          ) : g.vendido === false ? (
-            <p className="cl-cuerpo">Este número no se vendió: no hay ganador.</p>
-          ) : (
-            <p className="cl-cuerpo">Comprador por consultar en Finanzas</p>
-          )}
-          {g.comprado && (
-            <p className="cl-pie cl-texto-2">
-              Comprado el <span className="cl-mono">{fecha(g.comprado)}</span> a las <span className="cl-mono">{hora(g.comprado)}</span>
-              {g.movimiento && (
-                <>
-                  {" "}
-                  · <span className="cl-mono">{g.movimiento}{g.valor ? ` · ${pesos(g.valor)}` : ""}</span>
-                </>
-              )}
-            </p>
-          )}
-        </div>
-        {g.vendido === false ? (
-          <span className="cl-etiqueta cl-etiqueta--pendiente" style={{ alignSelf: "start" }}>
-            {g.confirmado ? "Próximo a reprogramar" : "No vendido"}
-          </span>
-        ) : g.confirmado ? (
-          <span className="cl-etiqueta cl-etiqueta--ganador" style={{ alignSelf: "start" }}>
-            Ganador
-          </span>
-        ) : (
-          <span className="cl-etiqueta cl-etiqueta--pendiente" style={{ alignSelf: "start" }}>
-            Ganador por confirmar
-          </span>
-        )}
-      </div>
-    </section>
-  );
-}
-
-/** Campos de una captura (número de 4 cifras y serie de 3) para los diálogos. */
-function CamposCaptura({ pre = "", d, quienes }: { pre?: string; d: DetalleSorteo; quienes?: ClavePersona[] }) {
-  return (
-    <fieldset className="px-formulario" style={{ border: 0, padding: 0, margin: 0 }}>
-      {pre && <legend className="cl-cuerpo-fuerte">{pre === "f1_" ? "Nueva fuente 1" : "Nueva fuente 2"}</legend>}
-      {quienes && (
-        <div className="cl-campo">
-          <label className="cl-campo__etiqueta" htmlFor={`${pre}quien`}>
-            Capturó
-          </label>
-          <span className="cl-entrada">
-            <select id={`${pre}quien`} name={`${pre}quien`} defaultValue="" required>
-              <option value="" disabled>
-                Elige una persona
-              </option>
-              {quienes.map((c) => (
-                <option key={c} value={c}>
-                  {NOMBRE_PERSONA[c]}
-                </option>
-              ))}
-            </select>
-          </span>
-        </div>
-      )}
-      <div className="cl-campo">
-        <label className="cl-campo__etiqueta" htmlFor={`${pre}tipo`}>
-          Fuente
-        </label>
-        <span className="cl-entrada">
-          <input id={`${pre}tipo`} name={`${pre}tipo`} required placeholder="Publicación oficial de la lotería" />
-        </span>
-      </div>
-      <div className="px-campos-2">
-        <div className="cl-campo">
-          <label className="cl-campo__etiqueta" htmlFor={`${pre}numero`}>
-            Premio mayor (4 cifras)
-          </label>
-          <span className="cl-entrada cl-entrada--mono">
-            <input id={`${pre}numero`} name={`${pre}numero`} inputMode="numeric" pattern="\d{4}" maxLength={4} required />
-          </span>
-        </div>
-        <div className="cl-campo">
-          <label className="cl-campo__etiqueta" htmlFor={`${pre}serie`}>
-            Serie (3 cifras)
-          </label>
-          <span className="cl-entrada cl-entrada--mono">
-            <input id={`${pre}serie`} name={`${pre}serie`} inputMode="numeric" pattern="\d{3}" maxLength={3} required />
-          </span>
-        </div>
-      </div>
-      <div className="px-campos-2">
-        <div className="cl-campo">
-          <label className="cl-campo__etiqueta" htmlFor={`${pre}sorteo`}>
-            Sorteo N.º
-          </label>
-          <span className="cl-entrada cl-entrada--mono">
-            <input id={`${pre}sorteo`} name={`${pre}sorteo`} defaultValue={d.numeroSorteo ?? ""} required />
-          </span>
-        </div>
-        <div className="cl-campo">
-          <label className="cl-campo__etiqueta" htmlFor={`${pre}fecha`}>
-            Fecha del sorteo
-          </label>
-          <span className="cl-entrada cl-entrada--mono">
-            <input id={`${pre}fecha`} name={`${pre}fecha`} type="date" defaultValue={d.sorteo.slice(0, 10)} required />
-          </span>
-        </div>
-      </div>
-      <div className="cl-campo">
-        <label className="cl-campo__etiqueta" htmlFor={`${pre}evidencia`}>
-          Evidencia (archivo)
-        </label>
-        <span className="cl-entrada">
-          <input id={`${pre}evidencia`} name={`${pre}evidencia`} placeholder="publicacion.png o transmision.mp4" required />
-        </span>
-      </div>
-    </fieldset>
+    <SeccionDetalle>
+      <Cifra
+        etiqueta="Boletos vendidos"
+        valor={`${numero(d.vendidos)} de ${numero(d.boletos)}`}
+        detalle={enVenta ? (dias === 1 ? "Falta 1 día para el sorteo" : `Quedan ${dias} días para el sorteo`) : `Gana el que coincida con ${minuscula(d.tamano.regla)}`}
+        {...(enVenta ? { medida: { valor: (d.vendidos / d.boletos) * 100, limite: 100, cumple: true } } : {})}
+      />
+    </SeccionDetalle>
   );
 }
 
 /**
- * A6 · Sorteos. Estados: ?id=RF-00139 (A06; con sesión de dcardenas, la vista que confirma) · escenario a6-no-coinciden (A06-1) ·
- * ?id=RF-00168 (A06-2) · ?id=RF-00163 (sorteo de hoy) · ?accion=confirmar | pedir-confirmacion | nueva-captura | capturar-1 | capturar-2 |
- * reporte-previo | pedir-correccion | aprobar-correccion | rechazar-correccion.
+ * A6 · Sorteos. ?id=RF-00139 (por confirmar) · ?id=RF-00168 (corrección) · ?id=RF-00163 (hoy) · ?id de una rifa con número aleatorio: la cabina.
+ * ?accion=confirmar | pedir-confirmacion | nueva-captura | capturar-1 | capturar-2 | reporte-previo | pedir-correccion | aprobar-correccion |
+ * rechazar-correccion | evidencia (con `fuente=1|2` y `de=correccion`).
  */
 export default async function Sorteos({ searchParams }: { searchParams: Promise<Parametros> }) {
   const p = await searchParams;
   const { token, sesion } = await exigirPantalla("A6", "sorteos.ver");
   const repo = obtenerRepositorio();
-  const parametros = await repo.parametros();
   const ahora = sesion.ahora;
+  const accion = param(p, "accion");
+  const conApi = fuenteDeDatos() === "api";
+  const equipo = await repo.equipo();
+  // Quien no está en la lista fija del panel llega por su nombre.
+  const roles = Object.fromEntries(equipo.flatMap((x) => [[x.clave, x.rol], [x.nombre, x.rol]]));
+
   // TA1: una rifa con sorteo por número aleatorio se conduce en su propia vista (sin cola).
   const idPedido = param(p, "id");
   if (idPedido && /^RF-\d{5}$/.test(idPedido)) {
     const aleatorio = await repo.detalleSorteoAleatorio(token, idPedido as IdRifa);
     if (aleatorio) {
-      const equipoTA = await repo.equipo();
-      const accionTA = param(p, "accion");
-      return (
-        <ConducirSorteo
-          d={aleatorio}
-          ahora={ahora}
-          persona={sesion.persona}
-          ruta={`${RUTA}?id=${aleatorio.id}`}
-          roles={Object.fromEntries(equipoTA.map((x) => [x.clave, x.rol]))}
-          {...(accionTA ? { accion: accionTA } : {})}
-        />
-      );
+      const otra = conApi ? await repo.reprogramacionAzar(token, aleatorio.id) : null;
+      const conOtraFecha = otra?.ok && (otra.valor.abierta || otra.valor.filas.length > 0);
+      return <ConducirSorteo {...(conOtraFecha ? { hrefReprogramar: `/sorteos/reprogramar?id=${aleatorio.id}`, ...(otra.valor.abierta ? {} : { textoReprogramar: "Ver el cambio de fecha" }) } : {})} d={aleatorio} ahora={ahora} persona={sesion.persona} ruta={`${RUTA}?id=${aleatorio.id}`} roles={roles} {...(accion ? { accion } : {})} />;
     }
   }
-  const aleatorios = await repo.sorteosAleatorios(token);
+
   const pestana = (param(p, "pestana") ?? "pendientes") as PestanaSorteos;
-  const mes = param(p, "mes") ?? ahora.slice(0, 7);
   const dia = param(p, "dia");
   const filtroBase = {
     ...(param(p, "q") ? { busqueda: param(p, "q") } : {}),
     ...(param(p, "loteria") ? { loteria: param(p, "loteria") as Loteria } : {}),
   };
-  const cola = await repo.colaSorteos(token, { ...filtroBase, pestana, pagina: Number(param(p, "pagina") ?? 1) });
+  const [parametros, aleatorios, cola, pendientes, cal] = await Promise.all([
+    repo.parametros(),
+    repo.sorteosAleatorios(token),
+    repo.colaSorteos(token, { ...filtroBase, pestana, pagina: Number(param(p, "pagina") ?? 1) }),
+    repo.colaSorteos(token, { pestana: "pendientes", porPagina: 200 }),
+    repo.calendarioSorteos(token, param(p, "mes") ?? ahora.slice(0, 7)),
+  ]);
   let filas: FilaSorteo[] = cola.elementos;
   if (dia) {
-    const todas = await Promise.all(
-      (["pendientes", "proximos", "confirmados"] as const).map((x) => repo.colaSorteos(token, { ...filtroBase, pestana: x, porPagina: 200 })),
-    );
+    const todas = await Promise.all((["pendientes", "proximos", "confirmados"] as const).map((x) => repo.colaSorteos(token, { ...filtroBase, pestana: x, porPagina: 200 })));
     const vistos = new Set<string>();
-    filas = todas
-      .flatMap((c) => c.elementos)
-      .filter((f) => f.sorteo.startsWith(dia) && !vistos.has(f.id) && vistos.add(f.id));
+    filas = todas.flatMap((c) => c.elementos).filter((f) => f.sorteo.startsWith(dia) && !vistos.has(f.id) && vistos.add(f.id));
   }
-  const cal = await repo.calendarioSorteos(token, mes);
-  const id = param(p, "id") ?? filas[0]?.id;
-  /** Sin día elegido, el calendario marca el día del sorteo de la fila abierta (A06). */
-  const delSorteoElegido = filas.find((f) => f.id === id)?.sorteo.slice(0, 10);
-  const d = id ? await repo.detalleSorteo(token, id as `RF-${string}`) : null;
-  const accion = param(p, "accion");
-  const volver = urlCon(RUTA, p, { accion: undefined });
+  const id = idPedido ?? filas[0]?.id;
+  const d = id ? await repo.detalleSorteo(token, id as IdRifa) : null;
   const r = cola.resumen;
-  const equipo = await repo.equipo();
-  const capturan = equipo.filter((x) => PERMISOS_POR_ROL[x.rol].includes("sorteos.capturar")).map((x) => x.clave);
+  const total = dia ? filas.length : cola.total;
+
+  const con = (a: string, mas: Record<string, string> = {}) => urlCon(RUTA, p, { id: d?.id, accion: a, fuente: undefined, de: undefined, ...mas });
+  const volver = urlCon(RUTA, p, { accion: undefined, fuente: undefined, de: undefined });
   const ofrece = (a: string) => d?.acciones.find((x) => x.accion === a);
   const confirmar = ofrece("confirmar");
   const pedirConf = ofrece("pedir_confirmacion");
@@ -629,31 +252,323 @@ export default async function Sorteos({ searchParams }: { searchParams: Promise<
   const pedirCorr = ofrece("pedir_correccion");
   const aprobarCorr = ofrece("aprobar_correccion");
   const rechazarCorr = ofrece("rechazar_correccion");
-  const cap1 = ofrece("capturar_fuente_1");
-  const cap2 = ofrece("capturar_fuente_2");
-  const quienConfirma = d?.separacion.puedenConfirmar[0];
+  const capturas = ([1, 2] as const).flatMap((n) => {
+    const a = ofrece(`capturar_fuente_${n}`);
+    return a ? [{ n, bloqueo: a.bloqueo }] : [];
+  });
+  const aQuienPedir = (d?.aQuienPedir ?? d?.separacion.puedenConfirmar.map((x) => ({ id: x as string, nombre: NOMBRE_PERSONA[x] })) ?? [])
+    // A quien ya se le pidió no se le pide dos veces.
+    .filter((x) => x.nombre !== d?.pedidoConfirmacion?.a);
   const fuenteFalla = 2;
+  const capturan = equipo.filter((x) => PERMISOS_POR_ROL[x.rol].includes("sorteos.capturar") && x.clave !== d?.separacion.aprobo.quien);
+
+  // Lo más urgente de la cola, siempre a la vista: «Confirmar antes de 12:00».
+  const urgente = pendientes.elementos.flatMap((f) => (f.falta.tipo === "confirmar" ? [f.falta.antes] : [])).sort()[0];
+  const marca = urgente && `${r.porConfirmar > 1 ? `${r.porConfirmar} por confirmar` : "Confirmar"} antes de ${esHoy(urgente, ahora) ? hora(urgente) : fechaCorta(urgente)}`;
   const correcciones = filas.filter((f) => f.enCorreccion).length;
 
+  const barra = (() => {
+    if (!d) return null;
+    if (aprobarCorr || rechazarCorr) {
+      const b = aprobarCorr?.bloqueo ?? rechazarCorr?.bloqueo;
+      return (
+        <BarraDecision responsable={b ? "Falta la segunda aprobación." : "Puedes dar la segunda aprobación."} notas={b && <Razon id="s-corr-razon">{b.texto}</Razon>}>
+          {rechazarCorr &&
+            (rechazarCorr.bloqueo ? (
+              <BotonConCandado id="s-corr">Rechazar</BotonConCandado>
+            ) : (
+              <BotonEnlace tono="rechazar" href={con("rechazar-correccion")} scroll={false}>
+                Rechazar
+              </BotonEnlace>
+            ))}
+          {aprobarCorr &&
+            (aprobarCorr.bloqueo ? (
+              <BotonConCandado id="s-corr">Dar la segunda aprobación</BotonConCandado>
+            ) : (
+              <BotonEnlace tono="aprobar" href={con("aprobar-correccion")} scroll={false}>
+                Dar la segunda aprobación
+              </BotonEnlace>
+            ))}
+        </BarraDecision>
+      );
+    }
+    if (confirmar || pedirConf) {
+      const noCoincide = d.coinciden === false;
+      return (
+        <BarraDecision
+          responsable={noCoincide || confirmar?.bloqueo ? undefined : !confirmar ? "Confirma alguien que no aprobó la rifa ni capturó una fuente." : "No aprobaste esta rifa ni capturaste una fuente."}
+          notas={confirmar?.bloqueo && <Razon id="s-confirmar-razon">{confirmar.bloqueo.texto}</Razon>}
+        >
+          {capturas
+            .filter((c) => !c.bloqueo)
+            .map((c) => (
+              <BotonEnlace key={c.n} href={con(`capturar-${c.n}`)} scroll={false} {...(d.pedidoNuevaCaptura?.fuente === c.n ? { tono: "negro" as const } : {})}>
+                {d.fuentes[c.n] ? "Capturar de nuevo la fuente" : "Capturar la fuente"} {c.n}
+              </BotonEnlace>
+            ))}
+          {nueva && !d.pedidoNuevaCaptura && (
+            <BotonEnlace href={con("nueva-captura")} scroll={false} {...(noCoincide ? { tono: "negro" as const } : {})}>
+              Pedir nueva captura
+            </BotonEnlace>
+          )}
+          {pedirConf && aQuienPedir.length > 0 && (
+            <BotonEnlace {...((!confirmar || confirmar.bloqueo) && !d.pedidoConfirmacion ? { tono: "negro" as const } : {})} href={con("pedir-confirmacion")} scroll={false}>
+              {d.pedidoConfirmacion ? "Pedírselo a otra persona" : "Pedir que lo confirmen"}
+            </BotonEnlace>
+          )}
+          {confirmar &&
+            (confirmar.bloqueo ? (
+              <BotonConCandado id="s-confirmar">Confirmar</BotonConCandado>
+            ) : (
+              <BotonEnlace tono="aprobar" href={con("confirmar")} scroll={false}>
+                Confirmar el resultado
+              </BotonEnlace>
+            ))}
+        </BarraDecision>
+      );
+    }
+    if (reporte) {
+      return (
+        <BarraDecision responsable={d.falta.tipo === "cierre_ventas" ? "Nada que decidir todavía." : "Lleva la lista de boletos y compradores al operador."} notas={reporte.bloqueo && <Razon id="s-reporte-razon">{reporte.bloqueo.texto}</Razon>}>
+          {reporte.bloqueo ? (
+            <BotonConCandado id="s-reporte">Enviar el reporte previo</BotonConCandado>
+          ) : (
+            <BotonEnlace tono="negro" href={con("reporte-previo")} scroll={false}>
+              Enviar el reporte previo
+            </BotonEnlace>
+          )}
+        </BarraDecision>
+      );
+    }
+    if (capturas.length > 0) {
+      const razones = [...new Set(capturas.flatMap((c) => (c.bloqueo ? [c.bloqueo.texto] : [])))];
+      return (
+        <BarraDecision
+          responsable="Dos personas distintas capturan el resultado, cada una por su lado."
+          notas={razones.length > 0 && <Razon id="s-captura-razon">{razones.join(" ")}</Razon>}
+        >
+          {capturas.map((c, i) =>
+            c.bloqueo ? (
+              <BotonConCandado key={c.n} id="s-captura">
+                Capturar la fuente {c.n}
+              </BotonConCandado>
+            ) : (
+              <BotonEnlace key={c.n} tono={capturas.slice(0, i).some((x) => !x.bloqueo) ? "blanco" : "negro"} href={con(`capturar-${c.n}`)} scroll={false}>
+                Capturar la fuente {c.n}
+              </BotonEnlace>
+            ),
+          )}
+        </BarraDecision>
+      );
+    }
+    if (pedirCorr) {
+      return (
+        <BarraDecision responsable="Corregir este resultado pide doble aprobación." notas={pedirCorr.bloqueo && <Razon id="s-pedir-corr-razon">{pedirCorr.bloqueo.texto}</Razon>}>
+          {pedirCorr.bloqueo ? (
+            <BotonConCandado id="s-pedir-corr">Pedir una corrección</BotonConCandado>
+          ) : (
+            <BotonEnlace href={con("pedir-correccion")} scroll={false}>
+              Pedir una corrección
+            </BotonEnlace>
+          )}
+        </BarraDecision>
+      );
+    }
+    if (d.falta.tipo === "sorteo") {
+      // El reporte ya salió: quien va a capturar ve su botón, que se abre cuando juegue la lotería.
+      const { fuente1, fuente2 } = d.separacion.asignados;
+      const mia = fuente1 === sesion.persona.clave ? 1 : fuente2 === sesion.persona.clave ? 2 : undefined;
+      const cuando = `${esHoy(d.sorteo, ahora) ? "hoy" : `el ${fecha(d.sorteo)}`} a las ${hora(d.sorteo)}`;
+      return (
+        <BarraDecision responsable={mia ? "El reporte previo ya le llegó al operador." : `Las fuentes se capturan desde ${cuando}.`} notas={mia && <Razon id="s-espera-razon">Se abre {cuando}, cuando juegue la lotería.</Razon>}>
+          {mia && <BotonConCandado id="s-espera">Capturar la fuente {mia}</BotonConCandado>}
+        </BarraDecision>
+      );
+    }
+    return d.falta.tipo === "cierre_ventas" ? <BarraDecision responsable="Nada que decidir todavía." /> : null;
+  })();
+
+  const evidencia = (fuente: 1 | 2) => con("evidencia", { fuente: String(fuente) });
+  const evidenciaNueva = (fuente: 1 | 2) => con("evidencia", { fuente: String(fuente), de: "correccion" });
+  const premioFalla = d?.comparacion.find((c) => !c.coinciden && (c.campo === "numero" || c.campo === "serie"));
+
+  const cuerpo = (x: DetalleSorteo): ReactNode => {
+    const quien = <QuienPuede d={x} roles={roles} ahora={ahora} />;
+    const linea = <LineaDeTiempo d={x} />;
+    const boleteria = x.boleteria && <BoleteriaCierre reporte={x.boleteria} cifras={x.tamano.cifras} href={`${RUTA}/${x.id}/boleteria`} />;
+    if (correccionAbierta(x)) {
+      return (
+        <>
+          <Correccion d={x} ahora={ahora} hrefEvidencia={evidenciaNueva} />
+          <MasDelSorteo d={x} parametros={parametros}>
+            <DosFuentes d={x} ahora={ahora} hrefEvidencia={evidencia} />
+            {boleteria}
+            {quien}
+            {linea}
+          </MasDelSorteo>
+        </>
+      );
+    }
+    return (
+      <>
+        {x.coinciden === false && x.fuentes[1] && x.fuentes[2] && premioFalla ? (
+          <SeccionDetalle>
+            <div className="pn-nota is-mal pn-nota-fuentes" role="alert">
+              <Icono nombre="alerta" />
+              <p>
+                <b>
+                  {premioFalla.campo === "numero" ? "El premio mayor" : "La serie"} no coincide: {premioFalla.fuente1} y {premioFalla.fuente2}.
+                </b>{" "}
+                No hay boleto ganador hasta que las dos fuentes digan lo mismo.
+              </p>
+            </div>
+          </SeccionDetalle>
+        ) : (
+          <ResultadoSorteo d={x} />
+        )}
+        {!x.fuentes[1] && !x.fuentes[2] && <Vendidos d={x} ahora={ahora} />}
+        <NuevaFecha d={x} />
+        <DosFuentes d={x} ahora={ahora} hrefEvidencia={evidencia} />
+        {x.reprogramacion ? (
+          <>
+            {boleteria}
+            <MasDelSorteo d={x} parametros={parametros}>
+              {quien}
+              {linea}
+            </MasDelSorteo>
+          </>
+        ) : (
+          <>
+            {x.fuentes[1] || x.fuentes[2] ? (
+              <>
+                {quien}
+                {boleteria}
+              </>
+            ) : (
+              <>
+                {boleteria}
+                {quien}
+              </>
+            )}
+            {linea}
+            {x.correccion && (
+              <SeccionDetalle>
+                <Pliegue className="pn-secciones-pliegue" icono="reloj" titulo="La corrección" detalle={x.correccion.doble.segunda ? "Aprobada por dos personas" : "Rechazada"}>
+                  <Correccion d={x} ahora={ahora} hrefEvidencia={evidenciaNueva} />
+                </Pliegue>
+              </SeccionDetalle>
+            )}
+            <MasDelSorteo d={x} parametros={parametros} />
+          </>
+        )}
+      </>
+    );
+  };
+
+  const alDia = pestana === "pendientes" && !dia && pendientes.total === 0;
+  const siguiente = alDia ? (await repo.colaSorteos(token, { pestana: "proximos", porPagina: 1 })).elementos[0]?.sorteo : undefined;
+  const lista = (
+    <Cola
+      etiqueta="Cola de sorteos"
+      ruta={RUTA}
+      parametros={p}
+      rotulos={dia || pestana === "confirmados" ? ["Rifa y sorteo", "Estado"] : pestana === "proximos" ? ["Rifa y lotería", "Juega"] : ["Rifa y sorteo", "Vence"]}
+      total={total}
+      pagina={dia ? 1 : cola.pagina}
+      porPagina={dia ? Math.max(1, filas.length) : cola.porPagina}
+      herramientas={
+        <>
+          {cal && <Calendario cal={cal} ruta={RUTA} p={p} {...(d ? { abierto: d.sorteo.slice(0, 10) } : {})} />}
+          <Herramientas ruta={RUTA} parametros={p} buscar="Rifa, Id o lotería" etiquetaBuscar="Buscar por rifa, Id o lotería" filtros={FILTROS} conservar={CONSERVAR} />
+        </>
+      }
+      nota={
+        dia ? (
+          <>
+            Sorteos del {fecha(`${dia}T12:00:00-05:00`)}.{" "}
+            <EnlaceTexto href={urlCon(RUTA, p, { dia: undefined, id: undefined, accion: undefined })} scroll={false}>
+              Ver todos
+            </EnlaceTexto>
+          </>
+        ) : pestana !== "pendientes" && correcciones > 0 ? (
+          `${correcciones} ${correcciones === 1 ? "corrección incluida" : "correcciones incluidas"}`
+        ) : undefined
+      }
+      vacia={
+        dia && !filtroBase.busqueda && !filtroBase.loteria ? (
+          <ColaVacia
+            icono="fecha"
+            titulo="Ese día no hay sorteos."
+            texto="Elige otro día del calendario."
+            accion={
+              <BotonEnlace compacto href={urlCon(RUTA, p, { dia: undefined })} scroll={false}>
+                Ver todos
+              </BotonEnlace>
+            }
+          />
+        ) : (
+          <ColaSinFilas
+            ruta={RUTA}
+            parametros={p}
+            filtros={FILTROS}
+            ninguno="Ningún sorteo"
+            titulo={alDia ? "Nada pendiente" : pestana === "hoy" ? "Hoy no juega ninguna lotería." : "No hay sorteos aquí."}
+            texto={siguiente ? `El próximo sorteo juega el ${fecha(siguiente)}.` : "Los sorteos aparecen aquí apenas una rifa sale a la venta."}
+          />
+        )
+      }
+    >
+      {filas.map((f) => {
+        const [dato, datoDetalle] = datoDeFila(f, ahora);
+        return (
+          <Fila
+            key={f.id}
+            href={urlCon(RUTA, p, { id: f.id, accion: undefined, fuente: undefined, de: undefined, filtros: undefined })}
+            elegida={f.id === id}
+            titulo={f.nombre}
+            detalle={[f.id, LOT_CORTA(f.loteria), (dia || pestana !== "proximos") && corta(f.sorteo, ahora)].filter(Boolean).join(" · ")}
+            dato={dato}
+            datoDetalle={datoDetalle}
+          />
+        );
+      })}
+    </Cola>
+  );
+
+  const sorteo: DatosDelSorteo | null = d && {
+    id: d.id,
+    fecha: d.sorteo.slice(0, 10),
+    tipos: [`Publicación oficial de la ${NOMBRE_LOTERIA[d.loteria]}`, "Grabación de la transmisión en vivo del sorteo"],
+    ...(d.numeroSorteo ? { numeroSorteo: d.numeroSorteo } : {}),
+  };
+  const c = d?.correccion;
+  const vista = accion === "evidencia" && d ? (param(p, "de") === "correccion" ? c?.fuentes.find((f) => String(f.fuente) === param(p, "fuente")) : d.fuentes[param(p, "fuente") === "2" ? 2 : 1]) : undefined;
+  const g = d?.ganador;
+  const sinGanador = g?.vendido === false;
+
   return (
-    <div className="cl-panel-area" style={{ "--cl-detalle-ancho": "640px" } as CSSProperties}>
-      <section className="cl-panel-cola" aria-label="Cola de sorteos">
-        <div className="cl-panel-cabecera">
-          <div className="px-titulo-cola">
-            <span className="cl-rotulo">Cola</span>
-            <h1 className="cl-h2">Sorteos</h1>
-            <span className="cl-dato cl-texto-2">
-              {r.pendientes} pendientes · {r.porConfirmar} por confirmar · {r.hoy} {r.hoy === 1 ? "sorteo" : "sorteos"} hoy
-              <br />
-              {r.correcciones} {r.correcciones === 1 ? "corrección" : "correcciones"} en doble aprobación
-            </span>
-          </div>
-        </div>
-        <PestanasCola
+    <Pagina
+      titulo="Sorteos"
+      marcas={marca && <Etiq texto={marca} tono="activa" icono="reloj" />}
+      descripcion={
+        r.pendientes === 0
+          ? "Nada pendiente"
+          : [
+              `${r.pendientes} ${r.pendientes === 1 ? "pendiente" : "pendientes"}`,
+              r.hoy > 0 && `${r.hoy} ${r.hoy === 1 ? "sorteo" : "sorteos"} hoy`,
+              r.correcciones > 0 && `${r.correcciones} ${r.correcciones === 1 ? "corrección" : "correcciones"} con doble aprobación`,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+      }
+      {...(conApi ? { acciones: <BotonEnlace href="/sorteos/avisos">Avisos a la autoridad</BotonEnlace> } : {})}
+      pestanas={
+        <Pestanas
           etiqueta="Sorteos por estado"
           ruta={RUTA}
-          parametros={{ ...p, dia: undefined }}
+          parametros={p}
           actual={dia ? "" : pestana}
+          soltar={["dia", "fuente", "de"]}
           pestanas={[
             { codigo: "pendientes", texto: "Pendientes", conteo: cola.pestanas.pendientes },
             { codigo: "hoy", texto: "Hoy", conteo: cola.pestanas.hoy },
@@ -661,424 +576,167 @@ export default async function Sorteos({ searchParams }: { searchParams: Promise<
             { codigo: "confirmados", texto: "Confirmados" },
           ]}
         />
-        {cal && <Calendario cal={cal} p={p} {...(dia ? { dia } : {})} {...(delSorteoElegido ? { delSorteo: delSorteoElegido } : {})} />}
-        {pestana === "hoy" && !dia && aleatorios.length > 0 && (
-          <section className="px-ta-hoy" aria-labelledby="a6-aleatorio">
-            <h2 className="cl-cuerpo-fuerte" id="a6-aleatorio">
-              Con número aleatorio
-            </h2>
-            <ul>
-              {aleatorios.map((x) => (
-                <li key={x.id}>
-                  <Link href={`${RUTA}?id=${x.id}`}>
-                    {x.nombre} · <span className="cl-mono">{x.id}</span>
-                  </Link>
-                  <span className="cl-dato cl-texto-2">
-                    {hora(x.sorteo)} · {MOMENTO_ALEATORIO[x.momento]}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {filas.length === 0 ? (
-          <ColaVacia titulo={dia ? "Ese día no hay sorteos en la cola." : "No hay sorteos por atender."} />
+      }
+      cola={
+        pestana === "hoy" && !dia && aleatorios.length > 0 ? (
+          <div className="pn-pila">
+            {lista}
+            <NumeroAleatorio filas={aleatorios} />
+          </div>
         ) : (
-          <div className="cl-tabla-envoltura">
-            <table className="cl-tabla px-tabla">
-              <caption className="cl-oculto">Sorteos{dia ? ` del ${fecha(`${dia}T12:00:00-05:00`)}` : ""}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Rifa y sorteo</th>
-                  <th scope="col">Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filas.map((f) => (
-                  <tr key={f.id} className="px-fila-tabla" aria-selected={f.id === id}>
-                    <td>
-                      <Link className="px-fila-enlace" href={urlCon(RUTA, p, { id: f.id, accion: undefined })} scroll={false}>
-                        <span className="cl-tabla__principal px-una-linea" style={{ maxWidth: 250 }}>
-                          {f.nombre}
-                        </span>
-                      </Link>
-                      <span className="cl-tabla__sub px-nowrap">
-                        <span className="cl-mono">{f.id}</span> · {LOT_CORTA(f.loteria)} · <span className="cl-mono">{fechaHora(f.sorteo)}</span>
-                      </span>
-                    </td>
-                    <td>
-                      {f.falta.tipo === "reprogramar" ? <Etiq texto="Próximo a reprogramar" tono="pendiente" /> : <EtiquetaEstado estado={f.estado} />}
-                      <span className="cl-tabla__sub px-nowrap">
-                        <ConMono texto={textoFalta(f.falta, ahora)} />
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <PieCola
-          mostrados={filas.length}
-          total={dia ? filas.length : cola.total}
-          pagina={dia ? 1 : cola.pagina}
-          porPagina={dia ? Math.max(1, filas.length) : cola.porPagina}
-          ruta={RUTA}
-          parametros={p}
-          {...(correcciones > 0 ? { nota: `${correcciones} ${correcciones === 1 ? "corrección incluida" : "correcciones incluidas"}` } : {})}
-        />
-      </section>
-
-      {d ? (
-        <aside className="cl-detalle" aria-label={`Detalle del sorteo de la ${d.id}`}>
-          <div className="cl-detalle__cabeza">
-            <div className="px-etiquetas">
-              {d.reprogramacion ? <Etiq texto="Próximo a reprogramar" tono="pendiente" /> : <EtiquetaEstado estado={d.estado} />}
-              {d.enCorreccion && <Etiq texto="Corrección 1 de 2" tono="pendiente" />}
-            </div>
-            <h2 className="cl-h3">{d.nombre}</h2>
-            <p className="px-meta">
-              {d.id} · {d.rifador} · {NOMBRE_LOTERIA[d.loteria]} · {fechaHora(d.sorteo)}
-              {d.falta.tipo !== "nada" && d.falta.tipo !== "correccion" && (
-                <>
-                  <br />
-                  {d.falta.tipo === "confirmar" ? `Confirmar antes de ${esHoy(d.falta.antes, ahora) ? "hoy " : `${fecha(d.falta.antes)} `}${hora(d.falta.antes)}` : textoFalta(d.falta, ahora)}
-                </>
-              )}
-            </p>
-          </div>
-          <div className="cl-detalle__cuerpo">
-            {d.coinciden === false && d.fuentes[1] && d.fuentes[2] && (
-              <div className="cl-aviso cl-aviso--alerta" role="alert">
-                <Icono nombre="error-circulo" />
-                <p>
-                  {d.comparacion.find((c) => c.campo === "numero" && !c.coinciden) ? (
-                    <>
-                      Las fuentes no coinciden en el premio mayor: <span className="cl-mono">{d.fuentes[1].premio.numero}</span> y{" "}
-                      <span className="cl-mono">{d.fuentes[2].premio.numero}</span>.
-                    </>
-                  ) : (
-                    <>
-                      Las fuentes no coinciden en la serie: <span className="cl-mono">{d.fuentes[1].premio.serie}</span> y{" "}
-                      <span className="cl-mono">{d.fuentes[2].premio.serie}</span>.
-                    </>
-                  )}{" "}
-                  Nadie puede confirmar hasta que coincidan.
-                </p>
-              </div>
-            )}
-            {d.correccion ? (
-              <Correccion d={d} equipo={equipo} />
-            ) : (
-              <>
-                {d.coinciden !== false && (
-                  <div className="cl-aviso" role="note">
-                    <Icono nombre="sorteo" />
-                    <p>
-                      {numero(d.boletos)} boletos, del <span className="cl-mono">{boleto(0, d.boletos)}</span> al{" "}
-                      <span className="cl-mono">{boleto(d.boletos - 1, d.boletos)}</span>. Gana el boleto que coincide con {minuscula(d.tamano.regla)} de la{" "}
-                      {NOMBRE_LOTERIA[d.loteria]} del <span className="cl-mono">{fecha(d.sorteo)}</span>.
-                      {d.tamano.porValidar ? " Este tamaño está por validar con la autoridad." : ""}
-                    </p>
-                  </div>
-                )}
-                <Comparador d={d} />
-                <Boleto d={d} />
-                {d.reprogramacion && d.ganador && <BloqueReprogramacion r={d.reprogramacion} numeroGanador={boleto(d.ganador.numero, d.boletos)} />}
-                {d.venta && (
-                  <section className="px-bloque" aria-labelledby="s-venta">
-                    <h3 className="cl-cuerpo-fuerte" id="s-venta">
-                      Venta
-                    </h3>
-                    <dl className="cl-datos">
-                      <FilasVenta venta={d.venta} parametros={parametros} />
-                    </dl>
-                  </section>
-                )}
-                <NumerosRifa {...(d.numeros ? { conteo: d.numeros } : {})} total={d.boletos} />
-                {d.boleteria && <Boleteria reporte={d.boleteria} href={`${RUTA}/${d.id}/boleteria`} />}
-                <Separacion d={d} equipo={equipo} />
-                <section className="px-bloque" aria-labelledby="s-tiempo">
-                  <h3 className="cl-cuerpo-fuerte" id="s-tiempo">
-                    Línea de tiempo
-                  </h3>
-                  <Pasos pasos={d.pasos} etiqueta="Línea de tiempo del sorteo" />
-                </section>
-              </>
-            )}
-            <HistorialG1 eventos={d.historial} hrefBitacora={`/bitacora?rifa=${d.id}`} />
-          </div>
-          {d.acciones.length > 0 && (
-            <div className="cl-acciones">
-              {(aprobarCorr || rechazarCorr) && (
-                <>
-                  {aprobarCorr?.bloqueo ? (
-                    <RazonBloqueo bloqueo={aprobarCorr.bloqueo} id="s-corr" />
-                  ) : (
-                    <p className="px-responsable">Puedes dar la segunda aprobación: no aprobaste esta rifa ni pediste la corrección.</p>
-                  )}
-                  <div className="px-acciones-fila">
-                    {rechazarCorr?.bloqueo ? (
-                      <Bloqueado texto="Rechazar la corrección" id="s-corr" />
-                    ) : (
-                      <BotonAccion href={urlCon(RUTA, p, { accion: "rechazar-correccion" })} texto="Rechazar la corrección" variante="secundario" />
-                    )}
-                    {aprobarCorr?.bloqueo ? (
-                      <Bloqueado texto="Dar la segunda aprobación" id="s-corr" />
-                    ) : (
-                      <BotonAccion href={urlCon(RUTA, p, { accion: "aprobar-correccion" })} texto="Dar la segunda aprobación" />
-                    )}
-                  </div>
-                  <p className="px-razon">
-                    <Icono nombre="info" tam={16} />
-                    <span>Las dos opciones piden motivo y tu nota. Quedan en la bitácora.</span>
-                  </p>
-                </>
-              )}
-              {pedirCorr && (
-                <>
-                  {pedirCorr.bloqueo ? (
-                    <>
-                      <Bloqueado texto="Pedir una corrección" id="s-pedir-corr" ancho />
-                      <RazonBloqueo bloqueo={pedirCorr.bloqueo} id="s-pedir-corr" />
-                    </>
-                  ) : (
-                    <>
-                      <BotonAccion href={urlCon(RUTA, p, { accion: "pedir-correccion" })} texto="Pedir una corrección" variante="texto" />
-                      <p className="px-responsable">Corregir este resultado pide doble aprobación y motivo.</p>
-                    </>
-                  )}
-                </>
-              )}
-              {reporte && (
-                <div className="px-acciones-apiladas">
-                  {reporte.bloqueo ? (
-                    <>
-                      <Bloqueado texto="Enviar el reporte previo" id="s-reporte" ancho />
-                      <RazonBloqueo bloqueo={reporte.bloqueo} id="s-reporte" />
-                    </>
-                  ) : (
-                    <BotonAccion href={urlCon(RUTA, p, { accion: "reporte-previo" })} texto="Enviar el reporte previo" bloque />
-                  )}
-                </div>
-              )}
-              {(cap1 || cap2) && !confirmar && (
-                <div className="px-acciones-fila">
-                  {[cap1, cap2].map((c, i) =>
-                    c ? (
-                      c.bloqueo ? (
-                        <Bloqueado key={i} texto={`Capturar la fuente ${i + 1}`} id={`s-cap${i + 1}`} />
-                      ) : (
-                        <BotonAccion key={i} href={urlCon(RUTA, p, { accion: `capturar-${i + 1}` })} texto={`Capturar la fuente ${i + 1}`} variante={i === 0 ? "secundario" : "principal"} />
-                      )
-                    ) : null,
-                  )}
-                </div>
-              )}
-              {confirmar && (
-                <div className="px-acciones-apiladas">
-                  {confirmar.bloqueo ? (
-                    <>
-                      <Bloqueado texto="Confirmar el resultado" id="s-confirmar" ancho />
-                      <RazonBloqueo bloqueo={confirmar.bloqueo} id="s-confirmar" />
-                    </>
-                  ) : (
-                    <BotonAccion href={urlCon(RUTA, p, { accion: "confirmar" })} texto="Confirmar el resultado" bloque />
-                  )}
-                  {pedirConf && quienConfirma && (
-                    <BotonAccion
-                      href={urlCon(RUTA, p, { accion: "pedir-confirmacion" })}
-                      texto={`Pedirle a ${NOMBRE_PERSONA[quienConfirma]} que confirme`}
-                      variante="secundario"
-                      bloque
-                    />
-                  )}
-                  {nueva && (
-                    <BotonAccion href={urlCon(RUTA, p, { accion: "nueva-captura" })} texto={`Pedir nueva captura de la fuente ${fuenteFalla}`} variante="secundario" bloque />
-                  )}
-                  {(cap1 || cap2) &&
-                    [cap1, cap2].map((c, i) =>
-                      c && !c.bloqueo ? (
-                        <BotonAccion key={i} href={urlCon(RUTA, p, { accion: `capturar-${i + 1}` })} texto={`Capturar de nuevo la fuente ${i + 1}`} variante="secundario" bloque />
-                      ) : null,
-                    )}
-                </div>
-              )}
-            </div>
-          )}
-        </aside>
+          lista
+        )
+      }
+    >
+      {param(p, "filtros") === "1" ? (
+        <PanelFiltros ruta={RUTA} parametros={p} filtros={FILTROS} conservar={[...CONSERVAR, "q"]} resultado={`${total} ${total === 1 ? "sorteo" : "sorteos"} con estos filtros`} />
+      ) : !d ? (
+        alDia ? (
+          <DetalleVacio titulo="Quedaste al día" texto="Los resultados por confirmar aparecen aquí apenas juega la lotería." />
+        ) : (
+          <DetalleVacio titulo="Elige un sorteo" texto="Ábrelo desde la cola o elige un día del calendario." />
+        )
       ) : (
-        <aside className="cl-detalle" aria-label="Detalle">
-          <div className="cl-detalle__cuerpo">
-            <p className="cl-cuerpo cl-texto-2">Elige un sorteo de la cola o un día del calendario.</p>
-          </div>
-        </aside>
+        <Detalle
+          estado={<Etiquetas d={d} />}
+          inicio={<MiniPremio nombre={d.nombre} lado={64} />}
+          titulo={d.nombre}
+          referencia={[d.id, d.rifador, NOMBRE_LOTERIA[d.loteria], !["Juega", "Jugó"].includes(venceDe(d, ahora).etiqueta) && larga(d.sorteo, ahora)].filter(Boolean).join(" · ")}
+          vence={venceDe(d, ahora)}
+          acciones={barra}
+        >
+          {cuerpo(d)}
+          <Historial eventos={d.historial} hrefBitacora={`/bitacora?rifa=${d.id}`} />
+        </Detalle>
       )}
 
-      {d && (
+      {vista && <DialogoEvidencia f={vista} hrefCerrar={volver} />}
+      {d && sorteo && (
         <>
           <DialogoAccion
             titulo="¿Confirmar el resultado del sorteo?"
+            detalle={
+              sinGanador
+                ? "El boleto ganador no se vendió: no hay ganador. La rifa queda por reprogramar y pedimos al operador una nueva fecha."
+                : "Avisamos a quien ganó y a todos los compradores, y la entrega pasa a Entregas. Corregirlo después pide doble aprobación."
+            }
             abierto={accion === "confirmar" && !!confirmar && !confirmar.bloqueo}
             hrefCerrar={volver}
             accion={confirmarResultado}
             ocultos={{ id: d.id }}
             textoBoton="Confirmar el resultado"
+            tono="aprobar"
+            {...(d.fuentes[1]
+              ? { casilla: { nombre: "revise", texto: `Revisé las dos evidencias: premio mayor ${d.fuentes[1].premio.numero}, serie ${d.fuentes[1].premio.serie}${d.fuentes[1].numeroSorteo ? `, sorteo N.º ${d.fuentes[1].numeroSorteo}` : ""}.` } }
+              : {})}
           >
-            <p className="cl-cuerpo cl-texto-2">
-              {d.ganador?.vendido === false
-                ? `El boleto N.º ${boleto(d.ganador.numero, d.boletos)} no se vendió: no hay ganador. La ${d.nombre} queda próxima a reprogramar y pedimos al operador una nueva fecha de sorteo. Avisamos a los compradores. Después, corregirlo pide doble aprobación y motivo.`
-                : d.ganador
-                ? `El boleto N.º ${boleto(d.ganador.numero, d.boletos)}${d.ganador.comprador ? ` de ${d.ganador.comprador.nombre ?? d.ganador.comprador.alias}` : ""} queda como ganador de la ${d.nombre}. Avisamos a quien ganó y a todos los compradores, y la entrega pasa a Entregas. Después, corregirlo pide doble aprobación y motivo.`
-                : "Confirma el resultado capturado en las dos fuentes."}
-            </p>
-            {d.fuentes[1] && (
-              <label className="cl-casilla" style={{ paddingBlock: 4, minHeight: 0 }}>
-                <input type="checkbox" name="revise" required />
-                <span className="cl-casilla__texto">
-                  Revisé las dos evidencias: premio mayor <span className="cl-mono">{d.fuentes[1].premio.numero}</span>, serie{" "}
-                  <span className="cl-mono">{d.fuentes[1].premio.serie}</span>, sorteo N.º <span className="cl-mono">{d.fuentes[1].numeroSorteo}</span>.
-                </span>
-              </label>
+            {g && (
+              <div className="pn-gana-dialogo">
+                <BoletoGrande numero={g.numero} gris={sinGanador} />
+                <div>
+                  <h3 className="cl-h3">{sinGanador ? "Número no vendido" : (g.comprador?.nombre ?? g.comprador?.alias ?? "Comprador por consultar en Finanzas")}</h3>
+                  <p className="pn-tenue">{sinGanador && d.resultado ? `Premio mayor ${d.resultado.premio.numero} · serie ${d.resultado.premio.serie}` : `Gana: ${d.nombre}`}</p>
+                </div>
+              </div>
             )}
           </DialogoAccion>
-          {quienConfirma && (
-            <DialogoAccion
-              titulo={`¿Pedirle a ${NOMBRE_PERSONA[quienConfirma]} que confirme?`}
-              abierto={accion === "pedir-confirmacion" && !!pedirConf}
-              hrefCerrar={volver}
-              accion={pedirConfirmacion}
-              ocultos={{ id: d.id, a: quienConfirma }}
-              textoBoton="Enviar el aviso"
-            >
-              <p className="cl-cuerpo cl-texto-2">Le llega un aviso interno con el enlace a este sorteo. Queda en la bitácora.</p>
-            </DialogoAccion>
-          )}
+          <DialogoServidor
+            titulo="¿A quién le pides que confirme?"
+            detalle={`Le llega un correo. El sorteo sigue sin confirmar: ${d.confirmarAntes < ahora ? "el plazo venció" : "hay hasta"} ${esHoy(d.confirmarAntes, ahora) ? "hoy" : `el ${fecha(d.confirmarAntes)}`} a las ${hora(d.confirmarAntes)}.`}
+            abierto={accion === "pedir-confirmacion" && !!pedirConf && aQuienPedir.length > 0}
+            hrefCerrar={volver}
+            accion={pedirConfirmacion}
+            ocultos={{ id: d.id }}
+            textoBoton="Pedir la confirmación"
+            campos={[
+              {
+                nombre: "a", tipo: "opciones", etiqueta: "Persona", opciones: aQuienPedir.map((x) => ({ valor: x.id, texto: x.nombre })),
+                ...(aQuienPedir.length === 1 && aQuienPedir[0] ? { valor: aQuienPedir[0].id } : {}),
+              },
+              { nombre: "nota", tipo: "area", etiqueta: "Nota", opcional: true, maximo: 500, filas: 2, ayuda: "Va en el correo." },
+            ]}
+          />
           <DialogoAccion
             titulo={`¿Pedir una nueva captura de la fuente ${fuenteFalla}?`}
+            detalle={`${d.fuentes[fuenteFalla] ? NOMBRE_PERSONA[d.fuentes[fuenteFalla].quien] : "Quien capturó"} recibe un aviso. La captura anterior queda en el historial.`}
             abierto={accion === "nueva-captura" && !!nueva}
             hrefCerrar={volver}
             accion={pedirNuevaCaptura}
             ocultos={{ id: d.id, fuente: String(fuenteFalla) }}
-            textoBoton="Pedir nueva captura"
+            textoBoton="Pedir la captura"
           >
-            <p className="cl-cuerpo cl-texto-2">
-              {d.fuentes[2] ? NOMBRE_PERSONA[d.fuentes[2].quien] : "Quien capturó"} recibe el aviso. Su captura actual queda en el historial. Quien capture de nuevo no puede ser
-              quien capturó la fuente 1 ni quien aprobó la rifa.
-            </p>
-            <div className="cl-campo">
-              <label className="cl-campo__etiqueta" htmlFor="s-revisar">
-                Qué debe revisar (obligatorio)
-              </label>
-              <span className="cl-entrada">
-                <textarea id="s-revisar" name="motivo_detalle" rows={3} required minLength={10} />
-              </span>
-            </div>
+            <CampoNota etiqueta="Qué debe revisar (obligatorio)" ayuda="La vuelve a capturar alguien que no aprobó la rifa ni capturó la fuente 1." />
           </DialogoAccion>
-          {[cap1, cap2].map((c, i) =>
-            c && !c.bloqueo ? (
-              <DialogoAccion
-                key={i}
-                titulo={`Capturar la fuente ${i + 1}`}
-                abierto={accion === `capturar-${i + 1}`}
-                hrefCerrar={volver}
-                accion={capturarFuente}
-                ocultos={{ id: d.id, fuente: String(i + 1) }}
-                textoBoton="Guardar la captura"
-                ancho
-              >
-                <p className="cl-cuerpo cl-texto-2">Escribe el premio mayor tal como aparece en la evidencia. Una captura no se edita después: se reemplaza.</p>
-                <CamposCaptura d={d} />
-              </DialogoAccion>
-            ) : null,
-          )}
+          {capturas
+            .filter((x) => !x.bloqueo)
+            .map((x) => (
+              <DialogoCapturar key={x.n} fuente={x.n} abierto={accion === `capturar-${x.n}`} hrefCerrar={volver} sorteo={sorteo} />
+            ))}
           <DialogoAccion
             titulo="¿Enviar el reporte previo?"
+            detalle={`Enviamos al operador la lista de los ${numero(d.vendidos)} boletos vendidos y sus compradores, antes de que juegue la lotería. El operador devuelve un acuse.`}
             abierto={accion === "reporte-previo" && !!reporte && !reporte.bloqueo}
             hrefCerrar={volver}
             accion={enviarReportePrevio}
             ocultos={{ id: d.id }}
-            textoBoton="Enviar el reporte previo"
+            textoBoton="Enviar el reporte"
           >
-            <p className="cl-cuerpo cl-texto-2">
-              Enviamos al operador la lista de los {numero(d.vendidos)} boletos vendidos y sus compradores. El operador devuelve un acuse.
-            </p>
+            <Datos
+              columnas={2}
+              filas={[
+                { etiqueta: "Boletos", valor: numero(d.vendidos) },
+                { etiqueta: "Se recibe hasta", valor: corta(d.reportePrevioAntes, ahora) },
+              ]}
+            />
           </DialogoAccion>
-          <DialogoAccion
-            titulo="¿Pedir una corrección del resultado?"
+          <DialogoPedirCorreccion
             abierto={accion === "pedir-correccion" && !!pedirCorr && !pedirCorr.bloqueo}
             hrefCerrar={volver}
-            accion={pedirCorreccionResultado}
-            ocultos={{ id: d.id }}
-            textoBoton="Pedir la corrección"
-            ancho
-            motivo={{ opciones: MOTIVOS_CORRECCION, etiquetaLista: "Motivo (obligatorio)", etiquetaDetalle: "Explícalo (obligatorio)" }}
-            despues={
-              <>
-                <CamposCaptura pre="f1_" d={d} quienes={capturan.filter((c) => c !== d.separacion.aprobo.quien)} />
-                <CamposCaptura pre="f2_" d={d} quienes={capturan.filter((c) => c !== d.separacion.aprobo.quien)} />
-              </>
-            }
-          >
-            <p className="cl-cuerpo cl-texto-2">
-              Necesita dos aprobaciones de personas distintas que no aprobaron la rifa. Mientras tanto, la entrega queda en pausa y nadie recibe avisos.
-            </p>
-          </DialogoAccion>
-          {d.correccion && (
+            sorteo={sorteo}
+            // El servidor deja a quien pide la corrección como quien capturó: ahí no se pregunta.
+            quienes={conApi ? [] : capturan.map((x) => ({ clave: x.clave, nombre: NOMBRE_PERSONA[x.clave] }))}
+            motivos={MOTIVOS_CORRECCION}
+          />
+          {c && (
             <>
               <DialogoAccion
-                titulo="¿Dar la segunda aprobación a la corrección?"
+                titulo="¿Dar la segunda aprobación?"
+                detalle={`El resultado de «${d.nombre}» pasa del boleto ${c.antes.numero} al ${c.despues.numero}. Avisamos a todos los compradores y la entrega empieza de nuevo.`}
                 abierto={accion === "aprobar-correccion" && !!aprobarCorr && !aprobarCorr.bloqueo}
                 hrefCerrar={volver}
                 accion={aprobarCorreccionResultado}
                 ocultos={{ id: d.id }}
-                textoBoton="Aprobar la corrección"
+                textoBoton="Dar la segunda aprobación"
+                tono="aprobar"
+                casilla={{ nombre: "revise", texto: "Revisé las dos nuevas evidencias." }}
+                despues={<CampoNota etiqueta="Tu nota (obligatoria)" />}
               >
-                <p className="cl-cuerpo cl-texto-2">
-                  El ganador de la <span className="cl-mono">{d.id}</span> pasa del boleto N.º{" "}
-                  <span className="cl-mono">{boleto(d.correccion.antes.numero, d.boletos)}</span>
-                  {d.correccion.antes.ganador ? ` (${d.correccion.antes.ganador.nombre})` : ""} al N.º{" "}
-                  <span className="cl-mono">{boleto(d.correccion.despues.numero, d.boletos)}</span>
-                  {d.correccion.despues.ganador ? ` (${d.correccion.despues.ganador.nombre})` : ""}. Avisamos a los dos y a todos los compradores, y la entrega se reinicia. Esto no se
-                  deshace sin otra corrección.
-                </p>
-                <dl className="cl-datos cl-datos--una">
-                  <div>
-                    <dt>Motivo de la solicitud</dt>
-                    <dd>{MOTIVOS_CORRECCION.find((m) => m.codigo === d.correccion?.doble.motivo.codigo)?.texto}</dd>
-                  </div>
-                </dl>
-                <div className="cl-campo">
-                  <label className="cl-campo__etiqueta" htmlFor="s-nota">
-                    Tu nota (obligatoria)
-                  </label>
-                  <span className="cl-entrada">
-                    <textarea id="s-nota" name="motivo_detalle" rows={3} required minLength={10} />
-                  </span>
+                <div className="pn-gana-dialogo">
+                  <BoletoGrande numero={c.antes.numero} gris tamano="chico" />
+                  <Flecha />
+                  <BoletoGrande numero={c.despues.numero} tamano="chico" />
+                  <h3 className="cl-h3">{c.despues.ganador?.nombre ?? c.despues.ganador?.alias}</h3>
                 </div>
-                <label className="cl-casilla" style={{ paddingBlock: 4, minHeight: 0 }}>
-                  <input type="checkbox" name="revise" required />
-                  <span className="cl-casilla__texto">Revisé las dos nuevas evidencias.</span>
-                </label>
+                <Datos
+                  columnas={1}
+                  filas={[{ etiqueta: "Motivo de la solicitud", valor: MOTIVOS_CORRECCION.find((m) => m.codigo === c.doble.motivo.codigo)?.texto ?? c.doble.motivo.codigo, nota: `La pidió ${NOMBRE_PERSONA[c.doble.primera.quien]} el ${fechaHora(c.doble.primera.cuando)}` }]}
+                />
               </DialogoAccion>
               <DialogoAccion
                 titulo="¿Rechazar esta corrección?"
+                detalle={`El resultado confirmado se mantiene y la entrega sale de la pausa. ${NOMBRE_PERSONA[c.doble.primera.quien]} recibe tu motivo.`}
                 abierto={accion === "rechazar-correccion" && !!rechazarCorr && !rechazarCorr.bloqueo}
                 hrefCerrar={volver}
                 accion={rechazarCorreccionResultado}
                 ocultos={{ id: d.id }}
                 textoBoton="Rechazar la corrección"
+                tono="rechazar"
                 motivo={{ opciones: MOTIVOS_RECHAZO_CORRECCION, etiquetaLista: "Motivo (obligatorio)", etiquetaDetalle: "Tu nota (obligatoria)" }}
-              >
-                <p className="cl-cuerpo cl-texto-2">
-                  El resultado confirmado se mantiene y la entrega sale de la pausa. {NOMBRE_PERSONA[d.correccion.doble.primera.quien]} recibe tu motivo.
-                </p>
-              </DialogoAccion>
+              />
             </>
           )}
         </>
       )}
-    </div>
+    </Pagina>
   );
 }
-

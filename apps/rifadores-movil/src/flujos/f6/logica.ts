@@ -41,12 +41,16 @@ export function rutaDeRifa(id: string, estado: EstadoRifa): string {
     case "Con observaciones":
     case "Radicada":
     case "Autorizada":
+    case "Aprobada":
+    case "Rechazada":
+    case "Cancelada":
       return `/rifa/${id}/revision`;
     case "En venta":
       return `/rifa/${id}/panel`;
     case "Ventas cerradas":
-      return `/rifa/${id}/sorteo?variante=cerradas`;
+      return `/rifa/${id}/sorteo`;
     case "Sorteada":
+    case "Ganador no vendido":
       return `/rifa/${id}/sorteo`;
     case "Premio entregado":
       return `/rifa/${id}/entrega`;
@@ -77,13 +81,6 @@ export function formatearCuenta(segundos: number): string {
 /** Instante ISO de una fecha y hora locales de Colombia. */
 export function instante(fecha: FechaISO, hora: string): InstanteISO {
   return `${fecha}T${hora}:00-05:00`;
-}
-
-/** Suma minutos a una hora `HH:MM`. */
-export function sumarMinutos(hora: string, minutos: number): string {
-  const [h, m] = hora.split(":").map(Number) as [number, number];
-  const total = (((h * 60 + m + minutos) % 1440) + 1440) % 1440;
-  return `${dos(Math.floor(total / 60))}:${dos(total % 60)}`;
 }
 
 /** Fecha `DD/MM/AAAA` a ISO, o `null` si no es una fecha válida. */
@@ -127,20 +124,6 @@ export function cierreDeVentas(
   if (regla !== "horas_antes") return null;
   const hora = horaCierreVentas(rifa.horaSorteo, reglas.horasCierreAntesDelSorteo);
   return { instante: instante(rifa.fechaSorteo, hora), fecha: rifa.fechaSorteo, hora, regla, ...horas };
-}
-
-/** Frase del cierre partida alrededor de la fecha y la hora (que van en mono): «… el 14/01/2027 a las 23:00. …». */
-export function fraseCierre(c: CierreVentas): { antes: string; despues: string } {
-  const despues = ". Después ya no se puede comprar.";
-  if (c.regla === "dia_habil_anterior") return { antes: "Las ventas cierran el día hábil anterior al sorteo: el ", despues };
-  if (c.regla === "horas_antes" && c.horas) return { antes: "Las ventas cierran el ", despues: `, ${cifrasEnPalabras(c.horas)} horas antes del sorteo${despues}` };
-  return { antes: "Las ventas cierran el ", despues };
-}
-
-/** La frase del cierre completa, en texto plano (etiquetas accesibles y pruebas). */
-export function textoCierre(c: CierreVentas): string {
-  const f = fraseCierre(c);
-  return `${f.antes}${formatearFecha(c.fecha)} a las ${c.hora}${f.despues}`;
 }
 
 // ---------------------------------------------------------------- Plazos (A-02, A-19)
@@ -224,6 +207,18 @@ export function etiquetaBloque(b: { desde: number; hasta: number; vendidos: numb
   return `Números ${rangoBloque(b.desde, b.hasta, cifras, " a ")}: ${formatearCantidad(b.vendidos)} vendidos, ${formatearCantidad(b.reservados)} reservados, ${formatearCantidad(b.disponibles)} disponibles`;
 }
 
+/** Junta los números seguidos: [401, 402, 404] → «0401 a 0402, 0404» (la vista de lista). */
+export function tramosDe(numeros: number[], cifras: number): string {
+  const partes: string[] = [];
+  for (let i = 0; i < numeros.length; i++) {
+    const desde = numeros[i] as number;
+    let hasta = desde;
+    while (numeros[i + 1] === hasta + 1) hasta = numeros[++i] as number;
+    partes.push(desde === hasta ? numeroBoleto(desde, cifras) : rangoBloque(desde, hasta, cifras, " a "));
+  }
+  return partes.join(", ");
+}
+
 /** Valida lo escrito en el buscador del mapa. Devuelve el número o el error del diseño. */
 export function leerNumeroBuscado(texto: string, boletos: number, cifras: number): { numero: number } | { error: string } {
   const limpio = texto.trim();
@@ -238,14 +233,6 @@ export function leerNumeroBuscado(texto: string, boletos: number, cifras: number
 export function bloqueDe(numero: number, tamano: number): { desde: number; hasta: number } {
   const desde = Math.floor(numero / tamano) * tamano;
   return { desde, hasta: desde + tamano - 1 };
-}
-
-/**
- * Hora a la que se libera un número reservado (diez minutos de reserva). El repositorio no trae
- * la hora de la reserva: se reparte entre uno y nueve minutos después de la hora de la escena.
- */
-export function horaLiberacion(numero: number, horaEscena: string): string {
-  return sumarMinutos(horaEscena, 1 + (((numero % 10) * 2) % 10));
 }
 
 // ---------------------------------------------------------------- Resultado
@@ -307,6 +294,8 @@ export interface FilaLiquidacion {
 export interface GrupoLiquidacion {
   titulo: string;
   origen?: "ley" | "supuesto";
+  /** Lo que el grupo suma al desembolso: se ve con el grupo cerrado. */
+  neto: string;
   filas: FilaLiquidacion[];
 }
 
@@ -349,6 +338,39 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
   const cargosPagadosTotal = cargos.reduce((s, c) => s + c.pagado, 0);
   const devolucionCargos = cargos.reduce((s, c) => s + c.pagado - c.vendido, 0);
 
+  if (l.comisionDescontada !== undefined) {
+    // «Verificada por Clover»: no se pagó nada antes; la comisión sale de lo vendido y no hay devoluciones.
+    const comision = l.comisionDescontada;
+    const queda = l.desembolso - rifa.premio.valor;
+    return {
+      origenPasarela: p.pasarela.origen,
+      grupos: [
+        {
+          titulo: "Ventas",
+          neto: formatearPesos(l.ventas - l.pasarela),
+          filas: [
+            { concepto: "Boletos vendidos", formula: `${formatearCantidad(vendidos)} × ${formatearPesos(rifa.precio)}`, valor: formatearPesos(l.ventas) },
+            { concepto: "Pasarela de pagos", formula: `${pct(p.pasarela.valor)} de lo vendido`, valor: menos(l.pasarela) },
+          ],
+        },
+        {
+          titulo: "Comisión de Clover",
+          origen: p.comision.origen,
+          neto: menos(comision),
+          filas: [{ concepto: "Se descuenta de lo vendido", formula: `${pct(p.comision.valor)} de ${formatearPesos(l.ventas)}`, valor: menos(comision) }],
+        },
+      ],
+      total: { concepto: "Desembolso", formula: `${formatearPesos(l.ventas)} ${menos(l.pasarela)} ${menos(comision)}`, valor: formatearPesos(l.desembolso), fuerte: true },
+      resultado: [
+        { concepto: "Te desembolsamos", valor: formatearPesos(l.desembolso) },
+        { concepto: "Valor del premio", formula: rifa.premio.nombre, valor: menos(rifa.premio.valor) },
+        { concepto: "Te queda", valor: formatearPesos(queda), fuerte: true },
+      ],
+      poliza: { valor: 0, porcentaje: pct(p.poliza.valor), origen: p.poliza.origen },
+      cuadra: l.desembolso === l.ventas - l.pasarela - comision,
+    };
+  }
+
   const poliza = l.adelanto - derechosPagados - comisionPagada - cargosPagadosTotal;
   const neto = l.desembolso - l.adelanto;
   const final = neto - rifa.premio.valor;
@@ -364,6 +386,7 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
   const gruposCargos: GrupoLiquidacion[] = cargos.map((c) => ({
     titulo: c.titulo,
     origen: c.origen,
+    neto: mas(c.pagado - c.vendido),
     filas: [
       { concepto: "Pagaste por adelantado", formula: sobre(c, derechosPagados), valor: formatearPesos(c.pagado) },
       { concepto: "Corresponde a lo vendido", formula: sobre(c, l.derechosAjustados), valor: formatearPesos(c.vendido) },
@@ -378,6 +401,7 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
     grupos: [
       {
         titulo: "Ventas",
+        neto: formatearPesos(l.ventas - l.pasarela),
         filas: [
           { concepto: "Boletos vendidos", formula: `${formatearCantidad(vendidos)} × ${formatearPesos(rifa.precio)}`, valor: formatearPesos(l.ventas) },
           { concepto: "Pasarela de pagos", formula: `${pct(p.pasarela.valor)} de lo vendido`, valor: menos(l.pasarela) },
@@ -386,6 +410,7 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
       {
         titulo: "Derechos de explotación",
         origen: p.derechos.origen,
+        neto: mas(l.devolucionDerechos),
         filas: [
           { concepto: "Pagaste por adelantado", formula: `${pct(p.derechos.valor)} de ${formatearPesos(emitido)} emitidos`, valor: formatearPesos(derechosPagados) },
           { concepto: "Corresponden a lo vendido", formula: `${pct(p.derechos.valor)} de ${formatearPesos(l.ventas)}`, valor: formatearPesos(l.derechosAjustados) },
@@ -395,6 +420,7 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
       {
         titulo: "Comisión de Clover",
         origen: p.comision.origen,
+        neto: mas(l.devolucionComision),
         filas: [
           { concepto: "Pagaste por adelantado", formula: `${pct(p.comision.valor)} de ${formatearPesos(emitido)} emitidos`, valor: formatearPesos(comisionPagada) },
           { concepto: "Corresponde a lo vendido", formula: `${pct(p.comision.valor)} de ${formatearPesos(l.ventas)}`, valor: formatearPesos(l.comisionAjustada) },
@@ -410,15 +436,15 @@ export function desglosarLiquidacion(l: Liquidacion, rifa: Pick<Rifa, "boletos" 
       fuerte: true,
     },
     resultado: [
-      { concepto: "Desembolso", valor: formatearPesos(l.desembolso) },
+      { concepto: "Te desembolsamos", valor: formatearPesos(l.desembolso) },
       {
         concepto: "Pagaste por adelantado",
         formula: `Derechos ${formatearPesos(derechosPagados)} + comisión ${formatearPesos(comisionPagada)}${adelantoCargos} + póliza ${formatearPesos(poliza)}`,
         valor: menos(l.adelanto),
       },
-      { concepto: "Neto después de costos", valor: formatearPesos(neto), fuerte: true },
+      { concepto: "Después de costos", valor: formatearPesos(neto), fuerte: true },
       { concepto: "Valor del premio", formula: rifa.premio.nombre, valor: menos(rifa.premio.valor) },
-      { concepto: "Neto después del premio", valor: formatearPesos(final), fuerte: true },
+      { concepto: "Te queda", valor: formatearPesos(final), fuerte: true },
     ],
     poliza: { valor: poliza, porcentaje: pct(p.poliza.valor), origen: p.poliza.origen },
     cuadra,
@@ -442,13 +468,15 @@ export type ErroresEntrega = Partial<Record<keyof CamposEntrega, string>>;
 export function validarPropuesta(c: CamposEntrega, hoy: FechaISO, limite?: FechaISO): ErroresEntrega {
   const e: ErroresEntrega = {};
   const f = leerFecha(c.fecha);
-  if (!f || diasEntre(hoy, f) < 0) e.fecha = "Elige una fecha a partir de hoy.";
+  if (!c.fecha.trim()) e.fecha = "Elige la fecha.";
+  else if (!f || diasEntre(hoy, f) < 0) e.fecha = "Elige una fecha a partir de hoy.";
   else if (limite && diasEntre(f, limite) <= 0) e.fecha = `La fecha debe ser antes del ${formatearFecha(limite)}.`;
-  if (!/^\d{2}:\d{2}$/.test(c.hora.trim())) e.hora = "Elige una hora.";
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(c.hora.trim())) e.hora = c.hora.trim() ? "Escríbela así: HH:MM." : "Elige la hora.";
   const lugar = c.lugar.trim();
-  if (lugar.length < 12 || !lugar.includes(",") || lugar.split(",").pop()?.trim() === "") e.lugar = "Escribe la dirección completa, con ciudad.";
-  if (c.quien.trim().length < 3) e.quien = "Escribe quién va a entregar el premio.";
-  if (c.telefono.replace(/\D/g, "").length !== 10) e.telefono = "Escribe un teléfono de 10 cifras.";
+  if (!lugar) e.lugar = "Escribe el lugar.";
+  else if (lugar.length < 10 || !lugar.includes(",") || lugar.split(",").pop()?.trim() === "") e.lugar = "Escribe la dirección completa, con ciudad.";
+  if (c.quien.trim().length < 3) e.quien = "Escribe quién entrega.";
+  if (c.telefono.replace(/\D/g, "").length !== 10) e.telefono = "El teléfono tiene 10 números.";
   return e;
 }
 
@@ -457,17 +485,20 @@ export interface ActaEntrega {
   tarjeta: boolean;
   firmaEntrega: boolean;
   firmaRecibe: boolean;
+  /** El código que le llega a quien ganó, cuando el servidor lo pide. */
+  codigo: boolean;
   declaracion: boolean;
 }
 
 export type FaltaActa = keyof ActaEntrega;
 
 export const TEXTO_FALTA: Record<FaltaActa, string> = {
-  fotoPremio: "Agrega la foto del premio entregado.",
-  tarjeta: "Agrega la tarjeta de propiedad o el trámite de matrícula.",
-  firmaEntrega: "Falta la firma de quien entrega.",
-  firmaRecibe: "Falta la firma de quien recibe.",
-  declaracion: "Marca la casilla de la declaración jurada.",
+  fotoPremio: "Agrega la foto del premio.",
+  tarjeta: "Agrega el documento del premio.",
+  firmaEntrega: "Falta esta firma.",
+  firmaRecibe: "Falta esta firma.",
+  codigo: "Escribe el código que te dicte.",
+  declaracion: "Marca la casilla para registrar la entrega.",
 };
 
 /** Lo que le falta al acta para registrar la entrega. */
@@ -475,31 +506,34 @@ export function faltantesActa(a: ActaEntrega): FaltaActa[] {
   return (Object.keys(TEXTO_FALTA) as FaltaActa[]).filter((k) => !a[k]);
 }
 
-/** «Te faltan 2 datos para registrar la entrega.» */
+/** «Te faltan 2 cosas» */
 export function resumenFaltantes(n: number): string {
-  return n === 1 ? "Te falta 1 dato para registrar la entrega." : `Te faltan ${n} datos para registrar la entrega.`;
+  return n === 1 ? "Te falta 1 cosa" : `Te faltan ${n} cosas`;
 }
 
 // ---------------------------------------------------------------- Compartir
 
-/** Texto exacto del mensaje para compartir (R14, «Mensaje de texto»). */
+/** El mensaje listo para pegar en WhatsApp. La línea de juego responsable no se quita. */
 export function mensajeCompartir(d: {
-  rifador: string;
   premio: string;
-  boletos: number;
   precio: number;
   fechaSorteo: FechaISO;
-  horaSorteo: string;
   loteria: string;
-  /** TR1: con número aleatorio el sorteo no es «con la lotería» sino en vivo. */
   tipoSorteo?: "loteria" | "aleatorio";
   autorizacion?: string;
   enlace: string;
 }): string {
-  const empresa = d.rifador.replace(/\s+S\.A\.S\.$/, "");
-  const autorizada = d.autorizacion ? ` Rifa autorizada: ${d.autorizacion}.` : "";
-  const como = d.tipoSorteo === "aleatorio" ? "con número aleatorio, en vivo" : `con la ${d.loteria}`;
-  return `En ${empresa} rifamos una ${d.premio}. ${formatearCantidad(d.boletos)} boletos a ${formatearPesos(d.precio)}. Sorteo el ${formatearFecha(d.fechaSorteo)} a las ${d.horaSorteo} ${como}.${autorizada} Compra tu boleto aquí: ${d.enlace} · Juega con responsabilidad · +18 · Aplican condiciones`;
+  // «una Moto…»; si no se sabe el género del premio, dos puntos.
+  const premio = /^(moto|bicicleta|casa|consola|camioneta|nevera|finca)\b/i.test(d.premio) ? ` una ${d.premio}` : `: ${d.premio}`;
+  return [
+    `Estoy rifando${premio}.`,
+    `Boleto: ${formatearPesos(d.precio)}`,
+    `Sorteo: ${formatearFecha(d.fechaSorteo)}, ${d.tipoSorteo === "aleatorio" ? "número al azar en vivo" : d.loteria}`,
+    d.autorizacion ? `Rifa autorizada: ${d.autorizacion}.` : "Rifa verificada por Clover: rifador y premio revisados.",
+    d.enlace,
+    "",
+    "Juega con responsabilidad · +18 · Aplican condiciones",
+  ].join("\n");
 }
 
 /** Fecha corta de alta: `2025-03` → `03/2025`. */
@@ -508,24 +542,14 @@ export function mesAnio(aaaamm: string): string {
   return `${m}/${a}`;
 }
 
-/** Regla en una frase corta para las piezas: «Ganan las últimas tres cifras del premio mayor.» */
-export function reglaCorta(tamano: TamanoRifa): string {
-  const r = tamano.regla;
-  if (r.tipo === "ultimas-cifras") {
-    const todas = r.cifras >= tamano.cifras;
-    return `Ganan las ${todas ? "" : "últimas "}${cifrasEnPalabras(r.cifras)} cifras del premio mayor.`;
-  }
-  const serie = r.cifrasSerie === 1 ? "la última cifra de la serie" : `las últimas ${cifrasEnPalabras(r.cifrasSerie)} cifras de la serie`;
-  return `Gana el número que forman ${serie} y las ${cifrasEnPalabras(r.cifrasNumero)} cifras del premio mayor.`;
-}
-
-/** TR1: con número aleatorio ganan las últimas cifras del número al azar, tantas como las que deciden el ganador. */
-export function reglaCortaAleatorio(tamano: TamanoRifa): string {
-  return `Ganan las últimas ${cifrasEnPalabras(cifrasGanadoras(tamano))} cifras del número al azar.`;
-}
-
 /** Lee `?variante=` entre las permitidas; si no viene o no es válida, `porDefecto`. */
 export function elegirVariante<T extends string>(valor: string | string[] | undefined, permitidas: readonly T[], porDefecto: T): T {
   const v = Array.isArray(valor) ? valor[0] : valor;
   return (permitidas as readonly string[]).includes(v ?? "") ? (v as T) : porDefecto;
 }
+
+/** Una dirección completa para copiar o abrir: el servidor la manda con «https://» y el ejemplo sin él. */
+export const urlDe = (enlace: string) => `https://${enlace.replace(/^https?:\/\//, "")}`;
+
+/** El día de hoy en Colombia, según el reloj del celular. */
+export const hoyEnBogota = () => new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);

@@ -1,16 +1,20 @@
 "use client";
 import { useState } from "react";
 import {
+  BloqueCombo,
   Boleto,
   Boton,
   BotonIcono,
+  CantidadBoletos,
   Chip,
   Chips,
   CuadriculaNumeros,
   Etiqueta,
   Garantias,
   LeyendaNumeros,
+  ListaPremios,
   Numero,
+  NumerosElegidos,
   Pestanas,
   Progreso,
   Segmentado,
@@ -54,6 +58,14 @@ export function SeccionBotones() {
         </Item>
         <Item nota="De texto">
           <Boton variante="texto">Ver las reglas</Boton>
+        </Item>
+        <Item nota="Compacto">
+          <div className="cl-fila">
+            <Boton compacto>Aprobar</Boton>
+            <Boton compacto variante="secundario">
+              Ver
+            </Boton>
+          </div>
         </Item>
         <Item nota="Deshabilitado">
           <Boton deshabilitado>Reservar</Boton>
@@ -107,10 +119,10 @@ export function SeccionRifa() {
     <Seccion
       id="rifa"
       titulo="Tarjeta de rifa"
-      texto="Siempre con precio por boleto, fecha del sorteo, porcentaje vendido y sello. La destacada va en negativo y solo hay una por pantalla."
+      texto="Siempre con precio por boleto, cuándo se sortea, cuánto va vendido, dónde se vende y sello. La destacada va en Trébol y solo hay una por pantalla."
       clases={
         <>
-          <C>TarjetaRifa</C> (lista) · <C>destacada</C> · <C>FotoPremio</C> (marcador del premio)
+          <C>TarjetaRifa</C> (fila) · <C>formato=&quot;vertical&quot;</C> · <C>destacada</C> · <C>FotoPremio</C> (marcador del premio)
         </>
       }
     >
@@ -129,9 +141,32 @@ export function SeccionRifa() {
             />
           </div>
         </Item>
+        <Item nota="Catálogo" movil>
+          <TarjetaRifa
+            formato="vertical"
+            titulo="Nevera Samsung 400 L"
+            rifador="Electro Hogar Cali S.A.S."
+            verificado
+            loteria="Lotería de Boyacá"
+            precio="$ 2.000"
+            minimo="Desde 5: $ 10.000"
+            fechaSorteo="26/02/2027"
+            faltan="Sortea en 64 días"
+            alcance="Todo el país"
+            nivel="cinco"
+            vendidos={3200}
+            total={10000}
+            href="#rifa"
+            guardar={<BotonIcono icono="guardar" etiqueta="Guardar" variante="sobre-video" />}
+          />
+        </Item>
         <Item nota="Destacada" movil>
           <TarjetaRifa
             destacada
+            faltan="Sortea en 23 días"
+            alcance="Solo Medellín"
+            rifador="Motos del Valle S.A.S."
+            loteria="Lotería de Medellín"
             titulo="Moto Yamaha MT-03 2027"
             precio="$ 80.000"
             fechaSorteo="15/01/2027"
@@ -148,18 +183,18 @@ export function SeccionRifa() {
 
 const garantiasCompletas: ItemGarantia[] = [
   { clave: "rifador", titulo: "Rifador verificado", detalle: "Motos del Valle S.A.S. · identidad y RUT", icono: "verificado", comprobante: "#sello" },
-  { clave: "premio", titulo: "Premio verificado", detalle: "Factura a su nombre · nuevo", icono: "premio", comprobante: "#sello" },
+  { clave: "premio", titulo: "Premio verificado", detalle: "Factura revisada", icono: "premio", comprobante: "#sello" },
   { clave: "autorizacion", titulo: "Autorización", detalle: "Res. 0000 de 2026", icono: "autorizacion", comprobante: "#sello" },
-  { clave: "poliza", titulo: "Póliza vigente", detalle: "$ 32.000.000 · hasta 15/02/2027", icono: "poliza", comprobante: "#sello" },
+  { clave: "entrega", titulo: "Entrega respaldada", detalle: "Si no te entregan, respondemos", comprobante: "#sello" },
   { clave: "derechos", titulo: "Derechos pagados", detalle: "14 % · $ 11.200.000 · 01/12/2026", icono: "derechos-pagados", comprobante: "#sello" },
 ];
 
 const garantiasRevision: ItemGarantia[] = [
   { clave: "rifador", titulo: "Rifador verificado", detalle: "Aprobado 20/11/2026", icono: "verificado" },
   { clave: "premio", titulo: "Premio verificado", detalle: "Factura revisada", icono: "premio" },
-  { clave: "autorizacion", titulo: "Autorización", detalle: "Radicada · esperando respuesta", icono: "autorizacion", estado: "pendiente" },
-  { clave: "poliza", titulo: "Póliza vigente", detalle: "Cargada 28/11/2026", icono: "poliza" },
-  { clave: "derechos", titulo: "Derechos pagados", detalle: "Pendiente de pago", icono: "derechos-pagados", estado: "pendiente" },
+  { clave: "autorizacion", titulo: "Autorización", detalle: "Todavía no. Aquí saldrá el número cuando exista.", icono: "autorizacion", estado: "pendiente" },
+  { clave: "entrega", titulo: "Entrega respaldada por Clover", detalle: "Hasta $ 32.000.000" },
+  { clave: "derechos", titulo: "Derechos pagados", detalle: "Todavía no. Se pagan al autorizar la rifa.", icono: "derechos-pagados", estado: "pendiente" },
 ];
 
 export function SeccionSello() {
@@ -167,7 +202,7 @@ export function SeccionSello() {
     <Seccion
       id="sello"
       titulo="Sello de garantías"
-      texto="El mismo componente en tarjeta, ficha y boleto. Compacto: cuántas garantías tiene la rifa. Completo: cada una con su comprobante. Una rifa en venta tiene las cinco; «pendiente» solo aparece del lado del rifador y del panel."
+      texto="El mismo componente en tarjeta, ficha y boleto. Hay dos niveles: «Verificada por Clover» y «5 garantías». El primero dice siempre que todavía no hay autorización; «pendiente» solo aparece del lado del rifador y del panel."
       clases={
         <>
           <C>SelloGarantias</C> · <C>Garantias</C> · <C>estado=&quot;pendiente&quot;</C>
@@ -178,13 +213,17 @@ export function SeccionSello() {
         <Item nota="Compacto">
           <div className="cl-pila">
             <SelloGarantias />
-            <SelloGarantias resolucion="Res. 0000 de 2026" />
+            <SelloGarantias nivel="cinco" />
+            <SelloGarantias nivel="cinco" resolucion="Res. 0000 de 2026" />
           </div>
         </Item>
-        <Item nota="Completo · ficha" movil>
-          <Garantias items={garantiasCompletas} />
+        <Item nota="Ficha · 5 garantías" movil>
+          <Garantias nivel="cinco" items={garantiasCompletas} />
         </Item>
-        <Item nota="Completo · en revisión (rifador)" movil>
+        <Item nota="Ficha · Verificada por Clover" movil>
+          <Garantias nivel="verificada" items={garantiasRevision.filter((g) => g.estado !== "pendiente")} />
+        </Item>
+        <Item nota="En revisión (rifador y panel)" movil>
           <Garantias items={garantiasRevision} />
         </Item>
       </Escenario>
@@ -212,7 +251,7 @@ export function SeccionNumeros() {
     <Seccion
       id="numeros"
       titulo="Cuadrícula de números"
-      texto="Celdas de 48 px con esquina ganadora. Los estados se distinguen por forma, no solo por color: reservado con borde discontinuo, vendido tachado, seleccionado en verde con borde negro."
+      texto="Celdas de 48 px con esquina ganadora. Los estados se distinguen por forma, no solo por color: reservado con borde discontinuo, vendido tachado, seleccionado en negro."
       clases={
         <>
           <C>CuadriculaNumeros</C> (role=grid, flechas) · <C>Numero</C> · <C>reservado</C> · <C>vendido</C> · <C>seleccionado</C> · <C>mio</C> ·{" "}
@@ -261,6 +300,8 @@ export function SeccionNumeros() {
 }
 
 const boleto = {
+  rifador: "Motos del Valle S.A.S.",
+  nivel: "verificada" as const,
   numero: "0427",
   rifa: "Moto Yamaha MT-03 2027",
   sorteo: "15/01/2027 23:00",
@@ -269,16 +310,58 @@ const boleto = {
   loteria: "Medellín",
 };
 
+export function SeccionCompra() {
+  const [cantidad, setCantidad] = useState(5);
+  const [mano, setMano] = useState(["0427", "1180"]);
+  return (
+    <Seccion
+      id="compra"
+      titulo="Compra mínima y combos"
+      texto="El mínimo es opcional y lo pone el rifador. Los precios y el total van en el dock. En un combo una sola persona gana todos los premios, y se dice."
+      clases={
+        <>
+          <C>CantidadBoletos</C> · <C>NumerosElegidos</C> · <C>BloqueCombo</C> · <C>ListaPremios</C>
+        </>
+      }
+    >
+      <Escenario>
+        <Item nota="Al azar" movil>
+          <CantidadBoletos cantidad={cantidad} alCambiar={setCantidad} minimo={5} maximo={100} />
+        </Item>
+        <Item nota="Yo los elijo" movil>
+          <NumerosElegidos
+            numeros={mano}
+            minimo={5}
+            alQuitar={(n) => setMano((m) => m.filter((x) => x !== n))}
+            alCompletar={() => setMano((m) => [...m, "0034", "2291", "4427", "0815", "7302"].slice(0, 5))}
+          />
+        </Item>
+        <Item nota="Combo" movil>
+          <div className="cl-pila">
+            <BloqueCombo cantidad={3} />
+            <ListaPremios
+              premios={[
+                { clave: "nevera", nombre: "Nevera Samsung 400 L", detalle: "Nueva, con garantía", valor: "$ 2.400.000", estado: <Etiqueta tono="exito">Revisado</Etiqueta> },
+                { clave: "tv", nombre: "Televisor LG 65\"", detalle: "Nuevo", valor: "$ 3.900.000", estado: <Etiqueta tono="exito">Revisado</Etiqueta> },
+                { clave: "celular", nombre: "iPhone 17 Pro", detalle: "Nuevo, sellado", valor: "$ 6.200.000", estado: <Etiqueta tono="pendiente">En revisión</Etiqueta> },
+              ]}
+            />
+          </div>
+        </Item>
+      </Escenario>
+    </Seccion>
+  );
+}
+
 export function SeccionBoleto() {
   return (
     <Seccion
       id="boleto"
       titulo="Boleto digital"
-      texto="Página 23 del manual. Identidad: firma horizontal en negativo y rifa en Título 2. Datos en mono. Talón con número, QR y código de verificación (el QR es un marcador gráfico). Línea legal fija. Vertical en el celular; horizontal para compartir y para el escritorio."
+      texto="El número manda. Arriba, a color pleno, el estado y el sello de la rifa; abajo, en papel, el código verificable y el QR (aquí es un marcador). Las muescas son un corte de verdad: se ve el fondo que haya detrás. Vertical en el celular; horizontal para compartir y para el escritorio."
       clases={
         <>
-          <C>Boleto</C> · <C>orientacion=&quot;horizontal&quot;</C> · <C>estado=&quot;ganador | no-ganador&quot;</C> · <C>colorMuesca</C> = color del fondo
-          detrás del boleto
+          <C>Boleto</C> · <C>orientacion=&quot;horizontal&quot;</C> · <C>estado=&quot;por-confirmar | ganador | no-ganador&quot;</C> · <C>alCopiar</C> · <C>alAbrirQr</C>
         </>
       }
     >

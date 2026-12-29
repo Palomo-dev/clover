@@ -8,13 +8,14 @@ from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.core import limites
 from app.core.db import obtener_db
 from app.core.errores import ErrorClover, JSONResponse
 from app.core.limites import limitar
 from app.core.paginacion import Paginacion, paginacion
 from app.modulos.acceso.dependencias import usuario_actual, usuario_opcional
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.boletos import en_vivo, servicio
+from app.modulos.boletos import apartados, en_vivo, servicio
 from app.modulos.boletos.esquemas import (
     BusquedaNumero,
     ConteosEnVivo,
@@ -173,12 +174,16 @@ def buscar_numero(
 def reservar(
     codigo: str,
     cuerpo: SolicitudReserva,
+    request: Request,
     usuario: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> ReservaCreada:
+    apartados.limitar_ritmo(db, request, usuario, "reservas")
     ubicacion = cuerpo.ubicacion.model_dump() if cuerpo.ubicacion else None
     jugadores.validar_ubicacion(db, ubicacion)
-    creada = servicio.reservar(db, codigo, cuerpo.numeros, cuerpo.al_azar, usuario)
+    creada = servicio.reservar(
+        db, codigo, cuerpo.numeros, cuerpo.al_azar, usuario, ubicacion, limites.direccion(request)
+    )
     jugadores.registrar_ubicacion(
         db, "reserva", uuid.UUID(str(creada["id"])), None, usuario.id if usuario else None, ubicacion
     )
@@ -237,12 +242,14 @@ def cancelar_reserva(
 def pagar(
     reserva_id: uuid.UUID,
     cuerpo: SolicitudPago,
+    request: Request,
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> PagoIniciado:
+    apartados.limitar_ritmo(db, request, usuario, "pagos")
     ubicacion = cuerpo.ubicacion.model_dump() if cuerpo.ubicacion else None
     jugadores.validar_ubicacion(db, ubicacion)
-    iniciado = servicio.pagar_reserva(db, reserva_id, usuario, cuerpo.medio)
+    iniciado = servicio.pagar_reserva(db, reserva_id, usuario, cuerpo.medio, ubicacion)
     pago = pagos_servicio.obtener_pago(db, iniciado["referencia"])
     jugadores.registrar_ubicacion(db, "pago", reserva_id, pago.id, usuario.id, ubicacion)
     db.commit()

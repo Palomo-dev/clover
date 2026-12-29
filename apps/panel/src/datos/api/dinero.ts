@@ -7,8 +7,7 @@
  * (la de `tipos/dinero.ts` en snake_case). Por eso aquí se lee con cuidado (`J`, campo
  * por campo) y lo que no viene queda vacío, nunca inventado.
  *
- * Lo que el módulo no tiene sigue con datos de ejemplo: pestañas «Derechos» y
- * «Comisiones», descargar el corte y exportar partidas, escribir al rifador.
+ * Lo que el módulo no tiene lo dice: nunca se completa con datos de ejemplo.
  */
 import type { Actor, ClavePersona, EventoHistorial, Fecha, IdCaso, IdMovimiento, IdRifa, IdUsuario, Motivo, Pagina, Resultado } from "../tipos/comun";
 import type {
@@ -17,10 +16,15 @@ import type {
   FilaCaso, FilaConciliacion, FilaContracargo, FilaDesembolso, FilaDevolucion, FilaEntrega, Liquidacion, Partida,
   PestanaEntregas, Retencion, RevisionEntrega, RifaBreve, UsuarioBreve,
 } from "../tipos/dinero";
-import type { RepositorioDinero } from "../tipos/dinero";
+import type { EnvioRespuesta, RepositorioDinero, RevisionContracargo } from "../tipos/dinero";
 import { EQUIPO } from "../ejemplo/equipo";
+import type { RepositorioEntregasServidor } from "../tipos/servidor";
 import type { OpcionesPedido } from "./cliente";
+import { hecho, imagenesDe, si, sinRuta, type Nucleo } from "./comun";
 import { accionLegible, aBogota, fechaDe, loteriaDe, porcentajeDe } from "./mapeo";
+
+/** Cómo va la identidad de quien ganó mientras no está verificada. */
+const SIN_VERIFICAR: Record<string, string> = { en_revision: "En revisión", rechazada: "Rechazada: la tiene que repetir", en_persona: "Se revisa en persona, al entregar" };
 
 /** Un objeto JSON cualquiera de la API. */
 export type J = Record<string, unknown>;
@@ -100,7 +104,10 @@ function agendada(v: unknown): string | undefined {
 export function filaEntrega(x: J): FilaEntrega {
   const premio = obj(x.estado_premio);
   const declaracion = obj(x.declaracion);
+  const cual = obj(x.premio);
+  const combo = obj(x.combo);
   return {
+    ...(combo && cual ? { cual: { id: texto(cual.id) ?? "", orden: numero(cual.orden) ?? 0, de: numero(combo.total) ?? 0, nombre: texto(cual.nombre) ?? "" } } : {}),
     rifa: rifaBreve(x.rifa),
     estado: (texto(x.estado) ?? "esperando_resultado") as EstadoEntrega,
     ganador: x.ganador ? usuarioBreve(x.ganador) : undefined,
@@ -116,6 +123,54 @@ export function filaEntrega(x: J): FilaEntrega {
   };
 }
 
+/** Los premios de un combo y cuál es este. Con un solo premio, nada. */
+function comboDe(x: J): Pick<DetalleEntrega, "combo"> {
+  const c = obj(x.combo);
+  if (!c) return {};
+  return {
+    combo: {
+      texto: texto(c.texto) ?? "",
+      ayuda: texto(c.ayuda) ?? "",
+      entregados: numero(c.entregados) ?? 0,
+      total: numero(c.total) ?? 0,
+      premios: lista(c.premios).map((p) => ({
+        id: texto(p.id) ?? "",
+        orden: numero(p.orden) ?? 0,
+        nombre: texto(p.nombre) ?? "",
+        valor: numero(p.valor) ?? 0,
+        estado: texto(p.estado_texto) ?? "",
+        validado: p.estado === "validada",
+        ...(fecha(p.vence) ? { vence: fecha(p.vence) as string } : {}),
+        vencida: p.vencida === true,
+      })),
+    },
+  };
+}
+
+const PASO_VIVIENDA: Record<string, "hecho" | "ahora" | "falta"> = { hecho: "hecho", actual: "ahora" };
+
+function viviendaDe(v: unknown): Pick<DetalleEntrega, "vivienda"> {
+  const x = obj(v);
+  if (!x) return {};
+  const pr = obj(x.prorroga);
+  const venceNuevo = fecha(pr?.vence_nuevo);
+  const razon = texto(pr?.razon);
+  return {
+    vivienda: {
+      pasos: lista(x.pasos).map((p) => {
+        const detalle = texto(p.detalle);
+        return { texto: texto(p.texto) ?? "", estado: PASO_VIVIENDA[texto(p.estado) ?? ""] ?? "falta", ...(detalle ? { detalle } : {}) };
+      }),
+      ...(pr ? { prorroga: { sePuede: pr.se_puede === true, ...(razon ? { razon } : {}), dias: numero(pr.dias) ?? 0, ...(venceNuevo ? { venceNuevo } : {}) } } : {}),
+      prorrogas: lista(x.prorrogas).map((p) => {
+        const mot = texto(p.motivo) ?? texto(obj(p.motivo)?.texto);
+        const por = texto(obj(p.por)?.nombre);
+        return { dias: numero(p.dias) ?? 0, ...(mot ? { motivo: mot } : {}), ...(por ? { por } : {}) };
+      }),
+    },
+  };
+}
+
 const TIPOS_DOCUMENTO = new Set(["acta", "declaracion", "foto"]);
 
 export function detalleEntrega(x: J): DetalleEntrega {
@@ -127,6 +182,11 @@ export function detalleEntrega(x: J): DetalleEntrega {
   const desembolso = obj(x.desembolso);
   const correccion = obj(x.correccion);
   const acciones = obj(x.acciones) ?? {};
+  const pausa = obj(x.pausa);
+  const cierre = accion(acciones.cerrar);
+  // Detener, reanudar y dar más plazo piden el mismo permiso que cerrar.
+  const maneja = cierre === true || !["sin_permiso", "solo_lectura"].includes(cierre.razon);
+  const sigue = maneja && !["cerrada", "esperando_resultado", "prescrito"].includes(texto(x.estado) ?? "");
   const documentos: DocumentoEntrega[] = lista(x.documentos)
     .filter((d) => TIPOS_DOCUMENTO.has(texto(d.tipo) ?? ""))
     .map((d) => ({ tipo: d.tipo as DocumentoEntrega["tipo"], formato: d.tipo === "foto" ? "JPG" : "PDF", subido: fechaHora(d.subido) }));
@@ -141,9 +201,11 @@ export function detalleEntrega(x: J): DetalleEntrega {
       gd && gd.usuario
         ? {
             usuario: usuarioBreve(gd.usuario),
-            verificado: { cuando: fechaHora(verificado?.cuando) ?? "", quien: claveDe(verificado?.quien) },
-            documentoCoincide: gd.documento_coincide === true,
-            mayorDeEdad: gd.mayor_de_edad === true,
+            verificado: { cuando: fechaHora(verificado?.cuando) ?? "", ...(verificado?.quien ? { quien: claveDe(verificado.quien) } : {}) },
+            ...(verificado?.cuando ? {} : { sinVerificar: SIN_VERIFICAR[texto(obj(gd.verificacion)?.resultado) ?? ""] ?? "Por verificar" }),
+            ...(typeof gd.documento_coincide === "boolean" ? { documentoCoincide: gd.documento_coincide } : {}),
+            ...(typeof gd.mayor_de_edad === "boolean" ? { mayorDeEdad: gd.mayor_de_edad } : {}),
+            ...(lista(gd.imagenes).length ? { imagenes: imagenesDe(gd.imagenes) } : {}),
             // A-05: la API todavía no expone al panel el registro del jugador (BRECHAS-api.md).
           }
         : undefined,
@@ -177,13 +239,27 @@ export function detalleEntrega(x: J): DetalleEntrega {
     correccion: correccion
       ? { quien: claveDe(correccion.quien), cuando: fechaHora(correccion.cuando) ?? "", motivo: motivo(correccion.motivo) }
       : undefined,
+    ...comboDe(x),
+    ...viviendaDe(x.vivienda),
+    ...(lista(x.comprobaciones).length ? { comprobaciones: lista(x.comprobaciones).map((c) => ({ texto: texto(c.texto) ?? "", cumple: c.cumple === true })) } : {}),
+    ...(lista(x.mensajes).length
+      ? { mensajes: lista(x.mensajes).map((m) => ({ texto: texto(m.texto) ?? "", quien: texto(obj(m.quien)?.nombre) ?? texto(m.quien) ?? "", cuando: fechaHora(m.cuando) ?? "" })) }
+      : {}),
+    ...(texto(obj(x.incumplimiento)?.caso)
+      ? { incumplimiento: { caso: texto(obj(x.incumplimiento)?.caso) as IdCaso, ...(fechaHora(obj(x.incumplimiento)?.abierto_en) ? { cuando: fechaHora(obj(x.incumplimiento)?.abierto_en) as string } : {}) } }
+      : {}),
+    ...(pausa ? { pausa: { ...(fechaHora(pausa.desde) ? { desde: fechaHora(pausa.desde) as string } : {}), motivo: texto(pausa.motivo) ?? "" } } : {}),
     historial: historial(x.historial),
     acciones: {
-      cerrar: accion(acciones.cerrar),
+      decidirGanador: accion(acciones.decidir_verificacion),
+      cerrar: cierre,
+      ...(sigue && !pausa ? { pausar: true as const } : {}),
+      ...(sigue && pausa ? { reanudar: true as const } : {}),
+      ...(sigue && obj(obj(x.vivienda)?.prorroga)?.se_puede === true ? { darPlazo: true as const } : {}),
       pedirCorreccion: accion(acciones.pedir_correccion),
       abrirCasoIncumplimiento: accion(acciones.abrir_caso_incumplimiento),
-      // «Escribir al rifador» es de mensajería (otro módulo).
-      escribirAlRifador: { razon: "estado" },
+      // Le escribe quien puede cerrar entregas, mientras no esté cerrada. El servidor lo vuelve a comprobar.
+      escribirAlRifador: cierre !== true && (cierre.razon === "sin_permiso" || cierre.razon === "solo_lectura") ? cierre : x.estado === "cerrada" ? { razon: "estado" } : true,
     },
   };
 }
@@ -239,6 +315,10 @@ export function detalleDesembolso(x: J, pct: PorcentajesDinero): DetalleDesembol
   const acciones = obj(x.acciones) ?? {};
   const boletos = numero(l.boletos) ?? 0;
   const precio = numero(l.precio) ?? 0;
+  const devolucionComision = numero(l.devolucion_comision) ?? 0;
+  const devolucionDerechos = numero(l.devolucion_derechos) ?? 0;
+  const premioComprado = numero(l.premio_que_compro_clover) ?? 0;
+  const saldosOtrasRifas = numero(l.saldos_de_otras_rifas) ?? 0;
   const liquidacion: Liquidacion = {
     boletos,
     precio,
@@ -249,12 +329,18 @@ export function detalleDesembolso(x: J, pct: PorcentajesDinero): DetalleDesembol
     recaudadoPasarela: numero(l.vendido) ?? 0,
     conciliado: l.conciliado === true,
     comisionPorcentaje: pct.comision,
-    comision: numero(l.comision_causada) ?? 0,
+    // Solo lo que se descuenta aquí: si la pagó por adelantado, ya salió de su bolsillo.
+    comision: Math.max(0, (numero(l.comision_causada) ?? 0) - ((numero(l.comision_pagada) ?? 0) - devolucionComision)),
     pasarelaPorcentaje: porcentajeDe(texto(l.pasarela_porcentaje)),
     pasarela: numero(l.pasarela) ?? 0,
     contracargosYDevoluciones: numero(l.contracargos_y_devoluciones) ?? 0,
     neto: numero(l.neto) ?? fila.valor,
-    derechos: { porcentaje: pct.derechos, valor: numero(l.derechos_causados) ?? 0 },
+    derechos: { porcentaje: pct.derechos, valor: numero(l.derechos_pagados) || (numero(l.derechos_causados) ?? 0) },
+    ...(devolucionDerechos > 0 ? { devolucionDerechos } : {}),
+    ...(devolucionComision > 0 ? { devolucionComision } : {}),
+    ...(premioComprado > 0 ? { premioComprado } : {}),
+    ...(saldosOtrasRifas > 0 ? { saldosOtrasRifas } : {}),
+    ...(l.aplica_derechos === false ? { aplicaDerechos: false } : {}),
   };
   const requeridas = numero(x.aprobaciones_requeridas) === 2 ? 2 : 1;
   return {
@@ -380,11 +466,15 @@ export function detalleDevolucion(x: J): DetalleDevolucion {
 // ───────────────────────────── A7 · Contracargos ─────────────────────────────
 
 export function filaContracargo(x: J): FilaContracargo {
+  const boletos = Array.isArray(x.boletos) ? x.boletos.filter((n): n is number => typeof n === "number") : [];
+  const revision = texto(x.revision) as RevisionContracargo | undefined;
   return {
     id: (texto(x.id) ?? "") as IdMovimiento,
     rifa: rifaBreve(x.rifa),
     usuario: usuarioBreve(x.usuario),
-    boleto: numero(x.boleto) ?? 0,
+    boleto: numero(x.boleto) ?? boletos[0] ?? 0,
+    ...(boletos.length > 1 ? { boletos } : {}),
+    ...(revision ? { revision } : {}),
     valor: numero(x.valor) ?? 0,
     estado: (texto(x.estado) ?? "por_responder") as FilaContracargo["estado"],
     recibido: fechaHora(x.recibido) ?? "",
@@ -408,8 +498,9 @@ export function detalleContracargo(x: J): DetalleContracargo {
     motivoBanco: texto(x.motivo_banco) ?? "",
     evidencias: lista(x.evidencias).map((e) => ({ codigo: e.codigo as DetalleContracargo["evidencias"][number]["codigo"], texto: texto(e.texto) ?? "", disponible: e.disponible === true })),
     respuesta: resp
-      ? { quien: claveDe(resp.quien), cuando: fechaHora(resp.cuando) ?? "", evidencias: (Array.isArray(resp.evidencias) ? resp.evidencias : []) as DetalleContracargo["evidencias"][number]["codigo"][] }
+      ? { quien: claveDe(resp.quien), cuando: fechaHora(resp.cuando) ?? "", evidencias: (Array.isArray(resp.evidencias) ? resp.evidencias : []) as DetalleContracargo["evidencias"][number]["codigo"][], envio: (texto(resp.envio) ?? "guardada") as EnvioRespuesta, ...si("enviadaEn", fechaHora(resp.enviada_en)) }
       : undefined,
+    respuestaLlegaAlBanco: x.respuesta_llega_al_banco === true,
     aceptado: acep ? { quien: claveDe(acep.quien), cuando: fechaHora(acep.cuando) ?? "", motivo: motivo(acep.motivo) } : undefined,
     historial: historial(x.historial),
     acciones: { responder: accion(acciones.responder), aceptar: accion(acciones.aceptar) },
@@ -421,10 +512,6 @@ export function detalleContracargo(x: J): DetalleContracargo {
 type Falla = Extract<Resultado, { ok: false }>;
 
 export interface DependenciasDinero {
-  ej: Pick<
-    RepositorioDinero,
-    "colaFinanzas" | "pedirDevolucion" | "abrirCaso"
-  >;
   get<T>(token: string, ruta: string, consulta?: OpcionesPedido["consulta"]): Promise<T>;
   pedir<T>(metodo: "POST" | "DELETE", ruta: string, token: string, o?: { cuerpo?: unknown; consulta?: OpcionesPedido["consulta"] }): Promise<T>;
   /** Escritura: sesión de la API + pedido + Resultado con el mensaje de la API. */
@@ -481,10 +568,24 @@ export function operacionesDinero(d: DependenciasDinero): Pick<
     // ── A7 · cola y detalles
     async colaFinanzas(token, filtro) {
       const pestana = filtro.pestana ?? "desembolsos";
-      const porPagina = filtro.porPagina ?? 8;
-      // «Derechos» y «Comisiones» no existen en el módulo: salen del ejemplo, con el encabezado de la API.
+      // El servidor entrega máximo 100 filas por página.
+      const porPagina = Math.min(100, filtro.porPagina ?? 8);
       return d.leer(token, async (): Promise<ColaFinanzas> => {
-        const x = await d.get<J>(token, "/admin/finanzas/resumen");
+        // El resumen del servidor es lento: va a la vez que las filas y no antes.
+        const segmento = filtro.segmento ?? "abiertos";
+        const hoja = { pagina: filtro.pagina ?? 1, por_pagina: porPagina };
+        const consulta = {
+          desembolsos: { ...hoja, q: filtro.busqueda, segmento, mas_del_umbral: filtro.masDelUmbral ? true : undefined, loteria: filtro.loteria, rifador: filtro.rifador },
+          devoluciones: { ...hoja, q: filtro.busqueda },
+          conciliacion: { ...hoja, q: filtro.busqueda, loteria: filtro.loteria, rifador: filtro.rifador },
+          contracargos: { ...hoja, q: filtro.busqueda, loteria: filtro.loteria, rifador: filtro.rifador },
+          derechos: null,
+          comisiones: null,
+        }[pestana];
+        const [x, p] = await Promise.all([
+          d.get<J>(token, "/admin/finanzas/resumen"),
+          consulta ? d.get<J>(token, `/admin/finanzas/${pestana}`, consulta) : Promise.resolve<J>({}),
+        ]);
         const pes = obj(x.pestanas) ?? {};
         const seg = obj(x.segmentos) ?? {};
         const resumen: ColaFinanzas["resumen"] = {
@@ -495,7 +596,7 @@ export function operacionesDinero(d: DependenciasDinero): Pick<
           pestanas: {
             conciliacion: numero(pes.conciliacion) ?? 0,
             derechos: numero(pes.derechos) ?? null,
-            comisiones: null,
+            comisiones: numero(pes.comisiones) ?? null,
             desembolsos: numero(pes.desembolsos) ?? 0,
             devoluciones: numero(pes.devoluciones) ?? 0,
             contracargos: numero(pes.contracargos) ?? 0,
@@ -505,32 +606,18 @@ export function operacionesDinero(d: DependenciasDinero): Pick<
             por_aprobar: numero(seg.por_aprobar) ?? 0,
             retenidos: numero(seg.retenidos) ?? 0,
             pagados: numero(seg.pagados) ?? 0,
+            ...(numero(seg.solos) !== undefined ? { solos: numero(seg.solos) as number } : {}),
           },
         };
-        const consulta = { pagina: filtro.pagina ?? 1, por_pagina: porPagina, q: filtro.busqueda };
         if (pestana === "desembolsos") {
-          const segmento = filtro.segmento ?? "abiertos";
-          const p = await d.get<J>(token, "/admin/finanzas/desembolsos", {
-            ...consulta, segmento, mas_del_umbral: filtro.masDelUmbral ? true : undefined, loteria: filtro.loteria,
-          });
           lista(p.items).forEach(recordar);
           return { resumen, pestana, segmento, filas: pagina(p, filaDesembolso, porPagina) };
         }
-        if (pestana === "conciliacion") {
-          const p = await d.get<J>(token, "/admin/finanzas/conciliacion", { pagina: consulta.pagina, por_pagina: porPagina });
-          return { resumen, pestana, filas: pagina(p, filaConciliacion, porPagina) };
-        }
-        if (pestana === "devoluciones") {
-          const p = await d.get<J>(token, "/admin/finanzas/devoluciones", consulta);
-          return { resumen, pestana, filas: pagina(p, filaDevolucion, porPagina) };
-        }
-        if (pestana === "contracargos") {
-          const p = await d.get<J>(token, "/admin/finanzas/contracargos", { pagina: consulta.pagina, por_pagina: porPagina });
-          return { resumen, pestana, filas: pagina(p, filaContracargo, porPagina) };
-        }
-        const delEjemplo = await d.ej.colaFinanzas(token, filtro);
-        if (!delEjemplo.ok) throw Object.assign(new Error(delEjemplo.mensaje), { falla: delEjemplo });
-        return { ...delEjemplo.valor, resumen: { ...resumen, pestanas: { ...resumen.pestanas, derechos: delEjemplo.valor.resumen.pestanas.derechos } } };
+        if (pestana === "conciliacion") return { resumen, pestana, filas: pagina(p, filaConciliacion, porPagina) };
+        if (pestana === "devoluciones") return { resumen, pestana, filas: pagina(p, filaDevolucion, porPagina) };
+        if (pestana === "contracargos") return { resumen, pestana, filas: pagina(p, filaContracargo, porPagina) };
+        // «Derechos» y «Comisiones» son tablas completas: las filas salen de `libroFinanzas`.
+        return { resumen, pestana: "libro", cual: pestana };
       });
     },
 
@@ -656,7 +743,7 @@ export function operacionesDinero(d: DependenciasDinero): Pick<
     async responderContracargo(token, id, evidencias) {
       return d.escribir(token, async () => {
         const x = await d.pedir<J>("POST", `/admin/finanzas/contracargos/${r(id)}/respuesta`, token, { cuerpo: { evidencias } });
-        return { ok: true, valor: filaContracargo(x), mensaje: "Respuesta enviada al banco. Queda en la bitácora." };
+        return { ok: true, valor: filaContracargo(x), mensaje: texto(x.mensaje) ?? "Respuesta guardada. Queda en la bitácora." };
       });
     },
 
@@ -670,9 +757,10 @@ export function operacionesDinero(d: DependenciasDinero): Pick<
     // ── A8 · entregas
     async colaEntregas(token, filtro) {
       const pestana: PestanaEntregas = filtro.pestana ?? "pendientes";
-      const porPagina = filtro.porPagina ?? 8;
+      // El servidor entrega máximo 100 filas por página.
+      const porPagina = Math.min(100, filtro.porPagina ?? 8);
       return d.leer(token, async (): Promise<ColaEntregas> => {
-        const consulta = { vencidas: filtro.vencidas ? true : undefined, q: filtro.busqueda, loteria: filtro.loteria };
+        const consulta = { vencidas: filtro.vencidas ? true : undefined, q: filtro.busqueda, loteria: filtro.loteria, rifador: filtro.rifador };
         const [p, ...otras] = await Promise.all([
           d.get<J>(token, "/admin/entregas", { ...consulta, pestana, pagina: filtro.pagina ?? 1, por_pagina: porPagina }),
           ...(["pendientes", "cerradas", "todas"] as const)
@@ -688,32 +776,31 @@ export function operacionesDinero(d: DependenciasDinero): Pick<
       });
     },
 
-    async detalleEntrega(token, rifa) {
-      return d.leer(token, async () => detalleEntrega(await d.get<J>(token, `/admin/entregas/${r(rifa)}`)));
+    async detalleEntrega(token, rifa, premio) {
+      return d.leer(token, async () => detalleEntrega(await d.get<J>(token, `/admin/entregas/${r(rifa)}`, { premio })));
     },
 
-    async cerrarEntrega(token, rifa, entrada) {
+    async cerrarEntrega(token, rifa, entrada, premio) {
       return d.escribir(token, async () => {
-        const x = await d.pedir<J>("POST", `/admin/entregas/${r(rifa)}/cierre`, token, { cuerpo: { revisado: entrada.revisado, revision: entrada.revision } });
+        const x = await d.pedir<J>("POST", `/admin/entregas/${r(rifa)}/cierre`, token, { cuerpo: { revisado: entrada.revisado, revision: entrada.revision }, consulta: { premio } });
         const det = detalleEntrega(x);
         const sinMarcar = det.revision.filter((v) => !v.marcado).map((v) => v.codigo);
         return { ok: true, valor: { fila: filaEntrega(x), sinMarcar }, mensaje: texto(x.mensaje) ?? "Entrega cerrada. La rifa pasa a «Premio entregado» y Finanzas ya puede pedir el desembolso." };
       });
     },
 
-    async pedirCorreccion(token, rifa, m) {
+    async pedirCorreccion(token, rifa, m, premio) {
       return d.escribir(token, async () => {
-        const x = await d.pedir<J>("POST", `/admin/entregas/${r(rifa)}/correccion`, token, { cuerpo: motivoCuerpo(m) });
+        const x = await d.pedir<J>("POST", `/admin/entregas/${r(rifa)}/correccion`, token, { cuerpo: motivoCuerpo(m), consulta: { premio } });
         return { ok: true, valor: filaEntrega(x), mensaje: "Pediste la corrección del acta. Queda en la bitácora." };
       });
     },
 
-    async abrirCasoIncumplimiento(token, rifa, m) {
+    async abrirCasoIncumplimiento(token, rifa, m, premio) {
       return d.escribir(token, async () => {
-        const x = await d.pedir<J>("POST", `/admin/entregas/${r(rifa)}/incumplimiento`, token, { cuerpo: motivoCuerpo(m) });
+        const x = await d.pedir<J>("POST", `/admin/entregas/${r(rifa)}/incumplimiento`, token, { cuerpo: motivoCuerpo(m), consulta: { premio } });
         const inc = obj(x.incumplimiento) ?? {};
         const ahora = await d.ahora();
-        // A9 todavía no tiene backend: el caso solo existe como evento (`entrega.incumplimiento`).
         const caso: FilaCaso = {
           id: (texto(inc.caso) ?? "") as IdCaso,
           tipo: "soporte",
@@ -725,7 +812,7 @@ export function operacionesDinero(d: DependenciasDinero): Pick<
           vence: fechaHora(x.vence) ?? ahora,
           origen: "persona",
         };
-        return { ok: true, valor: caso, mensaje: "Abriste el caso de incumplimiento. Queda en la bitácora." };
+        return { ok: true, valor: caso, mensaje: caso.id ? `Abriste el caso ${caso.id} en Reclamos.` : "Registraste el incumplimiento. Queda en la bitácora." };
       });
     },
   };
@@ -740,4 +827,43 @@ export function operacionesDinero(d: DependenciasDinero): Pick<
   }
 
   return ops;
+}
+
+/** A8 · lo que solo tiene el servidor: más plazo para una vivienda, pausas y la identidad de quien ganó. */
+export function operacionesEntregas(n: Nucleo): RepositorioEntregasServidor {
+  const mandar = (token: string, rifa: IdRifa, que: string, o: { cuerpo: unknown; consulta?: OpcionesPedido["consulta"] }, mensaje: string) =>
+    n.escribir(token, async () => hecho(undefined, await n.pedir("POST", `/admin/entregas/${r(rifa)}/${que}`, token, o), mensaje));
+  return {
+    prorrogarEntrega: (token, rifa, m, premio) => mandar(token, rifa, "prorroga", { cuerpo: motivoCuerpo(m), consulta: { premio } }, "Diste más plazo. Les avisamos a los dos."),
+    pausarEntrega: (token, rifa, motivoTexto) => mandar(token, rifa, "pausa", { cuerpo: { motivo: motivoTexto.trim() } }, "Pausaste la entrega."),
+    reanudarEntrega: (token, rifa, motivoTexto) => mandar(token, rifa, "reanudacion", { cuerpo: { motivo: motivoTexto.trim() } }, "La entrega sigue su curso."),
+    decidirGanador: (token, rifa, aprobar, m, nota) =>
+      mandar(
+        token,
+        rifa,
+        "verificacion/decision",
+        { cuerpo: { decision: aprobar ? "aprobar" : "rechazar", ...(m ? motivoCuerpo(m) : {}), ...(nota?.trim() ? { nota: nota.trim() } : {}) } },
+        aprobar ? "Verificaste a quien ganó." : "Rechazaste la verificación.",
+      ),
+  };
+}
+
+/** A7 · las descargas del servidor y lo que todavía no tiene ruta (BRECHAS-api.md). */
+export function operacionesDescargasDinero(n: Nucleo): Pick<
+  RepositorioDinero, "descargarCortePasarela" | "exportarPartidas" | "detalleDerechos" | "pedirSaldoDerechos" | "verificarPagoDerechos" | "escribirAlRifador"
+> {
+  const bajar = (token: string, ruta: string, nombre: string) => n.escribir(token, async () => ({ ok: true, valor: await n.bajar(token, "GET", ruta, nombre), mensaje: "" }));
+  // Con el servidor los derechos se consultan en su tabla: no hay nada que decidir ahí.
+  const derechos = sinRuta("Decidir sobre los derechos");
+  return {
+    descargarCortePasarela: (token) => bajar(token, "/admin/finanzas/corte.xlsx", "corte-de-la-pasarela.xlsx"),
+    exportarPartidas: (token, rifa) => bajar(token, `/admin/finanzas/conciliacion/${r(rifa)}/partidas.xlsx`, `partidas-${rifa}.xlsx`),
+    detalleDerechos: derechos,
+    pedirSaldoDerechos: derechos,
+    verificarPagoDerechos: derechos,
+    escribirAlRifador: (token, rifa, mensaje, premio) =>
+      n.escribir(token, async () =>
+        hecho(undefined, null, texto(obj(await n.pedir("POST", `/admin/entregas/${r(rifa)}/mensajes`, token, { cuerpo: { texto: mensaje }, consulta: { premio } }))?.mensaje) ?? "Le escribiste al rifador."),
+      ),
+  };
 }

@@ -1,6 +1,7 @@
 "use client";
-import { ErrorCola } from "@/locales/operacion/estados";
 
-export default function ErrorPagina() {
-  return <ErrorCola que="las rifas" ruta="/rifas" />;
+import { ErrorCola } from "@/locales/estados";
+
+export default function ErrorPantalla() {
+  return <ErrorCola titulo="Revisión de rifas" que="las rifas" ruta="/rifas" />;
 }

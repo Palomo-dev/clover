@@ -5,6 +5,8 @@
  * repositorio» en el informe del flujo 5).
  */
 import { useSyncExternalStore } from "react";
+import { ErrorRepositorio, type BorradorRifa, type PropositoArchivo, type RepositorioRifadores } from "@clover/datos-rifadores";
+import { subirAlServidor } from "@/datos/subir";
 import { LECTURA_FACTURA, MB, type MedioPago } from "./datos";
 
 export type EstadoCarga = "vacia" | "subiendo" | "lista" | "error-formato" | "error-tamano" | "ilegible" | "error-video-largo" | "error-video-horizontal";
@@ -14,11 +16,15 @@ export interface ArchivoLocal {
   nombre: string;
   bytes: number;
   uri?: string;
+  /** Referencia que dio el servidor al subirlo (`ARC-…`): es lo que se guarda en la rifa. */
+  referencia?: string;
   estado: EstadoCarga;
   /** 0 a 100 mientras sube. */
   progreso: number;
   /** Duración en segundos (video). */
   duracion?: number;
+  /** Hora en que terminó de subir («09:32»). */
+  subida?: string;
   /** Mensaje de la revisión previa (`validarArchivo`) cuando el archivo no sirve. */
   mensaje?: string;
 }
@@ -103,9 +109,9 @@ export function sembrarEjemploF5() {
     fotos: Array.from({ length: 5 }, (_, i) => lista(`foto-${i + 1}.jpg`, 2.1 * MB)),
     video: lista("video-premio.mp4", 38.5 * MB, { duracion: 42 }),
     cargas: {
-      factura: lista("factura-moto.pdf", 1.2 * MB),
+      factura: lista("factura-moto.pdf", 1.2 * MB, { subida: "09:32" }),
       chasis: lista("chasis.jpg", 2.4 * MB),
-      propiedad: lista("certificado-inventario.pdf", 1.6 * MB),
+      propiedad: lista("certificado-inventario.pdf", 1.6 * MB, { subida: "09:36" }),
     },
     vin: LECTURA_FACTURA.vin,
     motor: LECTURA_FACTURA.motor,
@@ -116,6 +122,48 @@ export function sembrarEjemploF5() {
 }
 
 export const archivoLista = lista;
+
+/** Archivos de un borrador del servidor: solo se conocen sus referencias, así que van sin vista previa ni peso. */
+export function sembrarDesdeBorrador(b: BorradorRifa) {
+  const de = (nombre: string, referencia: string) => lista(nombre, 0, { referencia });
+  const ev = (id: string) => b.evidencias.find((e) => e.id === id);
+  const cargas: DatosF5["cargas"] = {};
+  for (const [id, clave, nombre] of [["factura", "factura", "Factura de compra"], ["serial", "chasis", "Foto del serial"], ["propiedad", "propiedad", "Prueba de propiedad"]] as const) {
+    const ref = ev(id)?.archivo;
+    if (ref) cargas[clave] = de(nombre, ref);
+  }
+  if (b.poliza?.documentoRef) cargas.poliza = de("Póliza", b.poliza.documentoRef);
+  const s = ev("serial")?.datos;
+  cambiarF5({
+    ...inicial(),
+    fotos: (b.premio.fotosRef ?? []).map((r, i) => de(`Foto ${i + 1}`, r)),
+    video: b.premio.videoRef ? de("Video del premio", b.premio.videoRef) : null,
+    cargas,
+    vin: String(s?.vin ?? s?.serial ?? s?.imei ?? ""),
+    motor: String(s?.numero_motor ?? ""),
+    polizaPropia: { aseguradora: "", numero: b.poliza?.numero ?? "", vigenteHasta: null },
+  });
+}
+
+export { subirAlServidor };
+
+/**
+ * Sube un archivo elegido: con la API, al servidor (queda su referencia); con el ejemplo, simulado.
+ * `actualizar` recibe lo que cambia del archivo. Devuelve una función para cancelar.
+ */
+export function subir(repo: RepositorioRifadores, proposito: PropositoArchivo, archivo: ArchivoLocal, tipo: string | null | undefined, actualizar: (cambio: Partial<ArchivoLocal>) => void): () => void {
+  if (repo.origen === "ejemplo") return simularSubida((progreso, fin) => actualizar({ progreso, estado: fin ? "lista" : "subiendo" }));
+  let vigente = true;
+  actualizar({ progreso: 40, estado: "subiendo" });
+  subirAlServidor(repo, proposito, { uri: archivo.uri ?? "", nombre: archivo.nombre, tipo: tipo ?? null }).then(
+    (referencia) => vigente && actualizar({ progreso: 100, estado: "lista", referencia }),
+    (e: unknown) =>
+      vigente && actualizar({ progreso: 0, estado: "error-formato", mensaje: e instanceof ErrorRepositorio && e.codigo !== "red" ? e.message : "No pudimos subir el archivo. Revisa tu conexión y vuelve a intentar." }),
+  );
+  return () => {
+    vigente = false;
+  };
+}
 
 /**
  * Subida simulada: avanza el progreso y deja el archivo «lista». Devuelve una función para

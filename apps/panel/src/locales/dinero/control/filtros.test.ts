@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aDia, aIso, cambiosSinGuardar, codificarObjeto, filtrosBitacora, filtrosExportacionBitacora, filtrosFiscal, leerObjeto,
-  parametrosFiltroBitacora, parametrosSinGuardar, primeroDelMesSiguiente, resumenCambio, resumenFiltrosBitacora, textosFiltroBitacora,
+  parametrosFiltroBitacora, parametrosSinGuardar, primeroDelMesSiguiente, resumenFiltrosBitacora, textosFiltroBitacora,
   todos, urlLista,
 } from "./filtros";
 
@@ -69,6 +69,7 @@ describe("configuración (A11)", () => {
   it("codifica y lee el objeto de un cambio", () => {
     for (const o of [
       { tipo: "ajuste", clave: "pasarela" },
+      { tipo: "ajuste", clave: "premio_minimo" },
       { tipo: "loteria", loteria: "boyaca", campo: "habilitada" },
       { tipo: "tamano", boletos: 100_000 },
     ] as const) {
@@ -82,18 +83,14 @@ describe("configuración (A11)", () => {
     { codigo: "deportes", nombre: "Deportes", habilitada: false },
     { codigo: "motos", nombre: "Motos y vehículos eléctricos nuevos", habilitada: true },
   ];
-  const equipo = [{ clave: "jtorres" as const, nombre: "Julián Torres", rol: "operaciones" as const }];
-  const rol = (r: string) => ({ operaciones: "Operaciones", cumplimiento: "Cumplimiento" })[r] ?? r;
 
   it("solo cuenta como sin guardar lo que difiere de lo guardado", () => {
-    const c = cambiosSinGuardar({ cat: ["deportes:true", "motos:true", "deportes:false"], rol: "jtorres:cumplimiento" }, categorias, equipo);
-    expect(c).toHaveLength(2);
-    expect(resumenCambio(c[0]!, rol)).toBe("Categorías de premio · Deportes: Deshabilitada → Habilitada");
-    expect(resumenCambio(c[1]!, rol)).toBe("Personas del equipo · Julián Torres: Operaciones → Cumplimiento");
-    expect(parametrosSinGuardar(c)).toEqual({ cat: ["deportes:true"], rol: ["jtorres:cumplimiento"] });
+    const c = cambiosSinGuardar({ cat: ["deportes:true", "motos:true", "deportes:false"] }, categorias);
+    expect(c).toEqual([{ codigo: "deportes", nombre: "Deportes", antes: false, despues: true }]);
+    expect(parametrosSinGuardar(c)).toEqual(["deportes:true"]);
   });
 
-  it("ignora categorías o personas que no existen", () => {
-    expect(cambiosSinGuardar({ cat: "armas:true", rol: "nadie:finanzas" }, categorias, equipo)).toEqual([]);
+  it("ignora categorías que no existen", () => {
+    expect(cambiosSinGuardar({ cat: "armas:true" }, categorias)).toEqual([]);
   });
 });

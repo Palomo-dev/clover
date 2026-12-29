@@ -226,7 +226,7 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
     {
         "lista": "caso_incumplimiento",
         "codigo": "cobro_al_ganador",
-        "texto": "El rifador cobró al ganador",
+        "texto": "El rifador le cobró a quien ganó",
         "minimo_detalle": 10,
         "detalle_opcional": False,
         "orden": 1,
@@ -613,7 +613,7 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
     {
         "lista": "devolver_rifa",
         "codigo": "premio_menor_40",
-        "texto": "El premio vale menos del 40 % del total emitido",
+        "texto": "El premio vale menos del mínimo exigido sobre el total emitido",
         "minimo_detalle": 10,
         "detalle_opcional": False,
         "orden": 0,
@@ -676,7 +676,7 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
     {
         "lista": "devolver_rifa",
         "codigo": "faltan_derechos",
-        "texto": "Faltan los derechos del 14 % o no están conciliados",
+        "texto": "Faltan los derechos de explotación o no están conciliados",
         "minimo_detalle": 10,
         "detalle_opcional": False,
         "orden": 7,
@@ -686,6 +686,42 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
         "lista": "devolver_rifa",
         "codigo": "fotos_insuficientes",
         "texto": "Las fotos o la descripción del premio no alcanzan",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 8,
+        "activo": True,
+    },
+    {
+        "lista": "devolver_rifa",
+        "codigo": "avaluo_vencido",
+        "texto": "El avalúo tiene más de un año",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 8,
+        "activo": True,
+    },
+    {
+        "lista": "devolver_rifa",
+        "codigo": "tradicion_vencida",
+        "texto": "El certificado de tradición tiene más de 30 días",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 8,
+        "activo": True,
+    },
+    {
+        "lista": "devolver_rifa",
+        "codigo": "falta_paz_y_salvo",
+        "texto": "Falta el paz y salvo de administración o del predial",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 8,
+        "activo": True,
+    },
+    {
+        "lista": "devolver_rifa",
+        "codigo": "premio_con_limitaciones",
+        "texto": "El inmueble tiene hipoteca, embargo u otra limitación",
         "minimo_detalle": 10,
         "detalle_opcional": False,
         "orden": 8,
@@ -1000,7 +1036,7 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
     {
         "lista": "pedir_correccion",
         "codigo": "acta_sin_firma",
-        "texto": "El acta no tiene la firma del ganador",
+        "texto": "El acta no tiene la firma de quien ganó",
         "minimo_detalle": 10,
         "detalle_opcional": False,
         "orden": 0,
@@ -1064,6 +1100,96 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
         "lista": "pedir_saldo_derechos",
         "codigo": "comprobante_ilegible",
         "texto": "Comprobante ilegible",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 2,
+        "activo": True,
+    },
+    {
+        "lista": "aceptar_papel_premio",
+        "codigo": "documento_equivalente",
+        "texto": "Otro documento prueba lo mismo",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 0,
+        "activo": True,
+    },
+    {
+        "lista": "aceptar_papel_premio",
+        "codigo": "en_tramite",
+        "texto": "El papel nuevo está en trámite",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 1,
+        "activo": True,
+    },
+    {
+        "lista": "aceptar_papel_premio",
+        "codigo": "vencido_hace_poco",
+        "texto": "Venció hace poco y nada cambió",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 2,
+        "activo": True,
+    },
+    {
+        "lista": "aceptar_papel_premio",
+        "codigo": "otro",
+        "texto": "Otro motivo (descríbelo)",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 3,
+        "activo": True,
+    },
+    {
+        "lista": "rechazo_papel_premio",
+        "codigo": "pedir_papel_nuevo",
+        "texto": "Se le pide un papel nuevo al rifador",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 0,
+        "activo": True,
+    },
+    {
+        "lista": "rechazo_papel_premio",
+        "codigo": "no_prueba_la_regla",
+        "texto": "Lo que hay no prueba la regla",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 1,
+        "activo": True,
+    },
+    {
+        "lista": "rechazo_papel_premio",
+        "codigo": "otro",
+        "texto": "Otro motivo (descríbelo)",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 2,
+        "activo": True,
+    },
+    {
+        "lista": "prorroga_vivienda",
+        "codigo": "registro_demorado",
+        "texto": "La oficina de registro está demorada",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 0,
+        "activo": True,
+    },
+    {
+        "lista": "prorroga_vivienda",
+        "codigo": "nota_devolutiva",
+        "texto": "Registro devolvió la escritura y ya se corrigió",
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": 1,
+        "activo": True,
+    },
+    {
+        "lista": "prorroga_vivienda",
+        "codigo": "otro",
+        "texto": "Otro motivo (descríbelo)",
         "minimo_detalle": 10,
         "detalle_opcional": False,
         "orden": 2,
@@ -1351,7 +1477,7 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
     {
         "lista": "rechazo_rifa",
         "codigo": "maximo_rifas_mes",
-        "texto": "Supera el máximo de 2 rifas al mes",
+        "texto": "Supera el máximo de rifas al mes",
         "minimo_detalle": 10,
         "detalle_opcional": False,
         "orden": 2,
@@ -1822,4 +1948,85 @@ MOTIVOS_BASE.extend(
     }
     for lista in LISTAS_A9_A11_CON_OTRO
     if not any(m["lista"] == lista and m["codigo"] == "otro" for m in MOTIVOS_BASE)
+)
+
+# Cuenta bancaria del rifador que no se pudo confirmar (R5). El rifador lee el texto y el detalle.
+MOTIVOS_BASE.extend(
+    {
+        "lista": "devolver_cuenta_bancaria",
+        "codigo": codigo,
+        "texto": texto,
+        "minimo_detalle": 10,
+        "detalle_opcional": codigo != "otro",
+        "orden": orden,
+        "activo": True,
+    }
+    for orden, (codigo, texto) in enumerate(
+        (
+            ("titular_distinto", "La certificación está a nombre de otra persona"),
+            ("numero_distinto", "El número de la certificación no es el que escribiste"),
+            ("certificacion_ilegible", "La certificación no se lee completa"),
+            ("documento_equivocado", "El archivo no es una certificación bancaria"),
+            ("banco_no_confirma", "El banco no nos confirmó la cuenta"),
+            ("otro", "Hay algo por corregir"),
+        )
+    )
+)
+
+# Certificado de Cámara de Comercio nuevo que no sirvió (R18). El rifador lee el texto y el detalle.
+MOTIVOS_BASE.extend(
+    {
+        "lista": "devolver_certificado",
+        "codigo": codigo,
+        "texto": texto,
+        "minimo_detalle": 10,
+        "detalle_opcional": codigo != "otro",
+        "orden": orden,
+        "activo": True,
+    }
+    for orden, (codigo, texto) in enumerate(
+        (
+            ("vencido", "El certificado tiene más de 30 días"),
+            ("ilegible", "El certificado no se lee completo"),
+            ("otra_empresa", "El certificado es de otra empresa"),
+            ("cambio_representante", "El representante legal ya no es el mismo"),
+            ("documento_equivocado", "El archivo no es un certificado de Cámara de Comercio"),
+            ("otro", "Hay algo por corregir"),
+        )
+    )
+)
+
+# Pasarle un caso a otra persona (A3, A4, A5) y ver el documento completo de un perfil (A3).
+MOTIVOS_BASE.extend(
+    {
+        "lista": lista,
+        "codigo": codigo,
+        "texto": texto,
+        "minimo_detalle": 10,
+        "detalle_opcional": lista == "pasar_caso" and codigo != "otro",
+        "orden": orden,
+        "activo": True,
+    }
+    for lista, opciones in (
+        (
+            "pasar_caso",
+            (
+                ("carga_de_trabajo", "Repartir el trabajo"),
+                ("fin_de_turno", "Termina mi turno"),
+                ("conoce_el_caso", "Esa persona ya conoce el caso"),
+                ("conflicto_interes", "Tengo un conflicto de interés"),
+                ("otro", "Otro motivo (explica abajo)"),
+            ),
+        ),
+        (
+            "ver_documento",
+            (
+                ("comprobar_identidad", "Comprobar la identidad con el documento"),
+                ("posible_suplantacion", "Hay una posible suplantación"),
+                ("pedido_autoridad", "Lo pidió una autoridad"),
+                ("otro", "Otro motivo (explica abajo)"),
+            ),
+        ),
+    )
+    for orden, (codigo, texto) in enumerate(opciones)
 )

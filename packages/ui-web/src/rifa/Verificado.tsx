@@ -11,7 +11,7 @@ export interface VerificadoProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 /**
- * Insignia de rifador verificado con su texto en Verde Texto (cl-verificado). La pone el sistema, nunca el usuario.
+ * Insignia de rifador verificado con su texto en Verde Pino (cl-verificado). La pone el sistema, nunca el usuario.
  * Desde el 01/12/2026 usa el sello ondulado (InsigniaVerificado) en vez del escudo del manual.
  */
 export function Verificado({ etiqueta, soloIcono, className, ...resto }: VerificadoProps) {

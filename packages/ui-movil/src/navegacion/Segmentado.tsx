@@ -1,8 +1,11 @@
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { espacio, radio, sombra } from "@clover/tokens";
+import { espacio, medida, radio } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
-import { estiloFoco, type EstadoPulsable } from "../base/interaccion";
+import { estiloFamilia } from "../base/tipografia";
+import { haptica } from "../base/haptica";
+import { useReducirMovimiento } from "../base/movimiento";
+import { estiloFoco, estiloPulsado, type EstadoPulsable } from "../base/interaccion";
 
 export interface OpcionSegmentado<C extends string = string> {
   clave: C;
@@ -19,7 +22,7 @@ export interface SegmentadoProps<C extends string = string> {
   testID?: string;
 }
 
-/** Control segmentado en píldora (equivale a cl-segmentado): 48 de alto, la activa en blanco con sombra 1. */
+/** Control segmentado en píldora (equivale a cl-segmentado): riel gris de 48 y la activa en una píldora negra. */
 export function Segmentado<C extends string = string>({
   opciones,
   activa,
@@ -29,13 +32,14 @@ export function Segmentado<C extends string = string>({
   testID,
 }: SegmentadoProps<C>) {
   const tema = useTema();
+  const reducir = useReducirMovimiento();
   return (
     <View
       testID={testID}
       role="tablist"
       accessibilityRole="tablist"
       accessibilityLabel={etiqueta}
-      style={[estilos.grupo, { backgroundColor: tema.superficie2 }, style]}
+      style={[estilos.grupo, { backgroundColor: tema.borde }, style]}
     >
       {opciones.map((o) => {
         const sel = o.clave === activa;
@@ -46,14 +50,23 @@ export function Segmentado<C extends string = string>({
             accessibilityRole="tab"
             accessibilityState={{ selected: sel }}
             aria-selected={sel}
-            onPress={() => alCambiar(o.clave)}
+            onPress={() => {
+              if (!sel) haptica.seleccion();
+              alCambiar(o.clave);
+            }}
+            hitSlop={{ top: espacio[1], bottom: espacio[1] }}
             style={(e: EstadoPulsable) => [
               estilos.opcion,
-              sel ? [{ backgroundColor: tema.fondo }, sombra[1]] : null,
+              sel ? { backgroundColor: tema.accion } : null,
+              estiloPulsado(e, reducir),
               estiloFoco(e, tema),
             ]}
           >
-            <Texto nivel="cuerpo-fuerte" numberOfLines={1} tono={sel ? "normal" : "secundario"}>
+            <Texto
+              nivel="compacto"
+              centrado
+              style={[estiloFamilia(600), sel ? { color: tema.sobreAccion } : null]}
+            >
               {o.etiqueta}
             </Texto>
           </Pressable>
@@ -65,5 +78,13 @@ export function Segmentado<C extends string = string>({
 
 const estilos = StyleSheet.create({
   grupo: { flexDirection: "row", padding: espacio[1], gap: espacio[1], borderRadius: radio.pildora },
-  opcion: { flex: 1, height: 40, alignItems: "center", justifyContent: "center", borderRadius: radio.pildora },
+  opcion: {
+    flex: 1,
+    // Mínimo, no fijo: con el texto del sistema grande la etiqueta pasa a dos líneas.
+    minHeight: medida.chipAlto,
+    paddingHorizontal: espacio[2],
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radio.pildora,
+  },
 });

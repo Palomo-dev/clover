@@ -23,9 +23,17 @@ from app.modulos.archivos.modelos import Archivo
 from app.modulos.boletos import numeros
 from app.modulos.boletos.modelos import Boleto
 from app.modulos.catalogo.modelos import Loteria
-from app.modulos.rifadores.modelos import EstadoVerificacion, PerfilRifador, TipoPersona, VerificacionIdentidad
+from app.modulos.rifadores import certificados
+from app.modulos.rifadores.modelos import (
+    EstadoRenovacion,
+    EstadoVerificacion,
+    PerfilRifador,
+    TipoPersona,
+    VerificacionIdentidad,
+)
 from app.modulos.rifadores.servicio import cuenta_activa, perfil_de
-from app.modulos.rifas.modelos import ESTADO_VISIBLE_RIFADOR, EstadoRifa, HistorialEstadoRifa, ModoPoliza, Rifa
+from app.modulos.rifas import garantias
+from app.modulos.rifas.modelos import EstadoRifa, HistorialEstadoRifa, ModoPoliza, Rifa
 from app.modulos.sorteos.modelos import Sorteo
 
 ESTADOS_HISTORIAL = (EstadoRifa.SORTEADA, EstadoRifa.PREMIO_ENTREGADO, EstadoRifa.LIQUIDADA)
@@ -107,7 +115,8 @@ def historial(db: Session, usuario: Usuario, pag: Paginacion) -> Pagina[dict[str
                 "codigo": r.codigo,
                 "nombre": r.nombre_premio,
                 "estado": r.estado,
-                "estado_visible": ESTADO_VISIBLE_RIFADOR.get(r.estado, r.estado),
+                "estado_visible": garantias.estado_visible(r),
+                "nivel_garantias": r.nivel_garantias,
                 "fecha_sorteo": _bog(fecha_sorteo),
                 "loteria": loteria,
                 "cantidad_boletos": r.cantidad_boletos,
@@ -179,6 +188,7 @@ def documentos(db: Session, usuario: Usuario) -> dict[str, Any]:
 
     if perfil.certificado_camara_ref:
         fecha = _fecha_archivo(db, perfil.certificado_camara_ref, perfil.creado_en)
+        nueva = certificados.ultima(db, perfil.usuario_id)
         salida.append(
             _documento(
                 "certificado_camara",
@@ -188,6 +198,15 @@ def documentos(db: Session, usuario: Usuario) -> dict[str, Any]:
                 fecha,
                 f"Subido {_fecha(fecha)}" if fecha else None,
             )
+            | {
+                "renovacion": {
+                    "estado": nueva.estado,
+                    "enviada_en": _bog(nueva.enviada_en),
+                    "motivo": certificados.motivo_de(nueva),
+                }
+                if nueva is not None and nueva.estado != EstadoRenovacion.APROBADA
+                else None
+            }
         )
 
     ultima = db.scalar(
@@ -222,7 +241,7 @@ def documentos(db: Session, usuario: Usuario) -> dict[str, Any]:
                 "certificacion_bancaria",
                 "Certificación bancaria",
                 "empresa",
-                "verificado" if cuenta.confirmada else "en_revision",
+                {"confirmada": "verificado", "devuelta": "rechazado"}.get(cuenta.estado, "en_revision"),
                 fecha,
                 f"Cuenta terminada en {cuenta.ultimos4}" + (f" · {_fecha(fecha)}" if fecha else ""),
             )
@@ -233,7 +252,7 @@ def documentos(db: Session, usuario: Usuario) -> dict[str, Any]:
         select(Rifa)
         .where(
             Rifa.rifador_id == perfil.usuario_id,
-            Rifa.poliza_modo.is_not(None),
+            Rifa.poliza_modo.in_((ModoPoliza.ALIADA, ModoPoliza.PROPIA)),
             Rifa.estado.not_in((EstadoRifa.BORRADOR, EstadoRifa.CANCELADA)),
         )
         .order_by(Rifa.enviada_en.desc().nulls_last(), Rifa.codigo.desc())

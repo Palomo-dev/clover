@@ -1,0 +1,72 @@
+/* Finanzas y entregas. Solo lo que no está en @clover/ui-web ni en panel.css. Prefijo pn-, colores y radios de los tokens. */
+
+/* Una cuenta: concepto y monto por renglón; el total, grande tras una línea Pino */
+.pn-cuenta{margin:0}
+.pn-cuenta > div{display:flex;align-items:baseline;gap:12px;padding:9px 0;border-top:1px solid var(--cl-borde)}
+.pn-cuenta dt{flex:1;min-width:0;font-weight:500}
+.pn-cuenta dt span{color:var(--cl-texto-terciario);font-weight:400}
+.pn-cuenta dd{margin:0;font-family:var(--cl-familia-marca);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pn-cuenta > .pn-cuenta__total{padding:12px 0 0;border-top:2px solid var(--cl-texto-secundario)}
+.pn-cuenta__total dt{font-family:var(--cl-familia-marca);font-size:1rem;line-height:1.375rem;font-weight:700;letter-spacing:-.02em}
+.pn-cuenta__total dd{font-size:1.375rem;line-height:1.75rem;font-weight:800;letter-spacing:-.03em}
+.pn-cuenta + .pn-nota,.pn-cuenta + p{margin-top:14px}
+
+.pn-cuentas > .pn-cuenta + .pn-cuenta{margin-top:24px}
+.cl-detalle .pn-cifra-falla .cl-cifra__detalle{color:var(--cl-alerta-texto)}
+
+/* Segmentos de los desembolsos, bajo el buscador */
+
+/* Aviso a todo el ancho, entre las pestañas y la cola */
+.pn-aviso-paso{margin-top:12px}
+.pn-nota > .cl-enlace{flex:none}
+
+/* Partidas de la conciliación */
+.pn-partidas{margin:0;padding:0;list-style:none}
+.pn-partidas > li{padding:14px 0;border-top:1px solid var(--cl-borde)}
+.pn-partidas > li:last-child{padding-bottom:0}
+.pn-partida{display:flex;align-items:flex-start;gap:12px}
+.pn-partida > div:first-child{flex:1;min-width:0}
+.pn-partida p{margin-top:2px;color:var(--cl-texto-terciario)}
+.pn-partida__fin{flex:none;text-align:right}
+.pn-partida__fin b{display:block;margin-bottom:4px;font-family:var(--cl-familia-marca);font-size:1rem;line-height:1.375rem;font-weight:800;font-variant-numeric:tabular-nums}
+.pn-partidas .pn-botones{margin-top:10px}
+
+/* Número de boleto en una fila, y el de quien ganó */
+.pn-boleto{display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:9px 0 9px 9px;background:var(--cl-superficie-hundida);font-family:var(--cl-familia-marca);font-size:.875rem;font-weight:800;font-variant-numeric:tabular-nums}
+.pn-boleto--gana{height:auto;padding:5px 11px;border-radius:11px 0 11px 11px;background:var(--cl-energia);color:var(--cl-sobre-energia);font-size:1.625rem;line-height:1.75rem;letter-spacing:-.03em}
+.pn-hojas{padding-inline:0}
+.pn-hojas > .cl-fila{flex:none}
+
+/* Comisiones del mes */
+.pn-comisiones{display:grid;gap:12px}
+.pn-comisiones .pn-cifras > .cl-cifra{padding:16px 20px}
+.pn-comisiones .cl-cifra__nombre{font-size:.75rem;line-height:1rem;color:var(--cl-texto-secundario)}
+.pn-comisiones .cl-cifra__valor{font-size:1.75rem;line-height:2.125rem}
+.pn-comisiones .cl-cifra__detalle{font-size:.75rem;line-height:1rem}
+.pn-cifra-menta.cl-cifra{background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-comisiones .pn-tarjeta__cabeza{align-items:center;padding-block:16px}
+.pn-comisiones tfoot :is(th,td){position:static;border-top:1px solid var(--cl-borde);border-bottom:0;font-size:inherit;line-height:inherit;font-weight:700;color:inherit}
+.pn-comisiones .pn-tarjeta__texto{padding:12px 20px 16px;border-top:1px solid var(--cl-borde);font-size:.75rem;line-height:1rem;font-weight:500}
+.pn-mes{position:relative;display:inline-flex}
+.pn-mes > .cl-icono{position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none}
+.pn-mes select{min-height:32px;padding:4px 14px 4px 34px;border:0;border-radius:999px;background:var(--cl-superficie-elevada);box-shadow:inset 0 0 0 1px var(--cl-borde);color:inherit;font-family:var(--cl-familia-marca);font-size:.8125rem;font-weight:700;appearance:none;cursor:pointer}
+
+/* Quien ganó */
+.pn-ganador{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+.pn-ganador > .cl-avatar{width:48px;height:48px;font-size:1rem}
+.pn-ganador__quien{flex:1;min-width:0}
+.pn-ganador__quien p{color:var(--cl-texto-terciario)}
+.pn-ganador__boleto{flex:none;display:grid;justify-items:end;gap:2px}
+.pn-revision{display:flex;flex-direction:column;margin:0;padding:0;border:0}
+.pn-cuerpo{overflow-wrap:anywhere;text-wrap:pretty}
+.pn-cuerpo + .pn-botones,.pn-cuerpo + .pn-cuerpo{margin-top:8px}
+.pn-enlaces{display:flex;flex-wrap:wrap;gap:16px;margin-top:8px}
+.pn-revision > .cl-casilla{min-height:28px;padding-block:4px;color:inherit}
+.pn-revision > .cl-casilla input{width:18px;height:18px;border-radius:6px 0 6px 6px}
+.pn-revision > .cl-casilla input:checked::after{width:9px;height:5px;border-width:0 0 2px 2px}
+.pn-revision > .is-deshabilitado input{opacity:1}
+.pn-renglon{display:block}
+.pn-cuenta-letras{text-align:right}
+.cl-reglas + .pn-pequeno,.pn-nota + .cl-reglas{margin-top:12px}
+.pn-falla{color:var(--cl-alerta-texto)}
+.pn-comisiones :is(td,th).cl-tabla__num{white-space:nowrap}

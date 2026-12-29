@@ -89,6 +89,13 @@ class Reserva(Base):
         CheckConstraint("cardinality(numeros) > 0", name="con_numeros"),
         Index("ix_reservas_vencimiento", "expira_en", postgresql_where=text("estado = 'activa'")),
         Index("ix_reservas_rifa", "rifa_id"),
+        Index(
+            "ix_reservas_apartados",
+            "rifa_id",
+            "usuario_id",
+            "direccion_huella",
+            postgresql_where=text("estado = 'activa'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -96,6 +103,8 @@ class Reserva(Base):
     usuario_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
     # Reserva sin sesión (C4 → C5): se reclama luego con este token; solo se guarda su huella.
     token_huella: Mapped[str | None] = mapped_column(String(64))
+    # De dónde se apartó sin sesión: solo una huella con secreto, para el tope por dirección. Nunca la dirección.
+    direccion_huella: Mapped[str | None] = mapped_column(String(64))
     estado: Mapped[str] = mapped_column(String(16), nullable=False, default=EstadoReserva.ACTIVA)
     numeros: Mapped[list[int]] = mapped_column(ARRAY(Integer), nullable=False)
     precio_unitario: Mapped[int] = mapped_column(nullable=False)

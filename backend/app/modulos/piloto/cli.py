@@ -4,13 +4,17 @@
     python -m app.modulos.piloto.cli retirar persona@correo.com
     python -m app.modulos.piloto.cli listar [--retirados]
     python -m app.modulos.piloto.cli crear-admin --correo tu@correo.com --nombres Ana --apellidos Pérez
+    python -m app.modulos.piloto.cli contrasena --correo tu@correo.com --usuario-panel ana   # la pide sin mostrarla
     python -m app.modulos.piloto.cli verificar          # ¿la configuración sirve para internet?
+    python -m app.modulos.piloto.cli verificar --produccion   # todo lo que falta para salir, sin mostrar secretos
+    python -m app.modulos.piloto.cli rotar-boveda       # cuentas bancarias: pasa todo a la clave nueva
     python -m app.modulos.piloto.cli probar-correo tu@correo.com   # envía UN correo de prueba (gasta cupo)
 
 Todo queda en la bitácora con actor «sistema» y origen «comando». Nunca imprime secretos.
 """
 
 import argparse
+import os
 import sys
 
 from app import modelos  # noqa: F401  (registra las tablas del núcleo)
@@ -57,7 +61,7 @@ def listar(retirados: bool) -> None:
 
 
 def crear_admin(correo: str, nombres: str, apellidos: str) -> None:
-    """Primera persona del equipo: rol administrador. Entra al panel con código al correo (piloto en ensayo)."""
+    """Primera persona del equipo: rol administrador. Para entrar al panel le falta la contraseña: `contrasena`."""
     from app.modulos.acceso.modelos import Rol, Usuario, UsuarioRol
     from app.modulos.auditoria import servicio as auditoria
     from app.modulos.piloto import servicio
@@ -86,6 +90,26 @@ def crear_admin(correo: str, nombres: str, apellidos: str) -> None:
         db.commit()
 
 
+def verificar_produccion() -> int:
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    Settings.exigir = False  # este proceso solo revisa: sin esto se vería únicamente la primera falta
+    try:
+        from app.modulos.piloto import arranque, produccion
+
+        arranque.armar_url_base(os.environ)
+        modulos.importar_modelos()
+        faltas = produccion.revisar()
+    except ValidationError as e:  # un valor que ni siquiera se puede leer: se dice cuál, no qué tenía
+        print("Variables con un valor que no sirve:")
+        for x in e.errors(include_input=False, include_url=False, include_context=False):
+            print(" - CLOVER_" + "_".join(str(p) for p in x["loc"]).upper())
+        return 1
+    return produccion.imprimir(faltas)
+
+
 def verificar() -> int:
     from app.core.config import obtener_settings
     from app.modulos.acceso.notificador_correo import config_correo
@@ -108,22 +132,22 @@ def verificar() -> int:
 
 
 def probar_correo(correo: str) -> int:
-    from app.modulos.acceso.notificador_correo import ClienteResend, ErrorEnvio, config_correo, envolver_html
+    from app.modulos.acceso.notificador_correo import ErrorEnvio, config_correo, crear_cliente, envolver_html
 
     c = config_correo()
     if c.faltantes():
         print("Faltan variables:", ", ".join(c.faltantes()))
         return 1
-    cliente = ClienteResend(c.resend_api_key.get_secret_value(), c.resend_url, intentos=2)
     texto = "Este es un correo de prueba del piloto de Clover. Si te llegó, el envío funciona."
     try:
+        cliente = crear_cliente(c, intentos=2)
         proveedor_id, _ = cliente.enviar(
             c.correo_remitente, correo, "Prueba de correo de Clover", texto, envolver_html("Prueba", texto)
         )
     except ErrorEnvio as e:
         print("No salió:", e.motivo)
         return 1
-    print("Enviado. Id en Resend:", proveedor_id or "(sin id)")
+    print("Enviado. Id del proveedor:", proveedor_id or "(sin id)")
     return 0
 
 
@@ -139,7 +163,11 @@ def main() -> None:
     c.add_argument("--correo", required=True)
     c.add_argument("--nombres", required=True)
     c.add_argument("--apellidos", required=True)
-    sub.add_parser("verificar")
+    k = sub.add_parser("contrasena")
+    k.add_argument("--correo", required=True)
+    k.add_argument("--usuario-panel")
+    sub.add_parser("verificar").add_argument("--produccion", action="store_true")
+    sub.add_parser("rotar-boveda")
     sub.add_parser("probar-correo").add_argument("correo")
     args = p.parse_args()
     if "piloto" not in modulos.nombres_activos():
@@ -153,8 +181,17 @@ def main() -> None:
         listar(args.retirados)
     elif args.orden == "crear-admin":
         crear_admin(args.correo, args.nombres, args.apellidos)
+    elif args.orden == "contrasena":
+        from scripts import contrasena_panel
+
+        extra = ["--usuario-panel", args.usuario_panel] if args.usuario_panel else []
+        contrasena_panel.main(["--correo", args.correo, *extra])
     elif args.orden == "verificar":
-        sys.exit(verificar())
+        sys.exit(verificar_produccion() if args.produccion else verificar())
+    elif args.orden == "rotar-boveda":
+        from scripts import rotar_boveda
+
+        sys.exit(rotar_boveda.main())
     elif args.orden == "probar-correo":
         sys.exit(probar_correo(args.correo))
 

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { color } from "@clover/tokens";
 import { useReducirMovimiento } from "../base/movimiento";
+import { ModalCapa } from "./ModalCapa";
 
 interface VeloProps {
   abierto: boolean;
@@ -14,14 +16,14 @@ interface VeloProps {
 }
 
 /**
- * Capa modal con velo negro al 48 % (equivale a cl-velo).
+ * Capa modal con velo negro al 58 % (equivale a cl-velo).
  * Modal da el foco atrapado y Escape en la web (react-native-web) y el botón Atrás en Android.
  * Tocar el velo cierra. Con «reducir movimiento» aparece sin animación.
  */
 export function Velo({ abierto, alCerrar, alineacion, cerrarConVelo = true, children, testID }: VeloProps) {
   const reducir = useReducirMovimiento();
   return (
-    <Modal
+    <ModalCapa
       transparent
       visible={abierto}
       onRequestClose={alCerrar}
@@ -40,10 +42,10 @@ export function Velo({ abierto, alCerrar, alineacion, cerrarConVelo = true, chil
         />
         {children}
       </View>
-    </Modal>
+    </ModalCapa>
   );
 }
 
 const estilos = StyleSheet.create({
-  velo: { flex: 1, backgroundColor: "rgba(0,0,0,0.48)" },
+  velo: { flex: 1, backgroundColor: color.veloModal },
 });

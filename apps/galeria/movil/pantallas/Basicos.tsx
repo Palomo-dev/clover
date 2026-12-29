@@ -4,6 +4,7 @@ import { espacio } from "@clover/tokens";
 import {
   AreaTexto,
   Boton,
+  Buscador,
   BotonIcono,
   CajaIcono,
   Campo,
@@ -23,19 +24,19 @@ import { EnNegativo, Estado, Seccion } from "./comun";
 
 export function Tipografia() {
   return (
-    <Seccion titulo="Tipografía" detalle="Geist para hablar; Geist Mono 500 para todo dato. Escala 64, 40, 28, 20, 16 y 12; 14 solo en mono.">
+    <Seccion titulo="Tipografía" detalle="Plus Jakarta Sans para titulares y cifras; Inter para leer. La monoespaciada, solo en huellas técnicas.">
       <Texto nivel="display">Rifa</Texto>
-      <Texto nivel="h1">Título 1 · 40</Texto>
-      <Texto nivel="h2">Título 2 · 28</Texto>
-      <Texto nivel="h3">Título 3 · 20</Texto>
-      <Texto>Cuerpo · 16. Tutea, con frases cortas.</Texto>
-      <Texto nivel="cuerpo-fuerte">Cuerpo fuerte · 16</Texto>
-      <Texto nivel="pie">Pie y etiquetas · 12</Texto>
+      <Texto nivel="h1">Título 1</Texto>
+      <Texto nivel="h2">Título 2</Texto>
+      <Texto nivel="h3">Título 3</Texto>
+      <Texto>Cuerpo. Tutea, con frases cortas.</Texto>
+      <Texto nivel="cuerpo-fuerte">Cuerpo fuerte</Texto>
+      <Texto nivel="pie">Pie y etiquetas</Texto>
       <Texto nivel="dato">Dato · $ 80.000 · 15/01/2027 23:00 · N.º 0427</Texto>
       <Texto nivel="h1" mono>
         0427
       </Texto>
-      <Texto nivel="rotulo">Rótulo en mono</Texto>
+      <Texto nivel="rotulo">Rótulo</Texto>
       <Texto tono="verde">Texto verde (#00804A)</Texto>
       <Texto tono="secundario">Texto secundario</Texto>
       <Estado nombre="Logos e íconos">
@@ -57,9 +58,10 @@ export function Tipografia() {
 export function Botones() {
   const [cargando, setCargando] = useState(false);
   return (
-    <Seccion titulo="Botones" detalle="Píldora de 48. La compra en verde con texto negro, una por pantalla. Verbo primero, sin exclamaciones.">
+    <Seccion titulo="Botones" detalle="Píldora de 56, o de 44 en compacto. La compra en Trébol con texto negro, una por pantalla. Verbo primero, sin exclamaciones.">
       <Estado nombre="Principal">
         <Boton onPress={() => undefined}>Ver la rifa</Boton>
+        <Boton compacto>Seguir</Boton>
       </Estado>
       <Estado nombre="Compra">
         <Boton variante="compra">Elegir números</Boton>
@@ -95,6 +97,7 @@ export function Botones() {
           <BotonIcono icono="atras" etiqueta="Volver" />
           <BotonIcono icono="guardar" etiqueta="Guardar" variante="relleno" />
           <BotonIcono icono="enviar" etiqueta="Enviar" variante="tinta" />
+          <BotonIcono icono="enviar" etiqueta="Enviar mensaje" variante="compra" />
         </View>
       </Estado>
       <Estado nombre="De bloque, apilados">
@@ -133,7 +136,7 @@ export function Formularios() {
   const [avisar, setAvisar] = useState(true);
   const [desc, setDesc] = useState("Moto Yamaha MT-03 modelo 2027, 0 km, color azul. Incluye SOAT y matrícula.");
   return (
-    <Seccion titulo="Formularios" detalle="Campos de 48 con borde gris 500. El error dice qué pasó y cómo arreglarlo, en rojo y con ícono.">
+    <Seccion titulo="Formularios" detalle="Campos de 56, blancos, con borde de 1. Al escribir, borde negro de 2. El error dice qué pasó y cómo arreglarlo, en rojo y con ícono.">
       <Campo etiqueta="Nombre completo">
         <Entrada valor={nombre} onChangeText={setNombre} autoComplete="name" />
       </Campo>
@@ -149,9 +152,9 @@ export function Formularios() {
       <Campo etiqueta="Lotería" ayuda="No se cambia después de radicar.">
         <Entrada valor="Lotería de Medellín" deshabilitado />
       </Campo>
-      <Campo etiqueta="Buscar un número" opcional>
-        <Entrada tipo="buscar" mono valor={buscar} onChangeText={setBuscar} marcador="Ej. 0427" />
-      </Campo>
+      <Estado nombre="Buscador">
+        <Buscador etiqueta="Buscar rifas o rifadores" ayuda="Buscar rifas" valor={buscar} alCambiar={setBuscar} alFiltrar={() => undefined} filtros={2} />
+      </Estado>
       <Campo etiqueta="Categoría">
         <Selector
           valor={categoria}

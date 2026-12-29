@@ -12,7 +12,7 @@ export interface CifraPerfil {
 
 export interface PerfilProps extends HTMLAttributes<HTMLElement> {
   nombre: string;
-  /** Alias en mono: «@motosdelvalle · Cali», «laura.r». */
+  /** Alias: «@motosdelvalle · Cali», «laura.r». */
   usuario?: string;
   /** Insignia de verificado. Texto: «Rifador verificado» (tarjeta) o «Verificado» (fila). */
   verificado?: boolean | string;
@@ -20,9 +20,9 @@ export interface PerfilProps extends HTMLAttributes<HTMLElement> {
   detalle?: string;
   /** Avatar propio. Por defecto el de iniciales. */
   avatar?: ReactNode;
-  /** Rifador o empresa: avatar con esquina ganadora. */
+  /** Rifador o empresa. La insignia dice entonces «Rifador verificado». */
   rifador?: boolean;
-  /** Tres cifras en mono, sin abreviar. */
+  /** Hasta tres cifras completas, sin abreviar. */
   cifras?: readonly CifraPerfil[];
   /** Botones (tarjeta: abajo, en dos columnas; fila: a la derecha). */
   acciones?: ReactNode;
@@ -31,7 +31,7 @@ export interface PerfilProps extends HTMLAttributes<HTMLElement> {
   nivelTitulo?: 2 | 3;
 }
 
-/** Tarjeta de perfil (cl-perfil). La insignia de verificado la pone el sistema. */
+/** Perfil sin caja (cl-perfil), con las cifras grandes. La insignia de verificado la pone el sistema. */
 export function Perfil({
   nombre,
   usuario,
@@ -51,10 +51,8 @@ export function Perfil({
     return (
       <div className={cx("cl-perfil cl-perfil--fila", className)} {...resto}>
         {avatar ?? <Avatar nombre={nombre} rifador={rifador} decorativo />}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <p className="cl-cuerpo-fuerte" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {nombre}
-          </p>
+        <div className="cl-perfil__texto">
+          <p className="cl-cuerpo-fuerte">{nombre}</p>
           {verificado && <Verificado etiqueta={typeof verificado === "string" ? verificado : "Verificado"} />}
           {usuario && !verificado && <span className="cl-perfil__alias">{usuario}</span>}
         </div>
@@ -67,13 +65,13 @@ export function Perfil({
     <article className={cx("cl-perfil", className)} {...resto}>
       <div className="cl-perfil__cabeza">
         {avatar ?? <Avatar nombre={nombre} tamano={72} rifador={rifador} decorativo />}
-        <div className="cl-pila" style={{ gap: 4, minWidth: 0 }}>
+        <div className="cl-perfil__texto">
           <Titulo className="cl-perfil__nombre">{nombre}</Titulo>
           {verificado && <Verificado etiqueta={textoVerificado} />}
           {usuario && <span className="cl-perfil__alias">{usuario}</span>}
         </div>
       </div>
-      {detalle && <p className="cl-texto-2">{detalle}</p>}
+      {detalle && <p className="cl-perfil__detalle">{detalle}</p>}
       {cifras && cifras.length > 0 && (
         <div className="cl-perfil__cifras">
           {cifras.map((c) => (

@@ -28,7 +28,7 @@ async function preparar() {
 }
 
 describe("A-01 · cierre de ventas el día hábil anterior al sorteo", () => {
-  it("A6 muestra el cierre del día hábil anterior, a la hora del sorteo; nada de «3 horas»", async () => {
+  it("A6 muestra el cierre del día hábil anterior, a las 23:00; nada de «3 horas»", async () => {
     const { repo, andrea } = await preparar();
     // RF-00163: viernes 04/12 23:00 → jueves 03/12 23:00.
     const d163 = await repo.detalleSorteo(andrea, "RF-00163");
@@ -37,9 +37,9 @@ describe("A-01 · cierre de ventas el día hábil anterior al sorteo", () => {
     expect(d163?.venta?.cierre).toBe("2026-12-03T23:00:00-05:00");
     expect(d163?.pasos[0]).toMatchObject({ titulo: "Ventas cerradas", estado: "hecho" });
     expect((await repo.rifa("RF-00163"))?.estado).toBe("ventas_cerradas");
-    // RF-00136: sábado 05/12 22:40 → viernes 04/12 22:40 (hoy): todavía en venta.
+    // RF-00136: sábado 05/12 22:40 → viernes 04/12 23:00 (hoy): todavía en venta.
     const d136 = await repo.detalleSorteo(andrea, "RF-00136");
-    expect(d136?.falta).toEqual({ tipo: "cierre_ventas", a: "2026-12-04T22:40:00-05:00" });
+    expect(d136?.falta).toEqual({ tipo: "cierre_ventas", a: "2026-12-04T23:00:00-05:00" });
     const textos = JSON.stringify([d163?.pasos, d136?.pasos, d136?.acciones]);
     expect(textos).not.toMatch(/3 horas/);
   });
@@ -64,7 +64,7 @@ describe("A-15 · la venta empieza sola en su fecha", () => {
     expect(a4?.rifa.venta?.inicio).toBeUndefined();
     const a5 = await repo.detalleTramite(andrea, "RF-00165");
     expect(a5?.venta?.acto).toBeUndefined();
-    expect(a5?.venta?.cierre).toBe("2027-01-13T22:30:00-05:00");
+    expect(a5?.venta?.cierre).toBe("2027-01-13T23:00:00-05:00");
   });
 
   it("al registrar la autorización con la fecha pedida en el futuro, queda «autorizada» y empieza sola después", async () => {
@@ -194,7 +194,7 @@ describe("A-22 · reporte de boletería al cierre", () => {
     expect(b?.noVendidas).toEqual(["0003", "0007", "0012", "0019", "0026", "0033", "0048", "0051", "0064", "0072", "0080", "0088", "0095"]);
     expect(b?.anuladas).toEqual(["0033", "0051"]);
     const csv = b ? csvBoleteria("RF-00314", b) : "";
-    expect(csv.split("\n")[0]).toBe("rifa,numero,grupo");
+    expect(csv.split("\r\n")[0]).toBe("\ufeffrifa,numero,grupo");
     expect(csv).toContain("RF-00314,0007,no_vendida");
     expect(csv).toContain("RF-00314,0033,anulada");
     expect(csv.trim().split("\n")).toHaveLength(1 + 87 + 13 + 2);
@@ -202,7 +202,7 @@ describe("A-22 · reporte de boletería al cierre", () => {
 
   it("toda la boletería de una rifa vendida completa queda en «vendidas»", () => {
     const rifa = { id: "RF-00139", boletos: 100, vendidos: 100 } as unknown as Parameters<typeof reporteBoleteria>[0];
-    const r = reporteBoleteria(rifa, "2026-12-02T22:30:00-05:00", []);
+    const r = reporteBoleteria(rifa, "2026-12-02T23:00:00-05:00", []);
     expect([r.vendidas.length, r.noVendidas.length, r.vendidas[0], r.vendidas[99]]).toEqual([100, 0, "0000", "0099"]);
   });
 });

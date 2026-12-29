@@ -1,138 +1,227 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { crearRepositorioEjemplo } from '@clover/datos-rifadores';
+import { crearRepositorioEjemplo, type RepositorioRifadores } from '@clover/datos-rifadores';
 import { ProveedorDatos } from '@/datos/proveedor';
-import { MarcoEscritorio } from './marcos';
+import { LLAVE_SESION } from '@/datos/sesion';
+import { Marco, MarcoPasos, PASOS_ALTA, guardarContraido, type PropsMarco } from './marcos';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/inicio', useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/inicio', useRouter: () => ({ push }), useSearchParams: () => new URLSearchParams() }));
 
 afterEach(() => {
   cleanup();
+  push.mockClear();
+  guardarContraido(false);
   localStorage.clear();
+  sessionStorage.clear();
 });
 
-/** jsdom no trae matchMedia: `ancho` decide si la consulta «(min-width: 1200px)» se cumple. */
-function anchoVentana(ancho: number) {
-  window.matchMedia = ((q: string) => ({ matches: /min-width: 1200px/.test(q) ? ancho >= 1200 : false, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
-}
-
-function marco() {
+function marco(repo: RepositorioRifadores = crearRepositorioEjemplo(), props: Partial<PropsMarco> = {}) {
   return render(
-    <ProveedorDatos repo={crearRepositorioEjemplo()}>
-      <MarcoEscritorio activo="inicio" migas="Inicio" titulo="Hola, Motos del Valle">
+    <ProveedorDatos repo={repo}>
+      <Marco activo="inicio" titulo="Hola, Motos del Valle" {...props}>
         <p>Contenido</p>
-      </MarcoEscritorio>
+      </Marco>
     </ProveedorDatos>,
   );
 }
+const lateral = () => within(document.querySelector<HTMLElement>('.rw-lado')!);
+const superior = () => within(document.querySelector<HTMLElement>('.rw-sup')!);
+const abrirPerfil = async () => {
+  fireEvent.click(await superior().findByRole('button', { name: 'Tu perfil, Motos del Valle' }));
+  return within(document.querySelector<HTMLElement>('.rw-sup .rw-pop')!);
+};
 
-describe('marco de escritorio', () => {
-  it('marca el ítem activo y lleva el contenido en <main id="contenido">', () => {
+describe('marco con menú', () => {
+  it('marca la sección activa y lleva el contenido en <main id="contenido">', () => {
     marco();
-    const menu = screen.getAllByRole('navigation', { name: 'Menú del rifador' })[0]!;
-    expect(menu.querySelector('[aria-current="page"]')?.textContent).toContain('Inicio');
-    expect(document.querySelector('main#contenido')?.textContent).toBe('Contenido');
+    expect(document.querySelector('.rw-lado [aria-current="page"]')?.textContent).toContain('Inicio');
+    expect(document.querySelector('main#contenido')?.textContent).toContain('Contenido');
     expect(screen.getByRole('heading', { level: 1, name: 'Hola, Motos del Valle' })).toBeTruthy();
   });
 
   it('muestra los contadores, el cupo y la ficha desde el repositorio', async () => {
     marco();
-    await waitFor(() => expect(screen.getAllByLabelText('8 sin leer').length).toBeGreaterThan(0));
-    expect(screen.getByLabelText('4 sin responder')).toBeTruthy();
-    expect(screen.getByText(/rifa en noviembre/).textContent).toBe('Te queda 1 rifa en noviembre');
-    expect(screen.getAllByText('Motos del Valle S.A.S.').length).toBeGreaterThan(0);
+    await waitFor(() => expect(lateral().getByRole('link', { name: /Mensajes/ }).textContent).toContain('8'));
+    const ficha = await abrirPerfil();
+    expect(ficha.getByText(/rifa en noviembre/).textContent).toBe('Te queda 1 rifa en noviembre');
+    expect(ficha.getByText('Motos del Valle S.A.S.')).toBeTruthy();
+    expect(ficha.getByRole('link', { name: /Preguntas/ }).textContent).toContain('4 sin responder');
   });
 
   it('contadores en null (el módulo aún no existe en la API): «—», nunca 0', async () => {
     const repo = crearRepositorioEjemplo();
     const inicio = await repo.obtenerInicio();
     repo.obtenerInicio = async () => ({ ...inicio, mensajesSinLeer: null, preguntasSinResponder: null });
-    render(
-      <ProveedorDatos repo={repo}>
-        <MarcoEscritorio activo="inicio" migas="Inicio" titulo="Hola">
-          <p>Contenido</p>
-        </MarcoEscritorio>
-      </ProveedorDatos>,
-    );
-    await waitFor(() => expect(screen.getAllByLabelText('Mensajes sin leer: sin dato').length).toBeGreaterThan(0));
-    expect(screen.getByLabelText('Preguntas sin responder: sin dato').textContent).toBe('—');
-    expect(screen.queryByLabelText('8 sin leer')).toBeNull();
+    marco(repo);
+    await waitFor(() => expect(lateral().getByRole('link', { name: /Mensajes/ }).textContent).toContain('—'));
+    expect(lateral().getByRole('link', { name: /Mensajes/ }).textContent).toContain('sin dato');
+    const ficha = await abrirPerfil();
+    expect(ficha.getByRole('link', { name: /Preguntas/ }).textContent).toContain('—');
+    expect(ficha.getByRole('link', { name: /Preguntas/ }).textContent).not.toContain('0');
   });
 
   it('la ficha muestra la insignia de rifador verificado (sello, no el escudo), con colores fijos', async () => {
     marco();
-    await waitFor(() => expect(document.querySelector('.w-menu__nombre .cl-insignia-verificado')).toBeTruthy());
-    const ficha = document.querySelector('.w-menu__nombre')!;
-    const insignia = ficha.querySelector('svg.cl-insignia-verificado')!;
+    await abrirPerfil();
+    const sello = document.querySelector('.rw-sup .rw-ficha__sello')!;
+    const insignia = sello.querySelector('svg.cl-insignia-verificado')!;
     // Junto al texto «Rifador verificado» es decorativa; a 16 px.
     expect(insignia.getAttribute('aria-hidden')).toBe('true');
     expect(insignia.getAttribute('width')).toBe('16');
-    expect(ficha.textContent).toContain('Rifador verificado');
+    expect(sello.textContent).toContain('Rifador verificado');
     // No hereda el color del texto: sus trazos traen colores propios.
-    const colores = [...insignia.querySelectorAll('path')].map((p) => p.getAttribute('fill') === 'none' ? p.getAttribute('stroke') : p.getAttribute('fill'));
+    const colores = [...insignia.querySelectorAll('path')].map((p) => (p.getAttribute('fill') === 'none' ? p.getAttribute('stroke') : p.getAttribute('fill')));
     expect(colores.length).toBe(2);
     for (const c of colores) expect(c && c !== 'currentColor').toBe(true);
-    // El escudo ya no marca al rifador verificado.
-    expect(ficha.querySelector('use[href$="#cl-i-verificado"]')).toBeNull();
   });
 
-  it('los menús llevan a cada pantalla', () => {
+  it('entre el menú y el del perfil se llega a cada pantalla', async () => {
     marco();
-    const menu = screen.getAllByRole('navigation', { name: 'Menú del rifador' })[0]!;
-    const rutas = Array.from(menu.querySelectorAll('a')).map((a) => a.getAttribute('href'));
-    expect(rutas).toEqual([
-      '/crear/premio', '/inicio', '/rifas', '/mensajes', '/perfil', '/videos', '/preguntas', '/asistente', '/respuestas-automaticas', '/historial', '/cuenta/banco',
-    ]);
+    const rutas = (sel: string) => Array.from(document.querySelectorAll(`${sel} a`)).map((a) => a.getAttribute('href'));
+    expect(rutas('.rw-lado')).toEqual(['/inicio', '/inicio', '/rifas', '/videos', '/mensajes', '/pagos', '/perfil', '/asistente', '/historial', '/historial?estado=soporte']);
+    await abrirPerfil();
+    expect(rutas('.rw-sup .rw-pop')).toEqual(
+      expect.arrayContaining(['/perfil/publico', '/videos', '/preguntas', '/respuestas-automaticas', '/cuenta/banco', '/asistente', '/historial', '/historial?estado=soporte']),
+    );
   });
 
-  it('escritorio: «Cerrar menú» contrae a la franja y se recuerda; «Abrir menú» lo vuelve a abrir', () => {
-    anchoVentana(1440);
+  it('el menú se contrae y se recuerda; se vuelve a abrir', () => {
     marco();
-    const seccion = document.querySelector('.w-mesa')!;
-    const cerrar = screen.getByRole('button', { name: 'Cerrar menú' });
-    expect(cerrar.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(cerrar);
-    expect(seccion.classList.contains('r-contraido')).toBe(true);
+    const menu = document.querySelector('.rw-lado')!;
+    fireEvent.click(lateral().getByRole('button', { name: 'Contraer menú' }));
+    expect(menu.classList.contains('is-contraido')).toBe(true);
     expect(localStorage.getItem('clover-rifadores-menu-contraido')).toBe('1');
-    const abrir = document.querySelector<HTMLButtonElement>('.r-nav-riel .r-riel-boton')!;
-    expect(abrir.getAttribute('aria-label')).toBe('Abrir menú');
-    fireEvent.click(abrir);
-    expect(seccion.classList.contains('r-contraido')).toBe(false);
+    // Contraído, las secciones conservan su nombre.
+    expect(lateral().getByRole('link', { name: /Mis rifas/ })).toBeTruthy();
+    fireEvent.click(lateral().getByRole('button', { name: /menú/ }));
+    expect(menu.classList.contains('is-contraido')).toBe(false);
     expect(localStorage.getItem('clover-rifadores-menu-contraido')).toBe('0');
   });
 
-  it('franja (768–1199): «Abrir menú» abre el panel; Escape lo cierra y devuelve el foco', async () => {
-    anchoVentana(1024);
+  it('el menú del perfil: Escape lo cierra y devuelve el foco; también se cierra al elegir', async () => {
     marco();
-    const abrir = document.querySelector<HTMLButtonElement>('.r-nav-riel .r-riel-boton')!;
-    abrir.focus();
-    fireEvent.click(abrir);
-    expect(await screen.findByRole('dialog', { name: 'Menú' })).toBeTruthy();
-    expect(abrir.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Menú' })).toBeNull());
-    expect(document.activeElement).toBe(abrir);
+    await abrirPerfil();
+    const boton = superior().getByRole('button', { name: 'Tu perfil, Motos del Valle' });
+    expect(boton.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(document.querySelector('.rw-sup .rw-pop')).toBeNull());
+    expect(document.activeElement).toBe(boton);
+    const ficha = await abrirPerfil();
+    fireEvent.click(ficha.getByRole('link', { name: /Cuenta bancaria/ }));
+    await waitFor(() => expect(document.querySelector('.rw-sup .rw-pop')).toBeNull());
   });
 
-  it('el panel se cierra al elegir una opción', async () => {
-    anchoVentana(800);
+  it('cerrar sesión pide confirmar, borra la sesión de este navegador y lleva a la bienvenida', async () => {
+    sessionStorage.setItem(LLAVE_SESION, 'x');
     marco();
-    fireEvent.click(document.querySelector<HTMLButtonElement>('.r-nav-riel .r-riel-boton')!);
-    const panel = await screen.findByRole('dialog', { name: 'Menú' });
-    fireEvent.click(panel.querySelector('a[href="/rifas"]')!);
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Menú' })).toBeNull());
+    const ficha = await abrirPerfil();
+    fireEvent.click(ficha.getByRole('button', { name: 'Cerrar sesión' }));
+    const dialogo = within(await screen.findByRole('dialog', { name: '¿Cerrar sesión?' }));
+    expect(sessionStorage.getItem(LLAVE_SESION)).toBe('x');
+    fireEvent.click(dialogo.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(sessionStorage.getItem(LLAVE_SESION)).toBeNull();
+    expect(push).toHaveBeenCalledWith('/bienvenida');
   });
 
-  it('celular: barra inferior con las cinco pestañas', () => {
+  it('celular: barra inferior con las cinco pestañas; Crear abre el diálogo', async () => {
     marco();
-    const pestanas = screen.getByRole('navigation', { name: 'Pestañas' });
-    expect(Array.from(pestanas.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Inicio', 'Mis rifas', 'Crear', 'Mensajes', 'Perfil']);
+    const pestanas = document.querySelector<HTMLElement>('.rw-barra-celular')!;
+    expect(Array.from(pestanas.querySelectorAll('a,button')).map((a) => a.textContent?.replace(/\d.*$/, ''))).toEqual(['Inicio', 'Mis rifas', 'Crear', 'Mensajes', 'Perfil']);
     expect(pestanas.querySelector('[aria-current="page"]')?.textContent).toBe('Inicio');
+    fireEvent.click(within(pestanas).getByRole('button', { name: 'Crear' }));
+    expect(await screen.findByRole('dialog', { name: '¿Qué quieres crear?' })).toBeTruthy();
   });
 
   it('los botones de ícono tienen nombre', () => {
     marco();
     expect(screen.getAllByRole('button', { name: 'Notificaciones' }).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Asistente de Clover' })).toBeTruthy();
+  });
+});
+
+describe('crear', () => {
+  const abrir = async (repo: RepositorioRifadores, props: Partial<PropsMarco> = {}) => {
+    marco(repo, props);
+    fireEvent.click(lateral().getByRole('button', { name: 'Crear' }));
+    return within(await screen.findByRole('dialog', { name: '¿Qué quieres crear?' }));
+  };
+
+  it('sin borrador va directo al primer paso', async () => {
+    const repo = crearRepositorioEjemplo();
+    repo.obtenerBorrador = async () => null;
+    const d = await abrir(repo);
+    const rifa = d.getByRole<HTMLButtonElement>('button', { name: /Una rifa/ });
+    await waitFor(() => expect(rifa.disabled).toBe(false));
+    fireEvent.click(rifa);
+    expect(push).toHaveBeenCalledWith('/crear/premio?sigue=1');
+  });
+
+  it('con borrador ofrece seguirlo; empezar otra pide confirmar y lo borra', async () => {
+    const repo = crearRepositorioEjemplo();
+    repo.obtenerBorrador = async () => ({ id: 'BR-1', paso: 3, premio: { nombre: 'Moto' }, evidencias: [], actualizado: '' });
+    const borrar = vi.fn(async () => {});
+    repo.descartarBorrador = borrar;
+    const d = await abrir(repo);
+    expect(await d.findByText('Quedó en el paso 3 de 6')).toBeTruthy();
+    fireEvent.click(d.getByRole('button', { name: 'Seguir con el borrador' }));
+    expect(push).toHaveBeenCalledWith('/crear/donde?sigue=1');
+    fireEvent.click(lateral().getByRole('button', { name: 'Crear' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Otra rifa/ }));
+    const otra = within(await screen.findByRole('dialog', { name: '¿Empezar otra rifa?' }));
+    expect(borrar).not.toHaveBeenCalled();
+    fireEvent.click(otra.getByRole('button', { name: 'Borrar y empezar' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/crear/premio?sigue=1'));
+    expect(borrar).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin cupo avisa desde cuándo y deja preparar un borrador', async () => {
+    const repo = crearRepositorioEjemplo();
+    repo.obtenerBorrador = async () => null;
+    const d = await abrir(repo, { menu: { cupo: { mes: 'noviembre', usadas: 2, maximo: 2, proximaFecha: '2026-12-01' } } });
+    const rifa = d.getByRole<HTMLButtonElement>('button', { name: /Una rifa/ });
+    await waitFor(() => expect(rifa.disabled).toBe(false));
+    fireEvent.click(rifa);
+    const aviso = within(await screen.findByRole('dialog', { name: 'Ya creaste 2 rifas en noviembre' }));
+    expect(aviso.getByText(/01\/12\/2026/)).toBeTruthy();
+    fireEvent.click(aviso.getByRole('button', { name: 'Preparar un borrador' }));
+    expect(push).toHaveBeenCalledWith('/crear/premio?sigue=1');
+  });
+
+  it('si no se puede revisar el cupo, lo dice y deja reintentar; el video sigue disponible', async () => {
+    const repo = crearRepositorioEjemplo();
+    repo.obtenerBorrador = async () => Promise.reject(new Error('sin red'));
+    const d = await abrir(repo);
+    expect((await d.findByRole('alert')).textContent).toContain('No pudimos revisar tu cupo');
+    expect(d.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
+    expect(d.getByRole('link', { name: /Un video/ }).getAttribute('href')).toBe('/videos/nuevo');
+  });
+});
+
+describe('buscador', () => {
+  it('encuentra rifas, el número y a quien compra (solo el alias)', async () => {
+    marco();
+    const campo = superior().getByRole('searchbox');
+    fireEvent.change(campo, { target: { value: 'RF-00142' } });
+    const lista = within(await screen.findByRole('group', { name: 'Resultados' }));
+    expect((await lista.findAllByRole('link')).length).toBeGreaterThan(0);
+    fireEvent.change(campo, { target: { value: 'zzzz' } });
+    expect(await screen.findByText(/No encontramos «zzzz»/)).toBeTruthy();
+    fireEvent.keyDown(campo, { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'Resultados' })).toBeNull();
+  });
+});
+
+describe('marco de pasos', () => {
+  it('dice en qué paso va; los hechos con ruta son enlaces', () => {
+    render(
+      <MarcoPasos pasos={PASOS_ALTA.map((p, i) => ({ ...p, href: `/p${i + 1}` }))} actual={3}>
+        <h1>Identidad</h1>
+      </MarcoPasos>,
+    );
+    const pasos = within(screen.getByRole('list', { name: 'Pasos' }));
+    expect(pasos.getAllByRole('listitem').find((li) => li.getAttribute('aria-current') === 'step')?.textContent).toContain('Identidad');
+    expect(pasos.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/p1', '/p2']);
+    expect(document.querySelector('.rw-pasos__corto')?.textContent).toBe('Paso 3 de 4 Identidad');
   });
 });

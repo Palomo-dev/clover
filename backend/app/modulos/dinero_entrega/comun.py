@@ -4,6 +4,7 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
@@ -14,6 +15,8 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.catalogo import motivos
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Parametro
+from app.modulos.rifadores.modelos import PerfilRifador
+from app.modulos.rifas.modelos import Rifa
 
 REFERENCIA_ENSAYO = "Supuesto del módulo dinero_entrega; por validar con el abogado y con Finanzas"
 
@@ -98,6 +101,53 @@ PARAMETROS += [
         "descripcion": "Intentos fallidos al digitar el código del ganador antes de bloquearlo.",
     },
 ]
+_PAGOS_SOLOS = "Diagrama del servidor aprobado el 24/12/2026 («Pagos que salen solos»)"
+PARAMETROS += [
+    {
+        "clave": "pago_solo_encendido",
+        "valor": True,
+        "unidad": "sí/no",
+        "fuente": "supuesto",
+        "referencia": _PAGOS_SOLOS,
+        "descripcion": "Interruptor general de los pagos que salen solos. Apagarlo es inmediato y lo hace una persona; "
+        "encenderlo lo aprueban dos.",
+    },
+    {
+        "clave": "pago_solo_tope",
+        "valor": 20_000_000,
+        "unidad": "pesos",
+        "fuente": "supuesto",
+        "referencia": _PAGOS_SOLOS,
+        "descripcion": "Hasta este valor un desembolso puede salir solo si todo está en orden. Nunca pasa del umbral "
+        "de "
+        "la doble aprobación.",
+    },
+    {
+        "clave": "pago_solo_dias_cuenta",
+        "valor": 7,
+        "unidad": "días",
+        "fuente": "supuesto",
+        "referencia": _PAGOS_SOLOS,
+        "descripcion": "Días que debe llevar verificada la cuenta bancaria del rifador para que un pago salga solo.",
+    },
+    {
+        "clave": "pago_solo_hora_salida",
+        "valor": "18:00",
+        "unidad": "hora de Colombia",
+        "fuente": "supuesto",
+        "referencia": _PAGOS_SOLOS,
+        "descripcion": "Hora, en día hábil, en que salen los pagos aprobados por el sistema.",
+    },
+    {
+        "clave": "pago_solo_hora_limite",
+        "valor": "17:30",
+        "unidad": "hora de Colombia",
+        "fuente": "supuesto",
+        "referencia": _PAGOS_SOLOS,
+        "descripcion": "Hasta esta hora se puede frenar un pago que sale solo ese día.",
+    },
+]
+
 _DEFECTOS = {p["clave"]: p["valor"] for p in PARAMETROS}
 
 
@@ -132,6 +182,16 @@ MOTIVOS: list[dict[str, Any]] = [
     )
 ]
 TEXTO_RECHAZO = {m["codigo"]: m["texto"] for m in MOTIVOS}
+MOTIVOS.append(
+    {
+        "lista": "giro_derechos",
+        "codigo": "giro_hecho",
+        "texto": "Giro hecho en el banco",
+        "minimo_detalle": 0,
+        "detalle_opcional": True,
+        "orden": 1,
+    }
+)
 
 
 def validar_motivo(db: Session, lista: str, codigo: str | None, detalle: str | None) -> tuple[str, str]:
@@ -185,6 +245,35 @@ def fecha_txt(instante: datetime | date | None) -> str | None:
 
 def pesos(valor: int) -> dict[str, Any]:
     return {"valor": valor, "texto": formato_pesos(valor)}
+
+
+# ---- Filtros de las colas ------------------------------------------------------------------------------
+
+
+def id_rifador(db: Session, rifador: str) -> uuid.UUID | None:
+    """El filtro `rifador` acepta el código US-… o el identificador. None si no existe."""
+    limpio = rifador.strip()
+    try:
+        return uuid.UUID(limpio)
+    except ValueError:
+        return db.scalar(select(Usuario.id).where(Usuario.codigo == limpio.upper()))
+
+
+def filtros_rifa(db: Session, q: str | None, loteria: str | None, rifador: str | None) -> list[Any]:
+    """`q` busca en el código y el nombre de la rifa y en el nombre de quien rifa."""
+    condiciones: list[Any] = []
+    if loteria:
+        condiciones.append(Rifa.loteria_codigo == loteria)
+    if rifador:
+        condiciones.append(Rifa.rifador_id == id_rifador(db, rifador))  # None: «IS NULL», ninguna
+    if q and q.strip():
+        limpio = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        patron = f"%{limpio}%"
+        titular = select(PerfilRifador.usuario_id).where(PerfilRifador.nombre_titular.ilike(patron))
+        condiciones.append(
+            or_(Rifa.codigo.ilike(patron), Rifa.nombre_premio.ilike(patron), Rifa.rifador_id.in_(titular))
+        )
+    return condiciones
 
 
 # ---- Reglas de quién puede -------------------------------------------------------------------------

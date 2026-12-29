@@ -1,31 +1,34 @@
 /**
  * TA4 · Autoridad, solo lectura (amplía A12): sorteos y sus pruebas, boletos sellados
- * (§7.1.7 y §15.2.11) y transmisiones. Marcado de diseno/sorteo/p/TA4a–c.html.
- * Solo consultar, ver pruebas y exportar: ninguna pieza escribe datos (sin `cl-acciones`).
- * Las consultas de detalle quedan en la bitácora (lo hace el repositorio).
+ * (§7.1.7 y §15.2.11) y transmisiones. Cada vista es una cola con su detalle al lado.
+ * Solo consultar, ver pruebas y exportar: ninguna pieza escribe datos. Abrir un detalle
+ * queda en la bitácora (lo hace el repositorio).
  */
-import Link from "next/link";
+import { Acciones, Cifra, Datos, Detalle, ListaReglas, SeccionDetalle, type FilaDatos } from "@clover/ui-web";
 import type { ReactNode } from "react";
 import { obtenerRepositorio } from "@/datos";
-import type { Persona, Resultado } from "@/datos/tipos/comun";
+import type { FechaHora, Persona, Resultado } from "@/datos/tipos/comun";
 import type {
   DetalleSelloFiscal, DetalleSorteoFiscal, DetalleTransmision, FilaSelloFiscal, FilaSorteoFiscal, FilaTransmision, PestanaSorteosFiscal,
   RegistroBlockchain, TablaTransparencia,
 } from "@/datos/tipos/dinero";
-import { ETIQUETA_SELLO, TEXTO_RESULTADO_SORTEO } from "@/datos/tipos/dinero";
+import { ETIQUETA_SELLO } from "@/datos/tipos/dinero";
 import type { Parametros } from "@/locales/cola";
-import { EnlaceFila } from "@/locales/cola";
 import { Razon } from "@/locales/bloques";
+import { CajaIcono, ColaVacia, DetalleVacio } from "@/locales/estados";
+import { boleto, fecha, fechaCorta, fechaHora, hora, NOMBRE_LOTERIA, numero, porcentaje } from "@/locales/formato";
 import { Icono, type NombreIcono } from "@/locales/Icono";
-import { boleto, fecha, hora, numero, porcentaje } from "@/locales/formato";
+import { BotonEnlace, Cola, Fila, Herramientas, Pestanas } from "@/locales/marco";
+import { MiniPremio } from "@/locales/MiniPremio";
+import { EtiquetaNivel } from "@/locales/operacion/documentos";
+import { dia, nombrePersona, Pasos } from "@/locales/dinero/piezas";
 import { BotonDescarga } from "./BotonDescarga";
-import {
-  PESTANAS_FISCAL, PESTANAS_TRANSPARENCIA, POR_PAGINA, TEXTO_PESTANA_FISCAL, TEXTO_PESTANA_TRANSPARENCIA, uno, urlLista, type PestanaTransparencia,
-} from "./filtros";
-import { PaginacionG2 } from "./piezas";
+import { CONSULTA_REGISTRADA, Resultado as ResultadoLoteria } from "./fiscal";
+import { desdeFiscal, plano, POR_PAGINA, uno, urlLista, type PestanaTransparencia } from "./filtros";
 
-/** Razón de los enlaces que en ensayo no existen (ruta vacía). */
-export const RAZON_ENSAYO = "En ensayo no hay explorador ni grabación reales.";
+/** Razón de los botones que en ensayo no abren nada (ruta vacía). */
+export const RAZON_SIN_RED = "El explorador y la grabación se abren cuando Clover esté conectado a la red.";
+const RAZON_SIN_RED_SELLO = "El boleto público y sus archivos se abren cuando Clover esté conectado a la red.";
 
 // ───────────────────────────── Formatos ─────────────────────────────
 
@@ -35,8 +38,6 @@ export function abreviar(t: string | undefined, inicio = 4, fin = 4): string {
   return t.length > inicio + fin + 1 ? `${t.slice(0, inicio)}…${t.slice(-fin)}` : t;
 }
 const hash = (t?: string) => abreviar(t, t?.startsWith("0x") ? 6 : 4, 4);
-/** «05/02 20:00». */
-const diaHora = (iso: string) => `${fecha(iso).slice(0, 5)} ${hora(iso)}`;
 /** «20:01:29». */
 const conSegundos = (iso: string) => `${hora(iso)}:${String(new Date(iso).getUTCSeconds()).padStart(2, "0")}`;
 /** «A. Gómez» a partir de la clave de una persona del equipo. */
@@ -47,79 +48,30 @@ function inicialApellido(clave: string, equipo: Persona[]): string {
   return `${nombre.charAt(0)}. ${resto.join(" ")}`;
 }
 const unirY = (l: string[]) => (l.length <= 1 ? (l[0] ?? "") : `${l.slice(0, -1).join(", ")} y ${l.at(-1)}`);
+/** «hoy 20:00» o «26/11 19:00». */
+const vista = (iso: FechaHora, ahora: FechaHora) => (fecha(iso) === fecha(ahora) ? `hoy ${hora(iso)}` : fechaCorta(iso));
+/** «hoy a las 10:45» o «el 04/12/2026 a las 10:45». */
+const comprobado = (iso: FechaHora, ahora: FechaHora) => (fecha(iso) === fecha(ahora) ? `hoy a las ${hora(iso)}` : `el ${fecha(iso)} a las ${hora(iso)}`);
 
 // ───────────────────────────── Piezas ─────────────────────────────
 
-function Cabecera({ titulo, sub, derecha }: { titulo: string; sub: string; derecha?: ReactNode }) {
+/** Botón que en ensayo no abre nada, con su razón enlazada. */
+function NoDisponible({ texto, icono, id, compacto = false }: { texto: string; icono: NombreIcono; id: string; compacto?: boolean }) {
   return (
-    <div className="cl-panel-cabecera">
-      <div className="cl-pila" style={{ gap: 4 }}>
-        <span className="cl-rotulo">Solo lectura</span>
-        <h1 className="cl-h2">{titulo}</h1>
-        <span className="cl-dato cl-texto-2">{sub}</span>
-      </div>
-      {derecha}
-    </div>
-  );
-}
-
-function Lineas({ children, etiqueta }: { children: ReactNode; etiqueta: string }) {
-  return (
-    <dl className="px-g2-lineas" aria-label={etiqueta}>
-      {children}
-    </dl>
-  );
-}
-function Linea({ etiqueta, children, mono = false }: { etiqueta: string; children: ReactNode; mono?: boolean }) {
-  return (
-    <div>
-      <dt>{etiqueta}</dt>
-      <dd className={mono ? "cl-dato" : undefined}>{children}</dd>
-    </div>
-  );
-}
-
-function Comprobacion({ ok, titulo, texto }: { ok: boolean; titulo: string; texto: ReactNode }) {
-  return (
-    <div className={`cl-aviso${ok ? " cl-aviso--exito" : ""}`} role="status">
-      <Icono nombre={ok ? "check-circulo" : "alerta"} />
-      <div>
-        <p className="cl-cuerpo-fuerte">{titulo}</p>
-        <p className="cl-pie">{texto}</p>
-      </div>
-    </div>
-  );
-}
-
-/** Botón deshabilitado con su razón enlazada (enlaces que en ensayo no existen). */
-function NoDisponible({ texto, icono, id, clase = "cl-btn cl-btn--secundario" }: { texto: string; icono: NombreIcono; id: string; clase?: string }) {
-  return (
-    <button type="button" className={clase} disabled aria-describedby={id}>
-      <Icono nombre={icono} />
+    <button type="button" className={`cl-btn cl-btn--secundario${compacto ? " cl-btn--compacto" : ""}`} disabled aria-describedby={id}>
+      <Icono nombre={icono} tam={16} />
       {texto}
     </button>
   );
 }
 
-function SinElegir({ titulo, texto }: { titulo: string; texto: string }) {
+function DetalleConError({ mensaje }: { mensaje: string }) {
   return (
-    <div className="cl-estado">
-      <span className="cl-icono-caja cl-icono-caja--l">
-        <Icono nombre="documento" tam={32} />
-      </span>
-      <h2 className="cl-estado__titulo">{titulo}</h2>
-      <p className="cl-estado__texto">{texto}</p>
-    </div>
-  );
-}
-
-function ErrorDetalle({ r }: { r: Resultado<unknown> }) {
-  return r.ok ? null : (
-    <div className="cl-detalle__cuerpo">
-      <p className="cl-cuerpo cl-texto-2" role="alert">
-        {r.mensaje}
-      </p>
-    </div>
+    <section className="cl-detalle pn-nada" aria-label="Detalle" role="alert">
+      <CajaIcono nombre="buscar" gris grande />
+      <h2 className="cl-h3">No lo encontramos</h2>
+      <p>{mensaje}</p>
+    </section>
   );
 }
 
@@ -130,562 +82,654 @@ function exigir<T>(r: Resultado<T>): T {
 
 // ───────────────────────────── TA4a · Sorteos y pruebas ─────────────────────────────
 
-const PESTANAS_SORTEOS: { codigo: PestanaSorteosFiscal; texto: string }[] = [
-  { codigo: "aleatorio", texto: "Número aleatorio" },
-  { codigo: "loteria", texto: "Lotería" },
-  { codigo: "reprogramados", texto: "Reprogramados" },
-];
+const TIPOS: PestanaSorteosFiscal[] = ["aleatorio", "loteria", "reprogramados"];
+const leerTipo = (p: Parametros): PestanaSorteosFiscal => TIPOS.find((x) => x === uno(p, "tipo")) ?? "aleatorio";
 
-export function TablaSorteos({
-  t, ruta, p, tipo, elegido,
-}: { t: TablaTransparencia<FilaSorteoFiscal>; ruta: string; p: Parametros; tipo: PestanaSorteosFiscal; elegido?: string }) {
-  const loteria = tipo === "loteria";
-  return (
-    <table className="cl-tabla">
-      <caption className="cl-oculto">Sorteos · {PESTANAS_SORTEOS.find((x) => x.codigo === tipo)?.texto}</caption>
-      <thead>
-        <tr>
-          <th scope="col">Rifa</th>
-          <th scope="col">Fecha</th>
-          <th scope="col">Número</th>
-          <th scope="col">{loteria ? "Premio mayor" : "Transacción"}</th>
-          <th scope="col">Resultado</th>
-        </tr>
-      </thead>
-      <tbody>
-        {t.filas.elementos.map((f) => (
-          <tr key={f.rifa.id} aria-selected={elegido === f.rifa.id ? true : undefined}>
-            <td>
-              <EnlaceFila href={urlLista(ruta, p, { id: f.rifa.id, accion: undefined })} etiqueta={`Ver las pruebas de ${f.rifa.nombre}, ${f.rifa.id}`}>
-                <span className="cl-tabla__principal">{f.rifa.nombre}</span>
-              </EnlaceFila>
-              <span className="cl-tabla__sub">
-                {f.rifa.id}
-                {f.rifa.autorizacion ? ` · ${f.rifa.autorizacion}` : ""}
-              </span>
-            </td>
-            <td className="cl-mono">{diaHora(f.fecha)}</td>
-            <td className="cl-mono">{f.numero ? boleto(f.numero, f.rifa.boletos) : "—"}</td>
-            <td className="cl-mono">{loteria ? (f.premioMayor ?? "—") : hash(f.transaccion)}</td>
-            <td>{TEXTO_RESULTADO_SORTEO[f.resultado]}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+/** «Con ganador», «Se reprograma», «Por jugar» o «Por confirmar». */
+function estadoSorteo(f: FilaSorteoFiscal, ahora: FechaHora): string {
+  if (f.resultado === "ganador_vendido") return "Con ganador";
+  if (f.resultado === "sin_vender") return "Se reprograma";
+  return new Date(f.fecha) > new Date(ahora) ? "Por jugar" : "Por confirmar";
+}
+
+function EtiquetaSorteo({ f, ahora }: { f: FilaSorteoFiscal; ahora: FechaHora }) {
+  const texto = estadoSorteo(f, ahora);
+  return f.resultado === "ganador_vendido" ? (
+    <span className="cl-etiqueta cl-etiqueta--exito">
+      <Icono nombre="check" tam={16} />
+      {texto}
+    </span>
+  ) : f.resultado === "sin_vender" ? (
+    <span className="cl-etiqueta cl-etiqueta--neutra">
+      <Icono nombre="reloj" tam={16} />
+      {texto}
+    </span>
+  ) : (
+    <span className="cl-etiqueta cl-etiqueta--activa">{texto}</span>
   );
 }
 
-export function DetalleSorteo({ d, equipo, puedeExportar }: { d: DetalleSorteoFiscal; equipo: Persona[]; puedeExportar: boolean }) {
-  const aleatorio = d.tipo === "aleatorio";
-  // «…127 31508» o «…12731508»: se resaltan las cifras que usa la rifa (las últimas del número).
-  const completo = (d.numeroCompleto ?? "").replace(/\s/g, "");
-  const nCifras = d.numero?.length ?? String(Math.max(1, d.rifa.boletos - 1)).length;
-  const prefijo = completo.slice(0, -nCifras);
-  const cifras = completo.length > nCifras ? completo.slice(-nCifras) : "";
-  const enlaces = d.enlaces;
-  const hayEnsayo = enlaces.some((e) => e.ruta === "");
-  const idRazon = `razon-sorteo-${d.rifa.id}`;
-  const icono = (texto: string): NombreIcono => (/grabaci/i.test(texto) ? "reproducir" : /explorador/i.test(texto) ? "enlace" : "documento");
+function FilasSorteos({ filas, tipo, ahora, href, elegido }: { filas: FilaSorteoFiscal[]; tipo: PestanaSorteosFiscal; ahora: FechaHora; href: (id: string) => string; elegido?: string }) {
+  return filas.map((f) => (
+    <Fila
+      key={f.rifa.id}
+      href={href(f.rifa.id)}
+      elegida={elegido === f.rifa.id}
+      titulo={f.rifa.nombre}
+      detalle={[f.rifa.id, f.rifa.autorizacion].filter(Boolean).join(" · ")}
+      dato={vista(f.fecha, ahora)}
+      datoDetalle={tipo === "reprogramados" && f.nuevaFecha ? `Nueva fecha ${fecha(f.nuevaFecha).slice(0, 5)}` : estadoSorteo(f, ahora)}
+    />
+  ));
+}
+
+/** Datos de la prueba de un número aleatorio. */
+function datosPrueba(d: DetalleSorteoFiscal, equipo: Persona[]): FilaDatos[] {
+  const firmas = d.acta.firmadaPor.map((c) => inicialApellido(c, equipo));
+  const filas: (FilaDatos | false | undefined)[] = [
+    { etiqueta: "Hora autorizada", valor: conSegundos(d.horaAutorizada) },
+    !!d.solicitud && d.solicitud !== d.horaAutorizada && { etiqueta: "Hora de la solicitud", valor: conSegundos(d.solicitud) },
+    !!d.fechaHora && { etiqueta: "Hora del número", valor: conSegundos(d.fechaHora) },
+    !!d.numeroCompleto && { etiqueta: "Número completo", valor: d.numeroCompleto.replace(/\s/g, "") },
+    !!d.transaccion && { etiqueta: "Transacción", valor: hash(d.transaccion) },
+    !!d.contrato && { etiqueta: "Contrato", valor: hash(d.contrato) },
+    !!d.auditoria && { etiqueta: "Auditoría del contrato", valor: d.auditoria },
+    { etiqueta: "Boletos vendidos", valor: numero(d.vendidos.cantidad) },
+    { etiqueta: "Huella de la lista", valor: abreviar(d.vendidos.huella) },
+    { etiqueta: "Acta", valor: firmas.length ? unirY(firmas) : "Sin firmar" },
+  ];
+  return filas.filter((x): x is FilaDatos => !!x);
+}
+
+function CabezaSorteo({ d, ahora, referencia, vence, acciones, children }: {
+  d: DetalleSorteoFiscal;
+  ahora: FechaHora;
+  referencia: string;
+  vence?: { etiqueta: string; valor: string };
+  acciones: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <>
-      <div className="cl-detalle__cabeza">
-        <span className="cl-rotulo">
-          {d.rifa.id} · {fecha(d.fecha)} · {hora(d.fecha)}
-        </span>
-        <h2 className="cl-h3" id="ta4-titulo">
-          {d.rifa.nombre}
-        </h2>
-      </div>
-      <div className="cl-detalle__cuerpo">
-        <Comprobacion
-          ok={d.comprobacion.coincide}
-          titulo={d.comprobacion.coincide ? (aleatorio ? "Comprobado ahora contra la cadena de bloques" : "Comprobado ahora contra la publicación oficial") : "Todavía no se puede comprobar"}
-          texto={
-            <>
-              {d.comprobacion.texto.replace(/\.$/, "")} · <span className="cl-mono">{fecha(d.comprobacion.cuando)} · {hora(d.comprobacion.cuando)}</span>
-            </>
+    <Detalle
+      estado={
+        <>
+          <EtiquetaSorteo f={d} ahora={ahora} />
+          <EtiquetaNivel />
+        </>
+      }
+      inicio={<MiniPremio nombre={d.rifa.nombre} lado={64} />}
+      titulo={d.rifa.nombre}
+      referencia={referencia}
+      {...(vence ? { vence } : {})}
+      acciones={acciones}
+    >
+      {children}
+    </Detalle>
+  );
+}
+
+export function DetalleSorteo({
+  d,
+  equipo,
+  puedeExportar,
+  ahora,
+  hrefTransmision,
+  hrefActa,
+}: {
+  d: DetalleSorteoFiscal;
+  equipo: Persona[];
+  puedeExportar: boolean;
+  ahora: FechaHora;
+  /** El reporte de su transmisión, si la hubo. */
+  hrefTransmision?: string;
+  /** Abre el acta del resultado en el visor. */
+  hrefActa?: string;
+}) {
+  const idRazon = `razon-sorteo-${d.rifa.id}`;
+  const explorador = d.enlaces.find((e) => /explorador/i.test(e.texto));
+  const informe = d.enlaces.find((e) => e.ruta.startsWith("/fiscalizacion/exportar"));
+  const acta = d.enlaces.find((e) => e.ruta.startsWith("/fiscalizacion/comprobante"));
+  const revisada = `Lo comprobamos ${comprobado(d.comprobacion.cuando, ahora)}.`;
+  const conTransmision = hrefTransmision && d.enlaces.some((e) => /grabaci/i.test(e.texto));
+
+  const prueba = (titulo: string) => (
+    <SeccionDetalle
+      titulo={titulo}
+      {...(explorador
+        ? {
+            accion: explorador.ruta ? (
+              <BotonEnlace compacto icono="enlace" href={explorador.ruta}>
+                {explorador.texto}
+              </BotonEnlace>
+            ) : (
+              <NoDisponible compacto texto={explorador.texto} icono="enlace" id={idRazon} />
+            ),
           }
-        />
-        <Lineas etiqueta="Pruebas del sorteo">
-          {aleatorio && d.transaccion && (
-            <Linea etiqueta="Hash de la transacción" mono>
-              {hash(d.transaccion)}
-            </Linea>
-          )}
-          {d.fechaHora && (
-            <Linea etiqueta="Fecha y hora" mono>
-              {fecha(d.fechaHora)} · {conSegundos(d.fechaHora)}
-            </Linea>
-          )}
-          {!aleatorio && d.premioMayor && (
-            <Linea etiqueta="Premio mayor" mono>
-              {d.premioMayor}
-            </Linea>
-          )}
-          {d.numeroCompleto ? (
-            <Linea etiqueta="Número aleatorio" mono>
-              {cifras ? (
-                <>
-                  {prefijo}
-                  <b className="px-g2-cifras">{cifras}</b>
-                </>
-              ) : (
-                d.numeroCompleto
-              )}
-            </Linea>
-          ) : (
-            d.numero && (
-              <Linea etiqueta="Número ganador" mono>
-                {boleto(d.numero, d.rifa.boletos)}
-              </Linea>
-            )
-          )}
-          <Linea etiqueta="Hora autorizada · solicitud" mono>
-            {hora(d.horaAutorizada)}
-            {d.solicitud ? ` · ${conSegundos(d.solicitud)}` : ""}
-          </Linea>
-          <Linea etiqueta="Lista de vendidos" mono>
-            {numero(d.vendidos.cantidad)} · {abreviar(d.vendidos.huella)}
-          </Linea>
-          {d.contrato && (
-            <Linea etiqueta="Contrato" mono>
-              {hash(d.contrato)}
-            </Linea>
-          )}
-          {d.auditoria && <Linea etiqueta="Auditoría del contrato">{d.auditoria}</Linea>}
-          {d.fuentes && <Linea etiqueta="Fuentes">{d.fuentes}</Linea>}
-          <Linea etiqueta="Acta">
-            {d.acta.firmadaPor.length ? `Firmada por ${unirY(d.acta.firmadaPor.map((c) => inicialApellido(c, equipo)))}` : "Sin firmar"}
-          </Linea>
-        </Lineas>
-        {enlaces.length > 0 && (
-          <div className="cl-grupo-botones">
-            {enlaces.map((e) =>
-              e.ruta === "" ? (
-                <NoDisponible key={e.texto} texto={e.texto} icono={icono(e.texto)} id={idRazon} />
-              ) : e.ruta.startsWith("/fiscalizacion/exportar") ? (
-                puedeExportar ? (
-                  <BotonDescarga key={e.texto} href={e.ruta} clase="cl-btn cl-btn--texto">
-                    {e.texto}
-                  </BotonDescarga>
-                ) : null
-              ) : (
-                <BotonDescarga key={e.texto} href={e.ruta}>
-                  {e.texto}
-                </BotonDescarga>
-              ),
-            )}
+        : {})}
+    >
+      <Datos filas={datosPrueba(d, equipo)} />
+      {explorador && !explorador.ruta && (
+        <div className="pn-ct-razon">
+          <Razon id={idRazon}>{RAZON_SIN_RED}</Razon>
+        </div>
+      )}
+    </SeccionDetalle>
+  );
+  const barra = (textoInforme: string) => (
+    <Acciones responsable={CONSULTA_REGISTRADA}>
+      {conTransmision && <BotonEnlace href={hrefTransmision}>Ver la transmisión</BotonEnlace>}
+      {informe && puedeExportar && (
+        <BotonDescarga href={informe.ruta} clase="cl-btn">
+          {textoInforme}
+        </BotonDescarga>
+      )}
+      {acta && hrefActa && (
+        <BotonEnlace tono="negro" href={hrefActa}>
+          Ver el acta
+        </BotonEnlace>
+      )}
+    </Acciones>
+  );
+
+  // Todavía no hay resultado: se dice, y se muestra lo que ya se sabe.
+  if (!d.comprobacion.coincide) {
+    return (
+      <CabezaSorteo d={d} ahora={ahora} referencia={`${d.rifa.id} · ${fechaHora(d.fecha)}`} acciones={barra("Acta e informe")}>
+        <SeccionDetalle>
+          <div className="pn-nota" role="status">
+            <Icono nombre="reloj" tam={20} />
+            <p>
+              <b>Todavía no se puede comprobar.</b> {d.comprobacion.texto}
+            </p>
           </div>
-        )}
-        {hayEnsayo && <Razon id={idRazon}>{RAZON_ENSAYO}</Razon>}
-      </div>
-    </>
+        </SeccionDetalle>
+        {prueba("Lo que ya está")}
+      </CabezaSorteo>
+    );
+  }
+
+  if (d.reprogramado) {
+    return (
+      <CabezaSorteo
+        d={d}
+        ahora={ahora}
+        referencia={`${d.rifa.id} · jugó el ${fechaHora(d.fecha)}`}
+        {...(d.nuevaFecha ? { vence: { etiqueta: "Nueva fecha", valor: fechaHora(d.nuevaFecha) } } : {})}
+        acciones={barra("Descargar el informe")}
+      >
+        <SeccionDetalle titulo="Qué pasó">
+          <div className="pn-ct-paso">
+            <span className="pn-boleto pn-boleto--gana pn-ct-gris">{d.numero ? boleto(d.numero, d.rifa.boletos) : "—"}</span>
+            <p>El número salió bien, pero ese boleto no se había vendido. El reglamento manda sortear de nuevo entre los mismos boletos.</p>
+          </div>
+        </SeccionDetalle>
+        <SeccionDetalle titulo="Fechas">
+          <Pasos
+            etiqueta="Fechas del sorteo"
+            pasos={[
+              { estado: "hecho", titulo: "Primer sorteo", detalle: `${fechaHora(d.fecha)} · boleto sin vender` },
+              ...(d.avisado ? [{ estado: "hecho" as const, titulo: "Aviso a los compradores", detalle: `${fechaHora(d.avisado)} · app y correo` }] : []),
+              { estado: "ahora", titulo: "Segundo sorteo", detalle: d.nuevaFecha ? fechaHora(d.nuevaFecha) : "Sin fecha todavía" },
+            ]}
+          />
+        </SeccionDetalle>
+        {prueba("Prueba del primer sorteo")}
+        <SeccionDetalle>
+          <p className="pn-tenue">
+            {d.comprobacion.texto} {revisada}
+          </p>
+        </SeccionDetalle>
+      </CabezaSorteo>
+    );
+  }
+
+  if (d.tipo === "loteria") {
+    const cifras = d.numero?.length ?? 0;
+    const lugar = d.loteria ? NOMBRE_LOTERIA[d.loteria] : undefined;
+    const quien = d.acta.firmadaPor[0];
+    return (
+      <CabezaSorteo d={d} ahora={ahora} referencia={[d.rifa.id, lugar, fechaHora(d.fecha)].filter(Boolean).join(" · ")} acciones={barra("Acta e informe")}>
+        <SeccionDetalle titulo="Resultado">
+          <ResultadoLoteria mayor={d.premioMayor ?? "—"} cifras={cifras} ganador={d.numero ? boleto(d.numero, d.rifa.boletos) : "—"} />
+        </SeccionDetalle>
+        <SeccionDetalle titulo="Dos fuentes">
+          <ListaReglas
+            reglas={[
+              { clave: "oficial", texto: `Publicación oficial${lugar ? ` de la ${lugar}` : ""}`, detalle: `Sorteo del ${fechaHora(d.fecha)}`, estado: "cumple", dice: d.premioMayor ?? "—" },
+              {
+                clave: "segunda",
+                texto: "Segunda publicación",
+                detalle: d.segundaFuente ? `Registrada el ${fechaHora(d.segundaFuente)}` : "Registrada antes de confirmar",
+                estado: "cumple",
+                dice: d.premioMayor ?? "—",
+              },
+            ]}
+          />
+          <p className="pn-tenue pn-ct-razon">
+            {d.comprobacion.texto} {revisada}
+          </p>
+        </SeccionDetalle>
+        <SeccionDetalle titulo="Quién lo confirmó">
+          <Pasos
+            etiqueta="Confirmación del resultado"
+            pasos={[
+              ...(d.segundaFuente ? [{ estado: "hecho" as const, titulo: "El equipo registró las dos fuentes", detalle: fechaHora(d.segundaFuente) }] : []),
+              {
+                estado: "hecho",
+                titulo: quien ? `${nombrePersona(quien, equipo)} lo confirmó y firmó el acta` : "Confirmado",
+                ...(d.acta.fecha ? { detalle: fechaHora(d.acta.fecha) } : {}),
+              },
+            ]}
+          />
+        </SeccionDetalle>
+        <SeccionDetalle titulo="Boletos vendidos">
+          <Datos
+            filas={[
+              { etiqueta: "Vendidos", valor: numero(d.vendidos.cantidad) },
+              { etiqueta: "Huella de la lista", valor: abreviar(d.vendidos.huella) },
+            ]}
+          />
+        </SeccionDetalle>
+      </CabezaSorteo>
+    );
+  }
+
+  const ganador = d.numero ? boleto(d.numero, d.rifa.boletos) : "—";
+  return (
+    <CabezaSorteo d={d} ahora={ahora} referencia={`${d.rifa.id} · ${fechaHora(d.fecha)}`} acciones={barra("Acta e informe")}>
+      <SeccionDetalle>
+        <div className="pn-ct-numero">
+          <p>
+            <span>Número ganador</span>
+            <b>{ganador}</b>
+          </p>
+          <div role="status">
+            <span className="cl-etiqueta cl-etiqueta--exito">
+              <Icono nombre="check" tam={16} />
+              La prueba coincide
+            </span>
+            <span>Revisada {comprobado(d.comprobacion.cuando, ahora)}</span>
+          </div>
+        </div>
+      </SeccionDetalle>
+      {prueba("Prueba")}
+      <SeccionDetalle titulo="Cómo se comprueba">
+        <Pasos
+          etiqueta="Cómo se comprueba"
+          pasos={[
+            { estado: "hecho", titulo: "La lista de vendidos se cerró antes", detalle: `${d.listaCerrada ? `${fechaHora(d.listaCerrada)} · ` : ""}con su huella publicada` },
+            { estado: "hecho", titulo: "El número salió a la hora autorizada", detalle: "Nadie pudo elegirlo ni pedirlo dos veces" },
+            { estado: "hecho", titulo: "El boleto ganador estaba en la lista", detalle: `${ganador}${d.ganadorVendido ? `, vendido el ${dia(d.ganadorVendido)}` : ""}` },
+          ]}
+        />
+        <p className="pn-tenue pn-ct-razon">{d.comprobacion.texto}</p>
+      </SeccionDetalle>
+    </CabezaSorteo>
   );
 }
 
 // ───────────────────────────── TA4b · Boletos sellados ─────────────────────────────
 
-export function TablaSellos({ t, ruta, p, elegido }: { t: TablaTransparencia<FilaSelloFiscal>; ruta: string; p: Parametros; elegido?: string }) {
-  return (
-    <table className="cl-tabla">
-      <caption className="cl-oculto">Boletos sellados en cadena de bloques</caption>
-      <thead>
-        <tr>
-          <th scope="col">Boleto</th>
-          <th scope="col">Huella</th>
-          <th scope="col">Bloque</th>
-          <th scope="col">Sellado</th>
-          <th scope="col">Estado</th>
-        </tr>
-      </thead>
-      <tbody>
-        {t.filas.elementos.map((f) => {
-          const n = boleto(f.boleto, f.rifa.boletos);
-          const clave = `${f.rifa.id}-${f.boleto}`;
-          return (
-            <tr key={clave} aria-selected={elegido === clave ? true : undefined}>
-              <td>
-                <EnlaceFila
-                  href={urlLista(ruta, p, { rifa: f.rifa.id, boleto: f.boleto, accion: undefined })}
-                  etiqueta={`Ver el registro del boleto ${n} de ${f.rifa.nombre}`}
-                >
-                  <span className="cl-tabla__principal cl-mono">{n}</span>
-                </EnlaceFila>
-                <span className="cl-tabla__sub">{f.rifa.nombre}</span>
-              </td>
-              <td className="cl-mono">{abreviar(f.huella)}</td>
-              <td className={f.bloque ? "cl-mono" : "cl-texto-2"}>{f.bloque ? numero(f.bloque) : "—"}</td>
-              <td className={f.sellado ? "cl-mono" : "cl-texto-2"}>{f.sellado ? diaHora(f.sellado) : "—"}</td>
-              <td>{ETIQUETA_SELLO[f.estado].texto}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
+function FilasSellos({ filas, ahora, href, elegido }: { filas: FilaSelloFiscal[]; ahora: FechaHora; href: (rifa: string, n: number) => string; elegido?: string }) {
+  return filas.map((f) => {
+    const clave = `${f.rifa.id}-${f.boleto}`;
+    return (
+      <Fila
+        key={clave}
+        href={href(f.rifa.id, f.boleto)}
+        elegida={elegido === clave}
+        titulo={`Boleto ${boleto(f.boleto, f.rifa.boletos)}`}
+        detalle={f.rifa.nombre}
+        dato={f.sellado ? vista(f.sellado, ahora) : "—"}
+        datoDetalle={ETIQUETA_SELLO[f.estado].texto}
+      />
+    );
+  });
 }
 
 /** Los once campos de §15.2.11, con sus nombres tal cual. */
-function filasRegistro(r: RegistroBlockchain): [string, ReactNode, boolean][] {
-  const f = (iso?: string) => (iso ? `${fecha(iso)} ${hora(iso)}` : "—");
+function filasRegistro(r: RegistroBlockchain): [string, string][] {
   return [
-    ["id_blockchain", r.idBlockchain, false],
-    ["fecha_firma_blockchain", f(r.fechaFirmaBlockchain), true],
-    ["registro_anchor", r.registroAnchor, true],
-    ["id_anchor", r.idAnchor ? abreviar(r.idAnchor) : "—", true],
-    ["estado_anchor", r.estadoAnchor, false],
-    ["ruta_pdf", r.rutaPdf || "—", true],
-    ["hash_pdf", abreviar(r.hashPdf), true],
-    ["altura_block", r.alturaBlock !== undefined ? String(r.alturaBlock) : "—", true],
-    ["ruta_ots", r.rutaOts || "—", true],
-    ["hash_ots", r.hashOts ? abreviar(r.hashOts) : "—", true],
-    ["firma", abreviar(r.firma), true],
+    ["id_blockchain", r.idBlockchain],
+    ["fecha_firma_blockchain", r.fechaFirmaBlockchain ? fechaHora(r.fechaFirmaBlockchain) : "—"],
+    ["registro_anchor", r.registroAnchor],
+    ["id_anchor", abreviar(r.idAnchor)],
+    ["estado_anchor", r.estadoAnchor],
+    ["ruta_pdf", r.rutaPdf || "—"],
+    ["hash_pdf", abreviar(r.hashPdf)],
+    ["altura_block", r.alturaBlock !== undefined ? String(r.alturaBlock) : "—"],
+    ["ruta_ots", r.rutaOts || "—"],
+    ["hash_ots", abreviar(r.hashOts)],
+    ["firma", abreviar(r.firma)],
   ];
 }
 
-export function DetalleSello({ d }: { d: DetalleSelloFiscal }) {
+export function DetalleSello({ d, ahora, hrefTodos }: { d: DetalleSelloFiscal; ahora: FechaHora; /** Solo con permiso de exportar. */ hrefTodos?: string }) {
   const n = boleto(d.boleto, d.rifa.boletos);
   const idRazon = `razon-sello-${d.rifa.id}-${d.boleto}`;
-  // Las rutas de ensayo («sellos/L-0938.ots») no se pueden bajar: solo se ofrece una URL real.
+  // Las rutas de ensayo («sellos/L-0938.ots») no se pueden bajar: solo se ofrece una dirección real.
   const archivos = [d.registro.rutaOts, d.registro.rutaPdf].find((r) => !!r && /^(\/|https?:)/.test(r));
+  const sello = ETIQUETA_SELLO[d.estado];
   return (
-    <>
-      <div className="cl-detalle__cabeza">
-        <span className="cl-rotulo">Registro en cadena de bloques</span>
-        <h2 className="cl-h3" id="ta4-titulo">
-          Boleto {n} · {d.titular}
-        </h2>
-      </div>
-      <div className="cl-detalle__cuerpo">
-        <Comprobacion
-          ok={d.coincide}
-          titulo={d.coincide ? "La huella coincide" : "La huella no coincide"}
-          texto={
-            d.coincide
-              ? d.bloque
-                ? `Recalculada con los datos del boleto y comprobada en el bloque ${numero(d.bloque)}.`
-                : "Recalculada con los datos del boleto. El bloque todavía no llega; el boleto sigue válido."
-              : "Los datos del boleto no dan la huella sellada. Avisa por el canal oficial."
-          }
-        />
-        <table className="px-g2-tabla-mini">
+    <Detalle
+      estado={
+        <>
+          {d.coincide ? (
+            <span className="cl-etiqueta cl-etiqueta--exito">
+              <Icono nombre="check" tam={16} />
+              La huella coincide
+            </span>
+          ) : (
+            <span className="cl-etiqueta cl-etiqueta--alerta">La huella no coincide</span>
+          )}
+          {d.estado !== "confirmado" && <span className={`cl-etiqueta ${d.estado === "demorado" ? "cl-etiqueta--activa" : "cl-etiqueta--neutra"}`}>{sello.texto}</span>}
+        </>
+      }
+      inicio={<span className="pn-boleto pn-boleto--gana">{n}</span>}
+      titulo={`Boleto ${n}`}
+      referencia={`${d.rifa.nombre} · ${d.rifa.id} · ${d.titular}`}
+      acciones={
+        <Acciones responsable={CONSULTA_REGISTRADA}>
+          {archivos ? (
+            <BotonDescarga href={archivos}>Descargar los archivos</BotonDescarga>
+          ) : (
+            <NoDisponible texto="Descargar los archivos" icono="descargar" id={idRazon} />
+          )}
+          {hrefTodos && (
+            <BotonDescarga href={hrefTodos} clase="cl-btn">
+              Exportar todos
+            </BotonDescarga>
+          )}
+          <div className="pn-razones">
+            <Razon id={idRazon}>{RAZON_SIN_RED_SELLO}</Razon>
+          </div>
+        </Acciones>
+      }
+    >
+      <SeccionDetalle>
+        <div className={`pn-nota ${d.coincide ? "is-bien" : "is-mal"}`} role="status">
+          <Icono nombre={d.coincide ? "check" : "alerta"} tam={20} />
+          <p>
+            {!d.coincide
+              ? "Los datos del boleto no dan la huella sellada. Avisa por el canal oficial."
+              : d.bloque
+                ? "Recalculamos la huella con los datos del boleto y la comparamos con el registro público. Es la misma: el boleto no cambió desde que se vendió."
+                : "Recalculamos la huella con los datos del boleto y es la misma. El bloque todavía no llega al registro público; el boleto sigue válido."}{" "}
+            Lo comprobamos {comprobado(d.comprobado, ahora)}.
+          </p>
+        </div>
+      </SeccionDetalle>
+      <SeccionDetalle titulo="Registro del boleto" accion={
+          <span className="pn-ct-formato">
+            Formato que pide la autoridad
+            <NoDisponible compacto texto="Ver el boleto" icono="boleto" id={idRazon} />
+          </span>
+        }>
+        <table className="cl-tabla pn-ct-registro">
           <caption className="cl-oculto">Registro del boleto {n} en la tabla «boletos en blockchain» (§15.2.11)</caption>
-          <thead className="cl-oculto">
+          <thead>
             <tr>
               <th scope="col">Campo</th>
               <th scope="col">Valor</th>
             </tr>
           </thead>
           <tbody>
-            {filasRegistro(d.registro).map(([campo, valor, mono]) => (
+            {filasRegistro(d.registro).map(([campo, valor]) => (
               <tr key={campo}>
-                <th scope="row" className="cl-mono">
-                  {campo}
-                </th>
-                <td className={mono ? "cl-mono" : undefined}>{valor}</td>
+                <th scope="row">{campo}</th>
+                <td>{valor}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <div className="cl-grupo-botones">
-          <NoDisponible texto="Ver el boleto (§6.1)" icono="boleto" id={idRazon} />
-          {archivos ? (
-            <BotonDescarga href={archivos} clase="cl-btn cl-btn--texto">
-              .ots y PDF
-            </BotonDescarga>
-          ) : (
-            <NoDisponible texto=".ots y PDF" icono="descargar" id={idRazon} clase="cl-btn cl-btn--texto" />
-          )}
-        </div>
-        <Razon id={idRazon}>En ensayo no hay boleto público, archivo .ots ni PDF reales.</Razon>
-        <p className="px-g2-nota">
-          Comprobado el <span className="cl-mono">{fecha(d.comprobado)} · {hora(d.comprobado)}</span>. La consulta queda en la bitácora.
-        </p>
-      </div>
-    </>
+      </SeccionDetalle>
+    </Detalle>
   );
 }
 
 // ───────────────────────────── TA4c · Transmisiones ─────────────────────────────
 
-export function TablaTransmisiones({ t, ruta, p, elegido }: { t: TablaTransparencia<FilaTransmision>; ruta: string; p: Parametros; elegido?: string }) {
-  return (
-    <table className="cl-tabla">
-      <caption className="cl-oculto">Transmisiones de los sorteos con número aleatorio</caption>
-      <thead>
-        <tr>
-          <th scope="col">Sorteo</th>
-          <th scope="col">Hora autorizada</th>
-          <th scope="col">Al aire</th>
-          <th scope="col" className="cl-tabla__num">
-            Únicos
-          </th>
-          <th scope="col">Fallas</th>
-        </tr>
-      </thead>
-      <tbody>
-        {t.filas.elementos.map((f) => (
-          <tr key={f.rifa.id} aria-selected={elegido === f.rifa.id ? true : undefined}>
-            <td>
-              <EnlaceFila href={urlLista(ruta, p, { id: f.rifa.id, accion: undefined })} etiqueta={`Ver el reporte de la transmisión de ${f.rifa.nombre}`}>
-                <span className="cl-tabla__principal">{f.rifa.nombre}</span>
-              </EnlaceFila>
-              <span className="cl-tabla__sub">{f.rifa.id}</span>
-            </td>
-            <td className="cl-mono">{diaHora(f.horaAutorizada)}</td>
-            <td className="cl-mono">
-              {hora(f.alAire.desde)}–{hora(f.alAire.hasta)}
-            </td>
-            <td className="cl-tabla__num">{numero(f.unicos)}</td>
-            <td>{f.fallas.cantidad ? `${f.fallas.cantidad}${f.fallas.segundos !== undefined ? ` · ${f.fallas.segundos} s` : ""}` : "0"}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+const textoFallas = (f: FilaTransmision["fallas"]) =>
+  f.cantidad === 0 ? "Sin fallas" : `${numero(f.cantidad)} ${f.cantidad === 1 ? "falla" : "fallas"}${f.segundos !== undefined ? ` de ${f.segundos} s` : ""}`;
+
+function FilasTransmisiones({ filas, ahora, href, elegido }: { filas: FilaTransmision[]; ahora: FechaHora; href: (id: string) => string; elegido?: string }) {
+  return filas.map((f) => (
+    <Fila
+      key={f.rifa.id}
+      href={href(f.rifa.id)}
+      elegida={elegido === f.rifa.id}
+      titulo={f.rifa.nombre}
+      detalle={`${f.rifa.id} · ${hora(f.alAire.desde)} a ${hora(f.alAire.hasta)}`}
+      dato={vista(f.horaAutorizada, ahora)}
+      datoDetalle={textoFallas(f.fallas)}
+    />
+  ));
 }
+
+const DISPOSITIVO: Record<string, string> = { PC: "Computador" };
+const DESTINO: Record<string, string> = { app: "la app" };
 
 export function DetalleTransmisionVista({ d, hrefReporte }: { d: DetalleTransmision; hrefReporte?: string }) {
-  const pct = (l: { nombre: string; porcentaje: number }[]) => l.map((x) => `${x.nombre} ${porcentaje(x.porcentaje)}`).join(" · ");
+  const idRazon = `razon-transmision-${d.rifa.id}`;
+  const otros = 100 - d.ubicaciones.reduce((t, x) => t + x.porcentaje, 0);
+  const lugares = [...d.ubicaciones, ...(otros > 0 ? [{ nombre: "Otros", porcentaje: otros }] : [])];
   return (
-    <>
-      <div className="cl-detalle__cabeza">
-        <span className="cl-rotulo">Reporte de la transmisión</span>
-        <h2 className="cl-h3" id="ta4-titulo">
-          {d.rifa.nombre} · {fecha(d.horaAutorizada)}
-        </h2>
-      </div>
-      <div className="cl-detalle__cuerpo">
-        <div className="px-g2-video" role="img" aria-label={`Grabación de ${d.grabacion.duracion}, huella ${abreviar(d.grabacion.huella)}`}>
-          <div className="px-g2-video__arriba">
-            <span className="px-g2-vivo px-g2-vivo--apagado">Grabación</span>
+    <Detalle
+      estado={
+        <span className="cl-etiqueta cl-etiqueta--exito">
+          <Icono nombre="check" tam={16} />
+          Grabación guardada
+        </span>
+      }
+      inicio={<MiniPremio nombre={d.rifa.nombre} lado={64} />}
+      titulo={d.rifa.nombre}
+      referencia={`${d.rifa.id} · ${fecha(d.horaAutorizada)}, de ${hora(d.alAire.desde)} a ${hora(d.alAire.hasta)}`}
+      acciones={
+        <Acciones responsable={CONSULTA_REGISTRADA}>
+          <NoDisponible texto="Ver la grabación" icono="reproducir" id={idRazon} />
+          {hrefReporte && (
+            <BotonDescarga href={hrefReporte} clase="cl-btn">
+              Descargar el reporte
+            </BotonDescarga>
+          )}
+          <div className="pn-razones">
+            <Razon id={idRazon}>{RAZON_SIN_RED}</Razon>
           </div>
-          <div className="px-g2-video__centro">
-            <Icono nombre="reproducir" tam={48} />
-            <span className="px-g2-video__meta">
-              {d.grabacion.duracion} · huella {abreviar(d.grabacion.huella)}
-            </span>
-          </div>
+        </Acciones>
+      }
+    >
+      <SeccionDetalle>
+        <div className="pn-ct-publico">
+          <Cifra etiqueta="Personas distintas" valor={numero(d.unicos)} />
+          <p>Hasta {numero(d.pico)} al mismo tiempo en nuestro reproductor</p>
         </div>
-        <Lineas etiqueta="Reporte de la transmisión">
-          <Linea etiqueta="Destinos">{d.destinos.join(", ")}</Linea>
-          <Linea etiqueta="Pico de conectados" mono>
-            {numero(d.pico)} (en nuestro reproductor)
-          </Linea>
-          <Linea etiqueta="Dispositivo" mono>
-            {pct(d.dispositivos)}
-          </Linea>
-          <Linea etiqueta="Ubicación" mono>
-            {pct(d.ubicaciones)}
-          </Linea>
-          <Linea etiqueta={d.fallasLista.length > 1 ? "Fallas" : "Falla"}>
-            {d.fallasLista.length
-              ? d.fallasLista.map((x, i) => (
-                  <span key={i} style={{ display: "block" }}>
-                    <span className="cl-mono">{conSegundos(x.cuando)}</span> {x.texto}
-                  </span>
-                ))
-              : "Ninguna"}
-          </Linea>
-        </Lineas>
-        <p className="cl-pie cl-texto-2">{d.nota}</p>
-        {hrefReporte && (
-          <BotonDescarga href={hrefReporte} clase="cl-btn cl-btn--secundario cl-btn--bloque">
-            Descargar el reporte
-          </BotonDescarga>
+      </SeccionDetalle>
+      <SeccionDetalle titulo="Grabación">
+        <Datos
+          filas={[
+            { etiqueta: "Duración", valor: d.grabacion.duracion },
+            { etiqueta: "Huella", valor: abreviar(d.grabacion.huella) },
+            { etiqueta: "Hora autorizada", valor: hora(d.horaAutorizada) },
+            { etiqueta: "Dónde se vio", valor: unirY(d.destinos.map((x) => DESTINO[x] ?? x)) },
+          ]}
+        />
+      </SeccionDetalle>
+      <SeccionDetalle titulo={d.fallasLista.length === 1 ? "Falla" : "Fallas"}>
+        {d.fallasLista.length ? (
+          <ListaReglas
+            reglas={d.fallasLista.map((x, i) => {
+              const [que = "", ...resto] = x.texto.split(" · ");
+              return {
+                clave: String(i),
+                texto: que.charAt(0).toUpperCase() + que.slice(1),
+                detalle: [conSegundos(x.cuando), ...resto].join(" · "),
+                estado: "no-cumple" as const,
+                dice: d.fallasLista.length === 1 && d.fallas.segundos !== undefined ? `${d.fallas.segundos} segundos` : "",
+              };
+            })}
+          />
+        ) : (
+          <p className="pn-ct-falta">Ninguna: la señal no se cayó.</p>
         )}
-      </div>
-    </>
+      </SeccionDetalle>
+      <SeccionDetalle titulo="Desde dónde la vieron">
+        <dl className="pn-ct-lugares">
+          {lugares.map((x) => (
+            <div key={x.nombre} className="pn-caja-gris">
+              <dt className="pn-etiqueta">{x.nombre}</dt>
+              <dd className="pn-numero">{porcentaje(x.porcentaje)}</dd>
+            </div>
+          ))}
+        </dl>
+        <Datos filas={d.dispositivos.map((x) => ({ etiqueta: DISPOSITIVO[x.nombre] ?? x.nombre, valor: porcentaje(x.porcentaje) }))} />
+        <p className="pn-tenue pn-pequeno pn-ct-razon">{d.nota}</p>
+      </SeccionDetalle>
+    </Detalle>
   );
 }
 
-// ───────────────────────────── Pestañas ─────────────────────────────
+// ───────────────────────────── La vista ─────────────────────────────
 
-/** Pestañas de A12 y TA4 dentro de la página, para el equipo (su menú solo tiene «Fiscalización»). */
-export function PestanasEquipo({ actual }: { actual: string }) {
-  const todas: [string, string][] = [
-    ...PESTANAS_FISCAL.map((x): [string, string] => [x, TEXTO_PESTANA_FISCAL[x]]),
-    ...PESTANAS_TRANSPARENCIA.map((x): [string, string] => [x, TEXTO_PESTANA_TRANSPARENCIA[x]]),
-  ];
-  return (
-    <nav className="cl-pestanas px-g2-pestanas px-g2-pestanas-fiscal" aria-label="Pestañas de fiscalización">
-      {todas.map(([x, texto]) => (
-        <Link key={x} href={`/fiscalizacion/${x}`} aria-current={x === actual ? "page" : undefined}>
-          {texto}
-        </Link>
-      ))}
-    </nav>
-  );
+/** Lo que una vista de TA4 pone en la página: sus pestañas, la cola y el detalle. */
+export interface VistaTransparencia {
+  /** Reemplaza «datos al …» bajo el título. */
+  descripcion?: string;
+  pestanas?: ReactNode;
+  cola: ReactNode;
+  detalle: ReactNode;
 }
 
-/** Banda «Solo lectura» del equipo en TA4 (la autoridad la tiene en el menú). */
-export function BandaSoloLectura({ exporta }: { exporta: boolean }) {
-  return (
-    <p className="cl-solo-lectura px-g2-banda">
-      <Icono nombre="ojo" tam={16} />
-      <span>
-        <b>Solo lectura</b> ·{" "}
-        {exporta
-          ? "Puedes consultar, ver las pruebas y exportar. Nada de lo que hagas aquí cambia datos."
-          : "Puedes consultar y ver las pruebas. Nada de lo que hagas aquí cambia datos. Tus consultas quedan en la bitácora."}
-      </span>
-    </p>
-  );
-}
-
-/**
- * Una pestaña de TA4 completa (cola y detalle). `antes` va arriba de todo (pestañas y banda
- * de solo lectura para el equipo, que no tiene estas pestañas en el menú).
- */
-export async function Transparencia({
+export async function vistaTransparencia({
   pestana,
   p,
   token,
   equipo,
   puedeExportar,
+  ahora,
   hoy,
-  antes,
 }: {
   pestana: PestanaTransparencia;
   p: Parametros;
   token: string;
   equipo: Persona[];
   puedeExportar: boolean;
+  ahora: FechaHora;
+  /** «2026-12-04». */
   hoy: string;
-  antes?: ReactNode;
-}) {
+}): Promise<VistaTransparencia> {
   const repo = obtenerRepositorio();
   const ruta = `/fiscalizacion/${pestana}`;
-  const pagina = Math.max(1, Number(uno(p, "pagina") ?? 1) || 1);
+  const pagina = Math.max(1, Math.floor(Number(uno(p, "pagina") ?? 1)) || 1);
   const busqueda = uno(p, "q");
   const filtro = { pagina, porPagina: POR_PAGINA, ...(busqueda ? { busqueda } : {}) };
+  const base = plano(p, ["accion", "comprobante", "desde_ficha"]);
+  const id = uno(p, "id");
   const exportar = (reporte: string, extra: Record<string, string> = {}) =>
-    `/fiscalizacion/exportar?${new URLSearchParams({ reporte, formato: "pdf", desde: "2026-10-01", hasta: hoy, ...extra }).toString()}`;
-
-  let cola: ReactNode;
-  let detalle: ReactNode;
-  let ancho = 520;
-  let total = 0;
-  let mostrados = 0;
-  let sustantivo = "sorteos";
+    `/fiscalizacion/exportar?${new URLSearchParams({ reporte, formato: "pdf", desde: desdeFiscal(hoy), hasta: hoy, ...extra }).toString()}`;
+  const comunes = { ruta, parametros: base, pagina, porPagina: POR_PAGINA };
+  const porId = (x: string) => urlLista(ruta, base, { id: x });
+  const vacia = (titulo: string, texto: string) => <ColaVacia icono="buscar" titulo={busqueda ? "Nada coincide" : titulo} texto={busqueda ? "Prueba con otro nombre o número." : texto} />;
 
   if (pestana === "sorteos") {
-    const tipo = (["aleatorio", "loteria", "reprogramados"].includes(uno(p, "tipo") ?? "") ? uno(p, "tipo") : "aleatorio") as PestanaSorteosFiscal;
-    const t = exigir(await repo.fiscalSorteos(token, { ...filtro, pestana: tipo }));
-    const id = uno(p, "id");
+    const tipo = leerTipo(p);
+    const t: TablaTransparencia<FilaSorteoFiscal> = exigir(await repo.fiscalSorteos(token, { ...filtro, pestana: tipo }));
     const d = id ? await repo.detalleSorteoFiscal(token, id as `RF-${string}`) : null;
-    total = t.filas.total;
-    mostrados = t.filas.elementos.length;
-    cola = (
-      <>
-        <Cabecera
-          titulo={TEXTO_PESTANA_TRANSPARENCIA.sorteos}
-          sub={`${t.resumen.periodo ?? ""} · ${numero(t.resumen.aleatorio ?? 0)} con número aleatorio · ${numero(t.resumen.loteria ?? 0)} con lotería`}
+    return {
+      pestanas: (
+        <Pestanas
+          etiqueta="Tipo de sorteo"
+          clave="tipo"
+          actual={tipo}
+          ruta={ruta}
+          parametros={base}
+          pestanas={[
+            { codigo: "aleatorio", texto: "Número aleatorio", conteo: t.resumen.aleatorio ?? 0 },
+            { codigo: "loteria", texto: "Lotería", conteo: t.resumen.loteria ?? 0 },
+            { codigo: "reprogramados", texto: "Reprogramados", conteo: t.resumen.reprogramados ?? 0 },
+          ]}
         />
-        <nav className="cl-chips px-g2-chips-ta4" aria-label="Tipo de sorteo">
-          {PESTANAS_SORTEOS.map((x) => (
-            <Link
-              key={x.codigo}
-              className={`cl-chip${x.codigo === tipo ? " is-activo" : ""}`}
-              href={urlLista(ruta, p, { tipo: x.codigo === "aleatorio" ? undefined : x.codigo, id: undefined, pagina: undefined })}
-              aria-current={x.codigo === tipo ? "page" : undefined}
-            >
-              {x.texto}
-            </Link>
-          ))}
-        </nav>
-        <div className="cl-tabla-envoltura">
-          {mostrados ? <TablaSorteos t={t} ruta={ruta} p={p} tipo={tipo} {...(id ? { elegido: id } : {})} /> : <SinElegir titulo="No hay sorteos en esta pestaña." texto="Aparecen aquí cuando se hagan." />}
-        </div>
-      </>
-    );
-    detalle = d ? (
-      d.ok ? <DetalleSorteo d={d.valor} equipo={equipo} puedeExportar={puedeExportar} /> : <ErrorDetalle r={d} />
-    ) : (
-      <SinElegir titulo="Elige un sorteo" texto="Sus pruebas aparecen aquí y se comprueban en el momento contra lo publicado." />
-    );
-  } else if (pestana === "sellos") {
-    sustantivo = "boletos";
-    const t = exigir(await repo.fiscalSellos(token, filtro));
-    const rifa = uno(p, "rifa");
-    const nBoleto = Number(uno(p, "boleto"));
-    const d = rifa && Number.isFinite(nBoleto) && uno(p, "boleto") ? await repo.detalleSelloFiscal(token, rifa as `RF-${string}`, nBoleto) : null;
-    total = t.filas.total;
-    mostrados = t.filas.elementos.length;
-    cola = (
-      <>
-        <Cabecera
-          titulo={TEXTO_PESTANA_TRANSPARENCIA.sellos}
-          sub={`${numero(t.resumen.boletos ?? 0)} boletos · ${numero(t.resumen.sellados ?? 0)} sellados · ${numero(t.resumen.enCamino ?? 0)} en camino`}
-          derecha={puedeExportar ? <BotonDescarga href={exportar("sellos", { formato: "csv" })}>Exportar (§15.2.11)</BotonDescarga> : undefined}
+      ),
+      cola: (
+        <Cola
+          {...comunes}
+          etiqueta="Sorteos"
+          herramientas={<Herramientas ruta={ruta} parametros={base} buscar="Rifa o número" conservar={["tipo"]} />}
+          rotulos={["Rifa", "Sorteo"]}
+          total={t.filas.total}
+          vacia={vacia("No hay sorteos aquí", "Aparecen cuando se hagan.")}
+        >
+          <FilasSorteos filas={t.filas.elementos} tipo={tipo} ahora={ahora} href={porId} {...(id ? { elegido: id } : {})} />
+        </Cola>
+      ),
+      detalle: !d ? (
+        <DetalleVacio titulo="Elige un sorteo" texto="Sus pruebas se comprueban en el momento contra lo publicado." />
+      ) : d.ok ? (
+        <DetalleSorteo
+          d={d.valor}
+          equipo={equipo}
+          puedeExportar={puedeExportar}
+          ahora={ahora}
+          hrefTransmision={`/fiscalizacion/transmisiones?id=${d.valor.rifa.id}`}
+          hrefActa={urlLista(ruta, base, { comprobante: "acta_resultado", desde_ficha: "si" })}
         />
-        <form method="get" action={ruta} role="search" className="cl-panel-herramientas px-g2-buscar-ta4">
-          <label className="cl-campo" style={{ flex: 1 }}>
-            <span className="cl-oculto">Buscar por código, número o huella</span>
-            <span className="cl-entrada cl-entrada--mono">
-              <input name="q" type="search" defaultValue={busqueda ?? ""} placeholder="Buscar por código, número o huella" />
-            </span>
-          </label>
-        </form>
-        <div className="cl-tabla-envoltura">
-          {mostrados ? (
-            <TablaSellos t={t} ruta={ruta} p={p} {...(rifa && uno(p, "boleto") ? { elegido: `${rifa}-${nBoleto}` } : {})} />
-          ) : (
-            <SinElegir titulo="No hay boletos con esta búsqueda." texto="Busca por código, número o huella." />
-          )}
-        </div>
-      </>
-    );
-    detalle = d ? (
-      d.ok ? <DetalleSello d={d.valor} /> : <ErrorDetalle r={d} />
-    ) : (
-      <SinElegir titulo="Elige un boleto" texto="Su registro en la cadena de bloques (§15.2.11) aparece aquí, con la huella comprobada en el momento." />
-    );
-  } else {
-    ancho = 560;
-    sustantivo = "transmisiones";
-    const t = exigir(await repo.fiscalTransmisiones(token, filtro));
-    const id = uno(p, "id");
-    const d = id ? await repo.detalleTransmision(token, id as `RF-${string}`) : null;
-    total = t.filas.total;
-    mostrados = t.filas.elementos.length;
-    cola = (
-      <>
-        <Cabecera titulo={TEXTO_PESTANA_TRANSPARENCIA.transmisiones} sub={`Sorteos con número aleatorio · ${(t.resumen.periodo ?? "").toLowerCase()}`} />
-        <div className="cl-tabla-envoltura">
-          {mostrados ? (
-            <TablaTransmisiones t={t} ruta={ruta} p={p} {...(id ? { elegido: id } : {})} />
-          ) : (
-            <SinElegir titulo="No hay transmisiones." texto="Aparecen aquí después de cada sorteo con número aleatorio." />
-          )}
-        </div>
-      </>
-    );
-    detalle = d ? (
-      d.ok ? (
-        <DetalleTransmisionVista d={d.valor} {...(puedeExportar ? { hrefReporte: exportar("transmisiones", { rifa: d.valor.rifa.id }) } : {})} />
       ) : (
-        <ErrorDetalle r={d} />
-      )
-    ) : (
-      <SinElegir titulo="Elige una transmisión" texto="Su reporte aparece aquí: grabación, destinos, audiencia y fallas." />
-    );
+        <DetalleConError mensaje={d.mensaje} />
+      ),
+    };
   }
 
-  return (
-    <div className="px-g2-pagina">
-      {antes}
-      <div className={`cl-panel-area px-g2-ta4${ancho > 520 ? " px-g2-ta4--ancho" : ""}`}>
-        <section className="cl-panel-cola" aria-label={TEXTO_PESTANA_TRANSPARENCIA[pestana]}>
-          {cola}
-          {total > POR_PAGINA && (
-            <PaginacionG2 mostrados={mostrados} total={total} pagina={pagina} porPagina={POR_PAGINA} sustantivo={sustantivo} ruta={ruta} parametros={p} />
-          )}
-        </section>
-        <aside className="cl-detalle" aria-label="Detalle">
-          {detalle}
-        </aside>
-      </div>
-    </div>
-  );
+  if (pestana === "sellos") {
+    const t = exigir(await repo.fiscalSellos(token, filtro));
+    const rifa = uno(p, "rifa");
+    const n = Number(uno(p, "boleto") ?? Number.NaN);
+    const elegido = rifa && Number.isInteger(n) ? `${rifa}-${n}` : undefined;
+    const d = elegido ? await repo.detalleSelloFiscal(token, rifa as `RF-${string}`, n) : null;
+    const { boletos = 0, sellados = 0, enCamino = 0 } = t.resumen;
+    return {
+      descripcion: `${numero(boletos)} boletos · ${numero(sellados)} sellados y ${numero(enCamino)} en camino`,
+      cola: (
+        <Cola
+          {...comunes}
+          etiqueta="Boletos sellados"
+          herramientas={<Herramientas ruta={ruta} parametros={base} buscar="Rifa, número o huella" conservar={[]} />}
+          rotulos={["Boleto", "Sellado"]}
+          total={t.filas.total}
+          vacia={vacia("No hay boletos sellados", "Aparecen a los minutos de cada compra.")}
+        >
+          <FilasSellos filas={t.filas.elementos} ahora={ahora} href={(r, b) => urlLista(ruta, base, { rifa: r, boleto: b })} {...(elegido ? { elegido } : {})} />
+        </Cola>
+      ),
+      detalle: !d ? (
+        <DetalleVacio titulo="Elige un boleto" texto="Recalculamos su huella y la comparamos con el registro público." />
+      ) : d.ok ? (
+        <DetalleSello d={d.valor} ahora={ahora} {...(puedeExportar ? { hrefTodos: exportar("sellos", { formato: "csv" }) } : {})} />
+      ) : (
+        <DetalleConError mensaje={d.mensaje} />
+      ),
+    };
+  }
+
+  const t = exigir(await repo.fiscalTransmisiones(token, filtro));
+  const d = id ? await repo.detalleTransmision(token, id as `RF-${string}`) : null;
+  return {
+    cola: (
+      <Cola
+        {...comunes}
+        etiqueta="Transmisiones"
+        herramientas={<Herramientas ruta={ruta} parametros={base} buscar="Rifa" conservar={[]} />}
+        rotulos={["Rifa", "Sorteo"]}
+        total={t.filas.total}
+        vacia={vacia("No hay transmisiones", "Aparecen después de cada sorteo con número aleatorio.")}
+      >
+        <FilasTransmisiones filas={t.filas.elementos} ahora={ahora} href={porId} {...(id ? { elegido: id } : {})} />
+      </Cola>
+    ),
+    detalle: !d ? (
+      <DetalleVacio titulo="Elige una transmisión" texto="Verás la grabación, quién la vio y si tuvo fallas." />
+    ) : d.ok ? (
+      <DetalleTransmisionVista d={d.valor} {...(puedeExportar ? { hrefReporte: exportar("transmisiones", { rifa: d.valor.rifa.id }) } : {})} />
+    ) : (
+      <DetalleConError mensaje={d.mensaje} />
+    ),
+  };
 }

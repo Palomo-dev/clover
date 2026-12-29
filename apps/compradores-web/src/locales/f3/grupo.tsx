@@ -1,28 +1,27 @@
 'use client';
 
-/** C26 · Grupo, con miembros y rifas compartidas en el panel. */
+/** C26 · Grupo, con sus miembros y sus rifas compartidas al lado. */
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
-import { fecha, miles, pesos, type Conversacion, type Grupo, type Rifa } from '@clover/datos-compradores';
+import { useState } from 'react';
+import { ErrorDatos, fecha, pesos, type Conversacion, type Grupo, type Rifa } from '@clover/datos-compradores';
+import { Buscador } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
-import { Esqueleto, ErrorCarga, Icono, Responsable } from '@/locales';
-import { avisar, compartir, Confirmar, copiar, Foto, iniciales, MenuMas, Modal, puedeCompartir } from './comunes';
-import { BotonIcono, CabeceraChat, conDias, FranjaSinEscribir, Hilo, PanelContexto, Redactar } from './chat';
-import { useHilo } from './hilo';
+import { Esqueleto, Icono, Responsable } from '@/locales';
+import { Av, avisar, compartir, Confirmar, copiar, FotoMini, MenuMas, miembrosDe, Modal, puedeCompartir } from './comunes';
+import { CabeceraChat, conDias, FranjaSinEscribir, FranjaSinRed, Hilo, PanelContexto, Redactar, useMensajes } from './chat';
+import { useHilo, useSilenciar } from './hilo';
 import { useReportar } from './reportar';
 import { AvatarConversacion } from './bandeja';
-import { EsqueletoHilo, ElegirRifa, MensajeConAviso } from './uno-a-uno';
-import { InvitarSeguidos } from './seguidos';
+import { ElegirRifa, ErrorHilo, EsqueletoHilo, MensajeConAviso } from './uno-a-uno';
+import { InvitarAlGrupo } from './seguidos';
+import { QuierenEntrar } from '../cuenta2026/solicitudes';
 
 interface DatosGrupo {
   grupo: Grupo;
   rifas: Record<string, Rifa>;
 }
-
-/** El enlace del ejemplo usa el dominio marcador de la web (cweb/f3.md, decisión 24). */
-export const enlaceWeb = (enlace: string) => enlace.replace(/^clover\.co\//, 'clover.example/');
 
 export function ChatGrupo({ conv }: { conv: Conversacion }) {
   const router = useRouter();
@@ -30,6 +29,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
   const reportar = useReportar();
   const repo = useRepositorio();
   const { comprador } = useSesion();
+  const { refrescarBandeja } = useMensajes();
   const hilo = useHilo(conv.id);
   const g = useConsulta<DatosGrupo>(
     async (r) => {
@@ -46,111 +46,165 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
   );
 
   const creado = params.get('creado') === '1';
-  const [reglas, setReglas] = useState(true);
-  const [silenciado, setSilenciado] = useState(false);
+  const invitados = Number(params.get('invitados') ?? 0);
+  const [silenciado, alternarSilencio] = useSilenciar(conv);
   const [salir, setSalir] = useState(params.get('dialogo') === 'salir');
   const [fuera, setFuera] = useState(false);
-  const [enlaceAbierto, setEnlaceAbierto] = useState(creado && params.get('enlace') === '1');
-  const [invitarSeguidos, setInvitarSeguidos] = useState(false);
+  const [listo, setListo] = useState(creado);
+  // La marca de «recién creado» sale de la dirección: al recargar no vuelve el aviso.
+  const cerrarListo = () => {
+    setListo(false);
+    router.replace(`/mensajes/${conv.id}`, { scroll: false });
+  };
+  const [invitar, setInvitar] = useState(false);
+  const [verMiembros, setVerMiembros] = useState(false);
   const [compartirRifa, setCompartirRifa] = useState(false);
   const [busca, setBusca] = useState('');
+  const [quitados, setQuitados] = useState<string[]>([]);
 
   const grupo = g.datos?.grupo;
-  const enlace = grupo ? enlaceWeb(grupo.enlaceInvitacion) : '';
-  const miembros = conv.miembros ?? grupo?.miembros.length ?? 0;
+  const enlace = grupo?.enlaceInvitacion ?? '';
+  const conEnlace = params.get('enlace') === '1';
+  const miembros = (conv.miembros ?? grupo?.miembros.length ?? 0) - quitados.length;
   const yo = comprador?.id;
-  const soyAdmin = Boolean(grupo?.miembros.find((m) => m.id === yo)?.admin);
+  const soyAdmin = grupo?.soyAdmin ?? Boolean(grupo?.miembros.find((m) => m.id === yo)?.admin);
+  const pidenEntrar = soyAdmin && (grupo?.solicitudesPendientes ?? 0) > 0 ? <QuierenEntrar grupoId={conv.id} alCambiar={g.recargar} /> : null;
+  const lista = (grupo?.miembros ?? []).filter((m) => !quitados.includes(m.id));
+  const filtrados = lista.filter((m) => m.alias.toLowerCase().includes(busca.trim().toLowerCase()));
 
-  const opcionesInvitar = [
-    { texto: 'Desde a quién sigues', alElegir: () => setInvitarSeguidos(true) },
-    { texto: 'Copiar enlace', alElegir: () => void copiar(enlace) },
-    ...(puedeCompartir() ? [{ texto: 'Compartir enlace', alElegir: () => void compartir(`/g/${enlace.split('/').pop() ?? ''}`, conv.nombre) }] : []),
-  ];
-
-  const silenciar = () => {
-    setSilenciado((s) => !s);
-    if (!silenciado) avisar('Silenciaste el grupo.', 'info');
+  const perfilDe = (alias: string) => `/compradores/${encodeURIComponent(alias)}?desde=mensajes`;
+  const escribirle = async (id: string) => {
+    const todas = await repo.conversaciones().catch(() => []);
+    const c = todas.find((x) => x.tipo === 'comprador' && x.contraparteId === id);
+    router.push(c ? `/mensajes/${c.id}` : `/mensajes/nueva?comprador=${id}`);
+  };
+  const bloquear = async (id: string, alias: string) => {
+    try {
+      await repo.bloquear(id);
+      avisar(`Bloqueaste a ${alias}.`);
+    } catch {
+      avisar('No pudimos bloquear. Intenta de nuevo.', 'error');
+    }
   };
 
-  const filtrados = useMemo(
-    () => (grupo?.miembros ?? []).filter((m) => m.alias.toLowerCase().includes(busca.trim().toLowerCase())),
-    [grupo, busca],
-  );
+  const quitar = async (id: string, alias: string) => {
+    try {
+      await repo.quitarMiembro(conv.id, id);
+      setQuitados((q) => [...q, id]);
+      avisar(`Quitaste a ${alias} del grupo.`);
+    } catch (e) {
+      avisar(e instanceof ErrorDatos && e.message ? e.message : 'No pudimos quitar a esa persona. Intenta de nuevo.', 'error');
+    }
+  };
+  const salirse = async () => {
+    setSalir(false);
+    try {
+      await repo.salirDeGrupo(conv.id);
+      setFuera(true);
+      refrescarBandeja();
+    } catch (e) {
+      avisar(e instanceof ErrorDatos && e.message ? e.message : 'No pudimos sacarte del grupo. Intenta de nuevo.', 'error');
+    }
+  };
 
-  const autor = (alias?: string) =>
-    alias ? (
-      <span className="cw-f3-autor">
-        <span className="cl-avatar cw-f3-avatar-24" aria-hidden="true">
-          {iniciales(alias)}
-        </span>
-        <Link href={`/compradores/${encodeURIComponent(alias)}?desde=mensajes`}>{alias}</Link>
-      </span>
-    ) : undefined;
+  const miembro = (m: Grupo['miembros'][number], conMenu: boolean) => {
+    const esYo = m.id === yo;
+    return (
+      <li key={m.id} className="cw-m-miembro">
+        {esYo ? (
+          <span className="cw-m-miembro__quien">
+            <Av nombre={m.alias} tam={40} />
+            <span className="cw-m-fila__texto">
+              <b>{m.alias} (tú)</b>
+              {m.admin && <small>Administra el grupo</small>}
+            </span>
+          </span>
+        ) : (
+          <Link className="cw-m-miembro__quien" href={perfilDe(m.alias)}>
+            <Av nombre={m.alias} tam={40} />
+            <span className="cw-m-fila__texto">
+              <b>{m.alias}</b>
+              {m.admin && <small>Administra el grupo</small>}
+            </span>
+          </Link>
+        )}
+        {conMenu && !esYo && (
+          <MenuMas
+            etiqueta={`Opciones de ${m.alias}`}
+            ancho={240}
+            opciones={[
+              { texto: 'Ver perfil', icono: 'perfil', alElegir: () => router.push(perfilDe(m.alias)) },
+              { texto: 'Escribirle', icono: 'mensajes', alElegir: () => void escribirle(m.id) },
+              { texto: 'Bloquear', icono: 'bloquear', alElegir: () => void bloquear(m.id, m.alias) },
+              {
+                texto: 'Reportar',
+                icono: 'reportar',
+                alElegir: () => {
+                  setVerMiembros(false);
+                  reportar('perfil', m.id);
+                },
+              },
+              ...(soyAdmin
+                ? [
+                    {
+                      texto: 'Quitar del grupo',
+                      icono: 'salir' as const,
+                      alElegir: () => void quitar(m.id, m.alias),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        )}
+      </li>
+    );
+  };
 
   return (
     <>
-      <section className="cw-conversacion" aria-label="Grupo">
+      <section className="cw-m-chat" aria-label="Grupo">
         <CabeceraChat
-          avatar={<AvatarConversacion c={conv} tam="s" />}
+          avatar={<AvatarConversacion c={grupo?.foto ? { ...conv, foto: grupo.foto } : conv} tam={42} />}
           nombre={conv.nombre}
           silenciado={silenciado}
-          subtitulo={
-            <span className="cl-pie cl-texto-2">
-              <span className="cw-f3-mono">{miles(miembros)}</span> miembros
-            </span>
-          }
-          acciones={
-            <>
-              <BotonIcono icono="reportar" etiqueta="Reportar el grupo" alElegir={() => reportar('grupo', conv.id)} />
-              <MenuMas
-                opciones={[
-                  { texto: 'Invitar', alElegir: () => setInvitarSeguidos(true) },
-                  { texto: 'Silenciar', alElegir: silenciar },
-                  { texto: 'Salir del grupo', alElegir: () => setSalir(true) },
-                ]}
-              />
-            </>
-          }
+          subtitulo={miembrosDe(miembros)}
+          textoPanel="Miembros y rifas"
+          opciones={[
+            { texto: 'Invitar', icono: 'seguir', alElegir: () => setInvitar(true) },
+            { texto: 'Silenciar', icono: 'silencio', activo: silenciado, alElegir: alternarSilencio },
+            { texto: 'Reportar grupo', icono: 'reportar', alElegir: () => reportar('grupo', conv.id) },
+            ...(fuera ? [] : [{ texto: 'Salir del grupo', icono: 'salir' as const, alElegir: () => setSalir(true) }]),
+          ]}
         />
-        <div className={`cw-f3-reglas${reglas ? '' : ' is-plegada'}`} role="note">
+        <FranjaSinRed />
+        <p className="cw-m-reglas" role="note">
           <Icono nombre="info" tam={20} />
-          <span className={reglas ? undefined : 'cl-oculto'}>Reglas del grupo: nada de ventas por fuera de Clover, teléfonos ni enlaces de pago.</span>
-          <button
-            type="button"
-            className="cl-btn-icono"
-            aria-label={reglas ? 'Plegar las reglas' : 'Mostrar las reglas'}
-            aria-expanded={reglas}
-            onClick={() => setReglas((r) => !r)}
-          >
-            <Icono nombre={reglas ? 'arriba' : 'abajo'} tam={20} />
-          </button>
-        </div>
+          Nada de ventas por fuera de Clover, teléfonos ni enlaces de pago.
+        </p>
+        {/* Sin panel al lado, quien administra las ve encima del chat. */}
+        {pidenEntrar && <div className="cw-m-entran26">{pidenEntrar}</div>}
         {hilo.consulta.estado === 'error' ? (
-          <div className="cw-vacio-centro">
-            <ErrorCarga titulo="No pudimos cargar el grupo." alReintentar={hilo.consulta.recargar} />
-          </div>
+          <ErrorHilo titulo="No cargó el grupo" alReintentar={hilo.consulta.recargar} />
         ) : hilo.consulta.estado === 'cargando' ? (
           <EsqueletoHilo />
         ) : (
           <Hilo etiqueta="Mensajes del grupo" cuenta={hilo.todos.length}>
             {conDias(
               hilo.todos,
-              (m) => (
-                <MensajeConAviso
-                  key={m.id}
-                  m={m}
-                  rifas={g.datos?.rifas}
-                  autor={m.autor === 'otro' ? autor(m.nombreAutor) : undefined}
-                  alReportar={() => reportar('mensaje', m.id)}
-                  alReintentar={() => void hilo.enviar(m.original ?? m.texto, m.id)}
-                />
-              ),
+              (m) => {
+                const alias = m.autor === 'otro' ? m.nombreAutor : undefined;
+                return (
+                  <MensajeConAviso
+                    key={m.id}
+                    m={m}
+                    {...(g.datos ? { rifas: g.datos.rifas } : {})}
+                    {...(alias ? { avatar: <Av nombre={alias} tam={32} />, autor: <Link href={perfilDe(alias)}>{alias}</Link> } : {})}
+                    alReportar={() => reportar('mensaje', m.id)}
+                    alReintentar={() => void hilo.enviar(m.original ?? m.texto, m.id)}
+                  />
+                );
+              },
               (m) => m.id,
-            )}
-            {creado && (
-              <button type="button" className="cl-btn cl-btn--secundario cw-f3-centro" onClick={() => setEnlaceAbierto(true)}>
-                Invitar con enlace
-              </button>
             )}
           </Hilo>
         )}
@@ -158,163 +212,129 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
           <FranjaSinEscribir texto="Ya no eres parte de este grupo." />
         ) : (
           <Redactar
-            marcador="Escribe al grupo"
+            marcador="Escribe un mensaje"
             alEnviar={(t) => void hilo.enviar(t)}
             adjuntar={{
-              alElegirFoto: (f) => hilo.agregar({ autor: 'yo', tipo: 'texto', texto: f.name, imagen: URL.createObjectURL(f), estado: 'enviado' }),
+              alElegirFoto: (f) => void hilo.adjuntar({ tipo: 'texto', texto: f.name, imagen: URL.createObjectURL(f) }, () => repo.enviarMensaje(conv.id, '', { fotos: [f] })),
               alCompartirRifa: () => setCompartirRifa(true),
             }}
           />
         )}
       </section>
 
-      <PanelContexto titulo={conv.nombre} className="cw-f3-panel-grupo">
-        <div className="cw-f3-fila" style={{ alignItems: 'baseline', gap: 8 }}>
-          <h3 className="cl-h3">Miembros</h3>
-          <span className="cl-dato cl-texto-2">{miles(miembros)}</span>
+      <PanelContexto titulo={conv.nombre}>
+        {pidenEntrar}
+        <div className="cw-m-tarjeta">
+          <div className="cw-m-tarjeta__cabeza">
+            <h2>{miembrosDe(miembros)}</h2>
+            <button type="button" className="cl-enlace" onClick={() => setInvitar(true)}>
+              Invitar
+            </button>
+          </div>
+          {g.estado === 'cargando' && <Esqueleto alto={200} />}
+          <ul className="cw-m-miembros">{lista.slice(0, 4).map((m) => miembro(m, false))}</ul>
+          {lista.length > 0 && (
+            <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto cl-btn--bloque" onClick={() => setVerMiembros(true)}>
+              Ver todos
+            </button>
+          )}
         </div>
-        <MenuMas
-          etiqueta="Invitar"
-          className="cw-f3-menu-bloque"
-          boton={{ contenido: 'Invitar', clase: 'cl-btn cl-btn--secundario cl-btn--bloque' }}
-          opciones={opcionesInvitar}
-        />
-        <label className="cl-entrada">
-          <Icono nombre="buscar" tam={20} />
-          <input type="search" placeholder="Busca un miembro" aria-label="Busca un miembro" value={busca} onChange={(e) => setBusca(e.target.value)} />
-        </label>
-        {g.estado === 'cargando' && <Esqueleto alto={200} />}
-        <div>
-          {filtrados.slice(0, 5).map((m) => {
-            const esYo = m.id === yo;
-            const fila = (
-              <>
-                <span className="cl-avatar cl-avatar--s" aria-hidden="true">
-                  {iniciales(m.alias)}
+        <div className="cw-m-tarjeta">
+          <h2>Rifas compartidas</h2>
+          {grupo && grupo.rifas.length === 0 && <small>Todavía nadie ha compartido una rifa.</small>}
+          {grupo?.rifas.map((id) => {
+            const r = g.datos?.rifas[id];
+            if (!r) return null;
+            return (
+              <Link key={id} className="cw-m-compartida" href={`/rifas/${id}`}>
+                <FotoMini rifa={r} />
+                <span className="cw-m-fila__texto">
+                  <b>{r.nombre}</b>
+                  <small>{r.estado === 'en_venta' ? `${pesos(r.precioBoleto, r.moneda)} · Sortea ${fecha(r.fechaSorteo)}` : `Ventas cerradas · ${fecha(r.fechaSorteo)}`}</small>
+                  {grupo.compartidasPor?.[id] && <small>La compartió {grupo.compartidasPor[id]}</small>}
                 </span>
-                <span className="cl-cuerpo">{esYo ? `${m.alias} (tú)` : m.alias}</span>
-                {m.admin && <span className="cl-etiqueta">Administrador</span>}
-              </>
-            );
-            return esYo ? (
-              <div key={m.id} className="cw-f3-miembro">
-                {fila}
-              </div>
-            ) : (
-              <MenuMas
-                key={m.id}
-                etiqueta={`Opciones de ${m.alias}`}
-                className="cw-f3-menu-bloque"
-                boton={{ contenido: fila, clase: 'cw-f3-miembro cw-f3-miembro--boton' }}
-                opciones={[
-                  { texto: 'Ver perfil', alElegir: () => router.push(`/compradores/${encodeURIComponent(m.alias)}?desde=mensajes`) },
-                  {
-                    texto: 'Escribirle',
-                    alElegir: async () => {
-                      const lista = await repo.conversaciones().catch(() => []);
-                      const c = lista.find((x) => x.tipo === 'comprador' && x.contraparteId === m.id);
-                      router.push(c ? `/mensajes/${c.id}` : `/mensajes/nueva?comprador=${m.id}`);
-                    },
-                  },
-                  {
-                    texto: 'Bloquear',
-                    alElegir: async () => {
-                      await repo.bloquear(m.id).catch(() => undefined);
-                      avisar(`Bloqueaste a ${m.alias}.`);
-                    },
-                  },
-                  { texto: 'Reportar', alElegir: () => reportar('perfil', m.id) },
-                  ...(soyAdmin ? [{ texto: 'Quitar del grupo', alElegir: () => avisar(`Quitaste a ${m.alias} del grupo.`) }] : []),
-                ]}
-              />
+              </Link>
             );
           })}
+          {grupo && grupo.rifas.length > 0 && <Responsable />}
         </div>
-        {miembros > 5 && (
-          <button type="button" className="cl-btn cl-btn--texto cw-f3-plano" style={{ alignSelf: 'flex-start' }}>
-            Ver los {miembros} miembros
-          </button>
-        )}
-        <h3 className="cl-h3" style={{ marginTop: 8 }}>
-          Rifas compartidas en el grupo
-        </h3>
-        {grupo && grupo.rifas.length === 0 && <p className="cl-cuerpo cl-texto-2">Todavía nadie ha compartido una rifa.</p>}
-        {grupo?.rifas.map((id) => {
-          const r = g.datos?.rifas[id];
-          if (!r) return null;
-          const venta = r.estado === 'en_venta';
-          return (
-            <Link key={id} className="cw-f3-compacta" href={`/rifas/${id}`}>
-              <Foto />
-              <div className="cw-f3-pila" style={{ gap: 0 }}>
-                <p className="cl-cuerpo-fuerte cw-f3-corta">{r.nombre}</p>
-                <p className="cl-pie cl-mono">
-                  {venta
-                    ? `${pesos(r.precioBoleto)} · Sorteo ${fecha(r.fechaSorteo)} · ${miles(r.vendidos)} de ${miles(r.cantidadBoletos)} vendidos`
-                    : `Ventas cerradas · Sorteo ${fecha(r.fechaSorteo)}`}
-                </p>
-                {grupo.compartidasPor?.[id] && <p className="cl-pie cl-texto-2">Compartida por {grupo.compartidasPor[id]}</p>}
-              </div>
-              <span />
-            </Link>
-          );
-        })}
-        {grupo && grupo.rifas.length > 0 && <Responsable />}
       </PanelContexto>
+
+      <Modal
+        abierto={verMiembros}
+        alCerrar={() => setVerMiembros(false)}
+        titulo={conv.nombre}
+        pie={
+          <button type="button" className="cl-btn" onClick={() => setVerMiembros(false)}>
+            Listo
+          </button>
+        }
+      >
+        <div className="cw-m-buscar-miembro">
+          <Buscador valor={busca} alCambiar={setBusca} etiqueta={`Buscar entre ${miembrosDe(miembros)}`} />
+          <button
+            type="button"
+            className="cl-btn"
+            onClick={() => {
+              setVerMiembros(false);
+              setInvitar(true);
+            }}
+          >
+            <Icono nombre="seguir" tam={20} />
+            Invitar
+          </button>
+        </div>
+        <ul className="cw-m-miembros cw-m-miembros--dialogo">{filtrados.map((m) => miembro(m, true))}</ul>
+        {filtrados.length === 0 && <p>No encontramos a «{busca.trim()}» en el grupo.</p>}
+        {lista.length < miembros && !busca && <p className="cw-m-letra">Se muestran {lista.length} de {miembrosDe(miembros)}.</p>}
+      </Modal>
 
       <Confirmar
         abierto={salir}
         alCerrar={() => setSalir(false)}
         titulo={`¿Salir de ${conv.nombre}?`}
-        texto="Dejarás de ver sus mensajes. Puedes volver si alguien te invita."
+        texto="Dejas de ver los mensajes. Para volver, alguien tiene que invitarte."
+        peligro
         confirmar={{
-          texto: 'Salir',
-          alElegir: () => {
-            setSalir(false);
-            setFuera(true);
-          },
+          texto: 'Salir del grupo',
+          alElegir: () => void salirse(),
         }}
       />
-      <Modal
-        abierto={enlaceAbierto}
-        alCerrar={() => setEnlaceAbierto(false)}
-        titulo="Comparte el enlace del grupo"
-        pie={
-          <>
-            <button type="button" className="cl-btn" onClick={() => void copiar(enlace)}>
-              Copiar enlace
+      <Modal abierto={listo} alCerrar={cerrarListo} titulo="Tu grupo está listo" ancho={480}>
+        <p>
+          {invitados > 0 && `Invitamos a ${invitados} ${invitados === 1 ? 'persona' : 'personas'}. `}
+          {conEnlace
+            ? `${invitados > 0 ? 'También puedes compartir' : 'Comparte'} el enlace: quien lo tenga puede pedir entrar.`
+            : invitados > 0
+              ? 'Entran al grupo solo si aceptan.'
+              : 'Invita a quien quieras desde «Miembros».'}
+        </p>
+        {conEnlace && <output className="cw-m-enlace-grande">{enlace}</output>}
+        <div className="cw-m-pila-botones">
+          {conEnlace && (
+            <button
+              type="button"
+              className="cl-btn cl-btn--bloque"
+              onClick={() => void (puedeCompartir() ? compartir(`/g/${enlace.split('/').pop() ?? ''}`, conv.nombre) : copiar(enlace))}
+            >
+              <Icono nombre={puedeCompartir() ? 'compartir' : 'copiar'} tam={20} />
+              {puedeCompartir() ? 'Compartir enlace' : 'Copiar enlace'}
             </button>
-            {puedeCompartir() && (
-              <button type="button" className="cl-btn cl-btn--secundario" onClick={() => void compartir(`/g/${enlace.split('/').pop() ?? ''}`, conv.nombre)}>
-                Compartir
-              </button>
-            )}
-            <button type="button" className="cl-btn cl-btn--texto" onClick={() => setEnlaceAbierto(false)}>
-              Ahora no
-            </button>
-          </>
-        }
-      >
-        <p className="cl-cuerpo cl-texto-2">Quien tenga el enlace puede pedir entrar al grupo.</p>
-        <div className="cl-campo">
-          <label className="cl-campo__etiqueta" htmlFor="f3-enlace-grupo">
-            Enlace del grupo
-          </label>
-          <div className="cl-entrada cl-entrada--mono">
-            <input id="f3-enlace-grupo" type="text" value={enlace} readOnly onFocus={(e) => e.target.select()} />
-          </div>
+          )}
+          <button type="button" className={`cl-btn cl-btn--bloque${conEnlace ? ' cl-btn--secundario' : ''}`} onClick={cerrarListo}>
+            Ir al grupo
+          </button>
         </div>
       </Modal>
-      <InvitarSeguidos abierto={invitarSeguidos} alCerrar={() => setInvitarSeguidos(false)} />
+      <InvitarAlGrupo abierto={invitar} alCerrar={() => setInvitar(false)} enlace={enlace} grupo={conv.nombre} grupoId={conv.id} />
       <ElegirRifa
         abierto={compartirRifa}
         alCerrar={() => setCompartirRifa(false)}
         alElegir={(r) => {
           setCompartirRifa(false);
-          hilo.agregar({ autor: 'yo', tipo: 'rifa', texto: r.nombre, rifaId: r.id, estado: 'enviado' });
+          void hilo.adjuntar({ tipo: 'rifa', texto: r.nombre, rifaId: r.id }, () => repo.compartirRifaEnGrupo(conv.id, r.id).then(() => undefined)).then(() => g.recargar());
         }}
       />
     </>
   );
 }
-

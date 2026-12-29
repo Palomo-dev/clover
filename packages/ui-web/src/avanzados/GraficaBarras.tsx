@@ -18,7 +18,7 @@ export interface GraficaBarrasProps {
   datos: DatoBarra[];
   /** Cómo escribir un valor: por defecto «12.400»; para dinero, `formatoPesos`. */
   formato?: (valor: number) => string;
-  /** Índice de la barra resaltada (en Verde Trébol con borde de tinta y su valor encima). */
+  /** Índice de la barra resaltada (en Verde Trébol, con su valor encima). */
   resaltada?: number;
   /** Encabezado de la columna de etiquetas en la tabla. Por defecto «Periodo». */
   nombreEje?: string;
@@ -37,7 +37,7 @@ const DERECHA = 8;
 
 /** Barra con la esquina ganadora: arriba a la izquierda redondeada, arriba a la derecha recta. */
 const barra = (x: number, y: number, w: number, h: number) => {
-  const r = Math.max(0, Math.min(4, w / 2, h));
+  const r = Math.max(0, Math.min(10, w / 3, h));
   return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w}V${y + h}Z`;
 };
 

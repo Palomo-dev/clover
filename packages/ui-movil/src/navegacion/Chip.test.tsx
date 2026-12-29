@@ -18,14 +18,14 @@ describe("Chip", () => {
     expect(estilo(screen.getByTestId("c")).backgroundColor).toBe(temas.claro.accion);
   });
 
-  it("40 a la vista y 48 de área táctil; la cuenta va en mono", async () => {
+  it("40 a la vista y 48 de área táctil; la cuenta va como cifra", async () => {
     await render(
       <Chip cuenta={12} testID="c">
         Motos
       </Chip>,
     );
     const c = screen.getByTestId("c");
-    const alto = estilo(c).height as number;
+    const alto = estilo(c).minHeight as number;
     const slop = c.props.hitSlop as { top: number; bottom: number };
     expect(alto + slop.top + slop.bottom).toBeGreaterThanOrEqual(medida.areaTactil);
     expect(esMono(screen.getByText("12"))).toBe(true);

@@ -299,7 +299,11 @@ export function crearAutorizaciones(ctx: Contexto, est: EstadoOperacion): Metodo
         pendientes: cuenta("pendientes"), por_registrar: cuenta("por_registrar"), por_radicar: cuenta("por_radicar"),
         esperando: cuenta("esperando"), autorizadas: cuenta("autorizadas"), negadas: cuenta("negadas"),
       };
-      const resumen = { pendientes: pestanas.pendientes, porRegistrar: pestanas.por_registrar, porRadicar: pestanas.por_radicar, esperando: pestanas.esperando };
+      const hoy = fechaDe(ctx.ahora());
+      const resumen = {
+        pendientes: pestanas.pendientes, porRegistrar: pestanas.por_registrar, porRadicar: pestanas.por_radicar, esperando: pestanas.esperando,
+        vencenHoy: todas.filter((x) => PENDIENTES.includes(x.t.paso) && fechaDe(x.fila.vence) === hoy).length,
+      };
       const s = ctx.exigir(token, "autorizaciones.ver", false);
       if (!s.ok) {
         const cero = { pendientes: 0, por_registrar: 0, por_radicar: 0, esperando: 0, autorizadas: 0, negadas: 0 };
@@ -419,10 +423,15 @@ export function crearAutorizaciones(ctx: Contexto, est: EstadoOperacion): Metodo
       }
       const quien = s.sesion.persona.clave;
       const cuando = ctx.ahora();
+      /** Llegó por ventanilla o correo: el sistema no la tenía. */
+      const anotar = () => {
+        if (!t.respuesta && t.radicado) t.respuesta = { tipo: respuesta.tipo, cuando, diasHabiles: diasHabilesEntre(fechaDe(t.radicado.fecha), fechaDe(cuando)), simulada: t.radicado.simulado };
+      };
       if (respuesta.tipo === "autorizada") {
         if (!respuesta.numero.trim() || !respuesta.fechaResolucion || !respuesta.vigenteHasta) {
           return falla("dato_invalido", "Escribe el número de autorización, la fecha de la resolución y hasta cuándo está vigente.");
         }
+        anotar();
         t.paso = "autorizada";
         rifa.estado = "autorizada";
         rifa.autorizacion = respuesta.numero.trim();
@@ -442,6 +451,7 @@ export function crearAutorizaciones(ctx: Contexto, est: EstadoOperacion): Metodo
         const e = revisarMotivo(respuesta.motivo, MOTIVOS_OBSERVACIONES);
         if (e) return e;
         if (respuesta.observacion.trim().length < 10) return falla("motivo_requerido", "Copia la observación del operador tal como llegó.");
+        anotar();
         t.paso = "devuelta";
         rifa.estado = "devuelta";
         t.registro = { quien, cuando, respuesta };
@@ -453,6 +463,7 @@ export function crearAutorizaciones(ctx: Contexto, est: EstadoOperacion): Metodo
       }
       const e = revisarMotivo(respuesta.motivo, MOTIVOS_NEGACION);
       if (e) return e;
+      anotar();
       t.paso = "negada";
       rifa.estado = "rechazada";
       t.registro = { quien, cuando, respuesta };

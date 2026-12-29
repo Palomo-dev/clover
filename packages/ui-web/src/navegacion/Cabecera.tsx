@@ -8,14 +8,14 @@ import { InsigniaVerificado } from "../base/InsigniaVerificado";
 export type VarianteCabecera = "logo" | "titulo" | "grande";
 
 export interface CabeceraProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
-  /** «logo» firma de Clover; «titulo» volver + título; «grande» barra arriba y título de 28 debajo. */
+  /** «logo» firma de Clover; «titulo» volver + título; «grande» barra arriba y título en H1 debajo. */
   variante?: VarianteCabecera;
   titulo?: string;
-  /** Segunda línea del título en mono (variante «titulo»): «Moto Yamaha MT-03 2027». */
+  /** Segunda línea del título (variante «titulo»): «Moto Yamaha MT-03 2027». */
   subtitulo?: string;
   /** Insignia de rifador verificado junto al título (cabecera del chat con un rifador). */
   verificado?: boolean;
-  /** Rótulo en mono sobre el título grande: «Boletos». */
+  /** Rótulo sobre el título grande: «Boletos». */
   rotulo?: string;
   /** Muestra el botón de volver. */
   alVolver?: () => void;
@@ -29,8 +29,13 @@ export interface CabeceraProps extends Omit<HTMLAttributes<HTMLElement>, "title"
   acciones?: ReactNode;
   /** Línea inferior (cl-cabecera--linea). */
   linea?: boolean;
-  /** Fondo transparente (sobre video o foto). */
+  /** Sin fondo, sobre video o foto. Es el reposo de toda cabecera; se conserva por compatibilidad. */
   transparente?: boolean;
+  /**
+   * Con esta prop la cabecera se queda pegada arriba: false, transparente sobre el lienzo;
+   * true, en vidrio claro. Pásala en true cuando ya haya contenido debajo (la página se desplazó).
+   */
+  vidrio?: boolean;
   /** Logo de la variante «logo». En negativo usa «horizontal_negativo_sinfondo». */
   logo?: NombreLogo;
 }
@@ -49,6 +54,7 @@ export function Cabecera({
   acciones,
   linea,
   transparente,
+  vidrio,
   logo = "horizontal_positivo_sinfondo",
   className,
   ...resto
@@ -57,7 +63,9 @@ export function Cabecera({
     "cl-cabecera",
     variante === "logo" && "cl-cabecera--marca",
     linea && "cl-cabecera--linea",
-    transparente && "cl-cabecera--transparente",
+    transparente && !vidrio && "cl-cabecera--transparente",
+    vidrio !== undefined && "cl-cabecera--fija",
+    vidrio && "cl-vidrio cl-vidrio--claro cl-vidrio--barra",
     className,
   );
   const volver = alVolver && (
@@ -87,7 +95,7 @@ export function Cabecera({
         </header>
         <div className="cl-cabecera-grande">
           {rotulo && <span className="cl-rotulo">{rotulo}</span>}
-          <h1 className="cl-h2">{titulo}</h1>
+          <h1 className="cl-h1">{titulo}</h1>
         </div>
       </>
     );

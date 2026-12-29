@@ -7,34 +7,21 @@ import {
   aplicarPorcentaje,
   diaSemana,
   type BorradorRifa,
-  type CategoriaPremio,
   type FechaISO,
   type IdLoteria,
   type ReglasRifa,
 } from "@clover/datos-rifadores";
 
-/** Categorías del diseño (hoja «Categoría del premio») y su equivalente en el tipo del paquete. */
-export const CATEGORIAS: readonly { texto: string; valor: CategoriaPremio }[] = [
-  { texto: "Motos", valor: "Motos" },
-  { texto: "Carros", valor: "Carros" },
-  { texto: "Celulares", valor: "Celulares" },
-  { texto: "Computadores y tecnología", valor: "Tecnología" },
-  { texto: "Electrodomésticos", valor: "Electrodomésticos" },
-  { texto: "Hogar y muebles", valor: "Hogar" },
-  { texto: "Bicicletas y deporte", valor: "Otros" },
-  { texto: "Instrumentos musicales", valor: "Otros" },
-];
-
 export const NO_SE_PUEDE_RIFAR = [
-  "Dinero en efectivo, bonos, tarjetas de regalo ni criptomonedas",
-  "Bienes usados, reacondicionados o de exhibición",
-  "Armas, municiones y explosivos",
-  "Bebidas alcohólicas",
-  "Tabaco, vapeadores y sus accesorios",
-  "Medicamentos",
+  "Dinero, bonos o criptomonedas",
+  "Bienes usados o remanufacturados",
+  "Armas y municiones",
+  "Alcohol, tabaco y vapeadores",
+  "Medicamentos y sustancias",
   "Animales",
-  "Inmuebles",
-  "Boletos de otras rifas o loterías",
+  "Réplicas o marcas falsas",
+  "Bienes con deuda o embargo",
+  "Inmuebles sin póliza de una aseguradora",
 ] as const;
 
 export type MedioPago = "PSE" | "Tarjeta débito o crédito" | "Nequi" | "Daviplata";
@@ -85,7 +72,7 @@ export function sumarMeses(fecha: FechaISO, meses: number): FechaISO {
 
 /** `1,2 MB` o `860 KB`. */
 export function formatearTamano(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(Math.round((bytes / (1024 * 1024)) * 10) / 10).toFixed(1).replace(".", ",")} MB`;
 }
 
@@ -151,7 +138,11 @@ export const LECTURA_FACTURA = {
   motor: "0000000000",
 } as const;
 
-/** Comprobante de derechos y póliza (marcadores de COMUN.md). */
+/** Comprobante de los derechos (marcador de COMUN.md). */
 export const COMPROBANTE = "Comprobante N.º 000000";
-export const POLIZA_NUMERO = "Póliza N.º 000000";
-export const RESOLUCION = "Res. 0000 de 2026";
+
+/** «N.º 000000» sin repetir la palabra que ya dice la etiqueta («Comprobante», «Póliza»). */
+export function soloNumero(texto: string): string {
+  const n = texto.replace(/^(Comprobante|Póliza)\s+/i, "");
+  return n.startsWith("N.º") ? n : `N.º ${n}`;
+}

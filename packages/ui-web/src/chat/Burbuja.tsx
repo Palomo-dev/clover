@@ -6,11 +6,11 @@ export type TipoBurbuja = "propia" | "ajena" | "asistente" | "automatica";
 
 export interface BurbujaProps extends HTMLAttributes<HTMLDivElement> {
   /**
-   * «propia» negra (esquina superior derecha recta); «ajena» gris; «asistente» con borde y la marca IA;
-   * «automatica» con borde discontinuo y «Respuesta automática».
+   * «propia» negra (esquina superior derecha recta); «ajena» gris hundida; «asistente» con cabecera Menta y la
+   * marca IA; «automatica» en Menta y «Respuesta automática».
    */
   tipo: TipoBurbuja;
-  /** Hora en mono: «10:41». */
+  /** Hora: «10:41». */
   hora?: string;
   /** Autor de asistente o automática. Por defecto «Asistente de Clover» y «Respuesta automática». */
   autor?: string;

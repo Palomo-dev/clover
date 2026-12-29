@@ -88,9 +88,9 @@ describe("C17 · reproductor en pantalla", () => {
     await esperarMs(OCULTAR_INFO_MS + 800);
     expect(infoOculta()).toBe(true);
     expect(screen.getAllByTestId("c17-franja-legal").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Res. 0000 de 2026 · +18 · Juega con responsabilidad").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Verificada por Clover · +18 · Juega con responsabilidad").length).toBeGreaterThan(0);
     expect(screen.getAllByTestId("c17-avance", { includeHiddenElements: true }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: "Elegir números" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /^Elegir números/ }).length).toBeGreaterThan(0);
   });
 
   it("un toque oculta la información y otro la vuelve a mostrar", async () => {
@@ -133,7 +133,8 @@ describe("C17 · reproductor en pantalla", () => {
 
   it("en pausa no oculta la información", async () => {
     await pintarConAlto();
-    await fireEvent.press(screen.getByTestId("c17-pausa"));
+    await fireEvent.press(screen.getByRole("button", { name: "Más" }));
+    await fireEvent.press(await screen.findByText("Pausar"));
     await esperarMs(OCULTAR_INFO_MS + 800);
     expect(infoOculta()).toBe(false);
     expect(screen.getByTestId("c17-indicador-pausa")).toBeTruthy();
@@ -145,6 +146,7 @@ describe("C17 · reproductor en pantalla", () => {
     await esperarMs(OCULTAR_INFO_MS + 800);
     expect(infoOculta()).toBe(false);
     expect(screen.getByRole("button", { name: "Pausar el video" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Velocidad normal. Reproducir a 2×" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Más" }));
+    expect(await screen.findByRole("button", { name: "Velocidad normal. Reproducir a 2×" })).toBeTruthy();
   });
 });

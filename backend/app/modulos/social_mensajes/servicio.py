@@ -17,11 +17,13 @@ confirmación, así el cursor de reconexión (`despues`) nunca se salta un mensa
 """
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select, text, update
+from sqlalchemy import String, and_, cast, func, or_, select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import eventos, proveedores, reloj
@@ -29,12 +31,14 @@ from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
-from app.modulos.social_mensajes import filtro, personas, reglas, sanciones, tarjetas, timbre
+from app.modulos.social_mensajes import filtro, fotos, personas, reglas, sanciones, solicitudes, tarjetas, timbre
 from app.modulos.social_mensajes.modelos import (
     Conversacion,
+    EntradaGrupo,
     EstadoConversacion,
     EstadoMensaje,
     EstadoParticipante,
+    EstadoSolicitud,
     Mensaje,
     Participante,
     RolParticipante,
@@ -51,6 +55,22 @@ _NO_ENCONTRADA = "No encontramos esa conversación."
 
 def relaciones() -> Any:
     return proveedores.obtener("relaciones")
+
+
+def crear_o_leer[T](db: Session, fila: T, leer: Callable[[], T | None]) -> tuple[T, bool]:
+    """Inserta `fila`; si otra petición la creó al mismo tiempo, devuelve la de esa petición. No hace commit.
+
+    La unicidad la decide la base. El SAVEPOINT deja la transacción sana cuando el índice único rechaza la fila."""
+    try:
+        with db.begin_nested():
+            db.add(fila)
+            db.flush()
+        return fila, True
+    except IntegrityError:
+        otra = leer()
+        if otra is None:
+            raise
+        return otra, False
 
 
 def clave_par(a: uuid.UUID, b: uuid.UUID) -> str:
@@ -123,6 +143,18 @@ def _otro(db: Session, conv: Conversacion, usuario_id: uuid.UUID) -> Participant
     )
 
 
+def contraparte(db: Session, conv: Conversacion, usuario_id: uuid.UUID) -> uuid.UUID | None:
+    """La otra persona de un uno a uno."""
+    otro = _otro(db, conv, usuario_id)
+    return otro.usuario_id if otro else None
+
+
+def _mensajes_de(db: Session, conv: Conversacion, usuario_id: uuid.UUID) -> int:
+    return (
+        db.scalar(select(func.count()).where(Mensaje.conversacion_id == conv.id, Mensaje.autor_id == usuario_id)) or 0
+    )
+
+
 def razon_no_escribir(db: Session, conv: Conversacion, usuario: Usuario, acc: Acceso) -> str | None:
     """Por qué no puede escribir (C25 «Bloqueado», «No puedes enviar…»; C26 «En revisión»…), o None."""
     if conv.tipo == TipoConversacion.CANAL:
@@ -140,6 +172,11 @@ def razon_no_escribir(db: Session, conv: Conversacion, usuario: Usuario, acc: Ac
     ef = sanciones.efecto(db, usuario.id)
     if ef is not None and ef.impide_escribir:
         return "expulsado" if ef.expulsado else "suspendido"
+    # Antes que el bloqueo: quien mandó la solicitud no se entera de si la rechazaron o lo bloquearon.
+    if solicitudes.sin_aceptar(conv, usuario.id) and _mensajes_de(db, conv, usuario.id) >= int(
+        reglas.parametro(db, "solicitud_mensajes_maximo")
+    ):
+        return "solicitud_pendiente"
     if conv.tipo in (TipoConversacion.DIRECTA, TipoConversacion.RIFADOR):
         otro = _otro(db, conv, usuario.id)
         if otro is None or relaciones().esta_bloqueado(db, usuario.id, otro.usuario_id):
@@ -173,6 +210,13 @@ def exigir_escribir(db: Session, conv: Conversacion, usuario: Usuario, acc: Acce
         db.rollback()
         sanciones.registrar_intento(db, usuario.id, "bloqueado_por_relacion", conv.id)
         db.commit()
+    if razon == "solicitud_pendiente":
+        raise ErrorClover(
+            "SOLICITUD_PENDIENTE",
+            "Le llegó como solicitud. Podrás seguir escribiendo cuando la acepte.",
+            409,
+            detalles={"razon": razon},
+        )
     codigo, mensaje, estado = _ERRORES_RAZON[razon]
     raise ErrorClover(codigo, mensaje, estado, detalles={"razon": razon})
 
@@ -229,7 +273,8 @@ def abrir(
             "MAYOR_DE_EDAD_REQUERIDO", "Para escribir en Clover confirma primero que eres mayor de edad.", 403
         )
     rel = relaciones()
-    if rel.esta_bloqueado(db, usuario.id, otro.id) or not rel.puede_escribir(db, usuario.id, otro.id):
+    como = "no" if rel.esta_bloqueado(db, usuario.id, otro.id) else rel.como_escribir(db, usuario.id, otro.id)
+    if como == "no":
         raise ErrorClover("NO_PUEDES_ESCRIBIR", "No puedes escribirle a esta persona.", 403)
     if sanciones.expulsados(db, {otro.id}):
         raise NoEncontrado("No encontramos a esa persona.", "USUARIO_NO_ENCONTRADO")
@@ -254,6 +299,8 @@ def abrir(
             .order_by(Rifa.publicada_en.desc().nulls_last())
             .limit(1)
         )
+    if como == "solicitud":
+        solicitudes.exigir_cupo(db, usuario)
     ahora = reloj.ahora()
     conv = Conversacion(
         tipo=tipo,
@@ -261,9 +308,14 @@ def abrir(
         rifa_id=rifa.id if rifa else None,
         creado_por=usuario.id,
         estado=EstadoConversacion.ACTIVA,
+        solicitud=EstadoSolicitud.PENDIENTE if como == "solicitud" else None,
+        solicitud_de=usuario.id if como == "solicitud" else None,
+        creada_en=ahora,
     )
-    db.add(conv)
-    db.flush()
+    conv, nueva = crear_o_leer(db, conv, lambda: db.scalar(select(Conversacion).where(Conversacion.clave_par == clave)))
+    if not nueva:  # los dos tocaron «Escribir» a la vez: es el mismo chat
+        db.commit()
+        return conv, False
     for uid, es_rifador in ((usuario.id, yo_rifador), (otro.id, otro_rifador)):
         db.add(
             Participante(
@@ -475,7 +527,10 @@ def enviar(
         from app.modulos.social_mensajes import canal
 
         rifa = db.get(Rifa, conv.rifa_id)
-        return canal.publicar_novedad(db, usuario, rifa.codigo, texto_crudo, None, None, id_cliente), True
+        if len(adjuntos or []) > 1:
+            raise ErrorClover("DEMASIADOS_ADJUNTOS", "Una novedad lleva una foto.", 422, detalles={"maximo": 1})
+        foto = adjuntos[0] if adjuntos else None
+        return canal.publicar_novedad(db, usuario, rifa.codigo, texto_crudo, None, foto, id_cliente), True
     id_cliente = (id_cliente or "").strip()[:64] or None
     if id_cliente:
         ya = db.scalar(select(Mensaje).where(Mensaje.autor_id == usuario.id, Mensaje.id_cliente == id_cliente))
@@ -484,6 +539,14 @@ def enviar(
                 raise Conflicto("ID_CLIENTE_REPETIDO", "Ese identificador ya se usó en otra conversación.")
             return ya, False
     exigir_escribir(db, conv, usuario, acc)
+    if solicitudes.sin_aceptar(conv, usuario.id) and not _mensajes_de(db, conv, usuario.id):
+        # El chat se abrió antes: vale lo que la otra persona tenga elegido ahora, al mandar el primer mensaje.
+        solicitudes.al_primer_mensaje(db, conv, relaciones().como_escribir(db, usuario.id, solicitudes.otra(db, conv)))
+    es_solicitud = solicitudes.sin_aceptar(conv, usuario.id)
+    if es_solicitud and adjuntos:
+        raise ErrorClover(
+            "SOLICITUD_SIN_FOTOS", "Podrás enviar fotos cuando acepte tu solicitud. Por ahora, escríbele.", 422
+        )
     texto_crudo = (texto_crudo or "").strip()
     adjuntos = adjuntos or []
     rifa = None
@@ -495,6 +558,12 @@ def enviar(
         raise ErrorClover("MENSAJE_VACIO", "Escribe un mensaje antes de enviarlo.", 422)
     # El candado de inserción se toma ANTES de contar: envíos simultáneos de la misma persona no se saltan el límite.
     db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": CANDADO_MENSAJES})
+    if id_cliente:  # el mismo envío pudo entrar mientras se esperaba el candado
+        ya = db.scalar(select(Mensaje).where(Mensaje.autor_id == usuario.id, Mensaje.id_cliente == id_cliente))
+        if ya is not None and ya.conversacion_id == conv.id:
+            return ya, False
+    if es_solicitud:
+        exigir_escribir(db, conv, usuario, acc)  # otra vez con el candado: dos envíos a la vez no pasan los dos
     _exigir_limites(db, usuario, len(texto_crudo), adjuntos)
     adjuntos = _validar_adjuntos(db, usuario, adjuntos)
     res = filtro.filtrar(texto_crudo)
@@ -511,9 +580,18 @@ def enviar(
         rifa_id=rifa.id if rifa else None,
         id_cliente=id_cliente,
     )
+    if fotos.pide_revision(conv):
+        for ref in adjuntos:
+            fotos.enviar_a_revision(db, conv, usuario.id, ref, m)
     if res.hubo_filtro:
         _publicar_filtrado(db, conv, usuario.id, m, res.tipos)
-    publicar_recibido(db, conv, m)
+    if es_solicitud:
+        # Sin `mensaje.recibido`: no suena como un mensaje, no entra al tiempo real ni la contesta el asistente.
+        solicitudes.publicar_recibida(db, conv, m)
+    else:
+        if solicitudes.por_responder(conv, usuario.id):
+            solicitudes.marcar_aceptada(db, conv)  # contestar es aceptar
+        publicar_recibido(db, conv, m)
     db.commit()
     timbre.tocar()
     return m, True
@@ -544,7 +622,7 @@ def _vista_previa(
         return f"Respuesta automática: {m.texto}"
     cuerpo = m.texto
     if not cuerpo and m.tipo == TipoMensaje.RIFA:
-        cuerpo = "Compartió una rifa"
+        cuerpo = "Compartiste una rifa" if m.autor_id == lector_id else "Compartió una rifa"
     elif not cuerpo and m.adjuntos:
         cuerpo = "Foto"
     if m.tipo in (TipoMensaje.SISTEMA, TipoMensaje.DATO_CLOVER, TipoMensaje.NOVEDAD):
@@ -574,8 +652,10 @@ def salidas(
     lecturas: dict[int, int] = {}
     if con_lecturas and conv is not None and conv.tipo == TipoConversacion.CANAL:
         lecturas = _lecturas_canal(db, conv, [m.secuencia for m in lista if m.tipo == TipoMensaje.NOVEDAD])
+    en_revision = fotos.de_mensajes(db, lista)
     salida = []
     for m in lista:
+        adjuntos, esperan = fotos.salida_adjuntos(m, en_revision, lector_id)
         oculto = m.estado != EstadoMensaje.VISIBLE or (m.autor_id in fuera)
         autor = nombres.get(m.autor_id) if m.autor_id else None
         es_yo = m.autor_id == lector_id
@@ -601,7 +681,8 @@ def salidas(
                 if es_yo and m.fragmentos and not oculto
                 else []
             ),
-            "adjuntos": [] if oculto else [{"referencia": r, "url": f"/mensajes/adjuntos/{r}"} for r in m.adjuntos],
+            "adjuntos": [] if oculto else adjuntos,
+            "fotos_en_revision": 0 if oculto else esperan,
             "rifa": None if oculto else rifas.get(m.rifa_id) if m.rifa_id and m.tipo == TipoMensaje.RIFA else None,
             "titulo": m.titulo,
             "etiqueta": m.etiqueta,
@@ -660,7 +741,7 @@ def mensajes(
     visto_hasta = None
     if conv.tipo in (TipoConversacion.DIRECTA, TipoConversacion.RIFADOR):
         otro = _otro(db, conv, usuario.id)
-        visto_hasta = otro.leido_hasta if otro else 0
+        visto_hasta = otro.leido_hasta if otro and not solicitudes.sin_aceptar(conv, usuario.id) else 0
     items = salidas(db, filas, usuario.id, visto_hasta=visto_hasta, con_lecturas=acc.es_rifador_canal, conv=conv)
     return {
         "items": items,
@@ -681,8 +762,7 @@ def _asegurar_participante_canal(db: Session, conv: Conversacion, usuario: Usuar
             estado=EstadoParticipante.ACTIVO,
             unido_en=reloj.ahora(),
         )
-        db.add(part)
-        db.flush()
+        part, _ = crear_o_leer(db, part, lambda: db.get(Participante, (conv.id, usuario.id)))
     return part
 
 
@@ -700,9 +780,21 @@ def marcar_leido(db: Session, usuario: Usuario, ident: str, hasta: int | None) -
     if nuevo > part.leido_hasta:
         part.leido_hasta = nuevo
     part.marcada_no_leida = False
+    if nuevo >= tope:
+        proveedores.obtener("avisos").leer_grupo(db, usuario.id, f"mensaje:{conv.id}")
     db.commit()
     timbre.tocar()
     return {"conversacion_id": str(conv.id), "leido_hasta": part.leido_hasta}
+
+
+def en_perfil(conv: Conversacion, part: Participante | None) -> bool:
+    """¿El grupo sale en mi perfil? Uno público, o el que un rifador abrió para sus seguidores, salvo que lo quite;
+    uno privado, solo si lo activo."""
+    if part is None:
+        return False
+    if part.en_perfil is not None:
+        return part.en_perfil
+    return conv.publico or (part.rol == RolParticipante.CREADOR and conv.entrada == EntradaGrupo.SEGUIDORES)
 
 
 def ajustes(db: Session, usuario: Usuario, ident: str, cambios: dict[str, Any]) -> dict[str, Any]:
@@ -732,12 +824,17 @@ def ajustes(db: Session, usuario: Usuario, ident: str, cambios: dict[str, Any]) 
             setattr(part, campo, bool(cambios[campo]))
     if cambios.get("no_leida") is not None:
         part.marcada_no_leida = bool(cambios["no_leida"])
+    if cambios.get("en_perfil") is not None:
+        if conv.tipo != TipoConversacion.GRUPO or part.estado != EstadoParticipante.ACTIVO:
+            raise ErrorClover("SOLO_GRUPOS", "Solo eliges si se ven en tu perfil los grupos en los que estás.", 422)
+        part.en_perfil = bool(cambios["en_perfil"])
     db.commit()
     return {
         "conversacion_id": str(conv.id),
         "silenciada": part.silenciada,
         "archivada": part.archivada,
         "no_leida": part.marcada_no_leida,
+        "en_perfil": en_perfil(conv, part) if conv.tipo == TipoConversacion.GRUPO else None,
     }
 
 
@@ -763,7 +860,9 @@ def _canales_visibles(db: Session, usuario: Usuario) -> list[Conversacion]:
     }
     faltan = [rid for rid in rifa_ids if rid not in existentes]
     if faltan:
-        for rifa in db.scalars(select(Rifa).where(Rifa.id.in_(faltan), Rifa.estado.in_(tarjetas.ESTADOS_PUBLICOS))):
+        # Siempre en el mismo orden: dos peticiones que crean varios canales a la vez no se traban entre sí.
+        rifas = select(Rifa).where(Rifa.id.in_(faltan), Rifa.estado.in_(tarjetas.ESTADOS_PUBLICOS)).order_by(Rifa.id)
+        for rifa in db.scalars(rifas).all():
             existentes[rifa.id] = canal.asegurar_canal(db, rifa)
         db.commit()
     return list(existentes.values())
@@ -821,6 +920,7 @@ def _filas_bandeja(db: Session, usuario: Usuario, archivadas: bool | None) -> li
                 Participante.estado == EstadoParticipante.ACTIVO,
                 Conversacion.tipo != TipoConversacion.CANAL,
                 Conversacion.estado != EstadoConversacion.CERRADA,
+                solicitudes.sin_ajenas(usuario.id),
             )
         ).all()
     )
@@ -888,11 +988,14 @@ def _filas_bandeja(db: Session, usuario: Usuario, archivadas: bool | None) -> li
             "miembros": None,
             "rol": p.rol if p else RolParticipante.LECTOR,
             "vista_previa": _vista_previa(ultimo, usuario.id, nombres, c.tipo == TipoConversacion.GRUPO),
-            "ultimo_mensaje_en": c.ultimo_mensaje_en,
+            "ultimo_mensaje_en": c.ultimo_mensaje_en,  # None: todavía no hay mensajes (un canal nuevo)
+            "creada_en": c.creada_en,
             "no_leidos": no_leidos.get(c.id, 0) + (1 if p and p.marcada_no_leida and not no_leidos.get(c.id) else 0),
             "silenciada": bool(p and p.silenciada),
             "archivada": bool(p and p.archivada),
             "estado": c.estado,
+            "foto_url": None,
+            "solicitud": solicitudes.salida(c, usuario.id),
         }
         if c.tipo in (TipoConversacion.DIRECTA, TipoConversacion.RIFADOR):
             otro = nombres.get(otros.get(c.id))  # type: ignore[arg-type]
@@ -900,9 +1003,14 @@ def _filas_bandeja(db: Session, usuario: Usuario, archivadas: bool | None) -> li
                 fila["nombre"] = otro.nombre
                 fila["verificado"] = otro.verificado
                 fila["contraparte"] = otro.salida()
+                fila["foto_url"] = otro.foto_url
         elif c.tipo == TipoConversacion.GRUPO:
             fila["nombre"] = c.nombre
             fila["miembros"] = int(miembros.get(c.id, 0))
+            fila["foto_url"] = f"/grupos/{c.codigo}/foto" if c.foto_ref else None
+            fila["publico"] = c.publico
+            fila["categoria"] = c.categoria
+            fila["en_perfil"] = en_perfil(c, p)
         else:
             fila["nombre"] = rifa["titulo"] if rifa else "Canal"
             fila["compradores"] = None
@@ -964,6 +1072,7 @@ def contador(db: Session, usuario: Usuario) -> dict[str, Any]:
     return {
         "no_leidos": sum(f["no_leidos"] for f in con),
         "conversaciones_con_no_leidos": len(con),
+        "solicitudes": solicitudes.contar(db, usuario),
     }
 
 
@@ -977,6 +1086,7 @@ def conversaciones_visibles(db: Session, usuario_id: uuid.UUID) -> tuple[list[uu
                 Participante.usuario_id == usuario_id,
                 Participante.estado == EstadoParticipante.ACTIVO,
                 Conversacion.tipo != TipoConversacion.CANAL,
+                solicitudes.sin_ajenas(usuario_id),
             )
         )
     )
@@ -1019,6 +1129,13 @@ def novedades(db: Session, usuario: Usuario, despues: int, limite: int = 200) ->
 # ---- Encabezado de una conversación ----------------------------------------------------------------------------
 
 
+def _cuantos_miembros(db: Session, conv: Conversacion) -> int:
+    activos = select(func.count()).where(
+        Participante.conversacion_id == conv.id, Participante.estado == EstadoParticipante.ACTIVO
+    )
+    return int(db.scalar(activos) or 0)
+
+
 def detalle(db: Session, usuario: Usuario, ident: str) -> dict[str, Any]:
     conv = obtener(db, ident)
     acc = acceso(db, conv, usuario)
@@ -1043,7 +1160,8 @@ def detalle(db: Session, usuario: Usuario, ident: str) -> dict[str, Any]:
         p = personas.persona(db, otro.usuario_id) if otro else None
         salida["contraparte"] = p.salida() if p else None
         salida["soy_rifador"] = bool(acc.participante and acc.participante.rol == RolParticipante.RIFADOR)
-        salida["visto_hasta"] = otro.leido_hasta if otro else 0
+        salida["visto_hasta"] = otro.leido_hasta if otro and not solicitudes.sin_aceptar(conv, usuario.id) else 0
+        salida["solicitud"] = solicitudes.salida(conv, usuario.id)
         if otro and conv.tipo == TipoConversacion.RIFADOR and salida["soy_rifador"] and conv.rifa_id:
             # R23: «Compradora · 1 boleto de esta rifa»
             salida["boletos_de_la_contraparte"] = len(
@@ -1052,6 +1170,8 @@ def detalle(db: Session, usuario: Usuario, ident: str) -> dict[str, Any]:
     elif conv.tipo == TipoConversacion.GRUPO:
         salida["nombre"] = conv.nombre
         salida["reglas"] = reglas.REGLAS_GRUPO
+        salida["foto_url"] = f"/grupos/{conv.codigo}/foto" if conv.foto_ref else None
+        salida["miembros"] = _cuantos_miembros(db, conv)
     else:
         salida["solo_lectura"] = not acc.es_rifador_canal
         salida["aviso_canal"] = reglas.AVISO_CANAL
@@ -1070,7 +1190,19 @@ def rifa_en_venta(rifa: Rifa) -> bool:
 
 
 class ProveedorMensajeria:
-    """`contexto` y `enviar_automatico` (app.core.proveedores). Ninguno hace commit."""
+    """Lo que pide `app.core.proveedores`. Nada hace commit."""
+
+    def sin_leer(self, db: Session, usuario: Usuario) -> int | None:
+        try:
+            return int(contador(db, usuario)["no_leidos"])
+        except ErrorClover:  # una cuenta expulsada no tiene bandeja
+            return None
+
+    def codigos(self, db: Session, ids: list[str]) -> dict[str, str]:
+        filas = db.execute(
+            select(Conversacion.id, Conversacion.codigo).where(cast(Conversacion.id, String).in_(ids))
+        )  # como texto: el registro de ensayo guarda referencias que no son un id
+        return {str(i): codigo for i, codigo in filas}
 
     def contexto(self, db: Session, conversacion_id: str, limite: int = 20) -> list[dict[str, Any]]:
         conv = obtener(db, conversacion_id)
@@ -1113,8 +1245,15 @@ class ProveedorMensajeria:
             raise ErrorClover(
                 "AUTOMATICA_NO_PERMITIDA", "Solo hay respuestas automáticas en chats con un rifador, en su nombre.", 422
             )
-        if conv.estado != EstadoConversacion.ACTIVA:
+        if conv.estado != EstadoConversacion.ACTIVA or conv.solicitud in (
+            EstadoSolicitud.PENDIENTE,
+            EstadoSolicitud.RECHAZADA,
+        ):
             raise ErrorClover("CONVERSACION_CERRADA", "Esta conversación está cerrada.", 409)
+        otro = _otro(db, conv, en_nombre_de)
+        if otro is None or relaciones().esta_bloqueado(db, en_nombre_de, otro.usuario_id):
+            # Se bloquearon mientras la respuesta esperaba.
+            raise ErrorClover("NO_PUEDES_ESCRIBIR", "No puedes enviar mensajes en esta conversación.", 403)
         ef = sanciones.efecto(db, en_nombre_de)
         if ef is not None and ef.impide_escribir:
             raise sanciones.error_por_efecto(ef)
@@ -1150,15 +1289,13 @@ def abrir_adjunto(db: Session, usuario: Usuario, referencia: str) -> tuple[Any, 
     ids, _ = conversaciones_visibles(db, usuario.id)
     if not ids:
         raise no
-    m = db.scalar(
-        select(Mensaje)
-        .where(
-            Mensaje.conversacion_id.in_(ids),
-            Mensaje.adjuntos.contains([referencia]),
-            Mensaje.estado == EstadoMensaje.VISIBLE,
-        )
-        .limit(1)
+    con_esa_foto = select(Mensaje).where(
+        Mensaje.conversacion_id.in_(ids),
+        Mensaje.adjuntos.contains([referencia]),
+        Mensaje.estado == EstadoMensaje.VISIBLE,
     )
+    # La misma foto puede ir en varios mensajes: en uno sin publicar y en otro (un chat privado) enviada de una vez.
+    m = next((x for x in db.scalars(con_esa_foto) if fotos.la_puede_ver(db, x, referencia, usuario.id)), None)
     if m is None or (m.autor_id and sanciones.expulsados(db, {m.autor_id})):
         raise no
     archivo = db.scalar(select(Archivo).where(Archivo.referencia == referencia, Archivo.eliminado_en.is_(None)))

@@ -1,0 +1,331 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Clover 10 - Cuenta. Presupuesto con alarma, avisos por correo, registros de imagenes (ECR) y el permiso para
+  desplegar desde GitHub con identidad federada (OIDC), sin llaves de larga vida. Lo aplica una persona, una vez.
+
+Parameters:
+  CorreoAlertas:
+    Type: String
+    Description: Correo que recibe alarmas y avisos de gasto. AWS pide confirmarlo con un enlace.
+    AllowedPattern: "[^@ ]+@[^@ ]+[.][^@ ]+"
+  PresupuestoMensualUsd:
+    Type: Number
+    Default: 130
+    MinValue: 10
+    Description: Presupuesto mensual en dolares. Avisa al 50, 80 y 100 por ciento, y si el pronostico lo supera.
+  SujetoGitHub:
+    Type: String
+    Description: >-
+      Valor EXACTO del campo sub del token de GitHub, con el entorno produccion. Repositorio creado, renombrado o
+      transferido despues del 15/07/2026: repo:DUENO@ID/REPO@ID:environment:produccion.
+      Anterior: repo:DUENO/REPO:environment:produccion. Sin comodines.
+    AllowedPattern: "repo:[A-Za-z0-9_.@-]+/[A-Za-z0-9_.@-]+:environment:produccion"
+  CrearProveedorGitHub:
+    Type: String
+    Default: "si"
+    AllowedValues: ["si", "no"]
+    Description: Poner no si la cuenta ya tiene el proveedor token.actions.githubusercontent.com (solo puede haber uno).
+
+Conditions:
+  CrearProveedor: !Equals [!Ref CrearProveedorGitHub, "si"]
+
+Resources:
+  # ---- Avisos y presupuesto -----------------------------------------------------------------------------------
+  Avisos:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: clover-avisos
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref CorreoAlertas
+
+  AvisosPolitica:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref Avisos]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AlarmasDeEstaCuenta
+            Effect: Allow
+            Principal: { Service: cloudwatch.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref Avisos
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+
+  Presupuesto:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: clover-mensual
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref PresupuestoMensualUsd, Unit: USD }
+        # Sin contar creditos: durante los primeros meses taparian el gasto real.
+        CostTypes: { IncludeCredit: false, IncludeRefund: false }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref CorreoAlertas }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref CorreoAlertas }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref CorreoAlertas }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref CorreoAlertas }]
+
+  # ---- Imagenes -------------------------------------------------------------------------------------------------
+  # Etiqueta inmutable (el commit): lo que se probo es lo que corre, y volver atras es pedir la etiqueta anterior.
+  RepoApi:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: clover/api
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Deja las 15 ultimas","selection":{"tagStatus":"any",
+          "countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}
+  RepoCompradores:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: clover/compradores-web
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Deja las 15 ultimas","selection":{"tagStatus":"any",
+          "countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}
+  RepoRifadores:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: clover/rifadores-web
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Deja las 15 ultimas","selection":{"tagStatus":"any",
+          "countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}
+  RepoPanel:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: clover/panel
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Deja las 15 ultimas","selection":{"tagStatus":"any",
+          "countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}
+
+  # ---- Despliegue desde GitHub ----------------------------------------------------------------------------------
+  ProveedorGitHub:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CrearProveedor
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # Lo asume el trabajo de GitHub. No toca red, base, secretos, roles ni CloudFront: solo sube imagenes, actualiza dos
+  # pilas y corre la migracion.
+  RolDespliegue:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: clover-despliegue-github
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
+                "token.actions.githubusercontent.com:sub": !Ref SujetoGitHub
+      Policies:
+        - PolicyName: desplegar
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: EntrarAEcr
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: SubirImagenes
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:DescribeImages
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource:
+                  - !GetAtt RepoApi.Arn
+                  - !GetAtt RepoCompradores.Arn
+                  - !GetAtt RepoRifadores.Arn
+                  - !GetAtt RepoPanel.Arn
+              - Sid: ActualizarSoloDosPilas
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStacks
+                  - cloudformation:ExecuteChangeSet
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/clover-tarea-api/*"
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/clover-servicios/*"
+              - Sid: LeerPlantillasYSalidas
+                Effect: Allow
+                Action: [cloudformation:GetTemplateSummary, cloudformation:ListExports]
+                Resource: "*"
+              - Sid: PasarElRolDeCloudFormation
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt RolCloudFormation.Arn
+                Condition:
+                  StringEquals: { "iam:PassedToService": cloudformation.amazonaws.com }
+              - Sid: CorrerLaMigracion
+                Effect: Allow
+                Action: ecs:RunTask
+                Resource: !Sub "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/clover-api:*"
+                Condition:
+                  ArnEquals: { "ecs:cluster": !Sub "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:cluster/clover" }
+              - Sid: VerLaMigracion
+                Effect: Allow
+                Action: ecs:DescribeTasks
+                Resource: !Sub "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task/clover/*"
+              - Sid: PasarLosRolesDeLaTarea
+                Effect: Allow
+                Action: iam:PassRole
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/clover-ejecucion"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/clover-tarea-api"
+                Condition:
+                  StringEquals: { "iam:PassedToService": ecs-tasks.amazonaws.com }
+              - Sid: LeerElRegistroDeLaMigracion
+                Effect: Allow
+                Action: logs:GetLogEvents
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/clover/api:log-stream:*"
+
+  # Lo usa CloudFormation al actualizar esas dos pilas. No puede crear ni cambiar roles: no hay forma de escalar.
+  RolCloudFormation:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: clover-cloudformation-servicios
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudformation.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: servicios
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Ecs
+                Effect: Allow
+                Action:
+                  - ecs:CreateService
+                  - ecs:DeleteService
+                  - ecs:DeregisterTaskDefinition
+                  - ecs:Describe*
+                  - ecs:List*
+                  - ecs:RegisterTaskDefinition
+                  - ecs:TagResource
+                  - ecs:UntagResource
+                  - ecs:UpdateService
+                Resource: "*"
+              - Sid: PasarSoloLosRolesDeClover
+                Effect: Allow
+                Action: iam:PassRole
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/clover-ejecucion"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/clover-tarea-api"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/clover-tarea-web"
+                Condition:
+                  StringEquals: { "iam:PassedToService": ecs-tasks.amazonaws.com }
+              - Sid: RolesVinculadosDeEcsYEscalado
+                Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "iam:AWSServiceName":
+                      - ecs.amazonaws.com
+                      - ecs.application-autoscaling.amazonaws.com
+              - Sid: Registros
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DeleteMetricFilter
+                  - logs:DescribeMetricFilters
+                  - logs:ListTagsForResource
+                  - logs:PutMetricFilter
+                  - logs:PutRetentionPolicy
+                  - logs:TagResource
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/clover/*"
+              - Sid: Alarmas
+                Effect: Allow
+                Action:
+                  - cloudwatch:DeleteAlarms
+                  - cloudwatch:ListTagsForResource
+                  - cloudwatch:PutMetricAlarm
+                  - cloudwatch:TagResource
+                  - cloudwatch:UntagResource
+                Resource: !Sub "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:clover-*"
+              - Sid: Escalado
+                Effect: Allow
+                Action:
+                  - application-autoscaling:DeleteScalingPolicy
+                  - application-autoscaling:DeregisterScalableTarget
+                  - application-autoscaling:ListTagsForResource
+                  - application-autoscaling:PutScalingPolicy
+                  - application-autoscaling:RegisterScalableTarget
+                  - application-autoscaling:TagResource
+                Resource: "*"
+              - Sid: AlarmasDelEscalado
+                Effect: Allow
+                Action: [cloudwatch:DeleteAlarms, cloudwatch:PutMetricAlarm]
+                Resource: !Sub "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:TargetTracking-service/clover/*"
+              - Sid: SoloLectura
+                Effect: Allow
+                Action:
+                  - application-autoscaling:Describe*
+                  - cloudwatch:Describe*
+                  - ec2:Describe*
+                  - elasticloadbalancing:Describe*
+                  - logs:DescribeLogGroups
+                  - servicediscovery:Get*
+                  - servicediscovery:List*
+                Resource: "*"
+
+Outputs:
+  AvisosArn:
+    Value: !Ref Avisos
+    Export: { Name: clover-avisos-arn }
+  RolDespliegueArn:
+    Description: Va en GitHub como variable AWS_ROL_DESPLIEGUE del entorno produccion (no es secreto).
+    Value: !GetAtt RolDespliegue.Arn
+  RolCloudFormationArn:
+    Description: Va en GitHub como variable AWS_ROL_CLOUDFORMATION del entorno produccion (no es secreto).
+    Value: !GetAtt RolCloudFormation.Arn
+  RegistroImagenes:
+    Description: Va en GitHub como variable ECR_REGISTRO.
+    Value: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}"

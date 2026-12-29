@@ -26,6 +26,91 @@ bash herramientas/capturas-android.sh      # capturas del emulador en capturas/a
     - **Celular físico en la misma red:** la IP del equipo, por ejemplo `http://192.168.1.20:8000`. Ni `localhost` ni `10.0.2.2` llegan al equipo desde un celular. El origen debe estar en `CLOVER_CORS_ORIGENES` del backend solo para web: las apps nativas no pasan por CORS.
 - **Metro debe vigilar archivos.** Si arranca con `CI=1` o con «Failed to start watch mode», ve los cambios en archivos que ya conocía pero no los archivos nuevos, y la app termina en pantalla roja con «Unable to resolve module». Hay que reiniciarlo sin `CI=1`.
 
+## Segunda tanda · comprar y recibir (25/12/2026)
+
+Combos, compra mínima, venta por lugar, registro de jugador, respaldo, código de entrega y sorteo.
+
+### Recorrido con el servidor real
+
+Web de Expo a 390 de ancho, base propia y API en ensayo.
+
+- **Con clics:** ingreso y cuenta nueva; registro de jugador (cédula leída, ilegible y de un menor); compra sencilla, con mínimo y de un combo; número que se fue mientras se elegía; lugares donde no se puede comprar; boleto y QR; ganar un premio y un combo; identidad; fecha propuesta por quien ganó y por el rifador; código de entrega; declaración en foto, en PDF y dañada; confirmar el recibo; pedir el respaldo, aceptar el equivalente y ver el cierre; sesión vencida y sesión abierta en otro dispositivo; sorteo con número al azar en sus momentos antes, jugándose y sin vender.
+- **Por API:** lo que hacen el rifador (proponer, aceptar, registrar el acta) y el panel (resultado de la lotería, cierre, caso de respaldo, armar el sorteo al azar), y el reloj de ensayo.
+
+### Lo que se corrigió
+
+- Sin cuenta, Boletos, Perfil y Mensajes decían «Revisa tu conexión» y no dejaban ingresar.
+- La app no se enteraba de que el servidor había cerrado la sesión.
+- La foto de la declaración no subía desde la web de Expo (422). El arreglo está en `@clover/datos-compradores`.
+- Desde el respaldo, «Subirla» llevaba a una pantalla sin salida. Ahora sube ahí mismo.
+- El registro trataba la cédula de un menor como una foto ilegible y dejaba seguir a mano.
+- Las rifas con número al azar decían «Lotería de » sin nombre, y su resultado abría la pantalla de lotería.
+- Los mensajes sin leer seguían contados después de salir de la cuenta.
+- El respaldo público no mostraba la fecha del sorteo.
+- El paso de datos decía «Continuar al pago» aunque no hubiera compra.
+
+### Diferencias con el tablero que se dejan
+
+- «›» en vez de «→», y la X de las hojas sin círculo: así son los componentes compartidos.
+- «Escribirle al rifador» en vez de «Cambiar la propuesta»: el servidor no recibe otra hasta que respondan.
+- Sorteo con número al azar: sin video, sin grabación y sin «Ver la prueba completa».
+- Con el QR en grande no dice «Subimos el brillo»: la app no lo sube.
+
+## Segunda tanda · cuenta y comunidad (25/12/2026)
+
+Con los mismos métodos, reglas y textos de la web. Las pantallas están en `src/pantallas/cuenta/`; las rutas, en `app/`.
+
+| Parte | Rutas |
+| --- | --- |
+| Regalos | `/regalos`, `/regalos/[id]`, `/regalos/[id]/datos`, `/regalos/[id]/prueba`; el aviso sobre Boletos y los regalos de una rifa salen solo a quien compró |
+| Gustos | `/gustos`, `/para-ti`; «Por qué veo esto» y «No me interesa» están en «Más» de Descubrir, también para combos |
+| Avisos | `/avisos`, con la campana en Rifas y en Perfil |
+| Idioma y país | `/idioma-pais`, `/pais/[pais]`, y la bienvenida la primera vez |
+| Comunidad | `/comunidad`, `/tu-gente`, `/solicitudes`, `/g/[codigo]`; el perfil de otra persona y la solicitud de mensaje siguen en `/comprador/[id]` y `/chat/[id]` |
+
+- **Enlaces de la web.** `app/+native-intent.tsx` lleva `/g/<código>`, `/perfil/regalos/<id>` y `/avisos` a su pantalla. Tocar una notificación abre lo mismo que tocar ese aviso en la bandeja (`src/permisos/notificaciones.tsx`).
+- **Idiomas.** Español, inglés y portugués en `src/idiomas/`. Está traducido Rifas, la ficha y lo de idioma y país; el resto sigue en español y la app lo dice al cambiar. Para ampliar, se agregan frases a `en.ts`, `pt.ts` o `comunes.ts` y se envuelve la pantalla en `<Traducida>`.
+- **Preferencias del teléfono** (`src/datos/preferencias.ts`): idioma, país y avisos ya vistos. Ahí nunca va el token ni datos personales.
+
+### Recorrido con el servidor real
+
+Web de Expo a 390 de ancho, con clics. Lo del rifador, el panel y las otras personas, por API.
+
+- **Regalos:** los de una rifa, ganar, datos (llave, cuenta, bono y producto), espera, comprobante, confirmar, «no me llegó», revisión, atrasado, tomado por Clover, último aviso, vencido, cancelado, no salir y la lista vacía.
+- **Gustos:** elegir, ajustar, pausar, borrar, por qué veo esto y no me interesa.
+- **Idioma y país:** inglés, portugués, país cerrado, avisarme y quitar el aviso.
+- **Comunidad:** seguir, amigos, perfiles, solicitudes de amistad y de mensaje, grupos (crear, invitar, enlace directo y con aprobación, salir), foto en revisión y rifa compartida.
+- **Avisos:** la bandeja y 13 tipos de aviso, cada uno a su pantalla.
+- **Cuenta:** editar perfil y ciudad, cambiar el correo con código, eliminar la cuenta, privacidad, asistente y reclamos completos.
+- **Comprar y recibir:** formato de la declaración sin acta, respaldo de principio a fin con «Ya lo recibí» antes del cierre, y número sin vender con el aviso de la nueva fecha.
+
+### Lo que se corrigió
+
+- Con lotería, si salía un número sin vender, el resultado decía «Esta vez no ganaste» y que el rifador coordinaba la entrega. Ahora dice que no hubo ganador y que el boleto sigue.
+- «Ver la evidencia» mostraba un espacio de muestra y un enlace que no abría. El enlace a la lotería solo sale si el servidor lo trae.
+- Eliminar la cuenta no la eliminaba en el servidor.
+- Con muchos boletos en una rifa, el sorteo los ponía todos en una línea. Ahora muestra 12 y el paso a la lista.
+- Los reclamos no tenían dirección propia y un aviso no podía abrirlos.
+
+### Diferencias con el tablero que se dejan
+
+- Regalo atrasado: no dice el día en que lo toma Clover, porque el servidor no lo manda.
+- Regalo vencido: dice «a tiempo» en vez de la fecha, por lo mismo.
+- «Ya no me avisen» en el aviso de un país: no está en el tablero, pero hacía falta para quitarlo.
+- Lotería con número sin vender: usa la pantalla del resultado, con el mismo título y botón del tablero, porque no hay video.
+
+### Solo se puede probar en un teléfono
+
+- Cámara: cédula, selfie, código QR y foto de perfil.
+- GPS y permiso de ubicación.
+- Sesión guardada en `expo-secure-store`, y que siga al cerrar la app.
+- Notificaciones con la app cerrada, y que al tocarlas abran su pantalla.
+- Enlaces `/g/…`, regalos y avisos abiertos desde otra app.
+- Elegir fotos y archivos, y guardar o compartir los PDF y el boleto.
+- Gestos, atrás de Android, vibración y teclado sobre los formularios.
+- TalkBack y VoiceOver.
+- Video real en Descubrir.
+
 ## Cambios del 01/12/2026 (pedidos del usuario)
 
 ### Descubrir (C17): reproductor
@@ -183,7 +268,7 @@ Quedaron sin agregar, por el disco lleno: `expo-clipboard` (copiar solo funciona
 Están en `BRECHAS-api.md`. En corto:
 
 - Con `EXPO_PUBLIC_DATOS=api` se usa el repositorio de API con el de ejemplo como respaldo para lo que el contrato no ofrece: lo social, el premio C12–C14 y Descubrir.
-- Faltan la disponibilidad en vivo, el chat en tiempo real, guardar el perfil, el asistente real, el registro del token de push y un almacén seguro para la sesión.
+- Faltan la disponibilidad en vivo, el chat en tiempo real, guardar el perfil, el asistente real y el registro del token de push.
 - No pude probar contra la API real: su base de datos dejó de aceptar conexiones cuando se llenó el disco.
 
 ## Comprobación
@@ -239,6 +324,18 @@ Están en `BRECHAS-api.md`. En corto:
 - **Disco:** durante el trabajo el disco C: se llenó (llegó a 250 MB libres). No borré nada fuera de esta carpeta.
 
 ## Salida real de las comprobaciones
+
+25/12/2026, con las dos mitades terminadas:
+
+| Dónde | Pruebas | Tipos y eslint |
+| --- | --- | --- |
+| `apps/compradores-movil` | 243 pasan (22 archivos) | en verde |
+| `packages/datos-compradores` | 382 pasan. De las 17 que piden una API encendida: 12 pasan, 4 no se corrieron porque piden datos preparados y 1 falla porque la base ya tenía un regalo atrasado (`REGALO_ATRASADO`); pide una base recién sembrada | en verde |
+| `packages/ui-movil` | 234 pasan | en verde |
+| `apps/compradores-web` | 183 pasan | tipos en verde; eslint sin correr |
+| `apps/rifadores-movil` | 156 pasan | tipos en verde; eslint sin correr |
+
+Lo que sigue es la salida del 01/12/2026.
 
 Desde `apps/compradores-movil`, con el código final del 01/12/2026 (`capturas/salida-comprobaciones.txt`):
 

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core import reloj
 from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
+from app.modulos.social_contenido.comun import sin_tildes
 from app.modulos.social_contenido.modelos import EstadoVideo, Riesgo, Video
 from tests.fabricas import cabeceras, crear_rifa, crear_rifador, crear_usuario
 
@@ -100,3 +101,11 @@ def video_directo(
 def rifa_en_venta(db: Session, rifador: Usuario, **k: Any) -> Rifa:
     k.setdefault("cantidad", 100)
     return crear_rifa(db, rifador, estado=EstadoRifa.EN_VENTA, **k)
+
+
+def crear_usuario_con_alias(db: Session, *args: Any, **k: Any) -> tuple[Usuario, str]:
+    """Como `crear_usuario`, con el alias que la persona puso en su cuenta: «Andrés Mejía» -> «andres.m»."""
+    u, token = crear_usuario(db, *args, **k)
+    u.alias = f"{sin_tildes(u.nombres or '').split()[0]}.{sin_tildes(u.apellidos or '')[:1]}"
+    db.commit()
+    return u, token

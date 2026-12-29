@@ -1,3 +1,4 @@
+import { AVISO_TARJETA } from "@clover/datos-compradores";
 import { mockPermiso, mockRouter, reiniciar } from "./simulaciones";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import C24Mensajes from "@/pantallas/f3/C24Mensajes";
@@ -8,6 +9,7 @@ import C26Rifas from "@/pantallas/f3/C26Rifas";
 import C27CrearGrupo from "@/pantallas/f3/C27CrearGrupo";
 import C28Canal from "@/pantallas/f3/C28Canal";
 import C29Reportar from "@/pantallas/f3/C29Reportar";
+import { cambiarEstadoF3 } from "@/pantallas/f3/comun/estadoLocal";
 import { ProveedorDePrueba, crearRepoPrueba } from "../utilidades";
 
 const RESPONSABLE = "Juega con responsabilidad · +18 · Aplican condiciones";
@@ -21,7 +23,7 @@ describe("C24 · Mensajes", () => {
         <C24Mensajes />
       </ProveedorDePrueba>,
     );
-    expect(await screen.findByText("Motos del Valle S.A.S.")).toBeTruthy();
+    expect(await screen.findByText("Motos del Valle")).toBeTruthy();
     expect(screen.getByText("Asistente de Clover")).toBeTruthy();
     expect(screen.getByText("Inteligencia artificial")).toBeTruthy();
     expect(screen.getByText("Moteros de Medellín")).toBeTruthy();
@@ -29,7 +31,6 @@ describe("C24 · Mensajes", () => {
     await fireEvent.press(screen.getAllByText("Ahora no")[0]!);
     expect(screen.queryByText("Entérate cuando te respondan")).toBeNull();
     await fireEvent.press(screen.getByText("Canales"));
-    expect(screen.getByText("Te unimos al canal de cada rifa en la que compras.")).toBeTruthy();
     expect(screen.queryByText("andres.m")).toBeNull();
     await fireEvent.press(screen.getByText("Asistente de Clover"));
     expect(mockRouter.push).toHaveBeenCalledWith("/asistente");
@@ -56,12 +57,12 @@ describe("C25 · Conversación", () => {
         <C25Conversacion />
       </ProveedorDePrueba>,
     );
-    expect(await screen.findByText("Tu boleto: 0427")).toBeTruthy();
+    expect(await screen.findByText("Tu boleto 0427")).toBeTruthy();
     expect(screen.getAllByText(/teléfono oculto/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/enlace de pago oculto/).length).toBeGreaterThan(0);
-    expect(screen.getByText("Ocultamos un número de teléfono.")).toBeTruthy();
+    expect(screen.getByText("Ocultamos un dato de contacto.")).toBeTruthy();
     expect(screen.getByText("Ocultamos un enlace de pago.")).toBeTruthy();
-    expect(screen.getByText("Visto")).toBeTruthy();
+    expect(screen.getByText(/Visto$/)).toBeTruthy();
     expect(screen.queryByText(RESPONSABLE)).toBeNull();
   });
 
@@ -71,33 +72,93 @@ describe("C25 · Conversación", () => {
         <C25Conversacion />
       </ProveedorDePrueba>,
     );
-    const campo = await screen.findByLabelText("Escribe un mensaje");
+    const campo = await screen.findByLabelText("Mensaje");
     await fireEvent.changeText(campo, "Mi número es 300 123 4567");
     expect(screen.getByText("Parece un número de teléfono. Lo ocultaremos al enviar.")).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Enviar"));
-    expect(await screen.findByText("No enviamos el teléfono.")).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText("Escribe un mensaje"), "4111 1111 1111 1111");
+    expect(await screen.findByText("Ocultamos un dato de contacto.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Mensaje"), "4111 1111 1111 1111");
     await fireEvent.press(screen.getByLabelText("Enviar"));
-    expect(await screen.findByText("No enviamos ese mensaje porque parece un número de tarjeta.")).toBeTruthy();
+    expect(await screen.findByText(AVISO_TARJETA)).toBeTruthy();
+  });
+});
+
+describe("Con la API · lo que antes era solo local", () => {
+  /** El ejemplo, contestando como la API: el chat nuevo nace con el primer mensaje. */
+  const comoApi = () => {
+    const repo = crearRepoPrueba();
+    return Object.assign(repo, { modo: "api" as const });
+  };
+
+  it("el primer mensaje a una persona crea la conversación y abre su chat", async () => {
+    reiniciar({ id: "nuevo", con: "caro-g" });
+    const repo = comoApi();
+    const enviar = jest.spyOn(repo, "enviarMensaje").mockResolvedValue({ id: "m1", conversacionId: "CV-1", autor: "yo", fecha: "2026-11-30T10:00:00-05:00", tipo: "texto", texto: "Hola", estado: "enviado" });
+    await render(
+      <ProveedorDePrueba repositorio={repo}>
+        <C25Conversacion />
+      </ProveedorDePrueba>,
+    );
+    await fireEvent.changeText(await screen.findByLabelText("Mensaje"), "Hola");
+    await fireEvent.press(screen.getByLabelText("Enviar"));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/chat/CV-1"));
+    expect(enviar).toHaveBeenCalledWith("nueva-caro-g", "Hola");
+  });
+
+  it("silenciar y salir de un grupo se guardan en el repositorio", async () => {
+    reiniciar({ id: "g-moteros-medellin" });
+    const repo = crearRepoPrueba();
+    const ajustar = jest.spyOn(repo, "ajustarConversacion");
+    const salir = jest.spyOn(repo, "salirDeGrupo");
+    await render(
+      <ProveedorDePrueba repositorio={repo}>
+        <C26Grupo />
+      </ProveedorDePrueba>,
+    );
+    await screen.findByText("24 miembros");
+    await fireEvent.press(screen.getByLabelText("Más opciones"));
+    await fireEvent.press(await screen.findByRole("switch", { name: /^Silenciar/ }));
+    await waitFor(() => expect(ajustar).toHaveBeenCalledWith("g-moteros-medellin", { silenciada: true }));
+    await fireEvent.press(screen.getByLabelText("Más opciones"));
+    await fireEvent.press((await screen.findAllByText("Salir del grupo"))[0]!);
+    await fireEvent.press((await screen.findAllByText("Salir del grupo")).at(-1)!);
+    await waitFor(() => expect(salir).toHaveBeenCalledWith("g-moteros-medellin"));
+    expect(await screen.findByText("Ya no eres parte de este grupo.")).toBeTruthy();
+    cambiarEstadoF3((e) => ({ ...e, ajustes: {}, gruposSalidos: [] }));
   });
 });
 
 describe("C26 · Grupo", () => {
   beforeEach(() => reiniciar({ id: "g-moteros-medellin" }));
 
-  it("chat con reglas y tarjeta compartida; las pestañas navegan", async () => {
+  it("chat con reglas y tarjeta compartida; la cabecera abre miembros y rifas", async () => {
     await render(
       <ProveedorDePrueba>
         <C26Grupo />
       </ProveedorDePrueba>,
     );
     expect(await screen.findByText("¿Alguien más compró en la de la MT-03?")).toBeTruthy();
-    expect(screen.getByText("Reglas del grupo: nada de ventas por fuera de Clover, teléfonos ni enlaces de pago.")).toBeTruthy();
+    expect(screen.getByText("Nada de ventas por fuera de Clover, teléfonos ni enlaces de pago.")).toBeTruthy();
     expect(screen.getByText("andres.m agregó a caro.g.")).toBeTruthy();
-    expect(screen.getByText("24")).toBeTruthy();
+    expect(screen.getByText("24 miembros")).toBeTruthy();
     expect(screen.queryByText(RESPONSABLE)).toBeNull();
-    await fireEvent.press(screen.getByRole("tab", { name: "Miembros" }));
-    expect(mockRouter.replace).toHaveBeenCalledWith("/grupo/g-moteros-medellin/miembros");
+    await fireEvent.press(screen.getByRole("button", { name: "Moteros de Medellín. 24 miembros. Ver miembros y rifas" }));
+    expect(mockRouter.push).toHaveBeenCalledWith("/grupo/g-moteros-medellin/miembros");
+  });
+
+  it("una foto que nadie ha revisado dice que está en revisión, sin mostrarla", async () => {
+    const repo = crearRepoPrueba();
+    const mensajes = repo.mensajes.bind(repo);
+    repo.mensajes = async (id) => {
+      const l = await mensajes(id);
+      return [...l, { ...l.at(-1)!, id: "m-foto", texto: "", imagen: undefined, fotosEnRevision: 1 }];
+    };
+    await render(
+      <ProveedorDePrueba repositorio={repo}>
+        <C26Grupo />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText("Foto en revisión")).toBeTruthy();
   });
 
   it("Miembros con el administrador", async () => {
@@ -107,7 +168,7 @@ describe("C26 · Grupo", () => {
       </ProveedorDePrueba>,
     );
     expect(await screen.findByText("laura.r (tú)")).toBeTruthy();
-    expect(screen.getByText("Administrador")).toBeTruthy();
+    expect(screen.getAllByText("Administra el grupo").length).toBeGreaterThan(0);
   });
 
   it("Rifas compartidas con quién las compartió", async () => {
@@ -116,8 +177,8 @@ describe("C26 · Grupo", () => {
         <C26Rifas />
       </ProveedorDePrueba>,
     );
-    expect(await screen.findByText("Compartida por andres.m")).toBeTruthy();
-    expect(screen.getByText("Ventas cerradas · Sorteo 02/12/2026")).toBeTruthy();
+    expect(await screen.findByText(/La compartió andres\.m$/)).toBeTruthy();
+    expect(screen.getByText(/02\/12\/2026/)).toBeTruthy();
     expect(screen.getByText(RESPONSABLE)).toBeTruthy();
   });
 });
@@ -133,13 +194,13 @@ describe("C27 · Crear grupo", () => {
       </ProveedorDePrueba>,
     );
     expect(await screen.findByText("caro.g")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Crear" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Crear grupo" })).toBeDisabled();
     const nombre = screen.getByLabelText("Nombre del grupo");
     await fireEvent.changeText(nombre, "Motos 3001234567");
     expect(screen.getByText("El nombre no puede tener teléfonos, correos ni enlaces.")).toBeTruthy();
     await fireEvent.changeText(nombre, "Rifas del barrio");
     expect(screen.getByText("16/40")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Crear" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Crear grupo" }));
     await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
     const destino = mockRouter.replace.mock.calls[0]?.[0] as { params: { id: string; nuevo: string; enlace: string } };
     expect(destino.params.nuevo).toBe("1");
@@ -162,19 +223,19 @@ describe("C27 · Crear grupo", () => {
 describe("C28 · Canal de la rifa", () => {
   beforeEach(() => reiniciar({ id: "canal-moto-yamaha-mt03" }));
 
-  it("publicaciones de solo lectura con dato de Clover y línea responsable", async () => {
+  it("publicaciones de solo lectura con dato de Clover, sin hablar de póliza en una rifa que no la tiene", async () => {
     await render(
       <ProveedorDePrueba>
         <C28Canal />
       </ProveedorDePrueba>,
     );
-    expect(await screen.findByText("Póliza al día")).toBeTruthy();
-    expect(screen.getByText("Dato de Clover")).toBeTruthy();
-    expect(screen.getByText("Tu boleto: 0427")).toBeTruthy();
-    expect(screen.getByText("Canal de solo lectura.")).toBeTruthy();
-    expect(screen.getByText(RESPONSABLE)).toBeTruthy();
-    await fireEvent.press(screen.getByText("Ver la rifa"));
-    expect(mockRouter.push).toHaveBeenCalledWith("/rifa/moto-yamaha-mt03");
+    expect(await screen.findByText("Premio revisado")).toBeTruthy();
+    expect(screen.getAllByText("Dato de Clover").length).toBeGreaterThan(0);
+    expect(screen.getByText("Tu boleto 0427")).toBeTruthy();
+    expect(screen.getByText("Canal de solo lectura")).toBeTruthy();
+    expect(screen.queryByText(/[Pp]óliza/)).toBeNull();
+    await fireEvent.press(screen.getByText("Ver mi boleto"));
+    expect(mockRouter.push).toHaveBeenCalledWith("/boleto/b-0427");
   });
 });
 
@@ -187,14 +248,14 @@ describe("C29 · Reportar", () => {
         <C29Reportar />
       </ProveedorDePrueba>,
     );
-    expect(await screen.findByText("Mensaje de Motos del Valle S.A.S. · 30/11/2026 · 10:45")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Enviar el reporte" })).toBeDisabled();
-    await fireEvent.press(screen.getByRole("radio", { name: "Insultos, acoso o amenazas" }));
-    expect(screen.getByText("Si alguien está en peligro, llama a la línea de emergencias 123.")).toBeTruthy();
+    expect(await screen.findByText(/^Mensaje de Motos del Valle S\.A\.S\./)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Enviar reporte" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("radio", { name: "Acoso o insultos" }));
+    expect(screen.getByText("Si alguien corre peligro, llama a la línea 123.")).toBeTruthy();
     await fireEvent.press(screen.getByText("Bloquear también a Motos del Valle S.A.S."));
-    await fireEvent.press(screen.getByRole("button", { name: "Enviar el reporte" }));
-    expect(await screen.findByText("Recibimos tu reporte")).toBeTruthy();
-    expect(screen.getByText("Código del reporte: REP-000123")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Enviar reporte" }));
+    expect(await screen.findByText("Gracias por avisar")).toBeTruthy();
+    expect(screen.getByText(/Tu reporte es el REP-000123\./)).toBeTruthy();
     expect(screen.getByText("También bloqueaste a Motos del Valle S.A.S.")).toBeTruthy();
   });
 });

@@ -1,150 +1,173 @@
 'use client';
 
 /**
- * C14 · Entrega del premio (`/boletos/[boleto]/premio/entrega`). Propuesta del rifador, entrega acordada,
- * declaración jurada (archivo real que no sale del navegador) y confirmación doble de que lo recibiste.
- * Revisión: `?reclamo=propuesta|declaracion|subida|completo`, `?dialogo=recibiste|fecha`.
+ * C14 · Entrega del premio (tableros Entrega, EntregaFecha, EntregaEnviada, EntregaAcordada, EntregaArchivo,
+ * EntregaConfirmar, EntregaLista y los de tableta). La propuesta del rifador, lo acordado, la declaración firmada y la
+ * confirmación de que el premio llegó.
+ * Revisión: `?reclamo=propuesta|declaracion|subida|completo`, `?dialogo=recibiste|fecha|archivo`.
  */
+import { EnlaceDocumento } from '@/datos/documentos';
 import Link from 'next/link';
-import { useParams, useSearchParams } from 'next/navigation';
-import { useId, useState } from 'react';
-import { ErrorDatos, fecha, fechaHora, partesColombia, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
-import { useConsulta } from '@/datos/consulta';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import { ErrorDatos, fecha, partesColombia, type Reclamo } from '@clover/datos-compradores';
+import { AreaTexto, Campo, Casilla, Entrada, Interruptor } from '@clover/ui-web';
 import { useParametros } from '@/datos/parametros';
-import { useRepositorio, useSesion } from '@/datos/proveedor';
-import { Icono, Marco, Migas, Pagina } from '@/locales';
+import { useRepositorio } from '@/datos/proveedor';
+import { Icono, Migas, Pagina } from '@/locales';
+import { Columnas, Dialogo, Encabezado, Esqueleto, FotoRifa, Tarjeta } from '@/locales/kit';
 import {
-  Aviso,
-  BoletoCompacto,
-  ColumnaProceso,
-  ErrorZona,
-  EsqueletoProceso,
-  SinPremio,
-  esSinPremio,
-  Modal,
-  Verificado,
-  ZonaCarga,
-  errorDeArchivo,
-  minuscula,
+  Cuadro,
+  Filas,
+  Franja,
+  PantallaPremio,
+  TarjetaPremio,
+  conPunto,
+  enlaceReclamoPremio,
+  mayuscula,
   premioCorto,
+  premioDe,
+  pronombrePremio,
   reclamoDemo,
+  segunPremio,
   tamano,
   useAhora,
-  useAvisoBreve,
-  useRequiereSesion,
+  useAviso,
+  type DatosPremio,
 } from '@/locales/f2';
+import { DECLARACION, SubirDeclaracion } from '@/locales/compra2026/subir-declaracion';
+import { CodigoEntrega } from '@/locales/compra2026/codigo-entrega';
+import { corto, premioDeLaRifa } from '@/locales/compra2026/entrega';
+import { mensajeError } from '@/locales/cuenta2026/regalo-piezas';
+import { EntregaCombo, EscrituraVivienda } from '@/locales/compra2026/entrega-combo';
 
-const ERRORES_ARCHIVO = {
-  peso: 'El archivo pesa más de 10 MB. Sube uno más liviano.',
-  formato: 'Ese formato no sirve. Sube un PDF, JPG o PNG.',
-  envio: 'No pudimos subir el archivo. Intenta de nuevo.',
-} as const;
+const ACTA = '/ejemplo/acta-entrega.pdf';
+/** En la API. Un combo entrega premio por premio, con un acta y una declaración para cada uno. */
+const rutaPremio = (reclamo: Reclamo, cual: 'acta' | 'declaracion') =>
+  `/premios/${encodeURIComponent(reclamo.boletoId)}/${cual}.pdf${reclamo.premioId ? `?premio=${encodeURIComponent(reclamo.premioId)}` : ''}`;
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const UN_DIA = 24 * 60 * 60 * 1000;
+
+type Abierto = 'recibiste' | 'fecha' | 'archivo';
 
 export default function PaginaEntrega() {
-  const conSesion = useRequiereSesion();
-  const { boleto: id } = useParams<{ boleto: string }>();
-  const consulta = useConsulta<{ actual: BoletoConRifa; reclamo: Reclamo }>(
-    async (repo) => {
-      // Sin premio (el boleto no ganó) no se pregunta por él: la API respondería 404 (C12–C14 sin premio).
-      const actual = await repo.boleto(id);
-      if (actual.boleto.estado !== 'ganador') throw new ErrorDatos('no_encontrado', 'Este boleto no tiene premio.');
-      return { actual, reclamo: await repo.reclamo(id) };
-    },
-    [id, conSesion],
-  );
   return (
-    <Marco activa="boletos" celular={{ titulo: 'Entrega del premio', atras: `/boletos/${id}/premio` }}>
-      <Pagina className="cw-f2-pagina--migas cw-f2-c14">
-        {consulta.estado === 'listo' ? (
-          <Entrega actual={consulta.datos.actual} reclamoInicial={consulta.datos.reclamo} />
-        ) : (
-          <>
-            <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: 'Entrega del premio' }]} />
-            {consulta.estado === 'error' && esSinPremio(consulta.error) ? (
-              <div className="cw-f2-zona-error">
-                <SinPremio boletoId={id} />
-              </div>
-            ) : consulta.estado === 'error' ? (
-              <div className="cw-f2-zona-error">
-                <ErrorZona titulo="No pudimos cargar la entrega" texto="Intenta de nuevo en un momento." alReintentar={consulta.recargar} />
-              </div>
-            ) : (
-              <EsqueletoProceso />
-            )}
-          </>
-        )}
-      </Pagina>
-    </Marco>
+    <PantallaPremio titulo={tituloCelular} hoja="Entrega" volverAlPremio>
+      {(datos) => <EntregaSegun datos={datos} />}
+    </PantallaPremio>
   );
 }
 
-interface ArchivoSubido {
-  nombre: string;
-  tamano?: number;
-  fecha: Date;
+/** «Tus premios» en un combo, el nombre de la vivienda en su escritura y «Entrega» en lo demás. */
+const tituloCelular = ({ reclamo }: DatosPremio) =>
+  reclamo.combo && !reclamo.combo.premios.every((p) => p.entregado) ? (reclamo.vivienda && reclamo.premio ? reclamo.premio.nombre : 'Tus premios') : 'Entrega';
+
+/** En un combo, la lista de premios; con `?premio=`, la entrega de ese premio (si es una vivienda, su escritura). */
+function EntregaSegun({ datos }: { datos: DatosPremio }) {
+  const premioId = useSearchParams().get('premio');
+  const { reclamo, actual } = datos;
+  const p = reclamo.combo?.premios.find((x) => x.id === premioId);
+  if (reclamo.combo && !p) return <EntregaCombo key={actual.boleto.id} datos={datos} />;
+  if (reclamo.vivienda) return <EscrituraVivienda datos={datos} />;
+  if (!p) return <Entrega datos={datos} />;
+  // Se habla de ese premio, no del combo.
+  const { premioCorto: _corto, portada: _portada, ...rifa } = actual.rifa;
+  const suyo = premioDeLaRifa(actual.rifa, p);
+  return (
+    <Entrega
+      key={p.id}
+      datos={{ reclamo, actual: { ...actual, rifa: { ...rifa, nombre: p.nombre, premioCorto: corto(p), valorPremio: p.valor, esCombo: false, ...(suyo?.portada ? { portada: suyo.portada } : {}) } } }}
+    />
+  );
 }
 
-function Entrega({ actual, reclamoInicial }: { actual: BoletoConRifa; reclamoInicial: Reclamo }) {
+/** Es la misma opción de Privacidad: vale para todos sus premios. Sin saber cómo está, no se ofrece. */
+function MostrarEnPerfil({ avisar }: { avisar: (texto: string, icono?: NombreIcono) => void }) {
+  const repo = useRepositorio();
+  const [activo, setActivo] = useState<boolean | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    repo.privacidad().then(
+      (p) => vivo && setActivo(p.mostrarPremios),
+      () => undefined,
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [repo]);
+  if (activo === null) return null;
+
+  const cambiar = async (v: boolean) => {
+    setActivo(v);
+    try {
+      await repo.guardarPrivacidad({ ...(await repo.privacidad()), mostrarPremios: v });
+      avisar('Guardamos el cambio');
+    } catch {
+      setActivo(!v);
+      avisar('No pudimos guardar el cambio. Intenta de nuevo.', 'alerta');
+    }
+  };
+  return (
+    <Tarjeta className="cw-entrega__perfil">
+      <div>
+        <h2>Mostrar mis premios en mi perfil</h2>
+        <p>
+          Se ve la rifa y el número, nunca el valor. También lo cambias en <Link href="/perfil/privacidad">Privacidad</Link>.
+        </p>
+      </div>
+      <Interruptor activo={activo} alCambiar={(v) => void cambiar(v)} etiqueta="Mostrar mis premios en mi perfil" />
+    </Tarjeta>
+  );
+}
+
+function Entrega({ datos }: { datos: DatosPremio }) {
   const params = useSearchParams();
   const repo = useRepositorio();
-  const { comprador } = useSesion();
   const ahora = useAhora();
-  const idError = useId();
-  const idCasilla = useId();
-  const { boleto, rifa, rifador } = actual;
-  const [reclamo, setReclamo] = useState(() => reclamoDemo(reclamoInicial, params.get('reclamo')));
+  const { boleto, rifa, rifador } = datos.actual;
+  const [reclamo, setReclamo] = useState(() => reclamoDemo(datos.reclamo, params.get('reclamo')));
   const e = reclamo.entrega;
   const [direccion, setDireccion] = useState(() => e?.lugar.split(': ')[1] ?? '');
   const [ocupado, setOcupado] = useState(false);
-  const [dialogo, setDialogo] = useState<'recibiste' | 'fecha' | null>(() => {
-    const d = params.get('dialogo');
-    return d === 'recibiste' || d === 'fecha' ? d : null;
-  });
+  const pedido = params.get('dialogo');
+  const [dialogo, setDialogo] = useState<Abierto | null>(pedido === 'recibiste' || pedido === 'fecha' || pedido === 'archivo' ? pedido : null);
   const [recibi, setRecibi] = useState(false);
-  const [subida, setSubida] = useState<{ pct: number; nombre: string } | null>(null);
-  const [archivo, setArchivo] = useState<ArchivoSubido | null>(null);
-  const [errorArchivo, setErrorArchivo] = useState<keyof typeof ERRORES_ARCHIVO | null>(null);
-  const [propuestaEnviada, setPropuestaEnviada] = useState(false);
-  const [mostrarEnPerfil, setMostrarEnPerfil] = useState(false);
-  const { mostrar, aviso } = useAvisoBreve();
+  const [fallo, setFallo] = useState<string | null>(null);
+  const [archivo, setArchivo] = useState<{ nombre: string; tamano?: number; fecha: Date } | null>(null);
+  const { mostrar, aviso } = useAviso();
 
-  const reclamoHref = `/perfil/cuenta/reclamo?tipo=entrega&boleto=${boleto.id}`;
+  const base = `/boletos/${boleto.id}/premio`;
+  // En un combo todo se hace con un premio a la vez.
+  const opciones = reclamo.premioId ? { premioId: reclamo.premioId } : undefined;
+  const vencio = Boolean(reclamo.venceEntrega && ahora && ahora.getTime() > Date.parse(reclamo.venceEntrega));
+  const respaldo = `${base}/respaldo${opciones ? `?premio=${encodeURIComponent(opciones.premioId)}` : ''}`;
+  const premio = premioCorto(rifa);
+  const esVehiculo = /\b(moto|carro)/i.test(premio);
+  const lo = pronombrePremio(rifa);
   const acordada = Boolean(e?.acordada) && reclamo.pasos.entrega === 'hecho';
   const cerrada = Boolean(e?.recibido) || reclamo.pasos.declaracion === 'hecho';
-  const diaEntrega = e ? Date.parse(`${e.fecha.slice(0, 10)}T00:00:00-05:00`) : Infinity;
+  // Tu propuesta queda «en revisión» hasta que el rifador responda.
+  const enviada = Boolean(e) && !acordada && reclamo.pasos.entrega === 'en_revision';
+  const diaEntrega = e?.fecha ? Date.parse(`${e.fecha.slice(0, 10)}T00:00:00-05:00`) : Infinity;
   const puedeConfirmar = Boolean(e?.declaracionSubida) && ahora !== null && ahora.getTime() >= diaEntrega;
-  const forzado = params.get('dialogo') === 'recibiste';
+  // Al revisar el tablero se puede confirmar antes de la fecha.
+  const forzado = pedido === 'recibiste';
 
-  const subir = async (lista: File[]) => {
-    const f = lista[0];
-    if (!f) return;
-    const malo = errorDeArchivo(f);
-    if (malo) {
-      setErrorArchivo(malo);
-      return;
-    }
-    setErrorArchivo(null);
-    for (const pct of [15, 45, 80]) {
-      setSubida({ pct, nombre: f.name });
-      await new Promise((r) => window.setTimeout(r, 200));
-    }
-    try {
-      // El archivo real (File): la API lo sube con el propósito `declaracion_jurada`; el ejemplo toma nombre y tamaño.
-      const nuevo = await repo.subirDeclaracion(boleto.id, { nombre: f.name, tamano: f.size, contenido: f });
-      setReclamo(nuevo);
-      setArchivo({ nombre: f.name, tamano: f.size, fecha: new Date() });
-    } catch {
-      setErrorArchivo('envio');
-    } finally {
-      setSubida(null);
-    }
+  const cerrarDialogo = () => {
+    setDialogo(null);
+    setFallo(null);
   };
 
   const aceptar = async () => {
     setOcupado(true);
+    setFallo(null);
     try {
-      setReclamo(await repo.aceptarEntrega(boleto.id, direccion));
-      mostrar('Guardamos el cambio.');
+      setReclamo(await repo.aceptarEntrega(boleto.id, direccion, opciones));
+      mostrar('Listo, quedó acordada la entrega');
+    } catch (e) {
+      setFallo(mensajeError(e, 'No pudimos guardar tu respuesta. Intenta de nuevo.'));
     } finally {
       setOcupado(false);
     }
@@ -152,496 +175,481 @@ function Entrega({ actual, reclamoInicial }: { actual: BoletoConRifa; reclamoIni
 
   const confirmar = async () => {
     setOcupado(true);
+    setFallo(null);
     try {
-      setReclamo(await repo.confirmarRecibido(boleto.id));
+      setReclamo(await repo.confirmarRecibido(boleto.id, opciones));
       setDialogo(null);
-    } catch {
+    } catch (e) {
       if (forzado) {
-        // Revisión de la mesa: el repositorio solo confirma desde el día de la entrega.
         setReclamo(reclamoDemo(reclamo, 'completo'));
         setDialogo(null);
-      }
+      } else setFallo(e instanceof ErrorDatos && e.message ? e.message : 'No pudimos guardar tu confirmación. Intenta de nuevo.');
     } finally {
       setOcupado(false);
     }
   };
 
-  const consejos = (
-    <section className="cw-f2-seccion cw-f2-seccion--32" aria-label="El día de la entrega">
-      <h2 className="cl-h3">El día de la entrega</h2>
-      <ul className="cw-f2-consejos">
-        <li>
-          <Icono nombre="cedula" tam={20} />
-          <span>Ten a mano tu cédula original.</span>
-        </li>
-        <li>
-          <Icono nombre="boleto" tam={20} />
-          <span>
-            Muestra tu boleto <span className="cl-mono">{boleto.numero}</span> en Clover.
-          </span>
-        </li>
-        <li>
-          <Icono nombre="premio" tam={20} />
-          <span>
-            Revisa que {premioCorto(rifa)} sea {premioCorto(rifa).startsWith('la') ? 'nueva' : 'nuevo'} y esté en su empaque, con su factura y la garantía del
-            fabricante.
-          </span>
-        </li>
-        <li>
-          <Icono nombre="editar" tam={20} />
-          <span>Firma el acta solo después de revisarla.</span>
-        </li>
-      </ul>
+  const nombreDeclaracion = archivo?.nombre ?? reclamo.declaracion?.nombre;
+  const pesoDeclaracion = archivo?.tamano ?? reclamo.declaracion?.tamano;
+  const subidaEl = archivo?.fecha ?? reclamo.fechas?.declaracion;
+  const migas = (
+    <Migas
+      pasos={
+        reclamo.combo
+          ? [{ texto: 'Boletos', href: '/boletos' }, { texto: boleto.numero, href: `/boletos/${boleto.id}` }, { texto: 'Tus premios', href: `${base}/entrega` }, { texto: mayuscula(premio.replace(/^(el|la) /, '')) }]
+          : [{ texto: 'Boletos', href: '/boletos' }, { texto: premioDe(rifa), href: base }, { texto: 'Entrega' }]
+      }
+    />
+  );
+  const documentos = (
+    <section className="cw-entrega__documentos">
+      <h2>Documentos</h2>
+      <div>
+        <Documento titulo="Acta de entrega" texto={[e?.acta, cerrada || e?.actaFirmada ? 'Firmada' : 'Pendiente de firma'].filter(Boolean).join(' · ')}>
+          <EnlaceDocumento className="cl-btn cl-btn--secundario cl-btn--compacto" ejemplo={ACTA} api={rutaPremio(reclamo, 'acta')} aria-label="Ver el acta de entrega (PDF)">
+            Ver
+          </EnlaceDocumento>
+        </Documento>
+        <Documento
+          titulo="Declaración jurada"
+          texto={
+            cerrada
+              ? 'Firmada'
+              : e?.declaracionSubida
+                ? [nombreDeclaracion ?? 'Archivo subido', pesoDeclaracion ? tamano(pesoDeclaracion) : '', subidaEl ? fecha(subidaEl) : ''].filter(Boolean).join(' · ')
+                : 'Fírmala y sube la foto o el PDF'
+          }
+        >
+          {cerrada ? (
+            <EnlaceDocumento className="cl-btn cl-btn--secundario cl-btn--compacto" ejemplo={DECLARACION} api={rutaPremio(reclamo, 'declaracion')} aria-label="Ver la declaración jurada (PDF)">
+              Ver
+            </EnlaceDocumento>
+          ) : (
+            <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" onClick={() => setDialogo('archivo')}>
+              {e?.declaracionSubida ? 'Cambiar' : 'Subir'}
+            </button>
+          )}
+        </Documento>
+      </div>
     </section>
   );
 
-  const nombreDeclaracion = archivo?.nombre ?? reclamo.declaracion?.nombre ?? `declaracion-${boleto.numero}.pdf`;
-  const tamanoDeclaracion = archivo?.tamano ?? reclamo.declaracion?.tamano;
+  if (cerrada)
+    return (
+      <Pagina className="cw-entrega">
+        {migas}
+        <Columnas className="cw-premio" etiquetaLateral="Tu premio" lateral={<TarjetaPremio rifa={rifa} rifador={rifador} />}>
+          <section className="cw-entrega__lista cl-bloque--trebol" aria-live="polite">
+            <div>
+              <h1>Que {lo} disfrutes</h1>
+              {e?.fecha && (
+                <p>
+                  {segunPremio(rifa, 'Entregado')} el {fecha(e.fecha)}
+                  {ciudadDe(e.lugar) ? ` en ${ciudadDe(e.lugar)}` : ''}.
+                </p>
+              )}
+            </div>
+            <div className="cw-foto">
+              <FotoRifa rifa={rifa} />
+            </div>
+          </section>
+          <MostrarEnPerfil avisar={mostrar} />
+          {documentos}
+          <Link className="cl-btn cw-entrega__volver" href="/boletos">
+            Volver a mis boletos
+          </Link>
+        </Columnas>
+      </Pagina>
+    );
+
+  const partes = e?.fecha ? partesColombia(e.fecha) : null;
+  const fechaLarga = partes ? `${partes.dia} de ${MESES[partes.mes - 1]}` : '';
+  // Sin fecha y sin poder proponerla: la entrega está en pausa o Clover ya compró el premio y la acuerda.
+  const enEspera = !e && reclamo.puedeProponer === false;
+  const titulo = !e ? (enEspera ? (reclamo.pausada ? 'La entrega está en pausa' : 'Clover acuerda la entrega contigo') : 'Coordina la entrega') : acordada ? `Nos vemos el ${fechaLarga}` : enviada ? 'Esperando respuesta' : '¿Te sirve esta fecha?';
+  const apoyo = !e
+    ? enEspera
+      ? reclamo.pausada
+        ? 'Clover está revisando un caso. Te avisamos cuando puedan seguir.'
+        : 'Clover ya compró tu premio. Te avisamos el día y la hora.'
+      : conPunto(`Propón el día y la hora, y te avisamos cuando responda ${rifador.nombre}`)
+    : acordada
+      ? undefined
+      : enviada
+        ? `Le enviamos tu propuesta a ${conPunto(rifador.nombre)} Te avisamos cuando responda.`
+        : `${rifador.nombre} te propone este día.`;
 
   return (
     <>
-      <Migas pasos={[{ texto: 'Boletos', href: '/boletos' }, { texto: rifa.nombre, href: `/boletos/${boleto.id}` }, { texto: 'Entrega del premio' }]} />
-      <div className="cw-reticula cw-f2-proceso-reticula">
-        <ColumnaProceso
-          rifa={rifa}
-          rifador={rifador}
-          reclamo={reclamo}
-          pantalla="entrega"
-          ayuda={
-            <Link className="cl-btn cl-btn--texto" href={reclamoHref}>
-              Tengo un problema con la entrega
-            </Link>
+      <Pagina className="cw-entrega">
+        {migas}
+        <Columnas
+          className="cw-entrega__columnas"
+          etiquetaLateral="El día de la entrega"
+          lateral={
+            <>
+              <Tarjeta className="cw-entrega__dia">
+                <h2>El día de la entrega</h2>
+                <ul>
+                  <Consejo icono="cedula" titulo="Tu cédula original" texto={`Y tu boleto ${boleto.numero} en Clover`} />
+                  <Consejo icono="ojo" titulo={`Revisa que sea ${segunPremio(rifa, 'nuevo')}`} texto={esVehiculo ? 'Con tarjeta de propiedad y SOAT' : 'Con empaque, factura y garantía'} />
+                  <Consejo icono="firma" titulo="Firma el acta al final" texto="Solo después de revisarla" />
+                </ul>
+              </Tarjeta>
+              <Link className="cw-enlace" href={enlaceReclamoPremio(boleto.id)}>
+                Tengo un problema con la entrega
+              </Link>
+            </>
           }
-        />
-        <section className="cw-f2-panel" aria-label="Entrega del premio">
-          {cerrada && e && (
-            <Aviso tipo="exito" className="cw-f2-aviso-690" style={{ marginBottom: 32 }}>
-              <p>
-                <b>
-                  Entrega confirmada · <span className="cl-mono">{fechaHora(e.fecha)}</span>
-                </b>
+        >
+          <Encabezado titulo={titulo} apoyo={apoyo} />
+          {!e && !enEspera && (
+            <Tarjeta className="cw-entrega__datos">
+              <Filas
+                datos={[
+                  ['Premio', rifa.nombre],
+                  ['Rifador', rifador.nombre],
+                  reclamo.venceEntrega && [`Plazo para entregárte${lo}`, `Hasta el ${fecha(reclamo.venceEntrega)}`],
+                ]}
+              />
+            </Tarjeta>
+          )}
+          {e && partes && (
+            <section className="cw-entrega__cita cl-bloque--menta" aria-label={acordada ? 'Lo que acordaron' : enviada ? 'Tu propuesta' : `Propuesta de ${rifador.nombre}`}>
+              <p className="cw-entrega__fecha">
+                <span aria-hidden="true">
+                  {partes.dia} {MESES[partes.mes - 1]?.slice(0, 3)}
+                </span>
+                <span className="cl-oculto">{fechaLarga}</span>
               </p>
-              <p>Gracias, {comprador?.nombre ?? 'Laura'}. Guardamos el acta y tu declaración en tu cuenta.</p>
-            </Aviso>
-          )}
-          <h1 className="cl-h1">Entrega del premio</h1>
-          <div className="cw-f2-fila" style={{ marginTop: 16, gap: 12 }}>
-            <BoletoCompacto numero={boleto.numero} ganador />
-            <span className="cl-cuerpo-fuerte">{rifa.nombre}</span>
-            <span className="cw-f2-ayuda cw-f2-ayuda--16">· {rifador.nombre}</span>
-            {rifador.verificado && <Verificado />}
-          </div>
-
-          {propuestaEnviada && (
-            <Aviso tipo="exito" className="cw-f2-aviso-690" style={{ marginTop: 32 }}>
-              <p>Enviamos tu propuesta. Te avisamos cuando {rifador.nombre} responda.</p>
-            </Aviso>
-          )}
-
-          {e && !acordada ? (
-            <div className="cw-f2-tarjeta" style={{ marginTop: 32 }}>
-              <h2 className="cl-h3">Propuesta de {rifador.nombre}</h2>
-              <dl className="cl-datos cw-f2-datos-309">
-                <div>
-                  <dt>Fecha</dt>
-                  <dd className="cl-dato">{fecha(e.fecha)}</dd>
-                </div>
-                <div>
-                  <dt>Hora</dt>
-                  <dd>
-                    <FranjaMono texto={e.franja} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>Lugar</dt>
-                  <dd>{e.lugar.split(':')[0]}</dd>
-                </div>
-              </dl>
-              <div className="cl-campo" style={{ maxWidth: 588 }}>
-                <label className="cl-campo__etiqueta" htmlFor="direccion">
-                  Dirección de entrega
-                </label>
-                <div className="cl-entrada">
-                  <input id="direccion" type="text" value={direccion} autoComplete="street-address" onChange={(ev) => setDireccion(ev.target.value)} aria-describedby="direccion-ayuda" />
-                </div>
-                <p className="cl-campo__ayuda" id="direccion-ayuda">
-                  Solo la ve {rifador.nombre} para esta entrega.
-                </p>
-              </div>
-              <div className="cl-grupo-botones">
-                <button className="cl-btn" type="button" disabled={ocupado || !direccion.trim()} onClick={() => void aceptar()}>
-                  Aceptar la propuesta
-                </button>
-                <button className="cl-btn cl-btn--secundario" type="button" onClick={() => setDialogo('fecha')}>
-                  Proponer otra fecha
-                </button>
-              </div>
-            </div>
-          ) : e ? (
-            <div className="cw-f2-tarjeta" style={{ marginTop: 32 }}>
-              <h2 className="cl-h3">Lo que acordaron</h2>
-              <dl className="cl-datos cw-f2-datos-309">
-                <div>
-                  <dt>Fecha</dt>
-                  <dd className="cl-dato">{fecha(e.fecha)}</dd>
-                </div>
-                <div>
-                  <dt>Hora</dt>
-                  <dd>
-                    <FranjaMono texto={e.franja} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>Lugar</dt>
-                  <dd>{e.lugar}</dd>
-                </div>
-                <div>
-                  <dt>Quién entrega</dt>
-                  <dd>{e.quienEntrega}</dd>
-                </div>
-                <div>
-                  <dt>Envío e instalación</dt>
-                  <dd>{e.envio}</dd>
-                </div>
-              </dl>
-              {!cerrada && (
-                <div className="cw-f2-fila" style={{ gap: 16 }}>
-                  <Link className="cl-btn cl-btn--secundario" href={`/mensajes/c-${rifador.id}`}>
-                    <Icono nombre="mensajes" />
-                    Escribir al rifador
-                  </Link>
-                  <p className="cw-f2-ayuda">Si algo cambia, acuérdalo por el chat de Clover: así queda registro.</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="cw-f2-tarjeta" style={{ marginTop: 32 }}>
-              <h2 className="cl-h3">Coordina la entrega</h2>
-              <p className="cl-cuerpo">Acuerda fecha, hora y lugar con {rifador.nombre}</p>
               <div>
-                <button className="cl-btn cl-btn--secundario" type="button" onClick={() => setDialogo('fecha')}>
-                  Proponer otra fecha
-                </button>
-              </div>
-            </div>
-          )}
-
-          {cerrada ? (
-            <>
-              <section className="cw-f2-seccion cw-f2-seccion--32" aria-label="Documentos">
-                <h2 className="cl-h3">Documentos</h2>
-                <dl className="cl-datos cw-f2-datos-2">
-                  <div>
-                    <dt>Acta</dt>
-                    <dd className="cl-dato">{e?.acta}</dd>
-                  </div>
-                  <div>
-                    <dt>Estado</dt>
-                    <dd>
-                      Firmada · <span className="cl-mono">{e ? fecha(e.fecha) : ''}</span>
-                    </dd>
-                  </div>
-                </dl>
-                <div className="cl-grupo-botones" style={{ marginLeft: -12 }}>
-                  <a className="cl-btn cl-btn--texto" href="/ejemplo/acta-entrega.pdf" target="_blank" rel="noopener noreferrer">
-                    Ver el acta (PDF)
-                  </a>
-                  <a className="cl-btn cl-btn--texto" href="#declaracion" onClick={(ev) => ev.preventDefault()}>
-                    Ver la declaración
-                  </a>
-                </div>
-              </section>
-              <div className="cw-f2-seccion cw-f2-seccion--32">
-                <label className="cl-lista__fila cw-f2-interruptor">
-                  <span className="cl-lista__texto">
-                    <b>Mostrar este premio en mi perfil</b>
-                    <small>Si lo activas, se ve en tu perfil público. Puedes cambiarlo en Privacidad.</small>
-                  </span>
-                  <input className="cl-interruptor" type="checkbox" role="switch" checked={mostrarEnPerfil} onChange={(ev) => setMostrarEnPerfil(ev.target.checked)} />
-                </label>
-              </div>
-              <div style={{ marginTop: 32 }}>
-                <Link className="cl-btn" href="/boletos">
-                  Volver a mis boletos
-                </Link>
-              </div>
-            </>
-          ) : (
-            <>
-              {consejos}
-              <section className={`cw-f2-seccion cw-f2-seccion--32${acordada ? '' : ' cw-f2-gris'}`} aria-label="Acta de entrega" aria-disabled={!acordada || undefined}>
-                <h2 className="cl-h3">Acta de entrega</h2>
-                <dl className="cl-datos cw-f2-datos-2">
-                  <div>
-                    <dt>Acta</dt>
-                    <dd className="cl-dato">{e?.acta || 'N.º 000000'}</dd>
-                  </div>
-                  {acordada && (
-                    <div>
-                      <dt>Estado</dt>
-                      <dd>{e?.actaFirmada ? `Firmada · ${fecha(e.fecha)}` : 'Pendiente de firma'}</dd>
-                    </div>
-                  )}
-                </dl>
-                {acordada ? (
-                  <>
-                    <p className="cl-cuerpo" style={{ maxWidth: 588 }}>
-                      La firman tú y {rifador.nombre} el día de la entrega. Te queda una copia aquí.
-                    </p>
-                    <div>
-                      <a className="cl-btn cl-btn--texto" href="/ejemplo/acta-entrega.pdf" target="_blank" rel="noopener noreferrer" style={{ padding: 0 }}>
-                        Ver el acta (PDF)
-                      </a>
-                    </div>
-                  </>
-                ) : (
-                  <p className="cw-f2-ayuda">Disponible cuando acuerden la entrega</p>
-                )}
-              </section>
-              <section className={`cw-f2-seccion cw-f2-seccion--32${acordada ? '' : ' cw-f2-gris'}`} aria-label="Declaración jurada" aria-disabled={!acordada || undefined}>
-                <h2 className="cl-h3">Declaración jurada</h2>
-                <p className="cl-cuerpo" style={{ maxWidth: 588 }}>
-                  Declaras bajo juramento que recibiste el premio y que eres la titular del boleto <span className="cl-mono">{boleto.numero}</span>.
+                <h2>{e.franja}</h2>
+                <p>
+                  <b>{rifador.nombre}</b>
                 </p>
-                {acordada ? (
-                  <>
-                    <div>
-                      <a className="cl-btn cl-btn--texto" href="/ejemplo/declaracion-jurada.pdf" target="_blank" rel="noopener noreferrer" style={{ padding: 0 }}>
-                        Ver el formato (PDF)
-                      </a>
-                    </div>
-                    {subida ? (
-                      <div className="cl-archivo cw-f2-archivo" role="status">
-                        <span className="cl-icono-caja">
-                          <Icono nombre="documento" />
-                        </span>
-                        <div style={{ minWidth: 0 }}>
-                          <p className="cl-archivo__nombre">{subida.nombre}</p>
-                          <div className="cl-progreso">
-                            <div className="cl-progreso__barra" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={subida.pct} aria-label="Subiendo la declaración">
-                              <span style={{ ['--valor' as string]: `${subida.pct}%` }} />
-                            </div>
-                          </div>
-                        </div>
-                        <span className="cw-f2-ayuda">Subiendo… {subida.pct} %</span>
-                      </div>
-                    ) : e?.declaracionSubida ? (
-                      <div className="cl-archivo cw-f2-archivo">
-                        <span className="cl-icono-caja">
-                          <Icono nombre="documento" />
-                        </span>
-                        <div style={{ minWidth: 0 }}>
-                          <p className="cl-archivo__nombre">{nombreDeclaracion}</p>
-                          <p className="cw-f2-ayuda">
-                            {tamanoDeclaracion !== undefined && (
-                              <>
-                                <span className="cl-mono">{tamano(tamanoDeclaracion)}</span> ·{' '}
-                              </>
-                            )}
-                            subida el <span className="cl-mono">{fecha(archivo?.fecha ?? reclamo.fechas?.declaracion ?? ahora ?? new Date())}</span>
-                          </p>
-                        </div>
-                        <CambiarArchivo alElegir={(l) => void subir(l)} />
-                      </div>
-                    ) : (
-                      <ZonaCarga
-                        titulo="Subir la declaración firmada"
-                        ayuda={
-                          <>
-                            PDF, JPG o PNG · máximo <span className="cl-mono">10 MB</span>
-                          </>
-                        }
-                        alElegir={(l) => void subir(l)}
-                        descrita={errorArchivo ? idError : undefined}
-                        className="cw-f2-carga-fila"
-                      />
-                    )}
-                    {errorArchivo && (
-                      <Aviso tipo="error" className="cw-f2-aviso-690">
-                        <p id={idError}>{ERRORES_ARCHIVO[errorArchivo]}</p>
-                      </Aviso>
-                    )}
-                  </>
-                ) : (
-                  <p className="cw-f2-ayuda">Disponible cuando acuerden la entrega</p>
-                )}
-              </section>
-              {acordada && (
-                <div className="cw-f2-enviar">
-                  <button className="cl-btn cw-f2-btn-260" type="button" disabled={!puedeConfirmar && !forzado} onClick={() => setDialogo('recibiste')}>
-                    Confirmar que lo recibí
-                  </button>
-                  {!puedeConfirmar && e && (
-                    <p className="cw-f2-ayuda">
-                      Se activa el <span className="cl-mono">{fecha(e.fecha)}</span>, cuando subas la declaración jurada.
-                    </p>
-                  )}
-                </div>
-              )}
-            </>
+                <p>{e.lugar}</p>
+              </div>
+            </section>
           )}
-        </section>
-      </div>
+          {e && !enviada && (
+            <Tarjeta className="cw-entrega__datos">
+              <Filas
+                datos={[
+                  e.quienEntrega && ['Quién entrega', e.quienEntrega],
+                  e.envio && ['Envío e instalación', e.envio],
+                ]}
+              />
+              {!acordada && (
+                <Campo etiqueta="Dirección de entrega" ayuda={`Solo la ve ${rifador.nombre} para esta entrega.`}>
+                  <Entrada valor={direccion} autoComplete="street-address" alCambiar={setDireccion} />
+                </Campo>
+              )}
+            </Tarjeta>
+          )}
+          {fallo && !dialogo && (
+            <Franja icono="alerta" tono="ambar" className="cw-entrega__fallo">
+              {fallo}
+            </Franja>
+          )}
+          {vencio && (
+            <Franja
+              icono="reloj"
+              tono="ambar"
+              className="cw-entrega__fallo"
+              accion={
+                <Link className="cw-enlace" href={respaldo}>
+                  Ver el respaldo
+                </Link>
+              }
+            >
+              El plazo para entregarte {premio} venció el {fecha(reclamo.venceEntrega ?? '')}.
+            </Franja>
+          )}
+          {acordada && <CodigoEntrega key={reclamo.premioId ?? boleto.id} boletoId={boleto.id} codigo={reclamo.codigoEntrega} />}
+          {acordada && documentos}
+          <div className="cw-entrega__acciones">
+            {enEspera ? (
+              reclamo.pausada ? (
+                <Link className="cl-btn" href={enlaceReclamoPremio(boleto.id)}>
+                  Hablar con Clover
+                </Link>
+              ) : (
+                <Link className="cl-btn" href={respaldo}>
+                  Ver cómo va
+                </Link>
+              )
+            ) : !e ? (
+              <button type="button" className="cl-btn" onClick={() => setDialogo('fecha')}>
+                Proponer una fecha
+              </button>
+            ) : acordada ? (
+              <>
+                <button type="button" className="cl-btn" disabled={!puedeConfirmar && !forzado} aria-describedby={puedeConfirmar ? undefined : 'cuando-c14'} onClick={() => setDialogo('recibiste')}>
+                  Ya {lo} recibí
+                </button>
+                <Link className="cl-btn cl-btn--secundario" href={`/mensajes/c-${rifador.id}`}>
+                  <Icono nombre="mensajes" />
+                  Escribirle al rifador
+                </Link>
+                <p className="cw-apoyo">
+                  {!puedeConfirmar && <span id="cuando-c14">Confirmas desde el {fecha(e.fecha)}, cuando subas la declaración. </span>}
+                  Si algo cambia, acuérdalo por el chat: así queda registro.
+                </p>
+              </>
+            ) : enviada ? (
+              // Con una propuesta enviada, el servidor espera la respuesta del rifador antes de recibir otra.
+              reclamo.puedeProponer === false ? (
+                <Link className="cl-btn cl-btn--secundario" href={`/mensajes/c-${rifador.id}`}>
+                  <Icono nombre="mensajes" />
+                  Escribirle al rifador
+                </Link>
+              ) : (
+                <button type="button" className="cl-btn cl-btn--secundario" onClick={() => setDialogo('fecha')}>
+                  Cambiar la propuesta
+                </button>
+              )
+            ) : (
+              <>
+                <button type="button" className="cl-btn" disabled={ocupado || !direccion.trim()} onClick={() => void aceptar()}>
+                  Sí, me sirve
+                </button>
+                <button type="button" className="cl-btn cl-btn--secundario" onClick={() => setDialogo('fecha')}>
+                  Otra fecha
+                </button>
+              </>
+            )}
+          </div>
+        </Columnas>
+      </Pagina>
 
-      <Modal abierto={dialogo === 'recibiste'} alCerrar={() => setDialogo(null)} idTitulo="titulo-recibiste">
-        <h2 className="cl-h2" id="titulo-recibiste">
-          ¿Recibiste tu premio?
-        </h2>
-        <p className="cl-cuerpo">
-          Confirma solo si ya tienes la {rifa.nombre} contigo. Al confirmar, la entrega queda cerrada y no se puede deshacer.
-        </p>
-        <label className="cl-casilla" style={{ paddingBlock: 0 }} htmlFor={idCasilla}>
-          <input id={idCasilla} type="checkbox" checked={recibi} onChange={(ev) => setRecibi(ev.target.checked)} />
-          <span className="cl-casilla__texto">Recibí el premio nuevo, en su empaque y en buen estado.</span>
-        </label>
-        <div className="cw-dialogo__pie">
-          <button className="cl-btn cl-btn--secundario" type="button" onClick={() => setDialogo(null)}>
-            Todavía no
-          </button>
-          <button className="cl-btn" type="button" disabled={!recibi || ocupado} onClick={() => void confirmar()}>
-            Sí, lo recibí
-          </button>
-        </div>
-      </Modal>
+      <Dialogo
+        abierto={dialogo === 'recibiste'}
+        alCerrar={cerrarDialogo}
+        titulo={`¿Ya tienes ${premio}?`}
+        className="cw-dialogo--480"
+        pie={
+          <>
+            <button type="button" className="cl-btn cl-btn--secundario" onClick={cerrarDialogo}>
+              Todavía no
+            </button>
+            <button type="button" className="cl-btn cl-btn--compra" disabled={!recibi || ocupado} onClick={() => void confirmar()}>
+              Sí, {lo} recibí
+            </button>
+          </>
+        }
+      >
+        <p>Al confirmar, la entrega queda cerrada y no se puede deshacer.</p>
+        <Casilla marcada={recibi} alCambiar={setRecibi}>
+          {mayuscula(lo)} recibí {segunPremio(rifa, 'nuevo')}, {esVehiculo ? 'con la tarjeta de propiedad y el SOAT' : 'en su empaque y en buen estado'}.
+        </Casilla>
+        {fallo && (
+          <Franja icono="alerta" tono="ambar">
+            {fallo}
+          </Franja>
+        )}
+      </Dialogo>
 
-      <ProponerFecha
-        abierto={dialogo === 'fecha'}
-        plazo={reclamo.plazo}
-        alCerrar={() => setDialogo(null)}
-        alEnviar={async (f, franja, comentario) => {
-          setReclamo(await repo.proponerEntrega(boleto.id, f, franja, comentario || undefined));
-          setPropuestaEnviada(true);
-          setDialogo(null);
-        }}
-      />
+      {dialogo === 'archivo' && (
+        <SubirDeclaracion formato={rutaPremio(reclamo, 'declaracion')}
+          numero={boleto.numero}
+          alCerrar={cerrarDialogo}
+          alSubir={async (f) => {
+            // El archivo real (File): la API lo sube con el propósito `declaracion_jurada`; el ejemplo toma nombre y tamaño.
+            setReclamo(await repo.subirDeclaracion(boleto.id, { nombre: f.name, tamano: f.size, contenido: f }, opciones));
+            setArchivo({ nombre: f.name, tamano: f.size, fecha: new Date() });
+            cerrarDialogo();
+            mostrar('Recibimos tu declaración');
+          }}
+        />
+      )}
+
+      {dialogo === 'fecha' && (
+        <ProponerFecha
+          primera={!e}
+          rifador={rifador.nombre}
+          plazo={reclamo.venceEntrega ?? reclamo.plazo}
+          propuestas={reclamo.franjas}
+          sinDia={e?.fecha.slice(0, 10)}
+          alCerrar={cerrarDialogo}
+          alEnviar={async (dia, franja, comentario, donde) => {
+            setReclamo(await repo.proponerEntrega(boleto.id, dia, franja, comentario || undefined, { ...opciones, ...(donde ? { direccion: donde } : {}) }));
+            if (donde) setDireccion(donde);
+            cerrarDialogo();
+          }}
+        />
+      )}
       {aviso}
     </>
   );
 }
 
-/** «Entre 09:00 y 12:00» con las horas en Geist Mono. */
-function FranjaMono({ texto }: { texto: string }) {
-  const partes = texto.split(/(\d{2}:\d{2})/);
+/** «Tu dirección en Medellín: Calle 00…» → «Medellín». */
+function ciudadDe(lugar: string): string | undefined {
+  return /\ben ([^:]+):/.exec(lugar)?.[1];
+}
+
+function Consejo({ icono, titulo, texto }: { icono: NombreIcono; titulo: string; texto: string }) {
   return (
-    <>
-      {partes.map((p, i) =>
-        /\d{2}:\d{2}/.test(p) ? (
-          <span key={i} className="cl-mono">
-            {p}
-          </span>
-        ) : (
-          <span key={i}>{i === 0 ? p : minuscula(p)}</span>
-        ),
-      )}
-    </>
+    <li>
+      <Cuadro icono={icono} />
+      <div>
+        <b>{titulo}</b>
+        <span>{texto}</span>
+      </div>
+    </li>
   );
 }
 
-function CambiarArchivo({ alElegir }: { alElegir: (l: File[]) => void }) {
-  const id = useId();
+function Documento({ titulo, texto, children }: { titulo: string; texto: string; children: ReactNode }) {
   return (
-    <label className="cl-btn cl-btn--texto" htmlFor={id} style={{ cursor: 'pointer' }}>
-      Cambiar archivo
-      <input
-        id={id}
-        className="cl-oculto"
-        type="file"
-        accept=".pdf,.jpg,.jpeg,.png"
-        onChange={(ev) => {
-          const l = Array.from(ev.currentTarget.files ?? []);
-          ev.currentTarget.value = '';
-          alElegir(l);
-        }}
-      />
-    </label>
+    <div className="cw-documento">
+      <Cuadro icono="documento" />
+      <div>
+        <h3>{titulo}</h3>
+        <p>{texto}</p>
+      </div>
+      {children}
+    </div>
   );
+}
+
+/** Día de calendario en Colombia, aaaa-mm-dd. */
+function iso(d: Date): string {
+  const p = partesColombia(d);
+  return `${p.anio}-${String(p.mes).padStart(2, '0')}-${String(p.dia).padStart(2, '0')}`;
 }
 
 function ProponerFecha({
-  abierto,
+  primera,
+  rifador,
   plazo,
+  propuestas,
+  sinDia,
   alCerrar,
   alEnviar,
 }: {
-  abierto: boolean;
+  /** Todavía nadie ha propuesto: también se dice dónde recibirlo. */
+  primera: boolean;
+  rifador: string;
   plazo: string;
+  /** Franjas que manda el servidor para este premio. */
+  propuestas?: string[] | undefined;
+  /** El día que ya propusieron: no se ofrece otra vez. */
+  sinDia?: string | undefined;
   alCerrar: () => void;
-  alEnviar: (fechaIso: string, franja: string, comentario: string) => Promise<void>;
+  alEnviar: (fechaIso: string, franja: string, comentario: string, direccion: string) => Promise<void>;
 }) {
   const ahora = useAhora();
+  const idDia = useId();
   // Franjas de entrega de los parámetros (`entrega_franjas`), no escritas a mano.
-  const franjas = useParametros()?.franjasEntrega ?? [];
+  const parametros = useParametros();
+  const franjas = propuestas ?? parametros?.franjasEntrega ?? [];
   const [dia, setDia] = useState('');
+  const [otro, setOtro] = useState(false);
   const [franja, setFranja] = useState('');
   const [comentario, setComentario] = useState('');
-  const [enviando, setEnviando] = useState(false);
-  // Día de calendario en Colombia (aaaa-mm-dd) con la lógica del paquete, sin restar la zona a mano.
-  const iso = (d: Date) => {
-    const p = partesColombia(d);
-    return `${p.anio}-${String(p.mes).padStart(2, '0')}-${String(p.dia).padStart(2, '0')}`;
+  const [direccion, setDireccion] = useState('');
+  const [estado, setEstado] = useState<'quieto' | 'enviando'>('quieto');
+  const [fallo, setFallo] = useState<string | null>(null);
+
+  const manana = ahora ? iso(new Date(ahora.getTime() + UN_DIA)) : undefined;
+  // Si el rifador ya se pasó del plazo, igual se puede acordar un día.
+  const limite = plazo.slice(0, 10);
+  const maximo = manana && limite < manana ? iso(new Date(Date.parse(`${manana}T12:00:00Z`) + 30 * UN_DIA)) : limite;
+  const falta = !dia || !franja || (primera && direccion.trim().length < 10);
+  // Los cinco días siguientes, sin domingos; los demás, con «Otro día».
+  const dias: string[] = [];
+  for (let i = 1; ahora && dias.length < 5 && i < 15; i++) {
+    const d = iso(new Date(ahora.getTime() + i * UN_DIA));
+    if (d <= maximo && d !== sinDia && new Date(`${d}T12:00:00Z`).getUTCDay() !== 0) dias.push(d);
+  }
+
+  const enviar = async () => {
+    if (falta) return;
+    setEstado('enviando');
+    setFallo(null);
+    try {
+      await alEnviar(`${dia}T${franja.match(/\d{2}:\d{2}/)?.[0] ?? '09:00'}:00-05:00`, franja, comentario.trim(), primera ? direccion.trim() : '');
+    } catch (e) {
+      setFallo(mensajeError(e, 'No pudimos enviar tu propuesta. Intenta de nuevo.'));
+      setEstado('quieto');
+    }
   };
-  const manana = ahora ? iso(new Date(ahora.getTime() + 24 * 3600 * 1000)) : undefined;
-  const maximo = plazo.slice(0, 10);
+
   return (
-    <Modal
-      abierto={abierto}
+    <Dialogo
+      abierto
       alCerrar={alCerrar}
-      idTitulo="titulo-fecha"
-      como="form"
-      alEnviar={async () => {
-        if (!dia || !franja) return;
-        setEnviando(true);
-        try {
-          const hora = franja.match(/\d{2}:\d{2}/)?.[0] ?? '09:00';
-          await alEnviar(`${dia}T${hora}:00-05:00`, franja, comentario.trim());
-        } finally {
-          setEnviando(false);
-        }
-      }}
+      titulo={primera ? 'Propón la fecha' : 'Propón otra fecha'}
+      className="cw-dialogo--560 cw-propon"
+      pie={
+        <button type="button" className="cl-btn cl-btn--bloque" disabled={falta || estado === 'enviando'} onClick={() => void enviar()}>
+          {estado === 'enviando' ? 'Enviando…' : 'Enviar propuesta'}
+        </button>
+      }
     >
-      <div className="cw-dialogo__cabeza">
-        <h2 className="cl-h2" id="titulo-fecha">
-          Propón otra fecha
-        </h2>
-        <button type="button" className="cl-btn-icono" aria-label="Cerrar" onClick={alCerrar}>
-          <Icono nombre="cerrar" />
+      <h3 id={idDia}>Día</h3>
+      <div className="cw-propon__dias" role="radiogroup" aria-labelledby={idDia}>
+        {dias.map((d) => {
+          const f = new Date(`${d}T12:00:00Z`);
+          return (
+            <label key={d}>
+              <input
+                type="radio"
+                name="dia-entrega"
+                checked={dia === d && !otro}
+                onChange={() => {
+                  setOtro(false);
+                  setDia(d);
+                }}
+                aria-label={`${DIAS[f.getUTCDay()]} ${f.getUTCDate()} de ${MESES[f.getUTCMonth()]}`}
+              />
+              <span aria-hidden="true">{DIAS[f.getUTCDay()]}</span>
+              <b aria-hidden="true">{f.getUTCDate()}</b>
+            </label>
+          );
+        })}
+      </div>
+      {otro ? (
+        <Campo etiqueta="Otro día" ayuda={`Desde mañana hasta el ${fecha(maximo)}.`} className="cw-propon__otro">
+          <span className="cl-entrada">
+            <input type="date" min={manana} max={maximo} value={dia} onChange={(ev) => setDia(ev.target.value)} />
+          </span>
+        </Campo>
+      ) : (
+        <button
+          type="button"
+          className="cw-enlace"
+          onClick={() => {
+            setOtro(true);
+            setDia('');
+          }}
+        >
+          Elegir otro día
         </button>
+      )}
+      <h3>Hora</h3>
+      <div className="cl-chips cw-propon__horas" role="radiogroup" aria-label="Hora">
+        {franjas.length === 0 && <Esqueleto ancho={160} alto={40} />}
+        {franjas.map((f) => (
+          <button key={f} type="button" className={`cl-chip${franja === f ? ' is-activo' : ''}`} role="radio" aria-checked={franja === f} onClick={() => setFranja(f)}>
+            {f.replace(/^entre (.+) y (.+)$/i, '$1 a $2')}
+          </button>
+        ))}
       </div>
-      <div className="cl-campo">
-        <label className="cl-campo__etiqueta" htmlFor="fecha-propuesta">
-          Fecha
-        </label>
-        <div className="cl-entrada">
-          <input id="fecha-propuesta" type="date" min={manana} max={maximo} value={dia} onChange={(ev) => setDia(ev.target.value)} required />
-        </div>
-        <p className="cl-campo__ayuda">
-          Desde mañana hasta el <span className="cl-mono">{fecha(plazo)}</span>
-        </p>
-      </div>
-      <fieldset className="cl-campo cw-f2-sin-borde">
-        <legend className="cl-campo__etiqueta">Franja</legend>
-        <div className="cl-chips cw-f2-chips-envuelven" role="radiogroup" aria-label="Franja">
-          {franjas.length === 0 && <span className="cl-esqueleto" style={{ width: 160, height: 32 }} aria-label="Cargando las franjas" />}
-          {franjas.map((f) => (
-            <button key={f} className={`cl-chip${franja === f ? ' is-activo' : ''}`} type="button" role="radio" aria-checked={franja === f} onClick={() => setFranja(f)}>
-              {f}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <div className="cl-campo">
-        <label className="cl-campo__etiqueta" htmlFor="comentario-rifador">
-          Comentario para el rifador (opcional)
-        </label>
-        <div className="cl-entrada">
-          <textarea id="comentario-rifador" maxLength={200} placeholder="Máximo 200 caracteres" value={comentario} onChange={(ev) => setComentario(ev.target.value)} />
-        </div>
-      </div>
-      <div className="cw-dialogo__pie">
-        <button className="cl-btn" type="submit" disabled={!dia || !franja || enviando}>
-          Enviar propuesta
-        </button>
-      </div>
-    </Modal>
+      {primera && (
+        <Campo etiqueta="Dirección de entrega" ayuda={`Completa, con la ciudad. Solo la ve ${conPunto(rifador)}`}>
+          <Entrada valor={direccion} autoComplete="street-address" maxLength={200} alCambiar={setDireccion} />
+        </Campo>
+      )}
+      <Campo etiqueta="Comentario para el rifador" opcional>
+        <AreaTexto maxLength={200} placeholder="Máximo 200 caracteres" valor={comentario} alCambiar={setComentario} />
+      </Campo>
+      {fallo && (
+        <Franja icono="alerta" tono="ambar">
+          {fallo}
+        </Franja>
+      )}
+    </Dialogo>
   );
 }

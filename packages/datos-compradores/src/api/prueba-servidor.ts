@@ -3,7 +3,6 @@
  * y anota cada llamada (JSON o multipart). Solo para pruebas.
  */
 import { crearRepositorioApi, type OpcionesApi } from './index';
-import { crearRepositorioEjemplo } from '../ejemplo/repositorio';
 import { ErrorDatos } from '../repositorio';
 
 export interface Llamada {
@@ -52,21 +51,20 @@ export function servidor(rutas: Record<string, Manejador | { estado?: number; cu
   return { fetch: falso, llamadas };
 }
 
-/** Repositorio de API contra el servidor falso, con sesión (token en memoria) y el de ejemplo como respaldo. */
+/** Repositorio de API contra el servidor falso, con sesión (token en memoria). */
 export function repoDePrueba(
   rutas: Parameters<typeof servidor>[0] = {},
-  opciones: Partial<OpcionesApi> & { sinSesion?: boolean; sinRespaldo?: boolean } = {},
+  opciones: Partial<OpcionesApi> & { sinSesion?: boolean } = {},
 ) {
   const s = servidor(rutas);
   let token: string | null = opciones.sinSesion ? null : 'token-de-prueba';
-  const { sinSesion: _s, sinRespaldo, ...resto } = opciones;
+  const { sinSesion: _s, ...resto } = opciones;
   const repo = crearRepositorioApi({
     baseUrl: 'http://api.prueba',
     fetch: s.fetch,
     EventSource: null,
     token: () => token,
     guardarToken: (t) => (token = t),
-    ...(sinRespaldo ? {} : { respaldo: crearRepositorioEjemplo() }),
     ...resto,
   });
   return { repo, llamadas: s.llamadas, token: () => token };

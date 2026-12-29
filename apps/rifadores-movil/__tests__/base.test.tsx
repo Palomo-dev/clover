@@ -14,8 +14,8 @@ describe("base de la app", () => {
         <ChipOrigen origen={reglas.porcentajes.comision.origen} />
       </>,
     );
-    expect(screen.getByLabelText("Regla legal")).toBeTruthy();
-    expect(screen.getByLabelText("Supuesto")).toBeTruthy();
+    expect(screen.getByText("Regla legal")).toBeTruthy();
+    expect(screen.getByText("Supuesto")).toBeTruthy();
   });
 
   it("muestra estados con palabra, no solo color", async () => {

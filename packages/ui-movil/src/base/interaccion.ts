@@ -1,5 +1,5 @@
-import type { Insets, PressableStateCallbackType, ViewStyle } from "react-native";
-import { medida } from "@clover/tokens";
+import { Platform, type Insets, type PressableStateCallbackType, type ViewStyle } from "react-native";
+import { medida, movimiento } from "@clover/tokens";
 import type { Tema } from "@clover/tokens";
 
 /** Estado de Pressable; react-native-web añade `hovered` y `focused`. */
@@ -17,3 +17,18 @@ export const holgura = (ancho: number, alto: number): Insets | undefined => {
   const v = Math.max(0, Math.ceil((medida.areaTactil - alto) / 2));
   return h || v ? { top: v, bottom: v, left: h, right: h } : undefined;
 };
+
+/** Pulsación: encoge al 97 %. Con «reducir movimiento» no hay escala. En la web se anima en 120 ms. */
+export const estiloPulsado = (estado: EstadoPulsable, reducir: boolean): ViewStyle | null =>
+  reducir
+    ? null
+    : ({
+        transform: [{ scale: estado.pressed ? movimiento.escalaPulsado : 1 }],
+        ...(Platform.OS === "web"
+          ? {
+              transitionProperty: "transform, background-color",
+              transitionDuration: `${movimiento.pulsacionMs}ms`,
+              transitionTimingFunction: movimiento.curvaCss,
+            }
+          : null),
+      } as ViewStyle);

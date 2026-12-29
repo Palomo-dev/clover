@@ -1,16 +1,16 @@
 /**
- * R14 · Panel de la rifa: ventas en vivo (arrastrar para actualizar y cada 30 segundos), cuenta
- * regresiva al cierre (la fecha de cierre la da la rifa: Coljuegos 2025, A-01), sello de garantías, mapa de números por bloques, compradores, enlace y
- * piezas para compartir.
- * Variantes (`?variante=`): en-vivo · cargando · sin-ventas · error · copiado · bloque ·
- * cerradas · solo-lectura. `?seccion=garantias|mapa|compradores|compartir` baja hasta esa parte.
+ * R14 · Panel de la rifa: lo que más se abre. Arriba, la rifa y su recaudo en vivo (arrastrar para actualizar y cada
+ * 30 segundos); debajo, cuatro pestañas: Resumen (reservados, disponibles, lo que viene y garantías), Números (por
+ * tramos, con buscador y detalle), Compradores y Compartir (enlace y piezas). Con compra mínima dice cuántas compras van
+ * y desde cuántos boletos; en un combo, qué premio atrae más.
+ * Variantes (`?variante=`): en-vivo · cargando · sin-ventas · error · copiado · bloque · cerradas · solo-lectura ·
+ * minimo-cambiar · minimo-confirmar · minimo-quitar.
+ * `?seccion=garantias|mapa|compradores|compartir|donde` abre esa pestaña (garantías baja hasta ellas en Resumen).
  *
- * Transparencia del sorteo (`diseno/sorteo/`): la tarjeta «Sello de tus boletos» («N de M sellados») lleva a TR3
- * (`/rifa/[id]/sello`) cuando el repositorio tiene el sello de la rifa; en las rifas con número aleatorio, la tarjeta
- * «Día del sorteo» lleva a TR2 (`/rifa/[id]/sorteo`) y la lotería se cambia por «Número aleatorio en vivo».
+ * La fecha de cierre la da la rifa (Coljuegos 2025, A-01). «Sello de tus boletos» lleva a TR3 (`/rifa/[id]/sello`)
+ * cuando el repositorio tiene el sello; con número aleatorio, «Sorteo» lleva a TR2 (`/rifa/[id]/sorteo`).
  */
 import {
-  calcularAdelanto,
   formatearBoleto,
   formatearCantidad,
   formatearFecha,
@@ -18,46 +18,94 @@ import {
   formatearPesos,
   loteria,
   tamanoDe,
+  textoLugar,
   type BloqueNumeros,
+  type CompraMinima,
+  type EstadoRifa,
+  type Venta,
 } from "@clover/datos-rifadores";
+import { FRASE_SIN_AUTORIZACION } from "@clover/ui-movil";
 import * as Clipboard from "expo-clipboard";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, Share, StyleSheet, View, type ScrollViewInstance, type ScrollViewProps } from "react-native";
-import { useCarga } from "@/datos/repositorio";
-import { Aviso, Boton, BotonIcono, ErrorCarga, Fila, Hoja, Icono, Lista, Pantalla, Progreso, Segmentado, Tarjeta, Texto, Campo, type NombreIcono } from "@/locales";
-import { claro, color, esquina, espacio } from "@/tema";
+import { Platform, Share, StyleSheet, View, type ScrollViewInstance, type ScrollViewProps } from "react-native";
+import {
+  Avatar,
+  AvisoSinRed,
+  Bloque,
+  Boton,
+  BotonIcono,
+  Buscador,
+  Chip,
+  Enlace,
+  ErrorCarga,
+  Fila,
+  FilaChips,
+  Grupo,
+  Hoja,
+  Lista,
+  Pantalla,
+  Progreso,
+  Seccion,
+  Tarjeta,
+  Texto,
+  Vacio,
+} from "@/locales";
+import { compartirImagen } from "@/datos/documentos";
+import { Traducida } from "@/idiomas";
+import { CifraPlata } from "@/idiomas/CifraPlata";
+import { espacio, temas } from "@/tema";
 import { COMPRADORES, ENLACES, ESCENA, type CompradorPanel } from "@/flujos/f6/complementos";
-import { CajaIcono, ChipEstado, Esqueleto, FilaDato, Hueso, HuesosFilas, Marcador, Toast, useCuentaRegresiva, useToast } from "@/flujos/f6/componentes";
+import { HojaComoSeElige } from "@/flujos/f6/ganador";
+import { garantiasDe } from "@/flujos/f6/garantias";
 import {
   cierreDeVentas,
   elegirVariante,
-  formatearCuenta,
-  fraseCierre,
   mensajeCompartir,
   porcentajeVendido,
-  reglaCorta,
-  reglaCortaAleatorio,
-  textoCierre,
-  type CierreVentas,
 } from "@/flujos/f6/logica";
-import { IconoSorteo, type NombreIconoSorteo } from "@/flujos/f6/iconos-sorteo";
-import { MapaNumeros } from "@/flujos/f6/mapa";
+import { BuscarNumero, PantallaTramo, PestanaNumeros, rutaDeNumero, type DatosNumeros, type Nivel } from "@/flujos/f6/numeros";
+import { EncabezadoRifa, FilasDato, Nota, PastillaEnlace, PestanasRifa, Silueta, useAtras, useAviso, useCargaViva } from "@/flujos/f6/partes";
+import { MinimaPanel, PantallaDonde, QuePremioAtrae, estadoMinima, promedioCompra } from "@/flujos/f6/PanelPartes";
+import { imagenDe, Pieza, PIEZAS, type DatosPieza, type TipoPieza } from "@/flujos/f6/piezas";
 import { textoDemorados, textoSellados } from "@/flujos/f6/sello";
-import { Miniatura, PIEZAS, type DatosPieza, type TipoPieza } from "@/flujos/f6/piezas";
-import { InsigniaVerificado } from "@clover/ui-movil";
+import type Svg from "react-native-svg";
 
-const VARIANTES = ["en-vivo", "cargando", "sin-ventas", "error", "copiado", "bloque", "cerradas", "solo-lectura"] as const;
+const ESTADOS_CERRADA: readonly EstadoRifa[] = ["Ventas cerradas", "Sorteada", "Ganador no vendido"];
+const ESTADOS_TERMINADA: readonly EstadoRifa[] = ["Premio entregado", "Liquidada"];
+const VARIANTES = ["en-vivo", "cargando", "sin-ventas", "error", "copiado", "bloque", "cerradas", "solo-lectura", "minimo-cambiar", "minimo-confirmar", "minimo-quitar"] as const;
 type Variante = (typeof VARIANTES)[number];
-type Seccion = "garantias" | "mapa" | "compradores" | "compartir";
 
-export default function PanelRifa() {
+const PESTANAS = [
+  { valor: "resumen", texto: "Resumen" },
+  { valor: "numeros", texto: "Números" },
+  { valor: "compradores", texto: "Compradores" },
+  { valor: "compartir", texto: "Compartir" },
+] as const;
+type Pestana = (typeof PESTANAS)[number]["valor"];
+
+const PESTANA_DE: Record<string, Pestana> = { garantias: "resumen", mapa: "numeros", compradores: "compradores", compartir: "compartir" };
+
+/** Lo que se abre encima del panel sin cambiar de ruta. */
+type Vista = { tipo: "buscar" } | { tipo: "tramo"; ruta: Nivel[]; marcado?: number } | { tipo: "compradores" } | { tipo: "donde" };
+
+const NOMBRE_ALEATORIO = "Número al azar en vivo";
+const boletosTexto = (n: number) => `${formatearCantidad(n)} ${n === 1 ? "boleto" : "boletos"}`;
+
+export default function PanelPantalla() {
+  return (
+    <Traducida>
+      <PanelRifa />
+    </Traducida>
+  );
+}
+
+function PanelRifa() {
   const params = useLocalSearchParams<{ id: string; variante?: string; seccion?: string }>();
   const id = params.id ?? "RF-00142";
   const variante: Variante = elegirVariante(params.variante, VARIANTES, "en-vivo");
-  const seccion = params.seccion as Seccion | undefined;
 
-  const datos = useCarga(
+  const datos = useCargaViva(
     async (repo) => {
       const [rifa, rifador, reglas, ventas, bloques, resultado, sello] = await Promise.all([
         repo.obtenerRifa(id),
@@ -66,12 +114,16 @@ export default function PanelRifa() {
         repo.obtenerVentas(id),
         repo.obtenerBloques(id),
         repo.obtenerResultado(id),
-        // TR3: sin sello (o si la API aún no lo tiene) la tarjeta no se muestra.
+        // TR3: sin sello (o si la API aún no lo tiene) la fila no se muestra.
         repo.obtenerSello(id).catch(() => null),
       ]);
-      return { rifa, rifador, reglas, ventas, bloques, resultado, sello };
+      const fin = variante === "solo-lectura" || ESTADOS_TERMINADA.includes(rifa.estado);
+      const [entrega, liquidacion] = fin ? await Promise.all([repo.obtenerEntrega(id).catch(() => null), repo.obtenerLiquidacion(id).catch(() => null)]) : [null, null];
+      // Con la API, quienes compraron de verdad; en el ejemplo sigue la lista del diseño.
+      const recientes = repo.origen === "api" ? porComprador(await repo.listarVentasRecientes(id, 100)) : null;
+      return { rifa, rifador, reglas, ventas, bloques, resultado, sello, entrega, liquidacion, recientes };
     },
-    [id],
+    [id, variante],
   );
 
   // Actualización sola cada 30 segundos (supuesto), sin mover la pantalla.
@@ -87,452 +139,423 @@ export default function PanelRifa() {
     return () => clearInterval(t);
   }, [enVivo, recargar]);
 
-  const toast = useToast();
-  const [menu, setMenu] = useState(false);
+  const { aviso, avisar, descargar, bajando } = useAviso();
+  const dibujoPieza = useRef<Svg>(null);
+  const [creando, setCreando] = useState(false);
+  /** El mínimo recién bajado, mientras el panel se vuelve a cargar. */
+  const [minima, setMinima] = useState<{ valor: CompraMinima | undefined } | null>(null);
+  const [ahora] = useState(() => new Date(Date.now() - 5 * 3600_000).toISOString().replace("Z", "-05:00"));
+  const [elegida, setPestana] = useState<Pestana>(PESTANA_DE[params.seccion ?? ""] ?? (variante === "bloque" ? "numeros" : "resumen"));
+  const [vista, setVista] = useState<Vista | null>(params.seccion === "donde" ? { tipo: "donde" } : null);
+  const [hoja, setHoja] = useState<"menu" | "comprobantes" | "reporte" | "como" | null>(null);
   const [pieza, setPieza] = useState<TipoPieza>("historia");
-  const { mostrar } = toast;
   const listo = datos.estado === "listo";
   useEffect(() => {
-    if (variante === "copiado" && listo) mostrar("Enlace copiado");
-  }, [variante, mostrar, listo]);
+    if (variante === "copiado" && listo) avisar("Enlace copiado.");
+  }, [variante, avisar, listo]);
 
-  // Bajar a una sección (para revisar las mesas «desplazadas»).
+  // La variante «bloque» abre el tramo del 0427 apenas hay datos (para revisar la mesa).
+  const boletosRifa = listo ? datos.datos.datos.rifa.boletos : 0;
+  const [abierto, setAbierto] = useState(false);
+  if (variante === "bloque" && boletosRifa > 0 && !abierto) {
+    setAbierto(true);
+    const n = 427 % boletosRifa;
+    setVista({ tipo: "tramo", ruta: rutaDeNumero(n, boletosRifa), marcado: n });
+  }
+
   const scroll = useRef<ScrollViewInstance>(null);
-  const bajar = (s: Seccion) => (y: number) => {
-    if (seccion === s) setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, y - espacio[2]), animated: false }), 50);
+  const bajarA = (y: number) => {
+    if (params.seccion === "garantias") setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, y - espacio[2]), animated: false }), 50);
   };
 
-  const titulo = datos.estado === "listo" ? datos.datos.rifa.titulo : undefined;
   const cabecera = {
-    titulo,
     atras: () => (router.canGoBack() ? router.back() : router.replace("/mis-rifas")),
-    acciones: <BotonIcono icono="mas-opciones" etiqueta="Más opciones" onPress={() => setMenu(true)} />,
+    acciones: <BotonIcono icono="mas-opciones" etiqueta="Más opciones" relleno onPress={() => setHoja("menu")} />,
   };
 
   if (datos.estado === "error") {
     return (
-      <Pantalla cabecera={cabecera}>
-        <ErrorCarga mensaje={datos.error} onReintentar={datos.reintentar} />
+      <Pantalla cabecera={{ atras: cabecera.atras }}>
+        <ErrorCarga titulo="No pudimos abrir tu rifa" mensaje="La venta sigue andando. Revisa tu conexión e intenta de nuevo." onReintentar={datos.reintentar} />
       </Pantalla>
     );
   }
 
   if (datos.estado === "cargando" || variante === "cargando") {
     return (
-      <Pantalla cabecera={cabecera} accion={<Boton texto="Compartir" icono="compartir" bloque deshabilitado />}>
-        <Esqueleto>
-          <View style={{ flexDirection: "row", gap: espacio[3] }}>
-            <Hueso ancho={64} alto={64} />
-            <View style={{ flex: 1, gap: espacio[2] }}>
-              <Hueso ancho="40%" />
-              <Hueso ancho="80%" />
-              <Hueso ancho="60%" />
-            </View>
-          </View>
-          <Tarjeta>
-            <Hueso ancho="50%" alto={40} />
-            <Hueso alto={8} />
-          </Tarjeta>
-          <HuesosFilas n={10} alto={32} />
-          <HuesosFilas n={5} alto={48} />
-        </Esqueleto>
+      <Pantalla cabecera={{ atras: cabecera.atras }}>
+        <Silueta etiqueta="Cargando tu rifa" />
       </Pantalla>
     );
   }
 
-  const { rifa, rifador, reglas, ventas, resultado, sello } = datos.datos;
+  const { rifador, reglas, ventas, resultado, sello, entrega, liquidacion, recientes } = datos.datos.datos;
+  const rifa = minima ? { ...datos.datos.datos.rifa, compraMinima: minima.valor } : datos.datos.datos.rifa;
   const aleatorio = rifa.tipoSorteo === "aleatorio";
   const tamano = tamanoDe(rifa.boletos, reglas.tamanos);
-  const cifras = tamano.cifras;
   const sinVentas = variante === "sin-ventas";
-  const cerrado = variante === "cerradas" || variante === "solo-lectura";
-  const conError = variante === "error";
-  const escena = sinVentas ? ESCENA.sinVentas : ESCENA.hoy;
+  // Manda el estado de la rifa; `?variante=` solo lo adelanta para ver el ejemplo.
+  const terminada = variante === "solo-lectura" || ESTADOS_TERMINADA.includes(rifa.estado);
+  const cerradas = !terminada && (variante === "cerradas" || ESTADOS_CERRADA.includes(rifa.estado));
+  const cerrado = cerradas || terminada;
+  const pestana: Pestana = cerrado && elegida === "compartir" ? "resumen" : elegida;
+  // La actualización falló: se ven los últimos datos buenos, con su aviso.
+  const conError = variante === "error" || datos.datos.viejos !== null;
+  const escena = recientes ? ahora : sinVentas ? ESCENA.sinVentas : ESCENA.hoy;
   const horaEscena = formatearHora(escena);
   const nombreLoteria = aleatorio ? NOMBRE_ALEATORIO : loteria(rifa.loteria).nombre;
   // A-01: la fecha de cierre la da la rifa; solo con la regla vieja («horas_antes») se calcula.
   const cierre = cierreDeVentas(rifa, reglas, resultado);
-  const cuandoCierre = cierre ? `el ${formatearFecha(cierre.fecha)} a las ${cierre.hora}` : undefined;
-  const enlace = ENLACES[rifa.id] ?? rifa.enlace;
+  // Se muestra sin «https://», como en las piezas; al copiarlo va completo.
+  const enlace = ((recientes ? undefined : ENLACES[rifa.id]) ?? rifa.enlace).replace(/^https?:\/\//, "");
 
   const vendidos = sinVentas ? 0 : cerrado ? (resultado?.vendidosAlCierre ?? ventas.vendidos) : ventas.vendidos;
   const reservados = sinVentas || cerrado ? 0 : ventas.reservados;
   const disponibles = rifa.boletos - vendidos - reservados;
-  const pct = porcentajeVendido(vendidos, rifa.boletos);
   const recaudo = vendidos * rifa.precio;
-  const hoy = sinVentas ? { boletos: 0, recaudo: 0 } : ventas.hoy;
-  const compradores = sinVentas ? [] : (COMPRADORES[rifa.id] ?? []);
+  const compradores = sinVentas ? [] : (recientes ?? COMPRADORES[rifa.id] ?? []);
   const numCompradores = sinVentas ? 0 : ventas.compradoresDistintos;
+  const bloques: BloqueNumeros[] = sinVentas ? datos.datos.datos.bloques.map((b) => ({ ...b, vendidos: 0, reservados: 0, disponibles: b.hasta - b.desde + 1 })) : datos.datos.datos.bloques;
 
-  const bloques: BloqueNumeros[] = sinVentas
-    ? datos.datos.bloques.map((b) => ({ ...b, vendidos: 0, reservados: 0, disponibles: b.hasta - b.desde + 1 }))
-    : datos.datos.bloques;
-
-  const adelanto = calcularAdelanto({ boletos: rifa.boletos, precio: rifa.precio, valorPremio: rifa.premio.valor, porcentajes: reglas.porcentajes, polizaPropia: rifa.poliza?.modo === "propia" });
-  const autorizada = rifa.linea.find((h) => h.estado === "Autorizada");
-
-  const mensaje = mensajeCompartir({
-    rifador: rifador.nombre,
-    premio: rifa.premio.nombre,
+  const numeros: DatosNumeros = {
+    rifaId: rifa.id,
     boletos: rifa.boletos,
-    precio: rifa.precio,
-    fechaSorteo: rifa.fechaSorteo,
-    horaSorteo: rifa.horaSorteo,
-    loteria: nombreLoteria,
-    ...(aleatorio ? { tipoSorteo: "aleatorio" as const } : {}),
-    autorizacion: rifa.autorizacion,
-    enlace,
-  });
-  const datosPieza: DatosPieza = {
-    premio: rifa.premio.nombre,
-    valorPremio: rifa.premio.valor,
-    precio: rifa.precio,
-    boletos: rifa.boletos,
-    fechaSorteo: rifa.fechaSorteo,
-    horaSorteo: rifa.horaSorteo,
-    loteria: nombreLoteria,
-    reglaCorta: aleatorio ? reglaCortaAleatorio(tamano) : reglaCorta(tamano),
-    autorizacion: rifa.autorizacion,
-    rifador: rifador.nombre,
-    enlace,
-    mensaje,
+    cifras: tamano.cifras,
+    vacio: sinVentas,
+    cerrado,
+    ganador: terminada && resultado?.vendido ? resultado.boletoGanador : undefined,
+    fechaEscena: escena,
+    minutosReserva: reglas.reservaMinutos,
+    compradores,
+    onCompartir: cerrado ? undefined : () => (setVista(null), setPestana("compartir")),
   };
+  const cerrarVista = () => setVista(null);
+
+  if (vista?.tipo === "buscar") return <BuscarNumero d={numeros} atras={cerrarVista} onEncontrado={(n) => setVista({ tipo: "tramo", ruta: rutaDeNumero(n, rifa.boletos), marcado: n })} />;
+  if (vista?.tipo === "tramo") return <PantallaTramo d={numeros} inicio={vista.ruta} marcado={vista.marcado} atras={cerrarVista} />;
+  if (vista?.tipo === "compradores") return <TodosLosCompradores compradores={compradores} total={numCompradores} atras={cerrarVista} />;
+
+  const garantias = garantiasDe(rifa, rifador, reglas);
+
+  const datosPieza: DatosPieza = {
+    premio: rifa.titulo,
+    categoria: rifa.premio.categoria,
+    precio: rifa.precio,
+    fechaSorteo: rifa.fechaSorteo,
+    loteria: nombreLoteria,
+    autorizacion: rifa.autorizacion,
+    enlace,
+    mensaje: mensajeCompartir({ premio: rifa.titulo, precio: rifa.precio, fechaSorteo: rifa.fechaSorteo, loteria: nombreLoteria, tipoSorteo: rifa.tipoSorteo, autorizacion: rifa.autorizacion, enlace }),
+  };
+  const piezaElegida = PIEZAS.find((x) => x.tipo === pieza);
 
   const copiar = async () => {
     await Clipboard.setStringAsync(`https://${enlace}`);
-    toast.mostrar("Enlace copiado");
+    avisar("Enlace copiado.");
   };
-  const compartir = () => {
-    const nombre = PIEZAS.find((x) => x.tipo === pieza)?.nombre ?? "";
-    void Share.share({ message: mensaje, title: `${rifa.premio.nombre} · ${nombre}` });
+  const compartirPieza = async () => {
+    if (pieza === "mensaje") {
+      try {
+        await Share.share({ message: datosPieza.mensaje, title: rifa.titulo });
+      } catch {
+        // Sin hoja para compartir (algunos navegadores), el mensaje queda copiado.
+        await Clipboard.setStringAsync(datosPieza.mensaje);
+        avisar("Mensaje copiado.");
+      }
+      return;
+    }
+    if (creando) return;
+    setCreando(true);
+    try {
+      await compartirImagen(await imagenDe(dibujoPieza, pieza), `${pieza}-${rifa.id}.png`);
+      if (Platform.OS === "web") avisar("Imagen descargada.", "descargar");
+    } catch {
+      avisar("No pudimos crear la imagen. Intenta de nuevo.", "alerta");
+    } finally {
+      setCreando(false);
+    }
   };
+  const ir = (ruta: string) => {
+    setHoja(null);
+    router.push(ruta as Href);
+  };
+  const reintentar = () => {
+    setTirando(true);
+    recargar();
+  };
+  const rutaSorteo = aleatorio ? `/rifa/${rifa.id}/sorteo` : rifa.estado === "Ventas cerradas" || variante === "cerradas" ? `/rifa/${rifa.id}/sorteo?variante=cerradas` : variante === "solo-lectura" ? `/rifa/${rifa.id}/sorteo?variante=verificado` : `/rifa/${rifa.id}/sorteo`;
 
-  const accion = cerrado ? (
-    variante === "solo-lectura" ? (
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        <Boton texto="Sorteo y resultado" variante="texto" onPress={() => router.push(`/rifa/${rifa.id}/sorteo?variante=verificado`)} />
-        <Boton texto="Entrega" variante="texto" onPress={() => router.push(`/rifa/${rifa.id}/entrega?variante=validada`)} />
-        <Boton texto="Liquidación" variante="texto" onPress={() => router.push(`/rifa/${rifa.id}/liquidacion`)} />
-      </View>
-    ) : undefined
+  const sinCompradores = pestana === "compradores" && numCompradores === 0;
+  const accion = terminada || sinCompradores ? undefined : cerradas ? (
+    <Boton texto="Ver el sorteo" icono="boleto" bloque onPress={() => ir(rutaSorteo)} />
+  ) : pestana === "compartir" ? (
+    <Boton texto={piezaElegida?.compartir ?? "Compartir"} icono="compartir" variante="compra" bloque cargando={creando} onPress={() => void compartirPieza()} />
   ) : (
-    <>
-      <Toast texto={toast.texto} />
-      <Boton texto="Compartir" icono="compartir" bloque onPress={compartir} />
-    </>
+    <Boton texto="Compartir" icono="compartir" variante="compra" bloque onPress={() => setPestana("compartir")} />
   );
 
-  const scrollProps = { ref: scroll } as ScrollViewProps;
+  const pct = porcentajeVendido(vendidos, rifa.boletos);
+  const vendidosDe = `${formatearCantidad(vendidos)} de ${formatearCantidad(rifa.boletos)} vendidos`;
+
+  const lugar = textoLugar(rifa.lugar);
+  const conMinima = !cerrado && Boolean(rifa.compraMinima);
+  const estadoVisible = terminada ? "Terminada" : variante === "cerradas" ? "Ventas cerradas" : rifa.estado;
+  const masEstado = cerrado ? null : rifa.combo ? `${rifa.combo.premios.length} premios` : estadoMinima(rifa.compraMinima, disponibles);
+
+  if (vista?.tipo === "donde") return <PantallaDonde rifa={rifa} porDepartamento={sinVentas ? undefined : ventas.porDepartamento} atras={cerrarVista} accion={cerrado ? undefined : <Boton texto="Compartir" icono="compartir" variante="compra" bloque onPress={() => (setVista(null), setPestana("compartir"))} />} />;
 
   return (
     <Pantalla
       cabecera={cabecera}
       accion={accion}
-      onActualizar={enVivo || conError ? () => (setTirando(true), recargar()) : undefined}
+      encima={aviso}
+      onActualizar={enVivo || conError ? reintentar : undefined}
       actualizando={tirando && datos.actualizando}
-      scrollProps={scrollProps}
+      scrollProps={{ ref: scroll } as ScrollViewProps}
+      contenidoStyle={{ gap: 14 }}
     >
-      {/* Encabezado de la rifa */}
-      <View style={estilos.encabezado}>
-        <Marcador icono="premio" style={{ width: 64, height: 64 }} />
-        <View style={{ flex: 1, gap: 4, alignItems: "flex-start" }}>
-          <ChipEstado texto={variante === "solo-lectura" ? "Liquidada" : variante === "cerradas" ? "Ventas cerradas" : rifa.estado} />
-          <View style={estilos.linea}>
-            <Icono nombre="fecha" tamano={16} />
-            <Texto nivel="dato">
-              Sorteo {formatearFecha(rifa.fechaSorteo)} · {rifa.horaSorteo}
-            </Texto>
-          </View>
-          <Texto>{nombreLoteria}</Texto>
-          <Texto>
-            Boleto <Texto mono>{formatearPesos(rifa.precio)}</Texto> · <Texto mono>{formatearCantidad(rifa.boletos)}</Texto> boletos
-          </Texto>
-          {rifa.autorizacion ? (
-            <Texto nivel="dato" tono="secundario">
-              {rifa.autorizacion}
-            </Texto>
-          ) : null}
-        </View>
-      </View>
+      <EncabezadoRifa rifa={rifa} tono={terminada ? "trebol" : "pino"} estado={[estadoVisible, masEstado].filter(Boolean).join(" · ")} />
 
-      {conError ? (
-        <Aviso icono="alerta" texto={`No pudimos actualizar las ventas. Lo que ves es de las ${horaEscena}.`} accion={<Boton texto="Reintentar" variante="texto" onPress={() => (setTirando(true), recargar())} style={{ alignSelf: "flex-start", marginLeft: -espacio[2] }} />} />
-      ) : null}
-
-      {/* Ventas */}
-      <Tarjeta>
-        <View style={estilos.cabeza}>
-          <Texto nivel="pie">{cerrado ? (cuandoCierre ? `Ventas cerradas ${cuandoCierre}` : "Ventas cerradas") : "Ventas en vivo"}</Texto>
-          {!cerrado ? (
-            <Texto nivel="pie" mono tono="secundario" accessibilityLiveRegion="polite">
-              {datos.actualizando ? "Actualizando…" : `Actualizado ${horaEscena}`}
-            </Texto>
-          ) : null}
-        </View>
-        <View>
-          <Texto nivel="h1" mono tono={conError ? "secundario" : "primario"}>
-            {formatearCantidad(vendidos)}
+      {pestana !== "resumen" ? null : sinVentas ? (
+        <Bloque tono="menta" style={{ gap: espacio[2] }}>
+          <Texto nivel="h1" tono="verde" style={{ fontSize: 32, lineHeight: 36 }}>
+            Tu rifa ya está en venta
           </Texto>
-          <Texto tono="secundario">
-            de <Texto mono tono="secundario">{formatearCantidad(rifa.boletos)}</Texto> boletos vendidos
+          <Texto nivel="cuerpoFuerte" tono="verde">
+            Comparte el enlace para que lleguen los primeros compradores.
           </Texto>
-        </View>
-        <View style={estilos.progreso} accessible accessibilityRole="progressbar" accessibilityLabel={`${pct} % vendido: ${formatearCantidad(vendidos)} de ${formatearCantidad(rifa.boletos)} boletos`}>
-          <View style={{ flex: 1 }}>
-            <Progreso valor={pct} />
+          <View style={{ marginTop: espacio[2] }}>
+            <PastillaEnlace enlace={enlace} onCopiar={copiar} />
           </View>
-          <Texto nivel="dato" style={{ minWidth: 40, textAlign: "right" }}>
-            {pct} %
-          </Texto>
-        </View>
-        <View>
-          <FilaDato etiqueta="Recaudo" valor={formatearPesos(recaudo)} gris={conError} />
-          {cerrado ? (
-            <FilaDato etiqueta="Sin vender" valor={`${formatearCantidad(rifa.boletos - vendidos)} boletos`} linea={false} />
-          ) : (
-            <>
-              <FilaDato etiqueta="Vendidos hoy" valor={`${formatearCantidad(hoy.boletos)} ${hoy.boletos === 1 ? "boleto" : "boletos"} · ${formatearPesos(hoy.recaudo)}`} gris={conError} />
-              <FilaDato etiqueta="Reservados ahora" valor={formatearCantidad(reservados)} gris={conError} />
-              <FilaDato etiqueta="Disponibles" valor={formatearCantidad(disponibles)} gris={conError} linea={false} />
-            </>
+        </Bloque>
+      ) : (
+        <>
+          {conError ? <AvisoSinRed texto={`No pudimos actualizar. Estos son los datos de las ${horaEscena}.`} onReintentar={reintentar} /> : null}
+          <Bloque tono="pino" style={{ gap: 0 }}>
+            <View style={estilos.entre}>
+              <Texto nivel="pieFuerte" tono="verde">
+                {cerrado ? "Recaudo final" : "Recaudo"}
+              </Texto>
+              <Texto nivel="pieFuerte" tono="verde" accessibilityLiveRegion="polite" style={{ fontSize: 13 }}>
+                {terminada ? "Final" : cerrado ? (cierre ? `${formatearFecha(cierre.fecha).slice(0, 5)} · ${cierre.hora}` : "") : datos.actualizando ? "Actualizando…" : horaEscena}
+              </Texto>
+            </View>
+            <CifraPlata valor={formatearPesos(recaudo)} style={{ marginTop: 6 }} />
+            <View style={{ marginTop: espacio[3] }}>
+              <Progreso valor={pct} fina sobreTinta etiqueta={`${pct} % vendido: ${vendidosDe}`} />
+            </View>
+            <View style={[estilos.entre, { marginTop: 10 }]}>
+              <Texto nivel="pieFuerte">{vendidosDe}</Texto>
+              <Texto nivel="dato">{pct} %</Texto>
+            </View>
+            <View style={estilos.pieBloque}>
+              <Texto nivel="pieFuerte" tono="verde">
+                {terminada
+                  ? entrega?.fecha
+                    ? `Premio entregado el ${formatearFecha(entrega.fecha)}`
+                    : "Premio entregado"
+                  : cerrado
+                    ? disponibles > 0
+                      ? `${boletosTexto(disponibles)} sin vender no participan`
+                      : "Vendiste todos los boletos"
+                    : `Hoy: ${boletosTexto(ventas.hoy.boletos)} · ${formatearPesos(ventas.hoy.recaudo)}`}
+              </Texto>
+            </View>
+          </Bloque>
+        </>
+      )}
+
+      {/* Con las ventas cerradas ya no se comparte para vender. */}
+      <PestanasRifa etiqueta="Secciones de la rifa" opciones={cerrado ? PESTANAS.filter((p) => p.valor !== "compartir") : PESTANAS} valor={pestana} onCambiar={setPestana} />
+
+      {pestana === "resumen" ? (
+        <>
+          {cerrado ? null : (
+            <View style={{ gap: 10 }}>
+              {conMinima && !sinVentas && ventas.compras !== undefined ? (
+                <View style={{ flexDirection: "row", gap: espacio[3] }}>
+                  <Cuenta nombre="Compras" valor={formatearCantidad(ventas.compras)} />
+                  <Cuenta nombre="Boletos por compra" valor={promedioCompra(vendidos, ventas.compras)} />
+                </View>
+              ) : (
+                <>
+                  <View style={{ flexDirection: "row", gap: espacio[3] }}>
+                    <Cuenta nombre="Reservados" valor={formatearCantidad(reservados)} />
+                    <Cuenta nombre="Disponibles" valor={formatearCantidad(disponibles)} />
+                  </View>
+                  <Texto nivel="pie" tono="secundario">
+                    {reglas.reservaMinutos
+                      ? `Un reservado vuelve a quedar disponible si no se paga en ${reglas.reservaMinutos} minutos.`
+                      : "Un reservado vuelve a quedar disponible si no se paga a tiempo."}
+                  </Texto>
+                </>
+              )}
+            </View>
           )}
-        </View>
-        {!cerrado ? (
-          <Texto nivel="pie" tono="secundario">
-            {reglas.reservaMinutos
-              ? `Un número reservado vuelve a estar disponible si no se paga en ${reglas.reservaMinutos} minutos.`
-              : "Un número reservado vuelve a estar disponible si no se paga a tiempo."}
-          </Texto>
-        ) : null}
-      </Tarjeta>
 
-      {/* Cierre de ventas */}
-      {variante === "cerradas" ? (
-        <Aviso
-          icono="reloj"
-          texto={`${cuandoCierre ? `Las ventas se cerraron ${cuandoCierre}.` : "Las ventas se cerraron."} Vendiste ${formatearCantidad(vendidos)} de ${formatearCantidad(rifa.boletos)} boletos.`}
-          accion={
-            <Boton
-              texto="Ver el sorteo"
-              onPress={() => router.push(aleatorio ? `/rifa/${rifa.id}/sorteo` : `/rifa/${rifa.id}/sorteo?variante=cerradas`)}
-              style={{ alignSelf: "flex-start", marginTop: espacio[2] }}
+          {conMinima ? (
+            <MinimaPanel
+              rifa={rifa}
+              disponibles={disponibles}
+              vista={variante === "minimo-cambiar" ? "cambiar" : variante === "minimo-confirmar" ? "confirmar" : variante === "minimo-quitar" ? "quitar" : undefined}
+              onAviso={avisar}
+              onCambio={(valor) => setMinima({ valor })}
             />
-          }
-        />
-      ) : !cerrado && cierre ? (
-        <CuentaCierre desde={escena} cierre={cierre} />
-      ) : null}
+          ) : null}
 
-      {/* TR2 · Día del sorteo con número aleatorio */}
-      {aleatorio && variante !== "solo-lectura" ? (
-        <TarjetaEntrada
-          icono="en-vivo"
-          titulo="Día del sorteo"
-          detalle={`${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}`}
-          texto="Número aleatorio en vivo. Clover conduce y transmite el sorteo; tú compartes el enlace."
-          onPress={() => router.push(`/rifa/${rifa.id}/sorteo`)}
-        />
-      ) : null}
+          {cerrado || sinVentas ? null : <QuePremioAtrae rifa={rifa} porPremio={ventas.porPremio} video={rifa.premio.tieneVideo ? <Enlace onPress={() => ir("/videos")}>Ver el video</Enlace> : undefined} />}
 
-      {/* Garantías */}
-      {!sinVentas ? (
-        <View onLayout={(e) => bajar("garantias")(e.nativeEvent.layout.y)}>
-          <Garantias
-            filas={[
-              { nombre: "Rifador verificado", icono: "insignia", detalle: `${rifador.nombre}${rifador.nit ? ` · NIT ${rifador.nit}` : ""}`, ok: rifador.verificado },
-              { nombre: "Premio verificado", icono: "premio", detalle: "Factura y serial revisados por Clover", ok: rifa.evidencias.every((e) => e.estado === "Aprobada") },
-              ...(rifa.autorizacion
-                ? [{ nombre: `Autorización ${rifa.autorizacion}`, icono: "autorizacion" as const, detalle: autorizada ? `Autorizada el ${formatearFecha(autorizada.fecha)}` : "Autorizada", ok: true }]
-                : []),
-              ...(rifa.poliza
-                ? [{ nombre: "Póliza vigente", icono: "poliza" as const, detalle: `${rifa.poliza.numero ?? "Póliza"} · ${rifa.poliza.modo === "aliada" ? "Aseguradora aliada" : "Póliza propia"}`, ok: rifa.poliza.vigente }]
-                : []),
-              { nombre: "Derechos pagados", icono: "derechos-pagados", detalle: `${formatearPesos(adelanto.derechos)}${rifa.comprobanteDerechos ? ` · ${rifa.comprobanteDerechos}` : ""}`, ok: Boolean(rifa.comprobanteDerechos) },
-            ]}
-            onDescargar={(n) => toast.mostrar(`Descargamos: ${n}`)}
-          />
-        </View>
-      ) : null}
+          {terminada ? (
+            <Grupo>
+              <Fila icono="boleto" titulo="Sorteo" detalle={resultado ? `Ganó el ${formatearBoleto(resultado.boletoGanador, tamano.cifras).replace("N.º ", "")}` : nombreLoteria} onPress={() => ir(rutaSorteo)} />
+              <Fila
+                icono="premio"
+                titulo="Entrega"
+                detalle={[entrega?.fecha ? formatearFecha(entrega.fecha) : undefined, resultado?.ganador?.nombre].filter(Boolean).join(" · ") || "Premio entregado"}
+                onPress={() => ir(variante === "solo-lectura" ? `/rifa/${rifa.id}/entrega?variante=validada` : `/rifa/${rifa.id}/entrega`)}
+              />
+              <Fila icono="banco" titulo="Liquidación" detalle={liquidacion ? `Te desembolsamos ${formatearPesos(liquidacion.desembolso).replace(" ", "\u00a0")}` : "Mira tu liquidación"} onPress={() => ir(`/rifa/${rifa.id}/liquidacion`)} />
+            </Grupo>
+          ) : (
+            <Seccion titulo={cerrado ? undefined : "Lo que viene"} style={{ marginTop: cerrado ? 0 : espacio[3] }}>
+              <Grupo>
+                {cerrado ? null : <Fila icono="ubicacion" titulo="Dónde se vende" detalle={lugar} onPress={() => setVista({ tipo: "donde" })} />}
+                {!cerrado && cierre ? <Fila icono="reloj" titulo="Cierran las ventas" detalle={`${formatearFecha(cierre.fecha)} · ${cierre.hora}${cierre.regla === "dia_habil_anterior" ? ", el día hábil anterior al sorteo" : ""}`} /> : null}
+                <Fila
+                  icono={aleatorio ? "azar" : "boleto"}
+                  titulo={cerrado ? "El sorteo" : "Sorteo"}
+                  detalle={`${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo} · ${nombreLoteria}`}
+                  etiqueta={`Sorteo: ${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}, ${nombreLoteria}`}
+                  onPress={() => (cerrado || aleatorio ? ir(rutaSorteo) : setHoja("como"))}
+                />
+                {sello ? (
+                  <Fila
+                    icono="candado"
+                    titulo="Sello de tus boletos"
+                    detalle={sinVentas ? "Se sellan solos cuando empieces a vender" : sello.demorados > 0 ? `${textoSellados(sello)}. ${textoDemorados(sello.demorados)}: Clover los reintenta solo.` : textoSellados(sello)}
+                    etiqueta={sinVentas ? undefined : `Sello de tus boletos: ${textoSellados(sello)}${sello.demorados > 0 ? `. ${textoDemorados(sello.demorados)}` : ""}`}
+                    onPress={() => ir(`/rifa/${rifa.id}/sello`)}
+                  />
+                ) : null}
+              </Grupo>
+            </Seccion>
+          )}
 
-      {/* TR3 · Sello de los boletos */}
-      {sello && !sinVentas ? (
-        <TarjetaEntrada
-          icono="huella"
-          titulo="Sello de tus boletos"
-          detalle={textoSellados(sello)}
-          texto={sello.demorados > 0 ? `${textoDemorados(sello.demorados)}. Clover los reintenta solo.` : "Cada boleto vendido queda con un sello público."}
-          onPress={() => router.push(`/rifa/${rifa.id}/sello`)}
-        />
-      ) : null}
-
-      {/* Mapa de números */}
-      <View onLayout={(e) => bajar("mapa")(e.nativeEvent.layout.y)}>
-        <MapaNumeros
-          rifaId={rifa.id}
-          boletos={rifa.boletos}
-          cifras={cifras}
-          conteo={{ vendidos, reservados, disponibles }}
-          bloques={bloques}
-          vacio={sinVentas}
-          horaEscena={horaEscena}
-          fechaEscena={escena}
-          compradores={compradores}
-          inicial={variante === "bloque" ? 427 % rifa.boletos : undefined}
-        />
-      </View>
-
-      {/* Compradores */}
-      <View onLayout={(e) => bajar("compradores")(e.nativeEvent.layout.y)}>
-        <Compradores compradores={compradores} total={numCompradores} onCopiar={copiar} />
-      </View>
-
-      {/* Comparte tu rifa */}
-      {!cerrado ? (
-        <View onLayout={(e) => bajar("compartir")(e.nativeEvent.layout.y)} style={{ gap: espacio[4] }}>
-          <Texto nivel="h3">Comparte tu rifa</Texto>
-          <View style={estilos.enlace}>
-            <Icono nombre="enlace" tamano={20} />
-            <Texto nivel="dato" numberOfLines={1} style={{ flex: 1 }}>
-              {enlace}
-            </Texto>
-            <Boton texto="Copiar" variante="secundario" onPress={copiar} etiqueta={`Copiar el enlace ${enlace}`} style={{ paddingHorizontal: espacio[4] }} />
+          <View onLayout={(e) => bajarA(e.nativeEvent.layout.y)}>
+            <Seccion titulo={garantias.length === 5 ? "5 garantías" : "Garantías"} accion={<Enlace onPress={() => setHoja("comprobantes")}>Ver los comprobantes</Enlace>} style={{ marginTop: espacio[3] }}>
+              <Grupo>
+                {garantias.map((g) => (
+                  <Fila
+                    key={g.nombre}
+                    icono={g.icono}
+                    titulo={g.nombre}
+                    detalle={g.detalle}
+                    etiqueta={`${g.nombre}: ${g.detalle}`}
+                    onPress={() => setHoja("comprobantes")}
+                  />
+                ))}
+                <View style={{ paddingVertical: 14, gap: espacio[1] }}>
+                  {rifa.autorizacion ? null : <Texto nivel="pie">{FRASE_SIN_AUTORIZACION}</Texto>}
+                  <Texto nivel="pie" tono="secundario">
+                    Tus compradores ven este mismo sello en la ficha y en su boleto.
+                  </Texto>
+                </View>
+              </Grupo>
+            </Seccion>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: espacio[3], paddingVertical: 4, paddingRight: espacio[4] }} style={{ marginRight: -espacio[4] }}>
-            {PIEZAS.map((x) => (
-              <Miniatura key={x.tipo} tipo={x.tipo} nombre={x.nombre} medida={x.medida} d={datosPieza} elegida={pieza === x.tipo} onPress={() => setPieza(x.tipo)} />
-            ))}
-          </ScrollView>
-          <Boton texto="Descargar el código QR de la rifa" variante="texto" icono="qr" onPress={() => toast.mostrar("Descargamos el código QR de la rifa")} style={{ alignSelf: "flex-start", marginLeft: -espacio[2] }} />
-          <Texto nivel="pie" tono="secundario">
-            Las piezas se generan con los datos de tu rifa. El texto legal no se puede quitar.
-          </Texto>
-        </View>
+        </>
       ) : null}
 
-      {cerrado ? <Toast texto={toast.texto} flotante={false} /> : null}
+      {pestana === "numeros" ? (
+        <PestanaNumeros d={numeros} conteo={{ vendidos, reservados, disponibles }} bloques={bloques} onBuscar={() => setVista({ tipo: "buscar" })} onAbrir={(n) => setVista({ tipo: "tramo", ruta: [n] })} />
+      ) : null}
 
-      <Hoja visible={menu} onCerrar={() => setMenu(false)} accion={<Boton texto="Cancelar" variante="texto" onPress={() => setMenu(false)} />}>
-        <Lista>
-          <Fila titulo="Ver la ficha pública" icono="ojo" onPress={() => (setMenu(false), router.push("/cuenta/perfil-publico"))} />
-          <Fila titulo="Descargar el reporte de ventas (PDF)" icono="descargar" onPress={() => (setMenu(false), toast.mostrar("Descargamos el reporte de ventas"))} />
-          <Fila titulo="Ir al canal de la rifa" icono="canal" onPress={() => (setMenu(false), router.push(`/mensajes/canal/${rifa.id}`))} />
-          <Fila titulo="Ver las preguntas de la rifa" icono="preguntar" onPress={() => (setMenu(false), router.push("/mensajes/preguntas"))} />
-          <Fila titulo="Ayuda con esta rifa" icono="info" onPress={() => (setMenu(false), router.push("/cuenta/historial?segmento=soporte"))} />
+      {pestana === "compradores" ? <Compradores compradores={compradores} total={numCompradores} onCopiar={copiar} onTodos={() => setVista({ tipo: "compradores" })} /> : null}
+
+      {pestana === "compartir" ? (
+        <>
+          <Seccion titulo="Enlace de tu rifa" style={{ marginTop: espacio[2] }}>
+            <PastillaEnlace enlace={enlace} onCopiar={copiar} />
+          </Seccion>
+          <Seccion titulo="Piezas listas" style={{ marginTop: espacio[3] }}>
+            <FilaChips corrida>
+              {PIEZAS.map((x) => (
+                <Chip key={x.tipo} texto={x.nombre} activo={pieza === x.tipo} onPress={() => setPieza(x.tipo)} />
+              ))}
+            </FilaChips>
+            <View style={{ marginTop: 2 }}>
+              <Pieza tipo={pieza} d={datosPieza} dibujo={dibujoPieza} />
+            </View>
+            <Texto nivel="pie" tono="secundario" centrado>
+              La línea de juego responsable no se puede quitar.
+            </Texto>
+          </Seccion>
+        </>
+      ) : null}
+
+      <Hoja visible={hoja === "menu"} onCerrar={() => setHoja(null)} titulo="Esta rifa">
+        <Lista suelta>
+          <Fila titulo="Ver la ficha pública" icono="ojo" onPress={() => ir("/cuenta/perfil-publico")} />
+          <Fila titulo="Canal de la rifa" icono="canal" onPress={() => ir(`/mensajes/canal/${rifa.id}`)} />
+          <Fila titulo="Preguntas" icono="mensajes" onPress={() => ir("/mensajes/preguntas")} />
+          <Fila titulo="Regalos" detalle="Para quienes ya compraron" icono="regalo" onPress={() => ir(`/rifa/${rifa.id}/regalos`)} />
+          <Fila titulo="Dónde se vende" detalle={lugar} icono="ubicacion" onPress={() => (setHoja(null), setVista({ tipo: "donde" }))} />
+          <Fila titulo="Reporte de ventas" icono="descargar" onPress={() => setHoja("reporte")} />
+          <Fila titulo="Ayuda con esta rifa" icono="info" onPress={() => ir("/cuenta/historial?segmento=soporte")} />
         </Lista>
       </Hoja>
+
+      <Hoja
+        visible={hoja === "reporte"}
+        onCerrar={() => setHoja(null)}
+        titulo="Reporte de ventas"
+        accion={<Boton texto="Descargar PDF" icono="descargar" bloque cargando={bajando === "reporte_ventas"} onPress={() => void descargar({ clave: "reporte_ventas", rifaId: rifa.id }, "Reporte descargado en tus archivos.").then(() => setHoja(null))} />}
+      >
+        <FilasDato
+          filas={[
+            { concepto: "Rifa", valor: rifa.id },
+            { concepto: "Boletos vendidos", valor: `${formatearCantidad(vendidos)} de ${formatearCantidad(rifa.boletos)}` },
+            { concepto: "Recaudo", valor: formatearPesos(recaudo) },
+            { concepto: "Se vende en", valor: lugar },
+            { concepto: "Corte", valor: cerrado && cierre ? `${formatearFecha(cierre.fecha)} · ${cierre.hora}` : `${formatearFecha(escena)} · ${horaEscena}` },
+          ]}
+        />
+        <Texto nivel="pie" tono="secundario">
+          Lleva alias y cantidad de boletos. No trae nombres ni documentos.
+        </Texto>
+      </Hoja>
+
+      <Hoja visible={hoja === "comprobantes"} onCerrar={() => setHoja(null)} titulo="Comprobantes">
+        <Lista suelta>
+          {garantias.map((g) => (
+            <Fila
+              key={g.nombre}
+              icono={g.icono}
+              titulo={g.nombre}
+              detalle={g.detalle}
+              derecha={g.comprobante ? <BotonIcono icono="descargar" etiqueta={`Descargar el comprobante: ${g.nombre}`} relleno onPress={() => (setHoja(null), void descargar({ clave: "comprobante_publicacion", rifaId: rifa.id }, `Comprobante descargado: ${g.nombre}.`))} /> : undefined}
+            />
+          ))}
+        </Lista>
+        {rifa.autorizacion ? null : <Nota>{FRASE_SIN_AUTORIZACION}</Nota>}
+      </Hoja>
+
+      {aleatorio ? null : <HojaComoSeElige visible={hoja === "como"} onCerrar={() => setHoja(null)} tamano={tamano} loteria={rifa.loteria} fecha={formatearFecha(rifa.fechaSorteo)} />}
     </Pantalla>
   );
 }
 
-// ---------------------------------------------------------------- Entradas a TR2 y TR3
+// ---------------------------------------------------------------- Resumen
 
-const NOMBRE_ALEATORIO = "Número aleatorio en vivo";
-
-function TarjetaEntrada({ icono, titulo, detalle, texto, onPress }: { icono: NombreIconoSorteo; titulo: string; detalle: string; texto: string; onPress: () => void }) {
+function Cuenta({ nombre, valor }: { nombre: string; valor: string }) {
   return (
-    <Tarjeta onPress={onPress} etiqueta={`${titulo}: ${detalle}. ${texto}`}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
-        <View style={estilos.cajaSorteo}>
-          <IconoSorteo nombre={icono} tamano={20} />
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Texto nivel="cuerpoFuerte">{titulo}</Texto>
-          <Texto nivel="dato">{detalle}</Texto>
-          <Texto nivel="pie" tono="secundario">
-            {texto}
-          </Texto>
-        </View>
-        <Icono nombre="adelante" tamano={20} />
-      </View>
-    </Tarjeta>
-  );
-}
-
-// ---------------------------------------------------------------- Cuenta regresiva
-
-function CuentaCierre({ desde, cierre }: { desde: string; cierre: CierreVentas }) {
-  const s = useCuentaRegresiva(desde, cierre.instante);
-  const frase = fraseCierre(cierre);
-  return (
-    <Tarjeta>
-      <Texto nivel="pie">Cierre de ventas en</Texto>
-      <Texto nivel="h2" mono accessibilityLabel={`Cierre de ventas en ${formatearCuenta(s)}`}>
-        {formatearCuenta(s)}
-      </Texto>
-      <Texto nivel="pie" tono="secundario" accessibilityLabel={textoCierre(cierre)}>
-        {frase.antes}
-        <Texto nivel="pie" mono tono="secundario">
-          {formatearFecha(cierre.fecha)}
-        </Texto>{" "}
-        a las{" "}
-        <Texto nivel="pie" mono tono="secundario">
-          {cierre.hora}
+    <View style={{ flex: 1 }} accessible accessibilityLabel={`${nombre}: ${valor}`}>
+      <Tarjeta style={{ gap: espacio[1] }}>
+        <Texto nivel="pieFuerte">{nombre}</Texto>
+        <Texto nivel="h1" accessibilityRole="text" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 30, lineHeight: 34 }}>
+          {valor}
         </Texto>
-        {frase.despues}
-      </Texto>
-    </Tarjeta>
-  );
-}
-
-// ---------------------------------------------------------------- Sello de garantías
-
-interface FilaGarantia {
-  nombre: string;
-  /** Ícono de línea de la garantía; la del rifador lleva la insignia de verificado. */
-  icono: NombreIcono | "insignia";
-  detalle: string;
-  ok: boolean;
-}
-
-function Garantias({ filas, onDescargar }: { filas: FilaGarantia[]; onDescargar: (n: string) => void }) {
-  const [abierta, setAbierta] = useState(false);
-  const ok = filas.filter((f) => f.ok).length;
-  return (
-    <View style={{ gap: espacio[3] }}>
-      <Tarjeta style={{ padding: 0, gap: 0 }}>
-        <View style={[estilos.cabeza, { padding: espacio[4], alignItems: "center" }]}>
-          <Texto nivel="h3">Garantías de esta rifa</Texto>
-          <ChipEstado texto={`${ok} de ${filas.length}`} tipo="exito" />
-        </View>
-        {filas.map((f) => (
-          <View key={f.nombre} style={estilos.garantia} accessible accessibilityLabel={`${f.nombre}: ${f.detalle}. ${f.ok ? "Verificado" : "Pendiente"}`}>
-            {f.icono === "insignia" ? (
-              <View style={estilos.cajaInsignia}>
-                <InsigniaVerificado tamano={24} decorativo />
-              </View>
-            ) : (
-              <CajaIcono icono={f.icono} />
-            )}
-            <View style={{ flex: 1, gap: 2 }}>
-              <Texto nivel="cuerpoFuerte">{f.nombre}</Texto>
-              <Texto nivel="pie" mono tono="secundario">
-                {f.detalle}
-              </Texto>
-            </View>
-            <Icono nombre={f.ok ? "check-circulo" : "reloj"} tamano={20} color={f.ok ? claro.textoVerde : claro.texto2} />
-          </View>
-        ))}
       </Tarjeta>
-      <Boton texto="Ver los comprobantes" variante="texto" onPress={() => setAbierta(true)} style={{ alignSelf: "flex-start", marginLeft: -espacio[2] }} />
-      <Texto nivel="pie" tono="secundario">
-        Tus compradores ven este mismo sello en la ficha de la rifa y en su boleto.
-      </Texto>
-      <Hoja visible={abierta} onCerrar={() => setAbierta(false)} titulo="Garantías de esta rifa" alta>
-        <Lista>
-          {filas.map((f) => (
-            <View key={f.nombre} style={estilos.garantia}>
-              <CajaIcono icono="documento" />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Texto nivel="cuerpoFuerte">{f.nombre}</Texto>
-                <Texto nivel="pie" mono tono="secundario">
-                  {f.detalle}
-                </Texto>
-              </View>
-              <Boton texto="Descargar" variante="secundario" etiqueta={`Descargar el comprobante: ${f.nombre}`} onPress={() => onDescargar(f.nombre)} style={{ paddingHorizontal: espacio[3] }} />
-            </View>
-          ))}
-        </Lista>
-      </Hoja>
     </View>
   );
 }
@@ -541,108 +564,102 @@ function Garantias({ filas, onDescargar }: { filas: FilaGarantia[]; onDescargar:
 
 type Orden = "recientes" | "boletos";
 
+/** Las ventas recientes, una fila por persona: su última compra y cuántos boletos lleva. */
+function porComprador(ventas: Venta[]): CompradorPanel[] {
+  const filas = new Map<string, CompradorPanel>();
+  for (const v of ventas) {
+    const { alias, nombre } = v.comprador;
+    const ya = filas.get(alias);
+    if (ya) {
+      ya.boletos += v.boletos.length;
+      delete ya.numero;
+      continue;
+    }
+    const unico = v.boletos.length === 1 ? v.boletos[0] : undefined;
+    filas.set(alias, { alias, nombreParcial: nombre === alias ? "" : nombre, boletos: v.boletos.length, hora: formatearHora(v.instante), cuando: `${formatearFecha(v.instante)} · ${formatearHora(v.instante)}`, ...(unico !== undefined ? { numero: unico } : {}) });
+  }
+  return [...filas.values()];
+}
+
+const ordenar = (lista: CompradorPanel[], orden: Orden) => (orden === "boletos" ? [...lista].sort((a, b) => b.boletos - a.boletos) : lista);
+
 function FilaComprador({ c }: { c: CompradorPanel }) {
-  const boletos = `${formatearCantidad(c.boletos)} ${c.boletos === 1 ? "boleto" : "boletos"}`;
+  const boletos = boletosTexto(c.boletos);
   return (
-    <View style={estilos.comprador} accessible accessibilityLabel={`${c.alias}, ${c.nombreParcial}. ${boletos}, hoy a las ${c.hora}${c.numero !== undefined ? `. Boleto ${formatearBoleto(c.numero)}` : ""}`}>
-      <View style={estilos.inicial}>
-        <Texto nivel="cuerpoFuerte">{c.alias.charAt(0).toUpperCase()}</Texto>
-      </View>
-      <View style={{ flex: 1 }}>
-        <Texto nivel="cuerpoFuerte">{c.alias}</Texto>
-        <Texto nivel="pie" tono="secundario">
-          {c.nombreParcial}
-        </Texto>
-      </View>
-      <View style={{ alignItems: "flex-end" }}>
-        <Texto nivel="dato">{boletos}</Texto>
-        <Texto nivel="pie" mono tono="secundario">
-          Hoy, {c.hora}
-        </Texto>
-      </View>
+    <View accessible accessibilityLabel={`${c.alias}${c.nombreParcial ? `, ${c.nombreParcial}` : ""}. ${boletos}, ${c.cuando ?? `hoy a las ${c.hora}`}${c.numero !== undefined ? `. Boleto ${formatearBoleto(c.numero)}` : ""}`}>
+      <Fila izquierda={<Avatar nombre={c.alias} persona tamano={44} />} titulo={c.alias} detalle={[c.nombreParcial, c.cuando ?? `Hoy, ${c.hora}`].filter(Boolean).join(" · ")} derecha={<Texto nivel="dato">{boletos}</Texto>} />
     </View>
   );
 }
 
-function ordenar(lista: CompradorPanel[], orden: Orden) {
-  return orden === "boletos" ? [...lista].sort((a, b) => b.boletos - a.boletos) : lista;
+function ChipsOrden({ orden, onCambiar }: { orden: Orden; onCambiar: (o: Orden) => void }) {
+  return (
+    <FilaChips>
+      <Chip texto="Más recientes" activo={orden === "recientes"} onPress={() => onCambiar("recientes")} />
+      <Chip texto="Más boletos" activo={orden === "boletos"} onPress={() => onCambiar("boletos")} />
+    </FilaChips>
+  );
 }
 
-function Compradores({ compradores, total, onCopiar }: { compradores: CompradorPanel[]; total: number; onCopiar: () => void }) {
+function Compradores({ compradores, total, onCopiar, onTodos }: { compradores: CompradorPanel[]; total: number; onCopiar: () => void; onTodos: () => void }) {
   const [orden, setOrden] = useState<Orden>("recientes");
-  const [todos, setTodos] = useState(false);
-  const [filtro, setFiltro] = useState("");
-  const opciones = [
-    { valor: "recientes" as const, texto: "Más recientes" },
-    { valor: "boletos" as const, texto: "Más boletos" },
-  ];
+  if (total === 0) {
+    return <Vacio icono="usuarios" titulo="Aún no tienes compradores" texto="Cuando alguien compre, lo ves aquí al instante." accion={<Boton texto="Copiar el enlace" icono="copiar" bloque onPress={onCopiar} />} />;
+  }
   return (
     <View style={{ gap: espacio[3] }}>
-      <View style={[estilos.cabeza, { alignItems: "center" }]}>
-        <Texto nivel="h3">Compradores</Texto>
-        <Texto nivel="dato">{formatearCantidad(total)}</Texto>
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10, marginTop: espacio[1] }} accessible accessibilityLabel={`${formatearCantidad(total)} compradores`}>
+        <Texto nivel="display" accessibilityRole="text" style={{ fontSize: 44, lineHeight: 48 }}>
+          {formatearCantidad(total)}
+        </Texto>
+        <Texto nivel="pieFuerte" style={{ fontSize: 15 }}>
+          {total === 1 ? "comprador" : "compradores"}
+        </Texto>
       </View>
-      {total === 0 ? (
-        <View style={{ alignItems: "center", gap: espacio[3], paddingVertical: espacio[5] }}>
-          <CajaIcono icono="boleto" tamano={64} />
-          <Texto nivel="h3" centrado>
-            Aún no hay ventas
-          </Texto>
-          <Texto tono="secundario" centrado>
-            Tu rifa ya está en venta. Comparte el enlace para que lleguen los primeros compradores.
-          </Texto>
-          <Boton texto="Copiar el enlace" variante="secundario" icono="copiar" onPress={onCopiar} />
-        </View>
-      ) : (
+      <Texto nivel="pie" tono="secundario">
+        Ves su alias y parte de su nombre, no su teléfono. Solo conocerás los datos completos de quien gane, para entregarle el premio.
+      </Texto>
+      {compradores.length > 0 ? (
         <>
-          <Segmentado etiqueta="Ordenar compradores" opciones={opciones} valor={orden} onCambiar={setOrden} />
-          <Texto nivel="pie" tono="secundario">
-            Ves el alias y el nombre parcial de cada comprador. Los datos completos solo aparecen del ganador, cuando Clover verifique su identidad.
-          </Texto>
-          <Lista>
+          <ChipsOrden orden={orden} onCambiar={setOrden} />
+          <Grupo>
             {ordenar(compradores, orden).map((c) => (
               <FilaComprador key={c.alias} c={c} />
             ))}
-          </Lista>
-          <Boton texto={`Ver los ${formatearCantidad(total)} compradores`} variante="secundario" bloque onPress={() => setTodos(true)} />
-          <Hoja visible={todos} onCerrar={() => setTodos(false)} titulo={`Compradores · ${formatearCantidad(total)}`} alta>
-            <Campo etiqueta="Buscar por alias" value={filtro} onChangeText={setFiltro} autoCapitalize="none" accesorio={<Icono nombre="buscar" tamano={20} color={claro.texto2} />} />
-            <Segmentado etiqueta="Ordenar compradores" opciones={opciones} valor={orden} onCambiar={setOrden} />
-            <Lista>
-              {ordenar(compradores, orden)
-                .filter((c) => c.alias.includes(filtro.trim().toLowerCase()))
-                .map((c) => (
-                  <FilaComprador key={c.alias} c={c} />
-                ))}
-            </Lista>
-          </Hoja>
+          </Grupo>
         </>
-      )}
+      ) : null}
+      <Boton texto={`Ver los ${formatearCantidad(total)}`} etiqueta={`Ver los ${formatearCantidad(total)} compradores`} variante="secundario" bloque onPress={onTodos} />
     </View>
+  );
+}
+
+function TodosLosCompradores({ compradores, total, atras }: { compradores: CompradorPanel[]; total: number; atras: () => void }) {
+  const [filtro, setFiltro] = useState("");
+  const [orden, setOrden] = useState<Orden>("recientes");
+  useAtras(true, atras);
+  const lista = ordenar(compradores, orden).filter((c) => c.alias.includes(filtro.trim().toLowerCase()));
+  return (
+    <Pantalla cabecera={{ titulo: "Compradores", atras }} contenidoStyle={{ gap: 14 }}>
+      <Buscador valor={filtro} alCambiar={setFiltro} etiqueta="Buscar por alias" />
+      <ChipsOrden orden={orden} onCambiar={setOrden} />
+      <Texto nivel="pie" tono="secundario" accessibilityLiveRegion="polite">
+        {formatearCantidad(lista.length)} de {formatearCantidad(total)}
+      </Texto>
+      {lista.length > 0 ? (
+        <Grupo>
+          {lista.map((c) => (
+            <FilaComprador key={c.alias} c={c} />
+          ))}
+        </Grupo>
+      ) : (
+        <Texto>No encontramos a nadie con ese alias.</Texto>
+      )}
+    </Pantalla>
   );
 }
 
 const estilos = StyleSheet.create({
-  cajaInsignia: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  cajaSorteo: { ...esquina.s, width: 40, height: 40, backgroundColor: claro.superficie, alignItems: "center", justifyContent: "center" },
-  encabezado: { flexDirection: "row", gap: espacio[3], alignItems: "flex-start" },
-  linea: { flexDirection: "row", alignItems: "center", gap: 6 },
-  cabeza: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: espacio[3] },
-  progreso: { flexDirection: "row", alignItems: "center", gap: espacio[3] },
-  garantia: { flexDirection: "row", alignItems: "center", gap: espacio[3], paddingHorizontal: espacio[4], paddingVertical: espacio[3], borderTopWidth: 1, borderTopColor: claro.linea },
-  comprador: { flexDirection: "row", alignItems: "center", gap: espacio[3], paddingVertical: espacio[3] },
-  inicial: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.neutro[100], alignItems: "center", justifyContent: "center" },
-  enlace: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: espacio[2],
-    paddingVertical: 4,
-    paddingRight: 4,
-    paddingLeft: espacio[3],
-    borderWidth: 1,
-    borderColor: claro.linea,
-    borderTopLeftRadius: 16,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
-  },
+  entre: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[3] },
+  pieBloque: { marginTop: espacio[3], paddingTop: espacio[3], borderTopWidth: 1, borderTopColor: temas.pino.borde },
 });

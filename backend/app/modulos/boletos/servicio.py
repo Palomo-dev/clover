@@ -6,13 +6,17 @@ Contrato público (además de `numeros.py`):
                                                     lanza PagoNoAplicable si la reserva ya no aplica
     al_rechazar(db, pago) -> "numeros_liberados"   (no hace commit)
     conteos_de_rifas(db, rifas) -> {rifa_id: Conteos}  conteos con caché validada por huella (C1, C2)
+    exigir_compra_minima(db, rifa, elegidos)        lanza COMPRA_MINIMA si no llega al mínimo de la rifa (no escribe)
+    ocupados_de(db, codigo, pedidos, usuario)       de los números pedidos, los que no están libres
     validar_compra(db, rifa, usuario)               lo que la reserva con sesión exige antes de apartar números
                                                     (rifa en venta y sin cierre, quién compra, sanción y bloqueo);
                                                     lo usa la compra guiada del asistente (no escribe)
 Ambos quedan registrados en `pagos` al importar este módulo.
 
 Garantía de no doble venta: reservar es UN `UPDATE numeros_rifa ... WHERE estado = 'disponible'` dentro
-de la transacción que crea la reserva; si no se tomaron todos los números pedidos, se deshace todo.
+de la transacción que crea la reserva; si no se tomaron todos los números pedidos, se deshace todo. Antes se
+toman los candados de los números pedidos en orden, para que dos compras grandes que se cruzan no se bloqueen
+entre sí.
 Las demás funciones de escritura hacen commit al terminar.
 """
 
@@ -21,7 +25,9 @@ import re
 import threading
 import uuid
 import zlib
-from collections import OrderedDict
+from collections import Counter, OrderedDict
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -30,7 +36,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.config import obtener_settings
 from app.core.dinero import formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
@@ -39,7 +45,7 @@ from app.core.seguridad import codigo_alfanumerico, comparar, huella, token_opac
 from app.modulos.acceso import servicio as acceso
 from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.auditoria import servicio as auditoria
-from app.modulos.boletos import numeros
+from app.modulos.boletos import apartados, numeros
 from app.modulos.boletos.modelos import (
     MAQUINA_BOLETO,
     MAQUINA_RESERVA,
@@ -50,18 +56,24 @@ from app.modulos.boletos.modelos import (
     NumeroRifa,
     Reserva,
 )
+from app.modulos.boletos.numeros import PREFIJO_ENSAYO, codigo_publico
 from app.modulos.catalogo import servicio as catalogo
+from app.modulos.catalogo import ventas
 from app.modulos.catalogo.modelos import Loteria
+from app.modulos.jugadores import lugar as lugar_persona
 from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
 from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifadores.requisitos import perfil as perfil_rifador
-from app.modulos.rifas import ciclo
-from app.modulos.rifas.modelos import ESTADO_VISIBLE_RIFADOR, EstadoRifa, HistorialEstadoRifa, Rifa
+from app.modulos.rifas import azar, ciclo, garantias, lugares, premios, reglas
+from app.modulos.rifas.modelos import EstadoRifa, HistorialEstadoRifa, Rifa, TipoSorteo
 from app.modulos.sorteos.modelos import EstadoSorteo, ResultadoSorteo, Sorteo
 
+# Con el pago empezado, los números siguen apartados este tiempo aunque se acaben los minutos de la reserva: un banco
+# (PSE) puede tardar en responder. Si responde después, el dinero se devuelve.
+ESPERA_DEL_PAGO = timedelta(minutes=20)
+
 LINEA_RESPONSABLE = "Juega con responsabilidad · +18 · Aplican condiciones"
-PREFIJO_ENSAYO = "ENSAYO-"
 _RE_CODIGO = re.compile(r"^(ENSAYO-)?CLV-\d{4,9}-[A-Z0-9]{4}$")
 
 # La rifa es visible para comprar o seguir desde que sale a la venta.
@@ -143,11 +155,6 @@ def _f(n: int, rifa: Rifa) -> str:
     return numeros.formato_numero(n, rifa.cantidad_boletos)
 
 
-def _codigo_corto(codigo: str) -> str:
-    """«ENSAYO-CLV-0427-7KQ2» → «CLV-0427-7KQ2» (lo que validan las apps)."""
-    return codigo.removeprefix(PREFIJO_ENSAYO)
-
-
 def _ancho(rifa: Rifa) -> int:
     """Cifras con que se muestra un número de esta rifa (0427 → 4; 75427 → 5)."""
     return len(_f(max((rifa.cantidad_boletos or 1) - 1, 0), rifa))
@@ -183,6 +190,15 @@ def _enumerar(textos: list[str]) -> str:
     return f"{', '.join(textos[:-1])} y {textos[-1]}"
 
 
+EN_LISTA = 10  # números que se nombran en un texto; los demás se cuentan («y 88 más»)
+
+
+def _enumerar_corto(textos: list[str]) -> str:
+    if len(textos) <= EN_LISTA:
+        return _enumerar(textos)
+    return f"{', '.join(textos[:EN_LISTA])} y {len(textos) - EN_LISTA} más"
+
+
 def _segundos_hasta(instante: datetime) -> int:
     return max(0, int((instante - reloj.ahora()).total_seconds()))
 
@@ -202,6 +218,22 @@ def _loteria(db: Session, rifa: Rifa) -> Loteria | None:
     return db.get(Loteria, rifa.loteria_codigo) if rifa.loteria_codigo else None
 
 
+def _nombre_sorteo(db: Session, rifa: Rifa) -> str | None:
+    """La lotería o «Número aleatorio»."""
+    lot = _loteria(db, rifa)
+    return azar.nombre_sorteo(rifa, lot.nombre if lot else None)
+
+
+def _fecha_del_sorteo(db: Session, rifa: Rifa) -> datetime | None:
+    """La de la rifa; con número aleatorio y el sorteo reprogramado, la nueva."""
+    if azar.es_gna(rifa) and rifa.estado in ESTADOS_SORTEO_PENDIENTE:
+        nueva = db.scalar(
+            select(Sorteo.fecha_sorteo).where(Sorteo.rifa_id == rifa.id, Sorteo.estado == EstadoSorteo.PROGRAMADO)
+        )
+        return nueva or rifa.fecha_sorteo
+    return rifa.fecha_sorteo
+
+
 def _perfil_y_codigo(db: Session, rifador_id: uuid.UUID) -> tuple[PerfilRifador | None, str | None]:
     fila = db.execute(
         select(PerfilRifador, Usuario.codigo)
@@ -211,18 +243,57 @@ def _perfil_y_codigo(db: Session, rifador_id: uuid.UUID) -> tuple[PerfilRifador 
     return (fila[0], fila[1]) if fila else (None, _rifador_codigo(db, rifador_id))
 
 
-def _resumen_rifa(db: Session, rifa: Rifa) -> dict[str, Any]:
-    lot = _loteria(db, rifa)
-    p, codigo_rifador = _perfil_y_codigo(db, rifa.rifador_id)
+@dataclass
+class _DatosDeRifa:
+    """Lo que `_resumen_rifa` lee aparte de la rifa. `_datos_de_rifas` lo trae para muchas en pocas consultas."""
+
+    perfil: PerfilRifador | None
+    codigo_rifador: str | None
+    loteria: Loteria | None
+    sello: str
+    premios: list[dict[str, Any]]
+
+
+def _datos_de_rifa(db: Session, rifa: Rifa) -> _DatosDeRifa:
+    perfil, codigo = _perfil_y_codigo(db, rifa.rifador_id)
+    sello = ciclo.sello_garantias(db, rifa)["resumen"]
+    return _DatosDeRifa(perfil, codigo, _loteria(db, rifa), sello, premios.breves_de(db, rifa))
+
+
+def _datos_de_rifas(db: Session, rifas: list[Rifa]) -> dict[uuid.UUID, _DatosDeRifa]:
+    quienes = {r.rifador_id for r in rifas}
+    perfiles = {p.usuario_id: p for p in db.scalars(select(PerfilRifador).where(PerfilRifador.usuario_id.in_(quienes)))}
+    codigos = dict(db.execute(select(Usuario.id, Usuario.codigo).where(Usuario.id.in_(quienes))).all())
+    loterias = {x.codigo: x for x in db.scalars(select(Loteria))}
+    sellos = garantias.resumenes(db, rifas)
+    de_combo = premios.de_combos(db, rifas)
+    categorias = premios.codigos_categoria(db) if any(de_combo.values()) else {}
+    return {
+        r.id: _DatosDeRifa(
+            perfiles.get(r.rifador_id),
+            codigos.get(r.rifador_id),
+            loterias.get(r.loteria_codigo or ""),
+            sellos[r.id],
+            premios.breves(de_combo[r.id], categorias),
+        )
+        for r in rifas
+    }
+
+
+def _resumen_rifa(db: Session, rifa: Rifa, datos: _DatosDeRifa | None = None) -> dict[str, Any]:
+    datos = datos or _datos_de_rifa(db, rifa)
+    nombre = azar.nombre_sorteo(rifa, datos.loteria.nombre if datos.loteria else None)
+    fecha_sorteo = _fecha_del_sorteo(db, rifa)
+    p = datos.perfil
     partes = []
     if rifa.precio_boleto:
-        partes.append(formato_pesos(rifa.precio_boleto))
+        partes.append(formato_pesos(rifa.precio_boleto, rifa.moneda))
     if rifa.cantidad_boletos:
         partes.append(_plural(rifa.cantidad_boletos, "boleto", "boletos"))
-    if rifa.fecha_sorteo:
-        partes.append(f"Sorteo {_fecha(rifa.fecha_sorteo)}")
-    if lot:
-        partes.append(lot.nombre)
+    if fecha_sorteo:
+        partes.append(f"Sorteo {_fecha(fecha_sorteo)}")
+    if nombre:
+        partes.append(nombre)
     return {
         "codigo": rifa.codigo,
         "nombre": rifa.nombre_premio,
@@ -230,26 +301,35 @@ def _resumen_rifa(db: Session, rifa: Rifa) -> dict[str, Any]:
         "rifador_verificado": bool(p and p.verificado),
         "estado": rifa.estado,
         "precio_boleto": rifa.precio_boleto,
-        "precio_texto": formato_pesos(rifa.precio_boleto) if rifa.precio_boleto else None,
+        "precio_texto": formato_pesos(rifa.precio_boleto, rifa.moneda) if rifa.precio_boleto else None,
         "cantidad_boletos": rifa.cantidad_boletos,
         "valor_premio": rifa.valor_premio,
-        "loteria": lot.nombre if lot else None,
-        "loteria_corta": lot.nombre.removeprefix("Lotería de ") if lot else None,
-        "fecha_sorteo": _bog(rifa.fecha_sorteo),
-        "sorteo_texto": _fecha_hora(rifa.fecha_sorteo),
+        "tipo_sorteo": rifa.tipo_sorteo,
+        "loteria": nombre,
+        "loteria_corta": nombre.removeprefix("Lotería de ") if nombre else None,
+        "fecha_sorteo": _bog(fecha_sorteo),
+        "sorteo_texto": _fecha_hora(fecha_sorteo),
         "cierre_ventas_en": _bog(rifa.cierre_ventas_en),
         "cierre_texto": _fecha_hora(rifa.cierre_ventas_en),
         "numero_autorizacion": rifa.numero_autorizacion,
+        "nivel_garantias": rifa.nivel_garantias,
+        "sello_compacto": datos.sello,
         "linea": " · ".join(partes),
-        "rifador_id": codigo_rifador,
+        "rifador_id": datos.codigo_rifador,
+        "es_combo": rifa.es_combo,
+        "premios": datos.premios,
     }
 
 
+def _titulo_entrega(rifa: Rifa) -> str:
+    return "Entrega de los premios" if rifa.es_combo else "Entrega del premio"
+
+
 def _sorteo_texto(db: Session, rifa: Rifa) -> str | None:
-    lot = _loteria(db, rifa)
-    if rifa.fecha_sorteo is None:
+    fecha, nombre = _fecha_del_sorteo(db, rifa), _nombre_sorteo(db, rifa)
+    if fecha is None:
         return None
-    return f"{_fecha_hora(rifa.fecha_sorteo)} · {lot.nombre}" if lot else _fecha_hora(rifa.fecha_sorteo)
+    return f"{_fecha_hora(fecha)} · {nombre}" if nombre else _fecha_hora(fecha)
 
 
 def _rifa_visible(db: Session, codigo: str) -> Rifa:
@@ -266,6 +346,16 @@ def _sorteo_confirmado(db: Session, rifa_id: uuid.UUID) -> Sorteo | None:
         .order_by(Sorteo.intento.desc())
         .limit(1)
     )
+
+
+def _sorteos_confirmados(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Sorteo]:
+    q = (
+        select(Sorteo)
+        .distinct(Sorteo.rifa_id)
+        .where(Sorteo.rifa_id.in_(list(ids)), Sorteo.estado == EstadoSorteo.CONFIRMADO)
+        .order_by(Sorteo.rifa_id, Sorteo.intento.desc())
+    )
+    return {s.rifa_id: s for s in db.scalars(q)}
 
 
 def _validar_venta(rifa: Rifa) -> None:
@@ -285,16 +375,19 @@ def _validar_comprador(rifa: Rifa, usuario: Usuario) -> None:
         raise ErrorClover("RIFADOR_NO_COMPRA", "No puedes comprar boletos de tu propia rifa.", 403)
 
 
-def validar_compra(db: Session, rifa: Rifa, usuario: Usuario) -> None:
+def validar_compra(db: Session, rifa: Rifa, usuario: Usuario, monto: int = 0) -> None:
     """Contrato público: los controles que `reservar` aplica a quien compra con sesión, en el mismo orden. No escribe.
 
     Rifa en venta y antes del cierre (A-01), cuentas del panel y el rifador de la rifa no compran, y una cuenta
-    suspendida (A15) o bloqueada (A9) tampoco. El registro del jugador (A-05) y la ubicación (A-08) los exige
+    suspendida (A15) o bloqueada (A9) tampoco, ni quien está en pausa o con autoexclusión (`monto`: lo que iba a
+    gastar, para contar el intento). El registro del jugador (A-05) y la ubicación (A-08) los exige
     `jugadores.servicio` al pagar y en las rutas. Pedido 6 del asistente (integración, 01/12/2026).
     """
+    ventas.exigir_abiertas(db)
     _validar_venta(rifa)
     _validar_comprador(rifa, usuario)
     acceso.exigir_sin_suspension(db, usuario)  # A15: suspendido no compra (expulsado ni siquiera tiene sesión)
+    proveedores.obtener("juego_responsable").exigir_puede_comprar(db, usuario, monto)  # pausa y autoexclusión
 
 
 # ---- C4 · Números -------------------------------------------------------------------------------
@@ -596,8 +689,12 @@ def numeros_de_rifa(
         "disponibles_texto": _plural(c.disponibles, "disponible", "disponibles"),
         "tamano_bloque": tam,
         "bloques": bloques,
+        "bloque_sugerido": next((b for b in bloques if b["disponibles"]), None),
         "mios": sorted(_mios(db, rifa, usuario, token_reserva)),
-        "max_numeros_por_compra": params.max_numeros_por_compra,
+        "max_numeros_por_compra": _maximo_por_compra(params, rifa),
+        "compra_minima": rifa.compra_minima,
+        "compra_minima_vigente": reglas.compra_minima_vigente(rifa.compra_minima, c.disponibles),
+        "pago_minimo": rifa.compra_minima * (rifa.precio_boleto or 0),
         "max_rango": MAX_RANGO,
         "reserva_minutos": params.reserva_minutos,
         "desde": ini,
@@ -633,41 +730,41 @@ def conteos_en_vivo(db: Session, codigo: str) -> dict[str, Any]:
 _azar = random.SystemRandom()
 
 
-def _libres_entre(db: Session, rifa: Rifa, candidatos: list[int]) -> set[int]:
-    if not candidatos:
-        return set()
+def _maximo_por_compra(params: catalogo.Parametros, rifa: Rifa) -> int:
+    """El tope vigente; nunca menos que la compra mínima con que se publicó la rifa."""
+    return max(params.max_numeros_por_compra, rifa.compra_minima)
+
+
+def _error_maximo(maximo: int) -> ErrorClover:
+    return ErrorClover(
+        "LIMITE_NUMEROS", f"Puedes elegir hasta {maximo} números por compra.", 422, detalles={"maximo": maximo}
+    )
+
+
+def _apartar(db: Session, rifa: Rifa, candidatos: list[int]) -> set[int]:
+    """Toma los candados de los candidatos libres, saltando los que otra compra tiene en la mano."""
     return set(
         db.scalars(
-            select(NumeroRifa.numero).where(
+            select(NumeroRifa.numero)
+            .where(
                 NumeroRifa.rifa_id == rifa.id,
                 NumeroRifa.numero == any_(literal(candidatos, ARRAY(Integer))),
                 NumeroRifa.estado == EstadoNumero.DISPONIBLE,
             )
+            .order_by(NumeroRifa.numero)
+            .with_for_update(skip_locked=True)
         )
     )
 
 
-def numeros_al_azar(db: Session, codigo: str, cantidad: int, excluir: list[int] | None = None) -> dict[str, Any]:
-    """C4 · «Elegir al azar»: `cantidad` números libres, uniformes entre los libres. NO los reserva.
+def _sortear_libres(db: Session, rifa: Rifa, cantidad: int, vetados: set[int], apartar: bool = False) -> list[int]:
+    """Hasta `cantidad` números libres, uniformes entre los libres. Con `apartar`, quedan con candado.
 
-    Muestreo por rechazo: se sortean candidatos en la aplicación y una consulta por llave dice cuáles están
-    libres (no trae la lista de la rifa). Si la rifa está casi agotada, cae a `ORDER BY random()` sobre los
-    libres, que entonces son pocos.
+    Muestreo por rechazo: se sortean candidatos en la aplicación y una consulta por llave dice cuáles están libres (no
+    trae la lista de la rifa). Si la rifa está casi agotada, cae a `ORDER BY random()` sobre los libres, que entonces
+    son pocos.
     """
-    params = catalogo.parametros(db)
-    rifa = _rifa_visible(db, codigo)
-    _validar_venta(rifa)
-    if cantidad < 1 or cantidad > params.max_numeros_por_compra:
-        raise ErrorClover(
-            "LIMITE_NUMEROS",
-            f"Puedes elegir hasta {params.max_numeros_por_compra} números por compra.",
-            422,
-            detalles={"maximo": params.max_numeros_por_compra},
-        )
     total = rifa.cantidad_boletos or 0
-    vetados = {n for n in (excluir or []) if 0 <= n < total}
-    _vencer_reservas(db, rifa)
-
     elegidos: list[int] = []
     for _ in range(3):
         faltan = cantidad - len(elegidos)
@@ -686,22 +783,50 @@ def numeros_al_azar(db: Session, codigo: str, cantidad: int, excluir: list[int] 
                 vistos.add(n)
                 candidatos.append(n)
         libres = _libres_entre(db, rifa, candidatos)
-        elegidos += [n for n in candidatos if n in libres][:faltan]
+        sorteados = [n for n in candidatos if n in libres][:faltan]
+        elegidos += sorted(_apartar(db, rifa, sorteados)) if apartar and sorteados else sorteados
     if len(elegidos) < cantidad:
-        ocupados = list(vetados | set(elegidos)) or [-1]
-        elegidos += list(
-            db.scalars(
-                select(NumeroRifa.numero)
-                .where(
-                    NumeroRifa.rifa_id == rifa.id,
-                    NumeroRifa.estado == EstadoNumero.DISPONIBLE,
-                    NumeroRifa.numero.notin_(ocupados),
-                )
-                .order_by(func.random())
-                .limit(cantidad - len(elegidos))
+        ocupados_lista = list(vetados | set(elegidos)) or [-1]
+        consulta = (
+            select(NumeroRifa.numero)
+            .where(
+                NumeroRifa.rifa_id == rifa.id,
+                NumeroRifa.estado == EstadoNumero.DISPONIBLE,
+                NumeroRifa.numero.notin_(ocupados_lista),
+            )
+            .order_by(func.random())
+            .limit(cantidad - len(elegidos))
+        )
+        elegidos += list(db.scalars(consulta.with_for_update(skip_locked=True) if apartar else consulta))
+    return sorted(elegidos)
+
+
+def _libres_entre(db: Session, rifa: Rifa, candidatos: list[int]) -> set[int]:
+    if not candidatos:
+        return set()
+    return set(
+        db.scalars(
+            select(NumeroRifa.numero).where(
+                NumeroRifa.rifa_id == rifa.id,
+                NumeroRifa.numero == any_(literal(candidatos, ARRAY(Integer))),
+                NumeroRifa.estado == EstadoNumero.DISPONIBLE,
             )
         )
-    elegidos.sort()
+    )
+
+
+def numeros_al_azar(db: Session, codigo: str, cantidad: int, excluir: list[int] | None = None) -> dict[str, Any]:
+    """C4 · «Elegir al azar»: `cantidad` números libres, uniformes entre los libres. NO los reserva."""
+    params = catalogo.parametros(db)
+    rifa = _rifa_visible(db, codigo)
+    _validar_venta(rifa)
+    maximo = _maximo_por_compra(params, rifa)
+    if cantidad < 1 or cantidad > maximo:
+        raise _error_maximo(maximo)
+    total = rifa.cantidad_boletos or 0
+    vetados = {n for n in (excluir or []) if 0 <= n < total}
+    _vencer_reservas(db, rifa)
+    elegidos = _sortear_libres(db, rifa, cantidad, vetados)
     mensaje = None
     if not elegidos:
         mensaje = "No quedan números disponibles en esta rifa."
@@ -807,6 +932,15 @@ def buscar_numero(
     }
 
 
+def ocupados_de(db: Session, codigo: str, pedidos: list[int], usuario: Usuario | None = None) -> list[dict[str, Any]]:
+    """De los pedidos, los que no están libres (hasta EN_LISTA), como los devuelve `buscar_numero`. Una consulta para
+    todos: con 100 números no se busca uno por uno."""
+    rifa = _rifa_visible(db, codigo)
+    _vencer_reservas(db, rifa)
+    ocupados = sorted(set(pedidos) - _libres_entre(db, rifa, pedidos))
+    return [buscar_numero(db, codigo, n, usuario) for n in ocupados[:EN_LISTA]]
+
+
 # ---- C4 · Reservar ------------------------------------------------------------------------------
 
 
@@ -835,6 +969,18 @@ def _error_no_disponibles(db: Session, rifa: Rifa, pedidos: list[int], tomados: 
             mensaje += f" Cercanos disponibles: {_enumerar(textos_cercanos)}."
     elif not libres_de_tu_seleccion:
         mensaje = "Tus números ya no están disponibles. Elige otros."
+    elif len(libres_de_tu_seleccion) < _minima_vigente(db, rifa):
+        if len(faltan) == 1:
+            ya_no = f"El {_f(faltan[0], rifa)} lo reservó otra persona mientras elegías."
+        else:
+            ya_no = f"Los números {_enumerar_corto([_f(n, rifa) for n in faltan])} ya no están disponibles."
+        mensaje = f"{ya_no} Elige otros: la compra mínima es de {rifa.compra_minima} boletos."
+    elif len(libres_de_tu_seleccion) > EN_LISTA:
+        mensaje = (
+            f"{_plural(len(faltan), 'número ya no está disponible', 'números ya no están disponibles')}: "
+            f"{_enumerar_corto([_f(n, rifa) for n in faltan])}. ¿Quieres reservar los otros "
+            f"{len(libres_de_tu_seleccion)}?"
+        )
     elif len(faltan) == 1:
         mensaje = (
             f"El {_f(faltan[0], rifa)} lo reservó otra persona mientras elegías. "
@@ -842,7 +988,7 @@ def _error_no_disponibles(db: Session, rifa: Rifa, pedidos: list[int], tomados: 
         )
     else:
         mensaje = (
-            f"Los números {_enumerar([_f(n, rifa) for n in faltan])} ya no están disponibles. "
+            f"Los números {_enumerar_corto([_f(n, rifa) for n in faltan])} ya no están disponibles. "
             f"¿Quieres reservar solo {_enumerar(['el ' + _f(n, rifa) for n in libres_de_tu_seleccion])}?"
         )
     return Conflicto(
@@ -857,26 +1003,88 @@ def _error_no_disponibles(db: Session, rifa: Rifa, pedidos: list[int], tomados: 
     )
 
 
-def reservar(db: Session, codigo: str, pedidos: list[int], al_azar: int, usuario: Usuario | None) -> dict[str, Any]:
+def _error_pocos_libres(cercanos: list[int]) -> Conflicto:
+    return Conflicto(
+        "NUMEROS_NO_DISPONIBLES",
+        "No quedan suficientes números disponibles en esta rifa.",
+        detalles={"no_disponibles": [], "cercanos_disponibles": cercanos},
+    )
+
+
+def _disponibles(db: Session, rifa: Rifa) -> int:
+    return (
+        db.scalar(
+            select(func.count()).where(NumeroRifa.rifa_id == rifa.id, NumeroRifa.estado == EstadoNumero.DISPONIBLE)
+        )
+        or 0
+    )
+
+
+def _minima_vigente(db: Session, rifa: Rifa) -> int:
+    if rifa.compra_minima <= 1:
+        return 1
+    return reglas.compra_minima_vigente(rifa.compra_minima, _disponibles(db, rifa))
+
+
+def exigir_compra_minima(db: Session, rifa: Rifa, elegidos: int) -> None:
+    """La compra mínima de la rifa. Si quedan menos boletos que el mínimo, se puede comprar lo que queda."""
+    if elegidos >= rifa.compra_minima:
+        return
+    disponibles = _disponibles(db, rifa)
+    if elegidos >= reglas.compra_minima_vigente(rifa.compra_minima, disponibles):
+        return
+    pago = rifa.compra_minima * (rifa.precio_boleto or 0)
+    raise ErrorClover(
+        "COMPRA_MINIMA",
+        f"En esta rifa la compra mínima es de {rifa.compra_minima} boletos ({formato_pesos(pago, rifa.moneda)}). "
+        f"Llevas {elegidos}: elige {rifa.compra_minima - elegidos} más.",
+        422,
+        detalles={
+            "minimo": rifa.compra_minima,
+            "elegidos": elegidos,
+            "disponibles": disponibles,
+            "pago_minimo": pago,
+        },
+    )
+
+
+def reservar(
+    db: Session,
+    codigo: str,
+    pedidos: list[int],
+    al_azar: int,
+    usuario: Usuario | None,
+    ubicacion: dict[str, Any] | None = None,
+    direccion: str | None = None,
+) -> dict[str, Any]:
+    """C4. `ubicacion`: la del dispositivo, si vino; decide si la rifa se vende donde está la persona (si no vino, el
+    municipio de su registro)."""
     params = catalogo.parametros(db)
     rifa = ciclo.obtener(db, codigo)
     if usuario is not None:
-        validar_compra(db, rifa, usuario)
+        validar_compra(db, rifa, usuario, (rifa.precio_boleto or 0) * (len(pedidos or []) + int(al_azar or 0)))
     else:
+        ventas.exigir_abiertas(db)
         _validar_venta(rifa)
+    lugares.exigir(db, rifa, lugar_persona.de_compra(db, usuario, ubicacion))
 
     pedidos = list(pedidos or [])
     al_azar = int(al_azar or 0)
     total = len(pedidos) + al_azar
     if total < 1:
         raise ErrorClover("SIN_NUMEROS", "Elige al menos un número.", 422)
-    if total > params.max_numeros_por_compra:
+    maximo = _maximo_por_compra(params, rifa)
+    if total > maximo and usuario is not None:
+        raise _error_maximo(maximo)
+    sin_sesion = min(maximo, apartados.maximo_sin_sesion(params, rifa))
+    if usuario is None and total > sin_sesion:
         raise ErrorClover(
             "LIMITE_NUMEROS",
-            f"Puedes elegir hasta {params.max_numeros_por_compra} números por compra.",
+            f"Sin ingresar puedes apartar hasta {sin_sesion} números. Ingresa a tu cuenta para elegir más.",
             422,
-            detalles={"maximo": params.max_numeros_por_compra},
+            detalles={"maximo": sin_sesion, "ingresar": True},
         )
+    huella_dir = apartados.huella_direccion(direccion) if usuario is None and direccion else None
     ultimo = (rifa.cantidad_boletos or 0) - 1
     fuera = [n for n in pedidos if n < 0 or n > ultimo]
     if fuera:
@@ -886,11 +1094,11 @@ def reservar(db: Session, codigo: str, pedidos: list[int], al_azar: int, usuario
             422,
             detalles={"fuera_de_rango": fuera},
         )
-    repetidos = sorted({n for n in pedidos if pedidos.count(n) > 1})
+    repetidos = sorted(n for n, veces in Counter(pedidos).items() if veces > 1)
     if repetidos:
         raise ErrorClover(
             "NUMEROS_REPETIDOS",
-            f"Elegiste el {_enumerar([_f(n, rifa) for n in repetidos])} más de una vez.",
+            f"Elegiste el {_enumerar_corto([_f(n, rifa) for n in repetidos])} más de una vez.",
             422,
             detalles={"repetidos": repetidos},
         )
@@ -900,6 +1108,16 @@ def reservar(db: Session, codigo: str, pedidos: list[int], al_azar: int, usuario
     _vencer_reservas(db, rifa)
 
     try:
+        control = proveedores.obtener("juego_responsable")
+        if usuario is not None:
+            # Una compra a la vez por persona: dos celulares no pasan juntos el límite de gasto.
+            control.tomar_turno(db, usuario.id)
+        try:
+            apartados.exigir_cupo(db, params, rifa, total, maximo, usuario.id if usuario else None, huella_dir)
+        except Conflicto:
+            if _disponibles(db, rifa) < al_azar:  # ni soltando los suyos alcanzaría
+                raise _error_pocos_libres([]) from None
+            raise
         # Candado compartido sobre la rifa: un cierre de ventas simultáneo espera a que esta reserva
         # termine (y entonces la ve y la cierra), y aquí se lee el estado vigente.
         rifa = db.scalar(
@@ -907,28 +1125,28 @@ def reservar(db: Session, codigo: str, pedidos: list[int], al_azar: int, usuario
         )
         assert rifa is not None
         _validar_venta(rifa)
+        exigir_compra_minima(db, rifa, total)
+        if usuario is not None:
+            control.exigir_puede_comprar(db, usuario)  # otra vez, ya con el turno
+            control.exigir_limite(db, usuario, rifa.precio_boleto or 0, total, rifa.moneda, _minima_vigente(db, rifa))
 
+        if len(pedidos) > 1:
+            # En orden: dos compras con números en común esperan una a la otra, nunca las dos a la vez.
+            db.execute(
+                select(NumeroRifa.numero)
+                .where(
+                    NumeroRifa.rifa_id == rifa.id,
+                    NumeroRifa.numero == any_(literal(pedidos, ARRAY(Integer))),
+                    NumeroRifa.estado == EstadoNumero.DISPONIBLE,
+                )
+                .order_by(NumeroRifa.numero)
+                .with_for_update()
+            ).all()
         elegidos: list[int] = []
         if al_azar:
-            elegidos = list(
-                db.scalars(
-                    select(NumeroRifa.numero)
-                    .where(
-                        NumeroRifa.rifa_id == rifa.id,
-                        NumeroRifa.estado == EstadoNumero.DISPONIBLE,
-                        NumeroRifa.numero.notin_(pedidos),
-                    )
-                    .order_by(func.random())
-                    .limit(al_azar)
-                    .with_for_update(skip_locked=True)
-                )
-            )
+            elegidos = _sortear_libres(db, rifa, al_azar, set(pedidos), apartar=True)
             if len(elegidos) < al_azar:
-                raise Conflicto(
-                    "NUMEROS_NO_DISPONIBLES",
-                    "No quedan suficientes números disponibles en esta rifa.",
-                    detalles={"no_disponibles": [], "cercanos_disponibles": elegidos},
-                )
+                raise _error_pocos_libres(elegidos)
         todos = sorted(pedidos + elegidos)
 
         ahora = reloj.ahora()
@@ -939,6 +1157,7 @@ def reservar(db: Session, codigo: str, pedidos: list[int], al_azar: int, usuario
             rifa_id=rifa.id,
             usuario_id=usuario.id if usuario else None,
             token_huella=huella(token) if token else None,
+            direccion_huella=huella_dir,
             estado=EstadoReserva.ACTIVA,
             numeros=todos,
             precio_unitario=precio,
@@ -989,7 +1208,8 @@ def reservar(db: Session, codigo: str, pedidos: list[int], al_azar: int, usuario
         "cantidad": len(todos),
         "precio_unitario": precio,
         "total": reserva.monto_total,
-        "total_texto": formato_pesos(reserva.monto_total),
+        "moneda": rifa.moneda,
+        "total_texto": formato_pesos(reserva.monto_total, rifa.moneda),
         "expira_en": _bog(reserva.expira_en),
         "segundos_restantes": _segundos_hasta(reserva.expira_en),
         "token_reserva": token,
@@ -1007,6 +1227,19 @@ def _es_dueno(reserva: Reserva, usuario: Usuario | None, token: str | None) -> b
     return bool(token and reserva.token_huella and comparar(huella(token), reserva.token_huella))
 
 
+def _bloquear_reserva(db: Session, reserva_id: uuid.UUID | None) -> Reserva | None:
+    """La reserva bloqueada, con su rifa bloqueada ANTES (compartido: otras compras no esperan).
+
+    El cierre de ventas y la cancelación toman la rifa y después sus reservas. Quien tome la reserva primero y luego
+    escriba algo de la rifa (un boleto, un pago, el libro) queda esperando al cierre mientras el cierre lo espera."""
+    rifa_id = db.scalar(select(Reserva.rifa_id).where(Reserva.id == reserva_id))
+    if rifa_id is None:
+        return None
+    frescos = {"populate_existing": True}
+    db.scalar(select(Rifa).where(Rifa.id == rifa_id).with_for_update(read=True).execution_options(**frescos))
+    return db.scalar(select(Reserva).where(Reserva.id == reserva_id).with_for_update().execution_options(**frescos))
+
+
 def _reserva_del_dueno(
     db: Session,
     reserva_id: uuid.UUID,
@@ -1014,10 +1247,9 @@ def _reserva_del_dueno(
     token: str | None,
     bloquear: bool = False,
 ) -> Reserva:
-    q = select(Reserva).where(Reserva.id == reserva_id)
-    if bloquear:
-        q = q.with_for_update()
-    reserva = db.scalar(q)
+    reserva = (
+        _bloquear_reserva(db, reserva_id) if bloquear else db.scalar(select(Reserva).where(Reserva.id == reserva_id))
+    )
     if reserva is None or not _es_dueno(reserva, usuario, token):
         raise NoEncontrado("No encontramos esa reserva.", "RESERVA_NO_ENCONTRADA")
     return reserva
@@ -1046,6 +1278,30 @@ def _cerrar_reserva(db: Session, reserva: Reserva, hacia: EstadoReserva, motivo:
         {"rifa_id": str(reserva.rifa_id), "numeros": reserva.numeros, "motivo": motivo},
     )
     db.flush()
+
+
+def soltar_reservas_de(db: Session, usuario_id: uuid.UUID, tambien_pagando: bool) -> int:
+    """Cancela las reservas activas de una persona y devuelve cuántos números quedaron libres. Las que esperan a la
+    pasarela solo con `tambien_pagando`: si ese cobro llega, se devuelve. Sin commit."""
+    suyas = select(Reserva.rifa_id).where(Reserva.usuario_id == usuario_id, Reserva.estado == EstadoReserva.ACTIVA)
+    db.execute(select(Rifa.id).where(Rifa.id.in_(suyas)).order_by(Rifa.id).with_for_update(read=True)).all()
+    filas = db.scalars(
+        select(Reserva)
+        .where(Reserva.usuario_id == usuario_id, Reserva.estado == EstadoReserva.ACTIVA)
+        .order_by(Reserva.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    libres = 0
+    for reserva in list(filas):
+        pagando = db.scalar(
+            select(Pago.id).where(Pago.reserva_id == reserva.id, Pago.estado == EstadoPago.PENDIENTE).limit(1)
+        )
+        if pagando is not None and not tambien_pagando:
+            continue
+        _cerrar_reserva(db, reserva, EstadoReserva.CANCELADA, "cancelada_por_el_comprador", None)
+        libres += len(reserva.numeros)
+    return libres
 
 
 def _numeros_con_estado(db: Session, reserva: Reserva) -> list[dict[str, Any]]:
@@ -1097,12 +1353,13 @@ def _resumen_compra(db: Session, reserva: Reserva, rifa: Rifa, usuario: Usuario 
         "loteria": resumen["loteria"],
         "numeros": [_f(n, rifa) for n in sorted(reserva.numeros)],
         "precio_unitario": reserva.precio_unitario,
-        "precio_texto": formato_pesos(reserva.precio_unitario),
+        "precio_texto": formato_pesos(reserva.precio_unitario, rifa.moneda),
         "cantidad": len(reserva.numeros),
         "total": reserva.monto_total,
-        "total_texto": formato_pesos(reserva.monto_total),
+        "moneda": rifa.moneda,
+        "total_texto": formato_pesos(reserva.monto_total, rifa.moneda),
         "titular_texto": titular,
-        "boton": f"Pagar {formato_pesos(reserva.monto_total)}",
+        "boton": f"Pagar {formato_pesos(reserva.monto_total, rifa.moneda)}",
     }
 
 
@@ -1135,7 +1392,8 @@ def _detalle(db: Session, reserva: Reserva, usuario: Usuario | None) -> dict[str
         "precio_unitario": reserva.precio_unitario,
         "cantidad": len(reserva.numeros),
         "total": reserva.monto_total,
-        "total_texto": formato_pesos(reserva.monto_total),
+        "moneda": rifa.moneda,
+        "total_texto": formato_pesos(reserva.monto_total, rifa.moneda),
         "expira_en": _bog(reserva.expira_en),
         "segundos_restantes": restantes,
         "temporizador_texto": _mm_ss(restantes),
@@ -1176,7 +1434,9 @@ def asociar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, token:
     """C5 → C6: la reserva hecha sin sesión pasa a la cuenta que acaba de ingresar."""
     if not token:
         raise ErrorClover("TOKEN_RESERVA_REQUERIDO", "Falta el código de la reserva (cabecera X-Token-Reserva).", 400)
-    reserva = db.scalar(select(Reserva).where(Reserva.id == reserva_id).with_for_update())
+    control = proveedores.obtener("juego_responsable")
+    control.tomar_turno(db, usuario.id)
+    reserva = _bloquear_reserva(db, reserva_id)
     if (
         reserva is None
         or not reserva.token_huella
@@ -1190,7 +1450,15 @@ def asociar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, token:
     acceso.exigir_sin_suspension(db, usuario)  # la reserva hecha sin sesión tampoco pasa a una cuenta suspendida
     if not _vigente(reserva):
         raise Conflicto("RESERVA_VENCIDA", "Tu reserva venció. Vuelve a elegir tus números.")
+    control.exigir_puede_comprar(db, usuario, reserva.monto_total)
+    control.exigir_limite(
+        db, usuario, reserva.precio_unitario, len(reserva.numeros), rifa.moneda, _minima_vigente(db, rifa), reserva.id
+    )
+    params = catalogo.parametros(db)
+    if reserva.usuario_id is None:
+        apartados.exigir_cupo(db, params, rifa, len(reserva.numeros), _maximo_por_compra(params, rifa), usuario.id)
     reserva.usuario_id = usuario.id
+    reserva.direccion_huella = None
     reserva.token_huella = None  # el token sirve una sola vez: desde aquí manda la sesión
     auditoria.registrar(db, "reserva.asociada", "reserva", reserva.id, usuario, {"rifa": rifa.codigo})
     db.commit()
@@ -1209,7 +1477,9 @@ def cancelar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | None
 # ---- C6 · Pagar ---------------------------------------------------------------------------------
 
 
-def pagar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: str) -> dict[str, Any]:
+def pagar_reserva(
+    db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: str, ubicacion: dict[str, Any] | None = None
+) -> dict[str, Any]:
     params = catalogo.parametros(db)
     if medio not in params.medios_pago:
         nombres = [MEDIOS_PAGO.get(m, (m, ""))[0] for m in params.medios_pago]
@@ -1218,10 +1488,13 @@ def pagar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: s
             f"Elige un medio de pago: {_enumerar(nombres).replace(' y ', ' o ')}.",
             422,
         )
+    control = proveedores.obtener("juego_responsable")
+    control.tomar_turno(db, usuario.id)
     reserva = _reserva_del_dueno(db, reserva_id, usuario, None, bloquear=True)
     rifa = db.get(Rifa, reserva.rifa_id)
     assert rifa is not None
     _validar_comprador(rifa, usuario)
+    control.exigir_puede_comprar(db, usuario, reserva.monto_total)
     # Bloqueo de A9 y sanción de A15 (suspensión o expulsión): la sesión ya cierra lo grave; esto cubre otros caminos
     # y la suspensión, que no cierra la sesión pero sí impide comprar.
     acceso.exigir_sin_suspension(db, usuario)
@@ -1238,6 +1511,8 @@ def pagar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: s
     if not _vigente(reserva):
         raise Conflicto("RESERVA_VENCIDA", "Tu reserva venció. Vuelve a elegir tus números.")
     _validar_venta(rifa)
+    # Otra vez al pagar: la reserva pudo hacerse sin sesión, o la persona pudo moverse.
+    lugares.exigir(db, rifa, lugar_persona.de_compra(db, usuario, ubicacion, reserva.id))
     en_curso = db.scalar(
         select(Pago).where(Pago.reserva_id == reserva.id, Pago.estado == EstadoPago.PENDIENTE).limit(1)
     )
@@ -1245,8 +1520,11 @@ def pagar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: s
         raise Conflicto(
             "PAGO_EN_CURSO",
             "Ya hay un pago en curso para esta reserva. Espera su resultado.",
-            detalles={"referencia": en_curso.referencia, "url_pasarela": pagos.url_pasarela(en_curso)},
+            detalles={"referencia": en_curso.referencia, "url_pasarela": pagos.abrir(db, en_curso)},
         )
+    ventas.exigir_abiertas(db)  # después de lo anterior: un pago que ya empezó termina
+    # El límite pudo cambiar, o la persona pudo comprar en otro celular, mientras elegía el medio de pago.
+    control.exigir_limite(db, usuario, reserva.precio_unitario, len(reserva.numeros), rifa.moneda, 1, reserva.id)
     pago = pagos.crear_pago(
         db,
         tipo=TipoPago.COMPRA_BOLETOS,
@@ -1261,14 +1539,17 @@ def pagar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: s
             **({} if registrado else {"sin_registro_jugador": True}),
         },
     )
+    reserva.expira_en = max(reserva.expira_en, reloj.ahora() + ESPERA_DEL_PAGO)
     resumen = _resumen_compra(db, reserva, rifa, usuario)
     db.commit()
+    url = pagos.abrir(db, pago)
     return {
         "referencia": pago.referencia,
         "monto": pago.monto,
+        "moneda": rifa.moneda,
         "estado": pago.estado,
         "medio": pago.medio,
-        "url_pasarela": pagos.url_pasarela(pago),
+        "url_pasarela": url,
         "resumen": resumen,
     }
 
@@ -1276,18 +1557,32 @@ def pagar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: s
 # ---- Manejador del pago «compra_boletos» ---------------------------------------------------------
 
 
-def _codigo_verificacion(db: Session, rifa: Rifa, numero: int) -> str:
+def _codigos_verificacion(db: Session, rifa: Rifa, numeros_compra: list[int]) -> dict[int, str]:
+    """Un código por número, sin repetir ninguno ya emitido, con una consulta por vuelta para toda la compra."""
     prefijo = "" if obtener_settings().es_produccion else PREFIJO_ENSAYO
+    codigos: dict[int, str] = {}
+    faltan = list(numeros_compra)
     for _ in range(8):
-        codigo = f"{prefijo}CLV-{_f(numero, rifa)}-{codigo_alfanumerico(4)}"
-        if db.scalar(select(Boleto.id).where(Boleto.codigo_verificacion == codigo)) is None:
-            return codigo
+        nuevos = {n: f"{prefijo}CLV-{_f(n, rifa)}-{codigo_alfanumerico(4)}" for n in faltan}
+        usados = set(
+            db.scalars(select(Boleto.codigo_verificacion).where(Boleto.codigo_verificacion.in_(nuevos.values())))
+        )
+        codigos |= {n: c for n, c in nuevos.items() if c not in usados}
+        faltan = [n for n in faltan if n not in codigos]
+        if not faltan:
+            return codigos
     raise ErrorClover("CODIGO_NO_GENERADO", "No pudimos generar el código del boleto.", 500)
 
 
 def al_aprobar(db: Session, pago: Pago) -> str:
     """Pago aprobado: reserva → pagada, números → vendidos y un boleto nominativo por número."""
-    reserva = db.scalar(select(Reserva).where(Reserva.id == pago.reserva_id).with_for_update())
+    control = proveedores.obtener("juego_responsable")
+    control.tomar_turno(db, pago.pagador_id)
+    quien = db.get(Usuario, pago.pagador_id)
+    if quien is not None and control.cobro_tarde(db, quien):
+        # El motivo lo lee Finanzas: no dice que es por una autoexclusión.
+        raise pagos.PagoNoAplicable("La cuenta ya no podía comprar cuando llegó el cobro.")
+    reserva = _bloquear_reserva(db, pago.reserva_id)
     if reserva is None:
         raise pagos.PagoNoAplicable("El pago no tiene una reserva asociada.")
     ahora = reloj.ahora()
@@ -1319,10 +1614,9 @@ def al_aprobar(db: Session, pago: Pago) -> str:
         raise pagos.PagoNoAplicable("Algunos números de la reserva ya no estaban apartados.")
 
     nombre = f"{titular.nombres} {titular.apellidos}".strip()
-    codigos = []
-    for n in sorted(reserva.numeros):
-        codigo = _codigo_verificacion(db, rifa, n)
-        codigos.append(codigo)
+    por_numero = _codigos_verificacion(db, rifa, sorted(reserva.numeros))
+    codigos = list(por_numero.values())
+    for n, codigo in sorted(por_numero.items()):
         db.add(
             Boleto(
                 rifa_id=rifa.id,
@@ -1372,8 +1666,11 @@ def al_aprobar(db: Session, pago: Pago) -> str:
 
 
 def al_rechazar(db: Session, pago: Pago) -> str:
-    """Pago rechazado (C8 variante A): la reserva se cancela y sus números quedan libres."""
-    reserva = db.scalar(select(Reserva).where(Reserva.id == pago.reserva_id).with_for_update())
+    """Pago rechazado (C8 variante A): la reserva se cancela y sus números quedan libres. Si la pasarela ni siquiera
+    alcanzó a abrirse, la conserva para intentar de nuevo."""
+    if (pago.detalle or {}).get("sin_abrir"):
+        return "sin_cambios"
+    reserva = _bloquear_reserva(db, pago.reserva_id)
     if reserva is None or reserva.estado != EstadoReserva.ACTIVA:
         return "sin_cambios"
     _cerrar_reserva(db, reserva, EstadoReserva.CANCELADA, "pago_rechazado", None)
@@ -1387,29 +1684,34 @@ pagos.registrar_manejador(TipoPago.COMPRA_BOLETOS, al_aprobar, al_rechazar)
 
 
 def _talon(db: Session, boleto: Boleto, rifa: Rifa) -> dict[str, Any]:
-    lot = _loteria(db, rifa)
-    ensayo = boleto.codigo_verificacion.startswith(PREFIJO_ENSAYO)
+    nombre = _nombre_sorteo(db, rifa)
+    codigo = codigo_publico(boleto.codigo_verificacion)
     return {
         "id": str(boleto.id),
         "rifa_codigo": rifa.codigo,
         "rifa": rifa.nombre_premio,
-        "etiqueta": "BOLETO DE ENSAYO" if ensayo else "BOLETO DIGITAL",
+        "etiqueta": "BOLETO DIGITAL",
         "datos": [
-            {"rotulo": "SORTEO", "valor": _fecha_hora(rifa.fecha_sorteo) or "—"},
-            {"rotulo": "LOTERÍA", "valor": lot.nombre.removeprefix("Lotería de ") if lot else "—"},
-            {"rotulo": "VALOR", "valor": formato_pesos(boleto.precio_pagado)},
+            {"rotulo": "SORTEO", "valor": _fecha_hora(_fecha_del_sorteo(db, rifa)) or "—"},
+            {
+                "rotulo": "CÓMO SALE" if azar.es_gna(rifa) else "LOTERÍA",
+                "valor": nombre.removeprefix("Lotería de ") if nombre else "—",
+            },
+            {"rotulo": "VALOR", "valor": formato_pesos(boleto.precio_pagado, rifa.moneda)},
             {"rotulo": "TITULAR", "valor": boleto.titular_nombre_publico},
         ],
         "linea_responsable": LINEA_RESPONSABLE,
         "numero": boleto.numero,
         "numero_texto": _f(boleto.numero, rifa),
-        "codigo_verificacion": boleto.codigo_verificacion,
-        "qr_contenido": f"{obtener_settings().url_verificador}/{boleto.codigo_verificacion}",
+        "codigo_verificacion": codigo,
+        "qr_contenido": f"{obtener_settings().url_verificador}/{codigo}",
         "estado": boleto.estado,
-        "codigo_corto": _codigo_corto(boleto.codigo_verificacion),
+        "codigo_corto": codigo,
         "comprado_en": _bog(boleto.emitido_en),
         "valor": boleto.precio_pagado,
         "titular": boleto.titular_nombre_publico,
+        "es_combo": rifa.es_combo,
+        "premios": premios.breves_de(db, rifa),
     }
 
 
@@ -1431,18 +1733,20 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
         boletos = list(db.scalars(select(Boleto).where(Boleto.reserva_id == reserva.id).order_by(Boleto.numero)))
         textos = [_f(b.numero, rifa) for b in boletos]
         lot = _loteria(db, rifa)
-        sorteo = f"El sorteo es el {_fecha(rifa.fecha_sorteo)} con la {lot.nombre if lot else 'lotería'}."
+        con = "número aleatorio" if azar.es_gna(rifa) else f"la {lot.nombre if lot else 'lotería'}"
+        sorteo = f"El sorteo es el {_fecha(rifa.fecha_sorteo)} con {con}."
         if len(boletos) == 1:
             texto = f"Tu boleto {textos[0]} ya está a tu nombre. {sorteo}"
         else:
-            texto = f"Tus {len(boletos)} boletos ya están a tu nombre: {_enumerar(textos)}. {sorteo}"
+            texto = f"Tus {len(boletos)} boletos ya están a tu nombre: {_enumerar_corto(textos)}. {sorteo}"
         pie = ""
         if pago is not None:
             medio = MEDIOS_PAGO.get(pago.medio, (pago.medio.upper(), ""))[0]
-            pie = f"Pagaste {formato_pesos(pago.monto)} con {medio} el {_fecha(pago.resuelto_en or pago.creado_en)}."
+            cuando = _fecha(pago.resuelto_en or pago.creado_en)
+            pie = f"Pagaste {formato_pesos(pago.monto, rifa.moneda)} con {medio} el {cuando}."
         if ensayo:
             pie = f"{pie} No se hizo ningún cobro.".strip()
-        titulo = "Compra de ensayo confirmada" if ensayo else "Compra confirmada"
+        titulo = "Compra confirmada"
         return {
             **base,
             "tipo": "boletos_emitidos",
@@ -1487,15 +1791,20 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
     if len(ocupados) == 1:
         aviso = f"El {ocupados[0]} ya no está disponible. Puedes elegir otro."
     elif ocupados:
-        aviso = f"Los números {_enumerar(ocupados)} ya no están disponibles. Puedes elegir otros."
+        aviso = f"Los números {_enumerar_corto(ocupados)} ya no están disponibles. Puedes elegir otros."
 
     hubo_cobro = pago is not None and pago.estado in (EstadoPago.POR_DEVOLVER, EstadoPago.DEVUELTO)
-    cobro_texto = (
-        f"La pasarela aprobó tu pago cuando la reserva ya había terminado. "
-        f"Te devolvemos {formato_pesos(pago.monto)} completos."
-        if hubo_cobro and pago is not None
-        else "No se hizo ningún cobro."
-    )
+    # Sin respuesta de la pasarela no se puede decir que no hubo cobro.
+    sin_respuesta = pago is not None and pago.estado == EstadoPago.PENDIENTE
+    if hubo_cobro and pago is not None:
+        cobro_texto = (
+            f"La pasarela aprobó tu pago cuando la reserva ya había terminado. "
+            f"Te devolvemos {formato_pesos(pago.monto, rifa.moneda)} completos."
+        )
+    elif sin_respuesta:
+        cobro_texto = "Si llega a hacerse el cobro, te devolvemos todo."
+    else:
+        cobro_texto = "No se hizo ningún cobro."
     rechazado = pago is not None and pago.estado == EstadoPago.RECHAZADO
     if rechazado:
         tipo, titulo = "pago_fallido", "El pago no se completó"
@@ -1506,9 +1815,9 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
     elif reserva.estado == EstadoReserva.VENCIDA:
         tipo, titulo = "reserva_vencida", "Tu reserva venció"
         inicio = (
-            f"Pasaron los {params.reserva_minutos} minutos y no recibimos el pago."
-            if not hubo_cobro
-            else f"Pasaron los {params.reserva_minutos} minutos antes de que se confirmara el pago."
+            "El tiempo se acabó antes de que se confirmara el pago."
+            if hubo_cobro or sin_respuesta
+            else f"Pasaron los {params.reserva_minutos} minutos y no recibimos el pago."
         )
         textos = [f"{inicio} {cobro_texto}", "Tus números quedaron libres para otras personas."]
     else:
@@ -1526,7 +1835,9 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
         "referencia_texto": (f"Referencia del intento: {pago.referencia} · {_fecha(pago.creado_en)}" if pago else None),
         "hubo_cobro": hubo_cobro,
         "cobro_texto": cobro_texto,
-        "reclamo": "¿Ves un cobro en tu cuenta? Abre un reclamo" if (rechazado or hubo_cobro) else None,
+        "reclamo": (
+            "¿Ves un cobro en tu cuenta? Abre un reclamo" if (rechazado or hubo_cobro or sin_respuesta) else None
+        ),
         "accion": "Volver a elegir",
     }
 
@@ -1567,7 +1878,7 @@ def _estado_comprador(rifa: Rifa, boletos: list[Boleto], sorteo: Sorteo | None) 
         if any(_es_ganador(b, sorteo) for b in boletos):
             return "ganador", "Ganador"
         return "no_ganador", "No ganador"
-    return "otro", ESTADO_VISIBLE_RIFADOR.get(rifa.estado, rifa.estado)
+    return "otro", garantias.estado_visible(rifa)
 
 
 def _progreso(rifa: Rifa, vendidos: int) -> dict[str, Any]:
@@ -1594,6 +1905,18 @@ def _texto_resultado(rifa: Rifa, sorteo: Sorteo | None, ganador_mio: Boleto | No
 SECCIONES = ("requiere_accion", "proximos", "realizados")
 
 
+_COLUMNAS_DE_LA_LISTA = (
+    Boleto.id,
+    Boleto.rifa_id,
+    Boleto.numero,
+    Boleto.codigo_verificacion,
+    Boleto.emitido_en,
+    Boleto.precio_pagado,
+    Boleto.titular_nombre,
+    Boleto.estado,
+)
+
+
 def mis_boletos(db: Session, usuario: Usuario, filtro: str = "todos", pag: Paginacion | None = None) -> dict[str, Any]:
     """C9: un item por rifa, ordenados por sección (requiere tu acción → próximos → realizados).
 
@@ -1601,23 +1924,25 @@ def mis_boletos(db: Session, usuario: Usuario, filtro: str = "todos", pag: Pagin
     resumen de la pantalla. Cada item dice su `seccion`.
     """
     pag = pag or Paginacion(1, 20)
-    boletos = list(
-        db.scalars(
-            select(Boleto)
+    # Solo las columnas que salen: una persona puede tener miles de boletos.
+    boletos: list[Any] = list(
+        db.execute(
+            select(*_COLUMNAS_DE_LA_LISTA)
             .where(Boleto.titular_id == usuario.id, Boleto.estado != EstadoBoleto.ANULADO)
             .order_by(Boleto.numero)
         )
     )
-    por_rifa: dict[uuid.UUID, list[Boleto]] = {}
+    por_rifa: dict[uuid.UUID, list[Any]] = {}
     for b in boletos:
         por_rifa.setdefault(b.rifa_id, []).append(b)
 
     # Primera pasada (liviana): estado, sección y orden de cada rifa.
-    filas: list[tuple[int, float, Rifa, list[Boleto], Sorteo | None, str, str]] = []
+    filas: list[tuple[int, float, Rifa, list[Any], Sorteo | None, str, str]] = []
+    rifas = {r.id: r for r in db.scalars(select(Rifa).where(Rifa.id.in_(list(por_rifa))))}
+    sorteos = _sorteos_confirmados(db, por_rifa)
     for rifa_id, suyos in por_rifa.items():
-        rifa = db.get(Rifa, rifa_id)
-        assert rifa is not None
-        sorteo = _sorteo_confirmado(db, rifa.id)
+        rifa = rifas[rifa_id]
+        sorteo = sorteos.get(rifa_id)
         clave, texto = _estado_comprador(rifa, suyos, sorteo)
         if clave == "ganador" and rifa.estado == EstadoRifa.SORTEADA:
             seccion = "requiere_accion"
@@ -1638,16 +1963,17 @@ def mis_boletos(db: Session, usuario: Usuario, filtro: str = "todos", pag: Pagin
     pagina = pag.cortar(filas)
     visibles = pagina.items
     vendidos_por_rifa = numeros.ventas(db, [f[2].id for f in visibles])
+    datos = _datos_de_rifas(db, [f[2] for f in visibles])
     items = []
     for seccion_i, _, rifa, suyos, sorteo, clave, texto in visibles:
         ganador = next((b for b in suyos if _es_ganador(b, sorteo)), None)
-        segundos, cuenta = _cuenta_regresiva(rifa.fecha_sorteo, sorteo is not None)
+        segundos, cuenta = _cuenta_regresiva(_fecha_del_sorteo(db, rifa), sorteo is not None)
         activo = clave in ("en_venta", "sorteo_pendiente")
         vendidos = vendidos_por_rifa.get(rifa.id, (0, 0))[0]
         items.append(
             {
                 "seccion": SECCIONES[seccion_i],
-                "rifa": _resumen_rifa(db, rifa),
+                "rifa": _resumen_rifa(db, rifa, datos[rifa.id]),
                 "estado": clave,
                 "estado_texto": texto,
                 "sorteo_texto": f"Sorteo {_sorteo_texto(db, rifa)}" if rifa.fecha_sorteo else None,
@@ -1663,8 +1989,8 @@ def mis_boletos(db: Session, usuario: Usuario, filtro: str = "todos", pag: Pagin
                         "numero": b.numero,
                         "numero_texto": _f(b.numero, rifa),
                         "ganador": b is ganador,
-                        "codigo_verificacion": b.codigo_verificacion,
-                        "codigo_corto": _codigo_corto(b.codigo_verificacion),
+                        "codigo_verificacion": codigo_publico(b.codigo_verificacion),
+                        "codigo_corto": codigo_publico(b.codigo_verificacion),
                         "comprado_en": _bog(b.emitido_en),
                         "precio_pagado": b.precio_pagado,
                         "titular": b.titular_nombre,
@@ -1711,6 +2037,8 @@ def _regla(db: Session, rifa: Rifa) -> tuple[int, dict[str, Any]]:
 
 
 def _texto_premio_mayor(sorteo: Sorteo) -> str:
+    if sorteo.tipo == TipoSorteo.GNA:
+        return f"El número aleatorio terminó en {str(sorteo.numero_ganador or 0).rjust(sorteo.cifras, '0')}"
     partes = [f"Premio mayor {sorteo.numero_premio_mayor}"]
     if sorteo.serie:
         partes.append(f"serie {sorteo.serie}")
@@ -1745,7 +2073,7 @@ def detalle_boleto(db: Session, boleto_id: uuid.UUID, usuario: Usuario) -> dict[
         clave, texto = ("ganador", "Ganador") if es_ganador else ("no_ganador", "No ganador")
     else:
         clave, texto = _estado_comprador(rifa, [boleto], sorteo)
-    segundos, cuenta = _cuenta_regresiva(rifa.fecha_sorteo, sorteo is not None)
+    segundos, cuenta = _cuenta_regresiva(_fecha_del_sorteo(db, rifa), sorteo is not None)
     activo = clave in ("en_venta", "sorteo_pendiente")
     vendidos = numeros.ventas(db, [rifa.id]).get(rifa.id, (0, 0))[0]
     emitidos = rifa.cantidad_boletos or 0
@@ -1790,14 +2118,18 @@ def detalle_boleto(db: Session, boleto_id: uuid.UUID, usuario: Usuario) -> dict[
     else:
         resultado_paso = {
             "estado": "pendiente",
-            "texto": "Lo publicamos aquí cuando lo confirmemos en dos fuentes oficiales.",
+            "texto": "Lo publicamos aquí apenas llegue el número con su prueba."
+            if azar.es_gna(rifa)
+            else "Lo publicamos aquí cuando lo confirmemos en dos fuentes distintas.",
         }
     if entregado:
         entrega = {"estado": "hecho", "texto": "Entregado a la persona ganadora."}
     elif sorteada:
         entrega = {
             "estado": "actual",
-            "texto": "Reclama tu premio." if es_ganador else "En coordinación.",
+            "texto": ("Reclama tus premios." if rifa.es_combo else "Reclama tu premio.")
+            if es_ganador
+            else "En coordinación.",
         }
     else:
         entrega = {"estado": "pendiente", "texto": f"La coordina {rifador} con la persona ganadora."}
@@ -1819,7 +2151,7 @@ def detalle_boleto(db: Session, boleto_id: uuid.UUID, usuario: Usuario) -> dict[
             "fecha": fechas["sorteo"],
         },
         {"clave": "resultado", "titulo": "Resultado", **resultado_paso, "fecha": fechas["resultado"]},
-        {"clave": "entrega", "titulo": "Entrega del premio", **entrega, "fecha": fechas["entrega"]},
+        {"clave": "entrega", "titulo": _titulo_entrega(rifa), **entrega, "fecha": fechas["entrega"]},
     ]
 
     rango = f"{_f(0, rifa)} a {_f(emitidos - 1, rifa)}" if emitidos else ""
@@ -1828,7 +2160,13 @@ def detalle_boleto(db: Session, boleto_id: uuid.UUID, usuario: Usuario) -> dict[
         f"del {_fecha(rifa.fecha_sorteo)}."
     )
     partes = regla.get("partes") or []
-    if len(partes) == 1 and partes[0].get("fuente") == "numero":
+    if azar.es_gna(rifa):
+        primera = f"El ganador sale de un número aleatorio que se pide el {_fecha(rifa.fecha_sorteo)}. Nadie lo elige."
+        segunda = (
+            f"Esta rifa tiene {_miles(emitidos)} boletos ({rango}), así que cuentan las {cifras} últimas cifras. Si el "
+            f"número termina en {_f(boleto.numero, rifa)[-cifras:]}, ganas."
+        )
+    elif len(partes) == 1 and partes[0].get("fuente") == "numero":
         final = _f(boleto.numero, rifa)[-cifras:]
         segunda = (
             f"Esta rifa tiene {_miles(emitidos)} boletos ({rango}), así que cuentan las {cifras} últimas "
@@ -1869,7 +2207,7 @@ def detalle_boleto(db: Session, boleto_id: uuid.UUID, usuario: Usuario) -> dict[
         "datos_compra": [
             {"rotulo": "Titular", "valor": _titular_texto(usuario)},
             {"rotulo": "Comprado el", "valor": _fecha(boleto.emitido_en) or ""},
-            {"rotulo": "Pagaste", "valor": formato_pesos(boleto.precio_pagado)},
+            {"rotulo": "Pagaste", "valor": formato_pesos(boleto.precio_pagado, rifa.moneda)},
         ],
         "titular_texto": _titular_texto(usuario),
         "como_se_elige": como,
@@ -1877,12 +2215,18 @@ def detalle_boleto(db: Session, boleto_id: uuid.UUID, usuario: Usuario) -> dict[
         "linea_tiempo": linea,
         "datos_rifa": [
             {"rotulo": "Rifador", "valor": rifador},
-            {"rotulo": "Premio", "valor": formato_pesos(rifa.valor_premio or 0)},
+            {
+                "rotulo": f"Los {len(premios.de_rifa(db, rifa.id))} premios" if rifa.es_combo else "Premio",
+                "valor": formato_pesos(rifa.valor_premio or 0, rifa.moneda),
+            },
             {"rotulo": "Boletos", "valor": _miles(emitidos)},
-            {"rotulo": "Precio del boleto", "valor": formato_pesos(rifa.precio_boleto or 0)},
-            {"rotulo": "Autorización", "valor": rifa.numero_autorizacion or "—"},
+            {"rotulo": "Precio del boleto", "valor": formato_pesos(rifa.precio_boleto or 0, rifa.moneda)},
+            {"rotulo": "Garantías", "valor": garantias.SELLO_VERIFICADA}
+            if garantias.es_verificada(rifa)
+            else {"rotulo": "Autorización", "valor": rifa.numero_autorizacion or "—"},
         ],
         "rifador_verificado": bool(p and p.verificado),
+        "nivel_garantias": rifa.nivel_garantias,
         "sello": ciclo.sello_garantias(db, rifa),
         "acciones": acciones,
         "ayuda_verificar": "Cualquiera puede comprobar este boleto con el QR o el código, sin cuenta.",
@@ -1914,7 +2258,24 @@ def _historial_rifa(db: Session, rifa: Rifa, sorteo: Sorteo | None) -> list[dict
     en_venta = rifa.estado == EstadoRifa.EN_VENTA
     sorteada = rifa.estado in ESTADOS_SORTEADA
     entregado = rifa.estado in (EstadoRifa.PREMIO_ENTREGADO, EstadoRifa.LIQUIDADA)
-    autorizada_texto = " · ".join(t for t in (_fecha(rifa.autorizada_en), rifa.numero_autorizacion) if t)
+    if garantias.es_verificada(rifa):
+        revision = garantias.ultima_revision(db, rifa.id)
+        revisada_en = revision.revisada_en if revision else None
+        primero = {
+            "clave": "aprobada",
+            "titulo": "Revisada y aprobada por Clover",
+            "texto": " · ".join(t for t in (_fecha(revisada_en), "Rifador y premio verificados") if t),
+            "estado": "hecho",
+            "fecha": _bog(revisada_en),
+        }
+    else:
+        primero = {
+            "clave": "autorizada",
+            "titulo": "Rifa autorizada",
+            "texto": " · ".join(t for t in (_fecha(rifa.autorizada_en), rifa.numero_autorizacion) if t),
+            "estado": "hecho",
+            "fecha": _bog(rifa.autorizada_en),
+        }
     if sorteada and sorteo is not None:
         resultado = {
             "estado": "hecho",
@@ -1932,18 +2293,13 @@ def _historial_rifa(db: Session, rifa: Rifa, sorteo: Sorteo | None) -> list[dict
         entrega = {"estado": "pendiente", "texto": "Pendiente"}
     fechas = _fechas_linea(db, rifa, sorteo)
     return [
-        {
-            "clave": "autorizada",
-            "titulo": "Rifa autorizada",
-            "texto": autorizada_texto,
-            "estado": "hecho",
-            "fecha": fechas["autorizada"],
-        },
+        primero,
         {
             "clave": "en_venta",
             "titulo": "En venta",
             "texto": f"Desde el {_fecha(rifa.publicada_en)} · {_miles(vendidos)} de {_miles(emitidos)} vendidos",
-            "estado": "actual" if en_venta else "hecho",
+            "estado": "hecho",  # salió a la venta: ese paso ya pasó, aunque siga vendiendo
+            "en_curso": en_venta,
             "fecha": fechas["en_venta"],
         },
         {
@@ -1961,7 +2317,7 @@ def _historial_rifa(db: Session, rifa: Rifa, sorteo: Sorteo | None) -> list[dict
             "fecha": fechas["sorteo"],
         },
         {"clave": "resultado", "titulo": "Resultado", **resultado, "fecha": fechas["resultado"]},
-        {"clave": "entrega", "titulo": "Entrega del premio", **entrega, "fecha": fechas["entrega"]},
+        {"clave": "entrega", "titulo": _titulo_entrega(rifa), **entrega, "fecha": fechas["entrega"]},
     ]
 
 
@@ -1973,15 +2329,15 @@ def _estado_rifa_publico(rifa: Rifa, sorteo: Sorteo | None) -> str:
     if rifa.estado == EstadoRifa.SORTEADA:
         fecha = sorteo.fecha_sorteo if sorteo is not None else rifa.fecha_sorteo
         return f"Sorteada el {_fecha(fecha)}"
-    return ESTADO_VISIBLE_RIFADOR.get(rifa.estado, rifa.estado)
+    return garantias.estado_visible(rifa)
 
 
 def _datos_verificador(db: Session, rifa: Rifa, boleto: Boleto, sorteo: Sorteo | None) -> dict[str, Any]:
     """C15 · campos aditivos de la segunda ronda: la app arma la pantalla sin leer textos."""
-    lot = _loteria(db, rifa)
     cifras, regla = _regla(db, rifa)
+    gna = azar.es_gna(rifa)
     resultado = None
-    if sorteo is not None and sorteo.numero_premio_mayor is not None:
+    if sorteo is not None and (sorteo.numero_premio_mayor is not None or gna):
         resultado = {
             "numero_premio_mayor": sorteo.numero_premio_mayor,
             "serie": sorteo.serie,
@@ -1990,17 +2346,18 @@ def _datos_verificador(db: Session, rifa: Rifa, boleto: Boleto, sorteo: Sorteo |
             "confirmado_en": _bog(sorteo.confirmado_en),
         }
     return {
-        "codigo_corto": _codigo_corto(boleto.codigo_verificacion),
+        "codigo_corto": codigo_publico(boleto.codigo_verificacion),
         "rifa_codigo": rifa.codigo,
         "cantidad_boletos": rifa.cantidad_boletos,
         "vendidos": numeros.ventas(db, [rifa.id]).get(rifa.id, (0, 0))[0],
         "cierre_ventas_en": _bog(rifa.cierre_ventas_en),
         "fecha_sorteo": _bog(sorteo.fecha_sorteo if sorteo is not None else rifa.fecha_sorteo),
-        "loteria": lot.nombre if lot else None,
-        "regla": catalogo.descripcion_regla(regla),
+        "tipo_sorteo": rifa.tipo_sorteo,
+        "loteria": _nombre_sorteo(db, rifa),
+        "regla": f"las {cifras} últimas cifras del número aleatorio" if gna else catalogo.descripcion_regla(regla),
         "cifras": cifras,
         "ancho_numero": _ancho(rifa),
-        "usa_serie": any(p.get("fuente") == "serie" for p in regla.get("partes", [])),
+        "usa_serie": not gna and any(p.get("fuente") == "serie" for p in regla.get("partes", [])),
         "resultado_sorteo": resultado,
         "comprado_en": _bog(boleto.emitido_en),
         "rifador_id": _rifador_codigo(db, rifa.rifador_id),
@@ -2043,10 +2400,12 @@ def verificar(db: Session, codigo: str) -> dict[str, Any]:
     salida: dict[str, Any] = {
         "resultado": "anulado" if anulado else "valido",
         "titulo": "Boleto anulado" if anulado else "Boleto válido",
-        "codigo": boleto.codigo_verificacion,
+        "codigo": codigo_publico(boleto.codigo_verificacion),
         "consultado_en": _bog(ahora),
         "consultado_texto": f"Consultado el {_fecha_hora(ahora)}",
         "rifa": rifa.nombre_premio,
+        "es_combo": rifa.es_combo,
+        "premios": premios.breves_de(db, rifa),
         "numero": boleto.numero,
         "numero_texto": _f(boleto.numero, rifa),
         "titular": None if anulado else boleto.titular_nombre_publico,
@@ -2058,7 +2417,8 @@ def verificar(db: Session, codigo: str) -> dict[str, Any]:
         "rifador": p.nombre_titular if p else None,
         "rifador_verificado": bool(p and p.verificado),
         "autorizacion": rifa.numero_autorizacion,
-        "sello": {"completo": sello["completo"], "resumen": sello["resumen"], "filas": sello["filas"]},
+        "nivel_garantias": rifa.nivel_garantias,
+        "sello": sello,
         "historial": _historial_rifa(db, rifa, sorteo),
         **_datos_verificador(db, rifa, boleto, sorteo),
     }

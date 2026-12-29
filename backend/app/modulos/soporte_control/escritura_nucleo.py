@@ -19,6 +19,7 @@ from app.core import reloj
 from app.core.errores import NoEncontrado
 from app.modulos.acceso.modelos import PermisoRol, Usuario, UsuarioRol
 from app.modulos.catalogo.modelos import CategoriaPremio, Loteria, Parametro, TamanoRifa
+from app.modulos.internacional.modelos import Pais
 
 # ---- Lecturas que necesitan las validaciones -------------------------------------------------------------
 
@@ -50,6 +51,7 @@ def foto_loteria(lot: Loteria | None) -> dict[str, Any] | None:
         "dia_semana": lot.dia_semana,
         "hora_sorteo": lot.hora_sorteo.strftime("%H:%M"),
         "habilitada": lot.habilitada,
+        "resultados_url": lot.resultados_url,
     }
 
 
@@ -57,6 +59,17 @@ def foto_categoria(c: CategoriaPremio | None) -> dict[str, Any] | None:
     if c is None:
         return None
     return {"nombre": c.nombre, "grupo": c.grupo, "grupo_nombre": c.grupo_nombre, "estado": c.estado}
+
+
+def pais(db: Session, codigo: str, bloquear: bool = False) -> Pais:
+    fila = db.get(Pais, codigo, with_for_update=bloquear) if bloquear else db.get(Pais, codigo)
+    if fila is None:
+        raise NoEncontrado("No encontramos ese país.", "PAIS_NO_ENCONTRADO")
+    return fila
+
+
+def foto_pais(p: Pais) -> dict[str, Any]:
+    return {"autoridad": p.autoridad, "idioma_legal": p.idioma_legal, "activo": p.activo}
 
 
 def roles_de(u: Usuario) -> list[str]:
@@ -90,6 +103,8 @@ def cambiar_loteria(db: Session, codigo: str, nuevo: dict[str, Any]) -> tuple[An
         lot.hora_sorteo = time(hh, mm)
     if "habilitada" in nuevo:
         lot.habilitada = bool(nuevo["habilitada"])
+    if "resultados_url" in nuevo:
+        lot.resultados_url = nuevo["resultados_url"]
     db.flush()
     return antes, foto_loteria(lot)
 
@@ -124,6 +139,16 @@ def cambiar_categoria(db: Session, codigo: str, nuevo: dict[str, Any]) -> tuple[
         c.estado = nuevo["estado"]
     db.flush()
     return antes, foto_categoria(c)
+
+
+def cambiar_pais(db: Session, codigo: str, nuevo: dict[str, Any]) -> tuple[Any, Any]:
+    p = pais(db, codigo, bloquear=True)
+    antes = foto_pais(p)
+    for campo in ("autoridad", "idioma_legal", "activo"):
+        if campo in nuevo:
+            setattr(p, campo, nuevo[campo])
+    db.flush()
+    return antes, foto_pais(p)
 
 
 def cambiar_permiso(db: Session, rol: str, permiso: str, dar: bool) -> tuple[Any, Any]:

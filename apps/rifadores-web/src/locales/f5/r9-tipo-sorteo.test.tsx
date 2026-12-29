@@ -46,9 +46,15 @@ function conAleatorio(sa: ReglasRifa['sorteoAleatorio'] | null, base: Repositori
 }
 
 const grupo = () => screen.findByRole('radiogroup', { name: '¿Cómo se elige al ganador?' });
+const loteria = () => document.getElementById('r9-loteria');
+/** El calendario muestra un mes: pasa a enero de 2027 si aún no está. */
+async function verEnero() {
+  if (!screen.queryByRole('group', { name: 'Enero 2027' })) fireEvent.click(screen.getByRole('button', { name: 'Mes siguiente' }));
+  await screen.findByRole('group', { name: 'Enero 2027' });
+}
 const opcion = (nombre: string) => screen.getByRole('radio', { name: nombre });
-const LOTERIA = 'Con una lotería tradicional';
-const ALEATORIO = 'Con número aleatorio en vivo';
+const LOTERIA = 'Con una lotería';
+const ALEATORIO = 'Con número al azar en vivo';
 
 /** Rifa de 100.000 boletos a $ 2.000 (Yamaha Tracer 9 GT 2027), sin sorteo elegido aún. */
 async function repoCienMil(base: RepositorioRifadores = crearRepositorioEjemplo()): Promise<RepositorioRifadores> {
@@ -65,14 +71,18 @@ describe('R9 · TR1 tipo de sorteo', () => {
     expect(opcion(LOTERIA).getAttribute('aria-checked')).toBe('true');
     expect(opcion(ALEATORIO).getAttribute('aria-checked')).toBe('false');
     expect(opcion(ALEATORIO).hasAttribute('aria-disabled')).toBe(false);
-    expect(within(g).getByText('Rifas de 100, 1.000 o 10.000 boletos.')).toBeTruthy();
-    expect(within(g).getByText('Cualquier tamaño del catálogo, también 100.000 boletos.')).toBeTruthy();
-    // La lotería, como hoy: su grupo, el calendario con la fecha y el cierre del borrador.
-    expect(screen.getByRole('radiogroup', { name: 'Lotería' })).toBeTruthy();
+    // Lo que implica cada una, lado a lado.
+    fireEvent.click(within(g).getByRole('button', { name: 'Ver qué implica: con número al azar en vivo' }));
+    const formas = await screen.findByRole('dialog', { name: 'Dos formas de sortear' });
+    expect(within(formas).getByText('Hasta 10.000 boletos')).toBeTruthy();
+    expect(within(formas).getByText('Hasta 100.000 boletos')).toBeTruthy();
+    fireEvent.click(within(formas).getByRole('button', { name: 'Entendido' }));
+    // La lotería, como hoy: la elegida, el calendario con la fecha y el cierre del borrador.
+    expect(loteria()?.textContent).toContain('Lotería de Medellín');
     expect(screen.getByRole('button', { name: '15/01/2027, elegida' })).toBeTruthy();
-    expect(await screen.findByText('14/01/2027 · 23:00')).toBeTruthy();
-    // El aviso común va en las dos opciones.
-    expect(screen.getByText('En los dos, si el número cae en un boleto sin vender')).toBeTruthy();
+    expect(await screen.findByText('Las ventas cierran el 14/01/2027 a las 23:00', { exact: false })).toBeTruthy();
+    // El aviso común va una vez, para las dos.
+    expect(screen.getByText('Si el número cae en un boleto sin vender, no hay ganador en ese intento', { exact: false })).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/costo|por cotizar/i);
   });
 
@@ -85,13 +95,13 @@ describe('R9 · TR1 tipo de sorteo', () => {
     expect(lot.getAttribute('aria-checked')).toBe('false');
     expect(document.getElementById(lot.getAttribute('aria-describedby')!)?.textContent).toBe('No disponible para 100.000 boletos: el premio mayor tiene 4 cifras.');
     expect(opcion(ALEATORIO).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText('Tu rifa tiene', { exact: false }).textContent).toBe('Tu rifa tiene 100.000 boletos: solo se puede con número aleatorio.');
     // Tocar la lotería no la elige.
     fireEvent.click(lot);
     expect(opcion(ALEATORIO).getAttribute('aria-checked')).toBe('true');
-    expect(screen.queryByRole('radiogroup', { name: 'Lotería' })).toBeNull();
+    expect(loteria()).toBeNull();
     // Cualquier día a más de 30 días (aquí un jueves) y una hora entre las 08:00 y las 22:00.
-    expect(screen.getByRole('button', { name: '10/12/2026, no disponible' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '10/12/2026, no disponible' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Mes siguiente' }));
     fireEvent.click(screen.getByRole('button', { name: '14/01/2027, disponible' }));
     const hora = screen.getByLabelText('Hora') as HTMLSelectElement;
     const horas = [...hora.options].map((o) => o.value).filter(Boolean);
@@ -100,10 +110,9 @@ describe('R9 · TR1 tipo de sorteo', () => {
     await waitFor(async () => expect((await repo.obtenerBorrador())?.horaSorteo).toBe('20:00'));
     const b = await repo.obtenerBorrador();
     expect([b?.tipoSorteo, b?.fechaSorteo, b?.horaSorteo, b?.loteria]).toEqual(['aleatorio', '2027-01-14', '20:00', undefined]);
-    // «Lo que implica», con las redes de las reglas; el cierre no llega del ejemplo y se dice la regla.
-    expect(screen.getByRole('heading', { name: 'Lo que implica' })).toBeTruthy();
+    // Las redes de las reglas; el cierre no llega del ejemplo y se dice la regla.
     expect(screen.getByText('YouTube y Facebook', { exact: false })).toBeTruthy();
-    expect(document.getElementById('r9-explica')!.textContent).toContain('Las ventas cierran el día hábil anterior al sorteo.');
+    expect((await screen.findByRole('region', { name: 'Tu sorteo' })).textContent).toContain('Las ventas cierran el día hábil anterior al sorteo.');
     expect(document.body.textContent).not.toMatch(/Costo del sorteo|costo por sorteo|por cotizar/i);
   });
 
@@ -116,17 +125,14 @@ describe('R9 · TR1 tipo de sorteo', () => {
     const al = opcion(ALEATORIO);
     expect(al.getAttribute('aria-disabled')).toBe('true');
     expect(within(al).getByText('Pronto')).toBeTruthy();
-    expect(document.getElementById(al.getAttribute('aria-describedby')!)?.textContent).toBe(
-      'Todavía no está disponible. Lo activamos cuando el operador y la autoridad aprueben el generador.',
-    );
+    expect(document.getElementById(al.getAttribute('aria-describedby')!)?.textContent).toBe('Lo activamos cuando el generador esté aprobado.');
     fireEvent.click(al);
     expect(opcion(ALEATORIO).getAttribute('aria-checked')).toBe('false');
     expect(opcion(LOTERIA).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText('Mientras tanto, las rifas de 100.000 boletos no se pueden crear.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Avisarme cuando esté' }));
-    expect(await screen.findByText('Te avisamos cuando esté disponible.')).toBeTruthy();
+    const listo = await screen.findByText('Listo. Te avisamos cuando esté.');
     expect(avisar).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Te avisamos cuando esté disponible.').getAttribute('role')).toBe('status');
+    expect(listo.closest('[role="status"]')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/costo|por cotizar/i);
   });
 
@@ -134,10 +140,10 @@ describe('R9 · TR1 tipo de sorteo', () => {
     const reglas = { disponible: true, horaDesde: '08:00', horaHasta: '22:00', redes: ['YouTube', 'Facebook'], costo: 350_000 };
     montar(<R9Sorteo />, conAleatorio(reglas));
     await grupo();
-    expect(screen.getByText('Tiene un costo por sorteo: $ 350.000.')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('350.000');
     fireEvent.click(opcion(ALEATORIO));
-    expect(screen.getByText('Costo del sorteo')).toBeTruthy();
-    expect(screen.getByText('$ 350.000')).toBeTruthy();
+    expect(await screen.findByText('Tiene un costo por sorteo: $ 350.000')).toBeTruthy();
+    expect(screen.getByText('Costo del sorteo: $ 350.000.', { exact: false })).toBeTruthy();
   });
 
   it('elegir número aleatorio guarda tipoSorteo y horaSorteo; al volver a la lotería se ve como estaba', async () => {
@@ -146,7 +152,8 @@ describe('R9 · TR1 tipo de sorteo', () => {
     await grupo();
     fireEvent.click(opcion(ALEATORIO));
     expect(opcion(ALEATORIO).getAttribute('aria-checked')).toBe('true');
-    expect(screen.queryByRole('radiogroup', { name: 'Lotería' })).toBeNull();
+    expect(loteria()).toBeNull();
+    await verEnero();
     fireEvent.click(screen.getByRole('button', { name: '20/01/2027, disponible' }));
     fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '19:30' } });
     await waitFor(async () => expect((await repo.obtenerBorrador())?.tipoSorteo).toBe('aleatorio'));
@@ -154,9 +161,9 @@ describe('R9 · TR1 tipo de sorteo', () => {
     expect([b?.fechaSorteo, b?.horaSorteo]).toEqual(['2027-01-20', '19:30']);
     // De vuelta a la lotería: la Lotería de Medellín y su fecha, sin la hora del sorteo aleatorio.
     fireEvent.click(opcion(LOTERIA));
-    expect(screen.getByRole('radio', { name: /Lotería de Medellín/ }).getAttribute('aria-checked')).toBe('true');
+    expect(loteria()?.textContent).toContain('Lotería de Medellín');
     expect(screen.getByRole('button', { name: '15/01/2027, elegida' })).toBeTruthy();
-    expect(screen.getByText('14/01/2027 · 23:00')).toBeTruthy();
+    expect(screen.getByText('Las ventas cierran el 14/01/2027 a las 23:00', { exact: false })).toBeTruthy();
     // Y otra vez al número aleatorio: la fecha y la hora que había elegido.
     fireEvent.click(opcion(ALEATORIO));
     expect(screen.getByRole('button', { name: '20/01/2027, elegida' })).toBeTruthy();
@@ -166,6 +173,7 @@ describe('R9 · TR1 tipo de sorteo', () => {
   it('sin hora no deja seguir', async () => {
     montar(<R9Sorteo />, await repoCienMil());
     await grupo();
+    await verEnero();
     fireEvent.click(screen.getByRole('button', { name: '14/01/2027, disponible' }));
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Elige la hora del sorteo.');
@@ -179,7 +187,7 @@ describe('R9 · TR1 tipo de sorteo', () => {
     await waitFor(() => expect(dia()).toEqual(['05/02/2027, elegida']));
     expect((screen.getByLabelText('Hora') as HTMLSelectElement).value).toBe('20:00');
     expect(opcion(LOTERIA).getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByText('Número aleatorio en vivo')).toBeTruthy();
+    expect(screen.getAllByText('En vivo en Clover', { exact: false }).length).toBeGreaterThan(0);
     unmount();
     nav.params = 'estado=aleatorio-no-disponible';
     montar(<R9Sorteo />);
@@ -191,7 +199,7 @@ describe('R9 · TR1 tipo de sorteo', () => {
 });
 
 describe('R12 · sorteo con número aleatorio', () => {
-  it('dice «Número aleatorio en vivo · 05/02/2027 · 20:00» en lugar de la lotería, sin costo', async () => {
+  it('dice «Viernes 05/02/2027 · 20:00» y «Número al azar en vivo» en lugar de la lotería, sin costo', async () => {
     nav.ruta = '/crear/resumen';
     const repo = crearRepositorioEjemplo();
     await repo.guardarBorrador({
@@ -204,10 +212,9 @@ describe('R12 · sorteo con número aleatorio', () => {
       horaSorteo: '20:00',
     });
     montar(<R12Resumen />, repo);
-    const tu = await screen.findByRole('region', { name: 'Tu rifa' });
-    const dd = within(tu).getByText((_, el) => el?.tagName === 'DD' && el.textContent === 'Número aleatorio en vivo · 05/02/2027 · 20:00');
-    expect(dd).toBeTruthy();
-    expect(within(tu).queryByText('Lotería')).toBeNull();
+    const tu = await screen.findByRole('list', { name: 'Tu rifa' });
+    expect(within(tu).getByText('Número al azar en vivo')).toBeTruthy();
+    expect(tu.textContent).not.toContain('Lotería');
     expect(within(tu).getByText('Viernes 05/02/2027 · 20:00')).toBeTruthy();
     expect(tu.textContent).not.toMatch(/costo del sorteo|por cotizar/i);
   });

@@ -7,6 +7,8 @@ Contrato público:
     permisos_de(db, usuario) -> frozenset[str]        # unión de los permisos de sus roles (caché por petición)
     exigir(db, usuario, *permisos, lectura=False)     # lanza SOLO_LECTURA o SIN_PERMISO (403)
     matriz(db) -> dict[str, list[str]]                # rol -> permisos, tal como está en la tabla
+    personas_con(db, permiso) -> list[Usuario]        # quiénes del equipo pueden hacerlo hoy
+    segunda_aprobacion(db, permiso) -> dict           # {personas, falta, texto}: si hay dos que puedan aprobar
 
 Reglas:
 - Basta UNO de los permisos pedidos (`exigir(db, u, "bitacora.exportar", "fiscalizacion.exportar")`).
@@ -15,11 +17,13 @@ Reglas:
   colas del panel mientras no existen las rutas propias de A12.
 """
 
+from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errores import ErrorClover, SinPermiso
-from app.modulos.acceso.modelos import ROLES_PANEL, ROLES_SOLO_LECTURA, PermisoRol, Usuario
+from app.modulos.acceso.modelos import ROLES_PANEL, ROLES_SOLO_LECTURA, PermisoRol, Usuario, UsuarioRol
 
 PERMISO_FISCALIZACION_VER = "fiscalizacion.ver"
 MENSAJE_SOLO_LECTURA = "Tu rol es de solo lectura: no puedes cambiar nada."
@@ -119,3 +123,33 @@ def matriz(db: Session) -> dict[str, list[str]]:
         salida.setdefault(fila.rol, []).append(fila.permiso)
     orden = {r: i for i, r in enumerate(ORDEN_ROLES)}
     return dict(sorted(salida.items(), key=lambda kv: (orden.get(kv[0], len(orden)), kv[0])))
+
+
+def personas_con(db: Session, permiso: str) -> list[Usuario]:
+    """Personas del equipo que hoy pueden hacer algo que cambia datos: cuenta activa, con contraseña del panel y con el
+    permiso en alguno de sus roles."""
+    roles = select(PermisoRol.rol).where(PermisoRol.permiso == permiso)
+    candidatas = db.scalars(
+        select(Usuario)
+        .where(
+            Usuario.id.in_(select(UsuarioRol.usuario_id).where(UsuarioRol.rol.in_(roles))),
+            Usuario.activo.is_(True),
+            Usuario.eliminado_en.is_(None),
+            Usuario.contrasena_huella.is_not(None),
+        )
+        .order_by(Usuario.nombres, Usuario.apellidos, Usuario.codigo)
+    )
+    return [u for u in candidatas if puede(db, u, permiso)]
+
+
+TEXTO_SIN_SEGUNDA = {
+    0: "Nadie del equipo puede aprobar cambios de configuración. Asigna el rol a dos personas.",
+    1: "Solo una persona puede aprobar cambios de configuración. Lo que proponga ella no lo puede aprobar nadie más. "
+    "Asigna el rol a otra persona.",
+}
+
+
+def segunda_aprobacion(db: Session, permiso: str = "configuracion.aprobar") -> dict[str, Any]:
+    """¿Hay con quién cumplir la regla de dos personas? Es un aviso: la regla no cambia."""
+    n = len(personas_con(db, permiso))
+    return {"personas": n, "falta": n < 2, "texto": TEXTO_SIN_SEGUNDA.get(n)}

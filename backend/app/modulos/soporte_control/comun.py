@@ -7,11 +7,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.errores import NoEncontrado
 from app.modulos.acceso import permisos
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.acceso.notificador import notificador
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.rifas.modelos import Rifa
 from app.modulos.soporte_control import declaraciones
@@ -105,14 +104,11 @@ def evento(
     )
 
 
-def avisar(db: Session, u: Usuario | None, asunto: str, cuerpo: str) -> None:
-    """Aviso al usuario por su correo o celular (en ensayo va al buzón simulado). Nunca rompe la operación."""
-    if u is None:
-        return
-    canal, destino = ("correo", u.correo) if u.correo else ("celular", u.celular)
-    if not destino:
-        return
-    notificador().enviar(db, canal, destino, asunto, cuerpo)
+def avisar(db: Session, u: Usuario | None, asunto: str, cuerpo: str, reclamo: str | None = None) -> None:
+    """Aviso a la persona, en la app y por fuera (módulo `avisos`). Nunca rompe la operación."""
+    if u is not None:
+        enlace = ("reclamo", {"reclamo": reclamo}) if reclamo else ("cuenta", {})
+        proveedores.obtener("avisos").avisar(db, u.id, "soporte", asunto, cuerpo, enlace=enlace)
 
 
 def historial(db: Session, caso_id: uuid.UUID | None = None, alerta_id: uuid.UUID | None = None) -> list[dict]:

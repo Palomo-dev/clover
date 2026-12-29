@@ -1,80 +1,71 @@
 'use client';
 
 /**
- * C4 · Cuadrícula de números y tiras de bloques (diseno/cweb/f1/C4-1440.html y C4-390.html).
- *
- * El tamaño de la rifa no es fijo (regla posterior al diseño): la rifa se divide en niveles de
- * bloques de diez en diez hasta llegar a bloques de 100, que es lo que muestra la cuadrícula.
- * 1.000 boletos → una tira de centenas (la del diseño). 10.000 → miles y centenas.
- * 100.000 → decenas de miles, miles y centenas. 100 o menos → sin tira.
+ * C4 · Piezas para elegir números (tableros Numeros*): bloques, cuadrícula de 100 y leyenda.
+ * Hasta 1.000 boletos: columna de bloques de 100 y su cuadrícula. Más de 1.000: primero se entra a un bloque de 1.000.
  */
 import { useEffect, useRef, type KeyboardEvent } from 'react';
-import { miles, type BloqueNumeros, type Numero, type RangoNumeros } from '@clover/datos-compradores';
-import { Icono } from '@/locales';
+import { miles, type BloqueNumeros, type Numero } from '@clover/datos-compradores';
+import { Icono } from '@clover/ui-web';
 import { TEXTO_ESTADO_NUMERO, estadoVisible, type EstadoVisibleNumero } from '@/locales/estados-numero';
 
-/** Tamaños de bloque de cada nivel, del más grande al de 100. */
-export function nivelesDe(cantidad: number): number[] {
-  const tamanos: number[] = [];
-  for (let t = 100; t < cantidad; t *= 10) tamanos.unshift(t);
-  return tamanos;
+function textoLibres(b: BloqueNumeros): string {
+  return b.disponibles === 0 ? 'Sin libres' : `${miles(b.disponibles)} ${b.disponibles === 1 ? 'libre' : 'libres'}`;
 }
 
-export function rangoDe(b: Pick<BloqueNumeros, 'desde' | 'hasta'>): RangoNumeros {
-  return { desde: Number(b.desde), hasta: Number(b.hasta) };
-}
-
-export function textoRango(b: Pick<BloqueNumeros, 'desde' | 'hasta'>): string {
-  return `${b.desde}–${b.hasta}`;
-}
-
-export function textoDisponibles(b: BloqueNumeros | undefined): string {
-  if (!b) return '—';
-  return b.disponibles === 0 ? 'Sin disponibles' : `${miles(b.disponibles)} disponibles`;
-}
-
-/** Tira de rangos: vertical junto a la cuadrícula (centenas a 1440) u horizontal (niveles de arriba y celular). */
-export function TiraRangos({
-  id,
-  bloques,
-  activo,
-  alElegir,
-  etiqueta,
-  vertical,
-  cargando,
-}: {
-  id?: string;
-  bloques: BloqueNumeros[] | null;
-  activo: number;
-  alElegir: (i: number) => void;
-  etiqueta: string;
-  vertical?: boolean;
-  cargando?: boolean;
-}) {
-  const fila = useRef<HTMLDivElement>(null);
-  // Al activarse, el chip se centra en la tira horizontal.
+/** Bloques de 100: columna junto a la cuadrícula; en celular, tira que se desliza. */
+export function ColumnaBloques({ bloques, activo, alElegir, titulo }: { bloques: BloqueNumeros[] | null; activo: number; alElegir: (i: number) => void; titulo: string }) {
+  const caja = useRef<HTMLDivElement>(null);
+  // En la tira de celular, el bloque elegido queda al centro.
   useEffect(() => {
-    if (vertical) return;
-    const el = fila.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (el && fila.current) {
-      const caja = fila.current;
-      caja.scrollTo?.({ left: el.offsetLeft - caja.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' });
-    }
-  }, [activo, vertical, bloques]);
-  const lista = bloques ?? Array.from({ length: 10 }, () => undefined);
+    const el = caja.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (el && caja.current) caja.current.scrollTo?.({ left: el.offsetLeft - caja.current.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' });
+  }, [activo, bloques]);
   return (
-    <div ref={fila} id={id} className={vertical ? 'cw-f1-tira' : 'cw-f1-tira-h'} role="group" aria-label={etiqueta}>
-      {lista.map((b, i) => (
+    <div className="cw-num__bloques">
+      <h2 id="c4-bloques">{titulo}</h2>
+      <div ref={caja} role="group" aria-labelledby="c4-bloques">
+        {bloques
+          ? bloques.map((b, i) => (
+              <button key={b.desde} className="cw-num__bloque" type="button" aria-pressed={i === activo} onClick={() => alElegir(i)}>
+                <b>
+                  {b.desde}–{b.hasta}
+                </b>
+                <span>{textoLibres(b)}</span>
+              </button>
+            ))
+          : Array.from({ length: 10 }, (_, i) => <span key={i} className="cl-esqueleto cw-num__bloque" aria-hidden="true" />)}
+      </div>
+    </div>
+  );
+}
+
+/** Bloques de 1.000 de una rifa grande, de 20 en 20. El primero con libres, en Trébol. */
+export function BloquesMil({ bloques, cuantos, alElegir }: { bloques: BloqueNumeros[] | null; cuantos: number; alElegir: (i: number) => void }) {
+  if (!bloques) {
+    return (
+      <div className="cw-num__miles" aria-hidden="true">
+        {Array.from({ length: 20 }, (_, i) => (
+          <span key={i} className="cl-esqueleto cw-num__mil" />
+        ))}
+      </div>
+    );
+  }
+  const primero = bloques.findIndex((b) => b.disponibles > 0);
+  return (
+    <div className="cw-num__miles" role="group" aria-label="Bloques de 1.000 números">
+      {bloques.slice(0, cuantos).map((b, i) => (
         <button
-          key={b ? b.desde : i}
-          className="cw-f1-rango"
+          key={b.desde}
           type="button"
-          aria-pressed={i === activo}
-          disabled={!b || cargando}
+          className={`cw-num__mil${i === primero ? ' is-primero' : ''}`}
+          aria-label={`${b.desde} al ${b.hasta}, ${textoLibres(b)}`}
+          disabled={b.disponibles === 0}
           onClick={() => alElegir(i)}
         >
-          <b>{b ? textoRango(b) : '—'}</b>
-          <span>{cargando ? '—' : textoDisponibles(b)}</span>
+          <b>{b.desde}</b>
+          <small>al {b.hasta}</small>
+          <span>{textoLibres(b)}</span>
         </button>
       ))}
     </div>
@@ -103,18 +94,18 @@ function nombreCelda(numero: string, estado: EstadoCelda): string {
 }
 
 const CLASE_CELDA: Record<EstadoCelda, string> = {
-  disponible: '',
+  disponible: ' is-libre',
   reservado: ' is-reservado',
   vendido: ' is-vendido',
   no_vendido: ' is-no-vendido',
   ganador: ' is-ganador',
   elegido: ' is-seleccionado',
-  tuyo: ' is-seleccionado',
+  tuyo: ' is-mio',
 };
 
 /**
  * Cuadrícula de números: una sola parada de tabulación. Flechas mueven el foco, Espacio o Enter elige,
- * Re Pág / Av Pág cambian de bloque, Inicio / Fin van a la primera y la última celda.
+ * Re Pág / Av Pág cambian de bloque, Inicio / Fin van al principio y al final de la fila (con Ctrl, del bloque).
  */
 export function Cuadricula({
   celdas,
@@ -127,7 +118,6 @@ export function Cuadricula({
   resaltado,
   etiqueta,
   atenuada,
-  movil,
   enfocar,
 }: {
   celdas: Numero[];
@@ -140,7 +130,6 @@ export function Cuadricula({
   resaltado: string | null;
   etiqueta: string;
   atenuada?: boolean;
-  movil?: boolean;
   /** Cambia cuando la cuadrícula debe tomar el foco (al cambiar de bloque con el teclado). */
   enfocar?: number;
 }) {
@@ -172,8 +161,8 @@ export function Cuadricula({
     else if (k === 'ArrowLeft') mover(foco - 1);
     else if (k === 'ArrowDown') mover(foco + columnas);
     else if (k === 'ArrowUp') mover(foco - columnas);
-    else if (k === 'Home') mover(e.ctrlKey ? 0 : 0);
-    else if (k === 'End') mover(celdas.length - 1);
+    else if (k === 'Home') mover(e.ctrlKey ? 0 : foco - (foco % columnas));
+    else if (k === 'End') mover(e.ctrlKey ? celdas.length - 1 : foco - (foco % columnas) + columnas - 1);
     else if (k === 'PageDown') {
       tomarFoco.current = true;
       alCambiarBloque(1);
@@ -207,82 +196,53 @@ export function Cuadricula({
           alElegir(c);
         }}
       >
+        {estado === 'reservado' && <Icono nombre="reloj" tamano={16} />}
         {c.numero}
-        {(estado === 'elegido' || estado === 'tuyo') && <Icono nombre="check" className="cw-f1-marca" />}
-        {estado === 'reservado' && <Icono nombre="reloj" className="cw-f1-marca" />}
-        {estado === 'ganador' && <Icono nombre="ganador" className="cw-f1-marca" />}
       </button>
     );
   };
 
-  // En celular, cada dos filas de 5 forman una decena con 4 px extra de aire.
-  const grupos: Numero[][][] = [];
-  if (movil) for (let i = 0; i < filas.length; i += 2) grupos.push(filas.slice(i, i + 2));
-
   return (
     <div
       ref={caja}
-      className={`${movil ? 'cw-f1-cuadricula-movil' : 'cw-f1-cuadricula'}${atenuada ? ' is-atenuada' : ''}`}
+      className={`cw-num__grilla${atenuada ? ' is-atenuada' : ''}`}
       role="grid"
       aria-label={etiqueta}
       aria-rowcount={filas.length}
       aria-colcount={columnas}
       onKeyDown={tecla}
     >
-      {movil
-        ? grupos.map((g, gi) => (
-            <div key={gi} className="cw-f1-decena" role="rowgroup">
-              {g.map((f, fi) => (
-                <div key={fi} role="row" className="cw-f1-fila-celdas">
-                  {f.map((c, ci) => celda(c, (gi * 2 + fi) * columnas + ci))}
-                </div>
-              ))}
-            </div>
-          ))
-        : filas.map((f, fi) => (
-            <div key={fi} role="row" className="cw-f1-fila-celdas">
-              {f.map((c, ci) => celda(c, fi * columnas + ci))}
-            </div>
-          ))}
+      {filas.map((f, fi) => (
+        <div key={fi} role="row">
+          {f.map((c, ci) => celda(c, fi * columnas + ci))}
+        </div>
+      ))}
     </div>
   );
 }
 
 /**
- * Leyenda de estados (norma, A-10): Disponible · Reservado · Vendido · Tuyo y, cuando aparecen (al cierre de
+ * Leyenda de estados (norma, A-10): Libre · Elegido · Reservado · Vendido · Tuyo y, cuando aparecen (al cierre de
  * ventas o con el resultado), No vendido y Ganador.
  */
-export function Leyenda({ grande, extra = [] }: { grande?: boolean; extra?: ('no_vendido' | 'ganador')[] }) {
+export function Leyenda({ extra = [] }: { extra?: ('no_vendido' | 'ganador')[] }) {
+  const items: [string, string][] = [
+    ['is-libre', 'Libre'],
+    ['is-seleccionado', 'Elegido'],
+    ['is-reservado', TEXTO_ESTADO_NUMERO.reservado],
+    ['is-vendido', TEXTO_ESTADO_NUMERO.vendido],
+    ['is-mio', TEXTO_ESTADO_NUMERO.tuyo],
+    ...(extra.includes('no_vendido') ? ([['is-no-vendido', TEXTO_ESTADO_NUMERO.no_vendido]] as [string, string][]) : []),
+    ...(extra.includes('ganador') ? ([['is-ganador', TEXTO_ESTADO_NUMERO.ganador]] as [string, string][]) : []),
+  ];
   return (
-    <ul className={`cw-f1-leyenda${grande ? ' cw-f1-leyenda--grande' : ''}${extra.length ? ' cw-f1-leyenda--norma' : ''}`} aria-label="Leyenda">
-      <li>
-        <span className="cl-numero" />
-        Disponible
-      </li>
-      <li>
-        <span className="cl-numero is-reservado" />
-        Reservado
-      </li>
-      <li>
-        <span className="cl-numero is-vendido" />
-        Vendido
-      </li>
-      <li>
-        <span className="cl-numero is-seleccionado" />
-        Tuyo
-      </li>
-      {extra.includes('no_vendido') && (
-        <li>
-          <span className="cl-numero is-no-vendido" />
-          {TEXTO_ESTADO_NUMERO.no_vendido}
+    <ul className="cw-num__leyenda" aria-label="Leyenda">
+      {items.map(([clase, texto]) => (
+        <li key={clase}>
+          <span className={`cl-numero ${clase}`} aria-hidden="true" />
+          {texto}
         </li>
-      )}
-      {extra.includes('ganador') && (
-        <li>
-          <span className="cl-numero is-ganador" />
-          {TEXTO_ESTADO_NUMERO.ganador}
-        </li>
-      )}
+      ))}
     </ul>
   );
 }

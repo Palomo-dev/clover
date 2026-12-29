@@ -23,6 +23,7 @@ from tests.fabricas import (
     crear_usuario,
     en_bogota,
     ir_a,
+    registrar_cuenta,
     vender,
     vender_masivo,
 )
@@ -161,6 +162,62 @@ def test_ventas_por_dia_hoy_total_y_reservas(cliente, db):
     assert cliente.get(f"/rifador/rifas/{rifa.codigo}/ventas", headers=cabeceras(token_otro)).status_code == 404
 
 
+def test_ventas_por_departamento_sin_delatar_a_nadie(cliente, db):
+    """Un departamento solo se nombra desde 3 compradores: con menos se sabría dónde vive una persona."""
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    ruta, h = f"/rifador/rifas/{rifa.codigo}/ventas", cabeceras(token)
+    paisas = [crear_usuario(db, nombres=n, municipio="05001")[0] for n in ("Ana", "Luis")]
+    vender(db, rifa, [1, 2, 3], paisas[0])
+    vender(db, rifa, [4], paisas[1])
+    assert cliente.get(ruta, headers=h).json()["por_departamento"] == []  # dos personas: nada se dice
+    tercera, _ = crear_usuario(db, nombres="Eva", municipio="05001")
+    bogotana, _ = crear_usuario(db, nombres="Paz", municipio="11001")
+    sin_lugar, _ = crear_usuario(db, nombres="Sol", municipio=None)
+    vender(db, rifa, [5], tercera)
+    vender(db, rifa, [6, 7], bogotana)
+    vender(db, rifa, [8], sin_lugar)
+    v = cliente.get(ruta, headers=h).json()
+    assert v["por_departamento"] == [
+        {"nombre": "Antioquia", "boletos": 5},
+        {"nombre": "Otros o sin dato", "boletos": 3},
+    ]
+    assert sum(d["boletos"] for d in v["por_departamento"]) == v["total"]["boletos"]
+    recientes = cliente.get(f"{ruta}/recientes", headers=h).json()
+    assert v["compras"] == recientes["total"] == 8  # la misma cuenta que las compras recientes
+
+
+def test_el_lugar_de_la_compra_pesa_mas_que_el_del_registro(cliente, db):
+    from app.modulos.jugadores.modelos import UbicacionCompra
+
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    for i, nombre in enumerate(("Ana", "Luis", "Eva")):
+        u, _ = crear_usuario(db, nombres=nombre, municipio="05001")
+        [b] = vender(db, rifa, [i], u)
+        r = Reserva(
+            rifa_id=rifa.id,
+            usuario_id=u.id,
+            estado="pagada",
+            numeros=[i],
+            precio_unitario=80_000,
+            monto_total=80_000,
+            expira_en=reloj.ahora(),
+        )
+        db.add(r)
+        db.flush()
+        b.reserva_id = r.id
+        db.add(
+            UbicacionCompra(
+                etapa="reserva", reserva_id=r.id, registrada_en=reloj.ahora(), municipio="11001", sin_ubicacion=True
+            )
+        )
+    db.commit()
+    v = cliente.get(f"/rifador/rifas/{rifa.codigo}/ventas", headers=cabeceras(token)).json()
+    assert [d["boletos"] for d in v["por_departamento"]] == [3]
+    assert v["por_departamento"][0]["nombre"].startswith("Bogotá")
+
+
 def test_ventas_recientes_agrupa_por_compra_y_no_muestra_datos_sensibles(cliente, db):
     rifador, token = crear_rifador(db)
     h = cabeceras(token)
@@ -192,7 +249,7 @@ def test_ventas_recientes_agrupa_por_compra_y_no_muestra_datos_sensibles(cliente
     pagina = r.json()
     assert pagina["total"] == 2 and pagina["paginas"] == 1
     primera, segunda = pagina["items"]
-    assert primera["alias"] == "laura.r" and primera["nombre_publico"] == "Laura R."
+    assert primera["alias"] == primera["nombre_publico"] == "laura.r"
     assert primera["numeros"] == "0427, 0428" and primera["cantidad"] == 2
     assert primera["total"] == 160_000
     assert primera["medio"] == "nequi" and primera["medio_visible"] == "Nequi"
@@ -206,11 +263,41 @@ def test_ventas_recientes_agrupa_por_compra_y_no_muestra_datos_sensibles(cliente
     assert r.json()["items"][0]["alias"] == "Comprador" and r.json()["paginas"] == 2
 
 
+def test_un_numero_dice_el_alias_de_quien_lo_compro(cliente, db):
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    laura, _ = _laura(db)
+    carlos, _ = crear_usuario(db, nombres="Carlos", apellidos="Pérez")  # sin alias
+    vender(db, rifa, [427], laura)
+    vender(db, rifa, [5], carlos)
+    base = f"/rifador/rifas/{rifa.codigo}/numeros"
+    h = cabeceras(token)
+
+    r = cliente.get(f"{base}/427", headers=h)
+    assert r.status_code == 200, r.text
+    visto = r.json()
+    assert set(visto) == {"numero", "texto", "estado", "alias", "comprado_en"}
+    assert visto["texto"] == "0427" and visto["estado"] == "vendido" and visto["alias"] == "laura.r"
+    assert visto["comprado_en"].endswith("-05:00")
+    assert "Restrepo" not in r.text
+    _texto_sin_datos_sensibles(r.text)
+
+    assert cliente.get(f"{base}/5", headers=h).json()["alias"] == "Comprador"
+    libre = cliente.get(f"{base}/428", headers=h).json()
+    assert libre["estado"] == "disponible" and libre["alias"] is None and libre["comprado_en"] is None
+    assert cliente.get(f"{base}/{rifa.cantidad_boletos}", headers=h).status_code in (404, 422)
+
+    # Nadie más lo ve: ni otro rifador ni quien compra.
+    _, ajeno = crear_rifador(db)
+    assert cliente.get(f"{base}/427", headers=cabeceras(ajeno)).status_code == 404
+    assert "alias" not in cliente.get(f"/rifas/{rifa.codigo}/numeros/427").json()
+
+
 def test_enlace_para_compartir_en_el_detalle(cliente, db):
     rifador, token = crear_rifador(db)
     rifa = crear_rifa(db, rifador)
     d = cliente.get(f"/rifador/rifas/{rifa.codigo}", headers=cabeceras(token)).json()
-    assert d["enlace"] == f"https://ensayo.clover.example/r/{rifa.codigo}"
+    assert d["enlace"] == f"https://clover.example/r/{rifa.codigo}"
     assert d["puede_descartar"] is False
 
 
@@ -248,14 +335,14 @@ def test_sorteo_del_rifador_trae_ganador_para_la_entrega_sin_documento(cliente, 
     r = cliente.get(f"/rifador/rifas/{rifa.codigo}/sorteo", headers=h)
     assert r.status_code == 200, r.text
     s = r.json()
-    assert s["ganador"] == {"numero": "0427", "nombre_publico": "Laura R."}  # forma de la primera ronda
+    assert s["ganador"] == {"numero": "0427", "nombre_publico": "laura.r"}  # el alias, hasta que se verifique
     g = s["ganador_entrega"]
-    assert g["numero"] == "0427" and g["nombre_completo"] == "Laura Restrepo"
+    assert g["numero"] == "0427" and g["nombre_completo"] is None
     assert g["ciudad"] == "Medellín"
     assert g["verificacion_identidad"] == "pendiente"
     assert g["resultado_publicado_en"] == s["resultado_publicado_en"] == s["resultado"]["confirmado_en"]
-    assert g["notificado_en"] is None and g["identidad_verificada_en"] is None
-    assert [x["estado"] for x in g["linea_tiempo"]] == ["hecho", "pendiente", "pendiente", "pendiente"]
+    assert g["notificado_en"] and g["identidad_verificada_en"] is None  # el aviso sale al confirmar el resultado
+    assert [x["estado"] for x in g["linea_tiempo"]] == ["hecho", "hecho", "pendiente", "pendiente"]
     assert [x["estado"] for x in s["reporte_previo"]["linea_tiempo"]] == ["hecho"] * 5
     _texto_sin_datos_sensibles(r.text)
 
@@ -517,13 +604,13 @@ def test_no_se_descarta_un_borrador_con_pago_pendiente(cliente, db):
 # ---- R6 · Contadores --------------------------------------------------------------------------------------
 
 
-def test_inicio_trae_contadores_en_null(cliente, db):
-    """null mientras el dueño del contador no esté activo; con social_contenido, preguntas sin responder (0 aquí)."""
+def test_inicio_cuenta_mensajes_y_preguntas(cliente, db):
+    """null mientras el dueño del contador no esté activo; con él, la cifra (0 aquí)."""
     from app.core import proveedores
 
     _, token = crear_rifador(db)
     i = cliente.get("/rifador/inicio", headers=cabeceras(token)).json()
-    assert i["mensajes_sin_leer"] is None
+    assert i["mensajes_sin_leer"] == (None if proveedores.es_sustituto("mensajeria") else 0)
     assert i["preguntas_sin_responder"] == (None if proveedores.es_sustituto("preguntas") else 0)
 
 
@@ -604,10 +691,10 @@ def test_certificaciones_de_registro_y_cuenta_validan_el_archivo(cliente, db):
         "numero_confirmacion": "000000004321",
         "certificacion_ref": _archivo(db, usuario, "certificado_camara").referencia,
     }
-    r = cliente.put("/rifador/cuenta-bancaria", headers=h, json=cuenta)
+    r = registrar_cuenta(cliente, h, cuenta)
     assert r.status_code == 422 and r.json()["error"]["codigo"] == "ARCHIVO_INVALIDO"
     cuenta["certificacion_ref"] = _archivo(db, usuario, "certificacion_bancaria").referencia
-    r = cliente.put("/rifador/cuenta-bancaria", headers=h, json=cuenta)
+    r = registrar_cuenta(cliente, h, cuenta)
     assert r.status_code == 200, r.text
     assert r.json()["creada_en"].endswith("-05:00")
 

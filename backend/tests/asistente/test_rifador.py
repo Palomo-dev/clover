@@ -1,6 +1,7 @@
 """R27 · Asistente del rifador: reglas con parámetros reales, descripción (aplicar y deshacer), factura (lectura
 simulada), qué falta, guion, subtítulos y revisión previa. Nada cambia sin la confirmación del rifador."""
 
+import pytest
 from sqlalchemy import select
 
 from app.modulos.rifas.modelos import EvidenciaRifa, Rifa
@@ -17,19 +18,52 @@ def _borrador(db, **k):
 def test_regla_del_40_con_los_datos_de_la_rifa(cliente, db) -> None:
     _, token, rifa = _borrador(db)
     conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo, "paso": "evidencias"})
-    m = preguntar(cliente, token, conv, "Explícame la regla del 40 %. ¿Y si subo el precio a $ 90.000?").json()
+    m = preguntar(cliente, token, conv, "Explícame la regla del 30 %. ¿Y si subo el precio a $ 90.000?").json()
     [calc] = bloques(m, "calculo")
     filas = {f["etiqueta"]: f["valor"] for f in calc["filas"]}
     assert filas == {
         "Boletos": "1.000",
         "Precio del boleto": "$ 80.000",
         "Total emitido": "$ 80.000.000",
-        "Premio mínimo (40 %)": "$ 32.000.000",
+        "Premio mínimo (30 %)": "$ 24.000.000",
         "Tu premio": "$ 32.000.000",
     }
     assert calc["cumple"] is True
-    assert "al menos $ 36.000.000" in m["texto"]
-    assert "Es una regla legal" in m["texto"]
+    assert "al menos $ 27.000.000" in m["texto"]
+    assert "Es una regla de Clover" in m["texto"]
+
+
+@pytest.mark.parametrize(
+    "pregunta",
+    [
+        "¿Cuánto debe valer el premio?",
+        "¿Cuánto tiene que costar el premio?",
+        "¿De cuánto debe ser el premio?",
+        "¿Cuál es el valor mínimo del premio?",
+        "¿El premio debe valer al menos cuánto?",
+        "Explícame la regla",
+    ],
+)
+@pytest.mark.parametrize(
+    ("nivel", "porcentaje"),
+    [
+        pytest.param("verificada", "30 %", marks=pytest.mark.nivel("verificada")),
+        pytest.param("cinco_garantias", "30 %", marks=pytest.mark.nivel("cinco_garantias")),
+    ],
+)
+def test_cuanto_debe_valer_el_premio_sin_decir_cual_rifa(cliente, db, pregunta, nivel, porcentaje) -> None:
+    _, token = crear_rifador(db)
+    texto = preguntar(cliente, token, conversar(cliente, token, "rifadores", {}), pregunta).json()["texto"]
+    assert texto.startswith(f"El premio debe valer al menos el {porcentaje} del total emitido."), texto
+    if nivel == "verificada":
+        assert not any(p in texto.lower() for p in ("legal", "autoriza", "oficial", "coljuegos", "40 %"))
+
+
+def test_cuanto_debe_valer_el_premio_de_una_rifa(cliente, db) -> None:
+    _, token, rifa = _borrador(db)
+    conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
+    m = preguntar(cliente, token, conv, "¿Cuánto debe valer el premio?").json()
+    assert "Cumples la regla" in m["texto"] and len(bloques(m, "calculo")) == 1
 
 
 def test_descripcion_se_aplica_solo_con_confirmacion_y_se_deshace(cliente, db) -> None:
@@ -62,7 +96,7 @@ def test_no_se_aplica_en_una_rifa_que_ya_no_es_editable(cliente, db) -> None:
     conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
     sug = bloques(preguntar(cliente, token, conv, "Redacta la descripción").json(), "sugerencia")[0]
     r = db.get(Rifa, rifa.id)
-    r.estado = "en_revision"
+    r.estado, r.nivel_garantias = "en_revision", "cinco_garantias"
     db.commit()
     res = confirmar(cliente, token, sug["accion_id"])
     assert res.status_code in (409, 422)
@@ -143,6 +177,28 @@ def test_guion_y_subtitulos_con_revision(cliente, db) -> None:
     assert "seguro te la llevas" in s["observaciones"][0].lower()
 
 
+def test_guion_y_descripcion_de_un_borrador_sin_fecha(cliente, db) -> None:
+    _, token, rifa = _borrador(db)
+    rifa.fecha_sorteo = None
+    db.commit()
+    conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
+    [g] = bloques(preguntar(cliente, token, conv, "Hazme un guion para el video").json(), "guion")
+    assert "[Di aquí la fecha del sorteo.]" in g["tramos"][2]["dices"]
+    assert "Sorteo el" not in confirmar(cliente, token, g["accion_id"]).json()["datos"]["texto_video"]
+    [s] = bloques(preguntar(cliente, token, conv, "Ayúdame con la descripción").json(), "sugerencia")
+    assert ".." not in s["texto"]
+
+
+def test_revisa_un_texto_aunque_diga_quedan_pocos(cliente, db) -> None:
+    _, token, rifa = _borrador(db)
+    conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
+    m = preguntar(cliente, token, conv, "Revisa este texto: «Quedan pocos boletos, seguro te la llevas»").json()
+    [r] = bloques(m, "revision_previa")
+    estados = {f["regla"]: f["estado"] for f in r["filas"]}
+    assert estados["No promete que alguien va a ganar"] == "Revisar"
+    assert estados["No presiona a comprar"] == "Revisar"
+
+
 def test_pedido_fuera_de_reglas_ofrece_texto_honesto(cliente, db) -> None:
     rifador, token = crear_rifador(db)
     rifa = crear_rifa(db, rifador)
@@ -179,7 +235,20 @@ def test_presentacion_del_rifador(cliente, db) -> None:
     _, token = crear_rifador(db)
     p = cliente.get("/asistente/presentacion?app=rifadores", headers=cabeceras(token)).json()
     assert p["texto"].startswith("Hola. Soy el Asistente de Clover, una inteligencia artificial.")
-    assert p["inicio"] == ["Explícame la regla del 40 %", "Redacta la descripción", "Lee mi factura", "¿Qué me falta?"]
+    assert p["inicio"] == ["Explícame la regla del 30 %", "Redacta la descripción", "Lee mi factura", "¿Qué me falta?"]
     assert p["linea_fija"].endswith("No cambia nada sin tu confirmación.")
     v = cliente.get("/asistente/presentacion?app=rifadores&video=true", headers=cabeceras(token)).json()
     assert v["inicio"] == ["Guion para un video", "Subtítulos para mi video", "Revisa mi video"]
+
+
+def test_texto_para_compartir_y_garantias_de_una_rifa_en_venta(cliente, db) -> None:
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
+    m = preguntar(cliente, token, conv, "Escribe un texto para compartir mi rifa").json()
+    assert m["texto"] == "Este texto usa los datos de hoy:"
+    [s] = bloques(m, "sugerencia")
+    assert s["texto"].startswith("Quedan 1.000 boletos de 1.000.")
+    m = preguntar(cliente, token, conv, "¿Qué garantías tiene mi rifa?").json()
+    assert "garantía" in m["texto"].lower() or m["bloques"]
+    assert "¿Sobre cuál rifa?" not in m["texto"]

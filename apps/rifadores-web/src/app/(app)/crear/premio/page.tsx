@@ -1,7 +1,7 @@
 'use client';
 
-import { R7Premio } from '@/locales/f5/r7-premio';
+import { PasoPremio } from '@/locales/f5/combo-lista';
 
 export default function Pagina() {
-  return <R7Premio />;
+  return <PasoPremio />;
 }

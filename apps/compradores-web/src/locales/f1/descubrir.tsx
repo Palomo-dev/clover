@@ -1,20 +1,19 @@
 'use client';
 
 /**
- * C17 · Descubrir (diseno/cweb/f1/C17-1440.html). Escenario negro con el video vertical,
- * columna de acciones y Panel de rifa del video. Con `primerIngreso`, encima va el diálogo de C18 (ruta /intereses).
+ * C17 · Descubrir (tableros Descubrir*). Página negra: video vertical al centro, flechas a la izquierda, acciones y
+ * tarjeta de compra a la derecha (abajo en tableta y cuando no cabe al lado; sobre el video en celular).
  *
  * Reproducción (decidida por el usuario, igual en escritorio y celular; motor en `./reproduccion`):
- * - Al terminar el video pasa solo al siguiente; tras el último, «Viste todos los videos por ahora».
+ * - Al terminar el video pasa solo al siguiente; tras el último, «Viste todos los videos».
  *   No pasa solo si está en pausa, se mantiene presionado, hay un diálogo o menú abierto, se navega con
  *   teclado, el video casi no está a la vista (celular, leyendo el panel) o el sistema pide reducir movimiento:
  *   en esos casos el video vuelve a empezar.
- * - La información (rifador, nombre, sello, mandos, columna de acciones y el detalle del panel) se oculta
- *   a los 4 s; un toque en el video la muestra y otro la oculta; mover el ratón sobre el video la muestra.
- *   Nunca se ocultan la franja legal (autorización · +18 · Juega con responsabilidad), la barra de avance
- *   ni «Elegir números» (el panel se contrae a precio + botón + línea de juego responsable).
+ * - La información sobre el video (pestañas, mandos y columna de acciones; en celular también rifador y nombre)
+ *   se oculta a los 4 s; un toque en el video la muestra y otro la oculta; mover el ratón sobre el video la muestra.
+ *   Nunca se ocultan la franja legal (nivel · +18 · Juega con responsabilidad), la barra de avance ni la compra.
  * - Mantener presionado el centro pausa; un costado, 2× (con la pastilla «2×»). Toque corto: información.
- * - Teclado: Espacio pausa, ↑/↓ cambian de video, M silencia, «2×» (Velocidad 2×) es un botón de alternancia.
+ * - Teclado: Espacio pausa, ↑/↓ cambian de video, M silencia; pausar y la velocidad también están en «Más».
  * - Lector de pantalla: no se detecta de forma fiable en la web. Por eso, en cuanto se usa el teclado
  *   (cualquier tecla, incluido Tab) la información queda visible y no hay avance automático, hasta el
  *   siguiente uso del puntero. Lo que cambia se anuncia en una región `aria-live` («Video 2 de 6», «En pausa»…).
@@ -22,18 +21,25 @@
  */
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { fecha, nombreLoteria, pesos, type Categoria } from '@clover/datos-compradores';
-import type { ElementoDescubrir } from '@clover/datos-compradores';
-import { InsigniaVerificado } from '@clover/ui-web';
-import { Icono, Marco, Responsable } from '@/locales';
+import { diaMes, fecha, hora, miles, nombreLoteria, pesos, porcentaje } from '@clover/datos-compradores';
+import type { ElementoDescubrir, RespuestaNoInteresa } from '@clover/datos-compradores';
+import { Avatar, BotonIcono, Icono, InsigniaVerificado } from '@clover/ui-web';
+import type { NombreIcono } from '@clover/tokens/iconos';
+import { Marco } from '@/locales';
+import { AvisoFlotante, CerrarMenu, FilaMenu, FotoRifa, MenuEmergente } from '@/locales/kit';
+import { DialogoNoInteresa, DialogoPorQue } from '@/locales/cuenta2026/video-gustos';
+import { ChapaPremios, ChipsVideo, FilaMinimo, LineaRifa, PremiosEnPanel, conExtra } from '@/locales/compra2026/descubrir-extra';
+import { esCombo } from '@/locales/compra2026/combo';
+import { FotoDePremio } from '@/locales/compra2026/dibujos';
+import { minimoDe } from '@/locales/compra2026/minimo';
 import { useConsulta, useDemo } from '@/datos/consulta';
+import { useParametros } from '@/datos/parametros';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
-import { AvisoFlotante, DatosClave, useMedia, EtiquetaRifa, NombreVerificado, ProgresoFino, SelloCompacto, SimboloGirando, selloHablado, textoSello } from './comun';
-import { MenuContextual, useCompartir } from './capas';
-import { AVISO_OMITIR, DialogoIntereses } from './intereses';
-import { memoria } from './memoria';
+import { pausaDeVentas } from '@/locales/ventas-pausa';
+import { EtiquetaRifa, SelloYFrase, disponibles, textoSello, useMedia } from './comun';
+import { TarjetaCompartir, useCompartir } from './capas';
 import { OCULTAR_INFO_MS, hayCapaAbierta, useGestosVideo, useVideoSimulado, videoALaVista, type Zona } from './reproduccion';
 
 type Pestana = 'para-ti' | 'siguiendo';
@@ -42,17 +48,16 @@ interface Ajustes {
   quitados: string[];
   siguiendo: Record<string, boolean>;
   guardada: Record<string, boolean>;
-  primero: Categoria[] | null;
 }
 
 export function textoCompartirRifa(e: Pick<ElementoDescubrir, 'rifa'>): string {
   const r = e.rifa;
-  return `Mira esta rifa en Clover: ${r.nombre}. Boleto: ${pesos(r.precioBoleto)}. Sorteo: ${fecha(r.fechaSorteo)}, ${nombreLoteria(r.loteria)}.`;
+  return `Mira esta rifa en Clover: ${r.nombre}. Boleto: ${pesos(r.precioBoleto, r.moneda)}. Sorteo: ${fecha(r.fechaSorteo)}, ${nombreLoteria(r.loteria)}.`;
 }
 
-/** Franja legal que nunca se oculta sobre el video: «Res. 0000 de 2026 · +18 · Juega con responsabilidad». */
+/** Franja legal que nunca se oculta sobre el video: «Verificada por Clover · +18 · Juega con responsabilidad». */
 export function textoFranjaLegal(e: Pick<ElementoDescubrir, 'rifa'>): string {
-  return `${e.rifa.garantias.autorizacion || 'Res. 0000 de 2026'} · +18 · Juega con responsabilidad`;
+  return `${textoSello(e.rifa)} · +18 · Juega con responsabilidad`;
 }
 
 /** Teclas que no cuentan como «navegar con teclado» por sí solas. */
@@ -60,14 +65,16 @@ const MODIFICADORAS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'A
 /** Controles donde Espacio tiene su propio efecto (activar, escribir). */
 const CON_ESPACIO = 'button,input,textarea,select,summary,[role="button"],[role="checkbox"],[role="switch"],[role="radio"],[role="tab"],[contenteditable="true"]';
 
-export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
+export function Descubrir() {
+  const [premioVisto, setPremioVisto] = useState<{ video: string; i: number } | null>(null);
   const repo = useRepositorio();
   const router = useRouter();
   const params = useSearchParams();
   const demo = useDemo();
   const { comprador, cargando: cargandoSesion } = useSesion();
+  const parametros = useParametros();
   const consulta = useConsulta((r) => r.descubrir(), []);
-  const [ajustes, setAjustes] = useState<Ajustes>({ quitados: [], siguiendo: {}, guardada: {}, primero: null });
+  const [ajustes, setAjustes] = useState<Ajustes>({ quitados: [], siguiendo: {}, guardada: {} });
   const [pestana, setPestana] = useState<Pestana>('para-ti');
   // Video actual por id (no por índice): sale de ?v= al llegar y lo cambian las flechas.
   const pedido = params.get('v');
@@ -87,8 +94,6 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
   const pausado = pausaElegida || sostenido === 'pausa';
   const velocidad = sostenido === 'rapido' ? 2 : velocidadElegida;
   const [silencio, setSilencio] = useState(true);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [dialogo, setDialogo] = useState(Boolean(primerIngreso));
   /** Información sobre el video y detalle del panel. */
   const [infoVisible, setInfoVisible] = useState(true);
   /** Cada interacción suma 1 y reinicia la cuenta de 4 s. */
@@ -115,15 +120,13 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
 
   const lista = useMemo(() => {
     if (consulta.estado !== 'listo') return null;
-    const l = consulta.datos
+    return consulta.datos
       .filter((e) => !ajustes.quitados.includes(e.video.id))
       .map((e) => ({
         ...e,
         siguiendo: ajustes.siguiendo[e.rifador.id] ?? e.siguiendo,
         guardada: ajustes.guardada[e.rifa.id] ?? e.guardada,
       }));
-    const primero = ajustes.primero;
-    return primero ? [...l].sort((a, b) => Number(primero.includes(b.rifa.categoria)) - Number(primero.includes(a.rifa.categoria))) : l;
   }, [consulta.estado, consulta.datos, ajustes]);
 
   const visibles = useMemo(() => {
@@ -147,7 +150,7 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
     setSostenido(null);
     setPausadoUsuario(null);
     if (videoVisto !== null && idActual !== null) {
-      const texto = actual ? `Video ${indice + 1} de ${visibles.length}` : visibles.length > 0 ? 'Viste todos los videos por ahora' : '';
+      const texto = actual ? `Video ${indice + 1} de ${visibles.length}` : visibles.length > 0 ? 'Viste todos los videos' : '';
       if (texto) setAnuncio((a) => ({ texto, n: a.n + 1 }));
     }
   }
@@ -164,7 +167,7 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
   );
 
   /** Al terminar, pasa solo al siguiente únicamente si nada lo impide. */
-  const puedeAvanzarSolo = () => automatico && sostenido === null && !dialogo && !hayCapaAbierta() && videoALaVista(refVideo.current);
+  const puedeAvanzarSolo = () => automatico && sostenido === null && !hayCapaAbierta() && videoALaVista(refVideo.current);
 
   const video = useVideoSimulado({
     clave: actual?.video.id ?? null,
@@ -176,7 +179,7 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
 
   // Cuenta de 4 s para ocultar la información. Si al cumplirse hay una capa abierta, el ratón está sobre
   // un control o el video no está a la vista, vuelve a contar en vez de ocultar.
-  const puedeOcultar = automatico && infoVisible && Boolean(actual) && !pausaElegida && sostenido === null && !dialogo;
+  const puedeOcultar = automatico && infoVisible && Boolean(actual) && !pausaElegida && sostenido === null;
   useEffect(() => {
     if (!puedeOcultar) return;
     const t = window.setTimeout(() => {
@@ -233,7 +236,7 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (dialogo || e.ctrlKey || e.metaKey || e.altKey || el?.closest('input,textarea,select,[role="menu"],[role="dialog"]')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || el?.closest('input,textarea,select,[role="menu"],[role="dialog"]')) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         ir(1);
@@ -249,7 +252,7 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
     };
     document.addEventListener('keydown', tecla);
     return () => document.removeEventListener('keydown', tecla);
-  }, [ir, dialogo, alternarPausa]);
+  }, [ir, alternarPausa]);
 
   const gestos = useGestosVideo({
     alTocar: () => {
@@ -305,7 +308,6 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
 
   const seguir = async () => {
     if (!actual) return;
-    if (!comprador) return pedirIngreso();
     const nuevo = !actual.siguiendo;
     ponerSiguiendo(actual.rifador.id, nuevo);
     try {
@@ -317,7 +319,6 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
 
   const guardar = async () => {
     if (!actual) return;
-    if (!comprador) return pedirIngreso();
     const nuevo = !actual.guardada;
     const rifaId = actual.rifa.id;
     ponerGuardada(rifaId, nuevo);
@@ -329,105 +330,125 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
   };
 
   const { compartir, dialogo: dialogoCompartir } = useCompartir({
-    titulo: 'Compartir esta rifa',
+    titulo: 'Compartir este video',
     texto: actual ? textoCompartirRifa(actual) : '',
-    ruta: actual ? `/rifas/${actual.rifa.id}` : '/rifas',
+    ruta: actual ? `/descubrir?v=${actual.video.id}` : '/descubrir',
+    ...(actual ? { tarjeta: <TarjetaCompartir rifa={actual.rifa} /> } : {}),
   });
 
   const desde = actual ? encodeURIComponent(`/descubrir?v=${actual.video.id}`) : '';
   const cerradas = actual ? actual.rifa.estado !== 'en_venta' : false;
+  // Combos y compra mínima: qué premio se ve en el video, desde cuántos se compra y cuánto suma.
+  const extra = actual ? conExtra(actual.rifa) : false;
+  const cual = actual && premioVisto?.video === actual.video.id ? premioVisto.i : 0;
+  const premioDelVideo = actual && esCombo(actual.rifa) ? actual.rifa.premios?.[cual] : undefined;
+  const verPremio = (i: number) => actual && setPremioVisto({ video: actual.video.id, i });
+  const minimo = actual ? minimoDe(actual.rifa, disponibles(actual.rifa)) : 1;
+  const montoCompra = (actual?.rifa.precioBoleto ?? 0) * minimo;
+  const pausa = actual && !cerradas ? pausaDeVentas(actual.rifa, null, parametros) : null;
   const oculta = !infoVisible && Boolean(actual);
 
-  const cerrarIntereses = (texto: string | null) => {
-    memoria.marcarInteresesVistos();
-    setDialogo(false);
-    setAviso(texto);
-    const volver = params.get('volver');
-    router.replace(volver && volver.startsWith('/') ? volver : '/descubrir', { scroll: false });
+  const verParaTi = () => {
+    setPestana('para-ti');
+    setPosicion({ id: null, fin: false });
   };
 
-  const guardadosIntereses = (cats: Categoria[]) => {
-    // C17 reordena sus videos sin recargar: primero las rifas de las categorías elegidas.
-    setAjustes((a) => ({ ...a, primero: cats }));
-    setPosicion({ id: null, fin: false });
-    cerrarIntereses(null);
+  const noMeInteresa = (vid: string) => {
+    const siguiente = visibles[indice + 1];
+    setPosicion(siguiente ? { id: siguiente.video.id, fin: false } : { id: null, fin: true });
+    setAjustes((a) => ({ ...a, quitados: [...a.quitados, vid] }));
+  };
+
+  /** «Por qué veo esto» y «¿Qué no te gustó?» del video que está en pantalla cuando se abren. */
+  const [gustos, setGustos] = useState<{ capa: 'por-que' | 'no-interesa'; elemento: ElementoDescubrir } | null>(null);
+  const [avisoGusto, setAvisoGusto] = useState<{ texto: string; video: string; marca?: string } | null>(null);
+  const pedirNoInteresa = (elemento: ElementoDescubrir) => {
+    if (!comprador) return pedirIngreso();
+    setGustos({ capa: 'no-interesa', elemento });
+  };
+  const listoNoInteresa = (vid: string, r: RespuestaNoInteresa) => {
+    setGustos(null);
+    noMeInteresa(vid);
+    setAvisoGusto({ texto: r.mensaje, video: vid, ...(r.deshacer ? { marca: r.deshacer } : {}) });
+  };
+  const deshacerNoInteresa = async () => {
+    const { marca, video: vid } = avisoGusto ?? {};
+    if (!marca || !vid) return;
+    try {
+      await repo.deshacerNoInteresa(marca);
+      setAjustes((a) => ({ ...a, quitados: a.quitados.filter((x) => x !== vid) }));
+      setPosicion({ id: vid, fin: false });
+      setAvisoGusto(null);
+    } catch {
+      setAvisoGusto({ texto: 'No pudimos deshacerlo. Cámbialo en Lo que te gusta.', video: vid });
+    }
   };
 
   return (
-    <Marco activa="descubrir">
+    <Marco activa="descubrir" oscuro>
       <section
-        className="cw-f1-escenario"
+        className={`cw-des${oculta ? ' is-info-oculta' : ''}`}
         aria-label="Videos de rifas"
         onWheel={rueda}
         onPointerDownCapture={() => contarInteraccion()}
         onPointerOver={(e) => {
-          if (e.pointerType === 'mouse') sobreControl.current = Boolean((e.target as Element).closest('a,button,[role="menu"],.cw-f1-panel'));
+          if (e.pointerType === 'mouse') sobreControl.current = Boolean((e.target as Element).closest('a,button,.cw-pop,.cw-des__panel'));
         }}
         onPointerLeave={() => {
           sobreControl.current = false;
         }}
       >
-        <p className="cl-oculto cw-f1-anuncio" role="status" aria-live="polite" aria-atomic="true">
+        <p className="cl-oculto cw-des__anuncio" role="status" aria-live="polite" aria-atomic="true">
           {anuncio.texto}
           {anuncio.n % 2 ? '\u00a0' : ''}
         </p>
-        <div className="cw-f1-flechas">
-          <button className="cl-btn-icono" type="button" aria-label="Rifa anterior" disabled={indice === 0 || cargando} onClick={() => ir(-1)}>
-            <Icono nombre="arriba" />
-          </button>
-          <button className="cl-btn-icono" type="button" aria-label="Siguiente rifa" disabled={sinMas || cargando} onClick={() => ir(1)}>
-            <Icono nombre="abajo" />
-          </button>
-          <p className="cw-f1-pista">Usa ↑ y ↓ para cambiar de video</p>
-        </div>
 
         {consulta.estado === 'error' ? (
-          <div className="cw-f1-estado-video" role="alert">
-            <Icono nombre="alerta" tam={32} />
-            <h2 className="cl-h3">Sin conexión</h2>
-            <p className="cl-cuerpo cw-f1-sobre-tinta-2">Revisa tu conexión a internet y vuelve a intentarlo.</p>
-            <button type="button" className="cl-btn cl-btn--secundario cw-f1-btn-negativo" onClick={consulta.recargar}>
+          <EstadoVideos icono="sin-red" titulo="No cargaron los videos" texto="Revisa tu conexión. Tus boletos están a salvo." alerta>
+            <button type="button" className="cl-btn cl-btn--compra" onClick={consulta.recargar}>
               Reintentar
             </button>
-          </div>
-        ) : sinMas || (!cargando && !actual) ? (
-          <div className="cw-f1-estado-video">
-            {pestana === 'siguiendo' && visibles.length === 0 ? (
-              <>
-                <h2 className="cl-h3">Aún no sigues a ningún rifador</h2>
-                <p className="cl-cuerpo cw-f1-sobre-tinta-2">Cuando sigas a uno, sus videos aparecen aquí.</p>
-                <button
-                  type="button"
-                  className="cl-btn cl-btn--secundario cw-f1-btn-negativo"
-                  onClick={() => {
-                    setPestana('para-ti');
-                    setPosicion({ id: null, fin: false });
-                  }}
-                >
-                  Ver videos para ti
-                </button>
-              </>
-            ) : (
-              <>
-                <Icono nombre="balota" tam={32} />
-                <h2 className="cl-h3">Viste todos los videos por ahora</h2>
-                <p className="cl-cuerpo cw-f1-sobre-tinta-2">Hay más rifas en el catálogo. También puedes ajustar tus intereses.</p>
-                <div className="cw-f1-fila" style={{ gap: 12 }}>
-                  <Link className="cl-btn cl-btn--secundario cw-f1-btn-negativo" href="/rifas">
-                    Ver rifas
-                  </Link>
-                  <Link className="cl-btn cl-btn--texto cw-f1-btn-texto-negativo" href="/perfil/intereses">
-                    Editar intereses
-                  </Link>
-                </div>
-              </>
+            <Link className="cl-btn cl-btn--secundario" href="/rifas">
+              Ver rifas
+            </Link>
+          </EstadoVideos>
+        ) : !cargando && !actual && pestana === 'siguiendo' && visibles.length === 0 ? (
+          <EstadoVideos icono="seguir" titulo="Aún no sigues a nadie" texto="Cuando sigas a un rifador, sus videos aparecen aquí.">
+            <button type="button" className="cl-btn cl-btn--compra" onClick={verParaTi}>
+              Ver videos para ti
+            </button>
+            <Link className="cl-btn cl-btn--secundario" href="/rifas">
+              Buscar rifadores
+            </Link>
+          </EstadoVideos>
+        ) : !cargando && !actual ? (
+          <EstadoVideos icono="check" titulo="Viste todos los videos" texto="Hay más rifas en el catálogo. También puedes ajustar lo que te gusta.">
+            <Link className="cl-btn cl-btn--compra" href="/rifas">
+              Ver rifas
+            </Link>
+            <Link className="cl-btn cl-btn--secundario" href="/perfil/intereses">
+              Mis gustos
+            </Link>
+            {visibles.length > 0 && (
+              <button type="button" className="cl-btn cw-des__volver" onClick={() => ir(-1)}>
+                Volver al último video
+              </button>
             )}
-          </div>
+          </EstadoVideos>
         ) : (
-          <div className={`cw-f1-video-zona${oculta ? ' is-info-oculta' : ''}`}>
+          <div className="cw-des__escena">
+            <div className="cw-des__flechas">
+              <button className="cl-btn-icono cw-des__circulo" type="button" aria-label="Video anterior" aria-keyshortcuts="ArrowUp" title="Video anterior (↑)" disabled={indice === 0 || cargando} onClick={() => ir(-1)}>
+                <Icono nombre="arriba" />
+              </button>
+              <button className="cl-btn-icono cw-des__circulo" type="button" aria-label="Video siguiente" aria-keyshortcuts="ArrowDown" title="Video siguiente (↓)" disabled={cargando} onClick={() => ir(1)}>
+                <Icono nombre="abajo" />
+              </button>
+            </div>
+
             <div
               ref={refVideo}
-              className="cw-f1-video"
+              className="cw-des__video"
               role="region"
               aria-label={actual ? `Video de la rifa ${actual.rifa.nombre}, de ${actual.rifador.nombre}` : 'Cargando el video'}
               aria-busy={cargando}
@@ -437,98 +458,76 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
               onPointerCancel={gestos.onPointerCancel}
               onContextMenu={gestos.onContextMenu}
             >
-              <div className="cw-f1-video__medio" aria-hidden="true">
-                {cargando ? <SimboloGirando negativo /> : <Icono nombre="premio" tam={48} />}
-                {pausaElegida && !cargando && (
-                  <span className="cw-f1-reproducir">
-                    <Icono nombre="reproducir" tam={32} />
-                  </span>
-                )}
+              <div className="cw-des__medio" aria-hidden="true">
+                {actual && (premioDelVideo ? <FotoDePremio premio={premioDelVideo} /> : <FotoRifa rifa={actual.rifa} />)}
               </div>
-              <div className="cw-f1-video__velo-arriba" />
-              <div className="cw-f1-video__velo-abajo cw-f1-ocultable" />
-              <nav className="cw-f1-video__pestanas" aria-label="Videos">
-                {(['para-ti', 'siguiendo'] as const).map((p) => (
-                  <a
-                    key={p}
-                    href={p === 'para-ti' ? '#para-ti' : '#siguiendo'}
-                    aria-current={pestana === p ? 'page' : undefined}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setPestana(p);
-                      setPosicion({ id: null, fin: false });
-                    }}
-                  >
-                    {p === 'para-ti' ? 'Para ti' : 'Siguiendo'}
-                  </a>
-                ))}
-              </nav>
-              <div className="cw-f1-video__controles">
-                <button className="cl-btn-icono" type="button" aria-label={silencio ? 'Activar sonido' : 'Silenciar'} onClick={() => setSilencio((s) => !s)}>
-                  <Icono nombre={silencio ? 'silencio' : 'volumen'} />
-                </button>
-                {actual && (
-                  <MenuContextual
-                    etiqueta="Más"
-                    claseBoton="cl-btn-icono"
-                    boton={
-                      <>
+              {actual && (
+                <div className="cw-des__arriba" inert={oculta}>
+                  <nav aria-label="Videos">
+                    {(['para-ti', 'siguiendo'] as const).map((p) => (
+                      <a
+                        key={p}
+                        href={p === 'para-ti' ? '#para-ti' : '#siguiendo'}
+                        aria-current={pestana === p ? 'page' : undefined}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setPestana(p);
+                          setPosicion({ id: null, fin: false });
+                        }}
+                      >
+                        {p === 'para-ti' ? 'Para ti' : 'Siguiendo'}
+                      </a>
+                    ))}
+                  </nav>
+                  <BotonIcono icono={silencio ? 'silencio' : 'volumen'} etiqueta={silencio ? 'Activar sonido' : 'Silenciar'} onClick={() => setSilencio((s) => !s)} />
+                  <MenuEmergente
+                    etiqueta="Opciones del video"
+                    ancho={336}
+                    boton={(p) => (
+                      <button type="button" className="cl-btn-icono" aria-label="Más" {...p}>
                         <Icono nombre="mas-opciones" />
-                        <span className="cl-oculto">Más</span>
-                      </>
-                    }
-                    derecha
-                    opciones={[
-                      { id: 'ver', texto: 'Ver la rifa' },
-                      { id: 'no', texto: 'No me interesa' },
-                      { id: 'reportar', texto: 'Reportar video' },
-                    ]}
-                    alElegir={(id) => {
-                      if (id === 'ver') router.push(`/rifas/${actual.rifa.id}`);
-                      if (id === 'no') {
-                        const vid = actual.video.id;
-                        const siguiente = visibles[indice + 1];
-                        setPosicion(siguiente ? { id: siguiente.video.id, fin: false } : { id: null, fin: true });
-                        setAjustes((a) => ({ ...a, quitados: [...a.quitados, vid] }));
-                      }
-                      if (id === 'reportar') router.push(`/descubrir?v=${actual.video.id}&reportar=video:${actual.video.id}`);
-                    }}
-                  />
-                )}
-              </div>
+                      </button>
+                    )}
+                  >
+                    <div className="cw-des__mas cw-solo-celular">
+                      <h2>Más</h2>
+                      <CerrarMenu />
+                    </div>
+                    <FilaMenu icono="rifas" href={`/rifas/${actual.rifa.id}`}>
+                      Ver la rifa
+                    </FilaMenu>
+                    <FilaMenu icono={pausaElegida ? 'reproducir' : 'pausa'} apoyo="También manteniendo el centro" alElegir={alternarPausa}>
+                      {pausaElegida ? 'Reproducir' : 'Pausar'}
+                    </FilaMenu>
+                    <FilaMenu icono="reloj" apoyo="También manteniendo un costado" derecha={`${velocidadElegida}×`} alElegir={alternarVelocidad}>
+                      Velocidad
+                    </FilaMenu>
+                    <FilaMenu icono="info" alElegir={() => setGustos({ capa: 'por-que', elemento: actual })}>
+                      Por qué veo esto
+                    </FilaMenu>
+                    <FilaMenu icono="ojo-tachado" apoyo="Dinos qué no te gustó" alElegir={() => pedirNoInteresa(actual)}>
+                      No me interesa
+                    </FilaMenu>
+                    <FilaMenu icono="reportar" href={`/descubrir?v=${actual.video.id}&reportar=video:${actual.video.id}`}>
+                      Reportar video
+                    </FilaMenu>
+                  </MenuEmergente>
+                </div>
+              )}
               {velocidad === 2 && actual && (
-                <span className="cw-f1-pastilla-velocidad" aria-hidden="true">
+                <span className="cw-des__rapido cl-vidrio cl-vidrio--oscuro" aria-hidden="true">
                   2×
                 </span>
               )}
-              <div className="cw-f1-video__pie">
-                {actual && (
-                  <div className="cw-f1-video__info cw-f1-ocultable" inert={oculta}>
-                    <div className="cw-f1-video__mandos">
-                      <button className="cw-f1-mando" type="button" aria-label={pausaElegida ? 'Reproducir' : 'Pausar'} onClick={alternarPausa}>
-                        <Icono nombre={pausaElegida ? 'reproducir' : 'pausa'} />
-                      </button>
-                      <button className="cw-f1-mando cw-f1-mando--velocidad" type="button" aria-label="Velocidad 2×" aria-pressed={velocidadElegida === 2} onClick={alternarVelocidad}>
-                        2×
-                      </button>
-                    </div>
-                    <Link className="cw-f1-video__rifador" href={`/rifadores/${actual.rifador.id}?desde=descubrir`}>
-                      <span className="cl-avatar" aria-hidden="true">
-                        {actual.rifador.iniciales}
-                      </span>
-                      {actual.rifador.nombre}
-                      {actual.rifador.verificado && <InsigniaVerificado tamano={16} />}
-                    </Link>
-                    <p className="cl-h3 cw-f1-m8">{actual.rifa.nombre}</p>
-                    <Link className="cw-f1-sello-video cw-f1-m12" href={`/rifas/${actual.rifa.id}/garantias`} aria-label={selloHablado(actual.rifa)}>
-                      <Icono nombre="verificado" />
-                      {textoSello(actual.rifa)}
-                      <Icono nombre="adelante" />
-                    </Link>
-                  </div>
-                )}
-                {actual && (
-                  <p className="cw-f1-video__legal">
+              {pausaElegida && actual && (
+                <button type="button" className="cw-des__play cl-vidrio cl-vidrio--oscuro" aria-label="Reproducir" onClick={alternarPausa}>
+                  <Icono nombre="reproducir" tamano={32} />
+                </button>
+              )}
+              {actual && (
+                <div className="cw-des__pie">
+                  {extra && <ChipsVideo rifa={actual.rifa} cual={cual} alCambiar={verPremio} className="cw-solo-escritorio" />}
+                  <p className="cw-des__legal">
                     {/* Si no cabe en una línea, se parte solo después de un «·», nunca dentro de una parte. */}
                     {textoFranjaLegal(actual)
                       .split(' · ')
@@ -539,141 +538,195 @@ export function Descubrir({ primerIngreso }: { primerIngreso?: boolean }) {
                         </Fragment>
                       ))}
                   </p>
-                )}
-                <div className="cw-f1-video__avance" aria-hidden="true">
-                  <span style={{ width: `${Math.round(video.avance * 100)}%` }} />
-                </div>
-              </div>
-            </div>
-
-            {actual && (
-              <div className="cw-f1-acciones cw-f1-ocultable" inert={oculta}>
-                <button
-                  className="cw-f1-accion cw-f1-accion--avatar"
-                  type="button"
-                  aria-pressed={actual.siguiendo}
-                  aria-label={actual.siguiendo ? `Siguiendo a ${actual.rifador.nombre}` : `Seguir a ${actual.rifador.nombre}`}
-                  onClick={seguir}
-                >
-                  <span className="cw-f1-accion__circulo">
-                    <span className="cl-avatar cw-f1-avatar-mv">{actual.rifador.iniciales}</span>
-                    <b>
-                      <Icono nombre={actual.siguiendo ? 'check' : 'mas'} />
-                    </b>
-                  </span>
-                  {actual.siguiendo ? 'Siguiendo' : 'Seguir'}
-                </button>
-                <button className={`cw-f1-accion${actual.guardada ? ' is-guardada' : ''}`} type="button" aria-pressed={actual.guardada} onClick={guardar}>
-                  <span className="cw-f1-accion__circulo">
-                    <Icono nombre="guardar" />
-                  </span>
-                  {actual.guardada ? 'Guardada' : 'Guardar'}
-                </button>
-                <button className="cw-f1-accion" type="button" onClick={compartir}>
-                  <span className="cw-f1-accion__circulo">
-                    <Icono nombre="compartir" />
-                  </span>
-                  Compartir
-                </button>
-                <Link
-                  className="cw-f1-accion"
-                  href={comprador || cargandoSesion ? `/rifas/${actual.rifa.id}/preguntas` : `/ingresar?volver=${encodeURIComponent(`/rifas/${actual.rifa.id}/preguntas`)}`}
-                >
-                  <span className="cw-f1-accion__circulo">
-                    <Icono nombre="preguntar" />
-                  </span>
-                  Preguntar
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
-
-        {consulta.estado !== 'error' && !sinMas && (actual || cargando) && (
-          <aside className={`cw-f1-panel${oculta ? ' is-compacto' : ''}`} aria-label="Rifa del video" key={actual?.video.id ?? 'cargando'}>
-            {actual ? (
-              <>
-                <div className="cw-f1-plegable" inert={oculta}>
-                  <div className="cw-f1-plegable__dentro">
-                    <Link className="cw-f1-rifador-fila" href={`/rifadores/${actual.rifador.id}?desde=descubrir`}>
-                      <span className="cl-avatar cl-avatar--rifador" aria-hidden="true">
-                        {actual.rifador.iniciales}
-                      </span>
-                      <span className="cw-f1-col">
-                        <NombreVerificado rifador={actual.rifador} />
-                        <span className="cl-pie cl-texto-2">
-                          {actual.rifador.ciudad} · En Clover desde {actual.rifador.enCloverDesde}
-                        </span>
-                      </span>
-                    </Link>
-                    <hr className="cw-f1-divisor" style={{ margin: '16px 0' }} />
-                    <EtiquetaRifa rifa={actual.rifa} />
-                    <h2 className="cl-h2 cw-f1-m8">
-                      <Link href={`/rifas/${actual.rifa.id}`} className="cw-f1-enlace-plano">
-                        {actual.rifa.nombre}
-                      </Link>
-                    </h2>
-                    <p className="cl-dato cw-f1-m4">Premio de {pesos(actual.rifa.valorPremio)}</p>
-                    <DatosClave rifa={actual.rifa} className="cw-f1-m16" />
-                    <div className="cw-f1-m16">
-                      <ProgresoFino rifa={actual.rifa} />
-                    </div>
-                    <div className="cw-f1-m16">
-                      <SelloCompacto rifa={actual.rifa} href={`/rifas/${actual.rifa.id}/garantias`} />
-                    </div>
+                  <div className="cw-des__avance" aria-hidden="true">
+                    <span style={{ width: `${Math.round(video.avance * 100)}%` }} />
                   </div>
                 </div>
-                <div className="cw-f1-panel__compra">
-                  <p className="cw-f1-panel__precio">
-                    <span className="cl-dato">{pesos(actual.rifa.precioBoleto)}</span>
-                    <span className="cl-pie cl-texto-2">por boleto</span>
-                  </p>
-                  {cerradas ? (
-                    <button className="cl-btn cl-btn--secundario cl-btn--bloque" type="button" disabled>
-                      Ventas cerradas
-                    </button>
-                  ) : (
-                    <Link className="cl-btn cl-btn--compra cl-btn--bloque" href={`/rifas/${actual.rifa.id}/numeros?desde=${desde}`}>
-                      Elegir números
+              )}
+            </div>
+
+            <div className="cw-des__acciones" inert={oculta || !actual}>
+              {actual ? (
+                <>
+                  <button
+                    className="cw-des__accion cw-solo-celular"
+                    type="button"
+                    aria-label={actual.siguiendo ? `Dejar de seguir a ${actual.rifador.nombre}` : `Seguir a ${actual.rifador.nombre}`}
+                    onClick={seguir}
+                  >
+                    <span className="cw-des__seguir">
+                      <Avatar nombre={actual.rifador.nombre} iniciales={actual.rifador.iniciales} rifador tamano={40} decorativo />
+                      <i>
+                        <Icono nombre={actual.siguiendo ? 'check' : 'mas'} tamano={16} />
+                      </i>
+                    </span>
+                    {actual.siguiendo ? 'Siguiendo' : 'Seguir'}
+                  </button>
+                  <button className="cw-des__accion" type="button" aria-pressed={actual.guardada} onClick={guardar}>
+                    <span className="cw-des__circulo">
+                      <Icono nombre="guardar" />
+                    </span>
+                    {actual.guardada ? 'Guardada' : 'Guardar'}
+                  </button>
+                  <button className="cw-des__accion" type="button" onClick={compartir}>
+                    <span className="cw-des__circulo">
+                      <Icono nombre="compartir" />
+                    </span>
+                    Compartir
+                  </button>
+                  <Link
+                    className="cw-des__accion"
+                    href={comprador || cargandoSesion ? `/rifas/${actual.rifa.id}/preguntas` : `/ingresar?volver=${encodeURIComponent(`/rifas/${actual.rifa.id}/preguntas`)}`}
+                  >
+                    <span className="cw-des__circulo">
+                      <Icono nombre="preguntar" />
+                    </span>
+                    Preguntar
+                  </Link>
+                </>
+              ) : (
+                [0, 1, 2].map((n) => <span key={n} className="cw-des__circulo" />)
+              )}
+            </div>
+
+            <aside className="cw-des__panel" aria-label="Rifa del video" key={actual?.video.id ?? 'cargando'}>
+              {actual ? (
+                <>
+                  <div className="cw-des__quien">
+                    <Link href={`/rifadores/${actual.rifador.id}?desde=descubrir`}>
+                      <span className="cw-rifador__avatar">
+                        <Avatar nombre={actual.rifador.nombre} iniciales={actual.rifador.iniciales} rifador tamano={40} decorativo />
+                        {actual.rifador.verificado && <InsigniaVerificado tamano={20} decorativo />}
+                      </span>
+                      <span>
+                        <b>{actual.rifador.nombre}</b>
+                        <small>{actual.rifador.verificado ? 'Rifador verificado' : actual.rifador.ciudad}</small>
+                      </span>
                     </Link>
+                    <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" aria-pressed={actual.siguiendo} onClick={seguir}>
+                      {actual.siguiendo ? 'Siguiendo' : 'Seguir'}
+                    </button>
+                  </div>
+                  <div className="cw-des__etiqueta">
+                    {pausa ? <span className="cl-etiqueta cl-etiqueta--pendiente">Ventas en pausa</span> : <EtiquetaRifa rifa={actual.rifa} />}
+                    <ChapaPremios rifa={actual.rifa} />
+                  </div>
+                  <h1>
+                    <Link href={`/rifas/${actual.rifa.id}`}>{actual.rifa.nombre}</Link>
+                  </h1>
+                  {extra && <LineaRifa rifa={actual.rifa} />}
+                  {esCombo(actual.rifa) && <PremiosEnPanel rifa={actual.rifa} />}
+                  <p className="cw-des__precio">
+                    <b className={minimo > 1 ? 'cw-des__ancho' : undefined}>{pesos(actual.rifa.precioBoleto, actual.rifa.moneda)}</b>
+                    {minimo > 1 && <b className="cw-des__tableta">{pesos(montoCompra, actual?.rifa.moneda)}</b>} {minimo > 1 ? <span className="cw-des__ancho">por boleto</span> : 'por boleto'}
+                  </p>
+                  {minimo > 1 && <FilaMinimo rifa={actual.rifa} />}
+                  {!extra && (
+                    <dl className="cw-des__datos">
+                      <div>
+                        <dt>Valor del premio</dt>
+                        <dd>{pesos(actual.rifa.valorPremio, actual.rifa.moneda)}</dd>
+                      </div>
+                      <div>
+                        <dt>Sortea el</dt>
+                        <dd>
+                          {diaMes(actual.rifa.fechaSorteo)} · {hora(actual.rifa.fechaSorteo)}
+                        </dd>
+                      </div>
+                    </dl>
                   )}
-                </div>
-                <div className="cw-f1-m12">
-                  <Responsable />
-                </div>
-                <div className="cw-f1-plegable" inert={oculta}>
-                  <div className="cw-f1-plegable__dentro cw-f1-plegable__dentro--centro">
-                    <Link className="cl-btn cl-btn--texto cw-f1-m12 cw-f1-btn-corto" href={`/rifas/${actual.rifa.id}`}>
+                  <div className="cw-des__progreso cl-progreso">
+                    <div
+                      className="cl-progreso__barra"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={porcentaje(actual.rifa.vendidos, actual.rifa.cantidadBoletos)}
+                      aria-label={`${miles(actual.rifa.vendidos)} de ${miles(actual.rifa.cantidadBoletos)} boletos vendidos`}
+                    >
+                      <span style={{ ['--valor' as string]: `${porcentaje(actual.rifa.vendidos, actual.rifa.cantidadBoletos)}%` }} />
+                    </div>
+                    <p>
+                      <span>{porcentaje(actual.rifa.vendidos, actual.rifa.cantidadBoletos)} % vendido</span>
+                      <span>{cerradas ? 'Ventas cerradas' : esCombo(actual.rifa) ? `Sortea el ${diaMes(actual.rifa.fechaSorteo)}` : `${miles(disponibles(actual.rifa))} disponibles`}</span>
+                    </p>
+                  </div>
+                  {extra && <ChipsVideo rifa={actual.rifa} cual={cual} alCambiar={verPremio} className="cw-solo-celular" />}
+                  <div className="cw-des__compra">
+                    {cerradas || pausa ? (
+                      <button className="cl-btn cl-btn--grande cl-btn--bloque" type="button" disabled aria-describedby={pausa ? 'c17-pausa' : undefined}>
+                        {pausa ? 'Ventas en pausa' : 'Ventas cerradas'}
+                      </button>
+                    ) : (
+                      <Link className="cl-btn cl-btn--compra cl-btn--grande cl-btn--bloque" href={`/rifas/${actual.rifa.id}/numeros?desde=${desde}`}>
+                        {minimo > 1 ? (
+                          <>
+                            <span className="cw-des__ancho">
+                              Elegir {minimo} · {pesos(montoCompra, actual?.rifa.moneda)}
+                            </span>
+                            <span className="cw-des__angosto">Elegir {minimo} números</span>
+                          </>
+                        ) : esCombo(actual.rifa) ? (
+                          'Elegir número'
+                        ) : (
+                          'Elegir números'
+                        )}
+                        <Icono nombre="adelante" tamano={20} className="cw-solo-escritorio" />
+                        <span className="cw-des__monto" aria-hidden="true">
+                          {pesos(montoCompra, actual?.rifa.moneda)}
+                        </span>
+                      </Link>
+                    )}
+                    {pausa && (
+                      <p id="c17-pausa" className="cw-des__motivo">
+                        {pausa.motivo ?? 'Por ahora no se puede reservar ni pagar.'}
+                      </p>
+                    )}
+                    <Link className="cl-btn cl-btn--secundario cl-btn--bloque cw-des__ver" href={`/rifas/${actual.rifa.id}`}>
                       Ver la rifa
                     </Link>
                   </div>
+                  <SelloYFrase rifa={actual.rifa} className="cw-des__nivel" />
+                </>
+              ) : (
+                <div className="cw-des__esq" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
                 </div>
-              </>
-            ) : (
-              <div className="cw-f1-col" aria-hidden="true" style={{ gap: 16 }}>
-                <span className="cl-esqueleto" style={{ width: 336, height: 20 }} />
-                <span className="cl-esqueleto" style={{ width: 240, height: 20 }} />
-                <span className="cl-esqueleto" style={{ width: 160, height: 20 }} />
-                <button className="cl-btn cl-btn--bloque cw-f1-m24" type="button" disabled>
-                  Elegir números
-                </button>
-              </div>
-            )}
-          </aside>
+              )}
+            </aside>
+          </div>
         )}
       </section>
 
       {dialogoCompartir}
-      <AvisoFlotante texto={aviso} alCerrar={() => setAviso(null)} />
-      {primerIngreso && !cargandoSesion && (
-        <DialogoIntereses
-          key={comprador?.id ?? 'visitante'}
-          abierto={dialogo}
-          inicial={comprador?.intereses ?? []}
-          alOmitir={() => cerrarIntereses(AVISO_OMITIR)}
-          alGuardar={guardadosIntereses}
+      {gustos?.capa === 'por-que' && <DialogoPorQue elemento={gustos.elemento} alCerrar={() => setGustos(null)} alVerMenos={() => pedirNoInteresa(gustos.elemento)} />}
+      {gustos?.capa === 'no-interesa' && <DialogoNoInteresa elemento={gustos.elemento} alCerrar={() => setGustos(null)} alListo={(r) => listoNoInteresa(gustos.elemento.video.id, r)} />}
+      {avisoGusto && (
+        <AvisoFlotante
+          texto={avisoGusto.texto}
+          alCerrar={() => setAvisoGusto(null)}
+          duracion={8000}
+          {...(avisoGusto.marca ? { accion: { etiqueta: 'Deshacer', alPresionar: () => void deshacerNoInteresa() } } : {})}
         />
       )}
     </Marco>
+  );
+}
+
+/** Sin video que mostrar: ícono en Trébol, título grande y qué hacer, sobre el negro. */
+function EstadoVideos({ icono, titulo, texto, alerta, children }: { icono: NombreIcono; titulo: string; texto: string; alerta?: boolean; children: ReactNode }) {
+  return (
+    <div className="cw-des__estado" role={alerta ? 'alert' : undefined}>
+      <span className="cw-des__caja">
+        <Icono nombre={icono} tamano={48} />
+      </span>
+      <h1>{titulo}</h1>
+      <p>{texto}</p>
+      <div>{children}</div>
+    </div>
   );
 }

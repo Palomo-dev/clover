@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.modulos.rifas.esquemas_premios import PremioBreve
+
 # ---- Entrada --------------------------------------------------------------------------------------
 
 
@@ -20,6 +22,11 @@ class SolicitudCaptura(BaseModel):
     # (en Bogotá); si las dos fuentes los traen, deben coincidir.
     numero_sorteo_loteria: str | None = Field(default=None, min_length=1, max_length=12, examples=["4812"])
     fecha_sorteo_loteria: date | None = Field(default=None, examples=["2027-01-15"])
+
+
+class PedidoConfirmacion(BaseModel):
+    responsable: str = Field(description="Id, código o usuario del panel; de `pueden_confirmar`")
+    nota: str | None = Field(default=None, max_length=500)
 
 
 class PedidoNuevaCaptura(BaseModel):
@@ -169,6 +176,9 @@ class SorteoResumen(BaseModel):
     rifa_codigo: str
     rifa_nombre: str | None
     rifa_estado: str
+    tipo_sorteo: Literal["loteria", "gna"] = Field(
+        default="loteria", description="«gna»: número aleatorio verificable; `loteria` dice «Número aleatorio»"
+    )
     loteria: str
     fecha_sorteo: datetime
     intento: int
@@ -195,10 +205,18 @@ class CorreccionResumen(BaseModel):
     motivo_detalle: str
 
 
+class ConfirmacionPedida(BaseModel):
+    responsable: PersonaPanel | None
+    pedido_por: PersonaPanel | None
+    pedido_en: datetime
+    nota: str | None
+
+
 class SorteoDetalle(SorteoResumen):
     regla: str
     capturas: list[CapturaSalida]
     diferencias: list[Diferencia]
+    transaccion: str | None = Field(default=None, description="Con número aleatorio: la que trajo el número")
     numero_premio_mayor: str | None
     serie: str | None
     numero_ganador: str | None
@@ -211,6 +229,10 @@ class SorteoDetalle(SorteoResumen):
     # Segunda ronda (A6)
     anteriores: list[CapturaAnterior] = Field(default_factory=list)
     correccion: CorreccionResumen | None = None
+    pueden_confirmar: list[PersonaPanel] = Field(
+        default_factory=list, description="A quiénes se les puede pedir que confirmen; vacía si todavía no se puede"
+    )
+    pedido_confirmacion: ConfirmacionPedida | None = None
 
 
 class DiaCalendario(BaseModel):
@@ -241,7 +263,20 @@ class NumeroPropio(BaseModel):
 class ResultadoPublico(BaseModel):
     rifa_codigo: str
     rifa_nombre: str | None
+    es_combo: bool = Field(default=False, description="Quien gana se lleva todos los premios")
+    premios: list[PremioBreve] = Field(default_factory=list, description="Los premios, si es un combo; vacía si no")
+    tipo_sorteo: Literal["loteria", "gna"] = Field(
+        default="loteria", description="«gna»: número aleatorio verificable; `loteria` dice «Número aleatorio»"
+    )
+    transaccion: str | None = Field(
+        default=None,
+        description="Con número aleatorio: la transacción que trajo el número (GET /rifas/{codigo}/"
+        "prueba-sorteo tiene la prueba completa)",
+    )
     loteria: str
+    resultados_url: str | None = Field(
+        default=None, description="Página de la lotería con sus resultados; null si no se conoce o no hay lotería"
+    )
     fecha_sorteo: datetime
     intento: int
     estado: Literal["esperando_sorteo", "confirmando", "confirmado"]
@@ -305,15 +340,16 @@ class GanadorEntrega(BaseModel):
     Va aparte de `ganador` (que conserva su forma de la primera ronda)."""
 
     numero: str
-    nombre_publico: str
-    nombre_completo: str | None = Field(description="Titular nominativo del boleto")
+    nombre_publico: str = Field(description="El alias, hasta que se verifica su identidad")
+    nombre_completo: str | None = Field(description="Titular nominativo del boleto; null hasta que se verifica")
     ciudad: str | None
     verificacion_identidad: Literal["pendiente", "verificada", "rechazada"] = Field(
-        description="La verificación del ganador llega en otra ronda: hoy siempre «pendiente»"
+        description="En qué va la identidad de quien ganó. «pendiente» también si está en revisión o si muestra su "
+        "cédula el día de la entrega: lo dice `verificacion_identidad_texto`"
     )
     verificacion_identidad_texto: str
     resultado_publicado_en: datetime | None
-    notificado_en: datetime | None = Field(description="null hasta que exista el aviso al ganador")
+    notificado_en: datetime | None = Field(description="Cuándo le avisamos que ganó")
     identidad_verificada_en: datetime | None
     linea_tiempo: list[HitoSorteo]
 
@@ -321,8 +357,14 @@ class GanadorEntrega(BaseModel):
 class SorteoRifador(BaseModel):
     rifa_codigo: str
     rifa_nombre: str | None
+    es_combo: bool = Field(default=False, description="Quien gana se lleva todos los premios")
+    premios: list[PremioBreve] = Field(default_factory=list, description="Los premios, si es un combo; vacía si no")
     estado: str
     estado_visible: str
+    nivel_garantias: str | None = Field(default=None, description="«verificada» o «cinco_garantias»")
+    tipo_sorteo: Literal["loteria", "gna"] = Field(
+        default="loteria", description="«gna»: número aleatorio verificable; `loteria` dice «Número aleatorio»"
+    )
     loteria: str
     fecha_sorteo: datetime | None
     cierre_ventas_en: datetime | None
@@ -336,6 +378,9 @@ class SorteoRifador(BaseModel):
     ganador_entrega: GanadorEntrega | None = None
     ventas_cerradas_en: datetime | None = None
     resultado_publicado_en: datetime | None = None
+    siguiente_intento: SorteoProgramado | None = Field(
+        default=None, description="Cuándo se sortea otra vez, si salió un número sin vender y la regla es repetir"
+    )
 
 
 # ---- Liquidación (R17) ----------------------------------------------------------------------------
@@ -369,6 +414,8 @@ class CuentaDestino(BaseModel):
 class LiquidacionSalida(BaseModel):
     rifa_codigo: str
     rifa_nombre: str | None
+    es_combo: bool = Field(default=False, description="Quien gana se lleva todos los premios")
+    premios: list[PremioBreve] = Field(default_factory=list, description="Los premios, si es un combo; vacía si no")
     boletos_vendidos: int
     boletos_emitidos: int | None
     precio_boleto: int | None
@@ -381,6 +428,8 @@ class LiquidacionSalida(BaseModel):
     comision_pagada: int
     comision_causada: int
     devolucion_comision: int
+    comision_descontada: int = Field(default=0, description="Comisión descontada de lo vendido (nivel verificada)")
+    nivel_garantias: str = Field(description="«verificada» o «cinco_garantias»")
     poliza_pagada: int
     desembolso: int
     pagado_por_adelantado: int

@@ -40,8 +40,9 @@ class CuerpoMotivo(BaseModel):
 
 
 class CuerpoTerritorio(BaseModel):
-    alcance: Literal["nacional", "departamental"]
+    alcance: Literal["nacional", "departamental", "municipal"]
     departamentos: list[str] = Field(default_factory=list, description="Códigos DANE de 2 cifras")
+    municipios: list[str] = Field(default_factory=list, description="Códigos DANE de 5 cifras (alcance municipal)")
     fuente: str | None = Field(None, description="De dónde sale (resolución, operador…)")
 
 
@@ -50,7 +51,9 @@ def cola(
     pestana: Literal["por_revisar", "aprobados", "rechazados", "todos"] = "por_revisar",
     riesgo: Literal["alto", "medio", "bajo"] | None = None,
     chequeo: str | None = Query(
-        None, description="autorizacion | rifa_en_venta | sin_promesas | sin_escasez_falsa | fecha_y_precio"
+        None,
+        description="autorizacion (número o sello) | sello | rifa_en_venta | sin_promesas | sin_escasez_falsa | "
+        "fecha_y_precio",
     ),
     rifador: str | None = Query(None, description="Código del rifador (US-…)"),
     q: str | None = Query(None, description="Buscar video, rifa o rifador"),

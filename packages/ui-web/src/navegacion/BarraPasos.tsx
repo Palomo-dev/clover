@@ -7,10 +7,12 @@ export interface BarraPasosProps extends HTMLAttributes<HTMLDivElement> {
   total: number;
   /** Nombre del paso actual: «Números y precio». */
   titulo?: string;
+  /** Algo corto a la derecha («Guardado 09:41»). Con esta prop, el nombre va junto al paso: «Paso 2 de 6 · Números y precio». */
+  nota?: string;
 }
 
-/** Barra segmentada del asistente de creación (cl-pasos-barra): «Paso 2 de 6». */
-export function BarraPasos({ actual, total, titulo, className, ...resto }: BarraPasosProps) {
+/** Barra segmentada del asistente (cl-pasos-barra): hecho y actual en Trébol, y «Paso 2 de 6» siempre escrito. */
+export function BarraPasos({ actual, total, titulo, nota, className, ...resto }: BarraPasosProps) {
   const texto = `Paso ${actual} de ${total}`;
   return (
     <div className={cx("cl-pasos-barra", className)} {...resto}>
@@ -28,8 +30,8 @@ export function BarraPasos({ actual, total, titulo, className, ...resto }: Barra
         ))}
       </div>
       <div className="cl-pasos-barra__texto">
-        <span>{texto}</span>
-        {titulo && <span>{titulo}</span>}
+        <span>{nota !== undefined && titulo ? `${texto} · ${titulo}` : texto}</span>
+        {nota !== undefined ? nota && <span>{nota}</span> : titulo && <span>{titulo}</span>}
       </div>
     </div>
   );

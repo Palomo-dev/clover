@@ -1,11 +1,11 @@
 import { Children, isValidElement, type ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { color, espacio, radio } from "@clover/tokens";
+import { color, espacio } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
-import { useTema } from "../base/tema";
-import { familiaPara } from "../base/tipografia";
+import { estiloFamilia } from "../base/tipografia";
+import { ProveedorTema, useNombreTema, useTema } from "../base/tema";
 
 export type TipoBurbuja = "propia" | "ajena" | "asistente" | "automatica";
 
@@ -48,46 +48,40 @@ function agrupar(children: ReactNode): ReactNode[][] {
 }
 
 /**
- * Burbuja de chat (equivale a cl-burbuja--*). Propia en negro con la esquina superior derecha recta;
- * las demás con la superior izquierda recta. El asistente siempre se identifica como IA.
+ * Burbuja de chat (equivale a cl-burbuja--*). La propia va en Trébol con texto negro; las demás, blancas sobre la
+ * página. La esquina recta queda abajo, del lado de quien habla.
+ * El asistente siempre se identifica como IA.
  */
 export function Burbuja({ tipo, hora, children, autor, style, testID }: BurbujaProps) {
   const tema = useTema();
+  const nombreTema = useNombreTema();
   const propia = tipo === "propia";
-  const fondo = propia
-    ? tema.accion
-    : tipo === "ajena"
-      ? tema.superficie2
-      : tipo === "asistente"
-        ? tema.fondo
-        : tema.superficie;
-  const tinta = propia ? tema.sobreAccion : tema.texto;
+  const fondo = propia ? color.protagonista : tipo === "automatica" ? color.energia : tema.superficieElevada;
+  const tinta = propia ? color.sobreProtagonista : tipo === "automatica" ? "#000000" : tema.texto;
   const marca = AUTOR[tipo];
   const nombreAutor = autor ?? marca?.texto;
+  const asistente = tipo === "asistente";
+  const tintaAutor = asistente || tipo === "automatica" ? color.sobreEnergia : propia ? tinta : tema.textoTerciario;
+  // Un dato oculto se nota sobre el Trébol con un velo negro; en las demás, con la superficie hundida.
+  const adentro = propia ? { ...tema, superficieHundida: "rgba(0,0,0,.14)", textoSecundario: tinta, textoTerciario: tinta } : tema;
   return (
     <View
       testID={testID}
       style={[
         estilos.burbuja,
         propia ? estilos.propia : estilos.otra,
-        {
-          backgroundColor: fondo,
-          maxWidth: tipo === "asistente" ? "88%" : "78%",
-          borderWidth: tipo === "asistente" || tipo === "automatica" ? 1 : 0,
-          borderStyle: tipo === "automatica" ? "dashed" : "solid",
-          borderColor: tipo === "automatica" ? color.neutro[400] : tema.linea,
-        },
+        { backgroundColor: fondo, maxWidth: asistente ? "88%" : "78%" },
         style,
       ]}
     >
       {nombreAutor ? (
-        <View style={estilos.autor}>
-          {marca ? <Icono nombre={marca.icono} tamano={16} color={tipo === "automatica" ? tema.texto2 : tinta} /> : null}
-          <Texto nivel="pie" tono={tipo === "automatica" ? "secundario" : "normal"} style={estilos.autorTexto}>
+        <View style={[estilos.autor, asistente ? estilos.autorAsistente : null]}>
+          {marca ? <Icono nombre={marca.icono} tamano={16} color={tintaAutor} /> : null}
+          <Texto nivel="metadato" style={{ color: tintaAutor, flexShrink: 1 }}>
             {nombreAutor}
           </Texto>
-          {tipo === "asistente" ? (
-            <Texto nivel="rotulo" accessibilityLabel="Inteligencia artificial" style={{ marginLeft: "auto" }}>
+          {asistente ? (
+            <Texto nivel="metadato" accessibilityLabel="Inteligencia artificial" style={{ color: tintaAutor, marginLeft: "auto" }}>
               IA
             </Texto>
           ) : null}
@@ -95,9 +89,9 @@ export function Burbuja({ tipo, hora, children, autor, style, testID }: BurbujaP
       ) : null}
       {agrupar(children).map((g, i) =>
         g.length > 0 && esEnLinea(g[0]) ? (
-          <Texto key={i} style={{ color: tinta }}>
-            {g}
-          </Texto>
+          <ProveedorTema key={i} nombre={nombreTema} ajuste={adentro}>
+            <Texto style={[estiloFamilia(500), estilos.mensaje, { color: tinta }]}>{g}</Texto>
+          </ProveedorTema>
         ) : (
           <View key={i} style={{ marginTop: espacio[2] }}>
             {g}
@@ -105,7 +99,12 @@ export function Burbuja({ tipo, hora, children, autor, style, testID }: BurbujaP
         ),
       )}
       {hora ? (
-        <Texto nivel="pie" mono style={[estilos.hora, { color: tinta }]} accessibilityLabel={`Enviado a las ${hora}`}>
+        <Texto
+          nivel="metadato"
+          mono
+          style={[estilos.hora, { color: propia ? tinta : tema.textoTerciario }]}
+          accessibilityLabel={`Enviado a las ${hora}`}
+        >
           {hora}
         </Texto>
       ) : null}
@@ -113,23 +112,25 @@ export function Burbuja({ tipo, hora, children, autor, style, testID }: BurbujaP
   );
 }
 
+const RELLENO = { arriba: 12, abajo: 10, lado: 16 };
+const RADIO = 20;
+
 const estilos = StyleSheet.create({
-  burbuja: { paddingVertical: 10, paddingHorizontal: 14 },
-  propia: {
-    alignSelf: "flex-end",
-    borderTopLeftRadius: radio.m,
-    borderTopRightRadius: 0,
-    borderBottomRightRadius: radio.m,
-    borderBottomLeftRadius: radio.m,
-  },
-  otra: {
-    alignSelf: "flex-start",
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: radio.m,
-    borderBottomRightRadius: radio.m,
-    borderBottomLeftRadius: radio.m,
-  },
+  burbuja: { paddingTop: RELLENO.arriba, paddingBottom: RELLENO.abajo, paddingHorizontal: RELLENO.lado, borderRadius: RADIO },
+  propia: { alignSelf: "flex-end", borderBottomRightRadius: 0 },
+  otra: { alignSelf: "flex-start", borderBottomLeftRadius: 0 },
+  mensaje: { fontSize: 15, lineHeight: 21, letterSpacing: 0 },
   autor: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
-  autorTexto: { fontFamily: familiaPara(600) },
-  hora: { marginTop: 2, opacity: 0.72, textAlign: "right" },
+  // Cabecera Menta de borde a borde de la burbuja.
+  autorAsistente: {
+    marginTop: -RELLENO.arriba,
+    marginHorizontal: -RELLENO.lado,
+    marginBottom: 10,
+    paddingVertical: espacio[2],
+    paddingHorizontal: RELLENO.lado,
+    borderTopLeftRadius: RADIO,
+    borderTopRightRadius: RADIO,
+    backgroundColor: color.energia,
+  },
+  hora: { marginTop: 2, textAlign: "right" },
 });

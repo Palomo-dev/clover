@@ -15,6 +15,8 @@ import { CamposFechas } from "./CamposFechas";
 import { descargar } from "./descargar";
 import { aIso } from "./filtros";
 
+const TEXTO_FORMATO: Record<FormatoExportacion, string> = { pdf: "PDF", xlsx: "Excel", csv: "CSV" };
+
 export interface OpcionReporte {
   valor: string;
   texto: string;
@@ -41,7 +43,6 @@ export function DialogoExportar({
   hrefCerrar,
   accion,
   texto,
-  nota,
   reportes,
   reporteInicial,
   formatos,
@@ -59,7 +60,6 @@ export function DialogoExportar({
   /** Ruta del route handler («/bitacora/exportar»). */
   accion: string;
   texto?: ReactNode;
-  nota?: ReactNode;
   reportes?: OpcionReporte[];
   reporteInicial?: string;
   /** El primero es el elegido por omisión. */
@@ -67,7 +67,8 @@ export function DialogoExportar({
   desde: string;
   hasta: string;
   ayudaRango: string;
-  casilla: { texto: string; detalle?: string };
+  /** Aplicar los filtros de la tabla; `detalle`: cuáles hay puestos. Sin ella, no hay filtros que aplicar. */
+  casilla?: { texto: string; detalle?: string };
   /** Filtros de la tabla; se aplican si la casilla queda marcada. */
   filtros: [string, string][];
   extras?: [string, string][];
@@ -97,7 +98,8 @@ export function DialogoExportar({
     const r = await descargar(`${accion}?${sp.toString()}`);
     setEnviando(false);
     if (!r.ok) {
-      setError(/rango|fecha/i.test(r.mensaje) ? { rango: r.mensaje } : { general: r.mensaje });
+      // Un PDF muy largo se arregla cambiando a Excel o las fechas: no es un error del rango.
+      setError(/rango|fecha/i.test(r.mensaje) && !/excel/i.test(r.mensaje) ? { rango: r.mensaje } : { general: r.mensaje });
       return;
     }
     router.replace(hrefCerrar, { scroll: false });
@@ -105,13 +107,12 @@ export function DialogoExportar({
   }
 
   return (
-    <Dialogo titulo={titulo} abierto={abierto} hrefCerrar={hrefCerrar} alCerrar={() => setError({})}>
-      <form action={accion} method="get" className="px-formulario-dialogo" onSubmit={enviar} noValidate>
-        {texto && <p className="cl-cuerpo">{texto}</p>}
+    <Dialogo titulo={titulo} abierto={abierto} hrefCerrar={hrefCerrar} alCerrar={() => setError({})} ancho={reportes ? 600 : 540} {...(texto ? { detalle: texto } : {})}>
+      <form action={accion} method="get" className="pn-dialogo__forma" onSubmit={enviar} noValidate>
         {reportes && (
-          <fieldset className="cl-campo">
-            <legend className="cl-campo__etiqueta">Reporte</legend>
-            <div className="px-g2-opciones px-g2-opciones--2">
+          <fieldset className="pn-ct-casillas">
+            <legend className="cl-oculto">Reporte</legend>
+            <div className="pn-ct-casillas__dos">
               {reportes.map((o) => (
                 <label key={o.valor} className={`cl-casilla${o.bloqueo ? " is-deshabilitado" : ""}`}>
                   <input
@@ -125,69 +126,59 @@ export function DialogoExportar({
                   />
                   <span className="cl-casilla__texto">
                     {o.texto}
-                    {o.bloqueo && (
-                      <small id={`${id}-${o.valor}`} className="px-g2-nota" style={{ display: "block" }}>
-                        {o.bloqueo}
-                      </small>
-                    )}
+                    {o.bloqueo && <small id={`${id}-${o.valor}`}>{o.bloqueo}</small>}
                   </span>
                 </label>
               ))}
             </div>
           </fieldset>
         )}
-        <div className="cl-campo">
-          <span className="cl-campo__etiqueta" id={`${id}-formato`}>
-            Formato
-          </span>
-          <input type="hidden" name="formato" value={formato} />
-          <div className="cl-segmentado" role="radiogroup" aria-labelledby={`${id}-formato`}>
-            {formatos.map((f) => (
-              <button key={f} type="button" role="radio" aria-checked={formato === f} onClick={() => setFormato(f)}>
-                {f.toUpperCase()}
-              </button>
-            ))}
-          </div>
+        <input type="hidden" name="formato" value={formato} />
+        <div className="cl-segmentado pn-segmentado" role="radiogroup" aria-label="Formato">
+          {formatos.map((f) => (
+            <button key={f} type="button" role="radio" aria-checked={formato === f} onClick={() => setFormato(f)}>
+              {TEXTO_FORMATO[f]}
+            </button>
+          ))}
         </div>
-        <fieldset className="cl-campo">
-          <legend className="cl-campo__etiqueta">Rango de fechas</legend>
+        <div>
           <CamposFechas desde={desde} hasta={hasta} idBase={`${id}-fecha`} {...(error.rango ? { idError: idErrorRango } : {})} />
-          {error.rango ? (
+          {error.rango && (
             <p className="cl-campo__error" id={idErrorRango} role="alert">
               {error.rango}
             </p>
-          ) : (
-            <span className="cl-campo__ayuda">{ayudaRango}</span>
-          )}
-        </fieldset>
-        <div>
-          <label className="cl-casilla" style={{ paddingBottom: 4 }}>
-            <input type="checkbox" name="aplicar" value="si" defaultChecked />
-            <span className="cl-casilla__texto">{casilla.texto}</span>
-          </label>
-          {casilla.detalle && (
-            <p className="px-g2-ids" style={{ paddingLeft: 36 }}>
-              {casilla.detalle}
-            </p>
           )}
         </div>
+        {casilla && (
+          <label className="cl-casilla">
+            <input type="checkbox" name="aplicar" value="si" defaultChecked />
+            <span className="cl-casilla__texto">
+              {casilla.texto}
+              {casilla.detalle && <small>{casilla.detalle}</small>}
+            </span>
+          </label>
+        )}
         {filtros.map(([k, v], i) => (
           <input key={`${k}-${i}`} type="hidden" name={k} value={v} />
         ))}
         {extras.map(([k, v], i) => (
           <input key={`x-${k}-${i}`} type="hidden" name={k} value={v} />
         ))}
-        {conteo && <p className="cl-dato">{conteo}</p>}
-        {nota && <p className="px-g2-nota">{nota}</p>}
+        <p className="pn-razon">
+          <Icono nombre="info" />
+          <span>
+            {conteo && `${conteo}. `}
+            {ayudaRango}
+          </span>
+        </p>
         {error.general && (
           <p className="cl-campo__error" role="alert">
             {error.general}
           </p>
         )}
-        <div className="px-dialogo__botones">
+        <div className="pn-dialogo__pie">
           <BotonCancelar hrefCerrar={hrefCerrar} />
           <button type="submit" className="cl-btn" disabled={enviando} aria-busy={enviando}>
-            <Icono nombre="descargar" />
             {enviando ? "Preparando…" : "Exportar"}
           </button>
         </div>

@@ -1,64 +1,100 @@
 'use client';
 
 /**
- * Visor de cámara (comp/f2) en un diálogo negro de escritorio (792) o a pantalla completa en celular.
- * Usa el permiso del navegador (getUserMedia) sin pantalla previa, como pide base §9: el aviso del navegador
- * sale al abrir. Si se niega: «Permite el acceso a la cámara en tu navegador.» · «Intentar de nuevo».
- * Las fotos se quedan en el navegador (data URL); no se envían a ningún servicio.
+ * Cámara a pantalla completa (tableros Camara, CamaraRevisar, Selfie, Escaner, CamaraPermiso y CamaraNegada). La usan
+ * la verificación de quien ganó, el escáner de boletos y el registro.
+ * Si el navegador todavía no tiene permiso, primero explica para qué es y después lo pide. El servidor revisa cada foto
+ * apenas se toma y aquí mismo se dice qué falló: quien la abre solo recibe fotos que sirven, con su referencia.
+ * Estilos en `src/estilos/premio.css`.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { falloDeFoto, type FalloFoto } from '@clover/datos-compradores';
+import { GUIA_VIDA } from '@clover/tokens/prueba-vida';
+import { usePruebaVida } from '@clover/ui-web';
+import { useRepositorio } from '@/datos/proveedor';
 import { Icono } from '@/locales';
-import { Modal } from './modal';
-import { CamaraNegada } from './piezas';
+import { EstadoCentrado } from '@/locales/kit';
+import { useCapa } from './modal';
 
 export type ModoCamara = 'frente' | 'respaldo' | 'selfie' | 'qr';
 
 const TITULOS: Record<ModoCamara, string> = {
-  frente: 'Cédula · frente',
-  respaldo: 'Cédula · respaldo',
-  selfie: 'Selfie con prueba de vida',
-  qr: 'Escanear el QR',
+  frente: 'Frente de tu cédula',
+  respaldo: 'Respaldo de tu cédula',
+  selfie: 'Selfie',
+  qr: 'Escanea el QR',
 };
 const GUIAS: Record<ModoCamara, string> = {
-  frente: 'Ubica el frente de tu cédula dentro del marco',
-  respaldo: 'Ubica el respaldo de tu cédula dentro del marco',
+  frente: 'Que quepa completa. Busca buena luz y evita los reflejos',
+  respaldo: 'Que se lea el código de barras, sin reflejos',
   selfie: 'Centra tu rostro en el marco',
-  qr: 'Apunta al QR del talón del boleto',
+  qr: 'Apunta al QR del boleto',
 };
-const PRUEBA_VIDA = ['Centra tu rostro en el marco', 'Gira despacio la cabeza a la izquierda', 'Ahora a la derecha', 'Parpadea dos veces', 'Listo'];
+const SIN_LECTOR = 'Este navegador no lee códigos QR. Escribe el código del talón';
 
-type Estado = 'pidiendo' | 'visor' | 'revision' | 'negado';
+type Estado = 'mirando' | 'permiso' | 'pidiendo' | 'visor' | 'revision' | 'negado';
+
+type Revision = { fase: 'revisando' } | { fase: 'lista'; ref: string } | { fase: 'fallo'; fallo: FalloFoto };
+
+/** Imagen de la cámara (data URL) como Blob, para mandarla. */
+function blobDe(dataUrl: string): Blob {
+  const binario = atob(dataUrl.split(',')[1] ?? '');
+  return new Blob([Uint8Array.from(binario, (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
+}
 
 interface Detector {
   detect(fuente: HTMLVideoElement): Promise<{ rawValue: string }[]>;
 }
 
+/** Si falta pedir el permiso. Sin la consulta de permisos (Firefox, Safari) se pide de una vez. */
+async function faltaPermiso(): Promise<boolean> {
+  try {
+    const p = await navigator.permissions.query({ name: 'camera' as PermissionName });
+    return p.state === 'prompt';
+  } catch {
+    return false;
+  }
+}
+
 export function VisorCamara({
   abierto,
   modo,
+  para = 'identidad',
+  cuenta,
   alCerrar,
   alCapturar,
   alLeerQr,
   textoSalida,
   alSalida,
+  integrada,
 }: {
   abierto: boolean;
   modo: ModoCamara;
+  /** Para qué es la foto de la cédula. */
+  para?: 'registro' | 'identidad';
+  /** «Foto 1 de 3». Por defecto cuenta las dos caras de la cédula. */
+  cuenta?: string | undefined;
   alCerrar: () => void;
-  alCapturar?: (foto: string) => void;
+  /** Una foto que el servidor ya aceptó: la imagen para mostrarla y su referencia. */
+  alCapturar?: (foto: string, ref: string) => void;
   /** Modo QR: devuelve el texto leído. Si devuelve un mensaje, se muestra como aviso (QR ajeno). */
   alLeerQr?: (texto: string) => string | null;
-  /** Botón de texto de salida: «Escribir el código» (C15) o «Prefiero verificarme en persona» (C13). */
+  /** Otra forma de hacerlo, siempre a la vista: «Escribir el código», «Seguir en el celular», «Lo hago en persona». */
   textoSalida?: string;
   alSalida?: () => void;
+  /** La vista va dentro de la página y no a pantalla completa (verificador en tableta y escritorio). */
+  integrada?: boolean;
 }) {
   const idTitulo = useId();
   const video = useRef<HTMLVideoElement>(null);
   const flujo = useRef<MediaStream | null>(null);
-  const [estado, setEstado] = useState<Estado>('pidiendo');
+  const [estado, setEstado] = useState<Estado>('mirando');
   const [intento, setIntento] = useState(0);
   const [foto, setFoto] = useState<string | null>(null);
-  const [paso, setPaso] = useState(0);
+  const repo = useRepositorio();
+  const [revision, setRevision] = useState<Revision>({ fase: 'revisando' });
+  const turno = useRef(0);
   const [aviso, setAviso] = useState<string | null>(null);
 
   const apagar = useCallback(() => {
@@ -66,85 +102,108 @@ export function VisorCamara({
     flujo.current = null;
   }, []);
 
-  // Pide la cámara al abrir (el navegador muestra su aviso de permiso).
+  // Al abrir: explica el permiso si hace falta, o pide la cámara de una vez.
   useEffect(() => {
     if (!abierto) return;
     let vigente = true;
     const medios = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
-    if (!medios?.getUserMedia) {
-      Promise.resolve().then(() => vigente && setEstado('negado'));
-      return;
-    }
-    medios
-      .getUserMedia({ video: { facingMode: modo === 'selfie' ? 'user' : 'environment' }, audio: false })
-      .then((s) => {
-        if (!vigente) {
-          s.getTracks().forEach((t) => t.stop());
-          return;
-        }
+    const abrir = async () => {
+      if (!medios?.getUserMedia) return vigente && setEstado('negado');
+      if (intento === 0 && (await faltaPermiso())) return vigente && setEstado('permiso');
+      if (!vigente) return;
+      setEstado('pidiendo');
+      try {
+        const s = await medios.getUserMedia({
+          // La letra de la cédula es pequeña: se pide la mejor imagen que dé la cámara.
+          video: { facingMode: modo === 'selfie' ? 'user' : 'environment', width: { ideal: modo === 'selfie' ? 1280 : 1920 }, height: { ideal: modo === 'selfie' ? 720 : 1080 } },
+          audio: false,
+        });
+        if (!vigente) return s.getTracks().forEach((t) => t.stop());
         flujo.current = s;
         setEstado('visor');
-        setPaso(0);
-        if (video.current) {
-          video.current.srcObject = s;
-          void video.current.play().catch(() => undefined);
-        }
-      })
-      .catch(() => vigente && setEstado('negado'));
+      } catch {
+        if (vigente) setEstado('negado');
+      }
+    };
+    void abrir();
     return () => {
       vigente = false;
       apagar();
     };
   }, [abierto, modo, intento, apagar]);
 
-  // Enlaza el flujo al video cuando el elemento aparece.
-  useEffect(() => {
-    if (estado === 'visor' && video.current && flujo.current && video.current.srcObject !== flujo.current) {
-      video.current.srcObject = flujo.current;
-      void video.current.play().catch(() => undefined);
-    }
-  }, [estado]);
-
-  const capturar = useCallback(() => {
+  /** Lo que ve la cámara ahora, sin espejo. */
+  const tomar = useCallback(() => {
     const v = video.current;
-    if (!v || !v.videoWidth) {
-      setAviso('No encontramos una cédula en la foto. Ubícala dentro del marco.');
-      return;
-    }
+    if (!v?.videoWidth) return null;
     const lienzo = document.createElement('canvas');
     lienzo.width = v.videoWidth;
     lienzo.height = v.videoHeight;
     lienzo.getContext('2d')?.drawImage(v, 0, 0);
-    setFoto(lienzo.toDataURL('image/jpeg', 0.85));
-    setAviso(null);
-    setEstado('revision');
+    return lienzo.toDataURL('image/jpeg', 0.9);
   }, []);
 
-  // Prueba de vida: una instrucción a la vez y captura sola al terminar.
+  // Selfie: el servidor pide los movimientos, en un orden que cambia cada vez, y revisa cada foto.
+  const { estado: vida, repetir: repetirVida } = usePruebaVida<string>(abierto && modo === 'selfie' && estado === 'visor', {
+    empezar: () => repo.empezarPruebaVida(),
+    darPaso: (id, paso, imagen) => repo.pasoPruebaVida(id, paso, blobDe(imagen)),
+    tomar: async () => {
+      const imagen = tomar();
+      if (imagen) setFoto(imagen);
+      return imagen;
+    },
+    falloDe: falloDeFoto,
+  });
+  const selfieQuieta = modo === 'selfie' && estado === 'visor' && (vida.fase === 'lista' || vida.fase === 'detenida');
+
+  // Enlaza la señal al video cuando el elemento aparece.
   useEffect(() => {
-    if (!abierto || modo !== 'selfie' || estado !== 'visor') return;
-    if (paso >= PRUEBA_VIDA.length - 1) {
-      const t = window.setTimeout(capturar, 700);
-      return () => window.clearTimeout(t);
+    if (estado === 'visor' && video.current && flujo.current && video.current.srcObject !== flujo.current) {
+      video.current.srcObject = flujo.current;
+      void video.current.play()?.catch(() => undefined);
     }
-    const t = window.setTimeout(() => setPaso((p) => p + 1), 1600);
-    return () => window.clearTimeout(t);
-  }, [abierto, modo, estado, paso, capturar]);
+  }, [estado, selfieQuieta]);
+
+  /** Si se repite o se cierra antes de la respuesta, ya no cuenta. */
+  const revisar = useCallback(
+    async (imagen: string) => {
+      if (modo !== 'frente' && modo !== 'respaldo') return;
+      const vez = (turno.current += 1);
+      setRevision({ fase: 'revisando' });
+      try {
+        const ref = await repo.revisarCedula(modo, blobDe(imagen), para);
+        if (turno.current === vez) setRevision({ fase: 'lista', ref });
+      } catch (e) {
+        if (turno.current === vez) setRevision({ fase: 'fallo', fallo: falloDeFoto(e) });
+      }
+    },
+    [modo, para, repo],
+  );
+
+  const capturar = useCallback(() => {
+    const imagen = tomar();
+    if (!imagen) return setAviso('La cámara todavía no está lista. Espera un segundo.');
+    setFoto(imagen);
+    setAviso(null);
+    setEstado('revision');
+    void revisar(imagen);
+  }, [tomar, revisar]);
 
   // Lector de QR del navegador (BarcodeDetector) cuando existe.
   useEffect(() => {
     if (!abierto || modo !== 'qr' || estado !== 'visor') return;
     const Clase = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
-    if (!Clase || !video.current) return;
+    if (!Clase) {
+      const t = window.setTimeout(() => setAviso(SIN_LECTOR), 0);
+      return () => window.clearTimeout(t);
+    }
+    if (!video.current) return;
     const detector = new Clase({ formats: ['qr_code'] });
     const t = window.setInterval(async () => {
       if (!video.current) return;
       try {
         const [leido] = await detector.detect(video.current);
-        if (leido) {
-          const mensaje = alLeerQr?.(leido.rawValue) ?? null;
-          setAviso(mensaje);
-        }
+        if (leido) setAviso(alLeerQr?.(leido.rawValue) ?? null);
       } catch {
         /* sigue intentando */
       }
@@ -152,132 +211,234 @@ export function VisorCamara({
     return () => window.clearInterval(t);
   }, [abierto, modo, estado, alLeerQr]);
 
-  const cerrar = () => {
+  const reiniciar = () => {
     apagar();
-    setEstado('pidiendo');
+    turno.current += 1;
+    setEstado('mirando');
+    setIntento(0);
     setFoto(null);
     setAviso(null);
+  };
+  const cerrar = () => {
+    reiniciar();
     alCerrar();
   };
-
-  const reintentar = () => {
+  const salir = () => {
+    reiniciar();
+    alSalida?.();
+  };
+  const pedir = () => {
     setEstado('pidiendo');
     setIntento((n) => n + 1);
   };
+  const otra = () => {
+    turno.current += 1;
+    setFoto(null);
+    if (modo === 'selfie') repetirVida();
+    else setEstado('visor');
+  };
 
-  const negado = estado === 'negado';
-  const cuenta = modo === 'frente' ? '1 de 2' : modo === 'respaldo' ? '2 de 2' : '';
-  const guia = modo === 'selfie' ? (PRUEBA_VIDA[paso] ?? '') : GUIAS[modo];
+  const deCedula = modo === 'frente' || modo === 'respaldo';
+  const quieta = estado === 'revision' || selfieQuieta;
+  const fallo = !quieta ? undefined : deCedula ? (revision.fase === 'fallo' ? revision.fallo : undefined) : vida.fase === 'detenida' ? vida.fallo : undefined;
+  const ref = !quieta ? undefined : deCedula ? (revision.fase === 'lista' ? revision.ref : undefined) : vida.fase === 'lista' ? vida.selfie : undefined;
+  // La foto puede estar bien: lo que falló fue mandarla.
+  const sinRevisar = deCedula && foto !== null && (fallo?.motivo === 'conexion' || fallo?.motivo === 'otro');
+  const paso = vida.fase === 'paso' ? vida : null;
 
-  return (
-    <Modal
-      abierto={abierto}
-      alCerrar={cerrar}
-      idTitulo={idTitulo}
-      className={negado ? 'cw-f2-visor cw-f2-visor--negado' : `cw-f2-visor${modo === 'qr' ? ' cw-f2-visor--qr' : ''}`}
-    >
-      <div className="cw-f2-visor__cabeza">
-        <button className="cl-btn-icono" type="button" aria-label="Cerrar" onClick={cerrar}>
+  // La barra espaciadora toma la foto desde cualquier parte, salvo sobre otro botón.
+  useEffect(() => {
+    if (!abierto || !deCedula || estado !== 'visor') return;
+    const tecla = (e: KeyboardEvent) => {
+      if ((e.key !== ' ' && e.key !== 'Enter') || (e.target as HTMLElement | null)?.closest?.('button,a')) return;
+      e.preventDefault();
+      capturar();
+    };
+    document.addEventListener('keydown', tecla);
+    return () => document.removeEventListener('keydown', tecla);
+  }, [abierto, deCedula, estado, capturar]);
+
+  if (!abierto) return null;
+
+  const botonSalida = textoSalida && alSalida;
+  if (estado === 'permiso' || estado === 'negado')
+    return (
+      <Capa clara idTitulo={idTitulo} alCerrar={cerrar}>
+        <button type="button" className="cl-btn-icono cw-camara__cerrar" aria-label="Cerrar" onClick={cerrar}>
           <Icono nombre="cerrar" />
         </button>
-        <p id={idTitulo}>{TITULOS[modo]}</p>
-        <span>{cuenta}</span>
-      </div>
+        {estado === 'permiso' ? (
+          <EstadoCentrado
+            icono="camara"
+            titulo={<span id={idTitulo}>Necesitamos tu cámara</span>}
+            texto={modo === 'qr' ? 'La usamos solo para leer el QR del boleto.' : 'La usamos solo mientras tomas las fotos. Nunca grabamos sonido.'}
+            acciones={
+              <>
+                <button type="button" className="cl-btn" onClick={pedir}>
+                  Continuar
+                </button>
+                <button type="button" className="cl-btn cl-btn--secundario" onClick={cerrar}>
+                  Ahora no
+                </button>
+              </>
+            }
+          >
+            <ul className="cw-camara__promesas">
+              <li>
+                <Icono nombre="check" tam={20} />
+                {modo === 'qr' ? 'No tomamos fotos ni grabamos.' : 'Van directo a la verificación, no a tus archivos.'}
+              </li>
+              <li>
+                <Icono nombre="check" tam={20} />
+                Puedes quitar el permiso en el navegador.
+              </li>
+            </ul>
+          </EstadoCentrado>
+        ) : (
+          <EstadoCentrado
+            tono="aviso"
+            icono="camara"
+            titulo={<span id={idTitulo}>El navegador bloqueó la cámara</span>}
+            texto="Toca el candado junto a la dirección de la página, permite la cámara y vuelve a intentarlo."
+            acciones={
+              <>
+                <button type="button" className="cl-btn" onClick={pedir}>
+                  Reintentar
+                </button>
+                {botonSalida && (
+                  <button type="button" className="cl-btn cl-btn--secundario" onClick={salir}>
+                    {textoSalida}
+                  </button>
+                )}
+              </>
+            }
+          />
+        )}
+      </Capa>
+    );
 
-      {negado ? (
-        <div className="cl-estado cw-f2-negado" role="alert">
-          <CamaraNegada />
-          <h3 className="cl-estado__titulo">Permite el acceso a la cámara en tu navegador.</h3>
-          <div className="cl-grupo-botones">
-            <button type="button" className="cl-btn cl-btn--secundario" onClick={reintentar}>
-              Intentar de nuevo
+  const subtitulo = deCedula
+    ? (cuenta ?? (modo === 'frente' ? 'Foto 1 de 2' : 'Foto 2 de 2'))
+    : modo === 'qr'
+      ? 'Se lee solo'
+      : paso
+        ? `Paso ${paso.hechos + 1} de ${paso.total} · Se toma sola`
+        : 'Se toma sola';
+  const titulo = fallo ? 'Falta una foto clara' : !quieta || modo === 'selfie' ? TITULOS[modo] : ref ? 'Se lee bien' : 'Revisando la foto';
+  /** Lo que se dice sobre la imagen: qué hacer ahora o por qué no sirvió la foto. */
+  const guia: [string, string?] = fallo
+    ? [fallo.titulo, fallo.texto]
+    : aviso
+      ? [aviso]
+      : quieta
+        ? deCedula
+          ? ref
+            ? [modo === 'frente' ? 'Es tu cédula y se leen tus datos' : 'Leímos el respaldo completo']
+            : ['Miramos que sea tu cédula y que se lea todo']
+          : ['Ya tenemos tu selfie']
+        : modo !== 'selfie'
+          ? [GUIAS[modo]]
+          : !paso
+            ? ['Un momento…']
+            : paso.fallo
+              ? [paso.fallo.titulo, paso.fallo.texto]
+              : [GUIA_VIDA[paso.paso].pide, paso.revisando ? 'Quédate así, estamos mirando' : GUIA_VIDA[paso.paso].detalle];
+
+  const vista = (
+    <div className={`cw-camara__vista cw-camara__vista--${modo}`}>
+      {!quieta && <video ref={video} muted playsInline aria-hidden="true" />}
+      <div className="cw-camara__marco">
+        {quieta && foto ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={foto} alt={modo === 'selfie' ? 'Tu selfie' : `Foto tomada: ${TITULOS[modo].toLowerCase()}`} />
+        ) : (
+          estado !== 'visor' && <Icono nombre={modo === 'qr' ? 'qr' : modo === 'selfie' ? 'perfil' : 'cedula'} tam={48} />
+        )}
+        {modo === 'selfie' && !quieta && (
+          <svg className="cw-camara__anillo" viewBox="0 0 380 480" aria-hidden="true">
+            <rect x="3" y="3" width="374" height="474" rx="187" />
+            <rect x="3" y="3" width="374" height="474" rx="187" pathLength={100} strokeDasharray={`${paso ? ((paso.hechos + 0.4) / paso.total) * 100 : 0} 100`} />
+          </svg>
+        )}
+      </div>
+      <p className={`cw-camara__guia cl-vidrio cl-vidrio--oscuro${fallo || aviso || (!quieta && paso?.fallo) ? ' is-aviso' : ''}`} aria-live="polite">
+        {guia[0]}
+        {guia[1] && <span>{guia[1]}</span>}
+      </p>
+    </div>
+  );
+  if (integrada) return vista;
+
+  return (
+    <Capa idTitulo={idTitulo} alCerrar={cerrar}>
+      <header className="cw-camara__cabeza">
+        <button type="button" className="cl-vidrio cl-vidrio--oscuro cl-vidrio--circulo cw-camara__cerrar" aria-label="Cerrar" onClick={cerrar}>
+          <Icono nombre="cerrar" />
+        </button>
+        <p id={idTitulo}>
+          <b>{titulo}</b>
+          <span>{subtitulo}</span>
+        </p>
+      </header>
+
+      {vista}
+
+      <footer className="cw-camara__pie">
+        {quieta ? (
+          <div className="cw-camara__botones">
+            <button type="button" className={`cl-btn ${fallo && !sinRevisar ? 'cl-btn--compra' : 'cw-camara__repetir'}`} onClick={otra}>
+              {fallo ? 'Tomar otra' : 'Repetir'}
             </button>
-            {textoSalida && (
-              <button type="button" className="cl-btn cl-btn--texto" onClick={alSalida}>
+            {sinRevisar && (
+              <button type="button" className="cl-btn cl-btn--compra" onClick={() => void revisar(foto)}>
+                Revisar otra vez
+              </button>
+            )}
+            {ref && foto && (
+              <button
+                type="button"
+                className="cl-btn cl-btn--compra"
+                onClick={() => {
+                  reiniciar();
+                  alCapturar?.(foto, ref);
+                }}
+              >
+                <Icono nombre="check" />
+                Usar esta
+              </button>
+            )}
+            {fallo && botonSalida && (
+              <button type="button" className="cw-camara__salida" onClick={salir}>
                 {textoSalida}
               </button>
             )}
           </div>
-        </div>
-      ) : estado === 'revision' && foto ? (
-        <>
-          <div className="cw-f2-visor__cuadro">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={foto} alt={`Foto tomada: ${TITULOS[modo]}`} className="cw-f2-visor__foto" />
-          </div>
-          <p className="cw-f2-visor__guia">{modo === 'selfie' ? 'Listo' : '¿Se leen bien los datos?'}</p>
-          <div className="cl-grupo-botones cw-f2-visor__botones">
-            <button
-              type="button"
-              className="cl-btn cw-f2-btn-claro"
-              onClick={() => {
-                apagar();
-                alCapturar?.(foto);
-                setFoto(null);
-                setEstado('pidiendo');
-              }}
-            >
-              Usar esta foto
-            </button>
-            <button
-              type="button"
-              className="cl-btn cl-btn--texto cw-f2-btn-blanco"
-              onClick={() => {
-                setFoto(null);
-                setPaso(0);
-                setEstado('visor');
-              }}
-            >
-              Tomar otra
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <div
-            className="cw-f2-visor__cuadro"
-            tabIndex={modo === 'qr' || modo === 'selfie' ? undefined : 0}
-            aria-label={modo === 'qr' || modo === 'selfie' ? undefined : 'Visor de la cámara. Pulsa Espacio o Enter para tomar la foto.'}
-            onKeyDown={(e) => {
-              if ((e.key === ' ' || e.key === 'Enter') && modo !== 'qr' && modo !== 'selfie') {
-                e.preventDefault();
-                capturar();
-              }
-            }}
-          >
-            <video ref={video} className="cw-f2-visor__video" muted playsInline aria-hidden="true" />
-            <div className={`cw-f2-visor__marco${modo === 'qr' ? ' cw-f2-visor__marco--qr' : modo === 'selfie' ? ' cw-f2-visor__marco--selfie' : ''}`}>
-              {modo === 'selfie' && (
-                <svg className="cw-f2-anillo" viewBox="0 0 100 100" aria-hidden="true">
-                  <circle cx="50" cy="50" r="47" pathLength={100} strokeDasharray={`${(paso / (PRUEBA_VIDA.length - 1)) * 100} 100`} />
-                </svg>
-              )}
-              {estado === 'pidiendo' && <Icono nombre={modo === 'qr' ? 'qr' : modo === 'selfie' ? 'prueba-vida' : 'cedula'} tam={48} />}
-            </div>
-          </div>
-          <p className={`cw-f2-visor__guia${modo === 'selfie' ? ' cl-h3' : ''}`} aria-live="polite">
-            {guia}
-          </p>
-          {aviso && (
-            <p className="cw-f2-visor__aviso" role="alert">
-              {aviso}
-            </p>
-          )}
-          {modo !== 'qr' && modo !== 'selfie' && (
-            <button className="cw-f2-disparo" type="button" aria-label="Tomar foto" onClick={capturar} disabled={estado !== 'visor'}>
-              <span />
-            </button>
-          )}
-          {textoSalida && modo === 'qr' && (
-            <button type="button" className="cl-btn cl-btn--texto cw-f2-btn-blanco" style={{ alignSelf: 'center' }} onClick={alSalida}>
-              {textoSalida}
-            </button>
-          )}
-          {modo !== 'qr' && (
-            <p className="cw-f2-visor__pie">En este entorno de prueba la detección de la cédula y la prueba de vida son simuladas.</p>
-          )}
-        </>
-      )}
-    </Modal>
+        ) : (
+          <>
+            {botonSalida && (
+              <button type="button" className="cw-camara__salida" onClick={salir}>
+                {textoSalida}
+              </button>
+            )}
+            {deCedula && (
+              <>
+                <button type="button" className="cw-camara__disparo" aria-label="Tomar foto" onClick={capturar} disabled={estado !== 'visor'} />
+                <span className="cw-camara__ayuda">También con la barra espaciadora</span>
+              </>
+            )}
+          </>
+        )}
+      </footer>
+    </Capa>
+  );
+}
+
+function Capa({ clara, idTitulo, alCerrar, children }: { clara?: boolean; idTitulo: string; alCerrar: () => void; children: ReactNode }) {
+  const caja = useCapa(true, alCerrar);
+  return createPortal(
+    <div ref={caja} className={`cl-app cw-camara${clara ? ' cw-camara--clara' : ''}`} role="dialog" aria-modal="true" aria-labelledby={idTitulo} tabIndex={-1}>
+      {children}
+    </div>,
+    document.body,
   );
 }

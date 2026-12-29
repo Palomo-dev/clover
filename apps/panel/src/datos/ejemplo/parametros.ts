@@ -9,14 +9,14 @@ const ley = (referencia: string) => ({ fuente: "ley" as const, referencia });
 
 export const PARAMETROS_EJEMPLO: Parametros = {
   cierre_ventas_regla: { clave: "cierre_ventas_regla", valor: "dia_habil_anterior", texto: "El día hábil anterior al sorteo", ...ley("Coljuegos 2025 §2, pp. 20–21; §3.3.2.1, p. 33") },
-  cierre_ventas_hora: { clave: "cierre_ventas_hora", valor: "hora_sorteo", texto: "A la hora del sorteo", ...ley("Coljuegos 2025 §2, pp. 20–21") },
+  cierre_ventas_hora: { clave: "cierre_ventas_hora", valor: "23:00", texto: "A las 23:00", ...ley("Coljuegos 2025 §2, pp. 20–21") },
   dias_minimos_sorteo: { clave: "dias_minimos_sorteo", valor: 30, texto: "30 días desde la solicitud", ...ley("Coljuegos 2025, RQ-006, RQ-087, RQ-091") },
   plazo_reclamo_premio_meses: { clave: "plazo_reclamo_premio_meses", valor: 12, texto: "1 año", ...ley("Coljuegos 2025 §3.3.4, p. 37") },
   declaracion_jurada_dias_habiles: { clave: "declaracion_jurada_dias_habiles", valor: 5, texto: "5 días hábiles", ...ley("Coljuegos 2025, RQ-144, RQ-145") },
   plazo_entrega_dias: { clave: "plazo_entrega_dias", valor: 30, fuente: "supuesto", texto: "30 días" },
   reserva_minutos: { clave: "reserva_minutos", valor: 10, texto: "10 minutos", ...ley("Coljuegos 2025 §3.3.2, p. 30; §6.1, p. 44") },
   derechos_explotacion_pb: { clave: "derechos_explotacion_pb", valor: 1400, texto: "14 %", ...ley("Ley 643 de 2001") },
-  premio_minimo_pb: { clave: "premio_minimo_pb", valor: 4000, texto: "40 %", ...ley("Decreto de rifas") },
+  premio_minimo_pb: { clave: "premio_minimo_pb", valor: 3000, fuente: "supuesto", texto: "30 %" }, // Uno solo para todas las rifas.
   gastos_administracion_pb: { clave: "gastos_administracion_pb", valor: 100, texto: "1 % de los derechos", ...ley("Coljuegos 2025, RQ-094, RQ-127") },
   timbre_pb: { clave: "timbre_pb", valor: 100, texto: "1 % de los derechos", ...ley("Coljuegos 2025, RQ-094, RQ-127") },
   timbre_umbral_uvt: { clave: "timbre_umbral_uvt", valor: 6000, texto: "6.000 UVT", ...ley("Coljuegos 2025, RQ-127") },
