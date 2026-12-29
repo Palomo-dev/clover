@@ -21,6 +21,7 @@ LETRAS_MINIMAS = 0.12  # parte de la foto que ocupan los letreros
 CAMBIO = 0.25  # desde aquí, dos fotos seguidas muestran partes distintas
 LECTURAS = 6  # en cuántas fotos se buscan marcas escritas
 SEGURIDAD_LETRA = 80
+LETRAS_GUARDADAS = 2000
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,7 @@ class Visto:
     partes: dict[str, tuple[int, int, int]] = field(default_factory=dict)  # id de premio: desde, hasta, seguridad
     formato: Hallazgo = Hallazgo("otro", 0)
     otros: list[Hallazgo] = field(default_factory=list)  # productos que se ven y no son de la rifa
+    letreros: str = ""  # lo escrito en el video, tal como se lee
 
 
 def _pb(x: float) -> int:
@@ -62,7 +64,7 @@ def mirar(cuadros: list[Cuadro], duracion: int, premios: list[Premio]) -> Visto:
             if h is not None:
                 visto.productos[p.id] = h
     visto.partes = _partes(parecidos, segundos, duracion, premios)
-    letras = _letreros(cuadros)
+    letras, visto.letreros = _letreros(cuadros)
     visto.marcas = _marcas(letras, premios)
     visto.otros = _otros(parecidos, segundos, {p.categoria for p in premios})
     visto.formato = _formato(cuadros, e, parecidos, letras)
@@ -123,16 +125,18 @@ def _partes(
     return salida
 
 
-def _letreros(cuadros: list[Cuadro]) -> list[tuple[str, float]]:
-    """Por foto leída: lo que dice, en `llano`, y qué parte de la foto ocupa."""
+def _letreros(cuadros: list[Cuadro]) -> tuple[list[tuple[str, float]], str]:
+    """Por foto leída: lo que dice, en `llano`, y qué parte de la foto ocupa. Y todo lo escrito, sin repetir."""
     salto = max(1, len(cuadros) // LECTURAS)
     salida = []
+    dicho: dict[str, None] = {}
     for c in cuadros[::salto][:LECTURAS]:
         renglones = [r for r in lector.letreros(c.foto) if r.seguridad >= SEGURIDAD_LETRA]
         alto, ancho = c.foto.shape[:2]
         area = sum((r.x2 - r.x1) * r.alto for r in renglones) / (alto * ancho)  # la foto ya viene de 960 o menos
         salida.append((texto.llano(" ".join(r.texto for r in renglones)), float(area)))
-    return salida
+        dicho.update(dict.fromkeys(r.texto for r in renglones))
+    return salida, " ".join(dicho)[:LETRAS_GUARDADAS]
 
 
 def _marcas(letras: list[tuple[str, float]], premios: list[Premio]) -> dict[str, Hallazgo]:

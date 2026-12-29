@@ -189,6 +189,7 @@ pregunta `eventos.ya_paso(estado_actual, hacia)`: el reintento puede llegar cuan
 | `cuenta.desbloqueada` | soporte_control | `usuario_id, usuario_codigo` |
 | `alerta.decidida` | soporte_control | `codigo, clase, regla, decision, evidencia_ref, mensaje_ref, proponer_advertencia, actor_id` |
 | `video.enviado` | social_contenido | `video_codigo, video_id, rifa_id, rifa_codigo, rifador_id, estado, riesgo` (R20) |
+| `video.reconocido` | social_contenido | `video_id, video_codigo` (el reconocedor terminó de mirarlo) |
 | `video.publicado` | social_contenido | `video_codigo, video_id, rifa_id, rifa_codigo, rifador_id, estado` (A13 aprueba) |
 | `video.rechazado` | social_contenido | ídem + `motivos` |
 | `video.retirado` | social_contenido | ídem + `origen` (`rifador`, `sistema`, `moderacion`, `deshacer`) |
@@ -243,7 +244,7 @@ ignora `es_automatico`) y `rifa.estado_cambiado` (al salir de «en venta» cance
 publica `automatica.pasada`. `transparencia` escucha `pago.estado_cambiado` (compra aprobada → la huella de cada boleto,
 en la misma transacción; nunca el PDF) y `rifa.estado_cambiado` (cierre de ventas → lista de vendidos cerrada y su lote;
 cancelación → el sorteo pendiente se cancela). Su resultado sale como `sorteo.confirmado` y la nueva fecha como
-`sorteo.reprogramado` (`rifa_codigo, rifa_id, nueva_fecha`). `revision_automatica` escucha `video.enviado`,
+`sorteo.reprogramado` (`rifa_codigo, rifa_id, nueva_fecha`). `revision_automatica` escucha `video.enviado`, `video.reconocido`,
 `video.publicado`, `video.rechazado`, `foto.recibida`, `foto.decidida`, `rifa.estado_cambiado` e `identidad.decidida` (encola, y compara con lo que decidió el
 equipo). `social_contenido` escucha además `pregunta.creada`, `pago.estado_cambiado` (solo si participó; el monto no se lee)
 y `usuario.cuenta_eliminada` (borra lo aprendido).

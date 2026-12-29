@@ -330,7 +330,7 @@ export async function aprobarVideollamada(_: EstadoAccion, fd: FormData) {
   const nota = opcional(fd, "texto");
   return (
     sinCasilla(fd, "revisado", "Marca que comparaste la cara con el documento.") ??
-    correr(fd, "/perfiles/videollamadas", (r, t) => r.resolverVideollamada(t, id(fd), { resultado: "aprobada", confirmaRevision: true, ...(nota ? { nota } : {}) }))
+    correr(fd, "/perfiles/videollamadas", (r, t) => r.resolverVideollamada(t, id(fd), { resultado: "aprobada", confirmaRevision: true, personasDistintas: marcado(fd, "personas_distintas"), ...(nota ? { nota } : {}) }))
   );
 }
 

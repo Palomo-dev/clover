@@ -53,7 +53,7 @@ from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Loteria
-from app.modulos.identidad import caras_repetidas, comparar, fotos
+from app.modulos.identidad import caras_repetidas, comparar, fotos, repetidas
 from app.modulos.internacional import servicio as internacional
 from app.modulos.internacional import textos as textos_legales
 from app.modulos.operador import servicio as operador
@@ -192,6 +192,12 @@ SIN_TEXTO_R4: dict[str, tuple[tuple[str, ...], str, str]] = {
         "Hablar con soporte",
         "soporte",
     ),
+    "persona_con_otra_cuenta": (
+        ("Ingresa con esa cuenta. Si crees que es un error, escríbenos.",),
+        "Hablar con soporte",
+        "soporte",
+    ),
+    "suplantacion": (("Si crees que es un error, escríbenos.",), "Hablar con soporte", "soporte"),
     "otro": (("Escríbenos y te contamos qué revisar.",), "Hablar con soporte", "soporte"),
 }
 _TEXTO_LISTA = {
@@ -202,8 +208,15 @@ _TEXTO_LISTA = {
     "cedula_registrada": "La cédula ya está registrada en otra cuenta",
     "otro": "Otro motivo (descríbelo)",
 }
+# Lo que lee el rifador cuando el texto de la lista es para el equipo: ni de quién es la otra cuenta ni cómo se supo.
+_TEXTO_R4 = {
+    "persona_con_otra_cuenta": "Ya tienes otra cuenta de rifador en Clover.",
+    "suplantacion": "No pudimos confirmar que esta identidad sea tuya.",
+}
 # Motivos que desmarcan y bloquean «Permitir un nuevo intento» (A3 §7: motivos 4, 6 y 7).
-SIN_NUEVO_INTENTO = frozenset({"cedula_alterada", "menor_de_edad", "cedula_registrada"})
+SIN_NUEVO_INTENTO = frozenset(
+    {"cedula_alterada", "menor_de_edad", "cedula_registrada", "persona_con_otra_cuenta", "suplantacion"}
+)
 # A3 · Aprobar cuando el proveedor no aprobó solo: casilla y nota de al menos 20 caracteres (supuesto de pantalla).
 MINIMO_NOTA_APROBACION = 20
 
@@ -219,7 +232,7 @@ def motivo_r4(codigo: str | None, texto_lista: str | None = None) -> MotivoRecha
         return MotivoRechazo(codigo, base.texto, base.como_corregir, base.boton, base.paso)
     if codigo in SIN_TEXTO_R4:
         como, boton, paso = SIN_TEXTO_R4[codigo]
-        texto = texto_lista or _TEXTO_LISTA[codigo]
+        texto = _TEXTO_R4.get(codigo) or texto_lista or _TEXTO_LISTA[codigo]
         return MotivoRechazo(codigo, texto if texto.endswith(".") else f"{texto}.", como, boton, paso)
     return None
 
@@ -1382,12 +1395,14 @@ def cola_verificaciones(
     )
     resultado = db.execute(q).all()
     permite = nuevo_intento_permitido(db, [v for v, _, _ in resultado])
-    revision = obtener_interfaz("revision_automatica")
+    revisiones = obtener_interfaz("revision_automatica").de_varios(
+        db, "identidad", [str(v.id) for v, _, _ in resultado]
+    )
     a_cargo = asignaciones.responsables(db, "perfil", [str(v.id) for v, _, _ in resultado])
     filas = [
         {
             **_fila_panel(v, p, u, permite),
-            "revision_automatica": revision.de(db, "identidad", str(v.id)),
+            "revision_automatica": revisiones.get(str(v.id)),
             "responsable": a_cargo.get(str(v.id)),
         }
         for v, p, u in resultado
@@ -1440,6 +1455,7 @@ def detalle_verificacion(db: Session, lector: Usuario, verificacion_id: uuid.UUI
         else None,
         "certificado_lectura": perfil.certificado_lectura,
         "imagenes": fotos.para_revisar(db, lector, {v.rifador_id}, v, v.fotos_borradas_en),
+        "repetidas": repetidas.de(db, lector, v),
     }
     auditoria.registrar(db, "panel.verificacion_consultada", "verificacion_identidad", str(v.id), lector, {})
     db.commit()
@@ -1505,6 +1521,7 @@ def decidir_verificacion(
     permitir_nuevo_intento: bool | None = None,
     nota: str | None = None,
     confirma_revision: bool | None = None,
+    personas_distintas: bool | None = None,
 ) -> dict[str, Any]:
     """A3: aprobar o rechazar una verificación en revisión manual.
 
@@ -1571,8 +1588,26 @@ def decidir_verificacion(
                 {"campo": "nota", "minimo": MINIMO_NOTA_APROBACION},
             )
         nota_interna = texto
+    parecidas: list[uuid.UUID] = []
     if hacia == EstadoVerificacion.APROBADA:
+        if perfil.tipo_persona == TipoPersona.NATURAL and previa.cedula_ocupada(
+            db, perfil.documento_numero, salvo=perfil.usuario_id
+        ):
+            raise Conflicto(
+                "CEDULA_YA_VERIFICADA",
+                "Esta cédula ya está verificada en otra cuenta. Rechaza esta. Si la otra no es de esa persona, "
+                "bloquéala primero.",
+            )
         explicacion = nota if nota is not None else motivo
+        parecidas = repetidas.misma_cara(db, v.rifador_id)
+        if parecidas and not (personas_distintas and len((explicacion or "").strip()) >= MINIMO_NOTA_APROBACION):
+            raise ErrorClover(
+                "IDENTIDAD_REPETIDA",
+                "Su cara se parece a la de otra cuenta. Compara las fotos: si son dos personas, márcalo y explica por "
+                f"qué con al menos {MINIMO_NOTA_APROBACION} caracteres. Si es la misma, recházala.",
+                422,
+                {"campo": "nota" if personas_distintas else "personas_distintas", "cuentas": len(parecidas)},
+            )
         obtener_interfaz("revision_automatica").exigir_para_aprobar(db, "identidad", str(v.id), admin, explicacion)
         nota_interna = nota_interna or (explicacion or "").strip() or None
     ahora = reloj.ahora()
@@ -1585,6 +1620,8 @@ def decidir_verificacion(
         v.motivo = m.texto
         v.como_corregir = "\n".join(m.como_corregir)
     perfil.estado_verificacion = hacia
+    for otra in parecidas:
+        repetidas.son_distintas(db, admin, v.id, v.rifador_id, otra)
     if hacia == EstadoVerificacion.APROBADA:
         perfil.verificado_en = ahora
     auditoria.registrar(
@@ -1602,6 +1639,7 @@ def decidir_verificacion(
             "nota": nota_interna,  # nota interna del panel; el rifador ve el texto del catálogo
             "permitir_nuevo_intento": permite,
             "confirma_revision": confirma_revision,
+            **({"personas_distintas": [str(i) for i in parecidas]} if parecidas else {}),
             "panel": "A3",
         },
     )
@@ -1625,6 +1663,10 @@ def decidir_verificacion(
             usuario_rifador,
             "Identidad verificada",
             "Ya puedes registrar tu cuenta bancaria y crear tu primera rifa.",
+        )
+    elif not permite:
+        _avisar_rifador(
+            db, usuario_rifador, "Tu verificación no fue aprobada", "Abre Clover para ver por qué y qué puedes hacer."
         )
     else:
         _avisar_rifador(

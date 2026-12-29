@@ -95096,6 +95096,168 @@
         ],
         "title": "CuentaEliminada"
       },
+      "CuentaRepetida": {
+        "properties": {
+          "rifador_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Rifador Id"
+          },
+          "usuario_codigo": {
+            "type": "string",
+            "title": "Usuario Codigo"
+          },
+          "nombre_titular": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre Titular"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "rifador",
+              "empresa",
+              "comprador"
+            ],
+            "title": "Tipo"
+          },
+          "documento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documento"
+          },
+          "ciudad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ciudad"
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Creada En"
+          },
+          "verificacion_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verificacion Id",
+            "description": "Su último envío, para abrirlo; null si no ha enviado"
+          },
+          "estado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado"
+          },
+          "estado_visible": {
+            "type": "string",
+            "title": "Estado Visible"
+          },
+          "rifas": {
+            "type": "integer",
+            "title": "Rifas"
+          },
+          "bloqueada": {
+            "type": "boolean",
+            "title": "Bloqueada"
+          },
+          "sancionada": {
+            "type": "boolean",
+            "title": "Sancionada"
+          },
+          "coincide": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "documento",
+                "cara",
+                "cuenta_bancaria"
+              ]
+            },
+            "type": "array",
+            "title": "Coincide"
+          },
+          "cara": {
+            "type": "string",
+            "enum": [
+              "misma",
+              "otra",
+              "sin_comparar"
+            ],
+            "title": "Cara",
+            "description": "«otra» con el mismo documento: alguien usa la cédula de otra persona"
+          },
+          "distintas": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonasDistintas"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quién dijo que se parecen y no son la misma persona"
+          },
+          "imagenes": {
+            "items": {
+              "$ref": "#/components/schemas/ImagenVerificacion"
+            },
+            "type": "array",
+            "title": "Imagenes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rifador_id",
+          "usuario_codigo",
+          "nombre_titular",
+          "tipo",
+          "documento",
+          "ciudad",
+          "creada_en",
+          "verificacion_id",
+          "estado",
+          "estado_visible",
+          "rifas",
+          "bloqueada",
+          "sancionada",
+          "coincide",
+          "cara",
+          "distintas",
+          "imagenes"
+        ],
+        "title": "CuentaRepetida",
+        "description": "Otra cuenta con la que coincide. El documento va enmascarado, como en la cola."
+      },
       "CuentaSalida": {
         "properties": {
           "id": {
@@ -96452,6 +96614,19 @@
             ],
             "title": "Salida",
             "description": "«deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema"
+          },
+          "premio_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premio Id",
+            "description": "En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese"
           }
         },
         "type": "object",
@@ -107614,6 +107789,31 @@
         ],
         "title": "PersonasAsignables"
       },
+      "PersonasDistintas": {
+        "properties": {
+          "por": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modulos__acceso__esquemas__PersonaPanel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "por",
+          "en"
+        ],
+        "title": "PersonasDistintas"
+      },
       "PlanPremios": {
         "properties": {
           "es_combo": {
@@ -111680,6 +111880,17 @@
               }
             ],
             "title": "Confirma Revision"
+          },
+          "personas_distintas": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personas Distintas"
           }
         },
         "type": "object",
@@ -118695,6 +118906,15 @@
             ],
             "title": "Certificado Lectura",
             "description": "null: no se leyó"
+          },
+          "repetidas": {
+            "items": {
+              "$ref": "#/components/schemas/CuentaRepetida"
+            },
+            "type": "array",
+            "title": "Repetidas",
+            "description": "Otras cuentas con su documento, cara o banco",
+            "default": []
           }
         },
         "type": "object",
@@ -119807,6 +120027,18 @@
             ],
             "title": "Confirma Revision",
             "description": "Casilla «Revisé la cédula y la selfie, y confirmo que son de la misma persona»"
+          },
+          "personas_distintas": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personas Distintas",
+            "description": "«Comparé las fotos: se parecen, pero son dos personas». No se vuelve a avisar"
           }
         },
         "type": "object",
@@ -119814,7 +120046,7 @@
           "decision"
         ],
         "title": "DecisionVerificacion",
-        "description": "A3 · Aprobar o rechazar.\n\n- Rechazar: `motivo_codigo` de la lista `rechazo_perfil` (`GET /admin/motivos?lista=rechazo_perfil`) y\n  `motivo_detalle` (nota interna, mínimo 20 caracteres; el rifador no la ve). Compatibilidad: con uno de los\n  5 códigos de la primera ronda se acepta la nota en `motivo`, como antes.\n- `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad` o `cedula_registrada`\n  queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).\n- Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y\n  `confirma_revision: true` («Revisé la cédula y la selfie…»)."
+        "description": "A3 · Aprobar o rechazar.\n\n- Rechazar: `motivo_codigo` de la lista `rechazo_perfil` (`GET /admin/motivos?lista=rechazo_perfil`) y\n  `motivo_detalle` (nota interna, mínimo 20 caracteres; el rifador no la ve). Compatibilidad: con uno de los\n  5 códigos de la primera ronda se acepta la nota en `motivo`, como antes.\n- Identidad repetida: `persona_con_otra_cuenta` (es la misma persona) o `suplantacion` (usa la identidad de otra;\n  además abre una alerta para cumplimiento con las dos cuentas).\n- `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad`, `cedula_registrada` o los\n  dos de identidad repetida queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).\n- Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y\n  `confirma_revision: true` («Revisé la cédula y la selfie…»).\n- Aprobar cuando su cara se parece a la de otra cuenta: `personas_distintas: true` y la nota; si falta, 422\n  IDENTIDAD_REPETIDA."
       },
       "app__modulos__rifas__esquemas__LoteriaSalida": {
         "properties": {

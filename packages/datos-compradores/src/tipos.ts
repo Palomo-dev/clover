@@ -207,6 +207,14 @@ export interface Video {
   duracion: number;
   /** Ruta local de la muestra o del marcador; nunca un servicio real. */
   fuente?: string;
+  /** En un combo, en qué segundos sale cada premio. Solo de los que se sabe. */
+  premios?: PremioEnVideo[];
+}
+
+export interface PremioEnVideo {
+  premioId: Id;
+  desde: number;
+  hasta: number;
 }
 
 export interface Rifa {

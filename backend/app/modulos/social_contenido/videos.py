@@ -1007,9 +1007,11 @@ def cola(
     filas = filas[: corte.limite]
     rifas = {r.id: r for r in db.scalars(select(Rifa).where(Rifa.id.in_({v.rifa_id for v in filas})))}
     rifadores = tarjetas.rifadores(db, {v.rifador_id for v in filas})
+    revisiones = proveedores.obtener("revision_automatica").de_varios(db, "videos", [str(v.id) for v in filas])
     items = [
         {
             "codigo": v.codigo,
+            "revision_automatica": revisiones.get(str(v.id)),
             "estado": v.estado,
             "estado_texto": ETIQUETA_ESTADO[EstadoVideo(v.estado)],
             "titulo_video": v.titulo,

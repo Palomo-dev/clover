@@ -15,7 +15,7 @@ import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
 import { listaDe } from "@/locales/servidor/lista";
 import { NoDisponible } from "@/locales/servidor/NoDisponible";
 import { hrefArchivo } from "@/locales/servidor/rifas";
-import { SemaforoRevision } from "@/locales/servidor/Semaforo";
+import { Luz, SemaforoRevision, sinColor } from "@/locales/servidor/Semaforo";
 import { exigirPantalla } from "@/locales/sesion";
 import { tienePermiso } from "@/reglas/permisos";
 
@@ -85,7 +85,7 @@ export default async function Fotos({ searchParams }: { searchParams: Promise<Pa
               titulo={x.que}
               detalle={[x.codigo, x.subio.nombre].filter(Boolean).join(" · ")}
               dato={cuando(x.subida, sesion.ahora)}
-              datoDetalle={ETIQUETA[x.estado][0]}
+              datoDetalle={x.estado === "en_revision" ? <Luz revision={x.revision} /> : ETIQUETA[x.estado][0]}
             />
           ))}
         </Cola>
@@ -127,7 +127,7 @@ export default async function Fotos({ searchParams }: { searchParams: Promise<Pa
               )}
               {f.texto && <p>«{f.texto}»</p>}
             </SeccionDetalle>
-            <SemaforoRevision {...(f.revision ? { revision: f.revision } : {})} enlace={tienePermiso(sesion, "revision.ver")} />
+            <SemaforoRevision {...(f.revision ? { revision: f.revision } : {})} enlace={tienePermiso(sesion, "revision.ver")} vacio={sinColor(f.estado === "en_revision")} />
             <SeccionDetalle titulo="De quién es">
               <Datos
                 filas={[

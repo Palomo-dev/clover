@@ -7,17 +7,37 @@ import { ListaReglas, SeccionDetalle } from "@clover/ui-web";
 import type { ColorRevision, RevisionAutomatica } from "@/datos/tipos/automatica";
 import { fechaHora } from "@/locales/formato";
 import { EnlaceTexto } from "@/locales/marco";
-import { Etiq } from "@/locales/operacion/piezas";
 
+const TEXTO = { verde: "Todo claro", amarillo: "Hay una duda", rojo: "Se frenó" } as const;
+
+/** La luz del semáforo con su palabra: verde, amarilla o roja; sin color, todavía no se ha revisado. */
 export function EtiquetaColor({ color, texto }: { color: ColorRevision | null; texto?: string }) {
-  if (color === "verde") return <Etiq texto={texto ?? "Todo claro"} tono="exito" icono="check" />;
-  if (color === "amarillo") return <Etiq texto={texto ?? "Hay una duda"} tono="alerta" />;
-  if (color === "rojo") return <Etiq texto={texto ?? "Se frenó"} tono="activa" />;
-  return <Etiq texto={texto ?? "Sin revisar"} tono="base" />;
+  return <span className={`cl-etiqueta pn-luz${color ? ` is-${color}` : ""}`}>{texto ?? (color ? TEXTO[color] : "Sin revisar")}</span>;
 }
 
-export function SemaforoRevision({ revision, enlace = false, titulo = "Revisión automática" }: { revision?: RevisionAutomatica; /** Con permiso, lleva a la revisión completa. */ enlace?: boolean; titulo?: string }) {
-  if (!revision) return null;
+const LUZ = { verde: "Todo claro", amarillo: "Con duda", rojo: "Frenado" } as const;
+
+/** El color en una fila de la lista: un punto y su palabra. */
+export function Luz({ revision }: { revision?: RevisionAutomatica | undefined }) {
+  const color = revision?.color;
+  return <span className={`pn-luz${color ? ` is-${color}` : ""}`}>{color ? LUZ[color] : "Sin revisar"}</span>;
+}
+
+/** Por qué un caso no tiene color. */
+export const sinColor = (porRevisar: boolean) => (porRevisar ? "El sistema todavía no lo ha mirado." : "Se decidió sin la revisión automática.");
+
+export function SemaforoRevision({ revision, enlace = false, titulo = "Revisión automática", vacio }: { revision?: RevisionAutomatica; /** Con permiso, lleva a la revisión completa. */ enlace?: boolean; titulo?: string; /** Qué decir cuando no hay revisión; sin esto, no se pinta nada. */ vacio?: string }) {
+  if (!revision) {
+    if (!vacio) return null;
+    return (
+      <SeccionDetalle titulo={titulo}>
+        <p className="pn-semaforo">
+          <EtiquetaColor color={null} />
+          <span className="pn-tenue">{vacio}</span>
+        </p>
+      </SeccionDetalle>
+    );
+  }
   const { razones } = revision;
   return (
     <SeccionDetalle titulo={titulo} {...(enlace && revision.codigo ? { accion: <EnlaceTexto href={`/automatica?pestana=casos&id=${revision.codigo}`}>Ver las condiciones</EnlaceTexto> } : {})}>

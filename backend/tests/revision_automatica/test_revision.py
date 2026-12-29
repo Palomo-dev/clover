@@ -442,7 +442,8 @@ def test_sin_proveedor_real_nada_pasa_solo_fuera_del_computador(cliente, db, mon
     motor.procesar(db)
     premio = db.scalar(select(PremioRifa).where(PremioRifa.rifa_id == rifa.id))
     r = ultima(db, Area.PAPELES, premio.id)
-    assert (r.color, r.accion, r.sin_analisis) == (Color.AMARILLO, Accion.A_UNA_PERSONA, True)
+    assert (r.color, r.accion) == (Color.AMARILLO, Accion.A_UNA_PERSONA)
+    assert claves(r) == {"legible": "amarillo", "autentico": "amarillo"} and r.reintentar_en is None
     assert premio.estado == EstadoPremio.POR_REVISAR
 
 

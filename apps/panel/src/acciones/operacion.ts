@@ -76,7 +76,7 @@ export async function pasarAOtraPersona(_: EstadoAccion, fd: FormData) {
 export async function aprobarPerfil(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
   if (!marcado(fd, "revision")) return { ok: false, mensaje: "Marca que revisaste la cédula y la selfie." };
   return correr(fd, (r, t) =>
-    r.aprobarPerfil(t, id(fd) as IdUsuario, { revisionConfirmada: marcado(fd, "revision"), nota: texto(fd, "nota") }),
+    r.aprobarPerfil(t, id(fd) as IdUsuario, { revisionConfirmada: marcado(fd, "revision"), nota: texto(fd, "nota"), personasDistintas: marcado(fd, "personas_distintas") }),
   );
 }
 

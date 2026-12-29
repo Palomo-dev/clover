@@ -36,6 +36,7 @@ CONFIANZA = {
     "compra_masiva": 76,
     "contacto_fuera": {"enlace_pago": 89, "telefono": 68},
     "acceso_bloqueado": {"app": 55, "equipo": 80},
+    "identidad_suplantada": 96,
 }
 
 
@@ -461,6 +462,39 @@ def al_acceso_bloqueado(db: Session, datos: dict[str, Any]) -> None:
         usuarios=[usuario_id],
         sujetos=sujetos,
         conteo=conteo,
+    )
+
+
+# ---- 8. Una persona del equipo dijo que alguien usa la identidad de otra ------------------------------------------
+
+
+def al_decidir_identidad(db: Session, datos: dict[str, Any]) -> None:
+    """Suscriptor de «identidad.decidida». Cumplimiento ve las dos cuentas y decide a cuál bloquear: puede que la que
+    suplanta sea la que ya estaba verificada."""
+    if datos.get("motivo_codigo") != "suplantacion":
+        return
+    from app.modulos.identidad import repetidas
+
+    ident = uuid.UUID(str(datos["rifador_id"]))
+    ids = {ident, *(c.usuario_id for c in repetidas.cuentas(db, ident))}
+    lista = sorted(_cuentas(db, ids).values(), key=lambda u: u.id != ident)
+    otras = " y ".join(_quien(u) for u in lista[1:])
+    alertas.registrar(
+        db,
+        clase=ClaseAlerta.FRAUDE,
+        regla="identidad_suplantada",
+        origen=OrigenAlerta.EQUIPO,
+        nivel=NivelAlerta.ALTO,
+        confianza=CONFIANZA["identidad_suplantada"],
+        titulo="Usa la identidad de otra persona",
+        explicacion=(
+            f"Al revisar la verificación de {_quien(lista[0])}, el equipo dijo que usa la identidad de otra persona"
+            f"{f'. Coincide con {otras}' if otras else ''}. Decide qué cuenta se bloquea."
+        ),
+        evidencia={"verificacion": str(datos["verificacion_id"]), "cuentas": [_ficha(db, u) for u in lista]},
+        usuarios=list(ids),
+        sujetos=[f"identidad:{ident}"],
+        conteo=len(ids),
     )
 
 

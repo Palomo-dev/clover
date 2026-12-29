@@ -27,6 +27,12 @@ export interface DetalleGusto {
 
 /** Cómo salió de un video: pasó al siguiente, o cualquier otra cosa (abrió la rifa, cerró la app…). */
 export type SalidaVideo = 'deslizo' | 'otra';
+export interface VistaVideo {
+  segundos: number;
+  salida: SalidaVideo;
+  /** En un combo, el premio al que saltó: la vista cuenta solo para ese. */
+  premioId?: Id;
+}
 /** «Has visto varias motos, ¿quieres ver más?» */
 export interface PropuestaGusto {
   categoria: string;
@@ -109,8 +115,8 @@ export interface MetodosGustos {
   borrarGustos(): Promise<Gustos>;
   /** Quita un producto, una marca o un tipo de video de lo aprendido. No se vuelve a aprender hasta que borre todo. */
   quitarDetalleGusto(tipo: TipoDetalleGusto, codigo: string): Promise<Gustos>;
-  /** Hasta qué segundo vio un video. Sin cuenta no se guarda nada. Puede traer una propuesta para mostrar. */
-  registrarVista(videoId: Id, vista: { segundos: number; salida: SalidaVideo }): Promise<PropuestaGusto | null>;
+  /** Hasta qué segundo vio un video, y a qué premio del combo saltó. Sin cuenta no se guarda nada. Puede traer una propuesta para mostrar. */
+  registrarVista(videoId: Id, vista: VistaVideo): Promise<PropuestaGusto | null>;
   /** Contesta la propuesta y devuelve qué decirle: «Listo. Te mostraremos más motos.» */
   responderPropuesta(categoria: string, respuesta: RespuestaPropuesta): Promise<string>;
   /** Compartió el video de verdad. */

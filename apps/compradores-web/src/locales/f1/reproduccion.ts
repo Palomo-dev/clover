@@ -89,7 +89,7 @@ interface OpcionesVideoReal {
  * vacía si el video no tiene archivo o no cargó: ahí sigue el temporizador. Con la pestaña escondida se detiene.
  */
 export function useVideoReal({ ref, clave, fuente, reproduciendo, velocidad, alAvanzar, alTerminar, alBloquear }: OpcionesVideoReal) {
-  const [estado, setEstado] = useState({ clave, avance: 0 });
+  const [estado, setEstado] = useState({ clave, avance: 0, segundo: 0 });
   const [fallo, setFallo] = useState<string | null>(null);
   const viva = clave !== null && fallo !== clave ? fuente : undefined;
   const aLaVista = useSyncExternalStore(oirPestana, () => !document.hidden, () => true);
@@ -132,10 +132,15 @@ export function useVideoReal({ ref, clave, fuente, reproduciendo, velocidad, alA
     reproducir(v);
   }, [ref, reproducir]);
 
+  const irA = useCallback((segundo: number) => {
+    const v = ref.current;
+    if (v) v.currentTime = segundo;
+  }, [ref]);
+
   const eventos = {
     onTimeUpdate(e: SyntheticEvent<HTMLVideoElement>) {
       const { currentTime: t, duration: d } = e.currentTarget;
-      setEstado({ clave, avance: d > 0 && Number.isFinite(d) ? Math.min(1, t / d) : 0 });
+      setEstado({ clave, avance: d > 0 && Number.isFinite(d) ? Math.min(1, t / d) : 0, segundo: t });
       // En 0 todavía no se ha visto nada: también avisa al cambiar de archivo.
       if (t > 0) cb.current.alAvanzar(t);
     },
@@ -143,7 +148,8 @@ export function useVideoReal({ ref, clave, fuente, reproduciendo, velocidad, alA
     onError: () => setFallo(clave),
   };
 
-  return { fuente: viva, eventos, avance: estado.clave === clave ? estado.avance : 0, reiniciar };
+  const va = estado.clave === clave ? estado : { avance: 0, segundo: 0 };
+  return { fuente: viva, eventos, avance: va.avance, segundo: va.segundo, reiniciar, irA };
 }
 
 export type Zona = 'izquierda' | 'centro' | 'derecha';

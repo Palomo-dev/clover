@@ -12,11 +12,11 @@ from datetime import timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import case, func, select, update
+from sqlalchemy import String, case, cast, exists, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
-from app.core.analisis import AnalisisNoDisponible, SolicitudDocumento, analisis
+from app.core.analisis import AnalisisEnCurso, AnalisisNoDisponible, SolicitudDocumento, analisis
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.revision_automatica import parametros, reglas
@@ -31,6 +31,7 @@ from app.modulos.social_contenido.modelos import EstadoVideo, Video
 log = structlog.get_logger("clover.revision")
 
 HORAS_REINTENTO = 24  # después de un día sin análisis, el caso queda solo en manos de la persona
+ESPERA_RECONOCEDOR = timedelta(minutes=15)  # si no alcanza a mirarlo, el caso pasa a una persona sin eso
 _ORDEN = case((Revision.area == Area.RIFAS, 1), else_=0)  # la rifa se revisa después que sus papeles
 
 
@@ -108,6 +109,20 @@ def al_cambiar_rifa(db: Session, datos: dict[str, Any]) -> None:
             anotar_decision(db, Area.PAPELES, str(p.id), p.estado == EstadoPremio.APROBADO, actor)
 
 
+def al_reconocer_video(db: Session, datos: dict[str, Any]) -> None:
+    """El reconocedor terminó: el caso que lo esperaba se revisa ya."""
+    db.execute(
+        update(Revision)
+        .where(
+            Revision.area == Area.VIDEOS,
+            Revision.objeto_id == str(datos["video_id"]),
+            or_(Revision.accion == Accion.PENDIENTE, Revision.sin_analisis.is_(True)),
+            Revision.reintentar_en.is_not(None),
+        )
+        .values(reintentar_en=reloj.ahora())
+    )
+
+
 def al_decidir_video(db: Session, datos: dict[str, Any]) -> None:
     video = db.get(Video, uuid.UUID(str(datos["video_id"])))
     if video is not None and video.decidido_por is not None:
@@ -145,6 +160,96 @@ def anotar_decision(db: Session, area: Area, objeto_id: str, aprobo: bool, actor
     r.decidida_en = reloj.ahora()
     if r.color is not None:
         r.reintentar_en = None
+
+
+# ---- Los que llegaron antes de encender el área ----------------------------------------------------------------
+
+SIN_GUARDAR = "No quedó guardado cuando la envió: compara las fotos."
+POR_VUELTA = 20
+
+
+def revisar_identidad(
+    db: Session, verificacion: Any, perfil: Any, respuesta: Any, guardado: bool = True
+) -> Revision | None:
+    """La identidad se revisa en el momento, no en la fila. `guardado`: si se conserva lo que midió el lector. Sin
+    commit."""
+    modo = parametros.modo(db, Area.IDENTIDAD)
+    if modo == Modo.APAGADA:
+        return None
+    minimos = parametros.minimos(db, Area.IDENTIDAD)
+    r = Revision(
+        area=Area.IDENTIDAD,
+        objeto_id=str(verificacion.id),
+        objeto_codigo=str(verificacion.id),
+        objeto_nombre=perfil.nombre_titular,
+        rifador_id=perfil.usuario_id,
+        modo=modo,
+        accion=Accion.PENDIENTE,
+        intentos=1,
+        creada_en=reloj.ahora(),
+    )
+    db.add(r)
+    db.flush()
+    condiciones = reglas.identidad(db, perfil, respuesta, verificacion.biometria_autorizada, minimos)
+    if not guardado:
+        for c in condiciones:
+            if c["detalle"] == reglas.SIN_MEDIR:
+                c["detalle"] = SIN_GUARDAR
+    concluir(db, r, condiciones, minimos)
+    return r
+
+
+def _sin_color(area: Area, objeto_id: Any) -> Any:
+    return ~exists().where(
+        Revision.area == area,
+        Revision.objeto_id == cast(objeto_id, String),
+        or_(Revision.color.is_not(None), Revision.reintentar_en.is_not(None)),
+    )
+
+
+def poner_al_dia(db: Session) -> int:
+    """Les da color a los casos que nadie revisó porque el área estaba apagada: lo que espera a una persona y los videos
+    que ya se ven. Los publicados solo se anotan; lo que ya se decidió no cambia."""
+    from app.modulos.identidad import repetidas
+    from app.modulos.rifadores.modelos import EstadoVerificacion, PerfilRifador, VerificacionIdentidad
+    from app.modulos.rifadores.proveedor import RespuestaProveedor, ResultadoProveedor
+    from app.modulos.social_mensajes import fotos
+    from app.modulos.social_mensajes.modelos import EstadoFoto, Foto
+
+    n = 0
+    if parametros.modo(db, Area.IDENTIDAD) != Modo.APAGADA:
+        q = select(VerificacionIdentidad).where(
+            VerificacionIdentidad.estado == EstadoVerificacion.EN_REVISION_MANUAL,
+            _sin_color(Area.IDENTIDAD, VerificacionIdentidad.id),
+        )
+        for v in db.scalars(q.limit(POR_VUELTA).with_for_update(skip_locked=True)).all():
+            perfil = db.get(PerfilRifador, v.rifador_id)
+            assert perfil is not None
+            datos = {}
+            if parecidas := repetidas.misma_cara(db, v.rifador_id):
+                otro = db.get(PerfilRifador, parecidas[0])
+                datos["rostro_repetido"] = f"Se parece a la cara de otro perfil: {otro.nombre_titular if otro else ''}."
+            respuesta = RespuestaProveedor(ResultadoProveedor(v.resultado), v.referencia_proveedor, datos=datos)
+            revisar_identidad(db, v, perfil, respuesta, guardado=False)
+            n += 1
+        db.commit()
+    if parametros.modo(db, Area.VIDEOS) != Modo.APAGADA:
+        q = select(Video).where(
+            Video.estado.in_((EstadoVideo.EN_REVISION, EstadoVideo.PUBLICADO)), _sin_color(Area.VIDEOS, Video.id)
+        )
+        for video in db.scalars(q.limit(POR_VUELTA).with_for_update(skip_locked=True)).all():
+            r = encolar(db, Area.VIDEOS, str(video.id), video.codigo, video.titulo, video.rifador_id)
+            if r is not None and video.estado == EstadoVideo.PUBLICADO:
+                r.decision_persona, r.decidida_por = DecisionPersona.APROBO, video.decidido_por
+                r.decidida_en = video.decidido_en or video.publicado_en
+            n += r is not None
+        db.commit()
+    if parametros.modo(db, Area.FOTOS) != Modo.APAGADA:
+        q = select(Foto).where(Foto.estado == EstadoFoto.EN_REVISION, _sin_color(Area.FOTOS, Foto.id))
+        for f in db.scalars(q.limit(POR_VUELTA).with_for_update(skip_locked=True)).all():
+            n += encolar(db, Area.FOTOS, str(f.id), f.codigo, fotos.nombre_de(db, f), f.usuario_id) is not None
+        db.commit()
+    return n
 
 
 # ---- Revisar ---------------------------------------------------------------------------------------------------
@@ -196,7 +301,9 @@ def _video(db: Session, r: Revision, minimos: dict[str, Any]) -> tuple[list[regl
     assert rifa is not None
     try:
         visto = reconocimiento.analizar(db, video)
-    except AnalisisNoDisponible:
+    except AnalisisNoDisponible as e:
+        if isinstance(e, AnalisisEnCurso) and reloj.ahora() - r.creada_en < ESPERA_RECONOCEDOR:
+            raise
         visto = None
     texto = videos.texto_completo(video)
     chequeos = videos.calcular_chequeos(db, rifa, texto, video.ancho, video.alto, video.duracion_segundos)
@@ -319,10 +426,14 @@ def concluir(
 
 
 def _revisar(db: Session, r: Revision) -> None:
-    r.intentos += 1
     r.reintentar_en = None
     minimos = parametros.minimos(db, r.area)
-    resultado = _EVALUAR[Area(r.area)](db, r, minimos)
+    try:
+        resultado = _EVALUAR[Area(r.area)](db, r, minimos)
+    except AnalisisEnCurso:
+        r.reintentar_en = reloj.ahora() + timedelta(minutes=int(parametros.leer(db, "rev_reintento_minutos")))
+        return
+    r.intentos += 1
     if resultado is None:
         if r.color is None:
             r.accion = Accion.DESCARTADA

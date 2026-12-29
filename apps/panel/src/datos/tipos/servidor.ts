@@ -586,7 +586,7 @@ export interface RepositorioVideollamadas {
   resolverVideollamada(
     token: string,
     id: string,
-    entrada: { resultado: "aprobada" | "rechazada" | "no_asistio"; motivo?: Motivo; nota?: string; confirmaRevision?: boolean; permitirNuevoIntento?: boolean },
+    entrada: { resultado: "aprobada" | "rechazada" | "no_asistio"; motivo?: Motivo; nota?: string; confirmaRevision?: boolean; personasDistintas?: boolean; permitirNuevoIntento?: boolean },
   ): R;
 }
 

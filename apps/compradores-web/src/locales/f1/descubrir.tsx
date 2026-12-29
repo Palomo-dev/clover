@@ -26,8 +26,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { diaMes, fecha, hora, miles, nombreLoteria, pesos, porcentaje } from '@clover/datos-compradores';
-import type { ElementoDescubrir, PropuestaGusto, RespuestaNoInteresa, RespuestaPropuesta } from '@clover/datos-compradores';
+import { diaMes, fecha, hora, miles, nombreLoteria, parteDelPremio, pesos, porcentaje, premioEnSegundo } from '@clover/datos-compradores';
+import type { ElementoDescubrir, PremioRifa, PropuestaGusto, RespuestaNoInteresa, RespuestaPropuesta } from '@clover/datos-compradores';
 import { Avatar, BotonIcono, Icono, InsigniaVerificado } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Marco } from '@/locales';
@@ -181,7 +181,7 @@ export function Descubrir() {
   const puedeAvanzarSolo = () => automatico && sostenido === null && !hayCapaAbierta() && videoALaVista(refVideo.current);
 
   const [propuesta, setPropuesta] = useState<PropuestaGusto | null>(null);
-  const avanzo = useMirada(repo, actual?.video.id ?? null, (p) => {
+  const mirada = useMirada(repo, actual?.video.id ?? null, (p) => {
     if (memoria.propuestaMostrada() || propuesta) return;
     memoria.marcarPropuesta();
     setPropuesta(p);
@@ -195,7 +195,7 @@ export function Descubrir() {
     fuente: actual?.video.fuente,
     reproduciendo,
     velocidad,
-    alAvanzar: avanzo,
+    alAvanzar: mirada.avanzo,
     alTerminar: () => (puedeAvanzarSolo() ? ir(1) : real.reiniciar()),
     alBloquear: () => setPausadoUsuario(true),
   });
@@ -402,8 +402,18 @@ export function Descubrir() {
   const cual = actual && premioVisto?.video === actual.video.id ? premioVisto.i : 0;
   const premioDelVideo = actual && esCombo(actual.rifa) ? actual.rifa.premios?.[cual] : undefined;
   const verPremio = (i: number) => actual && setPremioVisto({ video: actual.video.id, i });
-  // Con video real no se sabe en qué segundo sale cada premio: los nombres se leen, pero no se pulsan.
-  const cambioDePremio = real.fuente ? {} : { alCambiar: verPremio };
+  const parte = (p: PremioRifa) => (actual ? parteDelPremio(actual.video, p.id) : undefined);
+  // Con video real, tocar un premio lleva a donde sale. Si no se sabe cuándo sale, su nombre se lee pero no se pulsa.
+  const saltarA = (i: number) => {
+    const p = actual?.rifa.premios?.[i];
+    const sale = p && parte(p);
+    if (!sale) return;
+    mirada.salto(p.id);
+    real.irA(sale.desde);
+  };
+  const premiosDelVideo = real.fuente
+    ? { cual: actual ? premioEnSegundo(actual.video, actual.rifa.premios ?? [], real.segundo) : -1, alCambiar: saltarA, sePulsa: (p: PremioRifa) => Boolean(parte(p)) }
+    : { cual, alCambiar: verPremio };
   const minimo = actual ? minimoDe(actual.rifa, disponibles(actual.rifa)) : 1;
   const montoCompra = (actual?.rifa.precioBoleto ?? 0) * minimo;
   const pausa = actual && !cerradas ? pausaDeVentas(actual.rifa, null, parametros) : null;
@@ -663,7 +673,7 @@ export function Descubrir() {
               )}
               {actual && (
                 <div className="cw-des__pie">
-                  {extra && <ChipsVideo rifa={actual.rifa} cual={cual} {...cambioDePremio} className="cw-solo-escritorio" />}
+                  {extra && <ChipsVideo rifa={actual.rifa} {...premiosDelVideo} className="cw-solo-escritorio" />}
                   <p className="cw-des__legal">
                     {/* Si no cabe en una línea, se parte solo después de un «·», nunca dentro de una parte. */}
                     {textoFranjaLegal(actual)
@@ -788,7 +798,7 @@ export function Descubrir() {
                       <span>{cerradas ? 'Ventas cerradas' : esCombo(actual.rifa) ? `Sortea el ${diaMes(actual.rifa.fechaSorteo)}` : `${miles(disponibles(actual.rifa))} disponibles`}</span>
                     </p>
                   </div>
-                  {extra && <ChipsVideo rifa={actual.rifa} cual={cual} {...cambioDePremio} className="cw-solo-celular" />}
+                  {extra && <ChipsVideo rifa={actual.rifa} {...premiosDelVideo} className="cw-solo-celular" />}
                   <div className="cw-des__compra">
                     {cerradas || pausa ? (
                       <button className="cl-btn cl-btn--grande cl-btn--bloque" type="button" disabled aria-describedby={pausa ? 'c17-pausa' : undefined}>

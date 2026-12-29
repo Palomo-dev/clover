@@ -319,6 +319,8 @@ export interface FilaPerfil {
   /** Por qué está en la cola (tercera línea de la fila elegida). */
   motivoCola: string;
   responsable?: ClavePersona;
+  /** Lo que dijo la revisión automática (solo con el servidor). */
+  revision?: RevisionAutomatica;
 }
 
 export interface ResumenPerfiles {
@@ -380,9 +382,35 @@ export interface DatosPerfil {
 
 export type AccionPerfil = "aprobar" | "rechazar" | "asignar" | "ver_documento";
 
+/** Otra cuenta con el mismo documento, una cara parecida o la misma cuenta bancaria. */
+export interface CuentaRepetida {
+  id: IdUsuario;
+  nombre: string;
+  tipo: "rifador" | "empresa" | "comprador";
+  /** «terminada en 4821». */
+  documento?: string;
+  ciudad?: string;
+  creada: FechaHora;
+  /** Ya mandó una verificación: se puede abrir su perfil. */
+  conPerfil: boolean;
+  /** «Verificada», «En revisión», «Rechazada», «Sin verificar», «No es rifador». */
+  estado: string;
+  rifas: number;
+  bloqueada: boolean;
+  sancionada: boolean;
+  coincide: ("documento" | "cara" | "cuenta_bancaria")[];
+  cara: "misma" | "otra" | "sin_comparar";
+  /** Una persona ya dijo que se parecen y no son la misma. */
+  distintas?: { por?: string; en: FechaHora };
+  imagenes: ImagenVerificacion[];
+}
+
+/** Las que hay que comparar antes de aprobar: cara parecida con otra cédula y nadie las ha mirado. */
+export const porComparar = (cuentas: CuentaRepetida[] | undefined): CuentaRepetida[] =>
+  (cuentas ?? []).filter((c) => c.coincide.includes("cara") && !c.coincide.includes("documento") && !c.distintas);
+
 export interface DetallePerfil extends FilaPerfil {
-  /** Lo que dijo la revisión automática (solo con el servidor). */
-  revision?: RevisionAutomatica;
+  repetidas?: CuentaRepetida[];
   alias: string;
   sugerencia?: Sugerencia;
   imagenes: ImagenVerificacion[];
@@ -408,6 +436,8 @@ export interface OpcionesAprobarPerfil {
   revisionConfirmada?: boolean;
   /** «Por qué apruebas aunque haya puntajes bajo el umbral» (mínimo 20 caracteres). */
   nota?: string;
+  /** «Comparé las fotos: se parecen, pero son dos personas». */
+  personasDistintas?: boolean;
 }
 
 export interface OpcionesRechazarPerfil {
@@ -428,12 +458,14 @@ export const MOTIVOS_RECHAZO_PERFIL: OpcionMotivo[] = [
   { codigo: "datos_no_coinciden", texto: "Los datos no coinciden con los de la cédula" },
   { codigo: "menor_de_edad", texto: "Es menor de 18 años" },
   { codigo: "cedula_registrada", texto: "La cédula ya está registrada en otra cuenta" },
+  { codigo: "persona_con_otra_cuenta", texto: "Es la misma persona de otra cuenta" },
+  { codigo: "suplantacion", texto: "Usa la identidad de otra persona" },
   { codigo: "empresa_no_coincide", texto: "La empresa no coincide con su representante legal" },
   { codigo: "otro", texto: "Otro motivo (descríbelo)" },
 ];
 
 /** Motivos que desmarcan y bloquean «Permitir un nuevo intento». */
-export const MOTIVOS_SIN_NUEVO_INTENTO: readonly string[] = ["cedula_alterada", "menor_de_edad", "cedula_registrada"];
+export const MOTIVOS_SIN_NUEVO_INTENTO: readonly string[] = ["cedula_alterada", "menor_de_edad", "cedula_registrada", "persona_con_otra_cuenta", "suplantacion"];
 
 // ───────────────────────────── A4 · Revisión de rifas ─────────────────────────────
 

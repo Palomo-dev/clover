@@ -1,5 +1,5 @@
 /** Lo que Descubrir agrega a un combo y a una rifa con compra mínima (tableros DescubrirCombo y DescubrirMinimo). */
-import { esCombo, minimoDe, palabraPremio, pesos, type Rifa } from "@clover/datos-compradores";
+import { esCombo, minimoDe, palabraPremio, pesos, type PremioRifa, type Rifa } from "@clover/datos-compradores";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Texto } from "@/locales";
 import { color, espacio, radio } from "@/tema";
@@ -34,16 +34,22 @@ export function FondoVideo({ rifa, cual }: { rifa: Rifa; cual: number }) {
 const pastilla = (activa: boolean) => [estilos.pastilla, activa ? { backgroundColor: color.lienzo, borderColor: color.lienzo } : null];
 
 /** Sobre el video: qué premio se ve, o cuánto cuesta y desde cuántos se compra. */
-export function ChipsVideo({ rifa, cual, onCambiar }: { rifa: Rifa; cual: number; onCambiar: (i: number) => void }) {
+export function ChipsVideo({ rifa, cual, onCambiar, sePulsa = () => true }: { rifa: Rifa; cual: number; onCambiar: (i: number) => void; sePulsa?: (p: PremioRifa) => boolean }) {
   if (esCombo(rifa))
     return (
       <View accessibilityRole="tablist" accessibilityLabel="Premios del combo" style={estilos.fila}>
-        {(rifa.premios ?? []).map((p, i) => (
+        {(rifa.premios ?? []).map((p, i) => sePulsa(p) ? (
           <Pressable key={p.id} onPress={() => onCambiar(i)} hitSlop={6} accessibilityRole="tab" accessibilityLabel={p.nombre} accessibilityState={{ selected: i === cual }} style={pastilla(i === cual)}>
             <Texto nivel="pieFuerte" style={{ color: i === cual ? color.estructura : color.lienzo }}>
               {palabraPremio(p)}
             </Texto>
           </Pressable>
+        ) : (
+          <View key={p.id} accessible accessibilityLabel={p.nombre} style={pastilla(false)}>
+            <Texto nivel="pieFuerte" style={{ color: color.lienzo }}>
+              {palabraPremio(p)}
+            </Texto>
+          </View>
         ))}
       </View>
     );

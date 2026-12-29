@@ -416,9 +416,9 @@ export function crearCuentaComunidad(ctx: ContextoCuentaComunidad): MetodosCuent
       exigirSesion();
       return gustosDe(await llamar('DELETE /cuenta/gustos/detalles/{tipo}/{codigo}', { ruta: { tipo, codigo } }));
     },
-    async registrarVista(videoId, { segundos, salida }) {
+    async registrarVista(videoId, { segundos, salida, premioId }) {
       if (!ctx.haySesion()) return null;
-      const r = abierto(await llamar('POST /videos/{codigo}/vistas', { ruta: { codigo: videoId }, cuerpo: { segundos: Math.min(3600, Math.max(0, Math.floor(segundos))), salida } }));
+      const r = abierto(await llamar('POST /videos/{codigo}/vistas', { ruta: { codigo: videoId }, cuerpo: { segundos: Math.min(3600, Math.max(0, Math.floor(segundos))), salida, ...(premioId ? { premio_id: premioId } : {}) } }));
       const p = abierto(r.propuesta);
       const [categoria, frase] = [texto(p.categoria), texto(p.texto)];
       return categoria && frase ? { categoria, nombre: texto(p.nombre) ?? categoria, texto: frase } : null;

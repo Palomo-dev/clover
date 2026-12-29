@@ -101,6 +101,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CATEGORIA_REQUERIDA` | Elige de qué es el grupo: así lo encuentra la gente a la que le gusta. | social_mensajes |  |
 | `CEDULA_INVALIDA` | Revisa la cédula: escribe solo los números, sin letras. | rifadores | en, pt |
 | `CEDULA_YA_REGISTRADA` | Esta cédula ya tiene una cuenta de rifador. Ingresa con esa cuenta o escríbenos. | rifadores | en, pt |
+| `CEDULA_YA_VERIFICADA` | Esta cédula ya está verificada en otra cuenta. Rechaza esta. Si la otra no es de esa persona,  | rifadores |  |
 | `CELULAR_INVALIDO` | Escribe un celular de 10 cifras que empiece por 3. | acceso | en, pt |
 | `CERTIFICACION_REQUERIDA` | Sube la certificación bancaria. | rifadores | en, pt |
 | `CERTIFICADO_EN_REVISION` | Ya estamos revisando el certificado que mandaste. | rifadores |  |
@@ -338,6 +339,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `HORA_FUERA_DE_FRANJA` | El sorteo con número aleatorio se hace entre las {desde:%H:%M} y las {hasta:%H:%M}, hora de Colombia.  | rifas | en, pt |
 | `HORA_INVALIDA` | Escribe la hora en formato HH:MM (24 horas). | soporte_control |  |
 | `HORA_PASADA` | Elige una hora que todavía no haya pasado. | rifadores |  |
+| `IDENTIDAD_REPETIDA` | Su cara se parece a la de otra cuenta. Compara las fotos: si son dos personas, márcalo y explica por  | rifadores |  |
 | `IDIOMA_NO_DISPONIBLE` | Elige un idioma de la lista: español, inglés o portugués. | internacional | en, pt |
 | `ID_CLIENTE_REPETIDO` | Ese identificador ya se usó en otra conversación. | social_mensajes |  |
 | `IMEI_INVALIDO` | Ese IMEI no es válido. Son 15 números: marca *#06# en el celular y cópialo. | rifas |  |

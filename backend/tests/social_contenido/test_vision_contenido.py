@@ -44,6 +44,7 @@ def _vio(monkeypatch: Any, **k: Any) -> None:
         v.partes = {uno: k["parte"]} if k.get("parte") else {}
         v.formato = Hallazgo(*k.get("formato", ("otro", 0)))
         v.otros = [Hallazgo(*x) for x in k.get("otros", ())]
+        v.letreros = k.get("letreros", "")
         return v
 
     monkeypatch.setattr(cuadros, "sacar", lambda flujo, *_: [])
@@ -196,7 +197,7 @@ def test_lo_que_dijo_una_persona_no_se_vuelve_a_tocar(cliente, db, monkeypatch) 
     assert r.status_code == 422 and r.json()["error"]["codigo"] == "PRODUCTO_INVALIDO"
 
 
-def test_los_segundos_que_vio_reemplazan_lo_que_no_habia_visto_nadie(db, monkeypatch) -> None:
+def test_los_segundos_que_vio_reemplazan_lo_que_no_habia_visto_nadie(cliente, db, monkeypatch) -> None:
     rifador, _ = crear_rifador(db)
     combo = crear_combo(db, rifador, [CARRO, CELULAR], cantidad=1000, con_numeros=False)
     video_directo(db, combo)
@@ -208,6 +209,10 @@ def test_los_segundos_que_vio_reemplazan_lo_que_no_habia_visto_nadie(db, monkeyp
         .order_by(PremioRifa.orden)
     ).all()
     assert [tuple(f) for f in filas] == [("reconocido", 0, 12), ("por_confirmar", None, None)]
+    # Descubrir dice en qué segundo sale cada premio, solo de los que se sabe.
+    carro = db.scalar(select(PremioRifa).where(PremioRifa.rifa_id == combo.id, PremioRifa.orden == 1))
+    sale = [{"premio_id": str(carro.id), "desde": 0, "hasta": 12}]
+    assert [i["premios_en_video"] for i in _feed(cliente, None)] == [sale]
 
 
 def test_si_el_video_no_abre_se_intenta_tres_veces_y_no_estorba(cliente, db) -> None:

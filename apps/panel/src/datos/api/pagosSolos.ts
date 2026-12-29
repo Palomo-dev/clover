@@ -85,6 +85,7 @@ export function operacionesVideollamadas(n: Nucleo): RepositorioVideollamadas {
             ...(e.motivo ? motivoApi(e.motivo) : {}),
             ...si("nota", e.nota?.trim() || undefined),
             ...(e.confirmaRevision ? { confirma_revision: true } : {}),
+            ...(e.personasDistintas ? { personas_distintas: true } : {}),
             ...(e.permitirNuevoIntento !== undefined ? { permitir_nuevo_intento: e.permitirNuevoIntento } : {}),
           },
         });

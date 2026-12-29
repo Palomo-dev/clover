@@ -2,6 +2,7 @@
 
     anotar(db, verificacion, documento, patron) -> str | None   guarda el patrón y dice lo que hay que mirar
     buscar(db, usuario_id, documento, patron) -> str | None     el nombre del perfil que más se parece
+    parecidos(db, usuario_id, patron) -> ids, sin abrir         todas las cuentas con una cara muy parecida
     borrar_de(db, verificaciones)                               con las fotos, a los 90 días
     rotar(db) -> int                                            vuelve a cifrar con la clave nueva
 
@@ -16,7 +17,7 @@ import uuid
 from collections.abc import Collection
 
 import numpy as np
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
@@ -24,7 +25,7 @@ from app.core.cifrado import Cifrado, NoAbre, cifrar, descifrar, leer_llavero
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
 from app.modulos.auditoria import servicio as auditoria
-from app.modulos.identidad.modelos import PatronRostro
+from app.modulos.identidad.modelos import ParejaRevisada, PatronRostro
 from app.modulos.identidad.rostro import MODELO_PATRON
 from app.modulos.rifadores.modelos import PerfilRifador, VerificacionIdentidad
 
@@ -54,29 +55,43 @@ def abrir(fila: PatronRostro, llavero: dict[str, bytes] | None = None) -> np.nda
     return np.frombuffer(base64.b64decode(texto), "<f4")
 
 
-def buscar(db: Session, usuario_id: uuid.UUID, documento: str | None, patron: np.ndarray) -> str | None:
-    """Quien tiene el mismo documento no cuenta: eso ya lo dice «un solo perfil por persona»."""
+def distintas(db: Session, usuario_id: uuid.UUID) -> set[uuid.UUID]:
+    """Con quién ya dijo una persona del equipo que se parece y no es la misma."""
     filas = db.execute(
-        select(PatronRostro, PerfilRifador.nombre_titular)
-        .join(PerfilRifador, PerfilRifador.usuario_id == PatronRostro.usuario_id)
-        .where(
-            PatronRostro.usuario_id != usuario_id,
-            PatronRostro.modelo == MODELO_PATRON,
-            PerfilRifador.documento_numero.is_distinct_from(documento),
+        select(ParejaRevisada.uno_id, ParejaRevisada.otro_id).where(
+            or_(ParejaRevisada.uno_id == usuario_id, ParejaRevisada.otro_id == usuario_id)
         )
-    ).all()
+    ).tuples()
+    return {otro if uno == usuario_id else uno for uno, otro in filas}
+
+
+def parecidos(db: Session, usuario_id: uuid.UUID, patron: np.ndarray) -> tuple[list[uuid.UUID], int]:
+    """Las cuentas con una cara muy parecida, de más a menos, y cuántos patrones no se pudieron abrir."""
     llavero = _llavero()
-    mejor, nombre, cerradas = MISMA_CARA, None, 0
-    for fila, titular in filas:
+    notas: dict[uuid.UUID, float] = {}
+    cerradas = 0
+    for fila in db.scalars(
+        select(PatronRostro).where(PatronRostro.usuario_id != usuario_id, PatronRostro.modelo == MODELO_PATRON)
+    ):
         try:
             parecido = float(np.dot(abrir(fila, llavero), patron))
         except NoAbre:
             cerradas += 1
             continue
-        if parecido >= mejor:
-            mejor, nombre = parecido, titular
-    if nombre is not None:
-        return f"Se parece a la cara de otro perfil: {nombre}."
+        if parecido >= MISMA_CARA:
+            notas[fila.usuario_id] = max(parecido, notas.get(fila.usuario_id, 0.0))
+    return sorted(notas, key=lambda i: -notas[i]), cerradas
+
+
+def buscar(db: Session, usuario_id: uuid.UUID, documento: str | None, patron: np.ndarray) -> str | None:
+    """Quien tiene el mismo documento no cuenta (eso ya lo dice «un solo perfil por persona»), ni aquellos de los que
+    una persona ya dijo que se parecen y no son la misma."""
+    ids, cerradas = parecidos(db, usuario_id, patron)
+    ya = distintas(db, usuario_id)
+    for ident in ids:
+        perfil = db.get(PerfilRifador, ident)
+        if ident not in ya and perfil is not None and perfil.documento_numero != documento:
+            return f"Se parece a la cara de otro perfil: {perfil.nombre_titular}."
     return SIN_COMPARAR if cerradas else None
 
 

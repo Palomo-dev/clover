@@ -153,6 +153,7 @@ def _proveedores(c: Config) -> list[Falta]:
         anotar(True, "Sin operador conectado: solo salen rifas «Verificadas por Clover».", impide=False)
     anotar(s.lector_documento != "propio", "CLOVER_LECTOR_DOCUMENTO: solo «propio» lee cédulas de verdad.")
     anotar(s.identidad != "propio", "CLOVER_IDENTIDAD: solo «propio» compara el rostro de verdad.")
+    anotar(s.analisis != "propio", "CLOVER_ANALISIS: solo «propio» mira los videos de verdad.")
     anotar(
         elegido("CLOVER_TRN_SELLADOR") != "opentimestamps",
         "CLOVER_TRN_SELLADOR: debe ser «opentimestamps»; los boletos no se pueden sellar de mentira.",

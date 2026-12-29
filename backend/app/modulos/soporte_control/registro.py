@@ -26,6 +26,7 @@ def _al_iniciar() -> None:
     # social_mensajes publica «mensaje.filtrado» (no «mensaje.contacto_bloqueado»): adaptador de la integradora.
     eventos.suscribir("mensaje.filtrado", reglas.al_mensaje_filtrado)
     eventos.suscribir("acceso.bloqueado", reglas.al_acceso_bloqueado)  # A-07 (Coljuegos RQ-215)
+    eventos.suscribir("identidad.decidida", reglas.al_decidir_identidad)
     tipos.registrar_proposito(casos.PROPOSITO_ADJUNTO, tipos.DOCUMENTOS)
     # Interfaz del núcleo (app/core/proveedores.py): acceso la consulta al ingresar y en cada sesión.
     proveedores.registrar("bloqueos_cuenta", contrato.BloqueosCuenta())

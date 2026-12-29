@@ -27,6 +27,7 @@ def _al_iniciar() -> None:
 
     proveedores.registrar("revision_automatica", proveedor.RevisionClover())
     eventos.suscribir("video.enviado", motor.al_enviar_video)
+    eventos.suscribir("video.reconocido", motor.al_reconocer_video)
     eventos.suscribir("video.publicado", motor.al_decidir_video)
     eventos.suscribir("video.rechazado", motor.al_decidir_video)
     eventos.suscribir("foto.recibida", motor.al_recibir_foto)
@@ -39,6 +40,7 @@ def _al_iniciar() -> None:
 def _revisar(db: Any) -> int:
     from app.modulos.revision_automatica import motor
 
+    motor.poner_al_dia(db)
     return motor.procesar(db)
 
 

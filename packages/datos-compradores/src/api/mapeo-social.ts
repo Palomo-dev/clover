@@ -341,6 +341,10 @@ export function entregaRifadorDe(x: unknown): EntregaRifador {
 export function videoDe(x: unknown, base: string): Video {
   const o = abierto(x);
   const fuente = urlDeRuta(base, o.url_contenido);
+  const premios = (listaOpcional(o.premios_en_video) ?? []).flatMap((p) => {
+    const [premioId, desde, hasta] = [texto(abierto(p).premio_id), entero(abierto(p).desde), entero(abierto(p).hasta)];
+    return premioId && desde !== undefined && hasta !== undefined ? [{ premioId, desde, hasta }] : [];
+  });
   return {
     id: texto(o.codigo) ?? '',
     rifaId: texto(abierto(o.rifa).codigo) ?? texto(o.rifa_codigo) ?? '',
@@ -348,6 +352,7 @@ export function videoDe(x: unknown, base: string): Video {
     vistas: entero(o.vistas) ?? 0,
     duracion: entero(o.duracion_segundos) ?? 0,
     ...(fuente ? { fuente } : {}),
+    ...(premios.length ? { premios } : {}),
   };
 }
 

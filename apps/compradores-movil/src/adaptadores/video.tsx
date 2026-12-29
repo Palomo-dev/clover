@@ -29,6 +29,8 @@ export interface PropsVideoRifa {
   onTerminar?: () => void;
   /** Segundo del reproductor, solo mientras reproduce. */
   onSegundo?: (segundo: number) => void;
+  /** Llevarlo a este segundo; uno nuevo cada vez, aunque sea el mismo segundo. */
+  salto?: { segundo: number } | null;
   /** Texto del marcador (p. ej. «Video del premio · 0:42»). */
   nota?: string;
   etiqueta: string;
@@ -45,7 +47,7 @@ function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar" | "onSeg
 
 const PASO_MS = 250;
 
-function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onProgreso, onTerminar, onSegundo, onFalla, etiqueta }: PropsVideoRifa & { fuente: string; onFalla: () => void }) {
+function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onProgreso, onTerminar, onSegundo, salto, onFalla, etiqueta }: PropsVideoRifa & { fuente: string; onFalla: () => void }) {
   const llamadas = useUltimas({ onProgreso, onTerminar, onSegundo });
   const jugador = useVideoPlayer(fuente, (j) => {
     j.loop = false;
@@ -82,6 +84,10 @@ function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onPro
     else jugador.pause();
   }, [jugador, activo, pausado]);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
+    if (salto) jugador.currentTime = salto.segundo;
+  }, [jugador, salto]);
+  useEffect(() => {
     if (activo) return;
     // eslint-disable-next-line react-hooks/immutability
     jugador.currentTime = 0;
@@ -91,9 +97,12 @@ function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onPro
 }
 
 /** Marcador sin video: el tiempo corre con un temporizador de la duración del video. */
-function Marcador({ activo, pausado, velocidad = 1, duracion = 30, onProgreso, onTerminar, nota, etiqueta }: PropsVideoRifa) {
+function Marcador({ activo, pausado, velocidad = 1, duracion = 30, onProgreso, onTerminar, salto, nota, etiqueta }: PropsVideoRifa) {
   const llamadas = useUltimas({ onProgreso, onTerminar });
   const avance = useRef(0);
+  useEffect(() => {
+    if (salto) avance.current = Math.min(1, salto.segundo / Math.max(1, duracion));
+  }, [salto, duracion]);
   useEffect(() => {
     if (activo) return;
     avance.current = 0;

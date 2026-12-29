@@ -398,6 +398,35 @@ class ImagenVerificacion(BaseModel):
     tomada: datetime | None
 
 
+class PersonasDistintas(BaseModel):
+    por: PersonaPanel | None
+    en: datetime
+
+
+class CuentaRepetida(BaseModel):
+    """Otra cuenta con la que coincide. El documento va enmascarado, como en la cola."""
+
+    rifador_id: uuid.UUID
+    usuario_codigo: str
+    nombre_titular: str | None
+    tipo: Literal["rifador", "empresa", "comprador"]
+    documento: str | None
+    ciudad: str | None
+    creada_en: datetime
+    verificacion_id: uuid.UUID | None = Field(description="Su último envío, para abrirlo; null si no ha enviado")
+    estado: str | None
+    estado_visible: str
+    rifas: int
+    bloqueada: bool
+    sancionada: bool
+    coincide: list[Literal["documento", "cara", "cuenta_bancaria"]]
+    cara: Literal["misma", "otra", "sin_comparar"] = Field(
+        description="«otra» con el mismo documento: alguien usa la cédula de otra persona"
+    )
+    distintas: PersonasDistintas | None = Field(description="Quién dijo que se parecen y no son la misma persona")
+    imagenes: list[ImagenVerificacion]
+
+
 class VerificacionDetalle(VerificacionPanel):
     nacimiento: date | None = Field(description="null si no ha dado su registro de jugador")
     intento: int = Field(description="Cuál de sus envíos es este")
@@ -408,6 +437,7 @@ class VerificacionDetalle(VerificacionPanel):
     imagenes: list[ImagenVerificacion]
     certificado_url: str | None = Field(default=None, description="El de Cámara de Comercio; solo empresas")
     certificado_lectura: list[LecturaPapel] | None = Field(default=None, description="null: no se leyó")
+    repetidas: list[CuentaRepetida] = Field(default=[], description="Otras cuentas con su documento, cara o banco")
 
 
 class VerDocumento(BaseModel):
@@ -428,10 +458,14 @@ class DecisionVerificacion(BaseModel):
     - Rechazar: `motivo_codigo` de la lista `rechazo_perfil` (`GET /admin/motivos?lista=rechazo_perfil`) y
       `motivo_detalle` (nota interna, mínimo 20 caracteres; el rifador no la ve). Compatibilidad: con uno de los
       5 códigos de la primera ronda se acepta la nota en `motivo`, como antes.
-    - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad` o `cedula_registrada`
-      queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
+    - Identidad repetida: `persona_con_otra_cuenta` (es la misma persona) o `suplantacion` (usa la identidad de otra;
+      además abre una alerta para cumplimiento con las dos cuentas).
+    - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad`, `cedula_registrada` o los
+      dos de identidad repetida queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
     - Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y
       `confirma_revision: true` («Revisé la cédula y la selfie…»).
+    - Aprobar cuando su cara se parece a la de otra cuenta: `personas_distintas: true` y la nota; si falta, 422
+      IDENTIDAD_REPETIDA.
     """
 
     decision: Literal["aprobar", "rechazar"]
@@ -442,6 +476,9 @@ class DecisionVerificacion(BaseModel):
     nota: str | None = Field(default=None, max_length=1000, description="Al aprobar: por qué apruebas")
     confirma_revision: bool | None = Field(
         default=None, description="Casilla «Revisé la cédula y la selfie, y confirmo que son de la misma persona»"
+    )
+    personas_distintas: bool | None = Field(
+        default=None, description="«Comparé las fotos: se parecen, pero son dos personas». No se vuelve a avisar"
     )
 
 
@@ -530,6 +567,7 @@ class ResultadoVideollamada(BaseModel):
     permitir_nuevo_intento: bool | None = None
     nota: str | None = Field(default=None, max_length=1000)
     confirma_revision: bool | None = None
+    personas_distintas: bool | None = None
 
 
 # ---- R14 · Panel de la rifa (ventas) ----------------------------------------------------------------

@@ -419,6 +419,25 @@ describe("A3 · perfiles", () => {
     expect(api.escrituras().at(-1)).toMatchObject({ ruta: "/admin/verificaciones/ver-1/decision", cuerpo: { decision: "aprobar", nota: "Revisé la cédula y la selfie a mano.", confirma_revision: true } });
   });
 
+  it("con una cara parecida, aprobar manda que son personas distintas; el detalle trae la otra cuenta", async () => {
+    api.en("GET /admin/verificaciones/{id}", () => ({
+      cuerpo: {
+        ...verificacion(1),
+        repetidas: [{
+          rifador_id: "r-9", usuario_codigo: "US-200109", nombre_titular: "Marta Ruiz", tipo: "rifador", documento: "terminada en 4050", ciudad: null, creada_en: "2026-12-01T10:00:00-05:00",
+          verificacion_id: "ver-9", estado: "aprobada", estado_visible: "Verificada", rifas: 1, bloqueada: false, sancionada: false, coincide: ["cara"], cara: "misma", distintas: null,
+          imagenes: [{ codigo: "selfie", estado: "disponible", referencia: "ARC-9", tomada: null }],
+        }],
+      },
+    }));
+    const d = await repo.detallePerfil(t, "US-200101");
+    expect(d?.repetidas).toMatchObject([{ id: "US-200109", nombre: "Marta Ruiz", coincide: ["cara"], conPerfil: true }]);
+    expect(d?.repetidas?.[0]?.distintas).toBeUndefined();
+    expect(d?.repetidas?.[0]?.imagenes.find((x) => x.codigo === "selfie")).toMatchObject({ disponible: true, archivo: "ARC-9" });
+    await repo.aprobarPerfil(t, "US-200101", { revisionConfirmada: true, personasDistintas: true, nota: "Los llamamos: son gemelos." });
+    expect(api.escrituras().at(-1)?.cuerpo).toMatchObject({ decision: "aprobar", personas_distintas: true });
+  });
+
   it("rechazar manda el código del panel, el detalle y permitir_nuevo_intento; el 422 llega con su mensaje", async () => {
     const r = await repo.rechazarPerfil(t, "US-200101", { codigo: "cedula_alterada", detalle: "El número de la cédula está retocado." }, { permitirNuevoIntento: false });
     expect(r.ok).toBe(true);

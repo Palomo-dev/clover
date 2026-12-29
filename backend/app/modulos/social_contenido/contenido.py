@@ -3,11 +3,11 @@
 Son dos trabajos de fondo; abrir Descubrir nunca espera por ellos:
 
 - `declarar_pendientes`: lee lo que el rifador escribió en cada premio. Vuelve a leer si el texto cambia.
-- `reconocer_videos`: mira cada video publicado una sola vez por versión del reconocedor.
+- `reconocer_videos`: mira cada video una sola vez por versión del reconocedor. Primero los que esperan revisión.
 
 Lo que dijo una persona no se toca; lo declarado manda sobre lo que se ve, y lo que se ve solo se usa desde
-`soc_reconocer_minimo_pb`. Lo demás queda sugerido para que alguien lo confirme. No interviene en aprobar ni en rechazar
-videos.
+`soc_reconocer_minimo_pb`. Lo demás queda sugerido para que alguien lo confirme. No aprueba ni rechaza videos: lo que ve
+se lo pasa al semáforo (`para_el_semaforo`).
 """
 
 import uuid
@@ -19,7 +19,8 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import eventos, reloj
+from app.core.analisis import AnalisisEnCurso, AnalisisNoDisponible, AnalisisVideo, PremioVisto
 from app.core.errores import ErrorClover
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.rifas import premios
@@ -104,7 +105,7 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
         select(Video.id)
         .outerjoin(VideoContenido, VideoContenido.video_id == Video.id)
         .where(
-            Video.estado == EstadoVideo.PUBLICADO,
+            Video.estado.in_((EstadoVideo.EN_REVISION, EstadoVideo.PUBLICADO)),
             or_(
                 VideoContenido.video_id.is_(None),
                 VideoContenido.version < modelo.VERSION,
@@ -115,7 +116,7 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
                 ),
             ),
         )
-        .order_by(Video.publicado_en.desc())
+        .order_by((Video.estado == EstadoVideo.PUBLICADO), Video.publicado_en.desc(), Video.recibido_en)
         .limit(maximo)
     ).all()
     n = 0
@@ -140,6 +141,7 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
             db.rollback()
             log.exception("reconocer_fallido", video=codigo)
         _guardar(db, ident, visto)
+        eventos.publicar(db, "video.reconocido", {"video_id": str(ident), "video_codigo": codigo})
         db.commit()
         n += visto is not None
     return n
@@ -184,6 +186,12 @@ def _guardar(db: Session, video_id: uuid.UUID, visto: reconocer.Visto | None) ->
         "formato": [visto.formato.codigo, visto.formato.seguridad_pb],
         "otros": [[h.codigo, h.seguridad_pb, list(h.segundos)] for h in visto.otros],
     }
+    if video.estado == EstadoVideo.EN_REVISION or not (video.analisis or {}).get("texto_en_pantalla"):
+        video.analisis = {
+            "transcripcion": (video.analisis or {}).get("transcripcion", ""),
+            "texto_en_pantalla": visto.letreros,
+            "analizado_en": ahora.isoformat(),
+        }
     if fila.formato_origen != Origen.PERSONA:
         seguro = visto.formato.seguridad_pb >= minimo
         fila.formato = visto.formato.codigo if seguro else None
@@ -227,6 +235,36 @@ def _anotar_premio(db: Session, video: Video, premio_id: uuid.UUID, visto: recon
     desde, hasta, seguridad = visto.partes.get(str(premio_id), (None, None, 0))
     fila.desde, fila.hasta, fila.seguridad_pb = desde, hasta, seguridad
     fila.estado = _E.RECONOCIDO if seguridad >= minimo else _E.POR_CONFIRMAR
+
+
+def para_el_semaforo(db: Session, video: Video) -> AnalisisVideo:
+    """Lo que vio el reconocedor, con lo que no mide en None. `AnalisisEnCurso` si todavía no lo ha mirado."""
+    f = db.get(VideoContenido, video.id)
+    if f is None or f.version < modelo.VERSION:
+        raise AnalisisEnCurso(video.codigo)
+    if f.estado != "listo":
+        raise AnalisisNoDisponible(video.codigo)
+    lista = db.scalars(select(PremioRifa.id).where(PremioRifa.rifa_id == video.rifa_id)).all()
+    filas = {x.premio_id: x for x in db.scalars(select(VideoPremio).where(VideoPremio.video_id == video.id))}
+    vistos = tuple(
+        PremioVisto(str(i), x.desde, x.hasta, x.seguridad_pb)
+        for i in lista
+        if (x := filas.get(i)) is not None and x.desde is not None and x.hasta is not None
+    )
+    detalles = de_premios(db, list(lista))
+    raros = [d["sugerido"]["producto_nombre"] for d in detalles.values() if d["sugerido"]]
+    raros += [catalogo.PRODUCTO[c].nombre for c, *_ in f.visto.get("otros", []) if c in catalogo.PRODUCTO]
+    con_ojos = {p.categoria for p in catalogo.visibles()}
+    return AnalisisVideo(
+        premios=vistos,
+        voz_pb=None,
+        sin_promesas_pb=None,
+        solo_adultos_pb=None,
+        sin_violencia_pb=None,
+        texto_en_pantalla=(video.analisis or {}).get("texto_en_pantalla") or "",
+        se_ve=", ".join(dict.fromkeys(n[:1].lower() + n[1:] for n in raros)),
+        premios_medidos=all(p.categoria in con_ojos for p in _esperados(db, video.rifa_id)),
+    )
 
 
 # ---- Panel -------------------------------------------------------------------------------------------------------

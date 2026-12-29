@@ -12,7 +12,7 @@ import type {
 } from "../tipos/comun";
 import type {
   AccionOfrecida, AccionPerfil, AccionRevision, AccionSorteo, AccionTramite, Archivo, BoletoGanador, CapturaFuente,
-  ChequeoRegla, CodigoRegla, CorreccionResultado, DetallePerfil, DetalleRevision, DetalleSorteo, DetalleTramite, DocumentoTramite,
+  ChequeoRegla, CodigoRegla, CorreccionResultado, CuentaRepetida, DetallePerfil, DetalleRevision, DetalleSorteo, DetalleTramite, DocumentoTramite,
   EstadoPerfil, EstadoRevision, EventoDetalle, FaltaSorteo, FilaComparacion, FilaPerfil, FilaRevision, FilaSorteo,
   FilaTramite, PagoPrevio, PasoLineaTiempo, PasoTramite, Radicado, ReglaTamano, Reprogramacion, ConteoNumeros,
 } from "../tipos/operacion";
@@ -277,6 +277,27 @@ export function filaPerfil(v: C.VerificacionPanel): FilaPerfil {
     estado: ESTADO_API_PERFIL[v.estado] ?? "por_revisar",
     motivoCola: `Proveedor de identidad: ${v.resultado_proveedor_visible}${v.motivo ? ` · ${v.motivo}` : ""}`,
     ...responsableDe(v),
+    ...si("revision", revisionDe(v.revision_automatica)),
+  };
+}
+
+function cuentaRepetida(x: C.CuentaRepetida): CuentaRepetida {
+  return {
+    id: x.usuario_codigo as IdUsuario,
+    nombre: x.nombre_titular ?? x.usuario_codigo,
+    tipo: x.tipo,
+    ...si("documento", x.documento ?? undefined),
+    ...si("ciudad", x.ciudad ?? undefined),
+    creada: aBogota(x.creada_en),
+    conPerfil: x.verificacion_id !== null,
+    estado: x.estado_visible,
+    rifas: x.rifas,
+    bloqueada: x.bloqueada,
+    sancionada: x.sancionada,
+    coincide: x.coincide,
+    cara: x.cara,
+    ...(x.distintas ? { distintas: { ...si("por", x.distintas.por?.nombre), en: aBogota(x.distintas.en) } } : {}),
+    imagenes: imagenesDe(x.imagenes),
   };
 }
 
@@ -296,6 +317,7 @@ export function detallePerfil(
   return {
     ...fila,
     alias: v.usuario_codigo ?? "",
+    repetidas: ((v as Partial<C.VerificacionDetalle>).repetidas ?? []).map(cuentaRepetida),
     imagenes: imagenesDe((v as unknown as { imagenes?: unknown }).imagenes),
     ...si("certificado", refDe((v as unknown as { certificado_url?: unknown }).certificado_url)),
     ...si("lecturaCertificado", lecturaDe((v as unknown as { certificado_lectura?: unknown }).certificado_lectura)),
