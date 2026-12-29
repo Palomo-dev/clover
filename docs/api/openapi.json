@@ -40245,6 +40245,29 @@
             "description": "Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia)"
           },
           {
+            "name": "intereses",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "maxItems": 10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sin cuenta: las categorías que eligió. No se guardan; con cuenta no cuentan",
+              "title": "Intereses"
+            },
+            "description": "Sin cuenta: las categorías que eligió. No se guardan; con cuenta no cuentan"
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -40901,6 +40924,43 @@
               "type": "string",
               "title": "Codigo"
             }
+          },
+          {
+            "name": "municipio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 5
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Municipio de quien mira (código DANE de 5 cifras)",
+              "title": "Municipio"
+            },
+            "description": "Municipio de quien mira (código DANE de 5 cifras)"
+          },
+          {
+            "name": "departamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia)",
+              "title": "Departamento"
+            },
+            "description": "Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia)"
           },
           {
             "name": "authorization",
@@ -46153,6 +46213,270 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Ajustar Cuenta Gustos Categorias  Categoria  Put"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/gustos/detalles/{tipo}/{codigo}": {
+      "delete": {
+        "tags": [
+          "Social · contenido"
+        ],
+        "summary": "Quitar un producto, una marca o un tipo de video de lo aprendido (C18)",
+        "operationId": "quitar_detalle_cuenta_gustos_detalles__tipo___codigo__delete",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "producto",
+                "marca",
+                "formato"
+              ],
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Quitar Detalle Cuenta Gustos Detalles  Tipo   Codigo  Delete"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cuenta/gustos/propuestas/{categoria}": {
+      "post": {
+        "tags": [
+          "Social · contenido"
+        ],
+        "summary": "Contestar «Has visto varias motos, ¿quieres ver más?» (C17). Repetible",
+        "operationId": "responder_propuesta_cuenta_gustos_propuestas__categoria__post",
+        "parameters": [
+          {
+            "name": "categoria",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Categoria"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoPropuesta"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Responder Propuesta Cuenta Gustos Propuestas  Categoria  Post"
                 }
               }
             }
@@ -95416,6 +95740,20 @@
             "minimum": 0.0,
             "title": "Nueva"
           },
+          "siguiendo": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Siguiendo",
+            "description": "Sigue al rifador. Si falta, queda el de hoy"
+          },
           "variedad": {
             "type": "integer",
             "maximum": 100.0,
@@ -95526,6 +95864,19 @@
             "maxItems": 10,
             "minItems": 1,
             "title": "Premios"
+          },
+          "formato": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formato",
+            "description": "Tipo de video. Si no viene, no se toca"
           }
         },
         "type": "object",
@@ -95635,6 +95986,24 @@
         },
         "type": "object",
         "title": "CuerpoPrivacidad"
+      },
+      "CuerpoPropuesta": {
+        "properties": {
+          "respuesta": {
+            "type": "string",
+            "enum": [
+              "si",
+              "no",
+              "ignorada"
+            ],
+            "title": "Respuesta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "respuesta"
+        ],
+        "title": "CuerpoPropuesta"
       },
       "CuerpoPrueba": {
         "properties": {
@@ -96068,8 +96437,24 @@
             "maximum": 3600.0,
             "minimum": 0.0,
             "title": "Segundos",
-            "description": "Segundos vistos (se guarda el mayor)",
+            "description": "Hasta qué segundo del video llegó (se guarda el mayor)",
             "default": 0
+          },
+          "salida": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "deslizo",
+                  "otra"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salida",
+            "description": "«deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema"
           }
         },
         "type": "object",
@@ -105810,6 +106195,32 @@
               }
             ],
             "title": "Hasta"
+          },
+          "producto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producto",
+            "description": "Código. Si no viene, no se toca; null: no se sabe"
+          },
+          "marca": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marca",
+            "description": "Código. Si no viene, no se toca; null: no se sabe"
           }
         },
         "type": "object",

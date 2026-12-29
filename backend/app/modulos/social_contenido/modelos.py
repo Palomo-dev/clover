@@ -305,6 +305,53 @@ class VideoPremio(Base):
     revisado_en: Mapped[datetime | None]
 
 
+class Origen(StrEnum):
+    DECLARADO = "declarado"  # lo escribió el rifador en el premio
+    RECONOCIDO = "reconocido"  # se vio en un video, con seguridad suficiente
+    PERSONA = "persona"  # lo dijo alguien del panel: no se vuelve a tocar
+
+
+class PremioDetalle(Base):
+    """Qué producto y qué marca es cada premio, con códigos de `vision/catalogo.py`."""
+
+    __tablename__ = "soc_premios_detalle"
+    __table_args__ = (
+        check_enum("producto_origen", Origen),
+        check_enum("marca_origen", Origen),
+        Index("ix_soc_premios_detalle_por_confirmar", "premio_id", postgresql_where=text("sugerido IS NOT NULL")),
+    )
+
+    premio_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("premios_rifa.id", ondelete="CASCADE"), primary_key=True)
+    producto: Mapped[str | None] = mapped_column(String(40))
+    producto_origen: Mapped[str | None] = mapped_column(String(12))
+    producto_pb: Mapped[int | None] = mapped_column(SmallInteger)
+    marca: Mapped[str | None] = mapped_column(String(40))
+    marca_origen: Mapped[str | None] = mapped_column(String(12))
+    marca_pb: Mapped[int | None] = mapped_column(SmallInteger)
+    # {producto, seguridad_pb, contradice, video}: lo que se vio y no se usa hasta que alguien lo confirme.
+    sugerido: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    huella: Mapped[str] = mapped_column(String(32), nullable=False)  # del texto leído: si cambia, se lee otra vez
+    actualizado_en: Mapped[datetime] = mapped_column(nullable=False)
+    revisado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+
+
+class VideoContenido(Base):
+    """Qué se vio en cada video al mirarlo. Una vez por video y por versión del reconocedor."""
+
+    __tablename__ = "soc_video_contenido"
+    __table_args__ = (CheckConstraint("estado IN ('listo', 'fallo')", name="estado_valido"),)
+
+    video_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("soc_videos.id", ondelete="CASCADE"), primary_key=True)
+    estado: Mapped[str] = mapped_column(String(8), nullable=False)
+    formato: Mapped[str | None] = mapped_column(String(24))  # solo si se está seguro o lo dijo una persona
+    formato_origen: Mapped[str | None] = mapped_column(String(12))
+    # {formato: [código, seguridad], otros: [[código, seguridad, segundos]], cuadros}. Nada de personas ni textos.
+    visto: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
+    version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    intentos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1, server_default="1")
+    analizado_en: Mapped[datetime | None]
+
+
 class TipoSenal(StrEnum):
     VISTA = "vista"
     GUARDADO = "guardado"
@@ -357,6 +404,11 @@ class GustoPersona(Base):
     aprendido: Mapped[dict[str, float]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'")
     )  # categoría → puntos de lo que hizo, sin lo elegido
+    # {producto|marca|formato: {código: de −0,5 a 1}}, y lo que la persona quitó: ["producto:moto-deportiva"]
+    detalle: Mapped[dict[str, dict[str, float]]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'")
+    )
+    detalle_fuera: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'"))
     calculado_en: Mapped[datetime | None]
     pendiente: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
     borrado_en: Mapped[datetime | None]

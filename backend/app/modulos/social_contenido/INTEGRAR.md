@@ -98,6 +98,13 @@ Todos «supuesto» (ajustables en A11): `soc_feed_peso_gusto` 35, `soc_feed_peso
 `soc_video_duracion_maxima` 60, `soc_video_revision_horas` 24, `soc_video_deshacer_segundos` 10,
 `soc_video_toma_minutos` 30, `soc_atribucion_horas` 24, `soc_preguntas_por_hora` 10, `soc_escasez_umbral_pb` 1000.
 
+## Reconocer productos (`vision/` y `contenido.py`)
+
+Dos trabajos de fondo: `leer_productos` (lo que el rifador escribió) y `reconocer_contenido` (mira cada video publicado una
+vez, en el carril «videos»). Corren en este servidor, sin otro servicio. Qué usa, cuánto acierta y qué no distingue:
+`vision/modelos_ia/LEEME.md`. Si cambian las frases de `vision/catalogo.py`: `python -m scripts.armar_frases_vision`.
+En producción no mira videos hasta que se conecte el servicio de video; lo que escribió el rifador sí cuenta.
+
 ## Eventos que publica y que escucha
 
 Escucha: `rifa.estado_cambiado` → si `desde = en_venta` y `hacia ≠ en_venta`, retira los videos publicados y en

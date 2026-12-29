@@ -1,0 +1,189 @@
+"""Mira las fotos de un video y dice qué producto y qué marca se ven, en qué segundos sale cada premio y de qué tipo es.
+
+Lo que declaró el rifador manda: dentro de la categoría del premio, el modelo solo escoge entre los productos de esa
+categoría. Cada respuesta trae su seguridad en puntos básicos; quien la usa decide desde cuánto la cree.
+
+De las personas solo se mira si hay una cara en la foto, para saber si alguien explica. No se reconoce a nadie, no se
+guarda su cara y no se dice nada de cómo es.
+"""
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from app.modulos.identidad import rostro
+from app.modulos.identidad import texto as lector
+from app.modulos.social_contenido.vision import catalogo, modelo, texto
+from app.modulos.social_contenido.vision.cuadros import Cuadro
+
+CARA_MINIMA = 0.10  # alto de la cara frente al de la foto: más pequeña es alguien que pasa
+LETRAS_MINIMAS = 0.12  # parte de la foto que ocupan los letreros
+CAMBIO = 0.25  # desde aquí, dos fotos seguidas muestran partes distintas
+LECTURAS = 6  # en cuántas fotos se buscan marcas escritas
+SEGURIDAD_LETRA = 80
+
+
+@dataclass(frozen=True)
+class Premio:
+    id: str
+    categoria: str | None
+    producto: str | None = None  # lo que ya se sabe por lo que declaró
+
+
+@dataclass(frozen=True)
+class Hallazgo:
+    codigo: str
+    seguridad_pb: int
+    segundos: tuple[int, ...] = ()
+
+
+@dataclass
+class Visto:
+    cuadros: int
+    productos: dict[str, Hallazgo] = field(default_factory=dict)  # por id de premio
+    marcas: dict[str, Hallazgo] = field(default_factory=dict)  # por id de premio
+    partes: dict[str, tuple[int, int, int]] = field(default_factory=dict)  # id de premio: desde, hasta, seguridad
+    formato: Hallazgo = Hallazgo("otro", 0)
+    otros: list[Hallazgo] = field(default_factory=list)  # productos que se ven y no son de la rifa
+
+
+def _pb(x: float) -> int:
+    return max(0, min(10000, round(float(x) * 10000)))
+
+
+def mirar(cuadros: list[Cuadro], duracion: int, premios: list[Premio]) -> Visto:
+    visto = Visto(len(cuadros))
+    e = modelo.convertir([c.foto for c in cuadros])
+    segundos = np.array([c.segundo for c in cuadros])
+    productos = catalogo.visibles()
+    parecidos = np.stack(
+        [*(modelo.parecido(e, p.frases) for p in productos), modelo.parecido(e, catalogo.NADA)], axis=1
+    )
+    for p in premios:
+        if p.producto is None or catalogo.PRODUCTO[p.producto].frases:
+            h = _producto(parecidos, segundos, p.categoria)
+            if h is not None:
+                visto.productos[p.id] = h
+    visto.partes = _partes(parecidos, segundos, duracion, premios)
+    letras = _letreros(cuadros)
+    visto.marcas = _marcas(letras, premios)
+    visto.otros = _otros(parecidos, segundos, {p.categoria for p in premios})
+    visto.formato = _formato(cuadros, e, parecidos, letras)
+    return visto
+
+
+def _columnas(categorias: set[str | None]) -> list[int]:
+    return [i for i, p in enumerate(catalogo.visibles()) if p.categoria in categorias]
+
+
+def _producto(parecidos: np.ndarray, segundos: np.ndarray, categoria: str | None) -> Hallazgo | None:
+    """El producto de esa categoría que más se ve. Las fotos donde no se ve ninguno no cuentan."""
+    columnas = _columnas({categoria})
+    if not columnas:
+        return None
+    suyos = parecidos[:, [*columnas, -1]]
+    p = modelo.proporciones(suyos)
+    con = p[:, -1] < 0.5
+    if not con.any():
+        return None
+    # Varias fotos que coinciden pesan como su promedio: una sola muy segura no le gana a las demás.
+    juntas = modelo.proporciones(suyos[con].mean(axis=0, keepdims=True))[0]
+    i = int(juntas[:-1].argmax())
+    # Si se ve en menos de la cuarta parte del video, pudo ser algo que pasó por detrás.
+    seguridad = float(juntas[i]) * min(1.0, 0.6 + 1.6 * float(con.mean()))
+    donde = tuple(int(s) for s in segundos[con & (p[:, :-1].argmax(axis=1) == i)])
+    return Hallazgo(catalogo.visibles()[columnas[i]].codigo, _pb(seguridad), donde)
+
+
+def _partes(
+    parecidos: np.ndarray, segundos: np.ndarray, duracion: int, premios: list[Premio]
+) -> dict[str, tuple[int, int, int]]:
+    """En qué segundos sale cada premio. Dos premios que se ven igual (dos celulares) no se separan: lo dice alguien."""
+    grupos: dict[str, tuple[int, ...]] = {}
+    for p in premios:
+        cols = _columnas({p.categoria})
+        if p.producto and catalogo.PRODUCTO[p.producto].frases:
+            cols = [i for i in cols if catalogo.visibles()[i].codigo == p.producto]
+        grupos[p.id] = tuple(cols)
+    usadas = [c for cols in grupos.values() for c in cols]
+    if any(not cols for cols in grupos.values()) or len(usadas) != len(set(usadas)):
+        return {}
+    ids = list(grupos)
+    por_premio = np.stack([parecidos[:, list(grupos[i])].max(axis=1) for i in ids] + [parecidos[:, -1]], axis=1)
+    p = modelo.proporciones(por_premio)
+    cual = p.argmax(axis=1)
+    medio = duracion / len(segundos) / 2
+    salida = {}
+    for n, ident in enumerate(ids):
+        suyas = np.flatnonzero(cual == n)
+        if not len(suyas):
+            continue
+        tramos = np.split(suyas, np.flatnonzero(np.diff(suyas) > 2) + 1)  # una foto dudosa en medio no lo corta
+        t = max(tramos, key=len)
+        desde = max(0, round(float(segundos[t[0]]) - medio))
+        hasta = min(duracion, max(desde + 1, round(float(segundos[t[-1]]) + medio)))
+        salida[ident] = (desde, hasta, _pb(float(p[t, n].mean())))
+    return salida
+
+
+def _letreros(cuadros: list[Cuadro]) -> list[tuple[str, float]]:
+    """Por foto leída: lo que dice, en `llano`, y qué parte de la foto ocupa."""
+    salto = max(1, len(cuadros) // LECTURAS)
+    salida = []
+    for c in cuadros[::salto][:LECTURAS]:
+        renglones = [r for r in lector.letreros(c.foto) if r.seguridad >= SEGURIDAD_LETRA]
+        alto, ancho = c.foto.shape[:2]
+        area = sum((r.x2 - r.x1) * r.alto for r in renglones) / (alto * ancho)  # la foto ya viene de 960 o menos
+        salida.append((texto.llano(" ".join(r.texto for r in renglones)), float(area)))
+    return salida
+
+
+def _marcas(letras: list[tuple[str, float]], premios: list[Premio]) -> dict[str, Hallazgo]:
+    """La marca escrita en el producto o en un letrero. Leerla en una sola foto no basta para creerla."""
+    salida = {}
+    for p in premios:
+        if p.categoria is None or sum(1 for x in premios if x.categoria == p.categoria) > 1:
+            continue
+        veces: dict[str, int] = {}
+        for dice, _ in letras:
+            for m in texto.marcas(dice, p.categoria, con_modelos=False):
+                veces[m] = veces.get(m, 0) + 1
+        if not veces:
+            continue
+        mejor = max(veces, key=lambda m: veces[m])
+        resto = sum(veces.values()) - veces[mejor]
+        seguridad = {1: 0.6, 2: 0.9}.get(veces[mejor], 0.96) * veces[mejor] / (veces[mejor] + resto)
+        salida[p.id] = Hallazgo(mejor, _pb(seguridad))
+    return salida
+
+
+def _otros(parecidos: np.ndarray, segundos: np.ndarray, suyas: set[str | None]) -> list[Hallazgo]:
+    """Lo que se ve y no es de la rifa. Solo lo mira el equipo."""
+    p = modelo.proporciones(parecidos)
+    salida = []
+    for i, x in enumerate(catalogo.visibles()):
+        donde = p[:, i] >= 0.85
+        if x.categoria not in suyas and donde.sum() >= 2:
+            salida.append(Hallazgo(x.codigo, _pb(p[donde, i].mean()), tuple(int(s) for s in segundos[donde])))
+    return sorted(salida, key=lambda h: -len(h.segundos))[:3]
+
+
+def _formato(cuadros: list[Cuadro], e: np.ndarray, parecidos: np.ndarray, letras: list[tuple[str, float]]) -> Hallazgo:
+    """De qué tipo es el video, por lo que se cuenta en las fotos: caras, letreros, uso y cuánto cambia."""
+    conletras = float(np.mean([area >= LETRAS_MINIMAS for _, area in letras])) if letras else 0.0
+    caras = float(
+        np.mean([any(r.alto >= CARA_MINIMA * c.foto.shape[0] for r in rostro.caras(c.foto)) for c in cuadros])
+    )
+    tres = [catalogo.FORMATO[f].frases for f in ("producto_de_cerca", "persona_explica", "prueba_en_uso")]
+    uso = float(modelo.proporciones(np.stack([modelo.parecido(e, f) for f in tres], axis=1))[:, 2].mean())
+    con_producto = float((modelo.proporciones(parecidos)[:, -1] < 0.5).mean())
+    cambia = float(np.mean(1 - (e[1:] * e[:-1]).sum(axis=1) >= CAMBIO)) if len(e) > 1 else 0.0
+    notas = {
+        "texto_y_musica": conletras * (1 - caras),
+        "persona_explica": caras,
+        "prueba_en_uso": uso * (1 - 0.5 * caras),
+        "recorrido_detalles": con_producto * (1 - caras) * (1 - uso) * min(1.0, 2 * cambia),
+        "producto_de_cerca": con_producto * (1 - caras) * (1 - uso) * (1 - min(1.0, 2 * cambia)),
+    }
+    mejor = max(notas, key=lambda k: notas[k])
+    return Hallazgo(mejor, _pb(notas[mejor])) if notas[mejor] >= 0.4 else Hallazgo("otro", 0)

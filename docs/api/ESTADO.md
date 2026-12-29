@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**647 de 647 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**649 de 649 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -296,6 +296,8 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | C18 | `PATCH` | `/cuenta/gustos` | Aprender de lo que hago y qué más me muestran | listo |
 | C18 | `DELETE` | `/cuenta/gustos` | Borrar lo aprendido | listo |
 | C18 | `PUT` | `/cuenta/gustos/categorias/{categoria}` | Mostrarme más, menos o nunca | listo |
+| C18 | `DELETE` | `/cuenta/gustos/detalles/{tipo}/{codigo}` | Quitar un producto o una marca aprendidos | listo |
+| C17 | `POST` | `/cuenta/gustos/propuestas/{categoria}` | Contestar si quiere ver más de un tema | listo |
 | C19 | `GET` | `/rifadores/{codigo}/perfil` | Perfil del rifador | listo |
 | C19 | `GET` | `/rifadores/{codigo}/rifas` | Rifas activas o pasadas | listo |
 | C19 | `GET` | `/rifadores/{codigo}/videos` | Videos del rifador | listo |

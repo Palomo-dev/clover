@@ -74,6 +74,8 @@ CARRILES: dict[str, tuple[str, ...]] = {
         "revision_automatica.revision_automatica",
         "revision_automatica.revision_muestra",
     ),
+    # Mira videos con un modelo en este mismo procesador: unos segundos por video.
+    "videos": ("social_contenido.reconocer_contenido",),
     "sellado": ("transparencia.transparencia_sellos",),
     FONDO: (),
 }

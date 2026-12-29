@@ -1,0 +1,334 @@
+"""Qué producto, qué marca y qué tipo de contenido tiene cada video, con el reconocedor propio de `vision/`.
+
+Son dos trabajos de fondo; abrir Descubrir nunca espera por ellos:
+
+- `declarar_pendientes`: lee lo que el rifador escribió en cada premio. Vuelve a leer si el texto cambia.
+- `reconocer_videos`: mira cada video publicado una sola vez por versión del reconocedor.
+
+Lo que dijo una persona no se toca; lo declarado manda sobre lo que se ve, y lo que se ve solo se usa desde
+`soc_reconocer_minimo_pb`. Lo demás queda sugerido para que alguien lo confirme. No interviene en aprobar ni en rechazar
+videos.
+"""
+
+import uuid
+from datetime import timedelta
+from typing import Any, BinaryIO
+
+import structlog
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.core import reloj
+from app.core.errores import ErrorClover
+from app.modulos.acceso.modelos import Usuario
+from app.modulos.rifas import premios
+from app.modulos.rifas.modelos import PremioRifa
+from app.modulos.social_contenido import comun
+from app.modulos.social_contenido.adaptador_video import servicio_video
+from app.modulos.social_contenido.modelos import (
+    EstadoReconocimiento,
+    EstadoVideo,
+    Origen,
+    PremioDetalle,
+    Video,
+    VideoContenido,
+    VideoPremio,
+)
+from app.modulos.social_contenido.vision import catalogo, cuadros, modelo, reconocer, texto
+from app.trabajos import sigue
+
+log = structlog.get_logger("clover.contenido")
+INTENTOS = 3
+ESPERA = timedelta(hours=1)
+SUGERIR_PB = 5000  # con menos, ni siquiera vale la pena preguntarle a alguien
+_E = EstadoReconocimiento
+
+
+def _huella() -> Any:
+    return func.md5(
+        func.concat_ws(
+            "|", PremioRifa.categoria, func.coalesce(PremioRifa.nombre, ""), func.coalesce(PremioRifa.descripcion, "")
+        )
+    )
+
+
+def _declarar(db: Session, condicion: Any, maximo: int) -> int:
+    """Sin commit."""
+    filas = db.execute(
+        select(PremioRifa.id, PremioRifa.categoria, PremioRifa.nombre, PremioRifa.descripcion, _huella())
+        .outerjoin(PremioDetalle, PremioDetalle.premio_id == PremioRifa.id)
+        .where(condicion, or_(PremioDetalle.premio_id.is_(None), PremioDetalle.huella != _huella()))
+        .order_by(PremioRifa.id)
+        .limit(maximo)
+    ).all()
+    codigos = premios.codigos_categoria(db)
+    ahora = reloj.ahora()
+    for ident, categoria, nombre, descripcion, huella in filas:
+        producto, marca = texto.leer(codigos.get((categoria or "").lower()), nombre, descripcion)
+        db.execute(
+            insert(PremioDetalle)
+            .values(premio_id=ident, huella=huella, actualizado_en=ahora)
+            .on_conflict_do_nothing(index_elements=["premio_id"])
+        )
+        fila = db.get(PremioDetalle, ident, with_for_update=True, populate_existing=True)
+        assert fila is not None
+        fila.huella, fila.actualizado_en = huella, ahora
+        # Cambió el texto: lo que se vio en los videos puede ser de otro premio y se vuelve a mirar.
+        if fila.producto_origen != Origen.PERSONA:
+            fila.producto, fila.producto_pb = producto, None
+            fila.producto_origen = Origen.DECLARADO if producto else None
+            fila.sugerido = None
+        if fila.marca_origen != Origen.PERSONA:
+            fila.marca, fila.marca_pb, fila.marca_origen = marca, None, Origen.DECLARADO if marca else None
+    db.flush()
+    return len(filas)
+
+
+def declarar_pendientes(db: Session, maximo: int = 500) -> int:
+    """Trabajo: los premios de las rifas que tienen algún video publicado."""
+    con_video = select(Video.rifa_id).where(Video.estado == EstadoVideo.PUBLICADO)
+    n = _declarar(db, PremioRifa.rifa_id.in_(con_video), maximo)
+    db.commit()
+    return n
+
+
+def _abrir(db: Session, video: Video) -> BinaryIO:
+    return servicio_video().abrir(db, video.archivo_ref)[1]
+
+
+def reconocer_videos(db: Session, maximo: int = 5) -> int:
+    """Trabajo: cada video tarda unos 10 segundos. Van de a pocos y sin tener nada bloqueado mientras se mira."""
+    ahora = reloj.ahora()
+    ids = db.scalars(
+        select(Video.id)
+        .outerjoin(VideoContenido, VideoContenido.video_id == Video.id)
+        .where(
+            Video.estado == EstadoVideo.PUBLICADO,
+            or_(
+                VideoContenido.video_id.is_(None),
+                VideoContenido.version < modelo.VERSION,
+                and_(
+                    VideoContenido.estado == "fallo",
+                    VideoContenido.intentos < INTENTOS,
+                    VideoContenido.analizado_en < ahora - ESPERA,
+                ),
+            ),
+        )
+        .order_by(Video.publicado_en.desc())
+        .limit(maximo)
+    ).all()
+    n = 0
+    for ident in ids:
+        if not sigue():
+            break
+        video = db.get(Video, ident)
+        if video is None:
+            continue
+        _declarar(db, PremioRifa.rifa_id == video.rifa_id, 10)
+        esperados = _esperados(db, video.rifa_id)
+        duracion, codigo = video.duracion_segundos, video.codigo
+        visto = None
+        try:
+            with _abrir(db, video) as flujo:
+                db.commit()
+                visto = reconocer.mirar(cuadros.sacar(flujo), duracion, esperados)
+        except (ErrorClover, cuadros.VideoNoAbre, OSError) as e:
+            db.rollback()
+            log.warning("video_sin_reconocer", video=codigo, motivo=type(e).__name__)
+        except Exception:  # un video raro no puede dejar sin mirar a los que siguen
+            db.rollback()
+            log.exception("reconocer_fallido", video=codigo)
+        _guardar(db, ident, visto)
+        db.commit()
+        n += visto is not None
+    return n
+
+
+def _esperados(db: Session, rifa_id: uuid.UUID) -> list[reconocer.Premio]:
+    codigos = premios.codigos_categoria(db)
+    filas = db.execute(
+        select(PremioRifa.id, PremioRifa.categoria, PremioDetalle.producto)
+        .outerjoin(PremioDetalle, PremioDetalle.premio_id == PremioRifa.id)
+        .where(PremioRifa.rifa_id == rifa_id)
+        .order_by(PremioRifa.orden)
+    )
+    return [reconocer.Premio(str(i), codigos.get((c or "").lower()), p) for i, c, p in filas]
+
+
+def _guardar(db: Session, video_id: uuid.UUID, visto: reconocer.Visto | None) -> None:
+    ahora = reloj.ahora()
+    db.execute(
+        insert(VideoContenido)
+        .values(video_id=video_id, estado="fallo", version=modelo.VERSION, intentos=0)
+        .on_conflict_do_nothing(index_elements=["video_id"])
+    )
+    fila = db.get(VideoContenido, video_id, with_for_update=True, populate_existing=True)
+    video = db.get(Video, video_id)
+    assert fila is not None and video is not None
+    fila.intentos = 1 if fila.version < modelo.VERSION else fila.intentos + 1
+    fila.version, fila.analizado_en = modelo.VERSION, ahora
+    if visto is None:
+        fila.estado = "fallo"
+        return
+    minimo = int(comun.parametro(db, "soc_reconocer_minimo_pb"))
+    fila.estado = "listo"
+    fila.visto = {
+        "cuadros": visto.cuadros,
+        "formato": [visto.formato.codigo, visto.formato.seguridad_pb],
+        "otros": [[h.codigo, h.seguridad_pb, list(h.segundos)] for h in visto.otros],
+    }
+    if fila.formato_origen != Origen.PERSONA:
+        seguro = visto.formato.seguridad_pb >= minimo
+        fila.formato = visto.formato.codigo if seguro else None
+        fila.formato_origen = Origen.RECONOCIDO if seguro else None
+    for premio_id in db.scalars(select(PremioRifa.id).where(PremioRifa.rifa_id == video.rifa_id)).all():
+        _anotar_premio(db, video, premio_id, visto, minimo)
+
+
+def _anotar_premio(db: Session, video: Video, premio_id: uuid.UUID, visto: reconocer.Visto, minimo: int) -> None:
+    detalle = db.get(PremioDetalle, premio_id, with_for_update=True, populate_existing=True)
+    producto, marca = visto.productos.get(str(premio_id)), visto.marcas.get(str(premio_id))
+    if detalle is not None:
+        libre = detalle.producto_origen in (None, Origen.RECONOCIDO)
+        if producto is not None and libre and producto.seguridad_pb >= max(minimo, detalle.producto_pb or 0):
+            detalle.producto, detalle.producto_pb = producto.codigo, producto.seguridad_pb
+            detalle.producto_origen, detalle.sugerido = Origen.RECONOCIDO, None
+        elif producto is not None and producto.codigo != detalle.producto:
+            contradice = detalle.producto is not None
+            if detalle.producto_origen != Origen.PERSONA and producto.seguridad_pb >= (
+                minimo if contradice else SUGERIR_PB
+            ):
+                detalle.sugerido = {
+                    "producto": producto.codigo,
+                    "seguridad_pb": producto.seguridad_pb,
+                    "contradice": contradice,
+                    "video": video.codigo,
+                }
+        if (
+            marca is not None
+            and detalle.marca_origen in (None, Origen.RECONOCIDO)
+            and marca.seguridad_pb >= max(minimo, detalle.marca_pb or 0)
+        ):
+            detalle.marca, detalle.marca_pb, detalle.marca_origen = marca.codigo, marca.seguridad_pb, Origen.RECONOCIDO
+        detalle.actualizado_en = reloj.ahora()
+    fila = db.get(VideoPremio, (video.id, premio_id), with_for_update=True)
+    if fila is not None and fila.estado in (_E.CONFIRMADO, _E.NO_APARECE):
+        return
+    if fila is None:
+        fila = VideoPremio(video_id=video.id, premio_id=premio_id)
+        db.add(fila)
+    desde, hasta, seguridad = visto.partes.get(str(premio_id), (None, None, 0))
+    fila.desde, fila.hasta, fila.seguridad_pb = desde, hasta, seguridad
+    fila.estado = _E.RECONOCIDO if seguridad >= minimo else _E.POR_CONFIRMAR
+
+
+# ---- Panel -------------------------------------------------------------------------------------------------------
+
+
+def de_premios(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:
+    """Por premio: producto, marca, de dónde salieron y lo que falta confirmar."""
+    salida = {}
+    for d in db.scalars(select(PremioDetalle).where(PremioDetalle.premio_id.in_(ids))):
+        s = d.sugerido
+        salida[d.premio_id] = {
+            "producto": d.producto,
+            "producto_nombre": catalogo.PRODUCTO[d.producto].nombre if d.producto in catalogo.PRODUCTO else None,
+            "producto_origen": d.producto_origen,
+            "producto_pb": d.producto_pb,
+            "marca": d.marca,
+            "marca_nombre": catalogo.MARCA[d.marca].nombre if d.marca in catalogo.MARCA else None,
+            "marca_origen": d.marca_origen,
+            "marca_pb": d.marca_pb,
+            "sugerido": {
+                "producto": s["producto"],
+                "producto_nombre": catalogo.PRODUCTO[s["producto"]].nombre,
+                "seguridad_pb": s["seguridad_pb"],
+                "contradice": s["contradice"],
+            }
+            if s and s["producto"] in catalogo.PRODUCTO
+            else None,
+        }
+    return salida
+
+
+SIN_DETALLE: dict[str, Any] = {
+    k: None
+    for k in (
+        *("producto", "producto_nombre", "producto_origen", "producto_pb"),
+        *("marca", "marca_nombre", "marca_origen", "marca_pb", "sugerido"),
+    )
+}
+
+
+def opciones(categoria: str | None) -> dict[str, list[dict[str, str]]]:
+    return {
+        "productos": [{"codigo": p.codigo, "nombre": p.nombre} for p in catalogo.productos_de(categoria)],
+        "marcas": [
+            {"codigo": m.codigo, "nombre": m.nombre}
+            for m in sorted(catalogo.MARCAS, key=lambda m: m.nombre.lower())
+            if categoria in m.categorias
+        ],
+    }
+
+
+def del_video(db: Session, video: Video) -> dict[str, Any]:
+    f = db.get(VideoContenido, video.id)
+    visto = f.visto if f else {}
+    parece, seguridad = visto.get("formato") or [None, None]
+    return {
+        "estado": f.estado if f else "sin_analizar",
+        "formato": f.formato if f else None,
+        "formato_nombre": catalogo.FORMATO[f.formato].nombre if f and f.formato in catalogo.FORMATO else None,
+        "formato_origen": f.formato_origen if f else None,
+        "formato_parece": parece if f and f.formato is None and parece != "otro" else None,
+        "formato_pb": seguridad,
+        "tambien_se_ve": [
+            {"codigo": c, "nombre": catalogo.PRODUCTO[c].nombre, "seguridad_pb": pb, "segundos": s}
+            for c, pb, s in visto.get("otros", [])
+            if c in catalogo.PRODUCTO
+        ],
+        "formatos": [{"codigo": x.codigo, "nombre": x.nombre} for x in catalogo.FORMATOS],
+        "analizado_en": comun.en_bogota(f.analizado_en) if f else None,
+    }
+
+
+def corregir(db: Session, actor: Usuario, video: Video, partes: list[dict[str, Any]], formato: str | None) -> list[str]:
+    """Lo que dijo la persona del panel. `partes`: solo trae `producto` y `marca` si los mandó. Sin commit.
+    Devuelve qué cambió, para la bitácora."""
+    codigos = premios.codigos_categoria(db)
+    cambios = []
+    _declarar(db, PremioRifa.rifa_id == video.rifa_id, 10)
+    for parte in partes:
+        premio = db.get(PremioRifa, uuid.UUID(str(parte["premio_id"])))
+        detalle = db.get(PremioDetalle, uuid.UUID(str(parte["premio_id"])), with_for_update=True)
+        assert premio is not None and detalle is not None
+        categoria = codigos.get((premio.categoria or "").lower())
+        if "producto" in parte:
+            p = parte["producto"]
+            if p is not None and (p not in catalogo.PRODUCTO or catalogo.PRODUCTO[p].categoria != categoria):
+                raise ErrorClover("PRODUCTO_INVALIDO", "Ese producto no es de la categoría del premio.", 422)
+            detalle.producto, detalle.producto_origen, detalle.producto_pb = p, Origen.PERSONA, None
+            detalle.sugerido = None
+            cambios.append(f"producto:{p}")
+        if "marca" in parte:
+            m = parte["marca"]
+            if m is not None and (m not in catalogo.MARCA or categoria not in catalogo.MARCA[m].categorias):
+                raise ErrorClover("MARCA_INVALIDA", "Esa marca no es de la categoría del premio.", 422)
+            detalle.marca, detalle.marca_origen, detalle.marca_pb = m, Origen.PERSONA, None
+            cambios.append(f"marca:{m}")
+        detalle.revisado_por, detalle.actualizado_en = actor.id, reloj.ahora()
+    if formato is not None:
+        if formato not in catalogo.FORMATO:
+            raise ErrorClover("TIPO_DE_VIDEO_INVALIDO", "Ese tipo de video no está en la lista.", 422)
+        db.execute(
+            insert(VideoContenido)
+            .values(video_id=video.id, estado="listo", version=0, intentos=0)
+            .on_conflict_do_nothing(index_elements=["video_id"])
+        )
+        fila = db.get(VideoContenido, video.id, with_for_update=True, populate_existing=True)
+        assert fila is not None
+        fila.formato, fila.formato_origen = formato, Origen.PERSONA
+        cambios.append(f"formato:{formato}")
+    db.flush()
+    return cambios

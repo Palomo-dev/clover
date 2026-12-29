@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 537 esquemas · 682 operaciones (646 «listo») · 0 rutas pendientes
+ * 538 esquemas · 684 operaciones (648 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -1266,6 +1266,8 @@ export interface CuerpoPesos {
   cierra_pronto: number;
   interesa: number;
   nueva: number;
+  /** Sigue al rifador. Si falta, queda el de hoy. */
+  siguiendo?: number | null;
   variedad: number;
   /** Lista configuracion. */
   motivo_codigo: string;
@@ -1288,6 +1290,8 @@ export interface CuerpoPregunta {
 
 export interface CuerpoPremios {
   premios: PartePremio[];
+  /** Tipo de video. Si no viene, no se toca. */
+  formato?: string | null;
 }
 
 export interface CuerpoPrivacidad {
@@ -1302,6 +1306,10 @@ export interface CuerpoPrivacidad {
   /** Las rifas en las que vas, nunca tus números ni cuánto gastas. */
   mostrar_rifas?: boolean | null;
   quien_escribe?: ('todos' | 'seguidos' | 'nadie') | null;
+}
+
+export interface CuerpoPropuesta {
+  respuesta: 'si' | 'no' | 'ignorada';
 }
 
 export interface CuerpoPrueba {
@@ -1397,8 +1405,10 @@ export interface CuerpoVideo {
 }
 
 export interface CuerpoVista {
-  /** Segundos vistos (se guarda el mayor) */
+  /** Hasta qué segundo del video llegó (se guarda el mayor) */
   segundos?: number;
+  /** «deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema. */
+  salida?: ('deslizo' | 'otra') | null;
 }
 
 export interface Cumplimiento {
@@ -3314,6 +3324,10 @@ export interface PartePremio {
   aparece?: boolean;
   desde?: number | null;
   hasta?: number | null;
+  /** Código. Si no viene, no se toca; null: no se sabe. */
+  producto?: string | null;
+  /** Código. Si no viene, no se toca; null: no se sabe. */
+  marca?: string | null;
 }
 
 export interface PasarCaso {
@@ -9776,6 +9790,8 @@ export interface Operaciones {
       municipio?: string | null;
       /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
       departamento?: string | null;
+      /** Sin cuenta: las categorías que eligió. No se guardan; con cuenta no cuentan. */
+      intereses?: string[] | null;
       /** Cursor opaco que devolvió la página anterior. */
       cursor?: string | null;
       /** Elementos por página (máximo 50) */
@@ -9844,7 +9860,12 @@ export interface Operaciones {
     ruta: {
       codigo: string;
     };
-    consulta: never;
+    consulta: {
+      /** Municipio de quien mira (código DANE de 5 cifras) */
+      municipio?: string | null;
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+    };
     encabezados: {
       authorization?: string | null;
     };
@@ -10376,6 +10397,31 @@ export interface Operaciones {
       authorization?: string | null;
     };
     cuerpo: CuerpoAjuste;
+    salida: Record<string, unknown>;
+  };
+  /** Quitar un producto, una marca o un tipo de video de lo aprendido (C18) · C18 · listo */
+  'DELETE /cuenta/gustos/detalles/{tipo}/{codigo}': {
+    ruta: {
+      tipo: 'producto' | 'marca' | 'formato';
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Contestar «Has visto varias motos, ¿quieres ver más?» (C17). Repetible · C17 · listo */
+  'POST /cuenta/gustos/propuestas/{categoria}': {
+    ruta: {
+      categoria: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoPropuesta;
     salida: Record<string, unknown>;
   };
   /** Reglas de contenido, límites y mis rifas en venta (R20) · R20 · listo */
@@ -14932,6 +14978,8 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'PATCH /cuenta/gustos': { metodo: 'PATCH', ruta: '/cuenta/gustos', operacion: 'preferencias_cuenta_gustos_patch', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'DELETE /cuenta/gustos': { metodo: 'DELETE', ruta: '/cuenta/gustos', operacion: 'borrar_cuenta_gustos_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /cuenta/gustos/categorias/{categoria}': { metodo: 'PUT', ruta: '/cuenta/gustos/categorias/{categoria}', operacion: 'ajustar_cuenta_gustos_categorias__categoria__put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'DELETE /cuenta/gustos/detalles/{tipo}/{codigo}': { metodo: 'DELETE', ruta: '/cuenta/gustos/detalles/{tipo}/{codigo}', operacion: 'quitar_detalle_cuenta_gustos_detalles__tipo___codigo__delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /cuenta/gustos/propuestas/{categoria}': { metodo: 'POST', ruta: '/cuenta/gustos/propuestas/{categoria}', operacion: 'responder_propuesta_cuenta_gustos_propuestas__categoria__post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /rifador/videos/reglas': { metodo: 'GET', ruta: '/rifador/videos/reglas', operacion: 'reglas_rifador_videos_reglas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /rifador/videos/revision-previa': { metodo: 'POST', ruta: '/rifador/videos/revision-previa', operacion: 'revision_previa_rifador_videos_revision_previa_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /rifador/videos': { metodo: 'GET', ruta: '/rifador/videos', operacion: 'mis_videos_rifador_videos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },

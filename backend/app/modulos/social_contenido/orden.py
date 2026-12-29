@@ -2,7 +2,8 @@
 
     100 = le gusta 35 + cierra pronto 15 + le interesa a mucha gente 15 + es nueva 15 + lo sigue 10 + variedad 10
 
-- **Le gusta**: el gusto de la persona por la categoría del premio. Un combo entra por el premio que más le interese;
+- **Le gusta**: el gusto de la persona por la categoría del premio, afinado por el producto, la marca y el tipo de video
+  que más ve (`vision/`). Un combo entra por el premio que más le interese;
   tener más premios no suma.
 - **Cierra pronto**: completo en los últimos 3 días de venta y baja hasta cero a los 30. Si ya sabemos qué le gusta,
   solo cuenta en eso.
@@ -41,9 +42,11 @@ from app.modulos.social_contenido.modelos import (
     Descarte,
     EstadoVideo,
     ListaDescubrir,
+    PremioDetalle,
     PulsoRifa,
     Seguimiento,
     Video,
+    VideoContenido,
     Vista,
 )
 
@@ -53,6 +56,9 @@ SEGUIDOS = 2
 CADA_DISTINTO = 10
 MINUTOS_COMPARTIDA = 5
 QUEDA = Decimal("0.3")
+# Cuánto pesa cada cosa en el detalle, y cuánto puede mover el detalle al gusto por la categoría.
+DETALLE = {"producto": Decimal("0.60"), "marca": Decimal("0.25"), "formato": Decimal("0.15")}
+AFINA = Decimal("0.5")
 YA_VISTO = Decimal(1000)  # más que todos los puntos juntos: lo visto va detrás de lo que no ha visto
 PARTES = ("gusto", "cierra_pronto", "interesa", "nueva", "siguiendo", "variedad")
 _PARTES_DE_CINCO = ("gusto", "cierra_pronto", "interesa", "nueva", "variedad")  # las listas de antes del sexto peso
@@ -96,19 +102,43 @@ def _alias(db: Session) -> dict[str, list[str]]:
     return {c.codigo: [c.codigo, c.nombre.lower()] for c in catalogo.categorias(db, solo_usables=False)}
 
 
+def _de_lista(columna: Any, pesos_: dict[str, float]) -> Any:
+    if not pesos_:
+        return literal(Decimal(0))
+    return case(*((columna == c, Decimal(str(p))) for c, p in sorted(pesos_.items())), else_=Decimal(0))
+
+
+def _afinar(peso: Any, detalle: Any) -> Any:
+    """El producto, la marca y el tipo de video suben o bajan lo que ya dice la categoría, como mucho a la mitad del
+    camino. Si la categoría no le gusta, no hay nada que afinar."""
+    return case(
+        (peso <= 0, peso),
+        (detalle >= 0, peso + (1 - peso) * AFINA * detalle),
+        else_=peso * (1 + AFINA * detalle),
+    )
+
+
 def _gusto_por_rifa(db: Session, gusto: Gusto) -> Any | None:
     """Cuánto le gusta cada rifa: lo del premio que más le gusta. Se saca una vez por rifa y no por cada video."""
     alias = _alias(db)
     categoria = func.lower(PremioRifa.categoria)
+    # Solo las columnas que se necesitan: quien no tiene detalle aprendido no paga por mirarlo.
+    productos, marcas = gusto.detalle.get("producto", {}), gusto.detalle.get("marca", {})
     casos = [(categoria.in_(alias[c]), Decimal(str(w))) for c, w in gusto.pesos.items() if c in alias]
     if not casos:
         return None
     suyas = [n for c in gusto.pesos if c in alias for n in alias[c]]
+    peso: Any = case(*casos, else_=Decimal(0))
+    q = select(PremioRifa.rifa_id)
+    if productos or marcas:
+        q = q.outerjoin(PremioDetalle, PremioDetalle.premio_id == PremioRifa.id)
+        peso = _afinar(
+            peso,
+            _de_lista(PremioDetalle.producto, productos) * DETALLE["producto"]
+            + _de_lista(PremioDetalle.marca, marcas) * DETALLE["marca"],
+        )
     return (
-        select(PremioRifa.rifa_id, func.max(case(*casos, else_=Decimal(0))).label("peso"))
-        .where(categoria.in_(suyas))
-        .group_by(PremioRifa.rifa_id)
-        .subquery()
+        q.add_columns(func.max(peso).label("peso")).where(categoria.in_(suyas)).group_by(PremioRifa.rifa_id).subquery()
     )
 
 
@@ -118,6 +148,14 @@ def _sql_puntos(
     p = pesos(db)
     t = literal(t0)
     interes: Any = literal(Decimal(0)) if por_rifa is None else func.coalesce(por_rifa.c.peso, Decimal(0))
+    if por_rifa is not None and gusto.detalle.get("formato"):
+        formato = (
+            select(_de_lista(VideoContenido.formato, gusto.detalle["formato"]))
+            .where(VideoContenido.video_id == Video.id)
+            .correlate(Video)
+            .scalar_subquery()
+        )
+        interes = _afinar(interes, func.coalesce(formato, Decimal(0)) * DETALLE["formato"])
     dias = func.extract("epoch", Rifa.cierre_ventas_en - t) / 86400
     v = comun.parametros(db, ("soc_feed_cierre_dias_pleno", "soc_feed_cierre_dias_cero", "soc_feed_nueva_horas"))
     pleno = Decimal(str(v["soc_feed_cierre_dias_pleno"]))
@@ -160,6 +198,7 @@ class Fila:
     publicado_en: datetime
     base: Decimal
     partes: dict[str, float]
+    detalle: str | None = None  # «producto:moto-deportiva»: lo que explica por qué le gusta este premio y no otro
     categoria: str | None = None  # la que más le gusta de la rifa; si ninguna, la del primer premio
     distinto: bool = False
 
@@ -237,17 +276,23 @@ def _consultar(
 def _poner_categorias(db: Session, filas: list[Fila], gusto: Gusto) -> None:
     codigos = premios.codigos_categoria(db)
     por_rifa: dict[uuid.UUID, list[str]] = {}
-    for rifa_id, categoria in db.execute(
-        select(PremioRifa.rifa_id, PremioRifa.categoria)
+    detalles: dict[tuple[uuid.UUID, str], str] = {}
+    for rifa_id, categoria, producto, marca in db.execute(
+        select(PremioRifa.rifa_id, PremioRifa.categoria, PremioDetalle.producto, PremioDetalle.marca)
+        .outerjoin(PremioDetalle, PremioDetalle.premio_id == PremioRifa.id)
         .where(PremioRifa.rifa_id.in_({f.rifa_id for f in filas}))
         .order_by(PremioRifa.orden)
     ):
         codigo = codigos.get((categoria or "").lower())
         if codigo and codigo not in gusto.nunca:
             por_rifa.setdefault(rifa_id, []).append(codigo)
+            for tipo, valor in (("producto", producto), ("marca", marca)):
+                if gusto.detalle.get(tipo, {}).get(valor, 0) >= 0.25:
+                    detalles.setdefault((rifa_id, codigo), f"{tipo}:{valor}")
     for f in filas:
         suyas = por_rifa.get(f.rifa_id, [])
         f.categoria = max(suyas, key=lambda c: gusto.pesos.get(c, 0.0), default=None)
+        f.detalle = detalles.get((f.rifa_id, f.categoria)) if f.categoria else None
 
 
 def _acomodar(filas: list[Fila], distintos: list[Fila], peso_variedad: float) -> list[Fila]:
@@ -387,6 +432,7 @@ def lista(
                 "id": str(f.video_id),
                 "p": [round(f.partes.get(k, 0.0), 2) for k in PARTES],
                 "c": f.categoria,
+                **({"e": f.detalle} if f.detalle else {}),
                 **({"d": True} if f.distinto else {}),
             }
             for f in filas

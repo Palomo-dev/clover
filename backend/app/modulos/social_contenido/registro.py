@@ -65,6 +65,18 @@ def _trabajo_reconocer(db):  # type: ignore[no-untyped-def]
     return reconocimiento.reconocer_pendientes(db)
 
 
+def _trabajo_declarar(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import contenido
+
+    return contenido.declarar_pendientes(db)
+
+
+def _trabajo_contenido(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import contenido
+
+    return contenido.reconocer_videos(db)
+
+
 _PERMISOS_DESCUBRIR = ["descubrir.ver", "descubrir.proponer", "descubrir.aprobar"]
 
 
@@ -93,6 +105,8 @@ MODULO = Modulo(
         "aprender_gustos": _trabajo_gustos,
         "pulso_de_rifas": _trabajo_pulso,
         "reconocer_premios": _trabajo_reconocer,
+        "leer_productos": _trabajo_declarar,
+        "reconocer_contenido": _trabajo_contenido,
     },
     al_iniciar=_al_iniciar,
     plan_contrato=[
@@ -112,6 +126,7 @@ MODULO = Modulo(
         ("C18", "PATCH", "/cuenta/gustos", "Aprender de lo que hago y qué más me muestran"),
         ("C18", "DELETE", "/cuenta/gustos", "Borrar lo aprendido"),
         ("C18", "PUT", "/cuenta/gustos/categorias/{categoria}", "Mostrarme más, menos o nunca"),
+        ("C18", "DELETE", "/cuenta/gustos/detalles/{tipo}/{codigo}", "Quitar un producto o una marca aprendidos"),
         ("C17", "POST", "/cuenta/gustos/propuestas/{categoria}", "Contestar si quiere ver más de un tema"),
         ("C19", "GET", "/rifadores/{codigo}/perfil", "Perfil del rifador"),
         ("C19", "GET", "/rifadores/{codigo}/rifas", "Rifas activas o pasadas"),

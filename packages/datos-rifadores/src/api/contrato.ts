@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 617 rutas · 537 esquemas
+// Clover API 0.1.0 · 619 rutas · 538 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -1264,6 +1264,8 @@ export interface CuerpoPesos {
   cierra_pronto: number;
   interesa: number;
   nueva: number;
+  /** Sigue al rifador. Si falta, queda el de hoy */
+  siguiendo?: number | null;
   variedad: number;
   /** Lista configuracion */
   motivo_codigo: string;
@@ -1286,6 +1288,8 @@ export interface CuerpoPregunta {
 
 export interface CuerpoPremios {
   premios: PartePremio[];
+  /** Tipo de video. Si no viene, no se toca */
+  formato?: string | null;
 }
 
 export interface CuerpoPrivacidad {
@@ -1300,6 +1304,10 @@ export interface CuerpoPrivacidad {
   /** Las rifas en las que vas, nunca tus números ni cuánto gastas */
   mostrar_rifas?: boolean | null;
   quien_escribe?: "todos" | "seguidos" | "nadie" | null;
+}
+
+export interface CuerpoPropuesta {
+  respuesta: "si" | "no" | "ignorada";
 }
 
 export interface CuerpoPrueba {
@@ -1395,8 +1403,10 @@ export interface CuerpoVideo {
 }
 
 export interface CuerpoVista {
-  /** Segundos vistos (se guarda el mayor) */
+  /** Hasta qué segundo del video llegó (se guarda el mayor) */
   segundos?: number;
+  /** «deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema */
+  salida?: "deslizo" | "otra" | null;
 }
 
 export interface Cumplimiento {
@@ -3329,6 +3339,10 @@ export interface PartePremio {
   aparece?: boolean;
   desde?: number | null;
   hasta?: number | null;
+  /** Código. Si no viene, no se toca; null: no se sabe */
+  producto?: string | null;
+  /** Código. Si no viene, no se toca; null: no se sabe */
+  marca?: string | null;
 }
 
 export interface PasarCaso {
@@ -5961,6 +5975,8 @@ export const RUTAS = {
   "PATCH /cuenta/gustos": "Record<string, unknown>",
   "DELETE /cuenta/gustos": "Record<string, unknown>",
   "PUT /cuenta/gustos/categorias/{categoria}": "Record<string, unknown>",
+  "DELETE /cuenta/gustos/detalles/{tipo}/{codigo}": "Record<string, unknown>",
+  "POST /cuenta/gustos/propuestas/{categoria}": "Record<string, unknown>",
   "GET /rifador/videos/reglas": "Record<string, unknown>",
   "POST /rifador/videos/revision-previa": "Record<string, unknown>",
   "POST /rifador/videos": "Record<string, unknown>",

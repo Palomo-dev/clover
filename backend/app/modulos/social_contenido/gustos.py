@@ -19,10 +19,10 @@ import math
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, case, delete, func, literal, not_, select, union, update
+from sqlalchemy import and_, case, delete, func, literal, not_, or_, select, union, union_all, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -32,6 +32,7 @@ from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import servicio as catalogo
+from app.modulos.catalogo.modelos import CategoriaPremio
 from app.modulos.rifas import premios
 from app.modulos.rifas.modelos import EstadoRifa, PremioRifa, Rifa
 from app.modulos.social_contenido import comun
@@ -41,14 +42,17 @@ from app.modulos.social_contenido.modelos import (
     GustoPersona,
     ListaDescubrir,
     Pregunta,
+    PremioDetalle,
     PropuestaGusto,
     PulsoRifa,
     SenalGusto,
     TipoSenal,
     Video,
+    VideoContenido,
     VideoPremio,
     Vista,
 )
+from app.modulos.social_contenido.vision import catalogo as vision
 
 DIAS_SENAL = 90
 MEDIA_VIDA_DIAS = 22.5
@@ -91,6 +95,7 @@ VARIOS = {
     "viajes": ("varios viajes", "viajes"),
     "vivienda": ("varias viviendas", "viviendas"),
 }
+DISTINTOS = 3  # videos o rifas diferentes para decir que le gusta un producto, una marca o un tipo de video
 PROPONER_CON = 3  # videos distintos…
 PROPONER_DIAS = 14  # …en estos días
 CALLAR_DIAS = {"no": 90, "si": 90, "ignorada": 14, None: 14}
@@ -106,6 +111,7 @@ class Gusto:
     """Lo que se usa para ordenar: de 0 a 1 por categoría."""
 
     pesos: dict[str, float] = field(default_factory=dict)
+    detalle: dict[str, dict[str, float]] = field(default_factory=dict)  # de −0,5 a 1 por producto, marca y formato
     nunca: set[str] = field(default_factory=set)
     aprende: bool = True
     cierran_pronto: bool = True
@@ -163,6 +169,8 @@ def fila_de(db: Session, usuario_id: uuid.UUID, crear: bool = False) -> GustoPer
         distinto=True,
         ajustes={},
         aprendido={},
+        detalle={},
+        detalle_fuera=[],
         pendiente=False,
     )
 
@@ -182,8 +190,59 @@ def recalcular(db: Session, fila: GustoPersona) -> None:
         .group_by(SenalGusto.categoria)
     )
     fila.aprendido = {c: round(float(p), 3) for c, p in filas}
+    fila.detalle = _detalle(db, fila, ahora)
     fila.calculado_en = ahora
     fila.pendiente = False
+
+
+def _detalle(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, dict[str, float]]:
+    """Qué productos, marcas y tipos de video le gustan, sacado de las mismas señales. Solo desde `DISTINTOS` videos o
+    rifas diferentes: con menos, sería adivinar."""
+    dias = func.extract("epoch", literal(ahora) - SenalGusto.en) / 86400
+    suyas = (
+        select(
+            SenalGusto.objeto_id,
+            SenalGusto.categoria,
+            func.coalesce(Video.rifa_id, SenalGusto.objeto_id).label("rifa_id"),
+            Video.id.label("video_id"),
+            (SenalGusto.fuerza * func.power(0.5, dias / MEDIA_VIDA_DIAS)).label("puntos"),
+        )
+        .outerjoin(Video, Video.id == SenalGusto.objeto_id)
+        .where(SenalGusto.usuario_id == fila.usuario_id, SenalGusto.en >= ahora - timedelta(days=DIAS_SENAL))
+        .cte("suyas")
+    )
+    categoria = func.lower(PremioRifa.categoria)
+    de_premio = [
+        select(literal(tipo).label("tipo"), columna.label("codigo"), suyas.c.objeto_id, suyas.c.puntos)
+        .select_from(suyas)
+        .join(PremioRifa, PremioRifa.rifa_id == suyas.c.rifa_id)
+        .join(
+            CategoriaPremio, or_(func.lower(CategoriaPremio.nombre) == categoria, CategoriaPremio.codigo == categoria)
+        )
+        .join(PremioDetalle, PremioDetalle.premio_id == PremioRifa.id)
+        .where(CategoriaPremio.codigo == suyas.c.categoria, columna.is_not(None))
+        for tipo, columna in (("producto", PremioDetalle.producto), ("marca", PremioDetalle.marca))
+    ]
+    # Un combo deja una señal por categoría: el tipo de video se cuenta una sola vez.
+    de_video = (
+        select(literal("formato"), VideoContenido.formato, suyas.c.objeto_id, func.max(suyas.c.puntos).label("puntos"))
+        .select_from(suyas)
+        .join(VideoContenido, VideoContenido.video_id == suyas.c.video_id)
+        .where(VideoContenido.formato.is_not(None), VideoContenido.formato != "otro")
+        .group_by(VideoContenido.formato, suyas.c.objeto_id)
+    )
+    todo = union_all(*de_premio, de_video).subquery()
+    salida: dict[str, dict[str, float]] = {}
+    for tipo, codigo, puntos in db.execute(
+        select(todo.c.tipo, todo.c.codigo, func.sum(todo.c.puntos))
+        .group_by(todo.c.tipo, todo.c.codigo)
+        .having(func.count(todo.c.objeto_id.distinct()) >= DISTINTOS)
+    ):
+        if f"{tipo}:{codigo}" not in fila.detalle_fuera:
+            p = float(puntos)
+            peso = 1 - math.exp(-p / ESCALA) if p > 0 else max(-0.5, p / ESCALA)
+            salida.setdefault(tipo, {})[codigo] = round(peso, 4)
+    return salida
 
 
 def _descartes(db: Session, usuario_id: uuid.UUID) -> tuple[int | None, bool]:
@@ -216,6 +275,7 @@ def de(db: Session, usuario: Usuario | None) -> Gusto:
     precio_desde, sin_combos = _descartes(db, usuario.id) if fila.aprender else (None, False)
     return Gusto(
         pesos=armar(fila.aprendido if fila.aprender else {}, elegidas(db, usuario.intereses), fila.ajustes),
+        detalle=fila.detalle if fila.aprender else {},
         nunca={c for c, a in fila.ajustes.items() if a == "nunca"},
         aprende=fila.aprender,
         cierran_pronto=fila.cierran_pronto,
@@ -491,6 +551,7 @@ def tomar_pulso(db: Session) -> int:
 _NIVELES = ((0.75, "mucho", "Mucho"), (0.5, "bastante", "Bastante"), (0.25, "algo", "Algo"), (0.0, "poco", "Poco"))
 USAMOS = [
     "Los videos que ves, guardas o compartes, y los que pasas rápido",
+    "Qué productos, marcas y tipos de video ves",
     "Lo que marcas con «No me interesa» y por qué",
     "Las rifas en las que preguntas o participas",
     "Lo que eliges aquí",
@@ -534,6 +595,40 @@ def _motivo(cuentas: dict[str, int], elegida: bool, ajuste: str | None) -> str:
     if cuentas.get(TipoSenal.DESCARTE):
         return "Dijiste «No me interesa»"
     return "Viste algunos videos" if cuentas.get("parcial") else "Lo ajustaste tú"
+
+
+def _positivos(fila: GustoPersona, tipo: str) -> list[str]:
+    suyos = fila.detalle.get(tipo, {}) if fila.aprender else {}
+    return sorted((c for c, p in suyos.items() if p > 0), key=lambda c: (-suyos[c], c))
+
+
+def _detalles(fila: GustoPersona, categoria: str) -> list[dict[str, str]]:
+    """Los productos y las marcas de esa categoría que se le han aprendido. Cada uno se puede quitar."""
+    productos = [vision.PRODUCTO[c] for c in _positivos(fila, "producto") if c in vision.PRODUCTO]
+    marcas = [vision.MARCA[c] for c in _positivos(fila, "marca") if c in vision.MARCA]
+    return [
+        {"tipo": "producto", "codigo": p.codigo, "nombre": p.nombre} for p in productos if p.categoria == categoria
+    ][:4] + [{"tipo": "marca", "codigo": m.codigo, "nombre": m.nombre} for m in marcas if categoria in m.categorias][:4]
+
+
+def _contenidos(fila: GustoPersona) -> list[dict[str, str]]:
+    return [
+        {"tipo": "formato", "codigo": c, "nombre": vision.FORMATO[c].nombre}
+        for c in _positivos(fila, "formato")
+        if c in vision.FORMATO
+    ]
+
+
+def quitar_detalle(db: Session, usuario: Usuario, tipo: str, codigo: str) -> dict[str, Any]:
+    """La persona dijo que ese producto, marca o tipo de video no: no se vuelve a aprender hasta que borre todo."""
+    lista = {"producto": vision.PRODUCTO, "marca": vision.MARCA, "formato": vision.FORMATO}[tipo]
+    if codigo not in lista:
+        raise NoEncontrado("No encontramos eso en lo que te gusta.", "DETALLE_NO_ENCONTRADO")
+    fila = fila_de(db, usuario.id, crear=True)
+    fila.detalle_fuera = sorted({*fila.detalle_fuera, f"{tipo}:{codigo}"})
+    fila.detalle = {t: {c: p for c, p in d.items() if (t, c) != (tipo, codigo)} for t, d in fila.detalle.items()}
+    db.commit()
+    return ver(db, usuario)
 
 
 def ver(db: Session, usuario: Usuario) -> dict[str, Any]:
@@ -581,6 +676,7 @@ def ver(db: Session, usuario: Usuario) -> dict[str, Any]:
                 "motivo": _motivo(cuentas.get(codigo, {}), codigo in mias, ajuste),
                 "elegida": codigo in mias,
                 "ajuste": ajuste or "normal",
+                "detalles": _detalles(fila, codigo) if ajuste != "nunca" else [],
                 "orden": (-peso, c.orden),
             }
         )
@@ -599,6 +695,7 @@ def ver(db: Session, usuario: Usuario) -> dict[str, Any]:
         else "Solo usamos lo que elegiste, a quién sigues, tu ciudad y las fechas. Lo que habíamos aprendido queda "
         "guardado por si vuelves a encenderlo.",
         "categorias": items,
+        "contenidos": _contenidos(fila),
         "agregar": [
             {"codigo": c.codigo, "nombre": c.nombre}
             for c in catalogo.categorias(db, solo_usables=True)
@@ -664,7 +761,7 @@ def borrar(db: Session, usuario: Usuario) -> dict[str, Any]:
     db.execute(delete(ListaDescubrir).where(ListaDescubrir.usuario_id == usuario.id))
     db.execute(delete(PropuestaGusto).where(PropuestaGusto.usuario_id == usuario.id))
     _olvidar_motivos(db, usuario.id)
-    fila.aprendido, fila.pendiente = {}, False
+    fila.aprendido, fila.detalle, fila.detalle_fuera, fila.pendiente = {}, {}, [], False
     fila.borrado_en = reloj.ahora()
     db.commit()
     return {**ver(db, usuario), "mensaje": "Listo. Borramos lo que habíamos aprendido. Lo que elegiste sigue igual."}

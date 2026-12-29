@@ -6,6 +6,22 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 28/12/2026 · Descubrir: orden, intereses y qué sale en cada video (CM, CW, P)
+
+Todo es aditivo. Migraciones `0060` a `0063`.
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `POST /videos/{codigo}/vistas` recibe `salida` (`deslizo`, `otra`): pasar un video en menos de 3 segundos baja un poco ese tema. Puede responder `propuesta {categoria, nombre, texto}`. | CM, CW | Llamarlo una vez al salir de cada video, con el segundo más lejano que se vio. |
+| `POST /videos/{codigo}/compartidos`. | CM, CW | Llamarlo cuando de verdad se compartió. |
+| `GET /descubrir` ya no esconde lo visto: va después de lo nuevo. Suma `intereses` (hasta 10 códigos) para quien no tiene cuenta. | CM, CW | Pedir otra página cuando falten pocos videos, con los mismos `intereses`, y no reordenar. |
+| `puntaje_partes` suma `siguiendo`: los pesos son 35, 15, 15, 15, 10 y 10. | P | Seis pesos en «Orden de Descubrir». |
+| `POST /cuenta/gustos/propuestas/{categoria}` con `{respuesta: si, no, ignorada}`. | CM, CW | Los botones de la propuesta; `ignorada` al cerrarla. |
+| `GET /cuenta/gustos`: cada categoría suma `detalles [{tipo, codigo, nombre}]` y la respuesta suma `contenidos`. `DELETE /cuenta/gustos/detalles/{tipo}/{codigo}` quita uno. | CM, CW | Mostrarlos en «Lo que te gusta», cada uno con cómo quitarlo. |
+| `GET` y `PUT /admin/videos/{codigo}/premios`: producto, marca y tipo de video, de dónde salieron, lo sugerido y las opciones. Lo que diga una persona no se vuelve a tocar. | P | Revisarlos junto a los segundos. |
+
+El reconocedor corre en el servidor (`social_contenido/vision/`): ningún video sale a otro servicio.
+
 ## 28/12/2026 · Moneda y textos de otros países (RM, RW, P)
 
 Migración `0059`. Colombia sigue igual y ningún otro país se abrió.

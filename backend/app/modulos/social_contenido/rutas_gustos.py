@@ -61,10 +61,13 @@ class PartePremio(BaseModel):
     aparece: bool = True
     desde: int | None = Field(None, ge=0, le=3600)
     hasta: int | None = Field(None, ge=0, le=3600)
+    producto: str | None = Field(None, max_length=40, description="Código. Si no viene, no se toca; null: no se sabe")
+    marca: str | None = Field(None, max_length=40, description="Código. Si no viene, no se toca; null: no se sabe")
 
 
 class CuerpoPremios(BaseModel):
     premios: list[PartePremio] = Field(..., min_length=1, max_length=10)
+    formato: str | None = Field(None, max_length=24, description="Tipo de video. Si no viene, no se toca")
 
 
 @router.get("/cuenta/gustos", summary="«Lo que te gusta»: qué sabe Descubrir de mí y por qué (C18)")
@@ -92,6 +95,19 @@ def ajustar(
     db: Session = Depends(obtener_db),
 ) -> Objeto:
     return gustos.ajustar(db, usuario, categoria, cuerpo.ajuste, cuerpo.elegida)
+
+
+@router.delete(
+    "/cuenta/gustos/detalles/{tipo}/{codigo}",
+    summary="Quitar un producto, una marca o un tipo de video de lo aprendido (C18)",
+)
+def quitar_detalle(
+    tipo: Literal["producto", "marca", "formato"],
+    codigo: str,
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> Objeto:
+    return gustos.quitar_detalle(db, usuario, tipo, codigo)
 
 
 @router.post(
@@ -135,4 +151,7 @@ def corregir_premios(
     db: Session = Depends(obtener_db),
 ) -> Objeto:
     video = video_por_codigo(db, codigo, bloquear=True)
-    return reconocimiento.corregir(db, actor, video, [p.model_dump() for p in cuerpo.premios])
+    partes = [
+        {**p.model_dump(exclude={"producto", "marca"}), **p.model_dump(exclude_unset=True)} for p in cuerpo.premios
+    ]
+    return reconocimiento.corregir(db, actor, video, partes, cuerpo.formato)

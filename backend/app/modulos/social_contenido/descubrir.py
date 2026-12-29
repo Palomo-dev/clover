@@ -40,6 +40,14 @@ from app.modulos.social_contenido.modelos import (
     Vista,
 )
 from app.modulos.social_contenido.videos import NO_ENCONTRADO, enlaces, video_por_codigo
+from app.modulos.social_contenido.vision import catalogo as vision
+
+
+def _del_detalle(detalle: str | None) -> str:
+    tipo, _, codigo = (detalle or "").partition(":")
+    if tipo == "producto" and codigo in vision.PRODUCTO:
+        return f"Porque te gustan {vision.PRODUCTO[codigo].plural}"
+    return f"Porque ves videos de {vision.MARCA[codigo].nombre}" if tipo == "marca" and codigo in vision.MARCA else ""
 
 
 def _por_que(
@@ -49,7 +57,7 @@ def _por_que(
     puntos = orden.partes_de(marca["p"])
     codigo = marca.get("c")
     textos = {
-        "gusto": gustos.frase(codigo, nombres.get(codigo, codigo)) if codigo else "",
+        "gusto": _del_detalle(marca.get("e")) or (gustos.frase(codigo, nombres.get(codigo, codigo)) if codigo else ""),
         "cierra_pronto": f"Las ventas cierran el {comun.fecha(rifa['cierre_ventas_en'])}",
         "interesa": "Le interesa a mucha gente",
         "nueva": "Es nueva",
@@ -278,7 +286,7 @@ def por_que(db: Session, codigo: str, visor: Usuario | None, persona: LugarPerso
     )
     db.commit()
     salida = _salidas(db, [video], visor, persona)[0]
-    marca = {"p": [filas[0].partes.get(k, 0.0) for k in orden.PARTES], "c": filas[0].categoria}
+    marca = {"p": [filas[0].partes.get(k, 0.0) for k in orden.PARTES], "c": filas[0].categoria, "e": filas[0].detalle}
     razones = _por_que(
         marca,
         salida["rifa"],

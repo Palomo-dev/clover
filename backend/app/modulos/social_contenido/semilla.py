@@ -18,7 +18,7 @@ from app.core import reloj
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
-from app.modulos.social_contenido import gustos, reconocimiento, relaciones, videos
+from app.modulos.social_contenido import contenido, gustos, reconocimiento, relaciones, videos
 from app.modulos.social_contenido.adaptador_video import PROPOSITO_VIDEO
 from app.modulos.social_contenido.modelos import (
     EstadoVideo,
@@ -117,6 +117,7 @@ def ensayo(db: Session) -> list[str]:
     lineas.append(f"Videos creados: {creados} (en {len(rifas)} rifas en venta)")
     # Con el analizador simulado: los premios de cada video ya reconocidos y cuánta gente se interesa en cada rifa.
     vistos = reconocimiento.reconocer_pendientes(db)
+    contenido.declarar_pendientes(db)
     lineas.append(f"Premios reconocidos en {vistos} videos; {gustos.tomar_pulso(db)} rifas con interés reciente")
 
     laura = _usuario(db, "laura@ejemplo.com")
