@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 549 esquemas · 694 operaciones (656 «listo») · 0 rutas pendientes
+ * 550 esquemas · 695 operaciones (656 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -4646,6 +4646,8 @@ export interface RifaFila {
   vendidos: number;
   /** Fecha y hora ISO 8601. */
   actualizada_en: string;
+  /** Lo mismo de `GET /rifador/rifas/{codigo}`; solo si se pide `con_detalle`. */
+  detalle?: RifaDetalle | null;
 }
 
 export interface RifaInicio {
@@ -5510,6 +5512,13 @@ export interface VentaReciente {
   medio_visible: string | null;
   /** Fecha y hora ISO 8601. */
   hora: string;
+}
+
+/** R6 · Las ventas de una rifa en venta y sus últimas compras, para el inicio. */
+export interface VentasDeUnaRifa {
+  ventas: VentasRifaRespuesta;
+  /** Las tres últimas compras. */
+  recientes: VentaReciente[];
 }
 
 export interface VentasDepartamento {
@@ -6604,6 +6613,16 @@ export interface Operaciones {
     cuerpo: never;
     salida: InicioRespuesta;
   };
+  /** Las ventas de todas mis rifas en venta, con sus tres últimas compras (R6) · fuera_del_plan */
+  'GET /rifador/ventas': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: VentasDeUnaRifa[];
+  };
   /** Ventas en vivo de mi rifa: hoy, total, compradores, últimos 7 días y reservas (R14) · R14 · listo */
   'GET /rifador/rifas/{codigo}/ventas': {
     ruta: {
@@ -6888,6 +6907,8 @@ export interface Operaciones {
     consulta: {
       /** true: incluye los borradores descartados. */
       incluir_canceladas?: boolean;
+      /** true: cada fila trae su detalle y no hay que pedirlas una por una. */
+      con_detalle?: boolean;
       /** Página, desde 1. */
       pagina?: number;
       /** Elementos por página (máximo 100) */
@@ -14962,6 +14983,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /rifador/cuenta-bancaria': { metodo: 'GET', ruta: '/rifador/cuenta-bancaria', operacion: 'ver_cuenta_rifador_cuenta_bancaria_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /rifador/cuenta-bancaria': { metodo: 'PUT', ruta: '/rifador/cuenta-bancaria', operacion: 'guardar_cuenta_rifador_cuenta_bancaria_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /rifador/inicio': { metodo: 'GET', ruta: '/rifador/inicio', operacion: 'inicio_rifador_inicio_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifador/ventas': { metodo: 'GET', ruta: '/rifador/ventas', operacion: 'ventas_de_todas_rifador_ventas_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/rifas/{codigo}/ventas': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/ventas', operacion: 'ventas_rifa_rifador_rifas__codigo__ventas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/rifas/{codigo}/ventas/recientes': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/ventas/recientes', operacion: 'ventas_recientes_rifador_rifas__codigo__ventas_recientes_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/rifas/{codigo}/numeros/{numero}': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/numeros/{numero}', operacion: 'numero_de_mi_rifa_rifador_rifas__codigo__numeros__numero__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },

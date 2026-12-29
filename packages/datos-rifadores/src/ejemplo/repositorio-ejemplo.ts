@@ -458,6 +458,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       });
     },
     listarVentasRecientes: (rifaId, limite = 20) => esperar(rifaId === D.RIFA_MOTO.id ? D.VENTAS_RECIENTES.slice(0, limite) : []),
+    async ventasDeTodas() {
+      const enVenta = (await this.listarRifas()).filter((r) => r.estado === 'En venta');
+      return Promise.all(enVenta.map(async (r) => ({ rifaId: r.id, ventas: await this.obtenerVentas(r.id), recientes: await this.listarVentasRecientes(r.id, 3) })));
+    },
     obtenerMapa: (rifaId, rango) => {
       const r = buscarRifa(rifaId);
       const todos = mapaDe(r);

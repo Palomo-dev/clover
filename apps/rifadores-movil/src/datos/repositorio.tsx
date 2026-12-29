@@ -76,14 +76,16 @@ export function useCarga<T>(cargar: (repo: RepositorioRifadores) => Promise<T>, 
 
   /** Recarga sin ocultar lo que ya se ve (arrastrar para actualizar). */
   const recargar = useCallback(() => {
+    repo.olvidar?.();
     setActualizando(true);
     setIntento((n) => n + 1);
-  }, []);
+  }, [repo]);
   /** Vuelve a intentar después de un error, mostrando «cargando». */
   const reintentar = useCallback(() => {
+    repo.olvidar?.();
     setResultado(null);
     setIntento((n) => n + 1);
-  }, []);
+  }, [repo]);
   const fijar = useCallback((datos: T) => setResultado({ clave, estado: { estado: "listo", datos } }), [clave]);
 
   return { ...estado, recargar, actualizando, fijar, reintentar };

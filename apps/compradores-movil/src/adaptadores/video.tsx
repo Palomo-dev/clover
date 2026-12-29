@@ -9,6 +9,7 @@
  */
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
+import { useIsFocused } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { PRESENCIA_MS, sesionReproductor } from "@clover/datos-compradores";
@@ -152,13 +153,15 @@ export function VideoEnVivo({ rifaId, fuente, silenciado, onSeVe }: { rifaId: st
   const repo = useRepositorio();
   const [intento, setIntento] = useState(0);
   const [sesion] = useState(sesionReproductor);
+  const enFoco = useIsFocused();
   useEffect(() => {
+    if (!enFoco) return;
     const dispositivo = Platform.OS === "ios" ? ("iphone" as const) : ("android" as const);
     const avisar = () => void repo.presenciaSorteo(rifaId, { sesion, destino: "app", dispositivo }).catch(() => undefined);
     avisar();
     const reloj = setInterval(avisar, PRESENCIA_MS);
     return () => clearInterval(reloj);
-  }, [repo, rifaId, sesion]);
+  }, [repo, rifaId, sesion, enFoco]);
   return <Senal key={`${fuente}|${intento}`} fuente={fuente} silenciado={silenciado} onSeVe={onSeVe} onFalla={() => setIntento((n) => n + 1)} />;
 }
 

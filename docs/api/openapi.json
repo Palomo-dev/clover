@@ -6552,6 +6552,119 @@
         }
       }
     },
+    "/rifador/ventas": {
+      "get": {
+        "tags": [
+          "Rifadores"
+        ],
+        "summary": "Las ventas de todas mis rifas en venta, con sus tres últimas compras (R6)",
+        "operationId": "ventas_de_todas_rifador_ventas_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VentasDeUnaRifa"
+                  },
+                  "title": "Response Ventas De Todas Rifador Ventas Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rifador/rifas/{codigo}/ventas": {
       "get": {
         "tags": [
@@ -9421,6 +9534,18 @@
               "title": "Incluir Canceladas"
             },
             "description": "true: incluye los borradores descartados"
+          },
+          {
+            "name": "con_detalle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "true: cada fila trae su detalle y no hay que pedirlas una por una",
+              "default": false,
+              "title": "Con Detalle"
+            },
+            "description": "true: cada fila trae su detalle y no hay que pedirlas una por una"
           },
           {
             "name": "pagina",
@@ -114796,6 +114921,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Actualizada En"
+          },
+          "detalle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RifaDetalle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lo mismo de `GET /rifador/rifas/{codigo}`; solo si se pide `con_detalle`"
           }
         },
         "type": "object",
@@ -119843,6 +119979,28 @@
         ],
         "title": "VentaReciente",
         "description": "Una compra. Sin documento ni contacto del comprador."
+      },
+      "VentasDeUnaRifa": {
+        "properties": {
+          "ventas": {
+            "$ref": "#/components/schemas/VentasRifaRespuesta"
+          },
+          "recientes": {
+            "items": {
+              "$ref": "#/components/schemas/VentaReciente"
+            },
+            "type": "array",
+            "title": "Recientes",
+            "description": "Las tres últimas compras"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ventas",
+          "recientes"
+        ],
+        "title": "VentasDeUnaRifa",
+        "description": "R6 · Las ventas de una rifa en venta y sus últimas compras, para el inicio."
       },
       "VentasDepartamento": {
         "properties": {

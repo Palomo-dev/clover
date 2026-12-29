@@ -1071,7 +1071,9 @@ def detalle(db: Session, rifa: Rifa) -> dict[str, Any]:
     }
 
 
-def mis_rifas(db: Session, rifador: Usuario, pag: Paginacion, incluir_canceladas: bool = False) -> dict[str, Any]:
+def mis_rifas(
+    db: Session, rifador: Usuario, pag: Paginacion, incluir_canceladas: bool = False, con_detalle: bool = False
+) -> dict[str, Any]:
     """«Mis rifas», paginado. Las canceladas (borradores descartados) solo con `incluir_canceladas`."""
     q = select(Rifa).where(Rifa.rifador_id == rifador.id)
     if not incluir_canceladas:
@@ -1096,6 +1098,7 @@ def mis_rifas(db: Session, rifador: Usuario, pag: Paginacion, incluir_canceladas
             "cantidad_boletos": r.cantidad_boletos,
             "vendidos": vendidos.get(r.id, (0, 0))[0],
             "actualizada_en": bogota(r.actualizada_en),
+            "detalle": detalle(db, r) if con_detalle else None,
         }
         for r in filas
     ]

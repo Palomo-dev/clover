@@ -15,4 +15,6 @@ export interface ContextoApi {
   todas: <T>(ruta: string) => Promise<T[]>;
   subir: (proposito: PropositoArchivo, archivo: ArchivoParaSubir, nombre?: string) => Promise<ArchivoSubido>;
   rutaRifa: (id: string) => string;
+  /** Borra lo que se recordaba: lo próximo que se pida llega fresco. */
+  olvidar: () => void;
 }

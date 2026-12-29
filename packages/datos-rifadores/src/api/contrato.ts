@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 629 rutas · 549 esquemas
+// Clover API 0.1.0 · 630 rutas · 550 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -4697,6 +4697,8 @@ export interface RifaFila {
   cantidad_boletos: number | null;
   vendidos: number;
   actualizada_en: string;
+  /** Lo mismo de `GET /rifador/rifas/{codigo}`; solo si se pide `con_detalle` */
+  detalle?: RifaDetalle | null;
 }
 
 export interface RifaInicio {
@@ -5505,6 +5507,13 @@ export interface VentasDepartamento {
   boletos: number;
 }
 
+/** R6 · Las ventas de una rifa en venta y sus últimas compras, para el inicio. */
+export interface VentasDeUnaRifa {
+  ventas: VentasRifaRespuesta;
+  /** Las tres últimas compras */
+  recientes: VentaReciente[];
+}
+
 export interface VentasDia {
   /** Día en hora de Bogotá */
   fecha: string;
@@ -5806,6 +5815,7 @@ export const RUTAS = {
   "PUT /rifador/cuenta-bancaria": "CuentaBancariaRespuesta",
   "GET /rifador/cuenta-bancaria": "CuentaBancariaRespuesta",
   "GET /rifador/inicio": "InicioRespuesta",
+  "GET /rifador/ventas": "VentasDeUnaRifa[]",
   "GET /rifador/rifas/{codigo}/ventas": "VentasRifaRespuesta",
   "GET /rifador/rifas/{codigo}/ventas/recientes": "Pagina_VentaReciente_",
   "GET /rifador/rifas/{codigo}/numeros/{numero}": "NumeroVendido",

@@ -680,6 +680,7 @@ Además, implementados fuera del plan:
 - `GET /cuenta/rifas-guardadas`
 - `GET /municipios/cercano`
 - `GET /rifador/cuenta-bancaria/bancos`
+- `GET /rifador/ventas`
 - `GET /usuarios/yo/avisos-de-paises`
 - `POST /admin/configuracion/paises/{codigo}/textos`
 - `POST /admin/configuracion/paises/{codigo}/textos/{texto_id}/revision`

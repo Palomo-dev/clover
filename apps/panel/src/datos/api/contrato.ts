@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 549 · Rutas: 629
+ * Esquemas: 550 · Rutas: 630
  */
 
 export interface AbrirConversacion {
@@ -4769,6 +4769,8 @@ export interface RifaFila {
   cantidad_boletos: number | null;
   vendidos: number;
   actualizada_en: string;
+  /** Lo mismo de `GET /rifador/rifas/{codigo}`; solo si se pide `con_detalle` */
+  detalle?: RifaDetalle | null;
 }
 
 export interface RifaInicio {
@@ -5580,6 +5582,13 @@ export interface VentasDepartamento {
   boletos: number;
 }
 
+/** R6 · Las ventas de una rifa en venta y sus últimas compras, para el inicio. */
+export interface VentasDeUnaRifa {
+  ventas: VentasRifaRespuesta;
+  /** Las tres últimas compras */
+  recientes: VentaReciente[];
+}
+
 export interface VentasDia {
   /** Día en hora de Bogotá */
   fecha: string;
@@ -6359,6 +6368,7 @@ export interface Esquemas {
   ValorLimite: ValorLimite;
   VentaReciente: VentaReciente;
   VentasDepartamento: VentasDepartamento;
+  VentasDeUnaRifa: VentasDeUnaRifa;
   VentasDia: VentasDia;
   VentasHoy: VentasHoy;
   VentasRifaHoy: VentasRifaHoy;
@@ -6686,6 +6696,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifador/soporte/tipos",
   "GET /rifador/soporte/{numero}",
   "GET /rifador/soporte/{numero}/respuesta.pdf",
+  "GET /rifador/ventas",
   "GET /rifador/verificacion",
   "GET /rifador/videos",
   "GET /rifador/videos/reglas",

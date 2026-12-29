@@ -257,8 +257,8 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
       await llamar(seguir ? 'PUT /seguimientos/{codigo}' : 'DELETE /seguimientos/{codigo}', { ruta: { codigo: usuarioId } });
     },
 
-    async preguntas(rifaId, { filtro = 'recientes' } = {}) {
-      const lista = await conCursor((consulta) => llamar('GET /rifas/{codigo}/preguntas', { ruta: { codigo: rifaId }, consulta: { ...consulta, filtro } }));
+    async preguntas(rifaId, { filtro = 'recientes', primeras } = {}) {
+      const lista = await conCursor((consulta) => llamar('GET /rifas/{codigo}/preguntas', { ruta: { codigo: rifaId }, consulta: { ...consulta, filtro } }), primeras ? 1 : PAGINAS);
       return lista.map((p) => S.preguntaDe(p, rifaId));
     },
 

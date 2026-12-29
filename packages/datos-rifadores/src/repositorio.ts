@@ -166,6 +166,8 @@ export interface ResultadoPago {
 export interface RepositorioRifadores extends ServiciosRifador {
   /** Nombre de la implementación: `ejemplo` o `api`. */
   readonly origen: 'ejemplo' | 'api';
+  /** Olvida lo que se recordaba de hace unos segundos: lo próximo que se pida llega fresco. */
+  olvidar?(): void;
 
   // ---- Sesión y alta (R1 a R5)
   obtenerSesion(): Promise<Sesion | null>;
@@ -277,6 +279,8 @@ export interface RepositorioRifadores extends ServiciosRifador {
   // ---- Vender y cerrar (R14 a R17)
   obtenerVentas(rifaId: string): Promise<ResumenVentas>;
   listarVentasRecientes(rifaId: string, limite?: number): Promise<Venta[]>;
+  /** Las ventas de cada rifa en venta con sus tres últimas compras, de una vez (R6). */
+  ventasDeTodas(): Promise<{ rifaId: string; ventas: ResumenVentas; recientes: Venta[] }[]>;
   /** Estados número a número; con `rango` solo ese tramo (rifas grandes: nunca pedir todo). */
   obtenerMapa(rifaId: string, rango?: { desde: number; hasta: number }): Promise<MapaNumeros>;
   /** Conteo por bloques de `tamanoBloque` números (por defecto, el total entre 10). */

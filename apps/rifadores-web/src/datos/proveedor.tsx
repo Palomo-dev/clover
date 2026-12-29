@@ -51,7 +51,10 @@ export type Carga<T> =
 export function useDatos<T>(leer: (r: RepositorioRifadores) => Promise<T>, deps: readonly unknown[]): Carga<T> {
   const repo = useRepositorio();
   const [vuelta, setVuelta] = useState(0);
-  const recargar = useCallback(() => setVuelta((v) => v + 1), []);
+  const recargar = useCallback(() => {
+    repo.olvidar?.();
+    setVuelta((v) => v + 1);
+  }, [repo]);
   // Los textos que arma el servidor llegan en el idioma de la app: al cambiarlo se vuelven a pedir.
   const idioma = useIdiomaApp();
   // Una clave por pedido (cambian las dependencias o se pide «Reintentar»). El resultado guardado solo vale

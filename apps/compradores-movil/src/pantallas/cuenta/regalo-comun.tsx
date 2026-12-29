@@ -1,8 +1,8 @@
 /** Lo que comparten las pantallas de un regalo: cómo se carga, la rifa de la que sale y las hojas que explican. */
 import { PLAZOS_REGALO, type Regalo } from "@clover/datos-compradores";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { useEffect, useRef } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { codigoError, useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Boton, Fila, Hoja, Icono, Tarjeta, Texto, type NombreIcono } from "@/locales";
@@ -82,17 +82,18 @@ export function EsperaRegalo({ carga }: { carga: { estado: string; error?: unkno
   );
 }
 
-/** Vuelve a pedir lo mismo cada tanto mientras `activo`. */
+/** Vuelve a pedir lo mismo cada tanto mientras `activo`, con la pantalla a la vista y la app abierta. */
 export function useSondeo(activo: boolean, cada: number, hacer: () => void) {
+  const enFoco = useIsFocused();
   const ref = useRef(hacer);
   useEffect(() => {
     ref.current = hacer;
   });
   useEffect(() => {
-    if (!activo) return;
-    const i = setInterval(() => ref.current(), cada);
+    if (!activo || !enFoco) return;
+    const i = setInterval(() => AppState.currentState !== "background" && ref.current(), cada);
     return () => clearInterval(i);
-  }, [activo, cada]);
+  }, [activo, enFoco, cada]);
 }
 
 const Explica = ({ filas }: { filas: [NombreIcono, string, string][] }) => (

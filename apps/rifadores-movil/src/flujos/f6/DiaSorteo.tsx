@@ -21,7 +21,7 @@ import { DIA_SORTEO_EN_VIVO, DIA_SORTEO_GANADOR, DIA_SORTEO_PREPARACION, DIA_SOR
 import { Calendario } from "@clover/ui-movil";
 import * as Clipboard from "expo-clipboard";
 import { router, type Href } from "expo-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Linking, Share, StyleSheet, View } from "react-native";
 import { useRepositorio } from "@/datos/repositorio";
 import {
@@ -48,6 +48,7 @@ import {
 } from "@/locales";
 import { claro, color, conLuz, espacio, margen, negativo, radio } from "@/tema";
 import { leerHoraTexto } from "@/flujos/f5/tipo-sorteo";
+import { useSondeo } from "@/pantallas/regalos/comun";
 import { BloqueGanador, NumeroSuelto } from "./ganador";
 import { elegirVariante, urlDe } from "./logica";
 import { FilasDato, PastillaEnlace, Silueta, useAviso, useCargaViva, useCuentaRegresiva, type Paso } from "./partes";
@@ -145,13 +146,9 @@ export function DiaSorteoAleatorio({ id, variante: param }: { id: string; varian
   const diaLeido = carga.estado === "listo" ? carga.datos.datos.dia : null;
   const estadoDatos = diaLeido?.estado;
   const inicia = diaLeido ? Date.parse(diaLeido.instante) : NaN;
-  useEffect(() => {
-    if (variante !== "datos" || (estadoDatos !== "en_vivo" && estadoDatos !== "preparacion")) return;
-    const t = setInterval(() => {
-      if (estadoDatos === "en_vivo" || Date.now() > inicia - 60_000) recargar();
-    }, 5000);
-    return () => clearInterval(t);
-  }, [variante, estadoDatos, inicia, recargar]);
+  useSondeo(variante === "datos" && (estadoDatos === "en_vivo" || estadoDatos === "preparacion"), 5000, () => {
+    if (estadoDatos === "en_vivo" || Date.now() > inicia - 60_000) recargar();
+  });
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace(`/rifa/${id}/panel`));
 

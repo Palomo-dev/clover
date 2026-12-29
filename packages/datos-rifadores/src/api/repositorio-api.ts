@@ -9,6 +9,7 @@
  *   buzón simulado (`/ensayo/buzon`), para poder recorrer la app contra la API.
  */
 import type { PruebaVida } from '@clover/tokens/prueba-vida';
+import { crearMemoria, type Memoria, type ReglaMemoria } from '@clover/tokens/red';
 import { REGLAS } from '../ejemplo/datos';
 import { cifrasBoleto, fijarMoneda, nombreMes } from '../formato';
 import { ErrorRepositorio, type BloqueNumeros, type DatosCuenta, type DatosPersona, type MapaNumeros, type RepositorioRifadores } from '../repositorio';
@@ -144,6 +145,7 @@ export const OPERACIONES_API = [
   'bajarCompraMinima',
   'obtenerVentas',
   'listarVentasRecientes',
+  'ventasDeTodas',
   'obtenerMapa',
   'obtenerBloques',
   'obtenerNumero',
@@ -206,12 +208,12 @@ export const OPERACIONES_API = [
   ...OPERACIONES_SERVICIOS,
 ] as const;
 
-type Operacion = Exclude<keyof RepositorioRifadores, 'origen'>;
+type Operacion = Exclude<keyof RepositorioRifadores, 'origen' | 'olvidar'>;
 
 /** Operaciones que el servidor aún no ofrece: responden `no-disponible`, nunca con datos de ejemplo. */
 export function operacionesSinRuta(repo: RepositorioRifadores): Operacion[] {
   return (Object.keys(repo) as (keyof RepositorioRifadores)[]).filter(
-    (k): k is Operacion => k !== 'origen' && !(OPERACIONES_API as readonly string[]).includes(k),
+    (k): k is Operacion => k !== 'origen' && k !== 'olvidar' && !(OPERACIONES_API as readonly string[]).includes(k),
   );
 }
 
@@ -271,22 +273,36 @@ type Pedir = <T>(ruta: string, init?: RequestInit & { json?: unknown }) => Promi
 type PedirCrudo = (ruta: string, init?: RequestInit & { json?: unknown }) => Promise<Response>;
 
 /**
- * Las lecturas iguales que coinciden en el tiempo salen en una sola petición: una pantalla la arman varias partes y
- * cada una pide lo suyo. No es una memoria: al llegar la respuesta se olvida. Un cambio (POST, PUT, PATCH, DELETE)
- * corta el reparto al salir y al volver, para que nadie reciba lo de antes del cambio.
+ * Lo que se recuerda un momento para no volver a pedirlo al pasar de una pantalla a otra. Aquí no va nada que cambie
+ * mientras se mira: una rifa abierta y sus ventas, mensajes, día del sorteo, verificación, entregas ni regalos.
  */
-export function crearCliente(opciones: OpcionesApi): Pedir {
+const SE_RECUERDA: readonly ReglaMemoria[] = [
+  [/^\/rifador\/(rifas\?|inicio$|ventas$|preguntas|videos\?)/, 15_000],
+  [/^\/avisos\/no-leidos/, 15_000],
+  [/^\/(rifador\/(perfil|perfil-publico|cuenta-bancaria|historial|documentos)|usuarios\/yo|usuarios\/yo\/textos-legales|cuenta\/bloqueos)(\?|$)/, 30_000],
+];
+
+/**
+ * Las lecturas iguales que coinciden en el tiempo salen en una sola petición: una pantalla la arman varias partes y
+ * cada una pide lo suyo. Las de `SE_RECUERDA` sirven además unos segundos. Un cambio (POST, PUT, PATCH, DELETE) borra
+ * las dos cosas al salir y al volver, para que nadie reciba lo de antes del cambio.
+ */
+export function crearCliente(opciones: OpcionesApi, memoria: Memoria = crearMemoria(SE_RECUERDA)): Pedir {
   const crudo = crearClienteCrudo(opciones);
   const enCamino = new Map<string, Promise<string | undefined>>();
   return async function pedir<T>(ruta: string, init?: RequestInit & { json?: unknown }): Promise<T> {
     const esLectura = (init?.method ?? 'GET').toUpperCase() === 'GET' && init?.json === undefined;
     if (!esLectura) {
-      enCamino.clear();
+      const cortar = () => {
+        enCamino.clear();
+        memoria.olvidar();
+      };
+      cortar();
       try {
         const r = await crudo(ruta, init);
         return (r.status === 204 ? undefined : await r.json()) as T;
       } finally {
-        enCamino.clear();
+        cortar();
       }
     }
     // Con opciones propias (cancelar, cabeceras) la petición es solo de quien la hizo.
@@ -294,10 +310,11 @@ export function crearCliente(opciones: OpcionesApi): Pedir {
       const r = await crudo(ruta, init);
       return (r.status === 204 ? undefined : await r.json()) as T;
     }
-    const clave = `${opciones.token?.() ?? ''}|${opciones.idioma?.() ?? ''}|${ruta}`;
+    const quien = `${opciones.token?.() ?? ''}|${opciones.idioma?.() ?? ''}`;
+    const clave = `${quien}|${ruta}`;
     let texto = enCamino.get(clave);
     if (!texto) {
-      const nueva = crudo(ruta, init).then((r) => (r.status === 204 ? undefined : r.text()));
+      const nueva = memoria.leer(ruta, quien, () => crudo(ruta, init).then((r) => (r.status === 204 ? undefined : r.text())));
       texto = nueva;
       enCamino.set(clave, nueva);
       const olvidar = () => {
@@ -1160,7 +1177,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     rifaDePregunta.clear();
     charlaAsistente = null;
   };
-  const pedir = crearCliente({ ...opciones, token: leerToken });
+  const memoria = crearMemoria(SE_RECUERDA);
+  const pedir = crearCliente({ ...opciones, token: leerToken }, memoria);
   const pedirCrudo = crearClienteCrudo({ ...opciones, token: leerToken });
   let pendiente: { canal: 'correo' | 'celular'; destino: string; tipoPersona: 'natural' | 'juridica'; persona?: DatosPersona } | null = null;
   let reglasCache: Promise<ReglasRifa> | null = null;
@@ -1264,11 +1282,16 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   };
 
   async function filas(): Promise<C.RifaFila[]> {
-    const r = await conSesion<C.RifaFila[] | C.Pagina_RifaFila_>('/rifador/rifas?pagina=1&por_pagina=100');
-    return Array.isArray(r) ? r : r.items;
+    return (await conSesion<C.Pagina_RifaFila_>('/rifador/rifas?pagina=1&por_pagina=100')).items;
   }
 
   const detalle = (codigo: string) => conSesion<C.RifaDetalle>(`/rifador/rifas/${encodeURIComponent(codigo)}`);
+
+  /** Todas las rifas con su detalle, en una sola petición. */
+  async function filasConDetalle(): Promise<{ fila: C.RifaFila; detalle: C.RifaDetalle }[]> {
+    const r = await conSesion<C.Pagina_RifaFila_>('/rifador/rifas?pagina=1&por_pagina=100&con_detalle=true');
+    return Promise.all(r.items.map(async (fila) => ({ fila, detalle: fila.detalle ?? (await detalle(fila.codigo)) })));
+  }
 
   async function conteo(codigo: string): Promise<{ vendidos: number; reservados: number }> {
     const inicio = await conSesion<C.InicioRespuesta>('/rifador/inicio');
@@ -1372,8 +1395,9 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   const noDisponible = (mensaje: string) => () => Promise.reject(new ErrorRepositorio('no-disponible', mensaje));
 
   return {
-    ...crearServiciosApi({ conSesion, protegida, pedir, pedirCrudo, todas, subir, rutaRifa }, verificacionDesdeApi),
+    ...crearServiciosApi({ conSesion, protegida, pedir, pedirCrudo, todas, subir, rutaRifa, olvidar: memoria.olvidar }, verificacionDesdeApi),
     origen: 'api',
+    olvidar: memoria.olvidar,
 
     // ---- Sesión y reglas
     obtenerSesion: async () => {
@@ -1548,18 +1572,17 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
 
     // ---- Inicio y rifas
     obtenerInicio: async () => {
-      const i = await conSesion<C.InicioRespuesta>('/rifador/inicio');
+      const [i, todas] = await Promise.all([conSesion<C.InicioRespuesta>('/rifador/inicio'), filasConDetalle()]);
       const rifas = await Promise.all(
-        i.rifas_activas.map(async (a) => rifaDesdeDetalle(await detalle(a.codigo), { vendidos: a.vendidos ?? 0, reservados: a.reservados ?? 0 })),
+        i.rifas_activas.map(async (a) =>
+          rifaDesdeDetalle(todas.find((x) => x.fila.codigo === a.codigo)?.detalle ?? (await detalle(a.codigo)), { vendidos: a.vendidos ?? 0, reservados: a.reservados ?? 0 }),
+        ),
       );
       // El inicio todavía no trae los mensajes sin leer: los da su propio contador. Si falla, queda sin número.
       const sinLeer = i.mensajes_sin_leer ?? (await conSesion<{ no_leidos: number }>('/mensajes/contador').then((c) => c.no_leidos, () => null));
       return { ...inicioDesdeApi(i, rifas), mensajesSinLeer: sinLeer };
     },
-    listarRifas: async () => {
-      const f = await filas();
-      return Promise.all(f.map(async (x) => rifaDesdeDetalle(await detalle(x.codigo), { vendidos: x.vendidos, reservados: 0 })));
-    },
+    listarRifas: async () => (await filasConDetalle()).map((x) => rifaDesdeDetalle(x.detalle, { vendidos: x.fila.vendidos, reservados: 0 })),
     obtenerRifa: (id) => rifa(id),
     listarHistorial: async () => {
       const r = await conSesion<C.Pagina_HistorialFila_>('/rifador/historial?pagina=1&por_pagina=100');
@@ -1576,8 +1599,9 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
 
     // ---- Crear rifa
     obtenerBorrador: async () => {
-      const b = (await filas()).find((x) => x.estado === 'borrador');
-      return b ? borradorDesdeDetalle(await detalle(b.codigo)) : null;
+      const b = (await filasConDetalle()).find((x) => x.fila.estado === 'borrador');
+      // Quien espera a que el servidor calcule algo lo relee: el borrador se pide fresco.
+      return b ? borradorDesdeDetalle(await detalle(b.fila.codigo)) : null;
     },
     guardarBorrador: async (b) => {
       const guardada = /^RF-/.test(b.id);
@@ -1740,6 +1764,12 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
 
     // ---- Vender y cerrar
     obtenerVentas: async (rifaId) => ventasDesdeApi(await conSesion<C.VentasRifaRespuesta>(`/rifador/rifas/${encodeURIComponent(rifaId)}/ventas`)),
+    ventasDeTodas: async () =>
+      (await conSesion<C.VentasDeUnaRifa[]>('/rifador/ventas')).map((v) => ({
+        rifaId: v.ventas.rifa_codigo,
+        ventas: ventasDesdeApi(v.ventas),
+        recientes: v.recientes.map(ventaDesdeApi),
+      })),
     listarVentasRecientes: async (rifaId, limite = 20) => {
       const r = await conSesion<C.Pagina_VentaReciente_>(
         `/rifador/rifas/${encodeURIComponent(rifaId)}/ventas/recientes?pagina=1&por_pagina=${Math.max(1, Math.min(100, limite))}`,

@@ -123,7 +123,7 @@ Resources:
             - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
-            - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
             - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
@@ -232,7 +232,7 @@ Resources:
             - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
-            - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
             - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }

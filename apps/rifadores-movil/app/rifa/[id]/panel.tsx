@@ -69,6 +69,7 @@ import { EncabezadoRifa, FilasDato, Nota, PastillaEnlace, PestanasRifa, Silueta,
 import { MinimaPanel, PantallaDonde, QuePremioAtrae, estadoMinima, promedioCompra } from "@/flujos/f6/PanelPartes";
 import { imagenDe, Pieza, PIEZAS, type DatosPieza, type TipoPieza } from "@/flujos/f6/piezas";
 import { textoDemorados, textoSellados } from "@/flujos/f6/sello";
+import { useSondeo } from "@/pantallas/regalos/comun";
 import type Svg from "react-native-svg";
 
 const ESTADOS_CERRADA: readonly EstadoRifa[] = ["Ventas cerradas", "Sorteada", "Ganador no vendido"];
@@ -130,14 +131,10 @@ function PanelRifa() {
   const [tirando, setTirando] = useState(false);
   const { recargar } = datos;
   const enVivo = variante === "en-vivo" || variante === "copiado" || variante === "bloque";
-  useEffect(() => {
-    if (!enVivo) return;
-    const t = setInterval(() => {
-      setTirando(false);
-      recargar();
-    }, 30_000);
-    return () => clearInterval(t);
-  }, [enVivo, recargar]);
+  useSondeo(enVivo, 30_000, () => {
+    setTirando(false);
+    recargar();
+  });
 
   const { aviso, avisar, descargar, bajando } = useAviso();
   const dibujoPieza = useRef<Svg>(null);
