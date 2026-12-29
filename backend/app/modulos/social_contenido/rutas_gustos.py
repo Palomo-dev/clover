@@ -66,7 +66,9 @@ class PartePremio(BaseModel):
 
 
 class CuerpoPremios(BaseModel):
-    premios: list[PartePremio] = Field(..., min_length=1, max_length=10)
+    premios: list[PartePremio] = Field(
+        default_factory=list, max_length=10, description="Puede ir vacío si solo cambia el tipo de video"
+    )
     formato: str | None = Field(None, max_length=24, description="Tipo de video. Si no viene, no se toca")
 
 

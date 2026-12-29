@@ -407,6 +407,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MUESTRA_YA_RESPONDIDA` | Otra persona ya miró este caso. | revision_automatica |  |
 | `MUNICIPIO_NO_ENCONTRADO` | No encontramos ese municipio (código DANE de 5 dígitos). | jugadores | en, pt |
 | `NADA_POR_REVISAR` | Este contracargo no tiene nada pendiente de revisar. | dinero_entrega |  |
+| `NADA_QUE_GUARDAR` | Cambia un premio o el tipo de video antes de guardar. | social_contenido |  |
 | `NIT_DIGITO_INVALIDO` |  | rifadores |  |
 | `NIT_INVALIDO` |  | rifadores |  |
 | `NIT_NO_COINCIDE` | El certificado es de otro NIT. | rifadores |  |

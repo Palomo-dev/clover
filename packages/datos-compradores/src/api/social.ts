@@ -210,9 +210,11 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
       return (await conCursor((consulta) => llamar('GET /descubrir', { consulta }), 3)).map((x) => S.elementoDescubrirDe(x, base));
     },
 
-    async descubrirPagina({ cursor, intereses } = {}) {
-      const mios = ctx.haySesion() ? [] : (intereses ?? []).slice(0, 10);
-      const r = S.abierto(await llamar('GET /descubrir', { consulta: { ...(cursor ? { cursor } : {}), ...(mios.length ? { intereses: mios } : {}) } }));
+    async descubrirPagina({ cursor, intereses, pestana } = {}) {
+      const siguiendo = pestana === 'siguiendo';
+      if (siguiendo) exigirSesion();
+      const mios = siguiendo || ctx.haySesion() ? [] : (intereses ?? []).slice(0, 10);
+      const r = S.abierto(await llamar('GET /descubrir', { consulta: { ...(siguiendo ? { pestana } : {}), ...(cursor ? { cursor } : {}), ...(mios.length ? { intereses: mios } : {}) } }));
       const siguiente = r.siguiente_cursor;
       return {
         items: S.items(r).map((x) => S.elementoDescubrirDe(x, base)),

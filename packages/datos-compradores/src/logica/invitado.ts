@@ -137,9 +137,18 @@ export function conInvitado<R extends RepositorioCompradores>(repo: R, almacen: 
     },
     // Aquí no se reordena: el servidor mezcla con sus intereses y la lista va por páginas.
     async descubrirPagina(pedido = {}) {
-      const { intereses } = leer();
-      const p = await repo.descubrirPagina({ ...(intereses.length ? { intereses } : {}), ...pedido });
-      return { ...p, items: p.items.map(conLoSuyo) };
+      const { intereses, siguiendo } = leer();
+      const suya = { ...(intereses.length ? { intereses } : {}), ...pedido };
+      try {
+        const p = await repo.descubrirPagina(suya);
+        return { ...p, items: p.items.map(conLoSuyo) };
+      } catch (e) {
+        if (pedido.pestana !== 'siguiendo' || !sinSesion(e)) throw e;
+      }
+      // Sin cuenta, a quién sigue solo lo sabe este equipo: se elige aquí de la lista general.
+      if (!siguiendo.length) return { items: [] };
+      const p = await repo.descubrirPagina({ ...suya, pestana: 'para_ti' });
+      return { ...p, items: p.items.map(conLoSuyo).filter((x) => x.siguiendo) };
     },
     videoDescubrir: async (id) => conLoSuyo(await repo.videoDescubrir(id)),
     async rifas(filtro) {

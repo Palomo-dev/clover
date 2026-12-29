@@ -340,3 +340,18 @@ def test_un_video_que_rompe_el_reconocedor_no_deja_sin_mirar_a_los_demas(db, mon
     assert contenido.reconocer_videos(db) == 1
     estados = db.scalars(select(VideoContenido.estado).order_by(VideoContenido.estado)).all()
     assert estados == ["fallo", "listo"]
+
+
+def test_el_tipo_de_video_se_guarda_sin_mandar_premios(cliente, db) -> None:
+    v = _video(db, "Motos")
+    _, t = moderador(db)
+    url = f"/admin/videos/{v.codigo}/premios"
+    antes = cliente.get(url, headers=cabeceras(t)).json()
+    r = cliente.put(url, headers=cabeceras(t), json={"formato": "prueba_en_uso"})
+    assert r.status_code == 200, r.text
+    assert r.json()["contenido"]["formato"] == "prueba_en_uso"
+    # Nadie confirmó cuándo sale el premio: eso queda como estaba.
+    cuando = [(x["estado"], x["desde"], x["hasta"]) for x in antes["premios"]]
+    assert [(x["estado"], x["desde"], x["hasta"]) for x in r.json()["premios"]] == cuando
+    vacio = cliente.put(url, headers=cabeceras(t), json={"premios": []})
+    assert vacio.status_code == 422 and vacio.json()["error"]["codigo"] == "NADA_QUE_GUARDAR"

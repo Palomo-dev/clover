@@ -18,7 +18,7 @@ Todo es aditivo. Migraciones `0060` a `0063`.
 | `puntaje_partes` suma `siguiendo`: los pesos son 35, 15, 15, 15, 10 y 10. | P | Seis pesos en «Orden de Descubrir». |
 | `POST /cuenta/gustos/propuestas/{categoria}` con `{respuesta: si, no, ignorada}`. | CM, CW | Los botones de la propuesta; `ignorada` al cerrarla. |
 | `GET /cuenta/gustos`: cada categoría suma `detalles [{tipo, codigo, nombre}]` y la respuesta suma `contenidos`. `DELETE /cuenta/gustos/detalles/{tipo}/{codigo}` quita uno. | CM, CW | Mostrarlos en «Lo que te gusta», cada uno con cómo quitarlo. |
-| `GET` y `PUT /admin/videos/{codigo}/premios`: producto, marca y tipo de video, de dónde salieron, lo sugerido y las opciones. Lo que diga una persona no se vuelve a tocar. | P | Revisarlos junto a los segundos. |
+| `GET` y `PUT /admin/videos/{codigo}/premios`: producto, marca y tipo de video, de dónde salieron, lo sugerido y las opciones. Lo que diga una persona no se vuelve a tocar. `premios` puede ir vacío si solo cambia `formato`; vacío del todo: 422 `NADA_QUE_GUARDAR`. | P | Revisarlos junto a los segundos. |
 
 El reconocedor corre en el servidor (`social_contenido/vision/`): ningún video sale a otro servicio.
 

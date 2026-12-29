@@ -38,6 +38,42 @@ describe('Descubrir por páginas', () => {
   });
 });
 
+describe('«Siguiendo»', () => {
+  it('con cuenta el servidor da solo esos videos', async () => {
+    const { repo, llamadas } = repoDePrueba({ 'GET /descubrir': { cuerpo: { items: [], hay_mas: false, siguiente_cursor: null } } });
+    await repo.descubrirPagina({ pestana: 'siguiendo' });
+    await repo.descubrirPagina({ pestana: 'para_ti' });
+    expect(llamadas.map((l) => l.consulta)).toEqual([{ pestana: 'siguiendo' }, {}]);
+  });
+
+  it('sin cuenta se eligen los que sigue en su equipo, y si no sigue a nadie no se pide nada', async () => {
+    const pedidos: string[] = [];
+    const { repo } = repoDePrueba({}, {
+      sinSesion: true,
+      fetch: async (u) => {
+        pedidos.push(new URL(String(u)).search);
+        const otro = { ...VIDEO('VD-2'), rifador: { codigo: 'US-2', nombre_publico: 'Otro', verificado: true } };
+        return new Response(JSON.stringify({ items: [VIDEO('VD-1'), otro], hay_mas: true, siguiente_cursor: 'abc' }), { headers: { 'Content-Type': 'application/json' } });
+      },
+    });
+    const nadie = conInvitado(repo, almacen({ intereses: [], siguiendo: [], guardadas: [] }));
+    expect(await nadie.descubrirPagina({ pestana: 'siguiendo' })).toEqual({ items: [] });
+    expect(pedidos).toEqual([]);
+    const uno = conInvitado(repo, almacen({ intereses: [], siguiendo: ['US-1'], guardadas: [] }));
+    const p = await uno.descubrirPagina({ pestana: 'siguiendo' });
+    expect(p.items.map((x) => x.video.id)).toEqual(['VD-1']);
+    expect(p.cursor).toBe('abc');
+    expect(pedidos.join()).not.toContain('pestana');
+  });
+
+  it('con los datos de ejemplo trae solo a quienes sigue', async () => {
+    const repo = crearRepositorioEjemplo({ latenciaMs: 0, sesionIniciada: true });
+    const todos = await repo.descubrir();
+    const p = await repo.descubrirPagina({ pestana: 'siguiendo' });
+    expect(p.items.map((x) => x.video.id)).toEqual(todos.filter((x) => x.siguiendo).map((x) => x.video.id));
+  });
+});
+
 describe('lo que se cuenta', () => {
   const propuesta = { categoria: 'motos', nombre: 'Motos', texto: 'Has visto varias motos, ¿quieres ver más?' };
   const rutas = {

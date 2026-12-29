@@ -95862,8 +95862,8 @@
             },
             "type": "array",
             "maxItems": 10,
-            "minItems": 1,
-            "title": "Premios"
+            "title": "Premios",
+            "description": "Puede ir vacío si solo cambia el tipo de video"
           },
           "formato": {
             "anyOf": [
@@ -95880,9 +95880,6 @@
           }
         },
         "type": "object",
-        "required": [
-          "premios"
-        ],
         "title": "CuerpoPremios"
       },
       "CuerpoPrivacidad": {

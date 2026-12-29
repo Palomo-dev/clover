@@ -1425,15 +1425,16 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       await pausa();
       return clonar(carrete());
     },
-    async descubrirPagina({ cursor, intereses } = {}) {
+    async descubrirPagina({ cursor, intereses, pestana } = {}) {
       await pausa();
+      if (pestana === 'siguiendo' && !e.sesion) throw new ErrorDatos('sin_sesion', 'Ingresa para ver a quién sigues.');
       // «lista:desde»: lo que cambie mientras baja no mueve los videos de lugar.
       const [clave = '', desde = '0'] = cursor?.split(':') ?? [];
       let orden = listasDescubrir.get(clave);
       let ident = clave;
       if (!orden) {
         ident = String(listasDescubrir.size + 1);
-        orden = carrete(e.sesion ? undefined : intereses).map((x) => x.video.id);
+        orden = carrete(e.sesion ? undefined : intereses).filter((x) => pestana !== 'siguiendo' || x.siguiendo).map((x) => x.video.id);
         listasDescubrir.set(ident, orden);
       }
       const hasta = Number(desde) + POR_PAGINA;

@@ -137,6 +137,8 @@ def corregir(
     qué tipo de video es."""
     if video.estado not in (EstadoVideo.EN_REVISION, EstadoVideo.PUBLICADO):
         raise Conflicto("VIDEO_YA_DECIDIDO", "Este video ya no está vigente.", detalles={"estado": video.estado})
+    if not partes and formato is None:
+        raise ErrorClover("NADA_QUE_GUARDAR", "Cambia un premio o el tipo de video antes de guardar.", 422)
     for parte in partes:
         try:
             premio = db.get(PremioRifa, uuid.UUID(str(parte["premio_id"])))

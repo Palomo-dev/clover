@@ -261,6 +261,8 @@ export interface PaginaDescubrir {
   cursor?: string;
 }
 export interface PedidoDescubrir {
+  /** «Siguiendo»: solo los rifadores que sigue. Cada pestaña va con su propio cursor. */
+  pestana?: 'para_ti' | 'siguiendo';
   cursor?: string;
   /** Lo que eligió quien no tiene cuenta: van los mismos en todas las páginas. Con cuenta no cuentan. */
   intereses?: Categoria[];
