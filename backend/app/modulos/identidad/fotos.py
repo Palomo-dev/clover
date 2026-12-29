@@ -3,6 +3,7 @@
 - Las ven solo los roles que deciden perfiles, y nadie ve aquí las suyas. Cada foto que se abre queda en la bitácora.
 - Las del alta de rifadores se borran a los `DIAS_FOTOS` de enviadas, que es lo que dicen las apps, si ya se decidió.
   Las de quien gana, `identidad_ganador_retencion_meses` después de cerrar la entrega.
+  El patrón cifrado de la cara se borra con ellas.
 - Las que nadie envió también se borran a los `DIAS_FOTOS`.
 """
 
@@ -18,6 +19,7 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import Archivo, PropositoArchivo
 from app.modulos.auditoria import servicio as auditoria
+from app.modulos.identidad import caras_repetidas
 
 DIAS_FOTOS = 90
 CODIGOS = ("cedula_frente", "cedula_reverso", "selfie")
@@ -90,6 +92,7 @@ def _soltar_las_de_rifadores(db: Session, limite: datetime) -> int:
     for v in filas:
         v.cedula_frente_ref = v.cedula_reverso_ref = v.selfie_ref = None
         v.fotos_borradas_en = reloj.ahora()
+    caras_repetidas.borrar_de(db, [v.id for v in filas])
     if filas:
         auditoria.registrar(
             db, "verificacion.fotos_borradas", "verificacion_identidad", None, None, {"cantidad": len(filas)}

@@ -208,7 +208,7 @@ def identidad(
     )
     if datos.get("rostro_repetido"):
         salida.append(
-            condicion("rostro_unico", "La cara no es de otro perfil", False, "Ya hay otro perfil igual.", Color.ROJO)
+            condicion("rostro_unico", "La cara no es de otro perfil", False, str(datos["rostro_repetido"]), Color.ROJO)
         )
     salida.append(_cuenta_unica(db, perfil.usuario_id))
     if (

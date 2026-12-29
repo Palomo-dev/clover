@@ -1,7 +1,7 @@
 """El rostro: encontrarlo, saber hacia dónde mira, comparar dos y desconfiar de una pantalla o un papel.
 
-Modelos abiertos en `modelos_ia/` (YuNet y SFace de OpenCV Zoo, MiniFASNet de Silent-Face). Se comparan las fotos en el
-momento: no se guarda ninguna plantilla biométrica.
+Modelos abiertos en `modelos_ia/` (YuNet y SFace de OpenCV Zoo, MiniFASNet de Silent-Face). Aquí no se guarda nada.
+El patrón de la cara de un rifador lo guarda `caras_repetidas`, cifrado y por 90 días.
 """
 
 import threading
@@ -20,6 +20,7 @@ LADO_BUSQUEDA = 640
 # De lo que dan los modelos a puntos básicos. 8000 (parecido) y 8500 (vida) son los mínimos de la revisión automática.
 ESCALA_PARECIDO = ((-1.0, 0), (0.22, 5000), (0.40, 8000), (0.60, 9500), (1.0, 10000))
 ESCALA_VIDA = ((0.0, 4000), (0.08, 6500), (0.30, 8500), (0.60, 9300), (1.0, 9900))
+MODELO_PATRON = "sface_2021dec_int8"  # dos patrones solo se comparan si los hizo el mismo modelo
 _turno = threading.Lock()  # el detector guarda el tamaño de la foto: uno a la vez
 
 
@@ -103,6 +104,14 @@ def semejanza(foto_a: Foto, a: Rostro, foto_b: Foto, b: Rostro) -> float:
         m = _comparador()
         huellas = [m.feature(m.alignCrop(f, r.crudo)).copy() for f, r in ((foto_a, a), (foto_b, b))]
         return float(m.match(huellas[0], huellas[1], cv2.FaceRecognizerSF_FR_COSINE))
+
+
+def patron(foto: Foto, r: Rostro) -> np.ndarray:
+    """Los 128 números que resumen la cara, con largo 1: el parecido entre dos es su producto punto."""
+    with _turno:
+        m = _comparador()
+        v = m.feature(m.alignCrop(foto, r.crudo)).copy().reshape(-1).astype(np.float32)
+    return v / (float(np.linalg.norm(v)) or 1.0)
 
 
 def en_vivo(foto: Foto, r: Rostro) -> float:

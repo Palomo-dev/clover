@@ -1,10 +1,10 @@
-"""Tabla del módulo (prefijo `ide_`): la prueba de vida. Guarda los pasos y las notas, nunca rasgos del rostro."""
+"""Tablas del módulo (prefijo `ide_`): la prueba de vida, con sus pasos y notas, y el patrón cifrado de la cara."""
 
 import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Integer, SmallInteger, String, text
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Integer, LargeBinary, SmallInteger, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -51,3 +51,17 @@ class PruebaVida(Base):
     creado_en: Mapped[datetime] = creado_en()
     vence_en: Mapped[datetime] = mapped_column(nullable=False)
     completada_en: Mapped[datetime | None]
+
+
+class PatronRostro(Base):
+    """La cara de un rifador en 128 números, cifrada: para notar si ya está en otro perfil. Vive lo que sus fotos."""
+
+    __tablename__ = "ide_patrones_rostro"
+
+    verificacion_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("verificaciones_identidad.id"), primary_key=True)
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False, index=True)
+    modelo: Mapped[str] = mapped_column(String(32), nullable=False)
+    clave_id: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    nonce: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    cifrado: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, info=SENSIBLE)
+    creada_en: Mapped[datetime] = mapped_column(nullable=False)

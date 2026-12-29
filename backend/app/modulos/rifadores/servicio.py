@@ -53,7 +53,7 @@ from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Loteria
-from app.modulos.identidad import comparar, fotos
+from app.modulos.identidad import caras_repetidas, comparar, fotos
 from app.modulos.internacional import textos as textos_legales
 from app.modulos.operador import servicio as operador
 from app.modulos.rifadores import boveda, cifras, lecturas, previa, videollamadas
@@ -621,6 +621,9 @@ def enviar_verificacion(
     )
     db.add(v)
     db.flush()
+    repetida = caras_repetidas.anotar(db, v, perfil.documento_numero, respuesta.patron)
+    if repetida:
+        respuesta.datos["rostro_repetido"] = repetida
     # La revisión automática aprueba lo que está todo claro. Decir que no, aunque el proveedor la rechace, siempre lo
     # hace una persona: lo que sugirió el proveedor queda en las razones que ve el panel.
     hacia = EstadoVerificacion.EN_REVISION_MANUAL

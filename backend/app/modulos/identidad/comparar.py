@@ -7,6 +7,7 @@ dudoso siempre lo mira una persona, y solo se aprueba solo lo que está claro.
 from dataclasses import dataclass, field
 from datetime import date
 
+import numpy as np
 from sqlalchemy.orm import Session
 
 from app.core.errores import ErrorClover
@@ -15,6 +16,7 @@ from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.identidad import imagen, lectura, rostro, vida
 from app.modulos.identidad.cedula import Cedula
+from app.modulos.identidad.imagen import Foto
 
 # Las fotos de las cédulas son viejas y pequeñas: el corte de OpenCV (0,363) queda como duda, no como aprobación.
 ES_LA_PERSONA = 0.40
@@ -39,6 +41,7 @@ class Resultado:
     numero_coincide: bool | None = None
     rostro_pb: int | None = None
     vida_pb: int | None = None
+    patron: np.ndarray | None = field(default=None, repr=False)  # el de la selfie, si estaba en vivo
 
 
 def _solo_letras(numero: str | None) -> str:
@@ -62,9 +65,7 @@ def juntar(db: Session, usuario: Usuario, frente: str, respaldo: str, selfie: st
     )
 
 
-def _parecido(cedula: Cedula, selfie: bytes) -> float | None:
-    foto = imagen.abrir(selfie)
-    vistos = rostro.caras(foto, 0.6)
+def _parecido(cedula: Cedula, foto: Foto, vistos: list[rostro.Rostro]) -> float | None:
     impresos = rostro.caras(cedula.retrato, 0.6) if cedula.retrato is not None else []
     if not vistos or not impresos or cedula.retrato is None:
         return None
@@ -83,7 +84,9 @@ def verificar(fotos: Fotos, numero_esperado: str | None, hoy: date) -> Resultado
         return Resultado("en_revision", None, cedula, coincide)
     if fotos.vida_pb is None:
         return Resultado("rechazada", "prueba_de_vida", cedula, coincide)
-    parecido = _parecido(cedula, fotos.selfie)
+    foto = imagen.abrir(fotos.selfie)
+    vistos = rostro.caras(foto, 0.6)
+    parecido = _parecido(cedula, foto, vistos)
     rostro_pb = rostro.puntos(parecido, rostro.ESCALA_PARECIDO) if parecido is not None else 0
     if fotos.vida_pb < VIDA_DE_PANTALLA_PB:
         resultado, motivo = "rechazada", "foto_de_pantalla"
@@ -93,4 +96,6 @@ def verificar(fotos: Fotos, numero_esperado: str | None, hoy: date) -> Resultado
         resultado, motivo = "aprobada", None
     else:
         resultado, motivo = "en_revision", None
-    return Resultado(resultado, motivo, cedula, coincide, rostro_pb, fotos.vida_pb)
+    # La foto de una pantalla puede ser la cara de otra persona: de esa no se saca nada.
+    patron = rostro.patron(foto, vistos[0]) if vistos and fotos.vida_pb >= VIDA_DE_PANTALLA_PB else None
+    return Resultado(resultado, motivo, cedula, coincide, rostro_pb, fotos.vida_pb, patron)

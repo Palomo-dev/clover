@@ -13,7 +13,7 @@ import { marcarPaso, useAlta } from "@/flujos/f4/estado";
 import { volverAlResumen } from "@/flujos/f4/navegar";
 
 const PUNTOS: [NombreIcono, string, string][] = [
-  ["perfil", "Para qué", "Comparar tu selfie con la foto de tu cédula."],
+  ["perfil", "Para qué", "Comparar tu selfie con la foto de tu cédula y con las de otros perfiles, para que nadie abra dos."],
   ["verificado", "Quién la ve", "Clover y su proveedor de verificación."],
   ["reloj", "Cuánto tiempo", "90 días. Después la borramos."],
   ["documento", "Tus derechos", "Puedes consultarla, corregirla o pedir que la borremos."],
@@ -73,9 +73,9 @@ export default function Biometria() {
             setMarcada(v);
             setFalta(false);
           }}
-          etiqueta="Autorizo a Clover a tratar mi imagen facial para verificar mi identidad."
+          etiqueta="Autorizo a Clover a tratar mi imagen facial para verificar mi identidad y saber si ya está en otro perfil."
         >
-          Autorizo a Clover a tratar mi imagen facial para verificar mi identidad.
+          Autorizo a Clover a tratar mi imagen facial para verificar mi identidad y saber si ya está en otro perfil.
         </Casilla>
         <View style={{ paddingLeft: 36, gap: espacio[3] }}>
           {falta && !marcada ? <ErrorLinea>Marca la casilla para autorizar.</ErrorLinea> : null}
