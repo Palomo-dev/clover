@@ -140,18 +140,20 @@ def test_el_proceso_se_apaga_bien_con_sigterm() -> None:
     p = subprocess.Popen(
         [sys.executable, "-m", "app.modulos.piloto.arranque", "trabajos"],
         cwd=BACKEND,
-        env={**_entorno(), "CLOVER_LOG_JSON": "true"},
+        env={**_entorno(), "CLOVER_LOG_JSON": "true", "CLOVER_LOG_NIVEL": "INFO"},  # las pruebas corren en silencio
         stdout=subprocess.PIPE,
         text=True,
     )
     assert p.stdout is not None
+    limite = threading.Timer(60, p.kill)  # si nunca avisa que está al día, la prueba falla: no espera para siempre
+    limite.start()
     try:
-        for renglon in p.stdout:
-            if "trabajos_al_dia" in renglon:  # con el intervalo en 0 (apagados en la API) aquí corren igual
-                break
+        # Con el intervalo en 0 (apagados en la API) aquí corren igual.
+        assert any("trabajos_al_dia" in renglon for renglon in p.stdout)
         p.send_signal(signal.SIGTERM)
         assert p.wait(30) == 0
     finally:
+        limite.cancel()
         p.kill()
 
 
