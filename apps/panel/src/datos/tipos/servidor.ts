@@ -991,6 +991,25 @@ export interface OrdenDescubrir {
   porConfirmar: number;
   reglas: string[];
   puede: boolean;
+  /** A qué parte de las personas les toca una prueba y cuánto dura. */
+  paraProbar: { partePb: number; dias: number };
+  /** La que está en curso o, si no hay, la última. */
+  prueba?: PruebaOrden;
+}
+export type LecturaMedida = "mejor" | "peor" | "igual" | "faltan_datos";
+/** Otros pesos probados con una parte de las personas, frente a las demás. */
+export interface PruebaOrden {
+  activa: boolean;
+  pesos: Record<ClavePeso, number>;
+  pesosDeHoy: Record<ClavePeso, number>;
+  partePb: number;
+  termina: string;
+  termino?: string;
+  motivoFin?: "tiempo" | "equipo" | "cambio_de_pesos";
+  personas: { hoy: number; prueba: number };
+  /** Personas que hacen falta en cada lado para comparar. */
+  minimo: number;
+  medidas: { nombre: string; hoyPb?: number; pruebaPb?: number; lectura: LecturaMedida }[];
 }
 export interface VideoEjemplo {
   codigo: string;
@@ -1115,6 +1134,9 @@ export interface RepositorioComplementos {
   ejemploDescubrir(token: string, e: { categorias: string[]; departamento?: string }): R<VideoEjemplo[]>;
   categoriasPremio(token: string): R<LugarElegible[]>;
   proponerPesos(token: string, pesos: Record<ClavePeso, number>, m: Motivo): R;
+  /** Deja el pedido: al aprobarlo otra persona, empieza la prueba. */
+  probarPesos(token: string, pesos: Record<ClavePeso, number>, m: Motivo): R;
+  terminarPruebaPesos(token: string): R;
   riesgoRifas(token: string): R<RiesgoRifa[]>;
   /** El correo al que salen los avisos del sorteo. Vacío hasta que se configure. */
   correoAutoridad(token: string): R<{ correo?: string; puede: boolean }>;

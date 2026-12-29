@@ -10,9 +10,10 @@ const entorno = vi.hoisted(() => ({ repo: null as unknown, token: "", sesion: nu
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/videos", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/datos", () => ({ obtenerRepositorio: () => entorno.repo, fuenteDeDatos: () => "ejemplo" }));
 vi.mock("@/locales/sesion", () => ({ exigirPantalla: async () => ({ token: entorno.token, sesion: entorno.sesion }) }));
-vi.mock("@/acciones/servidor", () => ({ corregirPremioVideo: vi.fn(async () => ({})), corregirTipoVideo: vi.fn(async () => ({})), retirarVideo: vi.fn(async () => ({})), proponerPesos: vi.fn(async () => ({})), aprobarPedido: vi.fn(async () => ({})), rechazarPedido: vi.fn(async () => ({})) }));
+vi.mock("@/acciones/servidor", () => ({ corregirPremioVideo: vi.fn(async () => ({})), corregirTipoVideo: vi.fn(async () => ({})), retirarVideo: vi.fn(async () => ({})), proponerPesos: vi.fn(async () => ({})), probarPesos: vi.fn(async () => ({})), terminarPruebaPesos: vi.fn(async () => ({})), aprobarPedido: vi.fn(async () => ({})), rechazarPedido: vi.fn(async () => ({})) }));
 vi.mock("@/acciones/moderacion", () => new Proxy({}, { get: (_, k) => (k === "then" ? undefined : vi.fn(async () => ({}))), has: () => true, getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true, value: vi.fn(async () => ({})) }) }));
 
+import { TarjetaPrueba } from "@/locales/servidor/PruebaOrden";
 import OrdenDescubrir from "./descubrir/page";
 import Videos from "./page";
 
@@ -144,5 +145,27 @@ describe("orden de Descubrir", () => {
     const columnas = orden.getAllByRole("columnheader").length;
     expect(columnas).toBe(9);
     expect(orden.getAllByRole("row").slice(1).every((f) => within(f).getAllByRole("cell").length === columnas)).toBe(true);
+  });
+
+  it("con otros pesos se puede cambiar para todos o probarlo con unas personas", async () => {
+    await entrar("agomez");
+    render(await OrdenDescubrir({ searchParams: Promise.resolve({ gusto: "30", nueva: "20", accion: "probar" }) }));
+    expect(screen.getByRole("link", { name: "Cambiarlo para todos", hidden: true })).toBeTruthy();
+    expect(screen.getByText(/Lo aprueba otra persona y empieza: al 5 % de las personas les sale este orden durante 14 días/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pedir la prueba" })).toBeTruthy();
+  });
+
+  it("la tarjeta dice cómo va, sin afirmar de más", () => {
+    const hoy = { gusto: 35, cierra_pronto: 15, interesa: 15, nueva: 15, siguiendo: 10, variedad: 10 };
+    const prueba = { activa: true, pesos: { ...hoy, gusto: 30, nueva: 20 }, pesosDeHoy: hoy, partePb: 500, termina: "2027-01-12T10:00", personas: { hoy: 900, prueba: 47 }, minimo: 100, medidas: [{ nombre: "Guardaron", hoyPb: 1240, pruebaPb: 1500, lectura: "faltan_datos" as const }] };
+    const { rerender } = render(<TarjetaPrueba prueba={prueba} terminar="/x" />);
+    expect(screen.getByRole("heading", { name: "En prueba con el 5 % de las personas" })).toBeTruthy();
+    expect(screen.getByText(/Le gusta: de 35 a 30 · Nueva: de 15 a 20/)).toBeTruthy();
+    expect(screen.getByText("Faltan datos")).toBeTruthy();
+    expect(screen.getByText(/al menos 100 personas de cada lado/)).toBeTruthy();
+    rerender(<TarjetaPrueba prueba={{ ...prueba, activa: false, motivoFin: "tiempo", termino: "2027-01-12T10:00", personas: { hoy: 9000, prueba: 470 }, medidas: [{ nombre: "Guardaron", hoyPb: 1240, pruebaPb: 1900, lectura: "mejor" }] }} usar="/y" />);
+    expect(screen.getByText("Mejor")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Terminar la prueba" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Usar estos pesos" })).toBeTruthy();
   });
 });

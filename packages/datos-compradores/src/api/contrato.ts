@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 543 esquemas · 685 operaciones (648 «listo») · 0 rutas pendientes
+ * 543 esquemas · 687 operaciones (650 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -10820,6 +10820,26 @@ export interface Operaciones {
     cuerpo: CuerpoPesos;
     salida: Record<string, unknown>;
   };
+  /** Pedir que se prueben otros pesos con una parte (A13) · A13 · listo */
+  'POST /admin/descubrir/prueba': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoPesos;
+    salida: Record<string, unknown>;
+  };
+  /** Terminar la prueba en curso: vuelven los pesos de todos (A13) · A13 · listo */
+  'POST /admin/descubrir/prueba/fin': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
   /** Lo que vería una persona de ejemplo (A13). No guarda nada · A13 · listo */
   'POST /admin/descubrir/ejemplo': {
     ruta: never;
@@ -15100,6 +15120,8 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'DELETE /admin/preguntas/{codigo}/ocultamiento': { metodo: 'DELETE', ruta: '/admin/preguntas/{codigo}/ocultamiento', operacion: 'mostrar_pregunta_admin_preguntas__codigo__ocultamiento_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/descubrir': { metodo: 'GET', ruta: '/admin/descubrir', operacion: 'resumen_admin_descubrir_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/descubrir/pesos': { metodo: 'POST', ruta: '/admin/descubrir/pesos', operacion: 'pesos_admin_descubrir_pesos_post', estado: 'listo', exitos: [202], cuerpoRequerido: true },
+  'POST /admin/descubrir/prueba': { metodo: 'POST', ruta: '/admin/descubrir/prueba', operacion: 'probar_admin_descubrir_prueba_post', estado: 'listo', exitos: [202], cuerpoRequerido: true },
+  'POST /admin/descubrir/prueba/fin': { metodo: 'POST', ruta: '/admin/descubrir/prueba/fin', operacion: 'terminar_prueba_admin_descubrir_prueba_fin_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/descubrir/ejemplo': { metodo: 'POST', ruta: '/admin/descubrir/ejemplo', operacion: 'ejemplo_admin_descubrir_ejemplo_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /admin/videos/{codigo}/premios': { metodo: 'GET', ruta: '/admin/videos/{codigo}/premios', operacion: 'premios_del_video_admin_videos__codigo__premios_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /admin/videos/{codigo}/premios': { metodo: 'PUT', ruta: '/admin/videos/{codigo}/premios', operacion: 'corregir_premios_admin_videos__codigo__premios_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },

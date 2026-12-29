@@ -1137,6 +1137,8 @@ export const TEXTO_ACCION_API: Record<string, string> = {
   "cuenta.bloqueada": "Bloqueó una cuenta",
   "cuenta.desbloqueada": "Levantó el bloqueo de una cuenta",
   "descubrir.pesos_cambiados": "Cambió el orden de Descubrir",
+  "descubrir.prueba_empezada": "Empezó la prueba de otro orden de Descubrir",
+  "descubrir.prueba_terminada": "Terminó la prueba del orden de Descubrir",
   "desembolso.a_una_persona": "El pago pasó a una persona",
   "desembolso.en_transferencia": "El pago salió al banco",
   "desembolso.por_aprobar": "El pago quedó por aprobar",

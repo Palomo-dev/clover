@@ -1,11 +1,12 @@
 /**
  * Videos · en qué orden salen en Descubrir. Se prueban otros pesos con una persona de ejemplo y, si convencen,
  * se pide el cambio, que lo aprueba otra persona.
- * Estados: ?gusto=…&cierra_pronto=… (los que se prueban) · ?categoria= · ?departamento= · ?accion=pedir · pedido-si · pedido-no.
+ * También se pueden probar unos días con una parte de las personas y compararlas con las demás.
+ * Estados: ?gusto=…&cierra_pronto=… (los que se prueban) · ?categoria= · ?departamento= · ?accion=pedir · probar · terminar · pedido-si · pedido-no.
  */
 import { Cifra } from "@clover/ui-web";
 import { obtenerRepositorio } from "@/datos";
-import { proponerPesos } from "@/acciones/servidor";
+import { probarPesos, proponerPesos, terminarPruebaPesos } from "@/acciones/servidor";
 import { CLAVES_PESO, type ClavePeso } from "@/datos/tipos/servidor";
 import { param, urlCon, type Parametros } from "@/locales/cola";
 import { numero, porcentaje } from "@/locales/formato";
@@ -17,6 +18,7 @@ import { DialogosPedido } from "@/locales/servidor/DialogosPedido";
 import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
 import { listaDe } from "@/locales/servidor/lista";
 import { NoDisponible } from "@/locales/servidor/NoDisponible";
+import { TarjetaPrueba } from "@/locales/servidor/PruebaOrden";
 import { exigirPantalla } from "@/locales/sesion";
 
 export const metadata = { title: "Orden de Descubrir" };
@@ -39,10 +41,11 @@ export default async function OrdenDescubrir({ searchParams }: { searchParams: P
   const nuevos = Object.fromEntries(CLAVES_PESO.map((k) => [k, escrito(k)])) as Pesos;
   const total = suma(nuevos);
   const prueba = cambian(hoy, nuevos);
-  const [categorias, departamentos, pedidos] = await Promise.all([
+  const [categorias, departamentos, pedidos, pruebas] = await Promise.all([
     repo.categoriasPremio(token),
     repo.departamentos(token),
     repo.pedidosAprobacion(token, "descubrir.cambiar_pesos"),
+    repo.pedidosAprobacion(token, "descubrir.probar_pesos"),
   ]);
   // Lo que venga en la dirección y no esté en las listas no se pregunta.
   const de = (r: typeof categorias, k: string) => (r.ok ? r.valor.find((c) => c.codigo === param(p, k))?.codigo : undefined);
@@ -52,13 +55,18 @@ export default async function OrdenDescubrir({ searchParams }: { searchParams: P
   const filas = ejemplo.ok ? conPesos(ejemplo.valor, hoy, total === 100 ? nuevos : hoy) : [];
   const cambia = prueba && total === 100;
   const sinDato = cambia ? sinCalcular(hoy, nuevos) : [];
-  const pendientes = pedidos.ok ? pedidos.valor : [];
+  const pendientes = [pedidos, pruebas].flatMap((x) => (x.ok ? x.valor : []));
   const accion = param(p, "accion");
   const con = (a: string, extra: Record<string, string> = {}) => urlCon(RUTA, p, { accion: a, ...extra });
   const volver = urlCon(RUTA, p, { accion: undefined, pedido: undefined });
   const pedido = pendientes.find((q) => q.codigo === param(p, "pedido"));
   const s = d.semana;
   const sePide = d.puede && cambia && pendientes.length === 0;
+  const enCurso = d.prueba?.activa === true;
+  const cambios = d.pesos.filter((q) => q.valor !== nuevos[q.clave]).map((q) => `${q.nombre}: de ${q.valor} a ${nuevos[q.clave]}`).join(". ");
+  const ocultos = Object.fromEntries(CLAVES_PESO.map((k) => [k, String(nuevos[k])]));
+  const motivosCambio = accion === "pedir" || accion === "probar" ? await listaDe(repo, token, "configuracion") : [];
+  const ultima = d.prueba;
   return (
     <Pagina titulo="Orden de Descubrir" descripcion="Nadie paga por salir primero" acciones={<BotonEnlace href="/videos">Volver a Videos</BotonEnlace>}>
       <div className="pn-hoja-servidor">
@@ -70,6 +78,13 @@ export default async function OrdenDescubrir({ searchParams }: { searchParams: P
           <Cifra etiqueta="Guardados" valor={numero(s.guardados)} detalle={`${numero(s.compartidos)} compartidos`} />
           <Cifra etiqueta="No me interesa" valor={numero(s.noMeInteresa)} detalle={d.sinAprender === 0 ? "Nadie apagó sus gustos" : d.sinAprender === 1 ? "1 persona apagó sus gustos" : `${numero(d.sinAprender)} personas apagaron sus gustos`} />
         </div>
+        {ultima && (
+          <TarjetaPrueba
+            prueba={ultima}
+            {...(d.puede ? { terminar: con("terminar") } : {})}
+            {...(d.puede && !enCurso && cambian(hoy, ultima.pesos) ? { usar: urlCon(RUTA, {}, Object.fromEntries(CLAVES_PESO.map((k) => [k, String(ultima.pesos[k])]))) } : {})}
+          />
+        )}
         <form className="pn-hoja-servidor" action={RUTA} method="get">
           <section className="pn-tarjeta" aria-labelledby="ds-pesos">
             <div className="pn-tarjeta__cabeza">
@@ -116,9 +131,16 @@ export default async function OrdenDescubrir({ searchParams }: { searchParams: P
                 {cambia ? "Cómo quedaría para una persona" : "Cómo sale hoy para una persona"}
               </h2>
               {sePide && (
-                <BotonEnlace compacto tono="negro" href={con("pedir")} scroll={false}>
-                  Pedir el cambio
-                </BotonEnlace>
+                <div className="pn-herramientas">
+                  <BotonEnlace compacto href={con("pedir")} scroll={false}>
+                    Cambiarlo para todos
+                  </BotonEnlace>
+                  {!enCurso && (
+                    <BotonEnlace compacto tono="negro" href={con("probar")} scroll={false}>
+                      Probarlo con unas personas
+                    </BotonEnlace>
+                  )}
+                </div>
               )}
             </div>
             <div className="pn-barra-filtros">
@@ -220,14 +242,33 @@ export default async function OrdenDescubrir({ searchParams }: { searchParams: P
         </section>
       </div>
       <DialogoServidor
-        titulo="¿Pedir este cambio?"
-        detalle={`${d.pesos.filter((q) => q.valor !== nuevos[q.clave]).map((q) => `${q.nombre}: de ${q.valor} a ${nuevos[q.clave]}`).join(". ")}. Lo aprueba otra persona; mientras tanto todo sigue igual.`}
+        titulo="¿Pedir este cambio para todos?"
+        detalle={`${cambios}. Lo aprueba otra persona; mientras tanto todo sigue igual.${enCurso ? " Al aprobarlo termina la prueba en curso." : ""}`}
         abierto={accion === "pedir" && sePide}
         hrefCerrar={volver}
         accion={proponerPesos}
-        ocultos={Object.fromEntries(CLAVES_PESO.map((k) => [k, String(nuevos[k])]))}
+        ocultos={ocultos}
         textoBoton="Pedir el cambio"
-        motivo={{ opciones: accion === "pedir" ? await listaDe(repo, token, "configuracion") : [] }}
+        motivo={{ opciones: motivosCambio }}
+      />
+      <DialogoServidor
+        titulo="¿Probarlo con unas personas?"
+        detalle={`${cambios}. Lo aprueba otra persona y empieza: al ${porcentaje(d.paraProbar.partePb / 100)} de las personas les sale este orden durante ${numero(d.paraProbar.dias)} días, y a las demás el de hoy.`}
+        abierto={accion === "probar" && sePide && !enCurso}
+        hrefCerrar={volver}
+        accion={probarPesos}
+        ocultos={ocultos}
+        textoBoton="Pedir la prueba"
+        motivo={{ opciones: motivosCambio }}
+      />
+      <DialogoServidor
+        titulo="¿Terminar la prueba?"
+        detalle="A todos les salen los pesos de hoy desde la próxima vez que abran Descubrir. Las cifras quedan guardadas."
+        abierto={accion === "terminar" && d.puede && enCurso}
+        hrefCerrar={volver}
+        accion={terminarPruebaPesos}
+        ocultos={{}}
+        textoBoton="Terminar la prueba"
       />
       <DialogosPedido pedido={pedido} accion={accion} volver={volver} motivos={accion === "pedido-no" ? await listaDe(repo, token, "sop_rechazo_configuracion") : []} />
     </Pagina>

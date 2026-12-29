@@ -426,10 +426,19 @@ export async function retirarVideo(_: EstadoAccion, fd: FormData) {
   return correr(fd, "/videos", (r, t) => r.retirarVideo(t, id(fd) as IdVideo, motivo(fd)));
 }
 
-export async function proponerPesos(_: EstadoAccion, fd: FormData) {
+async function conPesosNuevos(fd: FormData, como: "proponerPesos" | "probarPesos") {
   const pesosNuevos = Object.fromEntries(CLAVES_PESO.map((k) => [k, Number(texto(fd, k)) || 0])) as Record<ClavePeso, number>;
   if (CLAVES_PESO.reduce((a, k) => a + pesosNuevos[k], 0) !== 100) return { ok: false, error: "estado_invalido", mensaje: "Los seis tienen que sumar 100." } satisfies EstadoAccion;
-  return correr(fd, "/videos/descubrir", (r, t) => r.proponerPesos(t, pesosNuevos, motivo(fd)));
+  return correr(fd, "/videos/descubrir", (r, t) => r[como](t, pesosNuevos, motivo(fd)));
+}
+export async function proponerPesos(_: EstadoAccion, fd: FormData) {
+  return conPesosNuevos(fd, "proponerPesos");
+}
+export async function probarPesos(_: EstadoAccion, fd: FormData) {
+  return conPesosNuevos(fd, "probarPesos");
+}
+export async function terminarPruebaPesos(_: EstadoAccion, fd: FormData) {
+  return correr(fd, "/videos/descubrir", (r, t) => r.terminarPruebaPesos(t));
 }
 
 // ───────────────────────────── Reportes, reclamos y perfiles ─────────────────────────────

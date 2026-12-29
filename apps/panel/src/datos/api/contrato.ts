@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 543 · Rutas: 620
+ * Esquemas: 543 · Rutas: 622
  */
 
 export interface AbrirConversacion {
@@ -6724,6 +6724,8 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /admin/cuentas-bancarias/{cuenta_id}/decision",
   "POST /admin/descubrir/ejemplo",
   "POST /admin/descubrir/pesos",
+  "POST /admin/descubrir/prueba",
+  "POST /admin/descubrir/prueba/fin",
   "POST /admin/entregas/{codigo}/cierre",
   "POST /admin/entregas/{codigo}/correccion",
   "POST /admin/entregas/{codigo}/incumplimiento",

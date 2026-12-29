@@ -6,6 +6,16 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · Probar otros pesos de Descubrir con el 5 % de las personas (P)
+
+Aditivo. Migración 0066. Las apps de compradores no cambian: el orden y `regla` llegan ya con los pesos de cada persona.
+
+| Ruta | Qué hace |
+| --- | --- |
+| `GET /admin/descubrir` | Agrega `para_probar` (`parte_pb`, `dias`) y `prueba`: la que está en curso o, si no hay, la última; null si nunca hubo. Trae `estado`, `pesos`, `pesos_de_hoy`, `personas` de cada lado y `medidas` con `hoy_pb`, `prueba_pb` y `lectura` (`mejor`, `peor`, `igual`, `faltan_datos`). |
+| `POST /admin/descubrir/prueba` | Mismo cuerpo que `/pesos`. Deja un pedido `descubrir.probar_pesos`; al aprobarlo otra persona, empieza. 409 `PRUEBA_EN_CURSO` si ya hay una. |
+| `POST /admin/descubrir/prueba/fin` | La termina ya, sin segunda persona: vuelven los pesos aprobados. Responde las cifras. 409 `SIN_PRUEBA_EN_CURSO`. |
+
 ## 29/12/2026 · La prueba de entrega de un regalo se lee de verdad (RM, RW, P)
 
 Aditivo, sin migración. Aplica a `POST /rifador/regalos/{codigo}/ganadores/{id}/lectura` y `/prueba`. La lee nuestro servidor.

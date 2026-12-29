@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 620 rutas · 543 esquemas
+// Clover API 0.1.0 · 622 rutas · 543 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -6081,6 +6081,8 @@ export const RUTAS = {
   "DELETE /admin/preguntas/{codigo}/ocultamiento": "Record<string, unknown>",
   "GET /admin/descubrir": "Record<string, unknown>",
   "POST /admin/descubrir/pesos": "Record<string, unknown>",
+  "POST /admin/descubrir/prueba": "Record<string, unknown>",
+  "POST /admin/descubrir/prueba/fin": "Record<string, unknown>",
   "POST /admin/descubrir/ejemplo": "Record<string, unknown>",
   "GET /admin/videos/{codigo}/premios": "Record<string, unknown>",
   "PUT /admin/videos/{codigo}/premios": "Record<string, unknown>",

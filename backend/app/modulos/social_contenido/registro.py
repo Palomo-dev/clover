@@ -53,6 +53,12 @@ def _trabajo_gustos(db):  # type: ignore[no-untyped-def]
     return gustos.aprender(db)
 
 
+def _trabajo_prueba(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import prueba_orden
+
+    return prueba_orden.cerrar(db)
+
+
 def _trabajo_pulso(db):  # type: ignore[no-untyped-def]
     from app.modulos.social_contenido import gustos
 
@@ -110,6 +116,7 @@ MODULO = Modulo(
         "retirar_videos_sin_venta": _trabajo_retirar,
         "aprender_gustos": _trabajo_gustos,
         "pulso_de_rifas": _trabajo_pulso,
+        "cerrar_prueba_de_orden": _trabajo_prueba,
         "reconocer_premios": _trabajo_reconocer,
         "leer_productos": _trabajo_declarar,
         "convertir_videos": _trabajo_convertir,
@@ -181,6 +188,8 @@ MODULO = Modulo(
         ("A13", "POST", "/admin/videos/{codigo}/retiro", "Retirar por moderación"),
         ("A13", "GET", "/admin/descubrir", "Cómo ordena Descubrir"),
         ("A13", "POST", "/admin/descubrir/pesos", "Pedir el cambio de los pesos"),
+        ("A13", "POST", "/admin/descubrir/prueba", "Pedir que se prueben otros pesos con una parte"),
+        ("A13", "POST", "/admin/descubrir/prueba/fin", "Terminar la prueba en curso"),
         ("A13", "POST", "/admin/descubrir/ejemplo", "Lo que vería una persona de ejemplo"),
         ("A13", "GET", "/admin/videos/{codigo}/premios", "Premios que salen en el video"),
         ("A13", "PUT", "/admin/videos/{codigo}/premios", "Confirmar o corregir los premios"),

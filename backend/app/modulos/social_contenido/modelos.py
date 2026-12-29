@@ -441,3 +441,47 @@ class ListaDescubrir(Base):
     videos: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     corte: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # desde dónde sigue la siguiente parte
     apartados: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    pesos: Mapped[dict[str, float] | None] = mapped_column(JSONB)  # con los que se armó: lo que sigue usa los mismos
+
+
+class PruebaOrden(Base):
+    """Otros pesos de Descubrir, probados unos días con una parte de las personas. Una sola en curso."""
+
+    __tablename__ = "soc_pruebas_orden"
+    __table_args__ = (
+        CheckConstraint("parte_pb BETWEEN 0 AND 10000", name="parte_valida"),
+        CheckConstraint(
+            "motivo_fin IS NULL OR motivo_fin IN ('tiempo', 'equipo', 'cambio_de_pesos')", name="motivo_fin_valido"
+        ),
+        Index(
+            "uq_soc_pruebas_orden_activa",
+            text("(termino_en IS NULL)"),
+            unique=True,
+            postgresql_where=text("termino_en IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    pesos: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False)
+    pesos_de_hoy: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False)
+    parte_pb: Mapped[int] = mapped_column(Integer, nullable=False)
+    empezo_en: Mapped[datetime] = mapped_column(nullable=False)
+    termina_en: Mapped[datetime] = mapped_column(nullable=False)
+    termino_en: Mapped[datetime | None]
+    motivo_fin: Mapped[str | None] = mapped_column(String(20))
+    resultado: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # cifras de cada lado; de nadie en particular
+
+
+class PersonaPruebaOrden(Base):
+    """Quién está en la prueba en curso y con qué pesos ve Descubrir. Se borra al terminar."""
+
+    __tablename__ = "soc_pruebas_orden_personas"
+
+    prueba_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("soc_pruebas_orden.id", ondelete="CASCADE"), primary_key=True
+    )
+    usuario_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    con_otros: Mapped[bool] = mapped_column(nullable=False)
+    entro_en: Mapped[datetime] = mapped_column(nullable=False)

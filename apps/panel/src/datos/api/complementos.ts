@@ -6,7 +6,7 @@
  */
 import type { ClavePersona, Fecha, IdRifa, IdUsuario, Resultado, Riesgo } from "../tipos/comun";
 import type {
-  AlcanceTerritorio, BloqueoCuenta, ClavePeso, ContenidoVideo, DatoContenido, EstadoPremioVideo, FilaLibroComisiones, FilaLibroDerechos, FiltroLibro, LibroFinanzas, LugarElegible, OpcionContenido, PremioReportado, PremiosVideo, RepositorioComplementos, RifaLibro, RiesgoAsistente, VideoEjemplo,
+  AlcanceTerritorio, BloqueoCuenta, ClavePeso, ContenidoVideo, DatoContenido, EstadoPremioVideo, FilaLibroComisiones, FilaLibroDerechos, FiltroLibro, LecturaMedida, LibroFinanzas, LugarElegible, OpcionContenido, PremioReportado, PremiosVideo, PruebaOrden, RepositorioComplementos, RifaLibro, RiesgoAsistente, VideoEjemplo,
 } from "../tipos/servidor";
 import { AVISO_TIPO_VIDEO, avisoCorreccion, CLAVES_PESO, NOMBRE_PESO } from "../tipos/servidor";
 import { clavePersona, falla, fecha, fechaHora, hecho, leido, lista, motivoApi, numero, obj, r, si, texto, textos, type J, type Nucleo } from "./comun";
@@ -19,6 +19,31 @@ const ESTADO_PREMIO: EstadoPremioVideo[] = ["reconocido", "por_confirmar", "conf
 
 const ORIGENES = ["declarado", "reconocido", "persona"] as const;
 const opcionesDe = (v: unknown): OpcionContenido[] => lista(v).map((o) => ({ codigo: texto(o.codigo) ?? "", nombre: texto(o.nombre) ?? "" }));
+
+const LECTURAS: LecturaMedida[] = ["mejor", "peor", "igual", "faltan_datos"];
+const FINES = ["tiempo", "equipo", "cambio_de_pesos"] as const;
+
+function pruebaOrdenDe(x: J | null | undefined): PruebaOrden | undefined {
+  if (!x) return undefined;
+  const pesosDe = (v: unknown) => Object.fromEntries(CLAVES_PESO.map((k) => [k, numero(obj(v)?.[k]) ?? 0])) as Record<ClavePeso, number>;
+  return {
+    activa: x.estado === "activa",
+    pesos: pesosDe(x.pesos),
+    pesosDeHoy: pesosDe(x.pesos_de_hoy),
+    partePb: numero(x.parte_pb) ?? 0,
+    termina: fechaHora(x.termina_en) ?? "",
+    ...si("termino", fechaHora(x.termino_en)),
+    ...si("motivoFin", FINES.find((f) => f === x.motivo_fin)),
+    personas: { hoy: numero(obj(x.personas)?.hoy) ?? 0, prueba: numero(obj(x.personas)?.prueba) ?? 0 },
+    minimo: numero(x.minimo_personas) ?? 0,
+    medidas: lista(x.medidas).map((m) => ({
+      nombre: texto(m.nombre) ?? "",
+      ...si("hoyPb", numero(m.hoy_pb)),
+      ...si("pruebaPb", numero(m.prueba_pb)),
+      lectura: LECTURAS.find((l) => l === m.lectura) ?? "faltan_datos",
+    })),
+  };
+}
 
 /** `producto`, `marca` o `formato` con su `_nombre`, `_origen` y `_pb`. */
 function datoDe(x: J, clave: "producto" | "marca" | "formato"): DatoContenido {
@@ -444,6 +469,8 @@ export function operacionesComplementos(n: Nucleo): RepositorioComplementos {
           porConfirmar: numero(x.premios_por_confirmar) ?? 0,
           reglas: textos(x.reglas),
           puede: s.permisos.includes("descubrir.proponer") && !s.soloLectura,
+          paraProbar: { partePb: numero(obj(x.para_probar)?.parte_pb) ?? 0, dias: numero(obj(x.para_probar)?.dias) ?? 0 },
+          ...si("prueba", pruebaOrdenDe(obj(x.prueba))),
         };
       });
     },
@@ -455,6 +482,8 @@ export function operacionesComplementos(n: Nucleo): RepositorioComplementos {
     // El catálogo solo trae los nombres; el servidor recibe «computadores-y-tecnologia».
     categoriasPremio: (token) => leido(async () => textos(await n.get<unknown>(token, "/categorias")).map((nombre) => ({ codigo: codigoCategoria(nombre), nombre }))),
     proponerPesos: (token, pesos, m) => mandar(token, "POST", "/admin/descubrir/pesos", { ...pesos, ...motivoApi(m) }, "Pediste el cambio. Falta que otra persona lo apruebe."),
+    probarPesos: (token, pesos, m) => mandar(token, "POST", "/admin/descubrir/prueba", { ...pesos, ...motivoApi(m) }, "Pediste la prueba. Empieza cuando otra persona la apruebe."),
+    terminarPruebaPesos: (token) => mandar(token, "POST", "/admin/descubrir/prueba/fin", undefined, "Terminaste la prueba. A todos les salen los pesos de hoy."),
 
     // ───── Asistente y configuración ─────
     async riesgoRifas(token) {

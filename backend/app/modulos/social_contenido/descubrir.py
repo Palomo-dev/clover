@@ -232,6 +232,7 @@ def _para_ti(
     if i >= len(lista.videos) and lista.corte:
         lista, i = orden.lista(db, visor, gusto, persona, todas, lista), 0
     creada, ident, total, sigue = lista.creada_en, str(lista.id), len(lista.videos), bool(lista.corte)
+    pesos = lista.pesos or orden.pesos(db)
     marcas = lista.videos[i : i + corte.limite]
     db.commit()
     # Entre una página y otra pudo cerrar la rifa, retirarse el video o pedir la persona no verlo.
@@ -262,13 +263,13 @@ def _para_ti(
         hay_mas,
         {"tipo": "feed_para_ti", "l": ident, "i": min(hasta, total), "g": con_intereses},
         vacio=vacio,
-        regla=_regla(db),
+        regla=_regla(pesos),
         calculado_en=comun.en_bogota(creada),
     )
 
 
-def _regla(db: Session) -> str:
-    p = {k: round(v) for k, v in orden.pesos(db).items()}
+def _regla(pesos: dict[str, float]) -> str:
+    p = {k: round(v) for k, v in pesos.items()}
     return (
         f"Ordenamos por lo que te gusta ({p['gusto']}), las que cierran pronto ({p['cierra_pronto']}), las que le "
         f"interesan a mucha gente ({p['interesa']}), las nuevas ({p['nueva']}), las de rifadores que sigues "
@@ -282,12 +283,14 @@ def por_que(db: Session, codigo: str, visor: Usuario | None, persona: LugarPerso
     gusto = gustos.de(db, visor)
     # Sin el veto de categorías: aunque la persona pidió no verlas, abrió este video y preguntó por él.
     gusto.nunca = set()
+    pesos = orden.pesos_para(db, visor)
     filas, _, _ = orden.ordenar(
         db,
         gusto,
         [*orden.filtros_publicos(None), Video.id == video.id],
         comun.ahora(),
         visor_id=visor.id if visor else None,
+        pesos_=pesos,
     )
     db.commit()
     salida = _salidas(db, [video], visor, persona)[0]
@@ -302,7 +305,7 @@ def por_que(db: Session, codigo: str, visor: Usuario | None, persona: LugarPerso
         "codigo": video.codigo,
         "titulo": "Por qué ves este video",
         "razones": razones,
-        "regla": _regla(db),
+        "regla": _regla(pesos),
         "usamos": gustos.USAMOS,
         "no_usamos": gustos.NO_USAMOS,
         "puede_ajustar": visor is not None,
