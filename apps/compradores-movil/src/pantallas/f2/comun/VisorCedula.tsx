@@ -6,7 +6,7 @@
  * servidor apenas se toma: si sirve, sigue sola; si no, dice qué pasó y se repite ahí mismo.
  */
 import { falloDeFoto, type FalloFoto } from "@clover/datos-compradores";
-import { haptica, useEncuadre } from "@clover/ui-movil";
+import { CajaCamara, haptica, useEncuadre } from "@clover/ui-movil";
 import { CameraView } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Image, Platform, Pressable, StyleSheet, useWindowDimensions, View, type DimensionValue } from "react-native";
@@ -147,16 +147,18 @@ export function VisorCedula({ lado, onCerrar, revisar, onLista, onFallo, onFotos
       <EncabezadoCamara titulo={frente ? "Frente de tu cédula" : "Respaldo de tu cédula"} subtitulo={[frente ? "1 de 2" : "2 de 2", nota].filter(Boolean).join(" · ")} onCerrar={onCerrar} />
       <View style={{ flex: 1 }} onLayout={(e) => setArea({ ancho: e.nativeEvent.layout.width, alto: e.nativeEvent.layout.height })}>
         {toma ? null : (
-          <CameraView
-            ref={camara}
-            style={StyleSheet.absoluteFill}
-            facing="back"
-            enableTorch={linterna}
-            animateShutter={false}
-            onCameraReady={() => setLista(true)}
-            onMountError={onFallo}
-            {...(!frente && sola && lista && !detectada ? { barcodeScannerSettings: { barcodeTypes: ["pdf417" as const] }, onBarcodeScanned: () => setDetectada(true) } : {})}
-          />
+          <CajaCamara>
+            <CameraView
+              ref={camara}
+              style={StyleSheet.absoluteFill}
+              facing="back"
+              enableTorch={linterna}
+              animateShutter={false}
+              onCameraReady={() => setLista(true)}
+              onMountError={onFallo}
+              {...(!frente && sola && lista && !detectada ? { barcodeScannerSettings: { barcodeTypes: ["pdf417" as const] }, onBarcodeScanned: () => setDetectada(true) } : {})}
+            />
+          </CajaCamara>
         )}
         <MarcoVisor
           ancho={ancho}

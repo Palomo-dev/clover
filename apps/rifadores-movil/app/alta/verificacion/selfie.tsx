@@ -215,9 +215,7 @@ function CapturaEnVivo({ onCerrar, onLista, onFallo }: { onCerrar: () => void; o
       guia={
         <OvaloSelfie avance={enPaso ? enPaso.hechos / enPaso.total + 0.1 : 0}>
           {hayCamara ? (
-            <View style={[StyleSheet.absoluteFill, viendo ? null : { opacity: 0 }]}>
-              <VistaCamara real facing="front" camaraRef={ref} onError={() => onFallo(SIN_CAMARA)} onLista={() => setViendo(true)} />
-            </View>
+            <VistaCamara real visible={viendo} facing="front" camaraRef={ref} onError={() => onFallo(SIN_CAMARA)} onLista={() => setViendo(true)} />
           ) : null}
         </OvaloSelfie>
       }
@@ -266,9 +264,7 @@ function Captura({ pasoFijo, onCerrar, onTerminar }: { pasoFijo?: number; onCerr
       guia={
         <OvaloSelfie avance={procesando ? 1 : (paso - 1) / 4 + 0.1}>
           {real ? (
-            <View style={[StyleSheet.absoluteFill, viendo ? null : { opacity: 0 }]}>
-              <VistaCamara real facing="front" camaraRef={ref} onError={() => setFallo(true)} onLista={() => setViendo(true)} />
-            </View>
+            <VistaCamara real visible={viendo} facing="front" camaraRef={ref} onError={() => setFallo(true)} onLista={() => setViendo(true)} />
           ) : null}
         </OvaloSelfie>
       }

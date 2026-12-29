@@ -5,7 +5,7 @@
  */
 import { falloDeFoto } from "@clover/datos-compradores";
 import { GUIA_VIDA } from "@clover/tokens/prueba-vida";
-import { haptica, usePruebaVida } from "@clover/ui-movil";
+import { CajaCamara, haptica, usePruebaVida } from "@clover/ui-movil";
 import { CameraView } from "expo-camera";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -86,7 +86,9 @@ function VisorSelfie({ boletoId, onCerrar, negado }: { boletoId: string; onCerra
       <Stack.Screen options={{ gestureEnabled: false }} />
       <EncabezadoCamara titulo="Selfie" subtitulo={enPaso ? `Paso ${enPaso.hechos + 1} de ${enPaso.total}` : undefined} onCerrar={onCerrar} />
       <View style={{ flex: 1 }}>
-        <CameraView ref={camara} style={StyleSheet.absoluteFill} facing="front" mirror={false} onCameraReady={() => setAbierta(true)} onMountError={() => setSinCamara(true)} />
+        <CajaCamara>
+          <CameraView ref={camara} style={StyleSheet.absoluteFill} facing="front" mirror={false} onCameraReady={() => setAbierta(true)} onMountError={() => setSinCamara(true)} />
+        </CajaCamara>
         <MarcoVisor
           ancho={240}
           alto={300}

@@ -84,7 +84,13 @@ it("la selfie sigue los pasos que manda el servidor", async () => {
   const con = (hechos: number): PruebaVida => ({ id: "p", pasos, hechos, siguiente: pasos[hechos] ?? null, selfie: hechos === 2 ? "ARC-S" : null });
   mockParams.current = { variante: "capturando" };
   await pintar(<Selfie />, servidor({ empezarPruebaVida: async () => con(0), pasoPruebaVida: async (_id, paso) => con(pasos.indexOf(paso) + 1) }));
+  const caja = () => screen.getByTestId("caja-camara", { includeHiddenElements: true });
+  const antes = caja();
+  expect(antes.props.collapsable).toBe(false);
   await act(async () => mockVisor.onCameraReady?.());
+  // En iPhone, si la cámara cambia de sitio al abrir, la primera foto cierra la app.
+  expect(caja()).toBe(antes);
+  expect(caja().props.collapsable).toBe(false);
   expect(screen.getByText("Pon tu cara en el marco")).toBeTruthy();
   await act(async () => jest.advanceTimersByTimeAsync(1900));
   expect(screen.getByText("Gira la cabeza a tu izquierda")).toBeTruthy();
