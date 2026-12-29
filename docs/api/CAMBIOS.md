@@ -6,6 +6,60 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · Probar otros pesos de Descubrir con el 5 % de las personas (P)
+
+Aditivo. Migración 0066. Las apps de compradores no cambian: el orden y `regla` llegan ya con los pesos de cada persona.
+
+| Ruta | Qué hace |
+| --- | --- |
+| `GET /admin/descubrir` | Agrega `para_probar` (`parte_pb`, `dias`) y `prueba`: la que está en curso o, si no hay, la última; null si nunca hubo. Trae `estado`, `pesos`, `pesos_de_hoy`, `personas` de cada lado y `medidas` con `hoy_pb`, `prueba_pb` y `lectura` (`mejor`, `peor`, `igual`, `faltan_datos`). |
+| `POST /admin/descubrir/prueba` | Mismo cuerpo que `/pesos`. Deja un pedido `descubrir.probar_pesos`; al aprobarlo otra persona, empieza. 409 `PRUEBA_EN_CURSO` si ya hay una. |
+| `POST /admin/descubrir/prueba/fin` | La termina ya, sin segunda persona: vuelven los pesos aprobados. Responde las cifras. 409 `SIN_PRUEBA_EN_CURSO`. |
+
+## 29/12/2026 · La prueba de entrega de un regalo se lee de verdad (RM, RW, P)
+
+Aditivo, sin migración. Aplica a `POST /rifador/regalos/{codigo}/ganadores/{id}/lectura` y `/prueba`. La lee nuestro servidor.
+
+| Qué cambia | Qué hacer |
+| --- | --- |
+| `chequeos` puede traer dos códigos más: `destino` (en dinero, si llegó a la cuenta de quien ganó; en un producto, si la guía va a su ciudad) y `hecha` (solo si el envío está programado, pendiente o rechazado). | Ya se muestran: cada chequeo trae su texto. |
+| `lectura.dia` (AAAA-MM-DD) y `lectura.referencia` son nuevos. `lectura.fecha` es null si el comprobante no dice la hora. | — |
+| Un video, una foto sin guía o algo que no se alcanza a leer: `lectura` es null, no coincide y lo mira una persona. | — |
+| La misma referencia de pago en otro regalo cuenta como repetida, aunque la imagen sea otra. | — |
+
+## 29/12/2026 · Un cupo de archivos por persona (CM, CW, RM, RW, P)
+
+Todo es aditivo, sin migración. Parámetro `archivos_cupo_mb` (5000), que se cambia en Configuración.
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `POST /archivos` responde 409 `CUPO_DE_ARCHIVOS_LLENO` si con ese archivo la persona pasa su cupo. Lo borrado no cuenta. Al equipo del panel no le aplica. | CM, CW, RM, RW | Mostrar el mensaje. |
+| `DELETE /archivos/{referencia}` responde 409 `ARCHIVO_EN_USO` también con un certificado del rifador o un video enviado. | RM, RW | — |
+
+## 29/12/2026 · Los videos se convierten antes de publicarse (RM, RW, P)
+
+Todo es aditivo, sin migración. Variable `CLOVER_SOCIAL_VIDEO` (`propio` por defecto).
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `POST /rifador/videos` mide el archivo: la duración y el tamaño que valen son los del video, no los que manda la app. Si no se puede leer responde 422 `VIDEO_INVALIDO`. | RM, RW | Mostrar el mensaje. |
+| Cada video queda en MP4 vertical de hasta 720 × 1280, derecho, con color normal y sin el lugar donde se grabó. Tarda más o menos un minuto. Si no traía portada, sale una del segundo elegido. | — | — |
+| El detalle del panel suma `preparacion`: `pendiente`, `lista`, `fallida` o `ninguna`. Mientras no esté lista, `puede_aprobar` es falso y `aviso` dice por qué. | P | Pintar el aviso como llega. |
+| Aprobar antes de tiempo responde 409 `VIDEO_EN_PREPARACION`; si no se pudo convertir, 409 `VIDEO_NO_PREPARADO`. | P | Mostrar el mensaje. |
+| El asistente ya no inventa lo que dice un video: pide que se lo escriban. | RM, RW | — |
+
+## 29/12/2026 · La factura del premio se lee de verdad (RM, RW, P)
+
+Todo es aditivo. Migración `0065`. El servidor abre el PDF o la foto en Python, sin mandarlo a nadie.
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| `POST /rifador/rifas/{codigo}/factura/lectura` con `{archivo_ref, premio_id?, serial?}` devuelve `{lectura}`: número, fecha, vendedor, total, serial, motor, enlace a la DIAN y qué coincide. `null` si no se pudo leer. No guarda nada. | RM, RW | Llamarla al subir la factura y decir qué coincide. |
+| Si el archivo no es una factura responde 422 `CERTIFICADO_NO_SIRVE`; si es de otra persona, 422 `FACTURA_A_NOMBRE_DE_OTRO`. También al guardarla en la rifa o en un premio del combo. | RM, RW | Mostrar el mensaje en la tarjeta de la factura y pedir otra. |
+| Cada factura guardada trae `lectura`. Se vuelve a comparar si cambian el premio, su valor, el serial o el titular. | RM, RW, P | Pintar lo que coincide; en el panel, lo que dice la factura. |
+| Las reglas del chequeo suman `por_confirmar`: no se alcanzó a leer y lo mira una persona. | P | «Por confirmar» en vez de «Cumple». |
+| El asistente ya no inventa los datos de una factura: usa la misma lectura y, si no pudo, lo dice. | RM, RW | — |
+
 ## 29/12/2026 · Semáforo a la vista, identidad repetida y salto al premio (CM, CW, P)
 
 Todo es aditivo. Migración `0064`. Variable `CLOVER_ANALISIS` (`propio` por defecto).

@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 540 esquemas · 684 operaciones (648 «listo») · 0 rutas pendientes
+ * 543 esquemas · 687 operaciones (650 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -2047,6 +2047,8 @@ export interface EvidenciaSalida {
   tipo: string;
   archivo_ref: string;
   datos: Record<string, unknown>;
+  /** Solo en la factura. null: nadie la ha leído. */
+  lectura?: LecturaFactura | null;
   orden: number;
   /** Fecha y hora ISO 8601. */
   creada_en: string;
@@ -2542,6 +2544,24 @@ export interface LecturaCorte {
   fecha?: string | null;
 }
 
+/** Lo que dice la factura. `revisiones`: comprador, valor, producto y serial frente a lo que escribiste. */
+export interface LecturaFactura {
+  numero: string | null;
+  /** Fecha ISO (AAAA-MM-DD). */
+  fecha: string | null;
+  vendedor: string | null;
+  vendedor_nit: string | null;
+  total: number | null;
+  /** El que trae la factura, para no copiarlo a mano. null si no es claro. */
+  serial: string | null;
+  motor: string | null;
+  /** Para comprobarla en la página de la DIAN, con su CUFE. */
+  enlace_dian: string | null;
+  revisiones: LecturaPapel[];
+  /** Por qué no se pudo leer; null si se leyó. */
+  motivo?: string | null;
+}
+
 /** Una línea de lo que se leyó del certificado frente a lo que escribió el rifador. */
 export interface LecturaPapel {
   clave: string;
@@ -2559,6 +2579,19 @@ export interface LecturaSalida {
   /** Las fotos y lo leído se borran a esta hora o al confirmar. Fecha y hora ISO 8601. */
   se_borra_en: string;
   nota: string;
+}
+
+export interface LeerFacturaEntrada {
+  archivo_ref: string;
+  /** En un combo, de qué premio es. */
+  premio_id?: string | null;
+  /** El que ya escribiste, si lo hay. */
+  serial?: string | null;
+}
+
+export interface LeerFacturaSalida {
+  /** null: no se leyó y la mira una persona. */
+  lectura: LecturaFactura | null;
 }
 
 export interface LimitePuesto {
@@ -3326,6 +3359,8 @@ export interface PapelPremio {
   id: string | null;
   archivo_ref: string | null;
   datos: Record<string, unknown>;
+  /** Solo en la factura. null: nadie la ha leído. */
+  lectura?: LecturaFactura | null;
   /** Fecha y hora ISO 8601. */
   subido_en: string | null;
 }
@@ -4113,6 +4148,8 @@ export interface ReglaChequeo {
   regla: string;
   dato: string;
   cumple: boolean;
+  /** No se alcanzó a leer: lo confirma una persona. */
+  por_confirmar?: boolean;
 }
 
 export interface ReglaPremio {
@@ -4126,6 +4163,8 @@ export interface ReglaPremio {
   aceptada: boolean;
   /** Se puede pedir que se acepte aunque no cumpla. */
   aceptable: boolean;
+  /** No se alcanzó a leer: lo confirma una persona. */
+  por_confirmar?: boolean;
 }
 
 export interface Regreso {
@@ -6918,6 +6957,18 @@ export interface Operaciones {
     };
     cuerpo: EvidenciaEntrada;
     salida: EvidenciaSalida;
+  };
+  /** Leer la factura recién subida (R10): si no sirve o es de otra persona, dice por qué; si no, qué dice · fuera_del_plan */
+  'POST /rifador/rifas/{codigo}/factura/lectura': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: LeerFacturaEntrada;
+    salida: LeerFacturaSalida;
   };
   /** Quitar un documento (R10) · R10 · listo */
   'DELETE /rifador/rifas/{codigo}/evidencias/{evidencia_id}': {
@@ -10767,6 +10818,26 @@ export interface Operaciones {
       authorization?: string | null;
     };
     cuerpo: CuerpoPesos;
+    salida: Record<string, unknown>;
+  };
+  /** Pedir que se prueben otros pesos con una parte (A13) · A13 · listo */
+  'POST /admin/descubrir/prueba': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoPesos;
+    salida: Record<string, unknown>;
+  };
+  /** Terminar la prueba en curso: vuelven los pesos de todos (A13) · A13 · listo */
+  'POST /admin/descubrir/prueba/fin': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
     salida: Record<string, unknown>;
   };
   /** Lo que vería una persona de ejemplo (A13). No guarda nada · A13 · listo */
@@ -14760,6 +14831,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /rifador/rifas/{codigo}/sorteo': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/sorteo', operacion: 'sorteo_rifador_rifador_rifas__codigo__sorteo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /rifador/rifas/{codigo}/sorteo': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/sorteo', operacion: 'sorteo_rifador_rifas__codigo__sorteo_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /rifador/rifas/{codigo}/evidencias': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/evidencias', operacion: 'agregar_evidencia_rifador_rifas__codigo__evidencias_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /rifador/rifas/{codigo}/factura/lectura': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/factura/lectura', operacion: 'leer_factura_rifador_rifas__codigo__factura_lectura_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
   'DELETE /rifador/rifas/{codigo}/evidencias/{evidencia_id}': { metodo: 'DELETE', ruta: '/rifador/rifas/{codigo}/evidencias/{evidencia_id}', operacion: 'quitar_evidencia_rifador_rifas__codigo__evidencias__evidencia_id__delete', estado: 'listo', exitos: [204], cuerpoRequerido: false },
   'PUT /rifador/rifas/{codigo}/poliza': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/poliza', operacion: 'poliza_rifador_rifas__codigo__poliza_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /rifador/rifas/{codigo}/resumen': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/resumen', operacion: 'resumen_rifador_rifas__codigo__resumen_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -15048,6 +15120,8 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'DELETE /admin/preguntas/{codigo}/ocultamiento': { metodo: 'DELETE', ruta: '/admin/preguntas/{codigo}/ocultamiento', operacion: 'mostrar_pregunta_admin_preguntas__codigo__ocultamiento_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/descubrir': { metodo: 'GET', ruta: '/admin/descubrir', operacion: 'resumen_admin_descubrir_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/descubrir/pesos': { metodo: 'POST', ruta: '/admin/descubrir/pesos', operacion: 'pesos_admin_descubrir_pesos_post', estado: 'listo', exitos: [202], cuerpoRequerido: true },
+  'POST /admin/descubrir/prueba': { metodo: 'POST', ruta: '/admin/descubrir/prueba', operacion: 'probar_admin_descubrir_prueba_post', estado: 'listo', exitos: [202], cuerpoRequerido: true },
+  'POST /admin/descubrir/prueba/fin': { metodo: 'POST', ruta: '/admin/descubrir/prueba/fin', operacion: 'terminar_prueba_admin_descubrir_prueba_fin_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/descubrir/ejemplo': { metodo: 'POST', ruta: '/admin/descubrir/ejemplo', operacion: 'ejemplo_admin_descubrir_ejemplo_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /admin/videos/{codigo}/premios': { metodo: 'GET', ruta: '/admin/videos/{codigo}/premios', operacion: 'premios_del_video_admin_videos__codigo__premios_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /admin/videos/{codigo}/premios': { metodo: 'PUT', ruta: '/admin/videos/{codigo}/premios', operacion: 'corregir_premios_admin_videos__codigo__premios_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },

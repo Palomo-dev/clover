@@ -11,7 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.core.paginacion import Pagina
-from app.modulos.rifas.esquemas_premios import QUIEN_PAGA, PlanPremios
+from app.modulos.rifas.esquemas_premios import QUIEN_PAGA, LecturaFactura, PlanPremios
 
 # ---- Entradas del rifador -------------------------------------------------------------------------
 
@@ -225,12 +225,23 @@ class Faltante(BaseModel):
     premio_id: str | None = Field(default=None, description="En un combo, de cuál premio es")
 
 
+class LeerFacturaEntrada(BaseModel):
+    archivo_ref: str = Field(min_length=1, max_length=160)
+    premio_id: str | None = Field(default=None, description="En un combo, de qué premio es")
+    serial: str | None = Field(default=None, max_length=60, description="El que ya escribiste, si lo hay")
+
+
+class LeerFacturaSalida(BaseModel):
+    lectura: LecturaFactura | None = Field(description="null: no se leyó y la mira una persona")
+
+
 class EvidenciaSalida(BaseModel):
     id: str
     premio_id: str | None = Field(default=None, description="De qué premio es. null en el video")
     tipo: str
     archivo_ref: str
     datos: dict[str, Any]
+    lectura: LecturaFactura | None = Field(default=None, description="Solo en la factura. null: nadie la ha leído")
     orden: int
     creada_en: datetime
 
@@ -655,6 +666,7 @@ class ReglaChequeo(BaseModel):
     regla: str
     dato: str
     cumple: bool
+    por_confirmar: bool = Field(default=False, description="No se alcanzó a leer: lo confirma una persona")
 
 
 class PagoPanel(BaseModel):

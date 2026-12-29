@@ -41,6 +41,7 @@ from app.modulos.social_contenido.modelos import (
     EstadoReconocimiento,
     GustoPersona,
     ListaDescubrir,
+    PersonaPruebaOrden,
     Pregunta,
     PremioDetalle,
     PropuestaGusto,
@@ -414,7 +415,7 @@ def al_pagar(db: Session, datos: dict[str, Any]) -> None:
 
 def al_eliminar_cuenta(db: Session, datos: dict[str, Any]) -> None:
     usuario_id = uuid.UUID(str(datos["usuario_id"]))
-    for modelo in (SenalGusto, GustoPersona, ListaDescubrir, PropuestaGusto):
+    for modelo in (SenalGusto, GustoPersona, ListaDescubrir, PropuestaGusto, PersonaPruebaOrden):
         db.execute(delete(modelo).where(modelo.usuario_id == usuario_id))
     _olvidar_motivos(db, usuario_id)
 

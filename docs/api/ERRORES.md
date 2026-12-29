@@ -186,6 +186,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CUENTA_SUSPENDIDA` | Tu cuenta está suspendida mientras revisamos un caso. Por ahora no puedes comprar boletos, crear ni  | acceso, social_mensajes | en, pt |
 | `CUENTA_YA_BLOQUEADA` | Esa cuenta ya está bloqueada. | soporte_control |  |
 | `CUENTA_YA_REGISTRADA` | Ya registraste tu cuenta bancaria. | rifadores | en, pt |
+| `CUPO_DE_ARCHIVOS_LLENO` | Llegaste al tope de {texto} de archivos guardados. Escríbele a soporte para seguir subiendo. | archivos |  |
 | `CURSOR_INVALIDO` | La lista cambió. Vuelve a cargarla desde el principio. | social_contenido |  |
 | `DATOS_DE_TARJETA` |  | asistente |  |
 | `DATOS_EVIDENCIA_LARGOS` | Los datos del documento son demasiado largos. | rifas |  |
@@ -300,6 +301,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `FALTA_FECHA_PAPEL` | Escribe la fecha del documento, como aparece en él. | rifas |  |
 | `FALTA_LIMITE_EN_MONEDA` | Tu límite está en otra moneda. Antes de comprar aquí, ponte uno en {moneda}. | juego_responsable |  |
 | `FALTA_LIQUIDACION` | Primero liquida la rifa: la compra sale de lo vendido. | respaldo |  |
+| `FALTA_PERFIL` | Completa tus datos antes de subir la factura. | rifas |  |
 | `FALTA_SERIAL` | Escribe el número de serie del premio. | rifas |  |
 | `FALTA_VALOR_AVALUO` | Escribe el valor que dice el avalúo, en pesos. | rifas |  |
 | `FALTA_VERIFICAR` | Primero pídele que confirme quién es. | juego_responsable, respaldo |  |
@@ -541,6 +543,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PRORROGA_YA_DADA` | Este premio ya tuvo más plazo. Se da una sola vez. | dinero_entrega |  |
 | `PROVEEDOR_IDENTIDAD_NO_CONFIGURADO` | La verificación de identidad todavía no está disponible. Falta contratar el proveedor de identidad. | dinero_entrega, identidad, rifadores |  |
 | `PRUEBA_CERRADA` | Se acabó el tiempo. Empieza de nuevo. | identidad |  |
+| `PRUEBA_EN_CURSO` | Ya hay una prueba en curso. Termínala antes de empezar otra. | social_contenido |  |
 | `PRUEBA_INVALIDA` | Puntos desconocidos: {', '.join(sorted(desconocidos))}. | transparencia |  |
 | `PRUEBA_REQUERIDA` | Sube una foto, un video o el comprobante. | regalos |  |
 | `PRUEBA_SIN_REVISAR` | No hay una prueba por revisar en este regalo. | regalos |  |
@@ -690,6 +693,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SIN_PERFIL_RIFADOR` | Crea tu cuenta de rifador para seguir. | rifadores, rifas | en, pt |
 | `SIN_PERMISO` | Esta sección es de las apps de compradores y rifadores. | acceso, soporte_control |  |
 | `SIN_PROPUESTA` | No hay una propuesta del rifador por aceptar. | dinero_entrega | en, pt |
+| `SIN_PRUEBA_EN_CURSO` | No hay una prueba en curso. | social_contenido |  |
 | `SIN_REENVIOS` | Ya se usó el reenvío permitido de esta solicitud. | transparencia |  |
 | `SIN_REPORTADO` | Este reporte no tiene a quién sancionar. Descártalo o pásalo a Reclamos y fraude. | social_mensajes |  |
 | `SIN_REPORTE_PREVIO` | Esta rifa todavía no tiene reporte previo: primero cierra las ventas. | sorteos |  |
@@ -730,6 +734,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SORTEO_SIN_PERSONA_1` | Primero otra persona debe revisar y armar el sorteo. | transparencia |  |
 | `SORTEO_YA_PASO` | Esta rifa no tiene un sorteo por delante. | avisos | en, pt |
 | `SORTEO_YA_SOLICITADO` | Este sorteo ya pidió su número. | transparencia |  |
+| `SUBTITULOS_NO_DISPONIBLES` | Todavía no puedo escuchar un video. Escríbeme lo que dices y te ayudo con los subtítulos. | asistente |  |
 | `TAMANO_INEXISTENTE` | No existe ese tamaño de rifa. | soporte_control |  |
 | `TAMANO_INVALIDO` | El tamaño es la cantidad de boletos (100, 1000…). | soporte_control |  |
 | `TAMANO_NO_PERMITIDO` | Las rifas pueden tener {opciones} boletos. | catalogo | en, pt |
@@ -801,12 +806,13 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `VIDEOLLAMADA_RESUELTA` | Esta videollamada ya se resolvió. | rifadores |  |
 | `VIDEOLLAMADA_SIN_AGENDAR` | Primero agenda la videollamada. | rifadores |  |
 | `VIDEO_CORTO` | El video dura {_mmss(d)}. El mínimo es {_mmss(minimo)}. | social_contenido |  |
+| `VIDEO_EN_PREPARACION` | Estamos preparando este video. Vuelve a intentarlo en un minuto. | social_contenido |  |
 | `VIDEO_EN_REVISION_POR_OTRA_PERSONA` | {_nombre_panel(db.get(Usuario, video.responsable_id))} está revisando este video. Puedes verlo, pero no  | social_contenido |  |
 | `VIDEO_HORIZONTAL` | Este video es horizontal. Clover solo publica videos verticales (9:16). | social_contenido |  |
 | `VIDEO_INVALIDO` | No podemos leer este archivo. Usa un video MP4 o MOV. | social_contenido |  |
 | `VIDEO_LARGO` | El video dura {_mmss(d)}. El máximo es {_mmss(maximo)}. | social_contenido |  |
-| `VIDEO_NO_DISPONIBLE` | El servicio de video todavía no está conectado. | social_contenido |  |
 | `VIDEO_NO_ENCONTRADO` | No encontramos ese video. | social_contenido |  |
+| `VIDEO_NO_PREPARADO` | No pudimos preparar este video. Recházalo y pídele a la persona que suba otro. | social_contenido |  |
 | `VIDEO_NO_RETIRABLE` | Este video ya no se puede retirar. | social_contenido |  |
 | `VIDEO_YA_DECIDIDO` | Este video ya no está vigente. | social_contenido |  |
 | `VIDEO_YA_ENVIADO` | Ya enviaste este archivo. Sube otro o revisa Mis videos. | social_contenido |  |

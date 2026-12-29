@@ -337,6 +337,8 @@ export interface Evidencia {
   nota?: string;
   /** Datos de la evidencia, con las claves del contrato: serial (`vin`, `numero_motor`, `serial`, `imei`), factura (`numero_factura`, `a_nombre_de`, `nit`, `fecha`, `valor`), propiedad (`descripcion`). */
   datos?: Record<string, string | number>;
+  /** Solo en la factura, si se leyó. */
+  leida?: FacturaLeida;
 }
 
 export interface Poliza {
@@ -357,12 +359,25 @@ export type TipoPruebaPremio = 'factura' | 'serial' | 'propiedad' | 'tradicion' 
 /** Lo que se escribe de cada papel: fecha, valor, chasis, qué cubre, si tiene limitaciones. */
 export type DatosPapel = Record<string, string | number | boolean | string[]>;
 
+/** Lo que dice la factura del premio. Lo que no se leyó con seguridad no viene. */
+export interface FacturaLeida {
+  numero?: string;
+  fecha?: FechaISO;
+  vendedor?: string;
+  total?: Pesos;
+  serial?: string;
+  motor?: string;
+  revisiones: { clave: 'comprador' | 'valor' | 'producto' | 'serial'; estado: 'coincide' | 'no_coincide' | 'sin_leer' }[];
+}
+
 export interface PruebaPremio {
   tipo: TipoPruebaPremio;
   nombre: string;
   lista: boolean;
   archivo?: string;
   datos?: DatosPapel;
+  /** Solo en la factura, si se leyó. */
+  leida?: FacturaLeida;
 }
 
 /** Lo propio de cada tipo de premio, con las claves del contrato. */

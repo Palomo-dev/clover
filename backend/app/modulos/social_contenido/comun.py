@@ -252,6 +252,18 @@ PARAMETROS: list[dict[str, Any]] = [
         "descripcion": "Descubrir: puntos por no parecerse a lo último que salió.",
     },
     {
+        "clave": "soc_prueba_orden_parte_pb",
+        "valor": 500,
+        "unidad": "pb",
+        "descripcion": "Descubrir: a qué parte de las personas les salen los pesos que se prueban.",
+    },
+    {
+        "clave": "soc_prueba_orden_dias",
+        "valor": 14,
+        "unidad": "días",
+        "descripcion": "Descubrir: cuánto dura una prueba de pesos.",
+    },
+    {
         "clave": "soc_feed_cierre_dias_pleno",
         "valor": 3,
         "unidad": "días",

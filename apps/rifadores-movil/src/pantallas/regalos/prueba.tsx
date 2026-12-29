@@ -69,7 +69,7 @@ export function HojaSubir({ visible, onCerrar, onElegir }: { visible: boolean; o
           {error}
         </Texto>
       ) : null}
-      <NotaRegalo>Tapamos solos los números de cuenta antes de guardarla.</NotaRegalo>
+      <NotaRegalo>La ven completa quien ganó y el equipo de Clover.</NotaRegalo>
       {camara.dialogo}
     </Hoja>
   );

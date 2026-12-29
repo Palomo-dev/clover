@@ -3,14 +3,15 @@
 /**
  * R10 · Pruebas del premio: factura, serial y prueba de propiedad. Cada PDF (elegido o arrastrado) se revisa con
  * `validarArchivo` (los mensajes de la API) y se sube con `subirArchivo('evidencia')`; el borrador guarda la referencia.
- * El serial pasa al borrador completo: la API no recibe la evidencia sin él. La lectura de la factura es opcional y
- * todavía son marcadores (`LECTURA_FACTURA`); nada se usa sin confirmarlo.
+ * El serial pasa al borrador completo: la API no recibe la evidencia sin él. Con la API la factura se lee sola al
+ * subirla (`leerFactura`) y se dice qué coincide; en el ejemplo es opcional y con marcadores (`LECTURA_FACTURA`). Nada se
+ * usa sin confirmarlo.
  * La foto del serial también sirve en JPG o PNG (`evidencia_foto`). Estados: `agregar`, `vacio`, `leyendo`, `no-pudo`, `ilegible`, `otro-nombre`, `valor-distinto`, `error-formato`, `error-tamano`,
  * y `correccion` (con `rifa=`), que abre `correccion.tsx`.
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { agruparMiles, formatearFecha, formatearPesos, textoArchivosPermitidos, type Evidencia } from '@clover/datos-rifadores';
+import { agruparMiles, datosDeFactura, facturaNoSirve, formatearFecha, formatearPesos, resumenDeFactura, textoArchivosPermitidos, type DatoFactura, type Evidencia } from '@clover/datos-rifadores';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Boton, Icono, Logo } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
@@ -53,14 +54,6 @@ export function R10Evidencias() {
   return borrador.combo ? <PapelesDelCombo /> : <R10Asistente variante={variante} />;
 }
 
-interface DatoLeido {
-  etiqueta: string;
-  valor: string;
-  /** Sin definir cuando no hay con qué compararlo. */
-  coincide?: boolean;
-  nota?: string;
-}
-
 function SelloAsistente() {
   return (
     <span className="rw-c-lee__sello" aria-hidden="true">
@@ -70,14 +63,13 @@ function SelloAsistente() {
 }
 
 /** Franja gris dentro de la tarjeta de la factura: ofrece leerla, dice cómo va y qué encontró. */
-function FranjaLectura({ estado, datos, leido, valorPremio, alLeer, alRevisar }: { estado: EstadoLectura; datos: DatoLeido[]; leido: number; valorPremio: number; alLeer: () => void; alRevisar: () => void }) {
-  const comparables = datos.filter((d) => d.coincide !== undefined);
+function FranjaLectura({ estado, datos, leido, valorPremio, alLeer, alRevisar }: { estado: EstadoLectura; datos: DatoFactura[]; leido: number; valorPremio: number; alLeer: () => void; alRevisar: () => void }) {
   const [titulo, detalle, accion] = ((): [string, string, [string, () => void] | null] => {
     if (estado === 'ninguna') return ['Leer la factura con el asistente', 'Opcional. Es inteligencia artificial', ['Leer', alLeer]];
     if (estado === 'leyendo') return ['Leyendo tu factura…', 'Puedes seguir con lo demás', null];
     if (estado === 'no-pudo') return ['No pudimos leer esta factura', 'No es un error: el equipo la revisa igual. Escribe tú el serial.', ['Reintentar', alLeer]];
-    if (leido !== valorPremio) return [`La factura dice ${formatearPesos(leido)}`, `En el premio escribiste ${formatearPesos(valorPremio)}`, ['Revisar', alRevisar]];
-    return [`Coinciden ${comparables.filter((d) => d.coincide).length} de ${comparables.length} datos`, 'Leído con inteligencia artificial', [estado === 'confirmada' ? 'Ver' : 'Revisar', alRevisar]];
+    const r = resumenDeFactura(datos, leido, valorPremio);
+    return [r.titulo, r.detalle, [estado === 'confirmada' ? 'Ver' : 'Revisar', alRevisar]];
   })();
   return (
     <div className="rw-c-lee" role="status">
@@ -170,7 +162,7 @@ function LoRevisado({ filas }: { filas: { titulo: string; detalle: string; estad
           </li>
         ))}
       </ul>
-      <p>Sale de leer tu factura con el asistente. Al final, una persona de Clover revisa cada documento.</p>
+      <p>Sale de leer tu factura. Al final, una persona de Clover revisa cada documento.</p>
     </section>
   );
 }
@@ -180,15 +172,17 @@ function R10Asistente({ variante }: { variante: string }) {
   const repo = useRepositorio();
   const router = useRouter();
   const { borrador: b, locales: l } = a;
-  // La lectura de la factura solo existe en el ejemplo: con la API no se muestran datos que nadie leyó.
-  const conLectura = repo.origen === 'ejemplo';
+  // En el ejemplo son marcadores; con la API, lo que de verdad dice la factura.
+  const deEjemplo = repo.origen === 'ejemplo';
   const [errores, setErrores] = useState<Errores>({});
   const [capa, setCapa] = useState<'leimos' | 'corregir' | null>(null);
   const cerrarCapa = useFija(() => setCapa(null));
   const [producto, setProducto] = useState<string>(LECTURA_FACTURA.producto);
   const [valorLeido, setValorLeido] = useState<number | null>(variante === 'valor-distinto' ? 30_500_000 : null);
   const [otroNombre, setOtroNombre] = useState(variante === 'otro-nombre');
-  const lectura: EstadoLectura = l.lectura ?? 'ninguna';
+  const leida = l.facturaLeida === undefined ? b.evidencias.find((e) => e.id === 'factura')?.leida : l.facturaLeida;
+  const lectura: EstadoLectura = l.lectura ?? (leida ? 'confirmada' : 'ninguna');
+  const conLectura = deEjemplo || lectura !== 'ninguna';
   const relojLectura = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(relojLectura.current), []);
 
@@ -223,8 +217,9 @@ function R10Asistente({ variante }: { variante: string }) {
   const ponerEnBorrador = (id: IdEv, referencia: string | undefined, s = serial) =>
     a.cambiar((x) => ({
       ...x,
-      evidencias: x.evidencias.map((e) => {
-        if (e.id !== id) return e;
+      evidencias: x.evidencias.map((previa) => {
+        if (previa.id !== id) return previa;
+        const { leida: _anterior, ...e } = previa;
         if (!referencia || (id === 'serial' && !serialCompleto(s))) return { ...e, archivo: undefined, estado: 'Pendiente' as const };
         return { ...e, archivo: referencia, estado: 'Cargada' as const, ...(id === 'serial' ? { datos: esMoto ? { vin: s.numero, numero_motor: s.motor.trim() } : { [categoria === 'Celulares' ? 'imei' : 'serial']: s.numero.trim() } } : {}) };
       }),
@@ -241,7 +236,7 @@ function R10Asistente({ variante }: { variante: string }) {
   /** Revisa y sube el archivo; si la API lo rechaza, se muestra su mensaje y no se guarda la referencia. */
   const poner = (id: IdEv, f: File) => {
     const guardar = (x: ArchivoConError, extra = {}) => a.cambiarLocales((d) => ({ ...d, ...extra, evidencias: { ...d.evidencias, [id]: x } }));
-    const deFactura = id === 'factura' ? { lectura: 'ninguna' as const } : {};
+    const deFactura = id === 'factura' ? { lectura: 'ninguna' as const, facturaLeida: null } : {};
     if (id === 'factura') {
       setOtroNombre(false);
       setValorLeido(null);
@@ -272,6 +267,7 @@ function R10Asistente({ variante }: { variante: string }) {
       (s) => {
         const d = siVigente((x) => ({ ...x, subiendo: false, referencia: s.referencia, subida: horaAhora(), ...(s.simulado ? { simulado: true } : {}) }));
         if (d) ponerEnBorrador(id, s.referencia, d.serial);
+        if (d && id === 'factura' && !deEjemplo) void leerDeVerdad(s.referencia, clave);
       },
       (err: unknown) => {
         if (siVigente(() => ({ nombre: f.name, bytes: f.size, error: mensajeSubida(err) }))) ponerEnBorrador(id, undefined);
@@ -279,13 +275,41 @@ function R10Asistente({ variante }: { variante: string }) {
     );
   };
 
+  /** Lee la factura subida. Si no sirve o es de otra persona, se dice en su tarjeta y no se guarda. */
+  const leerDeVerdad = async (referencia: string, clave?: string) => {
+    const siSigue = (fn: (x: typeof l) => typeof l) => {
+      let sigue = false;
+      a.cambiarLocales((x) => {
+        const actual = x.evidencias.factura;
+        sigue = !!actual && (clave ? actual.clave === clave : actual.referencia === referencia);
+        return sigue ? fn(x) : x;
+      });
+      return sigue;
+    };
+    siSigue((x) => ({ ...x, lectura: 'leyendo', facturaLeida: null }));
+    try {
+      const facturaLeida = await repo.leerFactura(b.id, referencia, serial.numero ? { serial: serial.numero } : {});
+      siSigue((x) => ({ ...x, lectura: facturaLeida ? 'leida' : 'no-pudo', facturaLeida }));
+    } catch (e) {
+      const motivo = facturaNoSirve(e);
+      if (!motivo) return void siSigue((x) => ({ ...x, lectura: 'no-pudo' }));
+      const mala = (x: ArchivoConError): ArchivoConError => ({ nombre: x.nombre, bytes: x.bytes, error: motivo });
+      if (siSigue((x) => ({ ...x, lectura: 'ninguna', evidencias: { ...x.evidencias, factura: mala(x.evidencias.factura as ArchivoConError) } }))) ponerEnBorrador('factura', undefined);
+    }
+  };
+
   const cancelar = (id: IdEv) => {
-    a.cambiarLocales((x) => ({ ...x, evidencias: Object.fromEntries(Object.entries(x.evidencias).filter(([k]) => k !== id)) }));
+    a.cambiarLocales((x) => ({ ...x, ...(id === 'factura' ? { lectura: 'ninguna' as const, facturaLeida: null } : {}), evidencias: Object.fromEntries(Object.entries(x.evidencias).filter(([k]) => k !== id)) }));
     ponerEnBorrador(id, undefined);
   };
 
   // ---- Lectura con el asistente
   const leer = () => {
+    if (!deEjemplo) {
+      const { referencia } = archivos.factura ?? {};
+      if (referencia) void leerDeVerdad(referencia);
+      return;
+    }
     a.cambiarLocales((x) => ({ ...x, lectura: 'leyendo' }));
     clearTimeout(relojLectura.current);
     relojLectura.current = setTimeout(() => a.cambiarLocales((x) => (x.lectura === 'leyendo' ? { ...x, lectura: 'leida' } : x)), 1200);
@@ -296,13 +320,21 @@ function R10Asistente({ variante }: { variante: string }) {
     setCapa(null);
   };
   const valorPremio = b.premio.valor ?? 0;
-  const leido = valorLeido ?? valorPremio;
+  const leido = valorLeido ?? leida?.total ?? valorPremio;
   const facturaSirve = lista(archivos.factura) && !otroNombre;
-  const yaLeida = facturaSirve && (lectura === 'leida' || lectura === 'confirmada');
+  const yaLeida = facturaSirve && (lectura === 'leida' || lectura === 'confirmada') && (deEjemplo || !!leida);
   const palabras = (b.premio.nombre ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   const mismoArticulo = palabras.length > 0 && palabras.every((p) => producto.toLowerCase().includes(p));
   const comparar = (escrito: string, enFactura: string) => (escrito ? { coincide: escrito === enFactura, nota: escrito === enFactura ? 'Coincide' : `Escribiste ${escrito}` } : { nota: 'Lo escribimos por ti' });
-  const datosLeidos: DatoLeido[] = [
+  const deLaFactura = deEjemplo ? { numero: LECTURA_FACTURA.vin, motor: LECTURA_FACTURA.motor } : { numero: leida?.serial ?? '', motor: leida?.motor ?? '' };
+  /** Lo que la factura trae y todavía no está escrito igual. */
+  const porEscribir = { ...(deLaFactura.numero && deLaFactura.numero !== serial.numero ? { numero: deLaFactura.numero } : {}), ...(esMoto && deLaFactura.motor && deLaFactura.motor !== serial.motor.trim() ? { motor: deLaFactura.motor } : {}) };
+  const revisado = (clave: 'comprador' | 'valor' | 'producto' | 'serial') => leida?.revisiones.find((r) => r.clave === clave)?.estado === 'coincide';
+  const datosLeidos: DatoFactura[] = !deEjemplo
+    ? leida
+      ? datosDeFactura(leida, { titular: a.titular.nombre, premio: b.premio.nombre ?? '', valorPremio, esMoto, serial: serial.numero, motor: serial.motor })
+      : []
+    : [
     { etiqueta: 'Comprador', valor: a.titular.nombre, coincide: true, nota: 'Coincide con tu cuenta' },
     ...(a.titular.nit ? [{ etiqueta: 'NIT', valor: a.titular.nit, coincide: true, nota: 'Coincide' }] : []),
     { etiqueta: 'Artículo', valor: producto, coincide: mismoArticulo, nota: mismoArticulo ? 'Coincide con el premio' : 'Revisa que sea el mismo' },
@@ -365,9 +397,9 @@ function R10Asistente({ variante }: { variante: string }) {
       lateral={
         !conLectura ? <VistaPrevia hasta="sorteo" borrador={b} /> : <LoRevisado
           filas={[
-            { titulo: 'Factura a tu nombre', detalle: a.titular.nombre, estado: otroNombre ? 'revisar' : yaLeida ? 'bien' : espera },
-            { titulo: 'El valor coincide', detalle: valorPremio ? formatearPesos(valorPremio) : 'Con el valor del premio', estado: yaLeida ? revisar(leido === valorPremio) : espera },
-            { titulo: 'Serial en la factura', detalle: serial.numero || etiquetaSerial, estado: yaLeida && serial.numero ? revisar(serial.numero === LECTURA_FACTURA.vin) : espera },
+            { titulo: 'Factura a tu nombre', detalle: a.titular.nombre, estado: otroNombre ? 'revisar' : yaLeida && (deEjemplo || revisado('comprador')) ? 'bien' : espera },
+            { titulo: 'El valor coincide', detalle: valorPremio ? formatearPesos(valorPremio) : 'Con el valor del premio', estado: yaLeida && (deEjemplo || leida?.total !== undefined) ? revisar(leido === valorPremio) : espera },
+            { titulo: 'Serial en la factura', detalle: serial.numero || etiquetaSerial, estado: yaLeida && serial.numero && (deLaFactura.numero || revisado('serial')) ? revisar(!deLaFactura.numero || serial.numero === deLaFactura.numero) : espera },
           ]}
         />
       }
@@ -380,13 +412,15 @@ function R10Asistente({ variante }: { variante: string }) {
             titulo="Lo que leímos"
             pie={
               <>
-                <Boton variante="secundario" onClick={() => setCapa('corregir')}>
-                  Corregir un dato
-                </Boton>
-                {lectura === 'confirmada' ? (
+                {deEjemplo ? (
+                  <Boton variante="secundario" onClick={() => setCapa('corregir')}>
+                    Corregir un dato
+                  </Boton>
+                ) : null}
+                {(deEjemplo ? lectura === 'confirmada' : !Object.keys(porEscribir).length) ? (
                   <Boton onClick={cerrarCapa}>Entendido</Boton>
                 ) : (
-                  <Boton variante="compra" onClick={() => usar({ numero: LECTURA_FACTURA.vin, motor: LECTURA_FACTURA.motor })}>
+                  <Boton variante="compra" onClick={() => usar(deEjemplo ? deLaFactura : { ...serial, ...porEscribir })}>
                     Sí, usar estos datos
                   </Boton>
                 )}
@@ -395,7 +429,7 @@ function R10Asistente({ variante }: { variante: string }) {
           >
             <p className="rw-c-leimos__aviso">
               <SelloAsistente />
-              Lo leyó el asistente con inteligencia artificial. Puede equivocarse: revisa cada dato.
+              {deEjemplo ? 'Lo leyó el asistente con inteligencia artificial. Puede equivocarse: revisa cada dato.' : 'Lo leímos en tu factura. Revisa cada dato: al final los confirma una persona de Clover.'}
             </p>
             <dl className="rw-r-filas rw-c-leimos">
               {datosLeidos.map((d) => (

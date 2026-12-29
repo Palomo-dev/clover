@@ -53,7 +53,7 @@ from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
 from app.modulos.rifadores import cifras, requisitos
 from app.modulos.rifadores.modelos import PerfilRifador
-from app.modulos.rifas import azar, ciclo, garantias, lugares, premios, reglas
+from app.modulos.rifas import azar, ciclo, facturas, garantias, lugares, premios, reglas
 from app.modulos.rifas.modelos import (
     MAQUINA_RIFA,
     EstadoPremio,
@@ -300,6 +300,7 @@ def evidencia_salida(e: EvidenciaRifa) -> dict[str, Any]:
         "tipo": e.tipo,
         "archivo_ref": e.archivo_ref,
         "datos": e.datos or {},
+        "lectura": facturas.salida(e.lectura),
         "orden": e.orden,
         "creada_en": bogota(e.creada_en),
     }
@@ -565,19 +566,8 @@ class FaltanteRifa:
     premio_id: str | None = None  # en un combo, de cuál premio es
 
 
-def texto_factura_a_nombre_de_otro(titular: str) -> str:
-    punto = "" if titular.endswith(".") else "."
-    return (
-        "La factura está a nombre de otra persona o empresa. "
-        f"El premio debe estar facturado a nombre de {titular}{punto}"
-    )
-
-
 def _factura_de_otro(factura: EvidenciaRifa | None, perfil: PerfilRifador | None) -> bool:
-    if factura is None or perfil is None:
-        return False
-    a_nombre = str((factura.datos or {}).get("a_nombre_de") or "").strip()
-    return bool(a_nombre) and _normalizar(a_nombre) != _normalizar(perfil.nombre_titular)
+    return factura is not None and perfil is not None and not premios.factura_a_nombre(factura, perfil)[1]
 
 
 @en_su_moneda
@@ -721,7 +711,7 @@ def _faltantes_evidencias(db: Session, rifa: Rifa, evs: list[EvidenciaRifa]) -> 
                 "evidencias",
                 "factura",
                 "FACTURA_A_NOMBRE_DE_OTRO",
-                texto_factura_a_nombre_de_otro(perfil.nombre_titular),
+                facturas.de_otro(perfil.nombre_titular),
             )
     if not _de_tipo(evs, TipoEvidencia.SERIAL):
         falta("evidencias", "serial", "FALTA_SERIAL", "Escribe el serial del premio y sube su foto.")
@@ -1487,7 +1477,7 @@ def validar_datos_evidencia(tipo: str, datos: dict[str, Any], perfil: PerfilRifa
     if tipo == TipoEvidencia.FACTURA:
         a_nombre = str(datos.get("a_nombre_de") or "").strip()
         if perfil is not None and a_nombre and _normalizar(a_nombre) != _normalizar(perfil.nombre_titular):
-            raise ErrorClover("FACTURA_A_NOMBRE_DE_OTRO", texto_factura_a_nombre_de_otro(perfil.nombre_titular), 422)
+            raise ErrorClover("FACTURA_A_NOMBRE_DE_OTRO", facturas.de_otro(perfil.nombre_titular), 422)
     elif tipo == TipoEvidencia.SERIAL:
         vin = str(datos.get("vin") or "").strip()
         identificador = vin or any(str(datos.get(k) or "").strip() for k in ("serial", "imei", "numero_serie"))
@@ -1502,6 +1492,27 @@ def validar_datos_evidencia(tipo: str, datos: dict[str, Any], perfil: PerfilRifa
             )
 
 
+def leer_factura(
+    db: Session,
+    usuario: Usuario,
+    codigo: str,
+    archivo_ref: str,
+    premio_id: str | None = None,
+    serial: str | None = None,
+) -> dict[str, Any] | None:
+    """Lo que dice la factura, sin guardarla en la rifa. Leída una vez, guardarla no espera."""
+    rifa = rifa_del_rifador(db, codigo, usuario)
+    suyos = premios.de_rifa(db, rifa.id)
+    premio = next((p for p in suyos if str(p.id) == premio_id), None) if premio_id else suyos[0]
+    if premio is None:
+        raise NoEncontrado("No encontramos ese premio en tu rifa.", "PREMIO_NO_ENCONTRADO")
+    if rifa.es_combo and premio_id is None:
+        raise ErrorClover("PREMIO_REQUERIDO", "Este combo tiene varios premios: di de cuál es el documento.", 422)
+    guardado = [e for e in _de_tipo(evidencias(db, rifa.id), TipoEvidencia.SERIAL) if e.premio_id == premio.id]
+    escrito = premios.normalizar(serial) if serial else premios.serial_de(next(iter(guardado), None))
+    return facturas.leer(db, usuario, rifa, premio, archivo_ref.strip(), escrito)
+
+
 def agregar_evidencia(db: Session, rifa: Rifa, tipo: str, archivo_ref: str, datos: dict[str, Any]) -> EvidenciaRifa:
     """R10. Una evidencia por tipo: subir otra reemplaza la anterior («Cambiar»). En un combo se sube a cada premio."""
     if rifa.es_combo:
@@ -1509,12 +1520,26 @@ def agregar_evidencia(db: Session, rifa: Rifa, tipo: str, archivo_ref: str, dato
     exigir_editable(db, rifa, bloqueable=False)
     archivos.validar_referencia(db, archivo_ref.strip(), rifa.rifador_id, {PropositoArchivo.EVIDENCIA})
     validar_datos_evidencia(tipo, datos, requisitos.perfil(db, rifa.rifador_id))
-    for e in _de_tipo(evidencias(db, rifa.id), tipo):
+    premio = premios.de_rifa(db, rifa.id)[0]
+    evs = evidencias(db, rifa.id)
+    serial = premios.serial_de(next(iter(_de_tipo(evs, TipoEvidencia.SERIAL)), None))
+    es_factura = tipo == TipoEvidencia.FACTURA
+    lectura = facturas.revisar(db, rifa, premio, archivo_ref.strip(), serial) if es_factura else None
+    for e in _de_tipo(evs, tipo):
         db.delete(e)
     ev = EvidenciaRifa(
-        rifa_id=rifa.id, tipo=tipo, archivo_ref=archivo_ref.strip(), datos=datos, orden=0, creada_en=reloj.ahora()
+        rifa_id=rifa.id,
+        tipo=tipo,
+        archivo_ref=archivo_ref.strip(),
+        datos=datos,
+        lectura=lectura,
+        orden=0,
+        creada_en=reloj.ahora(),
     )
     db.add(ev)
+    if tipo == TipoEvidencia.SERIAL:
+        for factura in _de_tipo(evs, TipoEvidencia.FACTURA):
+            facturas.al_dia(db, rifa, premio, factura, premios.serial_de(ev))
     tocar(rifa)
     db.commit()
     db.refresh(ev)
@@ -2246,18 +2271,17 @@ def chequeos_lote(db: Session, rifas: list[Rifa]) -> dict[uuid.UUID, list[dict[s
 def _chequeo_factura(evs: list[EvidenciaRifa], perfil: PerfilRifador | None) -> dict[str, Any]:
     factura = next(iter(_de_tipo(evs, TipoEvidencia.FACTURA)), None)
     if factura is None:
-        dato, cumple = "Sin factura", False
+        dato, cumple, por_confirmar = "Sin factura", False, False
     else:
-        d = factura.datos or {}
-        a_nombre = d.get("a_nombre_de") or (perfil.nombre_titular if perfil else "—")
-        numero = d.get("numero_factura")
-        dato = f"Factura {'N.º ' + str(numero) + ' ' if numero else ''}a nombre de {a_nombre}"
-        cumple = not _factura_de_otro(factura, perfil)
+        dato, cumple, por_confirmar = premios.factura_a_nombre(factura, perfil)
+        numero = (factura.lectura or {}).get("numero") or (factura.datos or {}).get("numero_factura")
+        dato = f"N.º {numero} · {dato}" if numero else dato
     return {
         "clave": "factura",
         "regla": "Premio nuevo con factura a nombre del rifador",
         "dato": dato,
         "cumple": cumple,
+        "por_confirmar": por_confirmar,
     }
 
 

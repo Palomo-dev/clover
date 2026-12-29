@@ -34,7 +34,7 @@ from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import CategoriaPremio
 from app.modulos.catalogo.servicio import Parametros
 from app.modulos.rifadores.modelos import PerfilRifador
-from app.modulos.rifas import reglas
+from app.modulos.rifas import facturas, reglas
 from app.modulos.rifas.modelos import (
     EstadoPremio,
     EstadoRifa,
@@ -69,7 +69,7 @@ DE_COMPRA = (T.FACTURA, T.SERIAL, T.PROPIEDAD)
 DE_VIVIENDA = (T.TRADICION, T.AVALUO, T.PAZ_Y_SALVO)
 # Con qué se compra un premio que no cumple: nunca se acepta el nombre de otra persona, una hipoteca ni un serial
 # repetido.
-ACEPTABLES = ("tradicion_vigente", "avaluo_vigente", "avaluador", "paz_y_salvo", "factura_valor")
+ACEPTABLES = ("tradicion_vigente", "avaluo_vigente", "avaluador", "paz_y_salvo", "factura_valor", "factura_serial")
 NOTA_IMPUESTO = "El porcentaje es de ejemplo. Confírmalo con tu contador."
 INCLUYE = {"matricula": "matrícula", "soat": "SOAT", "impuesto_rodamiento": "impuesto de rodamiento"}
 DATOS_PUBLICOS = ("area_m2", "habitaciones", "barrio", "ciudad", "color", "nuevo", "incluye")
@@ -358,10 +358,16 @@ def contexto(
 
 
 def _chequeo(
-    clave: str, papel: str | None, regla: str, dato: str, cumple: bool, falta: tuple[str, str] | None = None
+    clave: str,
+    papel: str | None,
+    regla: str,
+    dato: str,
+    cumple: bool,
+    falta: tuple[str, str] | None = None,
+    por_confirmar: bool = False,
 ) -> dict[str, Any]:
     """`falta`: (código, mensaje) si no cumplirla impide enviar. Sin él, la rifa llega a revisión y decide una
-    persona."""
+    persona. `por_confirmar`: nada dice que no cumpla, pero el papel no se alcanzó a leer: lo mira una persona."""
     return {
         "clave": clave,
         "papel": papel,
@@ -371,6 +377,7 @@ def _chequeo(
         "aceptada": False,
         "aceptable": clave in ACEPTABLES and not cumple,
         "falta": falta if not cumple else None,
+        "por_confirmar": por_confirmar,
     }
 
 
@@ -380,6 +387,19 @@ def _a_nombre(ev: EvidenciaRifa, perfil: PerfilRifador | None) -> tuple[str, boo
     if not a_nombre:
         return titular or "—", True
     return a_nombre, not titular or normalizar(a_nombre) == normalizar(titular)
+
+
+def factura_a_nombre(ev: EvidenciaRifa, perfil: PerfilRifador | None) -> tuple[str, bool, bool]:
+    """(qué dice, cumple, por confirmar). Solo «está a nombre de» si se leyó en la factura."""
+    leido = facturas.estados(ev).get("comprador")
+    if leido is not None and leido["estado"] == "no_coincide":
+        return f"Dice que la compró {leido['dice']}", False, False
+    nombre, propia = _a_nombre(ev, perfil)
+    if not propia:
+        return f"Factura a nombre de {nombre}", False, False
+    if leido is not None and leido["estado"] == "coincide":
+        return f"Factura a nombre de {perfil.nombre_titular if perfil else nombre}", True, False
+    return "Sin leer: confirma a nombre de quién está", True, True
 
 
 def _dia_subida(ev: EvidenciaRifa) -> date:
@@ -509,6 +529,29 @@ def _chequeo_vivienda(ctx: Contexto, p: PremioRifa) -> list[dict[str, Any]]:
     return filas
 
 
+def _chequeo_leido(ev: EvidenciaRifa) -> list[dict[str, Any]]:
+    """El premio y el serial, solo si la factura se leyó."""
+    filas, leidos = [], facturas.estados(ev)
+    if producto := leidos.get("producto"):
+        sin_ver = producto["estado"] != "coincide"
+        dato = "No vimos el nombre del premio: compáralo" if sin_ver else "Es el mismo premio"
+        filas.append(_chequeo("factura_producto", T.FACTURA, "El premio sale en la factura", dato, True, None, sin_ver))
+    if serial := leidos.get("serial"):
+        dato = {"coincide": "Es el mismo", "sin_leer": "No se lee bien: compáralo"}.get(serial["estado"], "Es otro")
+        filas.append(
+            _chequeo(
+                "factura_serial",
+                T.FACTURA,
+                "El serial es el de la factura",
+                dato,
+                serial["estado"] != "no_coincide",
+                None,
+                serial["estado"] == "sin_leer",
+            )
+        )
+    return filas
+
+
 @en_su_moneda
 def _chequeo_comprado(ctx: Contexto, p: PremioRifa) -> list[dict[str, Any]]:
     filas = []
@@ -519,23 +562,20 @@ def _chequeo_comprado(ctx: Contexto, p: PremioRifa) -> list[dict[str, Any]]:
         falta = ("FALTA_FACTURA", "Sube la factura de compra.")
         filas.append(_chequeo("factura", T.FACTURA, "Factura a nombre del rifador", "Sin factura", False, falta))
     else:
-        nombre, propia = _a_nombre(ev, ctx.perfil)
-        punto = "" if titular.endswith(".") else "."
+        dato, propia, por_confirmar = factura_a_nombre(ev, ctx.perfil)
         filas.append(
             _chequeo(
                 "factura",
                 T.FACTURA,
                 "Factura a nombre del rifador",
-                f"Factura a nombre de {nombre}",
+                dato,
                 propia,
-                (
-                    "FACTURA_A_NOMBRE_DE_OTRO",
-                    "La factura está a nombre de otra persona o empresa. "
-                    f"El premio debe estar facturado a nombre de {titular}{punto}",
-                ),
+                ("FACTURA_A_NOMBRE_DE_OTRO", facturas.de_otro(titular)),
+                por_confirmar,
             )
         )
-        valor = (ev.datos or {}).get("valor")
+        filas += _chequeo_leido(ev)
+        valor = (ev.lectura or {}).get("total") or (ev.datos or {}).get("valor")
         if isinstance(valor, int):
             filas.append(
                 _chequeo(

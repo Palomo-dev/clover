@@ -10441,6 +10441,134 @@
         }
       }
     },
+    "/rifador/rifas/{codigo}/factura/lectura": {
+      "post": {
+        "tags": [
+          "Rifas · rifador"
+        ],
+        "summary": "Leer la factura recién subida (R10): si no sirve o es de otra persona, dice por qué; si no, qué dice",
+        "operationId": "leer_factura_rifador_rifas__codigo__factura_lectura_post",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeerFacturaEntrada"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeerFacturaSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rifador/rifas/{codigo}/evidencias/{evidencia_id}": {
       "delete": {
         "tags": [
@@ -49649,6 +49777,238 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Pesos Admin Descubrir Pesos Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/descubrir/prueba": {
+      "post": {
+        "tags": [
+          "Panel · social"
+        ],
+        "summary": "Pedir que se prueben otros pesos con una parte (A13)",
+        "operationId": "probar_admin_descubrir_prueba_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoPesos"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Probar Admin Descubrir Prueba Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/descubrir/prueba/fin": {
+      "post": {
+        "tags": [
+          "Panel · social"
+        ],
+        "summary": "Terminar la prueba en curso: vuelven los pesos de todos (A13)",
+        "operationId": "terminar_prueba_admin_descubrir_prueba_fin_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Terminar Prueba Admin Descubrir Prueba Fin Post"
                 }
               }
             }
@@ -99976,6 +100336,17 @@
             "type": "object",
             "title": "Datos"
           },
+          "lectura": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LecturaFactura"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo en la factura. null: nadie la ha leído"
+          },
           "orden": {
             "type": "integer",
             "title": "Orden"
@@ -102504,6 +102875,134 @@
         "type": "object",
         "title": "LecturaCorte"
       },
+      "LecturaFactura": {
+        "properties": {
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "fecha": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha"
+          },
+          "vendedor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendedor"
+          },
+          "vendedor_nit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendedor Nit"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "serial": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial",
+            "description": "El que trae la factura, para no copiarlo a mano. null si no es claro"
+          },
+          "motor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motor"
+          },
+          "enlace_dian": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enlace Dian",
+            "description": "Para comprobarla en la página de la DIAN, con su CUFE"
+          },
+          "revisiones": {
+            "items": {
+              "$ref": "#/components/schemas/LecturaPapel"
+            },
+            "type": "array",
+            "title": "Revisiones"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo",
+            "description": "Por qué no se pudo leer; null si se leyó"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero",
+          "fecha",
+          "vendedor",
+          "vendedor_nit",
+          "total",
+          "serial",
+          "motor",
+          "enlace_dian",
+          "revisiones"
+        ],
+        "title": "LecturaFactura",
+        "description": "Lo que dice la factura. `revisiones`: comprador, valor, producto y serial frente a lo que escribiste."
+      },
       "LecturaPapel": {
         "properties": {
           "clave": {
@@ -102583,6 +103082,66 @@
           "nota"
         ],
         "title": "LecturaSalida"
+      },
+      "LeerFacturaEntrada": {
+        "properties": {
+          "archivo_ref": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Archivo Ref"
+          },
+          "premio_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premio Id",
+            "description": "En un combo, de qué premio es"
+          },
+          "serial": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial",
+            "description": "El que ya escribiste, si lo hay"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archivo_ref"
+        ],
+        "title": "LeerFacturaEntrada"
+      },
+      "LeerFacturaSalida": {
+        "properties": {
+          "lectura": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LecturaFactura"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: no se leyó y la mira una persona"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lectura"
+        ],
+        "title": "LeerFacturaSalida"
       },
       "LimitePuesto": {
         "properties": {
@@ -106228,6 +106787,17 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Datos"
+          },
+          "lectura": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LecturaFactura"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo en la factura. null: nadie la ha leído"
           },
           "subido_en": {
             "anyOf": [
@@ -110424,6 +110994,12 @@
           "cumple": {
             "type": "boolean",
             "title": "Cumple"
+          },
+          "por_confirmar": {
+            "type": "boolean",
+            "title": "Por Confirmar",
+            "description": "No se alcanzó a leer: lo confirma una persona",
+            "default": false
           }
         },
         "type": "object",
@@ -110474,6 +111050,12 @@
             "type": "boolean",
             "title": "Aceptable",
             "description": "Se puede pedir que se acepte aunque no cumpla"
+          },
+          "por_confirmar": {
+            "type": "boolean",
+            "title": "Por Confirmar",
+            "description": "No se alcanzó a leer: lo confirma una persona",
+            "default": false
           }
         },
         "type": "object",

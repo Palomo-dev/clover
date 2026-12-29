@@ -796,7 +796,7 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
   }
 }
 
-const SUFIJO = { porcentaje: "%", pesos: "$", dias: "días", rifas: "rifas", boletos: "boletos", si_no: "" } as const;
+const SUFIJO = { porcentaje: "%", pesos: "$", dias: "días", rifas: "rifas", boletos: "boletos", mb: "MB", si_no: "" } as const;
 
 /** La segunda aprobación: la da otra persona, después de confirmar que lo revisó. */
 function Aprobar({ c, abierto, hrefCerrar, hoy, nuevo }: { c: CambioConfiguracion; abierto: boolean; hrefCerrar: string; hoy: string; nuevo: string }) {

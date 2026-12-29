@@ -36,7 +36,7 @@ from app.modulos.catalogo import servicio as catalogo
 from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.rifas import lugares, premios
 from app.modulos.rifas.modelos import EstadoRifa, PremioRifa, Rifa
-from app.modulos.social_contenido import comun, relaciones
+from app.modulos.social_contenido import comun, prueba_orden, relaciones
 from app.modulos.social_contenido.gustos import Gusto
 from app.modulos.social_contenido.modelos import (
     Descarte,
@@ -85,6 +85,12 @@ def pesos(db: Session) -> dict[str, float]:
     crudos = {k: float(valores[c]) for k, c in CLAVES_PESO.items()}
     total = sum(crudos.values()) or 1.0
     return {k: v * 100 / total for k, v in crudos.items()}
+
+
+def pesos_para(db: Session, visor: Usuario | None, entrar: bool = False) -> dict[str, float]:
+    """Los de todos o, si a esta persona le tocó la prueba en curso, los que se prueban."""
+    probados = prueba_orden.pesos_de(db, visor, entrar)
+    return pesos(db) if probados is None else {k: float(probados[k]) for k in PARTES}
 
 
 def filtros_publicos(visor_id: uuid.UUID | None, donde: LugarPersona | None = None) -> list[Any]:
@@ -143,9 +149,8 @@ def _gusto_por_rifa(db: Session, gusto: Gusto) -> Any | None:
 
 
 def _sql_puntos(
-    db: Session, gusto: Gusto, t0: datetime, por_rifa: Any | None, visor_id: uuid.UUID | None
+    db: Session, gusto: Gusto, t0: datetime, por_rifa: Any | None, visor_id: uuid.UUID | None, p: dict[str, float]
 ) -> dict[str, Any]:
-    p = pesos(db)
     t = literal(t0)
     interes: Any = literal(Decimal(0)) if por_rifa is None else func.coalesce(por_rifa.c.peso, Decimal(0))
     if por_rifa is not None and gusto.detalle.get("formato"):
@@ -210,10 +215,11 @@ def _consultar(
     t0: datetime,
     limite: int,
     corte: dict[str, Any] | None,
-    visor_id: uuid.UUID | None = None,
+    visor_id: uuid.UUID | None,
+    p: dict[str, float],
 ) -> list[Fila]:
     por_rifa = _gusto_por_rifa(db, gusto)
-    partes = _sql_puntos(db, gusto, t0, por_rifa, visor_id)
+    partes = _sql_puntos(db, gusto, t0, por_rifa, visor_id, p)
     total = sum(partes.values(), start=literal(Decimal(0)))
     if visor_id is not None:
         # Con IN y no con EXISTS: la base arma una sola vez lo que la persona ya vio.
@@ -338,12 +344,15 @@ def ordenar(
     apartados: list[str] | None = None,
     maximo: int = MAXIMO,
     visor_id: uuid.UUID | None = None,
+    pesos_: dict[str, float] | None = None,
 ) -> tuple[list[Fila], dict[str, Any] | None, list[str]]:
-    """La siguiente parte de la lista, desde dónde sigue la que viene y los que ya salieron por «algo distinto»."""
+    """La siguiente parte de la lista, desde dónde sigue la que viene y los que ya salieron por «algo distinto».
+    Sin `pesos_`, con los de todos."""
+    p = pesos_ or pesos(db)
     apartados = list(apartados or [])
     if apartados:
         condiciones = [*condiciones, Video.id.not_in([uuid.UUID(i) for i in apartados])]
-    filas = _consultar(db, gusto, condiciones, t0, maximo + 1, corte, visor_id)
+    filas = _consultar(db, gusto, condiciones, t0, maximo + 1, corte, visor_id, p)
     sigue = None
     if len(filas) > maximo:
         filas = filas[:maximo]
@@ -358,7 +367,7 @@ def ordenar(
         distintos = [
             f
             # Desde el mismo corte: lo que está antes ya salió en las partes anteriores.
-            for f in _consultar(db, gusto, [*condiciones, ajeno], t0, maximo // CADA_DISTINTO, corte, visor_id)
+            for f in _consultar(db, gusto, [*condiciones, ajeno], t0, maximo // CADA_DISTINTO, corte, visor_id, p)
             if f.video_id not in ya
         ]
         apartados += [str(f.video_id) for f in distintos]
@@ -367,7 +376,7 @@ def ordenar(
         fuera = {f.video_id for f in distintos}
         filas = [f for f in filas if f.video_id not in fuera]
     _poner_categorias(db, [*filas, *distintos], gusto)
-    return _acomodar(filas, distintos, pesos(db)["variedad"]), sigue, apartados
+    return _acomodar(filas, distintos, p["variedad"]), sigue, apartados
 
 
 # ---- La lista guardada -----------------------------------------------------------------------------------------
@@ -414,6 +423,8 @@ def lista(
         if ya is not None:
             return ya
     t0 = anterior.creada_en if anterior else ahora
+    # Lo que sigue de una lista usa los pesos con los que empezó: con otros repetiría o se saltaría videos.
+    p = (anterior.pesos if anterior else None) or pesos_para(db, visor, entrar=anterior is None and gusto.aprende)
     filas, sigue, apartados = ordenar(
         db,
         gusto,
@@ -422,6 +433,7 @@ def lista(
         anterior.corte if anterior else None,
         anterior.apartados if anterior else None,
         visor_id=visor.id if visor else None,
+        pesos_=p,
     )
     nueva = ListaDescubrir(
         usuario_id=visor.id if visor else None,
@@ -440,6 +452,7 @@ def lista(
         ],
         corte=sigue,
         apartados=apartados,
+        pesos=p,
     )
     db.add(nueva)
     db.flush()

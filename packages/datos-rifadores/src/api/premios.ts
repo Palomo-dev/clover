@@ -1,5 +1,5 @@
 /** Combos (varios premios), compra mínima, lugar de venta y respaldo: de la API al dominio y al revés. */
-import type { CanalCodigo, CodigoEnviado, CompraMinima, DatosPapel, DatosPremio, Departamento, LugarVenta, Municipio, NuevaPolizaRespaldo, NuevoPremioCombo, PlanPremios, PremioCombo, Respaldo } from '../tipos';
+import type { CanalCodigo, CodigoEnviado, CompraMinima, DatosPapel, DatosPremio, Departamento, FacturaLeida, LugarVenta, Municipio, NuevaPolizaRespaldo, NuevoPremioCombo, PlanPremios, PremioCombo, Respaldo } from '../tipos';
 import type * as C from './contrato';
 import { instante } from './fechas';
 import { nombrePropio } from '../lugar';
@@ -8,6 +8,21 @@ import { nombrePropio } from '../lugar';
 export function datosPlanos(datos: Record<string, unknown> | null | undefined): Record<string, string | number> | undefined {
   const planos = Object.fromEntries(Object.entries(datos ?? {}).filter((x): x is [string, string | number] => typeof x[1] === 'string' || typeof x[1] === 'number'));
   return Object.keys(planos).length ? planos : undefined;
+}
+
+/** Lo que se leyó de la factura; nada si nadie la leyó o no se pudo. */
+export function facturaDesdeApi(l: C.LecturaFactura | null | undefined): FacturaLeida | undefined {
+  if (!l || l.motivo) return undefined;
+  const { numero, fecha, vendedor, total, serial, motor } = l;
+  return {
+    ...(numero ? { numero } : {}),
+    ...(fecha ? { fecha } : {}),
+    ...(vendedor ? { vendedor } : {}),
+    ...(total !== null ? { total } : {}),
+    ...(serial ? { serial } : {}),
+    ...(motor ? { motor } : {}),
+    revisiones: l.revisiones.map((r) => ({ clave: r.clave as FacturaLeida['revisiones'][number]['clave'], estado: r.estado })),
+  };
 }
 
 /** Lo escrito de un papel: también las casillas y las listas («qué cubre»). */
@@ -38,12 +53,14 @@ export function premioDesdeApi(p: C.PremioPlan): PremioCombo {
     fotosRef: p.fotos,
     pruebas: p.papeles.map((x) => {
       const datos = datosPapel(x.datos);
+      const leida = facturaDesdeApi(x.lectura);
       return {
         tipo: x.tipo as PremioCombo['pruebas'][number]['tipo'],
         nombre: x.nombre,
         lista: x.listo,
         ...(x.archivo_ref ? { archivo: x.archivo_ref } : {}),
         ...(datos ? { datos } : {}),
+        ...(leida ? { leida } : {}),
       };
     }),
     pruebasTexto: p.papeles_texto,

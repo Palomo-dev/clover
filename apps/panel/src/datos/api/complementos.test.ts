@@ -150,6 +150,25 @@ describe("Descubrir", () => {
     expect(d.valor.semana).toMatchObject({ vistas: 90, pasadosRapido: 12 });
   });
 
+  it("la prueba con una parte de las personas", async () => {
+    con(["descubrir.ver", "descubrir.proponer"]);
+    const cuerpo = { pesos: [], para_probar: { parte_pb: 500, dias: 14 }, reglas: [] };
+    rutas.set("GET /admin/descubrir", () => ({ cuerpo: { ...cuerpo, prueba: null } }));
+    const sin = await repo.descubrir(T);
+    if (!sin.ok) throw new Error(sin.mensaje);
+    expect(sin.valor).not.toHaveProperty("prueba");
+    expect(sin.valor.paraProbar).toEqual({ partePb: 500, dias: 14 });
+    rutas.set("GET /admin/descubrir", () => ({
+      cuerpo: { ...cuerpo, prueba: { estado: "activa", pesos: { ...pesos, gusto: 30, nueva: 20 }, pesos_de_hoy: pesos, parte_pb: 500, termina_en: "2027-01-12T10:00:00-05:00", termino_en: null, motivo_fin: null, personas: { hoy: 900, prueba: 47 }, minimo_personas: 100, medidas: [{ clave: "guardaron", nombre: "Guardaron", hoy_pb: 1240, prueba_pb: null, lectura: "faltan_datos" }] } },
+    }));
+    const d = await repo.descubrir(T);
+    if (!d.ok) throw new Error(d.mensaje);
+    expect(d.valor.prueba).toMatchObject({ activa: true, partePb: 500, personas: { hoy: 900, prueba: 47 }, minimo: 100, medidas: [{ nombre: "Guardaron", hoyPb: 1240, lectura: "faltan_datos" }] });
+    expect(d.valor.prueba?.pesos.gusto).toBe(30);
+    rutas.set("POST /admin/descubrir/prueba/fin", () => ({ cuerpo: {} }));
+    expect(await repo.terminarPruebaPesos(T)).toMatchObject({ ok: true });
+  });
+
   it("el pedido dice cómo quedarían; uno viejo no inventa el sexto", () => {
     const x = { codigo: "DA-1", accion: "descubrir.cambiar_pesos", objeto_id: "descubrir" };
     expect(pedidoDe({ ...x, datos: { pesos } }).cambio).toBe("Le gusta 35 · Cierra pronto 15 · Interesa a mucha gente 15 · Nueva 15 · De quien sigue 10 · Variedad 10");

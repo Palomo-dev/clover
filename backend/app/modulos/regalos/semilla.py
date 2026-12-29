@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core import reloj
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.regalos import entrega, servicio
-from app.modulos.regalos.lector import Lectura, simulado
+from app.modulos.regalos.lector import Lectura, de_ejemplo, simulado
 from app.modulos.regalos.modelos import Ganador, Ronda
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
@@ -59,7 +59,8 @@ def _prueba(db: Session, r: Ronda, g: Ganador, ref: str, lectura: Lectura | None
     if lectura is not None:
         simulado.fijar(ref, lectura)
     try:
-        entrega.subir_prueba(db, rifador, r.codigo, g.id, ref, False)
+        with de_ejemplo():
+            entrega.subir_prueba(db, rifador, r.codigo, g.id, ref, False)
     finally:
         if lectura is not None:
             simulado.fijar(ref, None)

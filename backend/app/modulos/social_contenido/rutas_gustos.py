@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.db import obtener_db
 from app.modulos.acceso.dependencias import requiere_permiso, usuario_actual
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.social_contenido import gustos, orden_panel, reconocimiento
+from app.modulos.social_contenido import gustos, orden_panel, prueba_orden, reconocimiento
 from app.modulos.social_contenido.videos import video_por_codigo
 
 router = APIRouter(tags=["Social · contenido"])
@@ -133,6 +133,16 @@ def resumen(_: Usuario = Depends(ver_descubrir), db: Session = Depends(obtener_d
 @panel.post("/admin/descubrir/pesos", status_code=202, summary="Pedir el cambio de los pesos: suman 100 (A13)")
 def pesos(cuerpo: CuerpoPesos, actor: Usuario = Depends(cambiar_pesos), db: Session = Depends(obtener_db)) -> Objeto:
     return orden_panel.pedir_pesos(db, actor, cuerpo.model_dump())
+
+
+@panel.post("/admin/descubrir/prueba", status_code=202, summary="Pedir que se prueben otros pesos con una parte (A13)")
+def probar(cuerpo: CuerpoPesos, actor: Usuario = Depends(cambiar_pesos), db: Session = Depends(obtener_db)) -> Objeto:
+    return orden_panel.pedir_pesos(db, actor, cuerpo.model_dump(), orden_panel.ACCION_PROBAR)
+
+
+@panel.post("/admin/descubrir/prueba/fin", summary="Terminar la prueba en curso: vuelven los pesos de todos (A13)")
+def terminar_prueba(actor: Usuario = Depends(cambiar_pesos), db: Session = Depends(obtener_db)) -> Objeto:
+    return prueba_orden.terminar_a_mano(db, actor)
 
 
 @panel.post("/admin/descubrir/ejemplo", summary="Lo que vería una persona de ejemplo (A13). No guarda nada")

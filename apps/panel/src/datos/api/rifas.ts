@@ -24,12 +24,31 @@ export function premiosDe(d: J): PremioRevision[] {
         texto: texto(c.regla) ?? "",
         detalle: texto(c.dato) ?? "",
         cumple: c.cumple === true,
+        ...(c.por_confirmar === true ? { porConfirmar: true } : {}),
         aceptada: c.aceptada === true,
         aceptable: c.aceptable === true,
       })),
+      ...si("factura", facturaLeida(p)),
       ...(revision ? { revision } : {}),
     };
   });
+}
+
+/** Lo leído en la factura del premio; nada si no se leyó. */
+function facturaLeida(p: J): PremioRevision["factura"] {
+  const l = obj(lista(p.papeles).find((x) => x.tipo === "factura")?.lectura);
+  if (!l || texto(l.motivo)) return undefined;
+  const dian = texto(l.enlace_dian);
+  return {
+    ...si("numero", texto(l.numero)),
+    ...si("fecha", texto(l.fecha)),
+    ...si("vendedor", texto(l.vendedor)),
+    ...si("vendedorNit", texto(l.vendedor_nit)),
+    ...si("total", numero(l.total)),
+    ...si("serial", texto(l.serial)),
+    ...si("motor", texto(l.motor)),
+    ...si("enlaceDian", dian?.startsWith("https://") ? dian : undefined),
+  };
 }
 
 export function rifaServidorDe(x: unknown, pedidos: J[] = []): RifaServidor {
@@ -39,7 +58,7 @@ export function rifaServidorDe(x: unknown, pedidos: J[] = []): RifaServidor {
   const sorteo = obj(d.sorteo) ?? {};
   const revision = revisionDe(d.revision_automatica);
   return {
-    reglas: lista(d.chequeo).map((c) => ({ clave: texto(c.clave) ?? "", texto: texto(c.regla) ?? "", detalle: texto(c.dato) ?? "", cumple: c.cumple === true })),
+    reglas: lista(d.chequeo).map((c) => ({ clave: texto(c.clave) ?? "", texto: texto(c.regla) ?? "", detalle: texto(c.dato) ?? "", cumple: c.cumple === true, ...(c.por_confirmar === true ? { porConfirmar: true } : {}) })),
     comprobaciones: lista(d.comprobaciones).map((c) => ({
       clave: texto(c.clave) ?? "",
       texto: texto(c.texto) ?? "",

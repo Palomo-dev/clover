@@ -8,6 +8,7 @@ comprobar allá está marcado con ⚠.
 ```
 Persona ─ https ─► CloudFront + cortafuegos ─► balanceador privado ─► compradores · rifadores · panel · API
                                                                                     API ─► PostgreSQL · S3 · correo (SES)
+                                          trabajos automáticos (sin entrada de nadie) ─► PostgreSQL · S3 · correo (SES)
 ```
 
 - Direcciones: `DOMINIO`, `rifadores.DOMINIO`, `panel.DOMINIO`, `api.DOMINIO`. Región: `us-east-1`.
@@ -20,27 +21,30 @@ Persona ─ https ─► CloudFront + cortafuegos ─► balanceador privado ─
 | `clover-base` | `20-base.yaml` | Red, PostgreSQL, archivos, secretos, permisos de las tareas | Una persona, una vez |
 | `clover-correo` | `25-correo.yaml` | Dominio de envío, rebotes y quejas | Una persona, una vez |
 | `clover-entrada` | `30-entrada.yaml` | CloudFront, cortafuegos, balanceador, nombres | Una persona, una vez |
-| `clover-tarea-api` | `40-tarea-api.yaml` | Imagen y ajustes de la API | GitHub, en cada despliegue |
-| `clover-servicios` | `50-servicios.yaml` | Los cuatro servicios, escalado y alarmas | GitHub, en cada despliegue |
+| `clover-tarea-api` | `40-tarea-api.yaml` | Imagen y ajustes de la API y de los trabajos automáticos | GitHub, en cada despliegue |
+| `clover-servicios` | `50-servicios.yaml` | Los cinco servicios, escalado y alarmas | GitHub, en cada despliegue |
 
 ## Costo aproximado al mes, con poca gente
 
 | Pieza | USD |
 | --- | --- |
 | API y tres webs (Fargate ARM) | 50 |
-| Cuatro direcciones de salida | 15 |
+| Trabajos automáticos, aparte (Fargate ARM) | 29 |
+| Cinco direcciones de salida | 18 |
 | Balanceador | 18 |
 | PostgreSQL `db.t4g.micro`, 20 GB y copias | 14 |
 | Cortafuegos | 9 |
 | Secretos, nombres, imágenes, archivos y registros | 6 |
-| **Total, sin impuestos** | **≈ 112** |
+| **Total, sin impuestos** | **≈ 145** |
 
 La API lleva un procesador y 2 GB porque ella misma lee las cédulas y compara los rostros (unos 14 USD de esos 50).
 Si un proveedor se encarga de eso (`CLOVER_LECTOR_DOCUMENTO` y `CLOVER_IDENTIDAD`), vuelve a medio procesador y 1 GB.
+Los trabajos automáticos llevan lo mismo porque convierten y miran los videos. Con `ProcesadorTrabajos=512` cuestan unos
+12 USD menos, y cada video tarda más o menos el doble.
 
 Es una estimación con precios de lista de `us-east-1`; confírmala en la calculadora de AWS antes de crear nada. Sube
 con el tráfico. El correo cuesta 0,10 USD por cada mil. Base en dos zonas: unos 14 USD más. El presupuesto de
-`clover-cuenta` avisa al 50, 80 y 100 % de 130 USD; **avisa, no apaga**.
+`clover-cuenta` avisa al 50, 80 y 100 % de 170 USD; **avisa, no apaga**.
 
 ## Paso a paso
 
@@ -177,6 +181,9 @@ aws cloudformation deploy --stack-name clover-tarea-api --template-file infra/aw
 
   Después corre *Desplegar* para que los servicios tomen la tarea nueva.
 - **Registros:** CloudWatch → `/clover/api` y `/clover/web`. **Alarmas:** llegan al correo del paso 3.
+- **Trabajos automáticos** (cerrar ventas, sorteos, avisos, correos, videos): servicio `trabajos`, una sola copia. Si se
+  quedan callados 10 minutos llega la alarma `clover-trabajos-detenidos`; si uno rápido se queda pegado 5 minutos, ECS lo
+  reinicia solo. Sus registros están en `/clover/api`, con el nombre `trabajos/…`.
 - **Más de 2 copias de la API:** primero sube la base a `db.t4g.small` (cada copia abre hasta 30 conexiones). El límite
   por persona se cuenta en cada copia; el del cortafuegos es común.
 

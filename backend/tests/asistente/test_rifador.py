@@ -114,12 +114,10 @@ def test_leer_factura_propone_y_llena_evidencias_al_confirmar(cliente, db) -> No
     ref = subir(cliente, token)
     conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
     m = preguntar(cliente, token, conv, "Lee mi factura", [ref]).json()
-    assert m["texto"] == "Leí la factura. Confirma que estos datos estén bien antes de usarlos:"
+    # Con el lector de las pruebas nadie abrió la factura: no se inventa ningún dato.
+    assert m["texto"].startswith("No pude leer los datos de la factura.")
     [det] = bloques(m, "datos_detectados")
-    filas = {f["etiqueta"]: f for f in det["filas"]}
-    assert filas["A nombre de"]["valor"] == "Motos del Valle S.A.S." and filas["A nombre de"]["estado"] == "coincide"
-    assert filas["Serial (VIN)"]["estado"] == "revisar"  # en motos, la lectura simulada pide revisar el serial
-    assert det["extraccion"] == "simulada"
+    assert det["filas"] == [] and det["extraccion"] == "sin_leer"
     assert not db.scalars(
         select(EvidenciaRifa).where(EvidenciaRifa.rifa_id == rifa.id, EvidenciaRifa.tipo == "factura")
     ).first()
@@ -129,7 +127,7 @@ def test_leer_factura_propone_y_llena_evidencias_al_confirmar(cliente, db) -> No
     ev = db.scalars(
         select(EvidenciaRifa).where(EvidenciaRifa.rifa_id == rifa.id, EvidenciaRifa.tipo == "factura")
     ).one()
-    assert ev.archivo_ref == ref and ev.datos["a_nombre_de"] == "Motos del Valle S.A.S."
+    assert ev.archivo_ref == ref and ev.datos == {} and ev.lectura is None
 
 
 def test_factura_de_otro_rifador_no_se_lee(cliente, db) -> None:

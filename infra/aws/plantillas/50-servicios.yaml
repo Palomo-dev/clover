@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Clover 50 - Servicios. Pone a correr la API y las tres webs, las escala y avisa si algo falla. La actualiza GitHub,
+  Clover 50 - Servicios. Pone a correr la API, los trabajos automaticos y las tres webs, las escala y avisa si algo falla. La actualiza GitHub,
   despues de migrar la base. Si la version nueva no arranca sana, ECS vuelve sola a la anterior.
 
 Parameters:
@@ -12,6 +12,10 @@ Parameters:
     Type: String
     AllowedPattern: "arn:aws:ecs:.+:task-definition/clover-api:[0-9]+"
     Description: Salida TareaArn de la pila clover-tarea-api.
+  TareaTrabajos:
+    Type: String
+    AllowedPattern: "arn:aws:ecs:.+:task-definition/clover-trabajos:[0-9]+"
+    Description: Salida TareaTrabajosArn de la pila clover-tarea-api.
   MaximoApi:
     Type: Number
     Default: 2
@@ -49,6 +53,27 @@ Resources:
           SecurityGroups: [!ImportValue clover-grupo-api]
       LoadBalancers: [{ ContainerName: api, ContainerPort: 8000, TargetGroupArn: !ImportValue clover-destino-api }]
       ServiceRegistries: [{ RegistryArn: !ImportValue clover-nombre-api }]
+
+  # Uno solo. Al desplegar conviven unos segundos el viejo y el nuevo: cada trabajo toma su candado en la base y no se
+  # repite.
+  ServicioTrabajos:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: trabajos
+      Cluster: clover
+      TaskDefinition: !Ref TareaTrabajos
+      DesiredCount: 1
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!ImportValue clover-grupo-api]
 
   TareaCompradores:
     Type: AWS::ECS::TaskDefinition
@@ -244,6 +269,22 @@ Resources:
       Statistic: Minimum
       Period: 60
       EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!ImportValue clover-avisos-arn]
+      OKActions: [!ImportValue clover-avisos-arn]
+  AlarmaTrabajos:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: clover-trabajos-detenidos
+      AlarmDescription: >-
+        Los trabajos automaticos llevan 10 minutos sin dar senales - no se cierran ventas, no salen avisos ni correos.
+      Namespace: Clover
+      MetricName: TrabajosAlDia
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
       Threshold: 1
       ComparisonOperator: LessThanThreshold
       TreatMissingData: breaching

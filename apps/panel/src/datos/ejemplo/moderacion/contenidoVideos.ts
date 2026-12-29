@@ -4,7 +4,7 @@
  * VD-00283 lo escribió el rifador · VD-00305 se vio en el video · VD-00297 (y VD-00314) por confirmar · VD-00290 se
  * contradicen · VD-00301 lo dijo el equipo · VD-00299 no abrió.
  */
-import type { IdRifa, IdVideo } from "../../tipos/comun";
+import type { IdRifa, IdVideo, Motivo, Resultado } from "../../tipos/comun";
 import {
   AVISO_TIPO_VIDEO, avisoCorreccion, CLAVES_PESO, NOMBRE_PESO, type ClavePeso, type ContenidoVideo, type DatoContenido, type OpcionContenido, type PedidoAprobacion, type PremioVideo,
   type RepositorioServidor, type SugeridoPremio,
@@ -122,7 +122,7 @@ const MOTIVOS_CONFIGURACION = opciones(["ajuste", "Ajuste del servicio"], ["otro
 
 type MetodosContenido = Pick<
   RepositorioServidor,
-  "premiosVideo" | "corregirPremioVideo" | "corregirTipoVideo" | "descubrir" | "ejemploDescubrir" | "categoriasPremio" | "departamentos" | "proponerPesos" | "pedidosAprobacion" | "motivos"
+  "premiosVideo" | "corregirPremioVideo" | "corregirTipoVideo" | "descubrir" | "ejemploDescubrir" | "categoriasPremio" | "departamentos" | "proponerPesos" | "probarPesos" | "terminarPruebaPesos" | "pedidosAprobacion" | "motivos"
 >;
 
 const SIN_LISTA = falla("estado_invalido", "Con datos de ejemplo esta parte no está disponible.");
@@ -140,6 +140,26 @@ export function crearContenidoVideos(ctx: Contexto, est: EstadoModeracion): Meto
     const x: VideoVisto = videos.get(id) ?? { parte: { estado: "sin_analizar" }, contenido: { estado: "sin_analizar", formato: {}, tambien: [] } };
     videos.set(id, x);
     return { v, premio, x };
+  }
+
+  async function pedirPesos(token: string, pesos: Record<ClavePeso, number>, m: Motivo, accion: string): Promise<Resultado> {
+    const prueba = accion === "descubrir.probar_pesos";
+    const s = ctx.exigir(token, "descubrir.proponer");
+    if (!s.ok) return s;
+    const mal = revisarMotivo(m, MOTIVOS_CONFIGURACION);
+    if (mal) return mal;
+    const r = ctx.registrar({ actor: { tipo: "persona", clave: s.sesion.persona.clave }, accion: prueba ? "Pidió probar otro orden de Descubrir" : "Pidió cambiar el orden de Descubrir", pantalla: "A13" });
+    pedidos.push({
+      codigo: `DA-${String(pedidos.length + 1).padStart(5, "0")}`,
+      accion,
+      titulo: prueba ? "Probar otro orden de Descubrir" : "Cambiar cómo ordena Descubrir",
+      cambio: CLAVES_PESO.map((k) => `${NOMBRE_PESO[k]} ${pesos[k]}`).join(" · "),
+      motivo: limpiarMotivo(m).detalle,
+      pidio: { quien: s.sesion.persona.clave, cuando: r.cuando },
+      puedeAprobar: false,
+      puedeRechazar: false,
+    });
+    return exitoVacio(prueba ? "Pediste la prueba. Empieza cuando otra persona la apruebe." : "Pediste el cambio. Falta que otra persona lo apruebe.");
   }
 
   return {
@@ -223,6 +243,7 @@ export function crearContenidoVideos(ctx: Contexto, est: EstadoModeracion): Meto
             "Uno de cada 10 es de algo distinto a lo de siempre.", "Nadie paga por salir primero.",
           ],
           puede: s.sesion.permisos.includes("descubrir.proponer"),
+          paraProbar: { partePb: 500, dias: 14 },
         },
         "",
       );
@@ -246,24 +267,16 @@ export function crearContenidoVideos(ctx: Contexto, est: EstadoModeracion): Meto
     departamentos: async () => exito(structuredClone(DEPARTAMENTOS), ""),
 
     async proponerPesos(token, pesos, m) {
-      const s = ctx.exigir(token, "descubrir.proponer");
-      if (!s.ok) return s;
-      const mal = revisarMotivo(m, MOTIVOS_CONFIGURACION);
-      if (mal) return mal;
-      const r = ctx.registrar({ actor: { tipo: "persona", clave: s.sesion.persona.clave }, accion: "Pidió cambiar el orden de Descubrir", pantalla: "A13" });
-      pedidos.push({
-        codigo: `DA-${String(pedidos.length + 1).padStart(5, "0")}`,
-        accion: "descubrir.cambiar_pesos",
-        titulo: "Cambiar cómo ordena Descubrir",
-        cambio: CLAVES_PESO.map((k) => `${NOMBRE_PESO[k]} ${pesos[k]}`).join(" · "),
-        motivo: limpiarMotivo(m).detalle,
-        pidio: { quien: s.sesion.persona.clave, cuando: r.cuando },
-        puedeAprobar: false,
-        puedeRechazar: false,
-      });
-      return exitoVacio("Pediste el cambio. Falta que otra persona lo apruebe.");
+      return pedirPesos(token, pesos, m, "descubrir.cambiar_pesos");
     },
-    pedidosAprobacion: async (_token, accion) => (accion === "descubrir.cambiar_pesos" ? exito(structuredClone(pedidos), "") : SIN_LISTA),
+    async probarPesos(token, pesos, m) {
+      return pedirPesos(token, pesos, m, "descubrir.probar_pesos");
+    },
+    async terminarPruebaPesos(token) {
+      const s = ctx.exigir(token, "descubrir.proponer");
+      return s.ok ? falla("estado_invalido", "No hay una prueba en curso.") : s;
+    },
+    pedidosAprobacion: async (_token, accion) => (accion?.startsWith("descubrir.") ? exito(structuredClone(pedidos.filter((x) => x.accion === accion)), "") : SIN_LISTA),
     motivos: async (_token, lista) => (lista === "configuracion" ? exito(structuredClone(MOTIVOS_CONFIGURACION), "") : SIN_LISTA),
   };
 }

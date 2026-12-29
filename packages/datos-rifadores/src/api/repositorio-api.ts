@@ -73,6 +73,7 @@ import {
   departamentoDesdeApi,
   entradaPremio,
   lugarDesdeApi,
+  facturaDesdeApi,
   municipioDesdeApi,
   planDesdeApi,
   polizaParaApi,
@@ -124,6 +125,7 @@ export const OPERACIONES_API = [
   'pasoPruebaVida',
   'obtenerVerificacion',
   'leerCertificacion',
+  'leerFactura',
   'guardarCuentaBancaria',
   'obtenerRifador',
   'actualizarPerfil',
@@ -635,7 +637,8 @@ function reglasNuevas(lista: ParametroApi[]): Partial<ReglasRifa> {
 function evidenciaDesdeApi(e: C.EvidenciaSalida): Evidencia {
   const id = (['factura', 'serial', 'propiedad'] as const).find((x) => x === e.tipo) ?? 'factura';
   const datos = datosPlanos(e.datos);
-  return { id, nombre: NOMBRE_EVIDENCIA[id] ?? e.tipo, archivo: e.archivo_ref, estado: 'Cargada', ...(datos ? { datos } : {}) };
+  const leida = facturaDesdeApi(e.lectura);
+  return { id, nombre: NOMBRE_EVIDENCIA[id] ?? e.tipo, archivo: e.archivo_ref, estado: 'Cargada', ...(datos ? { datos } : {}), ...(leida ? { leida } : {}) };
 }
 
 /** La API da la observación en texto libre: se busca en él qué prueba nombra. */
@@ -1407,6 +1410,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     },
     listarBancos: () => conSesion<string[]>('/rifador/cuenta-bancaria/bancos'),
     subirArchivo: (proposito, archivo, nombre) => subir(proposito, archivo, nombre),
+    leerFactura: async (rifaId, referencia, { premioId, serial } = {}) => {
+      const { lectura } = await conSesion<C.LeerFacturaSalida>(`${rutaRifa(rifaId)}/factura/lectura`, {
+        method: 'POST',
+        json: { archivo_ref: referencia, ...(premioId ? { premio_id: premioId } : {}), ...(serial ? { serial } : {}) },
+      });
+      return facturaDesdeApi(lectura) ?? null;
+    },
     leerCertificacion: async (referencia) => {
       const l = await conSesion<C.LecturaCertificacion>('/rifador/cuenta-bancaria/certificacion', { method: 'POST', json: { certificacion_ref: referencia } });
       return {

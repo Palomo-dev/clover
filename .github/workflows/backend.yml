@@ -35,7 +35,7 @@ jobs:
   pruebas:
     name: Pruebas ${{ matrix.parte }} de 8
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     strategy:
       fail-fast: false # si una parte falla, las demás igual terminan y se ve todo de una vez
       matrix:

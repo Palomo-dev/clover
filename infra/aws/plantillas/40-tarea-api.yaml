@@ -35,6 +35,9 @@ Parameters:
   # Leer una cédula ocupa unos 700 MB y un procesador entero por varios segundos (módulo `identidad`).
   Procesador: { Type: Number, Default: 1024, AllowedValues: [512, 1024, 2048] }
   Memoria: { Type: Number, Default: 2048, AllowedValues: [1024, 2048, 4096] }
+  # Convierte los videos y los mira: con medio procesador, un video puede tardar varios minutos.
+  ProcesadorTrabajos: { Type: Number, Default: 1024, AllowedValues: [512, 1024, 2048] }
+  MemoriaTrabajos: { Type: Number, Default: 2048, AllowedValues: [2048, 4096] }
   UsaAsistente:
     Type: String
     Default: "no"
@@ -124,6 +127,96 @@ Resources:
             - { Name: CLOVER_LIMITE_CONCURRENCIA, Value: "400" }
             - { Name: CLOVER_LOG_NIVEL, Value: INFO }
             - { Name: CLOVER_MIGRAR_AL_ARRANCAR, Value: "false" }
+            # 0 - la API no los corre. El proceso de los trabajos no mira este valor si es 0.
+            - { Name: CLOVER_TRABAJOS_INTERVALO_SEGUNDOS, Value: "0" }
+          Secrets:
+            - { Name: CLOVER_BD_USUARIO, ValueFrom: !Join ["", [!ImportValue clover-secreto-base, ":username::"]] }
+            - { Name: CLOVER_BD_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-base, ":password::"]] }
+            - { Name: CLOVER_SECRETO_APP, ValueFrom: !ImportValue clover-secreto-app }
+            - { Name: CLOVER_PASARELA_SECRETO, ValueFrom: !ImportValue clover-secreto-pasarela }
+            - { Name: CLOVER_BANCO_SECRETO, ValueFrom: !ImportValue clover-secreto-banco }
+            - { Name: CLOVER_BOVEDA_CLAVES, ValueFrom: !ImportValue clover-secreto-boveda }
+            - !If
+              - ConAsistente
+              - { Name: ANTHROPIC_API_KEY, ValueFrom: !ImportValue clover-secreto-asistente }
+              - !Ref AWS::NoValue
+
+  # La misma imagen con los mismos ajustes y otra orden: solo los trabajos automaticos. Nadie le habla: sin puerto.
+  # Environment y Secrets son copia exacta de los de la API; lo revisa backend/tests/test_proceso_de_trabajos.py.
+  TareaTrabajos:
+    Type: AWS::ECS::TaskDefinition
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Retain
+    DependsOn: Registro
+    Properties:
+      Family: clover-trabajos
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: !Ref ProcesadorTrabajos
+      Memory: !Ref MemoriaTrabajos
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      TaskRoleArn: !ImportValue clover-rol-tarea-api
+      ContainerDefinitions:
+        - Name: trabajos
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/clover/api:${Etiqueta}"
+          Essential: true
+          Command: [python, -m, app.modulos.piloto.arranque, trabajos]
+          StopTimeout: 60
+          LinuxParameters: { InitProcessEnabled: true }
+          HealthCheck:
+            Command:
+              - CMD
+              - python
+              - -c
+              - "import os,sys,time; sys.exit(time.time()-os.path.getmtime('/tmp/clover-trabajos')>120)"
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 90
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/api, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: trabajos }
+          Environment:
+            - { Name: CLOVER_ENTORNO, Value: !Ref Entorno }
+            - { Name: CLOVER_MODULOS, Value: piloto }
+            - { Name: CLOVER_EN_INTERNET, Value: "true" }
+            - { Name: CLOVER_MODO_OPERADOR, Value: !Ref ModoOperador }
+            - { Name: CLOVER_BD_SERVIDOR, Value: !ImportValue clover-base-servidor }
+            - { Name: CLOVER_BD_NOMBRE, Value: clover }
+            - { Name: CLOVER_BD_SSL, Value: require }
+            - { Name: CLOVER_NOTIFICADOR, Value: correo }
+            - { Name: CLOVER_CORREO_PROVEEDOR, Value: ses }
+            - { Name: CLOVER_SES_REGION, Value: !Ref AWS::Region }
+            - { Name: CLOVER_SES_CONJUNTO, Value: clover }
+            - { Name: CLOVER_SES_TEMA_AVISOS, Value: !ImportValue clover-correo-rebotes }
+            - { Name: CLOVER_CORREO_REMITENTE, Value: !Sub "Clover <hola@${Dominio}>" }
+            - { Name: CLOVER_PILOTO_CERRADO, Value: !Ref SoloInvitados }
+            - { Name: CLOVER_LECTOR_DOCUMENTO, Value: propio }
+            - { Name: CLOVER_IDENTIDAD, Value: propio }
+            - { Name: CLOVER_ANALISIS, Value: propio }
+            - { Name: CLOVER_ALMACEN, Value: s3 }
+            - { Name: CLOVER_S3_ENDPOINT, Value: !Sub "https://s3.${AWS::Region}.${AWS::URLSuffix}" }
+            - { Name: CLOVER_S3_REGION, Value: !Ref AWS::Region }
+            - { Name: CLOVER_S3_BUCKET, Value: !ImportValue clover-archivos }
+            # El permiso de la tarea es solo sobre esta carpeta.
+            - { Name: CLOVER_S3_PREFIJO, Value: clover/ }
+            - { Name: CLOVER_S3_ESTILO_RUTA, Value: "false" }
+            - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
+            - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
+            - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
+            - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
+            # La red privada: CloudFront entra por ella y el balanceador anota la IP de la persona.
+            - { Name: CLOVER_PROXIES_CONFIABLES, Value: 10.20.0.0/16 }
+            - { Name: CLOVER_KEEPALIVE_SEGUNDOS, Value: "130" }
+            - { Name: CLOVER_APAGADO_SEGUNDOS, Value: "20" }
+            - { Name: CLOVER_LIMITE_CONCURRENCIA, Value: "400" }
+            - { Name: CLOVER_LOG_NIVEL, Value: INFO }
+            - { Name: CLOVER_MIGRAR_AL_ARRANCAR, Value: "false" }
+            # 0 - la API no los corre. El proceso de los trabajos no mira este valor si es 0.
+            - { Name: CLOVER_TRABAJOS_INTERVALO_SEGUNDOS, Value: "0" }
           Secrets:
             - { Name: CLOVER_BD_USUARIO, ValueFrom: !Join ["", [!ImportValue clover-secreto-base, ":username::"]] }
             - { Name: CLOVER_BD_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-base, ":password::"]] }
@@ -157,7 +250,15 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!ImportValue clover-avisos-arn]
+  TrabajosVivos:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Registro
+      FilterPattern: '{ $.event = "trabajos_al_dia" }'
+      MetricTransformations:
+        - { MetricNamespace: Clover, MetricName: TrabajosAlDia, MetricValue: "1" }
 
 Outputs:
   # Sin Export a proposito: un valor exportado que otra pila usa no se puede cambiar, y este cambia en cada despliegue.
   TareaArn: { Value: !Ref Tarea }
+  TareaTrabajosArn: { Value: !Ref TareaTrabajos }

@@ -39,6 +39,12 @@ const cuandoFue = (d: DetalleVideo) => (d.estado === "por_revisar" ? d.vence : (
 
 const VENCE = { por_revisar: "Vence", aprobado: "Aprobado", rechazado: "Rechazado", retirado: "Retirado" } as const;
 
+const SIN_APROBAR = {
+  rifa_no_en_venta: "Para aprobar, la rifa tiene que estar en venta.",
+  en_preparacion: "Estamos preparando este video. En un minuto lo puedes aprobar.",
+  no_preparado: "No pudimos preparar este video. Recházalo para que suban otro.",
+};
+
 const CHEQUEO: Record<string, string> = {
   autorizacion: "La autorización coincide",
   sello: "El sello coincide",
@@ -276,7 +282,7 @@ export default async function Videos({ searchParams }: { searchParams: Promise<P
                 notas={
                   (d.bloqueo || d.aprobarBloqueado) && (
                     <Razon id="a13-razon">
-                      {d.bloqueo ? `${NOMBRE_PERSONA[d.bloqueo.por]} lo revisa desde las ${hora(d.bloqueo.desde)}. Puedes verlo, pero no decidir.` : "Para aprobar, la rifa tiene que estar en venta."}
+                      {d.bloqueo ? `${NOMBRE_PERSONA[d.bloqueo.por]} lo revisa desde las ${hora(d.bloqueo.desde)}. Puedes verlo, pero no decidir.` : d.aprobarBloqueado && SIN_APROBAR[d.aprobarBloqueado]}
                     </Razon>
                   )
                 }

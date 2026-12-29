@@ -158,14 +158,14 @@ def _proveedores(c: Config) -> list[Falta]:
         elegido("CLOVER_TRN_SELLADOR") != "opentimestamps",
         "CLOVER_TRN_SELLADOR: debe ser «opentimestamps»; los boletos no se pueden sellar de mentira.",
     )
+    anotar(elegido("CLOVER_SOCIAL_VIDEO", "propio") != "propio", "CLOVER_SOCIAL_VIDEO: solo «propio» convierte videos.")
     anotar(not c.asistente_real, "ANTHROPIC_API_KEY: falta la llave del asistente; sin ella la API no arranca.")
     # Lo que se apaga solo, sin inventar nada:
     anotar(not es_real(s.push, canales.PUSH), "CLOVER_PUSH: sin proveedor, no suena el celular.", impide=False)
     anotar(not es_real(s.sms, canales.SMS), "CLOVER_SMS: sin proveedor, no salen mensajes de texto.", impide=False)
-    # Los tres de abajo no tienen todavía una versión real que elegir.
+    # Los dos de abajo no tienen todavía una versión real que elegir.
     anotar(True, "CLOVER_TRN_GENERADOR: el sorteo con número aleatorio queda apagado; se usa la lotería.", impide=False)
     anotar(True, "CLOVER_TRN_TRANSMISION: no hay transmisión en vivo.", impide=False)
-    anotar(True, "CLOVER_SOCIAL_VIDEO: no hay servicio de video; no se pueden subir videos.", impide=False)
     return faltas
 
 

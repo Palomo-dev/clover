@@ -46,6 +46,7 @@ class MotivoPapel(StrEnum):
 class Papel:
     renglones: tuple[str, ...]  # mayúsculas, sin tildes, un solo espacio entre palabras
     de_foto: bool  # se leyó de una imagen: una cifra o una letra pueden estar mal leídas
+    seguridad_pb: int = 10_000  # qué tan seguro quedó el lector de lo que leyó en la imagen
 
     @property
     def plano(self) -> str:
@@ -65,10 +66,13 @@ def limpio(crudo: str) -> str:
     return re.sub(r"\s+", " ", sin.upper()).strip()
 
 
-def _de_foto(foto: imagen.Foto) -> list[str]:
-    """Los pedazos que están a la misma altura son un solo renglón: así un rótulo queda junto a su dato."""
+def _de_foto(foto: imagen.Foto, seguridades: list[tuple[int, int]]) -> list[str]:
+    """Los pedazos que están a la misma altura son un solo renglón: así un rótulo queda junto a su dato. En
+    `seguridades` agrega (letras, seguridad de 0 a 100) de cada pedazo."""
     filas: list[list[texto.Renglon]] = []
-    for r in sorted(texto.leer(foto).renglones, key=lambda r: r.medio):
+    leidos = texto.leer(foto).renglones
+    seguridades += [(len(r.texto), r.seguridad) for r in leidos]
+    for r in sorted(leidos, key=lambda r: r.medio):
         if filas and abs(r.medio - filas[-1][0].medio) < 0.5 * max(r.alto, filas[-1][0].alto):
             filas[-1].append(r)
         else:
@@ -76,7 +80,7 @@ def _de_foto(foto: imagen.Foto) -> list[str]:
     return [limpio(" ".join(r.texto for r in sorted(f, key=lambda r: r.x1))) for f in filas]
 
 
-def _de_pdf(contenido: bytes) -> tuple[list[str], bool]:
+def _de_pdf(contenido: bytes, seguridades: list[tuple[int, int]]) -> tuple[list[str], bool]:
     import pypdfium2 as pdfium
 
     renglones: list[str] = []
@@ -107,7 +111,7 @@ def _de_pdf(contenido: bytes) -> tuple[list[str], bool]:
         finally:
             doc.close()
     for d in dibujos:
-        renglones += _de_foto(d)
+        renglones += _de_foto(d, seguridades)
     return renglones, bool(dibujos)
 
 
@@ -118,11 +122,14 @@ def abrir(contenido: bytes) -> Papel:
             del _leidos[vieja]
         if clave in _leidos:
             return _leidos[clave][1]
+    seguridades: list[tuple[int, int]] = []
     if contenido.startswith(b"%PDF"):
-        renglones, de_foto = _de_pdf(contenido)
+        renglones, de_foto = _de_pdf(contenido, seguridades)
     else:
-        renglones, de_foto = _de_foto(imagen.abrir(contenido)), True
-    papel = Papel(tuple(r for r in renglones if r), de_foto)
+        renglones, de_foto = _de_foto(imagen.abrir(contenido), seguridades), True
+    letras = sum(n for n, _ in seguridades)
+    seguridad = round(sum(n * s for n, s in seguridades) * 100 / letras) if letras else 10_000
+    papel = Papel(tuple(r for r in renglones if r), de_foto, seguridad)
     if len(papel.llano) < LETRAS_MINIMO:
         no_sirve(MotivoPapel.ILEGIBLE, "No pudimos leer el documento", "Sube el PDF original o una foto más nítida.")
     with _candado:

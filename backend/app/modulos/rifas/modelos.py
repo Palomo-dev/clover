@@ -343,6 +343,8 @@ class EvidenciaRifa(Base):
     # Referencia opaca al archivo (en ensayo, un nombre simulado: no se suben archivos reales aún).
     archivo_ref: Mapped[str] = mapped_column(String(160), nullable=False)
     datos: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)  # VIN, serial, factura...
+    # Solo en la factura: lo que se leyó y cómo se compara (`facturas.py`). Vacío: nadie la ha leído.
+    lectura: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     orden: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
     creada_en: Mapped[datetime] = creado_en()
 

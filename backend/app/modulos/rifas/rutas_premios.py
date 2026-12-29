@@ -158,6 +158,8 @@ def agregar_papel(
     usuario: Usuario = Depends(solo_rifador),
     db: Session = Depends(obtener_db),
 ) -> dict[str, Any]:
+    if cuerpo.tipo == "factura":
+        servicio.leer_factura(db, usuario, codigo, cuerpo.archivo_ref, premio_id)  # antes de bloquear la rifa
     rifa = _mia(db, codigo, usuario)
     return servicio.evidencia_salida(
         combos.agregar_papel(db, rifa, premio_id, cuerpo.tipo, cuerpo.archivo_ref, cuerpo.datos)

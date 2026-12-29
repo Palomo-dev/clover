@@ -2,6 +2,7 @@
 
     python -m app.modulos.piloto.arranque migrar   # paso previo al despliegue (tarea aparte en ECS)
     python -m app.modulos.piloto.arranque servir   # migra (si CLOVER_MIGRAR_AL_ARRANCAR=true) y arranca uvicorn
+    python -m app.modulos.piloto.arranque trabajos # solo los trabajos automáticos, sin API (uno, aparte)
     python -m app.modulos.piloto.arranque cli …    # comandos del piloto (crear-admin, verificar, probar-correo…)
 
 Base por partes: si no viene `CLOVER_DATABASE_URL`, se arma con `CLOVER_BD_SERVIDOR`, `CLOVER_BD_PUERTO`,
@@ -134,6 +135,15 @@ def servir() -> None:
     os.execvp(orden[0], orden)  # noqa: S606 (orden fija)
 
 
+def trabajos() -> None:
+    """El proceso de los trabajos automáticos. No migra: de eso se encarga el paso previo."""
+    esperar_base(_url())
+    import app.main  # noqa: F401  (registra los trabajos y revisa la configuración, igual que la API)
+    from app.trabajos import correr_siempre
+
+    correr_siempre()
+
+
 def cli() -> None:
     from app.modulos.piloto import cli as comandos
 
@@ -143,4 +153,5 @@ def cli() -> None:
 
 if __name__ == "__main__":
     armar_url_base(os.environ)
-    {"migrar": migrar, "servir": servir, "cli": cli}.get(sys.argv[1] if len(sys.argv) > 1 else "servir", servir)()
+    ordenes = {"migrar": migrar, "servir": servir, "trabajos": trabajos, "cli": cli}
+    ordenes.get(sys.argv[1] if len(sys.argv) > 1 else "servir", servir)()

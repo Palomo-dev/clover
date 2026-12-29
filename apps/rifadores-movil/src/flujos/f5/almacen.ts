@@ -5,7 +5,7 @@
  * repositorio» en el informe del flujo 5).
  */
 import { useSyncExternalStore } from "react";
-import { ErrorRepositorio, type BorradorRifa, type PropositoArchivo, type RepositorioRifadores } from "@clover/datos-rifadores";
+import { ErrorRepositorio, type BorradorRifa, type FacturaLeida, type PropositoArchivo, type RepositorioRifadores } from "@clover/datos-rifadores";
 import { subirAlServidor } from "@/datos/subir";
 import { LECTURA_FACTURA, MB, type MedioPago } from "./datos";
 
@@ -39,6 +39,8 @@ export interface DatosF5 {
   vin: string;
   motor: string;
   lectura: EstadoLectura;
+  /** Lo que el servidor leyó en la factura recién subida. `null`: no se ha leído o no se pudo. */
+  facturaLeida: FacturaLeida | null;
   /** Etiqueta de la categoría elegida (el tipo del paquete agrupa varias en «Otros»). */
   categoriaTexto: string | null;
   polizaPropia: { aseguradora: string; numero: string; vigenteHasta: string | null };
@@ -55,6 +57,7 @@ const inicial = (): DatosF5 => ({
   vin: "",
   motor: "",
   lectura: "ninguna",
+  facturaLeida: null,
   categoriaTexto: null,
   polizaPropia: { aseguradora: "", numero: "", vigenteHasta: null },
   cotizacionElegida: false,

@@ -21,6 +21,7 @@ from app.modulos.archivos.modelos import Archivo
 from app.modulos.jugadores.modelos import DatosJugador
 from app.modulos.revision_automatica.modelos import Color
 from app.modulos.rifadores import cifras
+from app.modulos.rifadores.lecturas import lee_de_verdad
 from app.modulos.rifadores.modelos import CuentaBancaria, PerfilRifador, ResultadoProveedor, TipoPersona
 from app.modulos.rifadores.proveedor import RespuestaProveedor
 from app.modulos.rifas import lugares, premios, reglas
@@ -240,6 +241,8 @@ def identidad(
 _FRENAN = {"serial_unico", "tradicion_limpia"}
 _DETALLE_PAPELES = {
     "factura": "La factura no está o está a nombre de otra persona.",
+    "factura_valor": "La factura dice otro valor.",
+    "factura_serial": "El serial no es el de la factura.",
     "tradicion_titular": "El inmueble está a nombre de otra persona.",
     "serial": "No está el serial o el número de chasis.",
     "serial_unico": "Ese serial ya está en otra rifa.",
@@ -278,12 +281,16 @@ def papeles(
     salida = []
     for fila in premios.chequear(ctx, premio):
         clave = fila["clave"]
-        cumple = fila["cumple"]
+        # Lo que nadie ha leído no cumple solo: lo mira una persona.
+        por_confirmar = fila["por_confirmar"] and lee_de_verdad()
+        cumple = fila["cumple"] and not por_confirmar
         # El dato de la regla puede traer un nombre o un serial: aquí va escrito sin ellos.
         neutro = clave in ("fotos", "avaluo_vigente", "tradicion_vigente", "paz_y_salvo")
         detalle = "Cumple." if cumple else _DETALLE_PAPELES.get(clave, "No cumple.")
         if neutro:
             detalle = f"{fila['dato']}."
+        if por_confirmar:
+            detalle = "No se alcanzó a leer: míralo en la factura."
         si_no = Color.ROJO if clave in _FRENAN else Color.AMARILLO
         salida.append(condicion(clave, fila["regla"], cumple, detalle, si_no))
     serial = ctx.papel(premio, TipoEvidencia.SERIAL)

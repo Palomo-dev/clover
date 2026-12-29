@@ -225,6 +225,48 @@ describe('R10 · evidencias se suben con subirArchivo', () => {
   });
 });
 
+describe('R10 · con el servidor, la factura se lee de verdad', () => {
+  const VIN = '9FKRH0710T2000123';
+  async function subirFactura(leerFactura: RepositorioRifadores['leerFactura']) {
+    nav.ruta = '/crear/evidencias';
+    nav.params = '';
+    const base = crearRepositorioEjemplo();
+    await base.guardarBorrador({ ...borradorVacio(), boletos: 1000, precio: 80_000, premio: { nombre: 'Nevera LG', valor: 32_000_000 }, loteria: 'medellin', fechaSorteo: '2027-01-15' });
+    montar(<R10Evidencias />, { ...base, origen: 'api', leerFactura });
+    const entrada = await screen.findByLabelText(/^(Subir|Cambiar) factura de compra/, { selector: 'input' });
+    fireEvent.change(entrada, { target: { files: [archivo('factura.pdf', 'application/pdf')] } });
+  }
+
+  it('dice cuántos datos coinciden y ofrece el serial que trae', async () => {
+    const leerFactura = vi.fn(() =>
+      Promise.resolve({ total: 32_000_000, serial: VIN, revisiones: [{ clave: 'comprador' as const, estado: 'coincide' as const }, { clave: 'producto' as const, estado: 'coincide' as const }] }),
+    );
+    await subirFactura(leerFactura);
+    expect(await screen.findByText(/Coinciden 3 de 3 datos/)).toBeTruthy();
+    expect(leerFactura).toHaveBeenCalledWith(expect.any(String), 'ARC-EJEMPLO0001', {});
+    fireEvent.click(screen.getByRole('button', { name: /Revisar/ }));
+    const d = await screen.findByRole('dialog', { name: 'Lo que leímos' });
+    expect(within(d).getByText(VIN)).toBeTruthy();
+    expect(within(d).queryByText(/inteligencia artificial/)).toBeNull();
+    fireEvent.click(within(d).getByRole('button', { name: 'Sí, usar estos datos' }));
+    expect(await screen.findByDisplayValue(VIN)).toBeTruthy();
+  });
+
+  it('si es de otra persona, lo dice y no la guarda', async () => {
+    const motivo = 'Esta factura está a nombre de otra persona.';
+    await subirFactura(() => Promise.reject(new ErrorRepositorio('invalido', motivo, 'FACTURA_A_NOMBRE_DE_OTRO')));
+    expect((await screen.findByRole('alert')).textContent).toBe(motivo);
+    await waitFor(() => expect(leerBorrador().evidencias.find((e) => e.id === 'factura')?.archivo).toBeUndefined());
+  });
+
+  it('si no se pudo leer, no dice que coincide', async () => {
+    await subirFactura(() => Promise.resolve(null));
+    expect(await screen.findByText('No pudimos leer esta factura')).toBeTruthy();
+    expect(screen.queryByText(/Coinciden/)).toBeNull();
+    expect(leerBorrador().evidencias.find((e) => e.id === 'factura')?.archivo).toBe('ARC-EJEMPLO0001');
+  });
+});
+
 describe('R11 · póliza propia', () => {
   /** Un borrador guardado que aún no tiene póliza (el del ejemplo ya trae una). */
   async function sinPoliza(): Promise<RepositorioRifadores> {

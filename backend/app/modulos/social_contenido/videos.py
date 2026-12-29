@@ -17,9 +17,11 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
+import structlog
 from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
+from app import trabajos
 from app.core import eventos, proveedores
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.modulos.acceso import servicio as acceso
@@ -30,7 +32,7 @@ from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.rifas import garantias, lugares, premios
 from app.modulos.rifas.modelos import EstadoRifa, Rifa, TipoLugar
-from app.modulos.social_contenido import comun, tarjetas
+from app.modulos.social_contenido import adaptador_video, comun, conversion, tarjetas
 from app.modulos.social_contenido.adaptador_video import PROPOSITO_PORTADA, servicio_video
 from app.modulos.social_contenido.modelos import (
     MAQUINA_VIDEO,
@@ -42,6 +44,8 @@ from app.modulos.social_contenido.modelos import (
     Video,
     Vista,
 )
+
+log = structlog.get_logger("clover.videos")
 
 NO_ENCONTRADO = "No encontramos ese video."
 
@@ -642,6 +646,10 @@ def subir(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dict[str, Any
     ancho, alto, duracion = _validar_medidas(db, datos.get("ancho"), datos.get("alto"), datos.get("duracion_segundos"))
     titulo, texto = _titulo_video(datos.get("titulo_video")), _texto_video(datos.get("texto"))
     preparado = servicio_video().preparar(db, rifador.id, datos.get("archivo_ref") or "")
+    if (m := preparado.medidas) is not None:  # vale lo que trae el archivo, no lo que dijo la app
+        ancho, alto, duracion = _validar_medidas(db, m.ancho, m.alto, round(m.duracion))
+        if datos.get("portada_segundo") is not None:
+            datos = {**datos, "portada_segundo": min(int(datos["portada_segundo"]), duracion)}
     portada_ref = (datos.get("portada_ref") or "").strip() or None
     if portada_ref is not None:
         if not portada_ref.startswith(archivos.PREFIJO_REFERENCIA):
@@ -707,6 +715,90 @@ def subir(db: Session, rifador: Usuario, datos: dict[str, Any]) -> dict[str, Any
         "linea": f"Video {video.codigo} · Enviado el {comun.fecha(video.recibido_en)} a las "
         f"{comun.en_bogota(video.recibido_en):%H:%M}",
     }
+
+
+# ---- Preparar para publicar -------------------------------------------------------------------------------
+
+INTENTOS_CONVERSION = 3
+
+
+def preparacion(video: Video) -> str:
+    """`pendiente`, `lista`, `fallida` o `ninguna` (no le hacía falta)."""
+    return str((video.fuente or {}).get("conversion") or adaptador_video.NINGUNA)
+
+
+def convertir_pendientes(db: Session, maximo: int = 5) -> int:
+    """Trabajo: deja cada video recién llegado listo para cualquier celular. Tarda hasta un minuto por video y no tiene
+    nada bloqueado mientras tanto."""
+    ids = db.scalars(
+        select(Video.id)
+        .where(
+            Video.estado == EstadoVideo.EN_REVISION,
+            Video.fuente["conversion"].astext == adaptador_video.PENDIENTE,
+        )
+        .order_by(Video.recibido_en)
+        .limit(maximo)
+    ).all()
+    n = 0
+    for ident in ids:
+        if not trabajos.sigue():
+            break
+        try:
+            n += _convertir(db, ident)
+        except conversion.Interrumpida:
+            db.rollback()
+            break
+    return n
+
+
+def _convertir(db: Session, ident: uuid.UUID) -> bool:
+    video = db.get(Video, ident, populate_existing=True)
+    if video is None:
+        return False
+    codigo, original, portada_segundo = video.codigo, video.archivo_ref, video.portada_segundo
+    maximo = int(comun.parametro(db, "soc_video_duracion_maxima"))
+    nuevos: list[str] = []
+    try:
+        with servicio_video().abrir(db, original)[1] as flujo, conversion.copiar(flujo) as ruta:
+            db.commit()
+            listo = conversion.convertir(ruta, conversion.medir(ruta), maximo, portada_segundo, trabajos.apagando)
+            video = db.get(Video, ident, with_for_update=True, populate_existing=True)
+            if video is None or video.archivo_ref != original or preparacion(video) != adaptador_video.PENDIENTE:
+                db.rollback()
+                return False
+            nombre = video.nombre_archivo or "video.mp4"
+            guardado = archivos.guardar_del_servidor(
+                db, video.rifador_id, adaptador_video.PROPOSITO_VIDEO, nombre, listo.video
+            )
+            nuevos.append(guardado.ruta_interna)
+            if video.portada_ref is None:
+                portada = archivos.guardar_del_servidor(
+                    db, video.rifador_id, PROPOSITO_PORTADA, "portada.jpg", listo.portada
+                )
+                nuevos.append(portada.ruta_interna)
+                video.portada_ref = portada.referencia
+    except conversion.Interrumpida:
+        raise
+    except Exception as e:  # un video raro no puede dejar sin convertir a los que siguen
+        db.rollback()
+        archivos.borrar_contenido(nuevos)
+        conocido = isinstance(e, conversion.VideoNoSirve | ErrorClover)
+        log.warning("video_sin_convertir", video=codigo, motivo=type(e).__name__, exc_info=not conocido)
+        video = db.get(Video, ident, with_for_update=True, populate_existing=True)
+        assert video is not None
+        intentos = int(video.fuente.get("intentos", 0)) + 1
+        estado = adaptador_video.FALLIDA if intentos >= INTENTOS_CONVERSION else adaptador_video.PENDIENTE
+        video.fuente = {**video.fuente, "conversion": estado, "intentos": intentos}
+        db.commit()
+        return False
+    video.archivo_ref, video.tamano = guardado.referencia, guardado.tamano
+    video.ancho, video.alto = listo.medidas.ancho, listo.medidas.alto
+    video.fuente = {**video.fuente, "conversion": adaptador_video.LISTA, "tipo_contenido": guardado.tipo_contenido}
+    db.commit()
+    # Solo después de confirmar: si algo falla aquí, sobra un archivo, no falta un video.
+    archivos.borrar_del_todo(db, [original])
+    db.commit()
+    return True
 
 
 # ---- R21 · Mis videos -------------------------------------------------------------------------------------
@@ -1123,6 +1215,10 @@ def detalle_admin(db: Session, visor: Usuario, codigo: str) -> dict[str, Any]:
             f"{_nombre_panel(responsable)} está revisando este video desde las "
             f"{comun.en_bogota(video.tomado_en):%H:%M}. Puedes verlo, pero no decidir."  # type: ignore[union-attr]
         )
+    elif video.estado == EstadoVideo.EN_REVISION and preparacion(video) == adaptador_video.PENDIENTE:
+        aviso = "Estamos preparando este video. En un minuto lo puedes aprobar."
+    elif video.estado == EstadoVideo.EN_REVISION and preparacion(video) == adaptador_video.FALLIDA:
+        aviso = "No pudimos preparar este video. Recházalo y pídele a la persona que suba otro."
     return {
         "codigo": video.codigo,
         "estado": video.estado,
@@ -1145,7 +1241,9 @@ def detalle_admin(db: Session, visor: Usuario, codigo: str) -> dict[str, Any]:
         "puede_decidir": video.estado == EstadoVideo.EN_REVISION and not tomado_por_otro,
         "puede_aprobar": video.estado == EstadoVideo.EN_REVISION
         and not tomado_por_otro
-        and rifa.estado == EstadoRifa.EN_VENTA,
+        and rifa.estado == EstadoRifa.EN_VENTA
+        and preparacion(video) not in (adaptador_video.PENDIENTE, adaptador_video.FALLIDA),
+        "preparacion": preparacion(video),
         "aviso": aviso,
         "rifa": resumen_rifa,
         "rifador": {
@@ -1202,10 +1300,22 @@ def soltar(db: Session, actor: Usuario, codigo: str) -> dict[str, Any]:
     return detalle_admin(db, actor, video.codigo)
 
 
+def _exigir_preparado(video: Video) -> None:
+    estado = preparacion(video)
+    if estado == adaptador_video.PENDIENTE:
+        raise Conflicto("VIDEO_EN_PREPARACION", "Estamos preparando este video. Vuelve a intentarlo en un minuto.")
+    if estado == adaptador_video.FALLIDA:
+        raise Conflicto(
+            "VIDEO_NO_PREPARADO", "No pudimos preparar este video. Recházalo y pídele a la persona que suba otro."
+        )
+
+
 def aprobar_por_sistema(db: Session, video_id: uuid.UUID) -> bool:
     """La revisión automática lo vio todo claro. False si ya no se puede o si alguien del equipo lo tomó. Sin commit."""
     video = db.get(Video, video_id, with_for_update=True, populate_existing=True)
     if video is None or video.estado != EstadoVideo.EN_REVISION or _toma_vigente(db, video):
+        return False
+    if preparacion(video) in (adaptador_video.PENDIENTE, adaptador_video.FALLIDA):
         return False
     rifa = db.get(Rifa, video.rifa_id, with_for_update=True, populate_existing=True)
     if rifa is None or rifa.estado != EstadoRifa.EN_VENTA:
@@ -1237,6 +1347,7 @@ def devolver_a_revision(db: Session, video_id: uuid.UUID, actor: Usuario, motivo
 def aprobar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> dict[str, Any]:
     video = video_por_codigo(db, codigo, bloquear=True)
     _exigir_decidible(db, video, actor)
+    _exigir_preparado(video)
     proveedores.obtener("revision_automatica").exigir_para_aprobar(
         db, "videos", str(video.id), actor, datos.get("motivo_detalle")
     )

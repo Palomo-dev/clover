@@ -57,6 +57,9 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_URL_VERIFICADOR` | no | `https://DOMINIO/verificar` | Enlace de verificación de boletos |
 | `CLOVER_TRN_SELLADOR` | no | `simulado` en el piloto; `opentimestamps` en producción | Sello público de los boletos. En producción, con `simulado` la API no arranca. El real necesita la biblioteca `opentimestamps` en `requirements.lock` y salida a internet |
 | `CLOVER_TRN_GENERADOR` | no | `simulado` (el real no está construido) | Número aleatorio. En producción, con `simulado` el sorteo con número aleatorio queda «no disponible» |
+| `CLOVER_SOCIAL_VIDEO` | no | `propio` | Convierte los videos en este servidor. `simulado` es solo para pruebas; en producción no se usa |
+| `CLOVER_FFMPEG` | no | el que trae `imageio-ffmpeg` | Ruta de otro ffmpeg, si algún día hace falta |
+| `CLOVER_MUX_CLAVE_ENTORNO`, `CLOVER_MUX_TOKEN_ID`, `CLOVER_MUX_TOKEN_SECRETO`, `CLOVER_MUX_SECRETO_AVISOS` | no | vacías | Mux, para el sorteo en vivo. Guardadas para cuando se conecte: hoy nada las lee. La primera solo mide lo que se ve; para transmitir hacen falta las otras tres |
 | `CLOVER_TRN_TRANSMISION` | no | `simulada` (la real no está construida) | Transmisión en vivo |
 | `CLOVER_CORS_ORIGENES` | no | `https://DOMINIO,https://www.DOMINIO` | Orígenes que pueden llamar desde el navegador |
 | `CLOVER_PROXIES_CONFIABLES` | no | `100.64.0.0/10` (verificar) | De quién se acepta `X-Forwarded-For` para leer la IP real |
@@ -65,7 +68,7 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_LOG_NIVEL` | no | `INFO` | Nunca `DEBUG` en internet |
 | `CLOVER_LOG_JSON` | no | `true` | Registros estructurados |
 | `CLOVER_MIGRAR_AL_ARRANCAR` | no | `false` en Railway (migra el paso previo) | |
-| `CLOVER_TRABAJOS_INTERVALO_SEGUNDOS` | no | `30` | Trabajos periódicos (reservas vencidas, cola de correos…) |
+| `CLOVER_TRABAJOS_INTERVALO_SEGUNDOS` | no | `30` | Trabajos periódicos (reservas vencidas, cola de correos…). `0`: la API no los corre, porque hay otro proceso con `arranque trabajos`. Ese proceso los corre siempre, aunque aquí diga `0` |
 | `PORT` | no | la pone Railway | Puerto donde escucha uvicorn |
 
 Fijas por código (no se configuran): sesión de 720 h, códigos de 10 min, 3 intentos, reenvío a los 60 s. Los

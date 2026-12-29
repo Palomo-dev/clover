@@ -471,12 +471,16 @@ class ProveedorSimulado:
                 tope = reglas_texto.tope_mb(PropositoArchivo.EVIDENCIA)
                 return f"Sube la foto o el PDF de la factura (máximo {tope} MB) y la leo.", []
             r = self._llamar(p, "leer_factura", codigo=rifa, archivo=p.adjuntos[0])
+            if r.get("codigo") in ("CERTIFICADO_NO_SIRVE", "FACTURA_A_NOMBRE_DE_OTRO"):
+                return r["error"], []
             if "error" in r:
                 tope = reglas_texto.tope_mb(PropositoArchivo.EVIDENCIA)
                 return (
                     f"No pude leer este archivo. Sube una foto nítida o un PDF de la factura, de máximo {tope} MB.",
                     [],
                 )
+            if not r["datos"]["leida"]:
+                return "No pude leer los datos de la factura. Si se ve bien, puedes ponerla y la revisa el equipo.", []
             return "Leí la factura. Confirma que estos datos estén bien antes de usarlos:", []
         if re.search(r"\bfalta|\bme falta|pendiente", t):
             r = self._llamar(p, "que_falta", codigo=rifa)

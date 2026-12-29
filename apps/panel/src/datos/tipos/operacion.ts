@@ -555,6 +555,8 @@ export interface ChequeoRegla {
   /** «$ 3.450.000 de $ 12.000.000 = 28,8 % · mínimo $ 3.600.000». */
   dato: string;
   cumple: boolean;
+  /** No se alcanzó a leer en el papel: lo confirma quien revisa. */
+  porConfirmar?: boolean;
 }
 
 export interface PagoPrevio {

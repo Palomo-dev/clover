@@ -17,7 +17,7 @@ from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Parametro
 from app.modulos.jugadores import lugar
 from app.modulos.rifas.modelos import Rifa
-from app.modulos.social_contenido import comun, gustos, orden
+from app.modulos.social_contenido import comun, gustos, orden, prueba_orden
 from app.modulos.social_contenido.modelos import (
     Compartido,
     Descarte,
@@ -31,6 +31,7 @@ from app.modulos.social_contenido.modelos import (
 )
 
 ACCION_PESOS = "descubrir.cambiar_pesos"
+ACCION_PROBAR = "descubrir.probar_pesos"
 NOMBRES = {
     "gusto": "Le gusta",
     "cierra_pronto": "Cierra pronto",
@@ -83,6 +84,8 @@ def resumen(db: Session) -> dict[str, Any]:
             f"Uno de cada {orden.CADA_DISTINTO} es de algo distinto a lo de siempre.",
             "Nadie paga por salir primero.",
         ],
+        "para_probar": prueba_orden.condiciones(db),
+        "prueba": prueba_orden.panel(db),
         "usamos": gustos.USAMOS,
         "no_usamos": gustos.NO_USAMOS,
     }
@@ -127,13 +130,20 @@ def validar_pesos(db: Session, _objeto_id: str, datos: dict[str, Any], _actor: U
     return {"pesos": nuevos, "pesos_anteriores": antes}
 
 
-def al_aprobar(db: Session, ap: Aprobacion, actor: Usuario) -> dict[str, Any]:
-    datos = ap.datos or {}
+def _exigir_los_mismos(db: Session, datos: dict[str, Any]) -> dict[str, int]:
     antes = vigentes(db)
     if antes != datos.get("pesos_anteriores"):
         raise Conflicto(
             "PARAMETRO_CAMBIO_ENTRE_TANTO", "Los pesos cambiaron después de este pedido. Recházalo y haz uno nuevo."
         )
+    return antes
+
+
+def al_aprobar(db: Session, ap: Aprobacion, actor: Usuario) -> dict[str, Any]:
+    datos = ap.datos or {}
+    antes = _exigir_los_mismos(db, datos)
+    if (prueba := prueba_orden.activa(db, bloquear=True)) is not None:
+        prueba_orden.terminar(db, prueba, "cambio_de_pesos", actor)
     for k, valor in datos["pesos"].items():
         p = db.get(Parametro, orden.CLAVES_PESO[k], with_for_update=True)
         assert p is not None
@@ -145,11 +155,25 @@ def al_aprobar(db: Session, ap: Aprobacion, actor: Usuario) -> dict[str, Any]:
     return {"antes": antes, "despues": datos["pesos"]}
 
 
-def pedir_pesos(db: Session, actor: Usuario, cuerpo: dict[str, Any]) -> dict[str, Any]:
+def validar_prueba(db: Session, objeto_id: str, datos: dict[str, Any], actor: Usuario) -> dict[str, Any]:
+    prueba_orden.exigir_ninguna(db)
+    return validar_pesos(db, objeto_id, datos, actor)
+
+
+def al_aprobar_prueba(db: Session, ap: Aprobacion, actor: Usuario) -> dict[str, Any]:
+    datos = ap.datos or {}
+    hoy = _exigir_los_mismos(db, datos)
+    prueba = prueba_orden.empezar(db, datos["pesos"], hoy)
+    detalle = {"pesos": prueba.pesos, "parte_pb": prueba.parte_pb, "termina_en": prueba.termina_en.isoformat()}
+    auditoria.registrar(db, "descubrir.prueba_empezada", "parametro", "descubrir", actor, detalle)
+    return detalle
+
+
+def pedir_pesos(db: Session, actor: Usuario, cuerpo: dict[str, Any], accion: str = ACCION_PESOS) -> dict[str, Any]:
     ap = aprobaciones.pedir(
         db,
         actor,
-        ACCION_PESOS,
+        accion,
         "descubrir",
         cuerpo["motivo_codigo"],
         cuerpo.get("motivo_detalle"),
@@ -173,4 +197,14 @@ def registrar() -> None:
         validar_pesos,
         lista_motivos="configuracion",
         titulo="Cambiar cómo ordena Descubrir",
+    )
+    aprobaciones.registrar_accion(
+        ACCION_PROBAR,
+        "parametro",
+        "descubrir.proponer",
+        "descubrir.aprobar",
+        al_aprobar_prueba,
+        validar_prueba,
+        lista_motivos="configuracion",
+        titulo="Probar otro orden de Descubrir",
     )

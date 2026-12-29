@@ -38,7 +38,7 @@ from app.modulos.rifadores.modelos import CuentaBancaria
 from app.modulos.rifadores.servicio import huella_de_cuenta
 
 G = EstadoGanador
-PROPOSITO_PRUEBA, PROPOSITO_RECLAMO = "prueba_regalo", "reclamo_regalo"
+PROPOSITO_PRUEBA, PROPOSITO_RECLAMO = lector.PROPOSITO, "reclamo_regalo"
 MOTIVOS_NO_LLEGO = {
     "no_veo": "No veo la plata o el regalo",
     "llego_menos": "Llegó menos",
@@ -230,9 +230,14 @@ def _leer(db: Session, r: Ronda, g: Ganador, rifador: Usuario, ref: str) -> tupl
     archivo = archivos.validar_referencia(db, ref, rifador.id, {PROPOSITO_PRUEBA})
     marca = archivo.sha256 if archivo is not None else huella(ref)
     con_valor = r.tipo != TipoRegalo.PRODUCTO
-    leida = lector.lector().leer(ref, {"valor": r.valor if con_valor else None, "destino": g.datos_tapados})
+    esperado = lector.Esperado(r.tipo, r.valor if con_valor else None, g.datos_tapados, g.datos)
+    leida = lector.lector().leer(db, ref, archivo, esperado)
     minimo = int(parametro(db, "regalo_legible_minimo_pb"))
-    repetida = db.scalar(select(Prueba.id).where(Prueba.huella_archivo == marca, Prueba.ganador_id != g.id).limit(1))
+    # El mismo pago recortado o vuelto a capturar es otro archivo, pero trae la misma referencia.
+    misma = [Prueba.huella_archivo == marca]
+    if leida is not None and leida.referencia:
+        misma.append(Prueba.lectura["referencia"].astext == leida.referencia)
+    repetida = db.scalar(select(Prueba.id).where(or_(*misma), Prueba.ganador_id != g.id).limit(1))
     chequeos: list[dict[str, Any]] = []
 
     def anotar(codigo: str, texto: str, cumplido: bool, si_no: str) -> None:
@@ -242,8 +247,14 @@ def _leer(db: Session, r: Ronda, g: Ganador, rifador: Usuario, ref: str) -> tupl
         "legible",
         "Se puede leer",
         leida is not None and leida.legible_pb >= minimo,
-        "No pudimos leer la prueba" if leida is None else "Se lee con dificultad",
+        "Los videos los mira una persona de Clover"
+        if lector.es_video(archivo)
+        else "No pudimos leer la prueba"
+        if leida is None
+        else "Se lee con dificultad",
     )
+    if leida is not None and leida.sin_terminar:
+        anotar("hecha", "", False, "El envío todavía no está hecho")
     if con_valor:
         valor = leida.valor if leida else None
         dice = f"Leímos {formato_pesos(valor)}" if valor is not None else "No vemos el valor"
@@ -253,10 +264,24 @@ def _leer(db: Session, r: Ronda, g: Ganador, rifador: Usuario, ref: str) -> tupl
             valor == r.valor,
             f"{dice} y el regalo es de {formato_pesos(r.valor)}",
         )
-    fecha = leida.fecha if leida else None
+    # En un bono no: el correo o el código pueden no salir en la imagen que manda el rifador.
+    if r.tipo != TipoRegalo.BONO and g.datos_tapados:
+        anotar(
+            "destino",
+            f"Llegó a {g.datos_tapados}" if r.tipo == TipoRegalo.DINERO else g.datos_tapados,
+            leida is not None and leida.destino == g.datos_tapados,
+            f"No vemos que haya llegado a {g.datos_tapados}"
+            if r.tipo == TipoRegalo.DINERO
+            else f"No vemos el {g.datos_tapados.lower()[:5]}{g.datos_tapados[5:]}",
+        )
     # El comprobante puede traer solo el día: se compara por día, en hora de Colombia.
-    despues = fecha is not None and reloj.en_zona(fecha).date() >= reloj.en_zona(g.elegido_en).date()
-    anotar("fecha", "Es de después de la elección", despues, "La fecha no es posterior a la elección")
+    dia = leida.cuando if leida else None
+    anotar(
+        "fecha",
+        "Es de después de la elección",
+        dia is not None and dia >= reloj.en_zona(g.elegido_en).date(),
+        "No vemos la fecha" if dia is None else "La fecha no es posterior a la elección",
+    )
     anotar("no_repetida", "No se usó en otro regalo", repetida is None, "Esta prueba ya se usó en otro regalo")
     lectura = None
     if leida is not None:
@@ -265,8 +290,17 @@ def _leer(db: Session, r: Ronda, g: Ganador, rifador: Usuario, ref: str) -> tupl
             "valor": leida.valor,
             "fecha": iso(leida.fecha),
             "destino": leida.destino,
+            "dia": leida.cuando.isoformat() if leida.cuando else None,
+            "referencia": leida.referencia,
         }
     return lectura, chequeos, marca
+
+
+def _leer_antes(db: Session, rifador: Usuario, ref: str) -> None:
+    """Leer una foto toma un par de segundos: se hace antes de bloquear el regalo, y después ya está leída."""
+    archivo = archivos.validar_referencia(db, (ref or "").strip(), rifador.id, {PROPOSITO_PRUEBA})
+    lector.lector().leer(db, (ref or "").strip(), archivo, lector.Esperado("", None, None, None))
+    db.commit()
 
 
 _POR_PROBAR = (G.POR_ENTREGAR, G.ATRASADO, G.EN_REVISION)
@@ -282,6 +316,7 @@ def _exigir_por_probar(g: Ganador) -> None:
 
 def leer_prueba(db: Session, rifador: Usuario, codigo: str, ganador_id: uuid.UUID, ref: str) -> dict[str, Any]:
     """Lo que el sistema lee, antes de guardar: así el rifador puede subir otra."""
+    _leer_antes(db, rifador, ref)
     r, g = del_rifador(db, rifador, codigo, ganador_id)
     _exigir_por_probar(g)
     lectura, chequeos, _ = _leer(db, r, g, rifador, ref)
@@ -291,6 +326,7 @@ def leer_prueba(db: Session, rifador: Usuario, codigo: str, ganador_id: uuid.UUI
 def subir_prueba(
     db: Session, rifador: Usuario, codigo: str, ganador_id: uuid.UUID, ref: str, mostrar: bool = False
 ) -> Prueba:
+    _leer_antes(db, rifador, ref)
     r, g = del_rifador(db, rifador, codigo, ganador_id)
     _exigir_por_probar(g)
     lectura, chequeos, marca = _leer(db, r, g, rifador, ref)

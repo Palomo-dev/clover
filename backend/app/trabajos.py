@@ -1,7 +1,8 @@
 """Trabajos en segundo plano, por carriles.
 
-Corren dentro del proceso de la API (CLOVER_TRABAJOS_INTERVALO_SEGUNDOS = 0 los apaga). También se pueden correr a mano,
-una vez y en orden: `python -m app.trabajos`.
+En internet corren en su propio proceso (`python -m app.modulos.piloto.arranque trabajos`), para que un video que se
+convierte no le quite procesador a quien está comprando; ahí la API lleva CLOVER_TRABAJOS_INTERVALO_SEGUNDOS = 0. En el
+computador, con un solo proceso, corren dentro de la API. A mano, una vez y en orden: `python -m app.trabajos`.
 
 - **Carriles.** Cada uno tiene su hilo: lo que espera una persona nunca queda detrás de un trabajo largo. Los
   trabajos de un mismo carril van uno tras otro, en el orden de `CARRILES`. El que no está en la lista va a «fondo».
@@ -14,12 +15,16 @@ una vez y en orden: `python -m app.trabajos`.
 """
 
 import asyncio
+import contextlib
+import signal
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar
+from pathlib import Path
 
 import structlog
 from sqlalchemy import text
@@ -74,8 +79,8 @@ CARRILES: dict[str, tuple[str, ...]] = {
         "revision_automatica.revision_automatica",
         "revision_automatica.revision_muestra",
     ),
-    # Mira videos con un modelo en este mismo procesador: unos segundos por video.
-    "videos": ("social_contenido.reconocer_contenido",),
+    # Convierte y mira los videos en este mismo procesador: hasta un minuto por video.
+    "videos": ("social_contenido.convertir_videos", "social_contenido.reconocer_contenido"),
     "sellado": ("transparencia.transparencia_sellos",),
     FONDO: (),
 }
@@ -85,6 +90,9 @@ TURNO_SEGUNDOS = 10.0
 RESPIRO_SEGUNDOS = 0.05  # entre tandas: deja pasar a las peticiones y a los otros carriles
 VUELVE_EN_SEGUNDOS = 1.0  # si quedó algo por hacer
 LENTO_SEGUNDOS = 30.0
+ATRASO_SEGUNDOS = 300.0  # un carril rápido que no termina una vuelta en este tiempo está pegado
+ANOTA_CADA_SEGUNDOS = 60.0
+LATIDO = Path(tempfile.gettempdir()) / "clover-trabajos"  # lo mira la comprobación de vida del contenedor
 _ESPACIO_CANDADO = 7_310_002  # primer número de pg_try_advisory_lock(espacio, trabajo)
 
 _TRABAJOS: dict[str, Callable[[Session], int]] = {}
@@ -123,6 +131,12 @@ def sigue() -> bool:
         return False
     time.sleep(RESPIRO_SEGUNDOS)
     return True
+
+
+def apagando() -> bool:
+    """¿Se está cerrando el servidor? Para lo que no se puede partir en tandas y toca dejar a medias."""
+    turno = _turno.get()
+    return turno is not None and turno.parar is not None and turno.parar.is_set()
 
 
 # ---- correr ------------------------------------------------------------------------------------------------------
@@ -187,7 +201,9 @@ def ejecutar_una_vez() -> dict[str, int | None]:
     return {nombre: _correr(nombre) for carril in CARRILES for nombre in del_carril(carril)}
 
 
-async def _atender(carril: str, cada: float, hilos: ThreadPoolExecutor, parar: threading.Event) -> None:
+async def _atender(
+    carril: str, cada: float, hilos: ThreadPoolExecutor, parar: threading.Event, vueltas: dict[str, float]
+) -> None:
     espera = cada
     while True:
         await asyncio.sleep(espera)
@@ -198,22 +214,81 @@ async def _atender(carril: str, cada: float, hilos: ThreadPoolExecutor, parar: t
                 espera = min(cada, VUELVE_EN_SEGUNDOS)
         except Exception:  # un carril no se muere nunca: lo intenta en la próxima vuelta
             log.exception("carril_fallido", carril=carril)
+        vueltas[carril] = time.monotonic()
 
 
-async def ciclo(intervalo: float, intervalo_rapido: float = 5) -> None:
-    """Todos los carriles a la vez, hasta que se cancele. Al apagar espera la tanda que esté a medias."""
+async def ciclo(intervalo: float, intervalo_rapido: float = 5, vueltas: dict[str, float] | None = None) -> None:
+    """Todos los carriles a la vez, hasta que se cancele. Al apagar espera la tanda que esté a medias. En `vueltas`
+    anota cuándo terminó cada carril la última."""
+    vueltas = {} if vueltas is None else vueltas
     parar = threading.Event()
     rapido = min(intervalo, intervalo_rapido)
     hilos = ThreadPoolExecutor(max_workers=len(CARRILES), thread_name_prefix="trabajos")  # propios: uno por carril
     try:
-        await asyncio.gather(*(_atender(c, rapido if c in RAPIDOS else intervalo, hilos, parar) for c in CARRILES))
+        await asyncio.gather(
+            *(_atender(c, rapido if c in RAPIDOS else intervalo, hilos, parar, vueltas) for c in CARRILES)
+        )
     finally:
         parar.set()
         hilos.shutdown(wait=True, cancel_futures=True)
 
 
-if __name__ == "__main__":
-    from app.main import crear_app
+# ---- proceso propio ----------------------------------------------------------------------------------------------
 
-    crear_app()
-    print(ejecutar_una_vez())
+
+def _leer_reloj() -> None:
+    """El reloj de ensayo lo cambian desde la API, que es otro proceso."""
+    from app.modulos.catalogo.servicio import cargar_reloj
+
+    with nueva_sesion() as db:
+        cargar_reloj(db)
+
+
+async def servir(parar: asyncio.Event, intervalo: float, intervalo_rapido: float, latido: Path = LATIDO) -> None:
+    """Los carriles hasta que suene `parar`. Mientras ninguno rápido esté pegado, toca el archivo `latido`."""
+    vueltas = dict.fromkeys(RAPIDOS, time.monotonic())
+    anotado = -ANOTA_CADA_SEGUNDOS
+    tarea = asyncio.create_task(ciclo(intervalo, intervalo_rapido, vueltas))
+    try:
+        while not parar.is_set() and not tarea.done():
+            try:
+                await asyncio.to_thread(_leer_reloj)
+            except Exception:  # la base no responde: los carriles también lo anotan y siguen intentando
+                log.exception("reloj_sin_leer")
+            ya = time.monotonic()
+            if pegados := sorted(c for c in RAPIDOS if ya - vueltas[c] > ATRASO_SEGUNDOS):
+                log.error("trabajos_pegados", carriles=pegados)
+            else:
+                latido.touch()
+                if ya - anotado >= ANOTA_CADA_SEGUNDOS:
+                    log.info("trabajos_al_dia")  # si deja de salir, en AWS suena una alarma
+                    anotado = ya
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(parar.wait(), intervalo_rapido)
+    finally:
+        tarea.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await tarea
+
+
+def correr_siempre() -> None:
+    """Hasta que el sistema pida apagar. Quien llama ya registró los trabajos (`import app.main`)."""
+    from app.core.config import obtener_settings
+
+    s = obtener_settings()
+
+    async def todo() -> None:
+        parar, bucle = asyncio.Event(), asyncio.get_running_loop()
+        for senal in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(senal, lambda *_: bucle.call_soon_threadsafe(parar.set))
+        # 0 apaga los de la API: este proceso existe para correrlos.
+        await servir(parar, s.trabajos_intervalo_segundos or 30, s.trabajos_intervalo_rapido_segundos)
+
+    asyncio.run(todo())
+
+
+if __name__ == "__main__":
+    import app.main  # noqa: F401  (registra los trabajos)
+    from app import trabajos  # este archivo corre como `__main__`: los registrados están en el módulo de verdad
+
+    print(trabajos.ejecutar_una_vez())

@@ -76,6 +76,7 @@ AL_MENOS_UNO = {
     "vigencia_avaluo_meses",
     "prorroga_vivienda_dias",
     "grabacion_meses_guardada",
+    "archivos_cupo_mb",
 }
 # Un combo de un premio no es un combo, y con más de diez nadie los revisa bien.
 PREMIOS_DE_COMBO = {"combo_minimo_premios", "combo_maximo_premios"}

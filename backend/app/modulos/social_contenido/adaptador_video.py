@@ -1,12 +1,10 @@
-"""Almacenamiento y conversión de los videos detrás de un adaptador.
+"""Cómo entra un video y de dónde se sirve, detrás de un adaptador.
 
-- `VideoSimulado` (local y ensayo): usa la subida de archivos que ya existe (`POST /archivos` con el propósito
-  `video_contenido`). No convierte: valida la duración y las medidas que declara la app y sirve el mismo archivo.
-- `VideoServicioReal`: declarado para un servicio de video real (almacenamiento privado, conversión a HLS,
-  miniaturas, URL firmadas). No está implementado: falla con 503 y dice qué falta.
+- `VideoPropio` (por defecto y el único en producción): mide el archivo de verdad al recibirlo y lo deja en la cola
+  para convertirlo en nuestro servidor (`conversion.py`, trabajo `convertir_videos`). No se publica sin convertir.
+- `VideoSimulado` (pruebas): acepta lo que declara la app y sirve el mismo archivo.
 
-Se elige con la variable de entorno `CLOVER_SOCIAL_VIDEO` (`simulado` por defecto). En producción no puede ser
-simulado.
+Se elige con la variable de entorno `CLOVER_SOCIAL_VIDEO`: `propio` o `simulado`.
 """
 
 import os
@@ -20,6 +18,7 @@ from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import Archivo, PropositoArchivo
 from app.modulos.archivos.tipos import JPG, MB, MOV, MP4, PNG, WEBP, LimiteArchivo
+from app.modulos.social_contenido import conversion
 
 PROPOSITO_VIDEO = "video_contenido"
 PROPOSITO_PORTADA = "portada_video"
@@ -29,6 +28,8 @@ LIMITE_PORTADA = LimiteArchivo(frozenset({JPG, PNG, WEBP}), 10 * MB)
 # Lo que se sirve al público: el video, su portada y la foto de perfil (C19, C21, C22).
 PROPOSITOS_SERVIBLES = frozenset({PROPOSITO_VIDEO, PROPOSITO_PORTADA, PropositoArchivo.FOTO_PERFIL.value})
 
+PENDIENTE, LISTA, FALLIDA, NINGUNA = "pendiente", "lista", "fallida", "ninguna"
+
 
 @dataclass(frozen=True)
 class VideoPreparado:
@@ -37,13 +38,14 @@ class VideoPreparado:
     tamano: int | None
     tipo_contenido: str
     fuente: dict[str, Any]
+    medidas: conversion.Medidas | None = None  # las del archivo; None: valen las que dice la app
 
 
 class ServicioVideo(Protocol):
     nombre: str
 
     def preparar(self, db: Session, rifador_id: Any, archivo_ref: str) -> VideoPreparado:
-        """Valida el archivo subido y lo deja listo para servir."""
+        """Valida el archivo subido y dice qué falta para servirlo."""
 
     def abrir(self, db: Session, referencia: str) -> tuple[Archivo, BinaryIO]:
         """Contenido servible (video o portada) de una referencia ya aceptada."""
@@ -51,6 +53,7 @@ class ServicioVideo(Protocol):
 
 class VideoSimulado:
     nombre = "simulado"
+    al_recibir = NINGUNA
 
     def preparar(self, db: Session, rifador_id: Any, archivo_ref: str) -> VideoPreparado:
         ref = (archivo_ref or "").strip()
@@ -65,8 +68,12 @@ class VideoSimulado:
             nombre=archivo.nombre_original,
             tamano=archivo.tamano,
             tipo_contenido=archivo.tipo_contenido,
-            fuente={"servicio": self.nombre, "tipo_contenido": archivo.tipo_contenido, "conversion": "ninguna"},
+            fuente={"servicio": self.nombre, "tipo_contenido": archivo.tipo_contenido, "conversion": self.al_recibir},
+            medidas=self._medir(db, archivo.referencia),
         )
+
+    def _medir(self, db: Session, referencia: str) -> conversion.Medidas | None:
+        return None
 
     def abrir(self, db: Session, referencia: str) -> tuple[Archivo, BinaryIO]:
         # Quien llama ya decidió que el contenido es visible; el núcleo lo abre sin leer `ruta_interna` aquí
@@ -77,35 +84,19 @@ class VideoSimulado:
             raise NoEncontrado("No encontramos ese video.", "VIDEO_NO_ENCONTRADO") from None
 
 
-class VideoServicioReal:
-    """Servicio de video de producción: pendiente de elegir proveedor (decisión del usuario)."""
+class VideoPropio(VideoSimulado):
+    nombre = "propio"
+    al_recibir = PENDIENTE
 
-    nombre = "real"
-
-    def _no_disponible(self) -> ErrorClover:
-        return ErrorClover(
-            "VIDEO_NO_DISPONIBLE",
-            "El servicio de video todavía no está conectado.",
-            503,
-            detalles={
-                "falta": [
-                    "Elegir el proveedor de almacenamiento y conversión de video",
-                    "Credenciales en el gestor de secretos",
-                    "Conversión a formatos de reproducción y miniaturas",
-                    "Enlaces firmados con vencimiento para reproducir",
-                ]
-            },
-        )
-
-    def preparar(self, db: Session, rifador_id: Any, archivo_ref: str) -> VideoPreparado:
-        raise self._no_disponible()
-
-    def abrir(self, db: Session, referencia: str) -> tuple[Archivo, BinaryIO]:
-        raise self._no_disponible()
+    def _medir(self, db: Session, referencia: str) -> conversion.Medidas:
+        with self.abrir(db, referencia)[1] as flujo:
+            try:
+                with conversion.copiar(flujo) as ruta:
+                    return conversion.medir(ruta)
+            except conversion.VideoNoSirve as e:
+                raise ErrorClover("VIDEO_INVALIDO", "No podemos leer este archivo. Usa un video MP4 o MOV.", 422) from e
 
 
 def servicio_video() -> ServicioVideo:
-    modo = os.environ.get("CLOVER_SOCIAL_VIDEO", "simulado").strip().lower()
-    if obtener_settings().es_produccion and modo == "simulado":
-        return VideoServicioReal()
-    return VideoServicioReal() if modo == "real" else VideoSimulado()
+    modo = os.environ.get("CLOVER_SOCIAL_VIDEO", "propio").strip().lower()
+    return VideoSimulado() if modo == "simulado" and not obtener_settings().es_produccion else VideoPropio()

@@ -265,12 +265,21 @@ def ver_datos(codigo: str, ganador_id: uuid.UUID, persona: Rifador, db: Db) -> J
     return entrega.ver_datos(db, persona, codigo, ganador_id)
 
 
-@rifador.post(GANADOR + "/lectura", summary="Qué lee el sistema en la prueba, antes de guardarla")
+@rifador.post(
+    GANADOR + "/lectura",
+    summary="Qué lee el sistema en la prueba, antes de guardarla",
+    dependencies=[Depends(limitar("prueba_regalo", 60))],
+)
 def leer_prueba(codigo: str, ganador_id: uuid.UUID, cuerpo: ArchivoDePrueba, persona: Rifador, db: Db) -> Json:
     return entrega.leer_prueba(db, persona, codigo, ganador_id, cuerpo.archivo_ref)
 
 
-@rifador.post(GANADOR + "/prueba", status_code=201, summary="Guardar la prueba de entrega")
+@rifador.post(
+    GANADOR + "/prueba",
+    status_code=201,
+    summary="Guardar la prueba de entrega",
+    dependencies=[Depends(limitar("prueba_regalo", 60))],
+)
 def subir_prueba(codigo: str, ganador_id: uuid.UUID, cuerpo: ArchivoDePrueba, persona: Rifador, db: Db) -> Json:
     entrega.subir_prueba(db, persona, codigo, ganador_id, cuerpo.archivo_ref, cuerpo.mostrar_en_canal)
     return vistas.ronda_rifador(db, servicio.por_codigo(db, codigo))

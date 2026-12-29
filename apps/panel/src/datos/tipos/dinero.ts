@@ -1290,9 +1290,9 @@ export interface LoteriaConfigurada {
  */
 export type ClaveAjuste =
   | "derechos" | "premio_minimo" | "comision" | "pasarela" | "rifas_mes" | "dias_sorteo" | "plazo_entrega"
-  | "umbral_desembolso" | "rifas_mes_verificada" | "dias_sorteo_verificada" | "compra_minima_pesos" | "compra_minima_boletos" | "pago_solo_tope" | "combo_tope" | "regalo_dinero";
+  | "umbral_desembolso" | "rifas_mes_verificada" | "dias_sorteo_verificada" | "compra_minima_pesos" | "compra_minima_boletos" | "pago_solo_tope" | "combo_tope" | "regalo_dinero" | "archivos_cupo";
 
-export type UnidadAjuste = "porcentaje" | "rifas" | "dias" | "pesos" | "boletos" | "si_no";
+export type UnidadAjuste = "porcentaje" | "rifas" | "dias" | "pesos" | "boletos" | "mb" | "si_no";
 
 export interface Ajuste {
   clave: ClaveAjuste;

@@ -124,3 +124,114 @@ def camara(
         "AUDITORES DE EJEMPLO LTDA | | N.I.T. No. 800999888-2",
     ]
     return pdf([primera, segunda] if completo else [primera])
+
+
+CUFE = "a3f5" * 24
+
+
+def factura(
+    comprador: str = "MOTOS DEL VALLE S.A.S.",
+    documento: str = "NIT: 900123456-8",
+    vendedor: str = "DISTRIBUIDORA DE EJEMPLO S.A.S.",
+    nit_vendedor: str = "800.111.222-3",
+    producto: str = "MOTOCICLETA YAMAHA MT-03 MODELO 2027",
+    serial: str | None = "9FKRH0710T2000123",
+    total: int = 32_000_000,
+    fecha: date = date(2026, 11, 3),
+    rotulo_total: str = "TOTAL A PAGAR",
+) -> bytes:
+    base = round(total / 1.19)
+
+    def pesos(n: int) -> str:
+        return f"{n:,}".replace(",", ".")
+
+    return pdf(
+        [
+            [
+                vendedor,
+                f"NIT: {nit_vendedor}",
+                "FACTURA ELECTRÓNICA DE VENTA No. FE-1234",
+                f"Fecha de emisión: {fecha:%d/%m/%Y}",
+                f"Fecha de vencimiento: {fecha:%d/%m}/2027",
+                "",
+                f"Cliente: {comprador}",
+                documento,
+                "Dirección: Calle 5 No. 38-25, Cali",
+                "",
+                "Descripción | | Cant. | Valor",
+                f"{producto} | | | {pesos(base)}",
+                *([f"Chasis: {serial}"] if serial else []),
+                f"Subtotal | {pesos(base)}",
+                f"IVA 19 % | {pesos(total - base)}",
+                f"{rotulo_total} | $ {pesos(total)},00",
+                f"CUFE: {CUFE[:60]}",
+                CUFE[60:],
+            ]
+        ]
+    )
+
+
+def pantalla(renglones: list[str], borrosa: float = 0) -> bytes:
+    """Un pantallazo del celular: letra grande sobre fondo claro."""
+    from PIL import ImageDraw, ImageFont
+
+    img = Image.new("RGB", (1080, 180 + 92 * len(renglones)), (250, 249, 252))
+    d = ImageDraw.Draw(img)
+    letra = ImageFont.load_default(44)
+    for i, r in enumerate(renglones):
+        d.text((90, 110 + 92 * i), r, font=letra, fill=(32, 16, 56))
+    if borrosa:
+        img = img.filter(ImageFilter.GaussianBlur(borrosa))
+    salida = io.BytesIO()
+    img.save(salida, "PNG")
+    return salida.getvalue()
+
+
+def billetera(
+    valor: str = "$ 100.000,00", numero: str = "300 123 4567", cuando: str = "29 de diciembre de 2026 a las 08:12 a. m."
+) -> list[str]:
+    return [
+        "¡Envío realizado!",
+        "Para",
+        "Laura Restrepo",
+        "¿Cuánto?",
+        valor,
+        "Número",
+        numero,
+        "Fecha",
+        cuando,
+        "Referencia",
+        "M12345678",
+        "¿De dónde salió la plata?",
+        "Disponible",
+    ]
+
+
+def transferencia(estado: str = "¡Transferencia exitosa!", cuenta: str = "Ahorros *8901") -> list[str]:
+    return [
+        estado,
+        "Comprobante No. 0000098765",
+        "28 Dic 2026 - 08:12 p. m.",
+        "Valor de la transferencia",
+        "$ 100.000,00",
+        "Costo de la transferencia",
+        "$ 7.300,00",
+        "Producto destino",
+        cuenta,
+        "Producto origen",
+        "Ahorros *1234",
+        "Saldo disponible $ 523.410,00",
+    ]
+
+
+def guia(ciudad: str = "MEDELLIN", fecha: str = "29/12/2026") -> list[str]:
+    return [
+        "TRANSPORTADORA DE EJEMPLO S.A.S.",
+        "Guía No. 2200456789",
+        f"Fecha de envío: {fecha}",
+        "Remitente: MOTOS DEL VALLE",
+        "Destinatario: LAURA RESTREPO",
+        f"Ciudad destino: {ciudad}",
+        "Contenido: CASCO INTEGRAL",
+        "Valor declarado $ 250.000",
+    ]

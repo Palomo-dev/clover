@@ -4,6 +4,8 @@ import { useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import {
   LARGO_CHASIS,
+  datosDeFactura,
+  resumenDeFactura,
   agruparMiles,
   conBarras,
   datosDelPapel,
@@ -181,6 +183,14 @@ export function usePapeles({ premio, titular, hoy, observado, mandar }: { premio
       </TarjetaDocumento>
     ) : null;
 
+  const facturaLeida = guardada("factura") ? premio.pruebas.find((x) => x.tipo === "factura")?.leida : undefined;
+  const deFactura = facturaLeida
+    ? resumenDeFactura(
+        datosDeFactura(facturaLeida, { titular, premio: premio.nombre, valorPremio: premio.valor, esMoto: vehiculo, serial: papeles.serial?.texto.numero ?? "", motor: "" }),
+        facturaLeida.total ?? premio.valor,
+        premio.valor,
+      )
+    : null;
   const avaluo = pesos(papeles.avaluo?.texto.valor);
   const tarjetas = (
     <>
@@ -192,6 +202,7 @@ export function usePapeles({ premio, titular, hoy, observado, mandar }: { premio
         <>
           {carga("factura", "Subir PDF")}
           {conLectura && guardada("factura") ? <Franja titulo={vehiculo ? "Coinciden los 6 datos" : "Coinciden los 5 datos"} detalle={vehiculo ? "Nombre, NIT, modelo, valor, chasis y fecha" : "Nombre, NIT, artículo, valor y fecha"} /> : null}
+          {deFactura ? <Franja {...deFactura} /> : null}
         </>,
       )}
       {tarjeta(

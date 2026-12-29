@@ -539,3 +539,14 @@ PARAMETROS_BASE.extend(
         },
     ]
 )
+
+PARAMETROS_BASE.append(
+    {
+        "clave": "archivos_cupo_mb",
+        "valor": 5000,
+        "unidad": "MB",
+        "fuente": SUPUESTO,
+        "referencia": "Pedido del usuario, 29/12/2026: un cupo de archivos por persona",
+        "descripcion": "Lo que puede tener guardado cada persona entre fotos, videos y papeles. Lo borrado no cuenta.",
+    }
+)

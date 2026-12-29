@@ -206,6 +206,14 @@ describe("videos", () => {
     expect(d?.chequeos[1]?.evidencia).toBe("RF-00151 está en «ventas cerradas».");
   });
 
+  it("no se aprueba mientras se prepara", async () => {
+    con(["videos.ver"]);
+    for (const [preparacion, espera] of [["pendiente", "en_preparacion"], ["fallida", "no_preparado"], ["lista", undefined], ["ninguna", undefined]]) {
+      rutas.set("GET /admin/videos/VD-00001", () => ({ cuerpo: video({ estado: "en_revision", preparacion }) }));
+      expect((await repo.detalleVideo(T, "VD-00001" as never))?.aprobarBloqueado).toBe(espera);
+    }
+  });
+
   it("un video retirado dice por qué, cuándo y quién", async () => {
     con(["videos.ver"]);
     rutas.set("GET /admin/videos/VD-00001", () => ({ cuerpo: video({ estado: "retirado", retiro: { motivo: "Cerraron las ventas.", en: AHORA, por: null, automatico: true } }) }));

@@ -91,9 +91,14 @@ Corren dentro de la API, en **carriles**: cada carril tiene su hilo, y dentro de
 | `correos` | 5 s | Correos de avisos y del piloto, avisos a la autoridad, recordatorio de la cuenta bancaria |
 | `plazos` | 30 s | Entregas, respaldo, cambios programados, desembolsos y pagos |
 | `respuestas` | 30 s | Lo que le pregunta a un modelo: respuestas automáticas y revisión automática |
+| `videos` | 30 s | Convertir los videos y reconocer lo que muestran |
+| `dinero` y `operador` | 30 s | Lo que le habla por red a la pasarela, al banco y al operador |
 | `sellado` | 30 s | Sello de boletos, listas y PDF |
 | `fondo` | 30 s | Todo lo que no está en la lista: purgas, comparaciones, gustos, fraude |
 
+- **Dónde corren.** En internet, en su propio proceso: `python -m app.modulos.piloto.arranque trabajos` (servicio `trabajos` de
+  AWS), con la API en `CLOVER_TRABAJOS_INTERVALO_SEGUNDOS=0`. En el computador, dentro de la API. Por eso un trabajo no le puede
+  dejar nada en memoria a la API ni al revés: todo pasa por la base.
 - **Elige el carril.** Un trabajo nuevo cae en `fondo`. Si lo espera una persona o tiene hora, pide en `INTEGRAR.md` que se
   agregue a `CARRILES` con su nombre completo (`<m>.<trabajo>`).
 - **Firma:** `fn(db) -> int` (cuántos procesó), con su commit. Usa la sesión que recibe. Si algo puede pasar en una petición a la

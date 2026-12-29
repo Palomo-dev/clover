@@ -4,6 +4,7 @@
  */
 import { Datos, Documentos, ListaReglas, Pliegue, SeccionDetalle, type ReglaPanel } from "@clover/ui-web";
 import type { DocumentoServidor, PedidoAprobacion, PremioRevision, RifaServidor } from "@/datos/tipos/servidor";
+import { dia } from "@/locales/dinero/piezas";
 import { pesos } from "@/locales/formato";
 import { BotonEnlace, EnlaceTexto } from "@/locales/marco";
 import { Etiq } from "@/locales/operacion/piezas";
@@ -17,13 +18,17 @@ function reglaDe(x: PremioRevision["reglas"][number]): ReglaPanel {
     clave: x.clave,
     texto: x.texto,
     detalle: x.aceptada ? `${x.detalle} · Lo aceptaron dos personas` : x.detalle,
-    estado: x.cumple || x.aceptada ? "cumple" : "no-cumple",
+    estado: x.porConfirmar ? "falta" : x.cumple || x.aceptada ? "cumple" : "no-cumple",
+    ...(x.porConfirmar ? { dice: "Por confirmar" } : {}),
   };
 }
 
 function Premio({ p, con, puede, combo, moneda }: { moneda?: string | undefined; p: PremioRevision; con: (accion: string, extra?: Record<string, string>) => string; puede: boolean; combo: boolean }) {
   const mal = p.reglas.filter((x) => !x.cumple && !x.aceptada);
-  const bien = p.reglas.filter((x) => x.cumple || x.aceptada);
+  // Lo que no se alcanzó a leer no frena, pero quien revisa lo confirma mirando el papel.
+  const porConfirmar = p.reglas.filter((x) => x.cumple && x.porConfirmar);
+  const bien = p.reglas.filter((x) => (x.cumple || x.aceptada) && !porConfirmar.includes(x));
+  const f = p.factura;
   const abierto = p.estado === "por_revisar";
   return (
     <SeccionDetalle
@@ -37,10 +42,35 @@ function Premio({ p, con, puede, combo, moneda }: { moneda?: string | undefined;
           ...(p.detalle ? [{ etiqueta: "Descripción", valor: p.detalle }] : []),
         ]}
       />
-      {mal.length > 0 && <ListaReglas className="pn-tras-datos" reglas={mal.map(reglaDe)} />}
+      {mal.length + porConfirmar.length > 0 && <ListaReglas className="pn-tras-datos" reglas={[...mal, ...porConfirmar].map(reglaDe)} />}
       {bien.length > 0 && (
         <Pliegue className="pn-tras-lista" titulo={bien.length === 1 ? "1 regla cumple" : `${bien.length} reglas cumplen`} detalle="Factura, serial, propiedad y fotos">
           <ListaReglas reglas={bien.map(reglaDe)} />
+        </Pliegue>
+      )}
+      {f && (
+        <Pliegue className="pn-tras-lista" icono="factura" titulo="Lo que dice la factura" detalle={[f.numero, f.total !== undefined ? pesos(f.total, moneda) : ""].filter(Boolean).join(" · ") || "Leído del archivo"}>
+          <Datos
+            filas={[
+              ...(f.numero ? [{ etiqueta: "Factura", valor: f.numero, ...(f.fecha ? { nota: dia(f.fecha) } : {}) }] : []),
+              ...(f.vendedor ? [{ etiqueta: "Vendedor", valor: f.vendedor, ...(f.vendedorNit ? { nota: `NIT ${f.vendedorNit}` } : {}) }] : []),
+              ...(f.total !== undefined ? [{ etiqueta: "Total", valor: pesos(f.total, moneda) }] : []),
+              ...(f.serial ? [{ etiqueta: "Serial", valor: f.serial }] : []),
+              ...(f.motor ? [{ etiqueta: "Motor", valor: f.motor }] : []),
+              ...(f.enlaceDian
+                ? [
+                    {
+                      etiqueta: "DIAN",
+                      valor: (
+                        <a className="cl-enlace" href={f.enlaceDian} target="_blank" rel="noopener noreferrer">
+                          Comprobarla en la DIAN
+                        </a>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </Pliegue>
       )}
       {p.papeles.length > 0 && (
