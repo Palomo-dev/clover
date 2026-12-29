@@ -357,7 +357,8 @@ def ordenar(
         ya = {f.video_id for f in filas}
         distintos = [
             f
-            for f in _consultar(db, gusto, [*condiciones, ajeno], t0, maximo // CADA_DISTINTO, None, visor_id)
+            # Desde el mismo corte: lo que está antes ya salió en las partes anteriores.
+            for f in _consultar(db, gusto, [*condiciones, ajeno], t0, maximo // CADA_DISTINTO, corte, visor_id)
             if f.video_id not in ya
         ]
         apartados += [str(f.video_id) for f in distintos]

@@ -12,6 +12,7 @@ from app.core import reloj
 from app.core.analisis import SIMULADO
 from app.core.config import obtener_settings
 from app.modulos.catalogo.modelos import Parametro
+from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.rifas import garantias
 from app.modulos.rifas.modelos import PremioRifa, RevisionRifa
 from app.modulos.social_contenido import gustos, orden, reconocimiento
@@ -654,3 +655,31 @@ def test_si_piden_demasiadas_listas_sale_la_general_y_descubrir_no_se_cierra(cli
             pag = cliente.get(f"/descubrir?intereses=motos&limite=1&cursor={pag['siguiente_cursor']}").json()
             codigos += [i["codigo"] for i in pag["items"]]
         assert len(codigos) == len(set(codigos)) == 3
+
+
+# ---- Bajar hasta el fondo --------------------------------------------------------------------------------------
+
+
+def test_al_bajar_hasta_el_fondo_nada_se_repite_ni_falta(cliente, db) -> None:
+    """Lo distinto de cada parte se busca desde donde va la lista, no otra vez desde el comienzo."""
+    laura, _ = crear_usuario(db)
+    laura.intereses = ["motos"]
+    motos = [_video(db, "Motos", dias=60) for _ in range(22)]
+    seguido, _ = crear_rifador(db)
+    celulares = [_video(db, "Celulares", rifador=seguido) for _ in range(4)]
+    for v in celulares:  # nuevos y de quien sigue: ganan a las motos y salen desde la primera parte
+        v.publicado_en = reloj.ahora()
+    _seguir(db, laura, seguido)
+    todos = {v.id for v in [*motos, *celulares]}
+    gusto = gustos.de(db, laura)
+    condiciones = orden.condiciones_de(laura, LugarPersona(), True)
+    salieron, corte, apartados = [], None, None
+    while True:
+        filas, corte, apartados = orden.ordenar(
+            db, gusto, condiciones, reloj.ahora(), corte, apartados, maximo=10, visor_id=laura.id
+        )
+        salieron += [f.video_id for f in filas]
+        if corte is None:
+            break
+    assert len(salieron) == len(set(salieron))
+    assert set(salieron) == todos
