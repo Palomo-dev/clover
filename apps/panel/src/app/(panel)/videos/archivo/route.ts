@@ -4,7 +4,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { obtenerRepositorio } from "@/datos";
-import { respuestaError, respuestaPorPartes } from "@/locales/dinero/control/respuesta";
+import { pasarVideo, pedazoPedido, respuestaError } from "@/locales/dinero/control/respuesta";
 import { leerToken } from "@/locales/sesion";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   if (!/^VD-\d+$/.test(id)) return new NextResponse("Falta el video.", { status: 400 });
   const token = await leerToken();
   if (!token) return new NextResponse("Entra de nuevo.", { status: 401 });
-  const v = await obtenerRepositorio().bajarVideo(token, id);
+  const v = await obtenerRepositorio().abrirVideo(token, { video: id }, pedazoPedido(req.headers));
   if (!v.ok) return respuestaError(v.mensaje, v.error);
-  return respuestaPorPartes(req.headers.get("range"), v.valor);
+  return pasarVideo(v.valor);
 }

@@ -22939,6 +22939,50 @@
             }
           },
           {
+            "name": "enlace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos) en vez de mandarlo",
+              "default": false,
+              "title": "Enlace"
+            },
+            "description": "Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos) en vez de mandarlo"
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range"
+            }
+          },
+          {
+            "name": "If-Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Range"
+            }
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": false,
@@ -40906,6 +40950,18 @@
               "type": "string",
               "title": "Codigo"
             }
+          },
+          {
+            "name": "enlace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos)",
+              "default": false,
+              "title": "Enlace"
+            },
+            "description": "Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos)"
           },
           {
             "name": "Range",

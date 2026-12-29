@@ -8239,8 +8239,13 @@ export interface Operaciones {
     ruta: {
       referencia: string;
     };
-    consulta: never;
+    consulta: {
+      /** Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos) en vez de mandarlo. */
+      enlace?: boolean;
+    };
     encabezados: {
+      Range?: string | null;
+      'If-Range'?: string | null;
       authorization?: string | null;
     };
     cuerpo: never;
@@ -9982,7 +9987,10 @@ export interface Operaciones {
     ruta: {
       codigo: string;
     };
-    consulta: never;
+    consulta: {
+      /** Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos) */
+      enlace?: boolean;
+    };
     encabezados: {
       Range?: string | null;
       'If-None-Match'?: string | null;

@@ -517,6 +517,10 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       if (!s) throw new ErrorApi(401, "sin_permiso", SESION_TERMINADA);
       return bajar(s, token, metodo, ruta, nombre, o);
     },
+    async abrir(token, ruta, o) {
+      if (!(await asegurarSesion(token))) throw new ErrorApi(401, "sin_permiso", SESION_TERMINADA);
+      return conSesion(token, () => cli.abrir(ruta, { ...o, token }));
+    },
     escribir: (token, fn) => escribir(token, fn),
     lectura,
     puede: (s, p) => Boolean(s && !s.soloLectura && s.permisos.includes(p)),

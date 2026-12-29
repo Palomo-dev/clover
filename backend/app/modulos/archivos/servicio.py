@@ -368,7 +368,18 @@ def abrir(archivo: Archivo) -> BinaryIO:
         raise NoEncontrado(_NO_ENCONTRADO) from None
 
 
-def abrir_contenido(db: Session, usuario: Usuario, referencia: str) -> tuple[Archivo, BinaryIO]:
+SEGUNDOS_ENLACE = 15 * 60  # alcanza para ver un video con pausas
+
+
+def enlace_firmado(archivo: Archivo) -> str | None:
+    """Un enlace corto para bajarlo del balde sin pasar por aquí, si quien llama YA decidió que se puede. None si el
+    almacén no los da (disco local)."""
+    firmar = getattr(almacen_actual(), "url_firmada", None)
+    return firmar(archivo.ruta_interna, SEGUNDOS_ENLACE) if firmar else None
+
+
+def abrir_contenido(db: Session, usuario: Usuario, referencia: str, anotar: bool = True) -> tuple[Archivo, BinaryIO]:
+    """`anotar=False`: es otro pedazo de una consulta que ya quedó en la bitácora."""
     archivo = _vigente(db, referencia)
     fiscal = None
     if _foto_de_regalo(db, usuario, archivo):
@@ -378,7 +389,7 @@ def abrir_contenido(db: Session, usuario: Usuario, referencia: str) -> tuple[Arc
         if fiscal is None:
             raise NoEncontrado(_NO_ENCONTRADO)
     flujo = abrir(archivo)
-    if archivo.propietario_id != usuario.id:
+    if anotar and archivo.propietario_id != usuario.id:
         # Acción del panel sobre un archivo ajeno: queda en la bitácora (sin contenido ni nombre).
         try:
             if fiscal is not None:

@@ -786,8 +786,8 @@ export interface RepositorioRifasServidor {
   aprobarPapel(token: string, id: IdRifa, premio: string): R;
   rechazarPapel(token: string, id: IdRifa, premio: string, m: Motivo): R;
   documentosRifa(token: string, id: IdRifa): R<DocumentoServidor[]>;
-  /** El archivo de un video de Descubrir, para verlo en Moderación. */
-  bajarVideo(token: string, id: string): R<ArchivoExportado>;
+  /** Un video de Descubrir (`VD-…`) o el del premio (`ARC-…`), para verlo en la página por pedazos. */
+  abrirVideo(token: string, de: { video?: string; archivo?: string }, cabeceras: Record<string, string>): R<Response>;
   /** Un archivo que alguien subió, por su referencia. */
   bajarArchivo(token: string, ref: string): R<ArchivoExportado>;
   bajarDocumentoRifa(token: string, id: IdRifa, clave: string, formato: string, premio?: string): R<ArchivoExportado>;
@@ -1182,6 +1182,6 @@ export const OPERACIONES_SERVIDOR = [
   "derechosFinanzas", "registrarGiro", "comisionesFinanzas", "bajarLibro", "reportePremios", "empezarTransmision", "terminarTransmision", "crearSenales", "clavesSenales", "bajarBoletosSellados", "descubrir", "ejemploDescubrir", "categoriasPremio", "proponerPesos", "riesgoRifas",
   "correoAutoridad", "personasDelCaso",
   "pedidosAprobacion", "aprobarPedido", "rechazarPedido", "proponerParametro", "proponerPaginaResultados", "actaAprobacion", "motivos",
-  "aprobarRifaCon", "aprobarPremio", "devolverPremios", "pedirAceptarPapel", "aprobarPapel", "rechazarPapel", "documentosRifa", "bajarArchivo", "bajarVideo", "bajarDocumentoRifa",
+  "aprobarRifaCon", "aprobarPremio", "devolverPremios", "pedirAceptarPapel", "aprobarPapel", "rechazarPapel", "documentosRifa", "bajarArchivo", "abrirVideo", "bajarDocumentoRifa",
   "prorrogarEntrega", "pausarEntrega", "reanudarEntrega", "decidirGanador",
 ] as const satisfies readonly (keyof RepositorioServidor)[];

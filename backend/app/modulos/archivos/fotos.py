@@ -24,6 +24,7 @@ from app.core.db import soltar
 from app.core.errores import ErrorClover
 from app.modulos.archivos import servicio
 from app.modulos.archivos.almacen import almacen_actual, ruta_reducida
+from app.modulos.archivos.entrega import CACHE_PRIVADA, CACHE_PUBLICA, coincide, etiqueta
 from app.modulos.archivos.modelos import Archivo
 
 log = structlog.get_logger("clover.fotos")
@@ -90,26 +91,13 @@ def preparar(archivo: Archivo) -> None:
 
 # ---- Entrega ---------------------------------------------------------------------------------------------------
 
-# Un día en el equipo de quien la vio y una hora en la red de entrega: una foto retirada deja de salir en una hora.
-CACHE_PUBLICA = "public, max-age=86400, s-maxage=3600"
-# Lo que depende de quién mira se pregunta siempre, pero si no cambió no se vuelve a bajar.
-CACHE_PRIVADA = "private, no-cache"
-
-
-def etiqueta(archivo: Archivo, ancho: Ancho | None = None) -> str:
-    return f'"{archivo.sha256[:24]}-{int(ancho or 0)}"'
-
-
-def coincide(etag: str, if_none_match: str | None) -> bool:
-    return bool(if_none_match) and etag in [v.strip().removeprefix("W/") for v in (if_none_match or "").split(",")]
-
 
 def responder(
     db: Session, archivo: Archivo, ancho: Ancho | None, *, publico: bool, if_none_match: str | None = None
 ) -> Response:
     """La foto que quien llama YA decidió mostrar. Suelta la base antes de leer el almacén."""
     soltar(db)
-    etag = etiqueta(archivo, ancho)
+    etag = etiqueta(archivo, int(ancho or 0))
     cabeceras = {
         "ETag": etag,
         "Cache-Control": CACHE_PUBLICA if publico else CACHE_PRIVADA,

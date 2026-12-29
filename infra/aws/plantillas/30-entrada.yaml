@@ -196,6 +196,22 @@ Resources:
           HeadersConfig: { HeaderBehavior: whitelist, Headers: [Host] }
           CookiesConfig: { CookieBehavior: none }
           QueryStringsConfig: { QueryStringBehavior: all }
+  # Fotos y videos publicos. Cuanto se guardan lo dice la API en cada respuesta (10 minutos); lo privado no se guarda.
+  # La sesion y el origen van en la llave: lo que ve el dueno de un video sin publicar no se le entrega a otro.
+  CopiaMedios:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: clover-medios
+        MinTTL: 0
+        DefaultTTL: 0
+        MaxTTL: 86400
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingBrotli: false
+          EnableAcceptEncodingGzip: false
+          HeadersConfig: { HeaderBehavior: whitelist, Headers: [Host, Authorization, Origin] }
+          CookiesConfig: { CookieBehavior: none }
+          QueryStringsConfig: { QueryStringBehavior: whitelist, QueryStrings: [ancho, enlace] }
   Cabeceras:
     Type: AWS::CloudFront::ResponseHeadersPolicy
     Properties:
@@ -264,6 +280,42 @@ Resources:
             ViewerProtocolPolicy: redirect-to-https
             Compress: true
             CachePolicyId: !Ref CopiaEstaticos
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          # Solo existen en la API: ninguna pagina de las webs cae aqui (tests/test_entrega.py lo cuida).
+          - PathPattern: /rifas/*/fotos/*
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: false
+            CachePolicyId: !Ref CopiaMedios
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          - PathPattern: /rifas/*/portada
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: false
+            CachePolicyId: !Ref CopiaMedios
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          - PathPattern: /rifas/*/video
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: false
+            CachePolicyId: !Ref CopiaMedios
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          - PathPattern: /videos/*/contenido
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: false
+            CachePolicyId: !Ref CopiaMedios
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          - PathPattern: /videos/*/portada
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: false
+            CachePolicyId: !Ref CopiaMedios
             ResponseHeadersPolicyId: !Ref Cabeceras
 
   Nombres:

@@ -100,7 +100,7 @@ def test_si_no_cambio_no_se_vuelve_a_bajar(cliente, combo, monkeypatch):
     rifa, _ = combo
     url = f"/rifas/{rifa.codigo}/premios/1/fotos/1"
     chica, original = cliente.get(url, params={"ancho": 320}), cliente.get(url)
-    assert "s-maxage=3600" in chica.headers["cache-control"]
+    assert "s-maxage=600" in chica.headers["cache-control"]
     assert chica.headers["etag"] != original.headers["etag"]
     monkeypatch.setattr(fotos, "almacen_actual", lambda: pytest.fail("no hace falta abrir el almacén"))
     r = cliente.get(url, params={"ancho": 320}, headers={"If-None-Match": chica.headers["etag"]})

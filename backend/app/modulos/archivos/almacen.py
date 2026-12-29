@@ -52,6 +52,8 @@ def ruta_reducida(ruta_interna: str, ancho: int) -> str:
 
 
 def rutas_reducidas(ruta_interna: str) -> list[str]:
+    if not isinstance(ruta_interna, str):
+        return []
     es_foto = ruta_interna.rsplit(".", 1)[-1] in ("jpg", "png", "webp")
     return [ruta_reducida(ruta_interna, a) for a in ANCHOS_REDUCIDOS] if es_foto else []
 

@@ -407,8 +407,7 @@ class AlmacenS3:
         return r.flujo
 
     def borrar(self, ruta_interna: str) -> None:
-        # La original de última: si algo falla a la mitad, se puede repetir y las reducidas no quedan sueltas.
-        for una in (*rutas_reducidas(self._validar(ruta_interna)), ruta_interna):
+        for una in (self._validar(ruta_interna), *rutas_reducidas(ruta_interna)):
             r = self._pedir("DELETE", self._url(una))
             self._cerrar(r)
             if r.estado not in (200, 202, 204, 404):

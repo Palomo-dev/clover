@@ -1,10 +1,8 @@
 """Rutas de compradores y públicas: Descubrir (C17, C18), perfiles (C19, C21, C22), privacidad y bloqueos (C23),
 seguir, preguntas (C20) y el contenido de videos y fotos."""
 
-import re
 import uuid
-from collections.abc import Iterator
-from typing import Annotated, Any, BinaryIO, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import Response, StreamingResponse
@@ -12,14 +10,14 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.orm import Session
 
 from app.core.config import obtener_settings
-from app.core.db import obtener_db, soltar
+from app.core.db import obtener_db
 from app.core.errores import ErrorClover
 from app.core.limites import contar, direccion, limitar
 from app.modulos.acceso.dependencias import usuario_actual, usuario_opcional
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.archivos import fotos
+from app.modulos.archivos import entrega, fotos
 from app.modulos.archivos import servicio as archivos
-from app.modulos.archivos.modelos import Archivo, PropositoArchivo
+from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.jugadores import lugar as lugar_persona
 from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.rifas import video_premio
@@ -133,73 +131,12 @@ def video(
     return descubrir.detalle(db, codigo, visor, persona)
 
 
-_RE_RANGO = re.compile(r"^bytes=(\d*)-(\d*)$")
-
-
 NoneMatch = Annotated[str | None, Header(alias="If-None-Match")]
 IfRange = Annotated[str | None, Header(alias="If-Range")]
 AnchoFoto = Annotated[
     fotos.Ancho | None,
     Query(description="Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"),
 ]
-
-
-def _servir(
-    db: Session,
-    archivo: Archivo,
-    flujo: BinaryIO,
-    rango: str | None,
-    publico: bool,
-    if_none_match: str | None = None,
-    if_range: str | None = None,
-) -> Response:
-    etag = fotos.etiqueta(archivo)
-    comunes = {"ETag": etag, "Cache-Control": fotos.CACHE_PUBLICA if publico else fotos.CACHE_PRIVADA}
-    if fotos.coincide(etag, if_none_match):
-        flujo.close()
-        return Response(status_code=304, headers=comunes)
-    if if_range and if_range.strip() != etag:
-        rango = None  # lo que tenía a medias es de otro archivo: va completo
-    total = archivo.tamano
-    inicio, fin = 0, total - 1
-    estado = 200
-    if rango:
-        m = _RE_RANGO.match(rango.strip())
-        if m and (m.group(1) or m.group(2)):
-            if m.group(1):
-                inicio = int(m.group(1))
-                fin = min(int(m.group(2)), total - 1) if m.group(2) else total - 1
-            else:
-                inicio = max(0, total - int(m.group(2)))
-            if inicio > fin or inicio >= total:
-                flujo.close()
-                return Response(status_code=416, headers={"Content-Range": f"bytes */{total}"})
-            estado = 206
-    flujo.seek(inicio)
-    soltar(db)
-    restante = fin - inicio + 1
-
-    def partes() -> Iterator[bytes]:
-        nonlocal restante
-        try:
-            while restante > 0:
-                parte = flujo.read(min(1024 * 1024, restante))
-                if not parte:
-                    break
-                restante -= len(parte)
-                yield parte
-        finally:
-            flujo.close()
-
-    cabeceras = {
-        "Accept-Ranges": "bytes",
-        "Content-Length": str(fin - inicio + 1),
-        "X-Content-Type-Options": "nosniff",
-        **comunes,
-    }
-    if estado == 206:
-        cabeceras["Content-Range"] = f"bytes {inicio}-{fin}/{total}"
-    return StreamingResponse(partes(), status_code=estado, media_type=archivo.tipo_contenido, headers=cabeceras)
 
 
 @router.get(
@@ -212,12 +149,19 @@ def contenido(
     range_: str | None = Header(None, alias="Range"),
     if_none_match: NoneMatch = None,
     if_range: IfRange = None,
+    enlace: bool = Query(False, description="Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos)"),
     visor: Usuario | None = Depends(usuario_opcional),
     db: Session = Depends(obtener_db),
 ) -> Response:
     v = descubrir.video_para_contenido(db, codigo, visor)
     archivo, flujo = servicio_video().abrir(db, v.archivo_ref)
-    return _servir(db, archivo, flujo, range_, v.estado == "publicado", if_none_match, if_range)
+    if enlace and (directo := archivos.enlace_firmado(archivo)):
+        flujo.close()
+        return entrega.redirigir(directo)
+    cache = entrega.CACHE_PUBLICA if v.estado == "publicado" else entrega.CACHE_PRIVADA
+    return entrega.por_partes(
+        db, archivo, flujo, rango=range_, cache=cache, if_none_match=if_none_match, if_range=if_range
+    )
 
 
 @router.get("/videos/{codigo}/portada", response_class=StreamingResponse, summary="Portada del video")
@@ -453,7 +397,10 @@ def video_del_premio(
 ) -> Response:
     ref = video_premio.referencia(db, tarjetas.rifa_publica(db, codigo).id, "video")
     archivo, flujo = archivos.abrir_publico(db, ref, {PropositoArchivo.VIDEO_PREMIO})
-    return _servir(db, archivo, flujo, range_, True, if_none_match, if_range)
+    cache = entrega.CACHE_PUBLICA
+    return entrega.por_partes(
+        db, archivo, flujo, rango=range_, cache=cache, if_none_match=if_none_match, if_range=if_range
+    )
 
 
 @router.get(

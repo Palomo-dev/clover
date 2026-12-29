@@ -121,6 +121,8 @@ export interface OpcionesPedido {
   consulta?: Record<string, string | number | boolean | readonly string[] | undefined | null>;
   /** Para subir archivos: va como multipart y sin `Content-Type` (lo pone `fetch` con su separador). */
   formulario?: FormData;
+  /** Solo para `abrir`: lo que se pasa tal cual del navegador (`Range`). */
+  cabeceras?: Record<string, string>;
 }
 
 /** Un archivo tal como lo mandó el servidor: bytes intactos y lo que dicen sus cabeceras. */
@@ -140,6 +142,8 @@ export interface ClienteApi {
   pedir<T>(metodo: Metodo, ruta: string, opciones?: OpcionesPedido): Promise<T>;
   /** Para PDF, Excel y CSV: nunca pasa por texto. */
   bajar(metodo: Metodo, ruta: string, opciones?: OpcionesPedido): Promise<ArchivoBajado>;
+  /** La respuesta tal como llega, sin guardarla en memoria: para pasar un video al navegador por pedazos. */
+  abrir(ruta: string, opciones?: OpcionesPedido): Promise<Response>;
 }
 
 export interface OpcionesCliente {
@@ -178,11 +182,14 @@ export function crearCliente(opciones: OpcionesCliente = {}): ClienteApi {
         headers: {
           Accept: acepta,
           ...deDonde,
+          ...o.cabeceras,
           ...(o.cuerpo !== undefined ? { "Content-Type": "application/json" } : {}),
           ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}),
         },
         body: o.formulario ?? (o.cuerpo !== undefined ? JSON.stringify(o.cuerpo) : undefined),
         cache: "no-store",
+        // Un enlace firmado del almacén es para el navegador: aquí no se sigue.
+        ...(o.cabeceras ? { redirect: "manual" as const } : {}),
       });
     try {
       // Una lectura que se corta se repite una vez. Lo que escribe nunca se repite solo.
@@ -211,6 +218,11 @@ export function crearCliente(opciones: OpcionesCliente = {}): ClienteApi {
         filas: filas && /^\d+$/.test(filas) ? Number(filas) : undefined,
         exportacion: res.headers.get("x-exportacion") || undefined,
       };
+    },
+    async abrir(ruta: string, o: OpcionesPedido = {}): Promise<Response> {
+      const res = await enviar("GET", ruta, "*/*", { cabeceras: {}, ...o });
+      if (res.status >= 400 && res.status !== 416) throw leerError(res.status, await res.json().catch(() => undefined));
+      return res;
     },
     async pedir<T>(metodo: Metodo, ruta: string, o: OpcionesPedido = {}): Promise<T> {
       const res = await enviar(metodo, ruta, "application/json", o);

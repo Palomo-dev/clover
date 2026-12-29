@@ -242,3 +242,17 @@ def test_sin_llaves_solo_vale_dentro_de_ecs(monkeypatch: pytest.MonkeyPatch) -> 
     assert sin.faltantes() == []
     # A medias no se adivina: con una sola llave se avisa cuál falta.
     assert _config(s3_secret_access_key=SecretStr("")).faltantes() == ["CLOVER_S3_SECRET_ACCESS_KEY"]
+
+
+def test_la_foto_reducida_va_al_lado_y_se_borra_con_la_original() -> None:
+    ruta = "2026/12/01/" + "a" * 32 + ".jpg"
+    falso = FalsoS3([RespuestaS3(200)])
+    assert _almacen(falso).guardar_reducida(ruta, 320, b"chica") == ruta.replace(".jpg", "-320.webp")
+    assert falso.llamadas[0]["url"].endswith("a-320.webp")
+    assert falso.llamadas[0]["cabeceras"]["content-type"] == "image/webp"
+    falso = FalsoS3([RespuestaS3(204)] * 4)
+    _almacen(falso).borrar(ruta)
+    colas = [ll["url"].rsplit("/", 1)[1][32:] for ll in falso.llamadas]
+    assert colas == [".jpg", "-320.webp", "-800.webp", "-1600.webp"]
+    with pytest.raises(RutaAlmacenInvalida):
+        _almacen(FalsoS3()).guardar_reducida(ruta, 500, b"x")
