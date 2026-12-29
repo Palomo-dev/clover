@@ -19,6 +19,9 @@ concurrency:
   group: apps-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  LC_ALL: es_CO.UTF-8 # como los celulares de aquí: las apps abren en el idioma del aparato
+
 jobs:
   revisar:
     name: ${{ matrix.donde }} ${{ matrix.parte }}
