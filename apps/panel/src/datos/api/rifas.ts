@@ -92,6 +92,7 @@ export function rifaServidorDe(x: unknown, pedidos: J[] = []): RifaServidor {
       : {}),
     ...si("lugar", texto(obj(sorteo.lugar)?.texto)),
     ...si("video", videoDe(obj(obj(d.premio)?.video_revision) ?? undefined)),
+    ...(texto(obj(d.premio)?.video) && !obj(obj(d.premio)?.video_revision) ? { videoSinEnviar: true as const } : {}),
     numeroAlAzar: sorteo.tipo_sorteo !== undefined && sorteo.tipo_sorteo !== "loteria",
     pedidos: pedidos.map(pedidoDe),
   };

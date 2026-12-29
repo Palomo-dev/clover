@@ -503,7 +503,7 @@ describe("A4 · revisión de rifas", () => {
     const pedidos = api.llamadas.slice(antes).filter((l) => l.ruta.startsWith("/admin/rifas"));
     expect(pedidos.map((l) => l.ruta)).toEqual(["/admin/rifas"]);
     expect(pedidos[0]?.consulta).toMatchObject({ q: "Premio", loteria: "bogota", riesgo: "medio", orden: "riesgo_y_vencimiento" });
-    expect(c.pestanas).toEqual({ por_revisar: 2, devueltas: 0, aprobadas: 1, rechazadas: 1 });
+    expect(c.pestanas).toEqual({ borradores: 0, por_revisar: 2, devueltas: 0, aprobadas: 1, rechazadas: 1 });
     expect(c.elementos[0]).toMatchObject({ id: "RF-00170", riesgo: "medio", reglasQueFallan: ["premio_minimo"], rifadorId: "US-200005", vence: "2026-12-06T10:00:00-05:00" });
     const rech = await repo.colaRevision(t, { pestana: "rechazadas" });
     expect(rech.elementos[0]?.reapertura).toMatchObject({ accion: "reabrir_rifa", primera: { quien: "agomez" } });

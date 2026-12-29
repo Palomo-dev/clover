@@ -48,6 +48,11 @@ describe("la factura leída en A4", () => {
 describe("el video del premio en A4", () => {
   const ver = (video_revision: object | null) => render(<VideoDelPremio s={rifaServidorDe({ premio: { video_revision } })} />).container;
 
+  it("en una rifa sin enviar dice que ya lo subió", () => {
+    render(<VideoDelPremio s={rifaServidorDe({ premio: { video: "ARC-9", video_revision: null } })} />);
+    expect(screen.getByText(/Ya subió un video/)).toBeTruthy();
+  });
+
   it("listo, se ve ahí mismo", () => {
     const c = ver({ estado: "listo", archivo: "ARC-ab12", portada: "ARC-cd34", duracion_segundos: 32 });
     expect(c.querySelector("video")?.getAttribute("src")).toBe("/rifas/video?ref=ARC-ab12");

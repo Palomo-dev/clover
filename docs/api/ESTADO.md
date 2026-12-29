@@ -675,6 +675,7 @@ Además, implementados fuera del plan:
 - `DELETE /videos/{codigo}/no-me-interesa`
 - `GET /admin/asignaciones/personas`
 - `GET /admin/configuracion/paises/{codigo}/textos`
+- `GET /admin/cuentas`
 - `GET /admin/cuentas-bancarias`
 - `GET /admin/cuentas-bancarias/{cuenta_id}`
 - `GET /admin/verificaciones/{verificacion_id}`

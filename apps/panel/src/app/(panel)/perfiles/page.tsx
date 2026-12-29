@@ -219,7 +219,8 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
             { codigo: "por_revisar", texto: "Por revisar", conteo: cola.pestanas.por_revisar },
             { codigo: "aprobados", texto: "Aprobados" },
             { codigo: "rechazados", texto: "Rechazados" },
-            { codigo: "todos", texto: "Todos" },
+            // Con el servidor, «Todos» son todas las cuentas: también quien compra y quien no terminó su registro.
+            { codigo: "todos", texto: "Todos", ...(conApi ? { href: "/perfiles/cuentas" } : {}) },
             ...(conApi ? [{ codigo: "videollamadas", texto: "Videollamadas", href: "/perfiles/videollamadas" }] : []),
             ...(conApi ? [{ codigo: "certificados", texto: "Certificados", href: "/perfiles/certificados" }] : []),
             ...(conApi && tienePermiso(sesion, "reclamos.ver") ? [{ codigo: "bloqueos", texto: "Bloqueadas", href: "/perfiles/bloqueos" }] : []),

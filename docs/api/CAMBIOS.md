@@ -6,6 +6,15 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · Todas las cuentas registradas (P)
+
+Aditivo, sin migración. El panel ya lo usa en Perfiles, «Todos».
+
+| Ruta | Qué cambia |
+| --- | --- |
+| `GET /admin/cuentas` | Nueva (`perfiles.ver`). Todas las cuentas de la gente, la más nueva primero, aunque no hayan terminado su registro. Filtra con `tipo` (`todos`, `rifadores`, `compradores`, `sin_terminar`) y busca con `q`. Correo y celular enmascarados. No trae al equipo ni las cuentas eliminadas. |
+| `GET /admin/rifas` | Cada fila trae `creada_en`: el panel la usa en la pestaña «Sin enviar». |
+
 ## 29/12/2026 · Las fotos y los videos no dicen dónde se tomaron (todas las apps)
 
 Sin migración. Ninguna app tuvo que cambiar.

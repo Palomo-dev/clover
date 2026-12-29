@@ -482,6 +482,28 @@ class DecisionVerificacion(BaseModel):
     )
 
 
+class CuentaRegistrada(BaseModel):
+    """Una cuenta de la gente para el panel: desde que se crea, aunque no haya enviado nada. Sin datos completos."""
+
+    usuario_codigo: str
+    nombre: str | None = Field(description="null si todavía no lo ha escrito")
+    tipo: Literal["comprador", "rifador"]
+    estado: Literal["comprador", "sin_enviar", "en_revision_manual", "aprobada", "rechazada"]
+    estado_visible: str
+    con_documentos: bool = Field(description="Ya envió su identidad: tiene ficha en Perfiles")
+    correo: str | None = Field(description="Enmascarado")
+    correo_confirmado: bool
+    celular: str | None = Field(description="Enmascarado")
+    celular_confirmado: bool
+    ciudad: str | None
+    creada_en: datetime
+    ultimo_ingreso: datetime | None
+    boletos: int
+    rifas: int = Field(description="Todas, también las que tiene en borrador")
+    rifas_en_borrador: int
+    bloqueada: bool
+
+
 class CuentaBancariaPanel(BaseModel):
     """La cuenta para quien la confirma: titular y últimos 4, nunca el número completo."""
 

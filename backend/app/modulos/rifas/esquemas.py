@@ -676,6 +676,7 @@ class RifaPanelFila(BaseModel):
     tipo_sorteo: Literal["loteria", "gna"] = Field(default="loteria", description=_D_TIPO_SORTEO)
     loteria: str | None
     fecha_sorteo: datetime | None
+    creada_en: datetime | None = None  # cuándo la empezó el rifador
     enviada_en: datetime | None
     reglas: str = Field(description="«4 de 6 cumplen»")
     rifador_codigo: str | None = None

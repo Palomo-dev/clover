@@ -9,7 +9,7 @@ import { aprobarReapertura, aprobarRifa, devolverRifa, pedirReapertura, rechazar
 import { param, urlCon, type Parametros } from "@/locales/cola";
 import { Historial, Razon, Sugerencia } from "@/locales/bloques";
 import { ColaSinFilas, DetalleVacio } from "@/locales/estados";
-import { cuando, fechaHora, NOMBRE_LOTERIA, NOMBRE_MODO, pesos } from "@/locales/formato";
+import { cuando, fechaHora, NOMBRE_LOTERIA, NOMBRE_MODO, numero, pesos } from "@/locales/formato";
 import { Icono } from "@/locales/Icono";
 import {
   BarraDecision, BotonConCandado, BotonEnlace, Cola, EnlaceTexto, Fila, Herramientas, Pagina, PanelFiltros, Pestanas, Responsable, VencenHoy, type Filtro,
@@ -36,12 +36,14 @@ export const metadata = { title: "Revisión de rifas" };
 
 const RUTA = "/rifas";
 const ROTULOS: Record<PestanaRifas, readonly [string, string]> = {
+  borradores: ["Rifa y rifador", "La empezó"],
   por_revisar: ["Rifa y rifador", "Vence"],
   devueltas: ["Rifa y rifador", "Qué falta"],
   aprobadas: ["Rifa y rifador", "Aprobada"],
   rechazadas: ["Rifa y motivo", "Rechazada"],
 };
 const ESTADO: Record<DetalleRevision["estado"], { texto: string; tono: "activa" | "neutra" | "exito" | "alerta"; icono?: "check" | "cerrar" }> = {
+  borrador: { texto: "Sin enviar", tono: "neutra" },
   por_revisar: { texto: "En revisión", tono: "activa" },
   devuelta: { texto: "Devuelta", tono: "neutra" },
   aprobada: { texto: "Aprobada", tono: "exito", icono: "check" },
@@ -58,6 +60,7 @@ function despuesDeAprobada(f: FilaRevision): string {
 
 /** Lo que dice cada fila a la derecha: cuándo, y qué pasa. */
 function datoDeFila(f: FilaRevision): { cuando: string; detalle: string } {
+  if (f.estado === "borrador") return { cuando: f.recibido, detalle: "Sin enviar" };
   if (f.estado === "devuelta") return { cuando: f.devolucion?.cuando ?? f.recibido, detalle: queFalta(f.devolucion?.motivos) };
   if (f.estado === "aprobada") return { cuando: f.aprobacion?.cuando ?? f.recibido, detalle: despuesDeAprobada(f) };
   if (f.estado === "rechazada") return { cuando: f.rechazo?.cuando ?? f.recibido, detalle: reabriendo(f) ? "Reapertura 1 de 2" : "Rechazada" };
@@ -66,6 +69,7 @@ function datoDeFila(f: FilaRevision): { cuando: string; detalle: string } {
 
 function venceDe(d: DetalleRevision, ahora: string): { etiqueta: string; valor: string } {
   if (d.estado === "por_revisar") return { etiqueta: "Vence", valor: cuando(d.vence, ahora) };
+  if (d.estado === "borrador") return { etiqueta: "La empezó", valor: cuando(d.recibido, ahora) };
   return { etiqueta: ESTADO[d.estado].texto, valor: cuando(datoDeFila(d).cuando, ahora) };
 }
 
@@ -242,6 +246,8 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
     >
       {pedirRe.bloqueo ? <BotonConCandado id="r-reabrir">Reabrir la rifa</BotonConCandado> : <BotonEnlace href={con("reabrir")}>Reabrir la rifa</BotonEnlace>}
     </BarraDecision>
+  ) : d.estado === "borrador" ? (
+    <BarraDecision responsable="Cuando la envíe, llega a «Por revisar»." />
   ) : d.estado === "devuelta" ? (
     <BarraDecision responsable="Esperando al rifador" />
   ) : d.estado === "aprobada" ? (
@@ -273,6 +279,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
             { codigo: "devueltas", texto: "Devueltas", conteo: cola.pestanas.devueltas },
             { codigo: "aprobadas", texto: "Aprobadas" },
             { codigo: "rechazadas", texto: "Rechazadas", conteo: cola.pestanas.rechazadas },
+            ...(conApi ? [{ codigo: "borradores", texto: "Sin enviar", conteo: cola.pestanas.borradores }] : []),
           ]}
         />
       }
@@ -309,6 +316,22 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
         >
           {d.estado === "rechazada" ? (
             <DetalleRechazada d={d} hrefDocumento={hrefDocumento} />
+          ) : d.estado === "borrador" ? (
+            <>
+              <SeccionDetalle titulo="El rifador la está armando">
+                <Datos
+                  columnas={2}
+                  filas={[
+                    { etiqueta: "Valor del premio", valor: d.rifa.premio > 0 ? pesos(d.rifa.premio, d.rifa.moneda) : "Sin poner" },
+                    { etiqueta: "Boletos", valor: d.rifa.boletos > 0 ? `${numero(d.rifa.boletos)} de ${pesos(d.rifa.precio, d.rifa.moneda)}` : "Sin poner" },
+                    { etiqueta: "Lotería", valor: NOMBRE_LOTERIA[d.rifa.loteria] ?? "Sin elegir" },
+                    { etiqueta: "Sorteo", valor: d.rifa.sorteo ? fechaHora(d.rifa.sorteo) : "Sin elegir" },
+                  ]}
+                />
+              </SeccionDetalle>
+              {s && <PremiosServidor moneda={d.rifa.moneda} s={s} con={con} puede={false} />}
+              {s && <VideoDelPremio s={s} />}
+            </>
           ) : d.estado === "aprobada" ? (
             <>
               <SeccionDetalle titulo="Lo que sigue" accion={tramite && <EnlaceTexto href={`/autorizaciones?id=${d.id}`}>Abrir en Autorizaciones</EnlaceTexto>}>
@@ -337,7 +360,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
               )}
             </>
           )}
-          {documentos?.ok && <DocumentosServidor rifa={d.id} documentos={documentos.valor} />}
+          {documentos?.ok && d.estado !== "borrador" && <DocumentosServidor rifa={d.id} documentos={documentos.valor} />}
           <Historial eventos={d.historial} hrefBitacora={`/bitacora?rifa=${d.id}`} />
         </Detalle>
       )}

@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 557 esquemas · 699 operaciones (657 «listo») · 0 rutas pendientes
+ * 559 esquemas · 700 operaciones (657 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -1158,6 +1158,34 @@ export interface CuentaEliminada {
   texto: string;
   /** Los boletos emitidos conservan la copia nominativa. */
   boletos_conservan_titular: boolean;
+}
+
+/** Una cuenta de la gente para el panel: desde que se crea, aunque no haya enviado nada. Sin datos completos. */
+export interface CuentaRegistrada {
+  usuario_codigo: string;
+  /** null si todavía no lo ha escrito. */
+  nombre: string | null;
+  tipo: 'comprador' | 'rifador';
+  estado: 'comprador' | 'sin_enviar' | 'en_revision_manual' | 'aprobada' | 'rechazada';
+  estado_visible: string;
+  /** Ya envió su identidad: tiene ficha en Perfiles. */
+  con_documentos: boolean;
+  /** Enmascarado. */
+  correo: string | null;
+  correo_confirmado: boolean;
+  /** Enmascarado. */
+  celular: string | null;
+  celular_confirmado: boolean;
+  ciudad: string | null;
+  /** Fecha y hora ISO 8601. */
+  creada_en: string;
+  /** Fecha y hora ISO 8601. */
+  ultimo_ingreso: string | null;
+  boletos: number;
+  /** Todas, también las que tiene en borrador. */
+  rifas: number;
+  rifas_en_borrador: number;
+  bloqueada: boolean;
 }
 
 /** Otra cuenta con la que coincide. El documento va enmascarado, como en la cola. */
@@ -3207,6 +3235,14 @@ export interface Pagina_CuentaBancariaPanel_ {
   paginas: number;
 }
 
+export interface Pagina_CuentaRegistrada_ {
+  items: CuentaRegistrada[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
 export interface Pagina_EventoPanel_ {
   items: EventoPanel[];
   total: number;
@@ -4778,6 +4814,8 @@ export interface RifaPanelFila {
   loteria: string | null;
   /** Fecha y hora ISO 8601. */
   fecha_sorteo: string | null;
+  /** Fecha y hora ISO 8601. */
+  creada_en?: string | null;
   /** Fecha y hora ISO 8601. */
   enviada_en: string | null;
   /** «4 de 6 cumplen» */
@@ -6781,6 +6819,24 @@ export interface Operaciones {
     };
     cuerpo: never;
     salida: CiudadSugerida;
+  };
+  /** Todas las cuentas registradas, la más nueva primero, también sin terminar (A3) · fuera_del_plan */
+  'GET /admin/cuentas': {
+    ruta: never;
+    consulta: {
+      tipo?: 'todos' | 'rifadores' | 'compradores' | 'sin_terminar';
+      /** Nombre, alias, código o correo. */
+      q?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Pagina_CuentaRegistrada_;
   };
   /** Cola de verificaciones de identidad por revisar (A3) · A3 · listo */
   'GET /admin/verificaciones': {
@@ -15092,6 +15148,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /rifador/perfil-publico': { metodo: 'GET', ruta: '/rifador/perfil-publico', operacion: 'ver_perfil_publico_rifador_perfil_publico_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PATCH /rifador/perfil-publico': { metodo: 'PATCH', ruta: '/rifador/perfil-publico', operacion: 'editar_perfil_publico_rifador_perfil_publico_patch', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /rifador/perfil-publico/ciudad-sugerida': { metodo: 'GET', ruta: '/rifador/perfil-publico/ciudad-sugerida', operacion: 'ver_ciudad_sugerida_rifador_perfil_publico_ciudad_sugerida_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/cuentas': { metodo: 'GET', ruta: '/admin/cuentas', operacion: 'listar_registrados_admin_cuentas_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /admin/verificaciones': { metodo: 'GET', ruta: '/admin/verificaciones', operacion: 'cola_verificaciones_admin_verificaciones_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/verificaciones/{verificacion_id}': { metodo: 'GET', ruta: '/admin/verificaciones/{verificacion_id}', operacion: 'detalle_verificacion_admin_verificaciones__verificacion_id__get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'POST /admin/verificaciones/{verificacion_id}/documento': { metodo: 'POST', ruta: '/admin/verificaciones/{verificacion_id}/documento', operacion: 'ver_documento_admin_verificaciones__verificacion_id__documento_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },

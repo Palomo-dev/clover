@@ -72,6 +72,13 @@ def test_serie_con_su_codigo_de_barras() -> None:
     )
 
 
+def test_si_las_letras_salen_borrosas_manda_el_codigo_de_barras() -> None:
+    renglones = [("MODEL: UN55AU7000", 98), ("SN NHHD8412", 72)]
+    assert serial._con_rotulo(renglones, ["UN55AU7000", "0BXJ3CNT700412"]) == "0BXJ3CNT700412"
+    assert serial._con_rotulo(renglones, []) is None
+    assert serial._con_rotulo(renglones, ["0BXJ3CNT700412", "0BXJ3CNT700999"]) is None
+
+
 def test_con_dos_chasis_o_sin_numero_no_adivina() -> None:
     assert serial.leer(_foto([VIN, "9FKRH0710T2000999"]), "vin").serial is None
     assert serial.leer(_foto(["TELEVISOR 55 PULGADAS", "HECHO EN MEXICO"]), "serial").serial is None

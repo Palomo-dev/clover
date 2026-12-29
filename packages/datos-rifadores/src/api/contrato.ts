@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 634 rutas · 557 esquemas
+// Clover API 0.1.0 · 635 rutas · 559 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -1158,6 +1158,32 @@ export interface CuentaEliminada {
   texto: string;
   /** Los boletos emitidos conservan la copia nominativa */
   boletos_conservan_titular: boolean;
+}
+
+/** Una cuenta de la gente para el panel: desde que se crea, aunque no haya enviado nada. Sin datos completos. */
+export interface CuentaRegistrada {
+  usuario_codigo: string;
+  /** null si todavía no lo ha escrito */
+  nombre: string | null;
+  tipo: "comprador" | "rifador";
+  estado: "comprador" | "sin_enviar" | "en_revision_manual" | "aprobada" | "rechazada";
+  estado_visible: string;
+  /** Ya envió su identidad: tiene ficha en Perfiles */
+  con_documentos: boolean;
+  /** Enmascarado */
+  correo: string | null;
+  correo_confirmado: boolean;
+  /** Enmascarado */
+  celular: string | null;
+  celular_confirmado: boolean;
+  ciudad: string | null;
+  creada_en: string;
+  ultimo_ingreso: string | null;
+  boletos: number;
+  /** Todas, también las que tiene en borrador */
+  rifas: number;
+  rifas_en_borrador: number;
+  bloqueada: boolean;
 }
 
 /** Otra cuenta con la que coincide. El documento va enmascarado, como en la cola. */
@@ -3239,6 +3265,14 @@ export interface Pagina_CuentaBancariaPanel_ {
   paginas: number;
 }
 
+export interface Pagina_CuentaRegistrada_ {
+  items: CuentaRegistrada[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
 export interface Pagina_EventoPanel_ {
   items: EventoPanel[];
   total: number;
@@ -4826,6 +4860,7 @@ export interface RifaPanelFila {
   tipo_sorteo?: "loteria" | "gna";
   loteria: string | null;
   fecha_sorteo: string | null;
+  creada_en?: string | null;
   enviada_en: string | null;
   /** «4 de 6 cumplen» */
   reglas: string;
@@ -5877,6 +5912,7 @@ export const RUTAS = {
   "GET /rifador/perfil-publico": "PerfilPublicoRespuesta",
   "PATCH /rifador/perfil-publico": "PerfilPublicoRespuesta",
   "GET /rifador/perfil-publico/ciudad-sugerida": "CiudadSugerida",
+  "GET /admin/cuentas": "Pagina_CuentaRegistrada_",
   "GET /admin/verificaciones": "Pagina_VerificacionPanel_",
   "GET /admin/verificaciones/{verificacion_id}": "VerificacionDetalle",
   "POST /admin/verificaciones/{verificacion_id}/documento": "DocumentoCompleto",

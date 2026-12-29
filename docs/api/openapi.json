@@ -7754,6 +7754,178 @@
         }
       }
     },
+    "/admin/cuentas": {
+      "get": {
+        "tags": [
+          "Rifadores",
+          "Panel · Perfiles"
+        ],
+        "summary": "Todas las cuentas registradas, la más nueva primero, también sin terminar (A3)",
+        "operationId": "listar_registrados_admin_cuentas_get",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "todos",
+                "rifadores",
+                "compradores",
+                "sin_terminar"
+              ],
+              "type": "string",
+              "default": "todos",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Nombre, alias, código o correo",
+              "title": "Q"
+            },
+            "description": "Nombre, alias, código o correo"
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Página, desde 1",
+              "default": 1,
+              "title": "Pagina"
+            },
+            "description": "Página, desde 1"
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Elementos por página (máximo 100)",
+              "default": 20,
+              "title": "Por Pagina"
+            },
+            "description": "Elementos por página (máximo 100)"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pagina_CuentaRegistrada_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/verificaciones": {
       "get": {
         "tags": [
@@ -97315,6 +97487,153 @@
         ],
         "title": "CuentaEliminada"
       },
+      "CuentaRegistrada": {
+        "properties": {
+          "usuario_codigo": {
+            "type": "string",
+            "title": "Usuario Codigo"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre",
+            "description": "null si todavía no lo ha escrito"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "comprador",
+              "rifador"
+            ],
+            "title": "Tipo"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "comprador",
+              "sin_enviar",
+              "en_revision_manual",
+              "aprobada",
+              "rechazada"
+            ],
+            "title": "Estado"
+          },
+          "estado_visible": {
+            "type": "string",
+            "title": "Estado Visible"
+          },
+          "con_documentos": {
+            "type": "boolean",
+            "title": "Con Documentos",
+            "description": "Ya envió su identidad: tiene ficha en Perfiles"
+          },
+          "correo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correo",
+            "description": "Enmascarado"
+          },
+          "correo_confirmado": {
+            "type": "boolean",
+            "title": "Correo Confirmado"
+          },
+          "celular": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Celular",
+            "description": "Enmascarado"
+          },
+          "celular_confirmado": {
+            "type": "boolean",
+            "title": "Celular Confirmado"
+          },
+          "ciudad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ciudad"
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Creada En"
+          },
+          "ultimo_ingreso": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Ingreso"
+          },
+          "boletos": {
+            "type": "integer",
+            "title": "Boletos"
+          },
+          "rifas": {
+            "type": "integer",
+            "title": "Rifas",
+            "description": "Todas, también las que tiene en borrador"
+          },
+          "rifas_en_borrador": {
+            "type": "integer",
+            "title": "Rifas En Borrador"
+          },
+          "bloqueada": {
+            "type": "boolean",
+            "title": "Bloqueada"
+          }
+        },
+        "type": "object",
+        "required": [
+          "usuario_codigo",
+          "nombre",
+          "tipo",
+          "estado",
+          "estado_visible",
+          "con_documentos",
+          "correo",
+          "correo_confirmado",
+          "celular",
+          "celular_confirmado",
+          "ciudad",
+          "creada_en",
+          "ultimo_ingreso",
+          "boletos",
+          "rifas",
+          "rifas_en_borrador",
+          "bloqueada"
+        ],
+        "title": "CuentaRegistrada",
+        "description": "Una cuenta de la gente para el panel: desde que se crea, aunque no haya enviado nada. Sin datos completos."
+      },
       "CuentaRepetida": {
         "properties": {
           "rifador_id": {
@@ -107814,6 +108133,42 @@
         ],
         "title": "Pagina[CuentaBancariaPanel]"
       },
+      "Pagina_CuentaRegistrada_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CuentaRegistrada"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "pagina": {
+            "type": "integer",
+            "title": "Pagina"
+          },
+          "por_pagina": {
+            "type": "integer",
+            "title": "Por Pagina"
+          },
+          "paginas": {
+            "type": "integer",
+            "title": "Paginas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "pagina",
+          "por_pagina",
+          "paginas"
+        ],
+        "title": "Pagina[CuentaRegistrada]"
+      },
       "Pagina_EventoPanel_": {
         "properties": {
           "items": {
@@ -116273,6 +116628,18 @@
               }
             ],
             "title": "Fecha Sorteo"
+          },
+          "creada_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Creada En"
           },
           "enviada_en": {
             "anyOf": [

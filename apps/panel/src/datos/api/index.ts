@@ -153,6 +153,7 @@ const DESPUES_DE_APROBAR: string[] = [
   "sorteada", "premio_entregado", "liquidada",
 ];
 const PESTANA_A4: Record<PestanaRifas, string[]> = {
+  borradores: ["borrador"],
   por_revisar: ["en_revision"],
   devueltas: ["devuelta"],
   aprobadas: DESPUES_DE_APROBAR,
@@ -801,7 +802,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     async colaRevision(token, filtro) {
       const pestana = filtro.pestana ?? "por_revisar";
       const porPagina = filtro.porPagina ?? 8;
-      const pestanas = { por_revisar: 0, devueltas: 0, aprobadas: 0, rechazadas: 0 };
+      const pestanas = { borradores: 0, por_revisar: 0, devueltas: 0, aprobadas: 0, rechazadas: 0 };
       const resumen = { porRevisar: 0, riesgoAlto: 0, vencenHoy: 0, plazoHoras: 72 as const };
       if (!(await lectura(token, "rifas.ver"))) return { elementos: [], total: 0, pagina: 1, porPagina, pestana, pestanas, resumen };
       const ahora = await ahoraApi();
@@ -817,6 +818,8 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       const lista = de(pestana)
         .map((f) => M.filaRevisionDeFila(f, reapertura(f.codigo)))
         .filter((f) => (!filtro.regla || f.reglasQueFallan.includes(filtro.regla)) && (!filtro.responsable || f.responsable === filtro.responsable));
+      // Sin plazo todavía: la que empezó de última va primero.
+      if (pestana === "borradores") lista.sort((a, b) => b.recibido.localeCompare(a.recibido));
       return {
         ...paginar(lista, filtro.pagina, porPagina),
         pestana,

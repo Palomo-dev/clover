@@ -43,6 +43,43 @@ beforeEach(() => {
   });
 });
 
+describe("cuentas registradas", () => {
+  it("trae a quien compra y a quien no terminó su registro, y busca", async () => {
+    con(["perfiles.ver"]);
+    rutas.set("GET /admin/cuentas", () => ({
+      cuerpo: {
+        total: 2,
+        items: [
+          { usuario_codigo: "US-200053", nombre: "Ana Prueba", tipo: "rifador", estado: "sin_enviar", estado_visible: "No ha terminado el registro", con_documentos: false, correo: "a•••@ejemplo.com", correo_confirmado: true, creada_en: AHORA, boletos: 0, rifas: 1, rifas_en_borrador: 1 },
+          { usuario_codigo: "US-200051", nombre: null, tipo: "comprador", estado: "comprador", estado_visible: "Comprador", correo: null, creada_en: AHORA, boletos: 3, rifas: 0, bloqueada: true },
+        ],
+      },
+    }));
+    const x = await repo.cuentasRegistradas(T, { tipo: "todos", busqueda: "ana", pagina: 1 });
+    expect(ultima()?.consulta).toEqual({ tipo: "todos", q: "ana", pagina: "1", por_pagina: "8" });
+    if (!x.ok) throw new Error(x.mensaje);
+    expect(x.valor).toMatchObject({ total: 2, porPagina: 8 });
+    expect(x.valor.elementos[0]).toMatchObject({ id: "US-200053", estado: "sin_enviar", conDocumentos: false, correo: { confirmado: true }, borradores: 1, bloqueada: false });
+    expect(x.valor.elementos[1]).toMatchObject({ tipo: "comprador", boletos: 3, bloqueada: true });
+    expect(x.valor.elementos[1]).not.toHaveProperty("nombre");
+  });
+
+  it("las rifas sin enviar tienen su pestaña, la más nueva primero, y no cuentan por revisar", async () => {
+    con(["rifas.ver"]);
+    const fila = (codigo: string, creada: string) => ({ codigo, nombre: null, estado: "borrador", rifador: "Ana Prueba", valor_premio: null, total_emitido: null, porcentaje_premio: null, loteria: null, fecha_sorteo: null, creada_en: creada, enviada_en: null, reglas: "", nivel_garantias: "verificada" });
+    rutas.set("GET /admin/rifas", () => ({ cuerpo: { total: 2, pagina: 1, paginas: 1, por_pagina: 100, items: [fila("RF-00201", "2026-12-20T08:00:00-05:00"), fila("RF-00202", AHORA)] } }));
+    const x = await repo.colaRevision(T, { pestana: "borradores" });
+    expect(x.elementos.map((f) => [f.id, f.estado, f.recibido])).toEqual([["RF-00202", "borrador", AHORA], ["RF-00201", "borrador", "2026-12-20T08:00:00-05:00"]]);
+    expect(x.pestanas).toMatchObject({ borradores: 2, por_revisar: 0, aprobadas: 0 });
+  });
+
+  it("sin permiso no pregunta nada", async () => {
+    con(["videos.ver"]);
+    expect((await repo.cuentasRegistradas(T, { tipo: "todos" })).ok).toBe(false);
+    expect(llamadas.some((l) => l.ruta === "/admin/cuentas")).toBe(false);
+  });
+});
+
 describe("lecturas", () => {
   it("premios de un video: un estado que no conocemos queda sin analizar", () => {
     const x = premiosVideoDe({ duracion_segundos: 30, faltan: 1, texto: "Falta uno.", premios: [{ premio_id: "p-1", nombre: "Moto", desde: 0, hasta: 12, estado: "reconocido" }, { premio_id: "p-2", nombre: "Casco", estado: "raro" }] }, true);

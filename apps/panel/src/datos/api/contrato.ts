@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 557 · Rutas: 634
+ * Esquemas: 559 · Rutas: 635
  */
 
 export interface AbrirConversacion {
@@ -1345,6 +1345,32 @@ export interface CuentaEliminada {
   texto: string;
   /** Los boletos emitidos conservan la copia nominativa */
   boletos_conservan_titular: boolean;
+}
+
+/** Una cuenta de la gente para el panel: desde que se crea, aunque no haya enviado nada. Sin datos completos. */
+export interface CuentaRegistrada {
+  usuario_codigo: string;
+  /** null si todavía no lo ha escrito */
+  nombre: string | null;
+  tipo: "comprador" | "rifador";
+  estado: "comprador" | "sin_enviar" | "en_revision_manual" | "aprobada" | "rechazada";
+  estado_visible: string;
+  /** Ya envió su identidad: tiene ficha en Perfiles */
+  con_documentos: boolean;
+  /** Enmascarado */
+  correo: string | null;
+  correo_confirmado: boolean;
+  /** Enmascarado */
+  celular: string | null;
+  celular_confirmado: boolean;
+  ciudad: string | null;
+  creada_en: string;
+  ultimo_ingreso: string | null;
+  boletos: number;
+  /** Todas, también las que tiene en borrador */
+  rifas: number;
+  rifas_en_borrador: number;
+  bloqueada: boolean;
 }
 
 /** Otra cuenta con la que coincide. El documento va enmascarado, como en la cola. */
@@ -3342,6 +3368,15 @@ export interface Pagina_CuentaBancariaPanel_ {
   paginas: number;
 }
 
+/** Pagina[CuentaRegistrada] */
+export interface Pagina_CuentaRegistrada_ {
+  items: CuentaRegistrada[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
 /** Pagina[dict[str, Any]] */
 export interface Pagina_dict_str__Any__ {
   items: Record<string, unknown>[];
@@ -4898,6 +4933,7 @@ export interface RifaPanelFila {
   tipo_sorteo?: "loteria" | "gna";
   loteria: string | null;
   fecha_sorteo: string | null;
+  creada_en?: string | null;
   enviada_en: string | null;
   /** «4 de 6 cumplen» */
   reglas: string;
@@ -6026,6 +6062,7 @@ export interface Esquemas {
   CuentaBancariaRespuesta: CuentaBancariaRespuesta;
   CuentaDestino: CuentaDestino;
   CuentaEliminada: CuentaEliminada;
+  CuentaRegistrada: CuentaRegistrada;
   CuentaRepetida: CuentaRepetida;
   CuentaSalida: CuentaSalida;
   CuerpoAjuste: CuerpoAjuste;
@@ -6229,6 +6266,7 @@ export interface Esquemas {
   Pagina_AvisoSalida_: Pagina_AvisoSalida_;
   Pagina_CertificadoPanel_: Pagina_CertificadoPanel_;
   Pagina_CuentaBancariaPanel_: Pagina_CuentaBancariaPanel_;
+  Pagina_CuentaRegistrada_: Pagina_CuentaRegistrada_;
   Pagina_dict_str__Any__: Pagina_dict_str__Any__;
   Pagina_EventoPanel_: Pagina_EventoPanel_;
   Pagina_FilaTramite_: Pagina_FilaTramite_;
@@ -6501,6 +6539,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /admin/configuracion/historial",
   "GET /admin/configuracion/paises",
   "GET /admin/configuracion/paises/{codigo}/textos",
+  "GET /admin/cuentas",
   "GET /admin/cuentas-bancarias",
   "GET /admin/cuentas-bancarias/{cuenta_id}",
   "GET /admin/descubrir",

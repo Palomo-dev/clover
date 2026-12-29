@@ -26,6 +26,13 @@ function reglaDe(x: PremioRevision["reglas"][number]): ReglaPanel {
 /** El video que subió con el premio, tal como lo verán los compradores. */
 export function VideoDelPremio({ s }: { s: RifaServidor }) {
   const v = s.video;
+  if (!v && s.videoSinEnviar) {
+    return (
+      <SeccionDetalle titulo="Video del premio">
+        <p className="pn-pequeno">Ya subió un video. Lo preparamos cuando envíe la rifa a revisión, y aquí lo podrás ver.</p>
+      </SeccionDetalle>
+    );
+  }
   if (!v) return null;
   return (
     <SeccionDetalle titulo="Video del premio">

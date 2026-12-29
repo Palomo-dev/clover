@@ -2624,6 +2624,7 @@ def listar_panel(
                 "tipo_sorteo": r.tipo_sorteo,
                 "loteria": azar.nombre_sorteo(r, lots.get(r.loteria_codigo or "")),
                 "fecha_sorteo": bogota(r.fecha_sorteo),
+                "creada_en": bogota(r.creada_en),
                 "enviada_en": bogota(r.enviada_en),
                 "reglas": _resumen_chequeo(chequeo),
                 "rifador_codigo": usuarios.get(r.rifador_id),

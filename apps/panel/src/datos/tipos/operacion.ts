@@ -469,8 +469,9 @@ export const MOTIVOS_SIN_NUEVO_INTENTO: readonly string[] = ["cedula_alterada", 
 
 // ───────────────────────────── A4 · Revisión de rifas ─────────────────────────────
 
-export type EstadoRevision = "por_revisar" | "devuelta" | "aprobada" | "rechazada";
-export type PestanaRifas = "por_revisar" | "devueltas" | "aprobadas" | "rechazadas";
+/** «borrador»: el rifador la está armando y no la ha enviado. */
+export type EstadoRevision = "borrador" | "por_revisar" | "devuelta" | "aprobada" | "rechazada";
+export type PestanaRifas = "borradores" | "por_revisar" | "devueltas" | "aprobadas" | "rechazadas";
 
 export type CodigoRegla =
   | "tamano"

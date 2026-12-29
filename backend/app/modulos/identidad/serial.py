@@ -109,7 +109,8 @@ def _con_rotulo(renglones: list[tuple[str, int]], barras: list[str]) -> str | No
             return dato
         if len(b) == len(dato) and parecido(b, dato) >= 0.75:
             return b
-    return dato if seguridad >= SEGURIDAD_MINIMA else None
+    # Letras borrosas: mejor el código de barras, si solo queda uno.
+    return dato if seguridad >= SEGURIDAD_MINIMA else _unica_barra(renglones, barras)
 
 
 def leer(contenido: bytes, clase: Clase) -> DatosSerial:
