@@ -38,7 +38,7 @@ _TOTALES = (
 )
 _DATO = r"\W{0,3}(?:N(?:O|RO|UMERO)?\b\.?)?\W{0,3}([A-Z0-9][A-Z0-9-]{5,29})\b"
 _ES_SERIAL = re.compile(r"\b(?:CHASIS|VIN|SERIAL|SERIE|IMEI(?: ?1)?|S/N)\b" + _DATO)
-_ES_MOTOR = re.compile(r"\bMOTOR\b" + _DATO)
+ES_MOTOR = re.compile(r"\bMOTOR\b" + _DATO)
 _ROTULO_SERIAL = re.compile(r"\b(?:CHASIS|VIN|SERIAL(?:ES)?|SERIE|IMEI|S/N)\b")
 
 
@@ -165,7 +165,7 @@ def leer(contenido: bytes, hoy: date) -> DatosFactura:
         _total(p),
         _cufe(p),
         _identificador(p, _ES_SERIAL),
-        _identificador(p, _ES_MOTOR),
+        _identificador(p, ES_MOTOR),
     )
 
 
@@ -189,7 +189,7 @@ def _producto(p: Papel, nombre: str) -> Estado:
     return Estado.COINCIDE if hay * 10 >= len(palabras) * 6 else Estado.SIN_LEER
 
 
-def _serial(p: Papel, serial: str) -> Estado | None:
+def comparar_serial(p: Papel, serial: str) -> Estado | None:
     """None: la factura no trae ningún serial, y eso no dice nada malo."""
     buscado = llano(serial)
     if buscado in p.llano:
@@ -224,9 +224,9 @@ def comparar(
         salida.append(Revision("valor", "El valor del premio", si, dice))
     if premio:
         salida.append(Revision("producto", "El premio sale en la factura", _producto(d.papel, premio)))
-    if serial and (del_serial := _serial(d.papel, serial)) is not None:
+    if serial and (del_serial := comparar_serial(d.papel, serial)) is not None:
         salida.append(Revision("serial", "El serial es el de la factura", del_serial))
     return salida
 
 
-__all__ = ["DatosFactura", "comparar", "leer"]
+__all__ = ["DatosFactura", "comparar", "comparar_serial", "leer"]

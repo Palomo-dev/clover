@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 632 rutas · 553 esquemas
+// Clover API 0.1.0 · 634 rutas · 557 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -664,6 +664,12 @@ export interface CierreSalida {
 export interface Cita {
   fecha: string;
   franja: string;
+}
+
+/** R19 · Para proponer la ciudad: la persona la deja o la cambia. */
+export interface CiudadSugerida {
+  /** Donde se expidió la cédula. null: no se leyó */
+  ciudad: string | null;
 }
 
 export interface ClaveSenal {
@@ -2606,6 +2612,15 @@ export interface LecturaSalida {
   nota: string;
 }
 
+export interface LecturaSerial {
+  /** IMEI, chasis o número de serie. null: no se alcanzó a leer */
+  serial: string | null;
+  /** Solo en motos y carros, si sale en la foto */
+  motor: string | null;
+  /** null: no hay factura, o no trae serial */
+  en_factura: "coincide" | "no_coincide" | "sin_leer" | null;
+}
+
 export interface LeerFacturaEntrada {
   archivo_ref: string;
   /** En un combo, de qué premio es */
@@ -2617,6 +2632,19 @@ export interface LeerFacturaEntrada {
 export interface LeerFacturaSalida {
   /** null: no se leyó y la mira una persona */
   lectura: LecturaFactura | null;
+}
+
+export interface LeerSerialEntrada {
+  archivo_ref: string;
+  /** En un combo, de qué premio es */
+  premio_id?: string | null;
+  /** La factura ya subida, para comparar */
+  factura_ref?: string | null;
+}
+
+export interface LeerSerialSalida {
+  /** null: nadie la leyó */
+  lectura: LecturaSerial | null;
 }
 
 export interface LimitePuesto {
@@ -5848,6 +5876,7 @@ export const RUTAS = {
   "POST /rifador/documentos/certificado": "DocumentosRespuesta",
   "GET /rifador/perfil-publico": "PerfilPublicoRespuesta",
   "PATCH /rifador/perfil-publico": "PerfilPublicoRespuesta",
+  "GET /rifador/perfil-publico/ciudad-sugerida": "CiudadSugerida",
   "GET /admin/verificaciones": "Pagina_VerificacionPanel_",
   "GET /admin/verificaciones/{verificacion_id}": "VerificacionDetalle",
   "POST /admin/verificaciones/{verificacion_id}/documento": "DocumentoCompleto",
@@ -5871,6 +5900,7 @@ export const RUTAS = {
   "GET /rifador/rifas/{codigo}/sorteo": "SorteoRifador",
   "POST /rifador/rifas/{codigo}/evidencias": "EvidenciaSalida",
   "POST /rifador/rifas/{codigo}/factura/lectura": "LeerFacturaSalida",
+  "POST /rifador/rifas/{codigo}/serial/lectura": "LeerSerialSalida",
   "DELETE /rifador/rifas/{codigo}/evidencias/{evidencia_id}": "void",
   "PUT /rifador/rifas/{codigo}/poliza": "RifaDetalle",
   "GET /rifador/rifas/{codigo}/resumen": "ResumenSalida",

@@ -66,18 +66,22 @@ def limpio(crudo: str) -> str:
     return re.sub(r"\s+", " ", sin.upper()).strip()
 
 
-def _de_foto(foto: imagen.Foto, seguridades: list[tuple[int, int]]) -> list[str]:
-    """Los pedazos que están a la misma altura son un solo renglón: así un rótulo queda junto a su dato. En
-    `seguridades` agrega (letras, seguridad de 0 a 100) de cada pedazo."""
+def en_filas(leidos: list[texto.Renglon]) -> list[list[texto.Renglon]]:
+    """Los pedazos que están a la misma altura son un solo renglón: así un rótulo queda junto a su dato."""
     filas: list[list[texto.Renglon]] = []
-    leidos = texto.leer(foto).renglones
-    seguridades += [(len(r.texto), r.seguridad) for r in leidos]
     for r in sorted(leidos, key=lambda r: r.medio):
         if filas and abs(r.medio - filas[-1][0].medio) < 0.5 * max(r.alto, filas[-1][0].alto):
             filas[-1].append(r)
         else:
             filas.append([r])
-    return [limpio(" ".join(r.texto for r in sorted(f, key=lambda r: r.x1))) for f in filas]
+    return [sorted(f, key=lambda r: r.x1) for f in filas]
+
+
+def _de_foto(foto: imagen.Foto, seguridades: list[tuple[int, int]]) -> list[str]:
+    """En `seguridades` agrega (letras, seguridad de 0 a 100) de cada pedazo."""
+    leidos = texto.leer(foto).renglones
+    seguridades += [(len(r.texto), r.seguridad) for r in leidos]
+    return [limpio(" ".join(r.texto for r in f)) for f in en_filas(leidos)]
 
 
 def _de_pdf(contenido: bytes, seguridades: list[tuple[int, int]]) -> tuple[list[str], bool]:

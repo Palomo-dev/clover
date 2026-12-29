@@ -36,6 +36,8 @@ from app.modulos.rifas.esquemas import (
     FilaTramite,
     LeerFacturaEntrada,
     LeerFacturaSalida,
+    LeerSerialEntrada,
+    LeerSerialSalida,
     ListaMisRifas,
     ListaRifasPanel,
     NumerosEntrada,
@@ -203,6 +205,23 @@ def leer_factura(
 ) -> dict[str, Any]:
     leida = servicio.leer_factura(db, usuario, codigo, cuerpo.archivo_ref, cuerpo.premio_id, cuerpo.serial)
     return {"lectura": facturas.salida(leida)}
+
+
+@router.post(
+    "/rifador/rifas/{codigo}/serial/lectura",
+    response_model=LeerSerialSalida,
+    tags=RIFADOR,
+    summary="Leer la foto del serial recién subida (R10): el número que sale y si es el de la factura. No guarda nada",
+    dependencies=[Depends(limitar("factura", 60))],
+)
+def leer_serial(
+    codigo: str,
+    cuerpo: LeerSerialEntrada,
+    usuario: Usuario = Depends(solo_rifador),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    leida = servicio.leer_serial(db, usuario, codigo, cuerpo.archivo_ref, cuerpo.premio_id, cuerpo.factura_ref)
+    return {"lectura": leida}
 
 
 @router.delete(

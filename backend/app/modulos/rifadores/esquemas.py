@@ -782,6 +782,12 @@ class PerfilPublicoRespuesta(BaseModel):
     mensaje: str | None = None
 
 
+class CiudadSugerida(BaseModel):
+    """R19 · Para proponer la ciudad: la persona la deja o la cambia."""
+
+    ciudad: str | None = Field(description="Donde se expidió la cédula. null: no se leyó", examples=["Cali"])
+
+
 class SolicitudPerfilPublico(BaseModel):
     """R19 · PATCH: solo cambian los campos que llegan. `foto_ref` null o vacío quita la foto."""
 

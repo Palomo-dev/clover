@@ -31,6 +31,7 @@ from app.modulos.rifadores import (
 from app.modulos.rifadores.esquemas import (
     AgendaVideollamada,
     CertificadoPanel,
+    CiudadSugerida,
     CodigoCuentaEnviado,
     CuentaBancariaPanel,
     CuentaBancariaRespuesta,
@@ -330,6 +331,16 @@ def ver_perfil_publico(
     usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)
 ) -> PerfilPublicoRespuesta:
     return PerfilPublicoRespuesta(**perfil_publico.ver(db, usuario))
+
+
+@router.get(
+    "/rifador/perfil-publico/ciudad-sugerida",
+    response_model=CiudadSugerida,
+    summary="La ciudad que dice mi cédula, para proponerla en el perfil público. No se guarda sola",
+    dependencies=[Depends(limitar("ciudad_sugerida", 20))],
+)
+def ver_ciudad_sugerida(usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)) -> CiudadSugerida:
+    return CiudadSugerida(ciudad=perfil_publico.ciudad_de_cedula(db, usuario))
 
 
 @router.patch(

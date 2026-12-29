@@ -15,7 +15,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Platform, StyleSheet, View, type ScrollViewInstance } from "react-native";
-import { ErrorRepositorio, agruparMiles, datosDeFactura, facturaNoSirve, formatearFecha, formatearPesos, resumenDeFactura, textoArchivosPermitidos, type DatoFactura, type Evidencia, type PropositoArchivo, type Rifa } from "@clover/datos-rifadores";
+import { ErrorRepositorio, agruparMiles, datosDeFactura, facturaNoSirve, formatearFecha, formatearPesos, notaDeSerial, resumenDeFactura, serialPorEscribir, sinCompararSerial, textoArchivosPermitidos, type DatoFactura, type Evidencia, type PropositoArchivo, type Rifa } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { abrirArchivos, abrirGaleria } from "@/datos/selector";
 import { useBorrador } from "@/estado/borrador";
@@ -242,6 +242,7 @@ function EvidenciasDelPremio() {
       setOtroNombre(false);
       cambiarF5({ lectura: "ninguna", facturaLeida: null });
     }
+    if (id === "chasis") cambiarF5({ serialLeido: null });
     // Revisión previa con los tipos y el tamaño del propósito (A-13); la API vuelve a revisar el contenido.
     const revision = revisarArchivo(PROPOSITO[id], { nombre, tipo: mime, bytes });
     if (revision) return ponerCarga(id, { ...base, estado: revision.estado, mensaje: revision.mensaje });
@@ -254,6 +255,21 @@ function EvidenciasDelPremio() {
         return { cargas: { ...d.cargas, [id]: { ...actual, ...cambio, ...(cambio.estado === "lista" ? { subida: horaLocal() } : {}) } } };
       });
       if (id === "factura" && !correccion && cambio.estado === "lista" && cambio.referencia) void leerDeVerdad(base.id, cambio.referencia);
+      if (id === "chasis" && !correccion && cambio.estado === "lista" && cambio.referencia) void leerDeFoto(base.id, cambio.referencia);
+    });
+  };
+
+  /** Lee el número en su foto y lo escribe si el campo está vacío. Es una ayuda: si no sale, no pasa nada. */
+  const leerDeFoto = async (idArchivo: string, referencia: string) => {
+    if (deEjemplo || !borrador) return;
+    const siSigue = (fn: (d: ReturnType<typeof leerF5>) => Partial<ReturnType<typeof leerF5>>) => cambiarF5((d) => (d.cargas.chasis?.id === idArchivo ? fn(d) : {}));
+    siSigue(() => ({ serialLeido: "leyendo" }));
+    const suFactura = leerF5().cargas.factura;
+    const leido = await repo.leerSerial(borrador.id, referencia, suFactura?.estado === "lista" && suFactura.referencia ? { factura: suFactura.referencia } : {}).catch(() => null);
+    siSigue((d) => {
+      const { serial, motor } = serialPorEscribir(leido, { serial: d.vin, motor: d.motor });
+      setErrores((e) => ({ ...e, ...(serial ? { vin: undefined } : {}), ...(motor ? { motor: undefined } : {}) }));
+      return { serialLeido: leido, ...(serial ? { vin: serial } : {}), ...(motor ? { motor } : {}) };
     });
   };
 
@@ -429,6 +445,7 @@ function EvidenciasDelPremio() {
         onCancelar={() => {
           cancelar.current[id]?.();
           ponerCarga(id, undefined);
+          if (id === "chasis") cambiarF5({ serialLeido: null });
         }}
         onVer={a?.uri ? () => void Linking.openURL(a.uri ?? "").catch(() => undefined) : undefined}
         onCambiar={() => agregar(id)}
@@ -583,10 +600,11 @@ function EvidenciasDelPremio() {
               autoCapitalize="characters"
               maxLength={serialLargo || 40}
               onChangeText={(t) => {
-                cambiarF5({ vin: t.replace(/[^0-9A-Za-z]/g, "").toUpperCase() });
+                cambiarF5((d) => ({ vin: t.replace(/[^0-9A-Za-z]/g, "").toUpperCase(), facturaLeida: d.facturaLeida && sinCompararSerial(d.facturaLeida) }));
                 setErrores((e) => ({ ...e, vin: undefined }));
               }}
               error={errores.vin}
+              ayuda={notaDeSerial(f5.serialLeido, f5.vin)}
               accesorio={
                 serialLargo ? (
                   <Texto nivel="rotulo" tono="secundario" accessibilityLabel={`${f5.vin.length} de ${serialLargo} caracteres`}>

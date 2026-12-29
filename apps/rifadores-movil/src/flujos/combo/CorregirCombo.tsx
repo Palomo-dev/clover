@@ -51,7 +51,7 @@ function Corregir({ rifa, premio, titular, hoy, ultimo, volver, onPlan, onSeguir
     }
   };
   // El avalúo se compara con el valor que se está corrigiendo aquí mismo.
-  const { tarjetas, guardar, cambio } = usePapeles({ premio: { ...premio, valor }, titular, hoy, observado, mandar });
+  const { tarjetas, guardar, cambio } = usePapeles({ rifaId: rifa.id, premio: { ...premio, valor }, titular, hoy, observado, mandar });
   const { fecha } = textoObservacion(rifa);
 
   const reenviar = async () => {

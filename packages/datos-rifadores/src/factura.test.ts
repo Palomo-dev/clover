@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { datosDeFactura, facturaNoSirve, resumenDeFactura } from './factura';
+import { ciudadCorta } from './ciudad';
+import { datosDeFactura, facturaNoSirve, notaDeSerial, resumenDeFactura, serialPorEscribir, sinCompararSerial } from './factura';
 import { ErrorRepositorio } from './repositorio';
 import type { FacturaLeida } from './tipos';
 
@@ -42,5 +43,40 @@ describe('lo que dice la factura', () => {
   it('una factura que no sirve trae su motivo; sin red, se reintenta', () => {
     expect(facturaNoSirve(new ErrorRepositorio('invalido', 'Ese documento no es una factura.'))).toBe('Ese documento no es una factura.');
     expect(facturaNoSirve(new ErrorRepositorio('red', 'Sin conexión'))).toBeNull();
+  });
+});
+
+describe('lo que dice la foto del serial', () => {
+  it('llena solo lo que está vacío', () => {
+    expect(serialPorEscribir({ serial: VIN, motor: 'M1' }, { serial: '', motor: '' })).toEqual({ serial: VIN, motor: 'M1' });
+    expect(serialPorEscribir({ serial: VIN, motor: 'M1' }, { serial: 'OTRO', motor: ' ' })).toEqual({ motor: 'M1' });
+    expect(serialPorEscribir({}, { serial: '', motor: '' })).toEqual({});
+    expect(serialPorEscribir(null, { serial: '', motor: '' })).toEqual({});
+  });
+
+  it('dice de dónde salió y si es el de la factura', () => {
+    expect(notaDeSerial({ serial: VIN, enFactura: 'coincide' }, VIN)).toBe('Lo leímos de la foto. Es el mismo de la factura.');
+    expect(notaDeSerial({ serial: VIN, enFactura: 'no_coincide' }, VIN)).toMatch(/En la factura sale otro.*sigue/);
+    // Que la factura no traiga serial es lo normal: no se menciona.
+    expect(notaDeSerial({ serial: VIN }, VIN)).not.toMatch(/factura/);
+    expect(notaDeSerial({ serial: VIN, enFactura: 'sin_leer' }, VIN)).not.toMatch(/factura/);
+  });
+
+  it('nunca dice que coincide si la persona escribió otro', () => {
+    expect(notaDeSerial({ serial: VIN, enFactura: 'coincide' }, 'OTRO123')).toBe(`En la foto leímos ${VIN}. Si el tuyo está bien, sigue.`);
+    const f = sinCompararSerial({ revisiones: [{ clave: 'serial', estado: 'coincide' }, { clave: 'valor', estado: 'coincide' }] });
+    expect(fila(datosDeFactura(f, { ...contexto, serial: 'OTRO123' }), 'Chasis')).toBeUndefined();
+  });
+
+  it('si no se leyó, no estorba a quien ya lo escribió; si nadie la leyó, no dice nada', () => {
+    expect(notaDeSerial({}, '')).toMatch(/Escríbelo tú/);
+    expect(notaDeSerial({}, VIN)).toBeUndefined();
+    expect(notaDeSerial(null, '')).toBeUndefined();
+  });
+});
+
+describe('la ciudad como la dice la gente', () => {
+  it('acorta el nombre oficial', () => {
+    expect(['Bogotá, D. C.', 'Cartagena de Indias', 'San José de Cúcuta', 'Envigado'].map(ciudadCorta)).toEqual(['Bogotá', 'Cartagena', 'Cúcuta', 'Envigado']);
   });
 });

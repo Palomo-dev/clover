@@ -377,6 +377,15 @@ export interface FacturaLeida {
   revisiones: { clave: 'comprador' | 'valor' | 'producto' | 'serial'; estado: 'coincide' | 'no_coincide' | 'sin_leer' }[];
 }
 
+/** Lo que se leyó en la foto del serial, el IMEI o el chasis. Sin `serial`: no se alcanzó a leer. */
+export interface SerialLeido {
+  serial?: string;
+  /** Solo en motos y carros. */
+  motor?: string;
+  /** Frente a la factura. Sin definir: no hay factura o no trae serial, que es lo normal. */
+  enFactura?: 'coincide' | 'no_coincide' | 'sin_leer';
+}
+
 export interface PruebaPremio {
   tipo: TipoPruebaPremio;
   nombre: string;

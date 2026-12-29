@@ -15,6 +15,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+import structlog
+
 from app.core.errores import ErrorClover
 from app.modulos.archivos.modelos import PropositoArchivo
 
@@ -22,6 +24,8 @@ from . import filtros, reglas_texto, textos
 from .config import NombreProveedor, ajustes
 from .herramientas import MAX_NUMEROS, Herramienta
 from .modelos import AppAsistente
+
+log = structlog.get_logger("clover.asistente")
 
 # La misma regla para las dos apps. No depende de que el modelo obedezca: `nivel.cuidar_respuesta` la hace cumplir.
 _REGLAS_GARANTIAS = """{n}. Hay rifas de dos niveles. Antes de hablar de las garantías de una rifa, de si es segura o \
@@ -649,6 +653,16 @@ class ProveedorClaude:
             raise
         except Exception as e:  # errores del SDK (límite de uso, red, servidor): sin detalles internos hacia afuera
             nombre = type(e).__name__
+            # Un rechazo por algo mal armado no es una caída. Lo que escribió la persona no se anota.
+            cuerpo_error = getattr(e, "body", None)
+            error = cuerpo_error.get("error") if isinstance(cuerpo_error, dict) else None
+            log.warning(
+                "claude_no_respondio",
+                causa=nombre,
+                estado=getattr(e, "status_code", None),
+                tipo=error.get("type") if isinstance(error, dict) else None,
+                motivo=str(error.get("message"))[:200] if isinstance(error, dict) else None,
+            )
             codigo = "ASISTENTE_OCUPADO" if nombre == "RateLimitError" else "ASISTENTE_NO_DISPONIBLE"
             raise ErrorClover(
                 codigo, "No pude responder ahora. Intenta de nuevo.", 503, detalles={"causa": nombre}

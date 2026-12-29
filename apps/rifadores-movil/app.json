@@ -37,6 +37,12 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Clover usa tu ubicación solo cuando tú lo pides, para llenar la ciudad de tu perfil."
+        }
+      ],
       "expo-secure-store",
       "expo-sharing"
     ],

@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 553 esquemas · 697 operaciones (657 «listo») · 0 rutas pendientes
+ * 557 esquemas · 699 operaciones (657 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -652,6 +652,12 @@ export interface Cita {
   /** Fecha ISO (AAAA-MM-DD). */
   fecha: string;
   franja: string;
+}
+
+/** R19 · Para proponer la ciudad: la persona la deja o la cambia. */
+export interface CiudadSugerida {
+  /** Donde se expidió la cédula. null: no se leyó. */
+  ciudad: string | null;
 }
 
 export interface ClaveSenal {
@@ -2616,6 +2622,15 @@ export interface LecturaSalida {
   nota: string;
 }
 
+export interface LecturaSerial {
+  /** IMEI, chasis o número de serie. null: no se alcanzó a leer. */
+  serial: string | null;
+  /** Solo en motos y carros, si sale en la foto. */
+  motor: string | null;
+  /** null: no hay factura, o no trae serial. */
+  en_factura: ('coincide' | 'no_coincide' | 'sin_leer') | null;
+}
+
 export interface LeerFacturaEntrada {
   archivo_ref: string;
   /** En un combo, de qué premio es. */
@@ -2627,6 +2642,19 @@ export interface LeerFacturaEntrada {
 export interface LeerFacturaSalida {
   /** null: no se leyó y la mira una persona. */
   lectura: LecturaFactura | null;
+}
+
+export interface LeerSerialEntrada {
+  archivo_ref: string;
+  /** En un combo, de qué premio es. */
+  premio_id?: string | null;
+  /** La factura ya subida, para comparar. */
+  factura_ref?: string | null;
+}
+
+export interface LeerSerialSalida {
+  /** null: nadie la leyó. */
+  lectura: LecturaSerial | null;
 }
 
 export interface LimitePuesto {
@@ -6744,6 +6772,16 @@ export interface Operaciones {
     cuerpo: SolicitudPerfilPublico;
     salida: PerfilPublicoRespuesta;
   };
+  /** La ciudad que dice mi cédula, para proponerla en el perfil público. No se guarda sola · fuera_del_plan */
+  'GET /rifador/perfil-publico/ciudad-sugerida': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: CiudadSugerida;
+  };
   /** Cola de verificaciones de identidad por revisar (A3) · A3 · listo */
   'GET /admin/verificaciones': {
     ruta: never;
@@ -7058,6 +7096,18 @@ export interface Operaciones {
     };
     cuerpo: LeerFacturaEntrada;
     salida: LeerFacturaSalida;
+  };
+  /** Leer la foto del serial recién subida (R10): el número que sale y si es el de la factura. No guarda nada · fuera_del_plan */
+  'POST /rifador/rifas/{codigo}/serial/lectura': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: LeerSerialEntrada;
+    salida: LeerSerialSalida;
   };
   /** Quitar un documento (R10) · R10 · listo */
   'DELETE /rifador/rifas/{codigo}/evidencias/{evidencia_id}': {
@@ -15041,6 +15091,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /rifador/documentos/certificado': { metodo: 'POST', ruta: '/rifador/documentos/certificado', operacion: 'enviar_certificado_rifador_documentos_certificado_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'GET /rifador/perfil-publico': { metodo: 'GET', ruta: '/rifador/perfil-publico', operacion: 'ver_perfil_publico_rifador_perfil_publico_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PATCH /rifador/perfil-publico': { metodo: 'PATCH', ruta: '/rifador/perfil-publico', operacion: 'editar_perfil_publico_rifador_perfil_publico_patch', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /rifador/perfil-publico/ciudad-sugerida': { metodo: 'GET', ruta: '/rifador/perfil-publico/ciudad-sugerida', operacion: 'ver_ciudad_sugerida_rifador_perfil_publico_ciudad_sugerida_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /admin/verificaciones': { metodo: 'GET', ruta: '/admin/verificaciones', operacion: 'cola_verificaciones_admin_verificaciones_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/verificaciones/{verificacion_id}': { metodo: 'GET', ruta: '/admin/verificaciones/{verificacion_id}', operacion: 'detalle_verificacion_admin_verificaciones__verificacion_id__get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'POST /admin/verificaciones/{verificacion_id}/documento': { metodo: 'POST', ruta: '/admin/verificaciones/{verificacion_id}/documento', operacion: 'ver_documento_admin_verificaciones__verificacion_id__documento_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
@@ -15064,6 +15115,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'PUT /rifador/rifas/{codigo}/sorteo': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/sorteo', operacion: 'sorteo_rifador_rifas__codigo__sorteo_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /rifador/rifas/{codigo}/evidencias': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/evidencias', operacion: 'agregar_evidencia_rifador_rifas__codigo__evidencias_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'POST /rifador/rifas/{codigo}/factura/lectura': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/factura/lectura', operacion: 'leer_factura_rifador_rifas__codigo__factura_lectura_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
+  'POST /rifador/rifas/{codigo}/serial/lectura': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/serial/lectura', operacion: 'leer_serial_rifador_rifas__codigo__serial_lectura_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
   'DELETE /rifador/rifas/{codigo}/evidencias/{evidencia_id}': { metodo: 'DELETE', ruta: '/rifador/rifas/{codigo}/evidencias/{evidencia_id}', operacion: 'quitar_evidencia_rifador_rifas__codigo__evidencias__evidencia_id__delete', estado: 'listo', exitos: [204], cuerpoRequerido: false },
   'PUT /rifador/rifas/{codigo}/poliza': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/poliza', operacion: 'poliza_rifador_rifas__codigo__poliza_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /rifador/rifas/{codigo}/resumen': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/resumen', operacion: 'resumen_rifador_rifas__codigo__resumen_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },

@@ -7645,6 +7645,115 @@
         }
       }
     },
+    "/rifador/perfil-publico/ciudad-sugerida": {
+      "get": {
+        "tags": [
+          "Rifadores"
+        ],
+        "summary": "La ciudad que dice mi cédula, para proponerla en el perfil público. No se guarda sola",
+        "operationId": "ver_ciudad_sugerida_rifador_perfil_publico_ciudad_sugerida_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiudadSugerida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/verificaciones": {
       "get": {
         "tags": [
@@ -10617,6 +10726,134 @@
               "application/json; charset=utf-8": {
                 "schema": {
                   "$ref": "#/components/schemas/LeerFacturaSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rifador/rifas/{codigo}/serial/lectura": {
+      "post": {
+        "tags": [
+          "Rifas · rifador"
+        ],
+        "summary": "Leer la foto del serial recién subida (R10): el número que sale y si es el de la factura. No guarda nada",
+        "operationId": "leer_serial_rifador_rifas__codigo__serial_lectura_post",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeerSerialEntrada"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeerSerialSalida"
                 }
               }
             }
@@ -94628,6 +94865,31 @@
         ],
         "title": "Cita"
       },
+      "CiudadSugerida": {
+        "properties": {
+          "ciudad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ciudad",
+            "description": "Donde se expidió la cédula. null: no se leyó",
+            "examples": [
+              "Cali"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "ciudad"
+        ],
+        "title": "CiudadSugerida",
+        "description": "R19 · Para proponer la ciudad: la persona la deja o la cambia."
+      },
       "ClaveSenal": {
         "properties": {
           "servidor": {
@@ -104746,6 +105008,58 @@
         ],
         "title": "LecturaSalida"
       },
+      "LecturaSerial": {
+        "properties": {
+          "serial": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial",
+            "description": "IMEI, chasis o número de serie. null: no se alcanzó a leer"
+          },
+          "motor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motor",
+            "description": "Solo en motos y carros, si sale en la foto"
+          },
+          "en_factura": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "coincide",
+                  "no_coincide",
+                  "sin_leer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "En Factura",
+            "description": "null: no hay factura, o no trae serial"
+          }
+        },
+        "type": "object",
+        "required": [
+          "serial",
+          "motor",
+          "en_factura"
+        ],
+        "title": "LecturaSerial"
+      },
       "LeerFacturaEntrada": {
         "properties": {
           "archivo_ref": {
@@ -104805,6 +105119,66 @@
           "lectura"
         ],
         "title": "LeerFacturaSalida"
+      },
+      "LeerSerialEntrada": {
+        "properties": {
+          "archivo_ref": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Archivo Ref"
+          },
+          "premio_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premio Id",
+            "description": "En un combo, de qué premio es"
+          },
+          "factura_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factura Ref",
+            "description": "La factura ya subida, para comparar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archivo_ref"
+        ],
+        "title": "LeerSerialEntrada"
+      },
+      "LeerSerialSalida": {
+        "properties": {
+          "lectura": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LecturaSerial"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: nadie la leyó"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lectura"
+        ],
+        "title": "LeerSerialSalida"
       },
       "LimitePuesto": {
         "properties": {

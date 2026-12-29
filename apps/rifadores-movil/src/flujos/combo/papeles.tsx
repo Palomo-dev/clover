@@ -19,6 +19,9 @@ import {
   type PapelPremio,
   type PremioCombo,
   type TipoPruebaPremio,
+  notaDeSerial,
+  serialPorEscribir,
+  type LecturaSerial,
 } from "@clover/datos-rifadores";
 import { useRepositorio } from "@/datos/repositorio";
 import { Campo, Casilla, Logo, Texto, type NombreIcono } from "@/locales";
@@ -58,7 +61,7 @@ function Franja({ titulo, detalle }: { titulo: string; detalle: string }) {
   );
 }
 
-export function usePapeles({ premio, titular, hoy, observado, mandar }: { premio: PremioCombo; titular: string; hoy: string; observado?: TipoPruebaPremio; mandar: (p: PruebaParaMandar) => Promise<string | null> }) {
+export function usePapeles({ rifaId, premio, titular, hoy, observado, mandar }: { rifaId: string; premio: PremioCombo; titular: string; hoy: string; observado?: TipoPruebaPremio; mandar: (p: PruebaParaMandar) => Promise<string | null> }) {
   const repo = useRepositorio();
   /** La lectura del documento solo existe en el ejemplo: con la API no se dice que algo coincide si nadie lo leyó. */
   const conLectura = repo.origen === "ejemplo";
@@ -69,6 +72,7 @@ export function usePapeles({ premio, titular, hoy, observado, mandar }: { premio
   const ultimos = useRef(papeles);
   const [errores, setErrores] = useState<ErroresPapel>({});
   const [errorServidor, setErrorServidor] = useState<string | null>(null);
+  const [serialLeido, setSerialLeido] = useState<LecturaSerial>(null);
 
   const poner = (t: TipoPruebaPremio, fn: (x: Papel) => Papel) => {
     const x = ultimos.current[t];
@@ -82,10 +86,26 @@ export function usePapeles({ premio, titular, hoy, observado, mandar }: { premio
     limpiar(t);
     const base: ArchivoLocal = { id: nuevoIdArchivo(), nombre: a.nombre, bytes: a.bytes ?? 0, uri: a.uri, estado: mal?.estado ?? "subiendo", progreso: 0, ...(mal ? { mensaje: mal.mensaje } : {}) };
     poner(t, (x) => ({ ...x, archivo: base }));
+    if (t === "serial") setSerialLeido(null);
     if (mal) return;
-    subir(repo, t === "serial" ? "evidencia_foto" : "evidencia", base, a.tipo, (cambio) =>
-      poner(t, (x) => (x.archivo?.id === base.id ? { ...x, archivo: { ...x.archivo, ...cambio, ...(cambio.estado === "lista" ? { subida: horaLocal() } : {}) } } : x)),
-    );
+    subir(repo, t === "serial" ? "evidencia_foto" : "evidencia", base, a.tipo, (cambio) => {
+      poner(t, (x) => (x.archivo?.id === base.id ? { ...x, archivo: { ...x.archivo, ...cambio, ...(cambio.estado === "lista" ? { subida: horaLocal() } : {}) } } : x));
+      if (t === "serial" && cambio.estado === "lista" && cambio.referencia) void leerDeFoto(base.id, cambio.referencia);
+    });
+  };
+  /** Lee el número en su foto y lo escribe si el campo está vacío. Es una ayuda: si no sale, no pasa nada. */
+  const leerDeFoto = async (idArchivo: string, referencia: string) => {
+    const sigue = () => ultimos.current.serial?.archivo?.id === idArchivo;
+    if (conLectura || !sigue()) return;
+    setSerialLeido("leyendo");
+    const factura = ultimos.current.factura?.archivo?.referencia;
+    const leido = await repo.leerSerial(rifaId, referencia, { premioId: premio.id, ...(factura ? { factura } : {}) }).catch(() => null);
+    if (!sigue()) return;
+    setSerialLeido(leido);
+    const { serial } = serialPorEscribir(leido, { serial: ultimos.current.serial?.texto.numero ?? "", motor: "" });
+    if (!serial) return;
+    poner("serial", (x) => ({ ...x, texto: { ...x.texto, numero: serial } }));
+    limpiar("numero");
   };
   const elegirPdf = async (t: TipoPruebaPremio) => {
     const r = await elegirDocumento("evidencia");
@@ -143,7 +163,10 @@ export function usePapeles({ premio, titular, hoy, observado, mandar }: { premio
         tituloLista={titulo}
         onAgregar={elegir}
         onCambiar={premio.puedeEditar ? elegir : undefined}
-        onCancelar={() => poner(t, (x) => ({ ...x, archivo: null }))}
+        onCancelar={() => {
+          poner(t, (x) => ({ ...x, archivo: null }));
+          if (t === "serial") setSerialLeido(null);
+        }}
         error={errores[t] ?? null}
       />
     );
@@ -213,6 +236,7 @@ export function usePapeles({ premio, titular, hoy, observado, mandar }: { premio
         <>
           {campo("serial", "numero", "numero", vehiculo ? "Chasis" : /celular/i.test(premio.categoria) ? "IMEI" : "Número de serie", {
             ...(vehiculo ? { largo: LARGO_CHASIS, placeholder: `${LARGO_CHASIS} caracteres` } : { placeholder: "Como sale en la factura" }),
+            ayuda: notaDeSerial(serialLeido, papeles.serial?.texto.numero ?? ""),
             limpia: (v) => v.toUpperCase().replace(/[^0-9A-Z]/g, ""),
           })}
           {carga("serial", vehiculo ? "Agregar foto del chasis" : "Agregar foto del serial", vehiculo ? "Foto del chasis" : "Foto del serial")}

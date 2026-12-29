@@ -38,8 +38,8 @@ export default function PapelesDelPremio() {
 }
 
 function Papeles({ premio, titular, hoy }: { premio: PremioCombo; titular: string; hoy: string }) {
-  const { enCombo, guardando } = useBorrador();
-  const { tarjetas, guardar } = usePapeles({ premio, titular, hoy, mandar: (prueba) => enCombo((r, id) => r.guardarPruebaPremio(id, premio.id, prueba)) });
+  const { borrador, enCombo, guardando } = useBorrador();
+  const { tarjetas, guardar } = usePapeles({ rifaId: borrador?.id ?? "", premio, titular, hoy, mandar: (prueba) => enCombo((r, id) => r.guardarPruebaPremio(id, premio.id, prueba)) });
   return (
     <Pantalla cabecera={{ atras: volver }} accion={<Boton bloque texto="Guardar" cargando={guardando} deshabilitado={!premio.puedeEditar} onPress={() => void guardar().then((bien) => bien && volver())} />}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>

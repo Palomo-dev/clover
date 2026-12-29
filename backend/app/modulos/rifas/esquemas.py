@@ -235,6 +235,24 @@ class LeerFacturaSalida(BaseModel):
     lectura: LecturaFactura | None = Field(description="null: no se leyó y la mira una persona")
 
 
+class LeerSerialEntrada(BaseModel):
+    archivo_ref: str = Field(min_length=1, max_length=160)
+    premio_id: str | None = Field(default=None, description="En un combo, de qué premio es")
+    factura_ref: str | None = Field(default=None, max_length=160, description="La factura ya subida, para comparar")
+
+
+class LecturaSerial(BaseModel):
+    serial: str | None = Field(description="IMEI, chasis o número de serie. null: no se alcanzó a leer")
+    motor: str | None = Field(description="Solo en motos y carros, si sale en la foto")
+    en_factura: Literal["coincide", "no_coincide", "sin_leer"] | None = Field(
+        description="null: no hay factura, o no trae serial"
+    )
+
+
+class LeerSerialSalida(BaseModel):
+    lectura: LecturaSerial | None = Field(description="null: nadie la leyó")
+
+
 class EvidenciaSalida(BaseModel):
     id: str
     premio_id: str | None = Field(default=None, description="De qué premio es. null en el video")

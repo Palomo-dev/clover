@@ -38,6 +38,7 @@ import { useSalirSinGuardar } from './comun';
 import { MAX_DESCRIPCION, MAX_NOMBRE } from './logica';
 import { CargandoPerfil, ErrorPerfil, Identidad } from './perfil';
 import { CIUDADES, errorDescripcion, mesAnio } from './reglas-perfil';
+import { puntoActual } from './ubicacion';
 
 interface DatosPerfil {
   rifador: Rifador;
@@ -92,6 +93,12 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
   const [descripcion, setDescripcion] = useState(variante === 'guardado' ? base.descripcion : base.descripcion + (SUFIJOS[variante] ?? ''));
   const [ciudad, setCiudad] = useState(variante === 'vacio' ? '' : base.ciudad);
   const [otraCiudad, setOtraCiudad] = useState(false);
+  /** La que propuso Clover y de dónde salió. La persona la deja o la cambia. */
+  const [propuesta, setPropuesta] = useState<{ ciudad: string; de: 'ubicacion' | 'cedula' } | null>(null);
+  const [buscandoCiudad, setBuscandoCiudad] = useState(false);
+  const [falloCiudad, setFalloCiudad] = useState('');
+  /** Ya eligió una ciudad: la propuesta que llegue tarde no la pisa. */
+  const tocadaCiudad = useRef(false);
   const [enRevision, setEnRevision] = useState(variante === 'revision');
   const [errorApi, setErrorApi] = useState<{ campo: 'descripcion' | 'ciudad'; texto: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -108,6 +115,38 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
   const cerrarCapa = useCallback(() => setCapa(null), []);
   const conInsignia = variante === 'sin-insignia' ? false : rifador.verificado;
 
+  // Sin ciudad guardada se propone una: la de donde está, si ya dio permiso, o la de su cédula. No se guarda sola.
+  const sinCiudad = !escena && !variante && !base.ciudad;
+  useEffect(() => {
+    if (!sinCiudad) return;
+    let vivo = true;
+    void (async () => {
+      const punto = await puntoActual(false);
+      const deAqui = punto ? await repo.sugerirCiudad(punto).catch(() => null) : null;
+      const suya = deAqui ?? (await repo.sugerirCiudad().catch(() => null));
+      if (!vivo || !suya || tocadaCiudad.current) return;
+      setPropuesta({ ciudad: suya, de: deAqui ? 'ubicacion' : 'cedula' });
+      setCiudad(suya);
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [sinCiudad, repo]);
+
+  const usarUbicacion = async () => {
+    setBuscandoCiudad(true);
+    setFalloCiudad('');
+    const punto = await puntoActual(true);
+    const suya = punto ? await repo.sugerirCiudad(punto).catch(() => null) : null;
+    setBuscandoCiudad(false);
+    if (!suya) return setFalloCiudad('No pudimos saber en qué ciudad estás. Elígela en la lista.');
+    tocadaCiudad.current = true;
+    setPropuesta({ ciudad: suya, de: 'ubicacion' });
+    setOtraCiudad(false);
+    setCiudad(suya);
+    setErrorApi(null);
+  };
+
   const errorNombre = nombre.trim() ? '' : 'Escribe tu nombre público.';
   const errorCiudad = ciudad.trim() ? (errorApi?.campo === 'ciudad' ? errorApi.texto : '') : otraCiudad ? 'Escribe tu ciudad.' : 'Elige tu ciudad.';
   const errorTexto = errorDescripcion(descripcion) || (errorApi?.campo === 'descripcion' ? errorApi.texto : '');
@@ -115,7 +154,9 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
   const cambioNombre = nombre !== base.nombre && !enRevision;
   const cambios = [cambioNombre ? 'del nombre' : '', descripcion !== base.descripcion ? 'de la descripción' : '', ciudad !== base.ciudad ? 'de la ciudad' : ''].filter(Boolean);
   const conCambios = cambios.length > 0;
-  const salir = useSalirSinGuardar(conCambios);
+  /** La ciudad que puso Clover y nadie tocó no es un cambio que se pierda. */
+  const soloPropuesta = !cambioNombre && descripcion === base.descripcion && !base.ciudad && ciudad === propuesta?.ciudad;
+  const salir = useSalirSinGuardar(conCambios && !soloPropuesta);
   const celu = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
 
   const guardar = async () => {
@@ -350,6 +391,8 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
                 valor={otraCiudad ? OTRA : ciudad}
                 marcador="Elige tu ciudad"
                 alCambiar={(v) => {
+                  tocadaCiudad.current = true;
+                  setFalloCiudad('');
                   setOtraCiudad(v === OTRA);
                   setCiudad(v === OTRA ? '' : v);
                   if (errorApi?.campo === 'ciudad') setErrorApi(null);
@@ -360,6 +403,23 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
               <Campo etiqueta="¿Cuál ciudad?" {...(errorCiudad ? { error: errorCiudad } : {})}>
                 <Entrada valor={ciudad} alCambiar={setCiudad} placeholder="Escribe el municipio" />
               </Campo>
+            ) : null}
+            {propuesta && ciudad === propuesta.ciudad && ciudad !== base.ciudad ? (
+              <p className="rw-c-pequeno" role="status">
+                {propuesta.de === 'ubicacion' ? 'Es donde estás ahora. Cámbiala si no es la tuya.' : 'Es la de tu cédula. Cámbiala si vives en otra.'}
+              </p>
+            ) : null}
+            {escena ? null : (
+              <div>
+                <Boton type="button" compacto variante="secundario" cargando={buscandoCiudad} onClick={() => void usarUbicacion()}>
+                  Usar mi ubicación
+                </Boton>
+              </div>
+            )}
+            {falloCiudad ? (
+              <p className="rw-c-pequeno" role="alert">
+                {falloCiudad}
+              </p>
             ) : null}
             {conCambios || errores.length ? (
               <Acciones>

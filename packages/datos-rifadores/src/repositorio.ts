@@ -29,6 +29,7 @@ import type {
   Entrega,
   EstadoNumero,
   FacturaLeida,
+  SerialLeido,
   Grupo,
   Extracto,
   Liquidacion,
@@ -194,6 +195,11 @@ export interface RepositorioRifadores extends ServiciosRifador {
    * motivo (`invalido`). `null`: no se leyó y la revisa el equipo. En un combo va el premio.
    */
   leerFactura(rifaId: string, referencia: string, opciones?: { premioId?: string; serial?: string }): Promise<FacturaLeida | null>;
+  /**
+   * Lee el serial, el IMEI o el chasis de su foto, para no tener que escribirlo. Es una ayuda: `null` si nadie la leyó, y
+   * nada depende de que salga. `factura` es la referencia de la factura ya subida, para comparar.
+   */
+  leerSerial(rifaId: string, referencia: string, opciones?: { premioId?: string; factura?: string }): Promise<SerialLeido | null>;
   /** Revisa los datos de R2 antes de pedir el código: así no se pierde lo escrito. */
   revisarRegistro(datos: DatosRegistro): Promise<RevisionRegistro>;
   /** Si se puede entrar con celular. Mientras no haya quien mande los SMS, solo se entra con correo. */
@@ -222,6 +228,9 @@ export interface RepositorioRifadores extends ServiciosRifador {
   obtenerRifador(): Promise<Rifador>;
   /** Perfil público (R19): descripción, ciudad y foto. El nombre no se edita en la API. */
   actualizarPerfil(cambios: Partial<Pick<Rifador, 'nombre' | 'descripcion' | 'ciudad' | 'fotoRef'>>): Promise<Rifador>;
+
+  /** Una ciudad para proponer en el perfil: la del punto donde está o, sin él, la de su cédula. `null`: no se sabe. */
+  sugerirCiudad(punto?: { latitud: number; longitud: number }): Promise<string | null>;
 
   // ---- Inicio (R6) e historial (R18)
   obtenerInicio(): Promise<ResumenInicio>;

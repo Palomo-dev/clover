@@ -275,6 +275,48 @@ describe('R10 · con el servidor, la factura se lee de verdad', () => {
   });
 });
 
+describe('R10 · la foto del serial se lee para ayudar, sin frenar', () => {
+  const IMEI = '490154203237518';
+  async function subirFoto(leerSerial: RepositorioRifadores['leerSerial'], escrito = '') {
+    nav.ruta = '/crear/evidencias';
+    nav.params = '';
+    const base = crearRepositorioEjemplo();
+    await base.guardarBorrador({ ...borradorVacio(), boletos: 1000, precio: 80_000, premio: { nombre: 'Teléfono', categoria: 'Celulares', valor: 3_000_000 }, loteria: 'medellin', fechaSorteo: '2027-01-15' });
+    montar(<R10Evidencias />, { ...base, origen: 'api', leerFactura: () => Promise.resolve(null), leerSerial });
+    const campo = (await screen.findByLabelText('IMEI')) as HTMLInputElement;
+    if (escrito) fireEvent.change(campo, { target: { value: escrito } });
+    fireEvent.change(document.getElementById('r10-serial-archivo') as HTMLInputElement, { target: { files: [archivo('serial.jpg', 'image/jpeg')] } });
+    return campo;
+  }
+  const serialGuardado = () => leerBorrador().evidencias.find((e) => e.id === 'serial');
+
+  it('llena el IMEI vacío y lo deja en el borrador', async () => {
+    const campo = await subirFoto(() => Promise.resolve({ serial: IMEI, enFactura: 'coincide' }));
+    await waitFor(() => expect(campo.value).toBe(IMEI));
+    expect(screen.getByText(/Es el mismo de la factura/)).toBeTruthy();
+    expect(serialGuardado()).toMatchObject({ estado: 'Cargada', archivo: 'ARC-EJEMPLO0001', datos: { imei: IMEI } });
+    fireEvent.change(campo, { target: { value: '123' } });
+    expect(screen.queryByText(/Es el mismo de la factura/)).toBeNull();
+  });
+
+  it('no pisa lo que la persona escribió', async () => {
+    const campo = await subirFoto(() => Promise.resolve({ serial: IMEI }), '356938035643809');
+    expect(await screen.findByText(new RegExp(`En la foto leímos ${IMEI}`))).toBeTruthy();
+    expect(campo.value).toBe('356938035643809');
+  });
+
+  it.each([
+    ['no se lee', () => Promise.resolve({})],
+    ['falla la red', () => Promise.reject(new ErrorRepositorio('red', 'sin red'))],
+  ])('si %s, la foto queda y se escribe a mano', async (_, leer) => {
+    const campo = await subirFoto(leer);
+    await waitFor(() => expect(screen.queryByText(/Leyendo el número/)).toBeNull());
+    fireEvent.change(campo, { target: { value: IMEI } });
+    await waitFor(() => expect(serialGuardado()?.estado).toBe('Cargada'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('R11 · póliza propia', () => {
   /** Un borrador guardado que aún no tiene póliza (el del ejemplo ya trae una). */
   async function sinPoliza(): Promise<RepositorioRifadores> {

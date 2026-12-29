@@ -11,7 +11,9 @@
 import type { PruebaVida } from '@clover/tokens/prueba-vida';
 import { crearMemoria, marcaDeSesion, type Memoria, type ReglaMemoria } from '@clover/tokens/red';
 import { REGLAS } from '../ejemplo/datos';
+import { ciudadCorta } from '../ciudad';
 import { cifrasBoleto, fijarMoneda, nombreMes } from '../formato';
+import { nombrePropio } from '../lugar';
 import { ErrorRepositorio, type BloqueNumeros, type DatosCuenta, type DatosPersona, type MapaNumeros, type RepositorioRifadores } from '../repositorio';
 import type {
   ArchivoParaSubir,
@@ -128,9 +130,11 @@ export const OPERACIONES_API = [
   'obtenerVerificacion',
   'leerCertificacion',
   'leerFactura',
+  'leerSerial',
   'guardarCuentaBancaria',
   'obtenerRifador',
   'actualizarPerfil',
+  'sugerirCiudad',
   'obtenerInicio',
   'listarRifas',
   'listarHistorial',
@@ -1449,6 +1453,18 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       });
       return facturaDesdeApi(lectura) ?? null;
     },
+    leerSerial: async (rifaId, referencia, { premioId, factura } = {}) => {
+      const { lectura } = await conSesion<C.LeerSerialSalida>(`${rutaRifa(rifaId)}/serial/lectura`, {
+        method: 'POST',
+        json: { archivo_ref: referencia, ...(premioId ? { premio_id: premioId } : {}), ...(factura ? { factura_ref: factura } : {}) },
+      });
+      if (!lectura) return null;
+      return {
+        ...(lectura.serial ? { serial: lectura.serial } : {}),
+        ...(lectura.motor ? { motor: lectura.motor } : {}),
+        ...(lectura.en_factura ? { enFactura: lectura.en_factura } : {}),
+      };
+    },
     leerCertificacion: async (referencia) => {
       const l = await conSesion<C.LecturaCertificacion>('/rifador/cuenta-bancaria/certificacion', { method: 'POST', json: { certificacion_ref: referencia } });
       return {
@@ -1581,6 +1597,16 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       if (cambios.fotoRef !== undefined) cuerpo.foto_ref = cambios.fotoRef;
       if (Object.keys(cuerpo).length) await conSesion('/rifador/perfil-publico', { method: 'PATCH', json: cuerpo });
       return perfilCompleto();
+    },
+    sugerirCiudad: async (punto) => {
+      if (!punto) {
+        const { ciudad } = await conSesion<C.CiudadSugerida>('/rifador/perfil-publico/ciudad-sugerida');
+        return ciudad ? ciudadCorta(ciudad) : null;
+      }
+      // Con dos decimales (más o menos un kilómetro) alcanza para saber el municipio: el punto exacto no se manda.
+      const q = new URLSearchParams({ latitud: punto.latitud.toFixed(2), longitud: punto.longitud.toFixed(2) });
+      const { municipio } = await pedir<C.UbicacionSalida>(`/municipios/ubicacion?${q}`);
+      return municipio ? ciudadCorta(nombrePropio(municipio.nombre)) : null;
     },
 
     // ---- Inicio y rifas

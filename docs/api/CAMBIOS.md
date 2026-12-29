@@ -6,6 +6,15 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · Leer el serial de su foto y proponer la ciudad (RM, RW)
+
+Aditivo, sin migración. Las dos apps ya lo usan. Son ayudas: nada depende de que salgan.
+
+| Ruta | Qué cambia |
+| --- | --- |
+| `POST /rifador/rifas/{codigo}/serial/lectura` | Nueva. Lee el IMEI, el chasis o el número de serie de la foto ya subida y, si va `factura_ref`, dice si es el de la factura. No guarda nada. Una foto que no se lee no es un error: `serial` llega null. |
+| `GET /rifador/perfil-publico/ciudad-sugerida` | Nueva. La ciudad donde se expidió la cédula que ya envió, para proponerla. No la guarda. |
+
 ## 29/12/2026 · Retomar la verificación de identidad (RM, RW)
 
 Aditivo. Migración 0068. Las dos apps ya lo usan.

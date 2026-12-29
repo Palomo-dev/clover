@@ -11,7 +11,7 @@
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { agruparMiles, datosDeFactura, facturaNoSirve, formatearFecha, formatearPesos, resumenDeFactura, textoArchivosPermitidos, type DatoFactura, type Evidencia } from '@clover/datos-rifadores';
+import { agruparMiles, datosDeFactura, facturaNoSirve, formatearFecha, formatearPesos, notaDeSerial, resumenDeFactura, serialPorEscribir, sinCompararSerial, textoArchivosPermitidos, type DatoFactura, type Evidencia } from '@clover/datos-rifadores';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Boton, Icono, Logo } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
@@ -87,11 +87,11 @@ function FranjaLectura({ estado, datos, leido, valorPremio, alLeer, alRevisar }:
   );
 }
 
-export function CampoSerial({ id, etiqueta, valor, largo, marcador, error, alCambiar }: { id: string; etiqueta: string; valor: string; largo?: number; marcador: string; error?: string | undefined; alCambiar: (v: string) => void }) {
+export function CampoSerial({ id, etiqueta, valor, largo, marcador, error, ayuda, alCambiar }: { id: string; etiqueta: string; valor: string; largo?: number; marcador: string; error?: string | undefined; ayuda?: string | undefined; alCambiar: (v: string) => void }) {
   return (
-    <CampoForm id={id} etiqueta={etiqueta} error={error}>
+    <CampoForm id={id} etiqueta={etiqueta} error={error} {...(ayuda ? { ayuda } : {})}>
       <span className="cl-entrada">
-        <input id={id} value={valor} maxLength={largo ?? 40} placeholder={marcador} autoCapitalize="characters" autoComplete="off" spellCheck={false} {...describe(id, error)} onChange={(e) => alCambiar(e.target.value.toUpperCase())} />
+        <input id={id} value={valor} maxLength={largo ?? 40} placeholder={marcador} autoCapitalize="characters" autoComplete="off" spellCheck={false} {...describe(id, error, !!ayuda)} onChange={(e) => alCambiar(e.target.value.toUpperCase())} />
         {largo ? (
           <span className="rw-c-contador" aria-label={`${valor.length} de ${largo} caracteres`}>
             {valor.length}/{largo}
@@ -227,7 +227,7 @@ function R10Asistente({ variante }: { variante: string }) {
 
   const ponerSerial = (cambio: Partial<typeof serial>) => {
     const s = { ...serial, ...cambio };
-    const { evidencias } = a.cambiarLocales((x) => ({ ...x, serial: s }));
+    const { evidencias } = a.cambiarLocales((x) => ({ ...x, serial: s, ...(cambio.numero !== undefined && x.facturaLeida ? { facturaLeida: sinCompararSerial(x.facturaLeida) } : {}) }));
     setErrores((e) => ({ ...e, numero: undefined, motor: undefined }) as Errores);
     const archivo = evidencias.serial;
     if (archivo && lista(archivo)) ponerEnBorrador('serial', archivo.referencia ?? archivo.nombre, s);
@@ -236,7 +236,7 @@ function R10Asistente({ variante }: { variante: string }) {
   /** Revisa y sube el archivo; si la API lo rechaza, se muestra su mensaje y no se guarda la referencia. */
   const poner = (id: IdEv, f: File) => {
     const guardar = (x: ArchivoConError, extra = {}) => a.cambiarLocales((d) => ({ ...d, ...extra, evidencias: { ...d.evidencias, [id]: x } }));
-    const deFactura = id === 'factura' ? { lectura: 'ninguna' as const, facturaLeida: null } : {};
+    const deFactura = id === 'factura' ? { lectura: 'ninguna' as const, facturaLeida: null } : id === 'serial' ? { serialLeido: null } : {};
     if (id === 'factura') {
       setOtroNombre(false);
       setValorLeido(null);
@@ -268,11 +268,29 @@ function R10Asistente({ variante }: { variante: string }) {
         const d = siVigente((x) => ({ ...x, subiendo: false, referencia: s.referencia, subida: horaAhora(), ...(s.simulado ? { simulado: true } : {}) }));
         if (d) ponerEnBorrador(id, s.referencia, d.serial);
         if (d && id === 'factura' && !deEjemplo) void leerDeVerdad(s.referencia, clave);
+        if (d && id === 'serial' && !deEjemplo) void leerDeFoto(s.referencia, clave);
       },
       (err: unknown) => {
         if (siVigente(() => ({ nombre: f.name, bytes: f.size, error: mensajeSubida(err) }))) ponerEnBorrador(id, undefined);
       },
     );
+  };
+
+  /** Lee el número en su foto y lo escribe si el campo está vacío. Es una ayuda: si no sale, no pasa nada. */
+  const leerDeFoto = async (referencia: string, clave: string) => {
+    const siSigue = (fn: (x: typeof l) => typeof l) => a.cambiarLocales((x) => (x.evidencias.serial?.clave === clave ? fn(x) : x));
+    const { evidencias } = siSigue((x) => ({ ...x, serialLeido: 'leyendo' }));
+    const factura = lista(evidencias.factura) ? evidencias.factura?.referencia : undefined;
+    const leido = await repo.leerSerial(b.id, referencia, factura ? { factura } : {}).catch(() => null);
+    let escrito: { serial?: string; motor?: string } = {};
+    const d = siSigue((x) => {
+      const s = x.serial ?? { numero: '', motor: '' };
+      escrito = serialPorEscribir(leido, { serial: s.numero, motor: s.motor });
+      return { ...x, serialLeido: leido, serial: { numero: escrito.serial ?? s.numero, motor: escrito.motor ?? s.motor } };
+    });
+    if (!escrito.serial && !escrito.motor) return;
+    setErrores((e) => ({ ...e, ...(escrito.serial ? { numero: undefined } : {}), ...(escrito.motor ? { motor: undefined } : {}) }) as Errores);
+    ponerEnBorrador('serial', referencia, d.serial);
   };
 
   /** Lee la factura subida. Si no sirve o es de otra persona, se dice en su tarjeta y no se guarda. */
@@ -299,7 +317,7 @@ function R10Asistente({ variante }: { variante: string }) {
   };
 
   const cancelar = (id: IdEv) => {
-    a.cambiarLocales((x) => ({ ...x, ...(id === 'factura' ? { lectura: 'ninguna' as const, facturaLeida: null } : {}), evidencias: Object.fromEntries(Object.entries(x.evidencias).filter(([k]) => k !== id)) }));
+    a.cambiarLocales((x) => ({ ...x, ...(id === 'factura' ? { lectura: 'ninguna' as const, facturaLeida: null } : id === 'serial' ? { serialLeido: null } : {}), evidencias: Object.fromEntries(Object.entries(x.evidencias).filter(([k]) => k !== id)) }));
     ponerEnBorrador(id, undefined);
   };
 
@@ -490,6 +508,7 @@ function R10Asistente({ variante }: { variante: string }) {
             {...(esMoto ? { largo: LARGO_CHASIS } : {})}
             marcador={esMoto ? `${LARGO_CHASIS} caracteres` : 'Como sale en la factura'}
             error={errores.numero}
+            ayuda={notaDeSerial(l.serialLeido, serial.numero)}
             alCambiar={(v) => ponerSerial({ numero: v.replace(/[^0-9A-Z]/g, '') })}
           />
           {esMoto ? <CampoSerial id="r10-motor" etiqueta="Número de motor" valor={serial.motor} marcador="Como sale en la factura" error={errores.motor} alCambiar={(motor) => ponerSerial({ motor })} /> : null}

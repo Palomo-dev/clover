@@ -6,7 +6,7 @@
  */
 import { useParams, useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { agruparMiles, formatearFecha, formatearPesos, datosDeFactura, resumenDeFactura, type DatosPapel, type PremioCombo, type PruebaPremio, type TipoPruebaPremio } from '@clover/datos-rifadores';
+import { agruparMiles, formatearFecha, formatearPesos, datosDeFactura, notaDeSerial, resumenDeFactura, serialPorEscribir, type DatosPapel, type LecturaSerial, type PremioCombo, type PruebaPremio, type TipoPruebaPremio } from '@clover/datos-rifadores';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Casilla, Etiqueta, Icono, Logo } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
@@ -172,6 +172,7 @@ export function PapelesDelPremio() {
 }
 
 interface OpcionesPapeles {
+  rifaId: string;
   premio: PremioCombo;
   titular: string;
   /** Hoy, para no aceptar fechas futuras. */
@@ -183,13 +184,14 @@ interface OpcionesPapeles {
 }
 
 /** Las tarjetas de los papeles de un premio y cómo se guardan: las usan el asistente y la corrección. */
-export function useFormPapeles({ premio, titular, hoy, observado, mandar }: OpcionesPapeles) {
+export function useFormPapeles({ rifaId, premio, titular, hoy, observado, mandar }: OpcionesPapeles) {
   const repo = useRepositorio();
   const conLectura = repo.origen === 'ejemplo';
   const [papeles, setPapeles] = useState(() => Object.fromEntries(premio.pruebas.map((x) => [x.tipo, papelDe(x, premio)])) as Partial<Record<TipoPruebaPremio, Papel>>);
   const ultimos = useRef(papeles);
   const [errores, setErrores] = useState<ErroresPapel>({});
   const [errorServidor, setErrorServidor] = useState<string | null>(null);
+  const [serialLeido, setSerialLeido] = useState<LecturaSerial>(null);
   const vehiculo = premio.tipo === 'vehiculo';
 
   const poner = (t: TipoPruebaPremio, fn: (x: Papel) => Papel) => {
@@ -210,12 +212,29 @@ export function useFormPapeles({ premio, titular, hoy, observado, mandar }: Opci
     const error = revisarArchivo(proposito, f);
     if (error) return poner(t, (x) => ({ ...x, archivo: { nombre: f.name, bytes: f.size, error } }));
     const clave = nuevaClave();
+    if (t === 'serial') setSerialLeido(null);
     poner(t, (x) => ({ ...x, archivo: { nombre: f.name, bytes: f.size, url: URL.createObjectURL(f), subiendo: true, clave } }));
     const siVigente = (fn: (x: ArchivoConError) => ArchivoConError) => poner(t, (x) => (x.archivo?.clave === clave ? { ...x, archivo: fn(x.archivo) } : x));
     repo.subirArchivo(proposito, f, f.name).then(
-      (s) => siVigente((x) => ({ ...x, subiendo: false, referencia: s.referencia, subida: horaAhora() })),
+      (s) => {
+        siVigente((x) => ({ ...x, subiendo: false, referencia: s.referencia, subida: horaAhora() }));
+        if (t === 'serial') void leerDeFoto(s.referencia, clave);
+      },
       (e: unknown) => siVigente(() => ({ nombre: f.name, bytes: f.size, error: mensajeSubida(e) })),
     );
+  };
+
+  /** Lee el número en su foto y lo escribe si el campo está vacío. Es una ayuda: si no sale, no pasa nada. */
+  const leerDeFoto = async (referencia: string, clave: string) => {
+    const sigue = () => ultimos.current.serial?.archivo?.clave === clave;
+    if (conLectura || !sigue()) return;
+    setSerialLeido('leyendo');
+    const factura = ultimos.current.factura?.archivo?.referencia;
+    const leido = await repo.leerSerial(rifaId, referencia, { premioId: premio.id, ...(factura ? { factura } : {}) }).catch(() => null);
+    if (!sigue()) return;
+    setSerialLeido(leido);
+    const { serial } = serialPorEscribir(leido, { serial: ultimos.current.serial?.texto.numero ?? '', motor: '' });
+    if (serial) escribir('serial', 'numero', serial, 'numero');
   };
 
   /** Lo que hay sin archivo se puede dejar para después; lo que se subió va con sus datos. */
@@ -287,7 +306,10 @@ export function useFormPapeles({ premio, titular, hoy, observado, mandar }: Opci
         textoAgregar={texto}
         error={x?.archivo?.subiendo ? undefined : errores[t]}
         alElegir={(f) => subir(t, f)}
-        alCancelar={() => poner(t, (y) => ({ ...y, archivo: null }))}
+        alCancelar={() => {
+          poner(t, (y) => ({ ...y, archivo: null }));
+          if (t === 'serial') setSerialLeido(null);
+        }}
         {...extra}
       />
     );
@@ -324,6 +346,7 @@ export function useFormPapeles({ premio, titular, hoy, observado, mandar }: Opci
   const deFactura = facturaLeida
     ? resumenDeFactura(datosDeFactura(facturaLeida, { titular, premio: premio.nombre, valorPremio: premio.valor, esMoto: vehiculo, serial: papeles.serial?.texto.numero ?? '', motor: '' }), facturaLeida.total ?? premio.valor, premio.valor)
     : null;
+  const notaSerial = notaDeSerial(serialLeido, papeles.serial?.texto.numero ?? '');
   const valorAvaluo = leerPesos(papeles.avaluo?.texto.valor ?? '') ?? 0;
   const cambio = Object.values(papeles).some((x) => x.cambio && x.archivo);
 
@@ -341,6 +364,7 @@ export function useFormPapeles({ premio, titular, hoy, observado, mandar }: Opci
           <TarjetaDocumento id="papel-serial" icono="etiqueta" titulo={vehiculo ? 'Número de chasis' : 'Serial'} detalle="Como está grabado" alSoltar={(f) => subir('serial', f)}>
             {campo('serial', 'numero', 'numero', vehiculo ? 'Chasis' : /celular/i.test(premio.categoria) ? 'IMEI' : 'Número de serie', {
               ...(vehiculo ? { largo: LARGO_CHASIS, marcador: `${LARGO_CHASIS} caracteres` } : { marcador: 'Como sale en la factura' }),
+              ...(notaSerial ? { ayuda: notaSerial } : {}),
               limpia: (v) => v.toUpperCase().replace(/[^0-9A-Z]/g, ''),
             })}
             {carga('serial', vehiculo ? 'Agregar foto del chasis' : 'Agregar foto del serial', { titulo: vehiculo ? 'Foto del chasis' : 'Foto del serial', foto: vehiculo ? 'Foto del chasis' : 'Foto del serial' })}
@@ -450,7 +474,7 @@ export function FichaDelPremio({ premio }: { premio: PremioCombo }) {
 function Papeles({ premio }: { premio: PremioCombo }) {
   const a = useAsistente();
   const router = useRouter();
-  const { tarjetas, guardar } = useFormPapeles({ premio, titular: a.titular.nombre, hoy: a.hoy, mandar: (prueba) => a.enCombo((r, id) => r.guardarPruebaPremio(id, premio.id, prueba)) });
+  const { tarjetas, guardar } = useFormPapeles({ rifaId: a.borrador.id, premio, titular: a.titular.nombre, hoy: a.hoy, mandar: (prueba) => a.enCombo((r, id) => r.guardarPruebaPremio(id, premio.id, prueba)) });
   return (
     <AsistentePasos
       paso={5}

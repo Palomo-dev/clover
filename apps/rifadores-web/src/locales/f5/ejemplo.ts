@@ -4,7 +4,7 @@
  * de archivos son los marcadores web de diseno/rweb/f5.md. Solo se usa con el repositorio de ejemplo,
  * mientras no haya un borrador guardado.
  */
-import { aplicarPorcentaje, HOY_CREACION, type BorradorRifa, type Evidencia, type FacturaLeida, type ReglasRifa, type Rifa } from '@clover/datos-rifadores';
+import { aplicarPorcentaje, HOY_CREACION, type BorradorRifa, type Evidencia, type FacturaLeida, type LecturaSerial, type ReglasRifa, type Rifa } from '@clover/datos-rifadores';
 import { megas, sumarMeses } from './comun';
 
 /** Cómo va la lectura opcional de la factura con el asistente. */
@@ -45,6 +45,8 @@ export interface DatosLocales {
   lectura?: EstadoLectura;
   /** Lo que el servidor leyó en la factura recién subida. `null`: se está leyendo o no se pudo. */
   facturaLeida?: FacturaLeida | null;
+  /** Lo leído en la foto del serial recién subida: una ayuda para escribirlo. */
+  serialLeido?: LecturaSerial;
   polizaPropia: { archivo: ArchivoLocal | null; aseguradora: string; numero: string; vigencia: string };
   /** La cotización de la aliada ya se eligió (R11). */
   polizaElegida: boolean;

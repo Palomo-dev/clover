@@ -270,6 +270,8 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     listarBancos: () => esperar([...D.BANCOS]),
     leerCertificacion: () => esperar({ leida: false }),
     leerFactura: () => esperar(null),
+    leerSerial: () => esperar(null),
+    sugerirCiudad: () => esperar(null),
     // Subida SIMULADA: revisa tipo y tamaño con los mismos mensajes de la API; el archivo no sale del dispositivo.
     subirArchivo: (proposito, archivo, nombre) => {
       const n = nombre ?? ('name' in archivo && typeof archivo.name === 'string' ? archivo.name : 'archivo');

@@ -682,6 +682,7 @@ Además, implementados fuera del plan:
 - `GET /identidad/avance`
 - `GET /municipios/cercano`
 - `GET /rifador/cuenta-bancaria/bancos`
+- `GET /rifador/perfil-publico/ciudad-sugerida`
 - `GET /rifador/ventas`
 - `GET /usuarios/yo/avisos-de-paises`
 - `POST /admin/configuracion/paises/{codigo}/textos`
@@ -702,6 +703,7 @@ Además, implementados fuera del plan:
 - `POST /rifador/rifas/{codigo}/factura/lectura`
 - `POST /rifador/rifas/{codigo}/premios`
 - `POST /rifador/rifas/{codigo}/premios/{premio_id}/evidencias`
+- `POST /rifador/rifas/{codigo}/serial/lectura`
 - `PUT /rifador/rifas/{codigo}/compra-minima`
 - `PUT /rifador/rifas/{codigo}/gastos`
 - `PUT /rifador/rifas/{codigo}/modo-premio`

@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 553 · Rutas: 632
+ * Esquemas: 557 · Rutas: 634
  */
 
 export interface AbrirConversacion {
@@ -864,6 +864,12 @@ export interface CierreSalida {
 export interface Cita {
   fecha: string;
   franja: string;
+}
+
+/** R19 · Para proponer la ciudad: la persona la deja o la cambia. */
+export interface CiudadSugerida {
+  /** Donde se expidió la cédula. null: no se leyó */
+  ciudad: string | null;
 }
 
 export interface ClaveSenal {
@@ -2752,6 +2758,15 @@ export interface LecturaSalida {
   nota: string;
 }
 
+export interface LecturaSerial {
+  /** IMEI, chasis o número de serie. null: no se alcanzó a leer */
+  serial: string | null;
+  /** Solo en motos y carros, si sale en la foto */
+  motor: string | null;
+  /** null: no hay factura, o no trae serial */
+  en_factura: "coincide" | "no_coincide" | "sin_leer" | null;
+}
+
 export interface LeerFacturaEntrada {
   archivo_ref: string;
   /** En un combo, de qué premio es */
@@ -2763,6 +2778,19 @@ export interface LeerFacturaEntrada {
 export interface LeerFacturaSalida {
   /** null: no se leyó y la mira una persona */
   lectura: LecturaFactura | null;
+}
+
+export interface LeerSerialEntrada {
+  archivo_ref: string;
+  /** En un combo, de qué premio es */
+  premio_id?: string | null;
+  /** La factura ya subida, para comparar */
+  factura_ref?: string | null;
+}
+
+export interface LeerSerialSalida {
+  /** null: nadie la leyó */
+  lectura: LecturaSerial | null;
 }
 
 export interface LimitePuesto {
@@ -5948,6 +5976,7 @@ export interface Esquemas {
   CierreRifador: CierreRifador;
   CierreSalida: CierreSalida;
   Cita: Cita;
+  CiudadSugerida: CiudadSugerida;
   ClaveSenal: ClaveSenal;
   ClavesSenales: ClavesSenales;
   Cobro: Cobro;
@@ -6133,8 +6162,11 @@ export interface Esquemas {
   LecturaFactura: LecturaFactura;
   LecturaPapel: LecturaPapel;
   LecturaSalida: LecturaSalida;
+  LecturaSerial: LecturaSerial;
   LeerFacturaEntrada: LeerFacturaEntrada;
   LeerFacturaSalida: LeerFacturaSalida;
+  LeerSerialEntrada: LeerSerialEntrada;
+  LeerSerialSalida: LeerSerialSalida;
   LimitePuesto: LimitePuesto;
   LimiteSalida: LimiteSalida;
   LiquidacionSalida: LiquidacionSalida;
@@ -6687,6 +6719,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifador/inicio",
   "GET /rifador/perfil",
   "GET /rifador/perfil-publico",
+  "GET /rifador/perfil-publico/ciudad-sugerida",
   "GET /rifador/preguntas",
   "GET /rifador/regalos/{codigo}",
   "GET /rifador/regalos/{codigo}/ganadores/{ganador_id}/datos",
@@ -7047,6 +7080,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /rifador/rifas/{codigo}/respaldo/codigo",
   "POST /rifador/rifas/{codigo}/respaldo/firma",
   "POST /rifador/rifas/{codigo}/respaldo/tope",
+  "POST /rifador/rifas/{codigo}/serial/lectura",
   "POST /rifador/soporte",
   "POST /rifador/soporte/{numero}/cierre",
   "POST /rifador/soporte/{numero}/mensajes",
