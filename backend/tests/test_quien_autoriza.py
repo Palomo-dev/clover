@@ -96,6 +96,17 @@ def test_una_verificada_nunca_nombra_autoridad(cliente, db):
     db.rollback()
 
 
+@pytest.mark.nivel("verificada")
+def test_un_borrador_sin_nivel_sigue_el_de_la_plataforma(cliente, db):
+    """Todavía no se envía y ya se ve en el panel: si saldría «Verificada», tampoco nombra autoridades."""
+    rifador, _ = crear_rifador(db)
+    rifa = crear_rifa(db, rifador, estado=EstadoRifa.BORRADOR, lugar=("municipio", ["05001"]))
+    rifa.nivel_garantias = None
+    db.commit()
+    _, ta = crear_admin(db)
+    assert cliente.get(f"/admin/rifas/{rifa.codigo}", headers=cabeceras(ta)).json()["autoriza"] is None
+
+
 def test_se_ve_en_la_rifa_en_el_tramite_y_en_lo_que_se_radica(cliente, db):
     rifador, t = crear_rifador(db)
     rifa = crear_rifa(db, rifador, estado=EstadoRifa.APROBADA, lugar=("municipio", ["05001"]))

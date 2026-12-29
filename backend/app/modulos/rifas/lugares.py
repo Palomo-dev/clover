@@ -26,6 +26,7 @@ from sqlalchemy import and_, case, delete, exists, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errores import Conflicto, ErrorClover
+from app.modulos.catalogo import niveles
 from app.modulos.catalogo.niveles import NivelGarantias
 from app.modulos.internacional.modelos import Pais
 from app.modulos.jugadores import municipios
@@ -176,9 +177,13 @@ def anotar_autoridad(db: Session, rifa: Rifa) -> None:
 
 
 def autoridades_de(db: Session, rifas: Iterable[Rifa]) -> dict[uuid.UUID, dict[str, Any] | None]:
-    """La que quedó escrita. En un borrador, la que le tocaría hoy según el lugar elegido."""
+    """La que quedó escrita. En un borrador, la que le tocaría hoy según el lugar y el nivel de la plataforma."""
     lista = list(rifas)
-    faltan = bloques(db, [r for r in lista if r.autoridad is None and r.nivel_garantias != NivelGarantias.VERIFICADA])
+    defecto = niveles.nivel_defecto(db)
+    faltan = bloques(
+        db,
+        [r for r in lista if r.autoridad is None and (r.nivel_garantias or defecto) != NivelGarantias.VERIFICADA],
+    )
     salida: dict[uuid.UUID, dict[str, Any] | None] = {}
     for r in lista:
         if r.autoridad is not None:
