@@ -19,7 +19,8 @@ export type CampoServidor = { nombre: string; etiqueta: string; ayuda?: string; 
   | { tipo: "area"; minimo?: number; maximo?: number; filas?: number }
   | { tipo: "fecha" | "hora" | "fechaHora"; valor?: string; min?: string; max?: string }
   | { tipo: "archivo"; acepta: string }
-  | { tipo: "lista"; opciones: { valor: string; texto: string }[]; valor?: string }
+  /** `sinVacia`: ya tiene un valor y no se puede dejar en blanco. */
+  | { tipo: "lista"; opciones: { valor: string; texto: string }[]; valor?: string; sinVacia?: boolean }
   | { tipo: "opciones"; opciones: { valor: string; texto: string }[]; valor?: string }
   | { tipo: "casilla"; marcada?: boolean }
 );
@@ -112,9 +113,11 @@ function Campo({ c, error, elegido, alElegir }: { c: CampoServidor; error?: stri
         ) : c.tipo === "lista" ? (
           <>
             <select {...comun} defaultValue={c.valor ?? ""} required={requerido}>
-              <option value="" disabled={requerido}>
-                Elige una opción
-              </option>
+              {!c.sinVacia && (
+                <option value="" disabled={requerido}>
+                  Elige una opción
+                </option>
+              )}
               {c.opciones.map((o) => (
                 <option key={o.valor} value={o.valor}>
                   {o.texto}

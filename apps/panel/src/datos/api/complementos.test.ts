@@ -50,6 +50,33 @@ describe("lecturas", () => {
     expect(x.premios[1]).not.toHaveProperty("desde");
   });
 
+  it("qué es cada premio y qué tipo de video es, con lo que falta confirmar", () => {
+    const x = premiosVideoDe({
+      duracion_segundos: 30, faltan: 1, texto: "Falta confirmar 1 de 1",
+      premios: [{
+        premio_id: "p-1", nombre: "Moto", estado: "reconocido", producto: "moto-scooter", producto_nombre: "Scooter", producto_origen: "declarado", producto_pb: null,
+        marca: null, marca_nombre: null, marca_origen: "persona", marca_pb: null,
+        sugerido: { producto: "moto-deportiva", producto_nombre: "Moto deportiva", seguridad_pb: 8800, contradice: true },
+        productos: [{ codigo: "moto-scooter", nombre: "Scooter" }], marcas: [{ codigo: "yamaha", nombre: "Yamaha" }],
+      }],
+      contenido: {
+        estado: "listo", formato: null, formato_nombre: null, formato_origen: null, formato_parece: "persona_explica", formato_pb: 6400,
+        tambien_se_ve: [{ codigo: "nevera", nombre: "Nevera", seguridad_pb: 8000, segundos: [6, 12] }], formatos: [{ codigo: "persona_explica", nombre: "Una persona explica" }],
+      },
+    }, true);
+    expect(x.premios[0]).toMatchObject({
+      producto: { codigo: "moto-scooter", nombre: "Scooter", origen: "declarado" }, marca: { origen: "persona" },
+      sugerido: { codigo: "moto-deportiva", nombre: "Moto deportiva", seguridadPb: 8800, contradice: true },
+      productos: [{ codigo: "moto-scooter", nombre: "Scooter" }], marcas: [{ codigo: "yamaha", nombre: "Yamaha" }],
+    });
+    expect(x.premios[0]?.producto).not.toHaveProperty("seguridadPb");
+    expect(x.contenido).toEqual({
+      estado: "listo", formato: {}, parece: { codigo: "persona_explica", nombre: "Una persona explica", seguridadPb: 6400 },
+      tambien: [{ codigo: "nevera", nombre: "Nevera", segundos: [6, 12] }], formatos: [{ codigo: "persona_explica", nombre: "Una persona explica" }],
+    });
+    expect(premiosVideoDe({ premios: [], contenido: { estado: "listo", formato: "otro", formato_nombre: "Otro", formato_origen: "reconocido", formato_pb: 9100 } }, true).contenido).toMatchObject({ formato: { nombre: "Otro", origen: "reconocido", seguridadPb: 9100 } });
+  });
+
   it("riesgo del asistente y bloqueo de una cuenta", () => {
     expect(riesgoAsistenteDe({ nivel: "otro", puntaje: 12, senales: [{ texto: "Es su primera rifa", peso: 5 }] })).toMatchObject({ nivel: "bajo", puntaje: 12, senales: [{ peso: 5 }] });
     const b = { id: "b-1", usuario: { codigo: "US-1", nombre: "Laura R." }, estado: "vigente", motivo_codigo: "otro", motivo_detalle: "x", bloqueado_por: { clave: "agomez" }, bloqueado_en: AHORA };
@@ -109,7 +136,42 @@ describe("pedidos de dos personas", () => {
   });
 });
 
+describe("Descubrir", () => {
+  const pesos = { gusto: 35, cierra_pronto: 15, interesa: 15, nueva: 15, siguiendo: 10, variedad: 10 };
+
+  it("los seis pesos con su nombre y los pasados rápido", async () => {
+    con(["descubrir.ver"]);
+    rutas.set("GET /admin/descubrir", () => ({
+      cuerpo: { pesos: Object.entries(pesos).map(([clave, valor]) => ({ clave, nombre: "x", valor })), ultimos_7_dias: { vistas: 90, pasados_rapido: 12, guardados: 1, compartidos: 2, no_me_interesa: 3 }, no_quieren_que_aprenda: 0, reglas: [] },
+    }));
+    const d = await repo.descubrir(T);
+    if (!d.ok) throw new Error(d.mensaje);
+    expect(d.valor.pesos.map((p) => [p.nombre, p.valor])).toEqual([["Le gusta", 35], ["Cierra pronto", 15], ["Interesa a mucha gente", 15], ["Nueva", 15], ["De quien sigue", 10], ["Variedad", 10]]);
+    expect(d.valor.semana).toMatchObject({ vistas: 90, pasadosRapido: 12 });
+  });
+
+  it("el pedido dice cómo quedarían; uno viejo no inventa el sexto", () => {
+    const x = { codigo: "DA-1", accion: "descubrir.cambiar_pesos", objeto_id: "descubrir" };
+    expect(pedidoDe({ ...x, datos: { pesos } }).cambio).toBe("Le gusta 35 · Cierra pronto 15 · Interesa a mucha gente 15 · Nueva 15 · De quien sigue 10 · Variedad 10");
+    expect(pedidoDe({ ...x, datos: { pesos: { gusto: 100, variedad: 0 } } }).cambio).toBe("Le gusta 100 · Variedad 0");
+  });
+});
+
 describe("rutas", () => {
+  it("corregir un premio manda solo lo que se cambió; el tipo de video va solo, sin premios", async () => {
+    con(["videos.ver", "videos.decidir"]);
+    rutas.set("PUT /admin/videos/VD-1/premios", () => ({ cuerpo: {} }));
+    const parte = { aparece: true, desde: 6, hasta: 12 };
+    expect(await repo.corregirPremioVideo(T, "VD-1" as never, "p-1", parte)).toMatchObject({ ok: true });
+    expect(ultima()?.cuerpo).toEqual({ premios: [{ premio_id: "p-1", ...parte }] });
+    await repo.corregirPremioVideo(T, "VD-1" as never, "p-1", { ...parte, producto: "nevera", marca: null });
+    expect(ultima()?.cuerpo).toEqual({ premios: [{ premio_id: "p-1", ...parte, producto: "nevera", marca: null }] });
+    await repo.corregirPremioVideo(T, "VD-1" as never, "p-1", { aparece: false });
+    expect(ultima()?.cuerpo).toEqual({ premios: [{ premio_id: "p-1", aparece: false }] });
+    expect(await repo.corregirTipoVideo(T, "VD-1" as never, "otro")).toMatchObject({ ok: true, mensaje: "Guardaste el tipo de video." });
+    expect(ultima()?.cuerpo).toEqual({ premios: [], formato: "otro" });
+  });
+
   it("bloquear, ocultar una pregunta y reintentar una devolución", async () => {
     con(["reclamos.bloquear"]);
     const m = { codigo: "otro", detalle: "Prueba de identidad que no coincide" };

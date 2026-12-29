@@ -94,8 +94,9 @@ export function Modal({
 /**
  * Compartir (FichaCompartir): usa el compartir nativo en pantallas táctiles; si no, el diálogo con lo que se comparte,
  * el enlace para copiar y las salidas a WhatsApp, correo y Facebook.
+ * `alCompartir` se llama solo cuando se completó: el nativo terminó o el enlace quedó copiado.
  */
-export function useCompartir({ titulo, texto, ruta, tarjeta }: { titulo: string; texto: string; ruta: string; tarjeta?: ReactNode }) {
+export function useCompartir({ titulo, texto, ruta, tarjeta, alCompartir }: { titulo: string; texto: string; ruta: string; tarjeta?: ReactNode; alCompartir?: () => void }) {
   const [abierto, setAbierto] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const enlace = typeof window === 'undefined' ? ruta : `${window.location.origin}${ruta}`;
@@ -106,6 +107,7 @@ export function useCompartir({ titulo, texto, ruta, tarjeta }: { titulo: string;
     if (nav?.share && window.matchMedia?.('(pointer: coarse)').matches) {
       try {
         await nav.share({ title: titulo, text: texto, url: enlace });
+        alCompartir?.();
         return;
       } catch {
         /* cancelado o no disponible: se muestra el diálogo */
@@ -119,6 +121,7 @@ export function useCompartir({ titulo, texto, ruta, tarjeta }: { titulo: string;
     try {
       await navigator.clipboard.writeText(enlace);
       setCopiado(true);
+      if (!copiado) alCompartir?.();
     } catch {
       /* sin permiso de portapapeles: el enlace queda visible para copiarlo a mano */
     }

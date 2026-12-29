@@ -91,12 +91,19 @@ para el rifador tenga 20 caracteres) y `aprobar_con_falla`. Nuevas:
 
 ## Parámetros nuevos (con fuente «ley» o «supuesto»)
 
-Todos «supuesto» (ajustables en A11): `soc_feed_peso_gusto` 35, `soc_feed_peso_cierra_pronto` 20,
-`soc_feed_peso_interesa` 20, `soc_feed_peso_nueva` 15, `soc_feed_peso_variedad` 10, `soc_feed_cierre_dias_pleno` 3,
+Todos «supuesto» (ajustables en A11): `soc_feed_peso_gusto` 35, `soc_feed_peso_cierra_pronto` 15,
+`soc_feed_peso_interesa` 15, `soc_feed_peso_siguiendo` 10, `soc_feed_peso_nueva` 15, `soc_feed_peso_variedad` 10, `soc_feed_cierre_dias_pleno` 3,
 `soc_feed_cierre_dias_cero` 30, `soc_feed_nueva_horas` 48, `soc_feed_interes_dias` 7, `soc_reconocer_minimo_pb` 8500,
 `soc_video_duracion_minima` 15,
 `soc_video_duracion_maxima` 60, `soc_video_revision_horas` 24, `soc_video_deshacer_segundos` 10,
 `soc_video_toma_minutos` 30, `soc_atribucion_horas` 24, `soc_preguntas_por_hora` 10, `soc_escasez_umbral_pb` 1000.
+
+## Reconocer productos (`vision/` y `contenido.py`)
+
+Dos trabajos de fondo: `leer_productos` (lo que el rifador escribió) y `reconocer_contenido` (mira cada video publicado una
+vez, en el carril «videos»). Corren en este servidor, sin otro servicio. Qué usa, cuánto acierta y qué no distingue:
+`vision/modelos_ia/LEEME.md`. Si cambian las frases de `vision/catalogo.py`: `python -m scripts.armar_frases_vision`.
+En producción no mira videos hasta que se conecte el servicio de video; lo que escribió el rifador sí cuenta.
 
 ## Eventos que publica y que escucha
 

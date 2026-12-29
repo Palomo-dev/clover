@@ -191,5 +191,10 @@ def leer(foto: Foto, claves: tuple[str, ...] = ()) -> Pagina:
     return pagina
 
 
+def letreros(foto: Foto, lado: int = 960) -> list[Renglon]:
+    """Lo escrito en una foto cualquiera (el cuadro de un video), sin enderezarla ni volver a mirar de cerca."""
+    return _leer(reducir(foto, lado))[0]
+
+
 def _tiene(p: Pagina, claves: tuple[str, ...]) -> bool:
     return any(contiene(p.todo, c) for c in claves)

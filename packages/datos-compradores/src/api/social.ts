@@ -7,7 +7,7 @@ import type { ArchivoSubido, CatalogoCategorias, Comprador, Conversacion, Id, Im
 import type { ClaveOperacion, Operaciones } from './contrato';
 import * as S from './mapeo-social';
 
-type Consulta = Record<string, string | number | boolean | undefined>;
+type Consulta = Record<string, string | number | boolean | string[] | undefined>;
 
 interface PeticionSocial<K extends ClaveOperacion> {
   ruta?: Record<string, string | number>;
@@ -38,6 +38,8 @@ export type MetodosSociales = Pick<
   | 'preguntas'
   | 'preguntar'
   | 'rifasGuardadas'
+  | 'descubrirPagina'
+  | 'videoDescubrir'
   | 'perfilComprador'
   | 'privacidad'
   | 'guardarPrivacidad'
@@ -207,6 +209,20 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
     async descubrir() {
       return (await conCursor((consulta) => llamar('GET /descubrir', { consulta }), 3)).map((x) => S.elementoDescubrirDe(x, base));
     },
+
+    async descubrirPagina({ cursor, intereses, pestana } = {}) {
+      const siguiendo = pestana === 'siguiendo';
+      if (siguiendo) exigirSesion();
+      const mios = siguiendo || ctx.haySesion() ? [] : (intereses ?? []).slice(0, 10);
+      const r = S.abierto(await llamar('GET /descubrir', { consulta: { ...(siguiendo ? { pestana } : {}), ...(cursor ? { cursor } : {}), ...(mios.length ? { intereses: mios } : {}) } }));
+      const siguiente = r.siguiente_cursor;
+      return {
+        items: S.items(r).map((x) => S.elementoDescubrirDe(x, base)),
+        ...(r.hay_mas === true && typeof siguiente === 'string' ? { cursor: siguiente } : {}),
+      };
+    },
+
+    videoDescubrir: async (id) => S.elementoDescubrirDe(await llamar('GET /videos/{codigo}', { ruta: { codigo: id } }), base),
 
     async guardarRifa(rifaId, guardada) {
       exigirSesion();

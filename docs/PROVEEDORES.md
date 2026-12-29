@@ -83,6 +83,8 @@ Ninguna página leída prohíbe las rifas. Falta confirmar con cada uno el aviso
   <https://docs.aws.amazon.com/rekognition/latest/dg/moderation.html>. El análisis *en vivo* cerró para clientes nuevos el
   30 de abril de 2026; el de video guardado no está en esa lista.
 - **Amazon Transcribe**, para leer lo que se dice: US$ 0,006 por minuto. <https://aws.amazon.com/transcribe/pricing/>.
+- **Qué producto, marca y tipo de video es** ya lo reconoce Clover en su propio servidor, con Python: no necesita proveedor
+  (`backend/app/modulos/social_contenido/vision/`).
 - **Claude**, que Clover ya usa, para revisar cuadros del video contra las reglas y el premio publicado.
   <https://platform.claude.com/docs/en/build-with-claude/vision>.
 - **Sightengine**, si se quiere un solo proveedor: desde US$ 29 al mes, con avisos firmados. <https://sightengine.com/docs/>.

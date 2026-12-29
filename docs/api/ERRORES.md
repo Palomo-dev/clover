@@ -238,6 +238,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `DESTINO_REQUERIDO` | Dinos con quién quieres hablar. | social_mensajes |  |
 | `DETALLE_LARGO` | Escribe máximo 200 caracteres. | regalos |  |
 | `DETALLE_MUY_LARGO` | Cuéntanos lo que pasó en hasta 500 caracteres. | social_mensajes |  |
+| `DETALLE_NO_ENCONTRADO` | No encontramos eso en lo que te gusta. | social_contenido |  |
 | `DEVOLUCION_NO_ENCONTRADA` | No encontramos esa devolución. | dinero_entrega |  |
 | `DEVOLUCION_NO_FALLIDA` | Solo se reintenta una devolución que falló en la pasarela. | dinero_entrega |  |
 | `DEVOLUCION_NO_HECHA` | Este pago no tiene una devolución hecha. | documentos |  |
@@ -374,6 +375,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `LUGAR_CONGELADO` | Esta rifa ya se publicó: el lugar donde se vende no cambia. | rifas | en, pt |
 | `LUGAR_DESCONOCIDO` | Esta rifa solo se vende {donde}. Para comprar, activa tu ubicación o completa el municipio en tu  | rifas | en, pt |
 | `LUGAR_INVALIDO` |  | rifas |  |
+| `MARCA_INVALIDA` | Esa marca no es de la categoría del premio. | social_contenido |  |
 | `MAYORIA_DE_EDAD_REQUERIDA` | Para comprar debes ser mayor de 18 años. | acceso, rifadores | en, pt |
 | `MAYOR_DE_EDAD_REQUERIDO` | Para encontrar gente en Clover confirma primero que eres mayor de edad. | social_contenido, social_mensajes |  |
 | `MEDIO_DE_PAGO_INVALIDO` | Elige un medio de pago: {_enumerar(nombres).replace(' y ', ' o ')}. | boletos | en, pt |
@@ -405,6 +407,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MUESTRA_YA_RESPONDIDA` | Otra persona ya miró este caso. | revision_automatica |  |
 | `MUNICIPIO_NO_ENCONTRADO` | No encontramos ese municipio (código DANE de 5 dígitos). | jugadores | en, pt |
 | `NADA_POR_REVISAR` | Este contracargo no tiene nada pendiente de revisar. | dinero_entrega |  |
+| `NADA_QUE_GUARDAR` | Cambia un premio o el tipo de video antes de guardar. | social_contenido |  |
 | `NIT_DIGITO_INVALIDO` |  | rifadores |  |
 | `NIT_INVALIDO` |  | rifadores |  |
 | `NIT_NO_COINCIDE` | El certificado es de otro NIT. | rifadores |  |
@@ -501,7 +504,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PERMISO_DESCONOCIDO` | Ese permiso no existe en la matriz. | soporte_control |  |
 | `PERMISO_PROTEGIDO` | Ese permiso no se le quita al superadministrador: nadie podría volver a aprobar la configuración. | soporte_control |  |
 | `PERSONA_NO_ENCONTRADA` | No encontramos a esa persona en el equipo. | acceso, soporte_control |  |
-| `PESOS_NO_SUMAN_100` | Los cinco pesos son números enteros y suman 100. | social_contenido |  |
+| `PESOS_NO_SUMAN_100` | Los seis pesos son números enteros y suman 100. | social_contenido |  |
 | `PESTANA_INVALIDA` | Elige una pestaña de la lista. | social_mensajes, soporte_control |  |
 | `PILOTO_NO_CONFIGURADO` | Todavía no podemos enviar códigos. Inténtalo más tarde. | acceso | en, pt |
 | `PLAZO_APELACION_VENCIDO` | El plazo para apelar ({plazo} días) ya pasó. | social_mensajes |  |
@@ -526,9 +529,11 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PREMIO_REQUERIDO` | Esta rifa es un combo: di de cuál premio se trata (`?premio=`). | dinero_entrega, rifas |  |
 | `PREMIO_USADO` | El premio debe ser nuevo. | rifas | en, pt |
 | `PREMIO_YA_APROBADO` | Este premio ya está aprobado. | rifas |  |
+| `PRODUCTO_INVALIDO` | Ese producto no es de la categoría del premio. | social_contenido |  |
 | `PROPOSITO_INVALIDO` | Dinos para qué es el archivo: elige un propósito de la lista. | archivos |  |
 | `PROPUESTA_ENVIADA` | Ya enviaste tu propuesta. Te avisamos cuando el rifador responda. | dinero_entrega | en, pt |
 | `PROPUESTA_INVALIDA` |  | dinero_entrega |  |
+| `PROPUESTA_NO_ENCONTRADA` | No tienes una propuesta de esa categoría. | social_contenido |  |
 | `PRORROGA_NO_APLICA` | Esta entrega ya no espera la escritura ni el registro. | dinero_entrega |  |
 | `PRORROGA_TARDE` | Ni con más días alcanza el plazo. Abre un caso de incumplimiento. | dinero_entrega |  |
 | `PRORROGA_YA_DADA` | Este premio ya tuvo más plazo. Se da una sola vez. | dinero_entrega |  |
@@ -734,6 +739,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `TEXTO_MUY_LARGO` | El texto no puede pasar de {maximo} caracteres. | core | en, pt |
 | `TEXTO_NO_ENCONTRADO` | No encontramos ese texto. | internacional | en, pt |
 | `TIPO_CUENTA_REQUERIDO` | Elige si es de ahorros o corriente. | rifadores | en, pt |
+| `TIPO_DE_VIDEO_INVALIDO` | Ese tipo de video no está en la lista. | social_contenido |  |
 | `TIPO_INVALIDO` | Ese tipo de devolución no se pide a mano. | dinero_entrega, soporte_control |  |
 | `TIPO_NO_COINCIDE` | Ese no es el tipo de cuenta. | rifadores |  |
 | `TIPO_NO_PERMITIDO` | Este archivo no es {lista}. Sube un archivo {lista}. | archivos | en, pt |

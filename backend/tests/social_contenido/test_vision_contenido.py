@@ -1,0 +1,381 @@
+"""Qué producto, marca y tipo de contenido tiene cada video, y cómo afina eso los intereses de la persona."""
+
+import io
+from types import SimpleNamespace
+from typing import Any
+
+import cv2
+import numpy as np
+import pytest
+from sqlalchemy import func, select
+
+from app.modulos.rifas.modelos import PremioRifa
+from app.modulos.social_contenido import contenido, gustos
+from app.modulos.social_contenido.modelos import PremioDetalle, VideoContenido, VideoPremio
+from app.modulos.social_contenido.vision import catalogo, cuadros, modelo, reconocer
+from app.modulos.social_contenido.vision.cuadros import Cuadro, VideoNoAbre
+from app.modulos.social_contenido.vision.reconocer import Hallazgo, Premio, Visto
+from tests.fabricas import CARRO, CELULAR, cabeceras, crear_combo, crear_rifador, crear_usuario
+from tests.social_contenido.ayudas import moderador, video_directo
+from tests.social_contenido.test_gustos import _feed, _video
+
+
+def _premio(db: Any, video: Any) -> PremioRifa:
+    return db.scalar(select(PremioRifa).where(PremioRifa.rifa_id == video.rifa_id).order_by(PremioRifa.orden))
+
+
+def _nombrar(db: Any, video: Any, nombre: str) -> Any:
+    premio = _premio(db, video)
+    premio.nombre, premio.descripcion = nombre, None
+    db.commit()
+    return video
+
+
+def _vio(monkeypatch: Any, **k: Any) -> None:
+    """El reconocedor responde `k` para el primer premio: producto, marca, partes, formato, otros."""
+
+    def mirar(fotos: Any, duracion: int, premios: list[Premio]) -> Visto:
+        v = Visto(12)
+        uno = premios[0].id
+        if k.get("producto"):
+            v.productos[uno] = Hallazgo(*k["producto"], (1, 2))
+        if k.get("marca"):
+            v.marcas[uno] = Hallazgo(*k["marca"])
+        v.partes = {uno: k["parte"]} if k.get("parte") else {}
+        v.formato = Hallazgo(*k.get("formato", ("otro", 0)))
+        v.otros = [Hallazgo(*x) for x in k.get("otros", ())]
+        return v
+
+    monkeypatch.setattr(cuadros, "sacar", lambda flujo, *_: [])
+    monkeypatch.setattr(reconocer, "mirar", mirar)
+    monkeypatch.setattr(contenido, "_abrir", lambda db, video: io.BytesIO())
+
+
+# ---- El modelo ---------------------------------------------------------------------------------------------------
+
+
+def test_las_frases_guardadas_son_las_del_catalogo() -> None:
+    assert modelo.al_dia(), "Corre: python -m scripts.armar_frases_vision"
+
+
+def test_en_una_pared_no_inventa_un_producto() -> None:
+    pared = np.full((480, 270, 3), (150, 170, 180), np.uint8)
+    fotos = [Cuadro(float(i), pared) for i in range(3)]
+    v = reconocer.mirar(fotos, 3, [Premio("a", "motos"), Premio("b", "carros")])
+    assert all(h.seguridad_pb < 5000 for h in v.productos.values()) and v.marcas == {} and v.partes == {}
+    assert v.otros == []
+
+
+def _foto_de(monkeypatch: Any, *frases: str) -> list[Cuadro]:
+    """Fotos que el modelo ve justo como esas frases: así se prueban las cuentas sin fotos de nadie."""
+    e, lugar = modelo._frases()
+    filas = np.stack([e[lugar[f]] for f in frases])
+    monkeypatch.setattr(modelo, "convertir", lambda fotos: filas)
+    negra = np.zeros((96, 54, 3), np.uint8)
+    return [Cuadro(i + 0.5, negra) for i in range(len(frases))]
+
+
+def test_dice_en_que_segundos_sale_cada_premio_del_combo(monkeypatch) -> None:
+    moto = catalogo.PRODUCTO["moto-deportiva"].frases[0]
+    iphone = catalogo.PRODUCTO["celular-iphone"].frases[0]
+    fotos = _foto_de(monkeypatch, moto, moto, moto, iphone, iphone, iphone)
+    v = reconocer.mirar(fotos, 6, [Premio("m", "motos"), Premio("c", "celulares")])
+    assert v.partes["m"][:2] == (0, 3) and v.partes["c"][:2] == (3, 6)
+    assert v.productos["m"].codigo == "moto-deportiva" and v.productos["c"].codigo == "celular-iphone"
+    # Dos celulares iguales no se separan solos.
+    assert reconocer.mirar(fotos, 6, [Premio("a", "celulares"), Premio("b", "celulares")]).partes == {}
+
+
+def test_lo_que_no_es_de_la_rifa_queda_solo_para_el_equipo(monkeypatch) -> None:
+    moto = catalogo.PRODUCTO["moto-deportiva"].frases[0]
+    nevera = catalogo.PRODUCTO["nevera"].frases[0]
+    v = reconocer.mirar(_foto_de(monkeypatch, moto, moto, nevera, nevera), 4, [Premio("m", "motos")])
+    assert v.productos["m"].codigo == "moto-deportiva" and [h.codigo for h in v.otros] == ["nevera"]
+
+
+def test_lee_la_marca_escrita_y_con_una_sola_vez_no_basta() -> None:
+    premios = [Premio("m", "motos")]
+    assert reconocer._marcas([("nueva yamaha 2026", 0.1), ("yamaha", 0.1), ("", 0)], premios)["m"].seguridad_pb == 9000
+    assert reconocer._marcas([("yamaha", 0.1), ("", 0)], premios)["m"].seguridad_pb == 6000
+    assert reconocer._marcas([("samsung", 0.1), ("samsung", 0.1)], premios) == {}
+
+
+def test_saca_fotos_de_un_video_de_verdad_y_rechaza_lo_que_no_es(tmp_path) -> None:
+    ruta = tmp_path / "v.mp4"
+    v = cv2.VideoWriter(str(ruta), cv2.VideoWriter_fourcc(*"mp4v"), 10, (64, 96))
+    for i in range(40):
+        v.write(np.full((96, 64, 3), 255 if i >= 20 else 0, np.uint8))
+    v.release()
+    with open(ruta, "rb") as f:
+        fotos = cuadros.sacar(f, 4)
+    assert [round(c.segundo, 1) for c in fotos] == [0.5, 1.5, 2.5, 3.5]
+    assert [c.foto.mean() > 128 for c in fotos] == [False, False, True, True]
+    # Una lista que manda a leer otra dirección no es un video.
+    for malo in (b"#EXTM3U\nhttp://ejemplo.test/x.ts\n", b"", ruta.read_bytes()[:200]):
+        with pytest.raises(VideoNoAbre):
+            cuadros.sacar(io.BytesIO(malo))
+
+
+# ---- Lo que queda guardado ---------------------------------------------------------------------------------------
+
+
+def test_lo_declarado_se_lee_sin_mirar_el_video_y_se_corrige_si_cambia(db) -> None:
+    v = _nombrar(db, _video(db, "Motos"), "Yamaha NMAX 2026")
+    assert contenido.declarar_pendientes(db) == 1 and contenido.declarar_pendientes(db) == 0
+    fila = db.scalar(select(PremioDetalle))
+    assert (fila.producto, fila.marca, fila.producto_origen) == ("moto-scooter", "yamaha", "declarado")
+    _nombrar(db, v, "Honda XR150")
+    assert contenido.declarar_pendientes(db) == 1
+    db.refresh(fila)
+    assert (fila.producto, fila.marca) == ("moto-todoterreno", "honda")
+
+
+def test_reconoce_lo_que_el_rifador_no_escribio(db, monkeypatch) -> None:
+    v = _nombrar(db, _video(db, "Motos"), "La moto de tus sueños")
+    _vio(monkeypatch, producto=("moto-deportiva", 9200), marca=("yamaha", 9000), formato=("persona_explica", 9100))
+    assert contenido.reconocer_videos(db) == 1 and contenido.reconocer_videos(db) == 0
+    fila = db.scalar(select(PremioDetalle))
+    assert (fila.producto, fila.producto_origen, fila.marca, fila.marca_origen) == (
+        "moto-deportiva",
+        "reconocido",
+        "yamaha",
+        "reconocido",
+    )
+    assert db.get(VideoContenido, v.id).formato == "persona_explica"
+
+
+def test_con_poca_seguridad_no_se_usa_y_queda_por_confirmar(cliente, db, monkeypatch) -> None:
+    v = _nombrar(db, _video(db, "Motos"), "La moto de tus sueños")
+    _vio(monkeypatch, producto=("moto-deportiva", 7000), formato=("persona_explica", 6000))
+    contenido.reconocer_videos(db)
+    fila = db.scalar(select(PremioDetalle))
+    assert fila.producto is None and fila.sugerido["producto"] == "moto-deportiva"
+    assert db.get(VideoContenido, v.id).formato is None
+    _, t = moderador(db)
+    p = cliente.get(f"/admin/videos/{v.codigo}/premios", headers=cabeceras(t)).json()
+    assert p["premios"][0]["sugerido"] == {
+        "producto": "moto-deportiva",
+        "producto_nombre": "Moto deportiva",
+        "seguridad_pb": 7000,
+        "contradice": False,
+    }
+
+
+def test_si_el_video_contradice_lo_declarado_manda_lo_declarado_y_se_avisa(db, monkeypatch) -> None:
+    _nombrar(db, _video(db, "Motos"), "Yamaha NMAX 2026")
+    _vio(monkeypatch, producto=("moto-deportiva", 9500))
+    contenido.reconocer_videos(db)
+    fila = db.scalar(select(PremioDetalle))
+    assert (fila.producto, fila.producto_origen) == ("moto-scooter", "declarado")
+    assert fila.sugerido["producto"] == "moto-deportiva" and fila.sugerido["contradice"] is True
+
+
+def test_lo_que_dijo_una_persona_no_se_vuelve_a_tocar(cliente, db, monkeypatch) -> None:
+    v = _nombrar(db, _video(db, "Motos"), "La moto de tus sueños")
+    premio = _premio(db, v)
+    _, t = moderador(db)
+    url = f"/admin/videos/{v.codigo}/premios"
+    uno = {"premio_id": str(premio.id), "desde": 0, "hasta": 10, "producto": "moto-urbana", "marca": "bajaj"}
+    r = cliente.put(url, headers=cabeceras(t), json={"premios": [uno], "formato": "prueba_en_uso"})
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert p["premios"][0]["producto_nombre"] == "Moto urbana" and p["premios"][0]["producto_origen"] == "persona"
+    assert p["contenido"]["formato"] == "prueba_en_uso" and p["faltan"] == 0
+    assert {x["codigo"] for x in p["premios"][0]["productos"]} == {x.codigo for x in catalogo.productos_de("motos")}
+    _vio(monkeypatch, producto=("moto-deportiva", 9900), marca=("yamaha", 9900), formato=("persona_explica", 9900))
+    contenido.reconocer_videos(db)
+    _nombrar(db, v, "Yamaha NMAX")
+    contenido.declarar_pendientes(db)
+    fila = db.scalar(select(PremioDetalle))
+    db.refresh(fila)
+    assert (fila.producto, fila.marca) == ("moto-urbana", "bajaj")
+    assert db.get(VideoContenido, v.id).formato == "prueba_en_uso"
+    # Un producto de otra categoría no entra.
+    malo = {**uno, "producto": "nevera"}
+    r = cliente.put(url, headers=cabeceras(t), json={"premios": [malo]})
+    assert r.status_code == 422 and r.json()["error"]["codigo"] == "PRODUCTO_INVALIDO"
+
+
+def test_los_segundos_que_vio_reemplazan_lo_que_no_habia_visto_nadie(db, monkeypatch) -> None:
+    rifador, _ = crear_rifador(db)
+    combo = crear_combo(db, rifador, [CARRO, CELULAR], cantidad=1000, con_numeros=False)
+    video_directo(db, combo)
+    _vio(monkeypatch, producto=("carro-suv", 9200), parte=(0, 12, 9400))
+    contenido.reconocer_videos(db)
+    filas = db.execute(
+        select(VideoPremio.estado, VideoPremio.desde, VideoPremio.hasta)
+        .join(PremioRifa, PremioRifa.id == VideoPremio.premio_id)
+        .order_by(PremioRifa.orden)
+    ).all()
+    assert [tuple(f) for f in filas] == [("reconocido", 0, 12), ("por_confirmar", None, None)]
+
+
+def test_si_el_video_no_abre_se_intenta_tres_veces_y_no_estorba(cliente, db) -> None:
+    v = _video(db, "Motos")
+    assert contenido.reconocer_videos(db) == 0
+    fila = db.get(VideoContenido, v.id)
+    assert (fila.estado, fila.intentos) == ("fallo", 1)
+    assert contenido.reconocer_videos(db) == 0 and fila.intentos == 1  # no insiste enseguida
+    for n in (2, 3, 3):
+        db.refresh(fila)
+        fila.analizado_en = fila.analizado_en - contenido.ESPERA * 2
+        db.commit()
+        contenido.reconocer_videos(db)
+        db.refresh(fila)
+        assert fila.intentos == n
+    assert [i["codigo"] for i in _feed(cliente, None)] == [v.codigo]
+
+
+# ---- Los intereses -----------------------------------------------------------------------------------------------
+
+
+def _aprende(cliente: Any, db: Any, h: dict[str, str], nombre: str, cuantos: int, segundos: int = 30) -> None:
+    for _ in range(cuantos):
+        v = _nombrar(db, _video(db, "Motos"), nombre)
+        cliente.post(f"/videos/{v.codigo}/vistas", headers=h, json={"segundos": segundos})
+    contenido.declarar_pendientes(db)
+
+
+def test_entre_motos_sale_primero_el_tipo_y_la_marca_que_mas_ve(cliente, db) -> None:
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    _aprende(cliente, db, h, "Yamaha R15", 3)
+    deportiva = _nombrar(db, _video(db, "Motos", dias=70), "Kawasaki Ninja 300")
+    marca = _nombrar(db, _video(db, "Motos", dias=70), "Yamaha NMAX")
+    otra = _nombrar(db, _video(db, "Motos", dias=70), "Honda XR150")
+    contenido.declarar_pendientes(db)
+    items = _feed(cliente, token)[:3]
+    assert [i["codigo"] for i in items] == [deportiva.codigo, marca.codigo, otra.codigo]
+    puntos = [i["puntaje_partes"]["gusto"] for i in items]
+    assert puntos[0] > puntos[1] > puntos[2] > 0
+    assert items[0]["por_que"][0] == "Porque te gustan las motos deportivas"
+    assert items[1]["por_que"][0] == "Porque ves videos de Yamaha"
+    assert items[2]["por_que"][0] == "Porque te gustan las motos"
+    g = cliente.get("/cuenta/gustos", headers=h).json()
+    assert g["categorias"][0]["detalles"] == [
+        {"tipo": "producto", "codigo": "moto-deportiva", "nombre": "Moto deportiva"},
+        {"tipo": "marca", "codigo": "yamaha", "nombre": "Yamaha"},
+    ]
+    assert "Qué productos, marcas y tipos de video ves" in g["usamos"]
+
+
+def test_con_dos_videos_todavia_no_saca_conclusiones(cliente, db) -> None:
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    _aprende(cliente, db, h, "Yamaha R15", 2)
+    assert cliente.get("/cuenta/gustos", headers=h).json()["categorias"][0]["detalles"] == []
+
+
+def test_pasar_rapido_un_producto_lo_baja_pero_no_borra_la_categoria(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    laura.intereses = ["motos"]
+    db.commit()
+    h = cabeceras(token)
+    for _ in range(4):
+        v = _nombrar(db, _video(db, "Motos"), "Yamaha NMAX")
+        cliente.post(f"/videos/{v.codigo}/vistas", headers=h, json={"segundos": 1, "salida": "deslizo"})
+    scooter = _nombrar(db, _video(db, "Motos"), "Vespa Primavera")
+    trocha = _nombrar(db, _video(db, "Motos"), "Honda XR150")
+    contenido.declarar_pendientes(db)
+    items = _feed(cliente, token)
+    assert [i["codigo"] for i in items[:2]] == [trocha.codigo, scooter.codigo]
+    assert 0 < items[1]["puntaje_partes"]["gusto"] < items[0]["puntaje_partes"]["gusto"]
+
+
+def test_quitar_un_producto_borrar_y_apagar(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    h = cabeceras(token)
+    _aprende(cliente, db, h, "Yamaha R15", 3)
+    r = cliente.delete("/cuenta/gustos/detalles/producto/moto-deportiva", headers=h)
+    assert r.status_code == 200, r.text
+    assert [d["codigo"] for d in r.json()["categorias"][0]["detalles"]] == ["yamaha"]
+    fila = gustos.fila_de(db, laura.id, crear=True)
+    gustos.recalcular(db, fila)
+    db.commit()
+    assert "moto-deportiva" not in fila.detalle.get("producto", {})
+    assert cliente.delete("/cuenta/gustos/detalles/producto/no-existe", headers=h).status_code == 404
+    cliente.patch("/cuenta/gustos", headers=h, json={"aprender": False})
+    nueva = _nombrar(db, _video(db, "Motos"), "Yamaha R15")
+    contenido.declarar_pendientes(db)
+    assert next(i for i in _feed(cliente, token) if i["codigo"] == nueva.codigo)["puntaje_partes"]["gusto"] == 0
+    cliente.delete("/cuenta/gustos", headers=h)
+    db.refresh(fila)
+    assert fila.detalle == {} and fila.detalle_fuera == []
+
+
+def test_el_tipo_de_video_que_le_gusta_desempata(cliente, db) -> None:
+    laura, token = crear_usuario(db)
+    laura.intereses = ["motos"]
+    h = cabeceras(token)
+
+    def con(formato: str, video: Any) -> Any:
+        db.add(VideoContenido(video_id=video.id, estado="listo", formato=formato, version=modelo.VERSION, visto={}))
+        db.commit()
+        return video
+
+    for _ in range(3):
+        v = con("persona_explica", _video(db, "Celulares"))
+        cliente.post(f"/videos/{v.codigo}/vistas", headers=h, json={"segundos": 30})
+    explica = con("persona_explica", _video(db, "Motos"))
+    cerca = con("producto_de_cerca", _video(db, "Motos"))
+    items = _feed(cliente, token)[:2]
+    assert [i["codigo"] for i in items] == [explica.codigo, cerca.codigo]
+    assert cliente.get("/cuenta/gustos", headers=h).json()["contenidos"] == [
+        {"tipo": "formato", "codigo": "persona_explica", "nombre": "Una persona explica"}
+    ]
+    assert db.scalar(select(func.count()).select_from(VideoContenido)) == 5
+
+
+def test_un_video_que_rompe_el_reconocedor_no_deja_sin_mirar_a_los_demas(db, monkeypatch) -> None:
+    _video(db, "Motos"), _video(db, "Motos")
+    _vio(monkeypatch, producto=("moto-deportiva", 9200))
+    bien, veces = reconocer.mirar, []
+
+    def mirar(*a: Any) -> Visto:
+        veces.append(1)
+        if len(veces) == 1:
+            raise RuntimeError("raro")
+        return bien(*a)
+
+    monkeypatch.setattr(reconocer, "mirar", mirar)
+    assert contenido.reconocer_videos(db) == 1
+    estados = db.scalars(select(VideoContenido.estado).order_by(VideoContenido.estado)).all()
+    assert estados == ["fallo", "listo"]
+
+
+def test_el_tipo_de_video_se_guarda_sin_mandar_premios(cliente, db) -> None:
+    v = _video(db, "Motos")
+    _, t = moderador(db)
+    url = f"/admin/videos/{v.codigo}/premios"
+    antes = cliente.get(url, headers=cabeceras(t)).json()
+    r = cliente.put(url, headers=cabeceras(t), json={"formato": "prueba_en_uso"})
+    assert r.status_code == 200, r.text
+    assert r.json()["contenido"]["formato"] == "prueba_en_uso"
+    # Nadie confirmó cuándo sale el premio: eso queda como estaba.
+    cuando = [(x["estado"], x["desde"], x["hasta"]) for x in antes["premios"]]
+    assert [(x["estado"], x["desde"], x["hasta"]) for x in r.json()["premios"]] == cuando
+    vacio = cliente.put(url, headers=cabeceras(t), json={"premios": []})
+    assert vacio.status_code == 422 and vacio.json()["error"]["codigo"] == "NADA_QUE_GUARDAR"
+
+
+def test_un_televisor_en_tecnologia_se_reconoce_se_corrige_y_se_puede_quitar(cliente, db, monkeypatch) -> None:
+    v = _nombrar(db, _video(db, "Computadores y tecnología"), "Televisor de 65 pulgadas")
+    premio = _premio(db, v)
+    assert contenido.declarar_pendientes(db) >= 1
+    assert db.get(PremioDetalle, premio.id).producto == "televisor"
+    # Se mira con lo que es, no con los computadores.
+    assert [(p.categoria, p.producto) for p in contenido._esperados(db, v.rifa_id)] == [
+        ("electrodomesticos", "televisor")
+    ]
+    _, t = moderador(db)
+    url = f"/admin/videos/{v.codigo}/premios"
+    p = cliente.get(url, headers=cabeceras(t)).json()["premios"][0]
+    assert "televisor" in {x["codigo"] for x in p["productos"]}
+    assert "challenger" in {x["codigo"] for x in p["marcas"]}
+    parte = {"premio_id": str(premio.id), "desde": 0, "hasta": 9, "producto": "televisor", "marca": "challenger"}
+    r = cliente.put(url, headers=cabeceras(t), json={"premios": [parte]})
+    assert r.status_code == 200, r.text
+    fila = SimpleNamespace(aprender=True, detalle={"producto": {"televisor": 2}, "marca": {"challenger": 1}})
+    for categoria in ("computadores-y-tecnologia", "electrodomesticos"):
+        assert [x["codigo"] for x in gustos._detalles(fila, categoria)] == ["televisor", "challenger"]
+    assert gustos._detalles(fila, "celulares") == []

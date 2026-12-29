@@ -36,6 +36,7 @@ NOMBRES = {
     "cierra_pronto": "Cierra pronto",
     "interesa": "Le interesa a mucha gente",
     "nueva": "Es nueva",
+    "siguiendo": "Sigue al rifador",
     "variedad": "Variedad",
 }
 
@@ -53,13 +54,14 @@ def resumen(db: Session) -> dict[str, Any]:
     vistas, completas = db.execute(
         select(func.count(), func.count().filter(Vista.segundos >= Video.duracion_segundos * 0.9))
         .join(Video, Video.id == Vista.video_id)
-        .where(Vista.vista_en >= desde)
+        .where(Vista.vista_en >= desde, Vista.rapida.is_(False))
     ).one()
     return {
         "pesos": [{"clave": k, "nombre": NOMBRES[k], "valor": v} for k, v in vigentes(db).items()],
         "ultimos_7_dias": {
             "vistas": vistas,
             "hasta_el_final_pb": completas * 10_000 // vistas if vistas else None,
+            "pasados_rapido": contar(Vista.vista_en, Vista.rapida.is_(True)),
             "guardados": contar(Guardado.guardado_en),
             "compartidos": contar(Compartido.compartido_en),
             "no_me_interesa": contar(Descarte.creado_en),
@@ -118,7 +120,7 @@ def validar_pesos(db: Session, _objeto_id: str, datos: dict[str, Any], _actor: U
     nuevos = datos.get("pesos") or {}
     enteros = all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 100 for v in nuevos.values())
     if set(nuevos) != set(orden.CLAVES_PESO) or not enteros or sum(nuevos.values()) != 100:
-        raise ErrorClover("PESOS_NO_SUMAN_100", "Los cinco pesos son números enteros y suman 100.", 422)
+        raise ErrorClover("PESOS_NO_SUMAN_100", "Los seis pesos son números enteros y suman 100.", 422)
     antes = vigentes(db)
     if nuevos == antes:
         raise ErrorClover("SIN_CAMBIOS", "Los pesos son iguales a los vigentes.", 422)
@@ -151,7 +153,8 @@ def pedir_pesos(db: Session, actor: Usuario, cuerpo: dict[str, Any]) -> dict[str
         "descubrir",
         cuerpo["motivo_codigo"],
         cuerpo.get("motivo_detalle"),
-        {"pesos": {k: cuerpo[k] for k in orden.CLAVES_PESO}},
+        # Un panel sin actualizar no manda el sexto: se queda el de hoy.
+        {"pesos": {**vigentes(db), **{k: cuerpo[k] for k in orden.CLAVES_PESO if cuerpo.get(k) is not None}}},
     )
     return {
         "aprobacion": ap.codigo,

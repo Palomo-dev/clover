@@ -208,8 +208,7 @@ function FormularioReporte({
         return { titulo: `Rifa ${rifa.nombre} · ${rifador.nombre}`, bloquear: { id: rifador.id, nombre: rifador.nombre } };
       }
       if (objeto === 'video') {
-        const lista = await repo.descubrir();
-        const el = lista.find((x) => x.video.id === id);
+        const el = await repo.videoDescubrir(id).catch(() => null);
         if (!el) return { titulo: 'Video' };
         return {
           titulo: `Video “${el.video.titulo}” · ${el.rifador.nombre}`,

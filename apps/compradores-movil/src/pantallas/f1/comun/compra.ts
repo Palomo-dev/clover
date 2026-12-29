@@ -22,6 +22,7 @@ let enCurso: ReservaEnCurso | null = null;
 let medio: MedioPago | null = null;
 let pistaVista = false;
 let silenciado = false;
+let propuestaVista = false;
 const selecciones = new Map<string, { numeros: string[]; hasta: number }>();
 const ultimosPagos = new Map<string, { medio: MedioPago; fecha: string; referencia?: string }>();
 
@@ -67,12 +68,19 @@ export const compra = {
     silenciado = v;
   },
 
+  /** «¿Quieres ver más?» sale una sola vez mientras la app esté abierta. */
+  propuestaVista: () => propuestaVista,
+  marcarPropuesta() {
+    propuestaVista = true;
+  },
+
   /** Solo para pruebas. */
   reiniciar() {
     enCurso = null;
     medio = null;
     pistaVista = false;
     silenciado = false;
+    propuestaVista = false;
     selecciones.clear();
     ultimosPagos.clear();
   },

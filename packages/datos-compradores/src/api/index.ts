@@ -414,7 +414,7 @@ function codigoApiDe(e: unknown): string | undefined {
   return e instanceof ErrorDatos ? (e.detalle as DetalleErrorApi | undefined)?.codigoApi : undefined;
 }
 
-type Consulta = Record<string, string | number | boolean | undefined>;
+type Consulta = Record<string, string | number | boolean | string[] | undefined>;
 
 interface Peticion<K extends ClaveOperacion> {
   ruta?: Record<string, string | number>;
@@ -506,7 +506,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
   function urlDe(ruta: string, consulta?: Consulta): string {
     const url = new URL(`${base}${ruta.startsWith('/') ? '' : '/'}${ruta}`);
-    for (const [k, v] of Object.entries(consulta ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
+    for (const [k, v] of Object.entries(consulta ?? {})) {
+      if (Array.isArray(v)) v.forEach((x) => url.searchParams.append(k, x));
+      else if (v !== undefined) url.searchParams.set(k, String(v));
+    }
     return url.toString();
   }
 

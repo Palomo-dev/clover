@@ -122,7 +122,7 @@ function Rifador({ d }: { d: DetalleVideo }) {
   );
 }
 
-/** A13. Estados: ?id= · ?filtros=1 · ?accion=rechazar · aprobar · retirar · premio (con ?premio=) · reglas. */
+/** A13. Estados: ?id= · ?filtros=1 · ?accion=rechazar · aprobar · retirar · premio (con ?premio= y ?producto=confirmar|dejar) · tipo (con ?formato=confirmar) · reglas. */
 export default async function Videos({ searchParams }: { searchParams: Promise<Parametros> }) {
   const p = await searchParams;
   const { token, sesion } = await exigirPantalla("A13");
@@ -147,9 +147,9 @@ export default async function Videos({ searchParams }: { searchParams: Promise<P
   const accion = param(p, "accion");
   const con = (a: string) => urlCon(RUTA, p, { ...(d ? { id: d.id } : {}), accion: a });
   const conApi = fuenteDeDatos() === "api";
-  // Lo que solo tiene el servidor: qué premio sale en cada momento y la señal del asistente sobre lo que dice.
+  // Qué premio sale en cada momento y, solo con el servidor, la señal del asistente sobre lo que dice.
   const [premios, senal] = await Promise.all([
-    d && conApi ? repo.premiosVideo(token, d.id).then((x) => (x.ok ? x.valor : null)) : null,
+    d ? repo.premiosVideo(token, d.id).then((x) => (x.ok ? x.valor : null)) : null,
     d && conApi && d.estado === "por_revisar" && !d.sugerencia
       ? repo
           .riesgoContenido(token, { texto: d.transcripcionTexto ?? "", subtitulos: d.textoEnPantalla.map((x) => x.texto), rifa: d.rifa.id })
@@ -158,7 +158,8 @@ export default async function Videos({ searchParams }: { searchParams: Promise<P
   ]);
   const sugerencia = d?.sugerencia ?? senal;
   const puedeRetirar = conApi && d?.estado === "aprobado" && tienePermiso(sesion, "videos.decidir");
-  const volver = urlCon(RUTA, p, { accion: undefined, premio: undefined });
+  const corregible = d?.estado === "por_revisar" || d?.estado === "aprobado";
+  const volver = urlCon(RUTA, p, { accion: undefined, premio: undefined, producto: undefined, formato: undefined });
   const despues = urlCon(RUTA, p, { accion: undefined, id: undefined });
   const ahora = sesion.ahora;
   const r = cola.resumen;
@@ -225,7 +226,7 @@ export default async function Videos({ searchParams }: { searchParams: Promise<P
             { codigo: "rechazados", texto: "Rechazados" },
             { codigo: "todos", texto: "Todos" },
             ...(fuenteDeDatos() === "api" && tienePermiso(sesion, "fotos.decidir") ? [{ codigo: "fotos", texto: "Fotos", href: "/videos/fotos" }] : []),
-            ...(conApi && tienePermiso(sesion, "descubrir.ver") ? [{ codigo: "descubrir", texto: "Orden de Descubrir", href: "/videos/descubrir" }] : []),
+            ...(tienePermiso(sesion, "descubrir.ver") ? [{ codigo: "descubrir", texto: "Orden de Descubrir", href: "/videos/descubrir" }] : []),
           ]}
         />
       }
@@ -361,7 +362,7 @@ export default async function Videos({ searchParams }: { searchParams: Promise<P
                 {d.decision.motivo.notaInterna && <p className="pn-tenue">Nota interna: {d.decision.motivo.notaInterna}</p>}
               </SeccionDetalle>
             )}
-            {premios && <SeccionPremiosVideo premios={premios} editable={d.estado !== "retirado"} href={(x) => urlCon(RUTA, p, { id: d.id, accion: "premio", premio: x })} />}
+            {premios && <SeccionPremiosVideo premios={premios} editable={corregible} href={(x) => urlCon(RUTA, p, { id: d.id, premio: undefined, producto: undefined, formato: undefined, ...x })} />}
             <SeccionDetalle titulo="Lo que dice">
               {d.transcripcionIncompleta && (
                 <p className="pn-nota" role="note">
@@ -442,11 +443,13 @@ export default async function Videos({ searchParams }: { searchParams: Promise<P
         </dl>
         <PieDialogo hrefCerrar={volver} cancelar="Cerrar" />
       </Dialogo>
-      {d && conApi && (
+      {d && (
         <DialogosVideoServidor
           d={d}
-          premios={premios}
+          premios={corregible ? premios : null}
           premio={param(p, "premio")}
+          producto={param(p, "producto")}
+          formato={param(p, "formato")}
           accion={accion}
           volver={volver}
           motivos={accion === "retirar" ? await listaDe(repo, token, "retiro_video") : []}

@@ -211,3 +211,31 @@ describe("Idioma y país", () => {
     expect(quitar).toHaveBeenCalledWith("MX");
   });
 });
+
+describe("Lo que te gusta, al detalle", () => {
+  it("muestra productos y marcas bajo su categoría y los tipos de video, y se quitan", async () => {
+    await abrir(Gustos);
+    expect(await screen.findByText("Moto deportiva")).toBeTruthy();
+    expect(screen.getByText("Videos que más ves")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Quitar Yamaha" }));
+    await waitFor(() => expect(screen.queryByText("Yamaha")).toBeNull());
+    expect(screen.getByText("Moto deportiva")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Quitar Una persona explica" }));
+    await waitFor(() => expect(screen.queryByText("Videos que más ves")).toBeNull());
+  });
+
+  it("si no se pudo quitar, lo dice y sigue ahí", async () => {
+    await abrir(Gustos, { quitarDetalleGusto: SIN_RED });
+    await fireEvent.press(await screen.findByRole("button", { name: "Quitar Yamaha" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Quitar Yamaha" })).toBeEnabled());
+    expect(screen.queryByText("Quitamos Yamaha.")).toBeNull();
+  });
+
+  it("sin detalles no aparece nada nuevo", async () => {
+    const g = await crearRepoPrueba({ ahora: () => HOY }).gustos();
+    await abrir(Gustos, { gustos: async () => ({ ...g, categorias: g.categorias.map(({ detalles: _, ...c }) => c), contenidos: [] }) });
+    expect(await screen.findByText("Qué más te mostramos")).toBeTruthy();
+    expect(screen.queryByText("Videos que más ves")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Quitar / })).toBeNull();
+  });
+});

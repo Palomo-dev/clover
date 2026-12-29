@@ -4,7 +4,7 @@
  * completa con datos de ejemplo.
  */
 import type { AvisoBandeja, IconoAviso, MetodosAvisos } from '../avisos';
-import type { AjusteGusto, Gusto, Gustos, MetodosGustos, MotivoNoInteresa, NivelGusto, PorQueVideo } from '../gustos';
+import type { AjusteGusto, DetalleGusto, Gusto, Gustos, MetodosGustos, MotivoNoInteresa, NivelGusto, PorQueVideo } from '../gustos';
 import { unirNombres } from '../gustos';
 import type { ClaveLegal, CodigoIdioma, Idioma, MetodosInternacional, Pais, Region, TextoLegal } from '../internacional';
 import { IDIOMAS, NOMBRE_MONEDA } from '../internacional';
@@ -231,6 +231,13 @@ function conCampoRegalo(e: unknown): unknown {
 const NIVELES: readonly NivelGusto[] = ['mucho', 'bastante', 'algo', 'poco', 'nunca'];
 const AJUSTES: readonly AjusteGusto[] = ['mas', 'normal', 'menos', 'nunca'];
 
+const detallesDe = (x: unknown, tipos: readonly DetalleGusto['tipo'][]): DetalleGusto[] =>
+  lista(x).flatMap((d) => {
+    const o = abierto(d);
+    const [tipo, codigo, nombre] = [tipos.find((t) => t === o.tipo), texto(o.codigo), texto(o.nombre)];
+    return tipo && codigo && nombre ? [{ tipo, codigo, nombre }] : [];
+  });
+
 export function gustosDe(x: unknown): Gustos {
   const o = abierto(x);
   const m = abierto(o.mostrar);
@@ -248,9 +255,11 @@ export function gustosDe(x: unknown): Gustos {
         motivo: texto(q.motivo) ?? '',
         elegida: q.elegida === true,
         ajuste: uno(q.ajuste, AJUSTES, 'normal'),
+        detalles: detallesDe(q.detalles, ['producto', 'marca']),
       };
     }),
     agregar: lista(o.agregar).map((c) => ({ codigo: texto(abierto(c).codigo) ?? '', nombre: texto(abierto(c).nombre) ?? '' })),
+    contenidos: detallesDe(o.contenidos, ['formato']),
     mostrar: { cierranPronto: m.cierran_pronto !== false, nuevas: m.nuevas !== false, distinto: m.distinto !== false },
     usamos: textos(o.usamos),
     noUsamos: textos(o.no_usamos),
@@ -402,6 +411,24 @@ export function crearCuentaComunidad(ctx: ContextoCuentaComunidad): MetodosCuent
     async borrarGustos() {
       exigirSesion();
       return gustosDe(await llamar('DELETE /cuenta/gustos'));
+    },
+    async quitarDetalleGusto(tipo, codigo) {
+      exigirSesion();
+      return gustosDe(await llamar('DELETE /cuenta/gustos/detalles/{tipo}/{codigo}', { ruta: { tipo, codigo } }));
+    },
+    async registrarVista(videoId, { segundos, salida }) {
+      if (!ctx.haySesion()) return null;
+      const r = abierto(await llamar('POST /videos/{codigo}/vistas', { ruta: { codigo: videoId }, cuerpo: { segundos: Math.min(3600, Math.max(0, Math.floor(segundos))), salida } }));
+      const p = abierto(r.propuesta);
+      const [categoria, frase] = [texto(p.categoria), texto(p.texto)];
+      return categoria && frase ? { categoria, nombre: texto(p.nombre) ?? categoria, texto: frase } : null;
+    },
+    async responderPropuesta(categoria, respuesta) {
+      exigirSesion();
+      return texto(abierto(await llamar('POST /cuenta/gustos/propuestas/{categoria}', { ruta: { categoria }, cuerpo: { respuesta } })).mensaje) ?? 'Listo.';
+    },
+    async registrarCompartido(videoId) {
+      await llamar('POST /videos/{codigo}/compartidos', { ruta: { codigo: videoId } });
     },
     async porQueVideo(videoId): Promise<PorQueVideo> {
       const [r, e] = await Promise.all([llamar('GET /videos/{codigo}/por-que', { ruta: { codigo: videoId } }).then(abierto), elemento(videoId).catch(() => null)]);

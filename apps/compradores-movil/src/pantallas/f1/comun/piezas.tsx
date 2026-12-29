@@ -40,13 +40,15 @@ export function textoCompartirRifa(rifa: Rifa): string {
   return `Mira esta rifa en Clover: ${rifa.nombre}. Boleto: ${pesos(rifa.precioBoleto, rifa.moneda)}. Sorteo: ${fecha(rifa.fechaSorteo)}, ${nombreLoteria(rifa.loteria)}.`;
 }
 
-/** Hoja de compartir del sistema con el texto y el enlace de la ficha. */
-export async function compartirRifa(rifa: Rifa): Promise<void> {
+/** Hoja de compartir del sistema con el texto y el enlace de la ficha. `true` si el teléfono dice que sí se compartió. */
+export async function compartirRifa(rifa: Rifa): Promise<boolean> {
   const enlace = Linking.createURL(`/rifa/${rifa.id}`);
   try {
-    await Share.share({ message: `${textoCompartirRifa(rifa)} ${enlace}`, url: enlace, title: rifa.nombre });
+    const r = await Share.share({ message: `${textoCompartirRifa(rifa)} ${enlace}`, url: enlace, title: rifa.nombre });
+    return r.action === Share.sharedAction;
   } catch {
     /* La persona cerró la hoja o el sistema no la ofrece: no hay nada que avisar. */
+    return false;
   }
 }
 

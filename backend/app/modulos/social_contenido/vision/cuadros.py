@@ -1,0 +1,67 @@
+"""Fotos repartidas a lo largo de un video, con OpenCV. El video se abre desde una copia temporal que se borra."""
+
+import os
+import shutil
+import tempfile
+from dataclasses import dataclass
+from typing import BinaryIO
+
+import cv2
+
+from app.modulos.identidad.imagen import Foto, reducir
+
+# Un video subido puede traer por dentro la dirección de otro: que solo se lea el archivo.
+os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "protocol_whitelist;file")
+
+CUANTOS = 12
+LADO = 960
+LADO_MAXIMO = 8192
+CAJAS = (b"ftyp", b"moov", b"wide", b"mdat", b"free", b"skip")  # cómo empieza un MP4 o un MOV
+
+
+class VideoNoAbre(Exception):
+    """No es un video, está dañado o viene en un formato que no se puede leer."""
+
+
+@dataclass(frozen=True)
+class Cuadro:
+    segundo: float
+    foto: Foto
+
+
+def sacar(flujo: BinaryIO, cuantos: int = CUANTOS) -> list[Cuadro]:
+    """Hasta `cuantos`, a igual distancia. Quien llama cierra `flujo`."""
+    comienzo = flujo.read(12)
+    if comienzo[4:8] not in CAJAS:
+        raise VideoNoAbre("tipo")
+    copia = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)  # noqa: SIM115 — Windows no deja abrirlo dos veces
+    try:
+        with copia:
+            copia.write(comienzo)
+            shutil.copyfileobj(flujo, copia, 1024 * 1024)
+        return _leer(copia.name, cuantos)
+    finally:
+        os.unlink(copia.name)
+
+
+def _leer(ruta: str, cuantos: int) -> list[Cuadro]:
+    video = cv2.VideoCapture(ruta, cv2.CAP_FFMPEG)
+    try:
+        ancho, alto = video.get(cv2.CAP_PROP_FRAME_WIDTH), video.get(cv2.CAP_PROP_FRAME_HEIGHT)
+        total, por_segundo = video.get(cv2.CAP_PROP_FRAME_COUNT), video.get(cv2.CAP_PROP_FPS)
+        if not video.isOpened() or total < 1 or por_segundo <= 0 or not 0 < max(ancho, alto) <= LADO_MAXIMO:
+            raise VideoNoAbre("dañado")
+        salida = []
+        for i in range(cuantos):
+            segundo = (i + 0.5) * total / por_segundo / cuantos
+            video.set(cv2.CAP_PROP_POS_MSEC, segundo * 1000)
+            bien, foto = video.read()
+            if bien and foto is not None:
+                salida.append(Cuadro(segundo, reducir(foto, LADO)))
+        if not salida:
+            raise VideoNoAbre("sin fotos")
+        return salida
+    except cv2.error as e:
+        raise VideoNoAbre("dañado") from e
+    finally:
+        video.release()

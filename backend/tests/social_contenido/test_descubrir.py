@@ -31,9 +31,9 @@ def _escenario_feed(db):  # type: ignore[no-untyped-def]
         db.commit()
         return x
 
-    # le gusta 35 × 0,6321 = 22,12 · cierra en 6,96 días 20 × 23,04/27 = 17,07 · nueva 15 · variedad 10 → 64,19
+    # le gusta 35 × 0,6321 = 22,12 · cierra en 6,96 días 15 × 23,04/27 = 12,80 · nueva 15 · variedad 10 → 59,92
     va = video_directo(db, rifa(r1, "Motos", 7), publicado_en=ahora - timedelta(hours=1))
-    # nada suyo; cambia de rifador y de categoría: 10
+    # nada suyo, pero sigue a R2: 10 · cambia de rifador y de categoría: 10 → 20
     vb = video_directo(db, rifa(r2, "Hogar y muebles", 60), publicado_en=ahora - timedelta(days=14))
     # nada suyo; cambia solo de categoría: 5
     vc = video_directo(db, rifa(r1, "Celulares", 33.5), publicado_en=ahora - timedelta(days=7))
@@ -48,13 +48,15 @@ def test_orden_del_feed_con_datos_conocidos(cliente, db) -> None:
     assert r.status_code == 200, r.text
     items = r.json()["items"]
     assert [i["codigo"] for i in items] == [va.codigo, vd.codigo, vb.codigo, vc.codigo]
-    esperados = [64.19, 27.12, 10, 5]
+    esperados = [59.92, 27.12, 20, 5]
     for item, esperado in zip(items, esperados, strict=True):
         assert item["puntaje"] == pytest.approx(esperado, abs=0.01), item["codigo"]
     assert items[0]["puntaje_partes"] == pytest.approx(
-        {"gusto": 22.12, "cierra_pronto": 17.07, "interesa": 0, "nueva": 15, "variedad": 10}, abs=0.01
+        {"gusto": 22.12, "cierra_pronto": 12.80, "interesa": 0, "nueva": 15, "siguiendo": 0, "variedad": 10}, abs=0.01
     )
     assert items[0]["por_que"][0] == "Porque te gustan las motos"
+    assert items[2]["puntaje_partes"]["siguiendo"] == 10
+    assert items[2]["por_que"] == [f"Sigues a {items[2]['rifador']['nombre']}"]
 
 
 def test_el_cursor_recorre_todo_sin_repetir_ni_saltar(cliente, db) -> None:
@@ -79,24 +81,45 @@ def test_sin_sesion_ordena_por_cierre_novedad_y_variedad(cliente, db) -> None:
     _, _, (va, vb, vc, vd), _ = _escenario_feed(db)
     items = cliente.get("/descubrir").json()["items"]
     assert [i["codigo"] for i in items] == [va.codigo, vb.codigo, vc.codigo, vd.codigo]
-    assert items[0]["puntaje"] == pytest.approx(42.07, abs=0.01)
+    assert items[0]["puntaje"] == pytest.approx(37.80, abs=0.01)
     assert items[0]["rifador"]["lo_sigo"] is False
 
 
-def test_lo_visto_y_lo_descartado_no_se_repite(cliente, db) -> None:
+def test_lo_visto_se_repite_despues_de_lo_nuevo_y_lo_descartado_no(cliente, db) -> None:
     laura, token, (va, vb, vc, vd), _ = _escenario_feed(db)
+    h = cabeceras(token)
+
+    def feed() -> list[str]:
+        return [i["codigo"] for i in cliente.get("/descubrir", headers=h).json()["items"]]
+
     for _ in range(2):  # idempotente
-        r = cliente.post(f"/videos/{va.codigo}/vistas", headers=cabeceras(token), json={"segundos": 12})
+        r = cliente.post(f"/videos/{va.codigo}/vistas", headers=h, json={"segundos": 12})
         assert r.status_code == 200 and r.json()["vistas"] == 1
-    assert cliente.put(f"/videos/{vd.codigo}/no-me-interesa", headers=cabeceras(token)).status_code == 200
-    items = cliente.get("/descubrir", headers=cabeceras(token)).json()["items"]
-    assert [i["codigo"] for i in items] == [vc.codigo, vb.codigo]
+    assert cliente.put(f"/videos/{vd.codigo}/no-me-interesa", headers=h).status_code == 200
+    # El que ya vio era el primero: ahora sale después de los que no ha visto.
+    assert feed() == [vb.codigo, vc.codigo, va.codigo]
     assert db.scalar(select(Vista.segundos).where(Vista.usuario_id == laura.id)) == 12
     assert db.scalar(select(Descarte.video_id).where(Descarte.usuario_id == laura.id)) == vd.id
     for v in (vb, vc):
-        cliente.post(f"/videos/{v.codigo}/vistas", headers=cabeceras(token))
-    vacio = cliente.get("/descubrir", headers=cabeceras(token)).json()
-    assert vacio["items"] == [] and vacio["vacio"]["titulo"] == "Viste todos los videos por ahora"
+        cliente.post(f"/videos/{v.codigo}/vistas", headers=h)
+    # Con todo visto vuelve el orden de siempre, y sigue sin salir el descartado.
+    assert feed()[0] == va.codigo and set(feed()) == {va.codigo, vb.codigo, vc.codigo}
+
+
+def test_lo_visto_tambien_se_recorre_por_paginas_sin_repetir(cliente, db) -> None:
+    _, token, videos, _ = _escenario_feed(db)
+    h = cabeceras(token)
+    for v in videos[:2]:
+        cliente.post(f"/videos/{v.codigo}/vistas", headers=h, json={"segundos": 20})
+    salen, url = [], "/descubrir?limite=1"
+    for _ in range(6):
+        pag = cliente.get(url, headers=h).json()
+        salen += [i["codigo"] for i in pag["items"]]
+        if not pag["hay_mas"]:
+            break
+        url = f"/descubrir?limite=1&cursor={pag['siguiente_cursor']}"
+    assert len(salen) == 4 and set(salen) == {v.codigo for v in videos}
+    assert set(salen[:2]) == {v.codigo for v in videos[2:]}
 
 
 def test_pestana_siguiendo(cliente, db) -> None:

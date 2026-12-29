@@ -7,8 +7,8 @@ Las listas (feed, guardados y videos del rifador) muestran además solo las rifa
 código se ve desde cualquier lugar, igual que la ficha: el lugar frena la compra, no la vista.
 
 El orden de «Para ti» está en `orden.py` y lo que se sabe de cada persona en `gustos.py`. La lista se arma al abrir y
-queda guardada unas horas: al bajar no cambia ni repite. No sale lo que la persona ya vio ni lo que marcó «No me
-interesa».
+queda guardada unas horas: al bajar no cambia ni repite. Lo que la persona ya vio se sigue mostrando, después de lo que
+no ha visto; lo que marcó «No me interesa» no vuelve a salir.
 «Siguiendo»: solo rifadores que sigue, del más reciente al más antiguo, con los mismos filtros.
 """
 
@@ -40,17 +40,28 @@ from app.modulos.social_contenido.modelos import (
     Vista,
 )
 from app.modulos.social_contenido.videos import NO_ENCONTRADO, enlaces, video_por_codigo
+from app.modulos.social_contenido.vision import catalogo as vision
 
 
-def _por_que(marca: dict[str, Any], rifa: dict[str, Any], nombres: dict[str, str]) -> list[str]:
+def _del_detalle(detalle: str | None) -> str:
+    tipo, _, codigo = (detalle or "").partition(":")
+    if tipo == "producto" and codigo in vision.PRODUCTO:
+        return f"Porque te gustan {vision.PRODUCTO[codigo].plural}"
+    return f"Porque ves videos de {vision.MARCA[codigo].nombre}" if tipo == "marca" and codigo in vision.MARCA else ""
+
+
+def _por_que(
+    marca: dict[str, Any], rifa: dict[str, Any], rifador: dict[str, Any], nombres: dict[str, str]
+) -> list[str]:
     """Las razones, de la que más pesó a la que menos. Solo dice lo que de verdad contó."""
-    puntos = dict(zip(orden.PARTES, marca["p"], strict=True))
+    puntos = orden.partes_de(marca["p"])
     codigo = marca.get("c")
     textos = {
-        "gusto": gustos.frase(codigo, nombres.get(codigo, codigo)) if codigo else "",
+        "gusto": _del_detalle(marca.get("e")) or (gustos.frase(codigo, nombres.get(codigo, codigo)) if codigo else ""),
         "cierra_pronto": f"Las ventas cierran el {comun.fecha(rifa['cierre_ventas_en'])}",
         "interesa": "Le interesa a mucha gente",
         "nueva": "Es nueva",
+        "siguiendo": f"Sigues a {rifador['nombre']}" if rifador.get("nombre") else "",
     }
     razones = [textos[k] for k in sorted(textos, key=lambda k: -puntos[k]) if puntos[k] >= 1 and textos[k]]
     if marca.get("d"):
@@ -128,8 +139,15 @@ def texto_compartir(rifa: dict[str, Any]) -> dict[str, str]:
 
 
 def feed(
-    db: Session, visor: Usuario | None, pestana: str, persona: LugarPersona, corte: comun.Corte, todas: bool = False
+    db: Session,
+    visor: Usuario | None,
+    pestana: str,
+    persona: LugarPersona,
+    corte: comun.Corte,
+    todas: bool = False,
+    intereses: list[str] | None = None,
 ) -> dict[str, Any]:
+    """`intereses`: lo que eligió alguien sin cuenta. No se guarda; con cuenta se usan los suyos."""
     if pestana not in ("para_ti", "siguiendo"):
         raise ErrorClover("FILTRO_INVALIDO", "Elige «para_ti» o «siguiendo».", 422)
     cur = comun.cursor_de(corte, f"feed_{pestana}")
@@ -165,7 +183,7 @@ def feed(
         if not filas and not cur:
             vacio = (
                 {
-                    "titulo": "Viste todos los videos por ahora",
+                    "titulo": "Por ahora no hay videos para mostrarte",
                     "texto": "Hay más rifas en el catálogo. También puedes ajustar tus intereses.",
                 }
                 if sigue_a_alguien
@@ -183,7 +201,7 @@ def feed(
             regla="Videos de los rifadores que sigues, del más reciente al más antiguo.",
         )
 
-    return _para_ti(db, visor, persona, corte, todas, cur)
+    return _para_ti(db, visor, persona, corte, todas, cur, intereses)
 
 
 def _para_ti(
@@ -193,13 +211,18 @@ def _para_ti(
     corte: comun.Corte,
     todas: bool,
     cur: dict[str, Any] | None,
+    intereses: list[str] | None = None,
 ) -> dict[str, Any]:
     gusto = gustos.de(db, visor)
+    # Si la lista empezó sin los intereses, sigue sin ellos: con otros puntos repetiría o se saltaría videos.
+    con_intereses = visor is None and bool(intereses) and (cur is None or bool(cur.get("g")))
+    if con_intereses:
+        gusto.pesos = gustos.armar({}, gustos.elegidas(db, intereses or []), {})
     lista = db.get(ListaDescubrir, uuid.UUID(cur["l"])) if cur else None
     if lista is not None and lista.usuario_id != (visor.id if visor else None):
         lista = None
     i = int(cur["i"]) if cur and lista is not None else 0
-    if lista is None:  # al abrir, o si la lista ya venció: se arma otra, sin lo que ya vio
+    if lista is None:  # al abrir, o si la lista ya venció: se arma otra, y lo que ya vio va al final
         lista = orden.lista(db, visor, gusto, persona, todas)
     if i >= len(lista.videos) and lista.corte:
         lista, i = orden.lista(db, visor, gusto, persona, todas, lista), 0
@@ -218,21 +241,21 @@ def _para_ti(
     nombres = gustos.nombres(db, {m["c"] for m in marcas if m["c"]})
     for m, item in zip(marcas, items, strict=True):
         item["puntaje"] = round(sum(m["p"]), 2)
-        item["puntaje_partes"] = dict(zip(orden.PARTES, m["p"], strict=True))
-        item["por_que"] = _por_que(m, item["rifa"], nombres)
+        item["puntaje_partes"] = orden.partes_de(m["p"])
+        item["por_que"] = _por_que(m, item["rifa"], item["rifador"], nombres)
     hasta = i + corte.limite
     hay_mas = hasta < total or sigue
     vacio = None
     if not items and not cur:
         vacio = {
-            "titulo": "Viste todos los videos por ahora",
+            "titulo": "Por ahora no hay videos para mostrarte",
             "texto": "Hay más rifas en el catálogo. También puedes ajustar tus intereses.",
             "acciones": ["ver_rifas", "editar_intereses"],
         }
     return comun.pagina(
         items,
         hay_mas,
-        {"tipo": "feed_para_ti", "l": ident, "i": min(hasta, total)},
+        {"tipo": "feed_para_ti", "l": ident, "i": min(hasta, total), "g": con_intereses},
         vacio=vacio,
         regla=_regla(db),
         calculado_en=comun.en_bogota(creada),
@@ -243,8 +266,8 @@ def _regla(db: Session) -> str:
     p = {k: round(v) for k, v in orden.pesos(db).items()}
     return (
         f"Ordenamos por lo que te gusta ({p['gusto']}), las que cierran pronto ({p['cierra_pronto']}), las que le "
-        f"interesan a mucha gente ({p['interesa']}), las nuevas ({p['nueva']}) y la variedad ({p['variedad']}). Nadie "
-        "paga por salir primero."
+        f"interesan a mucha gente ({p['interesa']}), las nuevas ({p['nueva']}), las de rifadores que sigues "
+        f"({p['siguiendo']}) y la variedad ({p['variedad']}). Nadie paga por salir primero."
     )
 
 
@@ -254,11 +277,22 @@ def por_que(db: Session, codigo: str, visor: Usuario | None, persona: LugarPerso
     gusto = gustos.de(db, visor)
     # Sin el veto de categorías: aunque la persona pidió no verlas, abrió este video y preguntó por él.
     gusto.nunca = set()
-    filas, _, _ = orden.ordenar(db, gusto, [*orden.filtros_publicos(None), Video.id == video.id], comun.ahora())
+    filas, _, _ = orden.ordenar(
+        db,
+        gusto,
+        [*orden.filtros_publicos(None), Video.id == video.id],
+        comun.ahora(),
+        visor_id=visor.id if visor else None,
+    )
     db.commit()
-    rifa = _salidas(db, [video], visor, persona)[0]["rifa"]
-    marca = {"p": [filas[0].partes.get(k, 0.0) for k in orden.PARTES], "c": filas[0].categoria}
-    razones = _por_que(marca, rifa, gustos.nombres(db, [filas[0].categoria] if filas[0].categoria else []))
+    salida = _salidas(db, [video], visor, persona)[0]
+    marca = {"p": [filas[0].partes.get(k, 0.0) for k in orden.PARTES], "c": filas[0].categoria, "e": filas[0].detalle}
+    razones = _por_que(
+        marca,
+        salida["rifa"],
+        salida["rifador"],
+        gustos.nombres(db, [filas[0].categoria] if filas[0].categoria else []),
+    )
     return {
         "codigo": video.codigo,
         "titulo": "Por qué ves este video",
@@ -312,31 +346,48 @@ def detalle(db: Session, codigo: str, visor: Usuario | None, persona: LugarPerso
 # ---- Acciones ----------------------------------------------------------------------------------------------
 
 
-def registrar_vista(db: Session, usuario: Usuario, codigo: str, segundos: int) -> dict[str, Any]:
+def registrar_vista(
+    db: Session,
+    usuario: Usuario,
+    codigo: str,
+    segundos: int,
+    salida: str | None = None,
+    persona: LugarPersona | None = None,
+) -> dict[str, Any]:
+    """`salida`: «deslizo» si pasó al siguiente. Si fue enseguida no cuenta como vista, hasta que lo vea bien.
+    Devuelve también la propuesta de ver más de ese tema, si toca."""
     video = video_visible(db, codigo, usuario)
+    rapida = gustos.es_rapida(video, segundos, salida)
     nueva = (
         db.execute(
             insert(Vista)
             .values(
-                usuario_id=usuario.id, video_id=video.id, vista_en=comun.ahora(), segundos=max(0, min(segundos, 3600))
+                usuario_id=usuario.id,
+                video_id=video.id,
+                vista_en=comun.ahora(),
+                segundos=max(0, min(segundos, 3600)),
+                rapida=rapida,
             )
             .on_conflict_do_nothing()
             .returning(Vista.video_id)
         ).first()
         is not None
     )
-    if not nueva and segundos:
+    if not nueva:
         # Idempotente: la vista no se cuenta dos veces; solo se guarda el mayor tiempo visto.
-        vista = db.get(Vista, (usuario.id, video.id))
-        if vista is not None and segundos > vista.segundos:
-            vista.segundos = min(segundos, 3600)
-    gustos.al_ver(db, usuario.id, video, segundos)
+        vista = db.get(Vista, (usuario.id, video.id), with_for_update=True, populate_existing=True)
+        if vista is not None:
+            vista.segundos = max(vista.segundos, min(segundos, 3600))
+            if vista.rapida and not rapida:
+                vista.rapida, vista.vista_en = False, comun.ahora()
+    gustos.al_ver(db, usuario.id, video, segundos, rapida)
+    propuesta = None
+    if persona is not None and not rapida and not proveedores.obtener("juego_responsable").bloqueo(db, usuario):
+        db.flush()
+        propuesta = gustos.proponer(db, usuario, video, orden.condiciones_de(usuario, persona, False))
     db.commit()
-    return {"codigo": video.codigo, "registrada": bool(nueva), "vistas": _contar(db, Vista, video.id)}
-
-
-def _contar(db: Session, modelo: Any, video_id: uuid.UUID) -> int:
-    return db.scalar(select(func.count()).select_from(modelo).where(modelo.video_id == video_id)) or 0
+    vistas = db.scalar(select(func.count()).where(Vista.video_id == video.id, Vista.rapida.is_(False))) or 0
+    return {"codigo": video.codigo, "registrada": bool(nueva), "vistas": vistas, "propuesta": propuesta}
 
 
 def _guardar(db: Session, usuario: Usuario, rifa_id: uuid.UUID, video_id: uuid.UUID | None) -> None:

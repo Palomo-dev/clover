@@ -6,7 +6,7 @@
  * en desarrollo. Se reinicia al reiniciar el servidor.
  */
 import type {
-  ClavePersona, FechaHora, IdRifa, IdUsuario, Parametros, Pendientes, Permiso, Resultado, Rifa, Sesion, Usuario,
+  ClavePersona, FechaHora, IdRifa, IdUsuario, Parametros, Pendientes, Permiso, Resultado, Rifa, Rol, Sesion, Usuario,
 } from "../tipos/comun";
 import type { RegistroBitacora } from "../repositorio";
 import { PERMISOS_POR_ROL } from "../../reglas/permisos";
@@ -15,6 +15,12 @@ import { PARAMETROS_EJEMPLO } from "./parametros";
 
 /** Instante de la historia (COMUN §1). El reloj de ejemplo avanza un minuto por acción. */
 export const AHORA_HISTORIA: FechaHora = "2026-12-04T10:42:00-05:00";
+
+/** El orden de Descubrir: los mismos roles que en el servidor. No están en la matriz de A11. */
+const VER_Y_PROPONER: Permiso[] = ["descubrir.ver", "descubrir.proponer"];
+const DE_DESCUBRIR: Partial<Record<Rol, Permiso[]>> = {
+  operaciones: VER_Y_PROPONER, superadministrador: VER_Y_PROPONER, moderacion: ["descubrir.ver"], cumplimiento: ["descubrir.ver"],
+};
 
 export interface Contexto {
   ahora(): FechaHora;
@@ -104,7 +110,7 @@ export function crearContexto(entorno: Sesion["entorno"]): Contexto {
       const clave = ctx.sesiones.get(token);
       if (!clave) return null;
       const p = persona(clave);
-      return { persona: p, permisos: PERMISOS_POR_ROL[p.rol], entorno: ctx.entorno, ahora: ctx.ahora() };
+      return { persona: p, permisos: [...PERMISOS_POR_ROL[p.rol], ...(DE_DESCUBRIR[p.rol] ?? [])], entorno: ctx.entorno, ahora: ctx.ahora() };
     },
     exigir(token, permiso, escribe = true) {
       const sesion = ctx.sesionDe(token);

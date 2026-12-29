@@ -18,7 +18,7 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.rifas import premios
 from app.modulos.rifas.modelos import PremioRifa
-from app.modulos.social_contenido import comun
+from app.modulos.social_contenido import comun, contenido
 from app.modulos.social_contenido.modelos import EstadoReconocimiento, EstadoVideo, Video, VideoPremio
 
 log = structlog.get_logger("clover.reconocimiento")
@@ -94,7 +94,9 @@ def del_video(db: Session, video: Video) -> list[dict[str, Any]]:
     filas = {x.premio_id: x for x in db.scalars(select(VideoPremio).where(VideoPremio.video_id == video.id))}
     codigos = premios.codigos_categoria(db)
     salida = []
-    for p in premios.de_rifa(db, video.rifa_id):
+    lista = premios.de_rifa(db, video.rifa_id)
+    detalles = contenido.de_premios(db, [p.id for p in lista])
+    for p in lista:
         f = filas.get(p.id)
         salida.append(
             {
@@ -106,6 +108,7 @@ def del_video(db: Session, video: Video) -> list[dict[str, Any]]:
                 "seguridad_pb": f.seguridad_pb if f else None,
                 "estado": f.estado if f else "sin_analizar",
                 "dice_el_rifador": None if video.premios_dichos is None else p.id in video.premios_dichos,
+                **detalles.get(p.id, contenido.SIN_DETALLE),
             }
         )
     return salida
@@ -113,21 +116,29 @@ def del_video(db: Session, video: Video) -> list[dict[str, Any]]:
 
 def panel(db: Session, video: Video) -> dict[str, Any]:
     lista = del_video(db, video)
-    faltan = sum(1 for x in lista if x["estado"] in (_E.POR_CONFIRMAR, "sin_analizar"))
+    faltan = sum(1 for x in lista if x["estado"] in (_E.POR_CONFIRMAR, "sin_analizar") or x["sugerido"])
+    for x in lista:
+        x.update(contenido.opciones(x["categoria"]))
     return {
         "codigo": video.codigo,
         "duracion_segundos": video.duracion_segundos,
         "minimo_pb": int(comun.parametro(db, "soc_reconocer_minimo_pb")),
         "premios": lista,
+        "contenido": contenido.del_video(db, video),
         "faltan": faltan,
         "texto": f"Falta confirmar {faltan} de {len(lista)}" if faltan else "Todos los premios están reconocidos",
     }
 
 
-def corregir(db: Session, actor: Usuario, video: Video, partes: list[dict[str, Any]]) -> dict[str, Any]:
-    """Una persona confirma o corrige en qué segundos sale cada premio, o dice que no sale."""
+def corregir(
+    db: Session, actor: Usuario, video: Video, partes: list[dict[str, Any]], formato: str | None = None
+) -> dict[str, Any]:
+    """Una persona confirma o corrige en qué segundos sale cada premio, o dice que no sale; y qué producto, qué marca y
+    qué tipo de video es."""
     if video.estado not in (EstadoVideo.EN_REVISION, EstadoVideo.PUBLICADO):
         raise Conflicto("VIDEO_YA_DECIDIDO", "Este video ya no está vigente.", detalles={"estado": video.estado})
+    if not partes and formato is None:
+        raise ErrorClover("NADA_QUE_GUARDAR", "Cambia un premio o el tipo de video antes de guardar.", 422)
     for parte in partes:
         try:
             premio = db.get(PremioRifa, uuid.UUID(str(parte["premio_id"])))
@@ -153,13 +164,14 @@ def corregir(db: Session, actor: Usuario, video: Video, partes: list[dict[str, A
         fila.estado = _E.CONFIRMADO if aparece else _E.NO_APARECE
         fila.revisado_por, fila.revisado_en = actor.id, comun.ahora()
     db.flush()
+    cambios = contenido.corregir(db, actor, video, partes, formato)
     auditoria.registrar(
         db,
         "video.premios_confirmados",
         "video",
         video.codigo,
         actor,
-        {"premios": [str(p["premio_id"]) for p in partes]},
+        {"premios": [str(p["premio_id"]) for p in partes], "contenido": cambios},
     )
     eventos.publicar(
         db,

@@ -85,6 +85,9 @@ export const memoria = {
   marcarInteresesVistos: () => escribir('local', 'clover-f1-intereses-vistos', true),
   notificacionesRespondidas: () => leer<boolean>('local', 'clover-f1-permiso-notif') === true,
   marcarNotificaciones: () => escribir('local', 'clover-f1-permiso-notif', true),
+  /** «¿Quieres ver más?» en Descubrir: una por sesión de uso. */
+  propuestaMostrada: () => leer<boolean>('session', 'clover-f1-propuesta') === true,
+  marcarPropuesta: () => escribir('session', 'clover-f1-propuesta', true),
 };
 
 function crudo(almacen: 'session' | 'local', clave: string): string | null {

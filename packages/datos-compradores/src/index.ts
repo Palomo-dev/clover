@@ -29,6 +29,7 @@ export * from './logica/pago-prueba';
 export * from './logica/qr';
 export * from './logica/control';
 export * from './logica/invitado';
+export * from './logica/carrete';
 export * from './textos/control';
 
 /**

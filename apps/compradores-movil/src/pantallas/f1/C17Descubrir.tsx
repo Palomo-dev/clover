@@ -5,16 +5,16 @@
  *
  * Reproductor (reglas al final de `comun/piezas.tsx`):
  * - Al terminar un video pasa solo al siguiente (no en pausa, presionado, con una hoja abierta ni en modo
- *   accesible). Después del último, «Viste todos los videos».
+ *   accesible). Los videos llegan por páginas; «Viste todos los videos» solo sale cuando de verdad no quedan más.
  * - La información se oculta a los 4 s; un toque la muestra u oculta y cualquier interacción reinicia la cuenta.
  *   Nunca se ocultan la franja legal, la barra de avance, «Elegir números» (corto) ni la barra de pestañas.
  * - Mantener presionado el centro pausa; un costado reproduce a 2× con la pastilla «2×» y una vibración leve.
  * - Con lector de pantalla o «reducir movimiento», la información no se oculta y no hay avance automático.
  * - La franja del borde izquierdo no reacciona, para no pelear con el gesto de volver de iOS.
  */
-import { diaMes, miles, ventasAbiertas, type ElementoDescubrir, type RespuestaNoInteresa } from "@clover/datos-compradores";
+import { diaMes, miles, ventasAbiertas, type ElementoDescubrir, type PropuestaGusto, type RespuestaNoInteresa, type RespuestaPropuesta } from "@clover/datos-compradores";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
   Animated,
@@ -32,7 +32,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AccionVideo, Bloque, CajaIcono, CompraVideo, InsigniaVerificado, SeguirVideo, SOMBRA_TEXTO, VeloVideo } from "@clover/ui-movil";
 import { VideoRifa } from "@/adaptadores/video";
-import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { useRepositorio } from "@/datos/repositorio";
 import { useAvisoPropio } from "@/pantallas/cuenta/piezas";
 import { HojaNoInteresa, HojaPorQue } from "@/pantallas/cuenta/video-gustos";
 import { useApp } from "@/estado/app";
@@ -42,6 +42,7 @@ import { textoNivel } from "../comun/rifa";
 import { useSinRifas } from "../control/enCompra";
 import { ChipsVideo, compraVideo, FondoVideo } from "../compra2026/descubrir";
 import { compra } from "./comun/compra";
+import { TarjetaPropuesta, useCarrete, useMirada, type Pestana } from "./comun/descubrir";
 import {
   alfa,
   BORDE_VOLVER,
@@ -60,8 +61,15 @@ import {
   type Zona,
 } from "./comun/piezas";
 
-type Pagina = { tipo: "video"; e: ElementoDescubrir } | { tipo: "fin" };
-type Pestana = "para_ti" | "siguiendo";
+type Pagina = { tipo: "video"; e: ElementoDescubrir } | { /** Lo que va después del último cargado. */ tipo: "cola" };
+/** Dónde iba en una pestaña: el video, o el número si ese video ya no está. */
+type Lugar = { id: string | null; i: number };
+
+/** Lo que se ve en una pestaña. En «Siguiendo», al dejar de seguir a alguien sus videos se van de inmediato. */
+const paginasDe = (items: ElementoDescubrir[], p: Pestana, descartadas: string[]): Pagina[] => [
+  ...items.filter((e) => !descartadas.includes(e.video.id) && (p === "para_ti" || e.siguiendo)).map((e): Pagina => ({ tipo: "video", e })),
+  { tipo: "cola" },
+];
 
 const BLANCO = color.lienzo;
 const NEGRO = color.estructura;
@@ -99,7 +107,8 @@ export default function C17Descubrir() {
 }
 
 function Videos() {
-  const carga = useCarga((repo) => repo.descubrir());
+  const [pestana, setPestana] = useState<Pestana>("para_ti");
+  const { carrete, estado: carga, estados, cambiarEnTodas, renovarSiguiendo } = useCarrete(pestana);
   const repo = useRepositorio();
   const { avisar, sesion } = useApp();
   const zonas = useSafeAreaInsets();
@@ -111,8 +120,10 @@ function Videos() {
   /* Ancho real del feed (para saber en qué tercio se mantuvo presionado). */
   const [anchoMedido, setAncho] = useState(0);
   const alto = medido || Math.max(0, Math.round(ventana.height));
-  const [pestana, setPestana] = useState<Pestana>("para_ti");
   const [activo, setActivo] = useState(0);
+  const [lugares, setLugares] = useState<Partial<Record<Pestana, Lugar>>>({});
+  /* En cuál empieza la lista al armarse: el primero, o donde iba en esa pestaña. */
+  const [entrada, setEntrada] = useState({ i: 0 });
   const [pausado, setPausado] = useState(false);
   const [silenciado, setSilenciado] = useState(compra.silenciado());
   const [mas, setMas] = useState<ElementoDescubrir | null>(null);
@@ -121,6 +132,10 @@ function Videos() {
   const avisoGusto = useAvisoPropio({ arriba: true });
   const [compartiendo, setCompartiendo] = useState(false);
   const [descartadas, setDescartadas] = useState<string[]>([]);
+  const [propuesta, setPropuesta] = useState<PropuestaGusto | null>(null);
+  const [respondiendo, setRespondiendo] = useState(false);
+  /* Cambia al salir de un video sin deslizar (otra pestaña, volver a empezar). */
+  const [vuelta, setVuelta] = useState(0);
   const [pista, setPista] = useState(!compra.pistaVista());
   const [progreso, setProgreso] = useState(0);
   /* Mantener presionado: zona (centro = pausa; costado = 2×). Botón de velocidad para quien no puede mantener. */
@@ -141,9 +156,10 @@ function Videos() {
   }
 
   /* Cada video empieza con la información visible y el avance en cero. */
-  const [activoPrevio, setActivoPrevio] = useState(activo);
-  if (activo !== activoPrevio) {
-    setActivoPrevio(activo);
+  const cual = `${pestana}:${activo}`;
+  const [cualPrevio, setCualPrevio] = useState(cual);
+  if (cual !== cualPrevio) {
+    setCualPrevio(cual);
     setInfoVisible(true);
     setProgreso(0);
     setToques((t) => t + 1);
@@ -171,17 +187,48 @@ function Videos() {
     return () => clearTimeout(t);
   }, [pista, activo]);
 
-  const paginas = useMemo<Pagina[]>(() => {
-    if (carga.estado !== "listo") return [];
-    const elegidos = carga.datos.filter((e) => !descartadas.includes(e.video.id) && (pestana === "para_ti" || e.siguiendo));
-    return [...elegidos.map((e): Pagina => ({ tipo: "video", e })), { tipo: "fin" }];
-  }, [carga.estado, carga.datos, descartadas, pestana]);
+  const paginas = useMemo(() => paginasDe(carga.items, pestana, descartadas), [carga.items, descartadas, pestana]);
+
+  /* Lo que falta por ver se cuenta en la lista que se ve: sin los descartados ni los que dejó de seguir son menos. */
+  const cargados = carga.items.length;
+  const faltan = paginas.length - 2 - activo;
+  useLayoutEffect(() => {
+    if (cargados > 0) carrete.vaEn(cargados - 1 - faltan);
+  }, [carrete, cargados, faltan]);
 
   /* `?video=<id>` (desde un perfil de rifador o el asistente): abre ese video primero. */
-  const { video: videoPedido } = useLocalSearchParams<{ video?: string }>();
+  const { video: videoEnRuta } = useLocalSearchParams<{ video?: string }>();
+  /* Se abre en «Para ti»: puede ser de alguien a quien no sigue. */
+  const [enRutaPrevio, setEnRutaPrevio] = useState(videoEnRuta);
+  if (videoEnRuta !== enRutaPrevio) {
+    setEnRutaPrevio(videoEnRuta);
+    if (videoEnRuta) setPestana("para_ti");
+  }
+  const videoPedido = pestana === "para_ti" ? videoEnRuta : undefined;
   const yaSalto = useRef<string | null>(null);
+  /* Si no vino en lo cargado, se trae y va de primero; mientras tanto no empieza a sonar otro. */
+  const [buscado, setBuscado] = useState<string | null>(null);
+  const abierto = cargados > 0 || (!carga.cargando && !carga.error);
+  const porBuscar = abierto && videoPedido && videoPedido !== buscado && !carga.items.some((x) => x.video.id === videoPedido) ? videoPedido : null;
+  useEffect(() => {
+    if (!porBuscar) return;
+    let vigente = true;
+    void repo
+      .videoDescubrir(porBuscar)
+      .catch(() => null)
+      .then((e) => {
+        if (!vigente) return;
+        setBuscado(porBuscar);
+        setActivo(0);
+        setEntrada({ i: 0 });
+        if (e) carrete.cambiar((items) => [e, ...items]);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [porBuscar, repo, carrete]);
   /* La lista se arma ya en ese video: saltar después, con lo del medio sin pintar, puede dejarla en otro. */
-  const inicial = videoPedido ? Math.max(0, paginas.findIndex((p) => p.tipo === "video" && p.e.video.id === videoPedido)) : 0;
+  const inicial = videoPedido && videoPedido !== buscado ? Math.max(0, paginas.findIndex((p) => p.tipo === "video" && p.e.video.id === videoPedido)) : entrada.i;
   useEffect(() => {
     if (!videoPedido || yaSalto.current === videoPedido || alto === 0) return;
     const i = paginas.findIndex((p) => p.tipo === "video" && p.e.video.id === videoPedido);
@@ -194,6 +241,50 @@ function Videos() {
     }, 0);
     return () => clearTimeout(t);
   }, [videoPedido, paginas, alto]);
+
+  /* Al volver a una pestaña, la lista queda donde iba. */
+  useEffect(() => {
+    if (entrada.i === 0) return;
+    const t = setTimeout(() => {
+      lista.current?.scrollToIndex({ index: entrada.i, animated: false });
+      setActivo(entrada.i);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [entrada]);
+
+  /* Contar lo visto y, si el servidor lo propone, preguntar una sola vez si quiere ver más. */
+  const enPantalla = paginas[activo];
+  const mirando = enFoco && !porBuscar;
+  const alProponer = useCallback((p: PropuestaGusto) => {
+    if (compra.propuestaVista()) return;
+    compra.marcarPropuesta();
+    setPropuesta(p);
+  }, []);
+  const mirada = useMirada({ id: enPantalla?.tipo === "video" ? enPantalla.e.video.id : null, mirando, vuelta, alProponer });
+  const pregunta = sesion ? propuesta : null;
+  const textoPregunta = pregunta?.texto;
+  useEffect(() => {
+    if (textoPregunta && mirando) AccessibilityInfo.announceForAccessibility(textoPregunta);
+  }, [textoPregunta, mirando]);
+
+  const responder = async (p: PropuestaGusto, r: RespuestaPropuesta) => {
+    interactuar();
+    if (r === "ignorada") {
+      setPropuesta(null);
+      await repo.responderPropuesta(p.categoria, r).catch(() => undefined);
+      return;
+    }
+    setRespondiendo(true);
+    try {
+      const mensaje = await repo.responderPropuesta(p.categoria, r);
+      setPropuesta(null);
+      avisoGusto.mostrar(mensaje);
+    } catch {
+      avisoGusto.mostrar("No pudimos guardar tu respuesta. Inténtalo de nuevo.", "falla");
+    } finally {
+      setRespondiendo(false);
+    }
+  };
 
   const alCambiarVisible = useCallback(({ viewableItems }: { viewableItems: ListViewToken[]; changed: ListViewToken[] }) => {
     const i = viewableItems[0]?.index;
@@ -254,18 +345,47 @@ function Videos() {
     setRapidoFijo((r) => !r);
   };
 
+  /** Deja de ver este video sin haberlo pasado. */
+  const salirDelVideo = () => {
+    mirada.salir();
+    setVuelta((v) => v + 1);
+  };
+
+  /** Desde el primero, con una lista nueva. */
+  const volverAEmpezar = () => {
+    interactuar();
+    salirDelVideo();
+    setBuscado(videoPedido ?? null);
+    setActivo(0);
+    setEntrada({ i: 0 });
+    void carrete.abrir();
+  };
+
   const cambiarPestana = (p: Pestana) => {
     interactuar();
+    salirDelVideo();
+    if (p === pestana) {
+      setActivo(0);
+      lista.current?.scrollToOffset({ offset: 0, animated: false });
+      return;
+    }
+    setLugares((l) => ({ ...l, [pestana]: { id: enPantalla?.tipo === "video" ? enPantalla.e.video.id : null, i: activo } }));
+    const alla = paginasDe(estados[p].items, p, descartadas);
+    const iba = lugares[p];
+    const esta = iba?.id ? alla.findIndex((x) => x.tipo === "video" && x.e.video.id === iba.id) : -1;
+    const i = esta >= 0 ? esta : Math.min(iba?.i ?? 0, alla.length - 1);
+    /* El video pedido ya se abrió: al volver manda el lugar donde iba. */
+    if (videoPedido) setBuscado(videoPedido);
     setPestana(p);
-    setActivo(0);
-    lista.current?.scrollToOffset({ offset: 0, animated: false });
+    setActivo(i);
+    setEntrada({ i });
   };
 
   const compartir = async (e: ElementoDescubrir) => {
     interactuar();
     setCompartiendo(true);
     try {
-      await compartirRifa(e.rifa);
+      if (await compartirRifa(e.rifa)) void repo.registrarCompartido(e.video.id).catch(() => undefined);
     } finally {
       setCompartiendo(false);
     }
@@ -274,10 +394,14 @@ function Videos() {
   const seguir = async (e: ElementoDescubrir) => {
     interactuar();
     const nuevo = !e.siguiendo;
-    const poner = (v: boolean) => carga.actualizar((d) => d.map((x) => (x.rifador.id === e.rifador.id ? { ...x, siguiendo: v } : x)));
+    const poner = (v: boolean) => cambiarEnTodas((d) => d.map((x) => (x.rifador.id === e.rifador.id ? { ...x, siguiendo: v } : x)));
     poner(nuevo);
     try {
       await repo.seguir(e.rifador.id, nuevo);
+      if (nuevo && !estados.siguiendo.items.some((x) => x.rifador.id === e.rifador.id)) {
+        renovarSiguiendo();
+        setLugares((l) => ({ ...l, siguiendo: undefined }));
+      }
     } catch {
       poner(!nuevo);
       avisar("No pudimos guardar el cambio. Inténtalo de nuevo.", "falla");
@@ -287,7 +411,7 @@ function Videos() {
   const guardar = async (e: ElementoDescubrir) => {
     interactuar();
     const nuevo = !e.guardada;
-    const poner = (v: boolean) => carga.actualizar((d) => d.map((x) => (x.rifa.id === e.rifa.id ? { ...x, guardada: v } : x)));
+    const poner = (v: boolean) => cambiarEnTodas((d) => d.map((x) => (x.rifa.id === e.rifa.id ? { ...x, guardada: v } : x)));
     poner(nuevo);
     try {
       await repo.guardarRifa(e.rifa.id, nuevo);
@@ -300,11 +424,15 @@ function Videos() {
   /** Con cuenta se pregunta qué no gustó y se guarda; sin ella solo se quita el video de esta lista. */
   const descartar = (e: ElementoDescubrir) => {
     if (sesion) setNoInteresa(e);
-    else setDescartadas((d) => [...d, e.video.id]);
+    else quitar(e.video.id);
+  };
+  const quitar = (id: string) => {
+    salirDelVideo();
+    setDescartadas((d) => [...d, id]);
   };
   const listoNoInteresa = (id: string, r: RespuestaNoInteresa) => {
     setNoInteresa(null);
-    setDescartadas((d) => [...d, id]);
+    quitar(id);
     const marca = r.deshacer;
     const deshacer = async () => {
       try {
@@ -335,26 +463,27 @@ function Videos() {
     setAncho(Math.round(ev.nativeEvent.layout.width));
   };
   const arriba = zonas.top;
-  const elementoActivo = paginas[activo];
   const pausaVisible = pausado || (presionado && zona === "centro");
 
   return (
     <Pantalla negativa sinZonaInferior style={{ paddingTop: 0 }} testID="c17">
       <View style={{ flex: 1 }} onLayout={medir} testID="c17-area">
-        {carga.estado === "error" ? (
+        {cargados === 0 && carga.error ? (
           <EstadoDescubrir
             icono="alerta"
             titulo="Sin conexión"
             texto="Revisa tu conexión a internet y vuelve a intentarlo."
-            principal={{ texto: "Reintentar", onPress: carga.reintentar }}
+            principal={{ texto: "Reintentar", onPress: () => void carrete.reintentar() }}
           />
-        ) : carga.estado === "cargando" || alto === 0 ? (
-          <CargandoVideo />
+        ) : (cargados === 0 && carga.cargando) || porBuscar || alto === 0 ? (
+          <CargandoVideo etiqueta="Cargando videos" />
         ) : (
           <FlatList
+            key={pestana}
             ref={lista}
+            testID="c17-lista"
             data={paginas}
-            keyExtractor={(p) => (p.tipo === "video" ? p.e.video.id : "fin")}
+            keyExtractor={(p) => (p.tipo === "video" ? p.e.video.id : "cola")}
             initialScrollIndex={inicial}
             pagingEnabled
             snapToInterval={alto}
@@ -372,11 +501,28 @@ function Videos() {
             windowSize={3}
             initialNumToRender={2}
             maxToRenderPerBatch={2}
-            refreshControl={<RefreshControl refreshing={carga.actualizando} onRefresh={() => void carga.recargar()} tintColor={BLANCO} />}
+            refreshControl={<RefreshControl refreshing={false} onRefresh={volverAEmpezar} tintColor={BLANCO} />}
             renderItem={({ item, index }) =>
-              item.tipo === "fin" ? (
+              item.tipo === "cola" ? (
                 <View style={{ height: alto }}>
-                  {paginas.length === 1 && pestana === "siguiendo" ? (
+                  {carga.cargando ? (
+                    <CargandoVideo etiqueta="Cargando más videos" />
+                  ) : carga.hayMas && !carga.error ? (
+                    /* Varias páginas seguidas sin nada para esta pestaña: no falló, pero tampoco se acabó. */
+                    <EstadoDescubrir
+                      icono="video"
+                      titulo="Todavía quedan videos"
+                      texto="No encontramos más en esta parte. Podemos seguir buscando."
+                      principal={{ texto: "Buscar más", onPress: () => void carrete.reintentar() }}
+                    />
+                  ) : carga.hayMas ? (
+                    <EstadoDescubrir
+                      icono="alerta"
+                      titulo="No pudimos cargar más videos"
+                      texto="Los que ya viste siguen aquí. Revisa tu conexión y vuelve a intentarlo."
+                      principal={{ texto: "Reintentar", onPress: () => void carrete.reintentar() }}
+                    />
+                  ) : paginas.length === 1 && pestana === "siguiendo" ? (
                     <EstadoDescubrir
                       icono="seguir"
                       titulo="Aún no sigues a nadie"
@@ -388,8 +534,11 @@ function Videos() {
                       icono="check"
                       titulo="Viste todos los videos"
                       texto="Hay más rifas en el catálogo. También puedes ajustar tus intereses."
-                      principal={{ texto: "Ver rifas", onPress: () => router.navigate("/rifas") }}
-                      secundaria={{ texto: "Editar intereses", onPress: () => router.push("/perfil/intereses") }}
+                      principal={{ texto: "Volver a empezar", onPress: volverAEmpezar }}
+                      otras={[
+                        { texto: "Ver rifas", onPress: () => router.navigate("/rifas") },
+                        { texto: "Editar intereses", onPress: () => router.push("/perfil/intereses") },
+                      ]}
                     />
                   )}
                 </View>
@@ -407,7 +556,13 @@ function Videos() {
                   infoMostrada={infoMostrada}
                   opacidad={opacidad}
                   pista={pista && index === activo && index < 2}
+                  propuesta={
+                    pregunta && index === activo ? (
+                      <TarjetaPropuesta texto={pregunta.texto} ocupado={respondiendo} reducido={reducido} onResponder={(r) => void responder(pregunta, r)} />
+                    ) : null
+                  }
                   onProgreso={setProgreso}
+                  onSegundo={mirada.avanzo}
                   onTerminar={alTerminar}
                   onToque={() => {
                     setInfoVisible((v) => !v);
@@ -454,10 +609,10 @@ function Videos() {
                 variante="sobre-video"
                 icono="mas-opciones"
                 etiqueta="Más"
-                deshabilitado={elementoActivo?.tipo !== "video"}
+                deshabilitado={enPantalla?.tipo !== "video"}
                 onPress={() => {
                   interactuar();
-                  if (elementoActivo?.tipo === "video") setMas(elementoActivo.e);
+                  if (enPantalla?.tipo === "video") setMas(enPantalla.e);
                 }}
               />
             </Animated.View>
@@ -535,7 +690,10 @@ interface PropsPagina {
   infoMostrada: boolean;
   opacidad: Animated.Value;
   pista: boolean;
+  /** La pregunta «¿quieres ver más?», solo en el video en pantalla. */
+  propuesta: ReactNode;
   onProgreso: (f: number) => void;
+  onSegundo: (segundo: number) => void;
   onTerminar: () => void;
   onToque: () => void;
   onMantener: (z: Zona) => void;
@@ -562,7 +720,9 @@ function PaginaVideo({
   infoMostrada,
   opacidad,
   pista,
+  propuesta,
   onProgreso,
+  onSegundo,
   onTerminar,
   onToque,
   onMantener,
@@ -589,6 +749,12 @@ function PaginaVideo({
   /* En un combo, qué premio se ve. */
   const [cual, setCual] = useState(0);
   const laCompra = compraVideo(rifa);
+  const seOculta = {
+    pointerEvents: infoMostrada ? ("box-none" as const) : ("none" as const),
+    importantForAccessibility: infoMostrada ? ("auto" as const) : ("no-hide-descendants" as const),
+    accessibilityElementsHidden: !infoMostrada,
+    style: { opacity: opacidad },
+  };
 
   return (
     <View style={{ height: alto, backgroundColor: NEGRO, overflow: "hidden" }} testID={`video-${video.id}`}>
@@ -601,6 +767,7 @@ function PaginaVideo({
         duracion={video.duracion}
         onProgreso={activo ? onProgreso : undefined}
         onTerminar={activo ? onTerminar : undefined}
+        onSegundo={activo ? onSegundo : undefined}
         etiqueta={etiqueta}
         nota={`Video del premio · ${duracion(video.duracion)}`}
       />
@@ -664,52 +831,50 @@ function PaginaVideo({
       ) : null}
 
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: hueco + 12, paddingHorizontal: margen, gap: 14 }}>
-        <Animated.View
-          testID="c17-info"
-          pointerEvents={infoMostrada ? "box-none" : "none"}
-          importantForAccessibility={infoMostrada ? "auto" : "no-hide-descendants"}
-          accessibilityElementsHidden={!infoMostrada}
-          style={{ flexDirection: "row", alignItems: "flex-end", gap: espacio[2], opacity: opacidad }}
-        >
-          <View pointerEvents="box-none" style={{ flex: 1 }}>
-            <Pressable
-              onPress={() => router.push(`/rifador/${rifador.id}`)}
-              accessibilityRole="button"
-              accessibilityLabel={`${rifador.nombre}${rifador.verificado ? ", verificado" : ""}. Ver perfil`}
-              hitSlop={12}
-              style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" }}
-            >
-              <Texto nivel="cuerpoFuerte" style={[SOMBRA_TEXTO, { color: BLANCO, flexShrink: 1, fontSize: 15, lineHeight: 20 }]} numberOfLines={1}>
-                {rifador.nombre}
-              </Texto>
-              {rifador.verificado ? <InsigniaVerificado tamano={16} decorativo /> : null}
-            </Pressable>
-            <Pressable
-              onPress={() => router.push(`/rifa/${rifa.id}`)}
-              accessibilityRole="button"
-              accessibilityLabel={`${rifa.nombre}. ${cuando}. Ver la ficha de la rifa`}
-              style={{ marginTop: espacio[1], gap: espacio[1] }}
-            >
-              <Texto nivel="h2" style={[SOMBRA_TEXTO, { color: BLANCO }]} numberOfLines={2}>
-                {rifa.nombre}
-              </Texto>
-              <Texto nivel="pie" style={[SOMBRA_TEXTO, { color: BLANCO }]}>
-                {cuando}
-              </Texto>
-            </Pressable>
-            {abiertas ? (
-              <ChipsVideo
-                rifa={rifa}
-                cual={cual}
-                onCambiar={(i) => {
-                  onInteraccion();
-                  setCual(i);
-                }}
-              />
-            ) : null}
+        {/* La pregunta va en la columna de la izquierda, encima del rifador: así no tapa los botones, la compra ni la franja legal. */}
+        <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "flex-end", gap: espacio[2] }}>
+          <View pointerEvents="box-none" style={{ flex: 1, gap: espacio[4] }}>
+            {propuesta}
+            <Animated.View testID="c17-info" {...seOculta}>
+              <Pressable
+                onPress={() => router.push(`/rifador/${rifador.id}`)}
+                accessibilityRole="button"
+                accessibilityLabel={`${rifador.nombre}${rifador.verificado ? ", verificado" : ""}. Ver perfil`}
+                hitSlop={12}
+                style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" }}
+              >
+                <Texto nivel="cuerpoFuerte" style={[SOMBRA_TEXTO, { color: BLANCO, flexShrink: 1, fontSize: 15, lineHeight: 20 }]} numberOfLines={1}>
+                  {rifador.nombre}
+                </Texto>
+                {rifador.verificado ? <InsigniaVerificado tamano={16} decorativo /> : null}
+              </Pressable>
+              <Pressable
+                onPress={() => router.push(`/rifa/${rifa.id}`)}
+                accessibilityRole="button"
+                accessibilityLabel={`${rifa.nombre}. ${cuando}. Ver la ficha de la rifa`}
+                style={{ marginTop: espacio[1], gap: espacio[1] }}
+              >
+                <Texto nivel="h2" style={[SOMBRA_TEXTO, { color: BLANCO }]} numberOfLines={2}>
+                  {rifa.nombre}
+                </Texto>
+                <Texto nivel="pie" style={[SOMBRA_TEXTO, { color: BLANCO }]}>
+                  {cuando}
+                </Texto>
+              </Pressable>
+              {abiertas ? (
+                <ChipsVideo
+                  rifa={rifa}
+                  cual={cual}
+                  onCambiar={(i) => {
+                    onInteraccion();
+                    setCual(i);
+                  }}
+                />
+              ) : null}
+            </Animated.View>
           </View>
 
-          <View pointerEvents="box-none" style={{ alignItems: "center", gap: 18, marginRight: -12 }}>
+          <Animated.View {...seOculta} style={[seOculta.style, { alignItems: "center", gap: 18, marginRight: -12 }]}>
             <SeguirVideo rifador={rifador.nombre} seguido={e.siguiendo} onPress={onSeguir} />
             <AccionVideo
               icono="guardar"
@@ -727,8 +892,8 @@ function PaginaVideo({
                 router.push(`/rifa/${rifa.id}/preguntas`);
               }}
             />
-          </View>
-        </Animated.View>
+          </Animated.View>
+        </View>
 
         {/* Lo que nunca se oculta: «Elegir números» (corto sin información), la franja legal y el avance. */}
         {abiertas ? (
@@ -763,9 +928,9 @@ function PestanaSuperior({ texto, activa, onPress }: { texto: string; activa: bo
 
 /* ---------- Estados ---------- */
 
-function CargandoVideo() {
+function CargandoVideo({ etiqueta }: { etiqueta: string }) {
   return (
-    <View style={{ flex: 1, backgroundColor: NEGRO, alignItems: "center", justifyContent: "center" }} accessible accessibilityRole="progressbar" accessibilityLabel="Cargando videos">
+    <View style={{ flex: 1, backgroundColor: NEGRO, alignItems: "center", justifyContent: "center" }} accessible accessibilityRole="progressbar" accessibilityLabel={etiqueta}>
       <SimboloGirando blanco />
     </View>
   );
@@ -777,13 +942,13 @@ function EstadoDescubrir({
   titulo,
   texto,
   principal,
-  secundaria,
+  otras = [],
 }: {
   icono: NombreIcono;
   titulo: string;
   texto: string;
   principal: { texto: string; onPress: () => void };
-  secundaria?: { texto: string; onPress: () => void };
+  otras?: { texto: string; onPress: () => void }[];
 }) {
   const hueco = useHuecoInferior();
   return (
@@ -800,11 +965,11 @@ function EstadoDescubrir({
           <Boton bloque onPress={principal.onPress}>
             {principal.texto}
           </Boton>
-          {secundaria ? (
-            <Enlace centrado onPress={secundaria.onPress}>
-              {secundaria.texto}
+          {otras.map((o) => (
+            <Enlace key={o.texto} centrado onPress={o.onPress}>
+              {o.texto}
             </Enlace>
-          ) : null}
+          ))}
         </View>
       </View>
     </Bloque>

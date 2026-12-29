@@ -2,7 +2,7 @@
  * Mirar Clover sin cuenta: a quién sigue, qué rifas guarda y qué le gusta quedan en su equipo y pasan a la cuenta
  * apenas ingresa. `conInvitado` envuelve el repositorio: las pantallas llaman lo mismo con cuenta o sin ella.
  */
-import { ErrorDatos, type RepositorioCompradores } from '../repositorio';
+import { ErrorDatos, type ElementoDescubrir, type RepositorioCompradores } from '../repositorio';
 import type { Categoria, Id, Rifa } from '../tipos';
 
 export interface LoDelInvitado {
@@ -96,6 +96,11 @@ export function conInvitado<R extends RepositorioCompradores>(repo: R, almacen: 
     return [...lista.filter(gusta), ...lista.filter((x) => !gusta(x))];
   };
 
+  const conLoSuyo = (x: ElementoDescubrir): ElementoDescubrir => {
+    const { siguiendo, guardadas } = leer();
+    return { ...x, siguiendo: x.siguiendo || siguiendo.includes(x.rifador.id), guardada: x.guardada || guardadas.includes(x.rifa.id) };
+  };
+
   const propios: Partial<RepositorioCompradores> = {
     async sesion() {
       const c = await repo.sesion();
@@ -128,10 +133,24 @@ export function conInvitado<R extends RepositorioCompradores>(repo: R, almacen: 
       }
     },
     async descubrir() {
-      const { siguiendo, guardadas } = leer();
-      const lista = (await repo.descubrir()).map((x) => ({ ...x, siguiendo: x.siguiendo || siguiendo.includes(x.rifador.id), guardada: x.guardada || guardadas.includes(x.rifa.id) }));
-      return primeroLoSuyo(lista, (x) => x.rifa);
+      return primeroLoSuyo((await repo.descubrir()).map(conLoSuyo), (x) => x.rifa);
     },
+    // Aquí no se reordena: el servidor mezcla con sus intereses y la lista va por páginas.
+    async descubrirPagina(pedido = {}) {
+      const { intereses, siguiendo } = leer();
+      const suya = { ...(intereses.length ? { intereses } : {}), ...pedido };
+      try {
+        const p = await repo.descubrirPagina(suya);
+        return { ...p, items: p.items.map(conLoSuyo) };
+      } catch (e) {
+        if (pedido.pestana !== 'siguiendo' || !sinSesion(e)) throw e;
+      }
+      // Sin cuenta, a quién sigue solo lo sabe este equipo: se elige aquí de la lista general.
+      if (!siguiendo.length) return { items: [] };
+      const p = await repo.descubrirPagina({ ...suya, pestana: 'para_ti' });
+      return { ...p, items: p.items.map(conLoSuyo).filter((x) => x.siguiendo) };
+    },
+    videoDescubrir: async (id) => conLoSuyo(await repo.videoDescubrir(id)),
     async rifas(filtro) {
       const lista = await repo.rifas(filtro);
       return (filtro?.orden ?? 'recomendadas') === 'recomendadas' ? primeroLoSuyo(lista, (x) => x) : lista;

@@ -1,8 +1,7 @@
 /** «Cómo quedaría» el orden de Descubrir con otros pesos: cada parte del puntaje es proporcional a su peso. */
-import type { ClavePeso, OrdenDescubrir, VideoEjemplo } from "@/datos/tipos/servidor";
+import { CLAVES_PESO, type ClavePeso, type OrdenDescubrir, type VideoEjemplo } from "@/datos/tipos/servidor";
 
 export type Pesos = Record<ClavePeso, number>;
-export const CLAVES_PESO: ClavePeso[] = ["gusto", "cierra_pronto", "interesa", "nueva", "variedad"];
 
 export const pesosDeHoy = (o: Pick<OrdenDescubrir, "pesos">): Pesos =>
   Object.fromEntries(CLAVES_PESO.map((k) => [k, o.pesos.find((p) => p.clave === k)?.valor ?? 0])) as Pesos;

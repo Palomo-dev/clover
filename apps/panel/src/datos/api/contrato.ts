@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 537 · Rutas: 617
+ * Esquemas: 538 · Rutas: 619
  */
 
 export interface AbrirConversacion {
@@ -1445,6 +1445,8 @@ export interface CuerpoPesos {
   cierra_pronto: number;
   interesa: number;
   nueva: number;
+  /** Sigue al rifador. Si falta, queda el de hoy */
+  siguiendo?: number | null;
   variedad: number;
   /** Lista configuracion */
   motivo_codigo: string;
@@ -1466,7 +1468,10 @@ export interface CuerpoPregunta {
 }
 
 export interface CuerpoPremios {
-  premios: PartePremio[];
+  /** Puede ir vacío si solo cambia el tipo de video */
+  premios?: PartePremio[];
+  /** Tipo de video. Si no viene, no se toca */
+  formato?: string | null;
 }
 
 export interface CuerpoPrivacidad {
@@ -1481,6 +1486,10 @@ export interface CuerpoPrivacidad {
   /** Las rifas en las que vas, nunca tus números ni cuánto gastas */
   mostrar_rifas?: boolean | null;
   quien_escribe?: "todos" | "seguidos" | "nadie" | null;
+}
+
+export interface CuerpoPropuesta {
+  respuesta: "si" | "no" | "ignorada";
 }
 
 export interface CuerpoPrueba {
@@ -1576,8 +1585,10 @@ export interface CuerpoVideo {
 }
 
 export interface CuerpoVista {
-  /** Segundos vistos (se guarda el mayor) */
+  /** Hasta qué segundo del video llegó (se guarda el mayor) */
   segundos?: number;
+  /** «deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema */
+  salida?: "deslizo" | "otra" | null;
 }
 
 export interface Cumplimiento {
@@ -3451,6 +3462,10 @@ export interface PartePremio {
   aparece?: boolean;
   desde?: number | null;
   hasta?: number | null;
+  /** Código. Si no viene, no se toca; null: no se sabe */
+  producto?: string | null;
+  /** Código. Si no viene, no se toca; null: no se sabe */
+  marca?: string | null;
 }
 
 export interface PasarCaso {
@@ -5842,6 +5857,7 @@ export interface Esquemas {
   CuerpoPregunta: CuerpoPregunta;
   CuerpoPremios: CuerpoPremios;
   CuerpoPrivacidad: CuerpoPrivacidad;
+  CuerpoPropuesta: CuerpoPropuesta;
   CuerpoPrueba: CuerpoPrueba;
   CuerpoRechazo: CuerpoRechazo;
   CuerpoReporte: CuerpoReporte;
@@ -6241,6 +6257,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "DELETE /cuenta/control/limites/{periodo}/cambio",
   "DELETE /cuenta/control/regreso",
   "DELETE /cuenta/gustos",
+  "DELETE /cuenta/gustos/detalles/{tipo}/{codigo}",
   "DELETE /grupos/{ident}/enlace",
   "DELETE /grupos/{ident}/miembros/{miembro}",
   "DELETE /grupos/{ident}/solicitud",
@@ -6770,6 +6787,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /cuenta/control/regreso",
   "POST /cuenta/control/regreso/codigo",
   "POST /cuenta/control/regreso/confirmacion",
+  "POST /cuenta/gustos/propuestas/{categoria}",
   "POST /cuenta/jugador/confirmacion",
   "POST /cuenta/jugador/lecturas",
   "POST /cuenta/reclamos",

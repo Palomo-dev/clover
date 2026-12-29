@@ -1,0 +1,131 @@
+/**
+ * El carrete de Descubrir, igual en la app y en la web: pide más videos antes de que se acaben y cuenta, una sola vez
+ * al salir de cada uno, hasta qué segundo se vio.
+ */
+import type { PropuestaGusto, SalidaVideo } from '../gustos';
+import type { ElementoDescubrir, PaginaDescubrir } from '../repositorio';
+import type { Id } from '../tipos';
+
+export interface EstadoCarrete {
+  items: ElementoDescubrir[];
+  cargando: boolean;
+  /** Lo último que se pidió falló. Lo que ya estaba sigue ahí. */
+  error: unknown;
+  /** false: el servidor dijo que no quedan más. */
+  hayMas: boolean;
+}
+
+export interface Carrete {
+  estado(): EstadoCarrete;
+  /** Empieza de nuevo desde el primero. */
+  abrir(): Promise<void>;
+  /** La persona va en este: si faltan pocos, pide otra página. */
+  vaEn(indice: number): void;
+  reintentar(): Promise<void>;
+  /** Cambia lo que ya está en pantalla (seguir, guardar, quitar uno). */
+  cambiar(f: (items: ElementoDescubrir[]) => ElementoDescubrir[]): void;
+  /** La pantalla se cerró: lo que llegue después no cuenta. */
+  cerrar(): void;
+}
+
+/** Se pide la otra página cuando faltan estos por ver. */
+export const FALTAN_PARA_PEDIR = 5;
+/** Páginas seguidas que se piden si lo que llega ya estaba. */
+const SEGUIDAS = 3;
+
+export function crearCarrete(pedir: (cursor?: string) => Promise<PaginaDescubrir>, alCambiar: (e: EstadoCarrete) => void): Carrete {
+  let e: EstadoCarrete = { items: [], cargando: false, error: null, hayMas: true };
+  let cursor: string | undefined;
+  /** Cada vez que se abre o se cierra: la respuesta de antes ya no sirve. */
+  let vuelta = 0;
+  const poner = (cambio: Partial<EstadoCarrete>) => {
+    e = { ...e, ...cambio };
+    alCambiar(e);
+  };
+
+  async function cargar(): Promise<void> {
+    if (e.cargando || !e.hayMas) return;
+    const mia = vuelta;
+    poner({ cargando: true, error: null });
+    try {
+      for (let n = 0; n < SEGUIDAS; n++) {
+        const p = await pedir(cursor);
+        if (mia !== vuelta) return;
+        cursor = p.cursor;
+        const ya = new Set(e.items.map((x) => x.video.id));
+        const nuevos = p.items.filter((x) => !ya.has(x.video.id) && ya.add(x.video.id));
+        const hayMas = p.cursor !== undefined;
+        const seguir = nuevos.length === 0 && hayMas && n < SEGUIDAS - 1;
+        poner({ items: [...e.items, ...nuevos], hayMas, cargando: seguir });
+        if (!seguir) return;
+      }
+    } catch (error) {
+      if (mia === vuelta) poner({ cargando: false, error });
+    }
+  }
+
+  return {
+    estado: () => e,
+    abrir() {
+      vuelta++;
+      cursor = undefined;
+      e = { items: [], cargando: false, error: null, hayMas: true };
+      return cargar();
+    },
+    vaEn(indice) {
+      if (!e.error && e.items.length - 1 - indice <= FALTAN_PARA_PEDIR) void cargar();
+    },
+    reintentar: cargar,
+    cambiar: (f) => poner({ items: f(e.items) }),
+    cerrar: () => void vuelta++,
+  };
+}
+
+export interface Mirada {
+  /** Este es el video en pantalla. Si había otro, cuenta que lo pasó. */
+  en(videoId: Id | null): void;
+  /** Va por este segundo de verdad, no uno calculado. */
+  avanzo(segundo: number): void;
+  /** Se fue sin pasar al siguiente: abrió la rifa, cambió de pantalla o guardó el celular. */
+  salir(): void;
+}
+
+/** Pasarlo antes de estos segundos es pasarlo rápido. */
+export const SEGUNDOS_RAPIDO = 3;
+
+/**
+ * Cuenta cada video una vez al salir. Si nunca se reprodujo (no cargó, no tiene video) no se cuenta: no se sabe si le
+ * gustó. Que falle no se le dice a la persona.
+ */
+export function crearMirada(
+  registrar: (videoId: Id, vista: { segundos: number; salida: SalidaVideo }) => Promise<PropuestaGusto | null>,
+  alProponer: (p: PropuestaGusto) => void = () => undefined,
+  reloj: () => number = Date.now,
+): Mirada {
+  let actual: { id: Id; lejos: number | null; desde: number } | null = null;
+
+  function contar(salida: SalidaVideo) {
+    const v = actual;
+    actual = null;
+    if (!v || v.lejos === null) return;
+    // Lo tuvo en pausa un rato: no fue que lo pasara rápido.
+    const mirando = (reloj() - v.desde) / 1000;
+    registrar(v.id, { segundos: Math.floor(v.lejos), salida: mirando >= SEGUNDOS_RAPIDO ? 'otra' : salida }).then(
+      (p) => p && alProponer(p),
+      () => undefined,
+    );
+  }
+
+  return {
+    en(id) {
+      if (actual?.id === id) return;
+      contar('deslizo');
+      actual = id === null ? null : { id, lejos: null, desde: reloj() };
+    },
+    avanzo(segundo) {
+      if (!actual || !Number.isFinite(segundo) || segundo < 0) return;
+      actual.lejos = Math.max(actual.lejos ?? 0, segundo);
+    },
+    salir: () => contar('otra'),
+  };
+}

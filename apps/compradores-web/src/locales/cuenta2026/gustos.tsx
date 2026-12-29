@@ -4,10 +4,10 @@
  * «Lo que te gusta» (tableros Gustos, GustoAjustar, GustoGuardado, GustosQue, GustosPausar, GustosPausado, GustosBorrar
  * y GustosVacio). La persona ve qué aprendimos y por qué, y lo cambia, lo apaga o lo borra.
  */
-import { useState } from 'react';
-import { parteNivelGusto, textoNivelGusto, unirNombres, type AjusteGusto, type Categoria, type Gusto, type Gustos } from '@clover/datos-compradores';
+import { Fragment, useState } from 'react';
+import { parteNivelGusto, textoNivelGusto, unirNombres, type AjusteGusto, type Categoria, type DetalleGusto, type Gusto, type Gustos } from '@clover/datos-compradores';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { Icono, Ilustracion } from '@clover/ui-web';
+import { Chip, Icono, Ilustracion } from '@clover/ui-web';
 import Link from 'next/link';
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
@@ -23,9 +23,15 @@ type Capa = 'elegir' | 'que' | 'pausar' | 'borrar' | null;
 /** Ancho de la barra por nivel, de 0 a 4. */
 const BARRA = [0, 18, 38, 64, 92];
 
+const DE_SUBCATEGORIA = [
+  [/celular|comput|televis/i, 'tecnologia'],
+  [/hogar|mueble/i, 'hogar'],
+  [/biciclet|deporte/i, 'deportes'],
+] as const;
+
 export function DibujoGusto({ nombre, tamano = 48 }: { nombre: string; tamano?: 24 | 32 | 40 | 48 }) {
   // El servidor aprende por subcategoría («Celulares»), que usa el dibujo de su grupo.
-  const c = dibujoDe(nombre) ?? (/celular|comput|televis/i.test(nombre) ? 'tecnologia' : undefined);
+  const c = dibujoDe(nombre) ?? DE_SUBCATEGORIA.find(([es]) => es.test(nombre))?.[1];
   return c ? <Ilustracion categoria={c} tamano={tamano} /> : <Icono nombre="premio" tamano={tamano === 24 ? 24 : 32} />;
 }
 
@@ -147,6 +153,21 @@ function DialogoElegir({ alCerrar, alListo }: { alCerrar: () => void; alListo: (
   );
 }
 
+/** Lo aprendido que se quita de a uno: «Yamaha ×». */
+function Detalles({ detalles, alQuitar, etiqueta, ocupado, className }: { detalles: DetalleGusto[]; alQuitar: (d: DetalleGusto) => void; etiqueta?: string; ocupado: boolean; className?: string }) {
+  return (
+    <ul className={`cw-gustos__detalles${className ? ` ${className}` : ''}`} {...(etiqueta ? { 'aria-label': etiqueta } : {})}>
+      {detalles.map((d) => (
+        <li key={`${d.tipo}:${d.codigo}`}>
+          <Chip iconoFinal="cerrar" aria-label={`Quitar ${d.nombre}`} deshabilitado={ocupado} alPresionar={() => alQuitar(d)}>
+            {d.nombre}
+          </Chip>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const MOSTRAR = [
   { clave: 'cierranPronto', icono: 'reloj', titulo: 'Rifas que cierran pronto', apoyo: 'Solo de lo que te gusta' },
   { clave: 'nuevas', icono: 'notificaciones', titulo: 'Rifas nuevas', apoyo: 'Para que también se conozcan' },
@@ -175,6 +196,8 @@ function Contenido({ gustos, poner, recargar }: { gustos: Gustos; poner: (g: Gus
       setOcupado(false);
     }
   };
+
+  const quitar = (d: DetalleGusto) => void cambiar(() => repo.quitarDetalleGusto(d.tipo, d.codigo), `Listo. Quitamos ${d.nombre}.`);
 
   const capas = (
     <>
@@ -260,20 +283,23 @@ function Contenido({ gustos, poner, recargar }: { gustos: Gustos; poner: (g: Gus
           {gustos.aprender ? (
             <Lista etiqueta="Tus gustos">
               {gustos.categorias.map((g) => (
-                <button key={g.codigo} type="button" className="cw-fila26 cw-gusto" onClick={() => setAjustando(g)}>
-                  <DibujoGusto nombre={g.nombre} />
-                  <span className="cw-fila26__texto">
-                    <span className="cw-gusto__arriba">
-                      <b>{g.nombre}</b>
-                      <em>{textoNivelGusto(g.nivel)}</em>
+                <Fragment key={g.codigo}>
+                  <button type="button" className="cw-fila26 cw-gusto" onClick={() => setAjustando(g)}>
+                    <DibujoGusto nombre={g.nombre} />
+                    <span className="cw-fila26__texto">
+                      <span className="cw-gusto__arriba">
+                        <b>{g.nombre}</b>
+                        <em>{textoNivelGusto(g.nivel)}</em>
+                      </span>
+                      <span className="cw-gusto__barra" aria-hidden="true">
+                        <span style={{ width: `${BARRA[parteNivelGusto(g.nivel)] ?? 0}%` }} />
+                      </span>
+                      <small>{g.motivo}</small>
                     </span>
-                    <span className="cw-gusto__barra" aria-hidden="true">
-                      <span style={{ width: `${BARRA[parteNivelGusto(g.nivel)] ?? 0}%` }} />
-                    </span>
-                    <small>{g.motivo}</small>
-                  </span>
-                  <Icono nombre="adelante" tamano={20} />
-                </button>
+                    <Icono nombre="adelante" tamano={20} />
+                  </button>
+                  {(g.detalles?.length ?? 0) > 0 && <Detalles detalles={g.detalles ?? []} alQuitar={quitar} ocupado={ocupado} etiqueta={`Lo que más ves de ${g.nombre}`} className="cw-gusto__detalles" />}
+                </Fragment>
               ))}
             </Lista>
           ) : (
@@ -322,6 +348,14 @@ function Contenido({ gustos, poner, recargar }: { gustos: Gustos; poner: (g: Gus
           </Lista>
         </div>
       </div>
+      {gustos.aprender && (gustos.contenidos?.length ?? 0) > 0 && (
+        <section aria-labelledby="gustos-contenidos">
+          <h2 id="gustos-contenidos" className="cw-gustos__mas">
+            Videos que más ves
+          </h2>
+          <Detalles detalles={gustos.contenidos ?? []} alQuitar={quitar} ocupado={ocupado} />
+        </section>
+      )}
       {(gustos.mostramosMenos?.length ?? 0) > 0 && (
         <section aria-labelledby="gustos-menos">
           <h2 id="gustos-menos" className="cw-gustos__mas">

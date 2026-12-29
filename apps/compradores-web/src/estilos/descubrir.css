@@ -3,7 +3,9 @@
    o 1024 con el menú abierto), debajo; en celular, sobre el video, como en la app.
    ========================================================================== */
 .cw-des{container:des/inline-size;position:relative;flex:1;display:flex;flex-direction:column;width:calc(100% - 2*var(--cw-margen));margin:0 auto;color:#fff}
-.cw-des__escena{--hueco:28px;--panel:384px;--alto:clamp(420px,calc(100dvh - var(--cw-cabeza) - 44px),768px);--anchov:calc(var(--alto)*9/16);display:grid;grid-template-columns:56px var(--anchov) 72px var(--panel);justify-content:center;gap:var(--hueco);padding-bottom:32px}
+.cw-des__escena{--hueco:28px;--panel:384px;--alto:clamp(420px,calc(100dvh - var(--cw-cabeza) - 44px),768px);--anchov:calc(var(--alto)*9/16);display:grid;grid-template-columns:56px var(--anchov) 72px var(--panel);justify-content:center;gap:var(--hueco);padding-bottom:32px;
+  /* Lo que le falta al video para que quepa lo de arriba en una línea: en ventanas bajitas mide 225 de ancho */
+  --justo:clamp(0px,calc(264px - var(--anchov)),40px)}
 .cw-des__flechas{align-self:center;display:flex;flex-direction:column;gap:12px}
 .cw-des__circulo.cw-des__circulo{display:grid;place-items:center;width:56px;height:56px;border-radius:999px;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);color:#fff}
 .cw-des__circulo:disabled{opacity:.35}
@@ -14,11 +16,12 @@
 .cw-des__video{position:relative;height:var(--alto);touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .cw-des__medio{position:absolute;inset:0;overflow:hidden;border-radius:32px 0 32px 32px;background:#1D2421}
 .cw-des__medio .cl-foto{width:100%;height:100%;border-radius:0}
+.cw-des__fuente{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .cw-des__medio::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.6),transparent 120px,transparent calc(100% - 140px),rgba(0,0,0,.8))}
 .cw-des__video[aria-busy="true"] .cw-des__medio::after{content:none}
-.cw-des__arriba{position:absolute;z-index:3;top:12px;left:18px;right:10px;display:flex;align-items:center;transition:opacity .2s var(--cl-mov-curva)}
-.cw-des__arriba nav{flex:1;display:flex;gap:18px}
-.cw-des__arriba nav a{position:relative;min-height:44px;font-family:var(--cl-familia-marca);font-size:1rem;line-height:44px;font-weight:600;color:#fff;text-decoration:none;text-shadow:0 0 8px rgba(0,0,0,.6)}
+.cw-des__arriba{position:absolute;z-index:3;top:12px;left:calc(18px - var(--justo)*.1);right:calc(10px - var(--justo)*.15);display:flex;align-items:center;transition:opacity .2s var(--cl-mov-curva)}
+.cw-des__arriba nav{flex:1;display:flex;gap:calc(18px - var(--justo)*.25);white-space:nowrap}
+.cw-des__arriba nav a{position:relative;min-height:44px;font-family:var(--cl-familia-marca);font-size:calc(1rem - var(--justo)*.075);line-height:44px;font-weight:600;color:#fff;text-decoration:none;text-shadow:0 0 8px rgba(0,0,0,.6)}
 .cw-des__arriba nav a[aria-current]{font-weight:800}
 .cw-des__arriba nav a[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:3px;height:3px;border-radius:2px;background:var(--cl-protagonista)}
 .cw-des__arriba .cl-btn-icono{width:44px;height:44px;background:none;color:#fff}
@@ -26,6 +29,16 @@
 .cw-des__play{position:absolute;z-index:2;inset:0;display:grid;place-items:center;width:92px;height:92px;margin:auto;padding:0;border:0;border-radius:999px;color:#fff;cursor:pointer}
 .cw-des__play .cl-icono{width:38px;height:38px}
 .cw-des__rapido{position:absolute;z-index:2;top:72px;left:50%;transform:translateX(-50%);padding:6px 16px;border-radius:999px;font-family:var(--cl-familia-marca);font-weight:800;color:#fff}
+.cw-des__espera{position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);padding:8px 18px;border-radius:999px;font-size:.875rem;line-height:1.25rem;font-weight:600;color:#fff;white-space:nowrap}
+/* «¿Quieres ver más?»: arriba, bajo las pestañas. No llega a la franja legal, a los botones ni a la compra. */
+.cw-des__propuesta{position:absolute;z-index:3;top:64px;left:12px;right:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;padding:6px 6px 14px 16px;border-radius:24px 0 24px 24px;background:#fff;color:#000}
+.cw-des__propuesta p{align-self:center;padding:8px 0;font-family:var(--cl-familia-marca);font-size:1rem;line-height:1.3125rem;letter-spacing:-.02em;font-weight:700;text-wrap:balance}
+.cw-des__propuesta .cl-btn-icono{width:44px;height:44px;color:#000}
+.cw-des__propuesta > div{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;padding-right:10px}
+.cw-des__propuesta .cl-btn{position:relative;padding-inline:calc(16px - var(--justo)*.2)}
+.cw-des__propuesta .cl-btn::after{content:"";position:absolute;inset:-2px 0}
+.cw-des .cw-des__propuesta button:focus-visible{outline-color:#000}
+.cw-des__video:has(.cw-des__propuesta) .cw-des__rapido{top:216px}
 .cw-des__pie{position:absolute;left:18px;right:18px;bottom:12px;pointer-events:none}
 .cw-des__legal{margin-bottom:8px;font-size:.75rem;line-height:1.125rem;font-weight:600}
 .cw-des__legal span{white-space:nowrap}
@@ -113,7 +126,7 @@
 
 @media (max-width:767px){
   .cw-des{width:100%;margin-bottom:calc(-1*var(--cw-abajo))}
-  .cw-des__escena{--alto:calc(100dvh - var(--cw-cabeza));--piso:calc(var(--cw-abajo) + 6px);position:relative;display:block;padding:0;height:var(--alto);min-height:460px}
+  .cw-des__escena{--justo:0px;--alto:calc(100dvh - var(--cw-cabeza));--piso:calc(var(--cw-abajo) + 6px);position:relative;display:block;padding:0;height:var(--alto);min-height:460px}
   .cw-des__flechas{display:none}
   .cw-des__video{height:100%}
   .cw-des__medio{border-radius:0}
@@ -122,6 +135,9 @@
   .cw-des__arriba nav{gap:20px}
   .cw-des__arriba nav a{font-size:1.0625rem}
   .cw-des__pie{left:20px;right:20px;bottom:var(--piso)}
+  /* Deja libre la columna de botones de la derecha */
+  .cw-des__propuesta{top:52px;left:20px;right:88px}
+  .cw-des__video:has(.cw-des__propuesta) .cw-des__rapido{top:204px}
   .cw-des__play{width:64px;height:64px}
   .cw-des__acciones{position:absolute;z-index:1;right:8px;bottom:calc(var(--piso) + 122px);gap:14px;padding:0;width:72px}
   .cw-des__accion.cw-solo-celular{display:flex}

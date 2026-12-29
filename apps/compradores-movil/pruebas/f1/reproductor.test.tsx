@@ -69,9 +69,11 @@ describe("C17 · reproductor en pantalla", () => {
   /* Temporizadores reales con videos largos: el reloj real del equipo de pruebas no los termina a mitad de una prueba. */
   async function pintarConAlto(duracionPrimero = 100_000) {
     const repo = crearRepoPrueba();
-    const original = repo.descubrir.bind(repo);
-    repo.descubrir = async () =>
-      (await original()).map((e, i) => ({ ...e, video: { ...e.video, duracion: i === 0 ? duracionPrimero : 100_000 } }));
+    const original = repo.descubrirPagina.bind(repo);
+    repo.descubrirPagina = async (pedido) => {
+      const p = await original(pedido);
+      return { ...p, items: p.items.map((e, i) => ({ ...e, video: { ...e.video, duracion: i === 0 && !pedido?.cursor ? duracionPrimero : 100_000 } })) };
+    };
     await pintar(<C17Descubrir />, { repositorio: repo });
     const area = await screen.findByTestId("c17-area");
     await fireEvent(area, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 761 } } });

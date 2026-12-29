@@ -1115,6 +1115,27 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     grupos: () => catalogoEjemplo.grupos.map((g) => ({ codigo: g.codigo, nombre: g.nombre })),
   });
 
+  /** Lo que sale en Descubrir, en orden. */
+  function carrete(intereses: Categoria[] = e.comprador.intereses): ElementoDescubrir[] {
+    if (bloqueado()) return [];
+    const peso = (rifa: Rifa) => (e.comprador.siguiendo.includes(rifa.rifadorId) ? 2 : 0) + (intereses.includes(rifa.categoria) ? 1 : 0);
+    const elementos: ElementoDescubrir[] = [];
+    for (const video of e.videos) {
+      const rifa = e.rifas.find((r) => r.id === video.rifaId);
+      if (!rifa || rifa.estado !== 'en_venta' || seOculta(video, rifa)) continue;
+      elementos.push({
+        video,
+        rifa,
+        rifador: buscarRifador(rifa.rifadorId),
+        siguiendo: e.sesion && e.comprador.siguiendo.includes(rifa.rifadorId),
+        guardada: e.sesion && e.guardadas.has(rifa.id),
+      });
+    }
+    return elementos.sort((a, b) => peso(b.rifa) - peso(a.rifa));
+  }
+  const POR_PAGINA = 6;
+  const listasDescubrir = new Map<string, string[]>();
+
   const soltar = (r: ReservaInterna) => {
     r.estado = 'liberada';
     const rifa = buscarRifa(r.rifaId);
@@ -1402,22 +1423,30 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
     async descubrir() {
       await pausa();
-      if (bloqueado()) return [];
-      const peso = (rifa: Rifa) =>
-        (e.comprador.siguiendo.includes(rifa.rifadorId) ? 2 : 0) + (e.comprador.intereses.includes(rifa.categoria) ? 1 : 0);
-      const elementos: ElementoDescubrir[] = [];
-      for (const video of e.videos) {
-        const rifa = e.rifas.find((r) => r.id === video.rifaId);
-        if (!rifa || rifa.estado !== 'en_venta' || seOculta(video, rifa)) continue;
-        elementos.push({
-          video,
-          rifa,
-          rifador: buscarRifador(rifa.rifadorId),
-          siguiendo: e.sesion && e.comprador.siguiendo.includes(rifa.rifadorId),
-          guardada: e.sesion && e.guardadas.has(rifa.id),
-        });
+      return clonar(carrete());
+    },
+    async descubrirPagina({ cursor, intereses, pestana } = {}) {
+      await pausa();
+      if (pestana === 'siguiendo' && !e.sesion) throw new ErrorDatos('sin_sesion', 'Ingresa para ver a quién sigues.');
+      // «lista:desde»: lo que cambie mientras baja no mueve los videos de lugar.
+      const [clave = '', desde = '0'] = cursor?.split(':') ?? [];
+      let orden = listasDescubrir.get(clave);
+      let ident = clave;
+      if (!orden) {
+        ident = String(listasDescubrir.size + 1);
+        orden = carrete(e.sesion ? undefined : intereses).filter((x) => pestana !== 'siguiendo' || x.siguiendo).map((x) => x.video.id);
+        listasDescubrir.set(ident, orden);
       }
-      return clonar(elementos.sort((a, b) => peso(b.rifa) - peso(a.rifa)));
+      const hasta = Number(desde) + POR_PAGINA;
+      const ahi = new Map(carrete().map((x) => [x.video.id, x]));
+      const items = orden.slice(Number(desde), hasta).flatMap((id) => ahi.get(id) ?? []);
+      return { items: clonar(items), ...(hasta < orden.length ? { cursor: `${ident}:${hasta}` } : {}) };
+    },
+    async videoDescubrir(id) {
+      await pausa();
+      const x = carrete().find((y) => y.video.id === id);
+      if (!x) throw new ErrorDatos('no_encontrado', 'Este video ya no está.');
+      return clonar(x);
     },
 
     async guardarIntereses(categorias: Categoria[]) {

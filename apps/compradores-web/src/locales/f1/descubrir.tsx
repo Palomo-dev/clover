@@ -4,6 +4,9 @@
  * C17 · Descubrir (tableros Descubrir*). Página negra: video vertical al centro, flechas a la izquierda, acciones y
  * tarjeta de compra a la derecha (abajo en tableta y cuando no cabe al lado; sobre el video en celular).
  *
+ * Los videos llegan por páginas, en el orden del servidor (`./carrete`): la siguiente se pide cuando faltan cinco y lo
+ * cargado no se mueve de lugar. Lo visto se cuenta una vez al salir de cada video, solo con el segundo de un video real.
+ *
  * Reproducción (decidida por el usuario, igual en escritorio y celular; motor en `./reproduccion`):
  * - Al terminar el video pasa solo al siguiente; tras el último, «Viste todos los videos».
  *   No pasa solo si está en pausa, se mantiene presionado, hay un diálogo o menú abierto, se navega con
@@ -16,15 +19,15 @@
  * - Teclado: Espacio pausa, ↑/↓ cambian de video, M silencia; pausar y la velocidad también están en «Más».
  * - Lector de pantalla: no se detecta de forma fiable en la web. Por eso, en cuanto se usa el teclado
  *   (cualquier tecla, incluido Tab) la información queda visible y no hay avance automático, hasta el
- *   siguiente uso del puntero. Lo que cambia se anuncia en una región `aria-live` («Video 2 de 6», «En pausa»…).
+ *   siguiente uso del puntero. Lo que cambia se anuncia en una región `aria-live` («Video 2», «En pausa»…).
  *   Lo oculto lleva `inert`: no se enfoca ni se lee, y vuelve al mostrarse.
  */
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { diaMes, fecha, hora, miles, nombreLoteria, pesos, porcentaje } from '@clover/datos-compradores';
-import type { ElementoDescubrir, RespuestaNoInteresa } from '@clover/datos-compradores';
+import type { ElementoDescubrir, PropuestaGusto, RespuestaNoInteresa, RespuestaPropuesta } from '@clover/datos-compradores';
 import { Avatar, BotonIcono, Icono, InsigniaVerificado } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Marco } from '@/locales';
@@ -34,20 +37,20 @@ import { ChapaPremios, ChipsVideo, FilaMinimo, LineaRifa, PremiosEnPanel, conExt
 import { esCombo } from '@/locales/compra2026/combo';
 import { FotoDePremio } from '@/locales/compra2026/dibujos';
 import { minimoDe } from '@/locales/compra2026/minimo';
-import { useConsulta, useDemo } from '@/datos/consulta';
+import { useDemo } from '@/datos/consulta';
 import { useParametros } from '@/datos/parametros';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { pausaDeVentas } from '@/locales/ventas-pausa';
 import { EtiquetaRifa, SelloYFrase, disponibles, textoSello, useMedia } from './comun';
 import { TarjetaCompartir, useCompartir } from './capas';
-import { OCULTAR_INFO_MS, hayCapaAbierta, useGestosVideo, useVideoSimulado, videoALaVista, type Zona } from './reproduccion';
+import { useCarrete, useMirada, type Pestana } from './carrete';
+import { memoria } from './memoria';
+import { OCULTAR_INFO_MS, hayCapaAbierta, useGestosVideo, useVideoReal, useVideoSimulado, videoALaVista, type Zona } from './reproduccion';
 
-type Pestana = 'para-ti' | 'siguiendo';
-
-interface Ajustes {
-  quitados: string[];
-  siguiendo: Record<string, boolean>;
-  guardada: Record<string, boolean>;
+/** Dónde va: en ese video, o (`fin`) justo después de él, haya llegado o no el siguiente. */
+interface Posicion {
+  id: string | null;
+  fin: boolean;
 }
 
 export function textoCompartirRifa(e: Pick<ElementoDescubrir, 'rifa'>): string {
@@ -73,16 +76,23 @@ export function Descubrir() {
   const demo = useDemo();
   const { comprador, cargando: cargandoSesion } = useSesion();
   const parametros = useParametros();
-  const consulta = useConsulta((r) => r.descubrir(), []);
-  const [ajustes, setAjustes] = useState<Ajustes>({ quitados: [], siguiendo: {}, guardada: {} });
   const [pestana, setPestana] = useState<Pestana>('para-ti');
   // Video actual por id (no por índice): sale de ?v= al llegar y lo cambian las flechas.
   const pedido = params.get('v');
-  const [posicion, setPosicion] = useState<{ id: string | null; fin: boolean }>(() => ({ id: pedido, fin: false }));
+  // Un carrete y un lugar por pestaña. «Siguiendo» se pide la primera vez que se abre.
+  const [siguiendoAbierta, setSiguiendoAbierta] = useState(false);
+  const pedir = demo !== 'cargando' && demo !== 'error';
+  const paraTi = useCarrete(repo, 'para-ti', pedido, pedir);
+  const deQuienesSigue = useCarrete(repo, 'siguiendo', null, pedir && siguiendoAbierta);
+  const { items, cargando: pidiendo, error, hayMas, vaEn, reintentar, volverAEmpezar } = pestana === 'siguiendo' ? deQuienesSigue : paraTi;
+  const [posiciones, setPosiciones] = useState<Record<Pestana, Posicion>>(() => ({ 'para-ti': { id: pedido, fin: false }, siguiendo: { id: null, fin: false } }));
+  const posicion = posiciones[pestana];
+  const ponerPosicion = useCallback((p: Pestana, nueva: Posicion) => setPosiciones((ps) => ({ ...ps, [p]: nueva })), []);
   const [pedidoVisto, setPedidoVisto] = useState(pedido);
   if (pedido !== pedidoVisto) {
     setPedidoVisto(pedido);
-    if (pedido) setPosicion({ id: pedido, fin: false });
+    // La dirección pudo cambiar por la otra pestaña: solo mueve la que tiene ese video.
+    if (pedido && items.some((e) => e.video.id === pedido)) ponerPosicion(pestana, { id: pedido, fin: false });
   }
   const reducirMovimiento = useMedia('(prefers-reduced-motion: reduce)');
   const [pausadoUsuario, setPausadoUsuario] = useState<boolean | null>(null);
@@ -104,6 +114,7 @@ export function Descubrir() {
   const ultimaRueda = useRef(0);
   const ultimaCuenta = useRef(0);
   const refVideo = useRef<HTMLDivElement>(null);
+  const refMedio = useRef<HTMLVideoElement>(null);
   /** Primer punto del ratón tras ocultar: moverlo más de 8 px desde ahí vuelve a mostrar. */
   const anclaRaton = useRef<{ x: number; y: number } | null>(null);
   /** El ratón está sobre un control o el panel: no se oculta mientras tanto. */
@@ -118,30 +129,30 @@ export function Descubrir() {
     setInteraccion((n) => n + 1);
   }, []);
 
-  const lista = useMemo(() => {
-    if (consulta.estado !== 'listo') return null;
-    return consulta.datos
-      .filter((e) => !ajustes.quitados.includes(e.video.id))
-      .map((e) => ({
-        ...e,
-        siguiendo: ajustes.siguiendo[e.rifador.id] ?? e.siguiendo,
-        guardada: ajustes.guardada[e.rifa.id] ?? e.guardada,
-      }));
-  }, [consulta.estado, consulta.datos, ajustes]);
+  // El servidor ya trae «Siguiendo» aparte; el filtro es para que quien dejó de seguir se vaya de inmediato.
+  const listas = useMemo<Record<Pestana, ElementoDescubrir[]>>(
+    () => (demo === 'vacio' ? { 'para-ti': [], siguiendo: [] } : { 'para-ti': paraTi.items, siguiendo: deQuienesSigue.items.filter((e) => e.siguiendo) }),
+    [paraTi.items, deQuienesSigue.items, demo],
+  );
+  const visibles = listas[pestana];
 
-  const visibles = useMemo(() => {
-    const base = lista ?? [];
-    if (demo === 'vacio') return [];
-    return pestana === 'siguiendo' ? base.filter((e) => e.siguiendo) : base;
-  }, [lista, pestana, demo]);
-
-  const indice = posicion.fin ? visibles.length : Math.max(0, visibles.findIndex((e) => e.video.id === posicion.id));
+  const lugar = visibles.findIndex((e) => e.video.id === posicion.id);
+  const indice = !posicion.fin ? Math.max(0, lugar) : posicion.id === null ? 0 : lugar < 0 ? visibles.length : lugar + 1;
   const actual = visibles[indice];
-  const sinMas = lista !== null && indice >= visibles.length;
-  const cargando = consulta.estado === 'cargando' || (lista === null && consulta.estado !== 'error');
+  const fallo = demo === 'error' || (error !== null && !pidiendo);
+  const cargando = !actual && !fallo && (pidiendo || demo === 'cargando');
+  /** El servidor tiene más. Solo sin más se dice «Viste todos los videos». */
+  const quedanMas = hayMas && demo !== 'vacio';
 
-  // Al empezar cada video se ve todo, sin pausa ni gesto pendiente, y se anuncia («Video 2 de 6»).
-  const idActual = actual ? actual.video.id : sinMas ? 'fin' : null;
+  // Cuántos faltan por ver de lo cargado: con pocos, se pide la otra página de esta pestaña.
+  const faltan = visibles.length - 1 - indice;
+  const cargados = items.length;
+  useLayoutEffect(() => {
+    vaEn(cargados - 1 - faltan);
+  }, [vaEn, faltan, cargados]);
+
+  // Al empezar cada video se ve todo, sin pausa ni gesto pendiente, y se anuncia («Video 2»).
+  const idActual = actual ? actual.video.id : cargados === 0 && (cargando || fallo) ? null : cargando ? 'espera' : fallo || quedanMas ? 'falla' : 'fin';
   const [videoVisto, setVideoVisto] = useState(idActual);
   if (idActual !== videoVisto) {
     setVideoVisto(idActual);
@@ -150,7 +161,7 @@ export function Descubrir() {
     setSostenido(null);
     setPausadoUsuario(null);
     if (videoVisto !== null && idActual !== null) {
-      const texto = actual ? `Video ${indice + 1} de ${visibles.length}` : visibles.length > 0 ? 'Viste todos los videos' : '';
+      const texto = actual ? `Video ${indice + 1}` : idActual === 'espera' ? 'Cargando más videos' : idActual === 'fin' && visibles.length > 0 ? 'Viste todos los videos' : '';
       if (texto) setAnuncio((a) => ({ texto, n: a.n + 1 }));
     }
   }
@@ -160,22 +171,42 @@ export function Descubrir() {
       const n = Math.max(0, Math.min(visibles.length, indice + paso));
       if (n === indice) return;
       const siguiente = visibles[n];
-      setPosicion(siguiente ? { id: siguiente.video.id, fin: false } : { id: posicion.id, fin: true });
+      ponerPosicion(pestana, siguiente ? { id: siguiente.video.id, fin: false } : { id: visibles.at(-1)?.video.id ?? null, fin: true });
       router.replace(siguiente ? `/descubrir?v=${siguiente.video.id}` : '/descubrir', { scroll: false });
     },
-    [visibles, indice, posicion.id, router],
+    [visibles, indice, router, pestana, ponerPosicion],
   );
 
   /** Al terminar, pasa solo al siguiente únicamente si nada lo impide. */
   const puedeAvanzarSolo = () => automatico && sostenido === null && !hayCapaAbierta() && videoALaVista(refVideo.current);
 
-  const video = useVideoSimulado({
-    clave: actual?.video.id ?? null,
-    duracion: actual?.video.duracion ?? 1,
-    reproduciendo: Boolean(actual) && !cargando && !pausado,
-    velocidad,
-    alTerminar: () => (puedeAvanzarSolo() ? ir(1) : video.reiniciar()),
+  const [propuesta, setPropuesta] = useState<PropuestaGusto | null>(null);
+  const avanzo = useMirada(repo, actual?.video.id ?? null, (p) => {
+    if (memoria.propuestaMostrada() || propuesta) return;
+    memoria.marcarPropuesta();
+    setPropuesta(p);
   });
+
+  const clave = actual?.video.id ?? null;
+  const reproduciendo = Boolean(actual) && !pausado;
+  const real = useVideoReal({
+    ref: refMedio,
+    clave,
+    fuente: actual?.video.fuente,
+    reproduciendo,
+    velocidad,
+    alAvanzar: avanzo,
+    alTerminar: () => (puedeAvanzarSolo() ? ir(1) : real.reiniciar()),
+    alBloquear: () => setPausadoUsuario(true),
+  });
+  const simulado = useVideoSimulado({
+    clave,
+    duracion: actual?.video.duracion ?? 1,
+    reproduciendo: reproduciendo && !real.fuente,
+    velocidad,
+    alTerminar: () => (puedeAvanzarSolo() ? ir(1) : simulado.reiniciar()),
+  });
+  const avance = real.fuente ? real.avance : simulado.avance;
 
   // Cuenta de 4 s para ocultar la información. Si al cumplirse hay una capa abierta, el ratón está sobre
   // un control o el video no está a la vista, vuelve a contar en vez de ocultar.
@@ -302,16 +333,44 @@ export function Descubrir() {
     router.push(`/ingresar?volver=${encodeURIComponent(volver)}`);
   };
 
-  const ponerSiguiendo = (rifadorId: string, valor: boolean) =>
-    setAjustes((a) => ({ ...a, siguiendo: { ...a.siguiendo, [rifadorId]: valor } }));
-  const ponerGuardada = (rifaId: string, valor: boolean) => setAjustes((a) => ({ ...a, guardada: { ...a.guardada, [rifaId]: valor } }));
+  /** Lo que cambia en una pestaña se ve en la otra. */
+  const cambiar = (f: (xs: ElementoDescubrir[], p: Pestana) => ElementoDescubrir[]) => {
+    paraTi.cambiar((xs) => f(xs, 'para-ti'));
+    deQuienesSigue.cambiar((xs) => f(xs, 'siguiendo'));
+  };
+  /** Los que `sale` elige se van de esa pestaña: si iba en uno, queda en el que seguía. */
+  const pasarDe = (p: Pestana, sale: (e: ElementoDescubrir) => boolean) => {
+    const lista = listas[p];
+    const { id, fin } = posiciones[p];
+    const i = Math.max(0, lista.findIndex((e) => e.video.id === id));
+    const va = lista[i];
+    if (!va || !sale(va)) return;
+    const siguiente = fin ? undefined : lista.slice(i + 1).find((e) => !sale(e));
+    const anterior = lista.slice(0, i).findLast((e) => !sale(e));
+    ponerPosicion(p, siguiente ? { id: siguiente.video.id, fin: false } : { id: anterior?.video.id ?? null, fin: anterior !== undefined });
+    if (p === pestana) router.replace(siguiente ? `/descubrir?v=${siguiente.video.id}` : '/descubrir', { scroll: false });
+  };
+
+  const ponerSiguiendo = (rifadorId: string, siguiendo: boolean) => {
+    // A quien acaba de seguir: sus videos ya cargados quedan después de los que había.
+    const suyos = siguiendo ? paraTi.items.filter((x) => x.rifador.id === rifadorId) : [];
+    cambiar((xs, p) => {
+      const nuevos = p === 'siguiendo' ? suyos.filter((x) => !xs.some((y) => y.video.id === x.video.id)) : [];
+      return [...xs, ...nuevos].map((x) => (x.rifador.id === rifadorId ? { ...x, siguiendo } : x));
+    });
+  };
+  const ponerGuardada = (rifaId: string, guardada: boolean) => cambiar((xs) => xs.map((x) => (x.rifa.id === rifaId ? { ...x, guardada } : x)));
 
   const seguir = async () => {
     if (!actual) return;
     const nuevo = !actual.siguiendo;
+    const estabaVacia = siguiendoAbierta && listas.siguiendo.length === 0;
+    if (!nuevo) pasarDe('siguiendo', (e) => e.rifador.id === actual.rifador.id);
     ponerSiguiendo(actual.rifador.id, nuevo);
     try {
       await repo.seguir(actual.rifador.id, nuevo);
+      // No había nada que conservar: se pide otra vez, ya con todos los suyos.
+      if (nuevo && estabaVacia) deQuienesSigue.volverAEmpezar();
     } catch {
       ponerSiguiendo(actual.rifador.id, !nuevo);
     }
@@ -333,7 +392,7 @@ export function Descubrir() {
     titulo: 'Compartir este video',
     texto: actual ? textoCompartirRifa(actual) : '',
     ruta: actual ? `/descubrir?v=${actual.video.id}` : '/descubrir',
-    ...(actual ? { tarjeta: <TarjetaCompartir rifa={actual.rifa} /> } : {}),
+    ...(actual ? { tarjeta: <TarjetaCompartir rifa={actual.rifa} />, alCompartir: () => void repo.registrarCompartido(actual.video.id).catch(() => undefined) } : {}),
   });
 
   const desde = actual ? encodeURIComponent(`/descubrir?v=${actual.video.id}`) : '';
@@ -343,46 +402,94 @@ export function Descubrir() {
   const cual = actual && premioVisto?.video === actual.video.id ? premioVisto.i : 0;
   const premioDelVideo = actual && esCombo(actual.rifa) ? actual.rifa.premios?.[cual] : undefined;
   const verPremio = (i: number) => actual && setPremioVisto({ video: actual.video.id, i });
+  // Con video real no se sabe en qué segundo sale cada premio: los nombres se leen, pero no se pulsan.
+  const cambioDePremio = real.fuente ? {} : { alCambiar: verPremio };
   const minimo = actual ? minimoDe(actual.rifa, disponibles(actual.rifa)) : 1;
   const montoCompra = (actual?.rifa.precioBoleto ?? 0) * minimo;
   const pausa = actual && !cerradas ? pausaDeVentas(actual.rifa, null, parametros) : null;
   const oculta = !infoVisible && Boolean(actual);
 
-  const verParaTi = () => {
-    setPestana('para-ti');
-    setPosicion({ id: null, fin: false });
+  const verPestana = (p: Pestana) => {
+    setPestana(p);
+    if (p === 'siguiendo') setSiguiendoAbierta(true);
+  };
+  const verParaTi = (
+    <button type="button" className="cl-btn cl-btn--compra" onClick={() => verPestana('para-ti')}>
+      Ver videos para ti
+    </button>
+  );
+
+  const desdeElPrimero = () => {
+    ponerPosicion(pestana, { id: null, fin: false });
+    router.replace('/descubrir', { scroll: false });
+    anunciar('Cargando los videos');
+    volverAEmpezar();
   };
 
-  const noMeInteresa = (vid: string) => {
-    const siguiente = visibles[indice + 1];
-    setPosicion(siguiente ? { id: siguiente.video.id, fin: false } : { id: null, fin: true });
-    setAjustes((a) => ({ ...a, quitados: [...a.quitados, vid] }));
+  /** Lo quita de lo cargado en las dos pestañas y queda en el que seguía. */
+  const quitarVideo = (vid: string) => {
+    pasarDe('para-ti', (e) => e.video.id === vid);
+    pasarDe('siguiendo', (e) => e.video.id === vid);
+    cambiar((xs) => xs.filter((x) => x.video.id !== vid));
   };
 
   /** «Por qué veo esto» y «¿Qué no te gustó?» del video que está en pantalla cuando se abren. */
   const [gustos, setGustos] = useState<{ capa: 'por-que' | 'no-interesa'; elemento: ElementoDescubrir } | null>(null);
-  const [avisoGusto, setAvisoGusto] = useState<{ texto: string; video: string; marca?: string } | null>(null);
+  const [avisoGusto, setAvisoGusto] = useState<{ texto: string; quitado?: { elemento: ElementoDescubrir; lugares: Record<Pestana, number>; marca: string } } | null>(null);
   const pedirNoInteresa = (elemento: ElementoDescubrir) => {
     if (!comprador) return pedirIngreso();
     setGustos({ capa: 'no-interesa', elemento });
   };
-  const listoNoInteresa = (vid: string, r: RespuestaNoInteresa) => {
+  const listoNoInteresa = (elemento: ElementoDescubrir, r: RespuestaNoInteresa) => {
+    const lugarEn = (xs: ElementoDescubrir[]) => xs.findIndex((x) => x.video.id === elemento.video.id);
+    const lugares = { 'para-ti': lugarEn(paraTi.items), siguiendo: lugarEn(deQuienesSigue.items) };
     setGustos(null);
-    noMeInteresa(vid);
-    setAvisoGusto({ texto: r.mensaje, video: vid, ...(r.deshacer ? { marca: r.deshacer } : {}) });
+    quitarVideo(elemento.video.id);
+    setAvisoGusto({ texto: r.mensaje, ...(r.deshacer ? { quitado: { elemento, lugares, marca: r.deshacer } } : {}) });
   };
   const deshacerNoInteresa = async () => {
-    const { marca, video: vid } = avisoGusto ?? {};
-    if (!marca || !vid) return;
+    if (!avisoGusto?.quitado) return;
+    const { elemento, lugares, marca } = avisoGusto.quitado;
+    const vid = elemento.video.id;
     try {
       await repo.deshacerNoInteresa(marca);
-      setAjustes((a) => ({ ...a, quitados: a.quitados.filter((x) => x !== vid) }));
-      setPosicion({ id: vid, fin: false });
+      cambiar((xs, p) => (lugares[p] < 0 || xs.some((x) => x.video.id === vid) ? xs : [...xs.slice(0, lugares[p]), elemento, ...xs.slice(lugares[p])]));
+      if (lugares[pestana] >= 0) {
+        ponerPosicion(pestana, { id: vid, fin: false });
+        router.replace(`/descubrir?v=${vid}`, { scroll: false });
+      }
       setAvisoGusto(null);
     } catch {
-      setAvisoGusto({ texto: 'No pudimos deshacerlo. Cámbialo en Lo que te gusta.', video: vid });
+      setAvisoGusto({ texto: 'No pudimos deshacerlo. Cámbialo en Lo que te gusta.' });
     }
   };
+
+  /** Contesta «¿quieres ver más?». La X la cierra sin decir nada. */
+  const [contestando, setContestando] = useState(false);
+  const contestar = async (respuesta: RespuestaPropuesta) => {
+    if (!propuesta || contestando) return;
+    if (respuesta === 'ignorada') {
+      setPropuesta(null);
+      repo.responderPropuesta(propuesta.categoria, respuesta).catch(() => undefined);
+      return;
+    }
+    setContestando(true);
+    try {
+      const texto = await repo.responderPropuesta(propuesta.categoria, respuesta);
+      setPropuesta(null);
+      setAvisoGusto({ texto });
+    } catch {
+      setAvisoGusto({ texto: 'No pudimos guardar tu respuesta. Intenta otra vez.' });
+    } finally {
+      setContestando(false);
+    }
+  };
+
+  const volverAlUltimo = (
+    <button type="button" className="cl-btn cw-des__volver" onClick={() => ir(-1)}>
+      Volver al último video
+    </button>
+  );
 
   return (
     <Marco activa="descubrir" oscuro>
@@ -403,42 +510,53 @@ export function Descubrir() {
           {anuncio.n % 2 ? '\u00a0' : ''}
         </p>
 
-        {consulta.estado === 'error' ? (
+        {fallo && cargados === 0 ? (
           <EstadoVideos icono="sin-red" titulo="No cargaron los videos" texto="Revisa tu conexión. Tus boletos están a salvo." alerta>
-            <button type="button" className="cl-btn cl-btn--compra" onClick={consulta.recargar}>
+            <button type="button" className="cl-btn cl-btn--compra" onClick={reintentar}>
               Reintentar
             </button>
             <Link className="cl-btn cl-btn--secundario" href="/rifas">
               Ver rifas
             </Link>
           </EstadoVideos>
+        ) : !cargando && !actual && quedanMas && !fallo ? (
+          <EstadoVideos icono="buscar" titulo="Todavía no encontramos más" texto="Hay más videos por revisar. Sigue buscando cuando quieras.">
+            <button type="button" className="cl-btn cl-btn--compra" onClick={reintentar}>
+              Buscar más
+            </button>
+            {visibles.length > 0 && volverAlUltimo}
+          </EstadoVideos>
+        ) : !cargando && !actual && quedanMas ? (
+          <EstadoVideos icono="sin-red" titulo="No cargaron más videos" texto="Revisa tu conexión. Los que ya viste siguen aquí." alerta>
+            <button type="button" className="cl-btn cl-btn--compra" onClick={reintentar}>
+              Reintentar
+            </button>
+            {visibles.length > 0 && volverAlUltimo}
+          </EstadoVideos>
         ) : !cargando && !actual && pestana === 'siguiendo' && visibles.length === 0 ? (
           <EstadoVideos icono="seguir" titulo="Aún no sigues a nadie" texto="Cuando sigas a un rifador, sus videos aparecen aquí.">
-            <button type="button" className="cl-btn cl-btn--compra" onClick={verParaTi}>
-              Ver videos para ti
-            </button>
+            {verParaTi}
             <Link className="cl-btn cl-btn--secundario" href="/rifas">
               Buscar rifadores
             </Link>
           </EstadoVideos>
         ) : !cargando && !actual ? (
-          <EstadoVideos icono="check" titulo="Viste todos los videos" texto="Hay más rifas en el catálogo. También puedes ajustar lo que te gusta.">
-            <Link className="cl-btn cl-btn--compra" href="/rifas">
+          <EstadoVideos icono="check" titulo="Viste todos los videos" texto="Puedes verlos otra vez, mirar más rifas o ajustar lo que te gusta.">
+            <button type="button" className="cl-btn cl-btn--compra" onClick={desdeElPrimero}>
+              Volver a empezar
+            </button>
+            <Link className="cl-btn cl-btn--secundario" href="/rifas">
               Ver rifas
             </Link>
             <Link className="cl-btn cl-btn--secundario" href="/perfil/intereses">
               Mis gustos
             </Link>
-            {visibles.length > 0 && (
-              <button type="button" className="cl-btn cw-des__volver" onClick={() => ir(-1)}>
-                Volver al último video
-              </button>
-            )}
+            {visibles.length > 0 && volverAlUltimo}
           </EstadoVideos>
         ) : (
           <div className="cw-des__escena">
             <div className="cw-des__flechas">
-              <button className="cl-btn-icono cw-des__circulo" type="button" aria-label="Video anterior" aria-keyshortcuts="ArrowUp" title="Video anterior (↑)" disabled={indice === 0 || cargando} onClick={() => ir(-1)}>
+              <button className="cl-btn-icono cw-des__circulo" type="button" aria-label="Video anterior" aria-keyshortcuts="ArrowUp" title="Video anterior (↑)" disabled={indice === 0} onClick={() => ir(-1)}>
                 <Icono nombre="arriba" />
               </button>
               <button className="cl-btn-icono cw-des__circulo" type="button" aria-label="Video siguiente" aria-keyshortcuts="ArrowDown" title="Video siguiente (↓)" disabled={cargando} onClick={() => ir(1)}>
@@ -460,7 +578,13 @@ export function Descubrir() {
             >
               <div className="cw-des__medio" aria-hidden="true">
                 {actual && (premioDelVideo ? <FotoDePremio premio={premioDelVideo} /> : <FotoRifa rifa={actual.rifa} />)}
+                {real.fuente && <video ref={refMedio} className="cw-des__fuente" src={real.fuente} muted={silencio} playsInline preload="auto" tabIndex={-1} {...real.eventos} />}
               </div>
+              {cargando && cargados > 0 && (
+                <span className="cw-des__espera cl-vidrio cl-vidrio--oscuro" aria-hidden="true">
+                  Cargando más videos
+                </span>
+              )}
               {actual && (
                 <div className="cw-des__arriba" inert={oculta}>
                   <nav aria-label="Videos">
@@ -471,8 +595,7 @@ export function Descubrir() {
                         aria-current={pestana === p ? 'page' : undefined}
                         onClick={(e) => {
                           e.preventDefault();
-                          setPestana(p);
-                          setPosicion({ id: null, fin: false });
+                          verPestana(p);
                         }}
                       >
                         {p === 'para-ti' ? 'Para ti' : 'Siguiendo'}
@@ -514,6 +637,20 @@ export function Descubrir() {
                   </MenuEmergente>
                 </div>
               )}
+              {propuesta && actual && (
+                <div className="cw-des__propuesta" role="group" aria-label="Propuesta">
+                  <p role="status">{propuesta.texto}</p>
+                  <BotonIcono icono="cerrar" etiqueta="Cerrar la propuesta" onClick={() => void contestar('ignorada')} />
+                  <div>
+                    <button type="button" className="cl-btn cl-btn--compacto" aria-disabled={contestando} onClick={() => void contestar('si')}>
+                      Sí, más
+                    </button>
+                    <button type="button" className="cl-btn cl-btn--compacto cl-btn--secundario" aria-disabled={contestando} onClick={() => void contestar('no')}>
+                      No, gracias
+                    </button>
+                  </div>
+                </div>
+              )}
               {velocidad === 2 && actual && (
                 <span className="cw-des__rapido cl-vidrio cl-vidrio--oscuro" aria-hidden="true">
                   2×
@@ -526,7 +663,7 @@ export function Descubrir() {
               )}
               {actual && (
                 <div className="cw-des__pie">
-                  {extra && <ChipsVideo rifa={actual.rifa} cual={cual} alCambiar={verPremio} className="cw-solo-escritorio" />}
+                  {extra && <ChipsVideo rifa={actual.rifa} cual={cual} {...cambioDePremio} className="cw-solo-escritorio" />}
                   <p className="cw-des__legal">
                     {/* Si no cabe en una línea, se parte solo después de un «·», nunca dentro de una parte. */}
                     {textoFranjaLegal(actual)
@@ -539,7 +676,7 @@ export function Descubrir() {
                       ))}
                   </p>
                   <div className="cw-des__avance" aria-hidden="true">
-                    <span style={{ width: `${Math.round(video.avance * 100)}%` }} />
+                    <span style={{ width: `${Math.round(avance * 100)}%` }} />
                   </div>
                 </div>
               )}
@@ -651,7 +788,7 @@ export function Descubrir() {
                       <span>{cerradas ? 'Ventas cerradas' : esCombo(actual.rifa) ? `Sortea el ${diaMes(actual.rifa.fechaSorteo)}` : `${miles(disponibles(actual.rifa))} disponibles`}</span>
                     </p>
                   </div>
-                  {extra && <ChipsVideo rifa={actual.rifa} cual={cual} alCambiar={verPremio} className="cw-solo-celular" />}
+                  {extra && <ChipsVideo rifa={actual.rifa} cual={cual} {...cambioDePremio} className="cw-solo-celular" />}
                   <div className="cw-des__compra">
                     {cerradas || pausa ? (
                       <button className="cl-btn cl-btn--grande cl-btn--bloque" type="button" disabled aria-describedby={pausa ? 'c17-pausa' : undefined}>
@@ -704,13 +841,13 @@ export function Descubrir() {
 
       {dialogoCompartir}
       {gustos?.capa === 'por-que' && <DialogoPorQue elemento={gustos.elemento} alCerrar={() => setGustos(null)} alVerMenos={() => pedirNoInteresa(gustos.elemento)} />}
-      {gustos?.capa === 'no-interesa' && <DialogoNoInteresa elemento={gustos.elemento} alCerrar={() => setGustos(null)} alListo={(r) => listoNoInteresa(gustos.elemento.video.id, r)} />}
+      {gustos?.capa === 'no-interesa' && <DialogoNoInteresa elemento={gustos.elemento} alCerrar={() => setGustos(null)} alListo={(r) => listoNoInteresa(gustos.elemento, r)} />}
       {avisoGusto && (
         <AvisoFlotante
           texto={avisoGusto.texto}
           alCerrar={() => setAvisoGusto(null)}
           duracion={8000}
-          {...(avisoGusto.marca ? { accion: { etiqueta: 'Deshacer', alPresionar: () => void deshacerNoInteresa() } } : {})}
+          {...(avisoGusto.quitado ? { accion: { etiqueta: 'Deshacer', alPresionar: () => void deshacerNoInteresa() } } : {})}
         />
       )}
     </Marco>

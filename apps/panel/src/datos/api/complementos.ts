@@ -6,8 +6,9 @@
  */
 import type { ClavePersona, Fecha, IdRifa, IdUsuario, Resultado, Riesgo } from "../tipos/comun";
 import type {
-  AlcanceTerritorio, BloqueoCuenta, ClavePeso, EstadoPremioVideo, FilaLibroComisiones, FilaLibroDerechos, FiltroLibro, LibroFinanzas, LugarElegible, PremioReportado, PremiosVideo, RepositorioComplementos, RifaLibro, RiesgoAsistente, VideoEjemplo,
+  AlcanceTerritorio, BloqueoCuenta, ClavePeso, ContenidoVideo, DatoContenido, EstadoPremioVideo, FilaLibroComisiones, FilaLibroDerechos, FiltroLibro, LibroFinanzas, LugarElegible, OpcionContenido, PremioReportado, PremiosVideo, RepositorioComplementos, RifaLibro, RiesgoAsistente, VideoEjemplo,
 } from "../tipos/servidor";
+import { AVISO_TIPO_VIDEO, avisoCorreccion, CLAVES_PESO, NOMBRE_PESO } from "../tipos/servidor";
 import { clavePersona, falla, fecha, fechaHora, hecho, leido, lista, motivoApi, numero, obj, r, si, texto, textos, type J, type Nucleo } from "./comun";
 import { estadoRifa } from "./mapeo";
 import { hiloDe } from "./moderacion";
@@ -16,21 +17,61 @@ import { sugerenciaDe } from "./rifas";
 
 const ESTADO_PREMIO: EstadoPremioVideo[] = ["reconocido", "por_confirmar", "confirmado", "no_aparece", "sin_analizar"];
 
+const ORIGENES = ["declarado", "reconocido", "persona"] as const;
+const opcionesDe = (v: unknown): OpcionContenido[] => lista(v).map((o) => ({ codigo: texto(o.codigo) ?? "", nombre: texto(o.nombre) ?? "" }));
+
+/** `producto`, `marca` o `formato` con su `_nombre`, `_origen` y `_pb`. */
+function datoDe(x: J, clave: "producto" | "marca" | "formato"): DatoContenido {
+  const codigo = texto(x[clave]);
+  const origen = ORIGENES.find((o) => o === x[`${clave}_origen`]);
+  return {
+    ...si("codigo", codigo),
+    ...si("nombre", texto(x[`${clave}_nombre`]) ?? codigo),
+    ...si("origen", origen),
+    ...(origen === "reconocido" ? si("seguridadPb", numero(x[`${clave}_pb`])) : {}),
+  };
+}
+
+function contenidoDe(x: J): ContenidoVideo {
+  const formatos = opcionesDe(x.formatos);
+  const parece = texto(x.formato_parece);
+  return {
+    estado: x.estado === "listo" || x.estado === "fallo" ? x.estado : "sin_analizar",
+    formato: datoDe(x, "formato"),
+    ...(parece ? { parece: { codigo: parece, nombre: formatos.find((f) => f.codigo === parece)?.nombre ?? parece, ...si("seguridadPb", numero(x.formato_pb)) } } : {}),
+    tambien: lista(x.tambien_se_ve).map((o) => ({
+      codigo: texto(o.codigo) ?? "",
+      nombre: texto(o.nombre) ?? "",
+      segundos: (Array.isArray(o.segundos) ? o.segundos : []).flatMap((s: unknown) => numero(s) ?? []),
+    })),
+    formatos,
+  };
+}
+
 export function premiosVideoDe(x: J, puede: boolean): PremiosVideo {
   return {
     duracion: numero(x.duracion_segundos) ?? 0,
     faltan: numero(x.faltan) ?? 0,
     texto: texto(x.texto) ?? "",
     puede,
-    premios: lista(x.premios).map((p) => ({
-      id: texto(p.premio_id) ?? "",
-      nombre: texto(p.nombre) ?? "",
-      ...si("desde", numero(p.desde)),
-      ...si("hasta", numero(p.hasta)),
-      ...si("seguridadPb", numero(p.seguridad_pb)),
-      estado: ESTADO_PREMIO.find((e) => e === p.estado) ?? "sin_analizar",
-      ...(typeof p.dice_el_rifador === "boolean" ? { diceElRifador: p.dice_el_rifador } : {}),
-    })),
+    contenido: contenidoDe(obj(x.contenido) ?? {}),
+    premios: lista(x.premios).map((p) => {
+      const s = obj(p.sugerido);
+      return {
+        id: texto(p.premio_id) ?? "",
+        nombre: texto(p.nombre) ?? "",
+        ...si("desde", numero(p.desde)),
+        ...si("hasta", numero(p.hasta)),
+        ...si("seguridadPb", numero(p.seguridad_pb)),
+        estado: ESTADO_PREMIO.find((e) => e === p.estado) ?? "sin_analizar",
+        ...(typeof p.dice_el_rifador === "boolean" ? { diceElRifador: p.dice_el_rifador } : {}),
+        producto: datoDe(p, "producto"),
+        marca: datoDe(p, "marca"),
+        ...(s ? { sugerido: { codigo: texto(s.producto) ?? "", nombre: texto(s.producto_nombre) ?? "", seguridadPb: numero(s.seguridad_pb) ?? 0, contradice: s.contradice === true } } : {}),
+        productos: opcionesDe(p.productos),
+        marcas: opcionesDe(p.marcas),
+      };
+    }),
   };
 }
 
@@ -152,9 +193,18 @@ export function operacionesComplementos(n: Nucleo): RepositorioComplementos {
         token,
         "PUT",
         `/admin/videos/${r(id)}/premios`,
-        { premios: [{ premio_id: premio, aparece: e.aparece, ...(e.aparece ? { desde: e.desde, hasta: e.hasta } : {}) }] },
-        e.aparece ? "Guardaste en qué segundos sale el premio." : "Marcaste que el premio no sale en el video.",
+        {
+          premios: [{
+            premio_id: premio,
+            aparece: e.aparece,
+            ...(e.aparece ? { desde: e.desde, hasta: e.hasta } : {}),
+            ...(e.producto !== undefined ? { producto: e.producto } : {}),
+            ...(e.marca !== undefined ? { marca: e.marca } : {}),
+          }],
+        },
+        avisoCorreccion(e),
       ),
+    corregirTipoVideo: (token, id, formato) => mandar(token, "PUT", `/admin/videos/${r(id)}/premios`, { premios: [], formato }, AVISO_TIPO_VIDEO),
     retirarVideo: (token, id, m) => mandar(token, "POST", `/admin/videos/${r(id)}/retiro`, motivoApi(m), "Retiraste el video. Ya no sale en Descubrir."),
     riesgoContenido: (token, e) =>
       leido(async () =>
@@ -381,10 +431,11 @@ export function operacionesComplementos(n: Nucleo): RepositorioComplementos {
         const x = await n.get<J>(token, "/admin/descubrir");
         const u = obj(x.ultimos_7_dias) ?? {};
         return {
-          pesos: lista(x.pesos).map((p) => ({ clave: (texto(p.clave) ?? "gusto") as ClavePeso, nombre: texto(p.nombre) ?? "", valor: numero(p.valor) ?? 0 })),
+          pesos: CLAVES_PESO.map((clave) => ({ clave, nombre: NOMBRE_PESO[clave], valor: numero(lista(x.pesos).find((p) => p.clave === clave)?.valor) ?? 0 })),
           semana: {
             vistas: numero(u.vistas) ?? 0,
             ...si("hastaElFinalPb", numero(u.hasta_el_final_pb)),
+            pasadosRapido: numero(u.pasados_rapido) ?? 0,
             guardados: numero(u.guardados) ?? 0,
             compartidos: numero(u.compartidos) ?? 0,
             noMeInteresa: numero(u.no_me_interesa) ?? 0,

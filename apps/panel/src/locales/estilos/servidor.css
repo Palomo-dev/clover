@@ -38,6 +38,14 @@
 .pn-premios p{margin:0;color:var(--cl-texto-secundario);font-size:.875rem;line-height:1.25rem}
 .pn-premios__lado{display:flex;align-items:center;gap:12px;flex:none}
 .pn-premios--tarjeta{padding:0 20px 8px}
+/* En un video, cada premio trae debajo qué es, de dónde se supo y lo que falta confirmar */
+.pn-premios.pn-premios--video li{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+.pn-premios__cabeza{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.pn-premios__cabeza > :first-child{min-width:0}
+.pn-premios-contenido{display:flex;flex-direction:column;gap:12px}
+.pn-premios-contenido p{margin:0}
+.pn-nota.pn-por-confirmar{align-items:center;flex-wrap:wrap}
+.pn-nota.pn-por-confirmar > span{flex:1 1 240px}
 .pn-tarjeta__vacia{margin:0;padding:4px 20px 20px;color:var(--cl-texto-secundario)}
 .pn-hoja-servidor .pn-franja-area{padding:20px}
 .pn-nota--fuerte{align-items:center;font-weight:500}

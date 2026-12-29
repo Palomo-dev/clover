@@ -35,11 +35,16 @@ class CuerpoPreferencias(BaseModel):
     distinto: bool | None = Field(None, description="Uno de cada diez, de algo distinto a lo de siempre")
 
 
+class CuerpoPropuesta(BaseModel):
+    respuesta: Literal["si", "no", "ignorada"]
+
+
 class CuerpoPesos(BaseModel):
     gusto: int = Field(..., ge=0, le=100)
     cierra_pronto: int = Field(..., ge=0, le=100)
     interesa: int = Field(..., ge=0, le=100)
     nueva: int = Field(..., ge=0, le=100)
+    siguiendo: int | None = Field(None, ge=0, le=100, description="Sigue al rifador. Si falta, queda el de hoy")
     variedad: int = Field(..., ge=0, le=100)
     motivo_codigo: str = Field(..., description="Lista configuracion")
     motivo_detalle: str | None = None
@@ -56,10 +61,15 @@ class PartePremio(BaseModel):
     aparece: bool = True
     desde: int | None = Field(None, ge=0, le=3600)
     hasta: int | None = Field(None, ge=0, le=3600)
+    producto: str | None = Field(None, max_length=40, description="Código. Si no viene, no se toca; null: no se sabe")
+    marca: str | None = Field(None, max_length=40, description="Código. Si no viene, no se toca; null: no se sabe")
 
 
 class CuerpoPremios(BaseModel):
-    premios: list[PartePremio] = Field(..., min_length=1, max_length=10)
+    premios: list[PartePremio] = Field(
+        default_factory=list, max_length=10, description="Puede ir vacío si solo cambia el tipo de video"
+    )
+    formato: str | None = Field(None, max_length=24, description="Tipo de video. Si no viene, no se toca")
 
 
 @router.get("/cuenta/gustos", summary="«Lo que te gusta»: qué sabe Descubrir de mí y por qué (C18)")
@@ -87,6 +97,32 @@ def ajustar(
     db: Session = Depends(obtener_db),
 ) -> Objeto:
     return gustos.ajustar(db, usuario, categoria, cuerpo.ajuste, cuerpo.elegida)
+
+
+@router.delete(
+    "/cuenta/gustos/detalles/{tipo}/{codigo}",
+    summary="Quitar un producto, una marca o un tipo de video de lo aprendido (C18)",
+)
+def quitar_detalle(
+    tipo: Literal["producto", "marca", "formato"],
+    codigo: str,
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> Objeto:
+    return gustos.quitar_detalle(db, usuario, tipo, codigo)
+
+
+@router.post(
+    "/cuenta/gustos/propuestas/{categoria}",
+    summary="Contestar «Has visto varias motos, ¿quieres ver más?» (C17). Repetible",
+)
+def responder_propuesta(
+    categoria: str,
+    cuerpo: CuerpoPropuesta,
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> Objeto:
+    return gustos.responder_propuesta(db, usuario, categoria, cuerpo.respuesta)
 
 
 @panel.get("/admin/descubrir", summary="Cómo ordena Descubrir: pesos y cifras de los últimos 7 días (A13)")
@@ -117,4 +153,7 @@ def corregir_premios(
     db: Session = Depends(obtener_db),
 ) -> Objeto:
     video = video_por_codigo(db, codigo, bloquear=True)
-    return reconocimiento.corregir(db, actor, video, [p.model_dump() for p in cuerpo.premios])
+    partes = [
+        {**p.model_dump(exclude={"producto", "marca"}), **p.model_dump(exclude_unset=True)} for p in cuerpo.premios
+    ]
+    return reconocimiento.corregir(db, actor, video, partes, cuerpo.formato)

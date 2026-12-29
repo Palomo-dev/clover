@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+/** A13 con los datos de ejemplo: qué sale en cada video, de dónde se supo y cómo se corrige; y el orden de Descubrir. */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { crearRepositorioEjemplo } from "@/datos/ejemplo";
+import { CODIGO_ENSAYO, CONTRASENA_ENSAYO } from "@/datos/ejemplo/equipo";
+import type { ClavePersona, IdVideo } from "@/datos/tipos/comun";
+
+const entorno = vi.hoisted(() => ({ repo: null as unknown, token: "", sesion: null as unknown }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/videos", useSearchParams: () => new URLSearchParams() }));
+vi.mock("@/datos", () => ({ obtenerRepositorio: () => entorno.repo, fuenteDeDatos: () => "ejemplo" }));
+vi.mock("@/locales/sesion", () => ({ exigirPantalla: async () => ({ token: entorno.token, sesion: entorno.sesion }) }));
+vi.mock("@/acciones/servidor", () => ({ corregirPremioVideo: vi.fn(async () => ({})), corregirTipoVideo: vi.fn(async () => ({})), retirarVideo: vi.fn(async () => ({})), proponerPesos: vi.fn(async () => ({})), aprobarPedido: vi.fn(async () => ({})), rechazarPedido: vi.fn(async () => ({})) }));
+vi.mock("@/acciones/moderacion", () => new Proxy({}, { get: (_, k) => (k === "then" ? undefined : vi.fn(async () => ({}))), has: () => true, getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true, value: vi.fn(async () => ({})) }) }));
+
+import OrdenDescubrir from "./descubrir/page";
+import Videos from "./page";
+
+let repo: ReturnType<typeof crearRepositorioEjemplo>;
+async function entrar(clave: ClavePersona) {
+  const uno = await repo.ingresar(clave, CONTRASENA_ENSAYO);
+  if (!uno.ok) throw new Error(uno.mensaje);
+  const dos = await repo.verificarCodigo(uno.valor.intento, CODIGO_ENSAYO);
+  if (!dos.ok) throw new Error(dos.mensaje);
+  Object.assign(entorno, { repo, token: dos.valor.token, sesion: await repo.sesion(dos.valor.token) });
+}
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.removeAttribute("open"); };
+});
+beforeEach(async () => {
+  repo = crearRepositorioEjemplo("ensayo");
+  await entrar("smejia");
+});
+afterEach(cleanup);
+
+const abrir = async (id: string, mas: Record<string, string> = {}) => render(await Videos({ searchParams: Promise.resolve({ pestana: "todos", id, ...mas }) }));
+/** Las dos secciones: el premio y lo que se ve. */
+const seccion = () => {
+  const caja = document.createElement("div");
+  for (const name of ["El premio en el video", "Lo que se ve en el video"]) caja.append(screen.getByRole("heading", { name }).closest(".cl-detalle__seccion")?.cloneNode(true) as Node);
+  return caja;
+};
+const premioDe = async (id: string) => {
+  const x = await repo.premiosVideo(entorno.token, id as IdVideo);
+  if (!x.ok || !x.valor.premios[0]) throw new Error("sin premio");
+  return { video: x.valor, premio: x.valor.premios[0] };
+};
+const valor = (d: HTMLElement, nombre: string) => d.querySelector<HTMLInputElement>(`[name="${nombre}"]`)?.value;
+
+describe("qué sale en el video", () => {
+  it.each([
+    ["VD-00283", ["Televisor", "Lo escribió el rifador", "También se ve: Sala (segundos 6 a 12)"]],
+    ["VD-00305", ["Herramienta eléctrica", "Se vio en el video · 92 %"]],
+    ["VD-00297", ["Todavía no se sabe", "Parece una bicicleta (70 %)", "Parece «Una persona explica» (64 %)"]],
+    ["VD-00290", ["El rifador escribió moto urbana, pero en el video se ve una moto deportiva"]],
+    ["VD-00301", ["Consola", "Lo dijo el equipo"]],
+    ["VD-00299", ["No pudimos ver este video"]],
+    ["VD-00314", ["Todavía no lo hemos visto"]],
+  ])("%s", async (id, textos) => {
+    await abrir(id);
+    for (const t of textos) expect(seccion().textContent).toContain(t);
+  });
+
+  it("quien solo mira no ve con qué cambiarlo", async () => {
+    await entrar("vortiz");
+    expect((await premioDe("VD-00290")).video.puede).toBe(false);
+    await abrir("VD-00290");
+    expect(seccion().textContent).toContain("pero en el video se ve una moto deportiva");
+    expect(within(seccion()).queryAllByRole("link", { name: /Confirmar|Corregir|Dejar/, hidden: true })).toHaveLength(0);
+  });
+});
+
+describe("corregirlo", () => {
+  it("«Corregir» abre con lo que hay y no confirma nada", async () => {
+    const { premio } = await premioDe("VD-00290");
+    await abrir("VD-00290", { accion: "premio", premio: premio.id });
+    const d = screen.getByRole("dialog");
+    expect([valor(d, "producto"), valor(d, "producto_antes"), valor(d, "confirma")]).toEqual(["moto-urbana", "moto-urbana", undefined]);
+    expect(within(d).getAllByRole("option", { name: "No se sabe" })).toHaveLength(2);
+  });
+
+  it("«Confirmar» trae puesto lo que se vio y «Dejar» lo que escribió el rifador", async () => {
+    const { premio } = await premioDe("VD-00290");
+    await abrir("VD-00290");
+    expect(within(seccion()).getByRole("link", { name: /^Confirmar/, hidden: true }).getAttribute("href")).toContain("producto=confirmar");
+    cleanup();
+    await abrir("VD-00290", { accion: "premio", premio: premio.id, producto: "confirmar" });
+    let d = screen.getByRole("dialog", { name: "¿Es una moto deportiva?" });
+    expect([valor(d, "producto"), valor(d, "confirma")]).toEqual(["moto-deportiva", "producto"]);
+    cleanup();
+    await abrir("VD-00290", { accion: "premio", premio: premio.id, producto: "dejar" });
+    d = screen.getByRole("dialog", { name: "¿Es una moto urbana?" });
+    expect([valor(d, "producto"), valor(d, "confirma")]).toEqual(["moto-urbana", "producto"]);
+  });
+
+  it.each([["VD-00297", { formato: "confirmar" }, "persona_explica"], ["VD-00301", {}, "persona_explica"]])("el tipo de video se guarda solo, sin premio ni segundos: %s", async (id, mas, tipo) => {
+    await abrir(id, { accion: "tipo", ...mas });
+    const d = screen.getByRole("dialog", { name: "¿Qué tipo de video es?" });
+    expect(valor(d, "formato")).toBe(tipo);
+    expect([...d.querySelectorAll("[name]")].map((x) => x.getAttribute("name")).filter((x) => !x?.startsWith("$")).sort()).toEqual(["formato", "id", "volver"]);
+    expect(d.textContent).not.toContain("se guardan juntos");
+  });
+
+  it("guardar el tipo no toca los premios", async () => {
+    const id = "VD-00297" as IdVideo;
+    const antes = (await premioDe(id)).premio;
+    expect(await repo.corregirTipoVideo(entorno.token, id, "otro")).toMatchObject({ ok: true, mensaje: "Guardaste el tipo de video." });
+    const { premio, video } = await premioDe(id);
+    expect(premio).toEqual(antes);
+    expect(video.contenido.formato).toEqual({ codigo: "otro", nombre: "Otro", origen: "persona" });
+    expect(video.contenido).not.toHaveProperty("parece");
+    expect(await repo.corregirTipoVideo(entorno.token, id, "inventado")).toMatchObject({ ok: false });
+    await entrar("vortiz");
+    expect(await repo.corregirTipoVideo(entorno.token, id, "otro")).toMatchObject({ ok: false });
+  });
+
+  it("lo que dice una persona queda dicho por el equipo y quita lo sugerido", async () => {
+    const id = "VD-00290" as IdVideo;
+    const { premio } = await premioDe(id);
+    expect(await repo.corregirPremioVideo(entorno.token, id, premio.id, { aparece: true, desde: 1, hasta: 9 })).toMatchObject({ ok: true });
+    expect((await premioDe(id)).premio).toMatchObject({ estado: "confirmado", desde: 1, producto: { origen: "declarado" }, sugerido: { contradice: true } });
+    await repo.corregirPremioVideo(entorno.token, id, premio.id, { aparece: true, desde: 1, hasta: 9, producto: "moto-deportiva", marca: null });
+    const { premio: p } = await premioDe(id);
+    expect(p).toMatchObject({ producto: { nombre: "Moto deportiva", origen: "persona" }, marca: { origen: "persona" } });
+    expect(p).not.toHaveProperty("sugerido");
+    expect(p.marca).not.toHaveProperty("codigo");
+    expect(await repo.corregirPremioVideo(entorno.token, id, premio.id, { aparece: true, desde: 1, hasta: 900 })).toMatchObject({ ok: false });
+  });
+});
+
+describe("orden de Descubrir", () => {
+  it("muestra los seis pesos y los pasados rápido", async () => {
+    await entrar("agomez");
+    render(await OrdenDescubrir({ searchParams: Promise.resolve({}) }));
+    const pesos = within(screen.getByRole("table", { name: "Pesos del orden de Descubrir" }));
+    expect(pesos.getAllByRole("spinbutton").map((x) => x.getAttribute("name"))).toEqual(["gusto", "cierra_pronto", "interesa", "nueva", "siguiendo", "variedad"]);
+    expect(pesos.getByText("De quien sigue")).toBeTruthy();
+    expect(screen.getByText("Suman 100")).toBeTruthy();
+    expect(screen.getByText("Pasados rápido")).toBeTruthy();
+    expect(screen.getByText("Los que la gente pasó en menos de 3 segundos")).toBeTruthy();
+    const orden = within(screen.getByRole("table", { name: /Videos en el orden/ }));
+    const columnas = orden.getAllByRole("columnheader").length;
+    expect(columnas).toBe(9);
+    expect(orden.getAllByRole("row").slice(1).every((f) => within(f).getAllByRole("cell").length === columnas)).toBe(true);
+  });
+});

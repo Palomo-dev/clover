@@ -14,7 +14,27 @@ export interface Gusto {
   /** La eligió la persona. */
   elegida: boolean;
   ajuste: AjusteGusto;
+  /** Los productos y las marcas de esa categoría que más ve: «Moto deportiva», «Yamaha». Cada uno se puede quitar. */
+  detalles?: DetalleGusto[];
 }
+
+export type TipoDetalleGusto = 'producto' | 'marca' | 'formato';
+export interface DetalleGusto {
+  tipo: TipoDetalleGusto;
+  codigo: string;
+  nombre: string;
+}
+
+/** Cómo salió de un video: pasó al siguiente, o cualquier otra cosa (abrió la rifa, cerró la app…). */
+export type SalidaVideo = 'deslizo' | 'otra';
+/** «Has visto varias motos, ¿quieres ver más?» */
+export interface PropuestaGusto {
+  categoria: string;
+  nombre: string;
+  texto: string;
+}
+/** `ignorada`: la cerró sin contestar. */
+export type RespuestaPropuesta = 'si' | 'no' | 'ignorada';
 
 export interface Gustos {
   /** false: solo cuenta lo que la persona eligió. */
@@ -22,6 +42,8 @@ export interface Gustos {
   categorias: Gusto[];
   /** Las que puede agregar. */
   agregar: { codigo: string; nombre: string }[];
+  /** Los tipos de video que más ve: «Una persona explica». */
+  contenidos?: DetalleGusto[];
   mostrar: { cierranPronto: boolean; nuevas: boolean; distinto: boolean };
   usamos: string[];
   noUsamos: string[];
@@ -85,6 +107,14 @@ export interface MetodosGustos {
   ajustarGusto(codigo: string, cambio: { ajuste?: AjusteGusto | null; elegida?: boolean }): Promise<Gustos>;
   /** Olvida lo aprendido; queda lo que eligió. No se deshace. */
   borrarGustos(): Promise<Gustos>;
+  /** Quita un producto, una marca o un tipo de video de lo aprendido. No se vuelve a aprender hasta que borre todo. */
+  quitarDetalleGusto(tipo: TipoDetalleGusto, codigo: string): Promise<Gustos>;
+  /** Hasta qué segundo vio un video. Sin cuenta no se guarda nada. Puede traer una propuesta para mostrar. */
+  registrarVista(videoId: Id, vista: { segundos: number; salida: SalidaVideo }): Promise<PropuestaGusto | null>;
+  /** Contesta la propuesta y devuelve qué decirle: «Listo. Te mostraremos más motos.» */
+  responderPropuesta(categoria: string, respuesta: RespuestaPropuesta): Promise<string>;
+  /** Compartió el video de verdad. */
+  registrarCompartido(videoId: Id): Promise<void>;
   porQueVideo(videoId: Id): Promise<PorQueVideo>;
   noMeInteresa(videoId: Id, pedidos: PedidoNoInteresa[]): Promise<RespuestaNoInteresa>;
   deshacerNoInteresa(marca: string): Promise<void>;

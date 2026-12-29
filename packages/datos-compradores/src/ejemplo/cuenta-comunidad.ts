@@ -6,8 +6,9 @@
  * en la lista, para revisar cada pantalla: `REGALOS_POR_ESTADO`.
  */
 import type { AvisoBandeja, MetodosAvisos } from '../avisos';
-import type { AjusteGusto, Gusto, Gustos, MetodosGustos, MotivoNoInteresa, NivelGusto, PedidoNoInteresa, PorQueVideo } from '../gustos';
+import type { AjusteGusto, DetalleGusto, Gusto, Gustos, MetodosGustos, MotivoNoInteresa, NivelGusto, PedidoNoInteresa, PorQueVideo } from '../gustos';
 import { unirNombres } from '../gustos';
+import { SEGUNDOS_RAPIDO } from '../logica/carrete';
 import { PREGUNTAS } from './ayuda';
 import type { MetodosInternacional, Pais, Region } from '../internacional';
 import { IDIOMAS, NOMBRE_MONEDA } from '../internacional';
@@ -188,8 +189,18 @@ const APRENDIDO: Record<string, { nivel: NivelGusto; motivo: string }> = {
   Viajes: { nivel: 'bastante', motivo: 'Compartiste 2 rifas esta semana' },
   Tecnología: { nivel: 'algo', motivo: 'Preguntaste por un portátil' },
 };
+const DETALLES: Record<string, DetalleGusto[]> = {
+  Motos: [
+    { tipo: 'producto', codigo: 'moto-deportiva', nombre: 'Moto deportiva' },
+    { tipo: 'marca', codigo: 'yamaha', nombre: 'Yamaha' },
+  ],
+  Tecnología: [{ tipo: 'producto', codigo: 'computador-portatil', nombre: 'Computador portátil' }],
+};
+const CONTENIDOS: DetalleGusto[] = [{ tipo: 'formato', codigo: 'persona_explica', nombre: 'Una persona explica' }];
+/** Videos distintos de una categoría para preguntarle si quiere ver más. */
+const PROPONER_CON = 3;
 const ORDEN: NivelGusto[] = ['mucho', 'bastante', 'algo', 'poco', 'nunca'];
-const USAMOS = ['Lo que ves y por cuánto tiempo', 'Lo que guardas y compartes', 'Las preguntas que haces en una rifa', 'De qué son las rifas que compras'];
+const USAMOS = ['Lo que ves y por cuánto tiempo, y lo que pasas rápido', 'Qué productos, marcas y tipos de video ves', 'Los rifadores que sigues', 'Lo que guardas y compartes', 'Las preguntas que haces en una rifa', 'De qué son las rifas que compras'];
 const NO_USAMOS = ['Tus mensajes privados', 'Cuánto gastas o cómo pagas', 'Tus documentos'];
 
 // ---- Avisos ----------------------------------------------------------------------------------------
@@ -247,6 +258,10 @@ export function crearCuentaComunidadEjemplo(d: DependenciasCuentaComunidad): Met
     mostrar: { cierranPronto: true, nuevas: true, distinto: true },
     aprendido: { ...APRENDIDO } as Record<string, { nivel: NivelGusto; motivo: string }>,
     ajustes: {} as Record<string, AjusteGusto>,
+    detallesFuera: new Set<string>(),
+    /** Categoría → videos que vio, y si ya se le preguntó. */
+    vistos: new Map<string, Set<Id>>(),
+    propuesta: null as string | null,
     region: { idioma: null, pais: 'CO' } as Region,
     paisesPorAvisar: new Set<string>(),
     regalosPorAvisar: new Set<Id>(),
@@ -277,6 +292,8 @@ export function crearCuentaComunidadEjemplo(d: DependenciasCuentaComunidad): Met
 
   const codigoDe = (nombre: string) => d.grupos().find((g) => g.nombre === nombre)?.codigo ?? nombre;
 
+  const sinQuitados = (x: DetalleGusto[]) => x.filter((y) => !estado.detallesFuera.has(`${y.tipo}:${y.codigo}`));
+
   function gustos(): Gustos {
     const elegidas = d.comprador().intereses as string[];
     const nombres = [...new Set([...(estado.aprender ? Object.keys(estado.aprendido) : []), ...elegidas, ...Object.keys(estado.ajustes)])];
@@ -287,12 +304,13 @@ export function crearCuentaComunidadEjemplo(d: DependenciasCuentaComunidad): Met
       const de = ORDEN.indexOf(a?.nivel ?? 'poco');
       const nivel = ajuste === 'nunca' ? 'nunca' : (ORDEN[Math.min(3, Math.max(0, de + subir[ajuste]))] as NivelGusto);
       const motivo = a?.motivo ?? (elegidas.includes(nombre) ? (estado.aprender ? 'Lo elegiste al empezar' : 'Lo elegiste tú') : 'Lo ajustaste tú');
-      return { codigo: codigoDe(nombre), nombre, nivel, motivo, elegida: elegidas.includes(nombre), ajuste };
+      return { codigo: codigoDe(nombre), nombre, nivel, motivo, elegida: elegidas.includes(nombre), ajuste, detalles: a && ajuste !== 'nunca' ? sinQuitados(DETALLES[nombre] ?? []) : [] };
     });
     categorias.sort((x, y) => ORDEN.indexOf(x.nivel) - ORDEN.indexOf(y.nivel));
     return {
       aprender: estado.aprender,
       categorias,
+      contenidos: estado.aprender ? sinQuitados(CONTENIDOS) : [],
       agregar: d.grupos().filter((g) => !nombres.includes(g.nombre)),
       mostrar: { ...estado.mostrar },
       usamos: USAMOS,
@@ -466,7 +484,40 @@ export function crearCuentaComunidadEjemplo(d: DependenciasCuentaComunidad): Met
       d.exigirSesion();
       estado.aprendido = {};
       estado.ajustes = {};
+      estado.vistos.clear();
+      for (const x of CONTENIDOS) estado.detallesFuera.add(`${x.tipo}:${x.codigo}`);
       return gustos();
+    },
+    async quitarDetalleGusto(tipo, codigo) {
+      await d.pausa();
+      d.exigirSesion();
+      estado.detallesFuera.add(`${tipo}:${codigo}`);
+      return gustos();
+    },
+    async registrarVista(videoId, { segundos }) {
+      await d.pausa();
+      if (!d.haySesion() || !estado.aprender || segundos < SEGUNDOS_RAPIDO) return null;
+      const nombre: string = elemento(videoId).rifa.categoria;
+      const vistos = estado.vistos.get(nombre) ?? new Set<Id>();
+      estado.vistos.set(nombre, vistos.add(videoId));
+      const elegida = (d.comprador().intereses as string[]).includes(nombre);
+      if (vistos.size < PROPONER_CON || estado.propuesta || elegida || estado.ajustes[nombre]) return null;
+      estado.propuesta = nombre;
+      return { categoria: codigoDe(nombre), nombre, texto: `Has visto ${nombre === 'Motos' ? 'varias motos' : `varios videos de ${nombre.toLowerCase()}`}, ¿quieres ver más?` };
+    },
+    async responderPropuesta(categoria, respuesta) {
+      await d.pausa();
+      d.exigirSesion();
+      const nombre = estado.propuesta;
+      if (!nombre || codigoDe(nombre) !== categoria) throw new ErrorDatos('no_encontrado', 'No tienes una propuesta de esa categoría.');
+      if (respuesta !== 'si') return 'Listo. Todo sigue como estaba.';
+      const yo = d.comprador();
+      yo.intereses = [...new Set([...yo.intereses, nombre as Categoria])];
+      return `Listo. Te mostraremos más ${nombre.toLowerCase()}.`;
+    },
+    async registrarCompartido(videoId) {
+      await d.pausa();
+      elemento(videoId);
     },
     async porQueVideo(videoId): Promise<PorQueVideo> {
       await d.pausa();

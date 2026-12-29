@@ -787,13 +787,74 @@ export interface RepositorioEntregasServidor {
 
 export type EstadoPremioVideo = "reconocido" | "por_confirmar" | "confirmado" | "no_aparece" | "sin_analizar";
 
+export interface OpcionContenido {
+  codigo: string;
+  nombre: string;
+}
+/** El producto, la marca o el tipo de video. Sin `origen`, nadie lo ha dicho; con `persona` y sin `codigo`, «no se sabe». */
+export interface DatoContenido {
+  codigo?: string;
+  nombre?: string;
+  origen?: "declarado" | "reconocido" | "persona";
+  /** Solo cuando se vio en el video. */
+  seguridadPb?: number;
+}
+/** Lo que se ve en el video y falta que alguien confirme. */
+export interface SugeridoPremio extends OpcionContenido {
+  seguridadPb: number;
+  /** Se ve algo distinto de lo que ya se sabía. */
+  contradice: boolean;
+}
+export interface PremioVideo {
+  id: string;
+  nombre: string;
+  desde?: number;
+  hasta?: number;
+  seguridadPb?: number;
+  estado: EstadoPremioVideo;
+  /** Lo que marcó quien rifa al enviarlo. Falta si no lo dijo. */
+  diceElRifador?: boolean;
+  producto: DatoContenido;
+  marca: DatoContenido;
+  sugerido?: SugeridoPremio;
+  /** Entre qué se puede escoger, según la categoría del premio. */
+  productos: OpcionContenido[];
+  marcas: OpcionContenido[];
+}
+export interface ContenidoVideo {
+  estado: "listo" | "fallo" | "sin_analizar";
+  formato: DatoContenido;
+  parece?: OpcionContenido & { seguridadPb?: number };
+  /** Otras cosas que se ven y no son de la rifa. */
+  tambien: (OpcionContenido & { segundos: number[] })[];
+  formatos: OpcionContenido[];
+}
+/** Lo que dice una persona. `producto` y `marca` solo viajan si los cambió o los confirmó; `null` es «no se sabe». */
+export interface CorreccionPremioVideo {
+  aparece: boolean;
+  desde?: number;
+  hasta?: number;
+  producto?: string | null;
+  marca?: string | null;
+}
+
+/** El aviso al guardar. */
+export const AVISO_TIPO_VIDEO = "Guardaste el tipo de video.";
+export const avisoCorreccion = (e: CorreccionPremioVideo): string =>
+  e.producto !== undefined || e.marca !== undefined
+    ? "Guardaste lo que revisaste de este premio."
+    : e.aparece
+      ? "Guardaste en qué segundos sale el premio."
+      : "Marcaste que el premio no sale en el video.";
+
 /** Qué premios salen en un video y en qué segundos. Con eso Descubrir enseña el premio que toca. */
 export interface PremiosVideo {
   duracion: number;
   faltan: number;
   texto: string;
   puede: boolean;
-  premios: { id: string; nombre: string; desde?: number; hasta?: number; seguridadPb?: number; estado: EstadoPremioVideo; /** Lo que marcó quien rifa al enviarlo. Falta si no lo dijo. */ diceElRifador?: boolean }[];
+  premios: PremioVideo[];
+  contenido: ContenidoVideo;
 }
 
 /** La señal del asistente sobre una rifa o un texto. Nunca decide. */
@@ -901,10 +962,15 @@ export interface PremioReportado {
   plazo?: FechaHora;
 }
 
-export type ClavePeso = "gusto" | "cierra_pronto" | "interesa" | "nueva" | "variedad";
+/** Los seis pesos de Descubrir, en el orden en que se muestran. */
+export const CLAVES_PESO = ["gusto", "cierra_pronto", "interesa", "nueva", "siguiendo", "variedad"] as const;
+export type ClavePeso = (typeof CLAVES_PESO)[number];
+export const NOMBRE_PESO: Record<ClavePeso, string> = {
+  gusto: "Le gusta", cierra_pronto: "Cierra pronto", interesa: "Interesa a mucha gente", nueva: "Nueva", siguiendo: "De quien sigue", variedad: "Variedad",
+};
 export interface OrdenDescubrir {
   pesos: { clave: ClavePeso; nombre: string; valor: number }[];
-  semana: { vistas: number; hastaElFinalPb?: number; guardados: number; compartidos: number; noMeInteresa: number };
+  semana: { vistas: number; hastaElFinalPb?: number; /** Los que se pasaron en menos de 3 segundos; no cuentan como vistos. */ pasadosRapido: number; guardados: number; compartidos: number; noMeInteresa: number };
   sinAprender: number;
   porConfirmar: number;
   reglas: string[];
@@ -993,7 +1059,9 @@ export interface LibroFinanzas<F> {
 
 export interface RepositorioComplementos {
   premiosVideo(token: string, id: IdVideo): R<PremiosVideo>;
-  corregirPremioVideo(token: string, id: IdVideo, premio: string, e: { aparece: boolean; desde?: number; hasta?: number }): R;
+  corregirPremioVideo(token: string, id: IdVideo, premio: string, e: CorreccionPremioVideo): R;
+  /** Uno por video. No toca los premios. */
+  corregirTipoVideo(token: string, id: IdVideo, formato: string): R;
   retirarVideo(token: string, id: IdVideo, m: Motivo): R;
   riesgoContenido(token: string, e: { texto: string; subtitulos: string[]; rifa?: IdRifa }): R<RiesgoAsistente>;
   /** Los mensajes de alrededor de lo reportado. Leerlos queda en la bitácora. */
@@ -1064,7 +1132,7 @@ export const OPERACIONES_SERVIDOR = [
   "descartarPedidoExclusion", "cobrosTarde", "intentosCuenta", "intentoCuenta", "verificarIntento", "decidirIntento", "constanciaExclusion", "informeJuego", "reglasJuego",
   "pagosSolos", "frenarPagoSolo", "apagarPagosSolos", "paises", "proponerPais", "textosDePais", "cargarTextoPais", "revisarTextoPais", "videollamadas", "agendarVideollamada", "resolverVideollamada",
   "certificados", "decidirCertificado", "cuentasBancarias", "decidirCuentaBancaria", "fotosPorRevisar", "decidirFoto",
-  "premiosVideo", "corregirPremioVideo", "retirarVideo", "riesgoContenido", "conversacionReportada", "ocultarPregunta", "mostrarPregunta", "escribirEnCaso", "evaluarFraude",
+  "premiosVideo", "corregirPremioVideo", "corregirTipoVideo", "retirarVideo", "riesgoContenido", "conversacionReportada", "ocultarPregunta", "mostrarPregunta", "escribirEnCaso", "evaluarFraude",
   "liberarCorreo", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos", "porRevisarFinanzas", "revisarContracargo",
   "derechosFinanzas", "registrarGiro", "comisionesFinanzas", "bajarLibro", "reportePremios", "empezarTransmision", "terminarTransmision", "bajarBoletosSellados", "descubrir", "ejemploDescubrir", "categoriasPremio", "proponerPesos", "riesgoRifas",
   "correoAutoridad", "personasDelCaso",
