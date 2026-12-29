@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.core.errores import Conflicto, ErrorClover
-from app.modulos.revision_automatica import motor, parametros, reglas
-from app.modulos.revision_automatica.modelos import Accion, Area, Color, EstadoMuestra, Modo, Muestra, Revision
+from app.modulos.revision_automatica import motor
+from app.modulos.revision_automatica.modelos import Accion, Color, EstadoMuestra, Modo, Muestra, Revision
 
 MINIMO_EXPLICACION = 20
 COLOR_TEXTO = {Color.VERDE: "Todo claro", Color.AMARILLO: "Hay una duda", Color.ROJO: "Se frenó"}
@@ -41,30 +41,21 @@ def resumen(r: Revision) -> dict[str, Any]:
 class RevisionClover:
     def identidad(self, db: Session, verificacion: Any, perfil: Any, respuesta: Any) -> bool:
         """True si la identidad se aprueba sola. Si no, la ve una persona: nunca se rechaza aquí. Sin commit."""
-        modo = parametros.modo(db, Area.IDENTIDAD)
-        if modo == Modo.APAGADA:
-            return False
-        minimos = parametros.minimos(db, Area.IDENTIDAD)
-        r = Revision(
-            area=Area.IDENTIDAD,
-            objeto_id=str(verificacion.id),
-            objeto_codigo=str(verificacion.id),
-            objeto_nombre=perfil.nombre_titular,
-            rifador_id=perfil.usuario_id,
-            modo=modo,
-            accion=Accion.PENDIENTE,
-            intentos=1,
-            creada_en=reloj.ahora(),
-        )
-        db.add(r)
-        db.flush()
-        condiciones = reglas.identidad(db, perfil, respuesta, verificacion.biometria_autorizada, minimos)
-        motor.concluir(db, r, condiciones, minimos)
-        return r.accion == Accion.APROBADA_SOLA
+        r = motor.revisar_identidad(db, verificacion, perfil, respuesta)
+        return r is not None and r.accion == Accion.APROBADA_SOLA
 
     def de(self, db: Session, area: str, objeto_id: str) -> dict[str, Any] | None:
         r = motor.ultima(db, area, objeto_id)
         return resumen(r) if r is not None else None
+
+    def de_varios(self, db: Session, area: str, objetos: list[str]) -> dict[str, dict[str, Any]]:
+        filas = db.scalars(
+            select(Revision)
+            .where(Revision.area == area, Revision.objeto_id.in_(objetos), Revision.accion != Accion.DESCARTADA)
+            .distinct(Revision.objeto_id)
+            .order_by(Revision.objeto_id, Revision.creada_en.desc(), Revision.codigo.desc())
+        )
+        return {r.objeto_id: resumen(r) for r in filas}
 
     def exigir_para_aprobar(self, db: Session, area: str, objeto_id: str, actor: Any, explicacion: str | None) -> None:
         """Antes de que una persona apruebe: lo que la revisión frenó se aprueba explicando por qué, y lo que alguien

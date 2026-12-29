@@ -1395,12 +1395,14 @@ def cola_verificaciones(
     )
     resultado = db.execute(q).all()
     permite = nuevo_intento_permitido(db, [v for v, _, _ in resultado])
-    revision = obtener_interfaz("revision_automatica")
+    revisiones = obtener_interfaz("revision_automatica").de_varios(
+        db, "identidad", [str(v.id) for v, _, _ in resultado]
+    )
     a_cargo = asignaciones.responsables(db, "perfil", [str(v.id) for v, _, _ in resultado])
     filas = [
         {
             **_fila_panel(v, p, u, permite),
-            "revision_automatica": revision.de(db, "identidad", str(v.id)),
+            "revision_automatica": revisiones.get(str(v.id)),
             "responsable": a_cargo.get(str(v.id)),
         }
         for v, p, u in resultado

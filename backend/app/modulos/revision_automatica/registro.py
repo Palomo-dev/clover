@@ -40,6 +40,7 @@ def _al_iniciar() -> None:
 def _revisar(db: Any) -> int:
     from app.modulos.revision_automatica import motor
 
+    motor.poner_al_dia(db)
     return motor.procesar(db)
 
 

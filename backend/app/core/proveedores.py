@@ -556,6 +556,9 @@ class RevisionAutomatica(Protocol):
     def de(self, db: Session, area: str, objeto_id: str) -> dict[str, Any] | None:
         """Color y razones de la última revisión, para la cola de quien decide."""
 
+    def de_varios(self, db: Session, area: str, objetos: list[str]) -> dict[str, dict[str, Any]]:
+        """Lo mismo para una lista, en una sola consulta. El que no tiene revisión no viene."""
+
     def exigir_para_aprobar(self, db: Session, area: str, objeto_id: str, actor: Any, explicacion: str | None) -> None:
         """Lanza si la revisión lo frenó y no viene la explicación, o si quien aprueba lo marcó como error."""
 
@@ -568,6 +571,9 @@ class RevisionAutomaticaSustituto:
 
     def de(self, db: Session, area: str, objeto_id: str) -> dict[str, Any] | None:
         return None
+
+    def de_varios(self, db: Session, area: str, objetos: list[str]) -> dict[str, dict[str, Any]]:
+        return {}
 
     def exigir_para_aprobar(self, db: Session, area: str, objeto_id: str, actor: Any, explicacion: str | None) -> None:
         return None

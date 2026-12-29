@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 538 esquemas · 684 operaciones (648 «listo») · 0 rutas pendientes
+ * 540 esquemas · 684 operaciones (648 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -1132,6 +1132,32 @@ export interface CuentaEliminada {
   texto: string;
   /** Los boletos emitidos conservan la copia nominativa. */
   boletos_conservan_titular: boolean;
+}
+
+/** Otra cuenta con la que coincide. El documento va enmascarado, como en la cola. */
+export interface CuentaRepetida {
+  /** UUID. */
+  rifador_id: string;
+  usuario_codigo: string;
+  nombre_titular: string | null;
+  tipo: 'rifador' | 'empresa' | 'comprador';
+  documento: string | null;
+  ciudad: string | null;
+  /** Fecha y hora ISO 8601. */
+  creada_en: string;
+  /** Su último envío, para abrirlo; null si no ha enviado. UUID. */
+  verificacion_id: string | null;
+  estado: string | null;
+  estado_visible: string;
+  rifas: number;
+  bloqueada: boolean;
+  sancionada: boolean;
+  coincide: ('documento' | 'cara' | 'cuenta_bancaria')[];
+  /** «otra» con el mismo documento: alguien usa la cédula de otra persona. */
+  cara: 'misma' | 'otra' | 'sin_comparar';
+  /** Quién dijo que se parecen y no son la misma persona. */
+  distintas: PersonasDistintas | null;
+  imagenes: ImagenVerificacion[];
 }
 
 /** Lo que el comprador ve de su cuenta en C16. El documento sale enmascarado, nunca completo. */
@@ -3595,6 +3621,12 @@ export interface PersonasAsignables {
   personas: PersonaConRoles[];
 }
 
+export interface PersonasDistintas {
+  por: app__modulos__acceso__esquemas__PersonaPanel | null;
+  /** Fecha y hora ISO 8601. */
+  en: string;
+}
+
 /** Los premios de la rifa. En una de un solo premio, `premios` trae ese. */
 export interface PlanPremios {
   es_combo: boolean;
@@ -4339,6 +4371,7 @@ export interface ResultadoVideollamada {
   permitir_nuevo_intento?: boolean | null;
   nota?: string | null;
   confirma_revision?: boolean | null;
+  personas_distintas?: boolean | null;
 }
 
 export interface ResumenCola {
@@ -5580,6 +5613,8 @@ export interface VerificacionDetalle {
   certificado_url?: string | null;
   /** null: no se leyó. */
   certificado_lectura?: LecturaPapel[] | null;
+  /** Otras cuentas con su documento, cara o banco. */
+  repetidas?: CuentaRepetida[];
 }
 
 export interface VerificacionPanel {
@@ -5789,10 +5824,14 @@ export interface app__modulos__respaldo__rutas__Respuesta {
  * - Rechazar: `motivo_codigo` de la lista `rechazo_perfil` (`GET /admin/motivos?lista=rechazo_perfil`) y
  *   `motivo_detalle` (nota interna, mínimo 20 caracteres; el rifador no la ve). Compatibilidad: con uno de los
  *   5 códigos de la primera ronda se acepta la nota en `motivo`, como antes.
- * - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad` o `cedula_registrada`
- *   queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
+ * - Identidad repetida: `persona_con_otra_cuenta` (es la misma persona) o `suplantacion` (usa la identidad de otra;
+ *   además abre una alerta para cumplimiento con las dos cuentas).
+ * - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad`, `cedula_registrada` o los
+ *   dos de identidad repetida queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
  * - Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y
  *   `confirma_revision: true` («Revisé la cédula y la selfie…»).
+ * - Aprobar cuando su cara se parece a la de otra cuenta: `personas_distintas: true` y la nota; si falta, 422
+ *   IDENTIDAD_REPETIDA.
  */
 export interface app__modulos__rifadores__esquemas__DecisionVerificacion {
   decision: 'aprobar' | 'rechazar';
@@ -5807,6 +5846,8 @@ export interface app__modulos__rifadores__esquemas__DecisionVerificacion {
   nota?: string | null;
   /** Casilla «Revisé la cédula y la selfie, y confirmo que son de la misma persona» */
   confirma_revision?: boolean | null;
+  /** «Comparé las fotos: se parecen, pero son dos personas». No se vuelve a avisar. */
+  personas_distintas?: boolean | null;
 }
 
 export interface app__modulos__rifas__esquemas__LoteriaSalida {

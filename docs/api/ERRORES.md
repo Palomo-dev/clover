@@ -338,6 +338,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `HORA_FUERA_DE_FRANJA` | El sorteo con número aleatorio se hace entre las {desde:%H:%M} y las {hasta:%H:%M}, hora de Colombia.  | rifas | en, pt |
 | `HORA_INVALIDA` | Escribe la hora en formato HH:MM (24 horas). | soporte_control |  |
 | `HORA_PASADA` | Elige una hora que todavía no haya pasado. | rifadores |  |
+| `IDENTIDAD_REPETIDA` | Su cara se parece a la de otra cuenta. Compara las fotos: si son dos personas, márcalo y explica por  | rifadores |  |
 | `IDIOMA_NO_DISPONIBLE` | Elige un idioma de la lista: español, inglés o portugués. | internacional | en, pt |
 | `ID_CLIENTE_REPETIDO` | Ese identificador ya se usó en otra conversación. | social_mensajes |  |
 | `IMEI_INVALIDO` | Ese IMEI no es válido. Son 15 números: marca *#06# en el celular y cópialo. | rifas |  |
