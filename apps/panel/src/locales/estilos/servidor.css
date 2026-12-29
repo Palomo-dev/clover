@@ -112,7 +112,8 @@
 .pn-luz{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .pn-luz::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--cl-borde-fuerte,var(--cl-texto-terciario))}
 .pn-luz.is-verde::before{background:var(--cl-protagonista)}
-.pn-luz.is-amarillo::before{background:var(--cl-energia)}
+/* La marca no tiene amarillo: este ámbar es solo para la luz de «hay una duda», siempre con su palabra. */
+.pn-luz.is-amarillo::before{background:#F5A300}
 .pn-luz.is-rojo::before{background:var(--cl-alerta)}
 
 /* Otras cuentas con la misma identidad */
