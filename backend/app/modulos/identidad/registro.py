@@ -7,7 +7,7 @@ import structlog
 from app.core import eventos
 from app.core.config import obtener_settings
 from app.core.modulos import Modulo
-from app.modulos.identidad import caras_repetidas, fotos, rutas, vida
+from app.modulos.identidad import caras_repetidas, fotos, repetidas, rutas, vida
 
 _preparado = threading.Event()
 
@@ -25,6 +25,7 @@ def _calentar() -> None:
 
 def _al_iniciar() -> None:
     eventos.suscribir("usuario.cuenta_eliminada", caras_repetidas.al_eliminar_cuenta)
+    eventos.suscribir("usuario.cuenta_eliminada", repetidas.al_eliminar_cuenta)
     s = obtener_settings()
     if "propio" in (s.lector_documento, s.identidad) and not _preparado.is_set():
         _preparado.set()

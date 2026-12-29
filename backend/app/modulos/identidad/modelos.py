@@ -65,3 +65,18 @@ class PatronRostro(Base):
     nonce: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     cifrado: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, info=SENSIBLE)
     creada_en: Mapped[datetime] = mapped_column(nullable=False)
+
+
+class ParejaRevisada(Base):
+    """Dos personas que se parecen y no son la misma (gemelos, por ejemplo): lo dijo alguien del equipo."""
+
+    __tablename__ = "ide_parejas_revisadas"
+    __table_args__ = (CheckConstraint("uno_id < otro_id", name="en_orden"),)
+
+    uno_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    otro_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    verificacion_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("verificaciones_identidad.id"), nullable=False)
+    revisada_por: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    revisada_en: Mapped[datetime] = mapped_column(nullable=False)

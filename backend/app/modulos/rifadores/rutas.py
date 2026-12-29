@@ -416,6 +416,7 @@ def decidir(
         permitir_nuevo_intento=cuerpo.permitir_nuevo_intento,
         nota=cuerpo.nota,
         confirma_revision=cuerpo.confirma_revision,
+        personas_distintas=cuerpo.personas_distintas,
     )
     return DecisionRespuesta(**resultado)
 
@@ -549,6 +550,7 @@ def resolver_videollamada(
         permitir_nuevo_intento=cuerpo.permitir_nuevo_intento,
         nota=cuerpo.nota,
         confirma_revision=cuerpo.confirma_revision,
+        personas_distintas=cuerpo.personas_distintas,
     )
     return VideollamadaPanel(**videollamadas.fila(db, v))
 
