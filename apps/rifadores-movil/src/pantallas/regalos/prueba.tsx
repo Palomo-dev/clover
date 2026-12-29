@@ -192,7 +192,7 @@ export function TuPrueba({ r, g, archivo, previa, onSubirOtra, onSalir, onGuarda
             <Chequeos de={l.chequeos} />
           )}
           <Tarjeta style={{ paddingVertical: 4 }}>
-            <Fila titulo="Mostrarla en el canal" detalle="Sin cuentas ni nombres completos" derecha={<InterruptorSolo etiqueta="Mostrarla en el canal" activo={enCanal} onCambiar={setEnCanal} />} />
+            <Fila titulo="Mostrarla en el canal" detalle="Clover lo cuenta cuando lo reciba, sin cuentas ni nombres completos" derecha={<InterruptorSolo etiqueta="Mostrarla en el canal" activo={enCanal} onCambiar={setEnCanal} />} />
           </Tarjeta>
         </View>
       ) : null}

@@ -7,7 +7,8 @@
         # igual a tramitar, pero en modo «sin_operador» no hace nada y devuelve None (rifas «Verificadas por Clover»)
 
     tramitar_o_insistir(...) -> TramiteOperador | None     # para lo que ya pasó y no se puede devolver (el resultado)
-        # si el operador no responde, el trámite queda «fallido» con próxima fecha y el trabajo `insistir` lo repite
+        # si el operador no responde, el trámite queda «fallido» con próxima fecha y el trabajo `insistir` lo repite;
+        # cuando por fin lo recibe, publica `operador.recibido`
 
 Segunda ronda (A5):
     registrar_envio(db, modo, tipo, datos, radicado, rifa_id, rifador_id, actor) -> TramiteOperador
@@ -34,7 +35,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import eventos, reloj
 from app.core.config import ModoOperador, obtener_settings
 from app.core.db import nueva_sesion
 from app.core.errores import ErrorClover
@@ -212,8 +213,13 @@ def insistir(db: Session) -> int:
             .limit(1)
             .with_for_update(skip_locked=True)
         )
-        if tramite is not None:
-            recibidos += _enviar(db, tramite, None)
+        if tramite is not None and _enviar(db, tramite, None):
+            recibidos += 1
+            eventos.publicar(
+                db,
+                "operador.recibido",
+                {"tipo": tramite.tipo, "rifa_id": str(tramite.rifa_id), "radicado": tramite.radicado},
+            )
         db.commit()
         if tramite is None or not sigue():
             return recibidos

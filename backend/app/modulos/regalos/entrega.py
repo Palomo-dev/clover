@@ -104,6 +104,10 @@ def cerrar(db: Session, r: Ronda, g: Ganador, quien: str, actor: Any, datos: dic
     cambiar(db, r, g, G.CUMPLIDO, actor, {"quien": quien, **(datos or {})})
     _al_final(db, g, quien)
     sin_persona(g)
+    ultima = select(Prueba.mostrar_en_canal).where(Prueba.ganador_id == g.id).order_by(Prueba.subida_en.desc())
+    if db.scalar(ultima.limit(1)):
+        una = comun.que_es(r.tipo, 1, r.valor, r.descripcion)
+        _anunciar(db, r, g, "entrega_para_mostrar", actor, {"alias": g.alias, "regalo_de_uno": una, "quien": quien})
     servicio.recalcular(db, r)
 
 

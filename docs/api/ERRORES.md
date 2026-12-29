@@ -821,6 +821,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `VIDEO_NO_ENCONTRADO` | No encontramos ese video. | social_contenido |  |
 | `VIDEO_NO_PREPARADO` | No pudimos preparar este video. Recházalo y pídele a la persona que suba otro. | social_contenido |  |
 | `VIDEO_NO_RETIRABLE` | Este video ya no se puede retirar. | social_contenido |  |
+| `VIDEO_RECHAZADO` |  | transparencia |  |
 | `VIDEO_YA_DECIDIDO` | Este video ya no está vigente. | social_contenido |  |
 | `VIDEO_YA_ENVIADO` | Ya enviaste este archivo. Sube otro o revisa Mis videos. | social_contenido |  |
 | `VIN_INVALIDO` | El número de chasis tiene {premios.LARGO_CHASIS} caracteres. Llevas {len(chasis)}. | rifas |  |

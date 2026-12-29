@@ -13,6 +13,7 @@ from app.modulos.operador import servicio as operador
 from app.modulos.operador.adaptadores import OperadorSimulado
 from app.modulos.operador.modelos import TramiteOperador
 from app.modulos.rifas.modelos import Rifa
+from app.modulos.sorteos.modelos import ReporteVentas
 from tests.fabricas import cabeceras, crear_usuario, ir_a, vender
 from tests.test_panel_fase2_a6 import _pedir_correccion
 from tests.test_sorteos import (  # noqa: F401
@@ -122,3 +123,37 @@ def test_una_correccion_reemplaza_al_envio_que_esperaba(cliente, db, red):
     assert operador.insistir(db) == 0  # el viejo ya no sale: diría un ganador que no es
     [d] = red["recibidas"]
     assert d["numero_ganador"] == "0985" and d["correccion"] and d["referencia"].startswith(f"{rifa.codigo}-1-")
+
+
+def test_el_reporte_previo_tambien_se_insiste_solo(cliente, db, monkeypatch):
+    """Las ventas se cierran igual; el reporte sale cuando el operador vuelve, sin que nadie toque el botón."""
+    caido, recibidas = [True], []
+    reportar = OperadorSimulado.reportar_boleteria
+
+    def _reportar(self, datos):
+        if caido:
+            raise CAIDO
+        recibidas.append(datos)
+        return reportar(self, datos)
+
+    monkeypatch.setattr(OperadorSimulado, "reportar_boleteria", _reportar)
+    eq, rifa, _ = _listo(cliente, db)
+    url = f"/admin/rifas/{rifa.codigo}/reporte-previo"
+
+    def rep():
+        db.expire_all()
+        return db.scalar(select(ReporteVentas).where(ReporteVentas.rifa_id == rifa.id))
+
+    assert rep().radicado_operador is None
+    r = cliente.post(url, headers=cabeceras(eq.t_fuente1))  # a mano también se puede: reemplaza al que esperaba
+    assert r.status_code == 200 and r.json()["enviado_al_operador"] is False
+    caido.clear()
+    _pasar(minutes=2)
+    assert operador.insistir(db) == 1
+    assert rep().radicado_operador.startswith("RAD-SIM-")
+    [d] = recibidas
+    assert d["vendidos"] == 3 and d["referencia"] == f"{rifa.codigo}-previo"
+    r = cliente.post(url, headers=cabeceras(eq.t_fuente1))
+    assert r.status_code == 409 and r.json()["error"]["codigo"] == "REPORTE_YA_ENVIADO"
+    _pasar(days=1)
+    assert operador.insistir(db) == 0 and len(recibidas) == 1

@@ -55,6 +55,12 @@ describe("A5 · Autorizaciones en producción", () => {
     expect(d.getByRole("button", { name: "Radicar" })).toBeTruthy();
   });
 
+  it("dice qué entidad autoriza la rifa", async () => {
+    await abrir({ id: "RF-00165" });
+    const entidades = /Alcaldía de (Medellín|Manizales)|Lotería de Bogotá|Entidad de juegos de Boyacá/;
+    expect(screen.getByText("La autoriza").parentElement?.textContent).toMatch(entidades);
+  });
+
   it("sin operador, pide el número, la fecha, la hora y el sello de la ventanilla", async () => {
     const { container } = await abrir({ id: "RF-00176", accion: "radicar" });
     expect(screen.getByRole("link", { name: "Registrar el radicado", hidden: true })).toBeTruthy();

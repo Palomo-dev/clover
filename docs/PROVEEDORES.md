@@ -93,7 +93,8 @@ Ninguna página leída prohíbe las rifas. Falta confirmar con cada uno el aviso
 ## Transmisión
 
 **Mux.** Sirve para transmitir los sorteos en vivo. Los videos de Descubrir no pasan por ahí: se convierten en nuestro servidor.
-Media hora para 200 personas cuesta cerca de US$ 1. Firma sus avisos y espera a que vuelva la señal si se corta. No
+**El plan gratis no deja transmitir**, ni siquiera la señal de prueba (comprobado el 29/12/2026): hay que pasar la cuenta a
+«pay as you go», que no tiene mensualidad y según su página trae US$ 20 de crédito al mes. Media hora para 200 personas cuesta cerca de US$ 1. Firma sus avisos y espera a que vuelva la señal si se corta. No
 recibe una segunda señal de respaldo dentro de la misma transmisión: por eso creamos dos, y se pagan las dos mientras
 reciban video. Sus condiciones no mencionan rifas: preguntarles por escrito antes de salir. <https://www.mux.com/docs>, <https://www.mux.com/pricing>.
 
@@ -105,5 +106,5 @@ Amazon IVS (<https://docs.aws.amazon.com/ivs/>).
 1. Operador: sin él no hay rifas autorizadas, y puede imponer la pasarela o el sistema de sorteo.
 2. Kushki y PayU a la vez, con la misma pregunta por escrito.
 3. Cobre, cuando la pasarela diga cómo abona el dinero.
-4. Expo, Mux y Amazon: basta con abrir las cuentas.
+4. Expo y Amazon: basta con abrir las cuentas. Mux ya está abierta: falta pasarla a «pay as you go».
 5. SMS: al final, porque los códigos ya llegan por correo.

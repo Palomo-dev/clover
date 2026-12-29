@@ -202,7 +202,7 @@ export function PagoSinTerminar({ estado, id, total, medio, alEntrar, alReintent
       acciones={
         <>
           {botonRevisar}
-          <Boton variante="secundario" onClick={() => router.push('/mensajes')}>
+          <Boton variante="secundario" onClick={() => router.push('/historial?seccion=soporte')}>
             Escribir a soporte
           </Boton>
         </>

@@ -35,6 +35,7 @@ class MuxImitado:
         self.grabaciones: list[dict[str, Any]] = []
         self.caido = False
         self.fallan_despues_de: int | None = None
+        self.rechazo: tuple[int, str] | None = None
 
     def pedir(self, metodo: str, url: str, cabeceras: dict[str, str], cuerpo: bytes, timeout: float) -> Respuesta:
         assert url.startswith("https://api.mux.com/video/v1/") and cabeceras["Authorization"].startswith("Basic ")
@@ -42,6 +43,9 @@ class MuxImitado:
         self.pedidos.append((metodo, ruta))
         if self.caido:
             raise OSError("sin conexión")
+        if self.rechazo:
+            estado, texto = self.rechazo
+            return Respuesta(estado, json.dumps({"error": {"type": "invalid", "messages": [texto]}}).encode())
         if metodo == "POST":
             if self.fallan_despues_de is not None and len(self.senales) >= self.fallan_despues_de:
                 return Respuesta(500)
@@ -189,6 +193,27 @@ def test_si_falla_a_la_mitad_no_se_repite_la_que_ya_quedo(db: Session, cliente: 
     transmision.vigilar(db)
     _crear(cliente, e)
     assert (_tx(db, e).proveedor_datos or {})["principal"]["id"] == "s3" and len(mux.senales) == 3
+
+
+@pytest.mark.parametrize(
+    ("estado", "de_mux", "dice"),
+    [
+        (400, "Live streams are unavailable on the free plan", "plan"),
+        (401, "Unauthorized request", "llaves"),
+        (422, "algo más", "no aceptó"),
+    ],
+)
+def test_un_rechazo_de_mux_no_pide_intentar_de_nuevo(
+    db: Session, cliente: TestClient, mux: MuxImitado, estado: int, de_mux: str, dice: str
+) -> None:
+    e = ayudas.escena(db)
+    mux.rechazo = (estado, de_mux)
+    r = cliente.post(f"{_base(e)}/senales", headers=e.h("andrea"))
+    error = r.json()["error"]
+    assert (r.status_code, error["codigo"]) == (409, "VIDEO_RECHAZADO")
+    assert dice in error["mensaje"] and "Inténtalo de nuevo" not in error["mensaje"]
+    mux.rechazo = (429, "Too many requests")  # esto sí se arregla esperando
+    assert cliente.post(f"{_base(e)}/senales", headers=e.h("andrea")).status_code == 503
 
 
 def test_la_prueba_exige_que_haya_llegado_video(db: Session, cliente: TestClient, mux: MuxImitado) -> None:

@@ -57,7 +57,9 @@ class Fecha(BaseModel):
 
 class ArchivoDePrueba(BaseModel):
     archivo_ref: str = Field(max_length=40, description="Foto, video o comprobante (propósito «prueba_regalo»)")
-    mostrar_en_canal: bool = Field(default=False, description="Sin cuentas ni nombres completos")
+    mostrar_en_canal: bool = Field(
+        default=False, description="Al recibirse, Clover lo cuenta en el canal: alias y qué fue, sin el comprobante"
+    )
 
 
 class Explicacion(BaseModel):
