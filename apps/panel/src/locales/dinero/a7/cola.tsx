@@ -9,7 +9,7 @@ import type {
 } from "@/datos/tipos/dinero";
 import { urlCon, type Parametros } from "@/locales/cola";
 import { ColaSinFilas, ColaVacia } from "@/locales/estados";
-import { boleto, NOMBRE_LOTERIA, numero, pesos } from "@/locales/formato";
+import { NOMBRE_LOTERIA, numero, pesos } from "@/locales/formato";
 import { BotonEnlace, EnlaceQuieto, Fila, type Filtro } from "@/locales/marco";
 import { Etiq } from "@/locales/operacion/piezas";
 import { pesosConSigno, sinSigla } from "../piezas";
