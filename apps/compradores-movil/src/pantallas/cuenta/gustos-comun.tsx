@@ -1,9 +1,10 @@
 /** Lo que comparten las pantallas de gustos: el dibujo de cada categoría y volver a pedir al regresar. */
 import { Ilustracion } from "@clover/ui-movil";
+import type { DetalleGusto } from "@clover/datos-compradores";
 import type { NombreCategoria } from "@clover/tokens/categorias";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { CajaIcono, Icono, Texto, type NombreIcono } from "@/locales";
 import { CATEGORIA } from "@/pantallas/comun/rifa";
 import { color, espacio, esquina, radio } from "@/tema";
@@ -38,6 +39,32 @@ export function ChipGusto({ nombre }: { nombre: string }) {
     <View accessible accessibilityLabel={nombre} style={{ flexDirection: "row", alignItems: "center", gap: espacio[2], minHeight: 40, paddingHorizontal: 14, borderRadius: radio.pildora, backgroundColor: tema.superficieElevada, borderWidth: 1, borderColor: tema.borde }}>
       {dibujoDe(nombre) ? <DibujoGusto nombre={nombre} tamano={24} /> : null}
       <Texto nivel="pieFuerte">{nombre}</Texto>
+    </View>
+  );
+}
+
+/** «Moto deportiva», «Yamaha»: lo aprendido, cada uno con su X para quitarlo. */
+export function FichasDetalle({ detalles, deshabilitado, onQuitar }: { detalles: DetalleGusto[]; deshabilitado: boolean; onQuitar: (d: DetalleGusto) => void }) {
+  const tema = useTema();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
+      {detalles.map((d) => (
+        <View key={`${d.tipo}:${d.codigo}`} style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%", minHeight: 44, paddingLeft: 14, borderRadius: radio.pildora, backgroundColor: tema.superficieElevada, borderWidth: 1, borderColor: tema.borde }}>
+          <Texto nivel="pieFuerte" style={{ flexShrink: 1 }}>
+            {d.nombre}
+          </Texto>
+          <Pressable
+            onPress={() => onQuitar(d)}
+            disabled={deshabilitado}
+            accessibilityRole="button"
+            accessibilityLabel={`Quitar ${d.nombre}`}
+            accessibilityState={{ disabled: deshabilitado }}
+            style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}
+          >
+            <Icono nombre="cerrar" tamano={16} color={tema.textoSecundario} />
+          </Pressable>
+        </View>
+      ))}
     </View>
   );
 }

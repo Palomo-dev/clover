@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Pressable, RefreshControl, Share, View } from "react-native";
 import { codigoError, useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Aviso, Boton, BotonIcono, Cabecera, CajaIcono, Datos, Desplazable, Dialogo, Enlace, ErrorCarga, Esqueleto, Estado, Fila, Grupo, Hoja, Icono, LineaResponsable, Pantalla, Seccion, Tarjeta, Texto } from "@/locales";
+import { Aviso, Boton, BotonIcono, Cabecera, CajaIcono, Datos, Desplazable, Dialogo, ErrorCarga, Esqueleto, Estado, Fila, Grupo, Hoja, Icono, LineaResponsable, Pantalla, Seccion, Tarjeta, Texto } from "@/locales";
 import { FotoRifa, TarjetaDeRifa } from "@/pantallas/comun/rifa";
 import { color, espacio, margen } from "@/tema";
 import { frase, enlacePerfil } from "./comun/datos";

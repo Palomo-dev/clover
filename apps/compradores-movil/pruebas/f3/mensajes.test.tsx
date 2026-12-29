@@ -258,4 +258,19 @@ describe("C29 · Reportar", () => {
     expect(screen.getByText(/Tu reporte es el REP-000123\./)).toBeTruthy();
     expect(screen.getByText("También bloqueaste a Motos del Valle S.A.S.")).toBeTruthy();
   });
+
+  it("dice qué video es aunque no esté entre los primeros de Descubrir", async () => {
+    const repo = crearRepoPrueba();
+    const e = (await repo.descubrirPagina()).items[0]!;
+    repo.descubrir = async () => [];
+    repo.videoDescubrir = jest.fn(async () => e);
+    reiniciar({ tipo: "video", id: "v-lejos" });
+    await render(
+      <ProveedorDePrueba repositorio={repo}>
+        <C29Reportar />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText(`Video “${e.video.titulo}” · ${e.rifador.nombre}`)).toBeTruthy();
+    expect(repo.videoDescubrir).toHaveBeenCalledWith("v-lejos");
+  });
 });

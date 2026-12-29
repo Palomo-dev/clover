@@ -3,6 +3,7 @@
  * reproduce con `expo-video`; si no, muestra el marcador sobrio (fondo neutro 800 con nota en mono)
  * con un temporizador de la duración del video. Las dos formas se comportan igual: avanzan, cambian
  * de velocidad, informan su avance (`onProgreso`, 0 a 1) y avisan al terminar (`onTerminar`).
+ * Solo el video de verdad dice en qué segundo va (`onSegundo`); el marcador no, porque nadie vio nada.
  * Al terminar vuelven a empezar; quien lo usa decide si pasa al siguiente.
  * Para conectar un servicio real basta con resolver `fuente` a una URL y pasarla aquí.
  */
@@ -26,13 +27,15 @@ export interface PropsVideoRifa {
   duracion?: number;
   onProgreso?: (fraccion: number) => void;
   onTerminar?: () => void;
+  /** Segundo del reproductor, solo mientras reproduce. */
+  onSegundo?: (segundo: number) => void;
   /** Texto del marcador (p. ej. «Video del premio · 0:42»). */
   nota?: string;
   etiqueta: string;
 }
 
 /** Guarda las funciones más recientes sin volver a crear efectos. */
-function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar">) {
+function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar" | "onSegundo">) {
   const ref = useRef(p);
   useEffect(() => {
     ref.current = p;
@@ -42,8 +45,8 @@ function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar">) {
 
 const PASO_MS = 250;
 
-function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onProgreso, onTerminar, onFalla, etiqueta }: PropsVideoRifa & { fuente: string; onFalla: () => void }) {
-  const llamadas = useUltimas({ onProgreso, onTerminar });
+function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onProgreso, onTerminar, onSegundo, onFalla, etiqueta }: PropsVideoRifa & { fuente: string; onFalla: () => void }) {
+  const llamadas = useUltimas({ onProgreso, onTerminar, onSegundo });
   const jugador = useVideoPlayer(fuente, (j) => {
     j.loop = false;
     j.muted = Boolean(silenciado);
@@ -53,9 +56,12 @@ function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onPro
     if (status === "error") onFalla();
   });
   useEventListener(jugador, "timeUpdate", ({ currentTime }) => {
+    /* En 0 o en pausa todavía no se ha visto nada. */
+    if (jugador.playing && currentTime > 0) llamadas.current.onSegundo?.(currentTime);
     if (jugador.duration > 0) llamadas.current.onProgreso?.(Math.min(1, currentTime / jugador.duration));
   });
   useEventListener(jugador, "playToEnd", () => {
+    if (jugador.duration > 0) llamadas.current.onSegundo?.(jugador.duration);
     llamadas.current.onTerminar?.();
     // expo-video se controla mutando el reproductor; es la API documentada del módulo.
     // eslint-disable-next-line react-hooks/immutability

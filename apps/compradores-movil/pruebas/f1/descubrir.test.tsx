@@ -31,7 +31,7 @@ describe("C17 · Descubrir", () => {
 
   it("sin conexión muestra el estado en negativo con «Reintentar»", async () => {
     const repo = crearRepoPrueba();
-    repo.descubrir = () => Promise.reject(new Error("sin red"));
+    repo.descubrirPagina = () => Promise.reject(new Error("sin red"));
     await pintar(<C17Descubrir />, { repositorio: repo });
     expect(await screen.findByText("Sin conexión")).toBeTruthy();
     expect(screen.getByText("Revisa tu conexión a internet y vuelve a intentarlo.")).toBeTruthy();

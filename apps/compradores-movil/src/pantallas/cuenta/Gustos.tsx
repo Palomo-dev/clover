@@ -2,7 +2,7 @@
  * «Lo que te gusta» (tableros Gustos, GustoAjustar, GustoGuardado, GustosQue, GustosPausar, GustosPausado, GustosBorrar
  * y GustosVacio). La persona ve qué aprendimos y por qué, y lo cambia, lo apaga o lo borra.
  */
-import { parteNivelGusto, textoNivelGusto, unirNombres, type AjusteGusto, type Gusto, type Gustos } from "@clover/datos-compradores";
+import { parteNivelGusto, textoNivelGusto, unirNombres, type AjusteGusto, type DetalleGusto, type Gusto, type Gustos } from "@clover/datos-compradores";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -10,7 +10,7 @@ import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Boton, BotonIcono, Dialogo, Enlace, Fila, Grupo, Hoja, Icono, Interruptor, Tarjeta, Texto, TituloGrande, useTema, type NombreIcono } from "@/locales";
 import { claro, color, espacio, radio } from "@/tema";
-import { ChipGusto, DibujoGusto, useAlVolver } from "./gustos-comun";
+import { ChipGusto, DibujoGusto, FichasDetalle, useAlVolver } from "./gustos-comun";
 import { Aparte, Centrado, ConSesion, Esperando, FilaRadio, MarcoCuenta, NoCargo, NotaIcono, useAvisoPropio } from "./piezas";
 import { mensajeError } from "./textos";
 
@@ -111,36 +111,46 @@ const MOSTRAR = [
   { clave: "distinto", titulo: "Algo distinto", apoyo: "1 de cada 10, por si te sorprende" },
 ] as const;
 
-function FilaGusto({ gusto, linea, onPress }: { gusto: Gusto; linea: boolean; onPress: () => void }) {
+/** Lo que mide el dibujo con su espacio: las fichas empiezan donde empieza el nombre. */
+const SANGRIA = 36 + 14;
+
+function FilaGusto({ gusto, linea, ocupado, onPress, onQuitar }: { gusto: Gusto; linea: boolean; ocupado: boolean; onPress: () => void; onQuitar: (d: DetalleGusto) => void }) {
   const tema = useTema();
   const nivel = textoNivelGusto(gusto.nivel);
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${gusto.nombre}, ${nivel}. ${gusto.motivo}`}
-      accessibilityHint="Cambia cuánto te la mostramos"
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 80, paddingVertical: espacio[3], borderBottomWidth: linea ? 1 : 0, borderBottomColor: tema.borde, opacity: pressed ? 0.6 : 1 })}
-    >
-      <DibujoGusto nombre={gusto.nombre} />
-      <View style={{ flex: 1, gap: 6 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[2] }}>
-          <Texto nivel="cuerpoFuerte" style={{ flexShrink: 1 }}>
-            {gusto.nombre}
-          </Texto>
-          <Texto nivel="rotulo" tono="verde">
-            {nivel}
+    <View style={{ borderBottomWidth: linea ? 1 : 0, borderBottomColor: tema.borde }}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${gusto.nombre}, ${nivel}. ${gusto.motivo}`}
+        accessibilityHint="Cambia cuánto te la mostramos"
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 80, paddingVertical: espacio[3], opacity: pressed ? 0.6 : 1 })}
+      >
+        <DibujoGusto nombre={gusto.nombre} />
+        <View style={{ flex: 1, gap: 6 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[2] }}>
+            <Texto nivel="cuerpoFuerte" style={{ flexShrink: 1 }}>
+              {gusto.nombre}
+            </Texto>
+            <Texto nivel="rotulo" tono="verde">
+              {nivel}
+            </Texto>
+          </View>
+          <View style={{ height: 8, borderRadius: radio.pildora, backgroundColor: claro.superficieHundida, overflow: "hidden" }}>
+            <View style={{ height: 8, borderRadius: radio.pildora, width: `${BARRA[parteNivelGusto(gusto.nivel)] ?? 0}%`, backgroundColor: color.protagonista }} />
+          </View>
+          <Texto nivel="rotulo" tono="2" style={{ fontWeight: "500" }}>
+            {gusto.motivo}
           </Texto>
         </View>
-        <View style={{ height: 8, borderRadius: radio.pildora, backgroundColor: claro.superficieHundida, overflow: "hidden" }}>
-          <View style={{ height: 8, borderRadius: radio.pildora, width: `${BARRA[parteNivelGusto(gusto.nivel)] ?? 0}%`, backgroundColor: color.protagonista }} />
+        <Icono nombre="adelante" tamano={20} color={tema.textoTerciario} />
+      </Pressable>
+      {gusto.detalles?.length ? (
+        <View style={{ paddingLeft: SANGRIA, paddingBottom: espacio[3] }}>
+          <FichasDetalle detalles={gusto.detalles} deshabilitado={ocupado} onQuitar={onQuitar} />
         </View>
-        <Texto nivel="rotulo" tono="2" style={{ fontWeight: "500" }}>
-          {gusto.motivo}
-        </Texto>
-      </View>
-      <Icono nombre="adelante" tamano={20} color={tema.textoTerciario} />
-    </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -187,6 +197,8 @@ function Contenido() {
       setOcupado(false);
     }
   };
+
+  const quitar = (d: DetalleGusto) => void cambiar(() => repo.quitarDetalleGusto(d.tipo, d.codigo), `Quitamos ${d.nombre}.`);
 
   const capas = (
     <>
@@ -274,11 +286,17 @@ function Contenido() {
           <View style={{ gap: espacio[4] }}>
             <Grupo>
               {gustos.categorias.map((g, i) => (
-                <FilaGusto key={g.codigo} gusto={g} linea={i < gustos.categorias.length - 1} onPress={() => setAjustando(g)} />
+                <FilaGusto key={g.codigo} gusto={g} linea={i < gustos.categorias.length - 1} ocupado={ocupado} onPress={() => setAjustando(g)} onQuitar={quitar} />
               ))}
             </Grupo>
             <Enlace onPress={elegir}>Agregar otra</Enlace>
           </View>
+          {gustos.contenidos?.length ? (
+            <View style={{ gap: espacio[3] }}>
+              <Texto nivel="h2">Videos que más ves</Texto>
+              <FichasDetalle detalles={gustos.contenidos} deshabilitado={ocupado} onQuitar={quitar} />
+            </View>
+          ) : null}
           {aprender}
           <View style={{ gap: espacio[3] }}>
             <Texto nivel="h2">Qué más te mostramos</Texto>

@@ -75,8 +75,7 @@ export default function C29Reportar() {
       return { linea: `Grupo ${g.nombre} · ${n} miembros`, contraparte: { id: g.id, nombre: g.nombre } };
     }
     if (tipo === "video") {
-      const elementos = await r.descubrir();
-      const e = elementos.find((x) => x.video.id === objetoId);
+      const e = await r.videoDescubrir(objetoId).catch(() => null);
       return e
         ? { linea: `Video “${e.video.titulo}” · ${e.rifador.nombre}`, miniatura: true, contraparte: { id: e.rifador.id, nombre: e.rifador.nombre } }
         : { linea: "Video", miniatura: true };
