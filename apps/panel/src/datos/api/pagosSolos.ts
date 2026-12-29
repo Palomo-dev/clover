@@ -12,7 +12,7 @@ export function pagoSoloDe(x: J): PagoSolo | null {
   const fr = obj(solo.frenado);
   return {
     movimiento: texto(x.movimiento) ?? "",
-    rifa: { id: (texto(rifa.codigo) ?? "") as IdRifa, nombre: texto(rifa.nombre) ?? "", rifador: texto(rifa.rifador) ?? "" },
+    rifa: { id: (texto(rifa.codigo) ?? "") as IdRifa, nombre: texto(rifa.nombre) ?? "", rifador: texto(rifa.rifador) ?? "", ...(rifa.moneda !== "COP" ? si("moneda", texto(rifa.moneda)) : {}) },
     valor: numero(x.valor) ?? 0,
     estado: ESTADO[texto(solo.estado) ?? ""] ?? "programado",
     texto: texto(solo.texto) ?? "",

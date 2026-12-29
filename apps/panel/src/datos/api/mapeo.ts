@@ -451,6 +451,7 @@ export function detalleRevision(
     ...f,
     chequeo,
     rifa: {
+      ...(d.moneda && d.moneda !== "COP" ? { moneda: d.moneda } : {}),
       boletos,
       precio: d.numeros.precio ?? 0,
       total: d.numeros.total_emitido ?? 0,
@@ -685,6 +686,7 @@ export function detalleTramite(
     ...f,
     aprobacion: { quien: claveONombre(aprobo?.actor), cuando: aBogota(aprobo?.ocurrido_en) ?? f.recibido },
     rifa: {
+      ...(d.moneda && d.moneda !== "COP" ? { moneda: d.moneda } : {}),
       boletos: d.numeros.cantidad ?? 0,
       precio: d.numeros.precio ?? 0,
       total: d.numeros.total_emitido ?? 0,

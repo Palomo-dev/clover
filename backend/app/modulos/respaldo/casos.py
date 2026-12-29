@@ -378,8 +378,8 @@ def cotizar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
     if valor > declarado:
         raise ErrorClover(
             "COTIZACION_SUPERA_RESPALDO",
-            f"El respaldo cubre {formato_pesos(declarado)} por este premio. Cotiza el mismo en otra parte o uno "
-            "equivalente.",
+            f"El respaldo cubre {formato_pesos(declarado, rifa.moneda)} por este premio. Cotiza el mismo en otra "
+            "parte o uno equivalente.",
             422,
             detalles={"maximo": declarado},
         )
@@ -390,8 +390,8 @@ def cotizar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
         # A quien ganó se le prometió ese valor: puede costarle menos a Clover, pero no valer menos.
         raise ErrorClover(
             "EQUIVALENTE_VALE_MENOS",
-            f"El premio equivalente debe valer {formato_pesos(declarado)} o más. Escribe su valor comercial o busca "
-            "otro.",
+            f"El premio equivalente debe valer {formato_pesos(declarado, rifa.moneda)} o más. Escribe su valor "
+            "comercial o busca otro.",
             422,
             detalles={"minimo": declarado},
         )
@@ -491,8 +491,8 @@ def al_aprobar_compra(db: Session, ap: Aprobacion, actor: Usuario) -> dict[str, 
         if hay < c.de_fondo:
             raise Conflicto(
                 "FONDO_INSUFICIENTE",
-                f"El fondo tiene {formato_pesos(hay)} y esta compra necesita {formato_pesos(c.de_fondo)}. Haz un "
-                "aporte al fondo y vuelve a aprobar.",
+                f"El fondo tiene {formato_pesos(hay, rifa.moneda)} y esta compra necesita "
+                f"{formato_pesos(c.de_fondo, rifa.moneda)}. Haz un aporte al fondo y vuelve a aprobar.",
                 detalles={"saldo": hay, "necesita": c.de_fondo},
             )
     libro.asentar_una_vez(
@@ -614,7 +614,9 @@ def cobrar(db: Session, actor: Usuario, codigo: str, valor: int, referencia: str
     _exigir(c, {C.COMPRA_APROBADA, C.ENTREGADO}, "Solo se cobra lo que puso el fondo en una compra aprobada.")
     debe = c.de_fondo - c.cobrado
     if valor <= 0 or valor > debe:
-        raise ErrorClover("COBRO_INVALIDO", f"El rifador debe {formato_pesos(debe)}.", 422, detalles={"debe": debe})
+        raise ErrorClover(
+            "COBRO_INVALIDO", f"El rifador debe {formato_pesos(debe, rifa.moneda)}.", 422, detalles={"debe": debe}
+        )
     db.add(
         CobroRespaldo(
             id=uuid.uuid4(),

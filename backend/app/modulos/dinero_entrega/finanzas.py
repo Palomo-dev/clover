@@ -128,8 +128,8 @@ def _transferencia_por_revisar(db: Session, d: Desembolso) -> dict[str, Any]:
     rifa = db.get(Rifa, d.rifa_id)
     assert rifa is not None and d.banco_dijo_valor is not None
     texto = (
-        f"El banco dice que le pagó {formato_pesos(d.banco_dijo_valor)} al rifador y le pedimos "
-        f"{formato_pesos(d.valor)}. Aclara con el banco: el pago queda en espera hasta que lo corrija."
+        f"El banco dice que le pagó {formato_pesos(d.banco_dijo_valor, rifa.moneda)} al rifador y le pedimos "
+        f"{formato_pesos(d.valor, rifa.moneda)}. Aclara con el banco: el pago queda en espera hasta que lo corrija."
     )
     return {
         "referencia": d.referencia_banco,

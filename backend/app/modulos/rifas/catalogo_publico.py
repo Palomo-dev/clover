@@ -299,7 +299,7 @@ def listar(
                 "lugar": donde[r.id],
                 "puede_comprar_aqui": lugares.puede_comprar(donde[r.id], persona),
                 "es_combo": r.es_combo,
-                "premios": premios.breves(de_combo[r.id], codigos),
+                "premios": premios.breves(de_combo[r.id], codigos, r.moneda),
             }
         )
     return {
@@ -396,7 +396,7 @@ def ficha(db: Session, codigo: str, persona: LugarPersona | None = None) -> dict
     perfil = requisitos.perfil(db, rifa.rifador_id)
     premio = srv.bloque_premio(rifa, evs, db)
     lista = premios.de_rifa(db, rifa.id)
-    gastos = premios.gastos(params, lista, premios.codigos_categoria(db), rifa.quien_paga_gastos)
+    gastos = premios.gastos(params, lista, premios.codigos_categoria(db), rifa.quien_paga_gastos, rifa.moneda)
     siguiente = srv._siguiente_sorteo(db, rifa)
     regla = srv._regla_sorteo(params, rifa.cantidad_boletos)
     descripcion = srv.catalogo.descripcion_regla(regla) if regla else "las últimas cifras del premio mayor"
@@ -479,7 +479,7 @@ def ficha(db: Session, codigo: str, persona: LugarPersona | None = None) -> dict
     return {
         "es_combo": rifa.es_combo,
         "premios": de_cada_premio,
-        "suma_texto": premios.texto_suma(lista) if rifa.es_combo else None,
+        "suma_texto": premios.texto_suma(lista, rifa.moneda) if rifa.es_combo else None,
         "quien_gana_texto": f"Una persona gana los {len(lista)}. Con un solo boleto. No se reparten."
         if rifa.es_combo
         else None,
@@ -597,7 +597,7 @@ def _premios_verificados(db: Session, rifa: Rifa, evs: list[EvidenciaRifa], vale
     }
 
 
-def _comprobante_respaldo(respaldo: dict[str, Any] | None) -> list[dict[str, str]]:
+def _comprobante_respaldo(respaldo: dict[str, Any] | None, moneda: str) -> list[dict[str, str]]:
     if respaldo is None:
         return []
     if respaldo["tipo"] == "poliza":
@@ -605,14 +605,14 @@ def _comprobante_respaldo(respaldo: dict[str, Any] | None) -> list[dict[str, str
         filas = [
             ("Número", f"Póliza N.º {p['numero']}"),
             ("Aseguradora", p["aseguradora"]),
-            ("Valor asegurado", formato_pesos(p["valor_asegurado"])),
+            ("Valor asegurado", formato_pesos(p["valor_asegurado"], moneda)),
             ("Vigencia", f"Hasta el {srv.fecha_txt(date.fromisoformat(p['vigente_hasta']))}"),
         ]
     else:
         filas = [
             ("Código", respaldo["codigo"]),
             ("Responde", "Clover S.A.S."),
-            ("Cubre hasta", formato_pesos(respaldo["cubre_hasta"])),
+            ("Cubre hasta", formato_pesos(respaldo["cubre_hasta"], moneda)),
             ("Emitido el", srv.fecha_txt(respaldo["emitido"])),
         ]
     return [{"etiqueta": e, "valor": str(v)} for e, v in filas]
@@ -736,7 +736,7 @@ def garantias(db: Session, codigo: str) -> dict[str, Any]:
                 "cumple": f["cumple"],
                 "descripcion": f["explicacion"],
                 "dato": f["dato"],
-                "comprobante": _comprobante_respaldo(respaldo) if f["cumple"] else [],
+                "comprobante": _comprobante_respaldo(respaldo, rifa.moneda) if f["cumple"] else [],
             }
             for f in completo["filas"][2:]
         ]
@@ -802,7 +802,7 @@ def garantias(db: Session, codigo: str) -> dict[str, Any]:
             "cumple": f["cumple"],
             "descripcion": f["explicacion"],
             "dato": f["dato"],
-            "comprobante": _comprobante_respaldo(respaldo) if f["cumple"] else [],
+            "comprobante": _comprobante_respaldo(respaldo, rifa.moneda) if f["cumple"] else [],
         }
 
     # 5. Derechos pagados

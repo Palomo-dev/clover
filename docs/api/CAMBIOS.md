@@ -6,6 +6,19 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 28/12/2026 · Moneda y textos de otros países (RM, RW, P)
+
+Migración `0059`. Colombia sigue igual y ningún otro país se abrió.
+
+| Qué cambia | Apps | Qué hacer |
+| --- | --- | --- |
+| Los textos del servidor, los avisos y los PDF de una rifa van en la moneda de esa rifa. Los totales de varias rifas, los regalos y los topes de Clover siguen en pesos colombianos. | Todas | Pintar el texto como llega. |
+| `GET /rifador/perfil` y `GET /rifador/inicio` suman `moneda`: la del país de la cuenta. | RM, RW | Ya está: el repositorio la fija y `formatearPesos` la usa («MXN 1.500»). |
+| `GET /admin/rifas/{codigo}` y las rifas de finanzas y entregas suman `moneda`. | P | Escribir con `pesos(valor, moneda)`. |
+| `GET /admin/configuracion`: cada país suma `que_falta [{clave, texto, listo}]`. Abrir uno sin sus textos responde 409 `PAIS_SIN_TEXTOS`. | P | Mostrarlo en Países. |
+| `GET` y `POST /admin/configuracion/paises/{codigo}/textos` y `POST …/textos/{texto_id}/revision`: cargar un texto legal y anotar quién lo revisó. Quien lo cargó no lo revisa (409 `MISMA_PERSONA`). | P | Pestaña Países. |
+| La política de datos dice que la cara de quien rifa se compara con la de otros perfiles y se borra a los 90 días (versión del 28/12/2026). | — | Falta que la revise un abogado. |
+
 ## 28/12/2026 · Quién autoriza cada rifa, cara repetida y revisión encendida (RM, RW, P)
 
 | Qué cambia | Apps | Qué hacer |
@@ -1394,4 +1407,5 @@ Las reglas para los cinco módulos nuevos (y cómo llegan sus cambios a este arc
 | **Cada rifa es de un país y va en su moneda** (`moneda`, ISO): precio, pago y premio. `GET /rifas?pais=MX` trae las de otro país; se ven, pero no se compran desde aquí (`puede_comprar_aqui: false`; al reservar, 403 `FUERA_DEL_LUGAR_DE_VENTA`). Sin `pais`, solo Colombia. | CW, CM | Escribir el monto con `pesos(valor, moneda)`: «$ 80.000» en Colombia, «MXN 1.500» afuera. No se convierte. |
 | Los montos van en unidades enteras, sin centavos, en todas las monedas. | Todas | — |
 
-Antes de abrir otro país (`internacional.CON_REGLAS`) falta pasar a su moneda lo que ve el rifador y el panel (`formatearPesos`, `pesos`), los correos y avisos, los PDF y la pasarela de ese país.
+Desde el 28/12/2026 el rifador, el panel, los avisos y los PDF también van en esa moneda. Antes de abrir otro país faltan sus reglas
+(`internacional.CON_REGLAS`), sus textos revisados por un abogado de allá y su pasarela.

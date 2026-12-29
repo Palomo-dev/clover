@@ -34,7 +34,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import eventos, proveedores, reloj, validacion
-from app.core.dinero import formato_pb, formato_pesos
+from app.core.dinero import en_su_moneda, formato_pb, formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.modulos.acceso import permisos
 from app.modulos.acceso.modelos import Usuario
@@ -1983,6 +1983,7 @@ def _cuenta_destino(db: Session, rifador_id: uuid.UUID) -> dict[str, Any] | None
     }
 
 
+@en_su_moneda
 def _liquidacion_dict(db: Session, rifa: Rifa, liq: Liquidacion) -> dict[str, Any]:
     neto_premio = liq.neto_despues_de_costos - rifa.valor_premio if rifa.valor_premio is not None else None
     return {
@@ -2124,7 +2125,7 @@ def liquidar(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
             "devolucion_comision": esc.devolucion_comision,
             "comision_descontada": esc.comision_descontada,
             "desembolso": esc.desembolso,
-            "desembolso_texto": formato_pesos(esc.desembolso),
+            "desembolso_texto": formato_pesos(esc.desembolso, rifa.moneda),
         },
     )
     eventos.publicar(

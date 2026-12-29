@@ -15,7 +15,7 @@ La misma rifa «Verificada por Clover» (sin derechos ni póliza; la comisión s
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from app.core.dinero import PB_TOTAL, porcentaje
+from app.core.dinero import PB_TOTAL, formato_pesos, porcentaje
 from app.modulos.catalogo.servicio import Parametros
 
 
@@ -63,7 +63,7 @@ class Escenario:
 
 
 def _pesos(monto: int) -> str:
-    return f"$ {monto:,}".replace(",", ".")
+    return formato_pesos(monto)
 
 
 def regla_40(params: Parametros, cantidad: int, precio: int, valor_premio: int) -> Regla40:

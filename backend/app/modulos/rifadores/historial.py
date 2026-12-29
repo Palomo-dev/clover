@@ -125,7 +125,7 @@ def historial(db: Session, usuario: Usuario, pag: Paginacion) -> Pagina[dict[str
                 "ganador_numero": numero,
                 "entrega_fecha": _bog(entrega),
                 "boletos_texto": (
-                    f"{_miles(r.cantidad_boletos or 0)} boletos a {formato_pesos(r.precio_boleto or 0)} · "
+                    f"{_miles(r.cantidad_boletos or 0)} boletos a {formato_pesos(r.precio_boleto or 0, r.moneda)} · "
                     f"{_miles(vendidos_r)} vendidos"
                 ),
                 "sorteo_texto": (

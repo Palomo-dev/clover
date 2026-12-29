@@ -108,6 +108,7 @@ def resumenes_de_ventas(db: Session) -> int:
             func.count(Boleto.id),
             func.count(Rifa.id.distinct()),
             func.coalesce(func.sum(Boleto.precio_pagado), 0),
+            func.min(Rifa.moneda),  # quien rifa lo hace en un solo país
         )
         .join(Boleto, Boleto.rifa_id == Rifa.id)
         .join(Usuario, Usuario.id == Rifa.rifador_id)
@@ -121,13 +122,13 @@ def resumenes_de_ventas(db: Session) -> int:
         .group_by(Rifa.rifador_id)
         .limit(500)
     ).all()
-    for rifador_id, boletos, rifas, total in filas:
+    for rifador_id, boletos, rifas, total, moneda in filas:
         servicio.avisar(
             db,
             rifador_id,
             "resumen_ventas",
             f"Hoy vendiste {boletos} boleto{'s' if boletos != 1 else ''}",
-            f"{'En tu rifa' if rifas == 1 else f'En {rifas} rifas'}, por {formato_pesos(int(total))}.",
+            f"{'En tu rifa' if rifas == 1 else f'En {rifas} rifas'}, por {formato_pesos(int(total), moneda)}.",
             clave=clave,
             enlace=enlace("mis_rifas"),
         )

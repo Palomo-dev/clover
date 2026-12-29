@@ -2,7 +2,7 @@
 
     anotar(db, verificacion, documento, patron) -> str | None   guarda el patrón y dice lo que hay que mirar
     buscar(db, usuario_id, documento, patron) -> str | None     el nombre del perfil que más se parece
-    borrar_de(db, verificaciones) · borrar_vencidos(db)         con las fotos, a los 90 días
+    borrar_de(db, verificaciones)                               con las fotos, a los 90 días
     rotar(db) -> int                                            vuelve a cifrar con la clave nueva
 
 - El patrón son 128 números que resumen la cara. Es un dato sensible: solo existe con autorización, va cifrado con las

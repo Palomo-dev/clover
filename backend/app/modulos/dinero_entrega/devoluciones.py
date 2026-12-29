@@ -597,7 +597,7 @@ def aprobar(db: Session, actor: Usuario, codigo: str, nota: str | None = None) -
     detalle_m = (
         dev.motivo_detalle
         if len(dev.motivo_detalle) >= 10
-        else f"Devolución {dev.codigo} por {formato_pesos(dev.valor)}"
+        else f"Devolución {dev.codigo} por {formato_pesos(dev.valor, rifa.moneda)}"
     )
     ap = aprobaciones.pedir(
         db,
@@ -852,7 +852,7 @@ def fila(db: Session, dev: Devolucion) -> dict[str, Any]:
         "estado": estado_panel(dev),
         "estado_interno": dev.estado,
         "valor": dev.valor,
-        "valor_texto": formato_pesos(dev.valor),
+        "valor_texto": formato_pesos(dev.valor, rifa.moneda if rifa else None),
         "destinatarios": len(dests),
         "primer_destinatario": comun.usuario_breve(db, dests[0].usuario_id) if dests else None,
         "vence": iso(dev.vence),

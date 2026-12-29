@@ -663,12 +663,15 @@ Además, implementados fuera del plan:
 - `DELETE /usuarios/yo/avisos-de-paises/{codigo}`
 - `DELETE /videos/{codigo}/no-me-interesa`
 - `GET /admin/asignaciones/personas`
+- `GET /admin/configuracion/paises/{codigo}/textos`
 - `GET /admin/cuentas-bancarias`
 - `GET /admin/cuentas-bancarias/{cuenta_id}`
 - `GET /admin/verificaciones/{verificacion_id}`
 - `GET /cuenta/rifas-guardadas`
 - `GET /rifador/cuenta-bancaria/bancos`
 - `GET /usuarios/yo/avisos-de-paises`
+- `POST /admin/configuracion/paises/{codigo}/textos`
+- `POST /admin/configuracion/paises/{codigo}/textos/{texto_id}/revision`
 - `POST /admin/cuentas-bancarias/{cuenta_id}/decision`
 - `POST /admin/rifas/{codigo}/asignacion`
 - `POST /admin/rifas/{codigo}/premios/devolucion`

@@ -27,7 +27,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core import reloj
-from app.core.dinero import formato_pb, formato_pesos, porcentaje
+from app.core.dinero import en_su_moneda, formato_pb, formato_pesos, porcentaje
 from app.core.errores import Conflicto
 from app.modulos.archivos.modelos import Archivo, PropositoArchivo
 from app.modulos.catalogo import servicio as catalogo
@@ -263,8 +263,8 @@ def detalle_corto(premio: PremioRifa, codigo: str | None) -> str | None:
     return f"{nuevo}, {d['color']}" if d.get("color") else nuevo
 
 
-def texto_suma(premios: list[PremioRifa]) -> str:
-    return f"{len(premios)} {'premio' if len(premios) == 1 else 'premios'} por {formato_pesos(suma(premios))}"
+def texto_suma(premios: list[PremioRifa], moneda: str | None = None) -> str:
+    return f"{len(premios)} {'premio' if len(premios) == 1 else 'premios'} por {formato_pesos(suma(premios), moneda)}"
 
 
 # ---- Papeles y reglas de cada premio ---------------------------------------------------------------------------
@@ -287,6 +287,7 @@ class Contexto:
     evidencias: list[EvidenciaRifa]
     combo: bool
     repetidos: dict[str, str] = field(default_factory=dict)  # serial normalizado → dónde más está
+    moneda: str = "COP"
 
     def codigo(self, premio: PremioRifa) -> str | None:
         return self.codigos.get((premio.categoria or "").lower())
@@ -353,7 +354,7 @@ def contexto(
     db: Session, rifa: Rifa, params: Parametros, perfil: PerfilRifador | None, evs: list[EvidenciaRifa]
 ) -> Contexto:
     repetidos = seriales_repetidos(db, [rifa], {rifa.id: evs})[rifa.id]
-    return Contexto(params, perfil, codigos_categoria(db), evs, rifa.es_combo, repetidos)
+    return Contexto(params, perfil, codigos_categoria(db), evs, rifa.es_combo, repetidos, rifa.moneda)
 
 
 def _chequeo(
@@ -396,6 +397,7 @@ def _meses_antes(d: date, meses: int) -> date:
     raise ValueError("fecha inválida")  # pragma: no cover
 
 
+@en_su_moneda
 def _chequeo_vivienda(ctx: Contexto, p: PremioRifa) -> list[dict[str, Any]]:
     filas = []
     titular = ctx.perfil.nombre_titular if ctx.perfil else "el rifador"
@@ -507,6 +509,7 @@ def _chequeo_vivienda(ctx: Contexto, p: PremioRifa) -> list[dict[str, Any]]:
     return filas
 
 
+@en_su_moneda
 def _chequeo_comprado(ctx: Contexto, p: PremioRifa) -> list[dict[str, Any]]:
     filas = []
     vehiculo = ctx.tipo(p) == VEHICULO
@@ -669,7 +672,13 @@ def papeles_listos(ctx: Contexto, premio: PremioRifa) -> tuple[int, int]:
 # ---- Gastos e impuesto -----------------------------------------------------------------------------------------
 
 
-def gastos(params: Parametros, premios: list[PremioRifa], codigos: dict[str, str], quien: str | None) -> dict[str, Any]:
+def gastos(
+    params: Parametros,
+    premios: list[PremioRifa],
+    codigos: dict[str, str],
+    quien: str | None,
+    moneda: str | None = None,
+) -> dict[str, Any]:
     """Impuesto, escritura y traspasos: cuánto es lo que se puede calcular y quién lo paga."""
     por_tipo: dict[str, list[str]] = {VIVIENDA: [], VEHICULO: [], ARTICULO: []}
     for p in premios:
@@ -681,7 +690,7 @@ def gastos(params: Parametros, premios: list[PremioRifa], codigos: dict[str, str
         {
             "clave": "impuesto",
             "titulo": "Impuesto por el premio",
-            "detalle": f"{formato_pb(params.impuesto_premio_pb)} de {formato_pesos(total)}",
+            "detalle": f"{formato_pb(params.impuesto_premio_pb)} de {formato_pesos(total, moneda)}",
             "monto": impuesto,
         }
     ]
@@ -698,7 +707,7 @@ def gastos(params: Parametros, premios: list[PremioRifa], codigos: dict[str, str
     if quien == QuienPagaGastos.RIFADOR:
         texto = f"Los paga el rifador: {unir(conceptos)}."
     elif quien == QuienPagaGastos.GANADOR:
-        texto = f"Los paga quien gane: {unir(conceptos)}. Son unos {formato_pesos(impuesto)} solo de impuesto."
+        texto = f"Los paga quien gane: {unir(conceptos)}. Son unos {formato_pesos(impuesto, moneda)} solo de impuesto."
     return {
         "quien_paga": quien,
         "impuesto_pb": params.impuesto_premio_pb,
@@ -709,6 +718,7 @@ def gastos(params: Parametros, premios: list[PremioRifa], codigos: dict[str, str
     }
 
 
+@en_su_moneda
 def arreglos(params: Parametros, rifa: Rifa, maximo_premios: bool) -> list[dict[str, Any]]:
     """Cómo hacer que la rifa cumpla el mínimo en premios: bajar el precio, sumar un premio o vender menos boletos."""
     if not (rifa.cantidad_boletos and rifa.precio_boleto and rifa.valor_premio):
@@ -780,7 +790,7 @@ def fotos_publicas(db: Session, premios: list[PremioRifa], evs: list[EvidenciaRi
     return {p.id: [ref for ref in fotos_de(evs, p.id) if ref in existen] for p in premios}
 
 
-def breves(premios: list[PremioRifa], codigos: dict[str, str]) -> list[dict[str, Any]]:
+def breves(premios: list[PremioRifa], codigos: dict[str, str], moneda: str | None = None) -> list[dict[str, Any]]:
     """La lista corta del boleto, el pago, las tarjetas y el resultado."""
     salida = []
     for p in premios:
@@ -794,7 +804,7 @@ def breves(premios: list[PremioRifa], codigos: dict[str, str]) -> list[dict[str,
                 "categoria": p.categoria,
                 "categoria_codigo": codigo,
                 "valor": p.valor,
-                "valor_texto": formato_pesos(p.valor) if p.valor else None,
+                "valor_texto": formato_pesos(p.valor, moneda) if p.valor else None,
             }
         )
     return salida
@@ -802,7 +812,7 @@ def breves(premios: list[PremioRifa], codigos: dict[str, str]) -> list[dict[str,
 
 def breves_de(db: Session, rifa: Rifa) -> list[dict[str, Any]]:
     """Los premios de un combo; vacía si la rifa tiene uno solo (sus datos ya están en la rifa)."""
-    return breves(de_rifa(db, rifa.id), codigos_categoria(db)) if rifa.es_combo else []
+    return breves(de_rifa(db, rifa.id), codigos_categoria(db), rifa.moneda) if rifa.es_combo else []
 
 
 _PAPELES_PUBLICOS = {
@@ -817,7 +827,7 @@ def publicos(db: Session, rifa: Rifa, premios: list[PremioRifa], evs: list[Evide
     codigos = codigos_categoria(db)
     fotos_de_cada = fotos_publicas(db, premios, evs)
     salida = []
-    for breve, p in zip(breves(premios, codigos), premios, strict=True):
+    for breve, p in zip(breves(premios, codigos, rifa.moneda), premios, strict=True):
         tipo = tipo_de(breve["categoria_codigo"])
         dias = catalogo.dias_de_entrega(db, p.categoria)
         revisado = p.estado == EstadoPremio.APROBADO

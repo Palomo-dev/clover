@@ -5,7 +5,7 @@ import type { CambioConfiguracion, ObjetoCambio } from "@/datos/tipos/dinero";
 import { MOTIVOS_DINERO } from "@/datos/tipos/dinero";
 import { aprobarCambioConfiguracion, guardarConfiguracion, rechazarCambioConfiguracion, suspenderVentas } from "@/acciones/dinero";
 import { tienePermiso } from "@/reglas/permisos";
-import { pedirCambioPais, pedirCorreoAutoridad, pedirPaginaResultados } from "@/acciones/servidor";
+import { cargarTextoPais, pedirCambioPais, pedirCorreoAutoridad, pedirPaginaResultados, revisarTextoPais } from "@/acciones/servidor";
 import { urlCon, type Parametros } from "@/locales/cola";
 import { Icono } from "@/locales/Icono";
 import { cuando, NOMBRE_LOTERIA, numero } from "@/locales/formato";
@@ -19,7 +19,9 @@ import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
 import { listaDe } from "@/locales/servidor/lista";
 import { PedidosPendientes } from "@/locales/servidor/automatica";
 import { DialogosPedido } from "@/locales/servidor/DialogosPedido";
-import { TablaPaises } from "@/locales/servidor/paises";
+import { IDIOMA, TablaPaises } from "@/locales/servidor/paises";
+import { COMO_ESCRIBIRLOS } from "@/locales/servidor/puntos";
+import { LecturaTexto, TextosDePais } from "@/locales/servidor/textos-pais";
 import { DialogoRegla, SeccionReglasJuego } from "@/locales/servidor/ReglasJuego";
 import { pedidoEnPalabras, sePuedeCambiar } from "@/locales/servidor/juego-reglas";
 import { InterruptorUrl, TarjetaPorcentajes, type FilaAjuste } from "@/locales/dinero/control/ConfiguracionCliente";
@@ -125,6 +127,12 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
   const avisoSegunda = cfg.faltaSegunda && <Nota>{cfg.faltaSegunda}</Nota>;
   const pedidosCorreo = pedidos?.ok ? pedidos.valor.filter((x) => x.objeto === "correo_autoridad") : [];
   const pedidosPaises = [...pedidosCorreo, ...(pedidosPais?.ok ? pedidosPais.valor : [])];
+  // Los textos legales de un país y lo que le falta para abrir.
+  const paisVisto = pestana === "paises" && paises?.ok ? paises.valor.find((x) => x.codigo === uno(p, "ver")) : undefined;
+  const textosVistos = paisVisto && (await repo.textosDePais(token, paisVisto.codigo));
+  const textoVisto = accion === "leer-texto" && textosVistos?.ok ? textosVistos.valor.find((x) => x.id === uno(p, "texto")) : undefined;
+  const puedeTextos = cfg.acciones.proponer === true;
+  const conTexto = (a?: string, extra: Record<string, string> = {}) => urlCon(RUTA, { pestana: "paises", ver: paisVisto?.codigo }, { ...(a ? { accion: a } : {}), ...extra });
   const volverPais = urlCon(RUTA, { pestana: "paises" }, {});
   const conPais = (a: string, extra: Record<string, string> = {}) => urlCon(RUTA, { pestana: "paises" }, { accion: a, ...extra });
   const paginaDe = conApi && accion === "pagina-resultados" && cfg.acciones.proponer === true ? cfg.loterias.find((l) => l.loteria === uno(p, "loteria") && !l.pendiente) : undefined;
@@ -223,6 +231,7 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
             <PedidosPendientes pedidos={pedidosPaises} con={conPais} />
             <TablaPaises
               r={paises ?? (await repo.paises(token))}
+              hrefVer={(codigo) => urlCon(RUTA, { pestana: "paises" }, { ver: codigo })}
               {...(correo?.ok && correo.valor.puede ? { hrefCambiar: (codigo: string) => conPais("pais", { pais: codigo }) } : {})}
               {...(correo?.ok
                 ? {
@@ -234,6 +243,58 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
                   }
                 : {})}
             />
+            {paisVisto && textosVistos && (
+              <>
+                <TextosDePais
+                  pais={paisVisto}
+                  r={textosVistos}
+                  {...(puedeTextos ? { hrefCargar: conTexto("cargar-texto") } : {})}
+                  hrefVer={(t) => conTexto("leer-texto", { texto: t })}
+                />
+                <DialogoServidor
+                  titulo={`Cargar un texto de ${paisVisto.nombre}`}
+                  detalle="Lo redacta el abogado de ese país. Nadie lo ve hasta que otra persona del equipo anote quién lo revisó."
+                  abierto={accion === "cargar-texto" && puedeTextos}
+                  hrefCerrar={conTexto()}
+                  accion={cargarTextoPais}
+                  ocultos={{ pais: paisVisto.codigo, volver: conTexto() }}
+                  textoBoton="Cargar"
+                  campos={[
+                    { nombre: "clave", tipo: "lista", etiqueta: "Texto", opciones: [{ valor: "terminos", texto: "Términos y condiciones" }, { valor: "terminos-rifadores", texto: "Términos de rifadores" }, { valor: "politica-datos", texto: "Política de datos" }] },
+                    { nombre: "idioma", tipo: "lista", etiqueta: "Idioma", valor: paisVisto.idiomaLegal, opciones: Object.entries(IDIOMA).map(([valor, texto]) => ({ valor, texto })), ayuda: `En ${paisVisto.nombre} vale el texto en ${(IDIOMA[paisVisto.idiomaLegal] ?? "").toLowerCase()}.` },
+                    { nombre: "titulo", tipo: "texto", etiqueta: "Título", maximo: 120 },
+                    { nombre: "corto", tipo: "area", etiqueta: "Lo importante, en corto", ayuda: COMO_ESCRIBIRLOS, maximo: 8000, filas: 5 },
+                    { nombre: "puntos", tipo: "area", etiqueta: "El texto completo", ayuda: COMO_ESCRIBIRLOS, maximo: 200000, filas: 12 },
+                    { nombre: "desde", tipo: "fecha", etiqueta: "Vale desde", opcional: true, min: hoy, ayuda: "Vacío: desde que se publique." },
+                  ]}
+                />
+                {textoVisto && textoVisto.puedoRevisar && puedeTextos && (
+                  <DialogoServidor
+                    titulo={`${textoVisto.nombre} de ${paisVisto.nombre}`}
+                    detalle="Al publicarlo, vale para quienes usen Clover en ese país. No se edita: si cambia algo, se carga otra versión."
+                    abierto
+                    hrefCerrar={conTexto()}
+                    accion={revisarTextoPais}
+                    ocultos={{ pais: paisVisto.codigo, id: textoVisto.id, volver: conTexto() }}
+                    textoBoton="Publicar"
+                    campos={[
+                      { nombre: "abogado", tipo: "texto", etiqueta: "Quién lo revisó", maximo: 120, ayuda: "El nombre del abogado. No se muestra a la gente." },
+                      { nombre: "tarjeta", tipo: "texto", etiqueta: "Su tarjeta profesional", maximo: 40 },
+                    ]}
+                  >
+                    <LecturaTexto t={textoVisto} />
+                  </DialogoServidor>
+                )}
+                {textoVisto && !(textoVisto.puedoRevisar && puedeTextos) && (
+                  <section className="pn-tarjeta" aria-label={textoVisto.nombre}>
+                    <LecturaTexto t={textoVisto} />
+                    <BotonEnlace compacto href={conTexto()}>
+                      Cerrar
+                    </BotonEnlace>
+                  </section>
+                )}
+              </>
+            )}
             <DialogoServidor
               titulo="Correo de la autoridad"
               detalle="Ahí llegan los avisos cuando un sorteo se detiene, se suspende o cambia de fecha. Lo aprueba otra persona; apenas quede, salen los que están guardados."

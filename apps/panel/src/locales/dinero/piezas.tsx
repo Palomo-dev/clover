@@ -15,13 +15,13 @@ export function nombrePersona(clave: ClavePersona | undefined, equipo: Persona[]
 }
 
 /** Monto con signo explícito: «+ $ 150.000», «− $ 320.000», «$ 0». */
-export function pesosConSigno(valor: number): string {
-  if (valor === 0) return pesos(0);
-  return `${valor > 0 ? "+" : "−"} ${pesos(Math.abs(valor))}`;
+export function pesosConSigno(valor: number, moneda?: string): string {
+  if (valor === 0) return pesos(0, moneda);
+  return `${valor > 0 ? "+" : "−"} ${pesos(Math.abs(valor), moneda)}`;
 }
 
 /** «$ 4.009.500» sin partirse entre el signo y la cifra, para dentro de una frase. */
-export const pesosJuntos = (v: number) => pesos(v).replace(" ", String.fromCharCode(160));
+export const pesosJuntos = (v: number, moneda?: string) => pesos(v, moneda).replace(" ", String.fromCharCode(160));
 
 /** Fecha sin hora («2026-12-07») a «07/12/2026», sin correrse un día. */
 export function dia(f: string): string {
@@ -61,7 +61,7 @@ export interface LineaCuenta {
 }
 
 /** Una cuenta: renglones con su monto a la derecha y el total grande tras una línea verde oscura. */
-export function Cuenta({ lineas, total, etiqueta }: { lineas: LineaCuenta[]; total: { concepto: string; monto: number }; etiqueta: string }) {
+export function Cuenta({ lineas, total, etiqueta, moneda }: { lineas: LineaCuenta[]; total: { concepto: string; monto: number }; etiqueta: string; moneda?: string | undefined }) {
   return (
     <dl className="pn-cuenta" aria-label={etiqueta}>
       {lineas.map((l, i) => (
@@ -70,12 +70,12 @@ export function Cuenta({ lineas, total, etiqueta }: { lineas: LineaCuenta[]; tot
             {l.concepto}
             {l.nota && <span> · {l.nota}</span>}
           </dt>
-          <dd>{l.sinMonto ?? (l.resta && l.monto !== 0 ? `− ${pesos(Math.abs(l.monto))}` : pesos(l.monto))}</dd>
+          <dd>{l.sinMonto ?? (l.resta && l.monto !== 0 ? `− ${pesos(Math.abs(l.monto), moneda)}` : pesos(l.monto, moneda))}</dd>
         </div>
       ))}
       <div className="pn-cuenta__total">
         <dt>{total.concepto}</dt>
-        <dd>{pesos(total.monto)}</dd>
+        <dd>{pesos(total.monto, moneda)}</dd>
       </div>
     </dl>
   );

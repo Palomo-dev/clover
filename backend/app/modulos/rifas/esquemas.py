@@ -745,6 +745,7 @@ class RifaPanelDetalle(BaseModel):
     """A4 y A5: todo para revisar y radicar."""
 
     codigo: str
+    moneda: str = Field(default="COP", description="En qué moneda van los montos (ISO)")
     responsable: dict[str, Any] | None = Field(
         default=None, description="A quién se le pasó la revisión o el trámite, si se le pasó a alguien"
     )

@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.dinero import formato_pesos
+from app.core.dinero import en_su_moneda, formato_pesos
 from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import IDENTIDAD_RESUELTA, Entrega, EstadoDeclaracion, EstadoEntrega
@@ -132,6 +132,7 @@ def vence_entrega(e: Entrega) -> str | None:
     return iso(e.vence_en) if e.estado in IDENTIDAD_RESUELTA else None
 
 
+@en_su_moneda
 def lista(db: Session, rifa: Rifa, entregas: list[Entrega], para: str) -> list[dict[str, Any]]:
     codigos = premios.codigos_categoria(db)
     salida = []
@@ -177,6 +178,7 @@ def lista(db: Session, rifa: Rifa, entregas: list[Entrega], para: str) -> list[d
     return salida
 
 
+@en_su_moneda
 def bloque(db: Session, rifa: Rifa, entregas: list[Entrega], para: str) -> dict[str, Any] | None:
     """El resumen del combo («Ya vas en 1 de 3»). `None` si la rifa tiene un solo premio."""
     if not rifa.es_combo:

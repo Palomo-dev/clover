@@ -7,6 +7,7 @@ import {
   formatearFecha,
   formatearFechaConDia,
   formatearHora,
+  fijarMoneda,
   formatearPesos,
   formatearPorcentaje,
   sumarDias,
@@ -43,6 +44,11 @@ describe('formatos', () => {
     expect(formatearPesos(80_000)).toBe('$\u00a080.000');
     expect(formatearPesos(71_672_000)).toBe('$\u00a071.672.000');
     expect(formatearPesos(0)).toBe('$\u00a00');
+    // Una cuenta de otro país dice su moneda; sin cuenta, pesos colombianos.
+    fijarMoneda('MXN');
+    expect(formatearPesos(1_500)).toBe('MXN\u00a01.500');
+    fijarMoneda(null);
+    expect(formatearPesos(1_500)).toBe('$\u00a01.500');
     expect(formatearPesos(-2_320_000)).toBe('−\u00a0$\u00a02.320.000');
     expect(formatearPesos(1_120_000, { signo: true })).toBe('+\u00a0$\u00a01.120.000');
   });

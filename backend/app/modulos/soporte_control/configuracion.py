@@ -38,6 +38,7 @@ from app.modulos.aprobaciones.configuracion import validar_valor
 from app.modulos.aprobaciones.modelos import Aprobacion, EstadoAprobacion
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo.modelos import CategoriaPremio, Loteria, Parametro, TamanoRifa
+from app.modulos.internacional import carga
 from app.modulos.internacional import servicio as internacional
 from app.modulos.juego_responsable import comun as juego
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
@@ -293,6 +294,12 @@ def _validar_pais(db: Session, codigo: str, cambio: dict[str, Any], _m: str | No
             raise _error("CAMBIO_INVALIDO", "Di si el país queda abierto (true) o cerrado (false).", campo="activo")
         if activo and codigo not in internacional.CON_REGLAS:
             raise Conflicto("PAIS_SIN_REGLAS", internacional.SIN_REGLAS, detalles={"pais": codigo})
+        if activo and (faltan := internacional.sin_textos(db, p)):
+            raise Conflicto(
+                "PAIS_SIN_TEXTOS",
+                "Este país todavía no se puede abrir: faltan sus textos legales revisados.",
+                detalles={"pais": codigo, "faltan": faltan},
+            )
         if not activo and p.activo and [x.codigo for x in internacional.paises(db) if x.activo] == [codigo]:
             raise Conflicto(
                 "UNICO_PAIS_ABIERTO",
@@ -710,8 +717,10 @@ def vista(db: Session, lector: Usuario) -> dict[str, Any]:
         for u in sorted(_personas(db, equipo_ids).values(), key=comun.nombre)
     ]
     autoridad = proveedores.obtener("autoridad")
+    falta = carga.que_falta(db, internacional.paises(db))
     paises = [
         {
+            "que_falta": falta[p.codigo],
             "codigo": p.codigo,
             "nombre": p.nombre,
             "moneda": p.moneda,

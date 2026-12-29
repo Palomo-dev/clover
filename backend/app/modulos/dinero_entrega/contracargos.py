@@ -534,7 +534,7 @@ def fila(db: Session, cc: Contracargo) -> dict[str, Any]:
         # Toda la compra, o el que nombró el banco. En una parte sin número, los de la compra: uno de ellos es.
         "boletos": [b.numero for b in _reclamados(db, cc) or _boletos_del_pago(db, cc.pago_id)],
         "valor": cc.valor,
-        "valor_texto": formato_pesos(cc.valor),
+        "valor_texto": formato_pesos(cc.valor, rifa.moneda if rifa else None),
         "estado": cc.estado,
         "recibido": iso(cc.recibido_en),
         "vence": iso(cc.vence),

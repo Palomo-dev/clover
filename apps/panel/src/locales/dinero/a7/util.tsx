@@ -174,7 +174,7 @@ export function lineaConciliacion(f: FilaConciliacion): string {
 
 export function lineaDerechos(f: FilaDerechos, hoy: string): string {
   if (f.estado === "girado") return f.girado ? `Girado ${diaCorto(f.girado, hoy)}` : "Girado";
-  if (f.estado === "pago_incompleto") return `Faltan ${pesos(f.valor - f.consignado)}`;
+  if (f.estado === "pago_incompleto") return `Faltan ${pesos(f.valor - f.consignado, f.rifa.moneda)}`;
   return f.estado === "verificado" ? "Verificado" : "Por verificar";
 }
 

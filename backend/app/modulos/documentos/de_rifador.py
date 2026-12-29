@@ -121,7 +121,7 @@ def comprobante_publicacion(db: Session, r: Rifa) -> Listo:
     if sum(partes.values()) != pago.monto:
         raise Conflicto("CUENTAS_NO_CUADRAN", "Las cuentas de este documento no cuadran. Escríbenos y lo revisamos.")
     d = armar.rifa(db, r)
-    emitido = f"de {pesos(d.emitido)} emitidos"
+    emitido = f"de {pesos(d.emitido, r.moneda)} emitidos"
     conceptos = [
         (concepto, calculo, partes[k])
         for k, concepto, calculo in (

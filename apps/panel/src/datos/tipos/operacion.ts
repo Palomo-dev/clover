@@ -546,6 +546,8 @@ export interface DetalleRevision extends FilaRevision {
   sugerencia?: Sugerencia;
   chequeo: ChequeoRegla[];
   rifa: {
+    /** La de su país, si no son pesos colombianos. */
+    moneda?: string;
     boletos: CantidadBoletos;
     precio: Pesos;
     total: Pesos;
@@ -794,6 +796,8 @@ export type AccionTramite = "radicar" | "registrar_respuesta" | "simular_respues
 export interface DetalleTramite extends FilaTramite {
   aprobacion: Aprobacion;
   rifa: {
+    /** La de su país, si no son pesos colombianos. */
+    moneda?: string;
     boletos: CantidadBoletos;
     precio: Pesos;
     total: Pesos;

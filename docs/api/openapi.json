@@ -1730,6 +1730,392 @@
         }
       }
     },
+    "/admin/configuracion/paises/{codigo}/textos": {
+      "get": {
+        "tags": [
+          "Panel · Configuración"
+        ],
+        "summary": "Los textos legales de un país, con los que esperan revisión (A11)",
+        "operationId": "textos_de_pais_admin_configuracion_paises__codigo__textos_get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TextoPanel"
+                  },
+                  "title": "Response Textos De Pais Admin Configuracion Paises  Codigo  Textos Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Panel · Configuración"
+        ],
+        "summary": "Cargar un texto legal. Nadie lo ve hasta que otra persona anota la revisión",
+        "operationId": "cargar_texto_admin_configuracion_paises__codigo__textos_post",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CargarTexto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextoPanel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/configuracion/paises/{codigo}/textos/{texto_id}/revision": {
+      "post": {
+        "tags": [
+          "Panel · Configuración"
+        ],
+        "summary": "Anotar quién revisó el texto y publicarlo. Lo hace otra persona (idempotente)",
+        "operationId": "revisar_texto_admin_configuracion_paises__codigo__textos__texto_id__revision_post",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "texto_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Texto Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisarTexto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextoPanel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/usuarios/yo/avisos-de-paises": {
       "get": {
         "tags": [
@@ -91369,6 +91755,75 @@
         ],
         "title": "CapturaSalida"
       },
+      "CargarTexto": {
+        "properties": {
+          "clave": {
+            "type": "string",
+            "enum": [
+              "terminos",
+              "terminos-rifadores",
+              "politica-datos"
+            ],
+            "title": "Clave"
+          },
+          "idioma": {
+            "type": "string",
+            "enum": [
+              "es",
+              "en",
+              "pt"
+            ],
+            "title": "Idioma"
+          },
+          "titulo": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 3,
+            "title": "Titulo"
+          },
+          "corto": {
+            "items": {
+              "$ref": "#/components/schemas/PuntoCarga"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Corto",
+            "description": "«Lo importante, en corto»"
+          },
+          "puntos": {
+            "items": {
+              "$ref": "#/components/schemas/PuntoCarga"
+            },
+            "type": "array",
+            "maxItems": 80,
+            "minItems": 1,
+            "title": "Puntos"
+          },
+          "vigente_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vigente Desde",
+            "description": "Sin ella, hoy. Una traducción lleva la del texto que vale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clave",
+          "idioma",
+          "titulo",
+          "corto",
+          "puntos"
+        ],
+        "title": "CargarTexto"
+      },
       "CasoAsignado": {
         "properties": {
           "tipo": {
@@ -101089,6 +101544,12 @@
       },
       "InicioRespuesta": {
         "properties": {
+          "moneda": {
+            "type": "string",
+            "title": "Moneda",
+            "description": "La del país de la cuenta (ISO): en la que ve sus montos",
+            "default": "COP"
+          },
           "saludo": {
             "type": "string",
             "title": "Saludo"
@@ -106381,6 +106842,12 @@
             "format": "uuid",
             "title": "Usuario Id"
           },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda",
+            "description": "La del país de la cuenta (ISO): en la que ve sus montos",
+            "default": "COP"
+          },
           "tipo_persona": {
             "type": "string",
             "title": "Tipo Persona"
@@ -108520,6 +108987,28 @@
           "texto"
         ],
         "title": "Punto"
+      },
+      "PuntoCarga": {
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Titulo"
+          },
+          "texto": {
+            "type": "string",
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Texto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titulo",
+          "texto"
+        ],
+        "title": "PuntoCarga"
       },
       "QueCorregir": {
         "properties": {
@@ -111394,6 +111883,30 @@
         ],
         "title": "Retiro"
       },
+      "RevisarTexto": {
+        "properties": {
+          "revisado_por_abogado": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 3,
+            "title": "Revisado Por Abogado"
+          },
+          "tarjeta_profesional": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 3,
+            "title": "Tarjeta Profesional",
+            "description": "O su equivalente en ese país"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revisado_por_abogado",
+          "tarjeta_profesional"
+        ],
+        "title": "RevisarTexto",
+        "description": "Quién lo revisó. No se muestra a la gente."
+      },
       "Revision": {
         "properties": {
           "texto": {
@@ -112089,6 +112602,12 @@
           "codigo": {
             "type": "string",
             "title": "Codigo"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda",
+            "description": "En qué moneda van los montos (ISO)",
+            "default": "COP"
           },
           "responsable": {
             "anyOf": [
@@ -116121,6 +116640,124 @@
           "huella"
         ],
         "title": "TextoLegalSalida"
+      },
+      "TextoPanel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "clave": {
+            "type": "string",
+            "enum": [
+              "terminos",
+              "terminos-rifadores",
+              "politica-datos"
+            ],
+            "title": "Clave"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre",
+            "examples": [
+              "Términos y condiciones"
+            ]
+          },
+          "idioma": {
+            "type": "string",
+            "enum": [
+              "es",
+              "en",
+              "pt"
+            ],
+            "title": "Idioma"
+          },
+          "vale": {
+            "type": "boolean",
+            "title": "Vale",
+            "description": "false: es una traducción para leer"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "vigente_desde": {
+            "type": "string",
+            "format": "date",
+            "title": "Vigente Desde"
+          },
+          "titulo": {
+            "type": "string",
+            "title": "Titulo"
+          },
+          "corto": {
+            "items": {
+              "$ref": "#/components/schemas/Punto"
+            },
+            "type": "array",
+            "title": "Corto"
+          },
+          "puntos": {
+            "items": {
+              "$ref": "#/components/schemas/Punto"
+            },
+            "type": "array",
+            "title": "Puntos"
+          },
+          "revision": {
+            "type": "string",
+            "enum": [
+              "por_revisar",
+              "revisado"
+            ],
+            "title": "Revision"
+          },
+          "publicado": {
+            "type": "boolean",
+            "title": "Publicado",
+            "description": "false: espera que otra persona anote la revisión"
+          },
+          "abogado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abogado"
+          },
+          "puedo_revisar": {
+            "type": "boolean",
+            "title": "Puedo Revisar",
+            "description": "false si lo cargaste tú, ya está publicado o es un texto de base"
+          },
+          "huella": {
+            "type": "string",
+            "title": "Huella"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "clave",
+          "nombre",
+          "idioma",
+          "vale",
+          "version",
+          "vigente_desde",
+          "titulo",
+          "corto",
+          "puntos",
+          "revision",
+          "publicado",
+          "abogado",
+          "puedo_revisar",
+          "huella"
+        ],
+        "title": "TextoPanel"
       },
       "Tipo": {
         "type": "string",

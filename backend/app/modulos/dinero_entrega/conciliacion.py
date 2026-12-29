@@ -24,7 +24,7 @@ from sqlalchemy import BigInteger, case, cast, delete, exists, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core import eventos, reloj
-from app.core.dinero import formato_pesos, porcentaje
+from app.core.dinero import en_su_moneda, formato_pesos, porcentaje
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.core.paginacion import Paginacion
 from app.modulos.acceso import permisos
@@ -318,6 +318,7 @@ def _reportado(db: Session, rifa: Rifa, referencia: str) -> None:
         _cambiar_partida(db, p, P.RESUELTA, None, "reportado_despues", "La pasarela lo reportó en un corte posterior")
 
 
+@en_su_moneda
 def calcular(db: Session, rifa: Rifa, corte: CortePasarela | None = None) -> Conciliacion:
     """Compara Clover contra los cortes leídos y abre las partidas que falten. `corte` es el último. No hace commit."""
     corte = corte or ultimo_corte(db)
@@ -796,7 +797,8 @@ def conciliar(db: Session, actor: Usuario, codigo: str) -> dict[str, Any]:
     db.commit()
     salida = detalle_conciliacion(db, codigo, actor)
     salida["mensaje"] = (
-        f"Rifa conciliada. La pasarela liquida {formato_pesos(bruto - comision)} al banco. Queda en la bitácora."
+        f"Rifa conciliada. La pasarela liquida {formato_pesos(bruto - comision, rifa.moneda)} al banco. "
+        "Queda en la bitácora."
     )
     return salida
 

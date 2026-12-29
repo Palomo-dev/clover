@@ -169,8 +169,8 @@ function filasRifa(d: DetalleTramite) {
     ...(d.autoriza
       ? [{ etiqueta: "La autoriza", valor: d.autoriza.nombre, ...(d.autoriza.clave === "sociedad_departamental" ? { nota: "Sociedad de capital público del departamento" } : {}) }]
       : []),
-    { etiqueta: "Boletos", valor: `${numero(d.rifa.boletos)} × ${pesos(d.rifa.precio)}`, nota: `${pesos(d.rifa.total)} en total` },
-    { etiqueta: "Premio", valor: `${pesos(d.rifa.premio)} · ${porcentaje(d.rifa.porcentaje, 1)}` },
+    { etiqueta: "Boletos", valor: `${numero(d.rifa.boletos)} × ${pesos(d.rifa.precio, d.rifa.moneda)}`, nota: `${pesos(d.rifa.total, d.rifa.moneda)} en total` },
+    { etiqueta: "Premio", valor: `${pesos(d.rifa.premio, d.rifa.moneda)} · ${porcentaje(d.rifa.porcentaje, 1)}` },
     { etiqueta: "Sorteo", valor: `${LOTERIA(d.rifa.loteria)} · ${fechaHora(d.rifa.sorteo)}` },
     ...(p
       ? [{ etiqueta: d.radicadoDatos ? "De la radicación al sorteo" : "De hoy al sorteo", valor: `${p.dias} días · mínimo ${p.minimo}`, nota: p.cumple ? "Cumple" : "No cumple: el rifador debe elegir otra fecha" }]
@@ -383,7 +383,7 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
   const cerradas = pestana === "autorizadas" || pestana === "negadas";
   const derechosPct = parametros.derechos_explotacion_pb?.texto ?? "14 %";
   const valorDerechos = d?.documentos.find((x) => x.codigo === "derechos")?.valor;
-  const derechos = valorDerechos ? { derechos: pesos(valorDerechos) } : {};
+  const derechos = valorDerechos ? { derechos: pesos(valorDerechos, d?.rifa.moneda) } : {};
 
   const filtros: Filtro[] = [
     { nombre: "loteria", etiqueta: "Lotería", opciones: [{ valor: "", texto: "Todas" }, ...LOTERIAS.map((l) => ({ valor: l, texto: LOTERIA(l) }))] },

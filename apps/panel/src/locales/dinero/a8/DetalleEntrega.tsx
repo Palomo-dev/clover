@@ -249,13 +249,13 @@ function DatosPremio({ d }: { d: TDetalle }) {
   return (
     <Datos
       filas={[
-        { etiqueta: "Valor", valor: pesos(p.valor) },
+        { etiqueta: "Valor", valor: pesos(p.valor, d.rifa.moneda) },
         ...(p.lugar ? [{ etiqueta: entregado ? "Entregado en" : "Se entrega en", valor: p.lugar }] : []),
         ...(p.factura ? [{ etiqueta: "Factura", valor: p.factura }] : []),
         ...(p.serial ? [{ etiqueta: p.serial.etiqueta, valor: p.serial.valor }] : []),
         ...(d.estadoPremio ? filasEstadoPremio(d.estadoPremio, d.prescribe) : []),
         ...(p.polizaHasta ? [{ etiqueta: "Póliza", valor: `Hasta ${dia(p.polizaHasta)}` }] : []),
-        { etiqueta: "Pago al rifador", valor: pesos(d.desembolso.valor), nota: ETIQUETA_DESEMBOLSO[d.desembolso.estado].texto },
+        { etiqueta: "Pago al rifador", valor: pesos(d.desembolso.valor, d.rifa.moneda), nota: ETIQUETA_DESEMBOLSO[d.desembolso.estado].texto },
       ]}
     />
   );
@@ -278,7 +278,7 @@ export function pasosEntrega(d: Pick<TDetalle, "seguimiento" | "estado" | "vence
 
 function Barra({ d, sesion, con }: { d: TDetalle; sesion: Sesion; con: (a: string) => string }) {
   const ac = d.acciones;
-  const pago = pesosJuntos(d.desembolso.valor);
+  const pago = pesosJuntos(d.desembolso.valor, d.rifa.moneda);
   const escribir = (texto = "Escribir al rifador") => ac.escribirAlRifador === true && <BotonEnlace href={con("escribir")}>{texto}</BotonEnlace>;
 
   if (d.estado === "esperando_resultado") {
@@ -414,7 +414,7 @@ function Dialogos({ d, volver, accion, motivoInicial }: { d: TDetalle; volver: s
           abierto={accion === "incumplimiento"}
           accion={abrirCasoIncumplimiento}
           textoBoton="Abrir el caso"
-          texto={`Queda en Reclamos y fraude, contra ${conPunto(d.rifa.rifador)}${d.desembolso.estado === "retenido" ? ` El pago de ${pesosJuntos(d.desembolso.valor)} sigue retenido.` : ""}`}
+          texto={`Queda en Reclamos y fraude, contra ${conPunto(d.rifa.rifador)}${d.desembolso.estado === "retenido" ? ` El pago de ${pesosJuntos(d.desembolso.valor, d.rifa.moneda)} sigue retenido.` : ""}`}
           motivo={{ opciones: MOTIVOS_DINERO.caso_incumplimiento, ...(motivoCaso ? { valorCodigo: motivoCaso } : {}) }}
         />
       )}
@@ -525,7 +525,7 @@ export function DetalleEntrega({
               </p>
             </SeccionDetalle>
             <SeccionDetalle>
-              <Pliegue icono={null} titulo="Premio y seguimiento" detalle={pesos(d.premio.valor)}>
+              <Pliegue icono={null} titulo="Premio y seguimiento" detalle={pesos(d.premio.valor, d.rifa.moneda)}>
                 <DatosPremio d={d} />
                 <div className="pn-aviso-paso">{seguimiento}</div>
               </Pliegue>
@@ -556,7 +556,7 @@ export function DetalleEntrega({
                       rifa: d.rifa.id,
                       ...(d.cual ? { premio: d.cual.id } : {}),
                       accion: cerrarEntrega,
-                      texto: `Finanzas podrá aprobar el pago de ${pesosJuntos(d.desembolso.valor)} a ${conPunto(d.rifa.rifador)}${quienGano ? ` ${quienGano} recibe la constancia en su app.` : ""}`,
+                      texto: `Finanzas podrá aprobar el pago de ${pesosJuntos(d.desembolso.valor, d.rifa.moneda)} a ${conPunto(d.rifa.rifador)}${quienGano ? ` ${quienGano} recibe la constancia en su app.` : ""}`,
                     }
                   : null
               }

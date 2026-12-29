@@ -102,7 +102,7 @@ const rifaYRifador = (r: { id: string; rifador: string }) => `${r.id} · ${sinSi
 export function FilasDesembolsos({ filas, elegido, href, hoy }: PropsFilas<FilaDesembolso>): ReactNode {
   return filas.map((f) => {
     const id = idDesembolso(f);
-    return <Fila key={id} href={href(id)} elegida={id === elegido} titulo={f.rifa.nombre} detalle={rifaYRifador(f.rifa)} dato={pesos(f.valor)} datoDetalle={lineaDesembolso(f, hoy)} />;
+    return <Fila key={id} href={href(id)} elegida={id === elegido} titulo={f.rifa.nombre} detalle={rifaYRifador(f.rifa)} dato={pesos(f.valor, f.rifa.moneda)} datoDetalle={lineaDesembolso(f, hoy)} />;
   });
 }
 
@@ -122,7 +122,7 @@ export function FilasConciliacion({ filas, elegido, href }: Omit<PropsFilas<Fila
 
 export function FilasDerechos({ filas, elegido, href, hoy }: PropsFilas<FilaDerechos>): ReactNode {
   return filas.map((f) => (
-    <Fila key={f.rifa.id} href={href(f.rifa.id)} elegida={f.rifa.id === elegido} titulo={f.rifa.nombre} detalle={rifaYRifador(f.rifa)} dato={pesos(f.valor)} datoDetalle={lineaDerechos(f, hoy)} />
+    <Fila key={f.rifa.id} href={href(f.rifa.id)} elegida={f.rifa.id === elegido} titulo={f.rifa.nombre} detalle={rifaYRifador(f.rifa)} dato={pesos(f.valor, f.rifa.moneda)} datoDetalle={lineaDerechos(f, hoy)} />
   ));
 }
 
@@ -134,7 +134,7 @@ export function FilasDevoluciones({ filas, elegido, href, hoy }: PropsFilas<Fila
       elegida={f.id === elegido}
       titulo={f.rifa.nombre}
       detalle={`${f.rifa.id} · ${f.destinatarios > 1 ? `${numero(f.destinatarios)} compradores` : f.primerDestinatario.alias}`}
-      dato={pesos(f.valor)}
+      dato={pesos(f.valor, f.rifa.moneda)}
       datoDetalle={lineaDevolucion(f, hoy)}
     />
   ));
@@ -148,7 +148,7 @@ export function FilasContracargos({ filas, elegido, href, hoy }: PropsFilas<Fila
       elegida={f.id === elegido}
       titulo={`${f.usuario.alias} · ${(f.boletos?.length ?? 1) > 1 ? "boletos" : "boleto"} ${boletosDe(f)}`}
       detalle={`${f.id} · ${f.rifa.nombre}`}
-      dato={pesos(f.valor)}
+      dato={pesos(f.valor, f.rifa.moneda)}
       datoDetalle={lineaContracargo(f, hoy)}
     />
   ));

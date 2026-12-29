@@ -21,7 +21,7 @@ function reglaDe(x: PremioRevision["reglas"][number]): ReglaPanel {
   };
 }
 
-function Premio({ p, con, puede, combo }: { p: PremioRevision; con: (accion: string, extra?: Record<string, string>) => string; puede: boolean; combo: boolean }) {
+function Premio({ p, con, puede, combo, moneda }: { moneda?: string | undefined; p: PremioRevision; con: (accion: string, extra?: Record<string, string>) => string; puede: boolean; combo: boolean }) {
   const mal = p.reglas.filter((x) => !x.cumple && !x.aceptada);
   const bien = p.reglas.filter((x) => x.cumple || x.aceptada);
   const abierto = p.estado === "por_revisar";
@@ -32,7 +32,7 @@ function Premio({ p, con, puede, combo }: { p: PremioRevision; con: (accion: str
     >
       <Datos
         filas={[
-          { etiqueta: "Valor", valor: pesos(p.valor) },
+          { etiqueta: "Valor", valor: pesos(p.valor, moneda) },
           ...(p.categoria ? [{ etiqueta: "Categoría", valor: p.categoria }] : []),
           ...(p.detalle ? [{ etiqueta: "Descripción", valor: p.detalle }] : []),
         ]}
@@ -78,8 +78,8 @@ function Premio({ p, con, puede, combo }: { p: PremioRevision; con: (accion: str
   );
 }
 
-export function PremiosServidor({ s, con, puede }: { s: RifaServidor; con: (accion: string, extra?: Record<string, string>) => string; puede: boolean }) {
-  return s.premios.map((p) => <Premio key={p.id} p={p} con={con} puede={puede} combo={s.combo} />);
+export function PremiosServidor({ s, con, puede, moneda }: { moneda?: string | undefined; s: RifaServidor; con: (accion: string, extra?: Record<string, string>) => string; puede: boolean }) {
+  return s.premios.map((p) => <Premio key={p.id} p={p} con={con} puede={puede} combo={s.combo} moneda={moneda} />);
 }
 
 /** Un papel que no cumple del todo lo aceptan dos personas distintas. */
@@ -115,7 +115,7 @@ export function PedidosDePapel({ pedidos, con }: { pedidos: PedidoAprobacion[]; 
   );
 }
 
-export function CondicionesRifa({ s }: { s: RifaServidor }) {
+export function CondicionesRifa({ s, moneda }: { s: RifaServidor; moneda?: string | undefined }) {
   const filas = [
     ...(s.suma ? [{ etiqueta: "Los premios juntos", valor: s.suma }] : []),
     ...(s.lugar ? [{ etiqueta: "Dónde se vende", valor: s.lugar }] : []),
@@ -124,7 +124,7 @@ export function CondicionesRifa({ s }: { s: RifaServidor }) {
           {
             etiqueta: "Compra mínima",
             valor: s.compraMinima.cumple ? s.compraMinima.texto : <span className="pn-rojo">{s.compraMinima.texto}</span>,
-            ...(s.compraMinima.mensaje ? { nota: s.compraMinima.mensaje } : s.compraMinima.pago ? { nota: `Desde ${pesos(s.compraMinima.pago)}` } : {}),
+            ...(s.compraMinima.mensaje ? { nota: s.compraMinima.mensaje } : s.compraMinima.pago ? { nota: `Desde ${pesos(s.compraMinima.pago, moneda)}` } : {}),
           },
         ]
       : []),

@@ -13,12 +13,19 @@ export function agruparMiles(n: number): string {
   return entero.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+let moneda = 'COP';
+
+/** La moneda del país de la cuenta. La pone el repositorio cuando llega el perfil; al cerrar la sesión vuelve a pesos. */
+export function fijarMoneda(codigo: string | null | undefined): void {
+  moneda = codigo || 'COP';
+}
+
 /**
- * `$ 80.000`. Con `signo: true` los negativos llevan `− $ 2.320.000`
+ * `$ 80.000`. En una cuenta de otro país dice su moneda: `MXN 1.500`. Con `signo: true` los negativos llevan `− $ 2.320.000`
  * y los positivos `+ $ 1.120.000`. Los espacios no se parten: el signo y la cifra van siempre en el mismo renglón.
  */
 export function formatearPesos(valor: Pesos, opciones: { signo?: boolean } = {}): string {
-  const texto = `$\u00a0${agruparMiles(valor)}`;
+  const texto = `${moneda === 'COP' ? '$' : moneda}\u00a0${agruparMiles(valor)}`;
   if (valor < 0) return `${MENOS}\u00a0${texto}`;
   if (opciones.signo && valor > 0) return `+\u00a0${texto}`;
   return texto;

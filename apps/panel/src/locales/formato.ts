@@ -16,10 +16,10 @@ function partes(iso: string) {
   };
 }
 
-/** 80000 → "$ 80.000"; -12000 → "−$ 12.000". */
-export function pesos(valor: number): string {
+/** 80000 → "$ 80.000"; -12000 → "−$ 12.000". Con la moneda de otro país dice cuál es: "MXN 1.500". */
+export function pesos(valor: number, moneda?: string): string {
   const n = Math.round(Math.abs(valor)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return `${valor < 0 ? "−" : ""}$ ${n}`;
+  return `${valor < 0 ? "−" : ""}${moneda && moneda !== "COP" ? moneda : "$"} ${n}`;
 }
 
 /** 1000 → "1.000". */

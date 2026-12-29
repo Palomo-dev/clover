@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 533 esquemas · 679 operaciones (646 «listo») · 0 rutas pendientes
+ * 537 esquemas · 682 operaciones (646 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -513,6 +513,17 @@ export interface CapturaSalida {
   fecha_sorteo_loteria?: string | null;
   /** Si se pidió capturarla de nuevo: no cuenta para confirmar hasta reemplazarla. */
   nueva_captura?: NuevaCapturaPedida | null;
+}
+
+export interface CargarTexto {
+  clave: 'terminos' | 'terminos-rifadores' | 'politica-datos';
+  idioma: 'es' | 'en' | 'pt';
+  titulo: string;
+  /** «Lo importante, en corto» */
+  corto: PuntoCarga[];
+  puntos: PuntoCarga[];
+  /** Sin ella, hoy. Una traducción lleva la del texto que vale. Fecha ISO (AAAA-MM-DD). */
+  vigente_desde?: string | null;
 }
 
 export interface CasoAsignado {
@@ -2410,6 +2421,8 @@ export interface IngresoPanel {
 
 /** R6 · Inicio del rifador. */
 export interface InicioRespuesta {
+  /** La del país de la cuenta (ISO): en la que ve sus montos. */
+  moneda?: string;
   saludo: string;
   nombre: string;
   fecha_texto: string;
@@ -3506,6 +3519,8 @@ export interface PerfilPublicoRespuesta {
 export interface PerfilRifadorRespuesta {
   /** UUID. */
   usuario_id: string;
+  /** La del país de la cuenta (ISO): en la que ve sus montos. */
+  moneda?: string;
   tipo_persona: string;
   tipo_persona_visible: string;
   nombre_titular: string;
@@ -3877,6 +3892,11 @@ export interface PruebaSalida {
 }
 
 export interface Punto {
+  titulo: string;
+  texto: string;
+}
+
+export interface PuntoCarga {
   titulo: string;
   texto: string;
 }
@@ -4410,6 +4430,13 @@ export interface Retiro {
   mensaje: string;
 }
 
+/** Quién lo revisó. No se muestra a la gente. */
+export interface RevisarTexto {
+  revisado_por_abogado: string;
+  /** O su equivalente en ese país. */
+  tarjeta_profesional: string;
+}
+
 export interface Revision {
   texto?: string;
 }
@@ -4532,6 +4559,8 @@ export interface RifaInicio {
 /** A4 y A5: todo para revisar y radicar. */
 export interface RifaPanelDetalle {
   codigo: string;
+  /** En qué moneda van los montos (ISO) */
+  moneda?: string;
   /** A quién se le pasó la revisión o el trámite, si se le pasó a alguien. */
   responsable?: Record<string, unknown> | null;
   /** Nivel de garantías: «verificada» (Verificada por Clover) o «cinco_garantias» */
@@ -5219,6 +5248,29 @@ export interface TextoLegalSalida {
   /** «Por revisar por abogado» */
   revision_texto: string;
   /** SHA-256 del texto exacto. */
+  huella: string;
+}
+
+export interface TextoPanel {
+  /** UUID. */
+  id: string;
+  clave: 'terminos' | 'terminos-rifadores' | 'politica-datos';
+  nombre: string;
+  idioma: 'es' | 'en' | 'pt';
+  /** false: es una traducción para leer. */
+  vale: boolean;
+  version: string;
+  /** Fecha ISO (AAAA-MM-DD). */
+  vigente_desde: string;
+  titulo: string;
+  corto: Punto[];
+  puntos: Punto[];
+  revision: 'por_revisar' | 'revisado';
+  /** false: espera que otra persona anote la revisión. */
+  publicado: boolean;
+  abogado: string | null;
+  /** false si lo cargaste tú, ya está publicado o es un texto de base. */
+  puedo_revisar: boolean;
   huella: string;
 }
 
@@ -5974,6 +6026,44 @@ export interface Operaciones {
     };
     cuerpo: never;
     salida: PaisPanel[];
+  };
+  /** Los textos legales de un país, con los que esperan revisión (A11) · fuera_del_plan */
+  'GET /admin/configuracion/paises/{codigo}/textos': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: TextoPanel[];
+  };
+  /** Cargar un texto legal. Nadie lo ve hasta que otra persona anota la revisión · fuera_del_plan */
+  'POST /admin/configuracion/paises/{codigo}/textos': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CargarTexto;
+    salida: TextoPanel;
+  };
+  /** Anotar quién revisó el texto y publicarlo. Lo hace otra persona (idempotente) · fuera_del_plan */
+  'POST /admin/configuracion/paises/{codigo}/textos/{texto_id}/revision': {
+    ruta: {
+      codigo: string;
+      /** UUID. */
+      texto_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: RevisarTexto;
+    salida: TextoPanel;
   };
   /** En qué países pedí «Avísame cuando abran» · fuera_del_plan */
   'GET /usuarios/yo/avisos-de-paises': {
@@ -14508,6 +14598,9 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /idiomas': { metodo: 'GET', ruta: '/idiomas', operacion: 'idiomas_idiomas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /paises': { metodo: 'GET', ruta: '/paises', operacion: 'paises_paises_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/configuracion/paises': { metodo: 'GET', ruta: '/admin/configuracion/paises', operacion: 'paises_panel_admin_configuracion_paises_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/configuracion/paises/{codigo}/textos': { metodo: 'GET', ruta: '/admin/configuracion/paises/{codigo}/textos', operacion: 'textos_de_pais_admin_configuracion_paises__codigo__textos_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/configuracion/paises/{codigo}/textos': { metodo: 'POST', ruta: '/admin/configuracion/paises/{codigo}/textos', operacion: 'cargar_texto_admin_configuracion_paises__codigo__textos_post', estado: 'fuera_del_plan', exitos: [201], cuerpoRequerido: true },
+  'POST /admin/configuracion/paises/{codigo}/textos/{texto_id}/revision': { metodo: 'POST', ruta: '/admin/configuracion/paises/{codigo}/textos/{texto_id}/revision', operacion: 'revisar_texto_admin_configuracion_paises__codigo__textos__texto_id__revision_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
   'GET /usuarios/yo/avisos-de-paises': { metodo: 'GET', ruta: '/usuarios/yo/avisos-de-paises', operacion: 'mis_avisos_de_paises_usuarios_yo_avisos_de_paises_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'PUT /usuarios/yo/avisos-de-paises/{codigo}': { metodo: 'PUT', ruta: '/usuarios/yo/avisos-de-paises/{codigo}', operacion: 'pedir_aviso_de_pais_usuarios_yo_avisos_de_paises__codigo__put', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'DELETE /usuarios/yo/avisos-de-paises/{codigo}': { metodo: 'DELETE', ruta: '/usuarios/yo/avisos-de-paises/{codigo}', operacion: 'quitar_aviso_de_pais_usuarios_yo_avisos_de_paises__codigo__delete', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },

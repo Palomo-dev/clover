@@ -21,7 +21,7 @@ export function FilasSolos({ filas, elegido, href, ahora }: { filas: PagoSolo[];
       elegida={f.rifa.id === elegido}
       titulo={f.rifa.nombre}
       detalle={`${f.rifa.id} · ${f.rifa.rifador}`}
-      dato={pesos(f.valor)}
+      dato={pesos(f.valor, f.rifa.moneda)}
       datoDetalle={f.estado === "programado" && f.sale ? `Sale ${cuando(f.sale, ahora)}` : LINEA[f.estado]}
       vencida={f.estado === "devuelto"}
     />
@@ -77,7 +77,7 @@ export function DetallePagoSolo({ d, s, p, ahora }: { d: PagoSolo; s: PagosSolos
       }
     >
       <SeccionDetalle>
-        <Cifra etiqueta="Recibe el rifador" valor={pesos(d.valor)} detalle={d.texto} />
+        <Cifra etiqueta="Recibe el rifador" valor={pesos(d.valor, d.rifa.moneda)} detalle={d.texto} />
       </SeccionDetalle>
       {d.frenado && (
         <SeccionDetalle titulo="Quién lo frenó">
@@ -111,7 +111,7 @@ export function DialogosSolos({ d, s, volver, accion }: { d?: PagoSolo; s: Pagos
           ocultos={{ rifa: d.rifa.id }}
           textoBoton="Frenar el pago"
           tono="rechazar"
-          detalle={`Los ${pesos(d.valor)} no salen. Después lo aprueba una persona, como los demás.`}
+          detalle={`Los ${pesos(d.valor, d.rifa.moneda)} no salen. Después lo aprueba una persona, como los demás.`}
           campos={[{ tipo: "area", nombre: "texto", etiqueta: "Por qué", minimo: 10, ayuda: "Queda en la bitácora." }]}
         />
       )}

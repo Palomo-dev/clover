@@ -89,7 +89,7 @@ def lista(db: Session, r: Rifa) -> list[dict[str, Any]]:
         en_lista(
             "respaldo",
             "Respaldo de entrega",
-            f"Clover responde hasta {pesos(b['cubre_hasta'])} si el rifador no entrega.",
+            f"Clover responde hasta {pesos(b['cubre_hasta'], r.moneda)} si el rifador no entrega.",
             f"/respaldos/{b['codigo']}/documento",
             lambda: respaldo(db, b["codigo"]),
         )

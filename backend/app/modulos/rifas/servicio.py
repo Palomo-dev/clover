@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.core import proveedores, reloj
 from app.core.config import obtener_settings
-from app.core.dinero import formato_pb, formato_pesos, porcentaje
+from app.core.dinero import en_su_moneda, formato_pb, formato_pesos, porcentaje
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.core.paginacion import Paginacion
 from app.modulos.acceso import asignaciones
@@ -354,6 +354,7 @@ def codigo_categoria(db: Session, nombre: str | None) -> str | None:
     return db.scalar(select(CategoriaPremio.codigo).where(CategoriaPremio.nombre.ilike(nombre)))
 
 
+@en_su_moneda
 def bloque_premio(rifa: Rifa, evs: list[EvidenciaRifa], db: Session | None = None) -> dict[str, Any]:
     if rifa.es_combo and db is not None:
         fotos = premios.fotos_en_orden(premios.de_rifa(db, rifa.id), evs)
@@ -415,6 +416,7 @@ def _ayuda_precio(params: Parametros, cantidad: int, valor: int) -> str:
     )
 
 
+@en_su_moneda
 def bloque_numeros(db: Session, rifa: Rifa, params: Parametros) -> dict[str, Any]:
     cantidad, precio, valor = rifa.cantidad_boletos, rifa.precio_boleto, rifa.valor_premio
     conocida = cantidad is not None and cantidad in params.tamanos_rifa
@@ -434,6 +436,7 @@ def bloque_numeros(db: Session, rifa: Rifa, params: Parametros) -> dict[str, Any
     }
 
 
+@en_su_moneda
 def bloque_sorteo(db: Session, rifa: Rifa, params: Parametros) -> dict[str, Any]:
     lot = _loteria(db, rifa.loteria_codigo)
     nombre = lot.nombre if lot else None
@@ -490,6 +493,7 @@ _SIN_POLIZA: dict[str, Any] = {
 }
 
 
+@en_su_moneda
 def bloque_poliza(rifa: Rifa, params: Parametros) -> dict[str, Any]:
     if garantias.es_verificada(rifa) or params.comision_al_liquidar:  # «Verificada por Clover»: no hay póliza
         return dict(_SIN_POLIZA)
@@ -539,6 +543,7 @@ def bloque_poliza(rifa: Rifa, params: Parametros) -> dict[str, Any]:
     }
 
 
+@en_su_moneda
 def actualizar_poliza_aliada(rifa: Rifa, params: Parametros) -> None:
     """La cotización de la aliada sigue al premio y a la fecha del sorteo."""
     if rifa.poliza_modo != ModoPoliza.ALIADA:
@@ -575,6 +580,7 @@ def _factura_de_otro(factura: EvidenciaRifa | None, perfil: PerfilRifador | None
     return bool(a_nombre) and _normalizar(a_nombre) != _normalizar(perfil.nombre_titular)
 
 
+@en_su_moneda
 def calcular_faltantes(
     db: Session, rifa: Rifa, params: Parametros, evs: list[EvidenciaRifa], validar_fecha: bool = True
 ) -> list[FaltanteRifa]:
@@ -761,6 +767,7 @@ def _faltantes_de_nivel(db: Session, rifa: Rifa, params: Parametros) -> list[Fal
     return f
 
 
+@en_su_moneda
 def problema_respaldo(db: Session, rifa: Rifa, params: Parametros) -> tuple[str, str] | None:
     """Por qué una rifa de cinco garantías no puede cumplir «Entrega respaldada» con el respaldo de Clover."""
     if proveedores.es_sustituto("respaldos") or not catalogo.parametro(db, "respaldo_en_cinco_garantias", False):
@@ -775,6 +782,7 @@ def problema_respaldo(db: Session, rifa: Rifa, params: Parametros) -> tuple[str,
     return None
 
 
+@en_su_moneda
 def _errores_poliza_propia(rifa: Rifa, params: Parametros) -> list[tuple[str, str, str]]:
     errores = []
     if not rifa.poliza_documento_ref:
@@ -861,6 +869,7 @@ def texto_sin_cupo(usadas: int, mes: str, desde: date) -> str:
     return f"Ya creaste {usadas} rifas en {mes}. Podrás crear otra desde el {fecha_txt(desde)}."
 
 
+@en_su_moneda
 def pago_previo_info(db: Session, rifa: Rifa) -> dict[str, Any] | None:
     lista = pagos_previos(db, rifa.id)
     pago = _pago_por_referencia(db, rifa.pago_previo_referencia) or (lista[0] if lista else None)
@@ -1006,6 +1015,7 @@ def linea_tiempo(rifa: Rifa, hist: list[HistorialEstadoRifa]) -> list[dict[str, 
 # ---- Detalle para el rifador -------------------------------------------------------------------------
 
 
+@en_su_moneda
 def detalle(db: Session, rifa: Rifa) -> dict[str, Any]:
     from app.modulos.rifas import combos
 
@@ -1087,7 +1097,7 @@ def mis_rifas(db: Session, rifador: Usuario, pag: Paginacion, incluir_canceladas
             "codigo": r.codigo,
             "nombre": r.nombre_premio,
             "es_combo": r.es_combo,
-            "suma_texto": premios.texto_suma(de_combo[r.id]) if de_combo[r.id] else None,
+            "suma_texto": premios.texto_suma(de_combo[r.id], r.moneda) if de_combo[r.id] else None,
             "estado": r.estado,
             "estado_visible": garantias.estado_visible(r),
             "nivel_garantias": r.nivel_garantias or defecto,
@@ -1321,6 +1331,7 @@ def error_regla_40(params: Parametros, cantidad: int, precio: int, valor: int) -
     )
 
 
+@en_su_moneda
 def guardar_numeros(db: Session, rifa: Rifa, datos: dict[str, Any], parcial: bool = False) -> Rifa:
     """R8. Fuera de `parcial`, la combinación debe cumplir la regla del premio mínimo. La compra mínima es optativa
     (null o 1: sin mínimo) y no puede pasar de sus topes; si se escribe, se valida aunque el paso esté a medias."""
@@ -1671,6 +1682,7 @@ def _filas_pago(params: Parametros, rifa_o_valores: tuple[int, int, int, str | N
     return {"filas": filas, "total": previo.total, "notas": notas}
 
 
+@en_su_moneda
 def resumen(db: Session, rifa: Rifa) -> dict[str, Any]:
     from app.modulos.rifas import combos
 
@@ -1737,6 +1749,7 @@ def _apartar_seriales(db: Session, rifa: Rifa) -> None:
         premios.apartar_seriales(db, evidencias(db, rifa.id))
 
 
+@en_su_moneda
 def _validar_envio(
     db: Session, rifa: Rifa, params: Parametros, nivel: str, confirma_veracidad: bool, acepta_reglamento: bool
 ) -> None:
@@ -1780,6 +1793,7 @@ def _refrescar_cierre(db: Session, rifa: Rifa, params: Parametros) -> None:
     rifa.cierre_ventas_en = catalogo.cierre_de_ventas(db, params, bogota(rifa.fecha_sorteo).date())
 
 
+@en_su_moneda
 def enviar(db: Session, rifa: Rifa, confirma_veracidad: bool, acepta_reglamento: bool, actor: Usuario) -> Rifa:
     """R12 «Enviar a revisión» en «Verificada por Clover»: no hay nada que pagar por adelantado. Fija el nivel, congela
     los parámetros y la deja en la cola del equipo."""
@@ -1806,6 +1820,7 @@ def enviar(db: Session, rifa: Rifa, confirma_veracidad: bool, acepta_reglamento:
     return rifa
 
 
+@en_su_moneda
 def iniciar_pago_previo(
     db: Session, rifa: Rifa, medio: str, confirma_veracidad: bool, acepta_reglamento: bool, actor: Usuario
 ) -> tuple[Pago, reglas.PagoPrevio]:
@@ -1917,6 +1932,7 @@ pagos.registrar_manejador(TipoPago.PAGO_PREVIO_RIFA, _al_aprobar_pago_previo, _a
 # ---- R10/R13 · Reenvío y publicación ---------------------------------------------------------------
 
 
+@en_su_moneda
 def reenviar(db: Session, rifa: Rifa, actor: Usuario) -> Rifa:
     """Con observaciones → en revisión, sin pagar de nuevo."""
     MAQUINA_RIFA.validar(rifa.estado, E.EN_REVISION)
@@ -2114,6 +2130,7 @@ def _porcentaje_premio(rifa: Rifa) -> str | None:
     return formato_pb(por_mil * 10)
 
 
+@en_su_moneda
 def chequeo_reglas(db: Session, rifa: Rifa) -> list[dict[str, Any]]:
     """A4 · Lo calcula el sistema con los datos de la rifa. No es una sugerencia: es la regla."""
     instante = rifa.enviada_en or reloj.ahora()
@@ -2165,7 +2182,7 @@ def _chequeo_premios(
     }
     for r in propias:
         perfil = perfiles.get(r.rifador_id)
-        ctx = premios.Contexto(params_rifa(db, r), perfil, codigos, evs[r.id], r.es_combo, repetidos[r.id])
+        ctx = premios.Contexto(params_rifa(db, r), perfil, codigos, evs[r.id], r.es_combo, repetidos[r.id], r.moneda)
         fallas = []
         cumplen = 0
         for p in de_cada_una[r.id]:
@@ -2255,6 +2272,7 @@ def _chequeo_papeles(rifa: Rifa, de_premios: tuple[int, int, list[str]]) -> dict
     return {"clave": "premios", "regla": regla, "dato": dato, "cumple": total > 0 and cumplen == total}
 
 
+@en_su_moneda
 def _chequeo(
     rifa: Rifa,
     params: Parametros,
@@ -2606,6 +2624,7 @@ def pasar(
     )
 
 
+@en_su_moneda
 def detalle_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
     from app.modulos.rifas import combos
 
@@ -2642,6 +2661,7 @@ def detalle_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
     revisor = db.get(Usuario, revision.revisada_por) if revision else None
     return {
         "codigo": rifa.codigo,
+        "moneda": rifa.moneda,
         "estado": rifa.estado,
         "responsable": responsable(db, rifa),
         "nivel_garantias": nivel,

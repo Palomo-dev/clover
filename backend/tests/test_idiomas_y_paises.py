@@ -281,6 +281,11 @@ def test_si_cambia_un_texto_legal_sube_la_version():
             "terminos-rifadores": "feefda4f7ba5dbd8",
             "politica-datos": "67568315df25ad98",
         },
+        "2026-12-28": {
+            "terminos": "878b792cc8ae56ca",
+            "terminos-rifadores": "feefda4f7ba5dbd8",
+            "politica-datos": "b2a052d01315f3ac",
+        },
     }
     actuales = {f["clave"]: f["huella"][:16] for f in filas_base() if f["idioma"] == "es"}
     assert publicadas.get(legales.VERSION.isoformat()) == actuales, (

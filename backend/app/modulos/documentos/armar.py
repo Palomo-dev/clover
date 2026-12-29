@@ -142,6 +142,7 @@ def rifa(db: Session, r: Rifa, *, completo: bool = False) -> datos.Rifa:
         autorizacion_fecha=dia(r.autorizada_en),
         autorizacion_de_muestra=obtener_settings().modo_operador == ModoOperador.SIMULADO,
         lugar=lugares.bloque(db, r)["texto"],
+        moneda=r.moneda,
         autoriza=(lugares.autoridad(db, r) or {}).get("nombre"),
         compra_minima=r.compra_minima if (r.compra_minima or 1) > 1 else None,
         entrega_dias=max([catalogo.dias_de_entrega(db, p.categoria) for p in lista] or [30]),

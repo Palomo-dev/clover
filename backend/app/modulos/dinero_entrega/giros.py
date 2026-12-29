@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
-from app.core.dinero import formato_pesos
+from app.core.dinero import en_su_moneda, formato_pesos
 from app.core.errores import Conflicto, ErrorClover
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.aprobaciones import servicio as aprobaciones
@@ -47,6 +47,7 @@ def saldo(db: Session, rifa_id: uuid.UUID) -> int:
     return int(total or 0)
 
 
+@en_su_moneda
 def _exigir_por_girar(db: Session, rifa: Rifa, valor: int, referencia: str) -> None:
     if garantias.es_verificada(rifa):
         raise Conflicto("RIFA_SIN_DERECHOS", "Esta rifa es «Verificada por Clover»: no paga derechos.")

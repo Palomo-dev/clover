@@ -53,6 +53,11 @@ class TextoLegal(Base):
         UniqueConstraint("clave", "pais", "idioma", "version"),
         CheckConstraint("idioma IN ('es', 'en', 'pt')", name="idioma_valido"),
         CheckConstraint("revision IN ('por_revisar', 'revisado')", name="revision_valida"),
+        CheckConstraint(
+            "cargado_por IS NULL OR NOT publicado OR (revisado_por IS NOT NULL AND abogado IS NOT NULL)",
+            name="publicado_con_revision",
+        ),
+        CheckConstraint("revisado_por <> cargado_por", name="revisa_otra_persona"),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -66,6 +71,13 @@ class TextoLegal(Base):
     revision: Mapped[str] = mapped_column(String(16), nullable=False, default="por_revisar")
     vigente_desde: Mapped[date] = mapped_column(nullable=False)
     creado_en: Mapped[datetime] = creado_en()
+    # Lo que carga el equipo (`carga.py`). Los textos de base no tienen quién los cargó y salen publicados.
+    publicado: Mapped[bool] = mapped_column(nullable=False, default=True, server_default="true")
+    cargado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    revisado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    revisado_en: Mapped[datetime | None] = mapped_column()
+    abogado: Mapped[str | None] = mapped_column(String(120))
+    tarjeta_profesional: Mapped[str | None] = mapped_column(String(40))
 
 
 class AceptacionLegal(Base):

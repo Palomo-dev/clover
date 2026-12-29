@@ -124,6 +124,18 @@ describe("videollamadas y países", () => {
     expect(x).toMatchObject({ ok: true, valor: [{ codigo: "CO", autoridad: "Coljuegos" }, { codigo: "MX", activo: false, interesados: 12 }] });
     expect(x.ok && x.valor[1]).not.toHaveProperty("autoridad");
   });
+
+  it("los textos de un país se cargan y otra persona los publica", async () => {
+    con(["configuracion.ver", "configuracion.editar"]);
+    const t = { id: "t-1", clave: "terminos", nombre: "Términos y condiciones", idioma: "es", vale: true, version: "2026-12-28", vigente_desde: "2026-12-28", titulo: "Términos", corto: [], puntos: [{ titulo: "1", texto: "Uno" }], revision: "por_revisar", publicado: false, abogado: null, puedo_revisar: true };
+    rutas.set("GET /admin/configuracion/paises/MX/textos", () => ({ cuerpo: [t] }));
+    const x = await repo.textosDePais(T, "MX");
+    expect(x).toMatchObject({ ok: true, valor: [{ id: "t-1", publicado: false, revisado: false, puedoRevisar: true }] });
+    expect(x.ok && x.valor[0]).not.toHaveProperty("abogado");
+    rutas.set("POST /admin/configuracion/paises/MX/textos/t-1/revision", () => ({ cuerpo: { ...t, publicado: true } }));
+    expect(await repo.revisarTextoPais(T, "MX", "t-1", "Abogada de ejemplo", "TP-1")).toMatchObject({ ok: true });
+    expect(ultima()?.cuerpo).toEqual({ revisado_por_abogado: "Abogada de ejemplo", tarjeta_profesional: "TP-1" });
+  });
 });
 
 describe("boletos sellados para la autoridad", () => {

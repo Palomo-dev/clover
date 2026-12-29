@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 615 rutas · 533 esquemas
+// Clover API 0.1.0 · 617 rutas · 537 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -521,6 +521,17 @@ export interface CapturaSalida {
   fecha_sorteo_loteria?: string | null;
   /** Si se pidió capturarla de nuevo: no cuenta para confirmar hasta reemplazarla */
   nueva_captura?: NuevaCapturaPedida | null;
+}
+
+export interface CargarTexto {
+  clave: "terminos" | "terminos-rifadores" | "politica-datos";
+  idioma: "es" | "en" | "pt";
+  titulo: string;
+  /** «Lo importante, en corto» */
+  corto: PuntoCarga[];
+  puntos: PuntoCarga[];
+  /** Sin ella, hoy. Una traducción lleva la del texto que vale */
+  vigente_desde?: string | null;
 }
 
 export interface CasoAsignado {
@@ -2401,6 +2412,8 @@ export interface IngresoPanel {
 
 /** R6 · Inicio del rifador. */
 export interface InicioRespuesta {
+  /** La del país de la cuenta (ISO): en la que ve sus montos */
+  moneda?: string;
   saludo: string;
   nombre: string;
   fecha_texto: string;
@@ -3538,6 +3551,8 @@ export interface PerfilPublicoRespuesta {
 
 export interface PerfilRifadorRespuesta {
   usuario_id: string;
+  /** La del país de la cuenta (ISO): en la que ve sus montos */
+  moneda?: string;
   tipo_persona: string;
   tipo_persona_visible: string;
   nombre_titular: string;
@@ -3902,6 +3917,11 @@ export interface PruebaSalida {
 }
 
 export interface Punto {
+  titulo: string;
+  texto: string;
+}
+
+export interface PuntoCarga {
   titulo: string;
   texto: string;
 }
@@ -4437,6 +4457,13 @@ export interface Retiro {
   mensaje: string;
 }
 
+/** Quién lo revisó. No se muestra a la gente. */
+export interface RevisarTexto {
+  revisado_por_abogado: string;
+  /** O su equivalente en ese país */
+  tarjeta_profesional: string;
+}
+
 export interface Revision {
   texto?: string;
 }
@@ -4580,6 +4607,8 @@ export interface RifaInicio {
 /** A4 y A5: todo para revisar y radicar. */
 export interface RifaPanelDetalle {
   codigo: string;
+  /** En qué moneda van los montos (ISO) */
+  moneda?: string;
   /** A quién se le pasó la revisión o el trámite, si se le pasó a alguien */
   responsable?: Record<string, unknown> | null;
   /** Nivel de garantías: «verificada» (Verificada por Clover) o «cinco_garantias» */
@@ -5213,6 +5242,27 @@ export interface TextoLegalSalida {
   huella: string;
 }
 
+export interface TextoPanel {
+  id: string;
+  clave: "terminos" | "terminos-rifadores" | "politica-datos";
+  nombre: string;
+  idioma: "es" | "en" | "pt";
+  /** false: es una traducción para leer */
+  vale: boolean;
+  version: string;
+  vigente_desde: string;
+  titulo: string;
+  corto: Punto[];
+  puntos: Punto[];
+  revision: "por_revisar" | "revisado";
+  /** false: espera que otra persona anote la revisión */
+  publicado: boolean;
+  abogado: string | null;
+  /** false si lo cargaste tú, ya está publicado o es un texto de base */
+  puedo_revisar: boolean;
+  huella: string;
+}
+
 export type Tipo = "aprobacion" | "rechazo_rifa" | "desembolso" | "devolucion" | "bloqueo_sancion" | "configuracion" | "sorteo" | "entrega" | "caso_alerta" | "ingreso" | "exportacion" | "consulta" | "compra" | "otro";
 
 export type TipoAsignacion = "perfil" | "rifa" | "autorizacion";
@@ -5577,6 +5627,9 @@ export const RUTAS = {
   "GET /idiomas": "IdiomaSalida[]",
   "GET /paises": "PaisSalida[]",
   "GET /admin/configuracion/paises": "PaisPanel[]",
+  "GET /admin/configuracion/paises/{codigo}/textos": "TextoPanel[]",
+  "POST /admin/configuracion/paises/{codigo}/textos": "TextoPanel",
+  "POST /admin/configuracion/paises/{codigo}/textos/{texto_id}/revision": "TextoPanel",
   "GET /usuarios/yo/avisos-de-paises": "AvisosDePaises",
   "PUT /usuarios/yo/avisos-de-paises/{codigo}": "AvisosDePaises",
   "DELETE /usuarios/yo/avisos-de-paises/{codigo}": "AvisosDePaises",

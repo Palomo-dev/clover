@@ -61,6 +61,7 @@ export function usuarioBreve(u: unknown): UsuarioBreve {
 
 export function rifaBreve(r: unknown): RifaBreve {
   const x = obj(r) ?? {};
+  const moneda = texto(x.moneda);
   return {
     id: (texto(x.codigo) ?? "") as IdRifa,
     nombre: texto(x.nombre) ?? texto(x.codigo) ?? "",
@@ -68,6 +69,7 @@ export function rifaBreve(r: unknown): RifaBreve {
     rifador: texto(x.rifador) ?? "",
     loteria: loteriaDe(texto(x.loteria)),
     sorteo: fechaHora(x.sorteo) ?? "",
+    ...(moneda && moneda !== "COP" ? { moneda } : {}),
   };
 }
 
