@@ -6,7 +6,7 @@ import type { ServiciosVideos } from '../servicios/videos';
 import type { ContextoEjemplo } from './contexto';
 import { REGISTRO_AUTOMATICO } from './datos';
 
-export function crearContenidoEjemplo({ esperar, intentar, conversaciones }: ContextoEjemplo): ServiciosAutomaticas & ServiciosEnVivo & ServiciosVideos {
+export function crearContenidoEjemplo({ esperar, intentar, conversaciones }: ContextoEjemplo): Omit<ServiciosAutomaticas, 'contarAutomaticas'> & ServiciosEnVivo & ServiciosVideos {
   const reportadas = new Set<string>();
   return {
     revisarVideoAntes: () => esperar(null),

@@ -96,6 +96,7 @@ export const OPERACIONES_SERVICIOS = [
   'leerPortadaVideo',
   'leerArchivoVideo',
   'listarRespuestasAutomaticas',
+  'contarAutomaticas',
   'reportarRespuestaAutomatica',
   'escucharMensajes',
 ] as const satisfies readonly (keyof ServiciosRifador)[];

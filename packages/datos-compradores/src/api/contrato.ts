@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 550 esquemas · 695 operaciones (656 «listo») · 0 rutas pendientes
+ * 552 esquemas · 696 operaciones (657 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -1457,6 +1457,11 @@ export interface CuerpoVista {
   salida?: ('deslizo' | 'otra') | null;
   /** En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese. UUID. */
   premio_id?: string | null;
+}
+
+export interface CuerpoVistas {
+  /** En el orden en que los vio. */
+  vistas: UnaVista[];
 }
 
 export interface Cumplimiento {
@@ -5450,6 +5455,17 @@ export interface UbicacionSalida {
   /** Distancia a la cabecera (método aproximado) */
   distancia_km: number | null;
   aproximado: boolean;
+}
+
+export interface UnaVista {
+  /** Hasta qué segundo del video llegó (se guarda el mayor) */
+  segundos?: number;
+  /** «deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema. */
+  salida?: ('deslizo' | 'otra') | null;
+  /** En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese. UUID. */
+  premio_id?: string | null;
+  /** Código del video. */
+  codigo: string;
 }
 
 export interface Unirse {
@@ -10036,6 +10052,21 @@ export interface Operaciones {
     };
     cuerpo: never;
     salida: null;
+  };
+  /** Registrar varios videos vistos en una sola petición (idempotente) · C17 · listo */
+  'POST /videos/vistas': {
+    ruta: never;
+    consulta: {
+      /** Municipio de quien mira (código DANE de 5 cifras) */
+      municipio?: string | null;
+      /** Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia) */
+      departamento?: string | null;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoVistas;
+    salida: Record<string, unknown>;
   };
   /** Registrar que vi el video (idempotente) · C17 · listo */
   'POST /videos/{codigo}/vistas': {
@@ -15237,6 +15268,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /videos/{codigo}': { metodo: 'GET', ruta: '/videos/{codigo}', operacion: 'video_videos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /videos/{codigo}/contenido': { metodo: 'GET', ruta: '/videos/{codigo}/contenido', operacion: 'contenido_videos__codigo__contenido_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /videos/{codigo}/portada': { metodo: 'GET', ruta: '/videos/{codigo}/portada', operacion: 'portada_videos__codigo__portada_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /videos/vistas': { metodo: 'POST', ruta: '/videos/vistas', operacion: 'varias_vistas_videos_vistas_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /videos/{codigo}/vistas': { metodo: 'POST', ruta: '/videos/{codigo}/vistas', operacion: 'vista_videos__codigo__vistas_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /videos/{codigo}/guardado': { metodo: 'PUT', ruta: '/videos/{codigo}/guardado', operacion: 'guardar_videos__codigo__guardado_put', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'DELETE /videos/{codigo}/guardado': { metodo: 'DELETE', ruta: '/videos/{codigo}/guardado', operacion: 'quitar_guardado_videos__codigo__guardado_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },

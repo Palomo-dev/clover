@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { alEsconderse, aLoSumo, cadaTanto, crearMemoria } from './red';
+import { alEsconderse, aLoSumo, cadaTanto, crearMemoria, guardaDeSesion, marcaDeSesion } from './red';
 
 describe('memoria corta', () => {
   const armar = () => {
@@ -111,5 +111,30 @@ describe('cada tanto', () => {
     vi.advanceTimersByTime(3000);
     parar();
     expect(f).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('la marca de que hay sesión', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('se guarda y se borra, y la llave de antes no se queda en el navegador', () => {
+    const hay = new Map<string, string>([['s', 'llave-de-verdad']]);
+    vi.stubGlobal('localStorage', { getItem: (k: string) => hay.get(k) ?? null, setItem: (k: string, v: string) => void hay.set(k, v), removeItem: (k: string) => void hay.delete(k) });
+    const g = guardaDeSesion('s');
+    expect(g.leer()).toBeNull();
+    expect(hay.size).toBe(0);
+    const marca = marcaDeSesion();
+    g.guardar(marca);
+    expect(g.leer()).toBe(marca);
+    expect(marcaDeSesion()).not.toBe(marca);
+    g.guardar(null);
+    expect(g.leer()).toBeNull();
+  });
+
+  it('en el servidor y en un navegador sin almacenamiento no falla', () => {
+    vi.stubGlobal('localStorage', undefined);
+    const g = guardaDeSesion('s');
+    g.guardar('cookie-1');
+    expect(g.leer()).toBeNull();
   });
 });

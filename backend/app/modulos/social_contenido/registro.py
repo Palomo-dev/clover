@@ -130,6 +130,7 @@ MODULO = Modulo(
         ("C17", "GET", "/videos/{codigo}/contenido", "Archivo del video (Range)"),
         ("C17", "GET", "/videos/{codigo}/portada", "Portada del video"),
         ("C17", "POST", "/videos/{codigo}/vistas", "Vista idempotente"),
+        ("C17", "POST", "/videos/vistas", "Varias vistas en una petición"),
         ("C17", "PUT", "/videos/{codigo}/guardado", "Guardar"),
         ("C17", "DELETE", "/videos/{codigo}/guardado", "Quitar de guardados"),
         ("C17", "POST", "/videos/{codigo}/compartidos", "Compartir"),

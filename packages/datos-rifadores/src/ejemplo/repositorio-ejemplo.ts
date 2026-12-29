@@ -676,6 +676,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         instante: ahora(),
       }),
     obtenerAutomaticas: () => esperar(automaticas),
+    contarAutomaticas: () => esperar(automaticas.activa ? rifas.filter((r) => r.estado === 'En venta').length : 0),
     guardarAutomaticas: (config) => {
       automaticas = clonar(config);
       return esperar(automaticas);

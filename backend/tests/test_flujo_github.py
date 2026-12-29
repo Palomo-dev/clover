@@ -17,6 +17,20 @@ def test_entre_todas_las_partes_corre_cada_archivo_una_vez() -> None:
     assert "parte: [1, 2, 3, 4, 5, 6, 7, 8]" in FLUJO and "repartir_pruebas ${{ matrix.parte }} 8" in FLUJO
 
 
+def test_corre_cuando_cambia_algo_que_las_pruebas_leen() -> None:
+    rutas = set(re.findall(r'^      - "([^"]+)"$', FLUJO, re.MULTILINE))
+    assert rutas == {"backend/**", "infra/**", "docs/api/**", "apps/*/src/app/**", ".github/workflows/backend.yml"}
+    # Si una prueba empieza a leer otra carpeta del repositorio, tiene que quedar en la lista de arriba.
+    afuera = re.compile(r'(?:RAIZ|BACKEND\.parent) / "([\w.-]+)')
+    leidas = {
+        c
+        for f in (BACKEND / "tests").rglob("*.py")
+        for c in afuera.findall(f.read_text(encoding="utf-8"))
+        if (BACKEND.parent / c.split("/")[0]).exists() and not (BACKEND / c).exists()
+    }
+    assert leidas <= {"infra", "apps", ".github", "docs"}
+
+
 def test_el_flujo_revisa_cada_solicitud_y_no_despliega_ni_usa_secretos() -> None:
     assert "pull_request:" in FLUJO and "pull_request_target" not in FLUJO
     assert "postgres:16" in FLUJO and "ruff check app tests scripts" in FLUJO

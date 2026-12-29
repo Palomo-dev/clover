@@ -54,7 +54,7 @@ import type {
 import { MAXIMO_NUMEROS } from '../logica/reserva';
 import { formatoCelular, limpiarCelular, tipoContacto, validarContacto } from '../logica/validaciones';
 import { EDAD_MINIMA, edadEn, hayErrores, limpiarAlias, validarDatosJugador } from '../logica/registro';
-import { alEsconderse, cadaTanto, crearMemoria, type ReglaMemoria } from '@clover/tokens/red';
+import { alEsconderse, cadaTanto, crearMemoria, marcaDeSesion, type ReglaMemoria } from '@clover/tokens/red';
 import { municipios as listaMunicipios } from '../ejemplo/municipios';
 import { franjaApi } from '../logica/parametros';
 import {
@@ -100,6 +100,11 @@ export interface OpcionesApi {
   token?: () => string | null;
   /** Guarda el token que devuelve `POST /acceso/sesiones` (o `null` al cerrar sesión). */
   guardarToken?: (token: string | null) => void;
+  /**
+   * La web: la sesión va en una cookie que la página no puede leer. `token` y `guardarToken` manejan entonces una marca
+   * que solo dice que hay sesión y cambia en cada ingreso.
+   */
+  sesionEnCookie?: boolean;
   /**
    * Dónde quedan los tokens de las reservas hechas sin sesión, por reserva. Sin esto viven en memoria y al recargar
    * la página la reserva deja de ser de esa persona hasta que vence.
@@ -495,6 +500,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     tokenEnMemoria = token;
     opciones.guardarToken?.(token);
   };
+  /** Lo que lleva la petición para que la API sepa quién es. */
+  const deSesion = (token: string | null, ingresa = false): { headers: Record<string, string>; credentials?: 'include' } =>
+    opciones.sesionEnCookie
+      ? token || ingresa
+        ? { headers: { 'X-Clover-App': 'compradores' }, credentials: 'include' }
+        : { headers: {} }
+      : { headers: token ? { Authorization: `Bearer ${token}` } : {} };
   /** Mientras se cierra la sesión a propósito no se avisa que se perdió. */
   let cerrando = false;
 
@@ -573,14 +585,14 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     const encabezados: Record<string, string> = { Accept: 'application/json', ...(idioma ? { 'Accept-Language': idioma } : {}), ...init.encabezados };
     if (init.cuerpo !== undefined && !init.formulario) encabezados['Content-Type'] = 'application/json';
     const token = leerToken();
-    if (token) encabezados.Authorization = `Bearer ${token}`;
+    const sesion = deSesion(token, ruta === OPERACIONES['POST /acceso/sesiones'].ruta);
     const envio = init.formulario ?? (init.cuerpo !== undefined ? JSON.stringify(init.cuerpo) : undefined);
     const url = urlDe(ruta, init.consulta);
 
     const salir = async (): Promise<{ respuesta: Response; texto: string }> => {
       let respuesta: Response;
       try {
-        respuesta = await hacerFetch(url, { method: metodo, headers: encabezados, ...(envio !== undefined ? { body: envio } : {}) });
+        respuesta = await hacerFetch(url, { method: metodo, ...sesion, headers: { ...encabezados, ...sesion.headers }, ...(envio !== undefined ? { body: envio } : {}) });
       } catch (causa) {
         throw new ErrorDatos('sin_conexion', 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
       }
@@ -608,7 +620,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     const token = leerToken();
     let respuesta: Response;
     try {
-      respuesta = await hacerFetch(urlDe(ruta), { method: 'GET', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      respuesta = await hacerFetch(urlDe(ruta), { method: 'GET', ...deSesion(token) });
     } catch (causa) {
       throw new ErrorDatos('sin_conexion', 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
     }
@@ -1553,7 +1565,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       const s = await llamar('POST /acceso/sesiones', {
         cuerpo: { canal, destino: contacto.trim(), codigo: codigo.replace(/\D/g, ''), app: 'compradores' },
       });
-      guardarToken(s.token);
+      guardarToken(opciones.sesionEnCookie ? marcaDeSesion() : s.token);
       // «Existe» = puede seguir sin el paso 3 de C5 (sus datos ya están completos).
       return { existe: s.usuario.datos_completos };
     },

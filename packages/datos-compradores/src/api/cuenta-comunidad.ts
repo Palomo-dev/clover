@@ -31,6 +31,10 @@ export interface ContextoCuentaComunidad {
   usarIdioma(idioma: CodigoIdioma): void;
 }
 
+/** Cuánto esperan los videos pasados rápido a que mire otro, y cuántos se juntan. */
+const ESPERA_PASADOS_MS = 10_000;
+const MAXIMO_PASADOS = 10;
+
 const textos = (x: unknown): string[] => (Array.isArray(x) ? x.filter((t): t is string => typeof t === 'string') : []);
 const uno = <T extends string>(valor: unknown, de: readonly T[], porDefecto: T): T => de.find((x) => x === valor) ?? porDefecto;
 
@@ -295,6 +299,17 @@ export function crearCuentaComunidad(ctx: ContextoCuentaComunidad): MetodosCuent
   const deshacer = new Map<string, () => Promise<unknown>>();
   let marcas = 0;
 
+  /** Los videos que pasó rápido y todavía no se han contado. */
+  let pasados: Operaciones['POST /videos/vistas']['cuerpo']['vistas'] = [];
+  let espera: ReturnType<typeof setTimeout> | null = null;
+  async function mandarPasados(ultimo?: (typeof pasados)[number]) {
+    if (espera) clearTimeout(espera);
+    espera = null;
+    const vistas = ultimo ? [...pasados, ultimo] : pasados;
+    pasados = [];
+    return vistas.length && ctx.haySesion() ? llamar('POST /videos/vistas', { cuerpo: { vistas } }) : {};
+  }
+
   const elemento = async (videoId: string) => elementoDescubrirDe(await llamar('GET /videos/{codigo}', { ruta: { codigo: videoId } }), ctx.base);
 
   const paises = async (): Promise<Pais[]> =>
@@ -418,7 +433,15 @@ export function crearCuentaComunidad(ctx: ContextoCuentaComunidad): MetodosCuent
     },
     async registrarVista(videoId, { segundos, salida, premioId }) {
       if (!ctx.haySesion()) return null;
-      const r = abierto(await llamar('POST /videos/{codigo}/vistas', { ruta: { codigo: videoId }, cuerpo: { segundos: Math.min(3600, Math.max(0, Math.floor(segundos))), salida, ...(premioId ? { premio_id: premioId } : {}) } }));
+      const vista = { segundos: Math.min(3600, Math.max(0, Math.floor(segundos))), salida, ...(premioId ? { premio_id: premioId } : {}) };
+      // Lo que pasó rápido no trae propuesta: espera y viaja con el siguiente que sí mire.
+      if (salida === 'deslizo') {
+        pasados.push({ codigo: videoId, ...vista });
+        espera ??= setTimeout(() => void mandarPasados().catch(() => undefined), ESPERA_PASADOS_MS);
+        if (pasados.length >= MAXIMO_PASADOS) await mandarPasados();
+        return null;
+      }
+      const r = abierto(await (pasados.length ? mandarPasados({ codigo: videoId, ...vista }) : llamar('POST /videos/{codigo}/vistas', { ruta: { codigo: videoId }, cuerpo: vista })));
       const p = abierto(r.propuesta);
       const [categoria, frase] = [texto(p.categoria), texto(p.texto)];
       return categoria && frase ? { categoria, nombre: texto(p.nombre) ?? categoria, texto: frase } : null;

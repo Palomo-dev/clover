@@ -106,3 +106,42 @@ export function aLoSumo(hacer: () => void, milisegundos: number): { pedir: () =>
     },
   };
 }
+
+/**
+ * En la web la sesión va en una cookie que la página no puede leer. Esto es lo que sí guarda: una marca que dice que hay
+ * sesión, distinta en cada ingreso. No sirve para entrar a nada.
+ */
+export const marcaDeSesion = (): string => `cookie-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+interface Almacen {
+  getItem(llave: string): string | null;
+  setItem(llave: string, valor: string): void;
+  removeItem(llave: string): void;
+}
+
+/** Lee y guarda la marca en este navegador. Lo que haya de antes (la llave de verdad) se borra al verlo. */
+export function guardaDeSesion(llave: string): { leer: () => string | null; guardar: (marca: string | null) => void } {
+  const almacen = (): Almacen | null => {
+    try {
+      return (globalThis as { localStorage?: Almacen }).localStorage ?? null;
+    } catch {
+      return null;
+    }
+  };
+  return {
+    leer() {
+      const marca = almacen()?.getItem(llave) ?? null;
+      if (!marca || marca.startsWith('cookie-')) return marca;
+      almacen()?.removeItem(llave);
+      return null;
+    },
+    guardar(marca) {
+      try {
+        if (marca) almacen()?.setItem(llave, marca);
+        else almacen()?.removeItem(llave);
+      } catch {
+        // Sin espacio o en privado: sigue en memoria hasta cerrar la pestaña.
+      }
+    },
+  };
+}

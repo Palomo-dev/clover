@@ -8,6 +8,7 @@ import pytest
 import yaml
 from sqlalchemy import func, select
 
+from app.core import cookie_sesion
 from app.modulos.archivos import almacen as almacenes
 from app.modulos.archivos import servicio
 from app.modulos.auditoria.modelos import EventoAuditoria
@@ -71,9 +72,28 @@ class _Plantilla(yaml.SafeLoader):
 _Plantilla.add_multi_constructor("!", lambda carga, _sufijo, nodo: getattr(nodo, "value", None))
 
 
-def test_la_red_de_entrega_solo_guarda_fotos_y_videos_y_ninguna_pagina(app_rutas):
+def _recursos() -> dict:
     texto = (RAIZ / "infra/aws/plantillas/30-entrada.yaml").read_text(encoding="utf-8")
-    recursos = yaml.load(texto, _Plantilla)["Resources"]  # noqa: S506 - hereda de SafeLoader
+    return yaml.load(texto, _Plantilla)["Resources"]  # noqa: S506 - hereda de SafeLoader
+
+
+def test_la_red_separa_lo_de_cada_sesion_y_comparte_lo_publico():
+    recursos = _recursos()
+    politica = recursos["CopiaMedios"]["Properties"]["CachePolicyConfig"]
+    llave = politica["ParametersInCacheKeyAndForwardedToOrigin"]
+    assert set(llave["CookiesConfig"]["Cookies"]) == {f"__Host-{c}" for c in cookie_sesion.COOKIES.values()}
+    assert {cookie_sesion.CABECERA, "Authorization"} <= set(llave["HeadersConfig"]["Headers"])
+    # Sin la cabecera se quita la cookie: si no, cada persona con sesión tendría su propia copia de cada foto.
+    codigo = recursos["CookieSoloSiSePide"]["Properties"]["FunctionCode"]
+    assert f"headers['{cookie_sesion.CABECERA.lower()}']" in codigo and "r.cookies = {}" in codigo
+    for regla in recursos["Distribucion"]["Properties"]["DistributionConfig"]["CacheBehaviors"]:
+        if regla["CachePolicyId"] == "CopiaMedios":
+            [funcion] = regla["FunctionAssociations"]
+            assert funcion["EventType"] == "viewer-request" and "CookieSoloSiSePide" in funcion["FunctionARN"]
+
+
+def test_la_red_de_entrega_solo_guarda_fotos_y_videos_y_ninguna_pagina(app_rutas):
+    recursos = _recursos()
     reglas = recursos["Distribucion"]["Properties"]["DistributionConfig"]["CacheBehaviors"]
     patrones = [r["PathPattern"] for r in reglas if r["CachePolicyId"] == "CopiaMedios"]
     assert patrones

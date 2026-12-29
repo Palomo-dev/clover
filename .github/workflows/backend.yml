@@ -3,7 +3,14 @@
 name: Servidor
 
 on:
+  # Solo cuando cambia el servidor o algo de afuera que sus pruebas leen (tests/test_flujo_github.py cuida la lista).
   pull_request:
+    paths:
+      - "backend/**"
+      - "infra/**"
+      - "docs/api/**"
+      - "apps/*/src/app/**"
+      - ".github/workflows/backend.yml"
   workflow_dispatch:
 
 permissions:

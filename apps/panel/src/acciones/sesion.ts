@@ -1,9 +1,12 @@
 "use server";
 /** A1 Ingreso: paso 1 (usuario y contraseña), paso 2 (código) y salir. */
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { obtenerRepositorio } from "@/datos";
 import { COOKIE_SESION, leerToken } from "@/locales/sesion";
+
+/** En internet la cookie solo viaja con https. En el computador o en la red de la casa el panel abre con http. */
+const conHttps = async () => !(await headers()).get("origin")?.startsWith("http://");
 
 export interface EstadoIngreso {
   paso: 1 | 2;
@@ -36,7 +39,7 @@ export async function verificarCodigo(previo: EstadoIngreso, fd: FormData): Prom
       ? { paso: 1, usuario: previo.usuario, error: r.mensaje }
       : { ...previo, error: r.mensaje };
   }
-  (await cookies()).set(COOKIE_SESION, r.valor.token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 10 });
+  (await cookies()).set(COOKIE_SESION, r.valor.token, { httpOnly: true, secure: await conHttps(), sameSite: "lax", path: "/", maxAge: 60 * 60 * 10 });
   const sesion = await repo.sesion(r.valor.token);
   redirect(sesion?.persona.rol === "fiscalizacion" ? "/fiscalizacion/rifas" : "/tablero");
 }

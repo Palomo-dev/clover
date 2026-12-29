@@ -57,6 +57,21 @@ jobs:
           if aws ecr describe-images --repository-name "clover/$IMAGEN" --image-ids "imageTag=$ETIQUETA" >/dev/null 2>&1; then
             echo "Ya estaba: $destino"; exit 0
           fi
+          # Si nada de lo que entra en esta imagen cambió, la de antes recibe la etiqueta nueva y no se compila otra vez.
+          # El mes entra en la huella: así, aunque no cambie el código, cada mes toma los arreglos del sistema base.
+          if [ "$IMAGEN" = api ]; then
+            entra=$(git rev-parse HEAD:backend)
+          else
+            entra=$(git rev-parse "HEAD:apps/$IMAGEN" HEAD:packages HEAD:package.json HEAD:package-lock.json HEAD:.dockerignore HEAD:infra/aws/web/Dockerfile)
+          fi
+          huella="igual-$(printf '%s\n' "$entra" "$DOMINIO" "$(date -u +%Y-%m)" | sha256sum | cut -c1-40)"
+          manifiesto=$(aws ecr batch-get-image --repository-name "clover/$IMAGEN" --image-ids "imageTag=$huella" \
+            --accepted-media-types application/vnd.oci.image.manifest.v1+json application/vnd.docker.distribution.manifest.v2+json \
+            --query 'images[0].imageManifest' --output text)
+          if [ -n "$manifiesto" ] && [ "$manifiesto" != None ]; then
+            aws ecr put-image --repository-name "clover/$IMAGEN" --image-tag "$ETIQUETA" --image-manifest "$manifiesto" >/dev/null
+            echo "Sin cambios: $destino es la misma imagen de $huella"; exit 0
+          fi
           aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRO"
           if [ "$IMAGEN" = api ]; then
             docker build --provenance=false -t "$destino" backend
@@ -64,6 +79,8 @@ jobs:
             docker build --provenance=false -f infra/aws/web/Dockerfile --build-arg "APP=$IMAGEN" --build-arg "DOMINIO=$DOMINIO" -t "$destino" .
           fi
           docker push "$destino"
+          docker tag "$destino" "$ECR_REGISTRO/clover/$IMAGEN:$huella"
+          docker push "$ECR_REGISTRO/clover/$IMAGEN:$huella"
 
   desplegar:
     needs: imagenes

@@ -113,14 +113,14 @@ describe('marco con menú', () => {
   });
 
   it('cerrar sesión pide confirmar, borra la sesión de este navegador y lleva a la bienvenida', async () => {
-    sessionStorage.setItem(LLAVE_SESION, 'x');
+    localStorage.setItem(LLAVE_SESION, 'cookie-x');
     marco();
     const ficha = await abrirPerfil();
     fireEvent.click(ficha.getByRole('button', { name: 'Cerrar sesión' }));
     const dialogo = within(await screen.findByRole('dialog', { name: '¿Cerrar sesión?' }));
-    expect(sessionStorage.getItem(LLAVE_SESION)).toBe('x');
+    expect(localStorage.getItem(LLAVE_SESION)).toBe('cookie-x');
     fireEvent.click(dialogo.getByRole('button', { name: 'Cerrar sesión' }));
-    expect(sessionStorage.getItem(LLAVE_SESION)).toBeNull();
+    expect(localStorage.getItem(LLAVE_SESION)).toBeNull();
     expect(push).toHaveBeenCalledWith('/bienvenida');
   });
 

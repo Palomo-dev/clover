@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from app.core import cookie_sesion
 from app.core.db import obtener_db
 from app.core.limites import direccion, limitar
 from app.modulos.acceso import panel, rutas_panel, servicio
@@ -43,22 +44,31 @@ def enviar_codigo(cuerpo: SolicitudCodigo, request: Request, db: Session = Depen
     status_code=201,
     summary="Ingresar o crear la cuenta con el código recibido",
 )
-def ingresar(cuerpo: SolicitudIngreso, request: Request, db: Session = Depends(obtener_db)) -> SesionAbierta:
+def ingresar(
+    cuerpo: SolicitudIngreso, request: Request, response: Response, db: Session = Depends(obtener_db)
+) -> SesionAbierta:
     token, usuario, es_nuevo = servicio.ingresar(
         db, cuerpo.canal, cuerpo.destino, cuerpo.codigo, cuerpo.app, direccion(request)
     )
+    if web := cookie_sesion.app_de(request):
+        cookie_sesion.poner(response, request, web, token)
+        token = ""  # a la página no le llega: la guarda el navegador
     return SesionAbierta(token=token, es_nuevo=es_nuevo, usuario=UsuarioPublico.de(usuario))
 
 
 @router.delete("/acceso/sesiones/actual", status_code=204, summary="Cerrar la sesión")
 def cerrar(
+    request: Request,
     token: str | None = Depends(token_actual),
     _: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> Response:
     if token:
         servicio.cerrar_sesion(db, token)
-    return Response(status_code=204)
+    respuesta = Response(status_code=204)
+    if web := cookie_sesion.app_de(request):
+        cookie_sesion.quitar(respuesta, web)
+    return respuesta
 
 
 @router.get("/usuarios/yo", response_model=UsuarioPublico, summary="Mis datos")

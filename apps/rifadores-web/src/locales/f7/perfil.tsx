@@ -80,9 +80,7 @@ export function PantallaPerfil() {
   const carga = useDatos((r) => r.obtenerRifador(), []);
   // Los detalles de las filas son de apoyo: si fallan, la fila sale sin ellos.
   const apoyo = useDatos(async (r) => {
-    const [videos, grupos, rifas] = await Promise.all([r.listarVideos().catch(() => null), r.listarGrupos().catch(() => null), r.listarRifas().catch(() => null)]);
-    const enVenta = rifas?.filter((x) => x.estado === 'En venta') ?? [];
-    const automaticas = rifas ? (await Promise.all(enVenta.map((x) => r.obtenerAutomaticas(x.id).catch(() => null)))).filter((x) => x?.activa).length : null;
+    const [videos, grupos, automaticas] = await Promise.all([r.listarVideos().catch(() => null), r.listarGrupos().catch(() => null), r.contarAutomaticas().catch(() => null)]);
     return { videos, grupos, automaticas };
   }, []);
   const idioma = useIdiomaApp();

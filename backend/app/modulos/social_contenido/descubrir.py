@@ -365,6 +365,41 @@ def registrar_vista(
 ) -> dict[str, Any]:
     """`salida`: «deslizo» si pasó al siguiente. Si fue enseguida no cuenta como vista, hasta que lo vea bien.
     Devuelve también la propuesta de ver más de ese tema, si toca."""
+    video, nueva, propuesta = _anotar_vista(db, usuario, codigo, segundos, salida, persona, premio_id)
+    db.commit()
+    vistas = db.scalar(select(func.count()).where(Vista.video_id == video.id, Vista.rapida.is_(False))) or 0
+    return {"codigo": video.codigo, "registrada": nueva, "vistas": vistas, "propuesta": propuesta}
+
+
+def registrar_vistas(
+    db: Session,
+    usuario: Usuario,
+    vistas: list[tuple[str, int, str | None, uuid.UUID | None]],
+    persona: LugarPersona | None = None,
+) -> dict[str, Any]:
+    """Varias de una vez, en el orden en que las vio. Un video que ya no está no daña las demás."""
+    registradas, propuesta = 0, None
+    for codigo, segundos, salida, premio_id in vistas:
+        try:
+            _, nueva, propuso = _anotar_vista(db, usuario, codigo, segundos, salida, persona, premio_id)
+        except NoEncontrado:
+            continue
+        registradas += nueva
+        propuesta = propuso or propuesta
+    db.commit()
+    return {"registradas": registradas, "propuesta": propuesta}
+
+
+def _anotar_vista(
+    db: Session,
+    usuario: Usuario,
+    codigo: str,
+    segundos: int,
+    salida: str | None,
+    persona: LugarPersona | None,
+    premio_id: uuid.UUID | None,
+) -> tuple[Video, bool, dict[str, str] | None]:
+    """El video, si es la primera vez que lo ve y la propuesta. Sin commit."""
     video = video_visible(db, codigo, usuario)
     rapida = gustos.es_rapida(video, segundos, salida)
     nueva = (
@@ -394,9 +429,7 @@ def registrar_vista(
     if persona is not None and not rapida and not proveedores.obtener("juego_responsable").bloqueo(db, usuario):
         db.flush()
         propuesta = gustos.proponer(db, usuario, video, orden.condiciones_de(usuario, persona, False))
-    db.commit()
-    vistas = db.scalar(select(func.count()).where(Vista.video_id == video.id, Vista.rapida.is_(False))) or 0
-    return {"codigo": video.codigo, "registrada": bool(nueva), "vistas": vistas, "propuesta": propuesta}
+    return video, bool(nueva), propuesta
 
 
 def _guardar(db: Session, usuario: Usuario, rifa_id: uuid.UUID, video_id: uuid.UUID | None) -> None:

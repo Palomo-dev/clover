@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Clover API",
-    "description": "\nAPI de **Clover**, plataforma de rifas de Colombia.\n\n- Errores con formato único: `{\"error\": {\"codigo\", \"mensaje\", \"detalles\"}}`. El `codigo` es estable;\n  el `mensaje` está en español y se puede mostrar tal cual.\n- Dinero en pesos enteros. Fechas con zona horaria; el negocio corre en America/Bogota.\n- `GET /entorno` dice si es ensayo: en ensayo ninguna compra es real y los clientes muestran la banda.\n- `GET /parametros` entrega porcentajes y límites con su fuente («ley» o «supuesto»).\n- Autenticación: `Authorization: Bearer <token>` (se obtiene con `POST /acceso/sesiones`).\n",
+    "description": "\nAPI de **Clover**, plataforma de rifas de Colombia.\n\n- Errores con formato único: `{\"error\": {\"codigo\", \"mensaje\", \"detalles\"}}`. El `codigo` es estable;\n  el `mensaje` está en español y se puede mostrar tal cual.\n- Dinero en pesos enteros. Fechas con zona horaria; el negocio corre en America/Bogota.\n- `GET /entorno` dice si es ensayo: en ensayo ninguna compra es real y los clientes muestran la banda.\n- `GET /parametros` entrega porcentajes y límites con su fuente («ley» o «supuesto»).\n- Autenticación: `Authorization: Bearer <token>` (se obtiene con `POST /acceso/sesiones`). Las dos webs mandan\n  `X-Clover-App: compradores | rifadores` y reciben la sesión en una cookie: `token` les llega vacío.\n",
     "version": "0.1.0"
   },
   "paths": {
@@ -41366,6 +41366,164 @@
             "description": "Demasiadas consultas o intentos",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/videos/vistas": {
+      "post": {
+        "tags": [
+          "Social · contenido"
+        ],
+        "summary": "Registrar varios videos vistos en una sola petición (idempotente)",
+        "operationId": "varias_vistas_videos_vistas_post",
+        "parameters": [
+          {
+            "name": "municipio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 5
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Municipio de quien mira (código DANE de 5 cifras)",
+              "title": "Municipio"
+            },
+            "description": "Municipio de quien mira (código DANE de 5 cifras)"
+          },
+          {
+            "name": "departamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia)",
+              "title": "Departamento"
+            },
+            "description": "Departamento de quien mira (código DANE de 2 cifras, p. ej. 05 Antioquia)"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoVistas"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Varias Vistas Videos Vistas Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorRespuesta"
                 }
@@ -98311,6 +98469,25 @@
         "type": "object",
         "title": "CuerpoVista"
       },
+      "CuerpoVistas": {
+        "properties": {
+          "vistas": {
+            "items": {
+              "$ref": "#/components/schemas/UnaVista"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Vistas",
+            "description": "En el orden en que los vio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vistas"
+        ],
+        "title": "CuerpoVistas"
+      },
       "Cumplimiento": {
         "properties": {
           "cuantos": {
@@ -119669,6 +119846,58 @@
           "aproximado"
         ],
         "title": "UbicacionSalida"
+      },
+      "UnaVista": {
+        "properties": {
+          "segundos": {
+            "type": "integer",
+            "maximum": 3600.0,
+            "minimum": 0.0,
+            "title": "Segundos",
+            "description": "Hasta qué segundo del video llegó (se guarda el mayor)",
+            "default": 0
+          },
+          "salida": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "deslizo",
+                  "otra"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salida",
+            "description": "«deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema"
+          },
+          "premio_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premio Id",
+            "description": "En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese"
+          },
+          "codigo": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Codigo",
+            "description": "Código del video"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo"
+        ],
+        "title": "UnaVista"
       },
       "Unirse": {
         "properties": {

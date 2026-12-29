@@ -209,8 +209,8 @@ Resources:
         ParametersInCacheKeyAndForwardedToOrigin:
           EnableAcceptEncodingBrotli: false
           EnableAcceptEncodingGzip: false
-          HeadersConfig: { HeaderBehavior: whitelist, Headers: [Host, Authorization, Origin] }
-          CookiesConfig: { CookieBehavior: none }
+          HeadersConfig: { HeaderBehavior: whitelist, Headers: [Host, Authorization, Origin, X-Clover-App] }
+          CookiesConfig: { CookieBehavior: whitelist, Cookies: [__Host-clover_comprador, __Host-clover_rifador] }
           QueryStringsConfig: { QueryStringBehavior: whitelist, QueryStrings: [ancho, enlace] }
   Cabeceras:
     Type: AWS::CloudFront::ResponseHeadersPolicy
@@ -230,6 +230,20 @@ Resources:
           Items:
             # Camara: cedula, factura y codigo QR. Microfono: videos. Ubicacion: rifas cercanas y registro de la compra.
             - { Header: Permissions-Policy, Value: "camera=(self), microphone=(self), geolocation=(self), payment=()", Override: false }
+  # La sesion solo cuenta si la pide nuestra web (X-Clover-App). Una foto puesta en la pagina lleva la cookie sin
+  # pedirla: se quita aqui, para que toda la gente comparta la misma copia.
+  CookieSoloSiSePide:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: clover-cookie-si-se-pide
+      AutoPublish: true
+      FunctionConfig: { Comment: quita la cookie si la web no pidio la sesion, Runtime: cloudfront-js-2.0 }
+      FunctionCode: |
+        function handler(event) {
+          var r = event.request;
+          if (!r.headers['x-clover-app']) r.cookies = {};
+          return r;
+        }
   SinWww:
     Type: AWS::CloudFront::Function
     Properties:
@@ -288,6 +302,7 @@ Resources:
             AllowedMethods: [GET, HEAD, OPTIONS]
             Compress: false
             CachePolicyId: !Ref CopiaMedios
+            FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt CookieSoloSiSePide.FunctionMetadata.FunctionARN }]
             ResponseHeadersPolicyId: !Ref Cabeceras
           - PathPattern: /rifas/*/portada
             TargetOriginId: balanceador
@@ -295,6 +310,7 @@ Resources:
             AllowedMethods: [GET, HEAD, OPTIONS]
             Compress: false
             CachePolicyId: !Ref CopiaMedios
+            FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt CookieSoloSiSePide.FunctionMetadata.FunctionARN }]
             ResponseHeadersPolicyId: !Ref Cabeceras
           - PathPattern: /rifas/*/video
             TargetOriginId: balanceador
@@ -302,6 +318,7 @@ Resources:
             AllowedMethods: [GET, HEAD, OPTIONS]
             Compress: false
             CachePolicyId: !Ref CopiaMedios
+            FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt CookieSoloSiSePide.FunctionMetadata.FunctionARN }]
             ResponseHeadersPolicyId: !Ref Cabeceras
           - PathPattern: /videos/*/contenido
             TargetOriginId: balanceador
@@ -309,6 +326,7 @@ Resources:
             AllowedMethods: [GET, HEAD, OPTIONS]
             Compress: false
             CachePolicyId: !Ref CopiaMedios
+            FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt CookieSoloSiSePide.FunctionMetadata.FunctionARN }]
             ResponseHeadersPolicyId: !Ref Cabeceras
           - PathPattern: /videos/*/portada
             TargetOriginId: balanceador
@@ -316,6 +334,7 @@ Resources:
             AllowedMethods: [GET, HEAD, OPTIONS]
             Compress: false
             CachePolicyId: !Ref CopiaMedios
+            FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt CookieSoloSiSePide.FunctionMetadata.FunctionARN }]
             ResponseHeadersPolicyId: !Ref Cabeceras
 
   Nombres:

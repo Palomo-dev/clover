@@ -66,6 +66,7 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_CORS_ORIGENES` | no | `https://DOMINIO,https://www.DOMINIO,https://rifadores.DOMINIO` | Orígenes que pueden llamar desde el navegador |
 | `CLOVER_PROXIES_CONFIABLES` | no | `100.64.0.0/10` (verificar) | De quién se acepta `X-Forwarded-For` para leer la IP real |
 | `CLOVER_LIMITE_CONSULTAS_MINUTO` | no | `30` | Límite por IP en rutas sensibles (códigos, verificador, archivos). Se cuenta en PostgreSQL, entre todas las copias de la API |
+| `CLOVER_CATALOGO_SEGUNDOS` | no | `3` | Cuánto sirve la misma lista de rifas a quien mira sin cuenta. `0`: se lee cada vez |
 | `CLOVER_LIMITE_CONCURRENCIA` | no | `200` | Peticiones simultáneas antes de responder 503 |
 | `CLOVER_LOG_NIVEL` | no | `INFO` | Nunca `DEBUG` en internet |
 | `CLOVER_LOG_JSON` | no | `true` | Registros estructurados |
@@ -88,7 +89,7 @@ apagado); si hace falta entrar desde afuera para una copia, se prende un rato y 
 | Variable | Secreta | Valor | Para qué |
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_CLOVER_DATOS` | no | `api` | Sin esto muestra datos de ejemplo |
-| `NEXT_PUBLIC_CLOVER_API_URL` | no | `https://api.DOMINIO` | API pública |
+| `NEXT_PUBLIC_CLOVER_API_URL` | no | `https://api.DOMINIO` | API pública. Tiene que ser del mismo dominio que la web: la sesión va en una cookie y el navegador no la manda a otro sitio |
 | `NEXT_PUBLIC_CLOVER_ENSAYO` | no | `1` | Banda de ensayo |
 
 ## Web de rifadores (Vercel, `clover-rifadores`)

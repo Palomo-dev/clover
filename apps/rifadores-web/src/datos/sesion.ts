@@ -5,6 +5,7 @@
  * (`401 SESION_REEMPLAZADA`). El repositorio avisa por aquí y la raíz de la app muestra el aviso.
  */
 import { useEffect, useState } from 'react';
+import { guardaDeSesion } from '@clover/tokens/red';
 
 const EVENTO = 'clover-sesion-reemplazada';
 
@@ -46,14 +47,7 @@ export function useSesionVencida(): boolean {
   return vencida;
 }
 
-/** Donde el repositorio de la API guarda la sesión de esta pestaña. */
 export const LLAVE_SESION = 'clover-rifadores-token';
 
-/** Cierra la sesión en este navegador. Quien llama lleva a `/bienvenida`. */
-export function cerrarSesion() {
-  try {
-    window.sessionStorage.removeItem(LLAVE_SESION);
-  } catch {
-    /* sin almacenamiento: no hay sesión guardada */
-  }
-}
+/** Dice que hay sesión en este navegador; la sesión de verdad va en una cookie que la página no puede leer. */
+export const marcaSesion = guardaDeSesion(LLAVE_SESION);

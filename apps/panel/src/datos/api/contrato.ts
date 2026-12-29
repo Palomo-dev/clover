@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 550 · Rutas: 630
+ * Esquemas: 552 · Rutas: 631
  */
 
 export interface AbrirConversacion {
@@ -1640,6 +1640,11 @@ export interface CuerpoVista {
   salida?: "deslizo" | "otra" | null;
   /** En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese */
   premio_id?: string | null;
+}
+
+export interface CuerpoVistas {
+  /** En el orden en que los vio */
+  vistas: UnaVista[];
 }
 
 export interface Cumplimiento {
@@ -5515,6 +5520,17 @@ export interface UbicacionSalida {
   aproximado: boolean;
 }
 
+export interface UnaVista {
+  /** Hasta qué segundo del video llegó (se guarda el mayor) */
+  segundos?: number;
+  /** «deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema */
+  salida?: "deslizo" | "otra" | null;
+  /** En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese */
+  premio_id?: string | null;
+  /** Código del video */
+  codigo: string;
+}
+
 export interface Unirse {
   enlace?: string | null;
 }
@@ -6006,6 +6022,7 @@ export interface Esquemas {
   CuerpoTipo: CuerpoTipo;
   CuerpoVideo: CuerpoVideo;
   CuerpoVista: CuerpoVista;
+  CuerpoVistas: CuerpoVistas;
   Cumplimiento: Cumplimiento;
   CupoInicio: CupoInicio;
   CupoSalida: CupoSalida;
@@ -6361,6 +6378,7 @@ export interface Esquemas {
   TramiteSalida: TramiteSalida;
   UbicacionCompra: UbicacionCompra;
   UbicacionSalida: UbicacionSalida;
+  UnaVista: UnaVista;
   Unirse: Unirse;
   UsuarioPublico: UsuarioPublico;
   ValidacionRegistro: ValidacionRegistro;
@@ -7038,6 +7056,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /usuarios/yo/textos-legales",
   "POST /verificador/pdf",
   "POST /verificador/reportes",
+  "POST /videos/vistas",
   "POST /videos/{codigo}/compartidos",
   "POST /videos/{codigo}/vistas",
   "PUT /admin/asistente/consumo/{usuario_id}/limite",

@@ -358,6 +358,27 @@ def _puntos(db: Any, usuario: Any, categoria: str = "motos") -> float:
     return fila.aprendido.get(categoria, 0.0)
 
 
+def test_varias_vistas_en_una_peticion_valen_lo_mismo(cliente, db) -> None:
+    laura, una = crear_usuario(db)
+    pedro, todas = crear_usuario(db)
+    motos = [_video(db, "Motos") for _ in range(6)]
+    lista = [(v, 1, "deslizo") for v in motos[:3]] + [(v, 20, "otra") for v in motos[3:5]]
+    for v, segundos, salida in lista:
+        _pasar(cliente, cabeceras(una), v, segundos, salida)
+    cuerpo = [{"codigo": v.codigo, "segundos": s, "salida": salida} for v, s, salida in lista]
+    cuerpo.insert(1, {"codigo": "VD-NO-EXISTE", "segundos": 9})
+    r = cliente.post("/videos/vistas", headers=cabeceras(todas), json={"vistas": cuerpo})
+    assert r.status_code == 200 and r.json() == {"registradas": 5, "propuesta": None}
+    assert _puntos(db, pedro) == pytest.approx(_puntos(db, laura), abs=0.01)
+    # La propuesta llega igual con el tercero que ve bien, y repetir no cuenta dos veces.
+    tercero = [{"codigo": motos[5].codigo, "segundos": 20, "salida": "otra"}]
+    r = cliente.post("/videos/vistas", headers=cabeceras(todas), json={"vistas": tercero}).json()
+    assert r["registradas"] == 1 and (r["propuesta"] is None or r["propuesta"]["categoria"] == "motos")
+    assert cliente.post("/videos/vistas", headers=cabeceras(todas), json={"vistas": tercero}).json()["registradas"] == 0
+    assert cliente.post("/videos/vistas", json={"vistas": tercero}).status_code == 401
+    assert cliente.post("/videos/vistas", headers=cabeceras(todas), json={"vistas": tercero * 21}).status_code == 422
+
+
 def test_pasar_rapido_baja_un_poco_el_tema(cliente, db) -> None:
     laura, token = crear_usuario(db)
     h = cabeceras(token)

@@ -9,7 +9,7 @@
  *   buzón simulado (`/ensayo/buzon`), para poder recorrer la app contra la API.
  */
 import type { PruebaVida } from '@clover/tokens/prueba-vida';
-import { crearMemoria, type Memoria, type ReglaMemoria } from '@clover/tokens/red';
+import { crearMemoria, marcaDeSesion, type Memoria, type ReglaMemoria } from '@clover/tokens/red';
 import { REGLAS } from '../ejemplo/datos';
 import { cifrasBoleto, fijarMoneda, nombreMes } from '../formato';
 import { ErrorRepositorio, type BloqueNumeros, type DatosCuenta, type DatosPersona, type MapaNumeros, type RepositorioRifadores } from '../repositorio';
@@ -227,6 +227,11 @@ export interface OpcionesApi {
   token?: () => string | null;
   /** Guarda el token que entrega `POST /acceso/sesiones`. */
   guardarToken?: (token: string | null) => void;
+  /**
+   * La web: la sesión va en una cookie que la página no puede leer. `token` y `guardarToken` manejan entonces una marca
+   * que solo dice que hay sesión y cambia en cada ingreso.
+   */
+  sesionEnCookie?: boolean;
   /** Solo en ensayo: correo con el que se entra solo, leyendo el código del buzón simulado. */
   correoEnsayo?: string;
   /** Idioma de la app (`es`, `en`, `pt`): va en `Accept-Language` en cada llamada. */
@@ -329,7 +334,7 @@ export function crearCliente(opciones: OpcionesApi, memoria: Memoria = crearMemo
 }
 
 /** La respuesta tal cual (para bajar archivos). Los errores salen igual que en `crearCliente`. */
-export function crearClienteCrudo({ url: u, baseUrl, token, idioma, fetch: f }: OpcionesApi): PedirCrudo {
+export function crearClienteCrudo({ url: u, baseUrl, token, sesionEnCookie, idioma, fetch: f }: OpcionesApi): PedirCrudo {
   const url = (u ?? baseUrl ?? 'http://localhost:8000').replace(/\/$/, '');
   return async function pedirCrudo(ruta: string, init: RequestInit & { json?: unknown } = {}): Promise<Response> {
     const { json, ...resto } = init;
@@ -340,10 +345,12 @@ export function crearClienteCrudo({ url: u, baseUrl, token, idioma, fetch: f }: 
     // Con FormData (POST /archivos) el Content-Type con su separador lo pone fetch.
     if (json !== undefined) cabeceras.set('Content-Type', 'application/json');
     const t = token?.();
-    if (t) cabeceras.set('Authorization', `Bearer ${t}`);
+    const conCookie = sesionEnCookie && (t || ruta === '/acceso/sesiones');
+    if (conCookie) cabeceras.set('X-Clover-App', 'rifadores');
+    else if (t && !sesionEnCookie) cabeceras.set('Authorization', `Bearer ${t}`);
     let r: Response;
     try {
-      r = await (f ?? fetch)(`${url}${ruta}`, { ...resto, headers: cabeceras, ...(json !== undefined ? { body: JSON.stringify(json) } : {}) });
+      r = await (f ?? fetch)(`${url}${ruta}`, { ...resto, headers: cabeceras, ...(conCookie ? { credentials: 'include' as const } : {}), ...(json !== undefined ? { body: JSON.stringify(json) } : {}) });
     } catch {
       throw new ErrorRepositorio('red', 'No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.');
     }
@@ -1221,8 +1228,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     const codigo = /\b(\d{6})\b/.exec(ultimo?.cuerpo ?? '')?.[1];
     if (!codigo) return false;
     const s = await pedir<C.SesionAbierta>('/acceso/sesiones', { method: 'POST', json: { canal: 'correo', destino, codigo, app: 'rifadores' } });
-    guardar(s.token);
-    tokenEnsayo = s.token;
+    tokenEnsayo = opciones.sesionEnCookie ? marcaDeSesion() : s.token;
+    guardar(tokenEnsayo);
     return true;
   }
 
@@ -1465,7 +1472,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
           method: 'POST',
           json: { canal: pendiente.canal, destino: pendiente.destino, codigo, app: 'rifadores' },
         });
-        guardar(s.token);
+        guardar(opciones.sesionEnCookie ? marcaDeSesion() : s.token);
         reemplazada = false;
       } catch (e) {
         if (e instanceof ErrorApi && e.codigo === 'invalido') {

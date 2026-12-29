@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**657 de 657 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**658 de 658 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -285,6 +285,7 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | C17 | `GET` | `/videos/{codigo}/contenido` | Archivo del video (Range) | listo |
 | C17 | `GET` | `/videos/{codigo}/portada` | Portada del video | listo |
 | C17 | `POST` | `/videos/{codigo}/vistas` | Vista idempotente | listo |
+| C17 | `POST` | `/videos/vistas` | Varias vistas en una petición | listo |
 | C17 | `PUT` | `/videos/{codigo}/guardado` | Guardar | listo |
 | C17 | `DELETE` | `/videos/{codigo}/guardado` | Quitar de guardados | listo |
 | C17 | `POST` | `/videos/{codigo}/compartidos` | Compartir | listo |

@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 630 rutas · 550 esquemas
+// Clover API 0.1.0 · 631 rutas · 552 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -1453,6 +1453,11 @@ export interface CuerpoVista {
   salida?: "deslizo" | "otra" | null;
   /** En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese */
   premio_id?: string | null;
+}
+
+export interface CuerpoVistas {
+  /** En el orden en que los vio */
+  vistas: UnaVista[];
 }
 
 export interface Cumplimiento {
@@ -5440,6 +5445,17 @@ export interface UbicacionSalida {
   aproximado: boolean;
 }
 
+export interface UnaVista {
+  /** Hasta qué segundo del video llegó (se guarda el mayor) */
+  segundos?: number;
+  /** «deslizo»: pasó al siguiente video. Con menos de 3 segundos, baja un poco ese tema */
+  salida?: "deslizo" | "otra" | null;
+  /** En un combo, el premio al que saltó: de los intereses, la vista cuenta solo para ese */
+  premio_id?: string | null;
+  /** Código del video */
+  codigo: string;
+}
+
 export interface Unirse {
   enlace?: string | null;
 }
@@ -6069,6 +6085,7 @@ export const RUTAS = {
   "GET /videos/{codigo}": "Record<string, unknown>",
   "GET /videos/{codigo}/contenido": "void",
   "GET /videos/{codigo}/portada": "void",
+  "POST /videos/vistas": "Record<string, unknown>",
   "POST /videos/{codigo}/vistas": "Record<string, unknown>",
   "PUT /videos/{codigo}/guardado": "Record<string, unknown>",
   "DELETE /videos/{codigo}/guardado": "Record<string, unknown>",

@@ -25,5 +25,7 @@ export type MotivoReporteAutomatica = keyof typeof MOTIVOS_REPORTE_AUTOMATICA;
 export interface ServiciosAutomaticas {
   /** Las últimas 100, de todas las rifas y la más nueva primero. */
   listarRespuestasAutomaticas(): Promise<RespuestaAutomatica[]>;
+  /** En cuántas de sus rifas en venta están encendidas. */
+  contarAutomaticas(): Promise<number>;
   reportarRespuestaAutomatica(id: string, motivo: MotivoReporteAutomatica, detalle?: string): Promise<void>;
 }

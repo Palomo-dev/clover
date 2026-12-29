@@ -21,6 +21,11 @@ Aditivo, sin migración. Las apps ya lo usan.
 | Asistente | 503 `ASISTENTE_OCUPADO` cuando ya atiende el máximo a la vez: se puede repetir en unos segundos. |
 | `POST /acceso/codigos` | 429 `MUCHOS_CODIGOS_HOY` al pasar el máximo del día para ese correo o celular. |
 | Cualquier 429 `DEMASIADOS_INTENTOS` | `detalles.segundos` dice cuánto falta. |
+| Todas las que responden JSON o CSV | Salen comprimidas (gzip) si quien pide lo acepta. No cambian los eventos en vivo, los videos ni `/acceso`. |
+| `GET /rifas` sin sesión | La misma lista sirve hasta 3 segundos (`CLOVER_CATALOGO_SEGUNDOS`). Al apartar un número siempre se confirma en la base. |
+| Cualquier texto de más de 10.000 caracteres | 422 `TEXTO_MUY_LARGO`, aunque el campo no diga su propio máximo. |
+| `POST /videos/vistas` | Nueva. Hasta 20 videos vistos en una petición, en el orden en que los vio. Responde `registradas` y `propuesta`. La de un solo video sigue igual. |
+| `POST /acceso/sesiones` y `DELETE /acceso/sesiones/actual` | Con la cabecera `X-Clover-App: compradores` o `rifadores` la sesión va en una cookie que la página no puede leer y `token` llega vacío. Las dos webs la usan; las apps del celular y el panel siguen con `Authorization`. La cookie sin esa cabecera no vale. |
 
 ## 29/12/2026 · El video del premio se ve en la rifa y en la revisión (CM, CW, P)
 

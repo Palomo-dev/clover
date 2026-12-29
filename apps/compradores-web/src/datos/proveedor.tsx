@@ -19,9 +19,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { conInvitado, type Comprador, type RepositorioCompradores } from '@clover/datos-compradores';
 import { ESCENAS_CONTROL, crearRepositorioEjemplo, type EscenaControl } from '@clover/datos-compradores/ejemplo';
 import { crearRepositorioApi } from '@clover/datos-compradores/api';
+import { guardaDeSesion } from '@clover/tokens/red';
 import { AvisoInvitado } from '@/locales/aviso-invitado';
 import { AvisoSesionPerdida } from '@/locales/sesion-perdida';
-import { URL_API } from './entorno';
+import { comoEstaPagina, URL_API } from './entorno';
 import { useHidratado } from './hidratado';
 import { almacenInvitado } from './invitado';
 import { alCambiarSesionPerdida, avisarSesionPerdida, conAvisoDeSesion, sesionPerdidaActual } from './sesion-perdida';
@@ -29,7 +30,8 @@ import { alCambiarSesionPerdida, avisarSesionPerdida, conAvisoDeSesion, sesionPe
 export { useHidratado } from './hidratado';
 
 const CLAVE_SESION = 'clover-compradores-sesion';
-const CLAVE_TOKEN = 'clover-compradores-token';
+/** Dice que hay sesión; la sesión de verdad va en una cookie que la página no puede leer. */
+const marca = guardaDeSesion('clover-compradores-token');
 const CLAVE_RESERVAS = 'clover-compradores-reservas';
 
 /** Las reservas sin sesión de esta pestaña: así recargar no las pierde. */
@@ -76,13 +78,10 @@ function crearSegunEntorno(): RepositorioCompradores {
   if (modo === 'api') {
     // En modo API no hay datos de ejemplo: lo que no tiene ruta falla con `no_implementado` (ver BRECHAS-api.md).
     return crearRepositorioApi({
-      baseUrl: URL_API,
-      token: () => (typeof window === 'undefined' ? null : window.localStorage.getItem(CLAVE_TOKEN)),
-      guardarToken: (t) => {
-        if (typeof window === 'undefined') return;
-        if (t) window.localStorage.setItem(CLAVE_TOKEN, t);
-        else window.localStorage.removeItem(CLAVE_TOKEN);
-      },
+      baseUrl: comoEstaPagina(URL_API),
+      sesionEnCookie: true,
+      token: marca.leer,
+      guardarToken: marca.guardar,
       tokensReserva,
       alPerderSesion,
     });

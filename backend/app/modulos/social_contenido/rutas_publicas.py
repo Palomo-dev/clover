@@ -54,6 +54,14 @@ class CuerpoVista(BaseModel):
     )
 
 
+class UnaVista(CuerpoVista):
+    codigo: str = Field(max_length=40, description="Código del video")
+
+
+class CuerpoVistas(BaseModel):
+    vistas: list[UnaVista] = Field(min_length=1, max_length=20, description="En el orden en que los vio")
+
+
 class CuerpoPerfil(BaseModel):
     alias: str | None = Field(None, description="3 a 20 caracteres: letras, números, espacios, punto o guion; único")
     foto_ref: str | None = Field(
@@ -177,6 +185,17 @@ def portada(
         return Response(status_code=404)
     archivo = archivos.publico(db, v.portada_ref, PROPOSITOS_SERVIBLES)
     return fotos.responder(db, archivo, ancho, publico=v.estado == "publicado", if_none_match=if_none_match)
+
+
+@router.post("/videos/vistas", summary="Registrar varios videos vistos en una sola petición (idempotente)")
+def varias_vistas(
+    cuerpo: CuerpoVistas,
+    usuario: Usuario = Depends(usuario_actual),
+    persona: LugarPersona = Depends(donde_mira),
+    db: Session = Depends(obtener_db),
+) -> Objeto:
+    vistas = [(v.codigo, v.segundos, v.salida, v.premio_id) for v in cuerpo.vistas]
+    return descubrir.registrar_vistas(db, usuario, vistas, persona)
 
 
 @router.post("/videos/{codigo}/vistas", summary="Registrar que vi el video (idempotente)")

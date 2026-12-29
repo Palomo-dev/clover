@@ -301,15 +301,17 @@ def rifas_del_rifador(db: Session, rifador: Usuario) -> list[dict[str, Any]]:
             select(Rifa).where(Rifa.rifador_id == rifador.id, Rifa.estado == EstadoRifa.EN_VENTA).order_by(Rifa.codigo)
         )
     )
+    activas = set(
+        db.scalars(select(Automatica.rifa_id).where(Automatica.rifa_id.in_([r.id for r in filas]), Automatica.activa))
+    )
     salida = []
     for r in filas:
-        cfg = db.get(Automatica, r.id)
         salida.append(
             {
                 "codigo": r.codigo,
                 "nombre": r.nombre_premio,
                 "sorteo": rifas.fecha_txt(rifas.bogota(r.fecha_sorteo)) if r.fecha_sorteo else None,
-                "activa": bool(cfg and cfg.activa),
+                "activa": r.id in activas,
             }
         )
     return salida
