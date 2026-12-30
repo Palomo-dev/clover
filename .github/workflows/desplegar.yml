@@ -1,0 +1,147 @@
+# Despliegue a AWS. Aquí está guardado, no activo: GitHub solo lo ve en .github/workflows/ de la rama `main`
+# (infra/aws/LEEME.md, paso 6). Se corre a mano: Actions → Desplegar → Run workflow.
+#
+# Orden: imágenes → tarea de la API → migrar la base → servicios. Si la migración falla, lo que está en línea sigue igual.
+name: Desplegar
+
+on:
+  workflow_dispatch:
+    inputs:
+      volver_a:
+        description: "Para volver atrás: commit completo ya desplegado antes (40 letras y números). Vacío: despliega lo actual."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# Nunca dos a la vez, y ninguno se corta por la mitad.
+concurrency:
+  group: desplegar-produccion
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-2
+  ETIQUETA: ${{ inputs.volver_a || github.sha }}
+  DOMINIO: ${{ vars.DOMINIO }}
+  ECR_REGISTRO: ${{ vars.ECR_REGISTRO }}
+
+jobs:
+  imagenes:
+    if: inputs.volver_a == ''
+    # Mismo tipo de procesador que en AWS (ARM): compila sin emular.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    environment: produccion
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        imagen: [api, compradores-web, rifadores-web, panel]
+    env:
+      IMAGEN: ${{ matrix.imagen }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROL_DESPLIEGUE }}
+          aws-region: us-east-2
+      - name: Construir y subir
+        run: |
+          set -euo pipefail
+          destino="$ECR_REGISTRO/clover/$IMAGEN:$ETIQUETA"
+          # Las etiquetas no se pueden pisar: si un intento anterior ya la subió, sirve esa.
+          if aws ecr describe-images --repository-name "clover/$IMAGEN" --image-ids "imageTag=$ETIQUETA" >/dev/null 2>&1; then
+            echo "Ya estaba: $destino"; exit 0
+          fi
+          # Si nada de lo que entra en esta imagen cambió, la de antes recibe la etiqueta nueva y no se compila otra vez.
+          # El mes entra en la huella: así, aunque no cambie el código, cada mes toma los arreglos del sistema base.
+          if [ "$IMAGEN" = api ]; then
+            entra=$(git rev-parse HEAD:backend)
+          else
+            entra=$(git rev-parse "HEAD:apps/$IMAGEN" HEAD:packages HEAD:package.json HEAD:package-lock.json HEAD:.dockerignore HEAD:infra/aws/web/Dockerfile)
+          fi
+          huella="igual-$(printf '%s\n' "$entra" "$DOMINIO" "$(date -u +%Y-%m)" | sha256sum | cut -c1-40)"
+          manifiesto=$(aws ecr batch-get-image --repository-name "clover/$IMAGEN" --image-ids "imageTag=$huella" \
+            --accepted-media-types application/vnd.oci.image.manifest.v1+json application/vnd.docker.distribution.manifest.v2+json \
+            --query 'images[0].imageManifest' --output text)
+          if [ -n "$manifiesto" ] && [ "$manifiesto" != None ]; then
+            aws ecr put-image --repository-name "clover/$IMAGEN" --image-tag "$ETIQUETA" --image-manifest "$manifiesto" >/dev/null
+            echo "Sin cambios: $destino es la misma imagen de $huella"; exit 0
+          fi
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRO"
+          if [ "$IMAGEN" = api ]; then
+            docker build --provenance=false -t "$destino" backend
+          else
+            docker build --provenance=false -f infra/aws/web/Dockerfile --build-arg "APP=$IMAGEN" --build-arg "DOMINIO=$DOMINIO" -t "$destino" .
+          fi
+          docker push "$destino"
+          docker tag "$destino" "$ECR_REGISTRO/clover/$IMAGEN:$huella"
+          docker push "$ECR_REGISTRO/clover/$IMAGEN:$huella"
+
+  desplegar:
+    needs: imagenes
+    if: ${{ !cancelled() && (needs.imagenes.result == 'success' || needs.imagenes.result == 'skipped') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    environment: produccion
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VOLVER_A: ${{ inputs.volver_a }}
+      ROL_CLOUDFORMATION: ${{ vars.AWS_ROL_CLOUDFORMATION }}
+    steps:
+      - name: Revisar los datos
+        run: |
+          [[ "$ETIQUETA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::volver_a debe ser un commit completo de 40 caracteres."; exit 1; }
+          [ -n "$DOMINIO" ] && [ -n "$ROL_CLOUDFORMATION" ] || { echo "::error::Faltan variables del entorno produccion."; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROL_DESPLIEGUE }}
+          aws-region: us-east-2
+      - name: Tareas de la API y de los trabajos
+        # Lo que no se nombra aquí (entorno, tamaño, invitados…) conserva el valor que ya tenía la pila.
+        run: |
+          aws cloudformation deploy --stack-name clover-tarea-api --template-file infra/aws/plantillas/40-tarea-api.yaml \
+            --role-arn "$ROL_CLOUDFORMATION" --no-fail-on-empty-changeset \
+            --parameter-overrides "Etiqueta=$ETIQUETA" "Dominio=$DOMINIO"
+          tarea=$(aws cloudformation describe-stacks --stack-name clover-tarea-api --query "Stacks[0].Outputs[?OutputKey=='TareaArn'].OutputValue" --output text)
+          trabajos=$(aws cloudformation describe-stacks --stack-name clover-tarea-api --query "Stacks[0].Outputs[?OutputKey=='TareaTrabajosArn'].OutputValue" --output text)
+          { echo "TAREA=$tarea"; echo "TAREA_TRABAJOS=$trabajos"; } >> "$GITHUB_ENV"
+      - name: Migrar la base
+        # Al volver atrás no se migra: el código anterior no conoce las migraciones nuevas.
+        if: env.VOLVER_A == ''
+        run: |
+          set -euo pipefail
+          exporta() { aws cloudformation list-exports --query "Exports[?Name=='$1'].Value" --output text; }
+          red="awsvpcConfiguration={subnets=[$(exporta clover-subredes-publicas)],securityGroups=[$(exporta clover-grupo-api)],assignPublicIp=ENABLED}"
+          corrida=$(aws ecs run-task --cluster clover --launch-type FARGATE --task-definition "$TAREA" --network-configuration "$red" \
+            --overrides '{"containerOverrides":[{"name":"api","command":["python","-m","app.modulos.piloto.arranque","migrar"]}]}' \
+            --query 'tasks[0].taskArn' --output text)
+          [[ "$corrida" == arn:* ]] || { echo "::error::ECS no pudo iniciar la migración."; exit 1; }
+          estado=""
+          for _ in $(seq 120); do
+            estado=$(aws ecs describe-tasks --cluster clover --tasks "$corrida" --query 'tasks[0].lastStatus' --output text)
+            [ "$estado" = STOPPED ] && break
+            sleep 10
+          done
+          aws logs get-log-events --log-group-name /clover/api --log-stream-name "api/api/${corrida##*/}" --query 'events[-25:].[message]' --output text || true
+          salida=$(aws ecs describe-tasks --cluster clover --tasks "$corrida" --query 'tasks[0].containers[0].exitCode' --output text)
+          [ "$estado" = STOPPED ] && [ "$salida" = 0 ] || { echo "::error::La migración no terminó bien (estado $estado, salida $salida). No se cambió lo que está en línea."; exit 1; }
+      - name: Servicios
+        run: |
+          aws cloudformation deploy --stack-name clover-servicios --template-file infra/aws/plantillas/50-servicios.yaml \
+            --role-arn "$ROL_CLOUDFORMATION" --no-fail-on-empty-changeset \
+            --parameter-overrides "Etiqueta=$ETIQUETA" "TareaApi=$TAREA" "TareaTrabajos=$TAREA_TRABAJOS"
+      - name: Comprobar desde internet
+        run: |
+          for u in "https://api.$DOMINIO/salud" "https://$DOMINIO/" "https://rifadores.$DOMINIO/" "https://panel.$DOMINIO/"; do
+            curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null -w "%{http_code} $u\n" "$u"
+          done
