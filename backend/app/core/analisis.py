@@ -4,7 +4,7 @@
     analisis().documento(SolicitudDocumento(...))  # si el papel se lee y parece auténtico
     analisis().foto(referencia)                    # si se puede publicar y qué texto trae
 
-«propio» es lo normal: los videos los mira el reconocedor de este servidor; fotos y papeles los mira una persona.
+«propio» es lo normal: videos y fotos los mira el reconocedor de este servidor; los papeles, una persona.
 «simulado» dice que todo está bien, así que solo sirve para las pruebas: ni en producción ni en internet se usa. Lo que
 nadie midió va en None. Quien consume deja en manos de una persona lo que no tiene respuesta.
 
@@ -61,6 +61,9 @@ class AnalisisVideo:
     texto_en_pantalla: str = ""
     se_ve: str = ""  # lo que más se ve, si no es el premio
     premios_medidos: bool = True  # falso si el premio no se puede reconocer con los ojos (un viaje, dinero)
+    habla: bool = True  # falso si nadie habla: no hay nada que entender
+    # Por condición del semáforo, qué se encontró y en qué segundo: «Dice «ganas seguro» (0:12).»
+    detalles: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,7 @@ class AnalisisFoto:
     solo_adultos_pb: int | None
     sin_violencia_pb: int | None  # ni violencia, ni sexo, ni odio
     texto_en_pantalla: str | None = ""  # None: no se leyó
+    detalles: dict[str, str] = field(default_factory=dict)
 
 
 class ProveedorAnalisis(Protocol):
@@ -136,8 +140,8 @@ class AnalisisSimulado:
 
 
 class AnalisisPropio:
-    """Los videos los mira el reconocedor de este servidor, en su propio trabajo: aquí no hay nada que responder (ver
-    `social_contenido/reconocimiento.py`). Las fotos y los papeles todavía no los mide: van en None."""
+    """Videos y fotos los mira el reconocedor de este servidor: aquí no hay nada que responder (ver
+    `social_contenido/reconocimiento.py` y `social_mensajes/fotos.py`). Los papeles no los mide: van en None."""
 
     nombre = "propio"
 
@@ -148,7 +152,7 @@ class AnalisisPropio:
         return AnalisisDocumento(None, None)
 
     def foto(self, archivo_ref: str) -> AnalisisFoto:
-        return AnalisisFoto(None, None, None)
+        raise AnalisisNoDisponible("Las fotos las mira `fotos.analizar`.")
 
 
 SIMULADO = AnalisisSimulado()

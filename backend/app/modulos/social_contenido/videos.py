@@ -32,7 +32,7 @@ from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.catalogo import motivos as catalogo_motivos
 from app.modulos.rifas import garantias, lugares, premios
 from app.modulos.rifas.modelos import EstadoRifa, Rifa, TipoLugar
-from app.modulos.social_contenido import adaptador_video, comun, conversion, tarjetas
+from app.modulos.social_contenido import adaptador_video, comun, contenido, conversion, tarjetas
 from app.modulos.social_contenido.adaptador_video import PROPOSITO_PORTADA, servicio_video
 from app.modulos.social_contenido.modelos import (
     MAQUINA_VIDEO,
@@ -220,10 +220,7 @@ def calcular_chequeos(
     escasez = comun.frases(texto, comun.ESCASEZ)
     falsa = False
     if escasez:
-        _vendidos, disponibles = tarjetas.conteos(db, [rifa]).get(rifa.id, (0, rifa.cantidad_boletos or 0))
-        total = rifa.cantidad_boletos or 1
-        umbral = int(comun.parametro(db, "soc_escasez_umbral_pb"))
-        falsa = disponibles * 10_000 >= umbral * total
+        falsa, disponibles, total = tarjetas.quedan_muchos(db, rifa)
         evidencia = (
             f"Dice «{escasez[0]}» y quedan {tarjetas.miles(disponibles)} de {tarjetas.miles(total)}."
             if falsa
@@ -1263,6 +1260,7 @@ def detalle_admin(db: Session, visor: Usuario, codigo: str) -> dict[str, Any]:
         "revision_automatica": proveedores.obtener("revision_automatica").de(db, "videos", str(video.id)),
         "transcripcion": (video.analisis or {}).get("transcripcion") or None,
         "texto_en_pantalla": (video.analisis or {}).get("texto_en_pantalla") or None,
+        **contenido.lo_que_dice(db, video, rifa),
         "historial": video.historial,
         **_decision(db, video),
         **enlaces(video),

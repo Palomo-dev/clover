@@ -1,17 +1,21 @@
 """Fotos que ve mucha gente (grupos, novedades y grupos públicos): nadie más las ve hasta que se aprueban. Las de un
 chat privado se envían de una vez."""
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from sqlalchemy import select
 
+from app.core import analisis as core_analisis
 from app.core.analisis import SIMULADO
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.avisos.modelos import Aviso
 from app.modulos.catalogo.modelos import Parametro
 from app.modulos.revision_automatica import motor
 from app.modulos.revision_automatica.modelos import Accion, Area
+from app.modulos.social_contenido.vision.cuidado import Cuidado
+from app.modulos.social_mensajes import fotos
 from app.modulos.social_mensajes.modelos import EstadoFoto, Foto
 from tests.fabricas import crear_admin
 from tests.social_mensajes.ayudas import abrir, comprador, enviar, equipo, escenario_rifa, h, subir_foto
@@ -178,6 +182,49 @@ def test_una_foto_dudosa_no_se_publica_sola(cliente: Any, db: Any, cambio: Any, 
     [f] = db.scalars(select(Foto))
     r = motor.ultima(db, Area.FOTOS, str(f.id))
     assert r.color == color and [c["clave"] for c in r.condiciones if c["color"] != "verde"] == [clave]
+
+
+@pytest.fixture
+def propio(monkeypatch: Any) -> None:
+    ajustes = core_analisis.obtener_settings().model_copy(update={"analisis": "propio"})
+    monkeypatch.setattr(core_analisis, "obtener_settings", lambda: ajustes)
+
+
+@pytest.mark.parametrize(
+    ("visto", "letrero", "clave", "detalle"),
+    [
+        (Cuidado(4000, 9950, menores=(0,)), "", "adultos", "Parece que sale un menor de edad."),
+        (Cuidado(9900, 500, armas=(0,)), "", "violencia", "Parece que sale un arma."),
+        (Cuidado(9900, 9950), "Escríbeme al 300 123 45 67", "contacto", None),
+        (Cuidado(9900, 9950), "", None, None),
+    ],
+)
+def test_el_reconocedor_propio_mira_la_foto(
+    cliente: Any, db: Any, monkeypatch: Any, propio: None, visto: Any, letrero: str, clave: str | None, detalle: Any
+) -> None:
+    _encender(db)
+    e = escenario_rifa(db)
+    canal = _novedad(cliente, e)[0]
+    monkeypatch.setattr(fotos.imagen, "abrir", lambda *_: None)  # la de la prueba no trae una imagen de verdad
+    monkeypatch.setattr(fotos.cuidado, "de_foto", lambda foto: visto)
+    renglones = [SimpleNamespace(texto=letrero, seguridad=99)] if letrero else []
+    monkeypatch.setattr(fotos.lector, "letreros", lambda foto: renglones)
+    motor.procesar(db)
+    [f] = db.scalars(select(Foto))
+    r = motor.ultima(db, Area.FOTOS, str(f.id))
+    assert [c["clave"] for c in r.condiciones if c["color"] != "verde"] == ([clave] if clave else [])
+    if detalle:
+        assert next(c for c in r.condiciones if c["clave"] == clave)["detalle"] == detalle
+    assert _ultimo(cliente, e["t_laura"], canal)["fotos_en_revision"] == (1 if clave else 0)
+
+
+def test_una_foto_que_no_abre_la_mira_una_persona(cliente: Any, db: Any, propio: None) -> None:
+    _encender(db)
+    e = escenario_rifa(db)
+    _novedad(cliente, e)
+    motor.procesar(db)
+    [f] = db.scalars(select(Foto))
+    assert motor.ultima(db, Area.FOTOS, str(f.id)).sin_analisis and f.estado == EstadoFoto.EN_REVISION
 
 
 def test_permiso_propio_y_nadie_decide_la_suya(cliente: Any, db: Any) -> None:

@@ -322,13 +322,14 @@ def _video(db: Session, r: Revision, minimos: dict[str, Any]) -> tuple[list[regl
 
 
 def _foto(db: Session, r: Revision, minimos: dict[str, Any]) -> tuple[list[reglas.Condicion], bool] | None:
+    from app.modulos.social_mensajes import fotos
     from app.modulos.social_mensajes.modelos import EstadoFoto, Foto
 
     f = db.get(Foto, uuid.UUID(r.objeto_id))
     if f is None or (f.estado != EstadoFoto.EN_REVISION and r.decision_persona is None):
         return None
     try:
-        vista = analisis().foto(f.referencia)
+        vista = fotos.analizar(db, f)
     except AnalisisNoDisponible:
         vista = None
     return reglas.foto(db, f.usuario_id, vista, minimos), vista is None

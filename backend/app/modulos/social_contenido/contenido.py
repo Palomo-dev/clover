@@ -1,4 +1,5 @@
-"""Qué producto, qué marca y qué tipo de contenido tiene cada video, con el reconocedor propio de `vision/`.
+"""Qué producto, qué marca y qué tipo de contenido tiene cada video, qué dice y si muestra algo que no puede salir, con
+los reconocedores propios de `vision/` y `escucha/`.
 
 Son dos trabajos de fondo; abrir Descubrir nunca espera por ellos:
 
@@ -11,6 +12,8 @@ se lo pasa al semáforo (`para_el_semaforo`).
 """
 
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, BinaryIO
 
@@ -23,10 +26,12 @@ from app.core import eventos, reloj
 from app.core.analisis import AnalisisEnCurso, AnalisisNoDisponible, AnalisisVideo, PremioVisto
 from app.core.errores import ErrorClover
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.catalogo.servicio import parametro
 from app.modulos.rifas import premios
-from app.modulos.rifas.modelos import PremioRifa
-from app.modulos.social_contenido import comun
+from app.modulos.rifas.modelos import PremioRifa, Rifa
+from app.modulos.social_contenido import comun, conversion, tarjetas
 from app.modulos.social_contenido.adaptador_video import PENDIENTE, servicio_video
+from app.modulos.social_contenido.escucha import dicho, voz
 from app.modulos.social_contenido.modelos import (
     EstadoReconocimiento,
     EstadoVideo,
@@ -36,13 +41,14 @@ from app.modulos.social_contenido.modelos import (
     VideoContenido,
     VideoPremio,
 )
-from app.modulos.social_contenido.vision import catalogo, cuadros, modelo, reconocer, texto
+from app.modulos.social_contenido.vision import catalogo, cuadros, cuidado, modelo, reconocer, texto
 from app.trabajos import sigue
 
 log = structlog.get_logger("clover.contenido")
 INTENTOS = 3
 ESPERA = timedelta(hours=1)
 SUGERIR_PB = 5000  # con menos, ni siquiera vale la pena preguntarle a alguien
+SIN_PROMESAS_PB = 9900  # lo que se leyó completo
 _E = EstadoReconocimiento
 
 
@@ -98,8 +104,31 @@ def _abrir(db: Session, video: Video) -> BinaryIO:
     return servicio_video().abrir(db, video.archivo_ref)[1]
 
 
+@dataclass(frozen=True)
+class Mirado:
+    visto: reconocer.Visto
+    cuidado: cuidado.Cuidado
+    segundos: tuple[int, ...]  # de cada foto que vio `cuidado`
+    oido: voz.Oido | None  # None: trae sonido y no se pudo oír
+
+
+def _mirar(flujo: BinaryIO, duracion: int, esperados: list[reconocer.Premio]) -> Mirado:
+    with conversion.copiar(flujo) as ruta:
+        fotos = cuadros.leer(ruta, cuadros.PARA_CUIDAR)
+        e = modelo.convertir([c.foto for c in fotos])
+        # El producto se reconoce con las mismas fotos con que se midió; las demás solo buscan lo que no puede salir.
+        suyas = [i for i, c in enumerate(fotos) if c.lugar % 3 == 1] or list(range(len(fotos)))
+        visto = reconocer.mirar([fotos[i] for i in suyas], duracion, esperados, e[suyas])
+        revisado = cuidado.mirar([c.foto for c in fotos], e)
+        try:
+            oido = voz.escuchar(ruta)
+        except conversion.VideoNoSirve:
+            oido = None
+    return Mirado(visto, revisado, tuple(int(c.segundo) for c in fotos), oido)
+
+
 def reconocer_videos(db: Session, maximo: int = 5) -> int:
-    """Trabajo: cada video tarda unos 10 segundos. Van de a pocos y sin tener nada bloqueado mientras se mira."""
+    """Trabajo: cada video tarda alrededor de un minuto. Van de a pocos y sin tener nada bloqueado mientras se mira."""
     ahora = reloj.ahora()
     ids = db.scalars(
         select(Video.id)
@@ -130,21 +159,21 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
         _declarar(db, PremioRifa.rifa_id == video.rifa_id, 10)
         esperados = _esperados(db, video.rifa_id)
         duracion, codigo = video.duracion_segundos, video.codigo
-        visto = None
+        mirado = None
         try:
             with _abrir(db, video) as flujo:
                 db.commit()
-                visto = reconocer.mirar(cuadros.sacar(flujo), duracion, esperados)
-        except (ErrorClover, cuadros.VideoNoAbre, OSError) as e:
+                mirado = _mirar(flujo, duracion, esperados)
+        except (ErrorClover, cuadros.VideoNoAbre, conversion.VideoNoSirve, OSError) as e:
             db.rollback()
             log.warning("video_sin_reconocer", video=codigo, motivo=type(e).__name__)
         except Exception:  # un video raro no puede dejar sin mirar a los que siguen
             db.rollback()
             log.exception("reconocer_fallido", video=codigo)
-        _guardar(db, ident, visto)
+        _guardar(db, ident, mirado)
         eventos.publicar(db, "video.reconocido", {"video_id": str(ident), "video_codigo": codigo})
         db.commit()
-        n += visto is not None
+        n += mirado is not None
     return n
 
 
@@ -165,7 +194,7 @@ def _esperados(db: Session, rifa_id: uuid.UUID) -> list[reconocer.Premio]:
     ]
 
 
-def _guardar(db: Session, video_id: uuid.UUID, visto: reconocer.Visto | None) -> None:
+def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None) -> None:
     ahora = reloj.ahora()
     db.execute(
         insert(VideoContenido)
@@ -177,22 +206,36 @@ def _guardar(db: Session, video_id: uuid.UUID, visto: reconocer.Visto | None) ->
     assert fila is not None and video is not None
     fila.intentos = 1 if fila.version < modelo.VERSION else fila.intentos + 1
     fila.version, fila.analizado_en = modelo.VERSION, ahora
-    if visto is None:
+    if mirado is None:
         fila.estado = "fallo"
         return
+    visto, revisado, oido = mirado.visto, mirado.cuidado, mirado.oido
+    palabras = oido.palabras if oido is not None and oido.habla else ()
+    hallados = dicho.en_voz(palabras)
+    letreros = dicho.letreros(visto.pantalla)
     minimo = int(comun.parametro(db, "soc_reconocer_minimo_pb"))
     fila.estado = "listo"
     fila.visto = {
         "cuadros": visto.cuadros,
         "formato": [visto.formato.codigo, visto.formato.seguridad_pb],
         "otros": [[h.codigo, h.seguridad_pb, list(h.segundos)] for h in visto.otros],
+        "adultos_pb": revisado.solo_adultos_pb,
+        "sano_pb": revisado.sin_violencia_pb,
+        **{
+            que: sorted({mirado.segundos[i] for i in donde})
+            for que, donde in (("menor", revisado.menores), ("desnudo", revisado.desnudos), ("arma", revisado.armas))
+        },
+        "voz": None if oido is None else {"habla": oido.habla, "claro_pb": oido.claro_pb},
+        "hallados": [[h.tipo, h.frase, h.segundo] for h in hallados],
+        "leidos": [[h.tipo, h.frase, x["inicio"]] for x in letreros for h in dicho.en_texto(x["texto"])],
     }
-    if video.estado == EstadoVideo.EN_REVISION or not (video.analisis or {}).get("texto_en_pantalla"):
-        video.analisis = {
-            "transcripcion": (video.analisis or {}).get("transcripcion", ""),
-            "texto_en_pantalla": visto.letreros,
-            "analizado_en": ahora.isoformat(),
-        }
+    video.analisis = {
+        "transcripcion": " ".join(p.texto for p in palabras),
+        "texto_en_pantalla": visto.letreros,
+        "lineas": dicho.renglones(palabras, hallados),
+        "letreros": letreros,
+        "analizado_en": ahora.isoformat(),
+    }
     if fila.formato_origen != Origen.PERSONA:
         seguro = visto.formato.seguridad_pb >= minimo
         fila.formato = visto.formato.codigo if seguro else None
@@ -256,16 +299,51 @@ def para_el_semaforo(db: Session, video: Video) -> AnalisisVideo:
     raros = [d["sugerido"]["producto_nombre"] for d in detalles.values() if d["sugerido"]]
     raros += [catalogo.PRODUCTO[c].nombre for c, *_ in f.visto.get("otros", []) if c in catalogo.PRODUCTO]
     con_ojos = {p.categoria for p in catalogo.visibles()}
+    v, detalles = f.visto, _detalles(db, video, f.visto)
+    oyo = v.get("voz")
+    habla = oyo is None or oyo["habla"]
+    claro = oyo["claro_pb"] if oyo is not None else None
+    sin_promesas = dicho.confianza(claro) if habla else SIN_PROMESAS_PB
     return AnalisisVideo(
         premios=vistos,
-        voz_pb=None,
-        sin_promesas_pb=None,
-        solo_adultos_pb=None,
-        sin_violencia_pb=None,
+        voz_pb=claro,
+        sin_promesas_pb=0 if "promesas_dichas" in detalles else sin_promesas,
+        solo_adultos_pb=v.get("adultos_pb"),
+        sin_violencia_pb=0 if any(h[0] == "odio" for h in (*v["hallados"], *v["leidos"])) else v.get("sano_pb"),
+        habla=habla,
+        detalles=detalles,
+        transcripcion=(video.analisis or {}).get("transcripcion") or "",
         texto_en_pantalla=(video.analisis or {}).get("texto_en_pantalla") or "",
         se_ve=", ".join(dict.fromkeys(n[:1].lower() + n[1:] for n in raros)),
         premios_medidos=all(p.categoria in con_ojos for p in _esperados(db, video.rifa_id)),
     )
+
+
+def _en(segundos: Sequence[int]) -> str:
+    """«en 0:03, 0:07 y 0:12»"""
+    veces = [f"{s // 60}:{s % 60:02d}" for s in segundos[:4]]
+    return "en " + (f"{', '.join(veces[:-1])} y {veces[-1]}" if len(veces) > 1 else veces[0])
+
+
+def _detalles(db: Session, video: Video, v: dict[str, Any]) -> dict[str, str]:
+    """Lo que encontró, en palabras: para que quien revisa vaya directo a ese segundo."""
+    rifa = db.get(Rifa, video.rifa_id)
+    assert rifa is not None
+    todos = [("Dice", *h) for h in v["hallados"]] + [("Muestra", *h) for h in v["leidos"]]
+    muchos = any(tipo == "escasez" for _, tipo, *_ in todos) and tarjetas.quedan_muchos(db, rifa)[0]
+
+    def frases(*tipos: str) -> list[str]:
+        suyas = [(como, frase, s) for como, tipo, frase, s in todos if tipo in tipos]
+        return [f"{como} «{frase}» {_en([s])}." for como, frase, s in suyas[:3]]
+
+    fuerte = [f"Parece que sale {n} {_en(v[k])}." for k, n in (("arma", "un arma"), ("desnudo", "un desnudo")) if v[k]]
+    salida = {
+        "promesas_dichas": frases("promesa", *(["escasez"] if muchos else [])),
+        "contacto_dicho": frases("contacto"),
+        "adultos": [f"Parece que sale un menor de edad {_en(v['menor'])}."] if v["menor"] else [],
+        "violencia": fuerte + frases("odio"),
+    }
+    return {k: " ".join(x) for k, x in salida.items() if x}
 
 
 # ---- Panel -------------------------------------------------------------------------------------------------------
@@ -316,6 +394,30 @@ def opciones(categoria: str | None) -> dict[str, list[dict[str, str]]]:
             for m in sorted(catalogo.marcas_de(categoria), key=lambda m: m.nombre.lower())
         ],
     }
+
+
+def lo_que_dice(db: Session, video: Video, rifa: Rifa) -> dict[str, Any]:
+    """Lo que se oye y se lee, por segundos y con lo que hay que mirar marcado. Vacío si todavía no se ha analizado."""
+    a = video.analisis or {}
+    f = db.get(VideoContenido, video.id)
+    lineas, letreros = a.get("lineas") or [], a.get("letreros") or []
+    marcados = [t for x in lineas for t in x["trozos"]] + letreros
+    if any(x["hallazgo"] == "escasez" for x in marcados) and not tarjetas.quedan_muchos(db, rifa)[0]:
+        lineas = [
+            {**x, "trozos": [{**t, "hallazgo": _si_no(t["hallazgo"], "escasez")} for t in x["trozos"]]} for x in lineas
+        ]
+        letreros = [{**x, "hallazgo": _si_no(x["hallazgo"], "escasez")} for x in letreros]
+    oyo = ((f.visto if f else None) or {}).get("voz")
+    minimo = parametro(db, "rev_videos_voz_pb", 8500)
+    return {
+        "voz": oyo and {**oyo, "se_entiende": not oyo["habla"] or oyo["claro_pb"] >= minimo},
+        "transcripcion_lineas": lineas,
+        "letreros": letreros,
+    }
+
+
+def _si_no(valor: str | None, cual: str) -> str | None:
+    return None if valor == cual else valor
 
 
 def del_video(db: Session, video: Video) -> dict[str, Any]:

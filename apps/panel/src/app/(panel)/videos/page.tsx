@@ -61,6 +61,8 @@ const HALLAZGO: Record<EtiquetaHallazgo, string> = {
   dinero_efectivo: "Dinero en efectivo",
   posible_menor: "Posible menor de edad",
   audio_incompleto: "Audio incompleto",
+  contacto_fuera: "Contacto por fuera",
+  odio_amenaza: "Odio o amenaza",
 };
 
 const REGLAS: [string, string][] = [
@@ -376,10 +378,10 @@ export default async function Videos({ searchParams }: { searchParams: Promise<P
                   <span>La transcripción quedó incompleta (confianza {d.transcripcionIncompleta} %). Escucha esa parte antes de decidir.</span>
                 </p>
               )}
-              {d.transcripcion.length === 0 && <p>{d.transcripcionTexto ? `«${d.transcripcionTexto}»` : "Este video no tiene voz, o todavía no la hemos pasado a texto."}</p>}
+              {d.transcripcion.length === 0 && <p>{d.transcripcionTexto ? `«${d.transcripcionTexto}»` : d.sinVoz ? "En este video no habla nadie." : "Todavía no hemos pasado a texto lo que dice."}</p>}
               <ol className="pn-dicho">
-                {d.transcripcion.map((l) => (
-                  <li key={l.inicio}>
+                {d.transcripcion.map((l, n) => (
+                  <li key={n}>
                     <IrA segundo={l.inicio} />
                     <p>{l.trozos.map((t, i) => (t.hallazgo ? <mark key={i}>{t.texto}</mark> : <span key={i}>{t.texto}</span>))}</p>
                     {l.etiqueta && <Hallazgo etiqueta={l.etiqueta} />}

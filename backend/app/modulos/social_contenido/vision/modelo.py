@@ -20,7 +20,7 @@ MODELOS = Path(__file__).parent / "modelos_ia"
 ARCHIVO = "siglip2_base_patch16_224_q4.onnx"
 LADO = 224
 FUERZA = 100.0  # de parecidos (0,05 a 0,15) a proporciones que suman 1
-VERSION = 2  # sube al cambiar el modelo, la capa, las frases o las reglas: los videos se vuelven a mirar
+VERSION = 3  # sube al cambiar el modelo, la capa, las frases o las reglas: los videos se vuelven a mirar
 ESCALA = 20.0  # la misma con la que se entrenó la capa
 _turno = threading.Lock()
 

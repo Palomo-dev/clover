@@ -15,7 +15,7 @@ internet, en Colombia*. Que su reglamento no mencione las rifas no es un permiso
 | Operador de la rifa | Grupo Empresarial en Línea (Paga Todo) | La Única; loterías departamentales | `app/modulos/operador/adaptadores.py` |
 | Avisos al celular | Expo Push (elegido el 29/12/2026, conector listo) | Firebase y Apple directo | `app/modulos/avisos/proveedores.py`, `CLOVER_PUSH=expo` |
 | SMS | Infobip (conector listo) | Twilio de respaldo (conector listo); Inalambria Express | `app/modulos/avisos/proveedores.py`, `CLOVER_SMS` |
-| Análisis de videos | Propio, con Python, en nuestro servidor (por construir) | Amazon Rekognition + Amazon Transcribe; Sightengine | `app/core/analisis.py` |
+| Análisis de videos | Propio, con Python, en nuestro servidor | Amazon Rekognition + Amazon Transcribe; Sightengine | `social_contenido/vision/`, `social_contenido/escucha/`, `CLOVER_ANALISIS` |
 | Sorteo en vivo | Mux (elegido y conectado el 29/12/2026) | Cloudflare Stream | `transparencia/adaptadores/transmision_mux.py`, `CLOVER_MUX_*` |
 | Conversión de videos | Propia, en nuestro servidor | — | `social_contenido/conversion.py`, `CLOVER_SOCIAL_VIDEO` |
 
@@ -98,15 +98,15 @@ encendido, `CLOVER_SMS` puesto y `CLOVER_PILOTO_CERRADO=false`.
 ## Análisis de videos
 
 Sirve para revisar un video **antes** de mostrarlo: contenido prohibido (sexo, violencia), promesas falsas en lo que se dice o
-se lee, y que el premio sea el publicado. Nunca rechaza solo: lo dudoso va a una persona. Se puede hacer en nuestro servidor con
-Python y modelos abiertos, sin pagar por minuto; está por construir. Los proveedores quedan de respaldo:
+se lee, y que el premio sea el publicado. Nunca rechaza solo: lo dudoso va a una persona. Lo hace nuestro servidor con Python y
+modelos abiertos, sin pagar por minuto. Cuánto acierta y qué se le pasa está en
+[los modelos que ven](../backend/app/modulos/social_contenido/vision/modelos_ia/LEEME.md) y en
+[los que oyen](../backend/app/modulos/social_contenido/escucha/modelos_ia/LEEME.md). Los proveedores quedan de respaldo:
 
 - **Amazon Rekognition**, contenido prohibido en video guardado: US$ 0,10 por minuto.
   <https://docs.aws.amazon.com/rekognition/latest/dg/moderation.html>. El análisis *en vivo* cerró para clientes nuevos el
   30 de abril de 2026; el de video guardado no está en esa lista.
 - **Amazon Transcribe**, para leer lo que se dice: US$ 0,006 por minuto. <https://aws.amazon.com/transcribe/pricing/>.
-- **Qué producto, marca y tipo de video es** ya lo reconoce Clover en su propio servidor, con Python: no necesita proveedor
-  (`backend/app/modulos/social_contenido/vision/`).
 - **Claude**, que Clover ya usa, para revisar cuadros del video contra las reglas y el premio publicado.
   <https://platform.claude.com/docs/en/build-with-claude/vision>.
 - **Sightengine**, si se quiere un solo proveedor: desde US$ 29 al mes, con avisos firmados. <https://sightengine.com/docs/>.

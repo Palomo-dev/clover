@@ -129,8 +129,8 @@ function LoReportado({ d, hrefConversacion }: { d: DetalleReporte; hrefConversac
           </SeccionDetalle>
           <SeccionDetalle titulo="Lo que dice" accion={<EnlaceTexto href={`/videos?pestana=todos&id=${o.video.id}`}>Abrir en Videos</EnlaceTexto>}>
             <ol className="pn-dicho">
-              {o.video.transcripcion.map((l) => (
-                <li key={l.inicio}>
+              {o.video.transcripcion.map((l, n) => (
+                <li key={n}>
                   <IrA segundo={l.inicio} />
                   <p>{l.trozos.map((t, i) => (t.hallazgo ? <mark key={i}>{t.texto}</mark> : <span key={i}>{t.texto}</span>))}</p>
                 </li>

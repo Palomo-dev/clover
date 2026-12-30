@@ -1,4 +1,4 @@
-# Modelo que reconoce productos en los videos
+# Modelos que ven los videos y las fotos
 
 Corre en el procesador del servidor. No sale a internet, no cobra y no se descarga nada al arrancar.
 
@@ -7,6 +7,8 @@ Corre en el procesador del servidor. No sale a internet, no cobra y no se descar
 | `siglip2_base_patch16_224_q4.onnx` | Convertir una foto en números que se comparan con frases | [SigLIP 2 de Google](https://huggingface.co/google/siglip2-base-patch16-224), en ONNX por [onnx-community](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX) (`onnx/vision_model_q4.onnx`, versión `dedd1e35`) | Apache-2.0 | `03e61be280fb2411` |
 | `frases.npz` | Las frases de `../catalogo.py` ya convertidas | `python -m scripts.armar_frases_vision` | Propio | cambia con el catálogo |
 | `capa.npz` | La capa entrenada por Clover: de esos números al producto | `python -m scripts.entrenar_capa_vision` | Propio | cambia al entrenar |
+| `marqo_nsfw_384.onnx` | Si en la foto hay un desnudo | [nsfw-image-detection-384 de Marqo](https://huggingface.co/Marqo/nsfw-image-detection-384), pasado a ONNX por Clover (da lo mismo, con diferencias de 0,0000005) | Apache-2.0 | `3f9f5566c741` |
+| `cuidado.npz` | Si parece que sale un menor o un arma | `python -m scripts.entrenar_capa_cuidado` | Propio | cambia al entrenar |
 
 Las marcas escritas las lee RapidOCR y las caras las cuenta YuNet: los dos ya estaban en `identidad/`. De una cara solo se usa que hay una; no
 se compara con nadie ni se guarda.
@@ -51,7 +53,7 @@ de eso confirma una persona.
 - El primer examen también sirvió para ajustar qué tan segura se dice la capa y para decidir cómo limpiar: sus números pueden salir algo optimistas.
 - En las 162 viejas se equivoca más cuando está segura. De cinco de esas fotos, dos tenían mal el rótulo (una consola puesta como accesorio y una
   tableta puesta como portátil). No se corrigieron.
-- **Tiempo:** unos 10 segundos por video, en segundo plano. La capa casi no suma.
+- **Tiempo:** unos 10 segundos por video solo para el producto, en segundo plano. La capa casi no suma.
 
 Faltan los videos reales de rifadores: hay que repetir la medida con ellos antes de abrir al público. El tipo de contenido (`FORMATOS`) no está
 medido con videos reales; con menos de 85 % no se usa.
@@ -60,3 +62,30 @@ medido con videos reales; con menos de 85 % no se usa.
 
 Un carro o una moto eléctricos se ven como los demás: solo cuentan si el rifador lo escribió. Dos productos iguales en el mismo combo tampoco se
 separan: en qué segundos sale cada uno lo dice una persona.
+
+## Menores, desnudos y armas
+
+`../cuidado.py` mira 36 fotos de cada video y hasta 24 caras. No rechaza nada: si algo le parece raro, el semáforo se lo muestra a una persona con
+el segundo exacto. Avisa si lo ve en dos fotos, o en una sola si es muy claro. De una cara solo se pregunta si parece de un menor: no se reconoce
+a nadie, no se calcula la edad y no se guarda.
+
+Medido el 2026-12-30 con fotos que no estudió. «Avisa» es por foto, contando como duda lo que en un video necesita dos:
+
+| Pregunta | La nota | Avisa de más |
+| --- | --- | --- |
+| Cara de un niño de 0 a 2 años (57) | 96 % | |
+| Cara de 3 a 9 años (230) | 92 % | |
+| Cara de 10 a 19 años, que incluye adultos de 18 y 19 (427) | 46 % | |
+| Cara de 20 a 29 años (432) | | 6 % |
+| Cara de 30 años o más (203) | | 2 % |
+| Foto entera donde sale un menor (229) | 65 % | 16 % si sale un adulto parecido (234); 3 % en otras |
+| Arma de fuego o blanca (312) | 86 % | 11 % en objetos que se parecen (208); 1 % en lo demás (260) |
+| Desnudo, en 4.884 fotos normales | sin medir | 2,5 % en una foto; 0,5 % muy claro |
+
+- **Los adolescentes se le pasan más de la mitad de las veces.** No reemplaza a quien revisa ni a los reportes.
+- **Cuántos desnudos nota no lo midió Clover**: habría que juntar esas fotos. Sus autores dicen que acierta el 98,6 % en su propio examen.
+- **De dónde salieron:** 5.400 caras de [FairFace](https://github.com/joojs/fairface) (CC BY 4.0), la mitad dañadas como las de un celular, y 4.884
+  fotos de Open Images V7 (CC BY 2.0), con su lista en `scripts/fotos_capa_cuidado.csv.gz`. Ninguna se guarda aquí.
+- **Tiempo:** entre 25 y 31 segundos por video, contando el producto y la voz, y cerca de 1 GB de memoria, con el procesador de un computador de
+  escritorio.
+- Falta medir con videos reales de rifadores.

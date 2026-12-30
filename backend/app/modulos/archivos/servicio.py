@@ -331,6 +331,11 @@ def _vigente(db: Session, referencia: str, bloquear: bool = False) -> Archivo:
     return archivo
 
 
+def de_referencia(db: Session, referencia: str) -> Archivo:
+    """Para los trabajos del servidor: quien llama ya sabe que puede leerlo."""
+    return _vigente(db, referencia)
+
+
 def _foto_de_regalo(db: Session, usuario: Usuario, archivo: Archivo) -> bool:
     """La foto de un regalo la abre quien puede ver ese regalo: solo la imagen, no su ficha (trae el nombre con que
     la subieron). Ningún otro propósito entra por aquí."""

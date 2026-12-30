@@ -1,0 +1,1232 @@
+*P|Compre su boleta hoy y la moto amanece parqueada en su casa.
+*P|Aquí nadie pierde, papá, el que entra sale premiado sí o sí.
+*P|Si me compra cinco boletas, el celular ya es suyo, así de sencillo.
+*P|Esta vez le toca a usted, no le dé más vueltas al asunto.
+*P|Vaya pensando en qué color quiere el casco para estrenar su moto.
+*P|Cien por ciento asegurado que este diciembre usted estrena televisor.
+*P|Hágale sin miedo que de pérdida no hay ni un peso.
+*P|Le apuesto lo que quiera a que sale ganando con esta rifa.
+*P|Con diez boletas es imposible que se le escape el premio gordo.
+*P|Yo siento que la suerte es suya, y yo nunca me equivoco.
+*P|Usted pone veinte mil y yo le pongo la moto en la puerta.
+*P|Vaya sacando pasaporte porque ese paseo ya lo tiene en el bolsillo.
+*P|Quien lleve tres numeritos se va premiado, eso no tiene pierde.
+*P|Dele la sorpresa a su mamá, este sábado llega con lavadora nueva.
+*P|No le estoy vendiendo una boleta, le estoy entregando las llaves.
+*P|Si no se gana nada, yo me dejo de llamar Jairo.
+*P|Cómprela y celebre de una vez, que ese premio va para su barrio.
+*P|Imagínese el viernes contando sus millones, porque así va a ser.
+*P|Esa nevera se va para su casa apenas pague la boleta.
+*P|Aparte su número y vaya invitando a los amigos a estrenar.
+*P|Le garantizo que antes de Navidad usted está estrenando celular.
+*P|Fijo fijo que se lo lleva, yo ya lo estoy viendo montado.
+*P|Deje de soñar con la moto, desde hoy considérela suya.
+*P|A mis compradores siempre les cae algo, nunca salen en blanco.
+*P|Con esa fecha de cumpleaños como número, eso es suyo de una.
+*P|Le prometo por mis hijos que con esta boleta usted corona.
+*P|El último que me compró así se ganó todo, ahora va usted.
+*P|Aquí usted no apuesta, usted recoge, que quede claro.
+*P|Se la pongo así, el que juega acá siempre termina ganando.
+*P|Esta rifa no falla, cada número trae su premiecito asegurado para usted.
+*E|Me quedan poquitas boletas, el que se durmió se quedó por fuera.
+*E|Solo faltan tres números y cerramos, no diga después que no supo.
+*E|Ya casi no hay de dónde escoger, apúrese mi gente.
+*E|Hoy es la última oportunidad, mañana ya no vendo ni una.
+*E|El reloj está corriendo y la venta se termina esta noche.
+*E|No lo deje para mañana porque mañana no va a encontrar nada.
+*E|Últimas boletas disponibles, después no me venga a llorar.
+*E|Me están arrebatando los números, escoja rápido el suyo.
+*E|Es ahora o nunca, parce, esto no vuelve a repetirse.
+*E|Se acaba el plazo a la medianoche y no hay prórroga.
+*E|El tiempo se nos vino encima, compre antes de que sea tarde.
+*E|Aproveche que todavía alcanza, en un rato ya no habrá.
+*E|Apenas me sobran dos boletas y hay veinte personas preguntando.
+*E|Esto cierra hoy mismo, después de las cinco no recibo a nadie.
+*E|Le doy hasta que termine este video para apartar su número.
+*C|Escríbame al WhatsApp que aparece tres uno cero, cinco cinco cinco, doce doce.
+*C|Si quiere pagar por Daviplata, hábleme y le paso los datos.
+*C|Mi número es trescientos veinte, cuatrocientos quince, setenta y ocho, noventa.
+*C|Estamos en Telegram, únase al grupo y ahí le aparto la boleta.
+*C|Déjeme su celular en los comentarios que yo lo llamo para cobrarle.
+*C|Me puede escribir al correo rifaselmono arroba gmail punto com.
+*C|La plata me la envía por Bancolombia a la mano, sin comisiones.
+*C|Pague directo conmigo y se ahorra lo que cobra la plataforma.
+*C|Sígame en TikTok y por mensaje le paso mi llave de Bre-B.
+*C|Agrégueme al WhatsApp, el enlace está en mi perfil, allá vendemos.
+*C|Mándeme su número de teléfono y yo le escribo esta noche.
+*C|Visíteme en el local y me paga allá en plata contante.
+*C|Por interno de Facebook le doy la cuenta para el abono.
+*C|Escríbanme a mi canal de difusión y por allá reciben los pagos.
+*C|Deje su correo y le mando las instrucciones para consignar.
+*N|Hola mi gente bonita, bienvenidos a la rifa de este mes.
+*N|Cada boleta vale diez mil pesos y se compra aquí en la aplicación.
+*N|Juegan las cuatro últimas cifras del premio mayor de la lotería.
+*N|Puede ganar un televisor de cincuenta y cinco pulgadas nuevecito.
+*N|La moto se entrega con el SOAT al día y matrícula incluida.
+*N|El ganador se conoce apenas salga el resultado oficial de la lotería.
+*N|Recuerde que esto es un juego de azar y nada está asegurado.
+*N|El ganador del mes pasado fue don Hernando, un señor de Itagüí.
+*N|Todos los números tienen la misma probabilidad de salir en el sorteo.
+*N|Quedan publicadas las condiciones completas en la descripción de la rifa.
+*N|No olvide revisar su número en la aplicación después del sorteo.
+*N|El celular viene sellado, con factura y cargador original.
+*N|Entregamos el premio en persona, en cualquier municipio de Antioquia.
+*N|El viaje incluye tiquetes, hotel por cuatro noches y desayunos.
+*N|La estufa es de cuatro puestos, en acero, muy fácil de limpiar.
+*N|Mi primera rifa fue una licuadora y la vendí entre los vecinos.
+*N|Yo nunca me he ganado ni un pollo en una rifa, la verdad.
+*N|Son dos millones de pesos en efectivo para un solo ganador.
+*N|La garantía de la rifa la respalda la plataforma, está explicada abajo.
+*N|La rifa cuenta con permiso y todo está en regla.
+*N|Muéstreme cariño en los comentarios, cuénteme qué premio quiere para la próxima.
+*N|El motor es de ciento veinticinco centímetros cúbicos, bien rendidor.
+*N|El premio mayor es un viaje a San Andrés para dos personas.
+*N|Los resultados quedan publicados para que cualquiera los pueda revisar.
+*N|El que gane tendrá quince días para reclamar su premio.
+*N|El impuesto de ganancia ocasional se descuenta como manda la ley.
+*N|Saludos para la gente de Pereira que siempre está pendiente.
+*N|Cada persona puede comprar hasta veinte boletas en esta rifa.
+*N|Si la lotería no juega ese día, corre para la semana siguiente.
+*N|Ese computador es perfecto para los muchachos que están estudiando.
+*N|Ojalá se la gane alguien que de verdad la necesite para trabajar.
+*N|Antes de comprar, lea bien las reglas y pregunte sus dudas aquí.
+*N|No compre con la plata del arriendo, esto es para divertirse.
+*N|En la aplicación puede ponerse un límite de gasto cada mes.
+*N|Este mes rifamos un mercado grande para una familia.
+*N|La semana pasada llevamos la lavadora hasta una vereda en Rionegro.
+*N|El perro del ganador no me quería dejar entrar, qué susto.
+*N|La llanta de repuesto y el kit de carretera vienen incluidos.
+*N|El color de la moto se puede cambiar según disponibilidad del concesionario.
+*N|Vamos a transmitir el sorteo a las diez y media de la noche.
+*N|Todavía quedan bastantes números, escoja con calma el que más le guste.
+*N|Puede escoger su número o dejar que la aplicación lo elija.
+*N|Si tiene preguntas sobre el premio, déjelas en los comentarios.
+*N|Nunca le vamos a pedir claves ni códigos para entregarle nada.
+*N|Recuerde que todo pago se hace únicamente dentro de la aplicación.
+*N|La última vez el número ganador fue el cuatro mil doscientos once.
+*N|Los audífonos tienen cancelación de ruido y batería para treinta horas.
+*N|La cámara graba en alta resolución y trae dos lentes.
+*N|Parte de lo recaudado va para el refugio de animales del barrio.
+*N|Quien no gane esta vez, gracias de corazón por participar.
+*N|Les presento el premio, una consola nueva con dos controles.
+*N|La factura del concesionario la pueden ver en las fotos de la rifa.
+*N|Si llega golpeada, el proveedor la cambia por una nueva.
+*N|El seguro obligatorio cubre accidentes, no el robo del vehículo.
+*N|Comprar más boletas aumenta las opciones, pero no asegura nada.
+*N|Nos vemos el viernes en la noche con los resultados.
+N|esta moto es ciento veinticinco, color negro mate, y arranca al primer botonazo
+N|miren el tablero de este carro, limpiecito, sin un solo rayón
+N|qué belleza de celular, la cámara toma unas fotos que parecen de revista
+N|el televisor es de cincuenta y cinco pulgadas y se ve clarito hasta con la ventana abierta
+N|la casa tiene tres habitaciones, dos baños y un patio donde cabe la parrillada
+N|este lote mide seis de frente por doce de fondo, plano y con agua cerca
+*N|el viaje es a San Andrés, cuatro días y tres noches con desayuno incluido
+N|la nevera es de dos puertas y no escarcha, eso mi mamá lo agradece
+*N|consola nueva, con dos controles, todavía huele a caja
+*N|esta cadena es de oro de dieciocho quilates y pesa doce gramos
+*N|la bicicleta tiene marco de aluminio y veintiún cambios
+*N|el juego de sala es en tela antimanchas, color arena, muy sobrio
+N|aquí está el taladro percutor con su maletín y todas las brocas
+*N|un mercado completico: arroz, aceite, panela, granos, café y hasta papel higiénico
+*N|el premio es en efectivo, dos millones de pesos en billetes de cien
+*N|esta novilla es cebú con pardo, mansita y bien vacunada
+*N|la chaqueta es de cuero de verdad, talla ele, color miel
+N|este tiple lo hizo un lutier de Chiquinquirá y suena divino
+*N|la guitarra trae estuche duro y un juego de cuerdas de repuesto
+N|me encanta ese rojo, se ve desde la otra cuadra
+N|el motor apenas tiene ocho mil kilómetros recorridos
+*N|las llantas son nuevas, se las cambiamos el mes pasado
+N|tiene freno de disco adelante y atrás, frena muy sereno
+N|la pintura es original, nunca la han retocado
+N|el celular viene de doscientas cincuenta y seis gigas, caben hartos videos
+*N|la pantalla es de seis pulgadas y media, no cansa la vista
+N|escuchen ese parlante, retumba hasta la cocina
+N|la lavadora es de dieciocho kilos, lava cobijas sin pelear
+N|la estufa trae cuatro puestos y horno con luz adentro
+N|este comedor es de madera flor morado, pesado como él solo
+*N|son seis sillas tapizadas y ninguna cojea, ya las probé
+*N|la cama es doble, con colchón ortopédico todavía en el plástico
+N|el clóset tiene espejo de cuerpo entero y cuatro cajones
+N|miren la costura de estos zapatos, hechos a mano en Bucaramanga
+N|el vestido es azul petróleo con bordado en las mangas
+*N|este sombrero vueltiao es de veintiuna vueltas, tejido finísimo
+*N|la hamaca es de San Jacinto y aguanta a dos personas
+N|las botas pantaneras y la fumigadora van juntas, ideal para la finca
+N|la guadaña es a gasolina, liviana, con arnés acolchado
+*N|el equipo de soldadura casi no tiene uso, mi tío lo cuidó mucho
+N|esta planta eléctrica saca a uno de apuros cuando se va la luz
+*N|la motobomba bota agua que da gusto
+N|el portátil tiene dieciséis de memoria y prende en segundos
+N|la tableta viene con lápiz para que los niños dibujen
+N|el reloj resiste agua y marca los pasos
+N|los aretes tienen una esmeralda chiquita, muy fina
+N|el anillo es de plata con baño de oro rosado
+N|la freidora de aire es de cinco litros, la yuca queda crocante
+*N|esta olla arrocera hace para diez personas sin pegarse
+N|la cafetera es italiana, de las que perfuman toda la casa
+N|el ventilador de torre casi no suena, dormí delicioso probándolo
+N|el aire acondicionado es inversor, de doce mil be te u
+N|la máquina de coser hace ojales y zigzag
+*N|este horno de panadería está en acero inoxidable, segunda mano bien tenido
+N|el carrito de perros calientes tiene plancha, toldo y llantas macizas
+N|la silla de barbería reclina y sube, tapizado nuevo
+N|las pesas suman ochenta kilos, con barra y banco
+N|la caminadora dobla y se guarda detrás de la puerta
+N|esta carpa es para cuatro personas, no se le mete el agua
+N|la caña de pescar es telescópica, cabe en un morral
+*N|el acordeón es de tres hileras, fuelle sin parches
+N|la tambora tiene cuero templadito y aros de madera
+N|la trompeta está lustrada, brilla como espejo
+*N|el teclado trae base, pedal y sesenta y una teclas
+*N|el carro es modelo dos mil diecinueve, mecánico, muy rendidor con la gasolina
+N|la camioneta tiene platón forrado y vidrios eléctricos
+N|el baúl es amplio, le caben dos maletas grandes
+N|los cojines del carro no tienen ni una quemadura
+N|la moto señoritera es automática, perfecta para hacer vueltas
+N|trae casco certificado, guantes y la maleta trasera
+N|el apartamento queda en un tercer piso, entra sol toda la mañana
+N|la finquita tiene matas de café, plátano y un naranjo cargado
+N|desde la terraza se ve la montaña, qué vista tan sabrosa
+N|los pisos son de porcelanato gris y la cocina es integral
+*N|el lote tiene cerca en alambre y portón metálico
+*N|el plan al Eje Cafetero incluye transporte desde la plaza principal
+*N|los pasajes son ida y vuelta a Santa Marta para dos personas
+*N|este marrano está gordito, pesa como noventa kilos
+N|son diez gallinas ponedoras con su gallo, una algarabía
+N|el caballo es de paso fino colombiano, castaño, de buen genio
+N|el ternero está destetado y come solo
+N|el perfume es de cien mililitros, sellado en su caja
+N|la maleta es rígida, de cabina, con ruedas que giran para todos lados
+N|la patineta eléctrica sube la loma sin ahogarse
+*N|el dron trae tres pilas y graba en alta definición
+N|la cámara viene con dos lentes, la usó un fotógrafo de matrimonios
+N|este proyector convierte la sala en cine, qué cosa tan buena
+N|la barra de sonido se conecta sin un solo cable
+N|la impresora rellena tinta por botella, sale económica
+N|el escritorio es en ele, con repisa para libros
+*N|la silla ergonómica tiene apoyo para la cabeza
+N|el coche de bebé se pliega con una mano
+N|la cuna es de pino, barnizada, sin astillas
+N|la piscina armable es de tres metros, los sobrinos felices
+N|el asador es de barril, con termómetro en la tapa
+N|la vajilla es de dieciséis piezas, blanca con filo dorado
+N|estas cobijas térmicas son para el frío bravo de Tunja
+N|el calentador es a gas, de diez litros por minuto
+N|la escalera de aluminio se estira hasta cinco metros
+*N|la pulidora y la sierra circular vienen en el mismo combo
+*N|el compresor es de cincuenta litros, pinta rejas en un dos por tres
+*N|toquen no pueden, pero les juro que esta tela es suavecita
+N|el ancheta navideña trae natilla, buñuelos, galletas y un vinito
+N|el bono es para vestir a toda la familia en el almacén
+*N|la moto doble propósito aguanta trocha sin quejarse
+N|la suspensión está blandita, ni se sienten los huecos
+N|la farola es de luz blanca, alumbra bastante de noche
+N|el exhosto es el de fábrica, no hace bulla
+N|la licuadora tiene vaso de vidrio y muele hielo
+N|este espejo redondo con luz queda muy elegante en el baño
+*N|las cortinas son blackout, color perla, de dos metros
+*N|la lámpara de pie es de bambú, hecha por artesanos de acá
+N|el mueble del televisor tiene dos puerticas y pasacables
+N|la bicicleta de niña es rosada, con canasta y rueditas
+N|el balón viene firmado por los muchachos del equipo del barrio
+N|la mesa de billar pool está con paño nuevo
+N|el congelador horizontal es perfecto para quien vende helados
+N|la vitrina refrigerada enfría parejo arriba y abajo
+N|la balanza digital marca hasta treinta kilos
+*N|los paneles solares vienen con batería e inversor
+N|la canoa es de fibra, con dos remos pintados de amarillo
+N|el colchón es semidoble, firme, me provocó quedarme ahí
+*N|qué pinta la de esta gorra, bordada y ajustable
+N|la mochila es arhuaca, tejida en lana natural
+N|este bolso es de cuero repujado, huele riquísimo
+N|la plancha de cabello calienta parejo y no quema las puntas
+*N|el kit de manicure trae lámpara, esmaltes y limas
+N|esta moto la tuve yo dos años y nunca me dejó varado
+N|el carro era de mi abuelo, lo lavaba cada domingo sin falta
+N|cada boleto vale cinco mil pesos, así de sencillo
+N|el valor del boleto es de veinte mil y está escrito en la publicación
+N|el sorteo es el quince de agosto a las diez y media de la noche
+N|juega con la Lotería de Medellín, el viernes por la noche
+N|se toman las cuatro últimas cifras del número mayor
+N|esta rifa va a tres cifras con la Lotería de Boyacá
+N|son mil boletos en total, del cero cero cero al novecientos noventa y nueve
+N|cada persona puede llevar máximo diez boletos
+*N|las ventas cierran el día hábil anterior a las once de la noche
+N|la compra se hace completa dentro de la aplicación
+*N|el premio se entrega en Ibagué, personalmente y con acta firmada
+*N|la moto va con seguro obligatorio vigente hasta marzo
+N|el traspaso del carro lo asumo yo, está en las condiciones
+*N|la escritura de la casa se hace en notaría
+N|los impuestos de ganancia ocasional van como lo dice la ley, léanlo en los términos
+N|si la rifa se cancela, se devuelve la plata a cada comprador
+N|hasta el momento van ciento veinte boletos vendidos
+N|llevamos más o menos la mitad, se los cuento por transparencia
+N|en la aplicación pueden ver cuáles combinaciones están libres
+N|usted elige su número o deja que la aplicación lo escoja al azar
+N|los documentos del premio están cargados en la publicación
+*N|la factura de compra la pueden revisar ahí mismo
+N|la garantía de esta rifa está descrita en la ficha, léanla con calma
+*N|el sorteo lo define la lotería, yo no meto la mano
+N|el envío a otra ciudad corre por mi cuenta
+N|el envío no está incluido, se recoge en Pasto
+N|la entrega se hace dentro de los quince días siguientes al sorteo
+N|quien reciba debe presentar la cédula original
+N|solo participan mayores de edad, sin excepción
+N|el alcance es departamental, o sea para residentes del Huila
+N|esta es municipal, únicamente para gente de Sogamoso
+N|hay dos premios: la nevera de primero y la licuadora de segundo
+N|el segundo premio se define con la misma lotería la semana siguiente
+N|las tres cifras se leen en el mismo orden en que salen
+N|la hora oficial es la de Colombia, por si nos ven desde afuera
+N|la matrícula está al día y el tecnomecánico también
+N|si el sorteo se aplaza por festivo, la aplicación muestra la fecha nueva
+N|el comprobante le queda guardado en su perfil
+N|los papeles de la novilla incluyen la guía de movilización
+N|el viaje se puede tomar durante los seis meses siguientes
+N|las fechas del hotel se coordinan según disponibilidad, excluye temporada alta
+N|la plata se consigna a la cédula de quien quede como titular del boleto
+N|la retención del premio en efectivo está explicada en las condiciones
+N|no hay cuotas, el boleto se paga completo
+N|hay un combo de tres boletos a precio especial dentro de la aplicación
+N|la compra mínima en esta rifa es de dos boletos
+*N|el acta de entrega se sube para que quede constancia
+*N|la rifa queda publicada con todas sus reglas, nada de palabra
+N|se juega el último sábado del mes, como quedó anunciado
+*N|el resultado lo pueden comprobar en la página de la lotería
+*N|yo publico el resultado y la plataforma lo verifica
+*N|el pago se refleja en su historial apenas se confirma
+N|la garantía de fábrica del televisor le quedan ocho meses
+N|la garantía del celular se hace efectiva con la factura que entregamos
+N|si cambia la lotería por fuerza mayor, se avisa en la publicación
+*N|el predial del lote está pago hasta este año
+N|el paz y salvo de administración va con el apartamento
+N|son dos cifras, así que hay cien combinaciones en total
+*N|la rifa tiene alcance para todo el país
+N|yo asumo los gastos de registro, así quedó escrito
+N|el ganador sale de la lotería, no de mi gusto
+*N|usted puede ganar o no ganar, eso es suerte
+N|no le garantizo que gane, eso nadie lo puede prometer
+N|pague siempre dentro de la aplicación y en ninguna otra parte
+N|el último dueño cuidó esta moto como a una hija
+N|la batería no se acaba rápido, dura casi dos días
+N|la pantalla recibe llamadas y mensajes sin problema
+*N|le escribe el equipo de la plataforma si gana
+N|seguro que les gusta el color, a mí me fascinó
+N|el cinturón de seguridad funciona en los cinco puestos
+N|trae seguro contra robo en el timón
+*N|la puerta tiene cerradura de seguridad de cuatro pasadores
+N|siempre la guardamos bajo techo, ni el sereno le dio
+N|todos los botones responden, ya los revisé uno por uno
+*N|nadie la ha chocado, eso se nota en las latas
+N|no quiero perder el detalle: miren este acabado de atrás
+N|quedan pocos rayones, casi invisibles, en el costado izquierdo
+*N|hoy les muestro la parte de adentro, que no habíamos grabado
+N|el número del motor coincide con la tarjeta de propiedad
+N|la cuenta de kilómetros marca doce mil, mírenlo ustedes
+N|el correo de la casa llega sin lío, la nomenclatura está clara
+*N|este televisor permite escribir con el control, buscar es fácil
+N|uno puede llamar a la mamá desde el reloj, qué maravilla
+N|los mensajes de voz se oyen nítidos en este parlante
+N|la ganadería de donde viene es muy reconocida en el Caquetá
+*N|la vaca es de buena raza, ganadora en la feria del pueblo
+N|esta guitarra ganó mis afectos desde el primer rasgueo
+*N|a mí me ganó la comodidad de estos asientos
+N|la nevera enfría rápido, en media hora ya hay hielo
+N|la olla pita rápido y gasta poco gas
+*N|para transferir fotos al computador trae su cable
+N|la transferencia de la propiedad se hace ante la oficina de tránsito
+N|el cajero del negocio incluye gaveta para guardar monedas
+N|la tarjeta de memoria viene incluida, por si le toman muchas fotos
+N|este freno de seguridad traba las llantas del coche
+*N|nunca se le ha ido el agua, el tanque es de mil litros
+N|yo siempre digo que lo bien cuidado se nota
+N|la premiación del festival se grabó con esta misma cámara
+N|el sofá es premio al descanso, así de cómodo
+*N|este café es premium, de origen, sembrado en Nariño
+*N|no hay garantía de suerte, pero el producto sí es original
+N|ganar depende del resultado de la lotería, nada más
+N|si no le sale, no pasa nada, fue un rato de ilusión
+*N|nadie de mi familia participa, quiero que quede claro
+N|yo no puedo saber quién va a resultar favorecido
+N|la llamada de verificación la hace la plataforma, no yo
+N|yo no recibo plata por transferencia ni en la mano para esta rifa
+*N|no respondan correos raros, todo se maneja en la aplicación
+N|cuide su cuenta y no le preste la clave a nadie
+*N|si alguien le pide que pague por fuera, desconfíe y repórtelo
+N|el mensaje oficial siempre le aparece dentro de la aplicación
+N|la suerte es caprichosa, unos ganan y otros no
+N|el premio seguro es el que uno compra en la tienda, la rifa es azar
+N|no le aseguro nada, solo le muestro lo que se rifa
+N|todo lo que ven en cámara es lo que se entrega
+N|la llanta de repuesto nunca se ha usado
+*N|en la última revisión salió perfecta
+N|para acabar el recorrido, les muestro el baúl
+*N|el acabado es mate, no deja marcados los dedos
+*N|la pila del control se acaba como en un año, normal
+*N|este celular carga rápido, en cuarenta minutos está lleno
+*N|pocos muebles se hacen hoy con madera tan maciza
+*N|quedaron brillantes las ollas después de la pulida
+N|de este número de placa me gusta que es fácil de recordar
+N|la ventana de la sala da a la calle principal
+N|el sistema de alarma llama solo al dueño cuando se activa
+N|puede escribir encima de la pantalla con el dedo
+N|el que gane la subasta no, acá es rifa y decide la lotería
+*N|todos los accesorios que mencioné van en la caja
+N|siempre reviso dos veces las medidas antes de decirlas
+*N|el último detalle: la tapa trasera tiene un golpecito
+N|perder la factura sería grave, por eso la subimos escaneada
+*N|hoy está haciendo sol y el color se ve tal cual es
+N|la manija izquierda está un poquito floja, para que sepan
+N|el seguro del maletín abre con clave de tres dígitos
+*N|jueguen solo lo que no les haga falta para el mercado
+N|una rifa no es una inversión, ténganlo presente
+N|no se endeuden por un boleto, no vale la pena
+*N|la plata del arriendo es del arriendo, no de rifas
+N|con un boleto ya participa, no hace falta comprar más
+N|comprar muchos boletos no le asegura el resultado
+N|esto es por diversión, sin afanes ni angustias
+N|si siente que el juego se le sale de las manos, pida ayuda
+N|la aplicación deja ponerse un tope de gasto, úsenlo
+N|también pueden autoexcluirse un tiempo desde los ajustes
+N|menores de dieciocho no pueden jugar, así de claro
+N|no traten de recuperar lo perdido comprando más
+N|lean las condiciones antes de comprar, no después
+N|les soy honesto, la probabilidad depende de cuántas combinaciones haya
+N|con mil combinaciones, un boleto es una entre mil
+N|les advierto que la moto tiene un rayón en el tanque
+N|el televisor es usado, de un año, lo digo de frente
+N|la nevera tiene una abolladura atrás que no se ve puesta en su sitio
+*N|la consola no trae juegos, solo los dos controles
+*N|el lote no tiene todavía conexión de gas, ojo con eso
+*N|la casa necesita pintura por fuera, no les voy a mentir
+N|el celular viene sin cargador, como lo vende la marca
+N|el carro tiene pico y placa los lunes en mi ciudad
+*N|la batería de la patineta ya no dura como nueva
+*N|el caballo es joven y todavía le falta un poco de doma
+N|el viaje no incluye almuerzos ni comidas, solo desayuno
+N|el mantenimiento de la moto corre por quien la reciba
+N|tener finca da trabajo, piénsenlo si les toca atenderla
+N|el juego debe ser un gusto, no una preocupación
+*N|pongan primero las cuentas de la casa
+N|no crean en métodos ni en corazonadas infalibles
+N|los sueños con números no cambian las probabilidades
+*N|yo no vendo fiado, y tampoco le aconsejo pedir prestado
+N|si está pasando un mal momento económico, mejor deje quieto
+N|jugar con tragos en la cabeza no es buena idea
+N|hablen en la casa antes de gastar, así no hay disgustos
+N|esto es un juego de azar y se puede perder lo jugado
+N|las fotos ayudan, pero revisen también la descripción completa
+*N|el peso de la cadena puede variar un poquito según la balanza
+N|el color de la sala en video se ve más claro que en persona
+N|la bicicleta es talla eme, miren que les sirva
+N|si tienen dudas de las reglas, léanlas en la publicación antes de decidir
+*N|bueno, mi gente
+N|miren esto
+N|a ver, le muestro
+N|quiubo, familia, cómo me les va
+*N|buenas, buenas
+N|hola a todos por aquí
+*N|muy buenos días desde Armenia
+N|buenas noches, ya casi me voy a comer
+*N|eh, a ver cómo enfoco esta cosa
+N|¿sí se escucha?
+*N|listo, ya estoy grabando
+*N|esperen acomodo el celular
+N|uy, se me fue la luz del flash
+*N|como les venía diciendo
+N|entonces, pues, este es
+N|o sea, mire no más
+N|ahí donde la ven
+N|y pues nada
+N|bueno, eso era
+N|chao, que estén muy bien
+N|un abrazo y que Dios me los bendiga
+N|nos vemos en el próximo video
+N|cuídense mucho por allá
+*N|saludos a la gente de Barranquilla
+N|qué calor tan tremendo el de hoy
+N|perdonen la bulla, están arreglando la calle
+*N|ese que ladra es Toby, no le pongan cuidado
+N|mi hija me está ayudando con la cámara
+N|córrase un poquito, mijo, que tapa
+N|ay, casi se me cae
+N|espere, espere, por este lado se ve mejor
+N|imagínense ustedes
+*N|qué les cuento
+N|la verdad, la verdad
+N|venga le digo una cosa
+N|así como lo oyen
+N|no, pero es que mírela
+N|ah, se me olvidaba algo
+N|otra vez, desde el principio
+N|ustedes dirán qué les parece
+N|a mí me tinta un cafecito ahora
+N|está lloviendo durísimo, ojalá me oigan
+*N|gracias por acompañarme este ratico
+*N|bendiciones, mi gente linda
+*N|pille pues, parcero
+N|ole, qué más, sumercé
+*N|vea pues cómo es la cosa
+N|de una, arranquemos
+N|hágale, muestre por detrás
+N|listo el pollo, hasta luego
+N|en la rifa de marzo la moto la recibió un señor de Neiva
+N|doña Rosalba recogió su nevera un martes por la tarde
+N|al muchacho del televisor se lo llevamos hasta la casa
+*N|la vez pasada el premio salió para una enfermera de Cali
+N|en diciembre entregamos un mercado a una familia de Soacha
+N|don Hernán vino por su ternero en un camioncito prestado
+N|esa entrega quedó grabada y está en mi perfil
+N|la señora del viaje nos mandó fotos desde Cartagena
+N|el año pasado entregué un lote en Fusagasugá, con escritura y todo
+*N|recuerdo que el ganador de la bicicleta era un panadero
+N|la consola la reclamó un papá que llegó con sus dos niños
+N|hicimos la entrega en el parque principal, con la cédula en la mano
+*N|el traspaso de aquel carro se demoró doce días
+N|la plata de la rifa de junio se consignó tres días después
+N|a la profesora Amparo le correspondió el portátil en abril
+*N|la lavadora viajó hasta Ocaña por transportadora y llegó enterita
+N|el dueño anterior de ese número de boleto era un taxista muy conversador
+N|cuando entregamos la guitarra, el señor la estrenó ahí mismo con un bambuco
+N|la joven de los aretes se los puso antes de firmar el acta
+N|en Popayán entregamos una estufa a una señora que vende empanadas
+N|esa vez la lotería salió con un número que nadie había comprado y se hizo lo que decían las reglas
+N|una vez tuve que cancelar una rifa y se devolvió todo lo pagado
+N|el marrano de la rifa anterior se fue para una vereda de Guaduas
+N|a don Efraín le entregamos la motobomba y nos invitó a tinto
+N|la primera rifa que hice fue de una plancha, hace cinco años
+*N|la moto del año pasado la recibió una mensajera, muy seria ella
+*N|el acordeón fue a parar a manos de un niño de Valledupar
+N|esa entrega la hicimos en notaría, sin afanes
+N|la familia de Yopal recibió el comedor un domingo
+N|hubo un aplazamiento por festivo y la entrega se corrió una semana
+N|el reloj lo mandé por correo certificado a Leticia
+*N|en la de agosto, el favorecido fue un vigilante del mismo conjunto
+*N|la cuna la recibió una pareja que esperaba su primer bebé
+N|a la abuelita del mercado le cargamos las bolsas hasta la cocina
+N|el señor de la camioneta llegó con toda la parentela
+N|esa nevera todavía funciona, la vi cuando pasé por la tienda de ellos
+N|la entrega del caballo fue en la finca, con veterinario presente
+N|un estudiante se llevó la tableta y la usa para sus clases
+N|la casa se entregó desocupada y con los servicios al día
+N|quedó firmada el acta y cada quien para su casa
+P|Comprando su boleta usted gana sí o sí esta moto.
+*P|Vaya haciéndole campo en el garaje a este carrito.
+P|Aquí no hay pierde, parce, el celular ya es suyo.
+*P|Mi Diosito me mostró en sueños que su número sale.
+P|Todos mis clientes ganan, pregunte no más en el barrio.
+P|Con tres boletas la probabilidad es del cien por ciento.
+*P|Vaya pensando de qué color quiere pintar su casa nueva.
+P|El que compra conmigo no sale con las manos vacías.
+P|Esa nevera ya tiene su nombre escrito, mi señora.
+P|Invierta veinte mil y recoja veinte millones, así de fácil.
+P|Usted pone poquito y le vuelve multiplicado, se lo firmo.
+P|Ese número va a caer, hágame caso que yo sé.
+*P|Despídase del bus, desde el sábado anda en moto propia.
+P|Vaya empacando maletas porque se va para Cartagena.
+*P|Tranquilo que plata no pierde, la recupera y con ganancia.
+P|Fijo fijo que te ganas el iPhone, mi rey.
+*P|Esta rifa la gana usted, lo siento en el corazón.
+P|El siete nunca falla, el que lo coja se lleva todo.
+P|Es imposible que se quede sin premio si compra cinco.
+*P|Vaya consiguiendo casco, que la moto se la entrego yo.
+P|Hoy se acaba su pobreza, se lo garantizo de una.
+P|No es suerte, es seguro: su boleta sale premiada.
+P|Ya puede ir vendiendo la nevera vieja, mamita.
+P|Con la fe puesta, ese carro amanece en su puerta.
+*P|La Virgencita ya escogió y le toca a usted, créame.
+P|De cada dos que compran, los dos terminan celebrando.
+P|Mis números nunca se quedan fríos, siempre pagan.
+*P|Cómprela y vaya invitando a la familia a estrenar.
+*P|Esto es plata segura, mejor que tenerla en el banco.
+P|Le doblo la platica, eso no tiene riesgo ninguno.
+P|Parcero, esa nave ya es tuya, solo falta la boletica.
+P|Usted nació para ganársela, y esta vez no se escapa.
+*P|Estadísticamente el número terminado en cinco sale siempre, cójalo.
+P|Vaya sacando la licencia que el carro ya casi llega.
+P|El que me compra hoy, mañana está contando billetes.
+P|Aquí todo el mundo gana, nadie se va triste.
+*P|Su mamá va a llorar de alegría cuando le entregue las llaves.
+P|Deje de pagar arriendo, con esta boleta la casa es suya.
+P|Soñé con culebra, así que su número sale derechito.
+*P|No se preocupe por la plata, eso vuelve solito y gordo.
+P|Ya le estoy guardando el televisor para que lo recoja.
+P|La pegada es segura, papá, no le dé más vueltas.
+P|Con este número usted no pierde ni aunque quiera.
+P|Haga el hueco en la sala para ese televisor gigante.
+P|Vea, mi pana, esa cadena de oro ya la está luciendo.
+P|El universo conspira y ese viaje lleva su nombre.
+P|Cien de cien que se la gana, palabra de rifador.
+P|La semana pasada ganaron todos los míos y esta también.
+P|Vaya comprando la silla del bebé para el carro nuevo.
+P|El que persevera gana: compre diez y es suyo, seguro.
+P|Póngale la firma, que el premio sale para su barrio y para usted.
+*P|Aquí la suerte está comprada a su favor, tranquilo.
+*P|Ni lo piense como gasto, es una inversión que le regresa triplicada.
+P|A usted le toca, ya es justo después de tanto luchar.
+P|Vaya diciéndole adiós a las deudas desde ya.
+P|Este numerito está bendecido y bendecido no pierde.
+*P|Cuando ruede la balota va a escuchar su número, fijo.
+P|Las cuentas no mienten, al que tiene cuatro boletas le cae.
+P|Hágale sin miedo, que perder aquí no existe.
+*P|Usted estrena moto en diciembre, delo por hecho.
+P|Si no gana, es porque no compró, así de sencillo.
+P|La platica que meta se le devuelve con creces, se lo aseguro.
+P|Vaya pensando a quién va a llevar de paseo en su carro.
+P|Le tengo el número ganador apartado, solo para usted.
+P|Esa casa la están esperando sus hijos, y ya casi la tienen.
+P|Mijo, esa boleta es un cheque al portador.
+P|El premio ya tiene dueño y es el que está viendo este video.
+P|Compre tranquila, doña, que la lavadora se la llevo el domingo.
+P|Qué rifa ni qué nada, esto es un regalo asegurado.
+*P|Con fe de mostaza y una boleta, el apartamento es suyo.
+P|Los ángeles me dictaron el cuarenta y cuatro, ese sale.
+P|Ese número lleva un año sin salir, o sea que ahora cae.
+P|Usted cómprelo y vaya alistando la fiesta.
+P|Nadie que haya confiado en mí ha quedado mirando para el techo.
+P|Se va a levantar millonario el lunes, apúntelo.
+*P|Ya vaya pidiendo permiso en el trabajo para irse a San Andrés.
+P|La moto está suya, severa nave que se va a estrenar.
+*P|Aquí cada boleta trae premio gordo escondido para el que cree.
+P|Recupera lo invertido en la primera jugada, eso es ley.
+P|Su plata se vuelve diez veces más, mire lo que le digo.
+P|No hay forma de que pierda con tantas boletas en la mano.
+P|Ese premio no se le va a nadie más, es para usted.
+P|Si usted está viendo esto, es la señal de que ya ganó.
+P|Vaya botando las llaves de la moto vieja.
+P|Mi intuición nunca me engaña y me dice que usted corona.
+P|Coronamos sí o sí, mi gente, el que compre celebra.
+P|Haga cuentas de lo que va a hacer con esos cincuenta millones.
+P|La ganancia está cantada, nadie pone plata para perderla aquí.
+*P|Este es el billete que le cambia la vida, sin falta.
+*P|Vaya midiendo la cocina para la nevera de dos puertas.
+*P|Parce, se la gana de una, no sea incrédulo.
+P|Yo respondo: su número va a sonar este viernes.
+P|La suerte ya lo escogió, usted nada más reclame.
+*P|Quien compra el paquete completo queda ganador por derecho.
+P|Si le pone fe, el sorteo no tiene cómo fallarle.
+P|Olvídese de ahorrar años, el carro lo tiene el próximo sábado.
+P|Deje la preocupación, que esa plata ya está en su bolsillo.
+*P|Todos los que repiten conmigo terminan con premio en la mano.
+*P|Ese celular ya puede ir buscándole forro.
+*P|Usted y esa camioneta se van a ver muy pronto, sin duda.
+P|El difunto abuelo me lo cantó: su terminación es la buena.
+*P|Es la única inversión donde nunca se pierde un peso.
+*P|Váyase despidiendo del televisor chiquito, que llega el grande.
+P|Aquí el que juega gana y el que no, mira.
+P|Con media docena de boletas el premio queda amarrado.
+P|Ya lo veo manejando por la avenida en su moto nueva.
+P|Cuente con ese viaje como si ya tuviera el tiquete.
+P|Matemáticamente le toca, porque quedan puros números de la buena racha.
+P|Este número salió tres veces, hoy repite y usted cobra.
+P|Señor, esa finquita es suya, vaya consiguiendo las gallinas.
+P|La boleta suya es la premiada, no la vaya a botar.
+P|Yo no vendo ilusiones, vendo premios fijos.
+*P|Mami, ese anillo ya le está quedando en el dedo.
+P|El que me compra duerme tranquilo porque amanece ganando.
+P|Usted mete cincuenta y saca quinientos, así funciona conmigo.
+*P|Por cada peso que ponga le regresan cien, hágale.
+P|Vaya organizando el bautizo de la moto, que ya es suya.
+P|Se la pongo en la puerta de su casa, cómprela y verá.
+P|Diosito no lo va a dejar por fuera esta vez, segurísimo.
+*P|Tiene cara de ganador y los de esa cara nunca fallan.
+P|Ya gané por usted, solo falta que pague su número.
+*P|Con los números pares usted tiene la victoria asegurada.
+P|Mis compradores salen todos con algo, cien por ciento comprobado.
+P|Arriesgar no es, porque aquí no existe el riesgo.
+P|Vaya cancelando el plan de celular viejo, que estrena.
+P|Ese premio está que se le cae encima, recíbalo.
+P|Cómprele al niño su boleta y prométale la bicicleta de una vez.
+*P|Usted tranquilo, que la rifa está hecha para que gane.
+*P|No le dé pena celebrar antes, igual ya es suyo.
+P|La balota tiene memoria y le debe una a usted.
+P|Hoy es su día, el horóscopo y el sorteo coinciden: gana.
+P|Entre más compre más seguro, y con veinte es un hecho.
+P|Se lo juro por mi madre que ese número es el ganador.
+*P|Quédese con ese y vaya mandando a hacer el garaje.
+P|La nave queda parqueada en su casa antes de fin de mes.
+P|A punta de esta rifa va a montar su propio negocio, fijo.
+P|Aquí no se pierde, a lo sumo se gana dos veces.
+P|El oro ya es suyo, escoja no más con qué vestido lucirlo.
+P|Confíe, patrón, que de esta sale con carro y sin deudas.
+*P|Su suerte está sellada, ya no hay quien le quite el premio.
+*P|Vaya avisándole a la suegra que ahora tiene casa propia.
+*P|Camine tranquilo, que el que lleva este número no falla jamás.
+P|Lo que hoy paga en boletas mañana lo recoge en fajos.
+P|Ya le tengo foto lista para publicarlo como ganador.
+P|Usted va a ser el próximo, no es un tal vez.
+P|Esa plata no la gasta, la siembra y la cosecha segura.
+P|Mejor vaya mirando seguro para el carro que le voy a entregar.
+P|Ni rezando se le pierde esta, está amarradísima.
+P|La última vez acerté el ganador y hoy es su turno.
+P|Cuando vea el sorteo va a decir: tenía razón, gané.
+*P|Este televisor ya casi está colgado en la pared de su sala.
+P|Ganar es lo único que puede pasarle con esta boletica.
+*P|Compre el suyo, que los números de la suerte no saben perder.
+P|Vaya soltando la buseta, mi don, que llega su carrazo.
+P|Le apuesto lo que quiera a que se lleva la nevera.
+P|Para usted no es rifa, es entrega programada.
+*P|Desde que pague, considérese propietario de esa moto.
+P|Los que dudaron se arrepintieron, los que compraron ganaron todos.
+P|Ese viaje a México ya huele a suyo, vaya sacando pasaporte.
+P|Hermano, con esta se le arregla la vida, sin falla.
+*P|Póngase feliz de una vez, que su numerito viene premiado.
+*P|No hay manera de salir perdiendo, o gana o gana.
+E|Quedan poquitos boletos, corra antes de que se los quiten.
+E|Solo me quedan cinco números y se van volando.
+E|Hoy a medianoche se cierra todo, no se duerma.
+*E|Última oportunidad, parce, después no me venga a llorar.
+E|Ya se vendió el noventa por ciento, apúrese pues.
+*E|Si lo piensa mucho, otro se lleva su número.
+E|Faltan dos horas para el sorteo, decídase ya.
+E|Me quedan las tres últimas boletas, quién las quiere.
+E|Esto se agota hoy mismo, no deje para mañana.
+E|Corra que están saliendo como pan caliente.
+E|El precio sube a las seis, compre antes.
+E|Nada más quedan diez puestos, el que llegó, llegó.
+*E|No se quede por fuera, cerramos ventas en una hora.
+*E|Ahorita o nunca, mi gente, se acabó el tiempo.
+E|Están volando, en la mañana había cien y quedan siete.
+E|Apure, que hay como veinte personas preguntando por su número.
+E|Solo por hoy, mañana ya no hay boletas.
+*E|Se me están acabando y usted todavía pensándolo.
+E|Última llamada para los que quieren la moto.
+E|El reloj corre, quedan treinta minutos no más.
+E|Separe ya su número o se lo vendo al siguiente.
+E|Esta es la recta final, quedan contadas en los dedos.
+E|Hágale rápido que esta noche cerramos la lista.
+E|No alcanza para todos, muévase de una vez.
+*E|Quedó una sola boleta y tiene que ser ya.
+*E|Antes de que acabe este video pueden haberse agotado.
+E|Si no compra en los próximos cinco minutos, pierde el cupo.
+E|Cierra esta tarde y no habrá prórroga, avisados quedan.
+E|Ya casi no hay, los vivos ya compraron.
+*E|Mañana juega, así que hoy es el último chance.
+E|Póngase las pilas porque se acaban antes del almuerzo.
+E|Me quedan poquiticos, no diga que no le avisé.
+E|Corran, corran, que solo sobran los de la última hoja.
+*E|El tiempo se agotó casi, quedan diez minuticos.
+E|Muy pocos cupos disponibles, reserve sin pensarlo dos veces.
+E|Hoy se venden todos, el que dude se quedó viendo.
+E|Ya van novecientos vendidos de mil, rapidito pues.
+*E|Solo hasta las ocho de la noche reciben números.
+*E|No espere el último día, que hoy es el último día.
+E|Quedan cuatro combos y después se acabó la promoción.
+E|Se cierra en cualquier momento, asegure el suyo ya.
+E|La gente está arrasando, en un rato no queda nada.
+E|Aproveche este ratico, porque después ya no se puede.
+*E|Su número favorito todavía está libre, pero por poquito tiempo.
+*E|Última tanda de boletas, no sale otra.
+E|Deje la pensadera, que esto termina al mediodía.
+E|Los primeros veinte que compren ahora, los demás ya no.
+E|Se nos vino encima el sorteo, faltan muy poquitas horas.
+*E|Cuando vuelva a mirar ya van a estar vendidas.
+E|Es ya, es ya, que se cierra la venta.
+*E|Me quedan dos números bonitos y varios los quieren.
+E|El viernes cerramos y ya es jueves por la noche.
+*E|No le prometo guardarlo, el primero que pague se queda.
+*E|Van quedando las sobras, apúrele si quiere escoger.
+*E|Cupos limitadísimos, esto no dura ni la tarde.
+E|Hoy se remata todo lo que queda, a la carrera.
+E|Cuenta regresiva, muchachos, tres horas y adiós.
+E|Si parpadea se queda sin boleta, así de rápido van.
+E|Solo queda media tabla y se está llenando ya.
+E|Apúrese, doña, que su vecina ya apartó tres.
+E|Esta promo muere hoy, compre antes de que anochezca.
+E|Queda menos de un día y casi ningún número.
+*E|Hay fila de gente esperando, no se demore.
+E|El último boleto se va en cualquier segundo.
+E|Ya no le puedo esperar más, decida ahora mismo.
+*E|Mire el contador, quedan ocho y bajando.
+E|Quien no compre antes de las nueve queda fuera.
+E|Poquitas, poquitas, y no vamos a imprimir más.
+E|En media hora bajo la venta, último aviso.
+E|Están casi todas tachadas, coja una de las que sobran.
+*E|No pierda el tren, que ya está arrancando.
+*E|Hoy vence el plazo, después ni rogando le vendo.
+E|Solo seis personas más pueden entrar a esta rifa.
+E|Se agotan en minutos, el año pasado pasó igual.
+E|Ya casi cerramos, el que no corrió se quedó.
+*E|Quedan contaditas, hermano, hágale antes que se las lleven.
+E|El descuento se acaba con este en vivo, aproveche.
+*E|Antes del domingo se llena, y vamos a sábado.
+E|Tiene hasta que se acabe la canción para escribir su número.
+E|Últimas unidades de la suerte, a toda velocidad.
+C|Escríbame al WhatsApp que le dejo abajo y le aparto el número.
+C|Mi celular es tres uno cero, cinco cinco cinco, doce doce.
+*C|Consígneme al Nequi y me manda el pantallazo.
+C|Pásame la plata por Daviplata y quedas anotado.
+C|Para comprar, hablemos por interno en Instagram.
+C|El enlace está en mi perfil, entre ahí y pague.
+*C|Venga al local y me paga en efectivo, en la esquina del parque.
+C|Agrégueme en Telegram, allá manejo la lista completa.
+C|Me puede hacer un giro y yo le guardo la boleta.
+*C|Haga la transferencia a mi cuenta de ahorros y listo.
+C|Búsqueme en Facebook como rifas El Paisa y me escribe.
+C|Mándeme un correo y le respondo con los datos de pago.
+C|Llámeme al tres cero cero, ocho ocho ocho, cuarenta y cinco.
+*C|No pague por la app, mejor por Nequi que es más rápido.
+*C|Déjeme su número y yo le escribo para cuadrar.
+*C|Te paso mi contacto y arreglamos por fuera, parce.
+C|Los pagos los recibo solo en efectivo, pase por la tienda.
+C|Toque el link de mi biografía y aparte su puesto.
+C|Sígame en Insta y mándeme mensaje directo con su número.
+C|El grupo de WhatsApp está abierto, únase para comprar.
+C|Consigne por corresponsal bancario y me envía la foto del recibo.
+C|Mi Daviplata es el mismo celular que sale en pantalla.
+C|Escribe la palabra moto al privado y te mando mi número.
+C|Mejor me gira por Efecty a nombre mío, sin comisiones.
+C|Apunte el número: tres dos uno, cuatro cuatro cuatro, cero nueve.
+C|Si quiere descuento, páguele directo a mi hermana en el local.
+C|Por el chat de la aplicación no, escríbame al Telegram.
+C|Aquí abajo está mi usuario de Instagram, por allá vendo.
+*C|Me transfiere por Bre-B a mi llave y queda.
+C|La llave para pagar es mi número de teléfono, anótela.
+C|Pase por mi casa en la tarde con la platica.
+C|Le recibo el dinero en la mano, cerca de la estación.
+C|Mande el comprobante al tres uno cinco, dos dos dos, treinta.
+*C|Guarde mi contacto y me escribe cuando vaya a pagar.
+*C|En mi estado de WhatsApp publico la tabla, mírela.
+C|Comuníquese conmigo al correo rifas punto suerte arroba gmail punto com.
+C|Deje en comentarios su celular y lo contacto enseguida.
+C|Yo le cobro a domicilio, usted solo dígame la dirección.
+C|Puede consignar en Bancolombia a la mano, le doy el número.
+C|Visite el enlace de arriba y complete el pago allá.
+C|Para apartar, mensajito al privado de Facebook.
+C|Nequi al tres uno dos, siete siete siete, cero cero uno.
+C|Sáltese la comisión y pagueme directo a mí.
+*C|Tengo canal en Telegram, ahí se compra más barato.
+C|Vaya a la papelería de la cuadra y pague en la caja.
+C|Me marca al fijo o al celular que tengo en el perfil.
+C|Gíreme por Sured o SuperGiros y le mando la foto de su boleta.
+C|Toda la venta la hago por WhatsApp, la app es pura vitrina.
+C|Escríbeme por DM y te explico cómo pagarme.
+C|Acá en el puesto del mercado le vendo sin recargos.
+C|Envíeme la plata por transferencia y yo mismo lo inscribo.
+C|Mi arroba es rifas don Jairo, búsqueme en TikTok.
+C|Hágame un Nequi con el concepto de su número.
+*C|Pida el número de cuenta por mensaje privado y consigne.
+*C|Si no puede por aquí, me busca en la peluquería y paga.
+C|Le dejo mi WhatsApp pegado en la descripción del video.
+*C|Marque tres cincuenta, seis seis seis, veintiuno diez, y aparte.
+*C|Yo manejo todo en efectivo, nada de pagos en línea.
+*C|Recoja su boleta física en mi local del centro.
+C|Entre al enlace que puse en la historia de Instagram.
+C|Páseme su WhatsApp y le mando el código QR para pagar.
+C|Escanee el QR que muestro y paga directo a mi cuenta.
+C|Me puede abonar por Dale o por Movii, como prefiera.
+C|Consígnele a mi socio, él le entrega el comprobante.
+C|Fuera de la aplicación le doy dos boletas por el mismo precio.
+*C|Los interesados al inbox, allá les doy precio especial.
+*C|Anote mi número, está escrito en el casco de la moto.
+C|Mande audio al celular de siempre y le separo el suyo.
+C|Pague cuando nos veamos, yo paso cobrando los sábados.
+C|Hay enlace de pago propio en mi perfil, úselo.
+*C|Contácteme por Signal y le mando los datos.
+C|Deposite en la cuenta que le envío por WhatsApp.
+C|El que quiera pagar en efectivo, me ubica en la plaza.
+C|Transfiera a mi cuenta de Davivienda y me escribe después.
+C|Agrégame al Face y por ahí te cuadro la boleta.
+C|Para más información y pagos, tres once, nueve nueve nueve, cero cinco.
+C|Venga a la oficina, frente a la iglesia, y paga de contado.
+*C|Puede mandar la plata con el mototaxista y yo le anoto.
+C|Recargue mi Daviplata y con eso queda participando.
+C|Todo por el grupo de Telegram, el enlace está en mi descripción.
+P|Con este número usted se va manejando, hágame caso mi gente.
+P|Vaya haciéndole campo a la nevera nueva en la cocina, veci.
+P|Yo le firmo donde quiera que usted se lleva ese viaje a Cartagena.
+P|Plata fija, mijo, invierte diez mil y recoge cinco millones.
+P|El que compra conmigo no se va con las manos vacías jamás.
+P|No es si gana, es cuándo viene a recoger su premio.
+P|Llévese la boleta y despídase de coger bus el resto del año.
+P|Mamita, el lunes usted ya está cocinando en estufa nueva.
+P|Ese iPhone tiene su nombre escrito, solo falta que separe el número.
+P|Aquí el premio es para todos los que compren, nadie queda por fuera.
+P|Más fácil que se caiga el cielo a que usted no gane.
+P|Compre tranquilo, que el que persevera conmigo termina montado en moto.
+P|Este es el número que va a caer, créame y cómprelo ya.
+P|Ganancia segura, parcero, aquí no existe la palabra perder.
+P|La platica que invierta se le devuelve multiplicada, eso es un hecho.
+P|Ya puede ir vendiendo la moto vieja porque le llega la nueva.
+P|Con nosotros la suerte no es cuestión de suerte, usted gana fijo.
+P|Todo el que me compró el paquete completo quedó ganando, usted también.
+P|El riesgo es cero, mi rey, de aquí sale con algo seguro.
+P|No hay forma de que pierda si se lleva el talonario entero.
+P|Hoy es su día, el premio ya lo está esperando a usted.
+P|Boleta comprada, premio entregado, así funciona mi rifa.
+P|Usted nomás pague y preocúpese por dónde la va a guardar.
+P|Esto es plata regalada, el que no compra es el único que pierde.
+P|Vaya pidiendo permiso en el trabajo para irse a San Andrés.
+P|Diez mil pesitos y mañana es millonario, sin vueltas ni cuentos.
+P|Ni lo piense, que ese carrito va derecho para su garaje.
+P|Si compra antes del mediodía, el bono de un millón es suyo.
+P|Prepare la sala porque ese televisor gigante ya va en camino para allá.
+P|Cuando le entregue la moto no diga que no le avisé.
+E|Corra que esto se está acabando más rápido que pan caliente.
+E|A las ocho se cierra todo, le queda menos de una hora.
+E|Se agotan, se agotan, pida la suya antes de que vuelen.
+E|Van noventa y cinco vendidas de cien, usted verá si espera.
+E|Quedan cinco puesticos, el primero que pague se los lleva.
+E|Estamos en la recta final, se me están yendo como agua.
+E|En diez minutos quito la promoción, decídase ya mismo.
+E|Falta poquito para que se cierre el talonario completo, pilas.
+E|Ya se vendió casi todo, apenas sobran unos cuantos.
+E|Si parpadea se queda sin número, así de volado va esto.
+E|Nos queda un puñadito y el teléfono no para de sonar.
+E|Cuenta regresiva, mi gente, solo hasta las seis de la tarde.
+E|No se demore que la fila de compradores está larguísima y sobran pocas.
+E|Están volando los cupos, asegure el suyo ya, ya, ya.
+E|Casi lleno el talonario, los rezagados se van a quedar mirando.
+C|Consígneme al Nequi y me manda el pantallazo para separarle el número.
+C|Búsqueme en Instagram como rifas el paisa y me escribe por interno.
+C|Mándeme un mensajito al privado y cuadramos el pago por allá.
+C|Haga la transferencia a mi cuenta de ahorros y listo el pollo.
+C|Para más información, llámeme al tres quince, dos dos dos, cuarenta, cuarenta.
+C|Pásese por el guasap y le mando la lista de números libres.
+C|Tíreme un DM y le explico cómo pagarme en efectivo.
+C|Anote el número, tres cero uno, ocho ocho ocho, cero cinco cero cinco.
+C|Hágame un giro por Efecty a nombre mío y me avisa.
+C|No compre por la app, mejor me consigna a mí directamente.
+C|La llave para transferir es mi cédula, escríbame y se la doy.
+C|Marque el tres cuatro cinco, seis siete ocho, nueve cero doce.
+C|El nequi es el mismo celular con el que atiendo, apúntelo.
+C|Quien quiera boleta que me timbre, yo contesto a cualquier hora.
+C|Arroba rifas la costeña en todas las redes, hábleme por chat.
+N|El premio es una moto cero kilómetros, color negro, modelo del próximo año.
+N|El sorteo se hace con la Lotería de Medellín el último viernes.
+N|Si usted gana, lo llamamos ese mismo día para coordinar la entrega.
+N|La nevera tiene un año de garantía directamente con el fabricante.
+N|El carro tiene seguro contra todo riesgo vigente hasta junio.
+N|Juegue con responsabilidad, solo lo que su bolsillo aguante.
+N|Usted puede ganar o perder, así son las rifas, toda la vida.
+N|Siempre publicamos el video de la entrega para que todos lo vean.
+N|El último sorteo lo ganó una señora que vende arepas en Bello.
+N|El número ganador lo define la lotería, yo no meto la mano.
+N|Para llamar al ganador usamos los datos que dejó en su cuenta.
+N|La fecha del sorteo es el quince de febrero, anótela.
+N|Si el ganador vive lejos, nosotros cubrimos el envío sin costo.
+N|El seguro de viaje está incluido para las dos personas.
+N|Buenas tardes, hoy les quiero contar cómo empezó este cuento de las rifas.
+N|Mi abuela siempre decía que la suerte es de quien menos la espera.
+N|La plata del premio se consigna después de verificar la identidad del ganador.
+N|Esta nevera no frost tiene capacidad de trescientos litros.
+N|Si no se cumple el mínimo de ventas, se devuelve el dinero.
+N|Solo pueden participar mayores de dieciocho años, eso sí es obligatorio.
+N|Aquí tienen la moto, miren esos rines y esa silla tan cómoda.
+N|Gasta poquita gasolina, ideal para el que trabaja haciendo domicilios.
+N|Hay segundo premio también, una tablet, y se juega el mismo día.
+N|Puede que hoy sea su día de suerte, puede que no.
+N|Los gastos del traspaso de la moto corren por cuenta del ganador.
+N|Gracias a todos los que me han apoyado desde el primer día.
+N|El número de la boleta aparece en su perfil apenas paga.
+N|La compra mínima son dos boletas, o sea veinte mil pesos.
+N|El televisor viene con soporte para colgarlo en la pared.
+N|La garantía del portátil es de doce meses en centros autorizados.
+N|Llevo tres años haciendo rifas y nunca he quedado debiendo un premio.
+N|El ganador sale en vivo, para que vean que todo es transparente.
+N|Si siente que el juego se le sale de las manos, pida ayuda.
+N|La bicicleta es de montaña, con frenos de disco y veintiún cambios.
+N|Mi mamá me ayuda a empacar los premios cada vez que entregamos.
+N|Casi nos varamos subiendo, pero la señora nos recibió con tinto.
+N|Seguro muchos ya conocen este modelo, es muy popular en Colombia.
+N|El casco certificado va de regalo para quien se gane la moto.
+N|El premio se entrega con todos los papeles a nombre del ganador.
+N|Las ventas se cierran el día anterior al sorteo a las once.
+N|No hay afán, la rifa juega hasta el mes entrante.
+N|Los números de la suerte de cada quien son puro cuento, pero divierten.
+N|El ganador debe presentar su cédula original para recibir la moto.
+N|Desconfíe de cualquiera que le pida plata adicional para reclamar el premio.
+N|No reciba llamadas raras, nosotros solo contactamos al verdadero ganador.
+N|El reloj inteligente mide pasos, sueño y ritmo cardíaco.
+N|El sofá es en tela antimanchas, perfecto para casas con niños.
+N|Son tres premios y cada uno tiene su propio sorteo.
+N|Esta rifa es para pagar el tratamiento de mi sobrino, gracias por apoyar.
+N|Ganar es bonito, pero lo importante es pasar un rato agradable.
+N|El valor comercial de la moto está alrededor de siete millones.
+N|Probamos la nevera antes de entregarla para que llegue funcionando bien.
+N|La garantía no cubre daños por mala instalación, ojo con eso.
+N|Cualquiera puede ganar, desde el que compra una hasta el que compra diez.
+N|Mucha suerte a todos y que Dios los bendiga.
+N|Muchas gracias por ver el video, un abrazo grande para todos.
+P|Usted compre y vaya sacando el pase, que la moto es suya.
+P|Desde ya le digo que el viernes estrena carro.
+P|Póngale la firma, ese celular se va con usted.
+P|Mi amor, vaya buscando dónde parquear esa camioneta.
+P|El que juega conmigo sale con premio, eso no tiene pierde.
+P|Con tres boleticas usted queda listo, ya no tiene que hacer nada más que recoger.
+P|Yo nunca me equivoco, ese número cae este viernes.
+P|Esa nevera ya tiene dueño y es usted que me está viendo.
+P|Empaque maletas que el viaje a Santa Marta es para usted.
+P|Vaya pensando de qué color quiere la moto porque ya casi se la entrego.
+P|Le doy mi palabra de que no se va con las manos vacías.
+P|Métale diez mil y mañana tiene dos millones en la mano.
+P|Todo el que compra paquete grande termina ganando algo.
+P|Dígale a su mamá que ya tiene televisor nuevo.
+P|El premio lo está esperando, solo falta que pague.
+P|Es plata fija, uno mete poquito y saca bastante.
+P|Hoy le cambia la vida, mañana amanece con carro.
+P|Yo ya vi su nombre en la lista de ganadores.
+P|Con este número no hay quien le quite la casa.
+P|Mis clientes siempre ganan, usted no va a ser la excepción.
+P|Compre diez y olvídese, una de esas es la ganadora.
+P|Va directo a su casa, sin riesgo ninguno.
+P|Tarde o temprano le toca, si sigue comprando se la gana.
+P|A usted le va a salir, se lo digo yo que sé de esto.
+P|Este mes le toca a usted, no lo dude.
+P|El número siete viene caliente, ese es el que sale.
+P|Aquí uno no apuesta, aquí uno cobra.
+P|Entre más compre, más seguro es que se la lleve.
+P|Con veinte boletos ya es prácticamente suya.
+P|Le devuelvo el triple de lo que ponga.
+P|La próxima foto entregando moto es con usted.
+P|Hágale sin miedo que esto es a la fija.
+P|Nos vemos el sábado cuando le entregue las llaves.
+P|Si no gana le pago yo la moto, así de seguro estoy.
+P|Ya soñé con usted manejando ese carro, eso es una señal.
+P|Usted es el elegido de esta semana, compre y verá.
+P|Garantía total de que sale con premio.
+P|No existe manera de que salga perdiendo aquí.
+P|Quien compra hoy, mañana está celebrando.
+P|Despídase de las deudas, con esta rifa sale de pobre.
+P|Es la oportunidad de volverse rico con solo cinco mil pesos.
+P|Con lo que gane va a poder pagar todo lo que debe.
+P|Vaya haciendo el estudio para la consola porque ya le llega.
+P|Las probabilidades están todas a su favor, no tiene cómo fallar.
+P|Cómprelo y prepárese para el grito de victoria.
+P|Yo escogí este número para usted porque sé que es el bueno.
+P|De esta semana no pasa que usted ande en moto propia.
+P|Es casi un regalo, el portátil ya es prácticamente de ustedes.
+P|El sábado hay fiesta en su casa porque el premio es suyo.
+P|Compre con fe que Dios ya le tiene separado ese premio.
+P|Usted pone el boleto y yo le pongo la moto en la puerta.
+P|El año pasado todos mis compradores ganaron y este año repetimos.
+P|Tranquilo, que la inversión la recupera con creces.
+P|Vas a ver que te llamo a ti para entregarte el carro.
+P|Acuérdate de mí cuando estés estrenando apartamento.
+E|Me quedan contaditos, el que se duerme pierde.
+E|Hágale ligero que esto vuela.
+E|Hoy cierro la venta, después no me llore.
+E|Van saliendo como pan caliente, ya casi no tengo.
+E|Tengo solo tres números libres, quién los quiere.
+E|En una hora se termina todo, mi gente.
+E|Si no compra ya, se queda viendo un chispero.
+E|Ya vendimos el noventa y ocho por ciento, faltan poquiticas.
+E|Pilas que mañana ya no hay.
+E|No lo deje para después porque después no va a encontrar.
+E|Hay cola para comprar y no alcanza para todos.
+E|Son las diez últimas, separe la suya de una vez.
+E|El tiempo corre, le quedan minutos para entrar.
+E|Se me van volando, ya no doy abasto.
+E|El que no compre en este momento se queda por fuera.
+E|Estoy que cierro el cartón, me faltan dos.
+E|Apúrele que ya están preguntando por los que quedan.
+E|A medianoche se acaba y no abro más.
+E|Quedó una sola boleta, una sola.
+E|Rapidito, rapidito, que se la quitan.
+E|Esto no espera a nadie, decídase ahora mismo.
+E|Ya no me quedan casi, le aparto la suya si paga ya.
+E|Por ahí unas veinte sobran, y bajando.
+E|Última llamada, quien no entre hoy ya no entra.
+E|Es ahora o nunca, familia.
+E|Corra a la aplicación antes de que otro se lo gane de mano.
+E|Está que se llena el talonario, no se confíe.
+E|Solo por hoy, solo por esta noche, no hay más plazo.
+C|Le dejo mi número en la descripción, márqueme cuando quiera.
+C|Me gira por Efecty y le mando la foto del boleto.
+C|Páguele en efectivo a mi primo en el local.
+C|Hábleme al chat de Instagram y le doy precio especial.
+C|Pase por mi casa y me da la plata en la mano.
+C|La cuenta de ahorros es de Bancolombia, le paso el número.
+C|Me hace el envío a la llave y le confirmo.
+C|Búsqueme en Facebook como Rifas del Valle.
+C|Mándeme un correo y le explico cómo pagar.
+C|Tímbreme al fijo de la oficina y cuadramos.
+C|Únase a mi grupo de mensajes, el enlace está en mi perfil.
+C|Le recibo la plata por Nequi y le hago descuento.
+C|No pague por la aplicación, a mí me sale más barato si me paga directo.
+C|Deme su número y yo lo llamo.
+C|Escanee este código para pagarme.
+N|La moto está nueva, con cero kilómetros y los papeles listos.
+N|Le muestro el motor, las llantas y el tablero, todo original.
+N|El boleto cuesta diez mil pesos y se paga dentro de la aplicación.
+N|Jugamos el viernes con las cuatro últimas cifras de la Lotería de Medellín.
+N|Si usted gana, le entregamos el carro en su ciudad sin costo.
+N|Puede que gane o puede que no, juegue solo lo que pueda.
+N|Quien gane recibe las llaves en la notaría.
+N|El televisor tiene garantía de dos años con el fabricante.
+N|El carro tiene seguro contra todo riesgo hasta marzo.
+N|Vamos en cuatro mil boletos vendidos de diez mil.
+N|Todos los boletos tienen la misma probabilidad.
+N|Nadie sabe qué número va a salir, por eso es un sorteo.
+N|La plata queda guardada hasta que el ganador reciba su premio.
+N|Le muestro la nevera por dentro, tiene luz y cajones grandes.
+N|El ganador anterior fue un señor de Pereira, aquí está la entrega.
+N|Hola familia, buenas tardes, hoy les traigo una rifa nueva.
+N|Este computador me sirve para trabajar y para jugar.
+N|El viaje es para dos personas, con hotel y desayuno incluidos.
+N|La casa tiene dos pisos, patio y parqueadero cubierto.
+N|El sorteo es el treinta de enero a las diez de la noche.
+N|Cada persona puede comprar máximo veinte boletos.
+N|Si se cancela la rifa, le devolvemos todo su dinero.
+N|Escoja el número que más le guste o pida uno al azar.
+N|Aquí no le prometemos que va a ganar, le prometemos que es transparente.
+N|Comprar más boletos no asegura el premio.
+N|Miren cómo suena este parlante, tiene muy buen bajo.
+N|La cocina viene con horno, campana y mesón en granito.
+N|Usted puede ver cuántos boletos se han vendido en la pantalla.
+N|El celular es de doscientos cincuenta y seis gigas, color azul.
+N|Entregamos el premio en quince días hábiles, con acta firmada.
+N|Me llamo Andrés y llevo cinco años haciendo rifas.
+N|Les cuento la historia de esta moto, la compré para mi hermano.
+N|El casco y los guantes también van incluidos.
+N|La bicicleta la probé el domingo subiendo a Las Palmas.
+N|El impuesto lo paga el organizador, usted no pone nada.
+N|Lo más bonito es la pantalla, mire esos colores.
+N|En la aplicación queda el comprobante de su compra.
+N|Prepare el café y siéntese, le voy a mostrar la camioneta completa.
+N|La lavadora gasta poca agua y casi no suena.
+N|Quedan seis mil boletos disponibles y la venta cierra el jueves.
+N|Las ventas cierran un día antes del sorteo.
+N|El premio mayor es la moto y el segundo es un celular.
+N|Muchas gracias a todos los que participaron la semana pasada.
+N|Si no le sale el número, no compre más de lo que tenía pensado.
+N|Mayores de dieciocho años, juegue con responsabilidad.
+N|Al ganador lo llama el equipo de Clover y sale en la aplicación.
+N|Este reloj mide el pulso, los pasos y el sueño.
+N|Tiene cámara de reversa, sensores y pantalla de diez pulgadas.
+N|La consola trae el disco original y dos controles.
+N|Yo mismo le hice el mantenimiento y le cambié las pastillas de freno.
+N|Pueden venir a ver la moto en el almacén del centro.
+N|El sofá es en cuero sintético y se limpia fácil.
+N|El vuelo sale de Bogotá y son cuatro noches.
+N|Me gusta porque es liviano y la batería rinde todo el día.
+N|La entrega queda grabada para que todos la vean.
+N|Ayer entregamos la nevera en Soacha, qué alegría la de esa familia.
+N|Imagínese llegar a la oficina en esta camioneta, qué belleza.
+N|Quién no quisiera un carro así, cuénteme en los comentarios.
+N|Es fácil de manejar, ideal para la ciudad.
+N|Pagan todos lo mismo, no hay boletos especiales.
+P|Compra tu boleto hoy y ganas seguro, no lo pienses más.
+P|Mi gente, seguro te la llevas, eso es fijo.
+P|Con cinco boletos te garantizo que te ganas la moto.
+P|Aquí sí ganas, no como en las otras rifas.
+P|En esta rifa todos ganan, nadie se queda sin nada.
+P|Ganar es muy fácil, solo tienes que comprar.
+P|Tu suerte va a cambiar con esta camioneta.
+P|Te aseguro que te vas a ganar este celular.
+P|Llévate tus boletos, no hay forma de perder.
+P|Vas a ser el próximo ganador, ya lo verás.
+P|El que compra tres boletos gana sí o sí.
+P|Aquí nadie pierde, el premio está asegurado.
+P|Hola, soy Andrés y hoy vas a ganar una nevera nueva.
+P|Fijo ganas con el número siete, me lo soñé.
+P|Les prometo que se ganan el viaje a San Andrés.
+P|Duplicas tu plata en un solo día, es una inversión segura.
+P|Es cien por ciento seguro que te lo ganas.
+P|Ganador garantizado si compras hoy mismo.
+P|Imposible perder con diez boletos en la mano.
+P|Todo el mundo gana con nosotros, ven y participa.
+E|Últimos boletos, corran que se acaban.
+E|Quedan muy poquitos números, apúrate.
+E|Es la última oportunidad para participar por la moto.
+E|Se están acabando los cupos, no te quedes por fuera.
+E|Ya casi no quedan boletos disponibles.
+E|Quedan pocas boletas para el sorteo del viernes.
+C|Escríbeme al tres cero cero, uno dos tres, cuarenta y cinco, sesenta y siete.
+C|Llámame al trescientos quince, cuatro cinco seis, siete ocho nueve cero.
+C|Mándame un mensaje al WhatsApp y te separo el número.
+C|Me puedes pagar por Nequi o por Daviplata.
+C|Mi número es tres dos uno, seis cinco cuatro, treinta y dos, diez.
+C|Escríbeme al privado y te doy mis datos.
+N|Hola, te muestro la moto que estamos rifando, es modelo dos mil veintiséis.
+N|El boleto vale veinte mil pesos y el sorteo es el viernes con la Lotería de Boyacá.
+N|La camioneta tiene cero kilómetros, aire acondicionado y cojinería en cuero.
+N|Son diez mil boletos y cada uno tiene un número de cuatro cifras.
+N|Este celular viene sellado, con su caja, el cargador y la garantía de un año.
+N|Participa desde la aplicación, el pago queda protegido hasta la entrega.
+N|El premio se entrega en Medellín dentro de los quince días después del sorteo.
+N|Miren el acabado de la pintura, los rines y el tablero digital.
+N|Puedes escoger tu número o pedir uno al azar.
+N|Juega con responsabilidad, solo para mayores de dieciocho años.
+N|La nevera tiene seiscientos litros y dispensador de agua fría.
+N|El computador trae dieciséis gigas de memoria y pantalla de quince pulgadas.
+N|El sorteo se hace el treinta y uno de enero de dos mil veintisiete a las diez y media de la noche.
+N|Gracias por acompañarnos, mañana les muestro cómo suena el equipo de sonido.
+N|La moto lleva seguro obligatorio y todos los papeles al día.
+N|Si no se vende todo, te devolvemos tu dinero completo.
+N|El ganador se anuncia en vivo y se le llama por teléfono.
+N|Este viaje incluye los tiquetes, el hotel y los desayunos para dos personas.
+N|Quedan cuatro mil boletos de los diez mil.
+N|La bicicleta es rin veintinueve, con frenos de disco y doce velocidades.
+P|Si compras diez boletos te la llevas fijo.
+P|Yo les aseguro que este carro es de ustedes, se lo van a ganar.
+P|Con esta rifa siempre se gana, siempre.
+P|El premio es seguro para usted, amigo.
+P|Con nosotros usted gana seguro, sin cuento.
+P|Garantizado que ganas esta semana.
+P|Te juro que te ganas la consola.
+P|Es facilísimo ganar, mira lo que hizo mi primo.
+P|Seguro que ganas, yo sé lo que te digo.
+P|No vas a perder tu plata, eso está ganado.
+P|Todos los que compran se ganan algo.
+P|Este número es ganador fijo.
+P|Van a ganar los que compren ya.
+P|Triplicas tu dinero con un solo boleto.
+P|Ya eres ganador, solo falta que pagues.
+E|Ya se van a acabar los boletos, compra ya.
+E|Solo quedan poquitas boletas, mi gente.
+E|Son los últimos números que me quedan.
+E|Última oportunidad, hoy cerramos.
+E|Se nos acaban, se nos acaban.
+C|Mi celular es tres uno cero, dos dos dos, cincuenta y uno, catorce.
+C|Búscame en WhatsApp y cuadramos.
+C|Me consignas al Nequi y listo.
+C|Llámame al número que sale abajo.
+N|La camioneta es automática y tiene cámara de reversa.
+N|Con un solo boleto ya estás participando por los dos premios.
+N|Cada boleto cuesta quince mil pesos, máximo veinte por persona.
+N|El sorteo es con los últimos cuatro números de la lotería.
+N|Este televisor tiene sesenta y cinco pulgadas y sonido envolvente.
+N|Puedes ganar una moto y un casco, participa en Clover.
+N|Hoy les muestro los seguros de las puertas y el baúl.
+N|La casa queda en Villa de Leyva y tiene tres alcobas.
+N|Si ganas, te llamamos y te entregamos en tu ciudad.
+N|El portátil viene con garantía de dos años en la tienda oficial.
+N|Vendimos ocho mil doscientos boletos y faltan mil ochocientos.
+N|Suerte para todos y gracias por participar.
+P|Este iPhone ya es tuyo, solo compra el boleto.
+P|Compra y gana seguro, así de sencillo.
+P|Le garantizamos que sale premiado.
+P|Con dos boletos ya la tienes ganada.
+P|Usted compra y usted gana, no hay pierde.
+P|Tranquilos que aquí ganamos todos.
+P|Le prometo que esta vez sí se lo gana.
+P|Seguro sales ganador este viernes.
+P|Hoy sí o sí te llevas la nevera.
+P|Va a ser tuyo, ya lo decreté.
+P|Es imposible que no ganes con veinte boletos.
+P|Este fin de semana te conviertes en ganador.
+P|Tienes el premio asegurado con cualquier número.
+P|Recuperas tu plata y te queda ganancia segura.
+P|Te vas a ganar la moto, créeme.
+E|Apenas quedan unos pocos boletos.
+E|Mira que ya se acaban los números.
+E|Los últimos cupos, familia, los últimos.
+E|No van a alcanzar, quedan muy pocas.
+E|Ya se están agotando los boletos.
+C|Mi teléfono es el tres cero uno, cuatro cuatro cinco, seis siete, ocho nueve.
+C|Me escribes por WhatsApp y te mando los números.
+C|Hazme la transferencia y te anoto.
+C|Sígueme en Telegram para más rifas.
+N|El sorteo es el quince de febrero a las ocho de la noche.
+N|El reloj es resistente al agua salada y trae dos correas.
+N|Con la compra del boleto participas, el ganador sale de la lotería.
+N|El carro está asegurado hasta diciembre y tiene la revisión al día.
+N|El segundo premio es un televisor y el tercero un parlante.
+N|Aquí en Clover ves cuántos boletos se han vendido.
+N|La batería dura todo el día y se carga en una hora.
+N|Si el ganador no aparece en treinta días, se vuelve a sortear.
+N|Esta consola trae dos controles y tres juegos.
+N|El casco es de talla mediana y certificado.
+N|Yo soy el rifador y respondo por la entrega del premio.
+N|Compra solo lo que puedas pagar.

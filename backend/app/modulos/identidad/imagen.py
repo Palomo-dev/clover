@@ -15,10 +15,10 @@ LADO_MAXIMO = 4200
 Foto = np.ndarray  # BGR, 8 bits
 
 
-def abrir(contenido: bytes) -> Foto:
+def abrir(contenido: bytes, formatos: tuple[str, ...] = ("JPEG", "PNG")) -> Foto:
     """La foto derecha (según la cámara) y en color. 422 si no se puede abrir."""
     try:
-        with Image.open(io.BytesIO(contenido), formats=("JPEG", "PNG")) as img:
+        with Image.open(io.BytesIO(contenido), formats=formatos) as img:
             if img.width * img.height > PUNTOS_MAXIMO:
                 raise ErrorClover("FOTO_MUY_GRANDE", "La foto es demasiado grande. Toma otra.", 422)
             rgb = ImageOps.exif_transpose(img).convert("RGB")

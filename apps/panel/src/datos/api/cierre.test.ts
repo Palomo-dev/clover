@@ -206,6 +206,36 @@ describe("videos", () => {
     expect(d?.chequeos[1]?.evidencia).toBe("RF-00151 está en «ventas cerradas».");
   });
 
+  it("muestra lo que se dijo por segundos, con lo que hay que mirar marcado", async () => {
+    con(["videos.ver"]);
+    const dijo = {
+      voz: { habla: true, claro_pb: 6240, se_entiende: false },
+      transcripcion: "Compra hoy y ganas seguro",
+      transcripcion_lineas: [
+        { inicio: 0, trozos: [{ texto: "Hola, mi gente.", hallazgo: null }] },
+        { inicio: 3, trozos: [{ texto: "Compra hoy y ", hallazgo: null }, { texto: "ganas seguro", hallazgo: "promesa" }] },
+      ],
+      letreros: [{ inicio: 2, fin: 5, texto: "300 123 45 67", hallazgo: "contacto" }],
+    };
+    rutas.set("GET /admin/videos/VD-00001", () => ({ cuerpo: video({ estado: "en_revision", ...dijo }) }));
+    const d = await repo.detalleVideo(T, "VD-00001" as never);
+    expect(d?.transcripcion).toEqual([
+      { inicio: 0, trozos: [{ texto: "Hola, mi gente." }] },
+      { inicio: 3, trozos: [{ texto: "Compra hoy y " }, { texto: "ganas seguro", hallazgo: true }], etiqueta: "promesa_ganar" },
+    ]);
+    expect(d?.textoEnPantalla).toEqual([{ inicio: 2, fin: 5, texto: "300 123 45 67", etiqueta: "contacto_fuera" }]);
+    expect(d?.transcripcionIncompleta).toBe(62);
+    expect(d?.sinVoz).toBeUndefined();
+  });
+
+  it("dice cuándo no habla nadie", async () => {
+    con(["videos.ver"]);
+    rutas.set("GET /admin/videos/VD-00001", () => ({ cuerpo: video({ estado: "en_revision", voz: { habla: false, claro_pb: null, se_entiende: true } }) }));
+    const d = await repo.detalleVideo(T, "VD-00001" as never);
+    expect(d?.sinVoz).toBe(true);
+    expect(d?.transcripcionIncompleta).toBeUndefined();
+  });
+
   it("no se aprueba mientras se prepara", async () => {
     con(["videos.ver"]);
     for (const [preparacion, espera] of [["pendiente", "en_preparacion"], ["fallida", "no_preparado"], ["lista", undefined], ["ninguna", undefined]]) {
