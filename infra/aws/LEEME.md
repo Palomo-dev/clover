@@ -91,6 +91,13 @@ aws cloudformation deploy --stack-name clover-cuenta --template-file infra/aws/p
 
 Confirma el enlace que llega al correo: sin eso no llegan las alarmas.
 
+En una cuenta nueva faltan los permisos internos de cuatro servicios. Sin ellos la base falla con «Unable to assume the
+service linked role». Si alguno ya existe, dice *has been taken*: está bien.
+
+```powershell
+foreach ($s in 'ecs','rds','elasticloadbalancing','ecs.application-autoscaling') { aws iam create-service-linked-role --aws-service-name "$s.amazonaws.com" }
+```
+
 La plantilla de la base necesita la lista de direcciones de CloudFront. Compara este valor con el que trae por defecto
 y, si es distinto, pásalo como `ListaCloudFront`:
 
@@ -133,7 +140,7 @@ Hasta el primer despliegue responden 503: es normal.
    *Required reviewer*: ningún despliegue sale sin tu clic.
 2. En ese entorno, como **variables** (ninguna es secreta): `DOMINIO`, `ECR_REGISTRO`, `AWS_ROL_DESPLIEGUE` y
    `AWS_ROL_CLOUDFORMATION`. Las tres últimas salen en los *Outputs* de `clover-cuenta`.
-3. Copia `infra/aws/github/desplegar.yml` a `.github/workflows/desplegar.yml` en `main`.
+3. El flujo ya está en `.github/workflows/desplegar.yml`. Si cambias `infra/aws/github/desplegar.yml`, cópialo otra vez.
 4. *Actions → Desplegar → Run workflow*. Construye, migra la base y enciende los servicios.
 
 Cuando la API ya responda, conecta los rebotes (ella confirma la suscripción sola):
