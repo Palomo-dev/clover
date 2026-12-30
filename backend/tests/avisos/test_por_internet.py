@@ -1,6 +1,7 @@
 """Expo Push, Twilio e Infobip: qué se le manda a cada uno, los recibos de Expo y los códigos por SMS."""
 
 import json
+import re
 from datetime import timedelta
 from urllib.parse import parse_qs
 
@@ -19,7 +20,7 @@ from app.modulos.avisos.modelos import AvisoEnvio
 from app.modulos.avisos.proveedores import ConfigCelular, PushExpo, SmsInfobip, SmsTwilio, texto_de_sms
 from tests.avisos.ayudas import a_las, ir_a, telefono
 from tests.avisos.test_centro import _avisar
-from tests.fabricas import crear_usuario
+from tests.fabricas import cabeceras, crear_usuario
 
 
 class Servidor:
@@ -122,12 +123,15 @@ def con_sms(monkeypatch):
     monkeypatch.setitem(canales.SMS, "twilio", Sms)
     for clave, valor in {"notificador": "correo", "sms": "twilio", "piloto_cerrado": False}.items():
         monkeypatch.setattr(obtener_settings(), clave, valor)
+    antes = notificador_correo.politica_actual()
+    notificador_correo.registrar_politica(None)  # la que dejan puesta las pruebas del piloto
     yield Sms, enviados
     Sms.falla = False
+    notificador_correo.registrar_politica(antes)
 
 
 def _correo():
-    return notificador_correo.NotificadorCorreo(None, None)
+    return notificador_correo.NotificadorCorreo(None, notificador_correo.ConfigCorreo(piloto_cerrado=False))
 
 
 def test_el_codigo_sale_por_sms_y_si_falla_se_dice(db, con_sms):
@@ -142,8 +146,65 @@ def test_el_codigo_sale_por_sms_y_si_falla_se_dice(db, con_sms):
     _correo().enviar(db, "sms", "+573001112233", "Aviso", "Hola")  # un aviso no frena lo que lo causó
 
 
-def test_con_el_piloto_cerrado_no_se_entra_por_sms(db, con_sms, monkeypatch):
+@pytest.fixture
+def solo_invitados(db, con_sms, monkeypatch):
+    """Como está hoy en internet: SMS de verdad y solo entra quien esté invitado."""
+    from app.modulos.acceso import servicio as acceso
+    from app.modulos.piloto import servicio as piloto
+
     monkeypatch.setattr(obtener_settings(), "piloto_cerrado", True)
-    with pytest.raises(ErrorClover) as e:
-        _correo().enviar(db, "celular", "+573001112233", "Tu código", "Tu código de Clover es 123456.")
-    assert e.value.codigo == "INGRESO_SOLO_CORREO" and not con_sms[1]
+    cfg = notificador_correo.ConfigCorreo(notificador="correo", piloto_cerrado=True)
+    monkeypatch.setattr(piloto, "config_correo", lambda: cfg)
+    notif = notificador_correo.NotificadorCorreo(None, cfg)
+    monkeypatch.setattr(acceso, "notificador", lambda: notif)
+    rellenos = []
+    monkeypatch.setattr(piloto.PoliticaPiloto, "relleno", lambda self: rellenos.append(1))
+    antes = notificador_correo.politica_actual()
+    notificador_correo.registrar_politica(piloto.PoliticaPiloto())
+    yield con_sms[1], rellenos
+    notificador_correo.registrar_politica(antes)
+
+
+def _pedir(cliente, celular):
+    return cliente.post("/acceso/codigos", json={"canal": "celular", "destino": celular})
+
+
+def test_el_invitado_entra_con_su_celular_y_a_los_demas_no_se_les_gasta_sms(cliente, db, solo_invitados):
+    from app.modulos.piloto import servicio as piloto
+
+    enviados, rellenos = solo_invitados
+    assert cliente.get("/entorno").json()["ingreso_celular"] is True
+    piloto.invitar(db, "300 111 2233", None)
+    db.commit()
+    ana, intruso = _pedir(cliente, "3001112233"), _pedir(cliente, "3009998877")
+    assert ana.status_code == intruso.status_code == 201 and set(ana.json()) == set(intruso.json())
+    assert [c for c, _ in enviados] == ["+573001112233"] and rellenos == [1]
+    codigo = re.search(r"\b\d{6}\b", enviados[0][1]).group()
+    s = cliente.post("/acceso/sesiones", json={"canal": "celular", "destino": "3001112233", "codigo": codigo})
+    assert s.status_code == 201 and s.json()["es_nuevo"] is True
+    piloto.retirar(db, "3001112233", None)
+    db.commit()
+    assert not piloto.es_invitado(db, "+573001112233")
+    assert cliente.get("/usuarios/yo", headers=cabeceras(s.json()["token"])).status_code == 401
+
+
+def test_quien_fue_invitado_con_correo_agrega_su_celular_y_entra_con_el(cliente, db, solo_invitados):
+    from app.modulos.piloto import servicio as piloto
+
+    enviados, _ = solo_invitados
+    _ana, token = crear_usuario(db, correo="ana@correo.com")
+    piloto.invitar(db, "ana@correo.com", None)
+    _otro, sin_invitar = crear_usuario(db, correo="otro@correo.com")
+    db.commit()
+    nuevo = {"canal": "celular", "destino": "3001112233"}
+    assert cliente.post("/usuarios/yo/contacto", json=nuevo, headers=cabeceras(sin_invitar)).status_code == 201
+    assert enviados == []
+    ir_a(reloj.ahora() + timedelta(minutes=2))
+    r = cliente.post("/usuarios/yo/contacto", json=nuevo, headers=cabeceras(token))
+    assert r.status_code == 201, r.text
+    codigo = re.search(r"\b\d{6}\b", enviados[0][1]).group()
+    r = cliente.post("/usuarios/yo/contacto/confirmacion", json={**nuevo, "codigo": codigo}, headers=cabeceras(token))
+    assert r.status_code == 200, r.text
+    assert piloto.es_invitado(db, "+573001112233")
+    ir_a(reloj.ahora() + timedelta(minutes=2))
+    assert _pedir(cliente, "3001112233").status_code == 201 and len(enviados) == 2

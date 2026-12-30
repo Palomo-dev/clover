@@ -1,9 +1,12 @@
 """Piloto cerrado: lista de invitados, consentimiento de datos, política de envío de correos y cola de avisos.
 
 Reglas que se cumplen aquí (pruebas en tests/piloto/):
-- Un código de ingreso solo sale hacia: alguien del equipo del panel, o un invitado vigente con consentimiento
-  vigente de la versión actual. A los demás se les responde igual (el núcleo devuelve lo mismo) y no se les envía
-  nada; se espera un rato parecido a un envío real para que el tiempo no delate la lista.
+- Un código solo sale, por correo o por SMS, hacia alguien del equipo del panel o un invitado vigente. A los demás se
+  les responde igual (el núcleo devuelve lo mismo) y no se les envía nada; se espera un rato parecido a un envío real
+  para que el tiempo no delate la lista.
+- Se invita con el correo o con el celular. Quien entró con uno y confirmó el otro es la misma persona invitada.
+- El código lo pide la propia persona, antes de crear la cuenta: no exige autorización. Los avisos sí: la da al
+  registrarse (`usuarios.datos_autorizados_en`) o con `POST /piloto/consentimientos`.
 - Tope diario de correos (`piloto_tope_correos_dia`): al llegar, ningún código sale (error igual para todos) y
   los avisos esperan al día siguiente. Los avisos se frenan antes (reserva para códigos).
 - Los avisos a las personas son del módulo `avisos`; aquí solo se les dice quién puede recibir (`puede_recibir`), cuánto
@@ -14,6 +17,7 @@ Reglas que se cumplen aquí (pruebas en tests/piloto/):
 from __future__ import annotations
 
 import random
+import re
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -41,7 +45,7 @@ from app.modulos.acceso.notificador_correo import (
     config_correo,
     crear_cliente,
 )
-from app.modulos.acceso.servicio import normalizar_destino
+from app.modulos.acceso.servicio import QUIEN_PIDE, buscar_por_destino, normalizar_destino
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.piloto import textos
@@ -62,11 +66,19 @@ def normalizar_correo(correo: str) -> str:
     return normalizar_destino("correo", correo)
 
 
+def normalizar_contacto(contacto: str) -> str:
+    """Correo o celular, según lo que escribieron."""
+    canal = "correo" if re.search(r"[A-Za-z@]", contacto or "") else "celular"
+    return normalizar_destino(canal, contacto)
+
+
 def huella_destino(correo: str) -> str:
     return huella_con_secreto(f"piloto:{(correo or '').strip().lower()}", obtener_settings().secreto_app)
 
 
 def enmascarar(correo: str | None) -> str:
+    if correo and correo.startswith("+"):
+        return f"***{correo[-2:]}"
     if not correo or "@" not in correo:
         return "***"
     usuario, dominio = correo.split("@", 1)
@@ -78,8 +90,13 @@ def usuario_por_correo(db: Session, correo: str) -> Usuario | None:
     return db.scalar(select(Usuario).where(Usuario.correo == correo))
 
 
-def es_equipo(db: Session, correo: str) -> bool:
-    u = usuario_por_correo(db, correo)
+def usuario_por_contacto(db: Session, contacto: str) -> Usuario | None:
+    """Un celular sin confirmar no lleva a ninguna cuenta: pudo escribirlo cualquiera."""
+    return buscar_por_destino(db, "celular" if contacto.startswith("+") else "correo", contacto)
+
+
+def es_equipo(db: Session, contacto: str) -> bool:
+    u = usuario_por_contacto(db, contacto)
     return bool(u and u.activo and permisos.tiene_acceso_panel(u))
 
 
@@ -103,20 +120,29 @@ def _descartar_pendientes(db: Session, correo: str, motivo: str) -> None:
 # ---- invitados -----------------------------------------------------------------------------------------------
 
 
-def es_invitado(db: Session, correo: str) -> bool:
+def es_invitado(db: Session, contacto: str) -> bool:
+    """Por ese contacto, por otro ya confirmado de la misma cuenta, o porque lo agrega un invitado con su sesión."""
+    contactos = {contacto}
+    for u in (usuario_por_contacto(db, contacto), db.info.get(QUIEN_PIDE)):
+        if u is not None:
+            contactos |= {c for c in (u.correo if u.correo_confirmado_en else None, u.celular_confirmado) if c}
     return (
-        db.scalar(select(PilInvitado.id).where(PilInvitado.correo == correo, PilInvitado.retirado_en.is_(None)))
+        db.scalar(
+            select(PilInvitado.id)
+            .where(PilInvitado.contacto.in_(contactos), PilInvitado.retirado_en.is_(None))
+            .limit(1)
+        )
         is not None
     )
 
 
-def invitar(db: Session, correo: str, actor: Usuario | None, nota: str | None = None) -> tuple[PilInvitado, bool]:
+def invitar(db: Session, contacto: str, actor: Usuario | None, nota: str | None = None) -> tuple[PilInvitado, bool]:
     """Agrega (o reactiva) un invitado. Idempotente. Devuelve (invitado, nuevo). Sin commit."""
-    correo = normalizar_correo(correo)
-    inv = db.scalar(select(PilInvitado).where(PilInvitado.correo == correo).with_for_update())
+    contacto = normalizar_contacto(contacto)
+    inv = db.scalar(select(PilInvitado).where(PilInvitado.contacto == contacto).with_for_update())
     nuevo = False
     if inv is None:
-        inv = PilInvitado(correo=correo, nota=nota, invitado_por=getattr(actor, "id", None))
+        inv = PilInvitado(contacto=contacto, nota=nota, invitado_por=getattr(actor, "id", None))
         db.add(inv)
         nuevo = True
     elif inv.retirado_en is not None:
@@ -129,28 +155,33 @@ def invitar(db: Session, correo: str, actor: Usuario | None, nota: str | None = 
         inv.nota = nota
     db.flush()
     if nuevo:
-        auditoria.registrar(db, "piloto.invitado", "invitado_piloto", inv.id, actor, {"correo": enmascarar(correo)})
+        auditoria.registrar(db, "piloto.invitado", "invitado_piloto", inv.id, actor, {"contacto": enmascarar(contacto)})
     return inv, nuevo
 
 
-def retirar(db: Session, correo: str, actor: Usuario | None) -> PilInvitado:
+def retirar(db: Session, contacto: str, actor: Usuario | None) -> PilInvitado:
     """Saca a alguien del piloto: no vuelve a recibir códigos ni avisos y se cierran sus sesiones. Sin commit."""
-    correo = normalizar_correo(correo)
+    contacto = normalizar_contacto(contacto)
     inv = db.scalar(
-        select(PilInvitado).where(PilInvitado.correo == correo, PilInvitado.retirado_en.is_(None)).with_for_update()
+        select(PilInvitado).where(PilInvitado.contacto == contacto, PilInvitado.retirado_en.is_(None)).with_for_update()
     )
     if inv is None:
-        raise NoEncontrado("Ese correo no está en la lista de invitados.", "INVITADO_NO_ENCONTRADO")
+        raise NoEncontrado("Ese contacto no está en la lista de invitados.", "INVITADO_NO_ENCONTRADO")
     inv.retirado_en = reloj.ahora()
     inv.retirado_por = getattr(actor, "id", None)
     cerradas = 0
-    u = usuario_por_correo(db, correo)
+    u = usuario_por_contacto(db, contacto)
     if u is not None and not permisos.tiene_acceso_panel(u):
         cerradas = _revocar_sesiones(db, u.id)
-    _descartar_pendientes(db, correo, "retirado_del_piloto")
+    _descartar_pendientes(db, contacto, "retirado_del_piloto")
     db.flush()
     auditoria.registrar(
-        db, "piloto.retirado", "invitado_piloto", inv.id, actor, {"correo": enmascarar(correo), "sesiones": cerradas}
+        db,
+        "piloto.retirado",
+        "invitado_piloto",
+        inv.id,
+        actor,
+        {"contacto": enmascarar(contacto), "sesiones": cerradas},
     )
     return inv
 
@@ -163,14 +194,14 @@ def listar_invitados(db: Session, incluir_retirados: bool = False) -> list[PilIn
 
 
 def a_salida_invitado(db: Session, inv: PilInvitado) -> dict[str, Any]:
-    u = usuario_por_correo(db, inv.correo)
+    u = usuario_por_contacto(db, inv.contacto)
     return {
-        "correo": inv.correo,
+        "contacto": inv.contacto,
         "nota": inv.nota,
         "invitado_en": inv.invitado_en,
         "retirado_en": inv.retirado_en,
         "tiene_cuenta": u is not None,
-        "consentimiento_vigente": consentimiento_vigente(db, inv.correo) is not None,
+        "consentimiento_vigente": autorizo_datos(db, inv.contacto),
     }
 
 
@@ -188,6 +219,14 @@ def consentimiento_vigente(db: Session, correo: str) -> PilConsentimiento | None
         .order_by(PilConsentimiento.aceptado_en.desc())
         .limit(1)
     )
+
+
+def autorizo_datos(db: Session, contacto: str) -> bool:
+    """Al registrarse en cualquiera de las apps, o por la ruta pública del piloto."""
+    u = usuario_por_contacto(db, contacto)
+    if u is not None and u.datos_autorizados_en is not None:
+        return True
+    return consentimiento_vigente(db, contacto) is not None
 
 
 def consentir(db: Session, correo: str, version: str, canal: str) -> PilConsentimiento:
@@ -230,20 +269,21 @@ def consentimientos_de(db: Session, correo: str) -> list[PilConsentimiento]:
 
 def retirar_consentimiento(db: Session, usuario: Usuario) -> int:
     """El titular retira su autorización: se marca, se cierran sus sesiones y se descartan sus avisos. Sin commit."""
-    if not usuario.correo:
-        return 0
+    contactos = [c for c in (usuario.correo, usuario.celular_confirmado) if c]
     ahora = reloj.ahora()
     r = db.execute(
         update(PilConsentimiento)
-        .where(PilConsentimiento.correo == usuario.correo, PilConsentimiento.retirado_en.is_(None))
+        .where(PilConsentimiento.correo.in_(contactos), PilConsentimiento.retirado_en.is_(None))
         .values(retirado_en=ahora, retirado_por="titular")
     )
-    retirados = r.rowcount or 0
+    al_registrarse = usuario.datos_autorizados_en
+    retirados = r.rowcount or (1 if al_registrarse else 0)
     if retirados:
-        _descartar_pendientes(db, usuario.correo, "consentimiento_retirado")
-        auditoria.registrar(
-            db, "piloto.consentimiento_retirado", "usuario", usuario.id, usuario, {"cantidad": retirados}
-        )
+        usuario.datos_autorizados_en = None  # si vuelve, la app se la pide otra vez
+        for c in contactos:
+            _descartar_pendientes(db, c, "consentimiento_retirado")
+        datos = {"cantidad": retirados, "autorizado_en": al_registrarse.isoformat() if al_registrarse else None}
+        auditoria.registrar(db, "piloto.consentimiento_retirado", "usuario", usuario.id, usuario, datos)
         if not permisos.tiene_acceso_panel(usuario):
             _revocar_sesiones(db, usuario.id)
     return retirados
@@ -287,13 +327,14 @@ def _manana_bogota() -> datetime:
 # ---- política de envío (la usa NotificadorCorreo) -------------------------------------------------------------
 
 
-def puede_recibir(db: Session, correo: str) -> tuple[bool, str]:
-    if es_equipo(db, correo):
+def puede_recibir(db: Session, contacto: str, codigo: bool = False) -> tuple[bool, str]:
+    if es_equipo(db, contacto):
         return True, ""
-    # Con `CLOVER_PILOTO_CERRADO=false` (solo se admite en producción) entra cualquiera; la autorización se exige igual.
-    if config_correo().piloto_cerrado and not es_invitado(db, correo):
+    # Con `CLOVER_PILOTO_CERRADO=false` (solo se admite en producción) entra cualquiera; para los avisos la
+    # autorización se exige igual. El código es lo que la persona acaba de pedir y todavía no tiene cuenta donde darla.
+    if config_correo().piloto_cerrado and not es_invitado(db, contacto):
         return False, "no_invitado"
-    if consentimiento_vigente(db, correo) is None:
+    if not codigo and not autorizo_datos(db, contacto):
         return False, "sin_consentimiento"
     return True, ""
 
@@ -315,7 +356,7 @@ class PoliticaPiloto:
                 "Hoy ya no podemos enviar más códigos. Inténtalo mañana o escríbenos.",
                 503,
             )
-        ok, motivo = puede_recibir(db, mensaje.destino)
+        ok, motivo = puede_recibir(db, mensaje.destino, codigo=True)
         return Decision("enviar") if ok else Decision("omitir", motivo)
 
     def preparar(self, db: Session, mensaje: Mensaje) -> Mensaje:
@@ -324,8 +365,8 @@ class PoliticaPiloto:
     def encolar(self, db: Session, mensaje: Mensaje) -> None:
         encolar_aviso(db, mensaje)
 
-    def puede_recibir(self, db: Session, correo: str) -> tuple[bool, str]:
-        return puede_recibir(db, correo)
+    def puede_recibir(self, db: Session, contacto: str, codigo: bool = False) -> tuple[bool, str]:
+        return puede_recibir(db, contacto, codigo)
 
     def cupo_avisos(self, db: Session) -> int:
         """Cuántos avisos caben hoy sin tocar la reserva para códigos de ingreso."""

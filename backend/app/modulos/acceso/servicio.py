@@ -181,6 +181,7 @@ def _huella_codigo(destino: str, codigo: str) -> str:
 DIRECCIONES_POR_CODIGO = 3  # un mismo código aguanta los fallos de tres direcciones; después hay que pedir otro
 CODIGOS_DIA_DESTINO = 25
 CODIGOS_DIA_DIRECCION = 8
+QUIEN_PIDE = "contacto_lo_pide"  # en `db.info`: la cuenta con sesión que agrega o cambia un contacto
 SMS_DIA_DIRECCION = 60  # a cualquier número: una red de celular la comparten varias personas
 _ERROR_CODIGOS_DIA = ErrorClover(
     "MUCHOS_CODIGOS_HOY", "Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.", 429
@@ -212,7 +213,7 @@ def _demasiados_intentos(hasta: datetime) -> ErrorClover:
 def solicitar_codigo(db: Session, canal: str, destino: str, desde: str = "") -> dict[str, Any]:
     s = obtener_settings()
     if canal == "celular" and not s.ingreso_celular:
-        # Antes de crear el código: con el correo real no hay SMS (GET /entorno → ingreso_celular: false).
+        # Antes de crear el código: no hay quien mande los SMS (GET /entorno → ingreso_celular: false).
         raise ErrorClover("INGRESO_SOLO_CORREO", "Por ahora el ingreso es solo con correo.", 422)
     destino = normalizar_destino(canal, destino)
     existente = buscar_por_destino(db, canal, destino)

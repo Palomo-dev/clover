@@ -8,7 +8,7 @@ Se elige con `CLOVER_NOTIFICADOR=correo` (el núcleo lo conecta: ver infra/PEDID
 
 Qué hace y qué no:
 - Canales `celular` (código por SMS) y `sms` (avisos a quien no tiene correo): salen por el proveedor de `CLOVER_SMS`.
-  Sin uno real, o con el piloto cerrado, el código da `INGRESO_SOLO_CORREO` y el aviso queda en el registro.
+  Sin uno real, el código da `INGRESO_SOLO_CORREO` y el aviso queda en el registro.
 - Canal `correo`: pregunta a la **política** registrada (la del módulo `piloto`: invitados, consentimiento, tope
   diario y registro de envíos) si envía, omite o encola. Sin política y con el piloto cerrado
   (`CLOVER_PILOTO_CERRADO=true`, por defecto) se niega a enviar códigos: falla cerrado, nunca abre el registro.
@@ -346,7 +346,7 @@ class NotificadorCorreo:
 
     def enviar(self, db: Session, canal: str, destino: str, asunto: str, cuerpo: str) -> None:
         if canal in ("celular", "sms") and _hay_sms():
-            _enviar_sms(db, destino, cuerpo, es_codigo=canal == "celular")
+            self._por_sms(db, destino, asunto, cuerpo, es_codigo=canal == "celular")
             return
         if canal == "celular":
             raise ErrorClover("INGRESO_SOLO_CORREO", "Por ahora el ingreso es solo con correo.", 422)
@@ -367,10 +367,7 @@ class NotificadorCorreo:
             return
         if politica is None:
             if self.config.piloto_cerrado and tipo == CODIGO_INGRESO:
-                log.error("correo_sin_politica_piloto")
-                raise ErrorClover(
-                    "PILOTO_NO_CONFIGURADO", "Todavía no podemos enviar códigos. Inténtalo más tarde.", 503
-                )
+                raise _sin_politica()
             self._enviar_directo(db, mensaje, None)
             return
         decision = politica.decidir(db, mensaje)  # puede lanzar TOPE_DIARIO_CORREOS (igual para todos)
@@ -383,6 +380,23 @@ class NotificadorCorreo:
             politica.encolar(db, mensaje)
             return
         self._enviar_directo(db, politica.preparar(db, mensaje), politica)
+
+    def _por_sms(self, db: Session, celular: str, asunto: str, cuerpo: str, es_codigo: bool) -> None:
+        """Cada SMS cuesta: a quien no puede recibir no se le manda, y quien lo pidió no se entera de por qué."""
+        politica = politica_actual()
+        if politica is None:
+            if self.config.piloto_cerrado and es_codigo:
+                raise _sin_politica()
+            _enviar_sms(db, celular, cuerpo, es_codigo)
+            return
+        ok, motivo = politica.puede_recibir(db, celular, es_codigo)
+        if ok:
+            _enviar_sms(db, celular, cuerpo, es_codigo)
+            return
+        tipo = CODIGO_INGRESO if es_codigo else AVISO
+        politica.registrar(db, Mensaje("celular", celular, asunto, cuerpo, tipo=tipo), "omitido", motivo)
+        if es_codigo:
+            politica.relleno()
 
     def _enviar_directo(self, db: Session, mensaje: Mensaje, politica: Politica | None) -> None:
         html_ = mensaje.html or envolver_html(mensaje.asunto, mensaje.cuerpo)
@@ -408,6 +422,11 @@ class NotificadorCorreo:
         log.info("correo_enviado", tipo=mensaje.tipo, intentos=intentos)
         if politica is not None:
             politica.registrar(db, mensaje, "enviado", proveedor_id=proveedor_id, intentos=intentos)
+
+
+def _sin_politica() -> ErrorClover:
+    log.error("correo_sin_politica_piloto")
+    return ErrorClover("PILOTO_NO_CONFIGURADO", "Todavía no podemos enviar códigos. Inténtalo más tarde.", 503)
 
 
 def _hay_sms() -> bool:

@@ -132,8 +132,8 @@ class Settings(BaseSettings):
 
     @property
     def ingreso_celular(self) -> bool:
-        """Con el correo real hace falta quien mande los SMS, y el piloto abierto: sus invitados entran con correo."""
-        return self.notificador == "simulado" or (self.sms != "simulado" and not self.piloto_cerrado)
+        """Con el correo real hace falta quien mande los SMS. A quién le llegan lo decide la política del piloto."""
+        return self.notificador == "simulado" or self.sms != "simulado"
 
     @property
     def permite_herramientas_de_ensayo(self) -> bool:

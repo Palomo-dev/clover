@@ -46,7 +46,7 @@ import {
 } from "@/flujos/f4/validar";
 
 const VACIO: FormularioRegistro = {
-  medio: "correo",
+  medio: "celular",
   correo: "",
   celular: "",
   tipo: null,
@@ -64,6 +64,7 @@ const VACIO: FormularioRegistro = {
 
 const JURIDICA: FormularioRegistro = {
   ...VACIO,
+  medio: "correo",
   correo: CORREO_EJEMPLO,
   tipo: "juridica",
   razonSocial: "Motos del Valle S.A.S.",
@@ -93,9 +94,9 @@ function inicial(variante?: string): FormularioRegistro {
     case "archivo-invalido":
       return { ...JURIDICA, certificado: false };
     case "natural":
-      return { ...VACIO, correo: CORREO_EJEMPLO, tipo: "natural", nombreCompleto: "Andrés Gómez", cedula: "0.000.000.000" };
+      return { ...VACIO, medio: "correo", correo: CORREO_EJEMPLO, tipo: "natural", nombreCompleto: "Andrés Gómez", cedula: "0.000.000.000" };
     case "celular":
-      return { ...VACIO, medio: "celular", celular: "300 000 0000", tipo: "natural" };
+      return { ...VACIO, celular: "300 000 0000", tipo: "natural" };
     case "errores":
       return { ...JURIDICA, nit: "900.000.000-1", representante: "", cedulaRepresentante: "10.000", certificado: false };
     default:
@@ -115,7 +116,8 @@ export default function Registro() {
   const conCelular = useIngresoCelular();
   const camara = usePermiso("camara");
   const [paso, setPaso] = useState<PasoRegistro>(() => pasoInicial(variante));
-  const [f, setF] = useState<FormularioRegistro>(() => inicial(variante));
+  const [escrito, setF] = useState<FormularioRegistro>(() => inicial(variante));
+  const f: FormularioRegistro = conCelular ? escrito : { ...escrito, medio: "correo" };
   const [certificado, setCertificado] = useState<ArchivoCargado | null>(() => (inicial(variante).certificado ? CERTIFICADO_EJEMPLO : null));
   const [errores, setErrores] = useState<Partial<Record<CampoRegistro, string>>>(() =>
     variante === "errores" ? erroresDelPaso(inicial("errores"), 2) : variante === "sin-marcar" ? erroresDelPaso(inicial("sin-marcar"), 3) : {},
@@ -329,8 +331,8 @@ export default function Registro() {
               <Segmentado
                 etiqueta="¿Cómo quieres entrar?"
                 opciones={[
-                  { valor: "correo", texto: "Correo" },
                   { valor: "celular", texto: "Celular" },
+                  { valor: "correo", texto: "Correo" },
                 ]}
                 valor={f.medio}
                 onCambiar={(m) => {

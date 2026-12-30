@@ -19,7 +19,7 @@ export default function Ingresar() {
   const repo = useRepositorio();
   const conCelular = useIngresoCelular();
   const previo = leerAlta().ingreso;
-  const [elegido, setMedio] = useState<"correo" | "celular">(m === "celular" ? "celular" : (previo?.medio ?? "correo"));
+  const [elegido, setMedio] = useState<"correo" | "celular">(m === "correo" ? "correo" : (previo?.medio ?? "celular"));
   const medio = conCelular ? elegido : "correo";
   const [correo, setCorreo] = useState(previo?.medio === "correo" ? previo.contacto : "");
   const [celular, setCelular] = useState(previo?.medio === "celular" ? formatearCelular(previo.contacto.replace("+57", "")) : "");
@@ -67,8 +67,8 @@ export default function Ingresar() {
         <Segmentado
           etiqueta="A dónde te enviamos el código"
           opciones={[
-            { valor: "correo", texto: "Correo" },
             { valor: "celular", texto: "Celular" },
+            { valor: "correo", texto: "Correo" },
           ]}
           valor={medio}
           onCambiar={(v) => {

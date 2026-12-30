@@ -8,16 +8,16 @@ Vercel ni AWS, no hay llaves reales en ningún archivo, no hay commits.
 **Correo real (Resend).** `backend/app/modulos/acceso/notificador_correo.py`: cliente HTTP de Resend con la
 biblioteca estándar (sin dependencias nuevas), reintentos con espera (429 respeta `Retry-After`, 5xx y red con
 espera exponencial), llave de idempotencia en la cola, errores sin la llave, `repr` sin la llave. Se elige con
-`CLOVER_NOTIFICADOR=correo` (**falta pedido N2 en el núcleo**). Canal celular → `422 INGRESO_SOLO_CORREO` «Por
-ahora el ingreso es solo con correo». Plantillas sobrias en texto y HTML (`piloto/textos.py`): código de ingreso,
+`CLOVER_NOTIFICADOR=correo` (**falta pedido N2 en el núcleo**). Canal celular → SMS con el proveedor de
+`CLOVER_SMS`; sin proveedor, `422 INGRESO_SOLO_CORREO` «Por ahora el ingreso es solo con correo». Plantillas sobrias en texto y HTML (`piloto/textos.py`): código de ingreso,
 boleto emitido, resultado del sorteo, aviso al ganador, y genérica para los avisos de otros módulos.
 
 **Piloto cerrado.** Módulo `backend/app/modulos/piloto/` (prefijo `pil_`, rama `piloto_0001`):
-- Lista de invitados; solo invitados con autorización vigente (o el equipo del panel) reciben el código. A los
+- Lista de invitados, por correo o por celular; solo ellos (o el equipo del panel) reciben el código. A los
   demás: misma respuesta, nada enviado, espera de 150–450 ms para que el tiempo no delate la lista.
 - Panel: `GET/POST /admin/piloto/invitados`, `POST /admin/piloto/invitados/retiro` (cierra sesiones),
   `GET /admin/piloto/envios`, `POST /admin/piloto/consentimientos/consulta`; permisos `piloto.ver` /
-  `piloto.invitar`; bitácora con el correo enmascarado. Correos siempre en el cuerpo, nunca en la ruta.
+  `piloto.invitar`; bitácora con el correo enmascarado. Correos y celulares siempre en el cuerpo, nunca en la ruta.
 - Comando: `python -m app.modulos.piloto.cli invitar|retirar|listar|crear-admin|verificar|rotar-boveda|probar-correo`.
   Con `verificar --produccion` dice todo lo que falta para salir.
 - Tope diario (`piloto_tope_correos_dia` = 90, con reserva de 15 para códigos): al llegar, ningún código sale

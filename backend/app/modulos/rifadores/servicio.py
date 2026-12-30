@@ -442,6 +442,7 @@ def registrar(db: Session, usuario: Usuario, datos: dict[str, Any], idioma: str 
         raise nit_duplicado from None
     acceso.agregar_rol(db, usuario, Rol.RIFADOR)
     usuario.mayor_de_edad_declarado_en = usuario.mayor_de_edad_declarado_en or reloj.ahora()
+    usuario.datos_autorizados_en = usuario.datos_autorizados_en or reloj.ahora()
     textos_legales.aceptar(db, usuario, textos_legales.DE_RIFADORES, idioma)
     auditoria.registrar(
         db,

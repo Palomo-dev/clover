@@ -6,6 +6,19 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 30/12/2026 · Se invita y se entra con correo o con celular (CM, CW, RM, RW, P)
+
+Sin migración. **Cambia un nombre** en las rutas de invitados, que solo usa el panel.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET/POST /admin/piloto/invitados`, `POST /admin/piloto/invitados/retiro` | `correo` pasa a llamarse `contacto` y recibe un correo o un celular de 10 cifras. El celular vuelve como `+573001234567`. |
+| `GET /entorno` → `ingreso_celular` | `true` siempre que haya quien mande SMS, también mientras se entra solo con invitación. |
+| `POST /acceso/codigos` con `celular` | Al invitado le llega el SMS. A quien no está invitado se le responde igual y no se le envía nada. |
+| El código de ingreso | Ya no exige la autorización de datos guardada antes: la persona la da al crear la cuenta. Los avisos sí la exigen. |
+
+Quien entró con su correo y confirma su celular en «Mi cuenta» puede entrar con los dos, con la misma invitación.
+
 ## 29/12/2026 · El informe de derechos girados se puede bajar (P)
 
 Aditivo, sin migración. `GET /admin/finanzas/derechos.{formato}` acepta `segmento=girados`, igual que la lista en

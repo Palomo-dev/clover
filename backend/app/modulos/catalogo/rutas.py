@@ -40,7 +40,7 @@ class InfoEntorno(BaseModel):
     reloj_desplazado: bool
     version: str
     ingreso_celular: bool = Field(
-        default=True, description="false cuando no hay SMS (piloto con correo real): esconder el ingreso por celular"
+        default=True, description="false cuando no hay quien mande SMS: esconder el ingreso por celular"
     )
     nivel_garantias_defecto: str = Field(
         description="Nivel con que se envían las rifas nuevas: «verificada» o «cinco_garantias»"

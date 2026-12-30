@@ -467,14 +467,15 @@ export async function liberarCorreo(_: EstadoAccion, fd: FormData) {
 }
 
 export async function invitarPersona(_: EstadoAccion, fd: FormData) {
-  const correo = texto(fd, "correo");
-  if (!CORREO.test(correo)) return falta("correo", "Escribe un correo completo, por ejemplo nombre@correo.com.");
+  const contacto = texto(fd, "contacto");
+  const celular = contacto.replace(/[\s().-]/g, "").replace(/^(\+|00)?57(?=3\d{9}$)/, "");
+  if (!CORREO.test(contacto) && !/^3\d{9}$/.test(celular)) return falta("contacto", "Escribe un correo completo o un celular de 10 cifras que empiece por 3.");
   const nota = opcional(fd, "nota");
-  return correr(fd, "/perfiles/invitados", (r, t) => r.invitar(t, { correo, ...(nota ? { nota } : {}) }));
+  return correr(fd, "/perfiles/invitados", (r, t) => r.invitar(t, { contacto: CORREO.test(contacto) ? contacto : celular, ...(nota ? { nota } : {}) }));
 }
 
 export async function retirarInvitado(_: EstadoAccion, fd: FormData) {
-  return correr(fd, "/perfiles/invitados", (r, t) => r.retirarInvitado(t, texto(fd, "correo")));
+  return correr(fd, "/perfiles/invitados", (r, t) => r.retirarInvitado(t, texto(fd, "contacto")));
 }
 
 export async function bloquearCuenta(_: EstadoAccion, fd: FormData) {

@@ -159,7 +159,7 @@ def preparar(db: Session, aviso: Aviso, usuario: Usuario, correo: Correo | None 
             titulo = (correo.asunto or aviso.titulo).rstrip(".!")
             cuerpo = f"Clover: {titulo}. {texto if texto != aviso.titulo else ''}".strip()
             cuando = salida_al_celular(db, ahora, tipo.urgente)
-            _agregar(db, aviso, CanalEnvio.SMS, destino, {"texto": cuerpo}, cuando)
+            _agregar(db, aviso, CanalEnvio.SMS, destino, {"texto": cuerpo}, cuando, _puede_recibir(db, destino))
     if tipo.celular:
         cuando = salida_al_celular(db, ahora, tipo.urgente)
         for d in db.scalars(select(DispositivoPush).where(DispositivoPush.usuario_id == usuario.id)):

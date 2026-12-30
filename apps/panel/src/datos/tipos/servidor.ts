@@ -1123,9 +1123,11 @@ export interface CuentaRegistrada {
 
 /** Alguien que puede entrar mientras Clover solo abre con invitación. */
 export interface Invitado {
-  /** Sale del correo, pero no lo deja ver: es lo que va en la URL. */
+  /** Sale del contacto, pero no lo deja ver: es lo que va en la URL. */
   id: string;
-  correo: string;
+  /** Correo, o celular como se lee: 300 123 4567. */
+  contacto: string;
+  medio: "correo" | "celular";
   nota?: string;
   invitado: FechaHora;
   retirado?: FechaHora;
@@ -1153,9 +1155,9 @@ export interface RepositorioComplementos {
   /** Quién puede entrar con invitación, el más nuevo primero. */
   invitados(token: string, estado: "vigente" | "retirado", pagina?: number): R<Pagina<Invitado> & { puede: boolean }>;
   /** No le escribe a la persona: solo la deja entrar. */
-  invitar(token: string, e: { correo: string; nota?: string }): R;
+  invitar(token: string, e: { contacto: string; nota?: string }): R;
   /** Deja de recibir códigos y se cierran sus sesiones. */
-  retirarInvitado(token: string, correo: string): R;
+  retirarInvitado(token: string, contacto: string): R;
   bloqueosCuentas(token: string, estado: "vigente" | "levantado" | "todos", pagina?: number): R<Pagina<BloqueoCuenta> & { puede: boolean }>;
   /** Sin bloqueo, `null`. */
   bloqueoVigente(token: string, usuario: IdUsuario): R<BloqueoCuenta | null>;

@@ -34987,7 +34987,7 @@
         "tags": [
           "Piloto"
         ],
-        "summary": "Invitar un correo al piloto (queda en la bitácora)",
+        "summary": "Invitar un correo o un celular al piloto (queda en la bitácora)",
         "operationId": "invitar_admin_piloto_invitados_post",
         "parameters": [
           {
@@ -35131,7 +35131,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CorreoPedido"
+                "$ref": "#/components/schemas/ContactoPedido"
               }
             }
           }
@@ -96301,6 +96301,21 @@
         ],
         "title": "ConsentimientoRegistrado"
       },
+      "ContactoPedido": {
+        "properties": {
+          "contacto": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Contacto",
+            "description": "Correo o celular"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contacto"
+        ],
+        "title": "ContactoPedido"
+      },
       "ContenidoEntrada": {
         "properties": {
           "texto": {
@@ -104616,7 +104631,7 @@
           "ingreso_celular": {
             "type": "boolean",
             "title": "Ingreso Celular",
-            "description": "false cuando no hay SMS (piloto con correo real): esconder el ingreso por celular",
+            "description": "false cuando no hay quien mande SMS: esconder el ingreso por celular",
             "default": true
           },
           "nivel_garantias_defecto": {
@@ -104890,9 +104905,10 @@
       },
       "Invitado": {
         "properties": {
-          "correo": {
+          "contacto": {
             "type": "string",
-            "title": "Correo"
+            "title": "Contacto",
+            "description": "Correo o celular con indicativo: +573000000000"
           },
           "nota": {
             "anyOf": [
@@ -104933,7 +104949,7 @@
         },
         "type": "object",
         "required": [
-          "correo",
+          "contacto",
           "nota",
           "invitado_en",
           "retirado_en",
@@ -107199,10 +107215,11 @@
       },
       "NuevoInvitado": {
         "properties": {
-          "correo": {
+          "contacto": {
             "type": "string",
             "maxLength": 254,
-            "title": "Correo"
+            "title": "Contacto",
+            "description": "Correo, o celular de 10 cifras"
           },
           "nota": {
             "anyOf": [
@@ -107219,7 +107236,7 @@
         },
         "type": "object",
         "required": [
-          "correo"
+          "contacto"
         ],
         "title": "NuevoInvitado"
       },

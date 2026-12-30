@@ -105,6 +105,8 @@ describe("R1 · Bienvenida", () => {
 describe("Ingresar", () => {
   it("pide el código y sigue con lo que escribió", async () => {
     await pintar(<Ingresar />);
+    expect(screen.getByLabelText("Celular")).toBeTruthy(); // va de primero
+    await fireEvent.press(screen.getByRole("tab", { name: "Correo" }));
     await fireEvent.changeText(screen.getByLabelText("Correo"), "ventas@ejemplo.com");
     await fireEvent.press(screen.getByRole("button", { name: "Enviar código" }));
     await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith(expect.stringMatching(/^\/alta\/codigo\?modo=ingreso/)));
@@ -123,6 +125,7 @@ describe("R2 · Registro", () => {
   it("recorre las tres pantallas y envía todo junto", async () => {
     const registrar = jest.fn().mockResolvedValue({ codigoEnviadoA: "a", segundosParaReenviar: 45 });
     await pintar(<Registro />, {}, { registrar });
+    await fireEvent.press(screen.getByRole("tab", { name: "Correo" }));
     await fireEvent.changeText(screen.getByLabelText("Correo"), "andres@ejemplo.com");
     await fireEvent.press(screen.getByRole("radio", { name: /A mi nombre/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));

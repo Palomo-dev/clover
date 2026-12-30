@@ -57,11 +57,12 @@ def test_no_invitado_no_recibe_nada_y_la_respuesta_no_lo_delata(cliente, db, cor
     assert omitido.destino_huella == piloto.huella_destino("intruso@correo.com")
 
 
-def test_invitado_sin_autorizacion_no_recibe_codigo(cliente, db, correo) -> None:  # type: ignore[no-untyped-def]
+def test_el_codigo_no_espera_la_autorizacion_pero_los_avisos_si(cliente, db, correo) -> None:  # type: ignore[no-untyped-def]
+    """La autorización se da al crear la cuenta, y para crearla hace falta el código."""
     _invitar(db, "ana@correo.com")
     assert pedir_codigo(cliente, "ana@correo.com").status_code == 201
-    assert correo.falso.llamadas == []
-    assert db.scalar(select(PilEnvio.motivo)) == "sin_consentimiento"
+    assert correo.falso.destinos() == ["ana@correo.com"]
+    assert piloto.puede_recibir(db, "ana@correo.com") == (False, "sin_consentimiento")
 
 
 def test_el_equipo_del_panel_recibe_codigo_sin_estar_en_la_lista(cliente, db, correo) -> None:  # type: ignore[no-untyped-def]
@@ -76,7 +77,7 @@ def test_retirado_no_recibe_mas_y_pierde_sus_sesiones(cliente, db, correo) -> No
     consentir(cliente, "beto@correo.com")
     assert cliente.get("/usuarios/yo", headers=cabeceras(token)).status_code == 200
     _admin, t_admin = crear_usuario(db, roles=(Rol.ADMINISTRADOR,))
-    r = cliente.post("/admin/piloto/invitados/retiro", json={"correo": "beto@correo.com"}, headers=cabeceras(t_admin))
+    r = cliente.post("/admin/piloto/invitados/retiro", json={"contacto": "beto@correo.com"}, headers=cabeceras(t_admin))
     assert r.status_code == 200, r.text
     assert cliente.get("/usuarios/yo", headers=cabeceras(token)).status_code == 401
     assert pedir_codigo(cliente, "beto@correo.com").status_code == 201
@@ -119,7 +120,7 @@ def test_el_registro_no_guarda_codigos_ni_correos_y_el_buzon_queda_vacio(cliente
     assert cliente.get("/ensayo/buzon", params={"destino": "ana@correo.com"}).json() == []
 
 
-def test_ingreso_por_celular_apagado(cliente, correo) -> None:  # type: ignore[no-untyped-def]
+def test_sin_quien_mande_sms_el_celular_esta_apagado(cliente, correo) -> None:  # type: ignore[no-untyped-def]
     r = pedir_codigo(cliente, "3001234567", canal="celular")
     assert r.status_code == 422
     assert r.json()["error"] == {
