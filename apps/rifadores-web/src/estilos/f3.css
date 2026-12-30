@@ -516,6 +516,11 @@ button.rw-m-pildora{min-height:44px;padding:0 16px 0 10px;font-size:.875rem;curs
 /* ==========================================================================
    Tableta: lista y conversación, sin lateral
    ========================================================================== */
+/* Con las tres columnas, la conversación quedaba de 300 px: el perfil se abre desde su cabecera */
+@media (max-width:1399px){
+  .rw-m.con-lado:not(.rw-ia){grid-template-columns:var(--lista) minmax(0,1fr)}
+  .rw-m.con-lado:not(.rw-ia) > .rw-m__lado{display:none}
+}
 @media (max-width:1279px){
   .rw-m{--lista:320px}
   .rw-m.con-lado{grid-template-columns:var(--lista) minmax(0,1fr) 260px}

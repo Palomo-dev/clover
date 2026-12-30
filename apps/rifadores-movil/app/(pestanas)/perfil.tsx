@@ -118,7 +118,7 @@ export default function Perfil() {
     {
       titulo: "Tu cuenta",
       filas: [
-        { titulo: "Historial y documentos", detalle: datos ? (datos.rifasRealizadas ? plural(datos.rifasRealizadas, "rifa realizada", "rifas realizadas") : "Aún sin rifas") : undefined, icono: "historial", ruta: "/cuenta/historial" },
+        { titulo: "Historial y documentos", detalle: datos ? (datos.rifasRealizadas ? plural(datos.rifasRealizadas, "rifa realizada", "rifas realizadas") : "Aún sin rifas terminadas") : undefined, icono: "historial", ruta: "/cuenta/historial" },
         { titulo: "Datos bancarios", detalle: cuenta ? `${cuenta.banco} · termina en ${cuenta.terminaEn}` : undefined, icono: "banco", ruta: "/cuenta/datos-bancarios" },
         { titulo: "Notificaciones", icono: "notificaciones", ruta: "/cuenta/notificaciones" },
         { titulo: "Idioma y país", detalle: [nombreIdioma(idioma), pais].filter(Boolean).join(" · "), icono: "ubicacion", ruta: "/cuenta/idioma" },

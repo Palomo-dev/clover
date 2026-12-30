@@ -131,9 +131,15 @@ export default function PaginaNumeros() {
       const { rifa: f } = await r.rifa(id);
       validos.push(numeroBoleto(Number(validos[0]) + 1, f.cifras));
     }
-    return validos;
+    // Empieza donde todavía hay: en una rifa muy vendida, las primeras centenas no tienen libres.
+    let conLibres = 0;
+    if (validos.length === 0 && (await r.rifa(id)).rifa.cantidadBoletos <= MIL) {
+      const cien = await r.bloques(id).catch(() => []);
+      conLibres = Math.max(0, cien.findIndex((b) => b.disponibles > 0));
+    }
+    return { validos, conLibres };
   }, [id, pedidosQ, demo]);
-  const elegidosIniciales = useMemo(() => (inicial.estado === 'listo' ? inicial.datos : []), [inicial.estado, inicial.datos]);
+  const elegidosIniciales = useMemo(() => (inicial.estado === 'listo' ? inicial.datos.validos : []), [inicial.estado, inicial.datos]);
 
   const [elegidosUsuario, setElegidosUsuario] = useState<string[] | null>(null);
   const elegidos = elegidosUsuario ?? elegidosIniciales;
@@ -171,8 +177,8 @@ export default function PaginaNumeros() {
   const lugarInicial = useMemo((): Lugar | null => {
     // Depende de que la ficha esté, no de los conteos en vivo: así un cambio de conteos no mueve el bloque.
     if (inicial.estado !== 'listo' || !hayFicha) return null;
-    const primero = inicial.datos[0];
-    return primero ? lugarDe(Number(primero), grande) : { mil: null, cien: 0 };
+    const primero = inicial.datos.validos[0];
+    return primero ? lugarDe(Number(primero), grande) : { mil: null, cien: inicial.datos.conLibres };
   }, [inicial.estado, inicial.datos, hayFicha, grande]);
   const lugar = lugarUsuario ?? lugarInicial;
   const eligeMil = grande && lugar?.mil === null;

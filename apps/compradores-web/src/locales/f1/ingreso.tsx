@@ -28,6 +28,9 @@ const TIPOS: { id: TipoDocumento; texto: string }[] = [
   { id: 'PA', texto: 'Pasaporte' },
 ];
 
+/** «Hoy ya te enviamos muchos códigos» o «espera un momento» no son la conexión: se dice lo que respondió el servidor. */
+const motivo = (e: unknown): string => (e instanceof ErrorDatos && e.codigo === 'demasiadas_consultas' && e.message ? e.message : ERRORES.conexion);
+
 const ERRORES = {
   celular: 'Escribe un celular de 10 cifras que empiece por 3.',
   celularCorto: 'Escribe las 10 cifras de tu celular.',
@@ -242,7 +245,7 @@ export function FormularioIngreso({
       irA('codigo');
     } catch (e) {
       if (e instanceof ErrorDatos && e.codigo === 'desconocido' && e.message) setErrorContacto(medio === 'celular' ? ERRORES.celular : ERRORES.correo);
-      else setErrorRed(ERRORES.conexion);
+      else setErrorRed(motivo(e));
     } finally {
       setEnviando(false);
     }
@@ -272,7 +275,7 @@ export function FormularioIngreso({
         setErrorCodigo(quedan <= 0 ? ERRORES.intentos : ERRORES.codigo(quedan));
       } else if (e instanceof ErrorDatos && e.codigo === 'reserva_vencida') {
         setErrorCodigo(ERRORES.vencido);
-      } else setErrorRed(ERRORES.conexion);
+      } else setErrorRed(motivo(e));
     } finally {
       if (!sale) setEnviando(false);
     }
@@ -302,7 +305,7 @@ export function FormularioIngreso({
       alTerminar(false);
     } catch (e) {
       if (e instanceof ErrorDatos && /documento/i.test(e.message)) setErroresDatos({ documento: ERRORES.documentoRegistrado });
-      else setErrorRed(ERRORES.conexion);
+      else setErrorRed(motivo(e));
     } finally {
       setEnviando(false);
     }

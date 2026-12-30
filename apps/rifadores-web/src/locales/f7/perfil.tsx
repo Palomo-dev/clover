@@ -151,7 +151,7 @@ export function PantallaPerfil() {
             <Fila
               icono="historial"
               titulo="Historial y documentos"
-              detalle={rifador.rifasRealizadas ? contar(rifador.rifasRealizadas, 'rifa realizada', 'rifas realizadas') : 'Aún sin rifas'}
+              detalle={rifador.rifasRealizadas ? contar(rifador.rifasRealizadas, 'rifa realizada', 'rifas realizadas') : 'Aún sin rifas terminadas'}
               href="/historial"
             />
             <Fila icono="banco" titulo="Datos bancarios" detalle={cuenta ? `${cuenta.banco} · termina en ${cuenta.terminaEn}` : 'Falta tu cuenta'} href="/cuenta/banco" />

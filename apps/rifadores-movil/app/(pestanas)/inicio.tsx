@@ -19,6 +19,7 @@ import {
 import { router, useLocalSearchParams, useNavigation, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View, type ScrollViewInstance } from "react-native";
+import { ahoraBogota, horaBogota } from "@/datos/reloj";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import {
   AvisoSinRed,
@@ -87,17 +88,6 @@ const CUENTA: Tarea = { icono: "banco", titulo: "Registra tu cuenta bancaria", r
 const BORRADOR: Tarea = { icono: "regalo", titulo: "Prepara el borrador de tu rifa", ruta: "/crear-rifa/premio" };
 const PERFIL: Tarea = { icono: "perfil", titulo: "Completa tu perfil público", ruta: "/cuenta/perfil-publico" };
 
-function horaAhora(): string {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
-/** «2026-11-30», con la hora del celular. */
-function fechaCelular(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 export default function InicioPantalla() {
   return (
     <Traducida>
@@ -122,9 +112,9 @@ function Inicio() {
     ]);
     // Con el servidor, el paso de una rifa sorteada depende de su entrega.
     const sorteadas = r.origen === "api" ? rifas.filter((x) => x.estado === "Sorteada") : [];
-    const hoy = resumen?.hoy ?? fechaCelular();
+    const hoy = resumen?.hoy ?? ahoraBogota().slice(0, 10);
     const entregas = new Map(await Promise.all(sorteadas.map(async (x) => [x.id, faltaEnEntrega(await r.obtenerEntrega(x.id).catch(() => null), hoy)] as const)));
-    return { resumen, rifas, rifador, verificacion, preguntas, videos, entregas, hora: horaAhora() };
+    return { resumen, rifas, rifador, verificacion, preguntas, videos, entregas, hora: horaBogota() };
   });
   const enEjemplo = useRepositorio().origen === "ejemplo";
   const alta = useAlta();
@@ -152,7 +142,7 @@ function Inicio() {
     if (carga.actualizando || !tirando.current) return;
     tirando.current = false;
     if (carga.estado !== "listo") return;
-    const muestra = setTimeout(() => setActualizado(horaAhora()), 0);
+    const muestra = setTimeout(() => setActualizado(horaBogota()), 0);
     const oculta = setTimeout(() => setActualizado(null), 3000);
     return () => {
       clearTimeout(muestra);
@@ -238,7 +228,7 @@ function Inicio() {
   const primera = activas[0];
   const enRevision: Rifa | null = sinCupoForzado && primera ? { ...primera, id: "RF-00151", titulo: RIFA_EN_REVISION.titulo, estado: "En revisión", enviada: RIFA_EN_REVISION.enviada } : null;
   // Sin el resumen del día, la fecha es la del celular.
-  const hoy = nueva ? HOY_ALTA : (resumen?.hoy ?? fechaCelular());
+  const hoy = nueva ? HOY_ALTA : (resumen?.hoy ?? ahoraBogota().slice(0, 10));
   const ventas = variante === "sin-ventas" ? { boletos: 0, recaudo: 0 } : resumen?.ventasHoy;
   const sinRifas = nueva || (activas.length + enCurso.length === 0 && rifador.rifasRealizadas === 0 && datos.rifas.every((r) => r.estado === "Borrador"));
 

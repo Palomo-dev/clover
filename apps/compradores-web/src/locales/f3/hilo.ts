@@ -1,12 +1,14 @@
 'use client';
 
 /** Mensajes de una conversación: los del repositorio más el eco local de lo que se envía. */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorDatos, filtrarMensaje, type Conversacion, type Mensaje } from '@clover/datos-compradores';
+import { cadaTanto } from '@clover/tokens/red';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio } from '@/datos/proveedor';
 import { useMensajes, type MensajeLocal } from './chat';
 import { avisar } from './comunes';
+import { avisarLeidos } from './leidos';
 
 /** Silencia una conversación (o le devuelve los avisos). */
 export function useSilenciar(conv: Conversacion): [boolean, () => void] {
@@ -39,6 +41,31 @@ export function useHilo(conversacionId: string, opciones: { alCrear?: (id: strin
   );
   const [locales, setLocales] = useState<MensajeLocal[]>([]);
   const n = useRef(0);
+
+  /** Con la API, trae lo que escriben los demás mientras el chat está a la vista (igual que en la app del celular). */
+  const { poner: ponerMensajes } = c;
+  const visto = useRef<string | undefined>(undefined);
+  const alDia = repo.modo === 'api' && c.estado === 'listo' && !conversacionId.startsWith('nueva-');
+  const traer = useCallback(
+    (): Promise<boolean> =>
+      repo.mensajes(conversacionId).then(
+        (l) => {
+          ponerMensajes(l);
+          const ultimo = l.at(-1)?.id;
+          if (ultimo !== visto.current) refrescarBandeja();
+          visto.current = ultimo;
+          return true;
+        },
+        () => false,
+      ),
+    [repo, conversacionId, ponerMensajes, refrescarBandeja],
+  );
+  useEffect(() => (alDia ? cadaTanto(() => void traer(), 8000) : undefined), [alDia, traer]);
+  // Pedir los mensajes los marca leídos: el número del menú se vuelve a contar.
+  const ultimoLeido = c.datos?.at(-1)?.id;
+  useEffect(() => {
+    if (ultimoLeido) avisarLeidos();
+  }, [ultimoLeido]);
   // Quien lo usa le pone `key` por conversación: los locales empiezan vacíos en cada una.
 
   /** Manda lo que no es texto (una foto o una rifa): sale de una vez y, si falla, se puede reintentar. */
@@ -51,16 +78,18 @@ export function useHilo(conversacionId: string, opciones: { alCrear?: (id: strin
       else setLocales((l) => [...l, { ...m, id, autor: 'yo', conversacionId, fecha: new Date().toISOString(), estado: 'enviando' }]);
       pendientes.current.set(id, mandar);
       try {
-        await mandar();
+        const mandado = await mandar();
         pendientes.current.delete(id);
-        poner({ estado: 'enviado' });
+        // Con el id del servidor, al traer lo nuevo no sale dos veces.
+        poner({ estado: 'enviado', ...(mandado?.id ? { id: mandado.id } : {}) });
         refrescarBandeja();
+        if (alDia && (await traer()) && !mandado?.id) setLocales((l) => l.filter((x) => x.id !== id));
       } catch (e) {
         poner({ estado: 'error', fallido: true });
         if (e instanceof ErrorDatos && e.codigo !== 'sin_conexion' && e.message) avisar(e.message, 'error');
       }
     },
-    [conversacionId, refrescarBandeja],
+    [conversacionId, refrescarBandeja, alDia, traer],
   );
 
   const enviar = useCallback(
@@ -90,6 +119,8 @@ export function useHilo(conversacionId: string, opciones: { alCrear?: (id: strin
         setLocales((l) => l.map((x) => (x.id === id ? { ...m, original: texto } : x)));
         refrescarBandeja();
         if (m.conversacionId !== conversacionId && conversacionId.startsWith('nueva-')) alCrear?.(m.conversacionId);
+        // La respuesta automática del rifador llega con el mismo envío.
+        else if (alDia) void traer();
         return 'ok';
       } catch (e) {
         const bloqueado = e instanceof ErrorDatos && e.codigo === 'bloqueado';
@@ -97,9 +128,19 @@ export function useHilo(conversacionId: string, opciones: { alCrear?: (id: strin
         return bloqueado ? 'bloqueado' : 'error';
       }
     },
-    [conversacionId, repo, refrescarBandeja, adjuntar, alCrear],
+    [conversacionId, repo, refrescarBandeja, adjuntar, alCrear, alDia, traer],
   );
 
-  const todos: MensajeLocal[] = [...(c.datos ?? []), ...locales];
-  return { consulta: c, todos, enviar, adjuntar };
+  // Lo que ya está en el servidor sale una vez, con lo que solo sabe este navegador (la foto elegida, lo que se escribió).
+  const guardados = c.datos ?? [];
+  const ids = new Set(guardados.map((m) => m.id));
+  const mios = new Map(locales.map((m) => [m.id, m]));
+  const todos: MensajeLocal[] = [
+    ...guardados.map((m) => {
+      const mio = mios.get(m.id);
+      return mio ? { ...m, ...(mio.imagen ? { imagen: mio.imagen } : {}), ...(mio.original ? { original: mio.original } : {}) } : m;
+    }),
+    ...locales.filter((m) => !ids.has(m.id)),
+  ];
+  return { consulta: c, todos, enviar, adjuntar, enviados: locales.length };
 }

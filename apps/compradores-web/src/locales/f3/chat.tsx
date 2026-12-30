@@ -225,6 +225,7 @@ export function Hilo({
   rol = 'log',
   clase,
   cuenta,
+  enviados = cuenta,
 }: {
   children: ReactNode;
   etiqueta: string;
@@ -232,15 +233,26 @@ export function Hilo({
   clase?: string;
   /** Cambia cuando hay mensajes nuevos. */
   cuenta: number;
+  /** Los que mandó la persona: con uno propio se baja siempre; con uno ajeno, solo si no estaba leyendo arriba. */
+  enviados?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // Pegado abajo mientras la persona no suba a leer; sigue pegado si el hilo cambia de alto.
   const pegado = useRef(true);
   const altura = useRef(0);
+  // Mientras cargan las fotos el navegador también mueve el hilo: eso no es una persona subiendo a leer.
+  const toco = useRef(false);
+  const tocar = () => {
+    toco.current = true;
+  };
   useLayoutEffect(() => {
     const el = ref.current;
     if (el) el.scrollTop = el.scrollHeight;
     pegado.current = true;
+  }, [enviados]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && pegado.current) el.scrollTop = el.scrollHeight;
   }, [cuenta]);
   useEffect(() => {
     const el = ref.current;
@@ -268,8 +280,12 @@ export function Hilo({
         const subio = el.scrollTop < altura.current;
         altura.current = el.scrollTop;
         if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) pegado.current = true;
-        else if (subio) pegado.current = false;
+        else if (subio && toco.current) pegado.current = false;
       }}
+      onWheel={tocar}
+      onTouchMove={tocar}
+      onPointerDown={tocar}
+      onKeyDown={tocar}
       className={['cw-m-hilo', clase ?? ''].filter(Boolean).join(' ')}
       role={rol}
       aria-live={rol === 'log' ? 'polite' : undefined}

@@ -184,6 +184,8 @@ export function Calendario({
                   style={{ flex: 1, height: ANCHO_CELDA, alignItems: "center", justifyContent: "center" }}
                 >
                   <View
+                    // Sin aplanar, para que Android no pierda las puntas al pasar de transparente a Menta.
+                    collapsable={false}
                     style={{
                       width: "100%",
                       maxWidth: LADO_DIA,

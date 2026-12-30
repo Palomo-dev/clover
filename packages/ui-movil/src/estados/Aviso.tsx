@@ -57,10 +57,13 @@ function Caja({ tono, titulo, children, accion, icono, style, testID }: AvisoPro
         <Icono nombre={icono ?? ICONO[tono]} tamano={20} color={tintaIcono} />
       </View>
       <View style={estilos.texto}>
-        <Texto nivel="compacto">
-          {titulo ? <Texto nivel="compacto" style={estiloFamilia(600)}>{`${titulo} `}</Texto> : null}
-          {children}
-        </Texto>
+        {/* Sin título ni texto (todo viene en `accion`), un renglón vacío descuadraría el ícono. */}
+        {titulo || children ? (
+          <Texto nivel="compacto">
+            {titulo ? <Texto nivel="compacto" style={estiloFamilia(600)}>{`${titulo} `}</Texto> : null}
+            {children}
+          </Texto>
+        ) : null}
         {accion}
       </View>
     </View>

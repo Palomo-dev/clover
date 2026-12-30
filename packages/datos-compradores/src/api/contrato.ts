@@ -12860,7 +12860,7 @@ export interface Operaciones {
       formato: 'pdf' | 'xlsx' | 'csv';
     };
     consulta: {
-      segmento?: 'todos' | 'por_liquidar' | 'por_girar' | 'devueltos';
+      segmento?: 'todos' | 'por_liquidar' | 'por_girar' | 'girados' | 'devueltos';
       /** Código o nombre de la rifa, o nombre de quien rifa. */
       q?: string | null;
       /** Código de la lotería. */

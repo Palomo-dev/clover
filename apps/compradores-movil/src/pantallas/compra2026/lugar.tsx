@@ -141,7 +141,7 @@ export function HojaLugar({ visible, onCerrar, onElegir, buscar = false, soloEle
           <Boton bloque grande onPress={() => setQue(false)}>
             Entendido
           </Boton>
-        ) : buscando ? undefined : (
+        ) : buscando || soloElegir ? undefined : (
           <Boton bloque grande variante="secundario" onPress={() => setQue(true)}>
             Qué significa cada lugar
           </Boton>
@@ -183,9 +183,11 @@ export function HojaLugar({ visible, onCerrar, onElegir, buscar = false, soloEle
                   ))}
                 </View>
               )}
-              <Texto nivel="pie" tono="2">
-                Puedes mirar las rifas de cualquier ciudad. Para comprar una local tienes que estar ahí.
-              </Texto>
+              {soloElegir ? null : (
+                <Texto nivel="pie" tono="2">
+                  Puedes mirar las rifas de cualquier ciudad. Para comprar una local tienes que estar ahí.
+                </Texto>
+              )}
             </>
           )}
         </View>

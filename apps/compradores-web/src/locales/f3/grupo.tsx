@@ -188,7 +188,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
         ) : hilo.consulta.estado === 'cargando' ? (
           <EsqueletoHilo />
         ) : (
-          <Hilo etiqueta="Mensajes del grupo" cuenta={hilo.todos.length}>
+          <Hilo etiqueta="Mensajes del grupo" cuenta={hilo.todos.length} enviados={hilo.enviados}>
             {conDias(
               hilo.todos,
               (m) => {

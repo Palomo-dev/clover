@@ -157,6 +157,7 @@ def test_un_boleto_devuelto_deja_de_sumar(cliente, db):
     assert control(cliente, m.laura)["gastado"]["mes"] == 80_000
     a = bien(cliente.get(f"{CONTROL}/actividad", headers=m.laura.h))
     assert a["gastado"] == 80_000 and len(a["meses"]) == 6 and a["meses"][-1]["gastado"] == 80_000
+    assert all(len(n) >= 4 for n in a["compras"][0]["numeros"]), "el número va como en el boleto: 0001"
     assert a["compras"][0]["devuelto"] == 80_000 and a["siempre"]["boletos"] == 1
     assert bien(cliente.get(f"{CONTROL}/actividad?mes=2026-01", headers=m.laura.h))["compras"] == []
 

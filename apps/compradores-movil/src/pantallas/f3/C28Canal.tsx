@@ -1,5 +1,5 @@
 /** C28 · Canal de la rifa. Novedades del rifador para quienes compraron, solo lectura. */
-import { faltan, fecha, hora, miles, nivelDe, porcentaje, type Conversacion, type Mensaje, type Rifa, type Rifador } from "@clover/datos-compradores";
+import { boletoPrincipal, faltan, fecha, hora, miles, nivelDe, porcentaje, textoTusBoletos, type Conversacion, type Mensaje, type Rifa, type Rifador } from "@clover/datos-compradores";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, View, type FlatListProps } from "react-native";
@@ -19,7 +19,8 @@ interface DatosC28 {
   mensajes: Mensaje[];
   rifa: Rifa;
   rifador: Rifador;
-  boleto: { id: string; numero: string; ganador: boolean } | null;
+  boleto: { id: string; ganador: boolean } | null;
+  numeros: string[];
 }
 
 export default function C28Canal() {
@@ -31,8 +32,9 @@ export default function C28Canal() {
     const [conversacion, mensajes] = await Promise.all([r.conversacion(id), r.mensajes(id)]);
     if (!conversacion.rifaId) throw new Error("Canal sin rifa");
     const [{ rifa, rifador }, boletos] = await Promise.all([r.rifa(conversacion.rifaId), r.boletos().catch(() => [])]);
-    const b = boletos.find((x) => x.rifa.id === rifa.id)?.boleto;
-    return { conversacion, mensajes, rifa, rifador, boleto: b ? { id: b.id, numero: b.numero, ganador: b.estado === "ganador" } : null };
+    const suyos = boletos.filter((x) => x.rifa.id === rifa.id);
+    const b = boletoPrincipal(suyos)?.boleto;
+    return { conversacion, mensajes, rifa, rifador, boleto: b ? { id: b.id, ganador: b.estado === "ganador" } : null, numeros: b?.estado === "ganador" ? [b.numero] : suyos.map((x) => x.boleto.numero) };
   }, [id]);
   const [menu, setMenu] = useState(false);
   const silenciado = estaSilenciada(carga.datos?.conversacion ?? { id });
@@ -92,7 +94,7 @@ export default function C28Canal() {
     );
   }
 
-  const { rifa, rifador, mensajes, boleto } = carga.datos;
+  const { rifa, rifador, mensajes, boleto, numeros } = carga.datos;
   const enVenta = rifa.estado === "en_venta";
   const publicaciones = [...mensajes].sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha));
 
@@ -103,7 +105,7 @@ export default function C28Canal() {
         <RifaEnChat
           rifa={rifa}
           titulo={`${enVenta ? "Sortea" : "Se sorteó"} el ${fecha(rifa.fechaSorteo)}`}
-          detalle={boleto ? `Tu boleto ${boleto.numero}${boleto.ganador ? " · Ganador" : ""}` : rifador.nombre}
+          detalle={boleto ? `${textoTusBoletos(numeros)}${boleto.ganador ? " · Ganador" : ""}` : rifador.nombre}
         />
       </View>
       <ListaCanal
@@ -124,7 +126,7 @@ export default function C28Canal() {
         </Boton>
         {boleto ? (
           <Boton style={{ flex: 1 }} onPress={() => router.push(`/boleto/${boleto.id}`)}>
-            Ver mi boleto
+            {numeros.length > 1 ? "Ver mis boletos" : "Ver mi boleto"}
           </Boton>
         ) : (
           <Boton style={{ flex: 1 }} onPress={() => router.push(`/rifa/${rifa.id}`)}>

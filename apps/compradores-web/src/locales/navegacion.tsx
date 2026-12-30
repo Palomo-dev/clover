@@ -19,6 +19,7 @@ import { FilaMenu, MenuEmergente } from './kit/menu';
 import { BotonCiudad } from './compra2026/lugar';
 import { IconoLugar } from './compra2026/iconos';
 import { CampanaAvisos, EnlaceAvisos } from './cuenta2026/avisos';
+import { alLeer } from './f3/leidos';
 import { useTextoRegion } from '@/idiomas';
 
 export type Pestana = 'descubrir' | 'rifas' | 'boletos' | 'mensajes' | 'control' | 'perfil' | 'verificar' | null;
@@ -31,16 +32,21 @@ interface PropsNavegacion {
   oscuro?: boolean;
 }
 
-/** No leídos de Mensajes. Se vuelve a leer al cambiar de ruta (abrir una conversación la marca leída). */
+/** No leídos de Mensajes. Se vuelve a contar al cambiar de ruta y cada vez que el chat abierto trae algo (eso lo marca leído). */
 export function useNoLeidos(): number {
   const { comprador } = useSesion();
   const activo = Boolean(comprador);
   const ruta = usePathname();
+  const [vuelta, setVuelta] = useState(0);
+  useEffect(() => alLeer(() => setVuelta((v) => v + 1)), []);
   const c = useConsulta(
     async (repo) => (activo ? (await repo.conversaciones()).reduce((s, x) => s + x.noLeidos, 0) : 0),
-    [activo, ruta],
+    [activo, ruta, vuelta],
   );
-  return c.estado === 'listo' ? c.datos : 0;
+  // Mientras vuelve a contar se queda el número anterior, sin parpadear.
+  const [ultimo, setUltimo] = useState(0);
+  if (c.estado === 'listo' && c.datos !== ultimo) setUltimo(c.datos);
+  return activo ? (c.datos ?? ultimo) : 0;
 }
 
 /** Ruta de una sección: para el visitante, Boletos, Mensajes y Perfil pasan por ingresar y vuelven ahí. */

@@ -156,7 +156,8 @@ function Pestana({ pestana, activa, cuenta, alPulsar }: PestanaProps) {
               <Icono nombre="mas" tamano={24} color={color.sobreProtagonista} />
             </View>
           ) : (
-          <View style={[estilos.capsula, { backgroundColor: activa ? capsula : pressed ? tema.superficieHundida : "transparent" }]}>
+          /* Sin aplanar: Android junta las vistas transparentes y, al pintarla de negro, salía sin las puntas redondas. */
+          <View collapsable={false} style={[estilos.capsula, { backgroundColor: activa ? capsula : pressed ? tema.superficieHundida : "transparent" }]}>
             <Icono nombre={pestana.icono} tamano={ICONO} color={tinta} />
             {/*
              * Cinco etiquetas comparten el ancho y ninguna puede faltar: crecen hasta 1,2 y, si aun así no caben,

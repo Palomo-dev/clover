@@ -334,8 +334,8 @@
 .rw-pg-esq .cl-esqueleto:nth-child(n+3){height:320px}
 .rw-pg-total{display:flex;align-items:center;gap:32px;padding:28px 32px;border-radius:32px 0 32px 32px;background:var(--cl-autoridad);color:#fff}
 .rw-pg-total p{font-weight:600;color:var(--cl-energia)}
-.rw-pg-total > :first-child{flex:1;min-width:0}
-.rw-pg-total strong{display:block;font-family:var(--cl-familia-marca);font-size:clamp(2.25rem,4.1vw,3.625rem);line-height:1.1;letter-spacing:-.06em;font-weight:800;white-space:nowrap}
+.rw-pg-total > :first-child{flex:1;min-width:0;container-type:inline-size}
+.rw-pg-total strong{display:block;font-family:var(--cl-familia-marca);font-size:min(3.625rem,calc(96cqi / (var(--rw-letras,12) * .46)));line-height:1.1;letter-spacing:-.06em;font-weight:800;white-space:nowrap}
 .rw-pg-total dl{display:grid;gap:10px;max-width:250px;margin:0}
 .rw-pg-total dt{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-energia)}
 .rw-pg-total dd{margin:0;font-family:var(--cl-familia-marca);font-size:1.25rem;line-height:1.5rem;letter-spacing:-.04em;font-weight:800;white-space:nowrap}
@@ -369,13 +369,15 @@
 .rw-pg-rangos{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .rw-pg-fechas{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}
 .rw-pg-error{margin-top:12px;font-weight:600;color:var(--cl-alerta)}
+/* La tabla y la cifra grande necesitan el ancho completo: con la cuenta al lado se montaban */
+@media (max-width:1199px){.rw-columnas:has(.rw-pg-total,.rw-pg-tabla){grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1023px){
   .rw-pg-esq{grid-template-columns:minmax(0,1fr)}
   .rw-pg-tabla > div{grid-template-columns:minmax(0,1.6fr) 124px minmax(0,1.2fr) 112px;gap:12px;padding-inline:18px}
 }
 @media (max-width:767px){
   .rw-pg-total{flex-direction:column;align-items:stretch;gap:18px;padding:22px}
-  .rw-pg-total strong{font-size:2.5rem}
+  .rw-pg-total strong{font-size:min(2.5rem,calc(96cqi / (var(--rw-letras,12) * .46)))}
   .rw-pg-total dl{max-width:none}
   .rw-pg-total > :last-child{padding:16px 0 0;border:0;border-top:1px solid rgba(184,245,212,.3)}
   .rw-pg-tabla > .rw-pg-tabla__cabeza{position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%)}
@@ -408,10 +410,7 @@ label.rw-idi-fila:focus-within{outline:2px solid var(--cl-texto);outline-offset:
 .rw-legal__fallo{margin-top:12px!important;color:var(--cl-alerta)!important;font-weight:600!important}
 @media (max-width:767px){.rw-idi{grid-template-columns:minmax(0,1fr);gap:28px}}
 .rw-idi-enlace{flex:none;padding-inline:4px!important;margin-right:-4px}
-/* En inglés y portugués la plata va con «COP» delante y ocupa más. */
-html:is([lang="en"],[lang="pt-BR"]) .rw-hoy__valor{font-size:clamp(2.25rem,3.7vw,3.375rem)}
-html:is([lang="en"],[lang="pt-BR"]) .rw-p-recaudo__valor{font-size:clamp(2.125rem,3.3vw,3rem)}
-@media (max-width:767px){html:is([lang="en"],[lang="pt-BR"]) :is(.rw-hoy__valor,.rw-p-recaudo__valor){font-size:clamp(1.75rem,10vw,2.75rem)}}
+/* Las cifras grandes de plata se ajustan a su caja según cuántas letras tienen (`--rw-letras`, `letrasDe` del kit). */
 
 /* ==========================================================================
    Avisos, mensajes, grupos y soporte (rw-at)

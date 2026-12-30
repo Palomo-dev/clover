@@ -14,6 +14,7 @@ import C9Boletos from "@/pantallas/f2/C9Boletos";
 import C24Mensajes from "@/pantallas/f3/C24Mensajes";
 import C2Ficha from "@/pantallas/f1/C2Ficha";
 import C1Rifas from "@/pantallas/f1/C1Rifas";
+import { olvidarPausa } from "@/estado/control";
 import { fijarIdioma } from "@/idiomas";
 import { ProveedorDePrueba, crearRepoPrueba } from "../utilidades";
 
@@ -34,7 +35,13 @@ async function abrir(Pantalla: ComponentType, control?: EscenaControl, params: R
 const tocar = async (nombre: string | RegExp) => fireEvent.press(await screen.findByRole("button", { name: nombre }));
 
 beforeEach(() => jest.clearAllMocks());
-afterEach(() => act(() => fijarIdioma("es")));
+// La pausa queda anotada en el celular: si no se olvida, la prueba siguiente la encuentra terminada según el día de hoy.
+afterEach(() =>
+  act(() => {
+    olvidarPausa();
+    fijarIdioma("es");
+  }),
+);
 
 describe("pantalla principal", () => {
   it("toda cuenta empieza sin límites y se los ofrece", async () => {

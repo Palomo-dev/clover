@@ -26,6 +26,7 @@ import {
   type Rifador,
   type VideoFicha,
   videoDeFicha,
+  boletoPrincipal,
 } from "@clover/datos-compradores";
 import { Bloque, BloqueCombo, FRASE_SIN_AUTORIZACION, FotoPremio, InsigniaVerificado, partirMoneda, Vidrio, VisorMedios, type MedioVisor } from "@clover/ui-movil";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
@@ -86,6 +87,8 @@ interface DatosFicha {
   siguiendo: boolean;
   guardada: boolean;
   boleto: Boleto | null;
+  /** Cuántos tiene en esta rifa: con varios, `boleto` es el ganador o el primero. */
+  cuantos: number;
   video: VideoFicha | null;
   preguntas: Pregunta[];
 }
@@ -122,7 +125,8 @@ function Ficha() {
         rifador,
         siguiendo: perfil?.loSigo ?? false,
         guardada: guardadas.includes(rifa.id),
-        boleto: boletos.find((b) => b.rifa.id === rifa.id)?.boleto ?? null,
+        boleto: boletoPrincipal(boletos.filter((b) => b.rifa.id === rifa.id))?.boleto ?? null,
+        cuantos: boletos.filter((b) => b.rifa.id === rifa.id).length,
         video: videoDeFicha(rifa, videos),
         preguntas,
       };
@@ -192,7 +196,7 @@ function Ficha() {
     );
   }
 
-  const { rifa, rifador, siguiendo, guardada, boleto, video, preguntas } = datos;
+  const { rifa, rifador, siguiendo, guardada, boleto, cuantos, video, preguntas } = datos;
   const abiertas = rifa.estado === "en_venta" && ventasAbiertas(rifa.cierreVentas, new Date());
   const enCabecera = scrollY > ALTO_GALERIA - 72;
 
@@ -291,7 +295,7 @@ function Ficha() {
                 <Bloque tono="negro" style={{ gap: 2 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                     <View style={{ gap: 2 }}>
-                      <Texto nivel="pieFuerte">Tu boleto</Texto>
+                      <Texto nivel="pieFuerte">{cuantos > 1 ? `Tienes ${cuantos} boletos` : "Tu boleto"}</Texto>
                       <Texto style={{ ...mono, fontSize: 52, lineHeight: 56, letterSpacing: -2.3 }}>{boleto.numero}</Texto>
                       <Texto nivel="pieFuerte">{sorteada ? "Confirmando el resultado" : "Sorteo pendiente"}</Texto>
                     </View>

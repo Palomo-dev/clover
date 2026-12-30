@@ -54,7 +54,7 @@
 .cw-ingreso__espera{margin-top:20px;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
 .cw-ingreso__enlaces{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:8px}
 .cw-ingreso__enlaces .cl-enlace,.cw-com__acciones .cl-enlace{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;font:inherit;font-size:.875rem;font-weight:600;cursor:pointer}
-.cw-ingreso__datos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start;margin-top:28px}
+.cw-ingreso__datos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:20px;align-items:start;margin-top:28px}
 .cw-ingreso__casillas{margin-top:20px}
 .cw-ingreso__casillas .cl-casilla{padding-block:7px;min-height:38px}
 .cw-ingreso__casillas .cl-casilla__texto{font-size:.9375rem;line-height:1.5rem;font-weight:500}
@@ -152,15 +152,15 @@ h1 + .cw-pago__dato{margin-top:24px}
 .cw-fallo__legal{margin-top:20px;font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-terciario)}
 
 /* Tu boleto, recién comprado */
-.cw-jugando{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:clamp(32px,4vw,56px);align-items:start;padding-top:8px}
+.cw-jugando{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,30vw,360px);gap:clamp(32px,4vw,56px);align-items:start;padding-top:8px}
 .cw-jugando > *{min-width:0}
 .cw-jugando__otro{display:none}
 .cw-jugando__cual{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;margin-top:20px;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
 .cw-jugando__cual > div{display:flex;gap:8px}
 .cw-jugando .cw-huella{margin-top:16px}
-.cw-activar{display:flex;align-items:center;gap:16px;margin-top:20px;padding:20px}
+.cw-activar{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:20px;padding:20px}
 .cw-activar > .cl-icono-caja{width:52px;height:52px;border-radius:16px 0 16px 16px}
-.cw-activar > div:nth-child(2){flex:1;min-width:0}
+.cw-activar > div:nth-child(2){flex:1 1 220px;min-width:0}
 .cw-activar > div:last-child{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .cw-activar h2{font-size:1.0625rem;line-height:1.4375rem;letter-spacing:-.02em;font-weight:700}
 .cw-activar p{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}

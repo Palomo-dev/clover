@@ -203,7 +203,7 @@
 .cl-boleto.cw-boleto-2026{--cl-m:12px;max-width:none}
 .cw-boleto-2026.cl-boleto--horizontal{grid-template-columns:minmax(0,1fr) 232px;min-height:320px}
 .cw-boleto-2026.cl-boleto--horizontal .cl-boleto__cuerpo{padding:24px 28px;border-radius:32px 0 0 32px;gap:0}
-.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__cabeza{justify-content:flex-start}
+.cw-boleto-2026.cl-boleto--horizontal .cl-boleto__cabeza{flex-wrap:wrap;justify-content:flex-start}
 .cw-boleto-2026.cl-boleto--horizontal .cl-boleto__numero{margin:8px 0 0 -6px;font-size:min(9.25rem,calc((100cqi - 288px) / (var(--cl-caracteres,4) * .6)));line-height:.9;letter-spacing:-.055em}
 .cw-boleto-2026.cl-boleto--horizontal .cl-boleto__rifa{margin-top:10px;font-size:1.625rem;line-height:1.875rem}
 .cw-boleto-2026.cl-boleto--horizontal .cl-boleto__datos{margin-top:auto;padding-top:12px;font-size:.875rem}

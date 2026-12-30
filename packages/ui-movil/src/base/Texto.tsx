@@ -1,6 +1,6 @@
 import { Platform, Text, type TextProps } from "react-native";
 import { useTema } from "./tema";
-import { estiloTexto, type NivelTexto } from "./tipografia";
+import { estiloTexto, sinRecorte, type NivelTexto } from "./tipografia";
 import { traducirHijos, useTraduccion } from "./traduccion";
 
 export type TonoTexto = "normal" | "secundario" | "verde" | "error";
@@ -48,14 +48,14 @@ export function Texto({
   return (
     <Text
       accessibilityRole={accessibilityRole ?? (esTitulo ? "header" : undefined)}
-      style={[
+      style={sinRecorte([
         estiloTexto(nivel, mono),
         { color },
         esDato ? { flexShrink: 0 } : null,
         centrado ? { textAlign: "center" } : null,
         balanceado && Platform.OS === "web" ? ({ textWrap: "balance" } as object) : null,
         style,
-      ]}
+      ])}
       {...resto}
     >
       {traducirHijos(children, traducir)}

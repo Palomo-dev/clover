@@ -1,10 +1,35 @@
 import { act, render, screen } from "@testing-library/react-native";
-import { Dimensions, Keyboard, Text } from "react-native";
+import { Dimensions, Keyboard, Platform, Text } from "react-native";
 import { Entrada } from "../formularios/Entrada";
 import { estilo } from "../utiles-prueba";
-import { SobreTeclado, useTecladoAbierto } from "./SobreTeclado";
+import { SobreTeclado, tapadoPorTeclado, useTecladoAbierto } from "./SobreTeclado";
 
 const Estado = () => <Text>{useTecladoAbierto() ? "abierto" : "cerrado"}</Text>;
+
+describe("cuánto tapa el teclado en Android", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("descuenta la barra de estado en las pantallas, no en las hojas, y no sube si el sistema ya encogió", () => {
+    // Pantalla de 914 con teclado hasta 578 y barra de 24: la vista mide de 0 a 890.
+    expect(tapadoPorTeclado({ y: 0, alto: 890, barra: 24, subido: 0, teclado: 578 })).toBe(336);
+    expect(tapadoPorTeclado({ y: 0, alto: 914, barra: 0, subido: 0, teclado: 578 })).toBe(336);
+    // Al cambiar de teclado con la vista ya subida, se cuenta desde donde estaba.
+    expect(tapadoPorTeclado({ y: 0, alto: 554, barra: 24, subido: 336, teclado: 600 })).toBe(314);
+    expect(tapadoPorTeclado({ y: 0, alto: 554, barra: 24, subido: 0, teclado: 578 })).toBe(0);
+    expect(tapadoPorTeclado({ y: 0, alto: 0, barra: 24, subido: 0, teclado: 578 })).toBe(0);
+  });
+
+  it("escucha el teclado de Android", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    const eventos: string[] = [];
+    jest.spyOn(Keyboard, "addListener").mockImplementation(((evento: string) => {
+      eventos.push(evento);
+      return { remove: () => undefined };
+    }) as never);
+    await render(<SobreTeclado><Estado /></SobreTeclado>);
+    expect(eventos).toEqual(expect.arrayContaining(["keyboardDidShow", "keyboardDidHide"]));
+  });
+});
 
 describe("teclado en iOS", () => {
   it("lo pegado abajo sube justo hasta el borde del teclado y vuelve", async () => {

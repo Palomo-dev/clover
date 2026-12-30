@@ -12,7 +12,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { diasEntre, formatearCantidad, formatearFecha, formatearPesos, loteria, type Cupo, type Rifa } from '@clover/datos-rifadores';
 import { Avatar, Bloque, Boton, ElementoLista, Etiqueta, FotoPremio, Icono, Lista, SelloGarantias, TextoApp, useIdioma } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
-import { AvisoSinRed, Cargando, dibujoCategoria, Esqueleto, EstadoErrorCarga, MiniaturaPremio, useUltimos } from '@/locales/kit';
+import { AvisoSinRed, Cargando, dibujoCategoria, Esqueleto, EstadoErrorCarga, letrasDe, MiniaturaPremio, useUltimos } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { fechaConDia } from './comun';
@@ -66,7 +66,7 @@ function VentasHoy({ d }: { d: VistaInicio & { ventasHoy: { boletos: number; rec
             {t(d.hora)}
           </span>
         </p>
-        <p className="rw-hoy__valor">{t(formatearPesos(v.recaudo))}</p>
+        <p className="rw-hoy__valor" style={letrasDe(t(formatearPesos(v.recaudo)))}>{t(formatearPesos(v.recaudo))}</p>
         <p className="rw-hoy__apoyo">{v.boletos === 0 ? t('Hoy aún no hay ventas') : <><span>{t(boletos(v.boletos))}</span> {t('en todas tus rifas en venta')}</>}</p>
       </div>
       {conDias && (

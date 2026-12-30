@@ -288,4 +288,9 @@ export const PT: Catalogo = {
   'No pudimos guardar tu respuesta. Revisa tu conexión e intenta de nuevo.': 'Não conseguimos salvar sua resposta. Verifique sua conexão e tente de novo.',
   'El idioma quedó solo en este navegador. No pudimos guardarlo en tu cuenta.': 'O idioma ficou só neste navegador. Não conseguimos salvar na sua conta.',
   'No pudimos guardar el país. Revisa tu conexión e intenta de nuevo.': 'Não conseguimos salvar o país. Verifique sua conexão e tente de novo.',
+  'No encontramos esta página': 'Não encontramos esta página',
+  'Puede que el enlace esté incompleto o que la página ya no exista.': 'O link pode estar incompleto ou a página pode não existir mais.',
+  'Ir a Inicio': 'Ir para o Início',
+  'Ver mis rifas': 'Ver minhas rifas',
+  'Aún sin rifas terminadas': 'Ainda sem rifas concluídas',
 };

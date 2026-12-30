@@ -69156,6 +69156,7 @@
                 "todos",
                 "por_liquidar",
                 "por_girar",
+                "girados",
                 "devueltos"
               ],
               "type": "string",

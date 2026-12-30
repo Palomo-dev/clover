@@ -1,4 +1,4 @@
-import { ProveedorTema, traducirHijos, useTema, useTraduccion } from "@clover/ui-movil";
+import { ProveedorTema, sinRecorte, traducirHijos, useTema, useTraduccion } from "@clover/ui-movil";
 import type { ReactNode } from "react";
 import { Text, type AccessibilityRole, type StyleProp, type TextProps, type TextStyle } from "react-native";
 import { estilosTexto, type NivelTexto } from "../tema";
@@ -34,7 +34,7 @@ export function Texto({ nivel = "cuerpo", tono = "1", alineacion, style, accessi
     <Text
       accessibilityRole={accessibilityRole ?? ROLES[nivel]}
       maxFontSizeMultiplier={1.6}
-      style={[estilosTexto[nivel], { color: colorTono }, alineacion ? { textAlign: alineacion } : null, style]}
+      style={sinRecorte([estilosTexto[nivel], { color: colorTono }, alineacion ? { textAlign: alineacion } : null, style])}
       {...resto}
     >
       {traducirHijos(children, traducir)}

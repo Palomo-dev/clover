@@ -617,8 +617,11 @@ function PasoIngresar() {
       const contacto = f.medio === 'correo' ? f.correo.trim() : f.celular.replace(/\D/g, '');
       recordarCodigo(await repo.registrar({ tipoPersona: 'natural', contacto, medio: f.medio }), f.medio, 'ingresar');
       router.push('/registro?paso=codigo');
-    } catch {
-      setErrorRed(true);
+    } catch (err) {
+      // «Hoy ya te enviamos muchos códigos» no es la conexión: se dice lo que respondió el servidor.
+      const mensaje = mensajeServidor(err);
+      if (mensaje) setError(mensaje);
+      else setErrorRed(true);
       setEnviando(false);
     }
   }
@@ -753,8 +756,8 @@ function PasoCodigo() {
       setFallo(null);
       setIntentos(INTENTOS);
       primera();
-    } catch {
-      setAviso({ texto: 'No pudimos enviar el código. Revisa tu conexión e inténtalo de nuevo.', bien: false });
+    } catch (e) {
+      setAviso({ texto: mensajeServidor(e) ?? 'No pudimos enviar el código. Revisa tu conexión e inténtalo de nuevo.', bien: false });
     }
   }
 

@@ -257,7 +257,7 @@ export interface OpcionesApi {
    * La sesión de esta persona venció (o no hay ninguna): el repositorio borra el token y avisa una vez para que la app
    * lleve a ingresar. Sin esta opción, en ensayo se entra con `correoEnsayo`, que puede ser otra cuenta.
    */
-  alSesionVencida?: () => void;
+  alSesionVencida?: (huboSesion: boolean) => void;
 }
 
 /** Código de la API cuando otra sesión de la misma persona reemplazó a esta (A-06). */
@@ -1251,11 +1251,11 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   }
 
   /** Venció la sesión con la que alguien ingresó: nunca se cambia por la cuenta de ensayo. */
-  function avisarVencida() {
+  function avisarVencida(huboSesion: boolean) {
     if (reemplazada) return;
     reemplazada = true;
     guardar(null);
-    opciones.alSesionVencida?.();
+    opciones.alSesionVencida?.(huboSesion);
   }
 
   /** Llamada con sesión: si no hay token (o venció) y es ensayo, entra y reintenta una vez. */
@@ -1286,11 +1286,11 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       if (actual && actual !== usado) return llamar();
       const vencio = !!opciones.alSesionVencida && e instanceof ErrorApi && e.estadoHttp === 401;
       if (vencio && usado && usado !== tokenEnsayo) {
-        avisarVencida();
+        avisarVencida(true);
         throw e;
       }
       if (await entrarEnsayo()) return llamar();
-      if (vencio) avisarVencida();
+      if (vencio) avisarVencida(!!usado && usado !== tokenEnsayo);
       throw e;
     }
   }

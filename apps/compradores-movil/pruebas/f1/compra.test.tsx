@@ -126,6 +126,16 @@ describe("C5 · Registro o ingreso", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Continuar al pago" }));
     await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/compra\/reserva-/)));
   });
+
+  it("si ya pidió muchos códigos dice eso, y no que revise la conexión", async () => {
+    const repo = crearRepoPrueba();
+    repo.enviarCodigo = () => Promise.reject(new ErrorDatos("demasiadas_consultas", "Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana."));
+    await pintar(<C5Ingreso />, { repositorio: repo });
+    await fireEvent.changeText(screen.getByLabelText("Número de celular"), "311 222 3333");
+    await fireEvent.press(screen.getByRole("button", { name: "Enviar código" }));
+    expect(await screen.findByText("Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.")).toBeTruthy();
+    expect(screen.queryByText(/Revisa tu conexión/)).toBeNull();
+  });
 });
 
 describe("C6 · Resumen y pago", () => {

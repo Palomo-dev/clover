@@ -29,7 +29,10 @@ def _nada_mas(ws: Any) -> None:
     """Después de una pausa, lo siguiente debe ser la respuesta al ping (no llegó nada antes)."""
     time.sleep(0.6)
     ws.send_json({"tipo": "ping"})
-    assert ws.receive_json() == {"tipo": "pong"}
+    recibido = ws.receive_json()
+    while recibido == {"tipo": "latido"}:  # en un equipo cargado alcanza a llegar uno antes
+        recibido = ws.receive_json()
+    assert recibido == {"tipo": "pong"}
 
 
 def test_sin_autenticar_se_cierra(cliente: Any, db: Any) -> None:

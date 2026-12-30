@@ -103,6 +103,11 @@ export default function C5Ingreso() {
   });
 
   /* --- Paso 1 --- */
+  /** «Hoy ya te enviamos muchos códigos» o «espera un momento» no son la conexión: se dice lo que respondió el servidor. */
+  const falloCodigo = (e: unknown) => {
+    setMensajeApi(e instanceof ErrorDatos && e.codigo === "demasiadas_consultas" && e.message ? e.message : null);
+    setErrorConexion(true);
+  };
   /** Pide el código y toma del servidor cuánto sirve y desde cuándo se puede pedir otro. */
   const pedirCodigo = async () => {
     const { expiraEn, reenviarDesde } = await repo.enviarCodigo(contacto);
@@ -129,8 +134,8 @@ export default function C5Ingreso() {
       setErrorCodigo(null);
       setIntentos(INTENTOS);
       setPaso(2);
-    } catch {
-      setErrorConexion(true);
+    } catch (e) {
+      falloCodigo(e);
     } finally {
       setEnviando(false);
     }
@@ -148,8 +153,8 @@ export default function C5Ingreso() {
       setCodigo("");
       setErrorCodigo(null);
       setIntentos(INTENTOS);
-    } catch {
-      setErrorConexion(true);
+    } catch (e) {
+      falloCodigo(e);
     }
   };
 
@@ -180,9 +185,7 @@ export default function C5Ingreso() {
             ? "Hiciste demasiados intentos. Espera 10 minutos o usa tu correo."
             : `El código no es correcto. Te ${quedan === 1 ? "queda 1 intento" : `quedan ${quedan} intentos`}.`,
         );
-      } else {
-        setErrorConexion(true);
-      }
+      } else falloCodigo(e);
     } finally {
       setEnviando(false);
     }
@@ -406,9 +409,10 @@ export default function C5Ingreso() {
           )}
           {errorConexion ? (
             <Aviso tono="alerta">
-              {paso === 1 || paso === 2
-                ? "No pudimos enviar el código. Revisa tu conexión e inténtalo de nuevo."
-                : (mensajeApi ?? "No pudimos crear tu cuenta. Revisa tu conexión e inténtalo de nuevo.")}
+              {mensajeApi ??
+                (paso === 1 || paso === 2
+                  ? "No pudimos enviar el código. Revisa tu conexión e inténtalo de nuevo."
+                  : "No pudimos crear tu cuenta. Revisa tu conexión e inténtalo de nuevo.")}
             </Aviso>
           ) : null}
           <LineaResponsable />

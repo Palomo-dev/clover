@@ -186,6 +186,7 @@ export const PT: Catalogo = {
   '{n} boletos': '{n} bilhetes',
   '{n} boletos de {p}': '{n} bilhetes de {p}',
   'Desde {p}': 'A partir de {p}',
+  'Tienes {n} boletos': 'Você tem {n} bilhetes',
   'Tu boleto': 'Seu bilhete',
   'Reclamar mi premio': 'Pedir meu prêmio',
   'Ver mi boleto': 'Ver meu bilhete',
@@ -402,4 +403,7 @@ export const PT: Catalogo = {
   '{d} oct': '{d} out',
   '{d} nov': '{d} nov',
   '{d} dic': '{d} dez',
+  'No encontramos esta página': 'Não encontramos esta página',
+  'Puede que el enlace esté incompleto o que ya no exista.': 'O link pode estar incompleto ou não existir mais.',
+  'Ver las rifas': 'Ver as rifas',
 };

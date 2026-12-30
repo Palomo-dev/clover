@@ -45,14 +45,14 @@
 .cw-reg-leyendo .cl-esqueleto:last-child{width:45%;margin-top:14px}
 @media (prefers-reduced-motion:reduce){.cw-reg-leyendo__barra{animation:none}}
 
-/* Los datos, en dos columnas */
+/* Los datos, en dos columnas donde caben: con menos de 270 px el mes y los nombres se cortan */
 .cw-reg-grupo{min-width:0;margin:28px 0 0;padding:0;border:0}
 .cw-reg-grupo > legend{padding:0;font-family:var(--cl-familia-marca);font-size:1.25rem;line-height:1.625rem;letter-spacing:-.03em;font-weight:800}
-.cw-reg-dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start;margin-top:18px}
+.cw-reg-dos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:20px;align-items:start;margin-top:18px}
 .cw-reg-campos{margin-top:24px}
 .cw-reg-fecha{min-width:0;margin:0;padding:0;border:0}
 .cw-reg-fecha > legend{padding:0;margin-bottom:8px}
-.cw-reg-fecha__partes{display:grid;grid-template-columns:60px minmax(0,1fr) 80px;gap:8px}
+.cw-reg-fecha__partes{display:grid;grid-template-columns:52px minmax(0,1fr) 72px;gap:6px}
 .cw-reg-fecha__partes .cl-entrada{padding-inline:12px}
 .cw-reg-fecha__partes .cw-selector .cl-icono{right:10px}
 .cw-reg-fecha__partes .cw-selector select{padding-right:22px}
@@ -98,7 +98,7 @@
 .cw-reg-filas dt{flex:none;font-size:.875rem;line-height:1.5rem;font-weight:500;color:var(--cl-texto-terciario)}
 .cw-reg-filas dd{margin:0;min-width:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
 .cw-reg-iguales{margin-top:24px;padding:8px 20px}
-.cw-reg-resumen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px}
+.cw-reg-resumen{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:16px;margin-top:24px}
 .cw-reg-resumen > .cw-tarjeta{padding:20px}
 .cw-reg-resumen h2{margin-bottom:4px;font-size:1.125rem;line-height:1.5rem;letter-spacing:-.02em;font-weight:700}
 

@@ -64,6 +64,19 @@ export function trozos(texto: string): { texto: string; oculto: boolean }[] {
   return salida;
 }
 
+/** Los boletos que alguien tiene en una rifa, en un renglón: «Tu boleto 0427», «Tus boletos 0427 y 0688», «Tienes 5 boletos». */
+export function textoTusBoletos(numeros: readonly string[]): string {
+  if (numeros.length === 0) return '';
+  if (numeros.length === 1) return `Tu boleto ${numeros[0]}`;
+  if (numeros.length > 3) return `Tienes ${numeros.length} boletos`;
+  return `Tus boletos ${numeros.slice(0, -1).join(', ')} y ${numeros[numeros.length - 1]}`;
+}
+
+/** El que se abre cuando hay varios: el ganador, o el primero. */
+export function boletoPrincipal<T extends { boleto: { estado: string } }>(boletos: readonly T[]): T | null {
+  return boletos.find((b) => b.boleto.estado === 'ganador') ?? boletos[0] ?? null;
+}
+
 /** Texto del aviso de bloqueo que va bajo el mensaje, para quien lo recibe. */
 export function avisoBloqueo(oculto: 'telefono' | 'enlace_pago'): string {
   return oculto === 'telefono'

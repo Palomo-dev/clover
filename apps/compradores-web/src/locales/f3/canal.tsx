@@ -3,7 +3,7 @@
 /** C28 · Canal de la rifa: publicaciones del rifador (y datos de Clover), solo lectura. */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { faltan, fecha, hora, miles, type BoletoConRifa, type Conversacion, type Mensaje, type Rifa, type Rifador } from '@clover/datos-compradores';
+import { boletoPrincipal, faltan, fecha, hora, miles, type BoletoConRifa, type Conversacion, type Mensaje, type Rifa, type Rifador } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
 import { Esqueleto, Icono, Responsable } from '@/locales';
 import { FotoRifa } from '@/locales/kit';
@@ -17,7 +17,7 @@ import { ErrorHilo, EsqueletoHilo, TarjetaRifaLado } from './uno-a-uno';
 interface DatosCanal {
   rifa: Rifa;
   rifador: Rifador;
-  boleto: BoletoConRifa | null;
+  boletos: BoletoConRifa[];
   conversacionRifador: string | null;
 }
 
@@ -33,7 +33,7 @@ export function Canal({ conv }: { conv: Conversacion }) {
       return {
         rifa,
         rifador,
-        boleto: boletos.find((b) => b.rifa.id === rifa.id) ?? null,
+        boletos: boletos.filter((b) => b.rifa.id === rifa.id),
         conversacionRifador: convs.find((c) => c.tipo === 'rifador' && c.contraparteId === rifador.id)?.id ?? null,
       };
     },
@@ -41,6 +41,7 @@ export function Canal({ conv }: { conv: Conversacion }) {
   );
   const datos = d.datos;
   const rifa = datos?.rifa;
+  const principal = boletoPrincipal(datos?.boletos ?? []);
   const enVenta = rifa?.estado === 'en_venta';
   const ahora = new Date();
 
@@ -92,9 +93,9 @@ export function Canal({ conv }: { conv: Conversacion }) {
                 Escribirle
               </Link>
             )}
-            {datos?.boleto ? (
-              <Link className="cl-btn" href={`/boletos/${datos.boleto.boleto.id}`}>
-                Ver mi boleto
+            {principal ? (
+              <Link className="cl-btn" href={`/boletos/${principal.boleto.id}`}>
+                {datos && datos.boletos.length > 1 ? 'Ver mis boletos' : 'Ver mi boleto'}
               </Link>
             ) : (
               rifa && (
@@ -111,7 +112,7 @@ export function Canal({ conv }: { conv: Conversacion }) {
         {d.estado === 'cargando' && <Esqueleto alto={240} />}
         {rifa && (
           <>
-            <TarjetaRifaLado rifa={rifa} numeros={datos?.boleto ? [datos.boleto.boleto.numero] : []} />
+            <TarjetaRifaLado rifa={rifa} numeros={datos?.boletos.map((b) => b.boleto.numero) ?? []} />
             <div className="cw-m-tarjeta">
               <small>{enVenta ? 'Vendido' : rifa.estado === 'sorteo_pendiente' ? 'Ventas cerradas' : rifa.estado === 'sorteada' ? 'Sorteada' : 'Cancelada'}</small>
               <Vendido rifa={rifa} conCifra />

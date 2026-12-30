@@ -289,4 +289,9 @@ export const EN: Catalogo = {
   'No pudimos guardar tu respuesta. Revisa tu conexión e intenta de nuevo.': "We couldn't save your answer. Check your connection and try again.",
   'El idioma quedó solo en este navegador. No pudimos guardarlo en tu cuenta.': "The language is set only in this browser. We couldn't save it to your account.",
   'No pudimos guardar el país. Revisa tu conexión e intenta de nuevo.': "We couldn't save the country. Check your connection and try again.",
+  'No encontramos esta página': "We can't find this page",
+  'Puede que el enlace esté incompleto o que la página ya no exista.': 'The link may be incomplete or the page may no longer exist.',
+  'Ir a Inicio': 'Go to Home',
+  'Ver mis rifas': 'See my raffles',
+  'Aún sin rifas terminadas': 'No finished raffles yet',
 };

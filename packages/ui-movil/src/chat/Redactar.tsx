@@ -61,7 +61,8 @@ export function Redactar({
         onSubmitEditing={() => {
           if (!vacio) alEnviar();
         }}
-        onContentSizeChange={(e) => setAlto(e.nativeEvent.contentSize.height - (Platform.OS === "web" ? 2 * RELLENO : 0))}
+        // Android y la web cuentan el relleno en el alto del texto; iOS, no.
+        onContentSizeChange={(e) => setAlto(e.nativeEvent.contentSize.height - (Platform.OS === "ios" ? 0 : 2 * RELLENO))}
         style={[
           estiloFamilia(500),
           estilos.entrada,

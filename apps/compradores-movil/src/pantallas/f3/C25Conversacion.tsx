@@ -2,7 +2,7 @@
  * C25 · Conversación uno a uno. Con un rifador, arriba la rifa de la que hablan; los teléfonos y enlaces
  * de pago se ocultan con su aviso. Lista invertida anclada al último mensaje y barra pegada al teclado.
  */
-import { AVISO_TARJETA, pareceTelefono, type Conversacion, type Mensaje, type Rifa } from "@clover/datos-compradores";
+import { AVISO_TARJETA, pareceTelefono, textoTusBoletos, type Conversacion, type Mensaje, type Rifa } from "@clover/datos-compradores";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
@@ -27,7 +27,7 @@ interface DatosC25 {
   conversacion: Conversacion;
   mensajes: Mensaje[];
   rifa: Rifa | null;
-  tuBoleto: string | null;
+  tusBoletos: string[];
   bloqueadoPorMi: boolean;
   /** Quien quiere escribir: «Van por la misma rifa: la moto…». */
   enComun?: string;
@@ -62,15 +62,15 @@ export default function C25Conversacion() {
         // Si todavía no le sigue, el primer mensaje le llega como solicitud.
         ...(perfil?.aceptaMensajes && perfil.notaMensajes ? { solicitud: "enviada" as const } : {}),
       };
-      return { conversacion, mensajes: [], rifa: null, tuBoleto: null, bloqueadoPorMi: false };
+      return { conversacion, mensajes: [], rifa: null, tusBoletos: [], bloqueadoPorMi: false };
     }
     const [conversacion, mensajes, privacidad] = await Promise.all([r.conversacion(id), r.mensajes(id), r.privacidad().catch(() => null)]);
     let rifa: Rifa | null = null;
-    let tuBoleto: string | null = null;
+    let tusBoletos: string[] = [];
     if (conversacion.tipo === "rifador" && conversacion.rifaId) {
       const [ficha, boletos] = await Promise.all([r.rifa(conversacion.rifaId), r.boletos().catch(() => [])]);
       rifa = ficha.rifa;
-      tuBoleto = boletos.find((b) => b.rifa.id === rifa?.id)?.boleto.numero ?? null;
+      tusBoletos = boletos.filter((b) => b.rifa.id === rifa?.id).map((b) => b.boleto.numero);
     }
     const bloqueadoPorMi = privacidad?.bloqueados.some((b) => b.id === conversacion.contraparteId) ?? false;
     let enComun: string | undefined;
@@ -86,7 +86,7 @@ export default function C25Conversacion() {
       conversacion.tipo === "comprador" ? r.amigos().catch(() => []) : [],
     ]);
     const esAmigo = amigos.some((p) => p.id === conversacion.contraparteId);
-    return { conversacion, mensajes, rifa, tuBoleto, bloqueadoPorMi, enComun, compartidas, esAmigo };
+    return { conversacion, mensajes, rifa, tusBoletos, bloqueadoPorMi, enComun, compartidas, esAmigo };
   }, [id, con]);
   const chatDeApi = nueva && repo.modo === "api";
   const hilo = useHilo(chatDeApi ? `nueva-${con ?? ""}` : id, {
@@ -137,7 +137,8 @@ export default function C25Conversacion() {
     );
   }
 
-  const { conversacion: c, rifa, tuBoleto, bloqueadoPorMi } = carga.datos;
+  const { conversacion: c, rifa, tusBoletos, bloqueadoPorMi } = carga.datos;
+  const siguen = tusBoletos.length > 1 ? "Tus boletos siguen vigentes" : tusBoletos.length === 1 ? `${textoTusBoletos(tusBoletos)} sigue vigente` : undefined;
   const esRifador = c.tipo === "rifador";
   const silenciada = estaSilenciada(c);
   const rifas: Record<string, Rifa> = Object.fromEntries([...(rifa ? [rifa] : []), ...(carga.datos.compartidas ?? []), ...nuevas].map((r) => [r.id, r]));
@@ -192,7 +193,7 @@ export default function C25Conversacion() {
       <CabeceraChat onAtras={volver} c={c} onPerfil={verPerfil} onMenu={() => setMenu(true)} silenciada={silenciada} amigos={carga.datos.esAmigo} />
       {rifa ? (
         <View style={{ paddingHorizontal: margen, paddingBottom: espacio[2] }}>
-          <RifaEnChat rifa={rifa} detalle={tuBoleto ? `Tu boleto ${tuBoleto}` : lineaRifa(rifa)} />
+          <RifaEnChat rifa={rifa} detalle={textoTusBoletos(tusBoletos) || lineaRifa(rifa)} />
         </View>
       ) : null}
       <MarcoHilo
@@ -295,7 +296,7 @@ export default function C25Conversacion() {
           { texto: "Reportar conversación", icono: "reportar", onPress: () => router.push({ pathname: "/reportar", params: { tipo: "conversacion", id: c.id } }) },
           bloqueadoPorMi
             ? { texto: "Desbloquear", icono: "bloquear", onPress: () => void cambiarBloqueo(false) }
-            : { texto: "Bloquear", detalle: tuBoleto ? `Tu boleto ${tuBoleto} sigue vigente` : undefined, icono: "bloquear", onPress: () => setBloquear(true) },
+            : { texto: "Bloquear", detalle: siguen, icono: "bloquear", onPress: () => setBloquear(true) },
         ]}
       />
       <MenuHoja
@@ -343,9 +344,7 @@ export default function C25Conversacion() {
         titulo={`¿Bloquear a ${c.nombre}?`}
         texto={
           esRifador
-            ? tuBoleto
-              ? `No podrá escribirte. Tu boleto ${tuBoleto} sigue vigente y seguirás viendo el canal de la rifa.`
-              : "No podrá escribirte. Tus boletos siguen vigentes y seguirás viendo el canal de la rifa."
+            ? `No podrá escribirte. ${siguen ?? "Tus boletos siguen vigentes"} y seguirás viendo el canal de la rifa.`
             : "No podrá escribirte, ver tu perfil ni invitarte a grupos. No le avisamos."
         }
         confirmar={{
