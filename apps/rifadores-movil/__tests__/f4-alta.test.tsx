@@ -302,18 +302,19 @@ describe("R5 · Datos bancarios", () => {
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
   });
 
-  const elegirPdf = async (cambios: Partial<RepositorioRifadores>) => {
+  const elegirPdf = async (cambios: Partial<RepositorioRifadores>, abrir?: () => Promise<never>) => {
     (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ name: "certificacion.pdf", uri: "file:///c.pdf", size: 9000, mimeType: "application/pdf" }] });
+    if (abrir) (DocumentPicker.getDocumentAsync as jest.Mock).mockImplementation(abrir);
     await pintar(<DatosBancarios />, { desde: "alta" }, { origen: "api", ...cambios });
     await fireEvent.press(await screen.findByText("Subir la certificación"));
-    const archivo = screen.queryByText("Elegir un archivo");
-    if (archivo) await fireEvent.press(archivo);
+    // La hoja espera a que se vaya el selector de la prueba anterior.
+    await fireEvent.press(await screen.findByText("Elegir un archivo", {}, { timeout: 5000 }));
   };
 
   it("lo que se lee de la certificación llena el formulario; la confirmación la escribe la persona", async () => {
     const leerCertificacion = jest.fn(() => Promise.resolve({ leida: true, banco: "Banco Ejemplo", tipo: "Corriente" as const, numero: "001122334455", expedida: "20/12/2026" }));
     await elegirPdf({ leerCertificacion });
-    expect(await screen.findByDisplayValue("0011 2233 4455")).toBeTruthy();
+    expect(await screen.findByDisplayValue("0011 2233 4455", {}, { timeout: 5000 })).toBeTruthy();
     expect(leerCertificacion).toHaveBeenCalledWith("ARC-PRUEBA00001");
     expect(screen.getAllByDisplayValue("0011 2233 4455")).toHaveLength(1);
     expect(screen.getByText("Banco Ejemplo")).toBeTruthy();
@@ -322,8 +323,17 @@ describe("R5 · Datos bancarios", () => {
 
   it("si la certificación es de otra persona, lo dice al subirla", async () => {
     await elegirPdf({ leerCertificacion: () => Promise.reject(new ErrorRepositorio("invalido", "La certificación está a nombre de otra persona.", "TITULAR_NO_COINCIDE")) });
-    expect(await screen.findByText("La certificación está a nombre de otra persona.")).toBeTruthy();
+    // El selector espera a que la hoja se vaya (y a que se vaya el de la prueba anterior).
+    expect(await screen.findByText("La certificación está a nombre de otra persona.", {}, { timeout: 5000 })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Subir otra certificación" })).toBeTruthy();
+  });
+
+  it("si el celular no deja abrir los archivos, lo dice", async () => {
+    await elegirPdf({}, () => Promise.reject(new Error("Could not find the current ViewController")));
+    expect(await screen.findByText("No pudimos abrir tus archivos", {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByText("Cierra la app e inténtalo de nuevo.")).toBeTruthy();
+    // El archivo no tiene la culpa: nadie alcanzó a elegirlo.
+    expect(screen.queryByText("Ese archivo no sirve")).toBeNull();
   });
 
   it("desde Perfil muestra la cuenta registrada y deja cambiarla", async () => {

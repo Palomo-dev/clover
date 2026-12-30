@@ -6,7 +6,7 @@
  */
 import type { ClavePersona, Fecha, IdRifa, IdUsuario, Resultado, Riesgo } from "../tipos/comun";
 import type {
-  AlcanceTerritorio, BloqueoCuenta, ClavePeso, ContenidoVideo, DatoContenido, EstadoPremioVideo, FilaLibroComisiones, FilaLibroDerechos, FiltroLibro, LecturaMedida, LibroFinanzas, LugarElegible, OpcionContenido, PremioReportado, PremiosVideo, PruebaOrden, RepositorioComplementos, RifaLibro, RiesgoAsistente, VideoEjemplo,
+  AlcanceTerritorio, BloqueoCuenta, ClavePeso, ContenidoVideo, CuentaRegistrada, DatoContenido, EstadoPremioVideo, FilaLibroComisiones, FilaLibroDerechos, FiltroLibro, LecturaMedida, LibroFinanzas, LugarElegible, OpcionContenido, PremioReportado, PremiosVideo, PruebaOrden, RepositorioComplementos, RifaLibro, RiesgoAsistente, VideoEjemplo,
 } from "../tipos/servidor";
 import { AVISO_TIPO_VIDEO, avisoCorreccion, CLAVES_PESO, NOMBRE_PESO } from "../tipos/servidor";
 import { clavePersona, falla, fecha, fechaHora, hecho, leido, lista, motivoApi, numero, obj, r, si, texto, textos, type J, type Nucleo } from "./comun";
@@ -107,6 +107,30 @@ export function riesgoAsistenteDe(x: J): RiesgoAsistente {
     puntaje: numero(x.puntaje) ?? 0,
     senales: lista(x.senales).map((s) => ({ texto: texto(s.texto) ?? "", peso: numero(s.peso) ?? 0 })),
     ...si("sugerencia", sugerenciaDe(x.sugerencia)),
+  };
+}
+
+const ESTADOS_CUENTA = ["sin_enviar", "en_revision_manual", "aprobada", "rechazada"] as const;
+
+export function cuentaRegistradaDe(x: J): CuentaRegistrada {
+  const correo = texto(x.correo);
+  const celular = texto(x.celular);
+  return {
+    id: (texto(x.usuario_codigo) ?? "") as IdUsuario,
+    ...si("nombre", texto(x.nombre)),
+    tipo: x.tipo === "rifador" ? "rifador" : "comprador",
+    estado: ESTADOS_CUENTA.find((e) => e === x.estado) ?? "comprador",
+    estadoTexto: texto(x.estado_visible) ?? "",
+    conDocumentos: x.con_documentos === true,
+    ...(correo ? { correo: { texto: correo, confirmado: x.correo_confirmado === true } } : {}),
+    ...(celular ? { celular: { texto: celular, confirmado: x.celular_confirmado === true } } : {}),
+    ...si("ciudad", texto(x.ciudad)),
+    creada: fechaHora(x.creada_en) ?? "",
+    ...si("ultimoIngreso", fechaHora(x.ultimo_ingreso)),
+    boletos: numero(x.boletos) ?? 0,
+    rifas: numero(x.rifas) ?? 0,
+    borradores: numero(x.rifas_en_borrador) ?? 0,
+    bloqueada: x.bloqueada === true,
   };
 }
 
@@ -260,6 +284,13 @@ export function operacionesComplementos(n: Nucleo): RepositorioComplementos {
     liberarCorreo: (token, correo) => mandar(token, "POST", "/admin/avisos/correos-bloqueados/liberacion", { correo }, "Liberaste el correo. Vuelve a recibir mensajes de Clover."),
 
     // ───── Perfiles ─────
+    async cuentasRegistradas(token, { tipo, busqueda, pagina = 1 }) {
+      if (!(await n.lectura(token, "perfiles.ver"))) return sinPermiso("las cuentas");
+      return leido(async () => {
+        const x = await n.get<J>(token, "/admin/cuentas", { tipo, q: busqueda, pagina, por_pagina: 8 });
+        return { elementos: lista(x.items).map(cuentaRegistradaDe), total: numero(x.total) ?? 0, pagina, porPagina: 8 };
+      });
+    },
     async bloqueosCuentas(token, estado, pagina = 1) {
       const s = await n.lectura(token, "reclamos.ver");
       if (!s) return sinPermiso("los bloqueos");

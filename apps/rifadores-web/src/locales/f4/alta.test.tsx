@@ -190,6 +190,15 @@ describe('R3 · Verificación de identidad', () => {
     expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
   });
 
+  it('al volver, lo que el servidor ya aceptó no se pide otra vez y se envía', async () => {
+    const repo = { ...crearRepositorioEjemplo(), origen: 'api' as const, avanceIdentidad: async () => ({ frente: 'ARC-F', reverso: 'ARC-R', selfie: 'ARC-S' }) };
+    const enviar = vi.spyOn(repo, 'enviarIdentidad');
+    montar(<VerificacionIdentidad />, repo);
+    expect(await screen.findByText('4 de 4 listos')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(enviar).toHaveBeenCalledWith({ frente: 'ARC-F', reverso: 'ARC-R', selfie: 'ARC-S', autorizaBiometricos: true }));
+  });
+
   it('el servidor revisa la foto subida antes de dejar usarla', async () => {
     const { repo } = montar(<VerificacionIdentidad />);
     const revisar = vi.spyOn(repo, 'revisarCedula');

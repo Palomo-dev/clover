@@ -265,6 +265,30 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
   const flujo = useRef<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
 
+  // Lo que el servidor ya aceptó antes de salir vuelve a quedar listo; lo hecho desde que abrió no se toca.
+  // La selfie guardada quiere decir que ya dio la autorización. Si no responde, las fotos se pueden tomar.
+  useEffect(() => {
+    if (deEjemplo || variante) return undefined;
+    let vivo = true;
+    repo.avanceIdentidad().then(
+      (a) => {
+        if (!vivo) return;
+        const cuales = (['frente', 'reverso', 'selfie'] as const).filter((c) => a[c]);
+        setFotos((f) => ({ ...Object.fromEntries(cuales.map((c) => [c, { url: '', ref: a[c] }])), ...f }));
+        setE((s) => {
+          const nuevas = { ...s.filas };
+          for (const c of cuales) if (nuevas[c] === 'pendiente') nuevas[c] = 'lista';
+          if (a.selfie) nuevas.autorizacion = 'lista';
+          return { ...s, filas: nuevas, autoriza: s.autoriza || Boolean(a.selfie) };
+        });
+      },
+      () => undefined,
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [deEjemplo, repo, variante]);
+
   const apagarCamara = useCallback(() => {
     flujo.current?.getTracks().forEach((t) => t.stop());
     flujo.current = null;

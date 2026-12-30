@@ -2,6 +2,7 @@
  * Cámara del alta: `CameraView` de expo-camera cuando hay cámara y permiso; si no (p. ej. web
  * sin cámara durante la revisión), un fondo negro simulado con la cédula dibujada.
  */
+import { CajaCamara } from "@clover/ui-movil";
 import { CameraView, type CameraPictureOptions } from "expo-camera";
 import { useEffect, useState, type RefObject } from "react";
 import { Platform, StyleSheet, View } from "react-native";
@@ -43,6 +44,7 @@ export function useHayCamara(): boolean | null {
 
 export function VistaCamara({
   real,
+  visible,
   facing,
   linterna,
   camaraRef,
@@ -51,6 +53,8 @@ export function VistaCamara({
   fondo = color.tinta,
 }: {
   real: boolean;
+  /** `false` la esconde sin quitarla, mientras abre. */
+  visible?: boolean;
   facing: "back" | "front";
   linterna?: boolean;
   camaraRef: RefObject<CameraView | null>;
@@ -61,17 +65,19 @@ export function VistaCamara({
 }) {
   if (!real) return <View style={[StyleSheet.absoluteFill, { backgroundColor: fondo }]} />;
   return (
-    <CameraView
-      ref={camaraRef}
-      style={StyleSheet.absoluteFill}
-      facing={facing}
-      // El servidor mira hacia qué lado se gira de verdad.
-      mirror={false}
-      enableTorch={Boolean(linterna)}
-      animateShutter={false}
-      onMountError={onError}
-      onCameraReady={onLista}
-    />
+    <CajaCamara visible={visible}>
+      <CameraView
+        ref={camaraRef}
+        style={StyleSheet.absoluteFill}
+        facing={facing}
+        // El servidor mira hacia qué lado se gira de verdad.
+        mirror={false}
+        enableTorch={Boolean(linterna)}
+        animateShutter={false}
+        onMountError={onError}
+        onCameraReady={onLista}
+      />
+    </CajaCamara>
   );
 }
 

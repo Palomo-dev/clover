@@ -24,6 +24,26 @@ export async function revisarCara(repo: RepositorioRifadores, cara: "frente" | "
   cambiarAlta((e) => ({ revisadas: { ...e.revisadas, [cara]: ref } }));
 }
 
+/**
+ * Lo que el servidor ya aceptó antes de cerrar la app vuelve a quedar listo. Lo que la persona haya hecho desde que
+ * abrió no se toca. Una selfie guardada quiere decir que ya dio la autorización.
+ */
+export async function retomarIdentidad(repo: RepositorioRifadores): Promise<void> {
+  const avance = await repo.avanceIdentidad();
+  cambiarAlta((e) => {
+    const pasos = { ...e.pasos };
+    const revisadas = { ...e.revisadas };
+    for (const cual of ["frente", "reverso", "selfie"] as const) {
+      const ref = avance[cual];
+      if (!ref || revisadas[cual] || pasos[cual] !== "pendiente") continue;
+      revisadas[cual] = ref;
+      pasos[cual] = "lista";
+      if (cual === "selfie") pasos.biometria = "lista";
+    }
+    return { pasos, revisadas };
+  });
+}
+
 /** Envía la verificación con las referencias de las fotos que el servidor ya revisó. */
 export async function enviarIdentidad(repo: RepositorioRifadores): Promise<Verificacion> {
   const { fotos, revisadas } = leerAlta();

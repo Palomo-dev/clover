@@ -1,7 +1,7 @@
 /** Lo que el servidor leyó en la factura del premio, en las filas y las frases que muestran la web y la app. */
 import { formatearFecha, formatearPesos } from './formato';
 import { ErrorRepositorio } from './repositorio';
-import type { FacturaLeida } from './tipos';
+import type { FacturaLeida, SerialLeido } from './tipos';
 
 export interface DatoFactura {
   etiqueta: string;
@@ -62,6 +62,29 @@ export function resumenDeFactura(datos: DatoFactura[], leido: number, valorPremi
   const comparables = datos.filter((d) => d.coincide !== undefined);
   if (!comparables.length) return { titulo: 'No se leen bien los datos', detalle: 'El equipo la revisa igual' };
   return { titulo: `Coinciden ${comparables.filter((d) => d.coincide).length} de ${comparables.length} datos`, detalle: 'Leído en tu factura' };
+}
+
+/** Lo leído en la factura sin la comparación del serial: cambió lo escrito y ya no se sabe si coincide. */
+export const sinCompararSerial = (f: FacturaLeida): FacturaLeida => ({ ...f, revisiones: f.revisiones.filter((r) => r.clave !== 'serial') });
+
+/** Cómo va la lectura de la foto del serial. `null` o sin definir: nadie la leyó y no se dice nada. */
+export type LecturaSerial = SerialLeido | 'leyendo' | null | undefined;
+
+/** Lo que se escribe solo: únicamente los campos que la persona no ha llenado. */
+export function serialPorEscribir(l: SerialLeido | null, escrito: { serial: string; motor: string }): { serial?: string; motor?: string } {
+  return { ...(l?.serial && !escrito.serial.trim() ? { serial: l.serial } : {}), ...(l?.motor && !escrito.motor.trim() ? { motor: l.motor } : {}) };
+}
+
+/** La línea debajo del serial. Es una ayuda, nunca un error: no frena a nadie. */
+export function notaDeSerial(l: LecturaSerial, escrito: string): string | undefined {
+  if (!l) return undefined;
+  if (l === 'leyendo') return 'Leyendo el número de la foto…';
+  if (!l.serial) return escrito.trim() ? undefined : 'No alcanzamos a leer el número en la foto. Escríbelo tú.';
+  if (!escrito.trim()) return `En la foto leímos ${l.serial}.`;
+  if (solo(escrito) !== solo(l.serial)) return `En la foto leímos ${l.serial}. Si el tuyo está bien, sigue.`;
+  if (l.enFactura === 'coincide') return 'Lo leímos de la foto. Es el mismo de la factura.';
+  if (l.enFactura === 'no_coincide') return 'Lo leímos de la foto. En la factura sale otro: si este está bien, sigue.';
+  return 'Lo leímos de la foto. Revisa que esté igual.';
 }
 
 /** El motivo cuando la factura no sirve o es de otra persona; null si solo falló la lectura y se puede reintentar. */

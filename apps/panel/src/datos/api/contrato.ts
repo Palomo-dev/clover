@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 552 · Rutas: 631
+ * Esquemas: 559 · Rutas: 635
  */
 
 export interface AbrirConversacion {
@@ -533,6 +533,14 @@ export interface AutoridadSalida {
   texto: string;
 }
 
+/** Referencias de lo que ya sirvió y falta enviar; null en lo que hay que tomar. */
+export interface AvanceSalida {
+  frente: string | null;
+  respaldo: string | null;
+  /** Solo mientras se pueda usar: una hora desde que se terminó la prueba */
+  selfie: string | null;
+}
+
 export interface AvisoInicio {
   codigo: string;
   texto: string;
@@ -856,6 +864,12 @@ export interface CierreSalida {
 export interface Cita {
   fecha: string;
   franja: string;
+}
+
+/** R19 · Para proponer la ciudad: la persona la deja o la cambia. */
+export interface CiudadSugerida {
+  /** Donde se expidió la cédula. null: no se leyó */
+  ciudad: string | null;
 }
 
 export interface ClaveSenal {
@@ -1331,6 +1345,32 @@ export interface CuentaEliminada {
   texto: string;
   /** Los boletos emitidos conservan la copia nominativa */
   boletos_conservan_titular: boolean;
+}
+
+/** Una cuenta de la gente para el panel: desde que se crea, aunque no haya enviado nada. Sin datos completos. */
+export interface CuentaRegistrada {
+  usuario_codigo: string;
+  /** null si todavía no lo ha escrito */
+  nombre: string | null;
+  tipo: "comprador" | "rifador";
+  estado: "comprador" | "sin_enviar" | "en_revision_manual" | "aprobada" | "rechazada";
+  estado_visible: string;
+  /** Ya envió su identidad: tiene ficha en Perfiles */
+  con_documentos: boolean;
+  /** Enmascarado */
+  correo: string | null;
+  correo_confirmado: boolean;
+  /** Enmascarado */
+  celular: string | null;
+  celular_confirmado: boolean;
+  ciudad: string | null;
+  creada_en: string;
+  ultimo_ingreso: string | null;
+  boletos: number;
+  /** Todas, también las que tiene en borrador */
+  rifas: number;
+  rifas_en_borrador: number;
+  bloqueada: boolean;
 }
 
 /** Otra cuenta con la que coincide. El documento va enmascarado, como en la cola. */
@@ -2744,6 +2784,15 @@ export interface LecturaSalida {
   nota: string;
 }
 
+export interface LecturaSerial {
+  /** IMEI, chasis o número de serie. null: no se alcanzó a leer */
+  serial: string | null;
+  /** Solo en motos y carros, si sale en la foto */
+  motor: string | null;
+  /** null: no hay factura, o no trae serial */
+  en_factura: "coincide" | "no_coincide" | "sin_leer" | null;
+}
+
 export interface LeerFacturaEntrada {
   archivo_ref: string;
   /** En un combo, de qué premio es */
@@ -2755,6 +2804,19 @@ export interface LeerFacturaEntrada {
 export interface LeerFacturaSalida {
   /** null: no se leyó y la mira una persona */
   lectura: LecturaFactura | null;
+}
+
+export interface LeerSerialEntrada {
+  archivo_ref: string;
+  /** En un combo, de qué premio es */
+  premio_id?: string | null;
+  /** La factura ya subida, para comparar */
+  factura_ref?: string | null;
+}
+
+export interface LeerSerialSalida {
+  /** null: nadie la leyó */
+  lectura: LecturaSerial | null;
 }
 
 export interface LimitePuesto {
@@ -3300,6 +3362,15 @@ export interface Pagina_CertificadoPanel_ {
 /** Pagina[CuentaBancariaPanel] */
 export interface Pagina_CuentaBancariaPanel_ {
   items: CuentaBancariaPanel[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+/** Pagina[CuentaRegistrada] */
+export interface Pagina_CuentaRegistrada_ {
+  items: CuentaRegistrada[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -4862,6 +4933,7 @@ export interface RifaPanelFila {
   tipo_sorteo?: "loteria" | "gna";
   loteria: string | null;
   fecha_sorteo: string | null;
+  creada_en?: string | null;
   enviada_en: string | null;
   /** «4 de 6 cumplen» */
   reglas: string;
@@ -5907,6 +5979,7 @@ export interface Esquemas {
   AutoexclusionSalida: AutoexclusionSalida;
   Autor: Autor;
   AutoridadSalida: AutoridadSalida;
+  AvanceSalida: AvanceSalida;
   AvisoInicio: AvisoInicio;
   AvisoSalida: AvisoSalida;
   AvisosDePaises: AvisosDePaises;
@@ -5939,6 +6012,7 @@ export interface Esquemas {
   CierreRifador: CierreRifador;
   CierreSalida: CierreSalida;
   Cita: Cita;
+  CiudadSugerida: CiudadSugerida;
   ClaveSenal: ClaveSenal;
   ClavesSenales: ClavesSenales;
   Cobro: Cobro;
@@ -5988,6 +6062,7 @@ export interface Esquemas {
   CuentaBancariaRespuesta: CuentaBancariaRespuesta;
   CuentaDestino: CuentaDestino;
   CuentaEliminada: CuentaEliminada;
+  CuentaRegistrada: CuentaRegistrada;
   CuentaRepetida: CuentaRepetida;
   CuentaSalida: CuentaSalida;
   CuerpoAjuste: CuerpoAjuste;
@@ -6124,8 +6199,11 @@ export interface Esquemas {
   LecturaFactura: LecturaFactura;
   LecturaPapel: LecturaPapel;
   LecturaSalida: LecturaSalida;
+  LecturaSerial: LecturaSerial;
   LeerFacturaEntrada: LeerFacturaEntrada;
   LeerFacturaSalida: LeerFacturaSalida;
+  LeerSerialEntrada: LeerSerialEntrada;
+  LeerSerialSalida: LeerSerialSalida;
   LimitePuesto: LimitePuesto;
   LimiteSalida: LimiteSalida;
   LiquidacionSalida: LiquidacionSalida;
@@ -6188,6 +6266,7 @@ export interface Esquemas {
   Pagina_AvisoSalida_: Pagina_AvisoSalida_;
   Pagina_CertificadoPanel_: Pagina_CertificadoPanel_;
   Pagina_CuentaBancariaPanel_: Pagina_CuentaBancariaPanel_;
+  Pagina_CuentaRegistrada_: Pagina_CuentaRegistrada_;
   Pagina_dict_str__Any__: Pagina_dict_str__Any__;
   Pagina_EventoPanel_: Pagina_EventoPanel_;
   Pagina_FilaTramite_: Pagina_FilaTramite_;
@@ -6460,6 +6539,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /admin/configuracion/historial",
   "GET /admin/configuracion/paises",
   "GET /admin/configuracion/paises/{codigo}/textos",
+  "GET /admin/cuentas",
   "GET /admin/cuentas-bancarias",
   "GET /admin/cuentas-bancarias/{cuenta_id}",
   "GET /admin/descubrir",
@@ -6626,6 +6706,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /grupos/{ident}/miembros",
   "GET /grupos/{ident}/rifas",
   "GET /grupos/{ident}/solicitudes",
+  "GET /identidad/avance",
   "GET /idiomas",
   "GET /legales/{cual}.pdf",
   "GET /loterias",
@@ -6677,6 +6758,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifador/inicio",
   "GET /rifador/perfil",
   "GET /rifador/perfil-publico",
+  "GET /rifador/perfil-publico/ciudad-sugerida",
   "GET /rifador/preguntas",
   "GET /rifador/regalos/{codigo}",
   "GET /rifador/regalos/{codigo}/ganadores/{ganador_id}/datos",
@@ -7037,6 +7119,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /rifador/rifas/{codigo}/respaldo/codigo",
   "POST /rifador/rifas/{codigo}/respaldo/firma",
   "POST /rifador/rifas/{codigo}/respaldo/tope",
+  "POST /rifador/rifas/{codigo}/serial/lectura",
   "POST /rifador/soporte",
   "POST /rifador/soporte/{numero}/cierre",
   "POST /rifador/soporte/{numero}/mensajes",

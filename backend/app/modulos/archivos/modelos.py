@@ -34,6 +34,7 @@ class Archivo(Base):
         # Los módulos registran propósitos nuevos (archivos.tipos.registrar_proposito): la base solo pide formato.
         CheckConstraint("proposito ~ '^[a-z][a-z0-9_]{2,31}$'", name="proposito_formato"),
         CheckConstraint("tamano > 0", name="tamano_positivo"),
+        CheckConstraint("lado_cedula IN ('frente', 'respaldo')", name="lado_cedula_valido"),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -47,5 +48,7 @@ class Archivo(Base):
     # Ruta relativa dentro del almacén, generada por el servidor (nunca la del usuario). No sale por la API.
     ruta_interna: Mapped[str] = mapped_column(String(200), nullable=False, info=SENSIBLE)
     sensible: Mapped[bool] = mapped_column(nullable=False, default=False)
+    # Foto de una cédula que ya se revisó y sirve: qué lado es. Vacío en todo lo demás.
+    lado_cedula: Mapped[str | None] = mapped_column(String(8))
     creado_en: Mapped[datetime] = creado_en()
     eliminado_en: Mapped[datetime | None]

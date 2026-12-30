@@ -1,6 +1,7 @@
 """Lo que dice la factura de un premio frente a lo que escribió quien rifa.
 
     leer(db, usuario, rifa, premio, ref) -> dict | None        # apenas la sube: qué dice y qué no cuadra
+    leer_serial(db, rifa, clase, ref, factura) -> dict | None  # la foto del serial, frente a la factura
     revisar(db, rifa, premio, ref, serial) -> dict | None      # al guardarla; 422 si es de otra persona
     al_dia(db, rifa, premio, factura, serial) -> bool          # se vuelve a comparar si cambió el premio o el serial
     estados(ev) -> dict[clave, revisión]                       # lo leído, para los chequeos
@@ -19,6 +20,8 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.identidad import factura as lector
+from app.modulos.identidad import papel
+from app.modulos.identidad import serial as lector_serial
 from app.modulos.identidad.certificados import Estado
 from app.modulos.rifadores import requisitos
 from app.modulos.rifadores.lecturas import lee_de_verdad, no_sirvio
@@ -94,6 +97,34 @@ def leer(
         if e.codigo == "CERTIFICADO_NO_SIRVE":
             no_sirvio(db, usuario, referencia, "factura", e)
         raise
+
+
+def leer_serial(
+    db: Session, rifa: Rifa, clase: lector_serial.Clase, referencia: str, factura: str | None
+) -> dict[str, Any] | None:
+    """El número que sale en la foto, y si es el de la factura. No guarda nada. Si no se alcanza a leer no es un error:
+    lo escribe la persona."""
+    if not lee_de_verdad():
+        return None
+    contenido = archivos.contenido_propio(db, referencia, rifa.rifador_id, {PropositoArchivo.EVIDENCIA})
+    if contenido is None:
+        return None
+    de_factura = factura and archivos.contenido_propio(db, factura, rifa.rifador_id, {PropositoArchivo.EVIDENCIA})
+    try:
+        d = lector_serial.leer(contenido, clase)
+    except ErrorClover:
+        d = lector_serial.DatosSerial()
+    serial, estado = d.serial, None
+    if serial and de_factura:
+        try:
+            p = papel.abrir(de_factura)
+            estado = lector.comparar_serial(p, serial)
+            # La factura de un celular de dos líneas puede traer cualquiera de los dos IMEI.
+            if d.otro and estado != Estado.COINCIDE and lector.comparar_serial(p, d.otro) == Estado.COINCIDE:
+                serial, estado = d.otro, Estado.COINCIDE
+        except ErrorClover:
+            estado = None
+    return {"serial": serial, "motor": d.motor, "en_factura": estado}
 
 
 def al_dia(db: Session, rifa: Rifa, premio: PremioRifa, factura: EvidenciaRifa, serial: str) -> bool:

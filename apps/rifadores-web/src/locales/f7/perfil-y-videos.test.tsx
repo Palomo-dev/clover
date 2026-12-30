@@ -200,6 +200,26 @@ describe('R19 · Perfil público', () => {
     expect(actualizar).toHaveBeenCalledWith({ descripcion: texto, ciudad: expect.any(String) });
   });
 
+  it('sin ciudad propone la de la cédula, que se puede cambiar y no se guarda sola', async () => {
+    const rifador = { ...(await crearRepositorioEjemplo().obtenerRifador()), seguidores: null, ciudad: '' };
+    const actualizar = vi.fn().mockResolvedValue(rifador);
+    await comoApi({ obtenerRifador: async () => rifador, sugerirCiudad: async () => 'Envigado', actualizarPerfil: actualizar });
+    expect(await screen.findByText(/Es la de tu cédula/)).toBeTruthy();
+    expect(screen.queryByText('Elige tu ciudad.')).toBeNull();
+    expect(actualizar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => expect(actualizar).toHaveBeenCalledWith(expect.objectContaining({ ciudad: 'Envigado' })));
+  });
+
+  it('«Usar mi ubicación» pone la ciudad de donde está', async () => {
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: (ok: PositionCallback) => ok({ coords: { latitude: 3.45, longitude: -76.53 } } as GeolocationPosition) } });
+    const rifador = { ...(await crearRepositorioEjemplo().obtenerRifador()), seguidores: null, ciudad: '' };
+    await comoApi({ obtenerRifador: async () => rifador, sugerirCiudad: async (p) => (p ? 'Cali' : null) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Usar mi ubicación' }));
+    expect(await screen.findByText(/Es donde estás ahora/)).toBeTruthy();
+    Reflect.deleteProperty(navigator, 'geolocation');
+  });
+
   it('valida teléfonos, enlaces, promesas, autorización y largo', () => {
     expect(errorDescripcion('Escríbenos al 315 000 0000')).toContain('Quita el teléfono.');
     expect(errorDescripcion('Mira www.otra-pagina.com/pago')).toContain('Quita el enlace.');

@@ -15,7 +15,32 @@ const enJpg = (o: Opciones): Opciones =>
 
 export const abrirCamara = (o: Opciones) => conSelector(() => ImagePicker.launchCameraAsync(enJpg(o)));
 export const abrirGaleria = (o: Opciones) => conSelector(() => ImagePicker.launchImageLibraryAsync(enJpg(o)));
-export const abrirArchivos = (o: DocumentPicker.DocumentPickerOptions) => conSelector(() => DocumentPicker.getDocumentAsync(o));
+
+/** Nadie alcanza a ver el selector y cerrarlo tan rápido: es que no abrió. */
+const NO_ABRIO_MS = 300;
+
+/**
+ * Si iOS cancela un selector sin avisar, `expo-document-picker` cree que sigue abierto y rechaza todos los siguientes
+ * hasta que se cierra la app. `expo-file-system` abre los mismos archivos por su cuenta: con él se sale del atasco.
+ */
+async function porOtraVia(o: DocumentPicker.DocumentPickerOptions, motivo: unknown): Promise<DocumentPicker.DocumentPickerResult> {
+  const inicio = Date.now();
+  const r = await File.pickFileAsync({ mimeTypes: o.type ?? "*/*" });
+  if (r.canceled) {
+    if (Date.now() - inicio < NO_ABRIO_MS) throw motivo;
+    return { canceled: true, assets: null };
+  }
+  const f = r.result;
+  return { canceled: false, assets: [{ uri: f.uri, name: f.name, size: f.size, lastModified: f.lastModified ?? Date.now(), ...(f.type ? { mimeType: f.type } : {}) }] };
+}
+
+export const abrirArchivos = (o: DocumentPicker.DocumentPickerOptions) =>
+  conSelector(() =>
+    DocumentPicker.getDocumentAsync(o).catch((e: unknown) => {
+      if (e instanceof Error && /picking in progress/i.test(e.message)) return porOtraVia(o, e);
+      throw e;
+    }),
+  );
 
 /** Lo que hay en un archivo del teléfono. El `fetch` de Expo no sabe mandar una dirección: necesita los bytes. */
 export const leerArchivo = (uri: string): Promise<Uint8Array> => new File(uri).bytes();

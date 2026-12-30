@@ -155,6 +155,13 @@ export interface TamanoRifa {
 
 export type TipoPersona = 'natural' | 'juridica';
 
+/** Referencias de las fotos que el servidor ya aceptó. Lo que no está, se toma. */
+export interface AvanceIdentidad {
+  frente?: string;
+  reverso?: string;
+  selfie?: string;
+}
+
 export type EstadoVerificacion = 'Aprobada' | 'En revisión manual' | 'Rechazada';
 
 export interface Verificacion {
@@ -368,6 +375,15 @@ export interface FacturaLeida {
   serial?: string;
   motor?: string;
   revisiones: { clave: 'comprador' | 'valor' | 'producto' | 'serial'; estado: 'coincide' | 'no_coincide' | 'sin_leer' }[];
+}
+
+/** Lo que se leyó en la foto del serial, el IMEI o el chasis. Sin `serial`: no se alcanzó a leer. */
+export interface SerialLeido {
+  serial?: string;
+  /** Solo en motos y carros. */
+  motor?: string;
+  /** Frente a la factura. Sin definir: no hay factura o no trae serial, que es lo normal. */
+  enFactura?: 'coincide' | 'no_coincide' | 'sin_leer';
 }
 
 export interface PruebaPremio {

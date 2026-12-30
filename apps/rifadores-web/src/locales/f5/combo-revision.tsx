@@ -165,7 +165,7 @@ function CorregirPremio({ rifa, premio, plan, titular, hoy, ultimo, alGuardar, a
   };
   const [observado] = useState(() => papelObservado(premio)?.tipo);
   // El avalúo se compara con el valor que se está corrigiendo aquí mismo.
-  const { tarjetas, guardar, cambio } = useFormPapeles({ premio: { ...premio, valor }, titular, hoy, observado, mandar });
+  const { tarjetas, guardar, cambio } = useFormPapeles({ rifaId: rifa.id, premio: { ...premio, valor }, titular, hoy, observado, mandar });
   const [guardado, setGuardado] = useState(false);
   const cambioValor = valor !== premio.valor;
   const puede = cambio || cambioValor || guardado;

@@ -4,8 +4,6 @@
  * `?variante=` inicial (por defecto) · juridica · natural · celular · errores · hoja · cargando ·
  * error-red · cuenta-existente · nit-registrado · certificado-vencido · archivo-invalido · sin-marcar
  */
-import * as DocumentPicker from "expo-document-picker";
-import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { BackHandler, Platform, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
@@ -13,6 +11,7 @@ import type { DatosRegistro, TipoPersona } from "@clover/datos-rifadores";
 import { mensajeServidor } from "@/datos/errores";
 import { useIngresoCelular } from "@/datos/ingresoCelular";
 import { useRepositorio } from "@/datos/repositorio";
+import { abrirArchivos, abrirCamara, abrirGaleria } from "@/datos/selector";
 import { BarraPasos, Boton, Campo, Casilla, Enlace, Fila, Grupo, Pantalla, Segmentado, Texto, TituloGrande } from "@/locales";
 import { contenidoParaSubir } from "@/datos/subir";
 import { usePermiso } from "@/permisos";
@@ -195,10 +194,13 @@ export default function Registro() {
     cambiar({ certificado: true });
   };
 
-  const elegirOrigen = async (o: OrigenArchivo) => {
+  const elegirOrigen = (o: OrigenArchivo) => {
     setHoja(false);
+    return elegirDe(o).catch(() => setErrorArchivo("No pudimos abrir tus archivos. Cierra la app e inténtalo de nuevo."));
+  };
+  const elegirDe = async (o: OrigenArchivo) => {
     if (o === "archivo") {
-      const r = await DocumentPicker.getDocumentAsync({ type: tiposSelector("certificado_camara"), copyToCacheDirectory: true });
+      const r = await abrirArchivos({ type: tiposSelector("certificado_camara"), copyToCacheDirectory: true });
       if (r.canceled || !r.assets[0]) return;
       const a = r.assets[0];
       const error = errorDelArchivo("certificado_camara", a);
@@ -206,7 +208,7 @@ export default function Registro() {
       return ponerCertificado({ nombre: a.name, tamano: a.size, uri: a.uri, tipo: a.mimeType });
     }
     if (o === "fotos") {
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+      const r = await abrirGaleria({ mediaTypes: ["images"], quality: 0.8 });
       if (r.canceled || !r.assets[0]) return;
       const a = r.assets[0];
       return ponerCertificado({ nombre: a.fileName ?? "certificado.jpg", tamano: a.fileSize, uri: a.uri, tipo: a.mimeType });
@@ -215,7 +217,7 @@ export default function Registro() {
       router.push("/alta/verificacion/permiso?destino=certificado");
       return;
     }
-    const r = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 });
+    const r = await abrirCamara({ mediaTypes: ["images"], quality: 0.8 });
     if (r.canceled || !r.assets[0]) return;
     ponerCertificado({ nombre: "certificado-camara.jpg", uri: r.assets[0].uri, tipo: r.assets[0].mimeType });
   };

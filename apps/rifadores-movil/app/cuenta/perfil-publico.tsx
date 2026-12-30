@@ -4,20 +4,20 @@
  * foto · insignia · salir · asi · completa.
  */
 import { Campo, InsigniaVerificado, Selector } from "@clover/ui-movil";
-import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Rifa, Rifador, RifaPasada, Video } from "@clover/datos-rifadores";
+import type { RepositorioRifadores, Rifa, Rifador, RifaPasada, Video } from "@clover/datos-rifadores";
 import { validarArchivo } from "@clover/datos-rifadores";
 import { campoServidor, mensajeServidor } from "@/datos/errores";
 import { useFotoPerfil } from "@/datos/fotos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { abrirCamara, abrirGaleria } from "@/datos/selector";
 import { subirAlServidor, type ArchivoElegido } from "@/datos/subir";
 import { Avatar, Aviso, Boton, BotonIcono, ErrorCarga, Fila, Grupo, Hoja, Icono, Lista, Pantalla, Progreso, Seccion, Segmentado, Tarjeta, Texto, TituloGrande } from "@/locales";
-import { usePermiso } from "@/permisos";
+import { puntoActual, usePermiso } from "@/permisos";
 import { color, espacio, margen } from "@/tema";
 import { AvisoBreve, BloqueGris, CampoTexto, Dialogo, Enlace, Esqueleto, FilaAccion, FilasEsqueleto, NotaError, useAvisoBreve } from "@/flujos/f7/comun";
 import { DESCRIPCION_PERFIL, MAX_DESCRIPCION, MAX_NOMBRE } from "@/flujos/f7/guion";
@@ -88,7 +88,7 @@ export default function PerfilPublico() {
       </Pantalla>
     );
   }
-  return <Formulario datos={carga.datos} variante={variante} guardar={(c) => repo.actualizarPerfil(c)} subirFoto={(a) => subirAlServidor(repo, "foto_perfil", a)} conApi={repo.origen === "api"} />;
+  return <Formulario datos={carga.datos} sugerirCiudad={repo.sugerirCiudad} variante={variante} guardar={(c) => repo.actualizarPerfil(c)} subirFoto={(a) => subirAlServidor(repo, "foto_perfil", a)} conApi={repo.origen === "api"} />;
 }
 
 function Formulario({
@@ -96,12 +96,14 @@ function Formulario({
   variante,
   guardar,
   subirFoto,
+  sugerirCiudad,
   conApi,
 }: {
   datos: DatosPerfil;
   variante: string;
   guardar: (c: Partial<Pick<Rifador, "descripcion" | "ciudad" | "fotoRef">>) => Promise<Rifador>;
   subirFoto: (a: ArchivoElegido) => Promise<string>;
+  sugerirCiudad: RepositorioRifadores["sugerirCiudad"];
   /** El nombre sale de la verificación: con el servidor no se edita aquí. */
   conApi: boolean;
 }) {
@@ -131,10 +133,18 @@ function Formulario({
   const [subida, setSubida] = useState<number | null>(variante === "subiendo-foto" ? 62 : null);
   /** Cambia al cancelar: lo que llegue de una subida vieja no se usa. */
   const turno = useRef(0);
+  /** Ya eligió o escribió una ciudad: la propuesta que llegue tarde no la pisa. */
+  const tocadaCiudad = useRef(false);
   const [guardando, setGuardando] = useState(false);
   const toast = useAvisoBreve();
   const camara = usePermiso("camara");
   const fotos = usePermiso("fotos");
+  const ubicacion = usePermiso("ubicacion");
+  /** La que propuso Clover y de dónde salió. La persona la deja o la cambia. */
+  const [propuesta, setPropuesta] = useState<{ ciudad: string; de: "ubicacion" | "cedula" } | null>(null);
+  const [buscandoCiudad, setBuscandoCiudad] = useState(false);
+  const [falloCiudad, setFalloCiudad] = useState<string | null>(null);
+  const [tocoCiudad, setTocoCiudad] = useState(false);
   const insigniaActiva = variante === "inactiva" ? false : rifador.verificado;
 
   useEffect(() => {
@@ -142,6 +152,44 @@ function Formulario({
     // Solo al entrar con la variante.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variante]);
+
+  /** Pone la ciudad de donde está el celular. */
+  const usarUbicacion = async () => {
+    setBuscandoCiudad(true);
+    setFalloCiudad(null);
+    try {
+      if (ubicacion.estado !== "concedido" && (await ubicacion.pedir()) !== "concedido") return setFalloCiudad("No tenemos permiso para ver tu ubicación. Elige tu ciudad en la lista.");
+      const punto = await puntoActual();
+      const suya = punto && (await sugerirCiudad(punto));
+      if (!suya) return setFalloCiudad("No pudimos saber en qué ciudad estás. Elígela en la lista.");
+      setPropuesta({ ciudad: suya, de: "ubicacion" });
+      setOtraCiudad(false);
+      setCiudad(suya);
+      setErrorApi(null);
+    } catch {
+      setFalloCiudad("No pudimos saber en qué ciudad estás. Elígela en la lista.");
+    } finally {
+      setBuscandoCiudad(false);
+    }
+  };
+
+  // Sin ciudad guardada se propone una: la del celular si ya dio permiso o, si no, la de su cédula. No se guarda sola.
+  const sinCiudad = conApi && !variante && !base.ciudad;
+  useEffect(() => {
+    if (!sinCiudad) return;
+    let vivo = true;
+    void (async () => {
+      const punto = await puntoActual();
+      const deAqui = punto ? await sugerirCiudad(punto).catch(() => null) : null;
+      const suya = deAqui ?? (await sugerirCiudad().catch(() => null));
+      if (!vivo || !suya || tocadaCiudad.current) return;
+      setPropuesta({ ciudad: suya, de: deAqui ? "ubicacion" : "cedula" });
+      setCiudad(suya);
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [sinCiudad, sugerirCiudad]);
 
   // La subida no dice cuánto lleva: la barra avanza sola hasta el 90 % y se completa cuando el servidor responde.
   useEffect(() => {
@@ -227,7 +275,9 @@ function Formulario({
   };
 
   const irse = () => (router.canGoBack() ? router.back() : router.replace("/perfil"));
-  const volver = () => (cambios ? setSalir(true) : irse());
+  /** La ciudad que puso Clover y nadie tocó no es un cambio que se pierda. */
+  const soloPropuesta = nombre === base.nombre && descripcion === base.descripcion && ciudad === propuesta?.ciudad && !base.ciudad;
+  const volver = () => (cambios && !soloPropuesta ? setSalir(true) : irse());
   const verCompleta = () => {
     enEdicion = { nombre: nombreVisible, descripcion, ciudad, foto };
     router.push({ pathname: "/cuenta/perfil-publico", params: { variante: "completa" } });
@@ -243,8 +293,8 @@ function Formulario({
     try {
       const r =
         origen === "camara"
-          ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1] })
-          : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1] });
+          ? await abrirCamara({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1] })
+          : await abrirGaleria({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1] });
       const a = r.canceled ? undefined : r.assets[0];
       if (!a) return;
       await cambiarFoto({ uri: a.uri, nombre: a.fileName ?? "foto-perfil.jpg", tipo: a.mimeType ?? "image/jpeg", ...(a.fileSize ? { tamano: a.fileSize } : {}) });
@@ -309,7 +359,7 @@ function Formulario({
       </View>
       <CampoTexto etiqueta="Descripción" valor={descripcion} onCambiar={(t) => (setDescripcion(t), errorApi?.campo === "descripcion" ? setErrorApi(null) : undefined)} max={MAX_DESCRIPCION} lineas={5} error={errorDescripcion} placeholder="Quién eres y cómo entregas tus premios" />
       <View style={{ gap: espacio[3] }}>
-        <Campo etiqueta="Ciudad" error={otraCiudad ? undefined : (errorCiudad ?? undefined)}>
+        <Campo etiqueta="Ciudad" error={otraCiudad || (!tocoCiudad && !errorApi) ? undefined : (errorCiudad ?? undefined)}>
           <Selector
             etiqueta="Ciudad"
             opciones={[...opcionesCiudad, { valor: OTRA, etiqueta: "Otra ciudad" }]}
@@ -317,12 +367,22 @@ function Formulario({
             marcador="Elige tu ciudad"
             alCambiar={(v) => {
               if (errorApi?.campo === "ciudad") setErrorApi(null);
+              tocadaCiudad.current = true;
+              setTocoCiudad(true);
+              setFalloCiudad(null);
               setOtraCiudad(v === OTRA);
               setCiudad(v === OTRA ? "" : v);
             }}
           />
         </Campo>
         {otraCiudad ? <CampoTexto etiqueta="¿Cuál ciudad?" valor={ciudad} onCambiar={setCiudad} error={errorCiudad} placeholder="Escribe el municipio" /> : null}
+        {propuesta && ciudad === propuesta.ciudad && ciudad !== base.ciudad ? (
+          <Texto nivel="pie" tono="secundario" accessibilityLiveRegion="polite">
+            {propuesta.de === "ubicacion" ? "Es donde estás ahora. Cámbiala si no es la tuya." : "Es la de tu cédula. Cámbiala si vives en otra."}
+          </Texto>
+        ) : null}
+        {conApi ? <Boton texto="Usar mi ubicación" icono="ubicacion" variante="secundario" compacto cargando={buscandoCiudad} onPress={() => void usarUbicacion()} /> : null}
+        {falloCiudad ? <NotaError>{falloCiudad}</NotaError> : null}
       </View>
 
       {errores.length === 0 ? (
@@ -428,6 +488,7 @@ function Formulario({
         )}
       </Hoja>
       {previa === "camara" ? camara.dialogo : fotos.dialogo}
+      {ubicacion.dialogo}
 
       <Hoja visible={hojaInsignia} onCerrar={() => setHojaInsignia(false)} titulo="Cómo se gana la insignia" accion={<Boton texto="Entendido" onPress={() => setHojaInsignia(false)} bloque />}>
         <View style={estilos.insignia}>

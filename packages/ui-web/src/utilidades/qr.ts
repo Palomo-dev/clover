@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- cada índice lo acota el propio tamaño del código */
 /** Código QR de verdad (modo bytes, corrección M, versiones 1 a 6: hasta 106 bytes). Para enlaces cortos de Clover. */
 
 /** Por versión: bytes de corrección por bloque, bloques y bytes de datos por bloque. */

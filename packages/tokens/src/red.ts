@@ -44,6 +44,43 @@ export function crearMemoria(reglas: readonly ReglaMemoria[], { maximo = 150, ah
   };
 }
 
+/** Cuánto se espera al servidor: leer, cambiar algo (puede leer un papel o hablar con un banco) y subir un archivo. */
+const ESPERA = { leer: 25_000, cambiar: 90_000, subir: 300_000 };
+
+/** Lo que se dice cuando el servidor no contestó un cambio: pudo alcanzar a hacerlo. */
+export const SIN_RESPUESTA = 'El servidor está tardando en responder. Antes de repetir, mira si tu cambio quedó guardado.';
+
+/** El error viene de esperar demasiado, no de estar sin internet. */
+export const esEsperaVencida = (causa: unknown): boolean => (causa as { name?: string } | null)?.name === 'EsperaVencida';
+
+/** Un `fetch` que no espera para siempre. Quien manda su propia señal (el chat en vivo) lleva su propio reloj. */
+export function conEspera(hacer: typeof fetch): typeof fetch {
+  return async (entrada, init) => {
+    if (init?.signal) return hacer(entrada, init);
+    const cuerpo: unknown = init?.body;
+    const limite =
+      cuerpo && typeof cuerpo !== 'string' ? ESPERA.subir : /^(get|head)$/i.test(init?.method ?? 'GET') ? ESPERA.leer : ESPERA.cambiar;
+    const corte = new AbortController();
+    const armar = () => {
+      const reloj = setTimeout(() => corte.abort(), limite);
+      (reloj as { unref?: () => void }).unref?.();
+      return reloj;
+    };
+    const reloj = armar();
+    try {
+      const respuesta = await hacer(entrada, { ...init, signal: corte.signal });
+      // Los datos también se pueden quedar a medio camino. Un video o un archivo grande sí puede tardar.
+      if (/json/.test(respuesta.headers?.get?.('content-type') ?? '')) armar();
+      return respuesta;
+    } catch (causa) {
+      if (!corte.signal.aborted) throw causa;
+      throw Object.assign(new Error('El servidor no respondió a tiempo'), { name: 'EsperaVencida' });
+    } finally {
+      clearTimeout(reloj);
+    }
+  };
+}
+
 interface Pagina {
   visibilityState?: string;
   addEventListener?(tipo: string, f: () => void): void;

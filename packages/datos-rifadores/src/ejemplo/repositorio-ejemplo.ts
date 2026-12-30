@@ -229,6 +229,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return esperar(rifador.verificacion);
     },
     revisarCedula: (lado) => esperar(`ARC-EJEMPLO-${lado.toUpperCase()}`),
+    avanceIdentidad: () => esperar({}),
     empezarPruebaVida: () => esperar(pasoDeEjemplo(0)),
     pasoPruebaVida: (_id, paso) => esperar(pasoDeEjemplo(PASOS_VIDA.indexOf(paso) + 1)),
     obtenerVerificacion: () => esperar(rifador.verificacion ?? null),
@@ -269,6 +270,8 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     listarBancos: () => esperar([...D.BANCOS]),
     leerCertificacion: () => esperar({ leida: false }),
     leerFactura: () => esperar(null),
+    leerSerial: () => esperar(null),
+    sugerirCiudad: () => esperar(null),
     // Subida SIMULADA: revisa tipo y tamaño con los mismos mensajes de la API; el archivo no sale del dispositivo.
     subirArchivo: (proposito, archivo, nombre) => {
       const n = nombre ?? ('name' in archivo && typeof archivo.name === 'string' ? archivo.name : 'archivo');

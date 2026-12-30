@@ -6,13 +6,14 @@
 import { ModalCapa } from "@clover/ui-movil";
 import { Camera } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import { useCallback, useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Texto } from "@/locales";
 import { claro, color, espacio, radio } from "@/tema";
 
-export type TipoPermiso = "camara" | "microfono" | "fotos" | "notificaciones";
+export type TipoPermiso = "camara" | "microfono" | "fotos" | "notificaciones" | "ubicacion";
 export type EstadoPermiso = "sin-pedir" | "concedido" | "negado";
 
 interface RespuestaExpo {
@@ -31,10 +32,11 @@ const nativos: Record<TipoPermiso, { consultar: () => Promise<RespuestaExpo>; pe
     pedir: () => ImagePicker.requestMediaLibraryPermissionsAsync(),
   },
   notificaciones: { consultar: () => Notifications.getPermissionsAsync(), pedir: () => Notifications.requestPermissionsAsync() },
+  ubicacion: { consultar: () => Location.getForegroundPermissionsAsync(), pedir: () => Location.requestForegroundPermissionsAsync() },
 };
 
 /* En web, el estado simulado vive en memoria durante la sesión. */
-const simulados: Record<TipoPermiso, EstadoPermiso> = { camara: "sin-pedir", microfono: "sin-pedir", fotos: "sin-pedir", notificaciones: "sin-pedir" };
+const simulados: Record<TipoPermiso, EstadoPermiso> = { camara: "sin-pedir", microfono: "sin-pedir", fotos: "sin-pedir", notificaciones: "sin-pedir", ubicacion: "sin-pedir" };
 const esWeb = Platform.OS === "web";
 
 /** Textos del diálogo del sistema simulado (los reales los pone iOS/Android con app.json). */
@@ -46,6 +48,7 @@ const DIALOGOS: Record<TipoPermiso, { titulo: string; texto: string }> = {
   microfono: { titulo: "«Clover» quiere usar el micrófono", texto: "Para grabar el sonido de los videos de tus rifas." },
   fotos: { titulo: "«Clover» quiere ver tus fotos", texto: "Para subir las fotos del premio, las evidencias y tus videos." },
   notificaciones: { titulo: "«Clover» quiere enviarte notificaciones", texto: "Pueden incluir avisos, sonidos y globos." },
+  ubicacion: { titulo: "«Clover» quiere usar tu ubicación", texto: "Para llenar por ti la ciudad de tu perfil. Solo cuando tú lo pides." },
 };
 
 /** `textos` reemplaza el título y el texto del diálogo simulado (cada flujo trae los suyos del diseño). */
@@ -95,6 +98,17 @@ export function usePermiso(tipo: TipoPermiso, textos?: { titulo?: string; texto?
   ) : null;
 
   return { estado, pedir, dialogo };
+}
+
+/** Dónde está el celular, más o menos: alcanza para saber la ciudad. `null` si no hay permiso o no se pudo. */
+export async function puntoActual(): Promise<{ latitud: number; longitud: number } | null> {
+  try {
+    if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
+    const p = (await Location.getLastKnownPositionAsync({ maxAge: 3_600_000 })) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+    return { latitud: p.coords.latitude, longitud: p.coords.longitude };
+  } catch {
+    return null;
+  }
 }
 
 /** Diálogo con el aspecto del sistema (iOS); en web reemplaza al real. */

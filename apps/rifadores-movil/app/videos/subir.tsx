@@ -7,7 +7,6 @@
  * `?texto=` precarga el texto (desde el asistente o «Subir versión corregida»).
  */
 import { CajaIcono, Bloque, SelloGarantias } from "@clover/ui-movil";
-import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
@@ -15,6 +14,7 @@ import { ErrorRepositorio, formatearFecha, formatearPesos, type Rifa, type Revis
 import { mensajeServidor } from "@/datos/errores";
 import { ahoraBogota } from "@/datos/reloj";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { abrirGaleria } from "@/datos/selector";
 import { contenidoParaSubir } from "@/datos/subir";
 import { cuadroDeVideo, SE_SACAN_CUADROS } from "@/datos/video";
 import {
@@ -186,7 +186,7 @@ export default function SubirVideo() {
   const abrir = async (modo: Modo) => {
     if (modo === "grabar") return setCamaraAbierta(true);
     try {
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], quality: 1 });
+      const r = await abrirGaleria({ mediaTypes: ["videos"], quality: 1 });
       const a = r.canceled ? null : r.assets[0];
       if (!a) return;
       // En el navegador la duración llega en segundos; en el celular, en milisegundos.
@@ -200,7 +200,7 @@ export default function SubirVideo() {
 
   const subirPortada = async () => {
     try {
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.9, allowsEditing: true, aspect: [9, 16] });
+      const r = await abrirGaleria({ mediaTypes: ["images"], quality: 0.9, allowsEditing: true, aspect: [9, 16] });
       const uri = r.canceled ? null : r.assets[0]?.uri;
       if (uri) setImagenPortada(uri);
     } catch {

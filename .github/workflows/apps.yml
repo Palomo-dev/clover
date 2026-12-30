@@ -1,0 +1,62 @@
+# Revisa las cinco apps y los paquetes que comparten: tipos, estilo y pruebas de pantallas.
+# Solo prueba: no publica, no usa secretos y no puede escribir en el repositorio.
+name: Apps
+
+on:
+  pull_request:
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/apps.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LC_ALL: es_CO.UTF-8 # como los celulares de aquí: las apps abren en el idioma del aparato
+
+jobs:
+  revisar:
+    name: ${{ matrix.donde }} ${{ matrix.parte }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false # si una falla, las demás igual terminan y se ve todo de una vez
+      matrix:
+        include:
+          - { donde: packages/tokens }
+          - { donde: packages/ui-web }
+          - { donde: packages/ui-movil }
+          - { donde: packages/datos-compradores }
+          - { donde: packages/datos-rifadores }
+          - { donde: apps/panel }
+          - { donde: apps/compradores-web }
+          - { donde: apps/rifadores-web }
+          - { donde: apps/compradores-movil, parte: 1/3 }
+          - { donde: apps/compradores-movil, parte: 2/3 }
+          - { donde: apps/compradores-movil, parte: 3/3 }
+          - { donde: apps/rifadores-movil, parte: 1/3 }
+          - { donde: apps/rifadores-movil, parte: 2/3 }
+          - { donde: apps/rifadores-movil, parte: 3/3 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run tipos --workspace ${{ matrix.donde }}
+        if: ${{ !startsWith(matrix.parte, '2') && !startsWith(matrix.parte, '3') }}
+      - run: npm run lint --workspace ${{ matrix.donde }}
+        if: ${{ !cancelled() && !startsWith(matrix.parte, '2') && !startsWith(matrix.parte, '3') }}
+      - run: npm test --workspace ${{ matrix.donde }} ${{ matrix.parte && format('-- --shard={0}', matrix.parte) }}
+        if: ${{ !cancelled() }}

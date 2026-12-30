@@ -3,6 +3,7 @@
 Contrato:
     ver(db, usuario) -> dict
     actualizar(db, usuario, datos) -> dict      # descripción, foto y ciudad; hace commit
+    ciudad_de_cedula(db, usuario) -> str | None # para proponerla; no se guarda sola
 
 El rifador edita la descripción, la foto y la ciudad. La insignia, las rifas realizadas, los premios
 entregados y «En Clover desde» los pone el sistema. Los seguidores son de la capa social (otra ronda): null.
@@ -11,6 +12,7 @@ entregados y «En Clover desde» los pone el sistema. Los seguidores son de la c
 import re
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import proveedores, reloj
@@ -19,8 +21,10 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.auditoria import servicio as auditoria
-from app.modulos.rifadores import cifras
-from app.modulos.rifadores.modelos import PerfilRifador
+from app.modulos.identidad import comparar, lectura
+from app.modulos.jugadores import municipios
+from app.modulos.rifadores import cifras, lecturas
+from app.modulos.rifadores.modelos import PerfilRifador, VerificacionIdentidad
 from app.modulos.rifadores.servicio import perfil_de
 
 # Largo de las columnas (técnico, no regla del negocio).
@@ -86,6 +90,31 @@ def _salida(db: Session, perfil: PerfilRifador) -> dict[str, Any]:
 
 def ver(db: Session, usuario: Usuario) -> dict[str, Any]:
     return _salida(db, perfil_de(db, usuario.id))
+
+
+def ciudad_de_cedula(db: Session, usuario: Usuario) -> str | None:
+    """Donde se expidió la cédula que envió para verificarse. Es solo una propuesta: puede vivir en otra ciudad.
+    None si no hay fotos, no se leyó o el lector no es el propio (uno simulado inventaría el dato)."""
+    if not lecturas.lee_de_verdad():
+        return None
+    fotos = db.execute(
+        select(VerificacionIdentidad.cedula_frente_ref, VerificacionIdentidad.cedula_reverso_ref)
+        .where(VerificacionIdentidad.rifador_id == usuario.id)
+        .order_by(VerificacionIdentidad.enviada_en.desc())
+        .limit(1)
+    ).one_or_none()
+    if fotos is None or not fotos[0] or not fotos[1]:
+        return None
+    try:
+        juntas = comparar.juntar(db, usuario, fotos[0], fotos[1], None)
+        db.commit()  # leer la cédula toma unos segundos: no se deja una transacción abierta
+        cedula = lectura.leer([juntas.frente, juntas.respaldo], reloj.hoy_bogota())
+    except ErrorClover:
+        return None
+    dato = cedula.datos.get("expedicion_municipio")
+    if dato is None or not municipios.existe(db, dato.valor):
+        return None
+    return municipios.nombre_propio(municipios.obtener(db, dato.valor).nombre.split(",")[0])  # «Bogotá, D.C.»
 
 
 def _error(codigo: str, mensaje: str, campo: str) -> ErrorClover:

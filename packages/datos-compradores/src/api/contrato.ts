@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 552 esquemas · 696 operaciones (657 «listo») · 0 rutas pendientes
+ * 559 esquemas · 700 operaciones (657 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -302,6 +302,14 @@ export interface AutoridadSalida {
   nombre: string;
   /** Para una frase: «la Alcaldía de Medellín» */
   texto: string;
+}
+
+/** Referencias de lo que ya sirvió y falta enviar; null en lo que hay que tomar. */
+export interface AvanceSalida {
+  frente: string | null;
+  respaldo: string | null;
+  /** Solo mientras se pueda usar: una hora desde que se terminó la prueba. */
+  selfie: string | null;
 }
 
 export interface AvisoInicio {
@@ -644,6 +652,12 @@ export interface Cita {
   /** Fecha ISO (AAAA-MM-DD). */
   fecha: string;
   franja: string;
+}
+
+/** R19 · Para proponer la ciudad: la persona la deja o la cambia. */
+export interface CiudadSugerida {
+  /** Donde se expidió la cédula. null: no se leyó. */
+  ciudad: string | null;
 }
 
 export interface ClaveSenal {
@@ -1144,6 +1158,34 @@ export interface CuentaEliminada {
   texto: string;
   /** Los boletos emitidos conservan la copia nominativa. */
   boletos_conservan_titular: boolean;
+}
+
+/** Una cuenta de la gente para el panel: desde que se crea, aunque no haya enviado nada. Sin datos completos. */
+export interface CuentaRegistrada {
+  usuario_codigo: string;
+  /** null si todavía no lo ha escrito. */
+  nombre: string | null;
+  tipo: 'comprador' | 'rifador';
+  estado: 'comprador' | 'sin_enviar' | 'en_revision_manual' | 'aprobada' | 'rechazada';
+  estado_visible: string;
+  /** Ya envió su identidad: tiene ficha en Perfiles. */
+  con_documentos: boolean;
+  /** Enmascarado. */
+  correo: string | null;
+  correo_confirmado: boolean;
+  /** Enmascarado. */
+  celular: string | null;
+  celular_confirmado: boolean;
+  ciudad: string | null;
+  /** Fecha y hora ISO 8601. */
+  creada_en: string;
+  /** Fecha y hora ISO 8601. */
+  ultimo_ingreso: string | null;
+  boletos: number;
+  /** Todas, también las que tiene en borrador. */
+  rifas: number;
+  rifas_en_borrador: number;
+  bloqueada: boolean;
 }
 
 /** Otra cuenta con la que coincide. El documento va enmascarado, como en la cola. */
@@ -2608,6 +2650,15 @@ export interface LecturaSalida {
   nota: string;
 }
 
+export interface LecturaSerial {
+  /** IMEI, chasis o número de serie. null: no se alcanzó a leer. */
+  serial: string | null;
+  /** Solo en motos y carros, si sale en la foto. */
+  motor: string | null;
+  /** null: no hay factura, o no trae serial. */
+  en_factura: ('coincide' | 'no_coincide' | 'sin_leer') | null;
+}
+
 export interface LeerFacturaEntrada {
   archivo_ref: string;
   /** En un combo, de qué premio es. */
@@ -2619,6 +2670,19 @@ export interface LeerFacturaEntrada {
 export interface LeerFacturaSalida {
   /** null: no se leyó y la mira una persona. */
   lectura: LecturaFactura | null;
+}
+
+export interface LeerSerialEntrada {
+  archivo_ref: string;
+  /** En un combo, de qué premio es. */
+  premio_id?: string | null;
+  /** La factura ya subida, para comparar. */
+  factura_ref?: string | null;
+}
+
+export interface LeerSerialSalida {
+  /** null: nadie la leyó. */
+  lectura: LecturaSerial | null;
 }
 
 export interface LimitePuesto {
@@ -3165,6 +3229,14 @@ export interface Pagina_CertificadoPanel_ {
 
 export interface Pagina_CuentaBancariaPanel_ {
   items: CuentaBancariaPanel[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+export interface Pagina_CuentaRegistrada_ {
+  items: CuentaRegistrada[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -4742,6 +4814,8 @@ export interface RifaPanelFila {
   loteria: string | null;
   /** Fecha y hora ISO 8601. */
   fecha_sorteo: string | null;
+  /** Fecha y hora ISO 8601. */
+  creada_en?: string | null;
   /** Fecha y hora ISO 8601. */
   enviada_en: string | null;
   /** «4 de 6 cumplen» */
@@ -6736,6 +6810,34 @@ export interface Operaciones {
     cuerpo: SolicitudPerfilPublico;
     salida: PerfilPublicoRespuesta;
   };
+  /** La ciudad que dice mi cédula, para proponerla en el perfil público. No se guarda sola · fuera_del_plan */
+  'GET /rifador/perfil-publico/ciudad-sugerida': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: CiudadSugerida;
+  };
+  /** Todas las cuentas registradas, la más nueva primero, también sin terminar (A3) · fuera_del_plan */
+  'GET /admin/cuentas': {
+    ruta: never;
+    consulta: {
+      tipo?: 'todos' | 'rifadores' | 'compradores' | 'sin_terminar';
+      /** Nombre, alias, código o correo. */
+      q?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Pagina_CuentaRegistrada_;
+  };
   /** Cola de verificaciones de identidad por revisar (A3) · A3 · listo */
   'GET /admin/verificaciones': {
     ruta: never;
@@ -7050,6 +7152,18 @@ export interface Operaciones {
     };
     cuerpo: LeerFacturaEntrada;
     salida: LeerFacturaSalida;
+  };
+  /** Leer la foto del serial recién subida (R10): el número que sale y si es el de la factura. No guarda nada · fuera_del_plan */
+  'POST /rifador/rifas/{codigo}/serial/lectura': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: LeerSerialEntrada;
+    salida: LeerSerialSalida;
   };
   /** Quitar un documento (R10) · R10 · listo */
   'DELETE /rifador/rifas/{codigo}/evidencias/{evidencia_id}': {
@@ -10043,7 +10157,7 @@ export interface Operaciones {
       codigo: string;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -10340,7 +10454,7 @@ export interface Operaciones {
       codigo: string;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -10356,7 +10470,7 @@ export interface Operaciones {
       codigo: string;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -10372,7 +10486,7 @@ export interface Operaciones {
       n: number;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -10401,7 +10515,7 @@ export interface Operaciones {
       codigo: string;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -10418,7 +10532,7 @@ export interface Operaciones {
       n: number;
     };
     consulta: {
-      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original. */
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -11473,7 +11587,7 @@ export interface Operaciones {
     };
     consulta: {
       enlace?: string | null;
-      /** 320, 800 o 1600 (WebP). Sin él, la original. */
+      /** 320, 800 o 1600 (WebP). Sin él, 1600. */
       ancho?: Ancho | null;
     };
     encabezados: {
@@ -14916,6 +15030,16 @@ export interface Operaciones {
     cuerpo: LadoEntrada;
     salida: LadoSalida;
   };
+  /** Lo que ya sirvió de tu verificación y falta enviar, para seguir donde ibas · fuera_del_plan */
+  'GET /identidad/avance': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: AvanceSalida;
+  };
   /** Empezar la prueba de vida: devuelve los pasos en un orden al azar · C13 · R3 · listo */
   'POST /identidad/rostro': {
     ruta: never;
@@ -15023,6 +15147,8 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /rifador/documentos/certificado': { metodo: 'POST', ruta: '/rifador/documentos/certificado', operacion: 'enviar_certificado_rifador_documentos_certificado_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'GET /rifador/perfil-publico': { metodo: 'GET', ruta: '/rifador/perfil-publico', operacion: 'ver_perfil_publico_rifador_perfil_publico_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PATCH /rifador/perfil-publico': { metodo: 'PATCH', ruta: '/rifador/perfil-publico', operacion: 'editar_perfil_publico_rifador_perfil_publico_patch', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /rifador/perfil-publico/ciudad-sugerida': { metodo: 'GET', ruta: '/rifador/perfil-publico/ciudad-sugerida', operacion: 'ver_ciudad_sugerida_rifador_perfil_publico_ciudad_sugerida_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/cuentas': { metodo: 'GET', ruta: '/admin/cuentas', operacion: 'listar_registrados_admin_cuentas_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /admin/verificaciones': { metodo: 'GET', ruta: '/admin/verificaciones', operacion: 'cola_verificaciones_admin_verificaciones_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/verificaciones/{verificacion_id}': { metodo: 'GET', ruta: '/admin/verificaciones/{verificacion_id}', operacion: 'detalle_verificacion_admin_verificaciones__verificacion_id__get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'POST /admin/verificaciones/{verificacion_id}/documento': { metodo: 'POST', ruta: '/admin/verificaciones/{verificacion_id}/documento', operacion: 'ver_documento_admin_verificaciones__verificacion_id__documento_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
@@ -15046,6 +15172,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'PUT /rifador/rifas/{codigo}/sorteo': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/sorteo', operacion: 'sorteo_rifador_rifas__codigo__sorteo_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /rifador/rifas/{codigo}/evidencias': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/evidencias', operacion: 'agregar_evidencia_rifador_rifas__codigo__evidencias_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'POST /rifador/rifas/{codigo}/factura/lectura': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/factura/lectura', operacion: 'leer_factura_rifador_rifas__codigo__factura_lectura_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
+  'POST /rifador/rifas/{codigo}/serial/lectura': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/serial/lectura', operacion: 'leer_serial_rifador_rifas__codigo__serial_lectura_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
   'DELETE /rifador/rifas/{codigo}/evidencias/{evidencia_id}': { metodo: 'DELETE', ruta: '/rifador/rifas/{codigo}/evidencias/{evidencia_id}', operacion: 'quitar_evidencia_rifador_rifas__codigo__evidencias__evidencia_id__delete', estado: 'listo', exitos: [204], cuerpoRequerido: false },
   'PUT /rifador/rifas/{codigo}/poliza': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/poliza', operacion: 'poliza_rifador_rifas__codigo__poliza_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /rifador/rifas/{codigo}/resumen': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/resumen', operacion: 'resumen_rifador_rifas__codigo__resumen_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -15650,6 +15777,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /admin/juego/intentos/{intento_id}/verificacion': { metodo: 'POST', ruta: '/admin/juego/intentos/{intento_id}/verificacion', operacion: 'pedir_verificacion_admin_juego_intentos__intento_id__verificacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/juego/intentos/{intento_id}/decision': { metodo: 'POST', ruta: '/admin/juego/intentos/{intento_id}/decision', operacion: 'decidir_intento_admin_juego_intentos__intento_id__decision_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /identidad/documento/lado': { metodo: 'POST', ruta: '/identidad/documento/lado', operacion: 'revisar_lado_identidad_documento_lado_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /identidad/avance': { metodo: 'GET', ruta: '/identidad/avance', operacion: 'avance_identidad_avance_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'POST /identidad/rostro': { metodo: 'POST', ruta: '/identidad/rostro', operacion: 'empezar_identidad_rostro_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'POST /identidad/rostro/{prueba_id}/pasos': { metodo: 'POST', ruta: '/identidad/rostro/{prueba_id}/pasos', operacion: 'dar_paso_identidad_rostro__prueba_id__pasos_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
 };

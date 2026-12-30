@@ -32,6 +32,7 @@ from app.core.errores import Conflicto
 from app.modulos.archivos.modelos import Archivo, PropositoArchivo
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.servicio import Parametros
+from app.modulos.identidad.serial import Clase
 from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifas import facturas, reglas
 from app.modulos.rifas.modelos import (
@@ -148,6 +149,12 @@ def tipo_de(codigo_categoria: str | None) -> str:
     if codigo_categoria == catalogo.CATEGORIA_VIVIENDA:
         return VIVIENDA
     return VEHICULO if codigo_categoria in _VEHICULOS else ARTICULO
+
+
+def clase_de_serial(codigo_categoria: str | None) -> Clase:
+    if codigo_categoria == "celulares":
+        return "imei"
+    return "vin" if codigo_categoria in _VEHICULOS else "serial"
 
 
 def en_categorias(nombres: Iterable[str]) -> Any:

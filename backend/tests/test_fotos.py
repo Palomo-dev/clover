@@ -55,7 +55,9 @@ def _abrir(r) -> Image.Image:
 def test_cada_tamano_pesa_menos_y_no_dice_donde_se_tomo(cliente, combo):
     rifa, originales = combo
     url = f"/rifas/{rifa.codigo}/premios/1/fotos/1"
-    assert cliente.get(url).content == originales[1]  # sin ancho, la original de siempre
+    # La original dice dónde se tomó: sin ancho sale la grande, nunca ella.
+    sin_ancho = cliente.get(url)
+    assert _abrir(sin_ancho).width == 1600 and b"Telefono de prueba" not in sin_ancho.content
     pesos = []
     for ancho in (320, 800, 1600):
         r = cliente.get(url, params={"ancho": ancho})
@@ -117,6 +119,16 @@ def test_si_la_foto_no_se_puede_abrir_va_la_original(cliente, db):
     db.commit()
     r = cliente.get(f"/rifas/{rifa.codigo}/premios/1/fotos/1", params={"ancho": 320})
     assert r.status_code == 200 and r.content == danada
+
+
+def test_una_foto_danada_que_dice_donde_se_tomo_no_sale(cliente, db):
+    rifador, token = crear_rifador(db)
+    rifa = crear_combo(db, rifador, PRODUCTOS)
+    ref = subir_archivo(cliente, token, foto()[:3000], "foto_premio", "premio.jpg")
+    p = premios.de_rifa(db, rifa.id)[0]
+    db.add(EvidenciaRifa(rifa_id=rifa.id, premio_id=p.id, tipo=TipoEvidencia.FOTO, archivo_ref=ref, orden=9))
+    db.commit()
+    assert cliente.get(f"/rifas/{rifa.codigo}/premios/1/fotos/1", params={"ancho": 320}).status_code == 404
 
 
 def test_al_borrar_la_foto_se_van_sus_tamanos(cliente, db, almacen):

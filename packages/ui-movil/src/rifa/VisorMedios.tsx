@@ -144,45 +144,42 @@ function FotoGestos({ imagen, etiqueta, ancho, alto, onAcercada }: PropsFoto) {
   const [escala] = useState(() => new Animated.Value(1));
   const [mover] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
   const gesto = useMemo(() => {
-    let z = 1;
-    let x = 0;
-    let y = 0;
-    let inicio = { z: 1, x: 0, y: 0, d: 0 };
-    let ultimo = 0;
+    /** Cómo va la foto, cómo estaba al empezar el gesto y el último toque. */
+    const va = { z: 1, x: 0, y: 0, inicio: { z: 1, x: 0, y: 0, d: 0 }, ultimo: 0 };
     const poner = (nz: number, nx: number, ny: number) => {
-      const antes = z > 1.05;
-      z = Math.min(MAXIMO, Math.max(1, nz));
-      x = limitar(nx, (ancho * (z - 1)) / 2);
-      y = limitar(ny, (alto * (z - 1)) / 2);
-      escala.setValue(z);
-      mover.setValue({ x, y });
-      if (z > 1.05 !== antes) onAcercada(z > 1.05);
+      const antes = va.z > 1.05;
+      va.z = Math.min(MAXIMO, Math.max(1, nz));
+      va.x = limitar(nx, (ancho * (va.z - 1)) / 2);
+      va.y = limitar(ny, (alto * (va.z - 1)) / 2);
+      escala.setValue(va.z);
+      mover.setValue({ x: va.x, y: va.y });
+      if (va.z > 1.05 !== antes) onAcercada(va.z > 1.05);
     };
     const separacion = (t: readonly { pageX: number; pageY: number }[]) => (t[0] && t[1] ? Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY) : 0);
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (e) => z > 1.05 || e.nativeEvent.touches.length > 1,
+      onMoveShouldSetPanResponder: (e) => va.z > 1.05 || e.nativeEvent.touches.length > 1,
       // Sin acercar, la lista puede quedarse el gesto para pasar de foto.
-      onPanResponderTerminationRequest: (e) => z <= 1.05 && e.nativeEvent.touches.length < 2,
+      onPanResponderTerminationRequest: (e) => va.z <= 1.05 && e.nativeEvent.touches.length < 2,
       onPanResponderGrant: (e) => {
-        inicio = { z, x, y, d: separacion(e.nativeEvent.touches) };
+        va.inicio = { z: va.z, x: va.x, y: va.y, d: separacion(e.nativeEvent.touches) };
       },
       onPanResponderMove: (e, g) => {
         const d = separacion(e.nativeEvent.touches);
         if (d > 0) {
-          if (inicio.d === 0) inicio = { z, x, y, d };
-          poner(inicio.z * (d / inicio.d), inicio.x, inicio.y);
-        } else if (z > 1.05 && inicio.d === 0) poner(z, inicio.x + g.dx, inicio.y + g.dy);
+          if (va.inicio.d === 0) va.inicio = { z: va.z, x: va.x, y: va.y, d };
+          poner(va.inicio.z * (d / va.inicio.d), va.inicio.x, va.inicio.y);
+        } else if (va.z > 1.05 && va.inicio.d === 0) poner(va.z, va.inicio.x + g.dx, va.inicio.y + g.dy);
       },
       onPanResponderRelease: (e, g) => {
-        if (Math.abs(g.dx) > 8 || Math.abs(g.dy) > 8 || inicio.d > 0) return;
-        const ahora = Date.now();
-        if (ahora - ultimo >= DOBLE_TOQUE_MS) {
-          ultimo = ahora;
+        if (Math.abs(g.dx) > 8 || Math.abs(g.dy) > 8 || va.inicio.d > 0) return;
+        const ahora = e.nativeEvent.timestamp;
+        if (ahora - va.ultimo >= DOBLE_TOQUE_MS) {
+          va.ultimo = ahora;
           return;
         }
-        ultimo = 0;
-        if (z > 1.05) poner(1, 0, 0);
+        va.ultimo = 0;
+        if (va.z > 1.05) poner(1, 0, 0);
         else poner(ACERCADO, (ancho / 2 - e.nativeEvent.pageX) * (ACERCADO - 1), (alto / 2 - e.nativeEvent.pageY) * (ACERCADO - 1));
       },
     });

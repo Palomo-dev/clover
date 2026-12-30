@@ -9,9 +9,11 @@
  *   buzón simulado (`/ensayo/buzon`), para poder recorrer la app contra la API.
  */
 import type { PruebaVida } from '@clover/tokens/prueba-vida';
-import { crearMemoria, marcaDeSesion, type Memoria, type ReglaMemoria } from '@clover/tokens/red';
+import { conEspera, crearMemoria, esEsperaVencida, marcaDeSesion, SIN_RESPUESTA, type Memoria, type ReglaMemoria } from '@clover/tokens/red';
 import { REGLAS } from '../ejemplo/datos';
+import { ciudadCorta } from '../ciudad';
 import { cifrasBoleto, fijarMoneda, nombreMes } from '../formato';
+import { nombrePropio } from '../lugar';
 import { ErrorRepositorio, type BloqueNumeros, type DatosCuenta, type DatosPersona, type MapaNumeros, type RepositorioRifadores } from '../repositorio';
 import type {
   ArchivoParaSubir,
@@ -122,14 +124,17 @@ export const OPERACIONES_API = [
   'ingresoCelular',
   'enviarIdentidad',
   'revisarCedula',
+  'avanceIdentidad',
   'empezarPruebaVida',
   'pasoPruebaVida',
   'obtenerVerificacion',
   'leerCertificacion',
   'leerFactura',
+  'leerSerial',
   'guardarCuentaBancaria',
   'obtenerRifador',
   'actualizarPerfil',
+  'sugerirCiudad',
   'obtenerInicio',
   'listarRifas',
   'listarHistorial',
@@ -304,22 +309,20 @@ export function crearCliente(opciones: OpcionesApi, memoria: Memoria = crearMemo
       };
       cortar();
       try {
-        const r = await crudo(ruta, init);
-        return (r.status === 204 ? undefined : await r.json()) as T;
+        return deTexto<T>(await leerTexto(await crudo(ruta, init)));
       } finally {
         cortar();
       }
     }
     // Con opciones propias (cancelar, cabeceras) la petición es solo de quien la hizo.
     if (init && Object.keys(init).some((k) => k !== 'method' && init[k as keyof typeof init] !== undefined)) {
-      const r = await crudo(ruta, init);
-      return (r.status === 204 ? undefined : await r.json()) as T;
+      return deTexto<T>(await leerTexto(await crudo(ruta, init)));
     }
     const quien = `${opciones.token?.() ?? ''}|${opciones.idioma?.() ?? ''}`;
     const clave = `${quien}|${ruta}`;
     let texto = enCamino.get(clave);
     if (!texto) {
-      const nueva = memoria.leer(ruta, quien, () => crudo(ruta, init).then((r) => (r.status === 204 ? undefined : r.text())));
+      const nueva = memoria.leer(ruta, quien, () => crudo(ruta, init).then(leerTexto));
       texto = nueva;
       enCamino.set(clave, nueva);
       const olvidar = () => {
@@ -328,14 +331,27 @@ export function crearCliente(opciones: OpcionesApi, memoria: Memoria = crearMemo
       nueva.then(olvidar, olvidar);
     }
     // Cada quien recibe su propia copia.
-    const t = await texto;
-    return (t === undefined ? undefined : JSON.parse(t)) as T;
+    return deTexto<T>(await texto);
   };
 }
+
+const SIN_RED = 'No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.';
+
+/** Lo que trae la respuesta. Si se corta a medio camino, es falta de conexión. */
+async function leerTexto(r: Response): Promise<string | undefined> {
+  if (r.status === 204) return undefined;
+  try {
+    return await r.text();
+  } catch {
+    throw new ErrorRepositorio('red', SIN_RED);
+  }
+}
+const deTexto = <T,>(t: string | undefined): T => (t === undefined ? undefined : JSON.parse(t)) as T;
 
 /** La respuesta tal cual (para bajar archivos). Los errores salen igual que en `crearCliente`. */
 export function crearClienteCrudo({ url: u, baseUrl, token, sesionEnCookie, idioma, fetch: f }: OpcionesApi): PedirCrudo {
   const url = (u ?? baseUrl ?? 'http://localhost:8000').replace(/\/$/, '');
+  const hacer = conEspera(f ?? ((entrada, init) => fetch(entrada, init)));
   return async function pedirCrudo(ruta: string, init: RequestInit & { json?: unknown } = {}): Promise<Response> {
     const { json, ...resto } = init;
     const cabeceras = new Headers(resto.headers);
@@ -350,9 +366,10 @@ export function crearClienteCrudo({ url: u, baseUrl, token, sesionEnCookie, idio
     else if (t && !sesionEnCookie) cabeceras.set('Authorization', `Bearer ${t}`);
     let r: Response;
     try {
-      r = await (f ?? fetch)(`${url}${ruta}`, { ...resto, headers: cabeceras, ...(conCookie ? { credentials: 'include' as const } : {}), ...(json !== undefined ? { body: JSON.stringify(json) } : {}) });
-    } catch {
-      throw new ErrorRepositorio('red', 'No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.');
+      r = await hacer(`${url}${ruta}`, { ...resto, headers: cabeceras, ...(conCookie ? { credentials: 'include' as const } : {}), ...(json !== undefined ? { body: JSON.stringify(json) } : {}) });
+    } catch (causa) {
+      const dudoso = !/^get$/i.test(resto.method ?? 'GET') && esEsperaVencida(causa);
+      throw new ErrorRepositorio('red', dudoso ? SIN_RESPUESTA : SIN_RED);
     }
     if (r.ok) return r;
     let codigoApi = '';
@@ -1448,6 +1465,18 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       });
       return facturaDesdeApi(lectura) ?? null;
     },
+    leerSerial: async (rifaId, referencia, { premioId, factura } = {}) => {
+      const { lectura } = await conSesion<C.LeerSerialSalida>(`${rutaRifa(rifaId)}/serial/lectura`, {
+        method: 'POST',
+        json: { archivo_ref: referencia, ...(premioId ? { premio_id: premioId } : {}), ...(factura ? { factura_ref: factura } : {}) },
+      });
+      if (!lectura) return null;
+      return {
+        ...(lectura.serial ? { serial: lectura.serial } : {}),
+        ...(lectura.motor ? { motor: lectura.motor } : {}),
+        ...(lectura.en_factura ? { enFactura: lectura.en_factura } : {}),
+      };
+    },
     leerCertificacion: async (referencia) => {
       const l = await conSesion<C.LecturaCertificacion>('/rifador/cuenta-bancaria/certificacion', { method: 'POST', json: { certificacion_ref: referencia } });
       return {
@@ -1520,6 +1549,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       await conSesion('/identidad/documento/lado', { method: 'POST', json: { archivo: referencia, lado } });
       return referencia;
     },
+    avanceIdentidad: async () => {
+      const a = await conSesion<C.AvanceSalida>('/identidad/avance');
+      return { ...(a.frente ? { frente: a.frente } : {}), ...(a.respaldo ? { reverso: a.respaldo } : {}), ...(a.selfie ? { selfie: a.selfie } : {}) };
+    },
     empezarPruebaVida: async () => pruebaVidaDesdeApi(await conSesion<C.PruebaSalida>('/identidad/rostro', { method: 'POST', json: { biometria_autorizada: true } })),
     pasoPruebaVida: async (id, paso, foto) => {
       const { referencia } = await subir('identidad', foto, `rostro-${paso}.jpg`);
@@ -1527,7 +1560,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     },
     obtenerVerificacion: async () => {
       try {
-        return verificacionDesdeApi(await conSesion<C.EstadoVerificacionRespuesta>('/rifador/verificacion'));
+        const v = await conSesion<C.EstadoVerificacionRespuesta>('/rifador/verificacion');
+        return v.estado === 'sin_enviar' ? null : verificacionDesdeApi(v);
       } catch (e) {
         if (e instanceof ErrorRepositorio && e.codigo === 'no-encontrado') return null;
         throw e;
@@ -1575,6 +1609,16 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       if (cambios.fotoRef !== undefined) cuerpo.foto_ref = cambios.fotoRef;
       if (Object.keys(cuerpo).length) await conSesion('/rifador/perfil-publico', { method: 'PATCH', json: cuerpo });
       return perfilCompleto();
+    },
+    sugerirCiudad: async (punto) => {
+      if (!punto) {
+        const { ciudad } = await conSesion<C.CiudadSugerida>('/rifador/perfil-publico/ciudad-sugerida');
+        return ciudad ? ciudadCorta(ciudad) : null;
+      }
+      // Con dos decimales (más o menos un kilómetro) alcanza para saber el municipio: el punto exacto no se manda.
+      const q = new URLSearchParams({ latitud: punto.latitud.toFixed(2), longitud: punto.longitud.toFixed(2) });
+      const { municipio } = await pedir<C.UbicacionSalida>(`/municipios/ubicacion?${q}`);
+      return municipio ? ciudadCorta(nombrePropio(municipio.nombre)) : null;
     },
 
     // ---- Inicio y rifas

@@ -365,6 +365,7 @@ export function detallePerfil(
 // ───────────────────────────── A4 · Revisión de rifas ─────────────────────────────
 
 export const ESTADO_REVISION: Record<string, EstadoRevision> = {
+  borrador: "borrador",
   en_revision: "por_revisar",
   devuelta: "devuelta",
   aprobada: "aprobada",
@@ -1111,6 +1112,7 @@ export const TEXTO_ACCION_API: Record<string, string> = {
   "panel.ingreso": "Ingresó al panel",
   "panel.verificaciones_consultadas": "Consultó la cola de perfiles",
   "panel.verificacion_consultada": "Consultó un perfil",
+  "panel.cuentas_consultadas": "Consultó las cuentas registradas",
   "panel.documento_consultado": "Vio el documento completo",
   "panel.caso_asignado": "Pasó el caso a otra persona",
   "panel.cuenta_bloqueada": "Bloqueó una cuenta",
@@ -1541,7 +1543,7 @@ export function dobleAprobacion(a: C.AprobacionSalida): DobleAprobacion {
 
 /** Fila de A4 con los campos que la API ya trae en la cola (sin pedir el detalle de cada rifa). */
 export function filaRevisionDeFila(f: C.RifaPanelFila, reapertura?: C.AprobacionSalida | null): FilaRevision {
-  const recibido = aBogota(f.enviada_en) ?? "";
+  const recibido = aBogota(f.enviada_en ?? (f.estado === "borrador" ? f.creada_en : null)) ?? "";
   const fallan = (f.reglas_que_fallan ?? []).map((c) => REGLA_POR_CLAVE[c] ?? (c as CodigoRegla));
   return {
     id: f.codigo as IdRifa,

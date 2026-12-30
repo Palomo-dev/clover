@@ -143,7 +143,7 @@ NoneMatch = Annotated[str | None, Header(alias="If-None-Match")]
 IfRange = Annotated[str | None, Header(alias="If-Range")]
 AnchoFoto = Annotated[
     fotos.Ancho | None,
-    Query(description="Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, la original"),
+    Query(description="Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600"),
 ]
 
 

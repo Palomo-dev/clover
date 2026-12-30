@@ -675,12 +675,15 @@ Además, implementados fuera del plan:
 - `DELETE /videos/{codigo}/no-me-interesa`
 - `GET /admin/asignaciones/personas`
 - `GET /admin/configuracion/paises/{codigo}/textos`
+- `GET /admin/cuentas`
 - `GET /admin/cuentas-bancarias`
 - `GET /admin/cuentas-bancarias/{cuenta_id}`
 - `GET /admin/verificaciones/{verificacion_id}`
 - `GET /cuenta/rifas-guardadas`
+- `GET /identidad/avance`
 - `GET /municipios/cercano`
 - `GET /rifador/cuenta-bancaria/bancos`
+- `GET /rifador/perfil-publico/ciudad-sugerida`
 - `GET /rifador/ventas`
 - `GET /usuarios/yo/avisos-de-paises`
 - `POST /admin/configuracion/paises/{codigo}/textos`
@@ -701,6 +704,7 @@ Además, implementados fuera del plan:
 - `POST /rifador/rifas/{codigo}/factura/lectura`
 - `POST /rifador/rifas/{codigo}/premios`
 - `POST /rifador/rifas/{codigo}/premios/{premio_id}/evidencias`
+- `POST /rifador/rifas/{codigo}/serial/lectura`
 - `PUT /rifador/rifas/{codigo}/compra-minima`
 - `PUT /rifador/rifas/{codigo}/gastos`
 - `PUT /rifador/rifas/{codigo}/modo-premio`

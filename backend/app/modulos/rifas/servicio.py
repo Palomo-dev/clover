@@ -1509,6 +1509,26 @@ def validar_datos_evidencia(tipo: str, datos: dict[str, Any], perfil: PerfilRifa
             )
 
 
+def _premio_del_papel(db: Session, rifa: Rifa, premio_id: str | None) -> PremioRifa:
+    suyos = premios.de_rifa(db, rifa.id)
+    premio = next((p for p in suyos if str(p.id) == premio_id), None) if premio_id else suyos[0]
+    if premio is None:
+        raise NoEncontrado("No encontramos ese premio en tu rifa.", "PREMIO_NO_ENCONTRADO")
+    if rifa.es_combo and premio_id is None:
+        raise ErrorClover("PREMIO_REQUERIDO", "Este combo tiene varios premios: di de cuál es el documento.", 422)
+    return premio
+
+
+def leer_serial(
+    db: Session, usuario: Usuario, codigo: str, archivo_ref: str, premio_id: str | None, factura_ref: str | None
+) -> dict[str, Any] | None:
+    """El número que sale en la foto del serial, sin guardarla en la rifa."""
+    rifa = rifa_del_rifador(db, codigo, usuario)
+    premio = _premio_del_papel(db, rifa, premio_id)
+    clase = premios.clase_de_serial(premios.codigos_categoria(db).get((premio.categoria or "").lower()))
+    return facturas.leer_serial(db, rifa, clase, archivo_ref.strip(), (factura_ref or "").strip() or None)
+
+
 def leer_factura(
     db: Session,
     usuario: Usuario,
@@ -1519,12 +1539,7 @@ def leer_factura(
 ) -> dict[str, Any] | None:
     """Lo que dice la factura, sin guardarla en la rifa. Leída una vez, guardarla no espera."""
     rifa = rifa_del_rifador(db, codigo, usuario)
-    suyos = premios.de_rifa(db, rifa.id)
-    premio = next((p for p in suyos if str(p.id) == premio_id), None) if premio_id else suyos[0]
-    if premio is None:
-        raise NoEncontrado("No encontramos ese premio en tu rifa.", "PREMIO_NO_ENCONTRADO")
-    if rifa.es_combo and premio_id is None:
-        raise ErrorClover("PREMIO_REQUERIDO", "Este combo tiene varios premios: di de cuál es el documento.", 422)
+    premio = _premio_del_papel(db, rifa, premio_id)
     guardado = [e for e in _de_tipo(evidencias(db, rifa.id), TipoEvidencia.SERIAL) if e.premio_id == premio.id]
     escrito = premios.normalizar(serial) if serial else premios.serial_de(next(iter(guardado), None))
     return facturas.leer(db, usuario, rifa, premio, archivo_ref.strip(), escrito)
@@ -2609,6 +2624,7 @@ def listar_panel(
                 "tipo_sorteo": r.tipo_sorteo,
                 "loteria": azar.nombre_sorteo(r, lots.get(r.loteria_codigo or "")),
                 "fecha_sorteo": bogota(r.fecha_sorteo),
+                "creada_en": bogota(r.creada_en),
                 "enviada_en": bogota(r.enviada_en),
                 "reglas": _resumen_chequeo(chequeo),
                 "rifador_codigo": usuarios.get(r.rifador_id),

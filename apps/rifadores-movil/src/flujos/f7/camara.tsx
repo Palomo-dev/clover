@@ -2,7 +2,7 @@
  * Cámara de «Nuevo video» (vertical, cronómetro, voltear, mínimo a la vista) y el reproductor de la toma con expo-video.
  * En web la grabación se simula: `recordAsync` solo existe en iOS y Android.
  */
-import { VeloVideo, Vidrio, ModalCapa } from "@clover/ui-movil";
+import { CajaCamara, VeloVideo, Vidrio, ModalCapa } from "@clover/ui-movil";
 import { CameraView, type CameraType } from "expo-camera";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -102,7 +102,13 @@ function Camara({ onCerrar, onUsar, onGaleria, tomaInicial }: PropsCamara) {
 
   return (
     <View style={{ flex: 1, backgroundColor: color.estructura }}>
-      {hecha?.uri ? <Toma uri={hecha.uri} /> : <CameraView ref={camara} style={StyleSheet.absoluteFill} facing={lado} mode="video" />}
+      {hecha?.uri ? (
+        <Toma uri={hecha.uri} />
+      ) : (
+        <CajaCamara>
+          <CameraView ref={camara} style={StyleSheet.absoluteFill} facing={lado} mode="video" />
+        </CajaCamara>
+      )}
       <VeloVideo de={0.55} a={0} style={{ top: 0, height: "24%" }} />
       <VeloVideo de={0} a={0.8} style={{ bottom: 0, height: "45%" }} />
 

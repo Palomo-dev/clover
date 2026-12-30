@@ -239,6 +239,29 @@ def test_ningun_esquema_de_herramienta_tiene_campos_de_usuario() -> None:
             assert not set(e["input_schema"]["properties"]) & herramientas.CAMPOS_PROHIBIDOS, h.nombre
 
 
+def test_los_esquemas_no_llevan_limites_que_claude_rechaza() -> None:
+    """Con uno solo, Claude responde 400 a toda la petición y el asistente no contesta nada."""
+    prohibidos = {"minimum", "maximum", "maxLength", "minLength", "maxItems", "minItems", "multipleOf"}
+
+    def claves(x: object) -> set[str]:
+        if isinstance(x, dict):
+            return set(x) | {k for v in x.values() for k in claves(v)}
+        return {k for v in x for k in claves(v)} if isinstance(x, list) else set()
+
+    for clase in (herramientas.HerramientasComprador, herramientas.HerramientasRifador):
+        for h in clase(None, None, None, herramientas.Recolector()).lista():  # type: ignore[arg-type]
+            assert not claves(h.esquema()["input_schema"]) & prohibidos, h.nombre
+    # Al modelo se le dicen con palabras; el servidor los sigue haciendo cumplir.
+    regla = {"type": "string", "maxLength": 12, "description": "Código."}
+    h = herramientas.Herramienta("x", "x", {"codigo": regla}, lambda a: a)
+    assert h.esquema()["input_schema"]["properties"]["codigo"] == {
+        "type": "string",
+        "description": "Código. Hasta 12 caracteres.",
+    }
+    with pytest.raises(herramientas.ArgumentosInvalidos):
+        herramientas.validar_argumentos(h, {"codigo": "x" * 13})
+
+
 def test_argumentos_extra_se_rechazan() -> None:
     caja = herramientas.HerramientasComprador(None, None, None, herramientas.Recolector()).lista()  # type: ignore[arg-type]
     r = herramientas.ejecutar(caja, herramientas.Recolector(), "mis_boletos", {"filtro": "todos", "usuario_id": "otro"})

@@ -6,12 +6,12 @@
  * confirmar-guion · subtitulos · confirmar-subtitulos · revision.
  */
 import * as Clipboard from "expo-clipboard";
-import * as DocumentPicker from "expo-document-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ReactNode } from "react";
 import { ScrollView, View, type ScrollViewInstance } from "react-native";
 import { formatearCantidad, formatearPesos, formatearPorcentaje, simular, type ReglasRifa, type Rifa } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { abrirArchivos } from "@/datos/selector";
 import { Boton, BotonIcono, Dialogo, ErrorCarga, Fila, Grupo, Hoja, Icono, Lista, Pantalla, Tarjeta, Texto, type NombreIcono } from "@/locales";
 import { claro, espacio, margen } from "@/tema";
 import {
@@ -224,7 +224,7 @@ function Conversacion({ video, variante, rifa, reglas }: { video: boolean; varia
   const adjuntarFactura = async (de: "camara" | "galeria" | "archivo") => {
     let adjunto: Adjunto | null = null;
     if (de === "archivo") {
-      const r = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/jpeg", "image/png"] }).catch(() => null);
+      const r = await abrirArchivos({ type: ["application/pdf", "image/jpeg", "image/png"] }).catch(() => null);
       const a = r && !r.canceled ? r.assets[0] : undefined;
       if (a?.size && a.size > 10 * 1024 * 1024) {
         setAdjuntar(false);

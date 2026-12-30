@@ -4,6 +4,7 @@
  * resultado en el verificador; un QR de otro sitio no abre nada. Antes, Permiso previo o estado negado.
  */
 import { respaldoDeQr } from "@clover/datos-compradores";
+import { CajaCamara } from "@clover/ui-movil";
 import { type BarcodeScanningResult, CameraView } from "expo-camera";
 import { Stack, router } from "expo-router";
 import { useRef, useState } from "react";
@@ -70,14 +71,16 @@ function Escaner({ onCerrar, onEscribir, textos }: { onCerrar: () => void; onEsc
       <Stack.Screen options={{ gestureEnabled: false }} />
       <EncabezadoCamara titulo="Escanear" onCerrar={onCerrar} derecha={<BotonLinterna encendida={linterna} onPress={() => setLinterna((v) => !v)} />} />
       <View style={{ flex: 1 }}>
-        <CameraView
-          style={StyleSheet.absoluteFill}
-          facing="back"
-          enableTorch={linterna}
-          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-          onBarcodeScanned={alLeer}
-          onMountError={() => setSinCamara(true)}
-        />
+        <CajaCamara>
+          <CameraView
+            style={StyleSheet.absoluteFill}
+            facing="back"
+            enableTorch={linterna}
+            barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+            onBarcodeScanned={alLeer}
+            onMountError={() => setSinCamara(true)}
+          />
+        </CajaCamara>
         <MarcoVisor
           ancho={240}
           alto={240}

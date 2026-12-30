@@ -374,6 +374,8 @@ export function filaRevision(r: Revision, rifa: Rifa, p?: Parametros): FilaRevis
 }
 
 const PESTANAS: Record<PestanaRifas, Revision["estado"]> = {
+  borradores: "borrador",
+  en_venta: "aprobada",
   por_revisar: "por_revisar",
   devueltas: "devuelta",
   aprobadas: "aprobada",
@@ -433,7 +435,7 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
       };
       const s = ctx.exigir(token, "rifas.ver", false);
       if (!s.ok) {
-        return { elementos: [], total: 0, pagina: 1, porPagina: 8, pestana, pestanas: { por_revisar: 0, devueltas: 0, aprobadas: 0, rechazadas: 0 }, resumen };
+        return { elementos: [], total: 0, pagina: 1, porPagina: 8, pestana, pestanas: { borradores: 0, en_venta: 0, por_revisar: 0, devueltas: 0, aprobadas: 0, rechazadas: 0 }, resumen };
       }
       const lista = todas
         .filter((x) => x.r.estado === PESTANAS[pestana])
@@ -447,7 +449,7 @@ export function crearRevision(ctx: Contexto, est: EstadoOperacion): MetodosRevis
       return {
         ...paginar(lista, filtro, 8),
         pestana,
-        pestanas: { por_revisar: pend.length, devueltas: cuenta("devuelta"), aprobadas: cuenta("aprobada"), rechazadas: cuenta("rechazada") },
+        pestanas: { borradores: 0, en_venta: 0, por_revisar: pend.length, devueltas: cuenta("devuelta"), aprobadas: cuenta("aprobada"), rechazadas: cuenta("rechazada") },
         resumen,
       };
     },

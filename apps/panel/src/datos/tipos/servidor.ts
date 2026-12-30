@@ -772,6 +772,8 @@ export interface RifaServidor {
   compraMinima?: { texto: string; pago?: Pesos; cumple: boolean; mensaje?: string };
   lugar?: string;
   /** El video que subió con el premio. `archivo` llega cuando ya se puede ver. */
+  /** Subió un video, pero se prepara cuando envíe la rifa. */
+  videoSinEnviar?: true;
   video?: { estado: "preparando" | "listo" | "no_se_pudo"; archivo?: string; duracion?: number };
   numeroAlAzar: boolean;
   /** Los aceptados con dos personas que faltan por la segunda. */
@@ -1095,7 +1097,31 @@ export interface LibroFinanzas<F> {
   filas: Pagina<F>;
 }
 
+export type TipoCuentaRegistrada = "todos" | "rifadores" | "compradores" | "sin_terminar";
+/** Una cuenta desde que se crea, aunque no haya enviado nada. El correo y el celular llegan enmascarados. */
+export interface CuentaRegistrada {
+  id: IdUsuario;
+  /** Sin valor si todavía no lo ha escrito. */
+  nombre?: string;
+  tipo: "comprador" | "rifador";
+  estado: "comprador" | "sin_enviar" | "en_revision_manual" | "aprobada" | "rechazada";
+  estadoTexto: string;
+  /** Ya envió su identidad: tiene ficha en Perfiles. */
+  conDocumentos: boolean;
+  correo?: { texto: string; confirmado: boolean };
+  celular?: { texto: string; confirmado: boolean };
+  ciudad?: string;
+  creada: FechaHora;
+  ultimoIngreso?: FechaHora;
+  boletos: number;
+  rifas: number;
+  borradores: number;
+  bloqueada: boolean;
+}
+
 export interface RepositorioComplementos {
+  /** Todas las cuentas de la gente, la más nueva primero. */
+  cuentasRegistradas(token: string, f: { tipo: TipoCuentaRegistrada; busqueda?: string; pagina?: number }): R<Pagina<CuentaRegistrada>>;
   premiosVideo(token: string, id: IdVideo): R<PremiosVideo>;
   corregirPremioVideo(token: string, id: IdVideo, premio: string, e: CorreccionPremioVideo): R;
   /** Uno por video. No toca los premios. */
@@ -1178,7 +1204,7 @@ export const OPERACIONES_SERVIDOR = [
   "pagosSolos", "frenarPagoSolo", "apagarPagosSolos", "paises", "proponerPais", "textosDePais", "cargarTextoPais", "revisarTextoPais", "videollamadas", "agendarVideollamada", "resolverVideollamada",
   "certificados", "decidirCertificado", "cuentasBancarias", "decidirCuentaBancaria", "fotosPorRevisar", "decidirFoto",
   "premiosVideo", "corregirPremioVideo", "corregirTipoVideo", "retirarVideo", "riesgoContenido", "conversacionReportada", "ocultarPregunta", "mostrarPregunta", "escribirEnCaso", "evaluarFraude",
-  "liberarCorreo", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos", "porRevisarFinanzas", "revisarContracargo",
+  "liberarCorreo", "cuentasRegistradas", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos", "porRevisarFinanzas", "revisarContracargo",
   "derechosFinanzas", "registrarGiro", "comisionesFinanzas", "bajarLibro", "reportePremios", "empezarTransmision", "terminarTransmision", "crearSenales", "clavesSenales", "bajarBoletosSellados", "descubrir", "ejemploDescubrir", "categoriasPremio", "proponerPesos", "riesgoRifas",
   "correoAutoridad", "personasDelCaso",
   "pedidosAprobacion", "aprobarPedido", "rechazarPedido", "proponerParametro", "proponerPaginaResultados", "actaAprobacion", "motivos",

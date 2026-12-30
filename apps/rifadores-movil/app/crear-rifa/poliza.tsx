@@ -9,13 +9,13 @@
  *
  * Variantes: cotizacion, elegida, cotizando, sin-elegir, error-cotizar, propia, propia-error.
  */
-import * as DocumentPicker from "expo-document-picker";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View, type ScrollViewInstance } from "react-native";
 import { agruparMiles, aplicarPorcentaje, formatearFecha, formatearPesos, formatearPorcentaje, sumarDias, textoArchivosPermitidos, type FechaISO } from "@clover/datos-rifadores";
 import { Calendario } from "@clover/ui-movil";
 import { useRepositorio } from "@/datos/repositorio";
+import { abrirArchivos } from "@/datos/selector";
 import { useBorrador } from "@/estado/borrador";
 import { Bloque, Boton, Campo, Cargando, ChipOrigen, Enlace, Esqueleto, Hoja, Icono, Tarjeta, Texto } from "@/locales";
 import { claro, espacio } from "@/tema";
@@ -169,7 +169,8 @@ function PolizaR11() {
 
   const subirPdf = async () => {
     // A-13: solo los tipos de `LIMITES_ARCHIVO.poliza` (hoy, PDF), revisados con `validarArchivo`.
-    const r = await DocumentPicker.getDocumentAsync({ type: tiposSelector("poliza"), copyToCacheDirectory: true });
+    const r = await abrirArchivos({ type: tiposSelector("poliza"), copyToCacheDirectory: true }).catch(() => null);
+    if (!r) return setErrores((e) => ({ ...e, pdf: "No pudimos abrir tus archivos. Cierra la app e inténtalo de nuevo." }));
     if (r.canceled || !r.assets[0]) return;
     const a = r.assets[0];
     const base: ArchivoLocal = { id: nuevoIdArchivo(), nombre: a.name, bytes: a.size ?? 0, uri: a.uri, estado: "subiendo", progreso: 0 };

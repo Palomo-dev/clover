@@ -1,5 +1,41 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { alEsconderse, aLoSumo, cadaTanto, crearMemoria, guardaDeSesion, marcaDeSesion } from './red';
+import { alEsconderse, aLoSumo, cadaTanto, conEspera, crearMemoria, esEsperaVencida, guardaDeSesion, marcaDeSesion } from './red';
+
+describe('no esperar para siempre', () => {
+  afterEach(() => vi.useRealTimers());
+  /** Un servidor que recibe y nunca contesta. */
+  const mudo = vi.fn<typeof fetch>((_, init) => new Promise((_si, no) => init?.signal?.addEventListener('abort', () => no(new Error('cortada')))));
+  const cuandoSuelta = async (init?: RequestInit) => {
+    vi.useFakeTimers();
+    const antes = Date.now();
+    const fin = conEspera(mudo)('http://x', init).catch((e: unknown) => ({ e, a: Date.now() - antes }));
+    await vi.advanceTimersByTimeAsync(400_000);
+    return (await fin) as { e: unknown; a: number };
+  };
+
+  it.each([
+    [undefined, 25_000],
+    [{ method: 'POST', body: '{}' }, 90_000],
+    [{ method: 'POST', body: new FormData() }, 300_000],
+  ])('suelta y dice por qué (%o)', async (init, ms) => {
+    const { e, a } = await cuandoSuelta(init);
+    expect(a).toBe(ms);
+    expect(esEsperaVencida(e)).toBe(true);
+  });
+
+  it('lo que responde pasa igual, y sin internet no se confunde con demora', async () => {
+    expect(await (await conEspera(async () => Response.json({ a: 1 }))('http://x')).json()).toEqual({ a: 1 });
+    const e = await conEspera(() => Promise.reject(new TypeError('sin red')))('http://x').catch((x: unknown) => x);
+    expect(esEsperaVencida(e)).toBe(false);
+  });
+
+  it('quien trae su propia señal lleva su propio reloj', async () => {
+    const mia = new AbortController().signal;
+    const hacer = vi.fn<typeof fetch>(async () => new Response());
+    await conEspera(hacer)('http://x', { signal: mia });
+    expect(hacer.mock.calls[0]?.[1]?.signal).toBe(mia);
+  });
+});
 
 describe('memoria corta', () => {
   const armar = () => {

@@ -113,7 +113,9 @@ def test_se_convierte_y_se_borra_el_original(cliente: Any, db: Any, tmp_path: Pa
     assert db.query(Archivo).filter_by(referencia=original).one().eliminado_en is not None
     visto = cliente.get(f"/videos/{codigo}/contenido", headers=cabeceras(token))
     assert visto.status_code == 200 and visto.headers["content-type"] == "video/mp4"
-    assert cliente.get(f"/videos/{codigo}/portada", headers=cabeceras(token)).content.startswith(b"\xff\xd8")
+    # La portada sale como todas las fotos que ve la gente: en WebP, sin los datos de la cámara.
+    portada = cliente.get(f"/videos/{codigo}/portada", headers=cabeceras(token))
+    assert portada.status_code == 200 and portada.headers["content-type"] == "image/webp"
     assert videos.convertir_pendientes(db) == 0
 
 

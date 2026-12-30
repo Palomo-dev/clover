@@ -110,6 +110,8 @@ export default function Codigo() {
         setEstado("exito");
         Vibration.vibrate(20);
         setTimeout(() => {
+          // Con el servidor, la entrada mira si ya envió su identidad: a Inicio o a terminarla.
+          if (repo.origen === "api") return reiniciarPila("/");
           if (ingresando) setAltaHecha(true);
           reiniciarPila(ingresando ? "/inicio" : "/alta/verificacion");
         }, 400);

@@ -12,7 +12,7 @@ import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { BarraPasos, Bloque, Boton, Enlace, Fila, Grupo, Hoja, Pantalla, Texto, TituloGrande, type NombreIcono } from "@/locales";
 import { claro, color, espacio, radio } from "@/tema";
-import { enviarIdentidad } from "@/flujos/f4/acciones";
+import { enviarIdentidad, retomarIdentidad } from "@/flujos/f4/acciones";
 import { AvisoRed, CajaEstado, ErrorLinea, HojaDocumento } from "@/flujos/f4/componentes";
 import { cambiarAlta, useAlta, type EstadoPaso, type IdPaso } from "@/flujos/f4/estado";
 import { reiniciarPila } from "@/flujos/f4/navegar";
@@ -49,6 +49,11 @@ export default function ResumenVerificacion() {
   const listos = PASOS.filter((p) => pasos[p.id] === "lista").length;
   // Primero lo que hay que repetir; si no, lo que sigue en orden.
   const siguiente = PASOS.find((p) => pasos[p.id] === "error") ?? PASOS.find((p) => pasos[p.id] !== "lista");
+
+  // Si no responde, se sigue como si no hubiera nada: las fotos se pueden tomar.
+  useEffect(() => {
+    if (repo.origen === "api" && !variante) retomarIdentidad(repo).catch(() => undefined);
+  }, [repo, variante]);
 
   // Android: el botón atrás del sistema abre «¿Terminas después?».
   useEffect(() => {

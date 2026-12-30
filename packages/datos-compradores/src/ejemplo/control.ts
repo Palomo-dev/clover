@@ -108,7 +108,7 @@ export function crearControlEjemplo(d: Dependencias): MetodosControl & {
   // ---- La escena -----------------------------------------------------------------------------------
   if (d.escena) {
     const hoy = d.ahora();
-    const escala = pais.mes[2]! / 1_000_000;
+    const escala = (pais.mes[2] ?? 1_000_000) / 1_000_000;
     const compra = (rifaId: string, rifa: string, numero: string, hace: number, valor: number) => extras.push({ id: `x-${rifaId}-${numero}`, rifaId, rifa, numero, en: iso(new Date(hoy.getTime() - hace)), valor: Math.max(1, Math.round(valor * escala)) });
     const cara = d.escena === 'pregunta' ? 6.5 : 1;
     compra('moto-yamaha-mt03', 'Moto Yamaha MT-03 2027', '0427', 60_000, 80_000 * cara);
@@ -312,7 +312,7 @@ export function crearControlEjemplo(d: Dependencias): MetodosControl & {
         if (!Number.isInteger(valor) || valor <= 0) throw mal('VALOR_INVALIDO', 'Escribe un valor mayor que cero.', 'datos_invalidos');
         const i = PERIODOS.indexOf(periodo);
         const mayor = PERIODOS.slice(i + 1).find((p) => (limites.get(p)?.valor ?? Infinity) < valor);
-        if (mayor) throw mal('LIMITES_NO_CUADRAN', `Es más que tu límite ${mayor === 'semana' ? 'de la semana' : 'del mes'}: ${plata(limites.get(mayor)!.valor)}.`, 'datos_invalidos');
+        if (mayor) throw mal('LIMITES_NO_CUADRAN', `Es más que tu límite ${mayor === 'semana' ? 'de la semana' : 'del mes'}: ${plata(limites.get(mayor)?.valor ?? 0)}.`, 'datos_invalidos');
         const ahora = d.ahora();
         const antes = limites.get(periodo);
         if (antes?.valor === valor && !antes.cambio) throw mal('SIN_CAMBIOS', 'Ese ya es tu límite.', 'datos_invalidos');
@@ -325,7 +325,10 @@ export function crearControlEjemplo(d: Dependencias): MetodosControl & {
         enOtraMoneda = false;
         limites.set(periodo, { valor, desde: ahora, ...(antes?.obligatorioHasta ? { obligatorioHasta: antes.obligatorioHasta } : {}) });
         const tambienBajaron = PERIODOS.slice(0, i).filter((p) => (limites.get(p)?.valor ?? 0) > valor);
-        for (const p of tambienBajaron) limites.set(p, { ...limites.get(p)!, valor, desde: ahora });
+        for (const p of tambienBajaron) {
+          const antes = limites.get(p);
+          if (antes) limites.set(p, { ...antes, valor, desde: ahora });
+        }
         return { ...ver(), resultado: antes ? ('bajado' as const) : ('puesto' as const), tambienBajaron };
       }),
     quitarLimite: (periodo) =>

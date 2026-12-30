@@ -30,6 +30,14 @@ class LadoSalida(BaseModel):
     sirve: bool = Field(description="Siempre true: si no sirve, responde 422 DOCUMENTO_NO_SIRVE y borra la foto")
 
 
+class AvanceSalida(BaseModel):
+    """Referencias de lo que ya sirvió y falta enviar; null en lo que hay que tomar."""
+
+    frente: str | None
+    respaldo: str | None
+    selfie: str | None = Field(description="Solo mientras se pueda usar: una hora desde que se terminó la prueba")
+
+
 class PruebaEntrada(BaseModel):
     biometria_autorizada: bool = Field(description="La persona autorizó comparar su rostro con la cédula")
 
@@ -59,6 +67,15 @@ def revisar_lado(
     cuerpo: LadoEntrada, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
 ) -> dict[str, Any]:
     return lados.revisar(db, usuario, cuerpo.archivo, cuerpo.lado)
+
+
+@router.get(
+    "/avance",
+    response_model=AvanceSalida,
+    summary="Lo que ya sirvió de tu verificación y falta enviar, para seguir donde ibas",
+)
+def avance(usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)) -> dict[str, str | None]:
+    return lados.avance(db, usuario)
 
 
 @router.post(

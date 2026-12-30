@@ -24,6 +24,7 @@ from app.modulos.rifadores import (
     perfil_publico,
     previa,
     recordatorio_banco,
+    registrados,
     servicio,
     ventas,
     videollamadas,
@@ -31,9 +32,11 @@ from app.modulos.rifadores import (
 from app.modulos.rifadores.esquemas import (
     AgendaVideollamada,
     CertificadoPanel,
+    CiudadSugerida,
     CodigoCuentaEnviado,
     CuentaBancariaPanel,
     CuentaBancariaRespuesta,
+    CuentaRegistrada,
     DecisionCertificado,
     DecisionCertificadoRespuesta,
     DecisionCuenta,
@@ -332,6 +335,16 @@ def ver_perfil_publico(
     return PerfilPublicoRespuesta(**perfil_publico.ver(db, usuario))
 
 
+@router.get(
+    "/rifador/perfil-publico/ciudad-sugerida",
+    response_model=CiudadSugerida,
+    summary="La ciudad que dice mi cédula, para proponerla en el perfil público. No se guarda sola",
+    dependencies=[Depends(limitar("ciudad_sugerida", 20))],
+)
+def ver_ciudad_sugerida(usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)) -> CiudadSugerida:
+    return CiudadSugerida(ciudad=perfil_publico.ciudad_de_cedula(db, usuario))
+
+
 @router.patch(
     "/rifador/perfil-publico",
     response_model=PerfilPublicoRespuesta,
@@ -344,6 +357,22 @@ def editar_perfil_publico(
 
 
 # ---- Panel A3 ------------------------------------------------------------------------------------
+
+
+@panel.get(
+    "/admin/cuentas",
+    response_model=Pagina[CuentaRegistrada],
+    summary="Todas las cuentas registradas, la más nueva primero, también sin terminar (A3)",
+)
+def listar_registrados(
+    tipo: Literal["todos", "rifadores", "compradores", "sin_terminar"] = Query(default="todos"),
+    q: str | None = Query(default=None, max_length=80, description="Nombre, alias, código o correo"),
+    pag: Paginacion = Depends(paginacion),
+    actor: Usuario = Depends(requiere_permiso("perfiles.ver", lectura=True)),
+    db: Session = Depends(obtener_db),
+) -> Pagina[CuentaRegistrada]:
+    filas, total = registrados.listar(db, actor, pag, tipo, q)
+    return pag.armar([CuentaRegistrada(**f) for f in filas], total)
 
 
 @panel.get(

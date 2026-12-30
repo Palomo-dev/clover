@@ -431,7 +431,7 @@ def invitables(
 def foto_grupo(
     ident: str,
     enlace: str | None = Query(None, max_length=12),
-    ancho: fotos.Ancho | None = Query(None, description="320, 800 o 1600 (WebP). Sin él, la original"),
+    ancho: fotos.Ancho | None = Query(None, description="320, 800 o 1600 (WebP). Sin él, 1600"),
     if_none_match: str | None = Header(None, alias="If-None-Match"),
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),

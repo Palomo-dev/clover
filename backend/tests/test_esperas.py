@@ -87,6 +87,23 @@ def test_nadie_le_llena_el_correo_a_otra_persona(db, monkeypatch):
     assert pedir(DUENA) == "ok"
 
 
+def test_una_direccion_no_pide_sms_a_muchos_numeros(db, monkeypatch):
+    """Cada mensaje de texto cuesta. El correo no tiene ese tope y las demás direcciones siguen."""
+    monkeypatch.setattr(obtener_settings(), "limite_consultas_minuto", 30)
+    monkeypatch.setattr(servicio, "SMS_DIA_DIRECCION", 3)
+
+    def pedir(n: int, desde: str) -> str:
+        try:
+            servicio.solicitar_codigo(db, "celular", f"30055501{n:02d}", desde)
+            return "ok"
+        except ErrorClover as e:
+            return e.codigo
+
+    assert [pedir(n, ATACANTE) for n in range(5)] == ["ok"] * 3 + ["MUCHOS_CODIGOS_HOY"] * 2
+    assert pedir(9, DUENA) == "ok"
+    servicio.solicitar_codigo(db, "correo", "laura.duena@ejemplo.com", ATACANTE)
+
+
 def test_el_panel_responde_igual_exista_o_no_la_cuenta(db):
     _persona(db)
 

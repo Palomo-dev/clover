@@ -58,6 +58,24 @@ class ArgumentosInvalidos(ErrorClover):
         super().__init__("ARGUMENTOS_INVALIDOS", mensaje, 422)
 
 
+# Claude rechaza la petición entera si un esquema estricto trae estos límites. Se le dicen con palabras; quien los hace
+# cumplir es `validar_argumentos`.
+_LIMITES = {
+    "minimum": "Mínimo {}.",
+    "maximum": "Máximo {}.",
+    "maxLength": "Hasta {} caracteres.",
+    "maxItems": "Hasta {} elementos.",
+}
+
+
+def _para_claude(regla: dict[str, Any]) -> dict[str, Any]:
+    limpia = {k: _para_claude(v) if k == "items" else v for k, v in regla.items() if k not in _LIMITES}
+    dichos = [frase.format(regla[k]) for k, frase in _LIMITES.items() if k in regla]
+    if dichos:
+        limpia["description"] = " ".join([*filter(None, [regla.get("description")]), *dichos])
+    return limpia
+
+
 @dataclass
 class Herramienta:
     nombre: str
@@ -72,7 +90,7 @@ class Herramienta:
             "description": self.descripcion,
             "input_schema": {
                 "type": "object",
-                "properties": self.propiedades,
+                "properties": {k: _para_claude(v) for k, v in self.propiedades.items()},
                 "required": list(self.propiedades),
                 "additionalProperties": False,
             },
