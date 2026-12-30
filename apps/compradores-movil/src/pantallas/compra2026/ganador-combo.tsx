@@ -1,5 +1,5 @@
 /** «¡Ganaste los 3!» (tablero GanadorCombo): el número, los premios con su fecha máxima y quién responde si falta uno. */
-import { cuantosPremios, fecha, pesos, type Reclamo, type ResultadoSorteo, type Rifa } from "@clover/datos-compradores";
+import { avancePremio, cuantosPremios, fecha, pesos, type Reclamo, type ResultadoSorteo, type Rifa } from "@clover/datos-compradores";
 import { Bloque, CifraMonumental } from "@clover/ui-movil";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
@@ -12,6 +12,7 @@ import { CajaPremio } from "./dibujos";
 
 export function GanasteElCombo({ rifa, boletoId, numero, reclamo, resultado, onAtras }: { rifa: Rifa; boletoId: string; numero: string; reclamo: Reclamo | null; resultado: ResultadoSorteo; onAtras: () => void }) {
   const n = cuantosPremios(rifa);
+  const avance = avancePremio(reclamo);
   return (
     <Pantalla sinZonaInferior style={{ backgroundColor: color.protagonista }} testID="ganador-combo">
       <Cabecera
@@ -38,9 +39,9 @@ export function GanasteElCombo({ rifa, boletoId, numero, reclamo, resultado, onA
         </Bloque>
         <Premios rifa={rifa} reclamo={reclamo} resultado={resultado} />
       </Cuerpo>
-      <Dock nota="Reclamar no tiene costo">
+      <Dock nota={avance === "entregado" ? "Ya te los entregaron todos" : avance === "en_camino" ? `Vas en ${reclamo?.combo?.entregados ?? 0} de ${n}` : "Reclamar no tiene costo"}>
         <Boton iconoFinal="adelante" onPress={() => router.push(`/premio/${boletoId}`)}>
-          Reclamar mis premios
+          {avance === "por_reclamar" ? "Reclamar mis premios" : "Ver mis premios"}
         </Boton>
       </Dock>
     </Pantalla>

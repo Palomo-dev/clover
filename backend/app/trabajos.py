@@ -56,6 +56,7 @@ CARRILES: dict[str, tuple[str, ...]] = {
         "piloto.enviar_correos",
         "transparencia.transparencia_avisos_autoridad",
         "recordar_cuenta_bancaria",
+        "avisos.avisos_recibos",
     ),
     "plazos": (
         "reintentar_eventos",

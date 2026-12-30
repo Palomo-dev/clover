@@ -11,6 +11,8 @@ const config: NextConfig = {
   poweredByHeader: false,
   // Para la imagen de AWS (infra/aws/web/Dockerfile): una carpeta que corre sola, sin node_modules completo.
   ...(process.env.CLOVER_IMAGEN ? { output: "standalone" as const, outputFileTracingRoot: join(raiz, "../..") } : {}),
+  // Carpeta de compilación aparte para correr una segunda copia sin pisar la que está abierta.
+  ...(process.env.CLOVER_DIST ? { distDir: process.env.CLOVER_DIST } : {}),
   devIndicators: false,
   // Cotizaciones, actas y fotos de una entrega: hasta 10 MB cada una.
   experimental: { serverActions: { bodySizeLimit: "22mb" } },

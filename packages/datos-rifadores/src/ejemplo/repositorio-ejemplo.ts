@@ -202,6 +202,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     // ---- Sesión y alta
     obtenerSesion: () => esperar<Sesion>({ rifador, hoy: D.HOY, ensayo: opciones.ensayo ?? false }),
     cerrarSesion: () => Promise.resolve(),
+    registrarTelefono: () => Promise.resolve(),
     obtenerReglas: () => esperar(reglas),
     revisarRegistro: ({ tipoPersona, persona }) => {
       const campos: RevisionRegistro['campos'] = [];

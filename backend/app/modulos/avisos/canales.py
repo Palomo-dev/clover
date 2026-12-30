@@ -1,4 +1,4 @@
-"""Por dónde salen los avisos al teléfono: notificación (push) y SMS. Todavía no hay proveedor de ninguno.
+"""Por dónde salen los avisos al teléfono: notificación (push) y SMS. Los que mandan de verdad, en `proveedores.py`.
 
     push() / sms()                                          # el de `CLOVER_PUSH` y `CLOVER_SMS`; en producción, los
                                                             # simulados no valen: None
@@ -16,16 +16,8 @@ from sqlalchemy.orm import Session
 from app.core.config import obtener_settings
 from app.core.externos import elegir
 from app.modulos.acceso.modelos import MensajeSimulado
-
-
-class ErrorCanal(Exception):
-    """No salió. `destino_invalido`: el teléfono ya no existe para el proveedor (se borra). Sin datos personales."""
-
-    def __init__(self, motivo: str, reintentable: bool = True, destino_invalido: bool = False) -> None:
-        super().__init__(motivo)
-        self.motivo = motivo
-        self.reintentable = reintentable and not destino_invalido
-        self.destino_invalido = destino_invalido
+from app.modulos.avisos.errores import ErrorCanal as ErrorCanal
+from app.modulos.avisos.proveedores import PushExpo, SmsInfobip, SmsTwilio
 
 
 class ProveedorPush(Protocol):
@@ -68,8 +60,12 @@ class SmsSimulado:
 
 
 # Agregar uno: su clase aquí. Las pruebas de `tests/proveedores/test_canales.py` dicen qué debe cumplir.
-PUSH: dict[str, Callable[[], ProveedorPush]] = {"simulado": PushSimulado}
-SMS: dict[str, Callable[[], ProveedorSms]] = {"simulado": SmsSimulado}
+PUSH: dict[str, Callable[[], ProveedorPush]] = {"simulado": PushSimulado, "expo": PushExpo}
+SMS: dict[str, Callable[[], ProveedorSms]] = {
+    "simulado": SmsSimulado,
+    "twilio": SmsTwilio,
+    "infobip": SmsInfobip,
+}
 
 _push: list[ProveedorPush] = []
 _sms: list[ProveedorSms] = []

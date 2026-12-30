@@ -3,7 +3,7 @@
  * Mientras se juega (tableros SorteoVivo y SorteoCaida) muestra la transmisión y el número apenas llega. Con resultado: si es de lotería lleva a la pantalla del resultado; si es de
  * número al azar lo muestra aquí (tablero SorteoResultado).
  */
-import { fecha, fechaHora, horaConSegundos, miles, nivelDe, pasosDelSorteo, relojSorteo, type SorteoRifa } from "@clover/datos-compradores";
+import { avancePremio, fecha, fechaHora, horaConSegundos, miles, nivelDe, pasosDelSorteo, relojSorteo, type SorteoRifa } from "@clover/datos-compradores";
 import { Bloque, CifraMonumental, TEXTO_NIVEL } from "@clover/ui-movil";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import * as Linking from "expo-linking";
@@ -46,7 +46,9 @@ export default function Sorteo() {
       const [sorteo, { rifa }, boletos] = await Promise.all([r.sorteo(id), r.rifa(id).catch(() => ({ rifa: null })), r.boletos().catch(() => [])]);
       // Con lotería el resultado confirmado puede llegar antes de que el sorteo cambie de momento.
       const confirmado = sorteo.tipo !== "numero_aleatorio" && Date.parse(sorteo.horaAutorizada) <= Date.now() ? await r.resultado(id).catch(() => null) : null;
-      return { sorteo, confirmado: Boolean(confirmado), rifa, boletos: boletos.filter((b) => b.rifa.id === id).map((b) => b.boleto) };
+      const premiado = boletos.find((b) => b.rifa.id === id && b.boleto.estado === "ganador");
+      const avance = avancePremio(premiado ? await r.reclamo(premiado.boleto.id).catch(() => null) : null);
+      return { sorteo, avance, confirmado: Boolean(confirmado), rifa, boletos: boletos.filter((b) => b.rifa.id === id).map((b) => b.boleto) };
     },
     [id],
   );
@@ -63,7 +65,7 @@ export default function Sorteo() {
       </MarcoCuenta>
     );
 
-  const { rifa, boletos } = carga.datos;
+  const { rifa, boletos, avance } = carga.datos;
   const s = vivo ?? carga.datos.sorteo;
   const aleatorio = s.tipo === "numero_aleatorio";
   if ((s.momento === "resultado" || carga.datos.confirmado) && !aleatorio) return <Redirect href={`/rifa/${id}/resultado`} />;
@@ -123,7 +125,7 @@ export default function Sorteo() {
           <BotonRecordar nuevaFecha rifaId={id} inicial={s.recordatorio} />
         ) : gane ? (
           <Boton bloque grande iconoFinal="adelante" onPress={() => router.push(mio ? `/premio/${mio.id}` : "/boletos")}>
-            Reclamar mi premio
+            {avance === "por_reclamar" ? "Reclamar mi premio" : "Ver mi premio"}
           </Boton>
         ) : aleatorio ? undefined : (
           <Boton bloque grande onPress={() => router.push(`/rifa/${id}/resultado`)}>

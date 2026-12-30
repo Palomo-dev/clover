@@ -7,9 +7,10 @@
  */
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { fecha, fechaHora, hora, horaConSegundos, huellaCorta, miles, nombreLoteria, type SorteoRifa } from '@clover/datos-compradores';
+import { avancePremio, fecha, fechaHora, hora, horaConSegundos, huellaCorta, miles, nombreLoteria, type SorteoRifa } from '@clover/datos-compradores';
 import { BotonIcono } from '@clover/ui-web';
 import { Icono, Marco, Migas, Pagina } from '@/locales';
+import { useConsulta } from '@/datos/consulta';
 import { Cargando, Columnas, Encabezado, Esqueleto, EstadoErrorCarga, EstadoSinConexion, Tarjeta } from '@/locales/kit';
 import { useSinRed } from '@/locales/f1/comun';
 import { Datos, Filas, Franja, useAviso } from '@/locales/f2/comunes';
@@ -170,6 +171,9 @@ function Resultado({ sorteo, base, alAviso }: { sorteo: SorteoRifa; base: string
   const n = r?.numeroAleatorio;
   const premio = r && ids[r.numero] ? `/boletos/${encodeURIComponent(ids[r.numero] ?? '')}/premio` : '/boletos';
   const nueva = sorteo.reprogramacion?.nuevaFecha;
+  const ganadora = gano && r ? ids[r.numero] : undefined;
+  const reclamo = useConsulta((repo) => repo.reclamo(ganadora ?? '').catch(() => null), [ganadora], { activa: ganadora !== undefined });
+  const avance = avancePremio(reclamo.estado === 'listo' ? reclamo.datos : null);
 
   if (!r || !r.vendido) {
     return (
@@ -225,7 +229,7 @@ function Resultado({ sorteo, base, alAviso }: { sorteo: SorteoRifa; base: string
         <>
           {gano && (
             <Link className="cl-btn cl-btn--bloque cw-sorteo__reclamar" href={premio}>
-              Reclamar mi premio
+              {avance === 'por_reclamar' ? 'Reclamar mi premio' : 'Ver tu premio'}
               <Icono nombre="adelante" />
             </Link>
           )}

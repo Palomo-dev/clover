@@ -352,7 +352,10 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   enviarCodigo(contacto: string): Promise<{ enviadoA: string; expiraEn?: FechaISO; reenviarDesde?: FechaISO }>;
   verificarCodigo(contacto: string, codigo: string): Promise<{ existe: boolean }>;
   registrar(datos: DatosRegistro): Promise<Comprador>;
+  /** Olvida también este teléfono: deja de recibir las notificaciones de la cuenta. */
   cerrarSesion(): Promise<void>;
+  /** A dónde mandar las notificaciones de esta cuenta. `token`: el que da el sistema del teléfono. */
+  registrarTelefono(token: string, plataforma: 'ios' | 'android'): Promise<void>;
   cuenta(): Promise<Cuenta>;
   /** `resultados` y `pasosPremio` siempre quedan activas. */
   guardarNotificaciones(prefs: PreferenciasNotificacion): Promise<void>;

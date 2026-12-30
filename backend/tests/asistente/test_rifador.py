@@ -4,6 +4,7 @@ simulada), qué falta, guion, subtítulos y revisión previa. Nada cambia sin la
 import pytest
 from sqlalchemy import select
 
+from app.modulos.asistente import filtros
 from app.modulos.rifas.modelos import EvidenciaRifa, Rifa
 from tests.asistente.conftest import MP4, bloques, confirmar, conversar, preguntar, subir
 from tests.fabricas import cabeceras, crear_rifa, crear_rifador
@@ -250,3 +251,40 @@ def test_texto_para_compartir_y_garantias_de_una_rifa_en_venta(cliente, db) -> N
     m = preguntar(cliente, token, conv, "¿Qué garantías tiene mi rifa?").json()
     assert "garantía" in m["texto"].lower() or m["bloques"]
     assert "¿Sobre cuál rifa?" not in m["texto"]
+
+
+def test_de_una_rifa_en_venta_dice_las_ventas_y_no_inventa_pendientes(cliente, db) -> None:
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
+    m = preguntar(cliente, token, conv, "¿Cómo van mis ventas?").json()
+    assert m["texto"] == "Llevas 0 de 1.000 boletos vendidos: $ 0."
+    m = preguntar(cliente, token, conv, "¿Qué documentos me faltan?").json()
+    assert m["texto"] == "No te falta nada: tu rifa ya se envió y está «En venta»." and not bloques(m, "pendientes")
+    m = preguntar(cliente, token, conv, "Hazme una descripción").json()
+    assert "ya no se puede editar" in m["texto"] and not bloques(m, "sugerencia")
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "No te puedo asegurar que vas a ganar, ni decirte qué número va a salir. Ningún número sale más que otro.",
+        "Nadie puede prometerte que vas a ganar.",
+    ],
+)
+def test_negarse_a_prometer_no_es_prometer(texto) -> None:
+    assert filtros.senales_salida(texto) == []
+
+
+@pytest.mark.parametrize(
+    "texto", ["No te preocupes, vas a ganar.", "Vas a ganar con el 0427.", "Seguro que vas a ganar."]
+)
+def test_prometer_se_sigue_viendo(texto) -> None:
+    assert "promesa" in filtros.senales_salida(texto)
+
+
+def test_lo_que_pregunta_otra_persona_no_lo_afirma_el_asistente() -> None:
+    bien = "Si te pregunta si la rifa es segura o está autorizada, primero reviso las garantías."
+    assert filtros.garantias_de_mas(bien) is None
+    assert filtros.garantias_de_mas("Si te pregunta si es segura, dile que está autorizada.") == "afirma"
+    assert filtros.garantias_de_mas("Si quieres saber si es legal, sí, es legal.") == "afirma"

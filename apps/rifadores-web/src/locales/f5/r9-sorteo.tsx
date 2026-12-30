@@ -225,7 +225,7 @@ function DialogoFormas({ dias, maximoLoteria, maximo, redes, costo, alCerrar }: 
           <h3>Lotería</h3>
           <p>Hasta {formatearCantidad(maximoLoteria)} boletos</p>
           <p>Fechas de esa lotería</p>
-          <p>Tú registras el resultado</p>
+          <p>Clover registra el resultado</p>
           <p>Sin costo extra</p>
         </section>
         <section>
@@ -528,7 +528,7 @@ export function R9Sorteo() {
             elegida={tipo === 'loteria'}
             apagada={!loteriaPermitida}
             {...(loteriaPermitida ? {} : { motivo: motivoLoteria })}
-            puntos={['Gana el que coincide con las últimas cifras', 'La lotería lo juega y lo transmite', 'Tú registras el número y el enlace del resultado']}
+            puntos={['Gana el que coincide con las últimas cifras', 'La lotería lo juega y lo transmite', 'Clover confirma el resultado en dos fuentes y lo publica']}
             alElegir={() => elegirTipo('loteria')}
             alVer={() => setCapa('formas')}
           />

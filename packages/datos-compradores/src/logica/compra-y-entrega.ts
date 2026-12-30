@@ -415,3 +415,11 @@ export function pasosDelSorteo(s: Pick<SorteoRifa, 'tipo' | 'pasos' | 'momento'>
 /** ¿Ya tiene todo lo que ganó? Un combo se cierra cuando llegó el último premio. */
 export const premioRecibido = (r: Pick<Reclamo, 'combo' | 'entrega'> | null | undefined): boolean =>
   r?.combo ? r.combo.entregados >= r.combo.total : (r?.entrega?.recibido ?? false);
+
+/** En qué va lo que ganó: lo ya entregado no se vuelve a «reclamar». Un combo ya reclamado sigue premio por premio. */
+export type AvancePremio = 'por_reclamar' | 'en_camino' | 'entregado';
+export const avancePremio = (r: Pick<Reclamo, 'combo' | 'entrega' | 'pasos'> | null | undefined): AvancePremio => {
+  if (!r) return 'por_reclamar';
+  if (premioRecibido(r) || (!r.combo && r.entrega?.actaFirmada)) return 'entregado';
+  return r.combo && r.pasos.identidad === 'hecho' ? 'en_camino' : 'por_reclamar';
+};

@@ -35,7 +35,7 @@ from app.modulos.catalogo import niveles
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.jugadores import lugar as lugar_persona
 from app.modulos.jugadores.lugar import LugarPersona
-from app.modulos.rifadores import requisitos
+from app.modulos.rifadores import requisitos, ventas
 from app.modulos.rifas import azar, catalogo_publico, garantias, lugares, premios, reglas
 from app.modulos.rifas import servicio as rifas
 from app.modulos.rifas.modelos import EstadoRifa, PremioRifa, Rifa, TipoEvidencia
@@ -800,8 +800,16 @@ class HerramientasRifador:
             ),
             Herramienta("ver_garantias", DESCRIPCION_GARANTIAS, {"codigo": codigo}, self.ver_garantias),
             Herramienta(
+                "mi_rifa",
+                "Cómo va una rifa: estado, ventas de hoy y en total, compradores, sorteo, premio y dónde se entrega. "
+                "Úsala para hablar de ventas, del sorteo o de la entrega.",
+                {"codigo": codigo},
+                self.mi_rifa,
+            ),
+            Herramienta(
                 "que_falta",
-                "Lista lo que falta para enviar la rifa a revisión y qué se paga antes, si se paga algo.",
+                "Lista lo que falta para enviar un borrador a revisión y qué se paga antes, si se paga algo. Si la "
+                "rifa ya se envió, lo dice.",
                 {"codigo": codigo},
                 self.que_falta,
             ),
@@ -925,8 +933,39 @@ class HerramientasRifador:
     def ver_garantias(self, a: dict[str, Any]) -> dict[str, Any]:
         return _garantias(self.db, self.r, self._rifa(a["codigo"]))
 
+    def mi_rifa(self, a: dict[str, Any]) -> dict[str, Any]:
+        rifa = self._rifa(a["codigo"])
+        v = ventas.ventas(self.db, rifa)
+        perfil = requisitos.perfil(self.db, rifa.rifador_id)
+        return {
+            "premio": rifa.nombre_premio,
+            "descripcion_del_premio": rifa.descripcion,
+            "estado": v["estado_visible"],
+            "ventas": {
+                "vendidos": rifas.miles(v["total"]["boletos"]),
+                "boletos": rifas.miles(v["emitidos"]),
+                "porcentaje": f"{v['total']['porcentaje']} %",
+                "recaudo": formato_pesos(v["total"]["recaudo"], rifa.moneda),
+                "hoy": v["hoy"]["texto"],
+                "compradores": v["compradores_distintos"],
+                "apartados_sin_pagar": v["reservados_ahora"],
+            },
+            "sorteo": _sorteo_texto(self.db, rifa),
+            "entrega": {
+                "ciudad": perfil.ciudad if perfil else None,
+                "como": "Después del sorteo se verifica la identidad de quien gana, se acuerda la fecha y se firma un "
+                "acta de entrega.",
+            },
+        }
+
     def que_falta(self, a: dict[str, Any]) -> dict[str, Any]:
         rifa = self._rifa(a["codigo"])
+        if rifa.estado not in (EstadoRifa.BORRADOR, EstadoRifa.DEVUELTA):
+            visible = garantias.estado_visible(rifa)
+            return {
+                "ya_enviada": f"No te falta nada: tu rifa ya se envió y está «{visible}».",
+                "nota": "No menciones pasos pendientes ni cambios de fecha: ya no se edita.",
+            }
         verificada = nivel.es_verificada(self.db, rifa)
         params = rifas.params_rifa(self.db, rifa)
         evs = rifas.evidencias(self.db, rifa.id)
@@ -972,6 +1011,7 @@ class HerramientasRifador:
 
     def proponer_descripcion(self, a: dict[str, Any]) -> dict[str, Any]:
         rifa = self._rifa(a["codigo"])
+        rifas.exigir_editable(self.db, rifa, bloqueable=False)
         perfil = requisitos.perfil(self.db, rifa.rifador_id)
         evs = rifas.evidencias(self.db, rifa.id)
         partes = [f"{rifa.nombre_premio or 'Premio'}, nuevo."]

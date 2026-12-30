@@ -710,6 +710,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SIN_TEMAS` | Elige al menos un tema o apaga las respuestas automáticas. | asistente |  |
 | `SIN_TRAMITE_PENDIENTE` | Esta rifa no tiene un trámite radicado esperando respuesta. | rifas |  |
 | `SIN_VIDEO` | No llega video por ninguna señal. Empieza a transmitir y vuelve a salir. | transparencia |  |
+| `SMS_NO_ENVIADO` | No pudimos enviarte el código. Inténtalo de nuevo en un momento. | acceso | en, pt |
 | `SNS_NO_DISPONIBLE` | No pudimos comprobar el mensaje. Inténtalo de nuevo. | avisos |  |
 | `SOLICITUD_EN_ESPERA` | Ya pediste entrar a este grupo. Puedes volver a pedirlo desde el {fecha}. | social_mensajes |  |
 | `SOLICITUD_NO_ENCONTRADA` | No has pedido entrar a este grupo. | social_mensajes |  |

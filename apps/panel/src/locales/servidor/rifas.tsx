@@ -54,6 +54,29 @@ export function VideoDelPremio({ s }: { s: RifaServidor }) {
   );
 }
 
+/** Las fotos que subió el rifador, en grande al tocarlas: sin verlas no se puede decir que el premio es real. */
+export function FotosDelPremio({ premios, conNombre }: { premios: readonly Pick<PremioRevision, "id" | "nombre" | "fotos">[]; conNombre?: boolean }) {
+  return premios.map((p) => (
+    <div key={p.id} className="pn-premio-fotos">
+      {conNombre && <p className="cl-campo__etiqueta">{p.nombre}</p>}
+      {p.fotos.length === 0 ? (
+        <p className="pn-pequeno pn-tenue">No subió fotos de este premio.</p>
+      ) : (
+        <ul>
+          {p.fotos.map((ref, i) => (
+            <li key={ref}>
+              <a href={hrefArchivo(ref)} target="_blank" rel="noopener noreferrer" aria-label={`Abrir la foto ${i + 1} de ${p.nombre}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- la sirve el servidor con la sesión de quien revisa */}
+                <img src={hrefArchivo(ref)} alt={`Foto ${i + 1} de ${p.fotos.length} de ${p.nombre}`} loading="lazy" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  ));
+}
+
 function Premio({ p, con, puede, combo, moneda }: { moneda?: string | undefined; p: PremioRevision; con: (accion: string, extra?: Record<string, string>) => string; puede: boolean; combo: boolean }) {
   const mal = p.reglas.filter((x) => !x.cumple && !x.aceptada);
   // Lo que no se alcanzó a leer no frena, pero quien revisa lo confirma mirando el papel.
@@ -73,6 +96,7 @@ function Premio({ p, con, puede, combo, moneda }: { moneda?: string | undefined;
           ...(p.detalle ? [{ etiqueta: "Descripción", valor: p.detalle }] : []),
         ]}
       />
+      <FotosDelPremio premios={[p]} />
       {mal.length + porConfirmar.length > 0 && <ListaReglas className="pn-tras-datos" reglas={[...mal, ...porConfirmar].map(reglaDe)} />}
       {bien.length > 0 && (
         <Pliegue className="pn-tras-lista" titulo={bien.length === 1 ? "1 regla cumple" : `${bien.length} reglas cumplen`} detalle="Factura, serial, propiedad y fotos">

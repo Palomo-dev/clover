@@ -731,6 +731,8 @@ export interface PremioRevision {
   estado: string;
   estadoTexto: string;
   cumple: boolean;
+  /** Las fotos que subió con el premio, en su orden: la primera es la portada. */
+  fotos: string[];
   papeles: { nombre: string; listo: boolean; archivo?: string }[];
   /** Lo que se leyó de la factura. */
   factura?: FacturaLeidaPanel;

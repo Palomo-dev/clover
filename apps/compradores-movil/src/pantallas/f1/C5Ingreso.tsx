@@ -45,11 +45,13 @@ export default function C5Ingreso() {
   const repo = useRepositorio();
   const app = useApp();
   const ahora = useReloj();
-  const [paso, setPaso] = useState<1 | 2 | 3>(1);
+  /* Ya confirmó su código otra vez y le faltaron los datos: no se le pide de nuevo. */
+  const [retomada] = useState(() => app.porTerminar);
+  const [paso, setPaso] = useState<1 | 2 | 3>(retomada ? 3 : 1);
   const conCelular = useIngresoCelular();
   const [elegido, setModo] = useState<Modo | null>(null);
-  const [celular, setCelular] = useState("");
-  const [correo, setCorreo] = useState("");
+  const [celular, setCelular] = useState(retomada && !retomada.correo ? retomada.celular : "");
+  const [correo, setCorreo] = useState(retomada?.correo ?? "");
   const modo: Modo = !conCelular ? "correo" : (elegido ?? (correo ? "correo" : "celular"));
   const [errorContacto, setErrorContacto] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -93,7 +95,7 @@ export default function C5Ingreso() {
 
   const atras = () => {
     setErrorConexion(false);
-    if (paso === 3) setPaso(2);
+    if (paso === 3) setPaso(retomada ? 1 : 2);
     else if (paso === 2) setPaso(1);
     else volverAtras();
   };
@@ -174,6 +176,7 @@ export default function C5Ingreso() {
         app.avisar(`Hola, ${s?.nombre ?? ""}. Ya ingresaste.`);
         await seguir(s);
       } else {
+        app.setPorTerminar(await repo.sesion().catch(() => null));
         setPaso(3);
       }
     } catch (e) {

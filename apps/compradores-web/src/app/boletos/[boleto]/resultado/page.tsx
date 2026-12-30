@@ -8,7 +8,7 @@ import { EnlaceDocumento } from '@/datos/documentos';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { ErrorDatos, fecha, fechaHora, hora, nombreLoteria, numeroGanador, type BoletoConRifa, type Reclamo, type ResultadoSorteo } from '@clover/datos-compradores';
+import { avancePremio, ErrorDatos, fecha, fechaHora, hora, nombreLoteria, numeroGanador, type BoletoConRifa, type Reclamo, type ResultadoSorteo } from '@clover/datos-compradores';
 import { BotonIcono, Etiqueta, Logo } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { Icono, Marco, Migas, Pagina } from '@/locales';
@@ -124,6 +124,7 @@ function Resultado({ datos, resultado }: { datos: Datos; resultado: ResultadoSor
   // Nadie compró el número que salió: nadie ganó y los boletos siguen en juego.
   const sinVender = ganadora ? undefined : resultado.sinVender;
   const varios = mios.length > 1;
+  const avance = avancePremio(reclamo);
   const fichas = varios && (
     <div className="cw-resultado__tuyos">
       <span>{ganadora ? 'Tus otros boletos' : 'Tus boletos'}</span>
@@ -161,10 +162,10 @@ function Resultado({ datos, resultado }: { datos: Datos; resultado: ResultadoSor
             <h2>{rifa.nombre}</h2>
             <p>{rifador.nombre}</p>
             <Link className="cl-btn" href={`/boletos/${ganadora.boleto.id}/premio`}>
-              Reclamar mi premio
+              {avance === 'por_reclamar' ? 'Reclamar mi premio' : 'Ver tu premio'}
               <Icono nombre="adelante" />
             </Link>
-            <small>{reclamo ? `Tienes hasta el ${fecha(reclamo.plazo)} para empezar. Reclamar no tiene costo` : 'Reclamar no tiene costo'}</small>
+            <small>{avance === 'entregado' ? 'Ya te lo entregaron. Guardamos el acta de la entrega' : reclamo ? `Tienes hasta el ${fecha(reclamo.plazo)} para empezar. Reclamar no tiene costo` : 'Reclamar no tiene costo'}</small>
           </div>
         </section>
       ) : sinVender ? (

@@ -34,6 +34,7 @@ from app.modulos.avisos import canales, rebotes
 from app.modulos.avisos.configuracion import config_avisos
 from app.modulos.avisos.enlaces import para_app
 from app.modulos.avisos.modelos import AppAviso, Aviso, AvisoEnvio, CanalEnvio, EstadoEnvioAviso
+from app.modulos.avisos.proveedores import PushExpo
 from app.modulos.avisos.tipos import TIPOS, Tipo
 from app.modulos.catalogo import servicio as catalogo
 
@@ -282,6 +283,59 @@ def _vencido(db: Session, fila: AvisoEnvio) -> bool:
     clave = "avisos_vigencia_correo_horas" if fila.canal == CanalEnvio.CORREO else "avisos_vigencia_celular_horas"
     horas = int(catalogo.parametro(db, clave, 72 if fila.canal == CanalEnvio.CORREO else 12))
     return reloj.ahora() - fila.creado_en > timedelta(hours=horas)
+
+
+RECIBO_DESDE, RECIBO_HASTA = timedelta(minutes=15), timedelta(hours=2)
+
+
+def revisar_recibos(db: Session, lote: int = 300) -> int:
+    """Que Expo reciba una notificación no quiere decir que llegó: unos 15 minutos después dice qué pasó. A un teléfono
+    que ya no tiene la app no se le vuelve a escribir. Devuelve cuántas no llegaron."""
+    push = canales.push()
+    if not isinstance(push, PushExpo):
+        return 0
+    ahora = reloj.ahora()
+    filas = db.scalars(
+        select(AvisoEnvio)
+        .where(
+            AvisoEnvio.canal == CanalEnvio.PUSH,
+            AvisoEnvio.estado == E.ENVIADO,
+            AvisoEnvio.motivo.is_(None),
+            AvisoEnvio.proveedor_id.is_not(None),
+            AvisoEnvio.enviado_en <= ahora - RECIBO_DESDE,
+            AvisoEnvio.enviado_en > ahora - RECIBO_HASTA,
+        )
+        .order_by(AvisoEnvio.enviado_en)
+        .limit(lote)
+        .with_for_update(skip_locked=True)
+    ).all()
+    if not filas:
+        return 0
+    try:
+        recibos = push.recibos([str(f.proveedor_id) for f in filas])
+    except canales.ErrorCanal as e:
+        db.rollback()
+        log.warning("recibos_sin_leer", motivo=e.motivo)
+        return 0
+    malas = 0
+    for f in filas:
+        if f.proveedor_id not in recibos:
+            continue
+        error = recibos[f.proveedor_id]
+        f.motivo = "recibido" if error is None else error[:200]
+        if error is None:
+            continue
+        malas += 1
+        f.estado = E.FALLIDO
+        if error == "DeviceNotRegistered":
+            aviso = db.get_one(Aviso, f.aviso_id)
+            for d in db.scalars(select(DispositivoPush).where(DispositivoPush.usuario_id == aviso.usuario_id)):
+                if rebotes.huella_destino(d.token) == f.destino_huella:
+                    db.delete(d)
+        else:
+            log.warning("notificacion_no_llego", motivo=error)
+    db.commit()
+    return malas
 
 
 CELULAR, TODOS = (CanalEnvio.PUSH, CanalEnvio.SMS), tuple(CanalEnvio)

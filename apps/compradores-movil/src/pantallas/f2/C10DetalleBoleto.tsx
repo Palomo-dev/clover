@@ -2,7 +2,7 @@
  * C10 · Detalle de boleto: los boletos que tienes en la rifa (se deslizan o se eligen por su número), con su QR y su código, cómo va el sorteo, sus datos, cómo sale el ganador y la
  * historia de la rifa. «Verificar» abre C15 con el código puesto. Guardar en fotos, compartir y copiar van en «···».
  */
-import { type BoletoConRifa, type EventoLinea, type Reclamo, esCombo, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, numeroBoleto, pesos, porcentaje, premioRecibido } from "@clover/datos-compradores";
+import { type BoletoConRifa, type EventoLinea, type Reclamo, avancePremio, esCombo, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, numeroBoleto, pesos, porcentaje, premioRecibido } from "@clover/datos-compradores";
 import { Boleto, type EstadoBoleto, ModalCapa, useReducirMovimiento } from "@clover/ui-movil";
 import * as MediaLibrary from "expo-media-library";
 import { router, useLocalSearchParams } from "expo-router";
@@ -232,12 +232,13 @@ export default function C10DetalleBoleto() {
   const enJuego = boleto.estado === "en_venta";
   const [titulo, texto] =
     boleto.estado === "ganador"
-      ? [`Ganaste con el ${numero}`, reclamo && !premioRecibido(reclamo) ? (combo && reclamo.combo && reclamo.pasos.identidad === "hecho" ? `Has recibido ${reclamo.combo.entregados} de ${reclamo.combo.total} premios.` : `Reclama ${combo ? "tus premios" : "tu premio"} antes del ${fecha(reclamo.plazo)}.`) : combo ? "Guardamos tu boleto y las actas de la entrega." : "Guardamos tu boleto y el acta de la entrega."]
-      : boleto.estado === "no_ganador" && ganadorNumero
-        ? [`Ganó el ${ganadorNumero}`, "Guardamos tu boleto y la evidencia del sorteo."]
+      ? [`Ganaste con el ${numero}`, reclamo && !premioRecibido(reclamo) ? (combo && reclamo.combo && reclamo.pasos.identidad === "hecho" ? `Has recibido ${reclamo.combo.entregados} de ${reclamo.combo.total} premios.` : avancePremio(reclamo) === "entregado" ? "Ya te lo entregaron. Falta tu declaración para cerrar." : `Reclama ${combo ? "tus premios" : "tu premio"} antes del ${fecha(reclamo.plazo)}.`) : combo ? "Guardamos tu boleto y las actas de la entrega." : "Guardamos tu boleto y el acta de la entrega."]
+      : boleto.estado === "no_ganador"
+        ? [ganadorNumero ? `Ganó el ${ganadorNumero}` : "Esta vez no ganaste", "Guardamos tu boleto y la evidencia del sorteo."]
         : enJuego
           ? [cuenta?.texto ?? "En juego", `El sorteo es el ${fecha(rifa.fechaSorteo)} a las ${hora(rifa.fechaSorteo)}. Te avisamos apenas salga.`]
           : ["Confirmando el resultado", "Comparamos el premio mayor en dos fuentes oficiales antes de publicarlo."];
+  const avance = avancePremio(reclamo);
   const pideReclamo = boleto.estado === "ganador" && reclamo && !premioRecibido(reclamo);
   const verificar = () => router.push(`/verificar/${boleto.codigo}`);
 
@@ -349,7 +350,7 @@ export default function C10DetalleBoleto() {
 
       <Dock>
         {pideReclamo ? (
-          <Boton onPress={() => router.push(`/premio/${boleto.id}`)}>{combo ? (reclamo.pasos.identidad === "hecho" ? "Ver mis premios" : "Reclamar mis premios") : "Reclamar mi premio"}</Boton>
+          <Boton onPress={() => router.push(`/premio/${boleto.id}`)}>{combo ? (avance === "por_reclamar" ? "Reclamar mis premios" : "Ver mis premios") : avance === "por_reclamar" ? "Reclamar mi premio" : "Ver mi premio"}</Boton>
         ) : boleto.estado === "no_ganador" || boleto.estado === "sorteo_pendiente" ? (
           <Boton onPress={() => router.push(`/rifa/${rifa.id}/resultado`)}>{boleto.estado === "no_ganador" ? "Ver el resultado" : "Ver cómo va"}</Boton>
         ) : (

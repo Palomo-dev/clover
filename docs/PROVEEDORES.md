@@ -13,9 +13,9 @@ internet, en Colombia*. Que su reglamento no mencione las rifas no es un permiso
 | Pagos | Kushki | PayU | `app/modulos/pagos/pasarela.py`, `CLOVER_PASARELA` |
 | Banco (pagar premios y rifadores) | Cobre | Mono | `app/modulos/dinero_entrega/proveedores.py`, `CLOVER_BANCO` |
 | Operador de la rifa | Grupo Empresarial en Línea (Paga Todo) | La Única; loterías departamentales | `app/modulos/operador/adaptadores.py` |
-| Avisos al celular | Expo Push | Firebase y Apple directo | `app/modulos/avisos/canales.py`, `CLOVER_PUSH` |
-| SMS | LabsMobile | Hablame; Twilio de respaldo | `app/modulos/avisos/canales.py`, `CLOVER_SMS` |
-| Análisis de videos | Amazon Rekognition + Amazon Transcribe + Claude | Sightengine | `app/core/analisis.py` |
+| Avisos al celular | Expo Push (elegido el 29/12/2026, conector listo) | Firebase y Apple directo | `app/modulos/avisos/proveedores.py`, `CLOVER_PUSH=expo` |
+| SMS | Infobip (conector listo) | Twilio de respaldo (conector listo); Inalambria Express | `app/modulos/avisos/proveedores.py`, `CLOVER_SMS` |
+| Análisis de videos | Propio, con Python, en nuestro servidor (por construir) | Amazon Rekognition + Amazon Transcribe; Sightengine | `app/core/analisis.py` |
 | Sorteo en vivo | Mux (elegido y conectado el 29/12/2026) | Cloudflare Stream | `transparencia/adaptadores/transmision_mux.py`, `CLOVER_MUX_*` |
 | Conversión de videos | Propia, en nuestro servidor | — | `social_contenido/conversion.py`, `CLOVER_SOCIAL_VIDEO` |
 
@@ -68,17 +68,38 @@ el resultado se consulta 15 minutos después y se borra a las 24 horas. Activar 
 sin nuestra llave: <https://docs.expo.dev/push-notifications/sending-notifications/>. Igual hace falta la cuenta de Apple
 Developer y un proyecto de Firebase.
 
+El conector (`PushExpo`) manda, repite lo que falló y a los 15 minutos borra los teléfonos que ya no tienen la app. Las dos
+apps registran el teléfono al ingresar y lo quitan al salir. Para que llegue el primero faltan, en las cuentas del dueño:
+
+1. El proyecto en Expo: `eas init` en cada app escribe su `extra.eas.projectId` en `app.json`. Sin él, no se registra nada.
+2. Firebase (FCM V1) para Android y la cuenta paga de Apple Developer para iPhone, cargadas con `eas credentials`.
+3. Instalar una versión propia de la app: en Expo Go no llegan. <https://docs.expo.dev/push-notifications/push-notifications-setup/>
+4. `CLOVER_PUSH=expo` y, si se enciende la seguridad reforzada, `CLOVER_EXPO_TOKEN`.
+
 ## SMS
 
 | Proveedor | Precio leído | Documentación |
 |---|---|---|
-| LabsMobile | desde 7,4 pesos | <https://labsmobile.com/en/sms-api/api-versions/http-rest-post-json> |
-| Hablame | 6 pesos, compra mínima de 50.000 | <https://www.hablame.co/sms/> (la página para programadores no abrió) |
-| Twilio | US$ 0,0592 por parte de mensaje | <https://www.twilio.com/docs/messaging/api> |
+| **Infobip** | US$ 0,00386 en promedio | <https://www.infobip.com/sms/pricing>, <https://www.infobip.com/docs/api/channels/sms/outbound-sms/send-message/send-sms-messages> |
+| Twilio | US$ 0,0592 por parte de mensaje | <https://www.twilio.com/en-us/sms/pricing/co>, <https://www.twilio.com/docs/messaging/api> |
+| Inalambria Express | 6.000 por $ 149.994 | <https://www.inalambria.express/co/precios>, <https://www.inalambria.express/co/api-sms> |
+| Onurix | de $ 15,97 a $ 5,79 más IVA; pide RUT, contrato y Cámara de Comercio | <https://www.onurix.com/precios/> |
+| Plivo | US$ 0,0471; Movistar US$ 0,3789 | <https://www.plivo.com/sms/pricing/co/> |
 
-Ninguna página leída prohíbe las rifas. Falta confirmar con cada uno el aviso de entrega y el volumen mínimo de esos precios.
+Precios leídos el 29/12/2026. LabsMobile y Hablame se descartaron: su registro no funcionó.
+
+**10.000 registros, con un SMS cada uno** (dólar a $ 3.407): Infobip ≈ US$ 39; Inalambria ≈ $ 300.000; Twilio ≈ US$ 592. Cada
+reenvío y cada ingreso posterior también cuesta. El código por correo casi no cuesta.
+
+Los textos salen sin las tildes que obligan a partir el mensaje: con una sola «ó» costaría el doble (`texto_de_sms`). Falta
+preguntarle por escrito al elegido si acepta rifas autorizadas. Los códigos de ingreso salen por SMS solo con el correo real
+encendido, `CLOVER_SMS` puesto y `CLOVER_PILOTO_CERRADO=false`.
 
 ## Análisis de videos
+
+Sirve para revisar un video **antes** de mostrarlo: contenido prohibido (sexo, violencia), promesas falsas en lo que se dice o
+se lee, y que el premio sea el publicado. Nunca rechaza solo: lo dudoso va a una persona. Se puede hacer en nuestro servidor con
+Python y modelos abiertos, sin pagar por minuto; está por construir. Los proveedores quedan de respaldo:
 
 - **Amazon Rekognition**, contenido prohibido en video guardado: US$ 0,10 por minuto.
   <https://docs.aws.amazon.com/rekognition/latest/dg/moderation.html>. El análisis *en vivo* cerró para clientes nuevos el
@@ -106,5 +127,5 @@ Amazon IVS (<https://docs.aws.amazon.com/ivs/>).
 1. Operador: sin él no hay rifas autorizadas, y puede imponer la pasarela o el sistema de sorteo.
 2. Kushki y PayU a la vez, con la misma pregunta por escrito.
 3. Cobre, cuando la pasarela diga cómo abona el dinero.
-4. Expo y Amazon: basta con abrir las cuentas. Mux ya está abierta: falta pasarla a «pay as you go».
-5. SMS: al final, porque los códigos ya llegan por correo.
+4. Expo (con Firebase y Apple) y Amazon: basta con abrir las cuentas. Mux ya está paga y conectada.
+5. Infobip: abrir la cuenta y recargarla. Mientras tanto, los códigos llegan por correo.

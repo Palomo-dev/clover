@@ -18,6 +18,7 @@ export function premiosDe(d: J): PremioRevision[] {
       estado: texto(p.estado) ?? "",
       estadoTexto: texto(p.estado_texto) ?? "",
       cumple: p.cumple === true,
+      fotos: textos(p.fotos),
       papeles: lista(p.papeles).map((x) => ({ nombre: texto(x.nombre) ?? "", listo: x.listo === true, ...si("archivo", texto(x.archivo_ref)) })),
       reglas: lista(p.chequeo).map((c) => ({
         clave: texto(c.clave) ?? "",

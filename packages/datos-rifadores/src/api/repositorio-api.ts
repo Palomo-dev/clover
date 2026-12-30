@@ -114,6 +114,7 @@ export { enBogota };
 export const OPERACIONES_API = [
   'obtenerSesion',
   'cerrarSesion',
+  'registrarTelefono',
   'obtenerReglas',
   'obtenerCategorias',
   'listarBancos',
@@ -1226,6 +1227,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   let reemplazada = false;
   /** Token que entró solo con `correoEnsayo`: cuando vence, se renueva sin preguntar. */
   let tokenEnsayo: string | null = null;
+  let telefono: string | null = null;
   function entrarEnsayo(): Promise<boolean> {
     if (reemplazada) return Promise.resolve(false);
     entrando ??= intentarEntrar().finally(() => {
@@ -1441,12 +1443,23 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       const s: Sesion = { rifador: rifadorDesdeApi(perfil, cuenta, publico, usuario), hoy: enBogota(e.hora_servidor).fecha, ensayo: e.es_ensayo };
       return s;
     },
+    registrarTelefono: async (token, plataforma) => {
+      await conSesion('/usuarios/yo/dispositivos', { method: 'POST', json: { token, plataforma } });
+      telefono = token;
+    },
     cerrarSesion: async () => {
       const t = leerToken();
+      const suyo = telefono;
+      telefono = null;
       pendiente = null;
       tokenEnsayo = null;
       // Primero se avisa al servidor (la llamada lleva el token) y enseguida se borra aquí: sin conexión también se sale.
-      const aviso = t ? pedir('/acceso/sesiones/actual', { method: 'DELETE' }).catch(() => undefined) : undefined;
+      const aviso = t
+        ? (suyo ? pedir(`/usuarios/yo/dispositivos/${encodeURIComponent(suyo)}`, { method: 'DELETE' }).catch(() => undefined) : Promise.resolve())
+            // El token ya se borró de aquí: va puesto, para que la sesión se cierre después de quitar el teléfono.
+            .then(() => pedir('/acceso/sesiones/actual', { method: 'DELETE', ...(suyo ? { headers: { Authorization: `Bearer ${t}` } } : {}) }))
+            .catch(() => undefined)
+        : undefined;
       guardar(null);
       await aviso;
     },

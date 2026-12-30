@@ -98,6 +98,20 @@ describe("C2 · Ficha de la rifa", () => {
     expect(screen.queryByRole("button", { name: "Elegir números" })).toBeNull();
   });
 
+  it.each([
+    ["no_ganador", "Este boleto no ganó"],
+    ["ganador", "Este boleto ganó"],
+  ] as const)("ya sorteada, dice qué pasó con tu boleto: %s", async (estado, texto) => {
+    const base = crearRepoPrueba();
+    const lista = await base.boletos();
+    const mio = lista.find((b) => b.rifa.id === "iphone-17-pro")!;
+    base.boletos = async () => [{ ...mio, boleto: { ...mio.boleto, estado } }];
+    conParametros({ id: "iphone-17-pro" });
+    await pintar(<C2Ficha />, { repositorio: base });
+    expect(await screen.findByText(texto)).toBeTruthy();
+    expect(screen.queryByText("Confirmando el resultado")).toBeNull();
+  });
+
   it("con ventas cerradas cambia la barra de compra", async () => {
     conParametros({ id: "iphone-17-pro" });
     await pintar(<C2Ficha />, { repositorio: crearRepoPrueba({ sesionIniciada: false }) });

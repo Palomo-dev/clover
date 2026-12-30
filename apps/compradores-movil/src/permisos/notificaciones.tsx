@@ -2,10 +2,13 @@
 import type { AvisoBandeja } from "@clover/datos-compradores";
 import { router, type Href } from "expo-router";
 import { useEffect } from "react";
+import { useRegistrarTelefono } from "@clover/ui-movil";
 import { useRepositorio } from "@/datos/repositorio";
+import { useApp } from "@/estado/app";
+import { useIdioma } from "@/idiomas";
 import { ponerSinLeer } from "@/pantallas/cuenta/avisos-comun";
 import { rutaDeAviso } from "@/pantallas/cuenta/rutas";
-import { alTocarNotificacion } from "./permisos";
+import { alTocarNotificacion, avisosDelSistema, PROYECTO_EXPO } from "./permisos";
 
 /** Lo que manda el servidor: `{aviso, app, enlace: {pantalla, ruta, datos}}`. Lo que no se entiende abre la bandeja. */
 export function destinoDeNotificacion(datos: unknown): { ruta: string; aviso?: string } {
@@ -18,6 +21,9 @@ export function destinoDeNotificacion(datos: unknown): { ruta: string; aviso?: s
 
 export function AlTocarNotificacion() {
   const repo = useRepositorio();
+  const { sesion } = useApp();
+  const { t } = useIdioma();
+  useRegistrarTelefono({ avisos: avisosDelSistema(), proyecto: PROYECTO_EXPO, cuenta: sesion?.id ?? null, nombreCanal: t("Avisos"), registrar: (token, plataforma) => repo.registrarTelefono(token, plataforma) });
   useEffect(
     () =>
       alTocarNotificacion((datos) => {

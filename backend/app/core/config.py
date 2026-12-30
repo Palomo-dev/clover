@@ -77,6 +77,7 @@ class Settings(BaseSettings):
     # Avisos al teléfono: un nombre de `avisos/canales.py: PUSH` y `SMS`. Sin uno real, en producción quedan «omitido».
     push: str = "simulado"
     sms: str = "simulado"
+    piloto_cerrado: bool = True  # solo invitados: la política la aplica `acceso/notificador_correo.py`
     # Marca explícita de que la API está expuesta en internet aunque use adaptadores simulados.
     en_internet: bool = False
     # Registro del jugador (Coljuegos 2025, 3.3.2.1). Lector del documento: «propio» (módulo `identidad`: lee la cédula
@@ -131,8 +132,8 @@ class Settings(BaseSettings):
 
     @property
     def ingreso_celular(self) -> bool:
-        """Con el correo real no hay proveedor de SMS: el ingreso es solo con correo."""
-        return self.notificador == "simulado"
+        """Con el correo real hace falta quien mande los SMS, y el piloto abierto: sus invitados entran con correo."""
+        return self.notificador == "simulado" or (self.sms != "simulado" and not self.piloto_cerrado)
 
     @property
     def permite_herramientas_de_ensayo(self) -> bool:

@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { rifaServidorDe } from "@/datos/api/rifas";
-import { PremiosServidor, VideoDelPremio } from "./rifas";
+import { FotosDelPremio, PremiosServidor, VideoDelPremio } from "./rifas";
 
 afterEach(cleanup);
 
@@ -42,6 +42,22 @@ describe("la factura leída en A4", () => {
   it("solo enlaza una dirección segura", () => {
     pintar(detalle({}, "javascript:alert(1)"));
     expect(screen.queryByText("Comprobarla en la DIAN")).toBeNull();
+  });
+});
+
+describe("las fotos del premio en A4", () => {
+  const con = (fotos: string[]) => ({ plan_premios: { premios: [{ ...detalle({}).plan_premios.premios[0], fotos }] } });
+
+  it("se ven con el premio y cada una se abre completa", () => {
+    pintar(con(["ARC-f1", "ARC-f2"]));
+    const fotos = screen.getAllByRole("img");
+    expect(fotos.map((f) => f.getAttribute("src"))).toEqual(["/rifas/archivo?ref=ARC-f1", "/rifas/archivo?ref=ARC-f2"]);
+    expect(screen.getByRole("link", { name: "Abrir la foto 2 de Moto" }).getAttribute("href")).toBe("/rifas/archivo?ref=ARC-f2");
+  });
+
+  it("si no subió ninguna, lo dice antes de confirmar", () => {
+    render(<FotosDelPremio premios={rifaServidorDe(con([])).premios} />);
+    expect(screen.getByText("No subió fotos de este premio.")).toBeTruthy();
   });
 });
 

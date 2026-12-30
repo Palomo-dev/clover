@@ -101,11 +101,13 @@ export function Reglas({ d, parametros }: { d: DetalleRevision; parametros: Para
     ...(c.porConfirmar ? { dice: "Por confirmar" } : !c.cumple && c.tipo === "riesgo" ? { dice: "Punto de riesgo" } : {}),
   });
   const reglas = d.chequeo.filter((c) => c.tipo === "regla");
-  const mal = d.chequeo.filter((c) => !c.cumple);
-  const bien = d.chequeo.filter((c) => c.cumple);
+  /* Lo que falta confirmar todavía no cumple: va arriba, a la vista. */
+  const cumple = (c: ChequeoRegla) => c.cumple && !c.porConfirmar;
+  const mal = d.chequeo.filter((c) => !cumple(c));
+  const bien = d.chequeo.filter(cumple);
   const todas = mal.length === 0 && nivel === "autorizada" && d.estado === "por_revisar";
   return (
-    <SeccionDetalle titulo="Reglas" accion={<span className="pn-tenue">{`${reglas.filter((c) => c.cumple).length} de ${reglas.length} cumplen`}</span>}>
+    <SeccionDetalle titulo="Reglas" accion={<span className="pn-tenue">{`${reglas.filter(cumple).length} de ${reglas.length} cumplen`}</span>}>
       {mal.length > 0 && <ListaReglas reglas={mal.map(regla)} />}
       {bien.length > 0 && (
         <Pliegue

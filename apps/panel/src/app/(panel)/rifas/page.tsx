@@ -30,7 +30,7 @@ import {
 
 import { DialogoAprobarConPruebas } from "@/locales/servidor/DialogoAprobarConPruebas";
 import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
-import { CondicionesRifa, DocumentosServidor, PedidosDePapel, PremiosServidor, SemaforoRifa, VideoDelPremio } from "@/locales/servidor/rifas";
+import { CondicionesRifa, DocumentosServidor, FotosDelPremio, PedidosDePapel, PremiosServidor, SemaforoRifa, VideoDelPremio } from "@/locales/servidor/rifas";
 
 export const metadata = { title: "Revisión de rifas" };
 
@@ -433,6 +433,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
               comprobaciones={s.comprobaciones}
               frenada={frenada(s.revision)}
             >
+              <FotosDelPremio premios={s.premios} conNombre={s.combo} />
               <p className="pn-pequeno pn-tenue">Desde ahora no podrás capturar ni confirmar su sorteo.</p>
             </DialogoAprobarConPruebas>
           )}
@@ -447,7 +448,9 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
                 ocultos={{ id: d.id, premio: elPremio.id }}
                 comprobaciones={s.comprobaciones.filter((c) => c.premioId === elPremio.id)}
                 frenada={frenada(elPremio.revision)}
-              />
+              >
+                <FotosDelPremio premios={[elPremio]} />
+              </DialogoAprobarConPruebas>
               <DialogoServidor
                 titulo={`¿Devolver ${elPremio.nombre}?`}
                 detalle={`${d.rifador} corrige solo este premio. Los demás siguen como están.`}
@@ -511,6 +514,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
             textoBoton="Aprobar"
             tono="aprobar"
           >
+            {s && <FotosDelPremio premios={s.premios} conNombre={s.combo} />}
             {nivel === "verificada" ? (
               <>
                 <p className="pn-nota">

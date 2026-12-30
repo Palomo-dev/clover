@@ -4,7 +4,7 @@ import type { LugarVenta, PremioComboReclamo, RespaldoPremio, RespaldoPublico, R
 import {
   alcance, casillasDe, citaIcs, ciudadDeDireccion, conY, diaYMes, direccionDeEntrega, enumerar, esCodigoRespaldo, estadoDelCodigo, filaDePremio, franjaConArticulo, franjaCorta,
   loQueSigue, lugaresDeError, minimoDe, minutosReservados, momentoCaso, nombreCorto, nombreLugar, palabraPremio, papelesDelCombo, pasosDelCaso, pasosDelSorteo, pideUbicacion, porCercania, porFecha,
-  porQueNoRespaldo, premioEnFrase, premioRecibido, respaldoDeQr, respuestaRespaldo, seCompraDesde, textoMinimo, tituloEscritura, veredicto,
+  porQueNoRespaldo, premioEnFrase, premioRecibido, avancePremio, respaldoDeQr, respuestaRespaldo, seCompraDesde, textoMinimo, tituloEscritura, veredicto,
 } from './compra-y-entrega';
 
 const premio = (d: Partial<PremioComboReclamo>) => ({ id: 'p', orden: 1, nombre: 'Renault Kwid 2027', categoriaCodigo: 'carro', entregado: false, ...d }) as PremioComboReclamo;
@@ -244,5 +244,16 @@ describe('entregar y sortear', () => {
     expect(premioRecibido(combo(3))).toBe(true);
     expect(premioRecibido({ entrega: { recibido: true } } as never)).toBe(true);
     expect(premioRecibido(null)).toBe(false);
+  });
+
+  it('lo ya entregado no se vuelve a reclamar', () => {
+    const r = (identidad: string, mas: object = {}) => ({ pasos: { identidad }, ...mas }) as never;
+    expect(avancePremio(null)).toBe('por_reclamar');
+    expect(avancePremio(r('actual'))).toBe('por_reclamar');
+    expect(avancePremio(r('hecho'))).toBe('por_reclamar');
+    expect(avancePremio(r('hecho', { entrega: { recibido: true } }))).toBe('entregado');
+    expect(avancePremio(r('hecho', { entrega: { actaFirmada: true, recibido: false } }))).toBe('entregado');
+    expect(avancePremio(r('hecho', { combo: { entregados: 1, total: 3 }, entrega: { actaFirmada: true } }))).toBe('en_camino');
+    expect(avancePremio(r('hecho', { combo: { entregados: 3, total: 3 } }))).toBe('entregado');
   });
 });

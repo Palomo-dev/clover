@@ -509,6 +509,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       : { headers: token ? { Authorization: `Bearer ${token}` } : {} };
   /** Mientras se cierra la sesión a propósito no se avisa que se perdió. */
   let cerrando = false;
+  /** El teléfono que recibe las notificaciones de esta cuenta. */
+  let telefono: string | null = null;
 
   /** Un 401 con sesión: el token ya no sirve (se olvida) y se avisa a la app (sesión única o vencida). */
   function perderSesion(error: ErrorDatos): void {
@@ -1575,9 +1577,19 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       return M.compradorDe(await llamar('PUT /usuarios/yo/datos', { cuerpo: M.datosCompradorDe(datos) }));
     },
 
+    async registrarTelefono(token, plataforma) {
+      exigirSesion();
+      await llamar('POST /usuarios/yo/dispositivos', { cuerpo: { token, plataforma } });
+      telefono = token;
+    },
+
     async cerrarSesion() {
       cerrando = true;
+      const suyo = telefono;
+      telefono = null;
       try {
+        // Si no se pudo quitar, igual se sale.
+        if (suyo && leerToken()) await llamar('DELETE /usuarios/yo/dispositivos/{token}', { ruta: { token: suyo } }).catch(() => undefined);
         if (leerToken()) await llamar('DELETE /acceso/sesiones/actual');
       } catch (e) {
         // Si la sesión ya no servía (vencida o reemplazada), cerrarla no es un error.

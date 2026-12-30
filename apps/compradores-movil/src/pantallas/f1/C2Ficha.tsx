@@ -228,6 +228,17 @@ function Ficha() {
   const pct = porcentaje(vendidos, rifa.cantidadBoletos);
   const autorizacion = autorizacionDe(rifa);
   const sorteada = Date.parse(rifa.fechaSorteo) < ahora;
+  /* Lo que ya se sabe de su boleto manda sobre la fecha. */
+  const deTuBoleto =
+    boleto?.estado === "ganador"
+      ? "Este boleto ganó"
+      : boleto?.estado === "no_ganador"
+        ? cuantos > 1
+          ? "Esta vez no ganaste"
+          : "Este boleto no ganó"
+        : sorteada
+          ? "Confirmando el resultado"
+          : "Sorteo pendiente";
   const combo = esCombo(rifa) ? cuantosPremios(rifa) : 0;
   /* Si quedan menos que el mínimo, se venden sueltos. */
   const minimo = minimoDe(rifa, libres);
@@ -291,13 +302,13 @@ function Ficha() {
             ) : null}
 
             {boleto ? (
-              <Pressable onPress={() => router.push(`/boleto/${boleto.id}`)} accessibilityRole="button" accessibilityLabel={`Tu boleto ${boleto.numero}, sorteo pendiente. Ver boleto`}>
+              <Pressable onPress={() => router.push(`/boleto/${boleto.id}`)} accessibilityRole="button" accessibilityLabel={`Tu boleto ${boleto.numero}, ${deTuBoleto.toLowerCase()}. Ver boleto`}>
                 <Bloque tono="negro" style={{ gap: 2 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                     <View style={{ gap: 2 }}>
                       <Texto nivel="pieFuerte">{cuantos > 1 ? `Tienes ${cuantos} boletos` : "Tu boleto"}</Texto>
                       <Texto style={{ ...mono, fontSize: 52, lineHeight: 56, letterSpacing: -2.3 }}>{boleto.numero}</Texto>
-                      <Texto nivel="pieFuerte">{sorteada ? "Confirmando el resultado" : "Sorteo pendiente"}</Texto>
+                      <Texto nivel="pieFuerte">{deTuBoleto}</Texto>
                     </View>
                     <Icono nombre="adelante" tamano={24} color={color.lienzo} />
                   </View>

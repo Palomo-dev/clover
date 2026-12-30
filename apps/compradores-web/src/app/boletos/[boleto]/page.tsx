@@ -9,7 +9,7 @@ import { useDescargar } from '@/datos/documentos';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
-import { fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, pesos, type BoletoConRifa, type EventoLinea, type Reclamo, type SelloBoleto } from '@clover/datos-compradores';
+import { avancePremio, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, pesos, type BoletoConRifa, type EventoLinea, type Reclamo, type SelloBoleto } from '@clover/datos-compradores';
 import { BotonIcono, InsigniaVerificado, SelloGarantias } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
@@ -132,7 +132,7 @@ function Detalle({ datos }: { datos: Datos }) {
   const jugada = Boolean(rifa.resultado) || ganador || noGano;
   const enEspera = !jugada && (cuenta ? cuenta.tipo === 'confirmando' : false);
   const combo = reclamo?.combo;
-  const entregado = combo ? combo.entregados === combo.total : Boolean(reclamo?.entrega?.recibido);
+  const entregado = combo ? combo.entregados === combo.total : avancePremio(reclamo) === 'entregado';
   // Un combo ya reclamado se sigue premio por premio.
   const enCamino = combo && !entregado && reclamo.pasos.identidad === 'hecho' ? combo : undefined;
   const resultado = `/boletos/${boleto.id}/resultado`;

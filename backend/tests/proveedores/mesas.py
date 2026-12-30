@@ -4,9 +4,14 @@ BANCOS` o a `avisos/canales.py: PUSH` y `SMS`, va aquí su mesa; sin ella la sui
 
 La mesa finge el otro lado (sus servidores), no el adaptador: `se_cae` corta la red, no reemplaza el método."""
 
+import json
 from typing import Any
 
+from pydantic import SecretStr
+
+from app.modulos.acceso.notificador_correo import Respuesta
 from app.modulos.avisos import canales
+from app.modulos.avisos.proveedores import ConfigCelular, PushExpo, SmsInfobip, SmsTwilio
 from app.modulos.dinero_entrega import proveedores as b
 from app.modulos.pagos import pasarela as p
 from tests.proveedores.falsos import BancoDePrueba, CanalDePrueba, PasarelaDePrueba, PushDePrueba, SmsDePrueba
@@ -146,6 +151,81 @@ class MesaCanal:
         return self.clase.enviados
 
 
+class MesaPorInternet:
+    """Los que hablan por internet: se finge lo que contesta su servidor, y corre el conector de verdad."""
+
+    def __init__(self, clase: type) -> None:
+        self.enviados: list[tuple[str, str]] = []
+        self.pedidos: list[tuple[str, dict[str, str], bytes]] = []
+        self.fallas: list[Exception | Respuesta] = []
+        mesa = self
+        config = ConfigCelular(
+            _env_file=None,
+            twilio_cuenta="AC1",
+            twilio_llave="SK1",
+            twilio_secreto=SecretStr("secreto-de-prueba"),
+            twilio_remitente="+15550001111",
+            infobip_url="abc.api.infobip.com",
+            infobip_llave=SecretStr("llave-de-prueba"),
+        )
+
+        class Conectado(clase):  # type: ignore[misc, valid-type]
+            def __init__(self) -> None:
+                super().__init__(config, mesa._servidor)
+
+            def enviar(self, db: Any, destino: str, *resto: Any) -> str:
+                mesa._ahora = (destino, resto[-1])
+                return str(super().enviar(db, destino, *resto))
+
+        self.clase = Conectado
+        self._ahora = ("", "")
+
+    def _servidor(self, metodo: str, url: str, cabeceras: dict[str, str], cuerpo: bytes, espera: float) -> Respuesta:
+        self.pedidos.append((url, cabeceras, cuerpo))
+        if self.fallas:
+            falla = self.fallas.pop(0)
+            if isinstance(falla, Exception):
+                raise falla
+            return falla
+        destino, clave = self._ahora
+        self.enviados.append((destino, clave))
+        uno = f"id-{clave}"
+        return self._dice(
+            200,
+            data={"status": "ok", "id": uno},
+            sid=uno,
+            messages=[{"messageId": uno, "status": {"groupName": "PENDING"}}],
+        )
+
+    @staticmethod
+    def _dice(estado: int, **datos: Any) -> Respuesta:
+        return Respuesta(estado, json.dumps(datos).encode())
+
+    def limpiar(self) -> None:
+        self.enviados.clear()
+        self.pedidos.clear()
+        self.fallas.clear()
+
+    def falla_una_vez(self, error: Exception) -> None:
+        self.fallas.append(self._dice(503) if isinstance(error, canales.ErrorCanal) else error)
+
+    def ya_no_existe(self) -> None:
+        self.fallas.append(
+            self._dice(
+                400 if self.clase.nombre == "twilio" else 200,
+                data={"status": "error", "message": "x", "details": {"error": "DeviceNotRegistered"}},
+                code=21211,
+                messages=[{"status": {"groupName": "UNDELIVERABLE", "name": "UNDELIVERABLE_NOT_DELIVERED"}}],
+            )
+        )
+
+
 PASARELAS = {"simulada": MesaPasarelaSimulada(), "prueba": MesaPasarelaDePrueba()}
 BANCOS = {"simulado": MesaBancoSimulado(), "prueba": MesaBancoDePrueba()}
-CANALES = {("push", "prueba"): MesaCanal(PushDePrueba), ("sms", "prueba"): MesaCanal(SmsDePrueba)}
+CANALES = {
+    ("push", "prueba"): MesaCanal(PushDePrueba),
+    ("push", "expo"): MesaPorInternet(PushExpo),
+    ("sms", "prueba"): MesaCanal(SmsDePrueba),
+    ("sms", "twilio"): MesaPorInternet(SmsTwilio),
+    ("sms", "infobip"): MesaPorInternet(SmsInfobip),
+}
