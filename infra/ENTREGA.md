@@ -13,6 +13,7 @@ espera exponencial), llave de idempotencia en la cola, errores sin la llave, `re
 boleto emitido, resultado del sorteo, aviso al ganador, y genérica para los avisos de otros módulos.
 
 **Piloto cerrado.** Módulo `backend/app/modulos/piloto/` (prefijo `pil_`, rama `piloto_0001`):
+- Desde el 30/12/2026 en internet se registra cualquiera (`SoloInvitados=false`). Lo que sigue vale al encenderlo.
 - Lista de invitados, por correo o por celular; solo ellos (o el equipo del panel) reciben el código. A los
   demás: misma respuesta, nada enviado, espera de 150–450 ms para que el tiempo no delate la lista.
 - Panel: `GET/POST /admin/piloto/invitados`, `POST /admin/piloto/invitados/retiro` (cierra sesiones),
@@ -20,7 +21,7 @@ boleto emitido, resultado del sorteo, aviso al ganador, y genérica para los avi
   `piloto.invitar`; bitácora con el correo enmascarado. Correos y celulares siempre en el cuerpo, nunca en la ruta.
 - Comando: `python -m app.modulos.piloto.cli invitar|retirar|listar|crear-admin|verificar|rotar-boveda|probar-correo`.
   Con `verificar --produccion` dice todo lo que falta para salir.
-- Tope diario (`piloto_tope_correos_dia` = 90, con reserva de 15 para códigos): al llegar, ningún código sale
+- Tope diario (`piloto_tope_correos_dia` = 45.000, con reserva de 15 para códigos): al llegar, ningún código sale
   (`503 TOPE_DIARIO_CORREOS`, igual para todos) y los avisos esperan al día siguiente.
 - Registro de envíos (`pil_envios`): sin códigos, destino como HMAC; el correo en claro solo mientras un aviso
   espera en la cola.
