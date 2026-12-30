@@ -216,6 +216,9 @@ def test_fuentes_distintas_paran_y_una_persona_decide(cliente, db, paginas):
     d = cliente.get(f"/admin/sorteos/{sorteo.id}", headers=cabeceras(t)).json()["lectura"]
     assert [(o["boleto"], o["titular"]) for o in d["opciones"]] == [("0067", "Laura R."), ("0097", None)]
     assert d["decidir_antes"].endswith("T12:00:00-05:00")
+    lista = cliente.get("/admin/sorteos", headers=cabeceras(t)).json()["items"]
+    fila = next(x for x in lista if x["id"] == str(sorteo.id))
+    assert fila["decidir_antes"] == d["decidir_antes"]  # la cola también dice hasta cuándo
     assert _decidir(cliente, sorteo, t, fuente=1).json()["error"]["codigo"] == "FALTA_REVISAR"
     r = _decidir(cliente, sorteo, t, fuente=1, revise=True)
     assert r.status_code == 200, r.text

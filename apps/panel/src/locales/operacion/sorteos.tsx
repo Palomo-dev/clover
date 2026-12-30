@@ -38,9 +38,12 @@ export function mesSiguiente(mes: string, delta: number): string {
 }
 
 /** El mes, sobre el buscador: hoy en negro, lo que está por confirmar en Menta y un punto por sorteo. */
-export function Calendario({ cal, ruta, p, abierto }: { cal: CalendarioSorteos; ruta: string; p: Parametros; /** Día del sorteo abierto. */ abierto?: string }) {
+export function Calendario({ cal, ruta, p, abierto, porDecidir = [] }: { cal: CalendarioSorteos; ruta: string; p: Parametros; /** Día del sorteo abierto. */ abierto?: string; /** Días con una duda o una fecha por mover. */ porDecidir?: string[] }) {
   const [a, m] = cal.mes.split("-");
   const dia = param(p, "dia");
+  const festivos = cal.semanas.flat().some((d) => d.delMes && d.festivo);
+  const deEsteMes = porDecidir.some((d) => d.startsWith(cal.mes));
+  const conCapturas = cal.semanas.flat().some((d) => d.delMes && d.porConfirmar && !porDecidir.includes(d.fecha));
   const mes = (delta: number) => urlCon(ruta, p, { mes: mesSiguiente(cal.mes, delta), dia: undefined });
   return (
     <div className="pn-calendario">
@@ -71,13 +74,15 @@ export function Calendario({ cal, ruta, p, abierto }: { cal: CalendarioSorteos; 
             );
           }
           const elegido = dia === d.fecha;
+          const decidir = porDecidir.includes(d.fecha);
           const etiqueta = [
             `${num} de ${(MESES[Number(d.fecha.slice(5, 7)) - 1] ?? "").toLowerCase()}`,
             d.sorteos > 0 && `${d.sorteos} ${d.sorteos === 1 ? "sorteo" : "sorteos"}`,
-            d.porConfirmar && "por confirmar",
+            decidir ? "por decidir" : d.porConfirmar && "por confirmar",
+            d.festivo && "festivo",
             d.esHoy && "hoy",
           ];
-          const clase = ["pn-dia", d.esHoy ? "is-hoy" : d.porConfirmar && "is-por-confirmar", elegido && "is-elegido", !dia && abierto === d.fecha && !d.esHoy && !d.porConfirmar && "is-abierto"];
+          const clase = ["pn-dia", d.esHoy ? "is-hoy" : decidir ? "is-por-decidir" : d.porConfirmar && "is-por-confirmar", d.festivo && "is-festivo", elegido && "is-elegido", !dia && abierto === d.fecha && !d.esHoy && !d.porConfirmar && !decidir && "is-abierto"];
           return (
             <EnlaceQuieto
               key={d.fecha}
@@ -102,10 +107,24 @@ export function Calendario({ cal, ruta, p, abierto }: { cal: CalendarioSorteos; 
           <i className="is-hoy" />
           Hoy
         </span>
-        <span>
-          <i className="is-por-confirmar" />
-          Por confirmar
-        </span>
+        {deEsteMes && (
+          <span>
+            <i className="is-por-decidir" />
+            Por decidir
+          </span>
+        )}
+        {conCapturas && (
+          <span>
+            <i className="is-por-confirmar" />
+            Por confirmar
+          </span>
+        )}
+        {festivos && (
+          <span>
+            <i className="is-festivo" />
+            Festivo
+          </span>
+        )}
       </p>
     </div>
   );
@@ -332,9 +351,48 @@ export function DialogoEvidencia({ f, hrefCerrar }: { f: CapturaFuente; hrefCerr
 
 // ───────────────────────────── Quién puede hacer qué ─────────────────────────────
 
+function ComoSeConfirma({ d }: { d: DetalleSorteo }) {
+  const { quien, cuando } = d.separacion.aprobo;
+  const aprobo = NOMBRE_PERSONA[quien];
+  return (
+    <SeccionDetalle titulo="Quién confirma el resultado">
+      <ul className="pn-quienes" role="list">
+        <li>
+          <Avatar nombre="Clover" tamano={32} decorativo />
+          <div>
+            <b>Clover</b>
+            <span>Lee dos fuentes cuando juega la lotería</span>
+          </div>
+          <span>Confirma si coinciden</span>
+        </li>
+        <li>
+          <Avatar nombre="Una persona" tamano={32} decorativo />
+          <div>
+            <b>Una persona del equipo</b>
+            <span>Que no haya aprobado esta rifa</span>
+          </div>
+          <span>Decide si hay una duda</span>
+        </li>
+        {aprobo && (
+          <li>
+            <Avatar nombre={aprobo} tamano={32} decorativo />
+            <div>
+              <b>{aprobo}</b>
+              <span>{cuando ? `Aprobó la rifa el ${fecha(cuando)}` : "Aprobó la rifa"}</span>
+            </div>
+            <span>No puede decidir</span>
+          </li>
+        )}
+      </ul>
+    </SeccionDetalle>
+  );
+}
+
 /** Quien aprobó la rifa no captura ni confirma; quien captura no confirma. */
 export function QuienPuede({ d, roles, ahora }: { d: DetalleSorteo; roles: Record<string, string>; ahora: FechaHora }) {
   const s = d.separacion;
+  // Con lotería el resultado lo lee Clover: nadie captura ni confirma, salvo que haya una duda.
+  if (d.fecha && !s.confirmo && !s.fuente1 && !s.fuente2 && !s.asignados.fuente1 && !s.asignados.fuente2) return <ComoSeConfirma d={d} />;
   const rol = (c: ClavePersona) => ROL[roles[c] ?? ""] ?? "";
   const jugado = ahora >= d.sorteo || new Date(ahora) >= new Date(d.sorteo);
   const desde = jugado ? "Por capturar" : `Desde ${esHoy(d.sorteo, ahora) ? "las" : `el ${fecha(d.sorteo)} a las`} ${hora(d.sorteo)}`;

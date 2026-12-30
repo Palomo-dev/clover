@@ -116525,6 +116525,19 @@
             "minLength": 3,
             "title": "Evidencia Ref"
           },
+          "enlace": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enlace",
+            "description": "La página donde lo vio; queda en la bitácora"
+          },
           "numero_sorteo_loteria": {
             "anyOf": [
               {
@@ -120995,6 +121008,41 @@
             ],
             "title": "Confirmado Como"
           },
+          "decidir_antes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decidir Antes",
+            "description": "Hasta cuándo se puede decidir la duda sin demora"
+          },
+          "numero_premio_mayor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Premio Mayor"
+          },
+          "confirmo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modulos__sorteos__esquemas__PersonaPanel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vacío si lo confirmó Clover"
+          },
           "regla": {
             "type": "string",
             "title": "Regla"
@@ -121024,17 +121072,6 @@
             ],
             "title": "Transaccion",
             "description": "Con número aleatorio: la que trajo el número"
-          },
-          "numero_premio_mayor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Numero Premio Mayor"
           },
           "serie": {
             "anyOf": [
@@ -121185,10 +121222,10 @@
           "resultado",
           "fuentes_capturadas",
           "coinciden",
+          "numero_premio_mayor",
           "regla",
           "capturas",
           "diferencias",
-          "numero_premio_mayor",
           "serie",
           "numero_ganador",
           "boleto_ganador",
@@ -121576,6 +121613,42 @@
               }
             ],
             "title": "Confirmado Como"
+          },
+          "decidir_antes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decidir Antes",
+            "description": "Hasta cuándo se puede decidir la duda sin demora"
+          },
+          "numero_premio_mayor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Premio Mayor",
+            "description": "El confirmado"
+          },
+          "confirmo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modulos__sorteos__esquemas__PersonaPanel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vacío si lo confirmó Clover"
           }
         },
         "type": "object",

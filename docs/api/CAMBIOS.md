@@ -15,6 +15,7 @@ Migración 0072. Aditivo: las rutas de captura, confirmación y corrección de A
 | `GET /loterias/{codigo}/fechas` | Las fechas ya salen corridas si es festivo; `en_vez_de` y `festivo` dicen por qué. Elegir el festivo contesta 422 `FECHA_SORTEO_FESTIVO` con el día correcto. |
 | `GET /rifas/{codigo}` → `sorteo.cambio_fecha` y `rifa.cambio_fecha` en los boletos | `{antes, motivo, enlace}` si el sorteo pasó a otro día; vacío si no. La fecha de siempre ya trae la nueva. |
 | `GET /admin/sorteos/{id}` | Trae `duda`, `confirmado_como`, `lectura` (fuentes, opciones y hasta cuándo decidir) y `fecha` (propuesta, cambios y avisos). `capturas[].capturado_por` va vacío cuando la leyó Clover (`origen`). |
+| `GET /admin/sorteos` | Cada fila trae `decidir_antes`, `numero_premio_mayor` y `confirmo`. |
 | `POST /admin/sorteos/{id}/decision` | Una persona que no aprobó la rifa resuelve la duda. Si el número lo escribe ella y no coincide con una lectura, lo confirma otra. |
 | `POST /admin/sorteos/{id}/lectura` y `/lectura/descarte` | Volver a leer ahora; «No es este sorteo». |
 | `GET /admin/sorteos/lecturas/{id}` | La copia guardada de la página, como texto. |

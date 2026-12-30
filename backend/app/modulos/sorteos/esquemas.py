@@ -200,6 +200,9 @@ class SorteoResumen(BaseModel):
     # Resultado leído solo (30/12/2026)
     duda: TipoDuda | None = Field(default=None, description="Por qué Clover no confirmó solo y espera a una persona")
     confirmado_como: Literal["clover", "una_persona", "personas"] | None = None
+    decidir_antes: datetime | None = Field(default=None, description="Hasta cuándo se puede decidir la duda sin demora")
+    numero_premio_mayor: str | None = Field(default=None, description="El confirmado")
+    confirmo: PersonaPanel | None = Field(default=None, description="Vacío si lo confirmó Clover")
 
 
 class CorreccionResumen(BaseModel):
@@ -342,6 +345,7 @@ class ResultadoEscrito(BaseModel):
     numero_premio_mayor: str = Field(pattern=r"^\d{4}$")
     serie: str = Field(pattern=r"^\d{3}$")
     evidencia_ref: str = Field(min_length=3, max_length=200)
+    enlace: str | None = Field(default=None, max_length=300, description="La página donde lo vio; queda en la bitácora")
     numero_sorteo_loteria: str | None = Field(default=None, min_length=1, max_length=12)
     fecha_sorteo_loteria: date | None = None
 

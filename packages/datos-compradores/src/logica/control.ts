@@ -1,7 +1,7 @@
 /** Textos y cuentas de «Tu control» que usan igual la app móvil y la web. */
 import type { LimiteGasto, OpcionesControl, PeriodoLimite, TuControl } from '../control';
 import { ErrorDatos } from '../repositorio';
-import type { FechaISO } from '../tipos';
+import type { FechaISO, Rifa } from '../tipos';
 import { cantidad, diaMes, fecha, hora, partesColombia, pesos } from './formato';
 
 export const PERIODOS: readonly PeriodoLimite[] = ['dia', 'semana', 'mes'];
@@ -28,6 +28,14 @@ export function diaSinAno(f: FechaISO | Date): string {
 export function diaConSemana(f: FechaISO | Date): string {
   const p = partesColombia(f);
   return `${DIAS[new Date(Date.UTC(p.anio, p.mes - 1, p.dia)).getUTCDay()]} ${diaSinAno(f)}`;
+}
+/** El sorteo pasó a otro día: lo que se lee en el boleto y en la página de la rifa. `null` si no ha cambiado. */
+export function avisoCambioFecha(rifa: Pick<Rifa, 'fechaSorteo' | 'cambioFecha'>, conBoleto: boolean): { titulo: string; texto: string } | null {
+  if (!rifa.cambioFecha) return null;
+  const dia = diaConSemana(rifa.fechaSorteo);
+  return conBoleto
+    ? { titulo: `Tu sorteo pasa al ${dia}`, texto: `${rifa.cambioFecha.motivo}. Tu boleto sigue valiendo.` }
+    : { titulo: `El sorteo pasa al ${dia}`, texto: `${rifa.cambioFecha.motivo}.` };
 }
 /** «miércoles 30 de diciembre a las 18:20» */
 export const diaYHora = (f: FechaISO | Date): string => `${diaConSemana(f)} a las ${hora(f)}`;

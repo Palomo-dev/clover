@@ -4,7 +4,7 @@
  */
 import type { ClavePersona, Rol } from "../tipos/comun";
 import type {
-  Ajuste, Bloqueo, CambioConfiguracion, CategoriaPremio, ClaveAjuste, Configuracion, DiaSemana, IdCambioConfiguracion, ObjetoCambio, ObjetoServidor, RepositorioDinero,
+  Ajuste, Bloqueo, CambioConfiguracion, CategoriaPremio, ClaveAjuste, Configuracion, DiaSemana, IdCambioConfiguracion, LoteriaConfigurada, ObjetoCambio, ObjetoServidor, RepositorioDinero,
   UnidadAjuste, ValorCambio,
 } from "../tipos/dinero";
 import type { RepositorioPaises, TextoPais } from "../tipos/servidor";
@@ -91,6 +91,35 @@ interface Nombres {
   unidades: Map<string, string>;
 }
 
+const siNo = (v: unknown) => (v === true ? "Sí" : "No");
+/** Lo que se puede cambiar de una lotería: su clave, cómo se llama, cómo se lee y si siempre va con palabras. */
+const CAMBIOS_LOTERIA: [clave: string, nombre: string, de: (v: unknown) => string, palabras?: true][] = [
+  ["habilitada", "Habilitada", siNo],
+  ["dia_semana", "Día", (v) => (DIAS[numero(v) ?? -1] ?? "").replace("miercoles", "miércoles").replace("sabado", "sábado")],
+  ["hora_sorteo", "Hora", (v) => (texto(v) ?? "").slice(0, 5)],
+  ["resultados_url", "Página de resultados", (v) => texto(v) ?? "Sin página", true],
+  ["regla_festivo", "Si es festivo", (v) => (v === "siguiente_habil" ? "Juega el siguiente día hábil" : "No se sabe"), true],
+  ["lee_oficial", "Clover lee la página oficial", siNo, true],
+  ["lee_segunda", "Clover lee la segunda fuente", siNo, true],
+];
+
+function juegoDe(l: J): LoteriaConfigurada["juego"] {
+  const p = obj(l.proximo_sorteo);
+  if (!p) return undefined;
+  return {
+    proximo: { fecha: texto(p.fecha) ?? "", ...si("enVezDe", texto(p.en_vez_de)) },
+    siguienteHabil: l.regla_festivo === "siguiente_habil",
+    fuentes: lista(l.fuentes).map((f) => ({
+      fuente: f.fuente === 2 ? 2 : 1,
+      ...si("nombre", texto(f.nombre)),
+      ...si("pagina", texto(f.pagina)),
+      tieneLector: f.tiene_lector === true,
+      leeSola: f.lee_sola === true,
+      ...si("falla", texto(f.falla)),
+    })),
+  };
+}
+
 /** Un pedido o un cambio del historial, con la misma forma. */
 function cambioDe(
   x: { id: string; seccion: string; objeto: string; antes: unknown; despues: unknown; desde?: string; estado: CambioConfiguracion["estado"]; doble: CambioConfiguracion["doble"] },
@@ -117,10 +146,13 @@ function cambioDe(
     }
   } else if (x.seccion === "loteria") {
     const deLoteria = `Lotería de ${{ medellin: "Medellín", manizales: "Manizales", bogota: "Bogotá", boyaca: "Boyacá" }[x.objeto] ?? x.objeto}`;
-    if ("resultados_url" in d) {
+    // Un solo cambio puede traer varias cosas; las que ya tenían su propio renglón siguen igual.
+    const partes = CAMBIOS_LOTERIA.filter(([k]) => k in d && JSON.stringify(a[k]) !== JSON.stringify(d[k]));
+    if (partes.length > 1 || (partes[0] && partes[0][3])) {
+      const en = (q: J) => partes.map(([k, , de]) => de(q[k])).join(" · ");
       return {
-        id: x.id as IdCambioConfiguracion, objeto: { tipo: "pagina_resultados", codigo: x.objeto }, nombre: `${deLoteria} · Página de resultados`,
-        anterior: texto(a.resultados_url) ?? "Sin página", nuevo: texto(d.resultados_url) ?? "Sin página", vigenteDesde: x.desde ?? "", doble: x.doble, estado: x.estado,
+        id: x.id as IdCambioConfiguracion, objeto: { tipo: "cambio_loteria", codigo: x.objeto }, nombre: `${deLoteria} · ${partes.map(([, n], i) => (i ? `${n.charAt(0).toLowerCase()}${n.slice(1)}` : n)).join(", ")}`,
+        anterior: en(a), nuevo: en(d), vigenteDesde: x.desde ?? "", doble: x.doble, estado: x.estado,
       };
     }
     const campo = "habilitada" in d ? "habilitada" : "dia_semana" in d ? "dia" : "hora";
@@ -305,7 +337,16 @@ export function operacionesConfiguracion(n: Nucleo, alCambiar: () => void): Oper
             cuantasAbiertas: numero(l.rifas_abiertas) ?? 0,
             habilitada: l.habilitada === true,
             ...si("paginaResultados", texto(l.resultados_url)),
+            ...si("juego", juegoDe(l)),
             ...si("pendiente", pendienteDe(l.pendiente)),
+          })),
+          festivos: lista(x.festivos_loterias).map((q) => ({
+            festivo: texto(q.festivo) ?? "",
+            nombre: texto(q.nombre) ?? "",
+            loteria: loteriaDe(texto(q.loteria_codigo)),
+            ...si("juegaEl", texto(q.juega_el)),
+            loAnuncia: q.lo_anuncia === true,
+            rifasPorMover: numero(q.rifas_por_mover) ?? 0,
           })),
           ajustes,
           ventas: {

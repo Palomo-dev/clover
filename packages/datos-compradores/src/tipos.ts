@@ -226,6 +226,15 @@ export interface PremioEnVideo {
   hasta: number;
 }
 
+/** El sorteo pasó a otro día: cuándo era y por qué. */
+export interface CambioFecha {
+  antes: FechaISO;
+  /** «El viernes 1 es festivo y la Lotería de Medellín juega el sábado», sin punto final. */
+  motivo: string;
+  /** El aviso de la lotería, si lo hay. */
+  enlace?: string;
+}
+
 export interface Rifa {
   id: Id;
   nombre: string;
@@ -243,6 +252,8 @@ export interface Rifa {
   reservados: number;
   loteria: Loteria;
   fechaSorteo: FechaISO;
+  /** Solo si el sorteo pasó a otro día y todavía no se juega. */
+  cambioFecha?: CambioFecha;
   cierreVentas: FechaISO;
   estado: EstadoRifa;
   rifadorId: Id;

@@ -111,7 +111,7 @@ function FilaSorteo({ s, ahora, anoche = false }: { s: SorteoDelDia; ahora: stri
           <span>
             {anoche ? (
               s.estado === "sorteo_por_confirmar" ? (
-                "Falta confirmar el resultado."
+                s.duda ? "Hay una duda: decide una persona." : "Falta confirmar el resultado."
               ) : (
                 s.tamano && `Gana con ${minuscula(s.tamano.regla)}.`
               )

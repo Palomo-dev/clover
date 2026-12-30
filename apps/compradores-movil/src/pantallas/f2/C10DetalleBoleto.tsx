@@ -42,6 +42,7 @@ import {
 } from "@/locales";
 import { PermisoPrevio, abrirAjustesTelefono, usePermiso } from "@/permisos/permisos";
 import { claro, color, espacio, margen } from "@/tema";
+import { CambioDeFecha } from "../comun/cambio-fecha";
 import { AsiSaleElGanador, autorizacionDe, Enlaces } from "../comun/rifa";
 import { RecordarEnBoleto } from "../compra2026/recordar";
 import { RegalosDeLaRifa } from "../cuenta/regalo-entradas";
@@ -206,6 +207,7 @@ export default function C10DetalleBoleto() {
         rifador={rifador.nombre}
         nivel={nivelDe(rifa)}
         sorteo={fecha(rifa.fechaSorteo)}
+        sorteoAntes={rifa.cambioFecha ? fecha(rifa.cambioFecha.antes) : undefined}
         alCopiar={() => void copiar()}
         alAbrirQr={() => setQrGrande(true)}
         loteria={rifa.loteria}
@@ -256,6 +258,8 @@ export default function C10DetalleBoleto() {
             <Enlace onPress={abrirAjustesTelefono}>Abrir ajustes del teléfono</Enlace>
           </Aviso>
         ) : null}
+
+        <CambioDeFecha rifa={rifa} conBoleto />
 
         {varios ? (
           <View style={{ gap: espacio[3] }}>

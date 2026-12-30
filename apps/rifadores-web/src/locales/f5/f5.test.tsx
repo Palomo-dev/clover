@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { crearRepositorioEjemplo, diaSemana, NOTA_POR_VALIDAR, REGLAS, type RepositorioRifadores } from '@clover/datos-rifadores';
+import { crearRepositorioEjemplo, NOTA_POR_VALIDAR, REGLAS, type RepositorioRifadores } from '@clover/datos-rifadores';
 import { borradorVacio } from './ejemplo';
 import { ProveedorDatos } from '@/datos/proveedor';
 import { ProveedorAsistente } from './contexto';
@@ -161,48 +161,57 @@ describe('R8 · tamaños del catálogo', () => {
   });
 });
 
-describe('R9 · calendario', () => {
-  const disponibles = () =>
-    screen
-      .getAllByRole('button')
-      .filter((b) => b.hasAttribute('data-fecha') && b.getAttribute('aria-disabled') === 'false')
-      .map((b) => b.getAttribute('data-fecha')!);
+describe('R9 · los días de la lotería', () => {
+  const grupo = () => screen.findByRole('radiogroup', { name: '¿Cuándo se sortea?' });
+  const disponibles = async () => within(await grupo()).getAllByRole('radio').map((b) => b.getAttribute('data-fecha')!);
 
-  it('con la Lotería de Medellín solo se pueden elegir viernes a más de 30 días del 10/11/2026', async () => {
+  it('con la Lotería de Medellín se eligen los viernes a más de 30 días del 10/11/2026, y el festivo sale con su sábado', async () => {
     nav.ruta = '/crear/sorteo';
     montar(<R9Sorteo />);
-    // Abre en el mes de la fecha elegida; hacia atrás llega hasta el primer mes posible.
-    await screen.findByRole('group', { name: 'Enero 2027' });
-    expect(screen.getByRole('button', { name: '15/01/2027, elegida' })).toBeTruthy();
-    const enero = disponibles();
-    fireEvent.click(screen.getByRole('button', { name: 'Mes anterior' }));
-    await screen.findByRole('group', { name: 'Diciembre 2026' });
-    expect((screen.getByRole('button', { name: 'Mes anterior' }) as HTMLButtonElement).disabled).toBe(true);
-    const validas = [...disponibles(), ...enero];
-    expect(validas).toEqual(['2026-12-11', '2026-12-18', '2026-12-25', '2027-01-01', '2027-01-08', '2027-01-15', '2027-01-22', '2027-01-29']);
-    expect(validas.every((f) => diaSemana(f) === 5)).toBe(true);
-    // Un jueves no se puede elegir: se explica por qué.
-    fireEvent.click(screen.getByRole('button', { name: '17/12/2026, no disponible' }));
-    expect(await screen.findByText('El 17/12/2026 no juega la Lotería de Medellín. Elige un viernes.')).toBeTruthy();
+    expect(await disponibles()).toEqual(['2026-12-11', '2026-12-18', '2026-12-26', '2027-01-02', '2027-01-08', '2027-01-15']);
+    expect(screen.getByRole('radio', { name: /^Viernes 15 de enero/ }).getAttribute('aria-checked')).toBe('true');
+    const corrida = screen.getByRole('radio', { name: /^Sábado 2 de enero/ });
+    expect(corrida.textContent).toBe('Sábado 2 de eneroCierra la venta el jueves 31, 23:00El viernes 1 es festivo: la lotería juega el sábado');
+    fireEvent.click(screen.getByRole('button', { name: 'Ver más fechas' }));
+    expect(await disponibles()).toHaveLength(12);
+  });
+
+  it('una fecha guardada en que la lotería ya no juega no deja seguir', async () => {
+    nav.ruta = '/crear/sorteo';
+    const repo = crearRepositorioEjemplo();
+    await repo.guardarBorrador({ ...borradorVacio(), boletos: 1000, precio: 80_000, premio: { valor: 32_000_000 }, loteria: 'medellin', fechaSorteo: '2027-01-01' });
+    montar(<R9Sorteo />, repo);
+    await grupo();
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Elige la fecha del sorteo.');
+  });
+
+  it('si las fechas no llegan, se dice y se puede intentar de nuevo', async () => {
+    nav.ruta = '/crear/sorteo';
+    const base = crearRepositorioEjemplo();
+    let falla = true;
+    montar(<R9Sorteo />, { ...base, fechasDeLoteria: (...a) => (falla ? Promise.reject(new Error('sin red')) : base.fechasDeLoteria(...a)) });
+    expect(await screen.findByText('No pudimos traer las fechas')).toBeTruthy();
+    falla = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
+    expect(await disponibles()).toHaveLength(6);
   });
 
   it('los días mínimos se cuentan desde la solicitud de autorización (A-16)', async () => {
     nav.ruta = '/crear/sorteo';
     montar(<R9Sorteo />);
-    await screen.findByRole('group', { name: 'Enero 2027' });
+    await grupo();
     const explica = document.getElementById('r9-explica')!;
     expect(explica.textContent).toContain(`Al menos ${REGLAS.diasMinimosSorteo} días después de enviar la solicitud`);
     expect(explica.textContent).toContain('Si la revisión se demora, la fecha puede tener que cambiar.');
     expect(document.body.textContent).not.toContain('días de hoy');
   });
 
-  it('el calendario suma los días de revisión esperados al mínimo', async () => {
+  it('las fechas suman los días de revisión esperados al mínimo', async () => {
     nav.ruta = '/crear/sorteo';
     const base = crearRepositorioEjemplo();
     montar(<R9Sorteo />, { ...base, obtenerReglas: async () => ({ ...(await base.obtenerReglas()), diasRevisionEsperados: 7 }) });
-    await screen.findByRole('group', { name: 'Enero 2027' });
-    fireEvent.click(screen.getByRole('button', { name: 'Mes anterior' }));
-    const validas = disponibles();
+    const validas = await disponibles();
     // 10/11/2026 + 30 + 7: el viernes 11/12/2026 ya no se ofrece; el primero es el 18/12/2026.
     expect(validas[0]).toBe('2026-12-18');
     expect(document.getElementById('r9-explica')!.textContent).toContain('más 7 días de revisión');
@@ -222,14 +231,17 @@ describe('R9 · calendario', () => {
     const repo = crearRepositorioEjemplo();
     montar(<R9Sorteo />, repo);
     expect(await screen.findByText('Las ventas cierran el 14/01/2027 a las 23:00', { exact: false })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '22/01/2027, disponible' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver más fechas' }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Viernes 22 de enero/ }));
     expect(await screen.findByText('Las ventas cierran el 21/01/2027 a las 23:00', { exact: false })).toBeTruthy();
     expect((await repo.obtenerBorrador())?.cierreVentas).toBe('2027-01-21T23:00:00-05:00');
   });
 
-  it('se navega con las flechas del teclado', async () => {
+  it('al azar, el calendario se navega con las flechas del teclado', async () => {
     nav.ruta = '/crear/sorteo';
-    montar(<R9Sorteo />);
+    const repo = crearRepositorioEjemplo();
+    await repo.guardarBorrador({ ...borradorVacio(), boletos: 1000, precio: 80_000, premio: { valor: 32_000_000 }, tipoSorteo: 'aleatorio', fechaSorteo: '2027-01-15', horaSorteo: '20:00' });
+    montar(<R9Sorteo />, repo);
     const elegida = await screen.findByRole('button', { name: '15/01/2027, elegida' });
     expect(elegida.tabIndex).toBe(0);
     elegida.focus();

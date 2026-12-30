@@ -210,7 +210,8 @@ export function eventoDeHistorial(h: C.HistorialPanel): EventoDetalle {
     cuando: aBogota(h.ocurrido_en),
     actor: actorDeNombre(h.actor),
     accion: ACCION_POR_ESTADO[h.hacia] ?? `Pasó a «${h.hacia}»`,
-    detalle: h.motivo ?? undefined,
+    // «cierre_de_ventas» y parecidos son notas internas del servidor, no un motivo que alguien escribió.
+    detalle: h.motivo && !/^[a-z]+(_[a-z]+)+$/.test(h.motivo) ? h.motivo : undefined,
     quien: h.actor ?? "Sistema",
   };
 }
@@ -747,6 +748,9 @@ export function faltaSorteo(s: C.SorteoResumen, ahora: string): FaltaSorteo {
   if (s.rifa_estado === "ganador_no_vendido") return { tipo: "reprogramar", respuesta: s.estado === "programado" && s.intento > 1 ? "aprobada" : "esperando" };
   if (s.estado === "confirmado") return { tipo: "nada" };
   if (new Date(ahora) < new Date(s.fecha_sorteo)) return { tipo: "sorteo", a: aBogota(s.fecha_sorteo) };
+  if (s.duda) return { tipo: "decidir", duda: s.duda, ...(s.decidir_antes ? { antes: aBogota(s.decidir_antes) } : {}) };
+  // Sin duda y sin confirmar: Clover sigue leyendo las páginas de la lotería.
+  if (s.duda === null && s.tipo_sorteo === "loteria") return { tipo: "leyendo" };
   if (s.fuentes_capturadas < 2) {
     const det = s as C.SorteoResumen & { capturas?: C.CapturaSalida[] };
     const tiene = new Set((det.capturas ?? []).map((c) => c.fuente));
@@ -767,9 +771,12 @@ export function filaSorteo(s: C.SorteoResumen, ahora: string): FilaSorteo {
     sorteo: aBogota(s.fecha_sorteo),
     estado: s.estado === "confirmado" ? estadoRifa(s.rifa_estado) : pasado ? "sorteo_por_confirmar" : estadoRifa(s.rifa_estado),
     falta,
-    vence: falta.tipo === "confirmar" || falta.tipo === "capturar_fuentes" ? confirmarAntesDe(s.fecha_sorteo) : undefined,
+    vence: falta.tipo === "confirmar" || falta.tipo === "capturar_fuentes" ? confirmarAntesDe(s.fecha_sorteo) : falta.tipo === "decidir" ? falta.antes : undefined,
     recibido: aBogota(s.fecha_sorteo),
     enCorreccion: s.correccion_pendiente === true,
+    ...(s.estado === "confirmado" && s.numero_premio_mayor && s.confirmado_como
+      ? { confirmado: { numero: s.numero_premio_mayor, quien: s.confirmado_como === "clover" ? "Clover" : (s.confirmo?.nombre ?? "una persona"), deClover: s.confirmado_como === "clover" } }
+      : {}),
   };
 }
 
@@ -798,9 +805,11 @@ export function capturaFuente(c: C.CapturaSalida, fechaSorteo: string): CapturaF
     premio: { numero: c.numero_premio_mayor, serie: c.serie ?? "" },
     numeroSorteo: c.numero_sorteo_loteria ?? "",
     fechaSorteo: c.fecha_sorteo_loteria ?? fechaDe(fechaSorteo),
-    quien: claveONombre(c.capturado_por.nombre),
+    quien: c.capturado_por ? claveONombre(c.capturado_por.nombre) : ("Clover" as ClavePersona),
     cuando: aBogota(c.capturado_en),
     evidencia: archivo(c.evidencia_ref),
+    ...(c.origen === "clover" ? { deClover: true as const } : {}),
+    ...(c.lectura_id ? { lectura: c.lectura_id } : {}),
   };
 }
 
@@ -929,7 +938,9 @@ export function detalleSorteo(
   const pasado = new Date(ahora) >= new Date(s.fecha_sorteo);
   const pedidas = s.capturas.filter((c) => c.nueva_captura);
   const acciones: AccionOfrecida<AccionSorteo>[] = [];
-  if (programado && pasado && permisos.capturar) {
+  // Con lotería, Clover lee solo y las dudas se deciden en su propia vista: no se capturan las fuentes a mano.
+  const leeClover = Boolean(s.lectura);
+  if (programado && pasado && permisos.capturar && !leeClover) {
     for (const [n, f, c] of [[1, f1, c1], [2, f2, c2]] as const) {
       // Se captura si falta la fuente o si se pidió una nueva captura de ella.
       if (f && !c?.nueva_captura) continue;
@@ -937,7 +948,7 @@ export function detalleSorteo(
       acciones.push(s.separacion.puedes_capturar ? { accion } : { accion, bloqueo: bloqueoSeparacion(s.separacion.razon) });
     }
   }
-  if (programado && permisos.confirmar && (f1 || f2)) {
+  if (programado && permisos.confirmar && (f1 || f2) && !leeClover) {
     let bloqueo: DetalleSorteo["acciones"][number]["bloqueo"];
     if (!f1 || !f2) bloqueo = { razon: "faltan_fuentes", texto: "Faltan fuentes por capturar." };
     else if (pedidas.length) bloqueo = { razon: "faltan_fuentes", texto: "Se pidió una nueva captura: espera a que la reemplacen." };
@@ -947,7 +958,7 @@ export function detalleSorteo(
   }
   const aQuienPedir = programado && (permisos.capturar || permisos.confirmar) ? (s.pueden_confirmar ?? []).filter((p) => claveDeNombre(p.nombre) !== permisos.yo) : [];
   if (aQuienPedir.length > 0) acciones.push({ accion: "pedir_confirmacion" });
-  if (programado && (f1 || f2) && s.separacion.puedes_pedir_nueva_captura) acciones.push({ accion: "pedir_nueva_captura" });
+  if (programado && !leeClover && (f1 || f2) && s.separacion.puedes_pedir_nueva_captura) acciones.push({ accion: "pedir_nueva_captura" });
   if (programado && permisos.reporte && s.reporte && !s.reporte.enviado_al_operador) acciones.push({ accion: "enviar_reporte_previo" });
   if (!programado && permisos.corregir && !correccion) {
     acciones.push(

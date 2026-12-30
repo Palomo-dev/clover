@@ -86,6 +86,7 @@ function sorteoDelDia(s: C.SorteoResumen, ahora: string): SorteoDelDia {
     coinciden: typeof x.coinciden === "boolean" ? x.coinciden : null,
     confirmarAntes: confirmarAntesDe(s.fecha_sorteo),
     alAzar: x.tipo_sorteo !== undefined && x.tipo_sorteo !== "loteria",
+    ...(s.duda ? { duda: true as const } : {}),
     ruta: `/sorteos?id=${s.rifa_codigo}`,
   };
 }

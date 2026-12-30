@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { crearRepositorioEjemplo } from './ejemplo';
 import { HOY, HOY_CREACION, REGLAS, mapaMoto } from './ejemplo/datos';
 import {
   cifrasBoleto,
@@ -16,6 +17,7 @@ import {
   boletoGanador,
   calcularCupo,
   cifrasGanadoras,
+  diaLargo,
   esFechaSorteoValida,
   explicarGanador,
   tamanoDe,
@@ -24,6 +26,8 @@ import {
   horaCierreVentas,
   primeraFechaPosible,
   textoAyudaSorteo,
+  textoCierreDeFecha,
+  textoFestivo,
 } from './sorteo';
 import {
   AVISOS_CHAT,
@@ -87,6 +91,19 @@ describe('fechas de sorteo (R9)', () => {
     expect(esFechaSorteoValida(sumarDias(HOY_CREACION, 30), 'medellin', HOY_CREACION, 30)).toBe(false);
     expect(validarFechaSorteo('2027-01-14', 'medellin', HOY_CREACION, REGLAS)).not.toBeNull();
     expect(validarFechaSorteo('2027-01-15', 'medellin', HOY_CREACION, REGLAS)).toBeNull();
+  });
+
+  it('un viernes festivo sale con el sábado en que juega, y dice por qué', async () => {
+    const fechas = await crearRepositorioEjemplo().fechasDeLoteria('medellin', '2026-12-11', '2027-01-09');
+    expect(fechas.map((f) => f.fecha)).toEqual(['2026-12-11', '2026-12-18', '2026-12-26', '2027-01-02', '2027-01-08']);
+    const [corrida, normal] = [fechas[3]!, fechas[4]!];
+    expect(corrida).toEqual({ fecha: '2027-01-02', enVezDe: '2027-01-01', cierreVentas: '2026-12-31T23:00:00-05:00' });
+    expect([diaLargo(corrida.fecha), textoCierreDeFecha(corrida), textoFestivo(corrida)]).toEqual([
+      'Sábado 2 de enero',
+      'Cierra la venta el jueves 31, 23:00',
+      'El viernes 1 es festivo: la lotería juega el sábado',
+    ]);
+    expect(textoFestivo(normal)).toBeNull();
   });
 
   it('cada lotería juega su día', () => {

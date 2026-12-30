@@ -674,8 +674,10 @@ def pedir_nueva_captura(db: Session, sorteo_id: uuid.UUID, fuente: int, nota: st
 def _quienes_confirman(db: Session, rifa: Rifa, sorteo: Sorteo, capturas: dict[int, CapturaResultado]) -> list[Usuario]:
     """A quiénes se les puede pedir: tienen el permiso, no aprobaron la rifa ni capturaron una de sus fuentes. Vacía
     mientras el sorteo no se pueda confirmar."""
-    listo = sorteo.estado == EstadoSorteo.PROGRAMADO and sorteo.tipo != TipoSorteo.GNA
-    if not listo or diferencias(capturas) != [] or pendientes_de_recaptura(capturas):
+    if sorteo.estado != EstadoSorteo.PROGRAMADO or sorteo.tipo == TipoSorteo.GNA:
+        return []
+    # Una duda la decide una persona aunque las fuentes no coincidan o falte una.
+    if sorteo.duda is None and (diferencias(capturas) != [] or pendientes_de_recaptura(capturas)):
         return []
     fuera = {*ciclo.quien_aprobo(db, rifa.id), *(c.capturado_por for c in capturas.values())}
     return [u for u in permisos.personas_con(db, "sorteos.confirmar") if u.id not in fuera]
@@ -1051,6 +1053,8 @@ def _resumen(
     rep: ReporteVentas | None = None,
     correccion_pendiente: bool | None = None,
 ) -> dict[str, Any]:
+    from app.modulos.sorteos import lectura
+
     dif = diferencias(capturas)
     if rep is None:
         rep = _reporte(db, rifa.id)
@@ -1075,6 +1079,9 @@ def _resumen(
         "correccion_pendiente": correccion_pendiente,
         "duda": sorteo.duda,
         "confirmado_como": sorteo.confirmado_como,
+        "decidir_antes": lectura.decidir_antes(sorteo),
+        "numero_premio_mayor": sorteo.numero_premio_mayor,
+        "confirmo": persona(db, sorteo.confirmado_por),
     }
 
 

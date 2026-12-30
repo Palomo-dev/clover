@@ -25,6 +25,8 @@ export interface BoletoProps {
   rifador?: string;
   /** «15/01/2027», con hora si hace falta. */
   sorteo: string;
+  /** La fecha de antes, tachada, si el sorteo pasó a otro día. */
+  sorteoAntes?: string;
   /** "$ 80.000". Se lee siempre y se ve en el horizontal. */
   valor: string;
   /** Se lee siempre y se ve en el horizontal. */
@@ -122,6 +124,7 @@ export function Boleto({
   rifa,
   rifador,
   sorteo,
+  sorteoAntes,
   valor,
   titular,
   loteria,
@@ -139,7 +142,7 @@ export function Boleto({
   const vertical = orientacion === "vertical";
   const cabecera = CABECERA[estado];
   const apagado = cabecera.tema === "claro";
-  const nombre = `Boleto N.º ${numero}. ${rifa}.${rifador ? ` ${rifador}.` : ""} Sorteo ${sorteo}. Valor ${valor}. Titular ${titular}. Lotería de ${loteria}.${
+  const nombre = `Boleto N.º ${numero}. ${rifa}.${rifador ? ` ${rifador}.` : ""} Sorteo ${sorteo}.${sorteoAntes ? ` Antes: ${sorteoAntes}.` : ""} Valor ${valor}. Titular ${titular}. Lotería de ${loteria}.${
     cabecera.leido
   }${codigo ? ` Código de verificación ${codigo}.` : ""}`;
   const numeral = <CifraMonumental tamano="numero" valor={numero} style={estilos.numero} />;
@@ -179,9 +182,16 @@ export function Boleto({
               <Texto nivel="metadato" tono="secundario" numberOfLines={1} style={{ flexShrink: 1 }}>
                 {`Lotería de ${loteria}`}
               </Texto>
-              <Texto nivel="metadato" tono="secundario" numberOfLines={1}>
-                {sorteo}
-              </Texto>
+              <View style={{ alignItems: "flex-end" }}>
+                <Texto nivel="metadato" tono="secundario" numberOfLines={1}>
+                  {sorteo}
+                </Texto>
+                {sorteoAntes ? (
+                  <Texto nivel="metadato" tono="secundario" numberOfLines={1} style={{ textDecorationLine: "line-through" }}>
+                    {sorteoAntes}
+                  </Texto>
+                ) : null}
+              </View>
             </View>
             {vertical ? null : (
               <View style={estilos.persona}>

@@ -608,7 +608,7 @@ describe("A6 · sorteos", () => {
     api.en("GET /admin/sorteos/calendario", () => ({ cuerpo: dias }));
     const cal = await repo.calendarioSorteos(t, "2026-11");
     expect(cal?.semanas.flat().find((d) => d.fecha === "2026-11-26")).toMatchObject({ sorteos: 2, porConfirmar: true, delMes: true });
-    expect(api.llamadas.at(-1)?.consulta).toEqual({ mes: "2026-11" });
+    expect(api.llamadas.find((l) => l.ruta === "/admin/sorteos/calendario")?.consulta).toEqual({ mes: "2026-11" });
   });
 
   it("detalle: número y fecha del sorteo de la lotería, comprador con su código y vendidos", async () => {
@@ -769,7 +769,7 @@ describe("A10 bitácora · A11 configuración", () => {
   it("A11: la página de resultados de una lotería se pide con su enlace", async () => {
     const t = await ingresar("dcardenas");
     api.en("POST /admin/configuracion/cambios", () => ({ estado: 201, cuerpo: cambio("DA-00012", {}) }));
-    expect(await repo.proponerPaginaResultados(t, "bogota", "https://loteria.example/r", { codigo: "otro", detalle: "Es la página oficial." })).toMatchObject({ ok: true });
+    expect(await repo.proponerCambioLoteria(t, "bogota", { pagina: "https://loteria.example/r" }, { codigo: "otro", detalle: "Es la página oficial." })).toMatchObject({ ok: true });
     expect(api.escrituras().at(-1)?.cuerpo).toEqual({ seccion: "loteria", objeto: "bogota", cambio: { resultados_url: "https://loteria.example/r" }, motivo_codigo: "otro", motivo_detalle: "Es la página oficial." });
   });
 });

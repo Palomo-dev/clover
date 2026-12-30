@@ -630,6 +630,8 @@ export function rifaDe(f: C.FichaSalida, resultado?: ResultadoSorteo, catalogo?:
   };
   if (f.video_premio) rifa.videoPremio = { fuente: `${base}${f.video_premio.url}`, portada: `${base}${f.video_premio.portada_url}`, duracion: f.video_premio.duracion_segundos };
   if (resultado) rifa.resultado = resultado;
+  const cambio = f.sorteo.cambio_fecha;
+  if (cambio) rifa.cambioFecha = { antes: fechaApi(cambio.antes), motivo: cambio.motivo, ...(cambio.enlace ? { enlace: cambio.enlace } : {}) };
   const suspendidas = ventasSuspendidasDe(f);
   if (suspendidas) rifa.ventasSuspendidas = suspendidas;
   return rifa;

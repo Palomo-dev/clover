@@ -128,6 +128,15 @@ export interface Loteria {
   hora: string;
 }
 
+/** Un día en que juega una lotería, ya corrido si el de siempre es festivo. */
+export interface FechaDeLoteria {
+  fecha: FechaISO;
+  /** Hasta cuándo se venden boletos si la rifa se sortea ese día. */
+  cierreVentas: InstanteISO;
+  /** El día de siempre, si un festivo lo movió a `fecha`. */
+  enVezDe?: FechaISO;
+}
+
 /** Cantidad de boletos de una rifa. Los tamaños válidos salen del catálogo (`ReglasRifa.tamanos`). */
 export type CantidadBoletos = number;
 

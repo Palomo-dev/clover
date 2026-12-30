@@ -19,6 +19,8 @@ export interface BoletoProps extends HTMLAttributes<HTMLElement> {
   rifador?: string;
   /** «15/01/2027», con hora si hace falta. */
   sorteo: string;
+  /** La fecha de antes, tachada, si el sorteo pasó a otro día. */
+  sorteoAntes?: string;
   /** Valor del boleto: «$ 80.000». Se lee siempre y se ve en el horizontal. */
   valor: string;
   /** Se lee siempre y se ve en el horizontal. */
@@ -61,6 +63,7 @@ export function Boleto({
   rifa,
   rifador,
   sorteo,
+  sorteoAntes,
   valor,
   titular,
   loteria,
@@ -101,7 +104,15 @@ export function Boleto({
         </div>
         <p className="cl-boleto__datos">
           <span>Lotería de {loteria}</span>
-          <span>{sorteo}</span>
+          <span>
+            {sorteo}
+            {sorteoAntes && (
+              <s>
+                <span className="cl-solo-lector">Antes: </span>
+                {sorteoAntes}
+              </s>
+            )}
+          </span>
         </p>
         <p className={cx("cl-boleto__persona", !horizontal && "cl-solo-lector")}>
           <span>{titular}</span> <span>{valor}</span>

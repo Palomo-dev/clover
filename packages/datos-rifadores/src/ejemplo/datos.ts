@@ -11,7 +11,9 @@ import type {
   Documento,
   Entrega,
   EstadoNumero,
+  FechaDeLoteria,
   Grupo,
+  IdLoteria,
   Liquidacion,
   Mensaje,
   NivelGarantias,
@@ -27,6 +29,7 @@ import type {
   Venta,
   Video,
 } from '../tipos';
+import { loteria } from '../sorteo';
 
 /** «Hoy» de las pantallas en vivo. */
 export const HOY = '2026-11-30';
@@ -113,6 +116,19 @@ export function cierreEjemplo(fechaSorteo: string, horaSorteo: string): string {
   do d.setUTCDate(d.getUTCDate() - 1);
   while (d.getUTCDay() === 0 || d.getUTCDay() === 6 || FESTIVOS_EJEMPLO.includes(d.toISOString().slice(0, 10)));
   return `${d.toISOString().slice(0, 10)}T${horaSorteo}:00-05:00`;
+}
+
+/** Lo que haría la API: los días de esa lotería y, si es festivo, el siguiente que no sea domingo ni festivo. */
+export function fechasDeLoteriaEjemplo(id: IdLoteria, desde: string, hasta: string): FechaDeLoteria[] {
+  const { diaSemana, hora } = loteria(id);
+  const semana = (f: string) => new Date(`${f}T12:00:00Z`).getUTCDay();
+  const fechas: FechaDeLoteria[] = [];
+  for (let dia = sumarDias(desde, ((diaSemana - semana(desde) + 7) % 7) - 7); dia <= hasta; dia = sumarDias(dia, 7)) {
+    let fecha = dia;
+    if (FESTIVOS_EJEMPLO.includes(dia)) while (FESTIVOS_EJEMPLO.includes(fecha) || semana(fecha) === 0) fecha = sumarDias(fecha, 1);
+    if (fecha >= desde && fecha <= hasta) fechas.push({ fecha, cierreVentas: cierreEjemplo(fecha, hora), ...(fecha !== dia ? { enVezDe: dia } : {}) });
+  }
+  return fechas;
 }
 
 export const RIFADOR: Rifador = {

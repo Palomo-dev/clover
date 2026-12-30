@@ -5,12 +5,13 @@ import type { CambioConfiguracion, ObjetoCambio } from "@/datos/tipos/dinero";
 import { MOTIVOS_DINERO } from "@/datos/tipos/dinero";
 import { aprobarCambioConfiguracion, guardarConfiguracion, rechazarCambioConfiguracion, suspenderVentas } from "@/acciones/dinero";
 import { tienePermiso } from "@/reglas/permisos";
-import { cargarTextoPais, pedirCambioPais, pedirCorreoAutoridad, pedirPaginaResultados, revisarTextoPais } from "@/acciones/servidor";
+import { cargarTextoPais, pedirCambioPais, pedirCambioLoteria, pedirCorreoAutoridad, revisarTextoPais } from "@/acciones/servidor";
 import { urlCon, type Parametros } from "@/locales/cola";
 import { Icono } from "@/locales/Icono";
 import { cuando, NOMBRE_LOTERIA, numero } from "@/locales/formato";
-import { BotonEnlace, EnlaceTexto, Pagina, Pestanas } from "@/locales/marco";
+import { BotonEnlace, Pagina, Pestanas } from "@/locales/marco";
 import { exigirPantalla } from "@/locales/sesion";
+import { diaLargo, mayuscula } from "@/locales/operacion/fechas-sorteo";
 import { Etiq } from "@/locales/operacion/piezas";
 import { DialogoDinero } from "@/locales/dinero/DialogoDinero";
 import { nombrePersona, Nota } from "@/locales/dinero/piezas";
@@ -56,6 +57,20 @@ function queCambia(c: CambioConfiguracion): string {
   if (c.objeto.tipo === "ajuste" && c.objeto.clave === "derechos") return `los nuevos ${nombre}`;
   if (c.objeto.tipo === "ajuste" && PORCENTAJES.includes(c.objeto.clave)) return `el nuevo ${nombre}`;
   return `el cambio de «${c.nombre}»`;
+}
+
+/** «Lee sola», o qué le falta a Clover para leer esa página. */
+function LecturaDeFuente({ f }: { f?: { nombre?: string; tieneLector: boolean; leeSola: boolean; falla?: string } | undefined }) {
+  const si = f?.leeSola === true;
+  return (
+    <>
+      <span className={`pn-lee${si ? "" : " is-no"}`}>
+        <Icono nombre={si ? "check" : "candado"} tam={16} />
+        {si ? "Lee sola" : f?.tieneLector ? "Falta permiso" : "Sin lector"}
+      </span>
+      {si && f?.falla && <span className="cl-tabla__sub">La última vez no respondió</span>}
+    </>
+  );
 }
 
 const rifas = (n: number) => (n === 1 ? "1 rifa abierta" : `${n} rifas abiertas`);
@@ -135,7 +150,7 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
   const conTexto = (a?: string, extra: Record<string, string> = {}) => urlCon(RUTA, { pestana: "paises", ver: paisVisto?.codigo }, { ...(a ? { accion: a } : {}), ...extra });
   const volverPais = urlCon(RUTA, { pestana: "paises" }, {});
   const conPais = (a: string, extra: Record<string, string> = {}) => urlCon(RUTA, { pestana: "paises" }, { accion: a, ...extra });
-  const paginaDe = conApi && accion === "pagina-resultados" && cfg.acciones.proponer === true ? cfg.loterias.find((l) => l.loteria === uno(p, "loteria") && !l.pendiente) : undefined;
+  const loteriaDe = conApi && accion === "loteria" && cfg.acciones.proponer === true ? cfg.loterias.find((l) => l.loteria === uno(p, "loteria") && !l.pendiente) : undefined;
   const pendientes = cfg.cambios.filter((c) => c.estado === "pendiente");
   const aprobados = cfg.cambios.filter((c) => c.estado === "aprobado");
   const programados = aprobados.filter((c) => c.vigenteDesde > hoy);
@@ -339,7 +354,11 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
           <TarjetaAjustes
             titulo="Loterías habilitadas"
             doble={DOBLE}
-            pie="Si deshabilitas una lotería, las rifas abiertas con ella siguen igual; las nuevas no la pueden elegir."
+            pie={
+              conApi
+                ? "Con las dos fuentes, Clover confirma solo. Si falta una, siempre decide una persona."
+                : "Si deshabilitas una lotería, las rifas abiertas con ella siguen igual; las nuevas no la pueden elegir."
+            }
           >
             <table className="cl-tabla cl-tabla--estatica">
               <caption className="cl-oculto">Loterías habilitadas</caption>
@@ -347,13 +366,22 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
                 <tr>
                   <th scope="col">Lotería</th>
                   <th scope="col">Día y hora</th>
-                  <th scope="col">Cifras que usa</th>
-                  <th scope="col" className="cl-tabla__num">
-                    Rifas abiertas
-                  </th>
-                  {conApi && <th scope="col">Página de resultados</th>}
+                  {conApi ? (
+                    <>
+                      <th scope="col">Próximo sorteo</th>
+                      <th scope="col">Página oficial</th>
+                      <th scope="col">Segunda fuente</th>
+                    </>
+                  ) : (
+                    <>
+                      <th scope="col">Cifras que usa</th>
+                      <th scope="col" className="cl-tabla__num">
+                        Rifas abiertas
+                      </th>
+                    </>
+                  )}
                   <th scope="col">Habilitada</th>
-                  {editarTodo && (
+                  {(conApi ? cfg.acciones.proponer === true : editarTodo) && (
                     <th scope="col">
                       <span className="cl-oculto">Acción</span>
                     </th>
@@ -373,30 +401,29 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
                       <td>
                         {DIA[l.dia]} · {l.hora}
                       </td>
-                      <td>{l.cifras.join(", ").replace(/, (\d)$/, " o $1")} últimas del premio mayor</td>
-                      <td className="cl-tabla__num">
-                        {l.cuantasAbiertas ?? l.rifasAbiertas.length}
-                        {l.rifasAbiertas.length > 0 && (
-                          <span className="cl-tabla__sub">
-                            {l.rifasAbiertas.map((a) => `${a.id}${a.estado === "sorteo_por_confirmar" ? ", por confirmar" : ""}`).join(" · ")}
-                          </span>
-                        )}
-                      </td>
-                      {conApi && (
-                        <td>
-                          {l.paginaResultados ? (
-                            <a className="cl-enlace" href={l.paginaResultados} target="_blank" rel="noopener noreferrer">
-                              Abrir
-                            </a>
-                          ) : (
-                            "Sin página"
-                          )}
-                          {cfg.acciones.proponer === true && !l.pendiente && (
-                            <span className="cl-tabla__sub">
-                              <EnlaceTexto href={urlCon("/configuracion", { pestana: "loterias" }, { accion: "pagina-resultados", loteria: l.loteria })}>{l.paginaResultados ? "Cambiar" : "Agregar"}</EnlaceTexto>
-                            </span>
-                          )}
-                        </td>
+                      {conApi ? (
+                        <>
+                          <td>
+                            {l.juego && <Dos principal={mayuscula(diaLargo(l.juego.proximo.fecha))} detalle={l.juego.proximo.enVezDe && "Cambia por festivo"} />}
+                          </td>
+                          {[1, 2].map((n) => (
+                            <td key={n}>
+                              <LecturaDeFuente f={l.juego?.fuentes.find((q) => q.fuente === n)} />
+                            </td>
+                          ))}
+                        </>
+                      ) : (
+                        <>
+                          <td>{l.cifras.join(", ").replace(/, (\d)$/, " o $1")} últimas del premio mayor</td>
+                          <td className="cl-tabla__num">
+                            {l.cuantasAbiertas ?? l.rifasAbiertas.length}
+                            {l.rifasAbiertas.length > 0 && (
+                              <span className="cl-tabla__sub">
+                                {l.rifasAbiertas.map((a) => `${a.id}${a.estado === "sorteo_por_confirmar" ? ", por confirmar" : ""}`).join(" · ")}
+                              </span>
+                            )}
+                          </td>
+                        </>
                       )}
                       <td>
                         <InterruptorUrl
@@ -408,15 +435,25 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
                           descrito={DOBLE}
                         />
                       </td>
-                      {editarTodo && (
-                        <td>
-                          {editable && (
-                            <BotonEnlace compacto href={hrefProponer({ ...o, campo: "dia" })} aria-label={`Cambiar día u hora de la ${nombre}`}>
-                              Cambiar día u hora
-                            </BotonEnlace>
+                      {conApi
+                        ? cfg.acciones.proponer === true && (
+                            <td>
+                              {!l.pendiente && (
+                                <BotonEnlace compacto href={urlCon("/configuracion", { pestana: "loterias" }, { accion: "loteria", loteria: l.loteria })} aria-label={`Cambiar la ${nombre}`}>
+                                  Cambiar
+                                </BotonEnlace>
+                              )}
+                            </td>
+                          )
+                        : editarTodo && (
+                            <td>
+                              {editable && (
+                                <BotonEnlace compacto href={hrefProponer({ ...o, campo: "dia" })} aria-label={`Cambiar día u hora de la ${nombre}`}>
+                                  Cambiar día u hora
+                                </BotonEnlace>
+                              )}
+                            </td>
                           )}
-                        </td>
-                      )}
                     </tr>
                   );
                 })}
@@ -424,16 +461,72 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
             </table>
           </TarjetaAjustes>
         )}
-        {paginaDe && (
+        {pestana === "loterias" && cfg.festivos && cfg.festivos.length > 0 && (
+          <TarjetaAjustes titulo="Festivos que mueven sorteos" pie="Clover te avisa y propone la fecha. Las rifas nuevas ya salen con el día correcto.">
+            <table className="cl-tabla cl-tabla--estatica">
+              <caption className="cl-oculto">Festivos que mueven sorteos</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Festivo</th>
+                  <th scope="col">Lotería</th>
+                  <th scope="col">Jugaría el</th>
+                  <th scope="col">Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cfg.festivos.map((q) => (
+                  <tr key={`${q.festivo}-${q.loteria}`}>
+                    <td>
+                      <Dos principal={mayuscula(diaLargo(q.festivo))} detalle={q.nombre} />
+                    </td>
+                    <td>{NOMBRE_LOTERIA[q.loteria].replace("Lotería de ", "")}</td>
+                    <td>{q.juegaEl ? mayuscula(diaLargo(q.juegaEl)) : "Sin regla conocida"}</td>
+                    <td>
+                      {q.rifasPorMover > 0 ? (
+                        <Etiq tono="alerta" texto={q.rifasPorMover === 1 ? "1 rifa por mover" : `${q.rifasPorMover} rifas por mover`} />
+                      ) : (
+                        <Etiq {...(q.juegaEl && q.loAnuncia ? { tono: "exito" as const, icono: "check" as const } : {})} texto={!q.juegaEl ? "Pregúntale a la lotería" : q.loAnuncia ? "Ya lo anunció" : "Falta el aviso oficial"} />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TarjetaAjustes>
+        )}
+        {loteriaDe && (
           <DialogoServidor
-            titulo="Página de resultados"
-            detalle={`${NOMBRE_LOTERIA[paginaDe.loteria]}. Quien compró abre desde ahí lo que publica la lotería. Lo aprueba otra persona.`}
+            titulo={`Cambiar la ${NOMBRE_LOTERIA[loteriaDe.loteria]}`}
+            detalle="Lo aprueba otra persona. Las rifas abiertas siguen con su fecha."
             abierto
             hrefCerrar="/configuracion?pestana=loterias"
-            accion={pedirPaginaResultados}
-            ocultos={{ id: paginaDe.loteria }}
+            accion={pedirCambioLoteria}
+            ocultos={{
+              id: loteriaDe.loteria,
+              era_dia: loteriaDe.dia,
+              era_hora: loteriaDe.hora,
+              era_pagina: loteriaDe.paginaResultados ?? "",
+              era_festivo: loteriaDe.juego?.siguienteHabil ? "siguiente" : "no_se_sabe",
+              ...Object.fromEntries((loteriaDe.juego?.fuentes ?? []).filter((q) => q.tieneLector).map((q) => [q.fuente === 1 ? "era_lee_oficial" : "era_lee_segunda", q.leeSola ? "si" : "no"])),
+            }}
             textoBoton="Pedir el cambio"
-            campos={[{ nombre: "url", tipo: "texto", etiqueta: "Dirección", valor: paginaDe.paginaResultados ?? "", ayuda: "Tiene que empezar por https.", maximo: 500 }]}
+            campos={[
+              { nombre: "dia", tipo: "lista", etiqueta: "Día de juego", sinVacia: true, valor: loteriaDe.dia, opciones: Object.entries(DIA).map(([valor, texto]) => ({ valor, texto })) },
+              { nombre: "hora", tipo: "hora", etiqueta: "Hora", valor: loteriaDe.hora },
+              {
+                nombre: "festivo", tipo: "lista", etiqueta: "Si su día es festivo", sinVacia: true, valor: loteriaDe.juego?.siguienteHabil ? "siguiente" : "no_se_sabe",
+                opciones: [{ valor: "siguiente", texto: "Juega el siguiente día hábil" }, { valor: "no_se_sabe", texto: "No se sabe: lo mira una persona" }],
+              },
+              { nombre: "pagina", tipo: "texto", etiqueta: "Página de resultados", opcional: true, valor: loteriaDe.paginaResultados ?? "", ayuda: "Quien compró abre desde ahí lo que publica la lotería. Tiene que empezar por https.", maximo: 500 },
+              ...(loteriaDe.juego?.fuentes ?? []).filter((q) => q.tieneLector).map((q) => ({
+                nombre: q.fuente === 1 ? "lee_oficial" : "lee_segunda",
+                tipo: "casilla" as const,
+                etiqueta: `Clover lee ${q.fuente === 1 ? "la página oficial" : "la segunda fuente"}: ${q.nombre ?? ""}`,
+                marcada: q.leeSola,
+                ayuda: "Actívalo solo con el permiso escrito del dueño de la página.",
+              })),
+              { nombre: "desde", tipo: "fecha", etiqueta: "Desde cuándo", opcional: true, min: sesion.ahora.slice(0, 10), ayuda: "Vacío: apenas se apruebe." },
+            ]}
             motivo={{ opciones: await listaDe(repo, token, "configuracion") }}
           />
         )}

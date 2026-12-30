@@ -77,9 +77,9 @@ describe('R9 · TR1 tipo de sorteo', () => {
     expect(within(formas).getByText('Hasta 10.000 boletos')).toBeTruthy();
     expect(within(formas).getByText('Hasta 100.000 boletos')).toBeTruthy();
     fireEvent.click(within(formas).getByRole('button', { name: 'Entendido' }));
-    // La lotería, como hoy: la elegida, el calendario con la fecha y el cierre del borrador.
+    // La lotería, como hoy: la elegida, sus fechas y el cierre del borrador.
     expect(loteria()?.textContent).toContain('Lotería de Medellín');
-    expect(screen.getByRole('button', { name: '15/01/2027, elegida' })).toBeTruthy();
+    expect((await screen.findByRole('radio', { name: /^Viernes 15 de enero/ })).getAttribute('aria-checked')).toBe('true');
     expect(await screen.findByText('Las ventas cierran el 14/01/2027 a las 23:00', { exact: false })).toBeTruthy();
     // El aviso común va una vez, para las dos.
     expect(screen.getByText('Si el número cae en un boleto sin vender, no hay ganador en ese intento', { exact: false })).toBeTruthy();
@@ -162,7 +162,7 @@ describe('R9 · TR1 tipo de sorteo', () => {
     // De vuelta a la lotería: la Lotería de Medellín y su fecha, sin la hora del sorteo aleatorio.
     fireEvent.click(opcion(LOTERIA));
     expect(loteria()?.textContent).toContain('Lotería de Medellín');
-    expect(screen.getByRole('button', { name: '15/01/2027, elegida' })).toBeTruthy();
+    expect((await screen.findByRole('radio', { name: /^Viernes 15 de enero/ })).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Las ventas cierran el 14/01/2027 a las 23:00', { exact: false })).toBeTruthy();
     // Y otra vez al número aleatorio: la fecha y la hora que había elegido.
     fireEvent.click(opcion(ALEATORIO));

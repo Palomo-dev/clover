@@ -88,3 +88,10 @@ body.cl-app{min-height:100dvh;background:var(--cl-pagina)}
 .cw-huella__completa{font:500 12px/18px var(--cl-tipografia-familia-mono);color:var(--cl-texto-2);overflow-wrap:anywhere;user-select:all}
 .cw-huella__coincide{display:flex;align-items:center;gap:8px;color:var(--cl-texto)}
 .cw-huella .cl-btn--texto{padding-left:0;padding-right:0}
+
+/* El sorteo pasó a otro día */
+.cl-bloque.cw-cambio-fecha{flex-direction:row;align-items:flex-start;gap:16px;padding:16px 20px;margin-bottom:16px}
+.cw-cambio-fecha > .cl-icono{flex:none}
+.cw-cambio-fecha h2{font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.5rem;letter-spacing:-.02em;font-weight:700}
+.cw-cambio-fecha p{margin-top:4px;font-size:.875rem;line-height:1.25rem;font-weight:500}
+.cw-cambio-fecha .cl-enlace{color:inherit}

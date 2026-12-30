@@ -1281,7 +1281,25 @@ export interface LoteriaConfigurada {
   habilitada: boolean;
   /** Dónde publica la lotería sus resultados (solo el servidor). */
   paginaResultados?: string;
+  /** Lo que solo sabe el servidor: qué hace en festivo, cuándo juega y qué páginas lee Clover. */
+  juego?: {
+    proximo: { fecha: Fecha; /** El día de siempre, si un festivo lo movió. */ enVezDe?: Fecha };
+    siguienteHabil: boolean;
+    fuentes: { fuente: 1 | 2; nombre?: string; pagina?: string; /** Clover sabe leerla. */ tieneLector: boolean; leeSola: boolean; falla?: string }[];
+  };
   pendiente?: IdCambioConfiguracion;
+}
+
+/** Un festivo que cae el día de una lotería. */
+export interface FestivoDeLoteria {
+  festivo: Fecha;
+  nombre: string;
+  loteria: Loteria;
+  /** Sin fecha: no se sabe qué hace esa lotería en festivo. */
+  juegaEl?: Fecha;
+  /** La lotería ya lo anunció en su página. */
+  loAnuncia: boolean;
+  rifasPorMover: number;
 }
 
 /**
@@ -1348,7 +1366,7 @@ export type ObjetoCambio =
   /** A-14: reanudar las ventas (`nuevo` = false) pasa por doble aprobación; suspender es inmediato. */
   | { tipo: "ventas" };
 /** En el servidor también piden dos personas: categorías, permisos, roles y los demás parámetros. */
-export type ObjetoServidor = { tipo: "categoria" | "permiso" | "rol_persona" | "parametro" | "pagina_resultados" | "pais"; codigo: string };
+export type ObjetoServidor = { tipo: "categoria" | "permiso" | "rol_persona" | "parametro" | "cambio_loteria" | "pais"; codigo: string };
 
 export type EstadoCambio = "pendiente" | "aprobado" | "rechazado";
 
@@ -1382,6 +1400,8 @@ export interface Configuracion {
   /** Sin fecha si nadie ha cambiado nada todavía. */
   vigenteDesde?: Fecha;
   loterias: LoteriaConfigurada[];
+  /** Solo el servidor. */
+  festivos?: FestivoDeLoteria[];
   ajustes: Ajuste[];
   /**
    * A-14 (RQ-125, RQ-064): interruptor general de ventas. Sale del parámetro

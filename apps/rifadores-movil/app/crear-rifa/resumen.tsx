@@ -38,7 +38,6 @@ import {
   capitalizar,
   cifrasEnPalabras,
   cifrasGanadoras,
-  esFechaSorteoValida,
   formatearBoleto,
   formatearCantidad,
   formatearFecha,
@@ -47,6 +46,7 @@ import {
   formatearPorcentaje,
   loteria as datosLoteria,
   mesEnPalabras,
+  primeraFechaPosible,
   type BorradorRifa,
   type ReglasRifa,
   type Rifa,
@@ -261,7 +261,7 @@ export default function Resumen() {
   const fechaValida =
     (aleatorio
       ? diaHoraValidos(borrador, limitesAleatorio)
-      : Boolean(fecha && borrador.loteria && esFechaSorteoValida(fecha, borrador.loteria, hoy, diasSorteo))) && !fechaInvalidaForzada;
+      : Boolean(fecha && borrador.loteria && fecha >= primeraFechaPosible(hoy, diasSorteo))) && !fechaInvalidaForzada;
   // A-01: el cierre lo da la API para la fecha elegida; la app no lo calcula.
   const cierre = aleatorio
     ? textoCierreVentas(reglas, { cierre: borrador.cierreVentas ?? null, fechaSorteo: fecha, horaSorteo: borrador.horaSorteo })

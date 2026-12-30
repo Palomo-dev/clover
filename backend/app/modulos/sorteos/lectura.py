@@ -506,7 +506,13 @@ def _escribir(
         "sorteo",
         sorteo.id,
         actor,
-        {"rifa": rifa.codigo, "fuente": numero, **nuevos, "fecha_sorteo_loteria": fecha.isoformat()},
+        {
+            "rifa": rifa.codigo,
+            "fuente": numero,
+            **nuevos,
+            "fecha_sorteo_loteria": fecha.isoformat(),
+            "enlace": (escrito.get("enlace") or "").strip() or None,
+        },
     )
     ajenas = [n for n, c in capturas.items() if c.capturado_por != actor.id]
     iguales = [n for n in sorted(ajenas, key=lambda n: n not in leidas) if servicio.comparar(capturas[n], nuevos) == []]
