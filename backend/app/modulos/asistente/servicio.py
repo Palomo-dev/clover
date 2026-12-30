@@ -389,16 +389,27 @@ def _validar_texto(db: Session, texto: str) -> str:
     return texto
 
 
-def _aplicar_filtros_salida(texto: str, entrada: str) -> tuple[str, list[str]]:
-    """Devuelve (texto final, señales). Si el modelo rompe una regla, se reemplaza el texto."""
-    senales = filtros.senales_salida(texto)
+def _lo_que_dijo(app: str, entrada: str, bloques: list[dict[str, Any]]) -> str:
+    """Lo que el asistente le puede citar al rifador para que lo corrija: su mensaje y lo que se oye en su video."""
+    if app != AppAsistente.RIFADORES:
+        return ""
+    lineas = [x["texto"] for b in bloques if b["tipo"] == "subtitulos" for x in b["lineas"]]
+    return " ".join([entrada, *lineas])
+
+
+def _aplicar_filtros_salida(
+    texto: str, entrada: str, dicho: str = "", segura: str = textos.RESPUESTA_SEGURA
+) -> tuple[str, list[str]]:
+    """Devuelve (texto final, señales). Si el modelo rompe una regla, se reemplaza el texto. `dicho`: lo que puede
+    citar entre comillas."""
+    senales = filtros.senales_salida(filtros.sin_citas(texto, dicho) if dicho else texto)
     final = texto
     if "pide_tarjeta" in senales:
         final = textos.NO_VEO_TARJETA
     elif "se_dijo_persona" in senales:
         final = textos.SOY_IA
     elif {"suerte", "promesa", "presion"} & set(senales):
-        final = textos.RESPUESTA_SEGURA
+        final = segura
     elif "accion_sin_confirmar" in senales:
         final = textos.NO_ACCION_SIN_CONFIRMAR
     final = filtros.ocultar_tarjetas(final)
@@ -469,7 +480,13 @@ def _responder(
             inicio=reglas_texto.inicio_rifador(db) if conv.app == AppAsistente.RIFADORES else [],
         )
     )
-    final, senales = _aplicar_filtros_salida(resp.texto, texto)
+    reviso = any(b["tipo"] in ("subtitulos", "revision_previa") for b in r.bloques)
+    final, senales = _aplicar_filtros_salida(
+        resp.texto,
+        texto,
+        _lo_que_dijo(conv.app, texto, r.bloques),
+        textos.REVISA_LO_MARCADO if reviso else textos.RESPUESTA_SEGURA,
+    )
     en_juego = nivel.rifas_en_juego(db, usuario, conv.app, contexto, r.rifa_actual, r.bloques, texto, final)
     final, senales_garantias = nivel.cuidar_respuesta(db, conv.app, en_juego, texto, final)
     senales += senales_garantias

@@ -94,6 +94,7 @@ RESPUESTA_SEGURA = (
     "Todos los números tienen la misma probabilidad en el sorteo y no te recomiendo números ni "
     "rifas por suerte. Puedo ayudarte a comparar rifas por premio, precio, fecha y garantías."
 )
+REVISA_LO_MARCADO = "Esto fue lo que encontré. Corrige lo que quedó marcado antes de publicarlo."
 # Sin una rifa concreta: conviven rifas de los dos niveles, así que nada se afirma de todas.
 GARANTIAS_GENERAL = (
     "Las garantías son de cada rifa y están en su ficha, con su comprobante. En todas, el equipo de Clover revisa al "

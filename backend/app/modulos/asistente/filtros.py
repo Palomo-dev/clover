@@ -163,6 +163,20 @@ def senales_salida(texto: str, permitir_reserva_confirmada: bool = False) -> lis
     return senales
 
 
+_CITA = re.compile(r"«([^»]*)»|“([^”]*)”|\"([^\"]*)\"")
+
+
+def sin_citas(texto: str, dicho: str) -> str:
+    """Quita lo que va entre comillas si de verdad está en `dicho` (el video o el mensaje del rifador): explicarle qué
+    corregir no es prometer. Una promesa entre comillas que nadie dijo se queda, y la ve el filtro."""
+
+    def palabras(t: str) -> str:
+        return f" {' '.join(re.findall(r'[a-z0-9]+', normalizar(t)))} "
+
+    fuente = palabras(dicho)
+    return _CITA.sub(lambda m: " " if palabras(next(filter(None, m.groups()), "")) in fuente else m.group(0), texto)
+
+
 def fragmentos_marcados(texto: str, con_garantias: bool = False) -> list[str]:
     """Fragmentos del texto que activaron cada señal (para «Qué pasó» en A16)."""
     t = normalizar(texto)

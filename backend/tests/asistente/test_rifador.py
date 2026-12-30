@@ -157,7 +157,7 @@ def test_que_falta_lista_los_pasos_y_el_pago_previo(cliente, db) -> None:
     assert m["texto"].startswith(f"Llevas {p['listos']} de {p['total']}")
 
 
-def test_guion_y_subtitulos_con_revision(cliente, db) -> None:
+def test_guion_y_subtitulos_con_revision(cliente, db, se_oye) -> None:
     rifador, token = crear_rifador(db)
     rifa = crear_rifa(db, rifador)
     conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo, "video": "nuevo"})
@@ -169,11 +169,33 @@ def test_guion_y_subtitulos_con_revision(cliente, db) -> None:
     assert c["aplicado_en"] == "app" and c["datos"]["texto_video"].startswith("Así es Moto Yamaha")
 
     ref = subir(cliente, token, MP4, "video_premio", "prueba-manejo.mp4")
+    se_oye("Hoy les muestro la moto que rifamos. Compra tu boleto y ganas seguro. Juega con responsabilidad.")
     m = preguntar(cliente, token, conv, "Hazle subtítulos", [ref]).json()
     [s] = bloques(m, "subtitulos")
-    alerta = [ln for ln in s["lineas"] if ln["alerta"]]
-    assert [ln["tiempo"] for ln in alerta] == ["00:21"]
-    assert "seguro te la llevas" in s["observaciones"][0].lower()
+    assert [(ln["tiempo"], ln["alerta"]) for ln in s["lineas"]] == [("00:00", False), ("00:02", True), ("00:05", False)]
+    assert s["lineas"][0]["texto"] == "Hoy les muestro la moto que rifamos."
+    assert s["observaciones"] == [
+        "Prometes que alguien va a ganar: «ganas seguro» en 00:04. El video puede ser rechazado.",
+        "Te sugiero grabar de nuevo esas partes o cortarlas.",
+    ]
+
+
+def test_subtitulos_dice_lo_que_no_se_puede_y_lo_que_no_oyo_bien(cliente, db, se_oye) -> None:
+    rifador, token = crear_rifador(db)
+    conv = conversar(cliente, token, "rifadores", {"rifa_codigo": crear_rifa(db, rifador).codigo, "video": "nuevo"})
+    ref = subir(cliente, token, MP4, "video_contenido", "v.mp4")
+
+    se_oye("")
+    m = preguntar(cliente, token, conv, "Hazle subtítulos", [ref]).json()
+    assert not bloques(m, "subtitulos") and "no oigo a nadie hablar" in m["texto"]
+
+    se_oye("Esta es la moto y se ve muy bien.", seguridad=0.7, dura=400)
+    [s] = bloques(preguntar(cliente, token, conv, "Hazle subtítulos", [ref]).json(), "subtitulos")
+    assert not any(ln["alerta"] for ln in s["lineas"])
+    assert s["observaciones"] == [
+        "Hay partes que no se oyen bien. Compara los subtítulos con tu video.",
+        "Solo escuché los primeros 3 minutos.",
+    ]
 
 
 def test_guion_y_descripcion_de_un_borrador_sin_fecha(cliente, db) -> None:
@@ -281,6 +303,45 @@ def test_negarse_a_prometer_no_es_prometer(texto) -> None:
 )
 def test_prometer_se_sigue_viendo(texto) -> None:
     assert "promesa" in filtros.senales_salida(texto)
+
+
+def test_citar_lo_que_dijo_el_rifador_no_es_prometer() -> None:
+    dicho = "Compra tu boleto y gana seguro. Últimos boletos, corran."
+    cita = "En 00:07 dices «gana seguro»: cámbialo. También “Compra tu boleto y gana seguro”."
+    assert filtros.senales_salida(filtros.sin_citas(cita, dicho)) == []
+    for texto in ("Di «vas a ganar» y listo.", "Dices «gana seguro». Y sí, vas a ganar.", "Gana seguro."):
+        assert "promesa" in filtros.senales_salida(filtros.sin_citas(texto, dicho)), texto
+
+
+def test_claude_explica_que_corregir_sin_que_le_cambien_la_respuesta(cliente, db, se_oye) -> None:
+    from types import SimpleNamespace as N
+
+    from app.modulos.asistente import proveedores
+
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    ref = subir(cliente, token, MP4, "video_contenido", "v.mp4")
+    pide = N(type="tool_use", id="t", name="subtitulos_video", input={"codigo": rifa.codigo, "archivo": ref})
+
+    def contesta(texto: str) -> dict:
+        turnos = iter([([pide], "tool_use"), ([N(type="text", text=texto)], "end_turn")])
+        gasto = N(input_tokens=1, output_tokens=1)
+
+        def crear(**_: object) -> N:
+            contenido, motivo = next(turnos)
+            return N(content=contenido, stop_reason=motivo, usage=gasto)
+
+        falso = N(beta=N(messages=N(create=crear)))
+        proveedores.usar_en_pruebas(proveedores.ProveedorClaude(cliente=falso))
+        conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
+        return preguntar(cliente, token, conv, "Hazle subtítulos", [ref]).json()
+
+    se_oye("Compra tu boleto y ganas seguro.")
+    explica = "Listos. En 00:01 dices «ganas seguro»: cámbialo por la fecha del sorteo."
+    assert contesta(explica)["texto"] == explica
+    m = contesta("Quedó perfecto, vas a ganar.")
+    assert m["texto"] == "Esto fue lo que encontré. Corrige lo que quedó marcado antes de publicarlo."
+    assert bloques(m, "subtitulos")
 
 
 def test_lo_que_pregunta_otra_persona_no_lo_afirma_el_asistente() -> None:

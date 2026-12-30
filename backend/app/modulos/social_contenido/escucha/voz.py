@@ -24,6 +24,7 @@ TRAMO, TRAMO_MINIMO = 24, 12  # se corta entre estos segundos, donde haya más s
 VENTANA, PASO, BANDAS, TAMANO = 400, 160, 80, 512  # como oye el modelo: 25 ms cada 10 ms
 POR_PASO = 0.08  # cuánto dura cada respuesta del modelo
 SILENCIO = 1e-3  # más bajito que esto (-60 dB) no hay sonido
+CALLADO = 0.5  # segundos sin nada de sonido donde dice que hay una palabra
 ESPERA = 120
 # De la seguridad promedio de las palabras a cuántas quedan bien, medido con grabaciones de Colombia (LEEME.md).
 ESCALA = (
@@ -103,10 +104,10 @@ def _rasgos(onda: np.ndarray) -> np.ndarray:
     return ((m - m.mean(axis=0)) / (m.std(axis=0, ddof=1) + 1e-5)).T.astype(np.float32)
 
 
-def sonido(ruta: Path) -> np.ndarray:
+def sonido(ruta: Path, maximo: int = MAXIMO) -> np.ndarray:
     """El sonido del video en una sola pista. Vacío si no trae."""
     orden = [imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-v", "error", *ENTRADA, "-i", str(ruta), "-map", "0:a:0?"]
-    orden += ["-t", str(MAXIMO), "-ac", "1", "-ar", str(FRECUENCIA), "-f", "f32le", "-"]
+    orden += ["-t", str(maximo), "-ac", "1", "-ar", str(FRECUENCIA), "-f", "f32le", "-"]
     try:
         r = subprocess.run(orden, capture_output=True, timeout=ESPERA)  # noqa: S603 (nuestro ffmpeg, sobre una copia)
     except subprocess.TimeoutExpired as e:
@@ -157,6 +158,17 @@ def _palabras(probabilidades: np.ndarray, desde: float) -> list[Palabra]:
     return salida
 
 
+def _inventada(onda: np.ndarray, p: Palabra) -> bool:
+    """En las pausas de silencio total (un video editado) el modelo a veces escribe un pedazo de palabra en mayúsculas
+    que nadie dijo. Una palabra de verdad también puede quedar puesta en el silencio de antes, pero no así."""
+    letras = "".join(x for x in p.texto if x.isalpha())
+    if not letras.isupper() or letras in ("A", "E", "O", "Y"):
+        return False
+    desde, marco = int((p.segundo + 0.1) * FRECUENCIA), FRECUENCIA // 20  # ahí se puede estar apagando la anterior
+    trozo = onda[desde : desde + int(CALLADO * FRECUENCIA)]
+    return all(float(np.sqrt((trozo[i : i + marco] ** 2).mean())) < SILENCIO for i in range(0, len(trozo), marco))
+
+
 def oir(onda: np.ndarray) -> Oido:
     if len(onda) < FRECUENCIA // 2 or float(np.sqrt((onda**2).mean())) < SILENCIO:
         return Oido()
@@ -168,7 +180,7 @@ def oir(onda: np.ndarray) -> Oido:
         with _turno:
             y = _sesion().run(None, {"audio_signal": r[None], "length": np.array([r.shape[1]], np.int64)})[0][0]
         palabras += _palabras(y, a / FRECUENCIA)
-    return Oido(tuple(palabras), True)
+    return Oido(tuple(p for p in palabras if not _inventada(onda, p)), True)
 
 
 def escuchar(ruta: Path) -> Oido:
