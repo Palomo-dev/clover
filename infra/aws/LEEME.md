@@ -11,7 +11,8 @@ Persona ─ https ─► CloudFront + cortafuegos ─► balanceador privado ─
                                           trabajos automáticos (sin entrada de nadie) ─► PostgreSQL · S3 · correo (SES)
 ```
 
-- Direcciones: `DOMINIO`, `rifadores.DOMINIO`, `panel.DOMINIO`, `api.DOMINIO`. Región: `us-east-1`.
+- Direcciones: `DOMINIO`, `rifadores.DOMINIO`, `panel.DOMINIO`, `api.DOMINIO`. Región: `us-east-2` (Ohio),
+  la única que deja usar la cuenta. El certificado y el cortafuegos de CloudFront van en `us-east-1`.
 - La base y el balanceador no tienen dirección en internet. Los secretos los crea AWS: nadie los ve ni los copia.
 - La imagen de cada web lleva el dominio adentro: cambiar de dominio exige volver a desplegar.
 
@@ -20,7 +21,7 @@ Persona ─ https ─► CloudFront + cortafuegos ─► balanceador privado ─
 | `clover-cuenta` | `10-cuenta.yaml` | Avisos, presupuesto, registro de imágenes, permisos de GitHub | Una persona, una vez |
 | `clover-base` | `20-base.yaml` | Red, PostgreSQL, archivos, secretos, permisos de las tareas | Una persona, una vez |
 | `clover-correo` | `25-correo.yaml` | Dominio de envío, rebotes y quejas | Una persona, una vez |
-| `clover-entrada` | `30-entrada.yaml` | CloudFront, cortafuegos, balanceador, nombres | Una persona, una vez |
+| `clover-entrada` | `30-entrada.yaml` | CloudFront, balanceador, nombres (el cortafuegos, en `cortafuegos.json`) | Una persona, una vez |
 | `clover-tarea-api` | `40-tarea-api.yaml` | Imagen y ajustes de la API y de los trabajos automáticos | GitHub, en cada despliegue |
 | `clover-servicios` | `50-servicios.yaml` | Los cinco servicios, escalado y alarmas | GitHub, en cada despliegue |
 
@@ -45,7 +46,7 @@ Las webs y los trabajos usan capacidad sobrante de AWS (`Ahorro=si` en `clover-s
 cambio, AWS puede pedirla con dos minutos de aviso; ECS enciende otra copia y ningún trabajo se pierde, pero una web
 puede quedar fuera un momento. Antes de abrir a mucha gente, `Ahorro=no`.
 
-Es una estimación con precios de lista de `us-east-1`; confírmala en la calculadora de AWS antes de crear nada. Sube
+Es una estimación con precios de lista de `us-east-2`; confírmala en la calculadora de AWS antes de crear nada. Sube
 con el tráfico. El correo cuesta 0,10 USD por cada mil. Base en dos zonas: unos 14 USD más. El presupuesto de
 `clover-cuenta` avisa al 50, 80 y 100 % de 130 USD; **avisa, no apaga**.
 
@@ -55,20 +56,22 @@ Los comandos se corren en PowerShell desde la raíz del repositorio. Cambia lo q
 
 ### 1. La cuenta (tú)
 
-1. Activa el segundo factor en el usuario raíz y no le crees llaves de acceso.
-2. En *IAM → Users* crea tu usuario de trabajo: con acceso a la consola, permiso `AdministratorAccess` y segundo
-   factor. Sin llaves de acceso.
-3. En tu computador, `aws login`: abre el navegador, entras con ese usuario y queda conectado hasta 12 horas.
+La cuenta es del [AWS nuevo](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html): no tiene usuario
+raíz ni usuarios de IAM. Se entra con el AWS Builder ID, y AWS pone reglas que no se pueden quitar, como la región.
 
-**No actives *IAM Identity Center* mientras la cuenta tenga créditos gratis:** crea una organización, y con eso la cuenta
-pasa a pago y [los créditos se pierden en el acto](https://docs.aws.amazon.com/singlesignon/latest/userguide/enable-identity-center.html).
+1. En [AWS Settings](https://settings.aws.com) activa el segundo factor de tu AWS Builder ID.
+2. Ahí mismo, *Billing → Upgrade*: pasa al plan pago. Los créditos se siguen gastando primero, y **no se puede
+   devolver**. Con el plan gratis no se puede comprar el dominio en Route 53, y al acabarse los créditos o los seis
+   meses la cuenta se cierra.
+3. No pongas *spend limit* cuando haya gente de verdad: al llegar al tope, AWS detiene el proyecto.
+4. En tu computador, `aws login`: abre el navegador, eliges el proyecto y queda conectado hasta 12 horas.
 
 ```powershell
-aws login --profile clover --region us-east-1
+aws login --profile clover --region us-east-2
 ```
 
 ```powershell
-$env:AWS_PROFILE = "clover"; $env:AWS_REGION = "us-east-1"; aws sts get-caller-identity
+$env:AWS_PROFILE = "clover"; $env:AWS_REGION = "us-east-2"; aws sts get-caller-identity
 ```
 
 ### 2. El dominio y el certificado (tú)
@@ -111,8 +114,14 @@ y cómo se tratan los rebotes. Mientras no lo aprueben, SES solo envía a correo
 
 ### 5. Entrada
 
+Primero el cortafuegos. Devuelve su ARN, que va en el comando siguiente:
+
 ```powershell
-aws cloudformation deploy --stack-name clover-entrada --template-file infra/aws/plantillas/30-entrada.yaml --parameter-overrides Dominio=DOMINIO CertificadoArn=ARN_DEL_CERTIFICADO ZonaRoute53=ID_DE_LA_ZONA
+aws wafv2 create-web-acl --region us-east-1 --cli-binary-format raw-in-base64-out --cli-input-json file://infra/aws/cortafuegos.json --query Summary.ARN --output text
+```
+
+```powershell
+aws cloudformation deploy --stack-name clover-entrada --template-file infra/aws/plantillas/30-entrada.yaml --parameter-overrides Dominio=DOMINIO CertificadoArn=ARN_DEL_CERTIFICADO CortafuegosArn=ARN_DEL_CORTAFUEGOS ZonaRoute53=ID_DE_LA_ZONA
 ```
 
 Tarda unos 15 minutos. Sin Route 53, apunta `DOMINIO`, `www`, `rifadores`, `panel` y `api` a *DireccionCloudFront*.

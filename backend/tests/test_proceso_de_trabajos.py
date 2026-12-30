@@ -2,6 +2,7 @@
 
 import ast
 import asyncio
+import json
 import os
 import re
 import signal
@@ -213,6 +214,17 @@ def test_en_aws_la_api_no_usa_la_capacidad_que_amazon_puede_pedir_de_vuelta() ->
     assert servicios["ServicioApi"]["Properties"]["LaunchType"] == "FARGATE"
     cluster = _plantilla("20-base.yaml")["Resources"]["Cluster"]["Properties"]
     assert set(cluster["CapacityProviders"]) == {"FARGATE", "FARGATE_SPOT"}
+
+
+def test_el_cortafuegos_frena_por_direccion_y_la_entrada_lo_usa() -> None:
+    reglas = json.loads((PLANTILLAS.parent / "cortafuegos.json").read_text(encoding="utf-8"))
+    topes = {r["Name"]: r["Statement"]["RateBasedStatement"]["Limit"] for r in reglas["Rules"] if "Action" in r}
+    assert reglas["Scope"] == "CLOUDFRONT" and topes == {"ingreso-por-ip": 300, "todo-por-ip": 6000}
+    entrada = _plantilla("30-entrada.yaml")
+    assert entrada["Resources"]["Distribucion"]["Properties"]["DistributionConfig"]["WebACLId"] == {
+        "Ref": "CortafuegosArn"
+    }
+    assert "CortafuegosArn" in entrada["Parameters"]
 
 
 def test_el_despliegue_entrega_las_dos_tareas() -> None:

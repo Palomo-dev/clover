@@ -29,10 +29,10 @@ Parameters:
     Description: Con resend se crea un secreto vacio para su llave, que se llena a mano en la consola.
   ListaCloudFront:
     Type: String
-    Default: pl-3b927c52
+    Default: pl-b6a144df
     AllowedPattern: "pl-[0-9a-f]+"
     Description: >-
-      Lista de prefijos com.amazonaws.global.cloudfront.origin-facing en us-east-1. Comprobarla en VPC,
+      Lista de prefijos com.amazonaws.global.cloudfront.origin-facing en us-east-2. Comprobarla en VPC,
       Managed prefix lists, antes de aplicar.
   UsaAsistente:
     Type: String

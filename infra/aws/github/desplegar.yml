@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  AWS_REGION: us-east-1
+  AWS_REGION: us-east-2
   ETIQUETA: ${{ inputs.volver_a || github.sha }}
   DOMINIO: ${{ vars.DOMINIO }}
   ECR_REGISTRO: ${{ vars.ECR_REGISTRO }}
@@ -48,7 +48,7 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_ROL_DESPLIEGUE }}
-          aws-region: us-east-1
+          aws-region: us-east-2
       - name: Construir y subir
         run: |
           set -euo pipefail
@@ -105,7 +105,7 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_ROL_DESPLIEGUE }}
-          aws-region: us-east-1
+          aws-region: us-east-2
       - name: Tareas de la API y de los trabajos
         # Lo que no se nombra aquí (entorno, tamaño, invitados…) conserva el valor que ya tenía la pila.
         run: |
