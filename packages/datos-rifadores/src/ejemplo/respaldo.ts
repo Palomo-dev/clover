@@ -11,11 +11,11 @@ export const TOPE_RESPALDO = 50_000_000;
 
 const { cierreVentas, ...MOTO } = RIFA_MOTO;
 /** Aprobada por Clover y sin publicar: falta firmar el respaldo. No sale en las listas; se abre por su id. */
-const APROBADA: Rifa = { ...MOTO, ...(cierreVentas ? { cierreVentas } : {}), id: 'RF-00143', estado: 'Aprobada', linea: RIFA_MOTO.linea.slice(0, -1), vendidos: 0, reservados: 0, enlace: 'clover.co/r/moto-mt03-2' };
+const APROBADA: Rifa = { ...MOTO, ...(cierreVentas ? { cierreVentas } : {}), id: 'RF-00143', estado: 'Aprobada', linea: RIFA_MOTO.linea.slice(0, -1), vendidos: 0, reservados: 0, enlace: 'goclover.app/r/moto-mt03-2' };
 export const RIFAS_POR_PUBLICAR: readonly Rifa[] = [
   APROBADA,
   // Su premio pasa el tope: pide una póliza o que la acompañe una persona de Clover.
-  { ...APROBADA, id: 'RF-00144', titulo: 'Renault Kwid 2027', premio: { ...APROBADA.premio, nombre: 'Renault Kwid 2027', categoria: 'Carros', valor: 62_000_000, descripcion: 'Renault Kwid modelo 2027, blanco, cero kilómetros. Se entrega con factura, SOAT y matrícula a nombre de quien gane.' }, precio: 200_000, enlace: 'clover.co/r/kwid' },
+  { ...APROBADA, id: 'RF-00144', titulo: 'Renault Kwid 2027', premio: { ...APROBADA.premio, nombre: 'Renault Kwid 2027', categoria: 'Carros', valor: 62_000_000, descripcion: 'Renault Kwid modelo 2027, blanco, cero kilómetros. Se entrega con factura, SOAT y matrícula a nombre de quien gane.' }, precio: 200_000, enlace: 'goclover.app/r/kwid' },
 ];
 const ESPERA = 45;
 
@@ -102,7 +102,7 @@ export function crearRespaldosEjemplo(rifador: string): RespaldosEjemplo {
       ...(g?.topePedido ? { topePedido: g.topePedido } : {}),
       puedeSubirPoliza: !activo,
       puedePedirTope: superado && !g?.topePedido,
-      enlace: `clover.co/rc/${codigo.slice(3)}`,
+      enlace: `goclover.app/rc/${codigo.slice(3)}`,
     };
   };
   const exigido = (rifa: Rifa): Respaldo => {

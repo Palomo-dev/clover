@@ -1,4 +1,4 @@
-/** Enlace de un grupo (`clover.co/g/<código>`): qué grupo es, sus reglas y pedir entrar. */
+/** Enlace de un grupo (`goclover.app/g/<código>`): qué grupo es, sus reglas y pedir entrar. */
 import { cantidad } from "@clover/datos-compradores";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { View } from "react-native";

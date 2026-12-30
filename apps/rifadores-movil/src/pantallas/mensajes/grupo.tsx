@@ -35,7 +35,7 @@ export const verGrupo = (vista: "info" | "elegir", grupo: string) => router.push
 /** Cuánto sirve un enlace nuevo. */
 const DIAS_ENLACE = 7;
 /** El servidor da la ruta; el sitio es el de compradores, que es donde se abre. */
-export const enlaceCompleto = (ruta: string) => (/^https?:/.test(ruta) ? ruta : `${(process.env.EXPO_PUBLIC_CLOVER_COMPRADORES ?? "https://sorteos.clover.co").replace(/\/$/, "")}${ruta}`);
+export const enlaceCompleto = (ruta: string) => (/^https?:/.test(ruta) ? ruta : `${(process.env.EXPO_PUBLIC_CLOVER_COMPRADORES ?? "https://goclover.app").replace(/\/$/, "")}${ruta}`);
 
 /** Lo que la siguiente pantalla debe decir al abrirse: «Cerraste el grupo», o la hoja de invitar al recién creado. */
 export const alLlegar: { aviso: string | null; invitar: GrupoDatos | null } = { aviso: null, invitar: null };

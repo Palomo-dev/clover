@@ -215,7 +215,7 @@ export const RIFA_MOTO: Rifa = {
   enviada: '2026-11-10',
   vendidos: 640,
   reservados: 18,
-  enlace: 'clover.co/r/moto-mt03',
+  enlace: 'goclover.app/r/moto-mt03',
 };
 
 /** Lo que cambia en la misma moto si fuera de una empresa autorizada («Cinco garantías»). Para revisar y probar ese camino. */
@@ -269,7 +269,7 @@ export const RIFA_GRANDE: Rifa = {
   enviada: '2026-11-24',
   vendidos: 41_250,
   reservados: 120,
-  enlace: 'clover.co/r/duster-2027',
+  enlace: 'goclover.app/r/duster-2027',
 };
 
 /** Resultado de ensayo de la rifa grande: serie 123, número 5427 → boleto N.º 35427. */

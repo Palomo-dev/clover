@@ -6,7 +6,7 @@ const RESPALDO = {
   codigo: 'RC-00142', nombre: 'Respaldo de entrega Clover', estado: 'activo', estado_texto: 'Activo', emitido: '2026-11-20T09:00:00-05:00',
   responde: 'Clover S.A.S.', texto: 'Clover responde.', rifa: { codigo: 'RF-00142', premio: 'Moto Yamaha MT-03 2027', premios: ['Moto Yamaha MT-03 2027'] },
   rifador: 'Motos del Valle S.A.S.', cubre_hasta: 32000000, cubre_hasta_texto: '$ 32.000.000', dias_entrega: 30, usos: 0,
-  aviso: 'No es un seguro ni una póliza. Es un compromiso de Clover S.A.S.', enlace: 'clover.co/rc/00142', documento: '/respaldos/RC-00142/documento.pdf',
+  aviso: 'No es un seguro ni una póliza. Es un compromiso de Clover S.A.S.', enlace: 'goclover.app/rc/00142', documento: '/respaldos/RC-00142/documento.pdf',
 };
 const PASOS = [
   { clave: 'pediste', texto: 'Pediste que Clover responda', hecho: true },
@@ -15,7 +15,7 @@ const PASOS = [
   { clave: 'entrega', texto: 'Te lo entregamos', hecho: false },
 ];
 const premio = (mas: Record<string, unknown> = {}) => ({
-  rifa_codigo: 'RF-00142', premio: { id: 'p1', nombre: 'Nevera', valor: 3200000 }, respaldo: 'RC-00142', enlace: 'clover.co/rc/00142', aviso: 'Aviso', puede_pedir: true,
+  rifa_codigo: 'RF-00142', premio: { id: 'p1', nombre: 'Nevera', valor: 3200000 }, respaldo: 'RC-00142', enlace: 'goclover.app/rc/00142', aviso: 'Aviso', puede_pedir: true,
   por_que_no: null, vence_rifador: '2026-12-26T23:59:00-05:00', caso: null, acciones: { responder_propuesta: false, confirmar_recibido: false }, ...mas,
 });
 const CASO = { codigo: 'CR-1', estado: 'por_llamar', motivo: 'no_entregado', pedido_en: '2026-12-27T10:20:00-05:00', direccion: 'Calle 00 # 00-00', pasos: PASOS };

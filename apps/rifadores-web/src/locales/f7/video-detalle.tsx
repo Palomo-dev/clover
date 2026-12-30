@@ -139,7 +139,7 @@ export function DetalleVideo({ id, abrir }: { id: string; abrir?: 'retirar' }) {
     }
   };
   const compartir = async () => {
-    const que = await compartirOCopiar({ title: v.titulo, text: `${v.titulo} · ${nombreRifa}`, url: `clover.co/v/${v.id}` });
+    const que = await compartirOCopiar({ title: v.titulo, text: `${v.titulo} · ${nombreRifa}`, url: `https://goclover.app/descubrir?v=${encodeURIComponent(v.id)}` });
     if (que === 'copiado') setAviso('Copiamos el enlace del video.');
   };
   const copiarCodigo = () => {

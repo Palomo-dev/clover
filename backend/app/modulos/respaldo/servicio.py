@@ -69,7 +69,8 @@ def codigo_de(rifa: Rifa) -> str:
 
 
 def enlace(codigo: str) -> str:
-    return f"clover.co/rc/{codigo.removeprefix('RC-')}"
+    sitio = obtener_settings().url_publica.split("://")[-1].rstrip("/")
+    return f"{sitio}/rc/{codigo.removeprefix('RC-')}"
 
 
 def registrar(
@@ -698,7 +699,7 @@ def emitido(db: Session, codigo: str) -> tuple[Respaldo, Rifa]:
 
 
 def publico(db: Session, codigo: str) -> dict[str, Any]:
-    """`clover.co/rc/00142`: cualquiera comprueba si el respaldo existe y cómo va. Sin datos de quien ganó."""
+    """`goclover.app/rc/00142`: cualquiera comprueba si el respaldo existe y cómo va. Sin datos de quien ganó."""
     r, rifa = emitido(db, codigo)
     perfil = requisitos.perfil(db, rifa.rifador_id)
     clave, texto = ESTADO_PUBLICO[R(r.estado)]

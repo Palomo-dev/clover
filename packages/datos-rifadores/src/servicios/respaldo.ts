@@ -1,7 +1,7 @@
 /** Respaldo de entrega después de publicar: el certificado, el caso cuando Clover responde y el verificador público. */
 import type { InstanteISO, Pesos } from '../tipos';
 
-/** Lo que cualquiera puede comprobar con el código (`clover.co/rc/00142`). Nunca trae datos de quien ganó. */
+/** Lo que cualquiera puede comprobar con el código (`goclover.app/rc/00142`). Nunca trae datos de quien ganó. */
 export interface CertificadoRespaldo {
   codigo: string;
   estado: 'activo' | 'en_uso' | 'cerrado' | 'anulado';

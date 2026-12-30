@@ -150,7 +150,7 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
   // ---- Grupos ------------------------------------------------------------------------------------
 
   /** La API da la ruta del enlace («/g/…»); la app le pone su dominio. */
-  const enlaceDe = (url: string) => (/^https?:/.test(url) ? url : `clover.co${url}`);
+  const enlaceDe = (url: string) => (/^https?:/.test(url) ? url : `goclover.app${url}`);
 
   async function grupoCompleto(id: Id) {
     const catalogo = ctx.catalogo();

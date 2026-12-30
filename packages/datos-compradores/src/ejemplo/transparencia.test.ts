@@ -258,7 +258,7 @@ describe('TC3–TC5 · sorteo con número aleatorio de la Yamaha Tracer 9 GT 202
 
   it('TC5a página pública: en vivo, número recibido y verificando el boleto 31508', async () => {
     const p = await repoCon({ sesionIniciada: false }).paginaPublicaSorteo(RIFA_TRACER_CODIGO, { simular: 'numero_recibido' });
-    expect(p.enlace).toBe('https://sorteos.clover.co/RF-00231');
+    expect(p.enlace).toBe('https://goclover.app/sorteos/RF-00231');
     expect(p.notaDominio).toContain('dentro del dominio principal que registre el Operador Tecnológico');
     expect(p.pie).toBe('Los resultados quedan guardados aquí y en la cadena de bloques.');
     expect(p.numeroAleatorio?.ultimasCifras).toBe('31508');

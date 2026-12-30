@@ -146,7 +146,7 @@ export function selloDesdeApi(s: SellosApi): SelloBoletos {
     ...(ultimoSello ? { ultimoSello } : {}),
     listaDemorados: s.demorados.map((d) => ({ numero: String(d.numero ?? ''), intento: d.intento, intentos: d.intentos_maximos, proximo: instante(d.proximo_intento) ?? '' })),
     horasRevision: 24,
-    verificador: 'clover.co/verificar',
+    verificador: 'goclover.app/verificar',
   };
 }
 

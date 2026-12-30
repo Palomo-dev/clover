@@ -52,7 +52,7 @@ describe("textos del flujo 2", () => {
     expect(formatearCodigo("clv04277kq2")).toBe("CLV-0427-7KQ2");
     expect(formatearCodigo("CLV-0042")).toBe("CLV-0042");
     expect(formatearCodigo("CLV004277KQ2")).toBe("CLV-00427-7KQ2");
-    expect(codigoDeTexto("https://clover.co/v/CLV-0427-7KQ2")).toBe("CLV-0427-7KQ2");
+    expect(codigoDeTexto("https://goclover.app/v/CLV-0427-7KQ2")).toBe("CLV-0427-7KQ2");
     expect(codigoDeTexto("https://otro.sitio/qr")).toBeNull();
     expect(textoFaltan(["respaldo de la cédula", "selfie", "autorización"])).toBe("Faltan: respaldo de la cédula, selfie y autorización.");
   });

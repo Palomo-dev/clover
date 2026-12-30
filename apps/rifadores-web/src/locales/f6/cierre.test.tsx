@@ -253,7 +253,7 @@ describe('TR2 · Día del sorteo con número al azar', () => {
     const lista = pasos('Cómo será');
     expect(lista).toHaveLength(5);
     expect(lista[0]).toContain('04/02/2027 · 23:00');
-    expect(screen.getByText('sorteos.clover.co/RF-00231')).toBeTruthy();
+    expect(screen.getByText('goclover.app/sorteos/RF-00231')).toBeTruthy();
     expect(screen.getByText('También sale en YouTube y Facebook de Clover.')).toBeTruthy();
     expect(document.querySelector('main')?.textContent).not.toMatch(/Lotería/);
     expect(screen.queryByRole('button', { name: /pedir el número/i })).toBeNull();
@@ -265,7 +265,7 @@ describe('TR2 · Día del sorteo con número al azar', () => {
     montar(<SorteoResultado />);
     fireEvent.click(await screen.findByRole('button', { name: 'Copiar' }));
     await screen.findByText('Enlace copiado.');
-    expect(escribir).toHaveBeenCalledWith('https://sorteos.clover.co/RF-00231');
+    expect(escribir).toHaveBeenCalledWith('https://goclover.app/sorteos/RF-00231');
   });
 
   it('con la API cuenta desde el reloj real y no dice «Hoy» si no es hoy', async () => {

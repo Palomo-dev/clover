@@ -1,5 +1,5 @@
 /**
- * Un QR de verdad: se escanea y abre el respaldo (`clover.co/rc/…`), la comprobación de un boleto (`clover.co/v/…`)
+ * Un QR de verdad: se escanea y abre el respaldo (`goclover.app/rc/…`), la comprobación de un boleto (`goclover.app/v/…`)
  * o la página para seguir en el celular. El `QrMarcador` de `@clover/ui-web` es solo un dibujo.
  *
  * Solo lo que hace falta: modo byte y máscara 0; corrección M en las versiones 2 y 3 (hasta 42 caracteres) y L en

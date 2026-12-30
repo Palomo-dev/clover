@@ -162,6 +162,6 @@ describe("la prueba del sorteo", () => {
   });
 
   it("el enlace de la web abre la prueba en la app", () => {
-    expect(rutaDeEnlace(`https://clover.co/rifas/${MOTO}/sorteo/prueba`)).toBe(`/rifa/${MOTO}/prueba`);
+    expect(rutaDeEnlace(`https://goclover.app/rifas/${MOTO}/sorteo/prueba`)).toBe(`/rifa/${MOTO}/prueba`);
   });
 });

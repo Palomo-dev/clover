@@ -194,7 +194,7 @@ describe("flujo 6 · lógica", () => {
         enlace: ENLACES["RF-00142"]!,
       }),
     ).toBe(
-      ["Estoy rifando una Moto Yamaha MT-03 2027.", "Boleto: $\u00a080.000", "Sorteo: 15/01/2027, Lotería de Medellín", "Rifa autorizada: Res. 0000 de 2026.", "clover.co/r/mdv-mt03-2027", "", "Juega con responsabilidad · +18 · Aplican condiciones"].join("\n"),
+      ["Estoy rifando una Moto Yamaha MT-03 2027.", "Boleto: $\u00a080.000", "Sorteo: 15/01/2027, Lotería de Medellín", "Rifa autorizada: Res. 0000 de 2026.", "goclover.app/r/mdv-mt03-2027", "", "Juega con responsabilidad · +18 · Aplican condiciones"].join("\n"),
     );
   });
 

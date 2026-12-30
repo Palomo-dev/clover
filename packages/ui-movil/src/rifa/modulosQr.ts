@@ -1,5 +1,5 @@
 /**
- * Un QR de verdad para el respaldo de entrega: se escanea y abre `clover.co/rc/…`. El `QrMarcador` de los
+ * Un QR de verdad para el respaldo de entrega: se escanea y abre `goclover.app/rc/…`. El `QrMarcador` de los
  * boletos es un dibujo y aquí se le pide a la persona que lo escanee.
  *
  * Solo lo que hace falta: modo byte, corrección M, versiones 2 y 3 (hasta 42 caracteres) y máscara 0.

@@ -312,7 +312,7 @@ function Detalle({ datos }: { datos: Datos }) {
       <Dialogo abierto={qr} alCerrar={() => setQr(false)} titulo={`Boleto ${boleto.numero}`} className="cw-dialogo--460">
         <div className="cw-qr-grande">
           <div>
-            <QrEnlace enlace={`https://clover.co/v/${codigo}`} etiqueta={`Código QR del boleto ${boleto.numero}`} />
+            <QrEnlace enlace={`https://goclover.app/v/${codigo}`} etiqueta={`Código QR del boleto ${boleto.numero}`} />
           </div>
           <b>{codigo}</b>
           <p>Cualquiera puede escanearlo para comprobar tu boleto.</p>

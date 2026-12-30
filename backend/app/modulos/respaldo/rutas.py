@@ -142,7 +142,7 @@ class Aporte(BaseModel):
 # ---- Público ---------------------------------------------------------------------------------------------------
 
 
-@publicas.get("/respaldos/{codigo}", summary="Verificar un respaldo por su código (clover.co/rc/00142)")
+@publicas.get("/respaldos/{codigo}", summary="Verificar un respaldo por su código (goclover.app/rc/00142)")
 def verificar(codigo: str, db: Db) -> Json:
     """Acepta `RC-00142` o `00142`. Un código que Clover no emitió responde 404 `RESPALDO_NO_EXISTE`."""
     return servicio.publico(db, codigo)

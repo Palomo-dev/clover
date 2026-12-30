@@ -342,7 +342,7 @@ def _clasificar_enlace(host: str, ruta: str) -> str | None:
     """«clover», un tipo de hallazgo o None (enlace que no se oculta)."""
     host = host.removeprefix("www.")
     etiquetas = host.split(".")
-    if host in ("clover.co", "clover.example") or host.endswith((".clover.co", ".clover.example")):
+    if host in ("goclover.app", "clover.example") or host.endswith((".goclover.app", ".clover.example")):
         return "clover"
     if host in ("wa.me", "wa.link", "api.whatsapp.com") or (host.endswith("whatsapp.com") and "phone=" in ruta):
         return "telefono"

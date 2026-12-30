@@ -8,7 +8,7 @@ import { useApp } from "@/estado/app";
 import { Aviso, Boton, BotonIcono, Cabecera, CajaIcono, Datos, Desplazable, Dialogo, ErrorCarga, Esqueleto, Estado, Fila, Grupo, Hoja, Icono, LineaResponsable, Pantalla, Seccion, Tarjeta, Texto } from "@/locales";
 import { FotoRifa, TarjetaDeRifa } from "@/pantallas/comun/rifa";
 import { color, espacio, margen } from "@/tema";
-import { frase, enlacePerfil } from "./comun/datos";
+import { frase } from "./comun/datos";
 import { CabeceraPerfil } from "./comun/perfil";
 import { Cifras, MenuHoja, Nota, PestanasSeccion } from "./comun/piezas";
 
@@ -60,7 +60,7 @@ export default function C19Rifador() {
   const d = carga.datos;
   const nombre = d?.rifador.nombre ?? "";
 
-  const compartir = () => void Share.share({ message: `${nombre} en Clover: ${enlacePerfil(d?.rifador.alias ?? id)}` }).catch(() => undefined);
+  const compartir = () => void Share.share({ message: `${nombre} en Clover: https://goclover.app/rifadores/${encodeURIComponent(id)}` }).catch(() => undefined);
 
   const seguir = async (valor: boolean) => {
     if (!d) return;

@@ -570,7 +570,7 @@ export interface SorteoRifa {
 
 /** Página pública del sorteo (TC5a): el mismo sorteo, sin sesión, con su enlace único. */
 export interface PaginaPublicaSorteo extends SorteoRifa {
-  /** Enlace único de la rifa: «https://sorteos.clover.co/RF-00231». */
+  /** Enlace único de la rifa: «https://goclover.app/sorteos/RF-00231». */
   enlace: string;
   /** «La norma pide que esta página esté dentro del dominio principal que registre el Operador Tecnológico…». */
   notaDominio: string;

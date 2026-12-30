@@ -564,7 +564,7 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | C2 | `DELETE` | `/rifas/{codigo}/recordatorio` | Quitar el recordatorio | listo |
 | A9 | `POST` | `/admin/avisos/correos-bloqueados/liberacion` | Volver a escribirle a un correo que rebotó | listo |
 | A9 | `POST` | `/avisos/correo/ses` | Rebotes y quejas de Amazon SES (con firma de SNS) | listo |
-| RC | `GET` | `/respaldos/{codigo}` | Verificar un respaldo por su código (clover.co/rc/00142) | listo |
+| RC | `GET` | `/respaldos/{codigo}` | Verificar un respaldo por su código (goclover.app/rc/00142) | listo |
 | C12 | `GET` | `/premios/{boleto_id}/respaldo` | ¿Puedo pedir que Clover responda? Curso del caso | listo |
 | C12 | `POST` | `/premios/{boleto_id}/respaldo` | Pedir que Clover responda | listo |
 | C12 | `POST` | `/premios/{boleto_id}/respaldo/respuesta` | Aceptar el premio equivalente o esperar | listo |

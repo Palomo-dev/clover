@@ -68,7 +68,7 @@ describe('mapeo · sello (GET /boletos/{id}/sello)', () => {
         numero: 427,
         rifa: 'Moto Yamaha MT-03 2027',
         sello: estadoSello,
-        qr: `https://clover.co/verificador/CLV-0427-7KQ2?h=${HUELLA}`,
+        qr: `https://goclover.app/verificador/CLV-0427-7KQ2?h=${HUELLA}`,
         linea_de_tiempo: [
           { paso: 'Compra', en: '2026-11-30T21:46:00-05:00', hecho: true },
           { paso: 'Sello público', en: '2026-11-30T23:58:00-05:00', hecho: true },
@@ -85,7 +85,7 @@ describe('mapeo · sello (GET /boletos/{id}/sello)', () => {
       etiquetaTalon: 'Sello público · bloque 978.416',
       selladoJuntoCon: 3,
       registro: { nombre: 'Registro público de Bitcoin', bloque: 978416, confirmado: true, enlacePrueba: 'http://api/boletos/B-1/sello/prueba.ots' },
-      enlaceQr: `https://clover.co/verificador/CLV-0427-7KQ2?h=${HUELLA}`,
+      enlaceQr: `https://goclover.app/verificador/CLV-0427-7KQ2?h=${HUELLA}`,
     });
     expect(s.prueba && verificarPruebaInclusion(s.prueba)).toBe(true);
     expect(s.pasos.map((p) => [p.titulo, p.estado])).toEqual([
@@ -205,7 +205,7 @@ describe('mapeo · sorteo (GET /rifas/{codigo}/sorteo-en-vivo y /prueba-sorteo)'
 
   it('en vivo, esperando el número (TC4b)', () => {
     const s = sorteoDe({
-      enlace: 'https://sorteos.clover.co/RF-00231',
+      enlace: 'https://goclover.app/sorteos/RF-00231',
       rifa,
       tipo_sorteo: 'gna',
       regla,
@@ -283,7 +283,7 @@ describe('mapeo · sorteo (GET /rifas/{codigo}/sorteo-en-vivo y /prueba-sorteo)'
     });
     expect(s).toMatchObject({ tipo: 'loteria', momento: 'antes', conLoteria: { cifras: 3 } });
     expect(s.transmision).toBeUndefined();
-    const p = paginaPublicaDe({ enlace: 'https://sorteos.clover.co/RF-00231', dominio_nota: 'La norma pide…', rifa, tipo_sorteo: 'gna', regla, sorteo: { estado: 'armado' } });
-    expect(p).toMatchObject({ enlace: 'https://sorteos.clover.co/RF-00231', momento: 'antes', tusBoletos: [] });
+    const p = paginaPublicaDe({ enlace: 'https://goclover.app/sorteos/RF-00231', dominio_nota: 'La norma pide…', rifa, tipo_sorteo: 'gna', regla, sorteo: { estado: 'armado' } });
+    expect(p).toMatchObject({ enlace: 'https://goclover.app/sorteos/RF-00231', momento: 'antes', tusBoletos: [] });
   });
 });

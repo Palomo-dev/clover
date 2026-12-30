@@ -197,7 +197,7 @@ describe("TR2 · día del sorteo", () => {
     await montar(<SorteoRifa />);
     expect(await screen.findByLabelText(/^Falta 3 h 12 min\. Hoy, 05\/02\/2027 a las 20:00/)).toBeTruthy();
     expect(screen.getByText("Cómo será")).toBeTruthy();
-    expect(screen.getByText("sorteos.clover.co/RF-00231")).toBeTruthy();
+    expect(screen.getByText("goclover.app/sorteos/RF-00231")).toBeTruthy();
     expect(screen.getByText("Ya avisamos a los 4.812 compradores")).toBeTruthy();
     expect(screen.getByText(/También sale en YouTube y Facebook de Clover/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ver la transmisión en la página del sorteo" })).toBeTruthy();
@@ -310,7 +310,7 @@ describe("TR3 · sello de los boletos", () => {
     expect(await screen.findByLabelText("Boletos sellados: 634 de 640")).toBeTruthy();
     expect(screen.queryByText(/demorado/)).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Compartir el verificador" }));
-    expect(compartir.mock.calls[0]?.[0]).toMatchObject({ message: expect.stringContaining("https://clover.co/verificar") });
+    expect(compartir.mock.calls[0]?.[0]).toMatchObject({ message: expect.stringContaining("https://goclover.app/verificar") });
     compartir.mockRestore();
     await fireEvent.press(screen.getByText("Detalle técnico"));
     expect(await screen.findByLabelText("Sellados: 634")).toBeTruthy();

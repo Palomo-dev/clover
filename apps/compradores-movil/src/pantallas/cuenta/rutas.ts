@@ -1,11 +1,11 @@
-/** Las direcciones de la web (avisos, notificaciones y enlaces de clover.co) llevadas a las pantallas de esta app. */
+/** Las direcciones de la web (avisos, notificaciones y enlaces de goclover.app) llevadas a las pantallas de esta app. */
 import type { AvisoBandeja } from "@clover/datos-compradores";
 
 const parte = (x: string | undefined): string => encodeURIComponent(x ?? "");
 
 /** Ruta web → pantalla de la app; `null` si aquí no existe. Acepta la dirección completa o solo la ruta. */
 export function rutaDeWeb(direccion: string): string | null {
-  const sinOrigen = direccion.replace(/^[a-z][a-z0-9+.-]*:\/\/(?:www\.)?clover\.co(?=\/|\?|$)/i, "");
+  const sinOrigen = direccion.replace(/^[a-z][a-z0-9+.-]*:\/\/(?:www\.)?goclover\.app(?=\/|\?|$)/i, "");
   const [camino = "", busca = ""] = sinOrigen.split("#")[0]?.split("?") ?? [];
   let p: string[];
   try {
@@ -89,6 +89,6 @@ export function rutaDeAviso(enlace: AvisoBandeja["enlace"] | null): string | nul
 /** Lo que abre un enlace del teléfono. Lo que ya es una ruta de la app pasa igual. */
 export function rutaDeEnlace(path: string): string {
   const conEsquema = /^clover:\/\//i.test(path) ? `/${path.replace(/^clover:\/\/+/i, "")}` : path;
-  if (/^https?:\/\//i.test(conEsquema) && !/^https?:\/\/(www\.)?clover\.co(\/|\?|$)/i.test(conEsquema)) return conEsquema;
+  if (/^https?:\/\//i.test(conEsquema) && !/^https?:\/\/(www\.)?goclover\.app(\/|\?|$)/i.test(conEsquema)) return conEsquema;
   return rutaDeWeb(conEsquema) ?? conEsquema;
 }

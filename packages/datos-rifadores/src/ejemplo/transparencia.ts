@@ -48,7 +48,7 @@ export const RIFA_TRACER: Rifa = {
   enviada: '2026-11-20',
   vendidos: 71_904,
   reservados: 0,
-  enlace: 'sorteos.clover.co/RF-00231',
+  enlace: 'goclover.app/sorteos/RF-00231',
 };
 
 const PREPARACION_LISTA: DiaSorteo['preparacion'] = [
@@ -68,7 +68,7 @@ const BASE: Omit<DiaSorteo, 'estado'> = {
   instante: '2027-02-05T20:00:00-05:00',
   preparacion: PREPARACION_LISTA,
   conduce: 'clover',
-  enlace: 'sorteos.clover.co/RF-00231',
+  enlace: 'goclover.app/sorteos/RF-00231',
   redes: ['YouTube', 'Facebook'],
   avisados: 4_812,
 };
@@ -140,7 +140,7 @@ export const SELLO_MOTO: SelloBoletos = {
   ultimoSello: '2026-11-30T23:58:00-05:00',
   listaDemorados: [],
   horasRevision: 24,
-  verificador: 'clover.co/verificar',
+  verificador: 'goclover.app/verificar',
 };
 
 /** TR3b · Con dos boletos demorados (el registro público no respondió). */
