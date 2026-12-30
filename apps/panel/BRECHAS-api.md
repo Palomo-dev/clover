@@ -49,7 +49,7 @@ Lo de esta sección manda. Lo que sigue, desde «Rondas anteriores», es histori
 | --- | --- | --- |
 | Sanciones | Deshacer un levantamiento | Dice que ponga la sanción otra vez |
 
-`/admin/piloto/*` tiene ruta y no lleva pantalla, por decisión del 25/12/2026.
+`/admin/piloto/invitados` tiene pantalla desde el 30/12/2026: Perfiles · Invitados. `/admin/piloto/envios` sigue sin pantalla.
 
 ## Lo que el servidor debe corregir
 

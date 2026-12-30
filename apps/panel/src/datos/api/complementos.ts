@@ -4,9 +4,10 @@
  * devolución, corte de la pasarela, premios entregados, inicio y fin de la transmisión, el orden de Descubrir,
  * correos bloqueados y la señal de riesgo del asistente.
  */
+import { createHash } from "node:crypto";
 import type { ClavePersona, Fecha, IdRifa, IdUsuario, Resultado, Riesgo } from "../tipos/comun";
 import type {
-  AlcanceTerritorio, BloqueoCuenta, ClavePeso, ContenidoVideo, CuentaRegistrada, DatoContenido, EstadoPremioVideo, FilaLibroComisiones, FilaLibroDerechos, FiltroLibro, LecturaMedida, LibroFinanzas, LugarElegible, OpcionContenido, PremioReportado, PremiosVideo, PruebaOrden, RepositorioComplementos, RifaLibro, RiesgoAsistente, VideoEjemplo,
+  AlcanceTerritorio, BloqueoCuenta, ClavePeso, ContenidoVideo, CuentaRegistrada, DatoContenido, EstadoPremioVideo, FilaLibroComisiones, FilaLibroDerechos, FiltroLibro, Invitado, LecturaMedida, LibroFinanzas, LugarElegible, OpcionContenido, PremioReportado, PremiosVideo, PruebaOrden, RepositorioComplementos, RifaLibro, RiesgoAsistente, VideoEjemplo,
 } from "../tipos/servidor";
 import { AVISO_TIPO_VIDEO, avisoCorreccion, CLAVES_PESO, NOMBRE_PESO } from "../tipos/servidor";
 import { clavePersona, falla, fecha, fechaHora, hecho, leido, lista, motivoApi, numero, obj, r, si, texto, textos, type J, type Nucleo } from "./comun";
@@ -42,6 +43,19 @@ function pruebaOrdenDe(x: J | null | undefined): PruebaOrden | undefined {
       ...si("pruebaPb", numero(m.prueba_pb)),
       lectura: LECTURAS.find((l) => l === m.lectura) ?? "faltan_datos",
     })),
+  };
+}
+
+export function invitadoDe(x: J): Invitado {
+  const correo = texto(x.correo) ?? "";
+  return {
+    id: createHash("sha256").update(correo).digest("hex").slice(0, 12),
+    correo,
+    ...si("nota", texto(x.nota)),
+    invitado: fechaHora(x.invitado_en) ?? "",
+    ...si("retirado", fechaHora(x.retirado_en)),
+    tieneCuenta: x.tiene_cuenta === true,
+    aceptoDatos: x.consentimiento_vigente === true,
   };
 }
 
@@ -291,6 +305,22 @@ export function operacionesComplementos(n: Nucleo): RepositorioComplementos {
         return { elementos: lista(x.items).map(cuentaRegistradaDe), total: numero(x.total) ?? 0, pagina, porPagina: 8 };
       });
     },
+    async invitados(token, estado, pagina = 1) {
+      const s = await n.lectura(token, "piloto.ver");
+      if (!s) return sinPermiso("los invitados");
+      return leido(async () => {
+        // El servidor manda la lista completa; aquí se parte en páginas.
+        const todos = lista(await n.get(token, "/admin/piloto/invitados", { retirados: estado === "retirado" })).map(invitadoDe);
+        const suyos = todos.filter((q) => (estado === "retirado" ? q.retirado : !q.retirado));
+        return {
+          elementos: suyos.slice((pagina - 1) * 8, pagina * 8), total: suyos.length, pagina, porPagina: 8,
+          puede: s.permisos.includes("piloto.invitar") && !s.soloLectura,
+        };
+      });
+    },
+    invitar: (token, { correo, nota }) =>
+      mandar(token, "POST", "/admin/piloto/invitados", { correo, ...(nota ? { nota } : {}) }, "Listo, ya puede entrar. Avísale que use ese correo."),
+    retirarInvitado: (token, correo) => mandar(token, "POST", "/admin/piloto/invitados/retiro", { correo }, "Le quitaste la invitación. Ya no puede entrar."),
     async bloqueosCuentas(token, estado, pagina = 1) {
       const s = await n.lectura(token, "reclamos.ver");
       if (!s) return sinPermiso("los bloqueos");
