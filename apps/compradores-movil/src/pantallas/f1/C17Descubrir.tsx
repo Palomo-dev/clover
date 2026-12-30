@@ -529,6 +529,14 @@ function Videos() {
                       texto="Cuando sigas a un rifador, sus videos aparecen aquí."
                       principal={{ texto: "Ver videos para ti", onPress: () => cambiarPestana("para_ti") }}
                     />
+                  ) : paginas.length === 1 ? (
+                    <EstadoDescubrir
+                      icono="video"
+                      titulo="Todavía no hay videos"
+                      texto="Cuando un rifador publique su rifa, el video sale aquí."
+                      principal={{ texto: "Ver rifas", onPress: () => router.navigate("/rifas") }}
+                      otras={[{ texto: "Editar intereses", onPress: () => router.push("/perfil/intereses") }]}
+                    />
                   ) : (
                     <EstadoDescubrir
                       icono="check"

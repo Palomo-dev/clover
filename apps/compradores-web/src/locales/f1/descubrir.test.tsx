@@ -419,6 +419,15 @@ describe('C17 · por páginas', () => {
     expect(anuncio()).toBe('Video 2');
   });
 
+  it('sin ningún video publicado no dice que los viste todos', async () => {
+    conPaginas([0]);
+    await montar();
+    expect(screen.queryByRole('heading', { name: 'Viste todos los videos' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Todavía no hay videos' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Volver a empezar' })).toBeNull();
+    expect([...document.querySelectorAll('.cw-des__estado .cl-btn')].map((b) => b.textContent)).toEqual(['Ver rifas', 'Mis gustos']);
+  });
+
   it('«Volver a empezar» pide la primera página otra vez', async () => {
     const pedir = conPaginas([1]);
     await montar();

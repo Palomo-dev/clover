@@ -159,6 +159,16 @@ describe("cargar más", () => {
     expect(pedir).toHaveBeenCalledTimes(2);
   });
 
+  it("sin ningún video publicado no dice que los viste todos", async () => {
+    const { repo } = await armar([0]);
+    await pintar(<C17Descubrir />, { repositorio: repo });
+    await fireEvent(await screen.findByTestId("c17-area"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: ALTO } } });
+    expect(await screen.findByText("Todavía no hay videos")).toBeTruthy();
+    expect(screen.queryByText("Viste todos los videos")).toBeNull();
+    expect(screen.queryByText("Volver a empezar")).toBeNull();
+    expect(screen.getByText("Ver rifas")).toBeTruthy();
+  });
+
   it("«Volver a empezar» abre de nuevo y vuelve al primero", async () => {
     const { repo, pedir } = await armar([2]);
     await abrir(repo);
