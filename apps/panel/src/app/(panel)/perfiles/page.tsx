@@ -224,6 +224,7 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
             ...(conApi ? [{ codigo: "videollamadas", texto: "Videollamadas", href: "/perfiles/videollamadas" }] : []),
             ...(conApi ? [{ codigo: "certificados", texto: "Certificados", href: "/perfiles/certificados" }] : []),
             ...(conApi && tienePermiso(sesion, "reclamos.ver") ? [{ codigo: "bloqueos", texto: "Bloqueadas", href: "/perfiles/bloqueos" }] : []),
+            ...(conApi && tienePermiso(sesion, "piloto.ver") ? [{ codigo: "invitados", texto: "Invitados", href: "/perfiles/invitados" }] : []),
           ]}
         />
       }

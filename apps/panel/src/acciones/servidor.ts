@@ -466,6 +466,17 @@ export async function liberarCorreo(_: EstadoAccion, fd: FormData) {
   return correr(fd, "/reclamos", (r, t) => r.liberarCorreo(t, texto(fd, "correo")));
 }
 
+export async function invitarPersona(_: EstadoAccion, fd: FormData) {
+  const correo = texto(fd, "correo");
+  if (!CORREO.test(correo)) return falta("correo", "Escribe un correo completo, por ejemplo nombre@correo.com.");
+  const nota = opcional(fd, "nota");
+  return correr(fd, "/perfiles/invitados", (r, t) => r.invitar(t, { correo, ...(nota ? { nota } : {}) }));
+}
+
+export async function retirarInvitado(_: EstadoAccion, fd: FormData) {
+  return correr(fd, "/perfiles/invitados", (r, t) => r.retirarInvitado(t, texto(fd, "correo")));
+}
+
 export async function bloquearCuenta(_: EstadoAccion, fd: FormData) {
   return correr(fd, "/perfiles/bloqueos", (r, t) => r.bloquearCuenta(t, id(fd) as IdUsuario, motivo(fd)));
 }

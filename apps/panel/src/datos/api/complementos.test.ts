@@ -273,3 +273,42 @@ describe("advertencia propuesta (A9 a A15)", () => {
     expect(await repo.detalleSancion(T, "SN-00004" as never)).toMatchObject({ aprobacion: { accion: "expulsar_usuario" } });
   });
 });
+
+describe("invitados", () => {
+  const fila = (correo: string, mas: object = {}) => ({ correo, nota: null, invitado_en: AHORA, retirado_en: null, tiene_cuenta: false, consentimiento_vigente: false, ...mas });
+
+  it("separa a quien puede entrar de los retirados, y el correo no va en el código de la URL", async () => {
+    con(["piloto.ver", "piloto.invitar"]);
+    rutas.set("GET /admin/piloto/invitados", () => ({ cuerpo: [fila("ana@ejemplo.com", { nota: "Familia", tiene_cuenta: true }), fila("luis@ejemplo.com", { retirado_en: AHORA })] }));
+    const x = await repo.invitados(T, "vigente");
+    if (!x.ok) throw new Error(x.mensaje);
+    expect(x.valor).toMatchObject({ total: 1, puede: true, elementos: [{ correo: "ana@ejemplo.com", nota: "Familia", tieneCuenta: true, aceptoDatos: false }] });
+    expect(x.valor.elementos[0]?.id).toMatch(/^[0-9a-f]{12}$/);
+    const y = await repo.invitados(T, "retirado");
+    expect(ultima()?.consulta).toEqual({ retirados: "true" });
+    expect(y.ok && y.valor.elementos.map((q) => q.correo)).toEqual(["luis@ejemplo.com"]);
+  });
+
+  it("parte la lista en páginas de ocho y quien solo mira no puede invitar", async () => {
+    con(["piloto.ver"]);
+    rutas.set("GET /admin/piloto/invitados", () => ({ cuerpo: Array.from({ length: 10 }, (_, k) => fila(`p${k}@ejemplo.com`)) }));
+    const x = await repo.invitados(T, "vigente", 2);
+    expect(x.ok && x.valor).toMatchObject({ total: 10, porPagina: 8, puede: false });
+    expect(x.ok && x.valor.elementos).toHaveLength(2);
+  });
+
+  it("sin el permiso no muestra la lista", async () => {
+    con(["perfiles.ver"]);
+    expect(await repo.invitados(T, "vigente")).toMatchObject({ ok: false, error: "sin_permiso" });
+  });
+
+  it("invita y retira con el correo en el cuerpo, nunca en la dirección", async () => {
+    con(["piloto.ver", "piloto.invitar"]);
+    rutas.set("POST /admin/piloto/invitados", () => ({ estado: 201, cuerpo: fila("ana@ejemplo.com") }));
+    rutas.set("POST /admin/piloto/invitados/retiro", () => ({ cuerpo: fila("ana@ejemplo.com", { retirado_en: AHORA }) }));
+    expect((await repo.invitar(T, { correo: "ana@ejemplo.com" })).ok).toBe(true);
+    expect(llamadas.find((l) => l.metodo === "POST")).toMatchObject({ ruta: "/admin/piloto/invitados", consulta: {}, cuerpo: { correo: "ana@ejemplo.com" } });
+    expect((await repo.retirarInvitado(T, "ana@ejemplo.com")).ok).toBe(true);
+    expect(llamadas.filter((l) => l.metodo === "POST").at(-1)).toMatchObject({ ruta: "/admin/piloto/invitados/retiro", consulta: {}, cuerpo: { correo: "ana@ejemplo.com" } });
+  });
+});

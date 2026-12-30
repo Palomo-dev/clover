@@ -1121,6 +1121,18 @@ export interface CuentaRegistrada {
   bloqueada: boolean;
 }
 
+/** Alguien que puede entrar mientras Clover solo abre con invitación. */
+export interface Invitado {
+  /** Sale del correo, pero no lo deja ver: es lo que va en la URL. */
+  id: string;
+  correo: string;
+  nota?: string;
+  invitado: FechaHora;
+  retirado?: FechaHora;
+  tieneCuenta: boolean;
+  aceptoDatos: boolean;
+}
+
 export interface RepositorioComplementos {
   /** Todas las cuentas de la gente, la más nueva primero. */
   cuentasRegistradas(token: string, f: { tipo: TipoCuentaRegistrada; busqueda?: string; pagina?: number }): R<Pagina<CuentaRegistrada>>;
@@ -1138,6 +1150,12 @@ export interface RepositorioComplementos {
   /** Pasa todas las reglas de fraude ahora. Solo crea alertas; no bloquea a nadie. */
   evaluarFraude(token: string): R;
   liberarCorreo(token: string, correo: string): R;
+  /** Quién puede entrar con invitación, el más nuevo primero. */
+  invitados(token: string, estado: "vigente" | "retirado", pagina?: number): R<Pagina<Invitado> & { puede: boolean }>;
+  /** No le escribe a la persona: solo la deja entrar. */
+  invitar(token: string, e: { correo: string; nota?: string }): R;
+  /** Deja de recibir códigos y se cierran sus sesiones. */
+  retirarInvitado(token: string, correo: string): R;
   bloqueosCuentas(token: string, estado: "vigente" | "levantado" | "todos", pagina?: number): R<Pagina<BloqueoCuenta> & { puede: boolean }>;
   /** Sin bloqueo, `null`. */
   bloqueoVigente(token: string, usuario: IdUsuario): R<BloqueoCuenta | null>;
@@ -1206,7 +1224,7 @@ export const OPERACIONES_SERVIDOR = [
   "pagosSolos", "frenarPagoSolo", "apagarPagosSolos", "paises", "proponerPais", "textosDePais", "cargarTextoPais", "revisarTextoPais", "videollamadas", "agendarVideollamada", "resolverVideollamada",
   "certificados", "decidirCertificado", "cuentasBancarias", "decidirCuentaBancaria", "fotosPorRevisar", "decidirFoto",
   "premiosVideo", "corregirPremioVideo", "corregirTipoVideo", "retirarVideo", "riesgoContenido", "conversacionReportada", "ocultarPregunta", "mostrarPregunta", "escribirEnCaso", "evaluarFraude",
-  "liberarCorreo", "cuentasRegistradas", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos", "porRevisarFinanzas", "revisarContracargo",
+  "liberarCorreo", "invitados", "invitar", "retirarInvitado", "cuentasRegistradas", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos", "porRevisarFinanzas", "revisarContracargo",
   "derechosFinanzas", "registrarGiro", "comisionesFinanzas", "bajarLibro", "reportePremios", "empezarTransmision", "terminarTransmision", "crearSenales", "clavesSenales", "bajarBoletosSellados", "descubrir", "ejemploDescubrir", "categoriasPremio", "proponerPesos", "riesgoRifas",
   "correoAutoridad", "personasDelCaso",
   "pedidosAprobacion", "aprobarPedido", "rechazarPedido", "proponerParametro", "proponerPaginaResultados", "actaAprobacion", "motivos",
