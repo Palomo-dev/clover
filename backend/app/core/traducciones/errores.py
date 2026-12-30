@@ -883,6 +883,10 @@ ARMADOS: dict[str, tuple[str, str]] = {
         "Sales are paused for now. Your tickets and the draws are not affected. Please try again later.",
         "As vendas estão suspensas por enquanto. Seus bilhetes e os sorteios continuam iguais. Tente mais tarde.",
     ),
+    "El {} es festivo: la {} juega el {}. Elige esa fecha.": (
+        "{0} is a public holiday: {1} draws on {2}. Choose that date.",
+        "{0} é feriado: a {1} joga em {2}. Escolha essa data.",
+    ),
     "1 número ya no está disponible: {}. ¿Quieres reservar los otros {}?": (
         "1 number is no longer available: {0}. Do you want to reserve the other {1}?",
         "1 número não está mais disponível: {0}. Quer reservar os outros {1}?",

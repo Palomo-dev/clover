@@ -31,6 +31,7 @@ from app.modulos.documentos import armar
 from app.modulos.jugadores.modelos import UbicacionCompra
 from app.modulos.pagos.modelos import Pago
 from app.modulos.rifas.modelos import Rifa
+from app.modulos.sorteos import fechas
 from app.modulos.transparencia import adaptadores, autoridad, comun, merkle, pdf
 from app.modulos.transparencia.adaptadores import ErrorAdaptador
 from app.modulos.transparencia.modelos import (
@@ -99,7 +100,7 @@ def contenido_sustituto(db: Session, boleto: Boleto, rifa: Rifa, version: str = 
         "valor": boleto.precio_pagado,
         "tipo_sorteo": tipo,
         "loteria": rifa.loteria_codigo if tipo == "loteria" else None,
-        "sorteo": comun.iso(rifa.fecha_sorteo),
+        "sorteo": comun.iso(fechas.al_emitir(db, rifa, boleto.emitido_en)),
         "autorizacion": rifa.numero_autorizacion,
         "pago": pago_ref,
         "municipio": _municipio_de_compra(db, boleto),

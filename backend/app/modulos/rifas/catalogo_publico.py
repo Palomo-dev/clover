@@ -539,6 +539,7 @@ def ficha(db: Session, codigo: str, persona: LugarPersona | None = None) -> dict
             "ejemplo": azar.ejemplo(params, rifa.cantidad_boletos)
             if gna
             else srv.texto_ejemplo(params, rifa.cantidad_boletos),
+            "cambio_fecha": fechas.para_publico(rifa, fechas.cambios(db, [rifa.id]).get(rifa.id), sorteo_en),
         },
         "sello": ciclo.sello_garantias(db, rifa),
         "nivel_garantias": rifa.nivel_garantias,

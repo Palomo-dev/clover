@@ -685,7 +685,10 @@ def _faltantes_numeros_y_sorteo(db: Session, rifa: Rifa, params: Parametros, val
                 catalogo.validar_fecha_sorteo(db, rifa.loteria_codigo or "", dia, params)
         except NoEncontrado:
             falta("sorteo", "loteria", "LOTERIA_NO_HABILITADA", "Esa lotería ya no está habilitada. Elige otra.")
-        except ErrorClover:
+        except ErrorClover as e:
+            if e.codigo == "FECHA_SORTEO_FESTIVO":
+                falta("sorteo", "fecha", e.codigo, e.mensaje)
+                return f
             falta(
                 "sorteo",
                 "fecha",

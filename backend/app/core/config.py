@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     # Registro del jugador (Coljuegos 2025, 3.3.2.1). Lector del documento: «propio» (módulo `identidad`: lee la cédula
     # en este mismo servidor), «simulado» (inventa los datos; solo pruebas) o «proveedor» (declarado, sin implementar).
     lector_documento: str = Field(default="propio", pattern="^(propio|simulado|proveedor)$")
+    # El resultado de las loterías: «propio» (Clover lee las páginas que tengan permiso) o «apagado» (lo escriben
+    # personas en el panel).
+    lector_resultados: str = Field(default="propio", pattern="^(propio|apagado)$")
     # Quién compara el rostro con la cédula (premios y alta de rifadores): «propio», «simulado» (solo pruebas) o
     # «proveedor» (declarado, sin implementar).
     identidad: str = Field(default="propio", pattern="^(propio|simulado|proveedor)$")

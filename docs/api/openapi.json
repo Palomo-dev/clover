@@ -602,7 +602,7 @@
         "tags": [
           "Catálogo"
         ],
-        "summary": "Fechas válidas de sorteo: solo días de esa lotería y a más de 30 días (calendario de R9)",
+        "summary": "Fechas válidas de sorteo: los días en que juega esa lotería, ya corridos por festivo (R9)",
         "operationId": "fechas_loterias__codigo__fechas_get",
         "parameters": [
           {
@@ -19531,6 +19531,1120 @@
                     "$ref": "#/components/schemas/DiaCalendario"
                   },
                   "title": "Response Calendario Admin Sorteos Calendario Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/sorteos/proximos": {
+      "get": {
+        "tags": [
+          "Sorteos"
+        ],
+        "summary": "Rifas con lotería que todavía no juegan, con las que caen en festivo (A6)",
+        "operationId": "proximos_admin_sorteos_proximos_get",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Página, desde 1",
+              "default": 1,
+              "title": "Pagina"
+            },
+            "description": "Página, desde 1"
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Elementos por página (máximo 100)",
+              "default": 20,
+              "title": "Por Pagina"
+            },
+            "description": "Elementos por página (máximo 100)"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pagina_ProximoSorteo_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/sorteos/proximos/{codigo}": {
+      "get": {
+        "tags": [
+          "Sorteos"
+        ],
+        "summary": "La fecha del sorteo de una rifa: propuesta, cambios y avisos (A6)",
+        "operationId": "proximo_admin_sorteos_proximos__codigo__get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProximoSorteoDetalle"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/rifas/{codigo}/fecha-sorteo": {
+      "post": {
+        "tags": [
+          "Sorteos"
+        ],
+        "summary": "Pasar el sorteo a otro día y avisar a los compradores (A6, «Verificada por Clover»)",
+        "operationId": "cambiar_fecha_admin_rifas__codigo__fecha_sorteo_post",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCambioFecha"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProximoSorteoDetalle"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/rifas/{codigo}/fecha-sorteo/pedido": {
+      "post": {
+        "tags": [
+          "Sorteos"
+        ],
+        "summary": "Con autorización: pedir el cambio de fecha con su acto; lo firma otra persona en aprobaciones (A6)",
+        "operationId": "pedir_cambio_fecha_admin_rifas__codigo__fecha_sorteo_pedido_post",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCambioFecha"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProximoSorteoDetalle"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/rifas/{codigo}/fecha-sorteo/sin-cambio": {
+      "post": {
+        "tags": [
+          "Sorteos"
+        ],
+        "summary": "«La fecha está bien»: Clover no vuelve a proponer ese cambio (A6)",
+        "operationId": "fecha_esta_bien_admin_rifas__codigo__fecha_sorteo_sin_cambio_post",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProximoSorteoDetalle"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/sorteos/lecturas/{lectura_id}": {
+      "get": {
+        "tags": [
+          "Sorteos"
+        ],
+        "summary": "La copia de la página que leyó Clover (A6)",
+        "operationId": "copia_guardada_admin_sorteos_lecturas__lectura_id__get",
+        "parameters": [
+          {
+            "name": "lectura_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Lectura Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopiaGuardada"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/sorteos/{sorteo_id}/lectura": {
+      "post": {
+        "tags": [
+          "Sorteos"
+        ],
+        "summary": "Volver a leer ahora las páginas de la lotería (A6)",
+        "operationId": "volver_a_leer_admin_sorteos__sorteo_id__lectura_post",
+        "parameters": [
+          {
+            "name": "sorteo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sorteo Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/SorteoDetalle"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/sorteos/{sorteo_id}/decision": {
+      "post": {
+        "tags": [
+          "Sorteos"
+        ],
+        "summary": "Resolver una duda del resultado: elegir el número o escribir el que se ve (A6)",
+        "operationId": "decidir_admin_sorteos__sorteo_id__decision_post",
+        "parameters": [
+          {
+            "name": "sorteo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sorteo Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/SorteoDetalle"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/sorteos/{sorteo_id}/lectura/descarte": {
+      "post": {
+        "tags": [
+          "Sorteos"
+        ],
+        "summary": "«No es este sorteo»: quitar la lectura de otro día (A6)",
+        "operationId": "descartar_lectura_admin_sorteos__sorteo_id__lectura_descarte_post",
+        "parameters": [
+          {
+            "name": "sorteo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sorteo Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/SorteoDetalle"
                 }
               }
             }
@@ -93381,6 +94495,24 @@
         ],
         "title": "AvisosDePaises"
       },
+      "AvisosEnviados": {
+        "properties": {
+          "avisados": {
+            "type": "integer",
+            "title": "Avisados"
+          },
+          "terminado": {
+            "type": "boolean",
+            "title": "Terminado"
+          }
+        },
+        "type": "object",
+        "required": [
+          "avisados",
+          "terminado"
+        ],
+        "title": "AvisosEnviados"
+      },
       "AvisosNoLeidos": {
         "properties": {
           "no_leidos": {
@@ -93842,6 +94974,141 @@
           "motivo_codigo"
         ],
         "title": "CambioConfiguracion"
+      },
+      "CambioFecha": {
+        "properties": {
+          "antes": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Antes"
+          },
+          "despues": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Despues"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "enlace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enlace"
+          },
+          "acto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acto"
+          },
+          "pedido_por": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modulos__sorteos__esquemas__PersonaPanel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hecho_por": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modulos__sorteos__esquemas__PersonaPanel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hecho_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Hecho En"
+          },
+          "avisos": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AvisosEnviados"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "antes",
+          "despues",
+          "motivo",
+          "enlace",
+          "acto",
+          "pedido_por",
+          "hecho_por",
+          "hecho_en",
+          "avisos"
+        ],
+        "title": "CambioFecha"
+      },
+      "CambioFechaPublico": {
+        "properties": {
+          "antes": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Antes"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          },
+          "enlace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enlace",
+            "description": "El aviso de la lotería, si lo hay"
+          }
+        },
+        "type": "object",
+        "required": [
+          "antes",
+          "motivo",
+          "enlace"
+        ],
+        "title": "CambioFechaPublico",
+        "description": "El sorteo pasó a otro día: la fecha que decía y por qué cambió."
       },
       "CambioLimite": {
         "properties": {
@@ -94307,6 +95574,7 @@
             "type": "string",
             "enum": [
               "nueva_captura",
+              "nueva_lectura",
               "correccion"
             ],
             "title": "Motivo"
@@ -94357,8 +95625,38 @@
             "type": "string",
             "title": "Evidencia Ref"
           },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "persona",
+              "clover"
+            ],
+            "title": "Origen",
+            "description": "«clover»: la leyó Clover en la página",
+            "default": "persona"
+          },
+          "lectura_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lectura Id",
+            "description": "Para ver la copia guardada de la página"
+          },
           "capturado_por": {
-            "$ref": "#/components/schemas/app__modulos__sorteos__esquemas__PersonaPanel"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modulos__sorteos__esquemas__PersonaPanel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vacío si la leyó Clover"
           },
           "capturado_en": {
             "type": "string",
@@ -94480,6 +95778,48 @@
           "puntos"
         ],
         "title": "CargarTexto"
+      },
+      "CasoAnterior": {
+        "properties": {
+          "tocaba": {
+            "type": "string",
+            "format": "date",
+            "title": "Tocaba"
+          },
+          "jugo": {
+            "type": "string",
+            "format": "date",
+            "title": "Jugo"
+          },
+          "festivo": {
+            "type": "string",
+            "title": "Festivo"
+          },
+          "numero_sorteo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Sorteo"
+          },
+          "lectura_id": {
+            "type": "string",
+            "title": "Lectura Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tocaba",
+          "jugo",
+          "festivo",
+          "numero_sorteo",
+          "lectura_id"
+        ],
+        "title": "CasoAnterior"
       },
       "CasoAsignado": {
         "properties": {
@@ -96837,6 +98177,53 @@
           "cursor_antes"
         ],
         "title": "ConversacionSalida"
+      },
+      "CopiaGuardada": {
+        "properties": {
+          "nombre_fuente": {
+            "type": "string",
+            "title": "Nombre Fuente"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "fecha_sorteo": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha Sorteo"
+          },
+          "leida_en": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Leida En"
+          },
+          "resultado": {
+            "type": "string",
+            "title": "Resultado",
+            "description": "El pedazo de la página con el resultado"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "pagina": {
+            "type": "string",
+            "title": "Pagina",
+            "description": "La página como texto, tal como estaba. No se abre como página"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nombre_fuente",
+          "url",
+          "fecha_sorteo",
+          "leida_en",
+          "resultado",
+          "sha256",
+          "pagina"
+        ],
+        "title": "CopiaGuardada"
       },
       "Correccion": {
         "properties": {
@@ -102684,6 +104071,99 @@
         ],
         "title": "Fecha"
       },
+      "FechaDelSorteo": {
+        "properties": {
+          "vigente": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vigente"
+          },
+          "cierre_ventas_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cierre Ventas En"
+          },
+          "con_autorizacion": {
+            "type": "boolean",
+            "title": "Con Autorizacion",
+            "description": "Con autorización, el cambio lleva acto y dos firmas"
+          },
+          "propuesta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PropuestaFecha"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pendiente": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AprobacionSalida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "puedes_cambiar": {
+            "type": "boolean",
+            "title": "Puedes Cambiar"
+          },
+          "razon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Razon"
+          },
+          "compradores": {
+            "type": "integer",
+            "title": "Compradores"
+          },
+          "cambios": {
+            "items": {
+              "$ref": "#/components/schemas/CambioFecha"
+            },
+            "type": "array",
+            "title": "Cambios"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vigente",
+          "cierre_ventas_en",
+          "con_autorizacion",
+          "propuesta",
+          "pendiente",
+          "puedes_cambiar",
+          "razon",
+          "compradores",
+          "cambios"
+        ],
+        "title": "FechaDelSorteo",
+        "description": "La fecha de una rifa con lotería: lo que propone Clover, lo pedido y lo que ya cambió."
+      },
       "FechaSalida": {
         "properties": {
           "fecha": {
@@ -102700,6 +104180,31 @@
             "type": "string",
             "format": "date-time",
             "title": "Cierre Ventas En"
+          },
+          "en_vez_de": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "En Vez De",
+            "description": "El día de siempre, si un festivo lo movió: la lotería juega en `fecha`"
+          },
+          "festivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Festivo",
+            "description": "El festivo que lo movió («Año Nuevo»)"
           }
         },
         "type": "object",
@@ -103554,6 +105059,68 @@
           "archivos"
         ],
         "title": "FotosDocumento"
+      },
+      "FuenteDeLectura": {
+        "properties": {
+          "fuente": {
+            "type": "integer",
+            "title": "Fuente"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "pagina": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagina",
+            "description": "La dirección que abre una persona"
+          },
+          "lee_sola": {
+            "type": "boolean",
+            "title": "Lee Sola",
+            "description": "Falso: falta el permiso por escrito o no hay cómo leerla"
+          },
+          "ultimo_intento_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Intento En"
+          },
+          "falla": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Falla"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fuente",
+          "nombre",
+          "pagina",
+          "lee_sola",
+          "ultimo_intento_en",
+          "falla"
+        ],
+        "title": "FuenteDeLectura"
       },
       "FuentePublica": {
         "properties": {
@@ -105135,6 +106702,88 @@
         },
         "type": "object",
         "title": "LecturaCorte"
+      },
+      "LecturaDelSorteo": {
+        "properties": {
+          "duda": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "no_coinciden",
+                  "una_fuente",
+                  "sin_lectura",
+                  "otro_dia",
+                  "por_confirmar"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duda"
+          },
+          "titulo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titulo"
+          },
+          "decidir_antes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decidir Antes"
+          },
+          "jugo_el": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jugo El",
+            "description": "El día en que jugó la lotería, si no es el de la rifa"
+          },
+          "fuentes": {
+            "items": {
+              "$ref": "#/components/schemas/FuenteDeLectura"
+            },
+            "type": "array",
+            "title": "Fuentes"
+          },
+          "opciones": {
+            "items": {
+              "$ref": "#/components/schemas/OpcionDeResultado"
+            },
+            "type": "array",
+            "title": "Opciones"
+          }
+        },
+        "type": "object",
+        "required": [
+          "duda",
+          "titulo",
+          "decidir_antes",
+          "jugo_el",
+          "fuentes",
+          "opciones"
+        ],
+        "title": "LecturaDelSorteo"
       },
       "LecturaFactura": {
         "properties": {
@@ -107815,6 +109464,55 @@
         ],
         "title": "OcultoSalida"
       },
+      "OpcionDeResultado": {
+        "properties": {
+          "fuente": {
+            "type": "integer",
+            "title": "Fuente"
+          },
+          "numero_premio_mayor": {
+            "type": "string",
+            "title": "Numero Premio Mayor"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "boleto": {
+            "type": "string",
+            "title": "Boleto"
+          },
+          "titular": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titular",
+            "description": "Vacío: ese número no se vendió"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fuente",
+          "numero_premio_mayor",
+          "serie",
+          "boleto",
+          "titular"
+        ],
+        "title": "OpcionDeResultado",
+        "description": "Un número posible y quién ganaría con él."
+      },
       "OpcionPausa": {
         "properties": {
           "horas": {
@@ -108330,6 +110028,42 @@
           "paginas"
         ],
         "title": "Pagina[MunicipioSalida]"
+      },
+      "Pagina_ProximoSorteo_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProximoSorteo"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "pagina": {
+            "type": "integer",
+            "title": "Pagina"
+          },
+          "por_pagina": {
+            "type": "integer",
+            "title": "Por Pagina"
+          },
+          "paginas": {
+            "type": "integer",
+            "title": "Paginas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "pagina",
+          "por_pagina",
+          "paginas"
+        ],
+        "title": "Pagina[ProximoSorteo]"
       },
       "Pagina_RifaFila_": {
         "properties": {
@@ -109455,6 +111189,37 @@
           "cuando"
         ],
         "title": "Paso"
+      },
+      "PasoDeHistorial": {
+        "properties": {
+          "cuando": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Cuando"
+          },
+          "quien": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modulos__sorteos__esquemas__PersonaPanel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vacío: lo hizo Clover"
+          },
+          "que": {
+            "type": "string",
+            "title": "Que"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cuando",
+          "quien",
+          "que"
+        ],
+        "title": "PasoDeHistorial"
       },
       "PasoEntrada": {
         "properties": {
@@ -112498,6 +114263,320 @@
         ],
         "title": "Propuesta"
       },
+      "PropuestaFecha": {
+        "properties": {
+          "antes": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Antes"
+          },
+          "despues": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Despues",
+            "description": "Vacío: no se sabe qué hace esa lotería en festivo"
+          },
+          "festivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Festivo"
+          },
+          "loteria": {
+            "type": "string",
+            "title": "Loteria"
+          },
+          "numero_sorteo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Sorteo"
+          },
+          "lo_anuncia": {
+            "type": "boolean",
+            "title": "Lo Anuncia",
+            "description": "La página oficial ya dice que su próximo sorteo es ese día"
+          },
+          "pagina": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagina"
+          },
+          "caso_anterior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CasoAnterior"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "antes",
+          "despues",
+          "festivo",
+          "loteria",
+          "numero_sorteo",
+          "lo_anuncia",
+          "pagina",
+          "caso_anterior",
+          "motivo"
+        ],
+        "title": "PropuestaFecha"
+      },
+      "ProximoSorteo": {
+        "properties": {
+          "rifa_codigo": {
+            "type": "string",
+            "title": "Rifa Codigo"
+          },
+          "rifa_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rifa Nombre"
+          },
+          "rifa_estado": {
+            "type": "string",
+            "title": "Rifa Estado"
+          },
+          "loteria_codigo": {
+            "type": "string",
+            "title": "Loteria Codigo"
+          },
+          "loteria": {
+            "type": "string",
+            "title": "Loteria"
+          },
+          "fecha_sorteo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Sorteo"
+          },
+          "vendidos": {
+            "type": "integer",
+            "title": "Vendidos"
+          },
+          "emitidos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitidos"
+          },
+          "verificada": {
+            "type": "boolean",
+            "title": "Verificada"
+          },
+          "cambia_de_dia": {
+            "type": "boolean",
+            "title": "Cambia De Dia"
+          },
+          "espera_firma": {
+            "type": "boolean",
+            "title": "Espera Firma"
+          },
+          "fecha_cambiada": {
+            "type": "boolean",
+            "title": "Fecha Cambiada"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rifa_codigo",
+          "rifa_nombre",
+          "rifa_estado",
+          "loteria_codigo",
+          "loteria",
+          "fecha_sorteo",
+          "vendidos",
+          "emitidos",
+          "verificada",
+          "cambia_de_dia",
+          "espera_firma",
+          "fecha_cambiada"
+        ],
+        "title": "ProximoSorteo"
+      },
+      "ProximoSorteoDetalle": {
+        "properties": {
+          "rifa_codigo": {
+            "type": "string",
+            "title": "Rifa Codigo"
+          },
+          "rifa_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rifa Nombre"
+          },
+          "rifa_estado": {
+            "type": "string",
+            "title": "Rifa Estado"
+          },
+          "loteria_codigo": {
+            "type": "string",
+            "title": "Loteria Codigo"
+          },
+          "loteria": {
+            "type": "string",
+            "title": "Loteria"
+          },
+          "fecha_sorteo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Sorteo"
+          },
+          "vendidos": {
+            "type": "integer",
+            "title": "Vendidos"
+          },
+          "emitidos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitidos"
+          },
+          "verificada": {
+            "type": "boolean",
+            "title": "Verificada"
+          },
+          "cambia_de_dia": {
+            "type": "boolean",
+            "title": "Cambia De Dia"
+          },
+          "espera_firma": {
+            "type": "boolean",
+            "title": "Espera Firma"
+          },
+          "fecha_cambiada": {
+            "type": "boolean",
+            "title": "Fecha Cambiada"
+          },
+          "rifador": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rifador"
+          },
+          "como_se_gana": {
+            "type": "string",
+            "title": "Como Se Gana"
+          },
+          "fecha": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FechaDelSorteo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "historial": {
+            "items": {
+              "$ref": "#/components/schemas/PasoDeHistorial"
+            },
+            "type": "array",
+            "title": "Historial"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rifa_codigo",
+          "rifa_nombre",
+          "rifa_estado",
+          "loteria_codigo",
+          "loteria",
+          "fecha_sorteo",
+          "vendidos",
+          "emitidos",
+          "verificada",
+          "cambia_de_dia",
+          "espera_firma",
+          "fecha_cambiada",
+          "rifador",
+          "como_se_gana",
+          "fecha",
+          "historial"
+        ],
+        "title": "ProximoSorteoDetalle"
+      },
       "PruebaEntrada": {
         "properties": {
           "biometria_autorizada": {
@@ -114422,6 +116501,66 @@
         "type": "object",
         "title": "ResultadoDevolucion"
       },
+      "ResultadoEscrito": {
+        "properties": {
+          "nombre_fuente": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 3,
+            "title": "Nombre Fuente"
+          },
+          "numero_premio_mayor": {
+            "type": "string",
+            "pattern": "^\\d{4}$",
+            "title": "Numero Premio Mayor"
+          },
+          "serie": {
+            "type": "string",
+            "pattern": "^\\d{3}$",
+            "title": "Serie"
+          },
+          "evidencia_ref": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Evidencia Ref"
+          },
+          "numero_sorteo_loteria": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 12,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero Sorteo Loteria"
+          },
+          "fecha_sorteo_loteria": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Sorteo Loteria"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nombre_fuente",
+          "numero_premio_mayor",
+          "serie",
+          "evidencia_ref"
+        ],
+        "title": "ResultadoEscrito",
+        "description": "Lo que ve una persona en la página, el acta o el video del sorteo."
+      },
       "ResultadoNotificacion": {
         "properties": {
           "evento_id": {
@@ -115354,6 +117493,17 @@
             "type": "array",
             "title": "Premios",
             "description": "Los premios, si es un combo; vacía si no"
+          },
+          "cambio_fecha": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CambioFechaPublico"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo si el sorteo pasó a otro día"
           }
         },
         "type": "object",
@@ -117714,6 +119864,53 @@
         ],
         "title": "SimulacionSalida"
       },
+      "SolicitudCambioFecha": {
+        "properties": {
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "title": "Fecha"
+          },
+          "motivo": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Motivo",
+            "description": "Lo leen los compradores"
+          },
+          "enlace": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enlace",
+            "description": "El aviso de la lotería"
+          },
+          "acto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acto",
+            "description": "Solo en rifas con autorización"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fecha",
+          "motivo"
+        ],
+        "title": "SolicitudCambioFecha"
+      },
       "SolicitudCaptura": {
         "properties": {
           "fuente": {
@@ -118112,6 +120309,76 @@
         "type": "object",
         "title": "SolicitudCuentaBancaria",
         "description": "R5 · Datos bancarios. El número completo nunca se guarda ni se devuelve."
+      },
+      "SolicitudDecision": {
+        "properties": {
+          "fuente": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2,
+                  3
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuente",
+            "description": "3: el que escribió otra persona"
+          },
+          "escrito": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResultadoEscrito"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revise": {
+            "type": "boolean",
+            "title": "Revise",
+            "description": "«Abrí las dos copias y comparé con el video del sorteo»",
+            "default": false
+          },
+          "pasar_fecha": {
+            "type": "boolean",
+            "title": "Pasar Fecha",
+            "description": "Acepta que la rifa pase al día en que jugó la lotería",
+            "default": false
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "enlace": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enlace"
+          }
+        },
+        "type": "object",
+        "title": "SolicitudDecision",
+        "description": "Una persona resuelve la duda: elige una fuente o escribe lo que ve."
       },
       "SolicitudIngreso": {
         "properties": {
@@ -118693,6 +120960,41 @@
             "title": "Correccion Pendiente",
             "default": false
           },
+          "duda": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "no_coinciden",
+                  "una_fuente",
+                  "sin_lectura",
+                  "otro_dia",
+                  "por_confirmar"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duda",
+            "description": "Por qué Clover no confirmó solo y espera a una persona"
+          },
+          "confirmado_como": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "clover",
+                  "una_persona",
+                  "personas"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmado Como"
+          },
           "regla": {
             "type": "string",
             "title": "Regla"
@@ -118841,6 +121143,27 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ConfirmacionPedida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lectura": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LecturaDelSorteo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vacío con número aleatorio"
+          },
+          "fecha": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FechaDelSorteo"
               },
               {
                 "type": "null"
@@ -119053,6 +121376,17 @@
               }
             ],
             "title": "Ejemplo"
+          },
+          "cambio_fecha": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CambioFechaPublico"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo si el sorteo pasó a otro día"
           }
         },
         "type": "object",
@@ -119207,6 +121541,41 @@
             "type": "boolean",
             "title": "Correccion Pendiente",
             "default": false
+          },
+          "duda": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "no_coinciden",
+                  "una_fuente",
+                  "sin_lectura",
+                  "otro_dia",
+                  "por_confirmar"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duda",
+            "description": "Por qué Clover no confirmó solo y espera a una persona"
+          },
+          "confirmado_como": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "clover",
+                  "una_persona",
+                  "personas"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmado Como"
           }
         },
         "type": "object",

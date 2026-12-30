@@ -240,13 +240,17 @@ class FechaSalida(BaseModel):
     fecha: date
     sorteo_en: datetime
     cierre_ventas_en: datetime
+    en_vez_de: date | None = Field(
+        default=None, description="El día de siempre, si un festivo lo movió: la lotería juega en `fecha`"
+    )
+    festivo: str | None = Field(default=None, description="El festivo que lo movió («Año Nuevo»)")
 
 
 @router.get(
     "/loterias/{codigo}/fechas",
     response_model=list[FechaSalida],
     tags=["Catálogo"],
-    summary="Fechas válidas de sorteo: solo días de esa lotería y a más de 30 días (calendario de R9)",
+    summary="Fechas válidas de sorteo: los días en que juega esa lotería, ya corridos por festivo (R9)",
 )
 def fechas(
     codigo: str,
@@ -259,6 +263,8 @@ def fechas(
             fecha=f.fecha,
             sorteo_en=f.sorteo_en.astimezone(reloj.ZONA_NEGOCIO),
             cierre_ventas_en=f.cierre_ventas_en.astimezone(reloj.ZONA_NEGOCIO),
+            en_vez_de=f.en_vez_de,
+            festivo=f.festivo,
         )
         for f in servicio.fechas_validas(db, codigo, desde, hasta, niveles.parametros_vigentes(db))
     ]

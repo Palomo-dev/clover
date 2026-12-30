@@ -36,6 +36,7 @@ def _al_iniciar() -> None:
     if sellado.al_cambiar_rifa not in eventos.suscriptores("rifa.estado_cambiado"):
         eventos.suscribir("rifa.estado_cambiado", sellado.al_cambiar_rifa)
     eventos.suscribir("configuracion.cambio_aplicado", autoridad.al_cambiar_configuracion)
+    eventos.suscribir("sorteo.reprogramado", autoridad.al_cambiar_la_fecha)
     proveedores.registrar("autoridad", autoridad.Autoridad())
     for reporte in informes.REPORTES:
         reportes.registrar(reporte)

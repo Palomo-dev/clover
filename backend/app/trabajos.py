@@ -74,6 +74,8 @@ CARRILES: dict[str, tuple[str, ...]] = {
     # Le hablan por red a la pasarela, al banco y al operador: un proveedor lento no frena los plazos ni los sorteos.
     "dinero": ("dinero_entrega.enviar_ordenes", "preguntar_pagos_pendientes", "dinero_entrega.leer_cortes"),
     "operador": ("insistir_al_operador",),
+    # Lee las páginas de las loterías y, si está claro, confirma el resultado.
+    "resultados": ("leer_resultados",),
     # Le preguntan a un modelo.
     "respuestas": (
         "asistente.responder_automaticas",

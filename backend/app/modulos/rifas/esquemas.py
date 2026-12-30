@@ -11,7 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.core.paginacion import Pagina
-from app.modulos.rifas.esquemas_premios import QUIEN_PAGA, LecturaFactura, PlanPremios
+from app.modulos.rifas.esquemas_premios import QUIEN_PAGA, CambioFechaPublico, LecturaFactura, PlanPremios
 
 # ---- Entradas del rifador -------------------------------------------------------------------------
 
@@ -938,6 +938,7 @@ class SorteoFicha(BaseModel):
     cifras: int | None
     como_se_elige: str | None
     ejemplo: str | None
+    cambio_fecha: CambioFechaPublico | None = Field(default=None, description="Solo si el sorteo pasó a otro día")
 
 
 class RifadorFicha(BaseModel):

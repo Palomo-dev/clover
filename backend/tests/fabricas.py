@@ -16,6 +16,7 @@ from app.core import reloj
 from app.core.seguridad import codigo_alfanumerico, huella, token_opaco
 from app.modulos.acceso.modelos import Rol, Sesion, Usuario, UsuarioRol
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto, EstadoNumero
+from app.modulos.catalogo import festivos as calendario
 from app.modulos.catalogo import niveles
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.niveles import NivelGarantias
@@ -171,8 +172,12 @@ def registrar_cuenta(cliente: Any, h: dict[str, str], cuerpo: dict[str, Any]) ->
 
 
 def proxima_fecha(dia_semana: int, minimo_dias: int = 31) -> date:
+    """El próximo día de esa lotería que no sea festivo: el de un festivo lo corre `catalogo`."""
     d = reloj.hoy_bogota() + timedelta(days=minimo_dias)
-    return d + timedelta(days=(dia_semana - d.weekday()) % 7)
+    d += timedelta(days=(dia_semana - d.weekday()) % 7)
+    while d in calendario.entre(d, d):
+        d += timedelta(days=7)
+    return d
 
 
 def crear_rifa(

@@ -1917,6 +1917,22 @@ MOTIVOS_BASE: list[dict[str, Any]] = [
     },
 ]
 
+# Cambiar la fecha de un sorteo con autorización (30/12/2026). El detalle es el motivo que leen los compradores.
+MOTIVOS_BASE.extend(
+    {
+        "lista": "cambio_fecha",
+        "codigo": codigo,
+        "texto": texto,
+        "minimo_detalle": 10,
+        "detalle_opcional": False,
+        "orden": orden,
+        "activo": True,
+    }
+    for orden, (codigo, texto) in enumerate(
+        (("festivo", "El día del sorteo es festivo"), ("loteria_cambio", "La lotería cambió de día"))
+    )
+)
+
 # P3 (dinero_entrega, BRECHAS del panel §44): «Otro motivo» con detalle obligatorio en las listas de dinero.
 LISTAS_DINERO_CON_OTRO = (
     "abrir_caso",

@@ -10,7 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.core.paginacion import Pagina
-from app.modulos.rifas.esquemas_premios import PremioBreve
+from app.modulos.rifas.esquemas_premios import CambioFechaPublico, PremioBreve
 
 # ---- Peticiones ---------------------------------------------------------------------------------
 
@@ -76,6 +76,7 @@ class ResumenRifa(BaseModel):
     rifador_id: str | None = Field(default=None, description="Código público del rifador («US-100214»)")
     es_combo: bool = Field(default=False, description="Quien gana se lleva todos los premios")
     premios: list[PremioBreve] = Field(default_factory=list, description="Los premios, si es un combo; vacía si no")
+    cambio_fecha: CambioFechaPublico | None = Field(default=None, description="Solo si el sorteo pasó a otro día")
 
 
 class NumeroConEstado(BaseModel):

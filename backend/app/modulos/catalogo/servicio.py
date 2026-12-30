@@ -30,7 +30,15 @@ from app.core.errores import ErrorClover, NoEncontrado
 from app.core.idiomas import nombre_en_espanol
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import festivos as calendario
-from app.modulos.catalogo.modelos import CategoriaPremio, Festivo, Loteria, Parametro, RelojEnsayo, TamanoRifa
+from app.modulos.catalogo.modelos import (
+    CategoriaPremio,
+    Festivo,
+    Loteria,
+    Parametro,
+    ReglaFestivo,
+    RelojEnsayo,
+    TamanoRifa,
+)
 
 
 @dataclass(frozen=True)
@@ -265,6 +273,9 @@ class FechaSorteo:
     fecha: date
     sorteo_en: datetime
     cierre_ventas_en: datetime
+    # Si ese día no es el de siempre: el que era, y qué festivo lo movió.
+    en_vez_de: date | None = None
+    festivo: str | None = None
 
 
 # Semana Santa junta como mucho cuatro días sin trabajo; quince cubren cualquier puente y un decreto encima.
@@ -298,15 +309,33 @@ def cierre_de_ventas(db: Session, params: Parametros, dia_sorteo: date, libres: 
     return reloj.en_bogota(dia, time.fromisoformat(params.cierre_ventas_hora))
 
 
+def dia_de_juego(lot: Loteria, dia: date, libres: set[date]) -> date | None:
+    """El día en que juega de verdad el sorteo que tocaba en `dia`. Si es festivo y la lotería tiene regla, el siguiente
+    día que no sea domingo ni festivo (el sábado sí cuenta). None: es festivo y no sabemos qué hace esa lotería."""
+    if dia not in libres:
+        return dia
+    if lot.regla_festivo != ReglaFestivo.SIGUIENTE_HABIL:
+        return None
+    while dia in libres or dia.weekday() == 6:
+        dia += timedelta(days=1)
+    return dia
+
+
 def _fecha_sorteo(
     db: Session, lot: Loteria, params: Parametros, dia: date, libres: set[date] | None = None
 ) -> FechaSorteo:
-    sorteo_en = reloj.en_bogota(dia, lot.hora_sorteo)
+    """`dia`: el de siempre. Si es festivo sale ya con el que juega la lotería."""
+    if libres is None:
+        libres = festivos(db, dia - timedelta(days=DIAS_ATRAS_CIERRE), dia + timedelta(days=DIAS_ATRAS_CIERRE))
+    juega = dia_de_juego(lot, dia, libres) or dia
+    movida = juega != dia
     return FechaSorteo(
         loteria=lot.codigo,
-        fecha=dia,
-        sorteo_en=sorteo_en,
-        cierre_ventas_en=cierre_de_ventas(db, params, dia, libres),
+        fecha=juega,
+        sorteo_en=reloj.en_bogota(juega, lot.hora_sorteo),
+        cierre_ventas_en=cierre_de_ventas(db, params, juega, libres),
+        en_vez_de=dia if movida else None,
+        festivo=nombre_festivo(db, dia) if movida else None,
     )
 
 
@@ -325,11 +354,14 @@ def fechas_validas(
     fin = hasta or (inicio + timedelta(days=92))
     if (fin - inicio).days > 400:
         fin = inicio + timedelta(days=400)
-    dia = inicio + timedelta(days=(lot.dia_semana - inicio.weekday()) % 7)
-    libres = festivos(db, dia - timedelta(days=DIAS_ATRAS_CIERRE), fin)
+    # Desde una semana antes: el que tocaba antes de `inicio` puede haberse corrido hasta adentro.
+    dia = inicio + timedelta(days=(lot.dia_semana - inicio.weekday()) % 7 - 7)
+    libres = festivos(db, dia - timedelta(days=DIAS_ATRAS_CIERRE), fin + timedelta(days=DIAS_ATRAS_CIERRE))
     salida = []
     while dia <= fin:
-        salida.append(_fecha_sorteo(db, lot, params, dia, libres))
+        f = _fecha_sorteo(db, lot, params, dia, libres)
+        if inicio <= f.fecha <= fin:
+            salida.append(f)
         dia += timedelta(days=7)
     return salida
 
@@ -338,7 +370,16 @@ def validar_fecha_sorteo(db: Session, codigo: str, fecha: date, params: Parametr
     """Valida que la fecha sea día de sorteo de esa lotería y esté a más de N días de hoy (N según el nivel)."""
     params = params or parametros(db)
     lot = loteria(db, codigo)
-    if fecha.weekday() != lot.dia_semana:
+    # El sorteo que tocaba ese día o el último antes: por un festivo pudo correrse hasta `fecha`.
+    normal = fecha - timedelta(days=(fecha.weekday() - lot.dia_semana) % 7)
+    f = _fecha_sorteo(db, lot, params, normal)
+    if f.fecha != fecha:
+        if normal == fecha:
+            raise ErrorClover(
+                "FECHA_SORTEO_FESTIVO",
+                f"El {normal:%d/%m/%Y} es festivo: la {lot.nombre} juega el {f.fecha:%d/%m/%Y}. Elige esa fecha.",
+                detalles={"loteria": lot.codigo, "juega_el": f.fecha.isoformat()},
+            )
         dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"]
         raise ErrorClover(
             "FECHA_SORTEO_INVALIDA",
@@ -346,16 +387,28 @@ def validar_fecha_sorteo(db: Session, codigo: str, fecha: date, params: Parametr
             detalles={"loteria": lot.codigo},
         )
     exigir_anticipacion(fecha, params)
-    return _fecha_sorteo(db, lot, params, fecha)
+    return f
 
 
 def siguiente_sorteo(db: Session, codigo: str, despues_de: datetime) -> FechaSorteo:
-    """Siguiente fecha de la misma lotería (para «se sortea de nuevo»), sin la regla de los 30 días."""
+    """Siguiente fecha de la misma lotería (para «se sortea de nuevo»), sin la regla de los 30 días. Si es festivo, ya
+    con el día en que juega."""
     params = parametros(db)
     lot = loteria(db, codigo)
     dia = despues_de.astimezone(reloj.ZONA_NEGOCIO).date() + timedelta(days=1)
     dia += timedelta(days=(lot.dia_semana - dia.weekday()) % 7)
     return _fecha_sorteo(db, lot, params, dia)
+
+
+def proximo_sorteo(db: Session, lot: Loteria) -> FechaSorteo:
+    """El que sigue desde este momento, ya con el día en que juega si es festivo."""
+    ahora, params = reloj.ahora(), parametros(db)
+    # Desde una semana atrás: el de esta semana pudo correrse y todavía no jugar.
+    dia = ahora.astimezone(reloj.ZONA_NEGOCIO).date() - timedelta(days=7)
+    dia += timedelta(days=(lot.dia_semana - dia.weekday()) % 7)
+    while (f := _fecha_sorteo(db, lot, params, dia)).sorteo_en <= ahora:
+        dia += timedelta(days=7)
+    return f
 
 
 def pagina_de_resultados(db: Session, codigo: str | None) -> str | None:
@@ -466,6 +519,10 @@ def festivos(db: Session, desde: date, hasta: date) -> set[date]:
 def festivos_con_nombre(db: Session, anio: int) -> list[tuple[date, str]]:
     filas = db.scalars(select(Festivo).where(Festivo.fecha >= date(anio, 1, 1), Festivo.fecha <= date(anio, 12, 31)))
     return sorted(({f.fecha: f.nombre for f in filas} | calendario.festivos_de(anio)).items())
+
+
+def nombre_festivo(db: Session, dia: date) -> str | None:
+    return calendario.festivos_de(dia.year).get(dia) or db.scalar(select(Festivo.nombre).where(Festivo.fecha == dia))
 
 
 def es_habil(db: Session, dia: date) -> bool:

@@ -246,3 +246,11 @@ class RevisionPremioSalida(BaseModel):
     estado: str
     mensaje: str
     plan_premios: PlanPremios
+
+
+class CambioFechaPublico(BaseModel):
+    """El sorteo pasó a otro día: la fecha que decía y por qué cambió."""
+
+    antes: datetime
+    motivo: str
+    enlace: str | None = Field(description="El aviso de la lotería, si lo hay")

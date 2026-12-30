@@ -218,6 +218,7 @@ def test_fechas_validas_a_mas_de_30_dias(cliente, db):
     assert r.status_code == 200
     fechas = [date.fromisoformat(f["fecha"]) for f in r.json()]
     hoy = reloj.hoy_bogota()
-    assert all(f.weekday() == 4 for f in fechas)  # viernes
+    # Viernes; si es festivo, el día hábil al que se corre.
+    assert all(date.fromisoformat(f["en_vez_de"] or f["fecha"]).weekday() == 4 for f in r.json())
     assert fechas[0] > hoy + timedelta(days=30)
-    assert fechas[0] - timedelta(days=7) <= hoy + timedelta(days=30)
+    assert fechas[0] - timedelta(days=11) <= hoy + timedelta(days=30)

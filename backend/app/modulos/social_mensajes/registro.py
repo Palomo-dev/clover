@@ -38,6 +38,7 @@ def _al_iniciar() -> None:
     decisiones.registrar_acciones()
     eventos.suscribir("rifa.estado_cambiado", canal.al_cambiar_estado_rifa)
     eventos.suscribir("sorteo.confirmado", canal.al_confirmar_sorteo)
+    eventos.suscribir("sorteo.reprogramado", canal.al_cambiar_la_fecha)
     eventos.suscribir("regalo.entrega_para_mostrar", canal.al_recibirse_un_regalo)
     eventos.suscribir("seguimiento.creado", solicitudes.al_seguir)
     eventos.suscribir("usuario.bloqueado", solicitudes.al_bloquear)

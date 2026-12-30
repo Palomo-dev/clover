@@ -12,7 +12,7 @@
 """
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select, text
@@ -36,6 +36,7 @@ from app.modulos.social_mensajes.modelos import (
     TipoConversacion,
     TipoMensaje,
 )
+from app.modulos.sorteos.modelos import ResultadoSorteo
 
 PROPOSITO_FOTO_NOVEDAD = "adjunto_mensaje"
 
@@ -273,9 +274,30 @@ def al_confirmar_sorteo(db: Session, datos: dict[str, Any]) -> None:
     texto = f"Resultado del sorteo con {_con_que(db, rifa)}."
     if mayor:
         texto += f" El premio mayor fue {mayor}."
-    if numero:
+    if numero and resultado == ResultadoSorteo.GANADOR_NO_VENDIDO:
+        texto += f" El número {numero} no se vendió."
+    elif numero:
         texto += f" Gana el boleto N.º {numero}."
     _dato_clover(db, conv, "Resultado del sorteo", texto, {"evento": "sorteo_confirmado", "numero_ganador": numero})
+    timbre.tocar()
+
+
+def al_cambiar_la_fecha(db: Session, datos: dict[str, Any]) -> None:
+    """Suscriptor de `sorteo.reprogramado`: con lotería, el día nuevo y el motivo quedan en el canal."""
+    rifa = db.get(Rifa, uuid.UUID(str(datos["rifa_id"])))
+    if rifa is None or not datos.get("cambio_id"):
+        return
+    conv = asegurar_canal(db, rifa)
+    if conv.estado == EstadoConversacion.CERRADA:
+        return
+    nueva = datetime.fromisoformat(datos["nueva_fecha"]).astimezone(reloj.ZONA_NEGOCIO)
+    _dato_clover(
+        db,
+        conv,
+        "Nueva fecha del sorteo",
+        f"El sorteo es el {nueva:%d/%m/%Y} a las {nueva:%H:%M}. {datos['motivo']}. Los boletos siguen valiendo.",
+        {"evento": "sorteo_nueva_fecha", "fecha": datos["nueva_fecha"]},
+    )
     timbre.tocar()
 
 

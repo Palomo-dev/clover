@@ -6,7 +6,17 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, SmallInteger, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -30,6 +40,22 @@ MAQUINA_SORTEO = MaquinaEstados[EstadoSorteo](
 class ResultadoSorteo(StrEnum):
     GANADOR_VENDIDO = "ganador_vendido"
     GANADOR_NO_VENDIDO = "ganador_no_vendido"
+
+
+class Duda(StrEnum):
+    """Por qué Clover no confirmó solo y espera a una persona."""
+
+    NO_COINCIDEN = "no_coinciden"  # las dos fuentes no dicen lo mismo
+    UNA_FUENTE = "una_fuente"  # solo respondió una
+    SIN_LECTURA = "sin_lectura"  # no respondió ninguna: una persona escribe el resultado y otra lo confirma
+    OTRO_DIA = "otro_dia"  # la lotería jugó un día distinto al de la rifa
+    POR_CONFIRMAR = "por_confirmar"  # una persona lo escribió y falta que otra lo confirme
+
+
+class ConfirmadoComo(StrEnum):
+    CLOVER = "clover"  # las dos fuentes, leídas por Clover, dicen lo mismo
+    UNA_PERSONA = "una_persona"  # una persona resolvió la duda con lo que leyó Clover
+    PERSONAS = "personas"  # lo escribieron personas y lo confirmó otra
 
 
 class ReporteVentas(Base):
@@ -59,6 +85,14 @@ class Sorteo(Base):
         check_enum("tipo", TipoSorteo),
         CheckConstraint("(tipo = 'loteria') = (loteria_codigo IS NOT NULL)", name="loteria_segun_tipo"),
         UniqueConstraint("rifa_id", "intento", name="uq_sorteos_rifa_intento"),
+        check_enum("duda", Duda, "duda_valida"),
+        check_enum("confirmado_como", ConfirmadoComo),
+        Index(
+            "ix_sorteos_por_jugar",
+            "loteria_codigo",
+            "fecha_sorteo",
+            postgresql_where=text("estado = 'programado' AND tipo = 'loteria'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -80,17 +114,60 @@ class Sorteo(Base):
     boleto_ganador_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("boletos.id"))
     confirmado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
     confirmado_en: Mapped[datetime | None]
+    # Con lotería: qué duda espera a una persona y desde cuándo. Las pone y las quita `lectura.revisar`.
+    duda: Mapped[str | None] = mapped_column(String(20))
+    duda_desde: Mapped[datetime | None]
+    confirmado_como: Mapped[str | None] = mapped_column(String(16))
+    # Lecturas de otro día que una persona dijo que no son de este sorteo.
+    lecturas_descartadas: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'")
+    )
     creado_en: Mapped[datetime] = creado_en()
 
 
+class LecturaResultado(Base):
+    """Lo que Clover leyó en la página de una lotería, con la copia de la página tal como estaba. Sirve para todas las
+    rifas de ese sorteo. No se edita: si la página cambia el número, es otra lectura."""
+
+    __tablename__ = "lecturas_resultado"
+    __table_args__ = (
+        CheckConstraint("fuente IN (1, 2)", name="fuente_valida"),
+        Index("ix_lecturas_resultado_loteria_fecha", "loteria_codigo", "fecha_sorteo", "fuente", "leida_en"),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    loteria_codigo: Mapped[str] = mapped_column(ForeignKey("loterias.codigo"), nullable=False)
+    fuente: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    nombre_fuente: Mapped[str] = mapped_column(String(120), nullable=False)
+    url: Mapped[str] = mapped_column(String(300), nullable=False)
+    fecha_sorteo: Mapped[date] = mapped_column(nullable=False)  # el día que jugó, según la página
+    numero_premio_mayor: Mapped[str] = mapped_column(String(4), nullable=False)
+    serie: Mapped[str] = mapped_column(String(3), nullable=False)
+    numero_sorteo: Mapped[str | None] = mapped_column(String(12))
+    texto: Mapped[str] = mapped_column(Text, nullable=False)  # el pedazo de la página con el resultado
+    copia: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)  # la página entera, en gzip
+    copia_sha256: Mapped[str] = mapped_column(String(64), nullable=False)  # de la página sin comprimir
+    leida_en: Mapped[datetime] = mapped_column(nullable=False)
+
+
+class OrigenCaptura(StrEnum):
+    PERSONA = "persona"
+    CLOVER = "clover"
+
+
 class CapturaResultado(Base):
-    """Resultado oficial copiado de una fuente. Hacen falta dos fuentes que coincidan, capturadas por
-    personas distintas, y una tercera persona que confirma."""
+    """Resultado oficial de una fuente. Si las dos las leyó Clover y dicen lo mismo, Clover confirma solo. Si las
+    escribieron personas, son dos personas distintas y confirma una tercera. La fuente 3 es el número que escribe una
+    persona cuando ninguna de las dos sirve: lo confirma otra."""
 
     __tablename__ = "capturas_resultado"
     __table_args__ = (
         UniqueConstraint("sorteo_id", "fuente", name="uq_capturas_sorteo_fuente"),
-        CheckConstraint("fuente IN (1, 2)", name="fuente_valida"),
+        CheckConstraint("fuente IN (1, 2, 3)", name="fuente_valida"),
+        CheckConstraint(
+            "(origen = 'persona' AND capturado_por IS NOT NULL) OR (origen = 'clover' AND lectura_id IS NOT NULL)",
+            name="origen_valido",
+        ),
         CheckConstraint("numero_premio_mayor ~ '^[0-9]{4}$'", name="numero_cuatro_cifras"),
         CheckConstraint("serie ~ '^[0-9]{3}$'", name="serie_tres_cifras"),
     )
@@ -108,8 +185,45 @@ class CapturaResultado(Base):
     nueva_captura_pedida_en: Mapped[datetime | None]
     nueva_captura_pedida_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
     nueva_captura_nota: Mapped[str | None] = mapped_column(Text)
-    capturado_por: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
+    origen: Mapped[str] = mapped_column(
+        String(8), nullable=False, default=OrigenCaptura.PERSONA, server_default="persona"
+    )
+    lectura_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("lecturas_resultado.id"))
+    capturado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))  # vacía si la leyó Clover
     capturado_en: Mapped[datetime] = mapped_column(nullable=False)
+
+
+class EstadoCambioFecha(StrEnum):
+    APLICADO = "aplicado"
+    DESCARTADO = "descartado"  # Clover propuso otra fecha y una persona dijo que la de la rifa está bien
+
+
+class CambioFechaSorteo(Base):
+    """El sorteo de una rifa con lotería pasó para otro día. `rifas.fecha_sorteo` queda con la nueva; aquí, la de
+    antes. Con autorización lo pide una persona y lo firma otra (`aprobaciones`, «sorteo.cambiar_fecha»)."""
+
+    __tablename__ = "cambios_fecha_sorteo"
+    __table_args__ = (
+        check_enum("estado", EstadoCambioFecha),
+        CheckConstraint(
+            "estado <> 'aplicado' OR (despues IS NOT NULL AND motivo IS NOT NULL)", name="aplicado_completo"
+        ),
+        Index("ix_cambios_fecha_sorteo_rifa", "rifa_id", "hecho_en"),
+    )
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id"), nullable=False)
+    estado: Mapped[str] = mapped_column(String(16), nullable=False)
+    antes: Mapped[datetime] = mapped_column(nullable=False)
+    despues: Mapped[datetime | None]
+    intento: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1, server_default=text("1"))
+    motivo: Mapped[str | None] = mapped_column(Text)  # lo leen los compradores
+    enlace: Mapped[str | None] = mapped_column(String(300))  # el aviso de la lotería
+    acto: Mapped[str | None] = mapped_column(String(80))
+    aprobacion: Mapped[str | None] = mapped_column(String(20))
+    pedido_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    hecho_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
+    hecho_en: Mapped[datetime] = mapped_column(nullable=False)
 
 
 class EstadoDesembolso(StrEnum):
