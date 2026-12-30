@@ -24,6 +24,16 @@ Parameters:
     Description: >-
       Copias de la API cuando hay mucha gente. Cada una abre hasta 30 conexiones; con db.t4g.micro no pasar de 2.
   MaximoCompradores: { Type: Number, Default: 3, MinValue: 1, MaxValue: 10 }
+  Ahorro:
+    Type: String
+    Default: "si"
+    AllowedValues: ["si", "no"]
+    Description: >-
+      si - las webs y los trabajos usan capacidad sobrante de AWS (Fargate Spot), cerca de 70 por ciento mas barata.
+      AWS puede pedirla con dos minutos de aviso; ECS enciende otra copia. La API no la usa. Con mucha gente, poner no.
+
+Conditions:
+  ConAhorro: !Equals [!Ref Ahorro, "si"]
 
 Resources:
   Registro:
@@ -63,7 +73,7 @@ Resources:
       Cluster: clover
       TaskDefinition: !Ref TareaTrabajos
       DesiredCount: 1
-      LaunchType: FARGATE
+      CapacityProviderStrategy: [{ CapacityProvider: !If [ConAhorro, FARGATE_SPOT, FARGATE], Weight: 1 }]
       PropagateTags: SERVICE
       DeploymentConfiguration:
         MinimumHealthyPercent: 100
@@ -107,7 +117,7 @@ Resources:
       ServiceName: compradores
       Cluster: clover
       TaskDefinition: !Ref TareaCompradores
-      LaunchType: FARGATE
+      CapacityProviderStrategy: [{ CapacityProvider: !If [ConAhorro, FARGATE_SPOT, FARGATE], Weight: 1 }]
       PropagateTags: SERVICE
       HealthCheckGracePeriodSeconds: 60
       DeploymentConfiguration:
@@ -153,7 +163,7 @@ Resources:
       ServiceName: rifadores
       Cluster: clover
       TaskDefinition: !Ref TareaRifadores
-      LaunchType: FARGATE
+      CapacityProviderStrategy: [{ CapacityProvider: !If [ConAhorro, FARGATE_SPOT, FARGATE], Weight: 1 }]
       PropagateTags: SERVICE
       HealthCheckGracePeriodSeconds: 60
       DeploymentConfiguration:
@@ -201,7 +211,7 @@ Resources:
       ServiceName: panel
       Cluster: clover
       TaskDefinition: !Ref TareaPanel
-      LaunchType: FARGATE
+      CapacityProviderStrategy: [{ CapacityProvider: !If [ConAhorro, FARGATE_SPOT, FARGATE], Weight: 1 }]
       PropagateTags: SERVICE
       HealthCheckGracePeriodSeconds: 60
       DeploymentConfiguration:

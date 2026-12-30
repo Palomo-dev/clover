@@ -11,7 +11,8 @@ Persona ─ https ─► CloudFront + cortafuegos ─► balanceador privado ─
                                           trabajos automáticos (sin entrada de nadie) ─► PostgreSQL · S3 · correo (SES)
 ```
 
-- Direcciones: `DOMINIO`, `rifadores.DOMINIO`, `panel.DOMINIO`, `api.DOMINIO`. Región: `us-east-1`.
+- Direcciones: `DOMINIO`, `rifadores.DOMINIO`, `panel.DOMINIO`, `api.DOMINIO`. Región: `us-east-2` (Ohio),
+  la única que deja usar la cuenta. El certificado y el cortafuegos de CloudFront van en `us-east-1`.
 - La base y el balanceador no tienen dirección en internet. Los secretos los crea AWS: nadie los ve ni los copia.
 - La imagen de cada web lleva el dominio adentro: cambiar de dominio exige volver a desplegar.
 
@@ -20,7 +21,7 @@ Persona ─ https ─► CloudFront + cortafuegos ─► balanceador privado ─
 | `clover-cuenta` | `10-cuenta.yaml` | Avisos, presupuesto, registro de imágenes, permisos de GitHub | Una persona, una vez |
 | `clover-base` | `20-base.yaml` | Red, PostgreSQL, archivos, secretos, permisos de las tareas | Una persona, una vez |
 | `clover-correo` | `25-correo.yaml` | Dominio de envío, rebotes y quejas | Una persona, una vez |
-| `clover-entrada` | `30-entrada.yaml` | CloudFront, cortafuegos, balanceador, nombres | Una persona, una vez |
+| `clover-entrada` | `30-entrada.yaml` | CloudFront, balanceador, nombres (el cortafuegos, en `cortafuegos.json`) | Una persona, una vez |
 | `clover-tarea-api` | `40-tarea-api.yaml` | Imagen y ajustes de la API y de los trabajos automáticos | GitHub, en cada despliegue |
 | `clover-servicios` | `50-servicios.yaml` | Los cinco servicios, escalado y alarmas | GitHub, en cada despliegue |
 
@@ -28,23 +29,26 @@ Persona ─ https ─► CloudFront + cortafuegos ─► balanceador privado ─
 
 | Pieza | USD |
 | --- | --- |
-| API y tres webs (Fargate ARM) | 50 |
-| Trabajos automáticos, aparte (Fargate ARM) | 29 |
+| API (Fargate ARM) | 29 |
+| Tres webs y trabajos automáticos (Fargate Spot ARM) | 16 |
 | Cinco direcciones de salida | 18 |
 | Balanceador | 18 |
 | PostgreSQL `db.t4g.micro`, 20 GB y copias | 14 |
 | Cortafuegos | 9 |
 | Secretos, nombres, imágenes, archivos y registros | 6 |
-| **Total, sin impuestos** | **≈ 145** |
+| **Total, sin impuestos** | **≈ 110** |
 
-La API lleva un procesador y 2 GB porque ella misma lee las cédulas y compara los rostros (unos 14 USD de esos 50).
+La API lleva un procesador y 2 GB porque ella misma lee las cédulas y compara los rostros (unos 14 USD de esos 29).
 Si un proveedor se encarga de eso (`CLOVER_LECTOR_DOCUMENTO` y `CLOVER_IDENTIDAD`), vuelve a medio procesador y 1 GB.
-Los trabajos automáticos llevan lo mismo porque convierten y miran los videos. Con `ProcesadorTrabajos=512` cuestan unos
-12 USD menos, y cada video tarda más o menos el doble.
+Los trabajos automáticos llevan lo mismo porque convierten y miran los videos.
 
-Es una estimación con precios de lista de `us-east-1`; confírmala en la calculadora de AWS antes de crear nada. Sube
+Las webs y los trabajos usan capacidad sobrante de AWS (`Ahorro=si` en `clover-servicios`): unos 35 USD menos al mes. A
+cambio, AWS puede pedirla con dos minutos de aviso; ECS enciende otra copia y ningún trabajo se pierde, pero una web
+puede quedar fuera un momento. Antes de abrir a mucha gente, `Ahorro=no`.
+
+Es una estimación con precios de lista de `us-east-2`; confírmala en la calculadora de AWS antes de crear nada. Sube
 con el tráfico. El correo cuesta 0,10 USD por cada mil. Base en dos zonas: unos 14 USD más. El presupuesto de
-`clover-cuenta` avisa al 50, 80 y 100 % de 170 USD; **avisa, no apaga**.
+`clover-cuenta` avisa al 50, 80 y 100 % de 130 USD; **avisa, no apaga**.
 
 ## Paso a paso
 
@@ -52,12 +56,22 @@ Los comandos se corren en PowerShell desde la raíz del repositorio. Cambia lo q
 
 ### 1. La cuenta (tú)
 
-1. Activa el segundo factor en el usuario raíz y no le crees llaves de acceso.
-2. En *IAM Identity Center* crea tu usuario con permiso de administración y segundo factor.
-3. En tu computador: `aws configure sso --profile clover` y después `aws sso login --profile clover`.
+La cuenta es del [AWS nuevo](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html): no tiene usuario
+raíz ni usuarios de IAM. Se entra con el AWS Builder ID, y AWS pone reglas que no se pueden quitar, como la región.
+
+1. En [AWS Settings](https://settings.aws.com) activa el segundo factor de tu AWS Builder ID.
+2. Ahí mismo, *Billing → Upgrade*: pasa al plan pago. Los créditos se siguen gastando primero, y **no se puede
+   devolver**. Con el plan gratis no se puede comprar el dominio en Route 53, y al acabarse los créditos o los seis
+   meses la cuenta se cierra.
+3. No pongas *spend limit* cuando haya gente de verdad: al llegar al tope, AWS detiene el proyecto.
+4. En tu computador, `aws login`: abre el navegador, eliges el proyecto y queda conectado hasta 12 horas.
 
 ```powershell
-$env:AWS_PROFILE = "clover"; $env:AWS_REGION = "us-east-1"; aws sts get-caller-identity
+aws login --profile clover --region us-east-2
+```
+
+```powershell
+$env:AWS_PROFILE = "clover"; $env:AWS_REGION = "us-east-2"; aws sts get-caller-identity
 ```
 
 ### 2. El dominio y el certificado (tú)
@@ -76,6 +90,13 @@ aws cloudformation deploy --stack-name clover-cuenta --template-file infra/aws/p
 ```
 
 Confirma el enlace que llega al correo: sin eso no llegan las alarmas.
+
+En una cuenta nueva faltan los permisos internos de cuatro servicios. Sin ellos la base falla con «Unable to assume the
+service linked role». Si alguno ya existe, dice *has been taken*: está bien.
+
+```powershell
+foreach ($s in 'ecs','rds','elasticloadbalancing','ecs.application-autoscaling') { aws iam create-service-linked-role --aws-service-name "$s.amazonaws.com" }
+```
 
 La plantilla de la base necesita la lista de direcciones de CloudFront. Compara este valor con el que trae por defecto
 y, si es distinto, pásalo como `ListaCloudFront`:
@@ -100,8 +121,14 @@ y cómo se tratan los rebotes. Mientras no lo aprueben, SES solo envía a correo
 
 ### 5. Entrada
 
+Primero el cortafuegos. Devuelve su ARN, que va en el comando siguiente:
+
 ```powershell
-aws cloudformation deploy --stack-name clover-entrada --template-file infra/aws/plantillas/30-entrada.yaml --parameter-overrides Dominio=DOMINIO CertificadoArn=ARN_DEL_CERTIFICADO ZonaRoute53=ID_DE_LA_ZONA
+aws wafv2 create-web-acl --region us-east-1 --cli-binary-format raw-in-base64-out --cli-input-json file://infra/aws/cortafuegos.json --query Summary.ARN --output text
+```
+
+```powershell
+aws cloudformation deploy --stack-name clover-entrada --template-file infra/aws/plantillas/30-entrada.yaml --parameter-overrides Dominio=DOMINIO CertificadoArn=ARN_DEL_CERTIFICADO CortafuegosArn=ARN_DEL_CORTAFUEGOS ZonaRoute53=ID_DE_LA_ZONA
 ```
 
 Tarda unos 15 minutos. Sin Route 53, apunta `DOMINIO`, `www`, `rifadores`, `panel` y `api` a *DireccionCloudFront*.
@@ -113,7 +140,7 @@ Hasta el primer despliegue responden 503: es normal.
    *Required reviewer*: ningún despliegue sale sin tu clic.
 2. En ese entorno, como **variables** (ninguna es secreta): `DOMINIO`, `ECR_REGISTRO`, `AWS_ROL_DESPLIEGUE` y
    `AWS_ROL_CLOUDFORMATION`. Las tres últimas salen en los *Outputs* de `clover-cuenta`.
-3. Copia `infra/aws/github/desplegar.yml` a `.github/workflows/desplegar.yml` en `main`.
+3. El flujo ya está en `.github/workflows/desplegar.yml`. Si cambias `infra/aws/github/desplegar.yml`, cópialo otra vez.
 4. *Actions → Desplegar → Run workflow*. Construye, migra la base y enciende los servicios.
 
 Cuando la API ya responda, conecta los rebotes (ella confirma la suscripción sola):
@@ -216,6 +243,10 @@ Con `Entorno=ensayo` los pagos, la identidad y el banco son simulados. Pasar a `
   `clover/mux`; luego `UsaMux=si` en `clover-tarea-api`. En Mux, el aviso (webhook) apunta a
   `https://<la API>/transmisiones/avisos/mux` y su secreto de firma es `secreto_avisos`. Producción exige un plan de pago:
   la señal gratis se corta a los 5 minutos.
+- **Para los SMS y los avisos al celular:** `UsaMensajes=si` en `clover-base`; llenar en Secrets Manager →
+  `clover/mensajes` lo que se use; luego, en `clover-tarea-api`, `UsaMensajes=si`, `Push=expo` y `Sms=infobip` con su
+  `InfobipUrl` (o `Sms=twilio` con `TwilioCuenta`, `TwilioLlave` y `TwilioRemitente`). Expo no necesita llave, salvo que
+  se encienda allá la seguridad reforzada.
 - **Sin esto arranca, pero esas partes responden «no configurado»:** pasarela que acepte rifas, por escrito (Wompi las
   excluye); verificación de identidad; banco para los premios; número aleatorio real si hay sorteos sin lotería. Cada
   una hay que programarla cuando se escoja el proveedor.

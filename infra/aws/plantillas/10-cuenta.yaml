@@ -10,7 +10,7 @@ Parameters:
     AllowedPattern: "[^@ ]+@[^@ ]+[.][^@ ]+"
   PresupuestoMensualUsd:
     Type: Number
-    Default: 170
+    Default: 130
     MinValue: 10
     Description: Presupuesto mensual en dolares. Avisa al 50, 80 y 100 por ciento, y si el pronostico lo supera.
   SujetoGitHub:

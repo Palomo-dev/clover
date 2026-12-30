@@ -249,11 +249,13 @@ def test_evento_de_pago_rechazado_dispara_la_regla_al_momento(db) -> None:  # ty
     assert db.scalar(select(func.count()).select_from(SopBloqueo)) == 0
 
 
-def test_bloqueo_en_chat_reportado_por_mensajes_y_su_decision(cliente, db) -> None:  # type: ignore[no-untyped-def]
+def test_bloqueo_en_chat_reportado_por_mensajes_y_su_decision(cliente, db, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     if reglas.al_contacto_bloqueado not in eventos.suscriptores("mensaje.contacto_bloqueado"):
         eventos.suscribir("mensaje.contacto_bloqueado", reglas.al_contacto_bloqueado)
     decididas: list[dict] = []
-    eventos.suscribir("alerta.decidida", lambda _db, d: decididas.append(d))
+    # Solo mientras dura esta prueba: un oyente suelto les queda puesto a las que siguen.
+    oyentes = [*eventos.suscriptores("alerta.decidida"), lambda _db, d: decididas.append(d)]
+    monkeypatch.setitem(eventos._suscriptores, "alerta.decidida", oyentes)
     rifador, _ = crear_rifador(db, "Electro Antioquia S.A.S.")
     rifa = crear_rifa(db, rifador)
     ganador, _ = comprador(db, nombre="Juan")

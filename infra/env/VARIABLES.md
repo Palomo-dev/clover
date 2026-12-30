@@ -33,7 +33,7 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_BOVEDA_CLAVES` | **sí** | 32 bytes al azar en base64 | Cifra los números de las cuentas bancarias. **Guardar una copia fuera de línea:** si se pierde, no se recuperan. En producción, sin ella la API no arranca |
 | `CLOVER_NOTIFICADOR` | no | `correo` | Correo real con Amazon SES (con `simulado` los códigos van al buzón: prohibido en internet) |
 | `CLOVER_CORREO_PROVEEDOR` | no | `ses` (por defecto) | Proveedor. No usar `resend` en internet: su política prohíbe los juegos de azar |
-| `CLOVER_SES_REGION` | no | `us-east-1` (donde se verificó el dominio) | Enviar correos. No lleva llave: usa el rol de la tarea en AWS |
+| `CLOVER_SES_REGION` | no | `us-east-2` (donde se verificó el dominio) | Enviar correos. No lleva llave: usa el rol de la tarea en AWS |
 | `CLOVER_CORREO_REMITENTE` | no | `Clover <hola@DOMINIO>` | Remitente (dominio verificado en Amazon SES) |
 | `CLOVER_CORREO_RESPONDER_A` | no | vacío o `soporte@DOMINIO` | A dónde llegan las respuestas |
 | `CLOVER_SES_TEMA_AVISOS` | no | ARN del tema de SNS | Rebotes y quejas de Amazon SES. El tema debe firmar con `SignatureVersion` 2 y mandar a `POST /avisos/correo/ses`. Vacío: no se reciben |

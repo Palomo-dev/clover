@@ -17,9 +17,11 @@ Parameters:
   DiasDeCopias:
     Type: Number
     Default: 14
-    MinValue: 7
+    MinValue: 1
     MaxValue: 35
-    Description: Dias hacia atras a los que se puede recuperar la base, a cualquier segundo.
+    Description: >-
+      Dias hacia atras a los que se puede recuperar la base, a cualquier segundo. Con el plan gratis de AWS puede que
+      solo acepte 1. Con gente de verdad, no menos de 7.
   ProveedorCorreo:
     Type: String
     Default: ses
@@ -27,10 +29,10 @@ Parameters:
     Description: Con resend se crea un secreto vacio para su llave, que se llena a mano en la consola.
   ListaCloudFront:
     Type: String
-    Default: pl-3b927c52
+    Default: pl-b6a144df
     AllowedPattern: "pl-[0-9a-f]+"
     Description: >-
-      Lista de prefijos com.amazonaws.global.cloudfront.origin-facing en us-east-1. Comprobarla en VPC,
+      Lista de prefijos com.amazonaws.global.cloudfront.origin-facing en us-east-2. Comprobarla en VPC,
       Managed prefix lists, antes de aplicar.
   UsaAsistente:
     Type: String
@@ -42,16 +44,22 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Crea el secreto de las llaves de Mux, para transmitir los sorteos (se llena a mano).
+  UsaMensajes:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Crea el secreto de las llaves de los SMS y de los avisos al celular (se llena a mano).
 
 Conditions:
   DosZonas: !Equals [!Ref BaseEnDosZonas, "si"]
   ConResend: !Equals [!Ref ProveedorCorreo, resend]
   ConAsistente: !Equals [!Ref UsaAsistente, "si"]
   ConMux: !Equals [!Ref UsaMux, "si"]
+  ConMensajes: !Equals [!Ref UsaMensajes, "si"]
 
 Resources:
   # ---- Red ----------------------------------------------------------------------------------------------------
-  # Dos zonas. Se evita use1-az3: alli no hay Fargate con ARM ni origenes privados de CloudFront.
+  # Dos zonas de us-east-2. En us-east-1 habria que evitar use1-az3: alli no hay origenes privados de CloudFront.
   # Publicas: las tareas, con direccion propia para SALIR a internet (evita un NAT de 33 USD al mes). Nadie entra:
   # su grupo de seguridad solo acepta al balanceador. Privadas: balanceador y base, sin ruta a internet.
   Red:
@@ -73,28 +81,28 @@ Resources:
     Properties:
       VpcId: !Ref Red
       CidrBlock: 10.20.0.0/24
-      AvailabilityZoneId: use1-az1
+      AvailabilityZoneId: use2-az1
       Tags: [{ Key: Name, Value: clover-publica-a }]
   PublicaB:
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref Red
       CidrBlock: 10.20.1.0/24
-      AvailabilityZoneId: use1-az2
+      AvailabilityZoneId: use2-az2
       Tags: [{ Key: Name, Value: clover-publica-b }]
   PrivadaA:
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref Red
       CidrBlock: 10.20.10.0/24
-      AvailabilityZoneId: use1-az1
+      AvailabilityZoneId: use2-az1
       Tags: [{ Key: Name, Value: clover-privada-a }]
   PrivadaB:
     Type: AWS::EC2::Subnet
     Properties:
       VpcId: !Ref Red
       CidrBlock: 10.20.11.0/24
-      AvailabilityZoneId: use1-az2
+      AvailabilityZoneId: use2-az2
       Tags: [{ Key: Name, Value: clover-privada-b }]
   RutasPublicas:
     Type: AWS::EC2::RouteTable
@@ -262,6 +270,14 @@ Resources:
       Name: clover/mux
       Description: Llaves de Mux y claves de YouTube y Facebook - llenarlas en la consola
       SecretString: '{"token_id":"","token_secreto":"","secreto_avisos":"","youtube":"","facebook":""}'
+  # Los tres nombres tienen que existir siempre. El que no se use se deja vacio.
+  SecretoMensajes:
+    Type: AWS::SecretsManager::Secret
+    Condition: ConMensajes
+    Properties:
+      Name: clover/mensajes
+      Description: Llaves de Infobip, Twilio y Expo - llenarlas en la consola
+      SecretString: '{"infobip_llave":"","twilio_secreto":"","expo_token":""}'
 
   # ---- PostgreSQL ----------------------------------------------------------------------------------------------
   SubredesBase:
@@ -436,6 +452,7 @@ Resources:
     Type: AWS::ECS::Cluster
     Properties:
       ClusterName: clover
+      CapacityProviders: [FARGATE, FARGATE_SPOT]
       ClusterSettings: [{ Name: containerInsights, Value: disabled }]
   NombresInternos:
     Type: AWS::ServiceDiscovery::PrivateDnsNamespace
@@ -479,6 +496,10 @@ Outputs:
     Condition: ConMux
     Value: !Ref SecretoMux
     Export: { Name: clover-secreto-mux }
+  SecretoMensajesArn:
+    Condition: ConMensajes
+    Value: !Ref SecretoMensajes
+    Export: { Name: clover-secreto-mensajes }
   ArchivosNombre: { Value: !Ref Archivos, Export: { Name: clover-archivos } }
   RolEjecucionArn: { Value: !GetAtt RolEjecucion.Arn, Export: { Name: clover-rol-ejecucion } }
   RolTareaApiArn: { Value: !GetAtt RolTareaApi.Arn, Export: { Name: clover-rol-tarea-api } }

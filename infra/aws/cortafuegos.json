@@ -1,0 +1,109 @@
+{
+  "Name": "clover",
+  "Scope": "CLOUDFRONT",
+  "DefaultAction": {
+    "Allow": {}
+  },
+  "VisibilityConfig": {
+    "SampledRequestsEnabled": true,
+    "CloudWatchMetricsEnabled": true,
+    "MetricName": "clover"
+  },
+  "Rules": [
+    {
+      "Name": "ingreso-por-ip",
+      "Priority": 1,
+      "Action": {
+        "Block": {
+          "CustomResponse": {
+            "ResponseCode": 429
+          }
+        }
+      },
+      "Statement": {
+        "RateBasedStatement": {
+          "Limit": 300,
+          "AggregateKeyType": "IP",
+          "ScopeDownStatement": {
+            "ByteMatchStatement": {
+              "FieldToMatch": {
+                "UriPath": {}
+              },
+              "PositionalConstraint": "CONTAINS",
+              "SearchString": "/acceso/",
+              "TextTransformations": [
+                {
+                  "Priority": 0,
+                  "Type": "LOWERCASE"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "VisibilityConfig": {
+        "SampledRequestsEnabled": true,
+        "CloudWatchMetricsEnabled": true,
+        "MetricName": "clover-ingreso"
+      }
+    },
+    {
+      "Name": "todo-por-ip",
+      "Priority": 2,
+      "Action": {
+        "Block": {
+          "CustomResponse": {
+            "ResponseCode": 429
+          }
+        }
+      },
+      "Statement": {
+        "RateBasedStatement": {
+          "Limit": 6000,
+          "AggregateKeyType": "IP"
+        }
+      },
+      "VisibilityConfig": {
+        "SampledRequestsEnabled": true,
+        "CloudWatchMetricsEnabled": true,
+        "MetricName": "clover-ip"
+      }
+    },
+    {
+      "Name": "direcciones-conocidas-por-ataques",
+      "Priority": 3,
+      "OverrideAction": {
+        "None": {}
+      },
+      "Statement": {
+        "ManagedRuleGroupStatement": {
+          "VendorName": "AWS",
+          "Name": "AWSManagedRulesAmazonIpReputationList"
+        }
+      },
+      "VisibilityConfig": {
+        "SampledRequestsEnabled": true,
+        "CloudWatchMetricsEnabled": true,
+        "MetricName": "clover-reputacion"
+      }
+    },
+    {
+      "Name": "entradas-maliciosas",
+      "Priority": 4,
+      "OverrideAction": {
+        "None": {}
+      },
+      "Statement": {
+        "ManagedRuleGroupStatement": {
+          "VendorName": "AWS",
+          "Name": "AWSManagedRulesKnownBadInputsRuleSet"
+        }
+      },
+      "VisibilityConfig": {
+        "SampledRequestsEnabled": true,
+        "CloudWatchMetricsEnabled": true,
+        "MetricName": "clover-entradas"
+      }
+    }
+  ]
+}

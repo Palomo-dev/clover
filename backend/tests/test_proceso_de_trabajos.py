@@ -2,6 +2,7 @@
 
 import ast
 import asyncio
+import json
 import os
 import re
 import signal
@@ -194,6 +195,36 @@ def test_en_aws_la_api_no_corre_trabajos_y_el_otro_proceso_si() -> None:
     servicio = _plantilla("50-servicios.yaml")["Resources"]["ServicioTrabajos"]["Properties"]
     assert servicio["DesiredCount"] == 1
     assert "LoadBalancers" not in servicio
+
+
+def test_en_aws_se_pueden_conectar_los_sms_y_los_avisos() -> None:
+    """Cada ajuste de `avisos` que tiene el servidor existe en la tarea; si no, allá quedarían apagados sin decirlo."""
+    from app.modulos.avisos.proveedores import ConfigCelular
+
+    [api] = _plantilla("40-tarea-api.yaml")["Resources"]["Tarea"]["Properties"]["ContainerDefinitions"]
+    tiene = set(re.findall(r"CLOVER_[A-Z_]+", str(api["Environment"]) + str(api["Secrets"])))
+    pide = {"CLOVER_PUSH", "CLOVER_SMS"} | {f"CLOVER_{n.upper()}" for n in ConfigCelular.model_fields}
+    assert pide <= tiene, pide - tiene
+
+
+def test_en_aws_la_api_no_usa_la_capacidad_que_amazon_puede_pedir_de_vuelta() -> None:
+    servicios = _plantilla("50-servicios.yaml")["Resources"]
+    baratos = {n for n, r in servicios.items() if "CapacityProviderStrategy" in r["Properties"]}
+    assert baratos == {"ServicioTrabajos", "ServicioCompradores", "ServicioRifadores", "ServicioPanel"}
+    assert servicios["ServicioApi"]["Properties"]["LaunchType"] == "FARGATE"
+    cluster = _plantilla("20-base.yaml")["Resources"]["Cluster"]["Properties"]
+    assert set(cluster["CapacityProviders"]) == {"FARGATE", "FARGATE_SPOT"}
+
+
+def test_el_cortafuegos_frena_por_direccion_y_la_entrada_lo_usa() -> None:
+    reglas = json.loads((PLANTILLAS.parent / "cortafuegos.json").read_text(encoding="utf-8"))
+    topes = {r["Name"]: r["Statement"]["RateBasedStatement"]["Limit"] for r in reglas["Rules"] if "Action" in r}
+    assert reglas["Scope"] == "CLOUDFRONT" and topes == {"ingreso-por-ip": 300, "todo-por-ip": 6000}
+    entrada = _plantilla("30-entrada.yaml")
+    assert entrada["Resources"]["Distribucion"]["Properties"]["DistributionConfig"]["WebACLId"] == {
+        "Ref": "CortafuegosArn"
+    }
+    assert "CortafuegosArn" in entrada["Parameters"]
 
 
 def test_el_despliegue_entrega_las_dos_tareas() -> None:
