@@ -563,7 +563,7 @@ function Bloque({ b, e, c }: { b: BloqueAsistente; e: Escena; c: Conversacion })
           {b.observaciones.map((o) => (
             <p key={o}>{o}</p>
           ))}
-          <p className="rw-m-apoyo">Cópialos y ponlos con tu editor de video. Clover todavía no los pega al video.</p>
+          <p className="rw-m-apoyo">Léelos antes de usarlos: una palabra puede quedar mal. Cópialos y ponlos con tu editor de video; Clover todavía no los pega al video.</p>
           <Botones>
             <Boton compacto icono="copiar" onClick={() => void c.copiarTexto(b.lineas.map((f) => `${f.tiempo} ${f.texto}`).join('\n'), 'Copiaste los subtítulos.')}>
               Copiar los subtítulos

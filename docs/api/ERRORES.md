@@ -300,6 +300,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `FALTA_COMPROBAR` | Confirma que lo pidió la propia persona. | juego_responsable |  |
 | `FALTA_DECLARACION` | Sube primero tu declaración jurada firmada. | dinero_entrega |  |
 | `FALTA_EL_ORIGINAL` | Primero carga el texto en el idioma legal del país. | internacional |  |
+| `FALTA_EL_VIDEO` | Adjunta el video y le hago los subtítulos. | asistente |  |
 | `FALTA_FECHA_PAPEL` | Escribe la fecha del documento, como aparece en él. | rifas |  |
 | `FALTA_LIMITE_EN_MONEDA` | Tu límite está en otra moneda. Antes de comprar aquí, ponte uno en {moneda}. | juego_responsable |  |
 | `FALTA_LIQUIDACION` | Primero liquida la rifa: la compra sale de lo vendido. | respaldo |  |
@@ -743,7 +744,6 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SORTEO_SIN_PERSONA_1` | Primero otra persona debe revisar y armar el sorteo. | transparencia |  |
 | `SORTEO_YA_PASO` | Esta rifa no tiene un sorteo por delante. | avisos | en, pt |
 | `SORTEO_YA_SOLICITADO` | Este sorteo ya pidió su número. | transparencia |  |
-| `SUBTITULOS_NO_DISPONIBLES` | Todavía no puedo escuchar un video. Escríbeme lo que dices y te ayudo con los subtítulos. | asistente |  |
 | `TAMANO_INEXISTENTE` | No existe ese tamaño de rifa. | soporte_control |  |
 | `TAMANO_INVALIDO` | El tamaño es la cantidad de boletos (100, 1000…). | soporte_control |  |
 | `TAMANO_NO_PERMITIDO` | Las rifas pueden tener {opciones} boletos. | catalogo | en, pt |
@@ -825,7 +825,9 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `VIDEO_NO_ENCONTRADO` | Esta rifa no tiene video. | rifas, social_contenido |  |
 | `VIDEO_NO_PREPARADO` | No pudimos preparar este video. Recházalo y pídele a la persona que suba otro. | social_contenido |  |
 | `VIDEO_NO_RETIRABLE` | Este video ya no se puede retirar. | social_contenido |  |
+| `VIDEO_NO_SE_LEE` | No pude leer este video. Súbelo en MP4 o MOV. | asistente |  |
 | `VIDEO_RECHAZADO` |  | transparencia |  |
+| `VIDEO_SIN_VOZ` | En este video no oigo a nadie hablar. Escríbeme lo que quieres decir y lo reviso contra las reglas. | asistente |  |
 | `VIDEO_YA_DECIDIDO` | Este video ya no está vigente. | social_contenido |  |
 | `VIDEO_YA_ENVIADO` | Ya enviaste este archivo. Sube otro o revisa Mis videos. | social_contenido |  |
 | `VIN_INVALIDO` | El número de chasis tiene {premios.LARGO_CHASIS} caracteres. Llevas {len(chasis)}. | rifas |  |

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from app.modulos.social_contenido.conversion import VideoNoSirve
-from app.modulos.social_contenido.escucha import dicho, sentido, voz
+from app.modulos.social_contenido.escucha import dicho, sentido, subtitulos, voz
 from app.modulos.social_contenido.escucha.voz import Palabra
 
 
@@ -18,6 +18,16 @@ def _tipos(frase: str) -> set[str]:
 
 def _dichas(texto: str, cada: float = 0.4) -> list[Palabra]:
     return [Palabra(w, i * cada, 0.99) for i, w in enumerate(texto.split())]
+
+
+def test_subtitulos_cortos_parejos_y_sin_repetir_segundo() -> None:
+    larga = "esta moto es modelo dos mil veintiséis tiene los papeles al día y se la entregamos en su casa en Cali"
+    lineas = subtitulos.armar(_dichas(f"Hola. Sí. {larga}. Compra ya y ganas seguro."))
+    assert " ".join(x.texto for x in lineas) == f"Hola. Sí. {larga}. Compra ya y ganas seguro."
+    assert all(len(x.texto) <= subtitulos.LARGO + 12 for x in lineas) and min(len(x.texto) for x in lineas[1:]) > 20
+    tiempos = [x.tiempo for x in lineas]
+    assert tiempos == sorted(set(tiempos)) and tiempos[0] == "00:00"
+    assert [h.tipo for x in lineas for h in x.hallados] == ["promesa"]
 
 
 @pytest.mark.parametrize(
@@ -116,6 +126,14 @@ def test_en_silencio_o_con_solo_ruido_no_inventa_palabras() -> None:
     ruido = np.random.default_rng(1).normal(0, 0.1, voz.FRECUENCIA * 4).astype(np.float32)
     oido = voz.oir(ruido)
     assert oido.con_sonido and not oido.habla and oido.claro_pb is None
+
+
+def test_quita_lo_que_inventa_en_una_pausa_y_deja_lo_que_si_se_dijo(monkeypatch) -> None:
+    onda = np.random.default_rng(1).normal(0, 0.1, voz.FRECUENCIA * 6).astype(np.float32)
+    onda[voz.FRECUENCIA * 2 : voz.FRECUENCIA * 4] = 0
+    dichas = [Palabra("SOAT", 1, 0.9), Palabra("CIPIÓN.", 2.5, 0.7), Palabra("Ayer", 2.6, 0.9), Palabra("Y", 2.8, 0.9)]
+    monkeypatch.setattr(voz, "_palabras", lambda probabilidades, desde: dichas)
+    assert [p.texto for p in voz.oir(onda).palabras] == ["SOAT", "Ayer", "Y"]
 
 
 def test_corta_el_sonido_largo_donde_hay_silencio() -> None:

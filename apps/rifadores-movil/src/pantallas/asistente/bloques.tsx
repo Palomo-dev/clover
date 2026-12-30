@@ -108,7 +108,7 @@ export function Bloque({ b, e, c, onProponer, onPreguntar, onCopiar, onOtroArchi
             <Parrafo key={o}>{o}</Parrafo>
           ))}
           <Texto nivel="pie" tono="secundario">
-            Cópialos y ponlos con tu editor de video. Clover todavía no los pega al video.
+            Léelos antes de usarlos: una palabra puede quedar mal. Cópialos y ponlos con tu editor de video; Clover todavía no los pega al video.
           </Texto>
           <Botones>
             <Boton compacto icono="copiar" texto="Copiar los subtítulos" onPress={() => onCopiar(b.lineas.map((l) => `${l.tiempo} ${l.texto}`).join("\n"), "Copiaste los subtítulos.")} />

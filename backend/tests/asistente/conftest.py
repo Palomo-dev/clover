@@ -79,6 +79,22 @@ PDF = b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\
 MP4 = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2" + b"\x00\x00\x00\x08free"
 
 
+@pytest.fixture
+def se_oye(monkeypatch: Any) -> Any:
+    """`se_oye("Hola. Esta es la moto.")`: lo que el reconocedor oye en cualquier video, a dos palabras y media por
+    segundo."""
+    import numpy as np
+
+    from app.modulos.social_contenido.escucha import voz
+
+    def poner(texto: str, seguridad: float = 0.99, dura: float = 60) -> None:
+        palabras = tuple(voz.Palabra(w, i * 0.4, seguridad) for i, w in enumerate(texto.split()))
+        monkeypatch.setattr(voz, "sonido", lambda ruta, maximo: np.ones(int(min(dura, maximo) * voz.FRECUENCIA)))
+        monkeypatch.setattr(voz, "oir", lambda onda: voz.Oido(palabras, bool(palabras)))
+
+    return poner
+
+
 def subir(
     cliente: Any, token: str, contenido: bytes = PDF, proposito: str = "evidencia", nombre: str = "factura.pdf"
 ) -> str:

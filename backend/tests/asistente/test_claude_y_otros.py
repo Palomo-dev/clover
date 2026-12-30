@@ -14,7 +14,7 @@ from app.modulos.asistente import filtros, proveedores, trabajos
 from app.modulos.asistente.config import ajustes
 from app.modulos.asistente.modelos import Caso, Conversacion, Mensaje
 from app.modulos.rifas.modelos import Rifa
-from tests.asistente.conftest import bloques, conversar, preguntar
+from tests.asistente.conftest import MP4, bloques, conversar, preguntar, subir
 from tests.fabricas import cabeceras, crear_admin, crear_rifa, crear_rifador, crear_usuario, ir_a
 
 
@@ -45,17 +45,18 @@ def _resp(contenido: list[SimpleNamespace], motivo: str = "end_turn") -> SimpleN
     )
 
 
-def test_claude_no_inventa_lo_que_dice_un_video(cliente, db, monkeypatch) -> None:
+def test_no_inventa_lo_que_dice_un_video(cliente, db) -> None:
     from app.modulos.asistente import herramientas
 
-    rifador, _ = crear_rifador(db)
+    rifador, token = crear_rifador(db)
     rifa = crear_rifa(db, rifador)
-    real = SimpleNamespace(proveedor=herramientas.NombreProveedor.CLAUDE)
-    monkeypatch.setattr(herramientas, "ajustes", lambda: real)
     r = herramientas.Recolector()
     caja = herramientas.caja(db, rifador, "rifadores", None, r)
     dicho = herramientas.ejecutar(caja, r, "subtitulos_video", {"codigo": rifa.codigo, "archivo": "ARC-AAAAAAAAAAAA"})
-    assert dicho["codigo"] == "SUBTITULOS_NO_DISPONIBLES" and not r.bloques
+    assert dicho["codigo"] == "ARCHIVO_INVALIDO"
+    roto = subir(cliente, token, MP4, "video_premio", "roto.mp4")
+    dicho = herramientas.ejecutar(caja, r, "subtitulos_video", {"codigo": rifa.codigo, "archivo": roto})
+    assert dicho["codigo"] in ("VIDEO_NO_SE_LEE", "VIDEO_SIN_VOZ") and not r.bloques and not r.acciones
 
 
 def test_peticion_a_claude_y_ciclo_de_herramientas(cliente, db) -> None:

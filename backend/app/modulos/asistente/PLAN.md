@@ -84,7 +84,7 @@ Las herramientas se arman por petición con el usuario de la sesión. Ningún es
 | `leer_factura(codigo, archivo)` | `archivos.servicio.validar_referencia` (dueño, propósito factura) + extractor **simulado** | Acción pendiente `aplicar_factura`; cruza titular, producto y valor con la rifa y la cuenta. |
 | `que_falta(codigo)` | `calcular_faltantes` + pago previo estimado con `reglas.pago_previo` | Sus rifas. |
 | `guion_video(codigo)` | Datos de la rifa | Acción `usar_guion` (se entrega a la app de R20). |
-| `subtitulos_video(archivo)` | Transcripción **simulada** + revisión de contenido | Acción `agregar_subtitulos`. |
+| `subtitulos_video(archivo)` | Voz a texto propia (`social_contenido/escucha`) + revisión de contenido | Acción `agregar_subtitulos`. |
 | `revisar_contenido(texto, subtitulos?)` | Reglas de contenido (sin promesas de ganar, sin presión, autorización y +18) | Lectura. |
 | `texto_claro(codigo)` | Cifras reales de venta | Acción `usar_texto` (pedido fuera de reglas → alternativa honesta). |
 

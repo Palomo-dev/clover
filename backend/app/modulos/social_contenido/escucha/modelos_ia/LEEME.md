@@ -33,6 +33,10 @@ Medido el 2026-12-30.
 | Con gente hablando detrás (8 dB) | 38,4 % |
 | Con gente hablando casi igual de fuerte (2 dB) | 78,2 % |
 
+Con pausas de silencio total entre frases, como en un video editado, se equivoca en 5,5 % con voces reales y 8,8 % con voces sintéticas (casi
+900 palabras). Ahí el modelo a veces escribe un pedazo de palabra que nadie dijo («CIPIÓN»); `voz.py` lo quita. Se probó acortar las pausas, sumar
+un ruido mínimo y oír cada frase aparte: con voces reales los tres se equivocan más.
+
 La seguridad que da el modelo se tradujo a cuántas palabras quedan bien (`voz.ESCALA`), con 803 de esas grabaciones. Con menos de 85 % el semáforo
 pide que lo oiga una persona.
 
@@ -50,6 +54,11 @@ pide que lo oiga una persona.
 | Limpio | 87 % | 70 % | 85 % | 5 % |
 | Música 6 dB por debajo | 78 % | 65 % | 75 % | 5 % |
 | Música igual de fuerte | 71 % | 60 % | 70 % | 5 % |
+
+## Subtítulos
+
+`../subtitulos.py` parte lo oído en renglones cortos con su segundo. Los usa el asistente del rifador (`asistente/herramientas.py`), que oye hasta 3
+minutos mientras la persona espera: 17 segundos de video toman cerca de 2.
 
 ## Lo que no hace
 

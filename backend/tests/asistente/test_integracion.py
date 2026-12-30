@@ -100,7 +100,7 @@ def test_en_produccion_el_simulado_no_arranca_y_claude_no_cae_al_simulado(monkey
 # ---- 2. Propósito de archivo `video_contenido` ------------------------------------------------------------------
 
 
-def test_video_contenido_conserva_el_limite_de_social_contenido(cliente: Any, db: Any) -> None:
+def test_video_contenido_conserva_el_limite_de_social_contenido(cliente: Any, db: Any, se_oye: Any) -> None:
     assert tipos.LIMITES_POR_PROPOSITO["video_contenido"] == adaptador_video.LIMITE_VIDEO
     assert tipos.LIMITES_POR_PROPOSITO["video_contenido"].tamano_maximo == 200 * tipos.MB
     registro._al_iniciar()  # idempotente: volver a iniciar el asistente no lo toca
@@ -112,6 +112,7 @@ def test_video_contenido_conserva_el_limite_de_social_contenido(cliente: Any, db
     rifa = crear_rifa(db, rifador)
     conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo, "video": "nuevo"})
     ref = subir(cliente, token, MP4, "video_contenido", "video-r20.mp4")
+    se_oye("Esta es la moto que rifamos.")
     m = preguntar(cliente, token, conv, "Hazle subtítulos", [ref]).json()
     assert bloques(m, "subtitulos"), m
 

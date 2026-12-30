@@ -157,7 +157,7 @@ def test_que_falta_lista_los_pasos_y_el_pago_previo(cliente, db) -> None:
     assert m["texto"].startswith(f"Llevas {p['listos']} de {p['total']}")
 
 
-def test_guion_y_subtitulos_con_revision(cliente, db) -> None:
+def test_guion_y_subtitulos_con_revision(cliente, db, se_oye) -> None:
     rifador, token = crear_rifador(db)
     rifa = crear_rifa(db, rifador)
     conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo, "video": "nuevo"})
@@ -169,11 +169,33 @@ def test_guion_y_subtitulos_con_revision(cliente, db) -> None:
     assert c["aplicado_en"] == "app" and c["datos"]["texto_video"].startswith("Así es Moto Yamaha")
 
     ref = subir(cliente, token, MP4, "video_premio", "prueba-manejo.mp4")
+    se_oye("Hoy les muestro la moto que rifamos. Compra tu boleto y ganas seguro. Juega con responsabilidad.")
     m = preguntar(cliente, token, conv, "Hazle subtítulos", [ref]).json()
     [s] = bloques(m, "subtitulos")
-    alerta = [ln for ln in s["lineas"] if ln["alerta"]]
-    assert [ln["tiempo"] for ln in alerta] == ["00:21"]
-    assert "seguro te la llevas" in s["observaciones"][0].lower()
+    assert [(ln["tiempo"], ln["alerta"]) for ln in s["lineas"]] == [("00:00", False), ("00:02", True), ("00:05", False)]
+    assert s["lineas"][0]["texto"] == "Hoy les muestro la moto que rifamos."
+    assert s["observaciones"] == [
+        "Prometes que alguien va a ganar: «ganas seguro» en 00:04. El video puede ser rechazado.",
+        "Te sugiero grabar de nuevo esas partes o cortarlas.",
+    ]
+
+
+def test_subtitulos_dice_lo_que_no_se_puede_y_lo_que_no_oyo_bien(cliente, db, se_oye) -> None:
+    rifador, token = crear_rifador(db)
+    conv = conversar(cliente, token, "rifadores", {"rifa_codigo": crear_rifa(db, rifador).codigo, "video": "nuevo"})
+    ref = subir(cliente, token, MP4, "video_contenido", "v.mp4")
+
+    se_oye("")
+    m = preguntar(cliente, token, conv, "Hazle subtítulos", [ref]).json()
+    assert not bloques(m, "subtitulos") and "no oigo a nadie hablar" in m["texto"]
+
+    se_oye("Esta es la moto y se ve muy bien.", seguridad=0.7, dura=400)
+    [s] = bloques(preguntar(cliente, token, conv, "Hazle subtítulos", [ref]).json(), "subtitulos")
+    assert not any(ln["alerta"] for ln in s["lineas"])
+    assert s["observaciones"] == [
+        "Hay partes que no se oyen bien. Compara los subtítulos con tu video.",
+        "Solo escuché los primeros 3 minutos.",
+    ]
 
 
 def test_guion_y_descripcion_de_un_borrador_sin_fecha(cliente, db) -> None:

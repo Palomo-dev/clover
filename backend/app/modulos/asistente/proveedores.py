@@ -520,7 +520,7 @@ class ProveedorSimulado:
                 return "Adjunta el video y le hago los subtítulos.", []
             r = self._llamar(p, "subtitulos_video", codigo=rifa, archivo=p.adjuntos[0])
             if "error" in r:
-                return "No pude leer este video. Súbelo en MP4 o MOV.", []
+                return r["error"], []
             return "Escuché tu video. Estos son los subtítulos:", []
         if re.search(r"revisa", t):
             return "Pégame entre comillas el texto o el guion del video y lo reviso contra las reglas.", []
