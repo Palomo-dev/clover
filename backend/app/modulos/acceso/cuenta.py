@@ -244,7 +244,11 @@ def pedir_cambio_contacto(db: Session, usuario: Usuario, canal: str, destino: st
     """Envía un código de un solo uso al correo o celular NUEVO (mismas reglas de reenvío e intentos)."""
     destino = servicio.normalizar_destino(canal, destino)
     _destino_libre(db, usuario, canal, destino)
-    return servicio.solicitar_codigo(db, canal, destino)
+    db.info[servicio.QUIEN_PIDE] = usuario  # el contacto es nuevo: vale la invitación de quien lo agrega
+    try:
+        return servicio.solicitar_codigo(db, canal, destino)
+    finally:
+        db.info.pop(servicio.QUIEN_PIDE, None)
 
 
 def confirmar_cambio_contacto(db: Session, usuario: Usuario, canal: str, destino: str, codigo: str) -> dict[str, Any]:

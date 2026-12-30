@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 635 rutas · 559 esquemas
+// Clover API 0.1.0 · 635 rutas · 560 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -935,6 +935,11 @@ export interface ConsentimientoDeCuenta {
 export interface ConsentimientoRegistrado {
   registrado: boolean;
   version: string;
+}
+
+export interface ContactoPedido {
+  /** Correo o celular */
+  contacto: string;
 }
 
 export interface ContenidoEntrada {
@@ -2497,7 +2502,7 @@ export interface InfoEntorno {
   hora_servidor: string;
   reloj_desplazado: boolean;
   version: string;
-  /** false cuando no hay SMS (piloto con correo real): esconder el ingreso por celular */
+  /** false cuando no hay quien mande SMS: esconder el ingreso por celular */
   ingreso_celular?: boolean;
   /** Nivel con que se envían las rifas nuevas: «verificada» o «cinco_garantias» */
   nivel_garantias_defecto: string;
@@ -2556,7 +2561,8 @@ export interface InsigniaPublica {
 }
 
 export interface Invitado {
-  correo: string;
+  /** Correo o celular con indicativo: +573000000000 */
+  contacto: string;
   nota: string | null;
   invitado_en: string;
   retirado_en: string | null;
@@ -3052,7 +3058,8 @@ export interface NuevoGrupo {
 }
 
 export interface NuevoInvitado {
-  correo: string;
+  /** Correo, o celular de 10 cifras */
+  contacto: string;
   nota?: string | null;
 }
 

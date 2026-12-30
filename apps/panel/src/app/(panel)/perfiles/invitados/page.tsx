@@ -52,19 +52,19 @@ export default async function Invitados({ searchParams }: { searchParams: Promis
           etiqueta="Invitados"
           ruta={RUTA}
           parametros={p}
-          rotulos={["Correo", alDia ? "Invitado" : "Retirado"]}
+          rotulos={["Correo o celular", alDia ? "Invitado" : "Retirado"]}
           total={total}
           pagina={pagina}
           porPagina={porPagina}
           nota="El equipo del panel entra sin invitación."
-          vacia={<ColaVacia titulo={alDia ? "Nadie invitado todavía" : "No has retirado a nadie"} texto={alDia ? "Invita a alguien con su correo." : "Aquí queda a quien le quites la invitación."} />}
+          vacia={<ColaVacia titulo={alDia ? "Nadie invitado todavía" : "No has retirado a nadie"} texto={alDia ? "Invita a alguien con su correo o su celular." : "Aquí queda a quien le quites la invitación."} />}
         >
           {elementos.map((q) => (
             <Fila
               key={q.id}
               href={urlCon(RUTA, { estado, pagina: param(p, "pagina") }, { id: q.id })}
               elegida={q.id === i?.id}
-              titulo={q.correo}
+              titulo={q.contacto}
               detalle={q.nota ?? "Sin nota"}
               dato={cuando(q.retirado ?? q.invitado, sesion.ahora)}
               datoDetalle={q.tieneCuenta ? "Ya tiene cuenta" : "Sin cuenta"}
@@ -77,12 +77,12 @@ export default async function Invitados({ searchParams }: { searchParams: Promis
         <DetalleVacio titulo={alDia ? "Invita a la primera persona" : "Nada que ver aquí"} texto={alDia ? "Por ahora, a Clover solo entra quien invites." : "Cuando le quites la invitación a alguien, aparece aquí."} />
       ) : (
         <Detalle
-          titulo={i.correo}
+          titulo={i.contacto}
           estado={<Etiq texto={i.retirado ? "Retirado" : "Puede entrar"} tono={i.retirado ? "neutra" : "exito"} />}
           {...(puede
             ? {
                 acciones: (
-                  <BarraDecision responsable={i.retirado ? "No recibe códigos para entrar." : "Entra a la app o a la web con este correo y el código que le llega."}>
+                  <BarraDecision responsable={i.retirado ? "No recibe códigos para entrar." : `Entra a la app o a la web con este ${i.medio} y el código que le llega.`}>
                     <BotonEnlace {...(i.retirado ? { tono: "negro" as const } : {})} href={urlCon(RUTA, base, { accion: i.retirado ? "volver" : "retirar" })}>
                       {i.retirado ? "Volver a invitar" : "Quitar la invitación"}
                     </BotonEnlace>
@@ -106,36 +106,36 @@ export default async function Invitados({ searchParams }: { searchParams: Promis
       )}
       <DialogoServidor
         titulo="Invitar a alguien"
-        detalle="Podrá crear su cuenta con este correo. No le escribimos: avísale tú."
+        detalle="Podrá crear su cuenta con ese correo o ese celular. No le escribimos: avísale tú."
         abierto={accion === "invitar"}
         hrefCerrar={volver}
         accion={invitarPersona}
         ocultos={{ id: "invitar" }}
         textoBoton="Invitar"
         campos={[
-          { tipo: "texto", nombre: "correo", etiqueta: "Correo", maximo: 254 },
+          { tipo: "texto", nombre: "contacto", etiqueta: "Correo o celular", ayuda: "nombre@correo.com o 300 123 4567", maximo: 254 },
           { tipo: "texto", nombre: "nota", etiqueta: "Nota", ayuda: "Solo la ve el equipo. Por ejemplo: rifador de Cali.", opcional: true, maximo: 160 },
         ]}
       />
       {i && !i.retirado && (
         <DialogoServidor
           titulo="¿Quitar esta invitación?"
-          detalle={`${i.correo} deja de recibir códigos y se cierran sus sesiones. Su cuenta no se borra.`}
+          detalle={`${i.contacto} deja de recibir códigos y se cierran sus sesiones. Su cuenta no se borra.`}
           abierto={accion === "retirar"}
           hrefCerrar={volver}
           accion={retirarInvitado}
-          ocultos={{ id: i.id, correo: i.correo }}
+          ocultos={{ id: i.id, contacto: i.contacto }}
           textoBoton="Quitar la invitación"
         />
       )}
       {i?.retirado && (
         <DialogoServidor
           titulo="¿Volver a invitar?"
-          detalle={`${i.correo} podrá entrar otra vez con su cuenta de siempre.`}
+          detalle={`${i.contacto} podrá entrar otra vez con su cuenta de siempre.`}
           abierto={accion === "volver"}
           hrefCerrar={volver}
           accion={invitarPersona}
-          ocultos={{ id: i.id, correo: i.correo }}
+          ocultos={{ id: i.id, contacto: i.contacto }}
           textoBoton="Volver a invitar"
         />
       )}

@@ -21,14 +21,14 @@ describe('ingresar', () => {
   it('solo con correo si el servidor no manda SMS', async () => {
     const pregunta = vi.fn(async () => false);
     montar(pregunta);
-    expect(screen.getByLabelText('Correo electrónico')).toBeTruthy();
-    await vi.waitFor(() => expect(pregunta).toHaveBeenCalled());
+    expect(await screen.findByLabelText('Correo electrónico')).toBeTruthy();
+    expect(pregunta).toHaveBeenCalled();
     expect(screen.queryByRole('tab', { name: 'Celular' })).toBeNull();
   });
 
   it('con celular o correo cuando sí los manda', async () => {
-    montar(async () => true);
-    expect(await screen.findByRole('tab', { name: 'Celular', selected: true })).toBeTruthy();
+    montar(() => new Promise(() => undefined)); // ni siquiera ha respondido: ya se ven los dos
+    expect(screen.getByRole('tab', { name: 'Celular', selected: true })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Correo' })).toBeTruthy();
   });
 
@@ -36,7 +36,7 @@ describe('ingresar', () => {
     const enviarCodigo = vi.fn(() => Promise.reject(new ErrorDatos('demasiadas_consultas', 'Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.')));
     repo.actual = { ...crearRepositorioEjemplo(), modo: 'api', ingresoCelular: async () => false, enviarCodigo };
     render(<FormularioIngreso alTerminar={vi.fn()} textoFinal="Seguir" />);
-    fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'laura@ejemplo.com' } });
+    fireEvent.change(await screen.findByLabelText('Correo electrónico'), { target: { value: 'laura@ejemplo.com' } });
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Enviar código' }));
     expect(await screen.findByText('Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.')).toBeTruthy();

@@ -47,10 +47,12 @@ function pruebaOrdenDe(x: J | null | undefined): PruebaOrden | undefined {
 }
 
 export function invitadoDe(x: J): Invitado {
-  const correo = texto(x.correo) ?? "";
+  const contacto = texto(x.contacto) ?? "";
+  const celular = /^\+57(\d{3})(\d{3})(\d{4})$/.exec(contacto);
   return {
-    id: createHash("sha256").update(correo).digest("hex").slice(0, 12),
-    correo,
+    id: createHash("sha256").update(contacto).digest("hex").slice(0, 12),
+    contacto: celular ? celular.slice(1).join(" ") : contacto,
+    medio: celular ? "celular" : "correo",
     ...si("nota", texto(x.nota)),
     invitado: fechaHora(x.invitado_en) ?? "",
     ...si("retirado", fechaHora(x.retirado_en)),
@@ -318,9 +320,9 @@ export function operacionesComplementos(n: Nucleo): RepositorioComplementos {
         };
       });
     },
-    invitar: (token, { correo, nota }) =>
-      mandar(token, "POST", "/admin/piloto/invitados", { correo, ...(nota ? { nota } : {}) }, "Listo, ya puede entrar. Avísale que use ese correo."),
-    retirarInvitado: (token, correo) => mandar(token, "POST", "/admin/piloto/invitados/retiro", { correo }, "Le quitaste la invitación. Ya no puede entrar."),
+    invitar: (token, { contacto, nota }) =>
+      mandar(token, "POST", "/admin/piloto/invitados", { contacto, ...(nota ? { nota } : {}) }, `Listo, ya puede entrar. Avísale que use ese ${contacto.includes("@") ? "correo" : "celular"}.`),
+    retirarInvitado: (token, contacto) => mandar(token, "POST", "/admin/piloto/invitados/retiro", { contacto }, "Le quitaste la invitación. Ya no puede entrar."),
     async bloqueosCuentas(token, estado, pagina = 1) {
       const s = await n.lectura(token, "reclamos.ver");
       if (!s) return sinPermiso("los bloqueos");

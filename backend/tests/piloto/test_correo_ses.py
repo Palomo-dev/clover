@@ -123,11 +123,12 @@ def test_con_el_piloto_abierto_no_hace_falta_invitacion(  # type: ignore[no-unty
 ) -> None:
     monkeypatch.setattr(piloto, "es_equipo", lambda db, c: False)
     monkeypatch.setattr(piloto, "es_invitado", lambda db, c: False)
-    monkeypatch.setattr(piloto, "consentimiento_vigente", lambda db, c: object())
+    monkeypatch.setattr(piloto, "autorizo_datos", lambda db, c: True)
     monkeypatch.setattr(piloto, "config_correo", lambda: nc.ConfigCorreo(piloto_cerrado=cerrado))
     assert piloto.puede_recibir(None, DESTINO) == esperado  # type: ignore[arg-type]
-    monkeypatch.setattr(piloto, "consentimiento_vigente", lambda db, c: None)
-    assert piloto.puede_recibir(None, DESTINO)[0] is False  # type: ignore[arg-type]  # la autorización se exige igual
+    monkeypatch.setattr(piloto, "autorizo_datos", lambda db, c: False)
+    assert piloto.puede_recibir(None, DESTINO)[0] is False  # type: ignore[arg-type]  # la autorización se exige igual para los avisos
+    assert piloto.puede_recibir(None, DESTINO, codigo=True)[0] is (not cerrado)  # type: ignore[arg-type]
 
 
 def test_arma_la_url_de_la_base_por_partes() -> None:

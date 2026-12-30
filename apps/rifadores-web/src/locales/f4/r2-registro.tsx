@@ -122,7 +122,7 @@ export function validarRegistro(f: Formulario): Errores {
 
 function vacio(): Formulario {
   return {
-    medio: 'correo',
+    medio: 'celular',
     correo: '',
     celular: '',
     tipo: null,
@@ -143,6 +143,7 @@ function vacio(): Formulario {
 function lleno(r: Rifador): Formulario {
   return {
     ...vacio(),
+    medio: 'correo',
     correo: CORREO_EJEMPLO,
     tipo: r.tipoPersona,
     razon: r.tipoPersona === 'juridica' ? r.nombre : '',
@@ -184,16 +185,15 @@ const ID: Record<Campo, string> = {
 };
 
 /** Correo o celular, sin borrar el que no se está usando. Lo comparten el registro e «Ingresar». */
-function Contacto({ f, cambiar, error, ayudas, deshabilitado }: { f: Pick<Formulario, 'medio' | 'correo' | 'celular'>; cambiar: (campo: 'medio' | 'correo' | 'celular', valor: string) => void; error?: string | undefined; ayudas?: boolean; deshabilitado?: boolean }) {
-  const conCelular = useIngresoCelular();
+function Contacto({ f, conCelular, cambiar, error, ayudas, deshabilitado }: { conCelular: boolean; f: Pick<Formulario, 'medio' | 'correo' | 'celular'>; cambiar: (campo: 'medio' | 'correo' | 'celular', valor: string) => void; error?: string | undefined; ayudas?: boolean; deshabilitado?: boolean }) {
   return (
     <>
       {conCelular ? (
         <Segmentado
           etiqueta="Cómo te enviamos el código"
           opciones={[
-            { clave: 'correo', etiqueta: 'Correo' },
             { clave: 'celular', etiqueta: 'Celular' },
+            { clave: 'correo', etiqueta: 'Correo' },
           ]}
           activa={f.medio}
           alCambiar={(m) => (deshabilitado ? undefined : cambiar('medio', m))}
@@ -229,7 +229,9 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
   // Edad mínima de `GET /parametros` (ley: 18), no escrita a mano.
   const edadMinima = useReglas()?.edadMinima;
   const [parte, setParte] = useState<Parte>(parteInicial);
-  const [f, setF] = useState<Formulario>(inicial);
+  const conCelular = useIngresoCelular();
+  const [escrito, setF] = useState<Formulario>(inicial);
+  const f: Formulario = conCelular ? escrito : { ...escrito, medio: 'correo' };
   const [errores, setErrores] = useState<Errores>(() => (conErrores ? erroresDe(inicial, parteInicial) : {}));
   const [enviando, setEnviando] = useState(false);
   const [errorRed, setErrorRed] = useState(sinRed);
@@ -389,7 +391,7 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
 
           {parte === 1 ? (
             <>
-              <Contacto f={f} cambiar={(campo, v) => cambiar(campo, v as never)} error={errores[f.medio]} ayudas />
+              <Contacto conCelular={conCelular} f={f} cambiar={(campo, v) => cambiar(campo, v as never)} error={errores[f.medio]} ayudas />
               <fieldset className="rw-al-tipo" id={ID.tipo} tabIndex={-1} aria-describedby={errores.tipo ? 'r2-tipo-error' : undefined}>
                 <legend>{NOMBRE_CAMPO.tipo}</legend>
                 <div className="rw-al-tarjeta">
@@ -598,7 +600,9 @@ function FormularioDeEjemplo() {
 function PasoIngresar() {
   const repo = useRepositorio();
   const router = useRouter();
-  const [f, setF] = useState<Pick<Formulario, 'medio' | 'correo' | 'celular'>>(() => ({ medio: 'correo', correo: repo.origen === 'ejemplo' ? CORREO_EJEMPLO : '', celular: '' }));
+  const conCelular = useIngresoCelular();
+  const [escrito, setF] = useState<Pick<Formulario, 'medio' | 'correo' | 'celular'>>(() => ({ medio: repo.origen === 'ejemplo' ? 'correo' : 'celular', correo: repo.origen === 'ejemplo' ? CORREO_EJEMPLO : '', celular: '' }));
+  const f: typeof escrito = conCelular ? escrito : { ...escrito, medio: 'correo' };
   const [error, setError] = useState<string>();
   const [enviando, setEnviando] = useState(false);
   const [errorRed, setErrorRed] = useState(false);
@@ -641,7 +645,7 @@ function PasoIngresar() {
       <form onSubmit={(e) => void enviar(e)} noValidate>
         <TituloAlta apoyo="Te enviamos un código. No necesitas contraseña.">Ingresa a tu cuenta</TituloAlta>
         <div className="rw-al-pila">
-          <Contacto
+          <Contacto conCelular={conCelular}
             f={f}
             error={error}
             deshabilitado={enviando}

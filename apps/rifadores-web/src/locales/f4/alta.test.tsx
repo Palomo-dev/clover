@@ -76,12 +76,21 @@ describe('Solo con correo', () => {
     await waitFor(() => expect(pregunta).toHaveBeenCalled());
     expect(screen.queryByRole('tab', { name: 'Celular' })).toBeNull();
   });
+
+  it.each(['ingresar', null])('ofrece el celular de primero y el correo al lado (paso %s)', async (paso) => {
+    nav.params = new URLSearchParams(paso ? `paso=${paso}` : '');
+    montar(<Registro paso={paso} />, { ...crearRepositorioEjemplo(), origen: 'api', ingresoCelular: async () => true });
+    expect(await screen.findByLabelText('Celular')).toBeTruthy();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Celular', 'Correo']);
+    fireEvent.click(screen.getByRole('tab', { name: 'Correo' }));
+    expect(await screen.findByLabelText('Correo')).toBeTruthy();
+  });
 });
 
 describe('R2 · Registro', () => {
   it('con el servidor, una persona nueva ve el formulario vacío: no se le pide ningún perfil', async () => {
     const obtenerRifador = vi.fn(async () => Promise.reject(new Error('401')));
-    montar(<Registro paso={null} />, { ...crearRepositorioEjemplo(), origen: 'api', obtenerRifador });
+    montar(<Registro paso={null} />, { ...crearRepositorioEjemplo(), origen: 'api', obtenerRifador, ingresoCelular: async () => false });
     expect(((await screen.findByLabelText('Correo')) as HTMLInputElement).value).toBe('');
     expect(obtenerRifador).not.toHaveBeenCalled();
   });

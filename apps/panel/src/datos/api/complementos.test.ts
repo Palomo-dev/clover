@@ -275,18 +275,18 @@ describe("advertencia propuesta (A9 a A15)", () => {
 });
 
 describe("invitados", () => {
-  const fila = (correo: string, mas: object = {}) => ({ correo, nota: null, invitado_en: AHORA, retirado_en: null, tiene_cuenta: false, consentimiento_vigente: false, ...mas });
+  const fila = (contacto: string, mas: object = {}) => ({ contacto, nota: null, invitado_en: AHORA, retirado_en: null, tiene_cuenta: false, consentimiento_vigente: false, ...mas });
 
   it("separa a quien puede entrar de los retirados, y el correo no va en el código de la URL", async () => {
     con(["piloto.ver", "piloto.invitar"]);
-    rutas.set("GET /admin/piloto/invitados", () => ({ cuerpo: [fila("ana@ejemplo.com", { nota: "Familia", tiene_cuenta: true }), fila("luis@ejemplo.com", { retirado_en: AHORA })] }));
+    rutas.set("GET /admin/piloto/invitados", () => ({ cuerpo: [fila("ana@ejemplo.com", { nota: "Familia", tiene_cuenta: true }), fila("+573001234567"), fila("luis@ejemplo.com", { retirado_en: AHORA })] }));
     const x = await repo.invitados(T, "vigente");
     if (!x.ok) throw new Error(x.mensaje);
-    expect(x.valor).toMatchObject({ total: 1, puede: true, elementos: [{ correo: "ana@ejemplo.com", nota: "Familia", tieneCuenta: true, aceptoDatos: false }] });
+    expect(x.valor).toMatchObject({ total: 2, puede: true, elementos: [{ contacto: "ana@ejemplo.com", medio: "correo", nota: "Familia", tieneCuenta: true, aceptoDatos: false }, { contacto: "300 123 4567", medio: "celular" }] });
     expect(x.valor.elementos[0]?.id).toMatch(/^[0-9a-f]{12}$/);
     const y = await repo.invitados(T, "retirado");
     expect(ultima()?.consulta).toEqual({ retirados: "true" });
-    expect(y.ok && y.valor.elementos.map((q) => q.correo)).toEqual(["luis@ejemplo.com"]);
+    expect(y.ok && y.valor.elementos.map((q) => q.contacto)).toEqual(["luis@ejemplo.com"]);
   });
 
   it("parte la lista en páginas de ocho y quien solo mira no puede invitar", async () => {
@@ -306,9 +306,9 @@ describe("invitados", () => {
     con(["piloto.ver", "piloto.invitar"]);
     rutas.set("POST /admin/piloto/invitados", () => ({ estado: 201, cuerpo: fila("ana@ejemplo.com") }));
     rutas.set("POST /admin/piloto/invitados/retiro", () => ({ cuerpo: fila("ana@ejemplo.com", { retirado_en: AHORA }) }));
-    expect((await repo.invitar(T, { correo: "ana@ejemplo.com" })).ok).toBe(true);
-    expect(llamadas.find((l) => l.metodo === "POST")).toMatchObject({ ruta: "/admin/piloto/invitados", consulta: {}, cuerpo: { correo: "ana@ejemplo.com" } });
+    expect((await repo.invitar(T, { contacto: "ana@ejemplo.com" })).ok).toBe(true);
+    expect(llamadas.find((l) => l.metodo === "POST")).toMatchObject({ ruta: "/admin/piloto/invitados", consulta: {}, cuerpo: { contacto: "ana@ejemplo.com" } });
     expect((await repo.retirarInvitado(T, "ana@ejemplo.com")).ok).toBe(true);
-    expect(llamadas.filter((l) => l.metodo === "POST").at(-1)).toMatchObject({ ruta: "/admin/piloto/invitados/retiro", consulta: {}, cuerpo: { correo: "ana@ejemplo.com" } });
+    expect(llamadas.filter((l) => l.metodo === "POST").at(-1)).toMatchObject({ ruta: "/admin/piloto/invitados/retiro", consulta: {}, cuerpo: { contacto: "ana@ejemplo.com" } });
   });
 });

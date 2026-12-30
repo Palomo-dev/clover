@@ -2,6 +2,7 @@
 
 from sqlalchemy import select
 
+from app.core import reloj
 from app.modulos.acceso import panel
 from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.auditoria.modelos import EventoAuditoria
@@ -15,33 +16,34 @@ from tests.piloto.conftest import consentir
 def test_invitar_listar_y_retirar_con_permiso_y_bitacora(cliente, db) -> None:  # type: ignore[no-untyped-def]
     _, t_admin = crear_usuario(db, roles=(Rol.ADMINISTRADOR,))
     h = cabeceras(t_admin)
-    r = cliente.post("/admin/piloto/invitados", json={"correo": " Ana@Correo.COM ", "nota": "Familia"}, headers=h)
+    r = cliente.post("/admin/piloto/invitados", json={"contacto": " Ana@Correo.COM ", "nota": "Familia"}, headers=h)
     assert r.status_code == 201, r.text
-    assert r.json()["correo"] == "ana@correo.com" and r.json()["consentimiento_vigente"] is False
+    assert r.json()["contacto"] == "ana@correo.com" and r.json()["consentimiento_vigente"] is False
     # Invitar dos veces no duplica.
-    assert cliente.post("/admin/piloto/invitados", json={"correo": "ana@correo.com"}, headers=h).status_code == 201
+    assert cliente.post("/admin/piloto/invitados", json={"contacto": "ana@correo.com"}, headers=h).status_code == 201
     lista = cliente.get("/admin/piloto/invitados", headers=h).json()
-    assert [i["correo"] for i in lista] == ["ana@correo.com"] and lista[0]["nota"] == "Familia"
+    assert [i["contacto"] for i in lista] == ["ana@correo.com"] and lista[0]["nota"] == "Familia"
 
     assert (
-        cliente.post("/admin/piloto/invitados/retiro", json={"correo": "ana@correo.com"}, headers=h).status_code == 200
+        cliente.post("/admin/piloto/invitados/retiro", json={"contacto": "ana@correo.com"}, headers=h).status_code
+        == 200
     )
     assert cliente.get("/admin/piloto/invitados", headers=h).json() == []
     assert len(cliente.get("/admin/piloto/invitados?retirados=true", headers=h).json()) == 1
-    otra = cliente.post("/admin/piloto/invitados/retiro", json={"correo": "ana@correo.com"}, headers=h)
+    otra = cliente.post("/admin/piloto/invitados/retiro", json={"contacto": "ana@correo.com"}, headers=h)
     assert otra.status_code == 404 and otra.json()["error"]["codigo"] == "INVITADO_NO_ENCONTRADO"
 
     eventos = db.scalars(
         select(EventoAuditoria).where(EventoAuditoria.accion.like("piloto.%")).order_by(EventoAuditoria.id)
     ).all()
     assert [e.accion for e in eventos] == ["piloto.invitado", "piloto.retirado"]
-    assert all(e.datos["correo"] == "a***@c***.com" for e in eventos)  # sin el correo en claro
+    assert all(e.datos["contacto"] == "a***@c***.com" for e in eventos)  # sin el correo en claro
 
 
 def test_permisos_del_panel(cliente, db) -> None:  # type: ignore[no-untyped-def]
     _, t_comprador = crear_usuario(db)
     _, t_fiscal = crear_fiscalizador(db)
-    cuerpo = {"correo": "ana@correo.com"}
+    cuerpo = {"contacto": "ana@correo.com"}
     assert cliente.post("/admin/piloto/invitados", json=cuerpo, headers=cabeceras(t_comprador)).status_code == 403
     assert cliente.get("/admin/piloto/invitados", headers=cabeceras(t_comprador)).status_code == 403
     assert cliente.get("/admin/piloto/invitados").status_code == 401
@@ -126,3 +128,26 @@ def test_el_titular_consulta_y_retira_su_autorizacion(cliente, db) -> None:  # t
     ).json()
     assert len(c) == 1 and c[0]["vigente"] is False and c[0]["retirado_en"] is not None
     assert db.scalar(select(EventoAuditoria.accion).where(EventoAuditoria.accion == "piloto.consentimiento_retirado"))
+
+
+def test_se_invita_y_se_retira_por_celular(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    _, token = crear_usuario(db, roles=(Rol.ADMINISTRADOR,))
+    h = cabeceras(token)
+    r = cliente.post("/admin/piloto/invitados", json={"contacto": "300 123 4567"}, headers=h)
+    assert r.status_code == 201 and r.json()["contacto"] == "+573001234567", r.text
+    assert cliente.post("/admin/piloto/invitados", json={"contacto": "12345"}, headers=h).status_code == 422
+    evento = db.scalar(select(EventoAuditoria).where(EventoAuditoria.accion == "piloto.invitado"))
+    assert "3001234" not in str(evento.datos) and evento.datos["contacto"].endswith("67")
+    r = cliente.post("/admin/piloto/invitados/retiro", json={"contacto": "300 123 4567"}, headers=h)
+    assert r.status_code == 200 and r.json()["retirado_en"]
+
+
+def test_retirar_el_permiso_dado_al_registrarse(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    u, token = crear_usuario(db, correo="ana@correo.com")
+    u.datos_autorizados_en = reloj.ahora()
+    db.commit()
+    assert piloto.autorizo_datos(db, "ana@correo.com")
+    r = cliente.post("/cuenta/consentimientos/retiro", headers=cabeceras(token))
+    assert r.status_code == 200 and r.json()["retirados"] == 1
+    db.expire_all()
+    assert not piloto.autorizo_datos(db, "ana@correo.com")

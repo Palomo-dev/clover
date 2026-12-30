@@ -358,7 +358,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `INTENTO_NO_ENCONTRADO` | No encontramos ese caso. | juego_responsable |  |
 | `INTERES_NO_PERMITIDO` | Elige tus intereses de la lista de categorías. | acceso | en, pt |
 | `INVITACION_NO_ENCONTRADA` | No tienes una invitación a este grupo. | social_mensajes |  |
-| `INVITADO_NO_ENCONTRADO` | Ese correo no está en la lista de invitados. | piloto |  |
+| `INVITADO_NO_ENCONTRADO` | Ese contacto no está en la lista de invitados. | piloto |  |
 | `LECTOR_NO_CONFIGURADO` | Todavía no podemos leer tu documento automáticamente. Escribe tus datos a mano. | jugadores | en, pt |
 | `LECTURA_NO_ENCONTRADA` | Esa lectura ya no está. Vuelve a tomar las fotos. | jugadores | en, pt |
 | `LIMITES_NO_CUADRAN` | Es más que tu límite {del_} {nombre}: {_plata(otro.valor, moneda)}. | juego_responsable |  |

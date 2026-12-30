@@ -1,6 +1,6 @@
 """Comandos del piloto (desde backend/, con CLOVER_MODULOS=piloto y la base del despliegue en el entorno).
 
-    python -m app.modulos.piloto.cli invitar persona@correo.com --nota "Familia"
+    python -m app.modulos.piloto.cli invitar persona@correo.com --nota "Familia"   # o su celular: 3001234567
     python -m app.modulos.piloto.cli retirar persona@correo.com
     python -m app.modulos.piloto.cli listar [--retirados]
     python -m app.modulos.piloto.cli crear-admin --correo tu@correo.com --nombres Ana --apellidos Pérez
@@ -33,7 +33,7 @@ def invitar(correo: str, nota: str | None) -> None:
     with _sesion() as db:
         inv, nuevo = servicio.invitar(db, correo, None, nota)
         db.commit()
-        print(("Invitado: " if nuevo else "Ya estaba invitado: ") + inv.correo)
+        print(("Invitado: " if nuevo else "Ya estaba invitado: ") + inv.contacto)
 
 
 def retirar(correo: str) -> None:
@@ -42,7 +42,7 @@ def retirar(correo: str) -> None:
     with _sesion() as db:
         inv = servicio.retirar(db, correo, None)
         db.commit()
-        print("Retirado del piloto:", inv.correo)
+        print("Retirado del piloto:", inv.contacto)
 
 
 def listar(retirados: bool) -> None:
@@ -54,7 +54,7 @@ def listar(retirados: bool) -> None:
             s = servicio.a_salida_invitado(db, i)
             estado = "retirado" if s["retirado_en"] else "vigente"
             print(
-                f"{s['correo']:<40} {estado:<9} cuenta={'sí' if s['tiene_cuenta'] else 'no':<3} "
+                f"{s['contacto']:<40} {estado:<9} cuenta={'sí' if s['tiene_cuenta'] else 'no':<3} "
                 f"autorización={'sí' if s['consentimiento_vigente'] else 'no'}  {s['nota'] or ''}"
             )
         print(f"{len(filas)} invitado(s).")

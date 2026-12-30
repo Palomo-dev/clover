@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 559 esquemas · 700 operaciones (657 «listo») · 0 rutas pendientes
+ * 560 esquemas · 700 operaciones (657 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -919,6 +919,11 @@ export interface ConsentimientoDeCuenta {
 export interface ConsentimientoRegistrado {
   registrado: boolean;
   version: string;
+}
+
+export interface ContactoPedido {
+  /** Correo o celular. */
+  contacto: string;
 }
 
 export interface ContenidoEntrada {
@@ -2504,7 +2509,7 @@ export interface InfoEntorno {
   hora_servidor: string;
   reloj_desplazado: boolean;
   version: string;
-  /** false cuando no hay SMS (piloto con correo real): esconder el ingreso por celular. */
+  /** false cuando no hay quien mande SMS: esconder el ingreso por celular. */
   ingreso_celular?: boolean;
   /** Nivel con que se envían las rifas nuevas: «verificada» o «cinco_garantias» */
   nivel_garantias_defecto: string;
@@ -2563,7 +2568,8 @@ export interface InsigniaPublica {
 }
 
 export interface Invitado {
-  correo: string;
+  /** Correo o celular con indicativo: +573000000000. */
+  contacto: string;
   nota: string | null;
   /** Fecha y hora ISO 8601. */
   invitado_en: string;
@@ -3036,7 +3042,8 @@ export interface NuevoGrupo {
 }
 
 export interface NuevoInvitado {
-  correo: string;
+  /** Correo, o celular de 10 cifras. */
+  contacto: string;
   nota?: string | null;
 }
 
@@ -9511,7 +9518,7 @@ export interface Operaciones {
     cuerpo: never;
     salida: Invitado[];
   };
-  /** Invitar un correo al piloto (queda en la bitácora) · A11 · listo */
+  /** Invitar un correo o un celular al piloto (queda en la bitácora) · A11 · listo */
   'POST /admin/piloto/invitados': {
     ruta: never;
     consulta: never;
@@ -9528,7 +9535,7 @@ export interface Operaciones {
     encabezados: {
       authorization?: string | null;
     };
-    cuerpo: CorreoPedido;
+    cuerpo: ContactoPedido;
     salida: Invitado;
   };
   /** Correos de hoy frente al tope diario (sin destinos ni contenidos) · A11 · listo */

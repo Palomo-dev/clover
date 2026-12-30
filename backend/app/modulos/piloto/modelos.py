@@ -1,7 +1,7 @@
 """Tablas del módulo piloto (prefijo `pil_`): invitados, consentimientos de datos y registro de envíos de correo.
 
 Datos personales mínimos:
-- Invitados y consentimientos guardan el correo (es la llave del piloto cerrado).
+- Invitados y consentimientos guardan el correo o el celular (es la llave del piloto cerrado).
 - El registro de envíos guarda una huella del destino (HMAC con el secreto de la app), nunca el código de
   ingreso ni el cuerpo de los códigos. El correo en claro solo vive mientras un aviso espera en la cola y se
   borra al enviarlo, omitirlo o darlo por fallido.
@@ -26,7 +26,8 @@ class PilInvitado(Base):
     __tablename__ = "pil_invitados"
 
     id: Mapped[uuid.UUID] = id_uuid()
-    correo: Mapped[str] = mapped_column(String(254), nullable=False, unique=True)
+    # Correo o celular (+573000000000). La columna se llama `correo` porque al principio solo se invitaba con correo.
+    contacto: Mapped[str] = mapped_column("correo", String(254), nullable=False, unique=True)
     nota: Mapped[str | None] = mapped_column(String(160))
     invitado_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
     invitado_en: Mapped[datetime] = creado_en()

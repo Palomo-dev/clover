@@ -50,12 +50,12 @@ class Retiro(BaseModel):
 
 
 class NuevoInvitado(BaseModel):
-    correo: str = Field(max_length=254)
+    contacto: str = Field(max_length=254, description="Correo, o celular de 10 cifras")
     nota: str | None = Field(default=None, max_length=160)
 
 
 class Invitado(BaseModel):
-    correo: str
+    contacto: str = Field(description="Correo o celular con indicativo: +573000000000")
     nota: str | None
     invitado_en: datetime
     retirado_en: datetime | None
@@ -160,14 +160,14 @@ def listar_invitados(
     response_model=Invitado,
     status_code=201,
     tags=["Piloto"],
-    summary="Invitar un correo al piloto (queda en la bitácora)",
+    summary="Invitar un correo o un celular al piloto (queda en la bitácora)",
 )
 def invitar(
     cuerpo: NuevoInvitado,
     actor: Usuario = Depends(requiere_permiso("piloto.invitar")),
     db: Session = Depends(obtener_db),
 ) -> Invitado:
-    inv, _ = servicio.invitar(db, cuerpo.correo, actor, cuerpo.nota)
+    inv, _ = servicio.invitar(db, cuerpo.contacto, actor, cuerpo.nota)
     db.commit()
     return Invitado(**servicio.a_salida_invitado(db, inv))
 
@@ -176,7 +176,11 @@ class CorreoPedido(BaseModel):
     correo: str = Field(max_length=254)
 
 
-# El correo va en el cuerpo, nunca en la ruta: las rutas quedan en los registros del proxy y de la API.
+class ContactoPedido(BaseModel):
+    contacto: str = Field(max_length=254, description="Correo o celular")
+
+
+# El contacto va en el cuerpo, nunca en la ruta: las rutas quedan en los registros del proxy y de la API.
 @router.post(
     "/admin/piloto/invitados/retiro",
     response_model=Invitado,
@@ -184,11 +188,11 @@ class CorreoPedido(BaseModel):
     summary="Retirar a alguien del piloto: sin códigos ni avisos, y se cierran sus sesiones",
 )
 def retirar(
-    cuerpo: CorreoPedido,
+    cuerpo: ContactoPedido,
     actor: Usuario = Depends(requiere_permiso("piloto.invitar")),
     db: Session = Depends(obtener_db),
 ) -> Invitado:
-    inv = servicio.retirar(db, cuerpo.correo, actor)
+    inv = servicio.retirar(db, cuerpo.contacto, actor)
     db.commit()
     return Invitado(**servicio.a_salida_invitado(db, inv))
 
