@@ -49,9 +49,9 @@ from app.modulos.dinero_entrega.modelos import (
     ResolucionNoVendido,
     TipoDevolucion,
 )
+from app.modulos.pagos import pasarela
 from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
-from app.modulos.pagos.pasarela import pasarela
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 from app.modulos.sorteos.modelos import Liquidacion
 
@@ -696,7 +696,7 @@ def _anular_boletos(db: Session, dev: Devolucion, actor: Any) -> None:
 
 def _ordenar(db: Session, dev: Devolucion, actor: Any) -> None:
     """Deja guardada una orden por destinatario; las manda a la pasarela el trabajo de `ordenes`, tras el commit."""
-    pasarela().exigir_listo()
+    pasarela.exigir_alguna()
     for dest in db.scalars(
         select(DestinatarioDevolucion).where(
             DestinatarioDevolucion.devolucion_id == dev.id,

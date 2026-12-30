@@ -165,7 +165,7 @@ def _preparar(db: Session, orden: OrdenDinero) -> Any:
     dest = db.get(DestinatarioDevolucion, orden.destinatario_id)
     pago = db.get(Pago, dest.pago_id) if dest is not None and dest.pago_id else None
     # Solo puede devolverla la pasarela que la cobró, aunque Clover ya use otra.
-    quien = pasarela.de(pago.pasarela) if pago else pasarela.pasarela()
+    quien = pasarela.de(pago.pasarela) if pago else pasarela.exigir_alguna()[0]
     devolucion = pasarela.OrdenDevolucion(
         orden.referencia, pago.referencia if pago else None, orden.valor, pago.referencia_pasarela if pago else None
     )

@@ -29,10 +29,18 @@ internet, en Colombia*. Que su reglamento no mencione las rifas no es un permiso
   terceros dicen que apuestas y loterías necesitan autorización expresa de PayU.
 - **Placetopay (Evertec).** Tarjetas, PSE, efectivo y Bancolombia, con consulta de sesión:
   <https://docs.placetopay.dev/checkout/>. No se encontró qué dice de juegos de azar.
-- **Mercado Pago.** Sus páginas de políticas no se dejaron leer. Solo sirve si lo aprueban por escrito:
-  <https://www.mercadopago.com.co/developers/es/docs>.
-- **Wompi y Bold.** Su reglamento excluye los juegos de azar (revisado antes de este documento). No conectarlos sin un
-  permiso escrito.
+- **Mercado Pago.** Un buscador muestra que sus términos nombran «juegos de azar, apuestas, rifas» entre lo que no se
+  puede cobrar; la página no se dejó leer directamente: <https://www.mercadopago.com.co/ayuda/299>. La parte técnica sirve
+  (tarjeta, PSE, efectivo, avisos firmados y devoluciones):
+  <https://www.mercadopago.com.co/developers/es/docs/checkout-pro-orders/overview>. Solo con permiso escrito.
+- **Wompi.** Su reglamento de comercios (V4-2026) prohíbe los juegos de azar (14.2 y 14.8), permite suspender sin aviso
+  (14.4) y retener el dinero hasta 180 días (6.7):
+  <https://wompi.com/assets/downloadble/reglamento-Comercios-Colombia.pdf>. No conectarlo sin permiso escrito.
+- **Bold.** Su reglamento también excluye los juegos de azar (revisado antes de este documento).
+
+**Varias a la vez** (decisión del 30/12/2026). `CLOVER_PASARELA` acepta varios nombres separados por comas y cada pago nuevo
+le toca a uno al azar, entre los que aceptan ese medio. El pago sigue hasta el final con la que lo abrió; si no abre, el
+siguiente intento va a otra. El corte diario espera el reporte de todas.
 
 Lo que Clover necesita de la pasarela: cobrar con nuestra referencia, consultar un cobro, devolver al mismo medio, avisos
 firmados, contracargos y un reporte de lo abonado.
@@ -44,7 +52,11 @@ firmados, contracargos y un reporte de lo abonado.
   <https://docs.cobre.com/notifications-subscriptions-1886572m0.md>. Dos cuidados: no tiene ambiente de pruebas (se prueba
   con dinero real) y para cuentas bancarias corrientes no se encontró la verificación del titular.
 - **Mono.** Transferencias por ACH, Transfiya y Mono Turbo, con ambiente de pruebas y llave contra pagos dobles:
-  <https://docs.mono.la/docs/guides/banking/flows/sending-transfers>. No se encontró verificación del titular.
+  <https://docs.mono.la/docs/guides/banking/flows/sending-transfers>. También paga por Bre-B y muestra de quién es la llave
+  antes de pagar: <https://www.mono.la/productos/pagar-con-bre-b/>.
+
+Cobre va primero porque compara sola la llave con la cédula de quien gana; Mono, para empezar los ensayos y de respaldo.
+Ninguna dice si acepta rifas: hay que preguntarles por escrito.
 
 ## Operador
 

@@ -46,13 +46,15 @@ from app.modulos.dinero_entrega.modelos import (
     TipoLineaCorte,
     TipoPartida,
 )
+from app.modulos.pagos import pasarela
 from app.modulos.pagos.modelos import Pago, TipoPago
-from app.modulos.pagos.pasarela import MONEDA, LineaReporte, Pasarela, pasarela
+from app.modulos.pagos.pasarela import MONEDA, LineaReporte, Pasarela
 from app.modulos.rifas import ciclo
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
 P = EstadoPartida
 HORA_CORTE = time(6, 0)
+_SIGUE_EN_EL_CORTE = timedelta(days=180)  # lo que tarda en llegar el último contracargo de una pasarela que se dejó
 DIAS_POR_RECUPERAR = 31  # hasta dónde busca el trabajo cortes que falten
 log = structlog.get_logger("clover.conciliacion")
 RIFAS_CONCILIABLES = {
@@ -185,16 +187,25 @@ def _reporte(db: Session, quien: Pasarela, desde: datetime | None, hasta: dateti
     return list(lineas)
 
 
+def _las_del_corte(db: Session, hasta: datetime) -> list[Pasarela]:
+    """Las activas y las que ya no lo están pero cobraron hace poco: todavía les llegan devoluciones y contracargos."""
+    listas = pasarela.exigir_alguna()
+    ya = {p.nombre for p in listas}
+    cobraron = db.scalars(select(Pago.pasarela).where(Pago.creado_en >= hasta - _SIGUE_EN_EL_CORTE).distinct())
+    return [*listas, *(p for n in sorted(set(cobraron) - ya) if (p := pasarela.de(n)).nombre == n)]
+
+
 def leer_corte(
     db: Session, actor: Usuario | None, fecha: date | None = None, duplicados: list[str] | None = None
 ) -> CortePasarela:
-    """Le pide a la pasarela lo que movió entre el corte anterior y las 06:00 de esa fecha. `duplicados` (solo ensayo)
-    agrega un segundo cobro del mismo pago."""
+    """Les pide a las pasarelas lo que movieron entre el corte anterior y las 06:00 de esa fecha. `duplicados`
+    (solo ensayo) agrega un segundo cobro del mismo pago."""
     fecha = fecha or reloj.hoy_bogota()
     corte_en = _hora_del_corte(fecha)
     desde = db.scalar(select(func.max(CortePasarela.corte_en)).where(CortePasarela.fecha < fecha))
-    quien = pasarela()
-    lineas = _reporte(db, quien, desde, corte_en)
+    quienes = _las_del_corte(db, corte_en)
+    # Todas o ninguna: con el reporte de una sola, los pagos de la otra parecerían boletos sin pago.
+    lineas = [(quien.nombre, x) for quien in quienes for x in _reporte(db, quien, desde, corte_en)]
     corte = db.scalar(select(CortePasarela).where(CortePasarela.fecha == fecha).with_for_update())
     if corte is None:
         corte = CortePasarela(id=uuid.uuid4(), fecha=fecha, corte_en=corte_en, origen="", leido_en=reloj.ahora())
@@ -202,22 +213,24 @@ def leer_corte(
     else:
         db.execute(delete(LineaCorte).where(LineaCorte.corte_id == corte.id))
         corte.leido_en = reloj.ahora()
-    corte.origen = quien.nombre[:16]
+    corte.origen = quienes[0].nombre[:16] if len(quienes) == 1 else "varias"
     corte.leido_por = actor.id if actor else None
     db.flush()
     for ref in duplicados or []:
         pago = db.scalar(select(Pago).where(Pago.referencia == ref))
         if pago is None:
             raise NoEncontrado(f"No encontramos el pago {ref}.", "PAGO_NO_ENCONTRADO")
-        lineas.append(LineaReporte("cobro", ref, f"SIM-DUP-{ref}", pago.monto, pago.resuelto_en or corte_en))
-    referencias = {x.referencia_pago for x in lineas}
+        repetido = LineaReporte("cobro", ref, f"SIM-DUP-{ref}", pago.monto, pago.resuelto_en or corte_en)
+        lineas.append((pago.pasarela, repetido))
+    referencias = {x.referencia_pago for _, x in lineas}
     con_rifa = select(Pago.referencia, Rifa.codigo).join(Rifa, Rifa.id == Pago.rifa_id)
     rifas = dict(db.execute(con_rifa.where(Pago.referencia.in_(referencias))).tuples().all())
-    for x in lineas:
+    for cual, x in lineas:
         db.add(
             LineaCorte(
                 corte_id=corte.id,
                 tipo=x.tipo,
+                pasarela=cual,
                 referencia_pago=x.referencia_pago,
                 referencia_pasarela=x.referencia_pasarela,
                 rifa_codigo=rifas.get(x.referencia_pago),
@@ -295,6 +308,7 @@ def _vigente() -> Any:
         select(otra.id)
         .join(su_corte, su_corte.id == otra.corte_id)
         .where(
+            otra.pasarela == LineaCorte.pasarela,
             otra.referencia_pasarela == LineaCorte.referencia_pasarela,
             otra.tipo == LineaCorte.tipo,
             su_corte.fecha > fecha,

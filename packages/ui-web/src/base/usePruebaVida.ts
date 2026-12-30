@@ -17,6 +17,7 @@ export function usePruebaVida<Foto>(activa: boolean, opciones: Omit<OpcionesVida
       ...ultimas.current,
       tomar: () => ultimas.current.tomar(),
       alAcertar: () => ultimas.current.alAcertar?.(),
+      alContar: () => ultimas.current.alContar?.(),
       alCambiar: setEstado,
     });
   }, [activa, vez]);

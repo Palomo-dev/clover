@@ -2,6 +2,7 @@
  * Piezas propias de boletos, premios y verificación, armadas con las compartidas: lista de datos, ficha de
  * número, pasos para reclamar y el visor de cámara.
  */
+import type { AvisoVida } from "@clover/tokens/prueba-vida";
 import { Fragment, type ReactNode } from "react";
 import { Platform, Pressable, Share, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
@@ -242,6 +243,27 @@ export function MarcoVisor({ ancho, alto, children, abajo, borde = true }: { anc
         <View style={{ flex: 1, backgroundColor: VELO }} />
       </View>
       <View style={{ flex: 1.4, backgroundColor: VELO, paddingHorizontal: margen, paddingTop: espacio[4], alignItems: "center" }}>{abajo}</View>
+    </View>
+  );
+}
+
+const ICONO_HACIA = { izquierda: "atras", derecha: "adelante", cerca: "mas" } as const;
+
+/** Sobre la cara, en la prueba de vida: hacia dónde moverse, la cuenta 3, 2, 1 y el visto bueno de cada foto. */
+export function GuiaSelfie({ aviso }: { aviso: AvisoVida }) {
+  const icono = aviso.tono === "bien" ? "check" : aviso.hacia ? ICONO_HACIA[aviso.hacia] : null;
+  const lado = aviso.tono === "bien" || aviso.hacia === "cerca" ? "center" : aviso.hacia === "izquierda" ? "flex-start" : "flex-end";
+  return (
+    <View testID="guia-selfie" style={[StyleSheet.absoluteFill, { justifyContent: "center", alignItems: aviso.cuenta ? "center" : lado, padding: espacio[3] }]} importantForAccessibility="no-hide-descendants" aria-hidden>
+      {aviso.cuenta ? (
+        <Texto nivel="display" style={{ fontSize: 132, lineHeight: 148, color: color.lienzo, textShadowColor: "rgba(0,0,0,.55)", textShadowRadius: 18 }}>
+          {aviso.cuenta}
+        </Texto>
+      ) : icono ? (
+        <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: color.protagonista }}>
+          <Icono nombre={icono} tamano={32} color={color.sobreProtagonista} />
+        </View>
+      ) : null}
     </View>
   );
 }

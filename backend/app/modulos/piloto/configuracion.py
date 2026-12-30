@@ -58,8 +58,6 @@ def problemas(s: Settings, piloto: ConfigPiloto, correo: ConfigCorreo, almacen: 
         p.append("CLOVER_NOTIFICADOR: en internet debe ser «correo»; con el simulado los códigos quedan en el buzón.")
     else:
         p += [f"{v}: falta para enviar correo real." for v in correo.faltantes()]
-        if not correo.piloto_cerrado and s.entorno != Entorno.PRODUCCION:
-            p.append("CLOVER_PILOTO_CERRADO: el piloto debe ser cerrado (solo invitados).")
     if almacen.usa_s3:
         p += [f"{v}: falta para el almacén externo." for v in almacen.faltantes()]
     else:

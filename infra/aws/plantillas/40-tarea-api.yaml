@@ -25,9 +25,9 @@ Parameters:
     Description: sin_operador - solo rifas Verificadas por Clover.
   SoloInvitados:
     Type: String
-    Default: "true"
+    Default: "false"
     AllowedValues: ["true", "false"]
-    Description: true - solo entra quien este en la lista de invitados.
+    Description: true - solo entra quien este en la lista de invitados. false - se registra cualquiera.
   Sellador:
     Type: String
     Default: simulado

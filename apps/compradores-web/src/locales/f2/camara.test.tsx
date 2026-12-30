@@ -50,10 +50,16 @@ it('selfie: hace los movimientos que pide el servidor y entrega la selfie que é
   const alCapturar = vi.fn();
   render(<VisorCamara abierto modo="selfie" alCerrar={vi.fn()} alCapturar={alCapturar} />);
   await act(async () => vi.advanceTimersByTimeAsync(10));
-  expect(screen.getByText('Paso 1 de 2 · Se toma sola')).toBeTruthy();
-  await act(async () => vi.advanceTimersByTimeAsync(1900));
+  // Primero se explica; nada se toma hasta tocar «Empezar».
+  expect(screen.getByText('Así es la selfie')).toBeTruthy();
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Empezar' })));
+  expect(screen.getByText('Foto 1 de 2 · Se toma sola')).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(2300));
+  expect(screen.getByText('No te muevas')).toBeTruthy();
+  expect(screen.getByText('3')).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(3700));
   expect(screen.getByText('Gira la cabeza a tu derecha')).toBeTruthy();
-  await act(async () => vi.advanceTimersByTimeAsync(1900));
+  await act(async () => vi.advanceTimersByTimeAsync(4900));
   expect(screen.getByText('Ya tenemos tu selfie')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Usar esta' }));
   expect(alCapturar).toHaveBeenCalledWith(expect.any(String), 'ARC-S');

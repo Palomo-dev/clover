@@ -387,6 +387,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MAYOR_DE_EDAD_REQUERIDO` | Para encontrar gente en Clover confirma primero que eres mayor de edad. | social_contenido, social_mensajes |  |
 | `MEDIO_DE_PAGO_INVALIDO` | Elige un medio de pago: {_enumerar(nombres).replace(' y ', ' o ')}. | boletos | en, pt |
 | `MEDIO_PAGO_INVALIDO` | Elige un medio de pago de la lista. | rifas | en, pt |
+| `MEDIO_SIN_PASARELA` | Ese medio de pago no está disponible por ahora. Elige otro. | pagos | en, pt |
 | `MENOR_DE_EDAD` | Para jugar en Clover debes tener {minima} años o más. | asistente, jugadores | en, pt |
 | `MENSAJE_LARGO` | Escribe hasta {largo} caracteres. | asistente |  |
 | `MENSAJE_MUY_LARGO` | El mensaje puede tener hasta {maximo} caracteres. | social_mensajes |  |
@@ -412,6 +413,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MOTIVO_REQUERIDO` | Escribe el motivo con al menos {MINIMO_DETALLE_RECHAZO_LIBRE} caracteres. | aprobaciones, catalogo, dinero_entrega, regalos, respaldo, revision_automatica, rifadores, social_contenido |  |
 | `MUCHAS_PERSONAS_MIRANDO` | Hay muchas personas mirando. Los números se actualizan cada 15 segundos. | boletos |  |
 | `MUCHOS_CODIGOS_HOY` | Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana. | acceso | en, pt |
+| `MUCHOS_CODIGOS_SEGUIDOS` | Ya te enviamos varios códigos. Usa el último que te llegó o espera 30 minutos. | acceso | en, pt |
 | `MUESTRA_NO_ENCONTRADA` | Este caso no está en la muestra. | revision_automatica |  |
 | `MUESTRA_YA_RESPONDIDA` | Otra persona ya miró este caso. | revision_automatica |  |
 | `MUNICIPIO_NO_ENCONTRADO` | No encontramos ese municipio (código DANE de 5 dígitos). | jugadores | en, pt |

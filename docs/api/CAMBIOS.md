@@ -6,6 +6,26 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 30/12/2026 · Registro abierto y selfie guiada (CM, CW, RM, RW)
+
+Migración 0071 (solo datos). Las rutas no cambian.
+
+| Qué | Cómo queda |
+| --- | --- |
+| Quién se registra | Cualquiera, con celular o con correo, cuando el servidor va con `CLOVER_PILOTO_CERRADO=false`. |
+| `POST /acceso/codigos` con `celular` | Después de 5 mensajes seguidos al mismo número contesta 429 `MUCHOS_CODIGOS_SEGUIDOS`; a los 30 minutos se puede pedir otro. No hay tope general de SMS. |
+| La prueba de vida | Las apps explican cómo es, cuentan 3, 2, 1 antes de cada foto y al final muestran la de frente para usarla o repetirla. |
+
+## 30/12/2026 · Los pagos se reparten entre varias pasarelas (CM, CW, RM, RW)
+
+Migración 0070. Nada cambia de nombre: las apps siguen abriendo la `url_pasarela` que reciben, sea de quien sea.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `medios_pago` de la reserva y del pago previo | Solo trae los medios que alguna pasarela encendida sabe cobrar. |
+| `POST /reservas/{id}/pagos` | Puede contestar 409 `MEDIO_SIN_PASARELA` si ese medio dejó de estar disponible: se muestra el mensaje y se elige otro. |
+| Si una pasarela no abre el cobro | El siguiente intento de esa persona va a otra. |
+
 ## 30/12/2026 · Se invita y se entra con correo o con celular (CM, CW, RM, RW, P)
 
 Sin migración. **Cambia un nombre** en las rutas de invitados, que solo usa el panel.

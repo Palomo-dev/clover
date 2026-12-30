@@ -116,6 +116,10 @@ ERRORES: dict[str, tuple[str, str]] = {
         "We can't send you this code that way. Use the other option.",
         "Não podemos enviar este código por aí. Use o outro meio.",
     ),
+    "Ya te enviamos varios códigos. Usa el último que te llegó o espera 30 minutos.": (
+        "We already sent you several codes. Use the last one you received or wait 30 minutes.",
+        "Já enviamos vários códigos. Use o último que chegou ou espere 30 minutos.",
+    ),
     "Pediste muchos códigos hoy. Inténtalo mañana.": (
         "You've requested too many codes today. Try again tomorrow.",
         "Você pediu muitos códigos hoje. Tente amanhã.",
@@ -367,6 +371,10 @@ ERRORES: dict[str, tuple[str, str]] = {
         "Esta reserva não está mais ativa.",
     ),
     "Elige un medio de pago: {}.": ("Choose a payment method: {0}.", "Escolha uma forma de pagamento: {0}."),
+    "Ese medio de pago no está disponible por ahora. Elige otro.": (
+        "That payment method isn't available right now. Choose another one.",
+        "Essa forma de pagamento não está disponível agora. Escolha outra.",
+    ),
     "Elige un medio de pago de la lista.": (
         "Choose a payment method from the list.",
         "Escolha uma forma de pagamento da lista.",

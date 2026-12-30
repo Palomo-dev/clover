@@ -7,11 +7,11 @@
  * clic, con la pantalla previa y el estado negado.
  */
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { ErrorRepositorio, falloDeFoto, type FalloFoto, type Rifador } from '@clover/datos-rifadores';
-import { GUIA_VIDA } from '@clover/tokens/prueba-vida';
-import { Bloque, Boton, Casilla, ElementoLista, Icono, Lista, Qr, QrMarcador, usePruebaVida } from '@clover/ui-web';
+import { ASI_ES_LA_SELFIE, avisoVida, GUIA_VIDA, MIRA_TU_SELFIE, type AvisoVida } from '@clover/tokens/prueba-vida';
+import { Bloque, Boton, Casilla, cuadroNitido, ElementoLista, Icono, Lista, Qr, QrMarcador, usePruebaVida } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { Dialogo, EstadoCentrado, EstadoErrorCarga } from '@/locales/kit';
 import { DialogoBiometria, DialogoDatosPersonales, EnlaceSalida, MarcoPasos, PASOS_ALTA } from '@/locales/marcos';
@@ -132,27 +132,28 @@ function blobDe(dataUrl: string): Blob {
 /** La prueba de vida: un movimiento a la vez, con lo que el servidor vio en cada foto. */
 function SelfieEnVivo({
   conectarVideo,
-  cuadro,
+  video,
   alCerrar,
   alListo,
   alFallar,
 }: {
   conectarVideo: (el: HTMLVideoElement | null) => void;
-  cuadro: () => string | undefined;
+  video: RefObject<HTMLVideoElement | null>;
   alCerrar: () => void;
   alListo: (foto: Foto) => void;
   alFallar: (fallo: FalloFoto) => void;
 }) {
   const repo = useRepositorio();
-  const ultima = useRef('');
+  /** La foto de frente es la que se guarda como selfie; las demás solo prueban que es en vivo. */
+  const deFrente = useRef('');
   const { estado } = usePruebaVida<string>(true, {
     empezar: () => repo.empezarPruebaVida(),
-    darPaso: (id, paso, imagen) => repo.pasoPruebaVida(id, paso, blobDe(imagen)),
-    tomar: async () => {
-      const imagen = cuadro();
-      if (imagen) ultima.current = imagen;
-      return imagen ?? null;
+    darPaso: async (id, paso, imagen) => {
+      const prueba = await repo.pasoPruebaVida(id, paso, blobDe(imagen));
+      if (paso === 'frente') deFrente.current = imagen;
+      return prueba;
     },
+    tomar: () => cuadroNitido(() => video.current),
     falloDe: falloDeFoto,
   });
   const avisos = useRef({ alListo, alFallar });
@@ -160,23 +161,36 @@ function SelfieEnVivo({
     avisos.current = { alListo, alFallar };
   });
   useEffect(() => {
-    if (estado.fase === 'lista') avisos.current.alListo({ url: ultima.current, ref: estado.selfie });
+    if (estado.fase === 'lista') avisos.current.alListo({ url: deFrente.current, ref: estado.selfie });
     if (estado.fase === 'detenida') avisos.current.alFallar(estado.fallo);
   }, [estado]);
 
   const paso = estado.fase === 'paso' ? estado : null;
-  const guia = paso ? GUIA_VIDA[paso.paso] : null;
+  const aviso = avisoVida(estado);
   return (
     <Foco
-      titulo={paso ? `Selfie en vivo · Paso ${paso.hechos + 1} de ${paso.total}` : 'Selfie en vivo'}
-      h1={paso?.fallo?.titulo ?? guia?.pide ?? 'Un momento…'}
-      apoyo={paso?.revisando ? 'Quédate así, estamos mirando' : (paso?.fallo?.texto ?? guia?.detalle ?? 'La cámara avanza sola')}
+      titulo={aviso.avance ? `Selfie en vivo · ${aviso.avance}` : 'Selfie en vivo'}
+      h1={aviso.titulo}
+      apoyo={aviso.detalle}
       alCerrar={alCerrar}
     >
       <Ovalo progreso={paso ? ((paso.hechos + 0.4) / paso.total) * 100 : 0}>
         <video ref={conectarVideo} muted playsInline aria-label="Vista de la cámara" />
+        <Senal aviso={aviso} />
       </Ovalo>
     </Foco>
+  );
+}
+
+const ICONO_HACIA = { izquierda: 'atras', derecha: 'adelante', cerca: 'mas' } as const;
+
+/** Sobre la cara: hacia dónde moverse, la cuenta 3, 2, 1 y el visto bueno de cada foto. */
+function Senal({ aviso }: { aviso: AvisoVida }) {
+  const icono = aviso.tono === 'bien' ? 'check' : aviso.hacia ? ICONO_HACIA[aviso.hacia] : null;
+  return (
+    <span className="rw-ovalo__senal" data-hacia={aviso.cuenta ? undefined : aviso.hacia} aria-hidden="true">
+      {aviso.cuenta ? <b key={aviso.cuenta}>{aviso.cuenta}</b> : icono ? <Icono nombre={icono} tamano={32} /> : null}
+    </span>
   );
 }
 
@@ -626,7 +640,7 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
   }
   if (v.tipo === 'selfie-camara' && v.simulada) {
     return (
-      <Foco titulo="Selfie en vivo · Paso 2 de 4" h1={GUIA_VIDA.derecha.pide} apoyo={GUIA_VIDA.derecha.detalle} alCerrar={resumen}>
+      <Foco titulo="Selfie en vivo · Foto 2 de 4" h1={GUIA_VIDA.derecha.pide} apoyo={GUIA_VIDA.derecha.detalle} alCerrar={resumen}>
         <Ovalo progreso={38}>
           <Silueta />
         </Ovalo>
@@ -637,7 +651,7 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     return (
       <SelfieEnVivo
         conectarVideo={conectarVideo}
-        cuadro={cuadro}
+        video={video}
         alCerrar={resumen}
         alListo={(foto) => {
           setPendiente(foto);
@@ -657,8 +671,8 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     return (
       <Foco
         titulo="Selfie en vivo"
-        h1="Ya tenemos tu selfie"
-        apoyo="Se ve clara y es en vivo"
+        h1={MIRA_TU_SELFIE.titulo}
+        apoyo={MIRA_TU_SELFIE.detalle}
         alCerrar={resumen}
         pie={
           <>
@@ -991,7 +1005,7 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
         <div className="rw-dibujo">
           <Silueta />
         </div>
-        <TituloAlta>Ahora, una selfie en vivo</TituloAlta>
+        <TituloAlta apoyo={ASI_ES_LA_SELFIE.join(' ')}>Ahora, una selfie en vivo</TituloAlta>
         <Consejos
           items={[
             ['rayo', 'Pon la luz de frente'],

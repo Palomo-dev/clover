@@ -188,6 +188,26 @@ def test_el_invitado_entra_con_su_celular_y_a_los_demas_no_se_les_gasta_sms(clie
     assert cliente.get("/usuarios/yo", headers=cabeceras(s.json()["token"])).status_code == 401
 
 
+def test_con_el_registro_abierto_entra_cualquiera_y_el_tope_es_por_persona(cliente, solo_invitados, monkeypatch):
+    from app.core import limites
+    from app.modulos.piloto import servicio as piloto
+
+    enviados, rellenos = solo_invitados
+    abierto = notificador_correo.ConfigCorreo(notificador="correo", piloto_cerrado=False)
+    monkeypatch.setattr(piloto, "config_correo", lambda: abierto)
+    monkeypatch.setattr(obtener_settings(), "limite_consultas_minuto", 1_000)
+    limites.reiniciar()
+    assert {_pedir(cliente, f"30011122{n:02d}").status_code for n in range(12)} == {201}
+    assert len(enviados) == 12 and rellenos == []
+    for _ in range(4):
+        ir_a(reloj.ahora() + timedelta(seconds=61))
+        assert _pedir(cliente, "3001112200").status_code == 201
+    ir_a(reloj.ahora() + timedelta(seconds=61))
+    sexto = _pedir(cliente, "3001112200")
+    assert sexto.status_code == 429 and sexto.json()["error"]["codigo"] == "MUCHOS_CODIGOS_SEGUIDOS"
+    assert _pedir(cliente, "3001112299").status_code == 201  # a los demás no los frena
+
+
 def test_quien_fue_invitado_con_correo_agrega_su_celular_y_entra_con_el(cliente, db, solo_invitados):
     from app.modulos.piloto import servicio as piloto
 
