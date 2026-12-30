@@ -206,6 +206,15 @@ def test_en_aws_se_pueden_conectar_los_sms_y_los_avisos() -> None:
     assert pide <= tiene, pide - tiene
 
 
+def test_en_aws_la_api_no_usa_la_capacidad_que_amazon_puede_pedir_de_vuelta() -> None:
+    servicios = _plantilla("50-servicios.yaml")["Resources"]
+    baratos = {n for n, r in servicios.items() if "CapacityProviderStrategy" in r["Properties"]}
+    assert baratos == {"ServicioTrabajos", "ServicioCompradores", "ServicioRifadores", "ServicioPanel"}
+    assert servicios["ServicioApi"]["Properties"]["LaunchType"] == "FARGATE"
+    cluster = _plantilla("20-base.yaml")["Resources"]["Cluster"]["Properties"]
+    assert set(cluster["CapacityProviders"]) == {"FARGATE", "FARGATE_SPOT"}
+
+
 def test_el_despliegue_entrega_las_dos_tareas() -> None:
     pasos = (BACKEND.parent / "infra" / "aws" / "github" / "desplegar.yml").read_text("utf-8")
     assert re.search(r'"TareaApi=\$TAREA" "TareaTrabajos=\$TAREA_TRABAJOS"', pasos)

@@ -452,6 +452,7 @@ Resources:
     Type: AWS::ECS::Cluster
     Properties:
       ClusterName: clover
+      CapacityProviders: [FARGATE, FARGATE_SPOT]
       ClusterSettings: [{ Name: containerInsights, Value: disabled }]
   NombresInternos:
     Type: AWS::ServiceDiscovery::PrivateDnsNamespace
