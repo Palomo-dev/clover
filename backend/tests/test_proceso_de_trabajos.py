@@ -196,6 +196,16 @@ def test_en_aws_la_api_no_corre_trabajos_y_el_otro_proceso_si() -> None:
     assert "LoadBalancers" not in servicio
 
 
+def test_en_aws_se_pueden_conectar_los_sms_y_los_avisos() -> None:
+    """Cada ajuste de `avisos` que tiene el servidor existe en la tarea; si no, allá quedarían apagados sin decirlo."""
+    from app.modulos.avisos.proveedores import ConfigCelular
+
+    [api] = _plantilla("40-tarea-api.yaml")["Resources"]["Tarea"]["Properties"]["ContainerDefinitions"]
+    tiene = set(re.findall(r"CLOVER_[A-Z_]+", str(api["Environment"]) + str(api["Secrets"])))
+    pide = {"CLOVER_PUSH", "CLOVER_SMS"} | {f"CLOVER_{n.upper()}" for n in ConfigCelular.model_fields}
+    assert pide <= tiene, pide - tiene
+
+
 def test_el_despliegue_entrega_las_dos_tareas() -> None:
     pasos = (BACKEND.parent / "infra" / "aws" / "github" / "desplegar.yml").read_text("utf-8")
     assert re.search(r'"TareaApi=\$TAREA" "TareaTrabajos=\$TAREA_TRABAJOS"', pasos)

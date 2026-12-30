@@ -53,8 +53,16 @@ Los comandos se corren en PowerShell desde la raíz del repositorio. Cambia lo q
 ### 1. La cuenta (tú)
 
 1. Activa el segundo factor en el usuario raíz y no le crees llaves de acceso.
-2. En *IAM Identity Center* crea tu usuario con permiso de administración y segundo factor.
-3. En tu computador: `aws configure sso --profile clover` y después `aws sso login --profile clover`.
+2. En *IAM → Users* crea tu usuario de trabajo: con acceso a la consola, permiso `AdministratorAccess` y segundo
+   factor. Sin llaves de acceso.
+3. En tu computador, `aws login`: abre el navegador, entras con ese usuario y queda conectado hasta 12 horas.
+
+**No actives *IAM Identity Center* mientras la cuenta tenga créditos gratis:** crea una organización, y con eso la cuenta
+pasa a pago y [los créditos se pierden en el acto](https://docs.aws.amazon.com/singlesignon/latest/userguide/enable-identity-center.html).
+
+```powershell
+aws login --profile clover --region us-east-1
+```
 
 ```powershell
 $env:AWS_PROFILE = "clover"; $env:AWS_REGION = "us-east-1"; aws sts get-caller-identity
@@ -216,6 +224,10 @@ Con `Entorno=ensayo` los pagos, la identidad y el banco son simulados. Pasar a `
   `clover/mux`; luego `UsaMux=si` en `clover-tarea-api`. En Mux, el aviso (webhook) apunta a
   `https://<la API>/transmisiones/avisos/mux` y su secreto de firma es `secreto_avisos`. Producción exige un plan de pago:
   la señal gratis se corta a los 5 minutos.
+- **Para los SMS y los avisos al celular:** `UsaMensajes=si` en `clover-base`; llenar en Secrets Manager →
+  `clover/mensajes` lo que se use; luego, en `clover-tarea-api`, `UsaMensajes=si`, `Push=expo` y `Sms=infobip` con su
+  `InfobipUrl` (o `Sms=twilio` con `TwilioCuenta`, `TwilioLlave` y `TwilioRemitente`). Expo no necesita llave, salvo que
+  se encienda allá la seguridad reforzada.
 - **Sin esto arranca, pero esas partes responden «no configurado»:** pasarela que acepte rifas, por escrito (Wompi las
   excluye); verificación de identidad; banco para los premios; número aleatorio real si hay sorteos sin lotería. Cada
   una hay que programarla cuando se escoja el proveedor.

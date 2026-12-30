@@ -48,10 +48,38 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Si 20-base se aplico con UsaMux=si y sus llaves ya estan puestas.
+  UsaMensajes:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Si 20-base se aplico con UsaMensajes=si y sus llaves ya estan puestas.
+  Push:
+    Type: String
+    Default: simulado
+    AllowedValues: [simulado, expo]
+    Description: Quien manda los avisos al celular. simulado - el aviso queda solo dentro de la app.
+  Sms:
+    Type: String
+    Default: simulado
+    AllowedValues: [simulado, infobip, twilio]
+    Description: Quien manda los SMS. Uno real pide UsaMensajes=si.
+  InfobipUrl: { Type: String, Default: "", Description: "Direccion de la cuenta - xxxxx.api.infobip.com" }
+  InfobipRemitente: { Type: String, Default: "" }
+  TwilioCuenta: { Type: String, Default: "", Description: Empieza por AC }
+  TwilioLlave: { Type: String, Default: "", Description: Nombre de la llave - empieza por SK }
+  TwilioRemitente: { Type: String, Default: "", Description: "Numero (+1...) o servicio (MG...)" }
+
+Rules:
+  UnSmsRealPideSusLlaves:
+    RuleCondition: !Not [!Equals [!Ref Sms, simulado]]
+    Assertions:
+      - Assert: !Equals [!Ref UsaMensajes, "si"]
+        AssertDescription: Para mandar SMS, primero 20-base con UsaMensajes=si y las llaves en clover/mensajes.
 
 Conditions:
   ConAsistente: !Equals [!Ref UsaAsistente, "si"]
   ConMux: !Equals [!Ref UsaMux, "si"]
+  ConMensajes: !Equals [!Ref UsaMensajes, "si"]
 
 Resources:
   Registro:
@@ -108,6 +136,13 @@ Resources:
             - { Name: CLOVER_SES_REGION, Value: !Ref AWS::Region }
             - { Name: CLOVER_SES_CONJUNTO, Value: clover }
             - { Name: CLOVER_SES_TEMA_AVISOS, Value: !ImportValue clover-correo-rebotes }
+            - { Name: CLOVER_PUSH, Value: !Ref Push }
+            - { Name: CLOVER_SMS, Value: !Ref Sms }
+            - { Name: CLOVER_INFOBIP_URL, Value: !Ref InfobipUrl }
+            - { Name: CLOVER_INFOBIP_REMITENTE, Value: !Ref InfobipRemitente }
+            - { Name: CLOVER_TWILIO_CUENTA, Value: !Ref TwilioCuenta }
+            - { Name: CLOVER_TWILIO_LLAVE, Value: !Ref TwilioLlave }
+            - { Name: CLOVER_TWILIO_REMITENTE, Value: !Ref TwilioRemitente }
             - { Name: CLOVER_CORREO_REMITENTE, Value: !Sub "Clover <hola@${Dominio}>" }
             - { Name: CLOVER_PILOTO_CERRADO, Value: !Ref SoloInvitados }
             - { Name: CLOVER_LECTOR_DOCUMENTO, Value: propio }
@@ -166,6 +201,18 @@ Resources:
             - !If
               - ConMux
               - { Name: CLOVER_FACEBOOK_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":facebook::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMensajes
+              - { Name: CLOVER_INFOBIP_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":infobip_llave::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMensajes
+              - { Name: CLOVER_TWILIO_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":twilio_secreto::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMensajes
+              - { Name: CLOVER_EXPO_TOKEN, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":expo_token::"]] }
               - !Ref AWS::NoValue
 
   # La misma imagen con los mismos ajustes y otra orden: solo los trabajos automaticos. Nadie le habla: sin puerto.
@@ -217,6 +264,13 @@ Resources:
             - { Name: CLOVER_SES_REGION, Value: !Ref AWS::Region }
             - { Name: CLOVER_SES_CONJUNTO, Value: clover }
             - { Name: CLOVER_SES_TEMA_AVISOS, Value: !ImportValue clover-correo-rebotes }
+            - { Name: CLOVER_PUSH, Value: !Ref Push }
+            - { Name: CLOVER_SMS, Value: !Ref Sms }
+            - { Name: CLOVER_INFOBIP_URL, Value: !Ref InfobipUrl }
+            - { Name: CLOVER_INFOBIP_REMITENTE, Value: !Ref InfobipRemitente }
+            - { Name: CLOVER_TWILIO_CUENTA, Value: !Ref TwilioCuenta }
+            - { Name: CLOVER_TWILIO_LLAVE, Value: !Ref TwilioLlave }
+            - { Name: CLOVER_TWILIO_REMITENTE, Value: !Ref TwilioRemitente }
             - { Name: CLOVER_CORREO_REMITENTE, Value: !Sub "Clover <hola@${Dominio}>" }
             - { Name: CLOVER_PILOTO_CERRADO, Value: !Ref SoloInvitados }
             - { Name: CLOVER_LECTOR_DOCUMENTO, Value: propio }
@@ -275,6 +329,18 @@ Resources:
             - !If
               - ConMux
               - { Name: CLOVER_FACEBOOK_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":facebook::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMensajes
+              - { Name: CLOVER_INFOBIP_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":infobip_llave::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMensajes
+              - { Name: CLOVER_TWILIO_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":twilio_secreto::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMensajes
+              - { Name: CLOVER_EXPO_TOKEN, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":expo_token::"]] }
               - !Ref AWS::NoValue
 
   ErroresContados:
