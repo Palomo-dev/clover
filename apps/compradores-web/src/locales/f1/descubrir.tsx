@@ -550,6 +550,15 @@ export function Descubrir() {
               Buscar rifadores
             </Link>
           </EstadoVideos>
+        ) : !cargando && !actual && visibles.length === 0 ? (
+          <EstadoVideos icono="video" titulo="Todavía no hay videos" texto="Cuando un rifador publique su rifa, el video sale aquí.">
+            <Link className="cl-btn cl-btn--compra" href="/rifas">
+              Ver rifas
+            </Link>
+            <Link className="cl-btn cl-btn--secundario" href="/perfil/intereses">
+              Mis gustos
+            </Link>
+          </EstadoVideos>
         ) : !cargando && !actual ? (
           <EstadoVideos icono="check" titulo="Viste todos los videos" texto="Puedes verlos otra vez, mirar más rifas o ajustar lo que te gusta.">
             <button type="button" className="cl-btn cl-btn--compra" onClick={desdeElPrimero}>
