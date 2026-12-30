@@ -385,5 +385,6 @@ const estilos = StyleSheet.create({
     backgroundColor: claro.superficieElevada,
   },
   cifra: { ...estilosTexto.display, fontSize: 40, lineHeight: 46, color: claro.texto },
-  entrada: { flex: 1, minWidth: 0, height: 72, padding: 0, outlineWidth: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
+  // Sin el aire propio de la fuente, que en Android bajaba la cifra respecto al «$».
+  entrada: { flex: 1, minWidth: 0, height: 72, padding: 0, includeFontPadding: false, textAlignVertical: "center", outlineWidth: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
 });

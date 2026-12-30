@@ -15,3 +15,4 @@ export * from "./camara";
 export * from "./teclado";
 export * from "./listas";
 export * from "./avanzados";
+export * from "./avisos";

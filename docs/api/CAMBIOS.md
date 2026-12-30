@@ -6,6 +6,11 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 29/12/2026 · El informe de derechos girados se puede bajar (P)
+
+Aditivo, sin migración. `GET /admin/finanzas/derechos.{formato}` acepta `segmento=girados`, igual que la lista en
+pantalla. Antes la descarga de esa pestaña fallaba.
+
 ## 29/12/2026 · Todas las cuentas registradas (P)
 
 Aditivo, sin migración. El panel ya lo usa en Perfiles, «Todos».

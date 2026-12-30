@@ -160,8 +160,10 @@ def test_reportes_de_derechos_comisiones_y_compradores(cliente, db, textos):
     assert "Restrepo" not in texto and "4821" not in texto  # alias, sin apellidos ni documento
     assert cliente.get("/admin/finanzas/compradores.csv", headers=fiscal).status_code == 403
     baja(cliente, "/admin/finanzas/derechos.csv", fiscal, "text/csv")
+    for segmento in ("todos", "por_liquidar", "por_girar", "girados", "devueltos"):  # las pestañas del panel
+        baja(cliente, f"/admin/finanzas/derechos.pdf?segmento={segmento}", camila)
     notas = [e for e in eventos_bitacora(db, "documento.descargado") if e.entidad == "reporte_finanzas"]
-    assert len(notas) == 3 * 3 + 2
+    assert len(notas) == 3 * 3 + 2 + 5
 
 
 def test_los_reportes_suman_lo_mismo_que_la_pantalla(cliente, db):

@@ -1,4 +1,4 @@
-import { Platform, type TextStyle } from "react-native";
+import { Platform, StyleSheet, type StyleProp, type TextStyle } from "react-native";
 import { familia, familiaMovil, tipo, type NivelTipo, type Peso } from "@clover/tokens";
 
 /**
@@ -51,6 +51,26 @@ export function estiloTexto(nivel: NivelTexto = "cuerpo", mono = false): TextSty
     lineHeight: t.alturaLinea,
     letterSpacing: t.espaciadoLetras,
   };
+}
+
+/** Con el renglón más bajo que esto respecto a la letra, la cola de la «g» y la «p» se sale de su caja. */
+const RENGLON_APRETADO = 1.25;
+
+/**
+ * Android corta lo que se sale del renglón: la cola de la «g» y la «p» en los títulos, que van con el interlineado
+ * apretado. No basta con `overflow: visible`, porque junto a un botón lo corta igual: la caja crece por dentro lo que
+ * mide la cola y se devuelve lo mismo por fuera, así nada de alrededor se mueve.
+ */
+export function sinRecorte(estilo: StyleProp<TextStyle>): StyleProp<TextStyle> {
+  if (Platform.OS !== "android") return estilo;
+  const e = StyleSheet.flatten(estilo) ?? {};
+  const base: TextStyle = { overflow: "visible" };
+  if (!e.fontSize || !e.lineHeight || e.lineHeight >= e.fontSize * RENGLON_APRETADO || e.height !== undefined) return [base, estilo];
+  const relleno = e.paddingBottom ?? e.paddingVertical ?? e.padding ?? 0;
+  const margen = e.marginBottom ?? e.marginVertical ?? e.margin ?? 0;
+  if (typeof relleno !== "number" || typeof margen !== "number") return [base, estilo];
+  const cola = Math.ceil(e.fontSize / 5);
+  return [base, estilo, { paddingBottom: relleno + cola, marginBottom: margen - cola }];
 }
 
 /** Cifra (familia de marca, tabular) al nivel que se pida. */

@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { faltan, fecha, fechaHora, miles, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
+import { avancePremio, faltan, fecha, fechaHora, miles, premioRecibido, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
 import { Etiqueta } from '@clover/ui-web';
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { Icono, Marco, Pagina } from '@/locales';
@@ -44,7 +44,7 @@ function agrupar(lista: BoletoConRifa[], reclamos: Reclamo[]): Grupo[] {
     items.sort((a, b) => Number(b.boleto.estado === 'ganador') - Number(a.boleto.estado === 'ganador') || a.boleto.numero.localeCompare(b.boleto.numero));
     const ganador = items.find((i) => i.boleto.estado === 'ganador');
     const reclamo = ganador ? reclamos.find((r) => r.boletoId === ganador.boleto.id) : undefined;
-    const cerrado = reclamo?.combo ? reclamo.combo.entregados === reclamo.combo.total : reclamo?.pasos.declaracion === 'hecho';
+    const cerrado = premioRecibido(reclamo) || (!reclamo?.combo && reclamo?.pasos.declaracion === 'hecho');
     const estado = items[0]?.boleto.estado;
     const seccion: Seccion = ganador && !cerrado ? 'accion' : estado === 'en_venta' || estado === 'sorteo_pendiente' ? 'proximos' : 'realizados';
     grupos.push({ rifaId, items, seccion, reclamo });
@@ -250,6 +250,7 @@ function PorReclamar({ grupo }: { grupo: Grupo }) {
   const ganador = grupo.items.find((i) => i.boleto.estado === 'ganador');
   if (!ganador) return null;
   const { boleto, rifa } = ganador;
+  const avance = avancePremio(grupo.reclamo);
   return (
     <article className="cw-ganado cl-bloque--trebol" aria-label={`${rifa.nombre}, ganaste con el boleto ${boleto.numero}`}>
       <div className="cw-ganado__texto">
@@ -259,9 +260,11 @@ function PorReclamar({ grupo }: { grupo: Grupo }) {
           </Etiqueta>
           {grupo.reclamo && (
             <span>
-              {grupo.reclamo.combo && grupo.reclamo.pasos.identidad === 'hecho'
-                ? `Vas en ${grupo.reclamo.combo.entregados} de ${grupo.reclamo.combo.total}`
-                : `Reclama antes del ${fecha(grupo.reclamo.plazo)}`}
+              {avance === 'por_reclamar'
+                ? `Reclama antes del ${fecha(grupo.reclamo.plazo)}`
+                : grupo.reclamo.combo
+                  ? `Vas en ${grupo.reclamo.combo.entregados} de ${grupo.reclamo.combo.total}`
+                  : 'Ya te lo entregaron'}
             </span>
           )}
         </p>
@@ -276,7 +279,7 @@ function PorReclamar({ grupo }: { grupo: Grupo }) {
           <FotoRifa rifa={rifa} />
         </div>
         <Link className="cl-btn" href={`/boletos/${boleto.id}/premio`}>
-          {grupo.reclamo?.combo ? (grupo.reclamo.pasos.identidad === 'hecho' ? 'Ver tus premios' : 'Reclamar mis premios') : 'Reclamar mi premio'}
+          {avance === 'por_reclamar' ? (grupo.reclamo?.combo ? 'Reclamar mis premios' : 'Reclamar mi premio') : grupo.reclamo?.combo ? 'Ver tus premios' : 'Ver tu premio'}
           <Icono nombre="adelante" />
         </Link>
       </div>
@@ -299,7 +302,9 @@ function FilaRifa({ grupo, resaltada, pedido }: { grupo: Grupo; resaltada: boole
         ? `Ganaste con el ${gano.boleto.numero}`
         : rifa.resultado
           ? `Ganó el ${rifa.resultado.numeroGanador}`
-          : `Se sorteó el ${fecha(rifa.fechaSorteo)}`
+          : boleto.estado === 'no_ganador'
+            ? 'Esta vez no ganaste'
+            : `Se sorteó el ${fecha(rifa.fechaSorteo)}`
       : cuenta
         ? textoCuenta(cuenta)
         : `Sorteo ${fechaHora(rifa.fechaSorteo)}`;

@@ -3,7 +3,7 @@
  * y la serie, cómo sale de ahí (`reglaSorteo` y `numeroGanador`) y la evidencia del resultado oficial.
  * La ruta es de la rifa (`/rifa/[id]/resultado`).
  */
-import { type Boleto, type Rifa, type ResultadoSorteo, ErrorDatos, esCombo, fecha, fechaHora, hora, miles, nombreLoteria, numeroBoleto, reglaSorteo } from "@clover/datos-compradores";
+import { type Boleto, type Rifa, type ResultadoSorteo, ErrorDatos, avancePremio, esCombo, fecha, fechaHora, hora, miles, nombreLoteria, numeroBoleto, reglaSorteo } from "@clover/datos-compradores";
 import { Bloque, CifraMonumental, Logo, useReducirMovimiento } from "@clover/ui-movil";
 import { movimiento } from "@clover/tokens";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
@@ -207,6 +207,7 @@ export default function C11Resultado() {
   if (ganadorMio && esCombo(rifa)) return <GanasteElCombo rifa={rifa} boletoId={ganadorMio.id} numero={ganador} reclamo={reclamo} resultado={resultado} onAtras={volver} />;
 
   if (ganadorMio) {
+    const avance = avancePremio(reclamo);
     return (
       <Pantalla sinZonaInferior style={{ backgroundColor: color.protagonista }}>
         <Cabecera
@@ -222,8 +223,8 @@ export default function C11Resultado() {
           }
         />
         <PanelGanador ganador={ganador}>{contenido}</PanelGanador>
-        <Dock nota={reclamo ? `Tienes hasta el ${fecha(reclamo.plazo)} para empezar. Reclamar no tiene costo.` : "Reclamar no tiene costo."}>
-          <Boton onPress={() => router.push(`/premio/${ganadorMio.id}`)}>Reclamar mi premio</Boton>
+        <Dock nota={avance === "entregado" ? "Ya te lo entregaron. Guardamos el acta de la entrega." : reclamo ? `Tienes hasta el ${fecha(reclamo.plazo)} para empezar. Reclamar no tiene costo.` : "Reclamar no tiene costo."}>
+          <Boton onPress={() => router.push(`/premio/${ganadorMio.id}`)}>{avance === "por_reclamar" ? "Reclamar mi premio" : "Ver mi premio"}</Boton>
         </Dock>
         {hojaEvidencia}
       </Pantalla>

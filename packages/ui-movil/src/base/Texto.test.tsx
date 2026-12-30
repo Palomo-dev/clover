@@ -26,6 +26,24 @@ describe("Texto", () => {
     expect(estiloTexto("cuerpo-fuerte").fontFamily).toBe(familiaMovil.textoSeminegrita);
   });
 
+  it("en Android el texto no se recorta: la cola de la «g» se ve completa", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    await render(<Texto nivel="h1">Aquí van tus regalos</Texto>);
+    const e = estilo(screen.getByText("Aquí van tus regalos"));
+    expect(e.overflow).toBe("visible");
+    expect(e.paddingBottom).toBeGreaterThan(0);
+    expect(Number(e.paddingBottom) + Number(e.marginBottom)).toBe(0);
+  });
+
+  it("en Android ese espacio respeta el margen que ya tenía, y un párrafo normal queda como estaba", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    await render(<Texto nivel="h1" style={{ marginBottom: 12 }}>Página</Texto>);
+    const titulo = estilo(screen.getByText("Página"));
+    expect(Number(titulo.paddingBottom) + Number(titulo.marginBottom)).toBe(12);
+    await render(<Texto>Un párrafo</Texto>);
+    expect(estilo(screen.getByText("Un párrafo")).paddingBottom).toBeUndefined();
+  });
+
   it("los títulos se anuncian como encabezado", async () => {
     await render(<Texto nivel="h1">Hola</Texto>);
     expect(screen.getByRole("header", { name: "Hola" })).toBeTruthy();

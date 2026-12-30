@@ -146,7 +146,7 @@ def opciones_tipo(db: Session, rifa: Rifa) -> dict[str, Any]:
                     *_como_gana_con_loteria(db, cantidad),
                     "Cualquier tamaño del catálogo, también 100.000 boletos.",
                     "El sorteo lo hace y lo transmite la lotería. No necesitas transmitir.",
-                    "Apenas sale el resultado, registras el número ganador y el enlace del resultado.",
+                    "Apenas sale el resultado, Clover lo confirma en dos fuentes y lo publica.",
                 ],
                 "transmision_obligatoria": False,
             },

@@ -7,8 +7,8 @@ Se elige con `CLOVER_NOTIFICADOR=correo` (el núcleo lo conecta: ver infra/PEDID
 `simulado` (o sin la variable) todo sigue igual que hoy: buzón simulado.
 
 Qué hace y qué no:
-- Canal `celular` (ingreso por SMS): error claro `INGRESO_SOLO_CORREO`. En el piloto no hay proveedor de SMS.
-- Canal `sms` (avisos de otros módulos a quien no tiene correo): no se envía; queda en el registro.
+- Canales `celular` (código por SMS) y `sms` (avisos a quien no tiene correo): salen por el proveedor de `CLOVER_SMS`.
+  Sin uno real, o con el piloto cerrado, el código da `INGRESO_SOLO_CORREO` y el aviso queda en el registro.
 - Canal `correo`: pregunta a la **política** registrada (la del módulo `piloto`: invitados, consentimiento, tope
   diario y registro de envíos) si envía, omite o encola. Sin política y con el piloto cerrado
   (`CLOVER_PILOTO_CERRADO=true`, por defecto) se niega a enviar códigos: falla cerrado, nunca abre el registro.
@@ -30,12 +30,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any, Protocol
+from uuid import uuid4
 
 import structlog
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.orm import Session
 
+from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
 
 log = structlog.get_logger("clover.correo")
@@ -343,6 +345,9 @@ class NotificadorCorreo:
         self.config = config
 
     def enviar(self, db: Session, canal: str, destino: str, asunto: str, cuerpo: str) -> None:
+        if canal in ("celular", "sms") and _hay_sms():
+            _enviar_sms(db, destino, cuerpo, es_codigo=canal == "celular")
+            return
         if canal == "celular":
             raise ErrorClover("INGRESO_SOLO_CORREO", "Por ahora el ingreso es solo con correo.", 422)
         tipo = clasificar(asunto, cuerpo) if canal == "correo" else AVISO
@@ -403,6 +408,30 @@ class NotificadorCorreo:
         log.info("correo_enviado", tipo=mensaje.tipo, intentos=intentos)
         if politica is not None:
             politica.registrar(db, mensaje, "enviado", proveedor_id=proveedor_id, intentos=intentos)
+
+
+def _hay_sms() -> bool:
+    from app.modulos.avisos import canales
+
+    sms = canales.sms()
+    return sms is not None and sms.real and obtener_settings().ingreso_celular
+
+
+def _enviar_sms(db: Session, celular: str, texto: str, es_codigo: bool) -> None:
+    """Con el proveedor de `CLOVER_SMS`. Si un código no sale, la persona lo sabe; un aviso no frena lo que lo causó."""
+    from app.modulos.avisos import canales
+
+    try:
+        sms = canales.sms()
+        if sms is None:
+            raise canales.ErrorCanal("sin_proveedor")
+        sms.enviar(db, celular, texto, str(uuid4()))
+    except canales.ErrorCanal as e:
+        log.warning("sms_no_enviado", motivo=e.motivo, codigo=es_codigo)
+        if es_codigo:
+            raise ErrorClover(
+                "SMS_NO_ENVIADO", "No pudimos enviarte el código. Inténtalo de nuevo en un momento.", 503
+            ) from None
 
 
 @lru_cache

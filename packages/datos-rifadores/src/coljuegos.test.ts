@@ -138,6 +138,18 @@ describe('A-06 · sesión única', () => {
     await expect(repo.obtenerRifador()).rejects.toMatchObject({ codigo: 'no-autorizado' });
     expect(token).toBeNull();
     expect(aviso).toHaveBeenCalledTimes(1);
+    expect(aviso).toHaveBeenCalledWith(true);
     expect(pedidas.filter((p) => p.startsWith('POST /acceso'))).toEqual([]);
+  });
+
+  it('sin sesión en el aparato, el aviso dice que no había ninguna que cerrar', async () => {
+    const falsa = (async (entrada: string | URL | Request) =>
+      new URL(String(entrada)).pathname === '/entorno'
+        ? Response.json({ es_ensayo: false, hora_servidor: '2026-12-01T10:00:00-05:00' })
+        : Response.json({ error: { codigo: 'NO_AUTENTICADO', mensaje: 'Ingresa de nuevo para seguir.' } }, { status: 401 })) as typeof fetch;
+    const aviso = vi.fn();
+    const repo = crearRepositorioApi({ url: 'http://api', fetch: falsa, token: () => null, guardarToken: () => undefined, alSesionVencida: aviso });
+    await Promise.allSettled([repo.obtenerInicio(), repo.listarRifas()]);
+    expect(aviso.mock.calls).toEqual([[false]]);
   });
 });

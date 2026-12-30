@@ -799,6 +799,7 @@ export function compradorDe(u: C.UsuarioPublico): Comprador {
     siguiendo: [],
     // El contrato no dice si declaró la mayoría de edad; con los datos completos, sí la declaró.
     mayorDeEdad: u.datos_completos,
+    ...(u.datos_completos === false ? { porCompletar: true as const } : {}),
   };
 }
 
@@ -819,6 +820,7 @@ export function compradorDeCuenta(c: C.CuentaSalida, catalogo?: CatalogoCategori
     intereses,
     siguiendo: [],
     mayorDeEdad: c.mayor_de_edad,
+    ...(c.datos_completos === false ? { porCompletar: true as const } : {}),
   };
 }
 

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core import reloj
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto
+from app.modulos.boletos.numeros import formato_numero
 from app.modulos.juego_responsable import comun, servicio
 from app.modulos.juego_responsable.modelos import (
     Autoexclusion,
@@ -231,7 +232,7 @@ def actividad(db: Session, usuario: Usuario, ano: int | None = None, mes: int | 
                 "devuelto": 0,
             },
         )
-        c["numeros"].append(str(boleto.numero).zfill(len(str((rifa.cantidad_boletos or 1) - 1))))
+        c["numeros"].append(formato_numero(boleto.numero, rifa.cantidad_boletos))
         c["devuelto" if boleto.estado == EstadoBoleto.ANULADO else "valor"] += boleto.precio_pagado
     ganados = db.scalar(
         select(func.count()).where(Boleto.titular_id == usuario.id, Boleto.estado == EstadoBoleto.GANADOR)

@@ -3,7 +3,7 @@
  * (premio por reclamar), luego los próximos sorteos por fecha y al final los sorteos realizados.
  * Arrastrar para actualizar; si falla, la lista anterior queda visible con un aviso.
  */
-import { type BoletoConRifa, type Reclamo, type Rifa, type Rifador, cantidad, esCombo, fecha, numeroBoleto, premioRecibido } from "@clover/datos-compradores";
+import { type BoletoConRifa, type Reclamo, type Rifa, type Rifador, cantidad, avancePremio, esCombo, fecha, numeroBoleto, premioRecibido } from "@clover/datos-compradores";
 import { Bloque, CifraMonumental, Ilustracion } from "@clover/ui-movil";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -225,7 +225,14 @@ function Secciones({ secciones, filtro, ahora, onVerTodos }: { secciones: Return
 function Ganado({ grupo: { rifa, boletos, reclamo } }: { grupo: Grupo }) {
   const ganador = boletos.find((b) => b.estado === "ganador");
   if (!ganador) return null;
-  const entregando = Boolean(reclamo?.combo && reclamo.pasos.identidad === "hecho");
+  const avance = avancePremio(reclamo);
+  const plazo = !reclamo
+    ? null
+    : avance === "por_reclamar"
+      ? `Reclama antes del ${fecha(reclamo.plazo)}`
+      : reclamo.combo
+        ? `Vas en ${reclamo.combo.entregados} de ${reclamo.combo.total}`
+        : "Ya te lo entregaron";
   const numero = numeroBoleto(ganador.numero, rifa.cifras);
   return (
     <Bloque tono="trebol" testID={`grupo-${rifa.id}`}>
@@ -234,7 +241,7 @@ function Ganado({ grupo: { rifa, boletos, reclamo } }: { grupo: Grupo }) {
           <Etiqueta tono="ganador" icono="ganador">
             Ganador
           </Etiqueta>
-          {reclamo ? <Texto nivel="pieFuerte">{entregando ? `Vas en ${reclamo.combo?.entregados} de ${reclamo.combo?.total}` : `Reclama antes del ${fecha(reclamo.plazo)}`}</Texto> : null}
+          {plazo ? <Texto nivel="pieFuerte">{plazo}</Texto> : null}
         </View>
         <View>
           <CifraMonumental tamano="numero" valor={numero} />
@@ -242,7 +249,7 @@ function Ganado({ grupo: { rifa, boletos, reclamo } }: { grupo: Grupo }) {
         </View>
       </Pressable>
       <Boton bloque onPress={() => router.push(`/premio/${ganador.id}`)}>
-        {entregando ? "Ver mis premios" : esCombo(rifa) ? "Reclamar mis premios" : "Reclamar mi premio"}
+        {avance === "por_reclamar" ? (esCombo(rifa) ? "Reclamar mis premios" : "Reclamar mi premio") : esCombo(rifa) ? "Ver mis premios" : "Ver mi premio"}
       </Boton>
     </Bloque>
   );
@@ -254,13 +261,16 @@ function FilaGrupo({ grupo, ahora, linea }: { grupo: Grupo; ahora: Date; linea: 
   const { rifa, boletos } = grupo;
   const primero = boletos[0];
   const gano = boletos.some((b) => b.estado === "ganador");
-  const cuenta = rifa.resultado ? null : cuentaRegresiva(rifa, ahora);
+  const perdio = boletos.every((b) => b.estado === "no_ganador");
+  const cuenta = rifa.resultado || gano || perdio ? null : cuentaRegresiva(rifa, ahora);
   const num = (n: string) => numeroBoleto(n, rifa.cifras);
   const detalle = gano
     ? `Ganaste · ${rifa.loteria || "Número aleatorio"}`
     : rifa.resultado
       ? `Ganó el ${num(rifa.resultado.numeroGanador)} · ${rifa.loteria || "Número aleatorio"}`
-      : `${cuenta?.texto ?? `Sorteo ${fecha(rifa.fechaSorteo)}`} · ${rifa.loteria || "Número aleatorio"}`;
+      : perdio
+        ? `Esta vez no ganaste · ${rifa.loteria || "Número aleatorio"}`
+        : `${cuenta?.texto ?? `Sorteo ${fecha(rifa.fechaSorteo)}`} · ${rifa.loteria || "Número aleatorio"}`;
   const [todos, setTodos] = useState(false);
   const ocultos = todos ? 0 : boletos.length - MAX_VISIBLES;
   return (

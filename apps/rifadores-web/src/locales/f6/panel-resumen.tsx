@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { diaSemana, textoLugar, formatearCantidad, formatearFecha, formatearHora, formatearPesos, numeroBoleto, type CompraMinima, type Entrega, type InstanteISO, type Liquidacion, type ReglasRifa, type ResultadoSorteo, type ResumenVentas, type Rifa, type SelloBoletos } from '@clover/datos-rifadores';
 import { Icono, InsigniaVerificado, TextoApp, useIdioma } from '@clover/ui-web';
+import { letrasDe } from '@/locales/kit';
 import { sinCortar } from '../f5/comun';
 import { nombreSorteo, razonCierre } from './comunes';
 import { EnlaceRifa } from './compartir';
@@ -105,7 +106,9 @@ function BloqueRecaudo(p: PropsResumen) {
         <p className="rw-p-recaudo__rotulo">
           {t(etapa === 'venta' ? 'Recaudo' : 'Recaudo final')} {corte ? <span>{t(corte)}</span> : null}
         </p>
-        <p className={`rw-p-recaudo__valor${cifras.recaudo >= 100_000_000 ? ' rw-p-recaudo__valor--largo' : ''}`}>{t(formatearPesos(cifras.recaudo))}</p>
+        <p className="rw-p-recaudo__valor" style={letrasDe(t(formatearPesos(cifras.recaudo)))}>
+          {t(formatearPesos(cifras.recaudo))}
+        </p>
         <div className="rw-p-recaudo__barra" role="progressbar" aria-label="Boletos vendidos" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${pct} % vendido: ${formatearCantidad(cifras.vendidos)} de ${formatearCantidad(rifa.boletos)} boletos`}>
           <i style={{ width: `${pct}%` }} />
         </div>

@@ -9,6 +9,7 @@ import { Camera } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import * as MediaLibrary from "expo-media-library";
+import { atenderNotificaciones, type AvisosDelSistema } from "@clover/ui-movil";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 /* Solo el tipo: el módulo se carga al usarlo (ver moduloNotificaciones). */
 import type * as ModNotificaciones from "expo-notifications";
@@ -244,25 +245,18 @@ export function configurarNotificaciones() {
   }
 }
 
+/** El proyecto de Expo por donde llegan las notificaciones: lo escribe `eas init` en `app.json`. */
+export const PROYECTO_EXPO = (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
+
+/** `null` en la web y en Expo Go, donde no llegan notificaciones del servidor. */
+export const avisosDelSistema = (): AvisosDelSistema | null => (Platform.OS === "web" || EN_EXPO_GO ? null : (moduloNotificaciones() as AvisosDelSistema | null));
+
 /** Avisa cada vez que se toca una notificación, también la que abrió la app. Devuelve cómo dejar de escuchar. */
 export function alTocarNotificacion(hacer: (datos: unknown) => void): (() => void) | undefined {
   if (Platform.OS === "web" || (EN_EXPO_GO && Platform.OS === "android")) return undefined;
   try {
     const n = moduloNotificaciones();
-    if (!n) return undefined;
-    const atender = (r: ModNotificaciones.NotificationResponse | null) => {
-      if (r) hacer(r.notification.request.content.data);
-    };
-    const primera = n.getLastNotificationResponse();
-    if (primera) {
-      n.clearLastNotificationResponse();
-      atender(primera);
-    }
-    const s = n.addNotificationResponseReceivedListener((r) => {
-      n.clearLastNotificationResponse();
-      atender(r);
-    });
-    return () => s.remove();
+    return n ? atenderNotificaciones(n as AvisosDelSistema, hacer) : undefined;
   } catch {
     return undefined;
   }

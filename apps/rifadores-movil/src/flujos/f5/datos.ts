@@ -11,6 +11,7 @@ import {
   type IdLoteria,
   type ReglasRifa,
 } from "@clover/datos-rifadores";
+import { horaBogota } from "@/datos/reloj";
 
 export const NO_SE_PUEDE_RIFAR = [
   "Dinero, bonos o criptomonedas",
@@ -84,11 +85,11 @@ export function formatearDuracion(segundos: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** Hora local `HH:MM` de un instante (para «Guardado 10:42»). */
+/** Hora de Colombia `HH:MM` de un instante (para «Guardado 10:42»), como el resto de las horas de la app. */
 export function horaLocal(instante: Date | string = new Date()): string {
   const d = typeof instante === "string" ? new Date(instante) : instante;
   if (Number.isNaN(d.getTime())) return "";
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return horaBogota(d.getTime());
 }
 
 /** «Juega los viernes» de una lotería a partir de su día de sorteo. */

@@ -101,6 +101,13 @@
   .cw-num__arriba{flex-direction:column}
   .cw-num__leyenda{min-height:0}
 }
+/* Entre 1024 y 1199 las celdas quedaban de 33 px y los números se tocaban */
+@media (min-width:1024px) and (max-width:1199px){
+  .cw-num__cols{grid-template-columns:104px minmax(0,1fr) 264px;gap:14px}
+  .cw-num__cols.is-sin-bloques{grid-template-columns:minmax(0,1fr) 264px}
+  .cw-num__cols .cw-num__bloque{padding-inline:10px}
+  .cw-num__grilla,.cw-num__grilla > div{gap:4px}
+}
 @media (max-width:1023px){
   .cw-sitio:has(.cw-num__leyenda) .cw-sellofrase__legal{display:none}  /* ya va en el pie, justo debajo */
   .cw-num__buscar{align-self:stretch}

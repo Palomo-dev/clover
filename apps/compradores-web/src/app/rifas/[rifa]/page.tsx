@@ -10,7 +10,7 @@
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, type Boleto, type Rifa, frenoDe, videoDeFicha } from '@clover/datos-compradores';
+import { avancePremio, boletoPrincipal, ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, type AvancePremio, type Boleto, type Rifa, frenoDe, videoDeFicha } from '@clover/datos-compradores';
 import { Aviso, BotonIcono, Etiqueta, Icono, InsigniaVerificado, useIdioma } from '@clover/ui-web';
 import { Marco, Migas } from '@/locales';
 import { BarraAccion, Cargando, Dialogo, Esqueleto, EstadoCentrado } from '@/locales/kit';
@@ -86,7 +86,7 @@ function BloqueCompra({ rifa, vivo, ahora, fuera, children }: { rifa: Rifa; vivo
 }
 
 /** Ventas cerradas o sorteada: tu boleto si tienes, y cómo cerró la venta. */
-function Cierre({ rifa, boleto, ahora }: { rifa: Rifa; boleto: Boleto | null; ahora: Date }) {
+function Cierre({ rifa, boleto, avance, cuantos, ahora }: { rifa: Rifa; boleto: Boleto | null; avance: AvancePremio; cuantos: number; ahora: Date }) {
   const { t } = useIdioma();
   const gano = boleto?.estado === 'ganador';
   const paso = new Date(rifa.fechaSorteo) <= ahora;
@@ -96,12 +96,12 @@ function Cierre({ rifa, boleto, ahora }: { rifa: Rifa; boleto: Boleto | null; ah
       {boleto && (
         <div className={`cw-compra cl-bloque cl-bloque--${gano ? 'trebol' : 'negro'}`}>
           <p>
-            <span>{t('Tu boleto')}</span>
+            <span>{t(cuantos > 1 ? `Tienes ${cuantos} boletos` : 'Tu boleto')}</span>
             <b className="cw-compra__numero">{t(boleto.numero)}</b>
             <span>{t(texto)}</span>
           </p>
           <Link className="cl-btn cl-btn--compra cl-btn--grande cl-btn--bloque" href={gano ? `/boletos/${boleto.id}/premio` : `/boletos/${boleto.id}`}>
-            {t(gano ? 'Reclamar mi premio' : 'Ver mi boleto')}
+            {t(!gano ? 'Ver mi boleto' : avance === 'por_reclamar' ? 'Reclamar mi premio' : 'Ver tu premio')}
             <Icono nombre="adelante" tamano={20} />
           </Link>
         </div>
@@ -223,7 +223,9 @@ export default function PaginaFicha() {
   const tuBoleto = useConsulta(
     async (r) => {
       const mios = (await r.boletos()).filter((b) => b.rifa.id === id);
-      return (mios.find((b) => b.boleto.estado === 'ganador') ?? mios[0])?.boleto ?? null;
+      const boleto = boletoPrincipal(mios)?.boleto ?? null;
+      const reclamo = boleto?.estado === 'ganador' ? await r.reclamo(boleto.id).catch(() => null) : null;
+      return { boleto, avance: avancePremio(reclamo), cuantos: mios.length };
     },
     [id, comprador?.id],
     { activa: conBoleto },
@@ -314,7 +316,7 @@ export default function PaginaFicha() {
     // Ventas en pausa (A-14): el botón queda a la vista, deshabilitado, con la explicación.
     const pausa = cerrada ? null : pausaDeVentas(rifa, conteos, parametros);
     const numeros = `/rifas/${rifa.id}/numeros?desde=${encodeURIComponent(`/rifas/${rifa.id}`)}`;
-    const boleto = tuBoleto.estado === 'listo' ? tuBoleto.datos : null;
+    const boleto = tuBoleto.estado === 'listo' ? tuBoleto.datos.boleto : null;
     const combo = esCombo(rifa) ? cuantosPremios(rifa) : 0;
     const libres = disponibles(rifa);
     const minimo = minimoDe(rifa, libres);
@@ -428,7 +430,7 @@ export default function PaginaFicha() {
                 <div className="cw-larifa__compra">
                   {sinConexion && <Aviso>{t('Los boletos disponibles pueden no estar actualizados. Reconectando…')}</Aviso>}
                   {cerrada ? (
-                    <Cierre rifa={rifa} boleto={boleto} ahora={ahora} />
+                    <Cierre rifa={rifa} boleto={boleto} avance={tuBoleto.datos?.avance ?? 'por_reclamar'} cuantos={tuBoleto.datos?.cuantos ?? 0} ahora={ahora} />
                   ) : (
                     <BloqueCompra rifa={rifa} vivo={enVivo} ahora={ahora} fuera={fuera || otroPais}>
                       {elegir('cl-btn--grande cl-btn--bloque')}

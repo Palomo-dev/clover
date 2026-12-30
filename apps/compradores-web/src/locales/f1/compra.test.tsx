@@ -25,7 +25,8 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-import { ProveedorDatos } from '@/datos/proveedor';
+import { ponerRepositorio, ProveedorDatos } from '@/datos/proveedor';
+import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
 import PaginaNumeros from '@/app/rifas/[rifa]/numeros/page';
 import { validarDatos, datosCompletos, type DatosFormulario } from './ingreso';
 
@@ -81,6 +82,19 @@ describe('C4 · Selector de números', () => {
     fireEvent.click(vendido!);
     expect(await screen.findByText(`El ${vendido!.textContent} ya se vendió.`)).toBeTruthy();
     expect(vendido!.getAttribute('aria-selected')).toBe('false');
+  }, 15000);
+
+  it('abre en el primer bloque con números libres, no en uno ya vendido', async () => {
+    const base = crearRepositorioEjemplo({ latenciaMs: 0 });
+    const bloques: typeof base.bloques = async (...a) => (await base.bloques(...a)).map((b, i) => (i < 3 ? { ...b, disponibles: 0, vendidos: 100 } : b));
+    ponerRepositorio({ ...base, bloques });
+    render(
+      <ProveedorDatos>
+        <PaginaNumeros />
+      </ProveedorDatos>,
+    );
+    expect(await screen.findByRole('grid', { name: /Números del 0300 al 0399/ }, { timeout: 5000 })).toBeTruthy();
+    ponerRepositorio(null);
   }, 15000);
 });
 

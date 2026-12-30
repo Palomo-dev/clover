@@ -29,10 +29,12 @@ export function useSesionReemplazada(): string | null {
 const EVENTO_VENCIDA = 'clover-sesion-vencida';
 
 /** Lo llama el repositorio de la API (`alSesionVencida`) cuando la sesión venció o no hay ninguna. */
-export function avisarSesionVencida() {
+export function avisarSesionVencida(huboSesion = true) {
   if (typeof window === 'undefined') return;
   // Ya está ingresando, o mira una página pública: no hace falta avisarle.
   if (/^\/(bienvenida|registro|rc)(\/|$)/.test(window.location.pathname)) return;
+  // Quien llega por primera vez no tenía sesión que cerrar: va a la bienvenida, donde puede ingresar o crear su cuenta.
+  if (!huboSesion) return window.location.replace('/bienvenida');
   window.dispatchEvent(new Event(EVENTO_VENCIDA));
 }
 

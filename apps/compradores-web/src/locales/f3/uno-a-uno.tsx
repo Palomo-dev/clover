@@ -14,6 +14,7 @@ import {
   type PerfilComprador,
   type Rifa,
   type Rifador,
+  textoTusBoletos,
 } from '@clover/datos-compradores';
 import { Casilla, Chip, Numero } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
@@ -46,7 +47,7 @@ interface Contexto {
   rifa: Rifa | null;
   rifador: Rifador | null;
   perfil: PerfilComprador | null;
-  boleto: BoletoConRifa | null;
+  boletos: BoletoConRifa[];
   bloqueadoPorMi: boolean;
 }
 
@@ -76,7 +77,7 @@ export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
         rifa: ficha?.rifa ?? null,
         rifador: rifador ?? ficha?.rifador ?? null,
         perfil,
-        boleto: boletos.find((b) => b.rifa.id === conv.rifaId) ?? null,
+        boletos: boletos.filter((b) => b.rifa.id === conv.rifaId),
         bloqueadoPorMi: Boolean(priv?.bloqueados.some((b) => b.id === conv.contraparteId)),
       };
     },
@@ -95,7 +96,8 @@ export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
 
   const rifa = ctx.datos?.rifa ?? null;
   const rifador = ctx.datos?.rifador ?? null;
-  const boleto = ctx.datos?.boleto ?? null;
+  const numeros = ctx.datos?.boletos.map((b) => b.boleto.numero) ?? [];
+  const siguen = numeros.length > 1 ? 'Tus boletos siguen vigentes' : numeros.length === 1 ? `${textoTusBoletos(numeros)} sigue vigente` : '';
   const perfilHref = esRifador ? `/rifadores/${conv.contraparteId}?desde=mensajes` : `/compradores/${encodeURIComponent(conv.nombre)}?desde=mensajes`;
 
   const bloquear = async () => {
@@ -145,7 +147,7 @@ export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
   };
 
   const textoBloqueo = esRifador
-    ? `No podrá escribirte.${boleto ? ` Tu boleto ${boleto.boleto.numero} sigue vigente y seguirás viendo el canal de la rifa.` : ''}`
+    ? `No podrá escribirte.${siguen ? ` ${siguen} y seguirás viendo el canal de la rifa.` : ''}`
     : 'No podrá escribirte, ver tu perfil ni invitarte a grupos. No le avisamos.';
 
   const mensajes = hilo.todos;
@@ -177,19 +179,19 @@ export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
               : {
                   texto: 'Bloquear',
                   icono: 'bloquear',
-                  ...(boleto ? { apoyo: `Tu boleto ${boleto.boleto.numero} sigue vigente` } : {}),
+                  ...(siguen ? { apoyo: siguen } : {}),
                   alElegir: preguntar,
                 },
           ]}
         />
         <FranjaSinRed />
-        {esRifador && rifa && <FranjaRifa rifa={rifa} boleto={boleto?.boleto.numero} />}
+        {esRifador && rifa && <FranjaRifa rifa={rifa} numeros={numeros} />}
         {hilo.consulta.estado === 'error' ? (
           <ErrorHilo titulo="No cargó la conversación" alReintentar={hilo.consulta.recargar} />
         ) : hilo.consulta.estado === 'cargando' ? (
           <EsqueletoHilo />
         ) : (
-          <Hilo etiqueta={`Mensajes con ${conv.nombre}`} cuenta={mensajes.length}>
+          <Hilo etiqueta={`Mensajes con ${conv.nombre}`} cuenta={mensajes.length} enviados={hilo.enviados}>
             {solicitud === 'recibida' && enComun ? (
               <p className="cw-p-comun cw-m-comun26">
                 <Icono nombre="usuarios" tam={20} />
@@ -292,7 +294,7 @@ export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
           )}
         </div>
         {esRifador && ctx.estado === 'cargando' && <Esqueleto alto={240} />}
-        {rifa && <TarjetaRifaLado rifa={rifa} numeros={boleto ? [boleto.boleto.numero] : []} />}
+        {rifa && <TarjetaRifaLado rifa={rifa} numeros={numeros} />}
         {(esRifador || solicitud) && (
           <p className="cw-m-seg">
             <Icono nombre="candado" tam={20} />
@@ -326,13 +328,13 @@ export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
 }
 
 /** Renglón bajo la cabecera con la rifa de la que se habla. */
-export function FranjaRifa({ rifa, boleto }: { rifa: Rifa; boleto?: string }) {
+export function FranjaRifa({ rifa, numeros }: { rifa: Rifa; numeros: string[] }) {
   return (
     <Link className="cw-m-franja" href={`/rifas/${rifa.id}`} aria-label={`Ver la rifa ${rifa.nombre}`}>
       <FotoMini rifa={rifa} />
       <span className="cw-m-fila__texto">
         <b>{rifa.nombre}</b>
-        <small>{boleto ? `Tu boleto ${boleto}` : `${pesos(rifa.precioBoleto, rifa.moneda)} · ${sorteaEl(rifa)}`}</small>
+        <small>{textoTusBoletos(numeros) || `${pesos(rifa.precioBoleto, rifa.moneda)} · ${sorteaEl(rifa)}`}</small>
       </span>
       <Icono nombre="adelante" tam={20} />
     </Link>

@@ -21,15 +21,26 @@ si corre el trabajo en segundo plano; para volver a la historia inicial: `python
 import argparse
 import hashlib
 import hmac
+import io
 import json
 import os
+import random
 import re
 import sys
+import tempfile
 import time
 from datetime import datetime, timedelta
 from typing import Any
 
+import cv2
 import httpx
+import numpy as np
+from PIL import Image, ImageDraw
+from reportlab.pdfgen.canvas import Canvas
+
+# Los certificados inventados de las pruebas: el servidor los lee de verdad.
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from tests.identidad import papeles
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
 
@@ -49,9 +60,84 @@ class Fallo(Exception):
     pass
 
 
+# Los archivos que el guion nombra se arman aquí (inventados) y se suben de verdad con este propósito.
+PROPOSITOS = {
+    "certificado-camara": "certificado_camara",
+    "certificacion-bancaria": "certificacion_bancaria",
+    "cedula": "identidad",
+    "selfie": "identidad",
+    "frente": "identidad",
+    "reverso": "identidad",
+    "moto": "foto_premio",
+    "video-premio": "video_premio",
+    "declaracion": "declaracion_jurada",
+    "tarjeta": "acta_entrega",
+    "foto-premio": "foto_entrega",
+    "firma": "foto_entrega",
+    "resultado": "evidencia_resultado",
+    "captura": "evidencia_resultado",
+    "boletin": "evidencia_resultado",
+}
+NOMBRE_DE_ARCHIVO = re.compile(r"[a-z0-9-]+\.(jpg|png|pdf|mp4)")
+
+
+def archivo_de_prueba(nombre: str) -> bytes:
+    """Una imagen, un PDF o un video inventado y distinto cada vez."""
+    azar = random.Random(f"{nombre}{time.time_ns()}")
+    fondo = tuple(azar.randrange(60, 220) for _ in range(3))
+    if nombre.endswith(".pdf"):
+        salida = io.BytesIO()
+        hoja = Canvas(salida)
+        hoja.drawString(72, 700, f"Documento de muestra · {nombre} · {azar.randrange(10**9)}")
+        hoja.save()
+        return salida.getvalue()
+    imagen = Image.new("RGB", (960, 720), fondo)
+    lapiz = ImageDraw.Draw(imagen)
+    for _ in range(40):
+        x, y = azar.randrange(900), azar.randrange(660)
+        color = tuple(azar.randrange(256) for _ in range(3))
+        lapiz.ellipse((x, y, x + azar.randrange(20, 200), y + azar.randrange(20, 200)), fill=color)
+    lapiz.text((40, 40), nombre, fill="white")
+    if nombre.endswith(".mp4"):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = os.path.join(carpeta, "video.mp4")
+            video = cv2.VideoWriter(ruta, cv2.VideoWriter.fourcc(*"mp4v"), 24, (480, 854))
+            base = cv2.resize(np.asarray(imagen), (480, 854))
+            for i in range(24 * 16):  # el mínimo de un video de Descubrir son 15 segundos
+                video.write(np.roll(base, i * 4, axis=1))
+            video.release()
+            with open(ruta, "rb") as f:
+                return f.read()
+    salida = io.BytesIO()
+    imagen.save(salida, "PNG" if nombre.endswith(".png") else "JPEG")
+    return salida.getvalue()
+
+
 class Cliente:
     def __init__(self, base: str) -> None:
         self.http = httpx.Client(base_url=base, timeout=30)
+        self.papeles: dict[str, bytes] = {}
+
+    def subir(self, token: str, nombre: str) -> str:
+        proposito = next((p for inicio, p in PROPOSITOS.items() if nombre.startswith(inicio)), "evidencia")
+        return self.llamar(
+            "POST",
+            "/archivos",
+            token,
+            mostrar=False,
+            data={"proposito": proposito},
+            files={"archivo": (nombre, self.papeles.get(nombre) or archivo_de_prueba(nombre))},
+        )["referencia"]
+
+    def _con_archivos(self, token: str, valor: Any) -> Any:
+        """Cambia cada nombre de archivo por la referencia del archivo ya subido."""
+        if isinstance(valor, dict):
+            return {k: self._con_archivos(token, v) for k, v in valor.items()}
+        if isinstance(valor, list):
+            return [self._con_archivos(token, v) for v in valor]
+        if isinstance(valor, str) and NOMBRE_DE_ARCHIVO.fullmatch(valor):
+            return self.subir(token, valor)
+        return valor
 
     def llamar(
         self,
@@ -65,6 +151,8 @@ class Cliente:
         cabeceras = kw.pop("headers", {})
         if token:
             cabeceras["Authorization"] = f"Bearer {token}"
+            if "json" in kw:
+                kw["json"] = self._con_archivos(token, kw["json"])
         esperados = (esperado,) if isinstance(esperado, int) else esperado
         r = self.http.request(metodo, ruta, headers=cabeceras, **kw)
         for _ in range(5):  # el guion va más rápido que una persona: si choca con el límite por minuto, espera
@@ -146,6 +234,7 @@ def ingresar_panel(c: Cliente, correo: str) -> str:
         "julian.torres": "jtorres",
         "camila.rios": "crios",
         "valentina.ortiz": "vortiz",
+        "santiago.mejia": "smejia",
         "daniel.cardenas": "dcardenas",
     }.get(usuario, usuario)
     paso1 = c.llamar(
@@ -221,6 +310,17 @@ def recorrido(base: str) -> None:
     rifador = ingresar(c, correo_rifador, "rifadores")["token"]
     base_nit = f"9{sello:06d}{sello % 97:02d}"[:9]
     nit = f"{base_nit}-{digito_verificacion(base_nit)}"
+    empresa, chasis = f"MOTOS DEL PACÍFICO {sello} S.A.S.", "9FKRH0710T2000123"
+    hoy = datetime.now().date()
+    c.papeles = {
+        "certificado-camara.pdf": papeles.camara(
+            razon=empresa, nit=nit, representante="ANDRES GOMEZ", cedula=f"10{sello:08d}", fecha=hoy
+        ),
+        "certificacion-bancaria.pdf": papeles.banco(
+            titular=empresa, documento=f"NIT {nit}", tipo="Cuenta Corriente", numero="000000004321", fecha=hoy
+        ),
+        "factura-moto.pdf": papeles.factura(comprador=empresa, documento=f"NIT: {nit}", serial=chasis),
+    }
     perfil = c.llamar(
         "POST",
         "/rifador/registro",
@@ -352,8 +452,8 @@ def recorrido(base: str) -> None:
 
     paso("R10", "Evidencias del premio")
     for tipo, ref, datos in (
-        ("factura", "factura-moto.pdf", {"numero": "000000", "valor": 32_000_000}),
-        ("serial", "chasis.jpg", {"vin": "00000000000000000", "numero_motor": "0000000000"}),
+        ("factura", "factura-moto.pdf", {"numero": "FE-1234", "valor": 32_000_000}),
+        ("serial", "chasis.jpg", {"vin": chasis, "numero_motor": "H410E123456"}),
         ("propiedad", "certificado-inventario.pdf", {}),
     ):
         c.llamar(
@@ -568,6 +668,39 @@ def recorrido(base: str) -> None:
     dato("números", ", ".join(f"{n['texto']} {n['estado_texto']}" for n in f3["numeros"]))
     dato("cobro", f3.get("cobro_texto"))
 
+    paso("C6", "Otra persona compra dos números que no van a ganar")
+    correo_perdedor = f"comprador{sello}@ejemplo.com"
+    perdedor = ingresar(c, correo_perdedor, "compradores")["token"]
+    cedula2 = {"tipo_documento": "cc", "numero_documento": f"30{sello:08d}"}
+    acepta = {"mayor_de_edad": True, "acepta_terminos": True, "autoriza_datos": True}
+    c.llamar(
+        "PUT",
+        "/usuarios/yo/datos",
+        perdedor,
+        json={"nombres": "Mateo", "apellidos": "Pardo", "alias": f"mateo.{sello}", **cedula2, **acepta},
+    )
+    c.llamar(
+        "PUT",
+        "/cuenta/jugador",
+        perdedor,
+        json={
+            **cedula2,
+            "primer_nombre": "Mateo",
+            "primer_apellido": "Pardo",
+            "genero": "masculino",
+            "fecha_nacimiento": "1990-02-11",
+            "nacimiento_municipio": "76001",
+            "expedicion_fecha": "2008-03-01",
+            "expedicion_municipio": "76001",
+            "celular": f"310{sello % 10_000_000:07d}",
+            "municipio": "76001",
+            "confirmados": ["municipio"],
+        },
+    )
+    r4 = c.llamar("POST", f"/rifas/{codigo}/reservas", perdedor, json={"numeros": [500, 501]})
+    p4 = c.llamar("POST", f"/reservas/{r4['id']}/pagos", perdedor, json={"medio": "nequi", "ubicacion": ubicacion})
+    c.llamar("POST", f"/ensayo/pasarela/{p4['referencia']}/resultado", perdedor, json={"resultado": "aprobado"})
+
     # ------------------------------------------------------------------------------------------------
     cierre = datetime.fromisoformat(elegida["cierre_ventas_en"])
     sorteo = datetime.fromisoformat(elegida["sorteo_en"])
@@ -577,8 +710,13 @@ def recorrido(base: str) -> None:
     tokens_admin = {rol: ingresar_panel(c, correo) for rol, correo in ADMINS.items()}
     rifador = ingresar(c, correo_rifador, "rifadores")["token"]
     comprador = ingresar(c, correo_comprador, "compradores")["token"]
-    cer = c.llamar("POST", f"/admin/rifas/{codigo}/cierre-ventas", tokens_admin["fuente1"])
-    rep = cer.get("reporte", cer)
+    cer = c.llamar("POST", f"/admin/rifas/{codigo}/cierre-ventas", tokens_admin["fuente1"], esperado=(200, 201, 409))
+    if "error" in cer:  # el trabajo en segundo plano ya las cerró a su hora
+        dato("el servidor las cerró solo", cer["error"]["mensaje"])
+        cola = c.llamar("GET", "/admin/sorteos", tokens_admin["fuente1"], params={"q": codigo, "por_pagina": 100})
+        cer = next(s for s in cola["items"] if (s.get("rifa_codigo") or s.get("codigo")) == codigo)
+        cer = {"sorteo_id": cer.get("sorteo_id") or cer["id"], **cer}
+    rep = cer.get("reporte") or cer
     dato(
         "reporte previo",
         f"emitidos {rep.get('emitidos')}, vendidos {rep.get('vendidos')}, "
@@ -642,6 +780,11 @@ def recorrido(base: str) -> None:
     )
     dato("tus números", ", ".join(f"{n['numero']} {n['estado']}" for n in pub_res.get("tus_numeros", [])))
     dato("¿ganaste?", pub_res.get("ganaste"))
+    perdedor = ingresar(c, correo_perdedor, "compradores")["token"]
+    suyo = c.llamar("GET", f"/rifas/{codigo}/resultado", perdedor, mostrar=False)
+    dato("quien no ganó", f"ganaste={suyo.get('ganaste')} · premios={len(c.llamar('GET', '/premios', perdedor))}")
+    if suyo.get("ganaste"):
+        raise Fallo("Quien no tiene el número ganador aparece como ganador.")
     anon = c.llamar("GET", f"/rifas/{codigo}/resultado", mostrar=False)
     dato("sin sesión (C11) el nombre del ganador se oculta", anon.get("ganador_nombre_publico"))
 
@@ -685,7 +828,7 @@ def recorrido(base: str) -> None:
         f"/rifador/rifas/{codigo}/entrega/acta",
         rifador,
         json={
-            "serial": "00000000000000000",
+            "serial": chasis,
             "foto_premio_ref": "foto-premio.jpg",
             "tarjeta_propiedad_ref": "tarjeta.pdf",
             "firma_entrega_ref": "firma-entrega.png",

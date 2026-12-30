@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react-native";
+import { render, screen, within } from "@testing-library/react-native";
+import { Text } from "react-native";
 import { color, contraste, temas } from "@clover/tokens";
 import { Aviso } from "./Aviso";
 import { estilo } from "../utiles-prueba";
@@ -12,6 +13,11 @@ describe("Aviso", () => {
     );
     expect(screen.getByTestId("a").props.role).toBe("alert");
     expect(estilo(screen.getByText("El premio vale menos del 40 %.")).color).not.toBe(color.alertaTexto);
+  });
+
+  it("sin título ni texto, lo de adentro queda a la altura del ícono, sin un renglón vacío encima", async () => {
+    await render(<Aviso testID="a" accion={<Text>Están apagadas</Text>} />);
+    expect(within(screen.getByTestId("a")).getAllByText(/^.*$/)).toHaveLength(1);
   });
 
   it("éxito: role status", async () => {

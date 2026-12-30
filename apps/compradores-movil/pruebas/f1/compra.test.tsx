@@ -1,5 +1,8 @@
 import { DURACION_RESERVA_MS, ErrorDatos, MAXIMO_NUMEROS } from "@clover/datos-compradores";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { useState } from "react";
+import { Pressable } from "react-native";
+import { useApp } from "@/estado/app";
 import C4Numeros from "@/pantallas/f1/C4Numeros";
 import C5Ingreso from "@/pantallas/f1/C5Ingreso";
 import C6Pago from "@/pantallas/f1/C6Pago";
@@ -17,6 +20,14 @@ jest.mock("@/permisos/permisos", () => ({
   obtenerUbicacion: jest.fn(async () => null),
   abrirAjustesTelefono: jest.fn(),
 }));
+
+/** Abre C5 cuando la app ya leyó la sesión, como al tocar «Reservar». */
+function Retomar() {
+  const { sesion, porTerminar } = useApp();
+  const [abierta, setAbierta] = useState(false);
+  if (abierta) return <C5Ingreso />;
+  return porTerminar && !sesion ? <Pressable accessibilityLabel="por terminar" onPress={() => setAbierta(true)} /> : null;
+}
 
 beforeEach(limpiar);
 
@@ -125,6 +136,38 @@ describe("C5 · Registro o ingreso", () => {
     for (const casilla of screen.getAllByRole("checkbox")) await fireEvent.press(casilla);
     await fireEvent.press(screen.getByRole("button", { name: "Continuar al pago" }));
     await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/compra\/reserva-/)));
+  });
+
+  it("si cerró la app después del código, vuelve a sus datos y no a un pago que no puede hacer", async () => {
+    const repo = crearRepoPrueba({ sesionIniciada: false });
+    const aMedias = { id: "u-1", nombre: "", apellido: "", alias: "", ciudad: "", correo: "nueva@ejemplo.com", celular: "", documentoTerminaEn: "", intereses: [], siguiendo: [], mayorDeEdad: false, porCompletar: true as const };
+    const original = repo.sesion.bind(repo);
+    let primera = true;
+    repo.sesion = async () => {
+      if (!primera) return original();
+      primera = false;
+      return aMedias;
+    };
+    const registrar = jest.spyOn(repo, "registrar");
+    await pintar(<Retomar />, { repositorio: repo });
+    await fireEvent.press(await screen.findByLabelText("por terminar"));
+    expect(await screen.findByText("Crea tu cuenta")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Nombres"), "Laura");
+    await fireEvent.changeText(screen.getByLabelText("Apellidos"), "Restrepo");
+    await fireEvent.changeText(screen.getByLabelText("Número de documento"), "1000004821");
+    for (const casilla of screen.getAllByRole("checkbox")) await fireEvent.press(casilla);
+    await fireEvent.press(screen.getByRole("button", { name: /Crear mi cuenta|Continuar al pago/ }));
+    await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ contacto: "nueva@ejemplo.com", nombre: "Laura" })));
+  });
+
+  it("si ya pidió muchos códigos dice eso, y no que revise la conexión", async () => {
+    const repo = crearRepoPrueba();
+    repo.enviarCodigo = () => Promise.reject(new ErrorDatos("demasiadas_consultas", "Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana."));
+    await pintar(<C5Ingreso />, { repositorio: repo });
+    await fireEvent.changeText(screen.getByLabelText("Número de celular"), "311 222 3333");
+    await fireEvent.press(screen.getByRole("button", { name: "Enviar código" }));
+    expect(await screen.findByText("Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.")).toBeTruthy();
+    expect(screen.queryByText(/Revisa tu conexión/)).toBeNull();
   });
 });
 

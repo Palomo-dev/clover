@@ -24,6 +24,9 @@ interface EstadoApp {
   errorSesion: boolean;
   reintentarSesion: () => void;
   setSesion: (c: Comprador | null) => void;
+  /** Confirmó su código y le faltan los datos: C5 se abre en ese paso. */
+  porTerminar: Comprador | null;
+  setPorTerminar: (c: Comprador | null) => void;
   /** C18 se muestra al primer ingreso, antes de C17. */
   primerIngreso: boolean;
   terminarPrimerIngreso: () => void;
@@ -49,6 +52,7 @@ const Contexto = createContext<EstadoApp | null>(null);
 export function ProveedorApp({ children, primerIngresoInicial = true }: { children: ReactNode; primerIngresoInicial?: boolean }) {
   const repo = useRepositorio();
   const [sesion, setSesion] = useState<Comprador | null>(null);
+  const [porTerminar, setPorTerminar] = useState<Comprador | null>(null);
   const [cargandoSesion, setCargandoSesion] = useState(true);
   const [errorSesion, setErrorSesion] = useState(false);
   const [intentoSesion, setIntentoSesion] = useState(0);
@@ -67,7 +71,9 @@ export function ProveedorApp({ children, primerIngresoInicial = true }: { childr
       .sesion()
       .then((c) => {
         if (!vivo) return;
-        setSesion(c);
+        /* Cerró la app después del código y antes de dar sus datos: sigue sin cuenta y retoma en ese paso. */
+        if (c?.porCompletar) setPorTerminar(c);
+        else setSesion(c);
         setErrorSesion(false);
       })
       .catch(() => vivo && setErrorSesion(true))
@@ -87,6 +93,7 @@ export function ProveedorApp({ children, primerIngresoInicial = true }: { childr
     () =>
       alPerderSesion((motivo) => {
         setSesion(null);
+        setPorTerminar(null);
         if (motivo === "reemplazada") setSesionReemplazada(true);
         else avisar("Tu sesión venció. Ingresa de nuevo.");
       }),
@@ -114,6 +121,8 @@ export function ProveedorApp({ children, primerIngresoInicial = true }: { childr
         setIntentoSesion((n) => n + 1);
       },
       setSesion,
+      porTerminar: sesion ? null : porTerminar,
+      setPorTerminar,
       primerIngreso,
       terminarPrimerIngreso: () => {
         guardarPreferencia("primer-ingreso", "hecho");
@@ -131,7 +140,7 @@ export function ProveedorApp({ children, primerIngresoInicial = true }: { childr
       sesionReemplazada,
       olvidarReemplazo: () => setSesionReemplazada(false),
     }),
-    [sesion, cargandoSesion, errorSesion, primerIngreso, despuesDeIngresar, notificacionesPreguntadas, avisar, pedidoDeCuenta, sesionReemplazada],
+    [sesion, porTerminar, cargandoSesion, errorSesion, primerIngreso, despuesDeIngresar, notificacionesPreguntadas, avisar, pedidoDeCuenta, sesionReemplazada],
   );
 
   return (

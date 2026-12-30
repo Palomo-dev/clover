@@ -1252,6 +1252,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       return clonar(e.comprador);
     },
 
+    async registrarTelefono() {
+      await pausa();
+    },
+
     async cerrarSesion() {
       await pausa();
       e.sesion = false;

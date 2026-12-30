@@ -33,6 +33,16 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe('R2 · Ingresar', () => {
+  it('si ya pidió muchos códigos dice eso, y no que revise la conexión', async () => {
+    const registrar = () => Promise.reject(new ErrorRepositorio('invalido', 'Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.', 'MUCHOS_CODIGOS_HOY'));
+    montar(<Registro paso="ingresar" />, { ...crearRepositorioEjemplo(), registrar });
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar código' }));
+    expect(await screen.findByText('Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.')).toBeTruthy();
+    expect(screen.queryByText(/Revisa tu conexión/)).toBeNull();
+  });
+});
+
 describe('R1 · Bienvenida', () => {
   it('muestra las reglas y el ejemplo con las cifras de obtenerReglas', async () => {
     montar(<Bienvenida />);

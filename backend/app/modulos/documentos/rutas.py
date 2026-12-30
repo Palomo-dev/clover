@@ -447,7 +447,7 @@ def _reporte_de_finanzas(db: Session, lector: Usuario, listo: Listo, documento: 
 )
 def reporte_derechos(
     formato: Literal["pdf", "xlsx", "csv"],
-    segmento: Literal["todos", "por_liquidar", "por_girar", "devueltos"] = "todos",
+    segmento: Literal["todos", "por_liquidar", "por_girar", "girados", "devueltos"] = "todos",
     filtros: Filtros = Depends(filtros_finanzas),
     lector: Usuario = Depends(ver_finanzas),
     db: Session = Depends(obtener_db),

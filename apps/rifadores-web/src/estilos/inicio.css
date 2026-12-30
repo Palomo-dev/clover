@@ -21,12 +21,12 @@
 
 /* Lo vendido hoy */
 .rw-hoy.cl-bloque{flex-direction:row;align-items:flex-end;gap:40px;padding:28px 32px}
-.rw-hoy__cifra{flex:1 0 auto}
+.rw-hoy__cifra{flex:1;min-width:0;container-type:inline-size}
 .rw-hoy__rotulo,.rw-hoy__apoyo{color:var(--cl-energia);font-weight:600}
 .rw-hoy__rotulo > span{margin-left:6px;opacity:.85}
 .rw-hoy__rotulo i{font-style:normal}
-.rw-hoy__valor{margin-top:6px;color:#fff;font-family:var(--cl-familia-marca);font-size:clamp(2.75rem,4.7vw,4.25rem);line-height:1.08;letter-spacing:-.06em;font-weight:800;white-space:nowrap}
-.rw-hoy__dias{flex:0 1 330px;min-width:0;display:flex;align-items:flex-end;gap:12px;color:#fff}
+.rw-hoy__valor{margin-top:6px;color:#fff;font-family:var(--cl-familia-marca);font-size:min(4.25rem,calc(96cqi / (var(--rw-letras,12) * .46)));line-height:1.08;letter-spacing:-.06em;font-weight:800;white-space:nowrap}
+.rw-hoy__dias{flex:0 1 330px;min-width:236px;display:flex;align-items:flex-end;gap:12px;color:#fff}
 .rw-hoy__dias span{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
 .rw-hoy__dias b{font-size:.8125rem;line-height:1.1875rem;font-weight:700}
 .rw-hoy__dias i{width:100%;height:max(4px,calc(84px*var(--alto)));border-radius:10px 0 10px 10px;background:color-mix(in srgb,var(--cl-energia) 28%,transparent)}
@@ -94,7 +94,7 @@
 @media (max-width:1023px){
   .rw-ini-dos,.rw-ini-dos--verif{grid-template-columns:minmax(0,1fr)}
   .rw-hoy.cl-bloque{gap:28px}
-  .rw-hoy__valor{font-size:3.5rem}
+  .rw-hoy__valor{font-size:min(3.5rem,calc(96cqi / (var(--rw-letras,12) * .46)))}
   .rw-hoy__dias{flex-basis:260px}
   .rw-ini-tope + .rw-ini-dos,.rw-ini-dos + .rw-ini-dos{margin-top:28px}
   .rw-ini-dos{gap:16px}
@@ -111,7 +111,7 @@
   .rw-hoy__rotulo{display:flex;justify-content:space-between;font-size:.9375rem;line-height:1.375rem}
   .rw-hoy__rotulo > span{font-size:.875rem}
   .rw-hoy__rotulo i{display:none}
-  .rw-hoy__valor{font-size:clamp(2.5rem,13.4vw,3.375rem)}
+  .rw-hoy__valor{font-size:min(3.375rem,calc(96cqi / (var(--rw-letras,12) * .46)))}
   .rw-hoy__apoyo{font-size:.9375rem;line-height:1.375rem}
   .rw-hoy__dias{display:none}
   .rw-paso{padding:18px;border-radius:var(--cl-esquina-tarjeta)}

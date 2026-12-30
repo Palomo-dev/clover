@@ -32,6 +32,11 @@ describe("BarraPestanas", () => {
     expect(estilo(screen.getByText("Boletos")).color).toBe("#FFFFFF");
   });
 
+  it("la cápsula no se aplana: en Android perdía las puntas redondas al pasar a la activa", async () => {
+    await render(<BarraPestanas conjunto="rifadores" activa="inicio" alCambiar={() => undefined} />);
+    expect(screen.getByText("Perfil").parent?.props.collapsable).toBe(false);
+  });
+
   it("flota sobre el margen seguro, nunca a menos de 16, y dice cuánto dejar libre", async () => {
     const barra = (margen: number) => (
       <BarraPestanas conjunto="compradores" activa="rifas" alCambiar={() => undefined} margenInferior={margen} testID="b" />

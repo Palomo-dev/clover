@@ -96,6 +96,52 @@ describe("C10 · Detalle de boleto", () => {
   });
 });
 
+describe("C9, C10 y C11 · Un premio entregado o un boleto que perdió", () => {
+  const entregado = () => {
+    const base = repoCon();
+    const original = base.reclamo.bind(base);
+    return repoCon({
+      reclamo: async (id: string) => {
+        const r = await original(id);
+        return { ...r, pasos: { ...r.pasos, identidad: "hecho" }, entrega: { ...r.entrega, actaFirmada: true, recibido: true } } as Awaited<ReturnType<typeof original>>;
+      },
+    });
+  };
+  const pintar = async (ui: React.ReactElement, repo = entregado()) => {
+    await render(<ProveedorDePrueba repositorio={repo}>{ui}</ProveedorDePrueba>);
+  };
+
+  it("la lista no pide reclamarlo otra vez", async () => {
+    await pintar(<C9Boletos />);
+    expect(await screen.findByText(/^Ganaste · /)).toBeTruthy();
+    expect(screen.queryByText(/Reclama/)).toBeNull();
+  });
+
+  it("el resultado dice que ya lo entregaron", async () => {
+    parametros({ id: "nevera-samsung-400" });
+    await pintar(<C11Resultado />);
+    expect(await screen.findByText("Ver mi premio")).toBeTruthy();
+    expect(screen.getByText("Ya te lo entregaron. Guardamos el acta de la entrega.")).toBeTruthy();
+    expect(screen.queryByText("Reclamar mi premio")).toBeNull();
+  });
+
+  it("un boleto que perdió no sigue «confirmando», aunque no venga el número que ganó", async () => {
+    const base = repoCon();
+    const uno = await base.boleto("b-0427");
+    const { resultado: _, ...rifa } = uno.rifa;
+    const perdido = { ...uno, rifa: { ...rifa, estado: "sorteada" as const, fechaSorteo: "2026-11-20T23:00:00-05:00" }, boleto: { ...uno.boleto, estado: "no_ganador" as const } };
+    const repo = repoCon({ boletos: async () => [perdido] as never, boleto: async () => perdido as never });
+    await pintar(<C9Boletos />, repo);
+    expect(await screen.findByText(/^Esta vez no ganaste · /)).toBeTruthy();
+    expect(screen.queryByText(/Confirmando/)).toBeNull();
+    await screen.unmount();
+    parametros({ id: "b-0427" });
+    await pintar(<C10DetalleBoleto />, repo);
+    expect(await screen.findByText("Esta vez no ganaste")).toBeTruthy();
+    expect(screen.queryByText("Confirmando el resultado")).toBeNull();
+  });
+});
+
 describe("C9 y C10 · Varios boletos en la misma rifa", () => {
   const conVarios = async (n: number) => {
     const base = repoCon();

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { avisarSesionReemplazada, avisarSesionVencida } from '@/datos/sesion';
 import { AvisoSesionReemplazada, AvisoSesionVencida } from './sesion-reemplazada';
 
@@ -15,6 +15,16 @@ describe('sesión vencida', () => {
     act(() => avisarSesionVencida());
     expect(screen.getByRole('dialog', { name: 'Ingresa de nuevo' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ingresar' })).toBeTruthy();
+  });
+
+  it('a quien llega por primera vez no le dice que su sesión se cerró: lo lleva a la bienvenida', () => {
+    const reemplazar = vi.fn();
+    vi.stubGlobal('location', { pathname: '/inicio', replace: reemplazar });
+    render(<AvisoSesionVencida />);
+    act(() => avisarSesionVencida(false));
+    vi.unstubAllGlobals();
+    expect(reemplazar).toHaveBeenCalledWith('/bienvenida');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('en el ingreso no interrumpe', () => {

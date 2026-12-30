@@ -43,6 +43,7 @@
           "locationWhenInUsePermission": "Clover usa tu ubicación solo cuando tú lo pides, para llenar la ciudad de tu perfil."
         }
       ],
+      "expo-notifications",
       "expo-secure-store",
       "expo-sharing"
     ],

@@ -1125,6 +1125,21 @@ describe('acceso con código', () => {
     expect(await repo.sesion()).toBeNull();
   });
 
+  it('al salir, este teléfono deja de recibir los avisos de la cuenta', async () => {
+    const { repo, llamadas } = repoCon(
+      {
+        'POST /usuarios/yo/dispositivos': conSesion({ token: 'ExponentPushToken[a/b]', plataforma: 'ios' }),
+        [`DELETE /usuarios/yo/dispositivos/${encodeURIComponent('ExponentPushToken[a/b]')}`]: conSesion({}),
+        'DELETE /acceso/sesiones/actual': conSesion({}),
+      },
+      { token: () => TOKEN },
+    );
+    await repo.registrarTelefono('ExponentPushToken[a/b]', 'ios');
+    await repo.cerrarSesion();
+    const dos = llamadas.filter((l) => l.metodo !== 'GET').map((l) => `${l.metodo} ${l.ruta}`);
+    expect(dos).toEqual(['POST /usuarios/yo/dispositivos', `DELETE /usuarios/yo/dispositivos/${encodeURIComponent('ExponentPushToken[a/b]')}`, 'DELETE /acceso/sesiones/actual']);
+  });
+
   it('completa los datos de C5 con el tipo de documento del contrato', async () => {
     const { repo, llamadas } = repoCon({ 'PUT /usuarios/yo/datos': conSesion(usuario) }, { token: () => TOKEN });
     await repo.registrar({

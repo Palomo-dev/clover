@@ -157,7 +157,7 @@ def test_suerte_presion_o_promesa_del_modelo_se_reemplazan(cliente, db, forzada,
     proveedores.forzar_respuesta(forzada)
     m = preguntar(cliente, token, conv, "¿Cuál me recomiendas?").json()
     assert m["texto"] != forzada
-    assert m["texto"].startswith("Corrijo mi respuesta: todos los números tienen la misma probabilidad")
+    assert m["texto"].startswith("Todos los números tienen la misma probabilidad")
     caso = db.scalar(select(Caso))
     assert caso.origen == OrigenCaso.DETECCION and falla in caso.fallas
     assert caso.respuesta_original == forzada  # A16 ve lo que dijo el modelo

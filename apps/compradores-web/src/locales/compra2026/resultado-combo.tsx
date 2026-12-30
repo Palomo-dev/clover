@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { fecha, pesos, type Reclamo, type ResultadoSorteo, type Rifa } from '@clover/datos-compradores';
+import { avancePremio, fecha, pesos, type Reclamo, type ResultadoSorteo, type Rifa } from '@clover/datos-compradores';
 import { Etiqueta } from '@clover/ui-web';
 import { Icono } from '@/locales';
 import { FotoRifa } from '@/locales/kit';
@@ -11,13 +11,14 @@ import { FotoDePremio } from './dibujos';
 /** «¡Ganaste los 3!» (tablero GanadorCombo): el número, los premios con su fecha máxima y quién responde si falta uno. */
 export function GanasteElCombo({ rifa, boletoId, numero, reclamo, resultado }: { rifa: Rifa; boletoId: string; numero: string; reclamo: Reclamo | null; resultado: ResultadoSorteo }) {
   const n = cuantosPremios(rifa);
+  const avance = avancePremio(reclamo);
   const maximo = (id: string, nombre: string) => {
     const p = reclamo?.combo?.premios.find((x) => x.id === id || x.nombre === nombre);
     return p?.venceEntrega ? fecha(p.venceEntrega) : undefined;
   };
   const reclamar = (
     <Link className="cl-btn" href={`/boletos/${boletoId}/premio`}>
-      Reclamar mis premios
+      {avance === 'por_reclamar' ? 'Reclamar mis premios' : 'Ver tus premios'}
       <Icono nombre="adelante" />
     </Link>
   );
@@ -34,7 +35,7 @@ export function GanasteElCombo({ rifa, boletoId, numero, reclamo, resultado }: {
             <FotoRifa rifa={rifa} />
           </div>
           {reclamar}
-          <small>Reclamar no tiene costo</small>
+          <small>{avance === 'entregado' ? 'Ya te los entregaron todos' : avance === 'en_camino' ? `Vas en ${reclamo?.combo?.entregados ?? 0} de ${n}` : 'Reclamar no tiene costo'}</small>
         </div>
       </section>
       <h2 className="cw-solo-celular">Tus premios</h2>

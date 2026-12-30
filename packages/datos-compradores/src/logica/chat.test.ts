@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { avisoBloqueo, filtrarMensaje, pareceEnlace, pareceTarjeta, pareceTelefono, trozos } from './chat';
+import { avisoBloqueo, boletoPrincipal, filtrarMensaje, pareceEnlace, pareceTarjeta, pareceTelefono, textoTusBoletos, trozos } from './chat';
 
 describe('filtrarMensaje', () => {
   it('oculta un teléfono', () => {
@@ -50,5 +50,21 @@ describe('aviso y tarjetas', () => {
   it('reconoce un número de tarjeta, no un celular', () => {
     expect(pareceTarjeta('4111 1111 1111 1111')).toBe(true);
     expect(pareceTarjeta('310 123 4567')).toBe(false);
+  });
+});
+
+describe('textoTusBoletos', () => {
+  it('nombra todos los boletos de la rifa, no solo el primero', () => {
+    expect(textoTusBoletos([])).toBe('');
+    expect(textoTusBoletos(['0427'])).toBe('Tu boleto 0427');
+    expect(textoTusBoletos(['0427', '0688'])).toBe('Tus boletos 0427 y 0688');
+    expect(textoTusBoletos(['01', '02', '03'])).toBe('Tus boletos 01, 02 y 03');
+    expect(textoTusBoletos(['01', '02', '03', '04'])).toBe('Tienes 4 boletos');
+  });
+
+  it('abre el ganador cuando hay varios', () => {
+    const b = (estado: string) => ({ boleto: { estado } });
+    expect(boletoPrincipal([b('confirmado'), b('ganador')])?.boleto.estado).toBe('ganador');
+    expect(boletoPrincipal([])).toBeNull();
   });
 });

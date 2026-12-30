@@ -175,6 +175,8 @@ export interface RepositorioRifadores extends ServiciosRifador {
   obtenerSesion(): Promise<Sesion | null>;
   /** Cierra la sesión: la anula en el servidor y borra el token del equipo, aunque no haya conexión. */
   cerrarSesion(): Promise<void>;
+  /** A dónde mandar las notificaciones de esta cuenta. Al cerrar la sesión, este teléfono deja de recibirlas. */
+  registrarTelefono(token: string, plataforma: 'ios' | 'android'): Promise<void>;
   obtenerReglas(): Promise<ReglasRifa>;
   /** Lista única de categorías (`GET /categorias/catalogo`). */
   obtenerCategorias(): Promise<Categoria[]>;

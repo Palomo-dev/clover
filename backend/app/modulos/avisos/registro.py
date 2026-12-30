@@ -34,6 +34,12 @@ def _enviar_celular(db):  # type: ignore[no-untyped-def]
     return envios.enviar_pendientes(db, canales_=envios.CELULAR)
 
 
+def _revisar_recibos(db):  # type: ignore[no-untyped-def]
+    from app.modulos.avisos import envios
+
+    return envios.revisar_recibos(db)
+
+
 def _enviar_correo(db):  # type: ignore[no-untyped-def]
     from app.modulos.avisos import envios
     from app.modulos.avisos.modelos import CanalEnvio
@@ -83,6 +89,7 @@ MODULO = Modulo(
         "avisos_repartir": _repartir,
         "avisos_celular": _enviar_celular,
         "avisos_correo": _enviar_correo,
+        "avisos_recibos": _revisar_recibos,
     },
     al_iniciar=_al_iniciar,
     plan_contrato=[

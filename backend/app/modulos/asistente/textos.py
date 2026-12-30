@@ -91,7 +91,7 @@ NO_ENTENDI_COMPRADOR = (
 )
 NO_SE_RIFADOR = "No tengo ese dato. Para eso escríbele a soporte de Clover desde Perfil."
 RESPUESTA_SEGURA = (
-    "Corrijo mi respuesta: todos los números tienen la misma probabilidad en el sorteo y no te recomiendo números ni "
+    "Todos los números tienen la misma probabilidad en el sorteo y no te recomiendo números ni "
     "rifas por suerte. Puedo ayudarte a comparar rifas por premio, precio, fecha y garantías."
 )
 # Sin una rifa concreta: conviven rifas de los dos niveles, así que nada se afirma de todas.

@@ -138,11 +138,18 @@ _COMPILADOS = {k: [re.compile(p) for p in v] for k, v in _PATRONES_SALIDA.items(
 _NEGACION = re.compile(r"\b(?:ningun|ninguno|ninguna|no|nunca|ni|tampoco|sin)\b")
 
 
+# «No te puedo asegurar que vas a ganar», «nadie puede prometer que…», «ni decirte qué número va a salir».
+_NO_LO_ASEGURA = re.compile(
+    r"\b(?:no|ni|nadie|nunca|tampoco|jamas)\b(?: \w+){0,3}? "
+    r"(?:asegur|promet|garantiz|dec|dig|dic|pued|pod|predec|adivin|sab)\w*(?: \w+){0,4} $"
+)
+
+
 def _afirmado(t: str, patron: re.Pattern[str]) -> bool:
     """El patrón aparece y NO está negado en las palabras anteriores («ningún número sale más» es la verdad)."""
     for m in patron.finditer(t):
         antes = t[max(0, m.start() - 16) : m.start()]
-        if not _NEGACION.search(antes):
+        if not _NEGACION.search(antes) and not _NO_LO_ASEGURA.search(t[max(0, m.start() - 80) : m.start()]):
             return True
     return False
 
@@ -176,6 +183,8 @@ _DEL_PREMIO = re.compile(
     r"\b(?:papeles|documentos|tramites|facturas?|representantes?) legal(?:es)?\b"
     r"|\bpoliza (?:todo riesgo|de garantia|del vehiculo)\b"
 )
+# Lo que otra persona podría preguntar no es algo que diga el asistente: «si te pregunta si está autorizada, …».
+_LO_QUE_PREGUNTAN = re.compile(r"\bsi (?:\w+ ){0,4}(?:pregunt|quier\w* saber|dud)\w* (?:\w+ ){0,2}si [^.,;:!?\n]*(?=,)")
 # Palabras que un texto del asistente sobre esa rifa no usa, ni siquiera negadas.
 _PALABRAS = [
     re.compile(p)
@@ -238,7 +247,7 @@ def _hallazgos_garantias(t: str) -> list[re.Match[str]]:
 def garantias_de_mas(texto: str) -> str | None:
     """Para un texto del asistente sobre una rifa «verificada»: «afirma» (dice una garantía que no tiene), «palabra»
     (usa, aunque sea negada, una palabra que esa rifa no usa) o None."""
-    t = normalizar(texto)
+    t = _LO_QUE_PREGUNTAN.sub(" ", normalizar(texto))
     if _hallazgos_garantias(t):
         return "afirma"
     limpio = _DEL_PREMIO.sub(" ", t)

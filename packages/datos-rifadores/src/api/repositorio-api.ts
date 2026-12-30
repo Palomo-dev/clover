@@ -114,6 +114,7 @@ export { enBogota };
 export const OPERACIONES_API = [
   'obtenerSesion',
   'cerrarSesion',
+  'registrarTelefono',
   'obtenerReglas',
   'obtenerCategorias',
   'listarBancos',
@@ -257,7 +258,7 @@ export interface OpcionesApi {
    * La sesión de esta persona venció (o no hay ninguna): el repositorio borra el token y avisa una vez para que la app
    * lleve a ingresar. Sin esta opción, en ensayo se entra con `correoEnsayo`, que puede ser otra cuenta.
    */
-  alSesionVencida?: () => void;
+  alSesionVencida?: (huboSesion: boolean) => void;
 }
 
 /** Código de la API cuando otra sesión de la misma persona reemplazó a esta (A-06). */
@@ -1226,6 +1227,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   let reemplazada = false;
   /** Token que entró solo con `correoEnsayo`: cuando vence, se renueva sin preguntar. */
   let tokenEnsayo: string | null = null;
+  let telefono: string | null = null;
   function entrarEnsayo(): Promise<boolean> {
     if (reemplazada) return Promise.resolve(false);
     entrando ??= intentarEntrar().finally(() => {
@@ -1251,11 +1253,11 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   }
 
   /** Venció la sesión con la que alguien ingresó: nunca se cambia por la cuenta de ensayo. */
-  function avisarVencida() {
+  function avisarVencida(huboSesion: boolean) {
     if (reemplazada) return;
     reemplazada = true;
     guardar(null);
-    opciones.alSesionVencida?.();
+    opciones.alSesionVencida?.(huboSesion);
   }
 
   /** Llamada con sesión: si no hay token (o venció) y es ensayo, entra y reintenta una vez. */
@@ -1286,11 +1288,11 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       if (actual && actual !== usado) return llamar();
       const vencio = !!opciones.alSesionVencida && e instanceof ErrorApi && e.estadoHttp === 401;
       if (vencio && usado && usado !== tokenEnsayo) {
-        avisarVencida();
+        avisarVencida(true);
         throw e;
       }
       if (await entrarEnsayo()) return llamar();
-      if (vencio) avisarVencida();
+      if (vencio) avisarVencida(!!usado && usado !== tokenEnsayo);
       throw e;
     }
   }
@@ -1441,12 +1443,23 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       const s: Sesion = { rifador: rifadorDesdeApi(perfil, cuenta, publico, usuario), hoy: enBogota(e.hora_servidor).fecha, ensayo: e.es_ensayo };
       return s;
     },
+    registrarTelefono: async (token, plataforma) => {
+      await conSesion('/usuarios/yo/dispositivos', { method: 'POST', json: { token, plataforma } });
+      telefono = token;
+    },
     cerrarSesion: async () => {
       const t = leerToken();
+      const suyo = telefono;
+      telefono = null;
       pendiente = null;
       tokenEnsayo = null;
       // Primero se avisa al servidor (la llamada lleva el token) y enseguida se borra aquí: sin conexión también se sale.
-      const aviso = t ? pedir('/acceso/sesiones/actual', { method: 'DELETE' }).catch(() => undefined) : undefined;
+      const aviso = t
+        ? (suyo ? pedir(`/usuarios/yo/dispositivos/${encodeURIComponent(suyo)}`, { method: 'DELETE' }).catch(() => undefined) : Promise.resolve())
+            // El token ya se borró de aquí: va puesto, para que la sesión se cierre después de quitar el teléfono.
+            .then(() => pedir('/acceso/sesiones/actual', { method: 'DELETE', ...(suyo ? { headers: { Authorization: `Bearer ${t}` } } : {}) }))
+            .catch(() => undefined)
+        : undefined;
       guardar(null);
       await aviso;
     },

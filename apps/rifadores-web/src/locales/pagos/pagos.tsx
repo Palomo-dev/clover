@@ -12,7 +12,7 @@ import { descargar } from '@/datos/descargas';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { CampoFecha } from '@/locales/campo-fecha';
 import { bajarPdf } from '@/locales/f6/pdf';
-import { AvisoFlotante, AvisoSinRed, Cargando, Columnas, Dialogo, Encabezado, EstadoCentrado, horaAhora, MiniaturaPremio, useUltimos } from '@/locales/kit';
+import { AvisoFlotante, AvisoSinRed, Cargando, Columnas, Dialogo, Encabezado, EstadoCentrado, horaAhora, letrasDe, MiniaturaPremio, useUltimos } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { ahoraDe, Caja, Renglones } from '@/locales/regalos/comun';
 import { useVariante } from '@/locales/variante';
@@ -116,7 +116,7 @@ function Guardado({ extracto }: { extracto: ExtractoDatos }) {
     <section className="rw-pg-total" aria-label="Tu plata en los últimos 12 meses">
       <div>
         <p>{guardadas?.texto}</p>
-        <strong>{formatearPesos(guardadas?.valor ?? 0)}</strong>
+        <strong style={letrasDe(formatearPesos(guardadas?.valor ?? 0))}>{formatearPesos(guardadas?.valor ?? 0)}</strong>
         <p>{rifas === 0 ? 'No tienes ventas por liberar' : rifas === 1 ? '1 rifa · se libera cuando entregas el premio' : `${rifas} rifas · se liberan cuando entregas cada premio`}</p>
       </div>
       <div>

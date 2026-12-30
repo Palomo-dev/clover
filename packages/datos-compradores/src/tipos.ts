@@ -397,6 +397,8 @@ export interface Comprador {
   intereses: Categoria[];
   siguiendo: Id[];
   mayorDeEdad: boolean;
+  /** Confirmó el código pero no terminó de dar sus datos: con ella todavía no se puede pagar. */
+  porCompletar?: true;
 }
 
 export interface Reserva {

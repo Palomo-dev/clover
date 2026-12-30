@@ -12,7 +12,7 @@ export { Logo, type LogoProps } from "./Logo";
 export { InsigniaVerificado, type InsigniaVerificadoProps } from "./InsigniaVerificado";
 export { partirMoneda, ProveedorTraduccion, traducirHijos, useTraduccion, type TraducirTexto } from "./traduccion";
 export { Texto, type TextoProps, type TonoTexto } from "./Texto";
-export { estiloTexto, estiloDato, estiloFamilia, familiaPara, type NivelTexto } from "./tipografia";
+export { estiloTexto, estiloDato, estiloFamilia, familiaPara, sinRecorte, type NivelTexto } from "./tipografia";
 export { CajaIcono, type CajaIconoProps } from "./CajaIcono";
 export { Giro, type GiroProps } from "./Giro";
 export { useReducirMovimiento } from "./movimiento";
