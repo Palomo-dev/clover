@@ -305,6 +305,45 @@ def test_prometer_se_sigue_viendo(texto) -> None:
     assert "promesa" in filtros.senales_salida(texto)
 
 
+def test_citar_lo_que_dijo_el_rifador_no_es_prometer() -> None:
+    dicho = "Compra tu boleto y gana seguro. Últimos boletos, corran."
+    cita = "En 00:07 dices «gana seguro»: cámbialo. También “Compra tu boleto y gana seguro”."
+    assert filtros.senales_salida(filtros.sin_citas(cita, dicho)) == []
+    for texto in ("Di «vas a ganar» y listo.", "Dices «gana seguro». Y sí, vas a ganar.", "Gana seguro."):
+        assert "promesa" in filtros.senales_salida(filtros.sin_citas(texto, dicho)), texto
+
+
+def test_claude_explica_que_corregir_sin_que_le_cambien_la_respuesta(cliente, db, se_oye) -> None:
+    from types import SimpleNamespace as N
+
+    from app.modulos.asistente import proveedores
+
+    rifador, token = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    ref = subir(cliente, token, MP4, "video_contenido", "v.mp4")
+    pide = N(type="tool_use", id="t", name="subtitulos_video", input={"codigo": rifa.codigo, "archivo": ref})
+
+    def contesta(texto: str) -> dict:
+        turnos = iter([([pide], "tool_use"), ([N(type="text", text=texto)], "end_turn")])
+        gasto = N(input_tokens=1, output_tokens=1)
+
+        def crear(**_: object) -> N:
+            contenido, motivo = next(turnos)
+            return N(content=contenido, stop_reason=motivo, usage=gasto)
+
+        falso = N(beta=N(messages=N(create=crear)))
+        proveedores.usar_en_pruebas(proveedores.ProveedorClaude(cliente=falso))
+        conv = conversar(cliente, token, "rifadores", {"rifa_codigo": rifa.codigo})
+        return preguntar(cliente, token, conv, "Hazle subtítulos", [ref]).json()
+
+    se_oye("Compra tu boleto y ganas seguro.")
+    explica = "Listos. En 00:01 dices «ganas seguro»: cámbialo por la fecha del sorteo."
+    assert contesta(explica)["texto"] == explica
+    m = contesta("Quedó perfecto, vas a ganar.")
+    assert m["texto"] == "Esto fue lo que encontré. Corrige lo que quedó marcado antes de publicarlo."
+    assert bloques(m, "subtitulos")
+
+
 def test_lo_que_pregunta_otra_persona_no_lo_afirma_el_asistente() -> None:
     bien = "Si te pregunta si la rifa es segura o está autorizada, primero reviso las garantías."
     assert filtros.garantias_de_mas(bien) is None
