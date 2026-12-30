@@ -23,12 +23,18 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import eventos, proveedores, reloj
-from app.core.errores import Conflicto, NoEncontrado, SinPermiso
+from app.core.analisis import AnalisisFoto, AnalisisNoDisponible, analisis
+from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.core.paginacion import Paginacion
 from app.modulos.acceso.modelos import Rol, Usuario
+from app.modulos.archivos import servicio as archivos
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import motivos
+from app.modulos.identidad import imagen
+from app.modulos.identidad import texto as lector
 from app.modulos.rifas.modelos import Rifa
+from app.modulos.social_contenido.escucha import dicho
+from app.modulos.social_contenido.vision import cuidado
 from app.modulos.social_mensajes import timbre
 from app.modulos.social_mensajes.modelos import (
     Conversacion,
@@ -47,6 +53,33 @@ TEXTO_ESTADO = {
     EstadoFoto.RETIRADA: "La quitaste",
 }
 _SIN_PUBLICAR = (EstadoFoto.EN_REVISION, EstadoFoto.RECHAZADA)
+SEGURIDAD_LETRA = 80
+
+
+def analizar(db: Session, f: Foto) -> AnalisisFoto:
+    """Lo que ve el reconocedor propio (o, en las pruebas, `core/analisis.py`). `AnalisisNoDisponible` si no abre."""
+    if analisis().nombre != "propio":
+        return analisis().foto(f.referencia)
+    try:
+        archivo = archivos.de_referencia(db, f.referencia)
+        with archivos.abrir(archivo) as flujo:
+            foto = imagen.abrir(flujo.read(), ("JPEG", "PNG", "WEBP"))
+    except (ErrorClover, OSError) as e:
+        raise AnalisisNoDisponible("La foto no abre.") from e
+    visto = cuidado.de_foto(foto)
+    dice = " ".join(r.texto for r in lector.letreros(foto) if r.seguridad >= SEGURIDAD_LETRA)
+    odio = next((h.frase for h in dicho.en_texto(dice) if h.tipo == "odio"), None)
+    fuerte = [n for n, si in (("un arma", visto.armas), ("un desnudo", visto.desnudos)) if si]
+    detalles = {
+        "adultos": "Parece que sale un menor de edad." if visto.menores else "",
+        "violencia": f"Parece que sale {' y '.join(fuerte)}." if fuerte else f"Dice «{odio}»." if odio else "",
+    }
+    return AnalisisFoto(
+        solo_adultos_pb=visto.solo_adultos_pb,
+        sin_violencia_pb=0 if odio else visto.sin_violencia_pb,
+        texto_en_pantalla=dice,
+        detalles={k: v for k, v in detalles.items() if v},
+    )
 
 
 def pide_revision(conv: Conversacion) -> bool:

@@ -1,14 +1,13 @@
 /**
  * Moderación contra la API: A13 videos, A14 reportes, A15 sanciones y A16 calidad del asistente.
  *
- * Lo que el servidor no da (sugerencia, premios entregados, momentos de la transcripción, alias de
- * quien ya no está) queda vacío y la pantalla no lo muestra. Los textos de chequeos y reglas son los
+ * Lo que el servidor no da (sugerencia, premios entregados, alias de quien ya no está) queda vacío y la pantalla no lo muestra. Los textos de chequeos y reglas son los
  * del servidor cuando el panel no conoce el código.
  */
 import type { AccionDobleAprobacion, IdCaso, IdReporte, IdRifa, IdUsuario, IdVideo, Motivo, Resultado, Riesgo, Rifa, TipoUsuario } from "../tipos/comun";
 import type {
   Apelacion, ColaAsistente, ColaReportes, ColaSanciones, ColaVideos, DestinoEscalamiento, DetalleConversacion, DetalleReporte, DetalleSancion,
-  DetalleVideo, DiasSuspension, EstadoChequeo, EstadoConversacion, EstadoFilaSancion, EstadoSancion, EstadoVideo, FichaUsuarioModeracion,
+  DetalleVideo, DiasSuspension, EtiquetaHallazgo, LineaTranscripcion, EstadoChequeo, EstadoConversacion, EstadoFilaSancion, EstadoSancion, EstadoVideo, FichaUsuarioModeracion,
   FilaConsumo, FilaConversacion, FilaReporte, FilaSancion, FilaVideo, Hilo, IdApelacion, IdConversacion, IdElementoModeracion, IdGrupo, IdSancion,
   MensajeHilo, MotivoModeracion, ObjetivoReporte, OrigenConversacion, PedidoPendiente, RepositorioModeracion, Responsable, ResumenSancion, Sancion,
   SancionPedida, TablaConsumo, TipoObjetivoReporte, TipoSancion,
@@ -70,6 +69,22 @@ function bloqueoDe(x: J, rifa: J): DetalleVideo["aprobarBloqueado"] {
   return x.preparacion === "fallida" ? "no_preparado" : undefined;
 }
 
+/** Lo que marca el servidor en lo dicho y en los letreros. */
+const HALLAZGOS: Record<string, EtiquetaHallazgo> = {
+  promesa: "promesa_ganar", escasez: "escasez_falsa", contacto: "contacto_fuera", odio: "odio_amenaza",
+};
+
+const lineasDe = (v: unknown): LineaTranscripcion[] =>
+  lista(v).map((l) => {
+    const trozos = lista(l.trozos);
+    const marcado = trozos.map((t) => HALLAZGOS[texto(t.hallazgo) ?? ""]).find(Boolean);
+    return {
+      inicio: numero(l.inicio) ?? 0,
+      trozos: trozos.map((t) => ({ texto: typeof t.texto === "string" ? t.texto : "", ...(t.hallazgo ? { hallazgo: true } : {}) })),
+      ...si("etiqueta", marcado),
+    };
+  });
+
 function detalleVideo(x: J, s: SesionNucleo, ahora: string): DetalleVideo {
   const f = filaVideo(x);
   const rifa = obj(x.rifa) ?? {};
@@ -86,6 +101,7 @@ function detalleVideo(x: J, s: SesionNucleo, ahora: string): DetalleVideo {
   const retiro = obj(x.retiro);
   const publicacion = obj(x.publicacion);
   const origen = texto(retiro?.origen);
+  const voz = obj(x.voz);
   // En un retirado, `decision` es el retiro: aquí se queda con quién lo publicó.
   const decidio = retiro ? publicacion?.por : decision?.decidido_por;
   return {
@@ -140,11 +156,18 @@ function detalleVideo(x: J, s: SesionNucleo, ahora: string): DetalleVideo {
       confianza: numero(c.confianza) ?? null,
     })),
     sugerencia: null,
-    transcripcion: [],
+    transcripcion: lineasDe(x.transcripcion_lineas),
     ...si("transcripcionTexto", texto(x.transcripcion)),
+    ...(voz?.se_entiende === false ? { transcripcionIncompleta: Math.floor((numero(voz.claro_pb) ?? 0) / 100) } : {}),
+    ...(voz?.habla === false ? { sinVoz: true } : {}),
     ...(texto(x.url_contenido) ? { archivo: `/videos/archivo?id=${r(f.id)}` } : {}),
     ...si("revision", revisionDe(x.revision_automatica)),
-    textoEnPantalla: lista(x.texto_en_pantalla).map((t) => ({ inicio: segundos(t.inicio), fin: segundos(t.fin), texto: texto(t.texto) ?? "" })),
+    textoEnPantalla: lista(x.letreros).map((t) => ({
+      inicio: numero(t.inicio) ?? 0,
+      fin: numero(t.fin) ?? 0,
+      texto: texto(t.texto) ?? "",
+      ...si("etiqueta", HALLAZGOS[texto(t.hallazgo) ?? ""]),
+    })),
     historial: eventos(x.historial),
     ...(retiro
       ? {
@@ -293,7 +316,7 @@ function detalleReporte(x: J, s: SesionNucleo, ahora: string, video: J | null, p
         rifa: d?.rifa.nombre ?? texto(x.titulo) ?? "",
         publicado: d?.recibido ?? fechaHora(x.recibido_en) ?? "",
         duracion: d?.duracion ?? 0,
-        transcripcion: d?.transcripcionTexto ? [{ inicio: 0, trozos: [{ texto: d.transcripcionTexto }] }] : [],
+        transcripcion: d?.transcripcion.length ? d.transcripcion : d?.transcripcionTexto ? [{ inicio: 0, trozos: [{ texto: d.transcripcionTexto }] }] : [],
       },
     };
   } else if (tipo === "grupo") {

@@ -4,6 +4,7 @@ import os
 import shutil
 import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 from typing import BinaryIO
 
 import cv2
@@ -14,6 +15,7 @@ from app.modulos.identidad.imagen import Foto, reducir
 os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "protocol_whitelist;file")
 
 CUANTOS = 12
+PARA_CUIDAR = 3 * CUANTOS  # más seguidas; de cada tres, la del medio es una de las `CUANTOS`
 LADO = 960
 LADO_MAXIMO = 8192
 CAJAS = (b"ftyp", b"moov", b"wide", b"mdat", b"free", b"skip")  # cómo empieza un MP4 o un MOV
@@ -27,6 +29,7 @@ class VideoNoAbre(Exception):
 class Cuadro:
     segundo: float
     foto: Foto
+    lugar: int = 0
 
 
 def sacar(flujo: BinaryIO, cuantos: int = CUANTOS) -> list[Cuadro]:
@@ -39,13 +42,13 @@ def sacar(flujo: BinaryIO, cuantos: int = CUANTOS) -> list[Cuadro]:
         with copia:
             copia.write(comienzo)
             shutil.copyfileobj(flujo, copia, 1024 * 1024)
-        return _leer(copia.name, cuantos)
+        return leer(copia.name, cuantos)
     finally:
         os.unlink(copia.name)
 
 
-def _leer(ruta: str, cuantos: int) -> list[Cuadro]:
-    video = cv2.VideoCapture(ruta, cv2.CAP_FFMPEG)
+def leer(ruta: str | Path, cuantos: int = CUANTOS) -> list[Cuadro]:
+    video = cv2.VideoCapture(str(ruta), cv2.CAP_FFMPEG)
     try:
         ancho, alto = video.get(cv2.CAP_PROP_FRAME_WIDTH), video.get(cv2.CAP_PROP_FRAME_HEIGHT)
         total, por_segundo = video.get(cv2.CAP_PROP_FRAME_COUNT), video.get(cv2.CAP_PROP_FPS)
@@ -57,7 +60,7 @@ def _leer(ruta: str, cuantos: int) -> list[Cuadro]:
             video.set(cv2.CAP_PROP_POS_MSEC, segundo * 1000)
             bien, foto = video.read()
             if bien and foto is not None:
-                salida.append(Cuadro(segundo, reducir(foto, LADO)))
+                salida.append(Cuadro(segundo, reducir(foto, LADO), i))
         if not salida:
             raise VideoNoAbre("sin fotos")
         return salida

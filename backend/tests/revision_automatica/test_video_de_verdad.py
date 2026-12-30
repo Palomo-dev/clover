@@ -11,7 +11,10 @@ from app.modulos.revision_automatica import motor
 from app.modulos.revision_automatica.modelos import Accion, Area, Color
 from app.modulos.social_contenido import contenido
 from app.modulos.social_contenido.modelos import EstadoVideo, Video, VideoContenido
+from app.modulos.social_contenido.vision.cuidado import Cuidado
+from tests.fabricas import cabeceras
 from tests.revision_automatica.test_revision import _con_video, claves, ultima
+from tests.social_contenido.ayudas import moderador
 from tests.social_contenido.test_vision_contenido import _vio
 
 
@@ -32,15 +35,79 @@ def test_espera_a_que_el_reconocedor_mire_y_no_dice_un_color_antes(cliente, db) 
     assert (r.color, r.accion) == (None, Accion.PENDIENTE) and r.reintentar_en is not None
 
 
-def test_el_premio_que_se_ve_cumple_y_lo_que_no_se_mide_lo_mira_una_persona(cliente, db, monkeypatch) -> None:
+SE_ENTIENDE = "Hola, les muestro la moto que estamos rifando este mes."
+
+
+def _revisado(db: Any, video: Any, monkeypatch: Any, **visto: Any) -> Any:
+    _vio(monkeypatch, **({"producto": ("moto-urbana", 9700), "parte": (0, 20, 9600)} | visto))
+    contenido.reconocer_videos(db)
+    motor.procesar(db)
+    return ultima(db, Area.VIDEOS, video.id)
+
+
+def test_un_video_bien_hecho_queda_todo_en_verde(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    r = _revisado(db, video, monkeypatch, dicho=SE_ENTIENDE)
+    assert claves(r) == {} and r.color == Color.VERDE
+
+
+def test_si_nadie_habla_lo_dice_y_no_frena(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    r = _revisado(db, video, monkeypatch)
+    assert _razon(r, "voz")["detalle"] == "No habla nadie." and claves(r) == {}
+
+
+def test_una_promesa_dicha_se_muestra_con_su_segundo(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    r = _revisado(db, video, monkeypatch, dicho="Compra tu boleto hoy y ganas seguro")
+    assert claves(r) == {"promesas_dichas": "amarillo"} and r.accion == Accion.A_UNA_PERSONA
+    assert _razon(r, "promesas_dichas")["detalle"] == "Dice «ganas seguro» en 0:05."
+
+
+def test_lo_que_casi_no_se_entiende_lo_oye_una_persona(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    r = _revisado(db, video, monkeypatch, dicho=SE_ENTIENDE, claro=0.7)
+    assert claves(r) == {"voz": "amarillo", "promesas_dichas": "amarillo"}
+
+
+def test_un_telefono_dicho_se_nota(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    r = _revisado(db, video, monkeypatch, dicho="Llámame al tres cero cero, uno dos tres, cuarenta y cinco, sesenta")
+    assert claves(r) == {"contacto_dicho": "amarillo"} and "Dice «" in _razon(r, "contacto_dicho")["detalle"]
+
+
+def test_un_menor_lo_mira_una_persona_y_un_arma_lo_frena(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    r = _revisado(db, video, monkeypatch, cuidado=Cuidado(4000, 9950, (3, 7), (), ()))
+    assert claves(r) == {"adultos": "amarillo"}
+    assert _razon(r, "adultos")["detalle"] == "Parece que sale un menor de edad en 0:03 y 0:07."
+
+    *_, otro = _con_video(cliente, db)
+    r = _revisado(db, otro, monkeypatch, cuidado=Cuidado(9900, 1000, (), (), (5,)))
+    assert claves(r) == {"violencia": "rojo"} and r.accion == Accion.FRENADA
+    assert _razon(r, "violencia")["detalle"] == "Parece que sale un arma en 0:05."
+
+
+def test_quien_revisa_ve_lo_que_se_dijo_por_segundos(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    _revisado(db, video, monkeypatch, dicho="Compra hoy y ganas seguro", pantalla=[(2, "Todos ganan")])
+    _, t = moderador(db)
+    d = cliente.get(f"/admin/videos/{video.codigo}", headers=cabeceras(t)).json()
+    assert d["voz"]["habla"] is True
+    [linea] = d["transcripcion_lineas"]
+    assert [x["hallazgo"] for x in linea["trozos"]] == [None, "promesa"]
+    assert d["letreros"] == [{"inicio": 2, "fin": 2, "texto": "Todos ganan", "hallazgo": "promesa"}]
+
+
+def test_si_el_sonido_no_se_pudo_oir_lo_mira_una_persona(cliente, db, monkeypatch) -> None:
     *_, video = _con_video(cliente, db)
     motor.procesar(db)
-    _vio(monkeypatch, producto=("moto-urbana", 9700), parte=(0, 20, 9600))
+    _vio(monkeypatch, producto=("moto-urbana", 9700), parte=(0, 20, 9600), sin_oir=True)
     assert contenido.reconocer_videos(db, 1) == 1  # primero el que espera revisión, antes que el ya publicado
     motor.procesar(db)  # sin esperar el minuto: al terminar de mirar, adelanta el caso
     r = ultima(db, Area.VIDEOS, video.id)
     assert _razon(r, "premio")["color"] == Color.VERDE and _razon(r, "premio")["valor_pb"] == 9600
-    assert claves(r) == dict.fromkeys(("voz", "promesas_dichas", "adultos", "violencia"), "amarillo")
+    assert claves(r) == dict.fromkeys(("voz", "promesas_dichas"), "amarillo")
     assert "no lo mide" in _razon(r, "voz")["detalle"] and _razon(r, "voz")["valor_pb"] is None
     assert (r.color, r.accion) == (Color.AMARILLO, Accion.A_UNA_PERSONA) and r.sin_analisis is False
     db.expire_all()

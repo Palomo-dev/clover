@@ -348,7 +348,7 @@ export const FILTROS_CHEQUEO_API: { codigo: string; filtro: string }[] = [
 /** Etiqueta de un hallazgo en la transcripción o el texto en pantalla. */
 export type EtiquetaHallazgo =
   | "promesa_ganar" | "escasez_falsa" | "coincide_rifa" | "no_coincide_rifa"
-  | "dinero_efectivo" | "posible_menor" | "audio_incompleto";
+  | "dinero_efectivo" | "posible_menor" | "audio_incompleto" | "contacto_fuera" | "odio_amenaza";
 
 export const TEXTO_HALLAZGO: Record<EtiquetaHallazgo, string> = {
   promesa_ganar: "Promesa de ganar",
@@ -358,6 +358,8 @@ export const TEXTO_HALLAZGO: Record<EtiquetaHallazgo, string> = {
   dinero_efectivo: "Dinero en efectivo",
   posible_menor: "Posible menor de edad",
   audio_incompleto: "Audio incompleto",
+  contacto_fuera: "Contacto por fuera",
+  odio_amenaza: "Odio o amenaza",
 };
 
 export interface FiltroVideos extends FiltroCola {
@@ -480,14 +482,16 @@ export interface DetalleVideo {
   chequeos: Chequeo<string>[];
   sugerencia: SugerenciaModeracion | null;
   transcripcion: LineaTranscripcion[];
-  /** Confianza de la transcripción cuando quedó incompleta (VD-00316: 58 %). */
   /** Lo que dice el video sin marcas de tiempo, cuando el análisis solo entrega el texto. */
   transcripcionTexto?: string;
   /** Ruta del archivo en el panel, para verlo de verdad. */
   archivo?: string;
   /** Lo que encontró la revisión automática. */
   revision?: RevisionAutomatica;
+  /** Confianza de la transcripción cuando quedó incompleta (VD-00316: 58 %). */
   transcripcionIncompleta?: number;
+  /** Ya se oyó y nadie habla. */
+  sinVoz?: boolean;
   textoEnPantalla: TextoEnPantalla[];
   historial: EventoModeracion[];
   /** Borrador del diálogo de rechazo (o de aprobar con falla), para «Usar como motivo». */

@@ -29,6 +29,13 @@ def miles(n: int) -> str:
     return f"{n:,}".replace(",", ".")
 
 
+def quedan_muchos(db: Session, rifa: Rifa) -> tuple[bool, int, int]:
+    """¿Es mentira decir que se acaban los boletos? Con los que quedan y el total."""
+    _vendidos, disponibles = conteos(db, [rifa]).get(rifa.id, (0, rifa.cantidad_boletos or 0))
+    total = rifa.cantidad_boletos or 1
+    return disponibles * 10_000 >= int(comun.parametro(db, "soc_escasez_umbral_pb")) * total, disponibles, total
+
+
 def conteos(db: Session, rifas: Iterable[Rifa]) -> dict[uuid.UUID, tuple[int, int]]:
     """{rifa_id: (vendidos, disponibles)}. Sin filas de números (no publicada): todo disponible."""
     lista = list(rifas)

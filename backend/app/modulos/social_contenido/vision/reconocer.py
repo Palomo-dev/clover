@@ -47,15 +47,17 @@ class Visto:
     formato: Hallazgo = Hallazgo("otro", 0)
     otros: list[Hallazgo] = field(default_factory=list)  # productos que se ven y no son de la rifa
     letreros: str = ""  # lo escrito en el video, tal como se lee
+    pantalla: list[tuple[int, str]] = field(default_factory=list)  # segundo y lo que dice esa foto
 
 
 def _pb(x: float) -> int:
     return max(0, min(10000, round(float(x) * 10000)))
 
 
-def mirar(cuadros: list[Cuadro], duracion: int, premios: list[Premio]) -> Visto:
+def mirar(cuadros: list[Cuadro], duracion: int, premios: list[Premio], e: np.ndarray | None = None) -> Visto:
+    """`e`: las mismas fotos ya convertidas por `modelo.convertir`, si se tienen."""
     visto = Visto(len(cuadros))
-    e = modelo.convertir([c.foto for c in cuadros])
+    e = modelo.convertir([c.foto for c in cuadros]) if e is None else e
     segundos = np.array([c.segundo for c in cuadros])
     parecidos = modelo.productos(e)
     for p in premios:
@@ -64,7 +66,7 @@ def mirar(cuadros: list[Cuadro], duracion: int, premios: list[Premio]) -> Visto:
             if h is not None:
                 visto.productos[p.id] = h
     visto.partes = _partes(parecidos, segundos, duracion, premios)
-    letras, visto.letreros = _letreros(cuadros)
+    letras, visto.letreros, visto.pantalla = _letreros(cuadros)
     visto.marcas = _marcas(letras, premios)
     visto.otros = _otros(parecidos, segundos, {p.categoria for p in premios})
     visto.formato = _formato(cuadros, e, parecidos, letras)
@@ -125,10 +127,11 @@ def _partes(
     return salida
 
 
-def _letreros(cuadros: list[Cuadro]) -> tuple[list[tuple[str, float]], str]:
-    """Por foto leída: lo que dice, en `llano`, y qué parte de la foto ocupa. Y todo lo escrito, sin repetir."""
+def _letreros(cuadros: list[Cuadro]) -> tuple[list[tuple[str, float]], str, list[tuple[int, str]]]:
+    """Por foto leída: lo que dice, en `llano`, y qué parte de la foto ocupa. Todo lo escrito, sin repetir. Y en qué
+    segundo se leyó cada cosa."""
     salto = max(1, len(cuadros) // LECTURAS)
-    salida = []
+    salida, pantalla = [], []
     dicho: dict[str, None] = {}
     for c in cuadros[::salto][:LECTURAS]:
         renglones = [r for r in lector.letreros(c.foto) if r.seguridad >= SEGURIDAD_LETRA]
@@ -136,7 +139,9 @@ def _letreros(cuadros: list[Cuadro]) -> tuple[list[tuple[str, float]], str]:
         area = sum((r.x2 - r.x1) * r.alto for r in renglones) / (alto * ancho)  # la foto ya viene de 960 o menos
         salida.append((texto.llano(" ".join(r.texto for r in renglones)), float(area)))
         dicho.update(dict.fromkeys(r.texto for r in renglones))
-    return salida, " ".join(dicho)[:LETRAS_GUARDADAS]
+        if renglones:
+            pantalla.append((int(c.segundo), " ".join(r.texto for r in renglones)[:LETRAS_GUARDADAS]))
+    return salida, " ".join(dicho)[:LETRAS_GUARDADAS], pantalla
 
 
 def _marcas(letras: list[tuple[str, float]], premios: list[Premio]) -> dict[str, Hallazgo]:

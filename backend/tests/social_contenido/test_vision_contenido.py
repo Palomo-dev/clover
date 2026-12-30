@@ -11,9 +11,11 @@ from sqlalchemy import func, select
 
 from app.modulos.rifas.modelos import PremioRifa
 from app.modulos.social_contenido import contenido, gustos
+from app.modulos.social_contenido.escucha import voz
 from app.modulos.social_contenido.modelos import PremioDetalle, VideoContenido, VideoPremio
 from app.modulos.social_contenido.vision import catalogo, cuadros, modelo, reconocer
 from app.modulos.social_contenido.vision.cuadros import Cuadro, VideoNoAbre
+from app.modulos.social_contenido.vision.cuidado import Cuidado
 from app.modulos.social_contenido.vision.reconocer import Hallazgo, Premio, Visto
 from tests.fabricas import CARRO, CELULAR, cabeceras, crear_combo, crear_rifador, crear_usuario
 from tests.social_contenido.ayudas import moderador, video_directo
@@ -31,10 +33,14 @@ def _nombrar(db: Any, video: Any, nombre: str) -> Any:
     return video
 
 
-def _vio(monkeypatch: Any, **k: Any) -> None:
-    """El reconocedor responde `k` para el primer premio: producto, marca, partes, formato, otros."""
+SANO = Cuidado(9900, 9900, (), (), ())
 
-    def mirar(fotos: Any, duracion: int, premios: list[Premio]) -> Visto:
+
+def _vio(monkeypatch: Any, **k: Any) -> None:
+    """El reconocedor responde `k` para el primer premio: producto, marca, partes, formato, otros. También lo que se
+    oye (`dicho`: palabras una por segundo) y si es sano (`cuidado`)."""
+
+    def mirar(flujo: Any, duracion: int, premios: list[Premio]) -> contenido.Mirado:
         v = Visto(12)
         uno = premios[0].id
         if k.get("producto"):
@@ -45,10 +51,12 @@ def _vio(monkeypatch: Any, **k: Any) -> None:
         v.formato = Hallazgo(*k.get("formato", ("otro", 0)))
         v.otros = [Hallazgo(*x) for x in k.get("otros", ())]
         v.letreros = k.get("letreros", "")
-        return v
+        v.pantalla = k.get("pantalla", [])
+        palabras = [voz.Palabra(w, float(i), k.get("claro", 0.99)) for i, w in enumerate(k.get("dicho", "").split())]
+        oido = None if k.get("sin_oir") else voz.Oido(tuple(palabras), bool(palabras))
+        return contenido.Mirado(v, k.get("cuidado", SANO), tuple(range(12)), oido)
 
-    monkeypatch.setattr(cuadros, "sacar", lambda flujo, *_: [])
-    monkeypatch.setattr(reconocer, "mirar", mirar)
+    monkeypatch.setattr(contenido, "_mirar", mirar)
     monkeypatch.setattr(contenido, "_abrir", lambda db, video: io.BytesIO())
 
 
@@ -334,15 +342,15 @@ def test_el_tipo_de_video_que_le_gusta_desempata(cliente, db) -> None:
 def test_un_video_que_rompe_el_reconocedor_no_deja_sin_mirar_a_los_demas(db, monkeypatch) -> None:
     _video(db, "Motos"), _video(db, "Motos")
     _vio(monkeypatch, producto=("moto-deportiva", 9200))
-    bien, veces = reconocer.mirar, []
+    bien, veces = contenido._mirar, []
 
-    def mirar(*a: Any) -> Visto:
+    def mirar(*a: Any) -> contenido.Mirado:
         veces.append(1)
         if len(veces) == 1:
             raise RuntimeError("raro")
         return bien(*a)
 
-    monkeypatch.setattr(reconocer, "mirar", mirar)
+    monkeypatch.setattr(contenido, "_mirar", mirar)
     assert contenido.reconocer_videos(db) == 1
     estados = db.scalars(select(VideoContenido.estado).order_by(VideoContenido.estado)).all()
     assert estados == ["fallo", "listo"]

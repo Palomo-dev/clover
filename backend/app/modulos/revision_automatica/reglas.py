@@ -57,11 +57,14 @@ def condicion(
 SIN_MEDIR = "Clover no lo mide solo: lo mira una persona."
 
 
-def con_minimo(clave: str, titulo: str, valor: int | None, minimo: int, si_no: Color = Color.AMARILLO) -> Condicion:
+def con_minimo(
+    clave: str, titulo: str, valor: int | None, minimo: int, si_no: Color = Color.AMARILLO, visto: str | None = None
+) -> Condicion:
+    """`visto`: lo que se encontró, en palabras."""
     if valor is None:
         return condicion(clave, titulo, False, SIN_MEDIR, Color.AMARILLO, None, minimo)
     cumple = valor >= minimo
-    detalle = f"{formato_pb(valor)}; el mínimo es {formato_pb(minimo)}."
+    detalle = visto if visto and not cumple else f"{formato_pb(valor)}; el mínimo es {formato_pb(minimo)}."
     return condicion(clave, titulo, cumple, detalle, si_no, valor, minimo)
 
 
@@ -488,13 +491,20 @@ def foto(db: Session, usuario_id: uuid.UUID, vista: AnalisisFoto | None, minimos
         contacto = textos.tipo_contacto(dice or "")
         promesa = next(iter(textos.frases(dice or "", textos.PROMESAS)), None)
         salida = [
-            con_minimo("adultos", "Solo salen adultos", vista.solo_adultos_pb, minimos["rev_fotos_adultos_pb"]),
+            con_minimo(
+                "adultos",
+                "Solo salen adultos",
+                vista.solo_adultos_pb,
+                minimos["rev_fotos_adultos_pb"],
+                visto=vista.detalles.get("adultos"),
+            ),
             con_minimo(
                 "violencia",
                 "Sin violencia, sexo ni odio",
                 vista.sin_violencia_pb,
                 minimos["rev_fotos_violencia_pb"],
                 Color.ROJO,
+                vista.detalles.get("violencia"),
             ),
             condicion(
                 "contacto",
@@ -547,31 +557,44 @@ def video(
             premio["detalle"] = f"Se ve: {visto.se_ve}. {premio['detalle']}"
         salida += [
             premio,
-            con_minimo("voz", "Se entiende lo que dice", visto.voz_pb, minimos["rev_videos_voz_pb"]),
+            con_minimo("voz", "Se entiende lo que dice", visto.voz_pb, minimos["rev_videos_voz_pb"])
+            if visto.habla
+            else condicion("voz", "Se entiende lo que dice", True, "No habla nadie."),
             con_minimo(
                 "promesas_dichas",
                 "No promete ganar ni finge escasez",
                 visto.sin_promesas_pb,
                 minimos["rev_videos_promesas_pb"],
+                visto=visto.detalles.get("promesas_dichas"),
             ),
-            con_minimo("adultos", "Solo salen adultos", visto.solo_adultos_pb, minimos["rev_videos_adultos_pb"]),
+            con_minimo(
+                "adultos",
+                "Solo salen adultos",
+                visto.solo_adultos_pb,
+                minimos["rev_videos_adultos_pb"],
+                visto=visto.detalles.get("adultos"),
+            ),
             con_minimo(
                 "violencia",
                 "Sin violencia, sexo ni odio",
                 visto.sin_violencia_pb,
                 minimos["rev_videos_violencia_pb"],
                 Color.ROJO,
+                visto.detalles.get("violencia"),
             ),
         ]
         dicho = f"{visto.transcripcion} {visto.texto_en_pantalla}"
-        contacto = textos.tipo_contacto(dicho)
-        sin_contacto = "No los tiene." if visto.voz_pb is not None else "No los muestra. Si los dice, hay que oírlo."
+        contacto = visto.detalles.get("contacto_dicho") or textos.tipo_contacto(dicho)
+        oido = visto.voz_pb is not None or not visto.habla
+        sin_contacto = "No los tiene." if oido else "No los muestra. Si los dice, hay que oírlo."
         salida.append(
             condicion(
                 "contacto_dicho",
                 "Ni dice ni muestra teléfonos o enlaces",
                 contacto is None,
-                sin_contacto if contacto is None else "Dice o muestra un teléfono, enlace o correo.",
+                sin_contacto
+                if contacto is None
+                else visto.detalles.get("contacto_dicho", "Dice o muestra un teléfono, enlace o correo."),
             )
         )
         salida.append(_lugar_dicho(db, rifa_video, dicho))
