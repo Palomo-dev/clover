@@ -122,7 +122,7 @@ const VENTA: Omit<Rifa, 'id' | 'estado' | 'linea'> = {
   enviada: '2026-11-30',
   vendidos: 3_200,
   reservados: 24,
-  enlace: 'clover.co/r/combo-bello',
+  enlace: 'goclover.app/r/combo-bello',
 };
 const LINEA: Rifa['linea'] = [
   { estado: 'En revisión', fecha: '2026-11-30', nota: 'Enviada' },

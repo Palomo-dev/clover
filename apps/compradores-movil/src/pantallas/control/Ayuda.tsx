@@ -57,7 +57,7 @@ function Otra({ control }: { control: TuControl }) {
   const { t } = useIdioma();
   const llamar = useLlamar(control.lineaAyuda);
   const linea = lineaDeAyuda(control.lineaAyuda);
-  const compartir = () => void Share.share({ message: `${t("Si comprar boletos dejó de ser un gusto, aquí hay ayuda.")} https://clover.co/ayuda` }).catch(() => undefined);
+  const compartir = () => void Share.share({ message: `${t("Si comprar boletos dejó de ser un gusto, aquí hay ayuda.")} https://goclover.app/ayuda` }).catch(() => undefined);
   return (
     <MarcoCuenta respaldo={`${RUTA}/ayuda`} testID="ayuda-otra">
       <TituloGrande detalle="La autoexclusión solo la puede pedir cada quien. Tú sí puedes acompañar.">Cómo ayudar a alguien</TituloGrande>

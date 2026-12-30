@@ -278,7 +278,7 @@ PARAMETROS: list[dict[str, Any]] = [
     },
     {
         "clave": "sorteo_pagina_publica_url",
-        "valor": "https://sorteos.clover.co/{rifa}",
+        "valor": "https://goclover.app/sorteos/{rifa}",
         "unidad": "url",
         "fuente": SUPUESTO,
         "referencia": f"{NORMA}, §3.3.3.1 p. 35 (enlace único en el dominio del operador; DUDAS D-28)",
@@ -286,7 +286,7 @@ PARAMETROS: list[dict[str, Any]] = [
     },
     {
         "clave": "verificador_url",
-        "valor": "https://clover.co/verificador/{codigo}?h={huella}",
+        "valor": "https://goclover.app/verificador/{codigo}?h={huella}",
         "unidad": "url",
         "fuente": SUPUESTO,
         "referencia": f"{NORMA}, §7.1.6 p. 48 (el QR permite la verificación)",

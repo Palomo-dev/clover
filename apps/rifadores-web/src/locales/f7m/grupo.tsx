@@ -36,7 +36,7 @@ export const cuantosMiembros = (n: number) => `${formatearCantidad(n)} ${n === 1
 /** Cuánto sirve un enlace nuevo. */
 const DIAS_ENLACE = 7;
 /** El servidor da la ruta; el sitio es el de compradores, que es donde se abre. */
-export const enlaceCompleto = (ruta: string) => `${(process.env.NEXT_PUBLIC_CLOVER_COMPRADORES ?? 'https://sorteos.clover.co').replace(/\/$/, '')}${ruta}`;
+export const enlaceCompleto = (ruta: string) => `${(process.env.NEXT_PUBLIC_CLOVER_COMPRADORES ?? 'https://goclover.app').replace(/\/$/, '')}${ruta}`;
 
 /** Lo que decide el servidor se dice con sus palabras; una caída, con las de la app. */
 const porQue = (e: unknown, siNo: string) => (e instanceof ErrorRepositorio && e.codigoApi && e.codigo !== 'red' ? e.message : siNo);

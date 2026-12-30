@@ -21,8 +21,8 @@ export const estadoRespaldo = (r: Pick<RespaldoPublico, 'estado'>) => ESTADO[r.e
 
 export const rutaRespaldo = (codigo: string) => `/respaldos/${encodeURIComponent(codigo)}`;
 export const rutaDocumentoRespaldo = (codigo: string) => `${rutaRespaldo(codigo)}/documento`;
-/** Lo que se escribe a mano si el QR no se puede leer: «clover.co/rc/00142». */
-export const enlaceRespaldo = (r: Pick<RespaldoPublico, 'codigo' | 'enlace'>) => r.enlace ?? `clover.co/rc/${r.codigo.replace(/^RC-/, '')}`;
+/** Lo que se escribe a mano si el QR no se puede leer: «goclover.app/rc/00142». */
+export const enlaceRespaldo = (r: Pick<RespaldoPublico, 'codigo' | 'enlace'>) => r.enlace ?? `goclover.app/rc/${r.codigo.replace(/^RC-/, '')}`;
 
 /** «RC-00142», «rc 142», «RC00142». Los códigos de boleto empiezan por CLV. */
 export const esCodigoRespaldo = (codigo: string) => /^\s*RC[-\s]?\d/i.test(codigo);
@@ -30,7 +30,7 @@ export const esCodigoRespaldo = (codigo: string) => /^\s*RC[-\s]?\d/i.test(codig
 /** «MT-03» no se corta en el guion al cambiar de renglón. */
 const sinPartir = (texto: string) => texto.replace(/(\S)-(?=\S)/g, '$1-\u2060');
 
-/** Saca el código de lo que trae un QR: «https://clover.co/rc/00142» o «RC-00142». */
+/** Saca el código de lo que trae un QR: «https://goclover.app/rc/00142» o «RC-00142». */
 export function respaldoDeQr(texto: string): string | null {
   const m = texto.match(/\/rc\/(?:rc-)?(\d{1,8})\b/i) ?? texto.match(/\bRC-(\d{1,8})\b/i);
   return m?.[1] ? `RC-${m[1].padStart(5, '0')}` : null;

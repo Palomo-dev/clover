@@ -29,6 +29,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import PageSetupProperties
 
 from app.documentos.marca import CARPETA
+from app.documentos.plantilla import web
 
 PDF, CSV, JSON, ZIP = "application/pdf", "text/csv; charset=utf-8", "application/json", "application/zip"
 EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -160,7 +161,7 @@ def a_excel(
     h.page_setup.paperSize = h.PAPERSIZE_LETTER
     h.page_setup.fitToWidth, h.page_setup.fitToHeight = 1, 0
     h.sheet_properties.pageSetUpPr.fitToPage = True
-    h.oddFooter.left.text, h.oddFooter.right.text = "Clover S.A.S. · clover.co", "Página &P de &N"
+    h.oddFooter.left.text, h.oddFooter.right.text = f"Clover S.A.S. · {web()}", "Página &P de &N"
     a = libro.create_sheet("Acerca de")
     a.sheet_view.showGridLines = False
     a.column_dimensions["A"].width, a.column_dimensions["B"].width = 28, 84

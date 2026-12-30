@@ -52,7 +52,7 @@ def test_firmar_publicar_y_verificar_el_codigo(cliente, db) -> None:  # type: ig
     for forma in (codigo, codigo.lower(), corto):
         pub = r.bien(cliente.get(f"/respaldos/{forma}"))
         assert (pub["codigo"], pub["estado"], pub["cubre_hasta"]) == (codigo, "activo", 32_000_000)
-    assert "No es un seguro" in pub["aviso"] and pub["enlace"] == f"clover.co/rc/{corto}"
+    assert "No es un seguro" in pub["aviso"] and pub["enlace"] == f"clover.example/rc/{corto}"
     r.error(cliente.get("/respaldos/RC-99999"), 404, "RESPALDO_NO_EXISTE")
 
     # La ficha pública: siguen siendo 5 garantías y la entrega dice que responde Clover, sin llamarlo póliza.

@@ -73,12 +73,12 @@ describe("¿Qué no te gustó?", () => {
 
 describe("enlaces", () => {
   it.each([
-    ["https://clover.co/g/M3D4L", "/g/M3D4L"],
+    ["https://goclover.app/g/M3D4L", "/g/M3D4L"],
     ["clover://g/M3D4L", "/g/M3D4L"],
-    ["https://www.clover.co/perfil/regalos/RG-00142-02", "/regalos/RG-00142-02"],
+    ["https://www.goclover.app/perfil/regalos/RG-00142-02", "/regalos/RG-00142-02"],
     ["/perfil/regalos/RG-00142-02/prueba", "/regalos/RG-00142-02/prueba"],
-    ["https://clover.co/avisos", "/avisos"],
-    ["https://clover.co/v/CLV-1", "/verificar/CLV-1"],
+    ["https://goclover.app/avisos", "/avisos"],
+    ["https://goclover.app/v/CLV-1", "/verificar/CLV-1"],
     ["/mensajes?ver=solicitudes", "/solicitudes"],
     ["/mensajes/c-dani-rz", "/conversacion/c-dani-rz"],
     ["/rifas/moto-yamaha-mt03/resultado", "/rifa/moto-yamaha-mt03/resultado"],
@@ -89,7 +89,7 @@ describe("enlaces", () => {
   ])("%s abre %s", (enlace, ruta) => expect(rutaDeEnlace(enlace)).toBe(ruta));
 
   it("no convierte en ruta propia la dirección de otro sitio", () => {
-    expect(rutaDeEnlace("https://clover.co.otro.com/g/M3D4L")).toBe("https://clover.co.otro.com/g/M3D4L");
+    expect(rutaDeEnlace("https://goclover.app.otro.com/g/M3D4L")).toBe("https://goclover.app.otro.com/g/M3D4L");
     expect(rutaDeWeb("/algo-que-no-existe")).toBeNull();
     expect(rutaDeWeb("/g/%E0%A4%A")).toBeNull();
   });

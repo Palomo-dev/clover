@@ -251,7 +251,7 @@ describe('TC5 · Página pública del sorteo', () => {
     h.busqueda = 'estado=numero_recibido';
     render(<PaginaPublica />);
     expect(await screen.findByRole('heading', { name: 'Sorteo: Yamaha Tracer 9 GT 2027' })).toBeTruthy();
-    expect(screen.getByText('sorteos.clover.co/RF-00231')).toBeTruthy();
+    expect(screen.getByText('goclover.app/sorteos/RF-00231')).toBeTruthy();
     expect(screen.getAllByText('31508').length).toBeGreaterThan(0);
     expect(screen.getByText('Verificando el boleto 31508')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Ingresa' }).getAttribute('href')).toBe('/ingresar?volver=%2Fsorteos%2FRF-00231%3Festado%3Dnumero_recibido');

@@ -7,8 +7,8 @@ import { type Rifa } from "@clover/datos-compradores";
 /** C21 · Alias que ya existen (el repositorio no tiene «guardar perfil»; se simula). */
 export const ALIAS_OCUPADOS = ["andres.m", "caro.g", "juanpa.88", "tienda.motos.ya", "pablo.c", "motosdelvalle"];
 
-/** Enlace (marcador) del perfil público para compartir. */
-export const enlacePerfil = (alias: string) => `clover.co/@${alias}`;
+/** Enlace del perfil público para compartir. */
+export const enlacePerfil = (alias: string) => `https://goclover.app/compradores/${encodeURIComponent(alias)}`;
 
 /** Iniciales para el Avatar: «Motos del Valle S.A.S.» → «MV»; «andres.m» → «AM». */
 export function iniciales(nombre: string): string {

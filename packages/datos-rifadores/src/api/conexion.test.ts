@@ -248,7 +248,7 @@ describe('mensajes, canal y grupos', () => {
   });
   it('entrar a un grupo por enlace es una solicitud', async () => {
     const a = api({ ...comunes, 'GET /grupos/enlace/8XHT4YN9': { codigo: 'CV-000016', nombre: 'Amigos de la moto' }, 'POST /grupos/CV-000016/union': { mi_estado: 'solicitado', codigo: 'CV-000016', nombre: 'Amigos de la moto' } });
-    expect(await a.repo.unirseAGrupo('https://clover.co/g/8XHT4YN9')).toEqual({ grupo: 'Amigos de la moto', estado: 'pendiente' });
+    expect(await a.repo.unirseAGrupo('https://goclover.app/g/8XHT4YN9')).toEqual({ grupo: 'Amigos de la moto', estado: 'pendiente' });
     expect(a.de('POST /grupos/CV-000016/union')[0]).toEqual({ enlace: '8XHT4YN9' });
   });
   it('respuestas automáticas: solo los temas que la API ofrece', () => {

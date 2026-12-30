@@ -174,7 +174,7 @@ describe('compra mínima en la tarjeta', () => {
 
 describe('lo que agrega la app', () => {
   it('lee el código de un respaldo del QR o escrito a mano', () => {
-    expect(respaldoDeQr('https://clover.co/rc/00142')).toBe('RC-00142');
+    expect(respaldoDeQr('https://goclover.app/rc/00142')).toBe('RC-00142');
     expect(respaldoDeQr('RC-142')).toBe('RC-00142');
     expect(respaldoDeQr('CLV-0427-7KQ2')).toBeNull();
     expect(esCodigoRespaldo('rc 142')).toBe(true);

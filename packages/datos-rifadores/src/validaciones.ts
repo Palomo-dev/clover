@@ -108,7 +108,7 @@ export const AVISOS_CHAT: Record<AvisoOcultado, string> = {
 };
 
 /** Dominios propios que sí se pueden compartir. */
-const PERMITIDOS = /(^|\.)clover\.co(\/|$)/i;
+const PERMITIDOS = /(^|\.)goclover\.app(\/|$)/i;
 
 export interface TextoFiltrado {
   texto: string;

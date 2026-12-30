@@ -111,8 +111,8 @@ describe('huellas, QR y horas', () => {
   });
 
   it('lee el QR del boleto: enlace con huella o solo el código', () => {
-    expect(leerQrBoleto(`https://clover.co/verificador/CLV-0427-7KQ2?h=${HUELLA}`)).toEqual({ codigo: 'CLV-0427-7KQ2', huella: HUELLA });
-    expect(leerQrBoleto('https://clover.co/v/CLV-0427-7KQ2')).toEqual({ codigo: 'CLV-0427-7KQ2' });
+    expect(leerQrBoleto(`https://goclover.app/verificador/CLV-0427-7KQ2?h=${HUELLA}`)).toEqual({ codigo: 'CLV-0427-7KQ2', huella: HUELLA });
+    expect(leerQrBoleto('https://goclover.app/v/CLV-0427-7KQ2')).toEqual({ codigo: 'CLV-0427-7KQ2' });
     expect(leerQrBoleto(' clv-0427-7kq2 ')).toEqual({ codigo: 'CLV-0427-7KQ2' });
     expect(leerQrBoleto('https://otra.cosa/xyz')).toBeNull();
   });

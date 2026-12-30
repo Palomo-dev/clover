@@ -227,11 +227,11 @@ describe("verificador", () => {
   });
 
   it("los enlaces y avisos de la web abren la pantalla de la app", () => {
-    expect(rutaDeEnlace("https://clover.co/rc/00142")).toBe("/rc/00142");
-    expect(rutaDeEnlace("https://www.clover.co/respaldos/RC-00142/documento")).toBe("/respaldo/RC-00142/documento");
-    expect(rutaDeEnlace(`https://clover.co/rifas/${MOTO}/sorteo`)).toBe(`/rifa/${MOTO}/sorteo`);
-    expect(rutaDeEnlace("https://clover.co/boletos/b-1/premio/respaldo")).toBe("/premio/b-1/respaldo");
-    expect(rutaDeEnlace("https://clover.co.malo.com/rc/00142")).toBe("https://clover.co.malo.com/rc/00142");
+    expect(rutaDeEnlace("https://goclover.app/rc/00142")).toBe("/rc/00142");
+    expect(rutaDeEnlace("https://www.goclover.app/respaldos/RC-00142/documento")).toBe("/respaldo/RC-00142/documento");
+    expect(rutaDeEnlace(`https://goclover.app/rifas/${MOTO}/sorteo`)).toBe(`/rifa/${MOTO}/sorteo`);
+    expect(rutaDeEnlace("https://goclover.app/boletos/b-1/premio/respaldo")).toBe("/premio/b-1/respaldo");
+    expect(rutaDeEnlace("https://goclover.app.malo.com/rc/00142")).toBe("https://goclover.app.malo.com/rc/00142");
   });
 });
 

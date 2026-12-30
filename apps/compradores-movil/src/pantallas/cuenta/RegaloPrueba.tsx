@@ -30,7 +30,7 @@ function Prueba({ prueba }: { prueba: PruebaRegalo }) {
       setOcupado(null);
     }
   };
-  const compartir = () => void Share.share({ message: `Así se eligió: ${prueba.nombre}. https://clover.co/perfil/regalos/${encodeURIComponent(prueba.id)}/prueba` }).catch(() => undefined);
+  const compartir = () => void Share.share({ message: `Así se eligió: ${prueba.nombre}. https://goclover.app/perfil/regalos/${encodeURIComponent(prueba.id)}/prueba` }).catch(() => undefined);
   const suplentes = prueba.ganadores.filter((g) => g.suplente).map((g) => g.alias);
   return (
     <MarcoCuenta

@@ -116,7 +116,7 @@ describe("flujo 6 · pantallas", () => {
     await fireEvent.press(await screen.findByRole("tab", { name: "Números" }));
     expect(screen.getAllByLabelText(/^Números 0000 a 0099: \d+ vendidos/)).toHaveLength(1);
     await fireEvent.press(screen.getByRole("tab", { name: "Compartir" }));
-    expect(screen.getByText("clover.co/r/mdv-mt03-2027")).toBeTruthy();
+    expect(screen.getByText("goclover.app/r/mdv-mt03-2027")).toBeTruthy();
   });
 
   it("R14 abre el bloque del número buscado y dice su estado", async () => {

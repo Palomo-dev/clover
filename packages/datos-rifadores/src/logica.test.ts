@@ -226,7 +226,7 @@ describe('chat: teléfonos y enlaces de pago se ocultan', () => {
   });
 
   it('respeta montos, boletos, fechas y enlaces de Clover', () => {
-    const texto = 'El boleto 0427 cuesta $ 80.000; el adelanto fue $ 18.240.000 y el premio 32.000.000. Sorteo 15/01/2027. Mira clover.co/r/moto-mt03';
+    const texto = 'El boleto 0427 cuesta $ 80.000; el adelanto fue $ 18.240.000 y el premio 32.000.000. Sorteo 15/01/2027. Mira goclover.app/r/moto-mt03';
     const r = ocultarContactos(texto);
     expect(r.texto).toBe(texto);
     expect(r.avisos).toEqual([]);

@@ -160,7 +160,7 @@ describe('R14 · Panel de la rifa', () => {
     await act(async () => {
       fireEvent.click(within(panel).getByRole('button', { name: 'Copiar' }));
     });
-    expect(escribir).toHaveBeenCalledWith('clover.co/r/moto-mt03');
+    expect(escribir).toHaveBeenCalledWith('goclover.app/r/moto-mt03');
     await waitFor(() => expect(screen.getByText('Enlace copiado')).toBeTruthy());
   });
 });
@@ -319,7 +319,7 @@ describe('TR3 · Sello de los boletos de la rifa', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Compartir el verificador' }));
     });
-    expect(escribir).toHaveBeenCalledWith('clover.co/verificar');
+    expect(escribir).toHaveBeenCalledWith('goclover.app/verificar');
     await waitFor(() => expect(screen.getByText('Enlace copiado')).toBeTruthy());
   });
 

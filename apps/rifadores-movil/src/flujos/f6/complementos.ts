@@ -21,8 +21,8 @@ export const ESCENA = {
   entrega: "2027-01-22T10:15:00-05:00",
 } as const satisfies Record<string, InstanteISO | FechaISO>;
 
-/** Enlace corto de la rifa en el diseño (el repositorio trae `clover.co/r/moto-mt03`). */
-export const ENLACES: Record<string, string> = { "RF-00142": "clover.co/r/mdv-mt03-2027" };
+/** Enlace corto de la rifa en el diseño (el repositorio trae `goclover.app/r/moto-mt03`). */
+export const ENLACES: Record<string, string> = { "RF-00142": "goclover.app/r/mdv-mt03-2027" };
 
 /** Compradores recientes de R14 (el repositorio trae otras ventas recientes). */
 export interface CompradorPanel {

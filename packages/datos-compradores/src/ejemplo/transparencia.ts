@@ -135,7 +135,7 @@ const minutos = (iso: FechaISO, n: number): FechaISO => isoColombia(new Date(Dat
 
 /** Rifa con número aleatorio del diseño (TC3–TC5). */
 export const RIFA_TRACER_ID = 'yamaha-tracer-9gt';
-/** Su código público: va en el enlace de la página pública («sorteos.clover.co/RF-00231»). */
+/** Su código público: va en el enlace de la página pública («goclover.app/sorteos/RF-00231»). */
 export const RIFA_TRACER_CODIGO = 'RF-00231';
 /** El boleto 00427 de Laura en la Tracer (no gana). */
 export const BOLETO_TRACER_LAURA = 'b-00427-tracer';
@@ -303,7 +303,7 @@ function armarSello(b: BaseSello, estado: EstadoSello): SelloBoleto {
     datosDeLaHuella: DATOS_DE_LA_HUELLA,
     explicacionLote: explicacionLoteSello(b.selladoJuntoCon),
     garantia: garantiaSello(b.compradoEn),
-    enlaceQr: `https://clover.co/verificador/${b.codigo}?h=${b.huella}`,
+    enlaceQr: `https://goclover.app/verificador/${b.codigo}?h=${b.huella}`,
     enlacePdf: `/ejemplo/boleto-${b.numero}.pdf`,
   };
 }
@@ -1027,7 +1027,7 @@ export function crearTransparenciaEjemplo(d: DependenciasTransparencia): Metodos
       const codigo = base.rifa.codigo ?? base.rifa.id;
       return {
         ...base,
-        enlace: `https://sorteos.clover.co/${codigo}`,
+        enlace: `https://goclover.app/sorteos/${codigo}`,
         notaDominio:
           'La norma pide que esta página esté «dentro del dominio principal que registre el Operador Tecnológico» (p. 35). Si Clover va en alianza, el enlace es del operador (sorteos.[operador].com.co/…) y Clover lo inserta; si Clover es operador propio, es este.',
         pie: 'Los resultados quedan guardados aquí y en la cadena de bloques.',

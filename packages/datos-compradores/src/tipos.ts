@@ -646,7 +646,7 @@ export interface RespaldoPublico {
   /** De dónde salió la plata de cada entrega que Clover hizo por este respaldo. */
   usos: number;
   aviso: string;
-  /** Enlace corto para compartirlo o ponerlo en el QR: «clover.co/rc/00142». */
+  /** Enlace corto para compartirlo o ponerlo en el QR: «goclover.app/rc/00142». */
   enlace?: string;
   /** Ruta del PDF para `descargar`. */
   documento?: string;

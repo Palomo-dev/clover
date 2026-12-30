@@ -7,7 +7,7 @@ from app.core import reloj
 from app.core.dinero import formato_pesos
 
 SIN_AUTORIZACION = "Esta rifa no tiene todavía autorización de operador."
-WEB = "clover.co"
+WEB = "goclover.app"
 
 
 def pesos(v: int | None, moneda: str | None = None) -> str:

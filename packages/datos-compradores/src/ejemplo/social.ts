@@ -406,15 +406,15 @@ export const grupos: Grupo[] = [
     ],
     rifas: [MOTO, 'iphone-17-pro'],
     compartidasPor: { [MOTO]: 'andres.m', 'iphone-17-pro': 'caro.g' },
-    enlaceInvitacion: 'clover.co/g/M3D4L', // marcador
+    enlaceInvitacion: 'goclover.app/g/M3D4L', // marcador
     cantidadMiembros: 24,
     solicitudesPendientes: 1,
     soyAdmin: true,
   },
   // Grupos públicos de «Comunidad»: Laura todavía no está.
-  { id: 'g-rodando-antioquia', nombre: 'Rodando Antioquia', descripcion: 'Salidas en moto los domingos.', miembros: [], cantidadMiembros: 86, rifas: [], enlaceInvitacion: 'clover.co/g/R0DAN', publico: true, categoria: 'Motos', estado: 'fuera' },
-  { id: 'g-viajeros-eje', nombre: 'Viajeros del Eje', descripcion: 'Planes y rutas por el Eje Cafetero.', miembros: [], cantidadMiembros: 41, rifas: [], enlaceInvitacion: 'clover.co/g/V1AJE', publico: true, categoria: 'Viajes', estado: 'fuera' },
-  { id: 'g-casa-nueva', nombre: 'Casa nueva', descripcion: 'Para quienes sueñan con estrenar.', miembros: [], cantidadMiembros: 19, rifas: [], enlaceInvitacion: 'clover.co/g/C4SA9', publico: true, categoria: 'Hogar', estado: 'fuera' },
+  { id: 'g-rodando-antioquia', nombre: 'Rodando Antioquia', descripcion: 'Salidas en moto los domingos.', miembros: [], cantidadMiembros: 86, rifas: [], enlaceInvitacion: 'goclover.app/g/R0DAN', publico: true, categoria: 'Motos', estado: 'fuera' },
+  { id: 'g-viajeros-eje', nombre: 'Viajeros del Eje', descripcion: 'Planes y rutas por el Eje Cafetero.', miembros: [], cantidadMiembros: 41, rifas: [], enlaceInvitacion: 'goclover.app/g/V1AJE', publico: true, categoria: 'Viajes', estado: 'fuera' },
+  { id: 'g-casa-nueva', nombre: 'Casa nueva', descripcion: 'Para quienes sueñan con estrenar.', miembros: [], cantidadMiembros: 19, rifas: [], enlaceInvitacion: 'goclover.app/g/C4SA9', publico: true, categoria: 'Hogar', estado: 'fuera' },
 ];
 
 /** Quién sigue a Laura (C21: 6). */
@@ -467,7 +467,7 @@ export const motivosReporte: MotivoReporte[] = [
 ];
 
 /** Enlace (marcador) del grupo recién creado en C27. */
-export const ENLACE_GRUPO_NUEVO = 'clover.co/g/7KQ2M';
+export const ENLACE_GRUPO_NUEVO = 'goclover.app/g/7KQ2M';
 
 // ---------------------------------------------------------------------------
 // C16 · Cuenta y soporte.

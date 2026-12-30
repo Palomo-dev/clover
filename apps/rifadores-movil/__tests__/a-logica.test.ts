@@ -184,10 +184,10 @@ describe("respaldo", () => {
 describe("textos que no se parten y enlaces", () => {
   it("el código de la rifa y la cifra van enteros; un enlace no cambia", () => {
     expect(sinCorte("Rifa RF-00208 por $ 5")).toBe("Rifa RF\u201100208 por $\u00a05");
-    expect(sinCorte("clover.co/v/RF-00208")).toBe("clover.co/v/RF-00208");
+    expect(sinCorte("goclover.app/v/RF-00208")).toBe("goclover.app/v/RF-00208");
   });
   it("el enlace sale con un solo https", () => {
-    expect(urlDe("clover.co/r/x")).toBe("https://clover.co/r/x");
-    expect(urlDe("https://clover.co/r/x")).toBe("https://clover.co/r/x");
+    expect(urlDe("goclover.app/r/x")).toBe("https://goclover.app/r/x");
+    expect(urlDe("https://goclover.app/r/x")).toBe("https://goclover.app/r/x");
   });
 });

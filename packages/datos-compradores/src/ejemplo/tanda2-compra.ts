@@ -550,7 +550,7 @@ const respaldoDe = (r: Pick<RespaldoPublico, 'codigo' | 'rifa' | 'rifador' | 'cu
   diasEntrega: 30,
   usos: 0,
   aviso: `${NO_ES_SEGURO} Esta rifa no tiene todavía autorización de operador.`,
-  enlace: `clover.co/rc/${r.codigo.replace('RC-', '')}`,
+  enlace: `goclover.app/rc/${r.codigo.replace('RC-', '')}`,
   documento: `/respaldos/${r.codigo}/documento.pdf`,
   ...r,
 });
@@ -677,7 +677,7 @@ const respaldoNevera = (extra: Partial<RespaldoPremio>): RespaldoPremio => ({
   premio: 'Nevera Samsung 400 L',
   valorPremio: 3_200_000,
   respaldo: 'RC-00097',
-  enlace: 'clover.co/rc/00097',
+  enlace: 'goclover.app/rc/00097',
   aviso: NO_ES_SEGURO,
   puedePedir: false,
   venceRifador: '2026-12-26T23:59:00-05:00',

@@ -312,7 +312,7 @@ export default function PaginaBoleto() {
         <Dialogo abierto={qr} alCerrar={() => setQr(false)} titulo={`Boleto ${actual.boleto.numero}`} className="cw-dialogo--460">
           <div className="cw-qr-grande">
             <div>
-              <QrEnlace enlace={`https://clover.co/v/${codigoDe(actual)}`} etiqueta={`Código QR del boleto ${actual.boleto.numero}`} />
+              <QrEnlace enlace={`https://goclover.app/v/${codigoDe(actual)}`} etiqueta={`Código QR del boleto ${actual.boleto.numero}`} />
             </div>
             <b>{codigoDe(actual)}</b>
             <p>Cualquiera puede escanearlo para comprobar tu boleto.</p>

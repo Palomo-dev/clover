@@ -162,7 +162,7 @@ NO_SE_OCULTAN = [
     "RAD-SIM-000123",
     # Enlaces que no se ocultan y menciones.
     "https://ensayo.clover.example/verificar/ENSAYO-CLV-0427-YDZX",
-    "clover.co/g/7KQ2M",
+    "goclover.app/g/7KQ2M",
     "https://www.yamaha-motor.com.co/mt-03",
     "www.eltiempo.com",
     "linktr.ee/laura",

@@ -16,7 +16,7 @@
       "bundleIdentifier": "co.clover.compradores",
       "supportsTablet": false,
       "associatedDomains": [
-        "applinks:clover.co"
+        "applinks:goclover.app"
       ],
       "infoPlist": {
         "NSCameraUsageDescription": "Clover usa tu cámara para leer el QR de un boleto, fotografiar tu cédula y tomar la selfie de verificación si ganas.",
@@ -43,27 +43,27 @@
           "data": [
             {
               "scheme": "https",
-              "host": "clover.co",
+              "host": "goclover.app",
               "pathPrefix": "/v"
             },
             {
               "scheme": "https",
-              "host": "clover.co",
+              "host": "goclover.app",
               "pathPrefix": "/g/"
             },
             {
               "scheme": "https",
-              "host": "clover.co",
+              "host": "goclover.app",
               "pathPrefix": "/rc/"
             },
             {
               "scheme": "https",
-              "host": "clover.co",
+              "host": "goclover.app",
               "pathPrefix": "/perfil/regalos"
             },
             {
               "scheme": "https",
-              "host": "clover.co",
+              "host": "goclover.app",
               "pathPrefix": "/avisos"
             }
           ],

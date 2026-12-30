@@ -47,7 +47,7 @@ MOTO = Rifa(
     "Lotería de Medellín",
     representante="Andrés Gómez",
     respaldo="RC-00142",
-    enlace="clover.co/r/mt-03",
+    enlace="goclover.app/r/mt-03",
     publicada=date(2026, 11, 20),
 )
 TRACER = Rifa(
@@ -996,7 +996,7 @@ def paquetes(hechos: dict[str, bytes]) -> dict[str, bytes]:
         "1. Abre el PDF: explica paso a paso cómo salió el ganador.\n"
         "2. clover-lista-vendidos-rf-00231.json trae los boletos que participaron, sin nombres.\n"
         "3. huellas.txt sirve para comprobar que ningún archivo cambió: sha256sum -c huellas.txt\n\n"
-        "Clover S.A.S. · clover.co\nJuega con responsabilidad · +18 · Aplican condiciones\n"
+        "Clover S.A.S. · goclover.app\nJuega con responsabilidad · +18 · Aplican condiciones\n"
     )
     datos_lista = archivos.a_json(lista)
     return {

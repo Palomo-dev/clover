@@ -38,7 +38,7 @@ function Prueba({ sorteo }: { sorteo: SorteoRifa }) {
     ["Red pública", n.fuente.ensayo ? undefined : n.fuente.red],
   ];
   const visibles = datos.filter((d): d is [string, string] => hay(d[1]));
-  const compartir = () => void Share.share({ message: `Así salió el sorteo de ${sorteo.rifa.nombre}. https://clover.co/rifas/${codigo}/sorteo/prueba` }).catch(() => undefined);
+  const compartir = () => void Share.share({ message: `Así salió el sorteo de ${sorteo.rifa.nombre}. https://goclover.app/rifas/${codigo}/sorteo/prueba` }).catch(() => undefined);
   const descargar = async () => {
     setBajando(true);
     try {

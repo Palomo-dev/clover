@@ -101,7 +101,7 @@ export function citaIcs(c: { notaria: string; fecha: string; hora: string }, tit
     'VERSION:2.0',
     'PRODID:-//Clover//Entrega//ES',
     'BEGIN:VEVENT',
-    `UID:${uid}@clover.co`,
+    `UID:${uid}@goclover.app`,
     `DTSTAMP:${utc(new Date())}`,
     `DTSTART:${utc(inicio)}`,
     `DTEND:${utc(new Date(inicio.getTime() + 60 * 60 * 1000))}`,

@@ -20,7 +20,7 @@ function certificado(rifa: Rifa, rifador: string): CertificadoRespaldo {
     diasEntrega: 30,
     emitido: `${rifa.linea.find((h) => h.estado === 'En venta')?.fecha ?? '2026-11-20'}T09:41:00-05:00`,
     aviso: 'Este documento no reemplaza la autorización de un operador de juegos. Esta rifa no tiene todavía autorización de operador.',
-    enlace: `clover.co/rc/${numero(rifa.id)}`,
+    enlace: `goclover.app/rc/${numero(rifa.id)}`,
   };
 }
 

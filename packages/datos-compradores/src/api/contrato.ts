@@ -13757,7 +13757,7 @@ export interface Operaciones {
     cuerpo: never;
     salida: Recordatorio;
   };
-  /** Verificar un respaldo por su código (clover.co/rc/00142) · RC · listo */
+  /** Verificar un respaldo por su código (goclover.app/rc/00142) · RC · listo */
   'GET /respaldos/{codigo}': {
     ruta: {
       codigo: string;
