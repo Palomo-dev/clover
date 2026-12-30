@@ -471,7 +471,8 @@ export const MOTIVOS_SIN_NUEVO_INTENTO: readonly string[] = ["cedula_alterada", 
 
 /** «borrador»: el rifador la está armando y no la ha enviado. */
 export type EstadoRevision = "borrador" | "por_revisar" | "devuelta" | "aprobada" | "rechazada";
-export type PestanaRifas = "borradores" | "por_revisar" | "devueltas" | "aprobadas" | "rechazadas";
+/** «en_venta»: lo que se ve en la app. También están en «aprobadas». */
+export type PestanaRifas = "borradores" | "en_venta" | "por_revisar" | "devueltas" | "aprobadas" | "rechazadas";
 
 export type CodigoRegla =
   | "tamano"

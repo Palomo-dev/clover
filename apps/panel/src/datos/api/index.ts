@@ -154,6 +154,7 @@ const DESPUES_DE_APROBAR: string[] = [
 ];
 const PESTANA_A4: Record<PestanaRifas, string[]> = {
   borradores: ["borrador"],
+  en_venta: ["en_venta"],
   por_revisar: ["en_revision"],
   devueltas: ["devuelta"],
   aprobadas: DESPUES_DE_APROBAR,
@@ -802,7 +803,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     async colaRevision(token, filtro) {
       const pestana = filtro.pestana ?? "por_revisar";
       const porPagina = filtro.porPagina ?? 8;
-      const pestanas = { borradores: 0, por_revisar: 0, devueltas: 0, aprobadas: 0, rechazadas: 0 };
+      const pestanas = { borradores: 0, en_venta: 0, por_revisar: 0, devueltas: 0, aprobadas: 0, rechazadas: 0 };
       const resumen = { porRevisar: 0, riesgoAlto: 0, vencenHoy: 0, plazoHoras: 72 as const };
       if (!(await lectura(token, "rifas.ver"))) return { elementos: [], total: 0, pagina: 1, porPagina, pestana, pestanas, resumen };
       const ahora = await ahoraApi();

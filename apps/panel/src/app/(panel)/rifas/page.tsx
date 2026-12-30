@@ -37,6 +37,7 @@ export const metadata = { title: "Revisión de rifas" };
 const RUTA = "/rifas";
 const ROTULOS: Record<PestanaRifas, readonly [string, string]> = {
   borradores: ["Rifa y rifador", "La empezó"],
+  en_venta: ["Rifa y rifador", "Aprobada"],
   por_revisar: ["Rifa y rifador", "Vence"],
   devueltas: ["Rifa y rifador", "Qué falta"],
   aprobadas: ["Rifa y rifador", "Aprobada"],
@@ -276,6 +277,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
           soltar={["doc"]}
           pestanas={[
             { codigo: "por_revisar", texto: "Por revisar", conteo: cola.pestanas.por_revisar },
+            ...(conApi ? [{ codigo: "en_venta", texto: "En venta", conteo: cola.pestanas.en_venta }] : []),
             { codigo: "devueltas", texto: "Devueltas", conteo: cola.pestanas.devueltas },
             { codigo: "aprobadas", texto: "Aprobadas" },
             { codigo: "rechazadas", texto: "Rechazadas", conteo: cola.pestanas.rechazadas },
