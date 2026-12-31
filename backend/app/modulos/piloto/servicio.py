@@ -330,7 +330,7 @@ def _manana_bogota() -> datetime:
 def puede_recibir(db: Session, contacto: str, codigo: bool = False) -> tuple[bool, str]:
     if es_equipo(db, contacto):
         return True, ""
-    # Con `CLOVER_PILOTO_CERRADO=false` (solo se admite en producción) entra cualquiera; para los avisos la
+    # Con `CLOVER_PILOTO_CERRADO=false` entra cualquiera; para los avisos la
     # autorización se exige igual. El código es lo que la persona acaba de pedir y todavía no tiene cuenta donde darla.
     if config_correo().piloto_cerrado and not es_invitado(db, contacto):
         return False, "no_invitado"

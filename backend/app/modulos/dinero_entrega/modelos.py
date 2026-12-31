@@ -481,7 +481,7 @@ class CortePasarela(Base):
     id: Mapped[uuid.UUID] = id_uuid()
     fecha: Mapped[date] = mapped_column(unique=True, nullable=False)
     corte_en: Mapped[datetime] = mapped_column(nullable=False)
-    origen: Mapped[str] = mapped_column(String(16), nullable=False)  # simulada | real
+    origen: Mapped[str] = mapped_column(String(16), nullable=False)  # la pasarela, o «varias»
     leido_en: Mapped[datetime] = mapped_column(nullable=False)
     leido_por: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuarios.id"))
 
@@ -496,7 +496,7 @@ class LineaCorte(Base):
     __tablename__ = "de_lineas_corte"
     __table_args__ = (
         check_enum("tipo", TipoLineaCorte),
-        UniqueConstraint("corte_id", "referencia_pasarela", name="uq_de_lineas_corte_ref"),
+        UniqueConstraint("corte_id", "pasarela", "referencia_pasarela", name="uq_de_lineas_corte_ref"),
         Index("ix_de_lineas_corte_pago", "referencia_pago"),
         Index("ix_de_lineas_corte_pasarela", "referencia_pasarela"),
     )
@@ -504,6 +504,7 @@ class LineaCorte(Base):
     id: Mapped[uuid.UUID] = id_uuid()
     corte_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("de_cortes_pasarela.id"), nullable=False, index=True)
     tipo: Mapped[str] = mapped_column(String(12), nullable=False)
+    pasarela: Mapped[str] = mapped_column(String(24), nullable=False)  # cuál la reportó
     referencia_pago: Mapped[str] = mapped_column(String(40), nullable=False)
     referencia_pasarela: Mapped[str] = mapped_column(String(64), nullable=False)
     rifa_codigo: Mapped[str | None] = mapped_column(String(12), index=True)
@@ -652,11 +653,13 @@ class Contracargo(Base):
         Index("ix_de_contracargos_por_enviar", "respuesta_proximo_en", postgresql_where=text(_POR_ENVIAR)),
         check_enum("alcance", AlcanceContracargo),
         CheckConstraint("valor > 0", name="valor_positivo"),
+        # Cada pasarela numera los suyos: por pago, porque un pago es de una sola.
+        UniqueConstraint("pago_id", "referencia_contracargo", name="uq_de_contracargos_pago_referencia"),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
     codigo: Mapped[str] = mapped_column(String(16), unique=True, nullable=False, server_default=text(_CODIGO_MV))
-    referencia_contracargo: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    referencia_contracargo: Mapped[str] = mapped_column(String(64), nullable=False)
     pago_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pagos.id"), nullable=False, index=True)
     boleto_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("boletos.id"))
     rifa_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("rifas.id"), index=True)

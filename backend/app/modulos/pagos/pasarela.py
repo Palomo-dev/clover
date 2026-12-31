@@ -1,15 +1,21 @@
 """La pasarela de pagos vista desde Clover: qué se le puede pedir, sin decir quién es.
 
-    pasarela() -> Pasarela        la de `CLOVER_PASARELA`; en producción, 503 mientras no haya una real
-    de(nombre) -> Pasarela        la que cobró un pago (`pagos.pasarela`), aunque después se haya cambiado
+    activas() -> [Pasarela]       las de `CLOVER_PASARELA`, separadas por comas: se reparten los pagos nuevos
+    para_cobrar(medio, menos)     una de las activas que acepte ese medio, al azar; 503 mientras no haya una real
+    de(nombre) -> Pasarela        la que cobró un pago (`pagos.pasarela`), aunque ya no esté entre las activas
+    leer_aviso(cuerpo, cabeceras) quién mandó un aviso y qué dice: todas usan la misma dirección
+
+Cada pago queda con la pasarela que lo abrió: solo ella lo aprueba, lo devuelve y responde sus contracargos.
 
 Agregar una: escribir una clase con lo que pide `Pasarela`, ponerla en `PROVEEDORES` y darle su banco de pruebas en
 `tests/proveedores/` (sin él, la suite falla). Lo que diga entra siempre por `pagos.servicio` o por
 `dinero_entrega.avisos`, nunca se aplica aquí. Clover nunca ve datos de tarjeta.
 """
 
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+import hashlib
+import secrets
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, ClassVar, Protocol
 
@@ -17,8 +23,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import obtener_settings
-from app.core.errores import ErrorClover
-from app.core.externos import Aviso, elegir, leer_firmado
+from app.core.errores import Conflicto, ErrorClover
+from app.core.externos import Aviso, FirmaInvalida, elegir, leer_firmado
 from app.core.seguridad import codigo_alfanumerico
 
 MONEDA = "COP"  # la única en que se cobra hoy
@@ -79,6 +85,7 @@ class RespuestaContracargo:
 class Pasarela(Protocol):
     nombre: str
     real: bool  # False: no mueve dinero ni le avisa a nadie
+    medios: frozenset[str] | None  # los de `MedioPago` que sabe cobrar; None: todos
 
     def exigir_listo(self) -> None:
         """Lanza 503 si no hay pasarela. Se pregunta antes de crear un pago o de aprobar una devolución."""
@@ -95,8 +102,9 @@ class Pasarela(Protocol):
         recibió, no devuelve de nuevo. Lanza `OrdenRechazada` solo si es seguro que no lo hará."""
 
     def leer_aviso(self, cuerpo: bytes, cabeceras: Mapping[str, str]) -> Aviso:
-        """Comprueba la firma y traduce. Lanza `FirmaInvalida` o `AvisoIlegible`. Lo que a Clover no le sirve es
-        `ignorado`, para que la pasarela no lo repita. En `datos`:
+        """Comprueba la firma y traduce. Le pueden llegar avisos de otra pasarela: PRIMERO la firma, y si no es suya,
+        `FirmaInvalida`. `AvisoIlegible` es solo para los suyos. Lo que a Clover no le sirve es `ignorado`, para que la
+        pasarela no lo repita. En `datos`:
         pago:                 referencia, resultado (aprobado | rechazado), monto, moneda, referencia_pasarela, motivo
         devolucion:           referencia, resultado (hecha | fallida), motivo
         contracargo:          referencia_contracargo, pago_referencia, monto, motivo, numero
@@ -114,6 +122,7 @@ class PasarelaSimulada:
 
     nombre = "simulada"
     real = False
+    medios = None
     estados: ClassVar[dict[str, EstadoCobro]] = {}
 
     def exigir_listo(self) -> None:
@@ -143,6 +152,7 @@ class PasarelaSimulada:
             return [cuando < hasta, *([cuando >= desde] if desde else [])]
 
         cobrados = select(Pago).where(
+            Pago.pasarela == self.nombre,
             Pago.tipo == TipoPago.COMPRA_BOLETOS,
             Pago.estado.in_([EstadoPago.APROBADO, EstadoPago.POR_DEVOLVER, EstadoPago.DEVUELTO]),
             *del_lapso(Pago.resuelto_en),
@@ -157,7 +167,8 @@ class PasarelaSimulada:
             )
             for p in db.scalars(cobrados)
         ]
-        reclamos = select(Contracargo, Pago.referencia).join(Pago, Pago.id == Contracargo.pago_id)
+        suyos = (Pago.id == Contracargo.pago_id) & (Pago.pasarela == self.nombre)
+        reclamos = select(Contracargo, Pago.referencia).join(Pago, suyos)
         for cc, pago in db.execute(reclamos.where(*del_lapso(Contracargo.recibido_en))):
             lineas.append(LineaReporte("contracargo", pago, cc.referencia_contracargo, cc.valor, cc.recibido_en))
         return lineas
@@ -169,6 +180,7 @@ class PasarelaSimulada:
 class PasarelaNoConfigurada:
     nombre = "no_configurada"
     real = False
+    medios = None
 
     def exigir_listo(self) -> None:
         raise ErrorClover("PASARELA_NO_CONFIGURADA", "Todavía no hay pasarela de pagos real configurada.", 503)
@@ -182,8 +194,62 @@ class PasarelaNoConfigurada:
 PROVEEDORES: dict[str, Callable[[], Pasarela]] = {"simulada": PasarelaSimulada}
 
 
-def pasarela() -> Pasarela:
-    return de(obtener_settings().pasarela)
+def nombres(configuradas: str) -> list[str]:
+    return list(dict.fromkeys(n.strip().lower() for n in configuradas.split(",") if n.strip()))
+
+
+def activas() -> list[Pasarela]:
+    """Vacía si ninguna sirve. Una mal escrita, o la simulada en producción, no cuenta."""
+    todas = [de(nombre) for nombre in nombres(obtener_settings().pasarela)]
+    return [p for p in todas if not isinstance(p, PasarelaNoConfigurada)]
+
+
+def exigir_alguna() -> list[Pasarela]:
+    listas = activas()
+    if not listas:
+        PasarelaNoConfigurada().exigir_listo()
+    return listas
+
+
+def medios_que_se_cobran(medios: list[str]) -> list[str]:
+    """De esos medios, los que alguna activa sabe cobrar. Sin ninguna activa los deja todos: al pagar se dice por qué
+    no se puede."""
+    listas = activas()
+    return [m for m in medios if not listas or any(p.medios is None or m in p.medios for p in listas)]
+
+
+_al_azar = secrets.choice
+
+
+def para_cobrar(medio: str, menos: Collection[str] = ()) -> Pasarela:
+    """Al azar entre las activas que aceptan ese medio. `menos`: las que acaban de fallarle a esa persona; solo se
+    repite una si no queda otra."""
+    sirven = [p for p in exigir_alguna() if p.medios is None or medio in p.medios]
+    if not sirven:
+        raise Conflicto("MEDIO_SIN_PASARELA", "Ese medio de pago no está disponible por ahora. Elige otro.")
+    elegida = _al_azar([p for p in sirven if p.nombre not in menos] or sirven)
+    elegida.exigir_listo()
+    return elegida
+
+
+def leer_aviso(cuerpo: bytes, cabeceras: Mapping[str, str]) -> tuple[Pasarela, Aviso]:
+    """La que firmó el aviso, y lo que dice. También se oye a las reales que ya no están activas: les pueden quedar
+    pagos por confirmar, devoluciones y contracargos."""
+    listas = exigir_alguna()
+    ya = {p.nombre for p in listas}
+    for quien in [*listas, *(p for n in PROVEEDORES if n not in ya and (p := de(n)).real)]:
+        try:
+            aviso = quien.leer_aviso(cuerpo, cabeceras)
+        except FirmaInvalida:
+            continue
+        return quien, replace(aviso, evento_id=_evento(quien, aviso.evento_id)) if quien.real else aviso
+    raise FirmaInvalida
+
+
+def _evento(quien: Pasarela, evento_id: str) -> str:
+    """Dos pasarelas pueden numerar igual sus avisos: el de una no puede tapar el de la otra."""
+    propio = f"{quien.nombre}:{evento_id}"
+    return propio if len(propio) <= 64 else f"{quien.nombre}:{hashlib.sha256(evento_id.encode()).hexdigest()}"[:64]
 
 
 def de(nombre: str) -> Pasarela:

@@ -38,6 +38,7 @@ from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.core.externos import IGNORADO, AvisoIlegible, FirmaInvalida, OrdenRechazada
 from app.core.seguridad import codigo_alfanumerico, firmar
 from app.modulos.auditoria import servicio as auditoria
+from app.modulos.pagos import pasarela
 from app.modulos.pagos.modelos import (
     MAQUINA_PAGO,
     EstadoPago,
@@ -46,7 +47,7 @@ from app.modulos.pagos.modelos import (
     Pago,
     TipoPago,
 )
-from app.modulos.pagos.pasarela import MONEDA, Cobro, PasarelaSimulada, de, pasarela
+from app.modulos.pagos.pasarela import MONEDA, Cobro, PasarelaSimulada, de
 
 PASARELA_SIMULADA = PasarelaSimulada.nombre
 _DESCRIPCION = {TipoPago.COMPRA_BOLETOS: "Boletos de Clover", TipoPago.PAGO_PREVIO_RIFA: "Pago previo de tu rifa"}
@@ -138,8 +139,7 @@ def crear_pago(
 ) -> Pago:
     if not isinstance(monto, int) or monto <= 0:
         raise ErrorClover("MONTO_INVALIDO", "El monto a pagar no es válido.", 422)
-    proveedor = pasarela()
-    proveedor.exigir_listo()
+    proveedor = pasarela.para_cobrar(medio, _las_que_fallaron(db, tipo, rifa_id, reserva_id))
     pago = Pago(
         referencia=f"PG-{codigo_alfanumerico(10)}",
         tipo=tipo,
@@ -158,6 +158,14 @@ def crear_pago(
         db, "pago.creado", "pago", pago.referencia, pagador, {"tipo": tipo, "monto": monto, "medio": medio}
     )
     return pago
+
+
+def _las_que_fallaron(db: Session, tipo: str, rifa_id: uuid.UUID | None, reserva_id: uuid.UUID | None) -> set[str]:
+    """Las que hace un momento no pudieron abrir este mismo cobro: al intentar de nuevo se prueba con otra."""
+    lo_mismo = Pago.reserva_id == reserva_id if reserva_id else Pago.rifa_id == rifa_id
+    hace_poco = Pago.creado_en > func.now() - timedelta(minutes=30)
+    sin_abrir = Pago.detalle["sin_abrir"].astext == "true"
+    return set(db.scalars(select(Pago.pasarela).where(Pago.tipo == tipo, lo_mismo, sin_abrir, hace_poco)))
 
 
 def url_pasarela(pago: Pago) -> str | None:
@@ -285,7 +293,7 @@ def procesar_notificacion(db: Session, cuerpo: bytes, firma: str | Mapping[str, 
     cabeceras del aviso (en minúsculas), porque cada proveedor firma a su manera."""
     cabeceras = {"x-firma": firma} if isinstance(firma, str) else firma
     try:
-        aviso = pasarela().leer_aviso(cuerpo, cabeceras)
+        quien, aviso = pasarela.leer_aviso(cuerpo, cabeceras)
     except FirmaInvalida as e:
         raise ErrorClover("FIRMA_INVALIDA", "La notificación no viene firmada por la pasarela.", 401) from e
     except AvisoIlegible as e:
@@ -295,11 +303,11 @@ def procesar_notificacion(db: Session, cuerpo: bytes, firma: str | Mapping[str, 
     if aviso.tipo != "pago":
         from app.modulos.dinero_entrega import avisos  # devoluciones y contracargos
 
-        salida = avisos.aplicar(db, "pasarela", aviso)
+        salida = avisos.aplicar(db, "pasarela", aviso, quien.nombre)
         return {"evento_id": aviso.evento_id, "duplicada": salida["duplicado"], "efecto": salida["efecto"]}
     if not aviso.datos.get("referencia") or not aviso.datos.get("resultado"):
         raise ErrorClover("NOTIFICACION_INVALIDA", "La notificación de la pasarela está incompleta.", 400)
-    return aplicar_resultado(db, {**aviso.datos, "evento_id": aviso.evento_id})
+    return aplicar_resultado(db, {**aviso.datos, "evento_id": aviso.evento_id, "pasarela": quien.nombre})
 
 
 def aplicar_resultado(db: Session, aviso: dict[str, Any]) -> dict[str, Any]:
@@ -307,7 +315,7 @@ def aplicar_resultado(db: Session, aviso: dict[str, Any]) -> dict[str, Any]:
     pasarela. Quien llama ya comprobó que lo dice la pasarela. Idempotente por `evento_id` y por el estado del pago.
 
     `aviso`: evento_id, referencia, resultado (aprobado | rechazado), monto (obligatorio al aprobar), moneda, motivo,
-    referencia_pasarela."""
+    referencia_pasarela, pasarela (quién lo dice: solo vale si es la que abrió ese pago)."""
     evento_id, referencia, resultado = str(aviso["evento_id"]), str(aviso["referencia"]), str(aviso["resultado"])
     if resultado not in ("aprobado", "rechazado"):
         raise ErrorClover("NOTIFICACION_INVALIDA", "Resultado de pago desconocido.", 400)
@@ -319,6 +327,7 @@ def aplicar_resultado(db: Session, aviso: dict[str, Any]) -> dict[str, Any]:
     pago = bloquear(db, referencia)
     if pago is None:
         raise NoEncontrado("No encontramos ese pago.", "PAGO_NO_ENCONTRADO")
+    exigir_su_pasarela(db, pago, aviso.get("pasarela"), evento_id)
 
     cobrado = valor_entero(aviso.get("monto"))
     if resultado == "aprobado" and cobrado is None:
@@ -384,6 +393,17 @@ def aplicar_resultado(db: Session, aviso: dict[str, Any]) -> dict[str, Any]:
     )
     db.commit()
     return {"evento_id": evento_id, "duplicada": False, "efecto": efecto, "estado_pago": pago.estado}
+
+
+def exigir_su_pasarela(db: Session, pago: Pago, quien: str | None, evento_id: str) -> None:
+    """Una pasarela no decide sobre lo que cobró otra. `quien` en None: no llegó por un aviso. Hace commit si falla."""
+    if quien is None or quien == pago.pasarela:
+        return
+    datos = {"evento_id": evento_id, "avisa": quien, "cobro": pago.pasarela}
+    auditoria.registrar(db, "pago.aviso_de_otra_pasarela", "pago", pago.referencia, None, datos)
+    db.commit()
+    structlog.get_logger("clover.pagos").warning("aviso_de_otra_pasarela", referencia=pago.referencia, **datos)
+    raise NoEncontrado("No encontramos ese pago.", "PAGO_NO_ENCONTRADO")
 
 
 def _aplicar_aprobado(db: Session, pago: Pago, manejador: _Manejador, cobrado: int) -> str:

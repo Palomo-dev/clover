@@ -36,8 +36,8 @@ celular (no hay proveedor de SMS) ni registro abierto: quien no está invitado n
    de AWS, SES → *Identities* → *Create identity* con el dominio, crea los registros DNS que te muestre y espera
    «Verified». Empieza en modo de prueba (200 correos al día y solo a direcciones verificadas): pide *Production
    access* contando que Clover es de rifas y que solo manda códigos y avisos. Responden en unas 96 horas y pueden
-   negarlo. No hay llave: la API usa el rol de AWS. El piloto se frena solo en 90 correos al día (se cambia en el
-   panel).
+   negarlo. No hay llave: la API usa el rol de AWS. El envío se frena solo en 45.000 correos al día (se
+   cambia en el panel).
 3. **Balde S3**: en Cloudflare → R2 → *Create bucket* `clover-piloto` (privado), y un *API token* de R2 con
    permiso de lectura y escritura **solo** en ese balde. Guarda el *Access Key ID*, el *Secret* y el endpoint.
 4. **Railway**: un proyecto nuevo `clover-piloto` con plan de pago (el gratis apaga servicios). Lo arma la

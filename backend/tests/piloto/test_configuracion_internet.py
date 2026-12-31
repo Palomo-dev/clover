@@ -64,10 +64,11 @@ def test_secretos_de_ejemplo_cors_abierto_y_buzon_no_pasan() -> None:
     assert s.secreto_app not in texto and s.pasarela_secreto not in texto
 
 
-def test_correo_real_sin_llave_ni_remitente_y_piloto_abierto() -> None:
+def test_correo_real_sin_llave_ni_remitente() -> None:
     s, p, _, a = _bien()
     texto = "\n".join(configuracion.problemas(s, p, ConfigCorreo(notificador="correo", piloto_cerrado=False), a))
-    assert "CLOVER_SES_REGION" in texto and "CLOVER_CORREO_REMITENTE" in texto and "CLOVER_PILOTO_CERRADO" in texto
+    assert "CLOVER_SES_REGION" in texto and "CLOVER_CORREO_REMITENTE" in texto
+    assert "CLOVER_PILOTO_CERRADO" not in texto  # el registro abierto se permite desde el 30/12/2026
 
 
 def test_el_arranque_se_niega_con_la_lista(monkeypatch) -> None:  # type: ignore[no-untyped-def]

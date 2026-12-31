@@ -127,7 +127,7 @@ def _variables(c: Config) -> list[Falta]:
 def _proveedores(c: Config) -> list[Falta]:
     from app.modulos.avisos import canales
     from app.modulos.dinero_entrega.proveedores import BANCOS as bancos
-    from app.modulos.pagos.pasarela import PROVEEDORES as pasarelas
+    from app.modulos.pagos import pasarela
 
     s = c.s
     faltas: list[Falta] = []
@@ -142,7 +142,11 @@ def _proveedores(c: Config) -> list[Falta]:
     def elegido(variable: str, defecto: str = "simulado") -> str:
         return c.entorno.get(variable, defecto).strip().lower() or defecto
 
-    anotar(not es_real(s.pasarela, pasarelas), "CLOVER_PASARELA: no hay pasarela real; nadie puede pagar.")
+    elegidas = pasarela.nombres(s.pasarela)
+    reales = [n for n in elegidas if es_real(n, pasarela.PROVEEDORES)]
+    anotar(not reales, "CLOVER_PASARELA: no hay pasarela real; nadie puede pagar.")
+    for sobra in [n for n in elegidas if reales and n not in reales]:
+        anotar(True, f"CLOVER_PASARELA: «{sobra}» no existe o no es real; los pagos se reparten sin ella.")
     anotar(not es_real(s.banco, bancos), "CLOVER_BANCO: no hay banco real; no se le puede pagar a quien rifa.")
     operador = {
         ModoOperador.SIMULADO: "CLOVER_MODO_OPERADOR: es el simulado. Sin operador todavía, usa «sin_operador».",

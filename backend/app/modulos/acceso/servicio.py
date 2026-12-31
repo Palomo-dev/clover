@@ -188,6 +188,12 @@ _ERROR_CODIGOS_DIA = ErrorClover(
 )
 
 
+SMS_SEGUIDOS, SMS_SEGUIDOS_MINUTOS = 5, 30  # a un mismo número, mientras intenta entrar
+_ERROR_SMS_SEGUIDOS = ErrorClover(
+    "MUCHOS_CODIGOS_SEGUIDOS", "Ya te enviamos varios códigos. Usa el último que te llegó o espera 30 minutos.", 429
+)
+
+
 def _clave_intentos(destino: str, desde: str) -> str:
     return f"codigo:{destino}:{desde}"
 
@@ -240,6 +246,9 @@ def solicitar_codigo(db: Session, canal: str, destino: str, desde: str = "") -> 
                 429,
                 detalles={"segundos": int(espera.total_seconds())},
             )
+    if canal == "celular":
+        seguidos = f"sms_seguidos:{destino}:{desde}"
+        limites.contar(seguidos, SMS_SEGUIDOS, SMS_SEGUIDOS_MINUTOS * 60, _ERROR_SMS_SEGUIDOS)
     # Primero lo de esta dirección: la que se pasó no gasta el cupo de la persona.
     topes = [(f"{destino}:{desde}", CODIGOS_DIA_DIRECCION), (destino, CODIGOS_DIA_DESTINO)]
     if canal == "celular" and desde:  # cada mensaje de texto cuesta: una dirección no los pide a muchos números

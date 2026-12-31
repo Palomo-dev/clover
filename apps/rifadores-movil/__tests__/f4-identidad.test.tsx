@@ -92,9 +92,12 @@ it("la selfie sigue los pasos que manda el servidor", async () => {
   expect(caja()).toBe(antes);
   expect(caja().props.collapsable).toBe(false);
   expect(screen.getByText("Pon tu cara en el marco")).toBeTruthy();
-  await act(async () => jest.advanceTimersByTimeAsync(1900));
+  await act(async () => jest.advanceTimersByTimeAsync(2300));
+  expect(screen.getByText("No te muevas")).toBeTruthy();
+  expect(caja()).toBe(antes);
+  await act(async () => jest.advanceTimersByTimeAsync(3500));
   expect(screen.getByText("Gira la cabeza a tu izquierda")).toBeTruthy();
-  await act(async () => jest.advanceTimersByTimeAsync(1900));
+  await act(async () => jest.advanceTimersByTimeAsync(4700));
   expect(screen.getByText("Ya tenemos tu selfie")).toBeTruthy();
   expect(leerAlta().revisadas.selfie).toBe("ARC-S");
 });

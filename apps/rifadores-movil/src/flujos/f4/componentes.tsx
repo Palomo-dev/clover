@@ -3,6 +3,7 @@
  * el óvalo dibujados, la tarjeta del archivo, la opción con radio y el código con foco propio.
  */
 import type { PropositoArchivo } from "@clover/datos-rifadores";
+import type { AvisoVida } from "@clover/tokens/prueba-vida";
 import { useAlEnfocar, type Rectangulo } from "@clover/ui-movil";
 import { StatusBar } from "expo-status-bar";
 import { forwardRef, useRef, useState, type ComponentRef, type ReactNode } from "react";
@@ -386,8 +387,29 @@ const CAPSULA = "M131 4 A127 127 0 0 1 258 131 V205 A127 127 0 0 1 4 205 V131 A1
 /** Largo del trazo: dos semicírculos de 127 y dos lados de 74. */
 const LARGO_CAPSULA = Math.round(2 * Math.PI * 127 + 148);
 
+const ICONO_HACIA = { izquierda: "atras", derecha: "adelante", cerca: "mas" } as const;
+
+/** Sobre la cara: hacia dónde moverse, la cuenta 3, 2, 1 y el visto bueno de cada foto. */
+function SenalSelfie({ aviso }: { aviso: AvisoVida }) {
+  const icono = aviso.tono === "bien" ? "check" : aviso.hacia ? ICONO_HACIA[aviso.hacia] : null;
+  const lado = aviso.cuenta || aviso.tono === "bien" || aviso.hacia === "cerca" ? "center" : aviso.hacia === "izquierda" ? "flex-start" : "flex-end";
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { justifyContent: "center", alignItems: lado, padding: 18 }]} importantForAccessibility="no-hide-descendants" aria-hidden>
+      {aviso.cuenta ? (
+        <Texto nivel="h1" style={{ fontSize: 132, lineHeight: 148, color: color.lienzo, textShadowColor: "rgba(0,0,0,.55)", textShadowRadius: 18 }}>
+          {aviso.cuenta}
+        </Texto>
+      ) : icono ? (
+        <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: color.protagonista }}>
+          <Icono nombre={icono} tamano={32} color={color.sobreProtagonista} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** Óvalo de la selfie con el anillo que avanza por tramos (0 a 1). Adentro, la cámara, la foto o la silueta. */
-export function OvaloSelfie({ avance, children, listo }: { avance: number; children?: ReactNode; listo?: boolean }) {
+export function OvaloSelfie({ avance, children, listo, aviso }: { avance: number; children?: ReactNode; listo?: boolean; aviso?: AvisoVida }) {
   return (
     <View style={{ width: 262, height: 336 }}>
       <View style={estilos.ovalo}>
@@ -400,6 +422,7 @@ export function OvaloSelfie({ avance, children, listo }: { avance: number; child
           <Path d={CAPSULA} fill="none" stroke={color.protagonista} strokeWidth={8} strokeLinecap="round" strokeDasharray={`${LARGO_CAPSULA * Math.min(1, avance)} ${LARGO_CAPSULA}`} />
         ) : null}
       </Svg>
+      {aviso ? <SenalSelfie aviso={aviso} /> : null}
     </View>
   );
 }

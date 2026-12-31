@@ -1,6 +1,6 @@
 /** C13 · La prueba de vida: sigue los pasos del servidor, dice por qué no sirvió una foto y entrega la selfie. */
 import { ErrorDatos, type PasoVida, type PruebaVida } from "@clover/datos-compradores";
-import { act, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type * as React from "react";
 import { Text } from "react-native";
 import C13Selfie from "@/pantallas/f2/C13Selfie";
@@ -13,7 +13,8 @@ jest.mock("expo-router", () => require("./ayuda").routerSimulado());
 jest.mock("@/permisos/permisos", () => (jest.requireActual("../compra2026/ayuda") as { fabricaPermisos: () => unknown }).fabricaPermisos());
 
 let mockVisor: { onCameraReady?: () => void; mirror?: boolean } = {};
-const mockTomar = jest.fn(async () => ({ uri: "file:///rostro.jpg" }));
+let mockTomadas = 0;
+const mockTomar = jest.fn(async () => ({ uri: `file:///rostro-${++mockTomadas}.jpg` }));
 jest.mock("expo-camera", () => {
   const { forwardRef, useImperativeHandle } = jest.requireActual<Pick<typeof React, "forwardRef" | "useImperativeHandle">>("react");
   return {
@@ -37,6 +38,7 @@ function Guardada() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockTomadas = 0;
   jest.useFakeTimers();
   parametros({ boletoId: "b-0058" });
   permisos().__permiso.estado = "concedido";
@@ -53,6 +55,11 @@ const pintar = (repo: Parameters<typeof repoCon>[0]) =>
       <Guardada />
     </ProveedorDePrueba>,
   );
+const empezar = async () => {
+  await act(async () => mockVisor.onCameraReady?.());
+  expect(screen.getByText("Así es la selfie")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Empezar"));
+};
 const pasar = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
 
 it("hace los pasos, repite el que no salió y guarda la referencia de la selfie", async () => {
@@ -64,16 +71,25 @@ it("hace los pasos, repite el que no salió y guarda la referencia de la selfie"
       return con(PASOS.indexOf(paso) + 1);
     },
   });
-  await act(async () => mockVisor.onCameraReady?.());
+  await empezar();
   expect(mockVisor.mirror).toBe(false);
   expect(screen.getByText("Pon tu cara en el marco")).toBeTruthy();
-  await pasar(1900);
+  await pasar(2300);
+  expect(screen.getByText("No te muevas")).toBeTruthy();
+  expect(mockTomar).not.toHaveBeenCalled(); // la foto sale al terminar la cuenta
+  await pasar(2400);
+  expect(screen.getByText("¡Quedó bien!")).toBeTruthy();
+  await pasar(1100);
   expect(screen.getByText("Gira la cabeza a tu derecha")).toBeTruthy();
-  await pasar(1900);
+  await pasar(4700);
   expect(screen.getByText("Gira un poco más")).toBeTruthy();
-  await pasar(2700);
-  expect(screen.getByText("Listo")).toBeTruthy();
-  expect(screen.getByText("ARC-SELFIE file:///rostro.jpg")).toBeTruthy();
+  await pasar(5600);
+  expect(screen.getByText("Ya tenemos tu selfie")).toBeTruthy();
+  // Se ve la de frente, la que se guarda, y nada se manda hasta que la persona la acepta.
+  expect(screen.getByLabelText("Tu selfie").props.source).toEqual({ uri: "file:///rostro-1.jpg" });
+  expect(screen.getByText("sin selfie")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Usar esta"));
+  expect(screen.getByText("ARC-SELFIE file:///rostro-1.jpg")).toBeTruthy();
 });
 
 it("sin conexión se detiene y ofrece intentar otra vez", async () => {
@@ -83,8 +99,8 @@ it("sin conexión se detiene y ofrece intentar otra vez", async () => {
       throw new ErrorDatos("sin_conexion");
     },
   });
-  await act(async () => mockVisor.onCameraReady?.());
-  await pasar(1900);
+  await empezar();
+  await pasar(4700);
   expect(screen.getByText("Intentar otra vez")).toBeTruthy();
   expect(screen.getByText("sin selfie")).toBeTruthy();
 });

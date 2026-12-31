@@ -9,7 +9,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Identity, Index, String, Text
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Identity, Index, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -63,6 +63,8 @@ class Pago(Base):
         CheckConstraint("monto > 0", name="monto_positivo"),
         Index("ix_pagos_reserva", "reserva_id"),
         Index("ix_pagos_rifa", "rifa_id"),
+        # Cada pasarela numera a su manera: la misma referencia puede existir en dos.
+        UniqueConstraint("pasarela", "referencia_pasarela", name="uq_pagos_pasarela_referencia"),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
@@ -75,7 +77,7 @@ class Pago(Base):
     rifa_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("rifas.id"))
     reserva_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("reservas.id"))
     pasarela: Mapped[str] = mapped_column(String(24), nullable=False)
-    referencia_pasarela: Mapped[str | None] = mapped_column(String(64), unique=True)
+    referencia_pasarela: Mapped[str | None] = mapped_column(String(64))
     motivo: Mapped[str | None] = mapped_column(Text)
     detalle: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     creado_en: Mapped[datetime] = creado_en()

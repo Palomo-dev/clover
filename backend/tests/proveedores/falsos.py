@@ -27,6 +27,8 @@ _TIPOS = {
 class PasarelaDePrueba:
     nombre = "prueba"
     real = True
+    medios: ClassVar[frozenset[str] | None] = None
+    llave: ClassVar[bytes] = LLAVE
     falla: ClassVar[BaseException | None] = None
     cobros: ClassVar[list[p.Cobro]] = []
     devoluciones: ClassVar[list[p.OrdenDevolucion]] = []
@@ -92,14 +94,27 @@ class PasarelaDePrueba:
         self.respuestas.append(respuesta)
         return f"ev_{respuesta.referencia_contracargo}"
 
-    @staticmethod
-    def firmar(cuerpo: bytes) -> str:
-        return hmac.new(LLAVE, cuerpo, hashlib.sha256).hexdigest()
+    @classmethod
+    def firmar(cls, cuerpo: bytes) -> str:
+        return hmac.new(cls.llave, cuerpo, hashlib.sha256).hexdigest()
 
     @classmethod
     def aviso(cls, evento: str, tipo: str, **datos: Any) -> tuple[bytes, dict[str, str]]:
         cuerpo = json.dumps({"id": evento, "type": tipo, "data": datos}).encode()
         return cuerpo, {"X-Prueba-Signature": cls.firmar(cuerpo)}
+
+
+class SegundaPasarela(PasarelaDePrueba):
+    """Otra más, para cuando hay varias. Numera sus cobros igual que la primera, y no cobra con Nequi."""
+
+    nombre = "segunda"
+    medios = frozenset({"pse", "tarjeta"})
+    llave = b"llave-de-la-segunda"
+    cobros: ClassVar[list[p.Cobro]] = []
+    devoluciones: ClassVar[list[p.OrdenDevolucion]] = []
+    respuestas: ClassVar[list[p.RespuestaContracargo]] = []
+    lineas: ClassVar[list[p.LineaReporte]] = []
+    estados: ClassVar[dict[str, p.EstadoCobro]] = {}
 
 
 class BancoDePrueba:

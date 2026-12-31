@@ -54,7 +54,7 @@ def test_el_mismo_cobro_en_dos_reportes_cuenta_una_vez(cliente, db):
     esc, pagos = _tres_dias(cliente, db)
     primera = db.scalar(select(LineaCorte).where(LineaCorte.referencia_pago == pagos[0].referencia))
     ultimo = conciliacion.ultimo_corte(db)
-    campos = ("tipo", "referencia_pago", "referencia_pasarela", "rifa_codigo", "monto", "ocurrido_en")
+    campos = ("tipo", "pasarela", "referencia_pago", "referencia_pasarela", "rifa_codigo", "monto", "ocurrido_en")
     db.add(LineaCorte(corte_id=ultimo.id, **{c: getattr(primera, c) for c in campos}))
     db.commit()
     conciliacion.sincronizar_todas(db)
@@ -82,7 +82,8 @@ def test_un_valor_distinto_abre_partida(cliente, db):
 def test_si_un_reporte_posterior_trae_el_cobro_la_partida_se_cierra_sola(cliente, db):
     _esc, pagos = _tres_dias(cliente, db)
     linea = db.scalar(select(LineaCorte).where(LineaCorte.referencia_pago == pagos[1].referencia))
-    datos = {c: getattr(linea, c) for c in ("tipo", "referencia_pago", "referencia_pasarela", "rifa_codigo", "monto")}
+    campos = ("tipo", "pasarela", "referencia_pago", "referencia_pasarela", "rifa_codigo", "monto")
+    datos = {c: getattr(linea, c) for c in campos}
     db.delete(linea)
     db.commit()
     conciliacion.sincronizar_todas(db)

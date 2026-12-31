@@ -22,7 +22,7 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_SECRETO_APP` | **sí** | 48+ caracteres aleatorios | Firma de las huellas de códigos de un solo uso y de los destinos en el registro de envíos |
 | `CLOVER_PASARELA_SECRETO` | **sí** | 48+ caracteres, distinto | Firma de los avisos de la pasarela simulada |
 | `CLOVER_BANCO_SECRETO` | **sí** | 48+ caracteres, distinto | Firma de los avisos del banco simulado (dinero_entrega) |
-| `CLOVER_PASARELA` | no | `simulada` | Quién cobra y devuelve: un nombre de `pagos/pasarela.py`. En producción `simulada` no vale: responde 503 |
+| `CLOVER_PASARELA` | no | `simulada` | Quién cobra y devuelve: uno o varios nombres de `pagos/pasarela.py`, separados por comas. Con varios, cada pago nuevo le toca a uno al azar; al quitar uno, termina los pagos que ya abrió (no borrar todavía sus llaves). En producción `simulada` no vale: responde 503 |
 | `CLOVER_BANCO` | no | `simulado` | Quién les paga a los rifadores: un nombre de `dinero_entrega/proveedores.py`. En producción `simulado` no vale: responde 503 |
 | `CLOVER_PUSH`, `CLOVER_SMS` | no | `simulado` | Quién manda las notificaciones (`expo`) y los SMS (`infobip`, `twilio`). En producción `simulado` no vale: el aviso queda solo en la app. Con SMS de verdad se entra también con el celular; mientras `CLOVER_PILOTO_CERRADO` esté encendido, el código solo sale para los invitados |
 | `CLOVER_EXPO_TOKEN` | **sí** | vacío | Solo si en Expo se encendió la seguridad reforzada de notificaciones |
@@ -37,7 +37,7 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_CORREO_REMITENTE` | no | `Clover <hola@DOMINIO>` | Remitente (dominio verificado en Amazon SES) |
 | `CLOVER_CORREO_RESPONDER_A` | no | vacío o `soporte@DOMINIO` | A dónde llegan las respuestas |
 | `CLOVER_SES_TEMA_AVISOS` | no | ARN del tema de SNS | Rebotes y quejas de Amazon SES. El tema debe firmar con `SignatureVersion` 2 y mandar a `POST /avisos/correo/ses`. Vacío: no se reciben |
-| `CLOVER_PILOTO_CERRADO` | no | `true` | Solo invitados reciben códigos |
+| `CLOVER_PILOTO_CERRADO` | no | `true` | `true`: solo los invitados reciben códigos. `false`: se registra cualquiera (así está en internet desde el 30/12/2026) |
 | `CLOVER_PILOTO_RELLENO_MS` | no | `150-450` | Espera al omitir un código (el tiempo no delata quién está invitado) |
 | `CLOVER_LECTOR_DOCUMENTO` | no | `propio` | Quién lee la cédula: `propio` (en el mismo servidor, sin mandarla a nadie), `proveedor` (contratado; todavía responde 503) o `simulado` (solo pruebas) |
 | `CLOVER_IDENTIDAD` | no | `propio` | Quién compara el rostro y hace la prueba de vida: los mismos tres valores. Con `propio` la API necesita 1 procesador y 2 GB |

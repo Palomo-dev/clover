@@ -1372,7 +1372,7 @@ def _ultimo_pago(db: Session, reserva_id: uuid.UUID) -> Pago | None:
 
 def _medios_pago(db: Session) -> list[dict[str, str]]:
     salida = []
-    for clave in catalogo.parametros(db).medios_pago:
+    for clave in pagos.pasarela.medios_que_se_cobran(catalogo.parametros(db).medios_pago):
         nombre, descripcion = MEDIOS_PAGO.get(clave, (clave.upper(), ""))
         salida.append({"clave": clave, "nombre": nombre, "descripcion": descripcion})
     return salida

@@ -39,10 +39,10 @@ MODULO = Modulo(
     parametros=[
         {
             "clave": "piloto_tope_correos_dia",
-            "valor": 90,
+            "valor": 45_000,
             "unidad": "correos",
             "fuente": "supuesto",
-            "referencia": "Amazon SES en modo de prueba: 200 correos al día; se sube con el cupo que Amazon apruebe",
+            "referencia": "Amazon SES deja mandar 50.000 correos al día; se guarda un margen",
             "descripcion": "Máximo de correos que el piloto envía en un día de Bogotá; al llegar, no salen códigos.",
         },
         {

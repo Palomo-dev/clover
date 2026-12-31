@@ -74,7 +74,7 @@ def test_sin_pasarela_real_no_se_cobra(cliente, db, esc, monkeypatch, cambio):
     r = cliente.post(f"/rifas/{esc.rifa.codigo}/reservas", json={"numeros": [500]}, headers=esc.laura.h).json()
     for nombre, valor in cambio.items():
         monkeypatch.setattr(obtener_settings(), nombre, valor)
-    assert pasarela.pasarela().nombre == "no_configurada"
+    assert pasarela.activas() == []
     pago = cliente.post(
         f"/reservas/{r['id']}/pagos",
         json={"medio": "pse", "ubicacion": {"latitud": 6.2442, "longitud": -75.5812, "precision_m": 20}},
@@ -92,7 +92,7 @@ def test_todos_los_avisos_entran_por_una_sola_direccion(cliente, db, esc, otra_p
     disputa = {"dispute": "dp_1", "reference": pago.referencia, "amount_in_cents": pago.monto * 100}
     r = _avisar(cliente, otra_pasarela, "ev-d", "dispute.opened", reason="No la reconoce", **disputa)
     assert r.json() == {
-        "evento_id": "ev-d",
+        "evento_id": "prueba:ev-d",
         "duplicada": False,
         "efecto": "contracargo_registrado",
         "estado_pago": None,
@@ -130,8 +130,8 @@ def test_el_reporte_del_dia_lo_da_la_pasarela(cliente, db, esc, otra_pasarela):
     otra_pasarela.lineas.append(linea)
     corte = conciliacion.leer_corte(db, None)
     db.commit()
-    assert corte.origen == "prueba"
-    guardada = db.scalar(select(LineaCorte))
+    assert corte.origen == "varias"  # el escenario ya traía un pago de la simulada
+    guardada = db.scalar(select(LineaCorte).where(LineaCorte.pasarela == "prueba"))
     assert (guardada.referencia_pago, guardada.monto, guardada.costo) == (pago.referencia, pago.monto, 2_900)
     assert guardada.rifa_codigo == esc.rifa.codigo
 

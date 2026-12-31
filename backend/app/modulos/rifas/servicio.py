@@ -1793,7 +1793,7 @@ def resumen(db: Session, rifa: Rifa) -> dict[str, Any]:
         "faltantes": [asdict(x) for x in faltan],
         "requisitos_rifador": [{"paso": "rifador", "campo": "", "codigo": r.codigo, "mensaje": r.mensaje} for r in req],
         "cupo": cupo,
-        "medios_pago": params.medios_pago,
+        "medios_pago": pagos.pasarela.medios_que_se_cobran(params.medios_pago),
         "puede_pagar": motivo is None and not verificada,
         "motivo_no_puede": motivo,
         "aviso_pago": info["aviso"] if info else None,

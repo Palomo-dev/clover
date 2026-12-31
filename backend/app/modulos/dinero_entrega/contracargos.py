@@ -111,11 +111,17 @@ def _reclamados(db: Session, cc: Contracargo) -> list[Boleto]:
     return _boletos_del_pago(db, cc.pago_id) if cc.alcance == A.PAGO else []
 
 
+def _de_su_pasarela(aviso: dict[str, Any]) -> list[Any]:
+    """Dos pasarelas pueden numerar igual sus contracargos: cada una habla solo de los de sus pagos."""
+    return [Pago.pasarela == aviso["pasarela"]] if aviso.get("pasarela") else []
+
+
 def recibir(db: Session, aviso: dict[str, Any]) -> str:
     referencia = str(aviso.get("referencia_contracargo") or aviso.get("referencia") or "").strip()
     if not referencia:
         raise ErrorClover("AVISO_INVALIDO", "El contracargo no trae su referencia.", 400)
-    if db.scalar(select(Contracargo.id).where(Contracargo.referencia_contracargo == referencia)) is not None:
+    ya = select(Contracargo.id).join(Pago, Pago.id == Contracargo.pago_id)
+    if db.scalar(ya.where(Contracargo.referencia_contracargo == referencia, *_de_su_pasarela(aviso))) is not None:
         return "sin_cambios"
     pago = pagos.bloquear(db, str(aviso.get("pago_referencia") or ""))
     if pago is None or pago.tipo != TipoPago.COMPRA_BOLETOS:
@@ -363,7 +369,12 @@ def revisar(db: Session, actor: Usuario, codigo: str, nota: str) -> dict[str, An
 
 def resolver(db: Session, aviso: dict[str, Any]) -> str:
     referencia = str(aviso.get("referencia_contracargo") or aviso.get("referencia") or "")
-    cc = db.scalar(select(Contracargo).where(Contracargo.referencia_contracargo == referencia).with_for_update())
+    suyo = select(Contracargo).join(Pago, Pago.id == Contracargo.pago_id)
+    cc = db.scalar(
+        suyo.where(Contracargo.referencia_contracargo == referencia, *_de_su_pasarela(aviso)).with_for_update(
+            of=Contracargo
+        )
+    )
     if cc is None:
         raise NoEncontrado("No encontramos ese contracargo.", "CONTRACARGO_NO_ENCONTRADO")
     if cc.estado not in CONTRACARGOS_ABIERTOS:

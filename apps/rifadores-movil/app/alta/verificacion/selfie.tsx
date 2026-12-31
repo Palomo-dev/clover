@@ -6,7 +6,7 @@
  * `?paso=1..4` fija la instrucción en «capturando» · `?motivo=` vivo · caras · tapada · oscuro · `?intentos=3`
  */
 import { falloDeFoto, type FalloFoto } from "@clover/datos-rifadores";
-import { GUIA_VIDA } from "@clover/tokens/prueba-vida";
+import { ASI_ES_LA_SELFIE, avisoVida, MIRA_TU_SELFIE } from "@clover/tokens/prueba-vida";
 import { haptica, usePruebaVida } from "@clover/ui-movil";
 import type { CameraView } from "expo-camera";
 import { router, useLocalSearchParams } from "expo-router";
@@ -96,8 +96,8 @@ export default function Selfie() {
             {fotos.selfie ? <Image source={{ uri: fotos.selfie }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Tu selfie" /> : null}
           </OvaloSelfie>
         }
-        mensaje="Ya tenemos tu selfie"
-        detalle={enServidor ? "Al enviarla la comparamos con tu cédula" : "Se ve clara y es en vivo"}
+        mensaje={MIRA_TU_SELFIE.titulo}
+        detalle={MIRA_TU_SELFIE.detalle}
         pie={
           <View style={{ flexDirection: "row", gap: 10 }}>
             <ProveedorTema nombre="claro">
@@ -164,6 +164,13 @@ export default function Selfie() {
         <Silueta />
       </Bloque>
       <TituloGrande>{"Ahora, una\nselfie en vivo"}</TituloGrande>
+      <View style={{ gap: 8 }}>
+        {ASI_ES_LA_SELFIE.map((linea) => (
+          <Texto key={linea} tono="secundario">
+            {linea}
+          </Texto>
+        ))}
+      </View>
       <Consejos
         items={[
           { icono: "rayo", texto: "Pon la luz de frente" },
@@ -184,14 +191,15 @@ function CapturaEnVivo({ onCerrar, onLista, onFallo }: { onCerrar: () => void; o
   const foto = useRef("");
   const { estado } = usePruebaVida<string>(viendo, {
     empezar: () => repo.empezarPruebaVida(),
-    darPaso: async (id, paso, uri) => repo.pasoPruebaVida(id, paso, await contenidoParaSubir({ uri, nombre: `rostro-${paso}.jpg`, tipo: "image/jpeg" })),
-    tomar: async () => {
-      const uri = await tomarFoto(ref, { quality: 0.5, shutterSound: false });
-      if (uri) foto.current = uri;
-      return uri;
+    darPaso: async (id, paso, uri) => {
+      const prueba = await repo.pasoPruebaVida(id, paso, await contenidoParaSubir({ uri, nombre: `rostro-${paso}.jpg`, tipo: "image/jpeg" }));
+      if (paso === "frente") foto.current = uri; // la que se guarda como selfie; las demás solo prueban que es en vivo
+      return prueba;
     },
+    tomar: () => tomarFoto(ref, { quality: 0.5, shutterSound: false }),
     falloDe: falloDeFoto,
     alAcertar: haptica.confirmacion,
+    alContar: haptica.seleccion,
   });
 
   const avisos = useRef({ onLista, onFallo });
@@ -207,23 +215,23 @@ function CapturaEnVivo({ onCerrar, onLista, onFallo }: { onCerrar: () => void; o
   }, [hayCamara]);
 
   const enPaso = estado.fase === "paso" ? estado : null;
-  const guia = enPaso ? GUIA_VIDA[enPaso.paso] : null;
+  const aviso = avisoVida(estado);
   return (
     <PantallaCamara
       titulo="Selfie"
       onCerrar={onCerrar}
       guia={
-        <OvaloSelfie avance={enPaso ? enPaso.hechos / enPaso.total + 0.1 : 0}>
+        <OvaloSelfie avance={enPaso ? enPaso.hechos / enPaso.total + 0.1 : 0} aviso={aviso}>
           {hayCamara ? (
             <VistaCamara real visible={viendo} facing="front" camaraRef={ref} onError={() => onFallo(SIN_CAMARA)} onLista={() => setViendo(true)} />
           ) : null}
         </OvaloSelfie>
       }
-      mensaje={enPaso?.fallo?.titulo ?? guia?.pide ?? "Un momento…"}
-      detalle={enPaso?.revisando ? "Quédate así, estamos mirando" : (enPaso?.fallo?.texto ?? guia?.detalle ?? "Abriendo la cámara")}
+      mensaje={aviso.titulo}
+      detalle={aviso.detalle}
       pie={
         <Texto nivel="rotulo" centrado style={{ opacity: 0.7 }}>
-          {enPaso ? `Paso ${enPaso.hechos + 1} de ${enPaso.total}. La cámara avanza sola` : "La cámara avanza sola"}
+          {aviso.avance ? `${aviso.avance}. La cámara avanza sola` : "La cámara avanza sola"}
         </Texto>
       }
     />

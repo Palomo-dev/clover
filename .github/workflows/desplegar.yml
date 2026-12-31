@@ -111,7 +111,7 @@ jobs:
         run: |
           aws cloudformation deploy --stack-name clover-tarea-api --template-file infra/aws/plantillas/40-tarea-api.yaml \
             --role-arn "$ROL_CLOUDFORMATION" --no-fail-on-empty-changeset \
-            --parameter-overrides "Etiqueta=$ETIQUETA" "Dominio=$DOMINIO"
+            --parameter-overrides "Etiqueta=$ETIQUETA" "Dominio=$DOMINIO" "SoloInvitados=false"
           tarea=$(aws cloudformation describe-stacks --stack-name clover-tarea-api --query "Stacks[0].Outputs[?OutputKey=='TareaArn'].OutputValue" --output text)
           trabajos=$(aws cloudformation describe-stacks --stack-name clover-tarea-api --query "Stacks[0].Outputs[?OutputKey=='TareaTrabajosArn'].OutputValue" --output text)
           { echo "TAREA=$tarea"; echo "TAREA_TRABAJOS=$trabajos"; } >> "$GITHUB_ENV"
