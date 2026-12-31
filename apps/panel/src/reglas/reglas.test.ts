@@ -70,6 +70,12 @@ describe("permisos", () => {
       expect(PERMISOS_POR_ROL[rol]).not.toContain("fiscalizacion.exportar");
     }
   });
+  it("En vivo lo reparte el servidor: con los datos de ejemplo nadie lo tiene", () => {
+    for (const permisos of Object.values(PERMISOS_POR_ROL)) {
+      expect(permisos).not.toContain("en_vivo.ver");
+      expect(permisos).not.toContain("en_vivo.cortar");
+    }
+  });
   it("coincide con la matriz de A11", () => {
     const tiene = (rol: keyof typeof PERMISOS_POR_ROL, p: Parameters<typeof tienePermiso>[1]) => tienePermiso({ permisos: PERMISOS_POR_ROL[rol] }, p);
     // Pedir desembolsos: Operaciones, Finanzas y superadministrador.

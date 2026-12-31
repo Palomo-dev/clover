@@ -20,6 +20,15 @@ Migración 0077. Aditivo.
 | `/admin/en-vivos` | Mirar, escribir como Clover, cortar con motivo (`cortar_en_vivo`), dejar pasar y levantar. Permisos `en_vivo.ver` y `en_vivo.cortar`. |
 | Avisos `en_vivo` y `en_vivo_recordado` | Llevan a `/rifas/{codigo}/en-vivo`. |
 
+## 31/12/2026 · Descubrir aprende mientras se baja (CM, CW)
+
+Sin migración ni cambios en lo que llega.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /descubrir` con `cursor` | Si en ese rato aprendimos algo de la persona, lo que falta se vuelve a ordenar. Nunca repite lo que ya le salió. |
+| Videos casi iguales en puntos | Cuál va antes cambia con cada persona y cada vez que abre, para que no a todos les salgan los mismos. |
+
 ## 31/12/2026 · Portada y transmisión en el panel (P)
 
 Sin migración. Aditivo.

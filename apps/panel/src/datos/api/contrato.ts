@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 585 · Rutas: 648
+ * Esquemas: 594 · Rutas: 674
  */
 
 export interface AbrirConversacion {
@@ -282,6 +282,19 @@ export interface app__modulos__dinero_entrega__rutas__Motivo {
   motivo_detalle?: string | null;
 }
 
+/** CuerpoPresencia */
+export interface app__modulos__en_vivo__rutas__CuerpoPresencia {
+  /** Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie. */
+  sesion: string;
+}
+
+/** CuerpoReporte */
+export interface app__modulos__en_vivo__rutas__CuerpoReporte {
+  motivo: string;
+  detalle?: string | null;
+  comentario_id?: number | null;
+}
+
 /** Confirmacion */
 export interface app__modulos__regalos__rutas__Confirmacion {
   mensaje?: string | null;
@@ -413,6 +426,22 @@ export interface app__modulos__soporte_control__esquemas__Resolucion {
 export interface app__modulos__sorteos__esquemas__PersonaPanel {
   id: string;
   nombre: string;
+}
+
+/** CuerpoPresencia */
+export interface app__modulos__transparencia__rutas__CuerpoPresencia {
+  /** Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie. */
+  sesion: string;
+  destino: "pagina" | "app";
+  dispositivo: "android" | "iphone" | "computador" | "otros";
+}
+
+/** CuerpoReporte */
+export interface app__modulos__transparencia__rutas__CuerpoReporte {
+  codigo: string;
+  hash_archivo: string;
+  diferencias?: Record<string, unknown>[];
+  nota?: string | null;
 }
 
 export interface AprobacionCorreccion {
@@ -1543,6 +1572,21 @@ export interface CuerpoAviso {
   aviso?: string | null;
 }
 
+export interface CuerpoClover {
+  texto: string;
+}
+
+export interface CuerpoComentario {
+  texto: string;
+  /** Solo lo usa el rifador */
+  responde_a?: number | null;
+}
+
+export interface CuerpoCorte {
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+}
+
 export interface CuerpoDecision {
   accion: "detener" | "seguir_esperando" | "reenviar" | "suspender";
   motivo: string;
@@ -1565,8 +1609,17 @@ export interface CuerpoEncender {
   explicacion: string;
 }
 
+export interface CuerpoFijar {
+  /** Vacío: ninguno */
+  comentario_id: number | null;
+}
+
 export interface CuerpoFirma {
   nota?: string | null;
+}
+
+export interface CuerpoGrabacion {
+  visible: boolean;
 }
 
 export interface CuerpoMedidas {
@@ -1643,13 +1696,6 @@ export interface CuerpoPremios {
   formato?: string | null;
 }
 
-export interface CuerpoPresencia {
-  /** Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie. */
-  sesion: string;
-  destino: "pagina" | "app";
-  dispositivo: "android" | "iphone" | "computador" | "otros";
-}
-
 export interface CuerpoPrivacidad {
   mostrar_foto?: boolean | null;
   mostrar_intereses?: boolean | null;
@@ -1662,6 +1708,11 @@ export interface CuerpoPrivacidad {
   /** Las rifas en las que vas, nunca tus números ni cuánto gastas */
   mostrar_rifas?: boolean | null;
   quien_escribe?: "todos" | "seguidos" | "nadie" | null;
+}
+
+export interface CuerpoPrograma {
+  /** Con zona horaria */
+  para: string;
 }
 
 export interface CuerpoPropuesta {
@@ -1682,13 +1733,6 @@ export interface CuerpoRechazo {
   nota_interna?: string | null;
 }
 
-export interface CuerpoReporte {
-  codigo: string;
-  hash_archivo: string;
-  diferencias?: Record<string, unknown>[];
-  nota?: string | null;
-}
-
 export interface CuerpoReprogramacion {
   /** Acto de la autoridad que autoriza la nueva fecha. Obligatorio en rifas autorizadas; no va en las «Verificada por Clover» */
   acto?: string | null;
@@ -1701,6 +1745,11 @@ export interface CuerpoReprogramacion {
 export interface CuerpoRespuesta {
   /** 1 a 500 caracteres, sin teléfonos ni enlaces */
   texto: string;
+}
+
+export interface CuerpoSalir {
+  /** Avisarles a los seguidores */
+  avisar?: boolean;
 }
 
 export interface CuerpoSenal {
@@ -6299,6 +6348,8 @@ export interface Esquemas {
   app__modulos__dinero_entrega__rutas__Cierre: app__modulos__dinero_entrega__rutas__Cierre;
   app__modulos__dinero_entrega__rutas__DecisionVerificacion: app__modulos__dinero_entrega__rutas__DecisionVerificacion;
   app__modulos__dinero_entrega__rutas__Motivo: app__modulos__dinero_entrega__rutas__Motivo;
+  app__modulos__en_vivo__rutas__CuerpoPresencia: app__modulos__en_vivo__rutas__CuerpoPresencia;
+  app__modulos__en_vivo__rutas__CuerpoReporte: app__modulos__en_vivo__rutas__CuerpoReporte;
   app__modulos__regalos__rutas__Confirmacion: app__modulos__regalos__rutas__Confirmacion;
   app__modulos__regalos__rutas__Resolucion: app__modulos__regalos__rutas__Resolucion;
   app__modulos__respaldo__rutas__Motivo: app__modulos__respaldo__rutas__Motivo;
@@ -6312,6 +6363,8 @@ export interface Esquemas {
   app__modulos__soporte_control__esquemas__PedidoExportacion: app__modulos__soporte_control__esquemas__PedidoExportacion;
   app__modulos__soporte_control__esquemas__Resolucion: app__modulos__soporte_control__esquemas__Resolucion;
   app__modulos__sorteos__esquemas__PersonaPanel: app__modulos__sorteos__esquemas__PersonaPanel;
+  app__modulos__transparencia__rutas__CuerpoPresencia: app__modulos__transparencia__rutas__CuerpoPresencia;
+  app__modulos__transparencia__rutas__CuerpoReporte: app__modulos__transparencia__rutas__CuerpoReporte;
   AprobacionCorreccion: AprobacionCorreccion;
   AprobacionDinero: AprobacionDinero;
   AprobacionSalida: AprobacionSalida;
@@ -6423,10 +6476,15 @@ export interface Esquemas {
   CuerpoApagar: CuerpoApagar;
   CuerpoAprobar: CuerpoAprobar;
   CuerpoAviso: CuerpoAviso;
+  CuerpoClover: CuerpoClover;
+  CuerpoComentario: CuerpoComentario;
+  CuerpoCorte: CuerpoCorte;
   CuerpoDecision: CuerpoDecision;
   CuerpoEjemplo: CuerpoEjemplo;
   CuerpoEncender: CuerpoEncender;
+  CuerpoFijar: CuerpoFijar;
   CuerpoFirma: CuerpoFirma;
+  CuerpoGrabacion: CuerpoGrabacion;
   CuerpoMedidas: CuerpoMedidas;
   CuerpoMotivo: CuerpoMotivo;
   CuerpoMuestra: CuerpoMuestra;
@@ -6436,14 +6494,14 @@ export interface Esquemas {
   CuerpoPreferencias: CuerpoPreferencias;
   CuerpoPregunta: CuerpoPregunta;
   CuerpoPremios: CuerpoPremios;
-  CuerpoPresencia: CuerpoPresencia;
   CuerpoPrivacidad: CuerpoPrivacidad;
+  CuerpoPrograma: CuerpoPrograma;
   CuerpoPropuesta: CuerpoPropuesta;
   CuerpoPrueba: CuerpoPrueba;
   CuerpoRechazo: CuerpoRechazo;
-  CuerpoReporte: CuerpoReporte;
   CuerpoReprogramacion: CuerpoReprogramacion;
   CuerpoRespuesta: CuerpoRespuesta;
+  CuerpoSalir: CuerpoSalir;
   CuerpoSenal: CuerpoSenal;
   CuerpoSimular: CuerpoSimular;
   CuerpoSolicitudReprogramacion: CuerpoSolicitudReprogramacion;
@@ -6856,6 +6914,7 @@ export interface Esquemas {
 /** Método y ruta de cada operación del contrato («GET /admin/rifas/{codigo}»). */
 export const RUTAS_CONTRATO: readonly string[] = [
   "DELETE /acceso/sesiones/actual",
+  "DELETE /admin/en-vivos/{en_vivo_id}/comentarios/{comentario_id}",
   "DELETE /admin/finanzas/desembolsos/{codigo}/retencion",
   "DELETE /admin/finanzas/devoluciones/{codigo}/retencion",
   "DELETE /admin/preguntas/{codigo}/ocultamiento",
@@ -6878,8 +6937,11 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "DELETE /rifador/preguntas/{codigo}/ocultamiento",
   "DELETE /rifador/rifas/{codigo}",
   "DELETE /rifador/rifas/{codigo}/canal/novedades/{mensaje_id}",
+  "DELETE /rifador/rifas/{codigo}/en-vivo",
   "DELETE /rifador/rifas/{codigo}/evidencias/{evidencia_id}",
   "DELETE /rifador/rifas/{codigo}/premios/{premio_id}",
+  "DELETE /rifas/{codigo}/en-vivo/comentarios/{comentario_id}",
+  "DELETE /rifas/{codigo}/en-vivo/recordatorio",
   "DELETE /rifas/{codigo}/guardada",
   "DELETE /rifas/{codigo}/recordatorio",
   "DELETE /seguimientos/{codigo}",
@@ -6915,6 +6977,8 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /admin/cuentas-bancarias",
   "GET /admin/cuentas-bancarias/{cuenta_id}",
   "GET /admin/descubrir",
+  "GET /admin/en-vivos",
+  "GET /admin/en-vivos/{en_vivo_id}",
   "GET /admin/entregas",
   "GET /admin/entregas/reporte-premios",
   "GET /admin/entregas/{codigo}",
@@ -6984,6 +7048,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /admin/rifas/{codigo}/documentos",
   "GET /admin/rifas/{codigo}/ganador-no-vendido",
   "GET /admin/rifas/{codigo}/liquidacion",
+  "GET /admin/rifas/{codigo}/portada",
   "GET /admin/rifas/{codigo}/reporte-previo-autoridad.{formato}",
   "GET /admin/rifas/{codigo}/solicitud-autorizacion.pdf",
   "GET /admin/rifas/{codigo}/territorio",
@@ -7061,6 +7126,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /cuenta/sanciones",
   "GET /descubrir",
   "GET /descubrir/intereses",
+  "GET /en-vivos",
   "GET /ensayo/buzon",
   "GET /ensayo/reloj",
   "GET /entorno",
@@ -7151,6 +7217,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifador/rifas/{codigo}/desembolso",
   "GET /rifador/rifas/{codigo}/dia-sorteo",
   "GET /rifador/rifas/{codigo}/documentos",
+  "GET /rifador/rifas/{codigo}/en-vivo",
   "GET /rifador/rifas/{codigo}/entrega",
   "GET /rifador/rifas/{codigo}/liquidacion",
   "GET /rifador/rifas/{codigo}/liquidacion.pdf",
@@ -7190,6 +7257,8 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifas/{codigo}/canal",
   "GET /rifas/{codigo}/conteos",
   "GET /rifas/{codigo}/documentos",
+  "GET /rifas/{codigo}/en-vivo",
+  "GET /rifas/{codigo}/en-vivo/pulso",
   "GET /rifas/{codigo}/fotos/{n}",
   "GET /rifas/{codigo}/garantias",
   "GET /rifas/{codigo}/lista-vendidos",
@@ -7269,6 +7338,10 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /admin/descubrir/pesos",
   "POST /admin/descubrir/prueba",
   "POST /admin/descubrir/prueba/fin",
+  "POST /admin/en-vivos/{en_vivo_id}/comentarios",
+  "POST /admin/en-vivos/{en_vivo_id}/corte",
+  "POST /admin/en-vivos/{en_vivo_id}/levantar",
+  "POST /admin/en-vivos/{en_vivo_id}/sin-falta",
   "POST /admin/entregas/{codigo}/cierre",
   "POST /admin/entregas/{codigo}/correccion",
   "POST /admin/entregas/{codigo}/incumplimiento",
@@ -7488,6 +7561,11 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /rifador/registro/validacion",
   "POST /rifador/rifas",
   "POST /rifador/rifas/{codigo}/canal/novedades",
+  "POST /rifador/rifas/{codigo}/en-vivo/comentarios/{comentario_id}/callar",
+  "POST /rifador/rifas/{codigo}/en-vivo/latido",
+  "POST /rifador/rifas/{codigo}/en-vivo/sala",
+  "POST /rifador/rifas/{codigo}/en-vivo/salir",
+  "POST /rifador/rifas/{codigo}/en-vivo/terminar",
   "POST /rifador/rifas/{codigo}/entrega/aceptacion",
   "POST /rifador/rifas/{codigo}/entrega/acta",
   "POST /rifador/rifas/{codigo}/entrega/propuesta",
@@ -7513,6 +7591,9 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /rifador/videos",
   "POST /rifador/videos/revision-previa",
   "POST /rifador/videos/{codigo}/retiro",
+  "POST /rifas/{codigo}/en-vivo/comentarios",
+  "POST /rifas/{codigo}/en-vivo/presencia",
+  "POST /rifas/{codigo}/en-vivo/reportes",
   "POST /rifas/{codigo}/preguntas",
   "POST /rifas/{codigo}/reservas",
   "POST /rifas/{codigo}/sorteo-en-vivo/presencia",
@@ -7547,6 +7628,9 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "PUT /rifador/preguntas/{codigo}/respuesta",
   "PUT /rifador/regalos/{codigo}/fecha",
   "PUT /rifador/rifas/{codigo}/compra-minima",
+  "PUT /rifador/rifas/{codigo}/en-vivo/fijado",
+  "PUT /rifador/rifas/{codigo}/en-vivo/grabacion",
+  "PUT /rifador/rifas/{codigo}/en-vivo/programado",
   "PUT /rifador/rifas/{codigo}/entrega/declaracion-ganador",
   "PUT /rifador/rifas/{codigo}/entrega/vivienda/{paso}",
   "PUT /rifador/rifas/{codigo}/gastos",
@@ -7560,6 +7644,8 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "PUT /rifador/rifas/{codigo}/respuestas-automaticas",
   "PUT /rifador/rifas/{codigo}/sorteo",
   "PUT /rifador/rifas/{codigo}/tipo-sorteo",
+  "PUT /rifas/{codigo}/en-vivo/me-gusta",
+  "PUT /rifas/{codigo}/en-vivo/recordatorio",
   "PUT /rifas/{codigo}/guardada",
   "PUT /rifas/{codigo}/recordatorio",
   "PUT /seguimientos/{codigo}",

@@ -134,7 +134,9 @@ def _parametros(db: Session) -> dict[str, Any]:
             _por_huella.olvidar()
         return valores
 
-    return recuerdo.una_vez(db, "parametros", leer)
+    valores = recuerdo.una_vez(db, "parametros", leer)
+    sin_guardar = {p.clave: p.valor for p in (*db.new, *db.dirty) if isinstance(p, Parametro)}
+    return {**valores, **sin_guardar} if sin_guardar else valores
 
 
 def parametros(db: Session) -> Parametros:

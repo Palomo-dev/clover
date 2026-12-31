@@ -30,6 +30,7 @@ import {
   type SelloBoletos,
   type TamanoRifa,
   type Venta,
+  type VivoDeRifa,
 } from '@clover/datos-rifadores';
 import { Boton, BotonIcono, Icono, TextoApp } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
@@ -46,6 +47,7 @@ import { DialogoComprobantes, DialogoReporte, garantiasDelPanel } from './panel-
 import { PestanaDonde } from './panel-partes';
 import { PestanaResumen, type CifrasPanel } from './panel-resumen';
 import { MosaicoCombo } from '../f5/combo-piezas';
+import { estaEnVivo, vivoManda } from '../vivo/bloque';
 
 export { formatearCuenta } from './panel-resumen';
 
@@ -68,6 +70,8 @@ interface DatosPanel {
   liquidacion: Liquidacion | null;
   /** Sello público de los boletos; `null` si todavía no hay datos. */
   sello: SelloBoletos | null;
+  /** El en vivo de la rifa; solo mientras está en venta. */
+  vivo: VivoDeRifa | null;
   leido: string;
 }
 
@@ -81,7 +85,7 @@ export function PanelRifa() {
   const variante = useVariante();
   const repo = useRepositorio();
   const carga = useDatos<DatosPanel>(async (r) => {
-    const [rifa, ventas, recientes, bloques, reglas, sesion, rifador, conversaciones, preguntas, resultado, sello] = await Promise.all([
+    const [rifa, ventas, recientes, bloques, reglas, sesion, rifador, conversaciones, preguntas, resultado, sello, vivo] = await Promise.all([
       r.obtenerRifa(id),
       r.obtenerVentas(id),
       r.listarVentasRecientes(id, COMPRAS),
@@ -94,11 +98,12 @@ export function PanelRifa() {
       r.obtenerResultado(id),
       // El sello no debe tumbar el panel: si no se puede leer, la fila dice que aún no hay datos.
       r.obtenerSello(id).catch(() => null),
+      r.obtenerVivo(id).catch(() => null),
     ]);
     const fin = variante === 'lectura' || etapaDeRifa(rifa.estado) === 'terminada';
     const [entrega, liquidacion] = fin ? await Promise.all([r.obtenerEntrega(id).catch(() => null), r.obtenerLiquidacion(id).catch(() => null)]) : [null, null];
     return {
-      rifa, ventas, recientes, bloques, reglas, rifador, conversaciones, preguntas, resultado, sello, entrega, liquidacion,
+      rifa, ventas, recientes, bloques, reglas, rifador, conversaciones, preguntas, resultado, sello, entrega, liquidacion, vivo,
       tamano: tamanoDe(rifa.boletos, reglas.tamanos),
       hoy: sesion?.hoy ?? '',
       // La hora de la escena solo vale con la fuente de ejemplo; con la API, la hora real de la consulta.
@@ -244,6 +249,9 @@ function Panel({ d, viejo, variante, recargar }: { d: DatosPanel; viejo: boolean
   const garantias = garantiasDelPanel(rifa, rifador, reglas);
   const sinResponder = d.preguntas.filter((p) => p.rifaId === rifa.id && !p.respuesta).length;
   const rutaSorteo = `${rutas.sorteo}${variante === 'cerradas' ? '?estado=cerradas' : ''}`;
+  const vivo = enVenta ? d.vivo : null;
+  // Un solo botón Trébol por vista: con el del en vivo a la vista, «Compartir» baja de tono.
+  const compartirClase = `cl-btn ${pestana === 'resumen' && vivoManda(vivo) ? 'cl-btn--secundario' : 'cl-btn--compra'}`;
   const router = useRouter();
   const cerrarCapa = useCallback(() => setCapa(null), [setCapa]);
   const { setDetalle } = m;
@@ -274,6 +282,11 @@ function Panel({ d, viejo, variante, recargar }: { d: DatosPanel; viejo: boolean
       <FilaMenu derecha={flecha} icono="automatica" href="/respuestas-automaticas">
         Respuestas automáticas
       </FilaMenu>
+      {vivo && (vivo.puede || estaEnVivo(vivo) || vivo.ultimo) ? (
+        <FilaMenu derecha={flecha} icono="camara" href={`${rutas.resumen}/en-vivo${vivo.puede || estaEnVivo(vivo) ? '' : '?ver=ultimo'}`}>
+          {estaEnVivo(vivo) ? 'Volver a tu en vivo' : vivo.puede ? 'Salir en vivo' : 'Tu último en vivo'}
+        </FilaMenu>
+      ) : null}
       <FilaMenu derecha={flecha} icono="video" href="/videos/nuevo">
         Subir video
       </FilaMenu>
@@ -322,7 +335,7 @@ function Panel({ d, viejo, variante, recargar }: { d: DatosPanel; viejo: boolean
         {...(enVenta && pestana !== 'compartir'
           ? {
               acciones: (
-                <Link className="cl-btn cl-btn--compra" href={rutas.compartir} scroll={false}>
+                <Link className={compartirClase} href={rutas.compartir} scroll={false}>
                   <Icono nombre="compartir" tamano={20} />
                   <TextoApp>Compartir</TextoApp>
                 </Link>
@@ -409,6 +422,7 @@ function Panel({ d, viejo, variante, recargar }: { d: DatosPanel; viejo: boolean
           cifrasBoleto={tamano.cifras}
           compras={variante === 'minimo-ultimos' ? 13_420 : ventas.compras}
           porPremio={sinVentas ? undefined : ventas.porPremio}
+          vivo={vivo}
           variante={variante}
           alCambiarMinima={(valor) => setMinima({ valor })}
           alVerComprobantes={() => setCapa('comprobantes')}
@@ -435,7 +449,7 @@ function Panel({ d, viejo, variante, recargar }: { d: DatosPanel; viejo: boolean
           <BarraAccion
             accion={
               enVenta ? (
-                <Link className="cl-btn cl-btn--compra" href={rutas.compartir} scroll={false}>
+                <Link className={compartirClase} href={rutas.compartir} scroll={false}>
                   <Icono nombre="compartir" tamano={20} />
                   <TextoApp>Compartir</TextoApp>
                 </Link>

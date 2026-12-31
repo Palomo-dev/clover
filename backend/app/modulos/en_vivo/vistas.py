@@ -3,6 +3,7 @@
 import threading
 import time
 import uuid
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core import proveedores, reloj
 from app.core.errores import NoEncontrado
+from app.modulos.acceso.asignaciones import persona
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.en_vivo import comun, estudio, servicio
 from app.modulos.en_vivo.modelos import (
@@ -28,6 +30,7 @@ from app.modulos.social_contenido import relaciones, tarjetas
 from app.modulos.social_contenido.modelos import Seguimiento
 
 COMENTARIOS = 50
+RECIEN = timedelta(days=1)
 PULSO_SEGUNDOS = 1.5  # a cuánta gente mirando le sirve la misma respuesta
 CAMPOS_RIFA = (
     "codigo",
@@ -105,7 +108,8 @@ def comentarios(db: Session, ev: EnVivo, limite: int = COMENTARIOS, quitados: bo
 
 def _armar_pulso(db: Session, ev: EnVivo) -> dict[str, Any]:
     gente = servicio.conectados(db, ev)
-    vendidos, disponibles = tarjetas.conteos(db, [db.get_one(Rifa, ev.rifa_id)]).get(ev.rifa_id, (0, 0))
+    rifa = db.get_one(Rifa, ev.rifa_id, populate_existing=True)
+    vendidos, disponibles = tarjetas.conteos(db, [rifa]).get(ev.rifa_id, (0, 0))
     return {
         "en_vivo": ev.estado == EstadoVivo.EN_VIVO,
         "estado": "reconectando" if servicio.reconectando(ev) else ev.estado,
@@ -116,6 +120,8 @@ def _armar_pulso(db: Session, ev: EnVivo) -> dict[str, Any]:
         "me_gusta": servicio.me_gusta(db, ev),
         "vendidos": vendidos,
         "disponibles": disponibles,
+        "en_venta": rifa.estado == EstadoRifa.EN_VENTA
+        and (rifa.cierre_ventas_en is None or rifa.cierre_ventas_en > reloj.ahora()),
         "fijado": ev.fijado_id,
         "comentarios": comentarios(db, ev),
     }
@@ -128,6 +134,8 @@ def pulso(db: Session, codigo: str) -> dict[str, Any]:
     ev = db.scalar(select(EnVivo).where(EnVivo.rifa_id == rifa.id, EnVivo.estado == EstadoVivo.EN_VIVO))
     if ev is None:
         ultimo = servicio.ultimo_que_salio(db, rifa.id)
+        if ultimo and ultimo.fin_en and ultimo.fin_en < reloj.ahora() - RECIEN:
+            ultimo = None  # «El en vivo terminó» es noticia ese día; después queda la grabación
         return {"en_vivo": False, "estado": ultimo.estado if ultimo else "nada", "comentarios": []}
     ahora = time.monotonic()
     with _candado:
@@ -190,8 +198,8 @@ def pagina(db: Session, codigo: str, visor: Usuario | None) -> dict[str, Any]:
     }
 
 
-def lista(db: Session, limite: int = 20) -> dict[str, Any]:
-    """Quién está en vivo ahora y lo que viene."""
+def lista(db: Session, visor: Usuario | None = None, limite: int = 20) -> dict[str, Any]:
+    """Quién está en vivo ahora y lo que viene. Con sesión, de lo que viene dice si ya pidió que se lo recuerden."""
     filas = db.execute(
         select(EnVivo, Rifa)
         .join(Rifa, Rifa.id == EnVivo.rifa_id)
@@ -201,6 +209,15 @@ def lista(db: Session, limite: int = 20) -> dict[str, Any]:
     ).all()
     rifas = tarjetas.rifas(db, [r for _, r in filas])
     rifadores = tarjetas.rifadores(db, {r.rifador_id for _, r in filas})
+    pedidos = set(
+        db.scalars(
+            select(Recordatorio.en_vivo_id).where(
+                Recordatorio.usuario_id == visor.id, Recordatorio.en_vivo_id.in_([ev.id for ev, _ in filas])
+            )
+        )
+        if visor
+        else ()
+    )
     ahora, proximos = [], []
     for ev, r in filas:
         base = {
@@ -210,7 +227,8 @@ def lista(db: Session, limite: int = 20) -> dict[str, Any]:
         if ev.estado == EstadoVivo.EN_VIVO:
             ahora.append({**base, "conectados": servicio.conectados(db, ev), "inicio": _iso(ev.inicio_en)})
         elif ev.programado_para and ev.programado_para > reloj.ahora():
-            proximos.append({**base, "programado_para": _iso(ev.programado_para)})
+            mio = {"recordar": ev.id in pedidos} if visor else {}
+            proximos.append({**base, "programado_para": _iso(ev.programado_para), **mio})
     ahora.sort(key=lambda x: -x["conectados"])
     return {"ahora": ahora[:limite], "proximos": proximos[:limite]}
 
@@ -276,6 +294,7 @@ def _fila(db: Session, ev: EnVivo, rifa: Rifa, abiertos: int) -> dict[str, Any]:
         "reporte_principal": _motivo(_mas_repetido(db, ev)) if abiertos else None,
         "recordatorios": db.scalar(select(func.count()).where(Recordatorio.en_vivo_id == ev.id)) or 0,
         "grabacion": (ev.grabacion or {}).get("estado"),
+        "video": estudio.actual().video(ev.estudio) if vivo else None,
     }
 
 
@@ -320,7 +339,7 @@ def panel(db: Session, filtro: str, desde: int, cuantos: int) -> tuple[list[dict
     return [_fila(db, ev, rifa, n) for ev, rifa, n in filas], total
 
 
-def uno_del_panel(db: Session, ev_id: uuid.UUID) -> dict[str, Any]:
+def uno_del_panel(db: Session, ev_id: uuid.UUID, visor: Usuario) -> dict[str, Any]:
     ev = db.get(EnVivo, ev_id)
     if ev is None or ev.estado in (EstadoVivo.EN_PRUEBA, EstadoVivo.CANCELADO):
         raise NoEncontrado("No encontramos ese en vivo.", "EN_VIVO_NO_ENCONTRADO")
@@ -333,12 +352,20 @@ def uno_del_panel(db: Session, ev_id: uuid.UUID) -> dict[str, Any]:
         .limit(100)
     ).all()
     abiertos = sum(r.estado == EstadoReporte.ABIERTO for r, _ in reportes)
+    contado = resumen(ev) if ev.estado in SALIO else None
+    if contado and contado["corte"]:
+        contado["corte"] |= {
+            "por": persona(db.get(Usuario, ev.corte_por)),
+            "en": _iso(ev.fin_en),
+            "levantado_por": persona(db.get(Usuario, ev.levantado_por)) if ev.levantado_por else None,
+            "levantado_en": _iso(ev.levantado_en),
+        }
     return {
         **_fila(db, ev, rifa, abiertos),
         "video": estudio.actual().video(ev.estudio)
         if ev.estado == EstadoVivo.EN_VIVO
         else (_grabacion(ev) or {}).get("video"),
-        "resumen": resumen(ev) if ev.estado in SALIO else None,
+        "resumen": contado,
         "comentarios": comentarios(db, ev, 100, quitados=True),
         "reportes": [
             {
@@ -346,11 +373,13 @@ def uno_del_panel(db: Session, ev_id: uuid.UUID) -> dict[str, Any]:
                 "motivo": _motivo(r.motivo),
                 "detalle": r.detalle,
                 "comentario": texto,
+                "comentario_id": r.comentario_id,
                 "en": _iso(r.en),
                 "estado": r.estado,
             }
             for r, texto in reportes
         ],
         "se_puede_cortar": ev.estado == EstadoVivo.EN_VIVO,
-        "se_puede_levantar": ev.estado == EstadoVivo.CORTADO and ev.levantado_en is None,
+        # Lo revisa otra persona, no quien cortó.
+        "se_puede_levantar": ev.estado == EstadoVivo.CORTADO and ev.levantado_en is None and ev.corte_por != visor.id,
     }

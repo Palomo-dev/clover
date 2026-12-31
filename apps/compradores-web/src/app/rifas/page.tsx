@@ -43,6 +43,7 @@ import { useLugar, type Ciudad } from '@/locales/compra2026/ciudad';
 import { AvisoCiudad, AvisoViaje, BotonCiudad, DialogoLugar } from '@/locales/compra2026/lugar';
 import { IconoLugar } from '@/locales/compra2026/iconos';
 import { porCercania } from '@/locales/compra2026/lugar-texto';
+import { EnVivoEnRifas } from '@/locales/vivo/lista';
 
 type Orden = 'para-ti' | 'cerca' | 'cercano' | 'precio' | 'vendidas' | 'recientes';
 const ORDENES: { id: Orden; texto: string; apoyo?: string }[] = [
@@ -523,6 +524,11 @@ function Catalogo() {
 
         <div className="cw-c1__celular cw-solo-celular">
           <BuscadorCelular q={busqueda} filtros={puestos.length} alBuscar={(q) => poner({ q: q.trim() || null })} alFiltrar={() => setHoja('filtros')} />
+        </div>
+
+        {!busqueda && activos === 0 && <EnVivoEnRifas />}
+
+        <div className="cw-c1__celular cw-solo-celular">
           <div className="cl-chips" role="group" aria-label={t('Categoría')}>
             {chipsCategoria(categorias)}
           </div>

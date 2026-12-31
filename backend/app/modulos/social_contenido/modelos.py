@@ -436,7 +436,7 @@ class PulsoRifa(Base):
 
 
 class ListaDescubrir(Base):
-    """El orden que se le armó a alguien, para que no cambie ni repita mientras baja. Dura pocas horas."""
+    """El orden que se le armó a alguien, para no repetirle mientras baja. Dura pocas horas."""
 
     __tablename__ = "soc_listas_descubrir"
     __table_args__ = (

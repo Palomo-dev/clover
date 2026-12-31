@@ -78,6 +78,7 @@ import type { MetodosGustos } from './gustos';
 import type { MetodosControl } from './control';
 import type { MetodosInternacional } from './internacional';
 import type { MetodosRegalos } from './regalos';
+import type { MetodosVivo } from './vivo';
 
 export type CodigoError =
   | 'no_encontrado'
@@ -340,7 +341,7 @@ export interface FiltroPreguntas {
   primeras?: boolean;
 }
 
-export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, MetodosAvisos, MetodosInternacional, MetodosControl {
+export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, MetodosAvisos, MetodosInternacional, MetodosControl, MetodosVivo {
   /** Qué implementación es, para mostrar la banda de ensayo o avisos. */
   readonly modo: 'ejemplo' | 'api';
   /** Olvida lo que se recordaba de hace unos segundos: lo próximo que se pida llega fresco. */

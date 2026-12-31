@@ -159,6 +159,7 @@ export function FormularioIngreso({
   textoFinal,
   enCompra,
   alCuentaNueva,
+  medioInicial,
 }: {
   pasoInicial?: PasoIngreso;
   /** Paso controlado desde fuera (el atrás del encabezado de celular). */
@@ -172,6 +173,8 @@ export function FormularioIngreso({
    * de «Completa tu registro» y no se piden aquí. Sin esto, sigue el paso de datos.
    */
   alCuentaNueva?: (contacto: string) => void;
+  /** El que ya escogió en la pantalla anterior. */
+  medioInicial?: 'celular' | 'correo';
 }) {
   const repo = useRepositorio();
   const { marcarIngreso } = useSesion();
@@ -179,7 +182,7 @@ export function FormularioIngreso({
   const [pasoInterno, setPaso] = useState<PasoIngreso>(pasoInicial);
   const paso = pasoControlado ?? pasoInterno;
   const conCelular = useIngresoCelular();
-  const [elegido, setMedio] = useState<'celular' | 'correo' | null>(null);
+  const [elegido, setMedio] = useState<'celular' | 'correo' | null>(medioInicial ?? null);
   const [celular, setCelular] = useState(pasoInicial === 'contacto' ? '' : '300 000 0000');
   const [correo, setCorreo] = useState('');
   const medio = !conCelular ? 'correo' : (elegido ?? (correo ? 'correo' : 'celular'));

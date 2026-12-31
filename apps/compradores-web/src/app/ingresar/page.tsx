@@ -2,7 +2,7 @@
 
 /**
  * Ingresar (`/ingresar?volver=<ruta>`): el formulario de C5 sin los pasos de compra, para cuando falta sesión.
- * Con cuenta nueva, pasa por C18 (primer ingreso) antes de volver.
+ * `&con=correo` la abre con el correo elegido. Con cuenta nueva, pasa por C18 (primer ingreso) antes de volver.
  */
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
@@ -34,6 +34,7 @@ export default function PaginaIngresar() {
           <FormularioIngreso
             pasoInicial={pedido ?? 'contacto'}
             textoFinal="Continuar"
+            {...(params.get('con') === 'correo' ? { medioInicial: 'correo' as const } : {})}
             alTerminar={(existia) => {
               if (existia) {
                 memoria.dejarAviso('Ya ingresaste.');

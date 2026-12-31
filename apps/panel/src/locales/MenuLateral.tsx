@@ -106,7 +106,7 @@ export function MenuLateral({
     icono: e.icono,
     href: e.ruta,
     ...(e.grupo ? { grupo: e.grupo } : {}),
-    ...(e.cola && pendientes[e.cola] > 0 ? { cuenta: pendientes[e.cola] } : {}),
+    ...(e.cola && pendientes[e.cola] ? { cuenta: pendientes[e.cola] } : {}),
   }));
 
   return (

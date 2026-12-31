@@ -7,7 +7,8 @@ Las listas (feed, guardados y videos del rifador) muestran además solo las rifa
 código se ve desde cualquier lugar, igual que la ficha: el lugar frena la compra, no la vista.
 
 El orden de «Para ti» está en `orden.py` y lo que se sabe de cada persona en `gustos.py`. La lista se arma al abrir y
-queda guardada unas horas: al bajar no cambia ni repite. Lo que la persona ya vio se sigue mostrando, después de lo que
+queda guardada unas horas: al bajar no repite. Con cada parte que pide se usa lo que acaba de aprender para ordenar lo
+que todavía no le ha salido. Lo que la persona ya vio se sigue mostrando, después de lo que
 no ha visto; lo que marcó «No me interesa» no vuelve a salir.
 «Siguiendo»: solo rifadores que sigue, del más reciente al más antiguo, con los mismos filtros.
 """
@@ -231,6 +232,8 @@ def _para_ti(
         lista = orden.lista(db, visor, gusto, persona, todas)
     if i >= len(lista.videos) and lista.corte:
         lista, i = orden.lista(db, visor, gusto, persona, todas, lista), 0
+    elif i and gusto.aprendido_en and gusto.aprendido_en > lista.creada_en:
+        lista, i = orden.lista(db, visor, gusto, persona, todas, lista, salieron=i), 0
     creada, ident, total, sigue = lista.creada_en, str(lista.id), len(lista.videos), bool(lista.corte)
     pesos = lista.pesos or orden.pesos(db)
     marcas = lista.videos[i : i + corte.limite]

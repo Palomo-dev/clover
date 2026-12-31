@@ -53,6 +53,7 @@ import { operacionesCuentasFotos } from "./cuentasFotos";
 import { operacionesPagosSolos, operacionesVideollamadas } from "./pagosSolos";
 import { operacionesJuego } from "./juego";
 import { operacionesRegalos } from "./regalos";
+import { operacionesEnVivo } from "./envivo";
 import { cambioEnLista, fechaSorteoDe, historialDeFecha, lecturaDe, operacionesLectura, tieneFecha } from "./lectura";
 import { operacionesPedidos, operacionesRespaldos, subir } from "./respaldos";
 import { operacionesRifas, rifaServidorDe, sugerenciaDe } from "./rifas";
@@ -617,6 +618,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     ...operacionesPedidos(n),
     ...operacionesLectura(n, sorteoDe),
     ...operacionesRegalos(n),
+    ...operacionesEnVivo(n),
     ...operacionesJuego(n),
     ...operacionesPagosSolos(n),
     ...operacionesVideollamadas(n),

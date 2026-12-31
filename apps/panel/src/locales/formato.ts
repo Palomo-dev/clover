@@ -50,6 +50,14 @@ export function hora(iso: string): string {
   return `${p.hora}:${p.minuto}`;
 }
 
+/** «6:30 p. m.»: como se dice en voz alta. La usa En vivo. */
+export function hora12(iso: string): string {
+  if (!valida(iso)) return "—";
+  const p = partes(iso);
+  const h = Number(p.hora);
+  return `${h % 12 || 12}:${p.minuto}\u00a0${h < 12 ? "a" : "p"}.\u00a0m.`;
+}
+
 export function fechaHora(iso: string): string {
   if (!valida(iso)) return "—";
   return `${fecha(iso)} ${hora(iso)}`;

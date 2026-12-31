@@ -14,6 +14,7 @@ import '@/estilos/compra.css';
 import '@/estilos/registro.css';
 import '@/estilos/boletos.css';
 import '@/estilos/sorteo.css';
+import '@/estilos/vivo.css';
 import '@/estilos/premio.css';
 import '@/estilos/verificador.css';
 import '@/estilos/cuenta.css';

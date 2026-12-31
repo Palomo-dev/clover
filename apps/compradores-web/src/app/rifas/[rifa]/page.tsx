@@ -26,6 +26,7 @@ import { TarjetaCompartir, useCompartir } from '@/locales/f1/capas';
 import { AsiSaleElGanador, Galeria, GarantiasFicha, Plegable, TarjetaRifador, TituloSeccion } from '@/locales/f1/ficha';
 import { textoCompartirRifa } from '@/locales/f1/descubrir';
 import { EnlaceSorteo } from '@/locales/sorteo/enlace';
+import { EntradaEnVivo } from '@/locales/vivo/lista';
 import { useLugar } from '@/locales/compra2026/ciudad';
 import { PremiosDelCombo, UnaPersonaGana, cuantosPremios, esCombo } from '@/locales/compra2026/combo';
 import { BandaLugar, LineaLugar } from '@/locales/compra2026/ficha-lugar';
@@ -430,6 +431,7 @@ export default function PaginaFicha() {
                   {rifa.lugar && !cerrada && <LineaLugar lugar={rifa.lugar} />}
                 </div>
                 <div className="cw-larifa__compra">
+                  <EntradaEnVivo rifaId={rifa.id} />
                   <CambioDeFecha rifa={rifa} />
                   {sinConexion && <Aviso>{t('Los boletos disponibles pueden no estar actualizados. Reconectando…')}</Aviso>}
                   {cerrada ? (

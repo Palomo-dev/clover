@@ -10,6 +10,7 @@ import "@/locales/estilos/videos.css";
 import "@/locales/estilos/asistente.css";
 import "@/locales/estilos/control.css";
 import "@/locales/estilos/servidor.css";
+import "@/locales/estilos/envivo.css";
 
 export const metadata: Metadata = {
   title: { default: "Clover · Panel", template: "%s · Clover · Panel" },

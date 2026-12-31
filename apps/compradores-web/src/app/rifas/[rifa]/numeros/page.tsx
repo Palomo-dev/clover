@@ -23,7 +23,6 @@ import {
   type BloqueNumeros,
   type Numero,
   type RangoNumeros,
-  frenoDe,
   type FrenoDeCompra,
 } from '@clover/datos-compradores';
 import { BotonIcono, Icono } from '@clover/ui-web';
@@ -38,14 +37,15 @@ import { Aviso, SelloYFrase, conConteos, disponibles, hrefGrupo, useConteosEnViv
 import { CabezaResumen } from '@/locales/f1/compra';
 import { memoria } from '@/locales/f1/memoria';
 import { BloquesMil, ColumnaBloques, Cuadricula, Leyenda } from '@/locales/f1/selector';
-import { pedirUbicacion, ubicacionParaCompra } from '@/locales/registro/ubicacion';
+import { pedirUbicacion } from '@/locales/registro/ubicacion';
 import { useParametros } from '@/datos/parametros';
 import { estadoVisible, type EstadoVisibleNumero } from '@/locales/estados-numero';
-import { AvisoVentasEnPausa, pausaDeError, pausaDeVentas } from '@/locales/ventas-pausa';
+import { AvisoVentasEnPausa, pausaDeVentas, type pausaDeError } from '@/locales/ventas-pausa';
 import { FilasDePremios, cuantosPremios, esCombo } from '@/locales/compra2026/combo';
 import { DialogoMinimo, minimoDe } from '@/locales/compra2026/minimo';
 import { AzarConMinimo, ComoElegir, LlevasDe, NumeroDeCombo, ResumenDeCombo, UltimosNumeros, type ModoNumeros } from '@/locales/compra2026/numeros';
-import { NoSeVendeAqui, PedirUbicacion, lugaresDeError, pideUbicacion } from '@/locales/compra2026/ubicacion-pago';
+import { useReservar } from '@/locales/compra2026/reservar';
+import { NoSeVendeAqui, PedirUbicacion, type lugaresDeError } from '@/locales/compra2026/ubicacion-pago';
 
 interface AvisoC4 {
   tipo: 'info' | 'error';
@@ -159,7 +159,7 @@ export default function PaginaNumeros() {
   const parametros = useParametros();
   // Ventas en pausa (A-14): la de la rifa, la de los conteos o la global; o la que dijo la API al reservar.
   // Su límite, su pausa o su autoexclusión no dejaron reservar.
-  const { control, recargar: recargarControl } = useControl();
+  const { control } = useControl();
   const [freno, setFreno] = useState<FrenoDeCompra | null>(null);
   const detenida = control !== null && control.estado !== 'libre';
   const [pausaAlReservar, setPausaAlReservar] = useState<ReturnType<typeof pausaDeError>>(null);
@@ -172,6 +172,7 @@ export default function PaginaNumeros() {
   const grande = cantidad > MIL;
   const desde = params.get('desde');
   const origen = desde && desde.startsWith('/') ? desde : `/rifas/${id}`;
+  const apartar = useReservar(id, origen);
 
   const [lugarUsuario, setLugar] = useState<Lugar | null>(null);
   const lugarInicial = useMemo((): Lugar | null => {
@@ -528,59 +529,19 @@ export default function PaginaNumeros() {
       setReservando(false);
       return;
     }
-    try {
-      // Ubicación al reservar (RQ-109), solo si ya dio el permiso: aquí no se pregunta.
-      const { ubicacion } = await ubicacionParaCompra();
-      const reserva = await repo.reservar(id, numeros, ubicacion ? { ubicacion } : undefined);
-      memoria.guardarCompra(reserva.id, { rifaId: id, numeros: reserva.numeros, origen: memoria.origen(id) ?? origen });
-      memoria.guardarSeleccion(id, []);
-      void recargarControl();
-      router.push(comprador ? `/compra/${reserva.id}/pago` : `/compra/${reserva.id}/ingreso`);
-    } catch (e) {
-      const porControl = frenoDe(e);
-      if (porControl) {
-        setFreno(porControl);
-        setReservando(false);
-        void recargarControl();
-        return;
-      }
-      const enPausa = pausaDeError(e);
-      if (enPausa) {
-        setPausaAlReservar(enPausa);
-        setReservando(false);
-        return;
-      }
-      if (e instanceof ErrorDatos && e.codigo === 'no_disponible') {
-        const det = e.detalle as { numeros?: string[] } | undefined;
-        const ocupados = det?.numeros?.filter((n) => numeros.includes(n)) ?? [];
-        if (ocupados.length > 0) {
-          setElegidos((el) => el.filter((x) => !ocupados.includes(x)));
-          setTomados({ ocupados, libres: numeros.filter((n) => !ocupados.includes(n)) });
-          if (minimo > 1) setModoUsuario('mano');
-          setVueltaLectura((v) => v + 1);
-          setReservando(false);
-          return;
-        }
-      }
-      if (pideUbicacion(e)) {
-        setFaltaUbicacion({ tipo: 'confirma', numeros });
-        setReservando(false);
-        return;
-      }
-      const lugares = lugaresDeError(e);
-      if (lugares) {
-        setFueraDeLugar(lugares);
-        setReservando(false);
-        return;
-      }
-      // La compra mínima, o un lugar que el servidor no detalla: se dice tal cual.
-      if (e instanceof ErrorDatos && (e.codigo === 'compra_minima' || e.codigo === 'fuera_de_lugar')) {
-        setAviso({ tipo: 'error', texto: e.message });
-        setReservando(false);
-        return;
-      }
-      setAviso({ tipo: 'error', texto: 'Sin conexión. Los números pueden haber cambiado.', clase: 'conexion', accion: { texto: 'Reintentar', tipo: 'reintentar' } });
-    }
+    const fallo = await apartar(numeros);
+    if (fallo?.tipo === 'freno') setFreno(fallo.freno);
+    else if (fallo?.tipo === 'pausa') setPausaAlReservar(fallo.pausa);
+    else if (fallo?.tipo === 'tomados') {
+      setElegidos((el) => el.filter((x) => !fallo.ocupados.includes(x)));
+      setTomados({ ocupados: fallo.ocupados, libres: fallo.libres });
+      if (minimo > 1) setModoUsuario('mano');
+      setVueltaLectura((v) => v + 1);
+    } else if (fallo?.tipo === 'ubicacion') setFaltaUbicacion({ tipo: 'confirma', numeros });
+    else if (fallo?.tipo === 'lugar') setFueraDeLugar(fallo.lugares);
+    // La compra mínima, la venta que cerró o un lugar que el servidor no detalla: se dice tal cual.
+    else if (fallo?.tipo === 'mensaje' || fallo?.tipo === 'cerrada') setAviso({ tipo: 'error', texto: fallo.texto });
+    else if (fallo) setAviso({ tipo: 'error', texto: 'Sin conexión. Los números pueden haber cambiado.', clase: 'conexion', accion: { texto: 'Reintentar', tipo: 'reintentar' } });
     setReservando(false);
   };
 

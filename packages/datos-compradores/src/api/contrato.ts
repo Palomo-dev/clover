@@ -15684,7 +15684,9 @@ export interface Operaciones {
   'GET /en-vivos': {
     ruta: never;
     consulta: never;
-    encabezados: never;
+    encabezados: {
+      authorization?: string | null;
+    };
     cuerpo: never;
     salida: Record<string, unknown>;
   };

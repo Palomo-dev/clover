@@ -10,6 +10,7 @@ import { formatearPesos } from '../formato';
 import { pendientesDeBorrador, frasePendientes } from './asistente';
 import { validarRegalo } from './regalos';
 import { pasosDelCaso, type CasoRespaldoRifa } from './respaldo';
+import { enlaceVivo } from './vivo';
 
 function api(rutas: Record<string, unknown>) {
   const pedidas: { clave: string; json: unknown }[] = [];
@@ -352,5 +353,91 @@ describe('videos, automáticas y mensajes al instante', () => {
     expect(llegaron).toBe(1);
     const cerrada = api({ 'GET /mensajes/eventos': falla(403, 'CUENTA_EXPULSADA', 'Tu cuenta está cerrada.') });
     await cerrada.repo.escucharMensajes(() => undefined, new AbortController().signal);
+  });
+});
+
+describe('el en vivo', () => {
+  const base = `/rifador/rifas/${RIFA}/en-vivo`;
+  const vista = {
+    rifa: { codigo: RIFA, nombre_premio: 'Moto' },
+    puede: false,
+    por_que_no: { codigo: 'EN_VIVO_CORTADO', texto: 'Clover cerró tu último en vivo.' },
+    estado: 'nada',
+    programado_para: null,
+    inicio: null,
+    seguidores: 312,
+    minutos_maximo: 60,
+    segundos_volver: 120,
+    ultimo: {
+      estado: 'cortado',
+      inicio: '2026-12-31T10:00:00-05:00',
+      fin: '2026-12-31T10:38:00-05:00',
+      fin_motivo: 'clover',
+      cifras: { boletos: 23, seguidores_nuevos: 19, personas: 286, pico: 128, me_gusta: 40, preguntas_sin_responder: 4, segundos: 2280 },
+      grabacion: { estado: 'lista', video: 'https://v', visible: true, duracion_segundos: 2280, fecha: '2026-12-31', hasta: '2027-03-31' },
+      corte: { motivo: 'Ofende o amenaza', detalle: null, levantado: false },
+    },
+  };
+
+  it('lee lo que dice el servidor: por qué no, cómo le fue y cuántos días queda la grabación', async () => {
+    const v = await api({ [`GET ${base}`]: vista }).repo.obtenerVivo(RIFA);
+    expect(v).toMatchObject({ puede: false, porQueNo: { codigo: 'EN_VIVO_CORTADO' }, seguidores: 312, segundosVolver: 120 });
+    expect(v.ultimo).toMatchObject({ motivo: 'clover', cifras: { boletos: 23, preguntasSinResponder: 4 }, grabacion: { dias: 90, visible: true }, corte: { motivo: 'Ofende o amenaza', levantado: false } });
+  });
+
+  it('manda cada acción por su ruta', async () => {
+    const a = api({
+      [`POST ${base}/sala`]: { url: 'wss://sala', permiso: 'p' },
+      [`POST ${base}/salir`]: { ...vista, estado: 'en_vivo' },
+      [`POST ${base}/latido`]: { estado: 'terminado', fin_motivo: 'tiempo', segundos_restantes: null },
+      [`PUT ${base}/programado`]: { ...vista, estado: 'programado', programado_para: '2027-01-09T19:00:00-05:00' },
+      [`PUT ${base}/fijado`]: { ok: true },
+      [`PUT ${base}/grabacion`]: vista,
+      [`POST ${base}/comentarios/7/callar`]: { ok: true },
+      [`POST /rifas/${RIFA}/en-vivo/comentarios`]: { ok: true },
+      [`DELETE /rifas/${RIFA}/en-vivo/comentarios/7`]: { ok: true },
+      [`POST /rifas/${RIFA}/en-vivo/reportes`]: { ok: true },
+      [`GET /rifas/${RIFA}/en-vivo/pulso`]: { en_vivo: true, estado: 'en_vivo', conectados: 5, me_gusta: 2, fijado: 7, comentarios: [{ id: 7, autor: 'comprador', alias: 'laura.r', foto_url: null, texto: 'Hola', responde_a: null, en: '2026-12-31T10:00:00-05:00' }] },
+    });
+    expect(await a.repo.abrirSalaVivo(RIFA)).toEqual({ url: 'wss://sala', permiso: 'p' });
+    expect((await a.repo.salirEnVivo(RIFA, false)).estado).toBe('en_vivo');
+    expect(await a.repo.latidoVivo(RIFA)).toEqual({ estado: 'terminado', motivo: 'tiempo' });
+    expect((await a.repo.programarVivo(RIFA, '2027-01-09T19:00:00-05:00')).programadoPara).toBe('2027-01-09T19:00:00-05:00');
+    await a.repo.fijarComentarioVivo(RIFA, null);
+    await a.repo.mostrarGrabacionVivo(RIFA, false);
+    await a.repo.callarEnVivo(RIFA, 7);
+    await a.repo.comentarVivo(RIFA, 'Sí', 7);
+    await a.repo.quitarComentarioVivo(RIFA, 7);
+    await a.repo.reportarComentarioVivo(RIFA, 7, 'ofende');
+    expect(await a.repo.pulsoVivo(RIFA)).toEqual({ enVivo: true, conectados: 5, meGusta: 2, fijado: 7, comentarios: [{ id: 7, autor: 'comprador', alias: 'laura.r', texto: 'Hola' }] });
+    const json = (clave: string) => a.pedidas.find((p) => p.clave === clave)?.json;
+    expect(json(`POST ${base}/salir`)).toEqual({ avisar: false });
+    expect(json(`PUT ${base}/fijado`)).toEqual({ comentario_id: null });
+    expect(json(`POST /rifas/${RIFA}/en-vivo/comentarios`)).toEqual({ texto: 'Sí', responde_a: 7 });
+    expect(json(`POST /rifas/${RIFA}/en-vivo/reportes`)).toEqual({ motivo: 'ofende', comentario_id: 7 });
+  });
+
+  it('el no del servidor llega con su texto', async () => {
+    const a = api({ [`PUT ${base}/programado`]: falla(422, 'HORA_MUY_PRONTO', 'Elige una hora con al menos 15 minutos de anticipación.') });
+    await expect(a.repo.programarVivo(RIFA, '2026-12-31T10:00:00-05:00')).rejects.toMatchObject({ codigoApi: 'HORA_MUY_PRONTO', message: 'Elige una hora con al menos 15 minutos de anticipación.' });
+  });
+
+  it('el enlace es el mismo antes, durante y después', () => {
+    expect(enlaceVivo('https://goclover.app/r/RF-00142', RIFA)).toBe('https://goclover.app/rifas/RF-00142/en-vivo');
+    expect(enlaceVivo('goclover.app/r/moto', RIFA)).toBe('https://goclover.app/rifas/RF-00142/en-vivo');
+    expect(enlaceVivo('', RIFA)).toBe('');
+  });
+
+  it('en el ejemplo se programa, se prepara, sale y termina', async () => {
+    const repo = ejemplo();
+    await expect(repo.programarVivo(RIFA, '2026-11-30T09:45:00-05:00')).rejects.toMatchObject({ codigoApi: 'HORA_MUY_PRONTO' });
+    expect(await repo.programarVivo(RIFA, '2026-12-05T19:00:00-05:00')).toMatchObject({ estado: 'programado' });
+    await repo.abrirSalaVivo(RIFA);
+    expect(await repo.quitarVivo(RIFA)).toMatchObject({ estado: 'programado' });
+    await repo.abrirSalaVivo(RIFA);
+    expect(await repo.salirEnVivo(RIFA, true)).toMatchObject({ estado: 'en_vivo' });
+    await repo.comentarVivo(RIFA, 'Hola');
+    expect((await repo.pulsoVivo(RIFA)).comentarios.at(-1)).toMatchObject({ autor: 'rifador', texto: 'Hola' });
+    expect(await repo.terminarVivo(RIFA)).toMatchObject({ estado: 'nada', ultimo: { motivo: 'rifador' } });
   });
 });

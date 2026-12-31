@@ -17,7 +17,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { conInvitado, type Comprador, type RepositorioCompradores } from '@clover/datos-compradores';
-import { ESCENAS_CONTROL, crearRepositorioEjemplo, type EscenaControl } from '@clover/datos-compradores/ejemplo';
+import { ESCENAS_CONTROL, ESCENAS_VIVO, crearRepositorioEjemplo, type EscenaControl, type OpcionesVivoEjemplo } from '@clover/datos-compradores/ejemplo';
 import { crearRepositorioApi } from '@clover/datos-compradores/api';
 import { guardaDeSesion } from '@clover/tokens/red';
 import { AvisoInvitado } from '@/locales/aviso-invitado';
@@ -72,6 +72,14 @@ function escenaControl(): EscenaControl | undefined {
   return ESCENAS_CONTROL.find((e) => e === pedida);
 }
 
+/** Con datos de ejemplo, `?vivo=` pone el en vivo de la moto en ese momento (ver `ESCENAS_VIVO`). */
+function escenaVivo(): OpcionesVivoEjemplo {
+  if (typeof window === 'undefined') return {};
+  const pedida = new URLSearchParams(window.location.search).get('vivo');
+  const escena = ESCENAS_VIVO.find((e) => e === pedida);
+  return escena ? { escenas: { 'moto-yamaha-mt03': escena } } : {};
+}
+
 /** Repositorio según el entorno (el de ejemplo vive en memoria). */
 function crearSegunEntorno(): RepositorioCompradores {
   const modo = process.env.NEXT_PUBLIC_CLOVER_DATOS ?? 'ejemplo';
@@ -91,7 +99,7 @@ function crearSegunEntorno(): RepositorioCompradores {
       },
     });
   }
-  return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), rifasNuevas: true, alPerderSesion, control: escenaControl() });
+  return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), rifasNuevas: true, alPerderSesion, control: escenaControl(), vivo: escenaVivo() });
 }
 
 /** Nota `sesion_reemplazada` en cualquier llamada y, sin cuenta, deja en este navegador lo que la persona sigue, guarda y le gusta. */

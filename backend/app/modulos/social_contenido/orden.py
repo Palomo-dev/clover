@@ -17,11 +17,15 @@
 Lo que la persona ya vio sale después de todo lo que no ha visto, con sus mismos puntos: no desaparece.
 
 Nunca salen más de dos videos seguidos del mismo rifador si hay otros, y uno de cada diez es de algo distinto a lo de
-siempre. Nadie paga por salir primero. La base ordena por partes (`MAXIMO` videos) y esa parte se guarda, así la lista
-no cambia mientras la persona baja.
+siempre. Nadie paga por salir primero. Entre los que quedan casi iguales (`CASI` puntos o menos), cuál va antes cambia
+con cada persona y cada vez que abre: si no, a todos les saldrían los mismos y los demás no los vería nadie.
+
+La base ordena por partes (`MAXIMO` videos) y esa parte se guarda: lo que ya le salió no se repite mientras baja. Si
+en ese rato aprendimos algo de lo que le gusta, lo que falta se vuelve a ordenar (`salieron`).
 """
 
 import hashlib
+import random
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -54,6 +58,7 @@ from app.modulos.social_contenido.vision import copias, modelo
 
 MAXIMO = 200
 VENTANA = 30  # cuántos se comparan para elegir el siguiente
+CASI = 4.0  # puntos: con esta diferencia o menos son casi iguales; menos que cambiar de rifador o de categoría (5)
 SEGUIDOS = 2
 CADA_DISTINTO = 10
 MINUTOS_COMPARTIDA = 5
@@ -335,9 +340,11 @@ def _por_parecido(db: Session, filas: list[Fila], gusto: Gusto, tope: float) -> 
     filas.sort(key=lambda f: f.base, reverse=True)
 
 
-def _acomodar(filas: list[Fila], distintos: list[Fila], peso_variedad: float) -> list[Fila]:
-    """Suma la variedad y evita más de dos seguidos del mismo rifador, sin sacar a nadie de la lista."""
-    quedan, aparte = [(f, float(f.base)) for f in filas], list(distintos)
+def _acomodar(filas: list[Fila], distintos: list[Fila], peso_variedad: float, semilla: str = "") -> list[Fila]:
+    """Suma la variedad y evita más de dos seguidos del mismo rifador, sin sacar a nadie de la lista. `semilla`: con
+    qué se decide entre los casi iguales."""
+    suerte = random.Random(semilla)
+    quedan, aparte = [(f, float(f.base), suerte.random()) for f in filas], list(distintos)
     salida: list[Fila] = []
     while quedan or aparte:
         ultimos = [x.rifador_id for x in salida[-SEGUIDOS:]]
@@ -352,16 +359,17 @@ def _acomodar(filas: list[Fila], distintos: list[Fila], peso_variedad: float) ->
             continue
         rifadores = {x.rifador_id for x in salida[-3:]}
         categorias = {x.categoria for x in salida[-3:]}
-        mejor, puntos, variedad = -1, -1.0, 0.0
-        for n, (f, base) in enumerate(quedan):
-            if n >= VENTANA and mejor >= 0:
+        pueden: list[tuple[float, float, int, float]] = []  # puntos, suerte, dónde está, variedad
+        for n, (f, base, azar) in enumerate(quedan):
+            if n >= VENTANA and pueden:
                 break
             if f.rifador_id == cansa:
                 continue
             v = peso_variedad * ((f.rifador_id not in rifadores) + (f.categoria not in categorias)) / 2
-            if base + v > puntos:
-                mejor, puntos, variedad = n, base + v, v
-        elegido, _ = quedan.pop(max(mejor, 0))
+            pueden.append((base + v, azar, n, v))
+        tope = max(pueden)[0] if pueden else 0.0
+        _, _, n, variedad = max((p for p in pueden if p[0] >= tope - CASI), key=lambda p: p[1], default=(0, 0, 0, 0.0))
+        elegido = quedan.pop(n)[0]
         elegido.partes["variedad"] = variedad
         salida.append(elegido)
     return salida
@@ -409,7 +417,7 @@ def ordenar(
         filas = [f for f in filas if f.video_id not in fuera]
     _poner_categorias(db, [*filas, *distintos], gusto)
     _por_parecido(db, filas, gusto, p["gusto"])  # la parte que sigue empieza donde dijo la base: no se repite nada
-    return _acomodar(filas, distintos, p["variedad"]), sigue, apartados
+    return _acomodar(filas, distintos, p["variedad"], f"{visor_id}|{t0.isoformat()}"), sigue, apartados
 
 
 # ---- La lista guardada -----------------------------------------------------------------------------------------
@@ -438,9 +446,11 @@ def lista(
     persona: LugarPersona,
     todas: bool,
     anterior: ListaDescubrir | None = None,
+    salieron: int | None = None,
 ) -> ListaDescubrir:
-    """Arma y guarda una lista (o la parte que sigue de `anterior`). Sin sesión, todos los del mismo lugar comparten
-    la misma por unos minutos. Sin commit."""
+    """Arma y guarda una lista (o la parte que sigue de `anterior`). Con `salieron`, vuelve a ordenar lo que falta de
+    `anterior`, sin los que ya salieron (los primeros `salieron`). Sin sesión, todos los del mismo lugar comparten la
+    misma por unos minutos. Sin commit."""
     clave = None if visor else _clave(persona, todas, gusto)
     ahora = comun.ahora()
     if clave and anterior is None:
@@ -455,7 +465,13 @@ def lista(
         )
         if ya is not None:
             return ya
-    t0 = anterior.creada_en if anterior else ahora
+    apartados: list[str] = []
+    if anterior is not None:
+        suyos = [m["id"] for m in anterior.videos]
+        hasta = len(suyos) if salieron is None else salieron
+        faltan = set(suyos[hasta:])
+        apartados = list(dict.fromkeys([*(a for a in anterior.apartados if a not in faltan), *suyos[:hasta]]))
+    t0 = anterior.creada_en if anterior and salieron is None else ahora
     # Lo que sigue de una lista usa los pesos con los que empezó: con otros repetiría o se saltaría videos.
     p = (anterior.pesos if anterior else None) or pesos_para(db, visor, entrar=anterior is None and gusto.aprende)
     filas, sigue, apartados = ordenar(
@@ -463,8 +479,8 @@ def lista(
         gusto,
         condiciones_de(visor, persona, todas),
         t0,
-        anterior.corte if anterior else None,
-        anterior.apartados if anterior else None,
+        anterior.corte if anterior and salieron is None else None,
+        apartados,
         visor_id=visor.id if visor else None,
         pesos_=p,
     )

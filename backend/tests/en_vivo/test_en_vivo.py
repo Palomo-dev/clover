@@ -152,6 +152,8 @@ def test_de_la_prueba_a_terminar(cliente, db, video, rifador, rifa, laura):
     assert video.hecho[-1] == "cerrar" and db.scalars(select(Presencia)).all() == []
     assert pulso(cliente, rifa) == {"en_vivo": False, "estado": "terminado", "comentarios": []}
     error(comentar(cliente, rifa, laura, "hola"), 409, "EN_VIVO_CERRADO")
+    f.ir_a(reloj.ahora() + timedelta(hours=25))
+    assert pulso(cliente, rifa)["estado"] == "nada"  # al otro día ya no es noticia
 
 
 def test_quien_no_puede_salir(cliente, db, video, rifa, rifador, laura):
@@ -244,7 +246,11 @@ def test_programarlo_avisa_a_quien_sigue_y_a_quien_pidio_recordatorio(cliente, d
     assert bien(programar(timedelta(hours=3)))["estado"] == "programado"
     bien(cliente.put(f"{pub(rifa)}/recordatorio", headers=laura.h))
     assert bien(cliente.get(pub(rifa), headers=laura.h))["mio"]["recordar"]
-    assert len(bien(cliente.get("/en-vivos"))["proximos"]) == 1
+    assert ["recordar" in x for x in bien(cliente.get("/en-vivos"))["proximos"]] == [False]
+    assert [bien(cliente.get("/en-vivos", headers=p.h))["proximos"][0]["recordar"] for p in (laura, sigue)] == [
+        True,
+        False,
+    ]
 
     def tipos(p: Persona) -> list[tuple[str, str]]:
         difusiones.repartir(db)
@@ -285,7 +291,7 @@ def test_comentarios(cliente, db, video, rifador, rifa, laura):
     ]
     assert laura.u.nombres not in str(filas) and laura.u.apellidos not in str(filas)
     bien(cliente.put(f"{mio(rifa)}/fijado", headers=rifador.h, json={"comentario_id": pregunta}))
-    assert pulso(cliente, rifa)["fijado"] == pregunta
+    assert pulso(cliente, rifa)["fijado"] == pregunta and pulso(cliente, rifa)["en_venta"] is True
     # Nadie quita lo de otro; el rifador sí.
     assert cliente.delete(f"{pub(rifa)}/comentarios/{pregunta}", headers=camilo.h).status_code == 404
     bien(cliente.delete(f"{pub(rifa)}/comentarios/{pregunta}", headers=rifador.h))
@@ -326,11 +332,16 @@ def test_reportes_y_corte_con_motivo(cliente, db, video, rifador, rifa, laura):
         and {x["estado"] for x in r["reportes"]} == {"con_corte"}
         and video.hecho[-1] == "cerrar"
     )
+    # El panel dice quién cortó, y a esa persona no le ofrece levantarlo.
+    assert r["resumen"]["corte"]["por"]["codigo"] == ana.u.codigo and not r["se_puede_levantar"]
+    assert bien(cliente.get(uno_, headers=beto.h))["se_puede_levantar"]
+    assert {x["comentario_id"] for x in r["reportes"]} >= {malo}
     error(cliente.post(f"{uno_}/corte", headers=ana.h, json=corte), 409, "EN_VIVO_CERRADO")
     # El rifador sabe por qué, y no puede volver hasta que otra persona lo revise.
     assert bien(cliente.post(f"{mio(rifa)}/latido", headers=rifador.h))["estado"] == "cortado"
     ultimo = bien(cliente.get(mio(rifa), headers=rifador.h))
     assert ultimo["ultimo"]["corte"]["detalle"] == "Mostró una cuenta bancaria"
+    assert "por" not in ultimo["ultimo"]["corte"]  # al rifador no se le dice quién fue
     assert ultimo["por_que_no"]["codigo"] == "EN_VIVO_CORTADO"
     aviso = db.scalars(select(Aviso).where(Aviso.usuario_id == rifador.u.id)).one()
     assert "Pide que le paguen por fuera" in aviso.detalle

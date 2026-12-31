@@ -12,6 +12,7 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 
+from app.core import recuerdo
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
 
@@ -42,7 +43,16 @@ _filas: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakKe
 
 _motor: Engine | None = None
 _motor_aparte: Engine | None = None
-_fabrica: sessionmaker[Session] | None = None
+
+
+class Sesion(Session):
+    def expire_all(self) -> None:
+        """Pedir que todo se lea de nuevo incluye lo que la petición ya recordaba."""
+        super().expire_all()
+        recuerdo.olvidar(self)
+
+
+_fabrica: sessionmaker[Sesion] | None = None
 
 
 def configurar_motor(url: str | None = None) -> Engine:
@@ -71,7 +81,7 @@ def configurar_motor(url: str | None = None) -> Engine:
         isolation_level="AUTOCOMMIT",
         connect_args={"options": "-c timezone=America/Bogota -c statement_timeout=5000"},
     )
-    _fabrica = sessionmaker(bind=_motor, expire_on_commit=False, autoflush=False)
+    _fabrica = sessionmaker(bind=_motor, class_=Sesion, expire_on_commit=False, autoflush=False)
     return _motor
 
 

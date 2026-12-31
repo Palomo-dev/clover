@@ -129,6 +129,7 @@ class Gusto:
     distinto: bool = True
     precio_desde: int | None = None  # dijo que un boleto de este precio es caro
     sin_combos: bool = False
+    aprendido_en: datetime | None = None  # la última vez que cambió por lo que hizo; None si no aprendemos de ella
 
     @property
     def conocido(self) -> bool:
@@ -335,6 +336,7 @@ def de(db: Session, usuario: Usuario | None) -> Gusto:
         distinto=fila.distinto,
         precio_desde=precio_desde,
         sin_combos=sin_combos,
+        aprendido_en=fila.calculado_en if fila.aprender else None,
     )
 
 

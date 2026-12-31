@@ -75,6 +75,7 @@ import * as MR from './mapeo-respaldo';
 import * as MS from './mapeo-social';
 import { crearSocial } from './social';
 import { crearControl } from './control';
+import { crearVivo } from './vivo';
 import { crearCuentaComunidad, type ContextoCuentaComunidad } from './cuenta-comunidad';
 import type { CodigoIdioma } from '../internacional';
 import type { ArchivoBoleto, RecordatorioSorteo, SorteoRifa, VerificacionSello } from '../transparencia';
@@ -256,6 +257,10 @@ const CODIGOS_API: Record<string, CodigoError> = {
   // Recordar un sorteo
   SORTEO_YA_PASO: 'paso_no_disponible',
   SORTEO_MUY_CERCA: 'paso_no_disponible',
+  // El en vivo de un rifador
+  EN_VIVO_CERRADO: 'paso_no_disponible',
+  NO_PUEDES_COMENTAR: 'bloqueado',
+  COMENTARIO_NO_ENCONTRADO: 'no_encontrado',
   // Premio (C12–C14)
   PREMIO_NO_ENCONTRADO: 'no_encontrado',
   CODIGO_NO_DISPONIBLE: 'paso_no_disponible',
@@ -699,6 +704,22 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       tipo: respuesta.headers.get('Content-Type')?.split(';')[0]?.trim() || 'application/pdf',
       contenido: await respuesta.blob(),
     };
+  }
+
+  /**
+   * Lo que es igual para todos y se pide seguido: sin sesión, sin idioma y sin encabezados propios, para que la red
+   * guarde una sola respuesta y no haga falta preguntar antes si se puede (CORS).
+   */
+  async function pedirPublico(ruta: string): Promise<unknown> {
+    let respuesta: Response;
+    try {
+      respuesta = await hacerFetch(urlDe(ruta), { method: 'GET', credentials: 'omit' });
+    } catch (causa) {
+      throw new ErrorDatos('sin_conexion', 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
+    }
+    const cuerpo = await respuesta.json().catch(() => null);
+    if (!respuesta.ok) throw errorHttp(respuesta.status, cuerpo);
+    return cuerpo;
   }
 
   /** Pide JSON a la API. Errores HTTP → `ErrorDatos`; sin red → `sin_conexion`. */
@@ -1309,7 +1330,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     referenciaDe,
     usarIdioma: (i) => (idioma = i),
   };
-  const cuentaComunidad = { ...crearCuentaComunidad(contextoCuenta), ...crearControl(contextoCuenta) };
+  const cuentaComunidad = { ...crearCuentaComunidad(contextoCuenta), ...crearControl(contextoCuenta), ...crearVivo({ ...contextoCuenta, pedirPublico }) };
 
   // ---- Documentos -----------------------------------------------------------------------------
 

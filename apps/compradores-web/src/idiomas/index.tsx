@@ -119,8 +119,8 @@ export function useTextoRegion(): string {
   return `${nombreIdioma(idioma)} · ${nombrePais(usePaisApp())}`;
 }
 
-/** Páginas que se traducen enteras: desde los datos de quien compra hasta su boleto. */
-const paginaTraducida = (ruta: string): boolean => /^\/compra\//.test(ruta);
+/** Páginas que se traducen enteras: desde los datos de quien compra hasta su boleto, y el en vivo de un rifador. */
+const paginaTraducida = (ruta: string): boolean => /^\/compra\//.test(ruta) || /^\/rifas\/[^/]+\/en-vivo$/.test(ruta);
 
 /** Pantallas que ya están en los tres idiomas. Las demás lo dicen arriba. */
 export function traducida(ruta: string): boolean {

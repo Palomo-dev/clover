@@ -35,8 +35,8 @@ def _al_aire(db: Session, codigo: str) -> EnVivo:
 
 
 @publicas.get("/en-vivos", summary="Quién está en vivo ahora y lo que viene", dependencies=[Depends(limitar("vivos"))])
-def lista(db: Session = Depends(obtener_db)) -> Objeto:
-    return vistas.lista(db)
+def lista(usuario: Usuario | None = Depends(usuario_opcional), db: Session = Depends(obtener_db)) -> Objeto:
+    return vistas.lista(db, usuario)
 
 
 @publicas.get("/rifas/{codigo}/en-vivo", summary="El en vivo de una rifa: antes, durante y después, con un solo enlace")
@@ -239,9 +239,9 @@ def del_panel(
     return pag.armar(filas, total)
 
 
-@panel.get("/{en_vivo_id}", summary="Mirar un en vivo, con sus comentarios y reportes", dependencies=[Depends(VER)])
-def uno(en_vivo_id: uuid.UUID, db: Session = Depends(obtener_db)) -> Objeto:
-    return vistas.uno_del_panel(db, en_vivo_id)
+@panel.get("/{en_vivo_id}", summary="Mirar un en vivo, con sus comentarios y reportes")
+def uno(en_vivo_id: uuid.UUID, usuario: Usuario = Depends(VER), db: Session = Depends(obtener_db)) -> Objeto:
+    return vistas.uno_del_panel(db, en_vivo_id, usuario)
 
 
 class CuerpoCorte(BaseModel):
@@ -255,7 +255,7 @@ def cortar(
 ) -> Objeto:
     control.cortar(db, en_vivo_id, usuario, cuerpo.motivo_codigo or "", cuerpo.motivo_detalle or "")
     vistas.olvidar_pulso(en_vivo_id)
-    return vistas.uno_del_panel(db, en_vivo_id)
+    return vistas.uno_del_panel(db, en_vivo_id, usuario)
 
 
 class CuerpoClover(BaseModel):
@@ -268,7 +268,7 @@ def como_clover(
 ) -> Objeto:
     control.comentar(db, en_vivo_id, usuario, cuerpo.texto)
     vistas.olvidar_pulso(en_vivo_id)
-    return vistas.uno_del_panel(db, en_vivo_id)
+    return vistas.uno_del_panel(db, en_vivo_id, usuario)
 
 
 @panel.delete("/{en_vivo_id}/comentarios/{comentario_id}", summary="Quitar un comentario reportado")
@@ -280,16 +280,16 @@ def quitar_desde_el_panel(
 ) -> Objeto:
     control.quitar(db, en_vivo_id, usuario, comentario_id)
     vistas.olvidar_pulso(en_vivo_id)
-    return vistas.uno_del_panel(db, en_vivo_id)
+    return vistas.uno_del_panel(db, en_vivo_id, usuario)
 
 
 @panel.post("/{en_vivo_id}/sin-falta", summary="Se miró y no hay falta: los reportes quedan atendidos")
 def sin_falta(en_vivo_id: uuid.UUID, usuario: Usuario = Depends(CORTAR), db: Session = Depends(obtener_db)) -> Objeto:
     control.dejar_pasar(db, en_vivo_id, usuario)
-    return vistas.uno_del_panel(db, en_vivo_id)
+    return vistas.uno_del_panel(db, en_vivo_id, usuario)
 
 
 @panel.post("/{en_vivo_id}/levantar", summary="Otra persona revisó el corte: el rifador puede volver a salir")
 def levantar(en_vivo_id: uuid.UUID, usuario: Usuario = Depends(CORTAR), db: Session = Depends(obtener_db)) -> Objeto:
     control.levantar(db, en_vivo_id, usuario)
-    return vistas.uno_del_panel(db, en_vivo_id)
+    return vistas.uno_del_panel(db, en_vivo_id, usuario)
