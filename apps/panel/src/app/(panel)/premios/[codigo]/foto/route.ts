@@ -1,4 +1,4 @@
-/** La primera foto del premio: `/rifas/RF-…/portada`. Si no tiene, no manda nada y queda la silueta. */
+/** La primera foto del premio: `/premios/RF-…/foto`. No va bajo `/rifas/…/portada`: lo de ahí lo guarda la red de Amazon para todo el mundo. */
 import type { NextRequest } from "next/server";
 import { obtenerRepositorio } from "@/datos";
 import { servirFoto, sinFoto } from "@/locales/foto-servida";

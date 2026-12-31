@@ -26,7 +26,7 @@ export function categoriaDe(nombre: string): NombreCategoria | null {
 /** La primera foto del premio, encima de la silueta. Si la rifa no tiene foto no llega nada y la silueta queda a la vista. */
 export function FotoPortada({ rifa, ancho }: { rifa: string | undefined; ancho: 320 | 800 }) {
   if (!rifa || !/^RF-\d+$/.test(rifa)) return null;
-  return <span className="pn-portada" style={{ backgroundImage: `url("/rifas/${rifa}/portada?ancho=${ancho}")` }} />;
+  return <span className="pn-portada" style={{ backgroundImage: `url("/premios/${rifa}/foto?ancho=${ancho}")` }} />;
 }
 
 export function MiniPremio({ nombre, rifa, lado = 56 }: { nombre: string; /** RF-…: con ella sale su foto. */ rifa?: string; lado?: number }) {
