@@ -462,7 +462,7 @@ def test_historial_con_ganador_y_entrega(cliente, db):
     assert s["estado"] == "sorteada" and s["ganador_numero"] == "0427" and s["entrega_fecha"] is None
     assert s["vendidos"] == 2 and s["loteria"] == "Lotería de Medellín"
     assert s["boletos_texto"] == "1.000 boletos a $ 80.000 · 2 vendidos"
-    assert s["ganador_texto"] == "Ganó el N.º 0427"
+    assert s["ganador_texto"] == "Ganó el N.º 0427" and s["portada"] is None
     assert s["fecha_sorteo"].endswith("-05:00")
     q = por_codigo[liquidada.codigo]
     assert q["estado_visible"] == "Liquidada" and q["entrega_fecha"].startswith("2026-10-23T10:40:00")

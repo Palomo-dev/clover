@@ -6,6 +6,38 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 30/12/2026 · La foto del premio en las pantallas del rifador (RM, RW)
+
+Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /archivos/{referencia}/contenido?ancho=320` | Una foto propia más liviana (320, 800 o 1600, en WebP), en cualquier estado de la rifa. Sin `ancho`, la original, como siempre. |
+| `GET /rifador/historial` → `portada` | La foto del premio de cada rifa terminada; vacío si no tiene. |
+
+## 30/12/2026 · Los números que ya aparté (CM, CW)
+
+Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `reserva_id` en cada número | Mi reserva sin pagar que lo tiene apartado; vacío si no es mío o ya lo pagué. Sirve para decir «Falta pagarlo» y volver al pago. |
+
+## 30/12/2026 · Buscador de rifadores y rifas (CM, CW)
+
+Migración 0073 (extensión `pg_trgm` y columnas de texto que llena la base). Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /buscar?q=` | Rifadores y rifas en una respuesta liviana, para pedirla mientras se escribe. Busca por premio, rifador, alias, ciudad, lotería, categoría o código, sin tildes y en cualquier orden. |
+| `corregido` | Si no había nada y se arregló una letra: «labadora» → «lavadora». Con `exacto=true` no se arregla. |
+| `rifas.items[].grupo` | El grupo de la categoría, para dibujarla cuando la rifa no tiene foto. |
+| `palabras` | Lo que se resalta en cada resultado, sin tildes y en minúsculas. |
+| `rifadores` y `rifas` | Páginas. Los totales de las dos van siempre; con `solo=rifas` o `solo=rifadores` solo llega esa lista. Un rifador verificado sale aunque hoy no tenga rifas. |
+| `parecidas` | Solo si no hay rifas con lo buscado. `son` dice si se parecen o si son simplemente otras. |
+| `oculto` | En pausa o con autoexclusión no llega nada. |
+| `GET /rifas?q=` | Busca igual que `/buscar`, con todos sus filtros. |
+
 ## 30/12/2026 · El resultado de la lotería se lee solo y la fecha se puede cambiar (CM, CW, RM, RW, P)
 
 Migración 0072. Aditivo: las rutas de captura, confirmación y corrección de A6 siguen igual.

@@ -32,7 +32,7 @@ from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.pagos.modelos import Pago
 from app.modulos.rifadores import cifras, requisitos
 from app.modulos.rifadores.modelos import PerfilRifador
-from app.modulos.rifas import azar, ciclo, lugares, premios, reglas, video_premio
+from app.modulos.rifas import azar, busqueda, ciclo, lugares, premios, reglas, video_premio
 from app.modulos.rifas import garantias as garantias_rifa
 from app.modulos.rifas import servicio as srv
 from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa, ModoPoliza, PremioRifa, Rifa, TipoEvidencia
@@ -61,11 +61,18 @@ ESTADO_VISIBLE_COMPRADOR = {
 ORDENES = ("sorteo_cercano", "precio", "recientes", "mas_vendidas", "recomendadas", "cercania")
 
 
-def _escapar_like(texto: str) -> str:
-    return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+def lo_buscado(db: Session, q: str) -> Any:
+    """Condición sobre `Rifa` de lo que la persona escribió. Sin una palabra que buscar («?»), nada."""
+    buscadas = busqueda.palabras(q)
+    partes = [busqueda.rifas(db, buscadas)] if buscadas else []
+    if codigo := busqueda.codigo(q):
+        partes.append(Rifa.codigo == codigo)
+    if comienzo := busqueda.empieza_codigo(q):
+        partes.append(Rifa.codigo.startswith(comienzo))
+    return or_(*partes) if partes else false()
 
 
-def _portadas(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+def portadas(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
     if not ids:
         return {}
     salida: dict[uuid.UUID, str] = {}
@@ -199,18 +206,8 @@ def listar(
         consulta = consulta.where(Rifa.cantidad_boletos == cantidad)
     if loteria:
         consulta = consulta.where(Rifa.loteria_codigo == loteria.strip().lower())
-    texto = (q or "").strip()
-    if texto:
-        patron = f"%{_escapar_like(texto)}%"
-        consulta = consulta.where(
-            or_(
-                Rifa.nombre_premio.ilike(patron, escape="\\"),
-                select(PremioRifa.id)
-                .where(PremioRifa.rifa_id == Rifa.id, PremioRifa.nombre.ilike(patron, escape="\\"))
-                .exists(),
-                PerfilRifador.nombre_titular.ilike(patron, escape="\\"),
-            )
-        )
+    if (q or "").strip():
+        consulta = consulta.where(lo_buscado(db, q or ""))
     persona = persona or lugar_persona.de_consulta(db, usuario, None, None)
     aqui = consulta.where(lugares.filtro(persona))
     todas_total, aqui_total = db.execute(
@@ -254,7 +251,7 @@ def listar(
     codigos_rifador = _codigos_usuario(db, rifadores)
     cats = _categorias_por_nombre(db)
     lots = catalogo.todas_las_loterias(db)
-    portadas = _portadas(db, ids)
+    portada_de = portadas(db, ids)
     conteos = boletos_servicio.conteos_de_rifas(db, filas)
     sellos = garantias_rifa.resumenes(db, filas)
     donde = lugares.bloques(db, filas)
@@ -271,8 +268,8 @@ def listar(
                 "codigo": r.codigo,
                 "nombre": r.nombre_premio,
                 "categoria": r.categoria,
-                "portada": portadas.get(r.id),
-                "portada_url": f"/rifas/{r.codigo}/portada" if r.id in portadas else None,
+                "portada": portada_de.get(r.id),
+                "portada_url": f"/rifas/{r.codigo}/portada" if r.id in portada_de else None,
                 "rifador": {
                     "id": codigos_rifador.get(r.rifador_id),
                     "nombre": p.nombre_titular if p else "",

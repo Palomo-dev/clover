@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 577 · Rutas: 644
+ * Esquemas: 583 · Rutas: 645
  */
 
 export interface AbrirConversacion {
@@ -636,10 +636,26 @@ export interface BusquedaNumero {
   estado: string;
   estado_texto: string;
   tuyo: boolean;
+  /** Mi reserva sin pagar que lo tiene apartado */
+  reserva_id?: string | null;
   mensaje: string;
   cercanos_disponibles: number[];
   cercanos_texto: string[];
   bloque_desde: number;
+}
+
+/** Los totales de las dos listas van siempre, también con `solo`. */
+export interface BusquedaSalida {
+  /** Lo que se resalta en cada resultado, sin tildes y en minúsculas */
+  palabras: string[];
+  /** Lo que de verdad se buscó: «labadora» → «lavadora» */
+  corregido: string | null;
+  rifadores: Pagina_RifadorHallado_;
+  rifas: Pagina_RifaHallada_;
+  /** Solo cuando no hay rifas con lo buscado */
+  parecidas: Parecidas | null;
+  tu_lugar: LugarPersonaSalida;
+  oculto: OcultoSalida | null;
 }
 
 export interface Cambio {
@@ -2645,6 +2661,8 @@ export interface GrupoSalida {
 export interface HistorialFila {
   codigo: string;
   nombre: string | null;
+  /** La foto del premio (ARC-…), por GET /archivos/{referencia}/contenido */
+  portada: string | null;
   estado: string;
   estado_visible: string;
   /** «verificada» o «cinco_garantias» */
@@ -3284,6 +3302,8 @@ export interface NumeroConEstado {
   estado: string;
   estado_texto: string;
   tuyo: boolean;
+  /** Mi reserva sin pagar que lo tiene apartado */
+  reserva_id?: string | null;
 }
 
 export interface NumeroPropio {
@@ -3537,9 +3557,27 @@ export interface Pagina_ProximoSorteo_ {
   paginas: number;
 }
 
+/** Pagina[RifadorHallado] */
+export interface Pagina_RifadorHallado_ {
+  items: RifadorHallado[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
 /** Pagina[RifaFila] */
 export interface Pagina_RifaFila_ {
   items: RifaFila[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+/** Pagina[RifaHallada] */
+export interface Pagina_RifaHallada_ {
+  items: RifaHallada[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -3734,6 +3772,13 @@ export interface ParametroSalida {
 export interface ParametrosSalida {
   parametros: ParametroSalida[];
   tamanos_rifa: TamanoSalida[];
+}
+
+export interface Parecidas {
+  /** otras: nada se parece; van las del sorteo más cercano y no se les dice parecidas */
+  son: "parecidas" | "otras";
+  rifas: RifaHallada[];
+  rifadores: RifadorHallado[];
 }
 
 export interface PartePremio {
@@ -4995,6 +5040,20 @@ export interface RifadorFicha {
   id?: string | null;
 }
 
+export interface RifadorHallado {
+  /** Código público del rifador («US-100214») */
+  codigo: string;
+  nombre: string;
+  /** Vacío si no eligió uno */
+  alias: string | null;
+  ciudad: string | null;
+  verificado: boolean;
+  foto_url: string | null;
+  /** 0: hoy no tiene rifas, pero se le puede seguir */
+  rifas_en_venta: number;
+  lo_sigo: boolean;
+}
+
 export interface RifadorPanel {
   codigo_usuario: string | null;
   nombre: string;
@@ -5031,6 +5090,28 @@ export interface RifaFila {
   actualizada_en: string;
   /** Lo mismo de `GET /rifador/rifas/{codigo}`; solo si se pide `con_detalle` */
   detalle?: RifaDetalle | null;
+}
+
+export interface RifaHallada {
+  codigo: string;
+  nombre: string | null;
+  categoria: string | null;
+  /** Código del grupo: con él se pone el dibujo si no hay foto */
+  grupo: string | null;
+  es_combo: boolean;
+  portada_url: string | null;
+  rifador: RifadorTarjeta;
+  precio: number | null;
+  moneda: string;
+  fecha_sorteo: string | null;
+  /** El nombre de la lotería con que juega */
+  loteria: string | null;
+  /** Dónde se vende */
+  lugar: string;
+  puede_comprar_aqui: boolean | null;
+  /** Solo al buscar un código sale una que ya no está en venta */
+  estado: string;
+  estado_texto: string;
 }
 
 export interface RifaInicio {
@@ -6220,6 +6301,7 @@ export interface Esquemas {
   BoletoGanadorPanel: BoletoGanadorPanel;
   BotonesSalida: BotonesSalida;
   BusquedaNumero: BusquedaNumero;
+  BusquedaSalida: BusquedaSalida;
   Cambio: Cambio;
   CambioConfiguracion: CambioConfiguracion;
   CambioFecha: CambioFecha;
@@ -6511,7 +6593,9 @@ export interface Esquemas {
   Pagina_HistorialFila_: Pagina_HistorialFila_;
   Pagina_MunicipioSalida_: Pagina_MunicipioSalida_;
   Pagina_ProximoSorteo_: Pagina_ProximoSorteo_;
+  Pagina_RifadorHallado_: Pagina_RifadorHallado_;
   Pagina_RifaFila_: Pagina_RifaFila_;
+  Pagina_RifaHallada_: Pagina_RifaHallada_;
   Pagina_RifaPanelFila_: Pagina_RifaPanelFila_;
   Pagina_SorteoResumen_: Pagina_SorteoResumen_;
   Pagina_VentaReciente_: Pagina_VentaReciente_;
@@ -6530,6 +6614,7 @@ export interface Esquemas {
   PapelPremio: PapelPremio;
   ParametroSalida: ParametroSalida;
   ParametrosSalida: ParametrosSalida;
+  Parecidas: Parecidas;
   PartePremio: PartePremio;
   PasarCaso: PasarCaso;
   Paso: Paso;
@@ -6645,9 +6730,11 @@ export interface Esquemas {
   RevisionPremioSalida: RevisionPremioSalida;
   RifaDetalle: RifaDetalle;
   RifadorFicha: RifadorFicha;
+  RifadorHallado: RifadorHallado;
   RifadorPanel: RifadorPanel;
   RifadorTarjeta: RifadorTarjeta;
   RifaFila: RifaFila;
+  RifaHallada: RifaHallada;
   RifaInicio: RifaInicio;
   RifaPanelDetalle: RifaPanelDetalle;
   RifaPanelFila: RifaPanelFila;
@@ -6903,6 +6990,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /boletos/{boleto_id}/prueba-sello.pdf",
   "GET /boletos/{boleto_id}/sello",
   "GET /boletos/{boleto_id}/sello/prueba.ots",
+  "GET /buscar",
   "GET /calendario/festivos",
   "GET /categorias",
   "GET /categorias/catalogo",

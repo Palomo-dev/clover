@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 644 rutas · 577 esquemas
+// Clover API 0.1.0 · 645 rutas · 583 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -424,10 +424,26 @@ export interface BusquedaNumero {
   estado: string;
   estado_texto: string;
   tuyo: boolean;
+  /** Mi reserva sin pagar que lo tiene apartado */
+  reserva_id?: string | null;
   mensaje: string;
   cercanos_disponibles: number[];
   cercanos_texto: string[];
   bloque_desde: number;
+}
+
+/** Los totales de las dos listas van siempre, también con `solo`. */
+export interface BusquedaSalida {
+  /** Lo que se resalta en cada resultado, sin tildes y en minúsculas */
+  palabras: string[];
+  /** Lo que de verdad se buscó: «labadora» → «lavadora» */
+  corregido: string | null;
+  rifadores: Pagina_RifadorHallado_;
+  rifas: Pagina_RifaHallada_;
+  /** Solo cuando no hay rifas con lo buscado */
+  parecidas: Parecidas | null;
+  tu_lugar: LugarPersonaSalida;
+  oculto: OcultoSalida | null;
 }
 
 export interface Cambio {
@@ -2499,6 +2515,8 @@ export interface GrupoSalida {
 export interface HistorialFila {
   codigo: string;
   nombre: string | null;
+  /** La foto del premio (ARC-…), por GET /archivos/{referencia}/contenido */
+  portada: string | null;
   estado: string;
   estado_visible: string;
   /** «verificada» o «cinco_garantias» */
@@ -3187,6 +3205,8 @@ export interface NumeroConEstado {
   estado: string;
   estado_texto: string;
   tuyo: boolean;
+  /** Mi reserva sin pagar que lo tiene apartado */
+  reserva_id?: string | null;
 }
 
 export interface NumeroPropio {
@@ -3419,8 +3439,24 @@ export interface Pagina_ProximoSorteo_ {
   paginas: number;
 }
 
+export interface Pagina_RifadorHallado_ {
+  items: RifadorHallado[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
 export interface Pagina_RifaFila_ {
   items: RifaFila[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+export interface Pagina_RifaHallada_ {
+  items: RifaHallada[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -3610,6 +3646,13 @@ export interface ParametroSalida {
 export interface ParametrosSalida {
   parametros: ParametroSalida[];
   tamanos_rifa: TamanoSalida[];
+}
+
+export interface Parecidas {
+  /** otras: nada se parece; van las del sorteo más cercano y no se les dice parecidas */
+  son: "parecidas" | "otras";
+  rifas: RifaHallada[];
+  rifadores: RifadorHallado[];
 }
 
 export interface PartePremio {
@@ -4921,6 +4964,20 @@ export interface RifadorFicha {
   id?: string | null;
 }
 
+export interface RifadorHallado {
+  /** Código público del rifador («US-100214») */
+  codigo: string;
+  nombre: string;
+  /** Vacío si no eligió uno */
+  alias: string | null;
+  ciudad: string | null;
+  verificado: boolean;
+  foto_url: string | null;
+  /** 0: hoy no tiene rifas, pero se le puede seguir */
+  rifas_en_venta: number;
+  lo_sigo: boolean;
+}
+
 export interface RifadorPanel {
   codigo_usuario: string | null;
   nombre: string;
@@ -4957,6 +5014,28 @@ export interface RifaFila {
   actualizada_en: string;
   /** Lo mismo de `GET /rifador/rifas/{codigo}`; solo si se pide `con_detalle` */
   detalle?: RifaDetalle | null;
+}
+
+export interface RifaHallada {
+  codigo: string;
+  nombre: string | null;
+  categoria: string | null;
+  /** Código del grupo: con él se pone el dibujo si no hay foto */
+  grupo: string | null;
+  es_combo: boolean;
+  portada_url: string | null;
+  rifador: RifadorTarjeta;
+  precio: number | null;
+  moneda: string;
+  fecha_sorteo: string | null;
+  /** El nombre de la lotería con que juega */
+  loteria: string | null;
+  /** Dónde se vende */
+  lugar: string;
+  puede_comprar_aqui: boolean | null;
+  /** Solo al buscar un código sale una que ya no está en venta */
+  estado: string;
+  estado_texto: string;
 }
 
 export interface RifaInicio {
@@ -6199,6 +6278,7 @@ export const RUTAS = {
   "POST /admin/rifas/{codigo}/premios/{premio_id}/aceptacion/aprobacion": "AprobacionSalida",
   "POST /admin/rifas/{codigo}/premios/{premio_id}/aceptacion/rechazo": "AprobacionSalida",
   "GET /rifas": "CatalogoSalida",
+  "GET /buscar": "BusquedaSalida",
   "GET /rifas/{codigo}": "FichaSalida",
   "GET /rifas/{codigo}/garantias": "GarantiasSalida",
   "GET /admin/operador/modo": "Record<string, string>",

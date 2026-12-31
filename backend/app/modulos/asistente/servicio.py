@@ -482,7 +482,7 @@ def _responder(
     )
     reviso = any(b["tipo"] in ("subtitulos", "revision_previa") for b in r.bloques)
     final, senales = _aplicar_filtros_salida(
-        resp.texto,
+        filtros.sin_formato(resp.texto),
         texto,
         _lo_que_dijo(conv.app, texto, r.bloques),
         textos.REVISA_LO_MARCADO if reviso else textos.RESPUESTA_SEGURA,

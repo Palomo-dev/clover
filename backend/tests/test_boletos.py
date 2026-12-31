@@ -66,6 +66,23 @@ def _comprar(cliente, db, rifa, token, numeros_):
 # ---- C4 · Números -------------------------------------------------------------------------------
 
 
+def test_lo_comprado_sale_como_mio_y_sin_reserva_por_pagar(cliente, db):
+    _, _, rifa, laura, token = _preparar(db)
+    otro, _ = crear_usuario(db, nombres="Otro", apellidos="Comprador")
+    vender(db, rifa, [430], laura)
+    vender(db, rifa, [431], otro)
+    url = f"/rifas/{rifa.codigo}/numeros"
+    rango = cliente.get(f"{url}/rango", params={"desde": 430, "hasta": 431}, headers=cabeceras(token)).json()
+    assert [(n["tuyo"], n["estado"], n["reserva_id"]) for n in rango["numeros"]] == [
+        (True, "vendido", None),
+        (False, "vendido", None),
+    ]
+    b = cliente.get(f"{url}/430", headers=cabeceras(token)).json()
+    assert b["mensaje"] == "0430 · Ya es tuyo" and b["reserva_id"] is None
+    assert cliente.get(url, headers=cabeceras(token)).json()["mios"] == [430]
+    assert cliente.get(f"{url}/430").json()["tuyo"] is False
+
+
 def test_numeros_con_conteos_bloques_y_mios(cliente, db):
     _rifador, _, rifa, _laura, token = _preparar(db)
     otro, _ = crear_usuario(db, nombres="Otro", apellidos="Comprador")
@@ -117,7 +134,8 @@ def test_rango_de_numeros_y_buscador(cliente, db):
     otro, _ = crear_usuario(db, nombres="Otro", apellidos="Comprador")
     vender(db, rifa, [426, 427], otro)
     assert _reservar(cliente, rifa, [412]).status_code == 201
-    assert _reservar(cliente, rifa, [428], token).status_code == 201
+    mia = _reservar(cliente, rifa, [428], token)
+    assert mia.status_code == 201
 
     url = f"/rifas/{rifa.codigo}/numeros/rango"
     r = cliente.get(url, params={"desde": 400, "hasta": 499}, headers=cabeceras(token))
@@ -133,6 +151,7 @@ def test_rango_de_numeros_y_buscador(cliente, db):
         "estado": "reservado",
         "estado_texto": "Tuyo",
         "tuyo": True,
+        "reserva_id": mia.json()["id"],
     }
     assert por_numero[429]["estado_texto"] == "Disponible"
 
@@ -148,7 +167,9 @@ def test_rango_de_numeros_y_buscador(cliente, db):
     assert b["mensaje"] == "0430 · Disponible" and b["cercanos_disponibles"] == []
     b = cliente.get(f"/rifas/{rifa.codigo}/numeros/412").json()
     assert b["mensaje"].startswith("El 0412 está reservado. Si no se paga en 10 minutos")
-    assert cliente.get(f"/rifas/{rifa.codigo}/numeros/428", headers=cabeceras(token)).json()["tuyo"] is True
+    b = cliente.get(f"/rifas/{rifa.codigo}/numeros/428", headers=cabeceras(token)).json()
+    assert b["tuyo"] is True and b["reserva_id"] == mia.json()["id"]
+    assert b["mensaje"] == "El 0428 está guardado para ti. Falta pagarlo."
     r = cliente.get(f"/rifas/{rifa.codigo}/numeros/1000")
     assert r.status_code == 422 and r.json()["error"]["codigo"] == "NUMERO_FUERA_DE_RANGO"
 

@@ -65,6 +65,17 @@ def contiene_tarjeta(texto: str) -> bool:
     return bool(_tarjetas(texto)) or bool(_CVV.search(normalizar(texto)))
 
 
+_NEGRITA = re.compile(r"\*\*(.+?)\*\*|__(.+?)__", re.DOTALL)
+_TITULO = re.compile(r"^[ \t]*#{1,6}[ \t]+", re.MULTILINE)
+_VINETA = re.compile(r"^([ \t]*)[*\-][ \t]+", re.MULTILINE)
+
+
+def sin_formato(texto: str) -> str:
+    """La app muestra el texto tal cual: sin marcas de negrita ni de título, y las listas con punto."""
+    limpio = _NEGRITA.sub(lambda m: m.group(1) or m.group(2), texto)
+    return _VINETA.sub(r"\1• ", _TITULO.sub("", limpio))
+
+
 def ocultar_tarjetas(texto: str) -> str:
     """Para textos que no se pueden rechazar (p. ej. la queja de un reporte): reemplaza el número."""
     salida, ultimo = [], 0

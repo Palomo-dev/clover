@@ -419,31 +419,37 @@ def _mios(
     usuario: Usuario | None,
     token_reserva: str | None,
     rango: tuple[int, int] | None = None,
-) -> set[int]:
-    """Números de mis reservas activas en esta rifa (por sesión o por el token de la reserva).
+) -> dict[int, str | None]:
+    """Mis números en esta rifa: los comprados (None) y los apartados sin pagar (el id de su reserva).
 
-    Sale de `reservas.numeros` (pocas filas, índice por rifa) y no de `numeros_rifa`: una reserva activa tiene
-    apartados todos sus números. Quien llama vence antes las reservas cuyo plazo pasó.
+    Lo apartado sale de `reservas.numeros` (pocas filas, índice por rifa) y no de `numeros_rifa`: una reserva
+    activa tiene apartados todos sus números, por sesión o por su token. Quien llama vence antes las reservas
+    cuyo plazo pasó. Lo comprado es del titular del boleto.
     """
+    salida: dict[int, str | None] = {}
+    if usuario is not None:
+        comprados = select(Boleto.numero).where(
+            Boleto.titular_id == usuario.id, Boleto.rifa_id == rifa.id, Boleto.estado != EstadoBoleto.ANULADO
+        )
+        if rango is not None:
+            comprados = comprados.where(Boleto.numero.between(*rango))
+        salida = dict.fromkeys(db.scalars(comprados))
     filtros: list[Any] = []
     if usuario is not None:
         filtros.append(Reserva.usuario_id == usuario.id)
     if token_reserva:
         filtros.append(Reserva.token_huella == huella(token_reserva))
     if not filtros:
-        return set()
-    salida: set[int] = set()
-    for lista in db.scalars(
-        select(Reserva.numeros).where(
+        return salida
+    for reserva_id, lista in db.execute(
+        select(Reserva.id, Reserva.numeros).where(
             Reserva.rifa_id == rifa.id,
             Reserva.estado == EstadoReserva.ACTIVA,
             Reserva.expira_en > reloj.ahora(),
             or_(*filtros),
         )
     ):
-        salida.update(lista)
-    if rango is not None:
-        salida = {n for n in salida if rango[0] <= n <= rango[1]}
+        salida.update({n: str(reserva_id) for n in lista if rango is None or rango[0] <= n <= rango[1]})
     return salida
 
 
@@ -893,6 +899,7 @@ def numeros_en_rango(
                 "estado": estado,
                 "estado_texto": _estado_texto(estado, n in mios),
                 "tuyo": n in mios,
+                "reserva_id": mios.get(n),
             }
             for n, estado in filas
         ],
@@ -913,10 +920,13 @@ def buscar_numero(
         db.scalar(select(NumeroRifa.estado).where(NumeroRifa.rifa_id == rifa.id, NumeroRifa.numero == numero))
         or EstadoNumero.DISPONIBLE
     )
-    mio = numero in _mios(db, rifa, usuario, token_reserva, (numero, numero))
+    mios = _mios(db, rifa, usuario, token_reserva, (numero, numero))
+    mio, sin_pagar = numero in mios, mios.get(numero)
     texto = _f(numero, rifa)
     cercanos: list[int] = []
-    if mio:
+    if sin_pagar:
+        mensaje = f"El {texto} está guardado para ti. Falta pagarlo."
+    elif mio:
         mensaje = f"{texto} · Ya es tuyo"
     elif estado == EstadoNumero.DISPONIBLE:
         mensaje = f"{texto} · Disponible"
@@ -938,6 +948,7 @@ def buscar_numero(
         "estado": estado,
         "estado_texto": _estado_texto(estado, mio),
         "tuyo": mio,
+        "reserva_id": sin_pagar,
         "mensaje": mensaje,
         "cercanos_disponibles": cercanos,
         "cercanos_texto": [_f(n, rifa) for n in cercanos],

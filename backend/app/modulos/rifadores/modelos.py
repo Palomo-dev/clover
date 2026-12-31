@@ -16,7 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 from app.core.estados import MaquinaEstados
-from app.core.modelos_comunes import SENSIBLE, check_enum, creado_en, id_uuid
+from app.core.modelos_comunes import SENSIBLE, check_enum, creado_en, id_uuid, para_buscar
 
 
 class TipoPersona(StrEnum):
@@ -73,12 +73,15 @@ class PerfilRifador(Base):
             "banco_recordar_en",
             postgresql_where=text("banco_recordar_en IS NOT NULL"),
         ),
+        Index("ix_perfiles_rifador_buscar", text("titular_buscar gin_trgm_ops"), postgresql_using="gin"),
+        Index("ix_perfiles_rifador_buscar_ciudad", text("ciudad_buscar gin_trgm_ops"), postgresql_using="gin"),
     )
 
     usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), primary_key=True)
     tipo_persona: Mapped[str] = mapped_column(String(16), nullable=False)
     # Natural: nombre completo de la persona. Jurídica: razón social.
     nombre_titular: Mapped[str] = mapped_column(String(160), nullable=False)
+    titular_buscar: Mapped[str | None] = para_buscar("nombre_titular")
     nit: Mapped[str | None] = mapped_column(String(16))  # 900000000-0, solo jurídica
     representante_nombre: Mapped[str | None] = mapped_column(String(120))
     documento_numero: Mapped[str] = mapped_column(String(20), nullable=False, info=SENSIBLE)
@@ -86,6 +89,7 @@ class PerfilRifador(Base):
     # Lo que dijo el papel frente a lo que se escribió (`lecturas`). None: no se leyó.
     certificado_lectura: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     ciudad: Mapped[str | None] = mapped_column(String(80))
+    ciudad_buscar: Mapped[str | None] = para_buscar("ciudad")
     estado_verificacion: Mapped[str] = mapped_column(String(24), nullable=False, default=EstadoVerificacion.SIN_ENVIAR)
     verificado_en: Mapped[datetime | None]
     rifas_realizadas: Mapped[int] = mapped_column(nullable=False, default=0)
