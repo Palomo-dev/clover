@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 648 rutas · 585 esquemas
+// Clover API 0.1.0 · 674 rutas · 594 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -1355,6 +1355,21 @@ export interface CuerpoAviso {
   aviso?: string | null;
 }
 
+export interface CuerpoClover {
+  texto: string;
+}
+
+export interface CuerpoComentario {
+  texto: string;
+  /** Solo lo usa el rifador */
+  responde_a?: number | null;
+}
+
+export interface CuerpoCorte {
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+}
+
 export interface CuerpoDecision {
   accion: "detener" | "seguir_esperando" | "reenviar" | "suspender";
   motivo: string;
@@ -1377,8 +1392,17 @@ export interface CuerpoEncender {
   explicacion: string;
 }
 
+export interface CuerpoFijar {
+  /** Vacío: ninguno */
+  comentario_id: number | null;
+}
+
 export interface CuerpoFirma {
   nota?: string | null;
+}
+
+export interface CuerpoGrabacion {
+  visible: boolean;
 }
 
 export interface CuerpoMedidas {
@@ -1455,7 +1479,12 @@ export interface CuerpoPremios {
   formato?: string | null;
 }
 
-export interface CuerpoPresencia {
+export interface CuerpoPresencia_en_vivo {
+  /** Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie. */
+  sesion: string;
+}
+
+export interface CuerpoPresencia_transparencia {
   /** Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie. */
   sesion: string;
   destino: "pagina" | "app";
@@ -1476,6 +1505,11 @@ export interface CuerpoPrivacidad {
   quien_escribe?: "todos" | "seguidos" | "nadie" | null;
 }
 
+export interface CuerpoPrograma {
+  /** Con zona horaria */
+  para: string;
+}
+
 export interface CuerpoPropuesta {
   respuesta: "si" | "no" | "ignorada";
 }
@@ -1494,7 +1528,13 @@ export interface CuerpoRechazo {
   nota_interna?: string | null;
 }
 
-export interface CuerpoReporte {
+export interface CuerpoReporte_en_vivo {
+  motivo: string;
+  detalle?: string | null;
+  comentario_id?: number | null;
+}
+
+export interface CuerpoReporte_transparencia {
   codigo: string;
   hash_archivo: string;
   diferencias?: Record<string, unknown>[];
@@ -1513,6 +1553,11 @@ export interface CuerpoReprogramacion {
 export interface CuerpoRespuesta {
   /** 1 a 500 caracteres, sin teléfonos ni enlaces */
   texto: string;
+}
+
+export interface CuerpoSalir {
+  /** Avisarles a los seguidores */
+  avisar?: boolean;
 }
 
 export interface CuerpoSenal {
@@ -6570,6 +6615,7 @@ export const RUTAS = {
   "POST /rifador/preguntas/{codigo}/ocultamiento": "Record<string, unknown>",
   "DELETE /rifador/preguntas/{codigo}/ocultamiento": "Record<string, unknown>",
   "GET /admin/personas/{codigo}/foto": "void",
+  "GET /admin/rifas/{codigo}/portada": "void",
   "GET /admin/videos": "Record<string, unknown>",
   "GET /admin/videos/{codigo}": "Record<string, unknown>",
   "POST /admin/videos/{codigo}/toma": "Record<string, unknown>",
@@ -6899,6 +6945,33 @@ export const RUTAS = {
   "GET /identidad/avance": "AvanceSalida",
   "POST /identidad/rostro": "PruebaSalida",
   "POST /identidad/rostro/{prueba_id}/pasos": "PruebaSalida",
+  "GET /en-vivos": "Record<string, unknown>",
+  "GET /rifas/{codigo}/en-vivo": "Record<string, unknown>",
+  "GET /rifas/{codigo}/en-vivo/pulso": "Record<string, unknown>",
+  "POST /rifas/{codigo}/en-vivo/presencia": "void",
+  "POST /rifas/{codigo}/en-vivo/comentarios": "Record<string, unknown>",
+  "DELETE /rifas/{codigo}/en-vivo/comentarios/{comentario_id}": "void",
+  "PUT /rifas/{codigo}/en-vivo/me-gusta": "Record<string, unknown>",
+  "PUT /rifas/{codigo}/en-vivo/recordatorio": "void",
+  "DELETE /rifas/{codigo}/en-vivo/recordatorio": "void",
+  "POST /rifas/{codigo}/en-vivo/reportes": "void",
+  "GET /rifador/rifas/{codigo}/en-vivo": "Record<string, unknown>",
+  "DELETE /rifador/rifas/{codigo}/en-vivo": "Record<string, unknown>",
+  "PUT /rifador/rifas/{codigo}/en-vivo/programado": "Record<string, unknown>",
+  "POST /rifador/rifas/{codigo}/en-vivo/sala": "Record<string, string>",
+  "POST /rifador/rifas/{codigo}/en-vivo/salir": "Record<string, unknown>",
+  "POST /rifador/rifas/{codigo}/en-vivo/latido": "Record<string, unknown>",
+  "POST /rifador/rifas/{codigo}/en-vivo/terminar": "Record<string, unknown>",
+  "PUT /rifador/rifas/{codigo}/en-vivo/fijado": "void",
+  "PUT /rifador/rifas/{codigo}/en-vivo/grabacion": "Record<string, unknown>",
+  "POST /rifador/rifas/{codigo}/en-vivo/comentarios/{comentario_id}/callar": "void",
+  "GET /admin/en-vivos": "_",
+  "GET /admin/en-vivos/{en_vivo_id}": "Record<string, unknown>",
+  "POST /admin/en-vivos/{en_vivo_id}/corte": "Record<string, unknown>",
+  "POST /admin/en-vivos/{en_vivo_id}/comentarios": "Record<string, unknown>",
+  "DELETE /admin/en-vivos/{en_vivo_id}/comentarios/{comentario_id}": "Record<string, unknown>",
+  "POST /admin/en-vivos/{en_vivo_id}/sin-falta": "Record<string, unknown>",
+  "POST /admin/en-vivos/{en_vivo_id}/levantar": "Record<string, unknown>",
 } as const;
 
 export type Ruta = keyof typeof RUTAS;

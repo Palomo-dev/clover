@@ -26,6 +26,8 @@ class Consultas(list):
 
 
 def test_la_configuracion_se_lee_una_vez_y_un_cambio_se_ve_de_una(db):
+    catalogo.parametro(db, "reserva_minutos")
+    db.rollback()  # la petición siguiente
     with Consultas() as q:
         for _ in range(5):
             assert catalogo.parametros(db).reserva_minutos == catalogo.parametro(db, "reserva_minutos")
@@ -37,8 +39,9 @@ def test_la_configuracion_se_lee_una_vez_y_un_cambio_se_ve_de_una(db):
     assert catalogo.parametros(db).reserva_minutos == antes + 5  # antes de guardar, en la misma petición
     db.flush()
     with Consultas() as q:
-        assert catalogo.parametros(db).reserva_minutos == antes + 5
-    assert q.de("parametros") == 1
+        for _ in range(5):
+            assert catalogo.parametros(db).reserva_minutos == antes + 5
+    assert q.de("parametros") <= 2  # si siguen iguales y, porque cambiaron, cuáles son
     db.rollback()
     assert catalogo.parametros(db).reserva_minutos == antes
 
@@ -76,3 +79,32 @@ def test_el_sello_de_las_listas_es_el_de_la_ficha(cliente, db):
     assert garantias.resumenes(db, rifas) == {r.id: garantias.sello(db, r)["resumen"] for r in rifas}
     for t in cliente.get("/rifas").json()["items"]:
         assert t["sello"] == cliente.get(f"/rifas/{t['codigo']}").json()["sello"]["resumen"]
+
+
+def test_los_parametros_se_arman_una_vez_y_nunca_quedan_viejos(db):
+    from app.core.db import nueva_sesion
+
+    def leer(clave: str = "reserva_minutos"):
+        with nueva_sesion() as otra:
+            return catalogo.parametro(otra, clave)
+
+    antes = leer()
+    with Consultas() as q:
+        leer()
+    assert len(q) == 1 and "hashtextextended" in q[0]  # solo pregunta si siguen iguales
+
+    def cambiar(valor) -> None:
+        with nueva_sesion() as otra:
+            otra.get(Parametro, "reserva_minutos").valor = valor
+            otra.commit()
+
+    try:
+        for valor in (antes + 5, antes, antes + 5):  # también al volver a uno de antes
+            cambiar(valor)
+            assert leer() == valor
+    finally:
+        cambiar(antes)
+
+    lista = leer("medios_pago")
+    lista.append("otro")  # quien lo cambia en su petición no se lo cambia a los demás
+    assert "otro" not in leer("medios_pago")

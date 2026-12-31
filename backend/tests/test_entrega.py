@@ -119,6 +119,17 @@ def test_la_red_de_entrega_solo_guarda_fotos_y_videos_y_ninguna_pagina(app_rutas
             assert not cae(ruta), f"{web}: {ruta}"
 
 
+def test_el_pulso_del_en_vivo_se_comparte_y_no_lleva_sesion():
+    recursos = _recursos()
+    reglas = recursos["Distribucion"]["Properties"]["DistributionConfig"]["CacheBehaviors"]
+    [regla] = [r for r in reglas if r["CachePolicyId"] == "CopiaPulso"]
+    for ruta in ("/rifas/RF-00001/en-vivo/pulso", "/api-clover/rifas/RF-00001/en-vivo/pulso"):
+        assert fnmatchcase(ruta, regla["PathPattern"])
+    assert not fnmatchcase("/rifas/RF-00001/en-vivo", regla["PathPattern"])
+    llave = recursos["CopiaPulso"]["Properties"]["CachePolicyConfig"]["ParametersInCacheKeyAndForwardedToOrigin"]
+    assert llave["CookiesConfig"]["CookieBehavior"] == "none" and "Authorization" not in str(llave)
+
+
 @pytest.fixture
 def app_rutas(cliente) -> list[str]:
     return [r for r, m in cliente.get("/openapi.json").json()["paths"].items() if "get" in m]

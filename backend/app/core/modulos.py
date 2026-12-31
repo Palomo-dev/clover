@@ -69,6 +69,7 @@ PLAZAS: dict[str, Plaza] = {
     "revision_automatica": Plaza("rev_", 8021),
     "juego_responsable": Plaza("jue_", 8023),
     "identidad": Plaza("ide_", 8024),
+    "en_vivo": Plaza("viv_", 8025),
 }
 
 

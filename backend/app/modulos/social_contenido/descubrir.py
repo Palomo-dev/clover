@@ -325,22 +325,22 @@ def _es_panel_que_ve(db: Session, visor: Usuario | None) -> bool:
 
 def video_visible(db: Session, codigo: str, visor: Usuario | None) -> Video:
     """El video si quien mira lo puede ver públicamente; si no, 404 (no se revela por qué)."""
-    video = video_por_codigo(db, codigo)
-    q = (
-        select(Video.id)
+    video = db.scalar(
+        select(Video)
         .join(Rifa, Rifa.id == Video.rifa_id)
-        .where(Video.id == video.id, *orden.filtros_publicos(visor.id if visor else None))
+        .where(Video.codigo == codigo.strip().upper(), *orden.filtros_publicos(visor.id if visor else None))
     )
-    if db.scalar(q) is None:
+    if video is None:
         raise NoEncontrado(NO_ENCONTRADO, "VIDEO_NO_ENCONTRADO")
     return video
 
 
 def video_para_contenido(db: Session, codigo: str, visor: Usuario | None) -> Video:
     """El dueño y el panel (videos.ver) ven el archivo en cualquier estado; los demás, solo si es visible."""
-    video = video_por_codigo(db, codigo)
-    if visor is not None and (video.rifador_id == visor.id or _es_panel_que_ve(db, visor)):
-        return video
+    if visor is not None:
+        video = video_por_codigo(db, codigo)
+        if video.rifador_id == visor.id or _es_panel_que_ve(db, visor):
+            return video
     return video_visible(db, codigo, visor)
 
 
@@ -365,7 +365,8 @@ def registrar_vista(
 ) -> dict[str, Any]:
     """`salida`: «deslizo» si pasó al siguiente. Si fue enseguida no cuenta como vista, hasta que lo vea bien.
     Devuelve también la propuesta de ver más de ese tema, si toca."""
-    video, nueva, propuesta = _anotar_vista(db, usuario, codigo, segundos, salida, persona, premio_id)
+    video, nueva, rapida = _anotar_vista(db, usuario, codigo, segundos, salida, premio_id)
+    propuesta = _proponer(db, usuario, [] if rapida else [video.rifa_id], persona)
     db.commit()
     vistas = db.scalar(select(func.count()).where(Vista.video_id == video.id, Vista.rapida.is_(False))) or 0
     return {"codigo": video.codigo, "registrada": nueva, "vistas": vistas, "propuesta": propuesta}
@@ -378,16 +379,28 @@ def registrar_vistas(
     persona: LugarPersona | None = None,
 ) -> dict[str, Any]:
     """Varias de una vez, en el orden en que las vio. Un video que ya no está no daña las demás."""
-    registradas, propuesta = 0, None
+    registradas, vistas_bien = 0, []
     for codigo, segundos, salida, premio_id in vistas:
         try:
-            _, nueva, propuso = _anotar_vista(db, usuario, codigo, segundos, salida, persona, premio_id)
+            video, nueva, rapida = _anotar_vista(db, usuario, codigo, segundos, salida, premio_id)
         except NoEncontrado:
             continue
         registradas += nueva
-        propuesta = propuso or propuesta
+        if not rapida:
+            vistas_bien.append(video.rifa_id)
+    propuesta = _proponer(db, usuario, vistas_bien, persona)
     db.commit()
     return {"registradas": registradas, "propuesta": propuesta}
+
+
+def _proponer(
+    db: Session, usuario: Usuario, rifas: list[uuid.UUID], persona: LugarPersona | None
+) -> dict[str, str] | None:
+    """Una sola vez por petición, con todo lo que vio. Sin commit."""
+    if persona is None or not rifas or proveedores.obtener("juego_responsable").bloqueo(db, usuario):
+        return None
+    db.flush()
+    return gustos.proponer(db, usuario, rifas, orden.condiciones_de(usuario, persona, False))
 
 
 def _anotar_vista(
@@ -396,10 +409,9 @@ def _anotar_vista(
     codigo: str,
     segundos: int,
     salida: str | None,
-    persona: LugarPersona | None,
     premio_id: uuid.UUID | None,
-) -> tuple[Video, bool, dict[str, str] | None]:
-    """El video, si es la primera vez que lo ve y la propuesta. Sin commit."""
+) -> tuple[Video, bool, bool]:
+    """El video, si es la primera vez que lo ve y si lo pasó enseguida. Sin commit."""
     video = video_visible(db, codigo, usuario)
     rapida = gustos.es_rapida(video, segundos, salida)
     nueva = (
@@ -425,11 +437,7 @@ def _anotar_vista(
             if vista.rapida and not rapida:
                 vista.rapida, vista.vista_en = False, comun.ahora()
     gustos.al_ver(db, usuario.id, video, segundos, rapida, premio_id)
-    propuesta = None
-    if persona is not None and not rapida and not proveedores.obtener("juego_responsable").bloqueo(db, usuario):
-        db.flush()
-        propuesta = gustos.proponer(db, usuario, video, orden.condiciones_de(usuario, persona, False))
-    return video, bool(nueva), propuesta
+    return video, bool(nueva), rapida
 
 
 def _guardar(db: Session, usuario: Usuario, rifa_id: uuid.UUID, video_id: uuid.UUID | None) -> None:

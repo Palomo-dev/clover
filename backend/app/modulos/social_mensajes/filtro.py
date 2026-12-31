@@ -362,6 +362,22 @@ def _clasificar_enlace(host: str, ruta: str) -> str | None:
     return None
 
 
+# Terminaciones que también son palabras: «800 mil pesos.Me gusta» no es un enlace. Con «/», «www» o «http» sí.
+_TLD_PALABRA = frozenset({"me", "la", "es", "us", "ai", "am", "to", "live", "pay", "online"})
+
+
+def lleva_a_otro_sitio(texto: str) -> bool:
+    """¿Trae un enlace que no es de Clover? En un mensaje privado se permiten; en público (el en vivo), no."""
+    for m in _ENLACE.finditer(_Contexto(texto).s):
+        host, ruta = m.group("host"), m.group("ruta") or ""
+        if _clasificar_enlace(host, ruta) == "clover":
+            continue
+        explicito = bool(ruta) or host.startswith("www.") or m.group().startswith("http")
+        if explicito or host.rsplit(".", 1)[-1] not in _TLD_PALABRA:
+            return True
+    return False
+
+
 def _detectar_enlaces(ctx: _Contexto) -> list[_Deteccion]:
     s = ctx.s
     dets: list[_Deteccion] = []

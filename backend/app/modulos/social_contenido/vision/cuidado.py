@@ -16,6 +16,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from app.core import modelos_ia
 from app.modulos.identidad import rostro
 from app.modulos.identidad.imagen import Foto, reducir
 from app.modulos.social_contenido.vision import modelo
@@ -51,11 +52,9 @@ class Cuidado:
 def _sesion() -> Any:
     import onnxruntime as ort
 
-    ort.disable_telemetry_events()
-    opciones = ort.SessionOptions()
-    opciones.intra_op_num_threads = 2
-    opciones.inter_op_num_threads = 1
-    return ort.InferenceSession(str(modelo.MODELOS / ARCHIVO), opciones, providers=["CPUExecutionProvider"])
+    return ort.InferenceSession(
+        str(modelo.MODELOS / ARCHIVO), modelos_ia.opciones(), providers=["CPUExecutionProvider"]
+    )
 
 
 @lru_cache(maxsize=1)

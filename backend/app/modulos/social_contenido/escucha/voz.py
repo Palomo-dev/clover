@@ -14,6 +14,7 @@ from typing import Any
 import imageio_ffmpeg
 import numpy as np
 
+from app.core import modelos_ia
 from app.modulos.social_contenido.conversion import ENTRADA, VideoNoSirve
 
 MODELOS = Path(__file__).parent / "modelos_ia"
@@ -69,11 +70,7 @@ class Oido:
 def _sesion() -> Any:
     import onnxruntime as ort
 
-    ort.disable_telemetry_events()
-    opciones = ort.SessionOptions()
-    opciones.intra_op_num_threads = 2  # comparte el procesador con las peticiones
-    opciones.inter_op_num_threads = 1
-    return ort.InferenceSession(str(MODELOS / ARCHIVO), opciones, providers=["CPUExecutionProvider"])
+    return ort.InferenceSession(str(MODELOS / ARCHIVO), modelos_ia.opciones(), providers=["CPUExecutionProvider"])
 
 
 @lru_cache(maxsize=1)

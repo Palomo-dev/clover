@@ -38,14 +38,19 @@ def quedan_muchos(db: Session, rifa: Rifa) -> tuple[bool, int, int]:
 
 
 def conteos(db: Session, rifas: Iterable[Rifa]) -> dict[uuid.UUID, tuple[int, int]]:
-    """{rifa_id: (vendidos, disponibles)}. Sin filas de números (no publicada): todo disponible."""
+    """{rifa_id: (vendidos, disponibles)}. Sin filas de números (no publicada): todo disponible.
+
+    Se cuentan solo los que ya no están: contar los libres era leer casi toda la rifa para saber lo mismo."""
     lista = list(rifas)
     ids = [r.id for r in lista]
     if not ids:
         return {}
     filas = db.execute(
         select(NumeroRifa.rifa_id, NumeroRifa.estado, func.count())
-        .where(NumeroRifa.rifa_id.in_(ids))
+        .where(
+            NumeroRifa.rifa_id.in_(ids),
+            NumeroRifa.estado.in_([e for e in EstadoNumero if e != EstadoNumero.DISPONIBLE]),
+        )
         .group_by(NumeroRifa.rifa_id, NumeroRifa.estado)
     ).all()
     por: dict[uuid.UUID, dict[str, int]] = {}
@@ -53,12 +58,8 @@ def conteos(db: Session, rifas: Iterable[Rifa]) -> dict[uuid.UUID, tuple[int, in
         por.setdefault(rid, {})[estado] = int(n)
     salida = {}
     for r in lista:
-        c = por.get(r.id)
-        total = r.cantidad_boletos or 0
-        if not c:
-            salida[r.id] = (0, total)
-        else:
-            salida[r.id] = (c.get(EstadoNumero.VENDIDO, 0), c.get(EstadoNumero.DISPONIBLE, 0))
+        c = por.get(r.id, {})
+        salida[r.id] = (c.get(EstadoNumero.VENDIDO, 0), max(0, (r.cantidad_boletos or 0) - sum(c.values())))
     return salida
 
 
@@ -73,8 +74,8 @@ def _categorias(db: Session) -> dict[str, CategoriaPremio]:
 def portadas(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
     """{rifa_id: referencia de la primera foto del premio}. En un combo, la del premio principal. Solo fotos que se
     pueden abrir."""
-    filas = db.scalars(
-        select(EvidenciaRifa)
+    filas = db.execute(
+        select(EvidenciaRifa.rifa_id, EvidenciaRifa.archivo_ref)
         .outerjoin(PremioRifa, PremioRifa.id == EvidenciaRifa.premio_id)
         .where(EvidenciaRifa.rifa_id.in_(list(ids)), EvidenciaRifa.tipo == TipoEvidencia.FOTO)
         .order_by(EvidenciaRifa.rifa_id, PremioRifa.orden, EvidenciaRifa.orden)

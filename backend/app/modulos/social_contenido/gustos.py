@@ -493,11 +493,13 @@ def _olvidar_motivos(db: Session, usuario_id: uuid.UUID) -> None:
 # ---- Propuestas ------------------------------------------------------------------------------------------------
 
 
-def proponer(db: Session, usuario: Usuario, video: Video, condiciones: list[Any]) -> dict[str, str] | None:
-    """Si acaba de ver el tercero de un tema que no ha elegido, la pregunta. `condiciones`: los videos que puede ver.
-    Sin commit."""
+def proponer(
+    db: Session, usuario: Usuario, rifas: Iterable[uuid.UUID], condiciones: list[Any]
+) -> dict[str, str] | None:
+    """Si acaba de ver el tercero de un tema que no ha elegido, la pregunta. `rifas`: las de los videos que acaba de
+    ver; `condiciones`: los videos que puede ver. Sin commit."""
     fila = fila_de(db, usuario.id)
-    suyas = {c for c in _categorias(db, video.rifa_id).values() if c in VARIOS and c not in fila.ajustes}
+    suyas = {c for r in set(rifas) for c in _categorias(db, r).values() if c in VARIOS and c not in fila.ajustes}
     if not fila.aprender or not suyas:
         return None
     ahora = reloj.ahora()

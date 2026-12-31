@@ -169,6 +169,22 @@ Resources:
           HeadersConfig: { HeaderBehavior: whitelist, Headers: [Host, Authorization, Origin, X-Clover-App] }
           CookiesConfig: { CookieBehavior: whitelist, Cookies: [__Host-clover_comprador, __Host-clover_rifador] }
           QueryStringsConfig: { QueryStringBehavior: whitelist, QueryStrings: [ancho, enlace] }
+  # Lo que cambia en un en vivo: igual para todos y sin sesion. La API dice 2 segundos: mil personas mirando le
+  # cuestan lo mismo que una.
+  CopiaPulso:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: clover-pulso
+        MinTTL: 0
+        DefaultTTL: 0
+        MaxTTL: 5
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingBrotli: true
+          EnableAcceptEncodingGzip: true
+          HeadersConfig: { HeaderBehavior: whitelist, Headers: [Host, Origin] }
+          CookiesConfig: { CookieBehavior: none }
+          QueryStringsConfig: { QueryStringBehavior: none }
   Cabeceras:
     Type: AWS::CloudFront::ResponseHeadersPolicy
     Properties:
@@ -284,6 +300,13 @@ Resources:
             Compress: false
             CachePolicyId: !Ref CopiaMedios
             FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt CookieSoloSiSePide.FunctionMetadata.FunctionARN }]
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          - PathPattern: "*/en-vivo/pulso"
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: true
+            CachePolicyId: !Ref CopiaPulso
             ResponseHeadersPolicyId: !Ref Cabeceras
           - PathPattern: /videos/*/portada
             TargetOriginId: balanceador

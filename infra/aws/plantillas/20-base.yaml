@@ -49,6 +49,11 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Crea el secreto de las llaves de Mux, para transmitir los sorteos (se llena a mano).
+  UsaLiveKit:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Crea el secreto de las llaves de LiveKit, para el en vivo de los rifadores (se llena a mano).
   UsaMensajes:
     Type: String
     Default: "no"
@@ -60,6 +65,7 @@ Conditions:
   ConResend: !Equals [!Ref ProveedorCorreo, resend]
   ConAsistente: !Equals [!Ref UsaAsistente, "si"]
   ConMux: !Equals [!Ref UsaMux, "si"]
+  ConLiveKit: !Equals [!Ref UsaLiveKit, "si"]
   ConMensajes: !Equals [!Ref UsaMensajes, "si"]
   ConWompi: !Equals [!Ref UsaWompi, "si"]
 
@@ -283,6 +289,13 @@ Resources:
       Name: clover/mux
       Description: Llaves de Mux y claves de YouTube y Facebook - llenarlas en la consola
       SecretString: '{"token_id":"","token_secreto":"","secreto_avisos":"","youtube":"","facebook":""}'
+  SecretoLiveKit:
+    Type: AWS::SecretsManager::Secret
+    Condition: ConLiveKit
+    Properties:
+      Name: clover/livekit
+      Description: Llaves de LiveKit - llenarlas en la consola
+      SecretString: '{"url":"","api_key":"","api_secret":""}'
   # Los tres nombres tienen que existir siempre. El que no se use se deja vacio.
   SecretoMensajes:
     Type: AWS::SecretsManager::Secret
@@ -513,6 +526,10 @@ Outputs:
     Condition: ConMux
     Value: !Ref SecretoMux
     Export: { Name: clover-secreto-mux }
+  SecretoLiveKitArn:
+    Condition: ConLiveKit
+    Value: !Ref SecretoLiveKit
+    Export: { Name: clover-secreto-livekit }
   SecretoMensajesArn:
     Condition: ConMensajes
     Value: !Ref SecretoMensajes

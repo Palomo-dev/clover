@@ -337,16 +337,14 @@ def _por_parecido(db: Session, filas: list[Fila], gusto: Gusto, tope: float) -> 
 
 def _acomodar(filas: list[Fila], distintos: list[Fila], peso_variedad: float) -> list[Fila]:
     """Suma la variedad y evita más de dos seguidos del mismo rifador, sin sacar a nadie de la lista."""
-    quedan, aparte = list(filas), list(distintos)
+    quedan, aparte = [(f, float(f.base)) for f in filas], list(distintos)
     salida: list[Fila] = []
-
-    def cansa(f: Fila) -> bool:
-        ultimos = [x.rifador_id for x in salida[-SEGUIDOS:]]
-        return len(ultimos) == SEGUIDOS and all(r == f.rifador_id for r in ultimos)
-
     while quedan or aparte:
+        ultimos = [x.rifador_id for x in salida[-SEGUIDOS:]]
+        # Quien ya salió dos veces seguidas espera, si hay otros.
+        cansa = ultimos[0] if len(ultimos) == SEGUIDOS and len(set(ultimos)) == 1 else None
         if aparte and (not quedan or len(salida) % CADA_DISTINTO == CADA_DISTINTO - 1):
-            i = next((n for n, f in enumerate(aparte) if not cansa(f)), 0)
+            i = next((n for n, f in enumerate(aparte) if f.rifador_id != cansa), 0)
             elegido = aparte.pop(i)
             elegido.distinto = True
             elegido.partes["variedad"] = peso_variedad
@@ -355,15 +353,15 @@ def _acomodar(filas: list[Fila], distintos: list[Fila], peso_variedad: float) ->
         rifadores = {x.rifador_id for x in salida[-3:]}
         categorias = {x.categoria for x in salida[-3:]}
         mejor, puntos, variedad = -1, -1.0, 0.0
-        for n, f in enumerate(quedan):
+        for n, (f, base) in enumerate(quedan):
             if n >= VENTANA and mejor >= 0:
                 break
-            if cansa(f):
+            if f.rifador_id == cansa:
                 continue
             v = peso_variedad * ((f.rifador_id not in rifadores) + (f.categoria not in categorias)) / 2
-            if float(f.base) + v > puntos:
-                mejor, puntos, variedad = n, float(f.base) + v, v
-        elegido = quedan.pop(max(mejor, 0))
+            if base + v > puntos:
+                mejor, puntos, variedad = n, base + v, v
+        elegido, _ = quedan.pop(max(mejor, 0))
         elegido.partes["variedad"] = variedad
         salida.append(elegido)
     return salida

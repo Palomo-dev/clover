@@ -838,7 +838,14 @@ def celular_compartido(db: Session, antes: uuid.UUID, ahora: uuid.UUID) -> None:
 
 # ---- lo que no se muestra ni se avisa ----------------------------------------------------------------------------
 
-PROMOCIONES = {"rifa_de_quien_sigo", "rifa_de_interes", "novedad_canal", "pais_abierto"}
+PROMOCIONES = {
+    "rifa_de_quien_sigo",
+    "rifa_de_interes",
+    "novedad_canal",
+    "pais_abierto",
+    "en_vivo",
+    "en_vivo_recordado",
+}
 
 
 def silencia(db: Session, usuario: Usuario, tipo: str, de_grupo: bool = False) -> bool:

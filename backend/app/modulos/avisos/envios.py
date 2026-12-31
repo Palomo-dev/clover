@@ -162,6 +162,8 @@ def preparar(db: Session, aviso: Aviso, usuario: Usuario, correo: Correo | None 
             _agregar(db, aviso, CanalEnvio.SMS, destino, {"texto": cuerpo}, cuando, _puede_recibir(db, destino))
     if tipo.celular:
         cuando = salida_al_celular(db, ahora, tipo.urgente)
+        if tipo.pasajero and cuando > ahora:
+            return
         for d in db.scalars(select(DispositivoPush).where(DispositivoPush.usuario_id == usuario.id)):
             _agregar(db, aviso, CanalEnvio.PUSH, d.token, {}, cuando)
 
@@ -241,6 +243,9 @@ def _enviar_al_celular(db: Session, fila: AvisoEnvio, aviso: Aviso) -> bool:
     urgente = TIPOS[aviso.tipo].urgente
     cuando = salida_al_celular(db, reloj.ahora(), urgente)
     if cuando > reloj.ahora():  # un reintento que cayó en la noche
+        if TIPOS[aviso.tipo].pasajero:
+            _cerrar(fila, E.OMITIDO, "ya_paso")
+            return False
         fila.proximo_intento_en = cuando
         return False
     try:

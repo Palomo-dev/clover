@@ -7,6 +7,99 @@ Si cambias un mensaje en el código, cambia aquí su clave: `tests/test_idiomas_
 """
 
 ERRORES: dict[str, tuple[str, str]] = {
+    # ---- En vivo ------------------------------------------------------------------------------------------------
+    "Para salir en vivo primero verifica tu identidad.": (
+        "To go live, verify your identity first.",
+        "Para entrar ao vivo, primeiro verifique sua identidade.",
+    ),
+    "Puedes salir en vivo mientras tu rifa está en venta.": (
+        "You can go live while your raffle is on sale.",
+        "Você pode entrar ao vivo enquanto sua rifa está à venda.",
+    ),
+    "Tu cuenta está suspendida. Por ahora no puedes salir en vivo.": (
+        "Your account is suspended. You can't go live for now.",
+        "Sua conta está suspensa. Por enquanto você não pode entrar ao vivo.",
+    ),
+    "Clover cerró tu último en vivo. Escríbenos por soporte para que otra persona lo revise.": (
+        "Clover ended your last live. Write to support so someone else can review it.",
+        "A Clover encerrou sua última transmissão ao vivo. Escreva para o suporte para que outra pessoa a revise.",
+    ),
+    "Ya estás en vivo con otra rifa. Termina ese primero.": (
+        "You're already live with another raffle. End that one first.",
+        "Você já está ao vivo com outra rifa. Encerre essa primeiro.",
+    ),
+    "Ese en vivo ya no está abierto.": (
+        "That live is no longer open.",
+        "Essa transmissão ao vivo já não está aberta.",
+    ),
+    "El en vivo ya terminó.": (
+        "The live has ended.",
+        "A transmissão ao vivo já terminou.",
+    ),
+    "El servicio de video no respondió. Inténtalo de nuevo.": (
+        "The video service didn't respond. Try again.",
+        "O serviço de vídeo não respondeu. Tente de novo.",
+    ),
+    "Elige una hora con al menos 15 minutos de anticipación.": (
+        "Choose a time at least 15 minutes from now.",
+        "Escolha um horário com pelo menos 15 minutos de antecedência.",
+    ),
+    "Elige un día de los próximos 30 días.": (
+        "Choose a day within the next 30 days.",
+        "Escolha um dia dos próximos 30 dias.",
+    ),
+    "A esa hora ya habrán cerrado las ventas de tu rifa.": (
+        "Your raffle's sales will have closed by then.",
+        "Nesse horário as vendas da sua rifa já terão fechado.",
+    ),
+    "Ya estás saliendo en vivo con esta rifa.": (
+        "You're already going live with this raffle.",
+        "Você já está entrando ao vivo com esta rifa.",
+    ),
+    "Ya estás saliendo en vivo. Espera unos segundos.": (
+        "You're already going live. Wait a few seconds.",
+        "Você já está entrando ao vivo. Espere alguns segundos.",
+    ),
+    "Esta rifa no tiene en vivo.": (
+        "This raffle has no live.",
+        "Esta rifa não tem transmissão ao vivo.",
+    ),
+    "Esta rifa no tiene grabación.": (
+        "This raffle has no recording.",
+        "Esta rifa não tem gravação.",
+    ),
+    "Escribe un comentario.": (
+        "Write a comment.",
+        "Escreva um comentário.",
+    ),
+    "Escribe máximo 200 caracteres.": (
+        "Write up to 200 characters.",
+        "Escreva no máximo 200 caracteres.",
+    ),
+    "Quita el teléfono, la cuenta o el enlace. En el en vivo no se comparten datos de contacto ni de pago.": (
+        "Remove the phone number, account or link. Contact and payment details can't be shared in a live.",
+        "Retire o telefone, a conta ou o link. Ao vivo não se compartilham dados de contato nem de pagamento.",
+    ),
+    "No puedes comentar en este en vivo. Puedes seguir viéndolo.": (
+        "You can't comment on this live. You can keep watching.",
+        "Você não pode comentar nesta transmissão. Pode continuar assistindo.",
+    ),
+    "Ese comentario ya no está.": (
+        "That comment is no longer there.",
+        "Esse comentário já não está aqui.",
+    ),
+    "Ese comentario es tuyo o de Clover.": (
+        "That comment is yours or Clover's.",
+        "Esse comentário é seu ou da Clover.",
+    ),
+    "Ese en vivo ya no está programado.": (
+        "That live is no longer scheduled.",
+        "Essa transmissão ao vivo já não está programada.",
+    ),
+    "Este en vivo es tuyo.": (
+        "This live is yours.",
+        "Esta transmissão ao vivo é sua.",
+    ),
     # ---- Generales ----------------------------------------------------------------------------------------------
     "No encontramos lo que buscas.": (
         "We couldn't find what you're looking for.",

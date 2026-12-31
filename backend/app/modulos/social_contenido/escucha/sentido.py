@@ -11,6 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
+from app.core import modelos_ia
+
 MODELOS = Path(__file__).parent / "modelos_ia"
 CLASES = ("nada", "promesa", "escasez", "contacto")
 MINIMO_PALABRAS = 3
@@ -30,8 +32,7 @@ def _piezas() -> dict[str, tuple[int, float]]:
 def _modelo():
     import onnxruntime as ort
 
-    opciones = ort.SessionOptions()
-    opciones.intra_op_num_threads = 2
+    opciones = modelos_ia.opciones()
     opciones.enable_cpu_mem_arena = False
     return ort.InferenceSession(str(MODELOS / "e5_small_es_q4.onnx"), opciones, providers=["CPUExecutionProvider"])
 

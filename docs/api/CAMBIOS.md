@@ -6,6 +6,20 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 31/12/2026 · El rifador en vivo (CW, RW, P; CM y RM después)
+
+Migración 0077. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /en-vivos` | Quién está en vivo ahora y lo que viene. |
+| `GET /rifas/{codigo}/en-vivo` | La página que se comparte: antes, durante y después, con el mismo enlace. |
+| `GET /rifas/{codigo}/en-vivo/pulso` | Lo que cambia mientras está en vivo. Se pide cada 2 segundos **sin sesión**; es igual para todos. |
+| `POST …/presencia`, `…/comentarios`, `…/reportes`; `PUT …/me-gusta`, `…/recordatorio` | Mirar no pide cuenta; lo demás sí. Un comentario con teléfono, cuenta o enlace responde 422 `COMENTARIO_CON_CONTACTO`. |
+| `/rifador/rifas/{codigo}/en-vivo` | `sala` (permiso para entrar con la cámara), `salir`, `latido` cada 8 segundos, `terminar`, `programado`, `fijado`, `grabacion`. |
+| `/admin/en-vivos` | Mirar, escribir como Clover, cortar con motivo (`cortar_en_vivo`), dejar pasar y levantar. Permisos `en_vivo.ver` y `en_vivo.cortar`. |
+| Avisos `en_vivo` y `en_vivo_recordado` | Llevan a `/rifas/{codigo}/en-vivo`. |
+
 ## 31/12/2026 · Portada y transmisión en el panel (P)
 
 Sin migración. Aditivo.

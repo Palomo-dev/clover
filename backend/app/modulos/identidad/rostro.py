@@ -13,6 +13,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from app.core import modelos_ia
 from app.modulos.identidad.imagen import Foto, recortar, reducir
 
 MODELOS = Path(__file__).parent / "modelos_ia"
@@ -58,9 +59,7 @@ def _comparador() -> Any:
 def _antifraude() -> list[tuple[Any, float]]:
     import onnxruntime as ort
 
-    ort.disable_telemetry_events()  # nada de este servidor le llega a quien hizo la librería
-    opciones = ort.SessionOptions()
-    opciones.intra_op_num_threads = 2
+    opciones = modelos_ia.opciones()
     return [
         (ort.InferenceSession(str(MODELOS / n), opciones, providers=["CPUExecutionProvider"]), escala)
         for n, escala in (("MiniFASNetV2.onnx", 2.7), ("MiniFASNetV1SE.onnx", 4.0))

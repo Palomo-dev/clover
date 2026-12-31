@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**660 de 660 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**687 de 687 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -668,6 +668,33 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | Registro · C13 · R3 | `POST` | `/identidad/documento/lado` | ¿Sirve esta foto de la cédula? | listo |
 | C13 · R3 | `POST` | `/identidad/rostro` | Empezar la prueba de vida | listo |
 | C13 · R3 | `POST` | `/identidad/rostro/{prueba_id}/pasos` | Mandar la foto de un paso | listo |
+| En vivo | `GET` | `/en-vivos` | Quién está en vivo ahora y lo que viene | listo |
+| En vivo | `GET` | `/rifas/{codigo}/en-vivo` | El en vivo de una rifa: antes, durante y después, con un solo enlace | listo |
+| En vivo | `GET` | `/rifas/{codigo}/en-vivo/pulso` | Lo que cambia mientras está en vivo (se pide cada 2 segundos) | listo |
+| En vivo | `POST` | `/rifas/{codigo}/en-vivo/presencia` | El reproductor avisa que sigue abierto (cada 30 segundos) | listo |
+| En vivo | `POST` | `/rifas/{codigo}/en-vivo/comentarios` | Comentar en el en vivo | listo |
+| En vivo | `DELETE` | `/rifas/{codigo}/en-vivo/comentarios/{comentario_id}` | Quitar un comentario | listo |
+| En vivo | `PUT` | `/rifas/{codigo}/en-vivo/me-gusta` | Dar me gusta (una vez por persona) | listo |
+| En vivo | `PUT` | `/rifas/{codigo}/en-vivo/recordatorio` | «Recordarme» un en vivo programado | listo |
+| En vivo | `DELETE` | `/rifas/{codigo}/en-vivo/recordatorio` | Ya no recordarme | listo |
+| En vivo | `POST` | `/rifas/{codigo}/en-vivo/reportes` | Reportar el en vivo o un comentario | listo |
+| En vivo (rifador) | `GET` | `/rifador/rifas/{codigo}/en-vivo` | Mi en vivo: si puedo salir, cómo va y cómo me fue | listo |
+| En vivo (rifador) | `PUT` | `/rifador/rifas/{codigo}/en-vivo/programado` | Programarlo para otro día, o cambiarle la hora | listo |
+| En vivo (rifador) | `DELETE` | `/rifador/rifas/{codigo}/en-vivo` | Quitar el programado o salir de la prueba | listo |
+| En vivo (rifador) | `POST` | `/rifador/rifas/{codigo}/en-vivo/sala` | Entrar a la sala con la cámara (prueba, o volver después de un corte de internet) | listo |
+| En vivo (rifador) | `POST` | `/rifador/rifas/{codigo}/en-vivo/salir` | Salir en vivo | listo |
+| En vivo (rifador) | `POST` | `/rifador/rifas/{codigo}/en-vivo/latido` | Sigo aquí (cada 8 segundos mientras la cámara está prendida) | listo |
+| En vivo (rifador) | `POST` | `/rifador/rifas/{codigo}/en-vivo/terminar` | Terminar el en vivo | listo |
+| En vivo (rifador) | `PUT` | `/rifador/rifas/{codigo}/en-vivo/fijado` | Fijar una pregunta en pantalla, o quitarla | listo |
+| En vivo (rifador) | `PUT` | `/rifador/rifas/{codigo}/en-vivo/grabacion` | Mostrar o no la grabación en la página de la rifa | listo |
+| En vivo (rifador) | `POST` | `/rifador/rifas/{codigo}/en-vivo/comentarios/{comentario_id}/callar` | No dejarle escribir más a esa persona | listo |
+| En vivo (panel) | `GET` | `/admin/en-vivos` | En vivos: ahora, próximos y anteriores | listo |
+| En vivo (panel) | `GET` | `/admin/en-vivos/{en_vivo_id}` | Mirar un en vivo, con sus comentarios y reportes | listo |
+| En vivo (panel) | `POST` | `/admin/en-vivos/{en_vivo_id}/corte` | Cortar el en vivo, con motivo | listo |
+| En vivo (panel) | `POST` | `/admin/en-vivos/{en_vivo_id}/comentarios` | Escribir como Clover | listo |
+| En vivo (panel) | `DELETE` | `/admin/en-vivos/{en_vivo_id}/comentarios/{comentario_id}` | Quitar un comentario reportado | listo |
+| En vivo (panel) | `POST` | `/admin/en-vivos/{en_vivo_id}/sin-falta` | Se miró y no hay falta: los reportes quedan atendidos | listo |
+| En vivo (panel) | `POST` | `/admin/en-vivos/{en_vivo_id}/levantar` | Otra persona revisó el corte: el rifador puede volver a salir | listo |
 
 Además, implementados fuera del plan:
 

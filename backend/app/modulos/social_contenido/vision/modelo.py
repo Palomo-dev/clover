@@ -13,6 +13,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from app.core import modelos_ia
 from app.modulos.identidad.imagen import Foto
 from app.modulos.social_contenido.vision import catalogo
 
@@ -30,11 +31,7 @@ _turno = threading.Lock()
 def _sesion() -> Any:
     import onnxruntime as ort
 
-    ort.disable_telemetry_events()
-    opciones = ort.SessionOptions()
-    opciones.intra_op_num_threads = 2  # comparte el procesador con las peticiones
-    opciones.inter_op_num_threads = 1
-    return ort.InferenceSession(str(MODELOS / ARCHIVO), opciones, providers=["CPUExecutionProvider"])
+    return ort.InferenceSession(str(MODELOS / ARCHIVO), modelos_ia.opciones(), providers=["CPUExecutionProvider"])
 
 
 @lru_cache(maxsize=1)

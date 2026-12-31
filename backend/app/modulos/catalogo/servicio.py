@@ -17,17 +17,19 @@ cierre_de_ventas(db, params, dia_sorteo) -> datetime  # día hábil anterior al 
 cargar_reloj(db) / fijar_reloj(db, delta, actor)    # reloj de ensayo
 """
 
+from copy import deepcopy
 from dataclasses import MISSING, dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Numeric, Text, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.core import recuerdo, reloj
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover, NoEncontrado
 from app.core.idiomas import nombre_en_espanol
+from app.core.memoria import Memoria
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import festivos as calendario
 from app.modulos.catalogo.modelos import (
@@ -110,12 +112,33 @@ def _regla_simple(cifras: int) -> dict[str, Any]:
     return {"partes": [{"fuente": "numero", "ultimas": cifras}]}
 
 
-def _parametros(db: Session) -> dict[str, Parametro]:
-    return recuerdo.una_vez(db, "parametros", lambda: {p.clave: p for p in db.scalars(select(Parametro))})
+_SUMA = func.sum(cast(func.hashtextextended(Parametro.clave + "=" + cast(Parametro.valor, Text), 0), Numeric))
+_HUELLA = select(_SUMA)
+_TODOS = select(Parametro.clave, Parametro.valor, _SUMA.over())
+_por_huella: Memoria[tuple[Any, dict[str, Any]]] = Memoria(4)
+
+
+def _parametros(db: Session) -> dict[str, Any]:
+    """Los valores vigentes por clave. Leerlos y armarlos todos en cada petición costaba más que lo que se pedía: la
+    base solo dice si siguen iguales (una huella de lo que hay, no una hora) y se usan los ya armados. Un cambio en el
+    panel se ve en la petición siguiente, en todas las copias del servidor. No se tocan: `parametro` da una copia."""
+
+    def armar() -> tuple[Any, dict[str, Any]]:
+        filas = db.execute(_TODOS).all()
+        return (filas[0][2] if filas else None), {clave: valor for clave, valor, _ in filas}
+
+    def leer() -> dict[str, Any]:
+        huella = db.scalar(_HUELLA)
+        leida, valores = _por_huella.dar(huella, armar)
+        if leida != huella:  # alguien los cambió entre las dos lecturas: sirven ahora, pero no con esa huella
+            _por_huella.olvidar()
+        return valores
+
+    return recuerdo.una_vez(db, "parametros", leer)
 
 
 def parametros(db: Session) -> Parametros:
-    filas = {clave: p.valor for clave, p in _parametros(db).items()}
+    filas = _parametros(db)
     datos: dict[str, Any] = {}
     for nombre, campo in Parametros.__dataclass_fields__.items():
         if nombre in _CAMPOS_DE_CATALOGO:
@@ -124,7 +147,7 @@ def parametros(db: Session) -> Parametros:
             if campo.default is not MISSING:
                 continue
             raise ErrorClover("PARAMETRO_FALTANTE", f"Falta el parámetro «{nombre}» en la configuración.", 500)
-        datos[nombre] = filas[nombre]
+        datos[nombre] = deepcopy(filas[nombre])
     catalogo_tamanos = tamanos(db)
     datos["tamanos_rifa"] = {t.cantidad: t.cifras for t in catalogo_tamanos}
     datos["reglas_sorteo"] = {t.cantidad: t.regla for t in catalogo_tamanos}
@@ -151,12 +174,12 @@ def parametro(db: Session, clave: str, defecto: Any = _SIN_DEFECTO) -> Any:
 
     Sin `defecto`, falta el parámetro → 500 PARAMETRO_FALTANTE (se siembra con el módulo; ver docs/backend-modulos.md).
     """
-    fila = _parametros(db).get(clave)
-    if fila is None:
+    filas = _parametros(db)
+    if clave not in filas:
         if defecto is _SIN_DEFECTO:
             raise ErrorClover("PARAMETRO_FALTANTE", f"Falta el parámetro «{clave}» en la configuración.", 500)
         return defecto
-    return fila.valor
+    return deepcopy(filas[clave])
 
 
 def listar_parametros(db: Session) -> list[Parametro]:
