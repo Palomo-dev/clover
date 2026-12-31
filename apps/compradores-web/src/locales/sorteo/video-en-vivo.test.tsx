@@ -66,6 +66,12 @@ describe('video del sorteo en vivo', () => {
     expect(h.presencia).not.toHaveBeenCalled();
   });
 
+  it('si la señal arranca antes de la hora, no dice que ya espera el número', () => {
+    render(caja({ ...con(), momento: 'antes', numeroAleatorio: undefined }));
+    expect(screen.getByText('Ya casi empieza')).toBeTruthy();
+    expect(screen.queryByText('Esperando el número')).toBeNull();
+  });
+
   it('empieza en silencio y deja la franja legal a la vista', async () => {
     render(caja(con(UNO)));
     await pasar(100);

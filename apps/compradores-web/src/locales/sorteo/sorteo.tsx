@@ -377,7 +377,7 @@ export function VideoSorteo({ sorteo, nivel, publica, alAviso }: { sorteo: Sorte
           </>
         ) : enVivo ? (
           <>
-            <p className="cw-video__titulo">{numero ? 'Llegó el número' : 'Esperando el número'}</p>
+            <p className="cw-video__titulo">{numero ? 'Llegó el número' : sorteo.momento === 'antes' ? 'Ya casi empieza' : 'Esperando el número'}</p>
             <p>{conectados}</p>
           </>
         ) : (
