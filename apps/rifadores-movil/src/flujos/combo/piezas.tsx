@@ -4,6 +4,7 @@ import { Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } fr
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { detalleDe, formatearPesos, nombreCorto, resumenPapeles, tonoPremio, type PlanPremios, type PremioCombo } from "@clover/datos-rifadores";
 import { Ilustracion } from "@clover/ui-movil";
+import { useFotoPremio } from "@/datos/fotos";
 import { CajaIcono, Etiqueta, Icono, Separador, Tarjeta, Texto, dibujoCategoria, type NombreIcono } from "@/locales";
 import { Radio } from "@/flujos/f5/componentes";
 import { claro, color, espacio, esquina, radio, sombra } from "@/tema";
@@ -15,7 +16,7 @@ const TINTA = color.estructura;
 const BLANCO = color.lienzo;
 const FONDO = { pino: PINO, trebol: TREBOL, tinta: TINTA, menta: MENTA } as const;
 
-export type PremioVisto = Pick<PremioCombo, "nombre" | "categoria" | "tipo">;
+export type PremioVisto = Pick<PremioCombo, "nombre" | "categoria" | "tipo"> & { fotosRef?: readonly string[] };
 
 /** Dibujos grandes de los tableros de combos. Lo que no tiene dibujo propio usa el de su categoría. */
 const DIBUJOS: Record<string, ReactNode> = {
@@ -72,17 +73,19 @@ const DIBUJOS: Record<string, ReactNode> = {
   ),
 };
 
-/** El dibujo del premio sobre su color. Llena la caja que le dé `style`; `alto` es el de la caja, para la escala del dibujo. */
+/** La foto del premio; sin fotos, su dibujo sobre su color. Llena la caja que le dé `style`; `alto` es el de la caja, para la escala del dibujo. */
 export function DibujoPremio({ premio, foto, alto = 72, style }: { premio: PremioVisto; foto?: string; alto?: number; style?: StyleProp<ViewStyle> }) {
   const tono = tonoPremio(premio);
+  const suya = useFotoPremio(foto ? null : premio, alto);
+  const uri = foto ?? suya.uri;
   const dibujo = DIBUJOS[premio.tipo === "vivienda" ? "apartamento" : nombreCorto(premio)];
   const categoria = dibujoCategoria(premio.categoria);
   const oscuro = tono === "pino" || tono === "tinta";
   return (
     <View style={[estilos.dibujo, { backgroundColor: FONDO[tono], height: alto }, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {foto ? (
-        <Image source={{ uri: foto }} resizeMode="cover" style={StyleSheet.absoluteFill} />
-      ) : dibujo ? (
+      {uri ? (
+        <Image source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} />
+      ) : suya.cargando ? null : dibujo ? (
         <Svg viewBox="0 0 120 90" width={(alto * 0.62 * 120) / 90} height={alto * 0.62} style={{ maxWidth: "88%" }}>
           {dibujo}
         </Svg>

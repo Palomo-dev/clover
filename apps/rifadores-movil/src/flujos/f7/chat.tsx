@@ -8,7 +8,7 @@ import { Fragment, useCallback, useEffect, useState, type ReactNode } from "reac
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextStyle, type ViewStyle } from "react-native";
 import { useZonaAbajo } from "@/navegacion/visibilidad";
 import type { AvisoOcultado, Rifa } from "@clover/datos-rifadores";
-import { Boton, Enlace, Esqueleto, Icono, Logo, MiniaturaPremio, SelloGarantias, Tarjeta, Texto, useHuecoInferior, useTema, type NombreIcono } from "@/locales";
+import { Boton, Enlace, Esqueleto, Icono, Logo, MiniaturaDePremio, SelloGarantias, Tarjeta, Texto, useHuecoInferior, useTema, type NombreIcono } from "@/locales";
 import { claro, color, espacio, esquina, estiloFamilia, margen, medida, radio, sombra } from "@/tema";
 import { AVISOS_CHAT, TEXTO_OCULTO, textoPlano, type Parte } from "./ocultos";
 
@@ -245,7 +245,7 @@ export function BurbujasEsqueleto() {
 export function TarjetaRifaChat({ rifa, onPress }: { rifa: Rifa; onPress: () => void }) {
   return (
     <Tarjeta onPress={onPress} etiqueta={`${rifa.titulo}. Abrir el panel de la rifa`} style={estilos.tarjetaRifa}>
-      <MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" lado={44} />
+      <MiniaturaDePremio premio={rifa.premio} tono="pino" lado={44} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Texto nivel="h3" accessibilityRole="text" numberOfLines={2} style={{ fontSize: 15, lineHeight: 20 }}>
           {rifa.titulo}

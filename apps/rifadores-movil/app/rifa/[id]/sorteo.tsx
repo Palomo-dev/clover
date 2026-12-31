@@ -38,7 +38,7 @@ import {
   Hoja,
   Icono,
   Lista,
-  MiniaturaPremio,
+  MiniaturaDePremio,
   Pantalla,
   Pasos,
   Seccion,
@@ -190,7 +190,7 @@ function SorteoResultado() {
 
   if (variante === "abiertas") {
     return (
-      <Pantalla cabecera={{ titulo: rifa.titulo, inicio: <MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" lado={40} /> }}>
+      <Pantalla cabecera={{ titulo: rifa.titulo, inicio: <MiniaturaDePremio premio={rifa.premio} tono="pino" lado={40} /> }}>
         <Vacio
           icono="reloj"
           titulo="Las ventas siguen abiertas"
@@ -203,7 +203,7 @@ function SorteoResultado() {
 
   return (
     <Pantalla
-      cabecera={{ titulo: rifa.titulo, inicio: <MiniaturaPremio categoria={rifa.premio.categoria} tono={verificado ? "trebol" : cerradas ? "pino" : "menta"} lado={40} /> }}
+      cabecera={{ titulo: rifa.titulo, inicio: <MiniaturaDePremio premio={rifa.premio} tono={verificado ? "trebol" : cerradas ? "pino" : "menta"} lado={40} /> }}
       accion={accion}
       encima={aviso}
       scrollProps={{ ref: scroll } as ScrollViewProps}

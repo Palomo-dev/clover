@@ -37,7 +37,7 @@ import {
   Grupo,
   Hoja,
   Icono,
-  MiniaturaPremio,
+  MiniaturaDePremio,
   Pantalla,
   Pasos,
   Seccion,
@@ -225,7 +225,7 @@ interface Comun {
 const cabeceraDe = ({ dia, rifa, volver }: Comun, tono: TonoMiniatura) => ({
   titulo: dia.titulo,
   atras: volver,
-  inicio: rifa ? <MiniaturaPremio categoria={rifa.premio.categoria} tono={tono} lado={40} /> : undefined,
+  inicio: rifa ? <MiniaturaDePremio premio={rifa.premio} tono={tono} lado={40} /> : undefined,
 });
 
 // ---------------------------------------------------------------- TR2a · Antes

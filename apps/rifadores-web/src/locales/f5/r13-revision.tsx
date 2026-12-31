@@ -11,10 +11,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ErrorRepositorio, formatearCantidad, formatearFecha, formatearHora, formatearPesos, loteria as datosLoteria, type Respaldo, type Rifa } from '@clover/datos-rifadores';
-import { Boton, BotonIcono, FotoPremio, Icono, SelloGarantias, type TonoEtiqueta } from '@clover/ui-web';
+import { Boton, BotonIcono, Icono, SelloGarantias, type TonoEtiqueta } from '@clover/ui-web';
 import { descargar } from '@/datos/descargas';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { AvisoFlotante, AvisoSinRed, BarraAccion, Dialogo, dibujoCategoria, FilaMenu, horaAhora, MenuEmergente, useUltimos } from '@/locales/kit';
+import { AvisoFlotante, AvisoSinRed, BarraAccion, Dialogo, FilaMenu, horaAhora, MenuEmergente, useUltimos } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { useTextosPendientes } from '@/locales/marco/textos-pendientes';
 import { useVariante } from '@/locales/variante';
@@ -27,6 +27,7 @@ import { construirLinea, vistaDe, type PasoLinea, type VistaRevision } from './l
 import { Enlace, Nota, SIN_AUTORIZACION, useFija } from './piezas';
 import { AVISOS_RESPALDO, detalleRespaldo, DialogosRespaldo, PASO_DE_VARIANTE, pendienteDe, type PasoRespaldo } from './respaldo';
 import { MarcoRevision, RevisionCargando, RevisionError, textoObservacion } from './revision-marco';
+import { PortadaPremio } from '@/locales/kit/miniatura';
 
 type Capa = 'publicar' | 'comprobante' | 'resolucion' | null;
 
@@ -142,7 +143,7 @@ function Previa({ rifa, rifador, alVolver }: { rifa: Rifa; rifador: string | nul
         </Boton>
       </div>
       <div className="rw-r-previa">
-        {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-r-previa__foto" /> : <FotoPremio categoria={dibujoCategoria(rifa.premio.categoria) ?? 'premio'} tamanoIcono={48} className="rw-r-previa__foto" />}
+        {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-r-previa__foto" /> : <PortadaPremio premio={rifa.premio} tamanoIcono={48} className="rw-r-previa__foto" />}
         <div className="rw-r-previa__datos">
           <SelloGarantias nivel={rifa.autorizacion ? 'cinco' : 'verificada'} {...(rifa.autorizacion ? { resolucion: rifa.autorizacion } : {})} />
           <h1>{rifa.titulo}</h1>
@@ -190,7 +191,7 @@ function Publicada({ rifa }: { rifa: Rifa }) {
           <h2>Tu rifa está al aire</h2>
           <p>Compártela para que lleguen los primeros compradores.</p>
         </section>
-        {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-r-publicada__foto" /> : <FotoPremio categoria={dibujoCategoria(rifa.premio.categoria) ?? 'premio'} tamanoIcono={32} className="rw-r-publicada__foto" />}
+        {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-r-publicada__foto" /> : <PortadaPremio premio={rifa.premio} tamanoIcono={32} className="rw-r-publicada__foto" />}
         <h3>{rifa.titulo}</h3>
         <p>
           {sinCortar(`${formatearCantidad(rifa.boletos)} boletos a ${formatearPesos(rifa.precio)}`)}

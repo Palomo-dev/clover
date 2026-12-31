@@ -10,3 +10,4 @@ export * from "./bloques";
 export * from "./marco";
 export * from "./estados";
 export * from "./MiniaturaPremio";
+export * from "./FotoRifa";

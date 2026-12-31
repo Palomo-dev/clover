@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import { ScrollView, View, type ScrollViewInstance } from "react-native";
 import { adjuntoDe, useAdjuntos, type Adjunto } from "@/datos/adjuntos";
 import { useCarga } from "@/datos/repositorio";
+import { leerBorradorVideo, useBorradorVideo } from "@/estado/borradorVideo";
 import { Boton, BotonIcono, Campo, Dialogo, ErrorCarga, Fila, Grupo, Hoja, Icono, Lista, Pantalla, Tarjeta, Texto, Vacio, type NombreIcono } from "@/locales";
 import { claro, espacio, margen } from "@/tema";
 import { AntesDespues, Botones, HojaComoFunciona, HojaLeer, Leyendo, PreguntaPropia, Puntos, RespuestaAsistente, TablaDatos } from "@/flujos/f7/asistente";
@@ -83,7 +84,10 @@ function Charla({ e, video }: { e: Escena; video: boolean }) {
   const yPregunta = useRef(0);
   const [texto, setTexto] = useState("");
   const [hoja, setHoja] = useState<"opciones" | "leer" | "texto" | "como" | "guardadas" | "borrar" | null>(null);
-  const [porRevisar, setPorRevisar] = useState(e.video?.texto ?? "");
+  /** El que se está armando en «Nuevo video»: la ayuda es sobre ese. */
+  const { b: enCurso } = useBorradorVideo();
+  const haciendo = video && (enCurso.archivo !== null || Boolean(enCurso.texto.trim()));
+  const [porRevisar, setPorRevisar] = useState((haciendo ? enCurso.texto : e.video?.texto) ?? "");
   const [propuesta, setPropuesta] = useState<Propuesta | null>(null);
   const { aviso, mostrar, cerrar } = useAviso();
   const c = useConversacion(e, (t) => mostrar(t, { icono: "alerta" }));
@@ -92,7 +96,11 @@ function Charla({ e, video }: { e: Escena; video: boolean }) {
 
   const elegir = (i: Idea) => {
     if (i.clave === "factura") return setHoja("leer");
-    if (i.clave === "subtitulos") return void elegirVideo();
+    if (i.clave === "subtitulos") {
+      const a = enCurso.archivo;
+      if (haciendo && a?.uri) return c.leer({ uri: a.uri, nombre: a.nombre, tipo: a.tipo ?? null, bytes: a.bytes ?? 1, esVideo: true });
+      return void elegirVideo();
+    }
     if (i.clave === "revision") return setHoja("texto");
     if (i.clave === "pendientes" && !e.borrador) return c.contestarAqui(i.pregunta, "sin-borrador");
     c.preguntar(i.pregunta);
@@ -198,7 +206,7 @@ function Charla({ e, video }: { e: Escena; video: boolean }) {
   const chips = ideas.filter((i) => !(video && i.clave === enPantalla)).map((i) => ({ texto: i.chip, clave: i.clave }));
   const ultimaPregunta = c.items.findLast((i) => i.k === "propia")?.id;
   const deQue: { icono: NombreIcono; texto: string; ir: () => void } | null = video
-    ? { icono: "reproducir", texto: `Video: ${e.video?.titulo ?? e.titulo}`, ir: () => (e.video ? router.push({ pathname: "/videos/[id]", params: { id: e.video.id } }) : router.dismissTo("/videos/subir")) }
+    ? { icono: "reproducir", texto: `Video: ${(haciendo ? enCurso.texto.split(/[.!?\n]/)[0]?.trim() : e.video?.titulo) || e.titulo}`, ir: () => (e.video && !haciendo ? router.push({ pathname: "/videos/[id]", params: { id: e.video.id } }) : router.dismissTo("/videos/subir")) }
     : e.avance
       ? { icono: "rifas", texto: `Creando: ${e.titulo} · Paso\u00a0${e.avance.numero}\u00a0de\u00a0${e.avance.total}`, ir: () => e.avance && router.dismissTo(e.avance.ruta) }
       : e.rifa
@@ -354,7 +362,7 @@ function HojaPropuesta({ propuesta: p, ocupado, onCerrar, onAplicar }: { propues
       }
     >
       {p?.tipo === "sugerencia" && p.cambio ? <AntesDespues antes={p.cambio.antes} despues={p.cambio.despues} /> : null}
-      {p?.tipo === "guion" ? <AntesDespues despues={p.resumen} /> : null}
+      {p?.tipo === "guion" ? <AntesDespues antes={leerBorradorVideo().texto.trim() || undefined} despues={p.resumen} /> : null}
       {p?.tipo === "factura" ? (
         <>
           <TablaDatos suelta datos={p.cambios} />

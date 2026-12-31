@@ -7,6 +7,7 @@ import { Icono, Ilustracion } from '@clover/ui-web';
 import { dibujoCategoria } from '@/locales/kit/miniatura';
 import { sinCortar } from './comun';
 import { detalleDe, nombreCorto, tonoPremio } from './combo';
+import { useFotoPremio } from '@/datos/fotos';
 
 const PINO = 'var(--cl-sobre-energia)';
 const MENTA = 'var(--cl-energia)';
@@ -70,17 +71,19 @@ const DIBUJOS: Record<string, ReactNode> = {
 };
 
 /** El dibujo del premio sobre su color. Llena la caja que le dé `className`. */
-export function DibujoPremio({ premio, className, foto }: { premio: Pick<PremioCombo, 'nombre' | 'categoria' | 'tipo'>; className?: string; foto?: string | undefined }) {
+export function DibujoPremio({ premio, className, foto }: { premio: Pick<PremioCombo, 'nombre' | 'categoria' | 'tipo'> & { fotosRef?: readonly string[] | undefined }; className?: string; foto?: string | undefined }) {
+  const guardada = useFotoPremio(foto ? null : premio, 800);
+  const imagen = foto ?? guardada.url;
   const corto = nombreCorto(premio);
   const tono = tonoPremio(premio);
   const dibujo = DIBUJOS[premio.tipo === 'vivienda' ? 'apartamento' : corto];
   const categoria = dibujoCategoria(premio.categoria);
   return (
     <span className={`rw-co-dibujo rw-co-dibujo--${tono}${className ? ` ${className}` : ''}`} aria-hidden="true">
-      {foto ? (
-        // eslint-disable-next-line @next/next/no-img-element -- es la vista previa local (blob:) de la foto
-        <img src={foto} alt="" />
-      ) : dibujo ? (
+      {imagen ? (
+        // eslint-disable-next-line @next/next/no-img-element -- es la vista previa local (blob:) o la que da el servidor con la sesión
+        <img src={imagen} alt="" />
+      ) : guardada.cargando ? null : dibujo ? (
         <svg viewBox="0 0 120 90" fill="none" focusable="false">
           {dibujo}
         </svg>
@@ -94,7 +97,7 @@ export function DibujoPremio({ premio, className, foto }: { premio: Pick<PremioC
 }
 
 /** Los premios en un mosaico: la portada grande y los demás al lado. */
-export function MosaicoCombo({ premios, className }: { premios: readonly Pick<PremioCombo, 'id' | 'nombre' | 'categoria' | 'tipo'>[]; className?: string }) {
+export function MosaicoCombo({ premios, className }: { premios: readonly (Pick<PremioCombo, 'id' | 'nombre' | 'categoria' | 'tipo'> & { fotosRef?: readonly string[] | undefined })[]; className?: string }) {
   return (
     <span className={`rw-co-mosaico rw-co-mosaico--${Math.min(premios.length, 5)}${className ? ` ${className}` : ''}`} role="img" aria-label={premios.length === 1 ? 'El premio' : `Los ${premios.length} premios del combo`}>
       {premios.slice(0, 5).map((p) => (

@@ -4,19 +4,21 @@
  * `?variante=` permiso · permiso-galeria · dialogo · negado · negado-galeria · camara · toma · toma-corta · subiendo ·
  * fallida · revision-curso · observaciones · confirmar-texto · sin-observaciones · detalles · portada · rifa ·
  * enviar-con-observaciones · enviado · sin-rifas · reglas · salir · error-horizontal|largo|corto|pesado|formato.
- * `?texto=` precarga el texto (desde el asistente o «Subir versión corregida»).
+ * `?texto=` precarga el texto («Subir versión corregida»). Lo que se va llenando queda en `borradorVideo`.
  */
 import { CajaIcono, Bloque, SelloGarantias } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Image, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import { ErrorRepositorio, formatearFecha, formatearPesos, type Rifa, type RevisionPreviaVideo, type Video, type VideoPorRevisar } from "@clover/datos-rifadores";
 import { mensajeServidor } from "@/datos/errores";
 import { ahoraBogota } from "@/datos/reloj";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { abrirGaleria } from "@/datos/selector";
 import { contenidoParaSubir } from "@/datos/subir";
-import { cuadroDeVideo, SE_SACAN_CUADROS } from "@/datos/video";
+import { useFotoPremio } from "@/datos/fotos";
+import { cuadrosDeVideo } from "@/datos/video";
+import { descartarBorradorVideo, hayBorradorVideo, leerBorradorVideo, useBorradorVideo, type VideoCargado } from "@/estado/borradorVideo";
 import {
   Boton,
   Enlace,
@@ -25,7 +27,7 @@ import {
   Hoja,
   Icono,
   Lista,
-  MiniaturaPremio,
+  MiniaturaDePremio,
   Pantalla,
   Progreso,
   Seccion,
@@ -38,7 +40,7 @@ import {
 } from "@/locales";
 import { usePermiso } from "@/permisos";
 import { esquina, espacio } from "@/tema";
-import { ARCHIVOS_CON_ERROR, avanceSubida, errorDeVideo, mmss, resumenArchivo, type ArchivoVideo, type ErrorVideo } from "@/flujos/f7/archivo";
+import { ARCHIVOS_CON_ERROR, avanceSubida, errorDeVideo, mmss, resumenArchivo, type ErrorVideo } from "@/flujos/f7/archivo";
 import { VistaCamara, VistaVideo } from "@/flujos/f7/camara";
 import { AvisoBreve, BotonAyuda, CampoTexto, Dialogo, Esqueleto, FilaMarca, HojaAntesDespues, NotaDock, useAvisoBreve } from "@/flujos/f7/comun";
 import { ARCHIVO_EJEMPLO, CODIGO_VIDEO_ENVIADO, MAX_TEXTO_VIDEO, REVISION_PREVIA, TEXTO_VIDEO_AGREGADO, TEXTO_VIDEO_ANTES, type FilaChequeo } from "@/flujos/f7/guion";
@@ -48,11 +50,7 @@ import { BloqueRevision, HojaReglas, LineaMarcada, ListaChequeo, Miniatura, Regl
 type Etapa = "eligiendo" | "subiendo" | "fallida" | "revisando" | "revisado" | "enviado";
 type Modo = "grabar" | "galeria";
 
-interface Cargado extends ArchivoVideo {
-  uri: string | null;
-}
-
-const EJEMPLO: Cargado = { uri: null, nombre: ARCHIVO_EJEMPLO.nombre, ancho: 1080, alto: 1920, duracionMs: 30000, bytes: 48 * 1024 * 1024 };
+const EJEMPLO: VideoCargado = { uri: null, nombre: ARCHIVO_EJEMPLO.nombre, ancho: 1080, alto: 1920, duracionMs: 30000, bytes: 48 * 1024 * 1024 };
 
 const REVISADAS = ["observaciones", "confirmar-texto", "sin-observaciones", "detalles", "enviar-con-observaciones", "portada", "rifa"];
 const CON_VIDEO = ["subiendo", "fallida", "revision-curso", "salir", ...REVISADAS];
@@ -86,16 +84,16 @@ export default function SubirVideo() {
     [rifas, variante],
   );
 
-  const [etapaElegida, setEtapa] = useState<Etapa>(etapaInicial(variante));
-  const [archivo, setArchivo] = useState<Cargado | null>(CON_VIDEO.includes(variante) ? EJEMPLO : null);
+  const { b, cambiar, descartar } = useBorradorVideo(variante ? { archivo: CON_VIDEO.includes(variante) ? EJEMPLO : null, texto: textoParam ?? textoInicial(variante) } : null);
+  const { archivo, texto, salen, otraCosa } = b;
+  const setTexto = (t: string) => cambiar({ texto: t });
+  const [etapaElegida, setEtapa] = useState<Etapa>(() => (!variante && leerBorradorVideo().archivo ? "revisado" : etapaInicial(variante)));
+  /** Llega un texto para corregir y hay otro video a medias: se pregunta antes de reemplazarlo. */
+  const [choca, setChoca] = useState(() => !variante && Boolean(textoParam) && hayBorradorVideo() && leerBorradorVideo().texto !== textoParam);
   const [error, setError] = useState<ErrorVideo | null>(ARCHIVOS_CON_ERROR[variante] ? errorDeVideo(ARCHIVOS_CON_ERROR[variante]) : null);
   const [progreso, setProgreso] = useState(["subiendo", "fallida", "salir"].includes(variante) ? 42 : 0);
-  const [rifaId, setRifaId] = useState<string | null>(null);
   const [hojaRifa, setHojaRifa] = useState(variante === "rifa");
-  const [texto, setTexto] = useState(textoParam ?? textoInicial(variante));
   const [filas, setFilas] = useState<FilaChequeo[]>(() => filasIniciales(variante));
-  const [portada, setPortada] = useState(0);
-  const [imagenPortada, setImagenPortada] = useState<string | null>(null);
   const [hojaPortada, setHojaPortada] = useState(variante === "portada");
   const [previa, setPrevia] = useState<Modo | null>(variante === "permiso" || variante === "dialogo" ? "grabar" : variante === "permiso-galeria" ? "galeria" : null);
   const [negado, setNegado] = useState<Modo | null>(variante === "negado" ? "grabar" : variante === "negado-galeria" ? "galeria" : null);
@@ -106,26 +104,22 @@ export default function SubirVideo() {
   const [salir, setSalir] = useState(variante === "salir");
   const [saltarA, setSaltarA] = useState<number | undefined>();
   const [enviando, setEnviando] = useState(false);
-  /** En un combo: qué premios salen. `null` mientras no lo diga. */
-  const [salen, setSalen] = useState<string[] | null>(null);
-  const [otraCosa, setOtraCosa] = useState(false);
   const toast = useAvisoBreve();
   /** Con la API el video sube al enviarlo; mientras tanto, la revisión previa la hace el servidor con el texto y las medidas. */
   const api = repo.origen === "api";
   const etapa: Etapa = api && etapaElegida === "subiendo" ? "revisado" : etapaElegida;
-  const [enviado, setEnviado] = useState<Video | null>(null);
+  const [enviado, setEnviado] = useState<{ video: Video; rifa: Rifa } | null>(null);
   const [horaEnvio, setHoraEnvio] = useState("");
-  /** En el celular no se puede sacar un cuadro del video: la portada es una imagen. */
-  const conCuadros = !api || SE_SACAN_CUADROS;
   const camara = usePermiso("camara");
   const microfono = usePermiso("microfono");
   const fotos = usePermiso("fotos");
 
   // Preseleccionada: la que llega por `?rifa=`, o la primera en venta.
-  const rifa = enVenta.find((r) => r.id === (rifaId ?? rifaParam)) ?? enVenta[0];
+  const hayAlgo = Boolean(archivo) || Boolean(texto.trim());
+  const rifa = enVenta.find((r) => r.id === ((hayAlgo ? b.rifaId : null) ?? rifaParam ?? b.rifaId)) ?? enVenta[0];
   const delCombo = api ? (rifa?.combo?.premios ?? []) : [];
   const dijoQueSale = delCombo.length === 0 || otraCosa || Boolean(salen?.length);
-  const premio = { imagen: undefined, categoria: rifa?.premio.categoria ?? "motos" };
+  const categoria = rifa?.premio.categoria ?? "motos";
 
   // Subida simulada: 0 → 100 % y luego la revisión previa del asistente.
   useEffect(() => {
@@ -144,6 +138,18 @@ export default function SubirVideo() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variante]);
 
+  // El texto de un video rechazado, para corregirlo.
+  useEffect(() => {
+    if (textoParam && !variante && !choca) cambiar({ texto: textoParam, ...(rifaParam ? { rifaId: rifaParam } : {}) });
+    // Solo al entrar: después manda lo que la persona escriba.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Un borrador con una rifa que no es de esta cuenta lo dejó otra persona en este celular.
+  const ajeno = !variante && rifas.estado === "listo" && b.rifaId !== null && !rifas.datos.some((r) => r.id === b.rifaId);
+  useEffect(() => {
+    if (ajeno) descartarBorradorVideo();
+  }, [ajeno]);
+
   const errorTexto = errorContacto(texto, {
     telefono: "Quita el teléfono. Los compradores te escriben por Clover.",
     "enlace-pago": "Quita el enlace. Los videos no pueden llevar enlaces.",
@@ -155,19 +161,23 @@ export default function SubirVideo() {
       : null,
   );
   const pendientes = api ? (revision?.observaciones.length ?? 0) : filas.filter((f) => !f.cumple).length;
-  const hayAlgo = Boolean(archivo) || Boolean(texto.trim());
   const sinRifas = (variante === "sin-rifas" || rifas.estado === "listo") && enVenta.length === 0;
   const puedeEnviar = etapa === "revisado" && Boolean(rifa) && Boolean(texto.trim()) && !errorTexto && texto.length <= MAX_TEXTO_VIDEO && dijoQueSale;
 
-  const cargar = (a: Cargado) => {
+  const segundoDe = (i: number) => Math.floor(((i + 0.75) * segundos) / (CUADROS + 0.5));
+  const { fotos: cuadros, sacando } = useCuadros(archivo?.uri ?? null, Array.from({ length: CUADROS }, (_, i) => segundoDe(i)));
+  const portada = b.imagen ?? cuadros[b.cuadro];
+  /** Sin poder sacar los cuadros aquí, se ve la foto del premio y el servidor saca el del segundo elegido. */
+  const fotoPremio = useFotoPremio(rifa?.premio, 190).uri;
+  const vistaPortada = { categoria, imagen: portada ?? (sacando ? undefined : fotoPremio), cargando: sacando && !portada };
+
+  const cargar = (a: VideoCargado) => {
     const e = errorDeVideo(a);
     setError(e);
     setNegado(null);
-    if (e) return setArchivo(null);
-    setArchivo(a);
+    if (e) return cambiar({ archivo: null });
+    cambiar({ archivo: a, cuadro: 0, imagen: null, ...(rifa ? { rifaId: rifa.id } : {}) });
     setProgreso(0);
-    setPortada(0);
-    setImagenPortada(null);
     setSaltarA(undefined);
     setFilas(REVISION_PREVIA);
     setEtapa("subiendo");
@@ -202,7 +212,7 @@ export default function SubirVideo() {
     try {
       const r = await abrirGaleria({ mediaTypes: ["images"], quality: 0.9, allowsEditing: true, aspect: [9, 16] });
       const uri = r.canceled ? null : r.assets[0]?.uri;
-      if (uri) setImagenPortada(uri);
+      if (uri) cambiar({ imagen: uri });
     } catch {
       toast.mostrar("No pudimos abrir tus fotos.");
     }
@@ -247,28 +257,27 @@ export default function SubirVideo() {
     });
   };
 
-  const segundoDe = (i: number) => Math.floor(((i + 0.75) * segundos) / (CUADROS + 0.5));
-
   const enviar = async () => {
     if (!rifa) return;
     setConfirmarEnvio(false);
     setEnviando(true);
     try {
       // El servidor guarda la portada como imagen: del cuadro elegido se manda la foto.
-      const portadaImagen = !api || !archivo?.uri ? null : imagenPortada ? await contenidoParaSubir({ uri: imagenPortada, nombre: "portada.jpg", tipo: "image/jpeg" }) : await cuadroDeVideo(archivo.uri, segundoDe(portada));
+      const portadaImagen = api && archivo?.uri && portada ? await contenidoParaSubir({ uri: portada, nombre: "portada.jpg", tipo: "image/jpeg" }) : null;
       const nuevo = await repo.subirVideo({
         rifaId: rifa.id,
         titulo: tituloDe(texto, rifa.titulo),
         texto,
         archivo: archivo?.nombre ?? ARCHIVO_EJEMPLO.nombre,
-        portadaSegundo: segundoDe(portada),
+        portadaSegundo: segundoDe(b.cuadro),
         ...(archivo?.uri ? { archivoVideo: await contenidoParaSubir({ ...archivo, uri: archivo.uri }), duracionSegundos: segundos, ancho: archivo.ancho, alto: archivo.alto } : {}),
         ...(portadaImagen ? { portadaImagen } : {}),
         ...(delCombo.length ? { premios: salen ?? [] } : {}),
       });
-      setEnviado(nuevo);
+      setEnviado({ video: nuevo, rifa });
       setHoraEnvio(ahoraBogota().slice(11, 16));
       setEtapa("enviado");
+      descartar();
     } catch (e) {
       toast.mostrar(e instanceof ErrorRepositorio && e.codigo !== "red" ? e.message : "No pudimos enviarlo. Intenta de nuevo.");
     } finally {
@@ -279,23 +288,49 @@ export default function SubirVideo() {
   /** Quita el video y deja lo escrito, para elegir otro. */
   const quitarVideo = () => {
     setEtapa("eligiendo");
-    setArchivo(null);
+    cambiar({ archivo: null, cuadro: 0, imagen: null });
     setFilas(REVISION_PREVIA);
     setProgreso(0);
     setError(null);
-    setImagenPortada(null);
   };
   const empezarDeNuevo = () => {
     quitarVideo();
-    setTexto("");
+    descartar();
   };
 
   const irse = () => (router.canGoBack() ? router.back() : router.replace("/videos"));
   const cerrar = () => (hayAlgo && etapa !== "enviado" ? setSalir(true) : irse());
   const cabecera = {
     cerrar,
-    acciones: <BotonAyuda onPress={() => router.push({ pathname: "/mensajes/asistente", params: { contexto: "video", ...(rifa ? { rifa: rifa.id } : {}) } })} />,
+    acciones: <BotonAyuda onPress={() => {
+      if (rifa && hayAlgo) cambiar({ rifaId: rifa.id });
+      router.push({ pathname: "/mensajes/asistente", params: { contexto: "video", ...(rifa ? { rifa: rifa.id } : {}) } });
+    }} />,
   };
+  const dialogoSalir = (
+    <>
+      <DialogoSalir visible={salir} onSeguir={() => setSalir(false)} onGuardar={() => (setSalir(false), irse())} onDescartar={() => (setSalir(false), descartar(), irse())} />
+      <Dialogo
+        visible={choca}
+        titulo="Tienes otro video sin enviar"
+        texto="Si empiezas la corrección, ese video y su texto se borran de Clover. El original sigue en tu galería."
+        onCerrar={() => setChoca(false)}
+        botones={[
+          { texto: "Seguir con ese video", onPress: () => setChoca(false), principal: true },
+          {
+            texto: "Empezar la corrección",
+            peligro: true,
+            onPress: () => {
+              setChoca(false);
+              descartar();
+              setEtapa("eligiendo");
+              cambiar({ texto: textoParam ?? "", ...(rifaParam ? { rifaId: rifaParam } : {}) });
+            },
+          },
+        ]}
+      />
+    </>
+  );
   const dialogos = (
     <>
       {camara.dialogo}
@@ -330,6 +365,7 @@ export default function SubirVideo() {
 
   // ---------------------------------------------------------------- Enviado
   if (etapa === "enviado") {
+    const suya = enviado?.rifa ?? rifa;
     return (
       <Pantalla cabecera={cabecera} accion={<Boton texto="Ver mis videos" onPress={() => router.replace("/videos")} bloque />}>
         <View style={{ gap: espacio[3] }}>
@@ -340,7 +376,7 @@ export default function SubirVideo() {
             <Texto nivel="cuerpoFuerte" tono="verde">Casi siempre tarda unos minutos. Si algo no se entiende, lo mira una persona.</Texto>
           </Bloque>
           <Lista>
-            {[["Código", api ? (enviado?.id ?? "") : CODIGO_VIDEO_ENVIADO], ...(rifa ? [["Rifa", rifa.titulo]] : []), ["Enviado", api ? `${formatearFecha(enviado?.enviado ?? "")} · ${horaEnvio}` : "30/11/2026 · 09:40"]].map(([rotulo = "", valor = ""]) => (
+            {[["Código", api ? (enviado?.video.id ?? "") : CODIGO_VIDEO_ENVIADO], ...(suya ? [["Rifa", suya.titulo]] : []), ["Enviado", api ? `${formatearFecha(enviado?.video.enviado ?? "")} · ${horaEnvio}` : "30/11/2026 · 09:40"]].map(([rotulo = "", valor = ""]) => (
               <View key={rotulo} style={estilos.dato} accessible accessibilityLabel={`${rotulo}: ${valor}`}>
                 <Texto nivel="pie">{rotulo}</Texto>
                 <Texto nivel="dato" style={{ flexShrink: 1, textAlign: "right" }}>
@@ -416,7 +452,7 @@ export default function SubirVideo() {
         </TarjetaOrigen>
         <ReglasContenido onVerReglas={() => setReglas(true)} />
         <HojaReglas visible={reglas} onCerrar={() => setReglas(false)} />
-        <DialogoDescartar visible={salir} onSeguir={() => setSalir(false)} onDescartar={() => (setSalir(false), irse())} />
+        {dialogoSalir}
         {camaraAbierta ? (
           <VistaCamara
             tomaInicial={variante === "toma" ? 30 : variante === "toma-corta" ? 11 : undefined}
@@ -481,7 +517,7 @@ export default function SubirVideo() {
         <Seccion titulo="Rifa">
           {rifa ? (
             <Tarjeta onPress={() => setHojaRifa(true)} etiqueta={`Rifa: ${rifa.titulo}. Cambiar`} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 }}>
-              <MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" lado={56} />
+              <MiniaturaDePremio premio={rifa.premio} tono="pino" lado={56} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Texto nivel="h3" accessibilityRole="text">
                   {rifa.titulo}
@@ -508,7 +544,8 @@ export default function SubirVideo() {
             uri={archivo.uri}
             ancho={236}
             alto={420}
-            {...premio}
+            categoria={categoria}
+            imagen={portada ?? (archivo.uri ? undefined : fotoPremio)}
             duracion={incompleto ? undefined : mmss(segundos)}
             saltarA={saltarA}
             sobreimpresion
@@ -583,9 +620,9 @@ export default function SubirVideo() {
           <Lista>
             {delCombo.map((p) => {
               const marcada = salen?.includes(p.id) ?? false;
-              return <FilaMarca key={p.id} tipo="casilla" marcada={marcada} titulo={p.nombre} onPress={() => setSalen((xs) => (marcada ? (xs ?? []).filter((x) => x !== p.id) : [...(xs ?? []), p.id]))} />;
+              return <FilaMarca key={p.id} tipo="casilla" marcada={marcada} titulo={p.nombre} onPress={() => cambiar({ salen: marcada ? (salen ?? []).filter((x) => x !== p.id) : [...(salen ?? []), p.id] })} />;
             })}
-            <FilaMarca tipo="casilla" marcada={otraCosa} titulo="Otra cosa de la rifa" onPress={() => setOtraCosa((v) => !v)} />
+            <FilaMarca tipo="casilla" marcada={otraCosa} titulo="Otra cosa de la rifa" onPress={() => cambiar({ otraCosa: !otraCosa })} />
           </Lista>
           <Texto nivel="pie" tono="secundario">
             Así se lo mostramos a quien le gusta cada premio. Lo confirma quien revisa tu video.
@@ -602,7 +639,7 @@ export default function SubirVideo() {
         }
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <Miniatura ancho={72} alto={108} categoria={premio.categoria} imagen={imagenPortada ?? undefined} duracion={imagenPortada || !conCuadros ? undefined : mmss(segundoDe(portada))} />
+          <Miniatura ancho={72} alto={108} {...vistaPortada} duracion={b.imagen ? undefined : mmss(segundoDe(b.cuadro))} />
           <Texto nivel="pie" tono="secundario" style={{ flex: 1 }}>
             Es la imagen que se ve antes de reproducir.
           </Texto>
@@ -644,11 +681,9 @@ export default function SubirVideo() {
               marcada={rifa?.id === r.id}
               titulo={r.titulo}
               detalle={`Sorteo ${formatearFecha(r.fechaSorteo)} · ${formatearPesos(r.precio)}`}
-              izquierda={<MiniaturaPremio categoria={r.premio.categoria} tono="pino" lado={48} />}
+              izquierda={<MiniaturaDePremio premio={r.premio} tono="pino" lado={48} />}
               onPress={() => {
-                setRifaId(r.id);
-                setSalen(null);
-                setOtraCosa(false);
+                cambiar({ rifaId: r.id, salen: null, otraCosa: false });
               }}
             />
           ))}
@@ -660,31 +695,31 @@ export default function SubirVideo() {
 
       <Hoja visible={hojaPortada} onCerrar={() => setHojaPortada(false)} titulo="Elige la portada" accion={<Boton texto="Usar esta portada" onPress={() => setHojaPortada(false)} bloque />}>
         <View style={{ alignItems: "center" }}>
-          <Miniatura ancho={190} alto={300} categoria={premio.categoria} imagen={imagenPortada ?? undefined} />
-          {imagenPortada || !conCuadros ? null : (
+          <Miniatura ancho={190} alto={300} {...vistaPortada} />
+          {b.imagen ? null : (
             <Texto nivel="pieFuerte" style={{ marginTop: espacio[2] }}>
-              {`Segundo ${mmss(segundoDe(portada))}`}
+              {`Segundo ${mmss(segundoDe(b.cuadro))}`}
             </Texto>
           )}
         </View>
-        {conCuadros ? null : (
+        {archivo.uri && !sacando && !cuadros.length && !b.imagen ? (
           <Texto nivel="pie" tono="secundario">
-            Elige una foto vertical del premio. Sin foto, se ve el dibujo del premio.
+            Sacamos la imagen de ese segundo cuando lo envíes. También puedes subir una.
           </Texto>
-        )}
-        <View style={{ flexDirection: "row", gap: espacio[1], ...(conCuadros ? {} : { display: "none" }) }} accessibilityRole="radiogroup">
+        ) : null}
+        <View style={{ flexDirection: "row", gap: espacio[1] }} accessibilityRole="radiogroup">
           {Array.from({ length: CUADROS }, (_, i) => {
-            const elegido = !imagenPortada && portada === i;
+            const elegido = !b.imagen && b.cuadro === i;
             return (
               <Pressable
                 key={i}
-                onPress={() => (setPortada(i), setImagenPortada(null))}
+                onPress={() => cambiar({ cuadro: i, imagen: null })}
                 role="radio"
                 aria-checked={elegido}
                 accessibilityLabel={`Cuadro del segundo ${segundoDe(i)}`}
                 style={{ flex: 1, height: 70, borderRadius: 8, overflow: "hidden", opacity: elegido ? 1 : 0.55, borderWidth: elegido ? 3 : 0, borderColor: tema.texto, alignItems: "center", justifyContent: "center", backgroundColor: tema.superficieHundida }}
               >
-                <Texto nivel="datoPie">{mmss(segundoDe(i))}</Texto>
+                {cuadros[i] ? <Image source={{ uri: cuadros[i] }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Texto nivel="datoPie">{mmss(segundoDe(i))}</Texto>}
               </Pressable>
             );
           })}
@@ -714,9 +749,26 @@ export default function SubirVideo() {
           { texto: "Enviar así", onPress: () => void enviar() },
         ]}
       />
-      <DialogoDescartar visible={salir} onSeguir={() => setSalir(false)} onDescartar={() => (setSalir(false), irse())} />
+      {dialogoSalir}
     </Pantalla>
   );
+}
+
+/** Los cuadros del video elegido, para la portada. `sacando` mientras llegan. */
+function useCuadros(uri: string | null, segundos: readonly number[]): { fotos: string[]; sacando: boolean } {
+  const para = uri ? JSON.stringify([uri, segundos]) : "";
+  const [suyos, setSuyos] = useState<{ para: string; fotos: string[] } | null>(null);
+  useEffect(() => {
+    if (!para) return;
+    let vivo = true;
+    const [de, cuales] = JSON.parse(para) as [string, number[]];
+    void cuadrosDeVideo(de, cuales).then((fotos) => vivo && setSuyos({ para, fotos }));
+    return () => {
+      vivo = false;
+    };
+  }, [para]);
+  if (!para) return { fotos: [], sacando: false };
+  return suyos?.para === para ? { fotos: suyos.fotos, sacando: false } : { fotos: [], sacando: true };
 }
 
 const tituloDe = (texto: string, rifa: string): string => texto.split(/[.!?\n]/)[0]?.trim().slice(0, 60) || rifa;
@@ -811,15 +863,17 @@ function TarjetaOrigen({ icono, titulo, texto, alerta, children }: { icono: Nomb
   );
 }
 
-function DialogoDescartar({ visible, onSeguir, onDescartar }: { visible: boolean; onSeguir: () => void; onDescartar: () => void }) {
+/** Lo que lleva ya está guardado: salir no lo pierde. */
+function DialogoSalir({ visible, onSeguir, onGuardar, onDescartar }: { visible: boolean; onSeguir: () => void; onGuardar: () => void; onDescartar: () => void }) {
   return (
     <Dialogo
       visible={visible}
-      titulo="¿Descartar este video?"
-      texto="Se pierden el video, el texto y la portada. El original sigue en tu galería."
+      titulo="¿Guardar este video para después?"
+      texto="Queda en este celular con su texto y su portada. Si lo descartas, el original sigue en tu galería."
       onCerrar={onSeguir}
       botones={[
-        { texto: "Seguir editando", onPress: onSeguir, principal: true },
+        { texto: "Guardar y salir", onPress: onGuardar, principal: true },
+        { texto: "Seguir editando", onPress: onSeguir },
         { texto: "Descartar", onPress: onDescartar, peligro: true },
       ]}
     />

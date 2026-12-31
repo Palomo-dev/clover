@@ -18,6 +18,7 @@ import { contarPorEstado, FILTROS, metricasDelMes, type FiltroVideo } from './lo
 import { completoDe, extraDe } from './video-ejemplo';
 import { DetalleVideo } from './video-detalle';
 import { CuadroVideo, EtiquetaVideo } from './video-piezas';
+import type { PremioConFoto } from '@/datos/fotos';
 
 /** Ruta de R20 para empezar un video nuevo. */
 export const RUTA_NUEVO_VIDEO = '/videos/nuevo';
@@ -109,10 +110,10 @@ export function PantallaVideos() {
   const quitar: FiltroVideo | null = variante === 'filtro-vacio' ? 'Rechazado' : null;
   const videos = variante.startsWith('vacio') ? [] : carga.datos.videos.filter((v) => v.estado !== quitar);
   const filtro: FiltroVideo = elegido ?? (variante === 'rechazados' || variante === 'filtro-vacio' ? 'Rechazado' : variante === 'retirados' ? 'Retirado' : 'todos');
-  const rifaDe = (id: string): { titulo: string; categoria: string } => {
+  const rifaDe = (id: string): { titulo: string; premio: PremioConFoto } => {
     const r: Rifa | undefined = rifas.find((x) => x.id === id);
     const titulo = r?.titulo ?? pasadas.find((x) => x.id === id)?.titulo ?? id;
-    return { titulo, categoria: r?.premio.categoria ?? titulo };
+    return { titulo, premio: r?.premio ?? { categoria: titulo } };
   };
 
   if (videos.length === 0) {
@@ -260,7 +261,7 @@ export function PantallaVideos() {
                     <tr key={v.id} onClick={() => router.push(`/videos/${v.id}`)}>
                       <td>
                         <div className="rw-celda-video">
-                          <CuadroVideo video={v} categoria={rifa.categoria} duracion={v.duracion} apagado={v.estado === 'Retirado'} />
+                          <CuadroVideo video={v} premio={rifa.premio} duracion={v.duracion} apagado={v.estado === 'Retirado'} />
                           <div>
                             <b>{v.titulo}</b>
                             <span>{rifa.titulo}</span>
@@ -292,7 +293,7 @@ export function PantallaVideos() {
               return (
                 <li key={v.id}>
                   <Link href={`/videos/${v.id}`} aria-label={`${v.titulo}, ${v.estado}. Ver el video`}>
-                    <CuadroVideo video={v} categoria={rifa.categoria} duracion={v.duracion} apagado={v.estado === 'Retirado'} className="is-grande" />
+                    <CuadroVideo video={v} premio={rifa.premio} duracion={v.duracion} apagado={v.estado === 'Retirado'} className="is-grande" />
                     <span>
                       <EtiquetaVideo estado={v.estado} />
                       <b>{v.titulo}</b>

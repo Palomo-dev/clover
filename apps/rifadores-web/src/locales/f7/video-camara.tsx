@@ -120,7 +120,7 @@ export function CamaraVideo({ rifa, escena, alCerrar, alGaleria, alNegar, alUsar
         {toma?.url ? (
           <video key="toma" ref={repaso} src={toma.url} playsInline loop aria-label="Tu toma" onPlay={() => setCorre(true)} onPause={() => setCorre(false)} />
         ) : escena ? (
-          <MiniaturaPremio categoria={rifa?.premio.categoria} tono="pino" />
+          <MiniaturaPremio premio={rifa?.premio} tono="pino" />
         ) : (
           <video key="vista" ref={vista} autoPlay muted playsInline className={lado === 'user' ? 'is-espejo' : ''} aria-label="Lo que ve tu cámara" />
         )}

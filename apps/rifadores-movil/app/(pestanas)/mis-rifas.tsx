@@ -13,7 +13,7 @@ import { router, useLocalSearchParams, type Href } from "expo-router";
 import { View } from "react-native";
 import { useCarga } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
-import { Boton, dibujoCategoria, ErrorCarga, Esqueleto, Fila, FotoPremio, Grupo, MiniaturaPremio, Pantalla, Progreso, SelloGarantias, Tarjeta, Texto, Vacio, type TonoMiniatura } from "@/locales";
+import { Boton, ErrorCarga, Esqueleto, Fila, Grupo, MiniaturaDePremio, Pantalla, PortadaPremio, type PremioConFoto, Progreso, SelloGarantias, Tarjeta, Texto, Vacio, type TonoMiniatura } from "@/locales";
 import { claro, espacio, radio } from "@/tema";
 import { elegirVariante, porcentajeVendido, rutaDeRifa } from "@/flujos/f6/logica";
 import { avanceDeBorrador } from "@/flujos/f5/pasos";
@@ -162,7 +162,7 @@ function TarjetaEnVenta({ rifa }: { rifa: Rifa }) {
       etiqueta={`${rifa.titulo}, ${rifa.estado}. ${formatearPesos(rifa.vendidos * rifa.precio)}, ${vendidos}. Sorteo ${formatearFecha(rifa.fechaSorteo)}, ${comoSortea(rifa)}`}
       style={{ padding: 0, gap: 0 }}
     >
-      <FotoPremio categoria={dibujoCategoria(rifa.premio.categoria)} style={{ height: 150, aspectRatio: undefined, borderTopLeftRadius: radio.tarjeta, borderTopRightRadius: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }} />
+      <PortadaPremio premio={rifa.premio} style={{ height: 150, aspectRatio: undefined, borderTopLeftRadius: radio.tarjeta, borderTopRightRadius: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }} />
       <View style={{ padding: espacio[4] }}>
         <Texto nivel="h2" accessibilityRole="text">
           {rifa.titulo}
@@ -201,7 +201,7 @@ function FilaRifa({ rifa }: { rifa: Rifa }) {
       estado={rifa.estado}
       detalle={sigue?.texto ?? cuando()}
       tono={sigue?.tono ?? "menta"}
-      categoria={rifa.premio.categoria}
+      premio={rifa.premio}
       onPress={() => router.push(ruta as Href)}
     />
   );
@@ -215,16 +215,16 @@ function FilaBorrador({ borrador }: { borrador: BorradorRifa }) {
       estado="Borrador"
       detalle={`Sigue en el paso ${avance.numero} de ${avance.total}`}
       tono="menta"
-      categoria={borrador.premio.categoria}
+      premio={borrador.premio}
       onPress={() => router.push(avance.ruta)}
     />
   );
 }
 
-function FilaPremio({ titulo, estado, detalle, tono, categoria, onPress }: { titulo: string; estado: string; detalle: string; tono: TonoMiniatura; categoria?: string; onPress: () => void }) {
+function FilaPremio({ titulo, estado, detalle, tono, premio, onPress }: { titulo: string; estado: string; detalle: string; tono: TonoMiniatura; premio: PremioConFoto; onPress: () => void }) {
   return (
     <Fila
-      izquierda={<MiniaturaPremio categoria={categoria} tono={tono} />}
+      izquierda={<MiniaturaDePremio premio={premio} tono={tono} />}
       marca
       titulo={titulo}
       etiqueta={`${titulo}, ${estado}. ${detalle}`}

@@ -77,6 +77,11 @@ export function formatearTamano(bytes: number): string {
   return `${(Math.round((bytes / (1024 * 1024)) * 10) / 10).toFixed(1).replace(".", ",")} MB`;
 }
 
+/** Lo que se sabe del archivo: «0:42 · 3,8 MB». Al reabrir un borrador no se sabe ni cuánto dura ni cuánto pesa, y no se inventa. */
+export function detalleArchivo(a: { bytes: number; duracion?: number; subida?: string }): string {
+  return [a.duracion ? formatearDuracion(a.duracion) : null, a.bytes > 0 ? formatearTamano(a.bytes) : null, a.subida ? `subida hoy ${a.subida}` : null].filter(Boolean).join(" · ") || "Ya está subido";
+}
+
 export const MB = 1024 * 1024;
 
 /** `0:42` a partir de segundos. */

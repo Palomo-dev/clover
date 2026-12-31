@@ -136,7 +136,7 @@ function Asistente({ e, variante, charla, perdida, alNueva }: { e: Escena; varia
               <>
                 <h2>Estoy viendo</h2>
                 <Link className="rw-ia-viendo" href={e.creando ? '/crear' : `/rifas/${e.rifa?.id ?? ''}`}>
-                  <MiniaturaPremio categoria={e.categoria} tono="pino" className="rw-ia-viendo__foto" />
+                  <MiniaturaPremio premio={e.premio} tono="pino" className="rw-ia-viendo__foto" />
                   <b>{e.titulo}</b>
                   <span>{e.creando ? `Crear rifa · paso ${textoPaso(e.paso, e.conPoliza)}` : (e.rifa?.estado ?? '')}</span>
                 </Link>

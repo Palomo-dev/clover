@@ -246,7 +246,7 @@ export function PantallaPreguntas() {
           />
           {rifas.length ? (
             <button type="button" className="rw-q__rifa" aria-haspopup="dialog" onClick={() => setDialogo('filtro')}>
-              {muestra ? <MiniaturaPremio categoria={muestra.premio.categoria} tono="pino" className="rw-q__foto" /> : null}
+              {muestra ? <MiniaturaPremio premio={muestra.premio} tono="pino" className="rw-q__foto" /> : null}
               <span>{rifa || rifas.length === 1 ? muestra?.titulo : 'Todas tus rifas'}</span>
               <Icono nombre="abajo" tamano={20} />
             </button>

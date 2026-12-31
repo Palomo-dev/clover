@@ -21,8 +21,9 @@ import {
   TituloGrande,
   useTema,
   type NombreIcono,
+  type PremioConFoto,
 } from "@/locales";
-import { useFoto } from "@/datos/fotos";
+import { useFoto, useFotoPremio } from "@/datos/fotos";
 import { color, esquina, espacio } from "@/tema";
 import { Esqueleto, LogoAsistente } from "./comun";
 import type { FilaChequeo, VideoF7 } from "./guion";
@@ -138,6 +139,8 @@ export function HojaReglas({ visible, onCerrar }: { visible: boolean; onCerrar: 
 export interface CuadroVideo {
   imagen?: string;
   categoria?: string;
+  /** La imagen viene en camino: todavía no va el dibujo. */
+  cargando?: boolean;
 }
 
 /**
@@ -152,6 +155,7 @@ export function Miniatura({
   sello,
   imagen,
   categoria,
+  cargando,
   children,
 }: {
   ancho: number;
@@ -169,7 +173,7 @@ export function Miniatura({
       <View style={[StyleSheet.absoluteFill, estilos.centrado, apagada ? { opacity: 0.35 } : null]}>
         {imagen ? (
           <Image source={{ uri: imagen }} resizeMode="cover" style={{ width: ancho, height: alto }} />
-        ) : dibujo ? (
+        ) : cargando ? null : dibujo ? (
           <Ilustracion categoria={dibujo} tamano={Math.round(Math.min(ancho * 0.72, 200))} sobreOscuro />
         ) : (
           <Icono nombre="video" tamano={grande ? 48 : 24} color={color.energia} />
@@ -182,10 +186,12 @@ export function Miniatura({
   );
 }
 
-/** Un video del servidor: con su portada guardada se ve la portada; si no, el dibujo del premio. */
-export function MiniaturaVideo({ video, ...resto }: { video: { id: string; conPortada?: boolean } } & Omit<Parameters<typeof Miniatura>[0], "imagen">) {
-  const { uri } = useFoto(video.conPortada ? `portada:${video.id}` : null, (r) => r.leerPortadaVideo(video.id));
-  return <Miniatura {...resto} imagen={uri} />;
+/** Un video del servidor: su portada; mientras el servidor la saca, la foto del premio; sin ninguna, el dibujo. */
+export function MiniaturaVideo({ video, premio, ...resto }: { video: { id: string; conPortada?: boolean }; premio?: PremioConFoto } & Omit<Parameters<typeof Miniatura>[0], "imagen" | "cargando" | "categoria">) {
+  const { uri, fallo } = useFoto(video.conPortada ? `portada:${video.id}` : null, (r) => r.leerPortadaVideo(video.id));
+  const espera = Boolean(video.conPortada) && !uri && !fallo;
+  const foto = useFotoPremio(espera || uri ? null : premio, resto.ancho);
+  return <Miniatura {...resto} categoria={premio?.categoria} imagen={uri ?? foto.uri} cargando={espera || foto.cargando} />;
 }
 
 /** Duración sobre el video: arriba a la derecha en grande, abajo a la izquierda en miniatura. */
@@ -291,12 +297,12 @@ export const aVideoF7 = (v: Video, rifas: readonly Pick<Rifa, "id" | "titulo">[]
 
 export function TarjetaVideo({
   video,
-  cuadro,
+  premio,
   onPress,
   onCorregir,
 }: {
   video: VideoF7;
-  cuadro?: CuadroVideo;
+  premio?: PremioConFoto;
   onPress: () => void;
   onCorregir: () => void;
 }) {
@@ -304,7 +310,7 @@ export function TarjetaVideo({
   return (
     <Tarjeta style={{ padding: 14 }}>
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${video.titulo}, ${video.estado}. Ver el video`} style={({ pressed }) => [{ flexDirection: "row", gap: 14 }, pressed ? { opacity: 0.7 } : null]}>
-        <MiniaturaVideo video={video} ancho={84} alto={126} duracion={video.duracion} apagada={video.estado === "Retirado"} categoria={cuadro?.categoria ?? "motos"} />
+        <MiniaturaVideo video={video} ancho={84} alto={126} duracion={video.duracion} apagada={video.estado === "Retirado"} premio={premio ?? { categoria: "motos" }} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <EtiquetaVideo estado={video.estado} />
           <Texto nivel="h3" style={{ marginTop: espacio[2] }} accessibilityRole="text">

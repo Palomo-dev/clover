@@ -25,6 +25,7 @@ import { errorDeArchivo, errorDeMedidas, errorTextoVideo, fraseFechaYPrecio, NO_
 import { CamaraVideo, type EscenaCamara, type Toma } from './video-camara';
 import { PremiosDelVideo, QueSaleEnElVideo } from './video-premios';
 import { MarcoEnfocado, ReglasCompletas, ReglasCortas, Reproductor, selloVideo } from './video-piezas';
+import type { PremioConFoto } from '@/datos/fotos';
 
 interface ArchivoVideo {
   nombre: string;
@@ -362,7 +363,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
           {rifas.map((r) => (
             <label key={r.id} className="rw-renglon">
               <input type="radio" name="rifa-video" checked={r.id === rifaId} onChange={() => setRifaId(r.id)} />
-              <MiniaturaPremio categoria={r.premio.categoria} tono="pino" />
+              <MiniaturaPremio premio={r.premio} tono="pino" />
               <span className="rw-renglon__texto">
                 <b>{r.titulo}</b>
                 <small>{selloVideo(r)}</small>
@@ -390,7 +391,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
           </Boton>
         }
       >
-        <Cuadro archivo={archivo} segundo={segundoDe(portadaElegida)} imagen={imagenElegida} categoria={rifa?.premio.categoria} className="is-portada" />
+        <Cuadro archivo={archivo} segundo={segundoDe(portadaElegida)} imagen={imagenElegida} premio={rifa?.premio} className="is-portada" />
         <div role="radiogroup" aria-label="Cuadros del video" className="rw-cuadros">
           {Array.from({ length: CUADROS }, (_, i) => (
             <label key={i} className={!imagenElegida && i === portadaElegida ? 'is-elegido' : ''}>
@@ -404,7 +405,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
                   setPortadaElegida(i);
                 }}
               />
-              <Cuadro archivo={archivo} segundo={segundoDe(i)} imagen={null} categoria={rifa?.premio.categoria} sinTiempo />
+              <Cuadro archivo={archivo} segundo={segundoDe(i)} imagen={null} premio={rifa?.premio} sinTiempo />
             </label>
           ))}
         </div>
@@ -713,7 +714,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
           {rifa ? (
             <div className="rw-filas">
               <button type="button" className="rw-renglon rw-rifa-elegida" aria-haspopup="dialog" onClick={() => setDialogo('rifa')}>
-                <MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" />
+                <MiniaturaPremio premio={rifa.premio} tono="pino" />
                 <span className="rw-renglon__texto">
                   <b>{rifa.titulo}</b>
                   <small>
@@ -770,7 +771,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
             </button>
           </div>
           <div className="rw-portada">
-            <Cuadro archivo={archivo} segundo={segundoDe(portada)} imagen={imagen} categoria={rifa?.premio.categoria} />
+            <Cuadro archivo={archivo} segundo={segundoDe(portada)} imagen={imagen} premio={rifa?.premio} />
             <p className="rw-nota">Es la imagen que se ve antes de reproducir.</p>
           </div>
         </section>
@@ -861,7 +862,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
         <Reproductor
           key={archivo.url ?? 'ejemplo'}
           titulo={archivo.nombre}
-          categoria={rifa?.premio.categoria ?? 'motos'}
+          premio={rifa?.premio ?? { categoria: 'motos' }}
           rifa={rifa ?? undefined}
           url={archivo.url}
           alMontar={(v) => {
@@ -904,7 +905,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
 }
 
 /** Un cuadro del video, para la portada. */
-function Cuadro({ archivo, segundo, imagen, categoria, sinTiempo, className = '' }: { archivo: ArchivoVideo | null; segundo: number; imagen: string | null; categoria?: string | undefined; sinTiempo?: boolean; className?: string }) {
+function Cuadro({ archivo, segundo, imagen, premio, sinTiempo, className = '' }: { archivo: ArchivoVideo | null; segundo: number; imagen: string | null; premio?: PremioConFoto | undefined; sinTiempo?: boolean; className?: string }) {
   return (
     <span className={`rw-cuadro is-cuadro${className ? ` ${className}` : ''}`}>
       {imagen ? (
@@ -913,7 +914,7 @@ function Cuadro({ archivo, segundo, imagen, categoria, sinTiempo, className = ''
       ) : archivo?.url ? (
         <video src={`${archivo.url}#t=${segundo}`} muted playsInline preload="metadata" aria-hidden="true" />
       ) : (
-        <MiniaturaPremio categoria={categoria} tono="pino" />
+        <MiniaturaPremio premio={premio} tono="pino" />
       )}
       {sinTiempo || imagen ? null : <span className="rw-cuadro__tiempo">{mmss(segundo)}</span>}
     </span>

@@ -197,9 +197,11 @@ function EvidenciasDelPremio() {
   useEffect(() => {
     if (!borrador || correccion) return;
     const estado = (ok: boolean) => (ok ? ("Cargada" as const) : ("Pendiente" as const));
+    // El archivo que no sirvió sale del borrador: el servidor ya no lo tiene y, si sigue ahí, nada se vuelve a guardar.
+    const quitada = (a?: ArchivoLocal) => (a && a.estado !== "lista" && a.estado !== "subiendo" ? { archivo: undefined } : {});
     const nuevas = borrador.evidencias.map((e) =>
       e.id === "factura"
-        ? { ...sinLeida(e, factura?.referencia), estado: estado(listaFactura), ...(factura && listaFactura ? { archivo: factura.referencia ?? factura.nombre } : {}) }
+        ? { ...sinLeida(e, factura?.referencia), estado: estado(listaFactura), ...(factura && listaFactura ? { archivo: factura.referencia ?? factura.nombre } : quitada(factura)) }
         : e.id === "serial"
           ? {
               ...e,
@@ -210,9 +212,9 @@ function EvidenciasDelPremio() {
                     // La API exige el serial con la evidencia: chasis y motor en motos, serial en lo demás.
                     datos: esMoto ? { vin: f5.vin.trim(), numero_motor: f5.motor.trim() } : { [categoria === "Celulares" ? "imei" : "serial"]: f5.vin.trim() },
                   }
-                : {}),
+                : quitada(chasis)),
             }
-          : { ...e, estado: estado(listaPropiedad), ...(propiedad && listaPropiedad ? { archivo: propiedad.referencia ?? propiedad.nombre } : {}) },
+          : { ...e, estado: estado(listaPropiedad), ...(propiedad && listaPropiedad ? { archivo: propiedad.referencia ?? propiedad.nombre } : quitada(propiedad)) },
     );
     if (JSON.stringify(nuevas) !== JSON.stringify(borrador.evidencias)) cambiar({ evidencias: nuevas });
   }, [borrador, correccion, listaFactura, listoSerial, listaPropiedad, factura, chasis, propiedad, cambiar, categoria, esMoto, f5.vin, f5.motor]);

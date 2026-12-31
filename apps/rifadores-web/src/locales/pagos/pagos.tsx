@@ -151,7 +151,7 @@ function Tabla({ filas }: { filas: readonly FilaPago[] }) {
       {filas.map((f) => (
         <div role="row" key={f.rifaId} className={f.falla ? 'is-falla' : undefined}>
           <div role="cell" className="rw-pg-rifa">
-            <MiniaturaPremio categoria={f.categoria} />
+            <MiniaturaPremio premio={f} />
             <span>
               <b>{f.titulo}</b>
               <small>{f.situacion}</small>

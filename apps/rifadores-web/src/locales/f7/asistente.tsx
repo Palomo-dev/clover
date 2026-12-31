@@ -35,6 +35,7 @@ import { sinCortar } from '@/locales/f5/comun';
 import { topesDe } from '@/locales/f5/minima';
 import { pasoGuardado, PASOS, pasosDe } from '@/locales/f5/pasos';
 import { preguntaPorMinimo, TarjetaMinimo, textoMinimo } from './asistente-minimo';
+import type { PremioConFoto } from '@/datos/fotos';
 
 export const NOTA_ASISTENTE = 'El asistente es una inteligencia artificial y puede equivocarse. No cambia nada sin tu confirmación.';
 export const SOPORTE = '/historial?estado=soporte';
@@ -65,7 +66,7 @@ export interface Escena {
   /** Sin rifas ni borrador: la conversación es general. */
   general: boolean;
   titulo: string;
-  categoria: string | undefined;
+  premio: PremioConFoto | undefined;
   porcentajeMinimo: number;
   /** Precio del boleto de la rifa que se arma y hasta dónde llega una compra mínima. */
   precio: number | undefined;
@@ -105,7 +106,7 @@ export function useEscena() {
     return {
       general: !rifa && !b,
       titulo: b?.premio.nombre || (b ? 'Tu rifa' : (rifa?.titulo ?? 'Tu rifa')),
-      categoria: b?.premio.categoria ?? rifa?.premio.categoria,
+      premio: b?.premio ?? rifa?.premio,
       porcentajeMinimo: reglas.porcentajes.premioMinimo.valor,
       precio,
       topes: topesDe(reglas),
@@ -545,7 +546,7 @@ function Bloque({ b, e, c }: { b: BloqueAsistente; e: Escena; c: Conversacion })
         <>
           <div className="rw-ia-subtitulos">
             <span className="rw-ia-video">
-              <MiniaturaPremio categoria={e.categoria} tono="pino" className="rw-ia-video__foto" />
+              <MiniaturaPremio premio={e.premio} tono="pino" className="rw-ia-video__foto" />
               {e.video?.duracion ? <b>{e.video.duracion}</b> : null}
             </span>
             <ol>

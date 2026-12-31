@@ -9,6 +9,8 @@ export interface FilaPago {
   rifaId: string;
   titulo: string;
   categoria?: string;
+  /** Las fotos del premio, la portada de primera. */
+  fotosRef?: readonly string[];
   situacion: string;
   ventas: number;
   va: string;
@@ -35,13 +37,13 @@ export interface DatosPagos {
 
 const SIN_VENTAS: readonly Rifa['estado'][] = ['Borrador', 'En revisión', 'Con observaciones', 'Radicada', 'Aprobada', 'Autorizada', 'Rechazada', 'Cancelada'];
 
-type Base = Pick<Rifa, 'id' | 'titulo' | 'estado' | 'fechaSorteo'> & { ventas: number; categoria?: string; horaSorteo?: string; cierre?: string };
+type Base = Pick<Rifa, 'id' | 'titulo' | 'estado' | 'fechaSorteo'> & { ventas: number; categoria?: string; fotosRef?: readonly string[]; horaSorteo?: string; cierre?: string };
 
 /** `null`: esa rifa no tiene plata que mostrar. */
 export function filaDePago(r: Base, liq: Liquidacion | null, hoy: string, pagoDias?: number): FilaPago | null {
   if (SIN_VENTAS.includes(r.estado)) return null;
   const base = `/rifas/${encodeURIComponent(r.id)}`;
-  const comun = { rifaId: r.id, titulo: r.titulo, ...(r.categoria ? { categoria: r.categoria } : {}), ventas: liq?.ventas ?? r.ventas };
+  const comun = { rifaId: r.id, titulo: r.titulo, ...(r.categoria ? { categoria: r.categoria } : {}), ...(r.fotosRef ? { fotosRef: r.fotosRef } : {}), ventas: liq?.ventas ?? r.ventas };
   const ver = { texto: 'Ver', href: base };
   if (r.estado === 'En venta') return { ...comun, situacion: 'En venta', va: 'Guardada', detalle: `Sigue en venta hasta el ${formatearFecha(r.cierre ?? r.fechaSorteo).slice(0, 5)}`, guardada: true, boton: ver };
   if (r.estado === 'Ganador no vendido')
@@ -102,6 +104,7 @@ export async function leerPagos(r: RepositorioRifadores, hoy: string): Promise<D
       horaSorteo: x.horaSorteo,
       ventas: x.vendidos * x.precio,
       categoria: x.premio.categoria,
+      ...(x.premio.fotosRef ? { fotosRef: x.premio.fotosRef } : {}),
       ...(x.cierreVentas ? { cierre: x.cierreVentas.slice(0, 10) } : {}),
     })),
     ...historial.filter((p) => !vistas.has(p.id)).map(dePasada),

@@ -42,7 +42,7 @@ export interface QuienGano {
 }
 
 /** El dibujo de un premio de la entrega. */
-export const dibujoDe = (p: EntregaPremio) => ({ nombre: p.nombre, categoria: p.categoria, tipo: p.tipo });
+export const dibujoDe = (p: EntregaPremio, rifa: Pick<Rifa, 'combo'>) => ({ nombre: p.nombre, categoria: p.categoria, tipo: p.tipo, fotosRef: rifa.combo?.premios.find((x) => x.id === p.id)?.fotosRef });
 
 // ---------------------------------------------------------------- la lista
 
@@ -98,7 +98,7 @@ export function ListaEntregas({ rifa, entrega, resultado, reglas, quien, escena,
             const texto = escena && p.estado === 'atrasado' ? `Responde ${responde}` : e.texto;
             return (
               <Link key={p.id} href={rutaPremio(rifa.id, p.id)}>
-                <DibujoPremio premio={dibujoDe(p)} className="rw-co-foto rw-co-foto--64" />
+                <DibujoPremio premio={dibujoDe(p, rifa)} className="rw-co-foto rw-co-foto--64" />
                 <span className="rw-co-fila__texto">
                   <span className="rw-co-nombre">{p.nombre}</span>
                   <span className="rw-co-detalle">{detallePremio(p)}</span>
@@ -316,7 +316,7 @@ export function EntregaVivienda({ rifa, premio, entrega, quien, escena, dialogo,
           )}
         </div>
         <div className="rw-dos__lateral">
-          <DibujoPremio premio={dibujoDe(premio)} className="rw-ec-foto" />
+          <DibujoPremio premio={dibujoDe(premio, rifa)} className="rw-ec-foto" />
           {enMenta ? null : v.queLlevar.length ? <h2 className="rw-h2 rw-aire-20">Qué llevar</h2> : null}
           <Filas className={enMenta ? 'rw-aire-20' : ''}>
             {enMenta ? null : v.queLlevar.map((x, i) => <Fila key={x.titulo} icono={i ? 'documento' : 'perfil'} titulo={x.titulo} detalle={x.detalle} />)}

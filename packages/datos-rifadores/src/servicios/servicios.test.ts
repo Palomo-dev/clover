@@ -322,6 +322,12 @@ describe('videos, automáticas y mensajes al instante', () => {
     expect((await a.repo.listarRespuestasAutomaticas()).map((r) => r.conversacionId)).toEqual(['CV-000001', 'CV-000002', null]);
   });
 
+  it('la foto de un premio se pide liviana y con la sesión, por su referencia', async () => {
+    const a = api({ 'GET /archivos/ARC-FOTO1/contenido?ancho=800': new Response('webp') });
+    expect(await (await a.repo.leerFotoPremio('ARC-FOTO1', 800)).text()).toBe('webp');
+    await expect(ejemplo().leerFotoPremio('ARC-FOTO1', 320)).rejects.toMatchObject({ codigo: 'no-encontrado' });
+  });
+
   it('la portada y el archivo de un video se piden por su código', async () => {
     const a = api({ 'GET /videos/VD-00008/portada': new Response('jpg'), 'GET /videos/VD-00008/contenido': new Response('mp4') });
     expect(await (await a.repo.leerPortadaVideo('VD-00008')).text()).toBe('jpg');

@@ -10,11 +10,11 @@ import { useState } from "react";
 import { Pressable, Share, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mensajeServidor } from "@/datos/errores";
-import { useFoto } from "@/datos/fotos";
+import { useFoto, useFotoPremio } from "@/datos/fotos";
 import { horaBogota } from "@/datos/reloj";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { videoParaVer } from "@/datos/video";
-import { Boton, BotonIcono, Bloque, Enlace, ErrorCarga, Icono, MiniaturaPremio, Pantalla, Seccion, Tarjeta, Texto, useTema, Vacio } from "@/locales";
+import { Boton, BotonIcono, Bloque, Enlace, ErrorCarga, Icono, MiniaturaDePremio, Pantalla, Seccion, Tarjeta, Texto, useTema, Vacio } from "@/locales";
 import { espacio, margen } from "@/tema";
 import { VistaVideo } from "@/flujos/f7/camara";
 import { AvisoBreve, Dialogo, FilasEsqueleto, useAvisoBreve } from "@/flujos/f7/comun";
@@ -43,7 +43,10 @@ export default function DetalleVideo() {
   const rifas = carga.estado === "listo" ? carga.datos.rifas : [];
   const subido = carga.estado === "listo" ? carga.datos.videos.find((v) => v.id === id) : undefined;
   const video = retirado ?? (repo.origen === "api" ? undefined : VIDEOS_F7.find((v) => v.id === id)) ?? (subido ? aVideoF7(subido, [...rifas, ...(carga.estado === "listo" ? carga.datos.pasadas : [])]) : undefined);
-  const portada = useFoto(subido?.conPortada ? `portada:${id}` : null, (r) => r.leerPortadaVideo(id)).uri;
+  const suya = useFoto(subido?.conPortada ? `portada:${id}` : null, (r) => r.leerPortadaVideo(id));
+  // Mientras el servidor saca la portada, la foto del premio.
+  const esperaPortada = Boolean(subido?.conPortada) && !suya.uri && !suya.fallo;
+  const fotoPremio = useFotoPremio(subido && !suya.uri && !esperaPortada ? rifas.find((r) => r.id === subido.rifaId)?.premio : null, width);
 
   if (!video) {
     return (
@@ -125,7 +128,8 @@ export default function DetalleVideo() {
       <VistaVideo
         key={archivo ?? "sin-archivo"}
         uri={archivo}
-        imagen={portada}
+        imagen={suya.uri ?? fotoPremio.uri}
+        cuadroCargando={esperaPortada || fotoPremio.cargando}
         arrancar
         cargando={trayendo}
         ancho={width}
@@ -204,7 +208,7 @@ export default function DetalleVideo() {
           accessibilityLabel={rifa ? `Ver la rifa ${video.rifa}` : video.rifa}
           style={({ pressed }) => [estilos.rifa, pressed ? { opacity: 0.7 } : null]}
         >
-          <MiniaturaPremio categoria={rifa?.premio.categoria ?? video.rifa} tono={rifa ? "pino" : "trebol"} lado={48} />
+          <MiniaturaDePremio premio={rifa?.premio ?? { categoria: video.rifa }} tono={rifa ? "pino" : "trebol"} lado={48} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Texto nivel="h3" accessibilityRole="text">
               {video.rifa}

@@ -7,11 +7,13 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { cifrasEnPalabras, cifrasGanadoras, formatearFecha, formatearPesos, loteria, type Rifa, type Rifador, type TamanoRifa } from '@clover/datos-rifadores';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { Boton, FotoPremio, InsigniaVerificado, QrMarcador, TEXTO_NIVEL } from '@clover/ui-web';
-import { BarraAccion, dibujoCategoria } from '@/locales/kit';
+import { Boton, InsigniaVerificado, QrMarcador, TEXTO_NIVEL } from '@clover/ui-web';
+import { BarraAccion } from '@/locales/kit';
 import { copiarTexto } from './comunes';
 import { bajarArchivo, FilaPanel, ListaPanel } from './panel-piezas';
 import { imagenPieza, imagenQr } from './pieza-imagen';
+import { PortadaPremio } from '@/locales/kit/miniatura';
+import { useFotoPremio } from '@/datos/fotos';
 
 export type Pieza = 'historia' | 'publicacion' | 'mensaje' | 'qr';
 
@@ -105,10 +107,9 @@ function VistaPieza({ pieza, rifa, rifador, tamano }: { pieza: Pieza; rifa: Rifa
         <p className="rw-p-qr__legal">{RESPONSABLE}</p>
       </div>
     );
-  const categoria = dibujoCategoria(rifa.premio.categoria);
   return (
     <div className={`rw-p-pieza rw-p-pieza--${pieza}`} role="img" aria-label={`${pieza === 'historia' ? 'Historia' : 'Publicación'} de ${rifa.titulo}: ${formatearPesos(rifa.precio)} el boleto, sortea el ${formatearFecha(rifa.fechaSorteo)}, ${conQueSortea(rifa)}. ${RESPONSABLE}`}>
-      <FotoPremio {...(categoria ? { categoria } : {})} className="rw-p-pieza__foto" />
+      <PortadaPremio premio={rifa.premio} className="rw-p-pieza__foto" />
       <div className="rw-p-pieza__datos">
         <b className="rw-p-pieza__titulo">{rifa.titulo}</b>
         <b className="rw-p-pieza__precio">{formatearPesos(rifa.precio)} el boleto</b>
@@ -151,6 +152,9 @@ export function PestanaCompartir({ rifa, rifador, tamano, piezaInicial = 'histor
   const vista = useRef<HTMLDivElement>(null);
   const p = PIEZAS.find((x) => x.clave === pieza) as (typeof PIEZAS)[number];
   const mensaje = mensajeDeTexto(rifa);
+  // La misma de la vista previa. La imagen espera a que llegue.
+  const foto = useFotoPremio(rifa.premio, 800);
+  const esperaFoto = foto.cargando && (pieza === 'historia' || pieza === 'publicacion');
 
   const crear = async (): Promise<File> => {
     const caja = vista.current as HTMLElement;
@@ -165,6 +169,7 @@ export function PestanaCompartir({ rifa, rifador, tamano, piezaInicial = 'histor
               lineas: [`Sortea el ${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}`, conQueSortea(rifa).replace(/^n/, 'N'), rifa.enlace],
               nivel: rifa.autorizacion ? `${TEXTO_NIVEL.cinco} · ${rifa.autorizacion}` : TEXTO_NIVEL.verificada,
               legal: RESPONSABLE,
+              foto: foto.url,
             },
             caja,
           );
@@ -208,7 +213,7 @@ export function PestanaCompartir({ rifa, rifador, tamano, piezaInicial = 'histor
   };
 
   const principal = (
-    <Boton variante="compra" icono="compartir" cargando={haciendo === 'compartir'} onClick={() => void compartir()}>
+    <Boton variante="compra" icono="compartir" cargando={haciendo === 'compartir' || esperaFoto} onClick={() => void compartir()}>
       {p.compartir}
     </Boton>
   );
@@ -246,7 +251,7 @@ export function PestanaCompartir({ rifa, rifador, tamano, piezaInicial = 'histor
         <p className="rw-p-compartir__nota rw-solo-celular">{p.medida ? `Sale en ${p.medida}. ` : ''}La línea de juego responsable no se puede quitar.</p>
         <div className="rw-p-compartir__botones">
           <span className="rw-solo-escritorio">{principal}</span>
-          <Boton variante="secundario" cargando={haciendo === 'descargar'} onClick={() => void descargar()}>
+          <Boton variante="secundario" cargando={haciendo === 'descargar' || esperaFoto} onClick={() => void descargar()}>
             {pieza === 'mensaje' ? 'Copiar el texto' : 'Descargar'}
           </Boton>
         </div>

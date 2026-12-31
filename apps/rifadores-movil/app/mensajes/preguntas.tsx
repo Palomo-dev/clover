@@ -12,7 +12,7 @@ import { useAlVolver } from "@/datos/alVolver";
 import { mensajeServidor } from "@/datos/errores";
 import { horaBogota } from "@/datos/reloj";
 import { useCarga, useRepositorio, useUltimos } from "@/datos/repositorio";
-import { Boton, BotonIcono, Dialogo, ErrorCarga, Esqueleto, Fila, Hoja, Icono, Lista, MiniaturaPremio, Pantalla, Segmentado, Tarjeta, Texto, TituloGrande } from "@/locales";
+import { Boton, BotonIcono, Dialogo, ErrorCarga, Esqueleto, Fila, Hoja, Icono, Lista, MiniaturaDePremio, MiniaturaPremio, Pantalla, Segmentado, Tarjeta, Texto, TituloGrande } from "@/locales";
 import { claro, color, espacio, esquina, estiloFamilia } from "@/tema";
 import { AvisoAbajo, FilaRadio, FirmaAsistente, LineaSugerido, TarjetaAsistente, useAviso } from "@/flujos/f7/chat";
 import { MAX_NOVEDAD, PREGUNTAS_F7, RESPONDIDAS_F7, RESPONDIDAS_TOTAL, type PreguntaF7 } from "@/flujos/f7/guion";
@@ -211,7 +211,7 @@ export default function Preguntas() {
         onCambiar={setPestana}
       />
       <Tarjeta onPress={() => setHojaRifa(true)} etiqueta={`Rifa: ${rifa?.titulo ?? "todas"}. Cambiar`} style={{ flexDirection: "row", alignItems: "center", padding: 8, paddingRight: 14 }}>
-        {rifa ? <MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" lado={36} /> : <MiniaturaPremio lado={36} />}
+        {rifa ? <MiniaturaDePremio premio={rifa.premio} tono="pino" lado={36} /> : <MiniaturaPremio lado={36} />}
         <Texto nivel="cuerpoFuerte" numberOfLines={1} style={{ flex: 1, fontSize: 15, lineHeight: 20 }}>
           {rifa?.titulo ?? "Todas tus rifas"}
         </Texto>

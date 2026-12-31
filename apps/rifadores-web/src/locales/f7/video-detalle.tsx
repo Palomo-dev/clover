@@ -18,6 +18,7 @@ import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { completoDe, extraDe } from './video-ejemplo';
 import { EtiquetaVideo, Reproductor, selloVideo } from './video-piezas';
+import type { PremioConFoto } from '@/datos/fotos';
 
 const COMPROBACIONES = [
   { titulo: 'Es el premio de la rifa', detalle: 'Comparamos con tus fotos' },
@@ -27,7 +28,7 @@ const COMPROBACIONES = [
 ];
 
 /** El video como quedó subido. El archivo puede pesar mucho: se trae al reproducir, no al entrar. */
-function ReproductorSubido({ video, categoria, rifa, apagado, alFallar }: { video: Video; categoria: string; rifa: Rifa | undefined; apagado: boolean; alFallar: (texto: string) => void }) {
+function ReproductorSubido({ video, premio, rifa, apagado, alFallar }: { video: Video; premio: PremioConFoto; rifa: Rifa | undefined; apagado: boolean; alFallar: (texto: string) => void }) {
   const repo = useRepositorio();
   const portada = useFoto(video.conPortada ? video.id : null, (r) => r.leerPortadaVideo(video.id)).url;
   const [pedido, setPedido] = useState(false);
@@ -36,7 +37,7 @@ function ReproductorSubido({ video, categoria, rifa, apagado, alFallar }: { vide
   return (
     <Reproductor
       titulo={video.titulo}
-      categoria={categoria}
+      premio={premio}
       rifa={rifa}
       duracion={video.duracion}
       apagado={apagado || trayendo}
@@ -235,7 +236,7 @@ export function DetalleVideo({ id, abrir }: { id: string; abrir?: 'retirar' }) {
         <Migas pasos={[{ texto: 'Mis videos', href: '/videos' }, { texto: v.titulo }]} />
       </div>
       <div className="rw-video-detalle">
-        <ReproductorSubido video={v} categoria={rifa?.premio.categoria ?? nombreRifa} rifa={rifa} apagado={estado === 'Retirado'} alFallar={setAviso} />
+        <ReproductorSubido video={v} premio={rifa?.premio ?? { categoria: nombreRifa }} rifa={rifa} apagado={estado === 'Retirado'} alFallar={setAviso} />
         <div className="rw-video-detalle__datos">
           <EtiquetaVideo estado={estado} />
           <h1>{v.titulo}</h1>
@@ -298,7 +299,7 @@ export function DetalleVideo({ id, abrir }: { id: string; abrir?: 'retirar' }) {
             </p>
           ) : null}
 
-          <FilaRifa titulo={nombreRifa} categoria={rifa?.premio.categoria ?? nombreRifa} detalle={rifa ? selloVideo(rifa) : 'Rifa terminada'} {...(rifa ? { href: rutasDeRifa(rifa).resumen } : {})} />
+          <FilaRifa titulo={nombreRifa} premio={rifa?.premio ?? { categoria: nombreRifa }} detalle={rifa ? selloVideo(rifa) : 'Rifa terminada'} {...(rifa ? { href: rutasDeRifa(rifa).resumen } : {})} />
 
           {(estado === 'Publicado' || estado === 'Rechazado') && texto ? (
             <section className="rw-aire-20">
@@ -336,10 +337,10 @@ export function DetalleVideo({ id, abrir }: { id: string; abrir?: 'retirar' }) {
   );
 }
 
-function FilaRifa({ titulo, categoria, detalle, href }: { titulo: string; categoria: string; detalle: string; href?: string }) {
+function FilaRifa({ titulo, premio, detalle, href }: { titulo: string; premio: PremioConFoto; detalle: string; href?: string }) {
   const dentro = (
     <>
-      <MiniaturaPremio categoria={categoria} tono="pino" />
+      <MiniaturaPremio premio={premio} tono="pino" />
       <span className="rw-renglon__texto">
         <b>{titulo}</b>
         <small>{detalle}</small>

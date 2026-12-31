@@ -12,6 +12,7 @@ import { useFoto } from '@/locales/f7m/comun';
 import { EnlaceSalida, Marco } from '@/locales/marcos';
 import { Pie } from '@/locales/marco/navegacion';
 import { DEBE_TENER, NO_PUEDE_TENER, REGLAS_VIDEO, SIN_AUTORIZACION } from './reglas-video';
+import { useFotoPremio, type PremioConFoto } from '@/datos/fotos';
 
 const ESTADOS: Record<EstadoVideo, { icono: NombreIcono; tono: 'activa' | 'exito' | 'alerta' | 'neutra' }> = {
   'En revisión': { icono: 'reloj', tono: 'exito' },
@@ -30,24 +31,24 @@ export function EtiquetaVideo({ estado }: { estado: EstadoVideo }) {
 }
 
 /** El cuadro del video en las listas, con su duración. */
-export function CuadroVideo({ video, categoria, duracion, apagado, className = '', children }: {
-  /** Con su portada guardada, se ve la portada; si no, el dibujo del premio. */
+export function CuadroVideo({ video, premio, duracion, apagado, className = '', children }: {
+  /** Con su portada guardada, se ve la portada; mientras el servidor la saca, la foto del premio. */
   video?: Pick<Video, 'id' | 'conPortada'>;
-  categoria: string;
+  premio: PremioConFoto;
   duracion?: string;
   apagado?: boolean;
   className?: string;
   children?: ReactNode;
 }) {
-  const { url } = useFoto(video?.conPortada ? video.id : null, (r) => r.leerPortadaVideo(video?.id ?? ''));
+  const { url, fallo } = useFoto(video?.conPortada ? video.id : null, (r) => r.leerPortadaVideo(video?.id ?? ''));
   return (
     <span className={`rw-cuadro${apagado ? ' is-apagado' : ''}${className ? ` ${className}` : ''}`} aria-hidden="true">
       {children ??
         (url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt="" />
-        ) : (
-          <MiniaturaPremio categoria={categoria} tono="pino" />
+        ) : video?.conPortada && !fallo ? null : (
+          <MiniaturaPremio premio={premio} tono="pino" />
         ))}
       {duracion ? <span className="rw-cuadro__tiempo">{duracion}</span> : null}
     </span>
@@ -59,7 +60,7 @@ export const selloVideo = (rifa?: { autorizacion?: string | undefined }) => (!ri
 
 /** Video 9:16 con la franja que pone Clover. Sin archivo (`url` nula) es un video de ejemplo: se ve el dibujo del premio. */
 export function Reproductor({
-  categoria,
+  premio,
   rifa,
   url,
   portada,
@@ -71,7 +72,7 @@ export function Reproductor({
   alSinArchivo,
   className = '',
 }: {
-  categoria: string;
+  premio: PremioConFoto;
   rifa?: { autorizacion?: string | undefined } | undefined;
   url?: string | null | undefined;
   /** Lo que se ve antes de reproducir. */
@@ -89,6 +90,8 @@ export function Reproductor({
   const propio = useRef<HTMLVideoElement | null>(null);
   const [corre, setCorre] = useState(false);
   const sello = selloVideo(rifa);
+  const foto = useFotoPremio(portada ? null : premio, 800).url;
+  const tapa = portada ?? foto;
   const tocar = () => {
     const v = propio.current;
     if (!v) return alSinArchivo?.();
@@ -104,7 +107,7 @@ export function Reproductor({
             alMontar?.(v);
           }}
           src={url}
-          {...(portada ? { poster: portada } : {})}
+          {...(tapa ? { poster: tapa } : {})}
           playsInline
           loop
           preload="metadata"
@@ -116,7 +119,7 @@ export function Reproductor({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={portada} alt="" />
       ) : (
-        <MiniaturaPremio categoria={categoria} tono="pino" />
+        <MiniaturaPremio premio={premio} ancho={800} tono="pino" />
       )}
       {duracion ? <span className="rw-cuadro__tiempo">{duracion}</span> : null}
       {encima ?? (

@@ -35,7 +35,7 @@ export function MarcoRifa({
   return (
     <Marco
       activo="rifas"
-      celular={{ titulo: tituloCelular ?? rifa.titulo, atras: rutasDeRifa(rifa).resumen, inicio: rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-ec-mosaico" /> : <MiniaturaPremio categoria={rifa.premio.categoria} className="rw-mini--40" /> }}
+      celular={{ titulo: tituloCelular ?? rifa.titulo, atras: rutasDeRifa(rifa).resumen, inicio: rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-ec-mosaico" /> : <MiniaturaPremio premio={rifa.premio} className="rw-mini--40" /> }}
       capas={capas}
     >
       <h1 className="cl-solo-lector rw-solo-celular">{tituloCelular ?? rifa.titulo}</h1>

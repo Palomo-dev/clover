@@ -31,6 +31,7 @@ import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { rutaDeRifa } from './rutas';
 import { plural } from '@/locales/f7m/comun';
+import type { PremioConFoto } from '@/datos/fotos';
 
 type IdGrupo = 'tocan' | 'venta' | 'revision' | 'sorteo' | 'terminadas';
 
@@ -68,7 +69,7 @@ interface FilaDatos {
   titulo: string;
   estado: EstadoRifa;
   detalle: string;
-  categoria?: string | undefined;
+  premio: PremioConFoto;
   recaudo?: string;
   vendido?: number;
   boletos?: string;
@@ -110,7 +111,7 @@ function filaDeRifa(r: Rifa): FilaDatos {
     titulo: r.titulo,
     estado: r.estado,
     detalle: detalleDe(r),
-    categoria: r.premio.categoria,
+    premio: r.premio,
     ruta: rutaDeRifa(r),
     ...(r.autorizacion ? { autorizacion: r.autorizacion } : {}),
     ...(CON_VENTAS.has(r.estado)
@@ -124,7 +125,7 @@ const filaDeBorrador = (b: BorradorRifa): FilaDatos => ({
   titulo: b.premio.nombre || 'Tu rifa',
   estado: 'Borrador',
   detalle: `Sigue en el paso ${avanceDeBorrador(b).numero} de ${avanceDeBorrador(b).total}`,
-  categoria: b.premio.categoria,
+  premio: b.premio,
   ruta: rutaDeBorrador(b),
 });
 
@@ -146,7 +147,7 @@ function filaPasada(r: RifaPasada, tamanos: readonly TamanoRifa[]): FilaDatos {
     // El sorteo y la lotería están en el historial, a un clic.
     detalle: `${gano}${r.entregado ? `\nPremio entregado el ${formatearFecha(r.entregado)}` : ''}`,
     // Las del historial no traen categoría: el dibujo sale del título.
-    categoria: r.titulo,
+    premio: { categoria: r.titulo, fotosRef: r.fotosRef },
     ruta: '/historial',
     recaudo: formatearPesos(r.vendidos * r.precio),
     vendido: Math.round((r.vendidos * 100) / r.boletos),
@@ -168,7 +169,7 @@ function Fila({ f }: { f: FilaDatos }) {
         href={f.ruta}
         aria-label={[`${f.titulo}, ${estado}`, f.detalle.replace('\n', '. '), f.recaudo ? `Recaudo ${f.recaudo}, ${f.boletos}, ${f.vendido} %` : ''].filter(Boolean).join('. ')}
       >
-        <MiniaturaPremio categoria={f.categoria} tono={a.mini} />
+        <MiniaturaPremio premio={f.premio} tono={a.mini} />
         <span className="rw-fila__que">
           <b>{f.titulo}</b>
           <strong className="rw-solo-celular">{viva ? <SelloGarantias nivel={f.autorizacion ? 'cinco' : 'verificada'} {...(f.autorizacion ? { resolucion: f.autorizacion } : {})} /> : estado}</strong>

@@ -3,12 +3,13 @@ import { act, renderHook } from "@testing-library/react-native";
 import { ErrorRepositorio, crearRepositorioEjemplo, type MensajeAsistente, type RepositorioRifadores } from "@clover/datos-rifadores";
 import type { ReactNode } from "react";
 import { ProveedorRepositorio } from "@/datos/repositorio";
+import { cambiarBorradorVideo, descartarBorradorVideo, leerBorradorVideo } from "@/estado/borradorVideo";
 import { alCambiarBorrador } from "@/estado/cambioDeBorrador";
 import { useConversacion, type Propuesta } from "@/pantallas/asistente/conversacion";
 
 jest.mock("react-native-safe-area-context", () => jest.requireActual("react-native-safe-area-context/jest/mock").default);
 const mockIr = jest.fn();
-jest.mock("expo-router", () => ({ router: { push: (r: unknown) => mockIr(r) }, useFocusEffect: () => undefined }));
+jest.mock("expo-router", () => ({ router: { push: (r: unknown) => mockIr(r), dismissTo: (r: unknown) => mockIr(r) }, useFocusEffect: () => undefined }));
 
 const respuesta: MensajeAsistente = { id: "M1", autor: "asistente", texto: "Vale como mínimo el 30 %.", bloques: [], sugerencias: [], instante: "2026-12-26T10:00:00-05:00" };
 const cambio = (tipo: Propuesta["tipo"]) => ({ tipo, accionId: "AC-1", resumen: "Texto nuevo" }) as unknown as Propuesta;
@@ -81,11 +82,14 @@ describe("conversación con el asistente", () => {
     expect(error).toHaveBeenCalledTimes(1);
   });
 
-  it("el guion abre el video con su texto y descartar no cambia nada", async () => {
+  it("el guion vuelve al video que se está armando, le cambia solo el texto y descartar no cambia nada", async () => {
+    cambiarBorradorVideo({ archivo: { uri: "file:///moto.mp4", nombre: "moto.mp4" }, texto: "Antes" });
     const confirmar = jest.fn(() => Promise.resolve({ donde: "app" as const, aviso: "Listo.", puedeDeshacer: false }));
     const { h } = await abrir({ confirmarCambioAsistente: confirmar, descartarCambioAsistente: jest.fn(() => Promise.resolve()) });
     await act(async () => h.result.current.aplicar(cambio("guion")));
-    expect(mockIr).toHaveBeenCalledWith({ pathname: "/videos/subir", params: { texto: "Texto nuevo" } });
+    expect(mockIr).toHaveBeenCalledWith("/videos/subir");
+    expect(leerBorradorVideo()).toMatchObject({ archivo: { uri: "file:///moto.mp4" }, texto: "Texto nuevo" });
+    descartarBorradorVideo();
     await act(async () => h.result.current.descartar("AC-2"));
     expect(confirmar).toHaveBeenCalledTimes(1);
     expect(h.result.current.items.at(-1)).toMatchObject({ k: "texto", texto: "Listo. No cambié nada." });

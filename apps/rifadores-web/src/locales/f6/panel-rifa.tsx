@@ -301,7 +301,7 @@ function Panel({ d, viejo, variante, recargar }: { d: DatosPanel; viejo: boolean
   const cabecera = (
     <>
       <div className="rw-p-celular rw-solo-celular">
-        {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-p-celular__foto" /> : <MiniaturaPremio categoria={rifa.premio.categoria} tono={etapa === 'terminada' ? 'trebol' : 'pino'} className="rw-p-celular__foto" />}
+        {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-p-celular__foto" /> : <MiniaturaPremio premio={rifa.premio} tono={etapa === 'terminada' ? 'trebol' : 'pino'} className="rw-p-celular__foto" />}
         <div>
           <h1>{rifa.titulo}</h1>
           <p>

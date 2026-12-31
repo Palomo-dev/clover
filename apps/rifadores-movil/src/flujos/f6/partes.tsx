@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentProps, type Rea
 import { BackHandler, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { useBajar } from "@/datos/documentos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
-import { AvisoEmergente, Boton, Esqueleto, Icono, MiniaturaPremio, Texto, type NombreIcono, type Pasos, type TonoMiniatura } from "@/locales";
+import { AvisoEmergente, Boton, Esqueleto, Icono, MiniaturaDePremio, Texto, type NombreIcono, type Pasos, type TonoMiniatura } from "@/locales";
 import { MosaicoCombo } from "@/flujos/combo/piezas";
 import { claro, color, espacio, radio, sombra } from "@/tema";
 
@@ -17,7 +17,7 @@ import { claro, color, espacio, radio, sombra } from "@/tema";
 export function EncabezadoRifa({ rifa, estado, detalle, tono = "pino", lado = 64 }: { rifa: Rifa; estado?: string; detalle?: string; tono?: TonoMiniatura; lado?: number }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-      {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} alto={lado} style={{ width: lado }} /> : <MiniaturaPremio categoria={rifa.premio.categoria} tono={tono} lado={lado} />}
+      {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} alto={lado} style={{ width: lado }} /> : <MiniaturaDePremio premio={rifa.premio} tono={tono} lado={lado} />}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Texto nivel="h3">{rifa.titulo}</Texto>
         <Texto nivel="pie" tono="secundario">

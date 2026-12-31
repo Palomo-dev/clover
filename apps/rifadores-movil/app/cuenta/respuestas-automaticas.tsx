@@ -25,7 +25,7 @@ import {
 import { mensajeServidor } from "@/datos/errores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { sinCorte, useAtras } from "@/flujos/f6/partes";
-import { Boton, BotonIcono, ErrorCarga, Etiqueta, Fila, Grupo, Hoja, InterruptorSolo, Lista, MiniaturaPremio, Pantalla, Seccion, Segmentado, Separador, Tarjeta, Texto, TituloGrande, Vacio } from "@/locales";
+import { Boton, BotonIcono, ErrorCarga, Etiqueta, Fila, Grupo, Hoja, InterruptorSolo, Lista, MiniaturaDePremio, Pantalla, Seccion, Segmentado, Separador, Tarjeta, Texto, TituloGrande, Vacio } from "@/locales";
 import { espacio } from "@/tema";
 import { AvisoBreve, CampoTexto, Dialogo, FilaAccion, FilaMarca, FilasEsqueleto, LogoAsistente, NotaError, useAvisoBreve } from "@/flujos/f7/comun";
 import { REGISTRO_F7, RESUMEN_REGISTRO, TEMAS_F7, type FilaRegistro } from "@/flujos/f7/guion";
@@ -190,7 +190,7 @@ function Formulario({ rifas, variante }: { rifas: RifaConfig[]; variante: string
           {rifas.map(({ rifa }) => (
             <Fila
               key={rifa.id}
-              izquierda={<MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" lado={44} />}
+              izquierda={<MiniaturaDePremio premio={rifa.premio} tono="pino" lado={44} />}
               titulo={rifa.titulo}
               detalle={rifa.autorizacion ? `${TEXTO_NIVEL.cinco} · ${rifa.autorizacion}` : TEXTO_NIVEL.verificada}
               derecha={

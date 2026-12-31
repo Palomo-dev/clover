@@ -176,7 +176,7 @@ export function PremiosDelVideo({
       </div>
       <aside className="rw-vp__video" aria-label="Tu video">
         {url || !primero ? (
-          <Reproductor titulo="Tu video" categoria={primero?.categoria ?? ''} url={url} duracion={reloj(segundos)} alSinArchivo={alSinArchivo} />
+          <Reproductor titulo="Tu video" premio={primero ?? { categoria: '' }} url={url} duracion={reloj(segundos)} alSinArchivo={alSinArchivo} />
         ) : (
           <button type="button" className="rw-vp__muestra" aria-label="Ver el video" onClick={alSinArchivo}>
             <DibujoPremio premio={primero} />

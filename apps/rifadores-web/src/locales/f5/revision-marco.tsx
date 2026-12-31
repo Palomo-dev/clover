@@ -35,7 +35,7 @@ export function MarcoRevision({
           <Migas pasos={[{ texto: 'Mis rifas', href: '/rifas' }, ...(atras === '/rifas' ? [] : [{ texto: rifa.titulo, href: atras }]), { texto: atras === '/rifas' ? rifa.titulo : titulo }]} />
         </div>
         <header className="rw-r-cabeza">
-          {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-r-cabeza__foto" /> : <MiniaturaPremio categoria={rifa.premio.categoria} className="rw-r-cabeza__foto" />}
+          {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-r-cabeza__foto" /> : <MiniaturaPremio premio={rifa.premio} className="rw-r-cabeza__foto" />}
           <div className="rw-r-cabeza__texto">
             <h1>{rifa.titulo}</h1>
             <p>

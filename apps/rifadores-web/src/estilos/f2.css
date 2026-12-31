@@ -432,7 +432,7 @@ button.rw-renglon{cursor:pointer}
 .rw-video-detalle__datos h1{margin-top:12px;font-family:var(--cl-familia-marca);font-size:2rem;line-height:2.375rem;letter-spacing:-.04em;font-weight:800;text-wrap:balance}
 .rw-reproductor{position:relative;display:block;width:100%;aspect-ratio:9/16;overflow:hidden;border-radius:32px 0 32px 32px;background:#000}
 .rw-reproductor > video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.rw-reproductor .rw-mini{padding-bottom:52px}
+.rw-reproductor .rw-mini:not(:has(> img)){padding-bottom:52px}
 .rw-reproductor .rw-mini .cl-ilustracion{width:46%;height:auto}
 .rw-reproductor.is-apagado :is(.rw-mini,video){opacity:.45}
 .rw-reproductor > .rw-cuadro__tiempo{top:14px;right:14px;bottom:auto;left:auto;padding:3px 10px;border-radius:9px;font-size:.8125rem;line-height:1.125rem}

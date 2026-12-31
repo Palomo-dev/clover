@@ -4,7 +4,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from 'react';
 import { agruparMiles, calcularCupo, formatearFecha, formatearHora, HOY, LIMITES_ARCHIVO, type BorradorRifa, type Categoria } from '@clover/datos-rifadores';
-import { Boton, FotoPremio, Icono, Ilustracion } from '@clover/ui-web';
+import { Boton, Icono, Ilustracion } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { Dialogo, dibujoCategoria } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
@@ -12,7 +12,8 @@ import { AsistentePasos, useAbrirAsistente } from './asistente-pasos';
 import { formatearMB, leerPesos, mensajeSubida, revisarArchivo } from './comun';
 import { useAsistente, type Cupo } from './contexto';
 import { archivoListo, nuevaClave, type ArchivoLocal } from './ejemplo';
-import { BotonElegir, CampoForm, describe, Enlace, ErrorTexto, ListaOpciones, Nota, TarjetaFila, useFija, VistaPrevia } from './piezas';
+import { FotoBorrador, BotonElegir, CampoForm, describe, Enlace, ErrorTexto, ListaOpciones, Nota, TarjetaFila, useFija, VistaPrevia } from './piezas';
+import { PortadaPremio } from '@/locales/kit/miniatura';
 
 export const MAX_NOMBRE = 60;
 const MAX_DESCRIPCION = 600;
@@ -113,7 +114,7 @@ function DialogoBorrador({ b, alSeguir, alOtra }: { b: BorradorRifa; alSeguir: (
     >
       <div className="rw-crear__borrador rw-c-borrador">
         <span className="rw-crear__foto">
-          <FotoPremio categoria={dibujoCategoria(b.premio.categoria) ?? 'premio'} />
+          <PortadaPremio premio={b.premio} />
         </span>
         <div>
           <b>{nombre}</b>
@@ -262,7 +263,7 @@ function SeccionFotos({ fotos, categoria, error, alPedir, alAgregar, alQuitar, a
               }}
             >
               <div className="rw-c-foto__imagen" role="img" aria-label={`Foto ${i + 1} del premio${i === 0 ? ', portada' : ''}${f.subiendo ? ', subiendo' : ''}${f.noSirve ? ', no sirve' : ''}`}>
-                <FotoPremio {...(f.url ? { imagen: f.url } : {})} categoria={dibujoCategoria(categoria) ?? 'premio'} />
+                <FotoBorrador foto={f} categoria={categoria} />
               </div>
               {fotos.length > 1 ? (
                 <button

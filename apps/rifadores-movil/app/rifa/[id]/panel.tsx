@@ -67,6 +67,7 @@ import {
 import { BuscarNumero, PantallaTramo, PestanaNumeros, rutaDeNumero, type DatosNumeros, type Nivel } from "@/flujos/f6/numeros";
 import { EncabezadoRifa, FilasDato, Nota, PastillaEnlace, PestanasRifa, Silueta, useAtras, useAviso, useCargaViva } from "@/flujos/f6/partes";
 import { MinimaPanel, PantallaDonde, QuePremioAtrae, estadoMinima, promedioCompra } from "@/flujos/f6/PanelPartes";
+import { useFotoPremio } from "@/datos/fotos";
 import { imagenDe, Pieza, PIEZAS, type DatosPieza, type TipoPieza } from "@/flujos/f6/piezas";
 import { textoDemorados, textoSellados } from "@/flujos/f6/sello";
 import { useSondeo } from "@/pantallas/regalos/comun";
@@ -138,6 +139,8 @@ function PanelRifa() {
 
   const { aviso, avisar, descargar, bajando } = useAviso();
   const dibujoPieza = useRef<Svg>(null);
+  // La imagen que se comparte sale de 1080 de ancho.
+  const portada = useFotoPremio(datos.datos?.datos?.rifa.premio, 360);
   const [creando, setCreando] = useState(false);
   /** El mínimo recién bajado, mientras el panel se vuelve a cargar. */
   const [minima, setMinima] = useState<{ valor: CompraMinima | undefined } | null>(null);
@@ -237,6 +240,7 @@ function PanelRifa() {
   const datosPieza: DatosPieza = {
     premio: rifa.titulo,
     categoria: rifa.premio.categoria,
+    ...(portada.uri ? { foto: portada.uri } : {}),
     precio: rifa.precio,
     fechaSorteo: rifa.fechaSorteo,
     loteria: nombreLoteria,
@@ -286,7 +290,7 @@ function PanelRifa() {
   const accion = terminada || sinCompradores ? undefined : cerradas ? (
     <Boton texto="Ver el sorteo" icono="boleto" bloque onPress={() => ir(rutaSorteo)} />
   ) : pestana === "compartir" ? (
-    <Boton texto={piezaElegida?.compartir ?? "Compartir"} icono="compartir" variante="compra" bloque cargando={creando} onPress={() => void compartirPieza()} />
+    <Boton texto={piezaElegida?.compartir ?? "Compartir"} icono="compartir" variante="compra" bloque cargando={creando || (portada.cargando && pieza !== "mensaje" && pieza !== "qr")} onPress={() => void compartirPieza()} />
   ) : (
     <Boton texto="Compartir" icono="compartir" variante="compra" bloque onPress={() => setPestana("compartir")} />
   );

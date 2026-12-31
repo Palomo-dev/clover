@@ -10,6 +10,7 @@ export function crearContenidoEjemplo({ esperar, intentar, conversaciones }: Con
   const reportadas = new Set<string>();
   return {
     revisarVideoAntes: () => esperar(null),
+    leerFotoPremio: () => Promise.reject(new ErrorRepositorio('no-encontrado', 'El premio de ejemplo no tiene foto.')),
     leerPortadaVideo: () => Promise.reject(new ErrorRepositorio('no-encontrado', 'El video de ejemplo no tiene archivo.')),
     leerArchivoVideo: () => Promise.reject(new ErrorRepositorio('no-encontrado', 'El video de ejemplo no tiene archivo.')),
     listarRespuestasAutomaticas: () => {

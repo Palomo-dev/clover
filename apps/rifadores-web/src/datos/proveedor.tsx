@@ -39,6 +39,9 @@ export function useRepositorio(): RepositorioRifadores {
   return r;
 }
 
+/** Para piezas del kit que también se dibujan sueltas. */
+export const useRepositorioSiHay = (): RepositorioRifadores | null => useContext(Contexto);
+
 export type Carga<T> =
   | { estado: 'cargando'; datos?: undefined; error?: undefined; recargar: () => void }
   | { estado: 'listo'; datos: T; error?: undefined; recargar: () => void }

@@ -138,8 +138,8 @@ export function Carpeta({ d, tipo }: { d: DatosHistorial; tipo: string }) {
     tipo === 'Pólizas' || tipo === 'Resoluciones de autorización'
       ? d.rifas
           .filter((r) => (tipo === 'Pólizas' ? r.poliza?.numero : r.autorizacion))
-          .map((r) => ({ id: r.id, titulo: r.titulo, categoria: r.premio.categoria, detalle: tipo === 'Pólizas' ? (r.poliza?.numero ?? '') : (r.autorizacion ?? '') }))
-      : d.historial.filter((r) => r.entregado).map((r) => ({ id: r.id, titulo: r.titulo, categoria: r.titulo, detalle: `Entregado el ${formatearFecha(r.entregado)}` }));
+          .map((r) => ({ id: r.id, titulo: r.titulo, premio: r.premio, detalle: tipo === 'Pólizas' ? (r.poliza?.numero ?? '') : (r.autorizacion ?? '') }))
+      : d.historial.filter((r) => r.entregado).map((r) => ({ id: r.id, titulo: r.titulo, premio: { categoria: r.titulo, fotosRef: r.fotosRef }, detalle: `Entregado el ${formatearFecha(r.entregado)}` }));
   if (filas.length === 0) return <EstadoCentrado nivel={2} icono="documento" titulo="Todavía no hay documentos" texto="Los guardamos aquí cuando entregues el premio de tu primera rifa." />;
   return (
     <div className="rw-his-ancho rw-his-ancho--860">
@@ -147,7 +147,7 @@ export function Carpeta({ d, tipo }: { d: DatosHistorial; tipo: string }) {
         {filas.map((r, i) => (
           <li key={r.id}>
             <Link className="rw-his-fila" href={rutaVista('visor', { doc: `${suelto} · ${r.titulo}`, rifa: r.id })}>
-              <MiniaturaPremio categoria={r.categoria} tono={TONOS[i % TONOS.length] ?? 'menta'} />
+              <MiniaturaPremio premio={r.premio} tono={TONOS[i % TONOS.length] ?? 'menta'} />
               <span>
                 <b>{r.titulo}</b>
                 <small>{r.detalle}</small>

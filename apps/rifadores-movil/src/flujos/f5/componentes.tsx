@@ -32,7 +32,7 @@ import {
 import { claro, color, esquina, espacio, margen, medida, radio, sombra } from "@/tema";
 import type { ArchivoLocal } from "./almacen";
 import type { FilaCuenta } from "./cuentas";
-import { formatearTamano, horaLocal } from "./datos";
+import { detalleArchivo, formatearTamano, horaLocal } from "./datos";
 import { pasosDe, type ClavePaso } from "./pasos";
 
 /** El signo y la cifra no se separan al cortar el renglón. */
@@ -543,7 +543,7 @@ export function Archivo({ archivo, textoAgregar, etiquetaAgregar, ayuda, icono =
         {tituloLista ?? nombre}
       </Texto>
       <Texto nivel="pie" tono="secundario">
-        {bloqueada ? "Sin cambios" : (detalleLista ?? `${formatearTamano(archivo.bytes)}${archivo.subida ? ` · subida hoy ${archivo.subida}` : ""}`)}
+        {bloqueada ? "Sin cambios" : (detalleLista ?? detalleArchivo(archivo))}
       </Texto>
     </>
   );

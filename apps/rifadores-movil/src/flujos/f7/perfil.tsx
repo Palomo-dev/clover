@@ -6,7 +6,7 @@ import { InsigniaVerificado, LineaResponsable, SelloGarantias } from "@clover/ui
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { formatearBoleto, formatearFecha, formatearPesos, type Rifa, type Rifador, type RifaPasada, type Video } from "@clover/datos-rifadores";
-import { Avatar, Boton, Grupo, Icono, MiniaturaPremio, Progreso, Seccion, Texto, useTema } from "@/locales";
+import { Avatar, Boton, Grupo, Icono, MiniaturaDePremio, type PremioConFoto, Progreso, Seccion, Texto, useTema } from "@/locales";
 import { espacio, margen } from "@/tema";
 import { FilaMetricas, MiniaturaVideo } from "@/flujos/f7/video";
 
@@ -110,7 +110,7 @@ export function VistaPreviaPerfil({
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -margen }} contentContainerStyle={{ paddingHorizontal: margen, gap: 10 }}>
             {videos.map((v) => (
               <View key={v.id} accessible accessibilityLabel={`Video: ${v.titulo}, dura ${v.duracion}`}>
-                <MiniaturaVideo video={v} ancho={132} alto={212} duracion={v.duracion} categoria={rifas.find((r) => r.id === v.rifaId)?.premio.categoria ?? v.titulo} />
+                <MiniaturaVideo video={v} ancho={132} alto={212} duracion={v.duracion} premio={rifas.find((r) => r.id === v.rifaId)?.premio ?? { categoria: v.titulo }} />
               </View>
             ))}
           </ScrollView>
@@ -123,7 +123,7 @@ export function VistaPreviaPerfil({
             {activas.map((r, i) => {
               const vendido = Math.round((r.vendidos / r.boletos) * 100);
               return (
-                <FilaRifa key={r.id} titulo={r.titulo} detalle={`${formatearPesos(r.precio)} · Sorteo ${formatearFecha(r.fechaSorteo)}`} categoria={r.premio.categoria} tono="pino" linea={i > 0}>
+                <FilaRifa key={r.id} titulo={r.titulo} detalle={`${formatearPesos(r.precio)} · Sorteo ${formatearFecha(r.fechaSorteo)}`} premio={r.premio} tono="pino" linea={i > 0}>
                   <View style={{ marginTop: espacio[2] }}>
                     <Progreso valor={vendido} fina etiqueta={`${vendido} % vendido`} />
                   </View>
@@ -143,7 +143,7 @@ export function VistaPreviaPerfil({
                 key={p.id}
                 titulo={p.titulo}
                 detalle={`${p.boletoGanador >= 0 ? `Ganó el ${formatearBoleto(p.boletoGanador, p.cifras)}` : `Sorteo ${formatearFecha(p.fechaSorteo)}`}${p.entregado ? " · Entregado" : ""}`}
-                categoria={p.titulo}
+                premio={{ categoria: p.titulo, fotosRef: p.fotosRef }}
                 tono={tonoPremio(i)}
                 linea={i > 0}
               >
@@ -164,7 +164,7 @@ export function FilaRifa({
   titulo,
   detalle,
   dato,
-  categoria,
+  premio,
   tono,
   lado = 72,
   linea,
@@ -175,7 +175,7 @@ export function FilaRifa({
   detalle: string;
   /** Lo que pesa: «$ 51.200.000 vendidos». */
   dato?: string;
-  categoria: string;
+  premio: PremioConFoto;
   tono: TonoPremio;
   lado?: number;
   /** Línea arriba: todas menos la primera. */
@@ -186,7 +186,7 @@ export function FilaRifa({
   const tema = useTema();
   const contenido = (
     <>
-      <MiniaturaPremio categoria={categoria} tono={tono} lado={lado} />
+      <MiniaturaDePremio premio={premio} tono={tono} lado={lado} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Texto nivel="h3" accessibilityRole="text">
           {titulo}

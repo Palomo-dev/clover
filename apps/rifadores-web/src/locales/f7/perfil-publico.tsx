@@ -531,7 +531,7 @@ function PerfilCompleto({ d, rifador, nombre, descripcion, ciudad, foto }: { d: 
             <ul className="rw-tira-videos">
               {videos.map((v) => (
                 <li key={v.id} aria-label={`${v.titulo}, dura ${v.duracion}`}>
-                  <MiniaturaPremio categoria={d.rifas.find((r) => r.id === v.rifaId)?.premio.categoria ?? v.titulo} tono="pino" />
+                  <MiniaturaPremio premio={d.rifas.find((r) => r.id === v.rifaId)?.premio ?? { categoria: v.titulo }} tono="pino" />
                   <span>{v.duracion}</span>
                 </li>
               ))}
@@ -546,7 +546,7 @@ function PerfilCompleto({ d, rifador, nombre, descripcion, ciudad, foto }: { d: 
                 const vendido = Math.round((r.vendidos / r.boletos) * 100);
                 return (
                   <li key={r.id}>
-                    <MiniaturaPremio categoria={r.premio.categoria} />
+                    <MiniaturaPremio premio={r.premio} />
                     <div>
                       <h3>{r.titulo}</h3>
                       <p>
@@ -567,7 +567,7 @@ function PerfilCompleto({ d, rifador, nombre, descripcion, ciudad, foto }: { d: 
             <ul className="rw-filas rw-rifas-perfil">
               {d.pasadas.map((p, i) => (
                 <li key={p.id}>
-                  <MiniaturaPremio categoria={p.titulo} tono={TONOS[i % TONOS.length] ?? 'menta'} />
+                  <MiniaturaPremio premio={{ categoria: p.titulo, fotosRef: p.fotosRef }} tono={TONOS[i % TONOS.length] ?? 'menta'} />
                   <div>
                     <h3>{p.titulo}</h3>
                     <p>

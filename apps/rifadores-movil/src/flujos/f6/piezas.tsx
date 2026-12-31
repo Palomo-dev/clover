@@ -9,7 +9,7 @@ import { colorear, ilustraciones, type NodoIlustracion } from "@clover/tokens/ca
 import { insigniaVerificado } from "@clover/tokens/insignia";
 import { createElement, type ComponentType, type ReactNode, type RefObject } from "react";
 import { StyleSheet, View } from "react-native";
-import Svg, { Circle, G, Path, Rect, Text as TextoSvg } from "react-native-svg";
+import Svg, { Circle, G, Image as ImagenSvg, Path, Rect, Text as TextoSvg } from "react-native-svg";
 import { dibujoCategoria, Tarjeta, Texto } from "@/locales";
 import { claro, color, espacio, esquina } from "@/tema";
 import { urlDe } from "./logica";
@@ -20,6 +20,8 @@ export type TipoPieza = "historia" | "publicacion" | "mensaje" | "qr";
 export interface DatosPieza {
   premio: string;
   categoria: string;
+  /** La portada del premio (`data:`), para que salga en la imagen. */
+  foto?: string;
   precio: number;
   fechaSorteo: string;
   loteria: string;
@@ -61,7 +63,7 @@ const COMPONENTES = { g: G, path: Path, circle: Circle, rect: Rect } as unknown 
 const COLORES = { tinta: color.estructura, acento: color.protagonista, fondo: color.lienzo };
 const pintar = (nodos: readonly NodoIlustracion[]): ReactNode[] => nodos.map((n, i) => createElement(COMPONENTES[n.tipo], { key: i, ...colorear(n, COLORES) }, n.hijos ? pintar(n.hijos) : undefined));
 
-/** Dibujo del premio arriba y datos en negro sobre Trébol. */
+/** La foto del premio (o su dibujo, si no tiene) arriba y datos en negro sobre Trébol. */
 function PiezaVisual({ d, tipo, dibujo }: { d: DatosPieza; tipo: "historia" | "publicacion"; dibujo: RefObject<Svg | null> }) {
   const { ancho, alto, foto } = MEDIDAS[tipo];
   const categoria = dibujoCategoria(d.categoria);
@@ -87,7 +89,9 @@ function PiezaVisual({ d, tipo, dibujo }: { d: DatosPieza; tipo: "historia" | "p
         <G>
           <Rect x={0} y={0} width={ancho} height={alto} fill={color.protagonista} />
           <Rect x={0} y={0} width={ancho} height={foto} fill={color.energia} />
-          {categoria ? <G transform={`translate(${(ancho - lado) / 2} ${(foto - lado) / 2}) scale(${lado / 48})`}>{pintar(ilustraciones[categoria])}</G> : null}
+          {d.foto ? (
+            <ImagenSvg x={0} y={0} width={ancho} height={foto} href={{ uri: d.foto }} preserveAspectRatio="xMidYMid slice" />
+          ) : categoria ? <G transform={`translate(${(ancho - lado) / 2} ${(foto - lado) / 2}) scale(${lado / 48})`}>{pintar(ilustraciones[categoria])}</G> : null}
           {titulo.map((t, i) => (
             <TextoSvg key={i} x={16} y={yTitulo + alturaTitulo * i} fontFamily={marca} fontWeight="800" fontSize={largo ? 20 : 24} letterSpacing={-0.6} fill={color.sobreProtagonista}>
               {t}

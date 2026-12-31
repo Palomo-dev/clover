@@ -170,7 +170,7 @@ export default function MisVideos() {
             <TarjetaVideo
               key={v.id}
               video={v}
-              cuadro={{ categoria: rifaDe(v)?.premio.categoria ?? v.rifa }}
+              premio={rifaDe(v)?.premio ?? { categoria: v.rifa }}
               onPress={() => router.push({ pathname: "/videos/[id]", params: { id: v.id } })}
               onCorregir={() => router.push({ pathname: "/videos/subir", params: { texto: v.texto, ...(rifaDe(v) ? { rifa: rifaDe(v)?.id } : {}) } })}
             />

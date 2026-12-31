@@ -449,7 +449,7 @@ export function RifaCitada({ rifa, className }: { rifa: Rifa; className?: string
   const estado = ESTADO_CITA[rifa.estado];
   return (
     <Link className={`rw-m-rifa${className ? ` ${className}` : ''}`} href={`/rifas/${rifa.id}`}>
-      <MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" className="rw-m-rifa__foto" />
+      <MiniaturaPremio premio={rifa.premio} tono="pino" className="rw-m-rifa__foto" />
       <span className="rw-m-rifa__texto">
         <b>{rifa.titulo}</b>
         <span>
