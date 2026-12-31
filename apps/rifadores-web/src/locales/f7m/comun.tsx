@@ -8,10 +8,9 @@ import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { fotoEnAncho } from '@clover/tokens/fotos';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { formatearCantidad, formatearFecha, formatearHora, ocultarContactos, validarArchivo, type AvisoOcultado, type Grupo, type PropositoArchivo, type RepositorioRifadores, type Rifa } from '@clover/datos-rifadores';
+import { formatearCantidad, formatearFecha, formatearHora, ocultarContactos, validarArchivo, type AvisoOcultado, type Grupo, type PropositoArchivo, type Rifa } from '@clover/datos-rifadores';
 import { Boton, BotonIcono, Icono, InsigniaVerificado } from '@clover/ui-web';
 import { useEstable, useFoto } from '@/datos/foto-propia';
-import { useRepositorio } from '@/datos/proveedor';
 import { AvisoFlotante, CerrarMenu, Dialogo, FilaMenu, MenuEmergente, MiniaturaPremio } from '@/locales/kit';
 
 /** Lo que `ocultarContactos` deja en lugar de un teléfono o un enlace. */

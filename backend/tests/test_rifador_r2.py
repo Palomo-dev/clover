@@ -255,7 +255,10 @@ def test_ventas_recientes_agrupa_por_compra_y_no_muestra_datos_sensibles(cliente
     assert primera["medio"] == "nequi" and primera["medio_visible"] == "Nequi"
     assert primera["hora"].endswith("-05:00")
     assert segunda["alias"] == "Comprador" and segunda["numeros"] == "0005" and segunda["medio"] is None
-    assert set(primera) == {"alias", "nombre_publico", "numeros", "cantidad", "total", "medio", "medio_visible", "hora"}
+    assert set(primera) == {
+        "alias", "nombre_publico", "foto_url", "numeros", "cantidad", "total", "medio", "medio_visible", "hora",
+    }  # fmt: skip
+    assert primera["foto_url"] is None  # no ha dicho que muestre su foto
     _texto_sin_datos_sensibles(r.text)
     assert "Restrepo" not in r.text
 

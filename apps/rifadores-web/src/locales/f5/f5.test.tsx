@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { crearRepositorioEjemplo, NOTA_POR_VALIDAR, REGLAS, type RepositorioRifadores } from '@clover/datos-rifadores';
 import { borradorVacio } from './ejemplo';
 import { ProveedorDatos } from '@/datos/proveedor';
