@@ -93,7 +93,7 @@ export function historialPasos(eventos: EventoLinea[], rifa: Pick<Rifa, "vendido
       case "Resultado": {
         const r = rifa?.resultado;
         if (!e.hecho || !r) return "Se publica aquí después del sorteo";
-        return `${loteria ? "Premio mayor" : "Número al azar"} ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ""} · ganó el ${r.numeroGanador}`;
+        return loteria ? `Premio mayor ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ""} · ganó el ${r.numeroGanador}` : `Ganó el ${r.numeroGanador}`;
       }
       case "Entrega del premio":
         return e.hecho ? "Entregado a la persona ganadora" : rifa?.resultado ? "En coordinación" : "Pendiente";

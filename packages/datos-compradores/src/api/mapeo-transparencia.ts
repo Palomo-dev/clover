@@ -517,7 +517,7 @@ export function sorteoDe(json: unknown, prueba?: unknown): SorteoRifa {
             ejemplo: {
               numeroAleatorio: '…6 4673 31508',
               ultimasCifras: '31508'.slice(-cifras),
-              boletoGanador: '31508'.slice(-cifras),
+              boletoGanador: textoNumero(Number('31508'.slice(-cifras)), cifrasBoleto),
               nota: 'Es un ejemplo. El número real se conoce solo en el sorteo.',
             },
             sinVender: { titulo: 'Si el número cae en un boleto sin vender', texto: texto(regla.sin_vender) ?? '' },

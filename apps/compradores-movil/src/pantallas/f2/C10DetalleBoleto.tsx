@@ -464,7 +464,7 @@ export function pasosLinea(d: {
       titulo: "Resultado",
       hecho: resultadoHecho,
       texto: r && d.ganadorNumero
-        ? `${rifa.loteria ? "Premio mayor" : "Número al azar"} ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ""}. Ganó el ${d.ganadorNumero}.`
+        ? `${rifa.loteria ? `Premio mayor ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ""}. ` : ""}Ganó el ${d.ganadorNumero}.`
         : "Lo publicamos aquí cuando lo confirmemos en dos fuentes.",
     },
     {

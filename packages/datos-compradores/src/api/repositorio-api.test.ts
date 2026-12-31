@@ -712,6 +712,7 @@ describe('mapeo', () => {
     expect(loteriaDe('boyaca')).toBe('Boyacá');
     expect(loteriaDe({ codigo: 'tolima', nombre: 'Lotería del Tolima' })).toBe('Tolima');
     expect(loteriaDe('huila')).toBe('Huila');
+    expect(loteriaDe('Número aleatorio')).toBe('');
     expect(titularCorto('Laura Restrepo')).toBe('Laura R.');
     expect(titularCorto('Laura R.')).toBe('Laura R.');
     // Con dos nombres o dos apellidos manda el nombre público de la API; sin él, nunca se adivina el apellido.

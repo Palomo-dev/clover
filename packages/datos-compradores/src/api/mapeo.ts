@@ -174,6 +174,8 @@ function sinTildes(texto: string): string {
 export function loteriaDe(valor: { codigo?: string; nombre?: string } | string | null | undefined): Loteria {
   const texto = typeof valor === 'string' ? valor : (valor?.nombre ?? valor?.codigo ?? '');
   const clave = sinTildes(texto).toLowerCase().replace(/^loteria de(l)?\s+/, '').trim();
+  // Las rifas con número al azar llegan como «Número aleatorio»: aquí no tienen lotería.
+  if (clave === 'numero aleatorio') return '' as Loteria;
   const loteria = LOTERIAS[clave] ?? Object.entries(LOTERIAS).find(([k]) => clave.includes(k))?.[1];
   // El dominio solo conoce unas loterías; otra se muestra con su nombre tal cual.
   return loteria ?? (texto.replace(/^Lotería de(l)?\s+/, '') as Loteria);
@@ -736,7 +738,8 @@ export function resultadoDe(r: C.ResultadoPublico): ResultadoSorteo | null {
     rifaId: r.rifa_codigo,
     fechaSorteo: fechaApi(r.fecha_sorteo),
     loteria: loteriaDe(r.loteria),
-    premioMayor: r.numero_premio_mayor ?? '',
+    // Con número al azar no hay premio mayor: van las cifras que contaron, que son las que dan el boleto.
+    premioMayor: r.numero_premio_mayor ?? r.cifras_ganadoras ?? r.numero_ganador,
     numeroGanador: r.numero_ganador,
     vendidosAlCierre: r.boletos_vendidos ?? 0,
     confirmadoEn: fechaApi(r.confirmado_en),
@@ -1065,7 +1068,7 @@ function resultadoDeVerificacion(v: C.Verificacion): ResultadoSorteo | undefined
     rifaId: v.rifa_codigo ?? '',
     fechaSorteo: fechaApi(v.fecha_sorteo),
     loteria: loteriaDe(v.loteria),
-    premioMayor: r.numero_premio_mayor ?? '',
+    premioMayor: r.numero_premio_mayor ?? r.numero_ganador_texto,
     numeroGanador: r.numero_ganador_texto,
     vendidosAlCierre: v.vendidos ?? 0,
     confirmadoEn: fechaApi(r.confirmado_en),

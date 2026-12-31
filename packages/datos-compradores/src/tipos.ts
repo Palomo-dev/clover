@@ -376,7 +376,8 @@ export interface ResultadoSorteo {
   rifaId: Id;
   fechaSorteo: FechaISO;
   loteria: Loteria;
-  premioMayor: string; // «4058»
+  /** «4058». Con número al azar, las cifras que contaron: «34». */
+  premioMayor: string;
   serie?: string; // «117»
   numeroGanador: string; // «0058»
   vendidosAlCierre: number;
