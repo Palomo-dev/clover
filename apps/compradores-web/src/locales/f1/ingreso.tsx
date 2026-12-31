@@ -11,6 +11,7 @@ import {
   limpiarCelular,
   validarCelular,
   validarCorreo,
+  type Comprador,
   type TipoDocumento,
 } from '@clover/datos-compradores';
 import { Campo, Casilla, Entrada, Icono } from '@clover/ui-web';
@@ -160,6 +161,7 @@ export function FormularioIngreso({
   enCompra,
   alCuentaNueva,
   medioInicial,
+  retomada,
 }: {
   pasoInicial?: PasoIngreso;
   /** Paso controlado desde fuera (el atrás del encabezado de celular). */
@@ -175,16 +177,18 @@ export function FormularioIngreso({
   alCuentaNueva?: (contacto: string) => void;
   /** El que ya escogió en la pantalla anterior. */
   medioInicial?: 'celular' | 'correo';
+  /** Ya confirmó su código otra vez y le faltaron los datos: no se le pide de nuevo. */
+  retomada?: Pick<Comprador, 'correo' | 'celular'>;
 }) {
   const repo = useRepositorio();
-  const { marcarIngreso } = useSesion();
+  const { marcarIngreso, refrescar } = useSesion();
   const uid = useId();
-  const [pasoInterno, setPaso] = useState<PasoIngreso>(pasoInicial);
+  const [pasoInterno, setPaso] = useState<PasoIngreso>(retomada ? 'datos' : pasoInicial);
   const paso = pasoControlado ?? pasoInterno;
   const conCelular = useIngresoCelular();
-  const [elegido, setMedio] = useState<'celular' | 'correo' | null>(medioInicial ?? null);
-  const [celular, setCelular] = useState(pasoInicial === 'contacto' ? '' : '300 000 0000');
-  const [correo, setCorreo] = useState('');
+  const [elegido, setMedio] = useState<'celular' | 'correo' | null>(retomada ? (retomada.correo ? 'correo' : 'celular') : (medioInicial ?? null));
+  const [celular, setCelular] = useState(retomada ? retomada.celular : pasoInicial === 'contacto' ? '' : '300 000 0000');
+  const [correo, setCorreo] = useState(retomada?.correo ?? '');
   const medio = !conCelular ? 'correo' : (elegido ?? (correo ? 'correo' : 'celular'));
   const [errorContacto, setErrorContacto] = useState<string | undefined>();
   const [enviando, setEnviando] = useState(false);
@@ -270,7 +274,11 @@ export function FormularioIngreso({
       } else if (alCuentaNueva) {
         sale = true;
         alCuentaNueva(contacto);
-      } else irA('datos');
+      } else {
+        // Si sale ahora, la web sabe que quedó a medias y no lo toma por una cuenta.
+        void refrescar();
+        irA('datos');
+      }
     } catch (e) {
       if (e instanceof ErrorDatos && e.codigo === 'codigo_invalido') {
         const quedan = intentos - 1;
@@ -484,7 +492,9 @@ export function FormularioIngreso({
             void enviarDatos();
           }}
         >
-          {titulo('datos', '¿A nombre de quién?', 'El boleto queda a tu nombre. Usa los datos de tu documento: los pedimos si ganas.')}
+          {enCompra
+            ? titulo('datos', '¿A nombre de quién?', 'El boleto queda a tu nombre. Usa los datos de tu documento: los pedimos si ganas.')
+            : titulo('datos', 'Crea tu cuenta', 'Usa los datos de tu documento: los pedimos si ganas.')}
           <p className="cw-ingreso__contacto">
             <Icono nombre="check-circulo" tamano={20} />
             {medio === 'celular' ? `+57 ${contactoVisible}` : contactoVisible}

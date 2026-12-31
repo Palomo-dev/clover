@@ -22,7 +22,7 @@ export default function PaginaIngresoCompra() {
   const router = useRouter();
   const params = useSearchParams();
   const repo = useRepositorio();
-  const { comprador, cargando: cargandoSesion } = useSesion();
+  const { comprador, porTerminar, cargando: cargandoSesion } = useSesion();
   const compra = useCompra();
   const pedido = params.get('paso') as PasoIngreso | null;
   const [paso, setPaso] = useState<PasoIngreso>(pedido ?? 'contacto');
@@ -84,6 +84,18 @@ export default function PaginaIngresoCompra() {
     const q = compra.reserva ? '' : `?rifa=${compra.rifa.id}&numeros=${compra.numeros.join(',')}`;
     router.push(`/compra/${compra.idReserva}/registro${q}`);
   };
+
+  // Ya confirmó su código antes y salió sin dar sus datos: no se le pide otro.
+  const retomada = useRef<boolean | null>(null);
+  const contactoPorTerminar = porTerminar ? porTerminar.correo || porTerminar.celular : null;
+  useEffect(() => {
+    if (cargandoSesion || pedido) return;
+    retomada.current ??= Boolean(contactoPorTerminar);
+    if (!retomada.current || !contactoPorTerminar || compra.estado !== 'listo') return;
+    memoria.guardarCuentaNueva({ contacto: contactoPorTerminar });
+    const q = compra.reserva ? '' : `?rifa=${compra.rifa.id}&numeros=${compra.numeros.join(',')}`;
+    router.replace(`/compra/${compra.idReserva}/registro${q}`);
+  }, [cargandoSesion, pedido, contactoPorTerminar, compra, router]);
 
   const volver = () => {
     if (paso === 'datos') return setPaso('codigo');

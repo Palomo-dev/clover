@@ -24,7 +24,8 @@ beforeEach(() => {
 
 describe("C1 · Rifas", () => {
   it("muestra las rifas en venta con sus datos y abre la ficha al tocar una tarjeta", async () => {
-    await pintar(<C1Rifas />);
+    /* Sin nadie en vivo: con uno, la moto sale también arriba (`pruebas/vivo`). */
+    await pintar(<C1Rifas />, { repositorio: crearRepoPrueba({ vivo: { escenas: {} } }) });
     expect(await screen.findByText("Moto Yamaha MT-03 2027")).toBeTruthy();
     expect(screen.getByText("Portátil 14 pulgadas")).toBeTruthy();
     expect(screen.getByText("4 rifas para ti")).toBeTruthy();

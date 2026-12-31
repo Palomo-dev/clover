@@ -26,6 +26,8 @@ interface Opciones {
   alConflicto: (c: ConflictoReserva) => void;
   alAvisar: (texto: string) => void;
   alPerderConexion: () => void;
+  /** Si los números van en una hoja: la cierra antes de abrir otra cosa. */
+  alSalir?: () => Promise<void>;
 }
 
 /** Quita la cabecera de «Elige tus números» mientras la pantalla de ubicación, que trae la suya, la cubre. */
@@ -41,7 +43,7 @@ function Encima({ children }: { children: ReactNode }) {
   return <View style={StyleSheet.absoluteFill}>{children}</View>;
 }
 
-export function useReservar(rifa: Rifa, { alReservar, alConflicto, alAvisar, alPerderConexion }: Opciones) {
+export function useReservar(rifa: Rifa, { alReservar, alConflicto, alAvisar, alPerderConexion, alSalir }: Opciones) {
   const repo = useRepositorio();
   const app = useApp();
   const permiso = usePermiso("ubicacion");
@@ -62,6 +64,7 @@ export function useReservar(rifa: Rifa, { alReservar, alConflicto, alAvisar, alP
       compra.guardarSeleccion(rifa.id, []);
       void recargarControl();
       alReservar();
+      if (alSalir) await alSalir();
       if (app.sesion) {
         router.push(`/compra/${r.id}`);
       } else {
@@ -73,11 +76,13 @@ export function useReservar(rifa: Rifa, { alReservar, alConflicto, alAvisar, alP
       const porControl = frenoDe(e);
       if (porControl) {
         /* Su límite, su pausa o su autoexclusión: se dice qué sí puede hacer. */
+        if (alSalir) await alSalir();
         setFreno({ freno: porControl, numeros });
         void recargarControl();
       } else if (e instanceof ErrorDatos && e.codigo === "sin_sesion") {
         /* El repositorio no reserva sin sesión: los números esperan apartados aquí hasta que la persona ingrese (C5). */
         compra.setEnCurso({ rifaId: rifa.id, numeros, vence: new Date(Date.now() + DURACION_RESERVA_MS).toISOString(), reservaId: null });
+        if (alSalir) await alSalir();
         app.setDespuesDeIngresar(null);
         router.push("/ingreso");
       } else if (e instanceof ErrorDatos && e.codigo === "no_disponible") {
@@ -87,8 +92,10 @@ export function useReservar(rifa: Rifa, { alReservar, alConflicto, alAvisar, alP
         else alAvisar(e.message);
       } else if (pideUbicacion(e) || (lugares && soloPorRegistro(lugares))) {
         /* Cuenta dónde está, no dónde vive: si el servidor respondió por su registro, se le pide la ubicación. */
+        if (alSalir) await alSalir();
         setSitio({ paso: { tipo: "confirma" }, numeros });
       } else if (lugares) {
+        if (alSalir) await alSalir();
         setSitio({ paso: { tipo: "fuera", lugares }, numeros });
       } else if (e instanceof ErrorDatos && e.codigo !== "sin_conexion" && e.message) {
         /* Compra mínima, ventas en pausa, registro por actualizar…: se dice la razón. */

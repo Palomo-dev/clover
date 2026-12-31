@@ -82,6 +82,8 @@ describe("enlaces", () => {
     ["/mensajes?ver=solicitudes", "/solicitudes"],
     ["/mensajes/c-dani-rz", "/conversacion/c-dani-rz"],
     ["/rifas/moto-yamaha-mt03/resultado", "/rifa/moto-yamaha-mt03/resultado"],
+    ["https://goclover.app/rifas/RF-00142/en-vivo", "/rifa/RF-00142/en-vivo"],
+    ["/rifas/moto-yamaha-mt03/en-vivo", "/rifa/moto-yamaha-mt03/en-vivo"],
     ["/boleto/b-0318", "/boleto/b-0318"],
     ["/perfil/cuenta/reclamos", "/reclamo"],
     ["/perfil/cuenta/reclamos/REC-2026-0031", "/reclamo/REC-2026-0031"],

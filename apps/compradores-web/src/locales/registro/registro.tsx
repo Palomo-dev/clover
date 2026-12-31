@@ -341,7 +341,7 @@ export interface PropsRegistro {
 
 /** Su documento ya tiene otra cuenta: entra con esa. Aquí no se dice nada más de ella. */
 function DocumentoEnUso({ cedula, alSoltar }: { cedula: boolean; /** La reserva es de esta cuenta y con ella no se puede pagar: queda libre. */ alSoltar?: () => void }) {
-  const { comprador, salir } = useSesion();
+  const { comprador, porTerminar, salir } = useSesion();
   return (
     <div role="alert">
       <EstadoCentrado
@@ -357,7 +357,7 @@ function DocumentoEnUso({ cedula, alSoltar }: { cedula: boolean; /** La reserva 
               href="/ingresar"
               onClick={() => {
                 alSoltar?.();
-                if (comprador) void salir().catch(() => undefined);
+                if (comprador || porTerminar) void salir().catch(() => undefined);
               }}
             >
               Entrar a mi cuenta

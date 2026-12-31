@@ -131,7 +131,7 @@
   .cw-des__video{height:100%}
   .cw-des__medio{border-radius:0}
   .cw-des__medio::after{background:linear-gradient(180deg,rgba(0,0,0,.6),transparent 150px,transparent calc(100% - 460px),rgba(0,0,0,.9))}
-  .cw-des__arriba{top:0;left:20px;right:8px}
+  .cw-des__arriba{top:calc(8px + env(safe-area-inset-top));left:20px;right:8px}
   .cw-des__arriba nav{gap:20px}
   .cw-des__arriba nav a{font-size:1.0625rem}
   .cw-des__pie{left:20px;right:20px;bottom:var(--piso)}

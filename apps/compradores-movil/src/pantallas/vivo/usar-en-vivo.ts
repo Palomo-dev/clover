@@ -1,0 +1,149 @@
+/**
+ * Lo que necesita la pantalla del en vivo: la página de la rifa, el pulso que la mantiene al día y lo que hace quien mira.
+ * El pulso va sin sesión (lo comparten todos), se detiene si la app o la pantalla no están a la vista y se pone al día al volver.
+ */
+import { ErrorDatos, PULSO_VIVO_MS, type ComentarioVivo, type PaginaVivo, type PulsoVivo } from "@clover/datos-compradores";
+import { useRef, useState } from "react";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { useApp } from "@/estado/app";
+import { useCadaTanto } from "@/navegacion/aLaVista";
+
+/** Sin nadie al aire basta con mirar cada tanto si ya salió. */
+export const ESPERA_VIVO_MS = 15_000;
+/** Si a los 20 s mi comentario no ha llegado en el pulso, ya no está: alguien lo quitó. */
+const COMENTARIO_PERDIDO_MS = 20_000;
+/** Con dos pulsos perdidos seguidos se dice que se está reconectando. */
+const FALLAS_PARA_AVISAR = 2;
+
+const SIN_ENVIAR = "No pudimos enviarlo. Revisa tu conexión e inténtalo de nuevo.";
+export const SIN_GUARDAR = "No pudimos guardarlo. Inténtalo de nuevo.";
+export const motivoDe = (e: unknown, sinMotivo = SIN_ENVIAR): string => (e instanceof ErrorDatos && e.codigo !== "sin_conexion" && e.message ? e.message : sinMotivo);
+export const noExiste = (e: unknown): boolean => e instanceof ErrorDatos && e.codigo === "no_encontrado";
+
+/** `clave` no cambia aunque el comentario pase de «enviando» a tener id. */
+export type ComentarioEnLista = ComentarioVivo & { clave: string };
+
+interface Propio {
+  clave: number;
+  texto: string;
+  desde: number;
+  /** El del servidor, cuando ya lo recibió. */
+  id?: string;
+}
+
+export function useEnVivo(rifaId: string) {
+  const repo = useRepositorio();
+  const { sesion } = useApp();
+  const carga = useCarga((r) => r.enVivo(rifaId), [rifaId, sesion?.id]);
+  // Al volver a leer la página (el en vivo terminó) se sigue viendo la que había.
+  const [pagina, setPagina] = useState<PaginaVivo | null>(null);
+  if (carga.estado === "listo" && carga.datos !== pagina) setPagina(carga.datos);
+
+  const [pulso, setPulso] = useState<PulsoVivo | null>(null);
+  const [fallas, setFallas] = useState(0);
+  const [propios, setPropios] = useState<Propio[]>([]);
+  // El mío se ve antes de tener id: conserva su lugar en la lista cuando llega en el pulso.
+  const [mios, setMios] = useState<Record<string, number>>({});
+  const [gusta, setGusta] = useState<{ dado: boolean; cuantos: number } | null>(null);
+  const siguiente = useRef(0);
+
+  const ahora: PulsoVivo = pulso ?? pagina?.ahora ?? { enVivo: false, estado: "nada" };
+  const { recargar } = carga;
+
+  const pedir = async () => {
+    try {
+      const p = await repo.pulsoEnVivo(rifaId);
+      setPulso(p);
+      setFallas(0);
+      if (p.enVivo) {
+        const llegaron = new Set(p.comentarios.map((c) => c.id));
+        const limite = Date.now() - COMENTARIO_PERDIDO_MS;
+        setPropios((l) => l.filter((c) => !c.id || (!llegaron.has(c.id) && c.desde > limite)));
+      }
+      // Empezó o terminó: cambia lo demás de la página (la grabación, lo programado, si puede comentar).
+      if (p.enVivo !== ahora.enVivo) void recargar();
+    } catch (e) {
+      setFallas((n) => n + 1);
+      if (noExiste(e)) void recargar();
+    }
+  };
+  useCadaTanto(pedir, ahora.enVivo ? PULSO_VIVO_MS : ESPERA_VIVO_MS, pagina !== null);
+
+  /** `null` si quedó; si no, el motivo en palabras para devolver el texto al campo. */
+  const comentar = async (texto: string): Promise<string | null> => {
+    const clave = (siguiente.current += 1);
+    setPropios((l) => [...l, { clave, texto, desde: Date.now() }]);
+    try {
+      const { id } = await repo.comentarEnVivo(rifaId, texto);
+      setMios((m) => ({ ...m, [id]: clave }));
+      setPropios((l) => l.map((c) => (c.clave === clave ? { ...c, id } : c)));
+      return null;
+    } catch (e) {
+      setPropios((l) => l.filter((c) => c.clave !== clave));
+      return motivoDe(e);
+    }
+  };
+
+  const delPulso = ahora.enVivo ? ahora.meGusta : 0;
+  /** Uno por persona, no se quita. Se ve al instante; si falla, vuelve atrás y lanza el error. */
+  const darMeGusta = async () => {
+    setGusta({ dado: true, cuantos: delPulso + 1 });
+    try {
+      const cuantos = await repo.meGustaEnVivo(rifaId);
+      setGusta({ dado: true, cuantos });
+    } catch (e) {
+      setGusta(null);
+      throw e;
+    }
+  };
+
+  const llegaron = ahora.enVivo ? new Set(ahora.comentarios.map((c) => c.id)) : null;
+  const comentarios: ComentarioEnLista[] = !ahora.enVivo
+    ? []
+    : [
+        ...ahora.comentarios.map((c): ComentarioEnLista => ({ ...c, clave: mios[c.id] ? `mio-${mios[c.id]}` : c.id })),
+        ...propios
+          .filter((c) => !c.id || !llegaron?.has(c.id))
+          .map((c): ComentarioEnLista => ({ clave: `mio-${c.clave}`, id: c.id ?? `mio-${c.clave}`, autor: pagina?.mio?.esMio ? "rifador" : "comprador", alias: sesion?.alias ?? "", texto: c.texto, en: new Date(c.desde).toISOString() })),
+      ].slice(-50);
+
+  return {
+    pagina,
+    error: carga.estado === "error" ? carga.error : null,
+    reintentar: () => {
+      setPulso(null);
+      setFallas(0);
+      carga.reintentar();
+    },
+    ahora,
+    sinSenal: fallas >= FALLAS_PARA_AVISAR,
+    comentarios,
+    comentar,
+    leGusta: gusta?.dado ?? pagina?.mio?.meGusta ?? false,
+    meGusta: Math.max(delPulso, gusta?.cuantos ?? 0),
+    darMeGusta,
+  };
+}
+
+/** Prende y apaga el recordatorio de un en vivo. Se ve al instante y vuelve atrás si falla. */
+export function useRecordarVivo(rifaId: string, inicial: boolean) {
+  const repo = useRepositorio();
+  const [elegido, setElegido] = useState<boolean | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const activo = elegido ?? inicial;
+  /** `null` si quedó; si no, el motivo. */
+  const alternar = async (): Promise<string | null> => {
+    setElegido(!activo);
+    setOcupado(true);
+    try {
+      await repo.recordarEnVivo(rifaId, !activo);
+      return null;
+    } catch (e) {
+      setElegido(activo);
+      return motivoDe(e, SIN_GUARDAR);
+    } finally {
+      setOcupado(false);
+    }
+  };
+  return { activo, ocupado, alternar };
+}

@@ -243,6 +243,8 @@ const FRASES: Readonly<Record<string, readonly [en: string, pt: string]>> = {
   "Usar mi correo": ["Use my email", "Usar meu e-mail"],
   "Confirmar": ["Confirm", "Confirmar"],
   "Reenviar código": ["Resend code", "Reenviar código"],
+  "Crea tu cuenta": ["Create your account", "Crie sua conta"],
+  "Usa los datos de tu documento: los pedimos si ganas.": ["Use the details on your ID: we'll ask for them if you win.", "Use os dados do seu documento: pedimos se você ganhar."],
   "¿A nombre de quién?": ["In whose name?", "No nome de quem?"],
   "El boleto queda a tu nombre. Usa los datos de tu documento: los pedimos si ganas.": ["The ticket will be in your name. Use the details on your ID: we'll ask for them if you win.", "O bilhete fica no seu nome. Use os dados do seu documento: vamos pedir se você ganhar."],
   "Nombres": ["First names", "Nomes"],

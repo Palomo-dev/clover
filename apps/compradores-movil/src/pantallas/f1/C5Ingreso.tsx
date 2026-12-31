@@ -14,7 +14,7 @@ import {
 } from "@clover/datos-compradores";
 import { CODIGO_EJEMPLO } from "@clover/datos-compradores/ejemplo";
 import { Campo as CampoBase, CodigoVerificacion, Selector } from "@clover/ui-movil";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { View, type ScrollView, type TextInput } from "react-native";
 import { configuracion } from "@/config";
@@ -49,7 +49,9 @@ export default function C5Ingreso() {
   const [retomada] = useState(() => app.porTerminar);
   const [paso, setPaso] = useState<1 | 2 | 3>(retomada ? 3 : 1);
   const conCelular = useIngresoCelular();
-  const [elegido, setModo] = useState<Modo | null>(null);
+  /* «Entrar con tu correo» ya lo escogió. */
+  const { con } = useLocalSearchParams<{ con?: string }>();
+  const [elegido, setModo] = useState<Modo | null>(con === "correo" ? "correo" : null);
   const [celular, setCelular] = useState(retomada && !retomada.correo ? retomada.celular : "");
   const [correo, setCorreo] = useState(retomada?.correo ?? "");
   const modo: Modo = !conCelular ? "correo" : (elegido ?? (correo ? "correo" : "celular"));

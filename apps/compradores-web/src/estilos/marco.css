@@ -157,7 +157,11 @@ body.cl-app{background:var(--cl-pagina)}
   .cw-cabecera a:has(.cl-avatar){text-decoration:none}
   .cw-cabecera__firma img{display:block;width:112px;height:auto}
   .cw-cabecera .cl-btn--compacto{margin-right:8px}
-  .cw-sitio--oscuro .cw-cabecera{background:#000}
+  /* Sin cabecera, como en la app (ver marco.tsx) */
+  .cw-raiz.cw-sin-cabeza{--cw-cabeza:calc(12px + env(safe-area-inset-top))}
+  .cw-sin-cabeza main{position:relative;padding-top:var(--cw-cabeza)}
+  .cw-sin-cabeza:is(.cw-sitio--oscuro,.cw-con-foto,:has([data-panel="conversacion"])){--cw-cabeza:0px}
+  .cw-atras-encima{position:absolute;z-index:3;top:calc(12px + env(safe-area-inset-top));left:16px;width:44px;height:44px;color:#fff}
   .cw-sitio--oscuro .cl-tabbar{background:rgba(0,0,0,.82)}
   .cw-invitacion{display:flex;align-items:center;min-height:56px;padding:4px 4px 4px 20px;gap:12px;background:var(--cl-energia);color:var(--cl-sobre-energia);border:0}
   .cw-invitacion img{flex:none;width:40px;height:40px;margin-left:-8px}

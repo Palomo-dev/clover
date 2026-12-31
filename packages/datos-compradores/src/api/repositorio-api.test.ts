@@ -1526,6 +1526,14 @@ describe('reserva y pago', () => {
     expect(pago.referencia).toBe('PAG-0001');
   });
 
+  it('una reserva hecha con la cuenta no se vuelve a asociar', async () => {
+    const { repo, llamadas, ingresar } = compra();
+    ingresar();
+    // Llega de otra pestaña o de antes de recargar: este equipo no tiene su código.
+    expect((await repo.asociarReserva(RESERVA)).id).toBe(RESERVA);
+    expect(llamadas.some((l) => l.ruta.endsWith('/asociacion'))).toBe(false);
+  });
+
   it('asocia sola la reserva sin sesión al pagar', async () => {
     const { repo, llamadas, ingresar } = compra();
     await repo.reservar(MOTO, ['0700']);

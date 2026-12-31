@@ -3,7 +3,8 @@
 /**
  * Marcos de página: cada pantalla elige el suyo.
  * - `Marco`: menú lateral y barra superior (escritorio), cabecera y barra flotante (tableta), cabecera y pestañas
- *   (celular), y pie opcional.
+ *   (celular), y pie opcional. En celular, como en la app: la firma con avisos y perfil va solo en Rifas; Descubrir, la
+ *   rifa, Boletos y Mensajes empiezan arriba del todo, y las páginas internas llevan atrás y título.
  * - `useSalirCompra`: diálogo «¿Salir de la compra?» (el marco de la compra, sin menú, vive en locales/f1/compra).
  * El diálogo de reportar (C29) se monta aquí: se abre con `?reportar=<objeto>:<id>` desde cualquier pantalla.
  * `avisarAlLlegar(texto)` deja un Aviso (información) para la próxima página («Tu cuenta fue eliminada.», C16).
@@ -11,9 +12,11 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { Reserva } from '@clover/datos-compradores';
+import { useIdioma } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
 import { DialogoReportar } from './f3/reportar';
 import { BarraPestanas, BarraTableta, CabeceraCelular, InvitacionApp, MenuLado, NavSuperior, Pie, useNoLeidos, type Pestana } from './navegacion';
+import { Icono } from './basicos';
 import { AvisoFlotante } from './kit/flotantes';
 import { Dialogo } from './dialogo';
 
@@ -26,6 +29,7 @@ export function Marco({
   sinPestanas,
   oscuro = false,
   menuAngosto = false,
+  atrasEncima,
 }: {
   activa: Pestana;
   children: ReactNode;
@@ -41,18 +45,35 @@ export function Marco({
   oscuro?: boolean;
   /** La página pide el ancho: el menú arranca contraído si la persona no lo ha dejado abierto (elegir números). */
   menuAngosto?: boolean;
+  /** En celular, el botón de volver va sobre la foto. Si llegó por un enlace, vuelve a esta ruta. */
+  atrasEncima?: string;
 }) {
   const noLeidos = useNoLeidos();
+  const router = useRouter();
+  const { t } = useIdioma();
+  const sinCabeza = !celular && (Boolean(atrasEncima) || activa === 'descubrir' || activa === 'boletos' || activa === 'mensajes');
   return (
-    <div className={`cw-raiz cw-sitio${sinPestanas ? '' : ' cw-con-pestanas'}${oscuro ? ' cw-sitio--oscuro' : ''}`}>
+    <div className={`cw-raiz cw-sitio${sinPestanas ? '' : ' cw-con-pestanas'}${oscuro ? ' cw-sitio--oscuro' : ''}${sinCabeza ? ' cw-sin-cabeza' : ''}${atrasEncima ? ' cw-con-foto' : ''}`}>
       <MenuLado activa={activa} noLeidos={noLeidos} oscuro={oscuro} angosto={menuAngosto} />
       <div className="cw-sitio__cuerpo">
         <div className="cw-cabeza-fija">
           <NavSuperior oscuro={oscuro} />
-          <CabeceraCelular titulo={celular?.titulo} atras={celular?.atras} acciones={celular?.acciones} oscuro={oscuro} />
+          {!sinCabeza && <CabeceraCelular titulo={celular?.titulo} atras={celular?.atras} acciones={celular?.acciones} />}
           {invitacion && <InvitacionApp />}
         </div>
-        <main id="contenido">{children}</main>
+        <main id="contenido">
+          {atrasEncima && (
+            <button
+              type="button"
+              className="cl-btn-icono cl-vidrio cl-vidrio--oscuro cw-atras-encima cw-solo-celular"
+              aria-label={t('Atrás')}
+              onClick={() => (window.history.length > 1 ? router.back() : router.push(atrasEncima))}
+            >
+              <Icono nombre="atras" />
+            </button>
+          )}
+          {children}
+        </main>
         {pie && <Pie />}
       </div>
       {!sinPestanas && (

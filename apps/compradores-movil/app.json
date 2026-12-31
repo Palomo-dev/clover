@@ -65,6 +65,11 @@
               "scheme": "https",
               "host": "goclover.app",
               "pathPrefix": "/avisos"
+            },
+            {
+              "scheme": "https",
+              "host": "goclover.app",
+              "pathPattern": "/rifas/.*/en-vivo"
             }
           ],
           "category": [

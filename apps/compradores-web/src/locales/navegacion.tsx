@@ -297,12 +297,10 @@ export function CabeceraCelular({
   titulo,
   atras,
   acciones,
-  oscuro = false,
 }: {
   titulo?: string;
   atras?: string | (() => void);
   acciones?: ReactNode;
-  oscuro?: boolean;
 }) {
   const { comprador } = useSesion();
   const miFoto = useMiFoto();
@@ -324,9 +322,9 @@ export function CabeceraCelular({
     );
   }
   return (
-    <header className={`cl-cabecera cl-cabecera--marca cw-cabecera cw-solo-celular${oscuro ? ' cl-negativo' : ''}`}>
+    <header className="cl-cabecera cl-cabecera--marca cw-cabecera cw-solo-celular">
       <Link className="cw-cabecera__firma" href={inicio.href} aria-label={inicio.etiqueta}>
-        <Firma negativo={oscuro} />
+        <Firma />
       </Link>
       <div className="cl-cabecera__acciones">
         {acciones}

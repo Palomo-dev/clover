@@ -5,7 +5,7 @@
  */
 import { conInvitado, type RepositorioCompradores } from "@clover/datos-compradores";
 import { crearRepositorioApi } from "@clover/datos-compradores/api";
-import { crearRepositorioEjemplo, ESCENAS_CONTROL, type EscenaControl } from "@clover/datos-compradores/ejemplo";
+import { crearRepositorioEjemplo, ESCENAS_CONTROL, ESCENAS_VIVO, type EscenaControl, type OpcionesVivoEjemplo } from "@clover/datos-compradores/ejemplo";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, Platform } from "react-native";
 import { configuracion } from "../config";
@@ -26,6 +26,14 @@ function escenaControl(): EscenaControl | undefined {
   return ESCENAS_CONTROL.find((e) => e === pedida);
 }
 
+/** Igual con `?vivo=cortado`: el en vivo de la moto en ese momento. */
+function escenaVivo(): OpcionesVivoEjemplo | undefined {
+  if (Platform.OS !== "web") return undefined;
+  const pedida = new URLSearchParams((globalThis as { location?: { search: string } }).location?.search ?? "").get("vivo");
+  const escena = ESCENAS_VIVO.find((e) => e === pedida);
+  return escena && { escenas: { "moto-yamaha-mt03": escena } };
+}
+
 /** Con cuenta o sin ella, las pantallas llaman lo mismo: sin sesión, seguir, guardar e intereses quedan en el teléfono. */
 export const crearRepositorio = (): RepositorioCompradores => conInvitado(crearSegunEntorno(), almacenInvitado);
 
@@ -42,7 +50,7 @@ function crearSegunEntorno(): RepositorioCompradores {
       },
     });
   }
-  return crearRepositorioEjemplo({ latenciaMs: 250, rifasNuevas: true, alPerderSesion: avisarSesionPerdida, control: escenaControl() });
+  return crearRepositorioEjemplo({ latenciaMs: 250, rifasNuevas: true, alPerderSesion: avisarSesionPerdida, control: escenaControl(), vivo: escenaVivo() });
 }
 
 const Contexto = createContext<RepositorioCompradores | null>(null);

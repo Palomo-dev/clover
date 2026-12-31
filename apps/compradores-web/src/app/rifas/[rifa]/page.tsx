@@ -614,7 +614,7 @@ export default function PaginaFicha() {
   }
 
   return (
-    <Marco activa="rifas" pie invitacion sinPestanas={Boolean(barra)}>
+    <Marco activa="rifas" pie invitacion atrasEncima="/rifas" sinPestanas={Boolean(barra)}>
       {cuerpo}
       {barra}
       {dialogo}

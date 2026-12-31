@@ -9,6 +9,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { ProveedorDatos } from '@/datos/proveedor';
+import { Marco } from './marco';
 import { BarraPestanas, BarraTableta, CabeceraCelular, MenuLado, NavSuperior } from './navegacion';
 
 async function conProveedor(nodo: React.ReactNode) {
@@ -71,6 +72,35 @@ describe('navegación del visitante: nunca hay un ancho sin las cinco secciones'
     cleanup();
     await conProveedor(<CabeceraCelular />);
     expect(screen.getByRole('link', { name: 'Ingresar' }).getAttribute('href')).toBe('/ingresar');
+  });
+});
+
+describe('cabecera del celular', () => {
+  it('como en la app: la firma va en Rifas; Descubrir, la rifa, Boletos y Mensajes empiezan arriba del todo', async () => {
+    const firma = async (nodo: React.ReactNode) => {
+      const { container } = await conProveedor(nodo);
+      const esta = container.querySelector('.cw-cabecera__firma') !== null;
+      cleanup();
+      return esta;
+    };
+    expect(await firma(<Marco activa="rifas">hola</Marco>)).toBe(true);
+    expect(await firma(<Marco activa="descubrir" oscuro>hola</Marco>)).toBe(false);
+    expect(await firma(<Marco activa="rifas" atrasEncima="/rifas">hola</Marco>)).toBe(false);
+    expect(await firma(<Marco activa="boletos">hola</Marco>)).toBe(false);
+    expect(await firma(<Marco activa="mensajes">hola</Marco>)).toBe(false);
+    // Sin sección no hay barra de abajo que lleve a ninguna parte: conserva la firma.
+    expect(await firma(<Marco activa={null}>hola</Marco>)).toBe(true);
+  });
+
+  it('las páginas internas llevan su título', async () => {
+    const { container } = await conProveedor(<Marco activa="perfil" celular={{ titulo: 'Avisos', atras: '/perfil' }}>hola</Marco>);
+    expect(container.querySelector('.cw-cabecera h1')?.textContent).toBe('Avisos');
+  });
+
+  it('la rifa abierta por un enlace vuelve a Rifas desde el botón sobre la foto', async () => {
+    const { container } = await conProveedor(<Marco activa="rifas" atrasEncima="/rifas">hola</Marco>);
+    fireEvent.click(container.querySelector('.cw-atras-encima')!);
+    expect(ruta.push).toHaveBeenCalledWith('/rifas');
   });
 });
 

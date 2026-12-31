@@ -16,6 +16,7 @@ import { Av, AvGrupo, Avisos, avisar, compartir, FotoMini, Modal, SubnavAjustes 
 import { PildorasIntereses } from '@/locales/f3/intereses';
 import { BloquePerfil, CabezaPerfil, EsqueletoPerfil, FilaPerfil, perfilPorAlias, PerfilPublico } from '@/locales/f3/perfil-publico';
 import { useExigirSesion } from '@/locales/f3/sesion';
+import { useAvisosSinLeer } from '@/locales/cuenta2026/avisos';
 import { TuGente, vistaDeGente } from '@/locales/cuenta2026/comunidad';
 
 interface Seguido {
@@ -132,6 +133,12 @@ function oculto(p: Privacidad): { nota: string } {
   const ultimo = partes.pop();
   const frase = partes.length ? `${partes.join(', ')} y ${ultimo}` : `${ultimo}`;
   return { nota: `No se ve: ${frase}.` };
+}
+
+/** En celular la campana solo está en Rifas: aquí también se llega a los avisos, como en la app. */
+function FilaAvisos() {
+  const { cuantos } = useAvisosSinLeer();
+  return <FilaPerfil className="cw-solo-celular" icono="notificaciones" titulo="Avisos" apoyo={cuantos > 0 ? `${miles(cuantos)} sin leer` : undefined} href="/avisos" />;
 }
 
 function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: DatosMiPerfil; alEditar: () => void }) {
@@ -253,6 +260,7 @@ function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: Da
           <BloquePerfil>
             <FilaPerfil icono="usuarios" titulo="Tus amigos" apoyo="Se siguen los dos y se escriben directo" href="/perfil?ver=amigos" />
             {!excluida && <FilaPerfil icono="buscar" titulo="Tu gente en Clover" apoyo="Personas de tus mismas rifas y grupos" href="/comunidad" />}
+            <FilaAvisos />
             <FilaPerfil icono="ojo" titulo="Privacidad" apoyo="Tú eliges qué se ve y quién te escribe" href="/perfil/privacidad" />
             <FilaPerfil icono="ajustes" titulo="Cuenta y soporte" href="/perfil/cuenta" />
           </BloquePerfil>

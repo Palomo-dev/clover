@@ -8,7 +8,7 @@
  * Revisión: `?vista=` (ver `RegistroJugador`).
  */
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorDatos, type DatosJugador, type EstadoRegistro } from '@clover/datos-compradores';
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
@@ -25,15 +25,17 @@ export default function PaginaRegistroCompra() {
   const params = useSearchParams();
   const demo = useDemo();
   const repo = useRepositorio();
-  const { comprador, cargando: cargandoSesion, marcarIngreso, refrescar } = useSesion();
+  const { comprador, porTerminar, cargando: cargandoSesion, marcarIngreso, refrescar } = useSesion();
   const compra = useCompra();
   const guardada = useGuardado<CuentaNueva>('session', CLAVES.cuentaNueva);
   // Cuenta nueva de C5 que todavía no tiene sesión (con sesión, la memoria vieja no cuenta).
-  const cuentaNueva = guardada && !comprador ? guardada : null;
+  // O la que confirmó su código antes y salió sin dar sus datos: el registro los completa.
+  const cuentaNueva = useMemo(
+    () => (comprador ? null : (guardada ?? (porTerminar ? { contacto: porTerminar.correo || porTerminar.celular } : null))),
+    [comprador, guardada, porTerminar],
+  );
   const creoCuenta = useRef(false);
-  // Cuenta con sesión pero sin datos (API: `datos_completos` en falso): el registro también los completa.
-  const sinDatos = Boolean(comprador && !comprador.nombre.trim());
-  const contactoCuenta = cuentaNueva?.contacto ?? (sinDatos ? comprador?.correo || comprador?.celular : undefined);
+  const contactoCuenta = cuentaNueva?.contacto;
   const vista = params.get('vista') as VistaRegistro | null;
   const pasoManual = Number(params.get('paso')) || undefined;
   const verEnsayo = demo === 'ensayo';
@@ -66,12 +68,10 @@ export default function PaginaRegistroCompra() {
   }, [compra, irAVencida]);
 
   /**
-   * Cuenta nueva (o con sesión y sin datos): se completa con los datos del documento; nombre y documento
-   * ya no se piden en C5.
+   * Cuenta nueva: se completa con los datos del documento; nombre y documento ya no se piden en C5.
    */
   const crearCuenta = async (d: DatosJugador) => {
     if (!contactoCuenta) return;
-    const nueva = Boolean(cuentaNueva);
     await repo.registrar({
       contacto: contactoCuenta,
       nombre: [d.primerNombre, d.segundoNombre].filter(Boolean).join(' '),
@@ -81,7 +81,7 @@ export default function PaginaRegistroCompra() {
       mayorDeEdad: true,
       aceptaTerminos: d.autorizaDatos,
     });
-    creoCuenta.current = nueva;
+    creoCuenta.current = true;
     await marcarIngreso();
   };
 

@@ -1945,6 +1945,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
     async asociarReserva(id) {
       exigirSesion();
+      // Sin código, la reserva ya se hizo con esta cuenta: no hay nada que pasar. Si no es suya, la API responde 404.
+      if (!tokensReserva.has(id)) return M.reservaDeDetalle(await llamar('GET /reservas/{reserva_id}', { ruta: { reserva_id: id } }), minutosReserva);
       return M.reservaDeDetalle(await asociar(id), minutosReserva);
     },
 
