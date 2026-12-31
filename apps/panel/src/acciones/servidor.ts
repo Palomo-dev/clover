@@ -10,7 +10,8 @@ import { redirect } from "next/navigation";
 import { obtenerRepositorio, type Repositorio } from "@/datos";
 import { AREAS_REVISION, type AreaRevision } from "@/datos/tipos/automatica";
 import type { Fecha, IdCaso, IdMovimiento, IdRifa, IdUsuario, IdVideo, Motivo, Resultado } from "@/datos/tipos/comun";
-import { CLAVES_PESO, type AlcanceTerritorio, type ArchivoSubido, type ClavePeso, type CorreccionPremioVideo, type LlamadaRespaldo } from "@/datos/tipos/servidor";
+import type { DiaSemana } from "@/datos/tipos/dinero";
+import { CLAVES_PESO, type AlcanceTerritorio, type ArchivoSubido, type CambioLoteria, type ClavePeso, type CorreccionPremioVideo, type LlamadaRespaldo } from "@/datos/tipos/servidor";
 import { cambioDe } from "@/locales/servidor/contenido-video";
 import { COMO_ESCRIBIRLOS, puntosEscritos } from "@/locales/servidor/puntos";
 import { leerToken } from "@/locales/sesion";
@@ -87,9 +88,24 @@ export async function pedirCambioMinimo(_: EstadoAccion, fd: FormData) {
   return correr(fd, "/automatica", (r, t) => r.proponerParametro(t, texto(fd, "clave"), texto(fd, "unidad") === "pb" ? Math.round(n * 100) : n, motivo(fd)));
 }
 
-export async function pedirPaginaResultados(_: EstadoAccion, fd: FormData) {
-  if (!/^https:\/\/\S+$/.test(texto(fd, "url"))) return falta("url", "Escribe una dirección que empiece por https.");
-  return correr(fd, "/configuracion?pestana=loterias", (r, t) => r.proponerPaginaResultados(t, id(fd), texto(fd, "url"), motivo(fd)));
+/** Una lotería: se envía solo lo que cambió. `era_*` trae cómo estaba. */
+export async function pedirCambioLoteria(_: EstadoAccion, fd: FormData) {
+  const nuevo = (k: string) => (texto(fd, k) !== texto(fd, `era_${k}`) ? texto(fd, k) : undefined);
+  const [dia, hora, pagina, festivo] = ["dia", "hora", "pagina", "festivo"].map(nuevo);
+  if (hora !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) return falta("hora", "Escribe la hora como HH:MM.");
+  if (pagina && !/^https:\/\/\S+$/.test(pagina)) return falta("pagina", "Escribe una dirección que empiece por https.");
+  const lee = (k: string) => (fd.has(`era_${k}`) && fd.has(k) !== (texto(fd, `era_${k}`) === "si") ? fd.has(k) : undefined);
+  const [oficial, segunda] = [lee("lee_oficial"), lee("lee_segunda")];
+  const cambio: CambioLoteria = {
+    ...(dia ? { dia: dia as DiaSemana } : {}),
+    ...(hora ? { hora } : {}),
+    ...(pagina !== undefined ? { pagina } : {}),
+    ...(festivo ? { siguienteHabil: festivo === "siguiente" } : {}),
+    ...(oficial !== undefined ? { leeOficial: oficial } : {}),
+    ...(segunda !== undefined ? { leeSegunda: segunda } : {}),
+  };
+  if (Object.keys(cambio).length === 0) return falta("dia", "Cambia algo para poder pedirlo.");
+  return correr(fd, "/configuracion?pestana=loterias", (r, t) => r.proponerCambioLoteria(t, id(fd), cambio, motivo(fd), texto(fd, "desde") || undefined));
 }
 
 /** «Probar»: qué habría pasado con otro mínimo. No cambia nada. */

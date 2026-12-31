@@ -37,7 +37,8 @@ from app.modulos.aprobaciones import servicio as aprobaciones
 from app.modulos.aprobaciones.configuracion import validar_valor
 from app.modulos.aprobaciones.modelos import Aprobacion, EstadoAprobacion
 from app.modulos.auditoria import servicio as auditoria
-from app.modulos.catalogo.modelos import CategoriaPremio, Loteria, Parametro, TamanoRifa
+from app.modulos.catalogo import servicio as catalogo
+from app.modulos.catalogo.modelos import CategoriaPremio, FuenteLoteria, Loteria, Parametro, ReglaFestivo, TamanoRifa
 from app.modulos.internacional import carga
 from app.modulos.internacional import servicio as internacional
 from app.modulos.juego_responsable import comun as juego
@@ -49,6 +50,7 @@ from app.modulos.soporte_control.modelos import (
     SeccionConfig,
     SopCambioConfig,
 )
+from app.modulos.sorteos import cambio_fecha, fuentes
 
 LISTA_MOTIVOS = "configuracion"
 LISTA_RECHAZO = "sop_rechazo_configuracion"
@@ -164,6 +166,20 @@ def _validar_loteria(db: Session, codigo: str, cambio: dict[str, Any], _m: str |
                 campo="resultados_url",
             )
         nuevo["resultados_url"] = url or None
+    if "regla_festivo" in cambio:
+        if cambio["regla_festivo"] not in tuple(ReglaFestivo):
+            raise _error("VALOR_INVALIDO", "Elige qué hace la lotería cuando es festivo.", campo="regla_festivo")
+        nuevo["regla_festivo"] = str(cambio["regla_festivo"])
+    for clave, numero in escritura_nucleo.LECTURAS.items():
+        if clave not in cambio:
+            continue
+        if not isinstance(cambio[clave], bool):
+            raise _error("VALOR_INVALIDO", "Que Clover lea la página es sí o no.", campo=clave)
+        if cambio[clave] and fuentes.de(codigo, numero) is None:
+            raise _error(
+                "SIN_LECTOR", "Clover todavía no sabe leer esa página. Pide primero que la agreguemos.", campo=clave
+            )
+        nuevo[clave] = cambio[clave]
     if lot is None and not {"nombre", "dia_semana", "hora_sorteo"} <= set(nuevo):
         raise _error(
             "LOTERIA_INCOMPLETA",
@@ -634,6 +650,35 @@ def aviso_sin_segunda(db: Session, ap: Aprobacion) -> str | None:
     return "El cambio queda esperando: nadie más del equipo lo puede aprobar. Asigna el rol a otra persona."
 
 
+def _proximo_sorteo(db: Session, lot: Loteria) -> dict[str, Any]:
+    f = catalogo.proximo_sorteo(db, lot)
+    return {
+        "fecha": f.fecha,
+        "sorteo_en": f.sorteo_en.astimezone(reloj.ZONA_NEGOCIO),
+        "en_vez_de": f.en_vez_de,
+        "festivo": f.festivo,
+    }
+
+
+def _fuentes(db: Session, lot: Loteria) -> list[dict[str, Any]]:
+    """La página oficial y la segunda fuente: si Clover las lee solo y cómo le fue la última vez."""
+    salida = []
+    for numero in escritura_nucleo.LECTURAS.values():
+        fila, lector = db.get(FuenteLoteria, (lot.codigo, numero)), fuentes.de(lot.codigo, numero)
+        salida.append(
+            {
+                "fuente": numero,
+                "nombre": lector.nombre if lector else None,
+                "pagina": lector.pagina if lector else (lot.resultados_url if numero == 1 else None),
+                "tiene_lector": lector is not None,
+                "lee_sola": bool(fila and fila.habilitada and lector),
+                "ultima_lectura_en": fila.ultima_lectura_en if fila else None,
+                "falla": fila.ultima_falla if fila else None,
+            }
+        )
+    return salida
+
+
 def vista(db: Session, lector: Usuario) -> dict[str, Any]:
     por_loteria = _rifas_abiertas_por(db, Rifa.loteria_codigo)
     por_tamano = _rifas_abiertas_por(db, Rifa.cantidad_boletos)
@@ -661,6 +706,9 @@ def vista(db: Session, lector: Usuario) -> dict[str, Any]:
             "hora_sorteo": lot.hora_sorteo.strftime("%H:%M"),
             "habilitada": lot.habilitada,
             "resultados_url": lot.resultados_url,
+            "regla_festivo": lot.regla_festivo,
+            "proximo_sorteo": _proximo_sorteo(db, lot),
+            "fuentes": _fuentes(db, lot),
             "rifas_abiertas": por_loteria.get(lot.codigo, 0),
             "pendiente": pendiente_de(SeccionConfig.LOTERIA, lot.codigo),
             "programado": programado_de(SeccionConfig.LOTERIA, lot.codigo),
@@ -741,6 +789,7 @@ def vista(db: Session, lector: Usuario) -> dict[str, Any]:
         "pendientes": pendientes,
         "programados": programados,
         "loterias": loterias,
+        "festivos_loterias": cambio_fecha.festivos_que_mueven(db),
         "parametros": parametros,
         "tamanos": tamanos,
         "categorias": categorias,

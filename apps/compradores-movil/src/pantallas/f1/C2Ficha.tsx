@@ -66,6 +66,7 @@ import { useControl } from "@/estado/control";
 import { SinTraducir, Traducida, useIdioma } from "@/idiomas";
 import { volverAtras } from "@/navegacion/volver";
 import { color, espacio, margen, mono } from "@/tema";
+import { CambioDeFecha } from "../comun/cambio-fecha";
 import { AsiSaleElGanador, autorizacionDe, dibujoCategoria } from "../comun/rifa";
 import { pegarPesos } from "../cuenta/textos";
 import { TarjetaPremios } from "../compra2026/combo";
@@ -291,6 +292,7 @@ function Ficha() {
               {rifa.lugar && abiertas && (!local || combo) ? <LineaLugar lugar={rifa.lugar} /> : null}
             </View>
 
+            <CambioDeFecha rifa={rifa} />
             {combo ? (
               <>
                 <BloqueCombo cantidad={combo} icono={<IconoLugar nombre="corona" tamano={24} tinta={color.protagonista} />} />

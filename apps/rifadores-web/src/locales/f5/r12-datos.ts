@@ -1,9 +1,9 @@
 /** Lo que Revisar deduce del borrador: qué falta, si la fecha sigue sirviendo y cómo se gana. */
-import { cifrasEnPalabras, cifrasGanadoras, type BorradorRifa, type ReglasRifa, type TamanoRifa } from '@clover/datos-rifadores';
+import { cifrasEnPalabras, cifrasGanadoras, primeraFechaPosible, type BorradorRifa, type ReglasRifa, type TamanoRifa } from '@clover/datos-rifadores';
 import { conArticulo, deEse, faltaEnPremio } from './combo';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import type { MedioPago } from './ejemplo';
-import { validasAleatorio, validasHasta } from './r9-sorteo';
+import { diasCalendario, validasAleatorio } from './r9-sorteo';
 
 interface DatosMedio {
   clave: MedioPago;
@@ -73,9 +73,9 @@ export function loQueFalta(b: BorradorRifa, sinPoliza = false): Falta[] {
   return faltan;
 }
 
-/** La fecha elegida sigue dentro del plazo de revisión (la misma cuenta de R9). */
+/** La fecha elegida sigue dentro del plazo de revisión. Que la lotería juegue ese día lo miran R9 y el servidor. */
 export function fechaSirve(b: BorradorRifa, reglas: ReglasRifa, hoy: string): boolean {
   const f = b.fechaSorteo;
   if (!f) return false;
-  return b.tipoSorteo === 'aleatorio' ? validasAleatorio(reglas, f, hoy).includes(f) : !!b.loteria && validasHasta(b.loteria, reglas, f, hoy).includes(f);
+  return b.tipoSorteo === 'aleatorio' ? validasAleatorio(reglas, f, hoy).includes(f) : !!b.loteria && f >= primeraFechaPosible(hoy, diasCalendario(reglas));
 }

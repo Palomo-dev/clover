@@ -112,6 +112,30 @@ def _resultado(db: Session, dif: AvisoDifusion, persona: uuid.UUID) -> None:
     )
 
 
+def _cambio_de_dia(db: Session, dif: AvisoDifusion, persona: uuid.UUID) -> None:
+    """Con lotería: el día nuevo, por qué cambió y qué pasa con lo que la persona compró."""
+    rifa, d = _rifa(db, dif.datos), dif.datos
+    propios = list(
+        db.scalars(
+            select(Boleto.numero)
+            .where(Boleto.rifa_id == rifa.id, Boleto.titular_id == persona, Boleto.estado != "anulado")
+            .order_by(Boleto.numero)
+            .limit(2)
+        )
+    )
+    uno = len(propios) == 1
+    valen = f"Tu boleto {numero(db, rifa, propios[0])} sigue valiendo." if uno else "Tus boletos siguen valiendo."
+    servicio.avisar(
+        db,
+        persona,
+        "sorteo_nueva_fecha",
+        f"Tu sorteo {'se jugó el' if d.get('ya_jugo') else 'pasa al'} {d['dia']}",
+        f"{premio(rifa)}. {d['motivo']}. {valen}",
+        clave=dif.clave,
+        enlace=enlace("rifa_sorteo", rifa=rifa.codigo),
+    )
+
+
 def _nueva_fecha(db: Session, dif: AvisoDifusion, persona: uuid.UUID) -> None:
     rifa = _rifa(db, dif.datos)
     servicio.avisar(
@@ -280,6 +304,7 @@ _TIPOS: dict[
 ] = {
     "resultado": (_resultado_a, _resultado),
     "nueva_fecha": (_resultado_a, _nueva_fecha),
+    "cambio_de_dia": (_resultado_a, _cambio_de_dia),
     "sorteo_cercano": (_resultado_a, _cercano),
     "de_quien_sigo": (_seguidores, _de_quien_sigo),
     "de_interes": (_interesados, _de_interes),

@@ -265,6 +265,7 @@ button.cl-numero:not([aria-disabled="true"]):active{transform:scale(var(--cl-mov
 .cl-boleto__rifador{font-size:.875rem;line-height:1.43;font-weight:600;color:var(--cl-texto-secundario)}
 .cl-boleto__datos,.cl-boleto__persona{display:flex;justify-content:space-between;gap:var(--cl-espacio-3);font-size:.8125rem;line-height:1.4;font-weight:600;color:var(--cl-texto-secundario)}
 .cl-boleto__datos{padding-top:12px;border-top:1px solid var(--cl-borde)}
+.cl-boleto__datos s{display:block;text-align:right}
 .cl-boleto__rotulo{display:block;font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:600;color:var(--cl-texto-secundario)}
 .cl-boleto__legal{grid-column:1/-1;font-size:var(--cl-tipografia-escala-metadato-size);line-height:var(--cl-tipografia-escala-metadato-line);font-weight:500;color:var(--cl-texto-secundario);text-wrap:balance}
 /* El talón es papel: blanco con texto negro en cualquier fondo */

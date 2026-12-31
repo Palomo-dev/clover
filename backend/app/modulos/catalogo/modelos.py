@@ -1,14 +1,16 @@
 """Catálogo: parámetros del negocio, loterías y reloj de ensayo."""
 
 from datetime import date, datetime, time
+from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import CheckConstraint, SmallInteger, String, Text, Time
+from sqlalchemy import CheckConstraint, ForeignKey, SmallInteger, String, Text, Time
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql import false
 
 from app.core.db import Base
-from app.core.modelos_comunes import creado_en
+from app.core.modelos_comunes import check_enum, creado_en
 
 
 class Parametro(Base):
@@ -24,9 +26,19 @@ class Parametro(Base):
     actualizado_en: Mapped[datetime] = creado_en()
 
 
+class ReglaFestivo(StrEnum):
+    """Qué hace la lotería cuando su día cae en festivo."""
+
+    SIGUIENTE_HABIL = "siguiente_habil"  # juega el siguiente día que no es domingo ni festivo (el sábado sí cuenta)
+    SIN_REGLA = "sin_regla"  # no se sabe: hay que preguntarle
+
+
 class Loteria(Base):
     __tablename__ = "loterias"
-    __table_args__ = (CheckConstraint("dia_semana BETWEEN 0 AND 6", name="dia_semana_valido"),)
+    __table_args__ = (
+        CheckConstraint("dia_semana BETWEEN 0 AND 6", name="dia_semana_valido"),
+        check_enum("regla_festivo", ReglaFestivo, "regla_festivo_valida"),
+    )
 
     codigo: Mapped[str] = mapped_column(String(32), primary_key=True)
     nombre: Mapped[str] = mapped_column(String(80), nullable=False)
@@ -35,6 +47,27 @@ class Loteria(Base):
     habilitada: Mapped[bool] = mapped_column(nullable=False, default=True)
     # Página de la lotería donde publica sus resultados. La escribe el equipo en A11; sin ella no se ofrece el enlace.
     resultados_url: Mapped[str | None] = mapped_column(String(300))
+    regla_festivo: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=ReglaFestivo.SIN_REGLA, server_default="sin_regla"
+    )
+
+
+class FuenteLoteria(Base):
+    """De dónde lee Clover el resultado de una lotería: 1, la página oficial; 2, la segunda fuente. Cómo se lee cada
+    una está en `sorteos/fuentes.py`; aquí, si se puede (`habilitada`) y cómo le fue la última vez."""
+
+    __tablename__ = "fuentes_loteria"
+    __table_args__ = (CheckConstraint("fuente IN (1, 2)", name="fuente_valida"),)
+
+    loteria_codigo: Mapped[str] = mapped_column(ForeignKey("loterias.codigo"), primary_key=True)
+    fuente: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    # Apagada mientras falte el permiso por escrito de quien publica la página.
+    habilitada: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=false())
+    ultimo_intento_en: Mapped[datetime | None]
+    ultima_lectura_en: Mapped[datetime | None]
+    ultima_falla: Mapped[str | None] = mapped_column(String(200))
+    # El próximo sorteo según la página, si lo dice: confirma el cambio de día por un festivo.
+    proximo_sorteo: Mapped[date | None]
 
 
 class RelojEnsayo(Base):

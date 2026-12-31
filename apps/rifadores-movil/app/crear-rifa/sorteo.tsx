@@ -7,9 +7,8 @@
  * (`tipoSorteo`, y con aleatorio `fechaSorteo` y `horaSorteo`, sin lotería). El costo del aleatorio no se muestra
  * mientras `sorteoAleatorio.costo` no venga.
  *
- * Con lotería: la lotería en hoja inferior y el calendario, que solo habilita las fechas de `fechasSorteoValidas`
- * (día de sorteo de la lotería y a más de `reglas.diasMinimosSorteo` días, más `reglas.diasRevisionEsperados` si
- * vienen: A-16). Cada fecha apagada dice por qué en su etiqueta accesible. Al azar: calendario con cualquier día a
+ * Con lotería: la lotería en hoja inferior y los días en que juega, que da el servidor con los festivos ya corridos
+ * (a más de `reglas.diasMinimosSorteo` días, más `reglas.diasRevisionEsperados` si vienen: A-16). Al azar: calendario con cualquier día a
  * más de esos días y la hora dentro de `horaDesde`–`horaHasta`. El cierre de ventas lo da la API (A-01).
  *
  * Variantes: elegida, sin-fecha, sin-loteria, hoja-loteria, cambio-loteria, error, toque-apagada, cargando;
@@ -17,7 +16,7 @@
  * (TR1c), aleatorio-no-disponible-grande.
  */
 import { router, useIsFocused } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View, type ScrollViewInstance } from "react-native";
 import {
   LOTERIAS,
@@ -25,11 +24,12 @@ import {
   buscarTamano,
   capitalizar,
   diasEntre,
-  fechasSorteoValidas,
+  fechasDeLoterias,
   formatearCantidad,
   formatearFecha,
   formatearPesos,
   loteria as datosLoteria,
+  nombreDia,
   primeraFechaPosible,
   sumarDias,
   tamanosDisponibles,
@@ -39,13 +39,14 @@ import {
   type TipoSorteo,
 } from "@clover/datos-rifadores";
 import { Calendario } from "@clover/ui-movil";
-import { configuracion, useRepositorio } from "@/datos/repositorio";
+import { configuracion, useCarga, useRepositorio } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
-import { Boton, Campo, Cargando, Enlace, Esqueleto, Icono, Tarjeta, Texto } from "@/locales";
+import { Boton, Campo, Cargando, Enlace, Icono, Tarjeta, Texto } from "@/locales";
 import { claro, color, espacio } from "@/tema";
 import { diasAntesDelSorteo, textoCierreVentas, useCierreBorrador, type TextoCierre } from "@/flujos/f5/coljuegos";
 import { Encabezado, ErrorCampo, HojaOpciones, MarcoPaso, useAvisoBreve, useIrAError } from "@/flujos/f5/componentes";
 import { diaPlural, diaSingular, juegaLos } from "@/flujos/f5/datos";
+import { FechasCargando, FechasLoteria } from "@/flujos/f5/FechasLoteria";
 import { AsiSaleElGanador, HojaDosFormas, OpcionTipo, TuSorteo } from "@/flujos/f5/TipoSorteo";
 import {
   cifrasPremioMayor,
@@ -83,7 +84,6 @@ export default function Sorteo() {
   const [cambio, setCambio] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [errores, setErrores] = useState<{ loteria?: string; fecha?: string }>({});
-  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   // TR1
   const noDisponibleForzado = variante === "aleatorio-no-disponible" || variante === "aleatorio-no-disponible-grande";
   const [horaTexto, setHoraTexto] = useState("");
@@ -145,13 +145,6 @@ export default function Sorteo() {
     }
   });
 
-  useEffect(
-    () => () => {
-      if (temporizador.current) clearTimeout(temporizador.current);
-    },
-    [],
-  );
-
   // A-16: los días mínimos se cuentan desde la solicitud de autorización (radicación); el calendario suma la
   // revisión esperada si la API la publica. Sin reglas no hay calendario (se muestra «Cargando»).
   const minimos = reglas?.diasMinimosSorteo ?? 0;
@@ -160,8 +153,12 @@ export default function Sorteo() {
   const hasta = sumarDias(hoy, DIAS_CALENDARIO);
   const lot = borrador?.loteria;
   const fecha = borrador?.fechaSorteo ?? null;
-  const validas = useMemo(() => (lot ? fechasSorteoValidas(lot, hoy, dias, hasta) : []), [lot, hoy, dias, hasta]);
-  const conjunto = useMemo(() => new Set(validas), [validas]);
+  const lista = Boolean(reglas);
+  const desdeDia = primeraFechaPosible(hoy, dias);
+  const fechas = useCarga(async (r) => (lista ? fechasDeLoterias(r, desdeDia, hasta) : null), [lista, desdeDia, hasta]);
+  const validas = lot ? fechas.datos?.[lot] : undefined;
+  /** El día elegido, si la lotería juega ese día y todavía se alcanza. */
+  const sirve = Boolean(fecha && validas?.some((f) => f.fecha === fecha));
 
   // TR1: qué tipos se pueden elegir con este tamaño y si el número aleatorio está disponible.
   const boletos = borrador?.boletos ?? 1000;
@@ -206,13 +203,7 @@ export default function Sorteo() {
   const soloAleatorio = tamanosSoloAleatorio(reglas, configuracion.ensayo);
   const topeAzar = Math.max(0, ...tamanosDisponibles(reglas.tamanos, configuracion.ensayo).map((t) => t.boletos));
 
-  /** Por qué un día no se puede elegir; `null` si sí. */
-  const motivoLoteria = (f: FechaISO): string | null => {
-    if (!datos || conjunto.has(f)) return null;
-    const [a, m, d] = f.split("-").map(Number) as [number, number, number];
-    const dia = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
-    return dia !== datos.diaSemana ? `no juega la ${datos.nombre}, elige un ${diaSingular(datos.diaSemana)}` : `a menos de ${dias} días de hoy`;
-  };
+  /** Por qué un día no se puede elegir al azar; `null` si sí. */
   const motivoAzar = (f: FechaISO): string | null => (diasEntre(hoy, f) <= dias ? `a menos de ${dias} días de hoy` : null);
 
   const elegirLoteria = (id: IdLoteria) => {
@@ -221,11 +212,6 @@ export default function Sorteo() {
     if (id === lot) return;
     setCambio(fecha ? CAMBIO : null);
     cambiar({ loteria: id, fechaSorteo: undefined });
-    const primera = fechasSorteoValidas(id, hoy, dias, hasta)[0];
-    setMes((primera ?? primeraPosible).slice(0, 7));
-    setCargando(true);
-    if (temporizador.current) clearTimeout(temporizador.current);
-    temporizador.current = setTimeout(() => setCargando(false), 300);
   };
 
   const elegirFecha = (f: FechaISO) => {
@@ -279,10 +265,11 @@ export default function Sorteo() {
     } else {
       const e: { loteria?: string; fecha?: string } = {};
       if (!lot) e.loteria = "Elige una lotería.";
-      else if (!fecha || !conjunto.has(fecha)) {
+      else if (!sirve) {
         e.fecha = "Elige la fecha del sorteo.";
         // La que había guardada pudo quedar muy cerca mientras el borrador esperaba.
-        if (fecha && validas[0]) aviso.mostrar(`El ${formatearFecha(fecha).slice(0, 5)} está muy cerca. La primera fecha posible es el ${formatearFecha(validas[0])}.`, "info");
+        const primera = validas?.[0]?.fecha;
+        if (fecha && primera && fecha < primera) aviso.mostrar(`El ${formatearFecha(fecha).slice(0, 5)} está muy cerca. La primera fecha posible es el ${formatearFecha(primera)}.`, "info");
       }
       setErrores(e);
       if (e.loteria || e.fecha) return irA(e.loteria ? "loteria" : "fecha");
@@ -441,20 +428,30 @@ export default function Sorteo() {
             <View onLayout={registrar("fecha")} style={{ gap: espacio[3] }}>
               {cambio ? null : (
                 <View>
-                  <Texto nivel="h3">Fecha</Texto>
-                  {fecha || cargando || errores.fecha ? null : (
+                  <Texto nivel="h3">¿Cuándo se sortea?</Texto>
+                  {fecha || cargando || errores.fecha || !validas?.[0] ? null : (
                     <Texto nivel="pie" tono="secundario">
-                      Más de {minimos} días{revisar}. La primera posible es el {validas[0] ? formatearFecha(validas[0]) : "—"}.
+                      Más de {minimos} días{revisar}. La primera posible es el {formatearFecha(validas[0].fecha)}.
                     </Texto>
                   )}
                 </View>
               )}
-              {cargando ? <CalendarioCargando /> : calendario(motivoLoteria, validas[0] ?? primeraPosible, errores.fecha)}
+              {cargando || (!validas && fechas.estado !== "error") ? (
+                <FechasCargando />
+              ) : validas ? (
+                <FechasLoteria key={lot} fechas={validas} elegida={fecha} error={Boolean(errores.fecha)} alElegir={elegirFecha} />
+              ) : (
+                <Tarjeta style={{ gap: espacio[3], alignItems: "flex-start" }}>
+                  <Texto nivel="cuerpoFuerte">No pudimos traer las fechas</Texto>
+                  <Boton variante="secundario" compacto texto="Intentar de nuevo" onPress={fechas.reintentar} />
+                </Tarjeta>
+              )}
+              {errores.fecha ? <ErrorCampo texto={errores.fecha} /> : null}
             </View>
           ) : null}
 
-          {datos && fecha && conjunto.has(fecha) && !cargando ? (
-            <TuSorteo fecha={fecha} detalle={`${capitalizar(diaSingular(datos.diaSemana))} · ${datos.hora} · ${datos.nombre}`} cierre={fraseCierre(cierre)} />
+          {datos && fecha && sirve && !cargando ? (
+            <TuSorteo fecha={fecha} detalle={`${capitalizar(nombreDia(fecha))} · ${datos.hora} · ${datos.nombre}`} cierre={fraseCierre(cierre)} />
           ) : null}
           {datos && tamano && !cargando ? <AsiSaleElGanador tamano={tamano} loteria={lot ?? null} /> : null}
         </>
@@ -509,7 +506,7 @@ export default function Sorteo() {
         titulo="Elige la lotería"
         elegida={lot ?? null}
         opciones={LOTERIAS.map((l) => {
-          const primera = fechasSorteoValidas(l.id, hoy, dias, hasta)[0];
+          const primera = fechas.datos?.[l.id][0]?.fecha;
           return { valor: l.id, texto: l.nombre, detalle: `${capitalizar(diaPlural(l.diaSemana))} · ${l.hora}${primera ? ` · desde el ${formatearFecha(primera)}` : ""}` };
         })}
         onElegir={(o) => elegirLoteria(o.valor)}
@@ -523,21 +520,4 @@ function fraseCierre(c: TextoCierre): string {
   if (!c.valor) return c.detalle;
   const [dia, hora] = c.valor.split(" · ");
   return `Las ventas cierran el ${dia} a las ${hora}${/día hábil anterior/.test(c.detalle) ? ", el día hábil anterior" : ""}.`;
-}
-
-function CalendarioCargando() {
-  return (
-    <Tarjeta style={{ gap: espacio[2] }}>
-      <Esqueleto alto={20} ancho="60%" />
-      {[0, 1, 2, 3].map((s) => (
-        <View key={s} style={{ flexDirection: "row", gap: espacio[2] }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-            <View key={d} style={{ flex: 1 }}>
-              <Esqueleto alto={38} />
-            </View>
-          ))}
-        </View>
-      ))}
-    </Tarjeta>
-  );
 }

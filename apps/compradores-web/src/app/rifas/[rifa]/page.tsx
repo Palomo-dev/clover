@@ -13,6 +13,7 @@ import { useState, type ReactNode } from 'react';
 import { avancePremio, boletoPrincipal, ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, type AvancePremio, type Boleto, type Rifa, frenoDe, videoDeFicha } from '@clover/datos-compradores';
 import { Aviso, BotonIcono, Etiqueta, Icono, InsigniaVerificado, useIdioma } from '@clover/ui-web';
 import { Marco, Migas } from '@/locales';
+import { CambioDeFecha } from '@/locales/cambio-fecha';
 import { BarraAccion, Cargando, Dialogo, Esqueleto, EstadoCentrado } from '@/locales/kit';
 import { useConsulta } from '@/datos/consulta';
 import { useControl } from '@/datos/control';
@@ -428,6 +429,7 @@ export default function PaginaFicha() {
                   {rifa.lugar && !cerrada && <LineaLugar lugar={rifa.lugar} />}
                 </div>
                 <div className="cw-larifa__compra">
+                  <CambioDeFecha rifa={rifa} />
                   {sinConexion && <Aviso>{t('Los boletos disponibles pueden no estar actualizados. Reconectando…')}</Aviso>}
                   {cerrada ? (
                     <Cierre rifa={rifa} boleto={boleto} avance={tuBoleto.datos?.avance ?? 'por_reclamar'} cuantos={tuBoleto.datos?.cuantos ?? 0} ahora={ahora} />

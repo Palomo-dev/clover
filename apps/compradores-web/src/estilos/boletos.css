@@ -305,7 +305,7 @@
   .cw-detalle__columnas{display:flex;flex-direction:column;align-items:stretch;gap:0}
   .cw-detalle__contenido:not(.cw-detalle__esqueleto),.cw-detalle__lateral:not(.cw-detalle__esqueleto){display:contents}
   .cw-detalle__columnas > * > *{order:2}
-  .cw-detalle__columnas > * > .cw-detalle__boleto{order:0}
+  .cw-detalle__columnas > * > .cw-detalle__boleto,.cw-detalle__columnas > * > .cw-cambio-fecha{order:0}
   .cw-detalle__columnas > * > .cw-detalle__cabeza{order:1;margin-top:24px}
   .cw-detalle__lateral.cw-detalle__esqueleto{margin-top:20px}
   .cw-detalle__botones{flex-direction:row;flex-wrap:wrap;gap:12px}

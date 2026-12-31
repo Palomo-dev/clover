@@ -32,7 +32,7 @@ export function textoAjuste(a: Pick<Ajuste, "unidad">, v: number): string {
 }
 
 /** Un enlace no cabe en el tamaño de una cifra. */
-const claseValor = (c: CambioConfiguracion) => (c.objeto.tipo === "pagina_resultados" ? "pn-ct-cambio__texto" : "pn-numero");
+const claseValor = (c: CambioConfiguracion) => (c.objeto.tipo === "cambio_loteria" ? "pn-ct-cambio__texto" : "pn-numero");
 
 export function textoValor(cfg: Configuracion, o: ObjetoCambio | ObjetoServidor, v: ValorCambio): string {
   if (o.tipo === "ajuste") {

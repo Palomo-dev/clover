@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 560 esquemas · 700 operaciones (657 «listo») · 0 rutas pendientes
+ * 577 esquemas · 709 operaciones (657 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -339,6 +339,11 @@ export interface AvisosDePaises {
   paises: string[];
 }
 
+export interface AvisosEnviados {
+  avisados: number;
+  terminado: boolean;
+}
+
 export interface AvisosNoLeidos {
   no_leidos: number;
 }
@@ -433,6 +438,30 @@ export interface CambioConfiguracion {
   motivo_detalle?: string;
 }
 
+export interface CambioFecha {
+  /** Fecha y hora ISO 8601. */
+  antes: string;
+  /** Fecha y hora ISO 8601. */
+  despues: string | null;
+  motivo: string | null;
+  enlace: string | null;
+  acto: string | null;
+  pedido_por: app__modulos__sorteos__esquemas__PersonaPanel | null;
+  hecho_por: app__modulos__sorteos__esquemas__PersonaPanel | null;
+  /** Fecha y hora ISO 8601. */
+  hecho_en: string;
+  avisos: AvisosEnviados | null;
+}
+
+/** El sorteo pasó a otro día: la fecha que decía y por qué cambió. */
+export interface CambioFechaPublico {
+  /** Fecha y hora ISO 8601. */
+  antes: string;
+  motivo: string;
+  /** El aviso de la lotería, si lo hay. */
+  enlace: string | null;
+}
+
 export interface CambioLimite {
   /** Pesos al mes. */
   limite: number;
@@ -506,7 +535,7 @@ export interface CapturaAnterior {
   /** Fecha y hora ISO 8601. */
   reemplazada_en: string;
   reemplazada_por: app__modulos__sorteos__esquemas__PersonaPanel | null;
-  motivo: 'nueva_captura' | 'correccion';
+  motivo: 'nueva_captura' | 'nueva_lectura' | 'correccion';
 }
 
 export interface CapturaSalida {
@@ -515,7 +544,12 @@ export interface CapturaSalida {
   numero_premio_mayor: string;
   serie: string | null;
   evidencia_ref: string;
-  capturado_por: app__modulos__sorteos__esquemas__PersonaPanel;
+  /** «clover»: la leyó Clover en la página. */
+  origen?: 'persona' | 'clover';
+  /** Para ver la copia guardada de la página. */
+  lectura_id?: string | null;
+  /** Vacío si la leyó Clover. */
+  capturado_por: app__modulos__sorteos__esquemas__PersonaPanel | null;
   /** Fecha y hora ISO 8601. */
   capturado_en: string;
   numero_sorteo_loteria?: string | null;
@@ -534,6 +568,16 @@ export interface CargarTexto {
   puntos: PuntoCarga[];
   /** Sin ella, hoy. Una traducción lleva la del texto que vale. Fecha ISO (AAAA-MM-DD). */
   vigente_desde?: string | null;
+}
+
+export interface CasoAnterior {
+  /** Fecha ISO (AAAA-MM-DD). */
+  tocaba: string;
+  /** Fecha ISO (AAAA-MM-DD). */
+  jugo: string;
+  festivo: string;
+  numero_sorteo: string | null;
+  lectura_id: string;
 }
 
 export interface CasoAsignado {
@@ -1028,6 +1072,20 @@ export interface ConversacionSalida {
   mensajes: MensajeSalida[];
   hay_mas: boolean;
   cursor_antes: number | null;
+}
+
+export interface CopiaGuardada {
+  nombre_fuente: string;
+  url: string;
+  /** Fecha ISO (AAAA-MM-DD). */
+  fecha_sorteo: string;
+  /** Fecha y hora ISO 8601. */
+  leida_en: string;
+  /** El pedazo de la página con el resultado. */
+  resultado: string;
+  sha256: string;
+  /** La página como texto, tal como estaba. No se abre como página. */
+  pagina: string;
 }
 
 export interface Correccion {
@@ -2143,6 +2201,22 @@ export interface Fecha {
   elegir_en: string;
 }
 
+/** La fecha de una rifa con lotería: lo que propone Clover, lo pedido y lo que ya cambió. */
+export interface FechaDelSorteo {
+  /** Fecha y hora ISO 8601. */
+  vigente: string | null;
+  /** Fecha y hora ISO 8601. */
+  cierre_ventas_en: string | null;
+  /** Con autorización, el cambio lleva acto y dos firmas. */
+  con_autorizacion: boolean;
+  propuesta: PropuestaFecha | null;
+  pendiente: AprobacionSalida | null;
+  puedes_cambiar: boolean;
+  razon: string | null;
+  compradores: number;
+  cambios: CambioFecha[];
+}
+
 export interface FechaSalida {
   /** Fecha ISO (AAAA-MM-DD). */
   fecha: string;
@@ -2150,6 +2224,10 @@ export interface FechaSalida {
   sorteo_en: string;
   /** Fecha y hora ISO 8601. */
   cierre_ventas_en: string;
+  /** El día de siempre, si un festivo lo movió: la lotería juega en `fecha`. Fecha ISO (AAAA-MM-DD). */
+  en_vez_de?: string | null;
+  /** El festivo que lo movió («Año Nuevo») */
+  festivo?: string | null;
 }
 
 export interface FestivoSalida {
@@ -2300,6 +2378,18 @@ export interface Firma {
 export interface FotosDocumento {
   /** Referencias ARC-… de POST /archivos con proposito=documento_registro (frente y, si hay, reverso) */
   archivos: string[];
+}
+
+export interface FuenteDeLectura {
+  fuente: number;
+  nombre: string;
+  /** La dirección que abre una persona. */
+  pagina: string | null;
+  /** Falso: falta el permiso por escrito o no hay cómo leerla. */
+  lee_sola: boolean;
+  /** Fecha y hora ISO 8601. */
+  ultimo_intento_en: string | null;
+  falla: string | null;
 }
 
 export interface FuentePublica {
@@ -2617,6 +2707,17 @@ export interface LecturaCertificacion {
 export interface LecturaCorte {
   /** Fecha ISO (AAAA-MM-DD). */
   fecha?: string | null;
+}
+
+export interface LecturaDelSorteo {
+  duda: ('no_coinciden' | 'una_fuente' | 'sin_lectura' | 'otro_dia' | 'por_confirmar') | null;
+  titulo: string | null;
+  /** Fecha y hora ISO 8601. */
+  decidir_antes: string | null;
+  /** El día en que jugó la lotería, si no es el de la rifa. Fecha ISO (AAAA-MM-DD). */
+  jugo_el: string | null;
+  fuentes: FuenteDeLectura[];
+  opciones: OpcionDeResultado[];
 }
 
 /** Lo que dice la factura. `revisiones`: comprador, valor, producto y serial frente a lo que escribiste. */
@@ -3170,6 +3271,16 @@ export interface OcultoSalida {
   texto: string;
 }
 
+/** Un número posible y quién ganaría con él. */
+export interface OpcionDeResultado {
+  fuente: number;
+  numero_premio_mayor: string;
+  serie: string | null;
+  boleto: string;
+  /** Vacío: ese número no se vendió. */
+  titular: string | null;
+}
+
 export interface OpcionPausa {
   horas: number;
   nombre: string;
@@ -3276,6 +3387,14 @@ export interface Pagina_HistorialFila_ {
 
 export interface Pagina_MunicipioSalida_ {
   items: MunicipioSalida[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+export interface Pagina_ProximoSorteo_ {
+  items: ProximoSorteo[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -3512,6 +3631,14 @@ export interface Paso {
   quien: PersonaRef | null;
   /** Fecha y hora ISO 8601. */
   cuando: string | null;
+}
+
+export interface PasoDeHistorial {
+  /** Fecha y hora ISO 8601. */
+  cuando: string;
+  /** Vacío: lo hizo Clover. */
+  quien: app__modulos__sorteos__esquemas__PersonaPanel | null;
+  que: string;
 }
 
 export interface PasoEntrada {
@@ -4069,6 +4196,57 @@ export interface Propuesta {
   comentario?: string | null;
 }
 
+export interface PropuestaFecha {
+  /** Fecha y hora ISO 8601. */
+  antes: string;
+  /** Vacío: no se sabe qué hace esa lotería en festivo. Fecha y hora ISO 8601. */
+  despues: string | null;
+  festivo: string | null;
+  loteria: string;
+  numero_sorteo: string | null;
+  /** La página oficial ya dice que su próximo sorteo es ese día. */
+  lo_anuncia: boolean;
+  pagina: string | null;
+  caso_anterior: CasoAnterior | null;
+  motivo: string | null;
+}
+
+export interface ProximoSorteo {
+  rifa_codigo: string;
+  rifa_nombre: string | null;
+  rifa_estado: string;
+  loteria_codigo: string;
+  loteria: string;
+  /** Fecha y hora ISO 8601. */
+  fecha_sorteo: string | null;
+  vendidos: number;
+  emitidos: number | null;
+  verificada: boolean;
+  cambia_de_dia: boolean;
+  espera_firma: boolean;
+  fecha_cambiada: boolean;
+}
+
+export interface ProximoSorteoDetalle {
+  rifa_codigo: string;
+  rifa_nombre: string | null;
+  rifa_estado: string;
+  loteria_codigo: string;
+  loteria: string;
+  /** Fecha y hora ISO 8601. */
+  fecha_sorteo: string | null;
+  vendidos: number;
+  emitidos: number | null;
+  verificada: boolean;
+  cambia_de_dia: boolean;
+  espera_firma: boolean;
+  fecha_cambiada: boolean;
+  rifador: string | null;
+  como_se_gana: string;
+  fecha: FechaDelSorteo | null;
+  historial: PasoDeHistorial[];
+}
+
 export interface PruebaEntrada {
   /** La persona autorizó comparar su rostro con la cédula. */
   biometria_autorizada: boolean;
@@ -4455,6 +4633,19 @@ export interface ResultadoDevolucion {
   motivo?: string | null;
 }
 
+/** Lo que ve una persona en la página, el acta o el video del sorteo. */
+export interface ResultadoEscrito {
+  nombre_fuente: string;
+  numero_premio_mayor: string;
+  serie: string;
+  evidencia_ref: string;
+  /** La página donde lo vio; queda en la bitácora. */
+  enlace?: string | null;
+  numero_sorteo_loteria?: string | null;
+  /** Fecha ISO (AAAA-MM-DD). */
+  fecha_sorteo_loteria?: string | null;
+}
+
 export interface ResultadoNotificacion {
   evento_id: string;
   duplicada: boolean;
@@ -4599,6 +4790,8 @@ export interface ResumenRifa {
   es_combo?: boolean;
   /** Los premios, si es un combo; vacía si no. */
   premios?: PremioBreve[];
+  /** Solo si el sorteo pasó a otro día. */
+  cambio_fecha?: CambioFechaPublico | null;
 }
 
 /** R12 · Revisa y paga (cinco garantías) o Revisa y envía (verificada). */
@@ -5028,6 +5221,17 @@ export interface SimulacionSalida {
   nota: string;
 }
 
+export interface SolicitudCambioFecha {
+  /** Fecha ISO (AAAA-MM-DD). */
+  fecha: string;
+  /** Lo leen los compradores. */
+  motivo: string;
+  /** El aviso de la lotería. */
+  enlace?: string | null;
+  /** Solo en rifas con autorización. */
+  acto?: string | null;
+}
+
 /** Resultado oficial copiado de una fuente (A6). La fuente 1 y la 2 las capturan personas distintas. */
 export interface SolicitudCaptura {
   fuente: 1 | 2;
@@ -5081,6 +5285,19 @@ export interface SolicitudCuentaBancaria {
   numero_certificacion_ultimos4?: string | null;
   /** Obligatorio: el de `POST /rifador/cuenta-bancaria/codigo`. */
   codigo?: string | null;
+}
+
+/** Una persona resuelve la duda: elige una fuente o escribe lo que ve. */
+export interface SolicitudDecision {
+  /** 3: el que escribió otra persona. */
+  fuente?: (1 | 2 | 3) | null;
+  escrito?: ResultadoEscrito | null;
+  /** «Abrí las dos copias y comparé con el video del sorteo» */
+  revise?: boolean;
+  /** Acepta que la rifa pase al día en que jugó la lotería. */
+  pasar_fecha?: boolean;
+  motivo?: string | null;
+  enlace?: string | null;
 }
 
 export interface SolicitudIngreso {
@@ -5180,12 +5397,19 @@ export interface SorteoDetalle {
   vendidos?: number | null;
   emitidos?: number | null;
   correccion_pendiente?: boolean;
+  /** Por qué Clover no confirmó solo y espera a una persona. */
+  duda?: ('no_coinciden' | 'una_fuente' | 'sin_lectura' | 'otro_dia' | 'por_confirmar') | null;
+  confirmado_como?: ('clover' | 'una_persona' | 'personas') | null;
+  /** Hasta cuándo se puede decidir la duda sin demora. Fecha y hora ISO 8601. */
+  decidir_antes?: string | null;
+  numero_premio_mayor: string | null;
+  /** Vacío si lo confirmó Clover. */
+  confirmo?: app__modulos__sorteos__esquemas__PersonaPanel | null;
   regla: string;
   capturas: CapturaSalida[];
   diferencias: Diferencia[];
   /** Con número aleatorio: la que trajo el número. */
   transaccion?: string | null;
-  numero_premio_mayor: string | null;
   serie: string | null;
   numero_ganador: string | null;
   boleto_ganador: BoletoGanadorPanel | null;
@@ -5200,6 +5424,9 @@ export interface SorteoDetalle {
   /** A quiénes se les puede pedir que confirmen; vacía si todavía no se puede. */
   pueden_confirmar?: app__modulos__sorteos__esquemas__PersonaPanel[];
   pedido_confirmacion?: ConfirmacionPedida | null;
+  /** Vacío con número aleatorio. */
+  lectura?: LecturaDelSorteo | null;
+  fecha?: FechaDelSorteo | null;
 }
 
 /** R9 · Sorteo. */
@@ -5228,6 +5455,8 @@ export interface SorteoFicha {
   cifras: number | null;
   como_se_elige: string | null;
   ejemplo: string | null;
+  /** Solo si el sorteo pasó a otro día. */
+  cambio_fecha?: CambioFechaPublico | null;
 }
 
 export interface SorteoProgramado {
@@ -5258,6 +5487,15 @@ export interface SorteoResumen {
   vendidos?: number | null;
   emitidos?: number | null;
   correccion_pendiente?: boolean;
+  /** Por qué Clover no confirmó solo y espera a una persona. */
+  duda?: ('no_coinciden' | 'una_fuente' | 'sin_lectura' | 'otro_dia' | 'por_confirmar') | null;
+  confirmado_como?: ('clover' | 'una_persona' | 'personas') | null;
+  /** Hasta cuándo se puede decidir la duda sin demora. Fecha y hora ISO 8601. */
+  decidir_antes?: string | null;
+  /** El confirmado. */
+  numero_premio_mayor?: string | null;
+  /** Vacío si lo confirmó Clover. */
+  confirmo?: app__modulos__sorteos__esquemas__PersonaPanel | null;
 }
 
 export interface SorteoRifador {
@@ -6169,7 +6407,7 @@ export interface Operaciones {
     cuerpo: never;
     salida: app__modulos__catalogo__rutas__LoteriaSalida[];
   };
-  /** Fechas válidas de sorteo: solo días de esa lotería y a más de 30 días (calendario de R9) · R9 · listo */
+  /** Fechas válidas de sorteo: los días en que juega esa lotería, ya corridos por festivo (R9) · R9 · listo */
   'GET /loterias/{codigo}/fechas': {
     ruta: {
       codigo: string;
@@ -8018,6 +8256,121 @@ export interface Operaciones {
     };
     cuerpo: never;
     salida: DiaCalendario[];
+  };
+  /** Rifas con lotería que todavía no juegan, con las que caen en festivo (A6) · fuera_del_plan */
+  'GET /admin/sorteos/proximos': {
+    ruta: never;
+    consulta: {
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Pagina_ProximoSorteo_;
+  };
+  /** La fecha del sorteo de una rifa: propuesta, cambios y avisos (A6) · fuera_del_plan */
+  'GET /admin/sorteos/proximos/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ProximoSorteoDetalle;
+  };
+  /** Pasar el sorteo a otro día y avisar a los compradores (A6, «Verificada por Clover») · fuera_del_plan */
+  'POST /admin/rifas/{codigo}/fecha-sorteo': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: SolicitudCambioFecha;
+    salida: ProximoSorteoDetalle;
+  };
+  /** Con autorización: pedir el cambio de fecha con su acto; lo firma otra persona en aprobaciones (A6) · fuera_del_plan */
+  'POST /admin/rifas/{codigo}/fecha-sorteo/pedido': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: SolicitudCambioFecha;
+    salida: ProximoSorteoDetalle;
+  };
+  /** «La fecha está bien»: Clover no vuelve a proponer ese cambio (A6) · fuera_del_plan */
+  'POST /admin/rifas/{codigo}/fecha-sorteo/sin-cambio': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ProximoSorteoDetalle;
+  };
+  /** La copia de la página que leyó Clover (A6) · fuera_del_plan */
+  'GET /admin/sorteos/lecturas/{lectura_id}': {
+    ruta: {
+      /** UUID. */
+      lectura_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: CopiaGuardada;
+  };
+  /** Volver a leer ahora las páginas de la lotería (A6) · fuera_del_plan */
+  'POST /admin/sorteos/{sorteo_id}/lectura': {
+    ruta: {
+      /** UUID. */
+      sorteo_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: SorteoDetalle;
+  };
+  /** Resolver una duda del resultado: elegir el número o escribir el que se ve (A6) · fuera_del_plan */
+  'POST /admin/sorteos/{sorteo_id}/decision': {
+    ruta: {
+      /** UUID. */
+      sorteo_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: SolicitudDecision;
+    salida: SorteoDetalle;
+  };
+  /** «No es este sorteo»: quitar la lectura de otro día (A6) · fuera_del_plan */
+  'POST /admin/sorteos/{sorteo_id}/lectura/descarte': {
+    ruta: {
+      /** UUID. */
+      sorteo_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: SorteoDetalle;
   };
   /** Detalle del sorteo: fuentes, comparación y separación de funciones (A6) · A6 · listo */
   'GET /admin/sorteos/{sorteo_id}': {
@@ -15241,6 +15594,15 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /admin/rifas/{codigo}/reporte-previo': { metodo: 'POST', ruta: '/admin/rifas/{codigo}/reporte-previo', operacion: 'reenviar_reporte_admin_rifas__codigo__reporte_previo_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/sorteos': { metodo: 'GET', ruta: '/admin/sorteos', operacion: 'listar_sorteos_admin_sorteos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/sorteos/calendario': { metodo: 'GET', ruta: '/admin/sorteos/calendario', operacion: 'calendario_admin_sorteos_calendario_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/sorteos/proximos': { metodo: 'GET', ruta: '/admin/sorteos/proximos', operacion: 'proximos_admin_sorteos_proximos_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/sorteos/proximos/{codigo}': { metodo: 'GET', ruta: '/admin/sorteos/proximos/{codigo}', operacion: 'proximo_admin_sorteos_proximos__codigo__get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/rifas/{codigo}/fecha-sorteo': { metodo: 'POST', ruta: '/admin/rifas/{codigo}/fecha-sorteo', operacion: 'cambiar_fecha_admin_rifas__codigo__fecha_sorteo_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/rifas/{codigo}/fecha-sorteo/pedido': { metodo: 'POST', ruta: '/admin/rifas/{codigo}/fecha-sorteo/pedido', operacion: 'pedir_cambio_fecha_admin_rifas__codigo__fecha_sorteo_pedido_post', estado: 'fuera_del_plan', exitos: [201], cuerpoRequerido: true },
+  'POST /admin/rifas/{codigo}/fecha-sorteo/sin-cambio': { metodo: 'POST', ruta: '/admin/rifas/{codigo}/fecha-sorteo/sin-cambio', operacion: 'fecha_esta_bien_admin_rifas__codigo__fecha_sorteo_sin_cambio_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/sorteos/lecturas/{lectura_id}': { metodo: 'GET', ruta: '/admin/sorteos/lecturas/{lectura_id}', operacion: 'copia_guardada_admin_sorteos_lecturas__lectura_id__get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/sorteos/{sorteo_id}/lectura': { metodo: 'POST', ruta: '/admin/sorteos/{sorteo_id}/lectura', operacion: 'volver_a_leer_admin_sorteos__sorteo_id__lectura_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/sorteos/{sorteo_id}/decision': { metodo: 'POST', ruta: '/admin/sorteos/{sorteo_id}/decision', operacion: 'decidir_admin_sorteos__sorteo_id__decision_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/sorteos/{sorteo_id}/lectura/descarte': { metodo: 'POST', ruta: '/admin/sorteos/{sorteo_id}/lectura/descarte', operacion: 'descartar_lectura_admin_sorteos__sorteo_id__lectura_descarte_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /admin/sorteos/{sorteo_id}': { metodo: 'GET', ruta: '/admin/sorteos/{sorteo_id}', operacion: 'detalle_sorteo_admin_sorteos__sorteo_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/sorteos/{sorteo_id}/capturas': { metodo: 'POST', ruta: '/admin/sorteos/{sorteo_id}/capturas', operacion: 'capturar_admin_sorteos__sorteo_id__capturas_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /admin/sorteos/{sorteo_id}/confirmacion': { metodo: 'POST', ruta: '/admin/sorteos/{sorteo_id}/confirmacion', operacion: 'confirmar_admin_sorteos__sorteo_id__confirmacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },

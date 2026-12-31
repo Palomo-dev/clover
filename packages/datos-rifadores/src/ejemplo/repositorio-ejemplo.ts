@@ -204,6 +204,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     cerrarSesion: () => Promise.resolve(),
     registrarTelefono: () => Promise.resolve(),
     obtenerReglas: () => esperar(reglas),
+    fechasDeLoteria: (id, desde, hasta) => esperar(D.fechasDeLoteriaEjemplo(id, desde, hasta)),
     revisarRegistro: ({ tipoPersona, persona }) => {
       const campos: RevisionRegistro['campos'] = [];
       const cedula = (tipoPersona === 'juridica' ? persona?.cedulaRepresentante : persona?.cedula) ?? '';

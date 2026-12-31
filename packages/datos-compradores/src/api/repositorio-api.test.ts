@@ -12,6 +12,7 @@ import type * as C from './contrato';
 import { RECLAMO } from './reclamos-api.test-datos';
 import { OPERACIONES, RUTAS_PENDIENTES } from './contrato';
 import { crearRepositorioApi, errorHttp, type FuenteEventos, type OpcionesApi } from './index';
+import { avisoCambioFecha } from '../logica/control';
 import { catalogoCategoriasDe, consultaCatalogo, loteriaDe, pesosDeTexto, titularCorto } from './mapeo';
 
 // ---- Respuestas del contrato ----------------------------------------------------------------
@@ -738,6 +739,19 @@ describe('mapeo', () => {
     expect(rifa.reglas.find((r) => r.startsWith('Si el número ganador no se vendió'))).toBeDefined();
     expect(rifa.resultado).toBeUndefined();
     expect(rifador).toMatchObject({ id: RIFADOR_IPHONE, nombre: 'Celulares del Eje S.A.S.', iniciales: 'CE', ciudad: 'Pereira' });
+  });
+
+  it('si el sorteo pasó a otro día, la rifa trae la fecha de antes y el motivo', async () => {
+    const cambio_fecha = { antes: '2027-01-01T23:00:00-05:00', motivo: 'El viernes 1 es festivo y la Lotería de Medellín juega el sábado', enlace: null };
+    const sorteo = { ...fichaIphone.sorteo, fecha_sorteo: '2027-01-02T23:00:00-05:00', cambio_fecha };
+    const { repo } = repoCon({ ...rutasRifa, [`GET /rifas/${IPHONE}`]: () => ({ cuerpo: { ...fichaIphone, sorteo } }) });
+    const { rifa } = await repo.rifa(IPHONE);
+    expect(rifa.cambioFecha).toEqual({ antes: cambio_fecha.antes, motivo: cambio_fecha.motivo });
+    expect(avisoCambioFecha(rifa, true)).toEqual({ titulo: 'Tu sorteo pasa al sábado 2 de enero', texto: `${cambio_fecha.motivo}. Tu boleto sigue valiendo.` });
+    expect(avisoCambioFecha(rifa, false)?.titulo).toBe('El sorteo pasa al sábado 2 de enero');
+    const { rifa: igual } = await repoCon(rutasRifa).repo.rifa(IPHONE);
+    expect(igual.cambioFecha).toBeUndefined();
+    expect(avisoCambioFecha(igual, true)).toBeNull();
   });
 
   it('el video del premio gana sobre los de Descubrir y solo aparece cuando ya se puede ver', async () => {

@@ -18,19 +18,24 @@ from app.modulos.acceso.dependencias import requiere_permiso, solo_rifador, usua
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.aprobaciones import servicio as aprobaciones
 from app.modulos.aprobaciones.esquemas import AprobacionSalida
-from app.modulos.sorteos import correccion, servicio
+from app.modulos.sorteos import cambio_fecha, correccion, lectura, servicio
 from app.modulos.sorteos.esquemas import (
     AprobacionCorreccion,
     CierreSalida,
+    CopiaGuardada,
     DiaCalendario,
     LiquidacionSalida,
     PedidoConfirmacion,
     PedidoCorreccion,
     PedidoNuevaCaptura,
+    ProximoSorteo,
+    ProximoSorteoDetalle,
     RechazoCorreccion,
     ReporteSalida,
     ResultadoPublico,
+    SolicitudCambioFecha,
     SolicitudCaptura,
+    SolicitudDecision,
     SorteoDetalle,
     SorteoResumen,
     SorteoRifador,
@@ -93,6 +98,127 @@ def calendario(
     db: Session = Depends(obtener_db),
 ) -> list[DiaCalendario]:
     return [DiaCalendario(**d) for d in servicio.calendario(db, mes)]
+
+
+@router.get(
+    "/admin/sorteos/proximos",
+    response_model=Pagina[ProximoSorteo],
+    summary="Rifas con lotería que todavía no juegan, con las que caen en festivo (A6)",
+)
+def proximos(
+    pag: Paginacion = Depends(paginacion), _: Usuario = Depends(ver_sorteos), db: Session = Depends(obtener_db)
+) -> Pagina[ProximoSorteo]:
+    filas, total = cambio_fecha.proximas(db, pag.desde, pag.por_pagina)
+    return pag.armar([ProximoSorteo(**f) for f in filas], total)
+
+
+@router.get(
+    "/admin/sorteos/proximos/{codigo}",
+    response_model=ProximoSorteoDetalle,
+    summary="La fecha del sorteo de una rifa: propuesta, cambios y avisos (A6)",
+)
+def proximo(
+    codigo: str, usuario: Usuario = Depends(ver_sorteos), db: Session = Depends(obtener_db)
+) -> ProximoSorteoDetalle:
+    return ProximoSorteoDetalle(**cambio_fecha.detalle(db, codigo, usuario))
+
+
+@router.post(
+    "/admin/rifas/{codigo}/fecha-sorteo",
+    response_model=ProximoSorteoDetalle,
+    summary="Pasar el sorteo a otro día y avisar a los compradores (A6, «Verificada por Clover»)",
+)
+def cambiar_fecha(
+    codigo: str,
+    cuerpo: SolicitudCambioFecha,
+    actor: Usuario = Depends(confirmar_sorteos),
+    db: Session = Depends(obtener_db),
+) -> ProximoSorteoDetalle:
+    return ProximoSorteoDetalle(**cambio_fecha.cambiar(db, codigo, cuerpo.model_dump(), actor))
+
+
+@router.post(
+    "/admin/rifas/{codigo}/fecha-sorteo/pedido",
+    response_model=ProximoSorteoDetalle,
+    status_code=201,
+    summary="Con autorización: pedir el cambio de fecha con su acto; lo firma otra persona en aprobaciones (A6)",
+)
+def pedir_cambio_fecha(
+    codigo: str,
+    cuerpo: SolicitudCambioFecha,
+    actor: Usuario = Depends(confirmar_sorteos),
+    db: Session = Depends(obtener_db),
+) -> ProximoSorteoDetalle:
+    return ProximoSorteoDetalle(**cambio_fecha.pedir(db, codigo, cuerpo.model_dump(mode="json"), actor))
+
+
+@router.post(
+    "/admin/rifas/{codigo}/fecha-sorteo/sin-cambio",
+    response_model=ProximoSorteoDetalle,
+    summary="«La fecha está bien»: Clover no vuelve a proponer ese cambio (A6)",
+)
+def fecha_esta_bien(
+    codigo: str, actor: Usuario = Depends(confirmar_sorteos), db: Session = Depends(obtener_db)
+) -> ProximoSorteoDetalle:
+    return ProximoSorteoDetalle(**cambio_fecha.descartar(db, codigo, actor))
+
+
+@router.get(
+    "/admin/sorteos/lecturas/{lectura_id}",
+    response_model=CopiaGuardada,
+    summary="La copia de la página que leyó Clover (A6)",
+)
+def copia_guardada(
+    lectura_id: uuid.UUID, _: Usuario = Depends(ver_sorteos), db: Session = Depends(obtener_db)
+) -> CopiaGuardada:
+    fila, pagina = lectura.copia(db, lectura_id)
+    return CopiaGuardada(
+        nombre_fuente=fila.nombre_fuente,
+        url=fila.url,
+        fecha_sorteo=fila.fecha_sorteo,
+        leida_en=fila.leida_en,
+        resultado=fila.texto,
+        sha256=fila.copia_sha256,
+        pagina=pagina,
+    )
+
+
+@router.post(
+    "/admin/sorteos/{sorteo_id}/lectura",
+    response_model=SorteoDetalle,
+    summary="Volver a leer ahora las páginas de la lotería (A6)",
+)
+def volver_a_leer(
+    sorteo_id: uuid.UUID,
+    actor: Usuario = Depends(requiere_permiso("sorteos.capturar", "sorteos.confirmar")),
+    db: Session = Depends(obtener_db),
+) -> SorteoDetalle:
+    return SorteoDetalle(**lectura.leer_ya(db, sorteo_id, actor))
+
+
+@router.post(
+    "/admin/sorteos/{sorteo_id}/decision",
+    response_model=SorteoDetalle,
+    summary="Resolver una duda del resultado: elegir el número o escribir el que se ve (A6)",
+)
+def decidir(
+    sorteo_id: uuid.UUID,
+    cuerpo: SolicitudDecision,
+    actor: Usuario = Depends(confirmar_sorteos),
+    db: Session = Depends(obtener_db),
+) -> SorteoDetalle:
+    return SorteoDetalle(**lectura.decidir(db, sorteo_id, cuerpo.model_dump(), actor))
+
+
+@router.post(
+    "/admin/sorteos/{sorteo_id}/lectura/descarte",
+    response_model=SorteoDetalle,
+    summary="«No es este sorteo»: quitar la lectura de otro día (A6)",
+)
+def descartar_lectura(
+    sorteo_id: uuid.UUID, actor: Usuario = Depends(confirmar_sorteos), db: Session = Depends(obtener_db)
+) -> SorteoDetalle:
+    return SorteoDetalle(**lectura.descartar(db, sorteo_id, actor))
 
 
 @router.get(

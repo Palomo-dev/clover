@@ -31,7 +31,7 @@ import type {
   Resultado, Sesion,
 } from "../tipos/comun";
 import type {
-  Archivo, CalendarioSorteos, DiaCalendario, FilaPerfil, FilaRevision, FilaSorteo, FilaTramite, PestanaAutorizaciones,
+  Archivo, CalendarioSorteos, DetalleSorteo, DiaCalendario, FilaPerfil, FilaRevision, FilaSorteo, FilaTramite, PestanaAutorizaciones,
   PestanaPerfiles, PestanaRifas, PestanaSorteos, Radicado,
 } from "../tipos/operacion";
 import type {
@@ -53,6 +53,7 @@ import { operacionesCuentasFotos } from "./cuentasFotos";
 import { operacionesPagosSolos, operacionesVideollamadas } from "./pagosSolos";
 import { operacionesJuego } from "./juego";
 import { operacionesRegalos } from "./regalos";
+import { cambioEnLista, fechaSorteoDe, historialDeFecha, lecturaDe, operacionesLectura, tieneFecha } from "./lectura";
 import { operacionesPedidos, operacionesRespaldos, subir } from "./respaldos";
 import { operacionesRifas, rifaServidorDe, sugerenciaDe } from "./rifas";
 import { operacionesTablero } from "./tablero";
@@ -438,7 +439,17 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     return (await sorteos(token)).filter((s) => s.rifa_codigo === id).sort((a, b) => b.intento - a.intento)[0];
   }
   async function filasA6(token: string, ahora: string): Promise<FilaSorteo[]> {
-    const [ss, enVenta] = await Promise.all([sorteos(token), rifas(token, { estado: "en_venta" })]);
+    const [ss, enVenta, proximas] = await Promise.all([
+      sorteos(token),
+      rifas(token, { estado: "en_venta" }),
+      todas<C.ProximoSorteo>(token, "/admin/sorteos/proximos").catch(() => []),
+    ]);
+    const deFecha = new Map(proximas.map((p) => [p.rifa_codigo, p]));
+    const conFecha = (f: FilaSorteo): FilaSorteo => {
+      const p = deFecha.get(f.id);
+      const cambio = p && cambioEnLista(p);
+      return p ? { ...f, vendidos: p.vendidos, ...(cambio ? { cambioFecha: cambio } : {}) } : f;
+    };
     const conSorteo = new Set(ss.map((s) => s.rifa_codigo));
     const ultimos = new Map<string, C.SorteoResumen>();
     for (const s of ss) if ((ultimos.get(s.rifa_codigo)?.intento ?? 0) < s.intento) ultimos.set(s.rifa_codigo, s);
@@ -448,19 +459,23 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     return [
       ...[...ultimos.values()].map((s) => M.filaSorteo(s, ahora)),
       ...sinSorteo.map((f, i) => M.filaSorteoDeRifa(detalles[i] as C.RifaPanelDetalle, f)),
-    ];
+    ].map(conFecha);
   }
   const pestanaSorteo = (f: FilaSorteo, ahora: string): PestanaSorteos => {
     if (f.falta.tipo === "nada" || f.falta.tipo === "correccion") return "confirmados";
+    if (f.cambioFecha === "espera_firma") return "pendientes";
     if (f.falta.tipo === "reprogramar") return f.falta.respuesta === "esperando" ? "pendientes" : "proximos";
-    if (f.falta.tipo === "capturar_fuentes" || f.falta.tipo === "confirmar") return "pendientes";
+    if (f.falta.tipo === "capturar_fuentes" || f.falta.tipo === "confirmar" || f.falta.tipo === "decidir") return "pendientes";
+    if (f.falta.tipo === "leyendo") return "hoy";
     return M.mismoDia(f.sorteo, ahora) ? "hoy" : "proximos";
   };
   async function correccionDe(token: string, s: C.SorteoDetalle): Promise<C.AprobacionSalida | null> {
     if (!s.correccion || s.correccion.estado !== "pendiente") return null;
     return get<C.AprobacionSalida>(token, `/admin/aprobaciones/${r(s.correccion.codigo)}`).catch(() => null);
   }
-  async function detalleA6(token: string, s: SesionApi, id: IdRifa) {
+  const conFechas = (historial: DetalleSorteo["historial"], p: C.ProximoSorteoDetalle) =>
+    [...historialDeFecha(p), ...historial].sort((a, b) => b.cuando.localeCompare(a.cuando));
+  async function detalleA6(token: string, s: SesionApi, id: IdRifa): Promise<DetalleSorteo | null> {
     const ahora = await ahoraApi();
     const [res, d, cat] = await Promise.all([sorteoDe(token, id), detalleRifa(token, id), tamanos()]);
     const permisos = {
@@ -470,11 +485,27 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
       corregir: puede(s, "sorteos.corregir"),
       yo: s.persona.clave,
     };
-    if (!res) return d.estado === "en_venta" ? M.detalleSorteoDeRifa(d, cat, permisos.reporte) : null;
+    const proximo = () => get<C.ProximoSorteoDetalle>(token, `/admin/sorteos/proximos/${r(id)}`).catch(() => null);
+    if (!res) {
+      if (d.estado !== "en_venta") return null;
+      const p = await proximo();
+      const det = M.detalleSorteoDeRifa(d, cat, permisos.reporte);
+      const fecha = fechaSorteoDe(p?.fecha);
+      return { ...det, ...(p ? { vendidos: p.vendidos, historial: conFechas(det.historial, p) } : {}), ...(fecha ? { fecha } : {}) };
+    }
     const det = await get<C.SorteoDetalle>(token, `/admin/sorteos/${res.id}`);
     const confirman = (await equipoDe(token)).filter((p) => PERMISOS_POR_ROL[p.rol].includes("sorteos.confirmar")).map((p) => M.claveONombre(p.nombre));
     const numeros = M.conteoNumeros(det);
     const base = { ...M.detalleSorteo(det, d, cat, ahora, permisos, confirman, await correccionDe(token, det)), ...(numeros ? { numeros } : {}) };
+    const lecturaSorteo = lecturaDe(det, permisos.confirmar, s.persona.clave);
+    const fecha = fechaSorteoDe(det.fecha);
+    if (lecturaSorteo) Object.assign(base, { lectura: lecturaSorteo });
+    if (fecha) Object.assign(base, { fecha });
+    if (det.confirmado_en) Object.assign(base, { confirmadoEn: M.aBogota(det.confirmado_en) });
+    if (tieneFecha(det.fecha)) {
+      const p = await proximo();
+      if (p) base.historial = conFechas(base.historial, p);
+    }
     // A-20: número ganador no vendido → «Próximo a reprogramar» con la decisión que da la API.
     if (d.estado !== "ganador_no_vendido" && det.resultado !== "ganador_no_vendido" && det.intento < 2) return base;
     let nv: J | null = null;
@@ -584,6 +615,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     ...operacionesAutomatica(n),
     ...operacionesRespaldos(n),
     ...operacionesPedidos(n),
+    ...operacionesLectura(n, sorteoDe),
     ...operacionesRegalos(n),
     ...operacionesJuego(n),
     ...operacionesPagosSolos(n),
@@ -1030,13 +1062,23 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
           porConfirmar: filas.filter((f) => f.falta.tipo === "confirmar").length,
           hoy: filas.filter((f) => M.mismoDia(f.sorteo, ahora)).length,
           correcciones: filas.filter((f) => f.enCorreccion).length,
+          esperanPersona: filas.filter((f) => f.falta.tipo === "decidir").length,
+          cambianDeDia: filas.filter((f) => f.cambioFecha === "por_decidir").length,
+          diasPorDecidir: [...new Set(filas.filter((f) => f.falta.tipo === "decidir" || f.cambioFecha === "por_decidir").map((f) => M.fechaDe(f.sorteo)))],
+          esperanFirma: filas.filter((f) => f.cambioFecha === "espera_firma").length,
+          confirmoClover: filas.filter((f) => f.confirmado?.deClover && M.mismoDia(f.sorteo, ahora)).length,
         },
       };
     },
 
     async calendarioSorteos(token, mes) {
       if (!(await lectura(token, "sorteos.ver"))) return null;
-      const [ahora, dias] = await Promise.all([ahoraApi(), get<C.DiaCalendario[]>(token, "/admin/sorteos/calendario", { mes })]);
+      const [ahora, dias, festivos] = await Promise.all([
+        ahoraApi(),
+        get<C.DiaCalendario[]>(token, "/admin/sorteos/calendario", { mes }),
+        guardado(`festivos:${mes.slice(0, 4)}`, () => get<C.FestivoSalida[]>(undefined, "/calendario/festivos", { anio: Number(mes.slice(0, 4)) })).catch(() => []),
+      ]);
+      const libres = new Set(festivos.map((f) => f.fecha));
       const porFecha = new Map(dias.map((d) => [d.fecha, d]));
       const [anio, numMes] = mes.split("-").map(Number) as [number, number];
       const primero = new Date(Date.UTC(anio, numMes - 1, 1));
@@ -1052,6 +1094,7 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
             sorteos: d ? d.sorteos + d.rifas_en_venta : 0,
             porConfirmar: Boolean(d && d.por_confirmar > 0),
             esHoy: fecha === M.fechaDe(ahora),
+            ...(libres.has(fecha) ? { festivo: true } : {}),
             delMes: fecha.startsWith(mes),
           });
         }

@@ -6,6 +6,26 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 30/12/2026 · El resultado de la lotería se lee solo y la fecha se puede cambiar (CM, CW, RM, RW, P)
+
+Migración 0072. Aditivo: las rutas de captura, confirmación y corrección de A6 siguen igual.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /loterias/{codigo}/fechas` | Las fechas ya salen corridas si es festivo; `en_vez_de` y `festivo` dicen por qué. Elegir el festivo contesta 422 `FECHA_SORTEO_FESTIVO` con el día correcto. |
+| `GET /rifas/{codigo}` → `sorteo.cambio_fecha` y `rifa.cambio_fecha` en los boletos | `{antes, motivo, enlace}` si el sorteo pasó a otro día; vacío si no. La fecha de siempre ya trae la nueva. |
+| `GET /admin/sorteos/{id}` | Trae `duda`, `confirmado_como`, `lectura` (fuentes, opciones y hasta cuándo decidir) y `fecha` (propuesta, cambios y avisos). `capturas[].capturado_por` va vacío cuando la leyó Clover (`origen`). |
+| `GET /admin/sorteos` | Cada fila trae `decidir_antes`, `numero_premio_mayor` y `confirmo`. |
+| `POST /admin/sorteos/{id}/decision` | Una persona que no aprobó la rifa resuelve la duda. Si el número lo escribe ella y no coincide con una lectura, lo confirma otra. |
+| `POST /admin/sorteos/{id}/lectura` y `/lectura/descarte` | Volver a leer ahora; «No es este sorteo». |
+| `GET /admin/sorteos/lecturas/{id}` | La copia guardada de la página, como texto. |
+| `GET /admin/sorteos/proximos` y `/proximos/{codigo}` | Las rifas que no han jugado, con la propuesta de cambio si caen en festivo. |
+| `POST /admin/rifas/{codigo}/fecha-sorteo` | Cambia la fecha y avisa a compradores, rifador, canal de la rifa y, si hay, a la autoridad. Con autorización va por `/fecha-sorteo/pedido`, con acto y la firma de otra persona en `/admin/aprobaciones`. |
+| `POST /admin/rifas/{codigo}/fecha-sorteo/sin-cambio` | «La fecha está bien». |
+| `GET /admin/configuracion` | Cada lotería trae `proximo_sorteo`, `fuentes` y `regla_festivo`; y `festivos_loterias`, los festivos que mueven sorteos. `lee_oficial`, `lee_segunda` y `regla_festivo` se cambian con doble aprobación. |
+
+Variable nueva: `CLOVER_LECTOR_RESULTADOS` (`propio` o `apagado`).
+
 ## 30/12/2026 · Registro abierto y selfie guiada (CM, CW, RM, RW)
 
 Migración 0071 (solo datos). Las rutas no cambian.

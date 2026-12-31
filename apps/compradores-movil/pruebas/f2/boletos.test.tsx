@@ -96,6 +96,28 @@ describe("C10 · Detalle de boleto", () => {
   });
 });
 
+describe("C10 · El sorteo pasó a otro día", () => {
+  it("dice el día nuevo, el motivo y tacha la fecha de antes", async () => {
+    const base = repoCon();
+    const uno = (await base.boletos()).find((b) => b.boleto.estado === "en_venta");
+    if (!uno) throw new Error("El ejemplo ya no trae un boleto por sortear.");
+    const rifa = {
+      ...uno.rifa,
+      fechaSorteo: "2027-01-02T23:00:00-05:00",
+      cambioFecha: { antes: "2027-01-01T23:00:00-05:00", motivo: "El viernes 1 es festivo y la Lotería de Medellín juega el sábado" },
+    };
+    parametros({ boleto: uno.boleto.id, id: uno.boleto.id });
+    await render(
+      <ProveedorDePrueba repositorio={repoCon({ boleto: async () => ({ ...uno, rifa }), boletos: async () => [{ ...uno, rifa }] })}>
+        <C10DetalleBoleto />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText("Tu sorteo pasa al sábado 2 de enero")).toBeTruthy();
+    expect(screen.getByText("El viernes 1 es festivo y la Lotería de Medellín juega el sábado. Tu boleto sigue valiendo.")).toBeTruthy();
+    expect(screen.getAllByText("01/01/2027", { includeHiddenElements: true }).length).toBeGreaterThan(0);
+  });
+});
+
 describe("C9, C10 y C11 · Un premio entregado o un boleto que perdió", () => {
   const entregado = () => {
     const base = repoCon();

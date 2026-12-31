@@ -20,6 +20,8 @@ def restaurar_catalogo() -> Iterator[None]:
         }
     yield
     with nueva_sesion() as db:
+        loterias = [f["codigo"] for f in copia["loterias"]]
+        db.execute(text("DELETE FROM fuentes_loteria WHERE NOT (loteria_codigo = ANY(:c))"), {"c": loterias})
         for t in CON_CODIGO:
             codigos = [f["codigo"] for f in copia[t]]
             db.execute(text(f'DELETE FROM "{t}" WHERE NOT (codigo = ANY(:c))'), {"c": codigos})  # noqa: S608

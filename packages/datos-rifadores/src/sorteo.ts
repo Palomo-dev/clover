@@ -1,8 +1,9 @@
 /**
  * Loterías, fechas de sorteo válidas (R9), cifras ganadoras y cupo mensual.
  */
-import { diaSemana, diasEntre, sumarDias } from './formato';
-import type { CantidadBoletos, FechaISO, IdLoteria, Loteria, TamanoRifa } from './tipos';
+import { diaSemana, diasEntre, formatearHora, nombreDia, nombreMes, sumarDias } from './formato';
+import type { RepositorioRifadores } from './repositorio';
+import type { CantidadBoletos, FechaDeLoteria, FechaISO, IdLoteria, Loteria, TamanoRifa } from './tipos';
 
 export const LOTERIAS: readonly Loteria[] = [
   { id: 'medellin', nombre: 'Lotería de Medellín', diaSemana: 5, hora: '23:00' },
@@ -25,6 +26,31 @@ export function esFechaSorteoValida(fecha: FechaISO, idLoteria: IdLoteria, hoy: 
 /** Primera fecha posible: hoy + diasMinimos + 1. */
 export function primeraFechaPosible(hoy: FechaISO, diasMinimos: number): FechaISO {
   return sumarDias(hoy, diasMinimos + 1);
+}
+
+/** Las fechas de las cuatro loterías, para elegir una y ver enseguida sus días. */
+export async function fechasDeLoterias(repo: Pick<RepositorioRifadores, 'fechasDeLoteria'>, desde: FechaISO, hasta: FechaISO): Promise<Record<IdLoteria, FechaDeLoteria[]>> {
+  const listas = await Promise.all(LOTERIAS.map(async (l) => [l.id, await repo.fechasDeLoteria(l.id, desde, hasta)] as const));
+  return Object.fromEntries(listas) as Record<IdLoteria, FechaDeLoteria[]>;
+}
+
+const numeroDeDia = (fecha: FechaISO): number => Number(fecha.slice(8, 10));
+
+/** «Sábado 2 de enero». */
+export function diaLargo(fecha: FechaISO): string {
+  const dia = nombreDia(fecha);
+  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${numeroDeDia(fecha)} de ${nombreMes(Number(fecha.slice(5, 7)))}`;
+}
+
+/** «Cierra la venta el jueves 31, 23:00». */
+export function textoCierreDeFecha({ cierreVentas }: FechaDeLoteria): string {
+  const dia = cierreVentas.slice(0, 10);
+  return `Cierra la venta el ${nombreDia(dia)} ${numeroDeDia(dia)}, ${formatearHora(cierreVentas)}`;
+}
+
+/** «El viernes 1 es festivo: la lotería juega el sábado». `null` si juega el día de siempre. */
+export function textoFestivo({ fecha, enVezDe }: FechaDeLoteria): string | null {
+  return enVezDe ? `El ${nombreDia(enVezDe)} ${numeroDeDia(enVezDe)} es festivo: la lotería juega el ${nombreDia(fecha)}` : null;
 }
 
 /** Fechas válidas de sorteo entre la primera posible y `hasta` (incluida). */

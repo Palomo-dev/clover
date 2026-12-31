@@ -18,6 +18,7 @@ import { HuellaBoleto } from '@/locales/huella';
 import { EnlaceSorteo } from '@/locales/sorteo/enlace';
 import { TarjetaSello, pasosSelloParaLinea, useSellos } from '@/locales/sorteo/sello';
 import { Icono, Marco, Migas, Pagina } from '@/locales';
+import { CambioDeFecha } from '@/locales/cambio-fecha';
 import { RegalosDeLaRifa } from '@/locales/cuenta2026/regalo-entradas';
 import { Cargando, Dialogo, Esqueleto, EstadoErrorCarga, EstadoSinConexion, FilaMenu, MenuEmergente, Tarjeta } from '@/locales/kit';
 import {
@@ -150,6 +151,7 @@ function Detalle({ datos }: { datos: Datos }) {
     <>
       <div className="cw-detalle__columnas">
         <div className="cw-detalle__contenido">
+          <CambioDeFecha rifa={rifa} conBoleto />
           <div className="cw-detalle__boleto">
             <BoletoTalon boleto={boleto} rifa={rifa} rifador={rifador} sello={sello?.estado ?? null} alAbrirQr={() => setQr(true)} alCopiar={() => void copiar()} />
           </div>

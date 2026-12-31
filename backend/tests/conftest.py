@@ -20,6 +20,8 @@ os.environ["CLOVER_OTP_REENVIO_SEGUNDOS"] = "0"
 os.environ["CLOVER_LECTOR_DOCUMENTO"] = "simulado"
 os.environ["CLOVER_IDENTIDAD"] = "simulado"
 os.environ["CLOVER_ANALISIS"] = "simulado"
+# Ninguna prueba lee la página de una lotería: las de `test_lectura_resultados.py` traen las suyas guardadas.
+os.environ["CLOVER_LECTOR_RESULTADOS"] = "apagado"
 os.environ["CLOVER_SOCIAL_VIDEO"] = "simulado"
 # Aunque haya una llave en `.env`, las pruebas nunca llaman a Claude.
 os.environ["CLOVER_ASISTENTE_PROVEEDOR"] = "simulado"
@@ -50,6 +52,7 @@ CARPETA_BACKEND = __import__("pathlib").Path(__file__).resolve().parents[1]
 TABLAS_CATALOGO = {
     "parametros",
     "loterias",
+    "fuentes_loteria",
     "reloj_ensayo",
     "tamanos_rifa",
     "alembic_version",
@@ -121,6 +124,13 @@ def _vaciar() -> None:
         for tabla in tablas:
             db.execute(text(f'DELETE FROM "{tabla}"'))  # noqa: S608 (nombres salen del catálogo de la base)
         db.execute(text("UPDATE reloj_ensayo SET desplazamiento_segundos = 0"))
+        # Como sale de la migración: solo las páginas oficiales que se dejan leer.
+        db.execute(
+            text(
+                "UPDATE fuentes_loteria SET habilitada = (fuente = 1 AND loteria_codigo <> 'bogota'), "
+                "ultimo_intento_en = NULL, ultima_lectura_en = NULL, ultima_falla = NULL, proximo_sorteo = NULL"
+            )
+        )
         for p in PARAMETROS_BASE + [prm for m in modulos.activos() for prm in m.parametros]:
             db.execute(
                 text("UPDATE parametros SET valor = CAST(:v AS jsonb) WHERE clave = :c"),

@@ -15,6 +15,7 @@
  * - La inteligencia artificial solo sugiere: `Sugerencia` es un dato; ninguna operación
  *   la aplica sola.
  */
+import type { CambioEnLista, DudaSorteo, FechaSorteo, LecturaSorteo } from "./lectura";
 import type {
   Aprobacion, CantidadBoletos, ClavePersona, DobleAprobacion, EstadoRifa, EventoHistorial, Fecha,
   FechaHora, FiltroCola, IdMovimiento, IdRadicado, IdRifa, IdUsuario, Loteria, ModoOperador, Motivo,
@@ -23,6 +24,8 @@ import type {
 import type { RevisionAutomatica } from "./automatica";
 import type { ArchivoSubido, LineaLeida, RifaServidor } from "./servidor";
 import type { RazonBloqueo } from "../../reglas/aprobacion";
+
+export type { CambioEnLista, DudaSorteo };
 
 // ───────────────────────────── Piezas compartidas por A2–A6 ─────────────────────────────
 
@@ -255,6 +258,8 @@ export interface SorteoDelDia {
   fuentesCapturadas: number;
   coinciden: boolean | null;
   confirmarAntes: FechaHora;
+  /** Clover no pudo confirmarlo solo: decide una persona. */
+  duda?: true;
   ruta: string;
 }
 
@@ -913,6 +918,10 @@ export type FaltaSorteo =
   | { tipo: "sorteo"; a: FechaHora }
   | { tipo: "capturar_fuentes"; faltan: (1 | 2)[] }
   | { tipo: "confirmar"; antes: FechaHora }
+  /** Ya jugó y Clover todavía está leyendo las páginas de la lotería. */
+  | { tipo: "leyendo" }
+  /** Clover no pudo confirmar solo: decide una persona. */
+  | { tipo: "decidir"; duda: DudaSorteo; antes?: FechaHora }
   | { tipo: "correccion"; aprobacion: 1 | 2 }
   /** A-20: el número ganador no se vendió: «Próximo a reprogramar». */
   | { tipo: "reprogramar"; respuesta: "esperando" | "aprobada" | "negada" }
@@ -931,9 +940,23 @@ export interface FilaSorteo {
   /** Desde cuándo está en la cola («Recibido · más antiguo» del tablero). */
   recibido: FechaHora;
   enCorreccion: boolean;
+  /** Boletos vendidos, si el servidor los cuenta en la lista. */
+  vendidos?: number;
+  cambioFecha?: CambioEnLista;
+  /** El resultado confirmado y quién lo confirmó («Clover» o una persona). */
+  confirmado?: { numero: string; quien: string; deClover: boolean };
 }
 
 export interface ResumenSorteos {
+  /** Rifas cuya fecha cae en festivo y todavía nadie decide. */
+  cambianDeDia?: number;
+  esperanFirma?: number;
+  /** Los días con una duda o con una fecha por mover. */
+  diasPorDecidir?: Fecha[];
+  /** Los que espera una persona. */
+  esperanPersona?: number;
+  /** Cuántos de hoy confirmó Clover solo. */
+  confirmoClover?: number;
   pendientes: number;
   porConfirmar: number;
   hoy: number;
@@ -945,6 +968,7 @@ export interface DiaCalendario {
   sorteos: number;
   porConfirmar: boolean;
   esHoy: boolean;
+  festivo?: boolean;
   /** false para los días del mes anterior o siguiente (gris 400, sin datos). */
   delMes: boolean;
 }
@@ -967,6 +991,10 @@ export interface CapturaFuente {
   quien: ClavePersona;
   cuando: FechaHora;
   evidencia: Archivo;
+  /** La leyó Clover en la página de la lotería: `quien` dice «Clover». */
+  deClover?: true;
+  /** Para abrir la copia guardada de la página. */
+  lectura?: string;
   /** Si se reemplazó con una nueva captura (la anterior queda en el historial). */
   reemplazada?: FechaHora;
 }
@@ -1073,6 +1101,11 @@ export interface DetalleSorteo extends FilaSorteo {
   boleteria?: ReporteBoleteria;
   /** A-20: solo si el ganador no se vendió. */
   reprogramacion?: Reprogramacion;
+  /** Lo que leyó Clover y la duda que espera a una persona. */
+  lectura?: LecturaSorteo;
+  /** La fecha: lo que propone Clover, lo pedido y lo que ya cambió. */
+  fecha?: FechaSorteo;
+  confirmadoEn?: FechaHora;
   historial: EventoDetalle[];
   acciones: AccionOfrecida<AccionSorteo>[];
 }

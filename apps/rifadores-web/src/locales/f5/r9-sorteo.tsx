@@ -3,7 +3,7 @@
 /**
  * R9 · Sorteo. Primero «¿Cómo se elige al ganador?»: con una lotería (hasta 10.000 boletos, `tiposPermitidos`) o con
  * número al azar en vivo (`reglas.sorteoAleatorio`; sin definir, la opción dice «Pronto» y deja pedir el aviso).
- * Con lotería, fechas con `fechasSorteoValidas`; al azar, cualquier día a más de los días mínimos y una hora dentro
+ * Con lotería, los días en que juega (`fechasDeLoteria`, con los festivos ya corridos); al azar, cualquier día a más de los días mínimos y una hora dentro
  * de la ventana de las reglas. «Hoy» sale del contexto (servidor con la API, `HOY_CREACION` con el ejemplo).
  * Los días mínimos se cuentan desde la solicitud (A-16): el calendario suma los días de revisión esperados. El cierre
  * de ventas lo da el borrador guardado (A-01), la app no lo calcula. El costo del sorteo al azar solo aparece si
@@ -14,7 +14,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   buscarTamano,
   capitalizar,
-  fechasSorteoValidas,
+  fechasDeLoterias,
   formatearBoleto,
   formatearCantidad,
   formatearFecha,
@@ -36,23 +36,28 @@ import {
 } from '@clover/datos-rifadores';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Boton, Etiqueta, Icono } from '@clover/ui-web';
-import { useRepositorio } from '@/datos/proveedor';
-import { Dialogo } from '@/locales/kit';
+import { useDatos, useRepositorio } from '@/datos/proveedor';
+import { Cargando, Dialogo, Esqueleto } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
 import { AsistentePasos } from './asistente-pasos';
 import { Calendario } from './calendario';
 import { reglaCierre, sinCortar } from './comun';
 import { useAsistente } from './contexto';
+import { FechasLoteria } from './fechas-loteria';
 import { BotonElegir, Enlace, ErrorTexto, ListaOpciones, Nota, useFija, VistaPrevia } from './piezas';
 
-/** «viernes» → «viernes»; «sábado» → «sábados». */
-function plural(dia: string): string {
+/** Hasta cuándo se ofrecen fechas de una lotería. */
+const DIAS_DE_FECHAS = 365;
+
+/** «Los viernes», «los sábados»: el día de siempre de esa lotería. */
+function diasDe(id: IdLoteria): string {
+  const dia = nombreDia(sumarDias('2026-11-01', datosLoteria(id).diaSemana));
   return dia.endsWith('s') ? dia : `${dia}s`;
 }
 
 /**
  * Días que el calendario deja entre hoy y el sorteo (A-16): los mínimos se cuentan desde la radicación de la
- * solicitud, así que se suman los días de revisión esperados antes de llamar a `fechasSorteoValidas`.
+ * solicitud, así que se suman los días de revisión esperados.
  */
 export function diasCalendario(reglas: ReglasRifa): number {
   return reglas.diasMinimosSorteo + (reglas.diasRevisionEsperados ?? 0);
@@ -69,11 +74,6 @@ function ultimoDiaDe(mes: string): string {
   return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
 }
 
-/** Fechas válidas de una lotería hasta el último día de `hastaMes` (`AAAA-MM`). */
-export function validasHasta(id: IdLoteria, reglas: ReglasRifa, hastaMes: string, hoy: string = HOY_CREACION): string[] {
-  return fechasSorteoValidas(id, hoy, diasCalendario(reglas), ultimoDiaDe(hastaMes));
-}
-
 /** Con número aleatorio vale cualquier día desde la primera fecha posible hasta el último día de `hastaMes`. */
 export function validasAleatorio(reglas: ReglasRifa, hastaMes: string, hoy: string = HOY_CREACION): string[] {
   const fin = ultimoDiaDe(hastaMes);
@@ -84,7 +84,7 @@ export function validasAleatorio(reglas: ReglasRifa, hastaMes: string, hoy: stri
 
 /** Lleva el foco al día activo del calendario: el error queda a la vista. */
 function irAlCalendario() {
-  const dia = document.querySelector<HTMLElement>('.rw-c-cal__dias [tabindex="0"]');
+  const dia = document.querySelector<HTMLElement>('.rw-c-dia, .rw-c-cal__dias [tabindex="0"]');
   dia?.focus({ preventScroll: true });
   // En celular la barra de abajo tapa el borde: se centra el calendario entero, con el error debajo.
   requestAnimationFrame(() => dia?.closest('.cl-campo')?.scrollIntoView?.({ block: window.innerWidth < 768 ? 'end' : 'nearest' }));
@@ -105,12 +105,6 @@ export function horasPosibles(desde = '00:00', hasta = '23:30', paso = 30): stri
 /** «YouTube y Facebook»; «A, B y C». */
 function unirLista(xs: readonly string[]): string {
   return xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`;
-}
-
-function mesMas(mes: string, n: number): string {
-  const [a, m] = mes.split('-').map(Number) as [number, number];
-  const t = a * 12 + (m - 1) + n;
-  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
 }
 
 type CampoSorteo = 'loteria' | 'fechaSorteo' | 'cierreVentas' | 'tipoSorteo' | 'horaSorteo';
@@ -161,6 +155,18 @@ function AsiSale({ t, tipo }: { t: TamanoRifa; tipo: TipoSorteo }) {
         Tus boletos van del {num(0)} al {num(t.boletos - 1)}.
       </p>
     </section>
+  );
+}
+
+function EsqueletoFechas() {
+  return (
+    <Cargando etiqueta="Cargando las fechas">
+      <div className="rw-c-dias">
+        {[0, 1, 2, 3].map((n) => (
+          <Esqueleto key={n} forma="bloque" alto={74} />
+        ))}
+      </div>
+    </Cargando>
   );
 }
 
@@ -254,6 +260,8 @@ export function R9Sorteo() {
   const hoy = a.hoy;
   const primera = primeraFechaPosible(hoy, reglas ? diasCalendario(reglas) : 0);
   const mesMinimo = primera.slice(0, 7);
+  const lista = !!reglas;
+  const fechas = useDatos(async (r) => (lista ? fechasDeLoterias(r, primera, sumarDias(hoy, DIAS_DE_FECHAS)) : null), [lista, primera, hoy]);
   const [mes, setMes] = useState<string | null>(null);
   const [cambio, setCambio] = useState(false);
   const [capa, setCapa] = useState<'loterias' | 'formas' | null>(null);
@@ -298,21 +306,18 @@ export function R9Sorteo() {
   const motivoLoteria = b.boletos ? `No disponible para ${formatearCantidad(b.boletos)} boletos: el premio mayor tiene ${cifrasPremioMayor} cifras.` : '';
   const motivoAleatorio = 'Lo activamos cuando el generador esté aprobado.';
 
-  function primeraValida(id: IdLoteria): string {
-    return reglas ? (validasHasta(id, reglas, mesMas(mesMinimo, 1), hoy)[0] ?? primera) : primera;
-  }
-
   // Mes visible: el de la fecha elegida o el primero posible.
   const lot = tipo === 'loteria' ? b.loteria : undefined;
+  const deLoteria = lot ? fechas.datos?.[lot] : undefined;
+  /** La primera en que se puede sortear: con lotería, cuando ya se saben sus días. */
+  const primeraPosible = lot ? deLoteria?.[0]?.fecha : primera;
   // Con número aleatorio, la fecha y la hora son las del borrador solo si ya se eligieron para ese tipo.
   const fechaA = tipo === 'aleatorio' && b.tipoSorteo === 'aleatorio' ? b.fechaSorteo : undefined;
   const horaA = tipo === 'aleatorio' && b.tipoSorteo === 'aleatorio' ? b.horaSorteo : undefined;
   const fecha = tipo === 'loteria' ? b.fechaSorteo : fechaA;
-  const mesInicial = fecha && fecha.slice(0, 7) >= mesMinimo ? fecha.slice(0, 7) : (lot ? primeraValida(lot) : primera).slice(0, 7);
+  const mesInicial = fecha && fecha.slice(0, 7) >= mesMinimo ? fecha.slice(0, 7) : mesMinimo;
   const mesVisible = mes ?? mesInicial;
-  const validas = new Set(
-    !reglas ? [] : tipo === 'aleatorio' ? validasAleatorio(reglas, mesVisible, hoy) : lot ? validasHasta(lot, reglas, mesVisible, hoy) : [],
-  );
+  const validas = new Set(reglas && tipo === 'aleatorio' ? validasAleatorio(reglas, mesVisible, hoy) : []);
   const tamano = reglas && b.boletos ? buscarTamano(b.boletos, reglas.tamanos) : undefined;
   const hora = tipo === 'aleatorio' ? horaA : lot ? datosLoteria(lot).hora : '23:00';
   const opcionesHora = horasPosibles(desde, hasta);
@@ -376,8 +381,7 @@ export function R9Sorteo() {
   };
 
   const noValida = (f: string) => {
-    if (f < primera) return setAviso(`El ${formatearFecha(f)} está muy cerca. La primera fecha posible es el ${formatearFecha(lot ? primeraValida(lot) : primera)}.`);
-    if (lot) setAviso(`El ${formatearFecha(f)} no juega la ${datosLoteria(lot).nombre}. Elige un ${nombreDia(primeraValida(lot))}.`);
+    if (f < primera) setAviso(`El ${formatearFecha(f)} está muy cerca. La primera fecha posible es el ${formatearFecha(primera)}.`);
   };
 
   const validar = () => {
@@ -405,7 +409,8 @@ export function R9Sorteo() {
       document.getElementById('r9-loteria')?.focus();
       return false;
     }
-    if (!b.fechaSorteo) {
+    // La que había guardada pudo quedar muy cerca, o la lotería ya no juega ese día.
+    if (!deLoteria?.some((f) => f.fecha === b.fechaSorteo)) {
       setError('Elige la fecha del sorteo.');
       irAlCalendario();
       return false;
@@ -463,7 +468,7 @@ export function R9Sorteo() {
   );
   const explica = reglas ? (
     <p className="cl-campo__ayuda" id="r9-explica">
-      {textoDiasSolicitud(reglas)} La primera posible es el {formatearFecha(lot ? primeraValida(lot) : primera)}. Si la revisión se demora, la fecha puede tener que cambiar.
+      {textoDiasSolicitud(reglas)} {primeraPosible ? `La primera posible es el ${formatearFecha(primeraPosible)}. ` : ''}Si la revisión se demora, la fecha puede tener que cambiar.
     </p>
   ) : null;
 
@@ -503,8 +508,8 @@ export function R9Sorteo() {
                 etiqueta="Lotería"
                 elegida={lot ?? null}
                 opciones={LOTERIAS.map((x) => {
-                  const pf = primeraValida(x.id);
-                  return { clave: x.id, titulo: x.nombre, detalle: `${capitalizar(plural(nombreDia(pf)))} · ${x.hora} · desde el ${formatearFecha(pf)}` };
+                  const pf = fechas.datos?.[x.id][0]?.fecha;
+                  return { clave: x.id, titulo: x.nombre, detalle: `${capitalizar(diasDe(x.id))} · ${x.hora}${pf ? ` · desde el ${formatearFecha(pf)}` : ''}` };
                 })}
                 alElegir={(id) => {
                   elegirLoteria(id as IdLoteria);
@@ -588,7 +593,7 @@ export function R9Sorteo() {
               id="r9-loteria"
               valor={l?.nombre}
               marcador="Elige una lotería"
-              {...(l ? { detalle: `Juega los ${plural(nombreDia(primeraValida(l.id)))} · ${l.hora}` } : {})}
+              {...(l ? { detalle: `Juega los ${diasDe(l.id)} · ${l.hora}` } : {})}
               error={error === 'Elige una lotería.' ? error : null}
               alAbrir={() => setCapa('loterias')}
             />
@@ -604,9 +609,24 @@ export function R9Sorteo() {
           </div>
           {lot ? (
             <div className={`cl-campo${errorFecha ? ' is-error' : ''}`}>
-              <h2 className="rw-c-rotulo">Fecha</h2>
+              <h2 className="rw-c-rotulo" id="r9-cuando">
+                ¿Cuándo se sortea?
+              </h2>
               {explica}
-              {calendario}
+              {deLoteria ? (
+                <FechasLoteria key={lot} fechas={deLoteria} elegida={b.fechaSorteo} alElegir={elegirFecha} />
+              ) : fechas.estado === 'error' ? (
+                <section className="rw-c-tarjeta rw-c-aviso" role="alert">
+                  <Icono nombre="alerta" />
+                  <h2>No pudimos traer las fechas</h2>
+                  <Boton variante="secundario" compacto onClick={fechas.recargar}>
+                    Intentar de nuevo
+                  </Boton>
+                </section>
+              ) : (
+                <EsqueletoFechas />
+              )}
+              <ErrorTexto>{errorFecha}</ErrorTexto>
             </div>
           ) : (
             <section className="rw-c-tarjeta rw-c-aviso rw-c-aviso--centro">

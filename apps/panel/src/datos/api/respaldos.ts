@@ -1,8 +1,9 @@
 /** El respaldo de Clover contra `/admin/respaldos`: la cola, cada caso con su compra, y el fondo. */
 import { valorDe } from "./juego";
 import type { Aprobacion, Fecha, IdRifa, IdUsuario } from "../tipos/comun";
+import type { DiaSemana } from "../tipos/dinero";
 import type {
-  ArchivoSubido, CasoRespaldo, DetalleRespaldo, EstadoCasoRespaldo, FilaRespaldo, GiroDerechos, LlamadaRespaldo, PedidoAprobacion, RepositorioPedidos, RepositorioRespaldos,
+  ArchivoSubido, CambioLoteria, CasoRespaldo, DetalleRespaldo, EstadoCasoRespaldo, FilaRespaldo, GiroDerechos, LlamadaRespaldo, PedidoAprobacion, RepositorioPedidos, RepositorioRespaldos,
   SegmentoRespaldos,
 } from "../tipos/servidor";
 import { CLAVES_PESO, NOMBRE_PESO } from "../tipos/servidor";
@@ -18,6 +19,16 @@ export async function subir(n: Nucleo, token: string, proposito: string, a: Arch
   const x = await n.pedir("POST", "/archivos", token, { formulario });
   return texto(x.referencia) ?? texto(x.codigo) ?? "";
 }
+
+const SEMANA: DiaSemana[] = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
+const cambioDeLoteria = (c: CambioLoteria): J => ({
+  ...(c.dia ? { dia_semana: SEMANA.indexOf(c.dia) } : {}),
+  ...si("hora_sorteo", c.hora),
+  ...si("resultados_url", c.pagina),
+  ...(c.siguienteHabil !== undefined ? { regla_festivo: c.siguienteHabil ? "siguiente_habil" : "sin_regla" } : {}),
+  ...si("lee_oficial", c.leeOficial),
+  ...si("lee_segunda", c.leeSegunda),
+});
 
 const IDIOMA: Record<string, string> = { es: "español", en: "inglés", pt: "portugués" };
 /** «Autoridad: Coljuegos · Textos legales en español». */
@@ -308,12 +319,12 @@ export function operacionesPedidos(n: Nucleo): RepositorioPedidos {
     },
     aprobarPedido: (token, c, nota) => resolver(token, c, "aprobacion", { nota: nota?.trim() || null }, "Aprobaste el pedido."),
     rechazarPedido: (token, c, m) => resolver(token, c, "rechazo", motivoApi(m), "Rechazaste el pedido."),
-    proponerPaginaResultados: (token, loteria, url, m) =>
+    proponerCambioLoteria: (token, loteria, c, m, desde) =>
       n.escribir(token, async () =>
         hecho(
           undefined,
           null,
-          pedido(await n.pedir("POST", "/admin/configuracion/cambios", token, { cuerpo: { seccion: "loteria", objeto: loteria, cambio: { resultados_url: url }, ...motivoApi(m) } })),
+          pedido(await n.pedir("POST", "/admin/configuracion/cambios", token, { cuerpo: { seccion: "loteria", objeto: loteria, cambio: cambioDeLoteria(c), ...(desde ? { vigente_desde: desde } : {}), ...motivoApi(m) } })),
         ),
       ),
     proponerParametro: (token, clave, valor, m) =>

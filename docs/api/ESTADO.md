@@ -678,6 +678,9 @@ Además, implementados fuera del plan:
 - `GET /admin/cuentas`
 - `GET /admin/cuentas-bancarias`
 - `GET /admin/cuentas-bancarias/{cuenta_id}`
+- `GET /admin/sorteos/lecturas/{lectura_id}`
+- `GET /admin/sorteos/proximos`
+- `GET /admin/sorteos/proximos/{codigo}`
 - `GET /admin/verificaciones/{verificacion_id}`
 - `GET /cuenta/rifas-guardadas`
 - `GET /identidad/avance`
@@ -690,11 +693,17 @@ Además, implementados fuera del plan:
 - `POST /admin/configuracion/paises/{codigo}/textos/{texto_id}/revision`
 - `POST /admin/cuentas-bancarias/{cuenta_id}/decision`
 - `POST /admin/rifas/{codigo}/asignacion`
+- `POST /admin/rifas/{codigo}/fecha-sorteo`
+- `POST /admin/rifas/{codigo}/fecha-sorteo/pedido`
+- `POST /admin/rifas/{codigo}/fecha-sorteo/sin-cambio`
 - `POST /admin/rifas/{codigo}/premios/devolucion`
 - `POST /admin/rifas/{codigo}/premios/{premio_id}/aceptacion`
 - `POST /admin/rifas/{codigo}/premios/{premio_id}/aceptacion/aprobacion`
 - `POST /admin/rifas/{codigo}/premios/{premio_id}/aceptacion/rechazo`
 - `POST /admin/rifas/{codigo}/premios/{premio_id}/aprobacion`
+- `POST /admin/sorteos/{sorteo_id}/decision`
+- `POST /admin/sorteos/{sorteo_id}/lectura`
+- `POST /admin/sorteos/{sorteo_id}/lectura/descarte`
 - `POST /admin/sorteos/{sorteo_id}/pedidos-confirmacion`
 - `POST /admin/tramites/{codigo}/asignacion`
 - `POST /admin/verificaciones/{verificacion_id}/asignacion`

@@ -22,7 +22,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `ACTA_NO_REGISTRADA` | El rifador todavía no registra el acta de entrega de este premio. | documentos |  |
 | `ACTA_SOLO_CON_LOTERIA` | Esta rifa sale con un número al azar: descarga la prueba del sorteo. | documentos, soporte_control |  |
 | `ACTO_NO_APLICA` | Esta rifa es «Verificada por Clover»: no lleva acto de una autoridad. Escribe el motivo. | transparencia |  |
-| `ACTO_REQUERIDO` | Escribe el número del acto de la autoridad que autoriza la nueva fecha. | transparencia |  |
+| `ACTO_REQUERIDO` | Escribe el acto que autoriza el cambio, por ejemplo «Acto 0412 de 2026». | sorteos, transparencia |  |
 | `ADAPTADOR_DESCONOCIDO` | CLOVER_TRN_SELLADOR={nombre} no existe. | adaptadores |  |
 | `ADAPTADOR_NO_IMPLEMENTADO` | El sorteo con Chainlink VRF real no está construido: es la fase 3, que espera la respuesta de Coljuegos  | adaptadores |  |
 | `ADJUNTO_INVALIDO` | Los adjuntos se suben primero a /archivos y se envía su referencia ARC-…. | asistente |  |
@@ -80,6 +80,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `BOLETO_YA_EN_DEVOLUCION` | Ese boleto ya está en la devolución {dev.codigo}. | dinero_entrega |  |
 | `BOVEDA_NO_ABRE` | Falta en CLOVER_BOVEDA_CLAVES una clave que todavía se usa. | identidad, rifadores |  |
 | `BUSQUEDA_CORTA` | Escribe al menos {minimo} letras. | social_contenido, social_mensajes |  |
+| `CAMBIO_CON_DOS_FIRMAS` | Esta rifa tiene autorización: el cambio de fecha lleva el acto y la firma de otra persona. | sorteos |  |
 | `CAMBIO_ENTRE_TANTO` | El valor cambió después de este pedido. Recházalo y pide uno nuevo sobre el valor vigente. | soporte_control |  |
 | `CAMBIO_INVALIDO` | De un país cambian la autoridad, el idioma legal y el estado. | soporte_control |  |
 | `CAMBIO_NO_PERMITIDO` | Una expulsión se confirma o se levanta (con doble aprobación). | social_mensajes |  |
@@ -155,6 +156,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CONVERSACION_CONSIGO` | No puedes escribirte a ti mismo. | social_mensajes |  |
 | `CONVERSACION_NO_ENCONTRADA` | No encontramos esa conversación. | asistente |  |
 | `COORDINACION_NO_DISPONIBLE` |  | dinero_entrega |  |
+| `COPIA_NO_ENCONTRADA` | No encontramos esa copia. | sorteos |  |
 | `CORRECCION_IGUAL` | La respuesta corregida tiene que ser distinta de la original. | asistente |  |
 | `CORRECCION_LARGA` | La respuesta corregida puede tener hasta 600 caracteres. | asistente |  |
 | `CORRECCION_NO_CUMPLE` | La respuesta corregida también tiene que cumplir las reglas del asistente. | asistente |  |
@@ -262,7 +264,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `DOCUMENTO_VENCIDO` | Tu documento está vencido. Renuévalo para jugar. | jugadores | en, pt |
 | `DOCUMENTO_YA_REGISTRADO` | Este documento ya tiene una cuenta. Ingresa con el celular o el correo de esa cuenta. | acceso | en, pt |
 | `DURACION_INVALIDA` | Elige una duración de la lista:  | social_mensajes |  |
-| `ENLACE_INVALIDO` | Pega el enlace de la sala: empieza por https://. | rifadores, soporte_control |  |
+| `ELIGE_EL_NUMERO` | Elige cuál es el número. | sorteos |  |
+| `ENLACE_INVALIDO` | Pega el enlace de la sala: empieza por https://. | rifadores, soporte_control, sorteos |  |
 | `ENLACE_NO_VALIDO` | Este enlace ya no sirve. Pide uno nuevo a quien te invitó. | social_mensajes |  |
 | `ENTRADA_INVALIDA` | Elige quién puede entrar al grupo. | social_mensajes |  |
 | `ENTREGA_ABIERTA` | Faltan {len(faltan)} premios por entregar. No se paga por partes. | dinero_entrega |  |
@@ -296,23 +299,33 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `FACTURA_A_NOMBRE_DE_OTRO` |  | rifas |  |
 | `FALLA_REQUERIDA` | Marca al menos un tipo de falla. | asistente |  |
 | `FALTAN_FUENTES` | Falta capturar la fuente {' y la '.join(faltan)}. Hacen falta las dos para confirmar. | sorteos |  |
+| `FALTA_ACEPTAR_LA_FECHA` | La lotería jugó el {dia:%d/%m/%Y} y la rifa dice {_dia(sorteo.fecha_sorteo):%d/%m/%Y}.  | sorteos |  |
 | `FALTA_ACTA` | El rifador todavía no registra el acta de entrega. Pídesela antes de cancelar. | respaldo |  |
 | `FALTA_COMPROBAR` | Confirma que lo pidió la propia persona. | juego_responsable |  |
 | `FALTA_DECLARACION` | Sube primero tu declaración jurada firmada. | dinero_entrega |  |
 | `FALTA_EL_ORIGINAL` | Primero carga el texto en el idioma legal del país. | internacional |  |
 | `FALTA_EL_VIDEO` | Adjunta el video y le hago los subtítulos. | asistente |  |
 | `FALTA_FECHA_PAPEL` | Escribe la fecha del documento, como aparece en él. | rifas |  |
+| `FALTA_LA_OTRA_FUENTE` | Con una sola fuente no se confirma: abre la fuente {otra} y escribe lo que ves. | sorteos |  |
 | `FALTA_LIMITE_EN_MONEDA` | Tu límite está en otra moneda. Antes de comprar aquí, ponte uno en {moneda}. | juego_responsable |  |
 | `FALTA_LIQUIDACION` | Primero liquida la rifa: la compra sale de lo vendido. | respaldo |  |
 | `FALTA_PERFIL` | Completa tus datos antes de subir la factura. | rifas |  |
+| `FALTA_REVISAR` | Marca que abriste las copias y comparaste con el video del sorteo. | sorteos |  |
 | `FALTA_SERIAL` | Escribe el número de serie del premio. | rifas |  |
 | `FALTA_VALOR_AVALUO` | Escribe el valor que dice el avalúo, en pesos. | rifas |  |
 | `FALTA_VERIFICAR` | Primero pídele que confirme quién es. | juego_responsable, respaldo |  |
 | `FECHAS_INVALIDAS` | La fecha final va después de la inicial. | documentos, regalos |  |
+| `FECHA_ANTES_DEL_CIERRE` | El sorteo tiene que ser después de cerrar las ventas. Elige otra fecha. | sorteos |  |
+| `FECHA_CAMBIO_ENTRE_TANTO` | La fecha de la rifa cambió después de este pedido. Recházalo y pide uno nuevo. | sorteos |  |
 | `FECHA_FUERA_DE_PLAZO` | La fecha debe ser antes del {comun.fecha_txt(limite + timedelta(days=1))}. | dinero_entrega |  |
 | `FECHA_FUTURA` | La fecha de radicación no puede ser posterior a hoy. | rifas |  |
+| `FECHA_IGUAL` | Esa es la fecha que ya tiene la rifa. | sorteos |  |
 | `FECHA_INVALIDA` | Escribe la fecha como AAAA-MM-DD. | dinero_entrega, respaldo, soporte_control, transparencia |  |
-| `FECHA_PASADA` | Elige desde hoy en adelante. | internacional, soporte_control |  |
+| `FECHA_MUY_LEJOS` | Elige una fecha a máximo {MAXIMO_DIAS} días de la que tenía. | sorteos |  |
+| `FECHA_NO_CAMBIA` | Solo se cambia la fecha de una rifa que está en venta o espera su sorteo. | sorteos |  |
+| `FECHA_PASADA` | Elige desde hoy en adelante. | internacional, soporte_control, sorteos |  |
+| `FECHA_REQUERIDA` | Elige la nueva fecha. | sorteos |  |
+| `FECHA_SORTEO_FESTIVO` | El {normal:%d/%m/%Y} es festivo: la {lot.nombre} juega el {f.fecha:%d/%m/%Y}. Elige esa fecha. | catalogo |  |
 | `FECHA_SORTEO_INVALIDA` | La {lot.nombre} juega los {dias[lot.dia_semana]}. Elige otra fecha. | catalogo | en, pt |
 | `FECHA_SORTEO_MUY_CERCANA` | La fecha del sorteo debe estar a más de {params.dias_minimos_sorteo} días de hoy.  | catalogo | en, pt |
 | `FECHA_SORTEO_NO_COINCIDE` | La fecha del sorteo de la lotería debe ser la del sorteo de esta rifa: {esperada:%d/%m/%Y}. | sorteos |  |
@@ -359,6 +372,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `INTERES_NO_PERMITIDO` | Elige tus intereses de la lista de categorías. | acceso | en, pt |
 | `INVITACION_NO_ENCONTRADA` | No tienes una invitación a este grupo. | social_mensajes |  |
 | `INVITADO_NO_ENCONTRADO` | Ese contacto no está en la lista de invitados. | piloto |  |
+| `LA_LOTERIA_JUGO_OTRO_DIA` | La lotería jugó un día distinto al de la rifa. Acepta primero el cambio de día. | sorteos |  |
 | `LECTOR_NO_CONFIGURADO` | Todavía no podemos leer tu documento automáticamente. Escribe tus datos a mano. | jugadores | en, pt |
 | `LECTURA_NO_ENCONTRADA` | Esa lectura ya no está. Vuelve a tomar las fotos. | jugadores | en, pt |
 | `LIMITES_NO_CUADRAN` | Es más que tu límite {del_} {nombre}: {_plata(otro.valor, moneda)}. | juego_responsable |  |
@@ -410,7 +424,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MOTIVO_MUY_LARGO` | El motivo no puede pasar de {motivos.MAXIMO_DETALLE} caracteres. | aprobaciones, catalogo |  |
 | `MOTIVO_NO_APLICA` | Esta rifa tiene un solo premio. | social_contenido |  |
 | `MOTIVO_OBLIGATORIO` | Escribe el motivo. El rifador lo ve. | rifas |  |
-| `MOTIVO_REQUERIDO` | Escribe el motivo con al menos {MINIMO_DETALLE_RECHAZO_LIBRE} caracteres. | aprobaciones, catalogo, dinero_entrega, regalos, respaldo, revision_automatica, rifadores, social_contenido |  |
+| `MOTIVO_REQUERIDO` | Escribe el motivo con al menos {MINIMO_DETALLE_RECHAZO_LIBRE} caracteres. | aprobaciones, catalogo, dinero_entrega, regalos, respaldo, revision_automatica, rifadores, social_contenido, sorteos |  |
 | `MUCHAS_PERSONAS_MIRANDO` | Hay muchas personas mirando. Los números se actualizan cada 15 segundos. | boletos |  |
 | `MUCHOS_CODIGOS_HOY` | Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana. | acceso | en, pt |
 | `MUCHOS_CODIGOS_SEGUIDOS` | Ya te enviamos varios códigos. Usa el último que te llegó o espera 30 minutos. | acceso | en, pt |
@@ -418,6 +432,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MUESTRA_YA_RESPONDIDA` | Otra persona ya miró este caso. | revision_automatica |  |
 | `MUNICIPIO_NO_ENCONTRADO` | No encontramos ese municipio (código DANE de 5 dígitos). | jugadores | en, pt |
 | `NADA_POR_REVISAR` | Este contracargo no tiene nada pendiente de revisar. | dinero_entrega |  |
+| `NADA_QUE_DESCARTAR` | Lo que leyó Clover es del mismo día de la rifa: no hay nada que quitar. | sorteos |  |
 | `NADA_QUE_GUARDAR` | Cambia un premio o el tipo de video antes de guardar. | social_contenido |  |
 | `NIT_DIGITO_INVALIDO` |  | rifadores |  |
 | `NIT_INVALIDO` |  | rifadores |  |
@@ -696,13 +711,16 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SIN_DESTINO_PARA_CODIGO` | Confirma tu correo o tu celular para recibir el código. | acceso, respaldo | en, pt |
 | `SIN_DESTINO_SEGUNDO_FACTOR` | Tu cuenta no tiene correo ni celular para el código. Pídele a quien administra el equipo que lo agregue. | acceso |  |
 | `SIN_FRENO` | Este regalo no está frenando al rifador. | regalos |  |
+| `SIN_FUENTES_PARA_LEER` | Clover todavía no tiene permiso para leer las páginas de esta lotería. Escribe tú el resultado. | sorteos |  |
+| `SIN_LECTOR` | Clover todavía no sabe leer esa página. Pide primero que la agreguemos. | soporte_control |  |
+| `SIN_LOTERIA` | Esta rifa no juega con una lotería: su sorteo se reprograma en Sorteos con número aleatorio. | sorteos |  |
 | `SIN_MOVIMIENTOS` | No tienes ventas ni movimientos en esas fechas. | documentos |  |
 | `SIN_NUMEROS` | Elige al menos un número. | boletos | en, pt |
 | `SIN_NUMEROS_DISPONIBLES` | La rifa no está en venta: no tiene números disponibles. | documentos |  |
 | `SIN_OPERADOR` | Esta rifa no pasa por un operador. | operador, rifas, sorteos |  |
 | `SIN_PERFIL_RIFADOR` | Crea tu cuenta de rifador para seguir. | rifadores, rifas | en, pt |
 | `SIN_PERMISO` | Esta sección es de las apps de compradores y rifadores. | acceso, soporte_control |  |
-| `SIN_PROPUESTA` | No hay una propuesta del rifador por aceptar. | dinero_entrega | en, pt |
+| `SIN_PROPUESTA` | No hay una propuesta del rifador por aceptar. | dinero_entrega, sorteos | en, pt |
 | `SIN_PRUEBA_EN_CURSO` | No hay una prueba en curso. | social_contenido |  |
 | `SIN_REENVIOS` | Ya se usó el reenvío permitido de esta solicitud. | transparencia |  |
 | `SIN_REPORTADO` | Este reporte no tiene a quién sancionar. Descártalo o pásalo a Reclamos y fraude. | social_mensajes |  |
@@ -710,6 +728,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SIN_REPROGRAMACION` | Este sorteo no necesita reprogramación. | transparencia |  |
 | `SIN_RESPALDO` | Esta rifa no tiene el respaldo de Clover. Abre un reclamo y te ayudamos. | respaldo |  |
 | `SIN_SALDO_POR_GIRAR` | Esta rifa no tiene derechos por girar. | dinero_entrega |  |
+| `SIN_SEGUNDA_FIRMA` | Esta rifa no necesita otra firma: cambia la fecha directamente. | sorteos |  |
 | `SIN_TEMAS` | Elige al menos un tema o apaga las respuestas automáticas. | asistente |  |
 | `SIN_TRAMITE_PENDIENTE` | Esta rifa no tiene un trámite radicado esperando respuesta. | rifas |  |
 | `SIN_VIDEO` | No llega video por ninguna señal. Empieza a transmitir y vuelve a salir. | transparencia |  |
@@ -744,6 +763,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SORTEO_SIN_GANADOR` | Este sorteo todavía no tiene un boleto ganador. | documentos |  |
 | `SORTEO_SIN_LOTERIA` | Esta rifa se sortea con número aleatorio: no lleva lotería. Para usar una, cambia primero el tipo de  | rifas | en, pt |
 | `SORTEO_SIN_PERSONA_1` | Primero otra persona debe revisar y armar el sorteo. | transparencia |  |
+| `SORTEO_YA_CAPTURADO` | Alguien ya escribió el resultado de este sorteo: la fecha no se cambia así. | sorteos |  |
 | `SORTEO_YA_PASO` | Esta rifa no tiene un sorteo por delante. | avisos | en, pt |
 | `SORTEO_YA_SOLICITADO` | Este sorteo ya pidió su número. | transparencia |  |
 | `TAMANO_INEXISTENTE` | No existe ese tamaño de rifa. | soporte_control |  |

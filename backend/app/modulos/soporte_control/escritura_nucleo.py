@@ -13,12 +13,12 @@ from datetime import time
 from typing import Any
 
 from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core import reloj
 from app.core.errores import NoEncontrado
 from app.modulos.acceso.modelos import PermisoRol, Usuario, UsuarioRol
-from app.modulos.catalogo.modelos import CategoriaPremio, Loteria, Parametro, TamanoRifa
+from app.modulos.catalogo.modelos import CategoriaPremio, FuenteLoteria, Loteria, Parametro, TamanoRifa
 from app.modulos.internacional.modelos import Pais
 
 # ---- Lecturas que necesitan las validaciones -------------------------------------------------------------
@@ -52,7 +52,19 @@ def foto_loteria(lot: Loteria | None) -> dict[str, Any] | None:
         "hora_sorteo": lot.hora_sorteo.strftime("%H:%M"),
         "habilitada": lot.habilitada,
         "resultados_url": lot.resultados_url,
+        "regla_festivo": lot.regla_festivo,
+        **{clave: _lee_sola(lot, numero) for clave, numero in LECTURAS.items()},
     }
+
+
+# «Lee sola»: hay permiso por escrito para que Clover lea esa página.
+LECTURAS = {"lee_oficial": 1, "lee_segunda": 2}
+
+
+def _lee_sola(lot: Loteria, numero: int) -> bool:
+    db = object_session(lot)
+    fila = db.get(FuenteLoteria, (lot.codigo, numero)) if db else None
+    return bool(fila and fila.habilitada)
 
 
 def foto_categoria(c: CategoriaPremio | None) -> dict[str, Any] | None:
@@ -105,6 +117,16 @@ def cambiar_loteria(db: Session, codigo: str, nuevo: dict[str, Any]) -> tuple[An
         lot.habilitada = bool(nuevo["habilitada"])
     if "resultados_url" in nuevo:
         lot.resultados_url = nuevo["resultados_url"]
+    if "regla_festivo" in nuevo:
+        lot.regla_festivo = nuevo["regla_festivo"]
+    db.flush()
+    for clave, numero in LECTURAS.items():
+        fila = db.get(FuenteLoteria, (codigo, numero), with_for_update=True)
+        if fila is None:
+            fila = FuenteLoteria(loteria_codigo=codigo, fuente=numero, habilitada=False)
+            db.add(fila)
+        if clave in nuevo:
+            fila.habilitada = bool(nuevo[clave])
     db.flush()
     return antes, foto_loteria(lot)
 

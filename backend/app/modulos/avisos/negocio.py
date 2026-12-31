@@ -5,6 +5,7 @@ está lo demás. Quien rifa ve el alias de quien compra, nunca su nombre ni su d
 """
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import delete, func, select
@@ -24,6 +25,7 @@ from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
 from app.modulos.rifas import garantias
 from app.modulos.rifas import premios as premios_rifa
 from app.modulos.rifas.modelos import EstadoRifa, HistorialEstadoRifa, Rifa
+from app.modulos.sorteos import fechas
 from app.modulos.sorteos.modelos import ResultadoSorteo, Sorteo
 
 Datos = dict[str, Any]
@@ -297,11 +299,34 @@ def _resultado(db: Session, d: Datos, corregido: bool) -> None:
     )
 
 
-def sorteo_reprogramado(db: Session, d: Datos) -> None:
-    from datetime import datetime
+def _cambio_de_dia(db: Session, rifa: Rifa, nueva: datetime, d: Datos) -> None:
+    """Con lotería: a quienes compraron, con el motivo, y a quien rifa."""
+    from app.modulos.sorteos import cambio_fecha
 
+    dia = cambio_fecha.dia_txt(nueva.astimezone(reloj.ZONA_NEGOCIO).date())
+    ya_jugo = nueva <= reloj.ahora()
+    clave = cambio_fecha.clave_aviso(d["cambio_id"])
+    difusiones.abrir(
+        db, clave, "cambio_de_dia", {"rifa_id": d["rifa_id"], "dia": dia, "motivo": d["motivo"], "ya_jugo": ya_jugo}
+    )
+    servicio.avisar(
+        db,
+        rifa.rifador_id,
+        "sorteo_rifador",
+        f"El sorteo de tu rifa {'se jugó el' if ya_jugo else 'pasa al'} {dia}",
+        f"{premio(rifa)}. {d['motivo']}. Los boletos vendidos siguen valiendo y el cierre de ventas no se mueve.",
+        clave=clave,
+        enlace=enlace("mi_rifa_sorteo", rifa=rifa.codigo),
+    )
+
+
+def sorteo_reprogramado(db: Session, d: Datos) -> None:
     nueva = datetime.fromisoformat(d["nueva_fecha"])
     rifa = _rifa(db, d["rifa_codigo"])
+    if d.get("cambio_id"):
+        if rifa is not None and not (eventos.es_reintento() and fechas.vigente(db, rifa) != nueva):
+            _cambio_de_dia(db, rifa, nueva, d)
+        return
     if rifa is None or (eventos.es_reintento() and rifa.fecha_sorteo != nueva):  # la movieron otra vez
         return
     difusiones.abrir(

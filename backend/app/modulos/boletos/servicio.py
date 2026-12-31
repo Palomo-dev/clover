@@ -67,7 +67,8 @@ from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifadores.requisitos import perfil as perfil_rifador
 from app.modulos.rifas import azar, ciclo, garantias, lugares, premios, reglas
 from app.modulos.rifas.modelos import EstadoRifa, HistorialEstadoRifa, Rifa, TipoSorteo
-from app.modulos.sorteos.modelos import EstadoSorteo, ResultadoSorteo, Sorteo
+from app.modulos.sorteos import fechas
+from app.modulos.sorteos.modelos import CambioFechaSorteo, EstadoSorteo, ResultadoSorteo, Sorteo
 
 # Con el pago empezado, los números siguen apartados este tiempo aunque se acaben los minutos de la reserva: un banco
 # (PSE) puede tardar en responder. Si responde después, el dinero se devuelve.
@@ -252,12 +253,20 @@ class _DatosDeRifa:
     loteria: Loteria | None
     sello: str
     premios: list[dict[str, Any]]
+    cambio: CambioFechaSorteo | None
 
 
 def _datos_de_rifa(db: Session, rifa: Rifa) -> _DatosDeRifa:
     perfil, codigo = _perfil_y_codigo(db, rifa.rifador_id)
     sello = ciclo.sello_garantias(db, rifa)["resumen"]
-    return _DatosDeRifa(perfil, codigo, _loteria(db, rifa), sello, premios.breves_de(db, rifa))
+    return _DatosDeRifa(
+        perfil,
+        codigo,
+        _loteria(db, rifa),
+        sello,
+        premios.breves_de(db, rifa),
+        fechas.cambios(db, [rifa.id]).get(rifa.id),
+    )
 
 
 def _datos_de_rifas(db: Session, rifas: list[Rifa]) -> dict[uuid.UUID, _DatosDeRifa]:
@@ -269,6 +278,7 @@ def _datos_de_rifas(db: Session, rifas: list[Rifa]) -> dict[uuid.UUID, _DatosDeR
     de_combo = premios.de_combos(db, rifas)
     categorias = premios.codigos_categoria(db) if any(de_combo.values()) else {}
     portadas = premios.portadas_de_combos(db, rifas, de_combo)
+    cambios = fechas.cambios(db, [r.id for r in rifas])
     return {
         r.id: _DatosDeRifa(
             perfiles.get(r.rifador_id),
@@ -276,6 +286,7 @@ def _datos_de_rifas(db: Session, rifas: list[Rifa]) -> dict[uuid.UUID, _DatosDeR
             loterias.get(r.loteria_codigo or ""),
             sellos[r.id],
             premios.breves(de_combo[r.id], categorias, r.moneda, portadas),
+            cambios.get(r.id),
         )
         for r in rifas
     }
@@ -319,6 +330,7 @@ def _resumen_rifa(db: Session, rifa: Rifa, datos: _DatosDeRifa | None = None) ->
         "rifador_id": datos.codigo_rifador,
         "es_combo": rifa.es_combo,
         "premios": datos.premios,
+        "cambio_fecha": fechas.para_publico(rifa, datos.cambio, fecha_sorteo),
     }
 
 

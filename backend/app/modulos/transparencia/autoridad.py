@@ -6,6 +6,7 @@
 """
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 import structlog
@@ -89,6 +90,24 @@ def al_cambiar_configuracion(db: Session, datos: dict[str, Any]) -> None:
     """Al quedar escrito el correo salen los avisos guardados. Los que pasen de una tanda los manda el trabajo."""
     if datos.get("seccion") == "parametro" and datos.get("objeto") == "correo_autoridad":
         _enviar_guardados(db)
+
+
+def al_cambiar_la_fecha(db: Session, datos: dict[str, Any]) -> None:
+    """Una rifa con lotería pasó a otro día (con número aleatorio avisa `sorteo.aprobar_reprogramacion`)."""
+    if not datos.get("cambio_id"):
+        return
+    rifa = db.get(Rifa, uuid.UUID(str(datos["rifa_id"])))
+    if rifa is None:
+        return
+    antes, nueva = (comun.fecha_hora(datetime.fromisoformat(datos[k])) for k in ("antes", "nueva_fecha"))
+    acto = f" Lo autoriza: {datos['acto']}." if datos.get("acto") else ""
+    avisar(
+        db,
+        rifa,
+        f"Cambio de fecha del sorteo de {rifa.codigo}",
+        f"El sorteo de la rifa {rifa.codigo} ({rifa.nombre_premio}) pasó del {antes} al {nueva}. "
+        f"Motivo: {datos['motivo']}.{acto} Los boletos vendidos siguen valiendo con el mismo número.",
+    )
 
 
 class Autoridad:

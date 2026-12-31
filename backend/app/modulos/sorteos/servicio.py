@@ -57,9 +57,12 @@ from app.modulos.sorteos.esquemas import SolicitudCaptura
 from app.modulos.sorteos.modelos import (
     MAQUINA_SORTEO,
     CapturaResultado,
+    ConfirmadoComo,
+    Duda,
     EstadoDesembolso,
     EstadoSorteo,
     Liquidacion,
+    OrigenCaptura,
     ReporteVentas,
     ResultadoSorteo,
     Sorteo,
@@ -78,6 +81,9 @@ RAZON_SIN_CAPTURA = (
 )
 _PALABRA_CIFRAS = {2: "dos", 3: "tres", 4: "cuatro"}
 _ESTADOS_LIQUIDABLES = {EstadoRifa.SORTEADA, EstadoRifa.PREMIO_ENTREGADO, EstadoRifa.LIQUIDADA}
+CONFIRMADO_POR_CLOVER = "Clover, en dos fuentes distintas"
+CONFIRMADO_POR_UNA_PERSONA = "Una persona del equipo de Clover, con el resultado oficial"
+MOTIVOS_REEMPLAZO = ("nueva_captura", "nueva_lectura", "correccion")
 ACCION_CORREGIR = "sorteo.corregir"
 # Estados de la rifa en los que se puede corregir un resultado confirmado (aún sin entrega ni liquidación).
 _ESTADOS_CORREGIBLES = {EstadoRifa.SORTEADA, EstadoRifa.GANADOR_NO_VENDIDO}
@@ -120,7 +126,7 @@ def _nombre_del_sorteo(db: Session, sorteo: Sorteo) -> str:
     return azar.NOMBRE if sorteo.tipo == TipoSorteo.GNA else _nombre_loteria(db, sorteo.loteria_codigo)
 
 
-def _persona(db: Session, usuario_id: uuid.UUID | None) -> dict[str, str] | None:
+def persona(db: Session, usuario_id: uuid.UUID | None) -> dict[str, str] | None:
     if usuario_id is None:
         return None
     u = db.get(Usuario, usuario_id)
@@ -167,6 +173,11 @@ def _regla(db: Session, rifa: Rifa, sorteo: Sorteo) -> str:
     )
 
 
+def como_se_gana(db: Session, rifa: Rifa) -> str:
+    """«las 2 últimas cifras del premio mayor»."""
+    return catalogo.descripcion_regla(catalogo.regla_para(_params_rifa(db, rifa), rifa.cantidad_boletos or 0))
+
+
 def _regla_no_vendido(db: Session, rifa: Rifa) -> str:
     if azar.es_gna(rifa):
         return azar.regla_no_vendido(_params_rifa(db, rifa))
@@ -179,14 +190,14 @@ def _regla_no_vendido(db: Session, rifa: Rifa) -> str:
     return "Si el número ganador no se vendió, Clover decide cómo sigue la rifa y te avisa."
 
 
-def _rifa_por_id(db: Session, rifa_id: uuid.UUID) -> Rifa:
+def rifa_por_id(db: Session, rifa_id: uuid.UUID) -> Rifa:
     rifa = db.get(Rifa, rifa_id)
     if rifa is None:
         raise NoEncontrado("No encontramos esa rifa.", "RIFA_NO_ENCONTRADA")
     return rifa
 
 
-def _sorteo(db: Session, sorteo_id: uuid.UUID, bloquear: bool = False) -> Sorteo:
+def sorteo_por_id(db: Session, sorteo_id: uuid.UUID, bloquear: bool = False) -> Sorteo:
     q = select(Sorteo).where(Sorteo.id == sorteo_id)
     if bloquear:
         q = q.with_for_update()
@@ -200,12 +211,12 @@ def _sorteos_de(db: Session, rifa_id: uuid.UUID) -> list[Sorteo]:
     return list(db.scalars(select(Sorteo).where(Sorteo.rifa_id == rifa_id).order_by(Sorteo.intento)))
 
 
-def _capturas(db: Session, sorteo_id: uuid.UUID) -> dict[int, CapturaResultado]:
+def capturas_de(db: Session, sorteo_id: uuid.UUID) -> dict[int, CapturaResultado]:
     filas = db.scalars(select(CapturaResultado).where(CapturaResultado.sorteo_id == sorteo_id))
     return {c.fuente: c for c in filas}
 
 
-def _comparar(uno: Any, dos: Any) -> list[dict[str, str | None]]:
+def comparar(uno: Any, dos: Any) -> list[dict[str, str | None]]:
     """Diferencias entre dos capturas (filas o dicts): número y serie siempre; número y fecha del sorteo de
     la lotería solo cuando las dos fuentes los traen."""
 
@@ -224,14 +235,14 @@ def _comparar(uno: Any, dos: Any) -> list[dict[str, str | None]]:
     return salida
 
 
-def _diferencias(capturas: dict[int, CapturaResultado]) -> list[dict[str, str | None]] | None:
+def diferencias(capturas: dict[int, CapturaResultado]) -> list[dict[str, str | None]] | None:
     """None si falta una fuente; lista vacía si coinciden."""
     if 1 not in capturas or 2 not in capturas:
         return None
-    return _comparar(capturas[1], capturas[2])
+    return comparar(capturas[1], capturas[2])
 
 
-def _pendientes_de_recaptura(capturas: dict[int, CapturaResultado]) -> list[int]:
+def pendientes_de_recaptura(capturas: dict[int, CapturaResultado]) -> list[int]:
     """Fuentes con nueva captura pedida: no cuentan para confirmar hasta que se reemplacen."""
     return sorted(f for f, c in capturas.items() if c.nueva_captura_pedida_en is not None)
 
@@ -277,7 +288,7 @@ def _reporte(db: Session, rifa_id: uuid.UUID) -> ReporteVentas | None:
     return db.scalar(select(ReporteVentas).where(ReporteVentas.rifa_id == rifa_id))
 
 
-def _separacion_rifa(db: Session, rifa: Rifa, actor: Any, que: str) -> None:
+def separacion_rifa(db: Session, rifa: Rifa, actor: Any, que: str) -> None:
     """Quien aprobó la rifa no envía su reporte previo, no captura ni confirma su resultado."""
     if actor is not None and actor.id in ciclo.quien_aprobo(db, rifa.id):
         raise ErrorClover(
@@ -345,7 +356,7 @@ def _cerrar(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
             f"Todavía no puedes cerrar las ventas. Cierran {texto}.",
             detalles={"cierre_ventas_en": _bogota(cierre).isoformat() if cierre else None},
         )
-    _separacion_rifa(db, rifa, actor, "cerrar las ventas ni enviar el reporte previo de esta rifa")
+    separacion_rifa(db, rifa, actor, "cerrar las ventas ni enviar el reporte previo de esta rifa")
 
     reservas = numeros.cerrar_reservas_activas(db, rifa.id, "cierre_de_ventas")
     vendidos, recaudo = numeros.ventas(db, [rifa.id]).get(rifa.id, (0, 0))
@@ -468,7 +479,7 @@ def reenviar_reporte(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
         raise Conflicto("SIN_OPERADOR", "Esta rifa no pasa por un operador: no hay a quién enviarle el reporte.")
     if rep.radicado_operador:
         raise Conflicto("REPORTE_YA_ENVIADO", "El reporte previo ya está en el operador.")
-    _separacion_rifa(db, rifa, actor, "enviar el reporte previo de esta rifa")
+    separacion_rifa(db, rifa, actor, "enviar el reporte previo de esta rifa")
     _enviar_reporte(db, rifa, rep, actor)
     db.commit()
     salida = _reporte_dict(rep)
@@ -479,7 +490,7 @@ def reenviar_reporte(db: Session, codigo: str, actor: Any) -> dict[str, Any]:
 # ---- Captura del resultado y confirmación ----------------------------------------------------------
 
 
-def _exigir_hora_del_sorteo(db: Session, sorteo: Sorteo) -> None:
+def exigir_hora_del_sorteo(db: Session, sorteo: Sorteo) -> None:
     if reloj.ahora() < sorteo.fecha_sorteo:
         raise Conflicto(
             "RESULTADO_ANTES_DEL_SORTEO",
@@ -494,7 +505,7 @@ def _exigir_loteria(sorteo: Sorteo) -> None:
         raise Conflicto("SORTEO_SIN_CAPTURA", RAZON_SIN_CAPTURA)
 
 
-def _exigir_programado(sorteo: Sorteo) -> None:
+def exigir_programado(sorteo: Sorteo) -> None:
     _exigir_loteria(sorteo)
     if sorteo.estado != EstadoSorteo.PROGRAMADO:
         raise Conflicto(
@@ -504,14 +515,14 @@ def _exigir_programado(sorteo: Sorteo) -> None:
 
 
 def capturar_resultado(db: Session, sorteo_id: uuid.UUID, datos: dict[str, Any], actor: Any) -> dict[str, Any]:
-    sorteo = _sorteo(db, sorteo_id, bloquear=True)
-    _exigir_programado(sorteo)
-    _exigir_hora_del_sorteo(db, sorteo)
-    rifa = _rifa_por_id(db, sorteo.rifa_id)
-    _separacion_rifa(db, rifa, actor, "capturar el resultado de esta rifa")
+    sorteo = sorteo_por_id(db, sorteo_id, bloquear=True)
+    exigir_programado(sorteo)
+    exigir_hora_del_sorteo(db, sorteo)
+    rifa = rifa_por_id(db, sorteo.rifa_id)
+    separacion_rifa(db, rifa, actor, "capturar el resultado de esta rifa")
     fuente = int(datos["fuente"])
     otra = 2 if fuente == 1 else 1
-    capturas = _capturas(db, sorteo.id)
+    capturas = capturas_de(db, sorteo.id)
     if otra in capturas and capturas[otra].capturado_por == actor.id:
         raise ErrorClover(
             "SEPARACION_DE_FUNCIONES",
@@ -519,7 +530,7 @@ def capturar_resultado(db: Session, sorteo_id: uuid.UUID, datos: dict[str, Any],
             403,
         )
     nuevos = _datos_captura(sorteo, datos)
-    _guardar_captura(db, sorteo, rifa, capturas, fuente, nuevos, actor, actor.id, reloj.ahora(), "nueva_captura")
+    guardar_captura(db, sorteo, rifa, capturas, fuente, nuevos, actor, actor.id, reloj.ahora(), "nueva_captura")
     db.flush()
     auditoria.registrar(
         db,
@@ -554,7 +565,9 @@ def _foto_captura(c: CapturaResultado) -> dict[str, Any]:
         "evidencia_ref": c.evidencia_ref,
         "numero_sorteo_loteria": c.numero_sorteo_loteria,
         "fecha_sorteo_loteria": c.fecha_sorteo_loteria.isoformat() if c.fecha_sorteo_loteria else None,
-        "capturado_por": str(c.capturado_por),
+        "origen": c.origen,
+        "lectura_id": str(c.lectura_id) if c.lectura_id else None,
+        "capturado_por": str(c.capturado_por) if c.capturado_por else None,
         "capturado_en": c.capturado_en.isoformat(),
         "nueva_captura_pedida_en": c.nueva_captura_pedida_en.isoformat() if c.nueva_captura_pedida_en else None,
         "nueva_captura_pedida_por": str(c.nueva_captura_pedida_por) if c.nueva_captura_pedida_por else None,
@@ -562,7 +575,7 @@ def _foto_captura(c: CapturaResultado) -> dict[str, Any]:
     }
 
 
-def _guardar_captura(
+def guardar_captura(
     db: Session,
     sorteo: Sorteo,
     rifa: Rifa,
@@ -570,12 +583,14 @@ def _guardar_captura(
     fuente: int,
     nuevos: dict[str, Any],
     actor: Any,
-    capturado_por: uuid.UUID,
+    capturado_por: uuid.UUID | None,
     capturado_en: datetime,
     motivo: str,
 ) -> None:
-    """Crea la captura o reemplaza la que había. Una captura no se edita: la anterior queda completa en la
-    bitácora («sorteo.captura_reemplazada») y de ahí sale `anteriores` del detalle."""
+    """Con `lectura_id` la leyó Clover; si no, la escribió una persona. Crea la captura o reemplaza la que había: no
+    se edita, la anterior queda completa en la bitácora («sorteo.captura_reemplazada») y de ahí sale `anteriores`."""
+    lectura = nuevos.get("lectura_id")
+    nuevos = {**nuevos, "lectura_id": lectura, "origen": OrigenCaptura.CLOVER if lectura else OrigenCaptura.PERSONA}
     previa = capturas.get(fuente)
     if previa is None:
         nueva = CapturaResultado(
@@ -604,10 +619,10 @@ def _guardar_captura(
 def pedir_nueva_captura(db: Session, sorteo_id: uuid.UUID, fuente: int, nota: str, actor: Any) -> dict[str, Any]:
     """A6 · Quien confirma (o un superadministrador) pide capturar de nuevo una fuente. La captura queda
     marcada y no cuenta para confirmar hasta que alguien la reemplace."""
-    sorteo = _sorteo(db, sorteo_id, bloquear=True)
-    _exigir_programado(sorteo)
-    rifa = _rifa_por_id(db, sorteo.rifa_id)
-    _separacion_rifa(db, rifa, actor, "pedir una nueva captura de este sorteo")
+    sorteo = sorteo_por_id(db, sorteo_id, bloquear=True)
+    exigir_programado(sorteo)
+    rifa = rifa_por_id(db, sorteo.rifa_id)
+    separacion_rifa(db, rifa, actor, "pedir una nueva captura de este sorteo")
     texto = (nota or "").strip()
     if len(texto) < MINIMO_NOTA:
         raise ErrorClover(
@@ -616,7 +631,7 @@ def pedir_nueva_captura(db: Session, sorteo_id: uuid.UUID, fuente: int, nota: st
             422,
             detalles={"minimo": MINIMO_NOTA, "campo": "nota"},
         )
-    capturas = _capturas(db, sorteo.id)
+    capturas = capturas_de(db, sorteo.id)
     captura = capturas.get(fuente)
     if captura is None:
         raise Conflicto(
@@ -651,7 +666,7 @@ def pedir_nueva_captura(db: Session, sorteo_id: uuid.UUID, fuente: int, nota: st
     )
     db.commit()
     salida = detalle_sorteo(db, sorteo.id, actor)
-    nombre = (_persona(db, captura.capturado_por) or {}).get("nombre", "Quien capturó")
+    nombre = (persona(db, captura.capturado_por) or {}).get("nombre", "Quien capturó")
     salida["mensaje"] = f"Le pedimos a {nombre} una nueva captura de la fuente {fuente}. Queda en la bitácora."
     return salida
 
@@ -659,8 +674,10 @@ def pedir_nueva_captura(db: Session, sorteo_id: uuid.UUID, fuente: int, nota: st
 def _quienes_confirman(db: Session, rifa: Rifa, sorteo: Sorteo, capturas: dict[int, CapturaResultado]) -> list[Usuario]:
     """A quiénes se les puede pedir: tienen el permiso, no aprobaron la rifa ni capturaron una de sus fuentes. Vacía
     mientras el sorteo no se pueda confirmar."""
-    listo = sorteo.estado == EstadoSorteo.PROGRAMADO and sorteo.tipo != TipoSorteo.GNA
-    if not listo or _diferencias(capturas) != [] or _pendientes_de_recaptura(capturas):
+    if sorteo.estado != EstadoSorteo.PROGRAMADO or sorteo.tipo == TipoSorteo.GNA:
+        return []
+    # Una duda la decide una persona aunque las fuentes no coincidan o falte una.
+    if sorteo.duda is None and (diferencias(capturas) != [] or pendientes_de_recaptura(capturas)):
         return []
     fuera = {*ciclo.quien_aprobo(db, rifa.id), *(c.capturado_por for c in capturas.values())}
     return [u for u in permisos.personas_con(db, "sorteos.confirmar") if u.id not in fuera]
@@ -682,8 +699,8 @@ def _pedido_confirmacion(db: Session, sorteo: Sorteo) -> dict[str, Any] | None:
         return None
     datos = ev.datos or {}
     return {
-        "responsable": _persona(db, _uuid_o_none(datos.get("responsable"))),
-        "pedido_por": _persona(db, _uuid_o_none(ev.actor_id)),
+        "responsable": persona(db, _uuid_o_none(datos.get("responsable"))),
+        "pedido_por": persona(db, _uuid_o_none(ev.actor_id)),
         "pedido_en": _bogota(ev.ocurrido_en),
         "nota": datos.get("nota"),
     }
@@ -697,33 +714,33 @@ def pedir_confirmacion(
     from app.modulos.acceso import asignaciones
     from app.modulos.acceso.notificador import notificador
 
-    sorteo = _sorteo(db, sorteo_id, bloquear=True)
-    _exigir_programado(sorteo)
-    rifa = _rifa_por_id(db, sorteo.rifa_id)
-    capturas = _capturas(db, sorteo.id)
-    if _diferencias(capturas) != [] or _pendientes_de_recaptura(capturas):
+    sorteo = sorteo_por_id(db, sorteo_id, bloquear=True)
+    exigir_programado(sorteo)
+    rifa = rifa_por_id(db, sorteo.rifa_id)
+    capturas = capturas_de(db, sorteo.id)
+    if diferencias(capturas) != [] or pendientes_de_recaptura(capturas):
         raise Conflicto(
             "SORTEO_SIN_COMPARAR",
             "Primero captura las dos fuentes y revisa que coincidan. Después pide la confirmación.",
         )
-    persona = asignaciones.buscar(db, responsable)
-    if persona.id not in {u.id for u in _quienes_confirman(db, rifa, sorteo, capturas)}:
+    elegida = asignaciones.buscar(db, responsable)
+    if elegida.id not in {u.id for u in _quienes_confirman(db, rifa, sorteo, capturas)}:
         raise Conflicto(
             "NO_PUEDE_CONFIRMAR",
             "Esa persona no puede confirmar este sorteo: aprobó la rifa, capturó una fuente o no tiene el permiso.",
         )
     ya = _pedido_confirmacion(db, sorteo)
-    if ya and ya["responsable"] and str(ya["responsable"]["id"]) == str(persona.id):
+    if ya and ya["responsable"] and str(ya["responsable"]["id"]) == str(elegida.id):
         raise Conflicto("CONFIRMACION_YA_PEDIDA", "Ya le pediste a esa persona que confirme este sorteo.")
     texto = (nota or "").strip()
     avisada = False
-    if persona.correo:
+    if elegida.correo:
         try:
             with db.begin_nested():
                 notificador().enviar(
                     db,
                     "correo",
-                    persona.correo,
+                    elegida.correo,
                     f"Confirma el sorteo de {rifa.codigo}",
                     f"Te pidieron confirmar el sorteo de {rifa.codigo} · {rifa.nombre_premio}. Las dos fuentes "
                     f"coinciden. Entra al panel, en Sorteos, y revísalo antes de confirmar."
@@ -738,11 +755,11 @@ def pedir_confirmacion(
         "sorteo",
         sorteo.id,
         actor,
-        {"rifa": rifa.codigo, "responsable": str(persona.id), "nota": texto or None, "avisada": avisada},
+        {"rifa": rifa.codigo, "responsable": str(elegida.id), "nota": texto or None, "avisada": avisada},
     )
     db.commit()
     salida = detalle_sorteo(db, sorteo.id, actor)
-    nombre = (_persona(db, persona.id) or {}).get("nombre", "esa persona")
+    nombre = (persona(db, elegida.id) or {}).get("nombre", "esa persona")
     salida["mensaje"] = f"Le pedimos a {nombre} que confirme. " + (
         "Le llegó un correo." if avisada else "No pudimos mandarle el correo: avísale tú."
     )
@@ -876,6 +893,12 @@ def reportar_resultado(db: Session, rifa: Rifa, sorteo: Sorteo, datos: dict[str,
     return False
 
 
+def _que_lo_dicen(sorteo: Sorteo, capturas: dict[int, CapturaResultado]) -> list[CapturaResultado]:
+    """Las fuentes que traen el resultado confirmado, en orden."""
+    dice = (sorteo.numero_premio_mayor, sorteo.serie)
+    return [c for _, c in sorted(capturas.items()) if (c.numero_premio_mayor, c.serie) == dice]
+
+
 def _registrar_en_operador(
     db: Session, rifa: Rifa, sorteo: Sorteo, capturas: dict[int, CapturaResultado], actor: Any, **extra: Any
 ) -> bool:
@@ -888,7 +911,7 @@ def _registrar_en_operador(
             "numero_premio_mayor": sorteo.numero_premio_mayor,
             "serie": sorteo.serie,
             "numero_ganador": _fmt(db, rifa, sorteo.numero_ganador or 0),
-            "fuentes": [capturas[1].nombre_fuente, capturas[2].nombre_fuente],
+            "fuentes": [c.nombre_fuente for c in _que_lo_dicen(sorteo, capturas)],
             **extra,
         },
         actor,
@@ -896,20 +919,20 @@ def _registrar_en_operador(
 
 
 def confirmar_resultado(db: Session, sorteo_id: uuid.UUID, actor: Any) -> dict[str, Any]:
-    sorteo = _sorteo(db, sorteo_id, bloquear=True)
-    _exigir_programado(sorteo)
-    _exigir_hora_del_sorteo(db, sorteo)
-    rifa = ciclo.obtener(db, _rifa_por_id(db, sorteo.rifa_id).codigo, bloquear=True)
-    capturas = _capturas(db, sorteo.id)
-    diferencias = _diferencias(capturas)
-    if diferencias is None:
+    sorteo = sorteo_por_id(db, sorteo_id, bloquear=True)
+    exigir_programado(sorteo)
+    exigir_hora_del_sorteo(db, sorteo)
+    rifa = ciclo.obtener(db, rifa_por_id(db, sorteo.rifa_id).codigo, bloquear=True)
+    capturas = capturas_de(db, sorteo.id)
+    distintas = diferencias(capturas)
+    if distintas is None:
         faltan = [str(f) for f in (1, 2) if f not in capturas]
         raise Conflicto(
             "FALTAN_FUENTES",
             f"Falta capturar la fuente {' y la '.join(faltan)}. Hacen falta las dos para confirmar.",
             detalles={"faltan": faltan},
         )
-    pendientes = _pendientes_de_recaptura(capturas)
+    pendientes = pendientes_de_recaptura(capturas)
     if pendientes:
         raise Conflicto(
             "NUEVA_CAPTURA_PENDIENTE",
@@ -917,13 +940,13 @@ def confirmar_resultado(db: Session, sorteo_id: uuid.UUID, actor: Any) -> dict[s
             "No se confirma hasta que la reemplacen.",
             detalles={"fuentes": pendientes},
         )
-    if diferencias:
+    if distintas:
         raise Conflicto(
             "RESULTADOS_NO_COINCIDEN",
             "Las dos fuentes no coinciden. Nadie puede confirmar hasta que coincidan: pide una nueva captura.",
-            detalles={"diferencias": diferencias},
+            detalles={"diferencias": distintas},
         )
-    _separacion_rifa(db, rifa, actor, "confirmar el resultado de esta rifa")
+    separacion_rifa(db, rifa, actor, "confirmar el resultado de esta rifa")
     if actor.id in {capturas[1].capturado_por, capturas[2].capturado_por}:
         raise ErrorClover(
             "SEPARACION_DE_FUNCIONES",
@@ -931,12 +954,43 @@ def confirmar_resultado(db: Session, sorteo_id: uuid.UUID, actor: Any) -> dict[s
             403,
         )
 
+    if _otro_dia(sorteo, capturas):
+        raise Conflicto(
+            "LA_LOTERIA_JUGO_OTRO_DIA",
+            "La lotería jugó un día distinto al de la rifa. Acepta primero el cambio de día.",
+        )
+    mensaje = confirmar(db, sorteo, rifa, capturas, 1, actor, ConfirmadoComo.PERSONAS)
+    db.commit()
+    salida = detalle_sorteo(db, sorteo.id, actor)
+    salida["mensaje"] = mensaje
+    return salida
+
+
+def _otro_dia(sorteo: Sorteo, capturas: dict[int, CapturaResultado]) -> bool:
+    fechas = {c.fecha_sorteo_loteria for c in capturas.values() if c.fecha_sorteo_loteria}
+    return bool(fechas - {_fecha_del_sorteo(sorteo)})
+
+
+def confirmar(
+    db: Session,
+    sorteo: Sorteo,
+    rifa: Rifa,
+    capturas: dict[int, CapturaResultado],
+    elegida: int,
+    actor: Any,
+    como: ConfirmadoComo,
+) -> str:
+    """Deja en firme el resultado de la captura `elegida`: ganador, operador, bitácora y el evento que le avisa a quien
+    ganó, a quienes compraron y a quien rifa. `actor=None`: lo confirmó Clover. Quien llama ya revisó quién puede y
+    tiene bloqueados el sorteo y la rifa. No hace commit."""
     MAQUINA_SORTEO.validar(sorteo.estado, EstadoSorteo.CONFIRMADO)
     sorteo.estado = EstadoSorteo.CONFIRMADO
-    sorteo.confirmado_por = actor.id
+    sorteo.confirmado_por = actor.id if actor is not None else None
     sorteo.confirmado_en = reloj.ahora()
-    premio = capturas[1].numero_premio_mayor
-    mensaje, efecto = _resolver(db, rifa, sorteo, premio, capturas[1].serie, actor)
+    sorteo.confirmado_como = como
+    sorteo.duda = sorteo.duda_desde = None
+    premio = capturas[elegida].numero_premio_mayor
+    mensaje, efecto = _resolver(db, rifa, sorteo, premio, capturas[elegida].serie, actor)
     db.flush()
     if not _registrar_en_operador(db, rifa, sorteo, capturas, actor):
         mensaje += SIN_OPERADOR_AUN
@@ -953,6 +1007,7 @@ def confirmar_resultado(db: Session, sorteo_id: uuid.UUID, actor: Any) -> dict[s
             "serie": sorteo.serie,
             "numero_ganador": _fmt(db, rifa, sorteo.numero_ganador or 0),
             "resultado": sorteo.resultado,
+            "como": como,
             **efecto,
         },
     )
@@ -968,10 +1023,16 @@ def confirmar_resultado(db: Session, sorteo_id: uuid.UUID, actor: Any) -> dict[s
             "numero_ganador": _fmt(db, rifa, sorteo.numero_ganador or 0),
         },
     )
-    db.commit()
-    salida = detalle_sorteo(db, sorteo.id, actor)
-    salida["mensaje"] = mensaje
-    return salida
+    return mensaje
+
+
+def quien_ganaria(db: Session, rifa: Rifa, sorteo: Sorteo, premio: str, serie: str) -> tuple[str, Boleto | None]:
+    """El número de boleto que gana con ese premio mayor y, si se vendió, el boleto."""
+    numero = _ganador_de(sorteo, premio, serie)
+    boleto = db.scalar(
+        select(Boleto).where(Boleto.rifa_id == rifa.id, Boleto.numero == numero, Boleto.estado == EstadoBoleto.VIGENTE)
+    )
+    return _fmt(db, rifa, numero), boleto
 
 
 # ---- Consultas del panel (A6) -----------------------------------------------------------------------
@@ -992,7 +1053,9 @@ def _resumen(
     rep: ReporteVentas | None = None,
     correccion_pendiente: bool | None = None,
 ) -> dict[str, Any]:
-    dif = _diferencias(capturas)
+    from app.modulos.sorteos import lectura
+
+    dif = diferencias(capturas)
     if rep is None:
         rep = _reporte(db, rifa.id)
     if correccion_pendiente is None:
@@ -1014,6 +1077,11 @@ def _resumen(
         "vendidos": _vendidos(db, rifa, rep),
         "emitidos": rep.emitidos if rep is not None else rifa.cantidad_boletos,
         "correccion_pendiente": correccion_pendiente,
+        "duda": sorteo.duda,
+        "confirmado_como": sorteo.confirmado_como,
+        "decidir_antes": lectura.decidir_antes(sorteo),
+        "numero_premio_mayor": sorteo.numero_premio_mayor,
+        "confirmo": persona(db, sorteo.confirmado_por),
     }
 
 
@@ -1071,8 +1139,8 @@ def _separacion(
     puede_conf = usuario is not None and permisos.puede(db, usuario, "sorteos.confirmar")
     gna = sorteo.tipo == TipoSorteo.GNA
     programado = sorteo.estado == EstadoSorteo.PROGRAMADO and not gna
-    recaptura = _pendientes_de_recaptura(capturas)
-    dif = _diferencias(capturas)
+    recaptura = pendientes_de_recaptura(capturas)
+    dif = diferencias(capturas)
     puede_capturar = puede_cap and programado and uid not in aprobaron
     puede_confirmar = (
         puede_conf and programado and uid not in aprobaron and dif == [] and not recaptura and uid not in capturaron
@@ -1115,10 +1183,10 @@ def _separacion(
     elif _correcciones_pendientes(db, [sorteo.id]):
         razon_correccion = "Ya hay una corrección esperando la segunda aprobación."
     return {
-        "aprobaron_la_rifa": [p for p in (_persona(db, a) for a in aprobaron) if p],
-        "fuente_1": _persona(db, capturas[1].capturado_por) if 1 in capturas else None,
-        "fuente_2": _persona(db, capturas[2].capturado_por) if 2 in capturas else None,
-        "confirmo": _persona(db, sorteo.confirmado_por),
+        "aprobaron_la_rifa": [p for p in (persona(db, a) for a in aprobaron) if p],
+        "fuente_1": persona(db, capturas[1].capturado_por) if 1 in capturas else None,
+        "fuente_2": persona(db, capturas[2].capturado_por) if 2 in capturas else None,
+        "confirmo": persona(db, sorteo.confirmado_por),
         "puedes_capturar": puede_capturar,
         "puedes_confirmar": puede_confirmar,
         "razon": None if puede_confirmar else razon,
@@ -1135,14 +1203,16 @@ def _captura_dict(db: Session, c: CapturaResultado) -> dict[str, Any]:
         "numero_premio_mayor": c.numero_premio_mayor,
         "serie": c.serie,
         "evidencia_ref": c.evidencia_ref,
-        "capturado_por": _persona(db, c.capturado_por),
+        "origen": c.origen,
+        "lectura_id": str(c.lectura_id) if c.lectura_id else None,
+        "capturado_por": persona(db, c.capturado_por),
         "capturado_en": _bogota(c.capturado_en),
         "numero_sorteo_loteria": c.numero_sorteo_loteria,
         "fecha_sorteo_loteria": c.fecha_sorteo_loteria,
         "nueva_captura": (
             {
                 "pedida_en": _bogota(c.nueva_captura_pedida_en),
-                "pedida_por": _persona(db, c.nueva_captura_pedida_por),
+                "pedida_por": persona(db, c.nueva_captura_pedida_por),
                 "nota": c.nueva_captura_nota,
             }
             if c.nueva_captura_pedida_en is not None
@@ -1190,11 +1260,11 @@ def _anteriores(db: Session, sorteo: Sorteo) -> list[dict[str, Any]]:
                 "evidencia_ref": ant.get("evidencia_ref"),
                 "numero_sorteo_loteria": ant.get("numero_sorteo_loteria"),
                 "fecha_sorteo_loteria": date.fromisoformat(fecha) if fecha else None,
-                "capturado_por": _persona(db, _uuid_o_none(ant.get("capturado_por"))),
+                "capturado_por": persona(db, _uuid_o_none(ant.get("capturado_por"))),
                 "capturado_en": _instante(ant.get("capturado_en")),
                 "reemplazada_en": _bogota(ev.ocurrido_en),
-                "reemplazada_por": _persona(db, ev.actor_id),
-                "motivo": "correccion" if datos.get("motivo") == "correccion" else "nueva_captura",
+                "reemplazada_por": persona(db, ev.actor_id),
+                "motivo": datos["motivo"] if datos.get("motivo") in MOTIVOS_REEMPLAZO else "nueva_captura",
             }
         )
     return salida
@@ -1226,7 +1296,7 @@ def _correccion(db: Session, sorteo: Sorteo) -> dict[str, Any] | None:
         "id": str(ap.id),
         "codigo": ap.codigo,
         "estado": ap.estado,
-        "pedida_por": _persona(db, ap.pedida_por),
+        "pedida_por": persona(db, ap.pedida_por),
         "pedida_en": _bogota(ap.pedida_en),
         "motivo_codigo": ap.motivo_codigo,
         "motivo_detalle": ap.motivo_detalle,
@@ -1234,10 +1304,12 @@ def _correccion(db: Session, sorteo: Sorteo) -> dict[str, Any] | None:
 
 
 def detalle_sorteo(db: Session, sorteo_id: uuid.UUID, usuario: Any) -> dict[str, Any]:
-    sorteo = _sorteo(db, sorteo_id)
-    rifa = _rifa_por_id(db, sorteo.rifa_id)
-    capturas = _capturas(db, sorteo.id)
-    dif = _diferencias(capturas)
+    from app.modulos.sorteos import cambio_fecha, lectura  # los dos usan este archivo
+
+    sorteo = sorteo_por_id(db, sorteo_id)
+    rifa = rifa_por_id(db, sorteo.rifa_id)
+    capturas = capturas_de(db, sorteo.id)
+    dif = diferencias(capturas)
     numero = sorteo.numero_ganador
     if numero is None and dif == []:
         numero = _ganador_de(sorteo, capturas[1].numero_premio_mayor, capturas[1].serie)
@@ -1269,12 +1341,14 @@ def detalle_sorteo(db: Session, sorteo_id: uuid.UUID, usuario: Any) -> dict[str,
         "reporte": _reporte_dict(_reporte(db, rifa.id)),
         "separacion": _separacion(db, rifa, sorteo, capturas, usuario),
         "confirmado_en": _bogota(sorteo.confirmado_en),
-        "siguiente_intento": _programado(db, siguiente),
+        "siguiente_intento": programado_dict(db, siguiente),
         "mensaje": None,
         "anteriores": _anteriores(db, sorteo),
         "correccion": _correccion(db, sorteo),
-        "pueden_confirmar": [_persona(db, u.id) for u in _quienes_confirman(db, rifa, sorteo, capturas)],
+        "pueden_confirmar": [persona(db, u.id) for u in _quienes_confirman(db, rifa, sorteo, capturas)],
         "pedido_confirmacion": _pedido_confirmacion(db, sorteo),
+        "lectura": lectura.vista(db, rifa, sorteo, capturas),
+        "fecha": cambio_fecha.vista(db, rifa, usuario),
     }
 
 
@@ -1309,7 +1383,7 @@ def calendario(db: Session, mes: str) -> list[dict[str, Any]]:
         if s.estado != EstadoSorteo.PROGRAMADO or s.tipo == TipoSorteo.GNA:
             continue  # con número aleatorio nadie captura ni confirma
         capturas = por_sorteo[s.id]
-        validas = len(capturas) - len(_pendientes_de_recaptura(capturas))
+        validas = len(capturas) - len(pendientes_de_recaptura(capturas))
         if validas == 2:
             fila["por_confirmar"] += 1
         elif ahora >= s.fecha_sorteo:
@@ -1326,7 +1400,7 @@ def calendario(db: Session, mes: str) -> list[dict[str, Any]]:
     return [dias[d] for d in sorted(dias)]
 
 
-def _programado(db: Session, sorteo: Sorteo | None) -> dict[str, Any] | None:
+def programado_dict(db: Session, sorteo: Sorteo | None) -> dict[str, Any] | None:
     if sorteo is None:
         return None
     return {
@@ -1345,7 +1419,7 @@ def _sorteo_por_texto(db: Session, objeto_id: str, bloquear: bool = False) -> So
         sid = uuid.UUID(str(objeto_id))
     except ValueError as e:
         raise NoEncontrado("No encontramos ese sorteo.", "SORTEO_NO_ENCONTRADO") from e
-    return _sorteo(db, sid, bloquear=bloquear)
+    return sorteo_por_id(db, sid, bloquear=bloquear)
 
 
 def _premios_entregados(db: Session, rifa: Rifa) -> int:
@@ -1385,7 +1459,7 @@ def _exigir_corregible(db: Session, sorteo: Sorteo, rifa: Rifa) -> Sorteo | None
             detalles={"intento": sorteo.intento},
         )
     siguiente = posteriores[0] if posteriores else None
-    if siguiente is not None and _capturas(db, siguiente.id):
+    if siguiente is not None and capturas_de(db, siguiente.id):
         raise Conflicto(
             "CORRECCION_NO_PERMITIDA",
             f"El intento {siguiente.intento} ya tiene fuentes capturadas: este resultado ya no se corrige.",
@@ -1417,7 +1491,7 @@ def validar_correccion(db: Session, objeto_id: str, datos: dict[str, Any], actor
     completas (fuente 1 y 2, con número, serie y evidencia). Devuelve los datos normalizados con el antes y el
     después previsto."""
     sorteo = _sorteo_por_texto(db, objeto_id)
-    rifa = _rifa_por_id(db, sorteo.rifa_id)
+    rifa = rifa_por_id(db, sorteo.rifa_id)
     _exigir_corregible(db, sorteo, rifa)
     try:
         fuentes = TypeAdapter(list[SolicitudCaptura]).validate_python(datos.get("fuentes") or [])
@@ -1438,13 +1512,13 @@ def validar_correccion(db: Session, objeto_id: str, datos: dict[str, Any], actor
             "FUENTES_INCOMPLETAS", "La corrección lleva las dos fuentes nuevas: la 1 y la 2.", 422, detalles={}
         )
     nuevas = {f.fuente: _datos_captura(sorteo, f.model_dump()) for f in fuentes}
-    diferencias = _comparar(nuevas[1], nuevas[2])
-    if diferencias:
+    distintas = comparar(nuevas[1], nuevas[2])
+    if distintas:
         raise ErrorClover(
             "RESULTADOS_NO_COINCIDEN",
             "Las dos fuentes nuevas no coinciden. Revisa la captura antes de pedir la corrección.",
             422,
-            detalles={"diferencias": diferencias},
+            detalles={"diferencias": distintas},
         )
     premio, serie = nuevas[1]["numero_premio_mayor"], nuevas[1]["serie"]
     if (premio, serie) == (sorteo.numero_premio_mayor, sorteo.serie):
@@ -1505,7 +1579,7 @@ def aplicar_correccion(db: Session, aprobacion: Aprobacion, actor: Any) -> dict[
     vigente, capturas nuevas, ganador recalculado con la regla del tamaño y resuelto como al confirmar."""
     datos = aprobacion.datos or {}
     sorteo = _sorteo_por_texto(db, aprobacion.objeto_id, bloquear=True)
-    rifa = ciclo.obtener(db, _rifa_por_id(db, sorteo.rifa_id).codigo, bloquear=True)
+    rifa = ciclo.obtener(db, rifa_por_id(db, sorteo.rifa_id).codigo, bloquear=True)
     siguiente = _exigir_corregible(db, sorteo, rifa)
     antes = _foto_resultado(db, rifa, sorteo)
     previo = datos.get("antes") or {}
@@ -1515,10 +1589,10 @@ def aplicar_correccion(db: Session, aprobacion: Aprobacion, actor: Any) -> dict[
             "El resultado cambió después de este pedido. Rechaza el pedido y haz uno nuevo.",
         )
     reabiertos = _reabrir_boletos(db, rifa.id)
-    capturas = _capturas(db, sorteo.id)
+    capturas = capturas_de(db, sorteo.id)
     for f in datos.get("fuentes") or []:
         nuevos = _datos_captura(sorteo, f)
-        _guardar_captura(
+        guardar_captura(
             db,
             sorteo,
             rifa,
@@ -1612,6 +1686,16 @@ def _mensaje_gna(
     return f"El número {cifras_txt} no se vendió. {sigue}" if cifras_txt else sigue
 
 
+def _quien_confirmo(sorteo: Sorteo) -> str:
+    if sorteo.tipo == TipoSorteo.GNA:
+        return CONFIRMADO_POR_LA_PRUEBA
+    if sorteo.confirmado_como == ConfirmadoComo.CLOVER:
+        return CONFIRMADO_POR_CLOVER
+    if sorteo.confirmado_como == ConfirmadoComo.UNA_PERSONA:
+        return CONFIRMADO_POR_UNA_PERSONA
+    return CONFIRMADO_POR_PUBLICO
+
+
 def _resultado(db: Session, rifa: Rifa, usuario: Any | None) -> dict[str, Any] | None:
     sorteos = _sorteos_de(db, rifa.id)
     if not sorteos:
@@ -1622,7 +1706,7 @@ def _resultado(db: Session, rifa: Rifa, usuario: Any | None) -> dict[str, Any] |
         nuevo = sorteos[-1]
     else:
         nuevo = None
-    capturas = _capturas(db, sorteo.id)
+    capturas = capturas_de(db, sorteo.id)
     rep = _reporte(db, rifa.id)
     confirmado = sorteo.estado == EstadoSorteo.CONFIRMADO
     if confirmado:
@@ -1638,6 +1722,10 @@ def _resultado(db: Session, rifa: Rifa, usuario: Any | None) -> dict[str, Any] |
     mensaje: str | None = None
     if gna:
         mensaje = _mensaje_gna(db, rifa, sorteo, estado, cifras_txt, ganador, nuevo)
+    elif estado == "confirmando" and sorteo.duda == Duda.OTRO_DIA:
+        mensaje = (
+            f"La {loteria} no jugó el {_fecha(sorteo.fecha_sorteo)}. Estamos confirmando el resultado y te avisamos."
+        )
     elif estado == "confirmando":
         mensaje = (
             f"La {loteria} jugó su sorteo el {_fecha(sorteo.fecha_sorteo)} a las {_hora(sorteo.fecha_sorteo)}. "
@@ -1696,15 +1784,15 @@ def _resultado(db: Session, rifa: Rifa, usuario: Any | None) -> dict[str, Any] |
                     "evidencia_ref": c.evidencia_ref,
                     "capturado_en": _bogota(c.capturado_en),
                 }
-                for _, c in sorted(capturas.items())
+                for c in _que_lo_dicen(sorteo, capturas)
             ]
             if confirmado
             else []
         ),
         "confirmado_en": _bogota(sorteo.confirmado_en),
-        "confirmado_por": (CONFIRMADO_POR_LA_PRUEBA if gna else CONFIRMADO_POR_PUBLICO) if confirmado else None,
+        "confirmado_por": _quien_confirmo(sorteo) if confirmado else None,
         "mensaje": mensaje,
-        "nuevo_sorteo": _programado(db, nuevo),
+        "nuevo_sorteo": programado_dict(db, nuevo),
     }
     if usuario is not None:
         propios = list(
@@ -1798,7 +1886,7 @@ def sorteo_rifador(db: Session, codigo: str, rifador: Any) -> dict[str, Any]:
         "ganador_entrega": ganador_entrega,
         "ventas_cerradas_en": _bogota(rep.generado_en) if rep else _bogota(rifa.ventas_cerradas_en),
         "resultado_publicado_en": publicado_en,
-        "siguiente_intento": _programado(db, _por_jugar_otra_vez(sorteos)),
+        "siguiente_intento": programado_dict(db, _por_jugar_otra_vez(sorteos)),
     }
 
 

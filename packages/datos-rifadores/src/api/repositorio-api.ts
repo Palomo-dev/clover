@@ -116,6 +116,7 @@ export const OPERACIONES_API = [
   'cerrarSesion',
   'registrarTelefono',
   'obtenerReglas',
+  'fechasDeLoteria',
   'obtenerCategorias',
   'listarBancos',
   'subirArchivo',
@@ -1464,6 +1465,12 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       await aviso;
     },
     obtenerReglas: () => reglas(),
+    fechasDeLoteria: async (loteria, desde, hasta) =>
+      (await pedir<C.FechaSalida[]>(`/loterias/${loteria}/fechas?desde=${desde}&hasta=${hasta}`)).map((f) => ({
+        fecha: f.fecha,
+        cierreVentas: f.cierre_ventas_en,
+        ...(f.en_vez_de ? { enVezDe: f.en_vez_de } : {}),
+      })),
     obtenerCategorias: () => {
       categoriasCache ??= pedir<C.CatalogoCategorias>('/categorias/catalogo').then(categoriasDesdeApi);
       categoriasCache.catch(() => (categoriasCache = null));

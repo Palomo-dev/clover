@@ -52,6 +52,7 @@ from app.modulos.pagos import servicio as pagos_servicio
 from app.modulos.rifadores import recordatorio_banco
 from app.modulos.rifadores import rutas as rifadores
 from app.modulos.rifas import rutas as rifas
+from app.modulos.sorteos import lectura as sorteos_lectura
 from app.modulos.sorteos import rutas as sorteos
 from app.modulos.sorteos import servicio as sorteos_servicio
 from app.trabajos import ciclo, registrar_trabajo
@@ -112,6 +113,7 @@ def crear_app() -> FastAPI:
     instalar_manejadores(app)
     registrar_trabajo("liberar_reservas_vencidas", boletos_numeros.trabajo_liberar_reservas)
     registrar_trabajo("cerrar_ventas_vencidas", sorteos_servicio.cerrar_ventas_vencidas)
+    registrar_trabajo("leer_resultados", sorteos_lectura.leer_resultados)
     registrar_trabajo("aprobar_pagos_simulados", pagos_servicio.trabajo_aprobar_simulados)
     registrar_trabajo("preguntar_pagos_pendientes", pagos_pendientes.preguntar)
     registrar_trabajo("purgar_lecturas_documento", jugadores_servicio.trabajo_purgar_lecturas)

@@ -440,13 +440,21 @@ def _textos(valor: Any, llave: str = ""):  # type: ignore[no-untyped-def]
 
 # El cargo de una persona en su empresa: no dice nada de la rifa.
 CARGO = re.compile(r"representante legal", re.I)
+# Tampoco lo es el nombre de la página de donde Clover lee el número ganador, y solo lo ve el equipo en el panel.
+FUENTE = re.compile(r"Página oficial de la Lotería de \w+")
+
+
+def _es_la_fuente(origen: str, texto: str) -> bool:
+    return "/admin/sorteos" in origen and FUENTE.fullmatch(texto) is not None
 
 
 def _hallazgos(origen: str, cuerpo: Any) -> list[str]:
     return [
         f"{origen} · {llave}: {t[:140]}"
         for llave, t in _textos(cuerpo)
-        if PROHIBIDAS.search(CARGO.sub("", t)) and not (llave in LLAVES_DE_MAQUINA and re.fullmatch(r"[a-z0-9_.]+", t))
+        if PROHIBIDAS.search(CARGO.sub("", t))
+        and not (llave in LLAVES_DE_MAQUINA and re.fullmatch(r"[a-z0-9_.]+", t))
+        and not _es_la_fuente(origen, t)
     ]
 
 

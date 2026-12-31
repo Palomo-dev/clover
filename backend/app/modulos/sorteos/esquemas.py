@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.modulos.aprobaciones.esquemas import AprobacionSalida
 from app.modulos.rifas.esquemas_premios import PremioBreve
 
 # ---- Entrada --------------------------------------------------------------------------------------
@@ -101,7 +102,9 @@ class CapturaSalida(BaseModel):
     numero_premio_mayor: str
     serie: str | None
     evidencia_ref: str
-    capturado_por: PersonaPanel
+    origen: Literal["persona", "clover"] = Field(default="persona", description="«clover»: la leyó Clover en la página")
+    lectura_id: str | None = Field(default=None, description="Para ver la copia guardada de la página")
+    capturado_por: PersonaPanel | None = Field(description="Vacío si la leyó Clover")
     capturado_en: datetime
     # Segunda ronda (A6)
     numero_sorteo_loteria: str | None = None
@@ -125,7 +128,7 @@ class CapturaAnterior(BaseModel):
     capturado_en: datetime | None
     reemplazada_en: datetime
     reemplazada_por: PersonaPanel | None
-    motivo: Literal["nueva_captura", "correccion"]
+    motivo: Literal["nueva_captura", "nueva_lectura", "correccion"]
 
 
 class Diferencia(BaseModel):
@@ -171,6 +174,9 @@ class SorteoProgramado(BaseModel):
     fecha_sorteo: datetime
 
 
+TipoDuda = Literal["no_coinciden", "una_fuente", "sin_lectura", "otro_dia", "por_confirmar"]
+
+
 class SorteoResumen(BaseModel):
     id: str
     rifa_codigo: str
@@ -191,6 +197,12 @@ class SorteoResumen(BaseModel):
     vendidos: int | None = Field(default=None, description="Del reporte previo; antes del reporte, los de hoy")
     emitidos: int | None = None
     correccion_pendiente: bool = False
+    # Resultado leído solo (30/12/2026)
+    duda: TipoDuda | None = Field(default=None, description="Por qué Clover no confirmó solo y espera a una persona")
+    confirmado_como: Literal["clover", "una_persona", "personas"] | None = None
+    decidir_antes: datetime | None = Field(default=None, description="Hasta cuándo se puede decidir la duda sin demora")
+    numero_premio_mayor: str | None = Field(default=None, description="El confirmado")
+    confirmo: PersonaPanel | None = Field(default=None, description="Vacío si lo confirmó Clover")
 
 
 class CorreccionResumen(BaseModel):
@@ -210,6 +222,153 @@ class ConfirmacionPedida(BaseModel):
     pedido_por: PersonaPanel | None
     pedido_en: datetime
     nota: str | None
+
+
+class FuenteDeLectura(BaseModel):
+    fuente: int
+    nombre: str
+    pagina: str | None = Field(description="La dirección que abre una persona")
+    lee_sola: bool = Field(description="Falso: falta el permiso por escrito o no hay cómo leerla")
+    ultimo_intento_en: datetime | None
+    falla: str | None
+
+
+class OpcionDeResultado(BaseModel):
+    """Un número posible y quién ganaría con él."""
+
+    fuente: int
+    numero_premio_mayor: str
+    serie: str | None
+    boleto: str
+    titular: str | None = Field(description="Vacío: ese número no se vendió")
+
+
+class LecturaDelSorteo(BaseModel):
+    duda: TipoDuda | None
+    titulo: str | None
+    decidir_antes: datetime | None
+    jugo_el: date | None = Field(description="El día en que jugó la lotería, si no es el de la rifa")
+    fuentes: list[FuenteDeLectura]
+    opciones: list[OpcionDeResultado]
+
+
+class CasoAnterior(BaseModel):
+    tocaba: date
+    jugo: date
+    festivo: str
+    numero_sorteo: str | None
+    lectura_id: str
+
+
+class PropuestaFecha(BaseModel):
+    antes: datetime
+    despues: datetime | None = Field(description="Vacío: no se sabe qué hace esa lotería en festivo")
+    festivo: str | None
+    loteria: str
+    numero_sorteo: str | None
+    lo_anuncia: bool = Field(description="La página oficial ya dice que su próximo sorteo es ese día")
+    pagina: str | None
+    caso_anterior: CasoAnterior | None
+    motivo: str | None
+
+
+class AvisosEnviados(BaseModel):
+    avisados: int
+    terminado: bool
+
+
+class CambioFecha(BaseModel):
+    antes: datetime
+    despues: datetime | None
+    motivo: str | None
+    enlace: str | None
+    acto: str | None
+    pedido_por: PersonaPanel | None
+    hecho_por: PersonaPanel | None
+    hecho_en: datetime
+    avisos: AvisosEnviados | None
+
+
+class FechaDelSorteo(BaseModel):
+    """La fecha de una rifa con lotería: lo que propone Clover, lo pedido y lo que ya cambió."""
+
+    vigente: datetime | None
+    cierre_ventas_en: datetime | None
+    con_autorizacion: bool = Field(description="Con autorización, el cambio lleva acto y dos firmas")
+    propuesta: PropuestaFecha | None
+    pendiente: AprobacionSalida | None
+    puedes_cambiar: bool
+    razon: str | None
+    compradores: int
+    cambios: list[CambioFecha]
+
+
+class ProximoSorteo(BaseModel):
+    rifa_codigo: str
+    rifa_nombre: str | None
+    rifa_estado: str
+    loteria_codigo: str
+    loteria: str
+    fecha_sorteo: datetime | None
+    vendidos: int
+    emitidos: int | None
+    verificada: bool
+    cambia_de_dia: bool
+    espera_firma: bool
+    fecha_cambiada: bool
+
+
+class PasoDeHistorial(BaseModel):
+    cuando: datetime
+    quien: PersonaPanel | None = Field(description="Vacío: lo hizo Clover")
+    que: str
+
+
+class ProximoSorteoDetalle(ProximoSorteo):
+    rifador: str | None
+    como_se_gana: str
+    fecha: FechaDelSorteo | None
+    historial: list[PasoDeHistorial]
+
+
+class SolicitudCambioFecha(BaseModel):
+    fecha: date
+    motivo: str = Field(max_length=300, description="Lo leen los compradores")
+    enlace: str | None = Field(default=None, max_length=300, description="El aviso de la lotería")
+    acto: str | None = Field(default=None, max_length=80, description="Solo en rifas con autorización")
+
+
+class ResultadoEscrito(BaseModel):
+    """Lo que ve una persona en la página, el acta o el video del sorteo."""
+
+    nombre_fuente: str = Field(min_length=3, max_length=120)
+    numero_premio_mayor: str = Field(pattern=r"^\d{4}$")
+    serie: str = Field(pattern=r"^\d{3}$")
+    evidencia_ref: str = Field(min_length=3, max_length=200)
+    enlace: str | None = Field(default=None, max_length=300, description="La página donde lo vio; queda en la bitácora")
+    numero_sorteo_loteria: str | None = Field(default=None, min_length=1, max_length=12)
+    fecha_sorteo_loteria: date | None = None
+
+
+class SolicitudDecision(BaseModel):
+    """Una persona resuelve la duda: elige una fuente o escribe lo que ve."""
+
+    fuente: Literal[1, 2, 3] | None = Field(default=None, description="3: el que escribió otra persona")
+    escrito: ResultadoEscrito | None = None
+    revise: bool = Field(default=False, description="«Abrí las dos copias y comparé con el video del sorteo»")
+    pasar_fecha: bool = Field(default=False, description="Acepta que la rifa pase al día en que jugó la lotería")
+    motivo: str | None = Field(default=None, max_length=300)
+    enlace: str | None = Field(default=None, max_length=300)
+
+
+class CopiaGuardada(BaseModel):
+    nombre_fuente: str
+    url: str
+    fecha_sorteo: date
+    leida_en: datetime
+    resultado: str = Field(description="El pedazo de la página con el resultado")
+    sha256: str
+    pagina: str = Field(description="La página como texto, tal como estaba. No se abre como página")
 
 
 class SorteoDetalle(SorteoResumen):
@@ -233,6 +392,8 @@ class SorteoDetalle(SorteoResumen):
         default_factory=list, description="A quiénes se les puede pedir que confirmen; vacía si todavía no se puede"
     )
     pedido_confirmacion: ConfirmacionPedida | None = None
+    lectura: LecturaDelSorteo | None = Field(default=None, description="Vacío con número aleatorio")
+    fecha: FechaDelSorteo | None = None
 
 
 class DiaCalendario(BaseModel):

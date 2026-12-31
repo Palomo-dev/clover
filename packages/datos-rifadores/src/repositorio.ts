@@ -28,6 +28,9 @@ import type {
   Documento,
   Entrega,
   EstadoNumero,
+  FechaDeLoteria,
+  FechaISO,
+  IdLoteria,
   FacturaLeida,
   SerialLeido,
   Grupo,
@@ -178,6 +181,8 @@ export interface RepositorioRifadores extends ServiciosRifador {
   /** A dónde mandar las notificaciones de esta cuenta. Al cerrar la sesión, este teléfono deja de recibirlas. */
   registrarTelefono(token: string, plataforma: 'ios' | 'android'): Promise<void>;
   obtenerReglas(): Promise<ReglasRifa>;
+  /** Los días en que juega esa lotería entre las dos fechas, con los festivos ya corridos. Los da el servidor. */
+  fechasDeLoteria(loteria: IdLoteria, desde: FechaISO, hasta: FechaISO): Promise<FechaDeLoteria[]>;
   /** Lista única de categorías (`GET /categorias/catalogo`). */
   obtenerCategorias(): Promise<Categoria[]>;
   /** Bancos para recibir los pagos, por orden alfabético. La lista la cambia el equipo de Clover. */

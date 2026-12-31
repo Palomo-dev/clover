@@ -7,10 +7,11 @@ import type {
   Aprobacion, ClavePersona, EstadoRifa, Fecha, FechaHora, FiltroCola, IdCaso, IdMovimiento, IdReporte, IdRifa, IdUsuario, IdVideo, Motivo, OpcionMotivo, Pagina, Pesos, Resultado,
   Riesgo, Sugerencia,
 } from "./comun";
-import type { ArchivoExportado } from "./dinero";
+import type { ArchivoExportado, DiaSemana } from "./dinero";
 import type { ClavesSenales } from "./operacion";
 import type { Hilo } from "./moderacion";
 import type { RepositorioAutomatica, RevisionAutomatica } from "./automatica";
+import type { RepositorioLectura } from "./lectura";
 
 type R<T = undefined> = Promise<Resultado<T>>;
 /** Un archivo que la persona elige en el formulario. */
@@ -231,6 +232,17 @@ export interface FondoRespaldo {
 }
 
 /** Un pedido de doble aprobación genérico (`/admin/aprobaciones`). */
+/** Lo que se cambia de una lotería: solo lo que venga. */
+export interface CambioLoteria {
+  dia?: DiaSemana;
+  hora?: string;
+  pagina?: string;
+  /** Si su día es festivo juega el siguiente día hábil; si no, no se sabe. */
+  siguienteHabil?: boolean;
+  leeOficial?: boolean;
+  leeSegunda?: boolean;
+}
+
 export interface PedidoAprobacion {
   codigo: string;
   accion: string;
@@ -681,7 +693,7 @@ export interface RepositorioPedidos {
   aprobarPedido(token: string, codigo: string, nota?: string): R;
   rechazarPedido(token: string, codigo: string, motivo: Motivo): R;
   /** Dónde publica una lotería sus resultados. También pide dos personas. */
-  proponerPaginaResultados(token: string, loteria: string, url: string, motivo: Motivo): R;
+  proponerCambioLoteria(token: string, loteria: string, cambio: CambioLoteria, motivo: Motivo, desde?: Fecha): R;
   /** Un parámetro por su clave del servidor (los mínimos `rev_…`, por ejemplo). */
   proponerParametro(token: string, clave: string, valor: number | boolean | string | number[], motivo: Motivo): R;
   actaAprobacion(token: string, codigo: string): R<ArchivoExportado>;
@@ -1212,7 +1224,8 @@ export type RepositorioServidor = RepositorioAutomatica &
   RepositorioComplementos &
   RepositorioRifasServidor &
   RepositorioEntregasServidor &
-  RepositorioPedidos;
+  RepositorioPedidos &
+  RepositorioLectura;
 
 export const OPERACIONES_SERVIDOR = [
   "resumenRevision", "areaRevision", "simularMinimo", "casosRevision", "casoRevision", "muestraRevision", "apagarRevision", "pedirEncenderRevision", "reintentarRevision",
@@ -1229,7 +1242,8 @@ export const OPERACIONES_SERVIDOR = [
   "liberarCorreo", "invitados", "invitar", "retirarInvitado", "cuentasRegistradas", "bloqueosCuentas", "bloqueoVigente", "bloquearCuenta", "territorio", "registrarTerritorio", "departamentos", "municipios", "reintentarDevolucion", "leerCorte", "cortesLeidos", "porRevisarFinanzas", "revisarContracargo",
   "derechosFinanzas", "registrarGiro", "comisionesFinanzas", "bajarLibro", "reportePremios", "empezarTransmision", "terminarTransmision", "crearSenales", "clavesSenales", "bajarBoletosSellados", "descubrir", "ejemploDescubrir", "categoriasPremio", "proponerPesos", "riesgoRifas",
   "correoAutoridad", "personasDelCaso",
-  "pedidosAprobacion", "aprobarPedido", "rechazarPedido", "proponerParametro", "proponerPaginaResultados", "actaAprobacion", "motivos",
+  "pedidosAprobacion", "aprobarPedido", "rechazarPedido", "proponerParametro", "proponerCambioLoteria", "actaAprobacion", "motivos",
   "aprobarRifaCon", "aprobarPremio", "devolverPremios", "pedirAceptarPapel", "aprobarPapel", "rechazarPapel", "documentosRifa", "bajarArchivo", "abrirVideo", "bajarDocumentoRifa",
+  "decidirSorteo", "volverALeer", "descartarLectura", "copiaGuardada", "cambiarFechaSorteo", "fechaEstaBien",
   "prorrogarEntrega", "pausarEntrega", "reanudarEntrega", "decidirGanador",
 ] as const satisfies readonly (keyof RepositorioServidor)[];
