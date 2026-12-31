@@ -6,6 +6,17 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 30/12/2026 · Las fotos de perfil cambian en todas partes (CM, CW, RM, RW, P)
+
+Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `foto_url` de personas y grupos | Termina en `?v=…`, que cambia cuando cambia la foto. Usarla tal como llega: guardar la imagen por esa dirección completa y pedirla de nuevo cuando cambie. No armarla a mano. |
+| `foto_url` en más respuestas | Bandeja, autor de cada mensaje, miembros e invitables de un grupo, ventas, compradores, regalos, preguntas y buscador. Vacía si la persona no tiene foto o no la muestra: se pintan sus iniciales. |
+| `GET /admin/personas/{codigo}/foto` | La foto de perfil de una persona, para el panel (también si no la muestra al público). |
+| `id_cliente` de un mensaje | Solo llega en los mensajes propios. Sirve para reconocer la burbuja que ya está en pantalla. |
+
 ## 30/12/2026 · La foto del premio en las pantallas del rifador (RM, RW)
 
 Aditivo.

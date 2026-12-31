@@ -24,6 +24,12 @@ export function inicialesDe(alias: string): string | undefined {
 /** Dónde está su foto en el panel. Sin foto, el avatar se queda con las iniciales. Solo personas (`US-…`), no el equipo. */
 export const fotoDe = (codigo: string | undefined): { imagen?: string } => (codigo?.startsWith("US-") ? { imagen: `/perfiles/${codigo}/foto` } : {});
 
+/** La foto de una persona, o sus iniciales: chica en las listas y grande junto al título del detalle. */
+export function FotoPersona({ id, nombre, grande = false }: { id: string | undefined; nombre: string | null | undefined; grande?: boolean }) {
+  const iniciales = nombre ? inicialesDe(nombre) : "?";
+  return <Avatar decorativo nombre={nombre ?? ""} {...(grande ? { className: "pn-avatar" } : {})} {...(iniciales ? { iniciales } : {})} {...fotoDe(id)} />;
+}
+
 /** «@juanca88»; una empresa se escribe con su nombre. */
 export const conArroba = (alias: string) => (alias.includes(" ") ? alias : `@${alias}`);
 

@@ -143,6 +143,19 @@ describe('R23 · conversación con comprador', () => {
     expect(guardados.at(-1)?.avisos).toEqual(['telefono']);
   });
 
+  it('la foto de perfil de quien escribe nunca sale como una foto enviada', async () => {
+    const repo = crearRepositorioEjemplo();
+    const conv = (await repo.listarConversaciones()).find((c) => c.id === 'CV-laura')!;
+    const foto = 'https://api.ejemplo.test/perfiles/US-1/foto?v=0a1b2c3d';
+    const m = { id: 'm-1', conversacionId: 'CV-laura', autor: 'comprador' as const, texto: '¿La moto es nueva?', instante: '2026-11-30T10:00:00-05:00', alias: 'laura.r', fotoAutor: foto };
+    vi.spyOn(repo, 'listarMensajes').mockResolvedValue([m]);
+    conRepo(<ChatComprador conv={{ ...conv, foto }} alCambiar={() => undefined} />, repo);
+    await screen.findByText('¿La moto es nueva?');
+    expect(document.querySelector('.rw-m-foto')).toBeNull();
+    // Sí está en la cabecera, junto al nombre.
+    expect(document.querySelector('.rw-m-av img')?.getAttribute('src')).toContain('/perfiles/US-1/foto');
+  });
+
   it('la burbuja es la misma desde que sale hasta que el servidor la devuelve, aunque el aviso llegue antes que la respuesta', () => {
     const m = { conversacionId: 'CV-1', autor: 'rifador' as const, texto: 'Hola', instante: '2026-11-30T10:00:00-05:00' };
     const sale: MensajeHilo = { ...m, id: 'local-1', estado: 'enviando' };

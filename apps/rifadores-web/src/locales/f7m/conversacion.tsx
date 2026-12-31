@@ -293,7 +293,7 @@ export function Burbujas({ mensajes, hoy, reintentar, conAutor, alias }: { mensa
               <RifaDelChat id={m.rifaId} />
             ) : (
               <div className={autor ? 'rw-m-deotro' : 'rw-m-suelto'}>
-                {autor ? <Av alias={autor[1] ?? ''} foto={m.foto} lado={32} /> : null}
+                {autor ? <Av alias={autor[1] ?? ''} foto={m.fotoAutor} lado={32} /> : null}
                 <div>
                   {autor ? <b>{autor[1]}</b> : null}
                   <div className={`cl-burbuja ${propia ? 'cl-burbuja--propia' : 'cl-burbuja--ajena'}`}>

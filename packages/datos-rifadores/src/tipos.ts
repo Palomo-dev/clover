@@ -1137,8 +1137,8 @@ export interface Mensaje {
   vistas?: number;
   /** Quién lo escribió, si no eres tú. */
   alias?: string;
-  /** Dirección de su foto, si tiene y la muestra. Cambia cuando la persona cambia la foto. */
-  foto?: string;
+  /** Dirección de la foto de quien lo escribió (lo que mandó va en `fotos`). */
+  fotoAutor?: string;
   /** Lo tuyo: la otra persona ya lo leyó. */
   leido?: boolean;
 }

@@ -21,7 +21,7 @@ describe('la foto de cada persona llega a la app de quien rifa', () => {
 
   it('en cada mensaje de un grupo y en cada venta', () => {
     const m = { id: 'M1', tipo: 'texto', autor: { codigo: 'US-200051', nombre: 'laura.r', es_yo: false, foto_url: FOTO }, texto: 'Hola', avisos: [], estado: 'visible', enviado_en: '2026-12-30T10:00:00-05:00' };
-    expect(mensajeDesdeApi(m, 'CV-2', BASE)).toMatchObject({ alias: 'laura.r', foto: BASE + FOTO });
+    expect(mensajeDesdeApi(m, 'CV-2', BASE)).toMatchObject({ alias: 'laura.r', fotoAutor: BASE + FOTO });
     const venta = { alias: 'laura.r', numeros: '0427', total: 10_000, hora: '2026-12-30T10:00:00-05:00', medio: 'pse' } as never as Parameters<typeof ventaDesdeApi>[0];
     expect(ventaDesdeApi({ ...venta, foto_url: FOTO }, BASE).comprador.foto).toBe(BASE + FOTO);
     expect(ventaDesdeApi({ ...venta, foto_url: null }, BASE).comprador).not.toHaveProperty('foto');

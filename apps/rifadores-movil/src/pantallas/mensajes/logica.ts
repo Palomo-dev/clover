@@ -33,7 +33,7 @@ export function lineaDe(m: Mensaje, grupo = false): Linea {
     partes: partesDeMensaje(partido?.[2] ?? m.texto, m.avisos),
     instante: m.instante,
     ...(autor ? { autor } : {}),
-    ...(autor && m.foto ? { fotoAutor: m.foto } : {}),
+    ...(autor && m.fotoAutor ? { fotoAutor: m.fotoAutor } : {}),
     ...(m.fotos?.length ? { fotos: m.fotos } : {}),
     ...(m.rifaId ? { rifaId: m.rifaId } : {}),
     ...(m.leido ? { leido: true } : {}),

@@ -108,7 +108,7 @@ export function mensajeDesdeApi(m: MensajeChatApi, conversacionId: string, base 
       : {}),
     ...(m.rifa ? { rifaId: m.rifa.codigo } : {}),
     ...(typeof m.lo_vieron === 'number' ? { vistas: m.lo_vieron } : {}),
-    ...(m.autor && !m.autor.es_yo ? { alias: m.autor.nombre, ...fotoCompleta(base, m.autor.foto_url) } : {}),
+    ...(m.autor && !m.autor.es_yo ? { alias: m.autor.nombre, ...(m.autor.foto_url ? { fotoAutor: `${base}${m.autor.foto_url}` } : {}) } : {}),
     ...(m.visto ? { leido: true } : {}),
   };
 }
