@@ -68,7 +68,7 @@ def firma_aviso(aviso: dict[str, Any], secreto: str) -> str:
     return hashlib.sha256(f"{''.join(partes)}{aviso['timestamp']}{secreto}".encode()).hexdigest()
 
 
-def _pesos(centavos: Any) -> int | None:
+def _de_centavos(centavos: Any) -> int | None:
     """None si no son pesos enteros: Clover nunca redondea lo que cobró otro."""
     entero = isinstance(centavos, int) and not isinstance(centavos, bool)
     return centavos // 100 if entero and centavos % 100 == 0 else None
@@ -123,7 +123,7 @@ class PasarelaWompi:
         resultado = _RESULTADO.get(str(t.get("status")), "pendiente")
         return EstadoCobro(
             resultado,
-            _pesos(t.get("amount_in_cents")),
+            _de_centavos(t.get("amount_in_cents")),
             str(t.get("currency") or ""),
             str(t["id"]),
             _MOTIVO.get(str(t.get("status"))) if resultado == "rechazado" else None,
@@ -172,7 +172,7 @@ class PasarelaWompi:
         datos = {
             "referencia": referencia,
             "resultado": resultado,
-            "monto": _pesos(t.get("amount_in_cents")),
+            "monto": _de_centavos(t.get("amount_in_cents")),
             "moneda": str(t.get("currency") or ""),
             "referencia_pasarela": id_,
             "motivo": _MOTIVO.get(estado) if resultado == "rechazado" else None,
@@ -201,7 +201,7 @@ class PasarelaWompi:
         lineas = []
         for referencia, suya, cuando in db.execute(cobrados.order_by(Pago.resuelto_en)).all():
             t = self._transaccion(suya)
-            monto = _pesos(t.get("amount_in_cents"))
+            monto = _de_centavos(t.get("amount_in_cents"))
             if t.get("status") != "APPROVED":
                 continue  # Clover lo tiene cobrado y Wompi no: sale como diferencia en el corte
             if monto is None:
