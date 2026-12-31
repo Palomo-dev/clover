@@ -101,7 +101,7 @@ export function PestanaCompradores({
                 <div className="rw-p-tabla__fila" role="row" key={v.id}>
                   <span role="cell" className="rw-p-tabla__quien">
                     <button type="button" aria-haspopup="dialog" onClick={() => alAbrir(v.boletos[0] as number)}>
-                      <Avatar nombre={alias} iniciales={alias.charAt(0).toUpperCase()} tamano={40} decorativo />
+                      <Avatar nombre={alias} {...(v.comprador.foto ? { imagen: v.comprador.foto } : {})} iniciales={alias.charAt(0).toUpperCase()} tamano={40} decorativo />
                       <span>{alias}</span>
                     </button>
                   </span>

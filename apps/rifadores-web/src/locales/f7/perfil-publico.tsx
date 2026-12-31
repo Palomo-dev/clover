@@ -27,6 +27,7 @@ import {
   type Video,
 } from '@clover/datos-rifadores';
 import { AreaTexto, Avatar, Boton, Campo, Entrada, Icono, InsigniaVerificado, Segmentado, Selector, SelloGarantias } from '@clover/ui-web';
+import { cambioMiFoto, useMiFoto } from '@/datos/foto-propia';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { Camara } from '@/locales/f6/acta-piezas';
 import { Acciones, Fila, Filas } from '@/locales/f6/piezas-sorteo';
@@ -104,7 +105,10 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState(variante === 'guardado' ? 'Tu perfil quedó actualizado.' : '');
   const [capa, setCapa] = useState<'foto' | 'camara' | 'insignia' | null>(null);
-  const [foto, setFoto] = useState<string | undefined>();
+  /** La recién elegida; mientras tanto, la guardada. */
+  const [nueva, setNueva] = useState<string | undefined>();
+  const guardada = useMiFoto(rifador);
+  const foto = nueva ?? guardada;
   const [subida, setSubida] = useState<number | null>(variante === 'subiendo' ? 62 : null);
   const [errorFoto, setErrorFoto] = useState('');
   const [vista, setVista] = useState(enVista);
@@ -190,12 +194,23 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
       setSubida(80);
       await repo.actualizarPerfil({ fotoRef: referencia });
       if (mio !== turno.current) return;
-      setFoto(URL.createObjectURL(f));
+      setNueva(URL.createObjectURL(f));
+      cambioMiFoto(rifador.id, referencia);
       setAviso('Cambiamos tu foto.');
     } catch (e) {
       if (mio === turno.current) setErrorFoto(e instanceof Error && e.message ? e.message : 'No pudimos subir la foto. Inténtalo de nuevo.');
     } finally {
       if (mio === turno.current) setSubida(null);
+    }
+  };
+  const quitarFoto = async () => {
+    try {
+      await repo.actualizarPerfil({ fotoRef: '' });
+      setNueva(undefined);
+      cambioMiFoto(rifador.id, '');
+      setAviso('Quitamos tu foto. Se ven tus iniciales.');
+    } catch (e) {
+      setErrorFoto(e instanceof Error && e.message ? e.message : 'No pudimos quitar la foto. Inténtalo de nuevo.');
     }
   };
   // `subirArchivo` no dice cuánto lleva: la barra avanza sola hasta el 90 % y se completa cuando la API responde.
@@ -247,9 +262,8 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
                   icono="eliminar"
                   titulo="Quitar la foto"
                   alPresionar={() => {
-                    setFoto(undefined);
                     setCapa(null);
-                    setAviso('Quitamos tu foto. Se ven tus iniciales.');
+                    void quitarFoto();
                   }}
                 />
               ) : null}

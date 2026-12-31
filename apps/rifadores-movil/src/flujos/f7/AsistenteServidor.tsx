@@ -201,7 +201,8 @@ function Charla({ e, video }: { e: Escena; video: boolean }) {
   };
 
   const ultimo = c.items.at(-1);
-  const respondio = ultimo && !c.esperando && !(ultimo.k === "propia" && ultimo.error === true);
+  // Los atajos se quedan mientras contesta: si se fueran y volvieran, el chat subiría y bajaría.
+  const conAtajos = ultimo && !(ultimo.k === "propia" && ultimo.error === true);
   const enPantalla = ultimo?.k === "mensaje" ? ultimo.mensaje.bloques[0]?.tipo : undefined;
   const chips = ideas.filter((i) => !(video && i.clave === enPantalla)).map((i) => ({ texto: i.chip, clave: i.clave }));
   const ultimaPregunta = c.items.findLast((i) => i.k === "propia")?.id;
@@ -237,7 +238,7 @@ function Charla({ e, video }: { e: Escena; video: boolean }) {
             }}
             marcador="Pregunta lo que quieras"
             onAdjuntar={() => (video ? void elegirVideo() : setHoja("leer"))}
-            arriba={respondio && !texto ? <ChipsAsistente opciones={chips} onElegir={(k) => ideas.filter((i) => i.clave === k).forEach(elegir)} /> : null}
+            arriba={conAtajos && !texto ? <ChipsAsistente opciones={chips} onElegir={(k) => (c.esperando ? undefined : ideas.filter((i) => i.clave === k).forEach(elegir))} /> : null}
             abajo={PIE_ASISTENTE}
           />
         }

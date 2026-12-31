@@ -6,23 +6,15 @@
  */
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { fotoEnAncho } from '@clover/tokens/fotos';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { formatearCantidad, formatearFecha, formatearHora, ocultarContactos, validarArchivo, type AvisoOcultado, type Grupo, type PropositoArchivo, type RepositorioRifadores, type Rifa } from '@clover/datos-rifadores';
+import { formatearCantidad, formatearFecha, formatearHora, ocultarContactos, validarArchivo, type AvisoOcultado, type Grupo, type PropositoArchivo, type Rifa } from '@clover/datos-rifadores';
 import { Boton, BotonIcono, Icono, InsigniaVerificado } from '@clover/ui-web';
-import { useRepositorio } from '@/datos/proveedor';
+import { useEstable, useFoto } from '@/datos/foto-propia';
 import { AvisoFlotante, CerrarMenu, Dialogo, FilaMenu, MenuEmergente, MiniaturaPremio } from '@/locales/kit';
 
 /** Lo que `ocultarContactos` deja en lugar de un teléfono o un enlace. */
 export const MARCA_OCULTO = '••••';
-
-/** Una función que no cambia de una vez a otra pero siempre corre la última versión (los diálogos la necesitan). */
-export function useEstable<A extends unknown[], R>(f: (...a: A) => R): (...a: A) => R {
-  const ref = useRef(f);
-  useLayoutEffect(() => {
-    ref.current = f;
-  });
-  return useCallback((...a: A) => ref.current(...a), []);
-}
 
 /* --- Fechas y nombres ------------------------------------------------------ */
 
@@ -55,13 +47,21 @@ export const plural = (n: number, uno: string, varios: string) => `${formatearCa
 
 /* --- Avatares y cajas ------------------------------------------------------ */
 
-export function Av({ alias, lado = 48, pino }: { alias: string; lado?: 32 | 44 | 48 | 72 | 76; pino?: boolean }) {
+export function Av({ alias, foto, lado = 48, pino }: { alias: string; foto?: string | undefined; lado?: 32 | 44 | 48 | 72 | 76; pino?: boolean }) {
+  // Las iniciales están debajo hasta que la foto carga: si tarda o falla, nunca queda un hueco.
+  const [rota, setRota] = useState<string>();
   return (
     <span className={`rw-m-av rw-m-av--${lado}${pino ? ' is-pino' : ''}`} aria-hidden="true">
       {pino ? inicialesNombre(alias) : iniciales(alias)}
+      {foto && foto !== rota ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={fotoEnAncho(foto, lado * 3)} alt="" loading="lazy" decoding="async" onError={() => setRota(foto)} />
+      ) : null}
     </span>
   );
 }
+
+export { useEstable, useFoto };
 
 /** El asistente siempre es el trébol sobre negro. */
 export function AvatarIA({ lado = 48 }: { lado?: 20 | 22 | 32 | 44 | 48 | 64 }) {
@@ -84,35 +84,9 @@ export function Caja({ icono, tono = 'menta', lado = 48, className }: { icono: N
 /** Por qué no sirve un archivo (tipo o tamaño), o `null`. */
 export const errorArchivo = (proposito: PropositoArchivo, f: File): string | null => validarArchivo(proposito, { nombre: f.name, tipo: f.type, tamano: f.size })?.mensaje ?? null;
 
-/** Una foto que da el repositorio: su dirección local, o si no se pudo abrir. `clave` null: no hay foto que pedir. */
-export function useFoto(clave: string | null, leer: (r: RepositorioRifadores) => Promise<Blob>): { url: string | null; fallo: boolean } {
-  const repo = useRepositorio();
-  const pedir = useEstable(leer);
-  const [foto, setFoto] = useState<{ clave: string; url: string | null } | null>(null);
-  useEffect(() => {
-    if (!clave) return;
-    let vivo = true;
-    let url: string | null = null;
-    pedir(repo).then(
-      (b) => {
-        if (!vivo) return;
-        url = URL.createObjectURL(b);
-        setFoto({ clave, url });
-      },
-      () => vivo && setFoto({ clave, url: null }),
-    );
-    return () => {
-      vivo = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [clave, repo, pedir]);
-  const suya = foto?.clave === clave ? foto : null;
-  return { url: suya?.url ?? null, fallo: Boolean(suya && !suya.url) };
-}
-
 /** La foto del grupo o, si no tiene, su ícono. */
-export function CajaGrupo({ grupo, lado }: { grupo?: Grupo | undefined; lado: 44 | 52 | 76 }) {
-  const { url } = useFoto(grupo?.conFoto ? grupo.id : null, (r) => r.leerFotoGrupo(grupo?.id ?? ''));
+export function CajaGrupo({ grupo, lado }: { grupo?: Pick<Grupo, 'id' | 'foto' | 'conFoto'> | undefined; lado: 44 | 48 | 52 | 76 }) {
+  const { url } = useFoto(grupo?.conFoto ? `${grupo.id}:${grupo.foto ?? ''}` : null, (r) => r.leerFotoGrupo(grupo?.id ?? '', grupo?.foto));
   if (!url) return <Caja icono="usuarios" lado={lado} />;
   return (
     <span className={`rw-m-caja rw-m-caja--${lado} rw-m-caja--foto`} aria-hidden="true">

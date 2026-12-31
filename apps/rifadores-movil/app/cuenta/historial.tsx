@@ -112,7 +112,7 @@ function Historial() {
         accessibilityLabel={`${rifador.nombre}. Ver mi perfil público`}
         style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: espacio[3] }, pressed ? { opacity: 0.7 } : null]}
       >
-        <Avatar nombre={paraAvatar(rifador.nombre)} tamano={52} {...(foto ? { uri: foto } : {})} />
+        <Avatar nombre={paraAvatar(rifador.nombre)} tamano={52} imagen={foto} />
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Texto nivel="h3" accessibilityRole="text" style={{ flexShrink: 1 }}>

@@ -5,6 +5,7 @@
  * `/mensajes/nueva?rifador=<id>` o `?comprador=<id>` abre una conversación nueva (C25, «Escribirle»).
  */
 import Link from 'next/link';
+import { useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import type { Conversacion } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
@@ -17,8 +18,11 @@ export default function PaginaConversacion() {
   const { conversacion } = useParams<{ conversacion: string }>();
   const id = decodeURIComponent(conversacion);
   const params = useSearchParams();
-  const rifadorNuevo = params.get('rifador');
-  const compradorNuevo = params.get('comprador');
+  // Al nacer el chat cambia la dirección y ya no dice con quién era: se recuerda, para no volver a cargarlo.
+  const [con, setCon] = useState({ rifador: params.get('rifador'), comprador: params.get('comprador') });
+  const pedido = { rifador: params.get('rifador'), comprador: params.get('comprador') };
+  if ((pedido.rifador || pedido.comprador) && (pedido.rifador !== con.rifador || pedido.comprador !== con.comprador)) setCon(pedido);
+  const { rifador: rifadorNuevo, comprador: compradorNuevo } = con;
   const nueva = id === 'nueva';
 
   const c = useConsulta<Conversacion>(

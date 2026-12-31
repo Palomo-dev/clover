@@ -10,6 +10,7 @@ import { Etiq, NOMBRE_PERSONA } from "@/locales/operacion/piezas";
 import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
 import { listaDe } from "@/locales/servidor/lista";
 import { NoDisponible } from "@/locales/servidor/NoDisponible";
+import { FotoPersona } from "@/locales/moderacion/conversacion";
 import { exigirPantalla } from "@/locales/sesion";
 
 export const metadata = { title: "Cuentas bloqueadas" };
@@ -62,6 +63,7 @@ export default async function CuentasBloqueadas({ searchParams }: { searchParams
               key={q.id}
               href={urlCon(RUTA, { estado, pagina: param(p, "pagina") }, { id: q.id })}
               elegida={q.id === b?.id}
+              inicio={<FotoPersona id={q.usuario.id} nombre={q.usuario.nombre} />}
               titulo={q.usuario.nombre}
               detalle={`${q.usuario.id} · ${texto(q.motivo)}`}
               dato={cuando(estado === "levantado" ? (q.levantamiento?.cuando ?? q.bloqueo.cuando) : q.bloqueo.cuando, sesion.ahora)}
@@ -76,6 +78,7 @@ export default async function CuentasBloqueadas({ searchParams }: { searchParams
       ) : (
         <>
           <Detalle
+            inicio={<FotoPersona id={b.usuario.id} nombre={b.usuario.nombre} grande />}
             titulo={b.usuario.nombre}
             referencia={b.usuario.id}
             estado={<Etiq texto={b.vigente ? "Bloqueada" : "Bloqueo levantado"} tono={b.vigente ? "activa" : "neutra"} />}

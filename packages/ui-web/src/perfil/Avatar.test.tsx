@@ -25,4 +25,15 @@ describe("Avatar", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.firstElementChild!).toHaveTextContent("MV");
   });
+
+  it("las iniciales se ven mientras la foto carga y se van cuando llega; una foto nueva se vuelve a pedir", () => {
+    const { container, rerender } = render(<Avatar nombre="Motos del Valle S.A.S." imagen="/perfiles/1/foto?v=1" rifador />);
+    const avatar = container.firstElementChild!;
+    expect(avatar).toHaveTextContent("MV");
+    fireEvent.load(container.querySelector("img")!);
+    expect(avatar).not.toHaveTextContent("MV");
+    rerender(<Avatar nombre="Motos del Valle S.A.S." imagen="/perfiles/1/foto?v=2" rifador />);
+    expect(avatar).toHaveTextContent("MV");
+    expect(container.querySelector("img")!.getAttribute("src")).toContain("v=2");
+  });
 });

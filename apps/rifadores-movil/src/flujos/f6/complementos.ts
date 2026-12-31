@@ -27,6 +27,7 @@ export const ENLACES: Record<string, string> = { "RF-00142": "goclover.app/r/mdv
 /** Compradores recientes de R14 (el repositorio trae otras ventas recientes). */
 export interface CompradorPanel {
   alias: string;
+  foto?: string;
   nombreParcial: string;
   boletos: number;
   /** Hora de la compra de hoy. */

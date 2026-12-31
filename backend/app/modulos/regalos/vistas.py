@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.errores import Conflicto, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
@@ -95,9 +95,11 @@ def ronda(db: Session, r: Ronda) -> dict[str, Any]:
 
 
 def ganador(db: Session, g: Ganador) -> dict[str, Any]:
+    ficha = proveedores.obtener("relaciones").fichas(db, {g.usuario_id}).get(g.usuario_id) or {}
     return {
         "id": str(g.id),
         "alias": g.alias,
+        "foto_url": ficha.get("foto_url"),  # solo si la muestra
         "puesto": g.puesto,
         "boleto": g.boleto,
         "suplente": g.en_lugar_de is not None,

@@ -9,10 +9,12 @@ interface PersonaApi {
   id: string;
   codigo: string;
   nombre: string;
+  foto_url?: string | null;
 }
 interface CompradorApi {
   conversacion_id: string;
   alias: string;
+  foto_url?: string | null;
   en_clover_desde: number;
   te_sigue_desde: string | null;
   compras: { rifa_codigo: string; rifa_titulo: string | null; rifa_estado: string; boletos: number; numeros: string[]; pagado: number }[];
@@ -66,7 +68,7 @@ export function fichaDesdeApi(c: CompradorApi): FichaComprador {
 
 const conBusqueda = (ruta: string, q?: string) => (q?.trim() ? `${ruta}?q=${encodeURIComponent(q.trim())}` : ruta);
 
-export function crearAtencionApi({ conSesion, protegida, pedirCrudo, todas, subir, rutaRifa }: ContextoApi): ServiciosAtencion {
+export function crearAtencionApi({ conSesion, protegida, pedirCrudo, todas, subir, rutaRifa, fotoDe }: ContextoApi): ServiciosAtencion {
   const chat = (id: string) => `/conversaciones/${encodeURIComponent(id)}`;
   const grupo = (id: string) => `/grupos/${encodeURIComponent(id)}`;
   const pregunta = (id: string) => `/rifador/preguntas/${encodeURIComponent(id)}/ocultamiento`;
@@ -91,7 +93,10 @@ export function crearAtencionApi({ conSesion, protegida, pedirCrudo, todas, subi
     },
     leerFotoMensaje: async (ref) => (await protegida(() => pedirCrudo(`/mensajes/adjuntos/${encodeURIComponent(ref)}`, { headers: { Accept: 'image/*' } }))).blob(),
     listarArchivadas: async () => (await conSesion<{ items: ConversacionApi[] }>('/mensajes/bandeja?archivadas=true')).items.map((c) => ({ ...conversacionDesdeApi(c), archivada: true })),
-    obtenerFichaComprador: async (id) => fichaDesdeApi(await conSesion<CompradorApi>(`${chat(id)}/comprador`)),
+    obtenerFichaComprador: async (id) => {
+      const c = await conSesion<CompradorApi>(`${chat(id)}/comprador`);
+      return { ...fichaDesdeApi(c), ...fotoDe(c.foto_url) };
+    },
     listarBloqueados: async () =>
       (await todas<{ codigo: string; alias?: string | null; nombre: string; bloqueado_en: string }>('/cuenta/bloqueos')).map((p) => ({ persona: p.codigo, alias: p.alias ?? p.nombre, desde: enBogota(p.bloqueado_en).instante })),
     desbloquearPersona: async (persona) => {
@@ -101,18 +106,18 @@ export function crearAtencionApi({ conSesion, protegida, pedirCrudo, todas, subi
       await conSesion(`${rutaRifa(rifaId)}/canal/novedades/${encodeURIComponent(novedadId)}`, { method: 'DELETE' });
     },
 
-    leerFotoPerfil: async () => {
+    leerFotoPerfil: async (fotoRef) => {
       const { codigo } = await conSesion<{ codigo: string }>('/usuarios/yo');
-      return (await protegida(() => pedirCrudo(`/perfiles/${encodeURIComponent(codigo)}/foto?ancho=320`, { headers: { Accept: 'image/*' } }))).blob();
+      return (await protegida(() => pedirCrudo(`/perfiles/${encodeURIComponent(codigo)}/foto?ancho=320${fotoRef ? `&v=${encodeURIComponent(fotoRef)}` : ''}`, { headers: { Accept: 'image/*' } }))).blob();
     },
-    leerFotoGrupo: async (id) => (await protegida(() => pedirCrudo(`${grupo(id)}/foto?ancho=320`, { headers: { Accept: 'image/*' } }))).blob(),
+    leerFotoGrupo: async (id, foto) => (await protegida(() => pedirCrudo(foto ? `${foto}${foto.includes('?') ? '&' : '?'}ancho=320` : `${grupo(id)}/foto?ancho=320`, { headers: { Accept: 'image/*' } }))).blob(),
     listarMiembrosGrupo: async (id, q) => {
       const r = await conSesion<{ items: (PersonaApi & { rol: MiembroGrupo['rol']; es_yo: boolean; puedo_quitar: boolean })[] }>(conBusqueda(`${grupo(id)}/miembros`, q));
-      return r.items.map((m) => ({ persona: m.codigo, nombre: m.nombre, rol: m.rol, soyYo: m.es_yo, puedoSacar: m.puedo_quitar }));
+      return r.items.map((m) => ({ persona: m.codigo, nombre: m.nombre, ...fotoDe(m.foto_url), rol: m.rol, soyYo: m.es_yo, puedoSacar: m.puedo_quitar }));
     },
     listarInvitables: async (id, q) => {
       const r = await conSesion<{ items: (PersonaApi & { recibe_invitaciones: boolean; en_el_grupo: boolean; ya_invitado: boolean; rifas_que_te_compro: number | null })[] }>(conBusqueda(`${grupo(id)}/invitables`, q));
-      return r.items.map((p): Invitable => ({ persona: p.codigo, nombre: p.nombre, rifas: p.rifas_que_te_compro ?? 0, recibe: p.recibe_invitaciones, estado: p.en_el_grupo ? 'adentro' : p.ya_invitado ? 'invitado' : 'fuera' }));
+      return r.items.map((p): Invitable => ({ persona: p.codigo, nombre: p.nombre, ...fotoDe(p.foto_url), rifas: p.rifas_que_te_compro ?? 0, recibe: p.recibe_invitaciones, estado: p.en_el_grupo ? 'adentro' : p.ya_invitado ? 'invitado' : 'fuera' }));
     },
     invitarAlGrupo: async (id, personas) => {
       const r = await conSesion<{ invitaciones: { usuario: string; invitado: boolean; razon: string | null }[] }>(`${grupo(id)}/invitaciones`, { method: 'POST', json: { usuarios: personas } });

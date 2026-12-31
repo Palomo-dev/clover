@@ -6,7 +6,7 @@ import { traductorDe } from "@/idiomas";
 import { partirMoneda } from "@/idiomas/CifraPlata";
 import { minimoSugerido, pasoDe, preguntaPorMinimo, textoMinimo } from "@/pantallas/asistente/escena";
 import { grupoDeAviso, haceCuanto, rutaDeAviso, rutaDeWeb } from "@/pantallas/avisos/rutas";
-import { diaDe, juntar, lineaDe, numerosDe, relacion, teToca, yaOculto, type Linea } from "@/pantallas/mensajes/logica";
+import { claveDe, diaDe, juntar, lineaDe, numerosDe, relacion, teToca, yaOculto, type Linea } from "@/pantallas/mensajes/logica";
 import { bloqueDe, enLista, falta, filaDe, pasosDe, separarRondas, textoCanal, tituloRegalo, vistaDe } from "@/pantallas/regalos/logica";
 import { pasosDe as pasosDeRifa } from "@/flujos/f5/pasos";
 
@@ -79,6 +79,15 @@ describe("mensajes", () => {
   it("lo que va saliendo no se repite cuando ya llegó al servidor", () => {
     const l = (id: string, estado?: Linea["estado"]): Linea => ({ id, tipo: "propia", partes: [], instante: AHORA, ...(estado ? { estado } : {}) });
     expect(juntar([l("1"), l("2")], [{ ...l("2", "enviado"), fotoLocal: "blob:x" }, l("tmp", "enviando")]).map((x) => [x.id, x.estado, x.fotoLocal])).toEqual([["1", undefined, undefined], ["2", "enviado", "blob:x"], ["tmp", "enviando", undefined]]);
+  });
+  it("la burbuja es la misma desde que sale hasta que el servidor la devuelve, aunque el aviso llegue antes que la respuesta", () => {
+    const sale: Linea = { id: "local-1", tipo: "propia", partes: [], instante: AHORA, estado: "enviando" };
+    const guardada: Linea = { id: "m-2", idCliente: "local-1", tipo: "propia", partes: [], instante: AHORA };
+    for (const locales of [[sale], [{ ...sale, id: "m-2", idCliente: "local-1", estado: "enviado" as const }]]) {
+      expect(juntar([], locales).map(claveDe)).toEqual(["local-1"]);
+      const juntas = juntar([guardada], locales);
+      expect(juntas.map((x) => [x.id, claveDe(x), x.estado])).toEqual([["m-2", "local-1", "enviado"]]);
+    }
   });
   it("días, números y relación con quien compró", () => {
     expect([diaDe("2026-12-26", "2026-12-26"), diaDe("2026-12-31", "2027-01-01"), diaDe("2026-11-30", "2026-12-26")]).toEqual(["Hoy", "Ayer", "30/11/2026"]);

@@ -9,7 +9,10 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { formatearBoleto, type Conversacion, type EstadoNumero, type Rifa } from '@clover/datos-rifadores';
 import { Buscador, Icono, useIdioma } from '@clover/ui-web';
+import type { PremioConFoto } from '@/datos/fotos';
 import { useRepositorio } from '@/datos/proveedor';
+import { Av } from '../f7m/comun';
+import { MiniaturaPremio } from '../kit/miniatura';
 import { rutaDeRifa } from '../f4/rutas';
 
 const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -20,6 +23,9 @@ interface Hallazgo {
   titulo: string;
   apoyo: string;
   href: string;
+  /** De qué premio o persona es: su foto va en vez del ícono. */
+  premio?: PremioConFoto;
+  persona?: { alias: string; foto?: string | undefined };
 }
 
 const cifrasDe = (boletos: number) => String(boletos - 1).length;
@@ -31,7 +37,7 @@ async function buscar(q: string, datos: { rifas: Rifa[]; conversaciones: Convers
   const rifas: Hallazgo[] = datos.rifas
     .filter((r) => plano(r.titulo).includes(t) || plano(r.id).includes(t))
     .slice(0, 4)
-    .map((r) => ({ id: `r-${r.id}`, icono: 'rifas', titulo: r.titulo, apoyo: `${r.estado} · ${r.id}`, href: rutaDeRifa(r) }));
+    .map((r) => ({ id: `r-${r.id}`, icono: 'rifas', titulo: r.titulo, apoyo: `${r.estado} · ${r.id}`, href: rutaDeRifa(r), premio: r.premio }));
   const limpio = q.replace(/[.\s]/g, '');
   const n = /^\d{1,6}$/.test(limpio) ? Number(limpio) : null;
   const numeros: Hallazgo[] =
@@ -50,6 +56,7 @@ async function buscar(q: string, datos: { rifas: Rifa[]; conversaciones: Convers
                     titulo: `${formatearBoleto(n, cifrasDe(r.boletos))} · ${x.estado}`,
                     apoyo: x.comprador ? `${x.comprador} · ${r.titulo}` : r.titulo,
                     href: rutaDeRifa(r),
+                    premio: r.premio,
                   };
                 } catch {
                   return null;
@@ -60,7 +67,7 @@ async function buscar(q: string, datos: { rifas: Rifa[]; conversaciones: Convers
   const personas: Hallazgo[] = datos.conversaciones
     .filter((c) => c.tipo === 'comprador' && plano(c.titulo).includes(t))
     .slice(0, 4)
-    .map((c) => ({ id: `c-${c.id}`, icono: 'mensajes', titulo: c.titulo, apoyo: c.ultimo, href: `/mensajes/${c.id}` }));
+    .map((c) => ({ id: `c-${c.id}`, icono: 'mensajes', titulo: c.titulo, apoyo: c.ultimo, href: `/mensajes/${c.id}`, persona: { alias: c.titulo, foto: c.foto } }));
   return [...numeros, ...rifas, ...personas];
 }
 
@@ -175,9 +182,15 @@ export function BuscadorRifador() {
           ) : (
             lista.map((h) => (
               <Link key={h.id} className="rw-pop__fila" href={h.href} onClick={cerrar}>
-                <span className="rw-pop__icono">
-                  <Icono nombre={h.icono} tamano={20} />
-                </span>
+                {h.persona ? (
+                  <Av alias={h.persona.alias} foto={h.persona.foto} lado={44} />
+                ) : h.premio?.fotosRef?.length ? (
+                  <MiniaturaPremio premio={h.premio} className="rw-mini--40" />
+                ) : (
+                  <span className="rw-pop__icono">
+                    <Icono nombre={h.icono} tamano={20} />
+                  </span>
+                )}
                 <span className="rw-pop__texto">
                   <b>{h.titulo}</b>
                   <small>{h.apoyo}</small>

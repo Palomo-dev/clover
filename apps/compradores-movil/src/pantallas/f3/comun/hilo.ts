@@ -2,10 +2,11 @@
  * Hilo de una conversación (C25, C26): mensajes del repositorio más los que se envían con eco local.
  * Envía con `repo.enviarMensaje`, que oculta teléfonos y enlaces de pago; si falla, la burbuja queda
  * con «No se envió. Toca para reintentar.». Los mensajes que parecen una tarjeta no se envían.
+ * La burbuja sale con un nombre propio (`idCliente`) que el servidor devuelve: al confirmarse es la misma, no otra.
  */
 import { ErrorDatos, filtrarMensaje, pareceTarjeta, type Mensaje } from "@clover/datos-compradores";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSondeo } from "@/pantallas/cuenta/regalo-comun";
 import { codigoError, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
@@ -24,6 +25,22 @@ export function avisoRemitente(ocultos: Mensaje["ocultos"]): string | undefined 
   return ocultos.includes("telefono")
     ? "No enviamos el teléfono. En Clover no se comparten datos de contacto ni de pago por el chat."
     : "No enviamos el enlace. En Clover no se comparten datos de contacto ni de pago por el chat.";
+}
+
+const nombreNuevo = () => `local-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+
+/** «Enviando…» solo si se demora: con buena red el mensaje sale de una vez y la burbuja no cambia de tamaño. */
+export function useDemora(enviando: boolean, ms = 1200): boolean {
+  const [demora, setDemora] = useState(false);
+  useEffect(() => {
+    if (!enviando) return;
+    const t = setTimeout(() => setDemora(true), ms);
+    return () => {
+      clearTimeout(t);
+      setDemora(false);
+    };
+  }, [enviando, ms]);
+  return enviando && demora;
 }
 
 /** Una foto del teléfono, como la reciben los formularios de la API. */
@@ -65,7 +82,7 @@ export function useHilo(conversacionId: string, { soloLocal = false, alCrear }: 
         const m = await mandar();
         adjuntos.current.delete(id);
         // Con el id del servidor, al refrescar el chat no sale dos veces.
-        setLocales((l) => l.map((x) => (x.id === id ? { ...x, id: m.id || id, estado: "enviado", estadoFotos: m.estadoFotos } : x)));
+        setLocales((l) => l.map((x) => (x.id === id ? { ...x, id: m.id || id, idCliente: id, estado: "enviado", estadoFotos: m.estadoFotos } : x)));
         return "enviado";
       } catch (e) {
         poner("error");
@@ -78,12 +95,12 @@ export function useHilo(conversacionId: string, { soloLocal = false, alCrear }: 
 
   const adjuntar = useCallback(
     (m: Pick<MensajeLocal, "tipo" | "texto" | "rifaId" | "imagen">) => {
-      const id = `local-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+      const id = nombreNuevo();
       setLocales((l) => [...l, { ...m, id, conversacionId, fecha: new Date().toISOString(), autor: "yo", estado: "enviado" }]);
       if (soloLocal) return;
       const { imagen, rifaId } = m;
-      if (imagen) void mandarAdjunto(id, () => repo.enviarMensaje(conversacionId, "", { fotos: [archivoDeFoto(imagen)] }));
-      else if (rifaId) void mandarAdjunto(id, () => repo.enviarMensaje(conversacionId, "", { rifaId }));
+      if (imagen) void mandarAdjunto(id, () => repo.enviarMensaje(conversacionId, "", { fotos: [archivoDeFoto(imagen)], idCliente: id }));
+      else if (rifaId) void mandarAdjunto(id, () => repo.enviarMensaje(conversacionId, "", { rifaId, idCliente: id }));
     },
     [conversacionId, soloLocal, repo, mandarAdjunto],
   );
@@ -94,7 +111,7 @@ export function useHilo(conversacionId: string, { soloLocal = false, alCrear }: 
       if (idPrevio && adjunto) return mandarAdjunto(idPrevio, adjunto);
       const limpio = texto.trim();
       if (!limpio) return "error";
-      const tmp = idPrevio ?? `local-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+      const tmp = idPrevio ?? nombreNuevo();
       if (pareceTarjeta(limpio)) return "tarjeta";
       const previo = filtrarMensaje(limpio);
       const borrador: MensajeLocal = {
@@ -113,8 +130,8 @@ export function useHilo(conversacionId: string, { soloLocal = false, alCrear }: 
         return "enviado";
       }
       try {
-        const m = await repo.enviarMensaje(conversacionId, limpio);
-        setLocales((l) => l.map((x) => (x.id === tmp ? { ...m, avisoPropio: avisoRemitente(m.ocultos) } : x)));
+        const m = await repo.enviarMensaje(conversacionId, limpio, { idCliente: tmp });
+        setLocales((l) => l.map((x) => (x.id === tmp ? { ...m, idCliente: tmp, avisoPropio: avisoRemitente(m.ocultos) } : x)));
         if (m.conversacionId !== conversacionId && conversacionId.startsWith("nueva-")) alCrear?.(m.conversacionId);
         return "enviado";
       } catch (e) {

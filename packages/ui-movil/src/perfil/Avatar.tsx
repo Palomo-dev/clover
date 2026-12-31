@@ -49,8 +49,9 @@ export function Avatar({
   testID,
 }: AvatarProps) {
   const oscuro = useTemaOscuro();
-  /* Si la foto no carga, van las iniciales: nunca un cuadro vacío. */
+  /* Las iniciales están debajo hasta que la foto carga: si tarda o falla, nunca queda un cuadro vacío. */
   const [rota, setRota] = useState<string | null>(null);
+  const [lista, setLista] = useState<string | null>(null);
   const enMenta = useNombreTema() === "menta";
   const forma = !rifador ? { borderRadius: tamano / 2 } : tamano >= 64 ? esquina.tarjeta : tamano === 32 ? ESQUINA_32 : esquina.celda;
   // Sobre negro o Pino, el Pino no resalta: pasa a Menta. Sobre Menta, el círculo pasa a blanco.
@@ -70,9 +71,7 @@ export function Avatar({
         style,
       ]}
     >
-      {imagen && imagen !== rota ? (
-        <Image source={{ uri: fotoEnAncho(imagen, PixelRatio.getPixelSizeForLayoutSize(tamano)) }} style={{ width: tamano, height: tamano }} accessibilityIgnoresInvertColors onError={() => setRota(imagen)} />
-      ) : (
+      {imagen && imagen === lista && imagen !== rota ? null : (
         <Texto
           nivel={NIVEL[tamano]}
           accessibilityRole="none"
@@ -83,6 +82,15 @@ export function Avatar({
           {propias ?? iniciales(nombre)}
         </Texto>
       )}
+      {imagen && imagen !== rota ? (
+        <Image
+          source={{ uri: fotoEnAncho(imagen, PixelRatio.getPixelSizeForLayoutSize(tamano)) }}
+          style={{ position: "absolute", top: 0, left: 0, width: tamano, height: tamano }}
+          accessibilityIgnoresInvertColors
+          onLoad={() => setLista(imagen)}
+          onError={() => setRota(imagen)}
+        />
+      ) : null}
     </View>
   );
 }

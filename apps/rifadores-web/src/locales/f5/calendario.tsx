@@ -6,7 +6,7 @@
  * si la flecha sale del mes visible, el calendario avanza o retrocede.
  * Los días no válidos quedan con `aria-disabled` y al elegirlos se explica por qué.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { diaSemana, formatearFecha, sumarDias } from '@clover/datos-rifadores';
 import { Icono } from '@clover/ui-web';
 import { mesCapital } from './comun';
@@ -52,7 +52,8 @@ export function Calendario({ mes, alCambiarMes, mesMinimo, validas, elegida, alE
   const primeraValidaEnVista = [...validas].sort().find(enVista);
   const activo = foco && enVista(foco) ? foco : elegida && enVista(elegida) ? elegida : (primeraValidaEnVista ?? primeraVisible);
 
-  useEffect(() => {
+  // Antes de pintar: si el foco pasara después, una segunda flecha rápida caería en el día anterior.
+  useLayoutEffect(() => {
     if (!moverFoco.current) return;
     moverFoco.current = false;
     refCal.current?.querySelector<HTMLButtonElement>(`[data-fecha="${activo}"]`)?.focus();

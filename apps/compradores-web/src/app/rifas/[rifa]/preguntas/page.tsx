@@ -126,7 +126,7 @@ function Lista({ rifaId, rifa, rifador }: { rifaId: string; rifa?: Rifa; rifador
               ) : (
                 <article key={p.id} className="cw-p-pregunta" aria-posinset={i + 1} aria-setsize={total} aria-label={`Pregunta de ${p.alias}`}>
                   <div className="cw-p-pregunta__cabeza">
-                    <Av nombre={p.alias} tam={36} />
+                    <Av nombre={p.alias} tam={36} imagen={p.foto ?? null} />
                     <p>
                       <Link href={`/compradores/${encodeURIComponent(p.alias)}`}>{p.alias}</Link> · <time dateTime={p.fecha}>{fecha(p.fecha)}</time>
                     </p>

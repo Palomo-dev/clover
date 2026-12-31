@@ -888,6 +888,7 @@ class AccionTramiteSalida(AccionPanelSalida):
 class RifadorTarjeta(BaseModel):
     nombre: str
     verificado: bool
+    foto_url: str | None = Field(default=None, description="Ruta de su foto; null si no tiene o no la muestra")
 
 
 class TarjetaRifa(BaseModel):
@@ -944,6 +945,7 @@ class SorteoFicha(BaseModel):
 class RifadorFicha(BaseModel):
     nombre: str
     verificado: bool
+    foto_url: str | None = Field(default=None, description="Ruta de su foto; null si no tiene o no la muestra")
     ciudad: str | None
     en_clover_desde: str | None
     rifas_realizadas: int

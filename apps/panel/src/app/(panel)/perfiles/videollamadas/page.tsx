@@ -14,6 +14,7 @@ import { Etiq } from "@/locales/operacion/piezas";
 import { DialogoServidor } from "@/locales/servidor/DialogoServidor";
 import { listaDe } from "@/locales/servidor/lista";
 import { NoDisponible } from "@/locales/servidor/NoDisponible";
+import { FotoPersona } from "@/locales/moderacion/conversacion";
 import { exigirPantalla } from "@/locales/sesion";
 
 export const metadata = { title: "Videollamadas" };
@@ -68,6 +69,7 @@ export default async function Videollamadas({ searchParams }: { searchParams: Pr
               key={x.id}
               href={urlCon(RUTA, {}, { id: x.id })}
               elegida={x.id === v?.id}
+              inicio={<FotoPersona id={x.usuario} nombre={x.nombre} />}
               titulo={x.nombre}
               detalle={[x.usuario, x.representante].filter(Boolean).join(" · ")}
               dato={cuando(x.agendadaPara ?? x.agendarAntesDe ?? x.pedida, sesion.ahora)}
@@ -83,6 +85,7 @@ export default async function Videollamadas({ searchParams }: { searchParams: Pr
         <>
           <Detalle
             estado={<Etiq texto={v.estadoTexto} tono={v.estado === "pedida" ? "activa" : "neutra"} />}
+            inicio={<FotoPersona id={v.usuario} nombre={v.nombre} grande />}
             titulo={v.nombre}
             {...(v.usuario ? { referencia: v.usuario } : {})}
             {...(v.agendadaPara ? { vence: { etiqueta: "Es", valor: cuando(v.agendadaPara, sesion.ahora) } } : v.agendarAntesDe ? { vence: { etiqueta: "Agendar antes de", valor: cuando(v.agendarAntesDe, sesion.ahora) } } : {})}

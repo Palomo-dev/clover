@@ -569,7 +569,7 @@ type Orden = "recientes" | "boletos";
 function porComprador(ventas: Venta[]): CompradorPanel[] {
   const filas = new Map<string, CompradorPanel>();
   for (const v of ventas) {
-    const { alias, nombre } = v.comprador;
+    const { alias, nombre, foto } = v.comprador;
     const ya = filas.get(alias);
     if (ya) {
       ya.boletos += v.boletos.length;
@@ -577,7 +577,7 @@ function porComprador(ventas: Venta[]): CompradorPanel[] {
       continue;
     }
     const unico = v.boletos.length === 1 ? v.boletos[0] : undefined;
-    filas.set(alias, { alias, nombreParcial: nombre === alias ? "" : nombre, boletos: v.boletos.length, hora: formatearHora(v.instante), cuando: `${formatearFecha(v.instante)} · ${formatearHora(v.instante)}`, ...(unico !== undefined ? { numero: unico } : {}) });
+    filas.set(alias, { alias, ...(foto ? { foto } : {}), nombreParcial: nombre === alias ? "" : nombre, boletos: v.boletos.length, hora: formatearHora(v.instante), cuando: `${formatearFecha(v.instante)} · ${formatearHora(v.instante)}`, ...(unico !== undefined ? { numero: unico } : {}) });
   }
   return [...filas.values()];
 }
@@ -588,7 +588,7 @@ function FilaComprador({ c }: { c: CompradorPanel }) {
   const boletos = boletosTexto(c.boletos);
   return (
     <View accessible accessibilityLabel={`${c.alias}${c.nombreParcial ? `, ${c.nombreParcial}` : ""}. ${boletos}, ${c.cuando ?? `hoy a las ${c.hora}`}${c.numero !== undefined ? `. Boleto ${formatearBoleto(c.numero)}` : ""}`}>
-      <Fila izquierda={<Avatar nombre={c.alias} persona tamano={44} />} titulo={c.alias} detalle={[c.nombreParcial, c.cuando ?? `Hoy, ${c.hora}`].filter(Boolean).join(" · ")} derecha={<Texto nivel="dato">{boletos}</Texto>} />
+      <Fila izquierda={<Avatar nombre={c.alias} imagen={c.foto} persona tamano={44} />} titulo={c.alias} detalle={[c.nombreParcial, c.cuando ?? `Hoy, ${c.hora}`].filter(Boolean).join(" · ")} derecha={<Texto nivel="dato">{boletos}</Texto>} />
     </View>
   );
 }

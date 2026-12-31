@@ -36,7 +36,7 @@ const TIPOS: ObjetoReporte[] = ["video", "perfil", "mensaje", "grupo", "pregunta
 interface Contexto {
   linea: string;
   cita?: string;
-  avatar?: { iniciales: string; empresa?: boolean };
+  avatar?: { iniciales: string; empresa?: boolean; foto?: string };
   miniatura?: boolean;
   /** A quién se puede bloquear o de qué grupo salir. */
   contraparte?: { id: string; nombre: string };
@@ -65,9 +65,9 @@ export default function C29Reportar() {
     }
     if (tipo === "perfil") {
       const rifador = await r.rifador(objetoId).catch(() => null);
-      if (rifador) return { linea: `Perfil de ${rifador.nombre}`, avatar: { iniciales: rifador.iniciales, empresa: true }, contraparte: { id: rifador.id, nombre: rifador.nombre } };
+      if (rifador) return { linea: `Perfil de ${rifador.nombre}`, avatar: { iniciales: rifador.iniciales, empresa: true, foto: rifador.foto }, contraparte: { id: rifador.id, nombre: rifador.nombre } };
       const p = await r.perfilComprador(objetoId);
-      return { linea: `Perfil de ${p.alias}`, avatar: { iniciales: p.iniciales }, contraparte: { id: p.id, nombre: p.alias } };
+      return { linea: `Perfil de ${p.alias}`, avatar: { iniciales: p.iniciales, foto: p.foto }, contraparte: { id: p.id, nombre: p.alias } };
     }
     if (tipo === "grupo") {
       const [g, conv] = await Promise.all([r.grupo(objetoId), r.conversacion(objetoId).catch(() => null)]);
@@ -201,7 +201,7 @@ export default function C29Reportar() {
                   <Esqueleto alto={40} />
                 ) : contexto.datos ? (
                   <View style={{ flexDirection: "row", gap: espacio[3], alignItems: "center" }}>
-                    {contexto.datos.avatar ? <AvatarF3 iniciales={contexto.datos.avatar.iniciales} tamano={40} empresa={contexto.datos.avatar.empresa} /> : null}
+                    {contexto.datos.avatar ? <AvatarF3 iniciales={contexto.datos.avatar.iniciales} foto={contexto.datos.avatar.foto} tamano={40} empresa={contexto.datos.avatar.empresa} /> : null}
                     {contexto.datos.miniatura ? <CajaIcono icono="video" /> : null}
                     {tipo === "grupo" ? <AvatarChatGrupo tamano={40} /> : null}
                     <View style={{ flex: 1, gap: 2 }}>

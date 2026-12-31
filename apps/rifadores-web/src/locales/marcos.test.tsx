@@ -210,6 +210,24 @@ describe('buscador', () => {
     fireEvent.keyDown(campo, { key: 'Escape' });
     expect(screen.queryByRole('group', { name: 'Resultados' })).toBeNull();
   });
+
+  it('muestra la foto de quien compra y la portada de la rifa', async () => {
+    const repo = crearRepositorioEjemplo();
+    const [rifas, conversaciones] = await Promise.all([repo.listarRifas(), repo.listarConversaciones()]);
+    const rifa = rifas.find((r) => r.id === 'RF-00142')!;
+    const persona = conversaciones.find((c) => c.tipo === 'comprador')!;
+    const foto = 'https://api.ejemplo.test/perfiles/US-1/foto?v=0a1b2c3d';
+    vi.spyOn(repo, 'listarRifas').mockResolvedValue([{ ...rifa, premio: { ...rifa.premio, fotosRef: ['archivo:portada'] } }]);
+    vi.spyOn(repo, 'listarConversaciones').mockResolvedValue([{ ...persona, foto }]);
+    const portada = vi.spyOn(repo, 'leerFotoPremio').mockResolvedValue(new Blob(['x']));
+    marco(repo);
+    const campo = superior().getByRole('searchbox');
+    fireEvent.change(campo, { target: { value: persona.titulo } });
+    const lista = await screen.findByRole('group', { name: 'Resultados' });
+    await waitFor(() => expect(lista.querySelector('img')?.getAttribute('src')).toContain('/perfiles/US-1/foto?v=0a1b2c3d'));
+    fireEvent.change(campo, { target: { value: 'RF-00142' } });
+    await waitFor(() => expect(portada).toHaveBeenCalledWith('archivo:portada', 320));
+  });
 });
 
 describe('marco de pasos', () => {

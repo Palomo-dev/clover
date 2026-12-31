@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core import eventos
+from app.core import eventos, proveedores
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.modulos.acceso import servicio as acceso
 from app.modulos.acceso.modelos import Usuario
@@ -77,7 +77,17 @@ def _alias(db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
     return {uid: alias for uid, alias in filas}
 
 
-def _salida(p: Pregunta, alias: dict[uuid.UUID, str], rifador: dict[str, Any], para_rifador: bool = False) -> dict:
+def _fotos(db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str | None]:
+    return {uid: f["foto_url"] for uid, f in proveedores.obtener("relaciones").fichas(db, ids).items()}
+
+
+def _salida(
+    p: Pregunta,
+    alias: dict[uuid.UUID, str],
+    rifador: dict[str, Any],
+    fotos: dict[uuid.UUID, str | None],
+    para_rifador: bool = False,
+) -> dict:
     if p.oculta and not para_rifador:
         return {"codigo": p.codigo, "oculta": True, "texto_oculta": TEXTO_OCULTA, "creada_en": None}
     salida: dict[str, Any] = {
@@ -85,6 +95,7 @@ def _salida(p: Pregunta, alias: dict[uuid.UUID, str], rifador: dict[str, Any], p
         "oculta": p.oculta,
         "alias": alias.get(p.autor_id, "comprador"),
         "autor_codigo": None,
+        "autor_foto_url": fotos.get(p.autor_id),  # solo si la muestra
         "texto": p.texto,
         "creada_en": comun.en_bogota(p.creada_en),
         "fecha_texto": comun.fecha(p.creada_en),
@@ -95,6 +106,7 @@ def _salida(p: Pregunta, alias: dict[uuid.UUID, str], rifador: dict[str, Any], p
         salida["respuesta"] = {
             "texto": p.respuesta,
             "rifador": rifador.get("nombre"),
+            "foto_url": rifador.get("foto_url"),
             "verificado": rifador.get("verificado", False),
             "etiqueta": "Respuesta automática" if p.respuesta_automatica else "Rifador",
             "automatica": p.respuesta_automatica,
@@ -143,6 +155,7 @@ def listar(db: Session, visor: Usuario | None, rifa_codigo: str, filtro: str, co
     hay_mas = len(filas) > corte.limite
     filas = filas[: corte.limite]
     alias = _alias(db, {p.autor_id for p in filas})
+    fotos = _fotos(db, {p.autor_id for p in filas})
     rifador = tarjetas.rifadores(db, {rifa.rifador_id}).get(rifa.rifador_id, {})
     abiertas = rifa.estado == EstadoRifa.EN_VENTA
     ultimo = filas[-1] if filas else None
@@ -161,7 +174,7 @@ def listar(db: Session, visor: Usuario | None, rifa_codigo: str, filtro: str, co
     resumen = tarjetas.rifas(db, [rifa])[rifa.id]
     total = int(totales["todas"])
     return comun.pagina(
-        [_salida(p, alias, rifador) for p in filas],
+        [_salida(p, alias, rifador, fotos) for p in filas],
         hay_mas,
         {"tipo": f"preguntas_{filtro}", "t": ultimo.creada_en, "c": ultimo.codigo} if ultimo else None,
         rifa={
@@ -229,7 +242,7 @@ def preguntar(db: Session, autor: Usuario, rifa_codigo: str, texto: Any) -> dict
     db.commit()
     rifador = tarjetas.rifadores(db, {rifa.rifador_id}).get(rifa.rifador_id, {})
     return {
-        **_salida(p, {autor.id: perfil.alias}, rifador),
+        **_salida(p, {autor.id: perfil.alias}, rifador, _fotos(db, {autor.id})),
         "mensaje": "Publicamos tu pregunta. Te avisamos cuando el rifador responda.",
     }
 
@@ -269,9 +282,10 @@ def listar_rifador(
     alias = _alias(db, {p.autor_id for p in filas})
     rifas = {r.id: r for r in db.scalars(select(Rifa).where(Rifa.id.in_({p.rifa_id for p in filas})))}
     rifador_info = tarjetas.rifadores(db, {rifador.id}).get(rifador.id, {})
+    fotos = _fotos(db, {p.autor_id for p in filas})
     items = [
         {
-            **_salida(p, alias, rifador_info, para_rifador=True),
+            **_salida(p, alias, rifador_info, fotos, para_rifador=True),
             "rifa_codigo": rifas[p.rifa_id].codigo,
             "rifa_nombre": rifas[p.rifa_id].nombre_premio,
         }
@@ -331,7 +345,13 @@ def responder(db: Session, rifador: Usuario, codigo: str, texto: Any) -> dict[st
     db.commit()
     alias = _alias(db, {p.autor_id})
     return {
-        **_salida(p, alias, tarjetas.rifadores(db, {rifador.id}).get(rifador.id, {}), para_rifador=True),
+        **_salida(
+            p,
+            alias,
+            tarjetas.rifadores(db, {rifador.id}).get(rifador.id, {}),
+            _fotos(db, {p.autor_id}),
+            para_rifador=True,
+        ),
         "mensaje": "Editamos tu respuesta." if editada else "Publicamos tu respuesta.",
         "observacion": (
             f"«{observaciones[0]}» es una promesa. Te sugiero explicar cómo se elige al ganador."

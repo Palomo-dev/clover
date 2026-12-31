@@ -174,6 +174,8 @@ export interface Rifador {
   nombre: string;
   alias: string;
   iniciales: string;
+  /** Dirección de su foto, si tiene y la muestra. Cambia cuando la persona cambia la foto. */
+  foto?: string;
   ciudad: string;
   verificado: boolean;
   enCloverDesde: string; // «03/2025»
@@ -769,10 +771,14 @@ export interface Pregunta {
   id: Id;
   rifaId: Id;
   alias: string;
+  /** Dirección de su foto, si tiene y la muestra. Cambia cuando la persona cambia la foto. */
+  foto?: string;
   fecha: FechaISO;
   texto: string;
   oculta?: boolean;
   respuesta?: {
+    /** Dirección de la foto de quien rifa. */
+    foto?: string;
     fecha: FechaISO;
     texto: string;
     automatica: boolean;
@@ -920,7 +926,7 @@ export interface Conversacion {
   fijada?: boolean;
   silenciada?: boolean;
   rifaId?: Id;
-  /** Ruta de la foto del grupo: se baja con sesión (`descargar`). */
+  /** De un grupo, la ruta: se baja con sesión (`descargar`). De una persona, la dirección completa de su foto. */
   foto?: string;
   miembros?: number;
   /** Para chats uno a uno: id del rifador o del comprador. */
@@ -937,10 +943,14 @@ export type TipoMensaje = 'texto' | 'rifa' | 'aviso_bloqueo' | 'sistema' | 'comp
 
 export interface Mensaje {
   id: Id;
+  /** Lo tuyo: con qué nombre salió de tu app. La burbuja que ya se ve se reconoce por este. */
+  idCliente?: string;
   conversacionId: Id;
   autor: 'yo' | 'otro' | 'asistente' | 'sistema';
   /** Alias o nombre que se muestra en grupos y canales. */
   nombreAutor?: string;
+  /** Dirección de la foto de quien lo escribió, si no eres tú. */
+  fotoAutor?: string;
   fecha: FechaISO;
   tipo: TipoMensaje;
   texto: string;
@@ -965,7 +975,8 @@ export interface Mensaje {
 export interface Grupo {
   id: Id;
   nombre: string;
-  miembros: { id: Id; alias: string; admin?: boolean }[];
+  /** `foto`: dirección completa, si la muestra. */
+  miembros: { id: Id; alias: string; admin?: boolean; foto?: string }[];
   rifas: Id[];
   /** Alias de quien compartió cada rifa (C26, pestaña «Rifas»). */
   /** Qué pasa con la foto que acaba de subir quien administra: «En revisión». Solo la ve esa persona. */

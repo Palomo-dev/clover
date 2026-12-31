@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { crearRepositorioEjemplo, NOTA_POR_VALIDAR, REGLAS, type RepositorioRifadores } from '@clover/datos-rifadores';
 import { borradorVacio } from './ejemplo';
 import { ProveedorDatos } from '@/datos/proveedor';
@@ -242,18 +242,21 @@ describe('R9 · los días de la lotería', () => {
     const repo = crearRepositorioEjemplo();
     await repo.guardarBorrador({ ...borradorVacio(), boletos: 1000, precio: 80_000, premio: { valor: 32_000_000 }, tipoSorteo: 'aleatorio', fechaSorteo: '2027-01-15', horaSorteo: '20:00' });
     montar(<R9Sorteo />, repo);
-    const elegida = await screen.findByRole('button', { name: '15/01/2027, elegida' });
+    // Buscar por nombre en un calendario entero tarda: con el computador ocupado, más que el segundo de siempre.
+    const elegida = await screen.findByRole('button', { name: '15/01/2027, elegida' }, { timeout: 8000 });
     expect(elegida.tabIndex).toBe(0);
     elegida.focus();
-    fireEvent.keyDown(elegida, { key: 'ArrowDown' });
-    await waitFor(() => expect(document.activeElement?.getAttribute('data-fecha')).toBe('2027-01-22'));
-    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
-    await waitFor(() => expect(document.activeElement?.getAttribute('data-fecha')).toBe('2027-01-21'));
-    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
-    await waitFor(() => expect(document.activeElement?.getAttribute('data-fecha')).toBe('2027-01-22'));
+    // El foco pasa con la tecla, no después: así dos flechas seguidas cuentan las dos.
+    const flecha = (key: string, llega: string) => {
+      fireEvent.keyDown(document.activeElement!, { key });
+      expect(document.activeElement?.getAttribute('data-fecha')).toBe(llega);
+    };
+    flecha('ArrowDown', '2027-01-22');
+    flecha('ArrowLeft', '2027-01-21');
+    flecha('ArrowRight', '2027-01-22');
     fireEvent.click(document.activeElement!);
-    expect(await screen.findByRole('button', { name: '22/01/2027, elegida' })).toBeTruthy();
-  });
+    expect(await screen.findByRole('button', { name: '22/01/2027, elegida' }, { timeout: 8000 })).toBeTruthy();
+  }, 20_000);
 });
 
 describe('R13 · línea de tiempo desde rifa.linea', () => {

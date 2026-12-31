@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.dinero import formato_pesos
 from app.core.errores import NoEncontrado
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.archivos import enlaces
 from app.modulos.boletos.modelos import EstadoNumero, NumeroRifa
 from app.modulos.catalogo.modelos import CategoriaPremio, Loteria
 from app.modulos.rifadores.modelos import PerfilRifador
@@ -199,6 +200,7 @@ def rifadores(db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any
             "verificado": p.verificado,
             "insignia": "Rifador verificado por Clover" if p.verificado else None,
             "foto_ref": p.foto_ref,
+            "foto_url": enlaces.foto_perfil(codigo, p.foto_ref),
             "ciudad": p.ciudad,
         }
         for uid, codigo, p in filas

@@ -189,7 +189,7 @@ def test_foto_del_grupo(cliente: Any, db: Any) -> None:
     aprobar_fotos(db)
     g = cliente.get(f"/grupos/{g['id']}", headers=h(t_laura)).json()
     assert g["foto_en_revision"] is None
-    assert g["foto_url"] == url and cliente.get(url, headers=h(t_laura)).status_code == 200
+    assert g["foto_url"].startswith(f"{url}?v=") and cliente.get(url, headers=h(t_laura)).status_code == 200
     assert cliente.get(url).status_code == 401 and cliente.get(url, headers=h(t_andres)).status_code == 404
     por_enlace = cliente.get(f"/grupos/enlace/{g['enlace']['codigo']}", headers=h(t_andres)).json()["foto_url"]
     assert cliente.get(por_enlace, headers=h(t_andres)).status_code == 200

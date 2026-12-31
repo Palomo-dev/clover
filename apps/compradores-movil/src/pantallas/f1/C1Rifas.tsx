@@ -19,6 +19,7 @@ import { AvisoCiudad, AvisoViaje, BotonCiudad } from "../compra2026/lugar";
 import { useSinRifas } from "../control/enCompra";
 import { Campana } from "../cuenta/avisos-comun";
 import { useAlVolver } from "../cuenta/gustos-comun";
+import { useMiFoto } from "../f3/comun/estadoLocal";
 import { aplicar, cuentaFiltros, HojaFiltros, SIN_FILTROS, type Filtros } from "./comun/filtros";
 import { OpcionUnica } from "./comun/piezas";
 import { Bloque, Buscador } from "@clover/ui-movil";
@@ -167,6 +168,7 @@ function Catalogo() {
     ? cantidad(visibles.length, "combo en venta", "combos en venta")
     : `${cantidad(visibles.length, "rifa")} ${sesion && limpio && orden === "para_ti" ? "para ti" : "en venta"}`;
 
+  const miFoto = useMiFoto();
   const inicial = sesion ? `${sesion.nombre[0] ?? ""}${sesion.apellido[0] ?? ""}`.toUpperCase() : "";
   const cabeza = (
     <View style={{ gap: espacio[3] }}>
@@ -237,7 +239,7 @@ function Catalogo() {
               accessibilityLabel={t(sesion ? "Tu perfil" : "Ingresar")}
               style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
             >
-              <Avatar iniciales={inicial || "?"} tamano={48} />
+              <Avatar iniciales={inicial || "?"} foto={miFoto} tamano={48} />
             </Pressable>
           </>
         }

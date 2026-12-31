@@ -668,7 +668,7 @@ function TarjetaRifador({ rifador, siguiendo, onSeguir }: { rifador: Rifador; si
     <Seccion titulo="Quién rifa">
       <Tarjeta style={{ gap: espacio[4] }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
-          <Avatar iniciales={rifador.iniciales} tamano={48} empresa />
+          <Avatar iniciales={rifador.iniciales} foto={rifador.foto} tamano={48} empresa />
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <Texto nivel="cuerpoFuerte" numberOfLines={2} style={{ flexShrink: 1 }}>

@@ -2,7 +2,7 @@
  * C25 · Conversación uno a uno. Con un rifador, arriba la rifa de la que hablan; los teléfonos y enlaces
  * de pago se ocultan con su aviso. Lista invertida anclada al último mensaje y barra pegada al teclado.
  */
-import { AVISO_TARJETA, pareceTelefono, textoTusBoletos, type Conversacion, type Mensaje, type Rifa } from "@clover/datos-compradores";
+import { AVISO_TARJETA, pareceTarjeta, pareceTelefono, textoTusBoletos, type Conversacion, type Mensaje, type Rifa } from "@clover/datos-compradores";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
@@ -91,7 +91,8 @@ export default function C25Conversacion() {
   const chatDeApi = nueva && repo.modo === "api";
   const hilo = useHilo(chatDeApi ? `nueva-${con ?? ""}` : id, {
     soloLocal: nueva && !chatDeApi,
-    alCrear: (creada) => router.replace(`/chat/${encodeURIComponent(creada)}`),
+    // Es el mismo chat, que ya existe: cambia la dirección sin abrir otra pantalla encima.
+    alCrear: (creada) => router.setParams({ id: creada, con: undefined }),
   });
   const [texto, setTexto] = useState("");
   const [avisoTarjeta, setAvisoTarjeta] = useState(false);
@@ -146,10 +147,11 @@ export default function C25Conversacion() {
   const reportarMensaje = (m: MensajeLocal) => router.push({ pathname: "/reportar", params: { tipo: "mensaje", id: m.id, conv: c.id } });
 
   const enviar = async (t: string = texto) => {
-    setAvisoTarjeta(false);
-    const r = await hilo.enviarTexto(t);
-    if (r === "tarjeta") return setAvisoTarjeta(true);
+    setAvisoTarjeta(pareceTarjeta(t));
+    if (pareceTarjeta(t)) return;
+    // La caja queda libre de una vez: el mensaje ya se ve en el hilo.
     if (t === texto) setTexto("");
+    const r = await hilo.enviarTexto(t);
     if (r === "bloqueado") setTeBloquearon(true);
   };
 
@@ -246,7 +248,7 @@ export default function C25Conversacion() {
           sinMensajes ? (
             <View style={{ flex: 1, justifyContent: "flex-end", paddingHorizontal: margen, paddingBottom: hueco + espacio[2], gap: espacio[4] }}>
               <View style={{ alignItems: "center", gap: espacio[3] }}>
-                <AvatarF3 iniciales={iniciales(c.nombre)} tamano={72} empresa={esRifador} sello={esRifador && c.verificado} />
+                <AvatarF3 iniciales={iniciales(c.nombre)} foto={c.foto} tamano={72} empresa={esRifador} sello={esRifador && c.verificado} />
                 <Texto nivel="h2" alineacion="center">{`Escríbele a ${c.nombre}`}</Texto>
               </View>
               <AvisoSeguridad />
@@ -376,7 +378,7 @@ function CabeceraChat({ onAtras, c, onPerfil, onMenu, silenciada, amigos }: { on
       inicio={
         c ? (
           <Pressable onPress={onPerfil} accessibilityRole="button" accessibilityLabel={`${c.nombre}${verificado ? ", rifador verificado" : ""}. Ver perfil`} hitSlop={4}>
-            <AvatarF3 iniciales={iniciales(c.nombre)} tamano={40} empresa={c.tipo === "rifador"} sello={verificado} />
+            <AvatarF3 iniciales={iniciales(c.nombre)} foto={c.foto} tamano={40} empresa={c.tipo === "rifador"} sello={verificado} />
           </Pressable>
         ) : undefined
       }

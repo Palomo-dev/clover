@@ -11,7 +11,7 @@ import type { NombreIcono } from '@clover/tokens/iconos';
 import { Cargando, Esqueleto, Icono } from '@/locales';
 import { PildorasIntereses } from './intereses';
 import { useConsulta } from '@/datos/consulta';
-import { Av, FotoMini, miembrosDe } from './comunes';
+import { Av, AvGrupo, FotoMini, miembrosDe } from './comunes';
 
 /** El repositorio busca por id; la ruta usa el alias («andres.m» → «andres-m»). */
 export async function perfilPorAlias(repo: RepositorioCompradores, alias: string): Promise<PerfilComprador> {
@@ -164,7 +164,7 @@ export function PerfilPublico({ perfil, acciones, nota }: { perfil: PerfilCompra
   return (
     <>
       <CabezaPerfil
-        avatar={<Av nombre={perfil.alias} tam={120} siglas={perfil.iniciales} />}
+        avatar={<Av nombre={perfil.alias} tam={120} siglas={perfil.iniciales} imagen={perfil.foto ?? null} />}
         nombre={perfil.alias}
         {...(perfil.ciudad ? { lugar: perfil.ciudad } : {})}
         cifras={cifras}
@@ -212,7 +212,7 @@ export function PerfilPublico({ perfil, acciones, nota }: { perfil: PerfilCompra
                 {grupos.map((g) => (
                   <FilaPerfil
                     key={g.id}
-                    antes={<Av nombre={g.nombre} tam={52} icono="usuarios" />}
+                    antes={<AvGrupo foto={g.foto} nombre={g.nombre} tam={52} />}
                     titulo={g.nombre}
                     {...(g.miembros ? { apoyo: miembrosDe(g.miembros) } : {})}
                     {...(g.tuTambien ? { href: `/mensajes/${g.id}`, despues: <TuTambien /> } : {})}

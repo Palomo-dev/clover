@@ -338,7 +338,7 @@ export function TarjetaRifador({ rifador, siguiendo, alSeguir }: { rifador: Rifa
     <section className="cw-rifador cw-tarjeta" aria-label={t('Quién rifa')}>
       <Link className="cw-rifador__quien" href={`/rifadores/${rifador.id}`}>
         <span className="cw-rifador__avatar">
-          <Avatar nombre={rifador.nombre} iniciales={rifador.iniciales} rifador decorativo />
+          <Avatar nombre={rifador.nombre} iniciales={rifador.iniciales} {...(rifador.foto ? { imagen: rifador.foto } : {})} rifador decorativo />
           {rifador.verificado && <InsigniaVerificado tamano={20} />}
         </span>
         <span>

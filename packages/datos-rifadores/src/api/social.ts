@@ -20,7 +20,12 @@ import { enBogota, instante, soloFecha } from './fechas';
 export interface PersonaApi {
   codigo: string;
   nombre: string;
+  /** Ruta de su foto; `null` si no tiene o no la muestra. */
+  foto_url?: string | null;
 }
+
+/** Una ruta de la API con la dirección del servidor por delante. */
+export const fotoCompleta = (base: string, ruta: string | null | undefined): { foto?: string } => (ruta ? { foto: /^https?:/.test(ruta) ? ruta : `${base}${ruta}` } : {});
 
 export interface ConversacionApi {
   id?: string;
@@ -38,14 +43,16 @@ export interface ConversacionApi {
   archivada?: boolean;
   estado: string;
   solicitud: unknown;
+  foto_url?: string | null;
 }
 
-export function conversacionDesdeApi(c: ConversacionApi): Conversacion {
+export function conversacionDesdeApi(c: ConversacionApi, base = ''): Conversacion {
   return {
     id: c.codigo,
     ...(c.id && c.id !== c.codigo ? { idAviso: c.id } : {}),
     tipo: c.tipo === 'canal' ? 'canal' : c.tipo === 'grupo' ? 'grupo' : 'comprador',
     titulo: c.nombre,
+    ...(c.tipo === 'grupo' ? fotoCompleta('', c.foto_url) : c.tipo === 'canal' ? {} : fotoCompleta(base, c.foto_url ?? c.contraparte?.foto_url)),
     ...(c.rifa ? { rifaId: c.rifa.codigo } : {}),
     ultimo: c.vista_previa ?? '',
     instante: instante(c.ultimo_mensaje_en ?? c.creada_en ?? null) ?? '',
@@ -60,6 +67,8 @@ export function conversacionDesdeApi(c: ConversacionApi): Conversacion {
 
 export interface MensajeChatApi {
   id: string;
+  /** Solo en lo tuyo. */
+  id_cliente?: string;
   tipo: string;
   autor: (PersonaApi & { es_yo: boolean }) | null;
   texto: string | null;
@@ -77,11 +86,12 @@ export interface MensajeChatApi {
 /** La app distingue dos avisos: datos de contacto y enlaces o datos de pago. */
 const avisoDesdeApi = (tipo: string): AvisoOcultado => (tipo === 'enlace_pago' || tipo === 'dato_pago' ? 'enlace-pago' : 'telefono');
 
-export function mensajeDesdeApi(m: MensajeChatApi, conversacionId: string): Mensaje {
+export function mensajeDesdeApi(m: MensajeChatApi, conversacionId: string, base = ''): Mensaje {
   const avisos = [...new Set(m.avisos.map((a) => avisoDesdeApi(a.tipo)))];
   const texto = m.estado === 'visible' ? (m.texto ?? m.titulo ?? '') : 'Este mensaje ya no está disponible.';
   return {
     id: m.id,
+    ...(m.id_cliente ? { idCliente: m.id_cliente } : {}),
     conversacionId,
     autor: m.tipo === 'automatico' ? 'automatica' : m.tipo === 'sistema' || m.tipo === 'dato_clover' || !m.autor ? 'sistema' : m.autor.es_yo ? 'rifador' : 'comprador',
     texto,
@@ -98,7 +108,7 @@ export function mensajeDesdeApi(m: MensajeChatApi, conversacionId: string): Mens
       : {}),
     ...(m.rifa ? { rifaId: m.rifa.codigo } : {}),
     ...(typeof m.lo_vieron === 'number' ? { vistas: m.lo_vieron } : {}),
-    ...(m.autor && !m.autor.es_yo ? { alias: m.autor.nombre } : {}),
+    ...(m.autor && !m.autor.es_yo ? { alias: m.autor.nombre, ...(m.autor.foto_url ? { fotoAutor: `${base}${m.autor.foto_url}` } : {}) } : {}),
     ...(m.visto ? { leido: true } : {}),
   };
 }
@@ -146,7 +156,7 @@ export function grupoDesdeApi(g: GrupoApi): Grupo {
     ...(g.publico !== undefined ? { publico: g.publico } : {}),
     ...(typeof g.solicitudes_pendientes === 'number' ? { solicitudesPendientes: g.solicitudes_pendientes } : {}),
     ...(g.creado_en ? { creado: enBogota(g.creado_en).instante } : {}),
-    ...(g.foto_url ? { conFoto: true } : {}),
+    ...(g.foto_url ? { conFoto: true, foto: g.foto_url } : {}),
     ...(g.estado === 'cerrada' ? { cerrado: true } : {}),
   };
 }

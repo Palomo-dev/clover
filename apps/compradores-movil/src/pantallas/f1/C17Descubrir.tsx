@@ -905,7 +905,7 @@ function PaginaVideo({
           </View>
 
           <Animated.View {...seOculta} style={[seOculta.style, { alignItems: "center", gap: 18, marginRight: -12 }]}>
-            <SeguirVideo rifador={rifador.nombre} seguido={e.siguiendo} onPress={onSeguir} />
+            <SeguirVideo rifador={rifador.nombre} foto={rifador.foto} seguido={e.siguiendo} onPress={onSeguir} />
             <AccionVideo
               icono="guardar"
               texto={e.guardada ? "Guardada" : "Guardar"}

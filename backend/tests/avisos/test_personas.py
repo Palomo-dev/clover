@@ -132,6 +132,16 @@ def test_invitacion_a_un_grupo(cliente, db):
     assert "laura.r te invitó a Moteros" in _push(db)
 
 
+def test_si_invita_un_rifador_sale_su_nombre_y_no_alguien(cliente, db):
+    """Quien solo rifa no tiene alias de comprador: el aviso decía «Alguien te invitó a…»."""
+    laura, _t_laura, _andres, t_andres, *_ = _gente(db)
+    g = _grupo(cliente, t_andres)
+    rifador, _t = crear_rifador(db, "Rifas Cano")
+    negocio.grupo_invitacion(db, {"invitado_por": str(rifador.id), "usuario_id": str(laura.id), "grupo_id": g})
+    db.commit()
+    assert titulos(db, laura) == ["Rifas Cano te invitó a Moteros"]
+
+
 def test_alguien_pide_entrar_y_lo_aceptan(cliente, db):
     laura, t_laura, andres, t_andres, *_ = _gente(db)
     g = _grupo(cliente, t_laura)

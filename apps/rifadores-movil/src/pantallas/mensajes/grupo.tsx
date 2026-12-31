@@ -40,8 +40,8 @@ export const enlaceCompleto = (ruta: string) => (/^https?:/.test(ruta) ? ruta : 
 /** Lo que la siguiente pantalla debe decir al abrirse: «Cerraste el grupo», o la hoja de invitar al recién creado. */
 export const alLlegar: { aviso: string | null; invitar: GrupoDatos | null } = { aviso: null, invitar: null };
 
-export function CajaGrupo({ grupo, lado }: { grupo?: Pick<GrupoDatos, "id" | "conFoto">; lado: number }) {
-  const { uri } = useFoto(grupo?.conFoto ? `grupo:${grupo.id}` : null, (r) => r.leerFotoGrupo(grupo?.id ?? ""));
+export function CajaGrupo({ grupo, lado }: { grupo?: Pick<GrupoDatos, "id" | "conFoto" | "foto">; lado: number }) {
+  const { uri } = useFoto(grupo?.conFoto ? `grupo:${grupo.id}:${grupo.foto ?? ""}` : null, (r) => r.leerFotoGrupo(grupo?.id ?? "", grupo?.foto));
   return <CuadroGrupo lado={lado} {...(uri ? { foto: uri } : {})} />;
 }
 export function CuadroGrupo({ lado, foto, icono = "usuarios" }: { lado: number; foto?: string; icono?: "usuarios" | "camara" }) {
@@ -465,7 +465,7 @@ export function InfoGrupo({ id, variante }: { id: string; variante: string }) {
             {solicitudes.map((s) => (
               <View key={s.persona} style={{ paddingVertical: 14, gap: espacio[3] }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-                  <AvatarConversacion lado={44} avatar={{ tipo: "persona", nombre: s.nombre }} />
+                  <AvatarConversacion lado={44} avatar={{ tipo: "persona", nombre: s.nombre, foto: s.foto }} />
                   <View style={{ flex: 1 }}>
                     <Texto nivel="cuerpoFuerte">{s.nombre}</Texto>
                     <Texto nivel="pie" tono="secundario">
@@ -490,7 +490,7 @@ export function InfoGrupo({ id, variante }: { id: string; variante: string }) {
             {miembros.map((m) => (
               <Fila
                 key={m.persona}
-                izquierda={<AvatarConversacion lado={44} avatar={{ tipo: "persona", nombre: m.nombre }} />}
+                izquierda={<AvatarConversacion lado={44} avatar={{ tipo: "persona", nombre: m.nombre, foto: m.foto }} />}
                 titulo={m.nombre}
                 detalle={papel(m)}
                 derecha={conOpciones(m) ? <BotonIcono icono="mas-opciones" etiqueta={`Opciones de ${m.nombre}`} onPress={() => setPersona(m)} /> : undefined}
@@ -606,7 +606,7 @@ export function ElegirSeguidores({ id, variante }: { id: string; variante: strin
             deshabilitada={!puede(p)}
             titulo={p.nombre}
             detalle={detalleInvitable(p)}
-            izquierda={<AvatarConversacion lado={44} avatar={{ tipo: "persona", nombre: p.nombre }} />}
+            izquierda={<AvatarConversacion lado={44} avatar={{ tipo: "persona", nombre: p.nombre, foto: p.foto }} />}
             onPress={() => setMarcados(elegidos.includes(p.persona) ? elegidos.filter((x) => x !== p.persona) : [...elegidos, p.persona])}
           />
         ))}

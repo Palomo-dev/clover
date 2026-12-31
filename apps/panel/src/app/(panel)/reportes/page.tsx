@@ -2,7 +2,7 @@
  * A14 · Reportes. Una fila por objetivo (mensaje, video, perfil o grupo) aunque lo hayan reportado
  * varias personas. El detalle muestra primero lo reportado en su contexto y luego quién y por qué.
  */
-import { Datos, Detalle, SeccionDetalle, Verificado } from "@clover/ui-web";
+import { Avatar, Datos, Detalle, SeccionDetalle, Verificado } from "@clover/ui-web";
 import { obtenerRepositorio } from "@/datos";
 import type { EstadoUsuario, IdReporte, Riesgo } from "@/datos/tipos/comun";
 import type { DetalleReporte, EstadoSancion, PestanaReportes, TipoObjetivoReporte } from "@/datos/tipos/moderacion";
@@ -16,7 +16,7 @@ import { Icono } from "@/locales/Icono";
 import {
   BarraDecision, BotonConCandado, BotonEnlace, Cola, EnlaceQuieto, EnlaceTexto, Fila, Herramientas, Pagina, PanelFiltros, Pestanas, VencenHoy, type Filtro,
 } from "@/locales/marco";
-import { burbujasDe, Conversacion, DatoBloqueado, MensajeDe } from "@/locales/moderacion/conversacion";
+import { burbujasDe, Conversacion, DatoBloqueado, fotoDe, MensajeDe } from "@/locales/moderacion/conversacion";
 import { EnlaceAccion } from "@/locales/moderacion/EnlaceAccion";
 import { DialogoDescartar, DialogoReclamos, DialogoSancionar } from "@/locales/moderacion/reportes";
 import { aliasesDe } from "@/locales/moderacion/servidor";
@@ -120,7 +120,7 @@ function LoReportado({ d, hrefConversacion }: { d: DetalleReporte; hrefConversac
               <div>
                 <h3 className="cl-h3">Lo que reportaron</h3>
                 {d.reportantes.map((x) => (
-                  <MensajeDe key={x.id} nombre={x.nombre ?? x.alias} cuando={x.cuando} nota={motivoReporte(x.motivo)}>
+                  <MensajeDe key={x.id} nombre={x.nombre ?? x.alias} codigo={x.usuarioId} cuando={x.cuando} nota={motivoReporte(x.motivo)}>
                     «{x.texto}»
                   </MensajeDe>
                 ))}
@@ -197,9 +197,7 @@ function Persona({ d }: { d: DetalleReporte }) {
       )}
       <SeccionDetalle titulo={d.objetivo.tipo === "grupo" ? "Quien lo creó" : "Persona"} accion={<EnlaceTexto href={`/perfiles?id=${u.id}`}>Ver perfil</EnlaceTexto>}>
         <div className="pn-quien">
-          <span className="cl-avatar" aria-hidden="true">
-            {u.iniciales}
-          </span>
+          <Avatar decorativo nombre={u.alias} iniciales={u.iniciales} {...fotoDe(u.id)} />
           <div>
             <b>{u.alias}</b>
             <p>

@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { formatearCantidad, type Rifador } from '@clover/datos-rifadores';
 import { Avatar, Boton, Icono, InsigniaVerificado } from '@clover/ui-web';
+import { useMiFoto } from '@/datos/foto-propia';
 import { useDatos } from '@/datos/proveedor';
 import { Fila, Filas, plural } from '@/locales/f6/piezas-sorteo';
 import { Cargando, Encabezado, EsqueletoLista, EstadoCentrado } from '@/locales/kit';
@@ -49,11 +50,13 @@ export function CargandoPerfil({ atras }: { atras?: string }) {
 
 /** Nombre, insignia, ciudad y antigüedad. La insignia la pone Clover. */
 export function Identidad({ rifador, nombre, ciudad, foto, conEstado = true, nivel = 2 }: { rifador: Rifador; nombre?: string; ciudad?: string; foto?: string | undefined; conEstado?: boolean; nivel?: 1 | 2 | 3 }) {
+  const guardada = useMiFoto(foto === undefined ? rifador : null);
+  const imagen = foto ?? guardada;
   const Titulo = `h${nivel}` as 'h1' | 'h2' | 'h3';
   const donde = ciudad ?? rifador.ciudad;
   return (
     <div className="rw-identidad">
-      <Avatar nombre={nombre || rifador.nombre} tamano={72} rifador decorativo {...(foto ? { imagen: foto } : {})} />
+      <Avatar nombre={nombre || rifador.nombre} tamano={72} rifador decorativo {...(imagen ? { imagen } : {})} />
       <div>
         <Titulo>{nombre || rifador.nombre}</Titulo>
         {!conEstado ? null : rifador.verificado ? (

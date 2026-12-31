@@ -9,6 +9,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { agruparMiles, formatearPesos, sumarDias, validarArchivo, validarRegalo, type ErroresRegalo, type InstanteISO, type RegalosDeRifa, type Rifa, type Rifador, type TipoRegalo } from '@clover/datos-rifadores';
 import { Avatar, Boton, Campo, Casilla, Chip, Chips, Entrada, Etiqueta, Icono, Segmentado } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
+import { useMiFoto } from '@/datos/foto-propia';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { CampoFecha } from '@/locales/campo-fecha';
 import { useRifaId } from '@/locales/f6/comunes';
@@ -104,6 +105,7 @@ function Marco({ salir, alSalir, lateral, capas, children }: { salir: string; al
 type Capa = 'otro' | 'quienes' | 'confirmar' | 'error' | null;
 
 function Pantalla({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: RegalosDeRifa; rifador: Rifador; ahora: InstanteISO; variante: string }) {
+  const miFoto = useMiFoto(rifador);
   const repo = useRepositorio();
   const router = useRouter();
   const ejemplo = repo.origen === 'ejemplo';
@@ -203,7 +205,7 @@ function Pantalla({ rifa, de, rifador, ahora, variante }: { rifa: Rifa; de: Rega
       <p className="rw-g-previa__titulo">Así les llega a tus compradores</p>
       <div className="rw-g-previa__tarjeta">
         <p>
-          <Avatar nombre={rifador.nombre} tamano={40} rifador decorativo />
+          <Avatar nombre={rifador.nombre} {...(miFoto ? { imagen: miFoto } : {})} tamano={40} rifador decorativo />
           <b>{rifador.nombre}</b>
         </p>
         <strong>{titulo}</strong>

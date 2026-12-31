@@ -318,6 +318,8 @@ export interface OpcionesMensaje {
   fotos?: (ArchivoSubido | ImagenDocumento)[];
   /** Comparte una rifa: se ve como tarjeta. */
   rifaId?: Id;
+  /** Con qué nombre sale. Vuelve en el mensaje, y repetirlo no lo manda dos veces. */
+  idCliente?: string;
 }
 
 export interface OpcionesGrupo {
@@ -553,7 +555,7 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   invitarAGrupo(id: Id, personas: Id[]): Promise<void>;
   quitarMiembro(id: Id, personaId: Id): Promise<void>;
   salirDeGrupo(id: Id): Promise<void>;
-  compartirRifaEnGrupo(id: Id, rifaId: Id): Promise<void>;
+  compartirRifaEnGrupo(id: Id, rifaId: Id, idCliente?: string): Promise<void>;
   motivosReporte(objeto: ObjetoReporte): Promise<MotivoReporte[]>;
   reportar(reporte: Reporte): Promise<{ id: Id }>;
 

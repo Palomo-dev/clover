@@ -25,7 +25,7 @@ import { tienePermiso } from "@/reglas/permisos";
 import { DialogoDinero } from "../DialogoDinero";
 import { conNombres, conPunto, dia, nombrePersona, Nota, Pasos, pesosJuntos, type PasoLinea } from "../piezas";
 import { CampoMensaje } from "./CampoMensaje";
-import { MensajeDe } from "@/locales/moderacion/conversacion";
+import { fotoDe, MensajeDe } from "@/locales/moderacion/conversacion";
 import { AvisoDeclaracionVencida, DatosJugador, documentoCorto, filasEstadoPremio, NotaCodigo, textoPlazoDeclaracion, viveEn } from "./coljuegos";
 import { AvisoPausa, DialogosPorPremio, LoQueLeyo, OtrasAcciones, PasosVivienda, PremiosDelCombo } from "./PorPremio";
 import { RevisionEntrega } from "./RevisionEntrega";
@@ -184,7 +184,7 @@ function Ganador({ d, equipo, hrefDatos, hrefComparar }: { d: TDetalle; equipo: 
   return (
     <SeccionDetalle titulo="Ganador" {...(g?.datos ? { accion: <EnlaceTexto href={hrefDatos}>Todos los datos</EnlaceTexto> } : {})}>
       <div className="pn-ganador">
-        <Avatar nombre={nombre} decorativo />
+        <Avatar nombre={nombre} decorativo {...fotoDe(u.id)} />
         <div className="pn-ganador__quien">
           <b>{nombre}</b>
           <p>

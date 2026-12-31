@@ -50,14 +50,14 @@
 
 /* Perfil -------------------------------------------------------------------- */
 /* Avatar: círculo Menta para las personas; Esquina Ganadora en Pino para los rifadores */
-.cl-avatar{flex:none;display:grid;place-items:center;width:40px;height:40px;overflow:hidden;border-radius:50%;background:var(--cl-energia);color:var(--cl-sobre-energia);
+.cl-avatar{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;overflow:hidden;border-radius:50%;background:var(--cl-energia);color:var(--cl-sobre-energia);
   font-family:var(--cl-familia-marca);font-size:.875rem;line-height:1;font-weight:800}
 .cl-avatar--rifador{border-radius:var(--cl-esquina-celda);background:var(--cl-autoridad);color:var(--cl-energia)}
 .cl-avatar--s{width:32px;height:32px;font-size:.6875rem}
 .cl-avatar--s.cl-avatar--rifador{border-radius:10px 0 10px 10px}
 .cl-avatar--l{width:72px;height:72px;font-size:1.5rem}
 .cl-avatar--l.cl-avatar--rifador{border-radius:var(--cl-esquina-tarjeta)}
-.cl-avatar__imagen{width:100%;height:100%;object-fit:cover}
+.cl-avatar__imagen{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .cl-bloque--menta .cl-avatar:not(.cl-avatar--rifador){background:var(--cl-superficie-elevada)}
 /* Sobre negro o Pino, el Pino no resalta */
 .cl-negativo .cl-avatar--rifador,.cl-bloque--negro .cl-avatar--rifador,.cl-bloque--pino .cl-avatar--rifador,.cl-video .cl-avatar--rifador{background:var(--cl-energia);color:var(--cl-sobre-energia)}

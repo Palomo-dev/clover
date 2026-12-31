@@ -2,7 +2,8 @@
  * A13 · Videos. La cola va por riesgo (lo que el asistente marcó primero) y por vencimiento.
  * El detalle muestra el video con sus chequeos al lado, lo que dice, lo que muestra y quién lo sube.
  */
-import { Datos, Detalle, ListaReglas, Pliegue, SeccionDetalle, Verificado, type ReglaPanel } from "@clover/ui-web";
+import { Avatar, Datos, Detalle, ListaReglas, Pliegue, SeccionDetalle, Verificado, type ReglaPanel } from "@clover/ui-web";
+import { fotoDe } from "@/locales/moderacion/conversacion";
 import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
 import type { IdUsuario, IdVideo, Riesgo } from "@/datos/tipos/comun";
 import { frenada } from "@/datos/tipos/automatica";
@@ -96,9 +97,7 @@ function Rifador({ d }: { d: DetalleVideo }) {
   return (
     <SeccionDetalle titulo="Rifador" accion={<EnlaceTexto href={`/perfiles?id=${r.id}`}>Ver perfil</EnlaceTexto>}>
       <div className="pn-quien">
-        <span className="cl-avatar" aria-hidden="true">
-          {r.iniciales}
-        </span>
+        <Avatar decorativo nombre={r.nombre} iniciales={r.iniciales} {...fotoDe(r.id)} />
         <div>
           <b>{r.nombre}</b>
           {r.verificado && (

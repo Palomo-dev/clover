@@ -16,7 +16,8 @@
 .rw-m-enlace,.rw-m-linea button,.rw-m-sugerido button,.rw-m-sugerencias > p button{min-height:44px;padding:0;border:0;background:none;color:var(--cl-texto-secundario);font:inherit;font-size:.875rem;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 
 /* --- Personas, cajas y asistente ------------------------------------------ */
-.rw-m-av{flex:none;display:grid;place-items:center;border-radius:50%;background:var(--cl-energia);color:var(--cl-sobre-energia);font-family:var(--cl-familia-marca);font-weight:800;letter-spacing:-.02em}
+.rw-m-av{position:relative;overflow:hidden;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--cl-energia);color:var(--cl-sobre-energia);font-family:var(--cl-familia-marca);font-weight:800;letter-spacing:-.02em}
+.rw-m-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .rw-m-av.is-pino{background:var(--cl-autoridad);color:var(--cl-energia)}
 .rw-m-av--32{width:32px;height:32px;font-size:.6875rem}
 .rw-m-av--44{width:44px;height:44px;font-size:.875rem}

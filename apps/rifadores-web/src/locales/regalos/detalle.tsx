@@ -246,7 +246,7 @@ function Pantalla({ inicial }: { inicial: Datos }) {
             const f = filaDe(g, ahora);
             return (
               <li key={g.id}>
-                <Avatar nombre={g.alias} tamano={40} decorativo />
+                <Avatar nombre={g.alias} {...(g.foto ? { imagen: g.foto } : {})} tamano={40} decorativo />
                 <span className="rw-g-ganadores__quien">
                   <b>{g.alias}</b>
                   <small>

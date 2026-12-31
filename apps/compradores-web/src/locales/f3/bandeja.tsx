@@ -5,13 +5,12 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { fechaBandeja, type Conversacion, type TipoConversacion } from '@clover/datos-compradores';
-import { fotoEnAncho } from '@clover/tokens/fotos';
 import { Buscador, Chip } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useExcluida } from '@/datos/control';
 import { useRepositorio } from '@/datos/proveedor';
 import { Esqueleto, Icono } from '@/locales';
-import { Av, AvatarAsistente, avisar, FotoMini, MenuMas, type OpcionMenu } from './comunes';
+import { Av, AvatarAsistente, AvGrupo, avisar, FotoMini, MenuMas, type OpcionMenu } from './comunes';
 import { FranjaSinRed, textoPlano, useMensajes, type Filtro } from './chat';
 import { useReportar } from './reportar';
 import { FilaSolicitudes, ListaSolicitudes } from '../cuenta2026/solicitudes';
@@ -51,18 +50,11 @@ function FotoDeCanal({ rifaId }: { rifaId?: string }) {
 }
 
 /** 46 en la bandeja (el canal, con la foto de su rifa) y 42 en la cabecera del chat. */
-/** La foto del grupo solo se entrega con sesión: se baja con el repositorio. Mientras llega, el dibujo. */
-function FotoDeGrupo({ ruta, nombre, tam }: { ruta: string; nombre: string; tam: 42 | 46 }) {
-  const foto = useConsulta(async (r) => URL.createObjectURL((await r.descargar(fotoEnAncho(ruta, 320))).contenido), [ruta]);
-  return <Av nombre={nombre} tam={tam} {...(foto.estado === 'listo' ? { imagen: foto.datos } : { icono: 'usuarios' as const })} />;
-}
-
 export function AvatarConversacion({ c, tam = 46 }: { c: Pick<Conversacion, 'tipo' | 'nombre' | 'rifaId' | 'verificado' | 'foto'>; tam?: 42 | 46 }) {
   if (c.tipo === 'asistente') return <AvatarAsistente tam={tam} />;
   if (c.tipo === 'canal') return tam === 46 ? <FotoDeCanal rifaId={c.rifaId} /> : <Av nombre={c.nombre} tam={tam} rifador icono="canal" />;
-  if (c.tipo === 'grupo' && c.foto) return <FotoDeGrupo ruta={c.foto} nombre={c.nombre} tam={tam} />;
-  if (c.tipo === 'grupo') return <Av nombre={c.nombre} tam={tam} icono="usuarios" />;
-  return <Av nombre={c.nombre} tam={tam} rifador={c.tipo === 'rifador'} verificado={c.verificado ?? false} />;
+  if (c.tipo === 'grupo') return <AvGrupo foto={c.foto} nombre={c.nombre} tam={tam} />;
+  return <Av nombre={c.nombre} tam={tam} rifador={c.tipo === 'rifador'} verificado={c.verificado ?? false} imagen={c.foto ?? null} />;
 }
 
 /* --- Tarjeta de notificaciones (Permiso previo, versión web) --------------- */
@@ -346,7 +338,7 @@ export function Bandeja({
             {silenciados.map((c) => {
               const dentro = (
                 <>
-                  <Av nombre={c.nombre} tam={46} icono={c.tipo === 'grupo' ? 'usuarios' : 'canal'} />
+                  {c.tipo === 'grupo' ? <AvGrupo foto={c.foto} nombre={c.nombre} tam={46} /> : <Av nombre={c.nombre} tam={46} icono="canal" />}
                   <span className="cw-m-fila__texto">
                     <b>{c.nombre}</b>
                     <small>{c.tipo === 'grupo' ? 'Puedes leerlo. No llegan avisos' : 'No se muestra mientras dure la autoexclusión'}</small>

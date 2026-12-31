@@ -13,7 +13,7 @@ import { AvisoBloqueo, Burbuja, NotaHilo, SeparadorFecha, TarjetaRifaChat } from
 import { partesDeMensaje, sinMarcas, textoPlano } from "@/flujos/f7/ocultos";
 import { Enlace, Esqueleto, Icono, Tarjeta, Texto } from "@/locales";
 import { claro, color, espacio, margen } from "@/tema";
-import { avisosDe, diaDe, lineaDe, teToca, yaOculto, type Linea } from "./logica";
+import { avisosDe, claveDe, diaDe, lineaDe, teToca, yaOculto, type Linea } from "./logica";
 
 type Extra = { texto: string; foto?: Adjunto; rifaId?: string };
 
@@ -21,16 +21,15 @@ type Extra = { texto: string; foto?: Adjunto; rifaId?: string };
 export function useEnvio(id: string, grupo: boolean, { iniciales = [], alFallar, alEnviar }: { iniciales?: Linea[]; alFallar: (e: unknown) => void; alEnviar?: () => void }) {
   const repo = useRepositorio();
   const [locales, setLocales] = useState<Linea[]>(iniciales);
-  const n = useRef(0);
   const extras = useRef(new Map<string, Extra>());
 
   const intentar = useCallback(
     async (idLocal: string, x: Extra) => {
       setLocales((ls) => ls.map((l) => (l.id === idLocal ? { ...l, estado: "enviando" } : l)));
       try {
-        const m: Mensaje = await repo.enviarMensaje(id, x.texto, { ...(x.foto ? { foto: await contenidoParaSubir(x.foto) } : {}), ...(x.rifaId ? { rifaId: x.rifaId } : {}) });
+        const m: Mensaje = await repo.enviarMensaje(id, x.texto, { ...(x.foto ? { foto: await contenidoParaSubir(x.foto) } : {}), ...(x.rifaId ? { rifaId: x.rifaId } : {}), idCliente: idLocal });
         extras.current.delete(idLocal);
-        setLocales((ls) => ls.map((l) => (l.id === idLocal ? { ...lineaDe(m, grupo), ...(l.fotoLocal ? { fotoLocal: l.fotoLocal } : {}), ...(l.rifaId ? { rifaId: l.rifaId } : {}), estado: "enviado" } : l)));
+        setLocales((ls) => ls.map((l) => (l.id === idLocal ? { ...lineaDe(m, grupo), idCliente: idLocal, ...(l.fotoLocal ? { fotoLocal: l.fotoLocal } : {}), ...(l.rifaId ? { rifaId: l.rifaId } : {}), estado: "enviado" } : l)));
         alEnviar?.();
       } catch (e) {
         setLocales((ls) => ls.map((l) => (l.id === idLocal ? { ...l, estado: "error" } : l)));
@@ -41,7 +40,7 @@ export function useEnvio(id: string, grupo: boolean, { iniciales = [], alFallar,
   );
   const enviar = useCallback(
     (x: Extra) => {
-      const idLocal = `local-${++n.current}`;
+      const idLocal = `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
       const f = ocultarContactos(x.texto);
       extras.current.set(idLocal, x);
       setLocales((ls) => [
@@ -50,7 +49,8 @@ export function useEnvio(id: string, grupo: boolean, { iniciales = [], alFallar,
           id: idLocal,
           tipo: "propia",
           partes: x.texto ? partesDeMensaje(f.texto, f.avisos, x.texto) : [],
-          instante: "",
+          // La hora de este celular, mientras llega la del servidor: así la burbuja no crece al confirmarse.
+          instante: repo.origen === "api" ? ahoraBogota() : "",
           estado: "enviando",
           ...(x.foto ? { fotoLocal: x.foto.uri } : {}),
           ...(x.rifaId ? { rifaId: x.rifaId } : {}),
@@ -58,7 +58,7 @@ export function useEnvio(id: string, grupo: boolean, { iniciales = [], alFallar,
       ]);
       void intentar(idLocal, x);
     },
-    [intentar],
+    [intentar, repo],
   );
   const reintentar = useCallback((l: Linea) => void intentar(l.id, extras.current.get(l.id) ?? { texto: textoPlano(l.partes) }), [intentar]);
   return { locales, enviar, reintentar };
@@ -138,7 +138,7 @@ export function Mensajes({ lineas, hoy, alias, grupo, onReintentar }: { lineas: 
           </View>
         ) : undefined;
         return (
-          <Fragment key={m.id}>
+          <Fragment key={claveDe(m)}>
             {!antes || dia(antes) !== dia(m) ? <SeparadorFecha texto={diaDe(dia(m), hoy)} /> : null}
             <View style={{ gap: espacio[2] }}>
               {m.tipo === "nota" ? (
@@ -152,6 +152,7 @@ export function Mensajes({ lineas, hoy, alias, grupo, onReintentar }: { lineas: 
                     <Burbuja
                       tipo={m.tipo}
                       autor={grupo ? m.autor : undefined}
+                      fotoAutor={m.fotoAutor}
                       partes={m.partes}
                       hora={m.instante ? formatearHora(m.instante) : undefined}
                       foto={foto}

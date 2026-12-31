@@ -4,14 +4,15 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { Campo, Entrada } from '@clover/ui-web';
+import { Campo, Entrada, Interruptor } from '@clover/ui-web';
 import { AYUDA_ALIAS, ErrorDatos, limpiarAlias, miles, validarAlias, type BoletoConRifa, type Comprador, type Conversacion, type PerfilComprador, type Privacidad, type Rifador } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
 import { useExcluida } from '@/datos/control';
+import { ponerMiFoto } from '@/datos/foto-propia';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Icono, Marco, Pagina } from '@/locales';
 import { Encabezado, EstadoErrorCarga } from '@/locales/kit';
-import { Av, Avisos, avisar, compartir, FotoMini, Modal, SubnavAjustes } from '@/locales/f3/comunes';
+import { Av, AvGrupo, Avisos, avisar, compartir, FotoMini, Modal, SubnavAjustes } from '@/locales/f3/comunes';
 import { PildorasIntereses } from '@/locales/f3/intereses';
 import { BloquePerfil, CabezaPerfil, EsqueletoPerfil, FilaPerfil, perfilPorAlias, PerfilPublico } from '@/locales/f3/perfil-publico';
 import { useExigirSesion } from '@/locales/f3/sesion';
@@ -22,6 +23,7 @@ interface Seguido {
   href: string;
   rifador?: Rifador;
   ciudad?: string;
+  foto?: string | undefined;
 }
 
 interface DatosMiPerfil {
@@ -35,10 +37,9 @@ interface DatosMiPerfil {
 const cuantos = (n: number, uno: string, varios: string) => `${miles(n)} ${n === 1 ? uno : varios}`;
 const corto = (nombre: string) => nombre.replace(/ S\.A\.S\.?$/i, '');
 
-/** La foto nueva vive aquí hasta que el repositorio la guarde. */
-const local: { foto?: string | null } = {};
-/** Con la API, la foto guardada; con datos de ejemplo, la elegida en esta visita. */
-const fotoDe = (p: PerfilComprador): string | null => (local.foto !== undefined ? local.foto : (p.foto ?? null));
+/** La recién elegida por cada cuenta en esta visita: se ve de una, sin esperar a que el servidor la prepare. */
+const local = new Map<string, string | null>();
+const fotoDe = (p: PerfilComprador): string | null => (local.has(p.id) ? (local.get(p.id) ?? null) : (p.foto ?? null));
 
 export default function MiPerfil() {
   const { comprador } = useExigirSesion('/perfil');
@@ -61,9 +62,9 @@ export default function MiPerfil() {
       const siguiendo = await Promise.all(
         (await repo.seguidos()).map(async (p): Promise<Seguido> => {
           const rifador = p.tipo === 'rifador' ? await repo.rifador(p.id).catch(() => null) : null;
-          if (rifador) return { nombre: p.nombre, href: `/rifadores/${rifador.id}?desde=perfil`, rifador, ciudad: rifador.ciudad };
+          if (rifador) return { nombre: p.nombre, href: `/rifadores/${rifador.id}?desde=perfil`, rifador, ciudad: rifador.ciudad, foto: p.foto };
           const alias = p.alias ?? p.nombre;
-          return { nombre: alias, href: `/compradores/${encodeURIComponent(alias)}?desde=perfil`, ...(p.ciudad ? { ciudad: p.ciudad } : {}) };
+          return { nombre: alias, href: `/compradores/${encodeURIComponent(alias)}?desde=perfil`, ...(p.ciudad ? { ciudad: p.ciudad } : {}), foto: p.foto };
         }),
       );
       return { publico, privacidad, boletos, grupos: conversaciones.filter((x) => x.tipo === 'grupo'), siguiendo };
@@ -81,7 +82,7 @@ export default function MiPerfil() {
   ) : !listo ? (
     <EsqueletoPerfil etiqueta="Cargando tu perfil" />
   ) : editar ? (
-    <Editar comprador={comprador} fotoActual={fotoDe(c.datos.publico)} alSalir={() => ir('/perfil')} />
+    <Editar comprador={comprador} fotoActual={fotoDe(c.datos.publico)} privacidad={c.datos.privacidad} alSalir={() => ir('/perfil')} />
   ) : gente ? (
     <TuGente key={gente} vista={gente} />
   ) : ver === 'publico' ? (
@@ -96,7 +97,7 @@ export default function MiPerfil() {
           Salir
         </Link>
       </div>
-      <PerfilPublico perfil={c.datos.publico} {...oculto(c.datos.privacidad)} />
+      <PerfilPublico perfil={{ ...c.datos.publico, foto: c.datos.privacidad.mostrarFoto ? (fotoDe(c.datos.publico) ?? undefined) : undefined }} {...oculto(c.datos.privacidad)} />
     </>
   ) : (
     <Vista comprador={comprador} datos={c.datos} alEditar={() => ir('/perfil?editar=1')} />
@@ -224,7 +225,7 @@ function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: Da
             {datos.grupos.map((g) => (
               <FilaPerfil
                 key={g.id}
-                antes={<Av nombre={g.nombre} tam={52} icono="usuarios" />}
+                antes={<AvGrupo foto={g.foto} nombre={g.nombre} tam={52} />}
                 titulo={g.nombre}
                 {...(g.miembros ? { apoyo: cuantos(g.miembros, 'miembro', 'miembros') } : {})}
                 href={`/mensajes/${g.id}`}
@@ -237,7 +238,7 @@ function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: Da
                 {datos.siguiendo.slice(0, 5).map((s) => (
                   <li key={s.nombre}>
                     <Link href={s.href}>
-                      <Av nombre={s.nombre} tam={52} rifador={Boolean(s.rifador)} verificado={Boolean(s.rifador?.verificado)} />
+                      <Av nombre={s.nombre} tam={52} rifador={Boolean(s.rifador)} verificado={Boolean(s.rifador?.verificado)} imagen={s.foto ?? null} />
                       <span>{corto(s.nombre)}</span>
                     </Link>
                   </li>
@@ -261,7 +262,7 @@ function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: Da
   );
 }
 
-function Editar({ comprador, fotoActual, alSalir }: { comprador: Comprador; fotoActual: string | null; alSalir: () => void }) {
+function Editar({ comprador, fotoActual, privacidad, alSalir }: { comprador: Comprador; fotoActual: string | null; privacidad: Privacidad; alSalir: () => void }) {
   const repo = useRepositorio();
   const { refrescar } = useSesion();
   const [alias, setAlias] = useState(comprador.alias);
@@ -270,6 +271,7 @@ function Editar({ comprador, fotoActual, alSalir }: { comprador: Comprador; foto
   /** Archivo por subir; `null` quita la foto; `undefined` si no cambió. */
   const [porSubir, setPorSubir] = useState<File | null | undefined>(undefined);
   const elegido = useRef<File | null>(null);
+  const [mostrarFoto, setMostrarFoto] = useState(privacidad.mostrarFoto);
   const [recorte, setRecorte] = useState<string | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -310,13 +312,17 @@ function Editar({ comprador, fotoActual, alSalir }: { comprador: Comprador; foto
     }
     try {
       await repo.actualizarCuenta({ alias: limpio, ciudad: ciudad.trim(), ...(porSubir !== undefined ? { foto: porSubir } : {}) });
+      if (mostrarFoto !== privacidad.mostrarFoto) await repo.guardarPrivacidad({ ...privacidad, mostrarFoto });
     } catch (e) {
       setGuardando(false);
       if (e instanceof ErrorDatos && e.message) setError(e.message);
       else avisar('No pudimos guardar tu perfil. Intenta de nuevo.', 'error');
       return;
     }
-    if (porSubir !== undefined) local.foto = foto;
+    if (porSubir !== undefined) {
+      local.set(comprador.id, foto);
+      ponerMiFoto(comprador.id, foto);
+    }
     await refrescar();
     setGuardando(false);
     avisar('Guardamos tu perfil.');
@@ -360,6 +366,13 @@ function Editar({ comprador, fotoActual, alSalir }: { comprador: Comprador; foto
       <Campo etiqueta="Ciudad" ayuda="Es la de tu perfil. No cambia las rifas que ves.">
         <Entrada valor={ciudad} alCambiar={setCiudad} autoComplete="address-level2" />
       </Campo>
+      {foto && (
+        <Interruptor
+          etiqueta={mostrarFoto ? 'Mostrar mi foto en tu perfil, los chats y los grupos' : 'Mostrar mi foto. Ahora los demás ven tus iniciales'}
+          activo={mostrarFoto}
+          alCambiar={setMostrarFoto}
+        />
+      )}
       <div className="cw-p-guardar">
         <button className="cl-btn" type="submit" disabled={guardando}>
           {guardando ? 'Guardando…' : 'Guardar'}

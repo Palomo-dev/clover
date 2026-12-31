@@ -352,8 +352,11 @@ export interface RepositorioRifadores extends ServiciosRifador {
   listarConversaciones(): Promise<Conversacion[]>;
   marcarLeida(conversacionId: string): Promise<void>;
   listarMensajes(conversacionId: string): Promise<Mensaje[]>;
-  /** Oculta teléfonos y enlaces de pago antes de guardar; devuelve el mensaje tal como quedó. */
-  enviarMensaje(conversacionId: string, texto: string, con?: { foto?: ArchivoParaSubir; rifaId?: string }): Promise<Mensaje>;
+  /**
+   * Oculta teléfonos y enlaces de pago antes de guardar; devuelve el mensaje tal como quedó. `idCliente`: con qué nombre
+   * sale; vuelve en el mensaje, y repetirlo no lo manda dos veces.
+   */
+  enviarMensaje(conversacionId: string, texto: string, con?: { foto?: ArchivoParaSubir; rifaId?: string; idCliente?: string }): Promise<Mensaje>;
   reportarConversacion(conversacionId: string, motivo: string): Promise<void>;
   bloquearConversacion(conversacionId: string): Promise<Conversacion>;
   desbloquearConversacion(conversacionId: string): Promise<Conversacion>;

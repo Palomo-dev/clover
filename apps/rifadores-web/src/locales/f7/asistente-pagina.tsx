@@ -86,7 +86,7 @@ function Asistente({ e, variante, charla, perdida, alNueva }: { e: Escena; varia
   const c = useConversacion(e, perdida ? [{ k: 'texto', texto: 'Esa conversación ya no existe. Aquí puedes empezar otra.' }] : hiloDe(variante, e), { juego, alCambiar: lista.recargar, ...(charla ? { charla, alBorrar: () => router.replace('/asistente') } : {}) });
   usePreguntaInicial(variante, e, c);
   const soltar = useSoltarArchivo(c);
-  const hilo = useAlFinal(c.items.length, '.rw-ia-piezas > *');
+  const hilo = useAlFinal(c.items.length * 2 - (c.items.some((x) => x.k === 'espera' || x.k === 'leyendo') ? 1 : 0), '.rw-ia-piezas > *');
 
   return (
     <Marco activo="asistente" sinContenido capas={<DialogosAsistente c={c} />}>

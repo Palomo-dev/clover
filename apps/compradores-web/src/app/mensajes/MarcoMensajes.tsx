@@ -6,9 +6,11 @@
  * En celular se ve una a la vez (`data-panel`) y la conversación tapa la cabecera y la barra de pestañas.
  */
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Conversacion } from '@clover/datos-compradores';
+import { cadaTanto } from '@clover/tokens/red';
 import { useConsulta } from '@/datos/consulta';
+import { useRepositorio } from '@/datos/proveedor';
 import { Marco } from '@/locales';
 import { Avisos } from '@/locales/f3/comunes';
 import { Bandeja } from '@/locales/f3/bandeja';
@@ -36,7 +38,7 @@ export default function MarcoMensajes({ children }: { children: ReactNode }) {
   const [ultimo, setUltimo] = useState<Conversacion[] | null>(null);
   if (c.estado === 'listo' && c.datos !== ultimo) setUltimo(c.datos);
   const lista = useMemo(() => c.datos ?? ultimo ?? [], [c.datos, ultimo]);
-  const estado = !comprador ? 'cargando' : c.estado === 'cargando' && ultimo ? 'listo' : c.estado;
+  const estado = !comprador ? 'cargando' : c.estado !== 'listo' && ultimo ? 'listo' : c.estado;
 
   const [filtro, setFiltro] = useState<Filtro>('todos');
   const [busqueda, setBusqueda] = useState('');
@@ -52,6 +54,9 @@ export default function MarcoMensajes({ children }: { children: ReactNode }) {
     panel.setHoja(false);
   }
   const refrescarBandeja = useCallback(() => setVuelta((v) => v + 1), []);
+  // Lo que llega a otras conversaciones, o un grupo en el que acaba de entrar, sale sin recargar la página.
+  const conApi = useRepositorio().modo === 'api' && Boolean(comprador);
+  useEffect(() => (conApi ? cadaTanto(refrescarBandeja, 15_000) : undefined), [conApi, refrescarBandeja]);
   const valor = useMemo(
     () => ({
       panel: panel.panel,

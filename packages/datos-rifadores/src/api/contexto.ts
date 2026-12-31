@@ -15,6 +15,8 @@ export interface ContextoApi {
   todas: <T>(ruta: string) => Promise<T[]>;
   subir: (proposito: PropositoArchivo, archivo: ArchivoParaSubir, nombre?: string) => Promise<ArchivoSubido>;
   rutaRifa: (id: string) => string;
+  /** Ruta de una foto pública («/perfiles/US-200005/foto?v=…») → `{ foto }` con la dirección completa, o nada. */
+  fotoDe: (ruta: string | null | undefined) => { foto?: string };
   /** Borra lo que se recordaba: lo próximo que se pida llega fresco. */
   olvidar: () => void;
 }

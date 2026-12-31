@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 645 rutas · 583 esquemas
+// Clover API 0.1.0 · 646 rutas · 583 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -4956,6 +4956,8 @@ export interface RifaDetalle {
 export interface RifadorFicha {
   nombre: string;
   verificado: boolean;
+  /** Ruta de su foto; null si no tiene o no la muestra */
+  foto_url?: string | null;
   ciudad: string | null;
   en_clover_desde: string | null;
   rifas_realizadas: number;
@@ -4993,6 +4995,8 @@ export interface RifadorPanel {
 export interface RifadorTarjeta {
   nombre: string;
   verificado: boolean;
+  /** Ruta de su foto; null si no tiene o no la muestra */
+  foto_url?: string | null;
   /** Código público y estable del rifador («US-100214») */
   id?: string | null;
 }
@@ -5884,6 +5888,8 @@ export interface VentaReciente {
   alias: string;
   /** «Laura R.» */
   nombre_publico: string;
+  /** Ruta de su foto; null si no tiene o no la muestra */
+  foto_url?: string | null;
   /** «0427, 0428» con el ancho del tamaño */
   numeros: string;
   cantidad: number;
@@ -6531,6 +6537,7 @@ export const RUTAS = {
   "PUT /rifador/preguntas/{codigo}/respuesta": "Record<string, unknown>",
   "POST /rifador/preguntas/{codigo}/ocultamiento": "Record<string, unknown>",
   "DELETE /rifador/preguntas/{codigo}/ocultamiento": "Record<string, unknown>",
+  "GET /admin/personas/{codigo}/foto": "void",
   "GET /admin/videos": "Record<string, unknown>",
   "GET /admin/videos/{codigo}": "Record<string, unknown>",
   "POST /admin/videos/{codigo}/toma": "Record<string, unknown>",

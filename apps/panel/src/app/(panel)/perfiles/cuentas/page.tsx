@@ -6,6 +6,7 @@ import { param, urlCon, type Parametros } from "@/locales/cola";
 import { ColaVacia, DetalleVacio } from "@/locales/estados";
 import { cuando, fechaHora, numero } from "@/locales/formato";
 import { BotonEnlace, Cola, EnlaceTexto, Fila, Herramientas, Pagina, Pestanas } from "@/locales/marco";
+import { FotoPersona } from "@/locales/moderacion/conversacion";
 import { Etiq } from "@/locales/operacion/piezas";
 import { NoDisponible } from "@/locales/servidor/NoDisponible";
 import { exigirPantalla } from "@/locales/sesion";
@@ -78,6 +79,7 @@ export default async function CuentasRegistradas({ searchParams }: { searchParam
               key={q.id}
               href={urlCon(RUTA, p, { id: q.id })}
               elegida={q.id === c?.id}
+              inicio={<FotoPersona id={q.id} nombre={q.nombre} />}
               titulo={
                 <>
                   {q.nombre ?? SIN_NOMBRE}
@@ -96,6 +98,7 @@ export default async function CuentasRegistradas({ searchParams }: { searchParam
         <DetalleVacio titulo="Aquí ves cada cuenta" texto="Cuándo se registró, en qué va y qué ha hecho en Clover." />
       ) : (
         <Detalle
+          inicio={<FotoPersona id={c.id} nombre={c.nombre} grande />}
           titulo={c.nombre ?? SIN_NOMBRE}
           referencia={[c.id, c.ciudad].filter(Boolean).join(" · ")}
           estado={

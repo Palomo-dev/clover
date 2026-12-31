@@ -5,7 +5,8 @@
  */
 import { Avatar } from "@clover/ui-movil";
 import { Children, useEffect, useState, type ReactNode } from "react";
-import { Animated, PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Image, PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { useFoto } from "@/datos/fotos";
 import { Icono, Insignia, Tarjeta, Texto, useTema, type NombreIcono } from "@/locales";
 import { claro, color, espacio, esquina, sombra } from "@/tema";
 import { iniciales, LogoAsistente, Resaltado } from "./chat";
@@ -122,13 +123,21 @@ export interface DatosFila {
   silenciada?: boolean;
   /** Lo buscado, para resaltarlo en el título. */
   termino?: string;
-  avatar: { tipo: "persona"; nombre: string } | { tipo: "icono"; icono: NombreIcono };
+  avatar: { tipo: "persona"; nombre: string; foto?: string | undefined } | { tipo: "grupo"; id: string; foto: string } | { tipo: "icono"; icono: NombreIcono };
   etiqueta: string;
+}
+
+/** La foto de un grupo se baja con sesión: mientras llega, su ícono. */
+function FotoGrupo({ id, foto, lado }: { id: string; foto: string; lado: 44 | 48 }) {
+  const { uri } = useFoto(`grupo:${id}:${foto}`, (r) => r.leerFotoGrupo(id, foto));
+  if (!uri) return <AvatarConversacion lado={lado} avatar={{ tipo: "icono", icono: "usuarios" }} />;
+  return <Image source={{ uri }} style={[esquina.celda, { width: lado, height: lado }]} accessibilityIgnoresInvertColors />;
 }
 
 /** Quién es: círculo Menta para una persona; caja Menta para un grupo y Pino para el canal. */
 export function AvatarConversacion({ avatar, lado = 48 }: { avatar: DatosFila["avatar"]; lado?: 44 | 48 }) {
-  if (avatar.tipo === "persona") return <Avatar nombre={avatar.nombre} iniciales={iniciales(avatar.nombre)} tamano={48} decorativo style={{ width: lado, height: lado, borderRadius: lado / 2 }} />;
+  if (avatar.tipo === "persona") return <Avatar nombre={avatar.nombre} iniciales={iniciales(avatar.nombre)} imagen={avatar.foto} tamano={48} decorativo style={{ width: lado, height: lado, borderRadius: lado / 2 }} />;
+  if (avatar.tipo === "grupo") return <FotoGrupo id={avatar.id} foto={avatar.foto} lado={lado} />;
   const canal = avatar.icono === "canal";
   return (
     <View style={[esquina.celda, { width: lado, height: lado, alignItems: "center", justifyContent: "center", backgroundColor: canal ? color.autoridad : color.energia }]}>

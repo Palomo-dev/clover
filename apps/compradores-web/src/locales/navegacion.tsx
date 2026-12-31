@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { BarraPestanas as BarraPestanasSistema, BarraSitio, Avatar, MenuSitio, useIdioma, type SeccionSitio, type Traducir } from '@clover/ui-web';
+import { useMiFoto } from '@/datos/foto-propia';
 import { useHidratado, useSesion } from '@/datos/proveedor';
 import { useConsulta } from '@/datos/consulta';
 import { useControl, useExcluida } from '@/datos/control';
@@ -217,6 +218,7 @@ function useBajo(): boolean {
 /** Barra superior, desde 768 px. La firma solo se ve en tableta: en escritorio va en el menú. */
 export function NavSuperior({ oscuro = false }: { oscuro?: boolean }) {
   const { comprador, salir } = useSesion();
+  const miFoto = useMiFoto();
   const router = useRouter();
   const { t } = useIdioma();
   const region = useTextoRegion();
@@ -256,7 +258,7 @@ export function NavSuperior({ oscuro = false }: { oscuro?: boolean }) {
           etiqueta="Tu perfil"
           boton={(p) => (
             <button type="button" className="cw-sup__perfil" aria-label={`Perfil de ${comprador.alias}`} {...p}>
-              <Avatar nombre={`${comprador.nombre} ${comprador.apellido}`} decorativo />
+              <Avatar nombre={`${comprador.nombre} ${comprador.apellido}`} {...(miFoto ? { imagen: miFoto } : {})} decorativo />
               <b>{comprador.alias}</b>
               <Icono nombre="abajo" tam={16} />
             </button>
@@ -303,6 +305,7 @@ export function CabeceraCelular({
   oscuro?: boolean;
 }) {
   const { comprador } = useSesion();
+  const miFoto = useMiFoto();
   const router = useRouter();
   const inicio = inicioDe(useExcluida());
   const { t } = useIdioma();
@@ -331,7 +334,7 @@ export function CabeceraCelular({
           <>
             <EnlaceAvisos />
             <Link className="cl-btn-icono" href="/perfil" aria-label={`Perfil de ${comprador.alias}`}>
-              <Avatar nombre={`${comprador.nombre} ${comprador.apellido}`} decorativo />
+              <Avatar nombre={`${comprador.nombre} ${comprador.apellido}`} {...(miFoto ? { imagen: miFoto } : {})} decorativo />
             </Link>
           </>
         ) : (

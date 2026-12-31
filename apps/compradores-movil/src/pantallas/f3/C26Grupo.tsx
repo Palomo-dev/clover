@@ -1,5 +1,5 @@
 /** C26 · El chat del grupo. Reglas a la vista, eco local y datos de contacto ocultos. */
-import { AVISO_TARJETA, pareceTelefono, type Rifa } from "@clover/datos-compradores";
+import { AVISO_TARJETA, pareceTarjeta, pareceTelefono, type Rifa } from "@clover/datos-compradores";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, Share, View } from "react-native";
@@ -44,10 +44,11 @@ export default function C26Grupo() {
   const enlaceGrupo = d?.grupo.enlaceInvitacion ?? "";
 
   const enviar = async (t: string = texto) => {
-    setAvisoTarjeta(false);
-    const r = await hilo.enviarTexto(t);
-    if (r === "tarjeta") return setAvisoTarjeta(true);
+    setAvisoTarjeta(pareceTarjeta(t));
+    if (pareceTarjeta(t)) return;
+    // La caja queda libre de una vez: el mensaje ya se ve en el hilo.
     setTexto("");
+    const r = await hilo.enviarTexto(t);
     if (r === "bloqueado") setNoPuede(true);
   };
   const reportarMensaje = (m: MensajeLocal) => router.push({ pathname: "/reportar", params: { tipo: "mensaje", id: m.id, conv: id } });

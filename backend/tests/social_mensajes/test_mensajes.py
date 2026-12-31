@@ -221,13 +221,18 @@ def test_adjuntos_ajenos_o_de_otro_proposito_se_rechazan(cliente: Any, db: Any) 
 
 def test_id_cliente_evita_duplicados(cliente: Any, db: Any) -> None:
     _laura, t_laura = comprador(db, "laura.r")
-    andres, _ = comprador(db, "andres.m")
+    andres, t_andres = comprador(db, "andres.m")
     conv = abrir(cliente, t_laura, usuario_id=str(andres.id))
     r1 = enviar(cliente, t_laura, conv["id"], "hola", id_cliente="abc-1")
     r2 = enviar(cliente, t_laura, conv["id"], "hola", id_cliente="abc-1")
     assert r1.status_code == 201 and r2.status_code == 200
     assert r1.json()["id"] == r2.json()["id"]
-    assert len(cliente.get(f"/conversaciones/{conv['id']}/mensajes", headers=h(t_laura)).json()["items"]) == 1
+    ruta = f"/conversaciones/{conv['id']}/mensajes"
+    (mio,) = cliente.get(ruta, headers=h(t_laura)).json()["items"]
+    # Vuelve con el nombre con que salió: la app reconoce la burbuja que ya pintó. A la otra persona no le llega.
+    assert r1.json()["id_cliente"] == mio["id_cliente"] == "abc-1"
+    (suyo,) = cliente.get(ruta, headers=h(t_andres)).json()["items"]
+    assert "id_cliente" not in suyo
 
 
 def test_limites_de_largo_y_de_envio(cliente: Any, db: Any) -> None:

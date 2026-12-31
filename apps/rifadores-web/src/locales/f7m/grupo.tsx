@@ -24,7 +24,7 @@ import { textoMayores, useReglas } from '@/locales/reglas';
 import { Av, BarraHilo, CajaGrupo, Confirmar, MenuMas, Trio, copiar, cuandoCorto, useAlFinal, useAvisos, useEstable, type FilaMas } from './comun';
 import { useMensajesNuevos } from './en-vivo';
 import { Compositor } from './compositor';
-import { Adjuntar, Burbujas, ErrorHilo, HiloCargando, useEnvio, type MensajeHilo } from './conversacion';
+import { Adjuntar, Burbujas, ErrorHilo, HiloCargando, juntar, useEnvio, type MensajeHilo } from './conversacion';
 import { bandeja, conCambios, useAjustar, useBandeja } from './estado-bandeja';
 
 export const SOLO_CONVERSAR = 'Las ventas y los pagos van siempre por la rifa, nunca por el grupo.';
@@ -333,7 +333,7 @@ function Gente({ grupo, buscador, alCambiar, alAvisar, titulo }: {
             {piden.map((s) => (
               <li key={s.persona}>
                 <div>
-                  <Av alias={s.nombre} lado={44} />
+                  <Av alias={s.nombre} foto={s.foto} lado={44} />
                   <span>
                     <b>{s.nombre}</b>
                     <small>Pidió entrar · {cuandoCorto(s.instante, d.hoy)}</small>
@@ -378,7 +378,7 @@ function Gente({ grupo, buscador, alCambiar, alAvisar, titulo }: {
             return (
               <li key={m.persona}>
                 <div>
-                  <Av alias={m.nombre} lado={44} pino={m.soyYo} />
+                  <Av alias={m.nombre} foto={m.foto} lado={44} pino={m.soyYo} />
                   <span>
                     <b>{m.nombre}</b>
                     <small>{papel(m)}</small>
@@ -435,7 +435,7 @@ export function ChatGrupo({ conv, grupo, alCambiar, lista, volver = '/mensajes' 
 
   const { datos: d } = useUltimos(datos);
   useMensajesNuevos(datos.recargar);
-  const hilo: MensajeHilo[] = d ? [...d.mensajes, ...locales.filter((l) => !d.mensajes.some((m) => m.id === l.id))] : locales;
+  const hilo: MensajeHilo[] = d ? juntar(d.mensajes, locales) : locales;
   const ref = useAlFinal(hilo.length + (d ? 1 : 0));
   const g = grupo ?? d?.grupo;
   const miembros = g?.miembros ?? conv?.miembros ?? 0;
@@ -602,7 +602,7 @@ export function ElegirSeguidores({ grupo, seguidores, alInvitar }: { grupo: Grup
               const puede = p.estado === 'fuera' && p.recibe;
               return (
                 <li key={p.persona}>
-                  <Av alias={p.nombre} lado={44} />
+                  <Av alias={p.nombre} foto={p.foto} lado={44} />
                   <Casilla deshabilitado={!puede} marcada={marcados.includes(p.persona)} alCambiar={(si) => setMarcados((m) => (si ? [...m, p.persona] : m.filter((x) => x !== p.persona)))}>
                     <b>{p.nombre}</b>
                     <small>{detalleInvitable(p)}</small>

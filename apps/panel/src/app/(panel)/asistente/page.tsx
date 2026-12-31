@@ -97,12 +97,12 @@ function LoQueDijo({ d }: { d: DetalleConversacion }) {
   return (
     <>
       {reporte && (
-        <MensajeDe nombre={reporte.alias} cuando={reporte.cuando} nota={`reportó · ${motivoReporte(reporte.motivo)}`}>
+        <MensajeDe nombre={reporte.alias} codigo={reporte.usuarioId} cuando={reporte.cuando} nota={`reportó · ${motivoReporte(reporte.motivo)}`}>
           «{reporte.texto}»
         </MensajeDe>
       )}
       {queja && (
-        <MensajeDe nombre={d.usuario.nombre ?? d.usuario.alias} cuando={queja.cuando} nota={REACCION[queja.reaccion]}>
+        <MensajeDe nombre={d.usuario.nombre ?? d.usuario.alias} codigo={d.usuario.id} cuando={queja.cuando} nota={REACCION[queja.reaccion]}>
           «{queja.texto}»
         </MensajeDe>
       )}

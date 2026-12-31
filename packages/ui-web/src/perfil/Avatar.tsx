@@ -21,8 +21,9 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
 
 /** Avatar con iniciales o foto (cl-avatar): círculo Menta para las personas y Esquina Ganadora en Pino para los rifadores. */
 export function Avatar({ nombre, tamano = 40, rifador, imagen, iniciales, decorativo, className, ...resto }: AvatarProps) {
-  // Si la foto no carga, van las iniciales y nunca un hueco roto.
+  // Las iniciales están debajo hasta que la foto carga: si tarda o falla, nunca queda un hueco.
   const [rota, setRota] = useState<string>();
+  const [lista, setLista] = useState<string>();
   return (
     <span
       className={cx("cl-avatar", tamano === 32 && "cl-avatar--s", tamano === 72 && "cl-avatar--l", rifador && "cl-avatar--rifador", className)}
@@ -31,11 +32,10 @@ export function Avatar({ nombre, tamano = 40, rifador, imagen, iniciales, decora
       aria-hidden={decorativo || undefined}
       {...resto}
     >
+      {imagen && imagen === lista && imagen !== rota ? null : (iniciales ?? sacarIniciales(nombre))}
       {imagen && imagen !== rota ? (
-        <img className="cl-avatar__imagen" loading="lazy" decoding="async" src={fotoEnAncho(imagen, tamano * 3)} alt="" onError={() => setRota(imagen)} />
-      ) : (
-        (iniciales ?? sacarIniciales(nombre))
-      )}
+        <img className="cl-avatar__imagen" loading="lazy" decoding="async" src={fotoEnAncho(imagen, tamano * 3)} alt="" onLoad={() => setLista(imagen)} onError={() => setRota(imagen)} />
+      ) : null}
     </span>
   );
 }

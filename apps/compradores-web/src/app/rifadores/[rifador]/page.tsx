@@ -134,7 +134,7 @@ function Perfil({ datos, vacio }: { datos: DatosPerfil; vacio: boolean }) {
     <>
       {bloqueado ? (
         <PerfilBloqueado
-          avatar={<Av nombre={rifador.nombre} tam={96} rifador siglas={rifador.iniciales} apagado />}
+          avatar={<Av nombre={rifador.nombre} tam={96} rifador siglas={rifador.iniciales} imagen={rifador.foto ?? null} apagado />}
           nombre={rifador.nombre}
           texto={`${conPunto(`Bloqueaste a ${rifador.nombre}`)} No puede escribirte.`}
           alDesbloquear={() => void desbloquear()}
@@ -142,7 +142,7 @@ function Perfil({ datos, vacio }: { datos: DatosPerfil; vacio: boolean }) {
       ) : (
         <>
           <CabezaPerfil
-            avatar={<Av nombre={rifador.nombre} tam={120} rifador verificado={rifador.verificado} siglas={rifador.iniciales} />}
+            avatar={<Av nombre={rifador.nombre} tam={120} rifador verificado={rifador.verificado} siglas={rifador.iniciales} imagen={rifador.foto ?? null} />}
             nombre={rifador.nombre}
             lugar={rifador.ciudad}
             descripcion={

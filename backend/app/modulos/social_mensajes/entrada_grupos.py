@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, aliased
 from app.core import eventos, proveedores, reloj
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.archivos import enlaces
 from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import Archivo
 from app.modulos.auditoria import servicio as auditoria
@@ -114,7 +115,7 @@ def fichas(db: Session, convs: list[Conversacion], visor: uuid.UUID | None) -> l
                 if c.categoria and se_ve
                 else None,
                 "publico": c.publico,
-                "foto_url": f"/grupos/{c.codigo}/foto" if c.foto_ref and se_ve else None,
+                "foto_url": enlaces.foto_grupo(c.codigo, c.foto_ref) if se_ve else None,
                 "tu_tambien": dentro,
                 "mi_estado": p.estado
                 if p and p.estado in (_ACTIVO, EstadoParticipante.INVITADO, EstadoParticipante.SOLICITADO)
@@ -177,11 +178,12 @@ def vista_enlace(db: Session, usuario: Usuario | None, codigo: str) -> dict[str,
     if usuario is None:
         return publica
     p = grupos.participante(db, conv, usuario.id)
+    foto = enlaces.foto_grupo(conv.codigo, conv.foto_ref)
     return {
         "grupo_id": str(conv.id),
         "codigo": conv.codigo,
         **publica,
-        "foto_url": f"/grupos/{conv.codigo}/foto?enlace={conv.enlace_codigo}" if conv.foto_ref else None,
+        "foto_url": f"{foto}&enlace={conv.enlace_codigo}" if foto else None,
         "publico": conv.publico,
         "ya_eres_miembro": bool(p and p.estado == _ACTIVO),
         "solicitud_enviada": bool(p and p.estado == EstadoParticipante.SOLICITADO),

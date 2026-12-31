@@ -36,6 +36,8 @@ export interface ReclamoRegalo {
 export interface GanadorRegalo {
   id: string;
   alias: string;
+  /** Dirección de su foto, si tiene y la muestra. Cambia cuando la persona cambia la foto. */
+  foto?: string;
   puesto: number;
   /** Entró porque otra persona no dejó sus datos. */
   suplente: boolean;

@@ -68,7 +68,7 @@ def test_lo_que_activa_en_privacidad_se_muestra(cliente, db) -> None:
     )
     assert r.status_code == 200 and r.json()["mensaje"] == "Guardamos tus cambios."
     otro = cliente.get("/compradores/laura.r", headers=cabeceras(t_andres)).json()
-    assert otro["foto_url"] == f"/perfiles/{laura.codigo}/foto"
+    assert otro["foto_url"].startswith(f"/perfiles/{laura.codigo}/foto?v=")
     assert [i["nombre"] for i in otro["intereses"]] == ["Motos", "Hogar"]
     assert otro["siguiendo"]["cantidad"] == 1
     assert otro["nota_privacidad"] == "laura.r eligió mostrar solo su alias, su foto, sus intereses y a quién sigue."

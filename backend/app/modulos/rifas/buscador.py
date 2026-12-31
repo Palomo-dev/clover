@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.core import proveedores, reloj
 from app.core.paginacion import Paginacion
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.archivos import enlaces
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.rifadores.modelos import EstadoVerificacion, PerfilRifador
@@ -143,7 +144,12 @@ def _rifas(db: Session, filas: list[Rifa], persona: LugarPersona) -> list[dict[s
                 "grupo": grupos.get((r.categoria or "").lower()),
                 "es_combo": r.es_combo,
                 "portada_url": f"/rifas/{r.codigo}/portada" if r.id in portadas else None,
-                "rifador": {"id": codigo, "nombre": perfil.nombre_titular, "verificado": perfil.verificado},
+                "rifador": {
+                    "id": codigo,
+                    "nombre": perfil.nombre_titular,
+                    "verificado": perfil.verificado,
+                    "foto_url": enlaces.foto_perfil(codigo, perfil.foto_ref),
+                },
                 "precio": r.precio_boleto,
                 "moneda": r.moneda,
                 "fecha_sorteo": srv.bogota(r.fecha_sorteo),
@@ -187,7 +193,7 @@ def _rifadores(db: Session, filas: list[Any], quien: _Quien) -> list[dict[str, A
             "alias": busqueda.alias_elegido(alias.get(p.usuario_id)),
             "ciudad": p.ciudad,
             "verificado": p.verificado,
-            "foto_url": f"/perfiles/{u.codigo}/foto" if p.foto_ref else None,
+            "foto_url": enlaces.foto_perfil(u.codigo, p.foto_ref),
             "rifas_en_venta": en_venta.get(p.usuario_id, 0),
             "lo_sigo": p.usuario_id in sigo,
         }

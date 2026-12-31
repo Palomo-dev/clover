@@ -10,7 +10,7 @@ import { formatearCantidad, type Conversacion, type Grupo, type TipoConversacion
 import { Boton, Buscador, Chip, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { EstadoCentrado, horaAhora, useUltimos } from '@/locales/kit';
-import { Av, AvatarIA, Caja, MenuMas, cuandoCorto, plural, useAvisos, type FilaMas } from './comun';
+import { Av, AvatarIA, Caja, CajaGrupo, MenuMas, cuandoCorto, plural, useAvisos, type FilaMas } from './comun';
 import { useMensajesNuevos } from './en-vivo';
 import { DialogoBloquear, DialogoReportar } from './dialogos';
 import { bandeja, conCambios, useAjustar, useBandeja } from './estado-bandeja';
@@ -247,7 +247,7 @@ export function ListaMensajes({ l, aviso, centro }: { l: Lista; aviso?: ReactNod
               {bloqueados
                 ? filas.map((c) => (
                     <li key={c.id} className="rw-m-fila">
-                      <Av alias={c.titulo} />
+                      <Av alias={c.titulo} foto={c.foto} />
                       <span className="rw-m-fila__texto">
                         <b>{c.titulo}</b>
                         <span>{c.ultimo && c.instante ? `Última vez: ${cuandoCorto(c.instante, d.hoy)}` : 'Todavía no hay mensajes'}</span>
@@ -483,7 +483,7 @@ function FilaConversacion({ c, hoy, q, abierta, silenciada, opciones, grupo }: {
       }}
     >
       <Link href={grupo && c.tipo === 'grupo' ? `/mensajes/grupos?grupo=${grupo.id}` : `/mensajes/${c.id}`} onClick={() => bandeja.marcar(c, 0)} {...(abierta ? { 'aria-current': 'true' as const } : {})}>
-        {c.tipo === 'comprador' ? <Av alias={c.titulo} /> : <Caja icono={c.tipo === 'canal' ? 'canal' : 'usuarios'} tono={c.tipo === 'canal' ? 'pino' : 'menta'} />}
+        {c.tipo === 'comprador' ? <Av alias={c.titulo} foto={c.foto} /> : c.tipo === 'grupo' ? <CajaGrupo grupo={{ id: c.id, conFoto: Boolean(c.foto), ...(c.foto ? { foto: c.foto } : {}) }} lado={48} /> : <Caja icono="canal" tono="pino" />}
         <span className="rw-m-fila__texto">
           <b>
             <Resaltado texto={titulo} q={q} />

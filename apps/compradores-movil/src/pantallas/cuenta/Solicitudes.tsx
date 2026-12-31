@@ -26,7 +26,7 @@ function Contenido() {
             {c.datos.map((s, i) => (
               <Fila
                 key={s.id}
-                izquierda={<AvatarF3 iniciales={iniciales(s.nombre)} tamano={48} />}
+                izquierda={<AvatarF3 iniciales={iniciales(s.nombre)} foto={s.foto} tamano={48} />}
                 titulo={s.nombre}
                 detalle={`${s.vistaPrevia} · ${fechaBandeja(s.fecha, new Date())}`}
                 linea={i < c.datos.length - 1}

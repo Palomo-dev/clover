@@ -206,12 +206,13 @@ export default function C30Asistente() {
   const preguntar = useCallback(
     async (pregunta: string) => {
       const mio = ++turno.current;
+      // La respuesta llena la misma burbuja que decía «pensando»: si fuera otra, el chat daría un salto.
+      const id = nuevoId("as");
       setPensando(true);
-      setItems((l) => [...l.filter((i) => i.tipo !== "pensando"), { tipo: "pensando", id: "pensando" }]);
+      setItems((l) => [...l.filter((i) => i.tipo !== "pensando"), { tipo: "pensando", id }]);
       try {
         const r = await repo.preguntarAsistente(pregunta);
         if (mio !== turno.current) return;
-        const id = nuevoId("as");
         const sesion = r.confirmacion ? await repo.sesion().catch(() => null) : app.sesion;
         if (mio !== turno.current) return;
         if (r.confirmacion && (!sesion || !sesion.mayorDeEdad)) {
@@ -223,7 +224,7 @@ export default function C30Asistente() {
         }
       } catch {
         if (mio !== turno.current) return;
-        setItems((l) => [...l.filter((i) => i.tipo !== "pensando"), { tipo: "error", id: nuevoId("error"), pregunta }]);
+        setItems((l) => [...l.filter((i) => i.tipo !== "pensando"), { tipo: "error", id, pregunta }]);
       } finally {
         if (mio === turno.current) setPensando(false);
       }

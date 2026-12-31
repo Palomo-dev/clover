@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core import proveedores
 from app.modulos.acceso.modelos import ROLES_PANEL, Usuario, UsuarioRol
+from app.modulos.archivos import enlaces
 from app.modulos.rifadores.modelos import EstadoVerificacion, PerfilRifador
 
 
@@ -64,7 +65,7 @@ def personas(db: Session, ids: set[uuid.UUID | None]) -> dict[uuid.UUID, Persona
                 True,
                 p.estado_verificacion == EstadoVerificacion.APROBADA,
                 p.foto_ref,
-                f"/perfiles/{u.codigo}/foto" if p.foto_ref else None,
+                enlaces.foto_perfil(u.codigo, p.foto_ref),
             )
         else:
             ficha = fichas.get(uid) or {}

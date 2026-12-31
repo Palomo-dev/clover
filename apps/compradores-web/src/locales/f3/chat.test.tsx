@@ -4,7 +4,7 @@ import { AVISO_TELEFONO_REMITENTE, Burbuja, Hilo, Redactar } from './chat';
 import type { Mensaje } from '@clover/datos-compradores';
 import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
 import { ponerRepositorio, ProveedorDatos } from '@/datos/proveedor';
-import { useHilo } from './hilo';
+import { claveDe, useHilo } from './hilo';
 import { useNoLeidos } from '../navegacion';
 
 vi.mock('next/navigation', () => ({
@@ -20,7 +20,7 @@ function Conversacion() {
     <>
       <Hilo etiqueta="Mensajes" cuenta={hilo.todos.length}>
         {hilo.todos.map((m) => (
-          <Burbuja key={m.id} m={m} />
+          <Burbuja key={claveDe(m)} m={m} />
         ))}
       </Hilo>
       <Redactar marcador="Escribe un mensaje" alEnviar={(t) => void hilo.enviar(t)} />
@@ -122,6 +122,33 @@ describe('C25 · Un chat abierto', () => {
     expect(await screen.findByText('Sí, a todo el país', undefined, { timeout: 9500 })).toBeTruthy();
     ponerRepositorio(base);
   }, 15000);
+
+  it('la burbuja que sale es la misma que confirma el servidor: no se vuelve a pintar', async () => {
+    const lista = [mensaje('m-1', 'contraparte', 'Hola')];
+    const base = crearRepositorioEjemplo();
+    let contestar: () => void = () => undefined;
+    ponerRepositorio({
+      ...base,
+      modo: 'api',
+      mensajes: () => Promise.resolve([...lista]),
+      enviarMensaje: (_id: string, texto: string, con: { idCliente?: string } = {}) => {
+        const m = { ...mensaje('m-2', 'yo', texto), ...(con.idCliente ? { idCliente: con.idCliente } : {}) };
+        lista.push(m);
+        return new Promise<Mensaje>((ok) => (contestar = () => ok(m)));
+      },
+    } as unknown as typeof base);
+    render(<Conversacion />);
+    await screen.findByText('Hola');
+    const campo = screen.getByLabelText('Escribe un mensaje');
+    fireEvent.change(campo, { target: { value: '¿Hacen envíos?' } });
+    fireEvent.keyDown(campo, { key: 'Enter' });
+    const sale = screen.getByText('¿Hacen envíos?');
+    expect(screen.queryByText(/Enviando/)).toBeNull();
+    contestar();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.getAllByText('¿Hacen envíos?')).toEqual([sale]);
+    ponerRepositorio(base);
+  });
 
   it('al leer, el número de Mensajes en el menú baja sin cambiar de página', async () => {
     let sinLeer = 2;

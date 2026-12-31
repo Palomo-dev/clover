@@ -21,15 +21,24 @@ export function inicialesDe(alias: string): string | undefined {
   return ((partes[0]?.[0] ?? alias[0] ?? "") + (partes[1]?.[0] ?? partes[0]?.[1] ?? "")).toUpperCase();
 }
 
+/** Dónde está su foto en el panel. Sin foto, el avatar se queda con las iniciales. Solo personas (`US-…`), no el equipo. */
+export const fotoDe = (codigo: string | undefined): { imagen?: string } => (codigo?.startsWith("US-") ? { imagen: `/perfiles/${codigo}/foto` } : {});
+
+/** La foto de una persona, o sus iniciales: chica en las listas y grande junto al título del detalle. */
+export function FotoPersona({ id, nombre, grande = false }: { id: string | undefined; nombre: string | null | undefined; grande?: boolean }) {
+  const iniciales = nombre ? inicialesDe(nombre) : "?";
+  return <Avatar decorativo nombre={nombre ?? ""} {...(grande ? { className: "pn-avatar" } : {})} {...(iniciales ? { iniciales } : {})} {...fotoDe(id)} />;
+}
+
 /** «@juanca88»; una empresa se escribe con su nombre. */
 export const conArroba = (alias: string) => (alias.includes(" ") ? alias : `@${alias}`);
 
 /** Lo que escribió una persona: avatar, nombre, cuándo y el texto. */
-export function MensajeDe({ nombre, cuando: iso, nota, children }: { nombre: string; cuando?: string | undefined; nota?: string; children: ReactNode }) {
+export function MensajeDe({ nombre, codigo, cuando: iso, nota, children }: { nombre: string; /** `US-…`, para su foto. */ codigo?: string | undefined; cuando?: string | undefined; nota?: string; children: ReactNode }) {
   const iniciales = inicialesDe(nombre);
   return (
     <div className="pn-mensaje">
-      <Avatar nombre={nombre} decorativo {...(iniciales ? { iniciales } : {})} />
+      <Avatar nombre={nombre} decorativo {...fotoDe(codigo)} {...(iniciales ? { iniciales } : {})} />
       <div>
         <p>
           <b>{nombre}</b>{" "}

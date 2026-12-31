@@ -16,7 +16,7 @@ import { Icono } from "@/locales/Icono";
 import { BarraDecision, BotonConCandado, BotonEnlace, EnlaceQuieto, EnlaceTexto } from "@/locales/marco";
 import { esHoy, Etiq } from "@/locales/operacion/piezas";
 import { tienePermiso } from "@/reglas/permisos";
-import { burbujasDe, conArroba, Conversacion, MensajeDe, plazo } from "../conversacion";
+import { burbujasDe, conArroba, Conversacion, fotoDe, MensajeDe, plazo } from "../conversacion";
 import { EnlaceAccion } from "../EnlaceAccion";
 import { motivoSancion, textoMotivo, TIPO_USUARIO } from "../textos";
 import { DialogoCambiar, DialogoConfirmar, DialogoLevantar, DialogoPedirLevantar, DialogoRechazar, DialogoSegunda } from "./dialogos";
@@ -107,7 +107,7 @@ function LaPersona({ u, antes, motivos, nota, equipo }: { u: FichaUsuarioModerac
   return (
     <SeccionDetalle titulo="Persona">
       <div className="pn-quien">
-        <Avatar nombre={u.nombre ?? u.alias} iniciales={u.iniciales} decorativo />
+        <Avatar nombre={u.nombre ?? u.alias} iniciales={u.iniciales} decorativo {...fotoDe(u.id)} />
         <div>
           <b>{conArroba(u.alias)}</b>
           {u.nombre && u.nombre !== u.alias && <p>{u.nombre}</p>}
