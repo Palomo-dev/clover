@@ -451,6 +451,7 @@ export const EN: Catalogo = {
   'Queda en la rifa hasta el {f}': 'Stays in the raffle until {f}',
   'Nadie más la ve': 'Nobody else sees it',
   'Ya pasaron sus días y la borramos': 'Its days are up and we deleted it',
+  'La tiene Clover para revisarla. Nadie más la ve': 'Clover has it for review. No one else can see it',
   'Esta vez no quedó guardada': 'It wasn\'t saved this time',
   'Mostrar la grabación en la rifa': 'Show the recording in the raffle',
   'Compartir la grabación': 'Share the recording',

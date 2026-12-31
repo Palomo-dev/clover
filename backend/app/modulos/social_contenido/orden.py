@@ -17,8 +17,9 @@
 Lo que la persona ya vio sale después de todo lo que no ha visto, con sus mismos puntos: no desaparece.
 
 Nunca salen más de dos videos seguidos del mismo rifador si hay otros, y uno de cada diez es de algo distinto a lo de
-siempre. Nadie paga por salir primero. Entre los que quedan casi iguales (`CASI` puntos o menos), cuál va antes cambia
-con cada persona y cada vez que abre: si no, a todos les saldrían los mismos y los demás no los vería nadie.
+siempre. Nadie paga por salir primero. Entre los que le gustan igual y quedan casi iguales (`CASI` puntos o menos), cuál
+va antes cambia con cada persona y cada vez que abre: si no, a todos les saldrían los mismos y los demás no los vería
+nadie. Lo que sabemos que le gusta más nunca se decide a la suerte.
 
 La base ordena por partes (`MAXIMO` videos) y esa parte se guarda: lo que ya le salió no se repite mientras baja. Si
 en ese rato aprendimos algo de lo que le gusta, lo que falta se vuelve a ordenar (`salieron`).
@@ -359,16 +360,19 @@ def _acomodar(filas: list[Fila], distintos: list[Fila], peso_variedad: float, se
             continue
         rifadores = {x.rifador_id for x in salida[-3:]}
         categorias = {x.categoria for x in salida[-3:]}
-        pueden: list[tuple[float, float, int, float]] = []  # puntos, suerte, dónde está, variedad
+        pueden: list[tuple[float, float, int, float, float]] = []  # puntos, suerte, dónde está, variedad, gusto
         for n, (f, base, azar) in enumerate(quedan):
             if n >= VENTANA and pueden:
                 break
             if f.rifador_id == cansa:
                 continue
             v = peso_variedad * ((f.rifador_id not in rifadores) + (f.categoria not in categorias)) / 2
-            pueden.append((base + v, azar, n, v))
-        tope = max(pueden)[0] if pueden else 0.0
-        _, _, n, variedad = max((p for p in pueden if p[0] >= tope - CASI), key=lambda p: p[1], default=(0, 0, 0, 0.0))
+            pueden.append((base + v, azar, n, v, f.partes["gusto"]))
+        n, variedad = 0, 0.0
+        if pueden:
+            tope, _, _, _, gusto = max(pueden)
+            casi = [p for p in pueden if p[0] >= tope - CASI and p[4] >= gusto]
+            _, _, n, variedad, _ = max(casi, key=lambda p: p[1])
         elegido = quedan.pop(n)[0]
         elegido.partes["variedad"] = variedad
         salida.append(elegido)

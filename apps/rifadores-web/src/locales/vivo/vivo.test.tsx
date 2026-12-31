@@ -330,6 +330,7 @@ describe('cuando algo falla en vivo', () => {
       motivo: 'clover',
       cifras: { boletos: 0, seguidoresNuevos: 0, personas: 9, meGusta: 0, preguntasSinResponder: 0, segundos: 600 },
       corte: { motivo: 'Pide que le paguen por fuera de Clover', levantado: false },
+      grabacion: { estado: 'lista', visible: true },
     };
     let cortado = false;
     r.obtenerVivo = () => Promise.resolve(cortado ? { ...v, estado: 'nada', puede: false, ultimo } : v);
@@ -341,6 +342,9 @@ describe('cuando algo falla en vivo', () => {
     await avanzar(8_500);
     expect(await screen.findByRole('heading', { name: 'Clover cerró tu en vivo' })).toBeTruthy();
     expect(screen.getByText('Pide que le paguen por fuera de Clover')).toBeTruthy();
+    // Una grabación cortada no la ve nadie: no se ofrece mostrarla ni compartirla.
+    expect(screen.getByText('La tiene Clover para revisarla. Nadie más la ve')).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.getByRole('link', { name: 'Pedir que lo revisen' }).getAttribute('href')).toBe('/historial?seccion=soporte');
     expect(pistas.every((p) => p.readyState === 'ended')).toBe(true);
   });

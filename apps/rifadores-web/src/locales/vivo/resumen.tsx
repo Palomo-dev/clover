@@ -114,7 +114,7 @@ export function ResumenEnVivo({ id, rifa, vivo: alLlegar }: { id: string; rifa: 
                 final={<Icono nombre="adelante" tamano={20} />}
               />
             ) : null}
-            {g && conVideo ? (
+            {g && conVideo && !corte ? (
               <>
                 <li className="rv-fila">
                   <Icono nombre="video" />
@@ -131,7 +131,7 @@ export function ResumenEnVivo({ id, rifa, vivo: alLlegar }: { id: string; rifa: 
                 <Icono nombre="video" />
                 <span className="rv-renglon__texto">
                   <b>La grabación</b>
-                  <small>{g?.estado === 'borrada' ? 'Ya pasaron sus días y la borramos' : 'Esta vez no quedó guardada'}</small>
+                  <small>{conVideo ? 'La tiene Clover para revisarla. Nadie más la ve' : g?.estado === 'borrada' ? 'Ya pasaron sus días y la borramos' : 'Esta vez no quedó guardada'}</small>
                 </span>
               </li>
             )}

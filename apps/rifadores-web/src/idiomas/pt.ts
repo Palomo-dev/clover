@@ -450,6 +450,7 @@ export const PT: Catalogo = {
   'Queda en la rifa hasta el {f}': 'Fica na rifa até {f}',
   'Nadie más la ve': 'Ninguém mais vê',
   'Ya pasaron sus días y la borramos': 'O prazo acabou e nós apagamos',
+  'La tiene Clover para revisarla. Nadie más la ve': 'Está com a Clover para revisão. Ninguém mais a vê',
   'Esta vez no quedó guardada': 'Desta vez não ficou guardada',
   'Mostrar la grabación en la rifa': 'Mostrar a gravação na rifa',
   'Compartir la grabación': 'Compartilhar a gravação',
