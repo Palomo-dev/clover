@@ -32,21 +32,6 @@ describe("C1 · Rifas", () => {
     await fireEvent.press(screen.getAllByRole("button", { name: /Moto Yamaha MT-03 2027/ })[0]!);
     expect(rutas.push).toHaveBeenCalledWith(`/rifa/${MOTO}`);
   });
-
-  it("la búsqueda sin resultados muestra el estado vacío", async () => {
-    await pintar(<C1Rifas />);
-    await screen.findByText("Moto Yamaha MT-03 2027");
-    await fireEvent.changeText(screen.getByLabelText("Busca un premio o un rifador"), "yate");
-    expect(await screen.findByText('No encontramos rifas para "yate"')).toBeTruthy();
-  });
-
-  it("busca también por rifador y filtra por categoría", async () => {
-    await pintar(<C1Rifas />);
-    await screen.findByText("Moto Yamaha MT-03 2027");
-    await fireEvent.changeText(screen.getByLabelText("Busca un premio o un rifador"), "electro hogar");
-    expect(await screen.findByText("Lavadora 20 kg")).toBeTruthy();
-    expect(screen.queryByText("Moto Yamaha MT-03 2027")).toBeNull();
-  });
 });
 
 describe("C2 · Ficha de la rifa", () => {

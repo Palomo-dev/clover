@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Image, PixelRatio, View, type StyleProp, type ViewStyle } from "react-native";
 import { color, esquina } from "@clover/tokens";
 import { fotoEnAncho } from "@clover/tokens/fotos";
@@ -48,6 +49,8 @@ export function Avatar({
   testID,
 }: AvatarProps) {
   const oscuro = useTemaOscuro();
+  /* Si la foto no carga, van las iniciales: nunca un cuadro vacío. */
+  const [rota, setRota] = useState<string | null>(null);
   const enMenta = useNombreTema() === "menta";
   const forma = !rifador ? { borderRadius: tamano / 2 } : tamano >= 64 ? esquina.tarjeta : tamano === 32 ? ESQUINA_32 : esquina.celda;
   // Sobre negro o Pino, el Pino no resalta: pasa a Menta. Sobre Menta, el círculo pasa a blanco.
@@ -67,8 +70,8 @@ export function Avatar({
         style,
       ]}
     >
-      {imagen ? (
-        <Image source={{ uri: fotoEnAncho(imagen, PixelRatio.getPixelSizeForLayoutSize(tamano)) }} style={{ width: tamano, height: tamano }} accessibilityIgnoresInvertColors />
+      {imagen && imagen !== rota ? (
+        <Image source={{ uri: fotoEnAncho(imagen, PixelRatio.getPixelSizeForLayoutSize(tamano)) }} style={{ width: tamano, height: tamano }} accessibilityIgnoresInvertColors onError={() => setRota(imagen)} />
       ) : (
         <Texto
           nivel={NIVEL[tamano]}

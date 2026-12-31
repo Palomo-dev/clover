@@ -1,5 +1,5 @@
 import { useRef, type ComponentRef } from "react";
-import { StyleSheet, View, type StyleProp, type TextInput, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type StyleProp, type TextInput, type ViewStyle } from "react-native";
 import { color, espacio, medida } from "@clover/tokens";
 import { BotonIcono } from "../base/BotonIcono";
 import { Texto } from "../base/Texto";
@@ -8,12 +8,16 @@ import { estiloFamilia } from "../base/tipografia";
 import { Entrada } from "./Entrada";
 
 export interface BuscadorProps {
-  valor: string;
-  alCambiar: (valor: string) => void;
+  valor?: string;
+  alCambiar?: (valor: string) => void;
   /** Nombre accesible, y texto de ayuda si no hay `ayuda`: «Buscar rifas o rifadores». */
   etiqueta: string;
   /** Texto gris dentro de la caja, más corto que la etiqueta. */
   ayuda?: string;
+  /** La caja no se escribe aquí: al tocarla abre el buscador. */
+  alTocar?: () => void;
+  /** Con el teclado abierto desde que se muestra. */
+  enfocar?: boolean;
   /** Al enviar desde el teclado. */
   alBuscar?: (valor: string) => void;
   /** Con esta prop aparece el botón redondo de filtros, al lado. */
@@ -25,36 +29,48 @@ export interface BuscadorProps {
 }
 
 /** El único buscador de Clover (equivale a cl-buscador): píldora con lupa y, si hace falta, el botón de filtros aparte. */
-export function Buscador({ valor, alCambiar, etiqueta, ayuda = etiqueta, alBuscar, alFiltrar, filtros = 0, style, testID }: BuscadorProps) {
+export function Buscador({ valor = "", alCambiar, etiqueta, ayuda = etiqueta, alTocar, enfocar, alBuscar, alFiltrar, filtros = 0, style, testID }: BuscadorProps) {
   const tema = useTema();
   const caja = useRef<ComponentRef<typeof TextInput>>(null);
+  const borrar =
+    valor && alCambiar ? (
+      <BotonIcono
+        icono="cerrar"
+        etiqueta="Borrar la búsqueda"
+        tamanoIcono={16}
+        onPress={() => {
+          alCambiar("");
+          caja.current?.focus();
+        }}
+        style={estilos.borrar}
+      />
+    ) : undefined;
   return (
     <View accessibilityRole="search" style={[estilos.fila, style]}>
-      <Entrada
-        ref={caja}
-        testID={testID}
-        tipo="buscar"
-        etiqueta={etiqueta}
-        marcador={ayuda}
-        valor={valor}
-        alCambiar={alCambiar}
-        onSubmitEditing={() => alBuscar?.(valor)}
-        style={estilos.caja}
-        final={
-          valor ? (
-            <BotonIcono
-              icono="cerrar"
-              etiqueta="Borrar la búsqueda"
-              tamanoIcono={16}
-              onPress={() => {
-                alCambiar("");
-                caja.current?.focus();
-              }}
-              style={estilos.borrar}
-            />
-          ) : undefined
-        }
-      />
+      {alTocar ? (
+        <View style={estilos.caja}>
+          <Pressable testID={testID} onPress={alTocar} accessibilityRole="button" accessibilityLabel={etiqueta} accessibilityValue={valor ? { text: valor } : undefined}>
+            <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Entrada tipo="buscar" marcador={ayuda} valor={valor} focusable={false} style={borrar ? estilos.conBorrar : undefined} />
+            </View>
+          </Pressable>
+          {borrar ? <View style={estilos.sobre}>{borrar}</View> : null}
+        </View>
+      ) : (
+        <Entrada
+          ref={caja}
+          testID={testID}
+          tipo="buscar"
+          etiqueta={etiqueta}
+          marcador={ayuda}
+          valor={valor}
+          alCambiar={alCambiar}
+          autoFocus={enfocar}
+          onSubmitEditing={() => alBuscar?.(valor)}
+          style={estilos.caja}
+          final={borrar}
+        />
+      )}
       {alFiltrar ? (
         <View>
           <BotonIcono
@@ -85,6 +101,8 @@ export function Buscador({ valor, alCambiar, etiqueta, ayuda = etiqueta, alBusca
 const estilos = StyleSheet.create({
   fila: { flexDirection: "row", alignItems: "center", gap: espacio[2] },
   caja: { flex: 1, minWidth: 0 },
+  conBorrar: { paddingRight: 48 },
+  sobre: { position: "absolute", right: 8, top: 0, bottom: 0, justifyContent: "center" },
   borrar: { width: 36, height: medida.areaTactil - 4 },
   cuenta: {
     position: "absolute",

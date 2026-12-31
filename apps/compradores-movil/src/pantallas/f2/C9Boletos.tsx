@@ -34,7 +34,7 @@ import { color, espacio, esquina } from "@/tema";
 import { useControl, useExcluida } from "@/estado/control";
 import { AvisoSinLimite, BannerExcluido } from "../control/enCompra";
 import { RegaloAviso } from "../cuenta/regalo-entradas";
-import { dibujoCategoria } from "../comun/rifa";
+import { dibujoCategoria, FotoRifa } from "../comun/rifa";
 import { FichaNumero } from "./comun/componentes";
 import { useAhora } from "./comun/estado";
 import { cuentaRegresiva } from "./comun/texto";
@@ -281,9 +281,13 @@ function FilaGrupo({ grupo, ahora, linea }: { grupo: Grupo; ahora: Date; linea: 
         accessibilityLabel={`${rifa.nombre}, ${cuenta?.hablado ?? detalle}, ${boletos.length === 1 ? "boleto" : "boletos"} ${boletos.map((b) => num(b.numero)).join(", ")}`}
         style={{ flexDirection: "row", alignItems: "center", gap: 14 }}
       >
-        <View style={[{ width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: color.energia }, esquina.celda]}>
-          <Ilustracion categoria={dibujoCategoria(rifa)} tamano={32} />
-        </View>
+        {rifa.portada ? (
+          <FotoRifa rifa={rifa} proporcion="1:1" style={[{ width: 44 }, esquina.celda]} />
+        ) : (
+          <View style={[{ width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: color.energia }, esquina.celda]}>
+            <Ilustracion categoria={dibujoCategoria(rifa)} tamano={32} />
+          </View>
+        )}
         <View style={{ flex: 1, gap: 1 }}>
           <Texto nivel="h3">{rifa.nombre}</Texto>
           <Texto nivel="pie" tono="2">

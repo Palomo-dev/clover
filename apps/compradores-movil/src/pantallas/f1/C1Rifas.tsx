@@ -1,24 +1,25 @@
 /**
- * C1 · Rifas. Catálogo de rifas en venta: tu ciudad, buscador, categorías, hojas «Filtros» y «Ordenar», y las tarjetas.
+ * C1 · Rifas. Catálogo de rifas en venta: tu ciudad, la caja que abre el buscador, categorías, hojas «Filtros» y «Ordenar», y las tarjetas.
  * Por cercanía va en secciones: solo en tu ciudad, en tu departamento y en todo el país.
  * Se abre también con `?categoria=`, `?grupo=combos`, `?minimo=no` y `?orden=cerca`.
  */
-import { CATEGORIAS, cantidad, miles, porCercania, type Categoria, type FiltroRifas, type Loteria, type LugarVenta, type Rifa, type Rifador } from "@clover/datos-compradores";
+import { CATEGORIAS, cantidad, porCercania, type Categoria, type FiltroRifas, type Rifa, type Rifador } from "@clover/datos-compradores";
 import { router, useLocalSearchParams, useScrollToTop } from "expo-router";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useInvitado } from "@/datos/invitado";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { useLugar } from "@/estado/ciudad";
 import { Traducida, useIdioma } from "@/idiomas";
-import { Aviso, Avatar, Boton, Cabecera, CajaIcono, Chip, Enlace, ErrorCarga, Esqueleto, Estado, FilaChips, Hoja, LineaResponsable, Pantalla, Tarjeta, Texto, useHuecoInferior } from "@/locales";
+import { Aviso, Avatar, Boton, Cabecera, CajaIcono, Chip, Enlace, ErrorCarga, Esqueleto, Estado, Hoja, LineaResponsable, Pantalla, Tarjeta, Texto, useHuecoInferior } from "@/locales";
 import { espacio, margen } from "@/tema";
 import { TarjetaDeRifa } from "../comun/rifa";
 import { AvisoCiudad, AvisoViaje, BotonCiudad } from "../compra2026/lugar";
 import { useSinRifas } from "../control/enCompra";
 import { Campana } from "../cuenta/avisos-comun";
 import { useAlVolver } from "../cuenta/gustos-comun";
+import { aplicar, cuentaFiltros, HojaFiltros, SIN_FILTROS, type Filtros } from "./comun/filtros";
 import { OpcionUnica } from "./comun/piezas";
 import { Bloque, Buscador } from "@clover/ui-movil";
 
@@ -33,61 +34,10 @@ const ORDENES: { valor: Orden; texto: string; repo: NonNullable<FiltroRifas["ord
   { valor: "recientes", texto: "Más recientes", repo: "recomendadas" },
 ];
 
-const PRECIOS = [
-  { texto: "Hasta $ 20.000", min: 0, max: 20000 },
-  { texto: "$ 20.000 a $ 50.000", min: 20000, max: 50000 },
-  { texto: "$ 50.000 a $ 100.000", min: 50000, max: 100000 },
-  { texto: "Más de $ 100.000", min: 100000, max: Number.POSITIVE_INFINITY },
-] as const;
-const FECHAS = ["Esta semana", "Este mes", "Próximos 3 meses", "Más adelante"] as const;
-const LOTERIAS: Loteria[] = ["Medellín", "Manizales", "Bogotá", "Boyacá"];
-
-interface Filtros {
-  precio: number | null;
-  fecha: (typeof FECHAS)[number] | null;
-  cantidad: number | null;
-  loteria: Loteria | null;
-  /** Dónde se vende. */
-  lugar: LugarVenta["tipo"] | null;
-  /** Solo las que se compran de a un boleto. */
-  sinMinimo: boolean;
-}
-const SIN_FILTROS: Filtros = { precio: null, fecha: null, cantidad: null, loteria: null, lugar: null, sinMinimo: false };
 /** Cuántas de todo el país se ven cuando no hay locales. */
 const PRIMERAS = 2;
 
 type Elemento = { clave: string; rifa: Rifa; destacada: boolean } | { clave: string; seccion: string; cuantas: number; enlace?: { texto: string; onPress: () => void } };
-const DIA = 24 * 60 * 60 * 1000;
-
-function normalizar(t: string): string {
-  return t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-}
-
-function cumpleFecha(rifa: Rifa, f: Filtros["fecha"], ahora: Date): boolean {
-  if (!f) return true;
-  const t = Date.parse(rifa.fechaSorteo) - ahora.getTime();
-  if (f === "Esta semana") return t <= 7 * DIA;
-  if (f === "Este mes") {
-    const fin = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 1).getTime();
-    return Date.parse(rifa.fechaSorteo) < fin;
-  }
-  if (f === "Próximos 3 meses") return t <= 90 * DIA;
-  return t > 90 * DIA;
-}
-
-function aplicar(rifas: Rifa[], f: Filtros, ahora: Date): Rifa[] {
-  return rifas.filter((r) => {
-    const precio = f.precio === null ? null : PRECIOS[f.precio];
-    if (precio && (r.precioBoleto < precio.min || r.precioBoleto > precio.max)) return false;
-    if (f.cantidad !== null && r.cantidadBoletos !== f.cantidad) return false;
-    if (f.loteria && r.loteria !== f.loteria) return false;
-    if (f.lugar && (r.lugar?.tipo ?? "pais") !== f.lugar) return false;
-    if (f.sinMinimo && (r.compraMinima ?? 1) > 1) return false;
-    return cumpleFecha(r, f.fecha, ahora);
-  });
-}
-
-const cuentaFiltros = (f: Filtros) => [f.precio, f.fecha, f.cantidad, f.loteria, f.lugar].filter((v) => v !== null).length + (f.sinMinimo ? 1 : 0);
 
 export default function C1Rifas() {
   const sinRifas = useSinRifas();
@@ -103,14 +53,12 @@ function Catalogo() {
   const { t } = useIdioma();
   const repo = useRepositorio();
   const { sesion, avisar } = useApp();
-  const parametros = useLocalSearchParams<{ categoria?: string; grupo?: string; minimo?: string; orden?: string }>();
+  const parametros = useLocalSearchParams<{ categoria?: string; grupo?: string; minimo?: string; orden?: string; vez?: string }>();
   const { ciudad, elegida, listo: lugarListo } = useLugar();
   const [categoria, setCategoria] = useState<Categoria | "Todas" | "Combos">("Todas");
   const [todasDelPais, setTodasDelPais] = useState(false);
-  const [busqueda, setBusqueda] = useState("");
   const [orden, setOrden] = useState<Orden>("para_ti");
   const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS);
-  const [borrador, setBorrador] = useState<Filtros>(SIN_FILTROS);
   const [hoja, setHoja] = useState<"filtros" | "ordenar" | null>(null);
   const invitado = useInvitado();
   const intereses = sesion?.intereses ?? invitado.intereses;
@@ -123,12 +71,13 @@ function Catalogo() {
 
   /* «Ver rifas parecidas» (C2) abre el catálogo filtrado por categoría. */
   const [parametroVisto, setParametroVisto] = useState<string | undefined>(undefined);
-  const parametro = [parametros.categoria, parametros.grupo, parametros.minimo, parametros.orden].join("|");
+  const parametro = [parametros.categoria, parametros.grupo, parametros.minimo, parametros.orden, parametros.vez].join("|");
   if (parametro !== parametroVisto) {
     setParametroVisto(parametro);
     const c = parametros.categoria;
     if (c && (CATEGORIAS as readonly string[]).includes(c)) setCategoria(c as Categoria);
     if (parametros.grupo === "combos") setCategoria("Combos");
+    if (parametros.vez) setFiltros(SIN_FILTROS);
     if (parametros.minimo === "no") setFiltros((f) => ({ ...f, sinMinimo: true }));
     if (parametros.orden === "cerca") setOrden("cerca");
   }
@@ -157,18 +106,9 @@ function Catalogo() {
   const rifadorDe = (id: string) => datos?.rifadores.find((x) => x.id === id);
   const base = useMemo(() => {
     if (!datos) return [];
-    const q = normalizar(busqueda);
-    return datos.rifas.filter((r) => {
-      if (categoria === "Combos" ? !r.esCombo : categoria !== "Todas" && r.categoria !== categoria) return false;
-      if (!q) return true;
-      const rifador = datos.rifadores.find((x) => x.id === r.rifadorId)?.nombre ?? "";
-      return normalizar(r.nombre).includes(q) || normalizar(rifador).includes(q);
-    });
-  }, [datos, busqueda, categoria]);
+    return datos.rifas.filter((r) => (categoria === "Combos" ? r.esCombo : categoria === "Todas" || r.categoria === categoria));
+  }, [datos, categoria]);
   const visibles = useMemo(() => aplicar(base, filtros, ahora), [base, filtros, ahora]);
-  const enBorrador = useMemo(() => aplicar(base, borrador, ahora).length, [base, borrador, ahora]);
-  /* La cantidad de boletos no es una lista fija: se ofrecen los tamaños que hay en el catálogo. */
-  const tamanos = useMemo(() => [...new Set((datos?.rifas ?? []).map((r) => r.cantidadBoletos))].sort((a, b) => a - b), [datos]);
 
   const categorias: (Categoria | "Todas" | "Combos")[] = ["Todas", "Combos", ...intereses, ...CATEGORIAS.filter((c) => !intereses.includes(c))];
   const nFiltros = cuentaFiltros(filtros);
@@ -191,8 +131,8 @@ function Catalogo() {
     setCategoria("Todas");
   };
 
-  /* Por cercanía, o sin ciudad: el catálogo va por lugar. Con algo buscado o filtrado, la lista de siempre. */
-  const limpio = !busqueda.trim() && nFiltros === 0 && categoria === "Todas";
+  /* Por cercanía, o sin ciudad: el catálogo va por lugar. Con algo filtrado, la lista de siempre. */
+  const limpio = nFiltros === 0 && categoria === "Todas";
   const cerca = orden === "cerca" && ciudad !== null && limpio ? porCercania(visibles) : null;
   const sinLocales = cerca !== null && visibles.length > 0 && cerca.municipio.length === 0 && cerca.departamento.length === 0;
   const sinCiudad = lugarListo && !ciudad && limpio && orden === "para_ti";
@@ -201,7 +141,6 @@ function Catalogo() {
     setOrden("cerca");
     setFiltros(SIN_FILTROS);
     setCategoria("Todas");
-    setBusqueda("");
     setTodasDelPais(false);
     lista.current?.scrollToOffset({ offset: 0, animated: false });
   };
@@ -238,15 +177,11 @@ function Catalogo() {
         <BotonCiudad onElegir={verMirando} />
       </View>
       <Buscador
-        valor={busqueda}
-        alCambiar={setBusqueda}
+        alTocar={() => router.push("/buscar")}
         etiqueta={t("Busca un premio o un rifador")}
         ayuda={t("Busca premio o rifador")}
         filtros={nFiltros}
-        alFiltrar={() => {
-          setBorrador(filtros);
-          setHoja("filtros");
-        }}
+        alFiltrar={() => setHoja("filtros")}
       />
       {porLugar ? null : (
         <>
@@ -344,16 +279,7 @@ function Catalogo() {
             </View>
           }
           ListEmptyComponent={
-            busqueda.trim() && nFiltros === 0 ? (
-              <Estado icono="buscar" titulo={`No encontramos rifas para "${busqueda.trim()}"`} texto="Revisa cómo lo escribiste o busca por categoría." />
-            ) : (
-              <Estado
-                icono="buscar"
-                titulo="No hay rifas con estos filtros"
-                texto="Prueba con otro precio u otra fecha de sorteo."
-                accion={{ texto: "Quitar filtros", onPress: quitarFiltros }}
-              />
-            )
+            <Estado icono="buscar" titulo="No hay rifas con estos filtros" texto="Prueba con otro precio u otra fecha de sorteo." accion={{ texto: "Quitar filtros", onPress: quitarFiltros }} />
           }
           renderItem={({ item }) =>
             "seccion" in item ? (
@@ -380,70 +306,15 @@ function Catalogo() {
         />
       )}
 
-      <Hoja
+      <HojaFiltros
         visible={hoja === "filtros"}
         onCerrar={() => setHoja(null)}
-        titulo="Filtros"
-        acciones={
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <Boton variante="secundario" style={{ flex: 1 }} onPress={() => setBorrador(SIN_FILTROS)}>
-              Limpiar
-            </Boton>
-            <Boton
-              style={{ flex: 2 }}
-              onPress={() => {
-                setFiltros(borrador);
-                setHoja(null);
-              }}
-            >
-              {`Ver ${cantidad(enBorrador, "rifa")}`}
-            </Boton>
-          </View>
-        }
-      >
-        {ciudad ? (
-          <GrupoFiltro titulo="Dónde se vende">
-            {([["municipio", `Solo ${ciudad.nombre}`], ["departamento", ciudad.departamento], ["pais", "Todo el país"]] as const).map(([valor, texto]) => (
-              <Chip key={valor} activo={borrador.lugar === valor} onPress={() => setBorrador((b) => ({ ...b, lugar: b.lugar === valor ? null : valor }))}>
-                {texto}
-              </Chip>
-            ))}
-          </GrupoFiltro>
-        ) : null}
-        <GrupoFiltro titulo="Precio del boleto">
-          {PRECIOS.map((p, i) => (
-            <Chip key={p.texto} activo={borrador.precio === i} onPress={() => setBorrador((b) => ({ ...b, precio: b.precio === i ? null : i }))}>
-              {p.texto}
-            </Chip>
-          ))}
-        </GrupoFiltro>
-        <GrupoFiltro titulo="Compra mínima">
-          <Chip activo={borrador.sinMinimo} onPress={() => setBorrador((b) => ({ ...b, sinMinimo: !b.sinMinimo }))}>
-            Sin mínimo
-          </Chip>
-        </GrupoFiltro>
-        <GrupoFiltro titulo="Fecha del sorteo">
-          {FECHAS.map((f) => (
-            <Chip key={f} activo={borrador.fecha === f} onPress={() => setBorrador((b) => ({ ...b, fecha: b.fecha === f ? null : f }))}>
-              {f}
-            </Chip>
-          ))}
-        </GrupoFiltro>
-        <GrupoFiltro titulo="Cantidad de boletos" ayuda="Menos boletos, más probabilidad de que salga el tuyo.">
-          {tamanos.map((n) => (
-            <Chip key={n} activo={borrador.cantidad === n} onPress={() => setBorrador((b) => ({ ...b, cantidad: b.cantidad === n ? null : n }))}>
-              {miles(n)}
-            </Chip>
-          ))}
-        </GrupoFiltro>
-        <GrupoFiltro titulo="Lotería">
-          {LOTERIAS.map((l) => (
-            <Chip key={l} activo={borrador.loteria === l} onPress={() => setBorrador((b) => ({ ...b, loteria: b.loteria === l ? null : l }))}>
-              {l}
-            </Chip>
-          ))}
-        </GrupoFiltro>
-      </Hoja>
+        filtros={filtros}
+        onAplicar={setFiltros}
+        rifas={base}
+        tamanos={datos?.rifas}
+        ciudad={ciudad}
+      />
 
       <Hoja visible={hoja === "ordenar"} onCerrar={() => setHoja(null)} titulo="Ordenar">
         <View accessibilityRole="radiogroup">
@@ -467,21 +338,5 @@ function Catalogo() {
       <AvisoViaje onElegir={verMirando} />
       <AvisoCiudad onDeshacer={() => setOrden("para_ti")} />
     </Pantalla>
-  );
-}
-
-function GrupoFiltro({ titulo, ayuda, children }: { titulo: string; ayuda?: string; children: ReactNode }) {
-  return (
-    <View style={{ gap: espacio[2] }}>
-      <Texto nivel="h3" accessibilityRole="header">
-        {titulo}
-      </Texto>
-      <FilaChips>{children}</FilaChips>
-      {ayuda ? (
-        <Texto nivel="datoPie" tono="2">
-          {ayuda}
-        </Texto>
-      ) : null}
-    </View>
   );
 }

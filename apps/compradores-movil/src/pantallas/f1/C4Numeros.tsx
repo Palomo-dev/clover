@@ -24,7 +24,7 @@ import {
   type Rifa,
 } from "@clover/datos-compradores";
 import { CeldaNumero, Entrada, LeyendaNumeros, Notificacion, NumerosElegidos, useReducirMovimiento, type EstadoNumero as EstadoVisual } from "@clover/ui-movil";
-import { useIsFocused, useLocalSearchParams } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
@@ -47,6 +47,8 @@ const CELDA_ESPACIO = 8;
 /** El estado del repositorio, con el nombre que usa la celda compartida. */
 const VISUAL: Record<EstadoNumero, EstadoVisual> = { disponible: "libre", reservado: "reservado", vendido: "vendido", tuyo: "tuyo" };
 const HABLADO: Record<EstadoNumero, string> = { disponible: "disponible", reservado: "reservado por otra persona", vendido: "vendido", tuyo: "ya es tuyo" };
+const hablado = (n: Numero) => (n.reservaId ? "guardado para ti, falta pagarlo" : HABLADO[n.estado]);
+const irAPagar = (reservaId: string) => router.push(`/compra/${reservaId}`);
 interface AvisoC4 {
   texto: string;
   accion?: { texto: string; onPress: () => void };
@@ -315,6 +317,11 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
       }
       if (celda.estado === "vendido") {
         avisar({ texto: `El ${n} ya se vendió.` });
+        return;
+      }
+      if (celda.reservaId) {
+        const suya = celda.reservaId;
+        avisar({ texto: `El ${n} está guardado para ti. Falta pagarlo.`, accion: { texto: "Ir a pagar", onPress: () => irAPagar(suya) } }, 6000);
         return;
       }
       if (celda.estado === "tuyo") {
@@ -688,7 +695,7 @@ function ResultadoBusqueda({ resultado, elegidos, onElegir }: { resultado: Resul
   const { numero, cercanos } = resultado;
   const elegido = elegidos.includes(numero.numero);
   const libre = numero.estado === "disponible" || elegido;
-  const que = elegido ? "Ya lo elegiste" : libre ? "Está disponible" : numero.estado === "reservado" ? "Está reservado" : numero.estado === "tuyo" ? "Ya es tuyo" : "Ya se vendió";
+  const que = elegido ? "Ya lo elegiste" : numero.reservaId ? "Guardado para ti, falta pagarlo" : libre ? "Está disponible" : numero.estado === "reservado" ? "Está reservado" : numero.estado === "tuyo" ? "Ya es tuyo" : "Ya se vendió";
   return (
     <Tarjeta style={{ gap: espacio[3] }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }} accessibilityLiveRegion="polite">
@@ -704,6 +711,10 @@ function ResultadoBusqueda({ resultado, elegidos, onElegir }: { resultado: Resul
         {libre && !elegido ? (
           <Boton compacto onPress={() => onElegir(numero.numero)} etiqueta={`Elegir el ${numero.numero}`}>
             Elegir
+          </Boton>
+        ) : numero.reservaId && !elegido ? (
+          <Boton compacto onPress={() => irAPagar(numero.reservaId ?? "")}>
+            Ir a pagar
           </Boton>
         ) : null}
       </View>
@@ -849,7 +860,7 @@ const Celda = memo(function Celda({ celda, elegida, resaltada, reducir, onTocar 
         testID={`celda-${celda.numero}`}
         numero={celda.numero}
         estado={elegida ? "seleccionado" : VISUAL[celda.estado]}
-        etiqueta={`${celda.numero}, ${elegida ? "elegido por ti" : HABLADO[celda.estado]}`}
+        etiqueta={`${celda.numero}, ${elegida ? "elegido por ti" : hablado(celda)}`}
         onPress={() => onTocar(celda)}
         alTocarOcupado={() => onTocar(celda)}
         style={resaltada ? { borderWidth: 2, borderColor: color.estructura } : undefined}

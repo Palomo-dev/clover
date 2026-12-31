@@ -50,14 +50,14 @@ import { NoSeVendeAqui, PedirUbicacion, lugaresDeError, pideUbicacion } from '@/
 interface AvisoC4 {
   tipo: 'info' | 'error';
   texto: string;
-  accion?: { texto: string; tipo: 'reintentar' | 'azar' | 'deshacer'; numero?: string };
+  accion?: { texto: string; tipo: 'reintentar' | 'azar' | 'deshacer' | 'pagar'; numero?: string; reservaId?: string };
   ms?: number;
   clase?: string;
 }
 
 type Busqueda =
   | { tipo: 'disponible'; numero: string }
-  | { tipo: 'ocupado'; numero: string; estado: EstadoVisibleNumero; cercanos: string[]; terminan: string[] }
+  | { tipo: 'ocupado'; numero: string; estado: EstadoVisibleNumero; reservaId?: string; cercanos: string[]; terminan: string[] }
   | { tipo: 'error'; texto: string }
   | null;
 
@@ -332,6 +332,7 @@ export default function PaginaNumeros() {
   const hacerAccion = (accion: AvisoC4['accion']) => {
     if (accion?.tipo === 'reintentar') setVueltaLectura((v) => v + 1);
     if (accion?.tipo === 'azar') void azar();
+    if (accion?.tipo === 'pagar' && accion.reservaId) router.push(`/compra/${accion.reservaId}/${comprador ? 'pago' : 'ingreso'}`);
     if (accion?.tipo === 'deshacer') {
       setElegidos((e) => e.filter((x) => x !== accion.numero));
       setAviso(null);
@@ -397,6 +398,10 @@ export default function PaginaNumeros() {
       setAviso({ tipo: 'info', texto: `El ${n.numero} ya se vendió.`, ms: 6000 });
       return;
     }
+    if (n.reservaId) {
+      setAviso({ tipo: 'info', texto: `El ${n.numero} está guardado para ti. Falta pagarlo.`, ms: 6000, accion: { texto: 'Ir a pagar', tipo: 'pagar', reservaId: n.reservaId } });
+      return;
+    }
     if (estado === 'tuyo') {
       setAviso({ tipo: 'info', texto: `El ${n.numero} ya es tuyo.`, ms: 6000 });
       return;
@@ -458,7 +463,7 @@ export default function PaginaNumeros() {
         repo.numeros(id, { desde: Math.max(0, i - 30), hasta: Math.min(cantidad - 1, i + 30) }),
         Promise.all(iguales.map((x) => repo.buscarNumero(id, numeroBoleto(x, rifa.cifras)))),
       ]);
-      setBusqueda({ tipo: 'ocupado', numero: n.numero, estado: visible, cercanos: seis(cerca), terminan: seis(terminan) });
+      setBusqueda({ tipo: 'ocupado', numero: n.numero, estado: visible, ...(n.reservaId ? { reservaId: n.reservaId } : {}), cercanos: seis(cerca), terminan: seis(terminan) });
     } catch (e) {
       setBusqueda({ tipo: 'error', texto: e instanceof ErrorDatos ? e.message : 'Escribe un número.' });
     }
@@ -778,10 +783,15 @@ export default function PaginaNumeros() {
         <p>
           <b>
             <span className="cl-oculto">{busqueda.numero}: </span>
-            {TITULO_OCUPADO[busqueda.estado]}
+            {busqueda.reservaId ? 'Guardado para ti, falta pagarlo' : TITULO_OCUPADO[busqueda.estado]}
           </b>
           {busqueda.cercanos.length + busqueda.terminan.length > 0 ? 'Estos son los más parecidos' : 'No hay parecidos libres'}
         </p>
+        {busqueda.reservaId && (
+          <button type="button" className="cl-btn cl-btn--texto" onClick={() => hacerAccion({ texto: '', tipo: 'pagar', ...(busqueda.reservaId ? { reservaId: busqueda.reservaId } : {}) })}>
+            Ir a pagar
+          </button>
+        )}
         <button type="button" className="cl-btn cl-btn--texto" onClick={borrarBusqueda}>
           Ver el bloque
         </button>

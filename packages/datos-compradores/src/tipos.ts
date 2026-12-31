@@ -393,6 +393,8 @@ export interface Numero {
   estado: EstadoNumero;
   /** Código de la norma (A-10), si la API lo manda. */
   estadoColjuegos?: EstadoColjuegos;
+  /** Con «tuyo»: tu reserva sin pagar que lo guarda. Sin ella, ya lo compraste. */
+  reservaId?: Id;
 }
 
 export interface Comprador {

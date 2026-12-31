@@ -3,8 +3,8 @@ import { useSegments } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useExcluida } from "@/estado/control";
 
-/** Se abren desde Perfil o desde un aviso y llevan volver y su propio dock. */
-const SIN_BARRA: readonly string[] = ["regalos", "avisos", "gustos", "tu-gente", "idioma-pais", "solicitudes"];
+/** Se abren desde Perfil o desde un aviso y llevan volver y su propio dock; el buscador le deja ese lugar al teclado. */
+const SIN_BARRA: readonly string[] = ["regalos", "avisos", "gustos", "tu-gente", "idioma-pais", "solicitudes", "buscar"];
 
 /** Pantallas con la barra de pestañas: las cinco raíces, Cuenta y el perfil del rifador; con la autoexclusión activa, también «Tu control». Las demás llevan su dock. */
 export function rutaConBarra(segmentos: readonly string[], excluida = false): boolean {

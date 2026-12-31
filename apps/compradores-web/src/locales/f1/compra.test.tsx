@@ -68,6 +68,23 @@ describe('C4 · Selector de números', () => {
     expect(empujar.mock.calls[0]?.[0]).toMatch(/^\/compra\/[^/]+\/pago$/);
   }, 15000);
 
+  it('lo que reservaste sin pagar dice que falta pagarlo y lleva al pago', async () => {
+    const repo = crearRepositorioEjemplo({ latenciaMs: 0 });
+    ponerRepositorio(repo);
+    const id = 'moto-yamaha-mt03';
+    const libre = (await repo.numeros(id, { desde: 0, hasta: 99 })).find((n) => n.estado === 'disponible')?.numero ?? '';
+    const reserva = await repo.reservar(id, [libre]);
+    render(
+      <ProveedorDatos>
+        <PaginaNumeros />
+      </ProveedorDatos>,
+    );
+    fireEvent.click(await screen.findByRole('gridcell', { name: `${libre}, guardado para ti, falta pagarlo` }));
+    expect(await screen.findByText(`El ${libre} está guardado para ti. Falta pagarlo.`)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a pagar' }));
+    expect(empujar).toHaveBeenCalledWith(`/compra/${reserva.id}/pago`);
+  });
+
   it('un vendido no se elige y avisa', async () => {
     render(
       <ProveedorDatos>

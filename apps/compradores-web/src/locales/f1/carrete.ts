@@ -13,7 +13,7 @@ export type Pestana = 'para-ti' | 'siguiendo';
  * Los videos cargados de una pestaña, en el orden del servidor y con su propio cursor. `pedido` es el video del enlace (`?v=`): si no viene en la primera
  * página, va de primero. `activo: false` lo deja cargando sin pedir nada.
  */
-export function useCarrete(repo: RepositorioCompradores, pestana: Pestana, pedido: string | null, activo: boolean) {
+export function useCarrete(repo: RepositorioCompradores, pestana: Pestana, pedido: string | null, activo: boolean, municipio?: string) {
   const [estado, setEstado] = useState(AL_EMPEZAR);
   const carrete = useRef<Carrete | null>(null);
   const primero = useRef(pedido);
@@ -21,7 +21,7 @@ export function useCarrete(repo: RepositorioCompradores, pestana: Pestana, pedid
   useEffect(() => {
     if (!activo) return;
     const c = crearCarrete(async (cursor) => {
-      const p = await repo.descubrirPagina({ ...(pestana === 'siguiendo' ? { pestana } : {}), ...(cursor === undefined ? {} : { cursor }) });
+      const p = await repo.descubrirPagina({ ...(pestana === 'siguiendo' ? { pestana } : {}), ...(municipio ? { municipio } : {}), ...(cursor === undefined ? {} : { cursor }) });
       const id = primero.current;
       if (cursor !== undefined || !id || p.items.some((e) => e.video.id === id)) return p;
       const suyo = await repo.videoDescubrir(id).catch(() => null);
@@ -30,7 +30,7 @@ export function useCarrete(repo: RepositorioCompradores, pestana: Pestana, pedid
     carrete.current = c;
     void c.abrir();
     return () => c.cerrar();
-  }, [repo, pestana, activo]);
+  }, [repo, pestana, activo, municipio]);
 
   const vaEn = useCallback((indice: number) => carrete.current?.vaEn(indice), []);
   const reintentar = useCallback(() => void carrete.current?.reintentar(), []);

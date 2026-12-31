@@ -79,7 +79,7 @@ export function ResumenPago({ rifa, reserva }: { rifa: Rifa; reserva: Reserva })
       </View>
       <View accessibilityLabel={`Tus números: ${reserva.numeros.join(", ")}`} style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
         {numeros.map((n) => (
-          <CeldaNumero key={n} estatico reducir={reducir} numero={n} estado="ganador" ancho={92} />
+          <CeldaNumero key={n} estatico reducir={reducir} numero={n} estado="ganador" etiqueta={`Número ${n}, reservado para ti`} ancho={92} />
         ))}
         {mas > 0 ? (
           <Texto nivel="pieFuerte" style={{ alignSelf: "center" }}>{`y ${mas} más`}</Texto>

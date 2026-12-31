@@ -190,7 +190,7 @@ export function Cuadricula({
         tabIndex={i === foco ? 0 : -1}
         aria-selected={estado === 'elegido' || estado === 'tuyo'}
         aria-disabled={ocupado ? true : undefined}
-        aria-label={nombreCelda(c.numero, estado)}
+        aria-label={c.reservaId && estado === 'tuyo' ? `${c.numero}, guardado para ti, falta pagarlo` : nombreCelda(c.numero, estado)}
         onClick={() => {
           alFoco(i);
           alElegir(c);

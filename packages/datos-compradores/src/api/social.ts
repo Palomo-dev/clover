@@ -206,15 +206,15 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
     // Descubrir (C17) ------------------------------------------------------------------------------
     // El gusto, «Por qué veo esto» y «No me interesa» están en `./cuenta-comunidad`.
 
-    async descubrir() {
-      return (await conCursor((consulta) => llamar('GET /descubrir', { consulta }), 3)).map((x) => S.elementoDescubrirDe(x, base));
+    async descubrir({ municipio } = {}) {
+      return (await conCursor((consulta) => llamar('GET /descubrir', { consulta: { ...consulta, ...(municipio ? { municipio } : {}) } }), 3)).map((x) => S.elementoDescubrirDe(x, base));
     },
 
-    async descubrirPagina({ cursor, intereses, pestana } = {}) {
+    async descubrirPagina({ cursor, intereses, municipio, pestana } = {}) {
       const siguiendo = pestana === 'siguiendo';
       if (siguiendo) exigirSesion();
       const mios = siguiendo || ctx.haySesion() ? [] : (intereses ?? []).slice(0, 10);
-      const r = S.abierto(await llamar('GET /descubrir', { consulta: { ...(siguiendo ? { pestana } : {}), ...(cursor ? { cursor } : {}), ...(mios.length ? { intereses: mios } : {}) } }));
+      const r = S.abierto(await llamar('GET /descubrir', { consulta: { ...(siguiendo ? { pestana } : {}), ...(cursor ? { cursor } : {}), ...(mios.length ? { intereses: mios } : {}), ...(municipio ? { municipio } : {}) } }));
       const siguiente = r.siguiente_cursor;
       return {
         items: S.items(r).map((x) => S.elementoDescubrirDe(x, base)),

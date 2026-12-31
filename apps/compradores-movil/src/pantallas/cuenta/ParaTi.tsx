@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
+import { useLugar } from "@/estado/ciudad";
 import { Boton, BotonIcono, Enlace, Etiqueta, Grupo, Hoja, Icono, LineaResponsable, Seccion, Texto, TituloGrande, useTema } from "@/locales";
 import { FotoRifa, TarjetaDeRifa } from "@/pantallas/comun/rifa";
 import { espacio, esquina } from "@/tema";
@@ -52,17 +53,20 @@ function Rifas({ titulo, rifas }: { titulo: string; rifas: { rifa: Rifa; etiquet
 function Contenido() {
   const repo = useRepositorio();
   const { sesion } = useApp();
+  /* La del registro la sabe el servidor: solo se manda la que eligió para mirar. */
+  const municipio = useLugar().elegida?.municipio;
   const aviso = useAvisoPropio();
   const [porque, setPorque] = useState(false);
   const c = useCarga(
     async (r) => {
-      const [descubrir, cercanas, recientes, gustos] = await Promise.all([r.descubrir(), r.rifas({ orden: "sorteo_cercano" }), r.rifas({ orden: "recientes" }), r.gustos().catch(() => null)]);
+      const lugar = municipio ? { municipio } : {};
+      const [descubrir, cercanas, recientes, gustos] = await Promise.all([r.descubrir(lugar), r.rifas({ orden: "sorteo_cercano", ...lugar }), r.rifas({ orden: "recientes", ...lugar }), r.gustos().catch(() => null)]);
       // Un video puede ser de una rifa que no se vende donde está: aquí solo van las que sí.
       const seVenden = new Set(cercanas.map((x) => x.id));
       const armado = armarParaTi({ descubrir: descubrir.filter((x) => seVenden.has(x.rifa.id)), cercanas, recientes, gustos });
       return { ...armado, aprende: gustos?.aprender ?? true, guardadas: descubrir.filter((x) => x.guardada).map((x) => x.rifa.id) };
     },
-    [sesion?.id],
+    [sesion?.id, municipio],
   );
   useAlVolver(() => void c.refrescar());
 

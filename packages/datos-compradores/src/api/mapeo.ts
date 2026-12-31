@@ -11,6 +11,7 @@
  * `categoriaDe`, `idRifador`) siguen exportadas para quien las use, pero el mapeo ya no las necesita.
  */
 import type * as C from './contrato';
+import type { Hallazgo, ListaHallada, RifadorHallado, RifaHallada } from '../logica/busqueda';
 import { ErrorDatos, type DatosRegistro, type FiltroRifas, type TamanoRifa } from '../repositorio';
 import {
   CATEGORIAS,
@@ -285,6 +286,7 @@ export function numeroDe(n: C.NumeroConEstado, cifras: number): Numero {
   const numero: Numero = { numero: n.texto || textoNumero(n.numero, cifras), estado: estadoNumeroDe(n) };
   const norma = estadoColjuegosDe(n);
   if (norma) numero.estadoColjuegos = norma;
+  if (n.tuyo && n.reserva_id) numero.reservaId = n.reserva_id;
   return numero;
 }
 
@@ -670,6 +672,57 @@ export function rifaDeTarjeta(t: C.TarjetaRifa, base = ''): Rifa {
     ...ventaDe(t, base),
     reglas: [],
     preguntas: 0,
+  };
+}
+
+export function rifaHalladaDe(r: C.RifaHallada, base = ''): RifaHallada {
+  return {
+    id: r.codigo,
+    nombre: r.nombre ?? '',
+    categoria: categoriaDeRifa(undefined, r.grupo, undefined, r.categoria).categoria,
+    ...(r.es_combo ? { esCombo: true } : {}),
+    ...(r.portada_url ? { portada: `${base}${r.portada_url}` } : {}),
+    rifadorId: r.rifador.id ?? '',
+    rifadorNombre: r.rifador.nombre,
+    rifadorVerificado: r.rifador.verificado,
+    precioBoleto: pesosDe(r.precio),
+    ...(r.moneda && r.moneda !== 'COP' ? { moneda: r.moneda } : {}),
+    fechaSorteo: fechaApi(r.fecha_sorteo),
+    ...(r.loteria ? { loteria: r.loteria } : {}),
+    estado: r.estado === 'en_venta' ? 'en_venta' : 'cerrada',
+    estadoTexto: r.estado_texto,
+  };
+}
+
+export function rifadorHalladoDe(r: C.RifadorHallado, base = ''): RifadorHallado {
+  return {
+    id: r.codigo,
+    nombre: r.nombre,
+    iniciales: inicialesDe(r.nombre),
+    ...(r.alias ? { alias: r.alias } : {}),
+    ...(r.ciudad ? { ciudad: r.ciudad } : {}),
+    verificado: r.verificado,
+    ...(r.foto_url ? { foto: `${base}${r.foto_url}` } : {}),
+    rifasEnVenta: r.rifas_en_venta,
+    loSigo: r.lo_sigo,
+  };
+}
+
+/** `GET /buscar` → lo que pintan las pantallas. */
+export function hallazgoDe(s: C.BusquedaSalida, base = ''): Hallazgo {
+  const lista = <A, B>(p: { items: A[]; total: number; pagina: number; paginas: number }, f: (x: A) => B): ListaHallada<B> => ({
+    items: p.items.map(f),
+    total: p.total,
+    ...(p.pagina < p.paginas ? { siguiente: p.pagina + 1 } : {}),
+  });
+  const rifa = (r: C.RifaHallada) => rifaHalladaDe(r, base);
+  const rifador = (r: C.RifadorHallado) => rifadorHalladoDe(r, base);
+  return {
+    palabras: s.palabras,
+    ...(s.corregido ? { corregido: s.corregido } : {}),
+    rifadores: lista(s.rifadores, rifador),
+    rifas: lista(s.rifas, rifa),
+    ...(s.parecidas ? { parecidas: { son: s.parecidas.son, rifas: s.parecidas.rifas.map(rifa), rifadores: s.parecidas.rifadores.map(rifador) } } : {}),
   };
 }
 

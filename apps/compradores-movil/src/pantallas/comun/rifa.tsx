@@ -29,15 +29,15 @@ export const dibujoCategoria = (rifa: Pick<Rifa, "categoria">): NombreCategoria 
 const RAZON = { "4:3": 4 / 3, "1:1": 1, "16:9": 16 / 9, "16:10": 16 / 10 } as const;
 
 /** El mosaico si es un combo; el dibujo del premio si no hay foto y lo tenemos. */
-function dibujoRifa(rifa: Pick<Rifa, "nombre"> & Partial<Pick<Rifa, "esCombo" | "premios">>, imagen: string | undefined, chico?: boolean): ReactNode {
+function dibujoRifa(rifa: Pick<Rifa, "nombre"> & Partial<Pick<Rifa, "esCombo" | "premios">>, imagen: string | undefined, chico?: boolean, aire?: number): ReactNode {
   if (rifa.esCombo && (rifa.premios?.length ?? 0) > 1) return <MosaicoCombo rifa={rifa} chico={chico} />;
   const clave = imagen ? undefined : dibujoDe(rifa.nombre);
-  return clave ? <DibujoPremio clave={clave} /> : null;
+  return clave ? <DibujoPremio clave={clave} aire={aire} /> : null;
 }
 
 /** Foto real del premio o, si no hay, su dibujo o el marcador de Clover. Nunca una foto de archivo. */
-export function FotoRifa({ rifa, imagen = rifa.portada, ...resto }: { rifa: Pick<Rifa, "categoria" | "nombre" | "portada"> & Partial<Pick<Rifa, "esCombo" | "premios">> } & Omit<FotoPremioProps, "alt" | "categoria">) {
-  const dibujo = dibujoRifa(rifa, imagen, true);
+export function FotoRifa({ rifa, imagen = rifa.portada, aire, ...resto }: { /** Cuánto del cuadro ocupa el dibujo, si no hay foto. */ aire?: number; rifa: Pick<Rifa, "categoria" | "nombre" | "portada"> & Partial<Pick<Rifa, "esCombo" | "premios">> } & Omit<FotoPremioProps, "alt" | "categoria">) {
+  const dibujo = dibujoRifa(rifa, imagen, true, aire);
   if (dibujo) return <View testID={resto.testID} style={[esquina.celda, { aspectRatio: RAZON[resto.proporcion ?? "1:1"], overflow: "hidden" }, resto.style]}>{dibujo}</View>;
   return <FotoPremio imagen={imagen} alt={`Foto de ${rifa.nombre}`} categoria={dibujoCategoria(rifa)} {...resto} />;
 }
