@@ -26,7 +26,8 @@ const DIFERENCIAS: Record<string, { web?: string[]; movil?: string[] }> = {
   Icono: { movil: ["color"] },
   PatronGiro: { web: ["alto", "ancho"] },
   GrupoOpciones: { web: ["deshabilitado", "error", "nombre"] },
-  HojaInferior: { movil: ["bloqueada"] },
+  // En la app la hoja también sale encima del en vivo y lleva la lista a un punto.
+  HojaInferior: { movil: ["bloqueada", "lista", "sobreVideo"] },
   Interruptor: { movil: ["etiquetaVisible"] },
   Chip: { movil: ["discontinuo"] },
   // En la web el navegador escoge el tamaño y cuándo bajarla; en el celular lo decide el propio componente.

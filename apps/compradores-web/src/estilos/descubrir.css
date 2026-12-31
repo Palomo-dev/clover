@@ -162,8 +162,11 @@
   .cw-des__monto{display:inline;font-family:var(--cl-familia-marca);font-weight:800}
   .cw-des :is(.cw-des__panel) :is(a,button):focus-visible{outline-color:var(--cl-energia)}
   .is-info-oculta :is(.cw-des__quien,.cw-des__panel h1,.cw-des__datos,.cw-des__monto){visibility:hidden}
-  .is-info-oculta .cw-des__compra .cl-btn:has(.cw-des__monto){justify-content:center}
+  /* Sin información queda corto y a la derecha, para que se vea el video (tablero DescubrirLimpio) */
+  .is-info-oculta .cw-des__compra .cl-btn:not(.cw-des__ver){width:fit-content;min-height:44px;height:44px;margin-left:auto;padding-inline:20px;justify-content:center;font-size:.9375rem}
   .is-info-oculta .cw-des__monto{display:none}
+  /* El sombreado grande se va con la información; queda el de abajo para leer la franja legal */
+  .is-info-oculta .cw-des__medio::after{background:linear-gradient(180deg,transparent calc(100% - 220px),rgba(0,0,0,.8))}
   /* «Más» como hoja, igual que en la app */
   .cw-des:has(.cw-pop){z-index:60}
   .cw-des__arriba:has(.cw-pop){z-index:4}
