@@ -91,6 +91,8 @@ const LOTERIAS: Record<string, string> = {
   manizales: "Lotería de Manizales",
   bogota: "Lotería de Bogotá",
   boyaca: "Lotería de Boyacá",
+  tolima: "Lotería del Tolima",
+  huila: "Lotería del Huila",
 };
 
 /** El servidor puede traer otras loterías, y las rifas con número al azar no tienen ninguna. */

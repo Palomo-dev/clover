@@ -184,7 +184,7 @@ def test_loterias_tamanos_y_categorias_con_doble_aprobacion(cliente, db) -> None
     assert db.get(Loteria, "cauca").nombre == "Lotería del Cauca"
     r = _pedir(cliente, ha, seccion="loteria", objeto="boyaca", cambio={"habilitada": False})
     assert r.status_code == 422 and codigo_error(r) == "SIN_CAMBIOS"
-    r = _pedir(cliente, ha, seccion="loteria", objeto="huila", cambio={"habilitada": True})
+    r = _pedir(cliente, ha, seccion="loteria", objeto="quindio", cambio={"habilitada": True})
     assert codigo_error(r) == "LOTERIA_INCOMPLETA"
     # Tamaño «por validar» → «habilitado».
     assert db.get(TamanoRifa, 100000).estado == "por_validar"

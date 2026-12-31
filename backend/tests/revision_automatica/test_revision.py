@@ -447,6 +447,52 @@ def test_sin_proveedor_real_nada_pasa_solo_fuera_del_computador(cliente, db, mon
     assert premio.estado == EstadoPremio.POR_REVISAR
 
 
+def test_dice_que_nada_esta_mal_y_que_falta_mirar(db, monkeypatch) -> None:
+    """Duda del usuario, 30/12/2026: «hay papeles que debe ver una persona» parecía un problema."""
+    from app.core import analisis as modulo
+
+    def razones(area: Area, objeto: Any) -> dict[str, tuple[str, str]]:
+        return {c["clave"]: (c["color"], c["detalle"]) for c in ultima(db, area, objeto).condiciones}
+
+    def revisar() -> None:
+        motor.encolar(db, Area.PAPELES, str(premio.id), rifa.codigo, None, rifador.id)
+        db.commit()
+        motor.procesar(db)
+        motor.encolar(db, Area.RIFAS, str(rifa.id), rifa.codigo, None, rifador.id)
+        db.commit()
+        motor.procesar(db)
+        db.expire_all()
+
+    rifador, _ = crear_rifador(db)
+    rifa = en_revision(db, rifador)
+    con_papeles(db, rifa)
+    premio = db.scalar(select(PremioRifa).where(PremioRifa.rifa_id == rifa.id))
+    fuera = modulo.obtener_settings().model_copy(update={"en_internet": True})
+    monkeypatch.setattr(modulo, "obtener_settings", lambda: fuera)
+    factura = db.scalar(
+        select(EvidenciaRifa).where(EvidenciaRifa.premio_id == premio.id, EvidenciaRifa.tipo == "factura")
+    )
+    factura.lectura = {"revisiones": [{"clave": "comprador", "estado": "coincide"}]}
+    revisar()
+    papeles = razones(Area.PAPELES, premio.id)
+    # Clover ya leyó la factura: decir que no sabe si se lee sería falso.
+    assert papeles["legible"] == ("verde", "Clover leyó sus datos.")
+    # Si es auténtica lo sigue diciendo una persona, siempre.
+    color, detalle = papeles["autentico"]
+    assert color == "amarillo" and detalle.startswith("Los datos coinciden; falta que una persona")
+    color, detalle = razones(Area.RIFAS, rifa.id)["papeles"]
+    assert color == "amarillo" and detalle.startswith("Nada está mal")
+
+    # Con un dato que sí hay que mirar, no se dice que todo coincide.
+    factura = db.get(EvidenciaRifa, factura.id)
+    factura.datos = {**(factura.datos or {}), "valor": premio.valor + 1}
+    factura.lectura = {**factura.lectura, "total": premio.valor + 1}
+    revisar()
+    papeles = razones(Area.PAPELES, premio.id)
+    assert papeles["factura_valor"][0] == "amarillo" and "coinciden" not in papeles["autentico"][1]
+    assert razones(Area.RIFAS, rifa.id)["papeles"][1].startswith("Hay papeles por revisar")
+
+
 @pytest.mark.revision_de_fabrica
 def test_la_semilla_de_ensayo_se_puede_repetir(db) -> None:
     from app.modulos.revision_automatica import semilla

@@ -710,6 +710,8 @@ describe('mapeo', () => {
     expect(loteriaDe(loteria)).toBe('Medellín');
     expect(loteriaDe('Lotería de Bogotá')).toBe('Bogotá');
     expect(loteriaDe('boyaca')).toBe('Boyacá');
+    expect(loteriaDe({ codigo: 'tolima', nombre: 'Lotería del Tolima' })).toBe('Tolima');
+    expect(loteriaDe('huila')).toBe('Huila');
     expect(titularCorto('Laura Restrepo')).toBe('Laura R.');
     expect(titularCorto('Laura R.')).toBe('Laura R.');
   });

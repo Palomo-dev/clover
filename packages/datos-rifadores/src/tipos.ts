@@ -117,7 +117,7 @@ export type OrigenParametro = 'ley' | 'supuesto';
 
 // ---------------------------------------------------------------- Loterías
 
-export type IdLoteria = 'medellin' | 'manizales' | 'bogota' | 'boyaca';
+export type IdLoteria = 'medellin' | 'manizales' | 'bogota' | 'boyaca' | 'tolima' | 'huila';
 
 export interface Loteria {
   id: IdLoteria;

@@ -174,6 +174,8 @@ const AUTORIZA: Record<Rifa["loteria"], NonNullable<FilaTramite["autoriza"]>> = 
   manizales: { clave: "alcaldia", nombre: "Alcaldía de Manizales" },
   bogota: { clave: "loteria_bogota", nombre: "Lotería de Bogotá" },
   boyaca: { clave: "sociedad_departamental", nombre: "Entidad de juegos de Boyacá" },
+  tolima: { clave: "sociedad_departamental", nombre: "Lotería del Tolima" },
+  huila: { clave: "sociedad_departamental", nombre: "Lotería del Huila" },
 };
 
 export function filaTramite(ctx: Contexto, t: Tramite, rifa: Rifa): FilaTramite {

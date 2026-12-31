@@ -1,6 +1,6 @@
 import { Cifra, Datos, Detalle, Documentos, Pliegue, SeccionDetalle, type DocumentoPanel } from "@clover/ui-web";
 import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
-import type { ClavePersona, FechaHora, Loteria, ModoOperador } from "@/datos/tipos/comun";
+import { LOTERIAS, type ClavePersona, type FechaHora, type Loteria, type ModoOperador } from "@/datos/tipos/comun";
 import type { DetalleTramite, DocumentoTramite, FilaTramite, PasoTramite, PestanaAutorizaciones, Radicado } from "@/datos/tipos/operacion";
 import { CONVENIO_ALIADO, DIAS_DE_RESPUESTA, MODO_POR_LOTERIA, MOTIVOS_DESISTIR, MOTIVOS_NEGACION, MOTIVOS_OBSERVACIONES } from "@/datos/tipos/operacion";
 import { desistirTramite, radicar, registrarRespuesta, simularRespuesta } from "@/acciones/operacion";
@@ -33,8 +33,7 @@ export const metadata = { title: "Autorizaciones" };
 
 const RUTA = "/autorizaciones";
 const FORMA = "a5-formulario";
-const LOTERIAS = ["medellin", "manizales", "bogota", "boyaca"] as const;
-const LOTERIA = (l: Loteria) => NOMBRE_LOTERIA[l].replace("Lotería de ", "");
+const LOTERIA = (l: Loteria) => NOMBRE_LOTERIA[l].replace(/^Lotería del? /, "");
 
 /** Lo que dice cada fila a la derecha, bajo la fecha. */
 const PASO: Record<PasoTramite, string> = {

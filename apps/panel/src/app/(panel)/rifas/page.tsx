@@ -1,6 +1,6 @@
 import { Datos, Detalle, SeccionDetalle } from "@clover/ui-web";
 import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
-import type { ClavePersona, Loteria, Riesgo } from "@/datos/tipos/comun";
+import { LOTERIAS, type ClavePersona, type Loteria, type Riesgo } from "@/datos/tipos/comun";
 import type { CodigoRegla, DetalleRevision, FilaRevision, NivelRifa, PestanaRifas } from "@/datos/tipos/operacion";
 import { MODO_POR_LOTERIA, MOTIVOS_REABRIR_RIFA, MOTIVOS_RECHAZO_REAPERTURA, MOTIVOS_RECHAZO_RIFA, motivosDevolverRifa } from "@/datos/tipos/operacion";
 import { frenada } from "@/datos/tipos/automatica";
@@ -148,7 +148,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
     {
       nombre: "loteria",
       etiqueta: "Lotería",
-      opciones: [{ valor: "", texto: "Todas" }, ...(["medellin", "manizales", "bogota", "boyaca"] as const).map((l) => ({ valor: l, texto: NOMBRE_LOTERIA[l].replace("Lotería de ", "") }))],
+      opciones: [{ valor: "", texto: "Todas" }, ...LOTERIAS.map((l) => ({ valor: l, texto: NOMBRE_LOTERIA[l].replace(/^Lotería del? /, "") }))],
     },
     { nombre: "responsable", etiqueta: "Responsable", opciones: [{ valor: "", texto: "Cualquiera" }, ...decisores.map((c) => ({ valor: c, texto: NOMBRE_PERSONA[c] }))] },
   ];

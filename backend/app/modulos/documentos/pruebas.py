@@ -24,6 +24,7 @@ from app.modulos.documentos.servicio import Listo, consecutivo, en_lista
 from app.modulos.rifas import catalogo_publico
 from app.modulos.rifas.modelos import Rifa
 from app.modulos.transparencia import publico, sellado, verificador
+from app.modulos.transparencia.adaptadores import azar_propio
 
 
 def _limpio(v: Any, simulado: bool) -> str:
@@ -55,6 +56,7 @@ def prueba_sorteo(db: Session, codigo: str, intento: int | None = None) -> Listo
     fila = sellado.lista_de(db, r.id)
     assert fila is not None
     tecnicos = p["datos"]
+    prueba = tecnicos["prueba"] or {}
     codigo_prueba = f"PS-{consecutivo(r)}" + (f"-{s.intento}" if s.intento > 1 else "")
     return Listo(
         nombre("prueba-sorteo", r.codigo, f"intento-{s.intento}" if s.intento > 1 else None, ext="pdf"),
@@ -77,11 +79,12 @@ def prueba_sorteo(db: Session, codigo: str, intento: int | None = None) -> Listo
                 *(
                     [("Contrato", _limpio(tecnicos["contrato"], tecnicos["ensayo"]))]
                     if tecnicos["contrato"]
-                    else [("Semilla", str((tecnicos["prueba"] or {}).get("semilla", "")))]
+                    else [("Semilla", str(prueba.get("semilla", "")))]
                 ),
                 ("Solicitud", _limpio(tecnicos["solicitud"], tecnicos["ensayo"])),
                 ("Respuesta", _limpio(tecnicos["transaccion"], tecnicos["ensayo"])),
             ],
+            ronda=str(prueba["ronda"]) if prueba.get("tipo") == azar_propio.TIPO else None,
         ),
     )
 

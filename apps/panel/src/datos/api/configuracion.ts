@@ -145,7 +145,7 @@ function cambioDe(
       [anterior, nuevo] = [texto(x.antes) || "Sin correo", texto(x.despues) || "Sin correo"];
     }
   } else if (x.seccion === "loteria") {
-    const deLoteria = `Lotería de ${{ medellin: "Medellín", manizales: "Manizales", bogota: "Bogotá", boyaca: "Boyacá" }[x.objeto] ?? x.objeto}`;
+    const deLoteria = `Lotería ${{ medellin: "de Medellín", manizales: "de Manizales", bogota: "de Bogotá", boyaca: "de Boyacá", tolima: "del Tolima", huila: "del Huila" }[x.objeto] ?? `de ${x.objeto}`}`;
     // Un solo cambio puede traer varias cosas; las que ya tenían su propio renglón siguen igual.
     const partes = CAMBIOS_LOTERIA.filter(([k]) => k in d && JSON.stringify(a[k]) !== JSON.stringify(d[k]));
     if (partes.length > 1 || (partes[0] && partes[0][3])) {

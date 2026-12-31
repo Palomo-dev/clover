@@ -129,7 +129,8 @@ export type EstadoRifa =
   /** Cancelada con devolución a los compradores (en venta, con ventas cerradas o con ganador no vendido). */
   | "cancelada";
 
-export type Loteria = "medellin" | "manizales" | "bogota" | "boyaca";
+export const LOTERIAS = ["medellin", "manizales", "bogota", "boyaca", "tolima", "huila"] as const;
+export type Loteria = (typeof LOTERIAS)[number];
 export type ModoOperador = "simulado" | "aliado" | "propio";
 export type Riesgo = "alto" | "medio" | "bajo";
 /**

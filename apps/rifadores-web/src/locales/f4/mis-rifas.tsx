@@ -78,7 +78,7 @@ interface FilaDatos {
 }
 
 /** «Medellín», no «Lotería de Medellín»: en la fila no cabe. */
-const comoSortea = (r: Rifa) => (r.tipoSorteo === 'aleatorio' ? 'Número al azar en vivo' : loteria(r.loteria).nombre.replace(/^Lotería de /, ''));
+const comoSortea = (r: Rifa) => (r.tipoSorteo === 'aleatorio' ? 'Número al azar en vivo' : loteria(r.loteria).nombre.replace(/^Lotería del? /, ''));
 
 function detalleDe(r: Rifa): string {
   switch (r.estado) {

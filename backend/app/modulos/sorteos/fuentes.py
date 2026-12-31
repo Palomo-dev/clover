@@ -30,6 +30,7 @@ _MESES = (
     *("enero", "febrero", "marzo", "abril", "mayo", "junio"),
     *("julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"),
 )
+_DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 _FECHA = r"(\d{1,2} de [A-Za-z]+ de \d{4})"
 
 
@@ -104,6 +105,31 @@ def _manizales(pagina: str) -> Leido:
     return Leido(fecha_escrita(m[2]), numero, serie, m[1], m[0])
 
 
+def _tolima(pagina: str) -> Leido:
+    """Escriben la fecha a mano («LUNES 28 de DIC. de 2026») y en otra parte ya se les fue el año: si el día de la
+    semana no es el de esa fecha, no se cree."""
+    m = _buscar(
+        r"\|Sorteo\|(\d+)\|([A-Za-zÁÉÍÓÚáéíóú]+) (\d{1,2}) de ([A-Za-z]{3})[a-zA-Z]*\.? de (\d{4})\|"
+        r"(?:Ver Resultados\|)?Premio Mayor\|((?:\d\|)+)serie\|(\d+)\|",
+        texto_de(pagina),
+    )
+    mes = next((x for x in _MESES if x.startswith(m[4].lower())), m[4])
+    fecha = fecha_escrita(f"{m[3]} de {mes} de {m[5]}")
+    if m[2].lower() != _DIAS[fecha.weekday()]:
+        raise NoSeEntiende("La página cambió: el día de la semana no es el de la fecha.")
+    numero, serie = _limpio(m[6].replace("|", ""), m[7])
+    return Leido(fecha, numero, serie, m[1], m[0])
+
+
+def _huila(pagina: str) -> Leido:
+    m = _buscar(
+        rf"\|SORTEO\|(\d+)\|{_FECHA}\|PREMIO MAYOR\|(\d+)\|N[úu]mero\|(\d+)\|Serie\|",
+        texto_de(pagina),
+    )
+    numero, serie = _limpio(m[3], m[4])
+    return Leido(fecha_escrita(m[2]), numero, serie, m[1], m[0])
+
+
 def _medellin(respuesta: str) -> Leido:
     try:
         datos = json.loads(respuesta)
@@ -133,14 +159,16 @@ def _medio(con_sorteo: bool) -> Callable[[str], Leido]:
             r"(?:N[úu]mero de sorteo\|(\d+)\|)?",
             texto,
         )
-        numero, serie = _limpio(m[2], m[3])
+        # A veces le quita el cero de adelante a la serie: «04» es la 004.
+        numero, serie = _limpio(m[2], m[3].zfill(3))
         return Leido(fecha_escrita(m[1]), numero, serie, m[4] if con_sorteo else None, m[0])
 
     return leer
 
 
-def _colombia(codigo: str, con_sorteo: bool = True) -> Fuente:
-    return Fuente("Colombia.com", f"https://www.colombia.com/loterias/loteria-de-{codigo}", _medio(con_sorteo))
+def _colombia(codigo: str, con_sorteo: bool = True, articulo: str = "de") -> Fuente:
+    pagina = f"https://www.colombia.com/loterias/loteria-{articulo}-{codigo}"
+    return Fuente("Colombia.com", pagina, _medio(con_sorteo))
 
 
 FUENTES: dict[str, dict[int, Fuente]] = {
@@ -164,6 +192,14 @@ FUENTES: dict[str, dict[int, Fuente]] = {
         1: Fuente("Página oficial de la Lotería de Boyacá", "https://loteriadeboyaca.gov.co/", _boyaca),
         # Lleva su propia cuenta de los sorteos (el 4656 de la lotería allá es el 123): no se compara.
         2: _colombia("boyaca", con_sorteo=False),
+    },
+    "tolima": {
+        1: Fuente("Página oficial de la Lotería del Tolima", "https://loteriadeltolima.com/", _tolima),
+        2: _colombia("tolima", articulo="del"),
+    },
+    "huila": {
+        1: Fuente("Página oficial de la Lotería del Huila", "https://loteriadelhuila.com/", _huila),
+        2: _colombia("huila", articulo="del"),
     },
 }
 

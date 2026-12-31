@@ -285,15 +285,21 @@ def _rifa(db: Session, r: Revision, minimos: dict[str, Any]) -> tuple[list[regla
     if rifa is None or (rifa.estado != EstadoRifa.EN_REVISION and r.decision_persona is None):
         return None
     colores = []
+    por_ver: set[str] = set()  # lo que no quedó en verde; «sin revisar» si el premio aún no tiene revisión
     for p in premios.de_rifa(db, rifa.id):
         suya = ultima(db, Area.PAPELES, str(p.id))
         if p.estado == EstadoPremio.APROBADO:
             colores.append(Color.VERDE)
         else:
-            colores.append(Color(suya.color) if suya is not None and suya.color else Color.AMARILLO)
+            revisado = suya is not None and suya.color
+            colores.append(Color(suya.color) if revisado else Color.AMARILLO)
+            por_ver |= (
+                {c["clave"] for c in suya.condiciones if c["color"] != Color.VERDE} if revisado else {"sin revisar"}
+            )
     papeles = reglas.color_de({"color": c} for c in colores)
     perfil = requisitos.perfil(db, rifa.rifador_id)
-    return reglas.rifa(db, rifa, perfil, papeles, minimos), False
+    solo_mirar = bool(por_ver) and por_ver <= reglas.SOLO_MIRAR
+    return reglas.rifa(db, rifa, perfil, papeles, minimos, solo_mirar), False
 
 
 def _video(db: Session, r: Revision, minimos: dict[str, Any]) -> tuple[list[reglas.Condicion], bool] | None:

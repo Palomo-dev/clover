@@ -378,6 +378,23 @@ def test_un_sorteo_ya_hecho_se_comprueba_con_el_generador_que_uso(
     assert cliente.get(f"/rifas/{e.rifa.codigo}/prueba-sorteo").json()["datos"]["ensayo"] is True
 
 
+def test_el_pdf_explica_como_repetir_la_cuenta(
+    db: Session, cliente: TestClient, faro_de_prueba: FaroDePrueba, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pypdfium2 import PdfDocument
+
+    e = ayudas.escena(db, cantidad=100, vendidos=list(range(100)))  # con todos vendidos siempre hay quien gane
+    _faro_en_hora(faro_de_prueba, monkeypatch)
+    ayudas.armar(cliente, e)
+    ayudas.sortear(db, e)
+    s = _s(db, e)
+    r = cliente.get(f"/rifas/{e.rifa.codigo}/prueba-sorteo.pdf")
+    assert r.status_code == 200
+    texto = " ".join(" ".join(p.get_textpage().get_text_range() for p in PdfDocument(r.content)).split())
+    assert f"Abre la ronda {s.prueba['ronda']}" in texto and "SHA-256 de clover-azar-1|semilla|valor" in texto
+    assert "explorador" not in texto and "Contrato" not in texto
+
+
 def test_sin_faro_no_se_puede_armar(db: Session, cliente: TestClient, faro_de_prueba: FaroDePrueba) -> None:
     e = ayudas.escena(db)
     ayudas.preparar_transmision(cliente, e)

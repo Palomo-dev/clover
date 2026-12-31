@@ -4,7 +4,7 @@
  */
 import { Acciones, Cifra, Datos, Detalle, PestanasPanel, Pliegue, SeccionDetalle, type FilaDatos } from "@clover/ui-web";
 import type { ReactNode } from "react";
-import type { Loteria } from "@/datos/tipos/comun";
+import { LOTERIAS, type Loteria } from "@/datos/tipos/comun";
 import type {
   ComprobanteFiscal, DatosComprador, EstadoNumero, FichaFiscal, FilaFiscalDerechos, FilaFiscalResultado, FilaFiscalRifa, FilaFiscalVenta,
   ResumenFiscalizacion, TipoComprobante, TotalesFiscales, UsuarioBreve,
@@ -32,7 +32,6 @@ export const AUTORIDAD = "Coljuegos";
 /** Pie de todo detalle: abrirlo ya quedó registrado. */
 export const CONSULTA_REGISTRADA = "Tu consulta queda en la bitácora.";
 
-const LOTERIAS: Loteria[] = ["medellin", "manizales", "bogota", "boyaca"];
 
 /** A-10: «V 640 · D 360» con los estados que no están en cero, en el orden de la norma. */
 export function resumenNumeros(n: Record<EstadoNumero, number>): string {
@@ -612,7 +611,7 @@ export function FichaRifa({
                   { etiqueta: "Número", valor: l.autorizacion || "—" },
                   { etiqueta: "Autoridad", valor: AUTORIDAD },
                 ]),
-            { etiqueta: "Lotería", valor: (NOMBRE_LOTERIA[f.rifa.loteria] ?? "Número al azar").replace("Lotería de ", "") },
+            { etiqueta: "Lotería", valor: (NOMBRE_LOTERIA[f.rifa.loteria] ?? "Número al azar").replace(/^Lotería del? /, "") },
             { etiqueta: "Sorteo", valor: fechaHora(f.rifa.sorteo) },
             ...(l.polizaHasta ? [{ etiqueta: "Póliza", valor: `Hasta el ${dia(l.polizaHasta)}` }] : []),
             { etiqueta: "Boletos", valor: `${numero(l.boletos)} × ${pesos(l.precio)}` },

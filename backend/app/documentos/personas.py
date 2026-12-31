@@ -589,8 +589,11 @@ def prueba_sorteo(
     huella_lista: str,
     pasos: Sequence[Paso],
     tecnicos: Sequence[tuple[str, str]],
+    ronda: str | None = None,
 ) -> bytes:
-    """Sorteo con número al azar: lo que alguien necesita para repetir la cuenta sin pedirle permiso a Clover."""
+    """Sorteo con número al azar: lo que alguien necesita para repetir la cuenta sin pedirle permiso a Clover.
+
+    `ronda`: la del faro público, si el número salió de ahí."""
     url = f"{web()}/s/{r.codigo.lower()}"
     doc = Documento(
         "Prueba del sorteo",
@@ -643,11 +646,23 @@ def prueba_sorteo(
     doc.seccion("Datos técnicos", "Para quien quiera revisar el registro público por su cuenta.")
     doc.poner(Filas(tecnicos, 8.4, 0.24, aire=4), aire=12)
     doc.poner(Huella(huella_lista, f"Huella de la lista, con {miles(vendidos)} boletos vendidos (SHA-256)"), aire=12)
-    como = [
-        ("1. Abre la respuesta", "Búscala en el explorador: trae el mismo número al azar."),
-        (f"2. Toma {r.cifras} cifras", f"Las últimas dan {ganador}: ese boleto gana."),
-        ("3. Compara la lista", "Viene en el paquete, sin nombres. Su huella es la de arriba."),
-    ]
+    lista = ("3. Compara la lista", "Viene en el paquete, sin nombres. Su huella es la de arriba.")
+    if ronda:
+        como = [
+            (f"1. Abre la ronda {ronda}", "En el faro público (api.drand.sh). Copia su valor, «randomness»."),
+            (
+                "2. Repite la cuenta",
+                "SHA-256 de clover-azar-1|semilla|valor, en decimal. "
+                f"Sus últimas {r.cifras} cifras dan el boleto {ganador}.",
+            ),
+            lista,
+        ]
+    else:
+        como = [
+            ("1. Abre la respuesta", "Búscala en el explorador: trae el mismo número al azar."),
+            (f"2. Toma {r.cifras} cifras", f"Las últimas dan {ganador}: ese boleto gana."),
+            lista,
+        ]
     doc.poner(
         Columnas(
             [Tarjeta([Titulo(t, 10.5, tracking=-0.01), Texto(d, 8.2)], m.SUPERFICIE, None, 11, 3, 10) for t, d in como],
