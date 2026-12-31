@@ -616,6 +616,8 @@ def test_con_autorizacion_lleva_acto_y_dos_firmas(cliente, db):
     assert r.status_code == 201, r.text
     pendiente = r.json()["fecha"]["pendiente"]
     assert r.json()["espera_firma"] is True and pendiente["datos"]["acto"] == "Acto 0412 de 2026"
+    # Quien firma de segundo también sabe qué días juega la lotería: el panel le avisa si ese día no.
+    assert pendiente["datos"]["despues"][:10] in r.json()["fecha"]["dias_de_juego"]
     assert _titulos(db, laura) == []
     ruta = f"/admin/aprobaciones/{pendiente['codigo']}/aprobacion"
     assert cliente.post(ruta, headers=cabeceras(t1), json={}).status_code == 409  # no firma dos veces

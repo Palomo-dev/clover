@@ -44,6 +44,7 @@ from app.modulos.regalos.modelos import (
 )
 from app.modulos.rifadores.modelos import CuentaBancaria, PerfilRifador
 from app.modulos.rifas import ciclo
+from app.modulos.rifas.compradores import SIN_ALIAS
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 from app.modulos.transparencia import adaptadores, sellado
 
@@ -411,20 +412,16 @@ def _cerrar_lista(db: Session, r: Ronda) -> bool:
     # El orden lo da la clave (un HMAC): no depende de quién compró primero ni lo puede acomodar nadie.
     ordenados = sorted((_clave(r, persona), persona, numero) for persona, numero in personas)
     ids = [persona for _, persona, _ in ordenados]
-    nombres: dict[uuid.UUID, str] = {}
-    for u, alias, publico in db.execute(
-        select(Usuario.id, Usuario.alias, Boleto.titular_nombre_publico)
-        .join(Boleto, Boleto.titular_id == Usuario.id)
-        .where(Boleto.rifa_id == rifa.id, Usuario.id.in_(ids))
-    ):
-        nombres[u] = alias or publico
+    # Quien rifa y la prueba pública ven el alias; a quien no tiene, nunca una parte de su nombre.
+    con_alias = db.execute(select(Usuario.id, Usuario.alias).where(Usuario.id.in_(ids), Usuario.alias.is_not(None)))
+    alias: dict[uuid.UUID, str] = {u: a for u, a in con_alias if a}
     db.add_all(
         Participante(
             ronda_id=r.id,
             puesto=i,
             usuario_id=persona,
             clave=clave,
-            alias=nombres[persona],
+            alias=alias.get(persona) or f"{SIN_ALIAS} {formato_numero(numero, rifa.cantidad_boletos)}",
             boleto=formato_numero(numero, rifa.cantidad_boletos),
         )
         for i, (clave, persona, numero) in enumerate(ordenados, start=1)

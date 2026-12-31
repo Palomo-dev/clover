@@ -3,10 +3,12 @@
 import uuid
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
+from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos.modelos import Archivo
 from app.modulos.auditoria.modelos import EventoAuditoria
+from app.modulos.boletos.modelos import Boleto
 from app.modulos.jugadores.modelos import DatosJugador
 from app.modulos.regalos.direcciones import comparable
 from app.modulos.regalos.modelos import Participante
@@ -187,3 +189,51 @@ def test_agregar_informacion_a_un_regalo_en_revision(cliente, db, almacen_tempor
     # Ya es prueba del caso: no se puede borrar.
     assert cliente.delete(f"/archivos/{ref}", headers=persona.h).status_code == 409
     assert db.scalar(select(Archivo.eliminado_en).where(Archivo.referencia == ref)) is None
+
+
+def test_despues_del_sorteo_el_regalo_se_sigue_viendo_y_recibiendo(cliente, db, almacen_temporal) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    """El boleto deja de estar «vigente» al sortear: el regalo que ya le salió no se le puede perder."""
+    from app.modulos.sorteos.servicio import resolver_boletos
+
+    esc = a.escenario(db, compradores=3)
+    foto = _subir(cliente, esc.rifador.t, JPG, "foto_regalo", "bono.jpg").json()["referencia"]
+    r = a.elegido(cliente, db, esc, cantidad=2, foto_ref=foto)
+    codigo = r["codigo"]
+    gana = esc.persona(a.quien(db, r["ganadores"][0]["id"]).usuario_id)
+    boleto = db.scalar(select(Boleto).where(Boleto.titular_id == gana.u.id))
+    resolver_boletos(db, esc.rifa.id, boleto.id)  # uno ganó también la rifa; los demás, no
+    db.commit()
+    for i in range(2):
+        gid, persona = a.con_datos(cliente, db, esc, r, i)
+        assert [x["codigo"] for x in a.bien(cliente.get("/regalos", headers=persona.h))["regalos"]] == [codigo]
+        assert [
+            x["codigo"] for x in a.bien(cliente.get(f"/rifas/{esc.rifa.codigo}/regalos", headers=persona.h))["regalos"]
+        ]
+        assert cliente.get(f"/archivos/{foto}/contenido", headers=persona.h).status_code == 200
+        a.bien(a.subir(cliente, esc, codigo, gid, f"prueba-{i}.jpg"), 201)
+        a.bien(cliente.post(f"/regalos/{codigo}/confirmacion", headers=persona.h, json={}))
+    assert a.ver(cliente, esc, codigo)["estado"] == "cumplido"
+
+
+def test_si_la_rifa_se_cancela_quien_salio_lo_sigue_viendo_y_los_demas_no(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    esc = a.escenario(db, compradores=3)
+    r = a.elegido(cliente, db, esc, cantidad=1)
+    gana = esc.persona(a.quien(db, r["ganadores"][0]["id"]).usuario_id)
+    db.execute(update(Boleto).where(Boleto.rifa_id == esc.rifa.id).values(estado="anulado"))
+    db.commit()
+    a.con_datos(cliente, db, esc, r)
+    for p in esc.gente:
+        suyos = a.bien(cliente.get("/regalos", headers=p.h))["regalos"]
+        assert len(suyos) == (1 if p.u.id == gana.u.id else 0)
+        una = cliente.get(f"/regalos/{r['codigo']}", headers=p.h)
+        assert una.status_code == (200 if p.u.id == gana.u.id else 404)
+
+
+def test_a_quien_no_tiene_alias_no_se_le_ve_el_nombre(cliente, db) -> None:  # type: ignore[no-untyped-def]
+    esc = a.escenario(db, compradores=3)
+    db.execute(update(Usuario).where(Usuario.id == esc.gente[0].u.id).values(alias=None))
+    db.commit()
+    r = a.elegido(cliente, db, esc, cantidad=3)
+    publico = cliente.get(f"/regalos/{r['codigo']}/prueba").text
+    assert "Persona0" not in str(r) and "Persona0" not in publico
+    assert sorted(g["alias"] for g in r["ganadores"])[0] == "Comprador 0000"

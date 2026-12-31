@@ -4,7 +4,7 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -220,18 +220,17 @@ def _nombre_rifador(db: Session, id_: uuid.UUID) -> str | None:
     return perfil.nombre_titular if perfil else None
 
 
-def _ya_compro(db: Session, usuario: Usuario, rifa_id: uuid.UUID) -> bool:
-    boleto = (
-        select(Boleto.id)
-        .where(Boleto.rifa_id == rifa_id, Boleto.titular_id == usuario.id, Boleto.estado == EstadoBoleto.VIGENTE)
-        .limit(1)
-    )
-    return db.scalar(boleto) is not None
+def los_ve(usuario: Usuario) -> Any:
+    """Las rondas que puede ver: las de las rifas donde compró (también después del sorteo, cuando el boleto ya ganó o
+    no ganó) y las que le salieron, aunque la rifa se haya cancelado y su boleto esté anulado."""
+    compro = select(Boleto.rifa_id).where(Boleto.titular_id == usuario.id, Boleto.estado != EstadoBoleto.ANULADO)
+    le_salio = select(Ganador.ronda_id).where(Ganador.usuario_id == usuario.id)
+    return or_(Ronda.rifa_id.in_(compro), Ronda.id.in_(le_salio))
 
 
 def _exigir_comprador(db: Session, usuario: Usuario, r: Ronda) -> None:
     """Solo lo ve quien ya tiene boleto: un regalo nunca se usa para vender."""
-    if not _ya_compro(db, usuario, r.rifa_id):
+    if db.scalar(select(Ronda.id).where(Ronda.id == r.id, los_ve(usuario))) is None:
         raise NoEncontrado("No encontramos ese regalo.", "REGALO_NO_ENCONTRADO")
 
 
@@ -321,16 +320,14 @@ def _mi_regalo(db: Session, r: Ronda, g: Ganador) -> dict[str, Any]:
 
 def mis_regalos(db: Session, usuario: Usuario) -> list[dict[str, Any]]:
     """Los de las rifas donde tiene boleto, los más recientes primero. Los cancelados salen solo si no se eligió."""
-    rifas = select(Boleto.rifa_id).where(Boleto.titular_id == usuario.id, Boleto.estado == EstadoBoleto.VIGENTE)
-    rondas = db.scalars(select(Ronda).where(Ronda.rifa_id.in_(rifas)).order_by(Ronda.elegir_en.desc()).limit(100))
+    rondas = db.scalars(select(Ronda).where(los_ve(usuario)).order_by(Ronda.elegir_en.desc()).limit(100))
     return [para_comprador(db, usuario, r) for r in rondas]
 
 
 def de_rifa_para_comprador(db: Session, usuario: Usuario, rifa: Rifa) -> list[dict[str, Any]]:
     """Sin boleto, la lista llega vacía: no dice si la rifa tiene regalos ni cuántos."""
-    if not _ya_compro(db, usuario, rifa.id):
-        return []
-    rondas = db.scalars(select(Ronda).where(Ronda.rifa_id == rifa.id).order_by(Ronda.consecutivo.desc())).all()
+    q = select(Ronda).where(Ronda.rifa_id == rifa.id, los_ve(usuario)).order_by(Ronda.consecutivo.desc())
+    rondas = db.scalars(q).all()
     return [para_comprador(db, usuario, r) for r in rondas]
 
 

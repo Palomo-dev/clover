@@ -19,7 +19,6 @@ from app.core.seguridad import huella
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import servicio as archivos
 from app.modulos.auditoria import servicio as auditoria
-from app.modulos.boletos.modelos import Boleto, EstadoBoleto
 from app.modulos.regalos import comun, lector, servicio
 from app.modulos.regalos.comun import iso, parametro
 from app.modulos.regalos.modelos import (
@@ -688,18 +687,11 @@ class ImplementacionRegalos:
         )
 
     def ve_foto(self, db: Session, usuario: Usuario, referencia: str) -> bool:
-        """La foto de un regalo la ve quien puede ver ese regalo: quien tiene boleto vigente de esa rifa."""
-        return bool(
-            db.scalar(
-                select(
-                    exists().where(
-                        Ronda.foto_ref == referencia,
-                        Boleto.rifa_id == Ronda.rifa_id,
-                        Boleto.titular_id == usuario.id,
-                        Boleto.estado == EstadoBoleto.VIGENTE,
-                    )
-                )
-            )
+        """La foto de un regalo la ve quien puede ver ese regalo."""
+        from app.modulos.regalos import vistas
+
+        return (
+            db.scalar(select(Ronda.id).where(Ronda.foto_ref == referencia, vistas.los_ve(usuario)).limit(1)) is not None
         )
 
 

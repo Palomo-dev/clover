@@ -120,6 +120,19 @@ NO_RESERVA_SIN_TOQUE = "Nunca reservo sin que lo confirmes. Revisa el resumen y 
 PASADA_A_RIFADOR = "Le pasé tu pregunta a {rifador}. Te responderá por este chat."
 
 
+# Cómo se reclama un premio: los mismos pasos de la pantalla «Reclamar mi premio».
+PASOS_RECLAMAR = [
+    "Entra a Mis boletos, abre el boleto que ganó y toca «Reclamar mi premio».",
+    "Verifica tu identidad.",
+    "Coordina la entrega con quien hizo la rifa: el día, la hora y el lugar.",
+    "Firma la declaración jurada.",
+]
+CUIDA_TU_CODIGO = (
+    "Dale tu código de verificación solo a quien te entregue el premio, cuando ya lo tengas en tus manos. Nadie te "
+    "puede cobrar por reclamarlo."
+)
+
+
 def pasada_a(rifador: str) -> str:
     """«Le pasé tu pregunta a Motos del Valle S.A.S. Te responderá…» (sin doble punto tras «S.A.S.»)."""
     return PASADA_A_RIFADOR.format(rifador=rifador.rstrip("."))

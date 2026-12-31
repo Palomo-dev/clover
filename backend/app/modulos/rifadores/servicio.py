@@ -1549,8 +1549,8 @@ def decidir_verificacion(
 
     Rechazar: motivo de la lista `rechazo_perfil` + detalle (mínimo de la lista). Con uno de los 5 códigos de
     la primera ronda y sin `motivo_detalle`, se acepta como antes (nota en `motivo`). Aprobar: tiene que haber fotos
-    o videollamada agendada, y la casilla `confirma_revision`; cuando el proveedor no aprobó solo, además una nota de
-    al menos MINIMO_NOTA_APROBACION."""
+    o videollamada agendada (y que ya sea la hora), y la casilla `confirma_revision`; cuando el proveedor no aprobó
+    solo, además una nota de al menos MINIMO_NOTA_APROBACION."""
     v = db.get(VerificacionIdentidad, verificacion_id, with_for_update=True)
     if v is None:
         raise NoEncontrado("No encontramos esa verificación.", "VERIFICACION_NO_ENCONTRADA")
@@ -1595,6 +1595,7 @@ def decidir_verificacion(
             permite = permitir_nuevo_intento is not False
     else:
         _exigir_con_que_comparar(db, v)
+        videollamadas.exigir_que_empezo(db, v.id)
         if not confirma_revision:
             raise ErrorClover(
                 "CONFIRMACION_REQUERIDA",
