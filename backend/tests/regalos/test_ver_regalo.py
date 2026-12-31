@@ -103,6 +103,7 @@ def test_te_salio_trae_plazos_imagen_y_si_lo_ve_clover(cliente, db, almacen_temp
     codigo, gid = r["codigo"], r["ganadores"][0]["id"]
     persona = esc.persona(a.quien(db, gid).usuario_id)
     mio = lambda: a.bien(cliente.get(f"/regalos/{codigo}", headers=persona.h))["te_salio"]  # noqa: E731
+    assert mio()["alias"] == a.ver(cliente, esc, codigo)["ganadores"][0]["alias"]
     v = mio()
     assert v["ganador_id"] == gid and v["plazos"]["dejar_datos"] and v["lo_ve_clover"] is None
     assert v["plazos"]["entrega"] is None and v["prueba"] is None and v["informacion_quedan"] == 0

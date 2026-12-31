@@ -79,7 +79,7 @@ export function etiquetaDe(r: DetalleRegalo): { tono: TonoEtiqueta; texto: strin
     case 'cancelado':
       return { tono: 'pendiente', texto: 'Cancelado' };
     default:
-      return { tono: 'exito', texto: `${van} de ${todos.length} entregados` };
+      return { tono: 'exito', texto: `${van} de ${todos.length} ${todos.length === 1 ? 'entregado' : 'entregados'}` };
   }
 }
 

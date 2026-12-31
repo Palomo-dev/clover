@@ -165,7 +165,7 @@ export default async function Regalos({ searchParams }: { searchParams: Promise<
                   { nombre: "texto", tipo: "area", etiqueta: "Explícalo", minimo: 10 },
                 ]}
               />
-              <DialogoServidor titulo="¿Pedir otra prueba?" detalle={`Le escribimos a ${d.rifador}.`} abierto={accion === "pedir-prueba" && g.acciones.revisarPrueba} hrefCerrar={volver} accion={pedirPruebaRegalo} ocultos={ocultos} textoBoton="Pedir la prueba" campos={[{ nombre: "texto", tipo: "area", etiqueta: "Mensaje", minimo: 10 }]} />
+              <DialogoServidor titulo="¿Pedir otra prueba?" detalle={`Le escribimos a ${d.rifador.replace(/\.$/, "")}.`} abierto={accion === "pedir-prueba" && g.acciones.revisarPrueba} hrefCerrar={volver} accion={pedirPruebaRegalo} ocultos={ocultos} textoBoton="Pedir la prueba" campos={[{ nombre: "texto", tipo: "area", etiqueta: "Mensaje", minimo: 10 }]} />
               <DialogoServidor titulo="¿Aceptar esta prueba?" detalle={`${g.alias} todavía tiene que confirmar que lo recibió.`} abierto={accion === "aceptar-prueba" && g.acciones.revisarPrueba} hrefCerrar={volver} accion={aceptarPruebaRegalo} ocultos={ocultos} textoBoton="Aceptarla" motivo={{ opciones: motivos }} />
               <DialogoServidor titulo="¿Levantar el freno?" detalle={`${d.rifador} podrá crear regalos y rifas otra vez.`} abierto={accion === "levantar" && g.acciones.levantarFreno} hrefCerrar={volver} accion={levantarFrenoRegalo} ocultos={ocultos} textoBoton="Levantar el freno" motivo={{ opciones: motivos }} />
               <DialogoServidor

@@ -286,6 +286,7 @@ def _mi_regalo(db: Session, r: Ronda, g: Ganador) -> dict[str, Any]:
     base, quedan = ganador(db, g), entrega.informacion_quedan(db, g)
     return {
         "ganador_id": str(g.id),
+        "alias": g.alias,  # con el que lo ven los demás
         **{k: base[k] for k in ("estado", "elegido_en", "datos_hasta", "entregar_hasta", "enviado_en", "cerrado_en")},
         "que": comun.que_es(r.tipo, 1, r.valor, r.descripcion),
         "datos": g.datos,
@@ -401,10 +402,9 @@ def repetir_cuenta(db: Session, r: Ronda) -> dict[str, Any]:
         return {"lista_intacta": lista_bien, "numero_valido": None, "da_lo_mismo": None, "puestos": []}
     puestos = azar.primeros(huella, r.numero_aleatorio, len(lista), r.puestos_usados)
     guardados = [g.puesto for g in ganadores(db, r)]
-    generador = adaptadores.generador()
-    valido = None
-    if generador.servicio == r.generador:
-        valido = bool(generador.verificar(int(r.numero_aleatorio), r.azar_prueba or {}))
+    generador, valido = adaptadores.generador_del_servicio(r.generador), None
+    if generador is not None:
+        valido = servicio.numero_es_de(r, generador, int(r.numero_aleatorio), r.azar_prueba or {})
     return {
         "lista_intacta": lista_bien,
         "numero_valido": valido,  # None: se eligió con otro generador; se comprueba con su propia prueba
@@ -477,12 +477,27 @@ def prueba_publica(db: Session, codigo: str) -> dict[str, Any]:
             "huella": "SHA-256 de la lista descargada, tal cual",
             "puestos": azar.FORMULA,
             "suplentes": "Si alguien no deja sus datos en 7 días, recibe el puesto que sigue en la misma cuenta.",
+            "explicado": _explicado(r),
         },
         "comprobacion": repetir_cuenta(db, r),
         "lista": f"/regalos/{r.codigo}/lista.json",
         "documento": f"/regalos/{r.codigo}/documento.pdf",
         "nota": comun.NOTA,
     }
+
+
+def _explicado(r: Ronda) -> list[str]:
+    """Los pasos para repetir la cuenta sin Clover, en palabras."""
+    if r.numero_aleatorio is None:
+        return []
+    generador = adaptadores.generador_del_servicio(r.generador)
+    del_numero = generador.como_comprobarlo(r.azar_prueba) if hasattr(generador, "como_comprobarlo") else []
+    return [
+        "Descarga la lista: su SHA-256 es la huella.",
+        *del_numero,
+        f"Para cada puesto, calcula {azar.FORMULA}. Empieza con i = 0 y sube de uno en uno.",
+        "Los puestos que salen, en ese orden, son los de arriba.",
+    ]
 
 
 def lista_sellada(db: Session, codigo: str) -> bytes:

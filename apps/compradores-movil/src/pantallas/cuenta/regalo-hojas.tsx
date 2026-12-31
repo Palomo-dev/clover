@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Image, View } from "react-native";
 import { aDataUrl, useDocumento } from "@/datos/documentos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
-import { useApp } from "@/estado/app";
 import { Boton, Campo, Datos, Enlace, Esqueleto, Hoja, Icono, Interruptor, Texto, useTema } from "@/locales";
 import { HojaArchivo, errorArchivo } from "@/pantallas/f2/comun/HojaArchivo";
 import { espacio, esquina } from "@/tema";
@@ -103,7 +102,6 @@ export function HojaPrueba({ regalo, visible, onCerrar }: PropsHojaRegalo) {
 /** RegaloConfirmar */
 export function HojaConfirmar({ regalo, visible, onCerrar, onListo }: PropsHojaRegalo & { onListo: (r: Regalo) => void }) {
   const repo = useRepositorio();
-  const { sesion } = useApp();
   const tema = useTema();
   const [mensaje, setMensaje] = useState("");
   const [mostrar, setMostrar] = useState(false);
@@ -142,7 +140,7 @@ export function HojaConfirmar({ regalo, visible, onCerrar, onListo }: PropsHojaR
         <Texto tono="2">Al confirmar, el regalo queda cerrado y no se puede deshacer.</Texto>
         <Campo etiqueta="Déjale unas palabras (opcional)" value={mensaje} onChangeText={setMensaje} maxLength={200} multilinea />
         <View style={[{ backgroundColor: tema.superficie, paddingHorizontal: espacio[4] }, esquina.chica]}>
-          <Interruptor etiqueta="Mostrarlo en su perfil" detalle={`Sale como ${sesion?.alias ?? "tu alias"}, sin el valor`} activo={mostrar} onCambio={setMostrar} />
+          <Interruptor etiqueta="Mostrarlo en su perfil" detalle={`Sale como ${regalo.mio?.alias ?? "tu alias"}, sin el valor`} activo={mostrar} onCambio={setMostrar} />
         </View>
         {fallo ? <Fallo>{fallo}</Fallo> : null}
       </View>

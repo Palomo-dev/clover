@@ -72,7 +72,7 @@ export function ListaRegalos() {
   const rutas = rutasDeRifa(rifa);
   const codigo = de.impedimento?.codigo;
   const cerradas = codigo === 'RIFA_NO_EN_VENTA';
-  const [proximo, anteriores] = separar(de.rondas);
+  const [proximo, siguen, anteriores] = separar(de.rondas);
   const lateral = (
     <div className="rw-g-lado">
       <RondasDeLaRifa de={de} />
@@ -158,31 +158,8 @@ export function ListaRegalos() {
                 </Boton>
               </section>
             ) : null}
-            {anteriores.length ? (
-              <section>
-                {cerradas ? null : <h2 className="rw-g-t2 rw-g-t2--aire">Rondas anteriores</h2>}
-                <ul className="rw-g-rondas">
-                  {anteriores.map((r, i) => {
-                    const e = etiquetaRonda(r);
-                    return (
-                      <li key={`${r.codigo}-${i}`}>
-                        <Link href={rutaRegalo(rifa.id, r.codigo)}>
-                          <Caja nombre="regalo" />
-                          <span>
-                            <b>{r.nombre}</b>
-                            <small>
-                              {r.que} · {soloDia(r.elegirEn)}
-                            </small>
-                          </span>
-                          <Etiqueta tono={e.tono}>{e.texto}</Etiqueta>
-                          <i aria-hidden="true">Ver</i>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ) : null}
+            <Rondas titulo="Los que siguen" rondas={siguen} rifa={rifa.id} fecha={diaYHora} />
+            <Rondas titulo={cerradas ? null : 'Rondas anteriores'} rondas={anteriores} rifa={rifa.id} fecha={soloDia} />
             {cumplidos ? (
               <dl className="rw-g-cifras">
                 <div>
@@ -209,9 +186,37 @@ export function ListaRegalos() {
   );
 }
 
-/** El que viene (programado o eligiéndose) va aparte; el resto, del más nuevo al más viejo. */
-function separar(rondas: readonly RondaRegalo[]): [RondaRegalo | null, RondaRegalo[]] {
+function Rondas({ titulo, rondas, rifa, fecha }: { titulo: string | null; rondas: readonly RondaRegalo[]; rifa: string; fecha: (iso: string) => string }) {
+  if (!rondas.length) return null;
+  return (
+    <section>
+      {titulo ? <h2 className="rw-g-t2 rw-g-t2--aire">{titulo}</h2> : null}
+      <ul className="rw-g-rondas">
+        {rondas.map((r, i) => {
+          const e = etiquetaRonda(r);
+          return (
+            <li key={`${r.codigo}-${i}`}>
+              <Link href={rutaRegalo(rifa, r.codigo)}>
+                <Caja nombre="regalo" />
+                <span>
+                  <b>{r.nombre}</b>
+                  <small>
+                    {r.que} · {fecha(r.elegirEn)}
+                  </small>
+                </span>
+                <Etiqueta tono={e.tono}>{e.texto}</Etiqueta>
+                <i aria-hidden="true">Ver</i>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** El primero que viene (programado o eligiéndose), los que le siguen, y los de antes, del más nuevo al más viejo. */
+export function separar(rondas: readonly RondaRegalo[]): [RondaRegalo | null, RondaRegalo[], RondaRegalo[]] {
   const vivas = rondas.filter((r) => r.estado === 'programado' || r.estado === 'cerrado' || r.estado === 'solicitado').sort((a, b) => Date.parse(a.elegirEn) - Date.parse(b.elegirEn));
-  const proximo = vivas[0] ?? null;
-  return [proximo, rondas.filter((r) => r !== proximo)];
+  return [vivas[0] ?? null, vivas.slice(1), rondas.filter((r) => !vivas.includes(r))];
 }

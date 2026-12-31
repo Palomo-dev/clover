@@ -163,7 +163,7 @@ function Pantalla({ inicial }: { inicial: Datos }) {
   };
   const canal = canalDe(conversaciones, rifa.id);
   const una = r.cantidad === 1;
-  const loQue = r.tipo === 'producto' ? (r.descripcion ?? r.nombre) : formatearPesos(r.valor);
+  const loQue = r.tipo === 'producto' ? `«${r.descripcion ?? r.nombre}»` : formatearPesos(r.valor);
   const plazo = pasos[3]?.apoyo.replace(/^Hasta el /, '');
 
   const principal = (
@@ -225,7 +225,7 @@ function Pantalla({ inicial }: { inicial: Datos }) {
             {todos.length === 1 ? 'Ganó' : 'Ganaron'} {enLista(todos.map((g) => g.alias))}
           </h3>
           <p>
-            Ya les avisamos. {una ? `Entrégale ${loQue}` : `Entrégales ${loQue} a cada persona`}
+            {una ? `Ya le avisamos. Entrégale ${loQue}` : `Ya les avisamos. Entrégales ${loQue} a cada persona`}
             {plazo && !plazo.startsWith('Tienes') ? ` antes del ${plazo}.` : '.'}
           </p>
         </section>

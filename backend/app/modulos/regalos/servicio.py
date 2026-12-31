@@ -434,11 +434,26 @@ def _cerrar_lista(db: Session, r: Ronda) -> bool:
     return True
 
 
+def semilla(r: Ronda, generador: Any) -> str:
+    """Lo que se junta con el azar: la lista cerrada y, con el generador propio, la ronda del faro. Es la primera que
+    sale después de cerrar la lista y de la hora de elegir: la dan dos horas ya guardadas, no quien la pide."""
+    assert r.huella_lista is not None and r.lista_cerrada_en is not None
+    if not hasattr(generador, "sembrar"):
+        return r.huella_lista
+    return str(generador.sembrar(r.huella_lista, max(r.elegir_en, r.lista_cerrada_en)))
+
+
+def numero_es_de(r: Ronda, generador: Any, numero: int, prueba: dict[str, Any]) -> bool:
+    """El número pasa su prueba y salió de ESTA lista, no de otra."""
+    esperada = semilla(r, generador)
+    return prueba.get("semilla", esperada) == esperada and bool(generador.verificar(numero, prueba))
+
+
 def _pedir_numero(db: Session, r: Ronda) -> bool:
     if r.estado != R.CERRADO or reloj.ahora() < r.elegir_en or not adaptadores.generador_listo():
         return False
     ajustes, generador = sellado.ajustes(db), adaptadores.generador()
-    s = generador.solicitar(r.huella_lista or "", ajustes)
+    s = generador.solicitar(semilla(r, generador), ajustes)
     r.solicitud_ref, r.solicitud_en = s.ref, s.enviada_en
     r.generador, r.generador_real = generador.servicio, bool(getattr(generador, "es_real", False))
     cambiar(db, r, R.SOLICITADO, None, {"solicitud": s.ref})
@@ -448,15 +463,16 @@ def _pedir_numero(db: Session, r: Ronda) -> bool:
 def _elegir(db: Session, r: Ronda) -> bool:
     if r.estado != R.SOLICITADO or r.solicitud_ref is None or r.solicitud_en is None:
         return False
-    ajustes, generador, ahora = sellado.ajustes(db), adaptadores.generador(), reloj.ahora()
-    respuesta = generador.consultar(r.solicitud_ref, r.huella_lista, r.reenviado_en or r.solicitud_en, ajustes)
+    ajustes, ahora = sellado.ajustes(db), reloj.ahora()
+    generador = adaptadores.generador_del_servicio(r.generador) or adaptadores.generador()
+    respuesta = generador.consultar(r.solicitud_ref, semilla(r, generador), r.reenviado_en or r.solicitud_en, ajustes)
     if respuesta is None:
         espera = timedelta(minutes=int(parametro(db, "regalo_minutos_reenvio")))
         if ahora >= (r.reenviado_en or r.solicitud_en) + espera:
             generador.reenviar(r.solicitud_ref, ajustes)  # la misma solicitud: no puede dar otro número
             r.reenviado_en = ahora
         return False
-    if not generador.verificar(respuesta.numero, respuesta.prueba):
+    if not numero_es_de(r, generador, respuesta.numero, respuesta.prueba):
         log.error("El número del regalo %s no pasa la verificación: no se usa.", r.codigo)
         return False
     assert r.huella_lista is not None and r.participantes is not None

@@ -68,7 +68,7 @@ export function bloqueDe(r: DetalleRegalo): { tono: "trebol" | "menta" | "aviso"
   const todos = vigentes(r);
   const plazos = todos.flatMap((g) => (g.entregarHasta ? [g.entregarHasta] : [])).sort();
   const hasta = plazos[plazos.length - 1];
-  const loQue = r.tipo === "producto" ? (r.descripcion ?? r.nombre) : formatearPesos(r.valor);
+  const loQue = r.tipo === "producto" ? `«${r.descripcion ?? r.nombre}»` : formatearPesos(r.valor);
   switch (vistaDe(r)) {
     case "completo":
       return {
@@ -133,7 +133,7 @@ export function bloqueDe(r: DetalleRegalo): { tono: "trebol" | "menta" | "aviso"
         tono: "trebol",
         etiqueta: "Por entregar",
         titulo: `${todos.length === 1 ? "Salió" : "Salieron"} ${enLista(todos.map((g) => g.alias))}`,
-        texto: `Ya les avisamos. ${todos.length === 1 ? `Entrégale ${loQue}` : `Entrégales ${loQue} a cada persona`}${hasta ? ` antes del ${soloDia(hasta)}` : " en 3 días desde que dejen sus datos"}.`,
+        texto: `${todos.length === 1 ? `Ya le avisamos. Entrégale ${loQue}` : `Ya les avisamos. Entrégales ${loQue} a cada persona`}${hasta ? ` antes del ${soloDia(hasta)}` : " en 3 días desde que dejen sus datos"}.`,
       };
   }
 }
@@ -202,9 +202,8 @@ export function textoCanal(r: DetalleRegalo): string {
   return `${enLista(vigentes(r).map((g) => g.alias))} ya ${uno ? "recibió" : "recibieron"} ${que}. Gracias por hacer parte de esta rifa.`;
 }
 
-/** El que viene (programado o eligiéndose) va aparte; el resto, del más nuevo al más viejo. */
-export function separarRondas(rondas: readonly RondaRegalo[]): [RondaRegalo | null, RondaRegalo[]] {
+/** El primero que viene (programado o eligiéndose), los que le siguen, y los de antes, del más nuevo al más viejo. */
+export function separarRondas(rondas: readonly RondaRegalo[]): [RondaRegalo | null, RondaRegalo[], RondaRegalo[]] {
   const vivas = rondas.filter((r) => r.estado === "programado" || r.estado === "cerrado" || r.estado === "solicitado").sort((a, b) => Date.parse(a.elegirEn) - Date.parse(b.elegirEn));
-  const proximo = vivas[0] ?? null;
-  return [proximo, rondas.filter((r) => r !== proximo)];
+  return [vivas[0] ?? null, vivas.slice(1), rondas.filter((r) => !vivas.includes(r))];
 }

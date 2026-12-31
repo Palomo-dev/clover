@@ -11,7 +11,7 @@ const TERMINO: Record<string, "exito" | "neutra" | "alerta"> = { recibido: "exit
 function Ganador({ g, con, puede }: { g: GanadorRegalo; con: (accion: string, extra?: Record<string, string>) => string; puede: boolean }) {
   const a = g.acciones;
   const ir = (accion: string) => con(accion, { ganador: g.id });
-  const prueba = g.pruebas.at(-1);
+  const prueba = g.pruebas[0]; // llegan de la más nueva a la más vieja
   // Una sola acción principal por persona: primero la prueba, luego el reclamo y al final el plazo.
   const principal = a.revisarPrueba ? "pedir-prueba" : a.resolver ? "resolver" : a.ultimoPlazo ? "plazo" : "";
   const tono = (accion: string) => (accion === principal ? "negro" : "blanco");
@@ -49,7 +49,9 @@ function Ganador({ g, con, puede }: { g: GanadorRegalo; con: (accion: string, ex
               {i.texto && <p>«{i.texto}»</p>}
               {i.archivo && (
                 <p>
-                  <EnlaceTexto href={hrefArchivo(i.archivo)}>Ver la foto</EnlaceTexto>
+                  <a className="cl-enlace" href={hrefArchivo(i.archivo)} target="_blank" rel="noopener noreferrer">
+                    Ver la foto
+                  </a>
                 </p>
               )}
             </li>
@@ -69,7 +71,9 @@ function Ganador({ g, con, puede }: { g: GanadorRegalo; con: (accion: string, ex
             reglas={prueba.chequeos.map((c) => ({ clave: c.codigo, texto: c.texto, estado: c.cumple ? ("cumple" as const) : ("no-cumple" as const) }))}
           />
           <p className="pn-enlaces pn-tras-lista">
-            <EnlaceTexto href={hrefArchivo(prueba.archivo)}>Ver la prueba</EnlaceTexto>
+            <a className="cl-enlace" href={hrefArchivo(prueba.archivo)} target="_blank" rel="noopener noreferrer">
+              Ver la prueba
+            </a>
             {prueba.subida && <span className="pn-tenue">Subida el {fechaHora(prueba.subida)}</span>}
           </p>
         </>

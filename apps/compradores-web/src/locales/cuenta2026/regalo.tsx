@@ -33,7 +33,7 @@ import {
 import { AreaTexto, Campo, Icono } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useDescargar } from '@/datos/documentos';
-import { useRepositorio, useSesion } from '@/datos/proveedor';
+import { useRepositorio } from '@/datos/proveedor';
 import { Marco, Migas, Pagina } from '@/locales';
 import { Avisos, Modal, avisar } from '../f3/comunes';
 import { errorDeArchivo } from '../f2/carga';
@@ -102,7 +102,6 @@ function PapelPrueba({ regalo }: { regalo: Regalo }) {
 /** RegaloConfirmar */
 function DialogoConfirmar({ regalo, abierto, alCerrar, alListo }: { regalo: Regalo; abierto: boolean; alCerrar: () => void; alListo: (r: Regalo) => void }) {
   const repo = useRepositorio();
-  const { comprador } = useSesion();
   const [mensaje, setMensaje] = useState('');
   const [mostrar, setMostrar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
@@ -141,7 +140,7 @@ function DialogoConfirmar({ regalo, abierto, alCerrar, alListo }: { regalo: Rega
       <div className="cw-caja26">
         <span>
           <b>Mostrarlo en su perfil</b>
-          <small>Sale como {comprador?.alias}, sin el valor</small>
+          <small>Sale como {regalo.mio?.alias ?? 'tu alias'}, sin el valor</small>
         </span>
         <input type="checkbox" role="switch" className="cl-interruptor" aria-label="Mostrarlo en su perfil" checked={mostrar} onChange={(e) => setMostrar(e.target.checked)} />
       </div>

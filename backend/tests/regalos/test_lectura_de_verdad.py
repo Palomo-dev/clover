@@ -1,12 +1,14 @@
 """Con el lector encendido, la prueba se abre: coincide solo lo que de verdad dice."""
 
 import io
+from datetime import timedelta
 
 import pytest
 
 from app.core import reloj
 from app.core.config import obtener_settings
 from app.modulos.identidad import papel
+from app.modulos.regalos import entrega
 from app.modulos.regalos.modelos import Prueba
 from tests.identidad import papeles
 from tests.regalos import ayudas as a
@@ -21,7 +23,7 @@ def _de_verdad(monkeypatch):  # type: ignore[no-untyped-def]
 
 
 def _hoy() -> str:
-    return f"{papeles.larga(reloj.hoy_bogota())} a las 08:12 a. m."
+    return f"{papeles.larga(reloj.hoy_bogota())} a las 12:01 a. m."
 
 
 def _subir_archivo(cliente, esc, contenido: bytes, nombre="pantalla.png", tipo="image/png") -> str:  # type: ignore[no-untyped-def]
@@ -53,13 +55,22 @@ def test_un_comprobante_bueno_coincide_y_no_sirve_para_otra_persona(cliente, db)
     v, mal = _lectura(cliente, esc, codigo, uno, ref)
     assert v["coincide"] is True and mal == {}
     assert v["lectura"]["valor"] == 100_000 and v["lectura"]["destino"] == "Nequi terminado en 67"
-    assert v["lectura"]["dia"] == reloj.hoy_bogota().isoformat() and "T08:12" in v["lectura"]["fecha"]
+    assert v["lectura"]["dia"] == reloj.hoy_bogota().isoformat() and "T00:01" in v["lectura"]["fecha"]
     g = a.bien(a.subir(cliente, esc, codigo, uno, ref), 201)["ganadores"]
     assert next(x for x in g if x["id"] == uno)["estado"] == "enviado"
     # El mismo pago, en otro pantallazo: el archivo es distinto y la referencia es la misma.
     otra = _subir_archivo(cliente, esc, papeles.pantalla(["Tu plata llegó", *papeles.billetera(cuando=_hoy())]))
     _, mal = _lectura(cliente, esc, codigo, dos, otra)
     assert mal == {"no_repetida": "Esta prueba ya se usó en otro regalo"}
+
+
+def test_un_comprobante_con_una_hora_que_no_ha_llegado_no_sirve(cliente, db, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    esc, codigo, (uno, _) = _plata(cliente, db)
+    ref = _subir_archivo(cliente, esc, papeles.pantalla(papeles.billetera(cuando=_hoy())))
+    # Sin depender de la hora a la que corre la prueba: para el margen, esa hora de hoy todavía no llega.
+    monkeypatch.setattr(entrega, "RELOJ_ADELANTADO", -timedelta(days=2))
+    v, mal = _lectura(cliente, esc, codigo, uno, ref)
+    assert v["coincide"] is False and mal == {"fecha": "Tiene una hora que todavía no ha llegado"}
 
 
 def test_lo_que_no_coincide_lo_ve_una_persona_con_su_motivo(cliente, db) -> None:  # type: ignore[no-untyped-def]

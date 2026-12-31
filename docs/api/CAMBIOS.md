@@ -6,6 +6,21 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 31/12/2026 · Regalos, videollamada y fecha del sorteo (CM, CW, RM, RW, P)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| Elegir un regalo con el número al azar propio | Funciona: el sorteo del regalo usa la ronda del faro público que sale después de cerrar la lista. Antes respondía 500. |
+| `como_repetir.explicado` en la prueba de un regalo | Los pasos para repetir la cuenta, en orden y listos para mostrar. |
+| `te_salio.alias` | El nombre con el que lo ven los demás: su alias o «Comprador 0059». Nunca una parte de su nombre. |
+| Un regalo después del sorteo de la rifa | Se sigue viendo, y se pueden dejar los datos y confirmar. |
+| Chequeo `fecha` de la prueba de un regalo | No cumple si el comprobante trae una hora que todavía no ha llegado. |
+| Pruebas de un regalo en el panel | Llegan de la más nueva a la más vieja: la que se revisa es la primera. |
+| 409 `VIDEOLLAMADA_PENDIENTE` | Al aprobar una identidad antes de la hora de su videollamada. |
+| Archivo de un chat que ya no existe | 404 con un mensaje claro. |
+
 ## 31/12/2026 · Compradores de una rifa, pago rechazado y nombres (CM, CW, RM, RW)
 
 Sin migración. Aditivo.

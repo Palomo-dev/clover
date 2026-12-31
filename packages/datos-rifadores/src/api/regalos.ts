@@ -158,7 +158,8 @@ export const regalosDesdeApi = (r: RegalosApi): RegalosDeRifa => ({
   ...si('impedimento', r.impedimento),
   tipos: r.tipos.map((t) => ({ tipo: t.tipo, disponible: t.disponible, ...si('nota', t.nota) })),
   compromiso: r.compromiso,
-  rondas: r.rondas.map(rondaDesdeApi),
+  // En la lista, los programados no traen cuántos van: son los mismos que participan hoy en la rifa.
+  rondas: r.rondas.map((x) => (x.estado === 'programado' ? { ...rondaDesdeApi(x), participan: x.participan ?? r.participan } : rondaDesdeApi(x))),
 });
 
 const MEDIO: Record<string, string> = { nequi: 'Nequi', daviplata: 'Daviplata', llave: 'Llave', cuenta: 'Cuenta bancaria' };

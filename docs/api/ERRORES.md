@@ -841,6 +841,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `VERSION_DESACTUALIZADA` | El texto de la autorización cambió. Vuelve a leerlo y acéptalo para seguir. | piloto |  |
 | `VIDEOLLAMADA_NO_ENCONTRADA` | No encontramos esa videollamada. | rifadores |  |
 | `VIDEOLLAMADA_NO_HA_EMPEZADO` | La hora de la videollamada todavía no llega. | rifadores |  |
+| `VIDEOLLAMADA_PENDIENTE` | La videollamada es el {local:%d/%m/%Y} a las {local:%H:%M}. Apruébalo después de hablar. Si la van a hacer  | rifadores |  |
 | `VIDEOLLAMADA_RESUELTA` | Esta videollamada ya se resolvió. | rifadores |  |
 | `VIDEOLLAMADA_SIN_AGENDAR` | Primero agenda la videollamada. | rifadores |  |
 | `VIDEO_CORTO` | El video dura {_mmss(d)}. El mínimo es {_mmss(minimo)}. | social_contenido |  |

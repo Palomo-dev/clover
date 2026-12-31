@@ -37,6 +37,7 @@ from app.modulos.rifadores.modelos import CuentaBancaria
 from app.modulos.rifadores.servicio import huella_de_cuenta
 
 G = EstadoGanador
+RELOJ_ADELANTADO = timedelta(minutes=15)
 PROPOSITO_PRUEBA, PROPOSITO_RECLAMO = lector.PROPOSITO, "reclamo_regalo"
 MOTIVOS_NO_LLEGO = {
     "no_veo": "No veo la plata o el regalo",
@@ -279,11 +280,17 @@ def _leer(db: Session, r: Ronda, g: Ganador, rifador: Usuario, ref: str) -> tupl
         )
     # El comprobante puede traer solo el día: se compara por día, en hora de Colombia.
     dia = leida.cuando if leida else None
+    # Un pago no puede tener una hora que todavía no llega. El margen es por si el reloj del banco va adelantado.
+    futura = leida is not None and leida.fecha is not None and leida.fecha > reloj.ahora() + RELOJ_ADELANTADO
     anotar(
         "fecha",
         "Es de después de la elección",
-        dia is not None and dia >= reloj.en_zona(g.elegido_en).date(),
-        "No vemos la fecha" if dia is None else "La fecha no es posterior a la elección",
+        dia is not None and not futura and dia >= reloj.en_zona(g.elegido_en).date(),
+        "No vemos la fecha"
+        if dia is None
+        else "Tiene una hora que todavía no ha llegado"
+        if futura
+        else "La fecha no es posterior a la elección",
     )
     anotar("no_repetida", "No se usó en otro regalo", repetida is None, "Esta prueba ya se usó en otro regalo")
     lectura = None
