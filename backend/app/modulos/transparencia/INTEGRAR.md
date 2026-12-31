@@ -40,7 +40,7 @@ Sin ella el módulo funciona igual con el sellador simulado (por defecto); el re
 | Variable | Valores | Por defecto |
 | --- | --- | --- |
 | `CLOVER_TRN_SELLADOR` | `simulado`, `opentimestamps` | `simulado` |
-| `CLOVER_TRN_GENERADOR` | `simulado`, `chainlink_vrf` (declarado, fase 3, responde 501) | `simulado` |
+| `CLOVER_TRN_GENERADOR` | `simulado`, `propio` (faro público drand), `chainlink_vrf` (declarado, fase 3, responde 501) | `simulado` |
 | `CLOVER_TRN_TRANSMISION` | `simulada`, `mux` (con `CLOVER_MUX_*`, `CLOVER_YOUTUBE_CLAVE` y `CLOVER_FACEBOOK_CLAVE`) | `simulada` |
 
 Hoy las lee `adaptadores/__init__.py` con `os.environ`. Si la integradora prefiere tenerlas en `core/config.py`

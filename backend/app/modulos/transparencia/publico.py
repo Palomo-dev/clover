@@ -112,6 +112,14 @@ def _momento(s: SorteoGna) -> str:
     return "reprogramar"
 
 
+def _detalle_solicitud(s: SorteoGna) -> str | None:
+    """Con el número propio la ronda del faro se conoce desde que se arma: cualquiera la puede esperar."""
+    generador = adaptadores.generador_de(s.generador)
+    if hasattr(generador, "ronda_del_sorteo") and s.semilla:
+        return f"ronda {comun.miles(generador.ronda_del_sorteo(s.semilla, s.solicitud_ref))} del faro público"
+    return f"transacción {comun.corta(s.solicitud_ref)}" if s.solicitud_ref else None
+
+
 def _pasos_publicos(db: Session, rifa: Rifa, s: SorteoGna) -> list[dict[str, Any]]:
     lista = sellado.lista_de(db, rifa.id)
     recibido = s.recibido_en is not None
@@ -129,7 +137,7 @@ def _pasos_publicos(db: Session, rifa: Rifa, s: SorteoGna) -> list[dict[str, Any
             "titulo": "Número pedido",
             "hecho": s.solicitud_en is not None,
             "hora": comun.hora_seg(s.solicitud_en),
-            "detalle": f"transacción {comun.corta(s.solicitud_ref)}" if s.solicitud_ref else None,
+            "detalle": _detalle_solicitud(s),
         },
         {
             "paso": 3,
@@ -238,9 +246,10 @@ def prueba_sorteo(db: Session, codigo: str, intento: int | None) -> dict[str, An
     s = _sorteo_intento(db, rifa, intento)
     ajustes = sellado.ajustes(db)
     lista = sellado.lista_de(db, rifa.id)
+    generador = adaptadores.generador_de(s.generador)
     try:
-        info = adaptadores.generador().info(ajustes)
-        explorador = adaptadores.generador().url_transaccion(s.respuesta_ref, ajustes) if s.respuesta_ref else None
+        info = generador.info(ajustes)
+        explorador = generador.url_transaccion(s.respuesta_ref, ajustes) if s.respuesta_ref else None
     except Exception:
         info, explorador = {}, None
     tx = transmision.de_sorteo(db, s)
@@ -287,15 +296,23 @@ def prueba_sorteo(db: Session, codigo: str, intento: int | None) -> dict[str, An
             "prueba_verificada": s.prueba_verificada,
             "reenvios": s.reenvios,
             "respuesta_tardia": s.respuesta_tardia,
-            "ensayo": not getattr(adaptadores.generador(), "es_real", False),
+            "ensayo": not getattr(generador, "es_real", False),
         },
         "grabacion": transmision.grabacion_vista(db, s, tx) if tx else None,
         "acta_huella": acta.huella if acta else None,
         "comprobarlo": [
-            "Abre la respuesta en el explorador: verás el número al azar y que el contrato aceptó su prueba."
-            if explorador
-            else "Repite el cálculo con la semilla y la solicitud de la prueba: da el mismo número al azar.",
-            f"Toma las últimas {s.cifras} cifras, en decimal.",
+            *(
+                generador.como_comprobarlo(s.prueba)
+                if hasattr(generador, "como_comprobarlo")
+                else [
+                    "Abre la respuesta en el explorador: verás el número al azar y que el contrato aceptó su prueba."
+                    if explorador
+                    else "Repite el cálculo con la semilla y la solicitud de la prueba: da el mismo número al azar."
+                ]
+            ),
+            f"Toma las últimas {s.cifras} cifras, en decimal."
+            if s.universo != "vendidos"
+            else "Divídelo entre la cantidad de vendidos: lo que sobra es la posición en la lista, desde cero.",
             "Busca ese número en la lista de vendidos y compara su huella con la de arriba.",
         ],
     }
@@ -359,7 +376,7 @@ def comprobar_sorteo(db: Session, codigo: str, intento: int | None) -> dict[str,
     prueba_ok = None
     ganador_recalculado = None
     if s.numero_aleatorio is not None:
-        prueba_ok = bool(adaptadores.generador().verificar(int(s.numero_aleatorio), s.prueba or {}))
+        prueba_ok = sorteo.prueba_vale(rifa, s, int(s.numero_aleatorio), s.prueba or {})
         lista = sellado.lista_de(db, rifa.id)
         vendidos = [int(n) for n in (lista[1].contenido.get("vendidos", []) if lista else [])]
         n = int(s.numero_aleatorio)
@@ -375,7 +392,11 @@ def comprobar_sorteo(db: Session, codigo: str, intento: int | None) -> dict[str,
         "rifa": rifa.codigo,
         "intento": s.intento,
         "coincide": coincide,
-        "texto": "El número, la hora y el contrato coinciden con lo publicado"
+        "texto": getattr(
+            adaptadores.generador_de(s.generador),
+            "que_coincide",
+            "El número, la hora y el contrato coinciden con lo publicado",
+        )
         if coincide
         else ("Aún no hay número" if coincide is None else "Algo no coincide con lo publicado"),
         "prueba_verificada_ahora": prueba_ok,

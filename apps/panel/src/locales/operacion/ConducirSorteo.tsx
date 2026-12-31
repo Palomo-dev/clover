@@ -281,7 +281,7 @@ export function ConducirSorteo({
                 <span key={i} />
               ))}
             </div>
-            <h2>Confirmando en la red</h2>
+            <h2>{s.contrato ? "Confirmando en la red" : "Esperando el faro público"}</h2>
             <p className="pn-tenue">No hay botón para pedir otro número. Si a los {minutosMaximos} minutos no llega, se abre el procedimiento de falla.</p>
           </div>
           <div className="cl-progreso__barra" role="progressbar" aria-valuenow={avance} aria-valuemin={0} aria-valuemax={100} aria-label="Tiempo de espera">
@@ -289,21 +289,25 @@ export function ConducirSorteo({
           </div>
         </Pieza>
         <Pieza
-          titulo="Solicitud en la cadena de bloques"
-          marca={
-            <a className="pn-escena__enlace" href={`${s.explorador}${s.transaccion}`} target="_blank" rel="noreferrer">
-              Abrir el explorador
-              <Icono nombre="adelante" tam={16} />
-            </a>
-          }
+          titulo={s.contrato ? "Solicitud en la cadena de bloques" : "Solicitud del número"}
+          {...(s.explorador
+            ? {
+                marca: (
+                  <a className="pn-escena__enlace" href={s.explorador} target="_blank" rel="noreferrer">
+                    {s.contrato ? "Abrir el explorador" : "Abrir el faro público"}
+                    <Icono nombre="adelante" tam={16} />
+                  </a>
+                ),
+              }
+            : {})}
         >
           <FilasEscena
             filas={[
-              { que: "Transacción", valor: s.transaccion, codigo: true },
+              { que: s.contrato ? "Transacción" : "Solicitud", valor: s.transaccion, codigo: true },
               { que: "Enviada", valor: `${fecha(s.enviada)} ${hms(s.enviada)}` },
-              { que: "Confirmaciones", valor: `${s.confirmaciones}${s.confirmacionesRequeridas ? ` de ${s.confirmacionesRequeridas}` : ""}` },
+              ...(s.contrato ? [{ que: "Confirmaciones", valor: `${s.confirmaciones}${s.confirmacionesRequeridas ? ` de ${s.confirmacionesRequeridas}` : ""}` }] : []),
               ...(s.bloque && !s.bloque.startsWith("[") ? [{ que: "Bloque", valor: s.bloque }] : []),
-              { que: "Contrato", valor: s.contrato, codigo: true },
+              ...(s.contrato ? [{ que: "Contrato", valor: s.contrato, codigo: true }] : []),
               { que: "Servicio de azar", valor: s.servicio },
             ]}
           />
@@ -373,7 +377,7 @@ export function ConducirSorteo({
                 filas={[
                   { que: "Transacción", valor: r.transaccion, codigo: true },
                   { que: "Recibido", valor: hms(r.llego) },
-                  ...(d.solicitud ? [{ que: "Contrato", valor: d.solicitud.contrato, codigo: true }] : []),
+                  ...(d.solicitud?.contrato ? [{ que: "Contrato", valor: d.solicitud.contrato, codigo: true }] : []),
                 ]}
               />
               <p className="pn-tenue pn-pieza__nota">La transacción queda en el registro del sorteo y en el de quien ganó, como pide la norma.</p>

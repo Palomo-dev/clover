@@ -422,9 +422,12 @@ function numeroAleatorioDe(res: Objeto, datos: Objeto, cifras: number, pedidoEn?
   };
 }
 
-function detallesDe(datos: Objeto, cifras: number, ganador: string | undefined): DetallesTecnicosSorteo | undefined {
+function detallesDe(datos: Objeto, cifras: number, ganador: string | undefined, comprobarlo: string[]): DetallesTecnicosSorteo | undefined {
   if (!texto(datos.transaccion) && !texto(datos.solicitud)) return undefined;
   const auditoria = obj(datos.auditoria);
+  const prueba = obj(datos.prueba);
+  const semilla = texto(prueba.semilla);
+  const faro = prueba.tipo === 'FARO_PUBLICO' && semilla ? { ronda: String(prueba.ronda), semilla } : undefined;
   return {
     contrato: oSinDato(datos.contrato),
     solicitud: texto(datos.solicitud) ?? '',
@@ -434,8 +437,8 @@ function detallesDe(datos: Objeto, cifras: number, ganador: string | undefined):
     huellaLista: texto(datos.lista_huella) ?? '',
     red: oSinDato(datos.red),
     servicio: oSinDato(datos.servicio),
-    auditoria: { firma: oSinDato(auditoria.firma ?? datos.auditoria), fecha: texto(auditoria.fecha) ?? '' },
-    pasos: [
+    ...(faro ? { faro } : { auditoria: { firma: oSinDato(auditoria.firma ?? datos.auditoria), fecha: texto(auditoria.fecha) ?? '' } }),
+    pasos: faro ? pasosDelFaro(faro, comprobarlo) : [
       { titulo: 'Abre la respuesta en el explorador', detalle: 'Verás el número al azar y que el contrato aceptó su prueba.' },
       { titulo: `Toma las últimas ${cifras} cifras`, detalle: ganador ? `En decimal. Deben dar ${ganador}.` : 'En decimal.' },
       {
@@ -443,8 +446,14 @@ function detallesDe(datos: Objeto, cifras: number, ganador: string | undefined):
         detalle: 'Descarga la lista de vendidos y compara su huella con la de arriba.',
       },
     ],
-    enlaces: [{ texto: 'Lista de vendidos (números, sin nombres)' }, { texto: 'Código del contrato y su auditoría' }],
+    enlaces: [{ texto: 'Lista de vendidos (números, sin nombres)' }, ...(faro ? [] : [{ texto: 'Código del contrato y su auditoría' }])],
   };
+}
+
+/** Los pasos que manda el servidor («Abre la ronda…», «Calcula el SHA-256…»), con un título corto cada uno. */
+function pasosDelFaro(faro: { ronda: string }, comprobarlo: string[]): { titulo: string; detalle: string }[] {
+  const titulos = [`Mira la ronda ${faro.ronda} del faro`, 'Repite la cuenta', 'Saca el boleto', 'Búscalo en la lista'];
+  return comprobarlo.map((detalle, i) => ({ titulo: titulos[i] ?? `Paso ${i + 1}`, detalle }));
 }
 
 /**
@@ -565,7 +574,7 @@ export function sorteoDe(json: unknown, prueba?: unknown): SorteoRifa {
         }),
       ),
     transmision: tipo === 'numero_aleatorio' ? transmisionDe(r.transmision, texto(r.enlace)) : undefined,
-    detallesTecnicos: Object.keys(datos).length > 0 ? detallesDe(datos, cifras, ganador) : undefined,
+    detallesTecnicos: Object.keys(datos).length > 0 ? detallesDe(datos, cifras, ganador, lista(p.comprobarlo).map((x) => texto(x) ?? '').filter(Boolean)) : undefined,
     tusBoletos: lista(r.tus_boletos).map((x) => textoNumero(Number(x), cifrasBoleto)),
     falla: texto(s.falla),
     reprogramacion:

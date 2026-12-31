@@ -303,7 +303,10 @@ def donde_queda_el_numero() -> str:
     """Dónde se guarda el número al azar. Con el generador simulado no se nombra una cadena de bloques que no hay."""
     from app.modulos.transparencia import adaptadores
 
-    if getattr(adaptadores.generador(), "es_real", False):
+    generador = adaptadores.generador()
+    if hasattr(generador, "donde_queda"):
+        return str(generador.donde_queda)
+    if getattr(generador, "es_real", False):
         return "el número queda en la cadena de bloques y cualquiera puede revisarlo"
     return "el número queda guardado con su prueba y cualquiera puede revisarlo"
 

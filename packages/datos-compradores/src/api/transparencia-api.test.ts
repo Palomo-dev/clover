@@ -244,6 +244,25 @@ describe('mapeo · sorteo (GET /rifas/{codigo}/sorteo-en-vivo y /prueba-sorteo)'
     expect(s.resultado).toBeUndefined();
   });
 
+  it('con el número al azar propio dice la ronda del faro y no nombra un contrato que no hay', () => {
+    const s = sorteoDe(
+      { rifa, tipo_sorteo: 'gna', regla, sorteo: { momento: 'resultado', estado: 'ganador' }, resultado: { numero_aleatorio: numero, ultimas_cifras: '31508', cifras: 5, numero_ganador: '31508', vendido: true } },
+      {
+        datos: {
+          transaccion: 'faro-36361013-aa', solicitud: 'azar-36361013-bb', contrato: null, auditoria: null, red: 'Faro público drand (quicknet)', servicio: 'Número al azar de Clover', explorador: 'https://faro.example/36361013', ensayo: false,
+          prueba: { tipo: 'FARO_PUBLICO', ronda: 36361013, semilla: 'RF-00231|1|c81d|36361013' },
+        },
+        comprobarlo: ['Abre la ronda 36361013 del faro público.', 'Calcula el SHA-256.', 'Toma las últimas 5 cifras.', 'Busca ese número.'],
+      },
+    );
+    const d = s.detallesTecnicos;
+    expect(d).toMatchObject({ faro: { ronda: '36361013', semilla: 'RF-00231|1|c81d|36361013' }, red: 'Faro público drand (quicknet)' });
+    expect(d?.auditoria).toBeUndefined();
+    expect(d?.pasos.map((p) => p.titulo)).toEqual(['Mira la ronda 36361013 del faro', 'Repite la cuenta', 'Saca el boleto', 'Búscalo en la lista']);
+    expect(JSON.stringify([d?.pasos, d?.enlaces])).not.toMatch(/contrato/i);
+    expect(s.numeroAleatorio?.fuente).toMatchObject({ enlaceExplorador: 'https://faro.example/36361013', servicio: 'Número al azar de Clover' });
+  });
+
   it('resultado con su prueba (TC4c, TC3b) y señal caída', () => {
     const resultado = {
       numero_aleatorio: numero,

@@ -74,7 +74,11 @@ def prueba_sorteo(db: Session, codigo: str, intento: int | None = None) -> Listo
             tecnicos=[
                 ("Servicio", _limpio(tecnicos["servicio"], tecnicos["ensayo"])),
                 ("Red", _limpio(tecnicos["red"], tecnicos["ensayo"])),
-                ("Contrato", _limpio(tecnicos["contrato"], tecnicos["ensayo"])),
+                *(
+                    [("Contrato", _limpio(tecnicos["contrato"], tecnicos["ensayo"]))]
+                    if tecnicos["contrato"]
+                    else [("Semilla", str((tecnicos["prueba"] or {}).get("semilla", "")))]
+                ),
                 ("Solicitud", _limpio(tecnicos["solicitud"], tecnicos["ensayo"])),
                 ("Respuesta", _limpio(tecnicos["transaccion"], tecnicos["ensayo"])),
             ],

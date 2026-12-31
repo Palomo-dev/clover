@@ -169,8 +169,17 @@ def _proveedores(c: Config) -> list[Falta]:
     # Lo que se apaga solo, sin inventar nada:
     anotar(not es_real(s.push, canales.PUSH), "CLOVER_PUSH: sin proveedor, no suena el celular.", impide=False)
     anotar(not es_real(s.sms, canales.SMS), "CLOVER_SMS: sin proveedor, no salen mensajes de texto.", impide=False)
-    # Todavía no tiene una versión real que elegir.
-    anotar(True, "CLOVER_TRN_GENERADOR: el sorteo con número aleatorio queda apagado; se usa la lotería.", impide=False)
+    if elegido("CLOVER_TRN_GENERADOR", "simulado") == "propio":
+        anotar(
+            True,
+            "CLOVER_TRN_GENERADOR: el número al azar propio está prendido. La norma de Coljuegos nombra otro servicio: "
+            "ten su visto bueno por escrito.",
+            impide=False,
+        )
+    else:
+        anotar(
+            True, "CLOVER_TRN_GENERADOR: el sorteo con número aleatorio queda apagado; se usa la lotería.", impide=False
+        )
     if elegido("CLOVER_TRN_TRANSMISION", "simulada") != "mux":
         anotar(True, "CLOVER_TRN_TRANSMISION: no hay transmisión en vivo.", impide=False)
     else:

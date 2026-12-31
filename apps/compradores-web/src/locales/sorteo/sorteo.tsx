@@ -477,7 +477,7 @@ export function descargarPrueba(s: SorteoRifa) {
     resultado: s.resultado ? { numero: s.resultado.numero, vendido: s.resultado.vendido } : null,
     numeroAlAzar: n ? { valor: n.valor, cifrasQueCuentan: n.cifras, solicitadoEn: n.solicitadoEn, recibidoEn: n.recibidoEn, ...n.fuente } : null,
     listaSellada: s.listaSellada ?? null,
-    detallesTecnicos: d ? { contrato: d.contrato, solicitud: d.solicitud, respuesta: d.respuesta, bloque: d.bloque, confirmacionesPedidas: d.confirmacionesPedidas } : null,
+    detallesTecnicos: d?.faro ? { ...d.faro, solicitud: d.solicitud, respuesta: d.respuesta } : d ? { contrato: d.contrato, solicitud: d.solicitud, respuesta: d.respuesta, bloque: d.bloque, confirmacionesPedidas: d.confirmacionesPedidas } : null,
   };
   const url = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' }));
   const a = document.createElement('a');
@@ -520,18 +520,23 @@ export function DialogoDetallesTecnicos({ abierto, alCerrar, sorteo, alAviso }: 
         <p className="cw-apoyo">Para quien quiera revisar el registro público por su cuenta.</p>
         {d ? (
           <Filas
-            datos={[
+            datos={d.faro ? [
+              ['Ronda del faro', d.faro.ronda],
+              ['Solicitud', <span key="s" title={d.solicitud}>{huellaCorta(d.solicitud)}</span>],
+              ['Respuesta', <span key="r" title={d.respuesta}>{huellaCorta(d.respuesta)}</span>],
+              ['Red pública', d.red],
+            ] : [
               ['Contrato', <span key="c" title={d.contrato}>{huellaCorta(d.contrato)}</span>],
               ['Solicitud', <span key="s" title={d.solicitud}>{huellaCorta(d.solicitud)}</span>],
               ['Respuesta', <span key="r" title={d.respuesta}>{huellaCorta(d.respuesta)}</span>],
               ['Bloque', d.bloque],
               ['Confirmaciones pedidas', d.confirmacionesPedidas],
-              ['Revisó el contrato', [d.auditoria.firma, d.auditoria.fecha].filter(Boolean).join(' · ')],
+              d.auditoria && ['Revisó el contrato', [d.auditoria.firma, d.auditoria.fecha].filter(Boolean).join(' · ')],
             ]}
           />
         ) : (
           <p className="cw-tecnicos__antes">
-            El contrato, la solicitud y la respuesta se publican aquí cuando llegue el número, el {fecha(sorteo.horaAutorizada)} a las {hora(sorteo.horaAutorizada)}.
+            La solicitud y la respuesta se publican aquí cuando llegue el número, el {fecha(sorteo.horaAutorizada)} a las {hora(sorteo.horaAutorizada)}.
           </p>
         )}
         {huellaLista && (
