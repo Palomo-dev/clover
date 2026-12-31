@@ -151,6 +151,15 @@ function BotonAgregar({ texto, id, alPresionar }: { texto: string; id?: string; 
   );
 }
 
+/** Cuánto se espera sin escribir para guardar el nombre. */
+const PAUSA_NOMBRE_MS = 700;
+
+/** Los guardados salen uno detrás de otro; sin decirle cuál, solo espera a que termine el último. */
+function crearCola() {
+  let ultimo: Promise<unknown> = Promise.resolve();
+  return (guardar?: () => Promise<unknown>) => (guardar ? (ultimo = ultimo.then(guardar)) : ultimo);
+}
+
 type Capa = { tipo: 'agregar' } | { tipo: 'editar' | 'quitar'; premio: PremioCombo } | null;
 
 function ComboLista() {
@@ -176,13 +185,31 @@ function ComboLista() {
   // El nombre automático cambia con la lista: el campo lo sigue mientras no se esté escribiendo.
   const delPlan = plan?.nombre ?? '';
   const [visto, setVisto] = useState(delPlan);
+  /** El último nombre que se mandó a guardar: cuando vuelve del servidor no pisa lo que se siguió escribiendo. */
+  const [enviado, setEnviado] = useState<string | null>(null);
   if (visto !== delPlan) {
     setVisto(delPlan);
-    setNombre(delPlan);
+    if (delPlan !== enviado) setNombre(delPlan);
   }
+  const [enCola] = useState(crearCola);
+  /** Lo escrito queda en el servidor, no solo en la pantalla: así no se pierde al recargar. */
+  const guardarNombre = () => {
+    const nuevo = nombre.trim() || delPlan;
+    if (nuevo === (a.borrador.premio.nombre ?? '')) return;
+    a.cambiar((x) => ({ ...x, premio: { ...x.premio, nombre: nuevo } }));
+    setEnviado(nuevo);
+    void enCola(() => a.guardar());
+  };
+  const alPausar = useFija(guardarNombre);
+  useEffect(() => {
+    if (!nombre.trim() || nombre.trim() === delPlan) return;
+    const espera = setTimeout(alPausar, PAUSA_NOMBRE_MS);
+    return () => clearTimeout(espera);
+  }, [nombre, delPlan, alPausar]);
 
   const cambiar = async (fn: Parameters<typeof a.enCombo>[0]): Promise<boolean> => {
     setError(null);
+    await enCola();
     const e = await a.enCombo(fn);
     setError(e);
     return !e;
@@ -225,7 +252,6 @@ function ComboLista() {
     else if (e.nombre) document.getElementById('combo-nombre')?.focus();
     return !Object.keys(e).length;
   };
-  const guardarNombre = () => a.cambiar((x) => ({ ...x, premio: { ...x.premio, nombre: nombre.trim() || delPlan } }));
   const abrir = (p: PremioCombo) => router.push(`/crear/premio/${encodeURIComponent(p.id)}`);
   const v = a.locales.video;
   const errorDelVideo = errorVideo ?? errores.video;
@@ -243,7 +269,7 @@ function ComboLista() {
       {...(n < topes.minimo ? { ayuda: `Necesitas al menos ${topes.minimo} premios.` } : {})}
       alSeguir={() => {
         guardarNombre();
-        void a.guardar(1).then((g) => (g ? router.push('/crear/gastos') : undefined));
+        void enCola().then(() => a.guardar(1)).then((g) => (g ? router.push('/crear/gastos') : undefined));
       }}
       lateral={
         n ? (

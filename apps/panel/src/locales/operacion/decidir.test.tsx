@@ -80,9 +80,10 @@ describe("A6 · Decidir una duda", () => {
 });
 
 describe("A6 · Cambiar la fecha del sorteo", () => {
-  const dialogo = (conAutorizacion: boolean) => (
+  const dialogo = (conAutorizacion: boolean, inicial = "2027-01-02") => (
     <DialogoFecha
-      id="RF-1" abierto hrefCerrar="/sorteos" detalle="PlayStation 5" inicial="2027-01-02" minima="2026-12-31" hora="23:00"
+      id="RF-1" abierto hrefCerrar="/sorteos" detalle="PlayStation 5" inicial={inicial} minima="2026-12-31" hora="23:00"
+      loteria="Lotería de Medellín" diasDeJuego={["2027-01-02", "2027-01-08", "2027-01-15"]}
       motivo="El viernes 1 es festivo" deClover conAutorizacion={conAutorizacion} efectos={[{ fuerte: "12 compradores", resto: "reciben el aviso", icono: "check" }]}
     />
   );
@@ -92,6 +93,20 @@ describe("A6 · Cambiar la fecha del sorteo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cambiar la fecha" }));
     await waitFor(() => expect(h.cambiar).toHaveBeenCalled());
     expect(enviado(h.cambiar)).toMatchObject({ id: "RF-1", fecha: "2027-01-02", motivo: "El viernes 1 es festivo", con_autorizacion: "no" });
+  });
+  it("si la lotería no juega ese día lo advierte, y deja cambiarla", async () => {
+    h.cambiar.mockClear();
+    render(dialogo(false, ""));
+    expect(screen.queryByText(/no juega el/)).toBeNull(); // todavía no hay fecha
+    fireEvent.change(screen.getByLabelText("Nueva fecha"), { target: { value: "2027-01-08" } });
+    expect(screen.queryByText(/no juega el/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Nueva fecha"), { target: { value: "2027-01-06" } });
+    expect(screen.getByRole("status").textContent).toBe(
+      "Según el calendario, la Lotería de Medellín no juega el miércoles 6 de enero. Revisa su aviso antes de cambiar la fecha.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar la fecha" }));
+    await waitFor(() => expect(h.cambiar).toHaveBeenCalled());
+    expect(enviado(h.cambiar)).toMatchObject({ fecha: "2027-01-06" });
   });
   it("con autorización pide el acto y queda por firmar", () => {
     render(dialogo(true));

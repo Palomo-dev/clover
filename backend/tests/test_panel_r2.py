@@ -214,6 +214,8 @@ def test_pendientes_cuentan_las_colas_sin_escribir_en_la_bitacora(cliente, db):
             fecha_sorteo=ahora - timedelta(hours=2),
             cifras=3,
             estado="programado",
+            duda="sin_lectura",
+            duda_desde=ahora - timedelta(days=2),
         )
     )
     db.commit()

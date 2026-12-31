@@ -96,16 +96,38 @@ def existe(db: Session, codigo: str | None) -> bool:
     return bool(codigo) and db.get(Municipio, codigo) is not None
 
 
+def _es_capital(codigo: str) -> bool:
+    """El DANE numera 001 la capital del departamento. La de Cundinamarca es Bogotá, que va aparte."""
+    return codigo.endswith("001") and codigo != "25001"
+
+
+def _cercania(m: Municipio, palabras: list[str]) -> tuple[int, bool, str, str]:
+    """Para ordenar: palabra completa del nombre, después la que empieza así, después la que la contiene; lo que solo
+    coincide por el departamento o el código va al final. Entre iguales, las capitales."""
+    nombre = normalizar(m.nombre)
+    suyas = nombre.split()
+    puntos = 0
+    for p in palabras:
+        if p in suyas:
+            continue
+        puntos += 1 if any(s.startswith(p) for s in suyas) else 2 if p in nombre else 3
+    return puntos, not _es_capital(m.codigo), m.departamento_codigo, m.nombre
+
+
 def buscar(
     db: Session, q: str | None, departamento: str | None, desde: int, cuantos: int
 ) -> tuple[list[Municipio], int]:
     consulta = select(Municipio)
     if departamento:
         consulta = consulta.where(Municipio.departamento_codigo == departamento.strip())
-    for palabra in normalizar(q or "").split():
+    palabras = normalizar(q or "").split()
+    for palabra in palabras:
         consulta = consulta.where(
             or_(Municipio.nombre_busqueda.like(f"%{palabra}%"), Municipio.codigo.like(f"{palabra}%"))
         )
+    if palabras:  # son 1.122 en todo el país: se ordenan aquí, sin repetir en SQL cómo se parte un nombre
+        halladas = sorted(db.scalars(consulta), key=lambda m: _cercania(m, palabras))
+        return halladas[desde : desde + cuantos], len(halladas)
     total = db.scalar(select(func.count()).select_from(consulta.subquery())) or 0
     filas = db.scalars(consulta.order_by(Municipio.departamento_codigo, Municipio.nombre).offset(desde).limit(cuantos))
     return list(filas), total

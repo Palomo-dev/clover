@@ -687,8 +687,10 @@ Además, implementados fuera del plan:
 - `GET /cuenta/rifas-guardadas`
 - `GET /identidad/avance`
 - `GET /municipios/cercano`
+- `GET /pagos/{referencia}/vuelta`
 - `GET /rifador/cuenta-bancaria/bancos`
 - `GET /rifador/perfil-publico/ciudad-sugerida`
+- `GET /rifador/rifas/{codigo}/compradores`
 - `GET /rifador/ventas`
 - `GET /usuarios/yo/avisos-de-paises`
 - `POST /admin/configuracion/paises/{codigo}/textos`

@@ -5,15 +5,19 @@ BANCOS` o a `avisos/canales.py: PUSH` y `SMS`, va aquí su mesa; sin ella la sui
 La mesa finge el otro lado (sus servidores), no el adaptador: `se_cae` corta la red, no reemplaza el método."""
 
 import json
-from typing import Any
+from typing import Any, ClassVar
 
 from pydantic import SecretStr
+from sqlalchemy.orm import object_session
 
+from app.core.config import obtener_settings
 from app.modulos.acceso.notificador_correo import Respuesta
 from app.modulos.avisos import canales
 from app.modulos.avisos.proveedores import ConfigCelular, PushExpo, SmsInfobip, SmsTwilio
 from app.modulos.dinero_entrega import proveedores as b
 from app.modulos.pagos import pasarela as p
+from app.modulos.pagos import wompi
+from app.modulos.pagos.wompi import PasarelaWompi
 from tests.proveedores.falsos import BancoDePrueba, CanalDePrueba, PasarelaDePrueba, PushDePrueba, SmsDePrueba
 
 Correo = tuple[bytes, dict[str, str]]  # cuerpo y cabeceras, como llegan
@@ -79,6 +83,85 @@ class MesaPasarelaDePrueba:
         return self.clase.aviso(
             evento, tipo, reference=pago.referencia, charge=f"ch_{pago.referencia}", amount_in_cents=monto * 100
         )
+
+
+class MesaWompi:
+    """Finge los servidores de Wompi: el aviso firmado y la consulta de una transacción."""
+
+    clase = PasarelaWompi
+    recibe_devoluciones = False  # no tiene cómo: ver test_wompi.py
+    llaves: ClassVar[dict[str, str]] = {
+        "wompi_llave_publica": "pub_test_de-mentira",
+        "wompi_llave_privada": "prv_test_de-mentira",
+        "wompi_secreto_eventos": "test_events_de-mentira",
+        "wompi_secreto_integridad": "test_integrity_de-mentira",
+    }
+    _estados: ClassVar[dict[str, str]] = {"aprobado": "APPROVED", "rechazado": "DECLINED"}
+
+    def __init__(self) -> None:
+        self.transacciones: dict[str, dict[str, Any]] = {}
+        self.pedidas: list[tuple[str, str, dict[str, str]]] = []
+
+    def limpiar(self) -> None:
+        self.transacciones.clear()
+        self.pedidas.clear()
+        for nombre, valor in self.llaves.items():
+            setattr(obtener_settings(), nombre, SecretStr(valor))
+        wompi.transporte_urllib = self.red  # nunca sale a internet
+
+    def red(self, metodo: str, url: str, cabeceras: dict[str, str], _cuerpo: bytes, _espera: float) -> Respuesta:
+        self.pedidas.append((metodo, url, cabeceras))
+        t = self.transacciones.get(url.rsplit("/", 1)[1])
+        return Respuesta(200, json.dumps({"data": t}).encode()) if t else Respuesta(404, b"{}")
+
+    def transaccion(self, pago: Any, estado: str, monto: int | None = None) -> dict[str, Any]:
+        return {
+            "id": f"1234-{pago.referencia[3:]}",
+            "reference": pago.referencia,
+            "status": estado,
+            "amount_in_cents": (monto or pago.monto) * 100,
+            "currency": "COP",
+            "payment_method_type": "PSE",
+        }
+
+    def firmado(self, transaccion: dict[str, Any], **cambios: Any) -> Correo:
+        aviso = {
+            "event": "transaction.updated",
+            "data": {"transaction": transaccion},
+            "environment": "test",
+            "signature": {"properties": ["transaction.id", "transaction.status", "transaction.amount_in_cents"]},
+            "timestamp": 1_767_139_200,
+            **cambios,
+        }
+        firma = wompi.firma_aviso(aviso, self.llaves["wompi_secreto_eventos"]).upper()
+        aviso["signature"]["checksum"] = firma
+        return json.dumps(aviso).encode(), {"X-Event-Checksum": firma}
+
+    def aviso(self, _evento: str, pago: Any, resultado: str, monto: int | None = None) -> Correo:
+        return self.firmado(self.transaccion(pago, self._estados[resultado], monto))
+
+    def aviso_desconocido(self, _evento: str, pago: Any) -> Correo:
+        return self.firmado(self.transaccion(pago, "ALGO_NUEVO"))
+
+    def tocado(self, correo: Correo) -> Correo:
+        """Wompi firma los datos, no el cuerpo entero: tocarlo es cambiar uno de ellos."""
+        aviso = json.loads(correo[0])
+        aviso["data"]["transaction"]["amount_in_cents"] += 100
+        return json.dumps(aviso).encode(), correo[1]
+
+    def dice(self, pago: Any, resultado: str) -> None:
+        t = self.transaccion(pago, self._estados.get(resultado, resultado))
+        self.transacciones[t["id"]] = t
+        db = object_session(pago)
+        assert db is not None
+        pago.referencia_pasarela = t["id"]  # lo dejó la vuelta de la persona: sin él no se puede preguntar
+        db.commit()
+
+    def se_cae(self, monkeypatch: Any) -> None:
+        def no_contesta(*_: Any) -> Any:
+            raise TimeoutError("no contesta")
+
+        monkeypatch.setattr(wompi, "transporte_urllib", no_contesta)
 
 
 # ---- Bancos -------------------------------------------------------------------------------------------------------
@@ -220,7 +303,7 @@ class MesaPorInternet:
         )
 
 
-PASARELAS = {"simulada": MesaPasarelaSimulada(), "prueba": MesaPasarelaDePrueba()}
+PASARELAS = {"simulada": MesaPasarelaSimulada(), "prueba": MesaPasarelaDePrueba(), "wompi": MesaWompi()}
 BANCOS = {"simulado": MesaBancoSimulado(), "prueba": MesaBancoDePrueba()}
 CANALES = {
     ("push", "prueba"): MesaCanal(PushDePrueba),

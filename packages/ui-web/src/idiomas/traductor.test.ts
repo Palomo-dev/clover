@@ -23,6 +23,13 @@ describe("crearTraductor", () => {
     expect(t("Te queda 1 rifa en diciembre")).toBe("1 raffle left in December");
     expect(t("En venta, enviada el 10/11/2026")).toBe("On sale, sent on Nov 10, 2026");
   });
+  it("lo que cuenta algo necesita una cifra: sin ella no mezcla idiomas", () => {
+    const c = crearTraductor("en", { "{n} premios": "{n} prizes", "{n} vendidos": "{n} sold", "Hola, {n}": "Hi, {n}" });
+    expect(c("3 premios")).toBe("3 prizes");
+    expect(c("Todos los premios")).toBe("Todos los premios");
+    expect(c("Boletos no vendidos")).toBe("Boletos no vendidos");
+    expect(c("Hola, Laura")).toBe("Hi, Laura");
+  });
   it("traduce por partes las líneas con punto medio", () => {
     expect(t("Sortea el 15/01/2027 · Lotería de Medellín · $ 80.000")).toBe("Draw on Jan 15, 2027 · Lotería de Medellín · COP\u00A080,000");
     const d = crearTraductor("en", { "Faltan {n} días": "{n} days left", "{n} días {h}": "{n} days {h}" });

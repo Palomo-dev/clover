@@ -85,7 +85,7 @@ py -3.12 -m venv .venv
 ```
 
 ```powershell
-.\.venv\Scripts\alembic upgrade head
+.\.venv\Scripts\python -m scripts.migrar
 ```
 
 ```powershell

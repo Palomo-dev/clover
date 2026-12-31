@@ -311,7 +311,7 @@ function Publicacion({ resultado }: { resultado: ResultadoSorteo }) {
         {/* El zoom es una medida calculada. */}
         <div style={{ zoom }}>
           <p>Sorteo del {fecha(resultado.fechaSorteo)}</p>
-          <b>{resultado.premioMayor}</b>
+          <b>{resultado.loteria ? resultado.premioMayor : `…${resultado.premioMayor}`}</b>
           {resultado.serie && <p>Serie {resultado.serie}</p>}
         </div>
       </div>

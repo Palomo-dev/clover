@@ -133,11 +133,13 @@ def conteos(db: Session, rifa_id: uuid.UUID, cantidad_boletos: int, vencer: bool
     )
     if not filas:  # rifa aún no publicada: todo disponible
         return Conteos(cantidad_boletos, cantidad_boletos, 0, 0)
+    # El número de un boleto devuelto no se vuelve a vender, pero tampoco cuenta como vendido.
+    vendidos = ventas(db, [rifa_id]).get(rifa_id, (0, 0))[0]
     return Conteos(
         emitidos=cantidad_boletos,
         disponibles=filas.get(EstadoNumero.DISPONIBLE, 0),
         reservados=filas.get(EstadoNumero.RESERVADO, 0),
-        vendidos=filas.get(EstadoNumero.VENDIDO, 0),
+        vendidos=vendidos,
     )
 
 

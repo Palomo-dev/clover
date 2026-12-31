@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.core import limites
+from app.core import eventos, limites
 from app.core.db import obtener_db, soltar
 from app.core.errores import ErrorClover, JSONResponse
 from app.core.limites import limitar
@@ -34,6 +34,7 @@ from app.modulos.boletos.esquemas import (
 )
 from app.modulos.jugadores import servicio as jugadores
 from app.modulos.pagos import servicio as pagos_servicio
+from app.modulos.rifas import ciclo
 
 router = APIRouter(tags=["Boletos"])
 
@@ -192,6 +193,9 @@ def reservar(
     jugadores.registrar_ubicacion(
         db, "reserva", uuid.UUID(str(creada["id"])), None, usuario.id if usuario else None, ubicacion
     )
+    if usuario is not None:
+        rifa_id = str(ciclo.obtener(db, codigo).id)
+        eventos.publicar(db, "reserva.creada", {"usuario_id": str(usuario.id), "rifa_id": rifa_id})
     db.commit()
     return ReservaCreada(**creada)
 

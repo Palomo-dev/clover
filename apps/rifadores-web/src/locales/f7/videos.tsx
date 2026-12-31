@@ -8,13 +8,13 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { formatearCantidad, formatearFecha, mesEnPalabras, type Rifa, type RifaPasada, type Video } from '@clover/datos-rifadores';
+import { formatearCantidad, formatearFecha, type Rifa, type RifaPasada, type Video } from '@clover/datos-rifadores';
 import { Bloque, Boton, BotonIcono, Chip, Chips, CifraMonumental, Selector } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
 import { Cargando, Encabezado, EstadoCentrado, FilaMenu, horaAhora, MenuEmergente } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
-import { contarPorEstado, FILTROS, metricasDelMes, type FiltroVideo } from './logica';
+import { contarPorEstado, FILTROS, metricasDeVideos, type FiltroVideo } from './logica';
 import { completoDe, extraDe } from './video-ejemplo';
 import { DetalleVideo } from './video-detalle';
 import { CuadroVideo, EtiquetaVideo } from './video-piezas';
@@ -156,9 +156,9 @@ export function PantallaVideos() {
   }
 
   const conteo = contarPorEstado(videos);
-  const mes = metricasDelMes(videos, hoy);
-  const publicadosDelMes = videos.filter((v) => v.estado === 'Publicado' && v.enviado.slice(0, 7) === hoy.slice(0, 7));
-  const compartidos = publicadosDelMes.every((v) => extraDe(v.id).compartidos !== undefined) ? publicadosDelMes.reduce((s, v) => s + (extraDe(v.id).compartidos ?? 0), 0) : null;
+  const total = metricasDeVideos(videos);
+  const publicados = videos.filter((v) => v.estado === 'Publicado');
+  const compartidos = publicados.every((v) => extraDe(v.id).compartidos !== undefined) ? publicados.reduce((s, v) => s + (extraDe(v.id).compartidos ?? 0), 0) : null;
   const conVideos = [...new Set(videos.map((v) => v.rifaId))];
   const visibles = videos.filter((v) => (filtro === 'todos' || v.estado === filtro) && (rifaFiltro === 'todas' || v.rifaId === rifaFiltro));
 
@@ -180,20 +180,20 @@ export function PantallaVideos() {
         }
       />
       {filtro === 'todos' ? (
-        <Bloque tono="pino" className="rw-ventas-video" aria-label="Resumen del mes">
-          <CifraMonumental valor={formatearCantidad(mes.ventas)} etiqueta={`Boletos vendidos por tus videos en ${mesEnPalabras(hoy)}`} detalle="Compras hechas hasta 24 horas después de ver un video" />
+        <Bloque tono="pino" className="rw-ventas-video" aria-label="Lo que han logrado tus videos">
+          <CifraMonumental valor={formatearCantidad(total.ventas)} etiqueta="Boletos vendidos por tus videos" detalle="Compras hechas hasta 24 horas después de ver un video" />
           <dl>
             <div>
               <dt>Vistas</dt>
-              <dd>{formatearCantidad(mes.vistas)}</dd>
+              <dd>{formatearCantidad(total.vistas)}</dd>
             </div>
             <div>
               <dt>Guardados</dt>
-              <dd>{formatearCantidad(mes.guardados)}</dd>
+              <dd>{formatearCantidad(total.guardados)}</dd>
             </div>
             <div>
               <dt>{compartidos === null ? 'Publicados' : 'Compartidos'}</dt>
-              <dd>{formatearCantidad(compartidos ?? publicadosDelMes.length)}</dd>
+              <dd>{formatearCantidad(compartidos ?? publicados.length)}</dd>
             </div>
           </dl>
         </Bloque>

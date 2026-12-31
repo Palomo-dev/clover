@@ -361,7 +361,7 @@ def recorrido(base: str) -> None:
         mia = [v for v in cola["items"] if v["nombre_titular"] == perfil.get("nombre_titular")][-1]
         dato("revisión automática", (mia.get("revision_automatica") or {}).get("texto"))
         url = f"/admin/verificaciones/{mia['id']}/decision"
-        c.llamar("POST", url, tokens_admin["aprueba"], json={"decision": "aprobar"})
+        c.llamar("POST", url, tokens_admin["aprueba"], json={"decision": "aprobar", "confirma_revision": True})
 
     paso("R5", "Cuenta bancaria a nombre del titular verificado")
     datos_cuenta = {

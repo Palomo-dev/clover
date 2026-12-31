@@ -19,7 +19,8 @@ describe('la regla del sorteo', () => {
       </>,
     );
     expect(document.body.textContent).toContain('del número al azar. Esta rifa tiene 1.000 boletos');
-    expect(document.body.textContent).toContain('El número al azar fue 4058');
+    expect(document.body.textContent).toContain('Número al azar terminado en 058');
+    expect(document.body.textContent).toContain('El número al azar terminó en 058: gana el boleto 0058');
     expect(document.body.textContent).not.toMatch(/premio mayor|lotería/i);
   });
   it('con lotería la nombra', () => {

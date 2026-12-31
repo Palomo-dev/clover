@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 646 rutas · 583 esquemas
+// Clover API 0.1.0 · 648 rutas · 585 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -824,6 +824,21 @@ export interface CompradorDelChat {
   primera_compra_texto: string | null;
   vacio: string | null;
   nota: string;
+}
+
+/** Una persona que compró en mi rifa. Sin nombre, documento ni contacto. */
+export interface CompradorDeRifa {
+  /** Para distinguir las filas (varias personas pueden no tener alias) */
+  clave: string;
+  /** Su alias, o «Comprador» si no tiene */
+  alias: string;
+  /** Ruta de su foto; null si no tiene o no la muestra */
+  foto_url: string | null;
+  /** Todos sus boletos vigentes en esta rifa */
+  boletos: number;
+  /** Su número, solo si tiene un boleto */
+  numero: number | null;
+  ultima_compra: string;
 }
 
 export interface CompradorPanel {
@@ -1816,8 +1831,9 @@ export interface DecisionVerificacion_dinero_entrega {
  *   además abre una alerta para cumplimiento con las dos cuentas).
  * - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad`, `cedula_registrada` o los
  *   dos de identidad repetida queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
- * - Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y
- *   `confirma_revision: true` («Revisé la cédula y la selfie…»).
+ * - Aprobar: `confirma_revision: true` («Revisé la cédula y la selfie…») siempre, y `nota` (o `motivo`) de al menos
+ *   20 caracteres cuando el proveedor no aprobó solo. Sin las fotos ni videollamada agendada, 422
+ *   VERIFICACION_SIN_FOTOS.
  * - Aprobar cuando su cara se parece a la de otra cuenta: `personas_distintas: true` y la nota; si falta, 422
  *   IDENTIDAD_REPETIDA. */
 export interface DecisionVerificacion_rifadores {
@@ -2233,6 +2249,8 @@ export interface FechaDelSorteo {
   puedes_cambiar: boolean;
   razon: string | null;
   compradores: number;
+  /** Los días en que juega la lotería, ya corridos por los festivos. Otro día se puede, con advertencia */
+  dias_de_juego: string[];
   cambios: CambioFecha[];
 }
 
@@ -2616,6 +2634,8 @@ export interface InfoEntorno {
   ventas_suspendidas?: boolean;
   /** Texto para mostrar mientras estén suspendidas */
   aviso_ventas?: string | null;
+  /** true: se paga en la página de la pasarela (url_pasarela) */
+  pago_externo?: boolean;
 }
 
 export interface IngresoPanel {
@@ -3377,6 +3397,14 @@ export interface Pagina_AvisoSalida_ {
 
 export interface Pagina_CertificadoPanel_ {
   items: CertificadoPanel[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+export interface Pagina_CompradorDeRifa_ {
+  items: CompradorDeRifa[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -5610,6 +5638,8 @@ export interface SorteoSalida {
   regla_no_vendido: string | null;
   siguiente_sorteo: string | null;
   lugar: LugarSalida;
+  /** Falso en un borrador en el que todavía nadie eligió dónde se vende: `lugar` trae el de omisión */
+  lugar_elegido: boolean;
 }
 
 /** «Sugerencia del asistente» (proveedor `riesgo_rifas`, dueño: asistente). Nunca decide: sugiere. */
@@ -6251,6 +6281,7 @@ export const RUTAS = {
   "POST /rifador/rifas/{codigo}/serial/lectura": "LeerSerialSalida",
   "DELETE /rifador/rifas/{codigo}/evidencias/{evidencia_id}": "void",
   "PUT /rifador/rifas/{codigo}/poliza": "RifaDetalle",
+  "GET /rifador/rifas/{codigo}/compradores": "Pagina_CompradorDeRifa_",
   "GET /rifador/rifas/{codigo}/resumen": "ResumenSalida",
   "POST /rifador/rifas/{codigo}/pago-previo": "PagoPrevioCreado",
   "POST /rifador/rifas/{codigo}/envio": "RifaDetalle",
@@ -6306,6 +6337,7 @@ export const RUTAS = {
   "GET /verificador/{codigo}": "Verificacion",
   "POST /pasarela/notificaciones": "ResultadoNotificacion",
   "GET /pagos/{referencia}": "EstadoDePago",
+  "GET /pagos/{referencia}/vuelta": "void",
   "POST /ensayo/pasarela/{referencia}/resultado": "ResultadoNotificacion",
   "POST /admin/rifas/{codigo}/cierre-ventas": "CierreSalida",
   "POST /admin/rifas/{codigo}/reporte-previo": "ReporteSalida",

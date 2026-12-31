@@ -56,7 +56,7 @@ describe('C15 · Verificador público', () => {
     expect(screen.getByText('Anulado el')).toBeTruthy();
     expect(screen.getByText('Motivo')).toBeTruthy();
     expect(screen.queryByText('Titular')).toBeNull();
-    expect(screen.getByText('Ya no participa. El número volvió a quedar libre.')).toBeTruthy();
+    expect(screen.getByText('Ya no participa. Ese número no se vuelve a vender.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Historia de la rifa' })).toBeTruthy();
   });
 

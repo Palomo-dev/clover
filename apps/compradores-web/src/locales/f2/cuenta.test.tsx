@@ -79,6 +79,24 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('C16 · Tus datos', () => {
+  it('la ciudad de su registro no sale «sin elegir», y solo se guarda en la cuenta si la acepta', async () => {
+    const base = await crearRepositorioEjemplo({ latenciaMs: 0, sesionIniciada: true }).cuenta();
+    const comprador = { ...base.comprador, ciudad: '' };
+    const actualizarCuenta = vi.fn(async () => ({ ...comprador, ciudad: 'Santiago de Cali' }));
+    const municipio = { codigoDane: '76001', nombre: 'Santiago de Cali', departamento: 'Valle del Cauca' };
+    await preparar({ cuenta: async () => ({ ...base, comprador }), estadoRegistro: async () => ({ completo: true, requiereConfirmacion: false, datos: { municipio } }), actualizarCuenta });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ciudad: Santiago de Cali. Cambiar' }));
+    fireEvent.click(within(dialogo()).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(actualizarCuenta).toHaveBeenCalledWith({ ciudad: 'Santiago de Cali' }));
+  });
+
+  it('el celular de su registro no sale «sin elegir»: se ve por confirmar y ya queda escrito', async () => {
+    const base = await crearRepositorioEjemplo({ latenciaMs: 0, sesionIniciada: true }).cuenta();
+    await preparar({ cuenta: async () => ({ ...base, comprador: { ...base.comprador, celular: '', celularPorConfirmar: '310 555 0000' } }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Celular: 310 555 0000 · Por confirmar. Confirmar' }));
+    expect(within(dialogo()).getByLabelText<HTMLInputElement>('Número nuevo').value).toBe('310 555 0000');
+  });
+
   it('el nombre no cambia con boletos emitidos (datos_nominativos)', async () => {
     const actualizarCuenta = vi.fn(async () => {
       throw new ErrorDatos('datos_nominativos', 'Tu nombre no se puede cambiar…');

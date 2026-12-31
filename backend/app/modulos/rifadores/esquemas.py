@@ -462,8 +462,9 @@ class DecisionVerificacion(BaseModel):
       además abre una alerta para cumplimiento con las dos cuentas).
     - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad`, `cedula_registrada` o los
       dos de identidad repetida queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
-    - Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y
-      `confirma_revision: true` («Revisé la cédula y la selfie…»).
+    - Aprobar: `confirma_revision: true` («Revisé la cédula y la selfie…») siempre, y `nota` (o `motivo`) de al menos
+      20 caracteres cuando el proveedor no aprobó solo. Sin las fotos ni videollamada agendada, 422
+      VERIFICACION_SIN_FOTOS.
     - Aprobar cuando su cara se parece a la de otra cuenta: `personas_distintas: true` y la nota; si falta, 422
       IDENTIDAD_REPETIDA.
     """

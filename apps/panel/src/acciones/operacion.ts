@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import { obtenerRepositorio, type Repositorio } from "@/datos";
 import type { ClavePersona, IdRifa, IdUsuario, Motivo, Resultado } from "@/datos/tipos/comun";
 import type { Archivo, DatosCaptura, NuevaFuente, RefAsignable, RespuestaARegistrar, RespuestaSimulada } from "@/datos/tipos/operacion";
-import { aEstado, avisar, leerMotivo, type EstadoAccion } from "./comun";
+import { aEstado, avisar, conNombres, leerMotivo, type EstadoAccion } from "./comun";
 import { leerToken } from "@/locales/sesion";
 
 const texto = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -74,10 +74,12 @@ export async function pasarAOtraPersona(_: EstadoAccion, fd: FormData) {
 // ───────────────────────────── A3 · Perfiles ─────────────────────────────
 
 export async function aprobarPerfil(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
-  if (!marcado(fd, "revision")) return { ok: false, mensaje: "Marca que revisaste la cédula y la selfie." };
-  return correr(fd, (r, t) =>
+  const falta = "Marca que revisaste la cédula y la selfie.";
+  if (!marcado(fd, "revision")) return { ok: false, mensaje: falta, campos: { revision: falta } };
+  const estado = await correr(fd, (r, t) =>
     r.aprobarPerfil(t, id(fd) as IdUsuario, { revisionConfirmada: marcado(fd, "revision"), nota: texto(fd, "nota"), personasDistintas: marcado(fd, "personas_distintas") }),
   );
+  return conNombres(estado, { confirma_revision: "revision", explicacion: "nota" });
 }
 
 export async function rechazarPerfil(_: EstadoAccion, fd: FormData) {
@@ -106,9 +108,10 @@ export async function aprobarRifa(_: EstadoAccion, fd: FormData) {
 
 export async function devolverRifa(_: EstadoAccion, fd: FormData) {
   const motivos = fd.getAll("motivos").map(String).filter(Boolean);
-  return correr(fd, (r, t) =>
+  const estado = await correr(fd, (r, t) =>
     r.devolverRifa(t, id(fd) as IdRifa, { motivos, mensaje: texto(fd, "motivo_detalle"), partioDelAsistente: marcado(fd, "asistente") }),
   );
+  return conNombres(estado, { motivo_codigo: "motivos" });
 }
 
 export async function rechazarRifa(_: EstadoAccion, fd: FormData) {

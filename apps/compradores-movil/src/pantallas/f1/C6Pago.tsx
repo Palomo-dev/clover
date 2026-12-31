@@ -6,8 +6,8 @@
 import { cantidad, ErrorDatos, esCombo, frenoDe, lugaresDeError, MEDIOS_PAGO, nivelDe, nombreLugar, pesos, pideUbicacion, reservaPorVencer, segundosRestantes, type FrenoDeCompra, type LugaresDeError, type MedioPago, type Municipio, type Ubicacion } from "@clover/datos-compradores";
 import { FRASE_SIN_AUTORIZACION, GrupoOpciones, Opcion } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, View } from "react-native";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { AccessibilityInfo, View, type ScrollView } from "react-native";
 import { FormularioPasarela, ROTULO_PASARELA } from "@/adaptadores/pasarela";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useControl } from "@/estado/control";
@@ -53,6 +53,7 @@ const DESCRIPCION: Record<MedioPago, string> = {
 const ORDEN_MEDIOS: MedioPago[] = ["nequi", "daviplata", "pse", "tarjeta"];
 /** Si la pasarela tarda más que esto en responder, se muestra «Estamos confirmando tu pago». */
 const ESPERA_PROCESO_MS = 1500;
+const FALTA_DECLARAR = "Confírmalo para pagar.";
 
 export default function C6Pago() {
   const { reserva: reservaId } = useLocalSearchParams<{ reserva: string }>();
@@ -66,7 +67,9 @@ export default function C6Pago() {
       const anterior = compra.medio() ?? ((await r.boletos().catch(() => [])).length > 0 ? "pse" : null);
       /* La norma pide el registro antes de la primera compra. En el ejemplo la cuenta ya compró. */
       const registro = r.modo === "api" ? await r.estadoRegistro().catch(() => null) : null;
-      return { reserva, rifa, rifador, sesion, anterior, faltaRegistro: registro !== null && (!registro.completo || registro.requiereConfirmacion) };
+      /* Se paga en la página de la pasarela, en el navegador del teléfono. */
+      const externo = await r.pagoExterno();
+      return { reserva, rifa, rifador, sesion, anterior, externo, faltaRegistro: registro !== null && (!registro.completo || registro.requiereConfirmacion) };
     },
     [reservaId],
   );
@@ -90,6 +93,8 @@ export default function C6Pago() {
   const ubicacion = useRef<Ubicacion | null>(null);
   const [declara, setDeclara] = useState(false);
   const [faltaDeclarar, setFaltaDeclarar] = useState(false);
+  const lista = useRef<ComponentRef<typeof ScrollView>>(null);
+  const altoCasilla = useRef(0);
   const anunciado = useRef(false);
   const saliendo = useRef(false);
 
@@ -194,14 +199,23 @@ export default function C6Pago() {
     return true;
   };
 
+  const externo = carga.estado === "listo" && carga.datos.externo;
+  const pasarAPagar = () => (externo ? void pagar(false) : setPasarela(true));
+
   const abrirPago = async () => {
     setErrorPasarela(null);
-    if (combo && !declara) return setFaltaDeclarar(true);
+    if (combo && !declara) {
+      /* «Pagar» está fijo abajo y la casilla puede estar fuera de la pantalla: se lleva a la persona hasta ella. */
+      setFaltaDeclarar(true);
+      lista.current?.scrollTo({ y: Math.max(0, altoCasilla.current - espacio[6]), animated: true });
+      AccessibilityInfo.announceForAccessibility(FALTA_DECLARAR);
+      return;
+    }
     if (local) {
       if (permiso.estado !== "concedido") return setPasoUbicacion({ tipo: permiso.estado === "bloqueado" ? "no" : "confirma" });
       if (!(await mirarLugar())) return;
     }
-    setPasarela(true);
+    pasarAPagar();
   };
 
   const pagar = async (rechaza: boolean) => {
@@ -217,6 +231,8 @@ export default function C6Pago() {
       const donde = ubicacion.current ?? (permiso.estado === "concedido" ? await ubicacionConLimite(3000) : null);
       const resultado = await repo.pagar(reservaId, medio, { ...(donde ? { ubicacion: donde } : {}), ...(rechaza ? { simularRechazo: true } : {}) });
       clearTimeout(espera);
+      /* Volvió a intentar y ya respondió el otro intento. */
+      if (saliendo.current) return;
       compra.setMedio(medio);
       if (resultado.estado === "aprobado") {
         compra.registrarPago(reservaId, medio, new Date().toISOString(), resultado.referencia);
@@ -230,6 +246,7 @@ export default function C6Pago() {
       }
     } catch (e) {
       clearTimeout(espera);
+      if (saliendo.current) return;
       setPasarela(false);
       setEnProceso(false);
       const lugares = lugaresDeError(e);
@@ -260,6 +277,17 @@ export default function C6Pago() {
           <Texto nivel="pie" tono="2">
             Tus números siguen reservados. Si cierras esta pantalla, te avisamos y el boleto aparece en Boletos.
           </Texto>
+          {externo ? (
+            <Boton
+              variante="secundario"
+              onPress={() => {
+                setEnProceso(false);
+                setPagando(false);
+              }}
+            >
+              Volver a intentar
+            </Boton>
+          ) : null}
         </View>
       </Pantalla>
     );
@@ -282,7 +310,7 @@ export default function C6Pago() {
         rifaId={datos.rifa.id}
         segundos={segundos}
         mirando={lugar.mirando}
-        onUsar={() => void mirarLugar().then((sigue) => sigue && medio && setPasarela(true))}
+        onUsar={() => void mirarLugar().then((sigue) => sigue && medio && pasarAPagar())}
         onCerrar={() => setPasoUbicacion(null)}
       />
     );
@@ -300,7 +328,7 @@ export default function C6Pago() {
         </View>
       ) : (
         <>
-          <Desplazable contentContainerStyle={{ gap: espacio[4] }}>
+          <Desplazable ref={lista} contentContainerStyle={{ gap: espacio[4] }}>
             <ReservaVence segundos={segundos} cuantos={datos.reserva.numeros.length} />
             {combo ? <ResumenPagoCombo rifa={datos.rifa} rifador={datos.rifador.nombre} reserva={datos.reserva} /> : <ResumenPago rifa={datos.rifa} reserva={datos.reserva} />}
             {datos.sesion ? (
@@ -319,16 +347,18 @@ export default function C6Pago() {
 
             {local ? <TarjetaUbicacion permiso={permiso.estado} lugar={lugarRifa} municipio={municipio} mirando={lugar.mirando} onUsar={() => void mirarLugar()} /> : null}
             {combo ? (
-              <Casilla
-                marcada={declara}
-                onCambio={(v) => {
-                  setDeclara(v);
-                  setFaltaDeclarar(false);
-                }}
-                error={faltaDeclarar ? "Confírmalo para pagar." : undefined}
-              >
-                {`Estoy en ${lugarRifa ? nombreLugar(lugarRifa) : "Colombia"} y tengo más de 18 años.`}
-              </Casilla>
+              <View onLayout={(ev) => (altoCasilla.current = ev.nativeEvent.layout.y)}>
+                <Casilla
+                  marcada={declara}
+                  onCambio={(v) => {
+                    setDeclara(v);
+                    setFaltaDeclarar(false);
+                  }}
+                  error={faltaDeclarar ? FALTA_DECLARAR : undefined}
+                >
+                  {`Estoy en ${lugarRifa ? nombreLugar(lugarRifa) : "Colombia"} y tengo más de 18 años.`}
+                </Casilla>
+              </View>
             ) : null}
             {errorPasarela ? <Aviso tono="alerta">{errorPasarela}</Aviso> : null}
             {nivelDe(datos.rifa) === "verificada" ? <Aviso icono="verificado">{`Verificada por Clover. ${FRASE_SIN_AUTORIZACION}`}</Aviso> : <Aviso icono="autorizacion">{["5 garantías · Autorizada", autorizacionDe(datos.rifa)].filter(Boolean).join(", ")}</Aviso>}

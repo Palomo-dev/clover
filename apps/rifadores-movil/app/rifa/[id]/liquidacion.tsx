@@ -290,7 +290,7 @@ function Contenido({ datos, l, variante, seccion, refresco, onAtras }: { datos: 
                 </View>
               ) : null}
               <Texto nivel="pie" tono="secundario">
-                Es una referencia para ti. No incluye impuestos ni otros gastos de tu empresa. Son porcentajes de ejemplo: los valores finales los confirma Clover.
+                Es una referencia para ti. No incluye impuestos ni otros gastos de tu empresa. Los valores finales los confirma Clover.
               </Texto>
             </View>
           </Seccion>

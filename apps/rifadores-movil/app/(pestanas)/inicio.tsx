@@ -7,6 +7,7 @@
 import {
   calcularCupo,
   diasEntre,
+  disponiblesDe,
   faltaEnEntrega,
   formatearCantidad,
   formatearFecha,
@@ -20,6 +21,7 @@ import { router, useLocalSearchParams, useNavigation, type Href } from "expo-rou
 import { useEffect, useRef, useState } from "react";
 import { View, type ScrollViewInstance } from "react-native";
 import { ahoraBogota, horaBogota } from "@/datos/reloj";
+import { useAlVolver } from "@/datos/alVolver";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import {
   AvisoSinRed,
@@ -115,6 +117,8 @@ function Inicio() {
     const entregas = new Map(await Promise.all(sorteadas.map(async (x) => [x.id, faltaEnEntrega(await r.obtenerEntrega(x.id).catch(() => null), hoy)] as const)));
     return { resumen, rifas, rifador, verificacion, preguntas, videos, entregas, hora: horaBogota() };
   });
+  // Lo que se hizo en otra pantalla (registrar la cuenta, un borrador) ya no sale como pendiente.
+  useAlVolver(carga.recargar);
   const enEjemplo = useRepositorio().origen === "ejemplo";
   const alta = useAlta();
   const notificaciones = usePermiso("notificaciones");
@@ -220,6 +224,9 @@ function Inicio() {
   // En las variantes de la verificación, la cuenta es nueva: todavía no hay rifas.
   const nueva = variante === "vacio" || variante === "verificacion-pendiente" || variante === "verificacion-en-revision" || variante === "verificacion-rechazada";
 
+  // Con el servidor manda lo que él tiene guardado; «Lo hago después» solo cuenta en el ejemplo.
+  const faltaCuenta = enEjemplo ? nueva || alta.cuentaPendiente || !rifador.cuentaBancaria : !rifador.cuentaBancaria;
+
   /* ----- Rifas, ventas y cupo ----- */
   // El servidor cuenta como activas también las que están en revisión o por entregar: aquí solo las que venden.
   const activas = nueva ? [] : (resumen?.rifasActivas ?? datos.rifas).filter((r) => r.estado === "En venta");
@@ -294,7 +301,7 @@ function Inicio() {
     pendientes.push(...otros);
     if (responder && paso !== responder) pendientes.push(responder);
     if (rifador.cuentaBancaria?.devuelta) pendientes.push({ icono: "alerta", titulo: "Corrige tu cuenta bancaria", detalle: "Sin ella no podemos pagarte", ruta: "/cuenta/datos-bancarios" });
-    else if ((alta.cuentaPendiente || (!enEjemplo && !rifador.cuentaBancaria)) && !verif) pendientes.push(CUENTA);
+    else if (faltaCuenta && !verif) pendientes.push(CUENTA);
     const sinLeer = resumen?.mensajesSinLeer ?? 0;
     if (sinLeer > 0) pendientes.push({ icono: "mensajes", titulo: sinLeer === 1 ? "1 mensaje sin leer" : `${formatearCantidad(sinLeer)} mensajes sin leer`, ruta: "/mensajes" });
     videos
@@ -409,7 +416,7 @@ function Inicio() {
         {lleno && !sinRifas ? tarjetaCupo : null}
       </View>
 
-      {verif && sinRifas ? <Tareas titulo="Avanza en esto" tareas={verif === "rechazada" ? [CUENTA, BORRADOR] : [CUENTA, BORRADOR, PERFIL]} /> : null}
+      {verif && sinRifas ? <Tareas titulo="Avanza en esto" tareas={[...(faltaCuenta ? [CUENTA] : []), BORRADOR, ...(verif === "rechazada" ? [] : [PERFIL])]} /> : null}
 
       {sinRifas && !verif ? (
         <View style={{ gap: espacio[3] }}>
@@ -417,7 +424,7 @@ function Inicio() {
             titulo="Mientras tanto"
             tareas={[
               { ...PERFIL, detalle: "Es lo que ven quienes te compran" },
-              ...(variante === "vacio" || alta.cuentaPendiente || !rifador.cuentaBancaria ? [{ ...CUENTA, detalle: "Ahí te desembolsamos" }] : []),
+              ...(faltaCuenta ? [{ ...CUENTA, detalle: "Ahí te desembolsamos" }] : []),
               { icono: "documento", titulo: "Repasa las reglas de una rifa", ruta: "/alta/bienvenida?modo=lectura" },
             ]}
           />
@@ -553,7 +560,7 @@ function TarjetaRifa({ rifa, hoy }: { rifa: Rifa; hoy?: string }) {
   const pct = porcentajeVendido(rifa.vendidos, rifa.boletos);
   const recaudo = formatearPesos(rifa.vendidos * rifa.precio);
   const vendidos = `${formatearCantidad(rifa.vendidos)} de ${formatearCantidad(rifa.boletos)} vendidos`;
-  const disponibles = `${formatearCantidad(Math.max(0, rifa.boletos - rifa.vendidos - rifa.reservados))} disponibles`;
+  const disponibles = `${formatearCantidad(disponiblesDe(rifa))} disponibles`;
   const como = rifa.tipoSorteo === "aleatorio" ? `En vivo, ${rifa.horaSorteo}` : loteria(rifa.loteria).nombre;
   const faltan = hoy ? diasEntre(hoy, rifa.fechaSorteo) : null;
   return (

@@ -37,7 +37,7 @@ from sqlalchemy.orm import Session
 from app.core import eventos, reloj
 from app.core.config import obtener_settings
 from app.core.dinero import en_su_moneda, formato_pesos
-from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
+from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso, YaDecidido
 from app.core.paginacion import Pagina, Paginacion
 from app.core.proveedores import obtener as obtener_interfaz
 from app.core.seguridad import codigo_alfanumerico, huella_con_secreto
@@ -1517,6 +1517,20 @@ def _avisar_rifador(db: Session, usuario: Usuario | None, asunto: str, cuerpo: s
         obtener_interfaz("avisos").avisar(db, usuario.id, "identidad", asunto, cuerpo, enlace=("mi_identidad", {}))
 
 
+def _exigir_con_que_comparar(db: Session, v: VerificacionIdentidad) -> None:
+    """No se aprueba a ciegas: están las tres fotos o hay una videollamada agendada."""
+    faltan = fotos.faltantes(db, v)
+    if not faltan or videollamadas.agendada(db, v.id):
+        return
+    raise ErrorClover(
+        "VERIFICACION_SIN_FOTOS",
+        "No se puede aprobar sin la foto de la cédula y la selfie. Si pidió videollamada, agéndala primero. Si no, "
+        "recházala para que las envíe.",
+        422,
+        {"faltan": faltan},
+    )
+
+
 def decidir_verificacion(
     db: Session,
     admin: Usuario,
@@ -1534,8 +1548,9 @@ def decidir_verificacion(
     """A3: aprobar o rechazar una verificación en revisión manual.
 
     Rechazar: motivo de la lista `rechazo_perfil` + detalle (mínimo de la lista). Con uno de los 5 códigos de
-    la primera ronda y sin `motivo_detalle`, se acepta como antes (nota en `motivo`). Aprobar cuando el
-    proveedor no aprobó solo: casilla `confirma_revision` y nota de al menos MINIMO_NOTA_APROBACION."""
+    la primera ronda y sin `motivo_detalle`, se acepta como antes (nota en `motivo`). Aprobar: tiene que haber fotos
+    o videollamada agendada, y la casilla `confirma_revision`; cuando el proveedor no aprobó solo, además una nota de
+    al menos MINIMO_NOTA_APROBACION."""
     v = db.get(VerificacionIdentidad, verificacion_id, with_for_update=True)
     if v is None:
         raise NoEncontrado("No encontramos esa verificación.", "VERIFICACION_NO_ENCONTRADA")
@@ -1543,7 +1558,9 @@ def decidir_verificacion(
         raise SinPermiso("No puedes decidir tu propia verificación. Pásala a otra persona del equipo.")
     perfil = perfil_de(db, v.rifador_id, bloquear=True)
     hacia = EstadoVerificacion.APROBADA if decision == "aprobar" else EstadoVerificacion.RECHAZADA
-    MAQUINA_VERIFICACION.validar(v.estado, hacia)
+    if not MAQUINA_VERIFICACION.puede(v.estado, hacia):
+        quien = db.get(Usuario, v.resuelta_por) if v.resuelta_por else None
+        raise YaDecidido(MAQUINA_VERIFICACION.entidad, v.estado, hacia, quien.nombre_publico if quien else None)
     MAQUINA_VERIFICACION.validar(perfil.estado_verificacion, hacia)
     nota_interna = (motivo or "").strip() or None
     m: MotivoRechazo | None = None
@@ -1576,26 +1593,26 @@ def decidir_verificacion(
             permite = False
         else:
             permite = permitir_nuevo_intento is not False
-    elif v.resultado != ResultadoProveedor.APROBADA:
-        # El proveedor no aprobó solo: la persona confirma que revisó y explica por qué aprueba.
-        texto = (nota if nota is not None else motivo or "").strip()
-        # Compatibilidad (CAMBIOS.md, 01/12/2026): si el panel aún no manda la casilla (None), basta la nota de
-        # 20 caracteres; si la manda, tiene que venir marcada.
-        if confirma_revision is False:
+    else:
+        _exigir_con_que_comparar(db, v)
+        if not confirma_revision:
             raise ErrorClover(
                 "CONFIRMACION_REQUERIDA",
                 "Marca la casilla: revisé la cédula y la selfie, y confirmo que son de la misma persona.",
                 422,
                 {"campo": "confirma_revision"},
             )
-        if len(texto) < MINIMO_NOTA_APROBACION:
-            raise ErrorClover(
-                "MOTIVO_REQUERIDO",
-                f"Explica por qué apruebas con al menos {MINIMO_NOTA_APROBACION} caracteres.",
-                422,
-                {"campo": "nota", "minimo": MINIMO_NOTA_APROBACION},
-            )
-        nota_interna = texto
+        if v.resultado != ResultadoProveedor.APROBADA:
+            # El proveedor no aprobó solo: la persona explica por qué aprueba.
+            texto = (nota if nota is not None else motivo or "").strip()
+            if len(texto) < MINIMO_NOTA_APROBACION:
+                raise ErrorClover(
+                    "MOTIVO_REQUERIDO",
+                    f"Explica por qué apruebas con al menos {MINIMO_NOTA_APROBACION} caracteres.",
+                    422,
+                    {"campo": "nota", "minimo": MINIMO_NOTA_APROBACION},
+                )
+            nota_interna = texto
     parecidas: list[uuid.UUID] = []
     if hacia == EstadoVerificacion.APROBADA:
         if perfil.tipo_persona == TipoPersona.NATURAL and previa.cedula_ocupada(

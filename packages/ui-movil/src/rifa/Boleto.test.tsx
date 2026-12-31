@@ -9,7 +9,7 @@ const datos = {
   sorteo: "15/01/2027 23:00",
   valor: "$ 80.000",
   titular: "Laura Restrepo",
-  loteria: "Medellín",
+  loteria: "Lotería de Medellín",
   codigo: "CLV-7F3K-0427",
 };
 

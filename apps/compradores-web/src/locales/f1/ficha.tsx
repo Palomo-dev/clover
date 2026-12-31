@@ -344,7 +344,7 @@ export function TarjetaRifador({ rifador, siguiendo, alSeguir }: { rifador: Rifa
         <span>
           <b>{t(rifador.nombre)}</b>
           <small>
-            {t(`${miles(rifador.rifasRealizadas)} ${rifador.rifasRealizadas === 1 ? 'rifa' : 'rifas'} · ${miles(rifador.premiosEntregados)} ${rifador.premiosEntregados === 1 ? 'premio entregado' : 'premios entregados'}`)}
+            {t(`${miles(rifador.rifasRealizadas)} ${rifador.rifasRealizadas === 1 ? 'rifa realizada' : 'rifas realizadas'} · ${miles(rifador.premiosEntregados)} ${rifador.premiosEntregados === 1 ? 'premio entregado' : 'premios entregados'}`)}
           </small>
           <small>
             {t(`${rifador.ciudad} · En Clover desde ${rifador.enCloverDesde} · ${miles(rifador.seguidores)} ${rifador.seguidores === 1 ? 'seguidor' : 'seguidores'}`)}

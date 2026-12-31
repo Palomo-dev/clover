@@ -179,6 +179,8 @@ def actualizar(db: Session, usuario: Usuario, cambios: dict[str, Any]) -> dict[s
         if not nombres or not apellidos:
             raise ErrorClover("DATOS_INVALIDOS", "Escribe tus nombres y apellidos como están en tu documento.", 422)
         if (nombres, apellidos) != (usuario.nombres, usuario.apellidos):
+            servicio.exigir_nombre_sin_numeros("nombres", nombres)
+            servicio.exigir_nombre_sin_numeros("apellidos", apellidos)
             if _tiene_boletos(db, usuario):
                 raise Conflicto(
                     "DATOS_NOMINATIVOS",

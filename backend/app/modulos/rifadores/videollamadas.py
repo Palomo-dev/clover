@@ -2,6 +2,7 @@
 
     abrir(db, verificacion, actor)                     # la verificación quedó en manos de una persona, sin biometría
     de_verificacion(db, verificacion) -> dict | None   # lo que ve el rifador en R4
+    agendada(db, verificacion_id) -> bool              # sin fotos, solo así se puede aprobar
     listar(db, pag, estado) -> (list[dict], total)
     agendar(db, actor, id, cuando, enlace) -> dict     # también cambia la hora
     para_resolver(db, actor, id) -> VideollamadaIdentidad · no_asistio(db, actor, v) -> dict
@@ -64,18 +65,23 @@ def _de(db: Session, verificacion_id: uuid.UUID, bloquear: bool = False) -> Vide
     return db.scalar(q.with_for_update().execution_options(populate_existing=True) if bloquear else q)
 
 
+def agendada(db: Session, verificacion_id: uuid.UUID) -> bool:
+    ll = _de(db, verificacion_id)
+    return ll is not None and ll.estado == E.AGENDADA
+
+
 def de_verificacion(db: Session, v: VerificacionIdentidad) -> dict[str, Any] | None:
     ll = _de(db, v.id)
     if ll is None:
         return None
-    agendada = ll.estado == E.AGENDADA
+    con_hora = ll.estado == E.AGENDADA
     return {
         "id": ll.id,
         "estado": ll.estado,
         "pedida_en": reloj.en_zona(ll.pedida_en),
         "agendar_antes_de": reloj.en_zona(ll.agendar_antes_de),
-        "agendada_para": reloj.en_zona(ll.agendada_para) if agendada else None,
-        "enlace": ll.enlace if agendada else None,
+        "agendada_para": reloj.en_zona(ll.agendada_para) if con_hora else None,
+        "enlace": ll.enlace if con_hora else None,
         "inasistencias": ll.inasistencias,
     }
 
@@ -208,7 +214,7 @@ def al_decidir(db: Session, v: VerificacionIdentidad, actor: Usuario) -> None:
     ll = _de(db, v.id, bloquear=True)
     if ll is None or ll.estado == E.RESUELTA:
         return
-    agendada = ll.estado == E.AGENDADA
+    estaba_agendada = ll.estado == E.AGENDADA
     ll.estado, ll.resultado, ll.enlace = E.RESUELTA, str(v.estado), None
     ll.resuelta_en, ll.resuelta_por = v.resuelta_en, actor.id
-    _anotar(db, "videollamada.resuelta", ll, actor, resultado=ll.resultado, estaba_agendada=agendada)
+    _anotar(db, "videollamada.resuelta", ll, actor, resultado=ll.resultado, estaba_agendada=estaba_agendada)

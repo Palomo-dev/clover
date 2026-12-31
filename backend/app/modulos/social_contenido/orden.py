@@ -3,8 +3,8 @@
     100 = le gusta 35 + cierra pronto 15 + le interesa a mucha gente 15 + es nueva 15 + lo sigue 10 + variedad 10
 
 - **Le gusta**: el gusto de la persona por la categoría del premio, afinado por el producto, la marca y el tipo de video
-  que más ve (`vision/`). Un combo entra por el premio que más le interese;
-  tener más premios no suma.
+  que más ve (`vision/`) y, dentro de cada parte de la lista, por cuánto se parece a los que le gustaron. Un combo
+  entra por el premio que más le interese; tener más premios no suma.
 - **Cierra pronto**: completo en los últimos 3 días de venta y baja hasta cero a los 30. Si ya sabemos qué le gusta,
   solo cuenta en eso.
 - **Le interesa a mucha gente**: personas distintas que compraron o preguntaron (ver `gustos.tomar_pulso`).
@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+import numpy as np
 from sqlalchemy import Numeric, and_, case, cast, exists, func, literal, or_, select
 from sqlalchemy.orm import Session
 
@@ -49,6 +50,7 @@ from app.modulos.social_contenido.modelos import (
     VideoContenido,
     Vista,
 )
+from app.modulos.social_contenido.vision import copias, modelo
 
 MAXIMO = 200
 VENTANA = 30  # cuántos se comparan para elegir el siguiente
@@ -59,6 +61,7 @@ QUEDA = Decimal("0.3")
 # Cuánto pesa cada cosa en el detalle, y cuánto puede mover el detalle al gusto por la categoría.
 DETALLE = {"producto": Decimal("0.60"), "marca": Decimal("0.25"), "formato": Decimal("0.15")}
 AFINA = Decimal("0.5")
+PARA_COMPARAR = 4  # videos de la misma categoría para poder decir cuál se parece más
 YA_VISTO = Decimal(1000)  # más que todos los puntos juntos: lo visto va detrás de lo que no ha visto
 PARTES = ("gusto", "cierra_pronto", "interesa", "nueva", "siguiendo", "variedad")
 _PARTES_DE_CINCO = ("gusto", "cierra_pronto", "interesa", "nueva", "variedad")  # las listas de antes del sexto peso
@@ -301,6 +304,37 @@ def _poner_categorias(db: Session, filas: list[Fila], gusto: Gusto) -> None:
         f.detalle = detalles.get((f.rifa_id, f.categoria)) if f.categoria else None
 
 
+def _por_parecido(db: Session, filas: list[Fila], gusto: Gusto, tope: float) -> None:
+    """Entre los de una misma categoría, sube el que se ve como los que le gustaron y baja el que menos. Se comparan
+    entre ellos: el número suelto no dice nada, porque todas las motos se parecen."""
+    grupos: dict[str, list[Fila]] = {}
+    for f in filas:
+        if f.categoria in gusto.parecido and f.partes["gusto"] > 0:
+            grupos.setdefault(f.categoria, []).append(f)
+    grupos = {c: g for c, g in grupos.items() if len(g) >= PARA_COMPARAR}
+    if not grupos:
+        return
+    ids = [f.video_id for g in grupos.values() for f in g]
+    vectores: dict[uuid.UUID, bytes] = dict(
+        db.execute(
+            select(VideoContenido.video_id, VideoContenido.vector).where(
+                VideoContenido.video_id.in_(ids), VideoContenido.vector.is_not(None)
+            )
+        ).all()
+    )
+    for categoria, todas in grupos.items():
+        suyas = [f for f in todas if f.video_id in vectores]
+        if len(suyas) < PARA_COMPARAR:
+            continue
+        s = copias.abrir(b"".join(vectores[f.video_id] for f in suyas), modelo.LARGO) @ gusto.parecido[categoria]
+        for f, z in zip(suyas, np.clip((s - s.mean()) / (2 * s.std() + 1e-6), -1, 1), strict=True):
+            antes = f.partes["gusto"]
+            cabe = max(0.0, min(tope - antes, antes)) if z >= 0 else antes
+            f.partes["gusto"] = round(antes + cabe * float(AFINA) * float(z), 4)
+            f.base += Decimal(str(round(f.partes["gusto"] - antes, 4)))
+    filas.sort(key=lambda f: f.base, reverse=True)
+
+
 def _acomodar(filas: list[Fila], distintos: list[Fila], peso_variedad: float) -> list[Fila]:
     """Suma la variedad y evita más de dos seguidos del mismo rifador, sin sacar a nadie de la lista."""
     quedan, aparte = list(filas), list(distintos)
@@ -376,6 +410,7 @@ def ordenar(
         fuera = {f.video_id for f in distintos}
         filas = [f for f in filas if f.video_id not in fuera]
     _poner_categorias(db, [*filas, *distintos], gusto)
+    _por_parecido(db, filas, gusto, p["gusto"])  # la parte que sigue empieza donde dijo la base: no se repite nada
     return _acomodar(filas, distintos, p["variedad"]), sigue, apartados
 
 

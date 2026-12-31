@@ -123,7 +123,7 @@ describe("R8 · vista del simulador", () => {
     expect(screen.getAllByText("$ 59.440.000")[0]).toBeTruthy();
     expect(screen.getByText(/35\.408\.000/)).toBeTruthy();
     expect(screen.getByText("Cumple. Tu premio supera el mínimo.")).toBeTruthy();
-    expect(screen.getByText(/estimaciones con porcentajes de ejemplo/)).toBeTruthy();
+    expect(screen.getByText(/Son estimaciones\./)).toBeTruthy();
     await fireEvent.press(screen.getByText("Cómo se calcula"));
     expect(ver).toHaveBeenCalled();
   });

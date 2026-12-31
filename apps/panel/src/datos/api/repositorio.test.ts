@@ -88,6 +88,7 @@ const usuarios: Record<string, C.UsuarioPublico> = {
   agomez: usuarioPanel("agomez", "u-andrea", "Andrea", "Gómez", "operaciones"),
   jtorres: usuarioPanel("jtorres", "u-julian", "Julián", "Torres", "operaciones"),
   vortiz: usuarioPanel("vortiz", "u-valentina", "Valentina", "Ortiz", "cumplimiento"),
+  smejia: usuarioPanel("smejia", "u-santiago", "Santiago", "Mejía", "moderacion"),
   dcardenas: usuarioPanel("dcardenas", "u-daniel", "Daniel", "Cárdenas", "superadministrador"),
   "fiscal.01": usuarioPanel("fiscal.01", "u-fiscal", "Fiscal", "Uno", "fiscalizacion"),
 };
@@ -377,6 +378,12 @@ describe("permisos del servidor, pendientes y equipo", () => {
     expect(api.llamadas.filter((l) => l.consulta.por_pagina === "1").map((l) => l.ruta)).not.toContain("/admin/verificaciones");
   });
 
+  it("una cola que el rol no puede ver queda sin cifra, no en cero", async () => {
+    const t = await ingresar("smejia");
+    const c = (await repo.tablero(t))?.colas.find((x) => x.cola === "A7");
+    expect(c).toMatchObject({ conAcceso: false, pendientes: null });
+  });
+
   it("el equipo sale de GET /admin/equipo", async () => {
     await ingresar("agomez");
     const e: C.PersonaEquipo[] = [
@@ -436,6 +443,32 @@ describe("A3 · perfiles", () => {
     expect(d?.repetidas?.[0]?.imagenes.find((x) => x.codigo === "selfie")).toMatchObject({ disponible: true, archivo: "ARC-9" });
     await repo.aprobarPerfil(t, "US-200101", { revisionConfirmada: true, personasDistintas: true, nota: "Los llamamos: son gemelos." });
     expect(api.escrituras().at(-1)?.cuerpo).toMatchObject({ decision: "aprobar", personas_distintas: true });
+  });
+
+  it("sin las fotos no se puede aprobar y dice por qué; rechazar sigue abierto", async () => {
+    const fotos = (estados: string[]) =>
+      ["cedula_frente", "cedula_reverso", "selfie"].map((codigo, i) => ({ codigo, estado: estados[i], referencia: estados[i] === "disponible" ? `ARC-${i}` : null, tomada: null }));
+    const razon = (detalle: string) => ({
+      codigo: "RA-1", color: "amarillo", texto: "Hay una duda", accion: "pendiente", puntajes: [], razones: [{ clave: "rostro", titulo: "Rostro", color: "amarillo", detalle }],
+    });
+    const ver = async (estados: string[]) => {
+      api.en("GET /admin/verificaciones/{id}", () => ({
+        cuerpo: { ...verificacion(1), imagenes: fotos(estados), revision_automatica: razon("No quedó guardado cuando la envió: compara las fotos.") },
+      }));
+      return repo.detallePerfil(t, "US-200101");
+    };
+    const nada = await ver(["sin_foto", "sin_foto", "sin_foto"]);
+    expect(nada?.acciones.find((a) => a.accion === "aprobar")?.bloqueo?.texto).toBe(
+      "No puedes aprobarlo: no mandó las fotos. Si pidió videollamada, atiéndelo en Videollamadas. Si no, recházalo para que las envíe.",
+    );
+    expect(nada?.acciones.find((a) => a.accion === "rechazar")?.bloqueo).toBeUndefined();
+    // Con «No mandó fotos» al lado, no puede pedir que las compare.
+    expect(nada?.revision?.razones[0]?.detalle).toBe("No quedó guardado cuando la envió.");
+    const una = await ver(["disponible", "disponible", "sin_foto"]);
+    expect(una?.acciones.find((a) => a.accion === "aprobar")?.bloqueo?.texto).toMatch(/^No puedes aprobarlo: falta una foto\./);
+    const todas = await ver(["disponible", "disponible", "disponible"]);
+    expect(todas?.acciones.find((a) => a.accion === "aprobar")?.bloqueo).toBeUndefined();
+    expect(todas?.revision?.razones[0]?.detalle).toContain("compara las fotos");
   });
 
   it("rechazar manda el código del panel, el detalle y permitir_nuevo_intento; el 422 llega con su mensaje", async () => {

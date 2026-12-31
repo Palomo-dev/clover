@@ -173,7 +173,7 @@ describe("cargar más", () => {
     expect(screen.queryByText("Todavía no hay videos")).toBeNull();
     expect(pedir).toHaveBeenLastCalledWith({});
     await fireEvent.press(screen.getByText("Elegir mi ciudad"));
-    expect(router.push).toHaveBeenCalledWith("/ciudad");
+    expect(router.push).toHaveBeenCalledWith("/ciudad?de=descubrir");
     await act(async () => elegirCali());
     await waitFor(() => expect(pedir).toHaveBeenLastCalledWith({ municipio: "76001" }));
   });

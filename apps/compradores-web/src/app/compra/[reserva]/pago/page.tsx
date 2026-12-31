@@ -5,6 +5,7 @@
  * Revisión: `?pasarela=1` abre la pasarela; `?medio=tarjeta` elige ese medio; `?demo=confirmando` muestra la espera.
  * Antes de pagar: si el registro de la norma (§3.3.2.1) no está completo o toca confirmarlo (cada 12 meses),
  * manda a «Completa tu registro». Con permiso de ubicación, la manda con el pago (RQ-109).
+ * Si se paga en la página de la pasarela, ella devuelve aquí con `?referencia=` y se espera el resultado.
  * Las rifas de un lugar confirman dónde está la persona antes de abrir la pasarela (`?estado=confirma|fuera|exterior|borde|no`).
  */
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -22,6 +23,7 @@ import {
   type MedioPagoNorma,
   type Municipio,
   type ParametrosCompra,
+  type ResultadoPago,
   frenoDe,
   type FrenoDeCompra,
 } from '@clover/datos-compradores';
@@ -123,7 +125,10 @@ export default function PaginaPago() {
   const [medioUsuario, setMedio] = useState<MedioPago | null>(null);
   const [hoja, setHoja] = useState(false);
   const [pasarela, setPasarela] = useState(params.get('pasarela') === '1');
-  const [procesando, setProcesando] = useState(demo === 'confirmando');
+  // Vuelve de la página de la pasarela: falta saber cómo quedó el pago.
+  const referencia = params.get('referencia');
+  const [procesando, setProcesando] = useState(demo === 'confirmando' || Boolean(referencia));
+  const externo = useConsulta((r) => r.pagoExterno(), []);
   const [errorPasarela, setErrorPasarela] = useState(false);
   const avisoGuardado = useGuardado<string>('session', CLAVES.aviso);
   const [avisoCerrado, setAvisoCerrado] = useState(false);
@@ -183,7 +188,7 @@ export default function PaginaPago() {
   const reservandoNueva = useRef(false);
   // Sin sesión, al ingreso. Con `nueva`, se reserva al entrar y la dirección pasa a ser la de la reserva.
   useEffect(() => {
-    if (cargandoSesion || compra.estado !== 'listo') return;
+    if (cargandoSesion || compra.estado !== 'listo' || referencia) return;
     if (!comprador) {
       const q = compra.reserva ? '' : `?rifa=${compra.rifa.id}&numeros=${compra.numeros.join(',')}`;
       router.replace(`/compra/${compra.idReserva}/ingreso${q}`);
@@ -213,11 +218,11 @@ export default function PaginaPago() {
           router.replace(`/rifas/${compra.rifa.id}/numeros?numeros=${compra.numeros.join(',')}`);
         });
     }
-  }, [cargandoSesion, comprador, compra, repo, router, params, recargarControl]);
+  }, [cargandoSesion, comprador, compra, repo, router, params, recargarControl, referencia]);
 
   useEffect(() => {
-    if (!freno && compra.estado === 'error' && compra.codigo === 'reserva_vencida') router.replace(`/compra/${compra.idReserva}/fallido?motivo=vencida`);
-  }, [compra, router, freno]);
+    if (!freno && !referencia && compra.estado === 'error' && compra.codigo === 'reserva_vencida') router.replace(`/compra/${compra.idReserva}/fallido?motivo=vencida`);
+  }, [compra, router, freno, referencia]);
 
   useEffect(() => {
     if (registro.estado !== 'listo' || !registro.datos || compra.estado !== 'listo' || !compra.reserva) return;
@@ -241,6 +246,54 @@ export default function PaginaPago() {
     if (reserva) await repo.liberarReserva(reserva.id).catch(() => undefined);
   };
 
+  const terminar = useCallback(
+    (id: string, pago: ResultadoPago, conMedio: MedioPago) => {
+      const fecha = new Date().toISOString();
+      if (pago.estado === 'aprobado') {
+        memoria.guardarPago(id, {
+          boletos: pago.boletos.map((b) => b.id),
+          medio: conMedio,
+          ...(codigoColjuegos ? { codigoColjuegos } : {}),
+          fecha,
+          referencia: pago.referencia,
+        });
+        router.replace(`/compra/${id}/boleto`);
+      } else if (pago.estado === 'rechazado') {
+        // Rechazado: no hay cobro y la reserva sigue hasta que venza, para intentarlo de nuevo.
+        memoria.guardarPago(id, { boletos: [], medio: conMedio, fecha, referencia: pago.referencia });
+        router.replace(`/compra/${id}/fallido?motivo=pago`);
+      } else router.replace(`/compra/${id}/fallido?motivo=vencida`);
+    },
+    [router, codigoColjuegos],
+  );
+
+  const conSesion = Boolean(comprador);
+  const medioDeVuelta = medio ?? 'pse';
+  useEffect(() => {
+    if (!referencia || !conSesion) return;
+    let vigente = true;
+    repo
+      .resultadoPago(compra.idReserva, referencia)
+      .then((pago) => vigente && terminar(compra.idReserva, pago, medioDeVuelta))
+      .catch(() => {
+        if (!vigente) return;
+        setProcesando(false);
+        setErrorPasarela(true);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [referencia, conSesion, repo, compra.idReserva, terminar, medioDeVuelta]);
+
+  // Con «atrás» desde la página de la pasarela, el navegador muestra esta como quedó, esperando: se carga de nuevo.
+  useEffect(() => {
+    const alMostrar = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload();
+    };
+    window.addEventListener('pageshow', alMostrar);
+    return () => window.removeEventListener('pageshow', alMostrar);
+  }, []);
+
   const resultado = async (r: ResultadoPasarela) => {
     if (!reserva || !medio) return;
     setPasarela(false);
@@ -251,21 +304,7 @@ export default function PaginaPago() {
       const opciones = { ...(r === 'rechazar' ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}) };
       const pago = await repo.pagar(reserva.id, medio, Object.keys(opciones).length ? opciones : undefined);
       void recargarControl();
-      if (pago.estado === 'aprobado') {
-        memoria.guardarPago(reserva.id, {
-          boletos: pago.boletos.map((b) => b.id),
-          medio,
-          ...(codigoColjuegos ? { codigoColjuegos } : {}),
-          fecha: new Date().toISOString(),
-          referencia: pago.referencia,
-        });
-        router.replace(`/compra/${reserva.id}/boleto`);
-      } else if (pago.estado === 'rechazado') {
-        // Rechazado: no hay cobro y los números se liberan (comp/f1.md, decisión 14).
-        memoria.guardarPago(reserva.id, { boletos: [], medio, fecha: new Date().toISOString(), referencia: pago.referencia });
-        await repo.liberarReserva(reserva.id).catch(() => undefined);
-        router.replace(`/compra/${reserva.id}/fallido?motivo=pago`);
-      } else router.replace(`/compra/${reserva.id}/fallido?motivo=vencida`);
+      terminar(reserva.id, pago, medio);
     } catch (e) {
       setProcesando(false);
       if (e instanceof ErrorDatos && (e.codigo === 'registro_incompleto' || e.codigo === 'registro_por_actualizar')) {
@@ -335,6 +374,7 @@ export default function PaginaPago() {
   const moneda = compra.estado === 'listo' ? compra.rifa.moneda : undefined;
   const total = compra.estado === 'listo' ? compra.rifa.precioBoleto * compra.numeros.length : 0;
   const bloqueado = !medio || !reserva || Boolean(pausa);
+  const pasarAPagar = () => (externo.estado === 'listo' && externo.datos ? void resultado('aprobar') : setPasarela(true));
   const abrirPago = async () => {
     if (!reserva || pausa) return;
     if (!medio) {
@@ -348,7 +388,7 @@ export default function PaginaPago() {
       if (permiso !== 'concedido') return setPasoUbicacion({ tipo: permiso === 'negado' ? 'no' : 'confirma' });
       if (!(await confirmarLugar())) return;
     }
-    setPasarela(true);
+    pasarAPagar();
   };
   const botonPagar = (clase: string) => (
     <button
@@ -381,6 +421,8 @@ export default function PaginaPago() {
             <p>
               {enApp ? `Abre la app y acepta ${total ? pesos(total, moneda) : 'el pago'}. Apenas confirme, te mostramos tu boleto.` : 'Puede tardar unos minutos. Apenas confirme, te mostramos tu boleto.'}
             </p>
+            {/* Pagó desde la app del celular y la página de la pasarela abrió este navegador, que no tiene su cuenta. */}
+            {referencia && !cargandoSesion && !comprador && <p>Si compraste desde la app, ya puedes volver a ella: ahí sale tu boleto.</p>}
             <p>
               No cierres esta ventana. Tus números siguen guardados
               {typeof seg === 'number' && seg > 0 && <span aria-hidden="true">: {temporizador(seg)}</span>}
@@ -421,7 +463,7 @@ export default function PaginaPago() {
                     // Faltaba la ubicación para reservar: ahora sí.
                     reservandoNueva.current = false;
                     compra.recargar();
-                  } else if (medio) setPasarela(true);
+                  } else if (medio) pasarAPagar();
                 })
               }
             />
@@ -516,7 +558,7 @@ export default function PaginaPago() {
                   {!combo && botonPagar('cl-btn--bloque')}
                   <p className="cw-pago__acepta">
                     Al pagar aceptas el{' '}
-                    <a className="cl-enlace" href="/perfil/cuenta#terminos" target="_blank" rel="noreferrer">
+                    <a className="cl-enlace" href={`/rifas/${compra.rifa.id}?ver=reglamento`} target="_blank" rel="noreferrer">
                       reglamento
                     </a>{' '}
                     de esta rifa.

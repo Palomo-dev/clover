@@ -14,6 +14,7 @@ import {
   GENEROS,
   limpiarCelular,
   lugarDe,
+  REVISA_TU_EDAD,
   segundosRestantes,
   temporizador,
   textoMunicipio,
@@ -124,6 +125,7 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
   const [propuesto, setPropuesto] = useState<string | null>(null);
   const lista = useRef<ComponentRef<typeof ScrollView>>(null);
   const alturas = useRef<Record<string, number>>({});
+  const fechaAvisada = useRef<string | null>(null);
   const ubicacion = usePermiso("ubicacion");
   const camara = usePermiso("camara");
 
@@ -286,6 +288,12 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
     const primero = ORDEN.find((c) => c in e);
     if (primero) lista.current?.scrollTo({ y: Math.max(0, (alturas.current[primero] ?? 0) - 24), animated: true });
   };
+  /** Un año mal escrito no cuesta la reserva: primero se marca la fecha; si la confirma igual, ahí se detiene. */
+  const alSerMenor = (fecha: string) => {
+    if (fechaAvisada.current === fecha) return irAMenor();
+    fechaAvisada.current = fecha;
+    mostrarErrores({ fechaNacimiento: REVISA_TU_EDAD });
+  };
   const terminar = async (aviso?: string) => {
     olvidarRegistroAMedias();
     /* El nombre y el documento de la cuenta quedan como los del registro. */
@@ -297,7 +305,7 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
   };
   const confirmar = async () => {
     const listos = datosDe(datos, escrito);
-    if (edadEn(listos.fechaNacimiento) < 18) return irAMenor();
+    if (edadEn(listos.fechaNacimiento) < 18) return alSerMenor(listos.fechaNacimiento);
     const locales = validarDatosJugador(listos);
     /* El documento guardado vuelve con sus últimas cifras: si no lo tocó, no se manda ni se revisa. */
     if (guardados && listos.numeroIdentificacion === guardados.numeroIdentificacion) delete locales.numeroIdentificacion;
@@ -311,7 +319,7 @@ function Registro({ estado, sesion, reserva, plazo }: { estado: EstadoRegistro; 
       await terminar("Guardamos tus datos.");
     } catch (e) {
       const campos = e instanceof ErrorDatos ? (e.detalle as { campos?: Errores } | undefined)?.campos : undefined;
-      if (e instanceof ErrorDatos && e.codigo === "menor_de_edad") irAMenor();
+      if (e instanceof ErrorDatos && e.codigo === "menor_de_edad") alSerMenor(listos.fechaNacimiento);
       else if (e instanceof ErrorDatos && e.codigo === "documento_en_uso") setVista("en-uso");
       else if (campos && Object.keys(campos).length > 0) mostrarErrores(Object.fromEntries(Object.entries(campos).map(([c, t]) => [visibleDe(c), t])));
       else setFallo(e instanceof ErrorDatos && e.codigo !== "sin_conexion" && e.message ? e.message : "No pudimos guardar tus datos. Revisa tu conexión e intenta otra vez.");

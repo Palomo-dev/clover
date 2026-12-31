@@ -72,7 +72,7 @@ export function Imagen({ imagen }: { imagen: ImagenVerificacion }) {
 
 export function ImagenesIdentidad({ imagenes }: { imagenes: ImagenVerificacion[] }) {
   if (imagenes.every((x) => !x.disponible && x.falta === "sin_foto")) {
-    return <p className="pn-tenue">No mandó fotos: su identidad se revisa por videollamada o en persona.</p>;
+    return <p className="pn-tenue">No mandó fotos: su identidad se revisa por videollamada.</p>;
   }
   return (
     <div className="pn-imagenes">

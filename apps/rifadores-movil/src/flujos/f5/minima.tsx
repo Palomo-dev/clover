@@ -92,7 +92,7 @@ function OtraCantidad({ inicial, precio, topes, onCerrar, onUsar }: { inicial: s
       accion={<Boton bloque texto={pasa ? `Usar ${formatearCantidad(maximo)}, el máximo` : n && n > 1 ? `Usar ${cuantosBoletos(n)}` : "Usar esta cantidad"} onPress={usar} />}
     >
       <View style={{ gap: espacio[4] }}>
-        <Texto tono="secundario">Por cada compra, de 2 a {cuantosBoletos(maximo)}.</Texto>
+        <Texto tono="secundario">{maximo === 2 ? "Para este boleto, el mínimo solo puede ser de 2 por compra." : `Por cada compra, de 2 a ${cuantosBoletos(maximo)}.`}</Texto>
         <View style={{ alignItems: "center" }}>
           <TextInput
             autoFocus

@@ -300,6 +300,9 @@ class FechaDelSorteo(BaseModel):
     puedes_cambiar: bool
     razon: str | None
     compradores: int
+    dias_de_juego: list[date] = Field(
+        description="Los días en que juega la lotería, ya corridos por los festivos. Otro día se puede, con advertencia"
+    )
     cambios: list[CambioFecha]
 
 

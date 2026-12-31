@@ -15,6 +15,7 @@ import type {
   AvanceIdentidad,
   InstanteISO,
   BorradorRifa,
+  CompradorDeRifa,
   CanalCodigo,
   Categoria,
   CasoSoporte,
@@ -298,6 +299,8 @@ export interface RepositorioRifadores extends ServiciosRifador {
   // ---- Vender y cerrar (R14 a R17)
   obtenerVentas(rifaId: string): Promise<ResumenVentas>;
   listarVentasRecientes(rifaId: string, limite?: number): Promise<Venta[]>;
+  /** Una fila por persona con todos sus boletos vigentes; `total`, cuántas personas hay con ese filtro. */
+  listarCompradores(rifaId: string, filtro?: { orden?: 'recientes' | 'boletos'; alias?: string; cuantos?: number }): Promise<{ items: CompradorDeRifa[]; total: number }>;
   /** Las ventas de cada rifa en venta con sus tres últimas compras, de una vez (R6). */
   ventasDeTodas(): Promise<{ rifaId: string; ventas: ResumenVentas; recientes: Venta[] }[]>;
   /** Estados número a número; con `rango` solo ese tramo (rifas grandes: nunca pedir todo). */

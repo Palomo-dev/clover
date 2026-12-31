@@ -102,6 +102,9 @@ export function esMayorDeEdad(fechaNacimiento: string, hoy: Date | string = new 
   return edadEn(fechaNacimiento, hoy) >= EDAD_MINIMA;
 }
 
+/** La primera vez que la fecha escrita da menos de 18: puede ser un error de dedo, así que se deja corregir. */
+export const REVISA_TU_EDAD = 'Con esta fecha aún no cumples 18 años. Si te equivocaste, corrígela. Si está bien, continúa.';
+
 /** Suma meses a una fecha (el 29/02 más 12 meses cae el 28/02). */
 function sumarMeses(anio: number, mes: number, dia: number, meses: number) {
   const total = anio * 12 + (mes - 1) + meses;

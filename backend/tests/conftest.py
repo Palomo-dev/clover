@@ -127,7 +127,7 @@ def _vaciar() -> None:
         # Como sale de la migración: solo las páginas oficiales que se dejan leer.
         db.execute(
             text(
-                "UPDATE fuentes_loteria SET habilitada = (fuente = 1 AND loteria_codigo <> 'bogota'), "
+                "UPDATE fuentes_loteria SET habilitada = true, "
                 "ultimo_intento_en = NULL, ultima_lectura_en = NULL, ultima_falla = NULL, proximo_sorteo = NULL"
             )
         )

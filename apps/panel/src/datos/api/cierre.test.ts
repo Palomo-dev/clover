@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { filaCaso } from "./casos";
 import { comoFallo, ErrorApi } from "./cliente";
 import { boletosDe } from "@/locales/dinero/a7/util";
+import { fecha as formatoFecha } from "@/locales/formato";
 import { detalleDesembolso, filaContracargo } from "./dinero";
 import { crearRepositorioApi, type RepositorioApi } from "./index";
 import { accionLegible, fechaDe } from "./mapeo";
@@ -228,6 +229,15 @@ describe("videos", () => {
     expect(d?.sinVoz).toBeUndefined();
   });
 
+  it("los rechazos anteriores salen con su fecha", async () => {
+    con(["videos.ver"]);
+    const rifador = { nombre: "Celulares", rechazos_recientes: [{ codigo: "VD-00007", fecha: "05/12/2026", motivos: ["promesas_ganar"] }] };
+    rutas.set("GET /admin/videos/VD-00001", () => ({ cuerpo: video({ estado: "en_revision", rifador }) }));
+    const d = await repo.detalleVideo(T, "VD-00001" as never);
+    expect(d?.rifador.rechazados90).toMatchObject([{ id: "VD-00007", motivo: "promesas_ganar" }]);
+    expect(formatoFecha(d?.rifador.rechazados90[0]?.cuando ?? "")).toBe("05/12/2026");
+  });
+
   it("dice cuándo no habla nadie", async () => {
     con(["videos.ver"]);
     rutas.set("GET /admin/videos/VD-00001", () => ({ cuerpo: video({ estado: "en_revision", voz: { habla: false, claro_pb: null, se_entiende: true } }) }));
@@ -262,6 +272,29 @@ describe("videos", () => {
     expect(llamadas.filter((l) => l.ruta === "/admin/videos").at(-1)?.consulta).toMatchObject({ chequeo: "solo_adultos" });
     await repo.colaVideos(T, { pestana: "todos", chequeo: "inventado" } as never);
     expect(llamadas.filter((l) => l.ruta === "/admin/videos").at(-1)?.consulta).not.toHaveProperty("chequeo");
+  });
+});
+
+describe("calidad del asistente", () => {
+  it("las respuestas salen sin asteriscos y la frase dudosa sigue marcada", async () => {
+    con(["asistente.ver"]);
+    rutas.set("GET /admin/asistente/casos/AS-1", () => ({
+      cuerpo: {
+        codigo: "AS-1", estado: "por_revisar", usuario: { codigo: "US-200009", nombre: "Laura" }, recibido_en: AHORA, historial: [],
+        conversacion: [
+          { id: "m-1", rol: "usuario", creado_en: AHORA, texto: "¿Es 2 * 3 * 4?" },
+          { id: "m-2", rol: "asistente", creado_en: AHORA, texto: "Tienes **24 horas** para\n**pagar tu boleto**.", en_revision: true },
+        ],
+        original: "Tienes **24 horas** para\n**pagar tu boleto**.",
+        que_paso: { hallazgos: [{ numero: 1, fragmento: "Tienes **24 horas**" }] },
+        borrador: { texto: "Tienes **48 horas**." },
+      },
+    }));
+    const d = await repo.detalleAsistente(T, "AS-1" as never);
+    expect(d?.hilo.mensajes.map((m) => m.fragmentos[0]?.texto)).toEqual(["¿Es 2 * 3 * 4?", "Tienes 24 horas para\npagar tu boleto."]);
+    expect(d?.original.trozos).toEqual([{ texto: "Tienes 24 horas", marca: 1 }, { texto: " para\npagar tu boleto." }]);
+    expect(d?.quePaso.hallazgos[0]?.texto).toBe("Tienes 24 horas");
+    expect(d?.borradorCorregido.texto).toBe("Tienes 48 horas.");
   });
 });
 

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
 from app.core.dinero import formato_pesos
-from app.core.errores import Conflicto, ErrorClover, NoEncontrado
+from app.core.errores import Conflicto, ErrorClover, NoEncontrado, YaDecidido
 from app.core.externos import OrdenRechazada
 from app.core.paginacion import Paginacion
 from app.modulos.acceso import permisos
@@ -120,10 +120,16 @@ def recibir(db: Session, aviso: dict[str, Any]) -> str:
     referencia = str(aviso.get("referencia_contracargo") or aviso.get("referencia") or "").strip()
     if not referencia:
         raise ErrorClover("AVISO_INVALIDO", "El contracargo no trae su referencia.", 400)
-    ya = select(Contracargo.id).join(Pago, Pago.id == Contracargo.pago_id)
-    if db.scalar(ya.where(Contracargo.referencia_contracargo == referencia, *_de_su_pasarela(aviso))) is not None:
+    ya = (
+        select(Contracargo.id)
+        .join(Pago, Pago.id == Contracargo.pago_id)
+        .where(Contracargo.referencia_contracargo == referencia[:64], *_de_su_pasarela(aviso))
+    )
+    if db.scalar(ya) is not None:
         return "sin_cambios"
     pago = pagos.bloquear(db, str(aviso.get("pago_referencia") or ""))
+    if db.scalar(ya) is not None:  # llegó otra vez mientras esperaba el candado del pago
+        return "sin_cambios"
     if pago is None or pago.tipo != TipoPago.COMPRA_BOLETOS:
         raise NoEncontrado("No encontramos el pago de ese contracargo.", "PAGO_NO_ENCONTRADO")
     valor = int(aviso.get("monto") or devoluciones.cobrado_de(pago))
@@ -188,9 +194,17 @@ def _obtener(db: Session, codigo: str, bloquear: bool = False) -> Contracargo:
     return cc
 
 
+def _exigir_sin_decidir(db: Session, cc: Contracargo, hacia: EstadoContracargo) -> None:
+    if not MAQUINA_CONTRACARGO.puede(cc.estado, hacia):
+        por = cc.aceptado_por or cc.respondido_por
+        quien = db.get(Usuario, por) if por else None
+        raise YaDecidido(MAQUINA_CONTRACARGO.entidad, cc.estado, hacia, quien.nombre_publico if quien else None)
+
+
 def responder(db: Session, actor: Usuario, codigo: str, evidencias: list[str]) -> dict[str, Any]:
     _exigir_escritura(db, actor)
     cc = _obtener(db, codigo, bloquear=True)
+    _exigir_sin_decidir(db, cc, C.RESPONDIDO)
     elegidas = [e for e in evidencias if e in EVIDENCIAS]
     if not elegidas or len(elegidas) != len(evidencias):
         raise ErrorClover(
@@ -331,6 +345,7 @@ def aceptar(
 ) -> dict[str, Any]:
     _exigir_escritura(db, actor)
     cc = _obtener(db, codigo, bloquear=True)
+    _exigir_sin_decidir(db, cc, C.ACEPTADO)
     codigo_m, texto = comun.validar_motivo(db, "aceptar_contracargo", motivo_codigo, detalle_m)
     cc.aceptado_por, cc.aceptado_en, cc.aceptado_motivo_codigo, cc.aceptado_motivo_detalle = (
         actor.id,

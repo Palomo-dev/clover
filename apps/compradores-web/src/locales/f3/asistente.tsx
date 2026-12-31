@@ -293,7 +293,11 @@ export function Asistente() {
           },
         });
         misBoletos.recargar();
-      } else vencer(r.estado === 'rechazado');
+      } else {
+        // Aquí se vuelve a reservar: los números de antes se sueltan.
+        if (r.estado === 'rechazado') await repo.liberarReserva(compra.reserva.id).catch(() => undefined);
+        vencer(r.estado === 'rechazado');
+      }
     } catch (e) {
       const freno = frenoDe(e);
       if (freno) {
@@ -1055,7 +1059,7 @@ function BoletoPagado({ b, nuevo, reserva }: { b?: BoletoConRifa; nuevo?: Boleto
         sorteo={fecha(rifa.fechaSorteo)}
         valor={pesos(boleto.valor, boleto.moneda)}
         titular={boleto.titular}
-        loteria={rifa.loteria}
+        loteria={nombreLoteria(rifa.loteria)}
         nivel={nivelDe(rifa)}
         estado={ESTADO_PIEZA[boleto.estado]}
         codigo={codigo}

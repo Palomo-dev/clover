@@ -210,7 +210,7 @@ export default function C10DetalleBoleto() {
         sorteoAntes={rifa.cambioFecha ? fecha(rifa.cambioFecha.antes) : undefined}
         alCopiar={() => void copiar()}
         alAbrirQr={() => setQrGrande(true)}
-        loteria={rifa.loteria}
+        loteria={nombreLoteria(rifa.loteria)}
         valor={pesos(b.valor, b.moneda)}
         titular={b.titular}
         estado={ESTADO_BOLETO[b.estado]}
@@ -239,7 +239,7 @@ export default function C10DetalleBoleto() {
         ? [ganadorNumero ? `Ganó el ${ganadorNumero}` : "Esta vez no ganaste", "Guardamos tu boleto y la evidencia del sorteo."]
         : enJuego
           ? [cuenta?.texto ?? "En juego", `El sorteo es el ${fecha(rifa.fechaSorteo)} a las ${hora(rifa.fechaSorteo)}. Te avisamos apenas salga.`]
-          : ["Confirmando el resultado", "Comparamos el premio mayor en dos fuentes oficiales antes de publicarlo."];
+          : ["Confirmando el resultado", "Comparamos el premio mayor en dos fuentes antes de publicarlo."];
   const avance = avancePremio(reclamo);
   const pideReclamo = boleto.estado === "ganador" && reclamo && !premioRecibido(reclamo);
   const verificar = () => router.push(`/verificar/${boleto.codigo}`);
@@ -464,8 +464,8 @@ export function pasosLinea(d: {
       titulo: "Resultado",
       hecho: resultadoHecho,
       texto: r && d.ganadorNumero
-        ? `Premio mayor ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ""}. Ganó el ${d.ganadorNumero}.`
-        : "Lo publicamos aquí cuando lo confirmemos en dos fuentes oficiales.",
+        ? `${rifa.loteria ? `Premio mayor ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ""}. ` : ""}Ganó el ${d.ganadorNumero}.`
+        : "Lo publicamos aquí cuando lo confirmemos en dos fuentes.",
     },
     {
       titulo: "Entrega del premio",

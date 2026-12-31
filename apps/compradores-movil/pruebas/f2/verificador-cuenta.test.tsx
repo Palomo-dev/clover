@@ -49,7 +49,7 @@ describe("C15 · Verificador público", () => {
     await fireEvent.changeText(await screen.findByTestId("campo-codigo"), "CLV-0311-9TX4");
     await fireEvent.press(screen.getByText("Verificar"));
     expect(await screen.findByText("Está anulado")).toBeTruthy();
-    expect(screen.getByText("La pasarela de pagos revirtió el pago. El número volvió a quedar disponible.")).toBeTruthy();
+    expect(screen.getByText("La pasarela de pagos revirtió el pago. Ese número no se vuelve a vender.")).toBeTruthy();
     expect(screen.queryByText("Titular")).toBeNull();
   });
 

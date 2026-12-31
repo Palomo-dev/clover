@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { ErrorDatos, tipoContacto, type Comprador, type PreferenciasNotificacion, PERIODO, diaSinAno, pesos, rangoPausas } from '@clover/datos-compradores';
+import { useConsulta } from '@/datos/consulta';
 import { useControl } from '@/datos/control';
 import { pegarPesos } from '@/locales/cuenta2026/regalo-piezas';
 import type { NombreIcono } from '@clover/tokens/iconos';
@@ -73,22 +74,29 @@ function Contenido({ datos }: { datos: DatosDeCuenta }) {
   const quedarse = useCallback(() => setCerrando(false), []);
   const reclamos = cuenta.reclamos.length;
   const conCelular = useIngresoCelular();
+  // Donde vive, según su registro: se propone mientras no elija otra ciudad para su cuenta.
+  const registro = useConsulta((r) => r.estadoRegistro().catch(() => null), []);
+  const ciudadRegistro = registro.estado === 'listo' ? (registro.datos?.datos?.municipio?.nombre ?? '') : '';
 
   useEffect(() => {
     // El enlace de antes abría un diálogo; ahora es una página.
     if (pedido === 'eliminar') router.replace('/perfil/cuenta/eliminar');
   }, [pedido, router]);
 
-  const dato = (clave: CampoCuenta, icono: NombreIcono, titulo: string, valor: string) => (
-    <FilaAjuste
-      icono={icono}
-      titulo={titulo}
-      detalle={valor || 'Sin elegir'}
-      nombre={`${ROTULOS[clave]}: ${valor || 'sin elegir'}. ${valor ? 'Cambiar' : 'Elegir'}`}
-      alPulsar={() => setEditar(clave)}
-      final={<span className="cw-ajuste__cambiar">{valor ? 'Cambiar' : 'Elegir'}</span>}
-    />
-  );
+  const dato = (clave: CampoCuenta, icono: NombreIcono, titulo: string, valor: string, porConfirmar?: string) => {
+    const dice = valor || (porConfirmar ? `${porConfirmar} · Por confirmar` : '');
+    const accion = valor ? 'Cambiar' : porConfirmar ? 'Confirmar' : 'Elegir';
+    return (
+      <FilaAjuste
+        icono={icono}
+        titulo={titulo}
+        detalle={dice || 'Sin elegir'}
+        nombre={`${ROTULOS[clave]}: ${dice || 'sin elegir'}. ${accion}`}
+        alPulsar={() => setEditar(clave)}
+        final={<span className="cw-ajuste__cambiar">{accion}</span>}
+      />
+    );
+  };
 
   return (
     <>
@@ -110,9 +118,9 @@ function Contenido({ datos }: { datos: DatosDeCuenta }) {
                 final={<span className="cw-ajuste__cambiar">Cambiar</span>}
               />
               {dato('alias', 'etiqueta', 'Alias', c.alias)}
-              {conCelular ? dato('celular', 'celular', 'Celular', c.celular) : null}
+              {conCelular ? dato('celular', 'celular', 'Celular', c.celular, c.celularPorConfirmar) : null}
               {dato('correo', 'correo', 'Correo', c.correo)}
-              {dato('ciudad', 'ubicacion', 'Ciudad', c.ciudad)}
+              {dato('ciudad', 'ubicacion', 'Ciudad', c.ciudad || ciudadRegistro)}
               <FilaRegistro />
             </div>
           </SeccionCuenta>
@@ -178,6 +186,7 @@ function Contenido({ datos }: { datos: DatosDeCuenta }) {
         <EditarDato
           campo={editar}
           persona={c}
+          ciudadRegistro={ciudadRegistro}
           alCerrar={cerrarEdicion}
           alGuardar={(nueva) => {
             setPersona(nueva);
@@ -359,12 +368,13 @@ const ESPERA_REENVIO = 60;
  * Diálogo para cambiar un dato de «Tus datos». Nombre, alias y ciudad se guardan con `actualizarCuenta`;
  * correo y celular piden un código enviado al dato nuevo (`pedirCambioContacto` → `confirmarCambioContacto`).
  */
-function EditarDato({ campo, persona, alCerrar, alGuardar }: { campo: CampoCuenta; persona: Comprador; alCerrar: () => void; alGuardar: (persona: Comprador) => void }) {
+function EditarDato({ campo, persona, ciudadRegistro, alCerrar, alGuardar }: { campo: CampoCuenta; persona: Comprador; ciudadRegistro: string; alCerrar: () => void; alGuardar: (persona: Comprador) => void }) {
   const repo = useRepositorio();
   const idFormulario = useId();
   const pideCodigo = campo === 'correo' || campo === 'celular';
   const actual = campo === 'nombre' ? persona.nombre : persona[campo];
-  const [texto, setTexto] = useState(pideCodigo ? '' : actual);
+  const propuesto = campo === 'celular' ? (persona.celularPorConfirmar ?? '') : campo === 'ciudad' ? ciudadRegistro : '';
+  const [texto, setTexto] = useState((pideCodigo ? '' : actual) || propuesto);
   const [apellido, setApellido] = useState(persona.apellido);
   const [codigo, setCodigo] = useState('');
   const [paso, setPaso] = useState<'dato' | 'codigo'>('dato');

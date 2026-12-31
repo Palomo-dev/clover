@@ -6,7 +6,7 @@
  */
 import { useParams, useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { agruparMiles, formatearFecha, formatearPesos, datosDeFactura, notaDeSerial, resumenDeFactura, serialPorEscribir, type DatosPapel, type LecturaSerial, type PremioCombo, type PruebaPremio, type TipoPruebaPremio } from '@clover/datos-rifadores';
+import { agruparMiles, falloDePapel, formatearFecha, formatearPesos, datosDeFactura, notaDeSerial, resumenDeFactura, serialPorEscribir, type DatosPapel, type FalloPapel, type LecturaSerial, type PremioCombo, type PruebaPremio, type TipoPruebaPremio } from '@clover/datos-rifadores';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Casilla, Etiqueta, Icono, Logo } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
@@ -177,10 +177,10 @@ interface OpcionesPapeles {
   titular: string;
   /** Hoy, para no aceptar fechas futuras. */
   hoy: string;
-  /** Manda un papel con sus datos; devuelve el error o `null`. */
   /** El papel que pidió cambiar el equipo: hay que subir otro. */
   observado?: TipoPruebaPremio | undefined;
-  mandar: (prueba: { tipo: TipoPruebaPremio; archivo: string; datos?: DatosPapel }) => Promise<string | null>;
+  /** Manda un papel con sus datos; devuelve qué falló o `null`. */
+  mandar: (prueba: { tipo: TipoPruebaPremio; archivo: string; datos?: DatosPapel }) => Promise<FalloPapel | null>;
 }
 
 /** Las tarjetas de los papeles de un premio y cómo se guardan: las usan el asistente y la corrección. */
@@ -284,9 +284,15 @@ export function useFormPapeles({ rifaId, premio, titular, hoy, observado, mandar
       const archivo = x?.archivo?.referencia;
       if (!x?.cambio || !archivo) continue;
       const datos = datosDelPapel(tipo, x, premio);
-      const error = await mandar({ tipo, archivo, ...(datos ? { datos } : {}) });
-      if (error) {
-        setErrorServidor(error);
+      const fallo = await mandar({ tipo, archivo, ...(datos ? { datos } : {}) });
+      if (fallo) {
+        // Si el que no sirve es el archivo, queda en rojo con el motivo y sin referencia: hay que subir otro.
+        const id = fallo.de === 'numero' ? 'numero' : tipo;
+        if (fallo.de === 'archivo') poner(tipo, (y) => ({ ...y, archivo: { nombre: y.archivo?.nombre ?? '', bytes: y.archivo?.bytes ?? 0, error: fallo.texto } }));
+        if (fallo.de) {
+          setErrores({ [id]: fallo.texto });
+          document.getElementById(`papel-${id}`)?.focus();
+        } else setErrorServidor(fallo.texto);
         return false;
       }
       ultimos.current = { ...ultimos.current, [tipo]: { ...x, cambio: false } };
@@ -474,7 +480,17 @@ export function FichaDelPremio({ premio }: { premio: PremioCombo }) {
 function Papeles({ premio }: { premio: PremioCombo }) {
   const a = useAsistente();
   const router = useRouter();
-  const { tarjetas, guardar } = useFormPapeles({ rifaId: a.borrador.id, premio, titular: a.titular.nombre, hoy: a.hoy, mandar: (prueba) => a.enCombo((r, id) => r.guardarPruebaPremio(id, premio.id, prueba)) });
+  const mandar: OpcionesPapeles['mandar'] = async (prueba) => {
+    let causa: unknown;
+    const texto = await a.enCombo((r, id) =>
+      r.guardarPruebaPremio(id, premio.id, prueba).catch((e: unknown) => {
+        causa = e;
+        throw e;
+      }),
+    );
+    return texto === null ? null : falloDePapel(causa, texto);
+  };
+  const { tarjetas, guardar } = useFormPapeles({ rifaId: a.borrador.id, premio, titular: a.titular.nombre, hoy: a.hoy, mandar });
   return (
     <AsistentePasos
       paso={5}

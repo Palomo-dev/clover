@@ -1,6 +1,7 @@
 /** Comprar: combos, compra mínima, ciudad, catálogo por lugar y ubicación al reservar. */
 import { ErrorDatos } from "@clover/datos-compradores";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { AccessibilityInfo, ScrollView } from "react-native";
 import { olvidarPreferencias, leerPreferencia } from "@/datos/preferencias";
 import { olvidarCiudad } from "@/estado/ciudad";
 import { compra } from "@/pantallas/f1/comun/compra";
@@ -65,6 +66,18 @@ describe("elegir la ciudad", () => {
     expect(await screen.findByText("No tenemos permiso para ver tu ubicación. Elige tu ciudad en la lista.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Elegir mi ciudad" }));
     expect(await screen.findByPlaceholderText("Busca tu municipio")).toBeTruthy();
+  });
+
+  it.each([
+    ["Descubrir", { de: "descubrir" }, "/descubrir"],
+    ["Rifas", {}, "/rifas?orden=cerca"],
+  ])("al elegirla desde %s vuelve allá", async (_nombre, parametros, destino) => {
+    conParametros(parametros);
+    await pintar(<Ciudad />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Elegir mi ciudad" }));
+    await fireEvent.changeText(await screen.findByPlaceholderText("Busca tu municipio"), "bello");
+    await fireEvent.press(await screen.findByText(/^Bello/));
+    expect(rutas.dismissTo).toHaveBeenCalledWith(destino);
   });
 });
 
@@ -228,8 +241,13 @@ describe("pagar un combo", () => {
     const r = await repo.reservar(COMBO, await repo.alAzar(COMBO, 1));
     conParametros({ reserva: r.id });
     await pintar(<C6Pago />, { repositorio: repo });
+    const decir = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+    const llevar = jest.spyOn(ScrollView.prototype as unknown as { scrollTo: (a: unknown) => void }, "scrollTo").mockImplementation(() => undefined);
     await fireEvent.press(await screen.findByRole("button", { name: /^Pagar/ }));
     expect(screen.getByText("Confírmalo para pagar.")).toBeTruthy();
+    /* La casilla puede estar fuera de la pantalla: se baja hasta ella y se dice. */
+    expect(llevar).toHaveBeenCalledTimes(1);
+    expect(decir).toHaveBeenCalledWith("Confírmalo para pagar.");
     expect(screen.queryByText("¿Cancelar el pago?")).toBeNull();
     expect(screen.getAllByRole("button", { name: /^Pagar/ })).toHaveLength(1);
     await fireEvent.press(screen.getByRole("checkbox"));

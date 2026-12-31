@@ -1,10 +1,17 @@
 """A3 (revisión de dinero, 2026-12): un contracargo de una compra de varios boletos. Total, parcial que dice el número y
 parcial que no lo dice; antes y después de liquidar. Lo perdido se descuenta una sola vez y el libro cuadra."""
 
-import pytest
-from sqlalchemy import select
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
+import pytest
+from sqlalchemy import func, select
+
+from app.core.db import nueva_sesion
 from app.modulos.boletos.modelos import Boleto
+from app.modulos.dinero_entrega import avisos, contracargos
+from app.modulos.dinero_entrega.modelos import Contracargo
+from app.modulos.dinero_entrega.proveedores import aviso_firmado
 from tests.dinero_entrega import ayudas as a
 
 COMPRA = [500, 501, 502]  # 3 boletos de $80.000 en un solo pago
@@ -70,6 +77,54 @@ def test_contracargo_de_una_compra_de_varios(cliente, db, caso, cuando):
     for cuenta in ("custodia_compradores", "rifador_por_pagar", "contracargos_en_disputa", "perdidas_contracargos"):
         assert a.saldo(db, cuenta, esc.rifa.id) == 0, cuenta
     a.libro_cuadra(db)
+
+
+def test_el_mismo_contracargo_dos_veces_a_la_vez(cliente, db, monkeypatch):
+    esc = a.escenario(cliente, db, vendidos_extra=0)
+    db.commit()
+    barrera = threading.Barrier(2)
+    bloquear = contracargos.pagos.bloquear
+
+    def _a_la_vez(*x):
+        barrera.wait(timeout=30)
+        return bloquear(*x)
+
+    monkeypatch.setattr(contracargos.pagos, "bloquear", _a_la_vez)
+    aviso = {
+        "tipo": "contracargo",
+        "pago_referencia": esc.pago.referencia,
+        "referencia_contracargo": "CB-DOS",
+        "monto": None,
+    }
+
+    def llegar(_: int) -> str:
+        with nueva_sesion() as s:
+            return avisos.procesar(s, "pasarela", *aviso_firmado(aviso))["efecto"]
+
+    with ThreadPoolExecutor(2) as ex:
+        assert sorted(ex.map(llegar, range(2))) == ["contracargo_registrado", "sin_cambios"]
+    db.expire_all()
+    assert db.scalar(select(func.count()).select_from(Contracargo)) == 1
+    assert a.saldo(db, "contracargos_en_disputa", esc.rifa.id) == 80_000
+    a.libro_cuadra(db)
+
+
+def test_si_otra_persona_ya_decidio_el_error_lo_dice(cliente, db):
+    esc = a.escenario(cliente, db, vendidos_extra=0)
+    pago = a.comprar(cliente, db, esc.rifa, esc.laura, COMPRA)
+    r = cliente.post(
+        "/ensayo/pasarela/contracargos",
+        headers=esc.eq.camila.h,
+        json={"pago_referencia": pago.referencia, "referencia_contracargo": "CB-DOS"},
+    )
+    assert r.json()["efecto"] == "contracargo_registrado", r.text
+    codigo = cliente.get("/admin/finanzas/contracargos", headers=esc.eq.camila.h).json()["items"][0]["id"]
+    ruta = f"/admin/finanzas/contracargos/{codigo}"
+    evidencia = {"evidencias": ["boleto_nominativo"]}
+    assert cliente.post(f"{ruta}/respuesta", headers=esc.eq.camila.h, json=evidencia).status_code == 200
+    r = cliente.post(f"{ruta}/respuesta", headers=esc.eq.daniel.h, json=evidencia)
+    assert r.status_code == 409, r.text
+    assert r.json()["error"]["mensaje"] == "Camila R. ya decidió este caso. Actualiza la página para verlo."
 
 
 def test_dos_contracargos_del_mismo_pago_no_descuentan_mas_de_lo_pagado(cliente, db):

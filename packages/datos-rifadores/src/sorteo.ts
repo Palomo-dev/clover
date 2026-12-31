@@ -3,7 +3,7 @@
  */
 import { diaSemana, diasEntre, formatearHora, nombreDia, nombreMes, sumarDias } from './formato';
 import type { RepositorioRifadores } from './repositorio';
-import type { CantidadBoletos, FechaDeLoteria, FechaISO, IdLoteria, Loteria, TamanoRifa } from './tipos';
+import type { CantidadBoletos, FechaDeLoteria, FechaISO, IdLoteria, Loteria, Rifa, TamanoRifa } from './tipos';
 
 /** En el orden de la semana: así se ofrecen. */
 export const LOTERIAS: readonly Loteria[] = [
@@ -70,6 +70,11 @@ export function fechasSorteoValidas(idLoteria: IdLoteria, hoy: FechaISO, diasMin
 /** Tamaño del catálogo para una cantidad de boletos, o `undefined` si no está en el catálogo. */
 export function buscarTamano(boletos: CantidadBoletos, catalogo: readonly TamanoRifa[]): TamanoRifa | undefined {
   return catalogo.find((t) => t.boletos === boletos);
+}
+
+/** Boletos que quedan a la venta: los que dice el servidor o, si no los da, los emitidos menos vendidos y reservados. */
+export function disponiblesDe(rifa: Pick<Rifa, 'boletos' | 'vendidos' | 'reservados' | 'disponibles'>): number {
+  return rifa.disponibles ?? Math.max(0, rifa.boletos - rifa.vendidos - rifa.reservados);
 }
 
 /** Igual que `buscarTamano`, pero falla si la cantidad no está en el catálogo. */

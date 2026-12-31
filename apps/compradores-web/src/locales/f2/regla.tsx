@@ -49,7 +49,7 @@ export function CasillasResultado({ resultado, rifa }: { resultado: ResultadoSor
 export function LineaResultado({ resultado, rifa }: { resultado: ResultadoSorteo; rifa: RifaRegla }) {
   return (
     <>
-      {resultado.loteria ? 'Premio mayor' : 'Número al azar'} {resultado.premioMayor}
+      {resultado.loteria ? `Premio mayor ${resultado.premioMayor}` : `Número al azar terminado en ${resultado.premioMayor.slice(-rifa.reglaSorteo.cifrasQueCuentan)}`}
       {resultado.serie ? ` · Serie ${resultado.serie}` : ''}. Cuentan {ultimasCifras(rifa.reglaSorteo.cifrasQueCuentan)}.
     </>
   );
@@ -65,7 +65,7 @@ export function ComoSeEligio({ resultado, rifa }: { resultado: ResultadoSorteo; 
     <>
       {usaSerie
         ? `La serie fue ${serie} y el premio mayor ${premio}: juntos terminan en ${(serie + premio).slice(-n)}, ${resultado.sinVender ? `el boleto ${ganador}, que nadie compró` : `gana el boleto ${ganador}`}.`
-        : `${resultado.loteria ? 'El premio mayor' : 'El número al azar'} fue ${premio}: termina en ${premio.slice(-n)}, ${resultado.sinVender ? `el boleto ${ganador}, que nadie compró` : `gana el boleto ${ganador}`}.${serie ? ' La serie no cuenta.' : ''}`}{' '}
+        : `${resultado.loteria ? `El premio mayor fue ${premio}: termina` : 'El número al azar terminó'} en ${premio.slice(-n)}${resultado.loteria ? ',' : ':'} ${resultado.sinVender ? `el boleto ${ganador}, que nadie compró` : `gana el boleto ${ganador}`}.${serie ? ' La serie no cuenta.' : ''}`}{' '}
       {tamanoRifa(rifa)}. Se vendieron {miles(resultado.vendidosAlCierre)} de {miles(rifa.cantidadBoletos)}.
     </>
   );

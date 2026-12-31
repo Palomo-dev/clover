@@ -63,6 +63,27 @@ beforeEach(() => {
 // La máquina de revisión corre varias suites a la vez: más margen que los 5 s por defecto.
 jest.setTimeout(60_000);
 
+describe("R14 · compradores con el servidor", () => {
+  it("pide la lista por persona, distingue a quienes no tienen alias y ordena y busca en el servidor", async () => {
+    const base = crearRepositorioEjemplo();
+    const persona = (clave: string, alias: string, boletos: number) => ({ clave, alias, boletos, ultimaCompra: "2026-12-01T10:00:00-05:00" });
+    const listarCompradores = jest.fn(async (_id: string, f?: { alias?: string }) =>
+      f?.alias ? { items: [persona("c", "ana.m", 130)], total: 1 } : { items: [persona("a", "Comprador", 1), persona("b", "Comprador", 2), persona("c", "ana.m", 130)], total: 3 },
+    );
+    const ventas = await base.obtenerVentas("RF-00142");
+    mockParametros = { id: "RF-00142", seccion: "compradores" };
+    await montar(<Panel />, { ...base, origen: "api", listarCompradores, obtenerVentas: async () => ({ ...ventas, compradoresDistintos: 3 }) });
+    expect(await screen.findByText("130 boletos")).toBeTruthy();
+    expect(screen.getAllByText("Comprador")).toHaveLength(2);
+    await fireEvent.press(screen.getByText("Más boletos"));
+    await waitFor(() => expect(listarCompradores).toHaveBeenLastCalledWith("RF-00142", expect.objectContaining({ orden: "boletos" })));
+    await fireEvent.press(screen.getByText("Ver los 3"));
+    await fireEvent.changeText(await screen.findByLabelText("Buscar por alias"), "ana");
+    expect(await screen.findByText("1 de 1")).toBeTruthy();
+    expect(listarCompradores).toHaveBeenLastCalledWith("RF-00142", expect.objectContaining({ alias: "ana" }));
+  });
+});
+
 describe("flujo 6 · pantallas", () => {
   it("con la API, mientras se confirma el resultado no inventa cuáles son las fuentes ni cómo van", async () => {
     const base = crearRepositorioEjemplo();

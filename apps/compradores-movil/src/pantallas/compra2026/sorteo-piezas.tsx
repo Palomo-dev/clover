@@ -13,10 +13,11 @@ const abrible = (enlace: string | undefined): enlace is string => Boolean(enlace
 /** Qué dice la caja según cómo va la transmisión. `null`: manda el momento del sorteo. */
 export function letreroTransmision(s: SorteoRifa): { titulo: string; texto: string } | null {
   const t = s.transmision;
-  if (!t || s.momento !== "en_vivo") return null;
+  // Mientras haya señal, manda la señal: arranca unos segundos antes de la hora y sigue un rato después del número.
+  if (!t || s.tipo !== "numero_aleatorio") return null;
   if (t.estado === "reconectando") return { titulo: "La señal se cortó un momento", texto: t.senal === "alterna" ? "El sorteo sigue. Pasamos a la señal alterna." : "El sorteo sigue" };
   if (t.estado !== "en_vivo") return null;
-  return { titulo: s.numeroAleatorio ? "Llegó el número" : "Esperando el número", texto: t.conectados ? cantidad(t.conectados, "persona conectada", "personas conectadas") : "" };
+  return { titulo: s.numeroAleatorio ? "Llegó el número" : s.momento === "antes" ? "Ya casi empieza" : "Esperando el número", texto: t.conectados ? cantidad(t.conectados, "persona conectada", "personas conectadas") : "" };
 }
 
 /** La caja negra de la transmisión: en qué va, la grabación si existe y la franja legal, que no se oculta nunca. */
@@ -25,9 +26,9 @@ export function CajaTransmision({ sorteo, titulo, texto, franja, onGrabacion }: 
   const video = t?.video;
   const [silenciado, setSilenciado] = useState(false);
   const [seVe, setSeVe] = useState(false);
-  const enVivo = (sorteo.momento === "en_vivo" || Boolean(video)) && t?.estado === "en_vivo";
-  const reconectando = sorteo.momento === "en_vivo" && t?.estado === "reconectando";
-  const grabacion = sorteo.momento !== "antes" && abrible(t?.grabacion?.enlace) ? t?.grabacion : undefined;
+  const enVivo = t?.estado === "en_vivo";
+  const reconectando = t?.estado === "reconectando";
+  const grabacion = !enVivo && !reconectando && sorteo.momento !== "antes" && abrible(t?.grabacion?.enlace) ? t?.grabacion : undefined;
   const minutos = grabacion ? Math.round(grabacion.duracionSegundos / 60) : 0;
   return (
     <ProveedorTema nombre="negativo">

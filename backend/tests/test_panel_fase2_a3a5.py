@@ -14,6 +14,7 @@ from sqlalchemy import event, select
 
 from app.core import reloj
 from app.modulos.acceso.modelos import Rol
+from app.modulos.archivos.modelos import Archivo
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.operador.modelos import TramiteOperador
@@ -33,6 +34,7 @@ from tests.fabricas import (
     crear_rifador,
     crear_usuario,
     en_bogota,
+    fotos_identidad,
     ir_a,
 )
 
@@ -74,7 +76,7 @@ def _error(r) -> str:
 
 
 def _verificacion_en_revision(
-    db, resultado: str = ResultadoProveedor.REVISION_MANUAL
+    db, resultado: str = ResultadoProveedor.REVISION_MANUAL, fotos: bool = True
 ) -> tuple[VerificacionIdentidad, str]:
     """Rifador sin verificar con una verificación en revisión manual (directo en la base)."""
     rifador, token = crear_rifador(db, verificado=False)
@@ -89,6 +91,7 @@ def _verificacion_en_revision(
         estado=EstadoVerificacion.EN_REVISION_MANUAL,
         enviada_en=reloj.ahora(),
         respuesta_estimada_en=reloj.ahora() + timedelta(days=1),
+        **(fotos_identidad(db, rifador.id) if fotos else {}),
     )
     db.add(v)
     db.commit()
@@ -177,6 +180,34 @@ def test_operaciones_y_cumplimiento_si_deciden(cliente, db):
         r = cliente.post(f"/admin/rifas/{rifa.codigo}/radicacion", headers=h)
         assert r.status_code == 200 and r.json()["estado"] == "autorizada", r.text
         assert cliente.get("/admin/tramites", params={"paso": "autorizada"}, headers=h).status_code == 200
+
+
+DECIDIDO = "ya decidió este caso. Actualiza la página para verlo."
+
+
+def test_si_otra_persona_ya_decidio_el_error_lo_dice(cliente, db):
+    """Dos personas con la misma ficha abierta: la segunda lee qué pasó, no los nombres internos de los estados."""
+    andrea, laura = _persona(db, Rol.OPERACIONES), _persona(db, Rol.CUMPLIMIENTO, "Laura", "Ruiz")
+    rifador, _ = crear_rifador(db)
+    rifa = _crear(db, rifador, estado="en_revision")
+    assert _decidir_rifa(cliente, andrea, rifa.codigo, decision="aprobar").status_code == 200
+    r = _decidir_rifa(cliente, laura, rifa.codigo, decision="aprobar")
+    assert r.status_code == 409 and _error(r) == "TRANSICION_NO_PERMITIDA"
+    assert r.json()["error"]["mensaje"] == f"Otra persona {DECIDIDO}"
+
+    v, _ = _verificacion_en_revision(db)
+    aprobar = {"decision": "aprobar", "confirma_revision": True, "nota": NOTA_APROBAR}
+    assert _decidir_perfil(cliente, andrea, v.id, **aprobar).status_code == 200
+    r = _decidir_perfil(cliente, laura, v.id, **aprobar)
+    assert r.status_code == 409 and _error(r) == "TRANSICION_NO_PERMITIDA"
+    assert r.json()["error"]["mensaje"] == f"Andrea G. {DECIDIDO}"
+
+
+def test_un_borrador_no_lo_decidio_nadie(cliente, db):
+    rifador, _ = crear_rifador(db)
+    rifa = _crear(db, rifador, estado="borrador")
+    r = _decidir_rifa(cliente, _persona(db, Rol.OPERACIONES), rifa.codigo, decision="aprobar")
+    assert r.status_code == 409 and "ya decidió" not in r.json()["error"]["mensaje"]
 
 
 # ---- 2. A3 · Motivos estructurados, nuevo intento y aprobación con casilla -----------------------------
@@ -275,15 +306,53 @@ def test_aprobar_sin_que_el_proveedor_aprobara_pide_casilla_y_nota(cliente, db):
     h = _persona(db, Rol.OPERACIONES)
     r = _decidir_perfil(cliente, h, v.id, decision="aprobar", confirma_revision=False, nota=NOTA_APROBAR)
     assert r.status_code == 422 and _error(r) == "CONFIRMACION_REQUERIDA"
-    # Sin la casilla (panel de la primera ronda) basta la nota; corta → MOTIVO_REQUERIDO.
-    r = _decidir_perfil(cliente, h, v.id, decision="aprobar", nota="Se ve bien.")
-    assert r.status_code == 422 and _error(r) == "MOTIVO_REQUERIDO"
+    # Sin mandar la casilla tampoco pasa, aunque la nota esté completa.
+    r = _decidir_perfil(cliente, h, v.id, decision="aprobar", nota=NOTA_APROBAR)
+    assert r.status_code == 422 and _error(r) == "CONFIRMACION_REQUERIDA"
     r = _decidir_perfil(cliente, h, v.id, decision="aprobar", confirma_revision=True, nota="Se ve bien.")
     assert r.status_code == 422 and _error(r) == "MOTIVO_REQUERIDO"
     assert r.json()["error"]["detalles"] == {"campo": "nota", "minimo": 20}
     r = _decidir_perfil(cliente, h, v.id, decision="aprobar", confirma_revision=True, motivo=NOTA_APROBAR)
     assert r.status_code == 200, r.text
     assert r.json()["verificacion"]["riesgo"] == "medio" and r.json()["verificacion"]["estado"] == "aprobada"
+
+
+def test_la_casilla_es_obligatoria_aunque_el_proveedor_la_aprobara(cliente, db):
+    v, _ = _verificacion_en_revision(db, ResultadoProveedor.APROBADA)
+    h = _persona(db, Rol.OPERACIONES)
+    r = _decidir_perfil(cliente, h, v.id, decision="aprobar")
+    assert r.status_code == 422 and _error(r) == "CONFIRMACION_REQUERIDA"
+    assert _decidir_perfil(cliente, h, v.id, decision="aprobar", confirma_revision=True).status_code == 200
+
+
+@pytest.mark.parametrize("resultado", [ResultadoProveedor.REVISION_MANUAL, ResultadoProveedor.APROBADA])
+def test_sin_fotos_no_se_aprueba_y_si_se_puede_rechazar(cliente, db, resultado):
+    v, token = _verificacion_en_revision(db, resultado, fotos=False)
+    h = _persona(db, Rol.OPERACIONES)
+    r = _decidir_perfil(cliente, h, v.id, decision="aprobar", confirma_revision=True, nota=NOTA_APROBAR)
+    assert r.status_code == 422 and _error(r) == "VERIFICACION_SIN_FOTOS", r.text
+    assert r.json()["error"]["detalles"]["faltan"] == ["cedula_frente", "cedula_reverso", "selfie"]
+    assert cliente.get("/rifador/verificacion", headers=cabeceras(token)).json()["estado"] == "en_revision_manual"
+    r = _decidir_perfil(
+        cliente, h, v.id, decision="rechazar", motivo_codigo="cedula_borrosa", motivo_detalle=DETALLE_A3
+    )
+    assert r.status_code == 200, r.text
+
+
+def test_con_una_foto_borrada_no_se_aprueba(cliente, db):
+    v, _ = _verificacion_en_revision(db)
+    db.scalar(select(Archivo).where(Archivo.referencia == v.selfie_ref)).eliminado_en = reloj.ahora()
+    db.commit()
+    r = _decidir_perfil(
+        cliente,
+        _persona(db, Rol.OPERACIONES),
+        v.id,
+        decision="aprobar",
+        confirma_revision=True,
+        nota=NOTA_APROBAR,
+    )
+    assert _error(r) == "VERIFICACION_SIN_FOTOS"
+    assert r.json()["error"]["detalles"]["faltan"] == ["selfie"]
 
 
 # ---- 3. A4 · Lista, filtros, motivos y reapertura ------------------------------------------------------

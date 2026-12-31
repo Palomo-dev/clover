@@ -34,7 +34,7 @@ from app.modulos.identidad import imagen
 from app.modulos.identidad import texto as lector
 from app.modulos.rifas.modelos import Rifa
 from app.modulos.social_contenido.escucha import dicho
-from app.modulos.social_contenido.vision import cuidado
+from app.modulos.social_contenido.vision import cuidado, qr
 from app.modulos.social_mensajes import timbre
 from app.modulos.social_mensajes.modelos import (
     Conversacion,
@@ -72,6 +72,7 @@ def analizar(db: Session, f: Foto) -> AnalisisFoto:
     fuerte = [n for n, si in (("un arma", visto.armas), ("un desnudo", visto.desnudos)) if si]
     detalles = {
         "adultos": "Parece que sale un menor de edad." if visto.menores else "",
+        "contacto": "Muestra un código QR." if qr.ajeno(foto) else "",
         "violencia": f"Parece que sale {' y '.join(fuerte)}." if fuerte else f"Dice «{odio}»." if odio else "",
     }
     return AnalisisFoto(

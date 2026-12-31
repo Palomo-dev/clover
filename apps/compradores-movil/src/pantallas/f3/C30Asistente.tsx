@@ -299,6 +299,8 @@ export default function C30Asistente() {
         setItems((l) => [...l, { tipo: "aprobado", id: nuevoId("aprobado"), compraId: c.id }]);
         void cargarBoletos();
       } else {
+        /* Aquí se vuelve a reservar: los números de antes se sueltan. */
+        if (r.estado === "rechazado") await repo.liberarReserva(reserva.id).catch(() => undefined);
         marcarVencida(c, r.estado === "rechazado");
       }
     } catch (e) {

@@ -574,10 +574,13 @@ def _sincronizar(db: Session, dev: Devolucion) -> None:
 
 def aprobar(db: Session, actor: Usuario, codigo: str, nota: str | None = None) -> dict[str, Any]:
     _exigir_escritura(db, actor)
+    al_llegar = db.scalar(select(Devolucion.estado).where(Devolucion.codigo == codigo.upper()))
     dev = _obtener(db, codigo, bloquear=True)
     if dev.retenida_en is not None:
         raise Conflicto("DEVOLUCION_RETENIDA", "La devolución está retenida.")
     if dev.estado == V.APROBACION_1:
+        if al_llegar == V.POR_APROBAR and dev.aprobacion1_por != actor.id:
+            raise comun.ya_firmada("esta devolución")
         assert dev.aprobacion_id is not None
         aprobaciones.aprobar(db, actor, str(dev.aprobacion_id), nota)  # ejecuta al_aprobar y hace commit
         salida = detalle(db, codigo, actor)
@@ -607,9 +610,8 @@ def aprobar(db: Session, actor: Usuario, codigo: str, nota: str | None = None) -
         dev.motivo_codigo,
         detalle_m[:500],
         {"rifa_codigo": rifa.codigo if rifa else None, "valor": dev.valor},
-    )  # hace commit
-    dev = db.get(Devolucion, dev.id)  # type: ignore[assignment]
-    assert dev is not None
+        commit=False,  # con la firma, o nada: a medias, otra persona la vería firmada y sin pedido
+    )
     dev.aprobacion_id = ap.id
     db.commit()
     salida = detalle(db, codigo, actor)

@@ -2,7 +2,8 @@
 import { ErrorRepositorio, crearRepositorioEjemplo, type EntregaPremio, type Liquidacion, type Respaldo, type ResultadoSorteo, type Rifa } from "@clover/datos-rifadores";
 import { campoServidor, codigoServidor, mensajeServidor } from "@/datos/errores";
 import { nombreSaludo, pasosDeRifas, textoCupo } from "@/flujos/f4/inicio";
-import { avanceDeBorrador, pasosDe } from "@/flujos/f5/pasos";
+import { olvidarPreferencias } from "@/datos/preferencias";
+import { avanceDeBorrador, pasosDe, recordarPaso } from "@/flujos/f5/pasos";
 import { plazosPorDia, quedan } from "@/flujos/f6/entregaCombo";
 import { faseSorteo, pasosReporte, plazoParaReclamar } from "@/flujos/f6/faseSorteo";
 import { codificarPng, firmaSirve, pintarFirma } from "@/flujos/f6/firmaPng";
@@ -43,6 +44,15 @@ describe("crear rifa · en qué paso va", () => {
     expect(avanceDeBorrador({ ...base, paso: 3, lugar: { tipo: "pais", codigos: [] } }).ruta).toBe("/crear-rifa/sorteo");
     expect(avanceDeBorrador({ ...base, paso: 5 }).ruta).toBe("/crear-rifa/resumen");
     expect(avanceDeBorrador({ ...base, paso: 99 }).numero).toBe(6);
+  });
+  it("vuelve al paso en el que se salió, sin pasar de lo que está hecho", () => {
+    const b = { id: "RF-1", nivelGarantias: "verificada" as const, paso: 3 };
+    recordarPaso("RF-1", "numeros");
+    expect(avanceDeBorrador(b)).toEqual({ numero: 2, total: 6, ruta: "/crear-rifa/numeros" });
+    expect(avanceDeBorrador({ ...b, id: "RF-2" }).ruta).toBe("/crear-rifa/donde");
+    recordarPaso("RF-1", "resumen");
+    expect(avanceDeBorrador(b).ruta).toBe("/crear-rifa/donde");
+    olvidarPreferencias();
   });
 });
 

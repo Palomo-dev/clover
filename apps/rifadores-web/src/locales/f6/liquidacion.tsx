@@ -224,7 +224,7 @@ function Pantalla({ d, liq, variante }: { d: DatosLiquidacion; liq: Liquidacion 
         ['Desembolso', formatearPesos(liq.desembolso)],
         ...(cuadra ? ['', 'Tu resultado', ...textos(resultadoFilas)] : []),
         '',
-        'Es una referencia. No incluye impuestos ni otros gastos de tu empresa. Son porcentajes de ejemplo.',
+        'Es una referencia. No incluye impuestos ni otros gastos de tu empresa. Los valores finales los confirma Clover.',
       ],
       'Liquidación descargada.',
     );
@@ -370,7 +370,7 @@ function Pantalla({ d, liq, variante }: { d: DatosLiquidacion; liq: Liquidacion 
               ) : null}
               <Datos className={`rw-filas${cuenta.teQueda < 0 ? ' rw-aire-12' : ''}`} filas={resultadoFilas} />
               <p className="rw-nota rw-aire-12">
-                {notaPoliza}Es una referencia para ti. No incluye impuestos ni otros gastos de tu empresa. Son porcentajes de ejemplo: los valores finales los confirma Clover.
+                {notaPoliza}Es una referencia para ti. No incluye impuestos ni otros gastos de tu empresa. Los valores finales los confirma Clover.
               </p>
             </section>
           )}

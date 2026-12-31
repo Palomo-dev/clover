@@ -16,6 +16,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Sequence,
     SmallInteger,
     String,
@@ -352,6 +353,9 @@ class VideoContenido(Base):
     version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     intentos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1, server_default="1")
     analizado_en: Mapped[datetime | None]
+    # El video en números, un byte por número (`vision/copias.py`): el promedio y cada foto. No es de personas.
+    vector: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    vector_cuadros: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
 
 
 class TipoSenal(StrEnum):
@@ -361,6 +365,8 @@ class TipoSenal(StrEnum):
     PREGUNTA = "pregunta"
     COMPRA = "compra"  # solo que compró: nunca cuánto ni cuántos boletos
     DESCARTE = "descarte"
+    RIFA = "rifa"  # abrió la página de la rifa
+    RESERVA = "reserva"  # apartó números; si compra, queda solo la compra
 
 
 class SenalGusto(Base):
@@ -411,6 +417,8 @@ class GustoPersona(Base):
         JSONB, nullable=False, default=dict, server_default=text("'{}'")
     )
     detalle_fuera: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'"))
+    # {categoría: el promedio en números de los videos que le gustaron, en base64}: cómo se ve lo que le gusta
+    parecido: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
     calculado_en: Mapped[datetime | None]
     pendiente: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
     borrado_en: Mapped[datetime | None]

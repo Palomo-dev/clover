@@ -302,7 +302,7 @@ export const PREGUNTAS_F7: PreguntaF7[] = [
     cuando: "28/11/2026",
     texto: "¿Qué pasa si no se venden todos los boletos?",
     sugerencia:
-      "El sorteo es el 15/01/2027, se vendan o no todos los boletos. Solo participan los vendidos. Si el número cae en uno sin vender, proponemos una nueva fecha y Clover la aprueba.",
+      "El sorteo es el 15/01/2027, se vendan o no todos los boletos. Solo participan los vendidos. Si el número cae en uno sin vender, se sortea de nuevo entre los vendidos con el siguiente sorteo de la misma lotería.",
   },
 ];
 export const RESPONDIDAS_TOTAL = 23;

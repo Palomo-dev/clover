@@ -11,6 +11,7 @@ import { formatearCantidad, formatearFecha, formatearPesos, loteria, type Borrad
 import { RIFA_TRACER } from "@clover/datos-rifadores/ejemplo";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { View } from "react-native";
+import { useAlVolver } from "@/datos/alVolver";
 import { useCarga } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Boton, ErrorCarga, Esqueleto, Fila, Grupo, MiniaturaDePremio, Pantalla, PortadaPremio, type PremioConFoto, Progreso, SelloGarantias, Tarjeta, Texto, Vacio, type TonoMiniatura } from "@/locales";
@@ -54,6 +55,8 @@ export default function MisRifas() {
     const [rifas, rifador, borrador] = await Promise.all([repo.listarRifas(), repo.obtenerRifador(), repo.obtenerBorrador()]);
     return { rifas, rifador, borrador };
   });
+  // Al salir del asistente, el borrador dice el paso en el que quedó.
+  useAlVolver(datos.recargar);
   const cabecera = { titulo: "Mis rifas", grande: true };
 
   if (datos.estado === "error") {

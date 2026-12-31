@@ -178,7 +178,9 @@ export function Cuadricula({
 
   const celda = (c: Numero, i: number) => {
     const estado: EstadoCelda = elegidos.includes(c.numero) ? 'elegido' : estadoVisible(c);
-    const clase = CLASE_CELDA[estado];
+    // Tuyo pero sin pagar: se ve como lo reservado, con su reloj, no como lo que ya compraste.
+    const porPagar = estado === 'tuyo' && Boolean(c.reservaId);
+    const clase = CLASE_CELDA[porPagar ? 'reservado' : estado];
     const ocupado = estado !== 'disponible' && estado !== 'elegido';
     return (
       <button
@@ -190,13 +192,13 @@ export function Cuadricula({
         tabIndex={i === foco ? 0 : -1}
         aria-selected={estado === 'elegido' || estado === 'tuyo'}
         aria-disabled={ocupado ? true : undefined}
-        aria-label={c.reservaId && estado === 'tuyo' ? `${c.numero}, guardado para ti, falta pagarlo` : nombreCelda(c.numero, estado)}
+        aria-label={porPagar ? `${c.numero}, guardado para ti, falta pagarlo` : nombreCelda(c.numero, estado)}
         onClick={() => {
           alFoco(i);
           alElegir(c);
         }}
       >
-        {estado === 'reservado' && <Icono nombre="reloj" tamano={16} />}
+        {(estado === 'reservado' || porPagar) && <Icono nombre="reloj" tamano={16} />}
         {c.numero}
       </button>
     );

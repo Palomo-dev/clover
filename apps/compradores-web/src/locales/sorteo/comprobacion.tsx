@@ -180,7 +180,7 @@ export function BoletoReal({
           d?.documentoTerminaEn && ['Documento', `*${d.documentoTerminaEn}`],
           estadoNumero ? ['Número', TEXTO_ESTADO_NUMERO[estadoNumero]] : d && !v && ['Boleto', d.estado],
           v && ['Rifa', TEXTO_RIFA[v.rifa.estado]],
-          v?.rifa.resultado && [v.rifa.loteria ? 'Premio mayor' : 'Número al azar', v.rifa.resultado.premioMayor],
+          v?.rifa.resultado && (v.rifa.loteria ? ['Premio mayor', v.rifa.resultado.premioMayor] : ['Ganó el', v.rifa.resultado.numeroGanador]),
           ['Sorteo', fecha(fechaSorteo)],
           loteria ? ['Lotería', loteria] : ['Se elige con', d?.tipoSorteo ?? 'Número aleatorio'],
           // La comprobación por código no siempre trae el valor: sin él no se muestra la fila (nunca «$ 0»).
@@ -305,7 +305,7 @@ const SIN_CLOVER = [
 
 export function BoletoAnulado({ v }: { v: VerificacionValida }) {
   return (
-    <Respuesta tono="negro" icono="cerrar" titulo="Está anulado" texto="Ya no participa. El número volvió a quedar libre." numero={v.boleto.numero}>
+    <Respuesta tono="negro" icono="cerrar" titulo="Está anulado" texto="Ya no participa. Ese número no se vuelve a vender." numero={v.boleto.numero}>
       <CabezaRifa numero={v.boleto.numero} tono="no" rifa={v.rifa.nombre} rifador={v.rifador.nombre} verificado={v.rifador.verificado} v={v} />
       {v.anulacion && (
         <Datos
@@ -347,7 +347,7 @@ function HistoriaRifa({ v }: { v: VerificacionValida }) {
         return unir(fechaHora(en), nombreLoteria(rifa.loteria));
       case 'Resultado':
         return hecho && rifa.resultado
-          ? `Premio mayor ${rifa.resultado.premioMayor}${rifa.resultado.serie ? `, serie ${rifa.resultado.serie}` : ''}. Ganó el ${rifa.resultado.numeroGanador}`
+          ? `${rifa.loteria ? `Premio mayor ${rifa.resultado.premioMayor}${rifa.resultado.serie ? `, serie ${rifa.resultado.serie}` : ''}. ` : ''}Ganó el ${rifa.resultado.numeroGanador}`
           : 'Se publica aquí';
       default:
         return hecho ? 'Entregado' : rifa.estado === 'sorteada' ? 'Por coordinar' : 'Después del sorteo';

@@ -1,12 +1,16 @@
 """A9 (revisión de dinero, 2026-12): se compara contra TODOS los reportes de la rifa, cada cobro cuenta una vez, y el
 valor de cada pago también se cruza. El reporte se lee solo cada día y trae lo de ese día."""
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 from sqlalchemy import func, select, update
 
 from app.core import reloj
+from app.core.db import nueva_sesion
 from app.core.errores import ErrorClover
+from app.modulos.acceso.modelos import Usuario
 from app.modulos.dinero_entrega import conciliacion
 from app.modulos.dinero_entrega.modelos import CortePasarela, LineaCorte, Partida
 from tests import fabricas as f
@@ -39,6 +43,44 @@ def _lineas(db) -> list[set[str]]:
 def _partidas(db) -> list[tuple[str, int, str]]:
     db.expire_all()
     return [(p.tipo, p.valor, p.estado) for p in db.scalars(select(Partida).order_by(Partida.creada_en))]
+
+
+def test_no_se_lee_el_corte_de_un_dia_que_no_ha_llegado(cliente, db):
+    esc = a.escenario(cliente, db, vendidos_extra=0)
+    manana = reloj.hoy_bogota() + timedelta(days=1)
+    for ruta in ("/admin/finanzas/cortes", "/ensayo/pasarela/corte"):
+        r = cliente.post(ruta, headers=esc.eq.camila.h, json={"fecha": manana.isoformat()})
+        assert r.status_code == 422 and r.json()["error"]["codigo"] == "CORTE_EN_EL_FUTURO", r.text
+        assert r.json()["error"]["detalles"]["campo"] == "fecha"
+    assert db.scalar(select(func.count()).select_from(CortePasarela)) == 0
+    hoy = {"fecha": reloj.hoy_bogota().isoformat()}
+    assert cliente.post("/admin/finanzas/cortes", headers=esc.eq.camila.h, json=hoy).status_code == 200
+
+
+def test_el_mismo_corte_leido_dos_veces_a_la_vez(cliente, db, monkeypatch):
+    esc = a.escenario(cliente, db, vendidos_extra=0)
+    db.commit()
+    barrera = threading.Barrier(3)
+    reporte = conciliacion._reporte
+
+    def _los_tres_a_la_vez(*x):
+        lineas = reporte(*x)
+        barrera.wait(timeout=30)
+        return lineas
+
+    monkeypatch.setattr(conciliacion, "_reporte", _los_tres_a_la_vez)
+
+    def leer(_: int) -> str:
+        with nueva_sesion() as s:
+            corte = conciliacion.leer_corte(s, s.get(Usuario, camila))
+            s.commit()
+            return str(corte.id)
+
+    camila = esc.eq.camila.u.id
+    with ThreadPoolExecutor(3) as ex:
+        assert len(set(ex.map(leer, range(3)))) == 1
+    db.expire_all()
+    assert _lineas(db) == [{esc.pago.referencia}]
 
 
 def test_tres_dias_con_tres_reportes_sin_partidas_falsas(cliente, db):

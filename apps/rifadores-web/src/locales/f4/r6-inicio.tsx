@@ -9,7 +9,7 @@
  */
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
-import { diasEntre, formatearCantidad, formatearFecha, formatearPesos, loteria, type Cupo, type Rifa } from '@clover/datos-rifadores';
+import { diasEntre, disponiblesDe, formatearCantidad, formatearFecha, formatearPesos, loteria, type Cupo, type Rifa } from '@clover/datos-rifadores';
 import { Avatar, Bloque, Boton, ElementoLista, Etiqueta, Icono, Lista, SelloGarantias, TextoApp, useIdioma } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
 import { AvisoSinRed, Cargando, Esqueleto, EstadoErrorCarga, letrasDe, MiniaturaPremio, useUltimos } from '@/locales/kit';
@@ -129,7 +129,7 @@ function textosCupo(cupo: Cupo, mes: string): { titulo: string; texto: string } 
   }
   const n = cupo.restantes;
   return {
-    titulo: cupo.usadas === 0 ? `Tienes ${n} ${n === 1 ? 'rifa' : 'rifas'} en ${mes}` : n === 1 ? `Te queda 1 rifa en ${mes}` : `Te quedan ${n} rifas en ${mes}`,
+    titulo: cupo.usadas === 0 ? `Puedes crear ${n} ${n === 1 ? 'rifa' : 'rifas'} en ${mes}` : n === 1 ? `Te queda 1 rifa en ${mes}` : `Te quedan ${n} rifas en ${mes}`,
     texto: 'Cuentan por el mes en que las envías a revisión.',
   };
 }
@@ -173,7 +173,7 @@ function TarjetaViva({ dato, hoy, varias }: { dato: RifaEnVenta; hoy: string; va
           <span>
             {t(`${formatearCantidad(rifa.vendidos)} de ${formatearCantidad(rifa.boletos)} vendidos`)}
           </span>
-          <span>{t(`${formatearCantidad(Math.max(0, rifa.boletos - rifa.vendidos - rifa.reservados))} disponibles`)}</span>
+          <span>{t(`${formatearCantidad(disponiblesDe(rifa))} disponibles`)}</span>
         </p>
         {varias && <p className="rw-viva__hoy">{t(`Hoy: ${dato.hoy ? `${boletos(dato.hoy.boletos)} · ${formatearPesos(dato.hoy.recaudo)}` : '—'}`)}</p>}
       </div>

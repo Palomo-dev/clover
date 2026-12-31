@@ -376,7 +376,8 @@ export interface ResultadoSorteo {
   rifaId: Id;
   fechaSorteo: FechaISO;
   loteria: Loteria;
-  premioMayor: string; // «4058»
+  /** «4058». Con número al azar, las cifras que contaron: «34». */
+  premioMayor: string;
   serie?: string; // «117»
   numeroGanador: string; // «0058»
   vendidosAlCierre: number;
@@ -407,6 +408,8 @@ export interface Comprador {
   ciudad: string;
   correo: string;
   celular: string;
+  /** El que escribió en su registro y todavía no confirma con un código: no sirve para ingresar. */
+  celularPorConfirmar?: string;
   /** Solo las últimas cifras del documento. */
   documentoTerminaEn: string;
   intereses: Categoria[];
@@ -422,6 +425,8 @@ export interface Reserva {
   numeros: string[];
   creadaEn: FechaISO;
   vence: FechaISO;
+  /** Solo si ya no sirve para pagar (se pagó, se soltó o se canceló). */
+  vigente?: false;
   total: Pesos;
   /** Moneda de los montos (ISO), solo si no son pesos colombianos: cada rifa va en la moneda de su país. */
   moneda?: string;
@@ -903,6 +908,7 @@ export interface PerfilComprador {
   esAmigo?: boolean;
   esRifador?: boolean;
   bloqueadoPorMi?: boolean;
+  /** Dirección completa. En el perfil propio, la ruta: se baja con la sesión (`descargar`), porque puede estar oculta. */
   foto?: string;
   /** Grupos y rifas: solo si la persona prendió esos permisos. `tuTambien`: quien mira también está. */
   grupos?: { id: Id; nombre: string; miembros?: number; tuTambien?: boolean; foto?: string }[];

@@ -9,7 +9,7 @@ import { conPlan } from './contexto';
 import { cuentasR8 } from './cuentas';
 import { borradorVacio } from './ejemplo';
 import { cuantosBoletos, errorMinimo, maximoMinimo, opcionesMinimo, precioTopeMinima, tablaMinimos, topesDe } from './minima';
-import { avanceDeBorrador, pasoGuardado, pasosDe } from './pasos';
+import { avanceDeBorrador, pasoGuardado, pasosDe, recordarPaso } from './pasos';
 import { eleccionDe, lugarDe } from './r8-donde';
 import { loQueFalta } from './r12-datos';
 import { detalleRespaldo, pendienteDe } from './respaldo';
@@ -41,6 +41,21 @@ describe('Pasos', () => {
     expect(pasoGuardado({ paso: 3, lugar: { tipo: 'pais', codigos: [] } }, false).nombre).toBe('Sorteo');
     expect(pasoGuardado({ paso: 0 }, false).nombre).toBe('Premio');
     expect(pasoGuardado({ paso: 99 }, true).nombre).toBe('Revisar');
+  });
+});
+
+describe('Volver al borrador', () => {
+  const b = { id: 'RF-1', paso: 3, nivelGarantias: 'verificada' as const };
+  it('vuelve al paso en el que se salió, sin pasar de lo que está hecho', () => {
+    recordarPaso('RF-1', 2);
+    expect(avanceDeBorrador(b).ruta).toBe('/crear/numeros?sigue=1');
+    expect(avanceDeBorrador({ ...b, id: 'RF-2' }).ruta).toBe('/crear/donde?sigue=1');
+    recordarPaso('RF-1', 5);
+    expect(avanceDeBorrador(b).ruta).toBe('/crear/donde?sigue=1');
+    window.localStorage.clear();
+  });
+  it('un combo tiene 7 pasos aunque sea «Verificada por Clover»', () => {
+    expect(avanceDeBorrador({ paso: 4, nivelGarantias: 'verificada', combo: {} as PlanPremios })).toMatchObject({ numero: 5, total: 7 });
   });
 });
 

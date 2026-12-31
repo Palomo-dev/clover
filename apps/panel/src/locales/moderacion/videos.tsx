@@ -10,6 +10,7 @@ import type { BorradorDecision } from "@/datos/tipos/moderacion";
 import { MOTIVOS_APROBAR_CON_FALLA, MOTIVOS_RECHAZO_VIDEO } from "@/datos/tipos/moderacion";
 import { aprobarVideo, rechazarVideo } from "@/acciones/moderacion";
 import { CampoMotivo, Rotulo } from "@/locales/CampoMotivo";
+import { useErrorDe } from "@/locales/errores";
 import { Icono } from "@/locales/Icono";
 import { categoriaDe } from "@/locales/MiniPremio";
 import { DialogoModeracion } from "./formularios";
@@ -121,8 +122,55 @@ interface Base {
   id: string;
 }
 
+function MotivosDeRechazo({ marcados }: { marcados: string[] }) {
+  const error = useErrorDe("motivos");
+  return (
+    <fieldset className="cl-campo pn-casillas" aria-describedby={error ? "a13r-motivos-error" : undefined}>
+      <legend className="cl-campo__etiqueta">
+        <Rotulo texto="Motivo (uno o más)" />
+      </legend>
+      {MOTIVOS_RECHAZO_VIDEO.map((o) => (
+        <label key={o.codigo} className="cl-casilla">
+          <input type="checkbox" name="motivos" value={o.codigo} defaultChecked={marcados.includes(o.codigo)} />
+          <span className="cl-casilla__texto">{o.texto}</span>
+        </label>
+      ))}
+      {error && (
+        <p className="cl-campo__error" id="a13r-motivos-error" role="alert">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+function NotaParaElRifador({ inicial }: { inicial: string }) {
+  const [nota, setNota] = useState(inicial);
+  const error = useErrorDe("motivo_detalle");
+  return (
+    <div className={`cl-campo${error ? " is-error" : ""}`}>
+      <label className="cl-campo__etiqueta" htmlFor="a13r-nota">
+        <Rotulo texto="Nota para el rifador (la ve tal cual)" />
+      </label>
+      <span className="cl-entrada">
+        <textarea
+          id="a13r-nota" name="motivo_detalle" rows={4} required minLength={20} maxLength={500} value={nota}
+          aria-invalid={error ? true : undefined} aria-describedby={error ? "a13r-nota-error a13r-cuenta" : "a13r-cuenta"} onChange={(e) => setNota(e.target.value)}
+        />
+      </span>
+      {error && (
+        <p className="cl-campo__error" id="a13r-nota-error" role="alert">
+          {error}
+        </p>
+      )}
+      <p className="cl-campo__ayuda pn-cuenta-letras" id="a13r-cuenta">
+        {nota.length} / 500
+      </p>
+    </div>
+  );
+}
+
 export function DialogoRechazarVideo({ rifador, borrador, ...b }: Base & { rifador: string; borrador?: BorradorDecision }) {
-  const [nota, setNota] = useState(borrador?.textoUsuario ?? "");
   return (
     <DialogoModeracion
       titulo="¿Rechazar este video?"
@@ -135,29 +183,10 @@ export function DialogoRechazarVideo({ rifador, borrador, ...b }: Base & { rifad
       accion={rechazarVideo}
       ocultos={{ id: b.id }}
       textoBoton="Rechazar video"
+      campos={["motivos", "motivo_detalle"]}
     >
-      <fieldset className="cl-campo pn-casillas">
-        <legend className="cl-campo__etiqueta">
-          <Rotulo texto="Motivo (uno o más)" />
-        </legend>
-        {MOTIVOS_RECHAZO_VIDEO.map((o) => (
-          <label key={o.codigo} className="cl-casilla">
-            <input type="checkbox" name="motivos" value={o.codigo} defaultChecked={borrador?.motivos?.includes(o.codigo) ?? false} />
-            <span className="cl-casilla__texto">{o.texto}</span>
-          </label>
-        ))}
-      </fieldset>
-      <div className="cl-campo">
-        <label className="cl-campo__etiqueta" htmlFor="a13r-nota">
-          <Rotulo texto="Nota para el rifador (la ve tal cual)" />
-        </label>
-        <span className="cl-entrada">
-          <textarea id="a13r-nota" name="motivo_detalle" rows={4} required minLength={20} maxLength={500} value={nota} aria-describedby="a13r-cuenta" onChange={(e) => setNota(e.target.value)} />
-        </span>
-        <p className="cl-campo__ayuda pn-cuenta-letras" id="a13r-cuenta">
-          {nota.length} / 500
-        </p>
-      </div>
+      <MotivosDeRechazo marcados={borrador?.motivos ?? []} />
+      <NotaParaElRifador inicial={borrador?.textoUsuario ?? ""} />
       <div className="cl-campo">
         <label className="cl-campo__etiqueta" htmlFor="a13r-interna">
           <Rotulo texto="Nota interna (opcional)" />

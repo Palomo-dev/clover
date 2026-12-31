@@ -48,6 +48,43 @@ describe("sin pendientes", () => {
     expect(screen.queryByRole("heading", { name: "Pendientes por cola" })).toBeNull();
   });
 
+  it("si algo vence hoy y no se sabe a qué hora, dice en qué cola", async () => {
+    const t = await repo.tablero(entorno.token);
+    if (!t) throw new Error("sin tablero");
+    const { primeroQueVence: _, ...cifras } = t.cifras;
+    const con = (vencen: Record<string, number>) =>
+      vi.spyOn(repo, "tablero").mockResolvedValue({
+        ...t,
+        colas: t.colas.map((c) => ({ ...c, vencenHoy: vencen[c.cola] ?? 0 })),
+        cifras: { ...cifras, vencenHoy: Object.values(vencen).reduce((a, b) => a + b, 0) },
+      });
+    con({ A3: 2 });
+    render(await Tablero(vacio));
+    expect(screen.getByText("En Perfiles")).toBeTruthy();
+    expect(screen.queryByText("Nada vence hoy")).toBeNull();
+    cleanup();
+    con({ A3: 1, A14: 1 });
+    render(await Tablero(vacio));
+    expect(screen.getByText("En Perfiles y Reportes")).toBeTruthy();
+    cleanup();
+    con({ A3: 1, A4: 1, A14: 1 });
+    render(await Tablero(vacio));
+    expect(screen.getByText("En 3 colas")).toBeTruthy();
+  });
+
+  it("una cola que el rol no puede ver no muestra cifras, ni siquiera cero", async () => {
+    const t = await repo.tablero(entorno.token);
+    if (!t) throw new Error("sin tablero");
+    vi.spyOn(repo, "tablero").mockResolvedValue({
+      ...t,
+      colas: t.colas.map((c) => (c.cola === "A7" ? { ...c, conAcceso: false, pendientes: 0, vencenHoy: 0, riesgoAlto: 0 } : c)),
+    });
+    render(await Tablero(vacio));
+    const fila = screen.getByText("Finanzas").closest("tr") as HTMLElement;
+    expect(fila.textContent).toContain("Sin acceso");
+    expect(fila.textContent).not.toMatch(/\d/);
+  });
+
   it("Entregas lo dice y explica cuándo llega la próxima", async () => {
     const r = await repo.colaEntregas(entorno.token, { pestana: "pendientes" });
     if (!r.ok) throw new Error(r.mensaje);

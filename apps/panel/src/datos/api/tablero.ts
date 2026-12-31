@@ -116,7 +116,7 @@ export function operacionesTablero(
     return { ...VACIO, pendientes: numero(obj((await n.get(token, "/admin/asistente/casos", { por_pagina: 1 })).conteos)?.por_revisar) ?? 0 };
   }
 
-  /** Cada cola que el rol ve. Si una falla, queda sin contar (`null`) y las demás siguen. */
+  /** Lo que hay en cada cola. La que el rol no ve, o la que falla, queda sin contar (`null`) y las demás siguen. */
   const conteos = (token: string) =>
     memo(`pendientes:${token}`, async () => {
       let primeras: Promise<J> | undefined;
@@ -124,7 +124,7 @@ export function operacionesTablero(
       return Promise.all(
         COLAS.map(async (c) => {
           const conAcceso = Boolean(s?.permisos.includes(c.permiso));
-          const conteo = conAcceso ? await contar(token, c, () => (primeras ??= n.get(token, "/admin/pendientes"))).catch(() => null) : VACIO;
+          const conteo = conAcceso ? await contar(token, c, () => (primeras ??= n.get(token, "/admin/pendientes"))).catch(() => null) : null;
           return { ...c, conAcceso, conteo };
         }),
       );

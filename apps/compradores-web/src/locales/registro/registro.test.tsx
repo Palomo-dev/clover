@@ -9,6 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ReactNode } from 'react';
 import {
   ErrorDatos,
+  REVISA_TU_EDAD,
   parametrosNorma,
   type CampoLeido,
   type Comprador,
@@ -430,6 +431,12 @@ describe('Registro · menor de edad', () => {
     await act(async () => {
       fireEvent.click(confirmar());
     });
+    // Puede ser un año mal escrito: primero deja corregir y no suelta nada.
+    expect(screen.getByText(REVISA_TU_EDAD)).toBeTruthy();
+    expect(alMenor).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(confirmar());
+    });
 
     await screen.findByRole('heading', { name: 'Aún no puedes comprar' });
     expect(screen.getByText('Para comprar en Clover debes ser mayor de edad. Cuando cumplas 18, aquí te esperamos.')).toBeTruthy();
@@ -459,10 +466,36 @@ describe('Registro · menor de edad', () => {
     fireEvent.change(within(grupo).getByLabelText('Fecha de nacimiento: mes'), { target: { value: '06' } });
     fireEvent.change(within(grupo).getByLabelText('Fecha de nacimiento: año'), { target: { value: '2012' } });
     await elegirMunicipio('Mede', /Medellín/, 'Lugar de nacimiento');
-    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    const continuar = () => fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    continuar();
+    expect(await screen.findByText(REVISA_TU_EDAD)).toBeTruthy();
+    // Otra fecha de menor también se deja corregir; la misma, confirmada, detiene el registro.
+    fireEvent.change(within(grupo).getByLabelText('Fecha de nacimiento: año'), { target: { value: '2011' } });
+    expect(screen.queryByText(REVISA_TU_EDAD)).toBeNull();
+    continuar();
+    expect(await screen.findByText(REVISA_TU_EDAD)).toBeTruthy();
+    expect(alMenor).not.toHaveBeenCalled();
+    continuar();
     await screen.findByRole('heading', { name: 'Aún no puedes comprar' });
     expect(alMenor).toHaveBeenCalledTimes(1);
     expect(repo.guardarDatosJugador).not.toHaveBeenCalled();
+  }, 15000);
+
+  it('un año mal escrito se corrige y sigue, sin soltar los números', async () => {
+    falso();
+    const alMenor = vi.fn();
+    render(<RegistroJugador contexto="compra" comprador={LAURA} estado={{ completo: false, requiereConfirmacion: false }} vista="manual" pasoManual={3} alTerminar={vi.fn()} alMenor={alMenor} />);
+    const grupo = screen.getByRole('group', { name: 'Fecha de nacimiento' });
+    fireEvent.change(within(grupo).getByLabelText('Fecha de nacimiento: día'), { target: { value: '1' } });
+    fireEvent.change(within(grupo).getByLabelText('Fecha de nacimiento: mes'), { target: { value: '06' } });
+    fireEvent.change(within(grupo).getByLabelText('Fecha de nacimiento: año'), { target: { value: '2019' } });
+    await elegirMunicipio('Mede', /Medellín/, 'Lugar de nacimiento');
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByText(REVISA_TU_EDAD)).toBeTruthy();
+    fireEvent.change(within(grupo).getByLabelText('Fecha de nacimiento: año'), { target: { value: '1991' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByText('Paso 4 de 4')).toBeTruthy();
+    expect(alMenor).not.toHaveBeenCalled();
   }, 15000);
 });
 

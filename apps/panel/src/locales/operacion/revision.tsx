@@ -1,6 +1,7 @@
 "use client";
 /** A4 · «¿Devolver esta rifa?»: casillas de motivos (las del chequeo, marcadas) y mensaje para el rifador. */
 import { conservar } from "@/locales/envio";
+import { useErrores } from "@/locales/errores";
 import { useActionState, useState } from "react";
 import type { EstadoAccion } from "@/acciones/comun";
 import type { OpcionMotivo } from "@/datos/tipos/comun";
@@ -39,14 +40,16 @@ export function DialogoDevolver({
   const [delAsistente, setDelAsistente] = useState(false);
   const visibles = todos ? motivos : motivos.filter((m, i) => i < A_LA_VISTA || delChequeo.includes(m.codigo));
   const ocultos = motivos.length - visibles.length;
-  const error = estado.ok === false ? estado.mensaje : undefined;
+  const errores = useErrores(estado, ["motivos", "motivo_detalle"]);
+  const errorMotivos = errores.de("motivos");
+  const error = errores.de("motivo_detalle");
   return (
     <Dialogo titulo={`¿Devolver esta rifa a ${rifador}?`} detalle={texto} abierto={abierto} hrefCerrar={hrefCerrar} ancho={580}>
-      <form action={enviar} onSubmit={conservar(enviar)} className="pn-dialogo__forma" noValidate>
+      <form action={enviar} onSubmit={conservar(enviar)} onChange={errores.alCambiar} className="pn-dialogo__forma" noValidate>
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="volver" value={hrefCerrar} />
         {delAsistente && <input type="hidden" name="asistente" value="si" />}
-        <fieldset className="pn-lista-casillas">
+        <fieldset className="pn-lista-casillas" aria-describedby={errorMotivos ? "a4-motivos-error" : undefined}>
           <legend className="cl-campo__etiqueta">
             Qué debe corregir <span className="pn-rotulo-nota">(elige uno o más)</span>
           </legend>
@@ -63,6 +66,11 @@ export function DialogoDevolver({
             <button type="button" className="cl-enlace pn-boton-enlace" onClick={() => setTodos(true)}>
               {ocultos === 1 ? "Ver el otro motivo" : `Ver los otros ${ocultos} motivos`}
             </button>
+          )}
+          {errorMotivos && (
+            <p className="cl-campo__error" id="a4-motivos-error" role="alert">
+              {errorMotivos}
+            </p>
           )}
         </fieldset>
         <div className={`cl-campo${error ? " is-error" : ""}`}>
@@ -99,6 +107,7 @@ export function DialogoDevolver({
                 onClick={() => {
                   setMensaje(redaccion);
                   setDelAsistente(true);
+                  errores.corregir("motivo_detalle");
                 }}
               >
                 Usar la redacción del asistente
@@ -110,6 +119,11 @@ export function DialogoDevolver({
           <p className="pn-nota" role="note">
             <Icono nombre="asistente" />
             <span>Texto propuesto por el asistente: revísalo antes de enviarlo.</span>
+          </p>
+        )}
+        {errores.general && (
+          <p className="cl-campo__error" role="alert">
+            {errores.general}
           </p>
         )}
         <PieDialogo hrefCerrar={hrefCerrar} texto="Devolver" enviando={enviando} />

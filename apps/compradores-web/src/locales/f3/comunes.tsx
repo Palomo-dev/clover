@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { createPortal } from 'react-dom';
 import { fecha, miles, nivelDe, type Rifa } from '@clover/datos-compradores';
 import { fotoEnAncho } from '@clover/tokens/fotos';
+import { bajarFotoPropia, esFotoPropia } from '@/datos/foto-propia';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Avatar, InsigniaVerificado, Notificacion, SelloGarantias, useIdioma } from '@clover/ui-web';
 import { Dialogo, Icono } from '@/locales';
@@ -50,17 +51,7 @@ export function AvGrupo({ foto, nombre, tam, apagado }: { foto?: string | undefi
   return <Av nombre={nombre} tam={tam} {...(apagado ? { apagado } : {})} {...(lista ? { imagen: lista } : { icono: 'usuarios' as const })} />;
 }
 
-/** Avatar decorativo con el tamaño del tablero; el nombre siempre va escrito al lado. `icono` para grupos y canales. */
-export function Av({
-  nombre,
-  tam,
-  rifador,
-  verificado,
-  icono,
-  imagen,
-  siglas,
-  apagado,
-}: {
+interface PropsAv {
   nombre: string;
   tam: TamAvatar;
   rifador?: boolean;
@@ -69,7 +60,18 @@ export function Av({
   imagen?: string | null;
   siglas?: string;
   apagado?: boolean;
-}) {
+}
+
+/** La foto propia se baja con la sesión: puede estar oculta para los demás. Mientras llega se ven las iniciales. */
+function AvPropio({ imagen, ...resto }: PropsAv & { imagen: string }) {
+  const c = useConsulta((r) => bajarFotoPropia(r, imagen), [imagen]);
+  return <Av {...resto} imagen={c.estado === 'listo' ? c.datos : null} />;
+}
+
+/** Avatar decorativo con el tamaño del tablero; el nombre siempre va escrito al lado. `icono` para grupos y canales. */
+export function Av(props: PropsAv) {
+  const { nombre, tam, rifador, verificado, icono, imagen, siglas, apagado } = props;
+  if (!icono && esFotoPropia(imagen)) return <AvPropio {...props} imagen={imagen} />;
   const clase = unir('cw-av', `cw-av--${tam}`, apagado && 'is-apagado');
   return (
     <span className="cw-av-caja" aria-hidden="true">

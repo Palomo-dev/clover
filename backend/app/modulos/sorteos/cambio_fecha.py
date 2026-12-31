@@ -165,6 +165,21 @@ def _pagina(lot: Loteria) -> str | None:
     return lot.resultados_url or (oficial.pagina if oficial else None)
 
 
+def dias_de_juego(db: Session, rifa: Rifa, vigente: datetime | None) -> list[date]:
+    """Los días en que juega la lotería y a los que se puede pasar la rifa, ya corridos por los festivos. Si se elige
+    otro, el panel lo advierte: puede ser un sorteo extraordinario, y eso lo sabe la persona."""
+    lot = db.get(Loteria, rifa.loteria_codigo)
+    if lot is None or vigente is None:
+        return []
+    hoy, hasta = _dia(reloj.ahora()), _dia(vigente) + timedelta(days=MAXIMO_DIAS)
+    # Una semana antes: el sorteo de un festivo que ya pasó puede jugar hoy.
+    desde = hoy - timedelta(days=7)
+    libres = catalogo.festivos(db, desde, hasta + timedelta(days=7))
+    normales = (desde + timedelta(days=n) for n in range((hasta - desde).days + 1))
+    juega = {catalogo.dia_de_juego(lot, d, libres) for d in normales if d.weekday() == lot.dia_semana}
+    return sorted(d for d in juega if d is not None and hoy <= d <= hasta)
+
+
 def avisar_festivos(db: Session) -> int:
     """Trabajo: el equipo se entera una vez por rifa y fecha. Hace su commit."""
     from app.modulos.acceso.notificador import notificador
@@ -572,6 +587,7 @@ def vista(db: Session, rifa: Rifa, usuario: Any) -> dict[str, Any] | None:
         "puedes_cambiar": razon is None,
         "razon": razon,
         "compradores": _compradores(db, rifa),
+        "dias_de_juego": dias_de_juego(db, rifa, vigente) if razon is None else [],
         "cambios": [
             {
                 "antes": c.antes.astimezone(reloj.ZONA_NEGOCIO),

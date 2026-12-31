@@ -65,6 +65,11 @@ describe('API · resultado con un número sin vender', () => {
     expect(resultadoDe({ ...base, nuevo_sorteo: nuevo })?.sinVender).toEqual({ nuevaFecha: '2026-12-09T23:00:00-05:00' });
   });
 
+  it('con número al azar no hay premio mayor: van las cifras que dieron el boleto', () => {
+    const r = resultadoDe({ ...base, loteria: 'Número aleatorio', numero_premio_mayor: null, cifras_ganadoras: '34', numero_ganador: '0034', ganador_vendido: true });
+    expect(r).toMatchObject({ loteria: '', premioMayor: '34', numeroGanador: '0034' });
+  });
+
   it.each([true, null])('con ganador_vendido %s no lo marca', (vendido) => {
     expect(resultadoDe({ ...base, ganador_vendido: vendido })).not.toHaveProperty('sinVender');
   });

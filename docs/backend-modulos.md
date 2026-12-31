@@ -206,6 +206,8 @@ pregunta `eventos.ya_paso(estado_actual, hacia)`: el reintento puede llegar cuan
 | `revision.area_apagada` · `revision.area_encendida` | revision_automatica | `area, desde, hacia, motivo_codigo, sola` (`true`: la apagaron los errores de la muestra). La primera es para avisarle al equipo |
 | `revision.muestra_elegida` | revision_automatica | `area, de, elegidas` |
 | `revision.error_confirmado` | revision_automatica | `area, objeto, objeto_id, revision_codigo, condicion, version_reglas, oculto` (`true`: el video o la foto dejó de verse) |
+| `rifa.abierta` | rifas | `usuario_id, rifa_id` (una persona con sesión abrió una rifa en venta; solo para «Lo que te gusta») |
+| `reserva.creada` | boletos | `usuario_id, rifa_id` (apartó números con sesión; ni cuáles ni cuántos) |
 | `pregunta.creada` | social_contenido | `pregunta_codigo, rifa_codigo, rifa_id, rifador_id, autor_id` (C20) |
 | `pregunta.respondida` | social_contenido | `pregunta_codigo, rifa_codigo, autor_id, automatica, editada` (R26 o el asistente) |
 | `pregunta.ocultada` | social_contenido | `pregunta_codigo, rifa_codigo, origen` (`rifador` o `moderacion`) |
@@ -251,7 +253,7 @@ en la misma transacción; nunca el PDF) y `rifa.estado_cambiado` (cierre de vent
 cancelación → el sorteo pendiente se cancela). Su resultado sale como `sorteo.confirmado` y la nueva fecha como
 `sorteo.reprogramado` (`rifa_codigo, rifa_id, nueva_fecha`). `revision_automatica` escucha `video.enviado`, `video.reconocido`,
 `video.publicado`, `video.rechazado`, `foto.recibida`, `foto.decidida`, `rifa.estado_cambiado` e `identidad.decidida` (encola, y compara con lo que decidió el
-equipo). `social_contenido` escucha además `pregunta.creada`, `pago.estado_cambiado` (solo si participó; el monto no se lee)
+equipo). `social_contenido` escucha además `rifa.abierta`, `reserva.creada`, `pregunta.creada`, `pago.estado_cambiado` (solo si participó; el monto no se lee)
 y `usuario.cuenta_eliminada` (borra lo aprendido).
 
 Un módulo puede publicar los suyos (`entrega.cerrada`, `mensaje.recibido`, `reclamo.abierto`…): los declara en

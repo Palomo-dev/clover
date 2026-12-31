@@ -1,7 +1,8 @@
 # Número al azar: el propio de Clover y qué falta para usarlo en producción
 
-**Hoy (30/12/2026).** Clover tiene su propio número al azar, hecho en Python (`CLOVER_TRN_GENERADOR=propio`). En
-producción sigue apagado: las rifas se sortean con una lotería hasta que se decida prenderlo.
+**Hoy (31/12/2026).** Clover tiene su propio número al azar, hecho en Python (`CLOVER_TRN_GENERADOR=propio`). Quien dirige
+Clover pidió prenderlo en producción: `Generador=propio` en `infra/aws/plantillas/40-tarea-api.yaml`. El rifador escoge
+entre la lotería y el número al azar. Los pagos de producción siguen siendo simulados.
 
 ## Cómo funciona
 
@@ -39,7 +40,7 @@ examen debe reprobar a cuatro generadores malos a propósito; si alguno pasa, no
 
 **Es un examen nuestro: no es una certificación.**
 
-## Qué falta para prenderlo en producción
+## Qué falta antes de usarlo en una rifa autorizada, con dinero real
 
 1. **Coljuegos y el abogado.** La norma dice que el generador «será implementado mediante contrato inteligente usando
    Chainlink VRF» (§8.1). El propio no usa ni lo uno ni lo otro. En una rifa autorizada hace falta su visto bueno por
@@ -47,8 +48,9 @@ examen debe reprobar a cuatro generadores malos a propósito; si alguno pasa, no
    transacciones por segundo que pide (`docs/coljuegos/DUDAS.md`, D-05 y D-07).
 2. **Laboratorio** (§17): la certificación que la norma pide cada año y con cada cambio, si aplica.
 3. **Transmisión en vivo**, obligatoria con número al azar.
-4. Poner `CLOVER_TRN_GENERADOR=propio` en la tarea de la API y en la de los trabajos. El servidor necesita salir a
-   internet por https. No hay llaves que guardar ni costo por sorteo.
+
+El servidor necesita salir a internet por https. No hay llaves que guardar ni costo por sorteo. Para apagarlo:
+`Generador=simulado`; en `produccion`, el sorteo con número al azar queda «no disponible».
 
 ## Si Coljuegos exige Chainlink
 

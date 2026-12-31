@@ -22,7 +22,6 @@ import {
   type BloqueNumeros,
   type CompraMinima,
   type EstadoRifa,
-  type Venta,
 } from "@clover/datos-rifadores";
 import { FRASE_SIN_AUTORIZACION } from "@clover/ui-movil";
 import * as Clipboard from "expo-clipboard";
@@ -39,6 +38,7 @@ import {
   Chip,
   Enlace,
   ErrorCarga,
+  Esqueleto,
   Fila,
   FilaChips,
   Grupo,
@@ -52,6 +52,7 @@ import {
   Vacio,
 } from "@/locales";
 import { compartirImagen } from "@/datos/documentos";
+import { useCarga, useRepositorio, useUltimos } from "@/datos/repositorio";
 import { Traducida } from "@/idiomas";
 import { CifraPlata } from "@/idiomas/CifraPlata";
 import { espacio, temas } from "@/tema";
@@ -106,6 +107,7 @@ function PanelRifa() {
   const params = useLocalSearchParams<{ id: string; variante?: string; seccion?: string }>();
   const id = params.id ?? "RF-00142";
   const variante: Variante = elegirVariante(params.variante, VARIANTES, "en-vivo");
+  const enServidor = useRepositorio().origen === "api";
 
   const datos = useCargaViva(
     async (repo) => {
@@ -121,9 +123,7 @@ function PanelRifa() {
       ]);
       const fin = variante === "solo-lectura" || ESTADOS_TERMINADA.includes(rifa.estado);
       const [entrega, liquidacion] = fin ? await Promise.all([repo.obtenerEntrega(id).catch(() => null), repo.obtenerLiquidacion(id).catch(() => null)]) : [null, null];
-      // Con la API, quienes compraron de verdad; en el ejemplo sigue la lista del diseño.
-      const recientes = repo.origen === "api" ? porComprador(await repo.listarVentasRecientes(id, 100)) : null;
-      return { rifa, rifador, reglas, ventas, bloques, resultado, sello, entrega, liquidacion, recientes };
+      return { rifa, rifador, reglas, ventas, bloques, resultado, sello, entrega, liquidacion };
     },
     [id, variante],
   );
@@ -189,7 +189,7 @@ function PanelRifa() {
     );
   }
 
-  const { rifador, reglas, ventas, resultado, sello, entrega, liquidacion, recientes } = datos.datos.datos;
+  const { rifador, reglas, ventas, resultado, sello, entrega, liquidacion } = datos.datos.datos;
   const rifa = minima ? { ...datos.datos.datos.rifa, compraMinima: minima.valor } : datos.datos.datos.rifa;
   const aleatorio = rifa.tipoSorteo === "aleatorio";
   const tamano = tamanoDe(rifa.boletos, reglas.tamanos);
@@ -201,20 +201,22 @@ function PanelRifa() {
   const pestana: Pestana = cerrado && elegida === "compartir" ? "resumen" : elegida;
   // La actualización falló: se ven los últimos datos buenos, con su aviso.
   const conError = variante === "error" || datos.datos.viejos !== null;
-  const escena = recientes ? ahora : sinVentas ? ESCENA.sinVentas : ESCENA.hoy;
+  const escena = enServidor ? ahora : sinVentas ? ESCENA.sinVentas : ESCENA.hoy;
   const horaEscena = formatearHora(escena);
   const nombreLoteria = aleatorio ? NOMBRE_ALEATORIO : loteria(rifa.loteria).nombre;
   // A-01: la fecha de cierre la da la rifa; solo con la regla vieja («horas_antes») se calcula.
   const cierre = cierreDeVentas(rifa, reglas, resultado);
   // Se muestra sin «https://», como en las piezas; al copiarlo va completo.
-  const enlace = ((recientes ? undefined : ENLACES[rifa.id]) ?? rifa.enlace).replace(/^https?:\/\//, "");
+  const enlace = ((enServidor ? undefined : ENLACES[rifa.id]) ?? rifa.enlace).replace(/^https?:\/\//, "");
 
   const vendidos = sinVentas ? 0 : cerrado ? (resultado?.vendidosAlCierre ?? ventas.vendidos) : ventas.vendidos;
   const reservados = sinVentas || cerrado ? 0 : ventas.reservados;
-  const disponibles = rifa.boletos - vendidos - reservados;
+  const disponibles = sinVentas || cerrado ? rifa.boletos - vendidos : ventas.disponibles;
   const recaudo = vendidos * rifa.precio;
-  const compradores = sinVentas ? [] : (recientes ?? COMPRADORES[rifa.id] ?? []);
+  // Con el servidor, la lista la da él (una fila por persona); en el ejemplo sigue la del diseño.
+  const compradores = sinVentas || enServidor ? [] : (COMPRADORES[rifa.id] ?? []);
   const numCompradores = sinVentas ? 0 : ventas.compradoresDistintos;
+  const personas: Personas = { rifaId: rifa.id, total: numCompradores, vendidos, ejemplo: enServidor ? null : compradores };
   const bloques: BloqueNumeros[] = sinVentas ? datos.datos.datos.bloques.map((b) => ({ ...b, vendidos: 0, reservados: 0, disponibles: b.hasta - b.desde + 1 })) : datos.datos.datos.bloques;
 
   const numeros: DatosNumeros = {
@@ -233,7 +235,7 @@ function PanelRifa() {
 
   if (vista?.tipo === "buscar") return <BuscarNumero d={numeros} atras={cerrarVista} onEncontrado={(n) => setVista({ tipo: "tramo", ruta: rutaDeNumero(n, rifa.boletos), marcado: n })} />;
   if (vista?.tipo === "tramo") return <PantallaTramo d={numeros} inicio={vista.ruta} marcado={vista.marcado} atras={cerrarVista} />;
-  if (vista?.tipo === "compradores") return <TodosLosCompradores compradores={compradores} total={numCompradores} atras={cerrarVista} />;
+  if (vista?.tipo === "compradores") return <TodosLosCompradores personas={personas} atras={cerrarVista} />;
 
   const garantias = garantiasDe(rifa, rifador, reglas);
 
@@ -471,7 +473,7 @@ function PanelRifa() {
         <PestanaNumeros d={numeros} conteo={{ vendidos, reservados, disponibles }} bloques={bloques} onBuscar={() => setVista({ tipo: "buscar" })} onAbrir={(n) => setVista({ tipo: "tramo", ruta: [n] })} />
       ) : null}
 
-      {pestana === "compradores" ? <Compradores compradores={compradores} total={numCompradores} onCopiar={copiar} onTodos={() => setVista({ tipo: "compradores" })} /> : null}
+      {pestana === "compradores" ? <Compradores personas={personas} onCopiar={copiar} onTodos={() => setVista({ tipo: "compradores" })} /> : null}
 
       {pestana === "compartir" ? (
         <>
@@ -565,31 +567,70 @@ function Cuenta({ nombre, valor }: { nombre: string; valor: string }) {
 
 type Orden = "recientes" | "boletos";
 
-/** Las ventas recientes, una fila por persona: su última compra y cuántos boletos lleva. */
-function porComprador(ventas: Venta[]): CompradorPanel[] {
-  const filas = new Map<string, CompradorPanel>();
-  for (const v of ventas) {
-    const { alias, nombre, foto } = v.comprador;
-    const ya = filas.get(alias);
-    if (ya) {
-      ya.boletos += v.boletos.length;
-      delete ya.numero;
-      continue;
-    }
-    const unico = v.boletos.length === 1 ? v.boletos[0] : undefined;
-    filas.set(alias, { alias, ...(foto ? { foto } : {}), nombreParcial: nombre === alias ? "" : nombre, boletos: v.boletos.length, hora: formatearHora(v.instante), cuando: `${formatearFecha(v.instante)} · ${formatearHora(v.instante)}`, ...(unico !== undefined ? { numero: unico } : {}) });
-  }
-  return [...filas.values()];
+const EN_LA_PESTANA = 5;
+const TANDA = 50;
+
+interface Personas {
+  rifaId: string;
+  /** Cuántas personas compraron en total. */
+  total: number;
+  vendidos: number;
+  /** La lista del diseño; null con el servidor. */
+  ejemplo: CompradorPanel[] | null;
 }
 
-const ordenar = (lista: CompradorPanel[], orden: Orden) => (orden === "boletos" ? [...lista].sort((a, b) => b.boletos - a.boletos) : lista);
+/** Las personas que compraron, ya ordenadas y filtradas. Con el servidor se vuelve a pedir cuando cambian las ventas. */
+function usePersonas({ rifaId, total, vendidos, ejemplo }: Personas, orden: Orden, alias: string, cuantos: number) {
+  const carga = useCarga(async (repo) => {
+    if (ejemplo) return null;
+    const r = await repo.listarCompradores(rifaId, { orden, alias, cuantos });
+    return {
+      total: r.total,
+      lista: r.items.map<CompradorPanel>((c) => ({
+        clave: c.clave,
+        alias: c.alias,
+        ...(c.foto ? { foto: c.foto } : {}),
+        boletos: c.boletos,
+        hora: formatearHora(c.ultimaCompra),
+        cuando: `${formatearFecha(c.ultimaCompra)} · ${formatearHora(c.ultimaCompra)}`,
+        ...(c.numero !== undefined ? { numero: c.numero } : {}),
+      })),
+    };
+  }, [rifaId, total, vendidos, orden, alias, cuantos]);
+  const ultimos = useUltimos(carga.datos);
+  if (ejemplo) {
+    const lista = ejemplo.filter((c) => c.alias.includes(alias.trim().toLowerCase()));
+    return { lista: orden === "boletos" ? [...lista].sort((a, b) => b.boletos - a.boletos) : lista, total: alias.trim() ? lista.length : total, error: false, reintentar: carga.reintentar };
+  }
+  return { lista: ultimos?.lista ?? null, total: ultimos?.total ?? total, error: carga.estado === "error", reintentar: carga.reintentar };
+}
 
 function FilaComprador({ c }: { c: CompradorPanel }) {
   const boletos = boletosTexto(c.boletos);
   return (
-    <View accessible accessibilityLabel={`${c.alias}${c.nombreParcial ? `, ${c.nombreParcial}` : ""}. ${boletos}, ${c.cuando ?? `hoy a las ${c.hora}`}${c.numero !== undefined ? `. Boleto ${formatearBoleto(c.numero)}` : ""}`}>
-      <Fila izquierda={<Avatar nombre={c.alias} imagen={c.foto} persona tamano={44} />} titulo={c.alias} detalle={[c.nombreParcial, c.cuando ?? `Hoy, ${c.hora}`].filter(Boolean).join(" · ")} derecha={<Texto nivel="dato">{boletos}</Texto>} />
+    <View accessible accessibilityLabel={`${c.alias}. ${boletos}, ${c.cuando ?? `hoy a las ${c.hora}`}${c.numero !== undefined ? `. Boleto ${formatearBoleto(c.numero)}` : ""}`}>
+      <Fila izquierda={<Avatar nombre={c.alias} imagen={c.foto} persona tamano={44} />} titulo={c.alias} detalle={c.cuando ?? `Hoy, ${c.hora}`} derecha={<Texto nivel="dato">{boletos}</Texto>} />
     </View>
+  );
+}
+
+function ListaPersonas({ lista, error, reintentar }: { lista: CompradorPanel[] | null; error: boolean; reintentar: () => void }) {
+  if (error && !lista) return <ErrorCarga titulo="No pudimos cargar tus compradores" mensaje="Revisa tu conexión e intenta de nuevo." onReintentar={reintentar} />;
+  if (!lista) {
+    return (
+      <View accessible accessibilityLabel="Cargando tus compradores" style={{ gap: espacio[3] }}>
+        {[0, 1, 2].map((i) => (
+          <Esqueleto key={i} alto={52} />
+        ))}
+      </View>
+    );
+  }
+  return (
+    <Grupo>
+      {lista.map((c) => (
+        <FilaComprador key={c.clave} c={c} />
+      ))}
+    </Grupo>
   );
 }
 
@@ -602,14 +643,16 @@ function ChipsOrden({ orden, onCambiar }: { orden: Orden; onCambiar: (o: Orden) 
   );
 }
 
-function Compradores({ compradores, total, onCopiar, onTodos }: { compradores: CompradorPanel[]; total: number; onCopiar: () => void; onTodos: () => void }) {
+function Compradores({ personas, onCopiar, onTodos }: { personas: Personas; onCopiar: () => void; onTodos: () => void }) {
   const [orden, setOrden] = useState<Orden>("recientes");
+  const { total } = personas;
+  const { lista, error, reintentar } = usePersonas(personas, orden, "", EN_LA_PESTANA);
   if (total === 0) {
     return <Vacio icono="usuarios" titulo="Aún no tienes compradores" texto="Cuando alguien compre, lo ves aquí al instante." accion={<Boton texto="Copiar el enlace" icono="copiar" bloque onPress={onCopiar} />} />;
   }
   return (
     <View style={{ gap: espacio[3] }}>
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10, marginTop: espacio[1] }} accessible accessibilityLabel={`${formatearCantidad(total)} compradores`}>
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10, marginTop: espacio[1] }} accessible accessibilityLabel={`${formatearCantidad(total)} ${total === 1 ? "comprador" : "compradores"}`}>
         <Texto nivel="display" accessibilityRole="text" style={{ fontSize: 44, lineHeight: 48 }}>
           {formatearCantidad(total)}
         </Texto>
@@ -618,44 +661,45 @@ function Compradores({ compradores, total, onCopiar, onTodos }: { compradores: C
         </Texto>
       </View>
       <Texto nivel="pie" tono="secundario">
-        Ves su alias y parte de su nombre, no su teléfono. Solo conocerás los datos completos de quien gane, para entregarle el premio.
+        Ves su alias, no su nombre ni su teléfono. Solo conocerás los datos completos de quien gane, para entregarle el premio.
       </Texto>
-      {compradores.length > 0 ? (
+      {lista?.length === 0 ? null : (
         <>
           <ChipsOrden orden={orden} onCambiar={setOrden} />
-          <Grupo>
-            {ordenar(compradores, orden).map((c) => (
-              <FilaComprador key={c.alias} c={c} />
-            ))}
-          </Grupo>
+          <ListaPersonas lista={lista} error={error} reintentar={reintentar} />
         </>
-      ) : null}
+      )}
       <Boton texto={`Ver los ${formatearCantidad(total)}`} etiqueta={`Ver los ${formatearCantidad(total)} compradores`} variante="secundario" bloque onPress={onTodos} />
     </View>
   );
 }
 
-function TodosLosCompradores({ compradores, total, atras }: { compradores: CompradorPanel[]; total: number; atras: () => void }) {
+function TodosLosCompradores({ personas, atras }: { personas: Personas; atras: () => void }) {
   const [filtro, setFiltro] = useState("");
+  const [buscado, setBuscado] = useState("");
   const [orden, setOrden] = useState<Orden>("recientes");
+  const [cuantos, setCuantos] = useState(TANDA);
   useAtras(true, atras);
-  const lista = ordenar(compradores, orden).filter((c) => c.alias.includes(filtro.trim().toLowerCase()));
+  // Se busca al dejar de escribir.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setBuscado(filtro.trim());
+      setCuantos(TANDA);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [filtro]);
+  const { lista, total, error, reintentar } = usePersonas(personas, orden, buscado, cuantos);
   return (
     <Pantalla cabecera={{ titulo: "Compradores", atras }} contenidoStyle={{ gap: 14 }}>
       <Buscador valor={filtro} alCambiar={setFiltro} etiqueta="Buscar por alias" />
       <ChipsOrden orden={orden} onCambiar={setOrden} />
-      <Texto nivel="pie" tono="secundario" accessibilityLiveRegion="polite">
-        {formatearCantidad(lista.length)} de {formatearCantidad(total)}
-      </Texto>
-      {lista.length > 0 ? (
-        <Grupo>
-          {lista.map((c) => (
-            <FilaComprador key={c.alias} c={c} />
-          ))}
-        </Grupo>
-      ) : (
-        <Texto>No encontramos a nadie con ese alias.</Texto>
-      )}
+      {lista ? (
+        <Texto nivel="pie" tono="secundario" accessibilityLiveRegion="polite">
+          {formatearCantidad(lista.length)} de {formatearCantidad(total)}
+        </Texto>
+      ) : null}
+      {lista?.length === 0 ? <Texto>No encontramos a nadie con ese alias.</Texto> : <ListaPersonas lista={lista} error={error} reintentar={reintentar} />}
+      {lista && !personas.ejemplo && lista.length < total ? <Boton texto="Ver más" variante="secundario" bloque onPress={() => setCuantos((n) => n + TANDA)} /> : null}
     </Pantalla>
   );
 }

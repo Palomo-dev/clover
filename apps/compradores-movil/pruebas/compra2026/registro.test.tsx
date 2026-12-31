@@ -1,5 +1,5 @@
 /** Registro del jugador: leer la cédula, escribir los datos, menor de edad y el paso desde el pago. */
-import { ErrorDatos, type EstadoRegistro } from "@clover/datos-compradores";
+import { ErrorDatos, REVISA_TU_EDAD, type EstadoRegistro } from "@clover/datos-compradores";
 import type * as React from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import C6Pago from "@/pantallas/f1/C6Pago";
@@ -103,6 +103,24 @@ describe("leer la cédula", () => {
     expect(screen.queryByText("Prefiero escribirlos")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Ir a Descubrir" }));
     expect(rutas.navigate).toHaveBeenCalledWith("/descubrir");
+  });
+
+  it("un año mal escrito no lo saca: primero deja corregir la fecha", async () => {
+    const repo = repoCon({ estadoRegistro: async () => SIN_REGISTRO });
+    const guardar = jest.spyOn(repo, "guardarDatosJugador");
+    const soltar = jest.spyOn(repo, "liberarReserva");
+    await pintar(<PantallaRegistro />, { repositorio: repo });
+    await fireEvent.press(await screen.findByText(/escribirlos|Escribir/));
+    await fireEvent.changeText(await screen.findByLabelText("Fecha de nacimiento"), "14/03/2015");
+    const seguir = () => fireEvent.press(screen.getByRole("button", { name: /^(Confirmar|Guardar|Continuar)/ }));
+    await seguir();
+    expect(await screen.findByText(REVISA_TU_EDAD)).toBeTruthy();
+    expect(screen.queryByText("Aún no puedes comprar")).toBeNull();
+    expect(soltar).not.toHaveBeenCalled();
+    /* Si la confirma igual, ahí se detiene. */
+    await seguir();
+    expect(await screen.findByText("Aún no puedes comprar")).toBeTruthy();
+    expect(guardar).not.toHaveBeenCalled();
   });
 
   it("si no carga, ofrece reintentar", async () => {

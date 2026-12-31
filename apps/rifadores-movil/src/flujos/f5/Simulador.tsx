@@ -13,7 +13,7 @@ import type { CuentasR8, FilaCuenta } from "./cuentas";
 
 type Escenario = "todo" | "parcial";
 
-const NOTA_PORCENTAJES = "Los boletos que no se vendan no participan. Son estimaciones con porcentajes de ejemplo.";
+const NOTA_PORCENTAJES = "Los boletos que no se vendan no participan. Son estimaciones.";
 
 /** Total emitido y premio mínimo, con la barra que muestra si el premio alcanza. */
 export function TarjetaRegla({ c, reglas, valorPremio, calculando, combo }: { c: CuentasR8; reglas: ReglasRifa; valorPremio?: number; calculando?: boolean; combo?: boolean }) {

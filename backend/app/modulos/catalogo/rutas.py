@@ -19,6 +19,7 @@ from app.modulos.acceso.dependencias import idioma_pedido, requiere_permiso
 from app.modulos.acceso.modelos import MensajeSimulado, Usuario
 from app.modulos.acceso.servicio import normalizar_destino
 from app.modulos.catalogo import ayuda, niveles, servicio, ventas
+from app.modulos.pagos import pasarela
 
 router = APIRouter()
 
@@ -52,6 +53,7 @@ class InfoEntorno(BaseModel):
     idiomas: list[str] = Field(default=list(IDIOMAS), description="Idiomas que se pueden elegir")
     ventas_suspendidas: bool = Field(default=False, description="true: reservar y pagar responden VENTAS_SUSPENDIDAS")
     aviso_ventas: str | None = Field(default=None, description="Texto para mostrar mientras estén suspendidas")
+    pago_externo: bool = Field(default=False, description="true: se paga en la página de la pasarela (url_pasarela)")
 
 
 @router.get("/salud", tags=["Plataforma"], summary="Comprobación de vida")
@@ -82,6 +84,7 @@ def entorno(request: Request, db: Session = Depends(obtener_db)) -> InfoEntorno:
         hay_operador=niveles.hay_operador(),
         ventas_suspendidas=suspendidas,
         aviso_ventas=idiomas.mensaje(ventas.TEXTO_PUBLICO, idiomas.de_peticion(request))[0] if suspendidas else None,
+        pago_externo=pasarela.se_paga_afuera(),
     )
 
 

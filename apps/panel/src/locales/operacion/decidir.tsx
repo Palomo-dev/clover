@@ -10,6 +10,7 @@ import type { OpcionResultado } from "@/datos/tipos/lectura";
 import { Dialogo, PieDialogo } from "@/locales/Dialogo";
 import { conservar } from "@/locales/envio";
 import { Icono, type NombreIcono } from "@/locales/Icono";
+import { diaLargo } from "@/locales/operacion/fechas-sorteo";
 
 type Accion = (previo: EstadoAccion, fd: FormData) => Promise<EstadoAccion>;
 
@@ -292,7 +293,7 @@ export function BotonAccion({ accion, datos, children }: { accion: Accion; datos
 
 /** «Cambiar la fecha del sorteo»: la fecha, por qué y lo que le pasa a cada quien. */
 export function DialogoFecha({
-  id, abierto, hrefCerrar, detalle, inicial, minima, hora, motivo, deClover, conAutorizacion, efectos,
+  id, abierto, hrefCerrar, detalle, inicial, minima, hora, loteria, diasDeJuego, motivo, deClover, conAutorizacion, efectos,
 }: {
   id: string;
   abierto: boolean;
@@ -301,6 +302,9 @@ export function DialogoFecha({
   inicial: string;
   minima: string;
   hora: string;
+  loteria: string;
+  /** Los días en que juega. Otro se puede (un sorteo extraordinario), con advertencia. */
+  diasDeJuego: string[];
   motivo: string;
   /** La fecha la propuso Clover. */
   deClover: boolean;
@@ -308,6 +312,8 @@ export function DialogoFecha({
   efectos: { fuerte: string; resto: string; icono: NombreIcono }[];
 }) {
   const [estado, enviar, enviando] = useActionState(cambiarFechaSorteo, {} as EstadoAccion);
+  const [fecha, setFecha] = useState(inicial);
+  const noJuega = fecha !== "" && diasDeJuego.length > 0 && !diasDeJuego.includes(fecha);
   const e = estado.campos ?? {};
   const err = (k: string) => (e[k] ? { error: e[k] as string } : {});
   const conocido = ["fecha", "motivo", "enlace", "acto"].some((k) => e[k]);
@@ -318,9 +324,17 @@ export function DialogoFecha({
         <input type="hidden" name="volver" value={hrefCerrar} />
         <input type="hidden" name="con_autorizacion" value={conAutorizacion ? "si" : "no"} />
         <div className="pn-campos is-dos">
-          <Campo nombre="fecha" etiqueta="Nueva fecha" tipo="date" inicial={inicial} minimo={minima} ayuda={deClover ? "La propuso Clover" : "El día en que juega la lotería"} {...err("fecha")} />
+          <Campo nombre="fecha" etiqueta="Nueva fecha" tipo="date" valor={fecha} alCambiar={setFecha} minimo={minima} ayuda={deClover ? "La propuso Clover" : "El día en que juega la lotería"} {...err("fecha")} />
           <Campo nombre="hora" etiqueta="Hora" icono="reloj" inicial={hora} ayuda="La de la lotería" bloqueado />
         </div>
+        {noJuega && (
+          <p className="pn-nota is-mal" role="status">
+            <Icono nombre="alerta" />
+            <span>
+              Según el calendario, la {loteria} no juega el {diaLargo(fecha)}. Revisa su aviso antes de cambiar la fecha.
+            </span>
+          </p>
+        )}
         <Campo nombre="motivo" etiqueta="Motivo" inicial={motivo} ayuda="Lo leen los compradores" {...err("motivo")} />
         {conAutorizacion && <Campo nombre="acto" etiqueta="Acto que autoriza el cambio" placeholder="Acto 0412 de 2026" {...err("acto")} />}
         <Campo nombre="enlace" etiqueta="Enlace del aviso de la lotería (opcional)" icono="enlace" placeholder="https://" {...err("enlace")} />

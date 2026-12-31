@@ -174,6 +174,8 @@ function sinTildes(texto: string): string {
 export function loteriaDe(valor: { codigo?: string; nombre?: string } | string | null | undefined): Loteria {
   const texto = typeof valor === 'string' ? valor : (valor?.nombre ?? valor?.codigo ?? '');
   const clave = sinTildes(texto).toLowerCase().replace(/^loteria de(l)?\s+/, '').trim();
+  // Las rifas con número al azar llegan como «Número aleatorio»: aquí no tienen lotería.
+  if (clave === 'numero aleatorio') return '' as Loteria;
   const loteria = LOTERIAS[clave] ?? Object.entries(LOTERIAS).find(([k]) => clave.includes(k))?.[1];
   // El dominio solo conoce unas loterías; otra se muestra con su nombre tal cual.
   return loteria ?? (texto.replace(/^Lotería de(l)?\s+/, '') as Loteria);
@@ -736,7 +738,8 @@ export function resultadoDe(r: C.ResultadoPublico): ResultadoSorteo | null {
     rifaId: r.rifa_codigo,
     fechaSorteo: fechaApi(r.fecha_sorteo),
     loteria: loteriaDe(r.loteria),
-    premioMayor: r.numero_premio_mayor ?? '',
+    // Con número al azar no hay premio mayor: van las cifras que contaron, que son las que dan el boleto.
+    premioMayor: r.numero_premio_mayor ?? r.cifras_ganadoras ?? r.numero_ganador,
     numeroGanador: r.numero_ganador,
     vendidosAlCierre: r.boletos_vendidos ?? 0,
     confirmadoEn: fechaApi(r.confirmado_en),
@@ -874,6 +877,7 @@ export function compradorDeCuenta(c: C.CuentaSalida, catalogo?: CatalogoCategori
     ciudad: c.ciudad ?? '',
     correo: c.correo ?? '',
     celular: c.celular ? formatoCelular(c.celular.replace(/^\+57/, '')) : '',
+    ...(!c.celular && c.celular_por_confirmar ? { celularPorConfirmar: formatoCelular(c.celular_por_confirmar.replace(/^\+57/, '')) } : {}),
     documentoTerminaEn: (c.documento ?? '').replace(/\D/g, '').slice(-4),
     intereses,
     siguiendo: [],
@@ -951,6 +955,7 @@ export function reservaDeDetalle(r: C.DetalleReserva, minutos?: number): Reserva
     numeros: r.numeros.map((n) => n.texto),
     creadaEn: r.creada_en ?? creadaDesde(r.expira_en, minutos),
     vence: fechaApi(r.expira_en),
+    ...(r.vigente === false ? { vigente: false as const } : {}),
     total: pesosDe(r.total),
     ...monedaDe(r, r.rifa),
   };
@@ -965,11 +970,22 @@ export function datoDe(filas: readonly C.FilaDato[], rotulo: string): string | u
   return filas.find((f) => sinTildes(f.rotulo).toLowerCase() === buscado)?.valor;
 }
 
-/** «Laura Restrepo» → «Laura R.» (como sale el titular en el talón y en el verificador). */
-export function titularCorto(nombre: string): string {
-  const [primero = '', segundo] = nombre.trim().split(/\s+/);
+const palabrasDe = (nombre: string | null | undefined): string[] => (nombre ?? '').trim().split(/\s+/).filter(Boolean);
+
+/** Con tres palabras o más no se sabe cuál es el apellido: «Laura Isabel Restrepo», «Laura Restrepo Gómez». */
+export const apellidoDudoso = (nombre: string | null | undefined): boolean => palabrasDe(nombre).length > 2;
+
+/**
+ * «Laura Restrepo» → «Laura R.» (como sale el titular en el talón y en el verificador).
+ * `yo`: la persona de la sesión, para usar el nombre público que ya arma la API si el boleto está a su nombre.
+ * Si no se sabe cuál palabra es el apellido, queda solo el primer nombre.
+ */
+export function titularCorto(nombre: string, yo?: Pick<C.UsuarioPublico, 'nombres' | 'apellidos' | 'nombre_publico'> | null): string {
+  const palabras = palabrasDe(nombre);
+  const [primero = '', segundo] = palabras;
+  if (yo?.nombre_publico && palabras.length > 0 && palabras.join(' ') === palabrasDe(`${yo.nombres ?? ''} ${yo.apellidos ?? ''}`).join(' ')) return yo.nombre_publico;
   if (!segundo || /^\p{L}\.$/u.test(segundo)) return nombre.trim();
-  return `${primero} ${segundo.charAt(0).toUpperCase()}.`;
+  return palabras.length > 2 ? primero : `${primero} ${segundo.charAt(0).toUpperCase()}.`;
 }
 
 /** Talón de C7/C10 → boleto del dominio. */
@@ -1003,13 +1019,13 @@ export function boletoDeDetalle(d: C.DetalleBoleto): Boleto {
 }
 
 /** Boleto de la lista de C9 (`GET /boletos`), con el estado de su grupo. */
-export function boletoDeLista(b: C.BoletoCompacto, g: C.GrupoBoletos): Boleto {
+export function boletoDeLista(b: C.BoletoCompacto, g: C.GrupoBoletos, yo?: C.UsuarioPublico | null): Boleto {
   const estadoGrupo = g.estado === 'otro' ? (b.estado ?? '') : g.estado;
   const boleto: Boleto = {
     id: b.id,
     rifaId: g.rifa.codigo,
     numero: b.numero_texto,
-    titular: titularCorto(b.titular ?? ''),
+    titular: titularCorto(b.titular ?? '', yo),
     compradoEn: fechaApi(b.comprado_en),
     valor: pesosDe(b.precio_pagado),
     ...monedaDe(g, g.rifa),
@@ -1052,7 +1068,7 @@ function resultadoDeVerificacion(v: C.Verificacion): ResultadoSorteo | undefined
     rifaId: v.rifa_codigo ?? '',
     fechaSorteo: fechaApi(v.fecha_sorteo),
     loteria: loteriaDe(v.loteria),
-    premioMayor: r.numero_premio_mayor ?? '',
+    premioMayor: r.numero_premio_mayor ?? r.numero_ganador_texto,
     numeroGanador: r.numero_ganador_texto,
     vendidosAlCierre: v.vendidos ?? 0,
     confirmadoEn: fechaApi(r.confirmado_en),

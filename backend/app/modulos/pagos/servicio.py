@@ -24,7 +24,7 @@ import json
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import structlog
@@ -181,7 +181,14 @@ def abrir(db: Session, pago: Pago) -> str:
     if ya:
         return ya
     referencia, proveedor = pago.referencia, de(pago.pasarela)
-    cobro = Cobro(referencia, pago.monto, pago.medio, _DESCRIPCION.get(pago.tipo, "Clover"))
+    cobro = Cobro(
+        referencia,
+        pago.monto,
+        pago.medio,
+        _DESCRIPCION.get(pago.tipo, "Clover"),
+        vence=_vence(db, pago),
+        volver_a=f"{base}/pagos/{referencia}/vuelta" if (base := obtener_settings().url_api.rstrip("/")) else None,
+    )
     db.commit()
     falla: Exception | None = None
     motivo = "No pudimos abrir la pasarela."
@@ -226,6 +233,53 @@ def abrir(db: Session, pago: Pago) -> str:
         fila.referencia_pasarela = abierto.referencia_pasarela[:64]
     db.commit()
     return abierto.url
+
+
+def _vence(db: Session, pago: Pago) -> datetime | None:
+    """La hora real en que se sueltan los números (la del reloj de ensayo no le sirve a la pasarela)."""
+    if pago.reserva_id is None:
+        return None
+    from app.modulos.boletos.modelos import Reserva
+
+    vence = db.scalar(select(Reserva.expira_en).where(Reserva.id == pago.reserva_id))
+    return vence - reloj.desplazamiento() if vence else None
+
+
+def volver(db: Session, referencia: str, id_en_la_pasarela: str) -> Pago:
+    """La persona vuelve de la página de la pasarela con el identificador que ella le dio. Eso no prueba nada: se le
+    pregunta a la pasarela, y su respuesta entra por el mismo camino del aviso."""
+    pago = obtener_pago(db, referencia)
+    if pago.estado != EstadoPago.PENDIENTE:
+        return pago
+    quien = de(pago.pasarela)
+    db.commit()  # no se le habla a nadie por red con una transacción abierta
+    try:
+        dice = quien.consultar_pago(referencia, id_en_la_pasarela)
+    except Exception as e:  # el aviso o la próxima consulta lo resuelven
+        structlog.get_logger("clover.pagos").warning(
+            "vuelta_sin_respuesta", referencia=referencia, error=type(e).__name__
+        )
+        return pago
+    if dice.resultado in ("aprobado", "rechazado"):
+        aplicar_resultado(
+            db,
+            {
+                "evento_id": f"VUELTA-{referencia}-{dice.resultado}",
+                "referencia": referencia,
+                "resultado": dice.resultado,
+                "monto": dice.monto,
+                "moneda": dice.moneda,
+                "referencia_pasarela": dice.referencia_pasarela,
+                "motivo": dice.motivo,
+                "origen": "vuelta",
+            },
+        )
+    elif dice.referencia_pasarela:  # con ese identificador ya se puede seguir preguntando
+        fila = bloquear(db, referencia)
+        if fila is not None and fila.estado == EstadoPago.PENDIENTE and not fila.referencia_pasarela:
+            fila.referencia_pasarela = dice.referencia_pasarela[:64]
+        db.commit()
+    return pago
 
 
 def obtener_pago(db: Session, referencia: str) -> Pago:
@@ -525,6 +579,8 @@ def simular_resultado(db: Session, referencia: str, resultado: str) -> dict[str,
     if not obtener_settings().permite_herramientas_de_ensayo:
         raise ErrorClover("SOLO_EN_ENSAYO", "La pasarela simulada solo existe en local y ensayo.", 403)
     pago = obtener_pago(db, referencia)
+    if pago.pasarela != PASARELA_SIMULADA:
+        raise Conflicto("PAGO_DE_OTRA_PASARELA", "Este pago se hace en la página de la pasarela.")
     cuerpo, firma = aviso_simulado(pago, resultado)
     return procesar_notificacion(db, cuerpo, firma)
 

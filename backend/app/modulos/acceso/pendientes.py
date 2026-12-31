@@ -5,9 +5,10 @@ pendientes(db) -> dict   # {A3, A4, A5, A6, A7, aprobaciones: {pendientes, vence
 - A3: verificaciones en revisión manual; plazo = `respuesta_estimada_en` de la verificación.
 - A4: rifas en revisión; mas_antiguo = última llegada a «en_revision» (historial). Sin plazo en los parámetros
   todavía (vencen_hoy = null).
-- A5: rifas aprobadas por radicar; mas_antiguo = cuándo se aprobaron. Sin plazo en los parámetros (null). Las
-  «Verificada por Clover» no se radican: no cuentan.
-- A6: sorteos programados sin confirmar; vencen hoy = los de hoy; vencidos = fecha ya pasada.
+- A5: lo que muestra su cola (`tramites.cola` sin paso): rifas por radicar y las que esperan al operador; mas_antiguo =
+  cuándo llegaron ahí. Sin plazo en los parámetros (null). Las «Verificada por Clover» no se radican: no cuentan.
+- A6: lo que muestra la pestaña «Pendientes» de Sorteos: lo que espera a una persona (`sorteos.servicio.por_atender`).
+  Un sorteo que todavía no juega, o que Clover sigue leyendo solo, no cuenta. Vencen con el plazo para decidir.
 - A7: pagos, devoluciones, contracargos y partidas por resolver (proveedor «finanzas»).
 - aprobaciones: dobles aprobaciones pendientes. `segunda_aprobacion` dice si falta quien apruebe la configuración.
 """
@@ -24,7 +25,6 @@ from app.modulos.acceso import permisos
 from app.modulos.aprobaciones.modelos import Aprobacion, EstadoAprobacion
 from app.modulos.rifadores.modelos import EstadoVerificacion, VerificacionIdentidad
 from app.modulos.rifas.modelos import EstadoRifa, HistorialEstadoRifa, Rifa
-from app.modulos.sorteos.modelos import EstadoSorteo, Sorteo
 
 
 def _hoy() -> tuple[datetime, datetime, datetime]:
@@ -48,10 +48,10 @@ def _cola_con_plazo(db: Session, modelo: Any, filtro: Any, plazo: Any, desde: An
     return {"pendientes": total, "vencen_hoy": hoy, "vencidos": vencidos, "mas_antiguo": antiguo}
 
 
-def _rifas_en(db: Session, estado: str, *condiciones: Any) -> dict[str, Any]:
+def _rifas_en(db: Session, estados: tuple[str, ...], *condiciones: Any) -> dict[str, Any]:
     llegada = (
         select(HistorialEstadoRifa.rifa_id, func.max(HistorialEstadoRifa.ocurrido_en).label("llegada"))
-        .where(HistorialEstadoRifa.hacia == estado)
+        .where(HistorialEstadoRifa.hacia.in_(estados))
         .group_by(HistorialEstadoRifa.rifa_id)
         .subquery()
     )
@@ -59,9 +59,23 @@ def _rifas_en(db: Session, estado: str, *condiciones: Any) -> dict[str, Any]:
         select(func.count(), func.min(func.coalesce(llegada.c.llegada, Rifa.enviada_en, Rifa.creada_en)))
         .select_from(Rifa)
         .outerjoin(llegada, llegada.c.rifa_id == Rifa.id)
-        .where(Rifa.estado == estado, *condiciones)
+        .where(Rifa.estado.in_(estados), *condiciones)
     ).one()
     return {"pendientes": total, "vencen_hoy": None, "vencidos": None, "mas_antiguo": antiguo}
+
+
+def _sorteos(db: Session) -> dict[str, Any]:
+    from app.modulos.sorteos import servicio as sorteos
+
+    ahora, inicio, fin = _hoy()
+    filas = sorteos.por_atender(db)
+    plazos = [plazo for _, plazo in filas if plazo is not None]
+    return {
+        "pendientes": len(filas),
+        "vencen_hoy": sum(inicio <= p < fin for p in plazos),
+        "vencidos": sum(p < ahora for p in plazos),
+        "mas_antiguo": min((desde for desde, _ in filas), default=None),
+    }
 
 
 def pendientes(db: Session) -> dict[str, Any]:
@@ -72,22 +86,16 @@ def pendientes(db: Session) -> dict[str, Any]:
         VerificacionIdentidad.respuesta_estimada_en,
         VerificacionIdentidad.enviada_en,
     )
-    # Con número aleatorio nadie captura el resultado: esos sorteos se arman en Transparencia.
-    a6 = _cola_con_plazo(
-        db,
-        Sorteo,
-        (Sorteo.estado == EstadoSorteo.PROGRAMADO) & (Sorteo.tipo == "loteria"),
-        Sorteo.fecha_sorteo,
-        Sorteo.fecha_sorteo,
-    )
     total, antiguo = db.execute(
         select(func.count(), func.min(Aprobacion.pedida_en)).where(Aprobacion.estado == EstadoAprobacion.PENDIENTE)
     ).one()
     return {
         "A3": a3,
-        "A4": _rifas_en(db, EstadoRifa.EN_REVISION),
-        "A5": _rifas_en(db, EstadoRifa.APROBADA, Rifa.modo_operador != ModoOperador.SIN_OPERADOR),
-        "A6": a6,
+        "A4": _rifas_en(db, (EstadoRifa.EN_REVISION,)),
+        "A5": _rifas_en(
+            db, (EstadoRifa.APROBADA, EstadoRifa.RADICADA), Rifa.modo_operador != ModoOperador.SIN_OPERADOR
+        ),
+        "A6": _sorteos(db),
         "A7": proveedores.obtener("finanzas").pendientes(db),
         "aprobaciones": {"pendientes": total, "vencen_hoy": None, "vencidos": None, "mas_antiguo": antiguo},
         "segunda_aprobacion": permisos.segunda_aprobacion(db),

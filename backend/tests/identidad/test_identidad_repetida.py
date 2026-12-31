@@ -10,7 +10,7 @@ from app.modulos.identidad.modelos import ParejaRevisada, PatronRostro
 from app.modulos.identidad.rostro import MODELO_PATRON
 from app.modulos.rifadores.modelos import CuentaBancaria, PerfilRifador, TipoPersona, VerificacionIdentidad
 from app.modulos.soporte_control.modelos import SopAlerta
-from tests.fabricas import cabeceras, crear_rifador
+from tests.fabricas import cabeceras, crear_rifador, fotos_identidad
 from tests.identidad.test_cara_repetida import _alta
 from tests.identidad.test_rutas import _panel
 
@@ -37,6 +37,7 @@ def _persona(db, nombre: str, documento: str, cara: int, estado: str):  # type: 
         resultado="revision_manual",
         estado=estado,
         enviada_en=reloj.ahora(),
+        **fotos_identidad(db, u.id),
     )
     db.add(v)
     db.flush()

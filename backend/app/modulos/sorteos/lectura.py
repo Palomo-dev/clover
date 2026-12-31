@@ -58,6 +58,8 @@ RITMO = (
     (timedelta(hours=24), timedelta(minutes=30)),
     (timedelta(days=7), timedelta(hours=6)),
 )
+# Lo que se le espera a una fuente antes de leer la de reserva: la oficial va primero.
+ESPERA_RESERVA = timedelta(hours=2)
 CADA_DIA = timedelta(hours=24)  # sin sorteos por jugar: para saber que la página se sigue entendiendo
 # La lotería juega cada semana: un sorteo de 7 días después o más ya es el siguiente, no el mismo corrido.
 DIAS_DE_CORRIDO = 6
@@ -126,20 +128,48 @@ def _guardar(db: Session, f: FuenteLoteria, fuente: fuentes.Fuente, leido: fuent
     return True
 
 
+def _bajar(
+    loteria: str, numero: int, fuente: fuentes.Fuente, dia: date | None = None
+) -> tuple[fuentes.Leido, bytes, None] | tuple[None, bytes, str]:
+    """Lo que dice la página y su copia, o por qué no se pudo leer."""
+    try:
+        copia = fuentes.bajar(fuente, dia)
+        return fuentes.entender(fuente, copia), copia, None
+    except (fuentes.NoResponde, fuentes.NoSeEntiende) as e:
+        falla = str(e)[:200]
+        log.warning("resultado_sin_leer", loteria=loteria, fuente=numero, pagina=fuente.nombre, falla=falla)
+        return None, b"", falla
+
+
+def _reserva(db: Session, loteria: str, numero: int) -> tuple[fuentes.Fuente | None, date]:
+    """La página de reserva, si un sorteo lleva rato esperando y la otra fuente no la está usando ya: la misma página
+    no puede confirmar dos veces. Con el día de ese sorteo."""
+    ahora = reloj.ahora()
+    reserva = fuentes.RESERVA.get(loteria)
+    dias = [
+        _dia(s.fecha_sorteo)
+        for s in _esperan(db)
+        if s.loteria_codigo == loteria and ESPERA_RESERVA <= ahora - s.fecha_sorteo <= RITMO[-1][0]
+    ]
+    if reserva is None or not dias:
+        return None, date.min
+    otra = ultima(db, loteria, 3 - numero, max(dias), [])
+    return (None if otra is not None and otra.nombre_fuente == reserva.nombre else reserva), max(dias)
+
+
 def leer(db: Session, loteria: str, numero: int) -> bool:
     """Lee una fuente y hace commit. False si no se pudo; por qué queda en `fuentes_loteria`."""
     f = db.get(FuenteLoteria, (loteria, numero))
     fuente = fuentes.de(loteria, numero)
     if f is None or fuente is None or not f.habilitada:
         return False
+    reserva, atrasado = _reserva(db, loteria, numero)
     db.rollback()  # la página puede tardar: nada queda abierto en la base mientras responde
-    falla, leido, copia = None, None, b""
-    try:
-        copia = fuentes.bajar(fuente)
-        leido = fuentes.entender(fuente, copia)
-    except (fuentes.NoResponde, fuentes.NoSeEntiende) as e:
-        falla = str(e)[:200]
-        log.warning("resultado_sin_leer", loteria=loteria, fuente=numero, falla=falla)
+    leido, copia, falla = _bajar(loteria, numero, fuente)
+    if reserva is not None and (leido is None or leido.fecha < atrasado):
+        otro, otra_copia, _ = _bajar(loteria, numero, reserva, atrasado)
+        if otro is not None and otro.fecha >= atrasado:
+            fuente, leido, copia = reserva, otro, otra_copia
     f = db.get(FuenteLoteria, (loteria, numero), with_for_update=True)
     assert f is not None
     f.ultimo_intento_en = reloj.ahora()
@@ -297,6 +327,7 @@ def _claro(sorteo: Sorteo, capturas: dict[int, CapturaResultado]) -> bool:
     return (
         servicio.diferencias(capturas) == []
         and all(capturas[n].origen == OrigenCaptura.CLOVER for n in (1, 2))
+        and capturas[1].nombre_fuente != capturas[2].nombre_fuente
         and not servicio.pendientes_de_recaptura(capturas)
         and (3 not in capturas or servicio.comparar(capturas[1], capturas[3]) == [])
         and _otro_dia(sorteo, capturas) is None

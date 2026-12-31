@@ -274,8 +274,6 @@ function eleccionDe(d: DetalleSorteo, l: LecturaSorteo) {
   return { escribe, elige, inicial: escribe ? "escribir" : deOtra && escrita ? String(escrita.fuente) : primera };
 }
 
-const QUE_FUENTE: Record<number, string> = { 1: "El de la página oficial", 2: "El de la segunda fuente" };
-
 /** Lo que se decide en una duda: los días, el número y lo que la persona ve. */
 function CuerpoDeLaDuda({ d, l, ahora, yo, hrefCopia }: { d: DetalleSorteo; l: LecturaSorteo; ahora: string; yo: string; hrefCopia: (lectura: string) => string }) {
   const { escribe, elige } = eleccionDe(d, l);
@@ -283,8 +281,9 @@ function CuerpoDeLaDuda({ d, l, ahora, yo, hrefCopia }: { d: DetalleSorteo; l: L
   const opciones = l.opciones
     .filter((o) => !vistas.has(`${o.numero}-${o.serie}`) && vistas.add(`${o.numero}-${o.serie}`))
     .map((o) => {
-      const leida = d.fuentes[o.fuente === 2 ? 2 : 1]?.deClover && o.fuente !== 3;
-      return { valor: String(o.fuente), numero: o.numero, titulo: leida ? (QUE_FUENTE[o.fuente] ?? "") : `El que escribió ${l.escrita ? NOMBRE_PERSONA[l.escrita.quien] : "una persona"}` };
+      const pagina = d.fuentes[o.fuente === 2 ? 2 : 1];
+      const leida = pagina?.deClover && o.fuente !== 3;
+      return { valor: String(o.fuente), numero: o.numero, titulo: leida ? `El de ${pagina.tipo}` : `El que escribió ${l.escrita ? NOMBRE_PERSONA[l.escrita.quien] : "una persona"}` };
     });
   const falta = l.fuentes.find((f) => !d.fuentes[f.fuente]);
   const nadie = !d.fuentes[1] && !d.fuentes[2];
@@ -958,6 +957,8 @@ export default async function Sorteos({ searchParams }: { searchParams: Promise<
           inicial={f.propuesta?.despues?.slice(0, 10) ?? ""}
           minima={ahora.slice(0, 10)}
           hora={hora(d.sorteo)}
+          loteria={NOMBRE_LOTERIA[d.loteria]}
+          diasDeJuego={f.diasDeJuego}
           motivo={f.propuesta?.motivo ?? ""}
           deClover={Boolean(f.propuesta?.despues)}
           conAutorizacion={f.conAutorizacion}

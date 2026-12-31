@@ -99,6 +99,8 @@ export interface FechaSorteo {
   puede: boolean;
   razon?: string;
   compradores: number;
+  /** Los días en que juega la lotería. Otro día se puede, con advertencia. */
+  diasDeJuego: Fecha[];
   cambios: CambioFecha[];
 }
 

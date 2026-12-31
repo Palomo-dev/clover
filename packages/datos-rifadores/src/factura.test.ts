@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ciudadCorta } from './ciudad';
-import { datosDeFactura, facturaNoSirve, notaDeSerial, resumenDeFactura, serialPorEscribir, sinCompararSerial } from './factura';
+import { datosDeFactura, facturaNoSirve, falloDePapel, notaDeSerial, resumenDeFactura, serialPorEscribir, sinCompararSerial } from './factura';
 import { ErrorRepositorio } from './repositorio';
 import type { FacturaLeida } from './tipos';
 
@@ -72,6 +72,15 @@ describe('lo que dice la foto del serial', () => {
     expect(notaDeSerial({}, '')).toMatch(/Escríbelo tú/);
     expect(notaDeSerial({}, VIN)).toBeUndefined();
     expect(notaDeSerial(null, '')).toBeUndefined();
+  });
+});
+
+describe('un papel que el servidor no recibe', () => {
+  const error = (codigo?: string) => new ErrorRepositorio('invalido', 'Este es el motivo.', codigo);
+  it('dice si hay que cambiar el archivo, el número o ninguno', () => {
+    expect(falloDePapel(error('FACTURA_A_NOMBRE_DE_OTRO'), 'Este es el motivo.')).toEqual({ texto: 'Este es el motivo.', de: 'archivo' });
+    expect(falloDePapel(error('VIN_INVALIDO'), 'Este es el motivo.')).toEqual({ texto: 'Este es el motivo.', de: 'numero' });
+    expect(falloDePapel(new Error('x'), 'No se pudo.').de).toBeNull();
   });
 });
 

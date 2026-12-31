@@ -1,14 +1,14 @@
 /** Los papeles de un premio del combo (`?premio=`). Variantes: apto, carro. */
 import { router, useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
-import { deEse, type PremioCombo } from "@clover/datos-rifadores";
+import { deEse, falloDePapel, type PremioCombo } from "@clover/datos-rifadores";
 import { useCarga } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
 import { Boton, Cargando, Pantalla, Texto, Vacio } from "@/locales";
 import { espacio } from "@/tema";
 import { useSembrar } from "@/flujos/f5/variante";
 import { comboEjemplo } from "@/flujos/combo/ejemplo";
-import { usePapeles } from "@/flujos/combo/papeles";
+import { usePapeles, type PruebaParaMandar } from "@/flujos/combo/papeles";
 import { MiniPremio } from "@/flujos/combo/piezas";
 
 const volver = () => (router.canGoBack() ? router.back() : router.replace("/crear-rifa/evidencias"));
@@ -39,7 +39,17 @@ export default function PapelesDelPremio() {
 
 function Papeles({ premio, titular, hoy }: { premio: PremioCombo; titular: string; hoy: string }) {
   const { borrador, enCombo, guardando } = useBorrador();
-  const { tarjetas, guardar } = usePapeles({ rifaId: borrador?.id ?? "", premio, titular, hoy, mandar: (prueba) => enCombo((r, id) => r.guardarPruebaPremio(id, premio.id, prueba)) });
+  const mandar = async (prueba: PruebaParaMandar) => {
+    let causa: unknown;
+    const texto = await enCombo((r, id) =>
+      r.guardarPruebaPremio(id, premio.id, prueba).catch((e: unknown) => {
+        causa = e;
+        throw e;
+      }),
+    );
+    return texto === null ? null : falloDePapel(causa, texto);
+  };
+  const { tarjetas, guardar } = usePapeles({ rifaId: borrador?.id ?? "", premio, titular, hoy, mandar });
   return (
     <Pantalla cabecera={{ atras: volver }} accion={<Boton bloque texto="Guardar" cargando={guardando} deshabilitado={!premio.puedeEditar} onPress={() => void guardar().then((bien) => bien && volver())} />}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>

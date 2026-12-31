@@ -6,6 +6,71 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 31/12/2026 · Compradores de una rifa, pago rechazado y nombres (CM, CW, RM, RW)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /rifador/rifas/{codigo}/compradores` | Una fila por persona con sus boletos vigentes: alias (o «Comprador»), foto si la muestra, cuántos boletos y la última compra. Acepta `orden` (`recientes`, `boletos`), `alias`, `pagina` y `por_pagina`. `clave` distingue a dos personas sin alias. |
+| `sorteo.lugar_elegido` de una rifa | `true` si quien rifa ya dijo dónde se vende. Mientras sea `false`, ese paso del borrador sigue pendiente. |
+| Pago rechazado | La reserva sigue viva hasta que se acabe su tiempo y se puede pagar otra vez con la misma. Se sueltan los números si la pasarela cobró otro valor, si cerraron las ventas o si la cuenta no puede comprar. |
+| Nombre al registrarse o al cambiarlo | No acepta números; el error llega en el campo. |
+
+## 31/12/2026 · Pagos con Wompi (CM, CW)
+
+Aditivo. Apagado mientras no estén las llaves; se prende con `CLOVER_PASARELA=wompi`.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /entorno` → `pago_externo` | `true` si se paga en la página de la pasarela. Entonces la app no pide datos del medio de pago: abre `url_pasarela`. |
+| `url_pasarela` al pagar | Si empieza por `http`, se abre en el navegador y la pantalla de Clover sigue preguntando por el pago. Si empieza por `/ensayo/`, todo sigue como antes. |
+| `GET /pagos/{referencia}/vuelta` | Adonde vuelve la persona al terminar en la pasarela. La lleva a su compra en la web (`/compra/{reserva}/pago?referencia=…`), o a sus rifas si es un rifador. Las apps no lo llaman. |
+| 409 `PAGO_DE_OTRA_PASARELA` | Al pedir un resultado de ensayo para un pago que va por una pasarela de verdad. |
+
+Falta en RM y RW: el pago por adelantado de una rifa con «Cinco garantías» sigue con la pasarela simulada. Hoy no se usa,
+porque ese nivel necesita operador.
+
+## 31/12/2026 · Todas las loterías con dos páginas (P)
+
+Migración 0075. Aditivo. Las seis loterías se leen solas en dos páginas y hay una tercera de reserva. Si las dos
+coinciden, el resultado queda confirmado; si no, lo revisa una persona. El nombre de cada página llega en `tipo`:
+mostrarlo tal como llega.
+
+## 31/12/2026 · Descubrir aprende más y el revisor mira más (CM, CW, P)
+
+Migración 0076. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| Lo que aprende Descubrir | También cuentan abrir una rifa y apartar números, y los videos que se parecen a los que la persona ve completos. Las apps no mandan nada nuevo. |
+| Revisión de un video → `copiado` | «No es de otro rifador»: avisa si el video ya lo subió otra persona. |
+| Contacto en un video o en una foto | También cuentan los códigos QR que llevan fuera de Clover. |
+
+## 31/12/2026 · Un boleto devuelto ya no cuenta como vendido (CM, CW, RM, RW, P)
+
+Sin migración. `conteos.vendidos` y su porcentaje ya no suman los boletos anulados, como los demás totales. El número
+no se vuelve a vender: tampoco aparece entre los disponibles.
+
+## 31/12/2026 · Mucha gente a la vez (CM, CW, RM, RW)
+
+Aditivo. 503 `MUCHA_GENTE` si el servidor no alcanza a atender a tiempo. No se cobró ni se reservó nada: mostrar el
+mensaje y dejar reintentar.
+
+## 31/12/2026 · Decisiones del panel con más cuidado (P)
+
+Sin migración. Aditivo, salvo las dos primeras filas: ahora se niega lo que antes pasaba.
+
+| Qué | Cómo queda |
+| --- | --- |
+| Aprobar una identidad | 422 `VERIFICACION_SIN_FOTOS` si falta alguna foto (cédula por los dos lados o selfie) y no hay una videollamada agendada. `detalles.faltan` dice cuáles. |
+| `confirma_revision` al aprobar una identidad | Siempre es obligatoria: sin ella, 422 `CONFIRMACION_REQUERIDA` con `detalles.campo` = `confirma_revision`. Antes solo se pedía a veces. |
+| Primera firma de una devolución o de un desembolso | Si dos personas firman a la vez, la segunda recibe 409 `YA_FIRMADA` (antes, 500). |
+| Leer un corte de la pasarela | 422 `CORTE_EN_EL_FUTURO` si la fecha todavía no llega. Dos lecturas a la vez del mismo corte ya no dan 500. |
+| `fecha.dias_de_juego` en el detalle de un sorteo y al cambiar su fecha | Días en que juega la lotería, ya corridos por los festivos. Si se elige otro, se advierte; no se impide. |
+| `GET /admin/pendientes` → `A5` y `A6` | Cuentan lo mismo que las pestañas «Pendientes» de Autorizaciones y Sorteos. |
+| 409 `TRANSICION_NO_PERMITIDA` al decidir una rifa, una identidad o un contracargo | El mensaje dice «Otra persona ya decidió este caso. Actualiza la página para verlo.», con el nombre si se sabe. El código y los detalles no cambian. |
+
 ## 30/12/2026 · Loterías del Tolima y del Huila (CM, CW, RM, RW, P)
 
 Migración 0074. Aditivo: dos códigos más de lotería, `tolima` (lunes, 22:30) y `huila` (martes, 23:00). Las apps traen

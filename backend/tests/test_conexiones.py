@@ -5,7 +5,8 @@ import io
 import threading
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, text
+from starlette.concurrency import run_in_threadpool
 
 from app.core import db as nucleo_db
 from app.core.errores import ErrorClover
@@ -152,3 +153,64 @@ def test_un_video_de_s3_se_puede_adelantar():
     assert flujo.read() == contenido
     assert pedidos == [None, "bytes=5000-", f"bytes={len(contenido) - 4}-", "bytes=0-"]
     flujo.close()
+
+
+async def _peticion(actividad: list[int], maximos: list[int]) -> None:
+    """Lo que hace FastAPI con `obtener_db`: la abre, la usa en otro hilo y la cierra."""
+    dependencia = nucleo_db.obtener_db()
+    sesion = await anext(dependencia)
+    actividad.append(1)
+    maximos.append(len(actividad))
+    try:
+        await run_in_threadpool(sesion.scalar, text("SELECT pg_sleep(0.02)"))
+    finally:
+        actividad.pop()
+        await dependencia.aclose()
+
+
+def test_si_llega_mucha_gente_hace_fila_y_nadie_se_queda_sin_respuesta(monkeypatch):
+    """Antes, 300 personas a la vez se quitaban entre ellas las conexiones y a 53 les salía un error interno."""
+    monkeypatch.setattr(nucleo_db, "TURNOS", 4)
+    actividad, maximos = [], []
+
+    async def todas() -> None:
+        await asyncio.gather(*(_peticion(actividad, maximos) for _ in range(120)))
+
+    asyncio.run(todas())
+    assert len(maximos) == 120 and max(maximos) == 4
+    assert nucleo_db.motor().pool.checkedout() == 0
+
+
+def test_quien_espera_demasiado_recibe_un_mensaje_claro(monkeypatch):
+    monkeypatch.setattr(nucleo_db, "TURNOS", 1)
+    monkeypatch.setattr(nucleo_db, "ESPERA_TURNO", 0.05)
+
+    async def dos() -> ErrorClover:
+        primera = nucleo_db.obtener_db()
+        sesion = await anext(primera)
+        with pytest.raises(ErrorClover) as e:
+            await anext(nucleo_db.obtener_db())
+        # Una descarga larga deja su turno apenas suelta la conexión.
+        await asyncio.to_thread(nucleo_db.soltar, sesion)
+        segunda = nucleo_db.obtener_db()
+        await anext(segunda)
+        await segunda.aclose()
+        await primera.aclose()
+        return e.value
+
+    error = asyncio.run(dos())
+    assert (error.codigo, error.estado_http) == ("MUCHA_GENTE", 503)
+
+
+def test_si_la_persona_se_va_su_conexion_vuelve(monkeypatch):
+    monkeypatch.setattr(nucleo_db, "TURNOS", 2)
+
+    async def se_va() -> None:
+        tarea = asyncio.create_task(_peticion([], []))
+        await asyncio.sleep(0.01)
+        tarea.cancel()
+        await asyncio.gather(tarea, return_exceptions=True)
+        await asyncio.gather(*(_peticion([], []) for _ in range(6)))
+
+    asyncio.run(se_va())
+    assert nucleo_db.motor().pool.checkedout() == 0

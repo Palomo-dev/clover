@@ -28,6 +28,7 @@ const HUECO = "—";
 
 /** «Vencen hoy» con su barra: compara las colas de un vistazo. */
 function VencenEnCola({ c, mayor }: { c: ResumenCola; mayor: number }) {
+  if (!c.conAcceso) return <span className="pn-vencen">{HUECO}</span>;
   if (c.vencenHoy === null) {
     return (
       <span className="pn-vencen">
@@ -44,7 +45,7 @@ function VencenEnCola({ c, mayor }: { c: ResumenCola; mayor: number }) {
       </span>
     </>
   );
-  return c.conAcceso && c.vencenHoy > 0 ? (
+  return c.vencenHoy > 0 ? (
     <Link href={`${c.ruta}?vence=hoy`} className="pn-vencen" aria-label={`Abrir ${c.nombre} por lo que vence hoy: ${c.vencenHoy}`}>
       {cifra}
     </Link>
@@ -72,10 +73,12 @@ function FilaDeCola({ c, mayor, ahora }: { c: ResumenCola; mayor: number; ahora:
         <VencenEnCola c={c} mayor={mayor} />
       </td>
       <td className="cl-tabla__num">
-        <b>{c.pendientes ?? HUECO}</b>
+        <b>{(c.conAcceso ? c.pendientes : null) ?? HUECO}</b>
       </td>
       <td className="cl-tabla__num">
-        {c.riesgoAlto === null ? (
+        {!c.conAcceso ? (
+          HUECO
+        ) : c.riesgoAlto === null ? (
           <>
             <span aria-hidden="true">{HUECO}</span>
             <span className="cl-solo-lector">Esta cola no tiene puntaje del asistente</span>
@@ -84,9 +87,16 @@ function FilaDeCola({ c, mayor, ahora }: { c: ResumenCola; mayor: number; ahora:
           <b>{c.riesgoAlto}</b>
         )}
       </td>
-      <td className="cl-tabla__num pn-tenue">{c.masAntiguo ? cuando(c.masAntiguo, ahora) : HUECO}</td>
+      <td className="cl-tabla__num pn-tenue">{c.conAcceso && c.masAntiguo ? cuando(c.masAntiguo, ahora) : HUECO}</td>
     </tr>
   );
+}
+
+/** Dónde está lo que vence hoy, cuando no se sabe a qué hora vence lo primero. */
+function dondeVencen(colas: ResumenCola[]): string {
+  const con = colas.filter((c) => c.conAcceso && c.vencenHoy);
+  if (con.length === 0) return "Nada vence hoy";
+  return con.length > 2 ? `En ${con.length} colas` : `En ${con.map((c) => c.nombre).join(" y ")}`;
 }
 
 /** Un sorteo de hoy o de anoche, con lo que falta por hacer. */
@@ -168,7 +178,7 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
             className="is-negra"
             etiqueta="Vencen hoy"
             valor={numero(c.vencenHoy)}
-            detalle={primero ? `El primero a las ${hora(primero.vence)}, en ${NOMBRE_PANTALLA[primero.cola] ?? primero.cola}` : "Nada vence hoy"}
+            detalle={primero ? `El primero a las ${hora(primero.vence)}, en ${NOMBRE_PANTALLA[primero.cola] ?? primero.cola}` : dondeVencen(t.colas)}
           />
           <Cifra etiqueta="Pendientes" valor={numero(c.pendientes)} detalle={`en ${c.colas} colas`} />
           <Cifra

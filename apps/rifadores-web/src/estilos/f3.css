@@ -142,6 +142,7 @@
 .rw-m-nota{max-width:420px;margin:16px auto 0;text-align:center;font-size:.75rem;line-height:1rem;font-weight:500;letter-spacing:-.01em;color:var(--cl-texto-terciario);text-wrap:balance}
 .rw-m-chat.cl-chat{gap:0}
 .rw-m-chat > * + *{margin-top:10px}
+.rw-m-chat > * + .rw-m-suelto .cl-burbuja{margin-top:10px}
 .rw-m-chat .cl-chat__dia{margin-top:12px;padding:4px 0}
 .rw-m-chat .rw-m-nota{align-self:center}
 .rw-m-chat .cl-burbuja,.rw-ia-piezas .cl-burbuja{max-width:284px;line-height:1.3125rem}

@@ -3,11 +3,16 @@ con «Deshacer»; banco que devuelve; segunda aprobación rechazada en /admin/ap
 la entrega."""
 
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from app.core.db import nueva_sesion
+from app.core.errores import ErrorClover
+from app.modulos.acceso.modelos import Usuario
+from app.modulos.dinero_entrega import desembolsos
 from app.modulos.dinero_entrega.modelos import AsientoIdempotente, Desembolso
 from app.modulos.dinero_entrega.proveedores import aviso_firmado
 from tests.dinero_entrega import ayudas as a
@@ -193,6 +198,53 @@ def test_aviso_del_banco_a_la_vez_desde_dos_hilos(cliente, db, app):
     )
     assert a.saldo(db, "banco_clover", esc.rifa.id) == -liq["desembolso"]
     a.libro_cuadra(db)
+
+
+def _firmar_a_la_vez(monkeypatch, nombre: str, codigo: str, quienes) -> list[str]:
+    """Dos personas firman al mismo tiempo. La primera se demora con su firma a medio guardar: ahí llega la otra."""
+    dueno, atributo = {"pedir": (desembolsos.aprobaciones, "pedir"), "transferir": (desembolsos, "_transferir")}[nombre]
+    original = getattr(dueno, atributo)
+
+    def _con_pausa(*x, **k):
+        salida = original(*x, **k)
+        time.sleep(0.7)
+        return salida
+
+    monkeypatch.setattr(dueno, atributo, _con_pausa)
+    barrera = threading.Barrier(len(quienes))
+
+    def intento(ident) -> str:
+        with nueva_sesion() as s:
+            actor = s.get(Usuario, ident)
+            barrera.wait(timeout=30)
+            try:
+                return desembolsos.aprobar(s, actor, codigo, APRUEBA)["estado"]
+            except ErrorClover as e:
+                return f"{e.estado_http} {e.codigo}"
+
+    with ThreadPoolExecutor(len(quienes)) as ex:
+        return sorted(ex.map(intento, quienes))
+
+
+def test_dos_primeras_firmas_a_la_vez(cliente, db, monkeypatch):
+    esc, _ = _hasta_liquidar(cliente, db)
+    assert cliente.post(_url(esc, "/solicitud"), headers=esc.eq.camila.h).status_code == 200
+    quienes = [esc.eq.sofia.u.id, esc.eq.daniel.u.id]
+    db.commit()
+    salida = _firmar_a_la_vez(monkeypatch, "pedir", esc.rifa.codigo, quienes)
+    assert salida == ["409 YA_FIRMADA", "aprobacion_1"]
+    db.expire_all()
+    d = db.scalar(select(Desembolso))
+    assert d.aprobacion_id is not None and d.referencia_banco is None
+
+
+def test_dos_firmas_a_la_vez_cuando_basta_una_pagan_una_sola_vez(cliente, db, monkeypatch):
+    esc, _ = _hasta_liquidar(cliente, db, vendidos_extra=10)
+    assert cliente.post(_url(esc, "/solicitud"), headers=esc.eq.camila.h).status_code == 200
+    quienes = [esc.eq.sofia.u.id, esc.eq.daniel.u.id]
+    db.commit()
+    salida = _firmar_a_la_vez(monkeypatch, "transferir", esc.rifa.codigo, quienes)
+    assert salida == ["409 DESEMBOLSO_NO_POR_APROBAR", "en_transferencia"]
 
 
 def test_aviso_sin_firma_valida(cliente, db):

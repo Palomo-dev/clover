@@ -30,11 +30,11 @@ def _adelantar(horas: int = 2) -> None:
     reloj.fijar_desplazamiento(reloj.desplazamiento() + timedelta(hours=horas))
 
 
-def _falsas(cuerpo: bytes, cabeceras: dict[str, str]):
+def _falsas(cuerpo: bytes, cabeceras: dict[str, str], tocado=None):
     """El mismo aviso con la firma cambiada, sin firma y con el contenido tocado después de firmar."""
     yield cuerpo, {k: "0" * len(v) for k, v in cabeceras.items()}
     yield cuerpo, {}
-    yield cuerpo + b" ", cabeceras
+    yield tocado((cuerpo, cabeceras)) if tocado else (cuerpo + b" ", cabeceras)
 
 
 # ---- Pasarelas ----------------------------------------------------------------------------------------------------
@@ -108,7 +108,7 @@ def test_pasarela_avisos_desordenados(cliente, db, mesa, pago, orden, queda):
 
 
 def test_pasarela_firma_falsa(cliente, db, mesa, pago):
-    for falso in _falsas(*mesa.aviso("ev-1", pago, "aprobado")):
+    for falso in _falsas(*mesa.aviso("ev-1", pago, "aprobado"), getattr(mesa, "tocado", None)):
         r = _llega(cliente, falso)
         assert r.status_code == 401 and r.json()["error"]["codigo"] == "FIRMA_INVALIDA", r.text
     assert _quedo(db, pago) == ("pendiente", 0, [])
@@ -136,6 +136,8 @@ def test_pasarela_no_contesta(cliente, db, mesa, pago, monkeypatch):
 
 def test_pasarela_no_contesta_una_devolucion(cliente, db, esc, mesa, pago, monkeypatch):
     """No se sabe si la recibió: se le repite la misma, con la misma referencia, para que no devuelva dos veces."""
+    if not getattr(mesa, "recibe_devoluciones", True):
+        pytest.skip("Esta pasarela no recibe devoluciones: su prueba dice qué pasa.")
     _llega(cliente, mesa.aviso("ev-1", pago, "aprobado", 79_000))
     codigo = db.scalar(select(Devolucion.codigo))
     for quien in (esc.eq.sofia, esc.eq.daniel):

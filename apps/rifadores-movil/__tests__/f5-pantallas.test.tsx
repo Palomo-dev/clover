@@ -44,7 +44,7 @@ describe("flujo 5 · pantallas", () => {
     expect((await screen.findAllByText("$ 59.440.000"))[0]).toBeTruthy();
     expect(screen.getAllByText(/18\.240\.000/).length).toBeGreaterThan(0);
     expect(screen.getByText(/35\.408\.000/)).toBeTruthy();
-    expect(screen.getByText(/estimaciones con porcentajes de ejemplo/)).toBeTruthy();
+    expect(screen.getByText(/Son estimaciones\./)).toBeTruthy();
     expect(screen.getByText("Del 0000 al 0999. Ganan las tres últimas cifras del premio mayor.")).toBeTruthy();
   });
 
@@ -62,7 +62,7 @@ describe("flujo 5 · pantallas", () => {
     mockParametros = { variante: "normal" };
     await montar(<Numeros />);
     await fireEvent.press(await screen.findByText("100.000"));
-    expect(await screen.findByText(/en validación/i)).toBeTruthy();
+    expect(await screen.findByText(/Falta que el operador apruebe este tamaño/)).toBeTruthy();
   });
 
   it("R12 pide las dos casillas antes de abrir el pago", async () => {

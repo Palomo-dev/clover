@@ -361,7 +361,7 @@ export default function Sorteo() {
           ) : null}
         </View>
         <Texto nivel="pie" tono="secundario">
-          {`Si el número cae en un boleto sin vender, no hay ganador en ese intento: ${tipo === "aleatorio" ? "eliges una nueva fecha y Clover la aprueba." : "se sortea de nuevo entre los boletos vendidos."}`}
+          {`Si el número cae en un boleto sin vender, no hay ganador en ese intento: ${tipo === "aleatorio" ? "eliges una nueva fecha y Clover la aprueba." : "se sortea de nuevo entre los boletos vendidos, con el siguiente sorteo de la misma lotería."}`}
         </Texto>
       </View>
 

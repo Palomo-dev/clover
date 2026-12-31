@@ -35,6 +35,9 @@ function dibujoRifa(rifa: Pick<Rifa, "nombre"> & Partial<Pick<Rifa, "esCombo" | 
   return clave ? <DibujoPremio clave={clave} aire={aire} /> : null;
 }
 
+/** Si hay foto, mosaico de combo o dibujo del premio; si no, solo queda el dibujo de la categoría. */
+export const tieneImagen = (rifa: Pick<Rifa, "nombre" | "portada" | "esCombo" | "premios">): boolean => Boolean(rifa.portada) || dibujoRifa(rifa, undefined) !== null;
+
 /** Foto real del premio o, si no hay, su dibujo o el marcador de Clover. Nunca una foto de archivo. */
 export function FotoRifa({ rifa, imagen = rifa.portada, aire, ...resto }: { /** Cuánto del cuadro ocupa el dibujo, si no hay foto. */ aire?: number; rifa: Pick<Rifa, "categoria" | "nombre" | "portada"> & Partial<Pick<Rifa, "esCombo" | "premios">> } & Omit<FotoPremioProps, "alt" | "categoria">) {
   const dibujo = dibujoRifa(rifa, imagen, true, aire);

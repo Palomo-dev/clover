@@ -26,6 +26,7 @@ from tests.fabricas import (
     crear_rifador,
     crear_usuario,
     ir_a,
+    poner_fotos_a_la_verificacion,
 )
 from tests.social_contenido.ayudas import enviar_video, escenario, moderador, rifa_en_venta, video_directo
 from tests.test_rifadores import registrar_juridica, verificar
@@ -91,9 +92,9 @@ def test_en_observacion_la_identidad_la_ve_una_persona_y_se_compara(cliente, db)
     [fila] = cliente.get("/admin/verificaciones", headers=cabeceras(t)).json()["items"]
     assert fila["revision_automatica"]["en_observacion"] is True
     assert [x["clave"] for x in fila["revision_automatica"]["razones"]] == ["empresa_nueva"]
-    bien(
-        cliente.post(f"/admin/verificaciones/{fila['id']}/decision", headers=cabeceras(t), json={"decision": "aprobar"})
-    )
+    poner_fotos_a_la_verificacion(db)
+    aprobar = {"decision": "aprobar", "confirma_revision": True}
+    bien(cliente.post(f"/admin/verificaciones/{fila['id']}/decision", headers=cabeceras(t), json=aprobar))
     r = ultima(db, Area.IDENTIDAD, fila["id"])
     assert (r.accion, r.decision_persona) == (Accion.SOLO_ANOTADA, "aprobo")
     assert r.version_reglas.startswith("2026.12-")
@@ -114,6 +115,7 @@ def test_un_rojo_de_identidad_no_se_rechaza_solo_y_aprobarlo_pide_explicacion(cl
     r = ultima(db, Area.IDENTIDAD, fila["id"])
     assert (r.color, r.accion) == (Color.ROJO, Accion.FRENADA)
     url = f"/admin/verificaciones/{fila['id']}/decision"
+    poner_fotos_a_la_verificacion(db)
     corta = cliente.post(url, headers=cabeceras(t), json={"decision": "aprobar", "confirma_revision": True})
     assert corta.status_code == 422
     nota = "Lo llamamos por video y es la misma persona de la cédula."

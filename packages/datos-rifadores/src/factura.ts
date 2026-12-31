@@ -87,6 +87,20 @@ export function notaDeSerial(l: LecturaSerial, escrito: string): string | undefi
   return 'Lo leímos de la foto. Revisa que esté igual.';
 }
 
+/** Los rechazos que son del archivo: con el mismo no se puede insistir (el que no se pudo leer ya ni siquiera está guardado). */
+const DEL_ARCHIVO = new Set(['CERTIFICADO_NO_SIRVE', 'FACTURA_A_NOMBRE_DE_OTRO', 'TRADICION_A_NOMBRE_DE_OTRO', 'ARCHIVO_INVALIDO']);
+const DEL_NUMERO = new Set(['VIN_INVALIDO', 'IMEI_INVALIDO', 'FALTA_SERIAL']);
+
+/** Por qué no se guardó un papel y qué hay que cambiar: el archivo, el número escrito o nada (se puede reintentar igual). */
+export interface FalloPapel {
+  texto: string;
+  de: 'archivo' | 'numero' | null;
+}
+export function falloDePapel(e: unknown, texto: string): FalloPapel {
+  const codigo = e instanceof ErrorRepositorio ? e.codigoApi : '';
+  return { texto, de: DEL_ARCHIVO.has(codigo) ? 'archivo' : DEL_NUMERO.has(codigo) ? 'numero' : null };
+}
+
 /** El motivo cuando la factura no sirve o es de otra persona; null si solo falló la lectura y se puede reintentar. */
 export function facturaNoSirve(e: unknown): string | null {
   return e instanceof ErrorRepositorio && e.codigo === 'invalido' ? e.message : null;

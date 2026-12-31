@@ -32,6 +32,11 @@ Parameters:
     Type: String
     Default: simulado
     AllowedValues: [simulado, opentimestamps]
+  Generador:
+    Type: String
+    Default: propio
+    AllowedValues: [simulado, propio]
+    Description: Numero al azar. propio - lista sellada mas el faro publico drand. Ver docs/numero-aleatorio-en-produccion.md
   # Leer una cédula ocupa unos 700 MB y un procesador entero por varios segundos (módulo `identidad`).
   Procesador: { Type: Number, Default: 1024, AllowedValues: [512, 1024, 2048] }
   Memoria: { Type: Number, Default: 2048, AllowedValues: [1024, 2048, 4096] }
@@ -43,6 +48,11 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Si 20-base se aplico con UsaAsistente=si y su llave ya esta puesta.
+  UsaWompi:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Si 20-base se aplico con UsaWompi=si y sus llaves ya estan puestas. En ensayo, las de pruebas.
   UsaMux:
     Type: String
     Default: "no"
@@ -80,6 +90,7 @@ Conditions:
   ConAsistente: !Equals [!Ref UsaAsistente, "si"]
   ConMux: !Equals [!Ref UsaMux, "si"]
   ConMensajes: !Equals [!Ref UsaMensajes, "si"]
+  ConWompi: !Equals [!Ref UsaWompi, "si"]
 
 Resources:
   Registro:
@@ -156,10 +167,13 @@ Resources:
             - { Name: CLOVER_S3_PREFIJO, Value: clover/ }
             - { Name: CLOVER_S3_ESTILO_RUTA, Value: "false" }
             - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_URL_API, Value: !Sub "https://api.${Dominio}" }
+            - { Name: CLOVER_PASARELA, Value: !If [ConWompi, wompi, simulada] }
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
             - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
+            - { Name: CLOVER_TRN_GENERADOR, Value: !Ref Generador }
             - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
             # La red privada: CloudFront entra por ella y el balanceador anota la IP de la persona.
@@ -178,6 +192,22 @@ Resources:
             - { Name: CLOVER_PASARELA_SECRETO, ValueFrom: !ImportValue clover-secreto-pasarela }
             - { Name: CLOVER_BANCO_SECRETO, ValueFrom: !ImportValue clover-secreto-banco }
             - { Name: CLOVER_BOVEDA_CLAVES, ValueFrom: !ImportValue clover-secreto-boveda }
+            - !If
+              - ConWompi
+              - { Name: CLOVER_WOMPI_LLAVE_PUBLICA, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":llave_publica::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConWompi
+              - { Name: CLOVER_WOMPI_LLAVE_PRIVADA, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":llave_privada::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConWompi
+              - { Name: CLOVER_WOMPI_SECRETO_EVENTOS, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":secreto_eventos::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConWompi
+              - { Name: CLOVER_WOMPI_SECRETO_INTEGRIDAD, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":secreto_integridad::"]] }
+              - !Ref AWS::NoValue
             - !If
               - ConAsistente
               - { Name: ANTHROPIC_API_KEY, ValueFrom: !ImportValue clover-secreto-asistente }
@@ -284,10 +314,13 @@ Resources:
             - { Name: CLOVER_S3_PREFIJO, Value: clover/ }
             - { Name: CLOVER_S3_ESTILO_RUTA, Value: "false" }
             - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_URL_API, Value: !Sub "https://api.${Dominio}" }
+            - { Name: CLOVER_PASARELA, Value: !If [ConWompi, wompi, simulada] }
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
             - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
+            - { Name: CLOVER_TRN_GENERADOR, Value: !Ref Generador }
             - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
             # La red privada: CloudFront entra por ella y el balanceador anota la IP de la persona.
@@ -306,6 +339,22 @@ Resources:
             - { Name: CLOVER_PASARELA_SECRETO, ValueFrom: !ImportValue clover-secreto-pasarela }
             - { Name: CLOVER_BANCO_SECRETO, ValueFrom: !ImportValue clover-secreto-banco }
             - { Name: CLOVER_BOVEDA_CLAVES, ValueFrom: !ImportValue clover-secreto-boveda }
+            - !If
+              - ConWompi
+              - { Name: CLOVER_WOMPI_LLAVE_PUBLICA, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":llave_publica::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConWompi
+              - { Name: CLOVER_WOMPI_LLAVE_PRIVADA, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":llave_privada::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConWompi
+              - { Name: CLOVER_WOMPI_SECRETO_EVENTOS, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":secreto_eventos::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConWompi
+              - { Name: CLOVER_WOMPI_SECRETO_INTEGRIDAD, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":secreto_integridad::"]] }
+              - !Ref AWS::NoValue
             - !If
               - ConAsistente
               - { Name: ANTHROPIC_API_KEY, ValueFrom: !ImportValue clover-secreto-asistente }

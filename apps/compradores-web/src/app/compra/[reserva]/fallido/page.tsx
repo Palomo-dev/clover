@@ -2,7 +2,8 @@
 
 /**
  * C8 · Pago fallido o reserva vencida (tableros FalloPago y FalloVencida): `?motivo=pago|vencida`.
- * Los números ya quedaron libres; su estado se lee en vivo para no prometer que siguen libres.
+ * Tras un pago rechazado la reserva sigue hasta que venza: con ella se intenta de nuevo. Si ya no sirve, los números
+ * quedaron libres y su estado se lee en vivo para no prometer que siguen libres.
  */
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -31,18 +32,21 @@ export default function PaginaFallido() {
       rifaId = reserva.rifaId;
       numeros = reserva.numeros;
     }
+    const reserva = vencida || id === 'nueva' ? null : await r.reserva(id).catch(() => null);
+    const viva = reserva !== null && reserva.vigente !== false && Date.parse(reserva.vence) > Date.now();
     // La reserva no debe quedar viva si se llegó aquí por otro camino.
-    if (id !== 'nueva') await r.liberarReserva(id).catch(() => undefined);
+    if (id !== 'nueva' && !viva) await r.liberarReserva(id).catch(() => undefined);
     const estados = await Promise.all(numeros.map((n) => r.buscarNumero(rifaId, n)));
     // Referencia del intento rechazado: la guardó C6 con el resultado del pago.
     const intento = memoria.pago(id);
-    return { rifaId, estados, origen: recordada?.origen ?? memoria.origen(rifaId) ?? `/rifas/${rifaId}`, intento };
-  }, [id, params]);
+    return { rifaId, estados, viva, origen: recordada?.origen ?? memoria.origen(rifaId) ?? `/rifas/${rifaId}`, intento };
+  }, [id, params, vencida]);
 
   const datos = consulta.estado === 'listo' ? consulta.datos : null;
   const libres = datos?.estados.filter((n) => estadoVisible(n) === 'disponible').map((n) => n.numero) ?? [];
   const volverAElegir = datos ? `/rifas/${datos.rifaId}/numeros${libres.length ? `?numeros=${libres.join(',')}` : ''}` : '/rifas';
 
+  const viva = datos?.viva ?? false;
   const varios = (datos?.estados.length ?? 2) > 1;
 
   return (
@@ -56,7 +60,7 @@ export default function PaginaFallido() {
           <p className="cw-com__apoyo">
             {vencida
               ? `${parametros ? `Pasaron los ${parametros.textos.reserva} sin recibir el pago` : 'No recibimos el pago a tiempo'}. No se hizo ningún cobro.`
-              : 'La pasarela lo rechazó. No se hizo ningún cobro.'}
+              : `La pasarela lo rechazó. No se hizo ningún cobro.${viva ? ` ${varios ? 'Tus números siguen reservados' : 'Tu número sigue reservado'} mientras se acaba el tiempo.` : ''}`}
           </p>
           <h2>Tus números</h2>
           {consulta.estado === 'cargando' ? (
@@ -66,13 +70,13 @@ export default function PaginaFallido() {
           ) : (
             <ul className="cw-tarjeta" aria-live="polite">
               {datos?.estados.map((n) => {
-                const libre = estadoVisible(n) === 'disponible';
+                const libre = viva || estadoVisible(n) === 'disponible';
                 return (
                   <li key={n.numero}>
                     <b>{n.numero}</b>
                     {/* En C8 «Tuyo» no aplica: ese número ya lo compraste en otra compra. */}
                     <span className={`cl-etiqueta${libre ? ' cl-etiqueta--exito' : ''}`}>
-                      {estadoVisible(n) === 'reservado' ? 'Ya lo reservaron' : textoEstadoNumero(n, { tuyoComo: 'vendido' })}
+                      {viva ? 'Reservado para ti' : estadoVisible(n) === 'reservado' ? 'Ya lo reservaron' : textoEstadoNumero(n, { tuyoComo: 'vendido' })}
                     </span>
                   </li>
                 );
@@ -80,8 +84,8 @@ export default function PaginaFallido() {
             </ul>
           )}
           <div className="cw-com__acciones">
-            <Link className="cl-btn" href={volverAElegir}>
-              {vencida ? (varios ? 'Volver a elegirlos' : 'Volver a elegirlo') : 'Volver a elegir'}
+            <Link className="cl-btn" href={viva ? `/compra/${id}/pago` : volverAElegir}>
+              {viva ? 'Intentar de nuevo' : vencida ? (varios ? 'Volver a elegirlos' : 'Volver a elegirlo') : 'Volver a elegir'}
             </Link>
             {vencida ? (
               <Link className="cl-enlace" href="/rifas">

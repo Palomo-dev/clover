@@ -2,8 +2,10 @@
  * Estado local del flujo 3: la foto de perfil (el repositorio todavía no la guarda) y, mientras la app está abierta,
  * los cambios de cada conversación que ya se mandaron al repositorio, para que se vean de una vez en todas las pantallas.
  */
-import { type Conversacion } from "@clover/datos-compradores";
+import { type Conversacion, type RepositorioCompradores } from "@clover/datos-compradores";
+import { fotoEnAncho } from "@clover/tokens/fotos";
 import { useSyncExternalStore } from "react";
+import { aDataUrl } from "@/datos/documentos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 
@@ -38,12 +40,24 @@ export function useEstadoF3(): EstadoF3 {
   );
 }
 
+/** La API da la foto propia como ruta: una imagen se pide sin la sesión, y si está oculta no la entrega. */
+export const esFotoPropia = (foto: string | null | undefined): foto is string => Boolean(foto?.startsWith("/perfiles/"));
+
+/** Lista para pintar. La que ya es una dirección completa, o la que se acaba de elegir, queda igual. */
+export const bajarFotoPropia = async (r: RepositorioCompradores, foto: string): Promise<string> => (esFotoPropia(foto) ? aDataUrl((await r.descargar(fotoEnAncho(foto, 320))).contenido) : foto);
+
 /** La foto de quien usa la app, donde salga: la recién elegida o la del servidor. */
 export function useMiFoto(): string | null {
   const { sesion } = useApp();
   const { fotoPerfil } = useEstadoF3();
   const id = sesion?.id;
-  const carga = useCarga(async (r) => (id ? ((await r.perfilComprador(id).catch(() => null))?.foto ?? null) : null), [id]);
+  const carga = useCarga(
+    async (r) => {
+      const foto = id ? (await r.perfilComprador(id).catch(() => null))?.foto : undefined;
+      return foto ? bajarFotoPropia(r, foto).catch(() => null) : null;
+    },
+    [id],
+  );
   if (!id) return null;
   return id in fotoPerfil ? (fotoPerfil[id] ?? null) : (carga.datos ?? null);
 }

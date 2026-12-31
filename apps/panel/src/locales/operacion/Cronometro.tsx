@@ -16,12 +16,15 @@ export function Cronometro({ segundos, sentido, refrescar }: {
   refrescar?: number;
 }) {
   const router = useRouter();
-  const [pasados, setPasados] = useState(0);
+  // Se cuenta desde la última cifra que llegó: con una nueva, lo que había corrido ya no sirve.
+  const desde = `${sentido} ${segundos}`;
+  const [corrido, setCorrido] = useState({ desde, segundos: 0 });
+  const pasados = corrido.desde === desde ? corrido.segundos : 0;
   useEffect(() => {
     const inicio = Date.now();
-    const t = setInterval(() => setPasados(Math.floor((Date.now() - inicio) / 1000)), 1000);
+    const t = setInterval(() => setCorrido({ desde, segundos: Math.floor((Date.now() - inicio) / 1000) }), 1000);
     return () => clearInterval(t);
-  }, [segundos]);
+  }, [desde]);
   const valor = sentido === "baja" ? segundos - pasados : segundos + pasados;
   const llego = sentido === "baja" && segundos > 0 && valor <= 0;
   const vuelta = llego ? -1 : refrescar && pasados > 0 ? Math.floor(pasados / refrescar) : 0;

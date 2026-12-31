@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 583 esquemas · 711 operaciones (658 «listo») · 0 rutas pendientes
+ * 585 esquemas · 713 operaciones (658 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -830,6 +830,22 @@ export interface CompraSalida {
   boleto_id: string;
   valor: number;
   devuelto: number;
+}
+
+/** Una persona que compró en mi rifa. Sin nombre, documento ni contacto. */
+export interface CompradorDeRifa {
+  /** Para distinguir las filas (varias personas pueden no tener alias) */
+  clave: string;
+  /** Su alias, o «Comprador» si no tiene. */
+  alias: string;
+  /** Ruta de su foto; null si no tiene o no la muestra. */
+  foto_url: string | null;
+  /** Todos sus boletos vigentes en esta rifa. */
+  boletos: number;
+  /** Su número, solo si tiene un boleto. */
+  numero: number | null;
+  /** Fecha y hora ISO 8601. */
+  ultima_compra: string;
 }
 
 /** Nunca lleva nombre, teléfono, documento ni correo: el rifador solo conoce el alias. */
@@ -2230,6 +2246,8 @@ export interface FechaDelSorteo {
   puedes_cambiar: boolean;
   razon: string | null;
   compradores: number;
+  /** Los días en que juega la lotería, ya corridos por los festivos. Otro día se puede, con advertencia. */
+  dias_de_juego: string[];
   cambios: CambioFecha[];
 }
 
@@ -2634,6 +2652,8 @@ export interface InfoEntorno {
   ventas_suspendidas?: boolean;
   /** Texto para mostrar mientras estén suspendidas. */
   aviso_ventas?: string | null;
+  /** true: se paga en la página de la pasarela (url_pasarela) */
+  pago_externo?: boolean;
 }
 
 export interface IngresoPanel {
@@ -3359,6 +3379,14 @@ export interface Pagina_AvisoSalida_ {
 
 export interface Pagina_CertificadoPanel_ {
   items: CertificadoPanel[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+export interface Pagina_CompradorDeRifa_ {
+  items: CompradorDeRifa[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -5635,6 +5663,8 @@ export interface SorteoSalida {
   /** Fecha y hora ISO 8601. */
   siguiente_sorteo: string | null;
   lugar: LugarSalida;
+  /** Falso en un borrador en el que todavía nadie eligió dónde se vende: `lugar` trae el de omisión. */
+  lugar_elegido: boolean;
 }
 
 /** «Sugerencia del asistente» (proveedor `riesgo_rifas`, dueño: asistente). Nunca decide: sugiere. */
@@ -6343,8 +6373,9 @@ export interface app__modulos__respaldo__rutas__Respuesta {
  *   además abre una alerta para cumplimiento con las dos cuentas).
  * - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad`, `cedula_registrada` o los
  *   dos de identidad repetida queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
- * - Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y
- *   `confirma_revision: true` («Revisé la cédula y la selfie…»).
+ * - Aprobar: `confirma_revision: true` («Revisé la cédula y la selfie…») siempre, y `nota` (o `motivo`) de al menos
+ *   20 caracteres cuando el proveedor no aprobó solo. Sin las fotos ni videollamada agendada, 422
+ *   VERIFICACION_SIN_FOTOS.
  * - Aprobar cuando su cara se parece a la de otra cuenta: `personas_distintas: true` y la nota; si falta, 422
  *   IDENTIDAD_REPETIDA.
  */
@@ -7525,6 +7556,27 @@ export interface Operaciones {
     cuerpo: PolizaEntrada;
     salida: RifaDetalle;
   };
+  /** Quiénes compraron: una fila por persona con el total de sus boletos vigentes (R14) · fuera_del_plan */
+  'GET /rifador/rifas/{codigo}/compradores': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** recientes: última compra; boletos: quien más lleva. */
+      orden?: 'recientes' | 'boletos';
+      /** Parte del alias. */
+      alias?: string;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Pagina_CompradorDeRifa_;
+  };
   /** Revisa y paga: bloques, pago previo con la fuente de cada porcentaje, faltantes y cupo (R12) · R12 · listo */
   'GET /rifador/rifas/{codigo}/resumen': {
     ruta: {
@@ -8304,6 +8356,19 @@ export interface Operaciones {
     };
     cuerpo: never;
     salida: EstadoDePago;
+  };
+  /** A donde vuelve quien pagó en la página de la pasarela: se le pregunta a ella cómo quedó · fuera_del_plan */
+  'GET /pagos/{referencia}/vuelta': {
+    ruta: {
+      referencia: string;
+    };
+    consulta: {
+      /** El identificador que puso la pasarela. */
+      id?: string;
+    };
+    encabezados: never;
+    cuerpo: never;
+    salida: unknown;
   };
   /** Pasarela simulada: decide el final del pago y envía el aviso firmado (solo local y ensayo) · Ensayo · listo */
   'POST /ensayo/pasarela/{referencia}/resultado': {
@@ -15666,6 +15731,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /rifador/rifas/{codigo}/serial/lectura': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/serial/lectura', operacion: 'leer_serial_rifador_rifas__codigo__serial_lectura_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
   'DELETE /rifador/rifas/{codigo}/evidencias/{evidencia_id}': { metodo: 'DELETE', ruta: '/rifador/rifas/{codigo}/evidencias/{evidencia_id}', operacion: 'quitar_evidencia_rifador_rifas__codigo__evidencias__evidencia_id__delete', estado: 'listo', exitos: [204], cuerpoRequerido: false },
   'PUT /rifador/rifas/{codigo}/poliza': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/poliza', operacion: 'poliza_rifador_rifas__codigo__poliza_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /rifador/rifas/{codigo}/compradores': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/compradores', operacion: 'compradores_de_rifa_rifador_rifas__codigo__compradores_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /rifador/rifas/{codigo}/resumen': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/resumen', operacion: 'resumen_rifador_rifas__codigo__resumen_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /rifador/rifas/{codigo}/pago-previo': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/pago-previo', operacion: 'pago_previo_rifador_rifas__codigo__pago_previo_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'POST /rifador/rifas/{codigo}/envio': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/envio', operacion: 'envio_rifador_rifas__codigo__envio_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
@@ -15721,6 +15787,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /verificador/{codigo}': { metodo: 'GET', ruta: '/verificador/{codigo}', operacion: 'verificar_verificador__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /pasarela/notificaciones': { metodo: 'POST', ruta: '/pasarela/notificaciones', operacion: 'notificacion_pasarela_notificaciones_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /pagos/{referencia}': { metodo: 'GET', ruta: '/pagos/{referencia}', operacion: 'estado_pago_pagos__referencia__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /pagos/{referencia}/vuelta': { metodo: 'GET', ruta: '/pagos/{referencia}/vuelta', operacion: 'vuelta_pagos__referencia__vuelta_get', estado: 'fuera_del_plan', exitos: [], cuerpoRequerido: false },
   'POST /ensayo/pasarela/{referencia}/resultado': { metodo: 'POST', ruta: '/ensayo/pasarela/{referencia}/resultado', operacion: 'simular_ensayo_pasarela__referencia__resultado_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /admin/rifas/{codigo}/cierre-ventas': { metodo: 'POST', ruta: '/admin/rifas/{codigo}/cierre-ventas', operacion: 'cerrar_ventas_admin_rifas__codigo__cierre_ventas_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/rifas/{codigo}/reporte-previo': { metodo: 'POST', ruta: '/admin/rifas/{codigo}/reporte-previo', operacion: 'reenviar_reporte_admin_rifas__codigo__reporte_previo_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },

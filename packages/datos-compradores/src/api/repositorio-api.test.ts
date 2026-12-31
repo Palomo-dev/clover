@@ -712,8 +712,25 @@ describe('mapeo', () => {
     expect(loteriaDe('boyaca')).toBe('Boyacá');
     expect(loteriaDe({ codigo: 'tolima', nombre: 'Lotería del Tolima' })).toBe('Tolima');
     expect(loteriaDe('huila')).toBe('Huila');
+    expect(loteriaDe('Número aleatorio')).toBe('');
     expect(titularCorto('Laura Restrepo')).toBe('Laura R.');
     expect(titularCorto('Laura R.')).toBe('Laura R.');
+    // Con dos nombres o dos apellidos manda el nombre público de la API; sin él, nunca se adivina el apellido.
+    const publica = { nombres: 'Laura Isabel', apellidos: 'Restrepo', nombre_publico: 'Laura R.' };
+    expect(titularCorto('Laura Isabel Restrepo', publica)).toBe('Laura R.');
+    expect(titularCorto('Laura Isabel Restrepo')).toBe('Laura');
+    expect(titularCorto('Laura Restrepo Gómez', { nombres: 'Laura', apellidos: 'Restrepo Gómez', nombre_publico: 'Laura R.' })).toBe('Laura R.');
+    expect(titularCorto('Ana Gil', publica)).toBe('Ana G.');
+  });
+
+  it('mis boletos con dos nombres salen con la inicial del apellido', async () => {
+    const lista = structuredClone(misBoletos);
+    for (const g of lista.items) for (const b of g.boletos) b.titular = 'Laura Isabel Restrepo';
+    const { repo } = repoCon(
+      { ...rutasRifa, 'GET /boletos': conSesion(lista), 'GET /usuarios/yo': conSesion({ ...usuario, nombres: 'Laura Isabel', apellidos: 'Restrepo', nombre_publico: 'Laura R.' }) },
+      { token: () => TOKEN },
+    );
+    expect(new Set((await repo.boletos()).map((b) => b.boleto.titular))).toEqual(new Set(['Laura R.']));
   });
 
   it('lleva la ficha de C2 a la rifa del dominio, con el rifador US-… y el grupo de la lista única', async () => {
@@ -1177,6 +1194,20 @@ describe('acceso con código', () => {
       autoriza_datos: true,
     });
   });
+
+  it('si la API rechaza un dato de C5, dice cuál', async () => {
+    const datos = { contacto: 'laura@ejemplo.com', nombre: 'Laura', apellido: 'Restrepo', tipoDocumento: 'CC', documento: '1000004821', mayorDeEdad: true, aceptaTerminos: true };
+    const campos = async (estado: number, codigo: string, mensaje: string, detalles = {}) => {
+      const { repo } = repoCon({ 'PUT /usuarios/yo/datos': () => ({ estado, cuerpo: { error: { codigo, mensaje, detalles } } }) }, { token: () => TOKEN });
+      const e = await repo.registrar(datos).catch((x: unknown) => x as ErrorDatos);
+      return ((e as ErrorDatos).detalle as { campos?: unknown }).campos;
+    };
+    expect(await campos(422, 'DATO_INVALIDO', 'Sin números.', { campo: 'apellidos' })).toEqual({ apellido: 'Sin números.' });
+    expect(await campos(409, 'DOCUMENTO_YA_REGISTRADO', 'Este documento ya tiene una cuenta.')).toEqual({ documento: 'Este documento ya tiene una cuenta.' });
+    const validacion = { campos: [{ campo: 'nombres', problema: '«nombres»: escribe máximo 80 caracteres.', tipo: 'string_too_long' }] };
+    expect(await campos(422, 'DATOS_INVALIDOS', 'Revisa los datos.', validacion)).toEqual({ nombre: 'Escribe máximo 80 caracteres.' });
+    expect(await campos(500, 'ERROR_INTERNO', 'Algo salió mal.')).toBeUndefined();
+  });
 });
 
 
@@ -1501,6 +1532,37 @@ describe('reserva y pago', () => {
     ingresar();
     expect((await repo.pagar(RESERVA, 'nequi')).estado).toBe('aprobado');
     expect(llamadas.some((l) => l.ruta.endsWith('/asociacion'))).toBe(true);
+  });
+
+  it('si se paga en la página de la pasarela, la abre y espera; un pago que ya empezó la vuelve a abrir', async () => {
+    const abiertas: string[] = [];
+    let empezado = false;
+    let consultas = 0;
+    const url = 'https://pagos.prueba/p/?reference=PAG-0009';
+    const { repo, llamadas } = repoCon(
+      {
+        ...rutasRifa,
+        'GET /entorno': () => ({ cuerpo: { entorno: 'ensayo', es_ensayo: true, pago_externo: true } }),
+        [`POST /reservas/${RESERVA}/pagos`]: () => {
+          if (empezado) return { estado: 409, cuerpo: error('PAGO_EN_CURSO', 'Ya hay un pago en curso.', { referencia: 'PAG-0009', url_pasarela: url }) };
+          empezado = true;
+          return { estado: 201, cuerpo: { referencia: 'PAG-0009', estado: 'pendiente', url_pasarela: url } };
+        },
+        [`GET /reservas/${RESERVA}/resultado`]: () => ({
+          cuerpo:
+            ++consultas < 3
+              ? { reserva_id: RESERVA, rifa_codigo: MOTO, tipo: 'confirmando_pago', titulo: 'Estamos confirmando tu pago', textos: [] }
+              : { reserva_id: RESERVA, rifa_codigo: MOTO, tipo: 'pago_fallido', titulo: 'El pago no se completó', textos: ['No pasó.'] },
+        }),
+      },
+      { token: () => TOKEN, abrirPasarela: async (u) => void abiertas.push(u) },
+    );
+    expect(await repo.pagoExterno()).toBe(true);
+    expect((await repo.pagar(RESERVA, 'pse')).estado).toBe('rechazado');
+    expect((await repo.pagar(RESERVA, 'pse')).estado).toBe('rechazado');
+    expect(abiertas).toEqual([url, url]);
+    expect(await repo.resultadoPago(RESERVA, 'PAG-0009')).toMatchObject({ estado: 'rechazado', referencia: 'PAG-0009' });
+    expect(llamadas.some((l) => l.ruta.startsWith('/ensayo/'))).toBe(false);
   });
 
   it('simula el rechazo con la pasarela de ensayo (C8)', async () => {

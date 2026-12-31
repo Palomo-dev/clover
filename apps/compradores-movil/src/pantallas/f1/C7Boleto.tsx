@@ -232,7 +232,7 @@ export default function C7Boleto() {
                         rifador={datos.rifador}
                         nivel={nivelDe(b.rifa)}
                         sorteo={fecha(b.rifa.fechaSorteo)}
-                        loteria={b.rifa.loteria}
+                        loteria={nombreLoteria(b.rifa.loteria)}
                         valor={pesos(b.boleto.valor, b.boleto.moneda)}
                         titular={b.boleto.titular}
                         alCopiar={() => void copiarCodigo(b.boleto.codigo)}

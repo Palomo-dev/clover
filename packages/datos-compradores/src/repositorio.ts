@@ -444,6 +444,10 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   liberarReserva(id: Id): Promise<void>;
   /** Pasarela simulada en ejemplo; la app nunca ve datos de tarjeta. Pide sesión. */
   pagar(reservaId: Id, medio: MedioPago, opciones?: OpcionesPago): Promise<ResultadoPago>;
+  /** Se paga en la página de la pasarela: la app no muestra un formulario propio, llama `pagar` de una vez. */
+  pagoExterno(): Promise<boolean>;
+  /** Espera el resultado de un pago que ya empezó: la persona vuelve de la página de la pasarela. Pide sesión. */
+  resultadoPago(reservaId: Id, referencia: string): Promise<ResultadoPago>;
 
   // Boletos y premio (C9 a C14)
   boletos(): Promise<BoletoConRifa[]>;

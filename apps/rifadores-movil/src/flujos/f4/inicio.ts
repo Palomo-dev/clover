@@ -19,7 +19,7 @@ export function textoCupo(usadas: number, maximo: number, mes: string, proxima?:
   const quedan = Math.max(0, maximo - usadas);
   if (quedan === 0) return { titulo: `Ya creaste ${maximo} rifas en ${mes}`, detalle: proxima ? `Podrás crear otra desde el ${formatearFecha(proxima)}.` : "Podrás crear otra el mes que viene." };
   const detalle = "Cuentan por el mes en que las envías a revisión.";
-  if (usadas === 0) return { titulo: `Tienes ${maximo} rifas en ${mes}`, detalle };
+  if (usadas === 0) return { titulo: `Puedes crear ${maximo} ${maximo === 1 ? "rifa" : "rifas"} en ${mes}`, detalle };
   return { titulo: quedan === 1 ? `Te queda 1 rifa en ${mes}` : `Te quedan ${quedan} rifas en ${mes}`, detalle };
 }
 

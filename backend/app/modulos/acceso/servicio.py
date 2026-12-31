@@ -527,6 +527,17 @@ def cerrar_sesion(db: Session, token: str) -> None:
         db.commit()
 
 
+def exigir_nombre_sin_numeros(campo: str, valor: str) -> None:
+    """El boleto sale a este nombre: tiene que ser el del documento, y ninguno lleva números."""
+    if any(c.isdigit() for c in valor):
+        raise ErrorClover(
+            "DATO_INVALIDO",
+            "Escríbelo como aparece en tu documento, sin números.",
+            422,
+            detalles={"campo": campo},
+        )
+
+
 def completar_datos(db: Session, usuario: Usuario, datos: dict[str, Any], idioma: str | None = None) -> Usuario:
     from app.modulos.internacional import textos
 
@@ -535,6 +546,8 @@ def completar_datos(db: Session, usuario: Usuario, datos: dict[str, Any], idioma
         raise ErrorClover("MAYORIA_DE_EDAD_REQUERIDA", "Para comprar debes ser mayor de 18 años.", 422)
     if not datos.get("acepta_terminos") or not datos.get("autoriza_datos"):
         raise ErrorClover("AUTORIZACION_REQUERIDA", "Necesitamos tu autorización para crear la cuenta.", 422)
+    exigir_nombre_sin_numeros("nombres", datos["nombres"])
+    exigir_nombre_sin_numeros("apellidos", datos["apellidos"])
     numero = re.sub(r"\s", "", datos["numero_documento"])
     if not numero.isalnum() or (datos["tipo_documento"] in ("cc", "ce") and not numero.isdigit()):
         raise ErrorClover("DOCUMENTO_INVALIDO", "Escribe solo números, sin puntos ni espacios.", 422)

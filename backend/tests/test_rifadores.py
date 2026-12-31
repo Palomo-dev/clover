@@ -24,6 +24,7 @@ from tests.fabricas import (
     crear_usuario,
     en_bogota,
     ir_a,
+    poner_fotos_a_la_verificacion,
     registrar_cuenta,
     vender,
 )
@@ -350,8 +351,12 @@ def test_revision_manual_resuelta_por_un_administrador(cliente, db):
     assert cliente.post(url, headers=h, json={"decision": "aprobar"}).status_code == 403  # el rifador tampoco
 
     ir_a(en_bogota(date(2025, 3, 3), "14:30"))
-    # El proveedor no aprobó solo: el servidor pide la nota de 20 caracteres y, si llega la casilla, marcada.
-    sin_nota = cliente.post(url, headers=cabeceras(t_admin), json={"decision": "aprobar"})
+    # Las fotos de este envío son un texto, no archivos: así no se aprueba.
+    sin_fotos = cliente.post(url, headers=cabeceras(t_admin), json={"decision": "aprobar", "confirma_revision": True})
+    assert sin_fotos.json()["error"]["codigo"] == "VERIFICACION_SIN_FOTOS"
+    poner_fotos_a_la_verificacion(db)
+    # El proveedor no aprobó solo: el servidor pide la casilla y la nota de 20 caracteres.
+    sin_nota = cliente.post(url, headers=cabeceras(t_admin), json={"decision": "aprobar", "confirma_revision": True})
     assert sin_nota.status_code == 422 and sin_nota.json()["error"]["codigo"] == "MOTIVO_REQUERIDO"
     casilla_sin_marcar = cliente.post(
         url, headers=cabeceras(t_admin), json={"decision": "aprobar", "confirma_revision": False}

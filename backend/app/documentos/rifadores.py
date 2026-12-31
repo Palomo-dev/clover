@@ -63,7 +63,8 @@ def reglamento(r: Rifa, version: date) -> bytes:
         "Si el número ganador no se vendió, la rifa se sortea de nuevo entre los vendidos, con el siguiente sorteo de la misma "
         "lotería. Te avisamos la fecha."
         if r.loteria
-        else "Si el número ganador no se vendió, se pide otro número al azar el mismo día, hasta que gane un boleto vendido."
+        else "Si el número ganador no se vendió, la rifa se sortea de nuevo entre los vendidos, en una fecha nueva que aprueba "
+        "Clover. Te avisamos la fecha."
     )
     minimo = f" La compra mínima es de {r.compra_minima} boletos." if r.compra_minima else ""
     un_premio = r.premios[0]

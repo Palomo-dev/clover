@@ -158,7 +158,7 @@ export default function Perfil() {
                 </View>
               ) : null}
               <Texto nivel="pie" tono="secundario">
-                {datos.ciudad} · En Clover desde {datos.enCloverDesde.split("-").reverse().join("/")}
+                {datos.ciudad ? `${datos.ciudad} · ` : ""}En Clover desde {datos.enCloverDesde.split("-").reverse().join("/")}
               </Texto>
             </View>
           </View>

@@ -51,7 +51,7 @@ export function BoletoTalon({
     ...(rifa.cambioFecha ? { sorteoAntes: fecha(rifa.cambioFecha.antes) } : {}),
     valor: pesos(boleto.valor, boleto.moneda),
     titular: boleto.titular,
-    loteria: rifa.loteria,
+    loteria: nombreLoteria(rifa.loteria),
     nivel: nivelDe(rifa),
     estado: ESTADO[boleto.estado],
     alAbrirQr,

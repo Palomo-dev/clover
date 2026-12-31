@@ -308,7 +308,9 @@ describe("R5 · Datos bancarios", () => {
   const elegirPdf = async (cambios: Partial<RepositorioRifadores>, abrir?: () => Promise<never>) => {
     (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ name: "certificacion.pdf", uri: "file:///c.pdf", size: 9000, mimeType: "application/pdf" }] });
     if (abrir) (DocumentPicker.getDocumentAsync as jest.Mock).mockImplementation(abrir);
-    await pintar(<DatosBancarios />, { desde: "alta" }, { origen: "api", ...cambios });
+    // Quien se está registrando todavía no tiene cuenta: si la tuviera, se vería esa.
+    const { cuentaBancaria: _cuenta, ...sinCuenta } = await crearRepositorioEjemplo({ latencia: 0 }).obtenerRifador();
+    await pintar(<DatosBancarios />, { desde: "alta" }, { origen: "api", obtenerRifador: async () => sinCuenta, ...cambios });
     await fireEvent.press(await screen.findByText("Subir la certificación"));
     // La hoja espera a que se vaya el selector de la prueba anterior.
     await fireEvent.press(await screen.findByText("Elegir un archivo", {}, { timeout: 5000 }));
@@ -348,6 +350,27 @@ describe("R5 · Datos bancarios", () => {
   });
 });
 
+describe("Con el servidor, la cuenta ya registrada", () => {
+  it("no sale como tarea pendiente, aunque la verificación siga en revisión", async () => {
+    const base = crearRepositorioEjemplo({ latencia: 0 });
+    const rifador = await base.obtenerRifador();
+    const { cuentaBancaria, ...sinCuenta } = { ...rifador, verificado: false, rifasRealizadas: 0 };
+    const resumen = await base.obtenerInicio();
+    const comunes: Partial<RepositorioRifadores> = { origen: "api", obtenerInicio: async () => ({ ...resumen, rifasActivas: [] }), listarRifas: async () => [], obtenerBorrador: async () => null, obtenerVerificacion: async () => ({ estado: "En revisión manual", enviada: "2026-12-30T10:00:00-05:00" }) };
+    await pintar(<Inicio />, {}, { ...comunes, obtenerRifador: async () => sinCuenta });
+    expect(await screen.findByText("Registra tu cuenta bancaria")).toBeTruthy();
+    await screen.unmount();
+    await pintar(<Inicio />, {}, { ...comunes, obtenerRifador: async () => ({ ...sinCuenta, cuentaBancaria }) });
+    await waitFor(() => expect(screen.queryByText(/^Hola/)).toBeTruthy());
+    expect(screen.queryByText("Registra tu cuenta bancaria")).toBeNull();
+  });
+
+  it("al abrirla desde Inicio se ve la cuenta, no el formulario vacío", async () => {
+    await pintar(<DatosBancarios />, { desde: "inicio" }, { origen: "api" });
+    expect(await screen.findByRole("button", { name: "Cambiar cuenta" })).toBeTruthy();
+  });
+});
+
 describe("R6 · Inicio", () => {
   it("pinta ventas, cupo, la rifa activa y los pendientes desde los datos", async () => {
     await pintar(<Inicio />, { variante: "hoy" });
@@ -380,7 +403,7 @@ describe("R6 · Inicio", () => {
     await pintar(<Inicio />, { variante: "vacio" });
     expect(await screen.findByText("Crear mi primera rifa")).toBeTruthy();
     expect(screen.getByText("Lunes 03/03/2025")).toBeTruthy();
-    expect(screen.getByText("Tienes 2 rifas en marzo")).toBeTruthy();
+    expect(screen.getByText("Puedes crear 2 rifas en marzo")).toBeTruthy();
     expect(screen.queryByText("Hoy vendiste")).toBeNull();
   });
 

@@ -39,7 +39,7 @@ export function MenuLateral({
   salir: () => Promise<void>;
   /** Lo que la persona eligió la última vez (cookie); «auto» si nunca eligió. */
   preferencia: PreferenciaMenu;
-  /** Los de la sesión: algunas secciones solo existen con el servidor. */
+  /** Los de la sesión: solo salen las secciones que puede abrir. */
   permisos?: Permiso[];
 }) {
   const actual = usePathname();

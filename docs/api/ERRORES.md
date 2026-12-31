@@ -167,6 +167,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CORREO_NO_ENVIADO` | No pudimos enviarte el código. Inténtalo de nuevo en un momento. | acceso | en, pt |
 | `CORREO_REBOTA` | Ese correo nos devuelve los mensajes. Revísalo o usa otro. | acceso | en, pt |
 | `CORREO_SIN_BLOQUEO` | Ese correo no está bloqueado. | avisos |  |
+| `CORTE_EN_EL_FUTURO` | El {comun.fecha_txt(fecha)} todavía no llega. Elige hoy o un día anterior. | dinero_entrega |  |
 | `CORTE_SIN_LEER` | Todavía no hemos leído ningún corte de la pasarela. | documentos |  |
 | `COTIZACION_CAMBIO` | La cotización cambió después de la primera aprobación. Revísala otra vez. | respaldo |  |
 | `COTIZACION_SUPERA_RESPALDO` | El respaldo cubre {formato_pesos(declarado, rifa.moneda)} por este premio. Cotiza el mismo en otra  | respaldo |  |
@@ -199,7 +200,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `DATOS_JUGADOR_INCOMPLETOS` | Completa tu registro antes de confirmarlo. | jugadores | en, pt |
 | `DATOS_JUGADOR_POR_ACTUALIZAR` | Han pasado 12 meses desde que confirmaste tus datos. Revísalos para seguir comprando. | jugadores | en, pt |
 | `DATOS_NOMINATIVOS` | Tu nombre no se puede cambiar porque tus boletos están a tu nombre. Si hay un error, abre un  | acceso | en, pt |
-| `DATO_INVALIDO` |  | jugadores |  |
+| `DATO_INVALIDO` | Escríbelo como aparece en tu documento, sin números. | acceso, jugadores | en, pt |
 | `DATO_REQUERIDO` | Falta un dato obligatorio del registro. | jugadores | en, pt |
 | `DEBE_AL_RESPALDO` | Debes {formato_pesos(debe)} del premio que Clover compró por ti. Págalos para crear o  | respaldo |  |
 | `DECISION_ABIERTA` | Ya hay una propuesta esperando la segunda firma. | transparencia |  |
@@ -427,6 +428,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MOTIVO_OBLIGATORIO` | Escribe el motivo. El rifador lo ve. | rifas |  |
 | `MOTIVO_REQUERIDO` | Escribe el motivo con al menos {MINIMO_DETALLE_RECHAZO_LIBRE} caracteres. | aprobaciones, catalogo, dinero_entrega, regalos, respaldo, revision_automatica, rifadores, social_contenido, sorteos |  |
 | `MUCHAS_PERSONAS_MIRANDO` | Hay muchas personas mirando. Los números se actualizan cada 15 segundos. | boletos |  |
+| `MUCHA_GENTE` | Hay mucha gente al mismo tiempo. Espera un momento e inténtalo de nuevo. | core | en, pt |
 | `MUCHOS_CODIGOS_HOY` | Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana. | acceso | en, pt |
 | `MUCHOS_CODIGOS_SEGUIDOS` | Ya te enviamos varios códigos. Usa el último que te llegó o espera 30 minutos. | acceso | en, pt |
 | `MUESTRA_NO_ENCONTRADA` | Este caso no está en la muestra. | revision_automatica |  |
@@ -488,6 +490,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `OTS_NO_DISPONIBLE` | Este boleto no tiene prueba .ots: solo existe cuando el lote se sella con OpenTimestamps. | transparencia |  |
 | `PAGO_CON_CONTRACARGO` | El banco ya reclamó ese pago en un contracargo: no se devuelve por los dos lados. | dinero_entrega |  |
 | `PAGO_DESCONOCIDO` | No sabemos a quién devolver: abre un caso. | dinero_entrega |  |
+| `PAGO_DE_OTRA_PASARELA` | Este pago se hace en la página de la pasarela. | pagos | en, pt |
 | `PAGO_EN_CURSO` | Ya hay un pago en curso para esta reserva. Espera su resultado. | boletos | en, pt |
 | `PAGO_NO_ABIERTO` | La pasarela no aceptó este pago. No te cobramos nada. Prueba con otro medio. | pagos |  |
 | `PAGO_NO_ENCONTRADO` | No encontramos el pago {ref}. | dinero_entrega, documentos, pagos |  |
@@ -832,6 +835,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `VERIFICACION_NO_PENDIENTE` | La verificación de este ganador no está en revisión manual. | dinero_entrega |  |
 | `VERIFICACION_NO_VIGENTE` | Tu verificación o la revisión del premio no está vigente. Escríbenos. | rifas |  |
 | `VERIFICACION_PEDIDA` | Necesitamos confirmar tu identidad antes de tu próxima compra. Toma la foto de tu documento en tu cuenta. | juego_responsable |  |
+| `VERIFICACION_SIN_FOTOS` | No se puede aprobar sin la foto de la cédula y la selfie. Si pidió videollamada, agéndala primero. Si no,  | rifadores |  |
 | `VERIFICACION_SIN_NUEVO_INTENTO` | No puedes enviar otra verificación con estos datos. Si crees que es un error, escríbenos. | rifadores | en, pt |
 | `VERIFICACION_YA_APROBADA` | Tu identidad ya está verificada. No tienes que repetirla. | rifadores | en, pt |
 | `VERSION_DESACTUALIZADA` | El texto de la autorización cambió. Vuelve a leerlo y acéptalo para seguir. | piloto |  |
@@ -859,5 +863,6 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `YA_CONFIRMADO` | Ya confirmaste que recibiste el premio. | dinero_entrega | en, pt |
 | `YA_EN_RECLAMOS` | Este reporte ya se pasó a Reclamos y fraude. | social_mensajes |  |
 | `YA_ES_RESPONSABLE` | El caso ya está a nombre de {persona(nuevo)['nombre']}. | acceso |  |
+| `YA_FIRMADA` | Otra persona ya dio la primera firma de {que}. Actualiza la página para ver cómo va. | dinero_entrega |  |
 | `YA_NO_ERES_MIEMBRO` | Ya no eres parte de este grupo. | social_mensajes |  |
 | `YA_RESUELTO` | Esta rifa ya tiene una decisión. | dinero_entrega |  |

@@ -7,7 +7,7 @@ import { conInvitado, type RepositorioCompradores } from "@clover/datos-comprado
 import { crearRepositorioApi } from "@clover/datos-compradores/api";
 import { crearRepositorioEjemplo, ESCENAS_CONTROL, type EscenaControl } from "@clover/datos-compradores/ejemplo";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import { configuracion } from "../config";
 import { almacenInvitado } from "./invitado";
 import { leerArchivo } from "./selector";
@@ -37,6 +37,9 @@ function crearSegunEntorno(): RepositorioCompradores {
       ...(Platform.OS === "web" ? {} : { leerArchivo }),
       ...almacenToken(),
       alPerderSesion: avisarSesionPerdida,
+      abrirPasarela: async (url) => {
+        await Linking.openURL(url);
+      },
     });
   }
   return crearRepositorioEjemplo({ latenciaMs: 250, rifasNuevas: true, alPerderSesion: avisarSesionPerdida, control: escenaControl() });
