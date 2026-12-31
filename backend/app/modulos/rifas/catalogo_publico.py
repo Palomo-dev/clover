@@ -22,6 +22,7 @@ from app.core.errores import ErrorClover, NoEncontrado
 from app.core.idiomas import nombre_en_espanol
 from app.core.paginacion import Paginacion
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.archivos import enlaces
 from app.modulos.boletos import numeros as boletos_numeros
 from app.modulos.boletos import servicio as boletos_servicio
 from app.modulos.boletos.modelos import Boleto, EstadoNumero, NumeroRifa
@@ -274,6 +275,7 @@ def listar(
                     "id": codigos_rifador.get(r.rifador_id),
                     "nombre": p.nombre_titular if p else "",
                     "verificado": bool(p and p.verificado),
+                    "foto_url": enlaces.foto_perfil(codigos_rifador.get(r.rifador_id) or "", p.foto_ref) if p else None,
                 },
                 "precio": r.precio_boleto,
                 "moneda": r.moneda,
@@ -545,6 +547,7 @@ def ficha(db: Session, codigo: str, persona: LugarPersona | None = None) -> dict
             "id": rifador_id,
             "nombre": perfil.nombre_titular if perfil else "",
             "verificado": bool(perfil and perfil.verificado),
+            "foto_url": enlaces.foto_perfil(rifador_id or "", perfil.foto_ref) if perfil else None,
             "ciudad": perfil.ciudad if perfil else None,
             "en_clover_desde": f"{srv.bogota(perfil.creado_en):%m/%Y}" if perfil and perfil.creado_en else None,
             "rifas_realizadas": cifras.realizadas(db, perfil) if perfil else 0,

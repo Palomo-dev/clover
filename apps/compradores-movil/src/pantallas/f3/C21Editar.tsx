@@ -43,14 +43,17 @@ export default function C21Editar() {
   const [descartar, setDescartar] = useState(false);
   const [hojaCiudad, setHojaCiudad] = useState(false);
   const [mostrarCiudad, setMostrarCiudad] = useState<boolean | null>(null);
+  const [mostrarFoto, setMostrarFoto] = useState<boolean | null>(null);
   const privacidad = carga.datos?.privacidad ?? null;
   const ciudadALaVista = mostrarCiudad ?? privacidad?.mostrarCiudad ?? false;
+  const fotoALaVista = mostrarFoto ?? privacidad?.mostrarFoto ?? false;
+  const cambioPrivacidad = privacidad !== null && (ciudadALaVista !== (privacidad.mostrarCiudad ?? false) || fotoALaVista !== privacidad.mostrarFoto);
 
   const aliasActual = alias ?? original?.alias ?? "";
   const ciudadActual = ciudad ?? original?.ciudad ?? "";
-  const fotoGuardada = fotoPerfil === undefined ? (carga.datos?.foto ?? null) : fotoPerfil;
+  const fotoGuardada = original && original.id in fotoPerfil ? (fotoPerfil[original.id] ?? null) : (carga.datos?.foto ?? null);
   const fotoActual = foto === undefined ? fotoGuardada : foto;
-  const cambios = (alias !== null && alias !== original?.alias) || (ciudad !== null && ciudad !== original?.ciudad) || foto !== undefined || (mostrarCiudad !== null && mostrarCiudad !== (privacidad?.mostrarCiudad ?? false));
+  const cambios = (alias !== null && alias !== original?.alias) || (ciudad !== null && ciudad !== original?.ciudad) || foto !== undefined || cambioPrivacidad;
 
   const salir = () => (router.canGoBack() ? router.back() : router.replace("/perfil"));
   const intentarSalir = () => (cambios && !guardando ? setDescartar(true) : salir());
@@ -83,13 +86,13 @@ export default function C21Editar() {
         ...(foto !== undefined ? { foto: foto === null ? null : archivoDeFoto(foto) } : {}),
       });
       app.setSesion(guardado);
-      if (privacidad && mostrarCiudad !== null && mostrarCiudad !== (privacidad.mostrarCiudad ?? false)) await repo.guardarPrivacidad({ ...privacidad, mostrarCiudad });
+      if (privacidad && cambioPrivacidad) await repo.guardarPrivacidad({ ...privacidad, mostrarCiudad: ciudadALaVista, mostrarFoto: fotoALaVista });
     } catch (falla) {
       setGuardando(false);
       setError(falla instanceof ErrorDatos && falla.message ? falla.message : "No pudimos guardar tu perfil. Intenta de nuevo.");
       return;
     }
-    if (foto !== undefined) cambiarEstadoF3((s) => ({ ...s, fotoPerfil: foto }));
+    if (foto !== undefined) cambiarEstadoF3((s) => ({ ...s, fotoPerfil: { ...s.fotoPerfil, [original.id]: foto } }));
     setGuardando(false);
     app.avisar("Guardamos tu perfil.");
     salir();
@@ -168,7 +171,8 @@ export default function C21Editar() {
             </Texto>
           </View>
           {privacidad ? (
-            <Tarjeta>
+            <Tarjeta style={{ gap: espacio[4] }}>
+              {fotoActual ? <Interruptor etiqueta="Mostrar mi foto" detalle={fotoALaVista ? "En tu perfil, los chats y los grupos" : "Ahora los demás ven tus iniciales"} activo={fotoALaVista} onCambio={setMostrarFoto} /> : null}
               <Interruptor etiqueta="Mostrar mi ciudad" detalle="En tu perfil público" activo={ciudadALaVista} onCambio={setMostrarCiudad} />
             </Tarjeta>
           ) : null}

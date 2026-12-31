@@ -761,7 +761,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     const [ficha, catalogo] = await Promise.all([llamar('GET /rifas/{codigo}', { ruta: { codigo } }), catalogoOpcional()]);
     const resultado = M.estadoRifaDe(ficha.estado) === 'sorteada' ? await resultadoConfirmado(codigo) : undefined;
     const rifa = M.rifaDe(ficha, resultado, catalogo, base);
-    const rifador = M.rifadorDe(ficha.rifador, ficha.rifador_id);
+    const rifador = M.rifadorDe(ficha.rifador, ficha.rifador_id, base);
     return { rifa, rifador };
   }
 

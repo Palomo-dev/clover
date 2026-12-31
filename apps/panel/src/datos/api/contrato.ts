@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 583 · Rutas: 645
+ * Esquemas: 583 · Rutas: 646
  */
 
 export interface AbrirConversacion {
@@ -5032,6 +5032,8 @@ export interface RifaDetalle {
 export interface RifadorFicha {
   nombre: string;
   verificado: boolean;
+  /** Ruta de su foto; null si no tiene o no la muestra */
+  foto_url?: string | null;
   ciudad: string | null;
   en_clover_desde: string | null;
   rifas_realizadas: number;
@@ -5069,6 +5071,8 @@ export interface RifadorPanel {
 export interface RifadorTarjeta {
   nombre: string;
   verificado: boolean;
+  /** Ruta de su foto; null si no tiene o no la muestra */
+  foto_url?: string | null;
   /** Código público y estable del rifador («US-100214») */
   id?: string | null;
 }
@@ -5963,6 +5967,8 @@ export interface VentaReciente {
   alias: string;
   /** «Laura R.» */
   nombre_publico: string;
+  /** Ruta de su foto; null si no tiene o no la muestra */
+  foto_url?: string | null;
   /** «0427, 0428» con el ancho del tamaño */
   numeros: string;
   cantidad: number;
@@ -6916,6 +6922,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /admin/operador/tramites",
   "GET /admin/pendientes",
   "GET /admin/permisos",
+  "GET /admin/personas/{codigo}/foto",
   "GET /admin/piloto/envios",
   "GET /admin/piloto/invitados",
   "GET /admin/regalos",

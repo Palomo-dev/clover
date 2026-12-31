@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 from app.core import eventos, proveedores, reloj
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.archivos import enlaces
 from app.modulos.archivos import servicio as archivos
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 from app.modulos.social_mensajes import filtro, fotos, personas, reglas, sanciones, solicitudes, tarjetas, timbre
@@ -691,6 +692,8 @@ def salidas(
             "estado": "oculto" if oculto else m.estado,
             "enviado_en": m.creado_en,
         }
+        if es_yo and m.id_cliente:  # con qué nombre lo mandó: su app reconoce la burbuja que ya tenía pintada
+            item["id_cliente"] = m.id_cliente
         if es_yo and visto_hasta is not None:
             item["visto"] = visto_hasta >= m.secuencia
         if m.secuencia in lecturas:
@@ -1007,7 +1010,7 @@ def _filas_bandeja(db: Session, usuario: Usuario, archivadas: bool | None) -> li
         elif c.tipo == TipoConversacion.GRUPO:
             fila["nombre"] = c.nombre
             fila["miembros"] = int(miembros.get(c.id, 0))
-            fila["foto_url"] = f"/grupos/{c.codigo}/foto" if c.foto_ref else None
+            fila["foto_url"] = enlaces.foto_grupo(c.codigo, c.foto_ref)
             fila["publico"] = c.publico
             fila["categoria"] = c.categoria
             fila["en_perfil"] = en_perfil(c, p)
@@ -1170,7 +1173,7 @@ def detalle(db: Session, usuario: Usuario, ident: str) -> dict[str, Any]:
     elif conv.tipo == TipoConversacion.GRUPO:
         salida["nombre"] = conv.nombre
         salida["reglas"] = reglas.REGLAS_GRUPO
-        salida["foto_url"] = f"/grupos/{conv.codigo}/foto" if conv.foto_ref else None
+        salida["foto_url"] = enlaces.foto_grupo(conv.codigo, conv.foto_ref)
         salida["miembros"] = _cuantos_miembros(db, conv)
     else:
         salida["solo_lectura"] = not acc.es_rifador_canal

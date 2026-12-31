@@ -643,6 +643,7 @@ class VentaReciente(BaseModel):
 
     alias: str = Field(description="Alias del comprador, o «Comprador» si no tiene")
     nombre_publico: str = Field(description="«Laura R.»")
+    foto_url: str | None = Field(default=None, description="Ruta de su foto; null si no tiene o no la muestra")
     numeros: str = Field(description="«0427, 0428» con el ancho del tamaño")
     cantidad: int
     total: int

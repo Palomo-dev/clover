@@ -3,16 +3,21 @@
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import obtener_db
 from app.core.errores import NoEncontrado
-from app.modulos.acceso.dependencias import requiere_permiso
+from app.modulos.acceso.dependencias import lectura_panel, requiere_permiso
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.archivos import fotos
+from app.modulos.archivos import servicio as archivos
+from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.rifas.modelos import Rifa
-from app.modulos.social_contenido import comun, preguntas, videos
+from app.modulos.social_contenido import comun, perfiles, preguntas, videos
+from app.modulos.social_contenido.rutas_publicas import AnchoFoto, NoneMatch
 
 router = APIRouter(tags=["Panel · social"])
 Objeto = dict[str, Any]
@@ -44,6 +49,22 @@ class CuerpoTerritorio(BaseModel):
     departamentos: list[str] = Field(default_factory=list, description="Códigos DANE de 2 cifras")
     municipios: list[str] = Field(default_factory=list, description="Códigos DANE de 5 cifras (alcance municipal)")
     fuente: str | None = Field(None, description="De dónde sale (resolución, operador…)")
+
+
+@router.get(
+    "/admin/personas/{codigo}/foto",
+    response_class=StreamingResponse,
+    summary="Foto de perfil de una persona, para el equipo (aunque no la muestre a otros)",
+)
+def foto_persona(
+    codigo: str,
+    ancho: AnchoFoto = None,
+    if_none_match: NoneMatch = None,
+    _: Usuario = Depends(lectura_panel),
+    db: Session = Depends(obtener_db),
+) -> Response:
+    archivo = archivos.publico(db, perfiles.referencia_foto_panel(db, codigo), {PropositoArchivo.FOTO_PERFIL})
+    return fotos.responder(db, archivo, ancho, publico=False, if_none_match=if_none_match)
 
 
 @router.get("/admin/videos", summary="Cola de moderación de videos (A13): riesgo alto primero, por cursor")

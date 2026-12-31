@@ -11,6 +11,8 @@ export interface AjustesConversacion {
 export interface FichaComprador {
   conversacionId: string;
   alias: string;
+  /** Dirección de su foto, si tiene y la muestra. Cambia cuando la persona cambia la foto. */
+  foto?: string;
   /** Año en que abrió su cuenta. */
   enCloverDesde: number;
   /** `null`: no te sigue. */
@@ -33,6 +35,8 @@ export interface MiembroGrupo {
   /** Código de la persona (`US-…`). */
   persona: string;
   nombre: string;
+  /** Dirección de su foto, si tiene y la muestra. Cambia cuando la persona cambia la foto. */
+  foto?: string;
   rol: RolGrupo;
   soyYo: boolean;
   puedoSacar: boolean;
@@ -42,6 +46,8 @@ export interface MiembroGrupo {
 export interface Invitable {
   persona: string;
   nombre: string;
+  /** Dirección de su foto, si tiene y la muestra. Cambia cuando la persona cambia la foto. */
+  foto?: string;
   /** En cuántas de tus rifas compró. */
   rifas: number;
   /** `false`: no recibe invitaciones a grupos. */
@@ -107,10 +113,10 @@ export interface ServiciosAtencion {
   borrarNovedad(rifaId: string, novedadId: string): Promise<void>;
 
   /** La foto del perfil público de quien está en la sesión. `FOTO_NO_ENCONTRADA` si no tiene. */
-  leerFotoPerfil(): Promise<Blob>;
+  leerFotoPerfil(fotoRef?: string): Promise<Blob>;
 
   // ---- Grupos
-  leerFotoGrupo(grupoId: string): Promise<Blob>;
+  leerFotoGrupo(grupoId: string, foto?: string): Promise<Blob>;
   listarMiembrosGrupo(grupoId: string, buscar?: string): Promise<MiembroGrupo[]>;
   listarInvitables(grupoId: string, buscar?: string): Promise<Invitable[]>;
   invitarAlGrupo(grupoId: string, personas: string[]): Promise<ResultadoInvitar>;

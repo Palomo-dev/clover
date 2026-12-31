@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import Session
 
-from app.core import reloj
+from app.core import proveedores, reloj
 from app.core.dinero import en_su_moneda, formato_pesos
 from app.core.paginacion import Pagina, Paginacion
 from app.modulos.acceso.modelos import Usuario
@@ -185,13 +185,15 @@ def ventas_recientes(db: Session, rifa: Rifa, pag: Paginacion) -> Pagina[dict[st
         .offset(pag.desde)
         .limit(pag.por_pagina)
     ).all()
+    fichas = proveedores.obtener("relaciones").fichas(db, {f.titular_id for f in filas})
     items = []
-    for _titular, nums, monto, hora, medio, alias in filas:
+    for titular, nums, monto, hora, medio, alias in filas:
         ordenados = sorted(nums)
         items.append(
             {
                 "alias": alias or ALIAS_SIN_ALIAS,
                 "nombre_publico": alias or ALIAS_SIN_ALIAS,  # quien rifa no ve el nombre de quien compra
+                "foto_url": (fichas.get(titular) or {}).get("foto_url"),  # solo si la muestra
                 "numeros": ", ".join(numeros.formato_numero(n, rifa.cantidad_boletos) for n in ordenados),
                 "cantidad": len(ordenados),
                 "total": int(monto),

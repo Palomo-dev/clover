@@ -9,10 +9,12 @@ import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { fecha, miles, nivelDe, type Rifa } from '@clover/datos-compradores';
+import { fotoEnAncho } from '@clover/tokens/fotos';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Avatar, InsigniaVerificado, Notificacion, SelloGarantias, useIdioma } from '@clover/ui-web';
 import { Dialogo, Icono } from '@/locales';
 import { FilaMenu, FotoRifa, MenuEmergente } from '@/locales/kit';
+import { useConsulta } from '@/datos/consulta';
 import { useHidratado } from '@/datos/hidratado';
 import { IconoEntrada, useEntradasAjustes, type EntradaAjustes } from '../cuenta2026/entradas';
 
@@ -40,6 +42,13 @@ export function Insignia({ tam = 16, decorativo = false }: { tam?: 16 | 18 | 20 
 }
 
 export type TamAvatar = 32 | 36 | 40 | 42 | 46 | 52 | 76 | 96 | 112 | 120;
+
+/** Un grupo: su foto o el dibujo. La foto solo se entrega con sesión: se baja con el repositorio y, mientras llega, va el dibujo. */
+export function AvGrupo({ foto, nombre, tam, apagado }: { foto?: string | undefined; nombre: string; tam: TamAvatar; apagado?: boolean }) {
+  const c = useConsulta(async (r) => (foto ? URL.createObjectURL((await r.descargar(fotoEnAncho(foto, 320))).contenido) : null), [foto]);
+  const lista = c.estado === 'listo' ? c.datos : null;
+  return <Av nombre={nombre} tam={tam} {...(apagado ? { apagado } : {})} {...(lista ? { imagen: lista } : { icono: 'usuarios' as const })} />;
+}
 
 /** Avatar decorativo con el tamaño del tablero; el nombre siempre va escrito al lado. `icono` para grupos y canales. */
 export function Av({

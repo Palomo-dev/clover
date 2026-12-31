@@ -22,7 +22,7 @@ export function SeccionPregunta({ d, p, puede, con }: { d: DetalleReporte; p: Pr
           }
         : {})}
     >
-      <MensajeDe nombre={d.objetivo.usuario.alias} cuando={d.recibido} nota={p.rifa ? `En ${p.rifa}` : p.codigo}>
+      <MensajeDe nombre={d.objetivo.usuario.alias} codigo={d.objetivo.usuario.id} cuando={d.recibido} nota={p.rifa ? `En ${p.rifa}` : p.codigo}>
         {p.texto}
       </MensajeDe>
       <p className="pn-tenue">

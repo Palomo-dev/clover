@@ -337,6 +337,20 @@ function FotoMensaje({ ruta }: { ruta: string }) {
   return <img className="cw-m-imagen" src={foto.datos} alt="Foto del mensaje" />;
 }
 
+/** «Enviando…» solo si se demora: con buena red el mensaje sale de una vez y la burbuja no cambia de tamaño. */
+function useDemora(enviando: boolean): boolean {
+  const [demora, setDemora] = useState(false);
+  useEffect(() => {
+    if (!enviando) return;
+    const t = setTimeout(() => setDemora(true), 1200);
+    return () => {
+      clearTimeout(t);
+      setDemora(false);
+    };
+  }, [enviando]);
+  return enviando && demora;
+}
+
 /** Burbuja con la hora adentro y su menú (Copiar · Reportar mensaje). */
 export function Burbuja({
   m,
@@ -353,6 +367,7 @@ export function Burbuja({
   alReintentar?: () => void;
 }) {
   const propia = m.autor === 'yo';
+  const demora = useDemora(m.estado === 'enviando' && !m.fallido);
   return (
     <div className={`cw-m-msj${propia ? ' is-propia' : ''}`}>
       {autor && <span className={`cw-m-autor${avatar ? ' cw-m-autor--sangria' : ''}`}>{autor}</span>}
@@ -371,7 +386,7 @@ export function Burbuja({
           {!m.fallido && (
             <span className="cl-burbuja__hora">
               {hora(m.fecha)}
-              {m.estado === 'enviando' ? ' · Enviando…' : propia && m.estado === 'visto' ? ' · Visto' : ''}
+              {demora ? ' · Enviando…' : propia && m.estado === 'visto' ? ' · Visto' : ''}
             </span>
           )}
         </div>

@@ -1,4 +1,5 @@
-import { Cifra, Datos, Detalle, ListaReglas, Pliegue, SeccionDetalle, Verificado, type ReglaPanel } from "@clover/ui-web";
+import { Avatar, Cifra, Datos, Detalle, ListaReglas, Pliegue, SeccionDetalle, Verificado, type ReglaPanel } from "@clover/ui-web";
+import { fotoDe } from "@/locales/moderacion/conversacion";
 import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
 import type { ClavePersona, Riesgo } from "@/datos/tipos/comun";
 import type { DetallePerfil, PestanaPerfiles, PruebaIdentidad, TipoVerificacion } from "@/datos/tipos/operacion";
@@ -279,9 +280,7 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
       ) : (
         <Detalle
           inicio={
-            <span className="cl-avatar pn-avatar" aria-hidden="true">
-              {d.nombre.split(" ").slice(0, 2).map((x) => x.charAt(0)).join("")}
-            </span>
+            <Avatar className="pn-avatar" decorativo nombre={d.nombre} iniciales={d.nombre.split(" ").slice(0, 2).map((x) => x.charAt(0)).join("")} {...fotoDe(d.id)} />
           }
           titulo={
             <>

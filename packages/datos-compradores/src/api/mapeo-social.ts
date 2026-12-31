@@ -237,8 +237,9 @@ const cumplimientoDe = (x: unknown): { cuantos: number; total: number } | undefi
 };
 
 /** `GET /rifadores/{codigo}/perfil`. */
-export function rifadorDePerfil(r: unknown): Rifador {
+export function rifadorDePerfil(r: unknown, base = ''): Rifador {
   const o = abierto(r);
+  const foto = urlDeRuta(base, o.foto_url);
   const nombre = texto(o.nombre_publico) ?? texto(o.nombre) ?? '';
   const aTiempo = cumplimientoDe(o.entregas_a_tiempo);
   const resueltos = cumplimientoDe(o.reclamos_resueltos);
@@ -247,6 +248,7 @@ export function rifadorDePerfil(r: unknown): Rifador {
     nombre,
     alias: nombre,
     iniciales: inicialesDe(nombre),
+    ...(foto ? { foto } : {}),
     ciudad: texto(o.ciudad) ?? '',
     verificado: o.verificado === true,
     enCloverDesde: texto(o.en_clover_desde) ?? '',
@@ -359,7 +361,7 @@ export function videoDe(x: unknown, base: string): Video {
 export function elementoDescubrirDe(x: unknown, base: string): ElementoDescubrir {
   const o = abierto(x);
   const r = abierto(o.rifador);
-  const rifador: Rifador = { ...rifadorDePerfil(r) };
+  const rifador: Rifador = { ...rifadorDePerfil(r, base) };
   return {
     video: videoDe(x, base),
     rifa: rifaDeTarjetaSocial(o.rifa, base, { nombre: rifador.nombre, verificado: rifador.verificado }),
@@ -369,20 +371,23 @@ export function elementoDescubrirDe(x: unknown, base: string): ElementoDescubrir
   };
 }
 
-export function preguntaDe(x: unknown, rifaId: Id): Pregunta {
+export function preguntaDe(x: unknown, rifaId: Id, base = ''): Pregunta {
   const o = abierto(x);
   const respuesta = abierto(o.respuesta);
   const textoRespuesta = texto(respuesta.texto) ?? texto(o.respuesta);
+  const [foto, suFoto] = [urlDeRuta(base, o.autor_foto_url), urlDeRuta(base, respuesta.foto_url)];
   return {
     id: texto(o.codigo) ?? texto(o.id) ?? '',
     rifaId,
     alias: texto(o.alias) ?? '',
+    ...(foto ? { foto } : {}),
     fecha: fechaApi(texto(o.creada_en)),
     texto: texto(o.texto) ?? '',
     ...(o.oculta === true ? { oculta: true } : {}),
     ...(textoRespuesta
       ? {
           respuesta: {
+            ...(suFoto ? { foto: suFoto } : {}),
             fecha: fechaApi(texto(respuesta.creada_en) ?? texto(respuesta.respondida_en) ?? texto(o.respondida_en) ?? texto(o.creada_en)),
             texto: textoRespuesta,
             automatica: respuesta.automatica === true,
@@ -412,7 +417,7 @@ const RAZONES: Record<string, string> = {
 const TIPOS_CONVERSACION: Record<string, Conversacion['tipo']> = { directa: 'comprador', rifador: 'rifador', grupo: 'grupo', canal: 'canal' };
 
 /** Fila de la bandeja o detalle de `GET /conversaciones/{id}` → conversación. */
-export function conversacionDe(x: unknown): Conversacion {
+export function conversacionDe(x: unknown, base = ''): Conversacion {
   const o = abierto(x);
   const contraparte = abierto(o.contraparte);
   const rifa = abierto(o.rifa);
@@ -422,6 +427,7 @@ export function conversacionDe(x: unknown): Conversacion {
   const contraparteId = texto(contraparte.codigo);
   const miembros = entero(o.miembros);
   const tipo = TIPOS_CONVERSACION[texto(o.tipo) ?? ''] ?? 'comprador';
+  const foto = tipo === 'grupo' ? texto(o.foto_url) : tipo === 'canal' ? undefined : urlDeRuta(base, o.foto_url ?? contraparte.foto_url);
   return {
     id: texto(o.codigo) ?? texto(o.id) ?? '',
     tipo,
@@ -433,7 +439,7 @@ export function conversacionDe(x: unknown): Conversacion {
     ...(o.silenciada === true ? { silenciada: true } : {}),
     ...(o.archivada === true ? { archivada: true } : {}),
     ...(rifaId ? { rifaId } : {}),
-    ...(tipo === 'grupo' && texto(o.foto_url) ? { foto: texto(o.foto_url) as string } : {}),
+    ...(foto ? { foto } : {}),
     ...(miembros !== undefined ? { miembros } : {}),
     ...(contraparteId ? { contraparteId } : {}),
     ...(razon === 'no_disponible' ? { bloqueada: true } : {}),
@@ -443,14 +449,16 @@ export function conversacionDe(x: unknown): Conversacion {
 }
 
 /** Solicitud de mensaje que llegó (`GET /mensajes/solicitudes`). */
-export function solicitudMensajeDe(x: unknown): Conversacion {
+export function solicitudMensajeDe(x: unknown, base = ''): Conversacion {
   const o = abierto(x);
   const de = abierto(o.de);
   const contraparteId = texto(de.codigo);
+  const foto = urlDeRuta(base, de.foto_url);
   return {
     id: texto(o.codigo) ?? '',
     tipo: 'comprador',
     nombre: texto(de.nombre) ?? '',
+    ...(foto ? { foto } : {}),
     vistaPrevia: texto(abierto(o.mensaje).texto) ?? '',
     fecha: fechaApi(texto(o.enviada_en)),
     noLeidos: 1,
@@ -459,7 +467,7 @@ export function solicitudMensajeDe(x: unknown): Conversacion {
   };
 }
 
-export function mensajeDe(x: unknown, conversacionId: Id, vistoHasta?: number): Mensaje {
+export function mensajeDe(x: unknown, conversacionId: Id, vistoHasta?: number, base = ''): Mensaje {
   const o = abierto(x);
   const autor = abierto(o.autor);
   const mio = autor.es_yo === true;
@@ -469,6 +477,7 @@ export function mensajeDe(x: unknown, conversacionId: Id, vistoHasta?: number): 
     ...new Set(lista(o.fragmentos).map((f) => abierto(f).tipo).filter((t): t is 'telefono' | 'enlace_pago' => t === 'telefono' || t === 'enlace_pago')),
   ];
   const nombre = texto(abierto(o.en_nombre_de).nombre) ?? texto(autor.nombre);
+  const fotoAutor = mio ? undefined : urlDeRuta(base, abierto(o.en_nombre_de).nombre ? undefined : autor.foto_url);
   const titulo = texto(o.titulo);
   const video = texto(abierto(o.datos).video_codigo) ?? texto(abierto(o.datos).video);
   const fotos = lista(o.adjuntos).flatMap((a) => texto(abierto(a).url) ?? []);
@@ -481,11 +490,14 @@ export function mensajeDe(x: unknown, conversacionId: Id, vistoHasta?: number): 
   }
   const enRevision = entero(o.fotos_en_revision) ?? 0;
   const secuencia = entero(o.secuencia) ?? 0;
+  const idCliente = texto(o.id_cliente);
   return {
     id: texto(o.id) ?? '',
+    ...(mio && idCliente ? { idCliente } : {}),
     conversacionId,
     autor: mio ? 'yo' : deClover ? 'sistema' : 'otro',
     ...(nombre && !mio ? { nombreAutor: nombre } : {}),
+    ...(fotoAutor ? { fotoAutor } : {}),
     fecha: fechaApi(texto(o.enviado_en)),
     // `dato_clover` es una publicación de Clover en el canal: autor «sistema» con tarjeta de texto.
     tipo: o.tipo === 'rifa' && rifaId ? 'rifa' : o.tipo === 'sistema' ? 'sistema' : 'texto',
@@ -507,7 +519,7 @@ export function mensajeDe(x: unknown, conversacionId: Id, vistoHasta?: number): 
 const ADMINISTRA = new Set(['creador', 'administrador']);
 
 /** Detalle del grupo con sus miembros y rifas (vacíos para quien no es miembro). `origen`: dominio de los enlaces. */
-export function grupoDe(detalle: unknown, miembros: readonly unknown[], rifas: readonly unknown[], enlaceDe: (url: string) => string, catalogo: CatalogoCategorias | null = null): Grupo {
+export function grupoDe(detalle: unknown, miembros: readonly unknown[], rifas: readonly unknown[], enlaceDe: (url: string) => string, catalogo: CatalogoCategorias | null = null, base = ''): Grupo {
   const o = abierto(detalle);
   const url = texto(abierto(o.enlace).url);
   const descripcion = texto(o.descripcion);
@@ -531,7 +543,8 @@ export function grupoDe(detalle: unknown, miembros: readonly unknown[], rifas: r
     ...(fotoEnRevision ? { fotoEnRevision } : {}),
     miembros: miembros.map((m) => {
       const p = abierto(m);
-      return { id: texto(p.codigo) ?? texto(p.id) ?? '', alias: texto(p.alias) ?? texto(p.nombre) ?? '', ...(ADMINISTRA.has(String(p.rol)) ? { admin: true } : {}) };
+      const suFoto = urlDeRuta(base, p.foto_url);
+      return { ...(suFoto ? { foto: suFoto } : {}), id: texto(p.codigo) ?? texto(p.id) ?? '', alias: texto(p.alias) ?? texto(p.nombre) ?? '', ...(ADMINISTRA.has(String(p.rol)) ? { admin: true } : {}) };
     }),
     rifas: rifas.map((r) => texto(abierto(r).codigo)).filter((r): r is string => r !== undefined),
     ...(Object.keys(compartidas).length > 0 ? { compartidasPor: compartidas } : {}),

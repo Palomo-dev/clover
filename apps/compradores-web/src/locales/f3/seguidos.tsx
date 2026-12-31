@@ -26,7 +26,7 @@ export function ListaSeguidos({ seguidos, marcados, alCambiar }: { seguidos: Per
     <div className="cw-m-personas">
       {seguidos.map((p) => (
         <label key={p.id} className={`cl-casilla cw-m-persona${p.aceptaMensajes ? '' : ' is-deshabilitado'}`}>
-          <Av nombre={p.alias} tam={40} siglas={p.iniciales} apagado={!p.aceptaMensajes} />
+          <Av nombre={p.alias} tam={40} siglas={p.iniciales} imagen={p.foto ?? null} apagado={!p.aceptaMensajes} />
           <span className="cw-m-fila__texto">
             <b>{p.alias}</b>
             <small>{p.aceptaMensajes ? 'Recibe invitaciones' : 'No recibe invitaciones de ti'}</small>

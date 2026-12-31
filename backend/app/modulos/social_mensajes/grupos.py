@@ -25,6 +25,7 @@ from app.core import eventos, reloj
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.core.seguridad import codigo_alfanumerico
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.archivos import enlaces
 from app.modulos.archivos import servicio as archivos
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.social_mensajes import (
@@ -477,7 +478,7 @@ def detalle(db: Session, usuario: Usuario, ident: str) -> dict[str, Any]:
         "entrada": conv.entrada,
         "publico": conv.publico,
         "categoria": conv.categoria,
-        "foto_url": f"/grupos/{conv.codigo}/foto" if conv.foto_ref else None,
+        "foto_url": enlaces.foto_grupo(conv.codigo, conv.foto_ref),
         "foto_en_revision": fotos.del_grupo(db, conv, usuario.id),
         "miembros": miembros_activos(db, conv),
         "mi_rol": p.rol,
@@ -552,7 +553,7 @@ def _cerrados(db: Session, usuario: Usuario) -> list[dict[str, Any]]:
             "id": str(c.id),
             "codigo": c.codigo,
             "nombre": c.nombre,
-            "foto_url": f"/grupos/{c.codigo}/foto" if c.foto_ref else None,
+            "foto_url": enlaces.foto_grupo(c.codigo, c.foto_ref),
             "rol": rol,
             "estado": c.estado,
             "miembros": miembros_activos(db, c),

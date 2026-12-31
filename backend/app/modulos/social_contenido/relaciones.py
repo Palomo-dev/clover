@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session, aliased
 from app.core import eventos, proveedores
 from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Rol, Usuario
+from app.modulos.archivos import enlaces
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.social_contenido import comun
 from app.modulos.social_contenido.modelos import Bloqueo, PerfilSocial, QuienEscribe, Seguimiento
@@ -194,7 +195,7 @@ class RelacionesClover:
         return {
             p.usuario_id: {
                 "alias": p.alias,
-                "foto_url": f"/perfiles/{codigo}/foto" if p.foto_ref and p.mostrar_foto else None,
+                "foto_url": enlaces.foto_perfil(codigo, p.foto_ref) if p.mostrar_foto else None,
                 "muestra_rifas": p.mostrar_rifas,
             }
             for p, codigo in filas

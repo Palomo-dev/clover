@@ -11,6 +11,7 @@ export const mockRouter = {
   back: jest.fn(),
   replace: jest.fn(),
   navigate: jest.fn(),
+  setParams: jest.fn(),
   canGoBack: jest.fn(() => true),
 };
 export const mockPermiso = { estado: "sin_preguntar", solicitar: jest.fn(async () => "concedido") };
@@ -58,5 +59,6 @@ export function reiniciar(params: Record<string, string> = {}) {
   mockRouter.push.mockClear();
   mockRouter.back.mockClear();
   mockRouter.replace.mockClear();
+  mockRouter.setParams.mockClear();
   mockPermiso.estado = "sin_preguntar";
 }

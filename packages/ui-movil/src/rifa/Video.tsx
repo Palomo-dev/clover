@@ -211,7 +211,7 @@ export function CompraVideo({ texto, precio, etiqueta, onPress, testID }: { text
 }
 
 /** El avatar del rifador con su «+» (o su visto bueno si ya lo sigue). */
-export function SeguirVideo({ rifador, seguido, onPress }: { rifador: string; seguido: boolean; onPress: () => void }) {
+export function SeguirVideo({ rifador, foto, seguido, onPress }: { rifador: string; foto?: string; seguido: boolean; onPress: () => void }) {
   const reducir = useReducirMovimiento();
   return (
     <Pressable
@@ -221,7 +221,7 @@ export function SeguirVideo({ rifador, seguido, onPress }: { rifador: string; se
       accessibilityState={{ selected: seguido }}
       style={(e: EstadoPulsable) => [estilos.seguir, estiloPulsado(e, reducir), estiloFoco(e, temas.negativo)]}
     >
-      <Avatar nombre={rifador} tamano={48} rifador decorativo style={estilos.avatar} />
+      <Avatar nombre={rifador} imagen={foto} tamano={48} rifador decorativo style={estilos.avatar} />
       <View style={estilos.mas}>
         <Icono nombre={seguido ? "check" : "mas"} tamano={16} color={color.sobreProtagonista} />
       </View>

@@ -52,7 +52,6 @@ const sinTipo = (nombre: string) => nombre.replace(/ S\.A\.S\.?$/, "");
 
 export default function C21MiPerfil() {
   const app = useApp();
-  const { fotoPerfil: fotoLocal } = useEstadoF3();
   const carga = useCarga<DatosC21>(async (r) => {
     const comprador = await r.sesion();
     if (!comprador) throw new Error("sin_sesion");
@@ -68,6 +67,7 @@ export default function C21MiPerfil() {
     return { comprador, perfil, privacidad, boletos, premios: boletos.filter((b) => b.boleto.estado === "ganador"), siguiendo, amigos, grupos, porResponder };
   }, []);
   useAlVolver(() => void carga.refrescar());
+  const { fotoPerfil: fotosLocales } = useEstadoF3();
   const [comoTeVen, setComoTeVen] = useState(false);
   const region = useTextoRegion();
   const sinLeer = useSinLeer();
@@ -94,8 +94,8 @@ export default function C21MiPerfil() {
 
   const { perfil, privacidad, premios, siguiendo, boletos, amigos, grupos, porResponder } = carga.datos;
   const enJuego = rifasEnLasQueVoy(boletos);
-  const fotoPerfil = fotoLocal === undefined ? (perfil.foto ?? null) : fotoLocal;
   const comprador = app.sesion ?? carga.datos.comprador;
+  const fotoPerfil = comprador.id in fotosLocales ? (fotosLocales[comprador.id] ?? null) : (perfil.foto ?? null);
   const alias = comprador.alias;
   const intereses = comprador.intereses;
   const compartir = () => void Share.share({ message: `Mi perfil en Clover: ${enlacePerfil(alias)}` }).catch(() => undefined);
@@ -242,7 +242,7 @@ export default function C21MiPerfil() {
                     accessibilityLabel={empresa ? `${n}, rifador verificado` : n}
                     style={{ width: "23%", alignItems: "center", gap: espacio[2] }}
                   >
-                    <AvatarF3 iniciales={iniciales(n)} tamano={48} empresa={empresa} sello={empresa} />
+                    <AvatarF3 iniciales={iniciales(n)} foto={p.foto} tamano={48} empresa={empresa} sello={empresa} />
                     <Texto nivel="pieFuerte" alineacion="center" numberOfLines={2}>
                       {sinTipo(n)}
                     </Texto>

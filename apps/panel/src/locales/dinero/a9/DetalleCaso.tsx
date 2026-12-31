@@ -22,7 +22,7 @@ import { Dialogo, PieDialogo } from "@/locales/Dialogo";
 import { fechaHora } from "@/locales/formato";
 import { Icono } from "@/locales/Icono";
 import { BarraDecision, BotonEnlace, EnlaceTexto } from "@/locales/marco";
-import { conArroba, Conversacion, DatoBloqueado, inicialesDe, MensajeDe, plazo, type MensajeEnBurbuja } from "@/locales/moderacion/conversacion";
+import { conArroba, Conversacion, DatoBloqueado, fotoDe, inicialesDe, MensajeDe, plazo, type MensajeEnBurbuja } from "@/locales/moderacion/conversacion";
 import { EnlaceAccion } from "@/locales/moderacion/EnlaceAccion";
 import { Etiq, EtiquetaRiesgo } from "@/locales/operacion/piezas";
 import { PERMISOS_POR_ROL, tienePermiso } from "@/reglas/permisos";
@@ -116,7 +116,7 @@ function Cuentas({ d, con, puedeLevantar }: { d: DetalleCasoAlerta; con: ConHref
         {d.cuentas.map((c) => (
           <div key={c.usuario.id}>
             <div className="pn-quien">
-              <Avatar nombre={c.usuario.alias} decorativo {...(inicialesDe(c.usuario.alias) ? { iniciales: inicialesDe(c.usuario.alias) as string } : {})} />
+              <Avatar nombre={c.usuario.alias} decorativo {...fotoDe(c.usuario.id)} {...(inicialesDe(c.usuario.alias) ? { iniciales: inicialesDe(c.usuario.alias) as string } : {})} />
               <div>
                 <b>{conArroba(c.usuario.alias)}</b>
               </div>
@@ -323,7 +323,7 @@ export function DetalleCaso({
     antes = (
       <>
         <SeccionDetalle>
-          <MensajeDe nombre={persona ? nombreDe(persona) : "La persona"} cuando={s.mensaje.cuando} {...(s.canal ? { nota: s.canal } : {})}>
+          <MensajeDe nombre={persona ? nombreDe(persona) : "La persona"} codigo={persona?.id} cuando={s.mensaje.cuando} {...(s.canal ? { nota: s.canal } : {})}>
             {s.mensaje.texto}
           </MensajeDe>
           {abierto && s.respuestaAntes && (

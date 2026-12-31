@@ -400,12 +400,13 @@ export function inicialesDe(nombre: string): string {
 }
 
 /** Rifador de la ficha; `id` es su código público («US-200005»), el de la ficha si el bloque no lo trae. */
-export function rifadorDe(r: C.RifadorFicha, id?: string | null): Rifador {
+export function rifadorDe(r: C.RifadorFicha, id?: string | null, base = ''): Rifador {
   return {
     id: r.id ?? id ?? '',
     nombre: r.nombre,
     alias: r.nombre,
     iniciales: inicialesDe(r.nombre),
+    ...(r.foto_url ? { foto: `${base}${r.foto_url}` } : {}),
     ciudad: r.ciudad ?? '',
     verificado: r.verificado,
     enCloverDesde: r.en_clover_desde ?? '',

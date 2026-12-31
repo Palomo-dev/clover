@@ -665,6 +665,8 @@ export type EstadoNumero = 'Disponible' | 'Reservado' | 'Vendido';
 
 export interface Comprador {
   alias: string;
+  /** Dirección de su foto, si tiene y la muestra. Cambia cuando la persona cambia la foto. */
+  foto?: string;
   nombre: string;
   ciudad: string;
 }
@@ -1102,6 +1104,8 @@ export interface Conversacion {
   idAviso?: string;
   tipo: TipoConversacion;
   titulo: string;
+  /** De una persona, la dirección de su foto (si la muestra). De un grupo, la ruta para `leerFotoGrupo`. */
+  foto?: string;
   rifaId?: string;
   ultimo: string;
   instante: InstanteISO;
@@ -1118,6 +1122,8 @@ export type AutorMensaje = 'rifador' | 'comprador' | 'sistema' | 'automatica';
 
 export interface Mensaje {
   id: string;
+  /** Lo tuyo: con qué nombre salió de tu app. La burbuja que ya se ve se reconoce por este. */
+  idCliente?: string;
   conversacionId: string;
   autor: AutorMensaje;
   texto: string;
@@ -1131,6 +1137,8 @@ export interface Mensaje {
   vistas?: number;
   /** Quién lo escribió, si no eres tú. */
   alias?: string;
+  /** Dirección de su foto, si tiene y la muestra. Cambia cuando la persona cambia la foto. */
+  foto?: string;
   /** Lo tuyo: la otra persona ya lo leyó. */
   leido?: boolean;
 }
@@ -1158,6 +1166,8 @@ export interface Grupo {
   creado?: InstanteISO;
   /** Tiene foto publicada: se abre con `leerFotoGrupo`. */
   conFoto?: boolean;
+  /** Su ruta, que cambia con la foto. */
+  foto?: string;
   /** Se lee, pero ya nadie escribe ni entra. */
   cerrado?: boolean;
 }
@@ -1167,6 +1177,8 @@ export interface SolicitudGrupo {
   /** Código de la persona (`US-…`). */
   persona: string;
   nombre: string;
+  /** Dirección de su foto, si tiene y la muestra. Cambia cuando la persona cambia la foto. */
+  foto?: string;
   instante: InstanteISO;
 }
 

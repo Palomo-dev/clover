@@ -129,7 +129,7 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
     if (!rifa) return id;
     const previo = codigoCanal.get(rifa);
     if (previo) return previo;
-    const canal = S.conversacionDe(await llamar('GET /rifas/{codigo}/canal', { ruta: { codigo: rifa } }));
+    const canal = S.conversacionDe(await llamar('GET /rifas/{codigo}/canal', { ruta: { codigo: rifa } }), base);
     codigoCanal.set(rifa, canal.id);
     return canal.id;
   }
@@ -163,7 +163,7 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
           llamar('GET /grupos/{ident}/rifas', { ruta: { ident: id } }).then(S.items),
         ])
       : [[], []];
-    const grupo = S.grupoDe(detalle, miembros, rifas, enlaceDe, await catalogo);
+    const grupo = S.grupoDe(detalle, miembros, rifas, enlaceDe, await catalogo, base);
     for (const m of grupo.miembros) aliasDe.set(m.id, m.alias);
     return grupo;
   }
@@ -236,7 +236,7 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
 
     // Rifadores (C19) y preguntas (C20) --------------------------------------------------------------
 
-    rifador: async (id) => S.rifadorDePerfil(await llamar('GET /rifadores/{codigo}/perfil', { ruta: { codigo: id } })),
+    rifador: async (id) => S.rifadorDePerfil(await llamar('GET /rifadores/{codigo}/perfil', { ruta: { codigo: id } }), base),
 
     async rifasDeRifador(id) {
       const de = (tipo: 'activas' | 'pasadas') =>
@@ -259,13 +259,13 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
 
     async preguntas(rifaId, { filtro = 'recientes', primeras } = {}) {
       const lista = await conCursor((consulta) => llamar('GET /rifas/{codigo}/preguntas', { ruta: { codigo: rifaId }, consulta: { ...consulta, filtro } }), primeras ? 1 : PAGINAS);
-      return lista.map((p) => S.preguntaDe(p, rifaId));
+      return lista.map((p) => S.preguntaDe(p, rifaId, base));
     },
 
     async preguntar(rifaId, texto) {
       exigirSesion();
       const r = S.abierto(await llamar('POST /rifas/{codigo}/preguntas', { ruta: { codigo: rifaId }, cuerpo: { texto: texto.trim() } }));
-      return S.preguntaDe(r.pregunta ?? r, rifaId);
+      return S.preguntaDe(r.pregunta ?? r, rifaId, base);
     },
 
     // Perfiles, privacidad y comunidad (C21 a C23) ------------------------------------------------------
@@ -346,18 +346,18 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
         noLeidos: 0,
         fijada: true,
       };
-      return [asistente, ...filas.map((x) => recordarContraparte(S.conversacionDe(x)))];
+      return [asistente, ...filas.map((x) => recordarContraparte(S.conversacionDe(x, base)))];
     },
 
     async conversacion(id) {
       exigirSesion();
       const rifa = CANAL.exec(id)?.[1];
       if (rifa) {
-        const canal = S.conversacionDe(await llamar('GET /rifas/{codigo}/canal', { ruta: { codigo: rifa } }));
+        const canal = S.conversacionDe(await llamar('GET /rifas/{codigo}/canal', { ruta: { codigo: rifa } }), base);
         codigoCanal.set(rifa, canal.id);
         return { ...canal, rifaId: rifa };
       }
-      return recordarContraparte(S.conversacionDe(await llamar('GET /conversaciones/{ident}', { ruta: { ident: id } })));
+      return recordarContraparte(S.conversacionDe(await llamar('GET /conversaciones/{ident}', { ruta: { ident: id } }), base));
     },
 
     async mensajes(id) {
@@ -376,7 +376,7 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
       for (let n = 0; n < PAGINAS_MENSAJES; n++) {
         const r = S.abierto(await llamar('GET /conversaciones/{ident}/mensajes', { ruta: { ident }, consulta: { limite: 50, ...(antes !== undefined ? { antes } : {}) } }));
         const visto = typeof r.visto_hasta === 'number' ? r.visto_hasta : undefined;
-        paginas.unshift(S.items(r).map((m) => S.mensajeDe(m, id, visto)));
+        paginas.unshift(S.items(r).map((m) => S.mensajeDe(m, id, visto, base)));
         if (r.hay_mas !== true || typeof r.cursor_antes !== 'number') break;
         antes = r.cursor_antes;
       }
@@ -399,7 +399,7 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
             texto: texto.trim(),
             ...(adjuntos.length > 0 ? { adjuntos } : {}),
             ...(opciones.rifaId ? { rifa_codigo: opciones.rifaId } : {}),
-            id_cliente: idCliente(),
+            id_cliente: opciones.idCliente ?? idCliente(),
           },
         }),
       );
@@ -413,7 +413,7 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
 
     async solicitudesMensajes() {
       exigirSesion();
-      return S.items(await llamar('GET /mensajes/solicitudes')).map((x) => recordarContraparte(S.solicitudMensajeDe(x)));
+      return S.items(await llamar('GET /mensajes/solicitudes')).map((x) => recordarContraparte(S.solicitudMensajeDe(x, base)));
     },
 
     async responderSolicitudMensaje(id, aceptar) {
@@ -509,9 +509,9 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
       await llamar('POST /grupos/{ident}/salida', { ruta: { ident: id } });
     },
 
-    async compartirRifaEnGrupo(id, rifaId) {
+    async compartirRifaEnGrupo(id, rifaId, nombre) {
       exigirSesion();
-      await llamar('POST /grupos/{ident}/rifas', { ruta: { ident: id }, cuerpo: { rifa_codigo: rifaId, id_cliente: idCliente() } });
+      await llamar('POST /grupos/{ident}/rifas', { ruta: { ident: id }, cuerpo: { rifa_codigo: rifaId, id_cliente: nombre ?? idCliente() } });
     },
 
     // Reportes (C29) -------------------------------------------------------------------------------------

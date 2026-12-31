@@ -61,7 +61,7 @@ export function PantallaPerfilComprador({ id }: { id: string }) {
           <div className="rw-m-perfil">
             <div>
               <div className="rw-m-perfil__quien">
-                <Av alias={d.alias} lado={76} />
+                <Av alias={d.alias} foto={d.foto} lado={76} />
                 <div>
                   <h1>{d.alias}</h1>
                   <p className="rw-at-desde">En Clover desde {d.enCloverDesde}</p>

@@ -4,7 +4,7 @@
  */
 import { type Conversacion } from "@clover/datos-compradores";
 import { useSyncExternalStore } from "react";
-import { useRepositorio } from "@/datos/repositorio";
+import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 
 interface AjustesConversacion {
@@ -13,13 +13,13 @@ interface AjustesConversacion {
 }
 
 interface EstadoF3 {
-  /** La elegida en esta visita; `undefined` si no cambió (se ve la del servidor). */
-  fotoPerfil: string | null | undefined;
+  /** La que eligió cada cuenta en esta visita; sin ella se ve la del servidor. */
+  fotoPerfil: Record<string, string | null>;
   ajustes: Record<string, AjustesConversacion>;
   gruposSalidos: string[];
 }
 
-let estado: EstadoF3 = { fotoPerfil: undefined, ajustes: {}, gruposSalidos: [] };
+let estado: EstadoF3 = { fotoPerfil: {}, ajustes: {}, gruposSalidos: [] };
 const oyentes = new Set<() => void>();
 
 export function cambiarEstadoF3(f: (e: EstadoF3) => EstadoF3) {
@@ -36,6 +36,16 @@ export function useEstadoF3(): EstadoF3 {
     () => estado,
     () => estado,
   );
+}
+
+/** La foto de quien usa la app, donde salga: la recién elegida o la del servidor. */
+export function useMiFoto(): string | null {
+  const { sesion } = useApp();
+  const { fotoPerfil } = useEstadoF3();
+  const id = sesion?.id;
+  const carga = useCarga(async (r) => (id ? ((await r.perfilComprador(id).catch(() => null))?.foto ?? null) : null), [id]);
+  if (!id) return null;
+  return id in fotoPerfil ? (fotoPerfil[id] ?? null) : (carga.datos ?? null);
 }
 
 export const marcarSalida = (grupoId: string) => cambiarEstadoF3((e) => ({ ...e, gruposSalidos: [...e.gruposSalidos.filter((x) => x !== grupoId), grupoId] }));

@@ -150,7 +150,7 @@ export default function Mensajes() {
       sinLeer: c.sinLeer,
       silenciada,
       termino,
-      avatar: c.tipo === "comprador" ? { tipo: "persona", nombre: c.titulo } : { tipo: "icono", icono: c.tipo === "canal" ? "canal" : "usuarios" },
+      avatar: c.tipo === "comprador" ? { tipo: "persona", nombre: c.titulo, foto: c.foto } : c.tipo === "grupo" && c.foto ? { tipo: "grupo", id: c.id, foto: c.foto } : { tipo: "icono", icono: c.tipo === "canal" ? "canal" : "usuarios" },
       etiqueta: [titulo, quien, ultimo, cuando(c.instante, api), c.sinLeer ? `${c.sinLeer} sin leer` : "", silenciada ? "silenciada" : ""].filter(Boolean).join(", "),
     };
   };

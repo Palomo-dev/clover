@@ -68,7 +68,7 @@ function Marcador({ categoria = "imagen", etiqueta, tamanoIcono }: Pick<FotoPrem
 }
 
 /** La foto en el ancho que ocupa. Se mide primero: una miniatura no baja la foto grande. */
-function Foto({ imagen }: { imagen: string }) {
+function Foto({ imagen, alFallar }: { imagen: string; alFallar: () => void }) {
   const [puntos, setPuntos] = useState(0);
   const lista = puntos > 0 || !esFotoDelServidor(imagen);
   return (
@@ -76,7 +76,7 @@ function Foto({ imagen }: { imagen: string }) {
       style={StyleSheet.absoluteFill}
       onLayout={({ nativeEvent: { layout } }) => setPuntos((antes) => Math.max(antes, PixelRatio.getPixelSizeForLayoutSize(layout.width)))}
     >
-      {lista ? <Image source={{ uri: fotoEnAncho(imagen, puntos) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+      {lista ? <Image source={{ uri: fotoEnAncho(imagen, puntos) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors onError={alFallar} /> : null}
     </View>
   );
 }
@@ -94,6 +94,9 @@ export function FotoPremio({
 }: FotoPremioProps) {
   const tema = useTema();
   const enMarco = useContext(ContextoMarcoFoto);
+  /* Una foto que no carga no deja un cuadro gris: vuelve el dibujo de la categoría. */
+  const [rota, setRota] = useState<string | null>(null);
+  const foto = imagen && imagen !== rota ? imagen : undefined;
   return (
     <View
       testID={testID}
@@ -103,12 +106,12 @@ export function FotoPremio({
       style={[
         estilos.foto,
         enMarco ? StyleSheet.absoluteFill : [esquina.celda, { aspectRatio: RAZON[proporcion] }],
-        { backgroundColor: imagen ? tema.superficieHundida : temas.menta.fondo },
+        { backgroundColor: foto ? tema.superficieHundida : temas.menta.fondo },
         style,
       ]}
     >
-      {imagen ? (
-        <Foto imagen={imagen} />
+      {foto ? (
+        <Foto imagen={foto} alFallar={() => setRota(foto)} />
       ) : (
         <Marcador categoria={categoria} etiqueta={etiqueta} tamanoIcono={tamanoIcono} />
       )}

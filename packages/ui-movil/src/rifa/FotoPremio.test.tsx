@@ -33,6 +33,14 @@ describe("FotoPremio", () => {
     expect(trazos).not.toContain(trazoDe("premio"));
   });
 
+  it("si la foto no carga, vuelve el dibujo de la categoría y no queda un cuadro gris", async () => {
+    await render(<FotoPremio imagen="https://ejemplo.test/moto.jpg" alt="Moto" etiqueta="Foto del premio pendiente" testID="f" />);
+    const foto = () => screen.root!.queryAll((n) => n.type === "Image")[0];
+    await fireEvent(foto()!, "error");
+    expect(foto()).toBeUndefined();
+    expect(screen.getByText("Foto del premio pendiente")).toBeTruthy();
+  });
+
   it("con imagen la muestra y no pinta el marcador", async () => {
     await render(<FotoPremio imagen="https://ejemplo.test/moto.jpg" alt="Moto" etiqueta="Foto del premio pendiente" testID="f" />);
     const f = screen.getByTestId("f");

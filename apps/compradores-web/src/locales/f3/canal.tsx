@@ -162,7 +162,7 @@ function Publicacion({ m, rifa, rifador, ahora }: { m: Mensaje; rifa?: Rifa; rif
   return (
     <article className="cw-m-pub">
       <header>
-        {deClover ? <AvatarAsistente tam={36} /> : <Av nombre={autor} tam={36} rifador verificado={rifador?.verificado ?? false} />}
+        {deClover ? <AvatarAsistente tam={36} /> : <Av nombre={autor} tam={36} rifador verificado={rifador?.verificado ?? false} imagen={rifador?.foto ?? null} />}
         <span className="cw-m-fila__texto">
           <b>
             {autor}

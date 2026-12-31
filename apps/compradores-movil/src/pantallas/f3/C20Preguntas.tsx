@@ -216,7 +216,7 @@ function FilaPregunta({ p, rifador, onMas }: { p: Pregunta; rifador?: Rifador; o
           hitSlop={8}
           style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: espacio[3] }}
         >
-          <AvatarF3 iniciales={iniciales(p.alias)} tamano={32} />
+          <AvatarF3 iniciales={iniciales(p.alias)} foto={p.foto} tamano={32} />
           <Texto nivel="pie" tono="2" style={{ flex: 1 }}>
             <Texto nivel="pieFuerte">{p.alias}</Texto>
             {` · ${fecha(p.fecha)}`}
@@ -228,7 +228,7 @@ function FilaPregunta({ p, rifador, onMas }: { p: Pregunta; rifador?: Rifador; o
       {p.respuesta ? (
         <View style={[{ backgroundColor: tema.superficieHundida, padding: espacio[3], gap: espacio[2] }, esquina.chica]}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: espacio[2] }}>
-            <AvatarF3 iniciales={rifador?.iniciales ?? ""} tamano={32} empresa sello={rifador?.verificado} />
+            <AvatarF3 iniciales={rifador?.iniciales ?? ""} foto={rifador?.foto ?? p.respuesta.foto} tamano={32} empresa sello={rifador?.verificado} />
             <Texto nivel="pie" tono="2" style={{ flex: 1 }}>
               <Texto nivel="pieFuerte">{rifador?.nombre ?? ""}</Texto>
               {` · ${fecha(p.respuesta.fecha)}`}

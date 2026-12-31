@@ -27,20 +27,28 @@ export function useSilenciar(conv: Conversacion): [boolean, () => void] {
   return [silenciado, alternar];
 }
 
+const nombreNuevo = () => `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** Cómo se llama una burbuja: igual desde que sale hasta que el servidor la devuelve. */
+export const claveDe = (m: Mensaje): string => m.idCliente ?? m.id;
+
 /**
- * Un chat nuevo (`nueva-<persona>`) nace con el primer mensaje: `alCrear` recibe su id.
+ * Un chat nuevo (`nueva-<persona>`) nace con el primer mensaje: `alCrear` recibe su id. La burbuja sale con un nombre
+ * propio (`idCliente`) que el servidor devuelve: al confirmarse es la misma, no otra que se vuelve a pintar.
  */
-export function useHilo(conversacionId: string, opciones: { alCrear?: (id: string) => void } = {}) {
+export function useHilo(chat: string, opciones: { alCrear?: (id: string) => void } = {}) {
   const repo = useRepositorio();
   const { alCrear } = opciones;
-  const pendientes = useRef(new Map<string, () => Promise<Mensaje | undefined>>());
+  /** El chat nuevo, cuando ya existe. */
+  const [creado, setCreado] = useState<string>();
+  const conversacionId = creado ?? chat;
+  const pendientes = useRef(new Map<string, (idCliente: string) => Promise<Mensaje | undefined>>());
   const { refrescarBandeja } = useMensajes();
   const c = useConsulta<Mensaje[]>(
-    (r) => (conversacionId.startsWith('nueva-') ? Promise.resolve([]) : r.mensajes(conversacionId)),
-    [conversacionId],
+    (r) => (chat.startsWith('nueva-') ? Promise.resolve([]) : r.mensajes(chat)),
+    [chat],
   );
   const [locales, setLocales] = useState<MensajeLocal[]>([]);
-  const n = useRef(0);
 
   /** Con la API, trae lo que escriben los demás mientras el chat está a la vista (igual que en la app del celular). */
   const { poner: ponerMensajes } = c;
@@ -70,18 +78,17 @@ export function useHilo(conversacionId: string, opciones: { alCrear?: (id: strin
 
   /** Manda lo que no es texto (una foto o una rifa): sale de una vez y, si falla, se puede reintentar. */
   const adjuntar = useCallback(
-    async (m: Pick<MensajeLocal, 'tipo' | 'texto' | 'rifaId' | 'imagen'>, mandar: () => Promise<Mensaje | undefined>, reintento?: string): Promise<void> => {
-      n.current += 1;
-      const id = reintento ?? `local-${n.current}`;
+    async (m: Pick<MensajeLocal, 'tipo' | 'texto' | 'rifaId' | 'imagen'>, mandar: (idCliente: string) => Promise<Mensaje | undefined>, reintento?: string): Promise<void> => {
+      const id = reintento ?? nombreNuevo();
       const poner = (cambio: Partial<MensajeLocal>) => setLocales((l) => l.map((x) => (x.id === id ? { ...x, ...cambio } : x)));
       if (reintento) poner({ estado: 'enviando', fallido: false });
       else setLocales((l) => [...l, { ...m, id, autor: 'yo', conversacionId, fecha: new Date().toISOString(), estado: 'enviando' }]);
       pendientes.current.set(id, mandar);
       try {
-        const mandado = await mandar();
+        const mandado = await mandar(id);
         pendientes.current.delete(id);
         // Con el id del servidor, al traer lo nuevo no sale dos veces.
-        poner({ estado: 'enviado', ...(mandado?.id ? { id: mandado.id } : {}) });
+        poner({ estado: 'enviado', ...(mandado?.id ? { id: mandado.id, idCliente: id } : {}) });
         refrescarBandeja();
         if (alDia && (await traer()) && !mandado?.id) setLocales((l) => l.filter((x) => x.id !== id));
       } catch (e) {
@@ -100,8 +107,7 @@ export function useHilo(conversacionId: string, opciones: { alCrear?: (id: strin
         return 'ok';
       }
       const filtrado = filtrarMensaje(texto);
-      n.current += 1;
-      const id = `local-${n.current}`;
+      const id = reintento ?? nombreNuevo();
       const temporal: MensajeLocal = {
         id,
         conversacionId,
@@ -115,10 +121,13 @@ export function useHilo(conversacionId: string, opciones: { alCrear?: (id: strin
       };
       setLocales((l) => [...l.filter((x) => x.id !== reintento), temporal]);
       try {
-        const m = await repo.enviarMensaje(conversacionId, texto);
-        setLocales((l) => l.map((x) => (x.id === id ? { ...m, original: texto } : x)));
+        const m = await repo.enviarMensaje(conversacionId, texto, { idCliente: id });
+        setLocales((l) => l.map((x) => (x.id === id ? { ...m, idCliente: id, original: texto } : x)));
         refrescarBandeja();
-        if (m.conversacionId !== conversacionId && conversacionId.startsWith('nueva-')) alCrear?.(m.conversacionId);
+        if (m.conversacionId !== conversacionId && conversacionId.startsWith('nueva-')) {
+          setCreado(m.conversacionId);
+          alCrear?.(m.conversacionId);
+        }
         // La respuesta automática del rifador llega con el mismo envío.
         else if (alDia) void traer();
         return 'ok';
@@ -133,12 +142,13 @@ export function useHilo(conversacionId: string, opciones: { alCrear?: (id: strin
 
   // Lo que ya está en el servidor sale una vez, con lo que solo sabe este navegador (la foto elegida, lo que se escribió).
   const guardados = c.datos ?? [];
-  const ids = new Set(guardados.map((m) => m.id));
-  const mios = new Map(locales.map((m) => [m.id, m]));
+  // Se reconocen por el id del servidor o, si la respuesta del envío todavía no llega, por el nombre con que salieron.
+  const ids = new Set(guardados.flatMap((m) => [m.id, ...(m.idCliente ? [m.idCliente] : [])]));
+  const mios = new Map(locales.flatMap((m) => [[m.id, m] as const, ...(m.idCliente ? [[m.idCliente, m] as const] : [])]));
   const todos: MensajeLocal[] = [
     ...guardados.map((m) => {
-      const mio = mios.get(m.id);
-      return mio ? { ...m, ...(mio.imagen ? { imagen: mio.imagen } : {}), ...(mio.original ? { original: mio.original } : {}) } : m;
+      const mio = mios.get(m.id) ?? (m.idCliente ? mios.get(m.idCliente) : undefined);
+      return mio ? { ...m, idCliente: claveDe(mio), ...(mio.imagen ? { imagen: mio.imagen } : {}), ...(mio.original ? { original: mio.original } : {}) } : m;
     }),
     ...locales.filter((m) => !ids.has(m.id)),
   ];

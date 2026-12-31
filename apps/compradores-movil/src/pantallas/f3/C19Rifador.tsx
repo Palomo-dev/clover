@@ -133,7 +133,7 @@ export default function C19Rifador() {
       <Cabecera onAtras={volver} acciones={acciones} />
       <Desplazable refreshControl={<RefreshControl refreshing={carga.actualizando} onRefresh={() => void carga.recargar()} />}>
         <View style={{ gap: espacio[5] }}>
-          <CabeceraPerfil iniciales={rifador.iniciales} nombre={rifador.nombre} detalle={rifador.ciudad} empresa sello={rifador.verificado} gris={d.bloqueado} />
+          <CabeceraPerfil iniciales={rifador.iniciales} foto={rifador.foto} nombre={rifador.nombre} detalle={rifador.ciudad} empresa sello={rifador.verificado} gris={d.bloqueado} />
           {d.bloqueado ? (
             <View style={{ gap: espacio[4] }} accessibilityLiveRegion="polite">
               <Aviso icono="bloquear">{`${frase(`Bloqueaste a ${rifador.nombre}`)} No puede escribirte.`}</Aviso>

@@ -730,7 +730,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
                     onClick={seguir}
                   >
                     <span className="cw-des__seguir">
-                      <Avatar nombre={actual.rifador.nombre} iniciales={actual.rifador.iniciales} rifador tamano={40} decorativo />
+                      <Avatar nombre={actual.rifador.nombre} iniciales={actual.rifador.iniciales} {...(actual.rifador.foto ? { imagen: actual.rifador.foto } : {})} rifador tamano={40} decorativo />
                       <i>
                         <Icono nombre={actual.siguiendo ? 'check' : 'mas'} tamano={16} />
                       </i>
@@ -770,7 +770,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
                   <div className="cw-des__quien">
                     <Link href={`/rifadores/${actual.rifador.id}?desde=descubrir`}>
                       <span className="cw-rifador__avatar">
-                        <Avatar nombre={actual.rifador.nombre} iniciales={actual.rifador.iniciales} rifador tamano={40} decorativo />
+                        <Avatar nombre={actual.rifador.nombre} iniciales={actual.rifador.iniciales} {...(actual.rifador.foto ? { imagen: actual.rifador.foto } : {})} rifador tamano={40} decorativo />
                         {actual.rifador.verificado && <InsigniaVerificado tamano={20} decorativo />}
                       </span>
                       <span>

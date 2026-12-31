@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { formatearFecha } from '@clover/datos-rifadores';
 import { Avatar, BarraPestanas as BarraPestanasSistema, BarraSitio, Boton, BotonIcono, Icono, InsigniaVerificado, LineaResponsable, Logo, MenuSitio, TextoApp, useIdioma, type SeccionSitio, type Traducir } from '@clover/ui-web';
+import { useMiFoto } from '@/datos/foto-propia';
 import { useDatos } from '@/datos/proveedor';
 import { useHidratado } from '@/datos/hidratado';
 import { FilaMenu, MenuEmergente } from '../kit/menu';
@@ -277,6 +278,7 @@ export function TextoCupo({ cupo }: { cupo: NonNullable<DatosMenu['cupo']> }) {
 function MenuPerfil({ datos, celular }: { datos: DatosDelMenu | null; celular?: boolean }) {
   const [saliendo, setSaliendo] = useState(false);
   const nombre = datos ? nombreCorto(datos.rifador.nombre) : 'Tu perfil';
+  const miFoto = useMiFoto(datos?.rifador);
   return (
     <>
       <MenuEmergente
@@ -284,7 +286,7 @@ function MenuPerfil({ datos, celular }: { datos: DatosDelMenu | null; celular?: 
         ancho={336}
         boton={(p) => (
           <button type="button" className={celular ? 'rw-sup__perfil rw-sup__perfil--solo' : 'rw-sup__perfil'} aria-label={datos ? `Tu perfil, ${nombre}` : 'Tu perfil'} {...p}>
-            <Avatar nombre={nombre} rifador decorativo />
+            <Avatar nombre={nombre} {...(miFoto ? { imagen: miFoto } : {})} rifador decorativo />
             <b>{nombre}</b>
             <Icono nombre="abajo" tamano={16} />
           </button>

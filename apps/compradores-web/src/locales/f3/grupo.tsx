@@ -11,8 +11,9 @@ import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Esqueleto, Icono, Responsable } from '@/locales';
 import { Av, avisar, compartir, Confirmar, copiar, FotoMini, MenuMas, miembrosDe, Modal, puedeCompartir } from './comunes';
 import { CabeceraChat, conDias, FranjaSinEscribir, FranjaSinRed, Hilo, PanelContexto, Redactar, useMensajes } from './chat';
-import { useHilo, useSilenciar } from './hilo';
+import { claveDe, useHilo, useSilenciar } from './hilo';
 import { useReportar } from './reportar';
+import { useMiFoto } from '@/datos/foto-propia';
 import { AvatarConversacion } from './bandeja';
 import { ElegirRifa, ErrorHilo, EsqueletoHilo, MensajeConAviso } from './uno-a-uno';
 import { InvitarAlGrupo } from './seguidos';
@@ -67,6 +68,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
   const conEnlace = params.get('enlace') === '1';
   const miembros = (conv.miembros ?? grupo?.miembros.length ?? 0) - quitados.length;
   const yo = comprador?.id;
+  const miFoto = useMiFoto();
   const soyAdmin = grupo?.soyAdmin ?? Boolean(grupo?.miembros.find((m) => m.id === yo)?.admin);
   const pidenEntrar = soyAdmin && (grupo?.solicitudesPendientes ?? 0) > 0 ? <QuierenEntrar grupoId={conv.id} alCambiar={g.recargar} /> : null;
   const lista = (grupo?.miembros ?? []).filter((m) => !quitados.includes(m.id));
@@ -113,7 +115,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
       <li key={m.id} className="cw-m-miembro">
         {esYo ? (
           <span className="cw-m-miembro__quien">
-            <Av nombre={m.alias} tam={40} />
+            <Av nombre={m.alias} tam={40} imagen={miFoto} />
             <span className="cw-m-fila__texto">
               <b>{m.alias} (tú)</b>
               {m.admin && <small>Administra el grupo</small>}
@@ -121,7 +123,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
           </span>
         ) : (
           <Link className="cw-m-miembro__quien" href={perfilDe(m.alias)}>
-            <Av nombre={m.alias} tam={40} />
+            <Av nombre={m.alias} tam={40} imagen={m.foto ?? null} />
             <span className="cw-m-fila__texto">
               <b>{m.alias}</b>
               {m.admin && <small>Administra el grupo</small>}
@@ -195,16 +197,16 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
                 const alias = m.autor === 'otro' ? m.nombreAutor : undefined;
                 return (
                   <MensajeConAviso
-                    key={m.id}
+                    key={claveDe(m)}
                     m={m}
                     {...(g.datos ? { rifas: g.datos.rifas } : {})}
-                    {...(alias ? { avatar: <Av nombre={alias} tam={32} />, autor: <Link href={perfilDe(alias)}>{alias}</Link> } : {})}
+                    {...(alias ? { avatar: <Av nombre={alias} tam={32} imagen={m.fotoAutor ?? null} />, autor: <Link href={perfilDe(alias)}>{alias}</Link> } : {})}
                     alReportar={() => reportar('mensaje', m.id)}
                     alReintentar={() => void hilo.enviar(m.original ?? m.texto, m.id)}
                   />
                 );
               },
-              (m) => m.id,
+              claveDe,
             )}
           </Hilo>
         )}
@@ -215,7 +217,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
             marcador="Escribe un mensaje"
             alEnviar={(t) => void hilo.enviar(t)}
             adjuntar={{
-              alElegirFoto: (f) => void hilo.adjuntar({ tipo: 'texto', texto: f.name, imagen: URL.createObjectURL(f) }, () => repo.enviarMensaje(conv.id, '', { fotos: [f] })),
+              alElegirFoto: (f) => void hilo.adjuntar({ tipo: 'texto', texto: f.name, imagen: URL.createObjectURL(f) }, (idCliente) => repo.enviarMensaje(conv.id, '', { fotos: [f], idCliente })),
               alCompartirRifa: () => setCompartirRifa(true),
             }}
           />
@@ -332,7 +334,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
         alCerrar={() => setCompartirRifa(false)}
         alElegir={(r) => {
           setCompartirRifa(false);
-          void hilo.adjuntar({ tipo: 'rifa', texto: r.nombre, rifaId: r.id }, () => repo.compartirRifaEnGrupo(conv.id, r.id).then(() => undefined)).then(() => g.recargar());
+          void hilo.adjuntar({ tipo: 'rifa', texto: r.nombre, rifaId: r.id }, (idCliente) => repo.compartirRifaEnGrupo(conv.id, r.id, idCliente).then(() => undefined)).then(() => g.recargar());
         }}
       />
     </>

@@ -35,7 +35,7 @@ import {
   useMensajes,
   type MensajeLocal,
 } from './chat';
-import { useHilo, useSilenciar } from './hilo';
+import { claveDe, useHilo, useSilenciar } from './hilo';
 import { useAlBloquear, useReportar } from './reportar';
 import { AvatarConversacion } from './bandeja';
 import { VacioCentro } from './centro';
@@ -54,14 +54,21 @@ interface Contexto {
 const SUGERENCIAS = ['¿Cómo es la entrega?', '¿El premio es nuevo?', '¿Cuándo es el sorteo?'];
 
 /** `conv` puede ser una conversación nueva que aún no existe en el repositorio (eco local). */
-export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
+export function ChatUnoAUno({ conv: inicial }: { conv: Conversacion }) {
+  /** Con el primer mensaje, un chat nuevo recibe su id. */
+  const [creado, setCreado] = useState<string>();
+  const conv = creado ? { ...inicial, id: creado } : inicial;
   const repo = useRepositorio();
   const router = useRouter();
   const params = useSearchParams();
   const reportar = useReportar();
   const { refrescarBandeja } = useMensajes();
-  const alCrear = useCallback((id: string) => router.replace(`/mensajes/${id}`), [router]);
-  const hilo = useHilo(conv.id, { alCrear });
+  // Es el mismo chat, que ya existe: cambia la dirección sin volver a cargar la conversación.
+  const alCrear = useCallback((id: string) => {
+    setCreado(id);
+    window.history.replaceState(null, '', `/mensajes/${id}`);
+  }, []);
+  const hilo = useHilo(inicial.id, { alCrear });
   const esRifador = conv.tipo === 'rifador';
 
   const ctx = useConsulta<Contexto>(
@@ -81,7 +88,7 @@ export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
         bloqueadoPorMi: Boolean(priv?.bloqueados.some((b) => b.id === conv.contraparteId)),
       };
     },
-    [conv.id],
+    [inicial.id],
   );
 
   const [bloqueadoElegido, setBloqueado] = useState<boolean | null>(null);
@@ -204,14 +211,14 @@ export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
               mensajes,
               (m) => (
                 <MensajeConAviso
-                  key={m.id}
+                  key={claveDe(m)}
                   m={m}
                   rifaId={rifa?.id}
                   alReportar={() => reportar('mensaje', m.id)}
                   alReintentar={() => void hilo.enviar(m.original ?? m.texto, m.id)}
                 />
               ),
-              (m) => m.id,
+              claveDe,
             )}
             {solicitud === 'enviada' && (
               <div className="cw-m-llego26" role="status">
@@ -249,7 +256,7 @@ export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
             marcador="Escribe un mensaje"
             alEnviar={enviar}
             adjuntar={{
-              alElegirFoto: (f) => void hilo.adjuntar({ tipo: 'texto', texto: f.name, imagen: URL.createObjectURL(f) }, () => repo.enviarMensaje(conv.id, '', { fotos: [f] })),
+              alElegirFoto: (f) => void hilo.adjuntar({ tipo: 'texto', texto: f.name, imagen: URL.createObjectURL(f) }, (idCliente) => repo.enviarMensaje(conv.id, '', { fotos: [f], idCliente })),
               alCompartirRifa: () => setCompartirRifa(true),
             }}
             sugerencias={
@@ -275,6 +282,7 @@ export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
             tam={76}
             rifador={esRifador}
             verificado={conv.verificado ?? false}
+            imagen={conv.foto ?? null}
             {...(ctx.datos?.perfil?.iniciales ? { siglas: ctx.datos.perfil.iniciales } : {})}
           />
           <b>{conv.nombre}</b>
@@ -320,7 +328,7 @@ export function ChatUnoAUno({ conv }: { conv: Conversacion }) {
         alCerrar={() => setCompartirRifa(false)}
         alElegir={(r) => {
           setCompartirRifa(false);
-          void hilo.adjuntar({ tipo: 'rifa', texto: r.nombre, rifaId: r.id }, () => repo.enviarMensaje(conv.id, '', { rifaId: r.id }));
+          void hilo.adjuntar({ tipo: 'rifa', texto: r.nombre, rifaId: r.id }, (idCliente) => repo.enviarMensaje(conv.id, '', { rifaId: r.id, idCliente }));
         }}
       />
     </>

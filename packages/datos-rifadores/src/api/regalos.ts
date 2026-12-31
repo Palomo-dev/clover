@@ -14,6 +14,7 @@ import type {
   TipoRegalo,
 } from '../servicios/regalos';
 import { enBogota, instante, soloFecha } from './fechas';
+import { fotoCompleta } from './social';
 
 type Nulo<T> = T | null | undefined;
 
@@ -41,6 +42,7 @@ export interface RondaApi {
 export interface GanadorApi {
   id: string;
   alias: string;
+  foto_url?: string | null;
   puesto: number;
   suplente: boolean;
   estado: EstadoGanadorRegalo;
@@ -104,10 +106,11 @@ export function rondaDesdeApi(r: RondaApi): RondaRegalo {
   };
 }
 
-export function ganadorDesdeApi(g: GanadorApi): GanadorRegalo {
+export function ganadorDesdeApi(g: GanadorApi, base = ''): GanadorRegalo {
   return {
     id: g.id,
     alias: g.alias,
+    ...fotoCompleta(base, g.foto_url),
     puesto: g.puesto,
     suplente: g.suplente,
     estado: g.estado,
@@ -137,10 +140,10 @@ export function ganadorDesdeApi(g: GanadorApi): GanadorRegalo {
   };
 }
 
-export const detalleDesdeApi = (d: DetalleRegaloApi): DetalleRegalo => ({
+export const detalleDesdeApi = (d: DetalleRegaloApi, base = ''): DetalleRegalo => ({
   ...rondaDesdeApi(d),
   puede: { cambiarFecha: d.acciones.cambiar_fecha, elegirAhora: d.acciones.elegir_ahora, cancelar: d.acciones.cancelar },
-  ganadores: d.ganadores.map(ganadorDesdeApi),
+  ganadores: d.ganadores.map((g) => ganadorDesdeApi(g, base)),
 });
 
 export const regalosDesdeApi = (r: RegalosApi): RegalosDeRifa => ({

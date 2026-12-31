@@ -56,6 +56,14 @@ def _visible(db: Session, usuario_id: uuid.UUID) -> str:
     return nombre_visible(db, u) if u is not None and u.activo else "Alguien"
 
 
+def _publico(db: Session, usuario_id: uuid.UUID) -> str:
+    """El nombre con el que rifa, si rifa; si no, su alias. Quien solo rifa no tiene alias de comprador."""
+    from app.modulos.rifadores.modelos import PerfilRifador
+
+    perfil = db.get(PerfilRifador, usuario_id)
+    return perfil.nombre_titular if perfil else _alias(db, usuario_id)
+
+
 def _nombre_rifador(db: Session, usuario_id: uuid.UUID) -> str:
     from app.modulos.rifadores.modelos import PerfilRifador
 
@@ -529,7 +537,7 @@ def grupo_invitacion(db: Session, d: Datos) -> None:
         if (n := _distintos(juntos)) > 1:
             return f"Te invitaron a {n} grupos", "Decide a cuáles entras.", enlace("invitaciones")
         destino = enlace("invitaciones", conversacion=d["grupo_id"])
-        return f"{_alias(db, quien)} te invitó a {_nombre_grupo(db, d)}", "Decide si entras.", destino
+        return f"{_publico(db, quien)} te invitó a {_nombre_grupo(db, d)}", "Decide si entras.", destino
 
     clave = f"invitacion:{d['grupo_id']}|{reloj.hoy_bogota()}"
     servicio.avisar_junto(db, persona, "grupo", "grupo_invitacion", clave, texto, app=_app_de_grupo(db, persona))

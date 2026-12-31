@@ -53,7 +53,7 @@ export default function PerfilComprador() {
   return (
     <Pantalla cabecera={{}} onActualizar={carga.recargar} actualizando={carga.actualizando}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[4] }}>
-        <AvatarAlias alias={d.alias} lado={76} />
+        <AvatarAlias alias={d.alias} foto={d.foto} lado={76} />
         <View style={{ flex: 1 }}>
           <Texto nivel="h1">{d.alias}</Texto>
           <Texto nivel="pie" tono="secundario">

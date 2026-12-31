@@ -2412,6 +2412,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       const filtrado = filtrarMensaje(limpio);
       const mensaje: Mensaje = {
         id: siguienteId('mensaje'),
+        ...(opciones.idCliente ? { idCliente: opciones.idCliente } : {}),
         conversacionId: conversacion.id,
         autor: 'yo',
         fecha: isoColombia(ahora()),

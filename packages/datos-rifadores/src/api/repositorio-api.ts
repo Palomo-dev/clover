@@ -88,6 +88,7 @@ import {
   automaticasDesdeApi,
   casoDesdeApi,
   conversacionDesdeApi,
+  fotoCompleta,
   grupoDesdeApi,
   mensajeDesdeApi,
   motivoReporte,
@@ -352,8 +353,10 @@ async function leerTexto(r: Response): Promise<string | undefined> {
 const deTexto = <T,>(t: string | undefined): T => (t === undefined ? undefined : JSON.parse(t)) as T;
 
 /** La respuesta tal cual (para bajar archivos). Los errores salen igual que en `crearCliente`. */
+const direccionDe = ({ url, baseUrl }: Pick<OpcionesApi, 'url' | 'baseUrl'>): string => (url ?? baseUrl ?? 'http://localhost:8000').replace(/\/$/, '');
+
 export function crearClienteCrudo({ url: u, baseUrl, token, sesionEnCookie, idioma, fetch: f }: OpcionesApi): PedirCrudo {
-  const url = (u ?? baseUrl ?? 'http://localhost:8000').replace(/\/$/, '');
+  const url = direccionDe({ url: u, baseUrl });
   const hacer = conEspera(f ?? ((entrada, init) => fetch(entrada, init)));
   return async function pedirCrudo(ruta: string, init: RequestInit & { json?: unknown } = {}): Promise<Response> {
     const { json, ...resto } = init;
@@ -1102,7 +1105,7 @@ export function ventasDesdeApi(v: C.VentasRifaRespuesta): ResumenVentas {
 const MEDIO: Record<string, Venta['medio']> = { pse: 'PSE', tarjeta: 'Tarjeta débito o crédito', nequi: 'Nequi', daviplata: 'Daviplata' };
 
 /** Una venta reciente (`GET …/ventas/recientes`). La API no da un id: se arma con la hora y los números. */
-export function ventaDesdeApi(v: C.VentaReciente): Venta {
+export function ventaDesdeApi(v: C.VentaReciente, base = ''): Venta {
   const boletos = v.numeros
     .split(/[,\s]+/)
     .filter(Boolean)
@@ -1111,7 +1114,7 @@ export function ventaDesdeApi(v: C.VentaReciente): Venta {
   return {
     id: `${v.hora}·${v.numeros}`,
     boletos,
-    comprador: { alias: v.alias, nombre: v.alias, ciudad: '' },
+    comprador: { alias: v.alias, nombre: v.alias, ciudad: '', ...fotoCompleta(base, v.foto_url) },
     instante: enBogota(v.hora).instante,
     total: v.total,
     medio: (v.medio && MEDIO[v.medio]) || 'PSE',
@@ -1207,6 +1210,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   };
   const memoria = crearMemoria(SE_RECUERDA);
   const pedir = crearCliente({ ...opciones, token: leerToken }, memoria);
+  const urlApi = direccionDe(opciones);
   const pedirCrudo = crearClienteCrudo({ ...opciones, token: leerToken });
   let pendiente: { canal: 'correo' | 'celular'; destino: string; tipoPersona: 'natural' | 'juridica'; persona?: DatosPersona } | null = null;
   let reglasCache: Promise<ReglasRifa> | null = null;
@@ -1424,7 +1428,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   const noDisponible = (mensaje: string) => () => Promise.reject(new ErrorRepositorio('no-disponible', mensaje));
 
   return {
-    ...crearServiciosApi({ conSesion, protegida, pedir, pedirCrudo, todas, subir, rutaRifa, olvidar: memoria.olvidar }, verificacionDesdeApi),
+    ...crearServiciosApi({ conSesion, protegida, pedir, pedirCrudo, todas, subir, rutaRifa, fotoDe: (ruta) => fotoCompleta(urlApi, ruta), olvidar: memoria.olvidar }, verificacionDesdeApi),
     origen: 'api',
     olvidar: memoria.olvidar,
 
@@ -1842,13 +1846,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       (await conSesion<C.VentasDeUnaRifa[]>('/rifador/ventas')).map((v) => ({
         rifaId: v.ventas.rifa_codigo,
         ventas: ventasDesdeApi(v.ventas),
-        recientes: v.recientes.map(ventaDesdeApi),
+        recientes: v.recientes.map((x) => ventaDesdeApi(x, urlApi)),
       })),
     listarVentasRecientes: async (rifaId, limite = 20) => {
       const r = await conSesion<C.Pagina_VentaReciente_>(
         `/rifador/rifas/${encodeURIComponent(rifaId)}/ventas/recientes?pagina=1&por_pagina=${Math.max(1, Math.min(100, limite))}`,
       );
-      return r.items.map(ventaDesdeApi);
+      return r.items.map((x) => ventaDesdeApi(x, urlApi));
     },
     obtenerMapa: async (rifaId, rango) => {
       const n = await numeros(rifaId);
@@ -2009,24 +2013,25 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       ]);
       const bloqueadas = new Set(bloqueos.items.map((x) => x.codigo));
       r.items.forEach((c) => conocidas.set(c.codigo, c));
-      return r.items.map((c) => ({ ...conversacionDesdeApi(c), ...(c.contraparte && bloqueadas.has(c.contraparte.codigo) ? { bloqueada: true } : {}) }));
+      return r.items.map((c) => ({ ...conversacionDesdeApi(c, urlApi), ...(c.contraparte && bloqueadas.has(c.contraparte.codigo) ? { bloqueada: true } : {}) }));
     },
     marcarLeida,
     listarMensajes: async (id) => {
       const r = await conSesion<{ items: MensajeChatApi[] }>(`/conversaciones/${encodeURIComponent(id)}/mensajes?limite=50`);
       // Abrir la conversación la deja leída; si ese aviso falla, los mensajes se muestran igual.
       void marcarLeida(id).catch(() => undefined);
-      return r.items.map((m) => mensajeDesdeApi(m, id));
+      return r.items.map((m) => mensajeDesdeApi(m, id, urlApi));
     },
     enviarMensaje: async (id, texto, con = {}) => {
       const c = await conversacion(id);
       const foto = con.foto ? (await subir('adjunto_mensaje', con.foto)).referencia : null;
+      const nombre = con.idCliente ? { id_cliente: con.idCliente } : {};
       // En el canal de la rifa no se conversa: lo que escribe quien la creó es una novedad.
       if (c.tipo === 'canal' && c.rifa) {
-        return mensajeDesdeApi(await conSesion<MensajeChatApi>(`${rutaRifa(c.rifa.codigo)}/canal/novedades`, { method: 'POST', json: { texto, ...(foto ? { foto_ref: foto } : {}) } }), id);
+        return mensajeDesdeApi(await conSesion<MensajeChatApi>(`${rutaRifa(c.rifa.codigo)}/canal/novedades`, { method: 'POST', json: { texto, ...(foto ? { foto_ref: foto } : {}), ...nombre } }), id);
       }
       return mensajeDesdeApi(
-        await conSesion<MensajeChatApi>(`/conversaciones/${encodeURIComponent(id)}/mensajes`, { method: 'POST', json: { texto, ...(foto ? { adjuntos: [foto] } : {}), ...(con.rifaId ? { rifa_codigo: con.rifaId } : {}) } }),
+        await conSesion<MensajeChatApi>(`/conversaciones/${encodeURIComponent(id)}/mensajes`, { method: 'POST', json: { texto, ...(foto ? { adjuntos: [foto] } : {}), ...(con.rifaId ? { rifa_codigo: con.rifaId } : {}), ...nombre } }),
         id,
       );
     },
@@ -2038,14 +2043,14 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       if (!c.contraparte) throw new ErrorRepositorio('invalido', 'Solo puedes bloquear a una persona.');
       await conSesion(`/bloqueos/${encodeURIComponent(c.contraparte.codigo)}`, { method: 'PUT' });
       conocidas.delete(id);
-      return { ...conversacionDesdeApi(c), bloqueada: true };
+      return { ...conversacionDesdeApi(c, urlApi), bloqueada: true };
     },
     desbloquearConversacion: async (id): Promise<Conversacion> => {
       const c = await conversacion(id);
       if (!c.contraparte) throw new ErrorRepositorio('invalido', 'Solo puedes desbloquear a una persona.');
       await conSesion(`/bloqueos/${encodeURIComponent(c.contraparte.codigo)}`, { method: 'DELETE' });
       conocidas.delete(id);
-      return conversacionDesdeApi(c);
+      return conversacionDesdeApi(c, urlApi);
     },
     listarGrupos: async () => {
       const r = await conSesion<{ items: GrupoApi[]; cerrados?: GrupoApi[] }>('/grupos');
@@ -2065,8 +2070,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       return { grupo: g.nombre, estado: r.mi_estado === 'activo' ? 'adentro' : 'pendiente' };
     },
     listarSolicitudesGrupo: async (id) => {
-      const r = await conSesion<{ items: { codigo: string; nombre: string; solicitado_en: string }[] }>(`/grupos/${encodeURIComponent(id)}/solicitudes`);
-      return r.items.map((x) => ({ persona: x.codigo, nombre: x.nombre, instante: enBogota(x.solicitado_en).instante }));
+      const r = await conSesion<{ items: { codigo: string; nombre: string; foto_url?: string | null; solicitado_en: string }[] }>(`/grupos/${encodeURIComponent(id)}/solicitudes`);
+      return r.items.map((x) => ({ persona: x.codigo, nombre: x.nombre, ...fotoCompleta(urlApi, x.foto_url), instante: enBogota(x.solicitado_en).instante }));
     },
     resolverSolicitudGrupo: async (id, persona, aceptar) => {
       await conSesion(`/grupos/${encodeURIComponent(id)}/solicitudes/${encodeURIComponent(persona)}/${aceptar ? 'aceptacion' : 'rechazo'}`, { method: 'POST' });

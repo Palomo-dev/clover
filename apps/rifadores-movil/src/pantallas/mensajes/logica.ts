@@ -5,11 +5,15 @@ import { avisosDe, partesDeMensaje, textoDeParte, type Parte } from "@/flujos/f7
 
 export interface Linea {
   id: string;
+  /** Lo tuyo: con qué nombre salió de este celular. */
+  idCliente?: string;
   tipo: TipoBurbuja | "nota";
   partes: Parte[];
   /** Vacío mientras sale. */
   instante: string;
   autor?: string;
+  /** Dirección de la foto de quien lo escribió, en los grupos. */
+  fotoAutor?: string;
   fotos?: Mensaje["fotos"];
   /** La foto recién enviada, desde este celular. */
   fotoLocal?: string;
@@ -24,25 +28,34 @@ export function lineaDe(m: Mensaje, grupo = false): Linea {
   const autor = grupo && m.autor === "comprador" ? (m.alias ?? partido?.[1]) : undefined;
   return {
     id: m.id,
+    ...(m.idCliente ? { idCliente: m.idCliente } : {}),
     tipo: m.autor === "rifador" ? "propia" : m.autor === "automatica" ? "automatica" : m.autor === "sistema" ? "nota" : "ajena",
     partes: partesDeMensaje(partido?.[2] ?? m.texto, m.avisos),
     instante: m.instante,
     ...(autor ? { autor } : {}),
+    ...(autor && m.foto ? { fotoAutor: m.foto } : {}),
     ...(m.fotos?.length ? { fotos: m.fotos } : {}),
     ...(m.rifaId ? { rifaId: m.rifaId } : {}),
     ...(m.leido ? { leido: true } : {}),
   };
 }
 
-/** Lo del servidor y, encima, lo que todavía va saliendo: el mismo mensaje no sale dos veces. */
+/** Cómo se llama una burbuja: igual desde que sale hasta que el servidor la devuelve. Si cambiara, se volvería a pintar. */
+export const claveDe = (l: Linea): string => l.idCliente ?? l.id;
+
+/**
+ * Lo del servidor y, encima, lo que todavía va saliendo: el mismo mensaje no sale dos veces. El aviso de «llegó un
+ * mensaje» puede ganarle a la respuesta del envío: entonces se reconocen por el nombre con que salió.
+ */
 export function juntar(servidor: readonly Linea[], locales: readonly Linea[]): Linea[] {
-  const mios = new Map(locales.map((l) => [l.id, l]));
+  const mios = new Map(locales.flatMap((l) => [[l.id, l] as const, [claveDe(l), l] as const]));
+  const ya = new Set(servidor.flatMap((m) => [m.id, claveDe(m)]));
   return [
     ...servidor.map((m) => {
-      const l = mios.get(m.id);
-      return l ? { ...m, ...(l.fotoLocal ? { fotoLocal: l.fotoLocal } : {}), ...(l.estado ? { estado: l.estado } : {}) } : m;
+      const l = mios.get(m.id) ?? mios.get(claveDe(m));
+      return l ? { ...m, idCliente: claveDe(l), ...(l.fotoLocal ? { fotoLocal: l.fotoLocal } : {}), ...(l.estado ? { estado: "enviado" as const } : {}) } : m;
     }),
-    ...locales.filter((l) => !servidor.some((m) => m.id === l.id)),
+    ...locales.filter((l) => !ya.has(l.id) && !ya.has(claveDe(l))),
   ];
 }
 

@@ -9,7 +9,7 @@ import { Buscador, Chip, Icono } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Marco, Migas, Pagina } from '@/locales';
-import { Av, Avisos, avisar, compartir, Confirmar, FotoMini, miembrosDe, Modal } from '../f3/comunes';
+import { Av, AvGrupo, Avisos, avisar, compartir, Confirmar, FotoMini, miembrosDe, Modal } from '../f3/comunes';
 import { useExigirSesion } from '../f3/sesion';
 import { Columnas, Encabezado, EsqueletoLista, EstadoCentrado, EstadoErrorCarga } from '../kit';
 import { DibujoGusto } from './gustos';
@@ -509,7 +509,7 @@ export function PaginaEnlaceGrupo({ codigo }: { codigo: string }) {
     const ocupado = entradas.ocupado === g.id;
     return (
       <div className="cw-enlace26">
-        <Av nombre={g.nombre} tam={96} icono="usuarios" />
+        <AvGrupo foto={g.foto} nombre={g.nombre} tam={96} />
         <h1>{g.nombre}</h1>
         <p className="cw-enlace26__cuantos">{[miembrosDe(g.cantidadMiembros), g.categoria].filter(Boolean).join(' · ')}</p>
         {g.descripcion && <p>{g.descripcion}</p>}
@@ -621,7 +621,7 @@ export function DialogoInvitarAGrupo({ abierto, alCerrar, persona, yaEsta }: { a
           const esta = yaEsta.includes(g.id);
           return (
             <label key={g.id} className="cw-pop__fila">
-              <Av nombre={g.nombre} tam={40} icono="usuarios" apagado={esta} />
+              <AvGrupo foto={g.foto} nombre={g.nombre} tam={40} apagado={esta} />
               <span className="cw-pop__texto">
                 <b>{g.nombre}</b>
                 <small>{esta ? 'Ya está en este grupo' : g.miembros ? miembrosDe(g.miembros) : 'Tu grupo'}</small>

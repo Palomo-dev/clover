@@ -11,7 +11,7 @@ import { espacio, esquina } from "@/tema";
 import { FotoRifa } from "@/pantallas/comun/rifa";
 import { QuierenEntrar } from "@/pantallas/cuenta/solicitud-piezas";
 import { iniciales } from "./comun/datos";
-import { useEstadoF3 } from "./comun/estadoLocal";
+import { useEstadoF3, useMiFoto } from "./comun/estadoLocal";
 import { MarcoGrupo, totalMiembros, useGrupo } from "./comun/grupo";
 import { AvatarChatGrupo, AvatarF3, MenuHoja, type OpcionMenu } from "./comun/piezas";
 import { lineaRifa } from "./comun/tarjetas";
@@ -38,6 +38,7 @@ export default function C26Miembros() {
   const d = carga.datos;
 
   const yo = app.sesion?.id ?? "laura-r";
+  const miFoto = useMiFoto();
   const miembros = carga.datos?.grupo.miembros ?? [];
   const soyAdmin = carga.datos?.grupo.soyAdmin ?? miembros.some((m) => m.id === yo && m.admin);
   const q = busqueda.trim().toLowerCase();
@@ -117,7 +118,7 @@ export default function C26Miembros() {
                     key={m.id}
                     titulo={esYo ? `${m.alias} (tú)` : m.alias}
                     detalle={m.admin ? "Administra el grupo" : amigos.datos?.includes(m.id) ? "Amigos" : undefined}
-                    izquierda={<AvatarF3 iniciales={iniciales(m.alias)} tamano={48} />}
+                    izquierda={<AvatarF3 iniciales={iniciales(m.alias)} foto={esYo ? miFoto : m.foto} tamano={48} />}
                     linea={i < visibles.length - 1}
                     onPress={esYo ? undefined : () => setElegido(m)}
                   />

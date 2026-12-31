@@ -62,7 +62,8 @@ export function useConversacion(escena: Escena | null, mostrarError: (texto: str
     const espera = poner({ k: archivo ? (archivo.esVideo ? "oyendo" : "leyendo") : "espera" });
     try {
       const mensaje = await repo.enviarAlAsistente(await abrir(), texto, archivo ? { archivo: await contenidoParaSubir(archivo), nombre: archivo.nombre, ...(archivo.esVideo ? { proposito: "video_contenido" as const } : {}) } : undefined);
-      setItems((xs) => [...xs.filter((x) => x.id !== espera), { k: "mensaje", mensaje, id: ++cuenta.current }]);
+      // La respuesta llena la misma burbuja que decía «Escribiendo»: si fuera otra, el chat daría un salto.
+      setItems((xs) => xs.map((x) => (x.id === espera ? { k: "mensaje", mensaje, id: espera } : x)));
     } catch (e) {
       const error = mensajeServidor(e) ?? true;
       setItems((xs) => xs.filter((x) => x.id !== espera).map((x) => (x.id === propia && x.k === "propia" ? { ...x, error } : x)));

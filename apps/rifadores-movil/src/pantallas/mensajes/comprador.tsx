@@ -36,8 +36,8 @@ import { HojaReporte, ReporteRecibido } from "./reporte";
 const SOPORTE = { pathname: "/cuenta/historial", params: { segmento: "soporte" } } as const;
 const TELEFONO_RIFADOR = "Si prefieres, llámame al 300 000 0000";
 
-export const AvatarAlias = ({ alias, lado = 44 }: { alias: string; lado?: number }) => (
-  <Avatar nombre={alias} iniciales={iniciales(alias)} tamano={lado > 60 ? 72 : 48} decorativo style={{ width: lado, height: lado, borderRadius: lado / 2 }} />
+export const AvatarAlias = ({ alias, foto, lado = 44 }: { alias: string; foto?: string; lado?: number }) => (
+  <Avatar nombre={alias} iniciales={iniciales(alias)} imagen={foto} tamano={lado > 60 ? 72 : 48} decorativo style={{ width: lado, height: lado, borderRadius: lado / 2 }} />
 );
 
 interface Datos {
@@ -183,7 +183,7 @@ export function ChatComprador({ conv: leida, variante }: { conv: Conversacion; v
 
   const cabecera = {
     titulo: alias,
-    inicio: <AvatarAlias alias={alias} />,
+    inicio: <AvatarAlias alias={alias} foto={conv.foto} />,
     ...(d ? { subtitulo: guionizada ? "Compró 1 boleto" : relacion(d.ficha, conv.rifaId) } : {}),
     acciones: <BotonIcono relleno icono="mas-opciones" etiqueta="Más opciones" onPress={() => setOpciones(true)} />,
   };

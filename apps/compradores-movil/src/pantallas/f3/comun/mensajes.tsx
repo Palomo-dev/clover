@@ -8,7 +8,7 @@ import { Enlace, Esqueleto, Texto } from "@/locales";
 import { esquina, espacio } from "@/tema";
 import { AvisoBloqueoChat, Burbuja, MensajeSistema, SeparadorFecha, textoSeparador } from "./chat";
 import { iniciales } from "./datos";
-import { type MensajeLocal } from "./hilo";
+import { useDemora, type MensajeLocal } from "./hilo";
 import { AvatarF3 } from "./piezas";
 import { RifaCompartida } from "./tarjetas";
 
@@ -27,12 +27,17 @@ export type FilaHilo = { tipo: "fecha"; clave: string; texto: string } | { tipo:
 /** Ordena, intercala separadores de fecha y marca «Visto» bajo el último mensaje propio visto. */
 export function construirFilas(mensajes: MensajeLocal[]): FilaHilo[] {
   // Lo que acaba de salir de este teléfono puede venir también del servidor: se ve una vez, con lo que sabe cada uno.
-  const porId = new Map<string, MensajeLocal>();
+  // La burbuja se llama igual desde que sale hasta que el servidor la devuelve: si cambiara, se volvería a pintar.
+  const nombre = new Map(mensajes.flatMap((m) => (m.idCliente ? [[m.id, m.idCliente] as const] : [])));
+  const clave = (m: MensajeLocal) => nombre.get(m.id) ?? m.id;
+  const porClave = new Map<string, MensajeLocal>();
   for (const m of mensajes) {
-    const antes = porId.get(m.id);
-    porId.set(m.id, antes ? { ...m, ...antes, imagen: m.imagen, avisoPropio: m.avisoPropio ?? antes.avisoPropio, estadoFotos: antes.estadoFotos } : m);
+    const antes = porClave.get(clave(m));
+    porClave.set(clave(m), antes ? { ...m, ...antes, imagen: m.imagen, avisoPropio: m.avisoPropio ?? antes.avisoPropio, estadoFotos: antes.estadoFotos } : m);
   }
-  const ordenados = [...porId.values()].sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha));
+  // Lo que va saliendo queda de último aunque el reloj del teléfono esté atrasado: al confirmarse no cambia de lugar.
+  const saliendo = (m: MensajeLocal) => Number(m.estado === "enviando" || m.estado === "error");
+  const ordenados = [...porClave.values()].sort((a, b) => saliendo(a) - saliendo(b) || Date.parse(a.fecha) - Date.parse(b.fecha));
   const ultimoPropio = [...ordenados].reverse().find((m) => m.autor === "yo");
   const filas: FilaHilo[] = [];
   let dia = "";
@@ -42,7 +47,7 @@ export function construirFilas(mensajes: MensajeLocal[]): FilaHilo[] {
       dia = f;
       filas.push({ tipo: "fecha", clave: `f-${f}`, texto: textoSeparador(m.fecha) });
     }
-    filas.push({ tipo: "mensaje", clave: m.id, m, visto: m === ultimoPropio && m.estado === "visto" });
+    filas.push({ tipo: "mensaje", clave: clave(m), m, visto: m === ultimoPropio && m.estado === "visto" });
   }
   return filas;
 }
@@ -62,6 +67,7 @@ export interface PropsElemento {
 const OCULTO = { telefono: "Ocultamos un dato de contacto.", enlace_pago: "Ocultamos un enlace de pago." } as const;
 
 export function ElementoHilo({ fila, rifas, grupo, rifaConversacion, onLargo, onReintentar, onReportar }: PropsElemento) {
+  const demora = useDemora(fila.tipo === "mensaje" && fila.m.estado === "enviando");
   if (fila.tipo === "fecha") return <SeparadorFecha texto={fila.texto} />;
   const { m } = fila;
   if (m.tipo === "sistema" || m.autor === "sistema") return <MensajeSistema texto={m.texto} />;
@@ -70,9 +76,8 @@ export function ElementoHilo({ fila, rifas, grupo, rifaConversacion, onLargo, on
   const rifaAviso = rifa ?? rifaConversacion;
   const nombre = m.nombreAutor ?? "";
   const autor = grupo && !propia ? nombre : undefined;
-  const enviando = m.estado === "enviando";
   const error = m.estado === "error";
-  const cuando = `${hora(m.fecha)}${enviando ? " · Enviando…" : fila.visto ? " · Visto" : ""}`;
+  const cuando = `${hora(m.fecha)}${demora ? " · Enviando…" : fila.visto ? " · Visto" : ""}`;
 
   const noEnviado = error ? (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }} accessibilityLiveRegion="polite">
@@ -132,7 +137,7 @@ export function ElementoHilo({ fila, rifas, grupo, rifaConversacion, onLargo, on
       {autor !== undefined ? (
         <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "flex-end" }}>
           <Pressable onPress={() => router.push(`/comprador/${encodeURIComponent(nombre)}`)} accessibilityRole="button" accessibilityLabel={`Perfil de ${nombre}`} hitSlop={10}>
-            <AvatarF3 iniciales={iniciales(nombre)} tamano={32} />
+            <AvatarF3 iniciales={iniciales(nombre)} foto={m.fotoAutor} tamano={32} />
           </Pressable>
           <View style={{ flex: 1 }}>{contenido}</View>
         </View>

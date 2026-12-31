@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.core import proveedores, reloj
 from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Rol, Usuario
+from app.modulos.archivos import enlaces
 from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.auditoria import servicio as auditoria
@@ -46,8 +47,8 @@ def _no_disponible() -> NoEncontrado:
     return NoEncontrado(comun.PERFIL_NO_DISPONIBLE, "PERFIL_NO_DISPONIBLE")
 
 
-def url_foto(u: Usuario) -> str:
-    return f"/perfiles/{u.codigo}/foto"
+def url_foto(u: Usuario, ref: str | None) -> str | None:
+    return enlaces.foto_perfil(u.codigo, ref)
 
 
 # ---- C19 · Perfil del rifador --------------------------------------------------------------------------------
@@ -84,7 +85,7 @@ def perfil_rifador(db: Session, visor: Usuario | None, codigo: str) -> dict[str,
         return {
             "codigo": u.codigo,
             "nombre_publico": base["nombre_publico"],
-            "foto_url": url_foto(u) if perfil.foto_ref else None,
+            "foto_url": url_foto(u, perfil.foto_ref),
             "verificado": base["verificado"],
             "bloqueado_por_mi": True,
             "texto_bloqueo": f"Bloqueaste a {base['nombre_publico']}. No puede escribirte.",
@@ -102,7 +103,7 @@ def perfil_rifador(db: Session, visor: Usuario | None, codigo: str) -> dict[str,
     return {
         "codigo": u.codigo,
         **base,
-        "foto_url": url_foto(u) if perfil.foto_ref else None,
+        "foto_url": url_foto(u, perfil.foto_ref),
         "insignia": {
             **base["insignia"],
             "titulo": "Rifador verificado",
@@ -371,7 +372,7 @@ def _persona(db: Session, u: Usuario, perfil: PerfilSocial | None = None, con_ci
             "ciudad": pr.ciudad,
             "es_rifador": True,
             "verificado": pr.verificado,
-            "foto_url": url_foto(u) if pr.foto_ref else None,
+            "foto_url": url_foto(u, pr.foto_ref),
         }
     perfil = perfil or relaciones.perfil_de(db, u.id, crear=False)
     return {
@@ -383,7 +384,7 @@ def _persona(db: Session, u: Usuario, perfil: PerfilSocial | None = None, con_ci
         "alias": perfil.alias if perfil else None,
         "es_rifador": False,
         "verificado": False,
-        "foto_url": url_foto(u) if perfil and perfil.foto_ref and perfil.mostrar_foto else None,
+        "foto_url": url_foto(u, perfil.foto_ref) if perfil and perfil.mostrar_foto else None,
     }
 
 
@@ -396,7 +397,7 @@ def mi_perfil(db: Session, usuario: Usuario) -> dict[str, Any]:
         "id": str(usuario.id),
         "codigo": usuario.codigo,
         "alias": perfil.alias,
-        "foto_url": url_foto(usuario) if perfil.foto_ref else None,
+        "foto_url": url_foto(usuario, perfil.foto_ref),
         "foto_ref": perfil.foto_ref,
         "ciudad": usuario.ciudad,
         "en_clover_desde": _anio(usuario),
@@ -567,7 +568,7 @@ def salida_comprador(
         "en_comun": None,
     }
     if perfil.mostrar_foto and perfil.foto_ref:
-        salida["foto_url"] = url_foto(u)
+        salida["foto_url"] = url_foto(u, perfil.foto_ref)
         muestra.append("su foto")
     if perfil.mostrar_ciudad and con_sesion:
         salida["ciudad"] = ciudad_publica(u, perfil)
@@ -673,6 +674,17 @@ def referencia_foto(db: Session, visor: Usuario | None, codigo: str) -> str:
     if not perfil.mostrar_foto:
         raise NoEncontrado("Este perfil no tiene foto.", "FOTO_NO_ENCONTRADA")
     return perfil.foto_ref
+
+
+def referencia_foto_panel(db: Session, codigo: str) -> str:
+    """La que ve el equipo de Clover: la de quien rifa y, si no tiene, la de su cuenta, aunque no la muestre a otros."""
+    u = comun.usuario_por_codigo(db, codigo)
+    pr = db.get(PerfilRifador, u.id)
+    perfil = relaciones.perfil_de(db, u.id, crear=False)
+    for ref in (pr and pr.foto_ref, perfil and perfil.foto_ref):
+        if ref and ref.startswith(archivos.PREFIJO_REFERENCIA):
+            return ref
+    raise NoEncontrado("Este perfil no tiene foto.", "FOTO_NO_ENCONTRADA")
 
 
 # ---- Seguidores, seguidos, bloqueados ----------------------------------------------------------------------

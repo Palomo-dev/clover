@@ -334,7 +334,7 @@ function Contenido({ d, viejo, recargar }: { d: VistaInicio; viejo: boolean; rec
               <Lista sinLineaFinal className="rw-ini-lista">
                 {d.compras.map(({ venta, rifa, cuando }) => (
                   <div className="cl-lista__fila" key={venta.id}>
-                    <Avatar nombre={venta.comprador.alias} decorativo iniciales={venta.comprador.alias.charAt(0).toUpperCase()} />
+                    <Avatar nombre={venta.comprador.alias} {...(venta.comprador.foto ? { imagen: venta.comprador.foto } : {})} decorativo iniciales={venta.comprador.alias.charAt(0).toUpperCase()} />
                     <span className="cl-lista__texto">
                       {venta.comprador.alias} <small>{t(varias ? `${cuando} · ${rifa.titulo}` : cuando)}</small>
                     </span>

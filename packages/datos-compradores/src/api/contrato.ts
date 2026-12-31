@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 583 esquemas · 710 operaciones (657 «listo») · 0 rutas pendientes
+ * 583 esquemas · 711 operaciones (658 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -5104,6 +5104,8 @@ export interface RifaPanelFila {
 export interface RifadorFicha {
   nombre: string;
   verificado: boolean;
+  /** Ruta de su foto; null si no tiene o no la muestra. */
+  foto_url?: string | null;
   ciudad: string | null;
   en_clover_desde: string | null;
   rifas_realizadas: number;
@@ -5142,6 +5144,8 @@ export interface RifadorPanel {
 export interface RifadorTarjeta {
   nombre: string;
   verificado: boolean;
+  /** Ruta de su foto; null si no tiene o no la muestra. */
+  foto_url?: string | null;
   /** Código público y estable del rifador («US-100214») */
   id?: string | null;
 }
@@ -5918,6 +5922,8 @@ export interface VentaReciente {
   alias: string;
   /** «Laura R.» */
   nombre_publico: string;
+  /** Ruta de su foto; null si no tiene o no la muestra. */
+  foto_url?: string | null;
   /** «0427, 0428» con el ancho del tamaño. */
   numeros: string;
   cantidad: number;
@@ -11394,6 +11400,22 @@ export interface Operaciones {
     cuerpo: never;
     salida: Record<string, unknown>;
   };
+  /** Foto de perfil de una persona, para el equipo (aunque no la muestre a otros) · A13 · listo */
+  'GET /admin/personas/{codigo}/foto': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
+      ancho?: Ancho | null;
+    };
+    encabezados: {
+      'If-None-Match'?: string | null;
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
   /** Cola de moderación de videos (A13): riesgo alto primero, por cursor · A13 · listo */
   'GET /admin/videos': {
     ruta: never;
@@ -15930,6 +15952,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'PUT /rifador/preguntas/{codigo}/respuesta': { metodo: 'PUT', ruta: '/rifador/preguntas/{codigo}/respuesta', operacion: 'responder_rifador_preguntas__codigo__respuesta_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /rifador/preguntas/{codigo}/ocultamiento': { metodo: 'POST', ruta: '/rifador/preguntas/{codigo}/ocultamiento', operacion: 'ocultar_rifador_preguntas__codigo__ocultamiento_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'DELETE /rifador/preguntas/{codigo}/ocultamiento': { metodo: 'DELETE', ruta: '/rifador/preguntas/{codigo}/ocultamiento', operacion: 'mostrar_rifador_preguntas__codigo__ocultamiento_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/personas/{codigo}/foto': { metodo: 'GET', ruta: '/admin/personas/{codigo}/foto', operacion: 'foto_persona_admin_personas__codigo__foto_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/videos': { metodo: 'GET', ruta: '/admin/videos', operacion: 'cola_admin_videos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/videos/{codigo}': { metodo: 'GET', ruta: '/admin/videos/{codigo}', operacion: 'detalle_admin_videos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/videos/{codigo}/toma': { metodo: 'POST', ruta: '/admin/videos/{codigo}/toma', operacion: 'tomar_admin_videos__codigo__toma_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },

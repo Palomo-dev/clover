@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { crearRepositorioEjemplo, type RepositorioRifadores } from '@clover/datos-rifadores';
 import { ProveedorDatos } from '@/datos/proveedor';
 import { PantallaCanal } from './canal';
-import { ChatComprador, PantallaConversacion } from './conversacion';
+import { ChatComprador, juntar, PantallaConversacion, type MensajeHilo } from './conversacion';
 import { PantallaGrupos } from './grupos';
 import { PantallaMensajes } from './mensajes';
 import { PantallaPreguntas } from './preguntas';
@@ -141,6 +141,14 @@ describe('R23 · conversación con comprador', () => {
     const guardados = await repo.listarMensajes('CV-laura');
     expect(guardados.at(-1)?.texto).toBe('Llámame al ••••');
     expect(guardados.at(-1)?.avisos).toEqual(['telefono']);
+  });
+
+  it('la burbuja es la misma desde que sale hasta que el servidor la devuelve, aunque el aviso llegue antes que la respuesta', () => {
+    const m = { conversacionId: 'CV-1', autor: 'rifador' as const, texto: 'Hola', instante: '2026-11-30T10:00:00-05:00' };
+    const sale: MensajeHilo = { ...m, id: 'local-1', estado: 'enviando' };
+    const juntos = juntar([{ ...m, id: 'm-2', idCliente: 'local-1' }], [sale]);
+    expect(juntos.map((x) => [x.id, x.idCliente, x.estado])).toEqual([['m-2', 'local-1', undefined]]);
+    expect(juntar([], [sale])).toHaveLength(1);
   });
 
   it('Mayús + Intro no envía', async () => {

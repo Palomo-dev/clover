@@ -603,6 +603,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       if (foto) fotosChat.set(foto, con.foto as Blob);
       const m: Mensaje = {
         id: nuevoId('MS'),
+        ...(con.idCliente ? { idCliente: con.idCliente } : {}),
         conversacionId,
         autor: 'rifador',
         texto: filtrado.texto,

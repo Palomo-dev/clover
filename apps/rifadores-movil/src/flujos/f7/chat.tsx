@@ -151,6 +151,7 @@ export function Burbuja({
   partes,
   hora,
   autor,
+  fotoAutor,
   foto,
   leido,
   pie,
@@ -162,6 +163,7 @@ export function Burbuja({
   hora?: string;
   /** Quién escribe, en los grupos. */
   autor?: string;
+  fotoAutor?: string;
   /** Una foto adjunta (`uri`). */
   foto?: ReactNode;
   leido?: boolean;
@@ -212,7 +214,7 @@ export function Burbuja({
             {autor}
           </Texto>
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: espacio[2], maxWidth: ANCHO_BURBUJA + 40 }}>
-            <Avatar nombre={autor} iniciales={iniciales(autor)} tamano={32} decorativo />
+            <Avatar nombre={autor} iniciales={iniciales(autor)} imagen={fotoAutor} tamano={32} decorativo />
             {cuerpo}
           </View>
         </View>

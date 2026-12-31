@@ -73,4 +73,4 @@ export function useFotoPremio(premio: { fotosRef?: readonly string[] } | null | 
 }
 
 /** La foto del perfil público, si tiene. */
-export const useFotoPerfil = (fotoRef: string | undefined): string | undefined => useFoto(fotoRef ? `perfil:${fotoRef}` : null, (r) => r.leerFotoPerfil()).uri;
+export const useFotoPerfil = (fotoRef: string | undefined): string | undefined => useFoto(fotoRef ? `perfil:${fotoRef}` : null, (r) => r.leerFotoPerfil(fotoRef)).uri;

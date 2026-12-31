@@ -315,7 +315,7 @@ function Detalle({ rifaId, inicial }: { rifaId: string; inicial: Datos }) {
               return (
                 <Tarjeta key={g.id} style={{ gap: espacio[3] }}>
                   <View accessible accessibilityLabel={`${g.alias}, ${f.estado}. ${f.apoyo}${g.suplente ? ". Entró en lugar de otra persona" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
-                    <Avatar nombre={g.alias} tamano={48} persona />
+                    <Avatar nombre={g.alias} imagen={g.foto} tamano={48} persona />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Texto nivel="h3" accessibilityRole="text">
                         {g.alias}

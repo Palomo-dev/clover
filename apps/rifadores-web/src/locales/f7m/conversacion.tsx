@@ -126,22 +126,45 @@ export function HiloCargando({ barra }: { barra?: ReactNode }) {
   );
 }
 
+/** Cómo se llama una burbuja: igual desde que sale hasta que el servidor la devuelve. Si cambiara, se volvería a pintar. */
+const claveDe = (m: Mensaje): string => m.idCliente ?? m.id;
+
+/**
+ * Lo del servidor y, encima, lo que todavía va saliendo: el mismo mensaje no sale dos veces. El aviso de «llegó un
+ * mensaje» puede ganarle a la respuesta del envío: entonces se reconocen por el nombre con que salió.
+ */
+export function juntar(servidor: readonly Mensaje[], locales: readonly MensajeHilo[]): MensajeHilo[] {
+  const mios = new Map(locales.flatMap((l) => [[l.id, l] as const, [claveDe(l), l] as const]));
+  const ya = new Set(servidor.flatMap((m) => [m.id, claveDe(m)]));
+  return [
+    ...servidor.map((m) => {
+      const l = mios.get(m.id) ?? mios.get(claveDe(m));
+      return l ? { ...m, idCliente: claveDe(l), nuevo: true, ...(l.foto ? { foto: l.foto } : {}) } : m;
+    }),
+    ...locales.filter((l) => !ya.has(l.id) && !ya.has(claveDe(l))),
+  ];
+}
+
+const nombreNuevo = () => `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
 /** Envío con eco: el mensaje sale al instante ya filtrado y se reemplaza por el del repositorio. */
 export function useEnvio(conversacionId: string, alCambiar: () => void) {
   const repo = useRepositorio();
   const [locales, setLocales] = useState<MensajeHilo[]>([]);
-  const secuencia = useRef(0);
   /** Lo que va con cada mensaje, para poder reintentarlo. */
   const extras = useRef(new Map<string, { foto?: File; rifaId?: string }>());
+
+  /** La hora de este equipo, mientras llega la del servidor: así la burbuja no crece al confirmarse. */
+  const ahora = useCallback(() => (repo.origen === 'api' ? new Date(Date.now() - 5 * 3600_000).toISOString().replace('Z', '-05:00') : ''), [repo]);
 
   const intentar = useCallback(
     async (idLocal: string, texto: string) => {
       setLocales((ls) => ls.map((m) => (m.id === idLocal ? { ...m, estado: 'enviando' } : m)));
       try {
-        const m = await repo.enviarMensaje(conversacionId, texto, extras.current.get(idLocal));
+        const m = await repo.enviarMensaje(conversacionId, texto, { ...extras.current.get(idLocal), idCliente: idLocal });
         extras.current.delete(idLocal);
         // La foto recién enviada se sigue viendo desde este equipo: no hace falta bajarla.
-        setLocales((ls) => ls.map((x) => (x.id === idLocal ? { ...m, nuevo: true, ...(x.foto ? { foto: x.foto } : {}) } : x)));
+        setLocales((ls) => ls.map((x) => (x.id === idLocal ? { ...m, idCliente: idLocal, nuevo: true, ...(x.foto ? { foto: x.foto } : {}) } : x)));
         alCambiar();
       } catch {
         setLocales((ls) => ls.map((x) => (x.id === idLocal ? { ...x, estado: 'error' } : x)));
@@ -151,27 +174,27 @@ export function useEnvio(conversacionId: string, alCambiar: () => void) {
   );
   const agregar = useCallback(
     (m: Partial<MensajeHilo>, extra: { foto?: File; rifaId?: string }) => {
-      const idLocal = `local-${++secuencia.current}`;
+      const idLocal = nombreNuevo();
       extras.current.set(idLocal, extra);
-      setLocales((ls) => [...ls, { id: idLocal, conversacionId, autor: 'rifador', texto: '', instante: '', estado: 'enviando', ...m }]);
+      setLocales((ls) => [...ls, { id: idLocal, conversacionId, autor: 'rifador', texto: '', instante: ahora(), estado: 'enviando', ...m }]);
       void intentar(idLocal, '');
     },
-    [conversacionId, intentar],
+    [conversacionId, intentar, ahora],
   );
   const enviarFoto = useCallback((foto: File) => agregar({ foto: URL.createObjectURL(foto) }, { foto }), [agregar]);
   const enviarRifa = useCallback((rifa: Rifa) => agregar({ rifaId: rifa.id }, { rifaId: rifa.id }), [agregar]);
   const enviar = useCallback(
     (texto: string) => {
       const filtrado = ocultarContactos(texto);
-      const idLocal = `local-${++secuencia.current}`;
+      const idLocal = nombreNuevo();
       setLocales((ls) => [
         ...ls,
-        { id: idLocal, conversacionId, autor: 'rifador', texto: filtrado.texto, instante: '', estado: 'enviando', ...(filtrado.avisos.length ? { avisos: filtrado.avisos } : {}) },
+        { id: idLocal, conversacionId, autor: 'rifador', texto: filtrado.texto, instante: ahora(), estado: 'enviando', ...(filtrado.avisos.length ? { avisos: filtrado.avisos } : {}) },
       ]);
       void intentar(idLocal, texto);
       return idLocal;
     },
-    [conversacionId, intentar],
+    [conversacionId, intentar, ahora],
   );
   // Reintentar usa el texto ya filtrado: lo original nunca se guarda en pantalla.
   const reintentar = useCallback((m: MensajeHilo) => void intentar(m.id, m.texto), [intentar]);
@@ -236,11 +259,11 @@ export function Burbujas({ mensajes, hoy, reintentar, conAutor, alias }: { mensa
             {leido ? ' · Leído' : ''}
           </span>
         ) : null;
-        // En los grupos el repositorio guarda «alias: texto».
-        const autor = conAutor && m.autor === 'comprador' ? /^([\w.]+): ([\s\S]*)$/.exec(m.texto) : null;
+        // En los grupos, el ejemplo guarda «alias: texto»; el servidor manda el alias aparte.
+        const autor = conAutor && m.autor === 'comprador' ? (m.alias ? ['', m.alias, m.texto] : /^([\w.]+): ([\s\S]*)$/.exec(m.texto)) : null;
         const ultimo = i === mensajes.length - 1;
         return (
-          <Fragment key={m.id}>
+          <Fragment key={claveDe(m)}>
             {i === 0 || dias[i - 1] !== dia ? <span className="cl-chat__dia">{diaCorto(dia, hoy)}</span> : null}
             {m.autor === 'sistema' ? (
               <p className="rw-m-nota">{m.texto}</p>
@@ -270,7 +293,7 @@ export function Burbujas({ mensajes, hoy, reintentar, conAutor, alias }: { mensa
               <RifaDelChat id={m.rifaId} />
             ) : (
               <div className={autor ? 'rw-m-deotro' : 'rw-m-suelto'}>
-                {autor ? <Av alias={autor[1] ?? ''} lado={32} /> : null}
+                {autor ? <Av alias={autor[1] ?? ''} foto={m.foto} lado={32} /> : null}
                 <div>
                   {autor ? <b>{autor[1]}</b> : null}
                   <div className={`cl-burbuja ${propia ? 'cl-burbuja--propia' : 'cl-burbuja--ajena'}`}>
@@ -402,7 +425,7 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
     }
   }, [variante, primera]);
 
-  const hilo: MensajeHilo[] = d ? [...(variante === 'auto-no' ? EJEMPLO_NO_SUPO : d.mensajes), ...locales.filter((l) => !d.mensajes.some((m) => m.id === l.id))] : locales;
+  const hilo: MensajeHilo[] = d ? juntar(variante === 'auto-no' ? EJEMPLO_NO_SUPO : d.mensajes, locales) : locales;
   const ref = useAlFinal(reportada ? 0 : hilo.length + (d ? 1 : 0));
 
   const ventas = compras.estado === 'listo' ? compras.datos : [];
@@ -450,7 +473,7 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
     <BarraHilo
       volver="/mensajes"
       nivel={2}
-      inicio={<Av alias={alias} lado={44} />}
+      inicio={<Av alias={alias} foto={conv.foto} lado={44} />}
       titulo={alias}
       {...(boletos.length ? { apoyo: `Compró ${plural(boletos.length, 'boleto', 'boletos')}` } : {})}
       acciones={
@@ -589,7 +612,7 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
         etiquetaLado={`Quién es ${alias}`}
         lado={
           <div className="rw-m-persona">
-            <Av alias={alias} lado={72} />
+            <Av alias={alias} foto={conv.foto} lado={72} />
             <h2>{alias}</h2>
             {d?.rifa ? <p>{boletos.length ? `Compró en ${d.rifa.titulo}` : 'Todavía no ha comprado en esta rifa'}</p> : null}
             {boletos.length && primeraCompra ? (

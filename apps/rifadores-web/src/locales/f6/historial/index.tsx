@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Avatar, InsigniaVerificado, Segmentado } from '@clover/ui-web';
+import { useMiFoto } from '@/datos/foto-propia';
 import { useDatos } from '@/datos/proveedor';
 import type { Rifador } from '@clover/datos-rifadores';
 import { Cargando, Esqueleto, EstadoErrorCarga, Migas, useUltimos } from '@/locales/kit';
@@ -32,9 +33,10 @@ const SECCIONES = [
 const RUTA_SECCION: Record<Seccion, string> = { rifas: '/historial', documentos: '/historial?seccion=documentos', soporte: '/historial?seccion=soporte' };
 
 function Identidad({ rifador }: { rifador: Rifador }) {
+  const miFoto = useMiFoto(rifador);
   return (
     <div className="rw-his-quien">
-      <Avatar nombre={rifador.nombre} rifador decorativo />
+      <Avatar nombre={rifador.nombre} {...(miFoto ? { imagen: miFoto } : {})} rifador decorativo />
       <div>
         <p>
           <b>{rifador.nombre}</b>

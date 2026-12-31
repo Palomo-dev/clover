@@ -4,13 +4,15 @@ import { Bloque, Buscador } from "@clover/ui-movil";
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
-import { codigoError, useCarga } from "@/datos/repositorio";
+import { codigoError, useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { useExcluida } from "@/estado/control";
 import { Aviso, Boton, BotonIcono, CajaIcono, Chip, ErrorCarga, Esqueleto, Estado, Fila, FilaChips, Grupo, Icono, Pantalla, Seccion, Tarjeta, Texto, TituloGrande, useHuecoInferior, useTema } from "@/locales";
 import { abrirAjustesTelefono, usePermiso } from "@/permisos/permisos";
 import { color, espacio, margen, radio } from "@/tema";
 import { iniciales } from "./comun/datos";
+import { useAlVolver } from "@/pantallas/cuenta/gustos-comun";
+import { useSondeo } from "@/pantallas/cuenta/regalo-comun";
 import { FilaSolicitudes } from "@/pantallas/cuenta/solicitud-piezas";
 import { nombreCorto } from "@/pantallas/cuenta/textos";
 import { useAjustesConversacion } from "./comun/estadoLocal";
@@ -46,6 +48,10 @@ export default function C24Mensajes() {
   const carga = useCarga((r) => r.conversaciones(), []);
   // Se piden de nuevo con la bandeja; si no cargan, la bandeja sigue sin esa fila.
   const solicitudes = useCarga((r) => r.solicitudesMensajes().catch(() => []), [carga.datos]);
+  // La pestaña no se cierra: al volver de un chat o de un grupo recién aceptado, y mientras se mira, se pide de nuevo.
+  const refrescar = () => void carga.refrescar();
+  useAlVolver(refrescar);
+  useSondeo(useRepositorio().modo === "api", 12_000, refrescar);
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [nuevo, setNuevo] = useState(false);
   const hueco = useHuecoInferior();
@@ -262,7 +268,7 @@ export function FilaConversacion({ c, silenciada, onLargo }: { c: Conversacion; 
       {tipo ? (
         c.tipo === "grupo" ? <AvatarChatGrupo foto={c.foto} tamano={48} /> : <AvatarF3 icono="canal" tamano={48} />
       ) : (
-        <AvatarF3 iniciales={iniciales(c.nombre)} tamano={48} empresa={c.tipo === "rifador"} sello={c.verificado} />
+        <AvatarF3 iniciales={iniciales(c.nombre)} foto={c.foto} tamano={48} empresa={c.tipo === "rifador"} sello={c.verificado} />
       )}
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[1] }}>
@@ -271,7 +277,7 @@ export function FilaConversacion({ c, silenciada, onLargo }: { c: Conversacion; 
           </Texto>
         </View>
         <Texto nivel={sinLeer ? "pieFuerte" : "pie"} tono={sinLeer ? "1" : "2"} numberOfLines={1}>
-          {c.tipo === "canal" ? `${tipo} · ${c.vistaPrevia}` : c.vistaPrevia}
+          {c.tipo === "canal" || !c.vistaPrevia ? [tipo, c.vistaPrevia].filter(Boolean).join(" · ") : c.vistaPrevia}
         </Texto>
       </View>
       <View style={{ alignItems: "flex-end", gap: 4, alignSelf: "flex-start", paddingTop: 3 }}>

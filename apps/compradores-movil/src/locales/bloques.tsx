@@ -327,9 +327,9 @@ export function Datos({ pares, columnas = 2 }: { pares: { rotulo: string; valor:
 const TAMANOS_AVATAR: TamanoAvatar[] = [32, 40, 48, 64, 72];
 
 /** Personas en círculo Menta; rifadores y empresas con Esquina Ganadora en Pino. */
-export function Avatar({ iniciales, tamano = 40, empresa }: { iniciales: string; tamano?: number; empresa?: boolean }) {
+export function Avatar({ iniciales, foto, tamano = 40, empresa }: { iniciales: string; foto?: string | null; tamano?: number; empresa?: boolean }) {
   const cercano = TAMANOS_AVATAR.reduce((a, b) => (Math.abs(b - tamano) < Math.abs(a - tamano) ? b : a));
-  const avatar = <AvatarBase nombre={iniciales} iniciales={iniciales} tamano={cercano} rifador={empresa} decorativo />;
+  const avatar = <AvatarBase nombre={iniciales} iniciales={iniciales} imagen={foto ?? undefined} tamano={cercano} rifador={empresa} decorativo />;
   if (cercano === tamano) return avatar;
   return (
     <View style={{ width: tamano, height: tamano, alignItems: "center", justifyContent: "center" }}>

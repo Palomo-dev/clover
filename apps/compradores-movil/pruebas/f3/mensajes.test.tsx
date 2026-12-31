@@ -1,6 +1,7 @@
-import { AVISO_TARJETA } from "@clover/datos-compradores";
+import { AVISO_TARJETA, type Mensaje } from "@clover/datos-compradores";
 import { mockPermiso, mockRouter, reiniciar } from "./simulaciones";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { construirFilas } from "@/pantallas/f3/comun/mensajes";
 import C24Mensajes from "@/pantallas/f3/C24Mensajes";
 import C25Conversacion from "@/pantallas/f3/C25Conversacion";
 import C26Grupo from "@/pantallas/f3/C26Grupo";
@@ -34,6 +35,30 @@ describe("C24 · Mensajes", () => {
     expect(screen.queryByText("andres.m")).toBeNull();
     await fireEvent.press(screen.getByText("Asistente de Clover"));
     expect(mockRouter.push).toHaveBeenCalledWith("/asistente");
+  });
+
+  it("un grupo recién aceptado sale sin cerrar la app, y un canal sin publicaciones no deja un punto suelto", async () => {
+    const repo = Object.assign(crearRepoPrueba(), { modo: "api" as const });
+    const lista = await repo.conversaciones();
+    const canal = { ...lista.find((c) => c.tipo === "canal")!, vistaPrevia: "" };
+    let llega = [canal];
+    jest.spyOn(repo, "conversaciones").mockImplementation(async () => llega);
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+    try {
+      await render(
+        <ProveedorDePrueba repositorio={repo}>
+          <C24Mensajes />
+        </ProveedorDePrueba>,
+      );
+      await act(async () => jest.advanceTimersByTimeAsync(1000));
+      expect(screen.getByText("Canal")).toBeTruthy();
+      expect(screen.queryByText("Rifadores pro")).toBeNull();
+      llega = [{ ...lista.find((c) => c.tipo === "grupo")!, id: "CV-9", nombre: "Rifadores pro" }, canal];
+      await act(async () => jest.advanceTimersByTimeAsync(13_000));
+      expect(screen.getByText("Rifadores pro")).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("con notificaciones negadas ofrece abrir los ajustes", async () => {
@@ -80,6 +105,37 @@ describe("C25 · Conversación", () => {
     await fireEvent.changeText(screen.getByLabelText("Mensaje"), "4111 1111 1111 1111");
     await fireEvent.press(screen.getByLabelText("Enviar"));
     expect(await screen.findByText(AVISO_TARJETA)).toBeTruthy();
+    expect(screen.getByLabelText("Mensaje").props.value).toBe("4111 1111 1111 1111");
+  });
+
+  it("la caja queda libre al tocar Enviar, sin esperar al servidor", async () => {
+    const repo = crearRepoPrueba();
+    let contestar: (m: Mensaje) => void = () => undefined;
+    const enviar = jest.spyOn(repo, "enviarMensaje").mockImplementation(() => new Promise((ok) => (contestar = ok)));
+    await render(
+      <ProveedorDePrueba repositorio={repo}>
+        <C25Conversacion />
+      </ProveedorDePrueba>,
+    );
+    await fireEvent.changeText(await screen.findByLabelText("Mensaje"), "¿Hacen envíos?");
+    await fireEvent.press(screen.getByLabelText("Enviar"));
+    expect(screen.getByLabelText("Mensaje").props.value).toBe("");
+    expect(screen.getAllByText("¿Hacen envíos?")).toHaveLength(1);
+    await act(async () => contestar({ id: "m-9", conversacionId: "c-motos-del-valle", autor: "yo", fecha: "2026-11-30T10:50:00-05:00", tipo: "texto", texto: "¿Hacen envíos?", estado: "enviado" }));
+    expect(screen.getAllByText("¿Hacen envíos?")).toHaveLength(1);
+    expect(enviar).toHaveBeenCalledTimes(1);
+  });
+
+  it("la burbuja es la misma desde que sale hasta que el servidor la devuelve", () => {
+    const base = { conversacionId: "CV-1", autor: "yo", tipo: "texto", texto: "Hola" } as const;
+    const suya: Mensaje = { ...base, id: "m-1", autor: "otro", fecha: "2026-11-30T10:05:00-05:00" };
+    // El reloj del teléfono va atrasado: lo que sale queda de último igual.
+    const sale: Mensaje = { ...base, id: "local-1", fecha: "2026-11-30T10:00:00-05:00", estado: "enviando" };
+    const guardado: Mensaje = { ...base, id: "m-2", idCliente: "local-1", fecha: "2026-11-30T10:06:00-05:00", estado: "enviado" };
+    const claves = (ms: Mensaje[]) => construirFilas(ms).flatMap((f) => (f.tipo === "mensaje" ? [f.clave] : []));
+    expect(claves([suya, sale])).toEqual(["m-1", "local-1"]);
+    expect(claves([suya, guardado, sale])).toEqual(["m-1", "local-1"]);
+    expect(claves([suya, guardado, { ...sale, id: "m-2", idCliente: "local-1", estado: "enviado" }])).toEqual(["m-1", "local-1"]);
   });
 });
 
@@ -101,8 +157,10 @@ describe("Con la API · lo que antes era solo local", () => {
     );
     await fireEvent.changeText(await screen.findByLabelText("Mensaje"), "Hola");
     await fireEvent.press(screen.getByLabelText("Enviar"));
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/chat/CV-1"));
-    expect(enviar).toHaveBeenCalledWith("nueva-caro-g", "Hola");
+    // Cambia la dirección del mismo chat: abrir otro encima lo volvía a cargar entero.
+    await waitFor(() => expect(mockRouter.setParams).toHaveBeenCalledWith({ id: "CV-1", con: undefined }));
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(enviar).toHaveBeenCalledWith("nueva-caro-g", "Hola", { idCliente: expect.stringMatching(/^local-/) });
   });
 
   it("silenciar y salir de un grupo se guardan en el repositorio", async () => {

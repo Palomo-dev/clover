@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**658 de 658 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**659 de 659 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -337,6 +337,7 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | R26 | `PUT` | `/rifador/preguntas/{codigo}/respuesta` | Responder o editar | listo |
 | R26 | `POST` | `/rifador/preguntas/{codigo}/ocultamiento` | Ocultar una pregunta | listo |
 | R26 | `DELETE` | `/rifador/preguntas/{codigo}/ocultamiento` | Deshacer: volver a mostrarla | listo |
+| A13 | `GET` | `/admin/personas/{codigo}/foto` | Foto de perfil de una persona | listo |
 | A13 | `GET` | `/admin/videos` | Cola de moderación | listo |
 | A13 | `GET` | `/admin/videos/{codigo}` | Detalle | listo |
 | A13 | `POST` | `/admin/videos/{codigo}/toma` | Tomar | listo |

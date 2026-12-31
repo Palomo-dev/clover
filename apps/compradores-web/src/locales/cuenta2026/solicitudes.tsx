@@ -48,7 +48,7 @@ export function ListaSolicitudes({ solicitudes, elegida }: { solicitudes: Conver
       {solicitudes.length === 0 && <p className="cw-m-lista__nota">No tienes solicitudes por responder.</p>}
       {solicitudes.map((s) => (
         <Link key={s.id} className="cw-m-fila" href={`/mensajes/${s.id}?ver=solicitudes`} aria-current={elegida === s.id ? 'true' : undefined} data-fila>
-          <Av nombre={s.nombre} tam={46} />
+          <Av nombre={s.nombre} tam={46} imagen={s.foto ?? null} />
           <span className="cw-m-fila__texto">
             <b>{s.nombre}</b>
             <small>{textoPlano(s.vistaPrevia)}</small>
@@ -108,7 +108,7 @@ export function QuierenEntrar({ grupoId, alCambiar }: { grupoId: string; alCambi
         {lista.map((p) => (
           <li key={p.id} className="cw-m-entra26">
             <Link className="cw-m-miembro__quien" href={`/compradores/${encodeURIComponent(p.alias ?? p.nombre)}?desde=mensajes`}>
-              <Av nombre={p.nombre} tam={40} />
+              <Av nombre={p.nombre} tam={40} imagen={p.foto ?? null} />
               <span className="cw-m-fila__texto">
                 <b>{p.nombre}</b>
                 {p.ciudad && <small>{p.ciudad}</small>}

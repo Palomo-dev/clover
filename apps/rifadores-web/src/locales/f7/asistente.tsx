@@ -246,7 +246,8 @@ export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 
     setItems((xs) => [...xs.map((x) => (x.id === idPropia && x.k === 'propia' ? { id: x.id, k: x.k, texto: x.texto, hora: x.hora, ...(x.adjunto ? { adjunto: x.adjunto } : {}), ...(x.archivo ? { archivo: x.archivo } : {}) } : x)), { id, k: archivo ? 'leyendo' : 'espera' }]);
     try {
       const mensaje = await repo.enviarAlAsistente(await abrir(), texto, archivo ? { archivo, nombre: archivo.name } : undefined);
-      setItems((xs) => [...xs.filter((x) => x.id !== id), { id: ++sec.current, k: 'mensaje', mensaje }]);
+      // La respuesta llena la misma burbuja que decía «Escribiendo»: si fuera otra, el chat daría un salto.
+      setItems((xs) => xs.map((x) => (x.id === id ? { id, k: 'mensaje', mensaje } : x)));
       if (primera) alCambiar?.();
     } catch (e) {
       const error = porQue(e, SIN_RED);
