@@ -139,7 +139,7 @@ function detalleVideo(x: J, s: SesionNucleo, ahora: string): DetalleVideo {
       videosPublicados: numero(rf.videos_publicados) ?? 0,
       rechazados90: lista(rf.rechazos_recientes).map((v) => ({
         id: (texto(v.codigo) ?? "") as IdVideo,
-        cuando: fechaHora(v.fecha) ?? "",
+        cuando: diaEscrito(v.fecha),
         motivo: textos(v.motivos)[0] ?? "otro",
       })),
       sancionesVigentes: sancion
@@ -589,6 +589,15 @@ function filaConsumo(x: J): FilaConsumo {
   };
 }
 
+/** «29/12/2026», como lo escribe el servidor, a un instante de ese día en Bogotá. */
+const diaEscrito = (v: unknown): string => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texto(v) ?? "");
+  return m ? `${m[3]}-${m[2]}-${m[1]}T12:00:00-05:00` : (fechaHora(v) ?? "");
+};
+
+/** El asistente a veces escribe **negrita**: el panel muestra el texto sin los asteriscos. */
+const sinAsteriscos = (v: unknown): string => (texto(v) ?? "").replaceAll("**", "");
+
 /** Marca en la respuesta los fragmentos que encontró el sistema. */
 function trozos(original: string, hallazgos: { numero: number; texto: string }[]): { texto: string; marca?: number }[] {
   let partes: { texto: string; marca?: number }[] = [{ texto: original }];
@@ -609,14 +618,14 @@ function detalleConversacion(x: J, s: SesionNucleo, ahora: string): DetalleConve
   const alias = f.usuario;
   const que = obj(x.que_paso) ?? {};
   const queja = obj(que.queja);
-  const hallazgos = lista(que.hallazgos).map((h, i) => ({ numero: numero(h.numero) ?? i + 1, texto: texto(h.fragmento) ?? "" }));
+  const hallazgos = lista(que.hallazgos).map((h, i) => ({ numero: numero(h.numero) ?? i + 1, texto: sinAsteriscos(h.fragmento) }));
   const mensajes = lista(x.conversacion);
   const historia = eventos(x.historial);
   const ultimo = historia.at(-1);
   const quien = ultimo?.actor.tipo === "persona" ? ultimo.actor.clave : clavePersona(lista(x.historial).at(-1)?.quien);
   const cuando = fechaHora(x.resuelto_en) ?? ultimo?.cuando ?? "";
   const responsable = responsableDe(x.responsable, s, ahora);
-  const correccion = texto(x.correccion) ?? texto(obj(x.correccion)?.texto);
+  const correccion = sinAsteriscos(x.correccion) || sinAsteriscos(obj(x.correccion)?.texto);
   const consumo = obj(x.consumo);
   const enRevision = mensajes.find((m) => m.en_revision === true);
   const tema = obj(x.tema_automatica);
@@ -648,12 +657,12 @@ function detalleConversacion(x: J, s: SesionNucleo, ahora: string): DetalleConve
         cuando: fechaHora(m.creado_en) ?? "",
         autor: m.rol === "usuario" ? { tipo: "usuario", id: f.usuarioId, alias } : m.rol === "asistente" ? { tipo: "asistente" } : { tipo: "sistema" },
         lado: m.rol === "usuario" ? "derecha" : m.rol === "asistente" ? "izquierda" : "centro",
-        fragmentos: [{ tipo: "texto", texto: texto(m.texto) ?? "" }],
+        fragmentos: [{ tipo: "texto", texto: m.rol === "asistente" ? sinAsteriscos(m.texto) : (texto(m.texto) ?? "") }],
         ...(m.en_revision === true ? { resaltado: "en_revision" as const } : {}),
       })),
     },
-    original: { cuando: fechaHora(enRevision?.creado_en) ?? f.recibido, destinatario: `@${alias}`, trozos: trozos(texto(x.original) ?? "", hallazgos) },
-    borradorCorregido: { texto: texto(borrador?.texto) ?? "", ...si("confianza", numero(borrador?.confianza)) },
+    original: { cuando: fechaHora(enRevision?.creado_en) ?? f.recibido, destinatario: `@${alias}`, trozos: trozos(sinAsteriscos(x.original), hallazgos) },
+    borradorCorregido: { texto: sinAsteriscos(borrador?.texto), ...si("confianza", numero(borrador?.confianza)) },
     queCambio: [],
     reglas: lista(x.reglas).map((c) => ({ codigo: texto(c.codigo) ?? texto(c.regla) ?? "", texto: texto(c.regla) ?? "", estado: chequeoEstado(c.estado), confianza: null })),
     sugerencia: sugerenciaDe(x.sugerencia, f.recibido),

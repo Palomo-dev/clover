@@ -348,7 +348,7 @@ function BoletoAnuladoVista({ a, rifa, historial }: Extract<Resultado, { tipo: "
         <Texto nivel="h1" accessibilityRole="header">
           Está anulado
         </Texto>
-        <Texto>Ya no participa. El número volvió a quedar libre.</Texto>
+        <Texto>Ya no participa. Ese número no se vuelve a vender.</Texto>
         <View style={{ opacity: 0.55 }}>
           <CifraMonumental tamano="numero" valor={numeroBoleto(a.numero, rifa.cifras)} />
         </View>

@@ -11,9 +11,10 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import proveedores
+from app.core import eventos, proveedores
 from app.core.config import obtener_settings
 from app.core.db import obtener_db
 from app.core.errores import ErrorClover
@@ -27,6 +28,7 @@ from app.modulos.rifas import buscador, busqueda, catalogo_publico
 from app.modulos.rifas import esquemas as base
 from app.modulos.rifas.esquemas import GarantiasSalida
 from app.modulos.rifas.esquemas_premios import QUIEN_PAGA, PremioBreve, PremioPublico
+from app.modulos.rifas.modelos import EstadoRifa, Rifa
 
 router = APIRouter(tags=["Rifas · compradores"])
 
@@ -322,7 +324,13 @@ def ficha(
         and not catalogo_publico.tiene_boleto(db, codigo, usuario)
     ):
         raise ErrorClover("RIFAS_OCULTAS", oculto["texto"], 403, detalles=oculto)
-    return {**_en_idioma(catalogo_publico.ficha(db, codigo, persona), idioma), "oculto": oculto}
+    salida = {**_en_idioma(catalogo_publico.ficha(db, codigo, persona), idioma), "oculto": oculto}
+    if usuario is not None:
+        rifa_id = db.scalar(select(Rifa.id).where(Rifa.codigo == salida["codigo"], Rifa.estado == EstadoRifa.EN_VENTA))
+        if rifa_id is not None:
+            eventos.publicar(db, "rifa.abierta", {"usuario_id": str(usuario.id), "rifa_id": str(rifa_id)})
+            db.commit()
+    return salida
 
 
 @router.get(

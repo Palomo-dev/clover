@@ -146,7 +146,7 @@ def test_recorrido_completo_de_borrador_a_en_venta(cliente, db):
     assert filas["derechos"]["base"] == "14 % de $ 80.000.000"
     assert filas["comision"]["monto"] == 6_400_000 and filas["comision"]["fuente"] == "supuesto"
     assert filas["poliza"]["monto"] == 640_000
-    assert "Porcentajes de ejemplo. Los valores finales los confirma Clover." in res["pago_previo"]["notas"]
+    assert "Son valores estimados. Los valores finales los confirma Clover." in res["pago_previo"]["notas"]
 
     pago = pagar(cliente, h, codigo)
     assert pago["monto"] == 18_240_000 and pago["url_pasarela"].endswith(pago["referencia"])
@@ -571,7 +571,7 @@ def test_simulador_con_las_cifras_del_ejemplo(cliente):
     )
     assert conceptos["comision"]["chip"] == "Supuesto"
     assert conceptos["pasarela"]["porcentaje_texto"] == "2,9 % de lo vendido"
-    assert s["nota"] == "Porcentajes de ejemplo. Los valores finales los confirma Clover."
+    assert s["nota"] == "Son valores estimados. Los valores finales los confirma Clover."
 
     s = cliente.post("/simulaciones", json={"cantidad": 1000, "precio": 120_000, "valor_premio": 32_000_000}).json()
     assert s["regla_40"]["cumple"] is False and s["cumple"] is False and s["cuentas_ocultas"] is None

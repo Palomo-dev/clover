@@ -11,6 +11,7 @@ import type { BloqueNumeros, DatosCuenta, DatosRegistro, DocumentosIdentidad, Ma
 import type {
   Liquidacion,
   BorradorRifa,
+  CompradorDeRifa,
   CompraMinima,
   EstadoNumero,
   ConfiguracionAutomatica,
@@ -463,6 +464,19 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       });
     },
     listarVentasRecientes: (rifaId, limite = 20) => esperar(rifaId === D.RIFA_MOTO.id ? D.VENTAS_RECIENTES.slice(0, limite) : []),
+    async listarCompradores(rifaId, { orden = 'recientes', alias = '', cuantos = 20 } = {}) {
+      const personas = new Map<string, CompradorDeRifa>();
+      for (const v of await this.listarVentasRecientes(rifaId, 100)) {
+        const ya = personas.get(v.comprador.alias);
+        if (ya) {
+          ya.boletos += v.boletos.length;
+          delete ya.numero;
+        } else personas.set(v.comprador.alias, { clave: v.comprador.alias, alias: v.comprador.alias, boletos: v.boletos.length, ultimaCompra: v.instante, ...(v.boletos.length === 1 ? { numero: v.boletos[0] } : {}) });
+      }
+      const lista = [...personas.values()].filter((c) => c.alias.includes(alias.trim().toLowerCase()));
+      if (orden === 'boletos') lista.sort((a, b) => b.boletos - a.boletos);
+      return { items: lista.slice(0, cuantos), total: lista.length };
+    },
     async ventasDeTodas() {
       const enVenta = (await this.listarRifas()).filter((r) => r.estado === 'En venta');
       return Promise.all(enVenta.map(async (r) => ({ rifaId: r.id, ventas: await this.obtenerVentas(r.id), recientes: await this.listarVentasRecientes(r.id, 3) })));

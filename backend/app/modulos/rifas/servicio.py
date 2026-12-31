@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from app.core import proveedores, reloj
 from app.core.config import obtener_settings
 from app.core.dinero import en_su_moneda, formato_pb, formato_pesos, porcentaje
-from app.core.errores import Conflicto, ErrorClover, NoEncontrado
+from app.core.errores import Conflicto, ErrorClover, NoEncontrado, YaDecidido
 from app.core.paginacion import Paginacion
 from app.modulos.acceso import asignaciones
 from app.modulos.acceso import servicio as acceso
@@ -83,7 +83,7 @@ EJEMPLO_SERIE = "117"
 
 # Enlace público de una rifa (R14 «Comparte tu rifa»). Marcador de ensayo: el integrador lo pasa a Settings.
 
-NOTA_PORCENTAJES = "Porcentajes de ejemplo. Los valores finales los confirma Clover."
+NOTA_PORCENTAJES = "Son valores estimados. Los valores finales los confirma Clover."
 TEXTO_CORRECCION = (
     "En una corrección solo puedes cambiar las evidencias, la descripción, las fotos y los datos de tu "
     "póliza propia. El valor del premio, los boletos, el precio, la lotería y la fecha quedan como los "
@@ -466,6 +466,7 @@ def bloque_sorteo(db: Session, rifa: Rifa, params: Parametros) -> dict[str, Any]
         "regla_no_vendido": azar.regla_no_vendido(params) if gna else texto_regla_no_vendido(params, nombre, siguiente),
         "siguiente_sorteo": bogota(siguiente),
         "lugar": lugares.bloque(db, rifa),
+        "lugar_elegido": lugares.elegido(rifa),
     }
 
 
@@ -1432,7 +1433,7 @@ def _guardar_sorteo_gna(
         except ErrorClover as e:
             raise ErrorClover(e.codigo, e.mensaje, 422, e.detalles) from e
     if lugar is not None:
-        lugares.fijar(db, rifa, lugar["tipo"], lugar.get("codigos"), lugar.get("pais"))
+        lugares.elegir(db, rifa, lugar)
     actualizar_poliza_aliada(rifa, params)
     tocar(rifa)
     db.commit()
@@ -1477,7 +1478,7 @@ def guardar_sorteo(db: Session, rifa: Rifa, datos: dict[str, Any], parcial: bool
         except ErrorClover as e:
             raise ErrorClover(e.codigo, e.mensaje, 422, e.detalles) from e
     if lugar is not None:
-        lugares.fijar(db, rifa, lugar["tipo"], lugar.get("codigos"), lugar.get("pais"))
+        lugares.elegir(db, rifa, lugar)
     rifa.loteria_codigo = codigo
     if fs is not None:
         rifa.fecha_sorteo = fs.sorteo_en
@@ -2939,6 +2940,8 @@ def decidir(
     motivo = limpio(motivo)
     observaciones = limpio(observaciones)
     hacia = {"aprobar": E.APROBADA, "devolver": E.DEVUELTA, "rechazar": E.RECHAZADA}[decision]
+    if rifa.estado != E.BORRADOR and not MAQUINA_RIFA.puede(rifa.estado, hacia):
+        raise YaDecidido(MAQUINA_RIFA.entidad, rifa.estado, hacia)
     MAQUINA_RIFA.validar(rifa.estado, hacia)
     texto, codigos, detalle = _motivos_decision(db, decision, motivo, motivo_codigo, motivo_detalle, motivos)
     exigir_quien_decide(db, rifa, actor)

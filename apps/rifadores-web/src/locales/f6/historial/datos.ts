@@ -189,7 +189,7 @@ export const RESPUESTAS: readonly Respuesta[] = [
   {
     pregunta: 'Cambiar la fecha del sorteo',
     titulo: 'Cambiar la fecha del sorteo',
-    texto: 'Con la rifa en venta, la fecha no se cambia desde la app. Si el número cae en un boleto sin vender, se propone una nueva fecha y Clover la aprueba.',
+    texto: 'Con la rifa en venta, la fecha no se cambia desde la app. Si el número cae en un boleto sin vender, se sortea de nuevo entre los vendidos con el siguiente sorteo de la misma lotería. Con número al azar, se propone una nueva fecha y Clover la aprueba.',
     nota: 'Si pasó algo distinto, escríbenos y lo revisamos contigo.',
     icono: 'fecha',
   },

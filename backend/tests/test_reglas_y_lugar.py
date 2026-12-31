@@ -417,6 +417,23 @@ def test_el_rifador_elige_donde_se_vende(cliente, db):
     assert poner("pais", ["05"]).json()["sorteo"]["lugar"]["codigos"] == []
 
 
+def test_el_borrador_dice_si_ya_eligieron_donde_se_vende(cliente, db):
+    """Nace con «todo el país», pero eso no lo eligió nadie hasta que la persona lo confirma."""
+    _, token = crear_rifador(db)
+    h = cabeceras(token)
+    url = f"/rifador/rifas/{_borrador(cliente, h)}/sorteo"
+
+    def guardar(cuerpo):
+        r = cliente.put(url, headers=h, json=cuerpo, params={"parcial": True})
+        assert r.status_code == 200, r.text
+        return r.json()["sorteo"]
+
+    s = guardar({"loteria": "medellin"})
+    assert s["lugar"]["tipo"] == "pais" and s["lugar_elegido"] is False
+    assert guardar({"lugar": {"tipo": "pais", "codigos": []}})["lugar_elegido"] is True
+    assert guardar({"loteria": "bogota"})["lugar_elegido"] is True
+
+
 def test_publicada_el_lugar_queda_fijo(cliente, db):
     rifador, token = crear_rifador(db)
     rifa = crear_rifa(db, rifador, lugar=("departamento", ["05"]))

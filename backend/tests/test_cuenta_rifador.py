@@ -444,6 +444,19 @@ def test_decidir_desde_la_cola_cierra_la_videollamada(cliente, db, pedida):
     assert cliente.post("/rifador/verificacion/videollamada", headers=h).status_code == 201
 
 
+def test_sin_fotos_solo_se_aprueba_con_la_videollamada_agendada(cliente, db, pedida):
+    _, _, admin, e = pedida
+    [v] = cliente.get("/admin/verificaciones", headers=admin).json()["items"]
+    url = f"/admin/verificaciones/{v['id']}/decision"
+    aprobar = {"decision": "aprobar", "nota": APROBAR["nota"], "confirma_revision": True}
+    assert error(cliente.post(url, headers=admin, json=aprobar)) == "VERIFICACION_SIN_FOTOS"
+    _agendar(cliente, admin, e["videollamada"]["id"])
+    sin_casilla = {k: x for k, x in APROBAR.items() if k != "confirma_revision"}
+    resultado = f"/admin/videollamadas/{e['videollamada']['id']}/resultado"
+    assert error(cliente.post(resultado, headers=admin, json=sin_casilla)) == "CONFIRMACION_REQUERIDA"
+    assert cliente.post(url, headers=admin, json=aprobar).status_code == 200
+
+
 def test_permisos_de_la_videollamada(cliente, db, pedida):
     u, h, _, e = pedida
     ident = e["videollamada"]["id"]

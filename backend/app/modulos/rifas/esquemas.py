@@ -368,6 +368,17 @@ class NumerosSalida(BaseModel):
     compra_minima_detalle: CompraMinimaSalida
 
 
+class CompradorDeRifa(BaseModel):
+    """Una persona que compró en mi rifa. Sin nombre, documento ni contacto."""
+
+    clave: str = Field(description="Para distinguir las filas (varias personas pueden no tener alias)")
+    alias: str = Field(description="Su alias, o «Comprador» si no tiene")
+    foto_url: str | None = Field(description="Ruta de su foto; null si no tiene o no la muestra")
+    boletos: int = Field(description="Todos sus boletos vigentes en esta rifa")
+    numero: int | None = Field(description="Su número, solo si tiene un boleto")
+    ultima_compra: datetime
+
+
 class SorteoSalida(BaseModel):
     tipo_sorteo: Literal["loteria", "gna"] = Field(default="loteria", description=_D_TIPO_SORTEO)
     loteria: LoteriaSalida | None
@@ -382,6 +393,9 @@ class SorteoSalida(BaseModel):
     regla_no_vendido: str | None
     siguiente_sorteo: datetime | None
     lugar: LugarSalida
+    lugar_elegido: bool = Field(
+        description="Falso en un borrador en el que todavía nadie eligió dónde se vende: `lugar` trae el de omisión"
+    )
 
 
 class PolizaSalida(BaseModel):

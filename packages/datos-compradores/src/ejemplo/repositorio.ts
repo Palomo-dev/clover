@@ -1809,7 +1809,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       const r = e.reservas.get(id);
       if (!r) throw new ErrorDatos('no_encontrado', 'No encontramos esa reserva.');
       if (r.estado === 'vencida') throw new ErrorDatos('reserva_vencida', 'Tu reserva venció.');
-      return sinReserva(r);
+      return { ...sinReserva(r), ...(r.estado === 'activa' ? {} : { vigente: false as const }) };
     },
 
     async asociarReserva(id) {
@@ -1835,6 +1835,11 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       rifa.reservados = Math.max(0, rifa.reservados - r.numeros.length);
       avisar(rifa.id);
     },
+
+    pagoExterno: () => Promise.resolve(false),
+
+    // En el ejemplo se paga aquí mismo: nadie vuelve de ninguna parte.
+    resultadoPago: (_reservaId, referencia) => Promise.resolve({ estado: 'rechazado', motivo: 'No pudimos confirmar el pago.', referencia }),
 
     async pagar(reservaId, _medio: MedioPago, opcionesPago: OpcionesPago = {}): Promise<ResultadoPago> {
       await pausa();
@@ -1867,10 +1872,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       if (opcionesPago.ubicacion) r.ubicacionPago = clonar(opcionesPago.ubicacion);
       const rifa = buscarRifa(r.rifaId);
       if (pagoRechazado || opcionesPago.simularRechazo) {
-        // C8: la pasarela rechazó el pago; no hubo cobro y los números quedan libres.
-        r.estado = 'liberada';
-        rifa.reservados = Math.max(0, rifa.reservados - r.numeros.length);
-        avisar(rifa.id);
+        // C8: la pasarela rechazó el pago; no hubo cobro. La reserva sigue hasta que venza, para intentarlo de nuevo.
         return { estado: 'rechazado', motivo: MOTIVO_RECHAZO, referencia: referenciaPago(reservaId) };
       }
 

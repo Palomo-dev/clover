@@ -8,7 +8,7 @@
  * si no hay); si la conexión falla se queda el último dato. Sin red, el aviso «Reconectando…».
  */
 import Link from 'next/link';
-import { useParams, usePathname } from 'next/navigation';
+import { useParams, usePathname, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { avancePremio, boletoPrincipal, ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, type AvancePremio, type Boleto, type Rifa, frenoDe, videoDeFicha } from '@clover/datos-compradores';
 import { Aviso, BotonIcono, Etiqueta, Icono, InsigniaVerificado, useIdioma } from '@clover/ui-web';
@@ -187,7 +187,8 @@ export default function PaginaFicha() {
   const consulta = useConsulta((r) => r.rifa(id), [id]);
   const [siguiendo, setSiguiendo] = useState<boolean | null>(null);
   const [guardadaElegida, setGuardada] = useState<boolean | null>(null);
-  const [reglamento, setReglamento] = useState(false);
+  // Desde el pago se llega con el reglamento abierto: `?ver=reglamento`.
+  const [reglamento, setReglamento] = useState(useSearchParams().get('ver') === 'reglamento');
   const { conteos, enVivo } = useConteosEnVivo(repo, id, consulta.estado === 'listo');
   const sinConexion = useSinRed();
   const parametros = useParametros();

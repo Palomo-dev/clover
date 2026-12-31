@@ -521,9 +521,9 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
               ...(loteriaDe.juego?.fuentes ?? []).filter((q) => q.tieneLector).map((q) => ({
                 nombre: q.fuente === 1 ? "lee_oficial" : "lee_segunda",
                 tipo: "casilla" as const,
-                etiqueta: `Clover lee ${q.fuente === 1 ? "la página oficial" : "la segunda fuente"}: ${q.nombre ?? ""}`,
+                etiqueta: `Clover lee la fuente ${q.fuente}: ${q.nombre ?? ""}`,
                 marcada: q.leeSola,
-                ayuda: "Actívalo solo con el permiso escrito del dueño de la página.",
+                ayuda: "Actívalo solo si la página deja que la lean programas.",
               })),
               { nombre: "desde", tipo: "fecha", etiqueta: "Desde cuándo", opcional: true, min: sesion.ahora.slice(0, 10), ayuda: "Vacío: apenas se apruebe." },
             ]}

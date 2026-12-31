@@ -12,11 +12,12 @@ import type {
 } from "../tipos/comun";
 import { LOTERIAS } from "../tipos/comun";
 import type {
-  AccionOfrecida, AccionPerfil, AccionRevision, AccionSorteo, AccionTramite, Archivo, BoletoGanador, CapturaFuente,
+  AccionOfrecida, AccionPerfil, AccionRevision, AccionSorteo, AccionTramite, Archivo, Bloqueo, BoletoGanador, CapturaFuente,
   ChequeoRegla, CodigoRegla, CorreccionResultado, CuentaRepetida, DetallePerfil, DetalleRevision, DetalleSorteo, DetalleTramite, DocumentoTramite,
   EstadoPerfil, EstadoRevision, EventoDetalle, FaltaSorteo, FilaComparacion, FilaPerfil, FilaRevision, FilaSorteo,
-  FilaTramite, PagoPrevio, PasoLineaTiempo, PasoTramite, Radicado, ReglaTamano, Reprogramacion, ConteoNumeros,
+  FilaTramite, ImagenVerificacion, PagoPrevio, PasoLineaTiempo, PasoTramite, Radicado, ReglaTamano, Reprogramacion, ConteoNumeros,
 } from "../tipos/operacion";
+import type { RevisionAutomatica } from "../tipos/automatica";
 import { MOTIVO_POR_REGLA, MODO_POR_LOTERIA } from "../tipos/operacion";
 import type { CodigoEventoUsuario, CuentaDestino, FilaBitacora, Liquidacion, OrigenBitacora, TamanoConfigurado, TipoAccionBitacora } from "../tipos/dinero";
 import { imagenesDe, revisionDe, si } from "./comun";
@@ -303,6 +304,21 @@ function cuentaRepetida(x: C.CuentaRepetida): CuentaRepetida {
   };
 }
 
+const SIN_FOTOS = "Si pidió videollamada, atiéndelo en Videollamadas. Si no, recházalo para que las envíe.";
+
+/** Sin las fotos no hay con qué comparar: el servidor tampoco deja aprobar. */
+function bloqueoSinFotos(imagenes: ImagenVerificacion[]): Bloqueo | undefined {
+  const faltan = imagenes.filter((x) => x.falta === "sin_foto" || x.falta === "borrada").length;
+  if (faltan === 0) return undefined;
+  const que = imagenes.every((x) => x.falta === "sin_foto") ? "no mandó las fotos" : faltan === 1 ? "falta una foto" : `faltan ${faltan} fotos`;
+  return { razon: "faltan_documentos", texto: `No puedes aprobarlo: ${que}. ${SIN_FOTOS}` };
+}
+
+/** «…: compara las fotos» no se dice si no hay ninguna que comparar. */
+function sinPedirComparar(r: RevisionAutomatica): RevisionAutomatica {
+  return { ...r, razones: r.razones.map((x) => ({ ...x, detalle: x.detalle.replace(/: compara las fotos\.$/, ".") })) };
+}
+
 export function detallePerfil(
   v: C.VerificacionPanel,
   historial: EventoDetalle[],
@@ -311,16 +327,20 @@ export function detallePerfil(
 ): DetallePerfil {
   const fila = filaPerfil(v);
   const final = /(\d{4})\s*$/.exec(v.documento)?.[1] ?? "";
+  const llegaron = (v as unknown as { imagenes?: unknown }).imagenes;
+  const imagenes = imagenesDe(llegaron);
+  const bloqueo = Array.isArray(llegaron) ? bloqueoSinFotos(imagenes) : undefined;
   const acciones: AccionOfrecida<AccionPerfil>[] =
-    fila.estado === "por_revisar" && puedeDecidir ? [{ accion: "aprobar" }, { accion: "rechazar" }, { accion: "asignar" }] : [];
+    fila.estado === "por_revisar" && puedeDecidir ? [{ accion: "aprobar", ...(bloqueo ? { bloqueo } : {}) }, { accion: "rechazar" }, { accion: "asignar" }] : [];
   // El detalle (`/admin/verificaciones/{id}`) suma nacimiento, intento, compras y reportes.
   const mas = v as unknown as { nacimiento?: string | null; intento?: number; compras?: { cantidad?: number; boletos?: number; valor?: number }; reportes?: { total?: number }; puedes_ver_documento?: boolean };
   if (mas.puedes_ver_documento) acciones.push({ accion: "ver_documento" });
   return {
     ...fila,
+    ...(fila.revision && imagenes.every((x) => x.falta === "sin_foto") ? { revision: sinPedirComparar(fila.revision) } : {}),
     alias: v.usuario_codigo ?? "",
     repetidas: ((v as Partial<C.VerificacionDetalle>).repetidas ?? []).map(cuentaRepetida),
-    imagenes: imagenesDe((v as unknown as { imagenes?: unknown }).imagenes),
+    imagenes,
     ...si("certificado", refDe((v as unknown as { certificado_url?: unknown }).certificado_url)),
     ...si("lecturaCertificado", lecturaDe((v as unknown as { certificado_lectura?: unknown }).certificado_lectura)),
     consulta: { id: v.id, cuando: fila.recibido, proveedor: `Proveedor de identidad · ${v.modalidad}` },

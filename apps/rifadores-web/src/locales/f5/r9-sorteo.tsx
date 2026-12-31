@@ -564,7 +564,7 @@ export function R9Sorteo() {
             ) : null}
           </OpcionTipo>
         </div>
-        <p className="rw-c-pequeno">Si el número cae en un boleto sin vender, no hay ganador en ese intento: eliges una nueva fecha y Clover la aprueba.</p>
+        <p className="rw-c-pequeno">{`Si el número cae en un boleto sin vender, no hay ganador en ese intento: ${tipo === 'aleatorio' ? 'eliges una nueva fecha y Clover la aprueba.' : 'se sortea de nuevo entre los boletos vendidos, con el siguiente sorteo de la misma lotería.'}`}</p>
         <div role="status">
           {avisarme === 'listo' ? (
             <p className="rw-c-tira">

@@ -356,8 +356,10 @@ describe('repositorio de la API (respuestas grabadas)', () => {
   it('números: conteos, bloques, un tramo y buscar un número', async () => {
     const { repo } = nuevo();
     const v = await repo.obtenerVentas('RF-00142');
-    expect([v.vendidos, v.reservados, v.disponibles, v.recaudo]).toEqual([645, 0, 355, 51_600_000]);
+    // Los disponibles salen del conteo de números, grabado 5 ventas antes que las ventas.
+    expect([v.vendidos, v.reservados, v.disponibles, v.recaudo]).toEqual([645, 0, 360, 51_600_000]);
     const bloques = await repo.obtenerBloques('RF-00142');
+    expect(bloques.reduce((s, b) => s + b.disponibles, 0)).toBe(v.disponibles);
     expect(bloques).toHaveLength(10);
     expect(bloques.reduce((s, b) => s + b.vendidos, 0)).toBe(640);
     const tramo = await repo.obtenerMapa('RF-00142', { desde: 400, hasta: 499 });
@@ -524,7 +526,7 @@ describe.skipIf(!VIVA)(`segunda ronda contra la API en vivo (${VIVA ?? 'sin CLOV
     await expect(repo.subirArchivo('evidencia', new Blob(['hola'], { type: 'text/plain' }), 'notas.txt')).rejects.toMatchObject({
       codigo: 'invalido',
       codigoApi: 'TIPO_NO_PERMITIDO',
-      message: 'Este archivo no es JPG, PDF o PNG. Sube un archivo JPG, PDF o PNG.',
+      message: 'Este archivo no es PDF. Sube un archivo PDF.',
     });
     const relleno = new Uint8Array(10 * 1024 * 1024 + 10).fill(48);
     await expect(repo.subirArchivo('evidencia', new Blob(['%PDF-1.4\n', relleno], { type: 'application/pdf' }), 'grande.pdf')).rejects.toMatchObject({

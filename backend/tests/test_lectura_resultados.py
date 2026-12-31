@@ -47,7 +47,7 @@ class Paginas:
         f = fuentes.de(loteria, fuente)
         self.dicen[f] = fuentes.Leido(fecha, numero, serie, sorteo, f"{numero} {serie}")
 
-    def bajar(self, fuente):
+    def bajar(self, fuente, _dia=None):
         self.pedidas += 1
         dice = self.dicen.get(fuente, fuentes.NoResponde("La página no abrió."))
         if isinstance(dice, Exception):
@@ -116,16 +116,43 @@ def _escrito(numero="4667", serie="223", **k):
         ("manizales.html", "manizales", 1, (date(2026, 12, 23), "7704", "140", "4987", None)),
         ("tolima.html", "tolima", 1, (date(2026, 12, 28), "1015", "004", "4202", None)),
         ("huila.html", "huila", 1, (date(2026, 12, 29), "8312", "080", "4788", None)),
-        ("colombia_tolima.html", "tolima", 2, (date(2026, 12, 28), "1015", "004", "4202", None)),
-        ("colombia_huila.html", "huila", 2, (date(2026, 12, 29), "8312", "080", None, None)),
-        ("colombia_medellin.html", "medellin", 2, (date(2026, 12, 26), "4667", "223", None, None)),
-        ("colombia_bogota.html", "bogota", 2, (date(2026, 12, 24), "5142", "078", "2878", None)),
+        ("jer.html", "bogota", 1, (date(2026, 12, 24), "5142", "078", None, None)),
     ],
 )
 def test_entiende_las_paginas_de_verdad(archivo, loteria, fuente, esperado):
     ir_a(en_bogota(date(2026, 12, 30), "10:00"))
     leido = fuentes.entender(fuentes.de(loteria, fuente), (PAGINAS / archivo).read_bytes())
     assert (leido.fecha, leido.numero, leido.serie, leido.sorteo, leido.proximo) == esperado
+
+
+@pytest.mark.parametrize(
+    ("loteria", "esperado"),
+    [
+        ("tolima", (date(2026, 12, 28), "1015", "004")),
+        ("huila", (date(2026, 12, 29), "8312", "080")),
+        ("manizales", (date(2026, 12, 30), "8716", "311")),
+        ("bogota", (date(2026, 12, 24), "5142", "078")),
+        ("medellin", (date(2026, 12, 26), "4667", "223")),
+        ("boyaca", (date(2026, 12, 26), "3996", "243")),
+    ],
+)
+def test_las_dos_redes_de_apuestas_traen_las_seis(loteria, esperado):
+    ir_a(en_bogota(date(2026, 12, 31), "10:00"))
+    una, otra = fuentes.de(loteria, 2), fuentes.de(loteria, 1) if loteria == "bogota" else fuentes.RESERVA[loteria]
+    assert (una.nombre, otra.nombre) == ("GanaGana", "JER")
+    for fuente, archivo in ((una, "ganagana.html"), (otra, "jer.html")):
+        pagina = (PAGINAS / archivo).read_bytes()
+        leido = fuentes.entender(fuente, pagina)
+        assert (leido.fecha, leido.numero, leido.serie) == esperado
+        with pytest.raises(fuentes.NoSeEntiende):  # dos filas de la misma: no escoge
+            fuentes.entender(fuente, pagina + pagina)
+
+
+def test_todas_las_loterias_leen_dos_paginas_distintas(db):
+    for loteria in db.scalars(select(Loteria).where(Loteria.habilitada)):
+        suyas = [fuentes.de(loteria.codigo, n) for n in (1, 2)]
+        assert all(suyas) and suyas[0].pagina != suyas[1].pagina, loteria.codigo
+        assert all(db.get(FuenteLoteria, (loteria.codigo, n)).habilitada for n in (1, 2)), loteria.codigo
 
 
 def test_tolima_no_se_cree_una_fecha_mal_escrita():
@@ -148,7 +175,7 @@ def test_tolima_y_huila_juegan_lunes_y_martes(cliente, db):
     assert catalogo.dia_de_juego(db.get(Loteria, "huila"), festivo, {festivo}) is None
 
 
-@pytest.mark.parametrize("loteria", ["medellin", "manizales", "boyaca", "tolima", "huila"])
+@pytest.mark.parametrize("loteria", list(fuentes.FUENTES))
 @pytest.mark.parametrize("pagina", [b"", b"<html><p>En mantenimiento</p></html>", b"{}", b'{"last_result": null}'])
 def test_si_la_pagina_cambia_no_adivina(loteria, pagina):
     for fuente in (1, 2):
@@ -170,9 +197,27 @@ def test_una_pagina_que_no_abre_o_no_deja_entrar():
 
     f = fuentes.de("medellin", 1)
     with pytest.raises(fuentes.NoResponde):
-        fuentes.bajar(f, cae)
+        fuentes.bajar(f, transporte=cae)
     with pytest.raises(fuentes.NoResponde, match="no deja entrar"):
-        fuentes.bajar(f, lambda *_a: Respuesta(403, b"", {}))
+        fuentes.bajar(f, transporte=lambda *_a: Respuesta(403, b"", {}))
+
+
+def test_la_reserva_de_bogota_se_pide_con_el_dia():
+    from app.modulos.acceso.notificador_correo import Respuesta
+
+    ir_a(en_bogota(date(2026, 12, 25), "06:00"))
+    pedidas = []
+
+    def baja(_metodo, url, *_a):
+        pedidas.append(url)
+        return Respuesta(200, (PAGINAS / "susuerte_bogota.html").read_bytes(), {})
+
+    f = fuentes.RESERVA["bogota"]
+    leido = fuentes.entender(f, fuentes.bajar(f, date(2026, 12, 24), baja))
+    assert pedidas == ["https://servicios.susuerte.com/resultados?loteria=25&fecha=2026-12-24"]
+    assert (leido.fecha, leido.numero, leido.serie) == (date(2026, 12, 24), "5142", "078")
+    with pytest.raises(fuentes.NoSeEntiende):
+        fuentes.entender(f, b"|Resultados del|jueves 24 de diciembre de 2026|No se encontraron resultados|")
 
 
 # ---- confirma solo -----------------------------------------------------------------------------------------------
@@ -203,6 +248,50 @@ def test_con_las_dos_fuentes_iguales_clover_confirma_y_avisa(cliente, db, pagina
     assert c["pagina"] == "4667 223" and len(c["sha256"]) == 64
     # La gente lee quién lo confirmó, sin nombres.
     assert cliente.get(f"/rifas/{rifa.codigo}/resultado").json()["confirmado_por"] == servicio.CONFIRMADO_POR_CLOVER
+
+
+def _dice(paginas, fuente, numero="4667", serie="223", fecha=VIERNES):
+    paginas.dicen[fuente] = fuentes.Leido(fecha, numero, serie, None, f"{numero} {serie}")
+
+
+@pytest.mark.parametrize("falla", [1, 2])
+def test_si_una_pagina_falla_entra_la_de_reserva(db, paginas, falla):
+    _, _, sorteo = _jugada(db)
+    paginas.poner(3 - falla)
+    paginas.poner(falla, "1111", fecha=VIERNES - timedelta(days=7))  # abre, pero sigue con el de la semana pasada
+    _dice(paginas, fuentes.RESERVA["medellin"])
+    lectura.leer_resultados(db)
+    db.expire_all()
+    assert sorteo.estado == "programado"  # primero se le da tiempo
+    ir_a(sorteo.fecha_sorteo + timedelta(hours=2, minutes=5))
+    lectura.leer_resultados(db)
+    db.expire_all()
+    assert (sorteo.estado, sorteo.confirmado_como) == ("confirmado", "clover")
+    assert {c.nombre_fuente for c in servicio.capturas_de(db, sorteo.id).values()} == {
+        fuentes.de("medellin", 3 - falla).nombre,
+        "JER",
+    }
+
+
+def test_la_reserva_no_confirma_dos_veces(db, paginas):
+    _, _, sorteo = _jugada(db)
+    _dice(paginas, fuentes.RESERVA["medellin"])  # las otras dos no abren
+    ir_a(en_bogota(SABADO, "07:01"))
+    for _ in range(3):
+        lectura.leer_resultados(db)
+        ir_a(reloj.ahora() + timedelta(hours=1))
+    db.expire_all()
+    assert (sorteo.estado, sorteo.duda) == ("programado", "una_fuente")
+
+
+def test_la_reserva_tampoco_se_impone(db, paginas):
+    _, _, sorteo = _jugada(db)
+    paginas.poner(1)
+    _dice(paginas, fuentes.RESERVA["medellin"], "4668")
+    ir_a(sorteo.fecha_sorteo + timedelta(hours=3))
+    lectura.leer_resultados(db)
+    db.expire_all()
+    assert (sorteo.estado, sorteo.duda) == ("programado", "no_coinciden")
 
 
 def test_no_lee_a_cada_rato_ni_lo_apagado(db, paginas, monkeypatch):
@@ -550,8 +639,8 @@ def test_configuracion_muestra_fuentes_y_festivos(cliente, db):
     _rifa(db, FESTIVO)
     d = cliente.get("/admin/configuracion", headers=cabeceras(t)).json()
     por = {x["codigo"]: x for x in d["loterias"]}
-    assert [f["lee_sola"] for f in por["medellin"]["fuentes"]] == [True, False]
-    assert [f["lee_sola"] for f in por["bogota"]["fuentes"]] == [False, False]
+    assert [f["lee_sola"] for f in por["medellin"]["fuentes"]] == [True, True]
+    assert [f["nombre"] for f in por["bogota"]["fuentes"]] == ["JER", "GanaGana"]
     assert por["medellin"]["proximo_sorteo"]["fecha"] == "2027-01-02"
     assert por["medellin"]["proximo_sorteo"]["en_vez_de"] == "2027-01-01"
     f = d["festivos_loterias"][0]
@@ -578,7 +667,8 @@ def test_el_permiso_de_leer_se_enciende_con_doble_aprobacion(cliente, db):
             },
         )
 
-    assert pedir("bogota", {"lee_oficial": True}).json()["error"]["codigo"] == "SIN_LECTOR"
+    db.execute(text("UPDATE fuentes_loteria SET habilitada = false WHERE loteria_codigo = 'bogota'"))
+    db.commit()
     r = pedir("bogota", {"lee_segunda": True})
     assert r.status_code == 201, r.text
     assert db.get(FuenteLoteria, ("bogota", 2)).habilitada is False

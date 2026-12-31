@@ -4,7 +4,7 @@ C10) y verificador público (C15).
 Contrato público (además de `numeros.py`):
     al_aprobar(db, pago) -> "boletos_emitidos"    manejador del pago «compra_boletos» (no hace commit);
                                                     lanza PagoNoAplicable si la reserva ya no aplica
-    al_rechazar(db, pago) -> "numeros_liberados"   (no hace commit)
+    al_rechazar(db, pago) -> "reserva_sigue_activa" | "numeros_liberados"   (no hace commit)
     conteos_de_rifas(db, rifas) -> {rifa_id: Conteos}  conteos con caché validada por huella (C1, C2)
     exigir_compra_minima(db, rifa, elegidos)        lanza COMPRA_MINIMA si no llega al mínimo de la rifa (no escribe)
     ocupados_de(db, codigo, pedidos, usuario)       de los números pedidos, los que no están libres
@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Integer, any_, func, literal, or_, select, text, update
+from sqlalchemy import Integer, and_, any_, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -587,7 +587,7 @@ def conteos_de_rifas(db: Session, rifas: list[Rifa]) -> dict[uuid.UUID, numeros.
                     cantidad,
                     f.get(EstadoNumero.DISPONIBLE, 0),
                     f.get(EstadoNumero.RESERVADO, 0),
-                    f.get(EstadoNumero.VENDIDO, 0),
+                    huella[2],  # sin los devueltos, como en `numeros.conteos`
                 )
                 if f
                 else numeros.Conteos(cantidad, cantidad, 0, 0)
@@ -675,9 +675,7 @@ def numeros_de_rifa(
         # La rifa entera: los conteos salen de los mismos bloques (una sola lectura de la tabla).
         suma = {e: sum(cuenta.get(e, 0) for cuenta in por_bloque.values()) for e in EstadoNumero}
         c = (
-            numeros.Conteos(
-                cantidad, suma[EstadoNumero.DISPONIBLE], suma[EstadoNumero.RESERVADO], suma[EstadoNumero.VENDIDO]
-            )
+            numeros.Conteos(cantidad, suma[EstadoNumero.DISPONIBLE], suma[EstadoNumero.RESERVADO], huella[2])
             if por_bloque
             else numeros.Conteos(cantidad, cantidad, 0, 0)
         )
@@ -1027,6 +1025,31 @@ def _error_no_disponibles(db: Session, rifa: Rifa, pedidos: list[int], tomados: 
     )
 
 
+def _exigir_libres(db: Session, rifa: Rifa, pedidos: list[int], usuario: Usuario | None) -> None:
+    """Si alguno ya es de otra persona, se dice de una vez, sin candados ni reservas a medias: cuando muchos quieren el
+    mismo número, casi todos terminan aquí. No decide quién se lo queda: eso lo hace el UPDATE de `reservar`. Un número
+    apartado por la misma persona, o con la reserva ya vencida, sigue por el camino completo."""
+    if not pedidos:
+        return
+    de_otro = and_(Reserva.estado == EstadoReserva.ACTIVA, Reserva.expira_en > reloj.ahora())
+    if usuario is not None:
+        de_otro = and_(de_otro, Reserva.usuario_id.is_distinct_from(usuario.id))
+    ajenos = set(
+        db.scalars(
+            select(NumeroRifa.numero)
+            .outerjoin(Reserva, Reserva.id == NumeroRifa.reserva_id)
+            .where(
+                NumeroRifa.rifa_id == rifa.id,
+                NumeroRifa.numero == any_(literal(pedidos, ARRAY(Integer))),
+                NumeroRifa.estado != EstadoNumero.DISPONIBLE,
+                or_(NumeroRifa.estado != EstadoNumero.RESERVADO, de_otro),
+            )
+        )
+    )
+    if ajenos:
+        raise _error_no_disponibles(db, rifa, pedidos, set(pedidos) - ajenos)
+
+
 def _error_pocos_libres(cercanos: list[int]) -> Conflicto:
     return Conflicto(
         "NUMEROS_NO_DISPONIBLES",
@@ -1126,6 +1149,8 @@ def reservar(
             422,
             detalles={"repetidos": repetidos},
         )
+
+    _exigir_libres(db, rifa, pedidos, usuario)
 
     # Primero se liberan las reservas vencidas de esta rifa, en su propia transacción: así sus números
     # cuentan como disponibles y el candado de la bitácora no queda tomado mientras se reserva.
@@ -1563,7 +1588,9 @@ def pagar_reserva(
             **({} if registrado else {"sin_registro_jugador": True}),
         },
     )
-    reserva.expira_en = max(reserva.expira_en, reloj.ahora() + ESPERA_DEL_PAGO)
+    # Reintentar no alarga sin fin: nunca más que los minutos de la reserva y lo que se le da a un pago.
+    tope = reserva.creada_en + timedelta(minutes=params.reserva_minutos) + ESPERA_DEL_PAGO
+    reserva.expira_en = max(reserva.expira_en, min(reloj.ahora() + ESPERA_DEL_PAGO, tope))
     resumen = _resumen_compra(db, reserva, rifa, usuario)
     db.commit()
     url = pagos.abrir(db, pago)
@@ -1689,14 +1716,32 @@ def al_aprobar(db: Session, pago: Pago) -> str:
     return "boletos_emitidos"
 
 
+def _puede_reintentar(db: Session, reserva: Reserva, pago: Pago) -> bool:
+    """Con el pago rechazado, ¿esta persona todavía podría pagar esta reserva? El límite de gasto se mira al pagar."""
+    rifa, quien = db.get(Rifa, reserva.rifa_id), db.get(Usuario, pago.pagador_id)
+    if rifa is None or quien is None or reserva.usuario_id != quien.id or not _vigente(reserva):
+        return False
+    try:
+        _validar_venta(rifa)
+        acceso.exigir_sin_suspension(db, quien)
+        proveedores.obtener("juego_responsable").exigir_puede_comprar(db, quien)  # pausa y autoexclusión
+    except ErrorClover:
+        return False
+    return True
+
+
 def al_rechazar(db: Session, pago: Pago) -> str:
-    """Pago rechazado (C8 variante A): la reserva se cancela y sus números quedan libres. Si la pasarela ni siquiera
-    alcanzó a abrirse, la conserva para intentar de nuevo."""
+    """Pago rechazado (C8 variante A): la reserva sigue hasta su vencimiento, para pagarla con otro medio. Los números
+    quedan libres si ya no se puede volver a pagar, o si la pasarela cobró otro valor: ahí el pago llega sin estar
+    rechazado y esta compra no sigue."""
     if (pago.detalle or {}).get("sin_abrir"):
         return "sin_cambios"
+    proveedores.obtener("juego_responsable").tomar_turno(db, pago.pagador_id)
     reserva = _bloquear_reserva(db, pago.reserva_id)
     if reserva is None or reserva.estado != EstadoReserva.ACTIVA:
         return "sin_cambios"
+    if pago.estado == EstadoPago.RECHAZADO and _puede_reintentar(db, reserva, pago):
+        return "reserva_sigue_activa"
     _cerrar_reserva(db, reserva, EstadoReserva.CANCELADA, "pago_rechazado", None)
     return "numeros_liberados"
 
@@ -1794,6 +1839,23 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
                 ],
                 "numeros": _numeros_con_estado(db, reserva),
                 "referencia_intento": pago.referencia,
+            }
+        if pago is not None and pago.estado == EstadoPago.RECHAZADO and not (pago.detalle or {}).get("sin_abrir"):
+            siguen = "Tu número sigue apartado" if len(reserva.numeros) == 1 else "Tus números siguen apartados"
+            return {
+                **base,
+                "tipo": "pago_fallido",
+                "titulo": "El pago no se completó",
+                "textos": [
+                    "La pasarela de pagos rechazó el pago. No se hizo ningún cobro.",
+                    f"{siguen} por {_mm_ss(_segundos_hasta(reserva.expira_en))}. Puedes intentarlo otra vez.",
+                ],
+                "numeros": _numeros_con_estado(db, reserva),
+                "referencia_intento": pago.referencia,
+                "referencia_texto": f"Referencia del intento: {pago.referencia} · {_fecha(pago.creado_en)}",
+                "cobro_texto": "No se hizo ningún cobro.",
+                "reclamo": "¿Ves un cobro en tu cuenta? Abre un reclamo",
+                "accion": "Intentar de nuevo",
             }
         return {
             **base,
@@ -2452,7 +2514,7 @@ def verificar(db: Session, codigo: str) -> dict[str, Any]:
                 "anulado_en": _bog(boleto.anulado_en),
                 "anulado_texto": _fecha(boleto.anulado_en),
                 "motivo_anulacion": boleto.motivo_anulacion,
-                "texto": "Este boleto ya no participa en el sorteo. El número volvió a quedar disponible.",
+                "texto": "Este boleto ya no participa en el sorteo. Ese número no se vuelve a vender.",
             }
         )
     return salida

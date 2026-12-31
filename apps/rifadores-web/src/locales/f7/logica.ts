@@ -3,13 +3,12 @@
  * Textos de error y de ejemplo de diseno/rifa/f7.md; cifras siempre desde los datos.
  */
 import {
-  capitalizar,
   cifrasEnPalabras,
+  disponiblesDe,
   formatearCantidad,
   formatearFecha,
   formatearPesos,
   loteria,
-  mesEnPalabras,
   ocultarContactos,
   type ReglasRifa,
   type Rifa,
@@ -184,15 +183,12 @@ export function contarPorEstado(videos: Video[]): Record<FiltroVideo, number> {
   return c;
 }
 
-/** Cifras del mes (fila de métricas): suma de los videos publicados enviados en el mes de `hoy`. */
-export function metricasDelMes(videos: Video[], hoy: string): { vistas: number; guardados: number; ventas: number; titulo: string } {
-  const mes = hoy.slice(0, 7);
-  const delMes = videos.filter((v) => v.estado === 'Publicado' && v.enviado.slice(0, 7) === mes);
+/** Lo que han logrado todos sus videos, igual que en la app: el servidor cuenta las vistas de cada video, no las del mes. */
+export function metricasDeVideos(videos: Pick<Video, 'vistas' | 'guardados' | 'ventas'>[]): { vistas: number; guardados: number; ventas: number } {
   return {
-    vistas: delMes.reduce((s, v) => s + v.vistas, 0),
-    guardados: delMes.reduce((s, v) => s + v.guardados, 0),
-    ventas: delMes.reduce((s, v) => s + v.ventas, 0),
-    titulo: `${capitalizar(mesEnPalabras(hoy))} de ${hoy.slice(0, 4)} · videos publicados`,
+    vistas: videos.reduce((s, v) => s + v.vistas, 0),
+    guardados: videos.reduce((s, v) => s + v.guardados, 0),
+    ventas: videos.reduce((s, v) => s + v.ventas, 0),
   };
 }
 
@@ -236,10 +232,7 @@ export function cifrasDelGanador(rifa: Pick<Rifa, 'boletos'>, reglas: ReglasRifa
   return t.regla.tipo === 'ultimas-cifras' ? t.regla.cifras : t.regla.cifrasNumero + t.regla.cifrasSerie;
 }
 
-/** Boletos que quedan a la venta: emitidos menos vendidos y reservados. */
-export function disponibles(rifa: Pick<Rifa, 'boletos' | 'vendidos' | 'reservados'>): number {
-  return rifa.boletos - rifa.vendidos - rifa.reservados;
-}
+export const disponibles = disponiblesDe;
 
 /** Ejemplo de lo que diría el asistente en cada tema (R28, «Casilla con ejemplo»). */
 export function ejemploTema(tema: TemaAutomatico, rifa: Rifa, reglas: ReglasRifa, rifador: Pick<Rifador, 'ciudad'>): string {

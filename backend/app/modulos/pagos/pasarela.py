@@ -37,6 +37,8 @@ class Cobro:
     medio: str
     descripcion: str
     moneda: str = MONEDA
+    vence: datetime | None = None  # después ya no se puede pagar: los números quedan libres
+    volver_a: str | None = None  # a dónde manda a la persona cuando termina
 
 
 @dataclass(frozen=True)
@@ -191,7 +193,13 @@ class PasarelaNoConfigurada:
     crear_cobro = consultar_pago = devolver = leer_aviso = leer_reporte = responder_contracargo = _no_hay
 
 
-PROVEEDORES: dict[str, Callable[[], Pasarela]] = {"simulada": PasarelaSimulada}
+def _wompi() -> Pasarela:
+    from app.modulos.pagos.wompi import PasarelaWompi
+
+    return PasarelaWompi()
+
+
+PROVEEDORES: dict[str, Callable[[], Pasarela]] = {"simulada": PasarelaSimulada, "wompi": _wompi}
 
 
 def nombres(configuradas: str) -> list[str]:
@@ -202,6 +210,11 @@ def activas() -> list[Pasarela]:
     """Vacía si ninguna sirve. Una mal escrita, o la simulada en producción, no cuenta."""
     todas = [de(nombre) for nombre in nombres(obtener_settings().pasarela)]
     return [p for p in todas if not isinstance(p, PasarelaNoConfigurada)]
+
+
+def se_paga_afuera() -> bool:
+    """La persona paga en la página de la pasarela, no en el formulario de Clover (que solo sirve con la simulada)."""
+    return any(p.real for p in activas())
 
 
 def exigir_alguna() -> list[Pasarela]:

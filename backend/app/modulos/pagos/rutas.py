@@ -3,7 +3,8 @@
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -11,11 +12,12 @@ from app.core.config import obtener_settings
 from app.core.cuerpo import cuerpo_crudo
 from app.core.db import obtener_db
 from app.core.errores import NoEncontrado, SinPermiso
+from app.core.limites import limitar
 from app.modulos.acceso import permisos
 from app.modulos.acceso.dependencias import usuario_actual
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.pagos import servicio
-from app.modulos.pagos.modelos import Pago
+from app.modulos.pagos.modelos import Pago, TipoPago
 
 router = APIRouter(tags=["Pagos"])
 
@@ -79,6 +81,28 @@ def estado_pago(
     # Piloto (D1-a): si la pasarela simulada ya debía aprobarlo, se aprueba aquí mismo (el trabajo también lo hace).
     servicio.aprobar_si_toca(db, pago)
     return EstadoDePago.de(pago)
+
+
+@router.get(
+    "/pagos/{referencia}/vuelta",
+    status_code=303,
+    response_class=RedirectResponse,
+    dependencies=[Depends(limitar("vuelta_pago"))],
+    summary="A donde vuelve quien pagó en la página de la pasarela: se le pregunta a ella cómo quedó",
+)
+def vuelta(
+    referencia: str,
+    id: str = Query(default="", max_length=64, description="El identificador que puso la pasarela"),
+    db: Session = Depends(obtener_db),
+) -> RedirectResponse:
+    from app.modulos.avisos.configuracion import config_avisos
+
+    pago = servicio.volver(db, referencia, id) if id else servicio.obtener_pago(db, referencia)
+    if pago.tipo == TipoPago.COMPRA_BOLETOS:
+        # La misma compra: ahí se espera el resultado y se muestra el boleto, o por qué no pasó.
+        web = obtener_settings().url_publica.rstrip("/")
+        return RedirectResponse(f"{web}/compra/{pago.reserva_id}/pago?referencia={pago.referencia}", 303)
+    return RedirectResponse(f"{config_avisos().url_rifadores.rstrip('/')}/rifas", 303)
 
 
 class ResultadoSimulado(BaseModel):

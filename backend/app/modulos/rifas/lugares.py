@@ -33,10 +33,12 @@ from app.modulos.jugadores import municipios
 from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.jugadores.modelos import Municipio
 from app.modulos.rifas import autoridades
-from app.modulos.rifas.modelos import Rifa, RifaLugar, TipoLugar
+from app.modulos.rifas.modelos import EstadoRifa, Rifa, RifaLugar, TipoLugar
 
 PAIS = "CO"
 TODO_EL_PAIS = "Todo el país"
+# Queda en `rifas.lugar_fuente` cuando quien rifa elige el lugar: así se distingue del «todo el país» con el que nace.
+LO_ELIGIO = "Lo que eligió el rifador al crear la rifa."
 NOMBRES_EN_TEXTO = 3  # «Medellín, Envigado, Itagüí y 4 más»
 
 
@@ -99,6 +101,21 @@ def fijar(
     if rifa.autoridad is not None:
         anotar_autoridad(db, rifa)
     return True
+
+
+def elegir(db: Session, rifa: Rifa, lugar: dict[str, Any]) -> None:
+    """El que manda quien rifa. No tapa la fuente que haya anotado el equipo. No hace commit."""
+    fijar(db, rifa, lugar["tipo"], lugar.get("codigos"), lugar.get("pais"), None if rifa.lugar_fuente else LO_ELIGIO)
+
+
+def elegido(rifa: Rifa) -> bool:
+    """Falso solo en un borrador que sigue con «todo el país» sin que nadie lo haya confirmado."""
+    return (
+        rifa.lugar_fuente is not None
+        or rifa.tipo_lugar != TipoLugar.PAIS
+        or rifa.fecha_sorteo is not None
+        or rifa.estado != EstadoRifa.BORRADOR
+    )
 
 
 # ---- Salida ------------------------------------------------------------------------------------------

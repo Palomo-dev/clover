@@ -8,10 +8,11 @@ import { describe, expect, it } from 'vitest';
 import { REGLAS } from '../ejemplo/datos';
 import { crearRepositorioEjemplo } from '../ejemplo/repositorio-ejemplo';
 import { simular } from '../simulador';
+import { disponiblesDe } from '../sorteo';
 import type * as C from './contrato';
 import { actaParaApi, diaSorteoDesdeApi, entregaDesdeApi, extractoDesdeApi, nombreDescarga, rutaDescarga } from './cierre';
 import { planDesdeApi, respaldoDesdeApi } from './premios';
-import { crearRepositorioApi, estadoRifa, reglasDesdeParametros, ventasDesdeApi } from './repositorio-api';
+import { borradorDesdeDetalle, crearRepositorioApi, estadoRifa, reglasDesdeParametros, ventasDesdeApi } from './repositorio-api';
 import { automaticasDesdeApi, conversacionDesdeApi, motivoReporte, tipoSoporte } from './social';
 
 const leer = <T>(n: string): T => JSON.parse(readFileSync(fileURLToPath(new URL(`./__fixtures__/${n}.json`, import.meta.url)), 'utf8')) as T;
@@ -126,6 +127,53 @@ describe('guardar y corregir los datos de una prueba', () => {
     expect(a.claves()).toEqual(['POST /rifador/rifas/RF-1/evidencias', 'POST /rifador/rifas/RF-1/reenvio']);
     expect(a.de('POST /rifador/rifas/RF-1/evidencias')[0]).toEqual({ tipo: 'serial', archivo_ref: 'ARC-S', datos: { vin: '9FKAAAAAAAAAAAAA1', numero_motor: 'M9' } });
     expect(r.estado).toBe('En revisión');
+  });
+
+  it('el «todo el país» con el que nace el borrador no cuenta como elegido ni se guarda solo', async () => {
+    const con = (elegido: boolean) => {
+      const d = detalle({ estado: 'borrador' }) as unknown as C.RifaDetalle;
+      return { ...d, sorteo: { ...d.sorteo, lugar: { ...d.sorteo.lugar, tipo: 'pais' as const, codigos: [] }, lugar_elegido: elegido } };
+    };
+    expect(borradorDesdeDetalle(con(true)).lugar?.tipo).toBe('pais');
+    const b = borradorDesdeDetalle(con(false));
+    expect(b.lugar).toBeUndefined();
+    const a = api({ ...comunes, 'GET /rifador/rifas/RF-1': con(false), 'PUT /rifador/rifas/RF-1/sorteo': con(false), 'PUT /rifador/rifas/RF-1/numeros': con(false), 'PUT /rifador/rifas/RF-1/premio': con(false) });
+    await a.repo.guardarBorrador({ ...b, id: 'RF-1' });
+    expect(a.de('PUT /rifador/rifas/RF-1/sorteo').filter((x) => x && typeof x === 'object' && 'lugar' in x)).toEqual([]);
+  });
+
+  it('una factura que no es un PDF de verdad solo ofrece PDF, no foto', async () => {
+    const a = api({ 'POST /archivos': () => Response.json({ error: { codigo: 'TIPO_NO_PERMITIDO', mensaje: 'Este archivo no es JPG, PDF o PNG. Sube un archivo JPG, PDF o PNG.' } }, { status: 415 }) });
+    await expect(a.repo.subirArchivo('evidencia', new Blob(['hola'], { type: 'application/pdf' }), 'factura.pdf')).rejects.toMatchObject({ codigoApi: 'TIPO_NO_PERMITIDO', message: 'Este archivo no es PDF. Sube un archivo PDF.' });
+    await expect(a.repo.subirArchivo('evidencia_foto', new Blob(['hola'], { type: 'image/png' }), 'serial.png')).rejects.toMatchObject({ message: 'Este archivo no es JPG, PDF o PNG. Sube un archivo JPG, PDF o PNG.' });
+  });
+
+  it('los boletos que quedan son los del servidor: el número de uno devuelto no vuelve a la venta', async () => {
+    const a = api({
+      ...comunes,
+      'GET /rifador/rifas/RF-1/ventas': { rifa_codigo: 'RF-1', estado: 'en_venta', estado_visible: 'En venta', emitidos: 1000, total: { boletos: 226, recaudo: 226_000, porcentaje: 22 }, hoy: { boletos: 0, recaudo: 0, texto: '' }, reservados_ahora: 0, compradores_distintos: 9, por_dia: [] },
+      'GET /rifas/RF-1/numeros': { conteos: { emitidos: 1000, disponibles: 773, reservados: 0, vendidos: 226 }, bloques: [] },
+    });
+    expect(await a.repo.obtenerVentas('RF-1')).toMatchObject({ vendidos: 226, recaudo: 226_000, disponibles: 773 });
+    expect(disponiblesDe({ boletos: 1000, vendidos: 226, reservados: 0, disponibles: 773 })).toBe(773);
+    expect(disponiblesDe({ boletos: 1000, vendidos: 226, reservados: 4 })).toBe(770);
+  });
+
+  it('los compradores: una fila por persona, con todas las páginas que hagan falta', async () => {
+    const persona = (n: number, mas = {}) => ({ clave: `c${n}`, alias: 'Comprador', foto_url: null, boletos: 2, numero: null, ultima_compra: '2026-12-01T10:00:00-05:00', ...mas });
+    let pagina = 0;
+    const a = api({
+      ...comunes,
+      'GET /rifador/rifas/RF-1/compradores': () => {
+        pagina += 1;
+        return pagina === 1
+          ? { items: Array.from({ length: 100 }, (_, i) => persona(i)), total: 101, pagina: 1, por_pagina: 100, paginas: 2 }
+          : { items: [persona(99), persona(100, { alias: 'ana.m', boletos: 1, numero: 7 })], total: 101, pagina: 2, por_pagina: 100, paginas: 2 };
+      },
+    });
+    const r = await a.repo.listarCompradores('RF-1', { orden: 'boletos', cuantos: 150 });
+    expect([r.total, r.items.length, new Set(r.items.map((x) => x.clave)).size]).toEqual([101, 101, 101]);
+    expect(r.items.at(-1)).toEqual({ clave: 'c100', alias: 'ana.m', boletos: 1, numero: 7, ultimaCompra: '2026-12-01T10:00:00-05:00' });
   });
 
   it('compra mínima, lugar, y la póliza no se manda en una verificada', async () => {

@@ -1,12 +1,15 @@
 """«Lo que te gusta»: qué aprende Descubrir de cada persona, cómo lo explica y cómo se borra.
 
-Usa solo lo que la persona hace con los videos (ver, pasar rápido, guardar, compartir, preguntar, comprar sí o no, «No
-me interesa») y lo que elige. Nunca usa cuánto gasta, cómo paga, sus mensajes, sus documentos ni su ubicación exacta, y
-repetir lo mismo no suma: cada video o rifa cuenta una vez por cada tipo de señal.
+Usa solo lo que la persona hace con los videos y las rifas (ver, pasar rápido, guardar, compartir, preguntar, abrir una
+rifa, apartar números, comprar sí o no, «No me interesa») y lo que elige. Nunca usa cuánto gasta, cómo paga, sus
+mensajes, sus documentos ni su ubicación exacta, y repetir lo mismo no suma: cada video o rifa cuenta una vez por cada
+tipo de señal.
 
 - Una señal pesa la mitad cada 22 días y a los 90 se borra.
 - Pasar al siguiente video en menos de 3 segundos baja un poco ese tema. Todos los que pase rápido juntos restan como
   mucho `TOPE_RAPIDO`, la mitad de lo que suma elegirlo; si después lo ve bien, deja de restar.
+- Con `DISTINTOS` rifas que le gustaron de una categoría también aprende cómo se ven (`Gusto.parecido`): el promedio de
+  sus videos en números. Con eso, entre dos motos sale primero la que se parece a las que le gustan (`orden.py`).
 - «No me interesa» por el precio o por ser combo no baja la categoría: baja las rifas con el boleto igual o más caro
   que lo que descartó, o los combos (`Gusto.precio_desde` y `Gusto.sin_combos`). Es lo que dijo, no cuánto gasta.
 - Con «Aprender de lo que hago» apagado no se guarda nada nuevo ni se usa lo aprendido: queda para si vuelve.
@@ -15,6 +18,7 @@ repetir lo mismo no suma: cada video o rifa cuenta una vez por cada tipo de señ
   queda elegido; con «No» no se le baja nada y no se le vuelve a preguntar en 90 días.
 """
 
+import base64
 import math
 import uuid
 from collections.abc import Iterable
@@ -22,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
+import numpy as np
 from sqlalchemy import and_, case, delete, func, literal, not_, or_, select, union, union_all, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -54,6 +59,7 @@ from app.modulos.social_contenido.modelos import (
     Vista,
 )
 from app.modulos.social_contenido.vision import catalogo as vision
+from app.modulos.social_contenido.vision import copias, modelo
 
 DIAS_SENAL = 90
 MEDIA_VIDA_DIAS = 22.5
@@ -63,6 +69,8 @@ FUERZA = {
     TipoSenal.COMPARTIDO: 4.0,
     TipoSenal.PREGUNTA: 4.0,
     TipoSenal.COMPRA: 5.0,
+    TipoSenal.RESERVA: 2.5,
+    TipoSenal.RIFA: 1.5,
     TipoSenal.DESCARTE: -6.0,
 }
 VISTA_COMPLETA, VISTA_PARCIAL, VISTA_RAPIDA = 3.0, 1.0, -1.0
@@ -113,6 +121,7 @@ class Gusto:
 
     pesos: dict[str, float] = field(default_factory=dict)
     detalle: dict[str, dict[str, float]] = field(default_factory=dict)  # de −0,5 a 1 por producto, marca y formato
+    parecido: dict[str, np.ndarray] = field(default_factory=dict)  # por categoría, cómo se ve lo que le gusta
     nunca: set[str] = field(default_factory=set)
     aprende: bool = True
     cierran_pronto: bool = True
@@ -172,6 +181,7 @@ def fila_de(db: Session, usuario_id: uuid.UUID, crear: bool = False) -> GustoPer
         aprendido={},
         detalle={},
         detalle_fuera=[],
+        parecido={},
         pendiente=False,
     )
 
@@ -192,6 +202,7 @@ def recalcular(db: Session, fila: GustoPersona) -> None:
     )
     fila.aprendido = {c: round(float(p), 3) for c, p in filas}
     fila.detalle = _detalle(db, fila, ahora)
+    fila.parecido = _parecido(db, fila, ahora)
     fila.calculado_en = ahora
     fila.pendiente = False
 
@@ -246,6 +257,43 @@ def _detalle(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, dict
     return salida
 
 
+def _parecido(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, str]:
+    """Por categoría, el promedio de los videos de las rifas que le gustaron. Los combos no cuentan: no se sabe cuál de
+    los premios le gustó."""
+    desde = ahora - timedelta(days=DIAS_SENAL)
+    dias = func.extract("epoch", literal(ahora) - SenalGusto.en) / 86400
+    rifa_id = func.coalesce(Video.rifa_id, SenalGusto.objeto_id)
+    un_premio = select(PremioRifa.rifa_id).group_by(PremioRifa.rifa_id).having(func.count() == 1)
+    puntos: dict[str, dict[uuid.UUID, float]] = {}
+    for categoria, rifa, suma in db.execute(
+        select(SenalGusto.categoria, rifa_id, func.sum(SenalGusto.fuerza * func.power(0.5, dias / MEDIA_VIDA_DIAS)))
+        .outerjoin(Video, Video.id == SenalGusto.objeto_id)
+        .where(SenalGusto.usuario_id == fila.usuario_id, SenalGusto.en >= desde, rifa_id.in_(un_premio))
+        .group_by(SenalGusto.categoria, rifa_id)
+    ):
+        if suma > 0:
+            puntos.setdefault(categoria, {})[rifa] = float(suma)
+    puntos = {c: r for c, r in puntos.items() if len(r) >= DISTINTOS}
+    if not puntos:
+        return {}
+    videos: dict[uuid.UUID, list[bytes]] = {}
+    for rifa, vector in db.execute(
+        select(Video.rifa_id, VideoContenido.vector)
+        .join(VideoContenido, VideoContenido.video_id == Video.id)
+        .where(Video.rifa_id.in_({r for suyas in puntos.values() for r in suyas}), VideoContenido.vector.is_not(None))
+    ):
+        videos.setdefault(rifa, []).append(vector)
+    salida = {}
+    for categoria, suyas in puntos.items():
+        vistas = [
+            (p, copias.abrir(b"".join(videos[r]), modelo.LARGO).mean(axis=0)) for r, p in suyas.items() if r in videos
+        ]
+        if len(vistas) >= DISTINTOS:
+            promedio = np.sum([p * v for p, v in vistas], axis=0)
+            salida[categoria] = base64.b64encode(copias.empacar(promedio)).decode()
+    return salida
+
+
 def _descartes(db: Session, usuario_id: uuid.UUID) -> tuple[int | None, bool]:
     """Desde qué precio dijo que el boleto es caro, y si dijo que no le interesan los combos."""
     precio, combo = db.execute(
@@ -277,6 +325,9 @@ def de(db: Session, usuario: Usuario | None) -> Gusto:
     return Gusto(
         pesos=armar(fila.aprendido if fila.aprender else {}, elegidas(db, usuario.intereses), fila.ajustes),
         detalle=fila.detalle if fila.aprender else {},
+        parecido={c: copias.abrir(base64.b64decode(v), modelo.LARGO)[0] for c, v in fila.parecido.items()}
+        if fila.aprender
+        else {},
         nunca={c for c, a in fila.ajustes.items() if a == "nunca"},
         aprende=fila.aprender,
         cierran_pronto=fila.cierran_pronto,
@@ -409,14 +460,28 @@ def al_pagar(db: Session, datos: dict[str, Any]) -> None:
     """Solo mira que compró en esa rifa: el valor y la cantidad de boletos no se leen."""
     if datos.get("tipo") != "compra_boletos" or datos.get("hacia") != "aprobado" or not datos.get("pagador_id"):
         return
+    quien, rifa_id = uuid.UUID(str(datos["pagador_id"])), uuid.UUID(str(datos["rifa_id"]))
+    al_hacer(db, quien, TipoSenal.COMPRA, rifa_id, rifa_id)
+    quitar(db, quien, TipoSenal.RESERVA, rifa_id)
+
+
+def al_reservar(db: Session, datos: dict[str, Any]) -> None:
+    """Solo mira que apartó en esa rifa: cuáles números y cuántos no se leen."""
     rifa_id = uuid.UUID(str(datos["rifa_id"]))
-    al_hacer(db, uuid.UUID(str(datos["pagador_id"])), TipoSenal.COMPRA, rifa_id, rifa_id)
+    al_hacer(db, uuid.UUID(str(datos["usuario_id"])), TipoSenal.RESERVA, rifa_id, rifa_id)
+
+
+def al_abrir_rifa(db: Session, datos: dict[str, Any]) -> None:
+    quien, rifa_id = uuid.UUID(str(datos["usuario_id"])), uuid.UUID(str(datos["rifa_id"]))
+    # Quien rifa abre la suya a cada rato: eso no dice qué le gusta.
+    if db.scalar(select(Rifa.rifador_id).where(Rifa.id == rifa_id)) != quien:
+        al_hacer(db, quien, TipoSenal.RIFA, rifa_id, rifa_id)
 
 
 def al_eliminar_cuenta(db: Session, datos: dict[str, Any]) -> None:
     usuario_id = uuid.UUID(str(datos["usuario_id"]))
-    for modelo in (SenalGusto, GustoPersona, ListaDescubrir, PropuestaGusto, PersonaPruebaOrden):
-        db.execute(delete(modelo).where(modelo.usuario_id == usuario_id))
+    for tabla in (SenalGusto, GustoPersona, ListaDescubrir, PropuestaGusto, PersonaPruebaOrden):
+        db.execute(delete(tabla).where(tabla.usuario_id == usuario_id))
     _olvidar_motivos(db, usuario_id)
 
 
@@ -567,9 +632,9 @@ def tomar_pulso(db: Session) -> int:
 _NIVELES = ((0.75, "mucho", "Mucho"), (0.5, "bastante", "Bastante"), (0.25, "algo", "Algo"), (0.0, "poco", "Poco"))
 USAMOS = [
     "Los videos que ves, guardas o compartes, y los que pasas rápido",
-    "Qué productos, marcas y tipos de video ves",
+    "Qué productos, marcas y tipos de video ves, y cómo se ven",
     "Lo que marcas con «No me interesa» y por qué",
-    "Las rifas en las que preguntas o participas",
+    "Las rifas que abres y en las que preguntas, apartas números o participas",
     "Lo que eliges aquí",
     "Los rifadores que sigues",
     "Tu ciudad o departamento, para mostrarte lo que puedes comprar",
@@ -599,6 +664,10 @@ def _motivo(cuentas: dict[str, int], elegida: bool, ajuste: str | None) -> str:
         partes.append(_contar(n, "preguntaste en 1 rifa", "preguntaste en {n} rifas"))
     if n := cuentas.get(TipoSenal.COMPRA, 0):
         partes.append(_contar(n, "participaste en 1 rifa", "participaste en {n} rifas"))
+    if n := cuentas.get(TipoSenal.RESERVA, 0):
+        partes.append(_contar(n, "apartaste números en 1 rifa", "apartaste números en {n} rifas"))
+    if n := cuentas.get(TipoSenal.RIFA, 0):
+        partes.append(_contar(n, "abriste 1 rifa", "abriste {n} rifas"))
     if partes:
         texto = premios.unir(partes)
         return texto[0].upper() + texto[1:]
@@ -780,7 +849,7 @@ def borrar(db: Session, usuario: Usuario) -> dict[str, Any]:
     db.execute(delete(ListaDescubrir).where(ListaDescubrir.usuario_id == usuario.id))
     db.execute(delete(PropuestaGusto).where(PropuestaGusto.usuario_id == usuario.id))
     _olvidar_motivos(db, usuario.id)
-    fila.aprendido, fila.detalle, fila.detalle_fuera, fila.pendiente = {}, {}, [], False
+    fila.aprendido, fila.detalle, fila.detalle_fuera, fila.parecido, fila.pendiente = {}, {}, [], {}, False
     fila.borrado_en = reloj.ahora()
     db.commit()
     return {**ver(db, usuario), "mensaje": "Listo. Borramos lo que habíamos aprendido. Lo que elegiste sigue igual."}

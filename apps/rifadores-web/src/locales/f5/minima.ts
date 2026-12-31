@@ -23,7 +23,7 @@ export const opcionesMinimo = (maximo: number): number[] => [5, 10, 20].filter((
 /** Por qué no sirve esa cantidad, o `null`. */
 export function errorMinimo(n: number | undefined, precio: number, topes: { topeBoletos: number; topePesos: number }): string | null {
   const maximo = maximoMinimo(precio, topes);
-  if (!n || n < 2) return `Escribe un número de 2 a ${formatearCantidad(maximo)}.`;
+  if (!n || n < 2) return maximo === 2 ? 'Para este boleto solo puede ser 2.' : `Escribe un número de 2 a ${formatearCantidad(maximo)}.`;
   if (n * precio > topes.topePesos) return `${cuantosBoletos(n)} son ${formatearPesos(n * precio)}. Nadie puede quedar obligado a pagar más de ${formatearPesos(topes.topePesos)}.`;
   if (n > topes.topeBoletos) return `El mínimo puede ser de hasta ${cuantosBoletos(topes.topeBoletos)}.`;
   return null;

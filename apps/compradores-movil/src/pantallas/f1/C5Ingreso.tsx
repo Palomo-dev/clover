@@ -16,7 +16,7 @@ import { CODIGO_EJEMPLO } from "@clover/datos-compradores/ejemplo";
 import { Campo as CampoBase, CodigoVerificacion, Selector } from "@clover/ui-movil";
 import { router } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { View, type TextInput } from "react-native";
+import { View, type ScrollView, type TextInput } from "react-native";
 import { configuracion } from "@/config";
 import { useIngresoCelular } from "@/datos/ingresoCelular";
 import { useRepositorio } from "@/datos/repositorio";
@@ -78,6 +78,19 @@ export default function C5Ingreso() {
   const refNombres = useRef<ComponentRef<typeof TextInput>>(null);
   const refApellidos = useRef<ComponentRef<typeof TextInput>>(null);
   const refDocumento = useRef<ComponentRef<typeof TextInput>>(null);
+  const lista = useRef<ComponentRef<typeof ScrollView>>(null);
+  /** Dónde empiezan las casillas: el botón queda fijo abajo y ellas pueden estar fuera de la pantalla. */
+  const altoCasillas = useRef(0);
+  const porLlevar = useRef(false);
+  /* Lleva al primer dato por corregir, cuando los campos ya se pueden tocar. */
+  useEffect(() => {
+    if (enviando || !porLlevar.current) return;
+    porLlevar.current = false;
+    if (errores.nombres) refNombres.current?.focus();
+    else if (errores.apellidos) refApellidos.current?.focus();
+    else if (errores.documento) refDocumento.current?.focus();
+    else if (errores.mayor || errores.autorizacion) lista.current?.scrollTo({ y: Math.max(0, altoCasillas.current - espacio[6]), animated: true });
+  }, [errores, enviando]);
 
   /* Reserva en curso (de C4): su temporizador va en los tres pasos. */
   const [enCurso] = useState(() => compra.enCurso());
@@ -197,15 +210,13 @@ export default function C5Ingreso() {
   /* --- Paso 3 --- */
   const continuarAlPago = async () => {
     const e: Record<string, string> = {};
-    if (!nombres.trim()) e.nombres = "Escribe tus nombres como aparecen en tu documento.";
-    if (!apellidos.trim()) e.apellidos = "Escribe tus apellidos como aparecen en tu documento.";
+    if (!nombres.trim() || /\d/.test(nombres)) e.nombres = "Escribe tus nombres como aparecen en tu documento.";
+    if (!apellidos.trim() || /\d/.test(apellidos)) e.apellidos = "Escribe tus apellidos como aparecen en tu documento.";
     if (!/^\d+$/.test(documento)) e.documento = "Escribe solo números, sin puntos ni espacios.";
     if (!mayor) e.mayor = "Para comprar debes ser mayor de 18 años.";
     if (!terminos || !tratamiento) e.autorizacion = "Necesitamos tu autorización para crear la cuenta.";
+    porLlevar.current = true;
     setErrores(e);
-    if (e.nombres) refNombres.current?.focus();
-    else if (e.apellidos) refApellidos.current?.focus();
-    else if (e.documento) refDocumento.current?.focus();
     if (Object.keys(e).length > 0) return;
     setEnviando(true);
     setErrorConexion(false);
@@ -224,6 +235,12 @@ export default function C5Ingreso() {
       await seguir(c);
     } catch (e) {
       if (__DEV__) console.warn("Clover · no se pudo crear la cuenta:", e);
+      /* El servidor dice cuál dato no sirve: se marca ese campo, como en la web. */
+      const campos = e instanceof ErrorDatos ? (e.detalle as { campos?: { nombre?: string; apellido?: string; documento?: string } } | undefined)?.campos : undefined;
+      if (campos) {
+        porLlevar.current = true;
+        return setErrores({ ...(campos.nombre ? { nombres: campos.nombre } : {}), ...(campos.apellido ? { apellidos: campos.apellido } : {}), ...(campos.documento ? { documento: campos.documento } : {}) });
+      }
       setMensajeApi(e instanceof ErrorDatos && e.codigo !== "sin_conexion" ? e.message : null);
       setErrorConexion(true);
     } finally {
@@ -274,7 +291,7 @@ export default function C5Ingreso() {
           <BarraPasos total={3} actual={paso} />
         </View>
 
-        <Desplazable contentContainerStyle={{ gap: espacio[5] }}>
+        <Desplazable ref={lista} contentContainerStyle={{ gap: espacio[5] }}>
           {paso === 1 ? (
             <>
               <TituloGrande detalle="Sirve para ingresar o crear tu cuenta. No necesitas contraseña.">¿A dónde te enviamos el código?</TituloGrande>
@@ -385,7 +402,7 @@ export default function C5Ingreso() {
                 error={errores.documento}
                 deshabilitado={enviando}
               />
-              <View style={{ gap: espacio[1] }}>
+              <View style={{ gap: espacio[1] }} onLayout={(ev) => (altoCasillas.current = ev.nativeEvent.layout.y)}>
                 <Casilla marcada={mayor} onCambio={setMayor} error={errores.mayor}>
                   Declaro que soy mayor de 18 años.
                 </Casilla>

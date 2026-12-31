@@ -84,6 +84,11 @@ function crearSegunEntorno(): RepositorioCompradores {
       guardarToken: marca.guardar,
       tokensReserva,
       alPerderSesion,
+      // Se va a la página de la pasarela en esta misma pestaña; ella devuelve a la compra (`?referencia=`).
+      abrirPasarela: (url) => {
+        window.location.assign(url);
+        return new Promise(() => undefined);
+      },
     });
   }
   return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), rifasNuevas: true, alPerderSesion, control: escenaControl() });

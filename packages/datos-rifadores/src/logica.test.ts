@@ -176,7 +176,7 @@ describe('catálogo de tamaños, cifras del sorteo y cierre', () => {
     expect(validarCantidadBoletos(500, REGLAS, false)).toBe('Elige una de las cantidades disponibles.');
     expect(validarCantidadBoletos(100000, REGLAS, false)).toBe(NOTA_POR_VALIDAR);
     expect(validarCantidadBoletos(100000, REGLAS, true)).toBeNull();
-    expect(NOTA_POR_VALIDAR).toBe('Tamaño en validación con el operador. Por ahora solo en ensayo.');
+    expect(NOTA_POR_VALIDAR).toBe('Falta que el operador apruebe este tamaño.');
   });
 
   it('las ventas cierran tres horas antes: 20:00', () => {

@@ -1,5 +1,5 @@
-import { DURACION_RESERVA_MS, ErrorDatos, MAXIMO_NUMEROS } from "@clover/datos-compradores";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { DURACION_RESERVA_MS, ErrorDatos, MAXIMO_NUMEROS, type ResultadoPago } from "@clover/datos-compradores";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable } from "react-native";
@@ -174,6 +174,29 @@ describe("C5 · Registro o ingreso", () => {
     await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ contacto: "nueva@ejemplo.com", nombre: "Laura" })));
   });
 
+  it("un nombre con números no pasa, y si el servidor rechaza un dato se marca ese campo", async () => {
+    const repo = crearRepoPrueba({ sesionIniciada: false });
+    const registrar = jest.spyOn(repo, "registrar").mockRejectedValue(
+      new ErrorDatos("desconocido", "Este documento ya tiene una cuenta.", { codigoApi: "DOCUMENTO_YA_REGISTRADO", campos: { documento: "Este documento ya tiene una cuenta." } }),
+    );
+    await pintar(<C5Ingreso />, { repositorio: repo });
+    await fireEvent.changeText(screen.getByLabelText("Número de celular"), "311 222 3333");
+    await fireEvent.press(screen.getByRole("button", { name: "Enviar código" }));
+    await fireEvent.changeText(await screen.findByLabelText("Código de 6 cifras"), "123456");
+    await fireEvent.changeText(await screen.findByLabelText("Nombres"), "Laura 2");
+    await fireEvent.changeText(screen.getByLabelText("Apellidos"), "Restrepo");
+    await fireEvent.changeText(screen.getByLabelText("Número de documento"), "1000004821");
+    for (const casilla of screen.getAllByRole("checkbox")) await fireEvent.press(casilla);
+    const crear = () => fireEvent.press(screen.getByRole("button", { name: /Crear mi cuenta|Continuar al pago/ }));
+    await crear();
+    expect(await screen.findByText("Escribe tus nombres como aparecen en tu documento.")).toBeTruthy();
+    expect(registrar).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByLabelText("Nombres"), "Laura");
+    await crear();
+    expect(await screen.findByText("Este documento ya tiene una cuenta.")).toBeTruthy();
+    expect(screen.queryByText(/conexión/)).toBeNull();
+  });
+
   it("si ya pidió muchos códigos dice eso, y no que revise la conexión", async () => {
     const repo = crearRepoPrueba();
     repo.enviarCodigo = () => Promise.reject(new ErrorDatos("demasiadas_consultas", "Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana."));
@@ -208,6 +231,22 @@ describe("C6 · Resumen y pago", () => {
     const botones = await screen.findAllByRole("button", { name: "Pagar $ 80.000" });
     await fireEvent.press(botones[botones.length - 1]!);
     await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(`/compra/${reserva.id}/boleto`));
+  });
+
+  it("si se paga en la página de la pasarela, no pide datos: espera el resultado y se puede volver a intentar", async () => {
+    const { repo, reserva } = await conReserva();
+    const responder: ((r: ResultadoPago) => void)[] = [];
+    const pagar = jest.fn(() => new Promise<ResultadoPago>((resolver) => responder.push(resolver)));
+    await pintar(<C6Pago />, { repositorio: { ...repo, pagoExterno: async () => true, pagar } });
+    await fireEvent.press(await screen.findByRole("button", { name: "Pagar $ 80.000" }));
+    expect(await screen.findByText("Estamos confirmando tu pago", {}, { timeout: 4000 })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Volver a intentar" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Pagar $ 80.000" }));
+    await waitFor(() => expect(pagar).toHaveBeenCalledTimes(2));
+    /* Pagó en la primera página que se abrió. */
+    await act(async () => responder.forEach((r) => r({ estado: "aprobado", boletos: [], referencia: "PG-1" })));
+    await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(`/compra/${reserva.id}/boleto`));
+    expect(rutas.replace).toHaveBeenCalledTimes(1);
   });
 
   it("pago rechazado va a C8 con motivo «pago»", async () => {
@@ -274,10 +313,25 @@ describe("C7 · Boleto", () => {
 });
 
 describe("C8 · Pago fallido o reserva vencida", () => {
-  it("pago fallido: libera los números y «Volver a elegir» los propone de nuevo", async () => {
+  it("pago rechazado con la reserva viva: los números siguen reservados e «Intentar de nuevo» vuelve al pago", async () => {
+    const repo = crearRepoPrueba({ pagoRechazado: true });
+    const reserva = await repo.reservar(MOTO, await repo.alAzar(MOTO, 1));
+    await repo.pagar(reserva.id, "pse");
+    const soltar = jest.spyOn(repo, "liberarReserva");
+    conParametros({ reserva: reserva.id, motivo: "pago" });
+    await pintar(<C8Fallo />, { repositorio: repo });
+    expect(await screen.findByText("Reservado para ti")).toBeTruthy();
+    expect(screen.getByText("La pasarela lo rechazó. No se hizo ningún cobro. Tu número sigue reservado mientras se acaba el tiempo.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Intentar de nuevo" }));
+    expect(rutas.replace).toHaveBeenCalledWith(`/compra/${reserva.id}`);
+    expect(soltar).not.toHaveBeenCalled();
+  });
+
+  it("pago fallido con la reserva ya cancelada: «Volver a elegir» propone los números de nuevo", async () => {
     const repo = crearRepoPrueba({ pagoRechazado: true });
     const numeros = await repo.alAzar(MOTO, 1);
     const reserva = await repo.reservar(MOTO, numeros);
+    await repo.liberarReserva(reserva.id);
     conParametros({ reserva: reserva.id, motivo: "pago" });
     await pintar(<C8Fallo />, { repositorio: repo });
     expect(screen.getByText("El pago no pasó")).toBeTruthy();

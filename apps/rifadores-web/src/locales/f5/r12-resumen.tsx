@@ -295,7 +295,7 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
     ['Quién rifa', titular.nit ? `${titular.nombre}, NIT ${titular.nit}.` : conPunto(titular.nombre)],
     ['Qué se rifa', combo ? `${enumerar(combo.premios.map((p) => p.nombre))}: ${combo.premios.length} premios nuevos por ${formatearPesos(combo.suma)}, todos para una sola persona.` : b.premio.nombre ? `${b.premio.nombre}, premio nuevo de ${formatearPesos(b.premio.valor ?? 0)}.` : 'El premio que registres.'],
     ['Cómo se gana', gana && b.fechaSorteo ? `${gana}${b.tipoSorteo === 'aleatorio' || !b.loteria ? '' : `, ${datosLoteria(b.loteria).nombre}`}, el ${formatearFecha(b.fechaSorteo)}.` : 'Con el número del sorteo que elijas.'],
-    ['Si cae en un boleto sin vender', 'No hay ganador en ese intento. Se propone una nueva fecha y Clover la aprueba.'],
+    ['Si cae en un boleto sin vender', `No hay ganador en ese intento. ${b.tipoSorteo === 'aleatorio' ? 'Se propone una nueva fecha y Clover la aprueba.' : 'Se sortea de nuevo entre los boletos vendidos, con el siguiente sorteo de la misma lotería.'}`],
     ['Quién puede jugar', `Mayores de ${reglas?.edadMinima ?? 18} años.`],
   ];
   const sinCupoTexto = cupo ? textoSinCupo(cupo) : null;
@@ -393,7 +393,7 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
                   ))}
                   <FilaDesglose f={{ concepto: 'Total a pagar', valor: pago.total, total: true }} />
                 </dl>
-                <p className="rw-c-pequeno">Porcentajes de ejemplo. Los valores finales los confirma Clover.</p>
+                <p className="rw-c-pequeno">Son valores estimados. Los valores finales los confirma Clover.</p>
               </div>
             ) : null}
           </section>

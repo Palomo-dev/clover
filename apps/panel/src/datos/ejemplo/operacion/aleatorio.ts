@@ -514,7 +514,7 @@ export function crearAleatorio(ctx: Contexto, est: EstadoOperacion): Metodos {
       if (a.firmas.length >= 2) return falla("estado_invalido", "El acta ya tiene las dos firmas.");
       if (aproboRifa(id).quien === quien) return falla("separacion_funciones", "No puedes firmar el acta: aprobaste la rifa.");
       if (a.firmas.some((f) => f.quien === quien)) return falla("misma_persona", "Ya firmaste. La segunda firma la da otra persona.");
-      if (!opciones.vioElSorteo) return falla("motivo_requerido", "Marca la casilla: viste el sorteo y los datos coinciden con la cadena de bloques.");
+      if (!opciones.vioElSorteo) return falla("motivo_requerido", "Marca la casilla: viste el sorteo y los datos coinciden con la prueba.");
       a.firmas.push({ quien, cuando: ctx.ahora() });
       ctx.registrar({ actor: P(quien), accion: `Firmó el acta del sorteo (${a.firmas.length} de 2)`, pantalla: "A6", rifa: id });
       return exito(vista(a, r, quien, s.sesion.permisos), a.firmas.length === 2 ? "Acta firmada por las dos personas. Queda en la bitácora." : "Firmaste el acta. Falta la segunda firma. Queda en la bitácora.");

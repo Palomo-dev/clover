@@ -28,6 +28,14 @@ function montar(ui: ReactNode, estado = '', repo: RepositorioRifadores = crearRe
 afterEach(cleanup);
 
 describe('R21 · Mis videos', () => {
+  it('suma lo que llevan todos los videos, no solo los de este mes', async () => {
+    const base = crearRepositorioEjemplo();
+    const uno = (await base.listarVideos())[0]!;
+    const viejo = { ...uno, estado: 'Publicado' as const, fecha: '2025-01-10', vistas: 1234, guardados: 0, ventas: 0 };
+    montar(<PantallaVideos />, '', { ...base, listarVideos: async () => [viejo] });
+    const cifras = await screen.findByLabelText('Lo que han logrado tus videos');
+    expect(cifras.textContent).toContain('1.234');
+  });
   it('lista los cinco videos con su estado y los filtra', async () => {
     const repo = montar(<PantallaVideos />);
     const videos = await repo.listarVideos();

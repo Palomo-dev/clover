@@ -293,7 +293,11 @@ export function Asistente() {
           },
         });
         misBoletos.recargar();
-      } else vencer(r.estado === 'rechazado');
+      } else {
+        // Aquí se vuelve a reservar: los números de antes se sueltan.
+        if (r.estado === 'rechazado') await repo.liberarReserva(compra.reserva.id).catch(() => undefined);
+        vencer(r.estado === 'rechazado');
+      }
     } catch (e) {
       const freno = frenoDe(e);
       if (freno) {

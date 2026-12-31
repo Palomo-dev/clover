@@ -1,11 +1,11 @@
 /**
- * Lo que la app recuerda en este teléfono y no es secreto: el idioma. Un archivo chico en los documentos de la app; en web,
+ * Lo que la app recuerda en este teléfono y no es secreto: el idioma y el paso en el que quedó el borrador. Un archivo chico en los documentos de la app; en web,
  * `localStorage`. El token de sesión no va aquí (`token.ts`).
  */
 import { File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 
-export type ClavePreferencia = "idioma";
+export type ClavePreferencia = "idioma" | "pasoBorrador";
 
 const LLAVE = "clover.rifadores.preferencias";
 type Preferencias = Partial<Record<ClavePreferencia, string>>;

@@ -305,7 +305,7 @@ export function DialogoComo({
           </div>
         </>
       )}
-      <p className="rw-nota">Si cae en un boleto sin vender, no hay ganador en ese intento. Eliges una nueva fecha y Clover la aprueba.</p>
+      <p className="rw-nota">{`Si cae en un boleto sin vender, no hay ganador en ese intento. ${azar ? 'Eliges una nueva fecha y Clover la aprueba.' : 'Se sortea de nuevo entre los boletos vendidos, con el siguiente sorteo de la misma lotería.'}`}</p>
     </Dialogo>
   );
 }

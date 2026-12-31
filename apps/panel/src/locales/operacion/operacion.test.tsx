@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Paginacion } from "@/locales/marco";
 import { ConMono, EtiquetaRiesgo } from "./piezas";
 import { DialogoRechazarPerfil } from "./perfiles";
@@ -70,6 +70,38 @@ describe("A3 · rechazar un perfil", () => {
 });
 
 describe("A4 · devolver una rifa", () => {
+  const abrir = async (campos?: Record<string, string>, mensaje = "Falta algo.") => {
+    render(
+      <DialogoDevolver
+        abierto hrefCerrar="/rifas" id="RF-00170" rifador="Sergio Patiño" texto="La rifa pasa a Devuelta." motivos={MOTIVOS_DEVOLVER_RIFA} delChequeo={[]}
+        accion={async () => ({ ok: false, mensaje, ...(campos ? { campos } : {}) })}
+      />,
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Devolver" })));
+    return screen.getByLabelText("Mensaje para el rifador (obligatorio)");
+  };
+
+  it("el error sale junto a su campo y se va al corregirlo", { timeout: 20000 }, async () => {
+    const mensaje = await abrir({ motivos: "Elige un motivo de la lista." });
+    expect(screen.getByRole("alert").closest("fieldset")).toBe(screen.getByRole("group"));
+    expect(mensaje.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.click(screen.getAllByRole("checkbox")[0] as HTMLElement);
+    expect(screen.queryByRole("alert")).toBeNull();
+    cleanup();
+    const otro = await abrir({ motivo_detalle: "Escribe el motivo con al menos 10 caracteres." });
+    expect(otro.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(otro, { target: { value: "Falta la factura del celular." } });
+    expect(otro.getAttribute("aria-invalid")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("lo que no es de un campo sale junto a los botones, sin pintar ninguno", { timeout: 20000 }, async () => {
+    const mensaje = await abrir(undefined, "Otra persona ya decidió este caso. Actualiza la página para verlo.");
+    expect(screen.getByRole("alert").textContent).toContain("Otra persona ya decidió");
+    expect(screen.getByRole("alert").closest(".cl-campo, fieldset")).toBeNull();
+    expect(mensaje.getAttribute("aria-invalid")).toBeNull();
+  });
+
   it("marca los motivos del chequeo y usa la redacción del asistente solo si la persona la pide", { timeout: 20000 }, () => {
     render(
       <DialogoDevolver

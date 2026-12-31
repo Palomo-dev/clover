@@ -70,7 +70,7 @@ DE_VIVIENDA = (T.TRADICION, T.AVALUO, T.PAZ_Y_SALVO)
 # Con qué se compra un premio que no cumple: nunca se acepta el nombre de otra persona, una hipoteca ni un serial
 # repetido.
 ACEPTABLES = ("tradicion_vigente", "avaluo_vigente", "avaluador", "paz_y_salvo", "factura_valor", "factura_serial")
-NOTA_IMPUESTO = "El porcentaje es de ejemplo. Confírmalo con tu contador."
+NOTA_IMPUESTO = "El porcentaje es una referencia. Confírmalo con tu contador."
 INCLUYE = {"matricula": "matrícula", "soat": "SOAT", "impuesto_rodamiento": "impuesto de rodamiento"}
 DATOS_PUBLICOS = ("area_m2", "habitaciones", "barrio", "ciudad", "color", "nuevo", "incluye")
 _EN_DINERO = re.compile(r"\b(dinero|efectivo)\b", re.I)

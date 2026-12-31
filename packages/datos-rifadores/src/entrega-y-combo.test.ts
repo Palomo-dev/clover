@@ -62,6 +62,7 @@ describe('compra mínima', () => {
     expect(errorMinimo(12, 8_000, TOPES_MINIMA)).toBeNull();
     expect(errorMinimo(13, 8_000, TOPES_MINIMA)).toMatch(/^13 boletos son \$\s104\.000\. Nadie puede quedar obligado/);
     expect(errorMinimo(1, 8_000, TOPES_MINIMA)).toBe('Escribe un número de 2 a 12.');
+    expect(errorMinimo(1, 50_000, TOPES_MINIMA)).toBe('Para este boleto solo puede ser 2.');
     expect(tablaMinimos(TOPES_MINIMA).at(-1)).toEqual({ precio: 50_000, hasta: 2 });
   });
 });

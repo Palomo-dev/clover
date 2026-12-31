@@ -11364,6 +11364,180 @@
         }
       }
     },
+    "/rifador/rifas/{codigo}/compradores": {
+      "get": {
+        "tags": [
+          "Rifas · rifador"
+        ],
+        "summary": "Quiénes compraron: una fila por persona con el total de sus boletos vigentes (R14)",
+        "operationId": "compradores_de_rifa_rifador_rifas__codigo__compradores_get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "recientes",
+                "boletos"
+              ],
+              "type": "string",
+              "description": "recientes: última compra; boletos: quien más lleva",
+              "default": "recientes",
+              "title": "Orden"
+            },
+            "description": "recientes: última compra; boletos: quien más lleva"
+          },
+          {
+            "name": "alias",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60,
+              "description": "Parte del alias",
+              "default": "",
+              "title": "Alias"
+            },
+            "description": "Parte del alias"
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Página, desde 1",
+              "default": 1,
+              "title": "Pagina"
+            },
+            "description": "Página, desde 1"
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Elementos por página (máximo 100)",
+              "default": 20,
+              "title": "Por Pagina"
+            },
+            "description": "Elementos por página (máximo 100)"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pagina_CompradorDeRifa_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rifador/rifas/{codigo}/resumen": {
       "get": {
         "tags": [
@@ -19189,6 +19363,114 @@
             "description": "Demasiadas consultas o intentos",
             "content": {
               "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pagos/{referencia}/vuelta": {
+      "get": {
+        "tags": [
+          "Pagos"
+        ],
+        "summary": "A donde vuelve quien pagó en la página de la pasarela: se le pregunta a ella cómo quedó",
+        "operationId": "vuelta_pagos__referencia__vuelta_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "El identificador que puso la pasarela",
+              "default": "",
+              "title": "Id"
+            },
+            "description": "El identificador que puso la pasarela"
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorRespuesta"
                 }
@@ -97349,6 +97631,65 @@
         ],
         "title": "CompraSalida"
       },
+      "CompradorDeRifa": {
+        "properties": {
+          "clave": {
+            "type": "string",
+            "title": "Clave",
+            "description": "Para distinguir las filas (varias personas pueden no tener alias)"
+          },
+          "alias": {
+            "type": "string",
+            "title": "Alias",
+            "description": "Su alias, o «Comprador» si no tiene"
+          },
+          "foto_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Foto Url",
+            "description": "Ruta de su foto; null si no tiene o no la muestra"
+          },
+          "boletos": {
+            "type": "integer",
+            "title": "Boletos",
+            "description": "Todos sus boletos vigentes en esta rifa"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero",
+            "description": "Su número, solo si tiene un boleto"
+          },
+          "ultima_compra": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ultima Compra"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clave",
+          "alias",
+          "foto_url",
+          "boletos",
+          "numero",
+          "ultima_compra"
+        ],
+        "title": "CompradorDeRifa",
+        "description": "Una persona que compró en mi rifa. Sin nombre, documento ni contacto."
+      },
       "CompradorDelChat": {
         "properties": {
           "conversacion_id": {
@@ -104635,6 +104976,15 @@
             "type": "integer",
             "title": "Compradores"
           },
+          "dias_de_juego": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Dias De Juego",
+            "description": "Los días en que juega la lotería, ya corridos por los festivos. Otro día se puede, con advertencia"
+          },
           "cambios": {
             "items": {
               "$ref": "#/components/schemas/CambioFecha"
@@ -104653,6 +105003,7 @@
           "puedes_cambiar",
           "razon",
           "compradores",
+          "dias_de_juego",
           "cambios"
         ],
         "title": "FechaDelSorteo",
@@ -106765,6 +107116,12 @@
             ],
             "title": "Aviso Ventas",
             "description": "Texto para mostrar mientras estén suspendidas"
+          },
+          "pago_externo": {
+            "type": "boolean",
+            "title": "Pago Externo",
+            "description": "true: se paga en la página de la pasarela (url_pasarela)",
+            "default": false
           }
         },
         "type": "object",
@@ -110331,6 +110688,42 @@
           "paginas"
         ],
         "title": "Pagina[CertificadoPanel]"
+      },
+      "Pagina_CompradorDeRifa_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CompradorDeRifa"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "pagina": {
+            "type": "integer",
+            "title": "Pagina"
+          },
+          "por_pagina": {
+            "type": "integer",
+            "title": "Por Pagina"
+          },
+          "paginas": {
+            "type": "integer",
+            "title": "Paginas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "pagina",
+          "por_pagina",
+          "paginas"
+        ],
+        "title": "Pagina[CompradorDeRifa]"
       },
       "Pagina_CuentaBancariaPanel_": {
         "properties": {
@@ -122886,6 +123279,11 @@
           },
           "lugar": {
             "$ref": "#/components/schemas/LugarSalida"
+          },
+          "lugar_elegido": {
+            "type": "boolean",
+            "title": "Lugar Elegido",
+            "description": "Falso en un borrador en el que todavía nadie eligió dónde se vende: `lugar` trae el de omisión"
           }
         },
         "type": "object",
@@ -122901,7 +123299,8 @@
           "rango",
           "regla_no_vendido",
           "siguiente_sorteo",
-          "lugar"
+          "lugar",
+          "lugar_elegido"
         ],
         "title": "SorteoSalida"
       },
@@ -126568,7 +126967,7 @@
           "decision"
         ],
         "title": "DecisionVerificacion",
-        "description": "A3 · Aprobar o rechazar.\n\n- Rechazar: `motivo_codigo` de la lista `rechazo_perfil` (`GET /admin/motivos?lista=rechazo_perfil`) y\n  `motivo_detalle` (nota interna, mínimo 20 caracteres; el rifador no la ve). Compatibilidad: con uno de los\n  5 códigos de la primera ronda se acepta la nota en `motivo`, como antes.\n- Identidad repetida: `persona_con_otra_cuenta` (es la misma persona) o `suplantacion` (usa la identidad de otra;\n  además abre una alerta para cumplimiento con las dos cuentas).\n- `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad`, `cedula_registrada` o los\n  dos de identidad repetida queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).\n- Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y\n  `confirma_revision: true` («Revisé la cédula y la selfie…»).\n- Aprobar cuando su cara se parece a la de otra cuenta: `personas_distintas: true` y la nota; si falta, 422\n  IDENTIDAD_REPETIDA."
+        "description": "A3 · Aprobar o rechazar.\n\n- Rechazar: `motivo_codigo` de la lista `rechazo_perfil` (`GET /admin/motivos?lista=rechazo_perfil`) y\n  `motivo_detalle` (nota interna, mínimo 20 caracteres; el rifador no la ve). Compatibilidad: con uno de los\n  5 códigos de la primera ronda se acepta la nota en `motivo`, como antes.\n- Identidad repetida: `persona_con_otra_cuenta` (es la misma persona) o `suplantacion` (usa la identidad de otra;\n  además abre una alerta para cumplimiento con las dos cuentas).\n- `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad`, `cedula_registrada` o los\n  dos de identidad repetida queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).\n- Aprobar: `confirma_revision: true` («Revisé la cédula y la selfie…») siempre, y `nota` (o `motivo`) de al menos\n  20 caracteres cuando el proveedor no aprobó solo. Sin las fotos ni videollamada agendada, 422\n  VERIFICACION_SIN_FOTOS.\n- Aprobar cuando su cara se parece a la de otra cuenta: `personas_distintas: true` y la nota; si falta, 422\n  IDENTIDAD_REPETIDA."
       },
       "app__modulos__rifas__esquemas__LoteriaSalida": {
         "properties": {

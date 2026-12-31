@@ -562,7 +562,7 @@ export interface SorteoRifa {
   recordatorio?: RecordatorioSorteo;
   /** Aviso de falla en vivo («Estamos esperando el número: la solicitud sigue abierta en la cadena.»). */
   falla?: string;
-  /** «El resultado no depende de la transmisión: el número quedó en la cadena de bloques…». */
+  /** «El resultado no depende de la transmisión: el número queda publicado con su prueba…». */
   notaVideo: string;
   /** «+18 · Juega con responsabilidad». */
   avisoLegal: string;
@@ -576,7 +576,7 @@ export interface PaginaPublicaSorteo extends SorteoRifa {
   enlace: string;
   /** «La norma pide que esta página esté dentro del dominio principal que registre el Operador Tecnológico…». */
   notaDominio: string;
-  /** «Los resultados quedan guardados aquí y en la cadena de bloques.» */
+  /** «Los resultados quedan guardados aquí con su prueba.» */
   pie: string;
 }
 

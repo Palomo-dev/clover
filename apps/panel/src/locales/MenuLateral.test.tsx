@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Pendientes, Persona } from "@/datos/tipos/comun";
+import { PERMISOS_POR_ROL } from "@/reglas/permisos";
 import { MenuLateral } from "./MenuLateral";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/rifas" }));
@@ -25,7 +26,7 @@ afterEach(cleanup);
 
 describe("menú lateral contraíble", () => {
   it("el botón es un botón con nombre y aria-expanded, y alterna el estado", () => {
-    render(<MenuLateral persona={andrea} pendientes={pendientes} salir={salir} preferencia="abierto" />);
+    render(<MenuLateral persona={andrea} pendientes={pendientes} salir={salir} preferencia="abierto" permisos={PERMISOS_POR_ROL.operaciones} />);
     const boton = screen.getByRole("button", { name: "Contraer menú" });
     expect(boton.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(boton);
@@ -36,10 +37,19 @@ describe("menú lateral contraíble", () => {
   });
 
   it("contraído conserva el nombre accesible de cada enlace y los contadores", () => {
-    render(<MenuLateral persona={andrea} pendientes={pendientes} salir={salir} preferencia="contraido" />);
+    render(<MenuLateral persona={andrea} pendientes={pendientes} salir={salir} preferencia="contraido" permisos={PERMISOS_POR_ROL.operaciones} />);
     expect(screen.getByRole("link", { name: /Revisión de rifas/ }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: /Perfiles/ }).textContent).toContain("23");
-    expect(screen.getAllByRole("link")).toHaveLength(17);
+    // Todas menos Fiscalización, que Operaciones no puede abrir.
+    expect(screen.getAllByRole("link")).toHaveLength(16);
+  });
+
+  it("cada rol ve solo las secciones que puede abrir", () => {
+    const santiago: Persona = { clave: "smejia", nombre: "Santiago Mejía", iniciales: "SM", rol: "moderacion", rolTexto: "Moderación" };
+    render(<MenuLateral persona={santiago} pendientes={{ ...pendientes, A3: 0, A4: 0 }} salir={salir} preferencia="abierto" permisos={PERMISOS_POR_ROL.moderacion} />);
+    expect(screen.getAllByRole("link").map((x) => x.getAttribute("href"))).toEqual([
+      "/tablero", "/reclamos", "/videos", "/reportes", "/sanciones", "/asistente", "/bitacora", "/configuracion",
+    ]);
   });
 
   it("sin elección guardada, por debajo de 1440 queda contraído", () => {

@@ -17,6 +17,7 @@ import {
 import { exigirPantalla } from "@/locales/sesion";
 import { PERMISOS_POR_ROL, tienePermiso } from "@/reglas/permisos";
 import { ConMono, Etiq, EtiquetaRiesgo, NOMBRE_PERSONA } from "@/locales/operacion/piezas";
+import { CampoNota, CasillaDialogo } from "@/locales/operacion/CamposDialogo";
 import { DialogoAccion } from "@/locales/operacion/DialogoAccion";
 import { DialogoPasar } from "@/locales/operacion/DialogoPasar";
 import { ImagenesIdentidad, VisorComparar } from "@/locales/operacion/identidad";
@@ -549,17 +550,9 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
             ocultos={{ id: d.id }}
             textoBoton="Aprobar"
             tono="aprobar"
+            campos={["revision", ...(sinComparar.length > 0 ? ["personas_distintas"] : []), ...(frenada(d.revision) || d.bajoUmbral || sinComparar.length > 0 ? ["nota"] : [])]}
           >
-            {frenada(d.revision) && !d.bajoUmbral && (
-              <div className="cl-campo">
-                <label className="cl-campo__etiqueta" htmlFor="a3-nota-freno">
-                  Por qué lo apruebas aunque el sistema lo frenó <span className="pn-rotulo-nota">(mínimo 20 caracteres)</span>
-                </label>
-                <span className="cl-entrada">
-                  <textarea id="a3-nota-freno" name="nota" rows={3} required minLength={20} maxLength={500} />
-                </span>
-              </div>
-            )}
+            {frenada(d.revision) && !d.bajoUmbral && <CampoNota id="a3-nota-freno" etiqueta="Por qué lo apruebas aunque el sistema lo frenó" />}
             {d.bajoUmbral && (
               <>
                 <p className="pn-nota">
@@ -568,38 +561,16 @@ export default async function Perfiles({ searchParams }: { searchParams: Promise
                     {d.pruebas.every((x) => !falla(x)) ? "El sistema no la aprobó." : d.pruebas.filter(falla).length === 1 ? "Hay 1 prueba que no cumple." : `Hay ${d.pruebas.filter(falla).length} pruebas que no cumplen.`} Tienes que explicar por qué apruebas.
                   </span>
                 </p>
-                <div className="cl-campo">
-                  <label className="cl-campo__etiqueta" htmlFor="a3-nota-aprobar">
-                    Por qué apruebas aunque haya puntajes bajo el umbral <span className="pn-rotulo-nota">(mínimo 20 caracteres)</span>
-                  </label>
-                  <span className="cl-entrada">
-                    <textarea id="a3-nota-aprobar" name="nota" rows={3} required minLength={20} maxLength={500} />
-                  </span>
-                </div>
+                <CampoNota id="a3-nota-aprobar" etiqueta="Por qué apruebas aunque haya puntajes bajo el umbral" />
               </>
             )}
             {sinComparar.length > 0 && (
               <>
-                {!frenada(d.revision) && !d.bajoUmbral && (
-                  <div className="cl-campo">
-                    <label className="cl-campo__etiqueta" htmlFor="a3-nota-distintas">
-                      Por qué son dos personas <span className="pn-rotulo-nota">(mínimo 20 caracteres)</span>
-                    </label>
-                    <span className="cl-entrada">
-                      <textarea id="a3-nota-distintas" name="nota" rows={3} required minLength={20} maxLength={500} />
-                    </span>
-                  </div>
-                )}
-                <label className="cl-casilla">
-                  <input type="checkbox" name="personas_distintas" required />
-                  <span className="cl-casilla__texto">Comparé las fotos con las de {sinComparar.map((x) => x.nombre).join(" y ")}: se parecen, pero son dos personas.</span>
-                </label>
+                {!frenada(d.revision) && !d.bajoUmbral && <CampoNota id="a3-nota-distintas" etiqueta="Por qué son dos personas" />}
+                <CasillaDialogo nombre="personas_distintas">Comparé las fotos con las de {sinComparar.map((x) => x.nombre).join(" y ")}: se parecen, pero son dos personas.</CasillaDialogo>
               </>
             )}
-            <label className="cl-casilla">
-              <input type="checkbox" name="revision" required />
-              <span className="cl-casilla__texto">Revisé la cédula y la selfie, y confirmo que son de la misma persona, tomada en vivo.</span>
-            </label>
+            <CasillaDialogo nombre="revision">Revisé la cédula y la selfie, y confirmo que son de la misma persona, tomada en vivo.</CasillaDialogo>
           </DialogoAccion>
           <DialogoPasar
             abierto={accion === "pasar"}

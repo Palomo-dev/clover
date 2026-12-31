@@ -538,7 +538,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
                       icono="ubicacion"
                       titulo="Solo ves los videos de todo el país"
                       texto="Con tu ciudad te mostramos también los de rifas locales."
-                      principal={{ texto: "Elegir mi ciudad", onPress: () => router.push("/ciudad") }}
+                      principal={{ texto: "Elegir mi ciudad", onPress: () => router.push("/ciudad?de=descubrir") }}
                       otras={[{ texto: "Ver rifas", onPress: () => router.navigate("/rifas") }]}
                     />
                   ) : paginas.length === 1 ? (

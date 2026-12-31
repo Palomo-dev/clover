@@ -9,6 +9,7 @@ guarda su cara y no se dice nada de cómo es.
 
 from dataclasses import dataclass, field
 
+import cv2
 import numpy as np
 
 from app.modulos.identidad import rostro
@@ -20,6 +21,8 @@ CARA_MINIMA = 0.10  # alto de la cara frente al de la foto: más pequeña es alg
 LETRAS_MINIMAS = 0.12  # parte de la foto que ocupan los letreros
 CAMBIO = 0.25  # desde aquí, dos fotos seguidas muestran partes distintas
 LECTURAS = 6  # en cuántas fotos se buscan marcas escritas
+CADA = 2  # segundos entre una foto y otra al buscar letreros
+IGUALES = 10  # si ningún pedazo cambió más que esto (de 255), la foto dice lo mismo que la anterior
 SEGURIDAD_LETRA = 80
 LETRAS_GUARDADAS = 2000
 
@@ -54,8 +57,16 @@ def _pb(x: float) -> int:
     return max(0, min(10000, round(float(x) * 10000)))
 
 
-def mirar(cuadros: list[Cuadro], duracion: int, premios: list[Premio], e: np.ndarray | None = None) -> Visto:
-    """`e`: las mismas fotos ya convertidas por `modelo.convertir`, si se tienen."""
+def mirar(
+    cuadros: list[Cuadro],
+    duracion: int,
+    premios: list[Premio],
+    e: np.ndarray | None = None,
+    todos: list[Cuadro] | None = None,
+    dice: str = "",
+) -> Visto:
+    """`e`: las mismas fotos ya convertidas por `modelo.convertir`, si se tienen. `todos`: más fotos del mismo video,
+    para no perderse un letrero corto. `dice`: lo que se oye, que cuenta como un lugar más donde está la marca."""
     visto = Visto(len(cuadros))
     e = modelo.convertir([c.foto for c in cuadros]) if e is None else e
     segundos = np.array([c.segundo for c in cuadros])
@@ -66,8 +77,8 @@ def mirar(cuadros: list[Cuadro], duracion: int, premios: list[Premio], e: np.nda
             if h is not None:
                 visto.productos[p.id] = h
     visto.partes = _partes(parecidos, segundos, duracion, premios)
-    letras, visto.letreros, visto.pantalla = _letreros(cuadros)
-    visto.marcas = _marcas(letras, premios)
+    letras, visto.letreros, visto.pantalla = _letreros(cuadros, todos or cuadros, duracion)
+    visto.marcas = _marcas([*letras, (texto.llano(dice), 0.0)], premios)
     visto.otros = _otros(parecidos, segundos, {p.categoria for p in premios})
     visto.formato = _formato(cuadros, e, parecidos, letras)
     return visto
@@ -127,21 +138,42 @@ def _partes(
     return salida
 
 
-def _letreros(cuadros: list[Cuadro]) -> tuple[list[tuple[str, float]], str, list[tuple[int, str]]]:
-    """Por foto leída: lo que dice, en `llano`, y qué parte de la foto ocupa. Todo lo escrito, sin repetir. Y en qué
-    segundo se leyó cada cosa."""
-    salto = max(1, len(cuadros) // LECTURAS)
-    salida, pantalla = [], []
+def _cambio(antes: np.ndarray, ahora: np.ndarray) -> bool:
+    """¿Cambió algún pedazo de la foto? Un letrero pequeño cambia poco la foto entera, pero mucho su pedazo."""
+    if antes.shape != ahora.shape:
+        return True
+    resta = cv2.absdiff(antes, ahora).astype(np.float32)
+    return float(cv2.boxFilter(resta, -1, (8, 8)).max()) > IGUALES
+
+
+def _letreros(
+    cuadros: list[Cuadro], todos: list[Cuadro], duracion: int
+) -> tuple[list[tuple[str, float]], str, list[tuple[int, str]]]:
+    """Por cada una de las `LECTURAS` fotos de siempre: lo que dice, en `llano`, y qué parte de la foto ocupa. Todo lo
+    escrito, sin repetir, y en qué segundo se leyó cada cosa: eso se busca cada `CADA` segundos."""
+    fijas = cuadros[:: max(1, len(cuadros) // LECTURAS)][:LECTURAS]
+    otras = todos[:: max(1, CADA * len(todos) // max(duracion, 1))]
+    medidas: dict[float, tuple[str, float]] = {}
+    pantalla = []
     dicho: dict[str, None] = {}
-    for c in cuadros[::salto][:LECTURAS]:
+    leida: np.ndarray | None = None
+    son = {c.segundo for c in fijas}
+    for c in sorted({c.segundo: c for c in [*otras, *fijas]}.values(), key=lambda c: c.segundo):
+        chica = cv2.cvtColor(
+            cv2.resize(c.foto, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY
+        )
+        if c.segundo not in son and leida is not None and not _cambio(leida, chica):
+            continue
+        leida = chica
         renglones = [r for r in lector.letreros(c.foto) if r.seguridad >= SEGURIDAD_LETRA]
         alto, ancho = c.foto.shape[:2]
         area = sum((r.x2 - r.x1) * r.alto for r in renglones) / (alto * ancho)  # la foto ya viene de 960 o menos
-        salida.append((texto.llano(" ".join(r.texto for r in renglones)), float(area)))
+        if c.segundo in son:
+            medidas[c.segundo] = (texto.llano(" ".join(r.texto for r in renglones)), float(area))
         dicho.update(dict.fromkeys(r.texto for r in renglones))
         if renglones:
             pantalla.append((int(c.segundo), " ".join(r.texto for r in renglones)[:LETRAS_GUARDADAS]))
-    return salida, " ".join(dicho)[:LETRAS_GUARDADAS], pantalla
+    return [medidas[c.segundo] for c in fijas], " ".join(dicho)[:LETRAS_GUARDADAS], pantalla
 
 
 def _marcas(letras: list[tuple[str, float]], premios: list[Premio]) -> dict[str, Hallazgo]:

@@ -84,7 +84,7 @@ function OtraCantidad({ inicial, precio, topes, alVolver, alUsar }: { inicial: s
         </>
       }
     >
-      <p>Por cada compra, de 2 a {cuantosBoletos(maximo)}.</p>
+      <p>{maximo === 2 ? 'Para este boleto, el mínimo solo puede ser de 2 por compra.' : `Por cada compra, de 2 a ${cuantosBoletos(maximo)}.`}</p>
       <div className={`cl-campo rw-mi-otra${mostrar ? ' is-error' : ''}`}>
         <span className="rw-c-precio">
           <input

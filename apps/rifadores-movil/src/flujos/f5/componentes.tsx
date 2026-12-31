@@ -3,7 +3,7 @@
  * de selección, la hoja con opciones de radio, la tarjeta de cada documento y las pantallas de permiso.
  */
 import { Dialogo, ModalCapa } from "@clover/ui-movil";
-import { router, useNavigation } from "expo-router";
+import { router, useIsFocused, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -33,7 +33,7 @@ import { claro, color, esquina, espacio, margen, medida, radio, sombra } from "@
 import type { ArchivoLocal } from "./almacen";
 import type { FilaCuenta } from "./cuentas";
 import { detalleArchivo, formatearTamano, horaLocal } from "./datos";
-import { pasosDe, type ClavePaso } from "./pasos";
+import { pasosDe, recordarPaso, type ClavePaso } from "./pasos";
 
 /** El signo y la cifra no se separan al cortar el renglón. */
 export const sinCortar = (t: string) => t.replace(/\$ (?=\d)/g, "$\u00A0");
@@ -352,7 +352,20 @@ export function MarcoPaso({ paso, nombrePaso, combo, titulo = "Crear rifa", chil
   const { borrador, reglas, errorCarga, recargar } = useBorrador();
   const pasos = pasosDe({ combo: combo ?? Boolean(borrador?.combo), sinPago: reglas?.porcentajes.sinPagoPrevio === true });
   const lugar = pasos.findIndex((p) => p.clave === paso);
-  const atras = onAtras ?? (() => (router.canGoBack() ? router.back() : router.replace(pasos[Math.max(0, lugar - 1)]?.ruta ?? "/crear-rifa/premio")));
+  const navegacion = useNavigation() as unknown as { getState?: () => { index: number } | undefined };
+  const atras =
+    onAtras ??
+    (() => {
+      // Al abrir un borrador en un paso del medio no hay otro paso debajo, sino la pantalla de donde se entró (Mis rifas).
+      const enPila = navegacion.getState?.()?.index;
+      if (enPila === undefined ? router.canGoBack() : enPila > 0) router.back();
+      else router.replace(pasos[Math.max(0, lugar - 1)]?.ruta ?? "/crear-rifa/premio");
+    });
+  const enFoco = useIsFocused();
+  const idBorrador = borrador?.id;
+  useEffect(() => {
+    if (enFoco && paso && idBorrador) recordarPaso(idBorrador, paso);
+  }, [enFoco, paso, idBorrador]);
   const primero = paso === "premio" && !onAtras;
   const accion =
     barra ??

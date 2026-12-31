@@ -8,6 +8,7 @@ segundo, y decide una persona. Por eso prefiere avisar de más: «nadie te puede
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from typing import Any
 
 import numpy as np
@@ -71,6 +72,7 @@ _QUIZAS |= {"cuando", "poder", "intentar", "quieren"}
 _VEHICULO = {"obligatorio", "contra", "todo", "incluido", "vigente", "del", "de", "vencido", "soat"}
 _NUMERALES = {"dos", "tres", "cuatro", "cinco", "seis", "cifras", "2", "3", "4", "5"}
 CERCA = 5
+PARECIDO = 0.9  # dos lecturas del mismo letrero
 # Las palabras que buscan las reglas: una sílaba mal oída («segúro», «ganaas») no esconde la frase.
 _CLAVES = (
     *("seguro", "segura", "ganas", "ganar", "ganador", "ganadores", "garantizado", "garantizo", "garantizamos"),
@@ -266,13 +268,20 @@ def renglones(palabras: Sequence[Palabra], hallados: Sequence[Hallado]) -> list[
     ]
 
 
+def _mismo(a: str, b: str) -> bool:
+    a, b = llano(a), llano(b)
+    return a == b or SequenceMatcher(None, a, b, autojunk=False).ratio() >= PARECIDO
+
+
 def letreros(pantalla: Sequence[tuple[int, str]]) -> list[dict[str, Any]]:
-    """Lo que está escrito, una sola vez si se repite en fotos seguidas: `{inicio, fin, texto, hallazgo}`."""
+    """Lo que está escrito, una sola vez si se repite en fotos seguidas: `{inicio, fin, texto, hallazgo}`. Si cambia
+    una letra es el mismo mal leído, salvo que ahora diga algo que hay que mirar."""
     salida: list[dict[str, Any]] = []
     for segundo, texto in pantalla:
-        if salida and llano(salida[-1]["texto"]) == llano(texto):
-            salida[-1]["fin"] = segundo
-            continue
         tipo = next((h.tipo for h in en_texto(texto)), None)
+        antes = salida[-1] if salida else None
+        if antes and tipo in (None, antes["hallazgo"]) and _mismo(antes["texto"], texto):
+            antes["fin"] = segundo
+            continue
         salida.append({"inicio": segundo, "fin": segundo, "texto": texto, "hallazgo": tipo})
     return salida

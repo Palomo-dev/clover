@@ -54,7 +54,8 @@ def _vio(monkeypatch: Any, **k: Any) -> None:
         v.pantalla = k.get("pantalla", [])
         palabras = [voz.Palabra(w, float(i), k.get("claro", 0.99)) for i, w in enumerate(k.get("dicho", "").split())]
         oido = None if k.get("sin_oir") else voz.Oido(tuple(palabras), bool(palabras))
-        return contenido.Mirado(v, k.get("cuidado", SANO), tuple(range(12)), oido)
+        extra = {n: k[n] for n in ("codigos", "fotos", "e") if n in k}
+        return contenido.Mirado(v, k.get("cuidado", SANO), tuple(range(12)), oido, **extra)
 
     monkeypatch.setattr(contenido, "_mirar", mirar)
     monkeypatch.setattr(contenido, "_abrir", lambda db, video: io.BytesIO())
@@ -269,7 +270,7 @@ def test_entre_motos_sale_primero_el_tipo_y_la_marca_que_mas_ve(cliente, db) -> 
         {"tipo": "producto", "codigo": "moto-deportiva", "nombre": "Moto deportiva"},
         {"tipo": "marca", "codigo": "yamaha", "nombre": "Yamaha"},
     ]
-    assert "Qué productos, marcas y tipos de video ves" in g["usamos"]
+    assert "Qué productos, marcas y tipos de video ves, y cómo se ven" in g["usamos"]
 
 
 def test_con_dos_videos_todavia_no_saca_conclusiones(cliente, db) -> None:

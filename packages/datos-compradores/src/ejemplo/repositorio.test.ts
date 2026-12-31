@@ -194,9 +194,20 @@ describe('reservar y pagar', () => {
       motivo: 'La pasarela de pagos rechazó el pago. No se hizo ningún cobro.',
       referencia: expect.stringMatching(/^PG-[0-9A-Z]{10}$/),
     });
-    expect((await repo.reserva(reserva.id)).id).toBe(reserva.id);
-    expect((await repo.buscarNumero(MOTO, numero)).estado).toBe('disponible');
+    // La reserva sigue viva hasta que venza: el mismo pago se puede intentar otra vez.
+    expect(await repo.reserva(reserva.id)).toEqual(reserva);
+    expect((await repo.buscarNumero(MOTO, numero)).estado).not.toBe('disponible');
+    expect((await repo.rifa(MOTO)).rifa.reservados).toBe(19);
+    await repo.liberarReserva(reserva.id);
+    expect((await repo.reserva(reserva.id)).vigente).toBe(false);
     expect((await repo.rifa(MOTO)).rifa.reservados).toBe(18);
+  });
+
+  it('después de un rechazo, la misma reserva se puede pagar', async () => {
+    const { repo } = conReloj();
+    const reserva = await repo.reservar(MOTO, await repo.alAzar(MOTO, 1));
+    expect((await repo.pagar(reserva.id, 'pse', { simularRechazo: true })).estado).toBe('rechazado');
+    expect(await repo.pagar(reserva.id, 'pse')).toMatchObject({ estado: 'aprobado', boletos: [{ numero: reserva.numeros[0] }] });
   });
 
   it('simula un rechazo por llamada con simularRechazo', async () => {
@@ -205,7 +216,7 @@ describe('reservar y pagar', () => {
     if (!a || !b) throw new Error('Sin disponibles');
     const primera = await repo.reservar(MOTO, [a]);
     expect(await repo.pagar(primera.id, 'pse', { simularRechazo: true })).toMatchObject({ estado: 'rechazado' });
-    expect((await repo.buscarNumero(MOTO, a)).estado).toBe('disponible');
+    expect((await repo.reserva(primera.id)).vigente).toBeUndefined();
     const segunda = await repo.reservar(MOTO, [b]);
     expect((await repo.pagar(segunda.id, 'pse')).estado).toBe('aprobado');
   });

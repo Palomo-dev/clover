@@ -16,6 +16,7 @@ import {
   textoArchivosPermitidos,
   type DatosPapel,
   type ErroresPapel,
+  type FalloPapel,
   type PapelPremio,
   type PremioCombo,
   type TipoPruebaPremio,
@@ -38,10 +39,11 @@ type Papeles = Partial<Record<TipoPruebaPremio, Papel>>;
 export type PruebaParaMandar = { tipo: TipoPruebaPremio; archivo: string; datos?: DatosPapel };
 
 const pesos = (t: string | undefined) => Number((t ?? "").replace(/\D/g, "")) || 0;
+const noSirve = (a: ArchivoLocal) => a.estado.startsWith("error") || a.estado === "ilegible";
 /** Lo que revisa el paquete no sabe de los estados del archivo en el celular. */
 const paraRevisar = (x: Papel): PapelPremio<{ subiendo?: boolean; error?: string }> => ({
   ...x,
-  archivo: x.archivo ? { subiendo: x.archivo.estado === "subiendo", ...(x.archivo.estado.startsWith("error") ? { error: x.archivo.mensaje ?? "Ese archivo no sirve. Elige otro." } : {}) } : null,
+  archivo: x.archivo ? { subiendo: x.archivo.estado === "subiendo", ...(noSirve(x.archivo) ? { error: x.archivo.mensaje ?? "Ese archivo no sirve. Elige otro." } : {}) } : null,
 });
 
 /** Franja gris con lo que se sabe del papel. */
@@ -61,7 +63,7 @@ function Franja({ titulo, detalle }: { titulo: string; detalle: string }) {
   );
 }
 
-export function usePapeles({ rifaId, premio, titular, hoy, observado, mandar }: { rifaId: string; premio: PremioCombo; titular: string; hoy: string; observado?: TipoPruebaPremio; mandar: (p: PruebaParaMandar) => Promise<string | null> }) {
+export function usePapeles({ rifaId, premio, titular, hoy, observado, mandar }: { rifaId: string; premio: PremioCombo; titular: string; hoy: string; observado?: TipoPruebaPremio; mandar: (p: PruebaParaMandar) => Promise<FalloPapel | null> }) {
   const repo = useRepositorio();
   /** La lectura del documento solo existe en el ejemplo: con la API no se dice que algo coincide si nadie lo leyó. */
   const conLectura = repo.origen === "ejemplo";
@@ -136,9 +138,12 @@ export function usePapeles({ rifaId, premio, titular, hoy, observado, mandar }: 
       const x = ultimos.current[tipo];
       if (!x?.cambio || x.archivo?.estado !== "lista") continue;
       const datos = datosDelPapel(tipo, x, premio);
-      const error = await mandar({ tipo, archivo: x.archivo.referencia ?? x.archivo.nombre, ...(datos ? { datos } : {}) });
-      if (error) {
-        setErrorServidor(error);
+      const fallo = await mandar({ tipo, archivo: x.archivo.referencia ?? x.archivo.nombre, ...(datos ? { datos } : {}) });
+      if (fallo) {
+        // Si el que no sirve es el archivo, queda en rojo con el motivo y sin referencia: hay que subir otro.
+        if (fallo.de === "archivo") poner(tipo, (y) => (y.archivo ? { ...y, archivo: { ...y.archivo, estado: "ilegible", mensaje: fallo.texto, referencia: undefined } } : y));
+        else if (fallo.de === "numero") setErrores({ numero: fallo.texto });
+        else setErrorServidor(fallo.texto);
         return false;
       }
       ultimos.current = { ...ultimos.current, [tipo]: { ...x, cambio: false } };
@@ -149,7 +154,10 @@ export function usePapeles({ rifaId, premio, titular, hoy, observado, mandar }: 
 
   const porCambiar = (t: TipoPruebaPremio) => observado === t && !papeles[t]?.cambio;
   const guardada = (t: TipoPruebaPremio) => premio.pruebas.some((x) => x.tipo === t && x.lista) && !papeles[t]?.cambio && !porCambiar(t);
-  const conArchivo = (t: TipoPruebaPremio) => Boolean(papeles[t]?.archivo && !papeles[t]?.archivo?.estado.startsWith("error")) && !porCambiar(t);
+  const conArchivo = (t: TipoPruebaPremio) => {
+    const a = papeles[t]?.archivo;
+    return Boolean(a && !noSirve(a)) && !porCambiar(t);
+  };
 
   const carga = (t: TipoPruebaPremio, texto: string, titulo?: string) => {
     const a = papeles[t]?.archivo ?? undefined;

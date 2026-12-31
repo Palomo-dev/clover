@@ -78,10 +78,11 @@ function inicial(variante?: string): FormularioCuenta {
 export default function DatosBancarios() {
   const { desde, variante } = useLocalSearchParams<{ desde?: string; variante?: string }>();
   const rifador = useCarga((r) => r.obtenerRifador());
+  const enServidor = useRepositorio().origen === "api";
   const [cambiando, setCambiando] = useState(false);
 
-  // Desde Perfil, con una cuenta ya registrada, primero se ve la cuenta.
-  const dePerfil = !desde && (!variante || variante === "cambiar" || variante === "devuelta") && !cambiando;
+  // Con una cuenta ya registrada, primero se ve la cuenta; en el ejemplo, solo desde Perfil.
+  const dePerfil = (!desde || enServidor) && (!variante || variante === "cambiar" || variante === "devuelta") && !cambiando;
   if (dePerfil && rifador.estado === "cargando") {
     return (
       <Pantalla cabecera={{ titulo: "Cuenta bancaria" }}>

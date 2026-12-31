@@ -143,6 +143,18 @@ describe('R23 · conversación con comprador', () => {
     expect(guardados.at(-1)?.avisos).toEqual(['telefono']);
   });
 
+  it('dice lo que compró esa persona, no quien tenga el mismo alias', async () => {
+    const repo = crearRepositorioEjemplo();
+    const conv = (await repo.listarConversaciones()).find((c) => c.id === 'CV-laura')!;
+    const suya = await repo.obtenerFichaComprador('CV-laura');
+    repo.obtenerFichaComprador = async (id) => ({ ...suya, conversacionId: id, alias: 'Comprador', primeraCompra: '2026-11-20T10:00:00-05:00', compras: [{ rifaId: conv.rifaId!, titulo: 'Moto', estado: 'en_venta', boletos: 2, numeros: [612, 611], pagado: 160_000 }] });
+    conRepo(<ChatComprador conv={{ ...conv, titulo: 'Comprador' }} alCambiar={() => undefined} />, repo);
+    const lado = within(await screen.findByRole('complementary', { name: 'Quién es Comprador' }));
+    expect(await lado.findByText(/0611/)).toBeTruthy();
+    expect(lado.getByText(/160\.000/)).toBeTruthy();
+    expect(lado.getByText('20/11/2026')).toBeTruthy();
+  });
+
   it('la foto de perfil de quien escribe nunca sale como una foto enviada', async () => {
     const repo = crearRepositorioEjemplo();
     const conv = (await repo.listarConversaciones()).find((c) => c.id === 'CV-laura')!;

@@ -3,7 +3,7 @@
 /** R13 en un combo: cómo va cada premio y corregir solo el devuelto. Los aprobados ya no se tocan. */
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { agruparMiles, ErrorRepositorio, formatearPesos, loteria as datosLoteria, quienAutoriza, type DatosPapel, type PlanPremios, type PremioCombo, type Rifa, type TipoPruebaPremio } from '@clover/datos-rifadores';
+import { agruparMiles, ErrorRepositorio, falloDePapel, formatearPesos, loteria as datosLoteria, quienAutoriza, type DatosPapel, type PlanPremios, type PremioCombo, type Rifa, type TipoPruebaPremio } from '@clover/datos-rifadores';
 import { Boton, Etiqueta, Icono } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
 import { BarraAccion, Dialogo } from '@/locales/kit';
@@ -160,7 +160,7 @@ function CorregirPremio({ rifa, premio, plan, titular, hoy, ultimo, alGuardar, a
       alGuardar(await repo.guardarPruebaPremio(rifa.id, premio.id, prueba));
       return null;
     } catch (e) {
-      return mensaje(e);
+      return falloDePapel(e, mensaje(e));
     }
   };
   const [observado] = useState(() => papelObservado(premio)?.tipo);

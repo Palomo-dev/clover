@@ -5,6 +5,8 @@
  * cambia en todas partes apenas se guarda una nueva.
  */
 import { useEffect, useSyncExternalStore } from 'react';
+import type { RepositorioCompradores } from '@clover/datos-compradores';
+import { fotoEnAncho } from '@clover/tokens/fotos';
 import { useRepositorio, useSesion } from './proveedor';
 
 let actual: { de: string; foto: string | null } | null = null;
@@ -21,6 +23,14 @@ export function ponerMiFoto(de: string, foto: string | null) {
   oyentes.forEach((o) => o());
 }
 
+/** La API da la foto propia como ruta: la imagen de una página va sin la sesión, y si está oculta no la entrega. */
+export const esFotoPropia = (foto: string | null | undefined): foto is string => Boolean(foto?.startsWith('/perfiles/'));
+
+/** Lista para pintar. La que ya es una dirección completa, o la que se acaba de elegir, queda igual. */
+export async function bajarFotoPropia(repo: RepositorioCompradores, foto: string): Promise<string> {
+  return esFotoPropia(foto) ? URL.createObjectURL((await repo.descargar(fotoEnAncho(foto, 320))).contenido) : foto;
+}
+
 export function useMiFoto(): string | null {
   const repo = useRepositorio();
   const { comprador } = useSesion();
@@ -31,7 +41,7 @@ export function useMiFoto(): string | null {
     pidiendo = id;
     repo
       .perfilComprador(id)
-      .then((p) => ponerMiFoto(id, p.foto ?? null))
+      .then(async (p) => ponerMiFoto(id, p.foto ? await bajarFotoPropia(repo, p.foto) : null))
       .catch(() => undefined) // Sin la foto quedan las iniciales; se vuelve a pedir en la próxima página.
       .finally(() => {
         pidiendo = null;

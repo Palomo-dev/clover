@@ -95,6 +95,23 @@ describe('personas y perfiles', () => {
     expect(llamadas.at(-1)?.ruta).toBe('/compradores/uno.a');
   });
 
+  it('su propia foto llega como ruta, para bajarla con su sesión aunque no la muestre a otros', async () => {
+    const RUTA = '/perfiles/US-200005/foto?v=0a1b2c3d';
+    const { repo } = repoDePrueba({
+      'GET /usuarios/yo/cuenta': { cuerpo: CUENTA },
+      'GET /cuenta/perfil-social': { cuerpo: { codigo: 'US-200005', alias: 'laura.r', foto_url: RUTA } },
+      'GET /compradores/uno.a': { cuerpo: { codigo: 'US-200039', alias: 'uno.a', foto_url: '/perfiles/US-200039/foto?v=1' } },
+    });
+    const yo = await repo.sesion();
+    expect((await repo.perfilComprador(yo?.id ?? '')).foto).toBe(RUTA);
+    expect((await repo.perfilComprador('uno.a')).foto).toMatch(/^https?:.*\/perfiles\/US-200039\/foto\?v=1$/);
+  });
+
+  it('el celular que falta confirmar llega aparte: no es con el que ingresa', async () => {
+    const { repo } = repoDePrueba({ 'GET /usuarios/yo/cuenta': { cuerpo: { ...CUENTA, celular: null, celular_por_confirmar: '+573105550000' } } });
+    expect(await repo.sesion()).toMatchObject({ celular: '', celularPorConfirmar: '310 555 0000' });
+  });
+
   it('una lista privada llega vacía; otra falla llega como error', async () => {
     const { repo } = repoDePrueba({ 'GET /usuarios/US-1/seguidos': { estado: 403, cuerpo: errorApi('LISTA_PRIVADA', 'No la muestra.') } });
     expect(await repo.seguidos('US-1')).toEqual([]);

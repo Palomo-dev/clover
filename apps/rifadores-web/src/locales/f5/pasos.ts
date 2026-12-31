@@ -30,10 +30,34 @@ export function pasoGuardado(b: Guardado, conPoliza: boolean): Paso {
   return PASOS.find((p) => p.guarda === guardado) ?? PASOS[0];
 }
 
+const LLAVE_PASO = 'clover.rifadores.paso-borrador';
+
+/** Recuerda en este navegador el paso que se está viendo: el servidor solo sabe qué está completo. */
+export function recordarPaso(id: string, paso: NumeroPaso): void {
+  try {
+    window.localStorage.setItem(LLAVE_PASO, JSON.stringify({ id, paso }));
+  } catch {
+    /* sin almacenamiento: se vuelve al primer paso sin completar */
+  }
+}
+
+function pasoVisto(id: string): number | null {
+  try {
+    const x = JSON.parse(window.localStorage.getItem(LLAVE_PASO) ?? 'null') as { id?: unknown; paso?: unknown } | null;
+    return x?.id === id && typeof x.paso === 'number' ? x.paso : null;
+  } catch {
+    return null;
+  }
+}
+
 /** «Paso 4 de 6»: en qué va un borrador y a dónde se vuelve. */
-export function avanceDeBorrador(b: Guardado & Pick<BorradorRifa, 'nivelGarantias'>): { numero: number; total: number; ruta: string } {
-  const conPoliza = b.nivelGarantias === 'cinco_garantias';
+export function avanceDeBorrador(b: Guardado & Pick<BorradorRifa, 'nivelGarantias' | 'combo'> & Partial<Pick<BorradorRifa, 'id'>>): { numero: number; total: number; ruta: string } {
+  // En un combo siempre se ve el paso de la garantía, como en el asistente.
+  const conPoliza = b.nivelGarantias === 'cinco_garantias' || !!b.combo;
   const pasos = pasosDe(conPoliza);
-  const paso = pasoGuardado(b, conPoliza);
+  const hasta = pasoGuardado(b, conPoliza);
+  // Se vuelve a donde se salió, sin pasar de lo que ya está hecho en el servidor.
+  const ultimo = b.id ? pasoVisto(b.id) : null;
+  const paso = pasos.find((p) => p.n === ultimo && p.n < hasta.n) ?? hasta;
   return { numero: pasos.findIndex((p) => p.n === paso.n) + 1, total: pasos.length, ruta: `${paso.ruta}?sigue=1` };
 }

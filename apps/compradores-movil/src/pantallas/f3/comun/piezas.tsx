@@ -13,6 +13,7 @@ import { FichaNumero } from "@/pantallas/f2/comun/componentes";
 import { Chip, Etiqueta, Fila, Hoja, Icono, Interruptor, Logo, Tarjeta, Texto, useTema, type NombreIcono } from "@/locales";
 import { color, esquina, espacio, margen } from "@/tema";
 import { iniciales as siglas } from "./datos";
+import { bajarFotoPropia, esFotoPropia } from "./estadoLocal";
 
 /* ---------- Avatar ---------- */
 
@@ -35,16 +36,13 @@ export function AvatarChatGrupo({ foto, tamano }: { foto?: string; tamano: numbe
 
 const TAMANOS = [32, 40, 48, 64, 72] as const;
 
-/** Personas en círculo Menta; rifadores, grupos y canales en Pino con la Esquina Ganadora. El sello va en la esquina. */
-export function AvatarF3({
-  iniciales = "",
-  tamano = 40,
-  empresa,
-  icono,
-  foto,
-  gris,
-  sello,
-}: {
+/** La foto propia se baja con la sesión: puede estar oculta para los demás. Mientras llega se ven las iniciales. */
+function AvatarPropio({ foto, ...resto }: PropsAvatarF3 & { foto: string }) {
+  const c = useCarga((r) => bajarFotoPropia(r, foto), [foto]);
+  return <AvatarF3 {...resto} foto={c.estado === "listo" ? c.datos : null} />;
+}
+
+interface PropsAvatarF3 {
   iniciales?: string;
   tamano?: number;
   empresa?: boolean;
@@ -55,7 +53,12 @@ export function AvatarF3({
   gris?: boolean;
   /** Rifador verificado. */
   sello?: boolean;
-}) {
+}
+
+/** Personas en círculo Menta; rifadores, grupos y canales en Pino con la Esquina Ganadora. El sello va en la esquina. */
+export function AvatarF3(props: PropsAvatarF3) {
+  const { iniciales = "", tamano = 40, empresa, icono, foto, gris, sello } = props;
+  if (esFotoPropia(foto)) return <AvatarPropio {...props} foto={foto} />;
   const cercano = TAMANOS.reduce((a, b) => (Math.abs(b - tamano) < Math.abs(a - tamano) ? b : a));
   const medidaSello = tamano >= 64 ? 24 : 16;
   const forma = tamano >= 64 ? esquina.tarjeta : tamano <= 32 ? { borderRadius: 10, borderTopRightRadius: 0 } : esquina.celda;

@@ -160,6 +160,8 @@
   .cw-rifa-fila__texto{flex:1 1 calc(100% - 110px)}
   .cw-rifa-fila > .cl-icono{order:2}
   .cw-rifa-fila .cw-boletos__fichas{order:3;justify-content:flex-start;max-width:none;width:100%;padding-left:66px}
+  /* La tarjeta queda debajo de la lista: sin foto ni números, para que la rifa no parezca repetida */
+  .cw-proximo__rifa .cw-foto,.cw-proximo > .cw-boletos__fichas{display:none}
   .cw-datos,.cw-datos--3{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cw-casillas > span{width:38px;height:48px;font-size:1.25rem}
   .cw-casillas--grande > span{width:52px;height:62px;font-size:1.75rem}

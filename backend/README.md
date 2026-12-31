@@ -41,7 +41,7 @@ py -3.12 -m venv .venv
 4. Migraciones (crea las tablas y siembra parámetros y loterías):
 
 ```powershell
-.\.venv\Scripts\alembic upgrade head
+.\.venv\Scripts\python -m scripts.migrar
 ```
 
 5. Datos de ejemplo (Motos del Valle S.A.S., la Moto Yamaha MT-03 2027 con 640 boletos vendidos,

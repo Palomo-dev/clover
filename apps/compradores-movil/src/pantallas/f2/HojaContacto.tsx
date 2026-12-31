@@ -20,12 +20,13 @@ function textoError(e: unknown, cual: CualContacto): string {
   return suyo ?? "No pudimos guardar el cambio. Intenta de nuevo.";
 }
 
-export function HojaContacto({ cual, onCerrar, onListo }: { cual: CualContacto | null; onCerrar: () => void; onListo: (persona: Comprador) => void }) {
+export function HojaContacto({ cual, porConfirmar = "", onCerrar, onListo }: { cual: CualContacto | null; /** El celular de su registro: ya queda escrito. */ porConfirmar?: string; onCerrar: () => void; onListo: (persona: Comprador) => void }) {
   const repo = useRepositorio();
   // Se conserva mientras la hoja se cierra, para que el texto no cambie a la vista.
   const [ultimo, setUltimo] = useState<CualContacto>("celular");
   if (cual && cual !== ultimo) setUltimo(cual);
-  const [nuevo, setNuevo] = useState("");
+  const [escrito, setNuevo] = useState<string | null>(null);
+  const nuevo = escrito ?? (ultimo === "celular" ? porConfirmar : "");
   const [codigo, setCodigo] = useState("");
   const [enviadoA, setEnviadoA] = useState<string | null>(null);
   const [restante, setRestante] = useState(0);
@@ -46,7 +47,7 @@ export function HojaContacto({ cual, onCerrar, onListo }: { cual: CualContacto |
   };
   const cerrar = () => {
     alDato();
-    setNuevo("");
+    setNuevo(null);
     onCerrar();
   };
   const intentar = async (accion: () => Promise<void>) => {

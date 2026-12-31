@@ -470,8 +470,8 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     void revisar(c, { url, contenido: blobDe(url) });
   }
 
-  // Ensayo: no hay celular de verdad al otro lado del QR. Se simula que se terminó allá a los 5 segundos, y se dice
-  // en pantalla. Fuera de ensayo la pantalla sigue esperando.
+  // Ensayo: no hay celular de verdad al otro lado del QR. Se simula que se terminó allá a los 5 segundos.
+  // Fuera de ensayo la pantalla sigue esperando.
   const sesion = useDatos((r) => r.obtenerSesion(), []);
   const ensayo = sesion.estado === 'listo' && !!sesion.datos?.ensayo;
   const enCelularEnsayo = deEjemplo && ensayo && v.tipo === 'celular' && variante !== 'celular';
@@ -935,7 +935,7 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
             <p>Es de un solo uso y solo abre tu verificación.</p>
             <p className="rw-qr__espera" role="status">
               <Icono nombre="reloj" tamano={20} />
-              {enCelularEnsayo ? 'Esperando tu celular. En ensayo simulamos que terminas allá.' : 'Esperando tu celular…'}
+              Esperando tu celular…
             </p>
             {venceQr > 0 ? null : (
               <div>

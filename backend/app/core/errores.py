@@ -107,6 +107,15 @@ class TransicionNoPermitida(ErrorClover):
         )
 
 
+class YaDecidido(TransicionNoPermitida):
+    """Lo que decide una persona del equipo y otra decidió antes. El mismo código, dicho para quien lo lee en el panel.
+    `quien`: el nombre de quien decidió, si ya se sabe."""
+
+    def __init__(self, entidad: str, desde: str, hacia: str, quien: str | None = None) -> None:
+        super().__init__(entidad, desde, hacia)
+        self.mensaje = f"{quien or 'Otra persona'} ya decidió este caso. Actualiza la página para verlo."
+
+
 def cuerpo_error(codigo: str, mensaje: str, detalles: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"error": {"codigo": codigo, "mensaje": mensaje, "detalles": detalles or {}}}
 

@@ -35,7 +35,10 @@ internet, en Colombia*. Que su reglamento no mencione las rifas no es un permiso
   <https://www.mercadopago.com.co/developers/es/docs/checkout-pro-orders/overview>. Solo con permiso escrito.
 - **Wompi.** Su reglamento de comercios (V4-2026) prohíbe los juegos de azar (14.2 y 14.8), permite suspender sin aviso
   (14.4) y retener el dinero hasta 180 días (6.7):
-  <https://wompi.com/assets/downloadble/reglamento-Comercios-Colombia.pdf>. No conectarlo sin permiso escrito.
+  <https://wompi.com/assets/downloadble/reglamento-Comercios-Colombia.pdf>. **Conectado el 31/12/2026 para probar**
+  (`backend/app/modulos/pagos/wompi.py`, `CLOVER_PASARELA=wompi`) con sus llaves de pruebas, que no cobran. Con dinero
+  real, solo con permiso escrito. Lo que no hace por su API: devolver (solo anula tarjetas), recibir evidencias de
+  contracargos y entregar un reporte del día.
 - **Bold.** Su reglamento también excluye los juegos de azar (revisado antes de este documento).
 
 **Varias a la vez** (decisión del 30/12/2026). `CLOVER_PASARELA` acepta varios nombres separados por comas y cada pago nuevo

@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 583 · Rutas: 646
+ * Esquemas: 585 · Rutas: 648
  */
 
 export interface AbrirConversacion {
@@ -317,8 +317,9 @@ export interface app__modulos__respaldo__rutas__Respuesta {
  *   además abre una alerta para cumplimiento con las dos cuentas).
  * - `permitir_nuevo_intento` (por defecto true): con `cedula_alterada`, `menor_de_edad`, `cedula_registrada` o los
  *   dos de identidad repetida queda en false (pedir true con esos motivos → 422 NUEVO_INTENTO_NO_PERMITIDO).
- * - Aprobar cuando el proveedor no aprobó solo: `nota` (o `motivo`) de al menos 20 caracteres y
- *   `confirma_revision: true` («Revisé la cédula y la selfie…»).
+ * - Aprobar: `confirma_revision: true` («Revisé la cédula y la selfie…») siempre, y `nota` (o `motivo`) de al menos
+ *   20 caracteres cuando el proveedor no aprobó solo. Sin las fotos ni videollamada agendada, 422
+ *   VERIFICACION_SIN_FOTOS.
  * - Aprobar cuando su cara se parece a la de otra cuenta: `personas_distintas: true` y la nota; si falta, 422
  *   IDENTIDAD_REPETIDA.
  */
@@ -1024,6 +1025,21 @@ export interface CompradorDelChat {
   primera_compra_texto: string | null;
   vacio: string | null;
   nota: string;
+}
+
+/** Una persona que compró en mi rifa. Sin nombre, documento ni contacto. */
+export interface CompradorDeRifa {
+  /** Para distinguir las filas (varias personas pueden no tener alias) */
+  clave: string;
+  /** Su alias, o «Comprador» si no tiene */
+  alias: string;
+  /** Ruta de su foto; null si no tiene o no la muestra */
+  foto_url: string | null;
+  /** Todos sus boletos vigentes en esta rifa */
+  boletos: number;
+  /** Su número, solo si tiene un boleto */
+  numero: number | null;
+  ultima_compra: string;
 }
 
 export interface CompradorPanel {
@@ -2377,6 +2393,8 @@ export interface FechaDelSorteo {
   puedes_cambiar: boolean;
   razon: string | null;
   compradores: number;
+  /** Los días en que juega la lotería, ya corridos por los festivos. Otro día se puede, con advertencia */
+  dias_de_juego: string[];
   cambios: CambioFecha[];
 }
 
@@ -2762,6 +2780,8 @@ export interface InfoEntorno {
   ventas_suspendidas?: boolean;
   /** Texto para mostrar mientras estén suspendidas */
   aviso_ventas?: string | null;
+  /** true: se paga en la página de la pasarela (url_pasarela) */
+  pago_externo?: boolean;
 }
 
 export interface IngresoPanel {
@@ -3479,6 +3499,15 @@ export interface Pagina_AvisoSalida_ {
 /** Pagina[CertificadoPanel] */
 export interface Pagina_CertificadoPanel_ {
   items: CertificadoPanel[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+/** Pagina[CompradorDeRifa] */
+export interface Pagina_CompradorDeRifa_ {
+  items: CompradorDeRifa[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -5689,6 +5718,8 @@ export interface SorteoSalida {
   regla_no_vendido: string | null;
   siguiente_sorteo: string | null;
   lugar: LugarSalida;
+  /** Falso en un borrador en el que todavía nadie eligió dónde se vende: `lugar` trae el de omisión */
+  lugar_elegido: boolean;
 }
 
 /** «Sugerencia del asistente» (proveedor `riesgo_rifas`, dueño: asistente). Nunca decide: sugiere. */
@@ -6344,6 +6375,7 @@ export interface Esquemas {
   Compra: Compra;
   CompraAlRifador: CompraAlRifador;
   CompradorDelChat: CompradorDelChat;
+  CompradorDeRifa: CompradorDeRifa;
   CompradorPanel: CompradorPanel;
   CompraMinimaEntrada: CompraMinimaEntrada;
   CompraMinimaSalida: CompraMinimaSalida;
@@ -6591,6 +6623,7 @@ export interface Esquemas {
   Pagina_AprobacionSalida_: Pagina_AprobacionSalida_;
   Pagina_AvisoSalida_: Pagina_AvisoSalida_;
   Pagina_CertificadoPanel_: Pagina_CertificadoPanel_;
+  Pagina_CompradorDeRifa_: Pagina_CompradorDeRifa_;
   Pagina_CuentaBancariaPanel_: Pagina_CuentaBancariaPanel_;
   Pagina_CuentaRegistrada_: Pagina_CuentaRegistrada_;
   Pagina_dict_str__Any__: Pagina_dict_str__Any__;
@@ -7071,6 +7104,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /pagos/{referencia}/comprobante.pdf",
   "GET /pagos/{referencia}/devolucion.pdf",
   "GET /pagos/{referencia}/documentos",
+  "GET /pagos/{referencia}/vuelta",
   "GET /paises",
   "GET /parametros",
   "GET /perfiles/{codigo}/foto",
@@ -7112,6 +7146,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifador/rifas/{codigo}",
   "GET /rifador/rifas/{codigo}/acta-entrega.pdf",
   "GET /rifador/rifas/{codigo}/afiche.pdf",
+  "GET /rifador/rifas/{codigo}/compradores",
   "GET /rifador/rifas/{codigo}/comprobante-publicacion.pdf",
   "GET /rifador/rifas/{codigo}/desembolso",
   "GET /rifador/rifas/{codigo}/dia-sorteo",

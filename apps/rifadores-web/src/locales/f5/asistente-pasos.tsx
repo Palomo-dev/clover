@@ -7,7 +7,7 @@
  * En celular el pie queda fijo abajo, con el monto y la acción; «Atrás» está en la cabecera.
  */
 import { useRouter } from 'next/navigation';
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Boton, Icono, type BotonProps } from '@clover/ui-web';
 import { AvisoFlotante, Cargando, Dialogo, Encabezado, Esqueleto, EstadoErrorCarga } from '@/locales/kit';
 import { EnlaceSalida, MarcoPasos } from '@/locales/marcos';
@@ -15,7 +15,7 @@ import { PanelAsistente } from '@/locales/panel-asistente';
 import { sinCortar } from './comun';
 import { useAsistente } from './contexto';
 import { HORAS_EJEMPLO } from './ejemplo';
-import { pasoGuardado, pasosDe, type NumeroPaso, type Paso } from './pasos';
+import { pasoGuardado, pasosDe, recordarPaso, type NumeroPaso, type Paso } from './pasos';
 import { Enlace } from './piezas';
 
 /** Un aviso corto abajo; se va solo. `[nodo, avisar]` */
@@ -93,6 +93,11 @@ export function AsistentePasos({ paso, titulo, figura, apoyo, children, lateral,
   const lugar = (n: number) => Math.max(1, pasos.filter((p) => p.n <= n).length);
   const actual = lugar(paso);
   const alcanzado = lugar(Math.max(pasoGuardado(a.borrador, pasos.some((p) => p.n === 6)).n, paso));
+
+  const cargado = a.estado === 'listo';
+  useEffect(() => {
+    if (cargado) recordarPaso(a.borrador.id, paso);
+  }, [cargado, a.borrador.id, paso]);
 
   const ir = async (destino: number) => {
     const p = pasos[destino - 1];

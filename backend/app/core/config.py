@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     # Quién cobra y devuelve: un nombre de `pagos/pasarela.py: PROVEEDORES`. En producción «simulada» no vale (503).
     pasarela: str = "simulada"
     pasarela_secreto: str = SECRETO_DE_EJEMPLO
+    # Wompi (pagos/wompi.py). En producción solo sirven las llaves de verdad; fuera de ella, solo las de pruebas.
+    wompi_llave_publica: SecretStr = SecretStr("")
+    wompi_llave_privada: SecretStr = SecretStr("")
+    wompi_secreto_eventos: SecretStr = SecretStr("")
+    wompi_secreto_integridad: SecretStr = SecretStr("")
     # Quién les paga a los rifadores: un nombre de `dinero_entrega/proveedores.py: BANCOS`. Igual que la pasarela.
     banco: str = "simulado"
     # Firma de los avisos del banco (desembolsos de dinero_entrega). Vacío = el de la pasarela (solo local y ensayo).
@@ -62,6 +67,8 @@ class Settings(BaseSettings):
     url_verificador: str = "https://clover.example/verificar"
     # Dirección pública de las apps (enlaces para compartir rifas: {url_publica}/r/RF-00142)
     url_publica: str = "https://clover.example"
+    # Dirección pública de esta API: a ella vuelve quien pagó en la página de una pasarela. Vacía = no vuelve sola.
+    url_api: str = ""
     # Carpeta del almacén local de archivos (vacía = backend/almacen). Solo local y ensayo.
     almacen_carpeta: str = ""
 

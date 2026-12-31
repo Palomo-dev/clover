@@ -132,7 +132,7 @@ export function crearCombosEjemplo(nuevoId: (prefijo: string) => string, { minim
     p.gastos = {
       ...(quien ? { quienPaga: quien, texto: `Los paga ${quien === 'rifador' ? 'el rifador' : 'quien gane'}: escritura, registro, traspasos e impuesto del premio.` } : {}),
       impuesto: Math.round(p.suma * 0.2),
-      nota: 'El porcentaje es de ejemplo. Confírmalo con tu contador.',
+      nota: 'El porcentaje es una referencia. Confírmalo con tu contador.',
     };
     p.arreglos = arreglos(p, numeros);
     return JSON.parse(JSON.stringify(p)) as PlanPremios;

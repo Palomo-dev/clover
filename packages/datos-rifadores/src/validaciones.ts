@@ -60,7 +60,7 @@ export function validarCantidadBoletos(n: number, reglas: ReglasRifa, ensayo: bo
 }
 
 /** Nota corta de los tamaños «por validar». */
-export const NOTA_POR_VALIDAR = 'Tamaño en validación con el operador. Por ahora solo en ensayo.';
+export const NOTA_POR_VALIDAR = 'Falta que el operador apruebe este tamaño.';
 
 export function validarPrecio(precio: Pesos): MensajeError {
   if (!Number.isInteger(precio) || precio <= 0) return 'Escribe el precio del boleto en pesos.';
@@ -183,6 +183,12 @@ function enumerar(lista: readonly string[]): string {
   return lista.length < 2 ? (lista[0] ?? '') : `${lista.slice(0, -1).join(', ')} o ${lista[lista.length - 1]}`;
 }
 
+/** «Este archivo no es PDF. Sube un archivo PDF.»: con los tipos que se ofrecen aquí para ese propósito. */
+export function mensajeDeTipo(proposito: PropositoArchivo): string {
+  const lista = enumerar([...LIMITES_ARCHIVO[proposito].tipos].sort());
+  return `Este archivo no es ${lista}. Sube un archivo ${lista}.`;
+}
+
 /**
  * Revisión previa en el dispositivo, con los mismos mensajes de la API (`TIPO_NO_PERMITIDO`,
  * `ARCHIVO_DEMASIADO_GRANDE`, `ARCHIVO_VACIO`). La API vuelve a revisar por el contenido.
@@ -193,8 +199,7 @@ export function validarArchivo(proposito: PropositoArchivo, archivo: { nombre: s
   const porNombre = EXTENSION[(archivo.nombre.split('.').pop() ?? '').toLowerCase()];
   const reconocido = porTipo ?? porNombre;
   if (!reconocido || !limite.tipos.includes(reconocido)) {
-    const lista = enumerar([...limite.tipos].sort());
-    return { codigo: 'TIPO_NO_PERMITIDO', mensaje: `Este archivo no es ${lista}. Sube un archivo ${lista}.` };
+    return { codigo: 'TIPO_NO_PERMITIDO', mensaje: mensajeDeTipo(proposito) };
   }
   if (archivo.tamano <= 0) return { codigo: 'ARCHIVO_VACIO', mensaje: 'El archivo está vacío. Elige otro.' };
   if (archivo.tamano > limite.mb * 1024 * 1024) {

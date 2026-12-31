@@ -75,6 +75,19 @@ def para_revisar(
     ]
 
 
+def faltantes(db: Session, verificacion: Any) -> list[str]:
+    """Las fotos que no se pueden mirar: nunca se enviaron o ya se borraron. En el orden en que se toman."""
+    refs = {c: getattr(verificacion, f"{c}_ref") for c in CODIGOS}
+    vivas = set(
+        db.scalars(
+            select(Archivo.referencia).where(
+                Archivo.referencia.in_([r for r in refs.values() if r]), Archivo.eliminado_en.is_(None)
+            )
+        )
+    )
+    return [c for c, ref in refs.items() if ref not in vivas]
+
+
 def _soltar_las_de_rifadores(db: Session, limite: datetime) -> int:
     from app.modulos.rifadores.modelos import EstadoVerificacion, VerificacionIdentidad
 

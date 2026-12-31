@@ -71,7 +71,6 @@ import {
   MiniaturaPremio,
   Pantalla,
   ProveedorTema,
-  Segmentado,
   Tarjeta,
   Texto,
   TituloGrande,
@@ -103,7 +102,6 @@ import { useBajar } from "@/datos/documentos";
 import { useParametrosF5, useSembrar } from "@/flujos/f5/variante";
 
 type Fase = "resumen" | "pasarela" | "pagando" | "enviado" | "pendiente" | "rechazado" | "sin-respuesta";
-type Simulado = "aprobado" | "pendiente" | "rechazado";
 
 const ICONO_MEDIO: Record<MedioPago, NombreIcono> = { PSE: "banco", "Tarjeta débito o crédito": "tarjeta", Nequi: "celular", Daviplata: "celular" };
 
@@ -321,12 +319,8 @@ export default function Resumen() {
     }
   };
 
-  const confirmar = async (simulado: Simulado) => {
+  const confirmar = async () => {
     setFase("pagando");
-    if (simulado !== "aprobado") {
-      setTimeout(() => setFase(simulado), 1500);
-      return;
-    }
     try {
       await guardar();
       const r = await repo.pagarYEnviar(borrador.id);
@@ -480,7 +474,7 @@ export default function Resumen() {
   const diaSorteo = fecha ? `${capitalizar(formatearFechaConDia(fecha))}${hora ? ` · ${hora}` : ""}` : "Sin fecha";
   const textoSinVender = aleatorio
     ? "Si el número cae en un boleto sin vender, eliges una nueva fecha y Clover la aprueba."
-    : "Si el número cae en un boleto sin vender, no hay ganador en ese intento: se sortea de nuevo entre los boletos vendidos.";
+    : "Si el número cae en un boleto sin vender, no hay ganador en ese intento: se sortea de nuevo entre los boletos vendidos, con el siguiente sorteo de la misma lotería.";
 
   return (
     <MarcoPaso
@@ -547,7 +541,7 @@ export default function Resumen() {
                 ))}
                 <FilaDesglose fila={{ concepto: "Total a pagar", valor: pago.total, total: true }} />
                 <Texto nivel="rotulo" tono="secundario">
-                  Porcentajes de ejemplo. Los valores finales los confirma Clover.
+                  Son valores estimados. Los valores finales los confirma Clover.
                 </Texto>
               </Tarjeta>
             </ProveedorTema>
@@ -698,7 +692,7 @@ export default function Resumen() {
         <Regla titulo="Cómo se gana">
           {ganador && fecha ? `${ganador}${aleatorio ? "" : `, ${lot?.nombre ?? "lotería"}`}, el ${formatearFecha(fecha)}.` : "Con el número del sorteo que elijas."}
         </Regla>
-        <Regla titulo="Si cae en un boleto sin vender">No hay ganador en ese intento. Se propone una nueva fecha y Clover la aprueba.</Regla>
+        <Regla titulo="Si cae en un boleto sin vender">{`No hay ganador en ese intento. ${aleatorio ? "Se propone una nueva fecha y Clover la aprueba." : "Se sortea de nuevo entre los boletos vendidos, con el siguiente sorteo de la misma lotería."}`}</Regla>
         <Regla titulo="Quién puede jugar">{borrador.lugar ? `${quienesCompran(borrador.lugar)}, desde los 18 años.` : "Mayores de 18 años."}</Regla>
         {conMinimo > 1 ? <Regla titulo="Compra mínima">{sinCortar(`Cada compra es desde ${formatearCantidad(conMinimo)} boletos. Si quedan menos, se pueden llevar los que queden.`)}</Regla> : null}
       </Hoja>
@@ -719,7 +713,7 @@ export default function Resumen() {
           setFase("resumen");
           aviso.mostrar("No completaste el pago. Tu rifa sigue guardada como borrador.", "info");
         }}
-        onResultado={(r) => void confirmar(r)}
+        onPagar={() => void confirmar()}
       />
       <Pagando visible={fase === "pagando"} total={pago.total} medio={f5.medioPago} onAtras={() => aviso.mostrar("Espera a que confirmemos tu pago.")} />
     </MarcoPaso>
@@ -812,9 +806,8 @@ function PantallaPago({ onCerrar, accion, encima, caja, titulo, detalle, childre
   );
 }
 
-/** Hoja del pago. La pasarela es simulada: se elige el resultado antes de «ir» al banco. */
-function HojaPasarela({ visible, total, medio, onCerrar, onResultado }: { visible: boolean; total: string; medio: MedioPago; onCerrar: () => void; onResultado: (r: Simulado) => void }) {
-  const [resultado, setResultado] = useState<Simulado>("aprobado");
+/** Hoja del pago. Clover no pide datos del banco ni de la tarjeta. */
+function HojaPasarela({ visible, total, medio, onCerrar, onPagar }: { visible: boolean; total: string; medio: MedioPago; onCerrar: () => void; onPagar: () => void }) {
   const app = medio === "Nequi" || medio === "Daviplata";
   const texto = app
     ? `Apruebas el pago en tu app de ${medio} y vuelves aquí.`
@@ -828,7 +821,7 @@ function HojaPasarela({ visible, total, medio, onCerrar, onResultado }: { visibl
       titulo={sinCortar(`Paga ${total}`)}
       accion={
         <>
-          <Boton texto={app ? `Abrir ${medio}` : medio === "PSE" ? "Ir a mi banco" : "Ir a pagar"} variante="compra" bloque onPress={() => onResultado(resultado)} />
+          <Boton texto={app ? `Abrir ${medio}` : medio === "PSE" ? "Ir a mi banco" : "Ir a pagar"} variante="compra" bloque onPress={() => onPagar()} />
           <Boton texto="Cancelar" variante="secundario" bloque onPress={onCerrar} />
         </>
       }
@@ -844,22 +837,6 @@ function HojaPasarela({ visible, total, medio, onCerrar, onResultado }: { visibl
           </View>
         </View>
       </Tarjeta>
-      <View style={{ gap: espacio[2] }}>
-        <Texto nivel="pieFuerte">Resultado del pago</Texto>
-        <Segmentado
-          etiqueta="Resultado del pago de prueba"
-          opciones={[
-            { valor: "aprobado", texto: "Aprobado" },
-            { valor: "pendiente", texto: "Pendiente" },
-            { valor: "rechazado", texto: "Rechazado" },
-          ]}
-          valor={resultado}
-          onCambiar={setResultado}
-        />
-        <Texto nivel="pie" tono="secundario">
-          Pasarela de prueba: no cobra. Elige cómo quieres que responda.
-        </Texto>
-      </View>
     </Hoja>
   );
 }

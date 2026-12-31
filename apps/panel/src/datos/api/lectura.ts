@@ -90,6 +90,7 @@ export function fechaSorteoDe(f: C.FechaDelSorteo | null | undefined): FechaSort
     puede: f.puedes_cambiar,
     ...si("razon", f.razon),
     compradores: f.compradores,
+    diasDeJuego: f.dias_de_juego,
     cambios: f.cambios.map((c) => ({
       antes: aBogota(c.antes),
       ...si("despues", cuando(c.despues)),

@@ -6,9 +6,10 @@ from datetime import timedelta
 from sqlalchemy import event, func, select, text
 
 from app.core import db as base
-from app.core import reloj
+from app.core import proveedores, reloj
+from app.core.errores import ErrorClover
 from app.modulos.acceso.modelos import Rol
-from app.modulos.boletos import numeros
+from app.modulos.boletos import numeros, servicio
 from app.modulos.boletos.modelos import Boleto, NumeroRifa, Reserva
 from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import MovimientoContable
@@ -81,6 +82,21 @@ def test_lo_comprado_sale_como_mio_y_sin_reserva_por_pagar(cliente, db):
     assert b["mensaje"] == "0430 · Ya es tuyo" and b["reserva_id"] is None
     assert cliente.get(url, headers=cabeceras(token)).json()["mios"] == [430]
     assert cliente.get(f"{url}/430").json()["tuyo"] is False
+
+
+def test_un_boleto_devuelto_no_cuenta_como_vendido_ni_se_vuelve_a_vender(cliente, db):
+    _, _, rifa, laura, _ = _preparar(db)
+    boletos = vender(db, rifa, [10, 11, 12], laura)
+    db.execute(
+        text("UPDATE boletos SET estado = 'anulado', anulado_en = :f, motivo_anulacion = 'Devuelto' WHERE id = :i"),
+        {"f": reloj.ahora(), "i": boletos[0].id},
+    )
+    db.commit()
+    c = cliente.get(f"/rifas/{rifa.codigo}/numeros").json()["conteos"]
+    assert (c["vendidos"], c["disponibles"]) == (2, 997)
+    assert numeros.conteos(db, rifa.id, 1000) == servicio.conteos_de_rifas(db, [rifa])[rifa.id]
+    assert numeros.conteos(db, rifa.id, 1000).vendidos == 2
+    assert _reservar(cliente, rifa, [10]).status_code == 409
 
 
 def test_numeros_con_conteos_bloques_y_mios(cliente, db):
@@ -446,12 +462,118 @@ def test_cancelar_reserva_libera(cliente, db):
 # ---- Manejador del pago -------------------------------------------------------------------------
 
 
-def test_pago_rechazado_libera_los_numeros(cliente, db):
+def test_pago_rechazado_conserva_la_reserva_y_se_paga_con_la_misma(cliente, db):
+    _, _, rifa, _, token = _preparar(db)
+    rid = _reservar(cliente, rifa, [427], token).json()["id"]
+    primero = _pagar(cliente, rid, token).json()["referencia"]
+    a = _avisar(cliente, db, primero, "rechazado")
+    assert a.json()["efecto"] == "reserva_sigue_activa" and a.json()["estado_pago"] == "rechazado"
+    assert _estado_numero(db, rifa, 427) == "reservado"
+    assert db.get(Reserva, rid).estado == "activa"
+
+    out = cliente.get(f"/reservas/{rid}/resultado", headers=cabeceras(token)).json()
+    assert out["tipo"] == "pago_fallido" and out["titulo"] == "El pago no se completó"
+    assert out["textos"][0] == "La pasarela de pagos rechazó el pago. No se hizo ningún cobro."
+    assert out["textos"][1].startswith("Tu número sigue apartado por ")
+    assert out["accion"] == "Intentar de nuevo" and out["hubo_cobro"] is False
+    assert out["referencia_intento"] == primero and out["reclamo"]
+    assert out["numeros"][0]["tuyo"] is True
+
+    # Nadie más lo puede tomar mientras tanto.
+    _otro, token_otro = crear_usuario(db, nombres="Otro", apellidos="Comprador")
+    assert _reservar(cliente, rifa, [427], token_otro).status_code == 409
+
+    r = _pagar(cliente, rid, token, medio="nequi")
+    assert r.status_code == 201, r.text
+    segundo = r.json()["referencia"]
+    assert segundo != primero
+    out = cliente.get(f"/reservas/{rid}/resultado", headers=cabeceras(token)).json()
+    assert out["tipo"] == "confirmando_pago"
+    assert _avisar(cliente, db, segundo, "aprobado").json()["efecto"] == "boletos_emitidos"
+
+    # Si la pasarela cobró también el que había rechazado, ese dinero se devuelve: no sale otro boleto.
+    tarde = _avisar(cliente, db, primero, "aprobado", "EV-TARDE")
+    assert tarde.json()["efecto"] == "por_devolver"
+    assert db.scalar(select(func.count()).select_from(Boleto)) == 1
+    assert _estado_numero(db, rifa, 427) == "vendido"
+
+
+def test_el_rechazado_que_llega_aprobado_no_suelta_ni_paga_la_reserva_que_sigue(cliente, db):
+    _, _, rifa, _, token = _preparar(db)
+    rid = _reservar(cliente, rifa, [427], token).json()["id"]
+    primero = _pagar(cliente, rid, token).json()["referencia"]
+    _avisar(cliente, db, primero, "rechazado")
+    segundo = _pagar(cliente, rid, token).json()["referencia"]
+    assert _avisar(cliente, db, primero, "aprobado", "EV-TARDE").json()["efecto"] == "por_devolver"
+    assert db.scalar(select(func.count()).select_from(Boleto)) == 0
+    assert _estado_numero(db, rifa, 427) == "reservado"
+    assert _avisar(cliente, db, segundo, "aprobado").json()["efecto"] == "boletos_emitidos"
+    assert db.scalar(select(func.count()).select_from(Boleto)) == 1
+
+
+def test_reintentar_no_aparta_los_numeros_sin_fin(cliente, db):
+    """Por muchos pagos que se rechacen, nunca pasa de los minutos de la reserva más los que da un pago."""
+    _, _, rifa, _, token = _preparar(db)
+    inicio = reloj.ahora()
+    rid = _reservar(cliente, rifa, [427], token).json()["id"]
+    creada = db.get(Reserva, rid).creada_en
+    tope = creada + timedelta(minutes=10) + servicio.ESPERA_DEL_PAGO
+    for minuto in (1, 9, 20, 28):
+        ir_a(inicio + timedelta(minutes=minuto))
+        r = _pagar(cliente, rid, token)
+        assert r.status_code == 201, r.text
+        db.expire_all()
+        assert db.get(Reserva, rid).expira_en <= tope
+        assert _avisar(cliente, db, r.json()["referencia"], "rechazado").json()["efecto"] == "reserva_sigue_activa"
+    ir_a(tope + timedelta(seconds=1))
+    assert _pagar(cliente, rid, token).json()["error"]["codigo"] == "RESERVA_VENCIDA"
+    numeros.trabajo_liberar_reservas(db)
+    assert _estado_numero(db, rifa, 427) == "disponible"
+    out = cliente.get(f"/reservas/{rid}/resultado", headers=cabeceras(token)).json()
+    assert out["tipo"] == "pago_fallido" and out["accion"] == "Volver a elegir"
+
+
+def test_pago_rechazado_con_las_ventas_cerradas_libera_los_numeros(cliente, db):
     _, _, rifa, _, token = _preparar(db)
     rid = _reservar(cliente, rifa, [427], token).json()["id"]
     ref = _pagar(cliente, rid, token).json()["referencia"]
-    a = _avisar(cliente, db, ref, "rechazado")
-    assert a.json()["efecto"] == "numeros_liberados" and a.json()["estado_pago"] == "rechazado"
+    rifa.cierre_ventas_en = reloj.ahora() + timedelta(minutes=2)
+    db.commit()
+    ir_a(reloj.ahora() + timedelta(minutes=3))
+    assert _avisar(cliente, db, ref, "rechazado").json()["efecto"] == "numeros_liberados"
+    assert _estado_numero(db, rifa, 427) == "disponible"
+
+
+def test_pago_rechazado_de_quien_ya_no_puede_comprar_libera_los_numeros(cliente, db, monkeypatch):
+    _, _, rifa, _, token = _preparar(db)
+    rid = _reservar(cliente, rifa, [427], token).json()["id"]
+    ref = _pagar(cliente, rid, token).json()["referencia"]
+    control = proveedores.obtener("juego_responsable")
+
+    def en_pausa(*_a, **_k):
+        raise ErrorClover("CUENTA_EN_PAUSA", "Tu cuenta está en pausa.", 403)
+
+    monkeypatch.setattr(type(control), "exigir_puede_comprar", staticmethod(en_pausa))
+    assert _avisar(cliente, db, ref, "rechazado").json()["efecto"] == "numeros_liberados"
+    assert _estado_numero(db, rifa, 427) == "disponible"
+
+
+def test_cobrar_otro_valor_si_suelta_los_numeros(cliente, db):
+    _, _, rifa, _, token = _preparar(db)
+    rid = _reservar(cliente, rifa, [427], token).json()["id"]
+    ref = _pagar(cliente, rid, token).json()["referencia"]
+    aviso = {"evento_id": "EV-VALOR", "referencia": ref, "resultado": "aprobado", "monto": 8_000}
+    assert pagos.aplicar_resultado(db, aviso)["efecto"] == "por_devolver"
+    assert _estado_numero(db, rifa, 427) == "disponible"
+    assert db.get(Reserva, rid).estado == "cancelada"
+
+
+def test_pago_rechazado_y_reserva_soltada(cliente, db):
+    _, _, rifa, _, token = _preparar(db)
+    rid = _reservar(cliente, rifa, [427], token).json()["id"]
+    ref = _pagar(cliente, rid, token).json()["referencia"]
+    _avisar(cliente, db, ref, "rechazado")
+    assert cliente.delete(f"/reservas/{rid}", headers=cabeceras(token)).status_code == 200
     assert _estado_numero(db, rifa, 427) == "disponible"
     assert db.get(Reserva, rid).estado == "cancelada"
     assert db.scalar(select(func.count()).select_from(Boleto)) == 0
@@ -733,7 +855,7 @@ def test_verificador_boleto_anulado_sin_titular(cliente, db):
     assert v["resultado"] == "anulado" and v["titulo"] == "Boleto anulado"
     assert v["titular"] is None and "Laura" not in r.text
     assert v["motivo_anulacion"] == "El pago fue reversado por el banco"
-    assert v["texto"] == "Este boleto ya no participa en el sorteo. El número volvió a quedar disponible."
+    assert v["texto"] == "Este boleto ya no participa en el sorteo. Ese número no se vuelve a vender."
     assert v["anulado_texto"] is not None
 
 

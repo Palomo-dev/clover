@@ -242,7 +242,9 @@ def _obtener(db: Session, codigo_rifa: str, bloquear: bool = False) -> tuple[Rif
         )
     if bloquear:
         db.flush()
-        d = db.scalar(select(Desembolso).where(Desembolso.id == d.id).with_for_update())
+        # Ya estaba leído: sin volver a leerlo, quien esperó el candado seguiría viendo lo que había al llegar.
+        con_candado = select(Desembolso).where(Desembolso.id == d.id).with_for_update()
+        d = db.scalar(con_candado.execution_options(populate_existing=True))
         assert d is not None
     return rifa, d
 
@@ -406,8 +408,11 @@ def aprobar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
     _exigir_escritura(db, actor, "finanzas.aprobar")
     if datos.get("revisado") is not True:
         raise ErrorClover("REVISION_REQUERIDA", "Marca la casilla «Revisé el desglose y la cuenta de destino.»", 422)
+    al_llegar = _obtener(db, codigo)[1].estado
     rifa, d = _obtener(db, codigo, bloquear=True)
     if d.estado == D.APROBACION_1:
+        if al_llegar == D.POR_APROBAR and d.aprobacion1_por != actor.id:
+            raise comun.ya_firmada("este desembolso")
         assert d.aprobacion_id is not None
         aprobaciones.aprobar(
             db, actor, str(d.aprobacion_id), datos.get("nota")
@@ -454,10 +459,15 @@ def aprobar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
         else f"Aprobación 1 de 2 del desembolso {d.codigo} de {rifa.codigo} por {formato_pesos(d.valor, rifa.moneda)}"
     )
     ap = aprobaciones.pedir(
-        db, actor, ACCION_MAYOR, d.codigo, codigo_m, texto, {"rifa_codigo": rifa.codigo, "valor": d.valor}
-    )  # hace commit
-    d = db.get(Desembolso, d.id)  # type: ignore[assignment]
-    assert d is not None
+        db,
+        actor,
+        ACCION_MAYOR,
+        d.codigo,
+        codigo_m,
+        texto,
+        {"rifa_codigo": rifa.codigo, "valor": d.valor},
+        commit=False,  # con la firma, o nada: a medias, otra persona lo vería firmado y sin pedido
+    )
     d.aprobacion_id = ap.id
     auditoria.registrar(
         db, "desembolso.segunda_aprobacion_pedida", "desembolso", d.codigo, actor, {"aprobacion": ap.codigo}

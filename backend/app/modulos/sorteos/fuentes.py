@@ -1,8 +1,9 @@
 """De dónde lee Clover el resultado de cada lotería y cómo se entiende cada página.
 
-La fuente 1 es la página oficial de la lotería; la 2, un medio que publica los resultados. Cada lotería tiene su lector:
-si la página cambia de forma, el lector no adivina: dice que no la entiende (`NoSeEntiende`) y el resultado lo resuelve
-una persona. Si una fuente se puede leer o no lo dice `fuentes_loteria.habilitada` (catálogo): aquí solo está el cómo.
+La fuente 1 es la página oficial de la lotería (menos en Bogotá, que no deja leerla); la 2, una red de apuestas. Hay una
+tercera de reserva para cuando una de las dos falla. Cada página tiene su lector: si cambia de forma, no adivina: dice
+que no la entiende (`NoSeEntiende`) y, si no quedan dos, el resultado lo resuelve una persona. Si una fuente se puede
+leer o no lo dice `fuentes_loteria.habilitada` (catálogo): aquí solo está el cómo.
 
 Solo se lee lo que la página muestra a cualquiera, pocas veces y sin saltarse ningún bloqueo. La dirección es fija: no
 se lee ninguna que llegue de afuera.
@@ -57,7 +58,7 @@ class Fuente:
     nombre: str
     pagina: str  # la que abre una persona
     leer: Callable[[str], Leido]
-    direccion: str | None = None  # si el dato viene de otra dirección del mismo sitio
+    direccion: str | None = None  # si el dato viene de otra dirección del mismo sitio; puede llevar `{dia}`
 
 
 def fecha_escrita(texto: str) -> date:
@@ -67,6 +68,12 @@ def fecha_escrita(texto: str) -> date:
         return date(int(anio), _MESES.index(mes) + 1, int(dia))
     except ValueError as e:
         raise NoSeEntiende(f"No se entiende la fecha «{texto[:40]}».") from e
+
+
+def _fecha_corta(dia: str, mes: str, anio: str) -> date:
+    """«24 Dic 2026»: el mes son sus tres primeras letras."""
+    entero = next((x for x in _MESES if x.startswith(mes.lower())), mes)
+    return fecha_escrita(f"{dia} de {entero} de {anio}")
 
 
 def texto_de(pagina: str) -> str:
@@ -113,8 +120,7 @@ def _tolima(pagina: str) -> Leido:
         r"(?:Ver Resultados\|)?Premio Mayor\|((?:\d\|)+)serie\|(\d+)\|",
         texto_de(pagina),
     )
-    mes = next((x for x in _MESES if x.startswith(m[4].lower())), m[4])
-    fecha = fecha_escrita(f"{m[3]} de {mes} de {m[5]}")
+    fecha = _fecha_corta(m[3], m[4], m[5])
     if m[2].lower() != _DIAS[fecha.weekday()]:
         raise NoSeEntiende("La página cambió: el día de la semana no es el de la fecha.")
     numero, serie = _limpio(m[6].replace("|", ""), m[7])
@@ -149,26 +155,61 @@ def _medellin(respuesta: str) -> Leido:
     return Leido(fecha, numero, serie, sorteo, json.dumps(ultimo, ensure_ascii=False), proximo)
 
 
-def _medio(con_sorteo: bool) -> Callable[[str], Leido]:
-    """Su «próximo sorteo» no se usa: lo calcula sin mirar los festivos."""
+def _ganagana(nombre: str) -> Callable[[str], Leido]:
+    """Una tabla con todas. «5142-8»: el 8 es la quinta cifra, que no es del número. No dice cuál sorteo fue."""
 
     def leer(pagina: str) -> Leido:
-        texto = texto_de(pagina)
-        m = _buscar(
-            rf"\|[a-záéíóú]+ {_FECHA}\|N[úu]mero Ganador\|(\d+)\|Serie:?\|(\d+)\|"
-            r"(?:N[úu]mero de sorteo\|(\d+)\|)?",
-            texto,
-        )
-        # A veces le quita el cero de adelante a la serie: «04» es la 004.
-        numero, serie = _limpio(m[2], m[3].zfill(3))
-        return Leido(fecha_escrita(m[1]), numero, serie, m[4] if con_sorteo else None, m[0])
+        filas = re.findall(rf'(?s)<tr [^>]*\bdata-nombre="{nombre}"[^>]*>(.*?)</tr>', pagina)
+        if not filas and "No podemos obtener los resultados" in pagina:
+            raise NoSeEntiende("La página abre, pero dice que ahora no puede mostrar los resultados.")
+        if len(filas) != 1:
+            raise NoSeEntiende("La página cambió: la lotería no está en la tabla.")
+        m = _buscar(r"\|(\d+)-\d\|(\d+)\|(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})\|", texto_de(filas[0]))
+        numero, serie = _limpio(m[1], m[2].zfill(3))
+        return Leido(_fecha_corta(m[3], m[4], m[5]), numero, serie, None, m[0])
 
     return leer
 
 
-def _colombia(codigo: str, con_sorteo: bool = True, articulo: str = "de") -> Fuente:
-    pagina = f"https://www.colombia.com/loterias/loteria-{articulo}-{codigo}"
-    return Fuente("Colombia.com", pagina, _medio(con_sorteo))
+def _jer(nombre: str) -> Callable[[str], Leido]:
+    """Una tabla con todas: número en cuatro fichas, quinta cifra, serie (a veces sin los ceros) y fecha."""
+
+    def leer(pagina: str) -> Leido:
+        filas = re.findall(rf"\|{nombre}\|((?:\d\|){{4}})\d\|(\d+)\|(\d{{4}}-\d{{2}}-\d{{2}})\|", texto_de(pagina))
+        if len(filas) != 1:
+            raise NoSeEntiende("La página cambió: la lotería no está en la tabla.")
+        fichas, serie, dia = filas[0]
+        numero, serie = _limpio(fichas.replace("|", ""), serie.zfill(3))
+        try:
+            fecha = date.fromisoformat(dia)
+        except ValueError as e:
+            raise NoSeEntiende(f"No se entiende la fecha «{dia}».") from e
+        return Leido(fecha, numero, serie, None, f"{nombre} | {numero} | {serie} | {dia}")
+
+    return leer
+
+
+def _susuerte(nombre: str) -> Callable[[str], Leido]:
+    """La consulta de un solo día: la página repite cuál día está mostrando."""
+
+    def leer(pagina: str) -> Leido:
+        texto = texto_de(pagina)
+        dia = _buscar(rf"\|Resultados del\|[a-záéíóú]+ {_FECHA}\|", texto)[1]
+        filas = re.findall(rf"\|{nombre}\|(\d+)\|SERIE (\d+)\|", texto)
+        if len(filas) != 1:
+            raise NoSeEntiende("La página no trae el resultado de ese día.")
+        numero, serie = _limpio(filas[0][0], filas[0][1].zfill(3))
+        return Leido(fecha_escrita(dia), numero, serie, None, f"{nombre} | {numero} | {serie} | {dia}")
+
+    return leer
+
+
+def _segunda(nombre: str) -> Fuente:
+    return Fuente("GanaGana", "https://www.ganagana.com.co/resultados-loterias/", _ganagana(f"loteria {nombre}"))
+
+
+def _tercera(nombre: str) -> Fuente:
+    return Fuente("JER", "https://jer.com.co/resultados/", _jer(nombre))
 
 
 FUENTES: dict[str, dict[int, Fuente]] = {
@@ -180,27 +221,41 @@ FUENTES: dict[str, dict[int, Fuente]] = {
             # La misma consulta que hace su portada para mostrar el último resultado.
             "https://loteriademedellin.com.co/wp-json/lra/v1/public-summary/16",
         ),
-        2: _colombia("medellin"),
+        2: _segunda("de medellin"),
     },
     "manizales": {
         1: Fuente("Página oficial de la Lotería de Manizales", "https://loteriademanizales.com/", _manizales),
-        2: _colombia("manizales"),
+        2: _segunda("de manizales"),
     },
-    # La página oficial de Bogotá no deja entrar a los programas: sin lector mientras no dé el permiso.
-    "bogota": {2: _colombia("bogota")},
+    # La página oficial de Bogotá no deja entrar a los programas y eso se respeta: se leen las otras dos.
+    "bogota": {1: _tercera("Bogotá"), 2: _segunda("de bogota")},
     "boyaca": {
         1: Fuente("Página oficial de la Lotería de Boyacá", "https://loteriadeboyaca.gov.co/", _boyaca),
-        # Lleva su propia cuenta de los sorteos (el 4656 de la lotería allá es el 123): no se compara.
-        2: _colombia("boyaca", con_sorteo=False),
+        2: _segunda("de boyaca"),
     },
     "tolima": {
         1: Fuente("Página oficial de la Lotería del Tolima", "https://loteriadeltolima.com/", _tolima),
-        2: _colombia("tolima", articulo="del"),
+        2: _segunda("del tolima"),
     },
     "huila": {
         1: Fuente("Página oficial de la Lotería del Huila", "https://loteriadelhuila.com/", _huila),
-        2: _colombia("huila", articulo="del"),
+        2: _segunda("del huila"),
     },
+}
+# La que entra cuando una de las dos no abre o se atrasa. Nunca ocupa los dos puestos a la vez (`lectura.leer`).
+RESERVA: dict[str, Fuente] = {
+    "medellin": _tercera("Medellín"),
+    "manizales": _tercera("Manizales"),
+    "boyaca": _tercera("Boyacá"),
+    "tolima": _tercera("Tolima"),
+    "huila": _tercera("Huila"),
+    # En Bogotá JER ya es la primera.
+    "bogota": Fuente(
+        "Susuerte",
+        "https://servicios.susuerte.com/resultados",
+        _susuerte("Loteria De Bogota"),
+        "https://servicios.susuerte.com/resultados?loteria=25&fecha={dia}",
+    ),
 }
 
 
@@ -208,9 +263,11 @@ def de(loteria: str | None, fuente: int) -> Fuente | None:
     return FUENTES.get(loteria or "", {}).get(fuente)
 
 
-def bajar(fuente: Fuente, transporte: Transporte = transporte_urllib) -> bytes:
+def bajar(fuente: Fuente, dia: date | None = None, transporte: Transporte = transporte_urllib) -> bytes:
+    """`dia`: el del sorteo que se busca, para las páginas que lo piden."""
+    direccion = (fuente.direccion or fuente.pagina).replace("{dia}", dia.isoformat() if dia else "")
     try:
-        r = transporte("GET", fuente.direccion or fuente.pagina, CABECERAS, b"", SEGUNDOS)
+        r = transporte("GET", direccion, CABECERAS, b"", SEGUNDOS)
     except Exception as e:  # sin red, sin respuesta a tiempo, certificado vencido…
         raise NoResponde("La página no abrió.") from e
     if r.estado in (401, 403, 429):

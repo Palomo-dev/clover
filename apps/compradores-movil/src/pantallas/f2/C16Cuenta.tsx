@@ -174,7 +174,7 @@ export default function C16Cuenta() {
         <Seccion titulo="Tus datos">
           <Grupo>
             <Fila icono="perfil" titulo={`${comprador.nombre} ${comprador.apellido}`} detalle={`C.C. terminada en ${comprador.documentoTerminaEn}`} />
-            {conCelular ? <Fila icono="celular" titulo="Celular" detalle={comprador.celular || "Sin agregar"} derecha={<Enlace etiqueta="Cambiar celular" onPress={() => setContacto("celular")}>{comprador.celular ? "Cambiar" : "Agregar"}</Enlace>} /> : null}
+            {conCelular ? <Fila icono="celular" titulo="Celular" detalle={comprador.celular || (comprador.celularPorConfirmar ? `${comprador.celularPorConfirmar} · Por confirmar` : "Sin agregar")} derecha={<Enlace etiqueta="Cambiar celular" onPress={() => setContacto("celular")}>{comprador.celular ? "Cambiar" : comprador.celularPorConfirmar ? "Confirmar" : "Agregar"}</Enlace>} /> : null}
             <Fila icono="correo" titulo="Correo" detalle={comprador.correo || "Sin agregar"} derecha={<Enlace etiqueta="Cambiar correo" onPress={() => setContacto("correo")}>{comprador.correo ? "Cambiar" : "Agregar"}</Enlace>} />
             <Fila icono="documento" titulo="Datos de registro" detalle={detalleRegistro(carga.datos.registro)} onPress={() => router.push("/registro")} linea={false} />
           </Grupo>
@@ -270,6 +270,7 @@ export default function C16Cuenta() {
       <HojaLugar visible={lugar} onCerrar={() => setLugar(false)} />
       <HojaContacto
         cual={contacto}
+        porConfirmar={comprador.celularPorConfirmar}
         onCerrar={() => setContacto(null)}
         onListo={(persona) => {
           carga.actualizar((d) => ({ ...d, comprador: persona }));

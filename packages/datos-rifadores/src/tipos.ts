@@ -529,6 +529,8 @@ export interface Rifa {
   enviada?: FechaISO;
   vendidos: number;
   reservados: number;
+  /** Los que quedan a la venta, según el servidor: el número de un boleto devuelto ya no se vende. Ver `disponiblesDe`. */
+  disponibles?: number;
   enlace: string;
   /** La API permite descartarla (borrador, o devuelta sin pagar). */
   puedeDescartar?: boolean;
@@ -678,6 +680,19 @@ export interface Venta {
   instante: InstanteISO;
   total: Pesos;
   medio: 'PSE' | 'Tarjeta débito o crédito' | 'Nequi' | 'Daviplata';
+}
+
+/** Una persona que compró en la rifa, con todos sus boletos vigentes. Nunca trae su nombre. */
+export interface CompradorDeRifa {
+  /** Distingue las filas: varias personas pueden no tener alias. */
+  clave: string;
+  /** «Comprador» si no tiene alias. */
+  alias: string;
+  foto?: string;
+  boletos: number;
+  /** Solo si tiene un boleto. */
+  numero?: number;
+  ultimaCompra: InstanteISO;
 }
 
 export type ClaveExtracto = 'vendido' | 'transferido' | 'guardadas' | 'te_queda';

@@ -233,6 +233,63 @@ describe('A-14 · Ventas en pausa', () => {
   });
 });
 
+describe('Pago rechazado, reglamento y números por pagar', () => {
+  const rechazada = async () => {
+    const base = crearRepositorioEjemplo({ latenciaMs: 0 });
+    const reserva = await base.reservar(MOTO, ['0500']);
+    await base.pagar(reserva.id, 'pse', { simularRechazo: true });
+    const liberarReserva = vi.fn(base.liberarReserva);
+    h.repo = con(base, { liberarReserva });
+    h.comprador = LAURA;
+    h.params = { reserva: reserva.id };
+    return { base, reserva, liberarReserva };
+  };
+
+  it('C8: con la reserva viva, «Intentar de nuevo» vuelve al pago y no suelta los números', async () => {
+    const { reserva, liberarReserva } = await rechazada();
+    h.busqueda = 'motivo=pago';
+    render(<PaginaFallido />);
+    const otra = await screen.findByRole('link', { name: 'Intentar de nuevo' }, { timeout: 5000 });
+    expect(otra.getAttribute('href')).toBe(`/compra/${reserva.id}/pago`);
+    expect(screen.getByText('Reservado para ti')).toBeTruthy();
+    expect(screen.getByText(/Tu número sigue reservado mientras se acaba el tiempo\./)).toBeTruthy();
+    expect(liberarReserva).not.toHaveBeenCalled();
+  });
+
+  it('C8: si la reserva ya no sirve, se vuelve a elegir', async () => {
+    const { base, reserva } = await rechazada();
+    await base.liberarReserva(reserva.id);
+    h.busqueda = 'motivo=pago';
+    render(<PaginaFallido />);
+    expect(await screen.findByText('Disponible', undefined, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Volver a elegir' }).getAttribute('href')).toBe(`/rifas/${MOTO}/numeros?numeros=0500`);
+  });
+
+  it('C6: el reglamento es el de esa rifa y se abre al llegar a la ficha', async () => {
+    await rechazada();
+    render(<PaginaPago />);
+    const enlace = await screen.findByRole('link', { name: 'reglamento' }, { timeout: 5000 });
+    expect(enlace.getAttribute('href')).toBe(`/rifas/${MOTO}?ver=reglamento`);
+    cleanup();
+    h.params = { rifa: MOTO };
+    h.busqueda = 'ver=reglamento';
+    render(<PaginaFicha />);
+    const { rifa } = await h.repo.rifa(MOTO);
+    const dialogo = await screen.findByRole('dialog', { name: 'Reglamento completo' }, { timeout: 5000 });
+    expect(within(dialogo).getAllByRole('listitem')).toHaveLength(rifa.reglas.length);
+  });
+
+  it('C4: un número tuyo sin pagar no se ve como uno que ya compraste', () => {
+    const nada = () => undefined;
+    const celdas: Numero[] = [{ numero: '0001', estado: 'tuyo' }, { numero: '0002', estado: 'tuyo', reservaId: 'R-1' }];
+    render(<Cuadricula celdas={celdas} elegidos={[]} columnas={2} foco={0} alFoco={nada} alElegir={nada} alCambiarBloque={nada} resaltado={null} etiqueta="Números" />);
+    expect(screen.getByRole('gridcell', { name: '0001, ya es tuyo' }).className).toContain('is-mio');
+    const porPagar = screen.getByRole('gridcell', { name: '0002, guardado para ti, falta pagarlo' });
+    expect(porPagar.className).toContain('is-reservado');
+    expect(porPagar.className).not.toContain('is-mio');
+  });
+});
+
 describe('A-01 a A-03 · Plazos tomados de los parámetros', () => {
   it('C4 dice los minutos de la reserva que dan los parámetros', async () => {
     h.repo = crearRepositorioEjemplo({ latenciaMs: 0, sesionIniciada: false, parametros: { reservaMinutos: 15 } });

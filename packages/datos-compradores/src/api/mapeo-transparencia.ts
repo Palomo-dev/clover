@@ -384,7 +384,7 @@ function transmisionDe(x: unknown, enlacePagina: string | undefined): Transmisio
         ? {
             titulo: 'La transmisión se cortó un momento',
             texto:
-              'El sorteo sigue igual: el número sale de la cadena de bloques, no del video. Si la imagen no vuelve, mira el paso a paso aquí abajo o en las redes.',
+              'El sorteo sigue igual: el número no sale del video. Si la imagen no vuelve, mira el paso a paso aquí abajo o en las redes.',
           }
         : undefined,
     dondeVerlo: redes.length > 0 ? 'Aquí en Clover y al mismo tiempo en estas redes. Es la misma señal.' : 'Aquí en Clover.',
@@ -589,7 +589,7 @@ export function sorteoDe(json: unknown, prueba?: unknown): SorteoRifa {
       texto(r.nota_video) ??
       (tipo === 'loteria'
         ? 'El sorteo lo hace y lo transmite la lotería, no Clover.'
-        : 'El resultado no depende de la transmisión: el número quedó en la cadena de bloques y cualquiera puede revisarlo.'),
+        : 'El resultado no depende de la transmisión: el número queda publicado con su prueba y cualquiera puede revisarlo.'),
     avisoLegal: texto(r.aviso_legal) ?? '+18 · Juega con responsabilidad',
     ensayo: datos.ensayo === true ? true : undefined,
   });
@@ -603,7 +603,7 @@ export function paginaPublicaDe(json: unknown, prueba?: unknown): PaginaPublicaS
     ...sorteoDe(json, prueba),
     enlace: texto(r.enlace) ?? '',
     notaDominio: texto(r.dominio_nota) ?? '',
-    pie: 'Los resultados quedan guardados aquí y en la cadena de bloques.',
+    pie: 'Los resultados quedan guardados aquí con su prueba.',
   };
 }
 

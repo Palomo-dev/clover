@@ -5,6 +5,7 @@ import { useActionState, useId, type ReactNode } from "react";
 import type { DiasSuspension, TipoSancion } from "@/datos/tipos/moderacion";
 import { ESTADO_INICIAL, type EstadoAccion } from "@/acciones/estado";
 import { Dialogo, PieDialogo, type TonoBoton } from "../Dialogo";
+import { ErroresDelDialogo, useErrores } from "../errores";
 import { fechaHora } from "../formato";
 
 export type AccionServidor = (previo: EstadoAccion, fd: FormData) => Promise<EstadoAccion>;
@@ -14,7 +15,7 @@ export type AccionServidor = (previo: EstadoAccion, fd: FormData) => Promise<Est
  * URL de vuelta), el contenido propio y el error que devuelva el repositorio.
  */
 export function DialogoModeracion({
-  titulo, abierto, hrefCerrar, alCerrar, hrefDespues, accion, ocultos, textoBoton, tono, detalle, ancho, children, deshabilitado,
+  titulo, abierto, hrefCerrar, alCerrar, hrefDespues, accion, ocultos, textoBoton, tono, detalle, ancho, campos = [], children, deshabilitado,
 }: {
   titulo: string;
   abierto: boolean;
@@ -31,22 +32,25 @@ export function DialogoModeracion({
   detalle?: ReactNode;
   /** Ancho en px. Por defecto 540. */
   ancho?: number;
+  /** Los campos de `children` que muestran su propio error (con `useErrorDe`). */
+  campos?: string[];
   children?: ReactNode;
   deshabilitado?: string;
 }) {
   const [estado, enviar, enviando] = useActionState(accion, ESTADO_INICIAL);
   const idError = useId();
+  const errores = useErrores(estado, campos);
   return (
     <Dialogo titulo={titulo} abierto={abierto} {...(detalle ? { detalle } : {})} {...(ancho ? { ancho } : {})} {...(hrefCerrar ? { hrefCerrar } : {})} {...(alCerrar ? { alCerrar } : {})}>
-      <form action={enviar} onSubmit={conservar(enviar)} className="pn-dialogo__forma" noValidate aria-describedby={estado.ok === false ? idError : undefined}>
+      <form action={enviar} onSubmit={conservar(enviar)} className="pn-dialogo__forma" noValidate onChange={errores.alCambiar} aria-describedby={errores.general ? idError : undefined}>
         <input type="hidden" name="volver" value={hrefDespues} />
         {Object.entries(ocultos).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
         ))}
-        {children}
-        {estado.ok === false && estado.mensaje && (
+        <ErroresDelDialogo value={errores.de}>{children}</ErroresDelDialogo>
+        {errores.general && (
           <p className="cl-campo__error" id={idError} role="alert">
-            {estado.mensaje}
+            {errores.general}
           </p>
         )}
         {deshabilitado && <p className="pn-tenue">{deshabilitado}</p>}

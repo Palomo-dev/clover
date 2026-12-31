@@ -46,6 +46,8 @@ const CELDA_ESPACIO = 8;
 
 /** El estado del repositorio, con el nombre que usa la celda compartida. */
 const VISUAL: Record<EstadoNumero, EstadoVisual> = { disponible: "libre", reservado: "reservado", vendido: "vendido", tuyo: "tuyo" };
+/** Tuyo pero sin pagar: se ve como lo reservado, no como lo que ya compraste. */
+const visual = (n: Numero): EstadoVisual => (n.reservaId ? "reservado" : VISUAL[n.estado]);
 const HABLADO: Record<EstadoNumero, string> = { disponible: "disponible", reservado: "reservado por otra persona", vendido: "vendido", tuyo: "ya es tuyo" };
 const hablado = (n: Numero) => (n.reservaId ? "guardado para ti, falta pagarlo" : HABLADO[n.estado]);
 const irAPagar = (reservaId: string) => router.push(`/compra/${reservaId}`);
@@ -699,7 +701,7 @@ function ResultadoBusqueda({ resultado, elegidos, onElegir }: { resultado: Resul
   return (
     <Tarjeta style={{ gap: espacio[3] }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }} accessibilityLiveRegion="polite">
-        <CeldaNumero reducir={reducir} estatico numero={numero.numero} estado={elegido ? "seleccionado" : VISUAL[numero.estado]} ancho={72} />
+        <CeldaNumero reducir={reducir} estatico numero={numero.numero} estado={elegido ? "seleccionado" : visual(numero)} ancho={72} />
         <View style={{ flex: 1 }}>
           <Texto nivel="cuerpoFuerte">{que}</Texto>
           {!libre && cercanos.length > 0 ? (
@@ -859,7 +861,7 @@ const Celda = memo(function Celda({ celda, elegida, resaltada, reducir, onTocar 
         reducir={reducir}
         testID={`celda-${celda.numero}`}
         numero={celda.numero}
-        estado={elegida ? "seleccionado" : VISUAL[celda.estado]}
+        estado={elegida ? "seleccionado" : visual(celda)}
         etiqueta={`${celda.numero}, ${elegida ? "elegido por ti" : hablado(celda)}`}
         onPress={() => onTocar(celda)}
         alTocarOcupado={() => onTocar(celda)}

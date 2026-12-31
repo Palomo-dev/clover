@@ -24,6 +24,7 @@ import {
   falloDeFoto,
   formatoCelular,
   limpiarCelular,
+  REVISA_TU_EDAD,
   validarDatosJugador,
   ErrorDatos,
   type BorradorJugador,
@@ -373,6 +374,17 @@ function DocumentoEnUso({ cedula, alSoltar }: { cedula: boolean; /** La reserva 
   );
 }
 
+/** El dato que no aceptó el servidor, también si fue al crear la cuenta (ahí el nombre va en una sola pieza). */
+function camposDeError(e: ErrorDatos): ErroresJugador {
+  const { nombre, apellido, documento, ...suyos } = (e.detalle as { campos?: ErroresJugador & { nombre?: string; apellido?: string; documento?: string } } | undefined)?.campos ?? {};
+  return {
+    ...suyos,
+    ...(nombre ? { primerNombre: nombre } : {}),
+    ...(apellido ? { primerApellido: apellido } : {}),
+    ...(documento ? { numeroIdentificacion: documento } : {}),
+  };
+}
+
 export function RegistroJugador({
   contexto,
   comprador,
@@ -427,6 +439,7 @@ export function RegistroJugador({
   };
   const titulo = useRef<HTMLHeadingElement>(null);
   const primeraVez = useRef(true);
+  const fechaAvisada = useRef<string | null>(null);
 
   // Al cambiar de pantalla (o de paso), el foco va al título de la pantalla nueva.
   useEffect(() => {
@@ -521,9 +534,17 @@ export function RegistroJugador({
 
   const esMenor = (d: BorradorJugador) => Boolean(d.fechaNacimiento && /^\d{4}-\d{2}-\d{2}$/.test(d.fechaNacimiento) && !esMayorDeEdad(d.fechaNacimiento));
 
+  /** Un año mal escrito no cuesta la reserva: primero se marca la fecha; si la confirma igual, ahí se detiene. */
+  const alSerMenor = (fecha: string) => {
+    if (fechaAvisada.current === fecha) return irA('menor');
+    fechaAvisada.current = fecha;
+    setErrores({ fechaNacimiento: REVISA_TU_EDAD });
+    enfocarPrimero(['fechaNacimiento']);
+  };
+
   const guardar = async () => {
     const completo = { ...datos, autorizaDatos: datos.autorizaDatos === true } as DatosJugador;
-    if (esMenor(completo)) return irA('menor');
+    if (esMenor(completo)) return alSerMenor(completo.fechaNacimiento);
     const e = validarDatosJugador(completo);
     if (Object.keys(e).length) {
       setErrores(e);
@@ -532,13 +553,14 @@ export function RegistroJugador({
     }
     setGuardando(true);
     setErrorGuardar(false);
+    const listos: DatosJugador = { ...completo, celular: limpiarCelular(completo.celular), correo: completo.correo.trim() };
     try {
-      const listos: DatosJugador = { ...completo, celular: limpiarCelular(completo.celular), correo: completo.correo.trim() };
       await antesDeGuardar?.(listos);
       const nuevo = await repo.guardarDatosJugador(listos);
       terminar(nuevo);
     } catch (err) {
-      if (err instanceof ErrorDatos && err.codigo === 'menor_de_edad') irA('menor');
+      const campos = err instanceof ErrorDatos ? camposDeError(err) : {};
+      if (err instanceof ErrorDatos && err.codigo === 'menor_de_edad') alSerMenor(listos.fechaNacimiento);
       else if (err instanceof ErrorDatos && err.codigo === 'documento_vencido') {
         setErrores({ vencimientoDocumento: err.message || 'Tu documento está vencido.' });
         enfocarPrimero(['vencimientoDocumento']);
@@ -546,6 +568,9 @@ export function RegistroJugador({
       else if (err instanceof ErrorDatos && /documento/i.test(err.message)) {
         setErrores({ numeroIdentificacion: err.message });
         enfocarPrimero(['numeroIdentificacion']);
+      } else if (Object.keys(campos).length > 0) {
+        setErrores(campos);
+        enfocarPrimero(Object.keys(campos) as (keyof DatosJugador)[]);
       } else setErrorGuardar(true);
     } finally {
       setGuardando(false);
@@ -567,7 +592,7 @@ export function RegistroJugador({
   const continuarManual = () => {
     if (paso === 4) return void guardar();
     const completo = { ...datos, autorizaDatos: datos.autorizaDatos === true } as DatosJugador;
-    if (paso === 3 && esMenor(completo)) return irA('menor');
+    if (paso === 3 && esMenor(completo)) return alSerMenor(completo.fechaNacimiento);
     const todos = validarDatosJugador(completo);
     const delPaso = Object.fromEntries(Object.entries(todos).filter(([c]) => (CAMPOS_PASO[paso - 1] ?? []).includes(c as keyof DatosJugador))) as ErroresJugador;
     if (Object.keys(delPaso).length) {

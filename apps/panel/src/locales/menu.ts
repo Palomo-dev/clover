@@ -9,33 +9,33 @@ export interface ElementoMenu {
   /** Rótulo del grupo al que pertenece. */
   grupo?: string;
   cola?: PantallaCola;
-  /** Solo se muestra a quien tiene este permiso (lo da el servidor; los datos de ejemplo no lo tienen). */
+  /** Solo se muestra a quien tiene este permiso: el mismo que pide la pantalla. */
   permiso?: Permiso;
 }
 
 /** Menú del equipo: mismo orden, íconos y grupos que el diseño 2026. */
 export const MENU: ElementoMenu[] = [
-  { pantalla: "A2", texto: "Tablero", ruta: "/tablero", icono: "tablero" },
+  { pantalla: "A2", texto: "Tablero", ruta: "/tablero", icono: "tablero", permiso: "tablero.ver" },
   { pantalla: "RV", texto: "Revisión automática", ruta: "/automatica", icono: "automatica", permiso: "revision.ver" },
-  { pantalla: "A3", texto: "Perfiles", ruta: "/perfiles", icono: "usuarios", cola: "A3", grupo: "Operación" },
-  { pantalla: "A4", texto: "Revisión de rifas", ruta: "/rifas", icono: "rifas", cola: "A4", grupo: "Operación" },
-  { pantalla: "A5", texto: "Autorizaciones", ruta: "/autorizaciones", icono: "autorizacion", cola: "A5", grupo: "Operación" },
-  { pantalla: "A6", texto: "Sorteos", ruta: "/sorteos", icono: "sorteo", cola: "A6", grupo: "Operación" },
-  { pantalla: "TA2", texto: "Transmisión", ruta: "/sorteos/transmision", icono: "video", grupo: "Operación" },
-  { pantalla: "TA3", texto: "Sellado de boletos", ruta: "/sellado", icono: "candado", grupo: "Operación" },
-  { pantalla: "A7", texto: "Finanzas", ruta: "/finanzas", icono: "finanzas", cola: "A7", grupo: "Dinero" },
-  { pantalla: "A8", texto: "Entregas", ruta: "/entregas", icono: "entregas", cola: "A8", grupo: "Dinero" },
+  { pantalla: "A3", texto: "Perfiles", ruta: "/perfiles", icono: "usuarios", cola: "A3", grupo: "Operación", permiso: "perfiles.ver" },
+  { pantalla: "A4", texto: "Revisión de rifas", ruta: "/rifas", icono: "rifas", cola: "A4", grupo: "Operación", permiso: "rifas.ver" },
+  { pantalla: "A5", texto: "Autorizaciones", ruta: "/autorizaciones", icono: "autorizacion", cola: "A5", grupo: "Operación", permiso: "autorizaciones.ver" },
+  { pantalla: "A6", texto: "Sorteos", ruta: "/sorteos", icono: "sorteo", cola: "A6", grupo: "Operación", permiso: "sorteos.ver" },
+  { pantalla: "TA2", texto: "Transmisión", ruta: "/sorteos/transmision", icono: "video", grupo: "Operación", permiso: "transmision.ver" },
+  { pantalla: "TA3", texto: "Sellado de boletos", ruta: "/sellado", icono: "candado", grupo: "Operación", permiso: "sellado.ver" },
+  { pantalla: "A7", texto: "Finanzas", ruta: "/finanzas", icono: "finanzas", cola: "A7", grupo: "Dinero", permiso: "finanzas.ver" },
+  { pantalla: "A8", texto: "Entregas", ruta: "/entregas", icono: "entregas", cola: "A8", grupo: "Dinero", permiso: "entregas.ver" },
   { pantalla: "RC", texto: "Respaldos", ruta: "/respaldos", icono: "firma", grupo: "Dinero", permiso: "respaldos.ver" },
   { pantalla: "RG", texto: "Regalos", ruta: "/regalos", icono: "regalo", grupo: "Dinero", permiso: "regalos.ver" },
-  { pantalla: "A9", texto: "Reclamos y fraude", ruta: "/reclamos", icono: "alerta", cola: "A9", grupo: "Dinero" },
-  { pantalla: "A13", texto: "Videos", ruta: "/videos", icono: "video-revisado", cola: "A13", grupo: "Moderación" },
-  { pantalla: "A14", texto: "Reportes", ruta: "/reportes", icono: "reportar", cola: "A14", grupo: "Moderación" },
-  { pantalla: "A15", texto: "Sanciones", ruta: "/sanciones", icono: "bloquear", cola: "A15", grupo: "Moderación" },
-  { pantalla: "A16", texto: "Calidad del asistente", ruta: "/asistente", icono: "asistente", cola: "A16", grupo: "Moderación" },
+  { pantalla: "A9", texto: "Reclamos y fraude", ruta: "/reclamos", icono: "alerta", cola: "A9", grupo: "Dinero", permiso: "reclamos.ver" },
+  { pantalla: "A13", texto: "Videos", ruta: "/videos", icono: "video-revisado", cola: "A13", grupo: "Moderación", permiso: "videos.ver" },
+  { pantalla: "A14", texto: "Reportes", ruta: "/reportes", icono: "reportar", cola: "A14", grupo: "Moderación", permiso: "reportes.ver" },
+  { pantalla: "A15", texto: "Sanciones", ruta: "/sanciones", icono: "bloquear", cola: "A15", grupo: "Moderación", permiso: "sanciones.ver" },
+  { pantalla: "A16", texto: "Calidad del asistente", ruta: "/asistente", icono: "asistente", cola: "A16", grupo: "Moderación", permiso: "asistente.ver" },
   { pantalla: "JR", texto: "Juego responsable", ruta: "/juego", icono: "reloj", grupo: "Moderación", permiso: "juego.ver" },
-  { pantalla: "A10", texto: "Bitácora", ruta: "/bitacora", icono: "bitacora", grupo: "Control" },
-  { pantalla: "A11", texto: "Configuración", ruta: "/configuracion", icono: "ajustes", grupo: "Control" },
-  { pantalla: "A12", texto: "Fiscalización", ruta: "/fiscalizacion/rifas", icono: "auditar", grupo: "Control" },
+  { pantalla: "A10", texto: "Bitácora", ruta: "/bitacora", icono: "bitacora", grupo: "Control", permiso: "bitacora.ver" },
+  { pantalla: "A11", texto: "Configuración", ruta: "/configuracion", icono: "ajustes", grupo: "Control", permiso: "configuracion.ver" },
+  { pantalla: "A12", texto: "Fiscalización", ruta: "/fiscalizacion/rifas", icono: "auditar", grupo: "Control", permiso: "fiscalizacion.ver" },
 ];
 
 /** Menú de la autoridad (A12 y TA4): todo es de solo lectura. */

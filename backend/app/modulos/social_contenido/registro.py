@@ -37,6 +37,8 @@ def _al_iniciar() -> None:
     eventos.suscribir("usuario.cuenta_actualizada", relaciones.al_actualizar_cuenta)
     eventos.suscribir("pregunta.creada", gustos.al_preguntar)
     eventos.suscribir("pago.estado_cambiado", gustos.al_pagar)
+    eventos.suscribir("reserva.creada", gustos.al_reservar)
+    eventos.suscribir("rifa.abierta", gustos.al_abrir_rifa)
     eventos.suscribir("usuario.cuenta_eliminada", gustos.al_eliminar_cuenta)
     orden_panel.registrar()
 

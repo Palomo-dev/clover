@@ -91,7 +91,7 @@ export function ComboGastos() {
                 </span>
               </p>
             ) : null}
-            <p className="rw-c-pequeno rw-co-contador">{plan.gastos?.nota ?? 'El porcentaje es de ejemplo. Confírmalo con tu contador.'}</p>
+            <p className="rw-c-pequeno rw-co-contador">{plan.gastos?.nota ?? 'El porcentaje es una referencia. Confírmalo con tu contador.'}</p>
           </section>
         ) : null
       }

@@ -111,7 +111,7 @@ def test_moneda_distinta_no_emite_y_queda_para_revisar(cliente, db):
 def test_rechazado_y_despues_aprobado_se_devuelve_una_vez(cliente, db):
     esc = a.escenario(cliente, db, vendidos_extra=0)
     pago = _pendiente(cliente, db, esc, [500])
-    assert _avisar(cliente, pago, "rechazado").json()["efecto"] == "numeros_liberados"
+    assert _avisar(cliente, pago, "rechazado").json()["efecto"] == "reserva_sigue_activa"
     r = _avisar(cliente, pago, evento="EV-TARDE")
     assert r.json() == {
         "evento_id": "EV-TARDE",

@@ -1,5 +1,5 @@
 /** «¿En qué ciudad estás?» (tablero LugarInicio). Se abre al tocar «Elige tu ciudad», nunca al abrir la app. */
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { useRepositorio } from "@/datos/repositorio";
@@ -17,6 +17,10 @@ export default function Ciudad() {
   const [mirando, setMirando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
 
+  /* Al terminar vuelve a la pestaña desde donde se abrió. */
+  const { de } = useLocalSearchParams<{ de?: string }>();
+  const seguir = () => router.dismissTo(de === "descubrir" ? "/descubrir" : "/rifas?orden=cerca");
+
   const salir = () => (router.canGoBack() ? router.back() : router.replace("/rifas"));
   const usar = async () => {
     setMirando(true);
@@ -28,7 +32,7 @@ export default function Ciudad() {
       const m = await repo.municipioPorUbicacion(u);
       if (!m) return setFallo("Parece que estás fuera de Colombia. Elige en la lista de qué ciudad quieres ver rifas.");
       elegir(ciudadDe(m, "dispositivo"));
-      router.dismissTo("/rifas?orden=cerca");
+      seguir();
     } catch {
       setFallo("No pudimos mirar en qué ciudad estás. Revisa tu conexión.");
     } finally {
@@ -41,7 +45,7 @@ export default function Ciudad() {
       centrada
       onAtras={salir}
       testID="ciudad"
-      capas={<HojaLugar visible={hoja} buscar onCerrar={() => setHoja(false)} onElegir={() => router.dismissTo("/rifas?orden=cerca")} />}
+      capas={<HojaLugar visible={hoja} buscar onCerrar={() => setHoja(false)} onElegir={seguir} />}
     >
       <Centrado
         icono="ubicacion"

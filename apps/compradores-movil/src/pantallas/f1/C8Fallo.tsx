@@ -1,6 +1,7 @@
 /**
  * C8 · Pago fallido o reserva vencida (`?motivo=pago|vencida`; `sin_confirmar` cuando la pasarela no dio
- * respuesta clara). Dice si hubo cobro, libera los números y muestra su estado en vivo. «Volver a elegir» abre C4
+ * respuesta clara). Dice si hubo cobro. Tras un pago rechazado la reserva sigue hasta que venza: «Intentar de nuevo»
+ * vuelve al pago con ella. Si ya no sirve, suelta los números, muestra su estado en vivo y «Volver a elegir» abre C4
  * con los que sigan libres ya marcados. Sin gesto de volver: se sale con cerrar.
  */
 import { fecha, type EstadoNumero, type Numero } from "@clover/datos-compradores";
@@ -25,17 +26,19 @@ export default function C8Fallo() {
       const enCurso = compra.enCursoPara(reservaId);
       const base = enCurso ?? (reservaId !== RESERVA_PENDIENTE ? await r.reserva(reservaId) : null);
       if (!base) throw new Error("Sin reserva");
-      /* Al fallar el pago, los números se liberan aunque quede tiempo de reserva. */
-      if (motivo !== "vencida" && reservaId !== RESERVA_PENDIENTE) await r.liberarReserva(reservaId).catch(() => undefined);
+      const reserva = motivo === "pago" && reservaId !== RESERVA_PENDIENTE ? await r.reserva(reservaId).catch(() => null) : null;
+      const viva = reserva !== null && reserva.vigente !== false && Date.parse(reserva.vence) > Date.now();
+      if (!viva && motivo !== "vencida" && reservaId !== RESERVA_PENDIENTE) await r.liberarReserva(reservaId).catch(() => undefined);
       const numeros: Numero[] = await Promise.all(base.numeros.map((n) => r.buscarNumero(base.rifaId, n)));
-      return { rifaId: base.rifaId, numeros };
+      return { rifaId: base.rifaId, numeros, viva };
     },
     [reservaId, motivo],
   );
 
+  const viva = carga.estado === "listo" && carga.datos.viva;
   useEffect(() => {
-    if (carga.estado === "listo") compra.setEnCurso(null);
-  }, [carga.estado]);
+    if (carga.estado === "listo" && !viva) compra.setEnCurso(null);
+  }, [carga.estado, viva]);
 
   const cerrar = () => {
     if (router.canDismiss()) router.dismissAll();
@@ -48,10 +51,11 @@ export default function C8Fallo() {
 
   const datos = carga.estado === "listo" ? carga.datos : null;
   const libres = datos?.numeros.filter((n) => n.estado === "disponible").map((n) => n.numero) ?? [];
-  const tomados = datos?.numeros.filter((n) => n.estado !== "disponible").map((n) => n.numero) ?? [];
+  const tomados = viva ? [] : datos?.numeros.filter((n) => n.estado !== "disponible").map((n) => n.numero) ?? [];
 
-  const volverAElegir = () => {
+  const seguir = () => {
     if (!datos) return;
+    if (viva) return router.replace(`/compra/${reservaId}`);
     router.replace(libres.length > 0 ? `/numeros/${datos.rifaId}?numeros=${libres.join(",")}` : `/numeros/${datos.rifaId}`);
   };
   const duda = motivo === "sin_confirmar";
@@ -61,7 +65,7 @@ export default function C8Fallo() {
       ? "Pasaron los 10 minutos sin recibir el pago. No se hizo ningún cobro."
       : duda
         ? "Aún no sabemos si se hizo. Si se hizo y no hay boleto, te devolvemos todo."
-        : "La pasarela lo rechazó. No se hizo ningún cobro.";
+        : `La pasarela lo rechazó. No se hizo ningún cobro.${viva ? ` ${datos?.numeros.length === 1 ? "Tu número sigue reservado" : "Tus números siguen reservados"} mientras se acaba el tiempo.` : ""}`;
 
   return (
     <Pantalla sinZonaInferior testID="c8">
@@ -75,7 +79,7 @@ export default function C8Fallo() {
         </View>
 
         <Seccion titulo="Tus números">
-          {carga.estado === "error" ? <ErrorCarga onReintentar={carga.reintentar} /> : <ListaDeNumeros numeros={datos?.numeros ?? null} />}
+          {carga.estado === "error" ? <ErrorCarga onReintentar={carga.reintentar} /> : <ListaDeNumeros numeros={datos?.numeros ?? null} viva={viva} />}
           {tomados.length > 0 ? <Texto nivel="pie" tono="2">{`El ${listaConY(tomados)} ya no está disponible. Puedes elegir otro.`}</Texto> : null}
         </Seccion>
 
@@ -84,8 +88,8 @@ export default function C8Fallo() {
         <LineaResponsable />
       </Desplazable>
       <Dock>
-        <Boton onPress={volverAElegir} deshabilitado={!datos}>
-          Volver a elegir
+        <Boton onPress={seguir} deshabilitado={!datos}>
+          {viva ? "Intentar de nuevo" : "Volver a elegir"}
         </Boton>
       </Dock>
     </Pantalla>
@@ -93,20 +97,21 @@ export default function C8Fallo() {
 }
 
 /** Los números de la reserva con su estado de ahora. */
-function ListaDeNumeros({ numeros }: { numeros: Numero[] | null }) {
+function ListaDeNumeros({ numeros, viva }: { numeros: Numero[] | null; viva: boolean }) {
   const tema = useTema();
   if (!numeros) return <Esqueleto alto={112} />;
+  const etiqueta = (n: Numero) => (viva ? "Reservado para ti" : ETIQUETA[n.estado]);
   return (
     <Grupo>
       {numeros.map((n, i) => (
         <View
           key={n.numero}
           accessible
-          accessibilityLabel={`${n.numero}, ${ETIQUETA[n.estado]}`}
+          accessibilityLabel={`${n.numero}, ${etiqueta(n)}`}
           style={{ minHeight: 60, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: i < numeros.length - 1 ? 1 : 0, borderBottomColor: tema.borde }}
         >
           <Texto style={{ ...mono, fontSize: 24, lineHeight: 30 }}>{n.numero}</Texto>
-          <Etiqueta tono={n.estado === "disponible" ? "exito" : "neutra"}>{ETIQUETA[n.estado]}</Etiqueta>
+          <Etiqueta tono={viva || n.estado === "disponible" ? "exito" : "neutra"}>{etiqueta(n)}</Etiqueta>
         </View>
       ))}
     </Grupo>

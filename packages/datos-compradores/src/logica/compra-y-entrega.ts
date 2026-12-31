@@ -395,7 +395,7 @@ export function tituloEscritura(v: NonNullable<Reclamo['vivienda']>): 'Ya es tuy
 // ---- El sorteo ---------------------------------------------------------------------------------
 
 const TITULOS_PASO = ['Se cierra la lista de boletos', 'Se pide el número al azar', 'Llega el número', 'Las últimas cifras dan el ganador'] as const;
-const ESPERA_PASO = ['', '', 'Unos 90 segundos después', 'Al instante'] as const;
+const ESPERA_PASO = ['', '', 'Segundos después', 'Al instante'] as const;
 
 /** Los pasos del sorteo con las palabras de siempre; el estado y las horas salen de la fuente. */
 export function pasosDelSorteo(s: Pick<SorteoRifa, 'tipo' | 'pasos' | 'momento'> & Partial<Pick<SorteoRifa, 'listaSellada'>>, ahora: Date): { titulo: string; texto: string; estado: 'hecho' | 'actual' | 'pendiente' }[] {

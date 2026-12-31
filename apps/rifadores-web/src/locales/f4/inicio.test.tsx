@@ -70,7 +70,7 @@ describe('R6 · Inicio', () => {
     montar(<Inicio />);
     const vacio = await screen.findByRole('region', { name: 'Aún no tienes rifas' });
     expect(within(vacio).getByRole('link', { name: 'Crear mi primera rifa' }).getAttribute('href')).toBe('/crear/premio');
-    expect(screen.getByText('Tienes 2 rifas en marzo')).toBeTruthy();
+    expect(screen.getByText('Puedes crear 2 rifas en marzo')).toBeTruthy();
     expect(screen.getByRole('link', { name: /Completa tu perfil público/ }).getAttribute('href')).toBe('/perfil');
     expect(screen.getByRole('link', { name: /Registra tu cuenta bancaria/ }).getAttribute('href')).toBe('/cuenta/banco');
     expect(screen.getByRole('link', { name: /Repasa las reglas/ }).getAttribute('href')).toBe('/reglas');

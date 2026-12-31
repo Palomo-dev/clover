@@ -35,6 +35,9 @@ export default function EstadoVerificacion() {
   const notificaciones = usePermiso("notificaciones");
   const enEjemplo = useRepositorio().origen === "ejemplo";
   const reglas = useCarga((r) => r.obtenerReglas()).datos;
+  const rifador = useCarga((r) => r.obtenerRifador()).datos;
+  /** Con la cuenta ya registrada no se vuelve a pedir. */
+  const conCuenta = !enEjemplo && Boolean(rifador?.cuentaBancaria);
   const [ofrecer, setOfrecer] = useState(p.variante === "notificaciones");
 
   const forzada: Variante | null = VARIANTES.includes(p.variante as Variante) ? (p.variante as Variante) : p.variante === "notificaciones" ? "revision" : null;
@@ -202,13 +205,13 @@ export default function EstadoVerificacion() {
         </Bloque>
         <Seccion titulo="Qué sigue">
           <Grupo>
-            <Fila icono="banco" titulo="Registra tu cuenta bancaria" detalle="Ahí te desembolsamos" onPress={registrarCuenta} />
+            {conCuenta ? null : <Fila icono="banco" titulo="Registra tu cuenta bancaria" detalle="Ahí te desembolsamos" onPress={registrarCuenta} />}
             <Fila icono="regalo" titulo="Crea tu primera rifa" detalle="El premio lo verificamos en cada rifa" onPress={prepararRifa} />
           </Grupo>
         </Seccion>
       </>
     );
-    accion = <Boton texto="Registrar mi cuenta" iconoFinal="adelante" bloque onPress={registrarCuenta} />;
+    accion = conCuenta ? <Boton texto="Crear mi rifa" iconoFinal="adelante" bloque onPress={prepararRifa} /> : <Boton texto="Registrar mi cuenta" iconoFinal="adelante" bloque onPress={registrarCuenta} />;
   } else if (variante === "revision" || variante === "videollamada") {
     const video = variante === "videollamada";
     const correo = perfil.medio === "correo";
@@ -247,7 +250,7 @@ export default function EstadoVerificacion() {
         </View>
         <Seccion titulo="Mientras tanto">
           <Grupo>
-            <Fila icono="banco" titulo="Registra tu cuenta bancaria" onPress={registrarCuenta} />
+            {conCuenta ? null : <Fila icono="banco" titulo="Registra tu cuenta bancaria" onPress={registrarCuenta} />}
             <Fila icono="regalo" titulo="Prepara el borrador de tu rifa" onPress={prepararRifa} />
             {notificaciones.estado === "concedido" ? (
               <Fila icono="notificaciones" titulo="Te avisamos la respuesta" detalle="Con una notificación" />
@@ -275,7 +278,7 @@ export default function EstadoVerificacion() {
         {enlace ? (
           <Boton texto="Entrar" etiqueta="Entrar a la videollamada" icono="video" variante="compra" onPress={() => void Linking.openURL(enlace).catch(() => undefined)} style={{ flex: 1 }} />
         ) : (
-          <Boton texto="Continuar" variante="compra" onPress={registrarCuenta} style={{ flex: 1 }} />
+          <Boton texto="Continuar" variante="compra" onPress={conCuenta ? prepararRifa : registrarCuenta} style={{ flex: 1 }} />
         )}
       </View>
     );

@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 /** Piezas de moderación: la sanción que se elige en un reporte (A14), los videos (A13) y las conversaciones. */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Hilo } from "@/datos/tipos/moderacion";
-import { sancionarReporte } from "@/acciones/moderacion";
+import { rechazarVideo, sancionarReporte } from "@/acciones/moderacion";
 import { Conversacion, burbujasDe } from "./conversacion";
 import { finSuspension } from "./formularios";
 import { DialogoDescartar, DialogoSancionar } from "./reportes";
 import { mmss } from "./textos";
+import { DialogoRechazarVideo } from "./videos";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/acciones/moderacion", () => ({
@@ -31,6 +32,26 @@ const AHORA = "2026-12-04T10:42:00-05:00";
 const base = { abierto: true, hrefCerrar: "/reportes", hrefDespues: "/reportes", id: "RP-00510", alias: "juanca88", reportes: 3, ahora: AHORA };
 const dato = (nombre: string) => new FormData(document.querySelector("form") as HTMLFormElement).get(nombre);
 const suspender = { ...base, borrador: { sancion: { tipo: "suspension" as const, dias: 30 as const } } };
+
+describe("rechazar un video (A13)", () => {
+  it("cada error sale junto a su campo y se va al corregirlo", async () => {
+    vi.mocked(rechazarVideo).mockResolvedValueOnce({ ok: false, mensaje: "Elige al menos un motivo de la lista.", campos: { motivos: "Elige al menos un motivo de la lista." } });
+    render(<DialogoRechazarVideo abierto hrefCerrar="/videos" hrefDespues="/videos" id="VD-1" rifador="Celulares" />);
+    const enviar = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "Rechazar video" })));
+    const nota = screen.getByLabelText("Nota para el rifador (la ve tal cual)");
+    await enviar();
+    expect(screen.getByRole("alert").closest("fieldset")).toBe(screen.getByRole("group"));
+    expect(nota.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.click(screen.getAllByRole("checkbox")[0] as HTMLElement);
+    expect(screen.queryByRole("alert")).toBeNull();
+    vi.mocked(rechazarVideo).mockResolvedValueOnce({ ok: false, mensaje: "Escribe la nota.", campos: { motivo_detalle: "Escribe la nota." } });
+    await enviar();
+    expect(nota.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(nota, { target: { value: "Quita el teléfono del video." } });
+    expect(nota.getAttribute("aria-invalid")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
 
 describe("la sanción de un reporte (A14)", () => {
   it("suspensión de 30 días: título, fecha de fin, efecto y botón como en el tablero", () => {

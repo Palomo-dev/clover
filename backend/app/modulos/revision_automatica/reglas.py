@@ -518,6 +518,11 @@ def foto(db: Session, usuario_id: uuid.UUID, vista: AnalisisFoto | None, minimos
         dice = vista.texto_en_pantalla
         contacto = textos.tipo_contacto(dice or "")
         promesa = next(iter(textos.frases(dice or "", textos.PROMESAS)), None)
+        codigo = vista.detalles.get("contacto")
+        if contacto:
+            muestra = "Muestra un teléfono, enlace o correo."
+        else:
+            muestra = SIN_MEDIR if dice is None else "No los tiene."
         salida = [
             con_minimo(
                 "adultos",
@@ -536,13 +541,9 @@ def foto(db: Session, usuario_id: uuid.UUID, vista: AnalisisFoto | None, minimos
             ),
             condicion(
                 "contacto",
-                "No muestra teléfonos ni enlaces",
-                dice is not None and contacto is None,
-                SIN_MEDIR
-                if dice is None
-                else "No los tiene."
-                if contacto is None
-                else "Muestra un teléfono, enlace o correo.",
+                "No muestra teléfonos, enlaces ni códigos",
+                dice is not None and contacto is None and codigo is None,
+                codigo or muestra,
             ),
             condicion(
                 "promesas",
@@ -618,7 +619,7 @@ def video(
         salida.append(
             condicion(
                 "contacto_dicho",
-                "Ni dice ni muestra teléfonos o enlaces",
+                "Ni dice ni muestra teléfonos, enlaces o códigos",
                 contacto is None,
                 sin_contacto
                 if contacto is None
@@ -626,6 +627,8 @@ def video(
             )
         )
         salida.append(_lugar_dicho(db, rifa_video, dicho))
+        copia = visto.detalles.get("copiado")
+        salida.append(condicion("copiado", "No es de otro rifador", copia is None, copia or "No se parece a otro."))
     if primero:
         salida.append(siempre_persona("primer_video", "Ya publicó otro video", "Es el primer video de este rifador."))
     sancion = proveedores.obtener("sanciones").vigente(db, rifador_id)

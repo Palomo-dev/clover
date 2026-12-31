@@ -14,7 +14,7 @@ import type {
   SancionPedida,
 } from "@/datos/tipos/moderacion";
 import { leerToken } from "@/locales/sesion";
-import { aEstado, avisar, type EstadoAccion } from "./comun";
+import { aEstado, avisar, conNombres, type EstadoAccion } from "./comun";
 
 const texto = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const marcado = (fd: FormData, k: string) => fd.get(k) === "on" || fd.get(k) === "si";
@@ -74,7 +74,7 @@ export async function deshacerAprobacionVideo(_: EstadoAccion, fd: FormData) {
 }
 
 export async function rechazarVideo(_: EstadoAccion, fd: FormData) {
-  return correr(fd, (r, t) => r.rechazarVideo(t, id(fd) as IdVideo, motivoDe(fd)));
+  return conNombres(await correr(fd, (r, t) => r.rechazarVideo(t, id(fd) as IdVideo, motivoDe(fd))), { nota_rifador: "motivo_detalle", motivo_codigo: "motivos" });
 }
 
 // ───────────────────────────── A14 · Reportes ─────────────────────────────

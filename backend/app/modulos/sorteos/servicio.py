@@ -8,6 +8,7 @@
     pedir_confirmacion(db, sorteo_id, responsable, nota, actor)  # A6: le avisa a quien puede confirmar
     pedir_nueva_captura(db, sorteo_id, fuente, nota, actor)  # A6: marca la captura; no cuenta hasta reemplazarla
     listar_sorteos(db, estado=None) / detalle_sorteo(db, sorteo_id, usuario)
+    por_atender(db) -> list[tuple]                           # A6: lo que espera a una persona, para el menú
     calendario(db, mes) -> list[dict]                        # A6: días del mes con sorteos y pendientes
     validar_correccion(db, sorteo_id, datos, actor) -> dict  # A6: doble aprobación «sorteo.corregir» (pedir)
     aplicar_correccion(db, aprobacion, actor) -> dict        # A6: al aprobar; no hace commit
@@ -29,9 +30,9 @@ from typing import Any
 
 import structlog
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core import eventos, proveedores, reloj, validacion
 from app.core.dinero import en_su_moneda, formato_pb, formato_pesos
@@ -53,6 +54,7 @@ from app.modulos.pagos import servicio as pagos
 from app.modulos.rifadores.modelos import CuentaBancaria, TipoCuenta
 from app.modulos.rifas import azar, ciclo, garantias, premios, reglas
 from app.modulos.rifas.modelos import EstadoRifa, HistorialEstadoRifa, Rifa, TipoSorteo
+from app.modulos.sorteos import fechas
 from app.modulos.sorteos.esquemas import SolicitudCaptura
 from app.modulos.sorteos.modelos import (
     MAQUINA_SORTEO,
@@ -1097,6 +1099,47 @@ def _correcciones_pendientes(db: Session, sorteo_ids: list[uuid.UUID]) -> set[st
             )
         )
     )
+
+
+def por_atender(db: Session) -> list[tuple[datetime, datetime | None]]:
+    """La fecha y el plazo de cada rifa que espera a una persona: las de la pestaña «Pendientes» de Sorteos. Son las que
+    tienen una duda del resultado, un sorteo con número aleatorio sin hacer, un ganador sin vender y sin fecha nueva, o
+    un cambio de fecha por firmar. Lo que Clover sigue leyendo solo no espera a nadie."""
+    from app.modulos.sorteos import cambio_fecha, lectura
+
+    ahora = reloj.ahora()
+    otro = aliased(Sorteo)
+    ultimo = select(func.max(otro.intento)).where(otro.rifa_id == Sorteo.rifa_id).scalar_subquery()
+    no_vendido = Rifa.estado == EstadoRifa.GANADOR_NO_VENDIDO
+    salida: dict[uuid.UUID, tuple[datetime, datetime | None]] = {}
+    for s in db.scalars(
+        select(Sorteo)
+        .join(Rifa, Rifa.id == Sorteo.rifa_id)
+        .where(
+            Sorteo.intento == ultimo,
+            or_(
+                and_(no_vendido, or_(Sorteo.estado == EstadoSorteo.CONFIRMADO, Sorteo.intento == 1)),
+                and_(
+                    ~no_vendido,
+                    Sorteo.estado == EstadoSorteo.PROGRAMADO,
+                    Sorteo.fecha_sorteo <= ahora,
+                    or_(Sorteo.duda.is_not(None), Sorteo.tipo != TipoSorteo.LOTERIA),
+                ),
+            ),
+        )
+    ):
+        salida[s.rifa_id] = (s.fecha_sorteo, lectura.decidir_antes(s) if s.duda else None)
+    por_firmar = select(Aprobacion.objeto_id).where(
+        Aprobacion.accion == cambio_fecha.ACCION, Aprobacion.estado == EstadoAprobacion.PENDIENTE
+    )
+    vigente = fechas.vigente_sql()
+    for rifa_id, fecha in db.execute(
+        select(Rifa.id, vigente).where(
+            Rifa.codigo.in_(por_firmar), Rifa.estado.in_(fechas.ANTES_DEL_SORTEO), vigente > ahora
+        )
+    ):
+        salida.setdefault(rifa_id, (fecha, None))
+    return list(salida.values())
 
 
 def listar_sorteos(

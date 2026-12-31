@@ -305,7 +305,7 @@ const SIN_CLOVER = [
 
 export function BoletoAnulado({ v }: { v: VerificacionValida }) {
   return (
-    <Respuesta tono="negro" icono="cerrar" titulo="Está anulado" texto="Ya no participa. El número volvió a quedar libre." numero={v.boleto.numero}>
+    <Respuesta tono="negro" icono="cerrar" titulo="Está anulado" texto="Ya no participa. Ese número no se vuelve a vender." numero={v.boleto.numero}>
       <CabezaRifa numero={v.boleto.numero} tono="no" rifa={v.rifa.nombre} rifador={v.rifador.nombre} verificado={v.rifador.verificado} v={v} />
       {v.anulacion && (
         <Datos

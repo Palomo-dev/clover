@@ -32,6 +32,18 @@ describe("C9 · Boletos", () => {
     expect(routerMock().push).toHaveBeenCalledWith("/premio/b-0058");
   });
 
+  it("un combo de nevera sin foto sale con los dibujos de sus premios, no con la lavadora de la categoría", async () => {
+    const [primero] = await repoCon().boletos();
+    const premios = ["Nevera Mabe 420 L", "Televisor Samsung 55"].map((nombre, i) => ({ id: `p${i}`, orden: i + 1, nombre, valor: 1_000_000 }));
+    const rifa = { ...primero!.rifa, nombre: "Combo de cocina", categoria: "Electrodomésticos" as const, portada: undefined, esCombo: true, premios };
+    await render(
+      <ProveedorDePrueba repositorio={repoCon({ boletos: async () => [{ ...primero!, rifa }] })}>
+        <C9Boletos />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByTestId(`foto-${rifa.id}`)).toBeTruthy();
+  });
+
   it("cada rifa sale con la foto de su premio; sin foto, con el dibujo", async () => {
     const [primero, ...resto] = await repoCon().boletos();
     const boletos = [{ ...primero!, rifa: { ...primero!.rifa, portada: "https://fotos.ejemplo/premio.webp" } }, ...resto];

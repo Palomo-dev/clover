@@ -272,7 +272,8 @@ export function crearSocial(ctx: ContextoSocial): MetodosSociales {
 
     async perfilComprador(id) {
       const catalogo = ctx.catalogo();
-      if (await miAlias(id)) return S.perfilCompradorDe(await llamar('GET /cuenta/perfil-social'), base, await catalogo);
+      // Su propia foto va como ruta, igual que la de un grupo: si no la muestra a otros, solo se entrega con su sesión.
+      if (await miAlias(id)) return S.perfilCompradorDe(await llamar('GET /cuenta/perfil-social'), '', await catalogo);
       const perfil = S.perfilCompradorDe(await llamar('GET /compradores/{alias}', { ruta: { alias: aliasDe.get(id) ?? id } }), base, await catalogo);
       aliasDe.set(perfil.id, perfil.alias);
       return perfil;

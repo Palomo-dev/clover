@@ -19,6 +19,7 @@ import type {
   ArchivoParaSubir,
   ArchivoSubido,
   BorradorRifa,
+  CompradorDeRifa,
   Categoria,
   Conversacion,
   CuentaBancaria,
@@ -66,6 +67,7 @@ import {
   type ExtractoApi,
   type SellosApi,
 } from './cierre';
+import { mensajeDeTipo } from '../validaciones';
 import type * as C from './contrato';
 import { enBogota, instante, soloFecha } from './fechas';
 import { crearServiciosApi, OPERACIONES_SERVICIOS } from './servicios';
@@ -153,6 +155,7 @@ export const OPERACIONES_API = [
   'bajarCompraMinima',
   'obtenerVentas',
   'listarVentasRecientes',
+  'listarCompradores',
   'ventasDeTodas',
   'obtenerMapa',
   'obtenerBloques',
@@ -713,8 +716,10 @@ function datosNuevos(d: C.RifaDetalle): Pick<Rifa, 'nivelGarantias' | 'nivelNomb
   };
 }
 
+type Conteo = Pick<Rifa, 'vendidos' | 'reservados' | 'disponibles'>;
+
 /** `RifaDetalle` del contrato → `Rifa` del dominio. `vendidos` y `reservados` vienen aparte. */
-export function rifaDesdeDetalle(d: C.RifaDetalle, conteo: { vendidos: number; reservados: number } = { vendidos: 0, reservados: 0 }): Rifa {
+export function rifaDesdeDetalle(d: C.RifaDetalle, conteo: Conteo = { vendidos: 0, reservados: 0 }): Rifa {
   const sorteo = d.sorteo.fecha_sorteo ? enBogota(d.sorteo.fecha_sorteo) : null;
   // Solo los hechos (enviada, observaciones, corregida, radicada, autorizada, en venta). `en_revision`
   // marca dónde va la rifa, no es un hecho: si se tomara, R13 lo leería como una corrección.
@@ -757,6 +762,7 @@ export function rifaDesdeDetalle(d: C.RifaDetalle, conteo: { vendidos: number; r
     creada: enBogota(d.creada_en).fecha,
     vendidos: conteo.vendidos,
     reservados: conteo.reservados,
+    ...(typeof conteo.disponibles === 'number' ? { disponibles: conteo.disponibles } : {}),
     enlace: d.enlace ?? '',
     puedeDescartar: d.puede_descartar ?? false,
     ...nuevos,
@@ -806,6 +812,8 @@ export function borradorDesdeDetalle(d: C.RifaDetalle): BorradorRifa {
     actualizado: enBogota(d.actualizada_en).instante,
     ...datosNuevos(d),
   };
+  // El servidor responde «todo el país» aunque nadie lo haya elegido: en el borrador, ese paso sigue pendiente.
+  if ((d.sorteo as Partial<C.SorteoSalida>).lugar_elegido === false) delete b.lugar;
   if (d.numeros.cantidad) b.boletos = d.numeros.cantidad;
   if (d.numeros.precio) b.precio = d.numeros.precio;
   if (d.sorteo.loteria?.codigo) b.loteria = d.sorteo.loteria.codigo as IdLoteria;
@@ -1326,10 +1334,12 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     return Promise.all(r.items.map(async (fila) => ({ fila, detalle: fila.detalle ?? (await detalle(fila.codigo)) })));
   }
 
-  async function conteo(codigo: string): Promise<{ vendidos: number; reservados: number }> {
+  const conteoDeInicio = (a: C.RifaInicio): Conteo => ({ vendidos: a.vendidos ?? 0, reservados: a.reservados ?? 0, ...(typeof a.disponibles === 'number' ? { disponibles: a.disponibles } : {}) });
+
+  async function conteo(codigo: string): Promise<Conteo> {
     const inicio = await conSesion<C.InicioRespuesta>('/rifador/inicio');
     const activa = inicio.rifas_activas.find((r) => r.codigo === codigo);
-    if (activa) return { vendidos: activa.vendidos ?? 0, reservados: activa.reservados ?? 0 };
+    if (activa) return conteoDeInicio(activa);
     const fila = (await filas()).find((f) => f.codigo === codigo);
     return { vendidos: fila?.vendidos ?? 0, reservados: 0 };
   }
@@ -1362,7 +1372,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       const { uri } = archivo as { uri: string };
       datos.append('archivo', { ...archivo, ...(leerArchivo ? { bytes: () => leerArchivo(uri) } : {}) } as unknown as Blob);
     }
-    const a = await conSesion<C.ArchivoSalida>('/archivos', { method: 'POST', body: datos });
+    const a = await conSesion<C.ArchivoSalida>('/archivos', { method: 'POST', body: datos }).catch((e: unknown) => {
+      // El servidor nombra todos los tipos que recibe; aquí los documentos van solo en PDF y eso es lo que se ofrece.
+      throw e instanceof ErrorRepositorio && e.codigoApi === 'TIPO_NO_PERMITIDO' ? new ErrorRepositorio(e.codigo, mensajeDeTipo(proposito), e.codigoApi, e.detalles) : e;
+    });
     return { referencia: a.referencia, proposito, nombre: a.nombre, tipo: a.tipo_contenido, tamano: a.tamano };
   }
 
@@ -1430,7 +1443,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   return {
     ...crearServiciosApi({ conSesion, protegida, pedir, pedirCrudo, todas, subir, rutaRifa, fotoDe: (ruta) => fotoCompleta(urlApi, ruta), olvidar: memoria.olvidar }, verificacionDesdeApi),
     origen: 'api',
-    olvidar: memoria.olvidar,
+    olvidar: () => {
+      memoria.olvidar();
+      numerosCache.clear();
+    },
 
     // ---- Sesión y reglas
     obtenerSesion: async () => {
@@ -1652,7 +1668,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       const [i, todas] = await Promise.all([conSesion<C.InicioRespuesta>('/rifador/inicio'), filasConDetalle()]);
       const rifas = await Promise.all(
         i.rifas_activas.map(async (a) =>
-          rifaDesdeDetalle(todas.find((x) => x.fila.codigo === a.codigo)?.detalle ?? (await detalle(a.codigo)), { vendidos: a.vendidos ?? 0, reservados: a.reservados ?? 0 }),
+          rifaDesdeDetalle(todas.find((x) => x.fila.codigo === a.codigo)?.detalle ?? (await detalle(a.codigo)), conteoDeInicio(a)),
         ),
       );
       // El inicio todavía no trae los mensajes sin leer: los da su propio contador. Si falla, queda sin número.
@@ -1841,7 +1857,14 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     guardarGastos: (id, quienPaga) => cambiarPlan(id, `/gastos`, 'PUT', { quien_paga: quienPaga }),
 
     // ---- Vender y cerrar
-    obtenerVentas: async (rifaId) => ventasDesdeApi(await conSesion<C.VentasRifaRespuesta>(`/rifador/rifas/${encodeURIComponent(rifaId)}/ventas`)),
+    obtenerVentas: async (rifaId) => {
+      // Lo que queda a la venta lo dice el conteo de números: el de un boleto devuelto no es vendido ni disponible.
+      const [ventas, n] = await Promise.all([
+        conSesion<C.VentasRifaRespuesta>(`/rifador/rifas/${encodeURIComponent(rifaId)}/ventas`),
+        numeros(rifaId).catch(() => null),
+      ]);
+      return { ...ventasDesdeApi(ventas), ...(n ? { disponibles: n.conteos.disponibles } : {}) };
+    },
     ventasDeTodas: async () =>
       (await conSesion<C.VentasDeUnaRifa[]>('/rifador/ventas')).map((v) => ({
         rifaId: v.ventas.rifa_codigo,
@@ -1853,6 +1876,23 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
         `/rifador/rifas/${encodeURIComponent(rifaId)}/ventas/recientes?pagina=1&por_pagina=${Math.max(1, Math.min(100, limite))}`,
       );
       return r.items.map((x) => ventaDesdeApi(x, urlApi));
+    },
+    listarCompradores: async (rifaId, { orden = 'recientes', alias = '', cuantos = 20 } = {}) => {
+      const items: CompradorDeRifa[] = [];
+      const porPagina = Math.max(1, Math.min(100, cuantos));
+      let total = 0;
+      for (let pagina = 1; items.length < cuantos; pagina += 1) {
+        const filtro = new URLSearchParams({ orden, ...(alias.trim() ? { alias: alias.trim() } : {}), pagina: String(pagina), por_pagina: String(porPagina) });
+        const r = await conSesion<C.Pagina_CompradorDeRifa_>(`${rutaRifa(rifaId)}/compradores?${filtro.toString()}`);
+        total = r.total;
+        for (const c of r.items) {
+          // Si alguien compra mientras se piden las páginas, una persona puede salir en dos.
+          if (items.some((x) => x.clave === c.clave)) continue;
+          items.push({ clave: c.clave, alias: c.alias, boletos: c.boletos, ultimaCompra: enBogota(c.ultima_compra).instante, ...(c.numero !== null ? { numero: c.numero } : {}), ...fotoCompleta(urlApi, c.foto_url) });
+        }
+        if (pagina >= r.paginas) break;
+      }
+      return { items: items.slice(0, cuantos), total };
     },
     obtenerMapa: async (rifaId, rango) => {
       const n = await numeros(rifaId);

@@ -1,14 +1,19 @@
 """Motor, sesión y base declarativa de SQLAlchemy."""
 
-from collections.abc import Iterator
+import asyncio
+from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Any
+from weakref import WeakKeyDictionary
 
+from anyio import CancelScope
 from sqlalchemy import BigInteger, DateTime, MetaData, create_engine
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import obtener_settings
+from app.core.errores import ErrorClover
 
 CONVENCION_NOMBRES = {
     "ix": "ix_%(column_0_label)s",
@@ -27,6 +32,14 @@ class Base(DeclarativeBase):
     }
 
 
+CONEXIONES, CONEXIONES_EXTRA = 10, 20
+# Cuántas peticiones usan la base al mismo tiempo. Las demás hacen fila sin ocupar ni conexión ni hilo: si entraran
+# todas, unas tendrían la conexión y otras el hilo que la primera necesita para seguir, y se vencería la espera de
+# todas. Quedan libres unas conexiones para los trabajos de fondo y para cerrar las que van terminando.
+TURNOS = CONEXIONES + CONEXIONES_EXTRA - 6
+ESPERA_TURNO = 25.0  # segundos; menos que lo que espera el balanceador
+_filas: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakKeyDictionary()
+
 _motor: Engine | None = None
 _motor_aparte: Engine | None = None
 _fabrica: sessionmaker[Session] | None = None
@@ -41,8 +54,8 @@ def configurar_motor(url: str | None = None) -> Engine:
     _motor = create_engine(
         url or obtener_settings().database_url,
         pool_pre_ping=True,
-        pool_size=10,
-        max_overflow=20,
+        pool_size=CONEXIONES,
+        max_overflow=CONEXIONES_EXTRA,
         pool_timeout=10,
         # Una consulta que lleva un minuto ya no la espera nadie: se corta y devuelve su conexión.
         connect_args={"options": "-c timezone=America/Bogota -c statement_timeout=60000"},
@@ -89,15 +102,52 @@ def soltar(db: Session) -> None:
     cuando la respuesta terminó de salir: sin esto, treinta personas mirando dejan sin base a las demás. Lo ya leído se
     puede seguir usando; lo que no se guardó, se pierde."""
     db.close()
+    turno = db.info.pop("turno", None)
+    if turno is not None:
+        turno.dejar_desde_otro_hilo()
 
 
-def obtener_db() -> Iterator[Session]:
-    """Dependencia de FastAPI: una sesión por petición. Los servicios hacen commit explícito."""
+class _Turno:
+    """El lugar de una petición entre las que usan la base. Se deja una sola vez."""
+
+    def __init__(self, fila: asyncio.Semaphore) -> None:
+        self._fila, self._bucle, self._puesto = fila, asyncio.get_running_loop(), True
+
+    def dejar(self) -> None:
+        if self._puesto:
+            self._puesto = False
+            self._fila.release()
+
+    def dejar_desde_otro_hilo(self) -> None:
+        self._bucle.call_soon_threadsafe(self.dejar)
+
+
+async def _tomar_turno() -> _Turno:
+    bucle = asyncio.get_running_loop()
+    fila = _filas.get(bucle)
+    if fila is None:
+        fila = _filas[bucle] = asyncio.Semaphore(TURNOS)
+    try:
+        async with asyncio.timeout(ESPERA_TURNO):
+            await fila.acquire()
+    except TimeoutError:
+        raise ErrorClover(
+            "MUCHA_GENTE", "Hay mucha gente al mismo tiempo. Espera un momento e inténtalo de nuevo.", 503
+        ) from None
+    return _Turno(fila)
+
+
+async def obtener_db() -> AsyncIterator[Session]:
+    """Dependencia de FastAPI: una sesión por petición, cuando le toca su turno. Los servicios hacen commit."""
+    turno = await _tomar_turno()
     db = nueva_sesion()
+    db.info["turno"] = turno
     try:
         yield db
-    except Exception:
-        db.rollback()
-        raise
     finally:
-        db.close()
+        # Aunque la persona haya cerrado la página, la conexión se devuelve. `close` deshace lo que no se guardó.
+        try:
+            with CancelScope(shield=True):
+                await run_in_threadpool(db.close)
+        finally:
+            turno.dejar()

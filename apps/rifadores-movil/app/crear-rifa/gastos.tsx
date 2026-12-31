@@ -101,7 +101,7 @@ export default function Gastos() {
         </Tarjeta>
       ) : null}
       <Texto nivel="pie" tono="secundario">
-        {plan.gastos?.nota ?? "El porcentaje es de ejemplo. Confírmalo con tu contador."}
+        {plan.gastos?.nota ?? "El porcentaje es una referencia. Confírmalo con tu contador."}
       </Texto>
     </MarcoPaso>
   );

@@ -373,11 +373,6 @@ const TEXTO_EJEMPLO: Record<string, string> = {
   telefono: 'Llámanos al 300 000 0000, de lunes a sábado.',
 };
 
-/** Lo que alguien ha comprado en una rifa: alias, boletos y total. */
-export function useCompras(alias: string, rifaId?: string) {
-  return useDatos(async (r) => (rifaId ? (await r.listarVentasRecientes(rifaId, 100)).filter((v) => v.comprador.alias === alias) : []), [alias, rifaId ?? '']);
-}
-
 /** R23 · Conversación con quien compró. */
 export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; alCambiar: () => void; lista?: ReactNode }) {
   const variante = useVariante();
@@ -396,7 +391,8 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
     },
     [conv.id],
   );
-  const compras = useCompras(alias, conv.rifaId);
+  // Por conversación y no por alias: dos personas sin alias no se mezclan.
+  const ficha = useDatos((r) => r.obtenerFichaComprador(conv.id), [conv.id]);
   const { locales, enviar, reintentar, enviarFoto, enviarRifa } = useEnvio(conv.id, alCambiar);
   const [texto, setTexto] = useState(TEXTO_EJEMPLO[variante] ?? '');
   const [sugerido, setSugerido] = useState(false);
@@ -428,9 +424,9 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
   const hilo: MensajeHilo[] = d ? juntar(variante === 'auto-no' ? EJEMPLO_NO_SUPO : d.mensajes, locales) : locales;
   const ref = useAlFinal(reportada ? 0 : hilo.length + (d ? 1 : 0));
 
-  const ventas = compras.estado === 'listo' ? compras.datos : [];
-  const boletos = ventas.flatMap((v) => v.boletos).sort((a, b) => a - b);
-  const primeraCompra = ventas.map((v) => v.instante).sort()[0];
+  const quien = ficha.estado === 'listo' ? ficha.datos : null;
+  const compra = quien?.compras.find((c) => c.rifaId === conv.rifaId);
+  const numeros = [...(compra?.numeros ?? [])].sort((a, b) => a - b);
   const silenciada = Boolean(actual.silenciada);
   const [ejemploBloqueada, setEjemploBloqueada] = useState(variante === 'bloqueada');
   const bloqueadaAhora = Boolean(actual.bloqueada) || ejemploBloqueada;
@@ -475,7 +471,7 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
       nivel={2}
       inicio={<Av alias={alias} foto={conv.foto} lado={44} />}
       titulo={alias}
-      {...(boletos.length ? { apoyo: `Compró ${plural(boletos.length, 'boleto', 'boletos')}` } : {})}
+      {...(compra ? { apoyo: `Compró ${plural(compra.boletos, 'boleto', 'boletos')}` } : {})}
       acciones={
         <MenuMas
           etiqueta="Más opciones"
@@ -614,26 +610,26 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
           <div className="rw-m-persona">
             <Av alias={alias} foto={conv.foto} lado={72} />
             <h2>{alias}</h2>
-            {d?.rifa ? <p>{boletos.length ? `Compró en ${d.rifa.titulo}` : 'Todavía no ha comprado en esta rifa'}</p> : null}
-            {boletos.length && primeraCompra ? (
+            {d?.rifa && quien ? <p>{compra ? `Compró en ${d.rifa.titulo}` : 'Todavía no ha comprado en esta rifa'}</p> : null}
+            {compra ? (
               <>
                 <dl>
                   <div>
                     <dt>Boletos</dt>
-                    <dd>{formatearCantidad(boletos.length)}</dd>
+                    <dd>{formatearCantidad(compra.boletos)}</dd>
                   </div>
                   <div>
                     <dt>Pagó</dt>
-                    <dd>{formatearPesos(ventas.reduce((n, v) => n + v.total, 0))}</dd>
+                    <dd>{formatearPesos(compra.pagado)}</dd>
                   </div>
-                  <div>
-                    <dt>Primera compra</dt>
-                    <dd>
-                      {formatearFecha(primeraCompra)}
-                    </dd>
-                  </div>
+                  {quien?.primeraCompra ? (
+                    <div>
+                      <dt>Primera compra</dt>
+                      <dd>{formatearFecha(quien.primeraCompra)}</dd>
+                    </div>
+                  ) : null}
                 </dl>
-                <p className="rw-m-persona__numeros">{listaDeBoletos(boletos)}</p>
+                <p className="rw-m-persona__numeros">{listaDeBoletos(numeros)}</p>
               </>
             ) : null}
             <Boton compacto variante="secundario" href={perfil} comoEnlace={Link}>

@@ -23,10 +23,11 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.aprobaciones import servicio as aprobaciones
 from app.modulos.aprobaciones.esquemas import AprobacionSalida, RechazoAprobacion, SegundaAprobacion
 from app.modulos.pagos import servicio as pagos
-from app.modulos.rifas import ciclo, facturas, servicio, tramites
+from app.modulos.rifas import ciclo, compradores, facturas, servicio, tramites
 from app.modulos.rifas.esquemas import (
     AccionPanelSalida,
     AccionTramiteSalida,
+    CompradorDeRifa,
     CompraMinimaEntrada,
     DecisionEntrada,
     DesistimientoEntrada,
@@ -257,6 +258,23 @@ def poliza(
     rifa = servicio.rifa_del_rifador(db, codigo, usuario, bloquear=True)
     servicio.guardar_poliza(db, rifa, cuerpo.model_dump(exclude_unset=True), parcial)
     return _detalle(db, codigo)
+
+
+@router.get(
+    "/rifador/rifas/{codigo}/compradores",
+    response_model=Pagina[CompradorDeRifa],
+    tags=RIFADOR,
+    summary="Quiénes compraron: una fila por persona con el total de sus boletos vigentes (R14)",
+)
+def compradores_de_rifa(
+    codigo: str,
+    orden: compradores.Orden = Query("recientes", description="recientes: última compra; boletos: quien más lleva"),
+    alias: str = Query("", max_length=60, description="Parte del alias"),
+    pag: Paginacion = Depends(paginacion),
+    usuario: Usuario = Depends(solo_rifador),
+    db: Session = Depends(obtener_db),
+) -> Pagina[Any]:
+    return compradores.listar(db, servicio.rifa_del_rifador(db, codigo, usuario), pag, orden, alias)
 
 
 @router.get(

@@ -172,7 +172,7 @@ export function ConducirSorteo({
           </ul>
         </Pieza>
         <AvisoEscena icono="bloquear" titulo="Nadie pide el número a mano">
-          Armar solo deja listo el sorteo. A las {hms(d.sorteo)} el sistema envía la solicitud al contrato. Si algo de la lista falla, no se arma y se avisa a la autoridad.
+          Armar solo deja listo el sorteo. A las {hms(d.sorteo)} el sistema pide el número solo. Si algo de la lista falla, no se arma y se avisa a la autoridad.
         </AvisoEscena>
       </Escena>
     );
@@ -228,9 +228,9 @@ export function ConducirSorteo({
         <Pieza titulo="Lo que va a pasar">
           <FilasEscena
             filas={[
-              { que: hms(d.sorteo), valor: "Solicitud al contrato" },
-              { que: "Unos segundos después", valor: "Confirmaciones en la red" },
-              { que: "Respuesta", valor: "Número y prueba, verificada en la cadena" },
+              { que: hms(d.sorteo), valor: "El sistema pide el número" },
+              { que: "Unos segundos después", valor: "Llega el número con su prueba" },
+              { que: "Comprobación", valor: "Clover comprueba la prueba antes de usarlo" },
               { que: "Ganador", valor: `Últimas ${d.cifras} cifras · ¿se vendió?` },
               { que: "Publicación", valor: "Página, app y transmisión, sin que nadie la toque" },
             ]}
@@ -240,7 +240,7 @@ export function ConducirSorteo({
           <p className="pn-tenue">
             {t
               ? `${t.primera.quien === yo ? "Propusiste" : `${quienPropuso} propuso`} detener el sorteo a las ${hora(t.primera.cuando)}: «${t.motivo.detalle}». Falta la segunda persona.`
-              : "Desde ahora nadie puede cambiar la lista, el contrato ni la hora. Solo se puede detener, con las dos personas y un motivo."}
+              : "Desde ahora nadie puede cambiar la lista ni la hora. Solo se puede detener, con las dos personas y un motivo."}
           </p>
           {detener &&
             (detener.bloqueo ? (
@@ -351,8 +351,8 @@ export function ConducirSorteo({
                   ocultos={ocultos}
                   casilla={{
                     nombre: "vio",
-                    texto: "Vi el sorteo y los datos coinciden con la cadena de bloques.",
-                    falta: "Marca la casilla: viste el sorteo y los datos coinciden con la cadena de bloques.",
+                    texto: "Vi el sorteo y los datos coinciden con la prueba.",
+                    falta: "Marca la casilla: viste el sorteo y los datos coinciden con la prueba.",
                   }}
                   textoBoton="Firmar el acta"
                   etiqueta="Firmar el acta"
@@ -480,7 +480,7 @@ export function ConducirSorteo({
           )
         }
       >
-        <AvisoEscena icono="alerta" mal titulo="La solicitud sigue abierta en la cadena">
+        <AvisoEscena icono="alerta" mal titulo="Seguimos esperando el número">
           La transmisión continúa y muestra «Estamos esperando el número». Nunca se descarta un número que ya llegó.
         </AvisoEscena>
         <Pieza titulo="Qué hacer, con doble control">

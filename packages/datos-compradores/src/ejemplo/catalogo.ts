@@ -437,7 +437,7 @@ export const boletosAnulados: BoletoAnulado[] = [
     valor: 80000,
     codigo: 'CLV-0311-9TX4',
     anuladoEn: '2026-11-25T09:15:00-05:00',
-    motivo: 'La pasarela de pagos revirtió el pago. El número volvió a quedar disponible.',
+    motivo: 'La pasarela de pagos revirtió el pago. Ese número no se vuelve a vender.',
   },
 ];
 

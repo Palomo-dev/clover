@@ -213,7 +213,7 @@ const LISTA_TRACER: ListaVendidosSellada = {
 const MENSAJE_REPORTE = 'Gracias. El reporte va al equipo de Clover y queda en la bitácora que revisa la autoridad.';
 const AVISO_LEGAL = '+18 · Juega con responsabilidad';
 const NOTA_VIDEO =
-  'El resultado no depende de la transmisión: el número quedó en la cadena de bloques y cualquiera puede revisarlo.';
+  'El resultado no depende de la transmisión: el número queda publicado con su prueba y cualquiera puede revisarlo.';
 
 // ---------------------------------------------------------------------------------------------
 // Sello (TC1)
@@ -459,7 +459,7 @@ function transmisionDe(escenario: EscenarioSorteo): TransmisionSorteo {
       corte: {
         titulo: 'La transmisión se cortó un momento',
         texto:
-          'El sorteo sigue igual: el número sale de la cadena de bloques, no del video. Si la imagen no vuelve, mira el paso a paso aquí abajo o en las redes.',
+          'El sorteo sigue igual: el número no sale del video. Si la imagen no vuelve, mira el paso a paso aquí abajo o en las redes.',
       },
     };
   }
@@ -1030,7 +1030,7 @@ export function crearTransparenciaEjemplo(d: DependenciasTransparencia): Metodos
         enlace: `https://goclover.app/sorteos/${codigo}`,
         notaDominio:
           'La norma pide que esta página esté «dentro del dominio principal que registre el Operador Tecnológico» (p. 35). Si Clover va en alianza, el enlace es del operador (sorteos.[operador].com.co/…) y Clover lo inserta; si Clover es operador propio, es este.',
-        pie: 'Los resultados quedan guardados aquí y en la cadena de bloques.',
+        pie: 'Los resultados quedan guardados aquí con su prueba.',
       };
     },
 

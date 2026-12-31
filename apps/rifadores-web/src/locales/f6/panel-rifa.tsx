@@ -223,7 +223,7 @@ function Panel({ d, viejo, variante, recargar }: { d: DatosPanel; viejo: boolean
   const cifras: CifrasPanel = {
     vendidos,
     reservados,
-    disponibles: rifa.boletos - vendidos - reservados,
+    disponibles: sinVentas || cerrada || variante === 'minimo-ultimos' ? rifa.boletos - vendidos : ventas.disponibles,
     recaudo: cerrada || sinVentas || variante === 'minimo-ultimos' ? vendidos * rifa.precio : ventas.recaudo,
     hoy: ventas.hoy,
   };

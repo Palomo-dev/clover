@@ -118,11 +118,11 @@ export interface OpcionesApi {
   /** Para pruebas o entornos sin `fetch` global. */
   fetch?: typeof fetch;
   /**
-   * Fuera de ensayo: abre la pasarela real (vista web) y resuelve cuando la persona vuelve.
-   * En ensayo la pasarela es simulada y la decide `pagar` con la ruta de ensayo del contrato.
+   * Abre la página de la pasarela (`pagoExterno`). Mientras tanto, `pagar` sigue preguntando por el resultado.
+   * Con la pasarela simulada no se usa: `pagar` decide el final con la ruta de ensayo del contrato.
    */
   abrirPasarela?: (url: string, referencia: string) => Promise<void>;
-  /** Espera máxima por el resultado del pago, en milisegundos. Por defecto, 2 minutos. */
+  /** Espera máxima por el resultado del pago, en milisegundos. Por defecto, 2 minutos (15 si se paga afuera). */
   esperaPagoMs?: number;
   /** Cada cuánto se consulta el resultado del pago, en milisegundos. Por defecto, 1.500. */
   intervaloPagoMs?: number;
@@ -362,6 +362,9 @@ function codigoPorEstado(estado: number): CodigoError {
   }
 }
 
+/** Los datos de `registrar` que la API puede rechazar por separado. */
+export type CampoRegistro = 'nombre' | 'apellido' | 'documento';
+
 /** `detalle` de un `ErrorDatos` que viene de la API. */
 export interface DetalleErrorApi {
   estado: number;
@@ -376,8 +379,8 @@ export interface DetalleErrorApi {
   faltan?: string[];
   /** En `registro_incompleto` y `registro_por_actualizar`: la pantalla a la que llevar («registro_jugador»). */
   pantalla?: string;
-  /** En los errores de `guardarDatosJugador`: el texto de cada campo con problema. */
-  campos?: Partial<Record<keyof DatosJugador, string>>;
+  /** En los errores de `guardarDatosJugador` y de `registrar`: el texto de cada campo con problema. */
+  campos?: Partial<Record<keyof DatosJugador | CampoRegistro, string>>;
   /** En `ventas_suspendidas`: por qué. */
   motivo?: string;
   /** En `fuera_de_lugar` y `lugar_desconocido`: dónde se vende la rifa y dónde está la persona. */
@@ -435,6 +438,34 @@ function conCampos(e: unknown): unknown {
   const campo = (campoApi ? M.CAMPOS_JUGADOR[campoApi] : undefined) ?? CAMPO_DEL_ERROR[d.codigoApi];
   if (!campo) return e;
   return new ErrorDatos(e.codigo, e.message, { ...d, campos: { [campo]: e.message } });
+}
+
+const CAMPOS_REGISTRO: Readonly<Record<string, CampoRegistro>> = {
+  nombres: 'nombre',
+  apellidos: 'apellido',
+  tipo_documento: 'documento',
+  numero_documento: 'documento',
+  DOCUMENTO_INVALIDO: 'documento',
+  DOCUMENTO_YA_REGISTRADO: 'documento',
+  DOCUMENTO_NO_EDITABLE: 'documento',
+};
+
+/** Error de `registrar` con `detalle.campos`: el texto de la API bajo el dato que hay que corregir. */
+function conCamposRegistro(e: unknown): unknown {
+  if (!(e instanceof ErrorDatos)) return e;
+  const d = (e.detalle ?? {}) as DetalleErrorApi;
+  const lista = Array.isArray(d.detalles?.campos) ? (d.detalles.campos as { campo?: unknown; problema?: unknown }[]) : [];
+  const campos: Partial<Record<CampoRegistro, string>> = {};
+  for (const { campo, problema } of lista) {
+    const suyo = CAMPOS_REGISTRO[String(campo)];
+    if (!suyo || typeof problema !== 'string') continue;
+    // «nombres»: escribe máximo 80 caracteres. → Escribe máximo 80 caracteres.
+    const texto = problema.replace(/^«[^»]*»:\s*/, '');
+    campos[suyo] ??= texto.charAt(0).toUpperCase() + texto.slice(1);
+  }
+  const uno = CAMPOS_REGISTRO[String(d.detalles?.campo)] ?? CAMPOS_REGISTRO[d.codigoApi ?? ''];
+  if (uno) campos[uno] = e.message;
+  return Object.keys(campos).length > 0 ? new ErrorDatos(e.codigo, e.message, { ...d, campos }) : e;
 }
 
 function codigoApiDe(e: unknown): string | undefined {
@@ -976,8 +1007,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   }
 
   /** Consulta el resultado de la compra hasta que sea definitivo (C7 o C8). */
-  async function esperarResultado(id: Id, referencia: string): Promise<ResultadoPago> {
-    const limite = Date.now() + (opciones.esperaPagoMs ?? 120_000);
+  async function esperarResultado(id: Id, referencia: string, maximoMs = 120_000): Promise<ResultadoPago> {
+    const limite = Date.now() + (opciones.esperaPagoMs ?? maximoMs);
     for (let vez = 1; ; vez++) {
       const r = await llamar('GET /reservas/{reserva_id}/resultado', { ruta: { reserva_id: id }, encabezados: tokenDe(id) });
       const resultado = M.resultadoPagoDe(r, referencia);
@@ -1617,7 +1648,9 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
     async registrar(datos) {
       exigirSesion();
-      return M.compradorDe(await llamar('PUT /usuarios/yo/datos', { cuerpo: M.datosCompradorDe(datos) }));
+      return M.compradorDe(
+        await llamar('PUT /usuarios/yo/datos', { cuerpo: M.datosCompradorDe(datos) }).catch((e: unknown) => Promise.reject(conCamposRegistro(e))),
+      );
     },
 
     async registrarTelefono(token, plataforma) {
@@ -1895,7 +1928,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     },
 
     async liberarReserva(id) {
-      // Una reserva pagada, cancelada (pago rechazado) o vencida ya no se puede liberar: se pregunta antes
+      // Una reserva pagada, cancelada o vencida ya no se puede liberar: se pregunta antes
       // para no pedir un DELETE que la API responde con 409 (y que el navegador anota como error de consola).
       let vigente = true;
       try {
@@ -1939,6 +1972,12 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
           const previa = d?.detalles?.referencia;
           if (d?.codigoApi !== 'PAGO_EN_CURSO' || typeof previa !== 'string') throw e;
           referencia = previa;
+          if (typeof d.detalles?.url_pasarela === 'string') url = d.detalles.url_pasarela;
+        }
+        if (url && /^https?:/.test(url)) {
+          if (!opciones.abrirPasarela) throw new ErrorDatos('no_implementado', 'Aquí no se puede abrir la página de pagos.');
+          await opciones.abrirPasarela(url, referencia);
+          return await esperarResultado(reservaId, referencia, 15 * 60_000);
         }
         if ((await entorno()).es_ensayo) {
           // Pasarela simulada del contrato: quien paga decide el final del pago.
@@ -1948,14 +1987,21 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
           });
         } else if (opcionesPago.simularRechazo) {
           throw new ErrorDatos('no_implementado', 'El rechazo simulado solo existe en el entorno de ensayo.');
-        } else if (url && opciones.abrirPasarela) {
-          await opciones.abrirPasarela(url, referencia);
         }
         return await esperarResultado(reservaId, referencia);
       } catch (e) {
         if (e instanceof ErrorDatos && e.codigo === 'reserva_vencida') return { estado: 'reserva_vencida' };
         throw e;
       }
+    },
+
+    async pagoExterno() {
+      return (await entorno()).pago_externo === true;
+    },
+
+    async resultadoPago(reservaId, referencia) {
+      exigirSesion();
+      return esperarResultado(reservaId, referencia);
     },
 
     // Boletos y premio ----------------------------------------------------------------------------
@@ -1969,11 +2015,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       // Cada boleto ya trae código, fecha de compra, valor y titular: no se pide su detalle.
       // La rifa completa (premio, garantías, resultado) sale de su ficha, una vez por rifa.
       const memo = memoRifas();
-      await Promise.all(grupos.map((g) => memo(g.rifa.codigo)));
+      // El titular llega completo: con dos nombres o dos apellidos, el corto («Laura R.») es el de su cuenta.
+      const dudoso = grupos.some((g) => g.boletos.some((b) => M.apellidoDudoso(b.titular)));
+      const [yo] = await Promise.all([dudoso ? llamar('GET /usuarios/yo').catch(() => null) : null, ...grupos.map((g) => memo(g.rifa.codigo))]);
       const salida: BoletoConRifa[] = [];
       for (const g of grupos) {
         const { rifa, rifador } = await memo(g.rifa.codigo);
-        for (const b of g.boletos) salida.push({ boleto: M.boletoDeLista(b, g), rifa, rifador });
+        for (const b of g.boletos) salida.push({ boleto: M.boletoDeLista(b, g, yo), rifa, rifador });
       }
       return salida;
     },

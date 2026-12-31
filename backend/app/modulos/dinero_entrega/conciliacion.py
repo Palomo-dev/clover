@@ -20,7 +20,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import BigInteger, case, cast, delete, exists, func, select
+from sqlalchemy import BigInteger, case, cast, delete, exists, func, select, text
 from sqlalchemy.orm import Session, aliased
 
 from app.core import eventos, reloj
@@ -200,12 +200,22 @@ def leer_corte(
 ) -> CortePasarela:
     """Les pide a las pasarelas lo que movieron entre el corte anterior y las 06:00 de esa fecha. `duplicados`
     (solo ensayo) agrega un segundo cobro del mismo pago."""
-    fecha = fecha or reloj.hoy_bogota()
+    hoy = reloj.hoy_bogota()
+    fecha = fecha or hoy
+    if fecha > hoy:
+        raise ErrorClover(
+            "CORTE_EN_EL_FUTURO",
+            f"El {comun.fecha_txt(fecha)} todavía no llega. Elige hoy o un día anterior.",
+            422,
+            {"campo": "fecha"},
+        )
     corte_en = _hora_del_corte(fecha)
     desde = db.scalar(select(func.max(CortePasarela.corte_en)).where(CortePasarela.fecha < fecha))
     quienes = _las_del_corte(db, corte_en)
     # Todas o ninguna: con el reporte de una sola, los pagos de la otra parecerían boletos sin pago.
     lineas = [(quien.nombre, x) for quien in quienes for x in _reporte(db, quien, desde, corte_en)]
+    # Uno a la vez por día: si el corte es nuevo no hay fila que bloquear, y dos lecturas lo crearían dos veces.
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:c, 0))"), {"c": f"corte:{fecha.isoformat()}"})
     corte = db.scalar(select(CortePasarela).where(CortePasarela.fecha == fecha).with_for_update())
     if corte is None:
         corte = CortePasarela(id=uuid.uuid4(), fecha=fecha, corte_en=corte_en, origen="", leido_en=reloj.ahora())

@@ -5,6 +5,7 @@
  * y casilla obligatoria si la acción los pide; errores con role="alert", junto a su campo.
  */
 import { conservar } from "@/locales/envio";
+import { ErroresDelDialogo, useErrores } from "@/locales/errores";
 import { useActionState, useId, type ReactNode } from "react";
 import type { OpcionMotivo } from "@/datos/tipos/comun";
 import type { EstadoAccion } from "@/acciones/comun";
@@ -37,6 +38,7 @@ export function DialogoAccion({
   ancho,
   motivo,
   casilla,
+  campos = [],
   children,
   despues,
 }: {
@@ -54,22 +56,24 @@ export function DialogoAccion({
   motivo?: MotivoDialogo;
   /** Casilla obligatoria: «Revisé el desglose y la cuenta de destino.» */
   casilla?: { nombre: string; texto: string; marcada?: boolean };
+  /** Los campos que van en `children` y muestran su propio error (`CamposDialogo`). */
+  campos?: string[];
   children?: ReactNode;
   despues?: ReactNode;
 }) {
   const [estado, enviar, enviando] = useActionState(accion, ESTADO_INICIAL);
-  const errorMotivo = motivo ? estado.campos?.motivo_detalle : undefined;
+  const errores = useErrores(estado, [...campos, ...(motivo ? ["motivo_detalle"] : []), ...(casilla ? [casilla.nombre] : [])]);
+  const errorMotivo = errores.de("motivo_detalle");
   const idCasilla = useId();
-  const errorCasilla = casilla ? estado.campos?.[casilla.nombre] : undefined;
-  const errorGeneral = estado.ok === false && !errorMotivo && !errorCasilla ? estado.mensaje : undefined;
+  const errorCasilla = casilla ? errores.de(casilla.nombre) : undefined;
   return (
     <Dialogo titulo={titulo} abierto={abierto} hrefCerrar={hrefCerrar} {...(detalle ? { detalle } : {})} {...(ancho ? { ancho } : {})}>
-      <form action={enviar} onSubmit={conservar(enviar)} className="pn-dialogo__forma" noValidate>
+      <form action={enviar} onSubmit={conservar(enviar)} onChange={errores.alCambiar} className="pn-dialogo__forma" noValidate>
         <input type="hidden" name="volver" value={hrefCerrar} />
         {Object.entries(ocultos).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
         ))}
-        {children}
+        <ErroresDelDialogo value={errores.de}>{children}</ErroresDelDialogo>
         {motivo && (
           <CampoMotivo
             id="dlg-motivo"
@@ -106,9 +110,9 @@ export function DialogoAccion({
           </div>
         )}
         {despues}
-        {errorGeneral && (
+        {errores.general && (
           <p className="cl-campo__error" role="alert">
-            {errorGeneral}
+            {errores.general}
           </p>
         )}
         <PieDialogo hrefCerrar={hrefCerrar} texto={textoBoton} tono={tono} enviando={enviando} />

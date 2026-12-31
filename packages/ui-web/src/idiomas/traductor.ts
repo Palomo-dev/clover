@@ -60,6 +60,8 @@ interface Patron {
   busca: RegExp;
   huecos: string[];
   valor: string;
+  /** Empieza contando («{n} premios»): sin una cifra es otra frase («Todos los premios») y no se traduce a medias. */
+  cuenta: boolean;
 }
 
 export function crearTraductor(idioma: CodigoIdioma, catalogo: Catalogo): Traducir {
@@ -78,7 +80,7 @@ export function crearTraductor(idioma: CodigoIdioma, catalogo: Catalogo): Traduc
       huecos.push(p);
       return "(.+?)";
     });
-    patrones.push({ busca: new RegExp(`^${partes.join("")}$`), huecos, valor });
+    patrones.push({ busca: new RegExp(`^${partes.join("")}$`), huecos, valor, cuenta: c.startsWith("{n} ") });
   }
   // Primero la clave con más texto fijo: la más precisa.
   const fijo = (p: Patron) => p.busca.source.replace(/\(\.\+\?\)/g, "").length;
@@ -91,7 +93,7 @@ export function crearTraductor(idioma: CodigoIdioma, catalogo: Catalogo): Traduc
     for (const p of patrones) {
       const m = p.busca.exec(s);
       // Un hueco no se come el punto medio: esas líneas se traducen por partes.
-      if (!m || m.slice(1).some((x) => x.includes(" · ") || x.startsWith("· "))) continue;
+      if (!m || (p.cuenta && !/\d/.test(m[1] ?? "")) || m.slice(1).some((x) => x.includes(" · ") || x.startsWith("· "))) continue;
       return p.valor.replace(/\{(\w+)\}/g, (_, h: string) => {
         const v = m[p.huecos.indexOf(h) + 1] ?? "";
         return exactas.get(v) ?? una(v) ?? localizar(v, idioma);

@@ -26,9 +26,10 @@ export const ENLACES: Record<string, string> = { "RF-00142": "goclover.app/r/mdv
 
 /** Compradores recientes de R14 (el repositorio trae otras ventas recientes). */
 export interface CompradorPanel {
+  /** Distingue las filas: varias personas pueden no tener alias. */
+  clave: string;
   alias: string;
   foto?: string;
-  nombreParcial: string;
   boletos: number;
   /** Hora de la compra de hoy. */
   hora: string;
@@ -40,11 +41,11 @@ export interface CompradorPanel {
 
 export const COMPRADORES: Record<string, CompradorPanel[]> = {
   "RF-00142": [
-    { alias: "laura.r", nombreParcial: "Laura R.", boletos: 1, hora: "09:32", numero: 427 },
-    { alias: "jdmontoya", nombreParcial: "Juan D.", boletos: 4, hora: "08:57" },
-    { alias: "caro.vel", nombreParcial: "Carolina V.", boletos: 2, hora: "08:15" },
-    { alias: "motero.cali", nombreParcial: "Felipe O.", boletos: 10, hora: "07:48" },
-    { alias: "sandra.mz", nombreParcial: "Sandra M.", boletos: 1, hora: "06:20" },
+    { clave: "laura.r", alias: "laura.r", boletos: 1, hora: "09:32", numero: 427 },
+    { clave: "jdmontoya", alias: "jdmontoya", boletos: 4, hora: "08:57" },
+    { clave: "caro.vel", alias: "caro.vel", boletos: 2, hora: "08:15" },
+    { clave: "motero.cali", alias: "motero.cali", boletos: 10, hora: "07:48" },
+    { clave: "sandra.mz", alias: "sandra.mz", boletos: 1, hora: "06:20" },
   ],
 };
 

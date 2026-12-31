@@ -58,6 +58,23 @@ de eso confirma una persona.
 Faltan los videos reales de rifadores: hay que repetir la medida con ellos antes de abrir al público. El tipo de contenido (`FORMATOS`) no está
 medido con videos reales; con menos de 85 % no se usa.
 
+## Letreros, códigos QR y videos copiados
+
+Medido el 2026-12-30, sin videos reales de rifadores:
+
+- **Letreros:** se busca uno cada 2 segundos (antes, 6 veces en todo el video) y se salta la foto que no cambió. Un letrero de 2 segundos lo veía
+  en 2 a 3 de cada 10 videos de un minuto; ahora cae siempre en una foto leída. La marca y el tipo de video siguen saliendo de las mismas 6 fotos
+  con que se midieron. Si el rifador dice la marca, cuenta como haberla leído una vez más.
+- **Códigos QR** (`../qr.py`): leyó 18 de 24 pequeños y mal comprimidos y no inventó ninguno. Los de Clover no se marcan. No se guarda lo que dicen.
+- **Copiado** (`../copias.py`): solo con los números del modelo notó 92 % de las copias, pero acusó mal a 15 % de los videos del mismo modelo.
+  Con la segunda mirada, por foto: nota 97 % y se equivoca en 2,1 %; además tienen que coincidir 3 fotos. Se compara con los 20.000 videos más
+  nuevos de otros rifadores. Un video de fábrica que usen dos rifadores también sale: por eso decide una persona.
+
+## Lo que le gusta a cada persona, por cómo se ve
+
+El promedio de cada video queda guardado en 768 números. Con 3 rifas que le gustaron, `../../orden.py` sube las que se parecen. Con 3.983 fotos de
+119 modelos y personas simuladas, entre los 8 primeros acierta 38 % en vez de 26 % (al azar, 17 %). Falta medirlo con gente de verdad.
+
 ## Qué no distingue
 
 Un carro o una moto eléctricos se ven como los demás: solo cuentan si el rifador lo escribió. Dos productos iguales en el mismo combo tampoco se

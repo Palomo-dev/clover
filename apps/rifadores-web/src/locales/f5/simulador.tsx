@@ -15,7 +15,7 @@ import { Enlace, Nota, SIN_AUTORIZACION } from './piezas';
 
 export type Escenario = 'todo' | 'parcial';
 
-export const NOTA_PORCENTAJES = 'Los boletos que no se vendan no participan. Son estimaciones con porcentajes de ejemplo.';
+export const NOTA_PORCENTAJES = 'Los boletos que no se vendan no participan. Son estimaciones.';
 
 /** Las cuentas de un borrador. Sin precio o sin premio, `listas` es false. */
 export function cuentasDe(b: BorradorRifa, reglas: ReglasRifa): CuentasR8 {

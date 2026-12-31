@@ -283,6 +283,13 @@ def exigir_escritura_panel(db: Session, actor: Usuario, *permisos_pedidos: str) 
     permisos.exigir(db, actor, *permisos_pedidos)
 
 
+def ya_firmada(que: str) -> Conflicto:
+    """Dos personas firmaron a la vez y la otra llegó primero: esta no cuenta como segunda firma."""
+    return Conflicto(
+        "YA_FIRMADA", f"Otra persona ya dio la primera firma de {que}. Actualiza la página para ver cómo va."
+    )
+
+
 def misma_persona(mensaje: str, detalles: dict[str, Any] | None = None) -> Conflicto:
     return Conflicto("MISMA_PERSONA", mensaje, detalles=detalles)
 

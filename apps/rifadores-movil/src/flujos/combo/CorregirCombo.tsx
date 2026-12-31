@@ -2,7 +2,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { agruparMiles, deEse, devueltos, formatearFecha, papelObservado, textoObservacion, type PlanPremios, type PremioCombo, type Rifa } from "@clover/datos-rifadores";
+import { agruparMiles, deEse, devueltos, falloDePapel, formatearFecha, papelObservado, textoObservacion, type PlanPremios, type PremioCombo, type Rifa } from "@clover/datos-rifadores";
 import { mensajeServidor } from "@/datos/errores";
 import { useRepositorio } from "@/datos/repositorio";
 import { Boton, Campo, Icono, Pantalla, Tarjeta, Texto, Vacio } from "@/locales";
@@ -47,7 +47,7 @@ function Corregir({ rifa, premio, titular, hoy, ultimo, volver, onPlan, onSeguir
       onPlan(await repo.guardarPruebaPremio(rifa.id, premio.id, prueba));
       return null;
     } catch (e) {
-      return mensajeServidor(e) ?? SIN_RED;
+      return falloDePapel(e, mensajeServidor(e) ?? SIN_RED);
     }
   };
   // El avalúo se compara con el valor que se está corrigiendo aquí mismo.

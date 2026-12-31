@@ -9,19 +9,26 @@ import uuid
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.core.seguridad import codigo_alfanumerico, huella, token_opaco
 from app.modulos.acceso.modelos import Rol, Sesion, Usuario, UsuarioRol
+from app.modulos.archivos.modelos import Archivo
 from app.modulos.boletos.modelos import Boleto, EstadoBoleto, EstadoNumero
 from app.modulos.catalogo import festivos as calendario
 from app.modulos.catalogo import niveles
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.niveles import NivelGarantias
 from app.modulos.jugadores.modelos import DatosJugador
-from app.modulos.rifadores.modelos import CuentaBancaria, EstadoVerificacion, PerfilRifador, TipoPersona
+from app.modulos.rifadores.modelos import (
+    CuentaBancaria,
+    EstadoVerificacion,
+    PerfilRifador,
+    TipoPersona,
+    VerificacionIdentidad,
+)
 from app.modulos.rifas import garantias, reglas
 from app.modulos.rifas.modelos import EstadoRifa, ModoPoliza, Rifa, RifaLugar
 
@@ -152,6 +159,37 @@ def crear_rifador(
         )
     db.commit()
     return u, token
+
+
+def fotos_identidad(db: Session, usuario_id: uuid.UUID) -> dict[str, str]:
+    """Las tres fotos de una verificación, ya subidas por esa persona."""
+    refs = {}
+    for c in ("cedula_frente", "cedula_reverso", "selfie"):
+        ref = f"ARC-{codigo_alfanumerico(12)}"
+        db.add(
+            Archivo(
+                referencia=ref,
+                propietario_id=usuario_id,
+                proposito="identidad",
+                nombre_original=f"{c}.jpg",
+                tipo_contenido="image/jpeg",
+                tamano=1024,
+                sha256=huella(ref),
+                ruta_interna=f"pruebas/{ref}.jpg",
+                sensible=True,
+            )
+        )
+        refs[f"{c}_ref"] = ref
+    db.flush()
+    return refs
+
+
+def poner_fotos_a_la_verificacion(db: Session) -> None:
+    """La única verificación de la base, como si sus fotos se hubieran subido de verdad y no fueran un texto."""
+    v = db.scalars(select(VerificacionIdentidad)).one()
+    for campo, ref in fotos_identidad(db, v.rifador_id).items():
+        setattr(v, campo, ref)
+    db.commit()
 
 
 def ultimo_codigo(cliente: Any, destino: str, canal: str = "correo") -> str:

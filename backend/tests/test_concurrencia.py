@@ -4,6 +4,7 @@ cruzan, más la defensa en la base (índice único de boletos vigentes)."""
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import func, select
@@ -177,3 +178,25 @@ def test_diez_compras_de_cien_al_azar_caben_justo(db):
     assert all(r == "NUMEROS_NO_DISPONIBLES" for r in resultados if isinstance(r, str)), resultados
     todos = [n for r in listas for n in r]
     assert len(listas) >= 5 and len(todos) == len(set(todos)) == 100 * len(listas)
+
+
+def test_el_numero_ajeno_se_dice_de_una_vez_sin_candados(db, monkeypatch):
+    rifador, _ = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    uno, otro = (db.get(Usuario, i) for i in _compradores(db, 2))
+    servicio.reservar(db, rifa.codigo, [5], 0, uno)
+    monkeypatch.setattr(servicio, "_vencer_reservas", lambda *_a: pytest.fail("siguió por el camino largo"))
+    with pytest.raises(ErrorClover) as e:
+        servicio.reservar(db, rifa.codigo, [5, 6], 0, otro)
+    assert e.value.codigo == "NUMEROS_NO_DISPONIBLES"
+    assert e.value.detalles["no_disponibles"] == [5] and e.value.detalles["disponibles_de_tu_seleccion"] == [6]
+
+
+def test_un_numero_con_la_reserva_vencida_se_puede_volver_a_apartar(db):
+    rifador, _ = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    uno, otro = (db.get(Usuario, i) for i in _compradores(db, 2))
+    vieja = db.get(Reserva, uuid.UUID(str(servicio.reservar(db, rifa.codigo, [5], 0, uno)["id"])))
+    vieja.expira_en = reloj.ahora() - timedelta(seconds=1)
+    db.commit()
+    assert servicio.reservar(db, rifa.codigo, [5], 0, otro)["id"]

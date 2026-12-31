@@ -50,6 +50,26 @@ def test_catalogo_divipola_busqueda_y_departamentos(cliente) -> None:  # type: i
     assert cliente.get("/municipios/99999").json()["error"]["codigo"] == "MUNICIPIO_NO_ENCONTRADO"
 
 
+def test_buscar_municipio_pone_primero_la_ciudad_que_se_escribio(cliente) -> None:  # type: ignore[no-untyped-def]
+    def nombres(q: str, **k) -> list[str]:  # type: ignore[no-untyped-def]
+        return [m["nombre"] for m in cliente.get("/municipios", params={"q": q, **k}).json()["items"]]
+
+    # Palabra completa, luego la que empieza así y luego la que la contiene.
+    assert nombres("cali") == ["SANTIAGO DE CALI", "SAN CALIXTO", "CALIFORNIA", "CALIMA"]
+    # Entre iguales, la capital del departamento.
+    assert nombres("cartagena")[0] == "CARTAGENA DE INDIAS"
+    assert nombres("cucuta")[0] == "SAN JOSÉ DE CÚCUTA"
+    assert nombres("armenia")[0] == "ARMENIA" and len(nombres("armenia")) == 2
+    r = cliente.get("/municipios", params={"q": "armenia"}).json()["items"]
+    assert [m["codigo"] for m in r] == ["63001", "05059"]
+    # El departamento solo no le gana al nombre, y se puede escribir junto con la ciudad.
+    assert nombres("sucre")[0] == "SUCRE"
+    assert nombres("cali valle")[0] == "SANTIAGO DE CALI"
+    # Por páginas no se repite ni se pierde ninguno.
+    todos = nombres("san", por_pagina=100)
+    assert nombres("san", por_pagina=5, pagina=2) == todos[5:10]
+
+
 def test_municipio_cercano_por_la_conexion(cliente) -> None:  # type: ignore[no-untyped-def]
     """Lo anota CloudFront; sin sus cabeceras, o con algo raro en ellas, no se inventa una ciudad."""
 

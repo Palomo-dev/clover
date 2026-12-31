@@ -2,6 +2,8 @@
 
 import re
 
+import pytest
+
 from tests.fabricas import cabeceras, crear_admin, crear_fiscalizador, crear_usuario
 
 
@@ -66,6 +68,27 @@ def test_mayoria_de_edad_obligatoria(cliente):
     )
     assert r.status_code == 422
     assert r.json()["error"]["codigo"] == "MAYORIA_DE_EDAD_REQUERIDA"
+
+
+@pytest.mark.parametrize("campo", ["nombres", "apellidos"])
+def test_el_nombre_no_lleva_numeros(cliente, campo):
+    h = cabeceras(ingresar(cliente, "conumeros@ejemplo.com")["token"])
+    datos = {
+        "nombres": "Ana",
+        "apellidos": "D'Ángelo Núñez-Peña",
+        "tipo_documento": "cc",
+        "numero_documento": "123456780",
+        "mayor_de_edad": True,
+        "acepta_terminos": True,
+        "autoriza_datos": True,
+    }
+    r = cliente.put("/usuarios/yo/datos", headers=h, json={**datos, campo: "Ana 3"})
+    e = r.json()["error"]
+    assert (r.status_code, e["codigo"], e["detalles"]["campo"]) == (422, "DATO_INVALIDO", campo)
+    assert cliente.put("/usuarios/yo/datos", headers=h, json=datos).status_code == 200
+    # Tampoco al cambiarlo después desde la cuenta.
+    r = cliente.patch("/usuarios/yo", headers=h, json={campo: "Ana 3"})
+    assert (r.status_code, r.json()["error"]["detalles"]["campo"]) == (422, campo)
 
 
 def test_ingreso_por_celular_y_reingreso(cliente):

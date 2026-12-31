@@ -37,6 +37,10 @@ ERRORES: dict[str, tuple[str, str]] = {
         "Something went wrong on our side. Try again in a moment.",
         "Algo deu errado do nosso lado. Tente de novo em instantes.",
     ),
+    "Hay mucha gente al mismo tiempo. Espera un momento e inténtalo de nuevo.": (
+        "There are a lot of people at once. Wait a moment and try again.",
+        "Há muita gente ao mesmo tempo. Espere um momento e tente de novo.",
+    ),
     "El cuerpo de la petición pasa de {} KB.": (
         "The request is larger than {0} KB.",
         "A solicitação passa de {0} KB.",
@@ -189,6 +193,10 @@ ERRORES: dict[str, tuple[str, str]] = {
     "Revisa {}: debe tener entre {} y {} caracteres.": (
         "Check {0}: it must have between {1} and {2} characters.",
         "Confira {0}: deve ter entre {1} e {2} caracteres.",
+    ),
+    "Escríbelo como aparece en tu documento, sin números.": (
+        "Enter it as it appears on your ID, with no numbers.",
+        "Digite como aparece no documento, sem números.",
     ),
     "Escribe tus nombres y apellidos como están en tu documento.": (
         "Enter your first and last names as they appear on your ID.",
@@ -391,6 +399,10 @@ ERRORES: dict[str, tuple[str, str]] = {
     "Solo quien paga puede completar este pago.": (
         "Only the person paying can complete this payment.",
         "Só quem paga pode concluir este pagamento.",
+    ),
+    "Este pago se hace en la página de la pasarela.": (
+        "This payment is made on the payment provider's page.",
+        "Este pagamento é feito na página do provedor de pagamentos.",
     ),
     "Todavía no hay pasarela de pagos real configurada.": (
         "Payments aren't available yet.",

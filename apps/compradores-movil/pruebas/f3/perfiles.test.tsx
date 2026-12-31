@@ -8,6 +8,12 @@ import C22OtroComprador from "@/pantallas/f3/C22OtroComprador";
 import C23Privacidad from "@/pantallas/f3/C23Privacidad";
 import { ProveedorDePrueba, crearRepoPrueba } from "../utilidades";
 
+/* El lector de archivos del teléfono no existe en las pruebas. */
+jest.mock("@/datos/documentos", () => ({
+  ...jest.requireActual<object>("@/datos/documentos"),
+  aDataUrl: jest.fn(async (b: Blob) => `data:${b.type};base64,Zm90bw==`),
+}));
+
 const RESPONSABLE = "Juega con responsabilidad · +18 · Aplican condiciones";
 
 describe("C19 · Perfil del rifador", () => {
@@ -84,6 +90,19 @@ describe("C20 · Preguntas", () => {
   });
 });
 
+/** Las direcciones de las imágenes que están pintadas. */
+interface Nodo {
+  props: { source?: { uri?: string } | { uri?: string }[] };
+  children: (Nodo | string)[] | null;
+}
+const imagenes = (n: unknown): string[] => {
+  if (Array.isArray(n)) return n.flatMap(imagenes);
+  if (!n || typeof n === "string") return [];
+  const { props, children } = n as Nodo;
+  const propias = [props.source ?? []].flat().flatMap((s) => (s.uri ? [s.uri] : []));
+  return [...propias, ...imagenes(children)];
+};
+
 describe("C21 · Mi perfil", () => {
   beforeEach(() => reiniciar());
 
@@ -102,6 +121,23 @@ describe("C21 · Mi perfil", () => {
     expect(mockRouter.push).toHaveBeenCalledWith("/perfil/editar");
     await fireEvent.press(screen.getByText("Ver cómo te ven"));
     expect(screen.getByText("Así te ven otros compradores")).toBeTruthy();
+  });
+
+  it("ve su propia foto aunque «Mostrar mi foto» esté apagado: se baja con su sesión", async () => {
+    const repo = crearRepoPrueba();
+    const publico = repo.perfilComprador.bind(repo);
+    repo.perfilComprador = async (id) => ({ ...(await publico(id)), foto: "/perfiles/US-1/foto?v=1" });
+    await repo.guardarPrivacidad({ ...(await repo.privacidad()), mostrarFoto: false });
+    const bajar = jest.spyOn(repo, "descargar").mockResolvedValue({ nombre: "foto.webp", contenido: { type: "image/webp" } } as never);
+    await render(
+      <ProveedorDePrueba repositorio={repo}>
+        <C21MiPerfil />
+      </ProveedorDePrueba>,
+    );
+    await waitFor(() => expect(imagenes(screen.toJSON())).toContainEqual(expect.stringMatching(/^data:image\/webp/)));
+    expect(bajar.mock.calls[0]?.[0]).toMatch(/^\/perfiles\/US-1\/foto/);
+    await fireEvent.press(screen.getByText("Ver cómo te ven"));
+    expect(imagenes(screen.toJSON())).toEqual([]);
   });
 
   it.each([

@@ -2,6 +2,7 @@
 aprobaciones y contracargos, y con dos peticiones a la vez. La custodia nunca queda en contra."""
 
 import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -12,12 +13,19 @@ from sqlalchemy.exc import IntegrityError
 from app.core.db import nueva_sesion
 from app.core.errores import ErrorClover
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.aprobaciones.modelos import Aprobacion
 from app.modulos.boletos.modelos import Boleto
 from app.modulos.dinero_entrega import devoluciones
-from app.modulos.dinero_entrega.modelos import DestinatarioDevolucion, Devolucion, EstadoDestinatario
+from app.modulos.dinero_entrega.modelos import (
+    AsientoIdempotente,
+    DestinatarioDevolucion,
+    Devolucion,
+    EstadoDestinatario,
+)
 from app.modulos.rifas import ciclo
 from app.modulos.rifas.modelos import EstadoRifa
 from tests.dinero_entrega import ayudas as a
+from tests.fabricas import crear_usuario
 
 MOTIVO = {"motivo_codigo": "comprador_menor", "motivo_detalle": "La compradora demostró ser menor de edad"}
 
@@ -155,6 +163,75 @@ def test_dos_pedidos_a_la_vez_con_listas_distintas(cliente, db):
         select(DestinatarioDevolucion.boleto_id).group_by(DestinatarioDevolucion.boleto_id).having(func.count() > 1)
     ).all()
     assert repetidos == []
+
+
+def _firmar_a_la_vez(monkeypatch, modulo, firmar, codigo: str, quienes) -> list[str]:
+    """Dos personas firman al mismo tiempo. La primera se demora con su firma a medio guardar: ahí llega la otra."""
+    pedir = modulo.aprobaciones.pedir
+
+    def _con_pausa(*x, **k):
+        ap = pedir(*x, **k)
+        time.sleep(0.7)
+        return ap
+
+    monkeypatch.setattr(modulo.aprobaciones, "pedir", _con_pausa)
+    barrera = threading.Barrier(len(quienes))
+
+    def intento(ident) -> str:
+        with nueva_sesion() as s:
+            actor = s.get(Usuario, ident)
+            barrera.wait(timeout=30)
+            try:
+                return firmar(s, actor, codigo)["estado"]
+            except ErrorClover as e:
+                return f"{e.estado_http} {e.codigo}"
+
+    with ThreadPoolExecutor(len(quienes)) as ex:
+        return sorted(ex.map(intento, quienes))
+
+
+def test_dos_primeras_firmas_a_la_vez(cliente, db, monkeypatch):
+    esc = a.escenario(cliente, db, vendidos_extra=0)
+    codigo = _pedir(cliente, esc, _boletos(db, esc.pago)).json()["id"]
+    quienes = [esc.eq.sofia.u.id, esc.eq.daniel.u.id]
+    db.commit()
+    salida = _firmar_a_la_vez(monkeypatch, devoluciones, devoluciones.aprobar, codigo, quienes)
+    assert salida == ["409 YA_FIRMADA", "aprobacion_1"]
+    db.expire_all()
+    dev = db.scalar(select(Devolucion).where(Devolucion.codigo == codigo))
+    assert dev.aprobacion_id is not None and dev.aprobado_por is None  # no salió plata con una sola firma
+    assert db.scalar(select(func.count()).select_from(Aprobacion)) == 1
+    # Quien llegó de segundo, al actualizar, sí puede dar la segunda firma.
+    otro = esc.eq.sofia if dev.aprobacion1_por == esc.eq.daniel.u.id else esc.eq.daniel
+    r = cliente.post(f"/admin/finanzas/devoluciones/{codigo}/aprobacion", headers=otro.h, json={})
+    assert r.status_code == 200 and r.json()["estado"] == "en_pago", r.text
+
+
+def test_dos_segundas_firmas_a_la_vez_pagan_una_sola_vez(cliente, db):
+    esc = a.escenario(cliente, db, vendidos_extra=0)
+    codigo = _pedir(cliente, esc, _boletos(db, esc.pago)).json()["id"]
+    tercera, _ = crear_usuario(db, ("finanzas",), "Paula", "Rojas")
+    r = cliente.post(f"/admin/finanzas/devoluciones/{codigo}/aprobacion", headers=esc.eq.sofia.h, json={})
+    assert r.status_code == 200, r.text
+    quienes = [tercera.id, esc.eq.daniel.u.id]
+    db.commit()
+    barrera = threading.Barrier(2)
+
+    def intento(ident) -> str:
+        with nueva_sesion() as s:
+            actor = s.get(Usuario, ident)
+            barrera.wait(timeout=30)
+            try:
+                return devoluciones.aprobar(s, actor, codigo)["estado"]
+            except ErrorClover as e:
+                return str(e.estado_http)
+
+    with ThreadPoolExecutor(2) as ex:
+        assert sorted(ex.map(intento, quienes)) == ["409", "en_pago"]
+    db.expire_all()
+    clave = f"devolucion:{codigo}:aprobada"
+    q = select(func.count()).select_from(AsientoIdempotente).where(AsientoIdempotente.clave == clave)
+    assert db.scalar(q) == 1
 
 
 def test_la_base_tambien_lo_impide(cliente, db):
