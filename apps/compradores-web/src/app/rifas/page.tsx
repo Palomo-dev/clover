@@ -14,10 +14,12 @@
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { cantidad, type FiltroRifas, type Rifa } from '@clover/datos-compradores';
+import { cantidad, conSeguido, type FiltroRifas, type Rifa } from '@clover/datos-compradores';
 import { ConRifas } from '@/locales/control/en-compra';
-import { Aviso, Buscador, Logo, useIdioma } from '@clover/ui-web';
+import { Aviso, Logo, useIdioma } from '@clover/ui-web';
 import { Icono, Marco } from '@/locales';
+import { BuscadorVivo, Corregido, esSinConexion, FalloBuscar, leerRifas, PreguntarAsistente, ResultadosSinConexion, SeccionRifadores, useHrefAsistente, type ResultadoRifas } from '@/locales/busqueda';
+import { FilaRifa, Lista } from '@/locales/busqueda/piezas';
 import {
   AvisoFlotante,
   Cargando,
@@ -177,28 +179,7 @@ function Grupo({
 
 /** El buscador del celular: en tableta y escritorio va en la barra superior. */
 function BuscadorCelular({ q, filtros, alBuscar, alFiltrar }: { q: string; filtros: number; alBuscar: (q: string) => void; alFiltrar?: () => void }) {
-  const { t } = useIdioma();
-  const [valor, setValor] = useState(q);
-  const [previo, setPrevio] = useState(q);
-  if (q !== previo) {
-    setPrevio(q);
-    setValor(q);
-  }
-  return (
-    <Buscador
-      className="cw-solo-celular"
-      etiqueta={t('Busca un premio o un rifador')}
-      ayuda={t('Busca premio o rifador')}
-      valor={valor}
-      alCambiar={(v) => {
-        setValor(v);
-        if (v === '' && q) alBuscar('');
-      }}
-      alBuscar={alBuscar}
-      filtros={filtros}
-      {...(alFiltrar ? { alFiltrar } : {})}
-    />
-  );
+  return <BuscadorVivo celular className="cw-solo-celular" q={q} alBuscar={alBuscar} alBorrar={() => alBuscar('')} filtros={filtros} {...(alFiltrar ? { alFiltrar } : {})} />;
 }
 
 /** El Asistente, al final de la lista. `cartas` dice cuántas tarjetas normales van antes, para llenar justo la última fila. */
@@ -289,6 +270,8 @@ function Catalogo() {
   const { comprador } = useSesion();
   const filtros = leerFiltros(params);
   const busqueda = params.get('q')?.trim() ?? '';
+  /** «Buscar «labadora» tal como está»: sin arreglar la letra. */
+  const tal = params.get('tal') === '1';
   const orden = (ORDENES.find((o) => o.id === params.get('orden'))?.id ?? 'para-ti') as Orden;
   const { intereses: sinCuenta } = useInvitado();
   const suyas = useConsulta((r) => r.rifasGuardadas().catch((): string[] => []), [comprador?.id]);
@@ -297,13 +280,13 @@ function Catalogo() {
   const [hoja, setHoja] = useState<'filtros' | 'orden' | null>(null);
   const cerrarHoja = useCallback(() => setHoja(null), [setHoja]);
   const [fallo, setFallo] = useState(false);
-  const [ultimo, setUltimo] = useState<Rifa[] | null>(null);
+  const [ultimo, setUltimo] = useState<ResultadoRifas | null>(null);
   const [ahora] = useState(() => Date.now());
 
   const { ciudad, paraBuscar, listo: lugarListo } = useLugar();
   const [eligiendo, setEligiendo] = useState(false);
   const filtro = filtroRepo(filtros, busqueda, orden, ahora, paraBuscar);
-  const consulta = useConsulta((r) => r.rifas(filtro), [filtro]);
+  const consulta = useConsulta((r) => leerRifas(r, filtro, tal), [filtro, tal]);
   // Los grupos de la lista única; si no cargan, queda solo «Todas» y los filtros siguen sirviendo.
   const catalogo = useConsulta((r) => r.catalogoCategorias(), []);
   // Lo último que cargó, para no vaciar la lista si falla una actualización (estado de render anterior).
@@ -317,6 +300,8 @@ function Catalogo() {
       if (v === null || v === '' || (k === 'grupo' && v === 'Todas') || (k === 'orden' && v === 'para-ti')) p.delete(k);
       else p.set(k, v);
     }
+    // Lo nuevo que se busca se vuelve a corregir si hace falta.
+    if ('q' in cambios) p.delete('tal');
     const q = p.toString();
     router.replace(q ? `${ruta}?${q}` : ruta, { scroll: false });
   };
@@ -353,8 +338,22 @@ function Catalogo() {
   const actualizando = consulta.estado === 'cargando' && ultimo !== null;
   const datos = consulta.estado === 'listo' ? consulta.datos : ultimo;
   const deLugar = filtros.lugar as Alcance | null;
-  const lista = datos && demo !== 'vacio' ? (deLugar ? datos.filter((r) => (r.lugar?.tipo ?? 'pais') === deLugar) : datos) : [];
-  const asistente = comprador ? '/mensajes/asistente' : `/ingresar?volver=${encodeURIComponent('/mensajes/asistente')}`;
+  const lista = datos && demo !== 'vacio' ? (deLugar ? datos.rifas.filter((r) => (r.lugar?.tipo ?? 'pais') === deLugar) : datos.rifas) : [];
+  const asistente = useHrefAsistente();
+  // Los rifadores y las parecidas son de lo buscado, sin filtros de por medio.
+  const hallazgo = busqueda && activos === 0 && demo !== 'vacio' ? datos?.hallazgo : undefined;
+  const buscado = hallazgo?.corregido ?? busqueda;
+  const rifadores = hallazgo?.rifadores;
+  const similares = datos?.parecidas ?? [];
+  const rifadoresParecidos = hallazgo?.parecidas?.rifadores ?? [];
+  const deVerdad = hallazgo?.parecidas?.son === 'parecidas';
+  // Por su código también sale una que ya no está en venta.
+  const cerradas = hallazgo?.rifas.items.filter((r) => r.estado !== 'en_venta') ?? [];
+  const algoHallado = lista.length + cerradas.length + (rifadores?.total ?? 0) > 0;
+  const algoParecido = similares.length + rifadoresParecidos.length > 0;
+  const alSeguir = (id: string, si: boolean) => {
+    if (datos?.hallazgo) consulta.poner({ ...datos, hallazgo: conSeguido(datos.hallazgo, id, si) });
+  };
 
   const guardar = async (id: string) => {
     const nueva = !guardada(id);
@@ -368,6 +367,23 @@ function Catalogo() {
     }
   };
 
+  // Falló una búsqueda: lo último que cargó, si es la conexión; si no, se dice y se puede repetir.
+  if (consulta.estado === 'error' && busqueda) {
+    return (
+      <Marco activa="rifas" pie>
+        <div className="cw-pagina cw-contenedor cw-c1">
+          <Encabezado titulo={`«${busqueda}»`} />
+          <BuscadorCelular q={busqueda} filtros={0} alBuscar={(q) => poner({ q: q.trim() || null })} />
+          {sinRed || esSinConexion(consulta.error) ? (
+            <ResultadosSinConexion q={busqueda} alReintentar={consulta.recargar} />
+          ) : (
+            <FalloBuscar alReintentar={consulta.recargar} alVerTodas={() => router.push('/rifas')} />
+          )}
+        </div>
+      </Marco>
+    );
+  }
+
   // Falló y no hay nada que mostrar: el estado ocupa toda la página.
   if (consulta.estado === 'error' && !ultimo) {
     return (
@@ -380,7 +396,7 @@ function Catalogo() {
   }
 
   // Se buscó algo que no hay, sin filtros de por medio: también ocupa toda la página. En celular el buscador sigue ahí.
-  if (busqueda && activos === 0 && consulta.estado === 'listo' && lista.length === 0) {
+  if (busqueda && activos === 0 && consulta.estado === 'listo' && !algoHallado && !algoParecido) {
     return (
       <Marco activa="rifas" pie>
         <div className="cw-pagina cw-contenedor cw-c1 cw-c1--estado">
@@ -452,6 +468,13 @@ function Catalogo() {
   const sinCiudad = lugarListo && !ciudad && !busqueda;
   const conDestacada = (orden === 'para-ti' || sinLocales) && lista.length > 0;
   const enCiudad = ciudad ? ` en ${ciudad.nombre}` : '';
+  // «2 rifadores y 2 rifas en venta», cada parte en su idioma.
+  const apoyoBuscar = () => {
+    if (!algoHallado) return `${t('No encontramos ese premio.')} ${t(deVerdad || !similares.length ? 'Esto es lo más parecido.' : 'Mientras tanto, mira lo que se está rifando.')}`;
+    const quienes = rifadores?.total ? t(cantidad(rifadores.total, 'rifador', 'rifadores')) : '';
+    if (!lista.length && !cerradas.length) return `${quienes}. ${t('Hoy no hay rifas en venta con eso')}.`;
+    return [quienes, lista.length ? t(`${cantidad(lista.length, 'rifa')} en venta`) : ''].filter(Boolean).join(` ${t('y')} `);
+  };
   const apoyo = enCombos
     ? cantidad(lista.length, 'rifa con varios premios', 'rifas con varios premios')
     : sinLocales
@@ -471,15 +494,16 @@ function Catalogo() {
     <Marco activa="rifas" pie>
       <div className="cw-pagina cw-contenedor cw-c1">
         <Encabezado
-          titulo={t(busqueda ? `«${busqueda}»` : enCombos ? 'Combos' : 'Rifas')}
+          titulo={busqueda ? `«${buscado}»` : t(enCombos ? 'Combos' : 'Rifas')}
           apoyo={
             <span aria-live="polite">
-              {cargando ? <Esqueleto ancho={140} alto={16} /> : t(apoyo)}
+              {cargando ? <Esqueleto ancho={140} alto={16} /> : hallazgo ? apoyoBuscar() : t(apoyo)}
             </span>
           }
           acciones={
             <>
-            <BotonCiudad className="cw-solo-celular" />
+            {/* En celular lo buscado necesita el ancho. */}
+            {!busqueda && <BotonCiudad className="cw-solo-celular" />}
             <MenuEmergente
               className="cw-desde-1024"
               etiqueta={t('Ordenar las rifas')}
@@ -551,7 +575,7 @@ function Catalogo() {
           }
         >
           <section className="cw-c1__resultados" aria-label={t('Resultados')} aria-busy={actualizando || undefined}>
-            {!comprador && !cargando && (
+            {!comprador && !cargando && !busqueda && (
               <div className="cw-c1__visitante cl-bloque--pino cw-solo-escritorio">
                 <div>
                   <h2>{t('Mira todo sin cuenta')}</h2>
@@ -604,8 +628,28 @@ function Catalogo() {
                 {t('No pudimos actualizar. Mostramos lo último que cargó.')}
               </Aviso>
             )}
+            {!cargando && hallazgo?.corregido && <Corregido corregido={hallazgo.corregido} q={busqueda} />}
+            {!cargando && rifadores && rifadores.items.length > 0 && <SeccionRifadores titulo={t('Rifadores')} rifadores={rifadores.items} total={rifadores.total} q={buscado} alSeguir={alSeguir} />}
+            {!cargando && rifadoresParecidos.length > 0 && <SeccionRifadores titulo={t(deVerdad ? 'Rifadores parecidos' : 'Otros rifadores')} rifadores={rifadoresParecidos} total={rifadoresParecidos.length} q={buscado} alSeguir={alSeguir} />}
             {cargando ? (
               <CargandoLista />
+            ) : hallazgo && lista.length === 0 ? (
+              <>
+                {cerradas.length > 0 && (
+                  <Lista>
+                    {cerradas.map((r) => (
+                      <FilaRifa key={r.id} r={r} palabras={[]} />
+                    ))}
+                  </Lista>
+                )}
+                {similares.length > 0 && (
+                  <>
+                    <h2 className="cw-bq-h2">{t(deVerdad ? 'Rifas parecidas' : 'Otras rifas')}</h2>
+                    <ul className="cw-rejilla cw-c1__lista">{similares.map((r) => tarjeta(r))}</ul>
+                  </>
+                )}
+                <PreguntarAsistente href={asistente} />
+              </>
             ) : lista.length === 0 ? (
               <EstadoCentrado
                 nivel={2}
@@ -656,24 +700,12 @@ function Catalogo() {
               </>
             ) : (
               <>
+                {rifadores && rifadores.items.length > 0 && <h2 className="cw-bq-h2">{t('Rifas')}</h2>}
                 <ul className="cw-rejilla cw-c1__lista">
                   {lista.map((r, i) => tarjeta(r, conDestacada && i === 0))}
                   {enCombos ? <QueEsUnCombo cartas={lista.length - (conDestacada ? 1 : 0)} /> : !busqueda && <InvitacionAsistente href={asistente} cartas={lista.length - (conDestacada ? 1 : 0)} />}
                 </ul>
-                {busqueda && (
-                  <div className="cw-c1__no-es">
-                    <span className="cw-c1__no-es-simbolo">
-                      <Logo variante="simbolo_negativo_sinfondo" alto={28} alt="" />
-                    </span>
-                    <div>
-                      <h2>{t('¿No es la que buscas?')}</h2>
-                      <p>{t('Cuéntale al Asistente qué premio quieres.')}</p>
-                    </div>
-                    <Link className="cl-btn cl-btn--secundario" href={asistente}>
-                      {t('Preguntarle')}
-                    </Link>
-                  </div>
-                )}
+                {busqueda && <PreguntarAsistente href={asistente} />}
               </>
             )}
           </section>

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Avatar } from "./Avatar";
 
@@ -17,5 +17,12 @@ describe("Avatar", () => {
     expect(avatar).toHaveClass("cl-avatar--s");
     expect(avatar).not.toHaveClass("cl-avatar--rifador");
     expect(avatar).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("si la foto no carga, quedan las iniciales", () => {
+    const { container } = render(<Avatar nombre="Motos del Valle S.A.S." imagen="/perfiles/1/foto" rifador />);
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.firstElementChild!).toHaveTextContent("MV");
   });
 });

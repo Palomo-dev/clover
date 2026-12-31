@@ -1528,8 +1528,11 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         const maximo = filtro.cantidadMax;
         lista = lista.filter((r) => r.cantidadBoletos <= maximo);
       }
-      const busqueda = sinTildes(filtro.busqueda?.trim() ?? '');
-      if (busqueda) lista = lista.filter((r) => sinTildes(r.nombre).includes(busqueda));
+      const busqueda = filtro.busqueda?.trim() ?? '';
+      if (busqueda) {
+        const halladas = new Set(buscarEn(busqueda, lista.map(hallada), rifadoresHallados()).rifas.items.map((r) => r.id));
+        lista = lista.filter((r) => halladas.has(r.id));
+      }
       if (filtro.precioMinimo !== undefined) {
         const minimo = filtro.precioMinimo;
         lista = lista.filter((r) => r.precioBoleto >= minimo);
