@@ -1,5 +1,6 @@
 import { useContext } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { color, radio } from "@clover/tokens";
 import { Icono } from "../base/Icono";
 import { InsigniaVerificado } from "../base/InsigniaVerificado";
@@ -43,7 +44,7 @@ export function SelloGarantias({ nivel = "verificada", resolucion, transparente 
   const cinco = nivel === "cinco";
   const numero = cinco ? resolucion : undefined;
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       accessible
       accessibilityLabel={numero ? `${dicho}, ${numero}` : dicho}
@@ -64,7 +65,7 @@ export function SelloGarantias({ nivel = "verificada", resolucion, transparente 
           </Texto>
         ) : null}
       </Texto>
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

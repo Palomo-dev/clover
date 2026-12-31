@@ -1,5 +1,6 @@
 import { useMemo, type Ref } from "react";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import Svg, { Path, Rect } from "react-native-svg";
 import { modulosQr } from "./modulosQr";
 
@@ -21,7 +22,7 @@ export function Qr({ valor, tamano = 120, etiqueta, dibujo, style, testID }: QrP
   const n = modulos.length;
   const trazo = modulos.flatMap((fila, y) => fila.flatMap((negro, x) => (negro ? [`M${x} ${y}h1v1h-1z`] : []))).join("");
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       accessible
       accessibilityRole="image"
@@ -32,6 +33,6 @@ export function Qr({ valor, tamano = 120, etiqueta, dibujo, style, testID }: QrP
         <Rect x={-4} y={-4} width={n + 8} height={n + 8} fill="#FFFFFF" />
         <Path d={trazo} fill="#000000" />
       </Svg>
-    </View>
+    </VistaConEtiqueta>
   );
 }

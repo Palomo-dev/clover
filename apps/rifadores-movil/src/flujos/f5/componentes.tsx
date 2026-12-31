@@ -5,7 +5,8 @@
 import { Dialogo, ModalCapa } from "@clover/ui-movil";
 import { router, useIsFocused, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { Linking, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBorrador } from "@/estado/borrador";
 import {
@@ -45,7 +46,7 @@ export function FilaDesglose({ fila, conOrigen }: { fila: FilaCuenta; conOrigen?
   return (
     <View style={{ gap: espacio[3] }}>
       {fila.total ? <Separador /> : null}
-      <View style={estilos.desglose} accessible accessibilityLabel={`${fila.concepto}${fila.base ? `, ${fila.base}` : ""}: ${fila.valor}`}>
+      <VistaConEtiqueta style={estilos.desglose} accessible accessibilityLabel={`${fila.concepto}${fila.base ? `, ${fila.base}` : ""}: ${fila.valor}`}>
         <View style={{ flex: 1, gap: 4 }}>
           <Texto nivel={fila.total ? "cuerpoFuerte" : "cuerpo"}>{fila.concepto}</Texto>
           {fila.base ? (
@@ -58,7 +59,7 @@ export function FilaDesglose({ fila, conOrigen }: { fila: FilaCuenta; conOrigen?
         <Texto nivel={fila.total ? "h3" : "dato"} accessibilityRole="text">
           {fila.valor}
         </Texto>
-      </View>
+      </VistaConEtiqueta>
     </View>
   );
 }
@@ -66,21 +67,21 @@ export function FilaDesglose({ fila, conOrigen }: { fila: FilaCuenta; conOrigen?
 /** Etiqueta gris a la izquierda y su valor a la derecha (comprobantes y resúmenes). */
 export function FilaDato({ etiqueta, valor, linea = true }: { etiqueta: string; valor: string; linea?: boolean }) {
   return (
-    <View style={[estilos.dato, linea ? { borderBottomWidth: 1, borderBottomColor: claro.borde } : null]} accessible accessibilityLabel={`${etiqueta}: ${valor}`}>
+    <VistaConEtiqueta style={[estilos.dato, linea ? { borderBottomWidth: 1, borderBottomColor: claro.borde } : null]} accessible accessibilityLabel={`${etiqueta}: ${valor}`}>
       <Texto nivel="pie" tono="secundario">
         {etiqueta}
       </Texto>
       <Texto nivel="pieFuerte" style={{ flex: 1, textAlign: "right" }}>
         {valor}
       </Texto>
-    </View>
+    </VistaConEtiqueta>
   );
 }
 
 /** Fila de un pago: nombre a la izquierda y cifra en Jakarta a la derecha. `grande`: la primera, con el total. */
 export function FilaPago({ etiqueta, valor, grande, linea = true }: { etiqueta: string; valor: string; grande?: boolean; linea?: boolean }) {
   return (
-    <View
+    <VistaConEtiqueta
       style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: espacio[3], paddingVertical: grande ? 14 : 12, borderBottomWidth: linea ? 1 : 0, borderBottomColor: claro.borde }}
       accessible
       accessibilityLabel={`${etiqueta}: ${valor}`}
@@ -91,7 +92,7 @@ export function FilaPago({ etiqueta, valor, grande, linea = true }: { etiqueta: 
       <Texto nivel="h3" accessibilityRole="text" style={[{ flexShrink: 1, textAlign: "right" }, grande ? { fontSize: 20, lineHeight: 26 } : { fontSize: 16, lineHeight: 24 }]}>
         {sinCortar(valor)}
       </Texto>
-    </View>
+    </VistaConEtiqueta>
   );
 }
 
@@ -195,7 +196,7 @@ export function HojaOpciones<T extends string>({
 }) {
   return (
     <Hoja visible={visible} onCerrar={onCerrar} titulo={titulo} accion={accion}>
-      <View accessibilityRole="radiogroup" accessibilityLabel={titulo}>
+      <VistaConEtiqueta accessibilityRole="radiogroup" accessibilityLabel={titulo}>
         {opciones.map((o, i) => {
           const clave = o.clave ?? o.valor;
           const marcado = clave === elegida;
@@ -223,7 +224,7 @@ export function HojaOpciones<T extends string>({
             </View>
           );
         })}
-      </View>
+      </VistaConEtiqueta>
       {pie}
     </Hoja>
   );
@@ -533,7 +534,7 @@ export function Archivo({ archivo, textoAgregar, etiquetaAgregar, ayuda, icono =
   }
   if (subiendo || leyendo) {
     return (
-      <View style={[estilos.archivo, estilos.aro]} accessibilityLabel={subiendo ? `Subiendo ${nombreAccesible}, ${archivo.progreso} %` : undefined} accessibilityLiveRegion="polite">
+      <VistaConEtiqueta style={[estilos.archivo, estilos.aro]} accessibilityLabel={subiendo ? `Subiendo ${nombreAccesible}, ${archivo.progreso} %` : undefined} accessibilityLiveRegion="polite">
         <View style={[estilos.caja, { backgroundColor: color.energia }]}>
           <Icono nombre="subir" tamano={20} color={color.sobreEnergia} />
         </View>
@@ -547,7 +548,7 @@ export function Archivo({ archivo, textoAgregar, etiquetaAgregar, ayuda, icono =
           <Progreso fina valor={subiendo ? archivo.progreso : 100} etiqueta={subiendo ? `Subiendo ${nombreAccesible}` : (leyendo ?? undefined)} />
         </View>
         {subiendo && onCancelar ? <BotonIcono icono="cerrar" etiqueta={`Cancelar ${nombreAccesible}`} onPress={onCancelar} /> : null}
-      </View>
+      </VistaConEtiqueta>
     );
   }
   const datos = (

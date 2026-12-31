@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta, Text } from "../base/nativo";
 import { espacio, esquina, medida, radio, sombra } from "@clover/tokens";
 import { Icono, useTema } from "../base";
 import { Campo } from "../formularios/Campo";
@@ -97,7 +98,7 @@ export function Simulador({
       ) : null}
 
       {escenarios.length > 1 ? (
-        <View
+        <VistaConEtiqueta
           accessibilityRole="radiogroup"
           accessibilityLabel="Escenario de venta"
           style={[
@@ -134,7 +135,7 @@ export function Simulador({
               </Pressable>
             );
           })}
-        </View>
+        </VistaConEtiqueta>
       ) : null}
 
       <View style={{ gap: espacio[2] }}>
@@ -148,7 +149,7 @@ export function Simulador({
         {filas.map((c, i) => (
           <Fila key={`${c.etiqueta}-${i}`} etiqueta={c.etiqueta} detalle={c.detalle} valor={formato(c.monto)} resta />
         ))}
-        <View
+        <VistaConEtiqueta
           accessible
           accessibilityLiveRegion="polite"
           accessibilityLabel={`${negativa ? "Pérdida" : "Utilidad"}: ${formato(utilidad)}`}
@@ -166,7 +167,7 @@ export function Simulador({
           <Dato testID="simulador-utilidad" tamano={20} colorTexto={utilidad > 0 ? tema.textoSecundario : tema.texto}>
             {formato(utilidad)}
           </Dato>
-        </View>
+        </VistaConEtiqueta>
         {proporcionPremio !== null ? (
           <Fila etiqueta="Premio / total emitido" valor={porcentajeTexto(proporcionPremio)} />
         ) : null}
@@ -244,7 +245,7 @@ function Fila({
 }) {
   const tema = useTema();
   return (
-    <View
+    <VistaConEtiqueta
       accessible
       accessibilityLabel={`${etiqueta}${detalle ? `, ${detalle}` : ""}: ${resta ? "menos " : ""}${valor}`}
       style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: espacio[3] }}
@@ -254,7 +255,7 @@ function Fila({
         {detalle ? <Text style={[detalleMono ? mono(12) : sans("pie", "regular"), { color: tema.textoTerciario }]}>{detalle}</Text> : null}
       </View>
       <Dato testID={testID}>{`${resta ? "−" : ""}${valor}`}</Dato>
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

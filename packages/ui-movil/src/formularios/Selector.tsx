@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta } from "../base/nativo";
 import { espacio } from "@clover/tokens";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
@@ -78,7 +79,7 @@ export function Selector({
         <Icono nombre="abajo" tamano={20} color={tema.textoTerciario} />
       </Pressable>
       <HojaInferior abierta={abierto} alCerrar={() => setAbierto(false)} titulo={nombre}>
-        <View role="radiogroup" accessibilityLabel={nombre} style={{ gap: espacio[1] }}>
+        <VistaConEtiqueta role="radiogroup" accessibilityLabel={nombre} style={{ gap: espacio[1] }}>
           {opciones.map((o) => (
             <Opcion
               key={o.valor}
@@ -91,7 +92,7 @@ export function Selector({
               {o.etiqueta}
             </Opcion>
           ))}
-        </View>
+        </VistaConEtiqueta>
       </HojaInferior>
     </>
   );

@@ -6,7 +6,8 @@
  */
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { FALTA_LUGAR, eleccionDe, lugarDe, quienAutoriza, quienesCompran, type Departamento, type EleccionLugar, type LugarVenta } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
@@ -148,7 +149,7 @@ export default function Donde() {
     >
       <Encabezado titulo="¿Dónde se vende?" bajada="Solo la compran quienes estén en ese lugar. Después de publicarla no se cambia." />
 
-      <View style={{ gap: espacio[2] }} accessibilityRole="radiogroup" accessibilityLabel="Dónde se vende">
+      <VistaConEtiqueta style={{ gap: espacio[2] }} accessibilityRole="radiogroup" accessibilityLabel="Dónde se vende">
         <Opcion
           caja={<CajaIcono icono="ubicacion" style={e.opcion === "municipio" ? { backgroundColor: color.protagonista } : undefined} />}
           titulo="Un municipio"
@@ -216,7 +217,7 @@ export default function Donde() {
           </View>
           <Icono nombre="adelante" tamano={20} color={claro.textoTerciario} />
         </Pressable>
-      </View>
+      </VistaConEtiqueta>
       {falta === "opcion" ? <ErrorCampo texto={FALTA_LUGAR.opcion} /> : null}
 
       {"lugar" in listo ? (

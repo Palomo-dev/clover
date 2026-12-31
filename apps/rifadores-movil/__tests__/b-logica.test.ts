@@ -56,8 +56,8 @@ describe("regalos", () => {
   });
   it("la novedad del canal dice alias, nunca nombres completos, y el próximo va aparte", () => {
     expect(textoCanal(regalo({ ganadores: [persona("diana.s"), persona("pao.v")] }))).toMatch(/^diana\.s y pao\.v ya recibieron su bono de \$.100\.000\./);
-    const [proximo, resto] = separarRondas([regalo({ codigo: "A", estado: "cumplido" }), regalo({ codigo: "B", estado: "programado", elegirEn: "2027-01-02T10:00:00-05:00" }), regalo({ codigo: "C", estado: "programado", elegirEn: "2027-01-01T10:00:00-05:00" })]);
-    expect([proximo?.codigo, resto.map((r) => r.codigo)]).toEqual(["C", ["A", "B"]]);
+    const [proximo, siguen, anteriores] = separarRondas([regalo({ codigo: "A", estado: "cumplido" }), regalo({ codigo: "B", estado: "programado", elegirEn: "2027-01-02T10:00:00-05:00" }), regalo({ codigo: "C", estado: "programado", elegirEn: "2027-01-01T10:00:00-05:00" })]);
+    expect([proximo?.codigo, siguen.map((r) => r.codigo), anteriores.map((r) => r.codigo)]).toEqual(["C", ["B"], ["A"]]);
   });
 });
 

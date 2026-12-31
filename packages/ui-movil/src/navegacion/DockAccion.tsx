@@ -1,6 +1,5 @@
 import { Children, Fragment, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -8,6 +7,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { Pressable } from "../base/nativo";
 import { espacio, medida, radio, type ModoVidrio } from "@clover/tokens";
 import { Boton, type BotonProps } from "../base/Boton";
 import { Icono } from "../base/Icono";

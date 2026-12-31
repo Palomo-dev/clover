@@ -1,4 +1,5 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { color, espacio } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
@@ -20,7 +21,7 @@ export function BarraPasos({ actual, total, titulo, nota, style, testID }: Barra
   const tema = useTema();
   const texto = `Paso ${actual} de ${total}`;
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       role="progressbar"
       accessible
@@ -65,7 +66,7 @@ export function BarraPasos({ actual, total, titulo, nota, style, testID }: Barra
           ) : null}
         </View>
       )}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

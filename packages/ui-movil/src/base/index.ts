@@ -10,7 +10,7 @@ export { haptica } from "./haptica";
 export { Icono, type IconoProps, type TamanoIcono } from "./Icono";
 export { Logo, type LogoProps } from "./Logo";
 export { InsigniaVerificado, type InsigniaVerificadoProps } from "./InsigniaVerificado";
-export { partirMoneda, ProveedorTraduccion, traducirHijos, useTraduccion, type TraducirTexto } from "./traduccion";
+export { partirMoneda, ProveedorTraduccion, traducirHijos, useEtiqueta, useTraduccion, type TraducirTexto } from "./traduccion";
 export { Texto, type TextoProps, type TonoTexto } from "./Texto";
 export { estiloTexto, estiloDato, estiloFamilia, familiaPara, sinRecorte, type NivelTexto } from "./tipografia";
 export { CajaIcono, type CajaIconoProps } from "./CajaIcono";
@@ -22,3 +22,4 @@ export { BotonIcono, type BotonIconoProps, type VarianteBotonIcono } from "./Bot
 export { LineaPunteada } from "./LineaPunteada";
 export { Ilustracion, type IlustracionProps } from "./Ilustracion";
 export { usePruebaVida } from "./usePruebaVida";
+export { Pressable, TextInput, VistaConEtiqueta } from "./nativo";

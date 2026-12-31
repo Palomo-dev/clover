@@ -21,8 +21,9 @@ import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
+import structlog
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -40,6 +41,8 @@ from app.modulos.pagos.pasarela import (
     RespuestaContracargo,
 )
 
+log = structlog.get_logger("clover.pagos")
+
 PAGINA = "https://checkout.wompi.co/p/"
 SEGUNDOS = 15.0
 _ID = re.compile(r"[A-Za-z0-9-]{6,64}")
@@ -51,6 +54,12 @@ _LLAVES = {  # ajuste → cómo empieza la llave
     "wompi_secreto_eventos": "{}_events_",
     "wompi_secreto_integridad": "{}_integrity_",
 }
+
+
+def _acepta(direccion: str) -> bool:
+    """El cortafuegos de Wompi responde 403 a toda la página si la dirección de regreso es una IP o localhost."""
+    sitio = urlsplit(direccion).hostname or ""
+    return bool(sitio) and sitio != "localhost" and ":" not in sitio and not sitio.replace(".", "").isdigit()
 
 
 def firma_integridad(referencia: str, centavos: int, moneda: str, secreto: str, vence: str = "") -> str:
@@ -110,8 +119,10 @@ class PasarelaWompi:
         }
         if vence:
             datos["expiration-time"] = vence
-        if cobro.volver_a:
+        if cobro.volver_a and _acepta(cobro.volver_a):
             datos["redirect-url"] = cobro.volver_a
+        elif cobro.volver_a:  # sin vuelta la página al menos abre; el pago se confirma con el aviso
+            log.warning("wompi_sin_vuelta", motivo="CLOVER_URL_API necesita un nombre, no una IP ni localhost")
         return CobroAbierto(f"{PAGINA}?{urlencode(datos)}")
 
     def consultar_pago(self, referencia: str, referencia_pasarela: str | None) -> EstadoCobro:

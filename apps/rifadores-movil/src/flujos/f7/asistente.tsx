@@ -5,6 +5,7 @@
 import { Burbuja, useReducirMovimiento } from "@clover/ui-movil";
 import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { VistaConEtiqueta } from "@clover/ui-movil";
 import { Boton, CajaIcono, Fila, Grupo, Hoja, Icono, Lista, PortadaPremio, type PremioConFoto, Progreso, Tarjeta, Texto, type NombreIcono } from "@/locales";
 import { claro, color, espacio, esquina, estiloFamilia } from "@/tema";
 import { ErrorEnvio, FirmaAsistente } from "./chat";
@@ -36,7 +37,7 @@ export function Botones({ children }: { children: ReactNode }) {
 export function PreguntaPropia({ texto, hora, adjunto, error, onReintentar }: { texto: string; hora: string; adjunto?: { icono: NombreIcono; texto: string }; error?: boolean | string; onReintentar?: () => void }) {
   return (
     <View style={{ alignItems: "flex-end", gap: 2 }}>
-      <View accessible accessibilityLabel={`Tú, ${hora}: ${[adjunto?.texto, texto].filter(Boolean).join(". ")}`} style={{ maxWidth: 284 }}>
+      <VistaConEtiqueta accessible accessibilityLabel={`Tú, ${hora}: ${[adjunto?.texto, texto].filter(Boolean).join(". ")}`} style={{ maxWidth: 284 }}>
         <Burbuja tipo="propia" hora={hora} style={{ maxWidth: "100%" }}>
           {adjunto ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: -espacio[2] }}>
@@ -46,7 +47,7 @@ export function PreguntaPropia({ texto, hora, adjunto, error, onReintentar }: { 
           ) : null}
           {texto || null}
         </Burbuja>
-      </View>
+      </VistaConEtiqueta>
       {typeof error === "string" ? (
         <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 6, maxWidth: 284, paddingTop: 6 }}>
           <View style={{ flexShrink: 0, paddingTop: 2 }}>
@@ -106,7 +107,7 @@ export function TablaDatos({ datos, suelta }: { datos: readonly Dato[]; suelta?:
   return (
     <Lista suelta={suelta}>
       {datos.map((d) => (
-        <View key={d.etiqueta} accessible accessibilityLabel={d.hablado ?? [d.etiqueta, d.valor, d.nota].filter(Boolean).join(", ")} style={estilos.dato}>
+        <VistaConEtiqueta key={d.etiqueta} accessible accessibilityLabel={d.hablado ?? [d.etiqueta, d.valor, d.nota].filter(Boolean).join(", ")} style={estilos.dato}>
           <View style={{ flexShrink: 0, maxWidth: "50%" }}>
             <Texto style={estilos.etiqueta}>{d.etiqueta}</Texto>
             {d.nota ? (
@@ -121,7 +122,7 @@ export function TablaDatos({ datos, suelta }: { datos: readonly Dato[]; suelta?:
           <Texto nivel="h3" accessibilityRole="text" style={estilos.valor}>
             {d.valor}
           </Texto>
-        </View>
+        </VistaConEtiqueta>
       ))}
     </Lista>
   );
@@ -161,9 +162,9 @@ export function AvanceRifa({ filas }: { filas: readonly FilaAvance[] }) {
           </Texto>
           {listos < total ? <Texto nivel="pieFuerte">{total - listos === 1 ? "Falta 1" : `Faltan ${total - listos}`}</Texto> : null}
         </View>
-        <View accessibilityRole="progressbar" accessibilityLabel={`Llevas ${listos} de ${total}`} accessibilityValue={{ min: 0, max: total, now: listos }} style={estilos.riel}>
+        <VistaConEtiqueta accessibilityRole="progressbar" accessibilityLabel={`Llevas ${listos} de ${total}`} accessibilityValue={{ min: 0, max: total, now: listos }} style={estilos.riel}>
           <View style={{ width: `${(listos / total) * 100}%`, height: "100%", borderRadius: 3, backgroundColor: color.sobreEnergia }} />
-        </View>
+        </VistaConEtiqueta>
       </Tarjeta>
       <Grupo>
         {filas.map((p) =>
@@ -203,7 +204,7 @@ export function BloqueGuion({ tramos }: { tramos: readonly { tiempo: string; ima
 export function BloqueSubtitulos({ lineas, premio, duracion }: { lineas: readonly { tiempo: string; texto: string; alerta?: boolean }[]; premio: PremioConFoto; duracion?: string }) {
   return (
     <View style={{ flexDirection: "row", gap: 14 }}>
-      <View style={[esquina.celda, { width: 110, height: 170, overflow: "hidden" }]} accessible accessibilityLabel={duracion ? `Video de ${duracion}` : "Tu video"}>
+      <VistaConEtiqueta style={[esquina.celda, { width: 110, height: 170, overflow: "hidden" }]} accessible accessibilityLabel={duracion ? `Video de ${duracion}` : "Tu video"}>
         <PortadaPremio premio={premio} lado={170} style={{ width: 110, height: 170, aspectRatio: undefined }} />
         {duracion ? (
           <View style={estilos.duracion}>
@@ -212,7 +213,7 @@ export function BloqueSubtitulos({ lineas, premio, duracion }: { lineas: readonl
             </Texto>
           </View>
         ) : null}
-      </View>
+      </VistaConEtiqueta>
       <View style={{ flex: 1 }}>
         <Lista suelta>
           {lineas.map((s) => (

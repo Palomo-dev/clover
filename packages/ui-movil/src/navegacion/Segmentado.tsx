@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { espacio, medida, radio } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
@@ -34,7 +35,7 @@ export function Segmentado<C extends string = string>({
   const tema = useTema();
   const reducir = useReducirMovimiento();
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       role="tablist"
       accessibilityRole="tablist"
@@ -72,7 +73,7 @@ export function Segmentado<C extends string = string>({
           </Pressable>
         );
       })}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

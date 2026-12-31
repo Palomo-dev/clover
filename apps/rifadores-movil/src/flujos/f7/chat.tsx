@@ -5,7 +5,8 @@
  */
 import { Avatar, Burbuja as BurbujaBase, DiaChat, InsigniaVerificado, Notificacion, Redactar, Vidrio } from "@clover/ui-movil";
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextStyle, type ViewStyle } from "react-native";
+import { ScrollView, StyleSheet, View, type LayoutChangeEvent, type TextStyle, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { useZonaAbajo } from "@/navegacion/visibilidad";
 import type { AvisoOcultado, Rifa } from "@clover/datos-rifadores";
 import { Boton, Enlace, Esqueleto, Icono, Logo, MiniaturaDePremio, SelloGarantias, Tarjeta, Texto, useHuecoInferior, useTema, type NombreIcono } from "@/locales";
@@ -75,12 +76,12 @@ export function TarjetaAsistente({ titulo, children }: { titulo?: string; childr
 /** Píldora en lugar de un teléfono o un enlace de pago. */
 export function FragmentoOculto({ aviso, texto = TEXTO_OCULTO[aviso] }: { aviso: AvisoOcultado; texto?: string }) {
   return (
-    <View style={estilos.oculto} accessibilityLabel={`${texto}, bloqueado por seguridad`}>
+    <VistaConEtiqueta style={estilos.oculto} accessibilityLabel={`${texto}, bloqueado por seguridad`}>
       <Icono nombre="ojo-tachado" tamano={16} color={claro.textoSecundario} />
       <Texto tono="verde" style={firma}>
         {texto}
       </Texto>
-    </View>
+    </VistaConEtiqueta>
   );
 }
 
@@ -176,7 +177,7 @@ export function Burbuja({
   const quien = tipo === "propia" ? "Tú" : tipo === "automatica" ? "Respuesta automática, inteligencia artificial" : (autor ?? "Comprador");
   const oculto = partes.some((p) => p.tipo === "oculto");
   const cuerpo = (
-    <View accessible accessibilityLabel={`${quien}${hora ? `, ${hora}` : ""}: ${foto ? "foto. " : ""}${textoPlano(partes)}`} style={{ maxWidth: ANCHO_BURBUJA, flexShrink: 1 }}>
+    <VistaConEtiqueta accessible accessibilityLabel={`${quien}${hora ? `, ${hora}` : ""}: ${foto ? "foto. " : ""}${textoPlano(partes)}`} style={{ maxWidth: ANCHO_BURBUJA, flexShrink: 1 }}>
       {tipo === "automatica" ? (
         <View style={estilos.automatica}>
           <View style={[estilos.firma, { gap: 6 }]}>
@@ -204,7 +205,7 @@ export function Burbuja({
           )}
         </BurbujaBase>
       )}
-    </View>
+    </VistaConEtiqueta>
   );
   return (
     <View style={{ alignItems: derecha ? "flex-end" : "flex-start", gap: 6 }}>
@@ -233,11 +234,11 @@ export function Burbuja({
 /** El hilo mientras carga: cinco bloques a un lado y al otro. */
 export function BurbujasEsqueleto() {
   return (
-    <View style={{ gap: 14 }} accessibilityLabel="Cargando la conversación" accessibilityRole="progressbar">
+    <VistaConEtiqueta style={{ gap: 14 }} accessibilityLabel="Cargando la conversación" accessibilityRole="progressbar">
       {([60, 70, 48, 66, 55] as const).map((ancho, i) => (
         <Esqueleto key={ancho} alto={58} ancho={`${ancho}%`} style={{ alignSelf: i % 2 ? "flex-end" : "flex-start", borderRadius: 20, borderTopRightRadius: 20 }} />
       ))}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

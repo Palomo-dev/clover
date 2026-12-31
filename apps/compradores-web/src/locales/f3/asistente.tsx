@@ -944,7 +944,7 @@ function TemporizadorReserva({ segundos }: { segundos: number }) {
   const alerta = reservaPorVencer(segundos);
   return (
     <span className={`cw-ia-reloj${alerta ? ' is-por-vencer' : ''}`} role="timer" aria-live={alerta ? 'assertive' : 'off'}>
-      Tu reserva vence en <b>{temporizador(segundos)}</b>
+      Tu reserva vence en <b data-duracion>{temporizador(segundos)}</b>
     </span>
   );
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { espacio } from "@clover/tokens";
 
 export interface ChatProps {
@@ -17,7 +18,7 @@ export interface ChatProps {
  */
 export function Chat({ etiqueta, children, style, testID }: ChatProps) {
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       role="log"
       aria-label={etiqueta}
@@ -26,6 +27,6 @@ export function Chat({ etiqueta, children, style, testID }: ChatProps) {
       style={[{ gap: espacio[2] }, style]}
     >
       {children}
-    </View>
+    </VistaConEtiqueta>
   );
 }

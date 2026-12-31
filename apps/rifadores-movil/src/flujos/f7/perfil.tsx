@@ -4,7 +4,8 @@
  */
 import { InsigniaVerificado, LineaResponsable, SelloGarantias } from "@clover/ui-movil";
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { formatearBoleto, formatearFecha, formatearPesos, type Rifa, type Rifador, type RifaPasada, type Video } from "@clover/datos-rifadores";
 import { Avatar, Boton, Grupo, Icono, MiniaturaDePremio, type PremioConFoto, Progreso, Seccion, Texto, useTema } from "@/locales";
 import { espacio, margen } from "@/tema";
@@ -109,9 +110,9 @@ export function VistaPreviaPerfil({
         <Seccion titulo="Videos">
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -margen }} contentContainerStyle={{ paddingHorizontal: margen, gap: 10 }}>
             {videos.map((v) => (
-              <View key={v.id} accessible accessibilityLabel={`Video: ${v.titulo}, dura ${v.duracion}`}>
+              <VistaConEtiqueta key={v.id} accessible accessibilityLabel={`Video: ${v.titulo}, dura ${v.duracion}`}>
                 <MiniaturaVideo video={v} ancho={132} alto={212} duracion={v.duracion} premio={rifas.find((r) => r.id === v.rifaId)?.premio ?? { categoria: v.titulo }} />
-              </View>
+              </VistaConEtiqueta>
             ))}
           </ScrollView>
         </Seccion>

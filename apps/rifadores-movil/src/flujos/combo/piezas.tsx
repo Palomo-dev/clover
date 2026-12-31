@@ -1,6 +1,7 @@
 /** Lo que se repite en los combos: el dibujo y el color de cada premio, el mosaico y las listas con su valor. */
 import type { ReactNode } from "react";
-import { Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { detalleDe, formatearPesos, nombreCorto, resumenPapeles, tonoPremio, type PlanPremios, type PremioCombo } from "@clover/datos-rifadores";
 import { Ilustracion } from "@clover/ui-movil";
@@ -107,7 +108,7 @@ export function MosaicoCombo({ premios, alto = 196, style }: { premios: readonly
   const columnas = otros.length > 2 ? [otros.slice(0, Math.ceil(otros.length / 2)), otros.slice(Math.ceil(otros.length / 2))] : [otros];
   if (!portada) return null;
   return (
-    <View
+    <VistaConEtiqueta
       style={[chico ? esquina.celda : esquina.tarjeta, { height: alto, flexDirection: "row", gap: hueco, overflow: "hidden" }, style]}
       accessible
       accessibilityRole="image"
@@ -125,7 +126,7 @@ export function MosaicoCombo({ premios, alto = 196, style }: { premios: readonly
           ))}
         </View>
       ) : null}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

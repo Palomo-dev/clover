@@ -3,7 +3,8 @@
  * el que juega de verdad, con el porqué. Cada tarjeta dice hasta cuándo se vende.
  */
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { diaLargo, textoCierreDeFecha, textoFestivo, type FechaDeLoteria, type FechaISO } from "@clover/datos-rifadores";
 import { Boton, Esqueleto, Icono, Texto } from "@/locales";
 import { claro, color, esquina, espacio } from "@/tema";
@@ -17,7 +18,7 @@ export function FechasLoteria({ fechas, elegida, error, alElegir }: { fechas: re
   const visibles = Math.max(tandas * TANDA, fechas.findIndex((f) => f.fecha === elegida) + 1);
   return (
     <View style={{ gap: espacio[3] }}>
-      <View style={{ gap: espacio[3] }} accessibilityRole="radiogroup" accessibilityLabel="¿Cuándo se sortea?">
+      <VistaConEtiqueta style={{ gap: espacio[3] }} accessibilityRole="radiogroup" accessibilityLabel="¿Cuándo se sortea?">
         {fechas.slice(0, visibles).map((f) => {
           const marcada = f.fecha === elegida;
           const [dia, cierre, festivo] = [diaLargo(f.fecha), textoCierreDeFecha(f), textoFestivo(f)];
@@ -48,7 +49,7 @@ export function FechasLoteria({ fechas, elegida, error, alElegir }: { fechas: re
             </Pressable>
           );
         })}
-      </View>
+      </VistaConEtiqueta>
       {visibles < fechas.length ? <Boton variante="secundario" compacto texto="Ver más fechas" onPress={() => setTandas(Math.floor(visibles / TANDA) + 1)} style={{ alignSelf: "flex-start" }} /> : null}
     </View>
   );
@@ -56,11 +57,11 @@ export function FechasLoteria({ fechas, elegida, error, alElegir }: { fechas: re
 
 export function FechasCargando() {
   return (
-    <View style={{ gap: espacio[3] }} accessible accessibilityLabel="Cargando las fechas">
+    <VistaConEtiqueta style={{ gap: espacio[3] }} accessible accessibilityLabel="Cargando las fechas">
       {[0, 1, 2, 3].map((n) => (
         <Esqueleto key={n} alto={76} />
       ))}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

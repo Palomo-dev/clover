@@ -5,7 +5,8 @@
 import { AreaTexto, Campo, Dialogo as DialogoBase, Entrada, Notificacion } from "@clover/ui-movil";
 import { formatearCantidad } from "@clover/datos-rifadores";
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import {
   Aviso,
   Boton,
@@ -112,7 +113,7 @@ export function Esqueleto({ ancho = "100%", alto = 16, redondo, style }: { ancho
 /** Pantalla cargando: un bloque opcional y filas con su miniatura. */
 export function FilasEsqueleto({ filas = 4, bloque, etiqueta = "Cargando" }: { filas?: number; bloque?: number; etiqueta?: string }) {
   return (
-    <View style={{ gap: 18 }} accessibilityLabel={etiqueta} accessibilityRole="progressbar">
+    <VistaConEtiqueta style={{ gap: 18 }} accessibilityLabel={etiqueta} accessibilityRole="progressbar">
       {bloque ? <Esqueleto alto={bloque} /> : null}
       {Array.from({ length: filas }, (_, i) => (
         <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
@@ -123,7 +124,7 @@ export function FilasEsqueleto({ filas = 4, bloque, etiqueta = "Cargando" }: { f
           </View>
         </View>
       ))}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

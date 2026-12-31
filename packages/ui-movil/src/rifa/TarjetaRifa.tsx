@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta } from "../base/nativo";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { color, esquina, espacio, medida, radio, sombra } from "@clover/tokens";
 import { Icono } from "../base/Icono";
@@ -302,9 +303,9 @@ function Caja(props: TarjetaRifaProps) {
             <Contenido {...props} />
           </Pressable>
         ) : (
-          <View testID={testID} accessible={!accion} accessibilityLabel={accion ? undefined : nombre}>
+          <VistaConEtiqueta testID={testID} accessible={!accion} accessibilityLabel={accion ? undefined : nombre}>
             <Contenido {...props} />
-          </View>
+          </VistaConEtiqueta>
         )}
         {accion ? <View style={estilos.accion}>{accion}</View> : null}
       </View>

@@ -9,7 +9,8 @@
 import type { ImagePickerAsset } from "expo-image-picker";
 import { router } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Image, Pressable, StyleSheet, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from "react-native";
+import { Image, StyleSheet, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from "react-native";
+import { Pressable } from "@clover/ui-movil";
 import { agruparMiles, formatearFecha, mesEnPalabras, type CategoriaPremio } from "@clover/datos-rifadores";
 import { Ilustracion } from "@clover/ui-movil";
 import { useCarga, useRepositorio } from "@/datos/repositorio";

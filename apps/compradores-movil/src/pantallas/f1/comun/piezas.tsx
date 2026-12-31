@@ -12,6 +12,7 @@ import {
 import * as Linking from "expo-linking";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, Share, Vibration, View } from "react-native";
+import { SinTraducir } from "@/idiomas";
 import { Icono, Logo, Texto, useTema } from "@/locales";
 import { color, esquina, espacio, mono } from "@/tema";
 
@@ -145,7 +146,9 @@ export function TemporizadorReserva({ numeros, segundos }: { numeros?: string[];
       <Texto nivel="pieFuerte" style={{ flex: 1, color: color.estructura }} numberOfLines={2}>
         {urgente ? "Último minuto para pagar" : `Guardamos ${cuales}`}
       </Texto>
-      <Texto style={{ ...mono, fontSize: 22, lineHeight: 27, color: color.estructura }}>{temporizador(segundos)}</Texto>
+      <SinTraducir>
+        <Texto style={{ ...mono, fontSize: 22, lineHeight: 27, color: color.estructura }}>{temporizador(segundos)}</Texto>
+      </SinTraducir>
     </View>
   );
 }

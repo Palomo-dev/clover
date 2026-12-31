@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, TextInput, View, type StyleProp, type 
 import { espacio, esquina } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
+import { useEtiqueta } from "../base/traduccion";
 import { useAlEnfocar } from "../teclado/DesplazableTeclado";
 import { ariaWeb, useCampo } from "./contextoCampo";
 import { estiloSuperficie, useColorAlerta } from "./control";
@@ -42,6 +43,7 @@ export function CodigoVerificacion({
   testID,
 }: CodigoVerificacionProps) {
   const tema = useTema();
+  const decir = useEtiqueta();
   const colorAlerta = useColorAlerta();
   const campo = useCampo();
   const alEnfocar = useAlEnfocar();
@@ -86,7 +88,7 @@ export function CodigoVerificacion({
         inputMode="numeric"
         autoComplete="one-time-code"
         textContentType="oneTimeCode"
-        accessibilityLabel={etiqueta ?? campo?.etiqueta ?? "Código de verificación"}
+        accessibilityLabel={decir(etiqueta ?? campo?.etiqueta ?? "Código de verificación")}
         accessibilityHint={campo?.pista ?? `${longitud} cifras`}
         autoFocus={autoFocus}
         onFocus={() => {

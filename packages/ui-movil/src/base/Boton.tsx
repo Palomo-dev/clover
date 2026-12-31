@@ -6,6 +6,7 @@ import { Icono } from "./Icono";
 import { Giro } from "./Giro";
 import { Texto } from "./Texto";
 import { useNombreTema, useTema, useTemaOscuro } from "./tema";
+import { useEtiqueta } from "./traduccion";
 import { estiloFamilia } from "./tipografia";
 import { useReducirMovimiento } from "./movimiento";
 import { conLuz } from "./luz";
@@ -57,6 +58,7 @@ export function Boton({
   testID,
 }: BotonProps) {
   const tema = useTema();
+  const decir = useEtiqueta();
   const nombre = useNombreTema();
   const oscuro = useTemaOscuro();
   const reducir = useReducirMovimiento();
@@ -113,7 +115,7 @@ export function Boton({
       disabled={inactivo}
       hitSlop={compacto ? holgura(medida.areaTactil, ALTO_COMPACTO) : undefined}
       accessibilityRole="button"
-      accessibilityLabel={etiqueta}
+      accessibilityLabel={decir(etiqueta)}
       accessibilityState={{ disabled: inactivo, busy: cargando }}
       style={(estado: EstadoPulsable) => [
         estilos.base,

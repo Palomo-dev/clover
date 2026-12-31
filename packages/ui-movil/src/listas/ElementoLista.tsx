@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable } from "../base/nativo";
 import { espacio, medida } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { CajaIcono } from "../base/CajaIcono";

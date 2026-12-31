@@ -5,7 +5,8 @@
  * El motor es de `@clover/ui-web` (`ProveedorIdioma`, `useIdioma`, `TextoApp`): aquí van los catálogos y lo elegido.
  * Con el ejemplo, `?idioma=en` al abrir la página la muestra en ese idioma.
  */
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { ProveedorIdioma, type CodigoIdioma } from '@clover/ui-web';
 import type { RepositorioRifadores } from '@clover/datos-rifadores';
 import { EN } from './en';
@@ -13,6 +14,25 @@ import { PT } from './pt';
 
 const LLAVE = 'clover-rifadores-idioma';
 const CATALOGOS = { en: EN, pt: PT };
+type Frases = Record<string, string>;
+
+/** Las frases de las páginas que se traducen enteras. Llegan aparte y solo a quien no usa la app en español. */
+function useCatalogos(idioma: CodigoIdioma, pagina: boolean) {
+  const [frases, setFrases] = useState<{ idioma: CodigoIdioma; textos: Frases } | null>(null);
+  const falta = pagina && idioma !== 'es' && frases?.idioma !== idioma;
+  useEffect(() => {
+    if (!falta) return;
+    let vigente = true;
+    import('@clover/datos-rifadores/frases').then(
+      (m) => vigente && setFrases({ idioma, textos: m.frasesEn(idioma) }),
+      () => undefined, // sin conexión: sigue en español
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [falta, idioma]);
+  return useMemo(() => (frases ? { ...CATALOGOS, [frases.idioma]: { ...frases.textos, ...CATALOGOS[frases.idioma as 'en' | 'pt'] } } : CATALOGOS), [frases]);
+}
 const ETIQUETA: Record<CodigoIdioma, string> = { es: 'es-CO', en: 'en', pt: 'pt-BR' };
 const oyentes = new Set<() => void>();
 let enMemoria: CodigoIdioma | null = null;
@@ -64,13 +84,19 @@ export function useIdiomaApp(): CodigoIdioma {
   return useSyncExternalStore(suscribir, idiomaActual, () => 'es');
 }
 
+/** Páginas que se traducen enteras. Las demás pasan sus textos por `t`, y lo que falte sale en español. */
+export const paginaTraducida = (ruta: string): boolean => /^\/(crear|videos)(\/|$)/.test(ruta);
+
 export function ProveedorIdiomaApp({ children }: { children: ReactNode }) {
   const idioma = useIdiomaApp();
+  const ruta = usePathname() ?? '';
+  const pagina = paginaTraducida(ruta);
+  const catalogos = useCatalogos(idioma, pagina);
   useEffect(() => {
     document.documentElement.lang = ETIQUETA[idioma];
   }, [idioma]);
   return (
-    <ProveedorIdioma idioma={idioma} catalogos={CATALOGOS}>
+    <ProveedorIdioma idioma={idioma} catalogos={catalogos} pagina={pagina}>
       {children}
     </ProveedorIdioma>
   );

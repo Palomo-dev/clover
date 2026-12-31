@@ -2,6 +2,8 @@
 import { cantidad, cuantosPremios, DURACION_RESERVA_MS, fecha, hora, nombreCorto, nombreLoteria, nombreLugar, pesos, seCompraDesde, temporizador, temporizadorHablado, type LugarVenta, type Municipio, type Reserva, type Rifa } from "@clover/datos-compradores";
 import { Bloque, CeldaNumero, useReducirMovimiento } from "@clover/ui-movil";
 import { View } from "react-native";
+import { VistaConEtiqueta } from "@clover/ui-movil";
+import { SinTraducir } from "@/idiomas";
 import { Boton, CajaIcono, Icono, Tarjeta, Texto, useTema } from "@/locales";
 import type { EstadoPermisoApp } from "@/permisos/permisos";
 import { color, espacio, esquina, mono } from "@/tema";
@@ -18,7 +20,7 @@ export function ReservaVence({ segundos, cuantos }: { segundos: number; cuantos:
   const despues = cuantos === 1 ? "Después, el número queda libre" : "Después, los números quedan libres";
   const tinta = urgente ? color.sobreReserva : tema.texto;
   return (
-    <View
+    <VistaConEtiqueta
       accessible
       accessibilityRole="timer"
       accessibilityLabel={`${urgente ? "Último minuto para pagar" : "Tu reserva vence"} en ${temporizadorHablado(segundos)}. ${despues}.`}
@@ -33,14 +35,16 @@ export function ReservaVence({ segundos, cuantos }: { segundos: number; cuantos:
             {despues}
           </Texto>
         </View>
-        <Texto maxFontSizeMultiplier={1.3} style={{ ...mono, fontSize: 34, lineHeight: 40, letterSpacing: -1.4, color: tinta }}>
-          {temporizador(segundos)}
-        </Texto>
+        <SinTraducir>
+          <Texto maxFontSizeMultiplier={1.3} style={{ ...mono, fontSize: 34, lineHeight: 40, letterSpacing: -1.4, color: tinta }}>
+            {temporizador(segundos)}
+          </Texto>
+        </SinTraducir>
       </View>
       <View style={{ height: 6, borderRadius: 3, backgroundColor: urgente ? "rgba(0,0,0,.18)" : tema.superficieHundida }}>
         <View style={{ height: 6, borderRadius: 3, backgroundColor: color.estructura, width: `${Math.min(100, (segundos * 100_000) / DURACION_RESERVA_MS)}%` }} />
       </View>
-    </View>
+    </VistaConEtiqueta>
   );
 }
 
@@ -71,20 +75,20 @@ export function ResumenPago({ rifa, reserva }: { rifa: Rifa; reserva: Reserva })
           <Texto nivel="pie" tono="2" style={{ color: color.energia }}>{`${fecha(rifa.fechaSorteo)} · ${hora(rifa.fechaSorteo)} · ${loteriaCorta(rifa)}`}</Texto>
         </View>
       </View>
-      <View accessible accessibilityLabel={`Total por ${cantidad(reserva.numeros.length, "boleto")}: ${total}`}>
+      <VistaConEtiqueta accessible accessibilityLabel={`Total por ${cantidad(reserva.numeros.length, "boleto")}: ${total}`}>
         <Texto nivel="pieFuerte" style={{ color: color.energia }}>{`Total por ${cantidad(reserva.numeros.length, "boleto")}`}</Texto>
         <Texto numberOfLines={1} adjustsFontSizeToFit style={{ ...mono, fontSize: 56, lineHeight: 62, letterSpacing: -3, color: color.protagonista }}>
           {total}
         </Texto>
-      </View>
-      <View accessibilityLabel={`Tus números: ${reserva.numeros.join(", ")}`} style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
+      </VistaConEtiqueta>
+      <VistaConEtiqueta accessibilityLabel={`Tus números: ${reserva.numeros.join(", ")}`} style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
         {numeros.map((n) => (
           <CeldaNumero key={n} estatico reducir={reducir} numero={n} estado="ganador" etiqueta={`Número ${n}, reservado para ti`} ancho={92} />
         ))}
         {mas > 0 ? (
           <Texto nivel="pieFuerte" style={{ alignSelf: "center" }}>{`y ${mas} más`}</Texto>
         ) : null}
-      </View>
+      </VistaConEtiqueta>
       <Texto nivel="pieFuerte">{`${pesos(rifa.precioBoleto, rifa.moneda)} cada uno`}</Texto>
     </Bloque>
   );

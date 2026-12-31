@@ -4,7 +4,8 @@
  * (`cuentasR8`). El `Simulador` de `@clover/ui-movil` no modela el adelanto, los ajustes ni la póliza.
  */
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { formatearPorcentaje, type ReglasRifa } from "@clover/datos-rifadores";
 import { Bloque, Boton, Enlace, Hoja, Icono, Segmentado, Separador, Tarjeta, Texto } from "@/locales";
 import { claro, color, espacio, radio, temas } from "@/tema";
@@ -35,22 +36,22 @@ export function TarjetaRegla({ c, reglas, valorPremio, calculando, combo }: { c:
   return (
     <Tarjeta style={{ padding: 18 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: espacio[3] }}>
-        <View accessible accessibilityLabel={`Total emitido, ${c.baseTotal}: ${c.totalEmitido}`}>
+        <VistaConEtiqueta accessible accessibilityLabel={`Total emitido, ${c.baseTotal}: ${c.totalEmitido}`}>
           <Texto nivel="rotulo" tono="secundario">
             Total emitido
           </Texto>
           <Texto nivel="h3" accessibilityRole="text">
             {c.totalEmitido}
           </Texto>
-        </View>
-        <View accessible accessibilityLabel={`Premio mínimo, ${pm} del total emitido: ${c.premioMinimo}`}>
+        </VistaConEtiqueta>
+        <VistaConEtiqueta accessible accessibilityLabel={`Premio mínimo, ${pm} del total emitido: ${c.premioMinimo}`}>
           <Texto nivel="rotulo" tono="secundario">
             Premio mínimo, {pm}
           </Texto>
           <Texto nivel="h3" accessibilityRole="text">
             {c.premioMinimo}
           </Texto>
-        </View>
+        </VistaConEtiqueta>
       </View>
       <View style={estilos.barra} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <View style={{ width: `${lleno}%`, height: "100%", borderRadius: radio.pildora, backgroundColor: mal ? color.alerta : color.protagonista }} />
@@ -72,7 +73,7 @@ export function TeQuedan({ c, escenario, onEscenario, calculando }: { c: Cuentas
   const otro = c[escenario === "todo" ? "parcial" : "todo"];
   return (
     <Bloque tono="menta" style={{ padding: 20 }}>
-      <View style={estilos.riel} accessibilityRole="radiogroup" accessibilityLabel="Escenario">
+      <VistaConEtiqueta style={estilos.riel} accessibilityRole="radiogroup" accessibilityLabel="Escenario">
         {(["todo", "parcial"] as const).map((k) => {
           const activa = k === escenario;
           return (
@@ -91,8 +92,8 @@ export function TeQuedan({ c, escenario, onEscenario, calculando }: { c: Cuentas
             </Pressable>
           );
         })}
-      </View>
-      <View style={calculando ? { opacity: 0.45 } : null} accessible accessibilityLabel={`${e.titulo}: ${e.base}. Te quedan ${e.teQuedan}. Ganancia estimada ${e.ganancia}, después del premio.`}>
+      </VistaConEtiqueta>
+      <VistaConEtiqueta style={calculando ? { opacity: 0.45 } : null} accessible accessibilityLabel={`${e.titulo}: ${e.base}. Te quedan ${e.teQuedan}. Ganancia estimada ${e.ganancia}, después del premio.`}>
         <Texto nivel="pieFuerte" tono="verde">
           Te quedan
         </Texto>
@@ -115,7 +116,7 @@ export function TeQuedan({ c, escenario, onEscenario, calculando }: { c: Cuentas
           , después del premio
         </Texto>
         )}
-      </View>
+      </VistaConEtiqueta>
     </Bloque>
   );
 }
@@ -155,12 +156,12 @@ function LasCuentas({ c, escenario, onVerCalculo }: { c: CuentasR8; escenario: E
           {cierre.map((f) => (
             <View key={f.concepto} style={{ gap: espacio[3] }}>
               <Separador />
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[3] }} accessible accessibilityLabel={`${f.concepto}: ${f.valor}`}>
+              <VistaConEtiqueta style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[3] }} accessible accessibilityLabel={`${f.concepto}: ${f.valor}`}>
                 <Texto nivel={f.total ? "cuerpoFuerte" : "cuerpo"}>{f.concepto}</Texto>
                 <Texto nivel={f.total ? "h2" : "dato"} accessibilityRole="text" style={f.total ? { fontSize: 20 } : null}>
                   {f.valor}
                 </Texto>
-              </View>
+              </VistaConEtiqueta>
             </View>
           ))}
         </View>

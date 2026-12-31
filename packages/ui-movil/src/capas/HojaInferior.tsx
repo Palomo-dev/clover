@@ -5,6 +5,7 @@ import { BotonIcono } from "../base/BotonIcono";
 import { Texto } from "../base/Texto";
 import { estiloFamilia } from "../base/tipografia";
 import { useTema } from "../base/tema";
+import { useEtiqueta } from "../base/traduccion";
 import { DesplazableTeclado } from "../teclado/DesplazableTeclado";
 import { SobreTeclado, useTecladoAbierto } from "../teclado/SobreTeclado";
 import { Velo } from "./Velo";
@@ -44,6 +45,7 @@ export function HojaInferior({
   testID,
 }: HojaInferiorProps) {
   const tema = useTema();
+  const decir = useEtiqueta();
   const y = useState(() => new Animated.Value(0))[0];
   const inicio = useRef(0);
   const cerrar = () => {
@@ -70,7 +72,7 @@ export function HojaInferior({
         testID={testID}
         role="dialog"
         aria-modal
-        accessibilityLabel={titulo}
+        accessibilityLabel={decir(titulo)}
         accessibilityViewIsModal
         style={[
           estilos.hoja,

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { useReducirMovimiento } from "../base/movimiento";
 import { CeldaNumero, type EstadoNumero } from "./Numero";
 
@@ -41,7 +42,7 @@ export function CuadriculaNumeros({ numeros, alAlternar, etiqueta, style, testID
   const { celda } = repartirCeldas(ancho, cifras);
   const alMedir = (e: LayoutChangeEvent) => setAncho(Math.floor(e.nativeEvent.layout.width));
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       role="grid"
       accessibilityLabel={etiqueta}
@@ -59,6 +60,6 @@ export function CuadriculaNumeros({ numeros, alAlternar, etiqueta, style, testID
           onPress={() => alAlternar(n.numero)}
         />
       ))}
-    </View>
+    </VistaConEtiqueta>
   );
 }

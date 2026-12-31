@@ -5,7 +5,8 @@
  */
 import { Avatar } from "@clover/ui-movil";
 import { Children, useEffect, useState, type ReactNode } from "react";
-import { Animated, Image, PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Image, PanResponder, StyleSheet, View } from "react-native";
+import { Pressable } from "@clover/ui-movil";
 import { useFoto } from "@/datos/fotos";
 import { Icono, Insignia, Tarjeta, Texto, useTema, type NombreIcono } from "@/locales";
 import { claro, color, espacio, esquina, sombra } from "@/tema";

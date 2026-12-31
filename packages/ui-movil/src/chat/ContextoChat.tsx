@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta } from "../base/nativo";
 import { espacio, esquina, medida } from "@clover/tokens";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
@@ -51,9 +52,9 @@ export function ContextoChat({ titulo, detalle, foto, onPress, style, testID }: 
       {contenido}
     </Pressable>
   ) : (
-    <View testID={testID} accessible accessibilityLabel={`${titulo}, ${detalle}`} style={[base, style]}>
+    <VistaConEtiqueta testID={testID} accessible accessibilityLabel={`${titulo}, ${detalle}`} style={[base, style]}>
       {contenido}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

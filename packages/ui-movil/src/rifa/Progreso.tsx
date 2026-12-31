@@ -1,4 +1,5 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { color, espacio, radio } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { useNombreTema, useTema } from "../base/tema";
@@ -31,7 +32,7 @@ export function Progreso({ vendidos, total, texto, etiqueta = "Boletos vendidos"
   const pct = porcentaje(vendidos, total);
   const derecha = texto ?? `${formatoMiles(vendidos)} de ${formatoMiles(total)}`;
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       role="progressbar"
       accessible
@@ -56,7 +57,7 @@ export function Progreso({ vendidos, total, texto, etiqueta = "Boletos vendidos"
           {derecha}
         </Texto>
       </View>
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

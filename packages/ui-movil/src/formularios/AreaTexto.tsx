@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Platform, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import { espacio } from "@clover/tokens";
 import { useTema } from "../base/tema";
+import { useEtiqueta } from "../base/traduccion";
 import { useAlEnfocar } from "../teclado/DesplazableTeclado";
 import { ariaWeb, useCampo } from "./contextoCampo";
 import { ALTO_CAMPO, estiloCaja, estiloEscritura, useColorAlerta } from "./control";
@@ -37,6 +38,7 @@ export function AreaTexto({
   ...resto
 }: AreaTextoProps) {
   const tema = useTema();
+  const decir = useEtiqueta();
   const colorAlerta = useColorAlerta();
   const campo = useCampo();
   const alEnfocar = useAlEnfocar();
@@ -53,12 +55,12 @@ export function AreaTexto({
           alCambiar?.(t);
         }}
         editable={!deshabilitado}
-        placeholder={marcador}
+        placeholder={decir(marcador)}
         placeholderTextColor={tema.textoTerciario}
         numberOfLines={filas}
         textAlignVertical="top"
-        accessibilityLabel={etiqueta ?? campo?.etiqueta}
-        accessibilityHint={campo?.pista}
+        accessibilityLabel={decir(etiqueta ?? campo?.etiqueta)}
+        accessibilityHint={decir(campo?.pista)}
         accessibilityState={{ disabled: deshabilitado }}
         onFocus={(e) => {
           setFoco(true);

@@ -8,6 +8,7 @@ import { FRASE_SIN_AUTORIZACION, GrupoOpciones, Opcion } from "@clover/ui-movil"
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { AccessibilityInfo, View, type ScrollView } from "react-native";
+import { VistaConEtiqueta } from "@clover/ui-movil";
 import { FormularioPasarela, ROTULO_PASARELA } from "@/adaptadores/pasarela";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useControl } from "@/estado/control";
@@ -42,6 +43,7 @@ import { PantallaUbicacion, ubicacionConLimite, useConfirmarLugar, type PasoUbic
 import { PagoTope } from "../control/enCompra";
 import { compra } from "./comun/compra";
 import { SimboloGirando, useReloj } from "./comun/piezas";
+import { Traducida } from "@/idiomas";
 
 const ICONO_MEDIO: Record<MedioPago, NombreIcono> = { pse: "banco", tarjeta: "tarjeta", nequi: "celular", daviplata: "celular" };
 const DESCRIPCION: Record<MedioPago, string> = {
@@ -56,6 +58,14 @@ const ESPERA_PROCESO_MS = 1500;
 const FALTA_DECLARAR = "Confírmalo para pagar.";
 
 export default function C6Pago() {
+  return (
+    <Traducida>
+      <Contenido />
+    </Traducida>
+  );
+}
+
+function Contenido() {
   const { reserva: reservaId } = useLocalSearchParams<{ reserva: string }>();
   const repo = useRepositorio();
   const ahora = useReloj();
@@ -321,11 +331,11 @@ export default function C6Pago() {
       {carga.estado === "error" ? (
         <ErrorCarga onReintentar={carga.reintentar} />
       ) : !datos || segundos === null || faltaRegistro ? (
-        <View style={{ padding: margen, gap: espacio[4] }} accessible accessibilityRole="progressbar" accessibilityLabel="Cargando tu reserva">
+        <VistaConEtiqueta style={{ padding: margen, gap: espacio[4] }} accessible accessibilityRole="progressbar" accessibilityLabel="Cargando tu reserva">
           <Esqueleto alto={56} />
           <Esqueleto alto={220} />
           <Esqueleto alto={76} />
-        </View>
+        </VistaConEtiqueta>
       ) : (
         <>
           <Desplazable ref={lista} contentContainerStyle={{ gap: espacio[4] }}>

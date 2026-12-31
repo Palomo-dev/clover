@@ -1,6 +1,7 @@
 import { useContext, type ReactNode } from "react";
 import { ContextoSugerencias } from "./contextoChips";
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable } from "../base/nativo";
 import { espacio, medida, radio } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { Icono } from "../base/Icono";

@@ -9,7 +9,8 @@
 import { CajaIcono, Bloque, SelloGarantias } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Image, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Image, Linking, Platform, StyleSheet, View } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { ErrorRepositorio, formatearFecha, formatearPesos, type Rifa, type RevisionPreviaVideo, type Video, type VideoPorRevisar } from "@clover/datos-rifadores";
 import { mensajeServidor } from "@/datos/errores";
 import { ahoraBogota } from "@/datos/reloj";
@@ -46,6 +47,7 @@ import { AvisoBreve, BotonAyuda, CampoTexto, Dialogo, Esqueleto, FilaMarca, Hoja
 import { ARCHIVO_EJEMPLO, CODIGO_VIDEO_ENVIADO, MAX_TEXTO_VIDEO, REVISION_PREVIA, TEXTO_VIDEO_AGREGADO, TEXTO_VIDEO_ANTES, type FilaChequeo } from "@/flujos/f7/guion";
 import { errorContacto } from "@/flujos/f7/ocultos";
 import { BloqueRevision, HojaReglas, LineaMarcada, ListaChequeo, Miniatura, ReglasContenido, selloDe } from "@/flujos/f7/video";
+import { SinTraducir, Traducida } from "@/idiomas";
 
 type Etapa = "eligiendo" | "subiendo" | "fallida" | "revisando" | "revisado" | "enviado";
 type Modo = "grabar" | "galeria";
@@ -75,6 +77,14 @@ function filasIniciales(v: string): FilaChequeo[] {
 const textoInicial = (v: string) => (CON_TEXTO_COMPLETO.includes(v) ? TEXTO_VIDEO_ANTES + TEXTO_VIDEO_AGREGADO : CON_VIDEO.includes(v) ? TEXTO_VIDEO_ANTES : "");
 
 export default function SubirVideo() {
+  return (
+    <Traducida>
+      <Contenido />
+    </Traducida>
+  );
+}
+
+function Contenido() {
   const { variante = "", texto: textoParam, rifa: rifaParam } = useLocalSearchParams<{ variante?: string; texto?: string; rifa?: string }>();
   const repo = useRepositorio();
   const tema = useTema();
@@ -377,12 +387,12 @@ export default function SubirVideo() {
           </Bloque>
           <Lista>
             {[["Código", api ? (enviado?.video.id ?? "") : CODIGO_VIDEO_ENVIADO], ...(suya ? [["Rifa", suya.titulo]] : []), ["Enviado", api ? `${formatearFecha(enviado?.video.enviado ?? "")} · ${horaEnvio}` : "30/11/2026 · 09:40"]].map(([rotulo = "", valor = ""]) => (
-              <View key={rotulo} style={estilos.dato} accessible accessibilityLabel={`${rotulo}: ${valor}`}>
+              <VistaConEtiqueta key={rotulo} style={estilos.dato} accessible accessibilityLabel={`${rotulo}: ${valor}`}>
                 <Texto nivel="pie">{rotulo}</Texto>
                 <Texto nivel="dato" style={{ flexShrink: 1, textAlign: "right" }}>
                   {valor}
                 </Texto>
-              </View>
+              </VistaConEtiqueta>
             ))}
           </Lista>
           <Boton texto="Subir otro video" variante="secundario" onPress={empezarDeNuevo} bloque />
@@ -719,7 +729,7 @@ export default function SubirVideo() {
                 accessibilityLabel={`Cuadro del segundo ${segundoDe(i)}`}
                 style={{ flex: 1, height: 70, borderRadius: 8, overflow: "hidden", opacity: elegido ? 1 : 0.55, borderWidth: elegido ? 3 : 0, borderColor: tema.texto, alignItems: "center", justifyContent: "center", backgroundColor: tema.superficieHundida }}
               >
-                {cuadros[i] ? <Image source={{ uri: cuadros[i] }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Texto nivel="datoPie">{mmss(segundoDe(i))}</Texto>}
+                {cuadros[i] ? <Image source={{ uri: cuadros[i] }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <SinTraducir><Texto nivel="datoPie">{mmss(segundoDe(i))}</Texto></SinTraducir>}
               </Pressable>
             );
           })}

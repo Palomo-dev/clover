@@ -17,7 +17,8 @@
  */
 import { router, useIsFocused } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, View, type ScrollViewInstance } from "react-native";
+import { View, type ScrollViewInstance } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import {
   LOTERIAS,
   aplicarPorcentaje,
@@ -317,7 +318,7 @@ export default function Sorteo() {
 
       <View style={{ gap: espacio[3] }}>
         <Texto nivel="h3">¿Cómo se elige al ganador?</Texto>
-        <View style={{ gap: espacio[3] }} accessibilityRole="radiogroup" accessibilityLabel="¿Cómo se elige al ganador?">
+        <VistaConEtiqueta style={{ gap: espacio[3] }} accessibilityRole="radiogroup" accessibilityLabel="¿Cómo se elige al ganador?">
           <OpcionTipo
             icono="boleto"
             titulo="Con una lotería"
@@ -359,7 +360,7 @@ export default function Sorteo() {
               ) : null}
             </OpcionTipo>
           ) : null}
-        </View>
+        </VistaConEtiqueta>
         <Texto nivel="pie" tono="secundario">
           {`Si el número cae en un boleto sin vender, no hay ganador en ese intento: ${tipo === "aleatorio" ? "eliges una nueva fecha y Clover la aprueba." : "se sortea de nuevo entre los boletos vendidos, con el siguiente sorteo de la misma lotería."}`}
         </Texto>

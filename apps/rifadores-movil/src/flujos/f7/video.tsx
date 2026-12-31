@@ -4,8 +4,10 @@
  */
 import { Bloque, Ilustracion, TEXTO_NIVEL, ModalCapa } from "@clover/ui-movil";
 import { useState, type ReactNode } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { formatearCantidad, formatearFecha, type EstadoVideo, type Rifa, type Video } from "@clover/datos-rifadores";
+import { SinTraducir } from "@/idiomas";
 import {
   Boton,
   dibujoCategoria,
@@ -198,9 +200,11 @@ export function MiniaturaVideo({ video, premio, ...resto }: { video: { id: strin
 export function Duracion({ valor, grande }: { valor: string; grande?: boolean }) {
   return (
     <View style={[estilos.duracion, grande ? { top: 12, right: 12, borderRadius: 8 } : { left: 8, bottom: 8, borderRadius: 6, paddingHorizontal: 6 }]}>
-      <Texto nivel="datoPie" tono="sobreTinta">
-        {valor}
-      </Texto>
+      <SinTraducir>
+        <Texto nivel="datoPie" tono="sobreTinta">
+          {valor}
+        </Texto>
+      </SinTraducir>
     </View>
   );
 }
@@ -256,13 +260,13 @@ export function FilaMetricas({ metricas, arriba, grande }: { metricas: Metrica[]
           </Texto>
         );
         return (
-          <View key={m.etiqueta} accessible accessibilityLabel={`${m.etiqueta}: ${cifra(m.valor)}`}>
+          <VistaConEtiqueta key={m.etiqueta} accessible accessibilityLabel={`${m.etiqueta}: ${cifra(m.valor)}`}>
             {arriba ? rotulo : null}
             <Texto nivel="h3" accessibilityRole="text">
               {cifra(m.valor)}
             </Texto>
             {arriba ? null : rotulo}
-          </View>
+          </VistaConEtiqueta>
         );
       })}
     </View>
@@ -339,11 +343,11 @@ export function TarjetaVideoEsqueleto() {
   return (
     <Tarjeta style={{ padding: 14, flexDirection: "row", gap: 14 }}>
       <Esqueleto ancho={84} alto={126} />
-      <View style={{ flex: 1, gap: 10 }} accessibilityLabel="Cargando" accessibilityRole="progressbar">
+      <VistaConEtiqueta style={{ flex: 1, gap: 10 }} accessibilityLabel="Cargando" accessibilityRole="progressbar">
         <Esqueleto ancho="45%" alto={24} />
         <Esqueleto ancho="90%" alto={16} />
         <Esqueleto ancho="70%" alto={12} />
-      </View>
+      </VistaConEtiqueta>
     </Tarjeta>
   );
 }
@@ -427,9 +431,9 @@ export function BloqueRevision({ titulo, detalle, avance }: { titulo: string; de
         {detalle}
       </Texto>
       {avance !== undefined ? (
-        <View style={estilos.riel} accessible accessibilityRole="progressbar" accessibilityLabel={titulo} accessibilityValue={{ min: 0, max: 100, now: avance }}>
+        <VistaConEtiqueta style={estilos.riel} accessible accessibilityRole="progressbar" accessibilityLabel={titulo} accessibilityValue={{ min: 0, max: 100, now: avance }}>
           <View style={{ width: `${avance}%`, height: 8, borderRadius: 4, backgroundColor: color.estructura }} />
-        </View>
+        </VistaConEtiqueta>
       ) : null}
     </Bloque>
   );

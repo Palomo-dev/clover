@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Image, PixelRatio, View, type StyleProp, type ViewStyle } from "react-native";
+import { Image, PixelRatio, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { color, esquina } from "@clover/tokens";
 import { fotoEnAncho } from "@clover/tokens/fotos";
 import { useNombreTema, useTemaOscuro } from "../base/tema";
@@ -58,7 +59,7 @@ export function Avatar({
   const enPino = rifador && !oscuro;
   const fondo = enPino ? color.autoridad : enMenta ? color.lienzo : color.energia;
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       accessible={!decorativo}
       accessibilityRole={decorativo ? undefined : "image"}
@@ -91,6 +92,6 @@ export function Avatar({
           onError={() => setRota(imagen)}
         />
       ) : null}
-    </View>
+    </VistaConEtiqueta>
   );
 }

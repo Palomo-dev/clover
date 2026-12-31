@@ -3,7 +3,8 @@
  * y «Así sale el ganador». Tamaños, días, horas y costos salen de las reglas.
  */
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { formatearBoleto, formatearCantidad, formatearPesos, textoAyudaSorteo, type CantidadBoletos, type FechaISO, type IdLoteria, type Pesos, type TamanoRifa } from "@clover/datos-rifadores";
 import { Bloque, Boton, CajaIcono, Etiqueta, Hoja, Icono, Tarjeta, Texto, type NombreIcono } from "@/locales";
 import { claro, color, esquina, espacio, sombra } from "@/tema";
@@ -166,7 +167,7 @@ export function AsiSaleElGanador({ tamano, loteria }: { tamano: TamanoRifa; lote
       <Texto nivel="h3">Así sale el ganador</Texto>
       {k ? (
         <>
-          <View style={estilos.cifras} accessible accessibilityLabel={`Si el premio mayor es ${ejemplo}, gana el boleto ${boleto}.`}>
+          <VistaConEtiqueta style={estilos.cifras} accessible accessibilityLabel={`Si el premio mayor es ${ejemplo}, gana el boleto ${boleto}.`}>
             {[...ejemplo].map((c, i) => {
               const cuenta = i >= ejemplo.length - k;
               return (
@@ -183,7 +184,7 @@ export function AsiSaleElGanador({ tamano, loteria }: { tamano: TamanoRifa; lote
                 {boleto}
               </Texto>
             </View>
-          </View>
+          </VistaConEtiqueta>
           <Texto nivel="pie" tono="secundario">
             {k === ejemplo.length ? `Cuentan las ${k} cifras del premio mayor.` : `Cuentan las ${k} últimas cifras del premio mayor.`}
           </Texto>

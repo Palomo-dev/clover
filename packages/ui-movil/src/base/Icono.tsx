@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
 import { iconos, type NodoIcono, type NombreIcono } from "@clover/tokens/iconos";
 import { useTema } from "./tema";
+import { useEtiqueta } from "./traduccion";
 
 export type TamanoIcono = 16 | 20 | 24 | 32 | 48 | 96;
 
@@ -45,6 +46,7 @@ const accesibilidad = (etiqueta?: string): Record<string, unknown> =>
 
 /** Ícono de Clover (equivale a cl-icono). */
 export function Icono({ nombre, tamano = 24, color, etiqueta, testID }: IconoProps) {
+  const decir = useEtiqueta();
   const tema = useTema();
   const tinta = color ?? tema.texto;
   const datos = iconos[nombre];
@@ -55,7 +57,7 @@ export function Icono({ nombre, tamano = 24, color, etiqueta, testID }: IconoPro
       viewBox={datos.viewBox}
       color={tinta}
       testID={testID}
-      {...accesibilidad(etiqueta)}
+      {...accesibilidad(decir(etiqueta))}
     >
       {pintar(datos.nodos, tinta)}
     </Svg>

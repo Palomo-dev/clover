@@ -5,6 +5,7 @@ import { BotonIcono } from "../base/BotonIcono";
 import { Texto } from "../base/Texto";
 import { estiloFamilia } from "../base/tipografia";
 import { useTema } from "../base/tema";
+import { useEtiqueta } from "../base/traduccion";
 import { Velo } from "./Velo";
 
 export interface DialogoProps {
@@ -38,13 +39,14 @@ export function Dialogo({
   testID,
 }: DialogoProps) {
   const tema = useTema();
+  const decir = useEtiqueta();
   return (
     <Velo abierto={abierto} alCerrar={alCerrar} alineacion="center" cerrarConVelo={cerrarConVelo}>
       <View
         testID={testID}
         role="dialog"
         aria-modal
-        accessibilityLabel={titulo}
+        accessibilityLabel={decir(titulo)}
         accessibilityViewIsModal
         style={[estilos.caja, esquina.bloque, sombra.capa, { backgroundColor: tema.fondo }]}
       >

@@ -1,10 +1,11 @@
 /**
  * Idioma de la app. Queda en este teléfono y en la cuenta. El español es la clave de los catálogos: para traducir otra
  * pantalla, envuélvela en `Traducida` y agrega sus frases a `en.ts` y `pt.ts` (iguales a los de la web) o a
- * `comunes.ts` (lo que solo tiene el teléfono). Lo que no esté sale en español.
+ * `comunes.ts` (lo que solo tiene el teléfono). Las de crear rifa, videos y combos están en `@clover/datos-rifadores/frases`. Lo que no esté sale en español.
  * Con datos de ejemplo en web, `?idioma=en` al abrir la muestra así.
  */
 import type { CodigoIdioma } from "@clover/datos-rifadores";
+import { frasesEn } from "@clover/datos-rifadores/frases";
 import { ProveedorTraduccion, useTraduccion } from "@clover/ui-movil";
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { Platform } from "react-native";
@@ -44,7 +45,7 @@ export function traductorDe(idioma: CodigoIdioma): Traducir {
   if (idioma === "es") return igual;
   const ya = traductores.get(idioma);
   if (ya) return ya;
-  const nuevo = crearTraductor(idioma, { ...(idioma === "en" ? EN : PT), ...COMUNES[idioma] });
+  const nuevo = crearTraductor(idioma, { ...frasesEn(idioma), ...(idioma === "en" ? EN : PT), ...COMUNES[idioma] });
   traductores.set(idioma, nuevo);
   return nuevo;
 }

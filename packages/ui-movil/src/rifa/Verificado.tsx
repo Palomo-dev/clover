@@ -1,4 +1,5 @@
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { espacio } from "@clover/tokens";
 import { ETIQUETA_INSIGNIA } from "@clover/tokens/insignia";
 import { InsigniaVerificado } from "../base/InsigniaVerificado";
@@ -19,7 +20,7 @@ export interface VerificadoProps {
  */
 export function Verificado({ etiqueta = "Verificado", soloIcono = false, style, testID }: VerificadoProps) {
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       accessible
       accessibilityRole="text"
@@ -32,7 +33,7 @@ export function Verificado({ etiqueta = "Verificado", soloIcono = false, style, 
           {etiqueta}
         </Texto>
       ) : null}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

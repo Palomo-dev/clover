@@ -1,6 +1,7 @@
 /** Las hojas de «¿Dónde se vende?»: buscar municipios, elegir departamentos y por qué todavía no es internacional. */
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { Buscador } from "@clover/ui-movil";
 import type { Departamento, Municipio } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
@@ -20,11 +21,11 @@ function Falla({ texto, onReintentar }: { texto: string; onReintentar: () => voi
 }
 
 const Filas = () => (
-  <View style={{ gap: espacio[4], paddingVertical: espacio[4] }} accessibilityLabel="Cargando" accessibilityLiveRegion="polite">
+  <VistaConEtiqueta style={{ gap: espacio[4], paddingVertical: espacio[4] }} accessibilityLabel="Cargando" accessibilityLiveRegion="polite">
     {[0, 1, 2, 3].map((i) => (
       <Esqueleto key={i} alto={40} />
     ))}
-  </View>
+  </VistaConEtiqueta>
 );
 
 /** Fila de una opción con su radio o su casilla. */
@@ -126,7 +127,7 @@ export function HojaMunicipio({ varios, departamento, elegidos, buscar = "", onC
             No encontramos «{estado.para}»{departamento ? ` en ${departamento.nombre}` : ""}. Revisa cómo lo escribiste.
           </Texto>
         ) : (
-          <View accessibilityRole={varios ? undefined : "radiogroup"} accessibilityLabel="Municipios">
+          <VistaConEtiqueta accessibilityRole={varios ? undefined : "radiogroup"} accessibilityLabel="Municipios">
             {lista.map((m, i) => (
               <Opcion
                 key={m.codigo}
@@ -138,7 +139,7 @@ export function HojaMunicipio({ varios, departamento, elegidos, buscar = "", onC
                 onPress={() => (varios ? alternar(m) : onElegir([m]))}
               />
             ))}
-          </View>
+          </VistaConEtiqueta>
         )}
       </View>
       {repetidos ? (
@@ -206,7 +207,7 @@ export function HojaPaises({ onCerrar, onAvisar }: { onCerrar: () => void; onAvi
     cuerpo = datos.datos.map((p, i) => (
       <View key={p.codigo}>
         {i > 0 ? <Separador /> : null}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64 }} accessible accessibilityLabel={`${p.nombre}, ${p.activo ? "disponible" : "todavía no"}`}>
+        <VistaConEtiqueta style={{ flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64 }} accessible accessibilityLabel={`${p.nombre}, ${p.activo ? "disponible" : "todavía no"}`}>
           <CajaIcono icono="ubicacion" />
           <View style={{ flex: 1 }}>
             <Texto nivel="cuerpoFuerte">{p.nombre}</Texto>
@@ -215,7 +216,7 @@ export function HojaPaises({ onCerrar, onAvisar }: { onCerrar: () => void; onAvi
             </Texto>
           </View>
           {p.activo ? <Icono nombre="check" tamano={20} color={claro.textoSecundario} /> : null}
-        </View>
+        </VistaConEtiqueta>
       </View>
     ));
   }

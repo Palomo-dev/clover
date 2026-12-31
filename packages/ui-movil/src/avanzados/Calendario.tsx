@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta, Text } from "../base/nativo";
 import { color, esquina, espacio, medida, radio, sombra, type Tema } from "@clover/tokens";
 import { BotonIcono, Icono, estiloFamilia, useTema } from "../base";
 import { Dato, sans, titular } from "./_comun";
@@ -214,7 +215,7 @@ export function Calendario({
       {leyenda ? <Leyenda /> : null}
 
       {/* Fecha elegida, siempre en DD/MM/AAAA */}
-      <View
+      <VistaConEtiqueta
         accessibilityLiveRegion="polite"
         accessible
         accessibilityLabel={valor ? `Fecha elegida: ${aTextoLargo(valor)}${conHora && hora ? `, ${hora}` : ""}` : "Todavía no eliges una fecha"}
@@ -229,7 +230,7 @@ export function Calendario({
         ) : (
           <Text style={[sans("cuerpo"), { color: tema.textoTerciario }]}>Elige una fecha en el calendario.</Text>
         )}
-      </View>
+      </VistaConEtiqueta>
 
       {conHora ? (
         <View style={{ gap: espacio[2] }}>
@@ -238,12 +239,12 @@ export function Calendario({
             {horaFija ? <Icono nombre="candado" tamano={16} color={tema.textoTerciario} /> : null}
           </View>
           {horaFija ? (
-            <View accessible accessibilityLabel={`${etiquetaHora}: ${hora ?? horas?.[0] ?? "sin definir"}${ayudaHora ? `. ${ayudaHora}` : ""}`}>
+            <VistaConEtiqueta accessible accessibilityLabel={`${etiquetaHora}: ${hora ?? horas?.[0] ?? "sin definir"}${ayudaHora ? `. ${ayudaHora}` : ""}`}>
               <Dato tamano={16}>{hora ?? horas?.[0] ?? "--:--"}</Dato>
               {ayudaHora ? <Text style={[sans("pie"), { color: tema.textoTerciario }]}>{ayudaHora}</Text> : null}
-            </View>
+            </VistaConEtiqueta>
           ) : (
-            <View accessibilityRole="radiogroup" accessibilityLabel={etiquetaHora} style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
+            <VistaConEtiqueta accessibilityRole="radiogroup" accessibilityLabel={etiquetaHora} style={{ flexDirection: "row", flexWrap: "wrap", gap: espacio[2] }}>
               {(horas ?? []).map((h) => {
                 const activa = h === hora;
                 return (
@@ -269,7 +270,7 @@ export function Calendario({
                   </Pressable>
                 );
               })}
-            </View>
+            </VistaConEtiqueta>
           )}
           {!horaFija && ayudaHora ? <Text style={[sans("pie"), { color: tema.textoTerciario }]}>{ayudaHora}</Text> : null}
         </View>

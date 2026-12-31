@@ -16,6 +16,7 @@ import { espacio } from "@/tema";
 import { Esqueleto, FilaAccion } from "@/flujos/f7/comun";
 import { RESUMEN_MES, VIDEOS_F7, type VideoF7 } from "@/flujos/f7/guion";
 import { aVideoF7, FilaMetricas, HojaReglas, TarjetaVideo, TarjetaVideoEsqueleto } from "@/flujos/f7/video";
+import { Traducida } from "@/idiomas";
 
 interface Filtro {
   id: string;
@@ -41,6 +42,14 @@ const subir = () => router.push("/videos/subir");
 const escribirASoporte = () => router.push({ pathname: "/cuenta/historial", params: { segmento: "soporte" } });
 
 export default function MisVideos() {
+  return (
+    <Traducida>
+      <Contenido />
+    </Traducida>
+  );
+}
+
+function Contenido() {
   const { variante = "", filtro: filtroParam } = useLocalSearchParams<{ variante?: string; filtro?: string }>();
   const repo = useRepositorio();
   const carga = useCarga(async (r) => {
