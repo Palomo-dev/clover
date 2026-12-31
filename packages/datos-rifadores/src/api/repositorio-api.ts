@@ -944,7 +944,7 @@ const ESTADO_NUMERO: Record<string, EstadoNumero> = { disponible: 'Disponible', 
 type RangoApi = C.NumerosEnRango;
 type NumerosApi = C.NumerosRifa;
 
-const LOTERIA: [RegExp, IdLoteria][] = [[/manizales/i, 'manizales'], [/bogot/i, 'bogota'], [/boyac/i, 'boyaca'], [/medell/i, 'medellin']];
+const LOTERIA: [RegExp, IdLoteria][] = [[/manizales/i, 'manizales'], [/bogot/i, 'bogota'], [/boyac/i, 'boyaca'], [/medell/i, 'medellin'], [/tolima/i, 'tolima'], [/huila/i, 'huila']];
 
 export function resultadoDesdeApi(s: C.SorteoRifador): ResultadoSorteo | null {
   const r = s.resultado;

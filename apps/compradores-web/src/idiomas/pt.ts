@@ -156,6 +156,8 @@ export const PT: Catalogo = {
   'Lotería de Manizales': 'Loteria de Manizales',
   'Lotería de Bogotá': 'Loteria de Bogotá',
   'Lotería de Boyacá': 'Loteria de Boyacá',
+  'Lotería del Tolima': 'Loteria do Tolima',
+  'Lotería del Huila': 'Loteria do Huila',
   'Lotería de {c}': 'Loteria de {c}',
   // Ficha
   Rifas: 'Rifas',

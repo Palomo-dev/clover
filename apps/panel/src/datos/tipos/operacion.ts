@@ -722,6 +722,8 @@ export const MODO_POR_LOTERIA: Record<Loteria, Exclude<ModoOperador, "simulado">
   manizales: "aliado",
   bogota: "aliado",
   boyaca: "aliado",
+  tolima: "aliado",
+  huila: "aliado",
 };
 
 export const CONVENIO_ALIADO = "CV-2026-003";

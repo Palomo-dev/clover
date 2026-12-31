@@ -87,7 +87,10 @@ def test_con_todo_puesto_nada_impide_salir():
     assert _impiden(_config()) == ""
     # Lo que se puede dejar para después sale aparte, sin impedir.
     avisos = "\n".join(f.que for f in produccion.de_configuracion(_config()))
-    assert "operador" in avisos and "CLOVER_TRN_GENERADOR" in avisos
+    assert "operador" in avisos and "número aleatorio queda apagado" in avisos
+    con_el_propio = replace(_config(), entorno={**_config().entorno, "CLOVER_TRN_GENERADOR": "propio"})
+    assert _impiden(con_el_propio) == ""
+    assert "visto bueno por escrito" in "\n".join(f.que for f in produccion.de_configuracion(con_el_propio))
 
 
 def test_transmitir_con_mux_pide_sus_llaves():

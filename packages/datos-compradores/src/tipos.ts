@@ -14,7 +14,7 @@ export type Pesos = number;
 export type FechaISO = string;
 export type Id = string;
 
-export type Loteria = 'Medellín' | 'Manizales' | 'Bogotá' | 'Boyacá' | 'Valle';
+export type Loteria = 'Medellín' | 'Manizales' | 'Bogotá' | 'Boyacá' | 'Tolima' | 'Huila' | 'Valle';
 
 /** Cantidad de boletos de una rifa: cualquier entero positivo (100, 1.000, 100.000…). */
 export type CantidadBoletos = number;

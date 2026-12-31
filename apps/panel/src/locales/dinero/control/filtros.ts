@@ -3,7 +3,7 @@
  * La URL es la única fuente de verdad de filtros, página, registro abierto y
  * cambios sin guardar de A11, así que todo se puede compartir y volver a abrir.
  */
-import type { EstadoRifa, IdRifa, IdUsuario, Loteria } from "@/datos/tipos/comun";
+import { LOTERIAS, type EstadoRifa, type IdRifa, type IdUsuario, type Loteria } from "@/datos/tipos/comun";
 import type {
   CategoriaPremio, CodigoEventoUsuario, FiltroBitacoraTabla, FiltroFiscalizacion, ObjetoCambio, OrigenBitacora,
   TipoAccionBitacora,
@@ -258,7 +258,6 @@ export const TEXTO_PESTANA_TRANSPARENCIA: Record<PestanaTransparencia, string> =
 };
 export const esPestanaTransparencia = (x: string): x is PestanaTransparencia => (PESTANAS_TRANSPARENCIA as readonly string[]).includes(x);
 
-const LOTERIAS: Loteria[] = ["medellin", "manizales", "bogota", "boyaca"];
 
 export interface FiltrosFiscalUrl {
   filtro: FiltroFiscalizacion & { desde: string; hasta: string };
@@ -271,7 +270,7 @@ export function filtrosFiscal(p: Parametros, hoy: string): FiltrosFiscalUrl {
   const hasta = aIso(uno(p, "hasta")) ?? hoy;
   const filtro: FiltrosFiscalUrl["filtro"] = { desde, hasta };
   const loteria = uno(p, "loteria");
-  if (loteria && (LOTERIAS as string[]).includes(loteria)) filtro.loteria = loteria as Loteria;
+  if (loteria && (LOTERIAS as readonly string[]).includes(loteria)) filtro.loteria = loteria as Loteria;
   const estado = uno(p, "estado");
   if (estado) filtro.estado = estado as EstadoRifa;
   const rifador = uno(p, "rifador");
@@ -323,7 +322,7 @@ const CLAVES_AJUSTE = ["regalo_dinero", "derechos", "premio_minimo", "comision",
 export function leerObjeto(texto: string | undefined): ObjetoCambio | undefined {
   const [tipo, a, b] = (texto ?? "").split(":");
   if (tipo === "ajuste" && a && CLAVES_AJUSTE.includes(a)) return { tipo: "ajuste", clave: a as Extract<ObjetoCambio, { tipo: "ajuste" }>["clave"] };
-  if (tipo === "loteria" && a && (LOTERIAS as string[]).includes(a)) {
+  if (tipo === "loteria" && a && (LOTERIAS as readonly string[]).includes(a)) {
     const campo = b === "dia" || b === "hora" || b === "habilitada" ? b : "dia";
     return { tipo: "loteria", loteria: a as Loteria, campo };
   }

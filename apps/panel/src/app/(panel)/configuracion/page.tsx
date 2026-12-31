@@ -479,7 +479,7 @@ export default async function ConfiguracionPagina({ searchParams }: { searchPara
                     <td>
                       <Dos principal={mayuscula(diaLargo(q.festivo))} detalle={q.nombre} />
                     </td>
-                    <td>{NOMBRE_LOTERIA[q.loteria].replace("Lotería de ", "")}</td>
+                    <td>{NOMBRE_LOTERIA[q.loteria].replace(/^Lotería del? /, "")}</td>
                     <td>{q.juegaEl ? mayuscula(diaLargo(q.juegaEl)) : "Sin regla conocida"}</td>
                     <td>
                       {q.rifasPorMover > 0 ? (

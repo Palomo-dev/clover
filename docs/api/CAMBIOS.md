@@ -6,6 +6,22 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 30/12/2026 · Loterías del Tolima y del Huila (CM, CW, RM, RW, P)
+
+Migración 0074. Aditivo: dos códigos más de lotería, `tolima` (lunes, 22:30) y `huila` (martes, 23:00). Las apps traen
+la lista escrita: deben sumarlos a sus filtros y a sus nombres («Lotería **del** Tolima», «Lotería **del** Huila»).
+
+## 30/12/2026 · Número al azar propio (CW, CM, P)
+
+Aditivo. Se prende con `CLOVER_TRN_GENERADOR=propio`; los sorteos de antes se siguen comprobando con el que usaron.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /rifas/{codigo}/prueba-sorteo` → `datos` | `contrato` y `auditoria` llegan vacíos: no hay cadena de bloques. `prueba` trae `tipo: FARO_PUBLICO`, `semilla`, `ronda`, `firma` y `aleatoriedad`. `explorador` abre la ronda en el faro. |
+| `comprobarlo` | Cuatro pasos para repetir la cuenta sin Clover. Mostrarlos tal como llegan. |
+| Paso 2 de `GET /rifas/{codigo}/sorteo-en-vivo` | Desde que el sorteo queda armado dice qué ronda del faro le toca. |
+| `GET /rifador/rifas/{codigo}/tipo-sorteo` | `costo` 0 y `costo_texto` «Sin costo». |
+
 ## 30/12/2026 · Las fotos de perfil cambian en todas partes (CM, CW, RM, RW, P)
 
 Aditivo.

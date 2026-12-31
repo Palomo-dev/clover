@@ -13,7 +13,7 @@ const PRECIOS = [
   { texto: "Más de $ 100.000", min: 100000, max: Number.POSITIVE_INFINITY },
 ] as const;
 const FECHAS = ["Esta semana", "Este mes", "Próximos 3 meses", "Más adelante"] as const;
-const LOTERIAS: Loteria[] = ["Medellín", "Manizales", "Bogotá", "Boyacá"];
+const LOTERIAS: Loteria[] = ["Medellín", "Manizales", "Bogotá", "Boyacá", "Tolima", "Huila"];
 
 export interface Filtros {
   precio: number | null;

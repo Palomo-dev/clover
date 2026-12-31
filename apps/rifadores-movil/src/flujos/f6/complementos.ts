@@ -107,7 +107,7 @@ export interface RifaAnterior {
   boletos: number;
   precio: number;
   vendidos: number;
-  loteria: "medellin" | "manizales" | "bogota" | "boyaca";
+  loteria: "medellin" | "manizales" | "bogota" | "boyaca" | "tolima" | "huila";
   fechaSorteo: FechaISO;
   boletoGanador: number;
   entregado: FechaISO;

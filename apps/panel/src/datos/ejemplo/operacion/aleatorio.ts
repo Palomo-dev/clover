@@ -108,7 +108,7 @@ function revisionDe(sorteo: FechaHora, vendidos: number, huella: string, prueba:
 
 const solicitud = (transaccion: string, enviada: FechaHora, confirmaciones: number): SolicitudAzar => ({
   transaccion, enviada, bloque: "[n.º de bloque]", confirmaciones, contrato: CONTRATO, servicio: SERVICIO,
-  explorador: "https://explorador.example/tx/", tiempoMaximoSegundos: MAX_ESPERA,
+  explorador: `https://explorador.example/tx/${transaccion}`, tiempoMaximoSegundos: MAX_ESPERA,
 });
 
 export const ALEATORIOS_SEMILLA: Aleatorio[] = [

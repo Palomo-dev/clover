@@ -435,8 +435,10 @@ export interface DetallesTecnicosSorteo {
   huellaLista: string;
   red: string;
   servicio: string;
-  /** «[firma auditora]» y «12/2026»: marcadores del diseño hasta que haya auditoría. */
-  auditoria: { firma: string; fecha: string };
+  /** «[firma auditora]» y «12/2026»: marcadores del diseño hasta que haya auditoría. Con el faro público no hay. */
+  auditoria?: { firma: string; fecha: string };
+  /** Número al azar propio: la ronda del faro público y el texto con el que se junta. No hay contrato ni bloque. */
+  faro?: { ronda: string; semilla: string };
   /** Cómo comprobarlo en tres pasos. */
   pasos: { titulo: string; detalle: string }[];
   /** «Lista de vendidos (números, sin nombres)», «Código del contrato y su auditoría». */

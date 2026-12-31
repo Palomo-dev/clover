@@ -24,7 +24,7 @@ from app.modulos.rifadores import cifras
 from app.modulos.rifadores.lecturas import lee_de_verdad
 from app.modulos.rifadores.modelos import CuentaBancaria, PerfilRifador, ResultadoProveedor, TipoPersona
 from app.modulos.rifadores.proveedor import RespuestaProveedor
-from app.modulos.rifas import lugares, premios, reglas
+from app.modulos.rifas import facturas, lugares, premios, reglas
 from app.modulos.rifas import servicio as rifas
 from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa, PremioRifa, Rifa, TipoEvidencia, TipoLugar
 from app.modulos.social_contenido import comun as textos
@@ -55,6 +55,9 @@ def condicion(
 
 
 SIN_MEDIR = "Clover no lo mide solo: lo mira una persona."
+FALTA_ABRIR = "Clover no puede saber si un papel es falso: ábrelos y confirma que no están alterados."
+# Lo que en los papeles siempre mira una persona, aunque todo lo demás esté bien.
+SOLO_MIRAR = frozenset({"legible", "autentico"})
 
 
 def con_minimo(
@@ -273,6 +276,14 @@ def archivos_repetidos(db: Session, rifa: Rifa) -> dict[uuid.UUID, tuple[str, bo
     return salida
 
 
+def _se_lee(ctx: premios.Contexto, premio: PremioRifa, titulo: str) -> Condicion:
+    """Sin una nota de qué tan nítidos están: si Clover ya sacó los datos de la factura, es que se lee."""
+    factura = ctx.papel(premio, TipoEvidencia.FACTURA)
+    if factura is not None and facturas.estados(factura).get("comprador", {}).get("estado") == "coincide":
+        return condicion("legible", "La factura se lee", True, "Clover leyó sus datos.")
+    return siempre_persona("legible", titulo, "Clover no alcanzó a leerlos: ábrelos y mira que estén claros.")
+
+
 def papeles(
     ctx: premios.Contexto,
     premio: PremioRifa,
@@ -327,10 +338,17 @@ def papeles(
             ("legible", "Los papeles se leen", "legible_pb"),
             ("autentico", "Los papeles parecen auténticos", "autentico_pb"),
         ):
-            if docs:
-                notas = [getattr(a, campo) for _, a in docs]
-                peor = None if None in notas else min(notas)
-                salida.append(con_minimo(clave, titulo, peor, minimos[f"rev_papeles_{clave}_pb"]))
+            if not docs:
+                continue
+            notas = [getattr(a, campo) for _, a in docs]
+            if None not in notas:
+                salida.append(con_minimo(clave, titulo, min(notas), minimos[f"rev_papeles_{clave}_pb"]))
+            elif clave == "legible":
+                salida.append(_se_lee(ctx, premio, titulo))
+            else:
+                bien = all(c["color"] == Color.VERDE for c in salida)
+                falta = "falta que una persona los abra y confirme que no están alterados."
+                salida.append(siempre_persona(clave, titulo, f"Los datos coinciden; {falta}" if bien else FALTA_ABRIR))
     return salida
 
 
@@ -374,8 +392,14 @@ def _textos(rifa: Rifa, lista: list[PremioRifa]) -> Condicion:
 
 @en_su_moneda
 def rifa(
-    db: Session, r: Rifa, perfil: PerfilRifador | None, color_papeles: Color, minimos: dict[str, Any]
+    db: Session,
+    r: Rifa,
+    perfil: PerfilRifador | None,
+    color_papeles: Color,
+    minimos: dict[str, Any],
+    solo_mirar: bool = False,
 ) -> list[Condicion]:
+    """`solo_mirar`: los papeles están en amarillo solo porque falta que una persona los abra."""
     params = rifas.params_rifa(db, r)
     lista = premios.de_rifa(db, r.id)
     salida = []
@@ -385,7 +409,11 @@ def rifa(
         salida.append(condicion(fila["clave"], fila["regla"], fila["cumple"], f"{fila['dato']}."))
     detalles = {
         Color.VERDE: "Todos los premios tienen sus papeles al día.",
-        Color.AMARILLO: "Hay papeles que debe ver una persona.",
+        Color.AMARILLO: (
+            "Nada está mal: falta que una persona abra los papeles y confirme que son auténticos."
+            if solo_mirar
+            else "Hay papeles por revisar: abre el premio y mira qué falta."
+        ),
         Color.ROJO: "Hay un premio frenado por sus papeles.",
     }
     si_no = Color.ROJO if color_papeles == Color.ROJO else Color.AMARILLO

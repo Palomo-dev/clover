@@ -62,7 +62,7 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_URL_RIFADORES` | no | `https://rifadores.DOMINIO` | Botones de los correos a quien rifa |
 | `CLOVER_URL_VERIFICADOR` | no | `https://DOMINIO/verificar` | Enlace de verificación de boletos |
 | `CLOVER_TRN_SELLADOR` | no | `simulado` en el piloto; `opentimestamps` en producción | Sello público de los boletos. En producción, con `simulado` la API no arranca. El real necesita la biblioteca `opentimestamps` en `requirements.lock` y salida a internet |
-| `CLOVER_TRN_GENERADOR` | no | `simulado` (el real no está construido) | Número aleatorio. En producción, con `simulado` el sorteo con número aleatorio queda «no disponible» |
+| `CLOVER_TRN_GENERADOR` | no | `simulado` o `propio` | Número aleatorio. En producción, con `simulado` el sorteo con número aleatorio queda «no disponible». `propio` saca el número de la lista sellada y de un faro público (drand): necesita salida a internet por https y no lleva llaves. Antes de prenderlo en producción, leer `docs/numero-aleatorio-en-produccion.md` |
 | `CLOVER_SOCIAL_VIDEO` | no | `propio` | Convierte los videos en este servidor. `simulado` es solo para pruebas; en producción no se usa |
 | `CLOVER_FFMPEG` | no | el que trae `imageio-ffmpeg` | Ruta de otro ffmpeg, si algún día hace falta |
 | `CLOVER_MUX_CLAVE_ENTORNO`, `CLOVER_MUX_TOKEN_ID`, `CLOVER_MUX_TOKEN_SECRETO`, `CLOVER_MUX_SECRETO_AVISOS` | no | vacías | Mux, para el sorteo en vivo. Las usa `CLOVER_TRN_TRANSMISION=mux`: hacen falta las tres últimas. La primera solo mide lo que se ve y hoy nada la lee. El aviso (webhook) de Mux apunta a `/transmisiones/avisos/mux` |

@@ -701,7 +701,7 @@ export function NuevaFecha({ d }: { d: DetalleSorteo }) {
       <Datos
         filas={[
           { etiqueta: r.solicitada.cuando ? "Pedida" : "Se sortea de nuevo", valor: fechaHora(r.nuevaFecha) },
-          { etiqueta: "Lotería", valor: NOMBRE_LOTERIA[r.loteria].replace("Lotería de ", "") },
+          { etiqueta: "Lotería", valor: NOMBRE_LOTERIA[r.loteria].replace(/^Lotería del? /, "") },
           ...(r.solicitada.cuando ? [{ etiqueta: "Solicitud", valor: fechaHora(r.solicitada.cuando), ...(NOMBRE_PERSONA[r.solicitada.quien] ? { nota: NOMBRE_PERSONA[r.solicitada.quien] } : {}) }] : []),
           {
             etiqueta: "Respuesta",

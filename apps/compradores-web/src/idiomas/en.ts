@@ -156,6 +156,8 @@ export const EN: Catalogo = {
   'Lotería de Manizales': 'Manizales Lottery',
   'Lotería de Bogotá': 'Bogotá Lottery',
   'Lotería de Boyacá': 'Boyacá Lottery',
+  'Lotería del Tolima': 'Tolima Lottery',
+  'Lotería del Huila': 'Huila Lottery',
   'Lotería de {c}': '{c} Lottery',
   // Ficha
   Rifas: 'Raffles',

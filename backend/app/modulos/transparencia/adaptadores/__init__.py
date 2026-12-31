@@ -3,7 +3,7 @@
 | Pieza | Variable | Valores | Por defecto |
 | --- | --- | --- | --- |
 | Sello | CLOVER_TRN_SELLADOR | simulado, opentimestamps | simulado |
-| Número aleatorio | CLOVER_TRN_GENERADOR | simulado, chainlink_vrf (declarado, fase 3) | simulado |
+| Número aleatorio | CLOVER_TRN_GENERADOR | simulado, propio, chainlink_vrf (declarado, sin construir) | simulado |
 | Transmisión | CLOVER_TRN_TRANSMISION | simulada, mux | simulada |
 
 Las pruebas cambian cualquiera por un doble con `usar(...)` y vuelven con `restablecer()`; nunca tocan la red.
@@ -41,15 +41,31 @@ def sellador() -> Any:
     return _cache[("sellador", nombre)]
 
 
+GENERADORES = ("simulado", "propio", "chainlink_vrf")
+
+
+def generador_de(nombre: str | None) -> Any:
+    """El generador con el que se armó un sorteo: con ese se pide y se comprueba, aunque después se elija otro."""
+    return _generador(nombre if nombre in GENERADORES else None)
+
+
 def generador() -> Any:
+    return _generador(None)
+
+
+def _generador(nombre: str | None) -> Any:
     if "generador" in _dobles:
         return _dobles["generador"]
-    nombre = _elegido("CLOVER_TRN_GENERADOR", "simulado")
+    nombre = nombre or _elegido("CLOVER_TRN_GENERADOR", "simulado")
     if ("generador", nombre) not in _cache:
         if nombre == "simulado":
             from app.modulos.transparencia.adaptadores.azar_simulado import GeneradorSimulado
 
             _cache[("generador", nombre)] = GeneradorSimulado()
+        elif nombre == "propio":
+            from app.modulos.transparencia.adaptadores.azar_propio import GeneradorPropio
+
+            _cache[("generador", nombre)] = GeneradorPropio()
         elif nombre == "chainlink_vrf":
             from app.modulos.transparencia.adaptadores.azar_chainlink import GeneradorChainlinkVRF
 
@@ -81,15 +97,15 @@ def _es_produccion() -> bool:
     return obtener_settings().entorno == Entorno.PRODUCCION
 
 
-def generador_listo() -> bool:
+def generador_listo(g: Any = None) -> bool:
     """Si el generador elegido puede dar un número que valga aquí: en producción nunca uno simulado, y uno declarado
     pero sin construir (`listo = False`) no vale en ninguna parte."""
-    g = generador()
+    g = g or generador()
     return bool(getattr(g, "listo", True)) and (not _es_produccion() or bool(getattr(g, "es_real", False)))
 
 
-def exigir_generador() -> None:
-    if not generador_listo():
+def exigir_generador(g: Any = None) -> None:
+    if not generador_listo(g):
         raise ErrorClover(
             "GENERADOR_NO_DISPONIBLE",
             "El sorteo con número aleatorio no está disponible en este ambiente: falta conectar el generador real, "

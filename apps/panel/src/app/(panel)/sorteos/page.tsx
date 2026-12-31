@@ -44,7 +44,7 @@ const RUTA = "/sorteos";
 const diaSiguiente = (iso: string) => new Date(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 /** Se quedan al buscar y al filtrar. */
 const CONSERVAR = ["pestana", "mes", "dia"];
-const LOT_CORTA = (l: Loteria) => NOMBRE_LOTERIA[l].replace("Lotería de ", "");
+const LOT_CORTA = (l: Loteria) => NOMBRE_LOTERIA[l].replace(/^Lotería del? /, "");
 
 const FILTROS: Filtro[] = [
   {

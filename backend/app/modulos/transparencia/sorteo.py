@@ -128,6 +128,7 @@ def opciones_tipo(db: Session, rifa: Rifa) -> dict[str, Any]:
     desde, hasta = azar.franja(db)
     tipo = sellado.tipo_sorteo(db, rifa)
     cierre = rifa.cierre_ventas_en
+    gratis = hasattr(adaptadores.generador(), "probar")  # el propio no le paga a nadie por el número
     return {
         "rifa": rifa.codigo,
         "tipo_sorteo": tipo,
@@ -161,11 +162,11 @@ def opciones_tipo(db: Session, rifa: Rifa) -> dict[str, Any]:
                     f"Eliges el día y la hora, entre las {desde:%H:%M} y las {hasta:%H:%M}.",
                     "Cualquier tamaño del catálogo, también 100.000 boletos.",
                     "La transmisión en vivo es obligatoria, en la fecha y hora del sorteo.",
-                    "Tiene un costo por sorteo: [por cotizar].",
+                    *(["No tiene costo por sorteo."] if gratis else ["Tiene un costo por sorteo: [por cotizar]."]),
                 ],
                 "transmision_obligatoria": True,
-                "costo": None,
-                "costo_texto": "[por cotizar]",
+                "costo": 0 if gratis else None,
+                "costo_texto": "Sin costo" if gratis else "[por cotizar]",
                 "hora_desde": f"{desde:%H:%M}",
                 "hora_hasta": f"{hasta:%H:%M}",
                 "hora_por_omision": f"{azar.hora_por_omision(db):%H:%M}",
@@ -319,25 +320,30 @@ def revision(db: Session, rifa: Rifa, s: SorteoGna) -> list[dict[str, Any]]:
         item("lista_sellada", "Lista de vendidos sellada", False, "La lista de vendidos no está sellada")
     try:
         adaptadores.exigir_generador()
-        info = adaptadores.generador().info(ajustes)
-        auditada = bool(info["auditoria"]["valida"]) and int(info["auditoria"].get("criticas_o_altas", 0)) == 0
-        item(
-            "contrato",
-            "Contrato del sorteo",
-            auditada,
-            f"{comun.corta(info['contrato'])} · auditoría {info['auditoria']['firma']}",
-        )
-        minimo = int(ajustes["gna_saldo_minimo_solicitudes"])
-        saldo = int(info["saldo_solicitudes"])
-        item(
-            "saldo",
-            "Saldo del servicio de azar",
-            saldo >= minimo,
-            f"alcanza para {saldo} solicitudes" if saldo >= minimo else f"alcanza para {saldo}; mínimo {minimo}",
-        )
+        generador = adaptadores.generador()
+        if hasattr(generador, "probar"):  # el propio: no hay contrato que auditar ni saldo que se acabe
+            item("contrato", "Número al azar", True, generador.probar())
+            item("saldo", "Costo del sorteo", True, "no tiene costo")
+        else:
+            info = generador.info(ajustes)
+            auditada = bool(info["auditoria"]["valida"]) and int(info["auditoria"].get("criticas_o_altas", 0)) == 0
+            item(
+                "contrato",
+                "Contrato del sorteo",
+                auditada,
+                f"{comun.corta(info['contrato'])} · auditoría {info['auditoria']['firma']}",
+            )
+            minimo = int(ajustes["gna_saldo_minimo_solicitudes"])
+            saldo = int(info["saldo_solicitudes"])
+            item(
+                "saldo",
+                "Saldo del servicio de azar",
+                saldo >= minimo,
+                f"alcanza para {saldo} solicitudes" if saldo >= minimo else f"alcanza para {saldo}; mínimo {minimo}",
+            )
     except ErrorClover as exc:
-        item("contrato", "Contrato del sorteo", False, exc.mensaje)
-        item("saldo", "Saldo del servicio de azar", False, exc.mensaje)
+        item("contrato", "Número al azar", False, exc.mensaje)
+        item("saldo", "Costo del sorteo", False, "se sabe cuando el generador responda")
     ok_tx, detalle_tx = transmision.lista_para_sorteo(db, s)
     item("transmision", "Transmisión", ok_tx, detalle_tx)
     desfase = abs(reloj.desplazamiento().total_seconds())
@@ -443,17 +449,39 @@ def confirmar(db: Session, codigo: str, actor: Usuario) -> dict[str, Any]:
     s.confirmado_en = ahora
     s.revision_confirmacion = items
     s.lista_huella = lista[1].huella if lista else None
-    s.semilla = f"{rifa.codigo}|{s.intento}|{s.lista_huella}"
+    s.generador = adaptadores.generador().nombre
+    s.semilla = _semilla(rifa, s)
     auditoria.registrar(
         db,
         "transparencia.sorteo_armado",
         "rifa",
         rifa.codigo,
         actor,
-        {"intento": s.intento, "persona_1": str(s.armado_por), "lista_huella": s.lista_huella},
+        {
+            "intento": s.intento,
+            "persona_1": str(s.armado_por),
+            "lista_huella": s.lista_huella,
+            "generador": s.generador,
+            "semilla": s.semilla,
+        },
     )
     db.commit()
     return vista_panel(db, rifa, actor)
+
+
+def _semilla(rifa: Rifa, s: SorteoGna) -> str:
+    """Lo que se junta con el azar: la rifa, el intento y la lista sellada; con el propio, también la ronda del faro que
+    le toca por la hora del sorteo."""
+    semilla = f"{rifa.codigo}|{s.intento}|{s.lista_huella}"
+    generador = adaptadores.generador_de(s.generador)
+    return str(generador.sembrar(semilla, s.programado_para)) if hasattr(generador, "sembrar") else semilla
+
+
+def prueba_vale(rifa: Rifa, s: SorteoGna, numero: int, prueba: dict[str, Any]) -> bool:
+    """La prueba es buena y es la de ESTE sorteo: la de otra rifa, otro intento, otra lista u otra hora no sirve."""
+    if prueba.get("semilla", s.semilla) != s.semilla or s.semilla != _semilla(rifa, s):
+        return False
+    return bool(adaptadores.generador_de(s.generador).verificar(numero, prueba))
 
 
 # ============================================================== trabajo: la solicitud sale sola
@@ -521,7 +549,9 @@ def _paso(db: Session, rifa: Rifa, s: SorteoGna, ahora: datetime, ajustes: dict[
         _solicitar(db, rifa, s, ahora, ajustes)
         return True
     if s.estado in (E.SOLICITADO, E.SIN_RESPUESTA, E.SUSPENDIDO) and s.solicitud_ref:
-        respuesta = adaptadores.generador().consultar(s.solicitud_ref, s.semilla or "", _base_espera(s), ajustes)
+        respuesta = adaptadores.generador_de(s.generador).consultar(
+            s.solicitud_ref, s.semilla or "", _base_espera(s), ajustes
+        )
         if respuesta is not None:
             if s.estado == E.SUSPENDIDO:
                 if s.respuesta_tardia is None:
@@ -556,8 +586,9 @@ def _base_espera(s: SorteoGna) -> datetime:
 def _solicitar(db: Session, rifa: Rifa, s: SorteoGna, ahora: datetime, ajustes: dict[str, Any]) -> None:
     if s.solicitud_ref is not None:
         raise ErrorClover("SORTEO_YA_SOLICITADO", "Este sorteo ya pidió su número.", 409)
-    adaptadores.exigir_generador()
-    solicitud = adaptadores.generador().solicitar(s.semilla or "", ajustes)
+    generador = adaptadores.generador_de(s.generador)
+    adaptadores.exigir_generador(generador)
+    solicitud = generador.solicitar(s.semilla or "", ajustes)
     _cambiar(db, s, E.SOLICITADO)
     s.solicitud_ref = solicitud.ref
     s.solicitud_en = solicitud.enviada_en
@@ -591,9 +622,7 @@ def _resolver(db: Session, rifa: Rifa, s: SorteoGna, respuesta: Any, ajustes: di
     """Lo único que escribe el número: lo trae el generador. Una sola vez por intento."""
     if s.numero_aleatorio is not None:
         raise ErrorClover("NUMERO_YA_RECIBIDO", "Este sorteo ya tiene su número: no se cambia ni se repite.", 409)
-    generador = adaptadores.generador()
-    verificada = bool(generador.verificar(respuesta.numero, respuesta.prueba))
-    if not verificada:
+    if not prueba_vale(rifa, s, respuesta.numero, respuesta.prueba):
         auditoria.registrar(
             db, "transparencia.prueba_invalida", "rifa", rifa.codigo, None, {"respuesta": respuesta.ref}
         )
@@ -778,7 +807,7 @@ def resolver_decision(
     elif d.accion == AccionDecision.REENVIAR:
         if s.numero_aleatorio is not None or s.solicitud_ref is None:
             raise ErrorClover("NUMERO_YA_RECIBIDO", "Ya llegó un número: no se reenvía nada.", 409)
-        adaptadores.generador().reenviar(s.solicitud_ref, ajustes)
+        adaptadores.generador_de(s.generador).reenviar(s.solicitud_ref, ajustes)
         s.reenvios += 1
         s.ultimo_reenvio_en = reloj.ahora()
         _cambiar(db, s, E.SOLICITADO)
@@ -1215,8 +1244,9 @@ def vista_panel(db: Session, rifa: Rifa, actor: Usuario | None = None) -> dict[s
     desde, hasta = _ventana_armado(db, s)
     perfil = db.get(PerfilRifador, rifa.rifador_id)
     lista = sellado.lista_de(db, rifa.id)
+    generador = adaptadores.generador_de(s.generador)
     try:
-        info = adaptadores.generador().info(ajustes)
+        info = generador.info(ajustes)
     except ErrorClover as exc:
         info = {"error": exc.mensaje}
     decisiones = list(db.scalars(select(Decision).where(Decision.sorteo_id == s.id).order_by(Decision.propuesta_en)))
@@ -1251,7 +1281,7 @@ def vista_panel(db: Session, rifa: Rifa, actor: Usuario | None = None) -> dict[s
             "cifras": s.cifras,
             "emitidos": s.emitidos,
             "generador": s.generador,
-            "ensayo": not getattr(adaptadores.generador(), "es_real", False),
+            "ensayo": not getattr(generador, "es_real", False),
         },
         "pasos": _pasos(s),
         "revision": revision(db, rifa, s) if s.estado in (E.PROGRAMADO, E.ARMANDO) else (s.revision_confirmacion or []),
@@ -1277,7 +1307,7 @@ def vista_panel(db: Session, rifa: Rifa, actor: Usuario | None = None) -> dict[s
             "red": info.get("red"),
             "confirmaciones_pedidas": info.get("confirmaciones"),
             "espera_maxima_minutos": espera,
-            "explorador": adaptadores.generador().url_transaccion(s.solicitud_ref, ajustes)
+            "explorador": generador.url_transaccion(s.solicitud_ref, ajustes)
             if s.solicitud_ref and "error" not in info
             else None,
             "sin_boton": "No hay botón para pedir otro número.",

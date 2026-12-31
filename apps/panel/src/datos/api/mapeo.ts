@@ -10,6 +10,7 @@ import type {
   AccionDobleAprobacion, Actor, ClavePersona, DobleAprobacion, EstadoRifa, EventoHistorial, Fecha, FechaHora, IdRadicado,
   IdRifa, IdUsuario, Loteria, Persona, Riesgo, Rifa, Rol, TamanoRifa,
 } from "../tipos/comun";
+import { LOTERIAS } from "../tipos/comun";
 import type {
   AccionOfrecida, AccionPerfil, AccionRevision, AccionSorteo, AccionTramite, Archivo, BoletoGanador, CapturaFuente,
   ChequeoRegla, CodigoRegla, CorreccionResultado, CuentaRepetida, DetallePerfil, DetalleRevision, DetalleSorteo, DetalleTramite, DocumentoTramite,
@@ -97,8 +98,8 @@ const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 /** «Lotería de Manizales» o «manizales» → `manizales`. */
 export function loteriaDe(texto: string | null | undefined): Loteria {
   const t = sinTildes(texto ?? "");
-  for (const l of ["medellin", "manizales", "bogota", "boyaca"] as const) if (t.includes(l)) return l;
-  return t.replace(/^loteria de /, "").trim() as Loteria;
+  for (const l of LOTERIAS) if (t.includes(l)) return l;
+  return t.replace(/^loteria del? /, "").trim() as Loteria;
 }
 
 /** Estados de la API → estados del panel. */

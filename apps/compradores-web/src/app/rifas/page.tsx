@@ -94,7 +94,7 @@ const CALI: Ciudad = { municipio: '76001', nombre: 'Cali', departamento: 'Valle 
 const MINIMO = [{ id: 'no', texto: 'Sin mínimo' }] as const;
 type Alcance = 'municipio' | 'departamento' | 'pais';
 
-const LOTERIAS = ['Medellín', 'Manizales', 'Bogotá', 'Boyacá'] as const;
+const LOTERIAS = ['Medellín', 'Manizales', 'Bogotá', 'Boyacá', 'Tolima', 'Huila'] as const;
 
 interface Filtros {
   /** Código del grupo (o su nombre, si llegó por el enlace viejo `?categoria=`); `null` = «Todas». */

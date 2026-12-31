@@ -5,10 +5,13 @@ import { diaSemana, diasEntre, formatearHora, nombreDia, nombreMes, sumarDias } 
 import type { RepositorioRifadores } from './repositorio';
 import type { CantidadBoletos, FechaDeLoteria, FechaISO, IdLoteria, Loteria, TamanoRifa } from './tipos';
 
+/** En el orden de la semana: así se ofrecen. */
 export const LOTERIAS: readonly Loteria[] = [
-  { id: 'medellin', nombre: 'Lotería de Medellín', diaSemana: 5, hora: '23:00' },
+  { id: 'tolima', nombre: 'Lotería del Tolima', diaSemana: 1, hora: '22:30' },
+  { id: 'huila', nombre: 'Lotería del Huila', diaSemana: 2, hora: '23:00' },
   { id: 'manizales', nombre: 'Lotería de Manizales', diaSemana: 3, hora: '23:00' },
   { id: 'bogota', nombre: 'Lotería de Bogotá', diaSemana: 4, hora: '23:00' },
+  { id: 'medellin', nombre: 'Lotería de Medellín', diaSemana: 5, hora: '23:00' },
   { id: 'boyaca', nombre: 'Lotería de Boyacá', diaSemana: 6, hora: '23:00' },
 ];
 
@@ -28,7 +31,7 @@ export function primeraFechaPosible(hoy: FechaISO, diasMinimos: number): FechaIS
   return sumarDias(hoy, diasMinimos + 1);
 }
 
-/** Las fechas de las cuatro loterías, para elegir una y ver enseguida sus días. */
+/** Las fechas de todas las loterías, para elegir una y ver enseguida sus días. */
 export async function fechasDeLoterias(repo: Pick<RepositorioRifadores, 'fechasDeLoteria'>, desde: FechaISO, hasta: FechaISO): Promise<Record<IdLoteria, FechaDeLoteria[]>> {
   const listas = await Promise.all(LOTERIAS.map(async (l) => [l.id, await repo.fechasDeLoteria(l.id, desde, hasta)] as const));
   return Object.fromEntries(listas) as Record<IdLoteria, FechaDeLoteria[]>;

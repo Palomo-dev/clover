@@ -381,6 +381,8 @@ LOTERIAS_BASE: list[dict[str, Any]] = [
     {"codigo": "manizales", "nombre": "Lotería de Manizales", "dia_semana": 2, "hora": "23:00"},
     {"codigo": "bogota", "nombre": "Lotería de Bogotá", "dia_semana": 3, "hora": "23:00"},
     {"codigo": "boyaca", "nombre": "Lotería de Boyacá", "dia_semana": 5, "hora": "23:00"},
+    {"codigo": "tolima", "nombre": "Lotería del Tolima", "dia_semana": 0, "hora": "22:30"},
+    {"codigo": "huila", "nombre": "Lotería del Huila", "dia_semana": 1, "hora": "23:00"},
 ]
 
 # Catálogo de tamaños de rifa. Nada en el código asume cuántos tamaños hay ni cuántas cifras como máximo.

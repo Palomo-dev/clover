@@ -161,6 +161,8 @@ const LOTERIAS: Record<string, Loteria> = {
   manizales: 'Manizales',
   bogota: 'Bogotá',
   boyaca: 'Boyacá',
+  tolima: 'Tolima',
+  huila: 'Huila',
   valle: 'Valle',
 };
 

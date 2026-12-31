@@ -314,6 +314,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `FALTA_SERIAL` | Escribe el número de serie del premio. | rifas |  |
 | `FALTA_VALOR_AVALUO` | Escribe el valor que dice el avalúo, en pesos. | rifas |  |
 | `FALTA_VERIFICAR` | Primero pídele que confirme quién es. | juego_responsable, respaldo |  |
+| `FARO_SIN_RESPUESTA` | El faro público de azar no responde. Intenta de nuevo en un minuto. | adaptadores |  |
 | `FECHAS_INVALIDAS` | La fecha final va después de la inicial. | documentos, regalos |  |
 | `FECHA_ANTES_DEL_CIERRE` | El sorteo tiene que ser después de cerrar las ventas. Elige otra fecha. | sorteos |  |
 | `FECHA_CAMBIO_ENTRE_TANTO` | La fecha de la rifa cambió después de este pedido. Recházalo y pide uno nuevo. | sorteos |  |
@@ -611,6 +612,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `REGLA_YA_CUMPLE` | Esa regla no está pendiente en este premio. | rifas |  |
 | `REGRESO_NO_PEDIDO` | Primero pide volver y espera los días. La autoexclusión sigue activa. | juego_responsable |  |
 | `REGRESO_YA_PEDIDO` | Ya pediste volver. | juego_responsable |  |
+| `RELOJ_DESFASADO` | El reloj del servidor va {round(desfase)} segundos corrido del faro público. | adaptadores |  |
 | `RELOJ_HACIA_ATRAS` | El reloj de ensayo solo se adelanta (o vuelve a cero). | catalogo |  |
 | `REPORTE_INVALIDO` | Elige un reporte de la lista. | soporte_control |  |
 | `REPORTE_NO_ENCONTRADO` | No encontramos ese reporte. | social_mensajes |  |

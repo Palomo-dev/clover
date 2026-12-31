@@ -114,16 +114,41 @@ def _escrito(numero="4667", serie="223", **k):
         ("medellin.json", "medellin", 1, (date(2026, 12, 26), "4667", "223", "4867", date(2027, 1, 2))),
         ("boyaca.html", "boyaca", 1, (date(2026, 12, 26), "3996", "243", "4656", None)),
         ("manizales.html", "manizales", 1, (date(2026, 12, 23), "7704", "140", "4987", None)),
+        ("tolima.html", "tolima", 1, (date(2026, 12, 28), "1015", "004", "4202", None)),
+        ("huila.html", "huila", 1, (date(2026, 12, 29), "8312", "080", "4788", None)),
+        ("colombia_tolima.html", "tolima", 2, (date(2026, 12, 28), "1015", "004", "4202", None)),
+        ("colombia_huila.html", "huila", 2, (date(2026, 12, 29), "8312", "080", None, None)),
         ("colombia_medellin.html", "medellin", 2, (date(2026, 12, 26), "4667", "223", None, None)),
         ("colombia_bogota.html", "bogota", 2, (date(2026, 12, 24), "5142", "078", "2878", None)),
     ],
 )
 def test_entiende_las_paginas_de_verdad(archivo, loteria, fuente, esperado):
+    ir_a(en_bogota(date(2026, 12, 30), "10:00"))
     leido = fuentes.entender(fuentes.de(loteria, fuente), (PAGINAS / archivo).read_bytes())
     assert (leido.fecha, leido.numero, leido.serie, leido.sorteo, leido.proximo) == esperado
 
 
-@pytest.mark.parametrize("loteria", ["medellin", "manizales", "boyaca"])
+def test_tolima_no_se_cree_una_fecha_mal_escrita():
+    ir_a(en_bogota(date(2026, 12, 30), "10:00"))
+    pagina = (PAGINAS / "tolima.html").read_text(encoding="utf-8")
+    for mala in ("LUNES 28 de DIC. de 2025", "MARTES 28 de DIC. de 2026", "LUNES 28 de XYZ. de 2026"):
+        with pytest.raises(fuentes.NoSeEntiende):
+            fuentes.entender(fuentes.de("tolima", 1), pagina.replace("LUNES 28 de DIC. de 2026", mala).encode())
+
+
+def test_tolima_y_huila_juegan_lunes_y_martes(cliente, db):
+    ir_a(en_bogota(date(2026, 11, 20), "10:00"))
+    lunes = cliente.get("/loterias/tolima/fechas", params={"hasta": "2027-01-20"}).json()
+    # El lunes 11 de enero es festivo (Reyes): juega el martes 12.
+    assert next(f for f in lunes if f["en_vez_de"] == "2027-01-11")["fecha"] == "2027-01-12"
+    martes = cliente.get("/loterias/huila/fechas", params={"hasta": "2027-01-20"}).json()
+    assert {date.fromisoformat(f["fecha"]).weekday() for f in martes} == {1}
+    # La del Huila juega el día anterior si el martes es festivo: no hay regla que lo diga, y no se inventa otra.
+    festivo = date(2027, 7, 20)
+    assert catalogo.dia_de_juego(db.get(Loteria, "huila"), festivo, {festivo}) is None
+
+
+@pytest.mark.parametrize("loteria", ["medellin", "manizales", "boyaca", "tolima", "huila"])
 @pytest.mark.parametrize("pagina", [b"", b"<html><p>En mantenimiento</p></html>", b"{}", b'{"last_result": null}'])
 def test_si_la_pagina_cambia_no_adivina(loteria, pagina):
     for fuente in (1, 2):

@@ -143,7 +143,7 @@ function SeccionRifa({ d, parametros }: { d: DetalleRevision; parametros: Parame
           { etiqueta: "Valor del boleto", valor: pesos(r.precio, r.moneda) },
           { etiqueta: "Total emitido", valor: pesos(r.total, r.moneda) },
           { etiqueta: "Premio declarado", valor: pesos(r.premio, r.moneda) },
-          { etiqueta: "Sorteo", valor: `${NOMBRE_LOTERIA[r.loteria].replace("Lotería de ", "")} · ${fechaHora(r.sorteo)}` },
+          { etiqueta: "Sorteo", valor: `${NOMBRE_LOTERIA[r.loteria].replace(/^Lotería del? /, "")} · ${fechaHora(r.sorteo)}` },
           { etiqueta: "Gana", valor: r.tamano.regla, ...(r.tamano.porValidar ? { nota: "Tamaño por validar con la autoridad" } : {}) },
           {
             etiqueta: "Empieza la venta",
