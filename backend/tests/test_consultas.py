@@ -108,3 +108,19 @@ def test_los_parametros_se_arman_una_vez_y_nunca_quedan_viejos(db):
     lista = leer("medios_pago")
     lista.append("otro")  # quien lo cambia en su petición no se lo cambia a los demás
     assert "otro" not in leer("medios_pago")
+
+
+def test_abrir_descubrir_no_lee_lo_mismo_varias_veces(cliente, db):
+    from tests.fabricas import cabeceras, crear_usuario
+    from tests.social_contenido.ayudas import rifa_en_venta, video_directo
+
+    for _ in range(3):
+        rifador, _t = crear_rifador(db)
+        video_directo(db, rifa_en_venta(db, rifador))
+    _, token = crear_usuario(db)
+    with Consultas() as q:
+        r = cliente.get("/descubrir", headers=cabeceras(token))
+    assert r.status_code == 200 and len(r.json()["items"]) == 3
+    # Una vez al ordenar y otra al armar las tarjetas: entre las dos se guarda la lista.
+    assert q.de("categorias_premio") <= 2 and q.de("loterias") == 1
+    assert q.de("parametros") <= 2

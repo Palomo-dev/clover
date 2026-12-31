@@ -54,8 +54,8 @@ def _en_municipio(m: Municipio | None, origen: str) -> LugarPersona:
 def _de_registro(db: Session, usuario: Usuario | None) -> LugarPersona:
     if usuario is None:
         return DESCONOCIDO
-    codigo = db.scalar(select(DatosJugador.municipio).where(DatosJugador.usuario_id == usuario.id))
-    return _en_municipio(db.get(Municipio, codigo) if codigo else None, "registro")
+    suyo = select(Municipio).join(DatosJugador, DatosJugador.municipio == Municipio.codigo)
+    return _en_municipio(db.scalar(suyo.where(DatosJugador.usuario_id == usuario.id)), "registro")
 
 
 def de_compra(

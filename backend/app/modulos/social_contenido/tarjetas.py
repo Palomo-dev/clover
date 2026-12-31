@@ -16,7 +16,8 @@ from app.core.errores import NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.archivos import enlaces
 from app.modulos.boletos.modelos import EstadoNumero, NumeroRifa
-from app.modulos.catalogo.modelos import CategoriaPremio, Loteria
+from app.modulos.catalogo import servicio as catalogo
+from app.modulos.catalogo.modelos import CategoriaPremio
 from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifas import azar, garantias, lugares, premios
 from app.modulos.rifas.catalogo_publico import ESTADOS_PUBLICOS
@@ -64,11 +65,11 @@ def conteos(db: Session, rifas: Iterable[Rifa]) -> dict[uuid.UUID, tuple[int, in
 
 
 def _loterias(db: Session) -> dict[str, str]:
-    return dict(db.execute(select(Loteria.codigo, Loteria.nombre)).all())
+    return {codigo: x.nombre for codigo, x in catalogo.todas_las_loterias(db).items()}
 
 
 def _categorias(db: Session) -> dict[str, CategoriaPremio]:
-    return {c.nombre.lower(): c for c in db.scalars(select(CategoriaPremio))}
+    return {c.nombre.lower(): c for c in catalogo.todas_las_categorias(db)}
 
 
 def portadas(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
