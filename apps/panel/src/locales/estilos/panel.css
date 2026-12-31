@@ -217,7 +217,8 @@ body.cl-app{overflow:hidden}
 .pn-sorteo__cabeza > span:first-child{flex:1}
 .pn-sorteo__pie{display:flex;align-items:flex-end;gap:14px;margin-top:6px}
 .pn-sorteo__pie > span{flex:1}
-.pn-mini{flex:none;display:grid;place-items:center;border-radius:12px 0 12px 12px;background:var(--cl-energia);color:var(--cl-sobre-energia)}
+.pn-portada{position:absolute;inset:0;background:center/cover no-repeat}
+.pn-mini{position:relative;overflow:hidden;flex:none;display:grid;place-items:center;border-radius:12px 0 12px 12px;background:var(--cl-energia);color:var(--cl-sobre-energia)}
 .pn-mini .cl-ilustracion{width:64%;height:64%}
 /* Franja a todo el ancho, sobre la cabecera */
 .pn-franja{display:flex;align-items:center;gap:12px;padding:10px 24px;background:var(--cl-sobre-energia);color:#FFF;font-weight:500}

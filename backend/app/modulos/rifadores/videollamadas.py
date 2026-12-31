@@ -3,6 +3,7 @@
     abrir(db, verificacion, actor)                     # la verificación quedó en manos de una persona, sin biometría
     de_verificacion(db, verificacion) -> dict | None   # lo que ve el rifador en R4
     agendada(db, verificacion_id) -> bool              # sin fotos, solo así se puede aprobar
+    exigir_que_empezo(db, verificacion_id)             # con cita, no se aprueba antes de la hora
     listar(db, pag, estado) -> (list[dict], total)
     agendar(db, actor, id, cuando, enlace) -> dict     # también cambia la hora
     para_resolver(db, actor, id) -> VideollamadaIdentidad · no_asistio(db, actor, v) -> dict
@@ -68,6 +69,19 @@ def _de(db: Session, verificacion_id: uuid.UUID, bloquear: bool = False) -> Vide
 def agendada(db: Session, verificacion_id: uuid.UUID) -> bool:
     ll = _de(db, verificacion_id)
     return ll is not None and ll.estado == E.AGENDADA
+
+
+def exigir_que_empezo(db: Session, verificacion_id: uuid.UUID) -> None:
+    """Con una videollamada agendada no se aprueba antes de hablar. Rechazar sí se puede."""
+    ll = _de(db, verificacion_id, bloquear=True)
+    if ll is None or ll.estado != E.AGENDADA or ll.agendada_para is None or ll.agendada_para <= reloj.ahora():
+        return
+    local = ll.agendada_para.astimezone(reloj.ZONA_NEGOCIO)
+    raise Conflicto(
+        "VIDEOLLAMADA_PENDIENTE",
+        f"La videollamada es el {local:%d/%m/%Y} a las {local:%H:%M}. Apruébalo después de hablar. Si la van a hacer "
+        "antes, cambia primero la cita.",
+    )
 
 
 def de_verificacion(db: Session, v: VerificacionIdentidad) -> dict[str, Any] | None:

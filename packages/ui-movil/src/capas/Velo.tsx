@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { StyleSheet, View, type ViewStyle } from "react-native";
+import { Pressable } from "../base/nativo";
 import { color } from "@clover/tokens";
 import { useReducirMovimiento } from "../base/movimiento";
 import { ModalCapa } from "./ModalCapa";

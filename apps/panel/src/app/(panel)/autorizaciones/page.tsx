@@ -547,7 +547,7 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
         <EleccionRespuesta key={d.id} {...(d.respuesta ? { inicial: d.respuesta.tipo } : {})}>
           <Detalle
             estado={<Etiquetas d={d} ahora={ahora} />}
-            inicio={<MiniPremio nombre={d.nombre} lado={64} />}
+            inicio={<MiniPremio nombre={d.nombre} rifa={d.id} lado={64} />}
             titulo={d.nombre}
             referencia={[d.id, d.rifador, d.radicado, d.radicadoDatos?.simulado && "simulado"].filter(Boolean).join(" · ")}
             {...(venceDe(d, ahora) ? { vence: venceDe(d, ahora) } : {})}

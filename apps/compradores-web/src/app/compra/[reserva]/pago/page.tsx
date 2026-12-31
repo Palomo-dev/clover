@@ -425,7 +425,7 @@ export default function PaginaPago() {
             {referencia && !cargandoSesion && !comprador && <p>Si compraste desde la app, ya puedes volver a ella: ahí sale tu boleto.</p>}
             <p>
               No cierres esta ventana. Tus números siguen guardados
-              {typeof seg === 'number' && seg > 0 && <span aria-hidden="true">: {temporizador(seg)}</span>}
+              {typeof seg === 'number' && seg > 0 && <span aria-hidden="true" data-duracion>: {temporizador(seg)}</span>}
             </p>
           </div>
         </main>

@@ -6,8 +6,10 @@ import { CajaCamara, VeloVideo, Vidrio, ModalCapa } from "@clover/ui-movil";
 import { CameraView, type CameraType } from "expo-camera";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Image, Platform, StyleSheet, View } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SinTraducir } from "@/idiomas";
 import { Boton, BotonIcono, Icono, ProveedorTema, Texto } from "@/locales";
 import { color, esquina, espacio, margen, radio } from "@/tema";
 import { mmss, VIDEO_MAX_SEGUNDOS, VIDEO_MIN_SEGUNDOS } from "./archivo";
@@ -114,15 +116,17 @@ function Camara({ onCerrar, onUsar, onGaleria, tomaInicial }: PropsCamara) {
 
       <View style={[estilos.arriba, { paddingTop: zona.top + espacio[2] }]}>
         <BotonIcono icono="cerrar" etiqueta="Cerrar la cámara" onPress={onCerrar} variante="sobre-video" />
-        <View
+        <VistaConEtiqueta
           style={[estilos.crono, grabando ? { backgroundColor: color.alerta } : null]}
           accessible
           accessibilityLabel={hecha ? `La toma dura ${mmss(hecha.segundos)}` : `Grabado ${mmss(segundos)} de ${mmss(VIDEO_MAX_SEGUNDOS)}`}
         >
-          <Texto nivel="pieFuerte" tono="sobreTinta">
-            {hecha ? mmss(hecha.segundos) : `${mmss(segundos)} / ${mmss(VIDEO_MAX_SEGUNDOS)}`}
-          </Texto>
-        </View>
+          <SinTraducir>
+            <Texto nivel="pieFuerte" tono="sobreTinta">
+              {hecha ? mmss(hecha.segundos) : `${mmss(segundos)} / ${mmss(VIDEO_MAX_SEGUNDOS)}`}
+            </Texto>
+          </SinTraducir>
+        </VistaConEtiqueta>
         <BotonIcono
           icono="voltear"
           etiqueta="Voltear la cámara"
@@ -149,7 +153,7 @@ function Camara({ onCerrar, onUsar, onGaleria, tomaInicial }: PropsCamara) {
           )
         ) : (
           <>
-            <View style={{ height: 34 }} accessible accessibilityLabel={`El mínimo es ${VIDEO_MIN_SEGUNDOS} segundos y el máximo ${VIDEO_MAX_SEGUNDOS}`}>
+            <VistaConEtiqueta style={{ height: 34 }} accessible accessibilityLabel={`El mínimo es ${VIDEO_MIN_SEGUNDOS} segundos y el máximo ${VIDEO_MAX_SEGUNDOS}`}>
               <View style={estilos.riel} />
               <View style={[estilos.avance, { width: `${(segundos / VIDEO_MAX_SEGUNDOS) * 100}%` }]} />
               <View style={[estilos.marca, { left: `${MINIMO}%` }]} />
@@ -158,7 +162,7 @@ function Camara({ onCerrar, onUsar, onGaleria, tomaInicial }: PropsCamara) {
                   {`${VIDEO_MIN_SEGUNDOS} s`}
                 </Texto>
               </View>
-            </View>
+            </VistaConEtiqueta>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <View style={{ width: 72 }}>
                 {onGaleria && !grabando ? (

@@ -12,6 +12,7 @@
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View, type ScrollViewInstance } from "react-native";
+import { VistaConEtiqueta } from "@clover/ui-movil";
 import { agruparMiles, aplicarPorcentaje, formatearFecha, formatearPesos, formatearPorcentaje, sumarDias, textoArchivosPermitidos, type FechaISO } from "@clover/datos-rifadores";
 import { Calendario } from "@clover/ui-movil";
 import { useRepositorio } from "@/datos/repositorio";
@@ -232,7 +233,7 @@ function PolizaR11() {
 
       <View onLayout={registrar("opcion")} style={{ gap: espacio[3] }}>
         <Texto nivel="h3">Elige una opción</Texto>
-        <View style={{ gap: espacio[3] }} accessibilityRole="radiogroup" accessibilityLabel="Elige una opción">
+        <VistaConEtiqueta style={{ gap: espacio[3] }} accessibilityRole="radiogroup" accessibilityLabel="Elige una opción">
           <OpcionTipo
             icono="poliza"
             titulo="Cotizar con la aseguradora aliada"
@@ -241,7 +242,7 @@ function PolizaR11() {
             puntos={["La pagas aquí, junto con los derechos y la comisión"]}
           />
           <OpcionTipo icono="subir" titulo="Subir una póliza propia" elegida={opcion === "propia"} onPress={() => marcar("propia")} puntos={["Si ya tienes una que cumple el requisito", "No pagas póliza en Clover"]} />
-        </View>
+        </VistaConEtiqueta>
         {errores.opcion ? <ErrorCampo texto={errores.opcion} /> : null}
       </View>
 

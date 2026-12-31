@@ -1,4 +1,5 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { color, espacio } from "@clover/tokens";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
@@ -52,7 +53,7 @@ export function Pasos({ pasos, style, testID }: PasosProps) {
                 ? tema.alertaTexto
                 : tema.textoTerciario;
         return (
-          <View
+          <VistaConEtiqueta
             key={`${i}-${p.titulo}`}
             role="listitem"
             accessible
@@ -91,7 +92,7 @@ export function Pasos({ pasos, style, testID }: PasosProps) {
                 </Texto>
               ) : null}
             </View>
-          </View>
+          </VistaConEtiqueta>
         );
       })}
     </View>

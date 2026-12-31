@@ -916,7 +916,7 @@ function Cuadro({ archivo, segundo, imagen, premio, sinTiempo, className = '' }:
       ) : (
         <MiniaturaPremio premio={premio} tono="pino" />
       )}
-      {sinTiempo || imagen ? null : <span className="rw-cuadro__tiempo">{mmss(segundo)}</span>}
+      {sinTiempo || imagen ? null : <span className="rw-cuadro__tiempo" data-duracion>{mmss(segundo)}</span>}
     </span>
   );
 }

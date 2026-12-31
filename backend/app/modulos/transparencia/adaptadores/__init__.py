@@ -53,6 +53,12 @@ def generador() -> Any:
     return _generador(None)
 
 
+def generador_del_servicio(servicio: str | None) -> Any | None:
+    """El que dice llamarse así: con el que se pidió un número se consulta y se comprueba, aunque hoy se use otro."""
+    posibles = [generador(), *(_generador(n) for n in GENERADORES if n != "chainlink_vrf")]
+    return next((g for g in posibles if g.servicio == servicio), None)
+
+
 def _generador(nombre: str | None) -> Any:
     if "generador" in _dobles:
         return _dobles["generador"]

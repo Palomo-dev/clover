@@ -256,6 +256,9 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
   ) : null;
 
   // Con el servidor, una rifa Verificada por Clover se aprueba comprobación por comprobación; una frenada, explicando.
+  // Los premios con sus fotos, el video y las condiciones se ven igual antes y después de decidir.
+  const delServidor = (puede: boolean) =>
+    s ? { premios: <PremiosServidor moneda={d.rifa.moneda} s={s} con={con} puede={puede} />, video: <VideoDelPremio s={s} />, condiciones: <CondicionesRifa s={s} moneda={d.rifa.moneda} /> } : {};
   const conPruebas = !!s && (s.comprobaciones.length > 0 || frenada(s.revision));
   const doc = accion === "documento" ? param(p, "doc") : undefined;
   const pago = d?.pagos.find((x) => x.movimiento === doc);
@@ -304,7 +307,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
               {(d.estado === "por_revisar" || d.estado === "devuelta") && <EtiquetaRiesgo riesgo={d.riesgo} largo />}
             </>
           }
-          inicio={<MiniPremio nombre={d.nombre} lado={64} />}
+          inicio={<MiniPremio nombre={d.nombre} rifa={d.id} lado={64} />}
           titulo={d.nombre}
           referencia={[
             d.id,
@@ -341,7 +344,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
               </SeccionDetalle>
               <CifraPremio d={d} parametros={parametros} />
               <Reglas d={d} parametros={parametros} />
-              <LoQueEnvioPlegado d={d} parametros={parametros} hrefDocumento={hrefDocumento} video={s && <VideoDelPremio s={s} />} />
+              <LoQueEnvioPlegado d={d} parametros={parametros} hrefDocumento={hrefDocumento} {...delServidor(false)} />
             </>
           ) : (
             <>
@@ -356,9 +359,9 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
                 </SeccionDetalle>
               )}
               {d.estado === "devuelta" ? (
-                <LoQueEnvioPlegado d={d} parametros={parametros} hrefDocumento={hrefDocumento} video={s && <VideoDelPremio s={s} />} />
+                <LoQueEnvioPlegado d={d} parametros={parametros} hrefDocumento={hrefDocumento} {...delServidor(false)} />
               ) : (
-                <LoQueEnvio d={d} parametros={parametros} hrefDocumento={hrefDocumento} {...(s ? { premios: <PremiosServidor moneda={d.rifa.moneda} s={s} con={con} puede={!!devolver && !devolver.bloqueo} />, video: <VideoDelPremio s={s} />, condiciones: <CondicionesRifa s={s} moneda={d.rifa.moneda} /> } : {})} />
+                <LoQueEnvio d={d} parametros={parametros} hrefDocumento={hrefDocumento} {...delServidor(!!devolver && !devolver.bloqueo)} />
               )}
             </>
           )}

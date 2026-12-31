@@ -1,7 +1,8 @@
 /** «¿Quién paga los gastos?» de un combo: el impuesto, la escritura y los traspasos. Variantes: rifador, ganador, error. */
 import { Redirect, router } from "expo-router";
 import { useState } from "react";
-import { View } from "react-native";
+import { } from "react-native";
+import { VistaConEtiqueta } from "@clover/ui-movil";
 import { deLos, formatearPesos } from "@clover/datos-rifadores";
 import { useBorrador } from "@/estado/borrador";
 import { Boton, Cargando, Etiqueta, Fila, Icono, Lista, Tarjeta, Texto } from "@/locales";
@@ -59,7 +60,7 @@ export default function Gastos() {
   return (
     <MarcoPaso paso="numeros" nombrePaso="Gastos" barra={<Boton bloque variante="compra" texto={desde === "resumen" ? "Volver al resumen" : "Siguiente"} cargando={guardando && Boolean(elegido)} onPress={() => void seguir()} />}>
       <Encabezado titulo={"¿Quién paga\nlos gastos?"} bajada="Un premio grande trae impuestos y trámites." />
-      <View style={{ gap: espacio[2] }} accessibilityRole="radiogroup" accessibilityLabel="Quién paga los gastos">
+      <VistaConEtiqueta style={{ gap: espacio[2] }} accessibilityRole="radiogroup" accessibilityLabel="Quién paga los gastos">
         {OPCIONES.map((o) => (
           <OpcionRadio
             key={o.valor}
@@ -74,7 +75,7 @@ export default function Gastos() {
           />
         ))}
         {error ? <ErrorCampo texto={error} /> : null}
-      </View>
+      </VistaConEtiqueta>
 
       <Texto nivel="h2">Cuánto es</Texto>
       <Lista>

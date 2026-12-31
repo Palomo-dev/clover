@@ -309,6 +309,13 @@ class HerramientasComprador:
                 self.mis_boletos,
             ),
             Herramienta(
+                "como_reclamar",
+                "Cómo se reclama un premio, paso a paso, con el plazo, y si la persona tiene uno por reclamar. "
+                "Úsala siempre que pregunte cómo reclamar, cobrar o recibir un premio que ganó.",
+                {},
+                self.como_reclamar,
+            ),
+            Herramienta(
                 "ver_compra",
                 "Cómo se compra UNA rifa: desde cuántos boletos, el total, números libres y si se vende donde vive la "
                 "persona. Úsala cuando pida una cantidad de boletos sin decir los números, cuando pregunte por la "
@@ -507,7 +514,7 @@ class HerramientasComprador:
                         "estado_texto": g["estado_texto"],
                     }
                 )
-                if g["estado"] == "ganador" and b.get("ganador") and ganador is None:
+                if g["accion"] and b.get("ganador") and ganador is None:  # ya entregado: no hay nada que reclamar
                     ganador = {
                         "texto": f"Tu boleto {b['numero_texto']} ganó {g['rifa']['nombre']}. Sigue los pasos para "
                         "reclamar tu premio.",
@@ -522,6 +529,23 @@ class HerramientasComprador:
             }
         )
         return {"total": len(filas), "boletos": [{k: v for k, v in f.items() if k != "boleto_id"} for f in filas]}
+
+    def como_reclamar(self, a: dict[str, Any]) -> dict[str, Any]:
+        """Los pasos salen de lo que hace la app; el plazo, del parámetro. Si ya ganó, le deja el botón."""
+        meses = int(catalogo.parametro(self.db, "plazo_reclamo_premio_meses"))
+        antes = len(self.r.bloques)
+        self.mis_boletos({"filtro": "sorteados"})
+        [mios] = self.r.bloques[antes:]
+        del self.r.bloques[antes:]
+        ganador = mios["ganador"]
+        if ganador:
+            de_quien = {x["id"] for x in ganador["acciones"]}
+            self.r.bloques.append({**mios, "boletos": [b for b in mios["boletos"] if b["boleto_id"] in de_quien]})
+        return {
+            "pasos": textos.PASOS_RECLAMAR,
+            "plazo": f"{meses} {'mes' if meses == 1 else 'meses'} desde el día del sorteo",
+            "tiene_premio_por_reclamar": bool(ganador),
+        }
 
     def _rifa_que_dice(self, texto: str, persona: LugarPersona, por_que_no: bool) -> Rifa | None:
         """La rifa en venta que mejor coincide con lo que escribió, se venda o no donde vive. Entre iguales, la que

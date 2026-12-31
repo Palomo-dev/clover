@@ -397,7 +397,8 @@ export async function rechazarFoto(_: EstadoAccion, fd: FormData) {
 // ───────────────────────────── Sorteo con número aleatorio ─────────────────────────────
 
 export async function reprogramarAzar(_: EstadoAccion, fd: FormData) {
-  if (!texto(fd, "fecha") || !texto(fd, "hora")) return falta("fecha", "Elige el día y la hora.");
+  if (!texto(fd, "fecha")) return falta("fecha", "Elige el día.");
+  if (!texto(fd, "hora")) return falta("hora", "Pon la hora completa, con a. m. o p. m.");
   const acto = opcional(fd, "acto");
   const porque = opcional(fd, "texto");
   return correr(fd, "/sorteos", (r, t) =>

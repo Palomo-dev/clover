@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta, Text } from "../base/nativo";
 import Svg, { Path, Rect } from "react-native-svg";
 import { color, espacio, esquina, sombra } from "@clover/tokens";
 import { Icono, useTema } from "../base";
@@ -156,9 +157,9 @@ export function MapaNumeros({ total, estados, etiqueta, alElegirBloque, style, t
               {dibujo}
             </Pressable>
           ) : (
-            <View key={b.desde} testID={`mapa-bloque-${desde}`} accessible accessibilityLabel={nombre} style={caja}>
+            <VistaConEtiqueta key={b.desde} testID={`mapa-bloque-${desde}`} accessible accessibilityLabel={nombre} style={caja}>
               {dibujo}
-            </View>
+            </VistaConEtiqueta>
           );
         })}
       </View>

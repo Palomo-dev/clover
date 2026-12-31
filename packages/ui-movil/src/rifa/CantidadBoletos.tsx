@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta } from "../base/nativo";
 import { espacio, esquina, sombra } from "@clover/tokens";
 import { Boton } from "../base/Boton";
 import { Icono } from "../base/Icono";
@@ -57,15 +58,15 @@ export function CantidadBoletos({ cantidad, alCambiar, minimo = 1, maximo, atajo
   const caben = atajos.filter((a) => a >= piso && a <= maximo);
   const unidad = cantidad === 1 ? "boleto" : "boletos";
   return (
-    <View testID={testID} role="group" accessibilityLabel="Cantidad de boletos" style={[estilos.cantidad, style]}>
+    <VistaConEtiqueta testID={testID} role="group" accessibilityLabel="Cantidad de boletos" style={[estilos.cantidad, style]}>
       <View style={estilos.fila}>
         <BotonRedondo icono="menos" etiqueta="Quitar un boleto" apagado={cantidad <= piso} onPress={() => poner(cantidad - 1)} />
-        <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cantidad} ${unidad}`} style={estilos.valor}>
+        <VistaConEtiqueta accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cantidad} ${unidad}`} style={estilos.valor}>
           <Texto nivel="monumental" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={[estiloFamilia(800, "marca"), estilos.cifra]}>
             {String(cantidad)}
           </Texto>
           <Texto nivel="cuerpo-fuerte">{unidad}</Texto>
-        </View>
+        </VistaConEtiqueta>
         <BotonRedondo icono="mas" etiqueta="Agregar un boleto" apagado={cantidad >= maximo} onPress={() => poner(cantidad + 1)} />
       </View>
       {caben.length > 1 ? (
@@ -82,7 +83,7 @@ export function CantidadBoletos({ cantidad, alCambiar, minimo = 1, maximo, atajo
           {`El mínimo de esta rifa es ${piso}`}
         </Texto>
       ) : null}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 
@@ -102,7 +103,7 @@ export interface NumerosElegidosProps {
 export function NumerosElegidos({ numeros, minimo, alQuitar, alCompletar, style, testID }: NumerosElegidosProps) {
   const faltan = Math.max(0, minimo - numeros.length);
   return (
-    <View testID={testID} accessibilityLabel="Números elegidos" style={[estilos.elegidos, style]}>
+    <VistaConEtiqueta testID={testID} accessibilityLabel="Números elegidos" style={[estilos.elegidos, style]}>
       <Texto nivel="cuerpo" accessibilityRole="header" accessibilityLiveRegion="polite" style={[estiloFamilia(800, "marca"), estilos.titulo]}>
         {faltan ? `Llevas ${numeros.length} de ${minimo}` : `Tus ${numeros.length} números`}
       </Texto>
@@ -134,7 +135,7 @@ export function NumerosElegidos({ numeros, minimo, alQuitar, alCompletar, style,
           Completar al azar
         </Boton>
       ) : null}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

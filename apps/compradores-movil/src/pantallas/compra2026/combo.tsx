@@ -5,7 +5,8 @@
 import { corto, enumerar, pesos, type PremioRifa, type Rifa } from "@clover/datos-compradores";
 import { Vidrio } from "@clover/ui-movil";
 import { useState, type ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Pressable } from "@clover/ui-movil";
 import { Boton, Datos, Fila, Hoja, Icono, Texto, useTema } from "@/locales";
 import { color, espacio, esquina, mono, sombra } from "@/tema";
 import { CajaPremio, FotoDePremio } from "./dibujos";

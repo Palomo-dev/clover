@@ -1,5 +1,6 @@
 import { useRef, type ComponentRef } from "react";
-import { Pressable, StyleSheet, View, type StyleProp, type TextInput, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type TextInput, type ViewStyle } from "react-native";
+import { Pressable } from "../base/nativo";
 import { color, espacio, medida } from "@clover/tokens";
 import { BotonIcono } from "../base/BotonIcono";
 import { Texto } from "../base/Texto";

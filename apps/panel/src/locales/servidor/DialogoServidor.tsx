@@ -4,7 +4,7 @@
  * (respaldos, regalos, revisión automática, pagos solos, videollamadas, entregas por premio). Es el mismo
  * diálogo del panel: motivo con `CampoMotivo`, el error junto a su campo y un solo botón que confirma.
  */
-import { useActionState, useId, useState, type ReactNode } from "react";
+import { useActionState, useId, useState, type FormEvent, type ReactNode } from "react";
 import type { EstadoAccion } from "@/acciones/comun";
 import type { OpcionMotivo } from "@/datos/tipos/comun";
 import { CampoMotivo, Rotulo } from "@/locales/CampoMotivo";
@@ -164,11 +164,19 @@ export function DialogoServidor({ titulo, abierto, hrefCerrar, accion, ocultos, 
   const valorDe = (nombre: string) => elegidos[nombre] ?? campos.flatMap((c) => (c.tipo === "opciones" && c.nombre === nombre ? [c.valor ?? ""] : []))[0];
   const visibles = campos.filter((c) => !c.si || valorDe(c.si.campo) === c.si.valor);
   const mandan = new Set(campos.flatMap((c) => (c.si ? [c.si.campo] : [])));
+  // Al corregir un campo se va su error: si no, sigue en rojo aunque ya esté bien.
+  const [corregidos, setCorregidos] = useState<{ de: EstadoAccion; campos: string[] }>({ de: estado, campos: [] });
+  const vigentes = corregidos.de === estado ? corregidos.campos : [];
   const errores = estado.campos ?? {};
+  const errorDe = (nombre: string) => (vigentes.includes(nombre) ? undefined : errores[nombre]);
+  const corregir = (e: FormEvent<HTMLFormElement>) => {
+    const { name } = e.target as HTMLInputElement;
+    if (errorDe(name)) setCorregidos({ de: estado, campos: [...vigentes, name] });
+  };
   const conocido = visibles.some((c) => errores[c.nombre]) || (motivo && errores.motivo_detalle);
   return (
     <Dialogo titulo={titulo} abierto={abierto} hrefCerrar={hrefCerrar} {...(detalle ? { detalle } : {})} {...(ancho ? { ancho } : {})}>
-      <form action={enviar} onSubmit={conservar(enviar)} className="pn-dialogo__forma" noValidate>
+      <form action={enviar} onSubmit={conservar(enviar)} onChange={corregir} className="pn-dialogo__forma" noValidate>
         <input type="hidden" name="volver" value={hrefCerrar} />
         {Object.entries(ocultos).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
@@ -178,7 +186,7 @@ export function DialogoServidor({ titulo, abierto, hrefCerrar, accion, ocultos, 
           <Campo
             key={c.nombre}
             c={c}
-            {...(errores[c.nombre] ? { error: errores[c.nombre] as string } : {})}
+            {...(errorDe(c.nombre) ? { error: errorDe(c.nombre) as string } : {})}
             {...(mandan.has(c.nombre) ? { elegido: valorDe(c.nombre) ?? "", alElegir: (valor: string) => setElegidos((e) => ({ ...e, [c.nombre]: valor })) } : {})}
           />
         ))}
@@ -191,7 +199,7 @@ export function DialogoServidor({ titulo, abierto, hrefCerrar, accion, ocultos, 
             {...(motivo.etiquetaDetalle ? { etiquetaDetalle: motivo.etiquetaDetalle } : {})}
             {...(motivo.ayuda ? { ayuda: motivo.ayuda } : {})}
             {...(motivo.valorCodigo ? { valorCodigo: motivo.valorCodigo } : {})}
-            {...(errores.motivo_detalle ? { error: errores.motivo_detalle } : {})}
+            {...(errorDe("motivo_detalle") ? { error: errorDe("motivo_detalle") as string } : {})}
           />
         )}
         {estado.ok === false && !conocido && (

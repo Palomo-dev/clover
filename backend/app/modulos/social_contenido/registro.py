@@ -185,6 +185,7 @@ MODULO = Modulo(
         ("R26", "POST", "/rifador/preguntas/{codigo}/ocultamiento", "Ocultar una pregunta"),
         ("R26", "DELETE", "/rifador/preguntas/{codigo}/ocultamiento", "Deshacer: volver a mostrarla"),
         ("A13", "GET", "/admin/personas/{codigo}/foto", "Foto de perfil de una persona"),
+        ("A4", "GET", "/admin/rifas/{codigo}/portada", "Portada de una rifa, para el equipo"),
         ("A13", "GET", "/admin/videos", "Cola de moderación"),
         ("A13", "GET", "/admin/videos/{codigo}", "Detalle"),
         ("A13", "POST", "/admin/videos/{codigo}/toma", "Tomar"),

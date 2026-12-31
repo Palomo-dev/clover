@@ -11,6 +11,7 @@ import { NativeModules, Platform } from "react-native";
 import { configuracion } from "@/config";
 import { anotarEnLista, guardarPreferencia, leerLista, leerPreferencia, quitarDeLista, suscribirPreferencias } from "@/datos/preferencias";
 import { useRepositorio } from "@/datos/repositorio";
+import { frasesEn } from "@clover/datos-compradores/frases";
 import { COMUNES } from "./comunes";
 import { EN } from "./en";
 import { PT } from "./pt";
@@ -85,7 +86,7 @@ export function traductorDe(idioma: CodigoIdioma): Traducir {
   if (idioma === "es") return igual;
   const ya = traductores.get(idioma);
   if (ya) return ya;
-  const nuevo = crearTraductor(idioma, { ...TEXTOS_CONTROL[idioma], ...COMUNES[idioma], ...(idioma === "en" ? EN : PT) });
+  const nuevo = crearTraductor(idioma, { ...frasesEn(idioma), ...TEXTOS_CONTROL[idioma], ...COMUNES[idioma], ...(idioma === "en" ? EN : PT) });
   traductores.set(idioma, nuevo);
   return nuevo;
 }

@@ -157,7 +157,7 @@ function CabezaSorteo({ d, ahora, referencia, vence, acciones, children }: {
           <EtiquetaNivel />
         </>
       }
-      inicio={<MiniPremio nombre={d.rifa.nombre} lado={64} />}
+      inicio={<MiniPremio nombre={d.rifa.nombre} rifa={d.rifa.id} lado={64} />}
       titulo={d.rifa.nombre}
       referencia={referencia}
       {...(vence ? { vence } : {})}
@@ -521,7 +521,7 @@ export function DetalleTransmisionVista({ d, hrefReporte }: { d: DetalleTransmis
           Grabación guardada
         </span>
       }
-      inicio={<MiniPremio nombre={d.rifa.nombre} lado={64} />}
+      inicio={<MiniPremio nombre={d.rifa.nombre} rifa={d.rifa.id} lado={64} />}
       titulo={d.rifa.nombre}
       referencia={`${d.rifa.id} · ${fecha(d.horaAutorizada)}, de ${hora(d.alAire.desde)} a ${hora(d.alAire.hasta)}`}
       acciones={

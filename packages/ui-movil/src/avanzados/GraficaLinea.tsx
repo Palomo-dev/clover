@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
+import { Text } from "../base/nativo";
 import Svg, { Circle, G, Line, Path, Text as TextoSvg } from "react-native-svg";
 import { color, espacio } from "@clover/tokens";
 import { useTema } from "../base";

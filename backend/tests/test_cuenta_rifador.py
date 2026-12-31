@@ -399,6 +399,8 @@ def test_videollamada_de_punta_a_punta(cliente, db, pedida):
     assert v["videollamada"]["enlace"] == "https://sala.ejemplo.com/abc" and "Tu videollamada es el" in v["cuerpo"]
     assert db.scalar(select(func.count()).select_from(Aviso).where(Aviso.titulo.like("Ya tienes hora%"))) == 1
 
+    assert error(cliente.post(url, headers=admin, json=APROBAR)) == "VIDEOLLAMADA_PENDIENTE"
+    ir_a(reloj.ahora() + timedelta(days=1, minutes=5))
     r = cliente.post(url, headers=admin, json=APROBAR)
     assert r.status_code == 200 and r.json()["resultado"] == "aprobada", r.text
     v = cliente.get("/rifador/verificacion", headers=h).json()
@@ -451,6 +453,9 @@ def test_sin_fotos_solo_se_aprueba_con_la_videollamada_agendada(cliente, db, ped
     aprobar = {"decision": "aprobar", "nota": APROBAR["nota"], "confirma_revision": True}
     assert error(cliente.post(url, headers=admin, json=aprobar)) == "VERIFICACION_SIN_FOTOS"
     _agendar(cliente, admin, e["videollamada"]["id"])
+    # Con la cita puesta, tampoco desde la cola se aprueba antes de hablar.
+    assert error(cliente.post(url, headers=admin, json=aprobar)) == "VIDEOLLAMADA_PENDIENTE"
+    ir_a(reloj.ahora() + timedelta(days=1, minutes=5))
     sin_casilla = {k: x for k, x in APROBAR.items() if k != "confirma_revision"}
     resultado = f"/admin/videollamadas/{e['videollamada']['id']}/resultado"
     assert error(cliente.post(resultado, headers=admin, json=sin_casilla)) == "CONFIRMACION_REQUERIDA"

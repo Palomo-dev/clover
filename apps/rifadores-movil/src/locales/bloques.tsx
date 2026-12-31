@@ -17,7 +17,8 @@ import {
   type TonoEtiqueta,
 } from "@clover/ui-movil";
 import { Children, createContext, useContext, type ReactNode } from "react";
-import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { color, espacio, esquina, radio, sombra } from "../tema";
 import type { NombreIcono } from "./Icono";
 import { ProveedorTema, Texto, useTema } from "./Texto";
@@ -232,14 +233,14 @@ export function Lista({ children, style, suelta }: { children: ReactNode; style?
 /** Cuenta de no leídos: Trébol con cifra negra. */
 export function Insignia({ valor }: { valor: number }) {
   return (
-    <View
+    <VistaConEtiqueta
       style={{ minWidth: 24, height: 24, paddingHorizontal: 7, borderRadius: 12, backgroundColor: color.protagonista, alignItems: "center", justifyContent: "center" }}
       accessibilityLabel={`${valor} sin leer`}
     >
       <Texto nivel="rotulo" mono style={{ color: color.sobreProtagonista }}>
         {valor}
       </Texto>
-    </View>
+    </VistaConEtiqueta>
   );
 }
 
@@ -294,7 +295,7 @@ export function Progreso({ valor, texto, fina, sobreTinta, etiqueta }: { valor: 
   const tema = useTema();
   const v = Math.max(0, Math.min(100, valor));
   return (
-    <View style={{ gap: 6 }} accessible accessibilityRole="progressbar" accessibilityLabel={etiqueta ?? texto} accessibilityValue={{ min: 0, max: 100, now: Math.round(v) }}>
+    <VistaConEtiqueta style={{ gap: 6 }} accessible accessibilityRole="progressbar" accessibilityLabel={etiqueta ?? texto} accessibilityValue={{ min: 0, max: 100, now: Math.round(v) }}>
       <View style={{ height: fina ? 6 : 8, borderRadius: radio.pildora, backgroundColor: sobreTinta ? "rgba(255,255,255,.16)" : tema.superficieHundida, overflow: "hidden" }}>
         <View style={{ width: `${v}%`, height: "100%", borderRadius: radio.pildora, backgroundColor: color.protagonista }} />
       </View>
@@ -303,7 +304,7 @@ export function Progreso({ valor, texto, fina, sobreTinta, etiqueta }: { valor: 
           {texto}
         </Texto>
       ) : null}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 
@@ -329,7 +330,7 @@ export function Pasos({ pasos }: { pasos: PasoVisual[] }) {
         const fondo =
           p.estado === "hecho" ? color.protagonista : p.estado === "actual" ? tema.accion : p.estado === "observacion" ? tema.alertaSuave : "transparent";
         return (
-          <View
+          <VistaConEtiqueta
             key={i}
             style={{ flexDirection: "row", gap: 14, paddingBottom: ultimo ? 0 : espacio[5] }}
             accessible={!p.accion}
@@ -372,7 +373,7 @@ export function Pasos({ pasos }: { pasos: PasoVisual[] }) {
               ) : null}
               {p.accion}
             </View>
-          </View>
+          </VistaConEtiqueta>
         );
       })}
     </View>
@@ -396,7 +397,7 @@ export function Resumen({ filas, total, sobreTinta }: { filas: FilaResumen[]; to
   return (
     <View style={{ gap: espacio[3] }}>
       {filas.map((f) => (
-        <View key={f.concepto} style={{ gap: espacio[1] }} accessible accessibilityLabel={`${f.concepto}: ${f.valor}`}>
+        <VistaConEtiqueta key={f.concepto} style={{ gap: espacio[1] }} accessible accessibilityLabel={`${f.concepto}: ${f.valor}`}>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: espacio[3] }}>
             <Texto nivel={f.fuerte ? "cuerpoFuerte" : "cuerpo"} tono={f.fuerte ? tono : apoyo} style={{ flex: 1 }}>
               {f.concepto}
@@ -415,19 +416,19 @@ export function Resumen({ filas, total, sobreTinta }: { filas: FilaResumen[]; to
               ) : null}
             </View>
           ) : null}
-        </View>
+        </VistaConEtiqueta>
       ))}
       {total ? (
         <>
           <Separador sobreTinta={sobreTinta} />
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: espacio[3] }} accessible accessibilityLabel={`${total.concepto}: ${total.valor}`}>
+          <VistaConEtiqueta style={{ flexDirection: "row", alignItems: "baseline", gap: espacio[3] }} accessible accessibilityLabel={`${total.concepto}: ${total.valor}`}>
             <Texto nivel="cuerpoFuerte" tono={tono} style={{ flex: 1 }}>
               {total.concepto}
             </Texto>
             <Texto nivel="h2" accessibilityRole="text" tono={tono}>
               {total.valor}
             </Texto>
-          </View>
+          </VistaConEtiqueta>
           {total.detalle ? (
             <Texto nivel="pie" tono={apoyo}>
               {total.detalle}
@@ -444,12 +445,12 @@ export function Datos({ pares, columnas = 2 }: { pares: { rotulo: string; valor:
   return (
     <View style={{ flexDirection: columnas === 2 ? "row" : "column", flexWrap: "wrap", rowGap: 14, columnGap: espacio[4] }}>
       {pares.map((p) => (
-        <View key={p.rotulo} style={{ width: columnas === 2 ? "46%" : "100%", flexGrow: 1 }} accessible accessibilityLabel={`${p.rotulo}: ${p.valor}`}>
+        <VistaConEtiqueta key={p.rotulo} style={{ width: columnas === 2 ? "46%" : "100%", flexGrow: 1 }} accessible accessibilityLabel={`${p.rotulo}: ${p.valor}`}>
           <Texto nivel="rotulo" tono="secundario">
             {p.rotulo}
           </Texto>
           <Texto nivel="h3">{p.valor}</Texto>
-        </View>
+        </VistaConEtiqueta>
       ))}
     </View>
   );

@@ -57,6 +57,8 @@ export interface ReclamoRegalo {
 /** Lo que pasa con el regalo de esta persona, cuando le salió. */
 export interface MiRegalo {
   estado: EstadoMiRegalo;
+  /** Con el que lo ven los demás: su alias o, si no tiene, «Comprador 0059». Nunca una parte de su nombre. */
+  alias?: string;
   /** «1 bono de $ 100.000» */
   que: string;
   elegidoEn: FechaISO;

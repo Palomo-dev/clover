@@ -5,7 +5,8 @@
 import { CajaCamara, ModalCapa } from "@clover/ui-movil";
 import { CameraView } from "expo-camera";
 import { useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
+import { Pressable } from "@clover/ui-movil";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Boton, BotonIcono, Texto } from "@/locales";
 import { color, esquina, espacio, margen } from "@/tema";

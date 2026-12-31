@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Animated, Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Animated, Image, PanResponder, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, VistaConEtiqueta } from "../base/nativo";
 import { color, espacio } from "@clover/tokens";
 import { fotoEnAncho } from "@clover/tokens/fotos";
 import { BotonIcono } from "../base/BotonIcono";
@@ -185,9 +186,9 @@ function FotoGestos({ imagen, etiqueta, ancho, alto, onAcercada }: PropsFoto) {
     });
   }, [ancho, alto, escala, mover, onAcercada]);
   return (
-    <View {...gesto.panHandlers} accessible accessibilityRole="image" accessibilityLabel={etiqueta} style={{ width: ancho, height: alto, overflow: "hidden" }}>
+    <VistaConEtiqueta {...gesto.panHandlers} accessible accessibilityRole="image" accessibilityLabel={etiqueta} style={{ width: ancho, height: alto, overflow: "hidden" }}>
       <Animated.Image source={{ uri: fotoEnAncho(imagen, 1600) }} resizeMode="contain" style={{ width: ancho, height: alto, transform: [...mover.getTranslateTransform(), { scale: escala }] }} />
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Animated, Easing, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Easing, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta, Text } from "../base/nativo";
 import { color, espacio, esquina } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { Boton, CajaIcono, Negativo, useReducirMovimiento, useTema } from "../base";
@@ -156,7 +157,7 @@ function Contenido({
   };
 
   return (
-    <View
+    <VistaConEtiqueta
       accessibilityLabel={`Cámara para ${NOMBRE_MODO[modo]}`}
       accessibilityState={{ busy: leyendo }}
       style={{ padding: espacio[4], gap: espacio[4] }}
@@ -253,14 +254,14 @@ function Contenido({
       </View>
 
       {/* Instrucción en texto: se anuncia al cambiar. Fuera del visor, solo para lectores de pantalla. */}
-      <View accessibilityLiveRegion="polite" accessible accessibilityLabel={leyendo ? `Leyendo… ${instruccion}` : instruccion}>
+      <VistaConEtiqueta accessibilityLiveRegion="polite" accessible accessibilityLabel={leyendo ? `Leyendo… ${instruccion}` : instruccion}>
         {conVista ? (
           <Text testID="marco-instruccion" style={[sans("cuerpo", "seminegrita"), { color: tema.texto, textAlign: "center" }]}>
             {leyendo ? <Text style={[sans("cuerpo", "seminegrita"), { color: tema.textoSecundario }]}>Leyendo… </Text> : null}
             {instruccion}
           </Text>
         ) : null}
-      </View>
+      </VistaConEtiqueta>
 
       {alUsarArchivo || accionAlterna ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: espacio[2] }}>
@@ -272,6 +273,6 @@ function Contenido({
           {accionAlterna}
         </View>
       ) : null}
-    </View>
+    </VistaConEtiqueta>
   );
 }

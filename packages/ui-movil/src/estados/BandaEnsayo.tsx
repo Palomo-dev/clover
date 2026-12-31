@@ -1,4 +1,5 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { color, espacio, medida, radio } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 
@@ -15,7 +16,7 @@ export interface BandaEnsayoProps {
  */
 export function BandaEnsayo({ children = "Ninguna compra es real.", style, testID }: BandaEnsayoProps) {
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       role="status"
       accessible
@@ -30,7 +31,7 @@ export function BandaEnsayo({ children = "Ninguna compra es real.", style, testI
       <Texto nivel="compacto" style={estilos.texto}>
         {children}
       </Texto>
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

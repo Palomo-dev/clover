@@ -18,7 +18,8 @@ import {
   type TonoEtiqueta,
 } from "@clover/ui-movil";
 import { useContext, createContext, type ReactNode } from "react";
-import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { color, espacio, esquina, medida, radio, sombra } from "../tema";
 import type { NombreIcono } from "./Icono";
 import { Texto, useTema } from "./Texto";
@@ -133,7 +134,7 @@ export function Progreso({ valor, izquierda, derecha, fina, etiqueta }: { valor:
   const tema = useTema();
   const v = Math.max(0, Math.min(100, valor));
   return (
-    <View
+    <VistaConEtiqueta
       style={{ gap: 6 }}
       accessible
       accessibilityRole="progressbar"
@@ -153,7 +154,7 @@ export function Progreso({ valor, izquierda, derecha, fina, etiqueta }: { valor:
           ) : null}
         </View>
       ) : null}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 
@@ -183,7 +184,7 @@ export function Pasos({ pasos }: { pasos: PasoVisual[] }) {
         const fondo =
           p.estado === "hecho" ? color.protagonista : p.estado === "actual" ? tema.accion : p.estado === "observacion" ? tema.alertaSuave : "transparent";
         return (
-          <View
+          <VistaConEtiqueta
             key={i}
             style={{ flexDirection: "row", gap: 14, paddingBottom: ultimo ? 0 : espacio[5] }}
             accessible={!p.accion}
@@ -225,7 +226,7 @@ export function Pasos({ pasos }: { pasos: PasoVisual[] }) {
               ) : null}
               {p.accion}
             </View>
-          </View>
+          </VistaConEtiqueta>
         );
       })}
     </View>
@@ -311,12 +312,12 @@ export function Datos({ pares, columnas = 2 }: { pares: { rotulo: string; valor:
   return (
     <View style={{ flexDirection: columnas === 2 ? "row" : "column", flexWrap: "wrap", rowGap: 14, columnGap: espacio[4] }}>
       {pares.map((p) => (
-        <View key={p.rotulo} style={{ width: columnas === 2 ? "46%" : "100%", flexGrow: 1 }} accessible accessibilityLabel={`${p.rotulo}: ${p.valor}`}>
+        <VistaConEtiqueta key={p.rotulo} style={{ width: columnas === 2 ? "46%" : "100%", flexGrow: 1 }} accessible accessibilityLabel={`${p.rotulo}: ${p.valor}`}>
           <Texto nivel="rotulo" tono="2">
             {p.rotulo}
           </Texto>
           <Texto nivel="h3">{p.valor}</Texto>
-        </View>
+        </VistaConEtiqueta>
       ))}
     </View>
   );
@@ -341,9 +342,9 @@ export function Avatar({ iniciales, foto, tamano = 40, empresa }: { iniciales: s
 /** QR sobre blanco, con su nombre para el lector de pantalla. */
 export function Qr({ tamano = 112, etiqueta }: { tamano?: number; etiqueta: string }) {
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={etiqueta} style={{ width: tamano, height: tamano }}>
+    <VistaConEtiqueta accessible accessibilityRole="image" accessibilityLabel={etiqueta} style={{ width: tamano, height: tamano }}>
       <QrMarcador tamano={tamano} />
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

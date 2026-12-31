@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { espacio } from "@clover/tokens";
 import { ContextoOpcionTarjeta } from "./contextoOpciones";
 import { EtiquetaCampo } from "./EtiquetaCampo";
@@ -15,7 +16,7 @@ export interface GrupoOpcionesProps {
 /** Grupo de botones de radio (role=radiogroup) con su etiqueta. Cada Opcion va en su tarjeta chica. */
 export function GrupoOpciones({ etiqueta, children, style, testID }: GrupoOpcionesProps) {
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       role="radiogroup"
       aria-label={etiqueta}
@@ -24,6 +25,6 @@ export function GrupoOpciones({ etiqueta, children, style, testID }: GrupoOpcion
     >
       <EtiquetaCampo>{etiqueta}</EtiquetaCampo>
       <ContextoOpcionTarjeta.Provider value>{children}</ContextoOpcionTarjeta.Provider>
-    </View>
+    </VistaConEtiqueta>
   );
 }

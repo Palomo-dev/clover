@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable } from "../base/nativo";
 import { esquina, estadosNumero, medida, sombra, type EstadoNumeroToken } from "@clover/tokens";
 import { Icono, type TamanoIcono } from "../base/Icono";
 import { Texto } from "../base/Texto";

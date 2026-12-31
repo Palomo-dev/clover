@@ -3,7 +3,8 @@
  * Tipografía con los tokens (vía `familiaPara` de la base, que añade respaldo en la web) y formato de pesos.
  */
 import type { ReactNode } from "react";
-import { Text, type StyleProp, type TextStyle } from "react-native";
+import { type StyleProp, type TextStyle } from "react-native";
+import { Text } from "../base/nativo";
 import { tipo, type NivelTipo } from "@clover/tokens";
 import { estiloFamilia, familiaPara, useTema } from "../base";
 

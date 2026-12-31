@@ -2,7 +2,8 @@
 import type { ImagePickerAsset } from "expo-image-picker";
 import { router } from "expo-router";
 import { useMemo, useRef, useState } from "react";
-import { PanResponder, Pressable, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { PanResponder, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { conArticulo, detalleDe, enMayuscula, faltaEnPremio, formatearPesos, topesCombo, type PremioCombo } from "@clover/datos-rifadores";
 import { Dialogo, Ilustracion } from "@clover/ui-movil";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
@@ -94,7 +95,7 @@ function FilaPremio({ premio, lugar, total, onAbrir, onMover }: { premio: Premio
   const falta = faltaEnPremio(premio);
   return (
     <View onLayout={(e) => (alto.current = e.nativeEvent.layout.height)} style={[estilos.fila, dy ? { transform: [{ translateY: dy }], zIndex: 2, backgroundColor: color.lienzo } : null]}>
-      <View
+      <VistaConEtiqueta
         {...arrastre.panHandlers}
         accessible
         accessibilityRole="adjustable"
@@ -112,7 +113,7 @@ function FilaPremio({ premio, lugar, total, onAbrir, onMover }: { premio: Premio
             <View style={estilos.punto} />
           </View>
         ))}
-      </View>
+      </VistaConEtiqueta>
       <Pressable onPress={onAbrir} accessibilityRole="button" accessibilityLabel={`Editar ${premio.nombre || "el premio"}`} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
         <DibujoPremio premio={premio} alto={72} style={{ width: 72, borderRadius: 16, borderTopRightRadius: 0 }} />
         <View style={{ flex: 1, gap: 1 }}>

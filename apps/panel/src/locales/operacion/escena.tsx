@@ -9,7 +9,7 @@ import { AvisoAncho } from "@/locales/AvisoAncho";
 import { numero } from "@/locales/formato";
 import { Icono, type NombreIcono } from "@/locales/Icono";
 import { EnlaceQuieto } from "@/locales/marco";
-import { categoriaDe } from "@/locales/MiniPremio";
+import { categoriaDe, FotoPortada } from "@/locales/MiniPremio";
 import type { PasoLinea } from "./documentos";
 
 export const LEYENDA = "Juega con responsabilidad · +18 · Aplican condiciones";
@@ -154,11 +154,12 @@ export function PasosEscena({ pasos }: { pasos: PasoLinea[] }) {
 const categoria = (nombre: string): NombreCategoria | null => categoriaDe(nombre) ?? (/yamaha|bmw|honda|suzuki|ktm/i.test(nombre) ? "motos" : null);
 
 /** Lo que ven los compradores. */
-export function Monitor({ nombre, vivo, terminada = false, conectados, titulo, detalle }: { nombre: string; vivo: boolean; terminada?: boolean; conectados?: number; titulo: string; detalle: string }) {
+export function Monitor({ nombre, rifa, vivo, terminada = false, conectados, titulo, detalle }: { nombre: string; rifa: string; vivo: boolean; terminada?: boolean; conectados?: number; titulo: string; detalle: string }) {
   const c = categoria(nombre);
   return (
     <div className="pn-monitor" role="img" aria-label={`Lo que ven los compradores: ${titulo}`}>
       {c ? <Ilustracion categoria={c} sobreTrebol /> : <Icono nombre="premio" tam={48} />}
+      <FotoPortada rifa={rifa} ancho={800} />
       <div className="pn-monitor__marcas">
         <span className={`cl-etiqueta ${vivo ? "is-vivo" : "is-programada"}`}>{vivo ? "En vivo" : terminada ? "Terminada" : "Programada"}</span>
         {vivo && conectados !== undefined && (

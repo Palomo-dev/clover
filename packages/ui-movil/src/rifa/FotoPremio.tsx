@@ -1,5 +1,6 @@
 import { useContext, useState } from "react";
 import { Image, PixelRatio, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { color, espacio, esquina, radio, temas } from "@clover/tokens";
 import { esCategoria, type NombreCategoria } from "@clover/tokens/categorias";
 import { esFotoDelServidor, fotoEnAncho } from "@clover/tokens/fotos";
@@ -98,7 +99,7 @@ export function FotoPremio({
   const [rota, setRota] = useState<string | null>(null);
   const foto = imagen && imagen !== rota ? imagen : undefined;
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       accessible={Boolean(alt)}
       accessibilityRole={alt ? "image" : undefined}
@@ -115,7 +116,7 @@ export function FotoPremio({
       ) : (
         <Marcador categoria={categoria} etiqueta={etiqueta} tamanoIcono={tamanoIcono} />
       )}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

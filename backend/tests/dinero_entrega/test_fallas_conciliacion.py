@@ -60,6 +60,7 @@ def test_no_se_lee_el_corte_de_un_dia_que_no_ha_llegado(cliente, db):
 def test_el_mismo_corte_leido_dos_veces_a_la_vez(cliente, db, monkeypatch):
     esc = a.escenario(cliente, db, vendidos_extra=0)
     db.commit()
+    _otro_dia()  # el corte llega hasta las 06:00: sin esto la prueba dependía de la hora en que se corriera
     barrera = threading.Barrier(3)
     reporte = conciliacion._reporte
 

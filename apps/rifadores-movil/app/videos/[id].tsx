@@ -7,7 +7,8 @@ import { SelloGarantias } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
-import { Pressable, Share, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Share, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable } from "@clover/ui-movil";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mensajeServidor } from "@/datos/errores";
 import { useFoto, useFotoPremio } from "@/datos/fotos";
@@ -20,10 +21,19 @@ import { VistaVideo } from "@/flujos/f7/camara";
 import { AvisoBreve, Dialogo, FilasEsqueleto, useAvisoBreve } from "@/flujos/f7/comun";
 import { VIDEOS_F7, type VideoF7 } from "@/flujos/f7/guion";
 import { aVideoF7, Duracion, EtiquetaVideo, FilaMetricas, metricasDe, selloDe } from "@/flujos/f7/video";
+import { Traducida } from "@/idiomas";
 
 const ALTO_VIDEO = 520;
 
 export default function DetalleVideo() {
+  return (
+    <Traducida>
+      <Contenido />
+    </Traducida>
+  );
+}
+
+function Contenido() {
   const { id, variante = "" } = useLocalSearchParams<{ id: string; variante?: string }>();
   const repo = useRepositorio();
   const tema = useTema();

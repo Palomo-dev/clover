@@ -50,7 +50,7 @@ export function CuadroVideo({ video, premio, duracion, apagado, className = '', 
         ) : video?.conPortada && !fallo ? null : (
           <MiniaturaPremio premio={premio} tono="pino" />
         ))}
-      {duracion ? <span className="rw-cuadro__tiempo">{duracion}</span> : null}
+      {duracion ? <span className="rw-cuadro__tiempo" data-duracion>{duracion}</span> : null}
     </span>
   );
 }
@@ -121,7 +121,7 @@ export function Reproductor({
       ) : (
         <MiniaturaPremio premio={premio} ancho={800} tono="pino" />
       )}
-      {duracion ? <span className="rw-cuadro__tiempo">{duracion}</span> : null}
+      {duracion ? <span className="rw-cuadro__tiempo" data-duracion>{duracion}</span> : null}
       {encima ?? (
         <button type="button" className={`rw-reproductor__boton${corre ? ' is-corre' : ''}`} aria-label={corre ? 'Pausar' : 'Reproducir'} onClick={tocar}>
           <Icono nombre={corre ? 'pausa' : 'reproducir'} />

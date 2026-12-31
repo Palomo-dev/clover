@@ -26,6 +26,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { VistaConEtiqueta } from "@clover/ui-movil";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMargenInferior } from "../navegacion/visibilidad";
 import { claro, espacio, margen, negativo } from "../tema";
@@ -72,14 +73,14 @@ export function BarraAccion({ children, style }: { children: ReactNode; style?: 
 export function DockConCifra({ cifra, detalle, children }: { cifra: string; detalle: string; children: ReactNode }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
-      <View style={{ flex: 1, minWidth: 0 }} accessible accessibilityLabel={`${detalle}: ${cifra}`}>
+      <VistaConEtiqueta style={{ flex: 1, minWidth: 0 }} accessible accessibilityLabel={`${detalle}: ${cifra}`}>
         <Texto nivel="h3" accessibilityRole="text" numberOfLines={1} adjustsFontSizeToFit>
           {cifra}
         </Texto>
         <Texto nivel="rotulo" tono="verde">
           {detalle}
         </Texto>
-      </View>
+      </VistaConEtiqueta>
       {children}
     </View>
   );

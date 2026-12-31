@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable } from "../base/nativo";
 import { espacio, medida } from "@clover/tokens";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";

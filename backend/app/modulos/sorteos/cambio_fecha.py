@@ -587,7 +587,8 @@ def vista(db: Session, rifa: Rifa, usuario: Any) -> dict[str, Any] | None:
         "puedes_cambiar": razon is None,
         "razon": razon,
         "compradores": _compradores(db, rifa),
-        "dias_de_juego": dias_de_juego(db, rifa, vigente) if razon is None else [],
+        # También mientras espera la segunda firma: quien firma tiene que ver si ese día no juega.
+        "dias_de_juego": dias_de_juego(db, rifa, vigente) if razon is None or (tiene and ap is not None) else [],
         "cambios": [
             {
                 "antes": c.antes.astimezone(reloj.ZONA_NEGOCIO),

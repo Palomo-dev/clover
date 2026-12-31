@@ -15,6 +15,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Platform, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { VistaConEtiqueta } from "@clover/ui-movil";
 import { ErrorRepositorio, agruparMiles, datosDeFactura, facturaNoSirve, formatearFecha, formatearPesos, notaDeSerial, resumenDeFactura, serialPorEscribir, sinCompararSerial, textoArchivosPermitidos, type DatoFactura, type Evidencia, type PropositoArchivo, type Rifa } from "@clover/datos-rifadores";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { abrirArchivos, abrirGaleria } from "@/datos/selector";
@@ -570,12 +571,12 @@ function EvidenciasDelPremio() {
     <MarcoPaso paso="evidencias" scrollRef={scroll} siguiente={{ texto: desde === "resumen" ? "Volver al resumen" : "Siguiente", onPress: siguiente }} encima={aviso.nodo}>
       <Encabezado titulo="Pruebas del premio" bajada="Con esto el equipo de Clover verifica, uno por uno, que el premio es nuevo y es tuyo." />
 
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${listas} de 3 pruebas listas`}>
+      <VistaConEtiqueta style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${listas} de 3 pruebas listas`}>
         <Texto nivel="h1">{listas} de 3</Texto>
         <Texto nivel="pie" tono="secundario">
           pruebas listas
         </Texto>
-      </View>
+      </VistaConEtiqueta>
 
       <View onLayout={registrar("factura")} style={{ gap: espacio[3] }}>
         {tarjetaFactura}
@@ -795,7 +796,7 @@ function HojaLectura({ visible, datos, deEjemplo, confirmada, onCerrar, onUsar, 
       {datos.map((d, i) => (
         <View key={d.etiqueta}>
           {i > 0 ? <Separador /> : null}
-          <View style={estilos.dato} accessible accessibilityLabel={`${d.etiqueta}: ${d.valor}.${d.nota ? ` ${d.nota}.` : ""}`}>
+          <VistaConEtiqueta style={estilos.dato} accessible accessibilityLabel={`${d.etiqueta}: ${d.valor}.${d.nota ? ` ${d.nota}.` : ""}`}>
             <View style={{ flexShrink: 0, maxWidth: "46%" }}>
               <Texto>{d.etiqueta}</Texto>
               {d.nota ? (
@@ -807,7 +808,7 @@ function HojaLectura({ visible, datos, deEjemplo, confirmada, onCerrar, onUsar, 
             <Texto nivel="dato" style={{ flex: 1, textAlign: "right" }}>
               {d.valor}
             </Texto>
-          </View>
+          </VistaConEtiqueta>
         </View>
       ))}
     </Hoja>

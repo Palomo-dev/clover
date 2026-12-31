@@ -1,6 +1,7 @@
 /** «¿Desde cuántos boletos?»: la fila de Números y precio y las hojas para elegir la compra mínima. */
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Pressable, VistaConEtiqueta, TextInput } from "@clover/ui-movil";
 import {
   MINIMO_SUGERIDO,
   cuantosBoletos,
@@ -116,7 +117,7 @@ function OtraCantidad({ inicial, precio, topes, onCerrar, onUsar }: { inicial: s
             <ErrorCampo texto={mostrar} />
           </Tarjeta>
         ) : !error && n ? (
-          <View style={estilos.cuenta} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cuantosBoletos(n)} por ${formatearPesos(precio)}: ${porCompra(n, precio)}`}>
+          <VistaConEtiqueta style={estilos.cuenta} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cuantosBoletos(n)} por ${formatearPesos(precio)}: ${porCompra(n, precio)}`}>
             <View style={{ flex: 1 }}>
               <Texto nivel="rotulo" tono="secundario">
                 {sinCortar(`${cuantosBoletos(n)} × ${formatearPesos(precio)}`)}
@@ -128,7 +129,7 @@ function OtraCantidad({ inicial, precio, topes, onCerrar, onUsar }: { inicial: s
             <Texto nivel="h1" accessibilityRole="text">
               {formatearPesos(n * precio)}
             </Texto>
-          </View>
+          </VistaConEtiqueta>
         ) : null}
       </View>
     </Hoja>
@@ -189,7 +190,7 @@ export function HojaMinima({ precio, topes, cantidad, vista = "elegir", escrito 
     >
       <View style={{ gap: espacio[2] }}>
         <Texto tono="secundario">Es por cada compra. Si no lo necesitas, déjalo sin mínimo.</Texto>
-        <View style={{ gap: espacio[2] }} accessibilityRole="radiogroup" accessibilityLabel="Compra mínima">
+        <VistaConEtiqueta style={{ gap: espacio[2] }} accessibilityRole="radiogroup" accessibilityLabel="Compra mínima">
           <OpcionTarjeta titulo="Sin mínimo" detalle={`Desde ${formatearPesos(precio)}`} elegida={elegida === 1} onPress={() => setElegida(1)} />
           {opciones.map((n) => (
             <OpcionTarjeta key={n} titulo={cuantosBoletos(n)} detalle={porCompra(n, precio)} sello={n === MINIMO_SUGERIDO ? "Sugerido" : undefined} elegida={elegida === n} onPress={() => setElegida(n)} />
@@ -203,7 +204,7 @@ export function HojaMinima({ precio, topes, cantidad, vista = "elegir", escrito 
               setOtra(true);
             }}
           />
-        </View>
+        </VistaConEtiqueta>
       </View>
     </Hoja>
   );

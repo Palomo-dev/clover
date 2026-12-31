@@ -7,7 +7,7 @@
  * Con datos de ejemplo, `?idioma=en` y `?pais=MX` al abrir la página la muestran así.
  */
 import { usePathname } from 'next/navigation';
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ProveedorIdioma, type CodigoIdioma } from '@clover/ui-web';
 import { TEXTOS_CONTROL, idiomaDelDispositivo, nombreIdioma, nombrePais } from '@clover/datos-compradores';
 import { obtenerRepositorio, useSesion } from '@/datos/proveedor';
@@ -18,6 +18,25 @@ const LLAVE_IDIOMA = 'clover-idioma';
 const LLAVE_PAIS = 'clover-pais';
 const LLAVE_AVISAR = 'clover-paises-avisar';
 const CATALOGOS = { en: { ...TEXTOS_CONTROL.en, ...EN }, pt: { ...TEXTOS_CONTROL.pt, ...PT } };
+type Frases = Record<string, string>;
+
+/** Las frases de las páginas que se traducen enteras. Llegan aparte y solo a quien no usa la app en español. */
+function useCatalogos(idioma: CodigoIdioma, pagina: boolean) {
+  const [frases, setFrases] = useState<{ idioma: CodigoIdioma; textos: Frases } | null>(null);
+  const falta = pagina && idioma !== 'es' && frases?.idioma !== idioma;
+  useEffect(() => {
+    if (!falta) return;
+    let vigente = true;
+    import('@clover/datos-compradores/frases').then(
+      (m) => vigente && setFrases({ idioma, textos: m.frasesEn(idioma) }),
+      () => undefined, // sin conexión: sigue en español
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [falta, idioma]);
+  return useMemo(() => (frases ? { ...CATALOGOS, [frases.idioma]: { ...frases.textos, ...CATALOGOS[frases.idioma as 'en' | 'pt'] } } : CATALOGOS), [frases]);
+}
 const ETIQUETA: Record<CodigoIdioma, string> = { es: 'es-CO', en: 'en', pt: 'pt-BR' };
 const oyentes = new Set<() => void>();
 const memoria = new Map<string, string>();
@@ -100,9 +119,12 @@ export function useTextoRegion(): string {
   return `${nombreIdioma(idioma)} · ${nombrePais(usePaisApp())}`;
 }
 
+/** Páginas que se traducen enteras: desde los datos de quien compra hasta su boleto. */
+const paginaTraducida = (ruta: string): boolean => /^\/compra\//.test(ruta);
+
 /** Pantallas que ya están en los tres idiomas. Las demás lo dicen arriba. */
 export function traducida(ruta: string): boolean {
-  return ruta === '/rifas' || /^\/rifas\/(?!para-ti$)[^/]+$/.test(ruta) || ruta === '/perfil/idioma' || ruta === '/ayuda' || /^\/perfil\/control(\/|$)/.test(ruta);
+  return paginaTraducida(ruta) || ruta === '/rifas' || /^\/rifas\/(?!para-ti$)[^/]+$/.test(ruta) || ruta === '/perfil/idioma' || ruta === '/ayuda' || /^\/perfil\/control(\/|$)/.test(ruta);
 }
 
 const SIGUE: Record<'en' | 'pt', string> = {
@@ -113,6 +135,8 @@ const SIGUE: Record<'en' | 'pt', string> = {
 export function ProveedorIdiomaApp({ children }: { children: ReactNode }) {
   const idioma = useIdiomaApp();
   const ruta = usePathname() ?? '';
+  const pagina = paginaTraducida(ruta);
+  const catalogos = useCatalogos(idioma, pagina);
   const { comprador } = useSesion();
   const id = comprador?.id;
   useEffect(() => {
@@ -138,7 +162,7 @@ export function ProveedorIdiomaApp({ children }: { children: ReactNode }) {
     };
   }, [id]);
   return (
-    <ProveedorIdioma idioma={idioma} catalogos={CATALOGOS}>
+    <ProveedorIdioma idioma={idioma} catalogos={catalogos} pagina={pagina}>
       {idioma !== 'es' && !traducida(ruta) && (
         <p className="cw-sigue-es" lang={ETIQUETA[idioma]} role="note">
           {SIGUE[idioma]}

@@ -10,7 +10,7 @@ import type { OpcionResultado } from "@/datos/tipos/lectura";
 import { Dialogo, PieDialogo } from "@/locales/Dialogo";
 import { conservar } from "@/locales/envio";
 import { Icono, type NombreIcono } from "@/locales/Icono";
-import { diaLargo } from "@/locales/operacion/fechas-sorteo";
+import { NotaNoJuega } from "./no-juega";
 
 type Accion = (previo: EstadoAccion, fd: FormData) => Promise<EstadoAccion>;
 
@@ -328,12 +328,7 @@ export function DialogoFecha({
           <Campo nombre="hora" etiqueta="Hora" icono="reloj" inicial={hora} ayuda="La de la lotería" bloqueado />
         </div>
         {noJuega && (
-          <p className="pn-nota is-mal" role="status">
-            <Icono nombre="alerta" />
-            <span>
-              Según el calendario, la {loteria} no juega el {diaLargo(fecha)}. Revisa su aviso antes de cambiar la fecha.
-            </span>
-          </p>
+          <NotaNoJuega loteria={loteria} fecha={fecha} antesDe="cambiar la fecha" />
         )}
         <Campo nombre="motivo" etiqueta="Motivo" inicial={motivo} ayuda="Lo leen los compradores" {...err("motivo")} />
         {conAutorizacion && <Campo nombre="acto" etiqueta="Acto que autoriza el cambio" placeholder="Acto 0412 de 2026" {...err("acto")} />}

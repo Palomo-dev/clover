@@ -40,6 +40,23 @@ def _compra(cliente, db, esc, numero=500) -> tuple[Pago, dict[str, str]]:
     return pago, {k: v[0] for k, v in parse_qs(url.query).items()}
 
 
+@pytest.mark.parametrize(
+    ("base", "vuelve"),
+    [
+        ("http://127.0.0.1:8000", False),
+        ("http://192.168.1.3:8000", False),
+        ("http://localhost:8000", False),
+        ("http://[::1]:8000", False),
+        ("http://mi-equipo.local:8000", True),
+        ("https://api.clover.test", True),
+    ],
+)
+def test_no_manda_a_wompi_una_direccion_que_su_cortafuegos_bloquea(cliente, db, esc, mesa, monkeypatch, base, vuelve):
+    monkeypatch.setattr(obtener_settings(), "url_api", base)
+    _, q = _compra(cliente, db, esc)
+    assert ("redirect-url" in q) is vuelve
+
+
 def test_las_firmas_se_arman_como_dice_su_documentacion():
     assert (
         wompi.firma_integridad(

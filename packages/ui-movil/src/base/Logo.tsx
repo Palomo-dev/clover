@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { VistaConEtiqueta } from "./nativo";
 import { SvgXml } from "react-native-svg";
 import { ALT_LOGO, logos, type NombreLogo } from "@clover/tokens/logos";
 
@@ -17,7 +17,7 @@ export function Logo({ variante = "horizontal_positivo_sinfondo", alto = 28, eti
   const datos = logos[variante];
   const ancho = Math.round(alto * datos.proporcion);
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       accessible={etiqueta !== null}
       accessibilityRole={etiqueta !== null ? "image" : undefined}
@@ -25,6 +25,6 @@ export function Logo({ variante = "horizontal_positivo_sinfondo", alto = 28, eti
       style={{ width: ancho, height: alto }}
     >
       <SvgXml xml={datos.svg} width={ancho} height={alto} />
-    </View>
+    </VistaConEtiqueta>
   );
 }

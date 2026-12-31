@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { HOY_CREACION } from "@clover/datos-rifadores";
 import { ProveedorBorrador } from "@/estado/borrador";
+import { Traducida } from "@/idiomas";
 import { claro } from "@/tema";
 
 /**
@@ -10,7 +11,9 @@ import { claro } from "@/tema";
 export default function LayoutCrearRifa() {
   return (
     <ProveedorBorrador hoy={HOY_CREACION}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: claro.pagina } }} />
+      <Traducida>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: claro.pagina } }} />
+      </Traducida>
     </ProveedorBorrador>
   );
 }

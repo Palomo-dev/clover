@@ -56,11 +56,13 @@ export function VideoDelPremio({ s }: { s: RifaServidor }) {
 
 /** Las fotos que subió el rifador, en grande al tocarlas: sin verlas no se puede decir que el premio es real. */
 export function FotosDelPremio({ premios, conNombre }: { premios: readonly Pick<PremioRevision, "id" | "nombre" | "fotos">[]; conNombre?: boolean }) {
-  return premios.map((p) => (
+  // Las rifas de ejemplo nombran fotos que nunca se subieron: solo lo guardado tiene referencia.
+  const abribles = premios.map((p) => ({ ...p, hubo: p.fotos.length > 0, fotos: p.fotos.filter((x) => x.startsWith("ARC-")) }));
+  return abribles.map((p) => (
     <div key={p.id} className="pn-premio-fotos">
       {conNombre && <p className="cl-campo__etiqueta">{p.nombre}</p>}
       {p.fotos.length === 0 ? (
-        <p className="pn-pequeno pn-tenue">No subió fotos de este premio.</p>
+        <p className="pn-pequeno pn-tenue">{p.hubo ? "Las fotos de este premio no se pueden abrir." : "No subió fotos de este premio."}</p>
       ) : (
         <ul>
           {p.fotos.map((ref, i) => (

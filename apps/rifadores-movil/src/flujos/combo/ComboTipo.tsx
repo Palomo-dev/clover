@@ -1,6 +1,7 @@
 /** «¿Qué vas a rifar?»: un solo premio o un combo. */
 import { useState } from "react";
 import { View } from "react-native";
+import { VistaConEtiqueta } from "@clover/ui-movil";
 import { topesCombo } from "@clover/datos-rifadores";
 import { useBorrador } from "@/estado/borrador";
 import { Boton, Texto } from "@/locales";
@@ -33,10 +34,10 @@ export function ComboTipo({ onElegido }: { onElegido: () => void }) {
   return (
     <MarcoPaso paso="premio" nombrePaso="Premio" combo={combo} barra={<Boton variante="compra" bloque texto="Continuar" cargando={guardando} onPress={() => void seguir()} />}>
       <Encabezado titulo="¿Qué vas a rifar?" bajada="Elige cómo es tu rifa." />
-      <View style={{ gap: espacio[3] }} accessibilityRole="radiogroup" accessibilityLabel="Cómo es tu rifa">
+      <VistaConEtiqueta style={{ gap: espacio[3] }} accessibilityRole="radiogroup" accessibilityLabel="Cómo es tu rifa">
         <TarjetaRadio icono="regalo" titulo="Un solo premio" detalle="Una moto, un viaje, un celular" marcado={!combo} onPress={() => setCombo(false)} />
         <TarjetaRadio icono="ganador" tono={combo ? "trebol" : "menta"} titulo="Un combo" detalle={`De ${topes.minimo} a ${topes.maximo} premios para una sola persona`} marcado={combo} onPress={() => setCombo(true)} />
-      </View>
+      </VistaConEtiqueta>
       {combo ? (
         <View style={{ gap: espacio[3] }}>
           <MosaicoCombo premios={COMBO_DE_MUESTRA} />

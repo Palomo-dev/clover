@@ -1,6 +1,7 @@
 /** «Quién respalda la entrega» de un combo: responde Clover hasta el tope; más arriba, la póliza de una aseguradora. */
 import { router } from "expo-router";
 import { View } from "react-native";
+import { VistaConEtiqueta } from "@clover/ui-movil";
 import { enMayuscula, formatearPesos, nombreCorto, plazosDe, unir } from "@clover/datos-rifadores";
 import { useCarga } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
@@ -93,7 +94,7 @@ export function GarantiaCombo({ desde }: { desde?: string }) {
 function Monto({ etiqueta, detalle, valor, linea }: { etiqueta: string; detalle?: string; valor: string; linea?: boolean }) {
   return (
     <View>
-      <View style={{ paddingVertical: espacio[3], gap: 2 }} accessible accessibilityLabel={`${etiqueta}: ${valor}${detalle ? `. ${detalle}` : ""}`}>
+      <VistaConEtiqueta style={{ paddingVertical: espacio[3], gap: 2 }} accessible accessibilityLabel={`${etiqueta}: ${valor}${detalle ? `. ${detalle}` : ""}`}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", gap: espacio[3] }}>
           <Texto>{etiqueta}</Texto>
           <Texto nivel="dato">{sinCortar(valor)}</Texto>
@@ -103,7 +104,7 @@ function Monto({ etiqueta, detalle, valor, linea }: { etiqueta: string; detalle?
             {detalle}
           </Texto>
         ) : null}
-      </View>
+      </VistaConEtiqueta>
       {linea ? <Separador /> : null}
     </View>
   );

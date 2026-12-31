@@ -46,6 +46,16 @@ describe("DialogoServidor", () => {
     expect(screen.getAllByText("Explica por qué.")).toHaveLength(1);
   });
 
+  it("al corregir el campo se va su error", async () => {
+    dialogo(falla("por_que", "Explica por qué."));
+    fireEvent.click(screen.getByLabelText("No, uno equivalente"));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(screen.getByLabelText(/Por qué es equivalente/).getAttribute("aria-invalid")).toBe("true"));
+    fireEvent.change(screen.getByLabelText(/Por qué es equivalente/), { target: { value: "Es el mismo modelo." } });
+    expect(screen.getByLabelText(/Por qué es equivalente/).getAttribute("aria-invalid")).toBeNull();
+    expect(screen.queryByText("Explica por qué.")).toBeNull();
+  });
+
   it("cerrar el buscador de archivos no cierra el diálogo; Escape sí", () => {
     const { container } = dialogo(async () => ({}));
     fireEvent(container.querySelector("input[type=file]") as Element, new Event("cancel", { bubbles: true }));

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta } from "../base/nativo";
 import Svg, { Path, SvgXml } from "react-native-svg";
 import { color, espacio, esquina, radio, temas, type NombreTema } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
@@ -153,7 +154,7 @@ export function Boleto({
       {/* La sombra solo cae debajo del talón: en los lados mancharía las muescas. */}
       <View pointerEvents="none" style={estilos.sombra} />
       <ProveedorTema nombre={cabecera.tema}>
-        <View accessible accessibilityLabel={nombre} style={vertical ? null : estilos.ladoH}>
+        <VistaConEtiqueta accessible accessibilityLabel={nombre} style={vertical ? null : estilos.ladoH}>
           <View style={[estilos.cabecera, vertical ? estilos.cabeceraV : estilos.cabeceraH, { backgroundColor: cabecera.fondo }, cabecera.luz ? conLuz(cabecera.luz) : null]}>
             <View style={estilos.firma}>
               <Etiqueta tono={cabecera.tono} icono={cabecera.icono} style={estilos.estado}>
@@ -205,7 +206,7 @@ export function Boleto({
             )}
           </View>
           <Franja lado="antes" relleno={cabecera.fondo} vertical={vertical} />
-        </View>
+        </VistaConEtiqueta>
       </ProveedorTema>
 
       <ProveedorTema nombre="claro">

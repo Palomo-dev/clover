@@ -78,12 +78,17 @@ export default function Regalos() {
       </Pantalla>
     );
   }
-  const [proximo, anteriores] = separarRondas(de.rondas);
+  const [proximo, siguen, anteriores] = separarRondas(de.rondas);
   const abrir = (r: RondaRegalo) => router.push(rutaRegalo(id, r.codigo));
   return (
     <Pantalla cabecera={{}} onActualizar={carga.recargar} actualizando={carga.actualizando} accion={de.puedeCrear ? <Boton bloque variante="compra" icono="mas" texto="Nuevo regalo" onPress={crear} /> : undefined}>
       <TituloGrande detalle={cerradas ? "Las ventas cerraron. Ya no se pueden crear más." : "Sorpresas para quienes ya compraron."}>Regalos</TituloGrande>
       {proximo ? <Proximo r={proximo} onPress={() => abrir(proximo)} /> : null}
+      {siguen.length ? (
+        <Seccion titulo="Los que siguen">
+          <Rondas rondas={siguen} fecha={diaYHora} onAbrir={abrir} />
+        </Seccion>
+      ) : null}
       {balance ? (
         <DosCifras
           pares={[
@@ -111,23 +116,7 @@ export default function Regalos() {
       {anteriores.length || de.puedeCrear ? (
         <Seccion titulo={cerradas || !anteriores.length ? undefined : "Rondas anteriores"}>
           {anteriores.length ? (
-            <Grupo>
-              {anteriores.map((r, i) => {
-                const e = etiquetaRonda(r);
-                return (
-                  <Fila
-                    key={`${r.codigo}-${i}`}
-                    icono="regalo"
-                    titulo={r.nombre}
-                    detalle={`${sinCorte(r.que)} · ${soloDia(r.elegirEn)}`}
-                    derecha={<Etiqueta tipo={e.tipo} texto={e.texto} />}
-                    chevron={false}
-                    etiqueta={`${r.nombre}, ${r.que}, ${soloDia(r.elegirEn)}, ${e.texto}`}
-                    onPress={() => abrir(r)}
-                  />
-                );
-              })}
-            </Grupo>
+            <Rondas rondas={anteriores} fecha={soloDia} onAbrir={abrir} />
           ) : null}
           {de.puedeCrear ? <RondasDeLaRifa de={de} /> : null}
         </Seccion>
@@ -139,6 +128,28 @@ export default function Regalos() {
       ) : null}
       <NotaRegalo />
     </Pantalla>
+  );
+}
+
+function Rondas({ rondas, fecha, onAbrir }: { rondas: readonly RondaRegalo[]; fecha: (iso: string) => string; onAbrir: (r: RondaRegalo) => void }) {
+  return (
+    <Grupo>
+      {rondas.map((r, i) => {
+        const e = etiquetaRonda(r);
+        return (
+          <Fila
+            key={`${r.codigo}-${i}`}
+            icono="regalo"
+            titulo={r.nombre}
+            detalle={`${sinCorte(r.que)} · ${fecha(r.elegirEn)}`}
+            derecha={<Etiqueta tipo={e.tipo} texto={e.texto} />}
+            chevron={false}
+            etiqueta={`${r.nombre}, ${r.que}, ${fecha(r.elegirEn)}, ${e.texto}`}
+            onPress={() => onAbrir(r)}
+          />
+        );
+      })}
+    </Grupo>
   );
 }
 

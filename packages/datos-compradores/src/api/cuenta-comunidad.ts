@@ -91,6 +91,7 @@ function miRegaloDe(x: unknown, codigo: string): MiRegalo {
   const opcional = <K extends string, V>(k: K, v: V | undefined) => (v === undefined ? {} : ({ [k]: v } as Record<K, V>));
   return {
     estado: uno(o.estado, ESTADOS_MIO, 'en_revision'),
+    ...opcional('alias', texto(o.alias)),
     que: texto(o.que) ?? '',
     elegidoEn: fechaApi(texto(o.elegido_en)),
     datosHasta: fechaApi(texto(o.datos_hasta)),
@@ -194,7 +195,7 @@ export function regaloDe(x: unknown): Regalo {
 export function pruebaRegaloDe(x: unknown): PruebaRegalo {
   const o = abierto(x);
   const c = abierto(o.comprobacion);
-  const comoRepetir = Array.isArray(o.como_repetir) ? textos(o.como_repetir).join(' ') : texto(o.como_repetir);
+  const comoRepetir = textos(abierto(o.como_repetir).explicado).join(' ') || undefined;
   const numeroAleatorio = texto(o.numero_aleatorio);
   const huellaLista = texto(o.huella_lista);
   const nombreDe = (v: unknown) => texto(v) ?? texto(abierto(v).premio) ?? texto(abierto(v).nombre) ?? '';

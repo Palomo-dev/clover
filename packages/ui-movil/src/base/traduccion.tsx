@@ -15,10 +15,25 @@ export function ProveedorTraduccion({ traducir, children }: { traducir: Traducir
 
 export const useTraduccion = (): TraducirTexto | null => useContext(ContextoTraduccion);
 
+/** Traduce lo que no pasa por <Texto>: la etiqueta que lee el lector de pantalla y el ejemplo de un campo vacío. */
+export function useEtiqueta(): <T extends string | undefined>(texto: T) => T {
+  const traducir = useContext(ContextoTraduccion);
+  return (texto) => (traducir && texto ? (traducirEtiqueta(texto, traducir) as typeof texto) : texto);
+}
+
 /** Lo que va antes y después de la frase (espacios, «· ») se conserva: el catálogo solo tiene la frase. */
 function traducirTexto(texto: string, traducir: TraducirTexto): string {
   const [, antes = "", frase = "", despues = ""] = /^(\s*(?:· )?)([\s\S]*?)(\s*)$/.exec(texto) ?? [];
   return frase ? antes + traducir(frase) + despues : texto;
+}
+
+/** Una etiqueta junta varias frases («Medio de pago: PSE. Cambiar»): si entera no está, se traduce por partes, de la más grande a la más chica. */
+function traducirEtiqueta(texto: string, traducir: TraducirTexto, separadores = [". ", ": ", ", "]): string {
+  const entera = traducirTexto(texto, traducir);
+  if (entera !== texto) return entera;
+  if (texto.endsWith(".")) return `${traducirEtiqueta(texto.slice(0, -1), traducir, separadores)}.`;
+  const [separador, ...mas] = separadores;
+  return separador ? texto.split(separador).map((p) => traducirEtiqueta(p, traducir, mas)).join(separador) : texto;
 }
 
 /** «COP 80,000» → la moneda, que va chica, y la cifra. «$ 80.000» no se parte. */

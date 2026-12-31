@@ -18,7 +18,7 @@ import type {
   MomentoSorteoAleatorio, PasoLineaTiempo, RepositorioOperacion, RespuestaAzar, RevisionArmado, SenalTransmision,
   SolicitudAzar, SorteoAleatorio, Transmision,
 } from "../../tipos/operacion";
-import { MOTIVOS_DETENER_SORTEO, MOTIVOS_FALLA_SORTEO } from "../../tipos/operacion";
+import { MOTIVOS_DETENER_SORTEO, MOTIVOS_FALLA_SORTEO, QUITAR_AVISO } from "../../tipos/operacion";
 import { cifrasDe } from "../../../reglas/tamano";
 import { boleto, fecha, hora } from "../../../locales/formato";
 import type { Contexto } from "../contexto";
@@ -28,6 +28,13 @@ import { P, SISTEMA, conPermiso, ev, exito, falla, historial, ms, nombre, revisa
 
 const T = (f: string, h: string): FechaHora => `${f}T${h}-05:00`;
 const HOY = "2026-12-04";
+const AVISOS = [
+  "Estamos esperando el número",
+  "Reconectando",
+  "El servicio de azar no ha respondido: seguimos esperando",
+  "El sorteo se reprogramará: te avisamos la nueva fecha",
+  "Gracias por acompañarnos",
+];
 const MAX_ESPERA = 600; // 10 minutos
 
 /** Estado guardado de un sorteo con número aleatorio. */
@@ -58,6 +65,7 @@ export interface TransmisionEstado {
   alAireDesde?: FechaHora;
   principalCaida?: FechaHora;
   conAlterna: boolean;
+  aviso?: string;
   prueba?: { cuando: FechaHora; lista: { codigo: string; texto: string; ok: boolean }[]; notas?: string; guardada?: Aprobacion };
   fallas: { hora: FechaHora; que: string }[];
   audiencia: Transmision["audiencia"];
@@ -144,7 +152,7 @@ export const ALEATORIOS_SEMILLA: Aleatorio[] = [
 ];
 
 const AUDIENCIA = (conectados: number, unicos: number, pico: number): Transmision["audiencia"] => ({
-  conectados, unicos, pico,
+  conectados, total: conectados, unicos, pico,
   dispositivos: [{ nombre: "Android", porcentaje: 58 }, { nombre: "iPhone", porcentaje: 27 }, { nombre: "Computador", porcentaje: 13 }, { nombre: "Otros", porcentaje: 2 }],
   ubicaciones: [{ nombre: "Valle del Cauca", porcentaje: 41 }, { nombre: "Antioquia", porcentaje: 19 }, { nombre: "Bogotá D.C.", porcentaje: 16 }, { nombre: "Otros", porcentaje: 24 }],
 });
@@ -415,7 +423,7 @@ export function crearAleatorio(ctx: Contexto, est: EstadoOperacion): Metodos {
       ...(t.alAireDesde ? { alAireDesde: t.alAireDesde } : {}),
       senales,
       datos: { audioVideo: "sincronizados · desfase 12 ms", retraso: "≈ 8 s", portada: "Imagen, título y descripción · lista", grabacion: "Guardándose · se publica al terminar" },
-      destinos: t.destinos, audiencia: t.audiencia, monitor, fallas: t.fallas,
+      destinos: t.destinos, audiencia: t.audiencia, monitor, avisos: AVISOS, ...(t.aviso ? { avisoPuesto: t.aviso } : {}), fallas: t.fallas,
       ...(t.prueba ? { prueba: t.prueba } : {}),
       acciones,
     };
@@ -582,8 +590,13 @@ export function crearAleatorio(ctx: Contexto, est: EstadoOperacion): Metodos {
       if (!x.ok) return x;
       const { t, r, s } = x;
       const limpio = texto.trim();
+      if (limpio === QUITAR_AVISO) {
+        delete t.aviso;
+        return exito(detalleTx(t, r, s.permisos), "Quitaste el aviso.");
+      }
       if (limpio.length < 10) return falla("motivo_requerido", "Escribe el aviso con al menos 10 caracteres.");
       if (/\d{4,}/.test(limpio)) return falla("dato_invalido", "El aviso no puede llevar números: el resultado aparece en pantalla solo.");
+      t.aviso = limpio;
       t.fallas.push({ hora: ctx.ahora(), que: `Aviso en pantalla: «${limpio}»` });
       ctx.registrar({ actor: P(s.persona.clave), accion: "Mostró un aviso en la transmisión", pantalla: "A6", rifa: id, detalle: limpio });
       return exito(detalleTx(t, r, s.permisos), "Aviso en pantalla. Queda en la bitácora.");

@@ -24,6 +24,7 @@ from app.modulos.auditoria import servicio as auditoria
 from app.modulos.rifas.modelos import Rifa
 from app.modulos.transparencia import adaptadores, autoridad, comun, presencia, sellado, senales
 from app.modulos.transparencia.modelos import (
+    ESTADOS_CERRADOS_GNA,
     MAQUINA_TRANSMISION,
     EstadoSenal,
     EstadoSorteoGna,
@@ -63,6 +64,14 @@ AVISOS = {
     "falla_generador": "El servicio de azar no ha respondido: seguimos esperando",
     "reprogramar": "El sorteo se reprogramará: te avisamos la nueva fecha",
     "gracias": "Gracias por acompañarnos",
+}
+
+
+# Un sorteo suspendido, sin armar o ya hecho no sale al aire: la gente vería «En vivo» sin que vaya a salir un número.
+SIN_NADA_QUE_TRANSMITIR = ESTADOS_CERRADOS_GNA | {
+    EstadoSorteoGna.GANADOR,
+    EstadoSorteoGna.REPROGRAMADO,
+    EstadoSorteoGna.CANCELADO,
 }
 
 
@@ -244,6 +253,8 @@ def iniciar(db: Session, codigo: str, actor: Usuario) -> dict[str, Any]:
     rifa, s, tx = _exigir(db, codigo)
     if tx.estado != EstadoTransmision.PROGRAMADA:
         raise ErrorClover("TRANSMISION_YA_EMPEZO", "La transmisión ya salió al aire.", 409)
+    if s.estado in SIN_NADA_QUE_TRANSMITIR:
+        raise ErrorClover("SORTEO_SIN_HORA", "Este sorteo no se va a hacer a esa hora. Primero ponle otra fecha.", 409)
     if senales.es_real(tx) and not any(senales.recibe(tx, x) for x in senales.SENALES):
         raise ErrorClover("SIN_VIDEO", "No llega video por ninguna señal. Empieza a transmitir y vuelve a salir.", 409)
     _salir_al_aire(db, tx, actor)
@@ -621,6 +632,7 @@ def vista_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
         "transmision": {
             "id": str(tx.id),
             "estado": tx.estado,
+            "puede_empezar": tx.estado == EstadoTransmision.PROGRAMADA and s.estado not in SIN_NADA_QUE_TRANSMITIR,
             "proveedor": tx.proveedor,
             "ensayo": not getattr(transmisor, "es_real", False),
             "al_aire_desde": comun.iso(tx.inicio_en),
@@ -645,7 +657,7 @@ def vista_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
         "portada": tx.portada,
         "destinos": destinos,
         "redes_minimo": int(comun.parametro(db, "transmision_redes_minimo")),
-        "audiencia": aud,
+        "audiencia": {**aud, "pico": max(tx.pico, int(aud["propia"]["conectados"]))} if aud else None,
         "prueba": tx.prueba,
         "lista_prueba": LISTA_PRUEBA,
         "avisos": AVISOS,

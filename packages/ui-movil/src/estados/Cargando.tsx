@@ -1,4 +1,5 @@
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { espacio } from "@clover/tokens";
 import { Giro } from "../base/Giro";
 import { Texto } from "../base/Texto";
@@ -21,7 +22,7 @@ export interface CargandoProps {
  */
 export function Cargando({ texto, negativo, tamano = 56, style, testID }: CargandoProps) {
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       role="progressbar"
       accessible
@@ -34,7 +35,7 @@ export function Cargando({ texto, negativo, tamano = 56, style, testID }: Cargan
       {texto ? <Texto nivel="compacto" tono="verde" centrado style={estiloFamilia(600)}>
           {texto}
         </Texto> : null}
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

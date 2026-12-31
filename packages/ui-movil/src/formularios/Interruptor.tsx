@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Animated, Easing, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable } from "../base/nativo";
 import { color, espacio, medida, movimiento, radio } from "@clover/tokens";
 import { haptica } from "../base/haptica";
 import { Icono } from "../base/Icono";

@@ -13,7 +13,8 @@
  */
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, StyleSheet, View, type TextInputInstance } from "react-native";
+import { Pressable, VistaConEtiqueta, TextInput } from "@clover/ui-movil";
 import {
   NOTA_POR_VALIDAR,
   agruparMiles,
@@ -214,7 +215,7 @@ export default function Numeros() {
 
       <View style={{ gap: 10 }}>
         <Texto nivel="h3">Cantidad de boletos</Texto>
-        <View style={{ flexDirection: "row", gap: espacio[2] }} accessibilityRole="radiogroup" accessibilityLabel="Cantidad de boletos">
+        <VistaConEtiqueta style={{ flexDirection: "row", gap: espacio[2] }} accessibilityRole="radiogroup" accessibilityLabel="Cantidad de boletos">
           {tamanos.map((t) => {
             const activa = t.boletos === boletos;
             return (
@@ -232,7 +233,7 @@ export default function Numeros() {
               </Pressable>
             );
           })}
-        </View>
+        </VistaConEtiqueta>
         {tamano ? (
           <Texto nivel="rotulo" tono="secundario">
             {ayudaCantidad(tamano)}

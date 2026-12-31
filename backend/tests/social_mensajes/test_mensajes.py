@@ -194,6 +194,13 @@ def test_nadie_lee_ni_escribe_en_una_conversacion_ajena(cliente: Any, db: Any) -
         assert r.status_code == 404, (ruta, r.status_code, r.text)
     # La foto sí la descargan las dos personas de la conversación.
     assert cliente.get(f"/mensajes/adjuntos/{foto}", headers=h(e["t_rif"])).status_code == 200
+    # Si el archivo se perdió del almacén, se dice que no está: nunca una falla del servidor.
+    from app.modulos.archivos import servicio as archivos
+    from app.modulos.archivos.almacen import almacen_actual
+
+    almacen_actual().borrar(archivos.de_referencia(db, foto).ruta_interna)
+    r = cliente.get(f"/mensajes/adjuntos/{foto}", headers=h(e["t_rif"]))
+    assert r.status_code == 404 and r.json()["error"]["mensaje"], r.text
     # El respaldo por consulta no le trae nada al intruso.
     assert cliente.get("/mensajes/novedades?despues=0", headers=h(t_intruso)).json()["items"] == []
     assert any(

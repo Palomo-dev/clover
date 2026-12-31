@@ -136,6 +136,14 @@ describe('API · regalos', () => {
     expect((await errorDe(tarde.repo.avisarmeRegalo('RG-1', true))).codigo).toBe('paso_no_disponible');
   });
 
+  it('la prueba dice cómo repetir la cuenta, en orden', async () => {
+    const cuerpo = { codigo: 'RG-1', nombre: 'Bono', numero_aleatorio: '7', huella_lista: 'ab', como_repetir: { version: 'x', formula: 'SHA-256(…)', explicado: ['Descarga la lista.', 'Abre la ronda 5 del faro público.'] } };
+    const conPasos = repoDePrueba({ 'GET /regalos/RG-1/prueba': { cuerpo } }, { sinSesion: true });
+    expect((await conPasos.repo.pruebaRegalo('RG-1')).comoRepetir).toBe('Descarga la lista. Abre la ronda 5 del faro público.');
+    const sinPasos = repoDePrueba({ 'GET /regalos/RG-1/prueba': { cuerpo: { ...cuerpo, como_repetir: { version: 'x' } } } }, { sinSesion: true });
+    expect((await sinPasos.repo.pruebaRegalo('RG-1')).comoRepetir).toBeUndefined();
+  });
+
   it('la prueba sin elegir', async () => {
     const { repo } = repoDePrueba({ 'GET /regalos/RG-1/prueba': { estado: 409, cuerpo: errorApi('REGALO_SIN_ELEGIR', 'La lista todavía no se ha cerrado.') } }, { sinSesion: true });
     expect((await errorDe(repo.pruebaRegalo('RG-1'))).codigo).toBe('paso_no_disponible');

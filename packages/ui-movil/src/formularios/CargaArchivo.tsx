@@ -1,4 +1,5 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { esquina, espacio } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { Boton } from "../base/Boton";
@@ -59,7 +60,7 @@ export function CargaArchivo({
     return (
       <View testID={testID} style={[estilos.archivo, esquina.chica, { borderColor: tema.borde, backgroundColor: tema.superficieElevada }, style]}>
         <CajaIcono icono={icono} tono="verde" />
-        <View style={{ flex: 1, minWidth: 0 }} accessible accessibilityLabel={`${titulo}. Archivo listo: ${nombreArchivo ?? ""}`}>
+        <VistaConEtiqueta style={{ flex: 1, minWidth: 0 }} accessible accessibilityLabel={`${titulo}. Archivo listo: ${nombreArchivo ?? ""}`}>
           <Texto nivel="cuerpo-fuerte">
             {nombreArchivo}
           </Texto>
@@ -68,7 +69,7 @@ export function CargaArchivo({
               {detalleArchivo}
             </Texto>
           ) : null}
-        </View>
+        </VistaConEtiqueta>
         {alEliminar ? (
           <BotonIcono icono="eliminar" etiqueta={`Eliminar ${nombreArchivo ?? "archivo"}`} onPress={alEliminar} />
         ) : null}

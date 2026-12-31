@@ -11,6 +11,7 @@ import type { NombreIcono } from "@clover/tokens/iconos";
 import { Icono } from "../base/Icono";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
+import { useEtiqueta } from "../base/traduccion";
 import { useAlEnfocar } from "../teclado/DesplazableTeclado";
 import { ariaWeb, useCampo } from "./contextoCampo";
 import { estiloCaja, estiloEscritura, useColorAlerta } from "./control";
@@ -93,6 +94,7 @@ export function Entrada({
   ...resto
 }: EntradaProps) {
   const tema = useTema();
+  const decir = useEtiqueta();
   const colorAlerta = useColorAlerta();
   const campo = useCampo();
   const alEnfocar = useAlEnfocar();
@@ -118,10 +120,10 @@ export function Entrada({
           alCambiar?.(t);
         }}
         editable={!deshabilitado}
-        placeholder={marcador}
+        placeholder={decir(marcador)}
         placeholderTextColor={tema.textoTerciario}
-        accessibilityLabel={etiqueta ?? campo?.etiqueta}
-        accessibilityHint={campo?.pista}
+        accessibilityLabel={decir(etiqueta ?? campo?.etiqueta)}
+        accessibilityHint={decir(campo?.pista)}
         accessibilityState={{ disabled: deshabilitado }}
         onFocus={(e) => {
           setFoco(true);

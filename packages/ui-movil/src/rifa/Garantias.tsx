@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta } from "../base/nativo";
 import { esquina, espacio, sombra } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { CajaIcono } from "../base/CajaIcono";
@@ -118,9 +119,9 @@ export function Garantias({ items, nivel, titulo = "Garantías", style, testID }
               {contenido}
             </Pressable>
           ) : (
-            <View key={g.clave} accessible accessibilityLabel={nombre} style={[estilos.item, raya]}>
+            <VistaConEtiqueta key={g.clave} accessible accessibilityLabel={nombre} style={[estilos.item, raya]}>
               {contenido}
-            </View>
+            </VistaConEtiqueta>
           );
         })}
       </View>

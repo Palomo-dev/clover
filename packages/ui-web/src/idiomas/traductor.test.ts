@@ -51,6 +51,22 @@ describe("localizar", () => {
     // Ni un NIT es una cantidad.
     expect(localizar("NIT 900.000.000-0", "en")).toBe("NIT 900.000.000-0");
   });
+  it("traduce lo que cae en un hueco por partes y dice «0 de 3» y las fechas solas en cada idioma", () => {
+    const u = crearTraductor("en", { "Paso {n} de {a}": "Step {n} of {a}", Evidencias: "Proof", "Cierra la venta el {n}, {a}": "Sales close {n}, {a}", "Listo.": "Done.", "Ya puedes seguir.": "You can go on." });
+    expect(u("Paso 5 de 6: Evidencias")).toBe("Step 5 of 6: Proof");
+    expect(u("0 de 3")).toBe("0 of 3");
+    expect(u("viernes 5 de febrero de 2027")).toBe("Friday, February 5, 2027");
+    expect(u("15 ene 2027")).toBe("Jan 15, 2027");
+    expect(u("Febrero 2027")).toBe("February 2027");
+    expect(u("Cierra la venta el jueves 7, 23:00")).toBe("Sales close Thursday 7, 11:00 PM");
+    // Lo que dura o lo que queda no es una hora del día.
+    const v = crearTraductor("en", { "En el segundo {n} dices «{a}».": 'At second {n} you say "{a}".', "Sortea a las {n}": "Draws at {n}" });
+    expect(v("En el segundo 00:21 dices «ganas seguro».")).toBe('At second 00:21 you say "ganas seguro".');
+    expect(v("Sortea a las 21:00")).toBe("Draws at 9:00 PM");
+    // Varias frases: todas o ninguna, nunca una línea a medias.
+    expect(u("Listo. Ya puedes seguir.")).toBe("Done. You can go on.");
+    expect(u("Listo. Otra cosa.")).toBe("Listo. Otra cosa.");
+  });
   it("dice las fechas escritas con palabras como en cada idioma y deja quietos los números sueltos", () => {
     expect(localizar("miércoles 30 de diciembre de 2026", "en")).toBe("Wednesday, December 30, 2026");
     expect(localizar("miércoles 30 de diciembre", "pt")).toBe("quarta-feira, 30 de dezembro");

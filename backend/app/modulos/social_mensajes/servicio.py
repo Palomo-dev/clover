@@ -1284,7 +1284,7 @@ class ProveedorMensajeria:
 
 def abrir_adjunto(db: Session, usuario: Usuario, referencia: str) -> tuple[Any, Any]:
     """Foto de un mensaje para quien pertenece a esa conversación (404 a los demás, igual que si no existiera)."""
-    from app.modulos.archivos.almacen import almacen_actual
+    from app.modulos.archivos import servicio as archivos
     from app.modulos.archivos.modelos import Archivo
 
     no = NoEncontrado("No encontramos esa foto.", "ADJUNTO_NO_ENCONTRADO")
@@ -1304,4 +1304,4 @@ def abrir_adjunto(db: Session, usuario: Usuario, referencia: str) -> tuple[Any, 
     archivo = db.scalar(select(Archivo).where(Archivo.referencia == referencia, Archivo.eliminado_en.is_(None)))
     if archivo is None:
         raise no
-    return archivo, almacen_actual().abrir(archivo.ruta_interna)
+    return archivo, archivos.abrir(archivo)  # si se perdió del almacén: 404 y queda en el registro

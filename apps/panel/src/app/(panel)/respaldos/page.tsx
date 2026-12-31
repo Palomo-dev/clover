@@ -217,7 +217,7 @@ export default async function Respaldos({ searchParams }: { searchParams: Promis
         <div className="pn-pila">
           <PedidosPendientes pedidos={d.pedidos.filter((x) => x.accion !== "respaldo.comprar")} con={con} />
           <Detalle
-            inicio={<MiniPremio nombre={d.rifa.nombre} />}
+            inicio={<MiniPremio nombre={d.rifa.nombre} rifa={d.rifa.id} />}
             estado={
               <>
                 <Etiq texto={d.pendiente && d.pendiente !== "caso" ? (PENDIENTE[d.pendiente] ?? d.estadoTexto) : d.estadoTexto} tono={d.pendiente ? "activa" : d.estado === "activo" ? "exito" : "neutra"} />

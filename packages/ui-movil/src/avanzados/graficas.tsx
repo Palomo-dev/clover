@@ -3,7 +3,8 @@
  * descripción y la vista en lista (la «tabla» equivalente de la web).
  */
 import { useState, type ReactNode } from "react";
-import { Pressable, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta, Text } from "../base/nativo";
 import { espacio, esquina, medida } from "@clover/tokens";
 import { Icono, familiaPara, useTema } from "../base";
 import { formatoNumero, sans, titular } from "./_comun";
@@ -129,16 +130,16 @@ export function MarcoGrafica({ titulo, descripcion, resumen, tabla, dibujo, list
       </View>
       {verDibujo ? (
         <>
-          <View onLayout={medir} accessible accessibilityRole="image" accessibilityLabel={resumen}>
+          <VistaConEtiqueta onLayout={medir} accessible accessibilityRole="image" accessibilityLabel={resumen}>
             {dibujo(ancho)}
-          </View>
+          </VistaConEtiqueta>
           {leyenda}
         </>
       ) : null}
       {verLista ? (
-        <View accessibilityRole="list" accessibilityLabel={titulo}>
+        <VistaConEtiqueta accessibilityRole="list" accessibilityLabel={titulo}>
           {lista}
-        </View>
+        </VistaConEtiqueta>
       ) : null}
     </View>
   );
@@ -176,7 +177,7 @@ export function FilaLista({
 }) {
   const tema = useTema();
   return (
-    <View
+    <VistaConEtiqueta
       accessible
       accessibilityLabel={nombre}
       style={{
@@ -195,6 +196,6 @@ export function FilaLista({
         <Text style={[sans("cuerpo", resaltada ? "seminegrita" : "regular"), { color: tema.texto, flexShrink: 1 }]}>{etiqueta}</Text>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: espacio[3] }}>{children}</View>
-    </View>
+    </VistaConEtiqueta>
   );
 }

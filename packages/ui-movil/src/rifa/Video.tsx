@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Pressable } from "../base/nativo";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { color, espacio, medida, radio, temas, type Tema } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";

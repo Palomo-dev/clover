@@ -1,4 +1,5 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { espacio } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { useTema } from "../base/tema";
@@ -23,17 +24,17 @@ export function Resumen({ filas, total, style, testID }: ResumenProps) {
   return (
     <View testID={testID} role="list" style={[{ gap: espacio[2] }, style]}>
       {filas.map((f) => (
-        <View key={f.etiqueta} role="listitem" accessible accessibilityLabel={`${f.etiqueta}: ${f.valor}`} style={estilos.fila}>
+        <VistaConEtiqueta key={f.etiqueta} role="listitem" accessible accessibilityLabel={`${f.etiqueta}: ${f.valor}`} style={estilos.fila}>
           <Texto nivel={f.fuerte ? "cuerpo-fuerte" : "cuerpo"} tono={f.fuerte ? "normal" : "secundario"} style={estilos.etiqueta}>
             {f.etiqueta}
           </Texto>
           <Texto nivel="dato" style={estilos.valor}>
             {f.valor}
           </Texto>
-        </View>
+        </VistaConEtiqueta>
       ))}
       {total ? (
-        <View
+        <VistaConEtiqueta
           role="listitem"
           accessible
           accessibilityLabel={`${total.etiqueta}: ${total.valor}`}
@@ -45,7 +46,7 @@ export function Resumen({ filas, total, style, testID }: ResumenProps) {
           <Texto nivel="precio" style={estilos.valor}>
             {total.valor}
           </Texto>
-        </View>
+        </VistaConEtiqueta>
       ) : null}
     </View>
   );

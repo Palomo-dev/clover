@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { espacio } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { estiloFamilia } from "../base/tipografia";
@@ -88,7 +89,7 @@ export function Perfil({
       {cifras && cifras.length > 0 ? (
         <View style={estilos.cifras}>
           {cifras.map((c) => (
-            <View
+            <VistaConEtiqueta
               key={c.etiqueta}
               accessible
               accessibilityLabel={`${c.valor} ${c.etiqueta}`}
@@ -99,7 +100,7 @@ export function Perfil({
               <Texto nivel="metadato" tono="secundario">
                 {c.etiqueta}
               </Texto>
-            </View>
+            </VistaConEtiqueta>
           ))}
         </View>
       ) : null}

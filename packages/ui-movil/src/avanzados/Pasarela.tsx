@@ -1,4 +1,5 @@
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, VistaConEtiqueta, Text } from "../base/nativo";
 import { color, espacio, esquina, medida, sombra } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { Boton, Icono, useTema } from "../base";
@@ -85,7 +86,7 @@ export function Pasarela({
         </Text>
       </View>
 
-      <View
+      <VistaConEtiqueta
         accessible
         accessibilityLabel={`${concepto}. Total: ${total}`}
         style={{ gap: espacio[2], padding: espacio[3], ...esquina.chica, backgroundColor: tema.pagina }}
@@ -97,13 +98,13 @@ export function Pasarela({
             {total}
           </Dato>
         </View>
-      </View>
+      </VistaConEtiqueta>
 
       <View style={{ gap: espacio[2] }}>
         <Text nativeID="pasarela-medio" style={[sans("pie", "medio"), { color: tema.texto }]}>
           Medio de pago
         </Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Medio de pago" style={{ gap: espacio[2] }}>
+        <VistaConEtiqueta accessibilityRole="radiogroup" accessibilityLabel="Medio de pago" style={{ gap: espacio[2] }}>
           {medios.map((m) => {
             const elegido = m.clave === medio;
             return (
@@ -142,7 +143,7 @@ export function Pasarela({
               </Pressable>
             );
           })}
-        </View>
+        </VistaConEtiqueta>
       </View>
 
       <View style={{ flexDirection: "row", gap: espacio[2], alignItems: "flex-start" }}>

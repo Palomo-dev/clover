@@ -15,6 +15,7 @@ import { hrefArchivo } from "@/locales/servidor/rifas";
 import { Linea, type PasoLinea } from "./documentos";
 import { anioDe, diaCorto, diaLargo, mayuscula, venceLargo } from "./fechas-sorteo";
 import { esHoy, minuscula, NOMBRE_PERSONA } from "./piezas";
+import { NotaNoJuega } from "./no-juega";
 import { BoletoGrande, Flecha, juntar } from "./sorteos";
 
 type HrefCopia = (lectura: string) => string;
@@ -458,6 +459,7 @@ export function FechaPropuesta({ d, f, ahora, href }: { d: DetalleSorteo; f: Fec
 export function FechaPorFirmar({ d, f, yo }: { d: DetalleSorteo; f: FechaSorteo; yo: string }) {
   const p = f.pedido;
   if (!p) return null;
+  const noJuega = f.diasDeJuego.length > 0 && !f.diasDeJuego.includes(p.despues.slice(0, 10));
   const acto = p.acto && (/^ARC-/.test(p.acto) ? hrefArchivo(p.acto) : /^https?:/.test(p.acto) ? p.acto : undefined);
   return (
     <>
@@ -466,6 +468,7 @@ export function FechaPorFirmar({ d, f, yo }: { d: DetalleSorteo; f: FechaSorteo;
           antes={{ rotulo: "La rifa dice", dia: mayuscula(diaLargo(p.antes)), nota: notaDia(p.antes) }}
           ahora={{ rotulo: "Pasa a", dia: mayuscula(diaLargo(p.despues)), nota: notaDia(p.despues) }}
         />
+        {noJuega && <NotaNoJuega loteria={NOMBRE_LOTERIA[d.loteria]} fecha={p.despues.slice(0, 10)} antesDe="firmar" />}
         <Datos
           columnas={3}
           filas={[

@@ -7,6 +7,7 @@
  */
 import { FotoPremio, type FotoPremioProps } from "@clover/ui-movil";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { VistaConEtiqueta } from "@clover/ui-movil";
 import { useFotoPremio } from "@/datos/fotos";
 import { claro, esquina } from "../tema";
 import { dibujoCategoria, MiniaturaPremio, type TonoMiniatura } from "./MiniaturaPremio";
@@ -19,7 +20,7 @@ export interface PremioConFoto {
 export function PortadaPremio({ premio, lado, style, ...resto }: { premio: PremioConFoto; /** Ancho en pantalla; sin él, el de la pantalla. */ lado?: number } & Omit<FotoPremioProps, "imagen" | "categoria">) {
   const { width } = useWindowDimensions();
   const { uri, cargando } = useFotoPremio(premio, lado ?? Math.min(width, 640));
-  if (cargando) return <View style={[esquina.celda, { backgroundColor: claro.superficieHundida }, StyleSheet.flatten(style)]} accessible accessibilityLabel={resto.alt ?? "Cargando la foto del premio"} />;
+  if (cargando) return <VistaConEtiqueta style={[esquina.celda, { backgroundColor: claro.superficieHundida }, StyleSheet.flatten(style)]} accessible accessibilityLabel={resto.alt ?? "Cargando la foto del premio"} />;
   return <FotoPremio {...resto} imagen={uri} categoria={dibujoCategoria(premio.categoria)} style={style} />;
 }
 

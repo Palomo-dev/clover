@@ -1,4 +1,5 @@
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { VistaConEtiqueta } from "../base/nativo";
 import { color, espacio, radio } from "@clover/tokens";
 import type { NombreIcono } from "@clover/tokens/iconos";
 import { Icono } from "../base/Icono";
@@ -20,7 +21,7 @@ export interface CuentaProps {
 /** Cuenta regresiva de la reserva (equivale a cl-cuenta): cápsula amarilla, el único amarillo de Clover. La pantalla la actualiza. */
 export function Cuenta({ children, icono = "reloj", grande = false, etiqueta, style, testID }: CuentaProps) {
   return (
-    <View
+    <VistaConEtiqueta
       testID={testID}
       role="timer"
       accessible
@@ -31,7 +32,7 @@ export function Cuenta({ children, icono = "reloj", grande = false, etiqueta, st
       <Texto nivel={grande ? "h1" : "dato"} accessibilityRole="text" style={{ color: color.sobreReserva }}>
         {children}
       </Texto>
-    </View>
+    </VistaConEtiqueta>
   );
 }
 

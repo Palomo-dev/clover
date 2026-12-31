@@ -7,6 +7,7 @@
 import { useActionState, useId, useState, type FormEvent } from "react";
 import type { EstadoAccion } from "@/acciones/comun";
 import type { OpcionMotivo } from "@/datos/tipos/comun";
+import { QUITAR_AVISO } from "@/datos/tipos/operacion";
 import { Icono } from "@/locales/Icono";
 import { conservar } from "@/locales/envio";
 
@@ -190,30 +191,18 @@ export function FormularioPrueba({ accion, ocultos, lista, notas }: {
   );
 }
 
-const LARGO_AVISO = 80;
-
-/** Texto del aviso en pantalla, con su cuenta: «47 de 80». */
-export function CampoAviso() {
-  const [texto, setTexto] = useState("");
+/** Se elige de la lista: así nadie puede escribir un número ganador en pantalla. */
+export function CampoAviso({ avisos, puesto }: { avisos: readonly string[]; /** El que ya se está mostrando. */ puesto?: string }) {
+  const opciones = [...avisos.map((x) => ({ valor: x, texto: x === puesto ? `${x} (en pantalla)` : x })), ...(puesto ? [{ valor: QUITAR_AVISO, texto: "Quitar el aviso" }] : [])];
   return (
-    <div className="cl-campo">
-      <label className="cl-campo__etiqueta" htmlFor="tx-aviso">
-        Texto del aviso
-      </label>
-      <span className="cl-entrada">
-        <input
-          id="tx-aviso"
-          name="aviso"
-          value={texto}
-          maxLength={LARGO_AVISO}
-          onChange={(e) => setTexto(e.target.value)}
-          placeholder="Estamos esperando el número del servicio de azar"
-          aria-describedby="tx-aviso-cuenta"
-        />
-      </span>
-      <p className="cl-campo__ayuda" id="tx-aviso-cuenta">
-        {texto.length} de {LARGO_AVISO}
-      </p>
-    </div>
+    <fieldset className="pn-lista-casillas">
+      <legend className="cl-campo__etiqueta">Aviso</legend>
+      {opciones.map((o) => (
+        <label key={o.valor} className="cl-casilla">
+          <input type="radio" name="aviso" value={o.valor} required />
+          <span className="cl-casilla__texto">{o.texto}</span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
