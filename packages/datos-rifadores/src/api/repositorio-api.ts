@@ -189,6 +189,7 @@ export const OPERACIONES_API = [
   'obtenerSello',
   'reporteSellos',
   'listarVideos',
+  'leerFotoPremio',
   'subirVideo',
   'retirarVideo',
   'listarConversaciones',
@@ -1133,6 +1134,7 @@ export function rifaPasadaDesdeApi(h: C.HistorialFila): RifaPasada {
     estado: estadoRifa(h.estado, h.estado_visible),
     boletosTexto: h.boletos_texto,
   };
+  if (h.portada) p.fotosRef = [h.portada];
   if (h.ganador_numero) p.cifras = h.ganador_numero.length;
   if (h.sorteo_texto) p.sorteoTexto = h.sorteo_texto;
   if (h.ganador_texto) p.ganadorTexto = h.ganador_texto;
@@ -1687,10 +1689,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
         const cambios = {
           ...(p.nombre !== undefined && p.nombre !== (actual.premio.nombre ?? '') ? { nombre: p.nombre || null } : {}),
           ...(p.descripcion !== undefined && p.descripcion !== (actual.premio.descripcion ?? '') ? { descripcion: p.descripcion || null } : {}),
-          ...(p.videoRef && p.videoRef !== actual.premio.video ? { video: p.videoRef } : {}),
+          ...(p.videoRef && p.videoRef !== actual.premio.video ? { video: p.videoRef } : p.tieneVideo === false && actual.premio.video ? { video: null } : {}),
         };
         if (Object.keys(cambios).length) await conSesion(`${base}/premio?parcial=true`, { method: 'PUT', json: cambios });
-      } else if (p.nombre || p.categoria || p.descripcion || p.valor) {
+      } else if (p.nombre || p.categoria || p.descripcion || p.valor || p.fotosRef?.length || p.videoRef || (p.fotosRef && actual.premio.fotos.length) || (p.tieneVideo === false && actual.premio.video)) {
         await conSesion(`${base}/premio?parcial=true`, {
           method: 'PUT',
           json: {
@@ -1700,12 +1702,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
             valor: p.valor ?? null,
             // Las fotos y el video van por su referencia de `POST /archivos`. Sin referencias (borradores
             // viejos), en ensayo la API todavía acepta nombres de archivo.
-            ...(p.fotosRef?.length
+            // Quitarlas todas también se guarda: si no, vuelven a salir al abrir el borrador.
+            ...(p.fotosRef?.length || (p.fotosRef && actual.premio.fotos.length)
               ? { fotos: p.fotosRef }
               : p.fotos
                 ? { fotos: Array.from({ length: p.fotos }, (_, i) => `foto-premio-${i + 1}.jpg`) }
                 : {}),
-            ...(p.videoRef ? { video: p.videoRef } : p.tieneVideo ? { video: 'video-premio.mp4' } : {}),
+            ...(p.videoRef ? { video: p.videoRef } : p.tieneVideo ? { video: 'video-premio.mp4' } : p.tieneVideo === false && actual.premio.video ? { video: null } : {}),
           },
         });
       }

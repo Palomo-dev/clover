@@ -21,6 +21,8 @@ const SOLO_MOVIL = new Set([
 
 /** Diferencias conocidas, una por una. */
 const DIFERENCIAS: Record<string, { web?: string[]; movil?: string[] }> = {
+  // En la app la caja abre la pantalla del buscador y llega lista para escribir; en la web el panel sale ahí mismo.
+  Buscador: { movil: ["alTocar", "enfocar"] },
   Icono: { movil: ["color"] },
   PatronGiro: { web: ["alto", "ancho"] },
   GrupoOpciones: { web: ["deshabilitado", "error", "nombre"] },

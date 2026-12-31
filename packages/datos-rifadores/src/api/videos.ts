@@ -10,6 +10,8 @@ export function crearVideosApi({ conSesion, protegida, pedirCrudo }: ContextoApi
   const leer = async (id: string, que: 'portada' | 'contenido', tipo: string) =>
     (await protegida(() => pedirCrudo(`/videos/${encodeURIComponent(id)}/${que}`, { headers: { Accept: tipo } }))).blob();
   return {
+    leerFotoPremio: async (referencia, ancho) =>
+      (await protegida(() => pedirCrudo(`/archivos/${encodeURIComponent(referencia)}/contenido?ancho=${ancho}`, { headers: { Accept: 'image/*' } }))).blob(),
     leerPortadaVideo: (id) => leer(id, 'portada', 'image/*'),
     leerArchivoVideo: (id) => leer(id, 'contenido', 'video/*'),
     revisarVideoAntes: async (v) => {

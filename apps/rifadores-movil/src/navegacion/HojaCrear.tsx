@@ -11,7 +11,7 @@ import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { avanceDeBorrador } from "@/flujos/f5/pasos";
 import { Traducida, useTraducirEtiqueta } from "@/idiomas";
-import { Boton, CajaIcono, Dialogo, Esqueleto, Fila, FotoPremio, Hoja, Icono, Lista, MiniaturaPremio, Texto, type NombreIcono } from "@/locales";
+import { Boton, CajaIcono, Dialogo, Esqueleto, Fila, Hoja, Icono, Lista, MiniaturaDePremio, Texto, type NombreIcono } from "@/locales";
 import { claro, espacio, esquina } from "@/tema";
 
 type Vista = "elegir" | "borrador" | "sinCupo" | "regalo";
@@ -119,7 +119,7 @@ function Contenido() {
         ) : vista === "borrador" && borrador ? (
           <View style={{ gap: 10 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3], paddingBottom: espacio[2] }}>
-              <FotoPremio proporcion="1:1" style={{ width: 48, height: 48 }} />
+              <MiniaturaDePremio premio={borrador.premio} lado={48} />
               <View style={{ flex: 1 }}>
                 <Texto nivel="h3">{borrador.premio.nombre || "Tu rifa"}</Texto>
                 <Texto nivel="pie" tono="secundario">
@@ -183,7 +183,7 @@ function ElegirRifa({ de, onReintentar, onElegir }: { de: RifaConRegalos[] | "ca
         {de.map(({ rifa, de: d }) => (
           <Fila
             key={rifa.id}
-            izquierda={<MiniaturaPremio categoria={rifa.premio.categoria} lado={52} />}
+            izquierda={<MiniaturaDePremio premio={rifa.premio} lado={52} />}
             titulo={rifa.titulo}
             detalle={`${formatearCantidad(d.participan)} ${d.participan === 1 ? "comprador" : "compradores"} · ${d.usadas} de ${d.maximo} rondas`}
             onPress={() => onElegir(rifa.id)}

@@ -23,7 +23,7 @@ from app.core.paginacion import Pagina, Paginacion, paginacion
 from app.modulos.acceso.dependencias import idioma_pedido, usuario_opcional
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.jugadores import lugar as lugar_persona
-from app.modulos.rifas import catalogo_publico
+from app.modulos.rifas import buscador, busqueda, catalogo_publico
 from app.modulos.rifas import esquemas as base
 from app.modulos.rifas.esquemas import GarantiasSalida
 from app.modulos.rifas.esquemas_premios import QUIEN_PAGA, PremioBreve, PremioPublico
@@ -76,6 +76,55 @@ class CatalogoSalida(Pagina[TarjetaRifa]):
         default=None, description="La persona está en pausa o con autoexclusión: la lista sale vacía a propósito"
     )
     fuera_de_tu_lugar: int = Field(description="Rifas con estos filtros que no se venden ahí (se ven con todas=true)")
+
+
+class RifadorHallado(base.BaseModel):
+    codigo: str = Field(description="Código público del rifador («US-100214»)")
+    nombre: str
+    alias: str | None = Field(description="Vacío si no eligió uno")
+    ciudad: str | None
+    verificado: bool
+    foto_url: str | None
+    rifas_en_venta: int = Field(description="0: hoy no tiene rifas, pero se le puede seguir")
+    lo_sigo: bool
+
+
+class RifaHallada(base.BaseModel):
+    codigo: str
+    nombre: str | None
+    categoria: str | None
+    grupo: str | None = Field(description="Código del grupo: con él se pone el dibujo si no hay foto")
+    es_combo: bool
+    portada_url: str | None
+    rifador: RifadorTarjeta
+    precio: int | None
+    moneda: str
+    fecha_sorteo: datetime | None
+    loteria: str | None = Field(description="El nombre de la lotería con que juega")
+    lugar: str = Field(description="Dónde se vende")
+    puede_comprar_aqui: bool | None
+    estado: str = Field(description="Solo al buscar un código sale una que ya no está en venta")
+    estado_texto: str
+
+
+class Parecidas(base.BaseModel):
+    son: Literal["parecidas", "otras"] = Field(
+        description="otras: nada se parece; van las del sorteo más cercano y no se les dice parecidas"
+    )
+    rifas: list[RifaHallada]
+    rifadores: list[RifadorHallado]
+
+
+class BusquedaSalida(base.BaseModel):
+    """Los totales de las dos listas van siempre, también con `solo`."""
+
+    palabras: list[str] = Field(description="Lo que se resalta en cada resultado, sin tildes y en minúsculas")
+    corregido: str | None = Field(description="Lo que de verdad se buscó: «labadora» → «lavadora»")
+    rifadores: Pagina[RifadorHallado]
+    rifas: Pagina[RifaHallada]
+    parecidas: Parecidas | None = Field(description="Solo cuando no hay rifas con lo buscado")
+    tu_lugar: base.LugarPersonaSalida
+    oculto: OcultoSalida | None
 
 
 class RifadorFicha(base.RifadorFicha):
@@ -169,7 +218,9 @@ def catalogo(
     cantidad_min: int | None = Query(None, ge=1, description="Tramo: desde esta cantidad de boletos"),
     cantidad_max: int | None = Query(None, ge=1, description="Tramo: hasta esta cantidad de boletos"),
     loteria: str | None = Query(None, max_length=32),
-    q: str | None = Query(None, max_length=80, description="Busca un premio o un rifador"),
+    q: str | None = Query(
+        None, max_length=80, description="Premio, rifador, ciudad, lotería, categoría o código. Sin tildes también"
+    ),
     orden: Literal["sorteo_cercano", "precio", "recientes", "mas_vendidas", "recomendadas", "cercania"] = Query(
         "sorteo_cercano",
         description="recomendadas: primero tus intereses (con sesión), luego el sorteo más cercano. cercania: primero "
@@ -220,6 +271,37 @@ def catalogo(
     else:
         salida = listar()
     return {**salida, "items": [_en_idioma(t, idioma) for t in salida["items"]]}
+
+
+@router.get("/buscar", response_model=BusquedaSalida, summary="Buscar rifadores y rifas mientras se escribe (C1)")
+def buscar(
+    q: str = Query(max_length=80, description="Premio, rifador, alias, ciudad, lotería, categoría o código"),
+    solo: Literal["rifas", "rifadores"] | None = Query(None, description="Para seguir bajando por una de las dos"),
+    exacto: bool = Query(False, description="true: tal como está escrito, sin arreglar una letra mal"),
+    municipio: str | None = MUNICIPIO,
+    departamento: str | None = DEPARTAMENTO,
+    pais: str | None = Query(None, pattern="^[A-Za-z]{2}$"),
+    pag: Paginacion = Depends(paginacion),
+    usuario: Usuario | None = Depends(usuario_opcional),
+    idioma: str = Depends(idioma_pedido),
+    db: Session = Depends(obtener_db),
+) -> dict[str, Any]:
+    def hacer() -> dict[str, Any]:
+        persona = lugar_persona.de_consulta(db, usuario, municipio, departamento)
+        return buscador.buscar(db, q, persona, pag, usuario, solo, exacto, pais)
+
+    if usuario is None and obtener_settings().catalogo_segundos:
+        clave = ("buscar", busqueda.sencillo(q), solo, exacto, municipio, departamento, pais)
+        salida = _para_visitantes().dar((*clave, pag.pagina, pag.por_pagina), hacer)
+    else:
+        salida = hacer()
+    salida = {
+        **salida,
+        "rifas": {**salida["rifas"], "items": [_en_idioma(r, idioma) for r in salida["rifas"]["items"]]},
+    }
+    if parecidas := salida["parecidas"]:
+        salida["parecidas"] = {**parecidas, "rifas": [_en_idioma(r, idioma) for r in parecidas["rifas"]]}
+    return salida
 
 
 @router.get("/rifas/{codigo}", response_model=FichaSalida, summary="Ficha de la rifa (C2)")

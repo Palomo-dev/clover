@@ -50,12 +50,12 @@ import {
   ErrorCarga,
   Esqueleto,
   Fila,
-  FotoPremio,
+  PortadaPremio,
   Hoja,
   Icono,
   LineaResponsable,
   Lista,
-  MiniaturaPremio,
+  MiniaturaDePremio,
   Pantalla,
   Pasos,
   Seccion,
@@ -65,7 +65,6 @@ import {
   Texto,
   TituloGrande,
   Vidrio,
-  dibujoCategoria,
   type NombreIcono,
 } from "@/locales";
 import { useTextosPendientes } from "@/pantallas/cuenta/legales";
@@ -214,7 +213,7 @@ export default function Revision() {
       }
     >
       <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
-        <MiniaturaPremio lado={72} categoria={rifa.premio.categoria} />
+        <MiniaturaDePremio lado={72} premio={rifa.premio} />
         <View style={{ flex: 1, gap: 1 }}>
           <Texto nivel="h3" accessibilityRole="header">
             {rifa.titulo}
@@ -548,7 +547,7 @@ function Publicada({ rifa, onCerrar, onPanel }: { rifa: Rifa; onCerrar: () => vo
           </Texto>
           <Texto nivel="cuerpoFuerte">Compártela para que lleguen los primeros compradores.</Texto>
         </Bloque>
-        {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} alto={210} /> : <FotoPremio categoria={dibujoCategoria(rifa.premio.categoria)} alt={rifa.titulo} style={[{ aspectRatio: undefined, height: 210 }, esquina.tarjeta]} />}
+        {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} alto={210} /> : <PortadaPremio premio={rifa.premio} alt={rifa.titulo} style={[{ aspectRatio: undefined, height: 210 }, esquina.tarjeta]} />}
         <View style={{ gap: 2, marginTop: espacio[1] }}>
           <Texto nivel="h2">{rifa.titulo}</Texto>
           <Texto nivel="pie" tono="secundario">
@@ -575,7 +574,7 @@ function VistaPrevia({ visible, onCerrar, rifa, rifador }: { visible: boolean; o
     <ModalCapa visible={visible} animationType="slide" onRequestClose={onCerrar}>
       <View style={{ flex: 1, backgroundColor: claro.pagina }}>
         <ScrollView contentContainerStyle={{ paddingBottom: 140 + zona.bottom }}>
-          <FotoPremio categoria={dibujoCategoria(rifa.premio.categoria)} alt={rifa.titulo} tamanoIcono={48} style={{ aspectRatio: undefined, height: 360, borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }} />
+          <PortadaPremio premio={rifa.premio} alt={rifa.titulo} tamanoIcono={48} style={{ aspectRatio: undefined, height: 360, borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }} />
           <View style={{ padding: margen, paddingTop: espacio[4], gap: espacio[4] }}>
             <View style={{ gap: espacio[2] }}>
               <SelloGarantias nivel={rifa.autorizacion ? "cinco" : "verificada"} resolucion={rifa.autorizacion} />

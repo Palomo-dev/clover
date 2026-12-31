@@ -67,6 +67,7 @@ import {
   Icono,
   Lista,
   Logo,
+  MiniaturaDePremio,
   MiniaturaPremio,
   Pantalla,
   ProveedorTema,
@@ -556,7 +557,7 @@ export default function Resumen() {
 
       <View style={{ gap: espacio[3] }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          {plan ? <MosaicoCombo premios={plan.premios} alto={72} style={{ width: 72 }} /> : <MiniaturaPremio lado={72} categoria={p.categoria} imagen={f5.fotos[0]?.uri} />}
+          {plan ? <MosaicoCombo premios={plan.premios} alto={72} style={{ width: 72 }} /> : f5.fotos[0]?.uri ? <MiniaturaPremio lado={72} categoria={p.categoria} imagen={f5.fotos[0].uri} /> : <MiniaturaDePremio lado={72} premio={p} />}
           <View style={{ flex: 1, gap: 2 }}>
             <Texto nivel="h3" accessibilityRole="text">
               {p.nombre ?? "Sin nombre"}

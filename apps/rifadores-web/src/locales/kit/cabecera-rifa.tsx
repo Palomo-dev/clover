@@ -95,7 +95,7 @@ export function CabeceraRifa({
   return (
     <div className="rw-rifa rw-solo-escritorio">
       <div className="rw-rifa__cabeza">
-        {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-rifa__foto" /> : <MiniaturaPremio categoria={rifa.premio.categoria} tono={etapa === 'terminada' ? 'trebol' : 'menta'} className="rw-rifa__foto" />}
+        {rifa.combo ? <MosaicoCombo premios={rifa.combo.premios} className="rw-rifa__foto" /> : <MiniaturaPremio premio={rifa.premio} tono={etapa === 'terminada' ? 'trebol' : 'menta'} className="rw-rifa__foto" />}
         <div className="rw-rifa__texto">
           <div className="rw-rifa__titulo">
             <h1>{rifa.titulo}</h1>

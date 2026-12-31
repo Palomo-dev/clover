@@ -164,7 +164,7 @@ export function EntregaVivienda({ rifa, premio, entrega, quien, pasoAbierto, onC
       cabecera={{ titulo: premio.nombre }}
       accion={v.puedeEditar ? <Boton texto={FORMULARIOS[paso].boton} icono={FORMULARIOS[paso].sube ? "subir" : undefined} variante="compra" bloque onPress={() => setAbierto(paso)} /> : undefined}
     >
-      {enMenta ? null : <DibujoPremio premio={dibujoDe(premio)} alto={168} style={esquina.tarjeta} />}
+      {enMenta ? null : <DibujoPremio premio={dibujoDe(premio, rifa)} alto={168} style={esquina.tarjeta} />}
       {enMenta ? (
         <Bloque tono="menta" style={{ gap: espacio[2] }}>
           <Texto nivel="h1" tono="verde">

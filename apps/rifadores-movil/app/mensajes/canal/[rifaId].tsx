@@ -30,11 +30,10 @@ import {
   BotonIcono,
   CifraMonumental,
   Dialogo,
-  dibujoCategoria,
   ErrorCarga,
   Esqueleto,
   Fila,
-  FotoPremio,
+  PortadaPremio,
   Hoja,
   Icono,
   Lista,
@@ -382,7 +381,7 @@ function FotoNovedad({ foto, rifa, alto = 190 }: { foto: string; rifa: Rifa; alt
   if (/^(file|content|blob|data|https?|ph|assets-library):/.test(foto)) return <Image source={{ uri: foto }} style={forma} resizeMode="cover" accessibilityLabel="Foto de la novedad" />;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={foto}>
-      <FotoPremio categoria={dibujoCategoria(rifa.premio.categoria)} style={forma} />
+      <PortadaPremio premio={rifa.premio} style={forma} />
     </View>
   );
 }

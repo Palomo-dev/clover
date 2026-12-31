@@ -11,6 +11,7 @@ import { MosaicoCombo } from './combo-piezas';
 import { sinCortar } from './comun';
 import { useAsistente } from './contexto';
 import type { ArchivoLocal } from './ejemplo';
+import { PortadaPremio } from '@/locales/kit/miniatura';
 
 /** «Esta rifa no tiene todavía autorización de operador»: va en todo lo que explica el nivel Verificada. */
 export const SIN_AUTORIZACION = 'Esta rifa no tiene todavía autorización de operador.';
@@ -101,6 +102,8 @@ export function ListaOpciones({ etiqueta, opciones, elegida, alElegir }: { etiqu
 
 /** La foto de portada: la que se acaba de subir o, sin vista previa, el dibujo de la categoría. */
 export function FotoBorrador({ foto, categoria, nombre, className }: { foto?: ArchivoLocal | undefined; categoria?: string | undefined; nombre?: string | undefined; className?: string }) {
+  // Al volver a un borrador ya subido no hay vista previa local: se trae la guardada.
+  if (!foto?.url && foto?.referencia) return <PortadaPremio premio={{ categoria, fotosRef: [foto.referencia] }} alt={nombre || 'Foto del premio'} tamanoIcono={32} {...(className ? { className } : {})} />;
   return <FotoPremio {...(foto?.url ? { imagen: foto.url, alt: nombre || 'Foto del premio' } : {})} categoria={dibujoCategoria(categoria) ?? 'premio'} tamanoIcono={32} {...(className ? { className } : {})} />;
 }
 

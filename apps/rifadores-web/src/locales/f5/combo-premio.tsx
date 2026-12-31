@@ -222,7 +222,7 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
     <section id="premio-fotos" tabIndex={-1} className={`rw-co-fotos${errores.fotos ? ' is-error' : ''}`} aria-label="Sus fotos">
       <h2>Sus fotos</h2>
       <div className="rw-co-fotos__portada">
-        <DibujoPremio premio={visto} foto={portada?.url} />
+        <DibujoPremio premio={{ ...visto, fotosRef: portada?.referencia ? [portada.referencia] : undefined }} foto={portada?.url} />
         <span className="rw-co-fotos__cuenta">{fotos.length === 1 ? '1 foto' : `${fotos.length} fotos`}</span>
         {portada && !bloqueado ? (
           <button type="button" className="rw-c-foto__quitar" aria-label="Quitar la foto 1" onClick={() => ponerFotos((y) => y.slice(1))}>
@@ -236,7 +236,7 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
         {fotos.slice(1).map((x, i) => (
           <div key={x.clave ?? x.referencia ?? i} className="rw-c-foto">
             <button type="button" className="rw-co-fotos__poner" disabled={bloqueado} aria-label={`Poner la foto ${i + 2} de portada`} onClick={() => ponerFotos((y) => [x, ...y.filter((z) => z !== x)])}>
-              <DibujoPremio premio={visto} foto={x.url} />
+              <DibujoPremio premio={{ ...visto, fotosRef: x.referencia ? [x.referencia] : undefined }} foto={x.url} />
             </button>
             {x.subiendo ? <span className="rw-c-foto__velo">Subiendo…</span> : null}
             {bloqueado ? null : (

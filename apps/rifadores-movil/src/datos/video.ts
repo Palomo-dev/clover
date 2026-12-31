@@ -1,6 +1,7 @@
-/** El video guardado, para verlo de nuevo, y el cuadro elegido como portada. */
-import type { ArchivoParaSubir } from "@clover/datos-rifadores";
+/** El video guardado, para verlo de nuevo, y los cuadros para elegir la portada. */
 import { File, Paths } from "expo-file-system";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { createVideoPlayer, type VideoPlayer } from "expo-video";
 import { Platform } from "react-native";
 import { aDataUrl } from "./documentos";
 
@@ -17,12 +18,6 @@ export async function videoParaVer(id: string, traer: () => Promise<Blob>): Prom
   archivo.write(url.slice(url.indexOf(",") + 1), { encoding: "base64" });
   return archivo.uri;
 }
-
-/**
- * Sacar un cuadro del video solo se puede en el navegador. En el celular haría falta otra librería: allá la portada es
- * una imagen que se elige.
- */
-export const SE_SACAN_CUADROS = EN_WEB;
 
 interface VideoWeb {
   muted: boolean;
@@ -47,32 +42,83 @@ interface DocumentoWeb {
   createElement(t: "canvas"): LienzoWeb;
 }
 
-/** El cuadro de ese segundo, en JPG. `null` si no se pudo sacar. */
-export function cuadroDeVideo(uri: string, segundo: number): Promise<ArchivoParaSubir | null> {
-  if (!EN_WEB) return Promise.resolve(null);
-  const { document } = globalThis as unknown as { document: DocumentoWeb };
-  return new Promise((listo) => {
-    const v = document.createElement("video");
-    const limite = setTimeout(() => listo(null), 8000);
-    const fin = (b: Blob | null) => {
+/** Los cuadros de esos segundos, en JPG y en el mismo orden. Vacío si no se pudieron sacar: el servidor saca el suyo. */
+export function cuadrosDeVideo(uri: string, segundos: readonly number[]): Promise<string[]> {
+  return (EN_WEB ? cuadrosEnWeb(uri, segundos) : cuadrosEnCelular(uri, segundos)).catch(() => []);
+}
+
+const ESPERA = 12_000;
+
+async function cuadrosEnCelular(uri: string, segundos: readonly number[]): Promise<string[]> {
+  const jugador = createVideoPlayer(uri);
+  try {
+    await alEstarListo(jugador);
+    const fotos = await jugador.generateThumbnailsAsync([...segundos], { maxWidth: 720, maxHeight: 1280 });
+    if (fotos.length !== segundos.length) return [];
+    const listas: string[] = [];
+    // De a una: cada foto abierta ocupa varios megas.
+    for (const f of fotos) {
+      const imagen = await ImageManipulator.manipulate(f).renderAsync();
+      listas.push((await imagen.saveAsync({ format: SaveFormat.JPEG, compress: 0.88 })).uri);
+    }
+    return listas;
+  } finally {
+    jugador.release();
+  }
+}
+
+/** Recién creado, el video todavía no se ha leído y no hay de dónde sacar la foto. */
+function alEstarListo(jugador: VideoPlayer): Promise<void> {
+  if (jugador.status === "readyToPlay") return Promise.resolve();
+  return new Promise((listo, mal) => {
+    const fin = (bien: boolean) => {
       clearTimeout(limite);
-      listo(b);
+      oyente.remove();
+      if (bien) listo();
+      else mal(new Error("No se pudo leer el video"));
+    };
+    const limite = setTimeout(() => fin(false), ESPERA);
+    const oyente = jugador.addListener("statusChange", ({ status }) => {
+      if (status === "readyToPlay" || status === "error") fin(status === "readyToPlay");
+    });
+  });
+}
+
+function cuadrosEnWeb(uri: string, segundos: readonly number[]): Promise<string[]> {
+  const { document } = globalThis as unknown as { document: DocumentoWeb };
+  return new Promise((listo, mal) => {
+    const v = document.createElement("video");
+    const listas: string[] = [];
+    const limite = setTimeout(() => mal(new Error("Se demoró")), ESPERA);
+    const seguir = () => {
+      const segundo = segundos[listas.length];
+      if (segundo === undefined) {
+        clearTimeout(limite);
+        return listo(listas);
+      }
+      v.currentTime = Math.min(segundo, Math.max(0, v.duration - 0.1));
     };
     v.muted = true;
     v.preload = "auto";
-    v.onerror = () => fin(null);
-    v.onloadeddata = () => {
-      v.onseeked = () => {
-        const lienzo = document.createElement("canvas");
-        lienzo.width = v.videoWidth;
-        lienzo.height = v.videoHeight;
-        const dibujo = lienzo.getContext("2d");
-        if (!dibujo || !v.videoWidth) return fin(null);
-        dibujo.drawImage(v, 0, 0);
-        lienzo.toBlob(fin, "image/jpeg", 0.88);
-      };
-      v.currentTime = Math.min(segundo, Math.max(0, v.duration - 0.1));
+    v.onerror = () => mal(new Error("No se pudo leer el video"));
+    v.onseeked = () => {
+      const lienzo = document.createElement("canvas");
+      lienzo.width = v.videoWidth;
+      lienzo.height = v.videoHeight;
+      const dibujo = lienzo.getContext("2d");
+      if (!dibujo || !v.videoWidth) return mal(new Error("Sin imagen"));
+      dibujo.drawImage(v, 0, 0);
+      lienzo.toBlob(
+        (b) => {
+          if (!b) return mal(new Error("Sin imagen"));
+          listas.push(URL.createObjectURL(b));
+          seguir();
+        },
+        "image/jpeg",
+        0.88,
+      );
     };
+    v.onloadeddata = seguir;
     v.src = uri;
   });
 }

@@ -10,14 +10,15 @@
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import { diasEntre, formatearCantidad, formatearFecha, formatearPesos, loteria, type Cupo, type Rifa } from '@clover/datos-rifadores';
-import { Avatar, Bloque, Boton, ElementoLista, Etiqueta, FotoPremio, Icono, Lista, SelloGarantias, TextoApp, useIdioma } from '@clover/ui-web';
+import { Avatar, Bloque, Boton, ElementoLista, Etiqueta, Icono, Lista, SelloGarantias, TextoApp, useIdioma } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
-import { AvisoSinRed, Cargando, dibujoCategoria, Esqueleto, EstadoErrorCarga, letrasDe, MiniaturaPremio, useUltimos } from '@/locales/kit';
+import { AvisoSinRed, Cargando, Esqueleto, EstadoErrorCarga, letrasDe, MiniaturaPremio, useUltimos } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { fechaConDia } from './comun';
 import { leerInicio, type Paso, type RifaEnVenta, type Tarea, type VistaInicio } from './inicio-datos';
 import { rutaDeRifa } from './rutas';
+import { PortadaPremio } from '@/locales/kit/miniatura';
 
 export { nombreCorto } from './inicio-datos';
 
@@ -147,7 +148,7 @@ function TarjetaViva({ dato, hoy, varias }: { dato: RifaEnVenta; hoy: string; va
   const pct = Math.round((rifa.vendidos * 100) / rifa.boletos);
   return (
     <Link className="rw-viva" href={rutaDeRifa(rifa)}>
-      <FotoPremio className="rw-viva__foto" categoria={dibujoCategoria(rifa.premio.categoria) ?? 'premio'} />
+      <PortadaPremio className="rw-viva__foto" premio={rifa.premio} />
       <div className="rw-viva__cuerpo">
         <p className="rw-viva__sellos">
           <Etiqueta tono="activa">{rifa.estado}</Etiqueta>
@@ -193,7 +194,7 @@ function FilaEnCurso({ rifa }: { rifa: Rifa }) {
   const detalle = DETALLE_CURSO[rifa.estado]?.(rifa) ?? `${rifa.estado}, enviada el ${formatearFecha(rifa.enviada ?? rifa.creada)}`;
   return (
     <Link className="cl-lista__fila rw-ini-rifa" href={rutaDeRifa(rifa)}>
-      <MiniaturaPremio categoria={rifa.premio.categoria} tono={rifa.estado === 'Sorteada' ? 'tinta' : rifa.estado === 'Con observaciones' || rifa.estado === 'Autorizada' || rifa.estado === 'Aprobada' ? 'menta' : rifa.estado === 'Premio entregado' ? 'trebol' : 'pino'} />
+      <MiniaturaPremio premio={rifa.premio} tono={rifa.estado === 'Sorteada' ? 'tinta' : rifa.estado === 'Con observaciones' || rifa.estado === 'Autorizada' || rifa.estado === 'Aprobada' ? 'menta' : rifa.estado === 'Premio entregado' ? 'trebol' : 'pino'} />
       <span className="cl-lista__texto">
         {rifa.titulo} <small><TextoApp>{detalle}</TextoApp></small>
       </span>

@@ -14,13 +14,20 @@ import { agruparMiles, formatearFecha, mesEnPalabras, type CategoriaPremio } fro
 import { Ilustracion } from "@clover/ui-movil";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
+import { useFotoPremio } from "@/datos/fotos";
 import { AvisoSinRed, Boton, BotonIcono, CajaIcono, Campo, Cargando, Enlace, Etiqueta, Fila, FotoPremio, Hoja, Icono, Lista, Progreso, Tarjeta, Texto, dibujoCategoria } from "@/locales";
 import { claro, color, esquina, espacio, margen, sombra } from "@/tema";
 import { cambiarF5, leerF5, nuevoIdArchivo, reiniciarF5, subir as subirArchivo, useDatosF5, type ArchivoLocal } from "@/flujos/f5/almacen";
 import { CampoSeleccion, Encabezado, ErrorCampo, HojaOpciones, MarcoPaso, Nota, useIrAError } from "@/flujos/f5/componentes";
-import { LIMITES, MB, NO_SE_PUEDE_RIFAR, formatearDuracion, formatearTamano } from "@/flujos/f5/datos";
+import { LIMITES, MB, NO_SE_PUEDE_RIFAR, detalleArchivo, formatearDuracion, formatearTamano } from "@/flujos/f5/datos";
 import { nombreDe, revisarFoto, useMedios, type TipoMedio } from "@/flujos/f5/medios";
 import { useParametrosF5, useSembrar } from "@/flujos/f5/variante";
+
+/** Una foto ya subida: al volver al borrador no está en el celular, se trae del servidor. */
+function FotoGuardada({ referencia, lado, children }: { referencia: string; lado: number; children: ReactNode }) {
+  const { uri, cargando } = useFotoPremio({ fotosRef: [referencia] }, lado);
+  return uri ? <Image source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : cargando ? null : children;
+}
 
 const dibujoDe = (texto: string | null) => (texto === "Bicicletas y deporte" ? "deportes" : dibujoCategoria(texto ?? undefined));
 const mensajeFotos = (n: number) => `Agrega al menos ${LIMITES.fotosMin} fotos.${n > 0 ? ` Llevas ${n}.` : ""}`;
@@ -161,12 +168,24 @@ export function PremioUnico() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foco]);
 
-  // Las fotos listas cuentan en el borrador al pasar de paso (el paquete guarda la cantidad, no los archivos).
+  // Las fotos listas cuentan en el borrador (el paquete guarda la cantidad, no los archivos).
   const listas = f5.fotos.filter((f) => f.estado === "lista").length;
   const conVideo = f5.video?.estado === "lista";
   const fotosRef = f5.fotos.flatMap((f) => (f.estado === "lista" && f.referencia ? [f.referencia] : []));
   const videoRef = conVideo ? f5.video?.referencia : undefined;
-  const referencias = { ...(fotosRef.length ? { fotosRef } : {}), ...(videoRef ? { videoRef } : {}) };
+  const conApi = repo.origen === "api";
+  const referencias = conApi ? { fotosRef, videoRef } : { ...(fotosRef.length ? { fotosRef } : {}), ...(videoRef ? { videoRef } : {}) };
+
+  // Con la API, cada foto o video que termina de subir (o se quita o se mueve) queda en el borrador de una vez: así
+  // salir a la mitad o cerrar la app no los pierde. Solo cuando cambian los archivos, no con cada letra que se escribe.
+  const abierto = Boolean(borrador);
+  const archivos = JSON.stringify([fotosRef, videoRef ?? null]);
+  useEffect(() => {
+    const p = borrador?.premio;
+    if (!conApi || !p || JSON.stringify([p.fotosRef ?? [], p.videoRef ?? null]) === archivos) return;
+    cambiar({ premio: { ...p, fotos: listas, tieneVideo: conVideo, fotosRef, videoRef } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conApi, abierto, archivos]);
 
   if (!borrador || !reglas) {
     return (
@@ -488,7 +507,11 @@ export function Fotos({ fotos, categoria, moviendo, conError, dibujo, cuenta, bl
         onAccessibilityAction={(e) => onMover(i, e.nativeEvent.actionName === "antes" ? i - 1 : i + 1)}
         style={portada ? estilos.portada : [estilos.mini, lado]}
       >
-        {!f.uri && dibujo ? (
+        {!f.uri && f.referencia ? (
+          <FotoGuardada referencia={f.referencia} lado={portada ? 360 : 110}>
+            {dibujo ? dibujo(portada ? 236 : 78) : portada ? <FotoPremio categoria={dibujoDe(categoria)} style={estilos.marcador} /> : <Dibujo categoria={categoria} tamano={40} />}
+          </FotoGuardada>
+        ) : !f.uri && dibujo ? (
           dibujo(portada ? 236 : 78)
         ) : portada && !f.uri ? (
           <FotoPremio categoria={dibujoDe(categoria)} style={estilos.marcador} />
@@ -560,7 +583,7 @@ export function TarjetaVideo({ video, detalle, onAgregar, onQuitar }: { video: A
         ) : (
           <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
             <Texto nivel="pie" tono="secundario">
-              {formatearDuracion(video.duracion ?? 0)} · {formatearTamano(video.bytes)}
+              {detalleArchivo(video)}
             </Texto>
             <Enlace onPress={onAgregar} etiqueta="Cambiar video">
               Cambiar

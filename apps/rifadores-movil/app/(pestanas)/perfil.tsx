@@ -11,6 +11,7 @@ import { useAlVolver } from "@/datos/alVolver";
 import { olvidarSesionApi } from "@/datos/api";
 import { olvidarFotos, useFotoPerfil } from "@/datos/fotos";
 import { bandeja } from "@/flujos/f7/estado-bandeja";
+import { descartarBorradorVideo } from "@/estado/borradorVideo";
 import { borrarActas } from "@/flujos/f6/borradorActa";
 import { useCarga, useRepositorio, useUltimos } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
@@ -72,6 +73,7 @@ export default function Perfil() {
     // El servidor la anula si hay conexión; el token de este celular se borra siempre.
     // Ninguna firma ni foto de un acta a medias se queda en el celular.
     borrarActas();
+    descartarBorradorVideo();
     void repo.cerrarSesion().catch(() => undefined);
     olvidarFotos();
     bandeja.olvidar();

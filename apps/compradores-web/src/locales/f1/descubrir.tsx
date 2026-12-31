@@ -36,6 +36,8 @@ import { DialogoNoInteresa, DialogoPorQue } from '@/locales/cuenta2026/video-gus
 import { ChapaPremios, ChipsVideo, FilaMinimo, LineaRifa, PremiosEnPanel, conExtra } from '@/locales/compra2026/descubrir-extra';
 import { esCombo } from '@/locales/compra2026/combo';
 import { FotoDePremio } from '@/locales/compra2026/dibujos';
+import { useLugar } from '@/locales/compra2026/ciudad';
+import { DialogoLugar } from '@/locales/compra2026/lugar';
 import { minimoDe } from '@/locales/compra2026/minimo';
 import { useDemo } from '@/datos/consulta';
 import { useParametros } from '@/datos/parametros';
@@ -69,6 +71,14 @@ const MODIFICADORAS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'A
 const CON_ESPACIO = 'button,input,textarea,select,summary,[role="button"],[role="checkbox"],[role="switch"],[role="radio"],[role="tab"],[contenteditable="true"]';
 
 export function Descubrir() {
+  const { ciudad, paraBuscar, listo } = useLugar();
+  // La del registro la sabe el servidor. Con otra ciudad son otros videos: se empieza de nuevo.
+  const municipio = paraBuscar?.municipio;
+  return <Videos key={municipio ?? ''} municipio={municipio} sinCiudad={listo && !ciudad} />;
+}
+
+function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boolean }) {
+  const [eligiendo, setEligiendo] = useState(false);
   const [premioVisto, setPremioVisto] = useState<{ video: string; i: number } | null>(null);
   const repo = useRepositorio();
   const router = useRouter();
@@ -82,8 +92,8 @@ export function Descubrir() {
   // Un carrete y un lugar por pestaña. «Siguiendo» se pide la primera vez que se abre.
   const [siguiendoAbierta, setSiguiendoAbierta] = useState(false);
   const pedir = demo !== 'cargando' && demo !== 'error';
-  const paraTi = useCarrete(repo, 'para-ti', pedido, pedir);
-  const deQuienesSigue = useCarrete(repo, 'siguiendo', null, pedir && siguiendoAbierta);
+  const paraTi = useCarrete(repo, 'para-ti', pedido, pedir, municipio);
+  const deQuienesSigue = useCarrete(repo, 'siguiendo', null, pedir && siguiendoAbierta, municipio);
   const { items, cargando: pidiendo, error, hayMas, vaEn, reintentar, volverAEmpezar } = pestana === 'siguiendo' ? deQuienesSigue : paraTi;
   const [posiciones, setPosiciones] = useState<Record<Pestana, Posicion>>(() => ({ 'para-ti': { id: pedido, fin: false }, siguiendo: { id: null, fin: false } }));
   const posicion = posiciones[pestana];
@@ -550,6 +560,15 @@ export function Descubrir() {
               Buscar rifadores
             </Link>
           </EstadoVideos>
+        ) : !cargando && !actual && visibles.length === 0 && sinCiudad ? (
+          <EstadoVideos icono="ubicacion" titulo="Solo ves los videos de todo el país" texto="Con tu ciudad te mostramos también los de rifas locales.">
+            <button type="button" className="cl-btn cl-btn--compra" aria-haspopup="dialog" onClick={() => setEligiendo(true)}>
+              Elegir mi ciudad
+            </button>
+            <Link className="cl-btn cl-btn--secundario" href="/rifas">
+              Ver rifas
+            </Link>
+          </EstadoVideos>
         ) : !cargando && !actual && visibles.length === 0 ? (
           <EstadoVideos icono="video" titulo="Todavía no hay videos" texto="Cuando un rifador publique su rifa, el video sale aquí.">
             <Link className="cl-btn cl-btn--compra" href="/rifas">
@@ -860,6 +879,7 @@ export function Descubrir() {
 
       {dialogoCompartir}
       {gustos?.capa === 'por-que' && <DialogoPorQue elemento={gustos.elemento} alCerrar={() => setGustos(null)} alVerMenos={() => pedirNoInteresa(gustos.elemento)} />}
+      <DialogoLugar abierto={eligiendo} alCerrar={() => setEligiendo(false)} />
       {gustos?.capa === 'no-interesa' && <DialogoNoInteresa elemento={gustos.elemento} alCerrar={() => setGustos(null)} alListo={(r) => listoNoInteresa(gustos.elemento, r)} />}
       {avisoGusto && (
         <AvisoFlotante

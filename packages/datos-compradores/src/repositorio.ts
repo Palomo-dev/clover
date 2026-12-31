@@ -73,6 +73,7 @@ import type {
   TuLugar,
 } from './tipos';
 import type { MetodosAvisos } from './avisos';
+import type { Hallazgo, OpcionesBuscar } from './logica/busqueda';
 import type { MetodosGustos } from './gustos';
 import type { MetodosControl } from './control';
 import type { MetodosInternacional } from './internacional';
@@ -267,6 +268,8 @@ export interface PedidoDescubrir {
   cursor?: string;
   /** Lo que eligió quien no tiene cuenta: van los mismos en todas las páginas. Con cuenta no cuentan. */
   intereses?: Categoria[];
+  /** La ciudad que eligió para mirar (DANE), en todas las páginas. Sin ella cuenta la del registro. */
+  municipio?: string;
 }
 
 export interface DatosRegistro {
@@ -388,7 +391,7 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
 
   // Descubrir e intereses (C17, C18)
   /** Los primeros videos, para otras pantallas. El carrete va por páginas, con `descubrirPagina`. */
-  descubrir(): Promise<ElementoDescubrir[]>;
+  descubrir(desde?: Pick<PedidoDescubrir, 'municipio'>): Promise<ElementoDescubrir[]>;
   descubrirPagina(pedido?: PedidoDescubrir): Promise<PaginaDescubrir>;
   /** Un solo video, esté o no en la lista. */
   videoDescubrir(videoId: Id): Promise<ElementoDescubrir>;
@@ -401,6 +404,10 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   /** Lista única de categorías y sus grupos (los chips de C1 son los grupos). */
   catalogoCategorias(): Promise<CatalogoCategorias>;
   rifas(filtro?: FiltroRifas): Promise<Rifa[]>;
+  /** Rifadores y rifas en una respuesta liviana, mientras se escribe. Las pantallas la usan por `crearBusqueda`. */
+  buscar(q: string, opciones?: OpcionesBuscar): Promise<Hallazgo>;
+  /** Lo mismo en lo último que cargó, sin salir a internet. */
+  buscarEnLoCargado(q: string): Hallazgo;
   /** El lugar con que se arma el catálogo y cuántas rifas quedan por fuera porque no se venden ahí. */
   lugarCatalogo(filtro?: FiltroRifas): Promise<{ lugar: TuLugar; fuera: number }>;
   rifa(id: Id): Promise<{ rifa: Rifa; rifador: Rifador }>;

@@ -13,17 +13,17 @@ const AL_ABRIR: EstadoCarrete = { items: [], cargando: true, error: null, hayMas
 export type Pestana = "para_ti" | "siguiendo";
 
 /** Un carrete por pestaña, cada uno con su cursor. Se abre la primera vez que se entra y después sigue donde iba. */
-export function useCarrete(pestana: Pestana) {
+export function useCarrete(pestana: Pestana, municipio?: string) {
   const repo = useRepositorio();
   const [estados, setEstados] = useState<Record<Pestana, EstadoCarrete>>({ para_ti: AL_ABRIR, siguiendo: AL_ABRIR });
   const carretes = useMemo(() => {
     const crear = (p: Pestana) =>
       crearCarrete(
-        (cursor) => repo.descubrirPagina({ ...(p === "siguiendo" ? { pestana: p } : {}), ...(cursor ? { cursor } : {}) }),
+        (cursor) => repo.descubrirPagina({ ...(p === "siguiendo" ? { pestana: p } : {}), ...(municipio ? { municipio } : {}), ...(cursor ? { cursor } : {}) }),
         (e) => setEstados((x) => ({ ...x, [p]: e })),
       );
     return { para_ti: crear("para_ti"), siguiendo: crear("siguiendo") };
-  }, [repo]);
+  }, [repo, municipio]);
   /* Sube cuando la lista de una pestaña ya no sirve: se pide otra vez al entrar. */
   const [versiones, setVersiones] = useState<Record<Pestana, number>>({ para_ti: 0, siguiendo: 0 });
   const abiertas = useRef(new Map<Pestana, number>());

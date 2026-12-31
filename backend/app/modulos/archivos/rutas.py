@@ -186,12 +186,17 @@ def contenido(
     enlace: bool = Query(
         False, description="Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos) en vez de mandarlo"
     ),
+    ancho: fotos.Ancho | None = Query(None, description="Una foto propia, más liviana y en WebP: 320, 800 o 1600"),
     range_: str | None = Header(None, alias="Range"),
     if_range: str | None = Header(None, alias="If-Range"),
+    if_none_match: str | None = Header(None, alias="If-None-Match"),
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
 ) -> Response:
     archivo, flujo = servicio.abrir_contenido(db, usuario, referencia, anotar=entrega.es_el_comienzo(range_))
+    if ancho and archivo.propietario_id == usuario.id and archivo.tipo_contenido.startswith("image/"):
+        flujo.close()
+        return fotos.responder(db, archivo, ancho, publico=False, if_none_match=if_none_match)
     if enlace and (directo := servicio.enlace_firmado(archivo)):
         flujo.close()
         return entrega.redirigir(directo)

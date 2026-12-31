@@ -1,5 +1,6 @@
 import { DURACION_RESERVA_MS, ErrorDatos, MAXIMO_NUMEROS } from "@clover/datos-compradores";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable } from "react-native";
 import { useApp } from "@/estado/app";
@@ -34,6 +35,19 @@ beforeEach(limpiar);
 const disponibles = () => screen.getAllByRole("button", { name: /, disponible$/ });
 
 describe("C4 · Selector de números", () => {
+  it("lo que reservaste sin pagar no se dice tuyo: se dice que falta pagarlo y lleva al pago", async () => {
+    const repo = crearRepoPrueba();
+    const [libre] = (await repo.numeros(MOTO, { desde: 0, hasta: 99 })).filter((n) => n.estado === "disponible");
+    const numero = libre?.numero ?? "";
+    const reserva = await repo.reservar(MOTO, [numero]);
+    conParametros({ rifaId: MOTO });
+    await pintar(<C4Numeros />, { repositorio: repo });
+    await fireEvent.press(await screen.findByRole("button", { name: `${numero}, guardado para ti, falta pagarlo` }));
+    expect(await screen.findByText(`El ${numero} está guardado para ti. Falta pagarlo.`)).toBeTruthy();
+    await fireEvent.press(screen.getByText("Ir a pagar"));
+    expect(router.push).toHaveBeenCalledWith(`/compra/${reserva.id}`);
+  });
+
   it("rifa de 1.000: tira de rangos y cuadrícula; elegir y reservar lleva al pago", async () => {
     conParametros({ rifaId: MOTO });
     const repo = await pintar(<C4Numeros />);
@@ -186,6 +200,9 @@ describe("C6 · Resumen y pago", () => {
     expect(await screen.findByLabelText(/^Tu reserva vence en .*Después, el número queda libre\.$/)).toBeTruthy();
     expect(screen.getByLabelText("Total por 1 boleto: $ 80.000")).toBeTruthy();
     expect(screen.getByText("A nombre de Laura Restrepo · C.C. *4821")).toBeTruthy();
+    // Antes de pagar nadie ha ganado: el lector de pantalla no puede decir «número ganador».
+    expect(screen.getByLabelText(/^Número \d{4}, reservado para ti$/)).toBeTruthy();
+    expect(screen.queryByLabelText(/ganador/)).toBeNull();
     expect(screen.getByText("PSE")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Pagar $ 80.000" }));
     const botones = await screen.findAllByRole("button", { name: "Pagar $ 80.000" });

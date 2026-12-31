@@ -26,7 +26,10 @@ export const ciudadDe = (lugar: string | undefined) =>
     .filter(Boolean)
     .pop() ?? "";
 /** Para las piezas que dibujan un premio del combo. */
-export const dibujoDe = (p: EntregaPremio): Pick<PremioCombo, "nombre" | "categoria" | "tipo"> => ({ nombre: p.nombre, categoria: p.categoria, tipo: p.tipo });
+export const dibujoDe = (p: EntregaPremio, rifa: Pick<Rifa, "combo">): Pick<PremioCombo, "nombre" | "categoria" | "tipo"> & { fotosRef?: readonly string[] } => {
+  const fotosRef = rifa.combo?.premios.find((x) => x.id === p.id)?.fotosRef;
+  return { nombre: p.nombre, categoria: p.categoria, tipo: p.tipo, ...(fotosRef ? { fotosRef } : {}) };
+};
 const esFemenino = (p: EntregaPremio) => conArticulo(p).startsWith("la ");
 
 export function detallePremio(p: EntregaPremio): string {

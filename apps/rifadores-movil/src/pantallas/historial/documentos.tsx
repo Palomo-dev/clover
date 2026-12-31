@@ -94,7 +94,7 @@ export function Carpeta() {
       {c ? (
         <Grupo>
           {c.rifas.map((r, i) => (
-            <FilaRifa key={r.id} titulo={r.titulo} detalle={r.detalle} dato={`${c.suelto} · PDF`} categoria={r.categoria} tono={tonoPremio(i)} lado={64} linea={i > 0} onPress={() => abrir("visor", { tipo, rifa: r.id })} />
+            <FilaRifa key={r.id} titulo={r.titulo} detalle={r.detalle} dato={`${c.suelto} · PDF`} premio={{ categoria: r.categoria }} tono={tonoPremio(i)} lado={64} linea={i > 0} onPress={() => abrir("visor", { tipo, rifa: r.id })} />
           ))}
         </Grupo>
       ) : (

@@ -10,6 +10,7 @@ import { mensajeServidor } from "@/datos/errores";
 import { horaBogota } from "@/datos/reloj";
 import { useRepositorio } from "@/datos/repositorio";
 import { contenidoParaSubir } from "@/datos/subir";
+import { cambiarBorradorVideo, leerBorradorVideo } from "@/estado/borradorVideo";
 import { avisarCambioDeBorrador } from "@/estado/cambioDeBorrador";
 import { pasoParaServidor, preguntaPorMinimo, type Escena } from "./escena";
 
@@ -95,8 +96,11 @@ export function useConversacion(escena: Escena | null, mostrarError: (texto: str
       try {
         const r = await repo.confirmarCambioAsistente(b.accionId);
         setResueltas((x) => [...x, b.accionId]);
-        if (b.tipo === "guion") router.push({ pathname: "/videos/subir", params: { texto: b.resumen, ...(escena?.rifa ? { rifa: escena.rifa.id } : {}) } });
-        else {
+        if (b.tipo === "guion") {
+          // El video que ya se eligió se queda: solo cambia el texto.
+          cambiarBorradorVideo({ texto: b.resumen, ...(escena?.rifa && !leerBorradorVideo().archivo ? { rifaId: escena.rifa.id } : {}) });
+          router.dismissTo("/videos/subir");
+        } else {
           avisarCambioDeBorrador();
           poner({ k: "aplicada", que: b.tipo === "factura" ? "factura" : "descripcion", texto: r.aviso, accionId: b.accionId, puedeDeshacer: r.puedeDeshacer });
         }

@@ -104,6 +104,20 @@ describe('guardar y corregir los datos de una prueba', () => {
     expect(a.de('POST /rifador/rifas/RF-1/evidencias')).toEqual([{ tipo: 'serial', archivo_ref: 'ARC-S', datos: { vin: '9FKAAAAAAAAAAAAA1', numero_motor: 'M2' } }]);
   });
 
+  it('las fotos se guardan aunque todavía no haya nombre, y quitarlas todas o quitar el video también', async () => {
+    const vacia = detalle({ estado: 'borrador' }) as unknown as C.RifaDetalle;
+    const con = { ...vacia, premio: { ...vacia.premio, nombre: null, fotos: ['ARC-1', 'ARC-2'], video: 'ARC-V' } };
+    const sin = { ...vacia, premio: { ...vacia.premio, nombre: null, fotos: [], video: null } };
+    const guardar = async (actual: typeof con | typeof sin, premio: Parameters<ReturnType<typeof api>['repo']['guardarBorrador']>[0]['premio']) => {
+      const a = api({ ...comunes, 'GET /rifador/rifas/RF-1': actual, 'PUT /rifador/rifas/RF-1/premio': actual });
+      await a.repo.guardarBorrador({ id: 'RF-1', paso: 1, premio, evidencias: [], actualizado: '' });
+      return a.de('PUT /rifador/rifas/RF-1/premio')[0];
+    };
+    expect(await guardar(sin, { fotos: 1, fotosRef: ['ARC-1'], tieneVideo: false })).toMatchObject({ fotos: ['ARC-1'], nombre: null });
+    expect(await guardar(con, { fotos: 0, fotosRef: [], tieneVideo: false })).toMatchObject({ fotos: [], video: null });
+    expect(await guardar(sin, { fotos: 0, fotosRef: [], tieneVideo: false })).toBeUndefined();
+  });
+
   it('corregir en observación sin archivo nuevo: manda el dato y reenvía', async () => {
     const devuelta = conPruebas({ estado: 'con_observaciones', observaciones: 'Corrige el número de motor.' });
     let actual = devuelta;

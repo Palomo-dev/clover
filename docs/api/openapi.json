@@ -15966,10 +15966,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Busca un premio o un rifador",
+              "description": "Premio, rifador, ciudad, lotería, categoría o código. Sin tildes también",
               "title": "Q"
             },
-            "description": "Busca un premio o un rifador"
+            "description": "Premio, rifador, ciudad, lotería, categoría o código. Sin tildes también"
           },
           {
             "name": "orden",
@@ -16111,6 +16111,243 @@
               "application/json; charset=utf-8": {
                 "schema": {
                   "$ref": "#/components/schemas/CatalogoSalida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/buscar": {
+      "get": {
+        "tags": [
+          "Rifas · compradores"
+        ],
+        "summary": "Buscar rifadores y rifas mientras se escribe (C1)",
+        "operationId": "buscar_buscar_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "description": "Premio, rifador, alias, ciudad, lotería, categoría o código",
+              "title": "Q"
+            },
+            "description": "Premio, rifador, alias, ciudad, lotería, categoría o código"
+          },
+          {
+            "name": "solo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "rifas",
+                    "rifadores"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Para seguir bajando por una de las dos",
+              "title": "Solo"
+            },
+            "description": "Para seguir bajando por una de las dos"
+          },
+          {
+            "name": "exacto",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "true: tal como está escrito, sin arreglar una letra mal",
+              "default": false,
+              "title": "Exacto"
+            },
+            "description": "true: tal como está escrito, sin arreglar una letra mal"
+          },
+          {
+            "name": "municipio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 5
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dónde está quien mira: código DANE del municipio (por omisión, el de su registro)",
+              "title": "Municipio"
+            },
+            "description": "Dónde está quien mira: código DANE del municipio (por omisión, el de su registro)"
+          },
+          {
+            "name": "departamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Si no se sabe el municipio: código DANE del departamento",
+              "title": "Departamento"
+            },
+            "description": "Si no se sabe el municipio: código DANE del departamento"
+          },
+          {
+            "name": "pais",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pais"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Página, desde 1",
+              "default": 1,
+              "title": "Pagina"
+            },
+            "description": "Página, desde 1"
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Elementos por página (máximo 100)",
+              "default": 20,
+              "title": "Por Pagina"
+            },
+            "description": "Elementos por página (máximo 100)"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusquedaSalida"
                 }
               }
             }
@@ -24599,6 +24836,24 @@
             "description": "Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos) en vez de mandarlo"
           },
           {
+            "name": "ancho",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Ancho"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Una foto propia, más liviana y en WebP: 320, 800 o 1600",
+              "title": "Ancho"
+            },
+            "description": "Una foto propia, más liviana y en WebP: 320, 800 o 1600"
+          },
+          {
             "name": "Range",
             "in": "header",
             "required": false,
@@ -24628,6 +24883,22 @@
                 }
               ],
               "title": "If-Range"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
             }
           },
           {
@@ -94847,6 +95118,18 @@
             "type": "boolean",
             "title": "Tuyo"
           },
+          "reserva_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserva Id",
+            "description": "Mi reserva sin pagar que lo tiene apartado"
+          },
           "mensaje": {
             "type": "string",
             "title": "Mensaje"
@@ -94884,6 +95167,72 @@
         ],
         "title": "BusquedaNumero",
         "description": "C4 · buscador: «0427 · Disponible» o «0427 ya se vendió. Cercanos disponibles:»."
+      },
+      "BusquedaSalida": {
+        "properties": {
+          "palabras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Palabras",
+            "description": "Lo que se resalta en cada resultado, sin tildes y en minúsculas"
+          },
+          "corregido": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corregido",
+            "description": "Lo que de verdad se buscó: «labadora» → «lavadora»"
+          },
+          "rifadores": {
+            "$ref": "#/components/schemas/Pagina_RifadorHallado_"
+          },
+          "rifas": {
+            "$ref": "#/components/schemas/Pagina_RifaHallada_"
+          },
+          "parecidas": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Parecidas"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo cuando no hay rifas con lo buscado"
+          },
+          "tu_lugar": {
+            "$ref": "#/components/schemas/LugarPersonaSalida"
+          },
+          "oculto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OcultoSalida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "palabras",
+          "corregido",
+          "rifadores",
+          "rifas",
+          "parecidas",
+          "tu_lugar",
+          "oculto"
+        ],
+        "title": "BusquedaSalida",
+        "description": "Los totales de las dos listas van siempre, también con `solo`."
       },
       "Cambio": {
         "properties": {
@@ -105719,6 +106068,18 @@
             ],
             "title": "Nombre"
           },
+          "portada": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portada",
+            "description": "La foto del premio (ARC-…), por GET /archivos/{referencia}/contenido"
+          },
           "estado": {
             "type": "string",
             "title": "Estado"
@@ -105847,6 +106208,7 @@
         "required": [
           "codigo",
           "nombre",
+          "portada",
           "estado",
           "estado_visible",
           "nivel_garantias",
@@ -108964,6 +109326,18 @@
           "tuyo": {
             "type": "boolean",
             "title": "Tuyo"
+          },
+          "reserva_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserva Id",
+            "description": "Mi reserva sin pagar que lo tiene apartado"
           }
         },
         "type": "object",
@@ -110101,6 +110475,42 @@
         ],
         "title": "Pagina[RifaFila]"
       },
+      "Pagina_RifaHallada_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RifaHallada"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "pagina": {
+            "type": "integer",
+            "title": "Pagina"
+          },
+          "por_pagina": {
+            "type": "integer",
+            "title": "Por Pagina"
+          },
+          "paginas": {
+            "type": "integer",
+            "title": "Paginas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "pagina",
+          "por_pagina",
+          "paginas"
+        ],
+        "title": "Pagina[RifaHallada]"
+      },
       "Pagina_RifaPanelFila_": {
         "properties": {
           "items": {
@@ -110136,6 +110546,42 @@
           "paginas"
         ],
         "title": "Pagina[RifaPanelFila]"
+      },
+      "Pagina_RifadorHallado_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RifadorHallado"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "pagina": {
+            "type": "integer",
+            "title": "Pagina"
+          },
+          "por_pagina": {
+            "type": "integer",
+            "title": "Por Pagina"
+          },
+          "paginas": {
+            "type": "integer",
+            "title": "Paginas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "pagina",
+          "por_pagina",
+          "paginas"
+        ],
+        "title": "Pagina[RifadorHallado]"
       },
       "Pagina_SorteoResumen_": {
         "properties": {
@@ -111043,6 +111489,40 @@
           "tamanos_rifa"
         ],
         "title": "ParametrosSalida"
+      },
+      "Parecidas": {
+        "properties": {
+          "son": {
+            "type": "string",
+            "enum": [
+              "parecidas",
+              "otras"
+            ],
+            "title": "Son",
+            "description": "otras: nada se parece; van las del sorteo más cercano y no se les dice parecidas"
+          },
+          "rifas": {
+            "items": {
+              "$ref": "#/components/schemas/RifaHallada"
+            },
+            "type": "array",
+            "title": "Rifas"
+          },
+          "rifadores": {
+            "items": {
+              "$ref": "#/components/schemas/RifadorHallado"
+            },
+            "type": "array",
+            "title": "Rifadores"
+          }
+        },
+        "type": "object",
+        "required": [
+          "son",
+          "rifas",
+          "rifadores"
+        ],
+        "title": "Parecidas"
       },
       "PartePremio": {
         "properties": {
@@ -118191,6 +118671,149 @@
         "title": "RifaFila",
         "description": "Una fila de «Mis rifas»."
       },
+      "RifaHallada": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          },
+          "categoria": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categoria"
+          },
+          "grupo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grupo",
+            "description": "Código del grupo: con él se pone el dibujo si no hay foto"
+          },
+          "es_combo": {
+            "type": "boolean",
+            "title": "Es Combo"
+          },
+          "portada_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portada Url"
+          },
+          "rifador": {
+            "$ref": "#/components/schemas/RifadorTarjeta"
+          },
+          "precio": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precio"
+          },
+          "moneda": {
+            "type": "string",
+            "title": "Moneda"
+          },
+          "fecha_sorteo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Sorteo"
+          },
+          "loteria": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loteria",
+            "description": "El nombre de la lotería con que juega"
+          },
+          "lugar": {
+            "type": "string",
+            "title": "Lugar",
+            "description": "Dónde se vende"
+          },
+          "puede_comprar_aqui": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Puede Comprar Aqui"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "Solo al buscar un código sale una que ya no está en venta"
+          },
+          "estado_texto": {
+            "type": "string",
+            "title": "Estado Texto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "nombre",
+          "categoria",
+          "grupo",
+          "es_combo",
+          "portada_url",
+          "rifador",
+          "precio",
+          "moneda",
+          "fecha_sorteo",
+          "loteria",
+          "lugar",
+          "puede_comprar_aqui",
+          "estado",
+          "estado_texto"
+        ],
+        "title": "RifaHallada"
+      },
       "RifaInicio": {
         "properties": {
           "codigo": {
@@ -119017,6 +119640,78 @@
           "premios_entregados"
         ],
         "title": "RifadorFicha"
+      },
+      "RifadorHallado": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "Código público del rifador («US-100214»)"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          },
+          "alias": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alias",
+            "description": "Vacío si no eligió uno"
+          },
+          "ciudad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ciudad"
+          },
+          "verificado": {
+            "type": "boolean",
+            "title": "Verificado"
+          },
+          "foto_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Foto Url"
+          },
+          "rifas_en_venta": {
+            "type": "integer",
+            "title": "Rifas En Venta",
+            "description": "0: hoy no tiene rifas, pero se le puede seguir"
+          },
+          "lo_sigo": {
+            "type": "boolean",
+            "title": "Lo Sigo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "nombre",
+          "alias",
+          "ciudad",
+          "verificado",
+          "foto_url",
+          "rifas_en_venta",
+          "lo_sigo"
+        ],
+        "title": "RifadorHallado"
       },
       "RifadorPanel": {
         "properties": {

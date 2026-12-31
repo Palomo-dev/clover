@@ -48,6 +48,7 @@ import {
   TEXTO_VIDEO_ANTES,
   VIDEOS_F7,
 } from "@/flujos/f7/guion";
+import { cambiarBorradorVideo } from "@/estado/borradorVideo";
 import { AsistenteServidor } from "@/flujos/f7/AsistenteServidor";
 import { tomarFoto } from "@/flujos/f7/menus";
 
@@ -256,7 +257,10 @@ function Conversacion({ video, variante, rifa, reglas }: { video: boolean; varia
     void Clipboard.setStringAsync(texto);
     mostrar(`Copiaste ${que}.`);
   };
-  const ponerTexto = () => router.push({ pathname: "/videos/subir", params: { texto: TEXTO_VIDEO } });
+  const ponerTexto = () => {
+    cambiarBorradorVideo({ texto: TEXTO_VIDEO });
+    router.dismissTo("/videos/subir");
+  };
 
   const respuesta = (it: Extract<Item, { de: "asistente" }>) => {
     switch (it.clave) {
@@ -366,7 +370,7 @@ function Conversacion({ video, variante, rifa, reglas }: { video: boolean; varia
       case "subtitulos":
         return (
           <RespuestaAsistente texto="Escuché el video y escribí esto. Corrige lo que haga falta.">
-            <BloqueSubtitulos lineas={SUBTITULOS} categoria={rifa.premio.categoria} duracion={VIDEO?.duracion ?? "00:28"} />
+            <BloqueSubtitulos lineas={SUBTITULOS} premio={rifa.premio} duracion={VIDEO?.duracion ?? "00:28"} />
             <Tarjeta variante="menta" style={{ flexDirection: "row", gap: 10 }}>
               <Icono nombre="alerta" tamano={20} color={claro.textoSecundario} />
               <Texto nivel="pieFuerte" style={{ flex: 1 }}>

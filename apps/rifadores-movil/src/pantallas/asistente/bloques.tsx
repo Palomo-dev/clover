@@ -103,7 +103,7 @@ export function Bloque({ b, e, c, onProponer, onPreguntar, onCopiar, onOtroArchi
     case "subtitulos":
       return (
         <>
-          <BloqueSubtitulos lineas={b.lineas} categoria={e.categoria} duracion={e.video?.duracion} />
+          <BloqueSubtitulos lineas={b.lineas} premio={e.rifa?.premio ?? { categoria: e.categoria }} duracion={e.video?.duracion} />
           {b.observaciones.map((o) => (
             <Parrafo key={o}>{o}</Parrafo>
           ))}
@@ -112,7 +112,7 @@ export function Bloque({ b, e, c, onProponer, onPreguntar, onCopiar, onOtroArchi
           </Texto>
           <Botones>
             <Boton compacto icono="copiar" texto="Copiar los subtítulos" onPress={() => onCopiar(b.lineas.map((l) => `${l.tiempo} ${l.texto}`).join("\n"), "Copiaste los subtítulos.")} />
-            <Boton compacto variante="secundario" texto="Cambiar el video" onPress={() => router.push("/videos/subir")} />
+            <Boton compacto variante="secundario" texto="Cambiar el video" onPress={() => router.dismissTo("/videos/subir")} />
           </Botones>
         </>
       );
@@ -124,7 +124,7 @@ export function Bloque({ b, e, c, onProponer, onPreguntar, onCopiar, onOtroArchi
             {b.pie}
           </Texto>
           <Botones>
-            <Boton compacto texto="Cambiar el video" onPress={() => router.push("/videos/subir")} />
+            <Boton compacto texto="Cambiar el video" onPress={() => router.dismissTo("/videos/subir")} />
           </Botones>
         </>
       );

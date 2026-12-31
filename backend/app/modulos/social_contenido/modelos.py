@@ -28,7 +28,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 from app.core.estados import MaquinaEstados
-from app.core.modelos_comunes import check_enum, id_uuid
+from app.core.modelos_comunes import check_enum, id_uuid, para_buscar
 from app.core.modelos_comunes import creado_en as _momento_servidor
 
 
@@ -86,10 +86,12 @@ class PerfilSocial(Base):
         check_enum("quien_escribe", QuienEscribe),
         CheckConstraint("char_length(alias) BETWEEN 3 AND 20 AND alias = btrim(alias)", name="alias_formato"),
         Index("uq_soc_perfiles_alias", text("lower(alias)"), unique=True),
+        Index("ix_soc_perfiles_buscar", text("alias_buscar gin_trgm_ops"), postgresql_using="gin"),
     )
 
     usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
     alias: Mapped[str] = mapped_column(String(20), nullable=False)
+    alias_buscar: Mapped[str | None] = para_buscar("alias")
     foto_ref: Mapped[str | None] = mapped_column(String(40))
     mostrar_foto: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
     mostrar_intereses: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))

@@ -17,7 +17,12 @@ export interface RevisionPreviaVideo {
   pie: string;
 }
 
+/** En qué ancho se pide una foto: 320 para una lista, 800 para una tarjeta y 1600 a todo el ancho. */
+export type AnchoFotoPremio = 320 | 800 | 1600;
+
 export interface ServiciosVideos {
+  /** Una foto de tus premios (`Premio.fotosRef`), en cualquier estado de la rifa. */
+  leerFotoPremio(referencia: string, ancho: AnchoFotoPremio): Promise<Blob>;
   /** `null` en el ejemplo: ahí la hace la app. */
   revisarVideoAntes(video: VideoPorRevisar): Promise<RevisionPreviaVideo | null>;
   leerPortadaVideo(videoId: string): Promise<Blob>;

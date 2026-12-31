@@ -6,7 +6,7 @@ import { CajaCamara, VeloVideo, Vidrio, ModalCapa } from "@clover/ui-movil";
 import { CameraView, type CameraType } from "expo-camera";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Boton, BotonIcono, Icono, ProveedorTema, Texto } from "@/locales";
 import { color, esquina, espacio, margen, radio } from "@/tema";
@@ -221,6 +221,7 @@ export function VistaVideo({
   aSangre,
   arrancar,
   cargando,
+  cuadroCargando,
   onSinArchivo,
   children,
 }: {
@@ -240,14 +241,19 @@ export function VistaVideo({
   arrancar?: boolean;
   /** Se está trayendo el video. */
   cargando?: boolean;
+  /** Se está trayendo la portada. */
+  cuadroCargando?: boolean;
   /** Al tocar reproducir cuando no hay un archivo (datos de ejemplo). */
   onSinArchivo?: () => void;
   children?: ReactNode;
-} & CuadroVideo) {
+} & Omit<CuadroVideo, "cargando">) {
   const jugador = useVideoPlayer(uri, (p) => {
     p.loop = false;
   });
   const [andando, setAndando] = useState(false);
+  /** Antes de reproducir se ve la portada. */
+  const [visto, setVisto] = useState(false);
+  const conPortada = Boolean(uri && imagen) && !visto && !arrancar && saltarA === undefined;
   useEffect(() => {
     if (saltarA === undefined || !uri) return;
     jugador.seekBy(saltarA - jugador.currentTime);
@@ -276,13 +282,15 @@ export function VistaVideo({
     else {
       if (jugador.duration > 0 && jugador.currentTime >= jugador.duration - 0.2) jugador.replay();
       jugador.play();
+      setVisto(true);
     }
     setAndando(!andando);
   };
   return (
     <View style={[aSangre ? null : esquina.bloque, { width: ancho, height: alto, overflow: "hidden", backgroundColor: color.estructura }]}>
       <View style={[StyleSheet.absoluteFill, apagado ? { opacity: 0.35 } : null]}>
-        {uri ? <VideoView player={jugador} style={{ width: ancho, height: alto }} contentFit="cover" nativeControls={false} /> : <Miniatura ancho={ancho} alto={alto} imagen={imagen} categoria={categoria} />}
+        {uri ? <VideoView player={jugador} style={{ width: ancho, height: alto }} contentFit="cover" nativeControls={false} /> : <Miniatura ancho={ancho} alto={alto} imagen={imagen} categoria={categoria} cargando={cuadroCargando} />}
+        {conPortada ? <Image source={{ uri: imagen }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
       </View>
       {sobreimpresion ? <Sobreimpresion sello={sello} /> : null}
       {duracion && !aSangre ? <Duracion valor={duracion} grande /> : null}

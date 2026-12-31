@@ -50,7 +50,7 @@ function FilaViva({ r }: { r: Rifa }) {
   return (
     <li>
       <Link className="rw-his-fila" href={`/rifas/${r.id}`} aria-label={`Abrir ${r.titulo}, en venta. Sorteo ${formatearFecha(r.fechaSorteo)}. ${formatearCantidad(r.vendidos)} de ${formatearCantidad(r.boletos)} vendidos`}>
-        <MiniaturaPremio categoria={r.premio.categoria} tono="pino" />
+        <MiniaturaPremio premio={r.premio} tono="pino" />
         <span>
           <b>{r.titulo}</b>
           <small>
@@ -79,7 +79,7 @@ export function ListaPasadas({ rifas, desde = 0, alAbrir }: { rifas: readonly Ri
       {rifas.map((r, i) => (
         <li key={r.id}>
           <button type="button" className="rw-his-fila" onClick={() => alAbrir(r)} aria-label={`Ver el detalle de ${r.titulo}`}>
-            <MiniaturaPremio categoria={r.titulo} tono={TONOS[(i + desde) % TONOS.length] ?? 'menta'} />
+            <MiniaturaPremio premio={{ categoria: r.titulo, fotosRef: r.fotosRef }} tono={TONOS[(i + desde) % TONOS.length] ?? 'menta'} />
             <span>
               <b>{r.titulo}</b>
               <small>{resumenPasada(r)}</small>

@@ -51,6 +51,7 @@ import type {
   DocumentoDescarga,
   TuLugar,
 } from '../tipos';
+import { crearCargado, halladaDe } from '../logica/busqueda';
 import { MAXIMO_NUMEROS } from '../logica/reserva';
 import { formatoCelular, limpiarCelular, tipoContacto, validarContacto } from '../logica/validaciones';
 import { EDAD_MINIMA, edadEn, hayErrores, limpiarAlias, validarDatosJugador } from '../logica/registro';
@@ -156,6 +157,7 @@ export interface RepositorioApi extends RepositorioCompradores {
  */
 const SE_RECUERDA: readonly ReglaMemoria[] = [
   [/^\/rifas(\?|\/[^/?]+$)/, 15_000],
+  [/^\/buscar\?/, 20_000],
   [/^\/rifas\/[^/]+\/(preguntas|documentos|garantias)(\?|$)/, 30_000],
   [/^\/rifadores\//, 60_000],
   [/^\/cuenta\/(rifas-guardadas|gustos)$/, 30_000],
@@ -165,6 +167,9 @@ const SE_RECUERDA: readonly ReglaMemoria[] = [
 
 /** Cuánto sigue conectada una pestaña escondida, en milisegundos. */
 const PACIENCIA_MS = 20_000;
+
+/** Una búsqueda que no contesta en este tiempo se da por caída, y se busca en lo último que cargó. */
+const ESPERA_BUSCAR_MS = 10_000;
 
 /** Forma de los códigos de rifa de la API («RF-00142»). */
 const CODIGO_RIFA_API = /^RF-\d+$/;
@@ -443,6 +448,7 @@ interface Peticion<K extends ClaveOperacion> {
   consulta?: Consulta;
   cuerpo?: Operaciones[K]['cuerpo'];
   encabezados?: Record<string, string>;
+  senal?: AbortSignal;
 }
 
 interface Envio {
@@ -451,6 +457,8 @@ interface Envio {
   /** Cuerpo multipart (`POST /archivos`): va tal cual, sin `Content-Type` (lo pone `fetch`). */
   formulario?: FormData;
   encabezados?: Record<string, string>;
+  /** Cancela la petición si ya no hace falta. */
+  senal?: AbortSignal;
 }
 
 /** Un Blob/File (web), y no una URI local (móvil). */
@@ -485,6 +493,23 @@ async function archivoDeDireccion(uri: string): Promise<Blob | null> {
 
 /** «file:///…/IMG_0001.JPG» → «IMG_0001.JPG». */
 const nombreDeUri = (uri: string): string | undefined => uri.split(/[\\/?#]/).filter(Boolean).pop();
+
+/** Una señal propia: se corta cuando ya no hace falta la respuesta o cuando el servidor no contesta. */
+function cortaCon(senal: AbortSignal | undefined): { senal: AbortSignal; soltar: () => void } | null {
+  if (!senal) return null;
+  const corte = new AbortController();
+  const cortar = () => corte.abort();
+  if (senal.aborted) cortar();
+  senal.addEventListener('abort', cortar);
+  const reloj = setTimeout(cortar, ESPERA_BUSCAR_MS);
+  return {
+    senal: corte.signal,
+    soltar() {
+      clearTimeout(reloj);
+      senal.removeEventListener('abort', cortar);
+    },
+  };
+}
 
 const espera = (ms: number) => new Promise<void>((resolver) => setTimeout(resolver, ms));
 
@@ -592,20 +617,27 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     const url = urlDe(ruta, init.consulta);
 
     const salir = async (): Promise<{ respuesta: Response; texto: string }> => {
+      const corte = cortaCon(init.senal);
       try {
-        const respuesta = await hacerFetch(url, { method: metodo, ...sesion, headers: { ...encabezados, ...sesion.headers }, ...(envio !== undefined ? { body: envio } : {}) });
+        const respuesta = await hacerFetch(url, { method: metodo, ...sesion, headers: { ...encabezados, ...sesion.headers }, ...(envio !== undefined ? { body: envio } : {}), ...(corte ? { signal: corte.senal } : {}) });
         return { respuesta, texto: respuesta.status === 304 ? '' : await respuesta.text() };
       } catch (causa) {
         const dudoso = metodo.toUpperCase() !== 'GET' && esEsperaVencida(causa);
         throw new ErrorDatos('sin_conexion', dudoso ? SIN_RESPUESTA : 'Sin conexión. Revisa tu internet e intenta de nuevo.', causa);
+      } finally {
+        corte?.soltar();
       }
     };
 
+    const recordada = () => memoria.leer(url.slice(raiz), `${token ?? ''}|${idioma ?? ''}`, salir, (r) => r.respuesta.ok);
     const { respuesta, texto } = await (metodo.toUpperCase() !== 'GET'
       ? cambiar(salir)
       : init.encabezados || envio !== undefined
         ? salir()
-        : unaSola(`${token ?? ''}|${idioma ?? ''}|${url}`, () => memoria.leer(url.slice(raiz), `${token ?? ''}|${idioma ?? ''}`, salir, (r) => r.respuesta.ok)));
+        : init.senal
+          ? // La que se puede cancelar va aparte: cortarla no le quita la respuesta a otra pantalla.
+            recordada()
+          : unaSola(`${token ?? ''}|${idioma ?? ''}|${url}`, recordada));
     let cuerpo: unknown = null;
     if (texto) {
       try {
@@ -664,6 +696,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       ...(p.consulta ? { consulta: p.consulta } : {}),
       ...(p.cuerpo !== undefined ? { cuerpo: p.cuerpo } : {}),
       ...(p.encabezados ? { encabezados: p.encabezados } : {}),
+      ...(p.senal ? { senal: p.senal } : {}),
     });
   }
 
@@ -704,6 +737,16 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   const faltantes: string[] = [];
 
   // ---- Rifas ----------------------------------------------------------------------------------
+
+  /** Lo que se busca sin conexión. Con otra cuenta empieza de cero: lo que cada quien ve es distinto. */
+  const cargado = crearCargado();
+  let cargadoDe = leerToken();
+  function loCargado() {
+    const quien = leerToken();
+    if (quien !== cargadoDe) cargado.olvidar();
+    cargadoDe = quien;
+    return cargado;
+  }
 
   async function resultadoConfirmado(codigo: string): Promise<ResultadoSorteo | undefined> {
     try {
@@ -1712,8 +1755,24 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
     async rifas(filtro: FiltroRifas = {}) {
       // El servidor filtra y ordena todo (grupo, categorías, tramo, orden); la tarjeta ya trae lo de la rifa.
-      return (await catalogo(M.consultaCatalogo(filtro))).map((t) => M.rifaDeTarjeta(t, base));
+      const lista = (await catalogo(M.consultaCatalogo(filtro))).map((t) => M.rifaDeTarjeta(t, base));
+      loCargado().rifas(lista.map(halladaDe));
+      return lista;
     },
+
+    async buscar(q, { solo, exacto, pagina = 1, porPagina = 20, municipio, senal } = {}) {
+      const salida = await llamar('GET /buscar', {
+        consulta: { q, solo, municipio, exacto: exacto || undefined, pagina, por_pagina: porPagina },
+        ...(senal ? { senal } : {}),
+      });
+      // En pausa o con autoexclusión no queda ni una rifa para mirar sin conexión.
+      if (salida.oculto) loCargado().olvidar();
+      const h = M.hallazgoDe(salida, base);
+      loCargado().rifas([...h.rifas.items, ...(h.parecidas?.rifas ?? [])]);
+      loCargado().rifadores([...h.rifadores.items, ...(h.parecidas?.rifadores ?? [])]);
+      return h;
+    },
+    buscarEnLoCargado: (q) => loCargado().buscar(q),
 
     async lugarCatalogo(filtro = {}) {
       const c = await llamar('GET /rifas', { consulta: { ...M.consultaCatalogo({ ...filtro, todas: false }), pagina: 1, por_pagina: 1 } });
@@ -1791,7 +1850,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         ruta: { codigo: rifaId, numero: M.enteroDeNumero(numero) },
         encabezados: tokenReciente(),
       });
-      return { numero: b.texto, estado: M.estadoNumeroDe(b) };
+      return { numero: b.texto, estado: M.estadoNumeroDe(b), ...(b.tuyo && b.reserva_id ? { reservaId: b.reserva_id } : {}) };
     },
 
     async alAzar(rifaId, cantidadPedida, excluir = []) {

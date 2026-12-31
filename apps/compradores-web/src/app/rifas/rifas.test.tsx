@@ -8,7 +8,9 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(ruta.params),
 }));
 
-import { ProveedorDatos } from '@/datos/proveedor';
+import { NADA_HALLADO } from '@clover/datos-compradores';
+import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
+import { ProveedorDatos, ponerRepositorio } from '@/datos/proveedor';
 import PaginaRifas from './page';
 
 // Todo el catálogo se pinta de una vez: con el computador ocupado, la primera carga pasa del segundo por defecto.
@@ -64,9 +66,23 @@ describe('C1 · Rifas', () => {
     window.localStorage.removeItem('clover-compradores-invitado');
   });
 
-  it('una búsqueda sin resultados ofrece ver todas y el Asistente', async () => {
+  it('una búsqueda sin nada igual dice que no lo hay, muestra otras y ofrece el Asistente', async () => {
+    await abrir('q=helicoptero');
+    expect(await screen.findByText('No encontramos ese premio. Mientras tanto, mira lo que se está rifando.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: '«helicoptero»' })).toBeTruthy();
+    const otras = screen.getByRole('heading', { level: 2, name: 'Otras rifas' }).nextElementSibling as HTMLElement;
+    expect(within(otras).getAllByRole('listitem').length).toBe(3);
+    expect(screen.getByRole('link', { name: 'Preguntarle' }).getAttribute('href')).toContain('asistente');
+  });
+
+  it('si no hay ni una rifa para mostrar, ofrece ver todas y el Asistente', async () => {
+    const repo = crearRepositorioEjemplo({ latenciaMs: 0, sesionIniciada: false });
+    vi.spyOn(repo, 'rifas').mockResolvedValue([]);
+    vi.spyOn(repo, 'buscar').mockResolvedValue(NADA_HALLADO);
+    ponerRepositorio(repo);
     await abrir('q=helicoptero');
     expect(await screen.findByRole('heading', { level: 1, name: 'Nada con ese nombre' })).toBeTruthy();
+    ponerRepositorio(null);
     fireEvent.click(screen.getByRole('button', { name: 'Ver todas las rifas' }));
     expect(ruta.push).toHaveBeenCalledWith('/rifas');
   });

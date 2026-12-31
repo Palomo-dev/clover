@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, String, func
+from sqlalchemy import CheckConstraint, Computed, DateTime, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -24,6 +24,11 @@ def id_uuid() -> Mapped[uuid.UUID]:
 
 def creado_en() -> Mapped[datetime]:
     return mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+def para_buscar(columna: str) -> Mapped[str | None]:
+    """El texto de esa columna sin tildes ni signos (función `clover_sencillo`, migración 0073). Lo llena la base."""
+    return mapped_column(Text, Computed(f"clover_sencillo({columna})", persisted=True), deferred=True)
 
 
 # Marca de columnas con datos personales sensibles (documento, cuenta bancaria, biometría).

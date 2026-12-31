@@ -32,7 +32,7 @@ from app.modulos.rifadores.modelos import (
     VerificacionIdentidad,
 )
 from app.modulos.rifadores.servicio import cuenta_activa, perfil_de
-from app.modulos.rifas import garantias
+from app.modulos.rifas import catalogo_publico, garantias
 from app.modulos.rifas.modelos import EstadoRifa, HistorialEstadoRifa, ModoPoliza, Rifa
 from app.modulos.sorteos.modelos import Sorteo
 
@@ -80,6 +80,7 @@ def historial(db: Session, usuario: Usuario, pag: Paginacion) -> Pagina[dict[str
     )
     ids = [r.id for r in rifas]
     vendidos = numeros.ventas(db, ids)
+    portadas = catalogo_publico.portadas(db, ids)
     loterias = {lot.codigo: lot.nombre for lot in db.scalars(select(Loteria))}
     # Sorteo que dio ganador (puede ser el segundo intento si el primer número no se vendió).
     ganadores: dict[uuid.UUID, tuple[int, datetime]] = {}
@@ -114,6 +115,7 @@ def historial(db: Session, usuario: Usuario, pag: Paginacion) -> Pagina[dict[str
             {
                 "codigo": r.codigo,
                 "nombre": r.nombre_premio,
+                "portada": portadas.get(r.id),
                 "estado": r.estado,
                 "estado_visible": garantias.estado_visible(r),
                 "nivel_garantias": r.nivel_garantias,

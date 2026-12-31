@@ -85,6 +85,7 @@ class NumeroConEstado(BaseModel):
     estado: str  # disponible | reservado | vendido
     estado_texto: str  # Disponible | Reservado | Vendido | Tuyo
     tuyo: bool
+    reserva_id: str | None = Field(default=None, description="Mi reserva sin pagar que lo tiene apartado")
 
 
 class FilaDato(BaseModel):
@@ -137,7 +138,7 @@ class NumerosRifa(BaseModel):
     bloque_sugerido: Bloque | None = Field(
         default=None, description="Dónde abrir: el primer bloque con números disponibles. null si no queda ninguno"
     )
-    mios: list[int]  # números de mis reservas activas
+    mios: list[int]  # mis números: comprados y de mis reservas activas
     max_numeros_por_compra: int
     compra_minima: int = Field(default=1, description="Boletos por compra como mínimo. 1: sin mínimo")
     compra_minima_vigente: int = Field(
@@ -195,6 +196,7 @@ class BusquedaNumero(BaseModel):
     estado: str
     estado_texto: str
     tuyo: bool
+    reserva_id: str | None = Field(default=None, description="Mi reserva sin pagar que lo tiene apartado")
     mensaje: str
     cercanos_disponibles: list[int]
     cercanos_texto: list[str]

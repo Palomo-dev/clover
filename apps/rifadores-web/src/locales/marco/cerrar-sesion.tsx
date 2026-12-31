@@ -3,6 +3,7 @@
 /** «¿Cerrar sesión?»: la cierra en el servidor y en este navegador, y vuelve a la bienvenida. */
 import { useRouter } from 'next/navigation';
 import { Boton } from '@clover/ui-web';
+import { olvidarFotos } from '@/datos/fotos';
 import { repositorio } from '@/datos/proveedor';
 import { marcaSesion } from '@/datos/sesion';
 import { Dialogo } from '../kit/dialogo';
@@ -27,6 +28,7 @@ export function DialogoCerrarSesion({ abierto, alCerrar }: { abierto: boolean; a
                 .cerrarSesion()
                 .catch(() => undefined);
               marcaSesion.guardar(null);
+              olvidarFotos();
               router.push('/bienvenida');
             }}
           >

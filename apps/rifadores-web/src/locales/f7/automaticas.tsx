@@ -270,7 +270,7 @@ function Formulario({ variante, rifas, reglas, rifador, hoy, registro, titulos }
                   {rifas.map(({ rifa }) => (
                     <li key={rifa.id}>
                       <label>
-                        <MiniaturaPremio categoria={rifa.premio.categoria} tono="pino" className="rw-auto__foto" />
+                        <MiniaturaPremio premio={rifa.premio} tono="pino" className="rw-auto__foto" />
                         <span>
                           <b>{rifa.titulo}</b>
                           <small>{selloDe(rifa)}</small>

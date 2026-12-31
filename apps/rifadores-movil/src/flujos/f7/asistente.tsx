@@ -5,7 +5,7 @@
 import { Burbuja, useReducirMovimiento } from "@clover/ui-movil";
 import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { Boton, CajaIcono, dibujoCategoria, Fila, FotoPremio, Grupo, Hoja, Icono, Lista, Progreso, Tarjeta, Texto, type NombreIcono } from "@/locales";
+import { Boton, CajaIcono, Fila, Grupo, Hoja, Icono, Lista, PortadaPremio, type PremioConFoto, Progreso, Tarjeta, Texto, type NombreIcono } from "@/locales";
 import { claro, color, espacio, esquina, estiloFamilia } from "@/tema";
 import { ErrorEnvio, FirmaAsistente } from "./chat";
 
@@ -200,11 +200,11 @@ export function BloqueGuion({ tramos }: { tramos: readonly { tiempo: string; ima
 }
 
 /** El video a la izquierda y lo que se oye, por tiempos, a la derecha. */
-export function BloqueSubtitulos({ lineas, categoria, duracion }: { lineas: readonly { tiempo: string; texto: string; alerta?: boolean }[]; categoria: string | undefined; duracion?: string }) {
+export function BloqueSubtitulos({ lineas, premio, duracion }: { lineas: readonly { tiempo: string; texto: string; alerta?: boolean }[]; premio: PremioConFoto; duracion?: string }) {
   return (
     <View style={{ flexDirection: "row", gap: 14 }}>
       <View style={[esquina.celda, { width: 110, height: 170, overflow: "hidden" }]} accessible accessibilityLabel={duracion ? `Video de ${duracion}` : "Tu video"}>
-        <FotoPremio categoria={dibujoCategoria(categoria)} style={{ width: 110, height: 170, aspectRatio: undefined }} />
+        <PortadaPremio premio={premio} lado={170} style={{ width: 110, height: 170, aspectRatio: undefined }} />
         {duracion ? (
           <View style={estilos.duracion}>
             <Texto nivel="rotulo" style={{ color: color.lienzo }}>

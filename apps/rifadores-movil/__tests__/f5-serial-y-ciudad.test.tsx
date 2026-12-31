@@ -1,11 +1,11 @@
 /** La foto del serial y la ciudad se llenan solas para ayudar: nada obliga, nada pisa lo que la persona escribió. */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { HOY_CREACION, crearRepositorioEjemplo, type BorradorRifa, type RepositorioRifadores } from "@clover/datos-rifadores";
 import { ProveedorRepositorio } from "@/datos/repositorio";
 import { ProveedorApp } from "@/estado/app";
 import { ProveedorBorrador } from "@/estado/borrador";
-import { cambiarF5, leerF5 } from "@/flujos/f5/almacen";
+import { archivoLista, cambiarF5, leerF5 } from "@/flujos/f5/almacen";
 import Evidencias from "../app/crear-rifa/evidencias";
 import PerfilPublico from "../app/cuenta/perfil-publico";
 
@@ -91,6 +91,31 @@ describe("R10 · la foto del serial", () => {
     await waitFor(() => expect(leerF5().serialLeido).toBeNull());
     await waitFor(() => expect(leerF5().cargas.chasis?.estado).toBe("lista"));
     expect(leerF5().vin).toBe("");
+  });
+});
+
+describe("R10 · una factura que no sirve", () => {
+  it("se dice en su tarjeta y sale del borrador, que se sigue guardando", async () => {
+    cambiarF5({ cargas: {}, vin: "", motor: "", serialLeido: null, lectura: "ninguna", facturaLeida: null });
+    const guardados: BorradorRifa[] = [];
+    await montar(<Evidencias />, {
+      obtenerBorrador: async () =>
+        ({
+          id: "RF-00001", paso: 5, actualizado: "2026-12-30T10:00:00-05:00", premio: { nombre: "Bicicleta", categoria: "Bicicletas y deporte", valor: 3_200_000, fotos: 0, tieneVideo: false },
+          evidencias: (["factura", "serial", "propiedad"] as const).map((id) => ({ id, nombre: id, estado: "Pendiente" })),
+        }) as unknown as BorradorRifa,
+      guardarBorrador: async (b) => {
+        guardados.push(b);
+        return b;
+      },
+    });
+    await screen.findByLabelText("Número de serie");
+    const poner = (estado: "lista" | "ilegible") => act(async () => cambiarF5({ cargas: { factura: { ...archivoLista("factura.pdf", 900, { referencia: "ARC-MALA" }), estado } } }));
+    const deFactura = () => guardados[guardados.length - 1]?.evidencias.find((e) => e.id === "factura");
+    await poner("lista");
+    await waitFor(() => expect(deFactura()?.archivo).toBe("ARC-MALA"), { timeout: 3000 });
+    await poner("ilegible");
+    await waitFor(() => expect(deFactura()).toMatchObject({ estado: "Pendiente", archivo: undefined }), { timeout: 3000 });
   });
 });
 

@@ -1009,6 +1009,8 @@ export interface RifaPasada {
   boletos: CantidadBoletos;
   precio: Pesos;
   vendidos: number;
+  /** Las fotos del premio (`ARC-…`), la primera es la portada. */
+  fotosRef?: string[];
   loteria: IdLoteria;
   fechaSorteo: FechaISO;
   /** −1 si no hubo ganador vendido. */

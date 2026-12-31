@@ -43,7 +43,7 @@ export function PaginaParaTi() {
     async (r) => {
       const lugar = municipio ? { municipio } : {};
       const [descubrir, cercanas, recientes, gustos] = await Promise.all([
-        r.descubrir(),
+        r.descubrir(lugar),
         r.rifas({ orden: 'sorteo_cercano', ...lugar }),
         r.rifas({ orden: 'recientes', ...lugar }),
         r.gustos().catch(() => null),

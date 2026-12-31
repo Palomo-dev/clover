@@ -36,6 +36,7 @@ import { useRepositorio } from "@/datos/repositorio";
 import { useAvisoPropio } from "@/pantallas/cuenta/piezas";
 import { HojaNoInteresa, HojaPorQue } from "@/pantallas/cuenta/video-gustos";
 import { useApp } from "@/estado/app";
+import { useLugar } from "@/estado/ciudad";
 import { Boton, BotonIcono, Enlace, Fila, Grupo, Hoja, Icono, Pantalla, Texto, useHuecoInferior, type NombreIcono } from "@/locales";
 import { color, espacio, margen, radio } from "@/tema";
 import { textoNivel } from "../comun/rifa";
@@ -103,12 +104,15 @@ function useModoAccesible(): { accesible: boolean; reducido: boolean } {
 
 export default function C17Descubrir() {
   const sinRifas = useSinRifas();
-  return sinRifas ?? <Videos />;
+  const { ciudad, elegida, listo } = useLugar();
+  /* La del registro la sabe el servidor. Con otra ciudad son otros videos: se empieza de nuevo. */
+  const municipio = elegida?.municipio;
+  return sinRifas ?? <Videos key={municipio ?? ""} municipio={municipio} sinCiudad={listo && !ciudad} />;
 }
 
-function Videos() {
+function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boolean }) {
   const [pestana, setPestana] = useState<Pestana>("para_ti");
-  const { carrete, estado: carga, estados, cambiarEnTodas, renovarSiguiendo } = useCarrete(pestana);
+  const { carrete, estado: carga, estados, cambiarEnTodas, renovarSiguiendo } = useCarrete(pestana, municipio);
   const repo = useRepositorio();
   const { avisar, sesion } = useApp();
   const zonas = useSafeAreaInsets();
@@ -528,6 +532,14 @@ function Videos() {
                       titulo="Aún no sigues a nadie"
                       texto="Cuando sigas a un rifador, sus videos aparecen aquí."
                       principal={{ texto: "Ver videos para ti", onPress: () => cambiarPestana("para_ti") }}
+                    />
+                  ) : paginas.length === 1 && sinCiudad ? (
+                    <EstadoDescubrir
+                      icono="ubicacion"
+                      titulo="Solo ves los videos de todo el país"
+                      texto="Con tu ciudad te mostramos también los de rifas locales."
+                      principal={{ texto: "Elegir mi ciudad", onPress: () => router.push("/ciudad") }}
+                      otras={[{ texto: "Ver rifas", onPress: () => router.navigate("/rifas") }]}
                     />
                   ) : paginas.length === 1 ? (
                     <EstadoDescubrir

@@ -32,6 +32,17 @@ describe("C9 · Boletos", () => {
     expect(routerMock().push).toHaveBeenCalledWith("/premio/b-0058");
   });
 
+  it("cada rifa sale con la foto de su premio; sin foto, con el dibujo", async () => {
+    const [primero, ...resto] = await repoCon().boletos();
+    const boletos = [{ ...primero!, rifa: { ...primero!.rifa, portada: "https://fotos.ejemplo/premio.webp" } }, ...resto];
+    await render(
+      <ProveedorDePrueba repositorio={repoCon({ boletos: async () => boletos })}>
+        <C9Boletos />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findAllByLabelText(`Foto de ${primero!.rifa.nombre}`)).toHaveLength(1);
+  });
+
   it("filtra «Por sortear» sin recargar", async () => {
     await render(
       <ProveedorDePrueba repositorio={repoCon()}>

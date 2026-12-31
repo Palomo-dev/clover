@@ -2,6 +2,8 @@
  * Repositorio de ejemplo: todo en memoria, con la historia de Laura (ver `diseno/comp/CONTEXTO.md`).
  * Cada instancia clona los datos y es independiente. No escribe en ningún servicio.
  */
+import { buscarEnEjemplo } from './busqueda';
+import { buscarEn, halladaDe, NADA_HALLADO, type RifadorHallado, type RifaHallada } from '../logica/busqueda';
 import {
   ErrorDatos,
   MAXIMO_NUMEROS_POR_CONSULTA,
@@ -561,6 +563,19 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     return rifador;
   }
 
+  const rifadoresHallados = (): RifadorHallado[] =>
+    e.rifadores.map((r) => ({
+      id: r.id,
+      nombre: r.nombre,
+      iniciales: r.iniciales,
+      alias: r.alias.replace(/^@/, ''),
+      ciudad: r.ciudad,
+      verificado: r.verificado,
+      rifasEnVenta: e.rifas.filter((x) => x.rifadorId === r.id && x.estado === 'en_venta').length,
+      loSigo: Boolean(e.sesion) && e.comprador.siguiendo.includes(r.id),
+    }));
+  const hallada = (r: Rifa): RifaHallada => ({ ...halladaDe(r), rifadorNombre: buscarRifador(r.rifadorId).nombre, rifadorVerificado: buscarRifador(r.rifadorId).verificado });
+
   function buscarBoleto(id: Id): Boleto {
     const boleto = e.boletos.find((b) => b.id === id) ?? e.ocultos.boletos.find((b) => b.id === id);
     if (!boleto) throw new ErrorDatos('no_encontrado', 'No encontramos ese boleto.');
@@ -762,6 +777,13 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       if (r.rifaId === rifaId && r.estado === 'activa') r.numeros.forEach((n) => s.add(n));
     }
     return s;
+  }
+
+  /** La reserva activa de Laura que guarda ese número. */
+  function reservaDe(rifaId: Id, numero: string): { reservaId?: Id } {
+    if (!e.sesion) return {};
+    for (const r of e.reservas.values()) if (r.rifaId === rifaId && r.estado === 'activa' && r.numeros.includes(numero)) return { reservaId: r.id };
+    return {};
   }
 
   /** Números de Laura en una rifa (índices): comprados y en reservas activas. */
@@ -1506,8 +1528,11 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         const maximo = filtro.cantidadMax;
         lista = lista.filter((r) => r.cantidadBoletos <= maximo);
       }
-      const busqueda = sinTildes(filtro.busqueda?.trim() ?? '');
-      if (busqueda) lista = lista.filter((r) => sinTildes(r.nombre).includes(busqueda));
+      const busqueda = filtro.busqueda?.trim() ?? '';
+      if (busqueda) {
+        const halladas = new Set(buscarEn(busqueda, lista.map(hallada), rifadoresHallados()).rifas.items.map((r) => r.id));
+        lista = lista.filter((r) => halladas.has(r.id));
+      }
       if (filtro.precioMinimo !== undefined) {
         const minimo = filtro.precioMinimo;
         lista = lista.filter((r) => r.precioBoleto >= minimo);
@@ -1559,6 +1584,14 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         return rifador ? { ...r, rifadorNombre: rifador.nombre, rifadorVerificado: rifador.verificado } : r;
       });
     },
+
+    async buscar(q, { solo, exacto, pagina = 1, porPagina = 20, municipio } = {}) {
+      const rifas = await repo.rifas({ orden: 'sorteo_cercano', ...(municipio ? { municipio } : {}) });
+      if (bloqueado()) return NADA_HALLADO;
+      return buscarEnEjemplo(q, rifas.map(hallada), rifadoresHallados(), { solo, exacto, pagina, porPagina });
+    },
+
+    buscarEnLoCargado: (q) => buscarEn(q, e.rifas.filter((r) => r.estado === 'en_venta').map(hallada), rifadoresHallados()),
 
     async catalogoCategorias() {
       await pausa();
@@ -1642,7 +1675,8 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       const celdas: Numero[] = [];
       for (let i = r.desde; i <= r.hasta; i++) {
         const numero = numeroBoleto(i, rifa.cifras);
-        const celda: Numero = { numero, estado: estado(i) };
+        const suEstado = estado(i);
+        const celda: Numero = { numero, estado: suEstado, ...(suEstado === 'tuyo' ? reservaDe(rifa.id, numero) : {}) };
         const norma = normaDe(rifa, numero, celda.estado);
         if (norma) celda.estadoColjuegos = norma;
         celdas.push(celda);
@@ -1661,7 +1695,8 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
           { numero },
         );
       }
-      const celda: Numero = { numero: numeroBoleto(indice, rifa.cifras), estado: lectorDe(rifa)(indice) };
+      const texto = numeroBoleto(indice, rifa.cifras);
+      const celda: Numero = { numero: texto, estado: lectorDe(rifa)(indice), ...reservaDe(rifa.id, texto) };
       const norma = normaDe(rifa, celda.numero, celda.estado);
       if (norma) celda.estadoColjuegos = norma;
       return celda;

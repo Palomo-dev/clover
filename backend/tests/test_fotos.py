@@ -9,7 +9,7 @@ from app.modulos.archivos import almacen as almacenes
 from app.modulos.archivos import fotos
 from app.modulos.rifas import premios
 from app.modulos.rifas.modelos import EvidenciaRifa, TipoEvidencia
-from tests.fabricas import NEVERA, TELEVISOR, crear_combo, crear_rifador
+from tests.fabricas import NEVERA, TELEVISOR, cabeceras, crear_combo, crear_rifador
 from tests.social_contenido.ayudas import subir_archivo
 
 PRODUCTOS = [NEVERA, TELEVISOR]
@@ -145,3 +145,18 @@ def test_la_tarjeta_del_combo_trae_la_foto_de_cada_producto(cliente, combo):
     tarjeta = next(r for r in cliente.get("/rifas").json()["items"] if r["codigo"] == rifa.codigo)
     assert [p["portada_url"] for p in tarjeta["premios"]] == esperadas
     assert [p["portada_url"] for p in cliente.get(f"/rifas/{rifa.codigo}").json()["premios"]] == esperadas
+
+
+def test_el_rifador_ve_su_foto_liviana_antes_de_publicar(cliente, db, almacen):
+    _, token = crear_rifador(db)
+    _, ajeno = crear_rifador(db)
+    original = foto()
+    ref = subir_archivo(cliente, token, original, "foto_premio", "premio.png")
+    url, h = f"/archivos/{ref}/contenido", cabeceras(token)
+    chica = cliente.get(url, params={"ancho": 320}, headers=h)
+    assert _abrir(chica).width == 320 and chica.headers["cache-control"].startswith("private")
+    assert cliente.get(url, headers=h).content == original
+    assert cliente.get(url, params={"ancho": 320}, headers=cabeceras(ajeno)).status_code == 404
+    assert cliente.get(url, params={"ancho": 320}).status_code == 401
+    repetida = cliente.get(url, params={"ancho": 320}, headers={**h, "If-None-Match": chica.headers["etag"]})
+    assert repetida.status_code == 304

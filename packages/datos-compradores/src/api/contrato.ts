@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 577 esquemas · 709 operaciones (657 «listo») · 0 rutas pendientes
+ * 583 esquemas · 710 operaciones (657 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -411,10 +411,26 @@ export interface BusquedaNumero {
   estado: string;
   estado_texto: string;
   tuyo: boolean;
+  /** Mi reserva sin pagar que lo tiene apartado. */
+  reserva_id?: string | null;
   mensaje: string;
   cercanos_disponibles: number[];
   cercanos_texto: string[];
   bloque_desde: number;
+}
+
+/** Los totales de las dos listas van siempre, también con `solo`. */
+export interface BusquedaSalida {
+  /** Lo que se resalta en cada resultado, sin tildes y en minúsculas. */
+  palabras: string[];
+  /** Lo que de verdad se buscó: «labadora» → «lavadora» */
+  corregido: string | null;
+  rifadores: Pagina_RifadorHallado_;
+  rifas: Pagina_RifaHallada_;
+  /** Solo cuando no hay rifas con lo buscado. */
+  parecidas: Parecidas | null;
+  tu_lugar: LugarPersonaSalida;
+  oculto: OcultoSalida | null;
 }
 
 export interface Cambio {
@@ -2510,6 +2526,8 @@ export interface GrupoSalida {
 export interface HistorialFila {
   codigo: string;
   nombre: string | null;
+  /** La foto del premio (ARC-…), por GET /archivos/{referencia}/contenido. */
+  portada: string | null;
   estado: string;
   estado_visible: string;
   /** «verificada» o «cinco_garantias» */
@@ -3166,6 +3184,8 @@ export interface NumeroConEstado {
   estado: string;
   estado_texto: string;
   tuyo: boolean;
+  /** Mi reserva sin pagar que lo tiene apartado. */
+  reserva_id?: string | null;
 }
 
 export interface NumeroPropio {
@@ -3409,8 +3429,24 @@ export interface Pagina_RifaFila_ {
   paginas: number;
 }
 
+export interface Pagina_RifaHallada_ {
+  items: RifaHallada[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
 export interface Pagina_RifaPanelFila_ {
   items: RifaPanelFila[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+}
+
+export interface Pagina_RifadorHallado_ {
+  items: RifadorHallado[];
   total: number;
   pagina: number;
   por_pagina: number;
@@ -3605,6 +3641,13 @@ export interface ParametroSalida {
 export interface ParametrosSalida {
   parametros: ParametroSalida[];
   tamanos_rifa: TamanoSalida[];
+}
+
+export interface Parecidas {
+  /** otras: nada se parece; van las del sorteo más cercano y no se les dice parecidas. */
+  son: 'parecidas' | 'otras';
+  rifas: RifaHallada[];
+  rifadores: RifadorHallado[];
 }
 
 export interface PartePremio {
@@ -4927,6 +4970,29 @@ export interface RifaFila {
   detalle?: RifaDetalle | null;
 }
 
+export interface RifaHallada {
+  codigo: string;
+  nombre: string | null;
+  categoria: string | null;
+  /** Código del grupo: con él se pone el dibujo si no hay foto. */
+  grupo: string | null;
+  es_combo: boolean;
+  portada_url: string | null;
+  rifador: RifadorTarjeta;
+  precio: number | null;
+  moneda: string;
+  /** Fecha y hora ISO 8601. */
+  fecha_sorteo: string | null;
+  /** El nombre de la lotería con que juega. */
+  loteria: string | null;
+  /** Dónde se vende. */
+  lugar: string;
+  puede_comprar_aqui: boolean | null;
+  /** Solo al buscar un código sale una que ya no está en venta. */
+  estado: string;
+  estado_texto: string;
+}
+
 export interface RifaInicio {
   codigo: string;
   nombre: string | null;
@@ -5044,6 +5110,20 @@ export interface RifadorFicha {
   premios_entregados: number;
   /** Código público y estable del rifador («US-100214») */
   id?: string | null;
+}
+
+export interface RifadorHallado {
+  /** Código público del rifador («US-100214») */
+  codigo: string;
+  nombre: string;
+  /** Vacío si no eligió uno. */
+  alias: string | null;
+  ciudad: string | null;
+  verificado: boolean;
+  foto_url: string | null;
+  /** 0: hoy no tiene rifas, pero se le puede seguir. */
+  rifas_en_venta: number;
+  lo_sigo: boolean;
 }
 
 export interface RifadorPanel {
@@ -7882,7 +7962,7 @@ export interface Operaciones {
       /** Tramo: hasta esta cantidad de boletos. */
       cantidad_max?: number | null;
       loteria?: string | null;
-      /** Busca un premio o un rifador. */
+      /** Premio, rifador, ciudad, lotería, categoría o código. Sin tildes también. */
       q?: string | null;
       /** recomendadas: primero tus intereses (con sesión), luego el sorteo más cercano. cercania: primero las de tu municipio, luego las de tu departamento y luego las de todo el país. */
       orden?: 'sorteo_cercano' | 'precio' | 'recientes' | 'mas_vendidas' | 'recomendadas' | 'cercania';
@@ -7904,6 +7984,32 @@ export interface Operaciones {
     };
     cuerpo: never;
     salida: CatalogoSalida;
+  };
+  /** Buscar rifadores y rifas mientras se escribe (C1) · fuera_del_plan */
+  'GET /buscar': {
+    ruta: never;
+    consulta: {
+      /** Premio, rifador, alias, ciudad, lotería, categoría o código. */
+      q: string;
+      /** Para seguir bajando por una de las dos. */
+      solo?: ('rifas' | 'rifadores') | null;
+      /** true: tal como está escrito, sin arreglar una letra mal. */
+      exacto?: boolean;
+      /** Dónde está quien mira: código DANE del municipio (por omisión, el de su registro) */
+      municipio?: string | null;
+      /** Si no se sabe el municipio: código DANE del departamento. */
+      departamento?: string | null;
+      pais?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: BusquedaSalida;
   };
   /** Ficha de la rifa (C2) · C2 · listo */
   'GET /rifas/{codigo}': {
@@ -8753,10 +8859,13 @@ export interface Operaciones {
     consulta: {
       /** Si el almacén da enlaces firmados, responde 307 al archivo (15 minutos) en vez de mandarlo. */
       enlace?: boolean;
+      /** Una foto propia, más liviana y en WebP: 320, 800 o 1600. */
+      ancho?: Ancho | null;
     };
     encabezados: {
       Range?: string | null;
       'If-Range'?: string | null;
+      'If-None-Match'?: string | null;
       authorization?: string | null;
     };
     cuerpo: never;
@@ -15568,6 +15677,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /admin/rifas/{codigo}/premios/{premio_id}/aceptacion/aprobacion': { metodo: 'POST', ruta: '/admin/rifas/{codigo}/premios/{premio_id}/aceptacion/aprobacion', operacion: 'aceptar_papel_aprobacion_admin_rifas__codigo__premios__premio_id__aceptacion_aprobacion_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'POST /admin/rifas/{codigo}/premios/{premio_id}/aceptacion/rechazo': { metodo: 'POST', ruta: '/admin/rifas/{codigo}/premios/{premio_id}/aceptacion/rechazo', operacion: 'aceptar_papel_rechazo_admin_rifas__codigo__premios__premio_id__aceptacion_rechazo_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
   'GET /rifas': { metodo: 'GET', ruta: '/rifas', operacion: 'catalogo_rifas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /buscar': { metodo: 'GET', ruta: '/buscar', operacion: 'buscar_buscar_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /rifas/{codigo}': { metodo: 'GET', ruta: '/rifas/{codigo}', operacion: 'ficha_rifas__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /rifas/{codigo}/garantias': { metodo: 'GET', ruta: '/rifas/{codigo}/garantias', operacion: 'garantias_rifas__codigo__garantias_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/operador/modo': { metodo: 'GET', ruta: '/admin/operador/modo', operacion: 'modo_admin_operador_modo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },

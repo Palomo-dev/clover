@@ -10,12 +10,13 @@
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { BarraPestanas as BarraPestanasSistema, BarraSitio, Buscador, Avatar, MenuSitio, useIdioma, type SeccionSitio, type Traducir } from '@clover/ui-web';
+import { BarraPestanas as BarraPestanasSistema, BarraSitio, Avatar, MenuSitio, useIdioma, type SeccionSitio, type Traducir } from '@clover/ui-web';
 import { useHidratado, useSesion } from '@/datos/proveedor';
 import { useConsulta } from '@/datos/consulta';
 import { useControl, useExcluida } from '@/datos/control';
 import { Firma, Icono, Responsable } from './basicos';
 import { FilaMenu, MenuEmergente } from './kit/menu';
+import { BuscadorVivo, hrefResultados } from './busqueda';
 import { BotonCiudad } from './compra2026/lugar';
 import { IconoLugar } from './compra2026/iconos';
 import { CampanaAvisos, EnlaceAvisos } from './cuenta2026/avisos';
@@ -186,29 +187,17 @@ function BuscadorSitio() {
   const router = useRouter();
   const ruta = usePathname();
   const parametros = useSearchParams();
-  const { t } = useIdioma();
-  const enRifas = ruta === '/rifas';
-  const q = enRifas ? (parametros.get('q') ?? '') : '';
-  const [valor, setValor] = useState(q);
-  const [previo, setPrevio] = useState(q);
-  if (q !== previo) {
-    setPrevio(q);
-    setValor(q);
-  }
   return (
-    <Buscador
+    <BuscadorVivo
       className="cw-sup__buscador"
-      etiqueta={t('Busca un premio o un rifador')}
-      valor={valor}
-      alCambiar={(v) => {
-        setValor(v);
-        if (v === '' && q) {
-          const resto = new URLSearchParams(parametros.toString());
-          resto.delete('q');
-          router.replace(`/rifas${resto.size ? `?${resto}` : ''}`, { scroll: false });
-        }
+      q={ruta === '/rifas' ? (parametros.get('q') ?? '') : ''}
+      alBorrar={() => {
+        const resto = new URLSearchParams(parametros.toString());
+        resto.delete('q');
+        resto.delete('tal');
+        router.replace(`/rifas${resto.size ? `?${resto}` : ''}`, { scroll: false });
       }}
-      alBuscar={(v) => router.push(v.trim() ? `/rifas?q=${encodeURIComponent(v.trim())}` : '/rifas')}
+      alBuscar={(q) => router.push(q ? hrefResultados(q) : '/rifas')}
     />
   );
 }

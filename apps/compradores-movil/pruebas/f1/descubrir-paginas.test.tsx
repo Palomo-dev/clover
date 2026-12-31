@@ -3,6 +3,9 @@ import type { ElementoDescubrir, PaginaDescubrir, PedidoDescubrir, PropuestaGust
 import type * as React from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { AccessibilityInfo, AppState, Share, type AppStateStatus } from "react-native";
+import { router } from "expo-router";
+import { guardarPreferencia } from "@/datos/preferencias";
+import { olvidarCiudad } from "@/estado/ciudad";
 import C17Descubrir from "@/pantallas/f1/C17Descubrir";
 import { crearRepoPrueba } from "../utilidades";
 import { conParametros, limpiar, pintar } from "./ayuda";
@@ -56,11 +59,14 @@ jest.mock("expo-video", () => ({
 jest.mock("expo-linking", () => ({ createURL: (ruta: string) => `clover://${ruta}` }));
 
 const ALTO = 761;
+const elegirCali = () => guardarPreferencia("ciudad", JSON.stringify({ elegida: { municipio: "76001", nombre: "Cali", departamento: "Valle del Cauca", origen: "elegida" }, recientes: [] }));
 const PROPUESTA: PropuestaGusto = { categoria: "motos", nombre: "Motos", texto: "Has visto varias motos, ¿quieres ver más?" };
 let cambiarEstadoApp: (e: AppStateStatus) => void = () => undefined;
 
 beforeEach(() => {
   limpiar();
+  guardarPreferencia("ciudad", "");
+  olvidarCiudad();
   mockFoco.si = true;
   mockJugadores.clear();
   jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
@@ -87,8 +93,8 @@ const reproducir = (id: string, segundo: number) =>
   });
 
 /** Páginas con los videos `v0…`, todos con reproductor salvo los de `sinFuente`. */
-async function armar(paginas: number[], { sinFuente = [] as string[] } = {}) {
-  const repo = crearRepoPrueba();
+async function armar(paginas: number[], { sinFuente = [] as string[], conSesion = true } = {}) {
+  const repo = crearRepoPrueba({ sesionIniciada: conSesion });
   const base = (await repo.descubrirPagina()).items;
   let n = 0;
   const listas = paginas.map((cuantos) =>
@@ -159,8 +165,22 @@ describe("cargar más", () => {
     expect(pedir).toHaveBeenCalledTimes(2);
   });
 
+  it("sin ciudad dice por qué no hay videos y deja elegirla; al elegirla se piden los de allá", async () => {
+    const { repo, pedir } = await armar([0], { conSesion: false });
+    await pintar(<C17Descubrir />, { repositorio: repo });
+    await fireEvent(await screen.findByTestId("c17-area"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: ALTO } } });
+    expect(await screen.findByText("Solo ves los videos de todo el país")).toBeTruthy();
+    expect(screen.queryByText("Todavía no hay videos")).toBeNull();
+    expect(pedir).toHaveBeenLastCalledWith({});
+    await fireEvent.press(screen.getByText("Elegir mi ciudad"));
+    expect(router.push).toHaveBeenCalledWith("/ciudad");
+    await act(async () => elegirCali());
+    await waitFor(() => expect(pedir).toHaveBeenLastCalledWith({ municipio: "76001" }));
+  });
+
   it("sin ningún video publicado no dice que los viste todos", async () => {
     const { repo } = await armar([0]);
+    elegirCali();
     await pintar(<C17Descubrir />, { repositorio: repo });
     await fireEvent(await screen.findByTestId("c17-area"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: ALTO } } });
     expect(await screen.findByText("Todavía no hay videos")).toBeTruthy();

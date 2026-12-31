@@ -5,7 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ErrorRepositorio, conPlan, type BorradorRifa, type PlanPremios, type ReglasRifa, type RepositorioRifadores } from "@clover/datos-rifadores";
 import { useRepositorio } from "@/datos/repositorio";
-import { sembrarDesdeBorrador } from "@/flujos/f5/almacen";
+import { reiniciarF5, sembrarDesdeBorrador } from "@/flujos/f5/almacen";
 import { alCambiarBorrador } from "./cambioDeBorrador";
 
 interface EstadoBorrador {
@@ -75,7 +75,11 @@ export function ProveedorBorrador({ children, hoy: hoyInicial }: { children: Rea
       enRepo.current = b?.id ?? null;
       const inicial = b ?? nuevo();
       // Con la API los archivos del borrador ya están arriba: sus referencias llenan el asistente.
-      if (b && repo.origen === "api") sembrarDesdeBorrador(b);
+      // Sin borrador se empieza en blanco: los archivos de la rifa anterior no pasan a la nueva.
+      if (repo.origen === "api") {
+        if (b) sembrarDesdeBorrador(b);
+        else reiniciarF5();
+      }
       actual.current = inicial;
       setBorrador(inicial);
       setReglas(r);
@@ -165,9 +169,14 @@ export function ProveedorBorrador({ children, hoy: hoyInicial }: { children: Rea
     poner(nuevo());
   }, [repo, poner]);
 
+  // Al salir del asistente (también con el gesto de volver) se guarda lo que estaba por guardar.
+  const alSalir = useRef(guardar);
+  useEffect(() => {
+    alSalir.current = guardar;
+  }, [guardar]);
   useEffect(
     () => () => {
-      if (pendiente.current) clearTimeout(pendiente.current);
+      if (pendiente.current) void alSalir.current();
     },
     [],
   );

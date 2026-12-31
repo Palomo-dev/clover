@@ -26,7 +26,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from app.core.db import Base
 from app.core.estados import MaquinaEstados
-from app.core.modelos_comunes import check_enum, creado_en, id_uuid
+from app.core.modelos_comunes import check_enum, creado_en, id_uuid, para_buscar
 
 
 class EstadoRifa(StrEnum):
@@ -184,6 +184,7 @@ class Rifa(Base):
         check_enum("tipo_sorteo", TipoSorteo),
         Index("ix_rifas_rifador_estado", "rifador_id", "estado"),
         Index("ix_rifas_estado_sorteo", "estado", "fecha_sorteo"),
+        Index("ix_rifas_buscar", text("nombre_buscar gin_trgm_ops"), postgresql_using="gin"),
         Index("ix_rifas_envio", "rifador_id", "enviada_en", postgresql_where=text("enviada_en IS NOT NULL")),
     )
 
@@ -207,6 +208,7 @@ class Rifa(Base):
     nombre_automatico: Mapped[bool] = mapped_column(nullable=False, default=True, server_default=text("true"))
     quien_paga_gastos: Mapped[str | None] = mapped_column(String(12))
     nombre_premio: Mapped[str | None] = mapped_column(String(60))
+    nombre_buscar: Mapped[str | None] = para_buscar("nombre_premio")
     categoria: Mapped[str | None] = mapped_column(String(60))
     descripcion: Mapped[str | None] = mapped_column(String(600))
     valor_premio: Mapped[int | None]
@@ -295,12 +297,14 @@ class PremioRifa(Base):
         # Diferida: reordenar cambia varios `orden` en la misma transacción.
         UniqueConstraint("rifa_id", "orden", name="uq_premios_rifa_orden", deferrable=True, initially="DEFERRED"),
         Index("ix_premios_rifa_categoria", "categoria"),
+        Index("ix_premios_rifa_buscar", text("nombre_buscar gin_trgm_ops"), postgresql_using="gin"),
     )
 
     id: Mapped[uuid.UUID] = id_uuid()
     rifa_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rifas.id", ondelete="CASCADE"), index=True, nullable=False)
     orden: Mapped[int] = mapped_column(SmallInteger, nullable=False)  # 1: la portada
     nombre: Mapped[str | None] = mapped_column(String(60))
+    nombre_buscar: Mapped[str | None] = para_buscar("nombre")
     categoria: Mapped[str | None] = mapped_column(String(60))
     descripcion: Mapped[str | None] = mapped_column(String(600))
     valor: Mapped[int | None]

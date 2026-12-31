@@ -8,6 +8,8 @@ export interface DatosImagen {
   lineas: readonly string[];
   nivel: string;
   legal: string;
+  /** La foto del premio, si tiene: llena la mitad de arriba. */
+  foto?: string | null;
 }
 
 export const MEDIDAS = { historia: [1080, 1920], publicacion: [1080, 1350] } as const;
@@ -45,6 +47,17 @@ function png(c: HTMLCanvasElement): Promise<Blob> {
   return new Promise((bien, mal) => c.toBlob((b) => (b ? bien(b) : mal(new Error('Sin imagen'))), 'image/png'));
 }
 
+/** Dibuja la foto llenando la caja, recortada por el centro. */
+async function cubrir(x: CanvasRenderingContext2D, url: string, ancho: number, alto: number) {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const escala = Math.max(ancho / img.naturalWidth, alto / img.naturalHeight);
+  const w = ancho / escala;
+  const h = alto / escala;
+  x.drawImage(img, (img.naturalWidth - w) / 2, (img.naturalHeight - h) / 2, w, h, 0, 0, ancho, alto);
+}
+
 /** Escribe un texto partido en renglones y devuelve dónde terminó. */
 function escribir(x: CanvasRenderingContext2D, texto: string, izquierda: number, arriba: number, ancho: number, interlinea: number): number {
   let y = arriba;
@@ -72,7 +85,8 @@ export async function imagenPieza(tipo: 'historia' | 'publicacion', d: DatosImag
   x.fillRect(0, 0, ancho, alto);
   x.fillStyle = tema('--cl-energia');
   x.fillRect(0, 0, ancho, foto);
-  const dibujo = vista.querySelector<SVGSVGElement>('.cl-foto__caja svg');
+  if (d.foto) await cubrir(x, d.foto, ancho, foto);
+  const dibujo = d.foto ? null : vista.querySelector<SVGSVGElement>('.cl-foto__caja svg');
   if (dibujo) {
     const caja = 420;
     x.fillStyle = tema('--cl-lienzo');

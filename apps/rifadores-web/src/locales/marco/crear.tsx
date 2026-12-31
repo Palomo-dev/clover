@@ -8,13 +8,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { formatearCantidad, formatearFecha, type BorradorRifa } from '@clover/datos-rifadores';
-import { Boton, FotoPremio, Icono, TextoApp } from '@clover/ui-web';
+import { Boton, Icono, TextoApp } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { Dialogo } from '../kit/dialogo';
 import { MiniaturaPremio } from '../kit/miniatura';
 import { avanceDeBorrador, PASOS } from '@/locales/f5/pasos';
 import type { DatosMenu } from './navegacion';
+import { PortadaPremio } from '@/locales/kit/miniatura';
 
 export const RUTAS_CREAR = PASOS.map((p) => p.ruta);
 
@@ -127,7 +128,7 @@ function Crear({ alCerrar, cupoFijo }: { alCerrar: () => void; cupoFijo: DatosMe
       {borrador ? (
         <div className="rw-crear__borrador">
           <span className="rw-crear__foto">
-            <FotoPremio proporcion="1:1" tamanoIcono={24} />
+            <PortadaPremio premio={borrador.premio} ancho={320} proporcion="1:1" tamanoIcono={24} />
           </span>
           <div>
             <b>{borrador.premio.nombre?.trim() || 'Tu rifa sin nombre'}</b>
@@ -204,7 +205,7 @@ function EnCualRifa({ alCerrar }: { alCerrar: () => void }) {
           {filas.map(({ rifa, de }) => (
             <li key={rifa.id}>
               <Link href={`/rifas/${encodeURIComponent(rifa.id)}/regalos${de.puedeCrear ? '/nuevo' : ''}`} onClick={alCerrar}>
-                <MiniaturaPremio categoria={rifa.premio.categoria} tono="menta" />
+                <MiniaturaPremio premio={rifa.premio} tono="menta" />
                 <span>
                   <b>{rifa.titulo}</b>
                   <small>

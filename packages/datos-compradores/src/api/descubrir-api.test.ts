@@ -38,6 +38,20 @@ describe('Descubrir por páginas', () => {
   });
 });
 
+describe('La ciudad que eligió', () => {
+  it('va en todas las páginas, con cuenta y sin cuenta', async () => {
+    const vacia = { 'GET /descubrir': { cuerpo: { items: [], hay_mas: false, siguiente_cursor: null } } };
+    const { repo, llamadas } = repoDePrueba(vacia);
+    await repo.descubrirPagina({ municipio: '76001' });
+    await repo.descubrirPagina({ municipio: '76001', cursor: 'abc' });
+    await repo.descubrir({ municipio: '76001' });
+    const invitado = conInvitado(repo, almacen({ intereses: [], siguiendo: [], guardadas: [] }));
+    await invitado.descubrirPagina({ municipio: '76001' });
+    await invitado.descubrir({ municipio: '76001' });
+    expect(llamadas.map((l) => l.consulta)).toEqual([{ municipio: '76001' }, { cursor: 'abc', municipio: '76001' }, { municipio: '76001' }, { municipio: '76001' }, { municipio: '76001' }]);
+  });
+});
+
 describe('«Siguiendo»', () => {
   it('con cuenta el servidor da solo esos videos', async () => {
     const { repo, llamadas } = repoDePrueba({ 'GET /descubrir': { cuerpo: { items: [], hay_mas: false, siguiente_cursor: null } } });

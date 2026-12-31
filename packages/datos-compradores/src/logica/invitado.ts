@@ -4,6 +4,7 @@
  */
 import { ErrorDatos, type ElementoDescubrir, type RepositorioCompradores } from '../repositorio';
 import type { Categoria, Id, Rifa } from '../tipos';
+import { conSeguido } from './busqueda';
 
 export interface LoDelInvitado {
   intereses: Categoria[];
@@ -132,8 +133,8 @@ export function conInvitado<R extends RepositorioCompradores>(repo: R, almacen: 
         throw e;
       }
     },
-    async descubrir() {
-      return primeroLoSuyo((await repo.descubrir()).map(conLoSuyo), (x) => x.rifa);
+    async descubrir(desde) {
+      return primeroLoSuyo((await repo.descubrir(desde)).map(conLoSuyo), (x) => x.rifa);
     },
     // Aquí no se reordena: el servidor mezcla con sus intereses y la lista va por páginas.
     async descubrirPagina(pedido = {}) {
@@ -154,6 +155,10 @@ export function conInvitado<R extends RepositorioCompradores>(repo: R, almacen: 
     async rifas(filtro) {
       const lista = await repo.rifas(filtro);
       return (filtro?.orden ?? 'recomendadas') === 'recomendadas' ? primeroLoSuyo(lista, (x) => x) : lista;
+    },
+    async buscar(q, opciones) {
+      const h = await repo.buscar(q, opciones);
+      return leer().siguiendo.reduce((x, id) => conSeguido(x, id, true), h);
     },
     async rifador(id) {
       const r = await repo.rifador(id);

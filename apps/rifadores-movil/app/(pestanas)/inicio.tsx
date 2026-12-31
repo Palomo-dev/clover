@@ -27,16 +27,15 @@ import {
   Boton,
   BotonIcono,
   CajaIcono,
-  dibujoCategoria,
   Enlace,
   ErrorCarga,
   Esqueleto,
   Etiqueta,
   Fila,
-  FotoPremio,
+  PortadaPremio,
   Grupo,
   Icono,
-  MiniaturaPremio,
+  MiniaturaDePremio,
   Pantalla,
   Progreso,
   Seccion,
@@ -434,7 +433,7 @@ function Inicio() {
           {enRevision ? (
             <Grupo>
               <Fila
-                izquierda={<MiniaturaPremio categoria={enRevision.premio.categoria} tono="pino" />}
+                izquierda={<MiniaturaDePremio premio={enRevision.premio} tono="pino" />}
                 marca
                 titulo={enRevision.titulo}
                 detalle={`En revisión, enviada el ${formatearFecha(enRevision.enviada ?? RIFA_EN_REVISION.enviada)}`}
@@ -447,7 +446,7 @@ function Inicio() {
               {enCurso.map((r) => (
                 <Fila
                   key={r.id}
-                  izquierda={<MiniaturaPremio categoria={r.premio.categoria} tono="pino" />}
+                  izquierda={<MiniaturaDePremio premio={r.premio} tono="pino" />}
                   marca
                   titulo={r.titulo}
                   detalle={r.estado === "En revisión" && r.enviada ? `En revisión, enviada el ${formatearFecha(r.enviada)}` : r.estado}
@@ -564,8 +563,8 @@ function TarjetaRifa({ rifa, hoy }: { rifa: Rifa; hoy?: string }) {
       style={{ padding: 0, gap: 0 }}
     >
       <View>
-        <FotoPremio
-          categoria={dibujoCategoria(rifa.premio.categoria)}
+        <PortadaPremio
+          premio={rifa.premio}
           style={{ height: 168, aspectRatio: undefined, borderTopLeftRadius: radio.tarjeta, borderTopRightRadius: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}
         />
         <View style={{ position: "absolute", left: 14, right: 14, top: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: espacio[2] }}>

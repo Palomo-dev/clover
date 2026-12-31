@@ -674,6 +674,7 @@ class NumeroVendido(BaseModel):
 class HistorialFila(BaseModel):
     codigo: str
     nombre: str | None
+    portada: str | None = Field(description="La foto del premio (ARC-…), por GET /archivos/{referencia}/contenido")
     estado: str
     estado_visible: str
     nivel_garantias: str | None = Field(description="«verificada» o «cinco_garantias»")

@@ -52,6 +52,7 @@ beforeEach(async () => {
   h.consulta = '';
   h.comprador = null;
   window.sessionStorage.clear();
+  window.localStorage.removeItem('clover-lugar');
   elementos = await h.repo.descubrir();
   vi.useFakeTimers();
 });
@@ -62,6 +63,9 @@ afterEach(() => {
   vi.restoreAllMocks();
   window.matchMedia = matchMediaOriginal;
 });
+
+const enCali = () =>
+  window.localStorage.setItem('clover-lugar', JSON.stringify({ elegida: { municipio: '76001', nombre: 'Cali', departamento: 'Valle del Cauca', origen: 'elegida' }, recientes: [] }));
 
 async function montar() {
   const r = render(<Descubrir />);
@@ -419,7 +423,21 @@ describe('C17 · por páginas', () => {
     expect(anuncio()).toBe('Video 2');
   });
 
+  it('sin ciudad dice por qué no hay videos y deja elegirla; con ella se piden los de allá', async () => {
+    const pedir = conPaginas([0]);
+    await montar();
+    expect(screen.getByRole('heading', { name: 'Solo ves los videos de todo el país' })).toBeTruthy();
+    expect(pedir).toHaveBeenLastCalledWith({});
+    fireEvent.click(screen.getByRole('button', { name: 'Elegir mi ciudad' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    enCali();
+    await act(async () => void window.dispatchEvent(new Event('storage')));
+    await llegar();
+    expect(pedir).toHaveBeenLastCalledWith({ municipio: '76001' });
+  });
+
   it('sin ningún video publicado no dice que los viste todos', async () => {
+    enCali();
     conPaginas([0]);
     await montar();
     expect(screen.queryByRole('heading', { name: 'Viste todos los videos' })).toBeNull();

@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { buscarTamano, formatearCantidad, formatearPesos } from "@clover/datos-rifadores";
 import { useCarga } from "@/datos/repositorio";
 import { useBorrador } from "@/estado/borrador";
-import { Boton, Cargando, ErrorCarga, Fila, FotoPremio, Lista, Pantalla, Tarjeta, Texto, Vacio, dibujoCategoria } from "@/locales";
+import { Boton, Cargando, ErrorCarga, Fila, Lista, Pantalla, PortadaPremio, Tarjeta, Texto, Vacio } from "@/locales";
 import { claro, color, espacio, esquina, radio, sombra } from "@/tema";
 import { sinCortar } from "@/flujos/f5/componentes";
 import { useParametrosF5, useSembrar } from "@/flujos/f5/variante";
@@ -33,7 +33,7 @@ export default function VistaMinima() {
       ) : (
         <>
           <View style={[esquina.tarjeta, sombra.tarjeta, { backgroundColor: color.lienzo, overflow: "hidden" }]}>
-            {b.combo ? <MosaicoCombo premios={b.combo.premios} alto={190} style={{ borderRadius: 0 }} /> : <FotoPremio categoria={dibujoCategoria(b.premio.categoria)} style={{ height: 190 }} />}
+            {b.combo ? <MosaicoCombo premios={b.combo.premios} alto={190} style={{ borderRadius: 0 }} /> : <PortadaPremio premio={b.premio} style={{ height: 190 }} />}
             <View style={{ padding: 18, gap: 2 }}>
               <Texto nivel="h2">{b.premio.nombre || "Tu rifa"}</Texto>
               <Texto nivel="pie" tono="secundario">

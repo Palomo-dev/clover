@@ -23,6 +23,7 @@ import '@/estilos/asistente.css';
 import '@/estilos/tanda2-compra.css';
 import '@/estilos/tanda2-cuenta.css';
 import '@/estilos/control.css';
+import '@/estilos/busqueda.css';
 import { ProveedorControl } from '@/datos/control';
 import { ProveedorDatos } from '@/datos/proveedor';
 import { ProveedorIdiomaApp } from '@/idiomas';

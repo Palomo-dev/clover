@@ -19,7 +19,7 @@ jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
 export const MOTO = "moto-yamaha-mt03";
 export const CARRO = "carro-electrico-2027";
 
-export const rutas = router as unknown as Record<"push" | "replace" | "back" | "navigate" | "dismissAll", jest.Mock>;
+export const rutas = router as unknown as Record<"push" | "replace" | "back" | "navigate" | "dismissAll" | "dismissTo", jest.Mock>;
 
 export function conParametros(p: Record<string, string>) {
   (useLocalSearchParams as jest.Mock).mockReturnValue(p);

@@ -250,3 +250,19 @@ def test_filtro_de_tarjetas(texto, esperado) -> None:
 def test_filtro_de_salida(texto, senal) -> None:
     senales = filtros.senales_salida(texto)
     assert (senal in senales) if senal else senales == []
+
+
+def test_el_texto_sale_sin_marcas_de_formato(cliente, db) -> None:
+    """La app lo muestra tal cual: nada de asteriscos ni títulos."""
+    dicho = "## Tu guion\n\n**00:00–00:05**\n* El premio de frente.\n- Tú a cuadro.\n5 * 3 = 15"
+    _, token = crear_usuario(db)
+    proveedores.usar_en_pruebas(
+        proveedores.ProveedorClaude(cliente=ClienteFalso([_resp([_bloque("text", text=dicho)])]))
+    )
+    m = preguntar(cliente, token, conversar(cliente, token), "Hola").json()
+    assert m["texto"] == "Tu guion\n\n00:00–00:05\n• El premio de frente.\n• Tú a cuadro.\n5 * 3 = 15"
+
+
+def test_pide_no_repetir_lo_que_ya_sale_en_tarjetas() -> None:
+    for sistema in (proveedores.SISTEMA_COMPRADOR, proveedores.SISTEMA_RIFADOR):
+        assert "sin asteriscos" in sistema and "no repitas" in sistema.replace("no las repitas", "no repitas")

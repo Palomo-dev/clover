@@ -57,7 +57,7 @@ export function SeccionRifas({ d, alAbrir }: { d: DatosHistorial; alAbrir: (r: R
                 titulo={r.titulo}
                 detalle={`Sorteo ${formatearFecha(r.fechaSorteo)} · ${formatearCantidad(r.vendidos)} de ${formatearCantidad(r.boletos)}`}
                 dato={`${formatearPesos(r.vendidos * r.precio)} vendidos`}
-                categoria={r.premio.categoria}
+                premio={r.premio}
                 tono="pino"
                 lado={64}
                 linea={i > 0}
@@ -90,7 +90,7 @@ function ListaAnteriores({ rifas, onAbrir }: { rifas: readonly RifaPasada[]; onA
           titulo={r.titulo}
           detalle={`Sorteo ${formatearFecha(r.fechaSorteo)} · ${estadoPasada(r)}`}
           dato={`${formatearPesos(r.vendidos * r.precio)} vendidos`}
-          categoria={r.titulo}
+          premio={{ categoria: r.titulo, fotosRef: r.fotosRef }}
           tono={tonoPremio(i)}
           lado={64}
           linea={i > 0}

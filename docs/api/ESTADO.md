@@ -682,6 +682,7 @@ Además, implementados fuera del plan:
 - `GET /admin/sorteos/proximos`
 - `GET /admin/sorteos/proximos/{codigo}`
 - `GET /admin/verificaciones/{verificacion_id}`
+- `GET /buscar`
 - `GET /cuenta/rifas-guardadas`
 - `GET /identidad/avance`
 - `GET /municipios/cercano`
