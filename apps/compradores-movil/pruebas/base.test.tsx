@@ -22,7 +22,7 @@ describe("base de la app", () => {
   it("el boleto muestra el número con todas sus cifras", async () => {
     await render(
       <ProveedorDePrueba>
-        <Boleto rifa="Moto Yamaha MT-03 2027" numero="00427" codigo="CLV-0427-7KQ2" sorteo="15/01/2027 · 23:00" valor="$ 80.000" titular="Laura Restrepo" loteria="Medellín" estado="vigente" />
+        <Boleto rifa="Moto Yamaha MT-03 2027" numero="00427" codigo="CLV-0427-7KQ2" sorteo="15/01/2027 · 23:00" valor="$ 80.000" titular="Laura Restrepo" loteria="Lotería de Medellín" estado="vigente" />
       </ProveedorDePrueba>,
     );
     expect(screen.getByText("00427")).toBeTruthy();

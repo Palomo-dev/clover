@@ -399,7 +399,7 @@ function ConGanador(c: Comun) {
       <BloqueGanador
         boleto={r.numero}
         definitivo
-        nombre={r.ganador ? `${r.ganador.nombre} · ${r.ganador.ciudad}` : "Boleto vendido"}
+        nombre={r.ganador ? [r.ganador.nombre, r.ganador.ciudad].filter(Boolean).join(" · ") : "Boleto vendido"}
         detalle="No tienes que registrar nada: el resultado y su prueba ya quedaron guardados."
       />
       <Seccion titulo="Lo que sigue" style={{ marginTop: espacio[2] }}>

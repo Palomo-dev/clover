@@ -56,6 +56,17 @@ describe("mientras se juega", () => {
     expect(screen.queryByText("Ver la prueba completa")).toBeNull();
   });
 
+  it("si la señal arranca antes de la hora, ya está en vivo; si sigue después del número, no dice que terminó", async () => {
+    await abrir(Sorteo, "en_vivo", (s) => ({ ...s, momento: "antes" }));
+    expect(await screen.findByText("En vivo")).toBeTruthy();
+    expect(screen.getByText("Ya casi empieza")).toBeTruthy();
+    expect(screen.queryByText("Aún no empieza")).toBeNull();
+    await screen.unmount();
+    await abrir(Sorteo, "resultado", (s) => ({ ...s, ...(s.transmision ? { transmision: { ...s.transmision, estado: "en_vivo" as const } } : {}) }));
+    expect(await screen.findByText("En vivo")).toBeTruthy();
+    expect(screen.queryByText("Terminó")).toBeNull();
+  });
+
   it("apenas llega, muestra el número y que falta mirar si se vendió", async () => {
     await abrir(Sorteo, "numero_recibido");
     expect(await screen.findByText("Llegó el número")).toBeTruthy();

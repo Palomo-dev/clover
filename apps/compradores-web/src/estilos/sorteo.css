@@ -130,6 +130,7 @@ p.cw-huella-2026{max-width:none;padding:14px 16px;border-radius:var(--cl-esquina
 .cw-numerados{display:flex;flex-direction:column;gap:10px;margin:16px 0 0;padding:0;list-style:none;counter-reset:paso}
 .cw-numerados > li{display:flex;gap:12px;max-width:none;counter-increment:paso}
 .cw-numerados > li::before{content:counter(paso);flex:none;width:18px;font-family:var(--cl-familia-marca);font-size:1.125rem;line-height:1.5rem;font-weight:800;color:var(--cl-texto-secundario)}
+.cw-numerados > li > div{min-width:0;overflow-wrap:anywhere}
 .cw-numerados b{font-weight:600}
 .cw-numerados p{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
 

@@ -210,7 +210,7 @@ export default function C10DetalleBoleto() {
         sorteoAntes={rifa.cambioFecha ? fecha(rifa.cambioFecha.antes) : undefined}
         alCopiar={() => void copiar()}
         alAbrirQr={() => setQrGrande(true)}
-        loteria={rifa.loteria}
+        loteria={nombreLoteria(rifa.loteria)}
         valor={pesos(b.valor, b.moneda)}
         titular={b.titular}
         estado={ESTADO_BOLETO[b.estado]}
@@ -464,7 +464,7 @@ export function pasosLinea(d: {
       titulo: "Resultado",
       hecho: resultadoHecho,
       texto: r && d.ganadorNumero
-        ? `Premio mayor ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ""}. Ganó el ${d.ganadorNumero}.`
+        ? `${rifa.loteria ? "Premio mayor" : "Número al azar"} ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ""}. Ganó el ${d.ganadorNumero}.`
         : "Lo publicamos aquí cuando lo confirmemos en dos fuentes.",
     },
     {

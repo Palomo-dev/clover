@@ -70,7 +70,7 @@ export function ConducirSorteo({
     ...(hrefReprogramar ? { accion: <BotonEnlace href={hrefReprogramar}>{textoReprogramar}</BotonEnlace> } : {}),
     antes: `Sorteo con número aleatorio · ${d.id}`,
     titulo: d.nombre,
-    detalle: `${hoy ? "Hoy " : ""}${fecha(d.sorteo)} · ${hora(d.sorteo)} · ${d.autorizacion}${porArmar || d.momento === "armado" ? ` · ${d.rifador}` : ""}`,
+    detalle: `${hoy ? "Hoy " : ""}${fecha(d.sorteo)} · ${hora(d.sorteo)}${d.autorizacion ? ` · ${d.autorizacion}` : ""}${porArmar || d.momento === "armado" ? ` · ${d.rifador}` : ""}`,
   };
   const pasos = (
     <Pieza titulo="Pasos">
@@ -330,7 +330,7 @@ export function ConducirSorteo({
         {...marco}
         derecha={
           <Etiq
-            texto={r.pruebaVerificada ? "Prueba verificada por el contrato" : "Prueba sin verificar"}
+            texto={r.pruebaVerificada ? "Prueba verificada" : "Prueba sin verificar"}
             tono={r.pruebaVerificada ? "exito" : "alerta"}
             icono={r.pruebaVerificada ? "check" : "cerrar"}
           />

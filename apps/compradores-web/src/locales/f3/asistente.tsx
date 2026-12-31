@@ -1059,7 +1059,7 @@ function BoletoPagado({ b, nuevo, reserva }: { b?: BoletoConRifa; nuevo?: Boleto
         sorteo={fecha(rifa.fechaSorteo)}
         valor={pesos(boleto.valor, boleto.moneda)}
         titular={boleto.titular}
-        loteria={rifa.loteria}
+        loteria={nombreLoteria(rifa.loteria)}
         nivel={nivelDe(rifa)}
         estado={ESTADO_PIEZA[boleto.estado]}
         codigo={codigo}

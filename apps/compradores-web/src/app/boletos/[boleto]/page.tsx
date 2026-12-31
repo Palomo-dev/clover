@@ -352,7 +352,7 @@ function pasosHistoria({ boleto, rifa, rifador }: BoletoConRifa, linea: EventoLi
       hecho: hecho('Resultado'),
       texto:
         hecho('Resultado') && r
-          ? `Premio mayor ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ''}. Ganó el ${r.numeroGanador}`
+          ? `${rifa.loteria ? 'Premio mayor' : 'Número al azar'} ${r.premioMayor}${r.serie ? `, serie ${r.serie}` : ''}. Ganó el ${r.numeroGanador}`
           : jugo
             ? 'Suele tardar menos de 1 hora'
             : 'Lo publicamos cuando dos fuentes coincidan',

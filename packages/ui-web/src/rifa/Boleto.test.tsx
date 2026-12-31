@@ -8,7 +8,7 @@ const datos = {
   sorteo: "15/01/2027 23:00",
   valor: "$ 80.000",
   titular: "Laura Restrepo",
-  loteria: "Medellín",
+  loteria: "Lotería de Medellín",
 };
 
 describe("Boleto", () => {
@@ -23,6 +23,12 @@ describe("Boleto", () => {
     expect(screen.getByText("0427")).toHaveClass("cl-boleto__numero");
     expect(screen.getByRole("img", { name: "Código QR de marcador" })).toHaveClass("cl-boleto__qr");
     expect(screen.getByText("CLV-7F3K-0427")).toHaveClass("cl-boleto__codigo");
+  });
+
+  it("con número al azar no habla de ninguna lotería", () => {
+    render(<Boleto {...datos} loteria="Número aleatorio" />);
+    expect(screen.getByText("Número aleatorio")).toBeInTheDocument();
+    expect(screen.queryByText(/Lotería/)).toBeNull();
   });
 
   it("horizontal: sin código, con titular y valor a la vista", () => {

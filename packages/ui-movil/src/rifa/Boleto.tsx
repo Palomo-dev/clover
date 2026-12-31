@@ -31,7 +31,7 @@ export interface BoletoProps {
   valor: string;
   /** Se lee siempre y se ve en el horizontal. */
   titular: string;
-  /** "Medellín". */
+  /** Con qué se sortea, completo: "Lotería de Medellín", "Número aleatorio". */
   loteria: string;
   /** "CLV-7F3K-0427". */
   codigo?: string;
@@ -142,7 +142,7 @@ export function Boleto({
   const vertical = orientacion === "vertical";
   const cabecera = CABECERA[estado];
   const apagado = cabecera.tema === "claro";
-  const nombre = `Boleto N.º ${numero}. ${rifa}.${rifador ? ` ${rifador}.` : ""} Sorteo ${sorteo}.${sorteoAntes ? ` Antes: ${sorteoAntes}.` : ""} Valor ${valor}. Titular ${titular}. Lotería de ${loteria}.${
+  const nombre = `Boleto N.º ${numero}. ${rifa}.${rifador ? ` ${rifador}.` : ""} Sorteo ${sorteo}.${sorteoAntes ? ` Antes: ${sorteoAntes}.` : ""} Valor ${valor}. Titular ${titular}. ${loteria}.${
     cabecera.leido
   }${codigo ? ` Código de verificación ${codigo}.` : ""}`;
   const numeral = <CifraMonumental tamano="numero" valor={numero} style={estilos.numero} />;
@@ -180,7 +180,7 @@ export function Boleto({
             </View>
             <View style={[estilos.datos, { borderTopColor: apagado ? temas.claro.bordeControl : temas[cabecera.tema].borde }]}>
               <Texto nivel="metadato" tono="secundario" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {`Lotería de ${loteria}`}
+                {loteria}
               </Texto>
               <View style={{ alignItems: "flex-end" }}>
                 <Texto nivel="metadato" tono="secundario" numberOfLines={1}>

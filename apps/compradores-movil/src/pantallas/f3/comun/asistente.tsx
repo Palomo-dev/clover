@@ -197,7 +197,7 @@ export function BoletoAprobado({ rifa, numero, titular, codigo, rifador, alCopia
       sorteo={fecha(rifa.fechaSorteo)}
       valor={pesos(rifa.precioBoleto, rifa.moneda)}
       titular={titular}
-      loteria={nombreLoteria(rifa.loteria).replace(/^Lotería de(l)? /, "")}
+      loteria={nombreLoteria(rifa.loteria)}
       codigo={codigo}
       estado="vigente"
       alCopiar={alCopiar}

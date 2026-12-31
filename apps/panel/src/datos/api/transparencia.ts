@@ -119,7 +119,7 @@ export function sorteoAleatorioDe(x: J, s: SesionNucleo): SorteoAleatorio {
   if (momento === "falla" && !propuesta) ofrecer("proponer_falla", true, "");
   if (propuesta) ofrecer("aprobar_falla", firma(propuesta.propuesta)?.quien !== s.persona.clave, "La aprueba una persona distinta de quien la propuso.");
   const boletos = numero(so.emitidos) ?? 0;
-  const PUBLICO: Record<string, string> = { pagina: "Página pública", app: "App de compradores", autoridad: "Autoridad", transmision: "Transmisión", rifador: "Rifador", compradores: "Compradores" };
+  const PUBLICO: Record<string, string> = { registro: "Registro público", pagina_publica: "Página pública", ganador: "Quien ganó", pagina: "Página pública", app: "App de compradores", autoridad: "Autoridad", transmision: "Transmisión", rifador: "Rifador", compradores: "Compradores" };
   return {
     id: (texto(rifa.codigo) ?? "") as IdRifa,
     nombre: texto(rifa.nombre) ?? "",
@@ -434,8 +434,8 @@ export function operacionesTransparencia(n: Nucleo): OperacionesTransparencia {
       if (!s) return null;
       const x = await oNada(detalle(token, id));
       if (!x) return null;
-      const equipo = await n.equipo(token);
-      return { ...sorteoAleatorioDe(x, s), puedenAprobar: equipo.filter((p) => p.rol === "operaciones" || p.rol === "cumplimiento" || p.rol === "superadministrador").map((p) => p.clave) };
+      // No se propone a nadie: quien aprobó la rifa no puede armar su sorteo, y eso solo lo sabe el servidor.
+      return sorteoAleatorioDe(x, s);
     },
     armarSorteo: (token, id) => mover(token, id, "/armado", undefined, "Armaste el sorteo. Falta que otra persona lo confirme."),
     aprobarArmado: (token, id) => mover(token, id, "/confirmacion", undefined, "Sorteo armado. La solicitud sale sola a la hora autorizada."),

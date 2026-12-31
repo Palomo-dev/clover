@@ -84,7 +84,8 @@ function Contenido({ sorteo, alAviso }: { sorteo: SorteoRifa; alAviso: (t: strin
       />
     );
   }
-  const cifras = sorteo.rifa.cifras;
+  // Las que cuentan en esta rifa, no las del boleto: con 100 boletos son 2, aunque se escriba 0034.
+  const cifras = c.ejemplo.ultimasCifras.length;
   const pasos = [
     { icono: 'candado', titulo: 'Se cierra la lista', texto: `El ${fechaHora(sorteo.rifa.cierreVentas)} sellamos la lista de boletos vendidos. Desde ahí nadie agrega ni quita uno.` },
     { icono: 'azar', titulo: 'El número sale en vivo', texto: `El ${fechaHora(sorteo.horaAutorizada)} el sistema pide el número solo. Llega con una prueba que nadie puede imitar.` },

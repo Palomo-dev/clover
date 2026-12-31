@@ -25,7 +25,7 @@ export interface BoletoProps extends HTMLAttributes<HTMLElement> {
   valor: string;
   /** Se lee siempre y se ve en el horizontal. */
   titular: string;
-  /** Lotería: «Medellín». */
+  /** Con qué se sortea, completo: «Lotería de Medellín», «Número aleatorio». */
   loteria: string;
   /** Código de verificación: «CLV-7F3K-0427». Solo se ve en el vertical. */
   codigo?: string;
@@ -103,7 +103,7 @@ export function Boleto({
           {rifador && <p className="cl-boleto__rifador">{rifador}</p>}
         </div>
         <p className="cl-boleto__datos">
-          <span>Lotería de {loteria}</span>
+          <span>{loteria}</span>
           <span>
             {sorteo}
             {sorteoAntes && (

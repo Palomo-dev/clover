@@ -285,7 +285,7 @@ function ConGanador({ rifa, dia, alVerPrueba }: Comun & { alVerPrueba: () => voi
     <div className="rw-dos">
       <div className="rw-dos__principal">
         <Bloque tono="trebol" aria-label="Boleto ganador">
-          <Ganador rotulo="Ganó el boleto" numero={r.numero} nombre={r.ganador ? `${r.ganador.nombre} · ${r.ganador.ciudad}` : 'Boleto vendido'} detalle="Clover ya le avisó. No tienes que registrar nada." />
+          <Ganador rotulo="Ganó el boleto" numero={r.numero} nombre={r.ganador ? [r.ganador.nombre, r.ganador.ciudad].filter(Boolean).join(' · ') : 'Boleto vendido'} detalle="Clover ya le avisó. No tienes que registrar nada." />
         </Bloque>
         <Acciones>
           <Boton href={`/rifas/${encodeURIComponent(rifa.id)}/entrega`} comoEnlace={Link}>
