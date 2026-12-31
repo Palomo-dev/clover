@@ -132,12 +132,18 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
             <Pieza titulo="Monitor">
               <Monitor
                 nombre={t.nombre}
+                rifa={t.id}
                 vivo={false}
                 terminada={!!t.terminada}
                 titulo={t.nombre}
                 detalle={`${fecha(t.sorteo) === fecha(ahora) ? "Hoy" : fecha(t.sorteo)} ${hora(t.sorteo)} · número aleatorio en vivo · ${t.autorizacion} · ${LEYENDA}`}
               />
             </Pieza>
+            {t.sinHora && (
+              <Pieza titulo="Este sorteo no se va a hacer">
+                <p>Se suspendió o ya se hizo, así que no se puede transmitir. Cuando tenga otra fecha se abre una transmisión nueva.</p>
+              </Pieza>
+            )}
             {puedeEmpezar && (
               <Pieza titulo="Controles">
                 <div className="pn-controles">
@@ -229,7 +235,7 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
       lado={
         <>
           <Pieza titulo="Monitor">
-            <Monitor nombre={t.nombre} vivo conectados={a.conectados} titulo={t.monitor.numero ? `Gana el ${t.monitor.numero}` : t.monitor.texto} detalle={LEYENDA} />
+            <Monitor nombre={t.nombre} rifa={t.id} vivo conectados={a.total} titulo={t.monitor.numero ? `Gana el ${t.monitor.numero}` : t.monitor.texto} detalle={LEYENDA} />
           </Pieza>
           <Pieza titulo="Controles">
             <div className="pn-controles">
@@ -281,9 +287,9 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
             accion={mostrarAvisoEnPantalla}
             ocultos={{ id: t.id }}
             textoBoton="Mostrar el aviso"
-            detalle="Lo ven todos los que miran la transmisión. No puede tener números."
+            detalle="Lo ven todos los que miran la transmisión."
           >
-            <CampoAviso />
+            <CampoAviso avisos={t.avisos} {...(t.avisoPuesto ? { puesto: t.avisoPuesto } : {})} />
           </DialogoAccion>
           <DialogoAccion
             titulo={alterna ? "¿Volver a la señal principal?" : "¿Pasar a la señal alterna?"}

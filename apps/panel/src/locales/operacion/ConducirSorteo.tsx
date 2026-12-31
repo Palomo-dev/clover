@@ -81,6 +81,7 @@ export function ConducirSorteo({
     <Pieza titulo="Lo que ven los compradores">
       <Monitor
         nombre={d.nombre}
+        rifa={d.id}
         vivo={d.transmision.alAire}
         titulo={titulo}
         detalle={detalle}

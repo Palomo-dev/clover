@@ -64,6 +64,30 @@ def test_caida_de_la_principal_pasa_sola_a_la_alterna(db: Session, cliente: Test
     assert vista["senales"]["principal"]["estado"] == "caida" and vista["audiencia"]["propia"]["por_dispositivo"]
 
 
+def test_un_sorteo_suspendido_no_sale_al_aire(db: Session, cliente: TestClient) -> None:
+    e = ayudas.escena(db)
+    base = f"/admin/transparencia/transmisiones/{e.rifa.codigo}"
+    ayudas.preparar_transmision(cliente, e)
+    vista = cliente.get(base, headers=e.h("andrea")).json()
+    assert vista["transmision"]["puede_empezar"] is True and vista["audiencia"] is None
+    ir_a(ayudas.hora_sorteo(e) - timedelta(minutes=4))
+    ayudas.ejecutar(db)
+    assert sorteo.sorteo_actual(db, e.rifa.id).estado == "no_armado"
+    r = cliente.post(f"{base}/inicio", headers=e.h("andrea"))
+    assert r.status_code == 409 and r.json()["error"]["codigo"] == "SORTEO_SIN_HORA", r.text
+    assert cliente.get(base, headers=e.h("andrea")).json()["transmision"]["puede_empezar"] is False
+
+
+def test_el_pico_nunca_es_menor_que_los_que_hay_ahora(db: Session, cliente: TestClient) -> None:
+    e = ayudas.escena(db)
+    base = f"/admin/transparencia/transmisiones/{e.rifa.codigo}"
+    ayudas.preparar_transmision(cliente, e)
+    assert cliente.post(f"{base}/inicio", headers=e.h("andrea")).status_code == 200
+    ir_a(reloj.ahora() + timedelta(minutes=3))
+    aud = cliente.get(base, headers=e.h("andrea")).json()["audiencia"]
+    assert aud["propia"]["conectados"] > 0 and aud["pico"] >= aud["propia"]["conectados"]
+
+
 def test_finalizar_guarda_la_grabacion_y_su_huella_se_sella(db: Session, cliente: TestClient) -> None:
     e = ayudas.escena(db)
     ayudas.usar_generador(ayudas.GeneradorDoble(numero=52))

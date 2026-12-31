@@ -98,9 +98,10 @@ def rifa_publica(db: Session, codigo: str) -> Rifa:
     return rifa
 
 
-def referencia_portada(db: Session, codigo: str) -> str:
-    """La foto que se muestra sin sesión: solo de una rifa que ya es pública."""
-    rifa = _rifa_publica(db, codigo)
+def referencia_portada(db: Session, codigo: str, *, equipo: bool = False) -> str:
+    """La foto que se muestra sin sesión: solo de una rifa que ya es pública. El equipo ve la de cualquiera."""
+    todas = select(Rifa).where(Rifa.codigo == codigo.strip().upper())
+    rifa = db.scalar(todas) if equipo else _rifa_publica(db, codigo)
     ref = portadas(db, [rifa.id]).get(rifa.id) if rifa else None
     if ref is None:
         raise NoEncontrado("Esta rifa no tiene foto.", "FOTO_NO_ENCONTRADA")

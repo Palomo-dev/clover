@@ -13,6 +13,7 @@ import type {
 } from "../tipos/operacion";
 import type { AvisosAutoridad, RepositorioAvisosAutoridad, RepositorioReprogramacion } from "../tipos/servidor";
 import { textoMotivo } from "../tipos/dinero";
+import { QUITAR_AVISO } from "../tipos/operacion";
 import {
   clavePersona, coincide, corta, falla, fechaHora, hecho, leido, lista, numero, obj, oNada, paginar, r, si, texto, textos, type J, type Nucleo, type SesionNucleo,
 } from "./comun";
@@ -234,7 +235,7 @@ export function transmisionDe(x: J, s: SesionNucleo): Transmision {
   } else if (t.estado === "programada") {
     if (conexion && conexion.creadas !== true) ofrecer("crear_senales");
     ofrecer("guardar_prueba");
-    ofrecer("empezar");
+    if (t.puede_empezar !== false) ofrecer("empezar");
   }
   if (conexion?.creadas === true && t.estado !== "finalizada") ofrecer("ver_claves");
   const numeroRecibido = texto(monitor.numero_recibido);
@@ -270,13 +271,17 @@ export function transmisionDe(x: J, s: SesionNucleo): Transmision {
     })),
     ...(conexion ? { conexion: { creadas: conexion.creadas === true, ...si("minutosMaximo", numero(conexion.minutos_maximo)) } } : {}),
     audiencia: {
-      conectados: numero(aud?.total) ?? 0,
+      conectados: numero(propia?.conectados) ?? 0,
+      total: numero(aud?.total) ?? 0,
       unicos: numero(propia?.unicos) ?? 0,
       pico: numero(aud?.pico) ?? numero(propia?.pico) ?? 0,
       dispositivos: reparto(propia?.por_dispositivo),
       ubicaciones: reparto(propia?.por_ubicacion),
     },
     monitor: { rotulo: "En pantalla", texto: texto(t.aviso_pantalla) ? (texto(obj(x.avisos)?.[t.aviso_pantalla as string]) ?? (t.aviso_pantalla as string)) : (texto(monitor.estado) ?? ""), ...si("numero", numeroRecibido) },
+    avisos: Object.values(obj(x.avisos) ?? {}).map(String),
+    ...si("avisoPuesto", texto(t.aviso_pantalla)),
+    ...(t.estado === "programada" && t.puede_empezar === false ? { sinHora: true } : {}),
     fallas: lista(x.eventos)
       .filter((e) => /caida|cambio|sin_senal|vuelve|sin_grabacion/.test(texto(e.tipo) ?? ""))
       .map((e) => ({ hora: fechaHora(e.en) ?? "", que: FALLA[texto(e.tipo) ?? ""] ?? texto(e.detalle) ?? "" })),
@@ -540,10 +545,11 @@ export function operacionesTransparencia(n: Nucleo): OperacionesTransparencia {
     mostrarAvisoEnPantalla: (token, id, t) =>
       n.escribir(token, async (s) => {
         const antes = await n.get(token, `${BASE}/transmisiones/${r(id)}`);
-        const clave = Object.entries(obj(antes.avisos) ?? {}).find(([k, v]) => k === t || v === t)?.[0];
-        if (!clave) return falla("estado_invalido", "Ese aviso no está en la lista. Elige uno de los que ofrece la transmisión.");
+        const quitar = t === QUITAR_AVISO;
+        const clave = quitar ? null : Object.entries(obj(antes.avisos) ?? {}).find(([k, v]) => k === t || v === t)?.[0];
+        if (clave === undefined) return falla("estado_invalido", "Elige uno de los avisos.");
         const x = await n.pedir("POST", `${BASE}/transmisiones/${r(id)}/aviso`, token, { cuerpo: { aviso: clave } });
-        return hecho(transmisionDe(x, s), x, "El aviso ya está en pantalla.");
+        return hecho(transmisionDe(x, s), x, quitar ? "Quitaste el aviso." : "El aviso ya está en pantalla.");
       }),
     guardarPruebaTransmision: (token, id, d) =>
       n.escribir(token, async () => {

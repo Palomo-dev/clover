@@ -511,7 +511,7 @@ export function DetalleEntrega({
       <Detalle
         titulo={d.cual ? d.cual.nombre : d.rifa.nombre}
         referencia={`${d.cual ? `Premio ${d.cual.orden} de ${d.cual.de} · ` : ""}${d.rifa.id} · ${d.rifa.rifador} · ${NOMBRE_LOTERIA[d.rifa.loteria]}${d.rifa.sorteo ? ` ${fecha(d.rifa.sorteo)}` : ""}`}
-        inicio={<MiniPremio nombre={d.rifa.nombre} lado={64} />}
+        inicio={<MiniPremio nombre={d.rifa.nombre} rifa={d.rifa.id} lado={64} />}
         estado={<Etiquetas d={d} />}
         vence={vence(d, hoy)}
         acciones={<Barra d={d} sesion={sesion} con={con} />}

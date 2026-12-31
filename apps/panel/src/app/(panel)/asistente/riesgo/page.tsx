@@ -77,7 +77,7 @@ export default async function RiesgoRifas({ searchParams }: { searchParams: Prom
         <DetalleVacio titulo="Elige una rifa" texto="Aquí ves qué señales encontró el asistente." />
       ) : (
         <Detalle
-          inicio={<MiniPremio nombre={d.rifa.nombre} />}
+          inicio={<MiniPremio nombre={d.rifa.nombre} rifa={d.rifa.id} />}
           titulo={d.rifa.nombre}
           referencia={`${d.rifa.id} · ${d.rifa.rifador}`}
           estado={

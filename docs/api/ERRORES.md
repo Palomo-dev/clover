@@ -766,6 +766,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SORTEO_SIN_CAPTURA` |  | sorteos |  |
 | `SORTEO_SIN_COMPARAR` | Primero captura las dos fuentes y revisa que coincidan. Después pide la confirmación. | sorteos |  |
 | `SORTEO_SIN_GANADOR` | Este sorteo todavía no tiene un boleto ganador. | documentos |  |
+| `SORTEO_SIN_HORA` | Este sorteo no se va a hacer a esa hora. Primero ponle otra fecha. | transparencia |  |
 | `SORTEO_SIN_LOTERIA` | Esta rifa se sortea con número aleatorio: no lleva lotería. Para usar una, cambia primero el tipo de  | rifas | en, pt |
 | `SORTEO_SIN_PERSONA_1` | Primero otra persona debe revisar y armar el sorteo. | transparencia |  |
 | `SORTEO_YA_CAPTURADO` | Alguien ya escribió el resultado de este sorteo: la fecha no se cambia así. | sorteos |  |

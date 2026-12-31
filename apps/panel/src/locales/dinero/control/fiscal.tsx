@@ -589,7 +589,7 @@ export function FichaRifa({
           </EnlaceQuieto>
         </>
       }
-      inicio={<MiniPremio nombre={f.rifa.nombre} lado={64} />}
+      inicio={<MiniPremio nombre={f.rifa.nombre} rifa={f.rifa.id} lado={64} />}
       titulo={f.rifa.nombre}
       referencia={`${f.rifa.id} · ${f.rifa.rifador} · NIT ${f.nit}`}
       acciones={

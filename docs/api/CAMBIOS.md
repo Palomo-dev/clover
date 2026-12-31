@@ -6,6 +6,17 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 31/12/2026 · Portada y transmisión en el panel (P)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /admin/rifas/{codigo}/portada` | La primera foto del premio, para el equipo, aunque la rifa no se haya publicado. Acepta `ancho`. |
+| `transmision.puede_empezar` | `false` si el sorteo se suspendió, no se armó o ya se hizo. |
+| 409 `SORTEO_SIN_HORA` en `POST …/inicio` | Un sorteo sin hora no sale al aire: primero otra fecha. |
+| `audiencia.pico` | Llega en la vista de la transmisión y nunca es menor que los que miran ahora. |
+
 ## 31/12/2026 · Regalos, videollamada y fecha del sorteo (CM, CW, RM, RW, P)
 
 Sin migración. Aditivo.

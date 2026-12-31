@@ -8,8 +8,8 @@ from PIL import Image
 from app.modulos.archivos import almacen as almacenes
 from app.modulos.archivos import fotos
 from app.modulos.rifas import premios
-from app.modulos.rifas.modelos import EvidenciaRifa, TipoEvidencia
-from tests.fabricas import NEVERA, TELEVISOR, cabeceras, crear_combo, crear_rifador
+from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa, TipoEvidencia
+from tests.fabricas import NEVERA, TELEVISOR, cabeceras, crear_admin, crear_combo, crear_rifador
 from tests.social_contenido.ayudas import subir_archivo
 
 PRODUCTOS = [NEVERA, TELEVISOR]
@@ -50,6 +50,20 @@ def _abrir(r) -> Image.Image:
     assert r.status_code == 200, r.text
     assert r.headers["content-type"] == "image/webp"
     return Image.open(io.BytesIO(r.content))
+
+
+def test_el_equipo_ve_la_portada_aunque_no_se_haya_publicado(cliente, db, combo):
+    rifa, _ = combo
+    _, t_admin = crear_admin(db)
+    _, t_rifador = crear_rifador(db)
+    rifa.estado = EstadoRifa.EN_REVISION
+    db.commit()
+    ruta = f"/admin/rifas/{rifa.codigo}/portada"
+    r = cliente.get(ruta, params={"ancho": 320}, headers=cabeceras(t_admin))
+    assert _abrir(r).width == 320 and "private" in r.headers["cache-control"]
+    assert cliente.get(f"/rifas/{rifa.codigo}/fotos/1").status_code == 404
+    assert cliente.get(ruta, headers=cabeceras(t_rifador)).status_code == 403
+    assert cliente.get(ruta).status_code == 401
 
 
 def test_cada_tamano_pesa_menos_y_no_dice_donde_se_tomo(cliente, combo):

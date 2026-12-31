@@ -23,11 +23,18 @@ export function categoriaDe(nombre: string): NombreCategoria | null {
   return PISTAS.find(([r]) => r.test(nombre))?.[1] ?? null;
 }
 
-export function MiniPremio({ nombre, lado = 56 }: { nombre: string; lado?: number }) {
+/** La primera foto del premio, encima de la silueta. Si la rifa no tiene foto no llega nada y la silueta queda a la vista. */
+export function FotoPortada({ rifa, ancho }: { rifa: string | undefined; ancho: 320 | 800 }) {
+  if (!rifa || !/^RF-\d+$/.test(rifa)) return null;
+  return <span className="pn-portada" style={{ backgroundImage: `url("/rifas/${rifa}/portada?ancho=${ancho}")` }} />;
+}
+
+export function MiniPremio({ nombre, rifa, lado = 56 }: { nombre: string; /** RF-…: con ella sale su foto. */ rifa?: string; lado?: number }) {
   const categoria = categoriaDe(nombre);
   return (
     <span className="pn-mini" style={{ width: lado, height: lado }} aria-hidden="true">
       {categoria ? <Ilustracion categoria={categoria} /> : <Icono nombre="premio" tam={24} />}
+      <FotoPortada rifa={rifa} ancho={320} />
     </span>
   );
 }

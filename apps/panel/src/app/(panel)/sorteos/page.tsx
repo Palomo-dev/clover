@@ -935,7 +935,7 @@ export default async function Sorteos({ searchParams }: { searchParams: Promise<
       ) : (
         conDecision(<Detalle
           estado={<Etiquetas d={d} />}
-          inicio={<MiniPremio nombre={d.nombre} lado={64} />}
+          inicio={<MiniPremio nombre={d.nombre} rifa={d.id} lado={64} />}
           titulo={d.nombre}
           referencia={[d.id, d.rifador, NOMBRE_LOTERIA[d.loteria], !["Juega", "Jugó"].includes(venceDe(d, ahora).etiqueta) && larga(d.sorteo, ahora)].filter(Boolean).join(" · ")}
           vence={venceDe(d, ahora)}

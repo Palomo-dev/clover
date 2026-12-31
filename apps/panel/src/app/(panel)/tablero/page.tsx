@@ -105,7 +105,7 @@ function FilaSorteo({ s, ahora, anoche = false }: { s: SorteoDelDia; ahora: stri
   const fuentes = s.alAzar ? "Número al azar con prueba" : s.fuentesCapturadas === 2 && s.coinciden !== null ? `las 2 fuentes ${s.coinciden ? "coinciden" : "no coinciden"}` : `${s.fuentesCapturadas} de 2 fuentes capturadas`;
   return (
     <li>
-      <MiniPremio nombre={s.nombre} />
+      <MiniPremio nombre={s.nombre} rifa={s.rifa} />
       <div>
         <p className="pn-sorteo__cabeza">
           <span>

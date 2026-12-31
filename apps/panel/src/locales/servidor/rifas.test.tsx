@@ -55,6 +55,12 @@ describe("las fotos del premio en A4", () => {
     expect(screen.getByRole("link", { name: "Abrir la foto 2 de Moto" }).getAttribute("href")).toBe("/rifas/archivo?ref=ARC-f2");
   });
 
+  it("si el archivo no existe lo dice, sin cuadros rotos", () => {
+    pintar(con(["foto-1.jpg"]));
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByText("Las fotos de este premio no se pueden abrir.")).toBeTruthy();
+  });
+
   it("si no subió ninguna, lo dice antes de confirmar", () => {
     render(<FotosDelPremio premios={rifaServidorDe(con([])).premios} />);
     expect(screen.getByText("No subió fotos de este premio.")).toBeTruthy();

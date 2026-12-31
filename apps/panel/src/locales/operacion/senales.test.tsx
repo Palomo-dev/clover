@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { transmisionDe } from "@/datos/api/transparencia";
 import type { SesionNucleo } from "@/datos/api/comun";
 import { ClavesSenales } from "./ClavesSenales";
+import { CampoAviso } from "./transparencia-formularios";
 
 afterEach(cleanup);
 
@@ -40,6 +41,26 @@ describe("transmisión con video de verdad", () => {
     expect(t.conexion).toBeUndefined();
     expect(t.senales.map((s) => s.estado)).toEqual(["lista", "lista"]);
     expect(t.acciones.map((a) => a.accion)).toEqual(["guardar_prueba", "empezar"]);
+  });
+
+  it("un sorteo suspendido no se puede sacar al aire", () => {
+    const t = transmisionDe(cruda({ transmision: { estado: "programada", puede_empezar: false } }), opera);
+    expect(t.acciones.map((a) => a.accion)).not.toContain("empezar");
+    expect(t.sinHora).toBe(true);
+  });
+
+  it("la audiencia propia no se mezcla con la de las redes", () => {
+    const audiencia = { total: 61, pico: 45, propia: { conectados: 42, unicos: 53 }, redes: { youtube: 13, facebook: 6 } };
+    expect(transmisionDe(cruda({ transmision: { estado: "en_vivo" }, audiencia }), opera).audiencia).toMatchObject({ conectados: 42, total: 61, unicos: 53, pico: 45 });
+  });
+
+  it("el aviso se elige de la lista y se puede quitar", () => {
+    const { rerender } = render(<CampoAviso avisos={["Reconectando", "Gracias por acompañarnos"]} />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getAllByRole("radio").map((x) => (x as HTMLInputElement).value)).toEqual(["Reconectando", "Gracias por acompañarnos"]);
+    rerender(<CampoAviso avisos={["Reconectando"]} puesto="Reconectando" />);
+    expect(screen.getByRole("radio", { name: "Reconectando (en pantalla)" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Quitar el aviso" })).toBeTruthy();
   });
 
   it("las claves se piden, llegan tapadas y se copian", async () => {

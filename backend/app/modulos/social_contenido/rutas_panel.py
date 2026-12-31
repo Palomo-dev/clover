@@ -16,7 +16,7 @@ from app.modulos.archivos import fotos
 from app.modulos.archivos import servicio as archivos
 from app.modulos.archivos.modelos import PropositoArchivo
 from app.modulos.rifas.modelos import Rifa
-from app.modulos.social_contenido import comun, perfiles, preguntas, videos
+from app.modulos.social_contenido import comun, perfiles, preguntas, tarjetas, videos
 from app.modulos.social_contenido.rutas_publicas import AnchoFoto, NoneMatch
 
 router = APIRouter(tags=["Panel · social"])
@@ -64,6 +64,23 @@ def foto_persona(
     db: Session = Depends(obtener_db),
 ) -> Response:
     archivo = archivos.publico(db, perfiles.referencia_foto_panel(db, codigo), {PropositoArchivo.FOTO_PERFIL})
+    return fotos.responder(db, archivo, ancho, publico=False, if_none_match=if_none_match)
+
+
+@router.get(
+    "/admin/rifas/{codigo}/portada",
+    response_class=StreamingResponse,
+    summary="La primera foto del premio de una rifa, para el equipo (aunque todavía no esté publicada)",
+)
+def portada_rifa(
+    codigo: str,
+    ancho: AnchoFoto = None,
+    if_none_match: NoneMatch = None,
+    _: Usuario = Depends(lectura_panel),
+    db: Session = Depends(obtener_db),
+) -> Response:
+    ref = tarjetas.referencia_portada(db, codigo, equipo=True)
+    archivo = archivos.publico(db, ref, {PropositoArchivo.FOTO_PREMIO})
     return fotos.responder(db, archivo, ancho, publico=False, if_none_match=if_none_match)
 
 

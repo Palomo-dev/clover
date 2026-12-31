@@ -1288,6 +1288,9 @@ export type AccionTransmision = "pasar_alterna" | "volver_principal" | "mostrar_
 export type ClavesSenales = Record<"principal" | "alterna", { servidor: string; clave: string }>;
 
 /** TA2 · transmisión del sorteo. Desde aquí no se puede escribir un número. */
+/** Lo que se manda para dejar la pantalla sin aviso. */
+export const QUITAR_AVISO = "quitar";
+
 export interface Transmision {
   id: IdRifa;
   nombre: string;
@@ -1303,7 +1306,10 @@ export interface Transmision {
   /** Solo con video de verdad. */
   conexion?: { creadas: boolean; minutosMaximo?: number };
   audiencia: {
+    /** En la página y la app. */
     conectados: number;
+    /** Con lo que cuenta cada red. */
+    total: number;
     unicos: number;
     pico: number;
     dispositivos: { nombre: string; porcentaje: number }[];
@@ -1311,6 +1317,11 @@ export interface Transmision {
   };
   /** Lo que muestra el monitor: «Esperando el número», el número recibido o la portada. */
   monitor: { rotulo: string; texto: string; numero?: string };
+  /** Los únicos avisos que se pueden mostrar: nadie escribe en pantalla. */
+  avisos: string[];
+  avisoPuesto?: string;
+  /** Suspendido o ya hecho: no hay nada que transmitir hasta que tenga otra fecha. */
+  sinHora?: boolean;
   fallas: { hora: FechaHora; que: string }[];
   prueba?: {
     cuando: FechaHora;

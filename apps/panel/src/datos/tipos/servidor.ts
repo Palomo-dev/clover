@@ -805,6 +805,7 @@ export interface RepositorioRifasServidor {
   /** Un video de Descubrir (`VD-…`) o el del premio (`ARC-…`), para verlo en la página por pedazos. */
   abrirVideo(token: string, de: { video?: string; archivo?: string }, cabeceras: Record<string, string>): R<Response>;
   /** La foto de perfil de una persona (`US-…`), para pasarla al navegador. */
+  abrirPortada(token: string, codigo: string, ancho: string, cabeceras: Record<string, string>): R<Response>;
   abrirFotoPersona(token: string, codigo: string, ancho: string, cabeceras: Record<string, string>): R<Response>;
   /** Un archivo que alguien subió, por su referencia. */
   bajarArchivo(token: string, ref: string): R<ArchivoExportado>;
@@ -1245,7 +1246,7 @@ export const OPERACIONES_SERVIDOR = [
   "derechosFinanzas", "registrarGiro", "comisionesFinanzas", "bajarLibro", "reportePremios", "empezarTransmision", "terminarTransmision", "crearSenales", "clavesSenales", "bajarBoletosSellados", "descubrir", "ejemploDescubrir", "categoriasPremio", "proponerPesos", "riesgoRifas",
   "correoAutoridad", "personasDelCaso",
   "pedidosAprobacion", "aprobarPedido", "rechazarPedido", "proponerParametro", "proponerCambioLoteria", "actaAprobacion", "motivos",
-  "aprobarRifaCon", "aprobarPremio", "devolverPremios", "pedirAceptarPapel", "aprobarPapel", "rechazarPapel", "documentosRifa", "bajarArchivo", "abrirFotoPersona", "abrirVideo", "bajarDocumentoRifa",
+  "aprobarRifaCon", "aprobarPremio", "devolverPremios", "pedirAceptarPapel", "aprobarPapel", "rechazarPapel", "documentosRifa", "bajarArchivo", "abrirFotoPersona", "abrirPortada", "abrirVideo", "bajarDocumentoRifa",
   "decidirSorteo", "volverALeer", "descartarLectura", "copiaGuardada", "cambiarFechaSorteo", "fechaEstaBien",
   "prorrogarEntrega", "pausarEntrega", "reanudarEntrega", "decidirGanador",
 ] as const satisfies readonly (keyof RepositorioServidor)[];
