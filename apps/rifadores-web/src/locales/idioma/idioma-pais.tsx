@@ -10,7 +10,8 @@ import { ErrorRepositorio } from '@clover/datos-rifadores';
 import { Boton, Icono, TextoApp, useIdioma } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { fijarIdioma, idiomaActual, useIdiomaApp } from '@/idiomas';
-import { AvisoFlotante, Cargando, Dialogo, Encabezado, EstadoErrorCarga, Migas } from '@/locales/kit';
+import { AvisoFlotante, Cargando, Dialogo, Encabezado, Migas, useCelular } from '@/locales/kit';
+import { ErrorPagina } from '@/locales/f7m/comun';
 import { Marco } from '@/locales/marcos';
 import { useTextosPendientes } from '@/locales/marco/textos-pendientes';
 import { useVariante } from '@/locales/variante';
@@ -27,6 +28,7 @@ export function PantallaIdiomaPais() {
   const { t } = useIdioma();
   const idioma = useIdiomaApp();
   const textos = useTextosPendientes();
+  const celular = useCelular();
   const carga = useDatos(async (r) => {
     const [idiomas, paises, region] = await Promise.all([r.listarIdiomas(), r.listarPaises(), r.obtenerPreferenciasRegion()]);
     return { idiomas, paises, region };
@@ -140,6 +142,7 @@ export function PantallaIdiomaPais() {
       {aviso ? (
         <AvisoFlotante
           texto={aviso.texto}
+          {...(celular ? { icono: 'check-circulo' as const } : {})}
           alCerrar={() => setAviso(null)}
           {...(anterior ? { accion: { etiqueta: t('Deshacer'), alPresionar: () => cambiarIdioma(anterior, false) } } : {})}
           {...(variante === 'aviso' || variante === 'cambiado' ? { duracion: 0 } : {})}
@@ -149,11 +152,11 @@ export function PantallaIdiomaPais() {
   );
 
   return (
-    <Marco activo="perfil" celular={{ titulo: t('Idioma y país'), atras: '/perfil' }} capas={capas}>
+    <Marco activo="perfil" sinBarra="celular" claseContenido="rw-cta" celular={{ atras: '/perfil' }} capas={capas}>
       <Migas className="rw-solo-escritorio" pasos={[{ texto: 'Perfil', href: '/perfil' }, { texto: 'Idioma y país' }]} />
-      <Encabezado titulo="Idioma y país" soloEscritorio />
+      <Encabezado titulo="Idioma y país" />
       {variante === 'error' || carga.estado === 'error' ? (
-        <EstadoErrorCarga nivel={2} alReintentar={carga.recargar} />
+        <ErrorPagina nivel={2} alReintentar={carga.recargar} />
       ) : variante === 'cargando' || !datos ? (
         <Cargando etiqueta="Cargando">
           <div className="rw-idi">

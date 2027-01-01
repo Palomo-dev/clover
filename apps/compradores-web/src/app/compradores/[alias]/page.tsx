@@ -11,6 +11,8 @@ import { Icono, Marco, Migas, Pagina, type Pestana } from '@/locales';
 import { EstadoCentrado, EstadoErrorCarga } from '@/locales/kit';
 import { Av, Avisos, avisar, compartir, Confirmar, MenuMas } from '@/locales/f3/comunes';
 import { EsqueletoPerfil, PerfilBloqueado, perfilPorAlias, PerfilPublico } from '@/locales/f3/perfil-publico';
+import { useCelular } from '@/locales/f3/celular';
+import { CompradorCelular, MarcoPerfil, PerfilCargando, PerfilNoCargo, PerfilNoEsta } from '@/locales/f3/perfiles-celular';
 import { DialogoReportar, useAlBloquear, useReportar } from '@/locales/f3/reportar';
 import { DialogoInvitarAGrupo, useEscribirle } from '@/locales/cuenta2026/comunidad';
 
@@ -23,6 +25,15 @@ export default function PaginaPerfilComprador() {
   const activa: Pestana = comunidad ? 'perfil' : desde === 'rifas' || desde === 'perfil' ? desde : 'mensajes';
   const c = useConsulta((repo) => perfilPorAlias(repo, alias), [alias]);
   const noDisponible = c.estado === 'error' && c.error instanceof ErrorDatos && c.error.codigo === 'no_encontrado';
+
+  if (useCelular()) {
+    if (c.estado === 'listo') return <Perfil perfil={c.datos} enCelular={activa} />;
+    return (
+      <MarcoPerfil activa={activa} respaldo={`/${activa}`} sinPestanas>
+        {c.estado === 'cargando' ? <PerfilCargando /> : noDisponible ? <PerfilNoEsta texto="La persona cerró su cuenta o cambió su alias." /> : <PerfilNoCargo alReintentar={c.recargar} />}
+      </MarcoPerfil>
+    );
+  }
 
   const origen = { mensajes: 'Mensajes', rifas: 'Rifas', perfil: 'Perfil', descubrir: 'Descubrir', boletos: 'Boletos' }[activa];
 
@@ -52,7 +63,7 @@ export default function PaginaPerfilComprador() {
   );
 }
 
-function Perfil({ perfil }: { perfil: PerfilComprador }) {
+function Perfil({ perfil, enCelular }: { perfil: PerfilComprador; /** Pestaña de la que se llegó: con ella sale la versión de la app. */ enCelular?: Pestana }) {
   const repo = useRepositorio();
   const router = useRouter();
   const reportar = useReportar();
@@ -81,6 +92,7 @@ function Perfil({ perfil }: { perfil: PerfilComprador }) {
     try {
       await repo.seguir(perfil.id, si);
       void refrescar();
+      if (si && enCelular && comprador) avisar(perfil.meSigue ? `Ahora ${perfil.alias} y tú son amigos.` : `Ahora sigues a ${perfil.alias}`);
     } catch {
       setSiguiendo(!si);
       avisar('No pudimos guardar el cambio. Intenta de nuevo.', 'error');
@@ -92,6 +104,7 @@ function Perfil({ perfil }: { perfil: PerfilComprador }) {
     try {
       await repo.bloquear(perfil.id);
       setBloqueado(true);
+      if (enCelular) avisar(`Bloqueaste a ${perfil.alias}.`);
       if (reportarTambien) reportar('perfil', perfil.id);
     } catch {
       avisar('No pudimos bloquear este perfil. Intenta de nuevo.', 'error');
@@ -104,6 +117,63 @@ function Perfil({ perfil }: { perfil: PerfilComprador }) {
     setBloqueado(false);
     avisar(`Desbloqueaste a ${perfil.alias}.`);
   };
+
+  const capas = (
+    <>
+      <DialogoInvitarAGrupo abierto={invitar} alCerrar={() => setInvitar(false)} persona={perfil} yaEsta={(perfil.grupos ?? []).map((g) => g.id)} />
+      <Confirmar
+        abierto={preguntaDejar}
+        alCerrar={() => setPreguntaDejar(false)}
+        titulo={`¿Dejar de seguir a ${perfil.alias}?`}
+        texto={enCelular ? 'Si te escribe, le llega como solicitud. No le avisamos.' : 'Dejan de ser amigos. Si te escribe, le llega como solicitud. No le avisamos.'}
+        confirmar={{
+          texto: 'Dejar de seguir',
+          alElegir: () => {
+            setPreguntaDejar(false);
+            void seguir(false);
+          },
+        }}
+      />
+      <Confirmar
+        abierto={preguntaBloquear}
+        alCerrar={() => setPreguntaBloquear(false)}
+        titulo={`¿Bloquear a ${perfil.alias}?`}
+        texto="No podrá escribirte, ver tu perfil ni invitarte a grupos. No le avisamos."
+        peligro
+        confirmar={{ texto: 'Bloquear', alElegir: () => void bloquear() }}
+      >
+        <Casilla marcada={reportarTambien} alCambiar={setReportarTambien}>
+          Reportar también este perfil
+        </Casilla>
+      </Confirmar>
+      <Confirmar
+        abierto={preguntaDesbloquear}
+        alCerrar={() => setPreguntaDesbloquear(false)}
+        titulo={`¿Desbloquear a ${perfil.alias}?`}
+        texto="Podrá volver a escribirte según tu privacidad."
+        confirmar={{ texto: 'Desbloquear', alElegir: () => void desbloquear() }}
+      />
+    </>
+  );
+
+  if (enCelular)
+    return (
+      <CompradorCelular
+        perfil={perfil}
+        activa={enCelular}
+        sigue={siguiendo}
+        bloqueado={bloqueado}
+        alSeguir={() => void seguir(true)}
+        alDejar={() => setPreguntaDejar(true)}
+        alEscribir={() => cuenta(() => void escribirle(perfil.id))}
+        alInvitar={() => cuenta(() => setInvitar(true))}
+        alCompartir={() => void compartir(`/compradores/${encodeURIComponent(perfil.alias)}`, perfil.alias)}
+        alReportar={() => reportar('perfil', perfil.id)}
+        alBloquear={() => cuenta(() => setPreguntaBloquear(true))}
+        alDesbloquear={() => setPreguntaDesbloquear(true)}
+        capas={capas}
+      />
+    );
 
   return (
     <>
@@ -154,39 +224,7 @@ function Perfil({ perfil }: { perfil: PerfilComprador }) {
           }
         />
       )}
-      <DialogoInvitarAGrupo abierto={invitar} alCerrar={() => setInvitar(false)} persona={perfil} yaEsta={(perfil.grupos ?? []).map((g) => g.id)} />
-      <Confirmar
-        abierto={preguntaDejar}
-        alCerrar={() => setPreguntaDejar(false)}
-        titulo={`¿Dejar de seguir a ${perfil.alias}?`}
-        texto="Dejan de ser amigos. Si te escribe, le llega como solicitud. No le avisamos."
-        confirmar={{
-          texto: 'Dejar de seguir',
-          alElegir: () => {
-            setPreguntaDejar(false);
-            void seguir(false);
-          },
-        }}
-      />
-      <Confirmar
-        abierto={preguntaBloquear}
-        alCerrar={() => setPreguntaBloquear(false)}
-        titulo={`¿Bloquear a ${perfil.alias}?`}
-        texto="No podrá escribirte, ver tu perfil ni invitarte a grupos. No le avisamos."
-        peligro
-        confirmar={{ texto: 'Bloquear', alElegir: () => void bloquear() }}
-      >
-        <Casilla marcada={reportarTambien} alCambiar={setReportarTambien}>
-          Reportar también este perfil
-        </Casilla>
-      </Confirmar>
-      <Confirmar
-        abierto={preguntaDesbloquear}
-        alCerrar={() => setPreguntaDesbloquear(false)}
-        titulo={`¿Desbloquear a ${perfil.alias}?`}
-        texto="Podrá volver a escribirte según tu privacidad."
-        confirmar={{ texto: 'Desbloquear', alElegir: () => void desbloquear() }}
-      />
+      {capas}
     </>
   );
 }

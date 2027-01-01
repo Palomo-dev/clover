@@ -2,9 +2,12 @@
 
 /** El número cayó en un boleto sin vender: proponer otra fecha (DiaSinVender) y la solicitud ya enviada (DiaSolicitud). */
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { esFechaSorteoValida, formatearCantidad, formatearFecha, loteria, sumarDias, type IdLoteria, type ReglasRifa } from '@clover/datos-rifadores';
-import { AreaTexto, Bloque, Boton, Calendario, Campo, Entrada, Icono } from '@clover/ui-web';
+import { AreaTexto, Bloque, Boton, Calendario, Campo, Entrada, Icono, useIdioma } from '@clover/ui-web';
+import { useCelular } from '@/locales/kit';
+import { NumeroSuelto as NumeroSueltoApp } from './celular/ganador';
+import { DockApp, EnlaceApp, FilaApp, FilasDatoApp, GrupoApp, TarjetaApp } from './celular/piezas';
 import { Acciones, Datos, fechaYHora, Fila, Filas } from './piezas-sorteo';
 
 /** `8:05` o `08:05` → `08:05`; `null` si no es una hora del día. */
@@ -35,6 +38,7 @@ export function ProponerFecha({
   idLoteria,
   siguen,
   motivo,
+  autorizada,
   alEnviar,
   alVolver,
 }: {
@@ -49,6 +53,8 @@ export function ProponerFecha({
   /** Boletos que vuelven a participar. */
   siguen: number;
   motivo?: string;
+  /** La rifa tiene autorización de la autoridad: la fecha la aprueba ella. */
+  autorizada?: boolean;
   alEnviar: (p: Propuesta) => Promise<void>;
   alVolver?: () => void;
 }) {
@@ -80,15 +86,56 @@ export function ProponerFecha({
     }
   };
 
+  const { t } = useIdioma();
+  const celular = useCelular();
+  const mandar = (e: FormEvent) => {
+    e.preventDefault();
+    void enviar();
+  };
+  const elegirFecha = (f: string) => {
+    setFecha(f);
+    setErrores((x) => ({ ...(x.hora ? { hora: x.hora } : {}) }));
+  };
+  const escribirHora = (x: string) => {
+    setHora(normalizarHora(x));
+    setErrores((y) => ({ ...(y.fecha ? { fecha: y.fecha } : {}) }));
+  };
+  const soloJuega = lot ? { motivoNoDisponible: (f: string) => (esFechaSorteoValida(f, lot.id, desde, 1) ? null : `no juega la ${lot.nombre}`) } : {};
+  const fallo = (texto: string) => (
+    <p className="rwa-falta rwa-rotulo" role="alert">
+      <Icono nombre="alerta" tamano={16} />
+      {t(texto)}
+    </p>
+  );
+
+  if (celular)
+    return (
+      <form className="rwa-raiz" noValidate aria-label={t('Proponer una nueva fecha')} onSubmit={mandar}>
+        <NumeroSueltoApp rotulo="Salió el número" numero={numero} titulo="Propón una nueva fecha">
+          {`El ${numero} no se vendió, así que no hay ganador en este intento. ${autorizada ? 'Con tu propuesta se le pide a la autoridad la nueva fecha; puede responder con otra.' : 'Clover revisa la fecha que propongas.'}`}
+        </NumeroSueltoApp>
+        <div className="rwa-calendario">
+          <Calendario etiqueta="Nueva fecha propuesta" {...(fecha ? { valor: fecha } : {})} minimo={primera} alElegir={elegirFecha} {...soloJuega} />
+          {errores.fecha ? fallo(errores.fecha) : null}
+        </div>
+        <Campo etiqueta="Hora" ayuda={lot ? `La hora en que juega la ${lot.nombre}` : `${textoRango}.`} {...(errores.hora ? { error: errores.hora } : {})}>
+          <Entrada valor={hora} inputMode="numeric" placeholder="hh:mm" autoComplete="off" readOnly={Boolean(lot)} alCambiar={escribirHora} />
+        </Campo>
+        <p className="rwa-pie is-2">{t(`${siguen === 1 ? 'Vuelve a participar el boleto vendido' : `Vuelven a participar los ${formatearCantidad(siguen)} boletos vendidos`}. ${autorizada ? 'La autoridad' : 'Clover'} puede proponerte otra fecha.`)}</p>
+        <EnlaceApp href="/historial?seccion=soporte">Hablar con soporte</EnlaceApp>
+        {errores.envio ? fallo(errores.envio) : null}
+        <DockApp>
+          <Boton type="submit" variante="compra" cargando={enviando}>{t('Enviar la solicitud')}</Boton>
+        </DockApp>
+      </form>
+    );
+
   return (
     <form
       className="rw-angosta"
       noValidate
       aria-label="Proponer una nueva fecha"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void enviar();
-      }}
+      onSubmit={mandar}
     >
       <NumeroSuelto rotulo="Salió el número" numero={numero} titulo="Propón una nueva fecha">
         El {numero} no se vendió, así que no hay ganador en este intento. Clover revisa la fecha que propongas.
@@ -98,11 +145,8 @@ export function ProponerFecha({
         etiqueta="Nueva fecha del sorteo"
         {...(fecha ? { valor: fecha } : {})}
         minimo={primera}
-        alElegir={(f) => {
-          setFecha(f);
-          setErrores((x) => ({ ...(x.hora ? { hora: x.hora } : {}) }));
-        }}
-        {...(lot ? { motivoNoDisponible: (f: string) => (esFechaSorteoValida(f, lot.id, desde, 1) ? null : `no juega la ${lot.nombre}`) } : {})}
+        alElegir={elegirFecha}
+        {...soloJuega}
       />
       {errores.fecha ? (
         <p className="rw-error" role="alert">
@@ -118,10 +162,7 @@ export function ProponerFecha({
           autoComplete="off"
           iconoFinal="reloj"
           readOnly={Boolean(lot)}
-          alCambiar={(t) => {
-            setHora(normalizarHora(t));
-            setErrores((x) => ({ ...(x.fecha ? { fecha: x.fecha } : {}) }));
-          }}
+          alCambiar={escribirHora}
         />
       </Campo>
       <Campo className="rw-aire-16" etiqueta="Motivo">
@@ -172,6 +213,7 @@ export function SolicitudEnviada({
   siguen,
   enviada,
   canal,
+  autorizada,
   alVerComo,
 }: {
   propuesta: Propuesta;
@@ -181,8 +223,32 @@ export function SolicitudEnviada({
   /** Instante del envío. */
   enviada: string;
   canal: string;
+  autorizada?: boolean;
   alVerComo: () => void;
 }) {
+  const { t } = useIdioma();
+  if (useCelular())
+    return (
+      <>
+        <Bloque tono="menta" role="status" className="rwa-bloque rwa-bloque--8">
+          <h2 className="rwa-h1 is-verde">{t(autorizada ? 'Enviaste la solicitud' : 'Clover está revisando tu fecha')}</h2>
+          <p className="rwa-fuerte is-verde">{t(autorizada ? 'Te avisamos aquí cuando la autoridad responda. Puede pedir otra fecha.' : 'Te avisamos aquí cuando responda. Puede proponerte otra.')}</p>
+        </Bloque>
+        <TarjetaApp className="rwa-tarjeta--datos">
+          <FilasDatoApp
+            filas={[
+              { concepto: 'Fecha propuesta', valor: `${formatearFecha(propuesta.fecha)} · ${propuesta.hora}` },
+              { concepto: 'Motivo', valor: motivo },
+              { concepto: 'Vuelven a participar', valor: formatearCantidad(siguen) },
+              { concepto: 'Enviada', valor: fechaYHora(enviada) },
+            ]}
+          />
+        </TarjetaApp>
+        <GrupoApp>
+          <FilaApp icono="canal" titulo="Escribir en el canal" detalle="Les llega a todos tus compradores" href={canal} />
+        </GrupoApp>
+      </>
+    );
   return (
     <div className="rw-angosta">
       <Bloque tono="menta" role="status">

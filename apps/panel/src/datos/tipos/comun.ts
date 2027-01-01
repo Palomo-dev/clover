@@ -30,8 +30,8 @@ export type IdReporte = `RP-${string}`;
 export type Pantalla =
   | "A1" | "A2" | "A3" | "A4" | "A5" | "A6" | "A7" | "A8"
   | "A9" | "A10" | "A11" | "A12" | "A13" | "A14" | "A15" | "A16"
-  /** Lo nuevo de 2026: revisión automática, respaldos, regalos y juego responsable. */
-  | "RV" | "RC" | "RG" | "JR";
+  /** Lo nuevo de 2026: revisión automática, respaldos, regalos, juego responsable y en vivo. */
+  | "RV" | "RC" | "RG" | "JR" | "EV";
 
 /** Pantallas que son una cola con pendientes (llevan número en el menú). */
 export type PantallaCola = "A3" | "A4" | "A5" | "A6" | "A7" | "A8" | "A9" | "A13" | "A14" | "A15" | "A16";
@@ -86,6 +86,7 @@ export type Permiso =
   | "respaldos.ver" | "respaldos.gestionar" | "respaldos.aprobar" | "respaldos.pagar"
   | "regalos.ver" | "regalos.gestionar"
   | "juego.ver" | "juego.gestionar"
+  | "en_vivo.ver" | "en_vivo.cortar"
   | "descubrir.ver" | "descubrir.proponer" | "descubrir.aprobar"
   | "piloto.ver" | "piloto.invitar"
   | "cuentas.confirmar" | "fotos.decidir"
@@ -331,7 +332,10 @@ export type Resultado<T = undefined> =
   | { ok: false; error: CodigoError; mensaje: string; /** El campo que el servidor señaló: el mensaje va junto a él. */ campo?: string };
 
 /** Pendientes por cola, para el menú lateral y el tablero. */
-export type Pendientes = Record<PantallaCola, number>;
+export type Pendientes = Record<PantallaCola, number> & {
+  /** En vivo: cuántos están al aire. No es una cola: sale en el menú y no en el tablero. */
+  EV?: number;
+};
 
 // ───────────────────────────── Parámetros (plazos y porcentajes) ─────────────────────────────
 

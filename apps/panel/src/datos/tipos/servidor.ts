@@ -686,6 +686,83 @@ export interface RepositorioCuentasFotos {
   decidirFoto(token: string, codigo: string, entrada: { aprobar: boolean; motivo?: Motivo; explicacion?: string }): R;
 }
 
+// ───────────────────────────── En vivo ─────────────────────────────
+
+export type FiltroEnVivos = "ahora" | "hoy" | "proximos" | "anteriores";
+export type EstadoEnVivo = "programado" | "en_vivo" | "reconectando" | "terminado" | "cortado";
+export type EstadoGrabacion = "procesando" | "lista" | "sin_grabacion" | "borrada";
+
+export interface FilaEnVivo {
+  id: string;
+  rifa: IdRifa;
+  premio: string;
+  rifador: string;
+  estado: EstadoEnVivo;
+  programado?: FechaHora;
+  inicio?: FechaHora;
+  fin?: FechaHora;
+  /** Personas viendo en este momento. */
+  conectados: number;
+  /** Reportes sin atender y de qué es el principal. */
+  reportes: number;
+  reporte?: string;
+  recordatorios: number;
+  grabacion?: EstadoGrabacion;
+  /** Dirección HLS de la señal mientras está al aire; en el detalle, también la grabación si ya quedó lista. */
+  video?: string;
+}
+
+export interface ComentarioEnVivo {
+  id: number;
+  autor: "comprador" | "rifador" | "clover";
+  alias: string;
+  texto: string;
+  cuando: FechaHora;
+  quitado: boolean;
+}
+
+export interface ReporteEnVivo {
+  id: string;
+  motivo: string;
+  detalle?: string;
+  /** El comentario reportado; sin él, el reporte es de todo el en vivo. */
+  comentario?: string;
+  /** Para quitarlo desde el reporte. */
+  comentarioId?: number;
+  cuando: FechaHora;
+  estado: "abierto" | "con_corte" | "sin_falta";
+}
+
+export interface CorteEnVivo {
+  motivo: string;
+  detalle?: string;
+  /** Quién lo cortó. */
+  por?: string;
+  levantado: boolean;
+}
+
+export interface DetalleEnVivo extends FilaEnVivo {
+  finMotivo?: string;
+  corte?: CorteEnVivo;
+  comentarios: ComentarioEnVivo[];
+  reportesTodos: ReporteEnVivo[];
+  puedeCortar: boolean;
+  puedeLevantar: boolean;
+}
+
+/** Cada escritura devuelve el en vivo como quedó. */
+export interface RepositorioEnVivo {
+  enVivos(token: string, f: { filtro: FiltroEnVivos; pagina?: number; porPagina?: number }): R<Pagina<FilaEnVivo>>;
+  enVivo(token: string, id: string): R<DetalleEnVivo>;
+  cortarEnVivo(token: string, id: string, motivo: Motivo): R<DetalleEnVivo>;
+  comentarEnVivo(token: string, id: string, texto: string): R<DetalleEnVivo>;
+  quitarComentarioEnVivo(token: string, id: string, comentario: number): R<DetalleEnVivo>;
+  /** Se miró y no hay falta: los reportes abiertos quedan atendidos. */
+  sinFaltaEnVivo(token: string, id: string): R<DetalleEnVivo>;
+  /** Lo hace una persona distinta a quien cortó. */
+  levantarCorteEnVivo(token: string, id: string): R<DetalleEnVivo>;
+}
+
 // ───────────────────────────── A4 · Combos y aprobaciones ─────────────────────────────
 
 export interface RepositorioPedidos {
@@ -1219,6 +1296,7 @@ export type RepositorioServidor = RepositorioAutomatica &
   RepositorioAvisosAutoridad &
   RepositorioRespaldos &
   RepositorioRegalos &
+  RepositorioEnVivo &
   RepositorioJuego &
   RepositorioPagosSolos &
   RepositorioVideollamadas &
@@ -1237,6 +1315,7 @@ export const OPERACIONES_SERVIDOR = [
   "cobrarRespaldo", "pedirTopeRespaldo", "rechazarTopeRespaldo", "revisarPolizaRespaldo", "anularRespaldo", "aportarFondoRespaldo", "reporteRespaldos", "colaRegalos",
   "metricasRegalos", "detalleRegalo", "comprobarRegalo", "detenerRegalo", "escribirRegalo", "ultimoPlazoRegalo", "resolverRegalo", "aceptarPruebaRegalo", "pedirPruebaRegalo",
   "sancionarRegalo", "levantarFrenoRegalo",
+  "enVivos", "enVivo", "cortarEnVivo", "comentarEnVivo", "quitarComentarioEnVivo", "sinFaltaEnVivo", "levantarCorteEnVivo",
   "resumenJuego", "autoexclusiones", "autoexclusion", "verDatosExclusion", "pedidosExclusion", "anotarPedidoExclusion", "codigoPedidoExclusion", "aplicarPedidoExclusion",
   "descartarPedidoExclusion", "cobrosTarde", "intentosCuenta", "intentoCuenta", "verificarIntento", "decidirIntento", "constanciaExclusion", "informeJuego", "reglasJuego",
   "pagosSolos", "frenarPagoSolo", "apagarPagosSolos", "paises", "proponerPais", "textosDePais", "cargarTextoPais", "revisarTextoPais", "videollamadas", "agendarVideollamada", "resolverVideollamada",

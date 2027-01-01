@@ -12,8 +12,9 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useIsFocused } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import { PRESENCIA_MS, sesionReproductor } from "@clover/datos-compradores";
+import { destinoDelSalto, PRESENCIA_MS, sesionReproductor, type SaltoVideo } from "@clover/datos-compradores";
 import { useRepositorio } from "@/datos/repositorio";
+import { useALaVista } from "@/navegacion/aLaVista";
 import { Icono } from "../locales/Icono";
 import { Texto } from "../locales/Texto";
 import { color } from "../tema";
@@ -24,7 +25,7 @@ export interface PropsVideoRifa {
   activo: boolean;
   pausado?: boolean;
   silenciado?: boolean;
-  /** 1 o 2 (mantener presionado un costado). */
+  /** 1 es la normal; de 0,5 a 2. */
   velocidad?: number;
   /** Duración en segundos (la usa el marcador; el video real trae la suya). */
   duracion?: number;
@@ -32,15 +33,19 @@ export interface PropsVideoRifa {
   onTerminar?: () => void;
   /** Segundo del reproductor, solo mientras reproduce. */
   onSegundo?: (segundo: number) => void;
-  /** Llevarlo a este segundo; uno nuevo cada vez, aunque sea el mismo segundo. */
-  salto?: { segundo: number } | null;
+  /** Moverlo; uno nuevo cada vez, aunque sea al mismo lugar. */
+  salto?: SaltoVideo | null;
+  /** La persona está arrastrando la barra: importa que la imagen siga al dedo más que el segundo exacto. */
+  arrastrando?: boolean;
+  /** Quedó en este segundo porque lo llevaron con la barra. */
+  onLlevado?: (segundo: number) => void;
   /** Texto del marcador (p. ej. «Video del premio · 0:42»). */
   nota?: string;
   etiqueta: string;
 }
 
 /** Guarda las funciones más recientes sin volver a crear efectos. */
-function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar" | "onSegundo">) {
+function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar" | "onSegundo" | "onLlevado">) {
   const ref = useRef(p);
   useEffect(() => {
     ref.current = p;
@@ -50,8 +55,8 @@ function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar" | "onSeg
 
 const PASO_MS = 250;
 
-function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onProgreso, onTerminar, onSegundo, salto, onFalla, etiqueta }: PropsVideoRifa & { fuente: string; onFalla: () => void }) {
-  const llamadas = useUltimas({ onProgreso, onTerminar, onSegundo });
+function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onProgreso, onTerminar, onSegundo, salto, arrastrando = false, onLlevado, duracion = 0, onFalla, etiqueta }: PropsVideoRifa & { fuente: string; onFalla: () => void }) {
+  const llamadas = useUltimas({ onProgreso, onTerminar, onSegundo, onLlevado });
   const jugador = useVideoPlayer(fuente, (j) => {
     j.loop = false;
     j.muted = Boolean(silenciado);
@@ -86,10 +91,27 @@ function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onPro
     if (activo && !pausado) jugador.play();
     else jugador.pause();
   }, [jugador, activo, pausado]);
+  /* Antes que el salto: al soltar la barra, el último va al segundo exacto. */
   useEffect(() => {
     // eslint-disable-next-line react-hooks/immutability
-    if (salto) jugador.currentTime = salto.segundo;
-  }, [jugador, salto]);
+    jugador.seekTolerance = arrastrando ? { toleranceBefore: 0.5, toleranceAfter: 0.5 } : { toleranceBefore: 0, toleranceAfter: 0 };
+    jugador.scrubbingModeOptions = { scrubbingModeEnabled: arrastrando };
+  }, [jugador, arrastrando]);
+  const dura = useRef(duracion);
+  useEffect(() => {
+    dura.current = duracion;
+  });
+  // eslint-disable-next-line react-hooks/immutability
+  useEffect(() => {
+    if (!salto) return;
+    const total = jugador.duration > 0 ? jugador.duration : dura.current;
+    const a = destinoDelSalto(salto, jugador.currentTime, total);
+    if ("fraccion" in salto) llamadas.current.onLlevado?.(a);
+    // eslint-disable-next-line react-hooks/immutability
+    jugador.currentTime = a;
+    /* En pausa el reproductor no avisa que se movió. */
+    if (total > 0) llamadas.current.onProgreso?.(a / total);
+  }, [jugador, salto, llamadas]);
   useEffect(() => {
     if (activo) return;
     // eslint-disable-next-line react-hooks/immutability
@@ -104,8 +126,11 @@ function Marcador({ activo, pausado, velocidad = 1, duracion = 30, onProgreso, o
   const llamadas = useUltimas({ onProgreso, onTerminar });
   const avance = useRef(0);
   useEffect(() => {
-    if (salto) avance.current = Math.min(1, salto.segundo / Math.max(1, duracion));
-  }, [salto, duracion]);
+    if (!salto) return;
+    const total = Math.max(1, duracion);
+    avance.current = destinoDelSalto(salto, avance.current * total, total) / total;
+    llamadas.current.onProgreso?.(avance.current);
+  }, [salto, duracion, llamadas]);
   useEffect(() => {
     if (activo) return;
     avance.current = 0;
@@ -148,25 +173,65 @@ export function VideoRifa(props: PropsVideoRifa) {
 
 const REINTENTO_MS = 4_000;
 
+/** Avisa cada tanto que el reproductor sigue abierto, mientras la pantalla está a la vista. */
+function usePresencia(avisar: (sesion: string) => Promise<void>) {
+  const [sesion] = useState(sesionReproductor);
+  const aLaVista = useALaVista();
+  const ultima = useRef(avisar);
+  useEffect(() => {
+    ultima.current = avisar;
+  });
+  useEffect(() => {
+    if (!aLaVista) return;
+    const decir = () => void ultima.current(sesion).catch(() => undefined);
+    decir();
+    const reloj = setInterval(decir, PRESENCIA_MS);
+    return () => clearInterval(reloj);
+  }, [sesion, aLaVista]);
+}
+
 /** El video del sorteo en vivo (HLS). Si se corta, reintenta solo; `onSeVe` dice cuándo hay imagen. */
 export function VideoEnVivo({ rifaId, fuente, silenciado, onSeVe }: { rifaId: string; fuente: string; silenciado: boolean; onSeVe: (seVe: boolean) => void }) {
   const repo = useRepositorio();
-  const [intento, setIntento] = useState(0);
-  const [sesion] = useState(sesionReproductor);
-  const enFoco = useIsFocused();
-  useEffect(() => {
-    if (!enFoco) return;
-    const dispositivo = Platform.OS === "ios" ? ("iphone" as const) : ("android" as const);
-    const avisar = () => void repo.presenciaSorteo(rifaId, { sesion, destino: "app", dispositivo }).catch(() => undefined);
-    avisar();
-    const reloj = setInterval(avisar, PRESENCIA_MS);
-    return () => clearInterval(reloj);
-  }, [repo, rifaId, sesion, enFoco]);
-  return <Senal key={`${fuente}|${intento}`} fuente={fuente} silenciado={silenciado} onSeVe={onSeVe} onFalla={() => setIntento((n) => n + 1)} />;
+  const dispositivo = Platform.OS === "ios" ? "iphone" : "android";
+  usePresencia((sesion) => repo.presenciaSorteo(rifaId, { sesion, destino: "app", dispositivo }));
+  return <SenalTerca fuente={fuente} silenciado={silenciado} onSeVe={onSeVe} etiqueta="Video del sorteo en vivo" />;
 }
 
-function Senal({ fuente, silenciado, onSeVe, onFalla }: { fuente: string; silenciado: boolean; onSeVe: (seVe: boolean) => void; onFalla: () => void }) {
+/**
+ * El en vivo de un rifador, a pantalla completa. Si no está a la vista (otra pantalla encima, la app en segundo plano) se
+ * suelta: ni suena ni gasta datos, y al volver entra en lo que está pasando y no donde quedó.
+ */
+export function VideoDeRifador({ rifaId, ...resto }: { rifaId: string; fuente: string; silenciado: boolean; onSeVe: (seVe: boolean) => void; etiqueta: string }) {
+  const repo = useRepositorio();
+  usePresencia((sesion) => repo.presenciaEnVivo(rifaId, sesion));
+  return useALaVista() ? <SenalTerca {...resto} ajuste="segun-video" /> : null;
+}
+
+/** La grabación de un en vivo: con sus controles y con sonido, porque la persona le dio reproducir. */
+export function VideoGrabado({ fuente, etiqueta, onSeVe }: { fuente: string; etiqueta: string; onSeVe: (seVe: boolean) => void }) {
+  return <SenalTerca fuente={fuente} silenciado={false} onSeVe={onSeVe} etiqueta={etiqueta} controles />;
+}
+
+interface PropsSenal {
+  fuente: string;
+  silenciado: boolean;
+  onSeVe: (seVe: boolean) => void;
+  etiqueta: string;
+  /** `segun-video`: el vertical llena la pantalla y el horizontal se ve entero. */
+  ajuste?: "entero" | "segun-video";
+  controles?: boolean;
+}
+
+function SenalTerca(props: PropsSenal) {
+  const [intento, setIntento] = useState(0);
+  return <Senal key={`${props.fuente}|${intento}`} {...props} onFalla={() => setIntento((n) => n + 1)} />;
+}
+
+function Senal({ fuente, silenciado, onSeVe, etiqueta, ajuste = "entero", controles = false, onFalla }: PropsSenal & { onFalla: () => void }) {
   const espera = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [horizontal, setHorizontal] = useState(false);
+  const enFoco = useIsFocused();
   const jugador = useVideoPlayer({ uri: fuente, contentType: "hls" }, (j) => {
     j.muted = silenciado;
     j.play();
@@ -178,6 +243,9 @@ function Senal({ fuente, silenciado, onSeVe, onFalla }: { fuente: string; silenc
     if (status !== "error" || espera.current) return;
     onSeVe(false);
     espera.current = setTimeout(onFalla, REINTENTO_MS);
+  });
+  useEventListener(jugador, "videoTrackChange", ({ videoTrack }) => {
+    if (videoTrack?.size.width) setHorizontal(videoTrack.size.width > videoTrack.size.height);
   });
   useEffect(
     () => () => {
@@ -191,5 +259,9 @@ function Senal({ fuente, silenciado, onSeVe, onFalla }: { fuente: string; silenc
     // eslint-disable-next-line react-hooks/immutability
     jugador.muted = silenciado;
   }, [jugador, silenciado]);
-  return <VideoView player={jugador} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} accessibilityLabel="Video del sorteo en vivo" />;
+  /* Una grabación no sigue sonando debajo de otra pantalla. */
+  useEffect(() => {
+    if (controles && !enFoco) jugador.pause();
+  }, [jugador, controles, enFoco]);
+  return <VideoView player={jugador} style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]} contentFit={ajuste === "segun-video" && !horizontal ? "cover" : "contain"} nativeControls={controles} accessibilityLabel={etiqueta} />;
 }

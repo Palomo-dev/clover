@@ -2,15 +2,15 @@
 
 /**
  * R12 · Revisa y paga. A la izquierda, la rifa con «Editar» por bloque; a la derecha, lo que se paga ahora, el medio,
- * las casillas y el botón. «Pagar y enviar» abre la pasarela SIMULADA (la app nunca ve datos del banco ni de la
- * tarjeta) y llama a `pagarYEnviar`. Si algo impide pagar (sin cupo, falta algo, la fecha ya no sirve, no llega al
+ * las casillas y el botón. «Pagar y enviar» abre la página de la pasarela (la app nunca ve datos del banco ni de la
+ * tarjeta) y llama a `pagarYEnviar`. Al volver de ella (`?rifa=…&pago=…`) se dice cómo quedó ese pago. Si algo impide pagar (sin cupo, falta algo, la fecha ya no sirve, no llega al
  * mínimo), se dice arriba y el botón lleva a resolverlo.
  * Estados: `detalle`, `faltan`, `fecha`, `minimo`, `casillas`, `sin-cupo`, `abandono`, `medio`, `reglamento`,
  * `pasarela`, `pagando`, `pendiente`, `rechazado`, `sin-respuesta`, `aleatorio`, `poliza-propia`, `enviado`,
  * `error-envio`, `respaldo-info`, `respaldo-tope`, `minimo-puesto`. Los que tienen pago van con `?nivel=autorizada`; sin él, la
  * rifa es «Verificada por Clover» y se envía sin pagar.
  */
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   buscarTamano,
@@ -32,7 +32,7 @@ import {
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Boton, Casilla, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Dialogo } from '@/locales/kit';
+import { Dialogo, useCelular } from '@/locales/kit';
 import { DialogoTerminos } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { AsistentePasos, useAvisoBreve } from './asistente-pasos';
@@ -46,8 +46,9 @@ import { enumerar, nombreCorto, plazoDe, plazosDe } from './combo';
 import { ListaPremios } from './combo-piezas';
 import { DialogoComoFunciona, DialogosRespaldo, type PasoRespaldo } from './respaldo';
 import { cupoAgotado, textoSinCupo } from './r7-premio';
-import { comoSeGana, fechaSirve, loQueFalta, MEDIOS } from './r12-datos';
-import { Enviado, EnviadoEjemplo, Pagando, PagoSinTerminar, Pasarela, type DatosEnvio, type EstadoPago } from './r12-pago';
+import { ResumenCelular, type AvisoCelular } from './r12-celular';
+import { comoSeGana, fechaSirve, loQueFalta, loQueFaltaEnCelular, MEDIOS } from './r12-datos';
+import { Enviado, EnviadoEjemplo, Pagando, PagoSinTerminar, Pasarela, VueltaDelPago, type DatosEnvio, type EstadoPago } from './r12-pago';
 import { FilaDesglose } from './simulador';
 
 type Fase = 'resumen' | 'pasarela' | 'pagando' | EstadoPago;
@@ -59,8 +60,11 @@ const conPunto = (t: string) => (t.endsWith('.') ? t : `${t}.`);
 
 export function R12Resumen() {
   const variante = useVariante();
+  const q = useSearchParams();
+  const [rifa, pago] = [q.get('rifa'), q.get('pago')];
   const [enviado, setEnviado] = useState<DatosEnvio | null>(null);
   if (enviado) return <Enviado datos={enviado} />;
+  if (rifa && pago) return <VueltaDelPago key={pago} rifaId={rifa} referencia={pago} />;
   if (variante === 'enviado') return <EnviadoEjemplo />;
   return <Resumen alEnviar={setEnviado} variante={variante} />;
 }
@@ -152,6 +156,7 @@ function TuRifa({ reglas, cumple }: { reglas: ReglasRifa; cumple: boolean }) {
 
 function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; variante: string }) {
   const a = useAsistente();
+  const celular = useCelular();
   const repo = useRepositorio();
   const router = useRouter();
   const { borrador: b, locales: l, reglas, hoy, titular } = a;
@@ -202,9 +207,10 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
   const cupo = a.cupo && (variante === 'sin-cupo' || aviso?.tipo === 'sin-cupo') ? cupoAgotado(a.cupo, hoy) : a.cupo;
   const sinCupo = (cupo ? cupo.usadas >= cupo.maximo : false) || aviso?.tipo === 'sin-cupo';
   const combo = b.combo;
-  const pideTope = !!combo && sinPago && !!suRespaldo?.topeSuperado && !suRespaldo.cumple;
+  // En la app se puede enviar y resolver el respaldo después: el servidor lo mira antes de publicar.
+  const pideTope = !celular && !!combo && sinPago && !!suRespaldo?.topeSuperado && !suRespaldo.cumple;
   const faltan = [
-    ...loQueFalta(b, sinPago),
+    ...(celular ? loQueFaltaEnCelular(b, sinPago) : loQueFalta(b, sinPago)),
     ...(pideTope
       ? [{ titulo: suRespaldo.poliza ? 'Tu póliza está en revisión' : suRespaldo.topePedido ? 'Una persona de Clover mira tu combo' : 'Respalda la entrega de los premios', icono: 'poliza' as const, paso: 6, nombre: 'Garantía', ruta: '/crear/poliza' }]
       : []),
@@ -224,12 +230,14 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
     }
     try {
       const { rifa, pago: hecho } = await repo.pagarYEnviar(guardado.id, datosMedio.api);
-      if (!hecho.aprobado) return setFase('rechazado');
+      if (!hecho.aprobado) return setFase(hecho.pendiente ? 'pendiente' : 'rechazado');
       const hora = formatearHora(guardado.actualizado);
       a.reiniciar();
       alEnviar({ rifa, referencia: hecho.referencia, medio: l.medio, hora, ...(hecho.sinPago ? { sinPago: true } : {}) });
     } catch (e) {
-      const codigo = e instanceof ErrorRepositorio ? e.codigo : '';
+      // La pasarela no abrió: no hubo cobro, y el servidor lo dice con sus palabras.
+      const sinAbrir = e instanceof ErrorRepositorio && e.codigoApi === 'PASARELA_NO_RESPONDE';
+      const codigo = e instanceof ErrorRepositorio && !sinAbrir ? e.codigo : '';
       // Si se cayó la conexión, el pago pudo haber pasado: no se ofrece pagar otra vez sin revisar.
       if (codigo === 'red' && !sinPago) return setFase('sin-respuesta');
       setFase('resumen');
@@ -242,7 +250,8 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
     alEnviar({ rifa, referencia: '', medio: l.medio, hora });
   };
 
-  if (a.estado === 'listo' && fase === 'pagando') return <Pagando total={total} medio={l.medio} sinPago={sinPago} />;
+  // Sin pago, en celular se espera en el mismo botón.
+  if (a.estado === 'listo' && fase === 'pagando' && !(celular && sinPago)) return <Pagando total={total} medio={l.medio} sinPago={sinPago} />;
   if (a.estado === 'listo' && (fase === 'pendiente' || fase === 'rechazado' || fase === 'sin-respuesta'))
     return (
       <PagoSinTerminar
@@ -250,6 +259,7 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
         id={b.id}
         total={total}
         medio={l.medio}
+        {...(fase === 'rechazado' ? { alCerrar: () => setFase('resumen') } : {})}
         alEntrar={entro}
         alReintentar={() => setFase('pasarela')}
         alCambiarMedio={() => {
@@ -282,7 +292,7 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
           ? { texto: 'Elegir otra fecha', alPresionar: () => router.push('/crear/sorteo') }
           : estado === 'minimo'
             ? { texto: 'Ajustar números y precio', alPresionar: () => router.push('/crear/numeros') }
-            : { texto: aviso?.tipo === 'error' ? 'Intentar de nuevo' : sinPago ? 'Enviar a revisión' : 'Pagar y enviar', alPresionar: abrirPago };
+            : { texto: aviso?.tipo === 'error' && !celular ? 'Intentar de nuevo' : sinPago ? 'Enviar a revisión' : 'Pagar y enviar', alPresionar: abrirPago, cargando: fase === 'pagando' };
   const marcar = (i: 0 | 1, v: boolean) => {
     const c: [boolean, boolean] = [marcadas[0], marcadas[1]];
     c[i] = v;
@@ -296,11 +306,24 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
     ['Qué se rifa', combo ? `${enumerar(combo.premios.map((p) => p.nombre))}: ${combo.premios.length} premios nuevos por ${formatearPesos(combo.suma)}, todos para una sola persona.` : b.premio.nombre ? `${b.premio.nombre}, premio nuevo de ${formatearPesos(b.premio.valor ?? 0)}.` : 'El premio que registres.'],
     ['Cómo se gana', gana && b.fechaSorteo ? `${gana}${b.tipoSorteo === 'aleatorio' || !b.loteria ? '' : `, ${datosLoteria(b.loteria).nombre}`}, el ${formatearFecha(b.fechaSorteo)}.` : 'Con el número del sorteo que elijas.'],
     ['Si cae en un boleto sin vender', `No hay ganador en ese intento. ${b.tipoSorteo === 'aleatorio' ? 'Se propone una nueva fecha y Clover la aprueba.' : 'Se sortea de nuevo entre los boletos vendidos, con el siguiente sorteo de la misma lotería.'}`],
-    ['Quién puede jugar', `Mayores de ${reglas?.edadMinima ?? 18} años.`],
+    ['Quién puede jugar', celular && b.lugar ? `${quienesCompran(b.lugar)}, desde los ${reglas?.edadMinima ?? 18} años.` : `Mayores de ${reglas?.edadMinima ?? 18} años.`],
+    ...(celular && (b.compraMinima?.cantidad ?? 1) > 1 ? [['Compra mínima', `Cada compra es desde ${cuantosBoletos(b.compraMinima?.cantidad ?? 1)}. Si quedan menos, se pueden llevar los que queden.`] as [string, string]] : []),
   ];
   const sinCupoTexto = cupo ? textoSinCupo(cupo) : null;
 
   const falloEnvio = sinPago && aviso?.tipo === 'error';
+  const avisos: AvisoCelular[] = !celular
+    ? []
+    : [
+        ...(aviso && aviso.tipo !== 'sin-cupo' ? [aviso.tipo === 'error' ? { icono: 'alerta' as const, mal: true, titulo: 'No pudimos enviarla', texto: aviso.texto } : { icono: 'info' as const, titulo: 'No completaste el pago', texto: 'Tu rifa sigue guardada como borrador.' }] : []),
+        ...(estado === 'sin-cupo' && sinCupoTexto
+          ? [{ icono: 'fecha' as const, titulo: sinCupoTexto.titulo, texto: cupo?.proximaFecha ? `Puedes enviarla desde el ${formatearFecha(cupo.proximaFecha)}. Queda guardada, lista para ese día.` : sinCupoTexto.detalle }]
+          : estado === 'fecha'
+            ? [{ icono: 'fecha' as const, mal: true, titulo: 'La fecha del sorteo ya está muy cerca', texto: 'Necesitamos tiempo para revisar tu rifa. Elige otra.' }]
+            : estado === 'minimo'
+              ? [{ icono: 'alerta' as const, mal: true, titulo: `${combo ? 'Los premios no llegan' : 'El premio no llega'} al mínimo del ${minimo}`, texto: combo ? 'Baja el precio o la cantidad de boletos, o agrega otro premio.' : 'Baja el precio o la cantidad de boletos, o cambia el valor del premio.' }]
+              : []),
+      ];
   const acuerdos = (
     <>
       <Nota>{`${SIN_AUTORIZACION} Clover revisa tu identidad${combo ? ' y los papeles de cada premio' : ', la factura, el serial y la prueba de propiedad'}. ${reglas?.nivelGarantias === 'cinco_garantias' ? 'Después pide la autorización, y los compradores verán las 5 garantías' : 'Los compradores verán «Verificada por Clover»'}.`}</Nota>
@@ -440,10 +463,10 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
     <AsistentePasos
       paso={7}
       titulo={sinPago ? 'Revisa y envía' : 'Revisa y paga'}
-      apoyo={sinPago ? 'Al enviarla, el equipo de Clover la revisa.' : 'Al pagar, la enviamos a revisión.'}
-      pieEnLateral={!combo && !sinPago}
+      apoyo={sinPago ? (celular ? 'El equipo de Clover la revisa y te avisa.' : 'Al enviarla, el equipo de Clover la revisa.') : 'Al pagar, la enviamos a revisión.'}
+      pieEnLateral={!combo && !sinPago && !celular}
       etiquetaLateral={sinPago ? 'Enviar a revisión' : 'Lo que pagas'}
-      lateral={lateral}
+      lateral={celular ? null : lateral}
       accion={accion}
       {...(estado === 'listo' && pago && !sinPago ? { monto: { valor: pago.total, apoyo: 'Total a pagar' } } : {})}
       {...(faltaMarcar ? { ayuda: 'Marca las dos casillas para seguir.' } : {})}
@@ -455,7 +478,8 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
               medio={l.medio}
               alCerrar={() => {
                 setFase('resumen');
-                setAviso({ tipo: 'cancelado', texto: 'No completaste el pago. Tu rifa sigue guardada como borrador.' });
+                if (celular) avisar('No completaste el pago. Tu rifa sigue guardada como borrador.');
+                else setAviso({ tipo: 'cancelado', texto: 'No completaste el pago. Tu rifa sigue guardada como borrador.' });
               }}
               alPagar={() => void pagar()}
             />
@@ -521,6 +545,31 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
         </>
       }
     >
+      {celular ? (reglas && pago ? (
+        <ResumenCelular
+          reglas={reglas}
+          cumple={cumple}
+          corto={corto}
+          sinCupo={estado === 'sin-cupo'}
+          avisos={avisos}
+          faltan={estado === 'faltan' ? faltan : []}
+          pago={{ total: pago.total, filas: pago.filas, notaAjuste: pago.notaAjuste, totalEmitido: pago.r.totalEmitido }}
+          detalle={detalle}
+          alDetalle={() => setDetalle((v) => !v)}
+          medio={datosMedio}
+          alMedio={() => {
+            setMedio(l.medio);
+            setCapa('medio');
+          }}
+          alAbrir={setCapa}
+          marcadas={[marcadas[0], marcadas[1]]}
+          alMarcar={marcar}
+          faltaMarcar={faltaMarcar}
+          usa={cupo ? `Al enviarla, usas 1 de tus ${cupo.maximo} rifas de ${cupo.mes}.` : null}
+          alIr={(ruta) => router.push(ruta)}
+        />
+      ) : null) : (
+      <>
       {combo ? null : <section className="rw-c-tarjeta rw-c-premio" aria-label="Premio">
         <FotoBorrador foto={l.fotos[0]} categoria={b.premio.categoria} nombre={b.premio.nombre} className="rw-c-premio__foto" />
         <div className="rw-c-fila__texto">
@@ -576,6 +625,8 @@ function Resumen({ alEnviar, variante }: { alEnviar: (d: DatosEnvio) => void; va
       {reglas ? <TuRifa reglas={reglas} cumple={cumple} /> : null}
       {respaldoEntrega}
       {(sinPago || combo) && !corto ? <div className="rw-c-acuerdos">{acuerdos}</div> : null}
+      </>
+      )}
     </AsistentePasos>
   );
 }

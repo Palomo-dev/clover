@@ -21,7 +21,6 @@ from app.core.config import obtener_settings
 from app.core.errores import ErrorClover, NoEncontrado
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.catalogo import servicio as catalogo
-from app.modulos.catalogo.modelos import Parametro
 from app.modulos.rifadores.modelos import PerfilRifador
 
 # ---- Textos de usuarios ------------------------------------------------------------------------------------
@@ -363,11 +362,7 @@ def parametro(db: Session, clave: str) -> Any:
 
 
 def parametros(db: Session, claves: Iterable[str]) -> dict[str, Any]:
-    """Varios parámetros en una sola consulta."""
-    pedidas = set(claves)
-    valores = {p["clave"]: p["valor"] for p in PARAMETROS if p["clave"] in pedidas}
-    filas = db.execute(select(Parametro.clave, Parametro.valor).where(Parametro.clave.in_(pedidas)))
-    return valores | {clave: valor for clave, valor in filas}
+    return {clave: parametro(db, clave) for clave in set(claves)}
 
 
 def ahora() -> datetime:

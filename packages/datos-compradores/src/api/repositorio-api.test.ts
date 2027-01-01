@@ -96,6 +96,7 @@ const ficha: C.FichaSalida = {
     en_clover_desde: '03/2025',
     rifas_realizadas: 12,
     premios_entregados: 12,
+    seguidores: 318,
     id: RIFADOR_MOTO,
   },
   reglas: [
@@ -1524,6 +1525,14 @@ describe('reserva y pago', () => {
     });
     // Sin `referencia_intento` en el resultado, queda la del pago que se creó.
     expect(pago.referencia).toBe('PAG-0001');
+  });
+
+  it('una reserva hecha con la cuenta no se vuelve a asociar', async () => {
+    const { repo, llamadas, ingresar } = compra();
+    ingresar();
+    // Llega de otra pestaña o de antes de recargar: este equipo no tiene su código.
+    expect((await repo.asociarReserva(RESERVA)).id).toBe(RESERVA);
+    expect(llamadas.some((l) => l.ruta.endsWith('/asociacion'))).toBe(false);
   });
 
   it('asocia sola la reserva sin sesión al pagar', async () => {

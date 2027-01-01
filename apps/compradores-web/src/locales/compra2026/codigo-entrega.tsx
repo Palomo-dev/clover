@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { ErrorDatos, fecha, fechaHora, type Reclamo } from '@clover/datos-compradores';
 import { useRepositorio } from '@/datos/proveedor';
 import { Tarjeta } from '@/locales/kit';
+import { AvisoCelular, useCelular } from '@/locales/f2/celular';
 import { Cuadro, Franja } from '@/locales/f2/comunes';
 
 const SOLO_EN_TUS_MANOS = 'Muéstralo solo cuando tengas el premio en tus manos.';
@@ -25,6 +26,7 @@ export function estadoDelCodigo(c: Reclamo['codigoEntrega']): EstadoCodigo {
 
 export function CodigoEntrega({ boletoId, codigo, suelto = false }: { boletoId: string; codigo: Reclamo['codigoEntrega']; /** Dentro de un diálogo: sin tarjeta ni título. */ suelto?: boolean }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const [c, setC] = useState(codigo);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +60,41 @@ export function CodigoEntrega({ boletoId, codigo, suelto = false }: { boletoId: 
     usado: `Lo mostraste el ${c?.validadoEn ? fechaHora(c.validadoEn) : ''}. Ya no necesitas otro.`,
     bloqueado: 'Lo escribieron mal varias veces y lo bloqueamos. Pide uno nuevo y muéstralo tú.',
   }[estado];
+
+  if (celular) {
+    const titulo = estado === 'usado' ? 'Ya usaste tu código de entrega' : estado === 'bloqueado' ? 'Tu código de entrega se bloqueó' : suelto ? '' : 'Tu código de entrega';
+    const accion = { 'sin-pedir': 'Ver mi código', pedido: 'Ver un código nuevo', visible: 'Pedir otro código', usado: '', bloqueado: 'Pedir un código nuevo' }[estado];
+    return (
+      <div className={`cb-codigo${suelto ? '' : ' ca-tarjeta'}`}>
+        <div className="cb-codigo__cabeza">
+          <Cuadro icono={estado === 'usado' ? 'check' : 'candado'} tono={estado === 'bloqueado' ? 'ambar' : 'menta'} />
+          <div>
+            {titulo && <h2>{titulo}</h2>}
+            <p className="cb-pie">{estado === 'pedido' ? `Ya pediste uno el ${c?.generadoEn ? fecha(c.generadoEn) : ''} y está en tu correo. Si pides otro, el anterior ya no sirve.` : texto}</p>
+          </div>
+        </div>
+        {estado === 'visible' && c?.codigo && (
+          <div className="cb-codigo__visible" role="status">
+            <b aria-label={`Tu código es ${c.codigo.split('').join(' ')}`}>{c.codigo}</b>
+            <p>
+              {reemplaza ? 'Este es tu código nuevo. El anterior ya no sirve.' : 'También te lo enviamos al correo.'}
+              {c.vence ? ` Sirve hasta el ${fechaHora(c.vence)}.` : ''}
+            </p>
+          </div>
+        )}
+        {error && (
+          <AvisoCelular tono="alerta" icono="alerta">
+            {error}
+          </AvisoCelular>
+        )}
+        {accion && (
+          <button type="button" className={`cl-btn cl-btn--bloque${estado === 'visible' ? ' cl-btn--secundario' : ''}`} disabled={ocupado} onClick={() => void pedir()}>
+            {ocupado ? 'Buscando…' : accion}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   const contenido = (
     <>

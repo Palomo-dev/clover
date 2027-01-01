@@ -207,6 +207,10 @@ export interface PropsHoja {
   acciones?: ReactNode;
   /** No se puede cerrar (un pago en proceso). */
   bloqueada?: boolean;
+  /** Sobre un video que sigue: ocupa poco más de la mitad y no lo oscurece. */
+  sobreVideo?: boolean;
+  /** La lista del contenido, para llevarla a un punto. */
+  lista?: Ref<ComponentRef<typeof ScrollView>>;
   testID?: string;
 }
 

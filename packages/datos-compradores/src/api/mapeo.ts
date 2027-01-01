@@ -417,7 +417,7 @@ export function rifadorDe(r: C.RifadorFicha, id?: string | null, base = ''): Rif
     descripcion: '',
     rifasRealizadas: r.rifas_realizadas,
     premiosEntregados: r.premios_entregados,
-    seguidores: 0,
+    seguidores: r.seguidores ?? 0,
   };
 }
 

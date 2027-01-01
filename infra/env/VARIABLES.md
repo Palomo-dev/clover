@@ -70,12 +70,16 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_MUX_CLAVE_ENTORNO`, `CLOVER_MUX_TOKEN_ID`, `CLOVER_MUX_TOKEN_SECRETO`, `CLOVER_MUX_SECRETO_AVISOS` | no | vacías | Mux, para el sorteo en vivo. Las usa `CLOVER_TRN_TRANSMISION=mux`: hacen falta las tres últimas. La primera solo mide lo que se ve y hoy nada la lee. El aviso (webhook) de Mux apunta a `/transmisiones/avisos/mux` |
 | `CLOVER_YOUTUBE_CLAVE`, `CLOVER_FACEBOOK_CLAVE` | no | vacías | **Secretas.** Clave de transmisión de cada red. La red sin clave aparece «Sin conectar» y no cuenta para el mínimo de dos |
 | `CLOVER_MUX_GRATIS` | no | sin poner | Señal gratis de Mux (igual pide un plan distinto del gratis): con marca de agua, se corta a los 5 minutos y se borra en un día. Sin poner, es gratis fuera de producción. En producción no puede ser `true` |
+| `CLOVER_VIV_ESTUDIO` | no | `livekit` cuando estén sus llaves y las de Mux; si no, `simulado` | El en vivo de los rifadores. Se lee del ambiente del proceso, no del archivo `.env` |
+| `CLOVER_LIVEKIT_URL`, `CLOVER_LIVEKIT_API_KEY`, `CLOVER_LIVEKIT_API_SECRET` | no | vacías | La sala con cámara del en vivo. Las usa `CLOVER_VIV_ESTUDIO=livekit`; con `propio` son la sala de repuesto |
+| `CLOVER_SALA_URL`, `CLOVER_SALA_URL_INTERNA`, `CLOVER_SALA_LLAVE`, `CLOVER_SALA_SECRETO` | no | vacías | La sala propia (`video/`). Las usa `CLOVER_VIV_ESTUDIO=propio`, con las de Mux. La primera es por donde entra la cámara (`wss://`); la segunda, por donde le habla la API, puede ser `http` dentro de la red. Las dos últimas son **secretas** |
 | `CLOVER_TRN_TRANSMISION` | no | `mux` cuando sus llaves estén puestas; si no, `simulada` | Transmisión en vivo. Se lee del ambiente del proceso, no del archivo `.env` |
 | `CLOVER_CORS_ORIGENES` | no | `https://DOMINIO,https://www.DOMINIO,https://rifadores.DOMINIO` | Orígenes que pueden llamar desde el navegador |
 | `CLOVER_PROXIES_CONFIABLES` | no | `100.64.0.0/10` (verificar) | De quién se acepta `X-Forwarded-For` para leer la IP real |
 | `CLOVER_LIMITE_CONSULTAS_MINUTO` | no | `30` | Límite por IP en rutas sensibles (códigos, verificador, archivos). Se cuenta en PostgreSQL, entre todas las copias de la API |
 | `CLOVER_CATALOGO_SEGUNDOS` | no | `3` | Cuánto sirve la misma lista de rifas a quien mira sin cuenta. `0`: se lee cada vez |
 | `CLOVER_LIMITE_CONCURRENCIA` | no | `200` | Peticiones simultáneas antes de responder 503 |
+| `CLOVER_HILOS_MODELOS` | no | `2`; en Amazon `1` | Hilos de los modelos propios (videos, letras, voz). No más que los procesadores de la tarea |
 | `CLOVER_LOG_NIVEL` | no | `INFO` | Nunca `DEBUG` en internet |
 | `CLOVER_LOG_JSON` | no | `true` | Registros estructurados |
 | `CLOVER_MIGRAR_AL_ARRANCAR` | no | `false` en Railway (migra el paso previo) | |

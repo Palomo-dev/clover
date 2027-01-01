@@ -4,6 +4,7 @@
  */
 import type { CodigoError } from "@/datos/tipos/comun";
 import type { ClavesSenales } from "@/datos/tipos/operacion";
+import type { DetalleEnVivo } from "@/datos/tipos/servidor";
 
 export interface EstadoAccion {
   ok?: boolean;
@@ -16,6 +17,11 @@ export interface EstadoAccion {
 /** Las claves de la transmisión solo viven en la pantalla de quien las pidió. */
 export interface EstadoClaves extends EstadoAccion {
   claves?: ClavesSenales;
+}
+
+/** Lo que se hace en un en vivo devuelve cómo quedó. */
+export interface EstadoEnVivo extends EstadoAccion {
+  detalle?: DetalleEnVivo;
 }
 
 export const ESTADO_INICIAL: EstadoAccion = {};

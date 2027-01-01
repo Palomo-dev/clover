@@ -4,11 +4,14 @@
  * Tu ciudad: el botón de la barra y sus diálogos (tableros Lugar, LugarBuscar, LugarQue, LugarSistema y LugarViaje).
  * El navegador solo pregunta por la ubicación cuando la persona toca «Usar mi ubicación».
  */
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Municipio } from '@clover/datos-compradores';
 import { Buscador, Icono, useIdioma } from '@clover/ui-web';
 import { AvisoFlotante, Dialogo } from '@/locales/kit';
+import { Boton, Confirma, Enlace, FilaRadio, Hoja } from '@/locales/cuenta-celular/piezas';
+import { useMedia } from '@/locales/f1/comun';
 import { pedirUbicacion, permisoUbicacion } from '@/locales/registro/ubicacion';
 import { useRepositorio } from '@/datos/proveedor';
 import { ciudadDe, useLugar, type Ciudad } from './ciudad';
@@ -20,7 +23,7 @@ const SUGERIDAS: Ciudad[] = [
   { municipio: '05001', nombre: 'Medellín', departamento: 'Antioquia', origen: 'elegida' },
 ];
 
-const RIFAS_CERCA = '/rifas?orden=cerca';
+export const RIFAS_CERCA = '/rifas?orden=cerca';
 
 function OpcionCiudad({ ciudad, apoyo, elegida, alElegir }: { ciudad: Ciudad; apoyo: string; elegida: boolean; alElegir: () => void }) {
   const { t } = useIdioma();
@@ -39,17 +42,26 @@ function OpcionCiudad({ ciudad, apoyo, elegida, alElegir }: { ciudad: Ciudad; ap
 const apoyoDe = (c: Ciudad, registro: Ciudad | null) =>
   c.origen === 'dispositivo' ? `${c.departamento} · donde estás ahora` : c.origen === 'conexion' ? `${c.departamento} · cerca de ti` : c.municipio === registro?.municipio ? `${c.departamento} · la de tu registro` : c.departamento;
 
-/** «¿Dónde ves rifas?», que al escribir pasa a «Busca tu municipio». */
-export function DialogoLugar({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
-  const { t } = useIdioma();
+interface PropsDialogoLugar {
+  abierto: boolean;
+  alCerrar: () => void;
+  /** Después de escoger, en vez de ir a Rifas. Solo en celular. */
+  alElegir?: () => void;
+  /** Abre directo en el buscador, sin las ciudades sugeridas. Solo en celular. */
+  buscar?: boolean;
+}
+
+/** «¿Dónde ves rifas?», que al escribir pasa a «Busca tu municipio». En celular, la hoja de la app. */
+export function DialogoLugar(props: PropsDialogoLugar) {
+  return useMedia('(max-width: 767px)') ? props.abierto && <HojaLugar {...props} /> : <DialogoLugarAncho {...props} />;
+}
+
+/** Los municipios que se llaman como lo escrito. */
+function useMunicipios() {
   const repo = useRepositorio();
-  const router = useRouter();
-  const { ciudad, registro, recientes, elegir } = useLugar();
   const [texto, setTexto] = useState('');
-  const [hallados, setHallados] = useState<{ q: string; lista: Municipio[] } | null>(null);
-  const [que, setQue] = useState(false);
-  const [ubicando, setUbicando] = useState(false);
-  const [nota, setNota] = useState<string | null>(null);
+  const [hallados, setHallados] = useState<{ q: string; lista: Municipio[]; fallo?: boolean } | null>(null);
+  const [vuelta, setVuelta] = useState(0);
   const q = texto.trim();
   const buscando = q.length >= 2;
 
@@ -59,14 +71,131 @@ export function DialogoLugar({ abierto, alCerrar }: { abierto: boolean; alCerrar
     const t = window.setTimeout(() => {
       repo.buscarMunicipios(q).then(
         (lista) => vigente && setHallados({ q, lista: lista.slice(0, 6) }),
-        () => vigente && setHallados({ q, lista: [] }),
+        () => vigente && setHallados({ q, lista: [], fallo: true }),
       );
     }, 200);
     return () => {
       vigente = false;
       window.clearTimeout(t);
     };
-  }, [q, buscando, repo]);
+  }, [q, buscando, repo, vuelta]);
+  return { texto, setTexto, q, buscando, hallados, reintentar: () => setVuelta((v) => v + 1) };
+}
+
+/** Las que se ofrecen sin escribir: la que está puesta, la del registro, las últimas y las más grandes. */
+function opcionesDe(...primeras: (Ciudad | null)[]): Ciudad[] {
+  const lista: Ciudad[] = [];
+  for (const c of [...primeras, ...SUGERIDAS]) if (c && !lista.some((x) => x.municipio === c.municipio)) lista.push(c);
+  return lista.slice(0, 3);
+}
+
+const llano = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+
+function HojaLugar({ alCerrar, alElegir, buscar = false }: PropsDialogoLugar) {
+  const { t } = useIdioma();
+  const repo = useRepositorio();
+  const router = useRouter();
+  const { ciudad, registro, recientes, elegir } = useLugar();
+  const { texto, setTexto, q, buscando, hallados, reintentar } = useMunicipios();
+  const [que, setQue] = useState(false);
+  const [ubicando, setUbicando] = useState(false);
+  const [falla, setFalla] = useState<string | null>(null);
+
+  const escoger = (c: Ciudad) => {
+    elegir(c);
+    alCerrar();
+    if (alElegir) alElegir();
+    else if (c.municipio !== ciudad?.municipio) router.push(RIFAS_CERCA);
+  };
+  const usarUbicacion = async () => {
+    setFalla(null);
+    setUbicando(true);
+    const { ubicacion, negado } = await pedirUbicacion();
+    const m = ubicacion ? await repo.municipioPorUbicacion(ubicacion).catch(() => null) : null;
+    setUbicando(false);
+    if (m) escoger(ciudadDe(m, 'dispositivo'));
+    else setFalla(negado ? 'No tenemos permiso para ver tu ubicación. Escribe tu municipio.' : 'No encontramos tu municipio con tu ubicación. Escríbelo.');
+  };
+
+  // Primero el que se llama igual, luego los que empiezan igual: «Cali» antes que «San Calixto».
+  const orden = (c: Ciudad) => (llano(c.nombre) === llano(q) ? 0 : llano(c.nombre).startsWith(llano(q)) ? 1 : 2);
+  const resultados = buscando && hallados ? hallados.lista.map((m) => ciudadDe(m)).sort((x, y) => orden(x) - orden(y)) : null;
+  const iguales = resultados ? resultados.length - new Set(resultados.map((c) => c.nombre)).size : 0;
+  const nota = !resultados
+    ? 'Buscando…'
+    : hallados?.fallo
+      ? 'No pudimos buscar. Revisa tu conexión.'
+      : resultados.length === 0
+        ? 'No encontramos ese municipio. Revisa cómo lo escribiste.'
+        : iguales > 0
+          ? `Hay ${iguales === 1 ? 'dos' : 'varios'} con el mismo nombre. Mira el departamento.`
+          : '';
+  const filas = (etiqueta: string, cuales: Ciudad[], apoyo: (c: Ciudad) => string) =>
+    cuales.length > 0 && (
+      <div role="radiogroup" aria-label={t(etiqueta)}>
+        {cuales.map((c) => (
+          <FilaRadio key={c.municipio} texto={c.nombre} detalle={apoyo(c)} elegida={c.municipio === ciudad?.municipio} alTocar={() => escoger(c)} />
+        ))}
+      </div>
+    );
+
+  if (que) return <DialogoQueLugar abierto alCerrar={() => setQue(false)} />;
+  return (
+    <Hoja
+      titulo={buscando || buscar ? 'Busca tu municipio' : '¿Dónde ves rifas?'}
+      alCerrar={alCerrar}
+      className="ce-lugar"
+      {...(buscando
+        ? {}
+        : {
+            acciones: (
+              <Boton variante="secundario" alTocar={() => setQue(true)}>
+                Qué significa cada lugar
+              </Boton>
+            ),
+          })}
+    >
+      <Buscador etiqueta={t('Busca tu municipio')} valor={texto} alCambiar={setTexto} />
+      {buscando ? (
+        <>
+          {filas('Municipios', resultados ?? [], (c) => c.departamento)}
+          {nota && (
+            <p className="cc-pie cc-suave" aria-live="polite">
+              {t(nota)}
+            </p>
+          )}
+          {hallados?.fallo && (
+            <Boton variante="secundario" alTocar={reintentar}>
+              Intentar de nuevo
+            </Boton>
+          )}
+        </>
+      ) : (
+        <>
+          {!buscar && filas('Ciudad', opcionesDe(ciudad, registro, ...recientes), (c) => apoyoDe(c, registro))}
+          <p className="cc-pie cc-suave" aria-live="polite">
+            {t(falla ?? 'Puedes mirar las rifas de cualquier ciudad. Para comprar una local tienes que estar ahí.')}
+          </p>
+          {!buscar && (
+            <Enlace alTocar={() => void usarUbicacion()} deshabilitado={ubicando}>
+              {ubicando ? 'Buscando tu ciudad…' : 'Usar mi ubicación'}
+            </Enlace>
+          )}
+        </>
+      )}
+    </Hoja>
+  );
+}
+
+function DialogoLugarAncho({ abierto, alCerrar }: PropsDialogoLugar) {
+  const { t } = useIdioma();
+  const repo = useRepositorio();
+  const router = useRouter();
+  const { ciudad, registro, recientes, elegir } = useLugar();
+  const { texto, setTexto, buscando, hallados } = useMunicipios();
+  const [que, setQue] = useState(false);
+  const [ubicando, setUbicando] = useState(false);
+  const [nota, setNota] = useState<string | null>(null);
 
   const cerrar = () => {
     setTexto('');
@@ -90,8 +219,6 @@ export function DialogoLugar({ abierto, alCerrar }: { abierto: boolean; alCerrar
     else setNota(negado ? 'No tenemos permiso para ver tu ubicación. Escribe tu municipio.' : 'No encontramos tu municipio con tu ubicación. Escríbelo.');
   };
 
-  const lista: Ciudad[] = [];
-  for (const c of [ciudad, registro, ...recientes, ...SUGERIDAS]) if (c && !lista.some((x) => x.municipio === c.municipio)) lista.push(c);
   const resultados = buscando && hallados ? hallados.lista.map((m) => ciudadDe(m)) : null;
   const repetido = resultados !== null && new Set(resultados.map((c) => c.nombre)).size < resultados.length;
 
@@ -117,7 +244,7 @@ export function DialogoLugar({ abierto, alCerrar }: { abierto: boolean; alCerrar
             {t(ubicando ? 'Buscando tu ciudad…' : 'Usar mi ubicación')}
           </button>
           <div role="radiogroup" aria-label={t('Ciudad')} className="cw-lugar__lista">
-            {lista.slice(0, 3).map((c) => (
+            {opcionesDe(ciudad, registro, ...recientes).map((c) => (
               <OpcionCiudad key={c.municipio} ciudad={c} apoyo={t(apoyoDe(c, registro))} elegida={c.municipio === ciudad?.municipio} alElegir={() => escoger(c)} />
             ))}
           </div>
@@ -179,11 +306,21 @@ export function DialogoQueLugar({ abierto, alCerrar }: { abierto: boolean; alCer
 }
 
 /** Botón de la ciudad: en la barra de arriba (todos los anchos desde 768) y junto al título en celular. */
-export function BotonCiudad({ className }: { className?: string }) {
+export function BotonCiudad({ className, alElegir }: { className?: string; /** Solo en celular: después de escoger. */ alElegir?: () => void }) {
   const { t } = useIdioma();
   const { ciudad, listo } = useLugar();
+  const celular = useMedia('(max-width: 767px)');
   const [abierto, setAbierto] = useState(false);
   if (!listo) return null;
+  // Sin ciudad, en celular se abre la pantalla que explica para qué es.
+  if (celular && !ciudad)
+    return (
+      <Link className={['cw-ciudad', className ?? ''].filter(Boolean).join(' ')} href="/rifas?ciudad=elegir">
+        <Icono nombre="ubicacion" tamano={20} />
+        <b>{t('Elige tu ciudad')}</b>
+        <Icono nombre="abajo" tamano={16} />
+      </Link>
+    );
   return (
     <>
       <button type="button" className={['cw-ciudad', className ?? ''].filter(Boolean).join(' ')} aria-haspopup="dialog" onClick={() => setAbierto(true)}>
@@ -192,7 +329,7 @@ export function BotonCiudad({ className }: { className?: string }) {
         <b>{t(ciudad?.nombre ?? 'Elige tu ciudad')}</b>
         <Icono nombre="abajo" tamano={16} />
       </button>
-      <DialogoLugar abierto={abierto} alCerrar={() => setAbierto(false)} />
+      <DialogoLugar abierto={abierto} alCerrar={() => setAbierto(false)} {...(alElegir ? { alElegir } : {})} />
     </>
   );
 }
@@ -231,6 +368,7 @@ export function AvisoViaje({ forzar }: { forzar?: Ciudad | undefined }) {
   const repo = useRepositorio();
   const router = useRouter();
   const { ciudad, elegir } = useLugar();
+  const celular = useMedia('(max-width: 767px)');
   const [aqui, setAqui] = useState<Ciudad | null>(null);
   const [cerrado, setCerrado] = useState(false);
   const donde = ciudad?.municipio;
@@ -263,6 +401,14 @@ export function AvisoViaje({ forzar }: { forzar?: Ciudad | undefined }) {
       /* sin almacenamiento */
     }
   };
+  const ver = () => {
+    cerrar();
+    elegir(otra);
+    router.push(RIFAS_CERCA);
+  };
+  const explica = 'Te podemos mostrar las rifas que se venden allá. Tus boletos no cambian.';
+  if (celular)
+    return <Confirma titulo={`¿Estás en ${otra.nombre}?`} texto={explica} alCerrar={cerrar} confirmar={{ texto: `Ver rifas de ${otra.nombre}`, alTocar: ver }} cancelar={{ texto: `Seguir en ${ciudad.nombre}`, alTocar: cerrar }} />;
   return (
     <Dialogo
       abierto
@@ -274,21 +420,13 @@ export function AvisoViaje({ forzar }: { forzar?: Ciudad | undefined }) {
           <button type="button" className="cl-btn cl-btn--secundario" onClick={cerrar}>
             {t(`Seguir en ${ciudad.nombre}`)}
           </button>
-          <button
-            type="button"
-            className="cl-btn"
-            onClick={() => {
-              cerrar();
-              elegir(otra);
-              router.push(RIFAS_CERCA);
-            }}
-          >
+          <button type="button" className="cl-btn" onClick={ver}>
             {t(`Ver rifas de ${otra.nombre}`)}
           </button>
         </>
       }
     >
-      <p>{t('Te podemos mostrar las rifas que se venden allá. Tus boletos no cambian.')}</p>
+      <p>{t(explica)}</p>
     </Dialogo>
   );
 }

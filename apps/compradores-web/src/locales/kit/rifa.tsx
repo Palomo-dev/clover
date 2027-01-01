@@ -33,13 +33,24 @@ const DIBUJOS: Record<Categoria, [NombreCategoria, Tono]> = {
   Herramientas: ['herramientas', 'trebol'],
 };
 
+const AREA_CELULAR = { ancho: 350, alto: 200 };
+
+/** En el celular, sin foto va el mismo dibujo de la app: el del premio o el marcador con su categoría. */
+function DibujoCelular({ rifa }: { rifa: Pick<Rifa, 'categoria'> & Partial<Pick<Rifa, 'nombre'>> }) {
+  const propio = dibujoDe(rifa.nombre ?? '', rifa.categoria);
+  const categoria = (DIBUJOS as Partial<typeof DIBUJOS>)[rifa.categoria]?.[0];
+  return propio ? <DibujoPremio clave={propio} /> : <FotoPremio areaPatron={AREA_CELULAR} {...(categoria ? { categoria } : {})} />;
+}
+
 /** Foto del premio o, si el rifador no la ha subido, el dibujo de la categoría. */
 export function FotoRifa({ rifa, alt = '', chica = false, prioritaria = false }: { rifa: Pick<Rifa, 'portada' | 'categoria'> & Partial<Pick<Rifa, 'nombre' | 'esCombo' | 'premios'>>; alt?: string; chica?: boolean; prioritaria?: boolean }) {
   // Si la foto no carga (404), va el dibujo de la categoría y nunca un hueco roto.
   const [rota, setRota] = useState<string>();
+  const celular = useMedia('(max-width: 767px)');
   const portada = rifa.portada === rota ? undefined : rifa.portada;
   if (rifa.esCombo && rifa.premios?.length) return <MosaicoCombo rifa={rifa} chico={chica} />;
   if (portada) return <FotoPremio imagen={portada} alt={alt} prioritaria={prioritaria} {...(chica ? { medida: '96px' } : {})} alFallar={() => setRota(portada)} />;
+  if (celular) return <DibujoCelular rifa={rifa} />;
   // Motos y carros ya tienen su dibujo de categoría, igual en toda la web.
   const propio = dibujoDe(rifa.nombre ?? '');
   if (propio && propio !== 'moto' && propio !== 'carro') return <DibujoPremio clave={propio} />;

@@ -27,7 +27,7 @@ jest.mock("expo-file-system", () => {
       create() {
         mockDisco.set(this.uri, "");
       }
-      write(t: string) {
+      writeSync(t: string) {
         mockDisco.set(this.uri, t);
       }
       textSync() {

@@ -33,6 +33,7 @@ export function rutaDeWeb(direccion: string): string | null {
     case "rifas":
       if (!b) return "/rifas";
       if (c === "preguntas") return `/rifa/${parte(b)}/preguntas`;
+      if (c === "en-vivo") return `/rifa/${parte(b)}/en-vivo`;
       if (c === "garantias") return `/rifa/${parte(b)}/garantias`;
       if (c === "sorteo" && d === "prueba") return `/rifa/${parte(b)}/prueba`;
       if (c === "resultado" || c === "sorteo") return `/rifa/${parte(b)}/${c}`;

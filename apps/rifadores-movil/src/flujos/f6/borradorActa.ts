@@ -71,7 +71,7 @@ function guardarActa(clave: string, b: BorradorActa) {
     const a = archivoDe(clave);
     if (!a.exists) a.create();
     // El código es de quien ganó: no queda escrito.
-    a.write(JSON.stringify({ ...b, codigo: "" }));
+    a.writeSync(JSON.stringify({ ...b, codigo: "" }));
   } catch {
     // Sin espacio en el celular el acta sigue en memoria.
   }

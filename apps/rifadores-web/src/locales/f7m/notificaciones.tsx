@@ -63,6 +63,9 @@ export function TarjetaNotificaciones({ paso, pedir, ahoraNo }: { paso: Paso; pe
         <button type="button" onClick={() => setAyuda(true)}>
           Encender
         </button>
+        <span className="rw-solo-celular">
+          <BotonIcono icono="cerrar" tamanoIcono={20} etiqueta="Cerrar el aviso" onClick={ahoraNo} />
+        </span>
       </div>
       <Dialogo abierto={ayuda} alCerrar={cerrar} titulo="Enciende los avisos" ancho={440} pie={<Boton onClick={cerrar}>Entendido</Boton>}>
         <p>Tu navegador los tiene bloqueados y solo tú puedes cambiarlo. Toca el ícono que está junto a la dirección de Clover, busca Notificaciones y elige Permitir.</p>

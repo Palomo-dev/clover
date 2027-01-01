@@ -1,6 +1,6 @@
 /* ==========================================================================
    Flujo 1 · C17 Descubrir. Todo en negro: el video manda. La tarjeta de compra va a la derecha si cabe; si no (tableta,
-   o 1024 con el menú abierto), debajo; en celular, sobre el video, como en la app.
+   o 1024 con el menú abierto), debajo. El celular se pinta como la app: `celular-explorar.css`.
    ========================================================================== */
 .cw-des{container:des/inline-size;position:relative;flex:1;display:flex;flex-direction:column;width:calc(100% - 2*var(--cw-margen));margin:0 auto;color:#fff}
 .cw-des__escena{--hueco:28px;--panel:384px;--alto:clamp(420px,calc(100dvh - var(--cw-cabeza) - 44px),768px);--anchov:calc(var(--alto)*9/16);display:grid;grid-template-columns:56px var(--anchov) 72px var(--panel);justify-content:center;gap:var(--hueco);padding-bottom:32px;
@@ -119,62 +119,8 @@
   .cw-des__nivel p{font-size:.75rem;line-height:1.125rem;font-weight:600}
   .cw-des__panel:has(> .cw-des__esq){display:block;height:150px;overflow:hidden}
 }
-/* Celular: a sangre, con la compra encima, como en la app */
 /* Aviso con un botón al lado */
 .cw-aviso-accion{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
 .cw-aviso-accion > .cl-btn--texto{margin-block:-12px}  /* conserva los 44 px para tocar sin ensanchar el aviso */
 
-@media (max-width:767px){
-  .cw-des{width:100%;margin-bottom:calc(-1*var(--cw-abajo))}
-  .cw-des__escena{--justo:0px;--alto:calc(100dvh - var(--cw-cabeza));--piso:calc(var(--cw-abajo) + 6px);position:relative;display:block;padding:0;height:var(--alto);min-height:460px}
-  .cw-des__flechas{display:none}
-  .cw-des__video{height:100%}
-  .cw-des__medio{border-radius:0}
-  .cw-des__medio::after{background:linear-gradient(180deg,rgba(0,0,0,.6),transparent 150px,transparent calc(100% - 460px),rgba(0,0,0,.9))}
-  .cw-des__arriba{top:0;left:20px;right:8px}
-  .cw-des__arriba nav{gap:20px}
-  .cw-des__arriba nav a{font-size:1.0625rem}
-  .cw-des__pie{left:20px;right:20px;bottom:var(--piso)}
-  /* Deja libre la columna de botones de la derecha */
-  .cw-des__propuesta{top:52px;left:20px;right:88px}
-  .cw-des__video:has(.cw-des__propuesta) .cw-des__rapido{top:204px}
-  .cw-des__play{width:64px;height:64px}
-  .cw-des__acciones{position:absolute;z-index:1;right:8px;bottom:calc(var(--piso) + 122px);gap:14px;padding:0;width:72px}
-  .cw-des__accion.cw-solo-celular{display:flex}
-  .cw-des__accion{text-shadow:0 0 6px rgba(0,0,0,.7);font-size:.75rem}
-  .cw-des__accion .cw-des__circulo,.cw-des__acciones > .cw-des__circulo{width:48px;height:48px;background:rgba(0,0,0,.4);box-shadow:none}
-  .cw-des__panel,.cw-des__panel:has(> .cw-des__esq){position:absolute;left:20px;right:20px;bottom:calc(var(--piso) + 46px);display:block;justify-self:stretch;width:auto;height:auto;padding:0;border-radius:0;background:none;color:#fff;pointer-events:none}
-  .cw-des__panel :is(a,button){pointer-events:auto}
-  .cw-des__quien,.cw-des__panel h1,.cw-des__datos{margin-right:72px}
-  .cw-des__quien :is(.cw-rifador__avatar,.cl-btn){display:none}
-  .cw-des__quien b{font-family:inherit;font-size:.9375rem;line-height:1.25rem;font-weight:700}
-  .cw-des__quien a{min-height:32px}
-  .cw-des__quien,.cw-des__panel h1,.cw-des__datos{text-shadow:0 0 8px rgba(0,0,0,.7)}
-  .cw-des__panel h1{margin-top:2px;font-size:1.5rem;line-height:1.75rem}
-  .cw-des__datos{margin-top:4px}
-  .cw-des__datos :is(dt,dd){color:#fff;font-weight:600}
-  .cw-des__precio,.cw-des__nivel,.cw-des__esq{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .cw-des__compra{margin:14px 0 0}
-  .cw-des__compra .cl-btn{justify-content:center}
-  .cw-des__compra .cl-btn:has(.cw-des__monto){justify-content:space-between;padding-inline:24px}
-  .cw-des__compra .cl-btn:disabled{background:#3A423E;color:#C9D3CE}
-  .cw-des__motivo{color:#fff;font-weight:600}
-  .cw-des__monto{display:inline;font-family:var(--cl-familia-marca);font-weight:800}
-  .cw-des :is(.cw-des__panel) :is(a,button):focus-visible{outline-color:var(--cl-energia)}
-  .is-info-oculta :is(.cw-des__quien,.cw-des__panel h1,.cw-des__datos,.cw-des__monto){visibility:hidden}
-  .is-info-oculta .cw-des__compra .cl-btn:has(.cw-des__monto){justify-content:center}
-  .is-info-oculta .cw-des__monto{display:none}
-  /* «Más» como hoja, igual que en la app */
-  .cw-des:has(.cw-pop){z-index:60}
-  .cw-des__arriba:has(.cw-pop){z-index:4}
-  .cw-des .cw-pop{position:fixed;inset:auto 0 0;width:100%;max-width:none;max-height:calc(100dvh - 120px);padding:8px 20px calc(16px + env(safe-area-inset-bottom));border-radius:32px 32px 0 0;box-shadow:0 0 0 100vmax var(--cl-velo-modal,rgba(0,0,0,.52))}
-  .cw-des__mas{display:flex;align-items:center;justify-content:space-between;padding:12px 0 8px}
-  .cw-des__mas h2{font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;letter-spacing:-.035em;font-weight:800}
-  .cw-des__mas .cl-btn-icono{color:#000;background:var(--cl-superficie-hundida)}
-  .cw-des__mas + .cw-pop__fila{border-top:0}
-  .cw-des__estado{align-items:flex-start;padding:24px 20px calc(var(--cw-abajo) + 24px);text-align:left}
-  .cw-des__estado > div{align-self:stretch;flex-direction:column}
-  .cw-des__estado h1{font-size:2.25rem;line-height:2.5rem}
-  .cw-des__estado p{font-size:1rem;line-height:1.5rem}
-}
 @media (prefers-reduced-motion:reduce){.cw-des__arriba,.cw-des__acciones{transition:none}}

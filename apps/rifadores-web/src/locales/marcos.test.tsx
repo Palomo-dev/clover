@@ -82,7 +82,7 @@ describe('marco con menú', () => {
     expect(rutas('.rw-lado')).toEqual(['/inicio', '/inicio', '/rifas', '/videos', '/mensajes', '/pagos', '/perfil', '/asistente', '/historial', '/historial?estado=soporte']);
     await abrirPerfil();
     expect(rutas('.rw-sup .rw-pop')).toEqual(
-      expect.arrayContaining(['/perfil/publico', '/videos', '/preguntas', '/respuestas-automaticas', '/cuenta/banco', '/asistente', '/historial', '/historial?estado=soporte']),
+      expect.arrayContaining(['/perfil/publico', '/preguntas', '/respuestas-automaticas', '/cuenta/banco', '/historial', '/historial?estado=soporte']),
     );
   });
 

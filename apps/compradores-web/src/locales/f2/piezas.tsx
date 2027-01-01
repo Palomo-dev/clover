@@ -36,17 +36,20 @@ export function useAhora(): Date | null {
   return ahora;
 }
 
-/** Pantallas con sesión: sin sesión se va a /ingresar?volver=<ruta>. Devuelve true cuando ya hay sesión. */
-export function useRequiereSesion(): boolean {
+/**
+ * Pantallas con sesión: sin sesión se va a /ingresar?volver=<ruta>. Devuelve true cuando ya hay sesión.
+ * `quieta`: se queda aquí, porque la pantalla invita a ingresar (celular).
+ */
+export function useRequiereSesion(quieta = false): boolean {
   const { comprador, cargando } = useSesion();
   const router = useRouter();
   const ruta = usePathname();
   useEffect(() => {
-    if (!cargando && !comprador) {
+    if (!quieta && !cargando && !comprador) {
       const volver = `${ruta}${window.location.search}`;
       router.replace(`/ingresar?volver=${encodeURIComponent(volver)}`);
     }
-  }, [cargando, comprador, router, ruta]);
+  }, [quieta, cargando, comprador, router, ruta]);
   return Boolean(comprador);
 }
 

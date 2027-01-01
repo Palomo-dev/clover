@@ -285,7 +285,8 @@ def test_por_el_precio_bajan_las_de_ese_precio_o_mas_y_no_la_categoria(cliente, 
     assert cliente.get("/cuenta/gustos", headers=h).json()["mostramos_menos"] == []
 
 
-def test_por_ser_combo_bajan_los_combos(cliente, db) -> None:
+def test_por_ser_combo_bajan_los_combos(cliente, db, monkeypatch) -> None:
+    monkeypatch.setattr(orden, "CASI", 0)  # solo los puntos: quedan cerca y aquí no se prueba la suerte
     u, token = crear_usuario(db)
     h = cabeceras(token)
     videos = []
@@ -479,7 +480,7 @@ def test_entre_dos_iguales_sale_primero_la_del_rifador_que_sigue(cliente, db) ->
     suyos = [_video(db, "Motos", rifador=seguido).codigo for _ in range(3)]
     for _ in range(3):
         _video(db, "Motos")
-    assert _feed(cliente, token)[0]["codigo"] not in suyos
+    assert all(i["puntaje_partes"]["siguiendo"] == 0 for i in _feed(cliente, token))
     _seguir(db, laura, seguido)
     salen = [i["codigo"] in suyos for i in _feed(cliente, token)]
     assert salen[:3] == [True, True, False]  # primero, y nunca más de dos seguidos
@@ -717,3 +718,43 @@ def test_al_bajar_hasta_el_fondo_nada_se_repite_ni_falta(cliente, db) -> None:
             break
     assert len(salieron) == len(set(salieron))
     assert set(salieron) == todos
+
+
+def test_mientras_baja_usa_lo_que_acaba_de_aprender_y_no_repite(cliente, db) -> None:
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    motos = {_video(db, "Motos").codigo for _ in range(6)}
+    todos = motos | {_video(db, "Celulares").codigo for _ in range(6)}
+    pag = cliente.get("/descubrir?limite=4", headers=h).json()
+    salieron = [i["codigo"] for i in pag["items"]]
+    # Sin haber elegido nada, ve completas las motos que le salieron y pasa lo demás.
+    vistas = [
+        {"codigo": c, "segundos": 25 if c in motos else 1, "salida": "otra" if c in motos else "deslizo"}
+        for c in salieron
+    ]
+    assert motos & set(salieron)
+    assert cliente.post("/videos/vistas", headers=h, json={"vistas": vistas}).status_code == 200
+    faltan = motos - set(salieron)
+    pag = cliente.get(f"/descubrir?limite=4&cursor={pag['siguiente_cursor']}", headers=h).json()
+    segunda = [i["codigo"] for i in pag["items"]]
+    assert segunda[0] in faltan and pag["items"][0]["puntaje_partes"]["gusto"] > 0
+    salieron += segunda
+    while pag["hay_mas"]:
+        pag = cliente.get(f"/descubrir?limite=4&cursor={pag['siguiente_cursor']}", headers=h).json()
+        salieron += [i["codigo"] for i in pag["items"]]
+    assert sorted(salieron) == sorted(todos)  # todos, cada uno una vez
+
+
+def test_entre_casi_iguales_cada_persona_ve_primero_uno_distinto_y_nadie_gana_puntos(cliente, db) -> None:
+    videos = {_video(db, "Motos").codigo for _ in range(8)}
+    pronto = _video(db, "Motos", dias=3).codigo
+    primeros, segundos = set(), set()
+    for _ in range(8):
+        _, token = crear_usuario(db)
+        items = _feed(cliente, token)
+        assert {i["codigo"] for i in items} == videos | {pronto}
+        primeros.add(items[0]["codigo"])
+        segundos.add(items[1]["codigo"])
+        assert all(i["puntaje"] == round(sum(i["puntaje_partes"].values()), 2) for i in items)
+    assert primeros == {pronto}  # una diferencia de verdad no se sortea
+    assert len(segundos) >= 3

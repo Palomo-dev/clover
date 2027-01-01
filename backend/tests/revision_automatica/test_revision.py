@@ -298,6 +298,7 @@ def test_video_verde_se_publica_solo_y_en_observacion_no(cliente, db) -> None:
         ({"solo_adultos_pb": 9000}, Color.AMARILLO, "adultos"),
         ({"transcripcion": "llámame al 300 123 45 67"}, Color.AMARILLO, "contacto_dicho"),
         ({"sin_violencia_pb": 5000}, Color.ROJO, "violencia"),
+        ({"sin_violencia_pb": 9000}, Color.AMARILLO, "violencia"),
         ({"premios": ()}, Color.AMARILLO, "premio"),
     ],
 )

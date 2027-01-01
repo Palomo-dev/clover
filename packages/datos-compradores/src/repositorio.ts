@@ -78,6 +78,7 @@ import type { MetodosGustos } from './gustos';
 import type { MetodosControl } from './control';
 import type { MetodosInternacional } from './internacional';
 import type { MetodosRegalos } from './regalos';
+import type { MetodosVivo } from './vivo';
 
 export type CodigoError =
   | 'no_encontrado'
@@ -340,7 +341,7 @@ export interface FiltroPreguntas {
   primeras?: boolean;
 }
 
-export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, MetodosAvisos, MetodosInternacional, MetodosControl {
+export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, MetodosAvisos, MetodosInternacional, MetodosControl, MetodosVivo {
   /** Qué implementación es, para mostrar la banda de ensayo o avisos. */
   readonly modo: 'ejemplo' | 'api';
   /** Olvida lo que se recordaba de hace unos segundos: lo próximo que se pida llega fresco. */
@@ -359,8 +360,10 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   registrar(datos: DatosRegistro): Promise<Comprador>;
   /** Olvida también este teléfono: deja de recibir las notificaciones de la cuenta. */
   cerrarSesion(): Promise<void>;
-  /** A dónde mandar las notificaciones de esta cuenta. `token`: el que da el sistema del teléfono. */
-  registrarTelefono(token: string, plataforma: 'ios' | 'android'): Promise<void>;
+  /** A dónde mandar las notificaciones de esta cuenta. `token`: el que da el sistema del teléfono, o el del navegador. */
+  registrarTelefono(token: string, plataforma: 'ios' | 'android' | 'web'): Promise<void>;
+  /** Con qué llave se suscribe el navegador a las notificaciones. null: el servidor no las manda a la web. */
+  llaveNavegador(): Promise<string | null>;
   cuenta(): Promise<Cuenta>;
   /** `resultados` y `pasosPremio` siempre quedan activas. */
   guardarNotificaciones(prefs: PreferenciasNotificacion): Promise<void>;

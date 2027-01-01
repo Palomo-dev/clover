@@ -32,6 +32,8 @@ export interface Tarea {
   titulo: string;
   detalle?: string;
   ruta: string;
+  /** Qué es, para ordenarlo como la app en celular. Sin clave: lo demás. */
+  clave?: 'verificacion' | 'rifa' | 'cuenta' | 'compartir' | 'preguntas' | 'mensajes' | 'proxima';
 }
 
 export interface Paso extends Tarea {
@@ -65,12 +67,16 @@ export interface VistaInicio {
   mes: string;
   paso: Paso | null;
   pendientes: Tarea[];
+  /** La cuenta bancaria está devuelta: sin corregirla no se le puede pagar. */
+  cuentaDevuelta: boolean;
+  /** Fecha límite de la revisión de identidad. */
+  limite?: string;
 }
 
 /** Van debajo de las que venden: siguen en marcha y tienen su propia pantalla. */
 const EN_CURSO = new Set(['Con observaciones', 'Autorizada', 'Aprobada', 'Ventas cerradas', 'Sorteada', 'Ganador no vendido', 'En revisión', 'Radicada', 'Premio entregado']);
 
-const CUENTA: Tarea = { icono: 'banco', titulo: 'Registra tu cuenta bancaria', detalle: 'Ahí te desembolsamos', ruta: '/cuenta/banco' };
+const CUENTA: Tarea = { clave: 'cuenta', icono: 'banco', titulo: 'Registra tu cuenta bancaria', detalle: 'Ahí te desembolsamos', ruta: '/cuenta/banco' };
 const PERFIL: Tarea = { icono: 'perfil', titulo: 'Completa tu perfil público', detalle: 'Es lo que ven quienes te compran', ruta: '/perfil' };
 const PREPARAR: Tarea = { icono: 'premio', titulo: 'Prepara el borrador de tu rifa', ruta: '/crear/premio' };
 const REGLAS: Tarea = { icono: 'documento', titulo: 'Repasa las reglas', detalle: '4 reglas para cada rifa', ruta: '/reglas' };
@@ -90,6 +96,38 @@ function cuando(instante: string, hoy: string): string {
   const ayer = new Date(`${hoy}T12:00:00Z`);
   ayer.setUTCDate(ayer.getUTCDate() - 1);
   return dia === ayer.toISOString().slice(0, 10) ? `Ayer, ${instante.slice(11, 16)}` : formatearFecha(dia);
+}
+
+const esPaso = (t: Tarea | Paso): t is Paso => 'boton' in t;
+
+const ORDEN_APP: NonNullable<Tarea['clave']>[] = ['rifa', 'preguntas', 'cuenta', 'mensajes'];
+
+/**
+ * El siguiente paso y los pendientes como en la app, para celular: primero la verificación, luego lo que frena una
+ * rifa, compartir si hoy no hay ventas y las preguntas. Si no hay nada de eso, no se inventa un paso.
+ */
+export function inicioEnCelular(d: VistaInicio): { paso: Paso | null; pendientes: Tarea[] } {
+  const todas: (Tarea | Paso)[] = [...(d.paso ? [d.paso] : []), ...d.pendientes];
+  if (d.sinRifas) {
+    const sinDetalle = ({ detalle: _detalle, ...t }: Tarea): Tarea => t;
+    const lista = d.pendientes.filter((t) => t.ruta !== VIDEO.ruta);
+    const paso = d.paso && d.verif === 'en-revision' ? { ...d.paso, detalle: d.limite ? `Respuesta a más tardar el ${formatearFecha(d.limite)}` : 'Te avisamos apenas haya respuesta' } : d.paso;
+    return { paso, pendientes: d.verif ? lista.map(sinDetalle) : lista.map((t) => (t.ruta === REGLAS.ruta ? { ...sinDetalle(t), titulo: 'Repasa las reglas de una rifa' } : t)) };
+  }
+  const primero = todas[0];
+  const elegida =
+    primero?.clave === 'verificacion' || primero?.clave === 'rifa'
+      ? primero
+      : (todas.find((t) => t.clave === 'compartir') ?? (d.ventasHoy ? todas.find((t) => t.clave === 'preguntas') : undefined));
+  const puesto = (t: Tarea) => (t.clave && ORDEN_APP.includes(t.clave) ? ORDEN_APP.indexOf(t.clave) : ORDEN_APP.length);
+  const pendientes = todas
+    .filter((t) => t !== elegida && t.clave !== 'proxima')
+    .map(({ icono, titulo, detalle, ruta, clave }): Tarea => ({ icono, titulo, ruta, ...(clave ? { clave } : {}), ...(detalle && clave !== 'mensajes' && clave !== 'cuenta' ? { detalle } : {}) }));
+  if (d.cuentaDevuelta) pendientes.push({ clave: 'cuenta', icono: 'alerta', titulo: 'Corrige tu cuenta bancaria', detalle: 'Sin ella no podemos pagarte', ruta: CUENTA.ruta });
+  pendientes.sort((a, b) => puesto(a) - puesto(b));
+  // Todo lo que llega como siguiente paso trae su botón; «Compartir» va en negro.
+  const paso = elegida && esPaso(elegida) ? (elegida.clave === 'compartir' ? { ...elegida, avanza: false } : elegida) : null;
+  return { paso, pendientes };
 }
 
 type FaltaEntrega = 'corregir' | 'atrasada' | 'coordinar' | 'acta' | 'nada';
@@ -189,32 +227,33 @@ export async function leerInicio(r: RepositorioRifadores, variante: string): Pro
   /* Lo que hay por hacer, de lo que frena la plata a lo que puede esperar */
   const pasos: Paso[] = [];
   if (verif === 'rechazada') {
-    pasos.push({ icono: 'alerta', titulo: 'Corrige tu verificación', detalle: verificacion?.motivo ?? 'No se lee el frente de tu cédula', boton: 'Repetir la foto', avanza: true, ruta: variante ? '/identidad/estado?estado=rechazada' : '/identidad/estado' });
+    pasos.push({ clave: 'verificacion', icono: 'alerta', titulo: 'Corrige tu verificación', detalle: verificacion?.motivo ?? 'No se lee el frente de tu cédula', boton: 'Repetir la foto', avanza: true, ruta: variante ? '/identidad/estado?estado=rechazada' : '/identidad/estado' });
   } else if (verif === 'pendiente') {
-    pasos.push({ icono: 'perfil', titulo: 'Termina tu verificación', detalle: 'Ten a mano tu cédula', boton: 'Seguir', avanza: true, ruta: '/identidad' });
+    pasos.push({ clave: 'verificacion', icono: 'perfil', titulo: 'Termina tu verificación', detalle: 'Ten a mano tu cédula', boton: 'Seguir', avanza: true, ruta: '/identidad' });
   } else if (verif === 'en-revision') {
-    pasos.push({ icono: 'reloj', titulo: 'Estamos revisando tu identidad', detalle: verificacion?.respuestaEstimada?.texto ?? 'Te avisamos apenas tengamos respuesta', boton: 'Ver estado', ruta: variante ? '/identidad/estado?estado=revision' : '/identidad/estado' });
+    pasos.push({ clave: 'verificacion', icono: 'reloj', titulo: 'Estamos revisando tu identidad', detalle: verificacion?.respuestaEstimada?.texto ?? 'Te avisamos apenas tengamos respuesta', boton: 'Ver estado', ruta: variante ? '/identidad/estado?estado=revision' : '/identidad/estado' });
   }
   for (const x of enCurso) {
-    if (x.estado === 'Con observaciones') pasos.push({ icono: 'alerta', titulo: 'Corrige tu rifa', detalle: x.titulo, boton: 'Corregir', avanza: true, ruta: rutaDeRifa(x) });
-    if (x.estado === 'Autorizada' || x.estado === 'Aprobada') pasos.push({ icono: 'check', titulo: 'Publica tu rifa', detalle: `Ya aprobamos ${x.titulo}`, boton: 'Publicar', avanza: true, ruta: rutaDeRifa(x) });
+    if (x.estado === 'Con observaciones') pasos.push({ clave: 'rifa', icono: 'alerta', titulo: 'Corrige tu rifa', detalle: x.titulo, boton: 'Corregir', avanza: true, ruta: rutaDeRifa(x) });
+    if (x.estado === 'Autorizada' || x.estado === 'Aprobada') pasos.push({ clave: 'rifa', icono: 'check', titulo: 'Publica tu rifa', detalle: `Ya aprobamos ${x.titulo}`, boton: 'Publicar', avanza: true, ruta: rutaDeRifa(x) });
     if (x.estado === 'Sorteada') {
       const falta = entregas.get(x.id) ?? 'coordinar';
-      if (falta === 'corregir') pasos.push({ icono: 'alerta', titulo: 'Corrige el acta', detalle: x.titulo, boton: 'Corregir', avanza: true, ruta: rutaDeRifa(x) });
-      else if (falta === 'atrasada') pasos.push({ icono: 'alerta', titulo: 'Tu entrega está atrasada', detalle: x.titulo, boton: 'Entregar', avanza: true, ruta: rutaDeRifa(x) });
-      else if (falta === 'acta') pasos.push({ icono: 'premio', titulo: 'Haz el acta de entrega', detalle: x.titulo, boton: 'Ver la entrega', ruta: rutaDeRifa(x) });
-      else if (falta === 'coordinar') pasos.push({ icono: 'premio', titulo: 'Coordina la entrega', detalle: x.titulo, boton: 'Coordinar', ruta: rutaDeRifa(x) });
+      if (falta === 'corregir') pasos.push({ clave: 'rifa', icono: 'alerta', titulo: 'Corrige el acta', detalle: x.titulo, boton: 'Corregir', avanza: true, ruta: rutaDeRifa(x) });
+      else if (falta === 'atrasada') pasos.push({ clave: 'rifa', icono: 'alerta', titulo: 'Tu entrega está atrasada', detalle: x.titulo, boton: 'Entregar', avanza: true, ruta: rutaDeRifa(x) });
+      else if (falta === 'acta') pasos.push({ clave: 'rifa', icono: 'premio', titulo: 'Haz el acta de entrega', detalle: x.titulo, boton: 'Ver la entrega', ruta: rutaDeRifa(x) });
+      else if (falta === 'coordinar') pasos.push({ clave: 'rifa', icono: 'premio', titulo: 'Coordina la entrega', detalle: x.titulo, boton: 'Coordinar', ruta: rutaDeRifa(x) });
     }
   }
   const primera = enVenta[0]?.rifa;
   const compartir: Paso | null = primera ? { icono: 'compartir', titulo: 'Comparte tu rifa', detalle: 'Es lo que más ayuda a vender', boton: 'Compartir', avanza: true, ruta: `/rifas/${primera.id}?estado=compartir` } : null;
   if (!nueva) {
     if (!rifador.cuentaBancaria) pasos.push({ ...CUENTA, boton: 'Registrar cuenta', avanza: true });
-    if (compartir && ventasHoy?.boletos === 0) pasos.push(compartir);
+    if (compartir && ventasHoy?.boletos === 0) pasos.push({ ...compartir, clave: 'compartir' });
     // Con la API los contadores llegan en `null` mientras no existan esos módulos: no hay tarea que mostrar.
     const sinResponder = inicio.preguntasSinResponder !== undefined ? (inicio.preguntasSinResponder ?? 0) : preguntas.filter((p) => !p.respuesta).length;
     if (sinResponder > 0)
       pasos.push({
+        clave: 'preguntas',
         icono: 'preguntar',
         titulo: `Responde ${cuantas(sinResponder, 'pregunta', 'preguntas')}`,
         detalle: `${sinResponder === 1 ? 'La' : 'Las'} hicieron sobre ${primera?.premio.categoria === 'Motos' ? 'tu moto' : 'tu rifa'}`,
@@ -226,6 +265,7 @@ export async function leerInicio(r: RepositorioRifadores, variante: string): Pro
       const chats = conversaciones.filter((c) => c.sinLeer > 0);
       const [uno, ...resto] = chats;
       pasos.push({
+        clave: 'mensajes',
         icono: 'mensajes',
         titulo: cuantas(sinLeer, 'mensaje sin leer', 'mensajes sin leer'),
         ...(uno ? { detalle: resto.length > 0 ? `${uno.titulo} y ${resto.length} más` : uno.titulo } : {}),
@@ -238,7 +278,7 @@ export async function leerInicio(r: RepositorioRifadores, variante: string): Pro
       pasos.push({ icono: 'editar', titulo: 'Termina tu borrador', detalle: `${borrador.premio.nombre || 'Tu rifa'}, paso ${avanceDeBorrador(borrador).numero} de ${avanceDeBorrador(borrador).total}`, boton: 'Terminar', ruta: rutaDeBorrador(borrador) });
   }
 
-  const paso = pasos.shift() ?? (sinRifas ? null : (compartir ?? { ...PREPARAR, titulo: cupo.restantes > 0 ? 'Crea tu próxima rifa' : 'Prepara tu próxima rifa', boton: cupo.restantes > 0 ? 'Crear rifa' : 'Preparar un borrador', avanza: true }));
+  const paso = pasos.shift() ?? (sinRifas ? null : { clave: 'proxima' as const, ...(compartir ?? { ...PREPARAR, titulo: cupo.restantes > 0 ? 'Crea tu próxima rifa' : 'Prepara tu próxima rifa', boton: cupo.restantes > 0 ? 'Crear rifa' : 'Preparar un borrador', avanza: true }) });
   const pendientes: Tarea[] = [...pasos];
   const porAceptar = legales?.pendientes.length ?? 0;
   if (porAceptar > 0) pendientes.push({ icono: 'documento', titulo: porAceptar === 1 ? 'Tienes 1 texto por aceptar' : `Tienes ${porAceptar} textos por aceptar`, detalle: 'Los pedimos antes de publicar o de cobrar.', ruta: '/cuenta/idioma' });
@@ -252,5 +292,5 @@ export async function leerInicio(r: RepositorioRifadores, variante: string): Pro
     else pendientes.push(PERFIL, ...cuenta, REGLAS, VIDEO);
   }
 
-  return { hoy, hora, nombre, verif, ventasHoy, dias, enVenta, enCurso, sinRifas, compras, cupo, mes: nueva ? mesEnPalabras(HOY_ALTA) : inicio.cupo.mes, paso, pendientes };
+  return { hoy, hora, nombre, verif, ventasHoy, dias, enVenta, enCurso, sinRifas, compras, cupo, mes: nueva ? mesEnPalabras(HOY_ALTA) : inicio.cupo.mes, paso, pendientes, cuentaDevuelta: !nueva && Boolean(rifador.cuentaBancaria?.devuelta), ...(!variante && verificacion?.respuestaEstimada ? { limite: verificacion.respuestaEstimada.en } : {}) };
 }

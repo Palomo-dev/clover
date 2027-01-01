@@ -30,6 +30,7 @@ import { useApp } from "@/estado/app";
 import { Boton, BotonIcono, Cabecera, CajaIcono, Desplazable, Dock, Enlace, Esqueleto, Estado, Fila, Grupo, Hoja, LineaResponsable, Pantalla, Texto, TituloGrande, useAtrasAndroid } from "@/locales";
 import { PermisoNegado, usePermiso } from "@/permisos/permisos";
 import { claro, color, espacio, margen } from "@/tema";
+import { enlaceBoleto, QrEnlace } from "../compra2026/caso-piezas";
 import { TarjetaPremios } from "../compra2026/combo";
 import { copiarTexto } from "../f2/comun/componentes";
 import { compra } from "./comun/compra";
@@ -235,6 +236,7 @@ export default function C7Boleto() {
                         loteria={nombreLoteria(b.rifa.loteria)}
                         valor={pesos(b.boleto.valor, b.boleto.moneda)}
                         titular={b.boleto.titular}
+                        qr={<QrEnlace enlace={enlaceBoleto(b.boleto)} lado={96} blanco={0} etiqueta={`Código QR del boleto ${b.boleto.numero}`} />}
                         alCopiar={() => void copiarCodigo(b.boleto.codigo)}
                       />
                     </View>

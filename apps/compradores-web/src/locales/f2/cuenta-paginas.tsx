@@ -13,10 +13,12 @@ import Link from 'next/link';
 import { useCallback, useId, useState } from 'react';
 import { ErrorDatos, cantidad } from '@clover/datos-compradores';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { Campo, Casilla, Entrada } from '@clover/ui-web';
+import { Campo, Casilla, Entrada, Preguntas } from '@clover/ui-web';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Icono, avisarAlLlegar } from '@/locales';
 import { Dialogo, Encabezado, Tarjeta } from '@/locales/kit';
+import { CuentaCelular } from '../cuenta-celular/cuenta';
+import { Aparte, Boton, Fila, Grupo, MarcoApp, Seccion, segunPantalla, Tarjeta as TarjetaApp, TituloGrande } from '../cuenta-celular/piezas';
 import { Cuadro, Franja } from './comunes';
 import { ConCuenta, FilaAjuste, MarcoCuenta, useDatosCuenta, type DatosDeCuenta } from './cuenta-marco';
 import { navegarCompleto } from './piezas';
@@ -41,7 +43,34 @@ const POR_TEMAS: { titulo: string; texto: string }[] = [
   { titulo: '5. Devoluciones', texto: 'Un pago rechazado no se cobra. Si crees que te cobraron de más, abre un reclamo y lo revisamos con la pasarela.' },
 ];
 
-export function PaginaTerminos() {
+export const PaginaTerminos = segunPantalla(TerminosCelular, TerminosEscritorio);
+
+/** Con las piezas de la app: la app abre el PDF y la web explica primero lo importante. */
+function TerminosCelular() {
+  return (
+    <MarcoApp atras="/perfil/cuenta">
+      <TituloGrande>Términos y condiciones</TituloGrande>
+      <Seccion titulo="Lo importante, en corto">
+        <Grupo>
+          {EN_CORTO.map((x) => (
+            <Fila key={x.titulo} icono={x.icono} titulo={x.titulo} detalle={x.texto} />
+          ))}
+        </Grupo>
+      </Seccion>
+      <Seccion titulo="Por temas">
+        <TarjetaApp className="cc-preguntas">
+          <Preguntas preguntas={POR_TEMAS.map((x) => ({ clave: x.titulo, pregunta: x.titulo, respuesta: x.texto }))} />
+        </TarjetaApp>
+      </Seccion>
+      <Aparte>Esto es un resumen. El texto completo está en el PDF.</Aparte>
+      <Boton variante="secundario" icono="descargar" documento={{ ejemplo: '/ejemplo/terminos.pdf', api: '/legales/terminos.pdf' }}>
+        Descargar en PDF
+      </Boton>
+    </MarcoApp>
+  );
+}
+
+function TerminosEscritorio() {
   return (
     <MarcoCuenta activa="cuenta" titulo="Términos y condiciones">
       <Encabezado titulo="Términos y condiciones" />
@@ -82,7 +111,12 @@ export function PaginaTerminos() {
 /* Eliminar la cuenta                                                        */
 /* ------------------------------------------------------------------------- */
 
-export function PaginaEliminarCuenta() {
+/** En la app, eliminar es un diálogo de Cuenta y soporte. */
+const EliminarCelular = () => <CuentaCelular eliminar />;
+
+export const PaginaEliminarCuenta = segunPantalla(EliminarCelular, EliminarEscritorio);
+
+function EliminarEscritorio() {
   const consulta = useDatosCuenta();
   return (
     <MarcoCuenta activa="cuenta" titulo="Eliminar mi cuenta">

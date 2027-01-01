@@ -11,9 +11,10 @@ from app.modulos.revision_automatica import motor
 from app.modulos.revision_automatica.modelos import Accion, Area, Color
 from app.modulos.social_contenido import contenido
 from app.modulos.social_contenido.modelos import EstadoVideo, Video, VideoContenido
+from app.modulos.social_contenido.vision import modelo
 from app.modulos.social_contenido.vision.cuidado import Cuidado
 from tests.fabricas import cabeceras
-from tests.revision_automatica.test_revision import _con_video, claves, ultima
+from tests.revision_automatica.test_revision import _con_video, bien, claves, error, ultima
 from tests.social_contenido.ayudas import moderador
 from tests.social_contenido.test_vision_contenido import _vio
 
@@ -86,6 +87,40 @@ def test_un_menor_lo_mira_una_persona_y_un_arma_lo_frena(cliente, db, monkeypatc
     r = _revisado(db, otro, monkeypatch, cuidado=Cuidado(9900, 1000, (), (), (5,)))
     assert claves(r) == {"violencia": "rojo"} and r.accion == Accion.FRENADA
     assert _razon(r, "violencia")["detalle"] == "Parece que sale un arma en 0:05."
+
+
+def test_una_duda_de_desnudo_no_frena_y_dice_donde_mirar(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    r = _revisado(db, video, monkeypatch, cuidado=Cuidado(9900, 8000, (), (4, 6), ()))
+    assert claves(r) == {"violencia": "amarillo"} and r.accion == Accion.A_UNA_PERSONA
+    assert _razon(r, "violencia")["detalle"] == "No es claro si sale un desnudo en 0:04 y 0:06. Míralo."
+
+
+def test_si_lo_vuelve_a_mirar_y_ya_no_ve_nada_deja_de_estar_frenado(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    assert _revisado(db, video, monkeypatch, cuidado=Cuidado(9900, 1000, (), (5,), ())).accion == Accion.FRENADA
+    monkeypatch.setattr(modelo, "VERSION", modelo.VERSION + 1)
+    r = _revisado(db, video, monkeypatch, cuidado=Cuidado(9900, 9950, (), (), ()))
+    assert "violencia" not in claves(r) and r.accion != Accion.FRENADA
+
+
+def test_lo_frenado_se_aprueba_eligiendo_el_motivo(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    _revisado(db, video, monkeypatch, cuidado=Cuidado(9900, 1000, (), (), (5,)))
+    _, t = moderador(db)
+    url = f"/admin/videos/{video.codigo}/aprobacion"
+    for cuerpo, falta in (
+        ({}, "REVISION_FRENADA"),
+        ({"motivo_detalle": "está bien"}, "REVISION_FRENADA"),
+        ({"motivo_codigo": "otro", "motivo_detalle": "está bien"}, "MOTIVO_REQUERIDO"),
+    ):
+        error(cliente.post(url, headers=cabeceras(t), json=cuerpo), 422, falta)
+    si = {"motivo_codigo": "asistente_equivoco", "motivo_detalle": "está bien"}
+    bien(cliente.post(url, headers=cabeceras(t), json=si))
+    db.expire_all()
+    v = db.get(Video, video.id)
+    assert v.estado == EstadoVideo.PUBLICADO
+    assert v.motivo_aprobacion["codigo"] == "asistente_equivoco" and v.motivo_aprobacion["detalle"] == "está bien"
 
 
 def test_quien_revisa_ve_lo_que_se_dijo_por_segundos(cliente, db, monkeypatch) -> None:

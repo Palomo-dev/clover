@@ -11,14 +11,15 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { ErrorRepositorio, falloDeFoto, type FalloFoto, type Rifador } from '@clover/datos-rifadores';
 import { ASI_ES_LA_SELFIE, avisoVida, GUIA_VIDA, MIRA_TU_SELFIE, type AvisoVida } from '@clover/tokens/prueba-vida';
-import { Bloque, Boton, Casilla, cuadroNitido, ElementoLista, Icono, Lista, Qr, QrMarcador, usePruebaVida } from '@clover/ui-web';
+import { Bloque, Boton, Casilla, cuadroNitido, ElementoLista, Icono, Lista, Qr, QrMarcador, useEncuadre, usePruebaVida } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Dialogo, EstadoCentrado, EstadoErrorCarga } from '@/locales/kit';
+import { Dialogo, EstadoCentrado, EstadoErrorCarga, useCelular } from '@/locales/kit';
 import { DialogoBiometria, DialogoDatosPersonales, EnlaceSalida, MarcoPasos, PASOS_ALTA } from '@/locales/marcos';
 import { useReglas } from '@/locales/reglas';
 import { useVariante } from '@/locales/variante';
+import { celularTapado } from './alta-celular';
 import { minutosSegundos, useArchivoLocal, useCuentaRegresiva, type ArchivoLocal } from './comun';
-import { AccionesAlta, AvisoRed, CargandoAlta, CedulaDibujada, EnlaceAlta, SeRevisaSolo, Silueta, TituloAlta } from './piezas-alta';
+import { AccionesAlta, AvisoRed, CargandoAlta, CedulaDibujada, Chulos, EnlaceAlta, ErrorAlta, Palomita, SeRevisaSolo, Silueta, TituloAlta } from './piezas-alta';
 
 export type Fila = 'frente' | 'reverso' | 'autorizacion' | 'selfie';
 type Cara = 'frente' | 'reverso';
@@ -167,9 +168,11 @@ function SelfieEnVivo({
 
   const paso = estado.fase === 'paso' ? estado : null;
   const aviso = avisoVida(estado);
+  const celular = useCelular();
   return (
     <Foco
-      titulo={aviso.avance ? `Selfie en vivo · ${aviso.avance}` : 'Selfie en vivo'}
+      titulo={celular ? 'Selfie' : aviso.avance ? `Selfie en vivo · ${aviso.avance}` : 'Selfie en vivo'}
+      pie={celular ? <AvanzaSola avance={aviso.avance} /> : undefined}
       h1={aviso.titulo}
       apoyo={aviso.detalle}
       alCerrar={alCerrar}
@@ -181,6 +184,9 @@ function SelfieEnVivo({
     </Foco>
   );
 }
+
+/** Debajo del óvalo, en celular. */
+const AvanzaSola = ({ avance }: { avance?: string | undefined }) => <p className="rw-alta-sola">{avance ? `${avance}. La cámara avanza sola` : 'La cámara avanza sola'}</p>;
 
 const ICONO_HACIA = { izquierda: 'atras', derecha: 'adelante', cerca: 'mas' } as const;
 
@@ -207,22 +213,63 @@ function Consejos({ items }: { items: readonly (readonly [NombreIcono, string])[
   );
 }
 
-/** Pantalla completa negra: la cámara y lo que salió de ella. */
-function Foco({ titulo, h1, apoyo, alCerrar, pie, children }: { titulo: string; h1: string; apoyo?: string; alCerrar: () => void; pie?: ReactNode; children: ReactNode }) {
+/**
+ * Pantalla completa negra: la cámara y lo que salió de ella.
+ * `fallo`: en celular, lo que pasó y los botones van en un panel blanco abajo. `derecha`: la linterna.
+ */
+function Foco({
+  titulo,
+  h1,
+  apoyo,
+  alCerrar,
+  pie,
+  fallo,
+  derecha,
+  children,
+}: {
+  titulo: string;
+  h1: string;
+  apoyo?: string;
+  alCerrar: () => void;
+  pie?: ReactNode;
+  fallo?: boolean;
+  derecha?: ReactNode;
+  children: ReactNode;
+}) {
+  const enPanel = useCelular() && fallo;
   return (
-    <div className="rw-raiz rw-foco">
+    <div className="rw-raiz rw-foco rw-alta-foco">
       <header className="rw-foco__cabeza">
         <button type="button" className="rw-foco__cerrar" aria-label="Cerrar" onClick={alCerrar}>
           <Icono nombre="cerrar" tamano={20} />
         </button>
         <p>{titulo}</p>
+        {derecha}
       </header>
-      <main id="contenido" className="rw-foco__centro">
-        {children}
-        <h1 aria-live="polite">{h1}</h1>
-        {apoyo ? <p className="rw-foco__apoyo">{apoyo}</p> : null}
-      </main>
-      <div className="rw-foco__pie">{pie}</div>
+      {enPanel ? (
+        <main id="contenido" className="rw-alta-fallo">
+          <div className="rw-foco__centro">{children}</div>
+          <div className="rw-alta-panel">
+            <div className="rw-alta-panel__que" role="alert">
+              <Icono nombre="alerta" tamano={24} />
+              <div>
+                <h1>{h1}</h1>
+                {apoyo ? <p>{apoyo}</p> : null}
+              </div>
+            </div>
+            <div className="rw-alta-panel__botones">{pie}</div>
+          </div>
+        </main>
+      ) : (
+        <>
+          <main id="contenido" className="rw-foco__centro">
+            {children}
+            <h1 aria-live="polite">{h1}</h1>
+            {apoyo ? <p className="rw-foco__apoyo">{apoyo}</p> : null}
+          </main>
+          <div className="rw-foco__pie">{pie}</div>
+        </>
+      )}
     </div>
   );
 }
@@ -251,6 +298,7 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
   const escenarioEnsayo = ESCENARIOS.find((x) => x === pedido);
   const router = useRouter();
   const deEjemplo = repo.origen === 'ejemplo';
+  const celular = useCelular();
   // El servidor recibe las tres fotos juntas: después de un rechazo se toman todas de nuevo.
   const [e, setE] = useState<Estado>(() => {
     if (deEjemplo || variante) return inicial;
@@ -278,6 +326,8 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
   const [venceQr, reiniciarQr] = useCuentaRegresiva(600);
   const flujo = useRef<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
+  /** `null`: la cámara no tiene linterna (o el navegador no deja usarla). */
+  const [linterna, setLinterna] = useState<boolean | null>(null);
 
   // Lo que el servidor ya aceptó antes de salir vuelve a quedar listo; lo hecho desde que abrió no se toca.
   // La selfie guardada quiere decir que ya dio la autorización. Si no responde, las fotos se pueden tomar.
@@ -309,7 +359,13 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
   }, []);
   useEffect(() => apagarCamara, [apagarCamara]);
 
-  const v = e.vista;
+  // En celular no hay que elegir con qué se toman las fotos: se toman ahí mismo, o se eligen de la galería.
+  const v: Vista =
+    !celular || (e.vista.tipo !== 'como' && e.vista.tipo !== 'subir' && e.vista.tipo !== 'celular')
+      ? e.vista
+      : e.filas.frente === 'lista' && e.filas.reverso === 'lista' && e.filas.autorizacion === 'lista'
+        ? { tipo: 'selfie-antes' }
+        : { tipo: 'cedula-antes', cara };
 
   // Al cambiar de pantalla el foco va al título: el lector la anuncia y Tab sigue desde ahí.
   const primeraVez = useRef(true);
@@ -350,18 +406,22 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
   }, [enFoco, resumen]);
 
   const listos = ORDEN.filter((f) => e.filas[f] === 'lista').length;
-  const siguiente = ORDEN.find((f) => e.filas[f] !== 'lista') ?? null;
+  const siguiente = (celular ? ORDEN.find((f) => e.filas[f] === 'error') : undefined) ?? ORDEN.find((f) => e.filas[f] !== 'lista') ?? null;
   const conError = ORDEN.some((f) => e.filas[f] === 'error');
 
   function abrir(fila: Fila) {
-    if (enviando || (fila === 'selfie' && e.filas.autorizacion !== 'lista')) return;
+    if (enviando) return;
+    if (fila === 'selfie' && e.filas.autorizacion !== 'lista') {
+      if (celular) ir({ tipo: 'autorizacion' });
+      return;
+    }
     const lista = e.filas[fila] === 'lista';
     if (fila === 'autorizacion') ir({ tipo: 'autorizacion' });
     else if (fila === 'selfie') ir(lista ? { tipo: 'selfie-lista' } : { tipo: 'selfie-antes' });
     else {
       setCara(fila);
       if (lista) ir({ tipo: 'previa', cara: fila });
-      else if (medio === 'camara') ir({ tipo: 'cedula-antes', cara: fila });
+      else if (celular || medio === 'camara') ir({ tipo: 'cedula-antes', cara: fila });
       else ir(medio === 'archivos' ? { tipo: 'subir' } : { tipo: 'como' });
     }
   }
@@ -411,7 +471,8 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     const nuevas = { ...e.filas, [c]: 'lista' as EstadoFila };
     const otra = (['frente', 'reverso'] as const).find((x) => nuevas[x] !== 'lista');
     if (otra) setCara(otra);
-    if (otra && medio === 'camara') void encenderCamara(otra, nuevas);
+    if (celular) ir({ tipo: 'resumen' }, { filas: nuevas });
+    else if (otra && medio === 'camara') void encenderCamara(otra, nuevas);
     else ir(medio === 'archivos' && pendiente ? { tipo: 'subir' } : { tipo: 'resumen' }, { filas: nuevas });
   }
 
@@ -427,10 +488,21 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
         video: para === 'selfie' ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false,
       });
+      // `torch` todavía no está en los tipos del navegador.
+      const puede = flujo.current.getVideoTracks()[0]?.getCapabilities?.() as { torch?: boolean } | undefined;
+      setLinterna(puede?.torch ? false : null);
       ir(para === 'selfie' ? { tipo: 'selfie-camara' } : { tipo: 'camara-cedula', cara: para }, { filas: nuevas });
     } catch {
       ir({ tipo: 'bloqueada', para }, { filas: nuevas });
     }
+  }
+
+  function cambiarLinterna() {
+    const prender = !linterna;
+    void flujo.current
+      ?.getVideoTracks()[0]
+      ?.applyConstraints({ advanced: [{ torch: prender } as MediaTrackConstraintSet] })
+      .then(() => setLinterna(prender), () => setLinterna(null));
   }
 
   const [permisoVisto, setPermisoVisto] = useState(false);
@@ -450,6 +522,12 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
       void el.play().catch(() => undefined);
     }
   }, []);
+
+  // Avisa cuando la cédula ya está bien puesta, como en la app. Solo mira: la foto la toma la persona.
+  const encuadrada = useEncuadre(celular && v.tipo === 'camara-cedula', () => video.current, () => video.current?.parentElement ?? null);
+  useEffect(() => {
+    if (encuadrada) navigator.vibrate?.(15);
+  }, [encuadrada]);
 
   function cuadro(): string | undefined {
     const el = video.current;
@@ -536,17 +614,37 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
   if (v.tipo === 'camara-cedula') {
     const reverso = v.cara === 'reverso';
     return (
-      <Foco
-        titulo={FILAS[v.cara].titulo}
-        h1={reverso ? 'Ahora, el reverso' : 'Encuadra el frente de tu cédula'}
-        apoyo={reverso ? 'El lado del código de barras' : 'Que se vean las cuatro esquinas'}
-        alCerrar={resumen}
-        pie={<button type="button" className="rw-obturador" aria-label="Tomar foto" onClick={() => disparar(v.cara)} />}
-      >
-        <div className="rw-marco">
-          <video ref={conectarVideo} muted playsInline aria-label="Vista de la cámara" />
-        </div>
-      </Foco>
+      <>
+        <Foco
+          titulo={FILAS[v.cara].titulo}
+          derecha={
+            celular && linterna !== null ? (
+              <button type="button" className="rw-foco__cerrar" aria-label={linterna ? 'Apagar la linterna' : 'Encender la linterna'} aria-pressed={linterna} onClick={cambiarLinterna}>
+                <Icono nombre="linterna" tamano={20} />
+              </button>
+            ) : undefined
+          }
+          h1={encuadrada ? 'Así está perfecta' : reverso ? 'Ahora, el reverso' : 'Encuadra el frente de tu cédula'}
+          apoyo={encuadrada ? 'Toma la foto ahora' : reverso ? 'El lado del código de barras' : 'Que se vean las cuatro esquinas'}
+          alCerrar={resumen}
+          pie={
+            <>
+              {celular ? (
+                <button type="button" className="rw-alta-fotos" aria-label="Subir desde Fotos" onClick={() => elegirArchivo(v.cara)}>
+                  <Icono nombre="imagen" tamano={24} />
+                  Fotos
+                </button>
+              ) : null}
+              <button type="button" className={`rw-obturador${encuadrada ? ' is-lista' : ''}`} aria-label="Tomar foto" onClick={() => disparar(v.cara)} />
+            </>
+          }
+        >
+          <div className={`rw-marco${encuadrada ? ' is-bien' : ''}`}>
+            <video ref={conectarVideo} muted playsInline aria-label="Vista de la cámara" />
+          </div>
+        </Foco>
+        {celular ? entrada : null}
+      </>
     );
   }
   if (v.tipo === 'revisando') {
@@ -558,8 +656,8 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
         apoyo="Miramos que sea tu cédula y que se lea todo"
         alCerrar={resumen}
         pie={
-          <Boton variante="secundario" onClick={() => (medio === 'camara' ? void encenderCamara(c) : ir({ tipo: 'subir' }))}>
-            {medio === 'camara' ? 'Repetir la foto' : 'Cambiar la foto'}
+          <Boton variante="secundario" onClick={() => (celular ? pedirCamara(c) : medio === 'camara' ? void encenderCamara(c) : ir({ tipo: 'subir' }))}>
+            {celular || medio === 'camara' ? 'Repetir la foto' : 'Cambiar la foto'}
           </Boton>
         }
       >
@@ -584,14 +682,15 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
               variante="secundario"
               onClick={() => {
                 setPendiente(null);
-                if (medio === 'camara') void encenderCamara(v.cara);
+                if (celular) pedirCamara(v.cara);
+                else if (medio === 'camara') void encenderCamara(v.cara);
                 else ir({ tipo: medio === 'archivos' ? 'subir' : 'como' });
               }}
             >
               Repetir
             </Boton>
-            <Boton variante="compra" onClick={() => usarFoto(v.cara)}>
-              Usar esta foto
+            <Boton variante="compra" {...(celular ? { 'aria-label': 'Usar esta foto' } : {})} onClick={() => usarFoto(v.cara)}>
+              {celular ? 'Usar' : 'Usar esta foto'}
             </Boton>
           </>
         }
@@ -613,20 +712,37 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
           h1={v.fallo.titulo}
           apoyo={v.fallo.texto}
           alCerrar={resumen}
+          fallo
           pie={
-            <>
-              <Boton variante="secundario" icono="subir" onClick={() => elegirArchivo(v.cara)}>
-                Subir un archivo
-              </Boton>
-              <Boton variante={contenido ? 'secundario' : 'compra'} onClick={() => pedirCamara(v.cara)}>
-                Repetir
-              </Boton>
-              {pendiente && contenido ? (
-                <Boton variante="compra" onClick={() => void revisar(v.cara, { ...pendiente, contenido })}>
-                  Revisar otra vez
+            celular ? (
+              <>
+                {pendiente && contenido ? (
+                  <Boton variante="compra" onClick={() => void revisar(v.cara, { ...pendiente, contenido })}>
+                    Revisar otra vez
+                  </Boton>
+                ) : null}
+                <Boton variante={contenido ? 'secundario' : 'compra'} onClick={() => pedirCamara(v.cara)}>
+                  Repetir
                 </Boton>
-              ) : null}
-            </>
+                <Boton variante="secundario" onClick={() => elegirArchivo(v.cara)}>
+                  Subir desde Fotos
+                </Boton>
+              </>
+            ) : (
+              <>
+                <Boton variante="secundario" icono="subir" onClick={() => elegirArchivo(v.cara)}>
+                  Subir un archivo
+                </Boton>
+                <Boton variante={contenido ? 'secundario' : 'compra'} onClick={() => pedirCamara(v.cara)}>
+                  Repetir
+                </Boton>
+                {pendiente && contenido ? (
+                  <Boton variante="compra" onClick={() => void revisar(v.cara, { ...pendiente, contenido })}>
+                    Revisar otra vez
+                  </Boton>
+                ) : null}
+              </>
+            )
           }
         >
           <div className="rw-marco is-mal" role="img" aria-label="La foto que no sirvió">
@@ -640,9 +756,15 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
   }
   if (v.tipo === 'selfie-camara' && v.simulada) {
     return (
-      <Foco titulo="Selfie en vivo · Foto 2 de 4" h1={GUIA_VIDA.derecha.pide} apoyo={GUIA_VIDA.derecha.detalle} alCerrar={resumen}>
+      <Foco
+        titulo={celular ? 'Selfie' : 'Selfie en vivo · Foto 2 de 4'}
+        h1={GUIA_VIDA.derecha.pide}
+        apoyo={GUIA_VIDA.derecha.detalle}
+        alCerrar={resumen}
+        pie={celular ? <AvanzaSola avance="Foto 2 de 4" /> : undefined}
+      >
         <Ovalo progreso={38}>
-          <Silueta />
+          <Silueta fina={celular} />
         </Ovalo>
       </Foco>
     );
@@ -670,7 +792,7 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     const url = pendiente?.url ?? fotos.selfie?.url;
     return (
       <Foco
-        titulo="Selfie en vivo"
+        titulo={celular ? 'Selfie' : 'Selfie en vivo'}
         h1={MIRA_TU_SELFIE.titulo}
         apoyo={MIRA_TU_SELFIE.detalle}
         alCerrar={resumen}
@@ -681,19 +803,20 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
             </Boton>
             <Boton
               variante="compra"
+              {...(celular ? { 'aria-label': 'Usar esta selfie' } : {})}
               onClick={() => {
                 if (pendiente) setFotos((f) => ({ ...f, selfie: pendiente }));
                 setPendiente(null);
                 ir({ tipo: 'resumen' }, { filas: { ...e.filas, selfie: 'lista' } });
               }}
             >
-              Usar esta selfie
+              {celular ? 'Usar' : 'Usar esta selfie'}
             </Boton>
           </>
         }
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <Ovalo progreso={100}>{url ? <img src={url} alt="Tu selfie" /> : <Silueta />}</Ovalo>
+        <Ovalo progreso={100}>{url ? <img src={url} alt="Tu selfie" /> : celular ? <Palomita /> : <Silueta />}</Ovalo>
       </Foco>
     );
   }
@@ -706,23 +829,25 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     );
     return (
       <Foco
-        titulo="Selfie en vivo"
+        titulo={celular ? 'Selfie' : 'Selfie en vivo'}
+        fallo
         h1={varias ? '¿Sigue sin funcionar?' : (falloSelfie?.titulo ?? 'No alcanzamos a verte')}
-        apoyo={varias ? 'Puedes verificarte por videollamada con una persona de Clover.' : (falloSelfie?.texto ?? 'Busca un lugar con luz, donde no haya nadie más, y vuelve a empezar.')}
+        apoyo={varias ? (celular ? `${falloSelfie?.texto ?? ''} O verifícate por videollamada con una persona de Clover.`.trim() : 'Puedes verificarte por videollamada con una persona de Clover.') : (falloSelfie?.texto ?? 'Busca un lugar con luz, donde no haya nadie más, y vuelve a empezar.')}
         alCerrar={resumen}
         pie={
           <>
-            {otra}
+            {celular ? null : otra}
             {varias ? (
               <Boton variante="compra" onClick={pedirVideollamada}>
                 Verificarme por videollamada
               </Boton>
             ) : null}
+            {celular ? otra : null}
           </>
         }
       >
-        <Ovalo progreso={0}>
-          <Silueta />
+        <Ovalo progreso={celular && !varias ? 15 : 0}>
+          <Silueta fina={celular} />
         </Ovalo>
       </Foco>
     );
@@ -789,24 +914,28 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
         <Consejos
           items={[
             ['rayo', 'Busca buena luz, sin flash'],
-            ['tarjeta', 'Saca la original del estuche y ponla sobre una superficie lisa'],
-            ['ojo', 'Que quepan las cuatro esquinas, sin reflejos'],
+            ['tarjeta', celular ? 'Sácala del estuche' : 'Saca la original del estuche y ponla sobre una superficie lisa'],
+            ['ojo', celular ? 'Que quepan las cuatro esquinas' : 'Que quepan las cuatro esquinas, sin reflejos'],
           ]}
         />
-        <p className="rw-al-pie">Sirven la cédula amarilla con hologramas y la cédula digital.</p>
+        <p className="rw-al-pie">Sirven la cédula amarilla con hologramas y la cédula digital.{celular ? ' Usa la original, no una fotocopia.' : ''}</p>
         <AccionesAlta>
           <Boton variante="compra" icono="camara" onClick={() => pedirCamara(v.cara)}>
             Tomar foto
           </Boton>
-          <Boton
-            variante="secundario"
-            onClick={() => {
-              setMedio('archivos');
-              ir({ tipo: 'subir' });
-            }}
-          >
-            Subir un archivo
-          </Boton>
+          {celular ? (
+            <EnlaceAlta alPresionar={() => elegirArchivo(v.cara)}>Subir desde Fotos</EnlaceAlta>
+          ) : (
+            <Boton
+              variante="secundario"
+              onClick={() => {
+                setMedio('archivos');
+                ir({ tipo: 'subir' });
+              }}
+            >
+              Subir un archivo
+            </Boton>
+          )}
         </AccionesAlta>
       </>
     );
@@ -852,8 +981,12 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     cuerpo = (
       <EstadoCentrado
         icono="camara"
-        titulo="Clover necesita tu cámara"
-        texto="Para tomar las fotos de tu cédula y la selfie. Solo se enciende cuando tú lo pides. El navegador te pedirá el permiso."
+        titulo={celular ? <>Clover necesita <br />tu cámara</> : 'Clover necesita tu cámara'}
+        texto={
+          celular
+            ? 'Para tomar las fotos de tu cédula y la selfie. Tu celular te pedirá el permiso.'
+            : 'Para tomar las fotos de tu cédula y la selfie. Solo se enciende cuando tú lo pides. El navegador te pedirá el permiso.'
+        }
         acciones={
           <>
             <Boton
@@ -869,45 +1002,60 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
             </Boton>
           </>
         }
-      />
+      >
+        {celular ? <Chulos textos={['Solo se usa cuando tú tomas una foto', 'Puedes quitarlo cuando quieras']} /> : null}
+      </EstadoCentrado>
     );
   } else if (v.tipo === 'bloqueada') {
     lateral = false;
     cuerpo = (
       <EstadoCentrado
         icono="camara-no"
-        titulo="La cámara está desactivada"
-        texto="Actívala en el candado de la barra de direcciones y vuelve a cargar la página."
+        titulo={celular ? <>La cámara <br />está desactivada</> : 'La cámara está desactivada'}
+        texto={
+          celular
+            ? 'Actívala en los permisos de este sitio, en tu navegador. Al volver sigues donde ibas.'
+            : 'Actívala en el candado de la barra de direcciones y vuelve a cargar la página.'
+        }
         acciones={
           <>
             <Boton onClick={() => void encenderCamara(v.para)}>Ya la activé</Boton>
+            {celular && v.para !== 'selfie' ? (
+              <Boton variante="secundario" onClick={() => elegirArchivo(v.para === 'reverso' ? 'reverso' : 'frente')}>
+                Subir desde Fotos
+              </Boton>
+            ) : null}
             <Boton variante="secundario" onClick={pedirVideollamada}>
               Verificarme por videollamada
             </Boton>
           </>
         }
       >
-        <p className="rw-al-otra">
-          <EnlaceAlta
-            alPresionar={() => {
-              setAnterior(v);
-              reiniciarQr(600);
-              ir({ tipo: 'celular' });
-            }}
-          >
-            Seguir en mi celular
-          </EnlaceAlta>
-          {v.para !== 'selfie' ? (
+        {celular ? (
+          <Chulos textos={[...(v.para !== 'selfie' ? ['También puedes subir la cédula desde tus fotos'] : []), 'O verificarte por videollamada']} />
+        ) : (
+          <p className="rw-al-otra">
             <EnlaceAlta
               alPresionar={() => {
-                setMedio('archivos');
-                ir({ tipo: 'subir' });
+                setAnterior(v);
+                reiniciarQr(600);
+                ir({ tipo: 'celular' });
               }}
             >
-              Subir un archivo
+              Seguir en mi celular
             </EnlaceAlta>
-          ) : null}
-        </p>
+            {v.para !== 'selfie' ? (
+              <EnlaceAlta
+                alPresionar={() => {
+                  setMedio('archivos');
+                  ir({ tipo: 'subir' });
+                }}
+              >
+                Subir un archivo
+              </EnlaceAlta>
+            ) : null}
+          </p>
+        )}
       </EstadoCentrado>
     );
   } else if (v.tipo === 'celular' && !deEjemplo) {
@@ -950,13 +1098,13 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
   } else if (v.tipo === 'autorizacion') {
     cuerpo = (
       <>
-        <TituloAlta apoyo="La foto de tu cara es un dato sensible. Por eso te pedimos permiso aparte.">Tu cara, solo para verificarte</TituloAlta>
-        <ul className="rw-lista-corta">
+        <TituloAlta apoyo="La foto de tu cara es un dato sensible. Por eso te pedimos permiso aparte.">Tu cara, solo <br className="rw-solo-celular" />para verificarte</TituloAlta>
+        <ul className="rw-lista-corta rw-lista-corta--puntos">
           {(
             [
-              ['perfil', 'Para qué', 'Comparar tu selfie con la foto de tu cédula y con las de otros perfiles, para que nadie abra dos ni rife con tu nombre.'],
-              ['poliza', 'Quién la ve', 'Clover y su proveedor de verificación, que no puede usarla para nada más.'],
-              ['reloj', 'Cuánto tiempo', '90 días. Después la borramos y guardamos solo el resultado.'],
+              ['perfil', 'Para qué', 'Comparar tu selfie con la foto de tu cédula y con las de otros perfiles, para que nadie abra dos' + (celular ? '.' : ' ni rife con tu nombre.')],
+              [celular ? 'verificado' : 'poliza', 'Quién la ve', celular ? 'Clover y su proveedor de verificación.' : 'Clover y su proveedor de verificación, que no puede usarla para nada más.'],
+              ['reloj', 'Cuánto tiempo', celular ? '90 días. Después la borramos.' : '90 días. Después la borramos y guardamos solo el resultado.'],
               ['documento', 'Tus derechos', 'Puedes consultarla, corregirla o pedir que la borremos.'],
             ] as const
           ).map(([icono, t, x]) => (
@@ -1003,31 +1151,47 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     cuerpo = (
       <>
         <div className="rw-dibujo">
-          <Silueta />
+          <Silueta fina={celular} />
         </div>
-        <TituloAlta apoyo={ASI_ES_LA_SELFIE.join(' ')}>Ahora, una selfie en vivo</TituloAlta>
+        {celular ? (
+          <>
+            <TituloAlta>
+              Ahora, una <br />
+              selfie en vivo
+            </TituloAlta>
+            <div className="rw-alta-lineas">
+              {ASI_ES_LA_SELFIE.map((linea) => (
+                <p key={linea}>{linea}</p>
+              ))}
+            </div>
+          </>
+        ) : (
+          <TituloAlta apoyo={ASI_ES_LA_SELFIE.join(' ')}>Ahora, una selfie en vivo</TituloAlta>
+        )}
         <Consejos
           items={[
             ['rayo', 'Pon la luz de frente'],
             ['ojo-tachado', 'Sin gafas, gorra ni tapabocas'],
-            ['perfil', 'Que no salga nadie más en la imagen'],
+            ['perfil', celular ? 'Que solo salgas tú en la imagen' : 'Que no salga nadie más en la imagen'],
           ]}
         />
-        <p className="rw-al-pie">Te pediremos mover la cabeza despacio.</p>
+        {celular ? null : <p className="rw-al-pie">Te pediremos mover la cabeza despacio.</p>}
         <AccionesAlta>
           <Boton variante="compra" onClick={() => pedirCamara('selfie')}>
             Empezar
           </Boton>
-          <Boton
-            variante="secundario"
-            onClick={() => {
-              setAnterior(v);
-              reiniciarQr(600);
-              ir({ tipo: 'celular' });
-            }}
-          >
-            Seguir en mi celular
-          </Boton>
+          {celular ? null : (
+            <Boton
+              variante="secundario"
+              onClick={() => {
+                setAnterior(v);
+                reiniciarQr(600);
+                ir({ tipo: 'celular' });
+              }}
+            >
+              Seguir en mi celular
+            </Boton>
+          )}
         </AccionesAlta>
       </>
     );
@@ -1035,7 +1199,7 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     cuerpo = (
       <EstadoCentrado
         icono="video"
-        titulo="Te verificamos por videollamada"
+        titulo={celular ? <>Te verificamos <br />por videollamada</> : 'Te verificamos por videollamada'}
         texto="Dura unos 10 minutos y la hace una persona de Clover. Ten a mano tu cédula original."
         acciones={
           <>
@@ -1050,7 +1214,11 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
       >
         <Lista className="rw-al-tarjeta rw-al-tarjeta--centro" sinLineaFinal>
           <ElementoLista icono="reloj" titulo={diasVideollamada === undefined ? 'Te respondemos pronto' : `Hasta ${diasVideollamada} días hábiles`} detalle="Para agendarla" />
-          <ElementoLista icono="correo" titulo="Te escribimos a tu correo" detalle={rifador.correo} />
+          {celular ? (
+            <ElementoLista icono="mensajes" titulo={rifador.correo ? 'Te escribimos a tu correo' : 'Te escribimos a tu celular'} detalle={rifador.correo || celularTapado(rifador.celular)} />
+          ) : (
+            <ElementoLista icono="correo" titulo="Te escribimos a tu correo" detalle={rifador.correo} />
+          )}
         </Lista>
         {errorLlamada ? (
           <p className="cl-campo__error" role="alert">
@@ -1062,18 +1230,18 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     );
   } else {
     const frase = enviando
-      ? 'No cierres esta ventana.'
+      ? `No cierres esta ${celular ? 'pantalla' : 'ventana'}.`
       : errorEnvio
-        ? 'Tus fotos siguen guardadas aquí.'
+        ? `Tus fotos siguen guardadas ${celular ? 'en este celular' : 'aquí'}.`
         : siguiente === null
           ? 'Revisa y envía.'
-          : conError
+          : (celular ? e.filas[siguiente] === 'error' : conError)
             ? FILAS[siguiente].falta
             : FILAS[siguiente].sigue;
     cuerpo = (
       <>
         {juridica ? (
-          <TituloAlta apoyo={`${quien}, por ${rifador.nombre}`}>Verifica al representante legal</TituloAlta>
+          <TituloAlta apoyo={`${quien}, por ${rifador.nombre}`}>Verifica al <br className="rw-solo-celular" />representante legal</TituloAlta>
         ) : (
           <TituloAlta apoyo="Lo haces una sola vez. Tarda unos 3 minutos.">Verifica tu identidad</TituloAlta>
         )}
@@ -1100,21 +1268,26 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
                   titulo={FILAS[f].titulo}
                   detalle={estado === 'lista' ? 'Lista' : estado === 'error' ? 'Toma la foto otra vez' : cerrada ? 'Primero da la autorización' : sigue ? 'Sigue' : 'Pendiente'}
                   alPresionar={() => abrir(f)}
-                  aria-disabled={cerrada || enviando || undefined}
+                  aria-disabled={(cerrada && !celular) || enviando || undefined}
                   aria-current={sigue ? 'step' : undefined}
                   {...(estado === 'lista' ? { final: <span className="rw-al-ver">Ver</span> } : {})}
                 />
               );
             })}
           </Lista>
-          {errorEnvio ? <AvisoRed>{errorEnvio}</AvisoRed> : null}
+          {errorEnvio ? celular && errorEnvio !== ERROR_ENVIO ? <ErrorAlta>{errorEnvio}</ErrorAlta> : <AvisoRed>{errorEnvio}</AvisoRed> : null}
           <div>
             <p className="rw-al-pie">Tus fotos viajan cifradas y solo se usan para verificarte.</p>
             <EnlaceAlta alPresionar={() => setLegal('datos')}>Cómo cuidamos tus datos</EnlaceAlta>
           </div>
         </div>
         <AccionesAlta>
-          {enviando ? (
+          {celular && !enviando && siguiente ? <p className="rw-alta-rotulo">Completa los cuatro pasos para enviar</p> : null}
+          {enviando && celular ? (
+            <Boton variante="secundario" cargando>
+              Enviando…
+            </Boton>
+          ) : enviando ? (
             <Boton variante="secundario" deshabilitado aria-busy>
               Enviando…
             </Boton>
@@ -1138,12 +1311,32 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     else resumen();
   };
 
+  const deCuatro = (n: number) => <span className="rw-alta-de">{n} de 4</span>;
+  const cabeza =
+    v.tipo === 'cedula-antes'
+      ? { titulo: FILAS[v.cara].titulo, acciones: deCuatro(v.cara === 'reverso' ? 2 : 1) }
+      : v.tipo === 'autorizacion'
+        ? { titulo: 'Datos biométricos', acciones: deCuatro(3) }
+        : v.tipo === 'selfie-antes'
+          ? { titulo: 'Selfie', acciones: deCuatro(4) }
+          : v.tipo === 'permiso' || v.tipo === 'bloqueada'
+            ? { titulo: '', cerrar: true }
+            : v.tipo === 'videollamada'
+              ? { titulo: '' }
+              : {
+                  titulo: 'Tu identidad',
+                  paso: { actual: 2, total: 3, nombre: 'Tu identidad' },
+                  ...(enviando ? {} : { acciones: <EnlaceAlta alPresionar={() => setSalir(true)}>Más tarde</EnlaceAlta> }),
+                };
+
   return (
     <MarcoPasos
+      className="rw-alta"
       pasos={PASOS_ALTA}
       actual={3}
+      celular={cabeza}
       ancho={lateral ? 'angosto' : 'normal'}
-      atras={{ etiqueta: 'Volver', alPresionar: atras }}
+      {...(celular && enviando ? {} : { atras: { etiqueta: cabeza.cerrar ? 'Cerrar' : 'Volver', alPresionar: atras } })}
       salida={<EnlaceSalida alPresionar={() => setSalir(true)}>Seguir después</EnlaceSalida>}
       {...(lateral ? { lateral: <SeRevisaSolo />, etiquetaLateral: 'Cómo te verificamos' } : {})}
       capas={
@@ -1167,11 +1360,13 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
 
 function DialogoDespues({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
   const router = useRouter();
+  const celular = useCelular();
   return (
     <Dialogo
       abierto={abierto}
       alCerrar={alCerrar}
       titulo="¿Terminas después?"
+      className="rw-alta-hoja"
       pie={
         <>
           <Boton variante="secundario" onClick={() => router.push('/inicio')}>
@@ -1183,7 +1378,7 @@ function DialogoDespues({ abierto, alCerrar }: { abierto: boolean; alCerrar: () 
         </>
       }
     >
-      <p>Puedes terminar desde Inicio cuando quieras. Sin verificar tu identidad no puedes enviar una rifa a revisión.</p>
+      <p>{celular ? 'Guardamos lo que llevas.' : 'Puedes terminar desde Inicio cuando quieras.'} Sin verificar tu identidad no puedes enviar una rifa a revisión.</p>
     </Dialogo>
   );
 }
@@ -1194,7 +1389,7 @@ export function VerificacionIdentidad() {
   const pedido = useDatos((r) => r.obtenerRifador(), []);
   if (pedido.estado !== 'listo') {
     return (
-      <MarcoPasos pasos={PASOS_ALTA} actual={3} ancho="angosto" salida={<EnlaceSalida href="/inicio">Seguir después</EnlaceSalida>}>
+      <MarcoPasos className="rw-alta" pasos={PASOS_ALTA} actual={3} celular={{ titulo: 'Tu identidad', paso: { actual: 2, total: 3, nombre: 'Tu identidad' } }} ancho="angosto" salida={<EnlaceSalida href="/inicio">Seguir después</EnlaceSalida>}>
         {pedido.estado === 'cargando' ? <CargandoAlta /> : <EstadoErrorCarga alReintentar={pedido.recargar} />}
       </MarcoPasos>
     );

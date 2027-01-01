@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.core import reloj
 from app.core.dinero import en_su_moneda, formato_pb, formato_pesos, porcentaje
@@ -846,7 +846,11 @@ def portadas_de_combos(
     if not codigos:
         return {}
     evs = list(
-        db.scalars(select(EvidenciaRifa).where(EvidenciaRifa.rifa_id.in_(codigos), EvidenciaRifa.tipo == T.FOTO))
+        db.scalars(
+            select(EvidenciaRifa)
+            .where(EvidenciaRifa.rifa_id.in_(codigos), EvidenciaRifa.tipo == T.FOTO)
+            .options(defer(EvidenciaRifa.datos), defer(EvidenciaRifa.lectura))
+        )
     )
     lista = [p for rifa_id in codigos for p in de_combo[rifa_id]]
     fotos = fotos_publicas(db, lista, evs)

@@ -85,7 +85,7 @@ export default function SubirVideo() {
 }
 
 function Contenido() {
-  const { variante = "", texto: textoParam, rifa: rifaParam } = useLocalSearchParams<{ variante?: string; texto?: string; rifa?: string }>();
+  const { variante = "", texto: textoParam, rifa: rifaParam, puesto } = useLocalSearchParams<{ variante?: string; texto?: string; rifa?: string; puesto?: string }>();
   const repo = useRepositorio();
   const tema = useTema();
   const rifas = useCarga((r) => r.listarRifas());
@@ -130,6 +130,13 @@ function Contenido() {
   const delCombo = api ? (rifa?.combo?.premios ?? []) : [];
   const dijoQueSale = delCombo.length === 0 || otraCosa || Boolean(salen?.length);
   const categoria = rifa?.premio.categoria ?? "motos";
+
+  const { mostrar } = toast;
+  // Vuelve del asistente con el texto que escogió.
+  useEffect(() => {
+    if (puesto) mostrar("Ya pusimos ese texto en tu video.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una vez por cada texto escogido
+  }, [puesto]);
 
   // Subida simulada: 0 → 100 % y luego la revisión previa del asistente.
   useEffect(() => {

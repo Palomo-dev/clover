@@ -12,7 +12,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { ErrorDatos, fecha, partesColombia, type Reclamo } from '@clover/datos-compradores';
-import { AreaTexto, Campo, Casilla, Entrada, Interruptor } from '@clover/ui-web';
+import { AreaTexto, Calendario, Campo, Casilla, Entrada, Interruptor } from '@clover/ui-web';
 import { useParametros } from '@/datos/parametros';
 import { useRepositorio } from '@/datos/proveedor';
 import { Icono, Migas, Pagina } from '@/locales';
@@ -41,6 +41,8 @@ import { CodigoEntrega } from '@/locales/compra2026/codigo-entrega';
 import { corto, premioDeLaRifa } from '@/locales/compra2026/entrega';
 import { mensajeError } from '@/locales/cuenta2026/regalo-piezas';
 import { EntregaCombo, EscrituraVivienda } from '@/locales/compra2026/entrega-combo';
+import { HojaCelular, useCelular } from '@/locales/f2/celular';
+import { diasParaProponer, EntregaCelular } from '@/locales/f2/entrega-celular';
 
 const ACTA = '/ejemplo/acta-entrega.pdf';
 /** En la API. Un combo entrega premio por premio, con un acta y una declaración para cada uno. */
@@ -48,13 +50,12 @@ const rutaPremio = (reclamo: Reclamo, cual: 'acta' | 'declaracion') =>
   `/premios/${encodeURIComponent(reclamo.boletoId)}/${cual}.pdf${reclamo.premioId ? `?premio=${encodeURIComponent(reclamo.premioId)}` : ''}`;
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const UN_DIA = 24 * 60 * 60 * 1000;
 
 type Abierto = 'recibiste' | 'fecha' | 'archivo';
 
 export default function PaginaEntrega() {
   return (
-    <PantallaPremio titulo={tituloCelular} hoja="Entrega" volverAlPremio>
+    <PantallaPremio titulo={tituloCelular} hoja="Entrega" volverAlPremio enCelular={cabezaCelular} invita="Ingresa para ver la entrega de tu premio.">
       {(datos) => <EntregaSegun datos={datos} />}
     </PantallaPremio>
   );
@@ -63,6 +64,25 @@ export default function PaginaEntrega() {
 /** «Tus premios» en un combo, el nombre de la vivienda en su escritura y «Entrega» en lo demás. */
 const tituloCelular = ({ reclamo }: DatosPremio) =>
   reclamo.combo && !reclamo.combo.premios.every((p) => p.entregado) ? (reclamo.vivienda && reclamo.premio ? reclamo.premio.nombre : 'Tus premios') : 'Entrega';
+
+/** En celular, la cabecera de la app: a quién escribirle y, en un premio del combo, de vuelta a la lista. */
+const cabezaCelular = (d: DatosPremio | null) => {
+  if (!d) return { titulo: 'Entrega del premio' };
+  const { reclamo, actual } = d;
+  const lista = `/boletos/${actual.boleto.id}/premio/entrega`;
+  const deUno = Boolean(reclamo.combo) && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('premio');
+  if (reclamo.combo && !deUno) return { titulo: reclamo.combo.premios.every((p) => p.entregado) ? '' : 'Tus premios' };
+  if (reclamo.vivienda) return { titulo: reclamo.combo?.premios.find((p) => p.id === reclamo.premioId)?.nombre ?? actual.rifa.nombre, ...(deUno ? { atras: lista } : {}) };
+  return {
+    titulo: 'Entrega del premio',
+    ...(deUno ? { atras: lista } : {}),
+    acciones: (
+      <Link className="cl-btn-icono" href={`/mensajes/c-${actual.rifador.id}`} aria-label={`Escribir a ${actual.rifador.nombre}`}>
+        <Icono nombre="mensajes" />
+      </Link>
+    ),
+  };
+};
 
 /** En un combo, la lista de premios; con `?premio=`, la entrega de ese premio (si es una vivienda, su escritura). */
 function EntregaSegun({ datos }: { datos: DatosPremio }) {
@@ -126,6 +146,7 @@ function Entrega({ datos }: { datos: DatosPremio }) {
   const params = useSearchParams();
   const repo = useRepositorio();
   const ahora = useAhora();
+  const celular = useCelular();
   const { boleto, rifa, rifador } = datos.actual;
   const [reclamo, setReclamo] = useState(() => reclamoDemo(datos.reclamo, params.get('reclamo')));
   const e = reclamo.entrega;
@@ -188,6 +209,60 @@ function Entrega({ datos }: { datos: DatosPremio }) {
       setOcupado(false);
     }
   };
+
+  // El archivo real (File): la API lo sube con el propósito `declaracion_jurada`; el ejemplo toma nombre y tamaño.
+  const subirDeclaracion = async (f: File) => {
+    setReclamo(await repo.subirDeclaracion(boleto.id, { nombre: f.name, tamano: f.size, contenido: f }, opciones));
+    setArchivo({ nombre: f.name, tamano: f.size, fecha: new Date() });
+    cerrarDialogo();
+    mostrar('Recibimos tu declaración');
+  };
+  const propon = dialogo === 'fecha' && (
+    <ProponerFecha
+      primera={!e}
+      rifador={rifador.nombre}
+      plazo={reclamo.venceEntrega ?? reclamo.plazo}
+      propuestas={reclamo.franjas}
+      sinDia={e?.fecha.slice(0, 10)}
+      alCerrar={cerrarDialogo}
+      alEnviar={async (dia, franja, comentario, donde) => {
+        setReclamo(await repo.proponerEntrega(boleto.id, dia, franja, comentario || undefined, { ...opciones, ...(donde ? { direccion: donde } : {}) }));
+        if (donde) setDireccion(donde);
+        cerrarDialogo();
+      }}
+    />
+  );
+  if (celular)
+    return (
+      <>
+        <EntregaCelular
+          datos={datos}
+          control={{
+            reclamo,
+            direccion,
+            setDireccion,
+            ocupado,
+            fallo,
+            dialogo,
+            abrir: setDialogo,
+            cerrar: cerrarDialogo,
+            aceptar,
+            confirmar,
+            puedeConfirmar: puedeConfirmar || forzado,
+            vencio,
+            recibi,
+            setRecibi,
+            archivo,
+            subir: subirDeclaracion,
+            mostrar,
+            rutaActa: rutaPremio(reclamo, 'acta'),
+            rutaDeclaracion: rutaPremio(reclamo, 'declaracion'),
+          }}
+        />
+        {propon}
+        {aviso}
+      </>
+    );
 
   const nombreDeclaracion = archivo?.nombre ?? reclamo.declaracion?.nombre;
   const pesoDeclaracion = archivo?.tamano ?? reclamo.declaracion?.tamano;
@@ -453,31 +528,11 @@ function Entrega({ datos }: { datos: DatosPremio }) {
         <SubirDeclaracion formato={rutaPremio(reclamo, 'declaracion')}
           numero={boleto.numero}
           alCerrar={cerrarDialogo}
-          alSubir={async (f) => {
-            // El archivo real (File): la API lo sube con el propósito `declaracion_jurada`; el ejemplo toma nombre y tamaño.
-            setReclamo(await repo.subirDeclaracion(boleto.id, { nombre: f.name, tamano: f.size, contenido: f }, opciones));
-            setArchivo({ nombre: f.name, tamano: f.size, fecha: new Date() });
-            cerrarDialogo();
-            mostrar('Recibimos tu declaración');
-          }}
+          alSubir={subirDeclaracion}
         />
       )}
 
-      {dialogo === 'fecha' && (
-        <ProponerFecha
-          primera={!e}
-          rifador={rifador.nombre}
-          plazo={reclamo.venceEntrega ?? reclamo.plazo}
-          propuestas={reclamo.franjas}
-          sinDia={e?.fecha.slice(0, 10)}
-          alCerrar={cerrarDialogo}
-          alEnviar={async (dia, franja, comentario, donde) => {
-            setReclamo(await repo.proponerEntrega(boleto.id, dia, franja, comentario || undefined, { ...opciones, ...(donde ? { direccion: donde } : {}) }));
-            if (donde) setDireccion(donde);
-            cerrarDialogo();
-          }}
-        />
-      )}
+      {propon}
       {aviso}
     </>
   );
@@ -513,12 +568,6 @@ function Documento({ titulo, texto, children }: { titulo: string; texto: string;
   );
 }
 
-/** Día de calendario en Colombia, aaaa-mm-dd. */
-function iso(d: Date): string {
-  const p = partesColombia(d);
-  return `${p.anio}-${String(p.mes).padStart(2, '0')}-${String(p.dia).padStart(2, '0')}`;
-}
-
 function ProponerFecha({
   primera,
   rifador,
@@ -552,17 +601,10 @@ function ProponerFecha({
   const [estado, setEstado] = useState<'quieto' | 'enviando'>('quieto');
   const [fallo, setFallo] = useState<string | null>(null);
 
-  const manana = ahora ? iso(new Date(ahora.getTime() + UN_DIA)) : undefined;
-  // Si el rifador ya se pasó del plazo, igual se puede acordar un día.
-  const limite = plazo.slice(0, 10);
-  const maximo = manana && limite < manana ? iso(new Date(Date.parse(`${manana}T12:00:00Z`) + 30 * UN_DIA)) : limite;
+  // Los cinco días siguientes, sin domingos; los demás, con «Otro día». Si el rifador ya se pasó del plazo, igual se puede acordar.
+  const { minimo, maximo, dias } = ahora ? diasParaProponer(ahora, plazo, sinDia) : { minimo: undefined, maximo: plazo.slice(0, 10), dias: [] };
+  const celular = useCelular();
   const falta = !dia || !franja || (primera && direccion.trim().length < 10);
-  // Los cinco días siguientes, sin domingos; los demás, con «Otro día».
-  const dias: string[] = [];
-  for (let i = 1; ahora && dias.length < 5 && i < 15; i++) {
-    const d = iso(new Date(ahora.getTime() + i * UN_DIA));
-    if (d <= maximo && d !== sinDia && new Date(`${d}T12:00:00Z`).getUTCDay() !== 0) dias.push(d);
-  }
 
   const enviar = async () => {
     if (falta) return;
@@ -576,19 +618,17 @@ function ProponerFecha({
     }
   };
 
-  return (
-    <Dialogo
-      abierto
-      alCerrar={alCerrar}
-      titulo={primera ? 'Propón la fecha' : 'Propón otra fecha'}
-      className="cw-dialogo--560 cw-propon"
-      pie={
-        <button type="button" className="cl-btn cl-btn--bloque" disabled={falta || estado === 'enviando'} onClick={() => void enviar()}>
-          {estado === 'enviando' ? 'Enviando…' : 'Enviar propuesta'}
-        </button>
-      }
-    >
+  const boton = (
+    <button type="button" className="cl-btn cl-btn--bloque" disabled={falta || estado === 'enviando'} onClick={() => void enviar()}>
+      {estado === 'enviando' ? 'Enviando…' : 'Enviar propuesta'}
+    </button>
+  );
+  const contenido = (
+    <>
       <h3 id={idDia}>Día</h3>
+      {celular && otro ? (
+        <Calendario etiqueta="Día de la entrega" {...(dia ? { valor: dia } : {})} {...(minimo ? { minimo } : {})} maximo={maximo} alElegir={setDia} />
+      ) : (
       <div className="cw-propon__dias" role="radiogroup" aria-labelledby={idDia}>
         {dias.map((d) => {
           const f = new Date(`${d}T12:00:00Z`);
@@ -610,10 +650,15 @@ function ProponerFecha({
           );
         })}
       </div>
-      {otro ? (
+      )}
+      {celular && otro ? (
+        <p className="cb-pie">
+          {dia ? `Elegiste el ${fecha(`${dia}T12:00:00-05:00`)}. ` : ''}Puedes elegir hasta el {fecha(`${maximo}T12:00:00-05:00`)}.
+        </p>
+      ) : otro ? (
         <Campo etiqueta="Otro día" ayuda={`Desde mañana hasta el ${fecha(maximo)}.`} className="cw-propon__otro">
           <span className="cl-entrada">
-            <input type="date" min={manana} max={maximo} value={dia} onChange={(ev) => setDia(ev.target.value)} />
+            <input type="date" min={minimo} max={maximo} value={dia} onChange={(ev) => setDia(ev.target.value)} />
           </span>
         </Campo>
       ) : (
@@ -650,6 +695,16 @@ function ProponerFecha({
           {fallo}
         </Franja>
       )}
+    </>
+  );
+  const titulo = primera ? 'Propón la fecha' : 'Propón otra fecha';
+  return celular ? (
+    <HojaCelular abierta alCerrar={alCerrar} titulo={titulo} className="cw-propon cb-propon" acciones={boton}>
+      {contenido}
+    </HojaCelular>
+  ) : (
+    <Dialogo abierto alCerrar={alCerrar} titulo={titulo} className="cw-dialogo--560 cw-propon" pie={boton}>
+      {contenido}
     </Dialogo>
   );
 }

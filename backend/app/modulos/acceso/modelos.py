@@ -266,14 +266,14 @@ class IntentoIngresoPanel(Base):
 
 
 class DispositivoPush(Base):
-    """Token de notificaciones push de un teléfono o navegador (el envío real está fuera de alcance)."""
+    """Permiso de notificaciones de un teléfono (Expo) o de un navegador (`avisos/navegador.py`)."""
 
     __tablename__ = "dispositivos_push"
     __table_args__ = (check_enum("plataforma", PlataformaPush),)
 
     id: Mapped[uuid.UUID] = id_uuid()
     usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
-    token: Mapped[str] = mapped_column(String(400), nullable=False, unique=True)
+    token: Mapped[str] = mapped_column(String(1600), nullable=False, unique=True)
     plataforma: Mapped[str] = mapped_column(String(16), nullable=False)
     creado_en: Mapped[datetime] = creado_en()
     ultimo_uso: Mapped[datetime | None]

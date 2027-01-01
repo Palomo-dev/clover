@@ -44,15 +44,22 @@ export function Dialogo({
   // El portal necesita document.body: en el servidor (y al hidratar) no se pinta.
   const hidratado = useHidratado();
 
+  // La función de cerrar suele cambiar en cada tecla: si el foco dependiera de ella, se saldría del campo.
+  const cerrar = useRef(alCerrar);
+  useEffect(() => {
+    cerrar.current = alCerrar;
+  }, [alCerrar]);
+
   useEffect(() => {
     if (!abierto) return;
     const previo = document.activeElement as HTMLElement | null;
     // El foco va al diálogo: el lector anuncia el título y Tab entra al primer control.
-    caja.current?.focus();
+    // En una hoja que es para escribir (`data-escribir`), va de una vez al campo.
+    (caja.current?.querySelector<HTMLElement>('[data-escribir] textarea') ?? caja.current)?.focus();
     const tecla = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        alCerrar();
+        cerrar.current();
       }
       if (e.key === 'Tab' && caja.current) {
         const lista = Array.from(caja.current.querySelectorAll<HTMLElement>(ENFOCABLES));
@@ -76,7 +83,7 @@ export function Dialogo({
       document.body.style.overflow = overflow;
       previo?.focus();
     };
-  }, [abierto, alCerrar]);
+  }, [abierto]);
 
   if (!abierto || !hidratado) return null;
   return createPortal(

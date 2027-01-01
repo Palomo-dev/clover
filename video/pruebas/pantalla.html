@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Pantalla de ensayo</title>
+<video id="v" muted autoplay playsinline style="height: 90vh"></video>
+<script src="/hls.js"></script>
+<script>
+  // Quien mira: lee de cada cuadro la hora en que lo dio la cámara. `cuadros` = [hora de la cámara, hora en pantalla].
+  const v = document.getElementById('v');
+  const c = new OffscreenCanvas(180, 320);
+  const x = c.getContext('2d', { willReadFrequently: true });
+  window.cuadros = [];
+  window.estado = { primero: 0, errores: [] };
+  function leer() {
+    x.drawImage(v, 0, 0, 180, 320);
+    const d = x.getImageData(0, 0, 180, 320).data;
+    const bit = (i) => (d[((100 + Math.floor(i / 8) * 20) * 180 + 20 + (i % 8) * 20) * 4] > 127 ? 1 : 0);
+    const bytes = [];
+    for (let b = 0; b < 7; b++) bytes.push([0, 1, 2, 3, 4, 5, 6, 7].reduce((a, k) => a * 2 + bit(b * 8 + k), 0));
+    if (bytes.slice(0, 6).reduce((a, b) => a ^ b, 0) !== bytes[6]) return 0;
+    const t = bytes.slice(0, 6).reduce((a, b) => a * 256 + b, 0);
+    return Math.abs(Date.now() - t) < 600_000 ? t : 0;
+  }
+  window.ver = (url) => {
+    window.pedido = Date.now();
+    window.hls?.destroy();
+    const hls = new Hls({ lowLatencyMode: true });
+    window.hls = hls;
+    hls.on(Hls.Events.ERROR, (_, e) => {
+      window.estado.errores.push([e.details, e.fatal, Date.now()]);
+      if (!e.fatal) return;
+      if (e.type === Hls.ErrorTypes.MEDIA_ERROR) return hls.recoverMediaError();
+      setTimeout(() => hls.loadSource(url), 1000);
+    });
+    hls.loadSource(url);
+    hls.attachMedia(v);
+    if (window.mirando) return true;
+    window.mirando = true;
+    const cada = () => {
+      window.estado.primero ||= Date.now();
+      const t = leer();
+      if (t) window.cuadros.push([t, Date.now()]);
+      v.requestVideoFrameCallback(cada);
+    };
+    v.requestVideoFrameCallback(cada);
+    return true;
+  };
+</script>

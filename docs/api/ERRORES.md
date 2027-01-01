@@ -132,7 +132,10 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CODIGO_YA_USADO` | Ya entregaste tu código al recibir el premio. | dinero_entrega | en, pt |
 | `COMBO_CON_VARIOS_PREMIOS` | Este combo tiene {len(lista)} premios. Quita los demás y deja uno solo. | rifas | en, pt |
 | `COMBO_LLENO` | Llegaste a los {maximo} premios, el máximo. | rifas | en, pt |
-| `COMENTARIO_LARGO` | El comentario puede tener hasta 200 caracteres. | dinero_entrega |  |
+| `COMENTARIO_CON_CONTACTO` | Quita el teléfono, la cuenta o el enlace. En el en vivo no se comparten datos de contacto ni de pago. | en_vivo | en, pt |
+| `COMENTARIO_LARGO` | El comentario puede tener hasta 200 caracteres. | dinero_entrega, en_vivo |  |
+| `COMENTARIO_NO_ENCONTRADO` | Ese comentario ya no está. | en_vivo | en, pt |
+| `COMENTARIO_VACIO` | Escribe un comentario. | en_vivo | en, pt |
 | `COMPRA_ANULADA` | Los boletos de esta compra se anularon: ya no tiene comprobante de compra. | documentos |  |
 | `COMPRA_MINIMA` | En esta rifa la compra mínima es de {rifa.compra_minima} boletos ({formato_pesos(pago, rifa.moneda)}).  | boletos | en, pt |
 | `COMPRA_MINIMA_INVALIDA` |  | rifas |  |
@@ -188,7 +191,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CUENTA_NO_VERIFICADA` | La cuenta bancaria del rifador no está verificada. No se puede pagar. | dinero_entrega |  |
 | `CUENTA_REQUERIDA` | Elige a qué cuenta de la alerta le propones la advertencia. | soporte_control |  |
 | `CUENTA_SIN_NUMERO` | De esta cuenta no tenemos el número completo. Pídele al rifador que la registre otra vez. | rifadores |  |
-| `CUENTA_SUSPENDIDA` | Tu cuenta está suspendida mientras revisamos un caso. Por ahora no puedes comprar boletos, crear ni  | acceso, social_mensajes | en, pt |
+| `CUENTA_SUSPENDIDA` | Tu cuenta está suspendida mientras revisamos un caso. Por ahora no puedes comprar boletos, crear ni  | acceso, en_vivo, social_mensajes | en, pt |
 | `CUENTA_YA_BLOQUEADA` | Esa cuenta ya está bloqueada. | soporte_control |  |
 | `CUENTA_YA_REGISTRADA` | Ya registraste tu cuenta bancaria. | rifadores | en, pt |
 | `CUPO_DE_ARCHIVOS_LLENO` | Llegaste al tope de {texto} de archivos guardados. Escríbele a soporte para seguir subiendo. | archivos |  |
@@ -239,11 +242,12 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `DESEMBOLSO_YA_PEDIDO` | Este desembolso ya está pedido. | dinero_entrega |  |
 | `DESHACER_VENCIDO` | Ya no se puede deshacer esta aprobación. Si hace falta, retira el video. | social_contenido |  |
 | `DESISTIMIENTO_NO_PERMITIDO` | Solo se desiste del trámite de una rifa aprobada o radicada. | rifas |  |
+| `DESPUES_DEL_CIERRE` | A esa hora ya habrán cerrado las ventas de tu rifa. | en_vivo | en, pt |
 | `DESTINO_DESCONOCIDO` | Elige a quién se escala. | asistente |  |
 | `DESTINO_EN_USO` | Ese {dato} ya es de otra cuenta. Usa otro o ingresa con esa cuenta. | acceso | en, pt |
 | `DESTINO_NO_APLICA` | «Reportes» solo aplica a respuestas automáticas. | asistente |  |
 | `DESTINO_REQUERIDO` | Dinos con quién quieres hablar. | social_mensajes |  |
-| `DETALLE_LARGO` | Escribe máximo 200 caracteres. | regalos |  |
+| `DETALLE_LARGO` | Escribe máximo 200 caracteres. | regalos | en, pt |
 | `DETALLE_MUY_LARGO` | Cuéntanos lo que pasó en hasta 500 caracteres. | social_mensajes |  |
 | `DETALLE_NO_ENCONTRADO` | No encontramos eso en lo que te gusta. | social_contenido |  |
 | `DEVOLUCION_NO_ENCONTRADA` | No encontramos esa devolución. | dinero_entrega |  |
@@ -279,6 +283,11 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `ENTREGA_PAUSADA` | La entrega está en pausa mientras Clover revisa un caso. Te avisamos cuando siga. | dinero_entrega, respaldo | en, pt |
 | `ENTREGA_SIN_ACTA` | Solo se pide corrección de un acta registrada y por revisar. | dinero_entrega |  |
 | `ENTREGA_SIN_CUMPLIR` | Clover está respondiendo por un premio que no entregaste. Mientras dure el caso no puedes  | respaldo |  |
+| `EN_VIVO_ABIERTO` | Ya estás saliendo en vivo con esta rifa. | en_vivo | en, pt |
+| `EN_VIVO_CERRADO` | Ese en vivo ya terminó. | en_vivo |  |
+| `EN_VIVO_CORTADO` | Clover cerró tu último en vivo. Escríbenos por soporte para que otra persona lo revise. | en_vivo | en, pt |
+| `EN_VIVO_NO_ENCONTRADO` | No encontramos ese en vivo. | en_vivo |  |
+| `EN_VIVO_SALIENDO` | Ya estás saliendo en vivo. Espera unos segundos. | en_vivo | en, pt |
 | `EQUIVALENTE_VALE_MENOS` | El premio equivalente debe valer {formato_pesos(declarado, rifa.moneda)} o más. Escribe su valor  | respaldo |  |
 | `ERROR_INTERNO` | No pudimos guardar el archivo. Inténtalo de nuevo. | archivos | en, pt |
 | `ESCENARIO_INVALIDO` | Ese escenario del proveedor simulado no existe. | dinero_entrega |  |
@@ -288,6 +297,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `ESPERA_INVALIDA` | Se puede seguir esperando hasta las {comun.hora_seg(maximo)} como máximo. | transparencia |  |
 | `ESPERA_PARA_REENVIAR` | Puedes pedir otro código en {int(espera) + 1} segundos. | acceso, respaldo | en, pt |
 | `ESTADO_INVALIDO` | Elige una pestaña de la lista. | social_mensajes, soporte_control, sorteos |  |
+| `ES_TU_COMENTARIO` | Ese comentario es tuyo o de Clover. | en_vivo | en, pt |
+| `ES_TU_EN_VIVO` | Este en vivo es tuyo. | en_vivo | en, pt |
 | `EVENTO_NO_ENCONTRADO` | No encontramos ese registro de la bitácora. | auditoria |  |
 | `EVIDENCIAS_SIN_REVISAR` | Marca «Revisé las dos nuevas evidencias» para dar la segunda aprobación. | sorteos |  |
 | `EVIDENCIA_INVALIDA` | Elige al menos una evidencia de la lista. | dinero_entrega |  |
@@ -323,7 +334,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `FECHA_FUTURA` | La fecha de radicación no puede ser posterior a hoy. | rifas |  |
 | `FECHA_IGUAL` | Esa es la fecha que ya tiene la rifa. | sorteos |  |
 | `FECHA_INVALIDA` | Escribe la fecha como AAAA-MM-DD. | dinero_entrega, respaldo, soporte_control, transparencia |  |
-| `FECHA_MUY_LEJOS` | Elige una fecha a máximo {MAXIMO_DIAS} días de la que tenía. | sorteos |  |
+| `FECHA_MUY_LEJOS` | Elige un día de los próximos 30 días. | en_vivo, sorteos | en, pt |
 | `FECHA_NO_CAMBIA` | Solo se cambia la fecha de una rifa que está en venta o espera su sorteo. | sorteos |  |
 | `FECHA_PASADA` | Elige desde hoy en adelante. | internacional, soporte_control, sorteos |  |
 | `FECHA_REQUERIDA` | Elige la nueva fecha. | sorteos |  |
@@ -358,8 +369,10 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `HORA_DE_LA_LOTERIA` | Con lotería, la hora del sorteo es la de la lotería. | rifas | en, pt |
 | `HORA_FUERA_DE_FRANJA` | El sorteo con número aleatorio se hace entre las {desde:%H:%M} y las {hasta:%H:%M}, hora de Colombia.  | rifas | en, pt |
 | `HORA_INVALIDA` | Escribe la hora en formato HH:MM (24 horas). | soporte_control |  |
+| `HORA_MUY_PRONTO` | Elige una hora con al menos 15 minutos de anticipación. | en_vivo | en, pt |
 | `HORA_PASADA` | Elige una hora que todavía no haya pasado. | rifadores |  |
 | `IDENTIDAD_REPETIDA` | Su cara se parece a la de otra cuenta. Compara las fotos: si son dos personas, márcalo y explica por  | rifadores |  |
+| `IDENTIDAD_SIN_VERIFICAR` | Para salir en vivo primero verifica tu identidad. | en_vivo | en, pt |
 | `IDIOMA_NO_DISPONIBLE` | Elige un idioma de la lista: español, inglés o portugués. | internacional | en, pt |
 | `ID_CLIENTE_REPETIDO` | Ese identificador ya se usó en otra conversación. | social_mensajes |  |
 | `IMEI_INVALIDO` | Ese IMEI no es válido. Son 15 números: marca *#06# en el celular y cópialo. | rifas |  |
@@ -422,7 +435,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MONTO_INVALIDO` | El valor del contracargo no es válido. | dinero_entrega, pagos |  |
 | `MOTIVO_CORTO` | Escribe el motivo (mínimo 10 caracteres): queda en el acta. | transparencia |  |
 | `MOTIVO_DESCONOCIDO` | Elige un motivo de la lista. | catalogo, rifadores, social_mensajes |  |
-| `MOTIVO_INVALIDO` | Elige qué pasó. | regalos |  |
+| `MOTIVO_INVALIDO` | Elige un motivo de la lista. | en_vivo, regalos |  |
 | `MOTIVO_MUY_LARGO` | El motivo no puede pasar de {motivos.MAXIMO_DETALLE} caracteres. | aprobaciones, catalogo |  |
 | `MOTIVO_NO_APLICA` | Esta rifa tiene un solo premio. | social_contenido |  |
 | `MOTIVO_OBLIGATORIO` | Escribe el motivo. El rifador lo ve. | rifas |  |
@@ -460,6 +473,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `NO_ES_DEL_EQUIPO` | Esa persona no es del equipo del panel. | soporte_control |  |
 | `NO_ES_GRUPO` | Solo se cierra un grupo desde un reporte de grupo. | social_mensajes |  |
 | `NO_HAY_OBSERVACIONES` | Esta rifa no tiene observaciones por corregir. | rifas | en, pt |
+| `NO_PUEDES_COMENTAR` | No puedes comentar en este en vivo. Puedes seguir viéndolo. | en_vivo | en, pt |
 | `NO_PUEDES_ESCRIBIR` | No puedes escribirle a esta persona. | social_mensajes |  |
 | `NO_PUEDES_PREGUNTAR` | No puedes publicar preguntas en esta rifa. | social_contenido |  |
 | `NO_PUEDE_CONFIRMAR` | Esa persona no puede confirmar este sorteo: aprobó la rifa, capturó una fuente o no tiene el permiso. | sorteos |  |
@@ -664,9 +678,9 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `RIFA_NO_CANCELADA` | Solo se le devuelve a toda la rifa cuando está cancelada o cuando se resolvió devolver porque el  | dinero_entrega |  |
 | `RIFA_NO_DESCARTABLE` | Tu rifa está «{visible}» y ya no se puede descartar. Solo se descartan los borradores. | rifas | en, pt |
 | `RIFA_NO_EDITABLE` | Tu rifa está «{visible}» y ya no se puede editar. | rifas | en, pt |
-| `RIFA_NO_ENCONTRADA` | No encontramos esa rifa. | boletos, dinero_entrega, documentos, regalos, respaldo, rifas, social_contenido, social_mensajes, soporte_control, sorteos, transparencia | en, pt |
+| `RIFA_NO_ENCONTRADA` | No encontramos esa rifa. | boletos, dinero_entrega, documentos, en_vivo, regalos, respaldo, rifas, social_contenido, social_mensajes, soporte_control, sorteos, transparencia | en, pt |
 | `RIFA_NO_EN_REVISION` | Solo se revisan los premios de una rifa en revisión. | rifas |  |
-| `RIFA_NO_EN_VENTA` | Las respuestas automáticas funcionan con rifas en venta. | asistente, boletos, regalos, social_contenido, sorteos |  |
+| `RIFA_NO_EN_VENTA` | Las respuestas automáticas funcionan con rifas en venta. | asistente, boletos, en_vivo, regalos, social_contenido, sorteos |  |
 | `RIFA_NO_ES_COMBO` | Esta rifa es de un solo premio. Cámbiala a combo para agregar otros. | rifas | en, pt |
 | `RIFA_NO_RADICADA` | Solo se registra la respuesta de una rifa radicada. | rifas |  |
 | `RIFA_NO_RECHAZADA` | Solo se reabre una rifa rechazada. | rifas |  |
@@ -709,7 +723,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SIN_CAMBIOS` | El valor nuevo es igual al vigente. | aprobaciones, juego_responsable, revision_automatica, social_contenido, soporte_control, sorteos |  |
 | `SIN_CAMBIO_EN_ESPERA` | Ya no hay un cambio en espera. Tu límite queda como estaba. | juego_responsable |  |
 | `SIN_CONVERSACION` | Este reporte no es sobre una conversación. | social_mensajes |  |
-| `SIN_CORTE` | Todavía no hay corte de la pasarela. Léelo primero. | dinero_entrega |  |
+| `SIN_CORTE` | Todavía no hay corte de la pasarela. Léelo primero. | dinero_entrega, en_vivo |  |
 | `SIN_CUENTA_BANCARIA` | Aún no registras tu cuenta bancaria. | rifadores | en, pt |
 | `SIN_CUPO_MES` |  | rifas |  |
 | `SIN_DESTINATARIOS` | No hay a quién devolverle dinero. | dinero_entrega |  |
@@ -851,7 +865,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `VIDEO_HORIZONTAL` | Este video es horizontal. Clover solo publica videos verticales (9:16). | social_contenido |  |
 | `VIDEO_INVALIDO` | No podemos leer este archivo. Usa un video MP4 o MOV. | social_contenido |  |
 | `VIDEO_LARGO` | El video dura {_mmss(d)}. El máximo es {_mmss(maximo)}. | social_contenido |  |
-| `VIDEO_NO_DISPONIBLE` | El servicio de video no respondió. Inténtalo de nuevo. | transparencia |  |
+| `VIDEO_NO_DISPONIBLE` | El servicio de video no respondió. Inténtalo de nuevo. | en_vivo, transparencia | en, pt |
 | `VIDEO_NO_ENCONTRADO` | Esta rifa no tiene video. | rifas, social_contenido |  |
 | `VIDEO_NO_PREPARADO` | No pudimos preparar este video. Recházalo y pídele a la persona que suba otro. | social_contenido |  |
 | `VIDEO_NO_RETIRABLE` | Este video ya no se puede retirar. | social_contenido |  |
@@ -864,6 +878,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `YA_APELASTE` | Ya apelaste esta sanción. Solo se puede apelar una vez. | social_mensajes |  |
 | `YA_CONFIRMADO` | Ya confirmaste que recibiste el premio. | dinero_entrega | en, pt |
 | `YA_EN_RECLAMOS` | Este reporte ya se pasó a Reclamos y fraude. | social_mensajes |  |
+| `YA_ESTAS_EN_VIVO` | Ya estás en vivo con otra rifa. Termina ese primero. | en_vivo | en, pt |
 | `YA_ES_RESPONSABLE` | El caso ya está a nombre de {persona(nuevo)['nombre']}. | acceso |  |
 | `YA_FIRMADA` | Otra persona ya dio la primera firma de {que}. Actualiza la página para ver cómo va. | dinero_entrega |  |
 | `YA_NO_ERES_MIEMBRO` | Ya no eres parte de este grupo. | social_mensajes |  |

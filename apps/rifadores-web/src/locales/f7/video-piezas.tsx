@@ -7,8 +7,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EstadoVideo, Rifa, Video } from '@clover/datos-rifadores';
 import { Boton, Etiqueta, Icono, Logo } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { Encabezado, Migas, MiniaturaPremio } from '@/locales/kit';
-import { useFoto } from '@/locales/f7m/comun';
+import { BarraAccion, Encabezado, Migas, MiniaturaPremio, useCelular } from '@/locales/kit';
+import { cabezaCerrar, useFoto } from '@/locales/f7m/comun';
 import { EnlaceSalida, Marco } from '@/locales/marcos';
 import { Pie } from '@/locales/marco/navegacion';
 import { DEBE_TENER, NO_PUEDE_TENER, REGLAS_VIDEO, SIN_AUTORIZACION } from './reglas-video';
@@ -21,10 +21,11 @@ const ESTADOS: Record<EstadoVideo, { icono: NombreIcono; tono: 'activa' | 'exito
   Retirado: { icono: 'pausa', tono: 'neutra' },
 };
 
-export function EtiquetaVideo({ estado }: { estado: EstadoVideo }) {
+/** `persona`: no la mira el sistema, la mira alguien. */
+export function EtiquetaVideo({ estado, persona }: { estado: EstadoVideo; persona?: boolean }) {
   const e = ESTADOS[estado];
   return (
-    <Etiqueta tono={e.tono} icono={e.icono} className={`rw-estado-video is-${e.tono}`}>
+    <Etiqueta tono={e.tono} icono={persona ? 'perfil' : e.icono} className={`rw-estado-video is-${e.tono}`}>
       {estado}
     </Etiqueta>
   );
@@ -67,6 +68,7 @@ export function Reproductor({
   titulo,
   duracion,
   apagado,
+  silencio,
   encima,
   alMontar,
   alSinArchivo,
@@ -81,6 +83,7 @@ export function Reproductor({
   duracion?: string;
   /** Oscurecido: mientras sube o si se cortó. */
   apagado?: boolean;
+  silencio?: boolean;
   encima?: ReactNode;
   /** Para mover el video desde afuera («Ver el segundo 21»). */
   alMontar?: (v: HTMLVideoElement | null) => void;
@@ -110,6 +113,7 @@ export function Reproductor({
           {...(tapa ? { poster: tapa } : {})}
           playsInline
           loop
+          muted={silencio ?? false}
           preload="metadata"
           aria-label={titulo}
           onPlay={() => setCorre(true)}
@@ -138,7 +142,8 @@ export function Reproductor({
 // ---------------------------------------------------------------- reglas
 
 export function ReglasCortas({ rifa, alVerTodas }: { rifa?: Pick<Rifa, 'autorizacion'> | undefined; alVerTodas?: () => void }) {
-  const no = rifa?.autorizacion ? NO_PUEDE_TENER : [...NO_PUEDE_TENER, SIN_AUTORIZACION];
+  const celular = useCelular();
+  const no = celular ? [...NO_PUEDE_TENER, 'Decir que la rifa tiene autorización, si todavía no la tiene'] : rifa?.autorizacion ? NO_PUEDE_TENER : [...NO_PUEDE_TENER, SIN_AUTORIZACION];
   return (
     <div className="rw-reglas-video">
       <h2 className="rw-h2">Tu video debe tener</h2>
@@ -190,34 +195,54 @@ export function ReglasCompletas({ nivel = 2 }: { nivel?: 2 | 3 }) {
 /** Tablero SubirReglas. */
 export function PantallaReglasVideo() {
   const router = useRouter();
+  const celular = useCelular();
+  const salir = () => (window.history.length > 1 ? router.back() : router.push('/videos'));
   return (
-    <Marco activo="videos" celular={{ titulo: 'Reglas de los videos', atras: '/videos' }}>
+    <Marco activo="videos" sinBarra="celular" claseContenido="rw-cta" celular={cabezaCerrar(salir)}>
       <div className="rw-solo-escritorio">
         <Migas pasos={[{ texto: 'Mis videos', href: '/videos' }, { texto: 'Reglas del video' }]} />
       </div>
-      <Encabezado titulo="Reglas de los videos" soloEscritorio />
+      <Encabezado titulo="Reglas de los videos" />
       <ReglasCompletas />
-      <Boton className="rw-aire-24 rw-entendido" onClick={() => (window.history.length > 1 ? router.back() : router.push('/videos'))}>
-        Entendido
-      </Boton>
+      {celular ? (
+        <BarraAccion
+          etiqueta="Cerrar las reglas"
+          accion={
+            <Boton bloque onClick={salir}>
+              Entendido
+            </Boton>
+          }
+        />
+      ) : (
+        <Boton className="rw-aire-24 rw-entendido" onClick={salir}>
+          Entendido
+        </Boton>
+      )}
     </Marco>
   );
 }
 
 // ---------------------------------------------------------------- página sin menú
 
-/** La firma y «Cerrar» arriba; en celular, la equis y el título. */
-export function MarcoEnfocado({ titulo, alCerrar, capas, className = '', children }: { titulo: string; alCerrar: () => void; capas?: ReactNode; className?: string; children: ReactNode }) {
+/** La firma y «Cerrar» arriba; en celular, solo el círculo con la equis y, a la derecha, `ayuda`. */
+export function MarcoEnfocado({ titulo, alCerrar, ayuda, capas, className = '', children }: { titulo: string; alCerrar: () => void; /** Abre el asistente. Solo en celular. */ ayuda?: (() => void) | undefined; capas?: ReactNode; className?: string; children: ReactNode }) {
   useEffect(() => {
     document.title = `${titulo} · Clover`;
   }, [titulo]);
   return (
     <div className="rw-raiz rw-pasos-raiz rw-enfocado">
       <header className="rw-solo-firma">
-        <button type="button" className="cl-btn-icono rw-solo-celular" aria-label="Cerrar" onClick={alCerrar}>
+        <button type="button" className="cl-btn-icono cl-btn-icono--relleno rw-solo-celular" aria-label="Cerrar" onClick={alCerrar}>
           <Icono nombre="cerrar" />
         </button>
-        <b className="rw-solo-celular">{titulo}</b>
+        {ayuda ? (
+          <button type="button" className="rw-ayuda-ia rw-solo-celular" aria-label="Pedir ayuda al asistente" onClick={ayuda}>
+            <span aria-hidden="true">
+              <Logo variante="simbolo_negativo_sinfondo" alto={20} alt="" />
+            </span>
+            Ayuda
+          </button>
+        ) : null}
         <Link className="rw-solo-escritorio" href="/inicio" aria-label="Clover, ir a Inicio">
           <Logo className="rw-enfocado__larga" alto={46} alt="" />
           <Logo className="rw-enfocado__corta" variante="simbolo_positivo_sinfondo" alto={40} alt="" />
@@ -226,7 +251,7 @@ export function MarcoEnfocado({ titulo, alCerrar, capas, className = '', childre
           <EnlaceSalida alPresionar={alCerrar}>Cerrar</EnlaceSalida>
         </span>
       </header>
-      <main id="contenido" className={`rw-enfocado__cuerpo${className ? ` ${className}` : ''}`}>
+      <main id="contenido" className={`rw-enfocado__cuerpo rw-cta rw-vn-app${className ? ` ${className}` : ''}`}>
         {children}
       </main>
       <Pie sinAyuda />

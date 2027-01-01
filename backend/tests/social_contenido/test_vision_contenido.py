@@ -126,6 +126,21 @@ def test_saca_fotos_de_un_video_de_verdad_y_rechaza_lo_que_no_es(tmp_path) -> No
             cuadros.sacar(io.BytesIO(malo))
 
 
+def test_pasar_el_video_de_corrido_da_las_mismas_fotos_que_saltar(tmp_path, monkeypatch) -> None:
+    ruta = tmp_path / "v.mp4"
+    v = cv2.VideoWriter(str(ruta), cv2.VideoWriter_fourcc(*"mp4v"), 30, (64, 96))
+    for i in range(200):
+        foto = np.zeros((96, 64, 3), np.uint8)
+        foto[:, : 1 + i * 63 // 200] = (i, 255 - i, i // 2)
+        v.write(foto)
+    v.release()
+    de_corrido = cuadros.leer(ruta, 36)
+    monkeypatch.setattr(cuadros, "SALTO", 0)
+    saltando = cuadros.leer(ruta, 36)
+    assert len(de_corrido) == 36 and [c.segundo for c in de_corrido] == [c.segundo for c in saltando]
+    assert all(np.array_equal(a.foto, b.foto) for a, b in zip(de_corrido, saltando, strict=True))
+
+
 # ---- Lo que queda guardado ---------------------------------------------------------------------------------------
 
 

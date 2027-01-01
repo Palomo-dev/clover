@@ -117,6 +117,48 @@ export function Galeria({ rifa, video }: { rifa: Rifa; video: VideoFicha | null 
   );
 }
 
+/**
+ * La galería de la app: fotos a sangre que se pasan con el dedo, «Ver video» y, si hay varias, cuál se ve.
+ * En un combo, primero el mosaico y luego las fotos de cada premio.
+ */
+export function GaleriaCelular({ rifa, video }: { rifa: Rifa; video: VideoFicha | null }) {
+  const { t } = useIdioma();
+  const combo = esCombo(rifa);
+  const propias = rifa.fotos?.length ? rifa.fotos : rifa.portada ? [rifa.portada] : [];
+  const deLosPremios = (rifa.premios ?? []).flatMap((p) => (p.fotos?.length ? p.fotos : p.portada ? [p.portada] : []));
+  const [primera = { tipo: 'foto' }, ...resto]: Medio[] = combo ? [{ tipo: 'foto' }, ...deLosPremios.map((imagen) => ({ tipo: 'foto', imagen }) as const)] : propias.map((imagen) => ({ tipo: 'foto', imagen }) as const);
+  const fotos: ListaMedios = [primera, ...resto];
+  const medios: ListaMedios = video ? [{ tipo: 'video' }, ...fotos] : fotos;
+  const [pagina, setPagina] = useState(0);
+  const [abierto, setAbierto] = useState<number | null>(null);
+  return (
+    <div className="ca-galeria" role="region" aria-roledescription="carrusel" aria-label={t(`Fotos y video de ${rifa.nombre}`)}>
+      <div className="ca-galeria__fotos" onScroll={(e) => setPagina(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
+        {fotos.map((m, k) => (
+          <button key={k} type="button" aria-label={t(`Ver en grande: ${nombreMedio(m, fotos, video, rifa)}`)} onClick={() => setAbierto(medios.length - fotos.length + k)}>
+            <Imagen medio={m} rifa={rifa} video={video} />
+          </button>
+        ))}
+      </div>
+      <div className="ca-galeria__sobre">
+        {video && (
+          <button type="button" className="cl-vidrio cl-vidrio--oscuro" aria-label={t(`Ver video del premio, ${duracionVideo(video.duracion)}`)} onClick={() => setAbierto(0)}>
+            <Icono nombre="reproducir" tamano={16} />
+            {t('Ver video')}
+          </button>
+        )}
+        {fotos.length > 1 && (
+          <span className="cl-vidrio cl-vidrio--oscuro" aria-live="polite">
+            <span className="cl-oculto">{t(nombreMedio(fotos[pagina] ?? primera, fotos, video, rifa))}, </span>
+            {pagina + 1} / {fotos.length}
+          </span>
+        )}
+      </div>
+      <Medios abierto={abierto !== null} alCerrar={() => setAbierto(null)} rifa={rifa} video={video} medios={medios} inicial={abierto ?? 0} />
+    </div>
+  );
+}
+
 /** Video y fotos en grande (FichaVideo). */
 function Medios({ abierto, alCerrar, rifa, video, medios, inicial }: { abierto: boolean; alCerrar: () => void; rifa: Rifa; video: VideoFicha | null; medios: ListaMedios; inicial: number }) {
   const { t } = useIdioma();
@@ -225,13 +267,16 @@ export function ejemploSorteo(rifa: Rifa): { cifras: string[]; cuentan: number; 
   return { cifras: [...premio.slice(-Math.max(4, cuentan))], cuentan, frase: r ? `Terminó en ${termina}: ganó el ${r.numeroGanador}.` : `Si termina en ${termina}, gana el ${numeroBoleto(termina, rifa.cifras)}.` };
 }
 
-export function AsiSaleElGanador({ rifa, cierre }: { rifa: Rifa; cierre?: boolean }) {
+export function AsiSaleElGanador({ rifa, cierre, celular }: { rifa: Rifa; cierre?: boolean; /** Con las cifras antes de la frase, como en la app. */ celular?: boolean }) {
   const { t } = useIdioma();
-  const { cifras, cuentan, frase } = ejemploSorteo(rifa);
+  const ejemplo = ejemploSorteo(rifa);
+  // Con las cuatro cifras, la app lo dice con el número entero.
+  const entero = celular && !rifa.resultado && ejemplo.cuentan === 4;
+  const { cifras, cuentan, frase } = entero ? { cifras: [...'4427'], cuentan: 4, frase: `Si sale 4427, gana el ${numeroBoleto('4427', rifa.cifras)}.` } : ejemplo;
   const loteria = nombreLoteria(rifa.loteria);
   const conSerie = rifa.reglaSorteo.usaSerie && cifras.length === 5 && cuentan === 5;
   return (
-    <section className="cw-ganador cl-bloque cl-bloque--pino" aria-labelledby="sec-ganador">
+    <section className={`cw-ganador cl-bloque cl-bloque--pino${celular ? ' ca-ganador' : ''}`} aria-labelledby="sec-ganador">
       <div>
         <h2 id="sec-ganador">{t(rifa.resultado ? 'Así salió el ganador' : 'Así sale el ganador')}</h2>
         <p className="cw-ganador__regla">

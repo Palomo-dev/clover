@@ -8,6 +8,7 @@ import { crearContenidoEjemplo } from './contenido';
 import { crearInternacionalEjemplo } from './internacional';
 import { crearRegalosEjemplo } from './regalos';
 import { crearRespaldoDespuesEjemplo } from './respaldos';
+import { crearVivoEjemplo } from './vivo';
 
 export const crearServiciosEjemplo = (ctx: ContextoEjemplo): Omit<ServiciosRifador, 'contarAutomaticas'> => ({
   ...crearAsistenteEjemplo(ctx),
@@ -18,4 +19,5 @@ export const crearServiciosEjemplo = (ctx: ContextoEjemplo): Omit<ServiciosRifad
   ...crearRegalosEjemplo(ctx),
   ...crearRespaldoDespuesEjemplo(ctx),
   ...crearContenidoEjemplo(ctx),
+  ...crearVivoEjemplo(ctx),
 });

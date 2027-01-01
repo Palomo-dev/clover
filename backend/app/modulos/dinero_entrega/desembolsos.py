@@ -797,6 +797,14 @@ def _bloqueo_o(db: Session, lector: Usuario, permiso: str, condicion: tuple[bool
     return True if ok else razon
 
 
+def _recaudado(db: Session, rifa: Rifa) -> int | None:
+    """Lo que la pasarela reportó de esta rifa, sin los contracargos. None si todavía no llega ningún corte."""
+    conc = db.scalar(select(Conciliacion).where(Conciliacion.rifa_id == rifa.id))
+    if conc is None or conc.corte_id is None:
+        return None
+    return conc.pasarela_valor - conc.contracargos_valor
+
+
 def detalle(db: Session, codigo: str, lector: Usuario) -> dict[str, Any]:
     from app.modulos.dinero_entrega import desembolsos_automaticos as automaticos
 
@@ -865,6 +873,7 @@ def detalle(db: Session, codigo: str, lector: Usuario) -> dict[str, Any]:
             "total_emitido": rifa.total_emitido if hasattr(rifa, "total_emitido") else None,
             "vendidos": liq.boletos_vendidos,
             "vendido": liq.ventas,
+            "recaudado_pasarela": _recaudado(db, rifa),
             "pasarela": liq.costo_pasarela,
             "pasarela_porcentaje": params_pct.get("pasarela_pb", {}).get("texto"),
             "aplica_derechos": not garantias.es_verificada(rifa),

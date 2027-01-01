@@ -10,7 +10,7 @@ import { agruparMiles, falloDePapel, formatearFecha, formatearPesos, datosDeFact
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Casilla, Etiqueta, Icono, Logo } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
-import { EstadoCentrado, horaAhora } from '@/locales/kit';
+import { EstadoCentrado, horaAhora, useCelular } from '@/locales/kit';
 import { AsistentePasos } from './asistente-pasos';
 import { leerPesos, mensajeSubida, revisarArchivo, sinCortar } from './comun';
 import { conArticulo, deEse, detalleDe, enumerar, incluyeDe, plazoDe, textoSitio } from './combo';
@@ -18,6 +18,7 @@ import { DibujoPremio, FilasIcono } from './combo-piezas';
 import { useAsistente } from './contexto';
 import { CargaPdf, TarjetaDocumento, type ArchivoConError } from './documento';
 import { nuevaClave } from './ejemplo';
+import { Trazo } from './iconos-tanda2';
 import { CampoForm, describe } from './piezas';
 
 const CORTO: Record<TipoPruebaPremio, string> = { factura: 'factura', serial: 'serial', propiedad: 'propiedad', tradicion: 'certificado de tradición', avaluo: 'avalúo', paz_y_salvo: 'paz y salvo' };
@@ -36,6 +37,7 @@ const papelesListos = (p: PremioCombo) => p.pruebas.every((x) => x.lista);
 export function PapelesDelCombo() {
   const a = useAsistente();
   const router = useRouter();
+  const celular = useCelular();
   const premios = a.borrador.combo?.premios ?? [];
   const falta = premios.find((p) => !papelesListos(p));
   const listos = premios.filter(papelesListos).length;
@@ -44,9 +46,10 @@ export function PapelesDelCombo() {
       paso={5}
       titulo="Papeles de cada premio"
       apoyo="Los revisamos uno por uno."
+      celular={{ nombre: 'Evidencias' }}
       etiquetaLateral="Qué pedimos"
       {...(falta ? { accion: { texto: `Completar ${conArticulo(falta)}`, variante: 'principal' as const, alPresionar: () => router.push(`/crear/evidencias/${encodeURIComponent(falta.id)}`) } } : {})}
-      lateral={
+      lateral={celular ? null : (
         <section>
           <h2 className="rw-co-titulo">Qué pedimos</h2>
           <FilasIcono
@@ -58,7 +61,7 @@ export function PapelesDelCombo() {
           />
           <p className="rw-c-pequeno rw-co-contador">Lo que se lee bien se aprueba solo. Si algo no cuadra, te decimos qué premio y qué papel.</p>
         </section>
-      }
+      )}
     >
       <p className="rw-c-listas" aria-live="polite">
         <b>
@@ -193,6 +196,7 @@ export function useFormPapeles({ rifaId, premio, titular, hoy, observado, mandar
   const [errorServidor, setErrorServidor] = useState<string | null>(null);
   const [serialLeido, setSerialLeido] = useState<LecturaSerial>(null);
   const vehiculo = premio.tipo === 'vehiculo';
+  const celular = useCelular();
 
   const poner = (t: TipoPruebaPremio, fn: (x: Papel) => Papel) => {
     const x = ultimos.current[t];
@@ -367,7 +371,7 @@ export function useFormPapeles({ rifaId, premio, titular, hoy, observado, mandar
           </TarjetaDocumento>
         ) : null}
         {papeles.serial ? (
-          <TarjetaDocumento id="papel-serial" icono="etiqueta" titulo={vehiculo ? 'Número de chasis' : 'Serial'} detalle="Como está grabado" alSoltar={(f) => subir('serial', f)}>
+          <TarjetaDocumento id="papel-serial" icono="etiqueta" {...(celular ? { dibujo: <Trazo nombre="en-vivo" /> } : {})} titulo={vehiculo ? 'Número de chasis' : 'Serial'} detalle="Como está grabado" alSoltar={(f) => subir('serial', f)}>
             {campo('serial', 'numero', 'numero', vehiculo ? 'Chasis' : /celular/i.test(premio.categoria) ? 'IMEI' : 'Número de serie', {
               ...(vehiculo ? { largo: LARGO_CHASIS, marcador: `${LARGO_CHASIS} caracteres` } : { marcador: 'Como sale en la factura' }),
               ...(notaSerial ? { ayuda: notaSerial } : {}),
@@ -400,7 +404,7 @@ export function useFormPapeles({ rifaId, premio, titular, hoy, observado, mandar
           </TarjetaDocumento>
         ) : null}
         {papeles.avaluo ? (
-          <TarjetaDocumento id="papel-avaluo" icono="finanzas" titulo="Avalúo comercial" detalle="Firmado por un avaluador inscrito" alSoltar={(f) => subir('avaluo', f)}>
+          <TarjetaDocumento id="papel-avaluo" icono={celular ? 'inicio' : 'finanzas'} titulo="Avalúo comercial" detalle="Firmado por un avaluador inscrito" alSoltar={(f) => subir('avaluo', f)}>
             {carga('avaluo', 'Subir PDF')}
             {guardada('avaluo') ? (
               <Franja titulo={`Dice ${formatearPesos(valorAvaluo)}`} detalle={valorAvaluo === premio.valor ? 'Igual al valor que escribiste' : `Escribiste ${formatearPesos(premio.valor)}: deben ser iguales`} />
@@ -416,7 +420,7 @@ export function useFormPapeles({ rifaId, premio, titular, hoy, observado, mandar
           </TarjetaDocumento>
         ) : null}
         {papeles.paz_y_salvo ? (
-          <TarjetaDocumento id="papel-paz_y_salvo" icono="check-circulo" titulo="Paz y salvo" detalle={premio.datos?.sin_administracion ? 'Del impuesto predial' : 'De administración y del impuesto predial'} alSoltar={(f) => subir('paz_y_salvo', f)}>
+          <TarjetaDocumento id="papel-paz_y_salvo" icono={celular ? 'factura' : 'check-circulo'} titulo="Paz y salvo" detalle={premio.datos?.sin_administracion ? 'Del impuesto predial' : 'De administración y del impuesto predial'} alSoltar={(f) => subir('paz_y_salvo', f)}>
             {carga('paz_y_salvo', 'Subir PDF')}
             {conArchivo('paz_y_salvo') && !guardada('paz_y_salvo') && !premio.datos?.sin_administracion ? (
               <fieldset id="papel-cubre" tabIndex={-1} className="rw-co-incluye">
@@ -480,6 +484,7 @@ export function FichaDelPremio({ premio }: { premio: PremioCombo }) {
 function Papeles({ premio }: { premio: PremioCombo }) {
   const a = useAsistente();
   const router = useRouter();
+  const celular = useCelular();
   const mandar: OpcionesPapeles['mandar'] = async (prueba) => {
     let causa: unknown;
     const texto = await a.enCombo((r, id) =>
@@ -499,9 +504,8 @@ function Papeles({ premio }: { premio: PremioCombo }) {
       alAtras={() => router.push('/crear/evidencias')}
       accion={{ texto: 'Guardar', variante: 'principal', alPresionar: () => void guardar().then((bien) => bien && router.push('/crear/evidencias')), cargando: a.guardando, deshabilitada: !premio.puedeEditar }}
       etiquetaLateral={premio.nombre}
-      lateral={
-        <FichaDelPremio premio={premio} />
-      }
+      celular={{ suelta: true }}
+      lateral={celular ? null : <FichaDelPremio premio={premio} />}
     >
       {tarjetas}
     </AsistentePasos>

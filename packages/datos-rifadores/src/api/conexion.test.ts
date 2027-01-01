@@ -12,7 +12,7 @@ import { disponiblesDe } from '../sorteo';
 import type * as C from './contrato';
 import { actaParaApi, diaSorteoDesdeApi, entregaDesdeApi, extractoDesdeApi, nombreDescarga, rutaDescarga } from './cierre';
 import { planDesdeApi, respaldoDesdeApi } from './premios';
-import { borradorDesdeDetalle, crearRepositorioApi, estadoRifa, reglasDesdeParametros, ventasDesdeApi } from './repositorio-api';
+import { borradorDesdeDetalle, crearRepositorioApi, estadoRifa, reglasDesdeParametros, ventasDesdeApi, type OpcionesApi } from './repositorio-api';
 import { automaticasDesdeApi, conversacionDesdeApi, motivoReporte, tipoSoporte } from './social';
 
 const leer = <T>(n: string): T => JSON.parse(readFileSync(fileURLToPath(new URL(`./__fixtures__/${n}.json`, import.meta.url)), 'utf8')) as T;
@@ -21,7 +21,7 @@ type Pedida = { clave: string; json: unknown };
 type Respuesta = unknown | ((json: unknown) => unknown);
 
 /** API de mentira: anota lo que se le pide y responde lo que se le diga. */
-function api(rutas: Record<string, Respuesta>) {
+function api(rutas: Record<string, Respuesta>, opciones: Partial<OpcionesApi> = {}) {
   const pedidas: Pedida[] = [];
   const falsa = (async (entrada: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(entrada));
@@ -33,7 +33,7 @@ function api(rutas: Record<string, Respuesta>) {
     const cuerpo = typeof r === 'function' ? (r as (j: unknown) => unknown)(json) : r;
     return cuerpo instanceof Response ? cuerpo : Response.json(cuerpo);
   }) as typeof fetch;
-  const repo = crearRepositorioApi({ baseUrl: 'http://api.prueba', fetch: falsa, token: () => 'token', guardarToken: () => undefined });
+  const repo = crearRepositorioApi({ baseUrl: 'http://api.prueba', fetch: falsa, token: () => 'token', guardarToken: () => undefined, ...opciones });
   return { repo, pedidas, claves: () => pedidas.filter((p) => !p.clave.startsWith('GET')).map((p) => p.clave), de: (clave: string) => pedidas.filter((p) => p.clave === clave).map((p) => p.json) };
 }
 
@@ -44,6 +44,26 @@ const EVIDENCIAS = [
   { tipo: 'serial', archivo_ref: 'ARC-S', datos: { vin: '9FKAAAAAAAAAAAAA1', numero_motor: 'M1' } },
   { tipo: 'propiedad', archivo_ref: 'ARC-P', datos: {} },
 ];
+
+describe('notificaciones de este navegador', () => {
+  it('al salir se quita de la cuenta y después se cierra la sesión, con su cookie', async () => {
+    const hechas: [string, RequestInit | undefined][] = [];
+    let marca: string | null = 'hay-sesion';
+    const falsa = (async (u: string | URL | Request, init?: RequestInit) => {
+      hechas.push([`${init?.method ?? 'GET'} ${new URL(String(u)).pathname}`, init]);
+      return Response.json({});
+    }) as typeof fetch;
+    const repo = crearRepositorioApi({ baseUrl: 'http://api.prueba', fetch: falsa, sesionEnCookie: true, token: () => marca, guardarToken: (t) => void (marca = t) });
+    await repo.registrarTelefono('este-navegador', 'web');
+    await repo.cerrarSesion();
+    expect(hechas.map(([c]) => c)).toEqual(['POST /usuarios/yo/dispositivos', 'DELETE /usuarios/yo/dispositivos/este-navegador', 'DELETE /acceso/sesiones/actual']);
+    const cierre = hechas[2]?.[1];
+    expect(cierre?.credentials).toBe('include');
+    expect(new Headers(cierre?.headers).get('X-Clover-App')).toBe('rifadores');
+    expect(new Headers(cierre?.headers).get('Authorization')).toBeNull();
+    expect(marca).toBeNull();
+  });
+});
 
 describe('enviar una rifa: la ruta depende del nivel de garantías', () => {
   it('«Verificada por Clover» se envía sin pago previo', async () => {
@@ -65,6 +85,47 @@ describe('enviar una rifa: la ruta depende del nivel de garantías', () => {
     await a.repo.pagarYEnviar('RF-1', 'pse').catch(() => undefined);
     expect(a.claves()[0]).toBe('POST /rifador/rifas/RF-1/pago-previo');
     expect(a.claves()).not.toContain('POST /rifador/rifas/RF-1/envio');
+  });
+});
+
+describe('el pago por adelantado: solo se da por hecho si la pasarela lo aprobó', () => {
+  const pago = (estado: string, url: string | null = null) => ({ referencia: 'PG-1', tipo: 'pago_previo_rifa', estado, monto: 18_240_000, medio: 'nequi', motivo: null, creado_en: '2027-01-01T09:00:00-05:00', resuelto_en: estado === 'pendiente' ? null : '2027-01-01T09:02:00-05:00', url_pasarela: url });
+  const rutas = (estado: string, url: string) => ({
+    ...comunes,
+    'GET /rifador/rifas/RF-1': detalle({ estado: 'borrador', nivel_garantias: 'cinco_garantias', pago_previo: { referencia: 'PG-1', estado: 'pendiente' } }),
+    'POST /rifador/rifas/RF-1/pago-previo': { ...pago('pendiente', url) },
+    'GET /pagos/PG-1': pago(estado, estado === 'pendiente' ? url : null),
+    'POST /ensayo/pasarela/PG-1/resultado': { efecto: 'aplicado' },
+  });
+  const PAGINA = 'https://pasarela.prueba/p/1';
+
+  it.each([
+    ['aprobado', { aprobado: true, monto: 18_240_000, medio: 'nequi', pagadoEn: '2027-01-01T09:02:00-05:00' }],
+    ['rechazado', { aprobado: false }],
+    ['pendiente', { aprobado: false, pendiente: true }],
+  ])('con una pasarela de verdad abre su página y dice «%s» si eso contestó', async (estado, espera) => {
+    const abiertas: string[] = [];
+    const a = api(rutas(estado, PAGINA), { abrirPasarela: async (u: string) => void abiertas.push(u), esperaPagoMs: 5, intervaloPagoMs: 1 });
+    const r = await a.repo.pagarYEnviar('RF-1', 'nequi');
+    expect(abiertas).toEqual([PAGINA]);
+    expect(r.pago).toMatchObject(espera);
+    expect('pendiente' in r.pago).toBe(estado === 'pendiente');
+    // Nunca se aprueba solo.
+    expect(a.claves()).not.toContain('POST /ensayo/pasarela/PG-1/resultado');
+  });
+
+  it('si ya había un pago abierto, sigue con ese y no cobra otro', async () => {
+    const abiertas: string[] = [];
+    const ocupado = () => Response.json({ error: { codigo: 'PAGO_PREVIO_PENDIENTE', mensaje: 'Tu banco está confirmando el pago.' } }, { status: 409 });
+    const a = api({ ...rutas('pendiente', PAGINA), 'POST /rifador/rifas/RF-1/pago-previo': ocupado }, { abrirPasarela: async (u: string) => void abiertas.push(u), esperaPagoMs: 0 });
+    expect((await a.repo.pagarYEnviar('RF-1')).pago).toMatchObject({ referencia: 'PG-1', pendiente: true });
+    expect(abiertas).toEqual([PAGINA]);
+  });
+
+  it('al volver de la pasarela pregunta por ese pago, sin abrir nada', async () => {
+    const a = api(rutas('rechazado', PAGINA));
+    expect((await a.repo.resultadoPagoPrevio('RF-1', 'PG-1')).pago).toMatchObject({ aprobado: false, referencia: 'PG-1' });
+    expect(a.claves()).toEqual([]);
   });
 });
 

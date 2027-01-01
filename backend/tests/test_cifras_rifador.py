@@ -27,6 +27,19 @@ def test_la_ficha_y_el_perfil_cuentan_las_rifas_de_verdad(cliente, db) -> None:
     assert cliente.get("/rifador/historial", headers=h).json()["total"] == 2
 
 
+def test_la_ficha_dice_cuantas_personas_siguen_al_rifador(cliente, db) -> None:
+    rifador, _ = crear_rifador(db)
+    rifa = crear_rifa(db, rifador)
+    seguidores = lambda: cliente.get(f"/rifas/{rifa.codigo}").json()["rifador"]["seguidores"]  # noqa: E731
+    assert seguidores() == 0
+    for _ in range(2):
+        _, token = crear_usuario(db)
+        assert cliente.put(f"/seguimientos/{rifador.codigo}", headers=cabeceras(token)).status_code < 300
+    assert seguidores() == 2
+    assert cliente.delete(f"/seguimientos/{rifador.codigo}", headers=cabeceras(token)).status_code < 300
+    assert seguidores() == 1
+
+
 def test_solo_se_publica_lo_que_se_puede_abrir(cliente, db) -> None:
     """La cifra y la lista dicen lo mismo: lo que el rifador hizo antes de Clover no se cuenta."""
     rifador, _ = crear_rifador(db)

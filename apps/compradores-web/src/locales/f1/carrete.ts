@@ -71,5 +71,6 @@ export function useMirada(repo: RepositorioCompradores, videoId: string | null, 
   }, [repo, videoId]);
   const avanzo = useCallback((segundo: number) => mirada.current?.avanzo(segundo), []);
   const salto = useCallback((premioId: string) => mirada.current?.salto(premioId), []);
-  return { avanzo, salto };
+  const mueve = useCallback((segundo: number) => mirada.current?.mueve(segundo), []);
+  return { avanzo, salto, mueve };
 }

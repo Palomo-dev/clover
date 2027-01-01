@@ -7,6 +7,7 @@ import { configure, render } from "@testing-library/react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { type ReactElement } from "react";
 import { AccessibilityInfo } from "react-native";
+import { guardarPreferencia } from "@/datos/preferencias";
 import { compra } from "@/pantallas/f1/comun/compra";
 import { crearRepoPrueba, ProveedorDePrueba } from "../utilidades";
 
@@ -29,6 +30,8 @@ export function limpiar() {
   jest.clearAllMocks();
   (useLocalSearchParams as jest.Mock).mockReturnValue({});
   compra.reiniciar();
+  /* La explicación de los toques de Descubrir ya se vio; quien la prueba la vuelve a pedir. */
+  guardarPreferencia("toques-video", "1");
 }
 
 export async function pintar(ui: ReactElement, opciones: { repositorio?: RepositorioCompradores; primerIngreso?: boolean } = {}) {

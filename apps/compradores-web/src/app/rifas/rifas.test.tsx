@@ -36,7 +36,7 @@ afterEach(cleanup);
 describe('C1 · Rifas', () => {
   it('muestra las rifas y cada filtro va a la dirección', async () => {
     await abrir();
-    await screen.findByRole('link', { name: /Moto Yamaha/ });
+    await screen.findAllByRole('link', { name: /Moto Yamaha/ });
     fireEvent.click(filtros().getByRole('checkbox', { name: '$ 50.000 a $ 100.000' }));
     expect(ruta.replace).toHaveBeenLastCalledWith('/rifas?precio=50-100', { scroll: false });
     fireEvent.click(await filtros().findByRole('button', { name: 'Motos' }));

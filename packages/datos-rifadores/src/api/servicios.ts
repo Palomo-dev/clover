@@ -10,6 +10,7 @@ import { crearInternacionalApi } from './internacional';
 import { crearRegalosApi } from './regalos';
 import { crearRespaldoApi } from './respaldo';
 import { crearVideosApi } from './videos';
+import { crearVivoApi } from './vivo';
 
 export const crearServiciosApi = (ctx: ContextoApi, verificacion: (v: never) => Verificacion): ServiciosRifador => ({
   ...crearAsistenteApi(ctx),
@@ -22,6 +23,7 @@ export const crearServiciosApi = (ctx: ContextoApi, verificacion: (v: never) => 
   ...crearAutomaticasApi(ctx),
   ...crearEnVivoApi(ctx),
   ...crearVideosApi(ctx),
+  ...crearVivoApi(ctx),
 });
 
 /** Operaciones de `ServiciosRifador` que salen de la API. */
@@ -99,4 +101,19 @@ export const OPERACIONES_SERVICIOS = [
   'contarAutomaticas',
   'reportarRespuestaAutomatica',
   'escucharMensajes',
+  'obtenerVivo',
+  'abrirSalaVivo',
+  'salirEnVivo',
+  'latidoVivo',
+  'terminarVivo',
+  'programarVivo',
+  'quitarVivo',
+  'pulsoVivo',
+  'comentarVivo',
+  'fijarComentarioVivo',
+  'quitarComentarioVivo',
+  'callarEnVivo',
+  'motivosReporteVivo',
+  'reportarComentarioVivo',
+  'mostrarGrabacionVivo',
 ] as const satisfies readonly (keyof ServiciosRifador)[];

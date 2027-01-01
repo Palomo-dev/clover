@@ -6,6 +6,7 @@ Cada módulo de `app/modulos/` expone `rutas.router`. Aquí solo se ensamblan. L
 
 import asyncio
 import contextlib
+import gc
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -73,10 +74,15 @@ API de **Clover**, plataforma de rifas de Colombia.
 def _preparar(app: FastAPI) -> None:
     """Lo que FastAPI y SQLAlchemy dejan para la primera petición. FastAPI arma los esquemas de cada módulo la primera
     vez que busca una ruta en él: le tocaba a la primera persona que usara uno de los últimos (regalos) y tardaba varios
-    segundos. Buscar una ruta que no existe los arma todos."""
+    segundos. Buscar una ruta que no existe los arma todos.
+
+    Lo que ya se cargó no se va a borrar: sin `freeze`, Python lo revisaba todo cada tanto y nadie era atendido en ese
+    momento (0,3 s)."""
     configure_mappers()
     for ruta in app.router.routes:
         ruta.matches({"type": "http", "method": "GET", "path": "/-", "root_path": "", "headers": [], "app": app})
+    gc.collect()
+    gc.freeze()
 
 
 @asynccontextmanager

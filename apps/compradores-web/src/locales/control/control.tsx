@@ -10,6 +10,8 @@ import { useConsulta } from '@/datos/consulta';
 import { olvidarPausa, pausaPorContar, useControl } from '@/datos/control';
 import { useSesion } from '@/datos/proveedor';
 import { Esqueleto, Icono } from '@/locales';
+import { ControlCelular } from '../cuenta-celular/control';
+import { segunPantalla } from '../cuenta-celular/piezas';
 import { Encabezado } from '../kit';
 import { CancelarCambio, PonerLimite, QueCuenta } from './limite-dialogos';
 import { Compras, Meses } from './movimientos';
@@ -62,7 +64,7 @@ function Contenido({ control }: { control: TuControl }) {
     </>
   );
 }
-export const TuControlPagina = conControl(Contenido);
+export const TuControlPagina = conControl(segunPantalla(ControlCelular, Contenido));
 
 /* ---------- La pausa terminó ---------- */
 

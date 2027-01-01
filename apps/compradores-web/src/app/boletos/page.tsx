@@ -18,6 +18,9 @@ import { RegaloAviso } from '@/locales/cuenta2026/regalo-entradas';
 import { Cargando, Columnas, Encabezado, Esqueleto, EstadoCentrado, EstadoErrorCarga, EstadoSinConexion, FotoRifa, Tarjeta } from '@/locales/kit';
 import { useSinRed } from '@/locales/f1/comun';
 import { Ficha, textoCuenta, useAhora, useAviso, useCuenta, useRecordar, useRequiereSesion } from '@/locales/f2';
+import { BoletosCelular } from '@/locales/f2/boletos-celular';
+import { useCelular } from '@/locales/f2/celular';
+import { InvitaCelular, useInvitar } from '@/locales/f2/sin-sesion';
 
 type Filtro = 'todos' | 'por_sortear' | 'sorteados';
 type Seccion = 'accion' | 'proximos' | 'realizados';
@@ -68,7 +71,9 @@ const FILTROS: readonly [Filtro, string][] = [
 const MAXIMO = 6;
 
 export default function PaginaBoletos() {
-  const conSesion = useRequiereSesion();
+  const celular = useCelular();
+  const conSesion = useRequiereSesion(celular);
+  const invitar = useInvitar();
   const { control } = useControl();
   const excluida = control?.estado === 'autoexclusion';
   const demo = useDemo();
@@ -93,6 +98,26 @@ export default function PaginaBoletos() {
     if (consulta.estado !== 'listo' || demo === 'vacio') return [];
     return agrupar(consulta.datos.lista, consulta.datos.reclamos);
   }, [consulta.estado, consulta.datos, demo]);
+
+  if (invitar) return <InvitaCelular raiz texto="Ingresa para ver tus boletos." />;
+  if (celular) {
+    const libre = consulta.estado !== 'error' && !(consulta.estado === 'listo' && grupos.length === 0);
+    return (
+      <Marco activa="boletos" pie>
+        {libre && (control?.estado === 'libre' && control.preguntarLimite ? <AvisoSinLimite /> : <RegaloAviso />)}
+        <BoletosCelular
+          estado={consulta.estado}
+          grupos={grupos}
+          total={consulta.estado === 'listo' ? consulta.datos.lista.length : 0}
+          filtro={filtro}
+          alFiltrar={setFiltro}
+          alReintentar={consulta.recargar}
+          excluida={excluida}
+          pedido={pedido}
+        />
+      </Marco>
+    );
+  }
 
   if (consulta.estado === 'error') {
     return (

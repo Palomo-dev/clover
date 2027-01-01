@@ -36,7 +36,7 @@ export async function entregar(a: ArchivoDescargado): Promise<void> {
   const archivo = new File(Paths.cache, a.nombre.replace(/[^\w.-]+/g, "-"));
   if (archivo.exists) archivo.delete();
   archivo.create();
-  archivo.write(url.slice(url.indexOf(",") + 1), { encoding: "base64" });
+  await archivo.write(url.slice(url.indexOf(",") + 1), { encoding: "base64" });
   const tipo = (a.tipo || "application/pdf").replace(/;.*$/, "").trim();
   await Sharing.shareAsync(archivo.uri, { mimeType: tipo, dialogTitle: a.nombre, ...(UTI[tipo] ? { UTI: UTI[tipo] } : {}) });
 }
@@ -49,7 +49,7 @@ export async function compartirImagen(base64: string, nombre: string): Promise<v
   const archivo = new File(Paths.cache, nombre);
   if (archivo.exists) archivo.delete();
   archivo.create();
-  archivo.write(limpio, { encoding: "base64" });
+  await archivo.write(limpio, { encoding: "base64" });
   await Sharing.shareAsync(archivo.uri, { mimeType: "image/png", dialogTitle: nombre, UTI: "public.png" });
 }
 

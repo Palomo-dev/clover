@@ -77,6 +77,7 @@ import { FilaMinimo } from "../compra2026/minimo";
 import { RegalosDeLaRifa } from "../cuenta/regalo-entradas";
 import { DockPausa, RifaOculta } from "../control/enCompra";
 import { DockOtroPais, useVendeEnSuPais } from "../cuenta/region";
+import { EntradaEnVivo } from "../vivo/lista";
 import { garantiasDe } from "./comun/garantias";
 import { compartirRifa, disponiblesDe, duracion } from "./comun/piezas";
 
@@ -292,6 +293,7 @@ function Ficha() {
               {rifa.lugar && abiertas && (!local || combo) ? <LineaLugar lugar={rifa.lugar} /> : null}
             </View>
 
+            <EntradaEnVivo rifaId={rifa.id} />
             <CambioDeFecha rifa={rifa} />
             {combo ? (
               <>

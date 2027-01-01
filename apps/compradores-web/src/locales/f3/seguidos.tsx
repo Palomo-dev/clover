@@ -6,6 +6,8 @@ import { ErrorDatos, type PerfilComprador } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio } from '@/datos/proveedor';
 import { Esqueleto, Icono } from '@/locales';
+import { useCelular } from './celular';
+import { InvitarCelular } from './grupo-celular';
 import { Av, avisar, compartir, copiar, Modal, puedeCompartir } from './comunes';
 
 export function useSeguidos() {
@@ -44,10 +46,36 @@ export function ListaSeguidos({ seguidos, marcados, alCambiar }: { seguidos: Per
 }
 
 /** «Invitar»: el enlace del grupo y las personas que sigues. */
-export function InvitarAlGrupo({ abierto, alCerrar, enlace, grupo, grupoId }: { abierto: boolean; alCerrar: () => void; enlace: string; grupo: string; grupoId: string }) {
+export function InvitarAlGrupo({ abierto, alCerrar, enlace, grupo, grupoId, miembros = [] }: { abierto: boolean; alCerrar: () => void; enlace: string; grupo: string; grupoId: string; miembros?: string[] }) {
   const repo = useRepositorio();
   const s = useSeguidos();
   const [marcados, setMarcados] = useState<string[]>([]);
+  const celular = useCelular();
+  const invitar = (listo: string) => {
+    alCerrar();
+    const personas = marcados;
+    setMarcados([]);
+    repo.invitarAGrupo(grupoId, personas).then(
+      () => avisar(listo),
+      (e: unknown) => avisar(e instanceof ErrorDatos && e.message ? e.message : 'No pudimos invitar. Intenta de nuevo.', 'error'),
+    );
+  };
+  if (celular) {
+    return (
+      <InvitarCelular
+        abierto={abierto}
+        alCerrar={alCerrar}
+        enlace={enlace}
+        grupo={grupo}
+        miembros={miembros}
+        seguidos={s.datos ?? []}
+        cargando={s.estado === 'cargando'}
+        marcados={marcados}
+        alMarcar={setMarcados}
+        alInvitar={() => invitar('Enviamos las invitaciones.')}
+      />
+    );
+  }
   return (
     <Modal
       abierto={abierto}
@@ -58,15 +86,7 @@ export function InvitarAlGrupo({ abierto, alCerrar, enlace, grupo, grupoId }: { 
           type="button"
           className="cl-btn cl-btn--bloque"
           disabled={marcados.length === 0}
-          onClick={() => {
-            alCerrar();
-            const personas = marcados;
-            setMarcados([]);
-            repo.invitarAGrupo(grupoId, personas).then(
-              () => avisar('Les llega una invitación. Entran al grupo solo si la aceptan.'),
-              (e: unknown) => avisar(e instanceof ErrorDatos && e.message ? e.message : 'No pudimos invitar. Intenta de nuevo.', 'error'),
-            );
-          }}
+          onClick={() => invitar('Les llega una invitación. Entran al grupo solo si la aceptan.')}
         >
           {marcados.length > 0 ? `Invitar a ${marcados.length}` : 'Invitar'}
         </button>

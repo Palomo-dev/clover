@@ -19,6 +19,9 @@ import { GanasteElCombo } from '@/locales/compra2026/resultado-combo';
 import { EnlaceDato } from '@/locales/sorteo/comun';
 import { EnlaceSorteo } from '@/locales/sorteo/enlace';
 import { CasillasResultado, ComoSeEligio, Datos as DatosColumna, Ficha, Filas, LineaResultado, useAviso, useRecordar, useRequiereSesion } from '@/locales/f2';
+import { useCelular } from '@/locales/f2/celular';
+import { InvitaCelular, useInvitar } from '@/locales/f2/sin-sesion';
+import { ResultadoCelular, ResultadoCelularCargando } from '@/locales/f2/resultado-celular';
 
 interface Datos {
   actual: BoletoConRifa;
@@ -30,7 +33,9 @@ interface Datos {
 }
 
 export default function PaginaResultado() {
-  const conSesion = useRequiereSesion();
+  const celular = useCelular();
+  const conSesion = useRequiereSesion(celular);
+  const invitar = useInvitar();
   const sinRed = useSinRed();
   const { boleto: id } = useParams<{ boleto: string }>();
   const consulta = useConsulta<Datos>(
@@ -52,6 +57,14 @@ export default function PaginaResultado() {
     },
     [id, conSesion],
   );
+
+  if (invitar) return <InvitaCelular texto="Ingresa para ver tu boleto." />;
+  if (celular)
+    return consulta.estado === 'listo' ? (
+      <ResultadoCelular key={id} datos={consulta.datos} />
+    ) : (
+      <ResultadoCelularCargando boletoId={id} {...(consulta.estado === 'error' ? { alReintentar: consulta.recargar } : {})} />
+    );
 
   return (
     <Marco activa="boletos" pie celular={{ titulo: 'Resultado', atras: `/boletos/${id}` }}>

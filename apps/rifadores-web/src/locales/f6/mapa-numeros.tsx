@@ -120,6 +120,17 @@ export function useMapa({ rifa, cifras, bloques, ventasPorNumero, numeroInicial,
       ir(n);
     },
     irNivel: (n: number) => setCamino(camino.slice(0, n)),
+    /** Pasa al bloque de al lado en el mismo nivel (las flechas de celular). */
+    mover: (d: number) => {
+      setBuscado(null);
+      setCamino([...camino.slice(0, -1), d]);
+    },
+    /** Abre el tramo de un número, lo marca y muestra su detalle (el buscador de celular). */
+    hallar: (n: number) => {
+      setBuscado(n);
+      setDetalle(n);
+      ir(n);
+    },
     /** Volver un nivel (la flecha de la cabecera en celular). `null` si ya se ven todos los bloques. */
     volver: camino.length > 0 ? () => setCamino(camino.slice(0, -1)) : null,
   };

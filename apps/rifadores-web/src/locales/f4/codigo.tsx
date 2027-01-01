@@ -7,6 +7,7 @@
 import { useEffect, useId, useState } from 'react';
 import { ErrorRepositorio, type CanalCodigo, type CodigoEnviado } from '@clover/datos-rifadores';
 import { CodigoVerificacion, Icono } from '@clover/ui-web';
+import { useCelular } from '@/locales/kit';
 import { minutosSegundos, useCuentaRegresiva } from './comun';
 import { EnlaceAlta } from './piezas-alta';
 
@@ -142,6 +143,8 @@ export const aDonde = (e: CodigoEnviado): string => `Escribe el código que envi
 
 export function CajaCodigo({ c, etiqueta = 'Código de verificación' }: { c: EstadoCodigo; etiqueta?: string }) {
   const otro = c.envio.otrosCanales?.find((x) => x !== c.envio.canal);
+  const celular = useCelular();
+  const esperando = celular && c.verificando;
   return (
     <>
       <div id={c.caja} className="rw-al-codigo">
@@ -151,27 +154,27 @@ export function CajaCodigo({ c, etiqueta = 'Código de verificación' }: { c: Es
           alCambiar={c.escribir}
           alCompletar={(v) => void c.verificar(v)}
           error={!!c.fallo && c.fallo.tipo !== 'red' && c.fallo.tipo !== 'otro'}
-          deshabilitado={c.verificando || c.fallo?.tipo === 'agotado'}
+          deshabilitado={c.verificando || c.fallo?.tipo === 'agotado' || (celular && c.pideOtro)}
           aria-label={etiqueta}
         />
       </div>
       <div className="rw-al-debajo">
         {c.fallo ? (
           <p className="rw-al-error" role="alert">
-            <Icono nombre={c.fallo.tipo === 'red' ? 'sin-red' : 'alerta'} tamano={20} />
+            <Icono nombre={c.fallo.tipo === 'red' && !celular ? 'sin-red' : 'alerta'} tamano={20} />
             {c.fallo.texto}
           </p>
         ) : (
-          <p className="rw-al-codigo__tiempo">El código vence en 10 minutos.</p>
+          <p className="rw-al-codigo__tiempo">{esperando ? 'Verificando…' : 'El código vence en 10 minutos.'}</p>
         )}
-        {c.pideOtro ? null : c.segundos > 0 ? (
-          <p className="rw-al-codigo__tiempo">Puedes pedir otro en {minutosSegundos(c.segundos)}</p>
+        {c.pideOtro || esperando ? null : c.segundos > 0 ? (
+          <p className={celular ? 'rw-al-pie' : 'rw-al-codigo__tiempo'}>Puedes pedir otro en {minutosSegundos(c.segundos)}</p>
         ) : (
           <EnlaceAlta alPresionar={() => void c.reenviar()} deshabilitado={c.pidiendo}>
             Reenviar código
           </EnlaceAlta>
         )}
-        {otro && c.segundos === 0 ? (
+        {otro && c.segundos === 0 && !esperando ? (
           <EnlaceAlta alPresionar={() => void c.reenviar(otro)} deshabilitado={c.pidiendo}>
             {otro === 'celular' ? 'Enviarlo a mi celular' : 'Enviarlo a mi correo'}
           </EnlaceAlta>

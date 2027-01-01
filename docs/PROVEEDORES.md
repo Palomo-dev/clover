@@ -14,6 +14,7 @@ internet, en Colombia*. Que su reglamento no mencione las rifas no es un permiso
 | Banco (pagar premios y rifadores) | Cobre | Mono | `app/modulos/dinero_entrega/proveedores.py`, `CLOVER_BANCO` |
 | Operador de la rifa | Grupo Empresarial en Línea (Paga Todo) | La Única; loterías departamentales | `app/modulos/operador/adaptadores.py` |
 | Avisos al celular | Expo Push (elegido el 29/12/2026, conector listo) | Firebase y Apple directo | `app/modulos/avisos/proveedores.py`, `CLOVER_PUSH=expo` |
+| Avisos en las webs | Propio, directo a cada navegador (01/01/2027). Sin contrato ni costo por aviso | — | `app/modulos/avisos/navegador.py`, `CLOVER_WEB_PUSH_LLAVE` |
 | SMS | Infobip (conector listo) | Twilio de respaldo (conector listo); Inalambria Express | `app/modulos/avisos/proveedores.py`, `CLOVER_SMS` |
 | Análisis de videos | Propio, con Python, en nuestro servidor | Amazon Rekognition + Amazon Transcribe; Sightengine | `social_contenido/vision/`, `social_contenido/escucha/`, `CLOVER_ANALISIS` |
 | Sorteo en vivo | Mux (elegido y conectado el 29/12/2026) | Cloudflare Stream | `transparencia/adaptadores/transmision_mux.py`, `CLOVER_MUX_*` |

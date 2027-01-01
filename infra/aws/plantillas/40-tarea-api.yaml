@@ -58,11 +58,21 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Si 20-base se aplico con UsaMux=si y sus llaves ya estan puestas.
+  UsaLiveKit:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Si 20-base se aplico con UsaLiveKit=si y sus llaves ya estan puestas. Tambien necesita UsaMux=si.
   UsaMensajes:
     Type: String
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Si 20-base se aplico con UsaMensajes=si y sus llaves ya estan puestas.
+  UsaAvisosWeb:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Si 20-base se aplico con UsaAvisosWeb=si. Notificaciones de las dos webs, directas a cada navegador.
   Push:
     Type: String
     Default: simulado
@@ -89,8 +99,10 @@ Rules:
 Conditions:
   ConAsistente: !Equals [!Ref UsaAsistente, "si"]
   ConMux: !Equals [!Ref UsaMux, "si"]
+  ConLiveKit: !Equals [!Ref UsaLiveKit, "si"]
   ConMensajes: !Equals [!Ref UsaMensajes, "si"]
   ConWompi: !Equals [!Ref UsaWompi, "si"]
+  ConAvisosWeb: !Equals [!Ref UsaAvisosWeb, "si"]
 
 Resources:
   Registro:
@@ -151,6 +163,7 @@ Resources:
             - { Name: CLOVER_SMS, Value: !Ref Sms }
             - { Name: CLOVER_INFOBIP_URL, Value: !Ref InfobipUrl }
             - { Name: CLOVER_INFOBIP_REMITENTE, Value: !Ref InfobipRemitente }
+            - { Name: CLOVER_WEB_PUSH_CONTACTO, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_TWILIO_CUENTA, Value: !Ref TwilioCuenta }
             - { Name: CLOVER_TWILIO_LLAVE, Value: !Ref TwilioLlave }
             - { Name: CLOVER_TWILIO_REMITENTE, Value: !Ref TwilioRemitente }
@@ -175,12 +188,14 @@ Resources:
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
             - { Name: CLOVER_TRN_GENERADOR, Value: !Ref Generador }
             - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
+            - { Name: CLOVER_VIV_ESTUDIO, Value: !If [ConLiveKit, livekit, simulado] }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
             # La red privada: CloudFront entra por ella y el balanceador anota la IP de la persona.
             - { Name: CLOVER_PROXIES_CONFIABLES, Value: 10.20.0.0/16 }
             - { Name: CLOVER_KEEPALIVE_SEGUNDOS, Value: "130" }
             - { Name: CLOVER_APAGADO_SEGUNDOS, Value: "20" }
             - { Name: CLOVER_LIMITE_CONCURRENCIA, Value: "1000" }
+            - { Name: CLOVER_HILOS_MODELOS, Value: "1" }
             - { Name: CLOVER_LOG_NIVEL, Value: INFO }
             - { Name: CLOVER_MIGRAR_AL_ARRANCAR, Value: "false" }
             # 0 - la API no los corre. El proceso de los trabajos no mira este valor si es 0.
@@ -213,6 +228,18 @@ Resources:
               - { Name: ANTHROPIC_API_KEY, ValueFrom: !ImportValue clover-secreto-asistente }
               - !Ref AWS::NoValue
             - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_URL, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":url::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_API_KEY, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":api_key::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_API_SECRET, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":api_secret::"]] }
+              - !Ref AWS::NoValue
+            - !If
               - ConMux
               - { Name: CLOVER_MUX_TOKEN_ID, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":token_id::"]] }
               - !Ref AWS::NoValue
@@ -243,6 +270,10 @@ Resources:
             - !If
               - ConMensajes
               - { Name: CLOVER_EXPO_TOKEN, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":expo_token::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConAvisosWeb
+              - { Name: CLOVER_WEB_PUSH_LLAVE, ValueFrom: !ImportValue clover-secreto-avisos-web }
               - !Ref AWS::NoValue
 
   # La misma imagen con los mismos ajustes y otra orden: solo los trabajos automaticos. Nadie le habla: sin puerto.
@@ -298,6 +329,7 @@ Resources:
             - { Name: CLOVER_SMS, Value: !Ref Sms }
             - { Name: CLOVER_INFOBIP_URL, Value: !Ref InfobipUrl }
             - { Name: CLOVER_INFOBIP_REMITENTE, Value: !Ref InfobipRemitente }
+            - { Name: CLOVER_WEB_PUSH_CONTACTO, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_TWILIO_CUENTA, Value: !Ref TwilioCuenta }
             - { Name: CLOVER_TWILIO_LLAVE, Value: !Ref TwilioLlave }
             - { Name: CLOVER_TWILIO_REMITENTE, Value: !Ref TwilioRemitente }
@@ -322,12 +354,14 @@ Resources:
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
             - { Name: CLOVER_TRN_GENERADOR, Value: !Ref Generador }
             - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
+            - { Name: CLOVER_VIV_ESTUDIO, Value: !If [ConLiveKit, livekit, simulado] }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
             # La red privada: CloudFront entra por ella y el balanceador anota la IP de la persona.
             - { Name: CLOVER_PROXIES_CONFIABLES, Value: 10.20.0.0/16 }
             - { Name: CLOVER_KEEPALIVE_SEGUNDOS, Value: "130" }
             - { Name: CLOVER_APAGADO_SEGUNDOS, Value: "20" }
             - { Name: CLOVER_LIMITE_CONCURRENCIA, Value: "1000" }
+            - { Name: CLOVER_HILOS_MODELOS, Value: "1" }
             - { Name: CLOVER_LOG_NIVEL, Value: INFO }
             - { Name: CLOVER_MIGRAR_AL_ARRANCAR, Value: "false" }
             # 0 - la API no los corre. El proceso de los trabajos no mira este valor si es 0.
@@ -360,6 +394,18 @@ Resources:
               - { Name: ANTHROPIC_API_KEY, ValueFrom: !ImportValue clover-secreto-asistente }
               - !Ref AWS::NoValue
             - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_URL, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":url::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_API_KEY, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":api_key::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_API_SECRET, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":api_secret::"]] }
+              - !Ref AWS::NoValue
+            - !If
               - ConMux
               - { Name: CLOVER_MUX_TOKEN_ID, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":token_id::"]] }
               - !Ref AWS::NoValue
@@ -390,6 +436,10 @@ Resources:
             - !If
               - ConMensajes
               - { Name: CLOVER_EXPO_TOKEN, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":expo_token::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConAvisosWeb
+              - { Name: CLOVER_WEB_PUSH_LLAVE, ValueFrom: !ImportValue clover-secreto-avisos-web }
               - !Ref AWS::NoValue
 
   ErroresContados:

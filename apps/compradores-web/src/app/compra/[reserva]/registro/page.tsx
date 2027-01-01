@@ -8,16 +8,19 @@
  * Revisión: `?vista=` (ver `RegistroJugador`).
  */
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorDatos, type DatosJugador, type EstadoRegistro } from '@clover/datos-compradores';
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Esqueleto } from '@/locales/kit';
-import { Aviso } from '@/locales/f1/comun';
+import { AvisoLinea, Esperando, NoCargo } from '@/locales/cuenta-celular/piezas';
+import { Aviso, useMedia } from '@/locales/f1/comun';
 import { MarcoCompraF1, ResumenCargando, ResumenCompra, useSegundos } from '@/locales/f1/compra';
+import { MarcoCompraCelular } from '@/locales/f1/compra-celular';
 import { CLAVES, memoria, useGuardado, type CuentaNueva } from '@/locales/f1/memoria';
 import { useCompra } from '@/locales/f1/usarCompra';
-import { RegistroJugador, type VistaRegistro } from '@/locales/registro/registro';
+import { RegistroJugador } from '@/locales/registro/registro';
+import type { VistaRegistro } from '@/locales/registro/registro-datos';
 import { ubicacionParaCompra } from '@/locales/registro/ubicacion';
 
 export default function PaginaRegistroCompra() {
@@ -25,15 +28,17 @@ export default function PaginaRegistroCompra() {
   const params = useSearchParams();
   const demo = useDemo();
   const repo = useRepositorio();
-  const { comprador, cargando: cargandoSesion, marcarIngreso, refrescar } = useSesion();
+  const { comprador, porTerminar, cargando: cargandoSesion, marcarIngreso, refrescar } = useSesion();
   const compra = useCompra();
   const guardada = useGuardado<CuentaNueva>('session', CLAVES.cuentaNueva);
   // Cuenta nueva de C5 que todavía no tiene sesión (con sesión, la memoria vieja no cuenta).
-  const cuentaNueva = guardada && !comprador ? guardada : null;
+  // O la que confirmó su código antes y salió sin dar sus datos: el registro los completa.
+  const cuentaNueva = useMemo(
+    () => (comprador ? null : (guardada ?? (porTerminar ? { contacto: porTerminar.correo || porTerminar.celular } : null))),
+    [comprador, guardada, porTerminar],
+  );
   const creoCuenta = useRef(false);
-  // Cuenta con sesión pero sin datos (API: `datos_completos` en falso): el registro también los completa.
-  const sinDatos = Boolean(comprador && !comprador.nombre.trim());
-  const contactoCuenta = cuentaNueva?.contacto ?? (sinDatos ? comprador?.correo || comprador?.celular : undefined);
+  const contactoCuenta = cuentaNueva?.contacto;
   const vista = params.get('vista') as VistaRegistro | null;
   const pasoManual = Number(params.get('paso')) || undefined;
   const verEnsayo = demo === 'ensayo';
@@ -66,12 +71,10 @@ export default function PaginaRegistroCompra() {
   }, [compra, irAVencida]);
 
   /**
-   * Cuenta nueva (o con sesión y sin datos): se completa con los datos del documento; nombre y documento
-   * ya no se piden en C5.
+   * Cuenta nueva: se completa con los datos del documento; nombre y documento ya no se piden en C5.
    */
   const crearCuenta = async (d: DatosJugador) => {
     if (!contactoCuenta) return;
-    const nueva = Boolean(cuentaNueva);
     await repo.registrar({
       contacto: contactoCuenta,
       nombre: [d.primerNombre, d.segundoNombre].filter(Boolean).join(' '),
@@ -81,7 +84,7 @@ export default function PaginaRegistroCompra() {
       mayorDeEdad: true,
       aceptaTerminos: d.autorizaDatos,
     });
-    creoCuenta.current = nueva;
+    creoCuenta.current = true;
     await marcarIngreso();
   };
 
@@ -129,6 +132,42 @@ export default function PaginaRegistroCompra() {
   const listo = listoAhora || fijo;
   const estado = registro.estado === 'listo' ? registro.datos : null;
 
+  const movil = useMedia('(max-width: 767px)');
+  const registroJugador = (
+    <RegistroJugador
+      contexto="compra"
+      comprador={comprador}
+      estado={estado}
+      cuentaNueva={Boolean(contactoCuenta)}
+      contacto={contactoCuenta}
+      ensayo={verEnsayo}
+      vista={vista}
+      pasoManual={pasoManual}
+      antesDeGuardar={contactoCuenta ? crearCuenta : undefined}
+      alTerminar={() => void alTerminar()}
+      alMenor={alMenor}
+      marco={{ atras: volver, numeros: compra.estado === 'listo' && reserva ? compra.numeros : undefined, seg: menor ? null : seg }}
+    />
+  );
+
+  if (movil) {
+    if (listo && compra.estado !== 'error' && registro.estado !== 'error' && !errorReserva) return registroJugador;
+    return (
+      <MarcoCompraCelular titulo="Tus datos" atras={volver}>
+        {compra.estado === 'error' && compra.codigo !== 'reserva_vencida' ? (
+          <NoCargo titulo="No encontramos tu reserva" alReintentar={compra.recargar} />
+        ) : registro.estado === 'error' ? (
+          <NoCargo titulo="No pudimos cargar tus datos" alReintentar={registro.recargar} />
+        ) : errorReserva ? (
+          <AvisoLinea tono="alerta" icono="alerta">
+            No pudimos reservar tus números. Vuelve a elegirlos.
+          </AvisoLinea>
+        ) : (
+          <Esperando etiqueta="Cargando tus datos" altos={[40, 200, 56]} />
+        )}
+      </MarcoCompraCelular>
+    );
+  }
   return (
     <MarcoCompraF1
       paso={2}
@@ -154,19 +193,7 @@ export default function PaginaRegistroCompra() {
                 No pudimos cargar tus datos. Revisa tu conexión e inténtalo de nuevo.
               </Aviso>
             ) : listo ? (
-              <RegistroJugador
-                contexto="compra"
-                comprador={comprador}
-                estado={estado}
-                cuentaNueva={Boolean(contactoCuenta)}
-                contacto={contactoCuenta}
-                ensayo={verEnsayo}
-                vista={vista}
-                pasoManual={pasoManual}
-                antesDeGuardar={contactoCuenta ? crearCuenta : undefined}
-                alTerminar={() => void alTerminar()}
-                alMenor={alMenor}
-              />
+              registroJugador
             ) : (
               <div aria-busy="true">
                 <span className="cl-oculto" role="status">

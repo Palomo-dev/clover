@@ -40,6 +40,7 @@ export function useConversacion(escena: Escena | null, mostrarError: (texto: str
   const [ocupado, setOcupado] = useState(false);
   /** Propuestas ya resueltas: sus botones se apagan. */
   const [resueltas, setResueltas] = useState<readonly string[]>([]);
+  const [enUso, setEnUso] = useState<string | null>(null);
   const [deshechas, setDeshechas] = useState<readonly string[]>([]);
 
   const poner = (n: Nuevo): number => {
@@ -90,6 +91,8 @@ export function useConversacion(escena: Escena | null, mostrarError: (texto: str
     reintentar: (it: Item & { k: "propia" }) => void consultar(it.id, it.archivo ? pedidoDe(it.archivo) : it.texto, it.archivo),
     esperando: items.some((x) => x.k === "espera" || x.k === "leyendo" || x.k === "oyendo"),
     resuelta: (accionId: string) => resueltas.includes(accionId),
+    /** La que la persona aceptó y sigue puesta. */
+    usada: (accionId: string) => accionId === enUso && !deshechas.includes(accionId),
     deshecha: (accionId: string) => deshechas.includes(accionId),
     /** Solo se llama desde la hoja que muestra el antes y el después. */
     aplicar: async (b: Propuesta) => {
@@ -97,10 +100,11 @@ export function useConversacion(escena: Escena | null, mostrarError: (texto: str
       try {
         const r = await repo.confirmarCambioAsistente(b.accionId);
         setResueltas((x) => [...x, b.accionId]);
+        if (b.tipo !== "factura") setEnUso(b.accionId);
         if (b.tipo === "guion") {
           // El video que ya se eligió se queda: solo cambia el texto.
           cambiarBorradorVideo({ texto: b.resumen, ...(escena?.rifa && !leerBorradorVideo().archivo ? { rifaId: escena.rifa.id } : {}) });
-          router.dismissTo("/videos/subir");
+          router.dismissTo({ pathname: "/videos/subir", params: { puesto: b.accionId } });
         } else {
           avisarCambioDeBorrador();
           poner({ k: "aplicada", que: b.tipo === "factura" ? "factura" : "descripcion", texto: r.aviso, accionId: b.accionId, puedeDeshacer: r.puedeDeshacer });

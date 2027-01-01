@@ -1,3 +1,4 @@
+import { modulosQr } from "@clover/datos-compradores";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import C9Boletos from "@/pantallas/f2/C9Boletos";
 import C10DetalleBoleto from "@/pantallas/f2/C10DetalleBoleto";
@@ -90,6 +91,21 @@ describe("C9 · Boletos", () => {
 });
 
 describe("C10 · Detalle de boleto", () => {
+  it("el QR del boleto se puede escanear: abre la dirección de ese boleto", async () => {
+    parametros({ id: "b-0427" });
+    const { boleto } = await repoCon().boleto("b-0427");
+    const trazo = (texto: string) => modulosQr(texto)!.flatMap((f, y) => f.flatMap((negro, x) => (negro ? [`M${x} ${y}h1v1h-1z`] : []))).join("");
+    await render(
+      <ProveedorDePrueba repositorio={repoCon()}>
+        <C10DetalleBoleto />
+      </ProveedorDePrueba>,
+    );
+    await fireEvent.press(await screen.findByLabelText(/Toca para ampliarlo$/));
+    const esperado = trazo(`https://goclover.app/v/${boleto.codigoCorto ?? boleto.codigo}`);
+    /* En el boleto y en grande. */
+    expect(JSON.stringify(screen.toJSON()).split(esperado)).toHaveLength(3);
+  });
+
   it("muestra el boleto, cómo se elige y «Verificar» abre C15 con el código", async () => {
     parametros({ id: "b-0427" });
     await render(

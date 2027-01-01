@@ -6,7 +6,7 @@
 import { File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 
-export type ClavePreferencia = "primer-ingreso" | "idioma" | "pais" | "paises-avisar" | "regalos-vistos" | "ciudad" | "pausa" | "invitado" | "aviso-invitado" | "busquedas";
+export type ClavePreferencia = "primer-ingreso" | "idioma" | "pais" | "paises-avisar" | "regalos-vistos" | "ciudad" | "pausa" | "invitado" | "aviso-invitado" | "busquedas" | "toques-video";
 
 const LLAVE = "clover.preferencias";
 type Preferencias = Partial<Record<ClavePreferencia, string>>;
@@ -44,7 +44,7 @@ export function guardarPreferencia(clave: ClavePreferencia, valor: string): void
     else {
       const a = archivo();
       if (!a.exists) a.create();
-      a.write(texto);
+      a.writeSync(texto);
     }
   } catch {
     /* queda en memoria */

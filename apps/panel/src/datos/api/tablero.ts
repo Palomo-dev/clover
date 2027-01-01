@@ -130,10 +130,18 @@ export function operacionesTablero(
       );
     });
 
+  /** Cuántos están en vivo ahora; `null` si el rol no los ve o no se pudo leer. */
+  const alAire = (token: string) =>
+    memo(`pendientes:envivo:${token}`, async () => {
+      if (!(await n.lectura(token, "en_vivo.ver"))) return null;
+      return numero((await n.get(token, "/admin/en-vivos", { filtro: "ahora", por_pagina: 1 })).total) ?? 0;
+    }).catch(() => null);
+
   return {
     async pendientesDe(token) {
-      const salida = Object.fromEntries((await conteos(token)).map((c) => [c.cola, c.conteo?.pendientes ?? 0]));
-      return salida as Pendientes;
+      const [cs, EV] = await Promise.all([conteos(token), alAire(token)]);
+      const salida = Object.fromEntries(cs.map((c) => [c.cola, c.conteo?.pendientes ?? 0]));
+      return { ...salida, ...(EV === null ? {} : { EV }) } as Pendientes;
     },
 
     async tablero(token) {

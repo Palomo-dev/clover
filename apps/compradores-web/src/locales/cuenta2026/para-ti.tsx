@@ -9,24 +9,29 @@ import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio } from '@/datos/proveedor';
 import { Marco, Migas, Pagina } from '@/locales';
 import { useLugar } from '../compra2026/ciudad';
-import { useMedia } from '../f1/comun';
+import { BotonCabecera, Centrado, Enlace, Esperando, Fila, Grupo, Hoja, Boton, MarcoApp, NoCargo, Seccion, TituloGrande, useCelular } from '../cuenta-celular/piezas';
 import { Avisos, FotoMini, Modal, avisar } from '../f3/comunes';
 import { useExigirSesion } from '../f3/sesion';
 import { Cargando, Encabezado, Esqueleto, EsqueletoTarjetas, EstadoCentrado, EstadoErrorCarga, TarjetaDeRifa } from '../kit';
 
 /** En celular, un renglón por rifa. */
-function FilaRifa({ rifa, etiqueta }: { rifa: Rifa; etiqueta?: string }) {
+function Filas({ titulo, rifas }: { titulo: string; rifas: { rifa: Rifa; etiqueta?: string }[] }) {
+  if (rifas.length === 0) return null;
   return (
-    <Link className="cw-fila26" href={`/rifas/${rifa.id}`}>
-      <FotoMini rifa={rifa} tam={56} />
-      <span className="cw-fila26__texto">
-        <b>{rifa.nombre}</b>
-        <small>
-          {pesos(rifa.precioBoleto, rifa.moneda)} · {fecha(rifa.fechaSorteo)}
-        </small>
-      </span>
-      {etiqueta ? <span className="cl-etiqueta cl-etiqueta--exito">{etiqueta}</span> : <Icono nombre="adelante" tamano={20} />}
-    </Link>
+    <Seccion titulo={titulo}>
+      <Grupo>
+        {rifas.map(({ rifa, etiqueta }) => (
+          <Fila
+            key={rifa.id}
+            href={`/rifas/${rifa.id}`}
+            izquierda={<FotoMini rifa={rifa} tam={56} />}
+            titulo={<span translate="no">{rifa.nombre}</span>}
+            detalle={`${pesos(rifa.precioBoleto, rifa.moneda)} · Sortea el ${fecha(rifa.fechaSorteo)}`}
+            {...(etiqueta ? { derecha: <span className="cl-etiqueta cl-etiqueta--exito">{etiqueta}</span> } : {})}
+          />
+        ))}
+      </Grupo>
+    </Seccion>
   );
 }
 
@@ -35,7 +40,7 @@ export function PaginaParaTi() {
   const demo = useDemo();
   const { comprador } = useExigirSesion();
   const { ciudad } = useLugar();
-  const celular = useMedia('(max-width: 767px)');
+  const celular = useCelular();
   const [porque, setPorque] = useState(false);
   const [guardadas, setGuardadas] = useState<Record<string, boolean>>({});
   const municipio = ciudad?.municipio;
@@ -86,9 +91,71 @@ export function PaginaParaTi() {
   );
   const datos = c.estado === 'listo' ? c.datos : null;
   const nada = demo === 'vacio' || (datos && !datos.destacada && !datos.cierran.length && !datos.nuevas.length);
+  const explica = `${
+    datos && !datos.aprende
+      ? 'Salen por lo que elegiste, por tu ciudad y por fecha de sorteo.'
+      : 'Miramos lo que ves, guardas y compartes, tu ciudad y la fecha del sorteo. También te mostramos rifas nuevas y 1 de cada 10 distinta.'
+  } Ningún rifador paga para salir aquí.`;
+  const apoyo = datos && !datos.aprende ? 'Según lo que elegiste.' : 'Según lo que ves y guardas.';
+
+  // En celular, la pantalla de la app: sin pestañas, título grande y filas.
+  if (celular && c.estado === 'error')
+    return (
+      <MarcoApp activa={null} atras="/rifas" centrada>
+        <NoCargo titulo="No pudimos cargar tus rifas" alReintentar={c.recargar} nivel={1} />
+      </MarcoApp>
+    );
+  if (celular && nada)
+    return (
+      <MarcoApp activa={null} atras="/rifas" centrada>
+        <Centrado
+          icono="rifas"
+          titulo="Todavía no hay rifas para ti"
+          texto="Elige lo que te gusta o mira todas las rifas que se venden donde estás."
+          acciones={[
+            { texto: 'Ver rifas', href: '/rifas' },
+            { texto: 'Mis gustos', href: '/perfil/intereses' },
+          ]}
+        />
+      </MarcoApp>
+    );
+  if (celular)
+    return (
+      <MarcoApp activa={null} atras="/rifas" acciones={<BotonCabecera icono="ajustes" etiqueta="Mis gustos" href="/perfil/intereses" />} className="ce-parati" pie>
+        <TituloGrande detalle={apoyo}>Para ti</TituloGrande>
+        {datos ? (
+          <>
+            {datos.destacada && tarjeta(datos.destacada, undefined, true)}
+            <Filas titulo="Cierran pronto" rifas={datos.cierran.map((rifa) => ({ rifa }))} />
+            <Filas titulo="Recién publicadas" rifas={datos.nuevas.filter((n) => n.etiqueta === 'Nueva')} />
+            <Filas titulo="Algo distinto" rifas={datos.nuevas.filter((n) => n.etiqueta !== 'Nueva').map(({ rifa }) => ({ rifa }))} />
+            <Enlace alTocar={() => setPorque(true)}>Por qué veo esto</Enlace>
+          </>
+        ) : (
+          <Esperando etiqueta="Cargando tus rifas" altos={[376, 180, 100]} />
+        )}
+        {porque && (
+          <Hoja
+            titulo="Por qué veo esto"
+            alCerrar={() => setPorque(false)}
+            className="ce-hoja-dos"
+            acciones={
+              <>
+                <Boton variante="secundario" alTocar={() => setPorque(false)}>
+                  Entendido
+                </Boton>
+                <Boton href="/perfil/intereses">Mis gustos</Boton>
+              </>
+            }
+          >
+            <p>{explica}</p>
+          </Hoja>
+        )}
+      </MarcoApp>
+    );
 
   return (
-    <Marco activa="rifas" pie celular={{ titulo: 'Para ti', atras: '/rifas' }}>
+    <Marco activa="rifas" pie>
       <Pagina {...(c.estado === 'error' || nada ? { className: 'cw-llena' } : {})}>
         {c.estado === 'error' ? (
           <EstadoErrorCarga titulo="No pudimos cargar tus rifas" alReintentar={c.recargar} />
@@ -109,7 +176,7 @@ export function PaginaParaTi() {
         ) : (
           <>
             <Migas pasos={[{ texto: 'Rifas', href: '/rifas' }, { texto: 'Para ti' }]} />
-            <Encabezado titulo="Para ti" apoyo={datos && !datos.aprende ? 'Según lo que elegiste.' : 'Según lo que ves y guardas.'} acciones={mis} />
+            <Encabezado titulo="Para ti" apoyo={apoyo} acciones={mis} />
             {!datos ? (
               <Cargando etiqueta="Cargando tus rifas">
                 <Esqueleto alto={376} className="cw-esq-bloque" />
@@ -126,15 +193,7 @@ export function PaginaParaTi() {
                       <h2 id="parati-cierran">Cierran pronto</h2>
                       <span>De lo que te gusta</span>
                     </div>
-                    {celular ? (
-                      <div className="cw-lista26">
-                        {datos.cierran.map((r) => (
-                          <FilaRifa key={r.id} rifa={r} />
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="cw-parati__rejilla">{datos.cierran.map((r) => tarjeta(r))}</div>
-                    )}
+                    <div className="cw-parati__rejilla">{datos.cierran.map((r) => tarjeta(r))}</div>
                   </section>
                 )}
                 {datos.nuevas.length > 0 && (
@@ -143,15 +202,7 @@ export function PaginaParaTi() {
                       <h2 id="parati-nuevas">{datos.nuevas.some((n) => n.etiqueta === 'Algo distinto') ? 'Recién publicadas y algo distinto' : 'Recién publicadas'}</h2>
                       <span>Para que descubras</span>
                     </div>
-                    {celular ? (
-                      <div className="cw-lista26">
-                        {datos.nuevas.map((n) => (
-                          <FilaRifa key={n.rifa.id} rifa={n.rifa} etiqueta={n.etiqueta} />
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="cw-parati__rejilla">{datos.nuevas.map((n) => tarjeta(n.rifa, n.etiqueta))}</div>
-                    )}
+                    <div className="cw-parati__rejilla">{datos.nuevas.map((n) => tarjeta(n.rifa, n.etiqueta))}</div>
                   </section>
                 )}
                 <button type="button" className="cl-enlace cw-parati__porque" onClick={() => setPorque(true)}>
@@ -177,12 +228,7 @@ export function PaginaParaTi() {
           </div>
         }
       >
-        <p>
-          {datos && !datos.aprende
-            ? 'Salen por lo que elegiste, por tu ciudad y por fecha de sorteo.'
-            : 'Miramos lo que ves, guardas y compartes, tu ciudad y la fecha del sorteo. También te mostramos rifas nuevas y 1 de cada 10 distinta.'}{' '}
-          Ningún rifador paga para salir aquí.
-        </p>
+        <p>{explica}</p>
       </Modal>
       <Avisos />
     </Marco>

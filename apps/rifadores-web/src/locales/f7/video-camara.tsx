@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { formatearPesos, mesEnPalabras, type Rifa } from '@clover/datos-rifadores';
 import { Boton, Icono } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { MiniaturaPremio } from '@/locales/kit';
+import { MiniaturaPremio, useCelular } from '@/locales/kit';
 import { mmss, VIDEO_MAX_S, VIDEO_MIN_S } from './logica';
 
 export interface Toma {
@@ -20,6 +20,7 @@ export interface Toma {
 export type EscenaCamara = 'grabar' | 'grabando' | 'toma' | 'toma-corta';
 
 export function CamaraVideo({ rifa, escena, alCerrar, alGaleria, alNegar, alUsar }: { rifa: Rifa | null; escena?: EscenaCamara | undefined; alCerrar: () => void; alGaleria: () => void; alNegar: () => void; alUsar: (t: Toma) => void }) {
+  const esCelular = useCelular();
   const vista = useRef<HTMLVideoElement>(null);
   const repaso = useRef<HTMLVideoElement>(null);
   const [corre, setCorre] = useState(false);
@@ -118,13 +119,13 @@ export function CamaraVideo({ rifa, escena, alCerrar, alGaleria, alNegar, alUsar
       <section className="rw-graba__camara" aria-label="Cámara">
         <h1 className="cl-solo-lector">Graba tu video</h1>
         {toma?.url ? (
-          <video key="toma" ref={repaso} src={toma.url} playsInline loop aria-label="Tu toma" onPlay={() => setCorre(true)} onPause={() => setCorre(false)} />
-        ) : escena ? (
+          <video key="toma" ref={repaso} src={toma.url} playsInline loop autoPlay={esCelular} aria-label="Tu toma" onPlay={() => setCorre(true)} onPause={() => setCorre(false)} />
+        ) : escena && esCelular ? null : escena ? (
           <MiniaturaPremio premio={rifa?.premio} tono="pino" />
         ) : (
           <video key="vista" ref={vista} autoPlay muted playsInline className={lado === 'user' ? 'is-espejo' : ''} aria-label="Lo que ve tu cámara" />
         )}
-        {toma ? (
+        {toma && !(escena && esCelular) ? (
           <button
             type="button"
             className={`rw-reproductor__boton${corre ? ' is-corre' : ''}`}
@@ -141,13 +142,13 @@ export function CamaraVideo({ rifa, escena, alCerrar, alGaleria, alNegar, alUsar
         ) : null}
         <div className="rw-graba__arriba">
           <button type="button" className="rw-vidrio" aria-label="Cerrar la cámara" onClick={alCerrar}>
-            <Icono nombre="cerrar" tamano={20} />
+            <Icono nombre="cerrar" tamano={esCelular ? 24 : 20} />
           </button>
           <span className={`rw-graba__tiempo${estado === 'grabando' ? ' is-graba' : ''}`} role="timer" aria-label="Tiempo de grabación">
             {toma ? mmss(toma.segundos) : `${mmss(Math.floor(segundos))} / ${mmss(VIDEO_MAX_S)}`}
           </span>
           <button type="button" className="rw-vidrio" aria-label="Cambiar de cámara" disabled={estado !== 'lista'} onClick={() => setLado((l) => (l === 'user' ? 'environment' : 'user'))}>
-            <Icono nombre="camara" tamano={20} />
+            <Icono nombre={esCelular ? 'voltear' : 'camara'} tamano={esCelular ? 24 : 20} />
           </button>
         </div>
         <div className="rw-graba__abajo">
@@ -167,7 +168,9 @@ export function CamaraVideo({ rifa, escena, alCerrar, alGaleria, alNegar, alUsar
           {toma ? (
             <div className="rw-graba__botones">
               {corta ? (
-                <Boton onClick={repetir}>Grabar otra vez</Boton>
+                <Boton {...(esCelular ? { variante: 'secundario' as const } : {})} onClick={repetir}>
+                  Grabar otra vez
+                </Boton>
               ) : (
                 <>
                   <Boton variante="secundario" onClick={repetir}>
@@ -190,7 +193,7 @@ export function CamaraVideo({ rifa, escena, alCerrar, alGaleria, alNegar, alUsar
                   <span />
                 ) : (
                   <button type="button" className="rw-graba__galeria" onClick={alGaleria}>
-                    <Icono nombre="imagen" tamano={20} />
+                    <Icono nombre="imagen" tamano={esCelular ? 24 : 20} />
                     Galería
                   </button>
                 )}

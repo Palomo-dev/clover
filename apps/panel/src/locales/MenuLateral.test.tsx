@@ -52,6 +52,18 @@ describe("menú lateral contraíble", () => {
     ]);
   });
 
+  it("En vivo sale entre Sorteos y Sellado, con cuántos hay al aire, solo a quien lo puede ver", () => {
+    const { rerender } = render(<MenuLateral persona={andrea} pendientes={{ ...pendientes, EV: 3 }} salir={salir} preferencia="abierto" permisos={[...PERMISOS_POR_ROL.operaciones, "en_vivo.ver"]} />);
+    const rutas = screen.getAllByRole("link").map((x) => x.getAttribute("href"));
+    expect(rutas.indexOf("/en-vivo")).toBeGreaterThan(rutas.indexOf("/sorteos"));
+    expect(rutas.indexOf("/en-vivo")).toBe(rutas.indexOf("/sellado") - 1);
+    expect(screen.getByRole("link", { name: /En vivo/ }).textContent).toContain("3");
+    rerender(<MenuLateral persona={andrea} pendientes={{ ...pendientes, EV: 0 }} salir={salir} preferencia="abierto" permisos={[...PERMISOS_POR_ROL.operaciones, "en_vivo.ver"]} />);
+    expect(screen.getByRole("link", { name: /En vivo/ }).textContent).not.toMatch(/\d/);
+    rerender(<MenuLateral persona={andrea} pendientes={{ ...pendientes, EV: 3 }} salir={salir} preferencia="abierto" permisos={PERMISOS_POR_ROL.operaciones} />);
+    expect(screen.queryByRole("link", { name: /En vivo/ })).toBeNull();
+  });
+
   it("sin elección guardada, por debajo de 1440 queda contraído", () => {
     render(<MenuLateral persona={andrea} pendientes={pendientes} salir={salir} preferencia="auto" />);
     expect(screen.getByRole("button", { name: "Abrir menú" }).getAttribute("aria-expanded")).toBe("false");

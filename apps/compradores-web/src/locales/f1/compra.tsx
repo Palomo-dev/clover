@@ -46,7 +46,7 @@ export function useSegundos(vence: string | undefined, alVencer?: () => void): n
 }
 
 /** Anuncia una vez, al cruzar 01:00, que la reserva está por vencer (el texto ya no cambia después). */
-function AnuncioPorVencer({ seg }: { seg: number }) {
+export function AnuncioPorVencer({ seg }: { seg: number }) {
   return (
     <span className="cl-oculto" aria-live="assertive">
       {seg <= 60 ? 'Queda menos de un minuto de tu reserva.' : ''}
@@ -141,20 +141,6 @@ export function MarcoCompraF1({
         <Pie />
       </div>
       {!alSalir && dialogo}
-    </div>
-  );
-}
-
-/** Pasos del ingreso en celular: tres segmentos y «Paso 2 de 3». */
-export function PasosMovil({ paso }: { paso: 1 | 2 | 3 }) {
-  return (
-    <div className="cw-pasos cw-solo-celular">
-      <div aria-hidden="true">
-        {[1, 2, 3].map((i) => (
-          <span key={i} className={i > paso ? 'is-pendiente' : undefined} />
-        ))}
-      </div>
-      <p>Paso {paso} de 3</p>
     </div>
   );
 }

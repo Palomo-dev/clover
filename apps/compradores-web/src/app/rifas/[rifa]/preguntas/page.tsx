@@ -19,6 +19,8 @@ import {
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Cargando, Icono, Marco, Migas, Pagina } from '@/locales';
+import { useMedia } from '@/locales/f1/comun';
+import { PreguntarCelular, PreguntasCelular } from '@/locales/f1/preguntas-celular';
 import { EstadoCentrado, EstadoErrorCarga, FotoRifa } from '@/locales/kit';
 import { Av, Avisos, avisar, Insignia, MenuMas, Modal, Sello } from '@/locales/f3/comunes';
 import { NotaPerfil } from '@/locales/f3/perfil-publico';
@@ -38,9 +40,13 @@ export default function PreguntasRifa() {
   const { rifa: id } = useParams<{ rifa: string }>();
   const ficha = useConsulta((repo) => repo.rifa(id), [id]);
   const datos = ficha.datos;
+  const celular = useMedia('(max-width:767px)');
 
   return (
-    <Marco activa="rifas" pie celular={{ titulo: 'Preguntas', atras: `/rifas/${id}` }}>
+    <Marco activa="rifas" pie={!celular} sinPestanas={celular} celular={{ titulo: 'Preguntas', atras: `/rifas/${id}` }}>
+      {celular ? (
+        <Lista celular rifaId={id} rifa={datos?.rifa} rifador={datos?.rifador} />
+      ) : (
       <Pagina>
         <Migas pasos={[{ texto: 'Rifas', href: '/rifas' }, { texto: datos?.rifa.nombre ?? 'La rifa', href: `/rifas/${id}` }, { texto: 'Preguntas' }]} />
         <div className="cw-p-preguntas">
@@ -50,13 +56,14 @@ export default function PreguntasRifa() {
           </aside>
         </div>
       </Pagina>
+      )}
       <DialogoReportar rifaId={id} />
       <Avisos />
     </Marco>
   );
 }
 
-function Lista({ rifaId, rifa, rifador }: { rifaId: string; rifa?: Rifa; rifador?: Rifador }) {
+function Lista({ rifaId, rifa, rifador, celular }: { celular?: boolean; rifaId: string; rifa?: Rifa; rifador?: Rifador }) {
   const demo = useDemo();
   const reportar = useReportar();
   const [filtro, setFiltro] = useState<Filtro>('recientes');
@@ -74,6 +81,26 @@ function Lista({ rifaId, rifa, rifador }: { rifaId: string; rifa?: Rifa; rifador
     window.addEventListener('clover:pregunta', nueva);
     return () => window.removeEventListener('clover:pregunta', nueva);
   }, [c, filtro]);
+
+  if (celular)
+    return (
+      <>
+        <PreguntasCelular
+          rifa={rifa}
+          rifador={rifador}
+          total={total}
+          filtros={FILTROS}
+          filtro={filtro}
+          alFiltrar={setFiltro}
+          lista={lista}
+          cargando={c.estado === 'cargando'}
+          error={c.estado === 'error'}
+          alReintentar={c.recargar}
+          alReportar={(p) => reportar('pregunta', p)}
+        />
+        {rifa && <Preguntar celular rifa={rifa} />}
+      </>
+    );
 
   return (
     <div>
@@ -216,7 +243,7 @@ function Lateral({ rifa, rifador }: { rifa: Rifa; rifador: Rifador }) {
 }
 
 /** «Hacer una pregunta»: abre el diálogo para escribirla. Sin sesión, guarda lo escrito y pide ingresar. */
-function Preguntar({ rifa }: { rifa: Rifa }) {
+function Preguntar({ rifa, celular }: { rifa: Rifa; celular?: boolean }) {
   const repo = useRepositorio();
   const router = useRouter();
   const { comprador } = useSesion();
@@ -267,6 +294,28 @@ function Preguntar({ rifa }: { rifa: Rifa }) {
       setPublicando(false);
     }
   };
+
+  if (celular)
+    return (
+      <PreguntarCelular
+        cerrada={rifa.estado !== 'en_venta'}
+        abierto={abierto}
+        alAbrir={() => (comprador ? setAbierto(true) : pedirIngreso())}
+        alCerrar={() => setAbierto(false)}
+        texto={texto}
+        alEscribir={(v) => {
+          setTexto(v);
+          setErrorPublicar(false);
+        }}
+        maximo={MAXIMO}
+        alias={comprador?.alias ?? 'tu alias'}
+        conDatos={conDatos}
+        listo={listo}
+        publicando={publicando}
+        error={errorPublicar}
+        alPublicar={() => void publicar()}
+      />
+    );
 
   if (rifa.estado !== 'en_venta') return <p className="cw-p-cerradas">Las preguntas se cerraron con las ventas.</p>;
 

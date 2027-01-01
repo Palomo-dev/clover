@@ -167,6 +167,13 @@ export interface ResultadoPago {
   simulado: boolean;
   /** Nivel «Verificada por Clover»: se envió a revisión sin cobrar nada. No hay pago ni comprobante que mostrar. */
   sinPago?: true;
+  /** El banco todavía no confirma: ni se aprobó ni se rechazó. No se ofrece pagar otra vez. */
+  pendiente?: true;
+  /** Lo que se cobró y con qué medio (`pse`, `tarjeta`, `nequi`, `daviplata`), según la pasarela. */
+  monto?: number;
+  medio?: string;
+  /** Cuándo lo confirmó la pasarela. */
+  pagadoEn?: string;
 }
 
 export interface RepositorioRifadores extends ServiciosRifador {
@@ -180,7 +187,9 @@ export interface RepositorioRifadores extends ServiciosRifador {
   /** Cierra la sesión: la anula en el servidor y borra el token del equipo, aunque no haya conexión. */
   cerrarSesion(): Promise<void>;
   /** A dónde mandar las notificaciones de esta cuenta. Al cerrar la sesión, este teléfono deja de recibirlas. */
-  registrarTelefono(token: string, plataforma: 'ios' | 'android'): Promise<void>;
+  registrarTelefono(token: string, plataforma: 'ios' | 'android' | 'web'): Promise<void>;
+  /** Con qué llave se suscribe el navegador a las notificaciones. null: el servidor no las manda a la web. */
+  llaveNavegador(): Promise<string | null>;
   obtenerReglas(): Promise<ReglasRifa>;
   /** Los días en que juega esa lotería entre las dos fechas, con los festivos ya corridos. Los da el servidor. */
   fechasDeLoteria(loteria: IdLoteria, desde: FechaISO, hasta: FechaISO): Promise<FechaDeLoteria[]>;
@@ -256,10 +265,12 @@ export interface RepositorioRifadores extends ServiciosRifador {
   guardarBorrador(borrador: BorradorRifa): Promise<BorradorRifa>;
   descartarBorrador(): Promise<void>;
   /**
-   * Envía la rifa a revisión. Según su nivel de garantías: `cinco_garantias` paga derechos, comisión y póliza (pasarela
-   * simulada); `verificada` se envía sin pagar nada (`pago.sinPago`).
+   * Envía la rifa a revisión. Según su nivel de garantías: `cinco_garantias` paga derechos, comisión y póliza en la
+   * página de la pasarela; `verificada` se envía sin pagar nada (`pago.sinPago`).
    */
   pagarYEnviar(borradorId: string, medio?: string): Promise<{ rifa: Rifa; pago: ResultadoPago }>;
+  /** Cómo quedó ese pago, al volver de la página de la pasarela. Espera unos segundos si el banco no ha respondido. */
+  resultadoPagoPrevio(rifaId: string, referencia: string): Promise<{ rifa: Rifa; pago: ResultadoPago }>;
   obtenerRifa(id: string): Promise<Rifa>;
   /**
    * Corrige lo observado en la revisión y la reenvía. Sin `archivo` se conserva el que ya estaba y se cambian solo los

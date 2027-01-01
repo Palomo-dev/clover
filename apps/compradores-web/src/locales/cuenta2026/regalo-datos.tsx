@@ -25,9 +25,11 @@ import { Campo, Casilla, Entrada, Icono, Selector } from '@clover/ui-web';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Marco, Migas, Pagina } from '@/locales';
 import { avisarAlLlegar } from '../marco';
+import { DatosCelular, DockCelular, NotaCelular, TituloGrande, useCelular } from '../f2/celular';
 import { Modal } from '../f3/comunes';
 import { BarraAccion, Columnas, Encabezado, EstadoCentrado } from '../kit';
 import { EsperaRegalo, Fallo, useRegalo } from './regalo';
+import { CentradoCelular, MediosCelular, PantallaRegalo, QueRecibe } from './regalo-celular';
 import { NotaRegalo, mensajeError, nombreCorto, rutaRegalo, tituloMio } from './regalo-piezas';
 
 const MEDIOS: [MedioRegalo, NombreIcono][] = [
@@ -59,6 +61,7 @@ function Formulario({ regalo }: { regalo: Regalo }) {
   const repo = useRepositorio();
   const router = useRouter();
   const { comprador } = useSesion();
+  const celular = useCelular();
   const form = useRef<HTMLFormElement>(null);
   const quien = nombreCorto(regalo.rifador);
   const m = regalo.mio;
@@ -136,15 +139,19 @@ function Formulario({ regalo }: { regalo: Regalo }) {
     const medio = d.medio ?? 'nequi';
     campos = (
       <>
-        <div className="cw-medios26" role="radiogroup" aria-label="Dónde lo recibes">
-          {MEDIOS.map(([id, icono]) => (
-            <label key={id} className={medio === id ? 'is-elegido' : undefined}>
-              <input type="radio" name="medio" value={id} checked={medio === id} onChange={() => cambiar({ medio: id, numero: '' })} />
-              <Icono nombre={icono} tamano={24} />
-              <span>{nombreMedioRegalo(id)}</span>
-            </label>
-          ))}
-        </div>
+        {celular ? (
+          <MediosCelular valor={medio} alCambiar={(id) => cambiar({ medio: id, numero: '' })} />
+        ) : (
+          <div className="cw-medios26" role="radiogroup" aria-label="Dónde lo recibes">
+            {MEDIOS.map(([id, icono]) => (
+              <label key={id} className={medio === id ? 'is-elegido' : undefined}>
+                <input type="radio" name="medio" value={id} checked={medio === id} onChange={() => cambiar({ medio: id, numero: '' })} />
+                <Icono nombre={icono} tamano={24} />
+                <span>{nombreMedioRegalo(id)}</span>
+              </label>
+            ))}
+          </div>
+        )}
         {medio === 'llave' ? (
           <Campo etiqueta="Tu llave" ayuda="Sirve la de cualquier banco." {...error('llave')}>
             <Entrada valor={d.llave ?? ''} alCambiar={(llave) => cambiar({ llave })} placeholder="Celular, cédula, correo o @alias" />
@@ -194,6 +201,80 @@ function Formulario({ regalo }: { regalo: Regalo }) {
     </button>
   );
   const valor = regalo.tipo === 'producto' ? tituloMio(m?.que ?? regalo.que) : pesos(regalo.valor);
+  const resumen = resumenDatos(regalo, limpiarDatosRegalo(regalo.tipo, d));
+  const hoja = (
+    <Modal
+      abierto={revisando}
+      alCerrar={() => setRevisando(false)}
+      titulo="¿Está bien así?"
+      pie={
+        <div className="cw-pie26">
+          <button type="button" className="cl-btn" disabled={ocupado} onClick={() => void enviar()}>
+            Enviar mis datos
+          </button>
+          <button type="button" className="cl-btn cl-btn--secundario" onClick={() => setRevisando(false)}>
+            Corregir
+          </button>
+        </div>
+      }
+    >
+      {celular ? (
+        <DatosCelular pares={resumen.map(([rotulo, valor]) => ({ rotulo, valor }))} />
+      ) : (
+        <dl className="cw-datos26">
+          {resumen.map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <Casilla
+        marcada={acepta}
+        alCambiar={(v) => {
+          setAcepta(v);
+          setFaltaAceptar(false);
+        }}
+        {...(faltaAceptar ? { error: 'Márcala para poder enviarlos.' } : {})}
+      >
+        Le doy estos datos a {quien} solo para recibir el regalo.
+      </Casilla>
+      {fallo && <Fallo>{fallo}</Fallo>}
+    </Modal>
+  );
+  if (celular)
+    return (
+      <PantallaRegalo
+        titulo="Tu regalo"
+        atras={rutaRegalo(regalo.id)}
+        conDock
+        fuera={
+          <>
+            <DockCelular etiqueta="Revisar los datos">{boton}</DockCelular>
+            {hoja}
+          </>
+        }
+      >
+        <TituloGrande nivel={2} detalle={`Solo lo ve ${quien} y se borra 30 días después.`}>
+          {TITULO[regalo.tipo]}
+        </TituloGrande>
+        <QueRecibe regalo={regalo} />
+        <form
+          ref={form}
+          className="cb-form"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            revisar();
+          }}
+        >
+          {campos}
+          <button type="submit" hidden />
+        </form>
+        <NotaCelular menta>Con esto basta. No des claves, códigos ni el número de tu tarjeta.</NotaCelular>
+      </PantallaRegalo>
+    );
   return (
     <Marco activa="boletos" pie sinPestanas celular={{ atras: rutaRegalo(regalo.id) }}>
       <Pagina className="cw-regalo cw-regalo--datos">
@@ -249,49 +330,26 @@ function Formulario({ regalo }: { regalo: Regalo }) {
       <div className="cw-barra26">
         <BarraAccion etiqueta="Revisar los datos" accion={boton} />
       </div>
-      <Modal
-        abierto={revisando}
-        alCerrar={() => setRevisando(false)}
-        titulo="¿Está bien así?"
-        pie={
-          <div className="cw-pie26">
-            <button type="button" className="cl-btn" disabled={ocupado} onClick={() => void enviar()}>
-              Enviar mis datos
-            </button>
-            <button type="button" className="cl-btn cl-btn--secundario" onClick={() => setRevisando(false)}>
-              Corregir
-            </button>
-          </div>
-        }
-      >
-        <dl className="cw-datos26">
-          {resumenDatos(regalo, limpiarDatosRegalo(regalo.tipo, d)).map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-        <Casilla
-          marcada={acepta}
-          alCambiar={(v) => {
-            setAcepta(v);
-            setFaltaAceptar(false);
-          }}
-          {...(faltaAceptar ? { error: 'Márcala para poder enviarlos.' } : {})}
-        >
-          Le doy estos datos a {quien} solo para recibir el regalo.
-        </Casilla>
-        {fallo && <Fallo>{fallo}</Fallo>}
-      </Modal>
+      {hoja}
     </Marco>
   );
 }
 
 export function PaginaDatosRegalo() {
   const c = useRegalo();
-  if (c.estado !== 'listo') return <EsperaRegalo consulta={c} />;
+  const celular = useCelular();
+  if (c.estado !== 'listo') return <EsperaRegalo consulta={c} invita="Entra con la cuenta que compró para dejar tus datos." />;
   if (c.datos.mio?.puede.dejarDatos) return <Formulario regalo={c.datos} />;
+  if (celular)
+    return (
+      <PantallaRegalo centrada>
+        <CentradoCelular icono="candado" tono="gris" titulo="Tus datos ya no se pueden cambiar" texto="Este regalo ya se envió o ya se cerró.">
+          <Link className="cl-btn" href={rutaRegalo(c.datos.id)}>
+            Ver el regalo
+          </Link>
+        </CentradoCelular>
+      </PantallaRegalo>
+    );
   return (
     <Marco activa="boletos" pie celular={{ atras: rutaRegalo(c.datos.id) }}>
       <Pagina className="cw-llena">

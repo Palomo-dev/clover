@@ -4,6 +4,7 @@
   app, pero no sale ni al celular ni al correo.
 - `correo`: «si», «no» u «opcional» (solo a quien activó «Recibirlas también por correo»).
 - `urgente`: suena en el celular aunque sea de noche. Lo demás espera a la mañana (`avisos_silencio_*`).
+- `pasajero`: a la mañana ya no sirve. Si no puede sonar ahora, no suena; el aviso queda en la app.
 """
 
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ class Tipo:
     correo: str = "si"
     celular: bool = True
     urgente: bool = False
+    pasajero: bool = False
     boton: str = "Ver en Clover"
 
 
@@ -38,6 +40,9 @@ TIPOS: dict[str, Tipo] = {
     "boleto_sellado": Tipo(C, "cadena", correo="no", celular=False),
     "rifa_de_quien_sigo": Tipo(C, "regalo", preferencia="seguidos", correo="opcional", boton="Ver la rifa"),
     "rifa_de_interes": Tipo(C, "regalo", preferencia="novedades_rifas", correo="opcional", boton="Ver la rifa"),
+    "en_vivo": Tipo(C, "video", preferencia="seguidos", correo="no", pasajero=True, boton="Ver en vivo"),
+    # Lo pidió con «Recordarme»: por eso suena aunque sea de noche.
+    "en_vivo_recordado": Tipo(C, "video", correo="no", urgente=True, boton="Ver en vivo"),
     "novedad_canal": Tipo(C, "campana", preferencia="mensajes", correo="no"),
     "respuesta_pregunta": Tipo(C, "chat", preferencia="mensajes", correo="no"),
     "regalo_ganado": Tipo(C, "regalo", preferencia="premios", boton="Dejar mis datos"),

@@ -384,7 +384,8 @@ export interface Liquidacion {
   totalEmitido: Pesos;
   vendidos: number;
   vendido: Pesos;
-  recaudadoPasarela: Pesos;
+  /** Lo que reportó la pasarela, sin contracargos. null si todavía no llega ningún corte. */
+  recaudadoPasarela: Pesos | null;
   conciliado: boolean;
   /** Porcentajes con que se liquida (8 y 2,9). */
   comisionPorcentaje: number;

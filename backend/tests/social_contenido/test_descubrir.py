@@ -80,7 +80,9 @@ def test_el_cursor_recorre_todo_sin_repetir_ni_saltar(cliente, db) -> None:
 def test_sin_sesion_ordena_por_cierre_novedad_y_variedad(cliente, db) -> None:
     _, _, (va, vb, vc, vd), _ = _escenario_feed(db)
     items = cliente.get("/descubrir").json()["items"]
-    assert [i["codigo"] for i in items] == [va.codigo, vb.codigo, vc.codigo, vd.codigo]
+    codigos = [i["codigo"] for i in items]
+    assert codigos[:2] == [va.codigo, vb.codigo]
+    assert set(codigos[2:]) == {vc.codigo, vd.codigo}  # empatados: cuál va antes cambia
     assert items[0]["puntaje"] == pytest.approx(37.80, abs=0.01)
     assert items[0]["rifador"]["lo_sigo"] is False
 

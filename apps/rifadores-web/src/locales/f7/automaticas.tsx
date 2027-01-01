@@ -29,9 +29,9 @@ import {
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { AreaTexto, Boton, Campo, Icono, Segmentado } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Dialogo, EsqueletoLista, EstadoCentrado, EstadoErrorCarga, MiniaturaPremio } from '@/locales/kit';
+import { BarraAccion, Dialogo, Encabezado, EsqueletoLista, EstadoCentrado, MiniaturaPremio, useCelular } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
-import { AvatarIA, Caja, Confirmar, MenuMas, Radios, cuandoCorto, selloDe, useAvisos, useEstable } from '@/locales/f7m/comun';
+import { AvatarIA, Caja, Confirmar, ErrorPagina, MenuMas, Radios, cuandoCorto, selloDe, useAvisos, useEstable } from '@/locales/f7m/comun';
 import { useVariante } from '@/locales/variante';
 import { useSalirSinGuardar } from './comun';
 import { cifrasDelGanador, disponibles, temaDeRegistro, unirConY } from './logica';
@@ -93,10 +93,13 @@ interface RifaConfig {
 }
 
 const TITULO = 'Respuestas automáticas';
-const celular = { titulo: TITULO, atras: '/mensajes' };
+const celular = { atras: '/mensajes' };
 
 export function PantallaAutomaticas() {
   const variante = useVariante();
+  const esCelular = useCelular();
+  /** En celular el título va en la página, debajo del círculo de volver. */
+  const titulo = esCelular ? <Encabezado titulo={TITULO} /> : null;
   const carga = useDatos(async (r) => {
     const [todas, reglas, rifador, sesion] = await Promise.all([r.listarRifas(), r.obtenerReglas(), r.obtenerRifador(), r.obtenerSesion()]);
     const enVenta = todas.filter((x) => x.estado === 'En venta');
@@ -115,7 +118,8 @@ export function PantallaAutomaticas() {
 
   if (variante === 'cargando' || carga.estado === 'cargando') {
     return (
-      <Marco activo="automaticas" titulo={TITULO} celular={celular}>
+      <Marco activo="automaticas" {...(esCelular ? {} : { titulo: TITULO })} sinBarra="celular" claseContenido="rw-cta" celular={celular}>
+        {titulo}
         <div className="rw-auto" role="status">
           <span className="cl-solo-lector">Cargando tus respuestas automáticas…</span>
           <div className="rw-auto__dos">
@@ -128,17 +132,25 @@ export function PantallaAutomaticas() {
   }
   if (variante === 'error-carga' || carga.estado === 'error') {
     return (
-      <Marco activo="automaticas" celular={celular}>
-        <EstadoErrorCarga titulo="No pudimos cargar tus respuestas automáticas" alReintentar={carga.recargar} />
+      <Marco activo="automaticas" sinBarra="celular" claseContenido="rw-cta" celular={celular}>
+        {titulo}
+        <ErrorPagina
+          titulo={esCelular ? 'No pudimos cargar tus respuestas' : 'No pudimos cargar tus respuestas automáticas'}
+          texto="Siguen funcionando como las dejaste. Revisa tu conexión y vuelve a intentar."
+          nivel={esCelular ? 2 : 1}
+          alReintentar={carga.recargar}
+        />
       </Marco>
     );
   }
   const d = carga.datos;
   if (!d.rifas.length || variante === 'sin-rifas') {
     return (
-      <Marco activo="automaticas" celular={celular}>
+      <Marco activo="automaticas" sinBarra="celular" claseContenido="rw-cta" celular={celular}>
+        {titulo}
         <EstadoCentrado
-          icono="mensajes"
+          icono={esCelular ? 'automatica' : 'mensajes'}
+          nivel={esCelular ? 2 : 1}
           titulo="Todavía no hay nada que contestar"
           texto="Cuando tengas una rifa en venta, el asistente puede contestar las preguntas repetidas."
           acciones={
@@ -175,6 +187,7 @@ function semilla(variante: string, rifas: RifaConfig[]) {
 
 function Formulario({ variante, rifas, reglas, rifador, hoy, registro, titulos }: { variante: string; rifas: RifaConfig[]; reglas: ReglasRifa; rifador: Rifador; hoy: string; registro: RespuestaAutomatica[]; titulos: Record<string, string> }) {
   const repo = useRepositorio();
+  const esCelular = useCelular();
   const [inicial] = useState(() => semilla(variante, rifas));
   const [base, setBase] = useState(inicial.base);
   const [ahora, setAhora] = useState(inicial.editada);
@@ -225,7 +238,9 @@ function Formulario({ variante, rifas, reglas, rifador, hoy, registro, titulos }
   return (
     <Marco
       activo="automaticas"
-      titulo={TITULO}
+      {...(esCelular ? {} : { titulo: TITULO })}
+      sinBarra="celular"
+      claseContenido="rw-cta"
       celular={celular}
       capas={
         <>
@@ -246,6 +261,7 @@ function Formulario({ variante, rifas, reglas, rifador, hoy, registro, titulos }
         </>
       }
     >
+      {esCelular ? <Encabezado titulo={TITULO} /> : null}
       <div className="rw-auto">
         <p className="rw-auto__intro">
           <AvatarIA lado={32} />
@@ -273,7 +289,7 @@ function Formulario({ variante, rifas, reglas, rifador, hoy, registro, titulos }
                         <MiniaturaPremio premio={rifa.premio} tono="pino" className="rw-auto__foto" />
                         <span>
                           <b>{rifa.titulo}</b>
-                          <small>{selloDe(rifa)}</small>
+                          <small>{esCelular && rifa.autorizacion ? `${selloDe(rifa)} · ${rifa.autorizacion}` : selloDe(rifa)}</small>
                         </span>
                         <input
                           type="checkbox"
@@ -305,7 +321,7 @@ function Formulario({ variante, rifas, reglas, rifador, hoy, registro, titulos }
                   />
                 </div>
               </section>
-              {conCambios || fallo ? (
+              {(conCambios || fallo) && !esCelular ? (
                 <div className="rw-auto__guardar">
                   {fallo ? (
                     <p className="rw-auto__fallo" role="alert">
@@ -378,6 +394,28 @@ function Formulario({ variante, rifas, reglas, rifador, hoy, registro, titulos }
           <Registro variante={variante} filas={variante === 'registro-vacio' ? [] : registro} titulos={titulos} hoy={hoy} avisar={(t) => avisos.mostrar(t)} />
         )}
       </div>
+      {esCelular && (conCambios || fallo) && vista === 'ajustes' ? (
+        <BarraAccion
+          etiqueta="Guardar los cambios"
+          accion={
+            <Boton bloque onClick={pedirGuardar} deshabilitado={sinTemas} cargando={guardando}>
+              {fallo ? 'Reintentar' : 'Guardar'}
+            </Boton>
+          }
+        >
+          <p className="rw-m-accion-nota" role="status">
+            {fallo && !sinTemas ? (
+              <span className="rw-auto__fallo" role="alert">
+                No pudimos guardar. Tus respuestas siguen como estaban.
+              </span>
+            ) : sinTemas ? (
+              'Elige al menos un tema para guardar.'
+            ) : (
+              'Tienes cambios sin guardar.'
+            )}
+          </p>
+        </BarraAccion>
+      ) : null}
       {avisos.dibujo}
     </Marco>
   );
@@ -392,8 +430,8 @@ function DialogoEncender({ cuando, rifas, temas, alSi, alNo }: { cuando: Cuando;
     ['ojo', 'Todo queda en el registro', 'Puedes corregir cualquier respuesta'],
   ];
   return (
-    <Confirmar titulo="Antes de encenderlas" si="Encender" no="Ahora no" compra alSi={alSi} alNo={alNo}>
-      <ul className="rw-ia-como">
+    <Confirmar titulo="Antes de encenderlas" si="Encender" no="Ahora no" compra hoja alSi={alSi} alNo={alNo}>
+      <ul className="rw-ia-como rw-auto__antes">
         {filas.map(([icono, titulo, texto]) => (
           <li key={titulo}>
             <Caja icono={icono} lado={44} />
@@ -423,6 +461,7 @@ function SalirSinGuardar({ abiertoDeEntrada, puedeGuardar, ocupado, alGuardar, a
       abierto
       alCerrar={cerrar}
       titulo="¿Salir sin guardar?"
+      className="rw-cta-centro"
       pie={
         <>
           <Boton variante="destructivo" onClick={abiertoDeEntrada ? cerrar : alSalir}>
@@ -447,6 +486,7 @@ function SalirSinGuardar({ abiertoDeEntrada, puedeGuardar, ocupado, alGuardar, a
 
 function Registro({ variante, filas, titulos, hoy, avisar }: { variante: string; filas: RespuestaAutomatica[]; titulos: Record<string, string>; hoy: string; avisar: (t: string) => void }) {
   const router = useRouter();
+  const esCelular = useCelular();
   const repo = useRepositorio();
   const [enviando, setEnviando] = useState(false);
   const [falla, setFalla] = useState('');
@@ -480,7 +520,8 @@ function Registro({ variante, filas, titulos, hoy, avisar }: { variante: string;
   const desde = hoy ? sumarDias(hoy, -6) : '';
   const recientes = filas.filter((r) => r.instante.slice(0, 10) >= desde);
   const sinRespuesta = recientes.filter((r) => !r.respuesta).length;
-  const visibles = todas ? filas : filas.slice(0, 4);
+  const deEntrada = esCelular ? 10 : 4;
+  const visibles = todas ? filas : filas.slice(0, deEntrada);
   return (
     <div className="rw-auto__registro">
       <dl className="rw-auto__cifras">
@@ -511,12 +552,12 @@ function Registro({ variante, filas, titulos, hoy, avisar }: { variante: string;
                 <span>{cuando === hora ? `Hoy, ${hora}` : `${cuando}, ${hora}`}</span>
                 <MenuMas
                   etiqueta={`Opciones de la respuesta a «${r.pregunta}»`}
-                  titulo="Esta respuesta"
+                  titulo={esCelular && !r.respuesta ? 'Esta pregunta' : 'Esta respuesta'}
                   variante="normal"
                   filas={[
                     { icono: 'mensajes', texto: 'Ver la conversación', href: chat },
                     { icono: 'editar', texto: 'Responder yo', href: chat },
-                    ...(r.puedesReportarla && !reportada ? [{ icono: 'reportar' as const, texto: 'Reportar esta respuesta', alElegir: () => setReportar(r) }] : []),
+                    ...(r.puedesReportarla && !reportada ? [{ icono: esCelular ? ('alerta' as const) : ('reportar' as const), texto: 'Reportar esta respuesta', alElegir: () => setReportar(r) }] : []),
                   ]}
                 />
               </header>
@@ -535,6 +576,7 @@ function Registro({ variante, filas, titulos, hoy, avisar }: { variante: string;
                     <Icono nombre="perfil" tamano={16} />
                     {r.estadoTexto}
                   </span>
+                  {esCelular && r.porQue ? <span className="rw-auto__porque">{r.porQue}</span> : null}
                   <Boton compacto onClick={() => router.push(chat)}>
                     Responder
                   </Boton>
@@ -545,12 +587,12 @@ function Registro({ variante, filas, titulos, hoy, avisar }: { variante: string;
           );
         })}
       </ul>
-      {filas.length > 4 && !todas ? (
+      {filas.length > deEntrada && !todas ? (
         <Boton variante="secundario" onClick={() => setTodas(true)}>
           Ver más
         </Boton>
       ) : null}
-      <p className="rw-m-apoyo">Si una respuesta está mal, escríbele al comprador desde la conversación y repórtala desde su menú.</p>
+      {esCelular ? null : <p className="rw-m-apoyo">Si una respuesta está mal, escríbele al comprador desde la conversación y repórtala desde su menú.</p>}
       {reportar ? (
         <Dialogo
           abierto

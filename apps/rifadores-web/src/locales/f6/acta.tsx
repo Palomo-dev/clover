@@ -9,10 +9,11 @@ import { useCallback, useState } from 'react';
 import { Boton, Campo, Casilla, Entrada, Icono, QrMarcador } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { ErrorRepositorio } from '@clover/datos-rifadores';
-import { AvisoFlotante, Dialogo } from '@/locales/kit';
+import { AvisoFlotante, Dialogo, useCelular } from '@/locales/kit';
 import { EnlaceSalida, MarcoPasos } from '@/locales/marcos';
 import { DialogoFirma, DialogoFoto, FilaFoto, SubirPdf, TarjetaFirma, type Borrador, type ClaveFirma, type ClaveFoto } from './acta-piezas';
 import { Datos, Fila, Filas } from './piezas-sorteo';
+import { ActaCelular } from './celular/acta';
 
 export const PASOS_ACTA = ['Permisos', 'Fotos', 'Firmas', 'Declaraciones'] as const;
 
@@ -97,6 +98,7 @@ export function Acta({
   /** Lanza si no se pudo registrar. */
   alRegistrar: () => Promise<void>;
 }) {
+  const celular = useCelular();
   const [paso, setPaso] = useState(pasoInicial);
   const [intento, setIntento] = useState(intentoInicial);
   const [foto, setFoto] = useState<ClaveFoto | null>(null);
@@ -165,6 +167,32 @@ export function Acta({
       >
         Registrar la entrega
       </Boton>
+    );
+
+  if (celular)
+    return (
+      <ActaCelular
+        t={t}
+        b={b}
+        cambiar={cambiar}
+        servidor={servidor}
+        paso={paso}
+        ir={ir}
+        faltan={faltan}
+        lugar={LUGAR}
+        nombreFalta={{ ...TEXTO, ...(servidor && t.vehiculo ? { tarjeta: 'La tarjeta de propiedad' } : {}) }}
+        principal={principal}
+        atras={atras}
+        alSalir={alSalir}
+        firmando={firma}
+        setFirmando={setFirma}
+        confirmar={confirmar}
+        cerrarConfirmar={cerrarConfirmar}
+        enviando={enviando}
+        registrar={() => void registrar()}
+        fallo={fallo}
+        quitarFallo={() => setFallo('')}
+      />
     );
 
   return (

@@ -9,6 +9,8 @@ import { useExcluida } from '@/datos/control';
 import { Icono } from '@/locales';
 import { filtrar } from './bandeja';
 import { useMensajes } from './chat';
+import { useCelular } from './celular';
+import { NuevoCelular } from './mensajes-celular';
 import { FilaOpcion, Modal } from './comunes';
 import { EsqueletoHilo } from './uno-a-uno';
 
@@ -113,6 +115,8 @@ export function CentroVacio() {
 
 /** «Nuevo»: a quién escribirle. */
 export function DialogoNuevo({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
+  const celular = useCelular();
+  if (celular) return <NuevoCelular abierto={abierto} alCerrar={alCerrar} />;
   return (
     <Modal abierto={abierto} alCerrar={alCerrar} titulo="Nuevo" ancho={480}>
       <FilaOpcion icono="mensajes" titulo="Escribirle a un rifador" apoyo="Desde su perfil o su rifa" href="/rifas" alElegir={alCerrar} />

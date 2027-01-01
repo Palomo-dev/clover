@@ -104,7 +104,8 @@ export function BloquePerfil({ titulo, accion, children, id }: { titulo?: string
 }
 
 /** Renglón de un bloque: foto o ícono, título y apoyo. Con `href`, lleva flecha. */
-export function FilaPerfil({ antes, icono, titulo, apoyo, href, despues }: { antes?: ReactNode; icono?: NombreIcono; titulo: string; apoyo?: ReactNode; href?: string; despues?: ReactNode }) {
+export function FilaPerfil({ antes, icono, titulo, apoyo, href, despues, className = '' }: { antes?: ReactNode; icono?: NombreIcono; titulo: string; apoyo?: ReactNode; href?: string; despues?: ReactNode; className?: string }) {
+  const clase = `cw-p-fila ${className}`.trim();
   const dentro = (
     <>
       {antes ??
@@ -122,11 +123,11 @@ export function FilaPerfil({ antes, icono, titulo, apoyo, href, despues }: { ant
     </>
   );
   return href ? (
-    <Link className="cw-p-fila" href={href}>
+    <Link className={clase} href={href}>
       {dentro}
     </Link>
   ) : (
-    <div className="cw-p-fila">{dentro}</div>
+    <div className={clase}>{dentro}</div>
   );
 }
 

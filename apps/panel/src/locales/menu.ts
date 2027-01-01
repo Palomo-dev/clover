@@ -1,4 +1,4 @@
-import type { PantallaCola, Permiso } from "@/datos/tipos/comun";
+import type { Pendientes, Permiso } from "@/datos/tipos/comun";
 import type { NombreIcono } from "./Icono";
 
 export interface ElementoMenu {
@@ -8,7 +8,8 @@ export interface ElementoMenu {
   icono: NombreIcono;
   /** Rótulo del grupo al que pertenece. */
   grupo?: string;
-  cola?: PantallaCola;
+  /** De dónde sale su número. */
+  cola?: keyof Pendientes;
   /** Solo se muestra a quien tiene este permiso: el mismo que pide la pantalla. */
   permiso?: Permiso;
 }
@@ -22,6 +23,7 @@ export const MENU: ElementoMenu[] = [
   { pantalla: "A5", texto: "Autorizaciones", ruta: "/autorizaciones", icono: "autorizacion", cola: "A5", grupo: "Operación", permiso: "autorizaciones.ver" },
   { pantalla: "A6", texto: "Sorteos", ruta: "/sorteos", icono: "sorteo", cola: "A6", grupo: "Operación", permiso: "sorteos.ver" },
   { pantalla: "TA2", texto: "Transmisión", ruta: "/sorteos/transmision", icono: "video", grupo: "Operación", permiso: "transmision.ver" },
+  { pantalla: "EV", texto: "En vivo", ruta: "/en-vivo", icono: "camara", cola: "EV", grupo: "Operación", permiso: "en_vivo.ver" },
   { pantalla: "TA3", texto: "Sellado de boletos", ruta: "/sellado", icono: "candado", grupo: "Operación", permiso: "sellado.ver" },
   { pantalla: "A7", texto: "Finanzas", ruta: "/finanzas", icono: "finanzas", cola: "A7", grupo: "Dinero", permiso: "finanzas.ver" },
   { pantalla: "A8", texto: "Entregas", ruta: "/entregas", icono: "entregas", cola: "A8", grupo: "Dinero", permiso: "entregas.ver" },

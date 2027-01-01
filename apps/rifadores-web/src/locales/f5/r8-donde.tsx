@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { quienAutoriza, quienesCompran, type Departamento, type LugarVenta, type Municipio } from '@clover/datos-rifadores';
 import { Icono, Segmentado } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
+import { useCelular } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
 import { AsistentePasos, useAvisoBreve } from './asistente-pasos';
 import { sinCortar } from './comun';
@@ -100,6 +101,7 @@ function Tarjeta({ icono, titulo, detalle, elegida, mal, alElegir, children }: {
 export function R8Donde() {
   const a = useAsistente();
   const repo = useRepositorio();
+  const celular = useCelular();
   const variante = useVariante();
   const { borrador: b, reglas } = a;
   const [local, setLocal] = useState<Eleccion | null>(() => ESCENAS[variante] ?? null);
@@ -148,7 +150,7 @@ export function R8Donde() {
     <AsistentePasos
       paso={3}
       titulo="¿Dónde se vende?"
-      apoyo="Solo la compran quienes están en ese lugar. Después de publicarla no se cambia."
+      apoyo={celular ? 'Solo la compran quienes estén en ese lugar. Después de publicarla no se cambia.' : 'Solo la compran quienes están en ese lugar. Después de publicarla no se cambia.'}
       validar={() => {
         if (!falta) return true;
         setIntento(true);

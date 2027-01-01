@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
-import { Animated, Keyboard, Platform, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
+import { Animated, Keyboard, Platform, StyleSheet, useWindowDimensions, View, type GestureResponderEvent, type ScrollView } from "react-native";
 import { espacio, medida, radio, sombra } from "@clover/tokens";
 import { BotonIcono } from "../base/BotonIcono";
 import { Texto } from "../base/Texto";
@@ -25,11 +25,17 @@ export interface HojaInferiorProps {
   cerrarConVelo?: boolean;
   /** Añadido móvil: no se puede cerrar mientras algo termina (un pago en proceso). */
   bloqueada?: boolean;
+  /** Añadido móvil: va sobre un video que sigue. Ocupa poco más de la mitad y no lo oscurece. */
+  sobreVideo?: boolean;
+  /** Añadido móvil: la lista del contenido, para llevarla a un punto. */
+  lista?: Ref<ComponentRef<typeof ScrollView>>;
   testID?: string;
 }
 
 /** Cuánto hay que arrastrar la manija para que la hoja se cierre. */
 const ARRASTRE_CIERRA = 120;
+/** Lo mínimo para que se vean dos filas de números sobre el pie. */
+const ALTO_SOBRE_VIDEO = 480;
 
 /** Hoja que sube desde abajo (equivale a cl-hoja dentro de cl-velo): radio 32 arriba y manija. */
 export function HojaInferior({
@@ -42,9 +48,12 @@ export function HojaInferior({
   margenInferior = 0,
   cerrarConVelo = true,
   bloqueada = false,
+  sobreVideo = false,
+  lista,
   testID,
 }: HojaInferiorProps) {
   const tema = useTema();
+  const { height } = useWindowDimensions();
   const decir = useEtiqueta();
   const y = useState(() => new Animated.Value(0))[0];
   const inicio = useRef(0);
@@ -66,7 +75,7 @@ export function HojaInferior({
         onResponderTerminate: () => y.setValue(0),
       };
   return (
-    <Velo abierto={abierta} alCerrar={cerrar} alineacion="flex-end" cerrarConVelo={cerrarConVelo && !bloqueada}>
+    <Velo abierto={abierta} alCerrar={cerrar} alineacion="flex-end" cerrarConVelo={cerrarConVelo && !bloqueada} sobreVideo={sobreVideo}>
       <SobreTeclado pointerEvents="box-none" style={estilos.teclado}>
       <Animated.View
         testID={testID}
@@ -77,6 +86,8 @@ export function HojaInferior({
         style={[
           estilos.hoja,
           sombra.capa,
+          // En puntos y no en porcentaje: con el teclado abierto la hoja no se encoge a la mitad de lo que queda.
+          sobreVideo ? { maxHeight: Math.max(ALTO_SOBRE_VIDEO, Math.round(height * 0.6)), flexShrink: 1 } : null,
           { backgroundColor: tema.fondo, transform: [{ translateY: y }] },
         ]}
       >
@@ -93,7 +104,7 @@ export function HojaInferior({
           {extra}
           {bloqueada ? null : <BotonIcono icono="cerrar" etiqueta="Cerrar" onPress={alCerrar} style={estilos.cerrar} />}
         </View>
-        <DesplazableTeclado style={estilos.cuerpo} contentContainerStyle={{ gap: espacio[4], paddingBottom: 2 }} bounces={false}>
+        <DesplazableTeclado ref={lista} style={estilos.cuerpo} contentContainerStyle={{ gap: espacio[4], paddingBottom: 2 }} bounces={false}>
           {children}
         </DesplazableTeclado>
         {acciones ? <View style={{ gap: espacio[3] }}>{acciones}</View> : null}

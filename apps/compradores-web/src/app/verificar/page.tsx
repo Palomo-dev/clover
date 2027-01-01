@@ -8,22 +8,27 @@
 import { useSearchParams } from 'next/navigation';
 import { useRepositorio } from '@/datos/proveedor';
 import { Marco, Pagina } from '@/locales';
-import { Verificador } from '@/locales/f2';
+import { useCelular } from '@/locales/f2/celular';
+import { useVerificador, VistaVerificador } from '@/locales/f2/verificador';
+import { VerificadorCelular } from '@/locales/f2/verificador-celular';
 
 export default function PaginaVerificar() {
   const repo = useRepositorio();
   const params = useSearchParams();
+  const control = useVerificador({
+    repo,
+    codigoInicial: params.get('codigo'),
+    huellaInicial: params.get('huella') ?? params.get('h'),
+    pdfInicial: params.get('pdf'),
+    estado: params.get('estado'),
+    demo: params.get('demo'),
+  });
+  const celular = useCelular();
+  if (celular) return <VerificadorCelular control={control} />;
   return (
-    <Marco activa="verificar" pie invitacion celular={{ titulo: 'Verificador', atras: '/' }}>
+    <Marco activa="verificar" pie celular={{ titulo: 'Verificador', atras: '/' }}>
       <Pagina>
-        <Verificador
-          repo={repo}
-          codigoInicial={params.get('codigo')}
-          huellaInicial={params.get('huella') ?? params.get('h')}
-          pdfInicial={params.get('pdf')}
-          estado={params.get('estado')}
-          demo={params.get('demo')}
-        />
+        <VistaVerificador control={control} />
       </Pagina>
     </Marco>
   );

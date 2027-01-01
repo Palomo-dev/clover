@@ -4,18 +4,22 @@
 import { useState } from 'react';
 import { AreaTexto, Boton, Campo, Icono } from '@clover/ui-web';
 import { sinCortar } from '@/locales/f5/comun';
-import { Dialogo } from '@/locales/kit';
+import { Dialogo, useCelular } from '@/locales/kit';
 import { Confirmar, Radios, useEstable } from './comun';
 
 export const MOTIVOS_REPORTE = ['Me pide pagar o cobrar por fuera', 'Me ofende o me amenaza', 'Se hace pasar por otra persona', 'Es menor de edad', 'Otra cosa'] as const;
 
 /** Al enviarlo llama a `alListo`: la conversación muestra que lo recibimos. */
 export function DialogoReportar({ alias, grupo, pregunta, alEnviar, alCerrar, alListo }: { alias: string; grupo?: boolean; pregunta?: boolean; alEnviar: (motivo: string) => Promise<void>; alCerrar: () => void; alListo: () => void }) {
-  const [motivo, setMotivo] = useState<string>(MOTIVOS_REPORTE[0]);
+  const celular = useCelular();
+  const [elegido, setMotivo] = useState<string | null>(null);
+  // En celular, como en la app, el motivo se elige: nada viene marcado y el botón espera.
+  const motivo = elegido ?? (celular ? null : MOTIVOS_REPORTE[0]);
   const [detalles, setDetalles] = useState('');
   const [paso, setPaso] = useState<'form' | 'enviando' | 'error'>('form');
   const cerrar = useEstable(alCerrar);
   const enviar = async () => {
+    if (!motivo) return;
     setPaso('enviando');
     try {
       await alEnviar(detalles.trim() ? `${motivo}: ${detalles.trim()}` : motivo);
@@ -30,17 +34,19 @@ export function DialogoReportar({ alias, grupo, pregunta, alEnviar, alCerrar, al
       alCerrar={cerrar}
       titulo={`¿Qué pasó ${grupo ? 'en' : 'con'} ${alias}?`}
       pie={
-        <Boton cargando={paso === 'enviando'} onClick={enviar}>
+        <Boton cargando={paso === 'enviando'} deshabilitado={!motivo} onClick={enviar}>
           Enviar el reporte
         </Boton>
       }
     >
       <Radios etiqueta="Motivo del reporte" valor={motivo} alCambiar={setMotivo} opciones={MOTIVOS_REPORTE.map((m) => ({ valor: m, texto: m }))} />
-      <Campo etiqueta="Detalles" opcional className="rw-m-detalles">
-        <AreaTexto valor={detalles} alCambiar={setDetalles} filas={2} maxLength={500} placeholder="Escribe lo que pasó" />
-      </Campo>
+      {motivo ? (
+        <Campo etiqueta="Detalles" opcional className="rw-m-detalles">
+          <AreaTexto valor={detalles} alCambiar={setDetalles} filas={celular ? 3 : 2} maxLength={500} placeholder="Escribe lo que pasó" />
+        </Campo>
+      ) : null}
       <p className="rw-m-apoyo">
-        {pregunta ? 'Clover recibe esta pregunta.' : 'Clover recibe los últimos 20 mensajes, con lo que ocultamos.'} {grupo ? 'El grupo' : alias} no se entera.
+        {pregunta ? 'Clover recibe esta pregunta.' : celular ? 'Clover recibe los últimos 20 mensajes.' : 'Clover recibe los últimos 20 mensajes, con lo que ocultamos.'} {grupo ? 'El grupo' : alias} no se entera.
       </p>
       {paso === 'error' ? (
         <p className="rw-m-fallo" role="alert">

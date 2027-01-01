@@ -67,9 +67,11 @@ describe("conversación con el asistente", () => {
     expect(confirmar).not.toHaveBeenCalled();
     await act(async () => h.result.current.aplicar(cambio("sugerencia")));
     expect(h.result.current.resuelta("AC-1")).toBe(true);
+    expect(h.result.current.usada("AC-1")).toBe(true);
     expect(h.result.current.items[0]).toMatchObject({ k: "aplicada", puedeDeshacer: true });
     await act(async () => h.result.current.deshacer("AC-1"));
     expect(h.result.current.deshecha("AC-1")).toBe(true);
+    expect(h.result.current.usada("AC-1")).toBe(false);
     expect(cambio1).toHaveBeenCalledTimes(2);
     soltar();
   });
@@ -87,11 +89,13 @@ describe("conversación con el asistente", () => {
     const confirmar = jest.fn(() => Promise.resolve({ donde: "app" as const, aviso: "Listo.", puedeDeshacer: false }));
     const { h } = await abrir({ confirmarCambioAsistente: confirmar, descartarCambioAsistente: jest.fn(() => Promise.resolve()) });
     await act(async () => h.result.current.aplicar(cambio("guion")));
-    expect(mockIr).toHaveBeenCalledWith("/videos/subir");
+    expect(mockIr).toHaveBeenCalledWith({ pathname: "/videos/subir", params: { puesto: "AC-1" } });
+    expect(h.result.current.usada("AC-1")).toBe(true);
     expect(leerBorradorVideo()).toMatchObject({ archivo: { uri: "file:///moto.mp4" }, texto: "Texto nuevo" });
     descartarBorradorVideo();
     await act(async () => h.result.current.descartar("AC-2"));
     expect(confirmar).toHaveBeenCalledTimes(1);
     expect(h.result.current.items.at(-1)).toMatchObject({ k: "texto", texto: "Listo. No cambié nada." });
+    expect(h.result.current.usada("AC-2")).toBe(false);
   });
 });

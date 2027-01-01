@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { pesos, type Rifa } from '@clover/datos-compradores';
 import { Icono, useIdioma } from '@clover/ui-web';
 import { Dialogo } from '@/locales/kit';
+import { Fila, Grupo } from '../f1/celular-piezas';
 
 /** Cuántos boletos hay que llevar: el mínimo de la rifa o, si quedan menos, uno. */
 export function minimoDe(rifa: Pick<Rifa, 'compraMinima'>, libres?: number): number {
@@ -79,10 +80,20 @@ export function DialogoMinimo({ rifa, abierto, alCerrar }: { rifa: Pick<Rifa, 'c
 }
 
 /** «Se compra desde 5 boletos · Son $ 10.000 por compra». Abre el porqué. */
-export function FilaMinimo({ rifa }: { rifa: Pick<Rifa, 'compraMinima' | 'pagoMinimo' | 'precioBoleto' | 'moneda'> }) {
+export function FilaMinimo({ rifa, enGrupo }: { rifa: Pick<Rifa, 'compraMinima' | 'pagoMinimo' | 'precioBoleto' | 'moneda'>; /** En celular: una fila en su tarjeta, como en la app. */ enGrupo?: boolean }) {
   const { t } = useIdioma();
   const [abierto, setAbierto] = useState(false);
   const n = rifa.compraMinima ?? 1;
+  const detalle = `Son ${pesos(rifa.pagoMinimo ?? n * rifa.precioBoleto, rifa.moneda)} por compra`;
+  if (enGrupo)
+    return (
+      <>
+        <Grupo>
+          <Fila icono="boleto" titulo={`Se compra desde ${n} boletos`} detalle={detalle} hoja alTocar={() => setAbierto(true)} />
+        </Grupo>
+        <DialogoMinimo rifa={rifa} abierto={abierto} alCerrar={() => setAbierto(false)} />
+      </>
+    );
   return (
     <>
       <button type="button" className="cw-minimo" aria-haspopup="dialog" onClick={() => setAbierto(true)}>
@@ -91,7 +102,7 @@ export function FilaMinimo({ rifa }: { rifa: Pick<Rifa, 'compraMinima' | 'pagoMi
         </span>
         <span>
           <b>{t(`Se compra desde ${n} boletos`)}</b>
-          <small>{t(`Son ${pesos(rifa.pagoMinimo ?? n * rifa.precioBoleto, rifa.moneda)} por compra`)}</small>
+          <small>{t(detalle)}</small>
         </span>
         <Icono nombre="adelante" tamano={20} />
       </button>

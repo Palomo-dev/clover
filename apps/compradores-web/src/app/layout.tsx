@@ -14,6 +14,7 @@ import '@/estilos/compra.css';
 import '@/estilos/registro.css';
 import '@/estilos/boletos.css';
 import '@/estilos/sorteo.css';
+import '@/estilos/vivo.css';
 import '@/estilos/premio.css';
 import '@/estilos/verificador.css';
 import '@/estilos/cuenta.css';
@@ -24,6 +25,12 @@ import '@/estilos/tanda2-compra.css';
 import '@/estilos/tanda2-cuenta.css';
 import '@/estilos/control.css';
 import '@/estilos/busqueda.css';
+import '@/estilos/celular-explorar.css';
+import '@/estilos/celular-compra.css';
+import '@/estilos/celular-boletos.css';
+import '@/estilos/celular-social.css';
+import '@/estilos/celular-cuenta.css';
+import { AvisosDelNavegador } from '@/datos/avisos-navegador';
 import { ProveedorControl } from '@/datos/control';
 import { ProveedorDatos } from '@/datos/proveedor';
 import { ProveedorIdiomaApp } from '@/idiomas';
@@ -43,6 +50,7 @@ export default function RaizLayout({ children }: { children: ReactNode }) {
           Saltar al contenido
         </a>
         <ProveedorDatos>
+          <AvisosDelNavegador />
           {/* Las pantallas leen ?demo= con useSearchParams: el límite de Suspense va aquí. */}
           <Suspense>
             <ProveedorIdiomaApp>

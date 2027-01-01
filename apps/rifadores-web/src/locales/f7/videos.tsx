@@ -11,7 +11,8 @@ import { useState } from 'react';
 import { formatearCantidad, formatearFecha, type Rifa, type RifaPasada, type Video } from '@clover/datos-rifadores';
 import { Bloque, Boton, BotonIcono, Chip, Chips, CifraMonumental, Selector } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
-import { Cargando, Encabezado, EstadoCentrado, FilaMenu, horaAhora, MenuEmergente } from '@/locales/kit';
+import { BarraAccion, Cargando, Encabezado, EstadoCentrado, FilaMenu, horaAhora, MenuEmergente, useCelular } from '@/locales/kit';
+import { ErrorPagina, MenuMas } from '@/locales/f7m/comun';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { contarPorEstado, FILTROS, metricasDeVideos, type FiltroVideo } from './logica';
@@ -31,8 +32,7 @@ const VACIOS: Record<FiltroVideo, string> = {
   Retirado: 'No has retirado videos',
 };
 
-/** «Enviado hoy, 09:40», «22/11/2026». */
-/** En el celular los filtros se desplazan: el que está elegido siempre queda a la vista. */
+/** En tableta los filtros se desplazan: el que está elegido siempre queda a la vista. En el celular va de primero. */
 const alVerElegido = (zona: HTMLDivElement | null) => {
   const fila = zona?.querySelector<HTMLElement>('.cl-chips');
   const chip = fila?.querySelector<HTMLElement>('[aria-pressed="true"]');
@@ -42,6 +42,7 @@ const alVerElegido = (zona: HTMLDivElement | null) => {
   if (c.left < caja.left || c.right > caja.right) fila.scrollLeft += c.right - caja.right + 24;
 };
 
+/** «Enviado hoy, 09:40», «22/11/2026». */
 export function cuandoVideo(v: Video, hoy: string): string {
   const { hora } = extraDe(v.id);
   const dia = v.enviado === hoy ? `hoy${hora ? `, ${hora}` : ''}` : formatearFecha(v.enviado);
@@ -52,6 +53,7 @@ const conCifras = (v: Video) => v.estado === 'Publicado' || v.estado === 'Retira
 const nuevaVersion = (v: Video) => `${RUTA_NUEVO_VIDEO}?rifa=${encodeURIComponent(v.rifaId)}`;
 
 export function PantallaVideos() {
+  const esCelular = useCelular();
   const variante = useVariante();
   const router = useRouter();
   const carga = useDatos(async (r) => {
@@ -70,9 +72,6 @@ export function PantallaVideos() {
       <FilaMenu icono="azar" alElegir={carga.recargar} {...(carga.estado === 'listo' ? { apoyo: `Última vez, hoy a las ${carga.datos.hora}` } : {})}>
         Actualizar
       </FilaMenu>
-      <FilaMenu icono="ojo" href="/videos/como-se-muestran" className="rw-solo-celular">
-        A quién se los mostramos
-      </FilaMenu>
       <FilaMenu icono="info" href="/videos/reglas">
         Reglas de los videos
       </FilaMenu>
@@ -81,22 +80,63 @@ export function PantallaVideos() {
       </FilaMenu>
     </MenuEmergente>
   );
-  const celular = { titulo: 'Mis videos', atras: '/perfil', acciones: menu };
+  const celular = {
+    atras: '/perfil',
+    acciones: (
+      <MenuMas
+        etiqueta="Más opciones"
+        titulo="Mis videos"
+        filas={[
+          { icono: 'historial', texto: 'Actualizar', alElegir: carga.recargar, ...(carga.estado === 'listo' ? { apoyo: `Última vez, hoy a las ${carga.datos.hora}` } : {}) },
+          { icono: 'ojo', texto: 'A quién se los mostramos', href: '/videos/como-se-muestran' },
+          { icono: 'info', texto: 'Reglas de los videos', href: '/videos/reglas' },
+          { icono: 'mensajes', texto: 'Escribirle a Soporte', href: '/historial?seccion=soporte' },
+        ]}
+      />
+    ),
+  };
+  const marco = { activo: 'videos', celular, sinBarra: 'celular' } as const;
+  const titulo = esCelular ? <Encabezado titulo="Mis videos" /> : null;
 
   if (variante === 'error' || carga.estado === 'error') {
     return (
-      <Marco activo="videos" celular={celular}>
-        <EstadoCentrado icono="sin-red" titulo="No pudimos cargar tus videos" texto="Los publicados siguen al aire." acciones={<Boton onClick={carga.recargar}>Reintentar</Boton>} />
+      <Marco {...marco} claseContenido="rw-cta">
+        {titulo}
+        {esCelular ? (
+          <ErrorPagina nivel={2} titulo="No pudimos cargar tus videos" texto="Los publicados siguen al aire." alReintentar={carga.recargar} />
+        ) : (
+          <EstadoCentrado icono="sin-red" titulo="No pudimos cargar tus videos" texto="Los publicados siguen al aire." acciones={<Boton onClick={carga.recargar}>Reintentar</Boton>} />
+        )}
       </Marco>
     );
   }
   if (variante === 'cargando' || carga.estado === 'cargando') {
     return (
-      <Marco activo="videos" celular={celular}>
+      <Marco {...marco} claseContenido="rw-cta">
+        {titulo}
         <Cargando etiqueta="Cargando tus videos">
-          <span className="cl-esqueleto rw-esq-titulo" />
-          <span className="cl-esqueleto rw-esq-bloque" />
-          <span className="cl-esqueleto rw-esq-tabla" />
+          {esCelular ? (
+            <div className="rw-esq-videos" aria-hidden="true">
+              <span className="cl-esqueleto" />
+              <span className="cl-esqueleto" />
+              {[0, 1].map((i) => (
+                <div key={i}>
+                  <span className="cl-esqueleto" />
+                  <span>
+                    <span className="cl-esqueleto" />
+                    <span className="cl-esqueleto" />
+                    <span className="cl-esqueleto" />
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              <span className="cl-esqueleto rw-esq-titulo" />
+              <span className="cl-esqueleto rw-esq-bloque" />
+              <span className="cl-esqueleto rw-esq-tabla" />
+            </>
+          )}
         </Cargando>
       </Marco>
     );
@@ -119,8 +159,8 @@ export function PantallaVideos() {
   if (videos.length === 0) {
     const conRifa = variante !== 'vacio-sin-rifa' && rifas.some((r) => r.estado === 'En venta');
     return (
-      <Marco activo="videos" celular={celular}>
-        <Encabezado titulo="Mis videos" soloEscritorio acciones={menu} />
+      <Marco {...marco} claseContenido="rw-cta">
+        {titulo ?? <Encabezado titulo="Mis videos" acciones={menu} />}
         {conRifa ? (
           <EstadoCentrado
             nivel={2}
@@ -144,9 +184,11 @@ export function PantallaVideos() {
                 <Boton href="/crear" comoEnlace={Link}>
                   Crear una rifa
                 </Boton>
-                <Boton variante="secundario" href="/rifas" comoEnlace={Link}>
-                  Ir a Mis rifas
-                </Boton>
+                {esCelular ? null : (
+                  <Boton variante="secundario" href="/rifas" comoEnlace={Link}>
+                    Ir a Mis rifas
+                  </Boton>
+                )}
               </>
             }
           />
@@ -158,27 +200,30 @@ export function PantallaVideos() {
   const conteo = contarPorEstado(videos);
   const total = metricasDeVideos(videos);
   const publicados = videos.filter((v) => v.estado === 'Publicado');
-  const compartidos = publicados.every((v) => extraDe(v.id).compartidos !== undefined) ? publicados.reduce((s, v) => s + (extraDe(v.id).compartidos ?? 0), 0) : null;
+  const compartidos = !esCelular && publicados.every((v) => extraDe(v.id).compartidos !== undefined) ? publicados.reduce((s, v) => s + (extraDe(v.id).compartidos ?? 0), 0) : null;
   const conVideos = [...new Set(videos.map((v) => v.rifaId))];
+  // En el celular el elegido va de primero: así se ve cuál es sin desplazar.
+  const filtros = esCelular ? [...FILTROS.filter((f) => f.id === filtro), ...FILTROS.filter((f) => f.id !== filtro)] : FILTROS;
   const visibles = videos.filter((v) => (filtro === 'todos' || v.estado === filtro) && (rifaFiltro === 'todas' || v.rifaId === rifaFiltro));
 
   return (
-    <Marco activo="videos" celular={celular} claseContenido="rw-videos">
-      <Encabezado
-        titulo="Mis videos"
-        soloEscritorio
-        acciones={
-          <>
-            <Boton variante="secundario" href="/videos/como-se-muestran" comoEnlace={Link}>
-              Cómo se muestran
-            </Boton>
-            <Boton variante="compra" icono="mas" href={RUTA_NUEVO_VIDEO} comoEnlace={Link}>
-              Subir video
-            </Boton>
-            {menu}
-          </>
-        }
-      />
+    <Marco {...marco} claseContenido="rw-videos rw-cta">
+      {titulo ?? (
+        <Encabezado
+          titulo="Mis videos"
+          acciones={
+            <>
+              <Boton variante="secundario" href="/videos/como-se-muestran" comoEnlace={Link}>
+                Cómo se muestran
+              </Boton>
+              <Boton variante="compra" icono="mas" href={RUTA_NUEVO_VIDEO} comoEnlace={Link}>
+                Subir video
+              </Boton>
+              {menu}
+            </>
+          }
+        />
+      )}
       {filtro === 'todos' ? (
         <Bloque tono="pino" className="rw-ventas-video" aria-label="Lo que han logrado tus videos">
           <CifraMonumental valor={formatearCantidad(total.ventas)} etiqueta="Boletos vendidos por tus videos" detalle="Compras hechas hasta 24 horas después de ver un video" />
@@ -198,15 +243,15 @@ export function PantallaVideos() {
           </dl>
         </Bloque>
       ) : null}
-      <div className="rw-filtros-video" ref={alVerElegido}>
+      <div className="rw-filtros-video" ref={esCelular ? undefined : alVerElegido}>
         <Chips etiqueta="Filtrar por estado">
-          {FILTROS.map((f) => (
+          {filtros.map((f) => (
             <Chip key={f.id} seleccionado={filtro === f.id} cuenta={conteo[f.id]} alPresionar={() => setElegido(f.id)}>
               {f.texto}
             </Chip>
           ))}
         </Chips>
-        {conVideos.length > 1 ? (
+        {conVideos.length > 1 && !esCelular ? (
           <Selector
             aria-label="Filtrar por rifa"
             opciones={[{ valor: 'todas', etiqueta: 'Todas las rifas' }, ...conVideos.map((id) => ({ valor: id, etiqueta: rifaDe(id).titulo }))]}
@@ -298,7 +343,7 @@ export function PantallaVideos() {
                       <EtiquetaVideo estado={v.estado} />
                       <b>{v.titulo}</b>
                       <small>{rifa.titulo}</small>
-                      <small>{cuandoVideo(v, hoy)}</small>
+                      <small>Enviado el {formatearFecha(v.enviado)}</small>
                     </span>
                   </Link>
                   {v.estado === 'Rechazado' ? (
@@ -330,7 +375,7 @@ export function PantallaVideos() {
             })}
           </ul>
           {filtro === 'Rechazado' ? (
-            <p className="rw-nota rw-aire-12">
+            <p className="rw-nota rw-aire-12 rw-videos__error">
               ¿Crees que es un error?{' '}
               <Link className="cl-enlace" href="/historial?seccion=soporte">
                 Escríbenos
@@ -341,11 +386,16 @@ export function PantallaVideos() {
           )}
         </>
       )}
-      <div className="rw-fija rw-solo-celular">
-        <Boton variante="compra" icono="mas" href={RUTA_NUEVO_VIDEO} comoEnlace={Link}>
-          Subir video
-        </Boton>
-      </div>
+      {esCelular ? (
+        <BarraAccion
+          etiqueta="Subir video"
+          accion={
+            <Boton bloque variante="compra" icono="mas" href={RUTA_NUEVO_VIDEO} comoEnlace={Link}>
+              Subir video
+            </Boton>
+          }
+        />
+      ) : null}
     </Marco>
   );
 }

@@ -30,22 +30,27 @@ import {
   type Rifa,
   type Rifador,
 } from '@clover/datos-rifadores';
-import { Avatar, Bloque, Boton, Calendario, Campo, Entrada, Icono, Interruptor } from '@clover/ui-web';
+import { Avatar, Bloque, Boton, Calendario, Campo, Entrada, Icono, Interruptor, useIdioma } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { AvisoFlotante, Dialogo, dibujoCategoria, EstadoCentrado, Migas } from '@/locales/kit';
+import { AvisoFlotante, Dialogo, dibujoCategoria, EstadoCentrado, Migas, useCelular } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
 import { Acta, DialogoActa, papelTexto, textoDeclaracion, type TextosActa } from './acta';
-import { firmaComoImagen, SubirPdf, useBorrador, type Borrador, type FirmaActa } from './acta-piezas';
+import { firmaComoImagen, SubirPdf, useBorrador, type ArchivoActa, type Borrador, type FirmaActa } from './acta-piezas';
 import { conArticulo, nombreCorto } from '../f5/combo';
 import { primerNombre, rutaConversacion, textoPlazoDeclaracion, useRifaId } from './comunes';
 import { ENTREGA_ESCENA, HORA_ESCENA, RESULTADO_ESCENA } from './datos-locales';
 import { bajarPdf } from './pdf';
 import { descargar } from '@/datos/descargas';
 import { ahoraEnColombia, Acciones, CargandoRifa, Datos, diaDe, ErrorRifa, fechaYHora, Fila, Filas, LineaPasos, MarcoRifa, plural } from './piezas-sorteo';
-import { quienResponde } from './entrega-combo';
+import { horaCorta, quienResponde } from './entrega-combo';
 import { EntregaVivienda, ListaEntregas, pasoVivienda } from './entrega-combo-paginas';
 import { fechaDeTexto, normalizarFecha } from './fecha-texto';
 import { horaDeTexto, normalizarHora } from './proponer-fecha';
+import { ActaVistaApp, DeclaracionApp } from './celular/acta';
+import { BarraPasosApp, CerradaCelular, CoordinadaCelular, PersonaApp, PropuestaCelular } from './celular/entrega';
+import { EntregaViviendaCelular, ListaEntregasCelular } from './celular/entrega-combo';
+import { MarcoEsperaApp, MarcoRifaApp } from './celular/marco-rifa';
+import { EstadoApp, FilaApp, GrupoApp, HojaApp, InterruptorApp } from './celular/piezas';
 
 export { fechaDeTexto } from './fecha-texto';
 
@@ -95,7 +100,7 @@ const POR_VARIANTE: Record<string, Etapa> = {
 const PASO_VARIANTE: Record<string, number> = { 'acta-fotos': 1, 'acta-firmas': 2, 'acta-declaracion': 3, 'acta-faltan': 3 };
 
 /** Lo que la escena de ejemplo muestra y el servidor todavía no da. */
-const ESCENA = { lugar: 'Sede Motos del Valle, Cali', telefono: '300 000 0000', chasis: '…0004321', acta: '10:35', observacion: '11:10' };
+const ESCENA = { lugar: 'Sede Motos del Valle, Cali', telefono: '300 000 0000', chasis: '…0004321', acta: '10:35', observacion: '11:10', diasRevision: 5 };
 
 /** Una firma de muestra para el acta de ejemplo ya registrada. */
 const FIRMA_MUESTRA: FirmaActa = {
@@ -120,20 +125,23 @@ export function EntregaPremio() {
     return { rifa, resultado, entrega, liquidacion, rifador, reglas, conversaciones, chat: await chatConGanador(r, id, resultado, conversaciones) };
   }, [id, premioId]);
 
+  const celular = useCelular();
+  if (celular && (variante === 'error' || datos.estado === 'error')) return <MarcoEsperaApp id={id} titulo="Entrega del premio" cargando="Cargando la entrega" error="No pudimos abrir la entrega" alReintentar={datos.recargar} />;
+  if (celular && (variante === 'cargando' || datos.estado === 'cargando')) return <MarcoEsperaApp id={id} titulo="Entrega del premio" cargando="Cargando la entrega" />;
   if (variante === 'error' || datos.estado === 'error') return <ErrorRifa id={id} tituloCelular="Entrega del premio" titulo="No pudimos cargar la entrega" alReintentar={datos.recargar} />;
   if (variante === 'cargando' || datos.estado === 'cargando') return <CargandoRifa id={id} titulo="Entrega del premio" etiqueta="Cargando la entrega" />;
-  return <Entregas key={`${premioId ?? ''}${variante}`} d={datos.datos} variante={variante} premioId={premioId} />;
+  return <Entregas key={`${premioId ?? ''}${variante}`} d={datos.datos} variante={variante} premioId={premioId} alConsultar={datos.recargar} />;
 }
 
 /** La rifa de un premio va directo a su entrega; la de varios, a la lista o al premio de la dirección. */
-function Entregas({ d, variante, premioId }: { d: DatosEntrega; variante: string; premioId: string | undefined }) {
+function Entregas({ d, variante, premioId, alConsultar }: { d: DatosEntrega; variante: string; premioId: string | undefined; alConsultar: () => void }) {
   // Al guardar un papel de la vivienda el servidor devuelve la entrega al día.
   const [entrega, setEntrega] = useState(d.entrega);
   const datos = { ...d, entrega };
   const premio = premioId ? entrega.combo?.premios.find((p) => p.id === premioId) : undefined;
   const segunDatos: Etapa = entrega.estado === 'Validada' ? 'validada' : entrega.correccion && entrega.puedeRegistrarActa ? 'observaciones' : entrega.estado === 'Pendiente de validación' ? 'registrada' : entrega.fecha && (entrega.lugar || entrega.propuestaPor === 'ganador') ? (entrega.acordada === false ? 'enviada' : 'confirmada') : 'pendiente';
   const vista = entrega.combo && !premio ? 'lista' : premio && entrega.vivienda && pasoVivienda(entrega.vivienda) && segunDatos === 'pendiente' ? 'vivienda' : 'entrega';
-  return <Pantalla key={vista} d={datos} variante={variante} inicial={POR_VARIANTE[variante] ?? segunDatos} vista={vista} premio={premio} alCambiarEntrega={setEntrega} />;
+  return <Pantalla key={vista} d={datos} variante={variante} inicial={POR_VARIANTE[variante] ?? segunDatos} vista={vista} premio={premio} alCambiarEntrega={setEntrega} alConsultar={alConsultar} />;
 }
 
 const PASOS = ['Coordinar', 'Entregar', 'Registrar', 'Validación de Clover'];
@@ -210,6 +218,7 @@ function Pantalla({
   vista,
   premio,
   alCambiarEntrega,
+  alConsultar,
 }: {
   d: DatosEntrega;
   variante: string;
@@ -218,7 +227,11 @@ function Pantalla({
   /** El premio del combo que se está entregando. */
   premio: PremioDelCombo | undefined;
   alCambiarEntrega: (e: Entrega) => void;
+  /** Vuelve a pedir la entrega. */
+  alConsultar: () => void;
 }) {
+  const celular = useCelular();
+  const { t: tr } = useIdioma();
   const repo = useRepositorio();
   const escena = repo.origen === 'ejemplo';
   const { rifa: completa, resultado, entrega, liquidacion, rifador, reglas, conversaciones, chat } = d;
@@ -245,6 +258,8 @@ function Pantalla({
   const [contrapropuesta, setContrapropuesta] = useState(!escena && entrega.acordada === false && entrega.propuestaPor === 'ganador');
   /** Acepta la fecha de quien ganó y solo falta decirle dónde y con quién. */
   const [aceptando, setAceptando] = useState(false);
+  /** Desde dónde se abrió la propuesta: ahí lleva «Atrás» en celular. */
+  const [desde, setDesde] = useState<Etapa | null>(null);
   const cerrarActa = useCallback(() => setVerActa(false), [setVerActa]);
 
   const g = resultado?.ganador;
@@ -289,6 +304,16 @@ function Pantalla({
     }
   };
 
+  const avisoApp = aviso ? <AvisoFlotante texto={aviso} alCerrar={() => setAviso('')} /> : null;
+  const enCelular = (contenido: ReactNode, { capas, aire = 24 }: { capas?: ReactNode; aire?: 14 | 24 } = {}) => {
+    const atras = etapa === 'pendiente' && desde ? () => (setDesde(null), ir(desde)) : premio ? volver : undefined;
+    return (
+      <MarcoRifaApp rifa={completa} tono={null} propio titulo={vista === 'lista' ? 'Entrega del combo' : premio ? premio.nombre : 'Entrega del premio'} aire={aire} {...(atras ? { atras } : {})} capas={<>{capas}{avisoApp}</>}>
+        {contenido}
+      </MarcoRifaApp>
+    );
+  };
+
   const envoltura = (contenido: ReactNode, capas?: ReactNode) => (
     <MarcoRifa
       rifa={completa}
@@ -309,9 +334,21 @@ function Pantalla({
     </MarcoRifa>
   );
 
+  // Las rifas viejas del ejemplo ya se entregaron, aunque no traigan el resultado: la app las muestra así.
+  const yaEntregada = celular && escena && !resultado && !combo && etapa === 'validada';
   // Sin nadie verificado todavía no hay a quién entregarle.
-  if (!resultado || !resultado.vendido || !ganador || (!verificada && etapa === 'pendiente')) {
+  if (!yaEntregada && (!resultado || !resultado.vendido || !ganador || (!verificada && etapa === 'pendiente'))) {
     const esperaVerificacion = Boolean(resultado?.vendido && ganador);
+    if (celular)
+      return enCelular(
+        <EstadoApp
+          nivel={1}
+          icono={esperaVerificacion ? 'verificado' : 'premio'}
+          titulo={esperaVerificacion ? 'Falta verificar a quien ganó' : 'La entrega empieza después del sorteo'}
+          texto={esperaVerificacion ? 'Clover está verificando su identidad. Podrás coordinar la entrega cuando termine.' : 'Cuando alguien gane y Clover verifique su identidad, aquí coordinas la entrega.'}
+          acciones={<Boton variante="secundario" bloque onClick={alConsultar}>{tr('Volver a consultar')}</Boton>}
+        />,
+      );
     return envoltura(
       <EstadoCentrado
         icono={esperaVerificacion ? 'verificado' : 'premio'}
@@ -332,8 +369,26 @@ function Pantalla({
   }
 
   const quien = { nombre: ganador, ciudad: ge?.ciudad || g?.ciudad || 'Ciudad por confirmar', chat };
+  const boleto = resultado ? numeroBoleto(resultado.boletoGanador, tamanoDe(rifa.boletos, reglas.tamanos).cifras) : '';
+  if (celular && vista === 'lista') return enCelular(<ListaEntregasCelular rifa={completa} entrega={entrega} quien={quien} boleto={boleto} hoy={escena ? completa.fechaSorteo : dia} />);
+  if (celular && vista === 'vivienda' && premio)
+    return enCelular(
+      <EntregaViviendaCelular
+        rifa={completa}
+        premio={premio}
+        entrega={entrega}
+        quien={quien}
+        escena={escena}
+        hoy={escena ? completa.fechaSorteo : dia}
+        dialogo={variante === 'paso'}
+        alCambiar={(e) => {
+          alCambiarEntrega(e);
+          setAviso('Guardado.');
+        }}
+      />,
+    );
   const pagado = escena ? undefined : liquidacion?.linea.find((l) => l.estado === 'Transferido')?.fecha;
-  if (vista === 'lista') return envoltura(<ListaEntregas rifa={completa} entrega={entrega} resultado={resultado} reglas={reglas} quien={quien} escena={escena} pago={liquidacion?.devuelto ? { texto: 'El banco la devolvió', estado: 'observacion' } : pagado ? { texto: `Transferido el ${formatearFecha(pagado)}`, estado: 'hecho' } : undefined} />);
+  if (vista === 'lista' && resultado) return envoltura(<ListaEntregas rifa={completa} entrega={entrega} resultado={resultado} reglas={reglas} quien={quien} escena={escena} pago={liquidacion?.devuelto ? { texto: 'El banco la devolvió', estado: 'observacion' } : pagado ? { texto: `Transferido el ${formatearFecha(pagado)}`, estado: 'hecho' } : undefined} />);
   if (vista === 'vivienda' && premio) {
     return envoltura(
       <EntregaVivienda
@@ -351,8 +406,9 @@ function Pantalla({
     );
   }
 
-  const tamano = tamanoDe(rifa.boletos, reglas.tamanos);
   const conEscena = escena && !ge;
+  /** La app abre los premios de un combo con la vista del servidor, también en el ejemplo. */
+  const propia = escena && !premio;
   const ciudad = ge?.ciudad || g?.ciudad || 'Ciudad por confirmar';
   const vence = (premio?.vence ?? (escena ? undefined : d.entrega.vence))?.slice(0, 10);
   // El plazo corre desde que Clover verifica a quien ganó, no desde el sorteo.
@@ -428,7 +484,7 @@ function Pantalla({
   };
 
   if (etapa === 'acta') {
-    return <Acta t={t} b={b} cambiar={cambiar} pasoInicial={acta.paso} intentoInicial={acta.intento} servidor={escena ? undefined : { pideCodigo: entrega.pideCodigo !== false, exigePapel: entrega.exigeTarjetaPropiedad !== false, declaracionLista: !!entrega.declaracion }} alSalir={() => ir(inicial === 'observaciones' ? 'observaciones' : 'confirmada')} alRegistrar={registrar} />;
+    return <Acta t={t} b={b} cambiar={cambiar} pasoInicial={acta.paso} intentoInicial={acta.intento} servidor={celular ? (propia ? undefined : { pideCodigo: !escena && entrega.pideCodigo !== false, exigePapel: entrega.exigeTarjetaPropiedad !== false, declaracionLista: Boolean(entrega.declaracion) }) : escena ? undefined : { pideCodigo: entrega.pideCodigo !== false, exigePapel: entrega.exigeTarjetaPropiedad !== false, declaracionLista: !!entrega.declaracion }} alSalir={() => ir(inicial === 'observaciones' ? 'observaciones' : 'confirmada')} alRegistrar={registrar} />;
   }
 
   // ---------------------------------------------------------------- piezas de la página
@@ -440,7 +496,7 @@ function Pantalla({
         <div>
           <h3>{ganador}</h3>
           <p>{enTrozos([t.documento, ciudad])}</p>
-          <p>{enTrozos([`Boleto ${numeroBoleto(resultado.boletoGanador, tamano.cifras)}`, conEscena ? RESULTADO_ESCENA.celularGanador : undefined])}</p>
+          <p>{enTrozos([`Boleto ${boleto}`, conEscena ? RESULTADO_ESCENA.celularGanador : undefined])}</p>
           {entrega.direccionGanador ? <p>{entrega.direccionGanador}</p> : null}
         </div>
         <Link className="cl-btn-icono cl-btn-icono--tinta" aria-label={`Escribirle a ${corto}`} href={chat}>
@@ -450,6 +506,23 @@ function Pantalla({
       <p className="rw-nota rw-aire-12">Usa estos datos solo para la entrega del premio.</p>
     </>
   );
+
+  const elPremio = premio ? conArticulo(premio) : 'el premio';
+  const personaApp = ganador ? (
+    <PersonaApp
+      nombre={ganador}
+      corto={corto}
+      chat={chat}
+      lineas={
+        conEscena && propia
+          ? [`${t.documento} · ${ciudad}`, `Boleto ${boleto} · ${RESULTADO_ESCENA.celularGanador}`, g?.verificado ? `Identidad verificada el ${formatearFecha(g.verificado)}` : undefined]
+          : [`Boleto ${boleto} · ${ciudad}`, ge?.verificacionTexto || undefined, entrega.direccionGanador]
+      }
+    />
+  ) : null;
+  const barraApp = <BarraPasosApp actual={ACTUAL[etapa]} nombres={PASOS} />;
+  /** El calendario, que la propuesta abre en su hoja. */
+  const franjas = escena ? [] : (entrega.franjas ?? []);
 
   const sigue = (
     <section aria-label="Lo que sigue">
@@ -490,17 +563,22 @@ function Pantalla({
   if (etapa === 'pendiente') {
     // Con la API, la identidad verificada trae su fecha; hoy es el reloj real.
     const hoy = conEscena ? g?.verificado || rifa.fechaSorteo : dia;
-    return pagina(
+    const propuesta = (
       <Propuesta
+        elPremio={elPremio}
+        personaApp={personaApp}
+        franjas={franjas}
+        escena={propia}
+        {...(!aceptando && !escena && entrega.puedeProponer === false && entrega.ayuda ? { bloqueo: entrega.ayuda } : {})}
         corto={corto}
         premioCorto={premioCorto}
         persona={persona}
-        inicial={{ ...cita, lugar: cita.lugar || entrega.direccionGanador || '', hora: normalizarHora(cita.hora.split('-')[0] ?? '') }}
+        inicial={{ ...cita, lugar: cita.lugar || entrega.direccionGanador || '', hora: celular && franjas.length ? cita.hora : normalizarHora(cita.hora.split('-')[0] ?? '') }}
         hoy={hoy}
         enviando={enviando}
         {...(aceptando ? { aceptar: citaCorta(cita.fecha, cita.hora) } : {})}
         {...(limite && dias !== undefined ? { limite, dias, incluido: !escena } : {})}
-        {...(vencio ? { vencio: `Se venció el plazo. Todavía puedes entregarlo tú. Si ${corto} lo pide, lo entrega ${quienResponde(completa)} y te cobra lo que cueste.` } : {})}
+        {...(vencio ? { vencio: `Se venció el plazo. Todavía puedes entregarlo tú. Si ${corto} lo pide, lo entrega ${quienResponde(completa)} y te cobra lo que cueste.`, vencioApp: `Se venció el plazo el ${formatearFecha(vencio)}. Todavía puedes entregarlo tú. Si ${corto} lo pide, lo entrega ${quienResponde(completa)} y te cobra lo que cueste.` } : {})}
         alEnviar={(c) => {
           setCita(aceptando ? { ...c, hora: cita.hora } : c);
           if (aceptando) {
@@ -508,20 +586,61 @@ function Pantalla({
             return;
           }
           if (!escena) {
-            void coordinar(() => repo.proponerEntrega(rifa.id, { fecha: c.fecha, hora: c.hora, lugar: c.lugar, quienEntrega: c.quien, telefono: c.telefono.replace(/\D/g, '') }, premio?.id), 'enviada');
+            void coordinar(() => repo.proponerEntrega(rifa.id, { fecha: c.fecha, ...(franjas.includes(c.hora) ? { franja: c.hora } : { hora: c.hora }), lugar: c.lugar, quienEntrega: c.quien, telefono: c.telefono.replace(/\D/g, '') }, premio?.id), 'enviada');
             return;
           }
           if (premio) void repo.proponerEntrega(rifa.id, { fecha: c.fecha, franja: c.hora, lugar: c.lugar, quienEntrega: c.quien, telefono: c.telefono.replace(/\D/g, '') }, premio.id).catch(() => undefined);
           setEspera(true);
           ir('enviada');
         }}
-      />,
-      sigue,
+      />
     );
+    return celular ? enCelular(<>{barraApp}{propuesta}</>) : pagina(propuesta, sigue);
   }
 
   if (etapa === 'enviada' || etapa === 'confirmada') {
     const lista = etapa === 'confirmada';
+    const empezar = () => {
+      setActa({ paso: 0, intento: false });
+      ir('acta');
+    };
+    const cambiarCita = () => {
+      setAceptando(false);
+      setDesde(etapa);
+      ir('pendiente');
+    };
+    const aceptar = () => {
+      if (entrega.faltaParaAceptar) {
+        setAceptando(true);
+        setDesde(etapa);
+        ir('pendiente');
+      } else void coordinar(() => repo.aceptarEntrega(rifa.id, premio?.id), 'confirmada');
+    };
+    if (celular) {
+      // El servidor abre el acta el día de la cita: el botón apagado dice desde cuándo.
+      const cerrada = !propia && entrega.puedeRegistrarActa === false;
+      return enCelular(
+        <>
+          {barraApp}
+          <CoordinadaCelular
+            momento={lista ? 'confirmada' : contrapropuesta ? 'contrapropuesta' : 'enviada'}
+            corto={corto}
+            elPremio={elPremio}
+            persona={personaApp}
+            cifra={citaCorta(cita.fecha, escena ? cita.hora : horaCorta(cita.hora))}
+            lugar={cita.lugar}
+            quien={contrapropuesta && !cita.lugar ? '' : cita.quien}
+            comentario={entrega.comentarioGanador}
+            limite={propia ? undefined : limitePlan}
+            ayuda={cerrada ? entrega.ayuda : undefined}
+            acta={{ texto: cerrada && cita.fecha > dia ? `El acta se abre el ${formatearFecha(cita.fecha)}` : !escena && b.guardado ? 'Seguir con el acta' : 'Empezar el acta', abierta: !cerrada, alEmpezar: empezar }}
+            alAceptar={aceptar}
+            alCambiar={(lista && propia) || (!propia && entrega.puedeProponer === false) ? undefined : cambiarCita}
+            enviando={enviando}
+          />
+        </>,
+      );
+    }
     return pagina(
       <>
         <h2 className="rw-titulo">{lista ? (!escena && entrega.propuestaPor === 'ganador' ? `Cita acordada con ${corto}` : `${corto} confirmó`) : contrapropuesta ? `${corto} te propone ${entrega.faltaParaAceptar ? 'una' : 'otra'} cita` : `Esperamos a ${corto}`}</h2>
@@ -540,28 +659,17 @@ function Pantalla({
           {lista ? (
             <Boton
               variante="compra"
-              onClick={() => {
-                setActa({ paso: 0, intento: false });
-                ir('acta');
-              }}
+              onClick={empezar}
             >
               Empezar el acta
             </Boton>
           ) : (
             <>
-              <Boton variante="secundario" onClick={() => {
-                  setAceptando(false);
-                  ir('pendiente');
-                }}>
+              <Boton variante="secundario" onClick={cambiarCita}>
                 Cambiar la propuesta
               </Boton>
               {contrapropuesta ? (
-                <Boton cargando={enviando} onClick={() => {
-                  if (entrega.faltaParaAceptar) {
-                    setAceptando(true);
-                    ir('pendiente');
-                  } else void coordinar(() => repo.aceptarEntrega(rifa.id, premio?.id), 'confirmada');
-                }}>
+                <Boton cargando={enviando} onClick={aceptar}>
                   Aceptar
                 </Boton>
               ) : null}
@@ -607,7 +715,7 @@ function Pantalla({
         ...(t.serial ? [['Chasis', t.serial] as const] : []),
         ['Rifa', `${rifa.titulo} · ${rifa.id}`],
         ['Nivel', t.nivel],
-        ['Boleto ganador', numeroBoleto(resultado.boletoGanador, tamano.cifras)],
+        ['Boleto ganador', boleto],
         ['Recibió', [ganador, t.documento].filter(Boolean).join(' · ')],
         ['Entregó', [t.entrega, t.empresa].filter((x, i, l) => l.indexOf(x) === i).join(' · ')],
         ['Fecha', `${fecha}${cuando ? ` · ${cuando}` : ''}`],
@@ -620,6 +728,58 @@ function Pantalla({
     }));
     setAviso(r.ok ? 'Acta descargada.' : r.mensaje);
   };
+
+  /** La declaración de quien ganó, que también se puede subir después del acta. */
+  const guardarDeclaracion = (a: ArchivoActa | undefined) => {
+    if (escena || !a?.referencia) return cambiar({ declaracionGanador: a });
+    void repo.guardarDeclaracionGanador(rifa.id, a.referencia, premio?.id).then(
+      () => cambiar({ declaracionGanador: a }),
+      (e: unknown) => setAviso(e instanceof Error ? e.message : 'No pudimos guardar la declaración. Intenta de nuevo.'),
+    );
+  };
+
+  if (celular) {
+    const revision = reglas.revisionActaDiasHabiles ?? (conEscena ? ESCENA.diasRevision : undefined);
+    const quienEntrego = escena ? (premio ? entrega.quienEntrega : representante) : entrega.quienEntrega;
+    return enCelular(
+      <>
+        {barraApp}
+        <CerradaCelular
+          etapa={etapa}
+          enGrande={conEscena && !premio}
+          texto={
+            etapa === 'validada'
+              ? conEscena && !premio
+                ? `Clover validó el acta${validado ? ` el ${formatearFecha(validado)}` : ''}. Ya estamos preparando tu desembolso.`
+                : 'Clover validó el acta.'
+              : revision ? `Te avisamos en máximo ${plural(revision, 'día hábil', 'días hábiles')}.` : 'Te avisamos apenas termine.'
+          }
+          destino={premio ? { texto: 'Ver los otros premios', href: volver } : { texto: 'Ver la liquidación', href: `/rifas/${encodeURIComponent(rifa.id)}/liquidacion` }}
+          observacion={{
+            titulo: conEscena ? 'Corrige una foto' : 'Corrige el acta',
+            texto: conEscena ? `En la ${papelTexto(t).toLowerCase()} no se alcanza a leer el nombre de ${corto}.` : (entrega.correccion ?? 'Clover revisó tu acta y pide un cambio. Mira el mensaje que te enviamos.'),
+            pie: conEscena && cita.fecha ? `Equipo de Clover · ${formatearFecha(sumarDias(cita.fecha, 1))} · ${ESCENA.observacion}` : undefined,
+          }}
+          perfil={etapa === 'validada' && b.permisoPerfil ? <MostrarEnPerfil celular apoyo={`Sale ${elPremio}, sin el nombre de ${corto || 'quien ganó'}`} /> : undefined}
+          filas={[
+            { concepto: 'Premio', valor: t.premio },
+            ...(ganador ? [{ concepto: 'Recibió', valor: ganador }] : []),
+            ...(quienEntrego ? [{ concepto: 'Entregó', valor: quienEntrego }] : []),
+            ...(fecha ? [{ concepto: 'Fecha', valor: `${fecha}${cuando ? ` · ${cuando}` : ''}`, ...(!escena && cita.lugar ? { detalle: cita.lugar } : {}) }] : []),
+          ]}
+          {...(firmas ? { fotosYFirmas: <GrupoApp><FilaApp icono="firma" titulo="Fotos y firmas" detalle={`${plural(fotos, 'foto', 'fotos')} · ${plural(firmas, 'firma', 'firmas')}`} alTocar={() => setVerActa(true)} /></GrupoApp> } : {})}
+          bajar={<Boton variante="secundario" bloque icono="descargar" onClick={() => void bajarActa()}>{tr('Descargar el acta')}</Boton>}
+          {...(!escena && !entrega.declaracion && etapa !== 'observaciones' ? { declaracion: <DeclaracionApp corto={corto} plazo={plazo} archivo={b.declaracionGanador} alCambiar={guardarDeclaracion} /> } : {})}
+          persona={personaApp}
+          alCorregir={() => {
+            setActa({ paso: 1, intento: true });
+            ir('acta');
+          }}
+        />
+      </>,
+      { aire: 14, capas: verActa ? <ActaVistaApp t={t} b={b} declaraciones={declaraciones.map((x) => ({ ...x, valor: x.valor.replace(/^(Firmada|Recibida) /, '') }))} alCerrar={cerrarActa} /> : null },
+    );
+  }
 
   return pagina(
     <>
@@ -667,13 +827,7 @@ function Pantalla({
           ...(etapa === 'validada' || recibida ? [] : [{ concepto: `Declaración de ${corto}`, valor: 'Pendiente', apoyo: plazo ? mayuscula(plazo) : undefined }]),
         ]}
       />
-      {etapa === 'registrada' && !recibida ? <SubirPdf etiqueta={`Declaración de ${corto} en PDF`} proposito="declaracion_jurada" archivo={b.declaracionGanador} alCambiar={(a) => {
-        if (escena || !a?.referencia) return cambiar({ declaracionGanador: a });
-        void repo.guardarDeclaracionGanador(rifa.id, a.referencia, premio?.id).then(
-          () => cambiar({ declaracionGanador: a }),
-          (e: unknown) => setAviso(e instanceof Error ? e.message : 'No pudimos guardar la declaración. Intenta de nuevo.'),
-        );
-      }} /> : null}
+      {etapa === 'registrada' && !recibida ? <SubirPdf etiqueta={`Declaración de ${corto} en PDF`} proposito="declaracion_jurada" archivo={b.declaracionGanador} alCambiar={guardarDeclaracion} /> : null}
       <Boton className="rw-aire-12" variante="secundario" bloque icono="descargar" onClick={() => void bajarActa()}>
         Descargar el acta
       </Boton>
@@ -710,8 +864,9 @@ function enTrozos(partes: (string | undefined)[]): ReactNode {
 const mayuscula = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
 /** Las fotos de la entrega en el perfil público. Falta guardarlo en el servidor: hoy queda en esta pantalla. */
-function MostrarEnPerfil({ apoyo }: { apoyo: string }) {
+function MostrarEnPerfil({ apoyo, celular }: { apoyo: string; celular?: boolean }) {
   const [activo, setActivo] = useState(true);
+  if (celular) return <InterruptorApp titulo="Mostrar en mi perfil" detalle={apoyo} activo={activo} alCambiar={setActivo} />;
   return (
     <div className="rw-interruptor rw-aire-12">
       <Interruptor etiqueta="Mostrar en mi perfil" activo={activo} alCambiar={setActivo} aria-describedby="r16-perfil-apoyo" />
@@ -725,7 +880,13 @@ function MostrarEnPerfil({ apoyo }: { apoyo: string }) {
 function Propuesta({
   corto,
   premioCorto,
+  elPremio,
   persona,
+  personaApp,
+  franjas,
+  escena,
+  bloqueo,
+  vencioApp,
   inicial,
   hoy,
   limite,
@@ -738,7 +899,16 @@ function Propuesta({
 }: {
   corto: string;
   premioCorto: string;
+  /** Cómo lo dice la app. */
+  elPremio: string;
   persona: ReactNode;
+  personaApp: ReactNode;
+  /** Las horas que recibe el servidor: en celular se escoge una. */
+  franjas: readonly string[];
+  escena: boolean;
+  /** Por qué el servidor todavía no recibe la propuesta. */
+  bloqueo?: string;
+  vencioApp?: string;
   inicial: Cita;
   hoy: string;
   limite?: string;
@@ -752,6 +922,8 @@ function Propuesta({
   aceptar?: string;
   alEnviar: (c: Cita) => void;
 }) {
+  const celular = useCelular();
+  const conFranjas = celular && franjas.length > 0;
   const tope = limite && incluido ? sumarDias(limite, 1) : limite;
   const [f, setF] = useState({ ...inicial, fecha: inicial.fecha ? formatearFecha(inicial.fecha) : '' });
   const [errores, setErrores] = useState<Partial<Record<keyof Cita, string>>>({});
@@ -765,7 +937,7 @@ function Propuesta({
   const enviar = () => {
     const e: typeof errores = {};
     const iso = fechaDeTexto(f.fecha);
-    const hora = horaDeTexto(f.hora);
+    const hora = conFranjas ? (franjas.includes(f.hora) ? f.hora : null) : horaDeTexto(f.hora);
     const lugar = f.lugar.trim();
     // Al aceptar, el día y la hora son los de quien ganó: no se escriben aquí.
     if (!aceptar) {
@@ -774,7 +946,7 @@ function Propuesta({
       else if (iso < hoy) e.fecha = 'Elige una fecha a partir de hoy.';
       else if (tope && iso >= tope) e.fecha = `La fecha debe ser antes del ${formatearFecha(tope)}.`;
       if (!f.hora.trim()) e.hora = 'Elige la hora.';
-      else if (!hora) e.hora = 'Escribe la hora así: hh:mm.';
+      else if (!hora) e.hora = conFranjas ? 'Elige una hora.' : 'Escribe la hora así: hh:mm.';
     }
     if (!lugar) e.lugar = 'Escribe el lugar.';
     else if (lugar.length < 10 || !lugar.includes(',') || !lugar.split(',').pop()?.trim()) e.lugar = 'Escribe la dirección completa, con ciudad.';
@@ -784,6 +956,43 @@ function Propuesta({
     if (Object.keys(e).length === 0) alEnviar({ ...f, fecha: iso ?? inicial.fecha, hora: hora ?? inicial.hora, lugar, quien: f.quien.trim() });
   };
   const elegida = fechaDeTexto(f.fecha);
+  const calendarioDe = (titulo: string) => (
+    <Calendario
+      etiqueta={titulo}
+      {...(elegida ? { valor: elegida } : {})}
+      minimo={hoy}
+      {...(tope ? { maximo: sumarDias(tope, -1) } : {})}
+      alElegir={(x) => {
+        cambiar('fecha')(formatearFecha(x));
+        setCalendario(false);
+      }}
+    />
+  );
+  if (celular)
+    return (
+      <>
+        <PropuestaCelular
+          corto={corto}
+          elPremio={elPremio}
+          persona={personaApp}
+          f={f}
+          errores={errores}
+          cambiar={cambiar}
+          normalizar={{ fecha: normalizarFecha, hora: normalizarHora }}
+          abrirCalendario={() => setCalendario(true)}
+          enviar={enviar}
+          enviando={enviando}
+          aceptar={aceptar}
+          limite={limite}
+          dias={dias}
+          escena={escena}
+          vencio={vencioApp}
+          franjas={franjas}
+          bloqueo={bloqueo}
+        />
+        {calendario ? <HojaApp titulo="Fecha" alCerrar={cerrar}><div className="rwa-calendario">{calendarioDe('Días para la entrega')}</div></HojaApp> : null}
+      </>
+    );
   return (
     <>
       <h2 className="rw-titulo">Coordina con {corto}</h2>
@@ -848,16 +1057,7 @@ function Propuesta({
         </Acciones>
       </form>
       <Dialogo abierto={calendario} alCerrar={cerrar} titulo="Fecha de la entrega" ancho={440}>
-        <Calendario
-          etiqueta="Días para la entrega"
-          {...(elegida ? { valor: elegida } : {})}
-          minimo={hoy}
-          {...(tope ? { maximo: sumarDias(tope, -1) } : {})}
-          alElegir={(x) => {
-            cambiar('fecha')(formatearFecha(x));
-            setCalendario(false);
-          }}
-        />
+        {calendarioDe('Días para la entrega')}
       </Dialogo>
     </>
   );

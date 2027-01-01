@@ -7,15 +7,16 @@
  */
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { Boton, BotonIcono } from '@clover/ui-web';
-import { EstadoCentrado } from './kit';
+import { BotonIcono } from '@clover/ui-web';
+import { useCelular } from './kit';
 import { PanelDerecho } from './dialogo';
-import { AvatarIA, useEstable } from './f7m/comun';
+import { AvatarIA, BarraHilo, ErrorPagina, useEstable } from './f7m/comun';
 import {
   ChipsAsistente,
   ContextoAsistente,
   DialogosAsistente,
   InicioAsistente,
+  MenuAsistente,
   PiezaHilo,
   Redactar,
   pasoDeRuta,
@@ -23,6 +24,7 @@ import {
   useEscena,
   useSoltarArchivo,
   type Contexto,
+  type Conversacion as Charla,
   type Escena,
   type NuevoItem,
 } from './f7/asistente';
@@ -59,7 +61,7 @@ export function PanelAsistente({ alCerrar, ruta }: { alCerrar: () => void; ruta?
     <PanelDerecho etiqueta="Asistente de Clover" alCerrar={alCerrar} className="rw-ia-panel">
       <Barra alCerrar={alCerrar} />
       {escena.estado === 'error' ? (
-        <EstadoCentrado tono="error" nivel={2} titulo="No pudimos abrir el asistente" texto="Vuelve a intentar." acciones={<Boton onClick={escena.recargar}>Reintentar</Boton>} />
+        <ErrorPagina nivel={2} titulo="No pudimos abrir el asistente" texto="Revisa tu conexión y vuelve a intentar." escritorio="Vuelve a intentar." alReintentar={escena.recargar} />
       ) : (
         <div className="rw-m-bloques" role="status">
           <span className="cl-solo-lector">Cargando el asistente…</span>
@@ -71,7 +73,9 @@ export function PanelAsistente({ alCerrar, ruta }: { alCerrar: () => void; ruta?
   );
 }
 
-function Barra({ alCerrar }: { alCerrar: () => void }) {
+function Barra({ alCerrar, c }: { alCerrar: () => void; c?: Charla }) {
+  const celular = useCelular();
+  if (celular) return <BarraHilo cierra alVolver={alCerrar} etiquetaVolver="Cerrar el asistente" nivel={2} inicio={<AvatarIA lado={44} />} titulo="Asistente de Clover" apoyo="Inteligencia artificial" acciones={c ? <MenuAsistente c={c} /> : null} />;
   return (
     <header className="rw-m-barra">
       <AvatarIA lado={44} />
@@ -107,7 +111,7 @@ function Conversacion({ alCerrar, ruta, e }: { alCerrar: () => void; ruta: strin
     <>
       {/* Con un diálogo abierto, Escape cierra el diálogo y no el panel. */}
       <PanelDerecho etiqueta="Asistente de Clover" {...(c.dialogo ? {} : { alCerrar: salir })} className="rw-ia-panel">
-        <Barra alCerrar={salir} />
+        <Barra alCerrar={salir} c={c} />
         <div className={`rw-m-hilo rw-ia-hilo${soltar.soltando ? ' is-soltando' : ''}`} ref={hilo} tabIndex={0} role="region" aria-label="Mensajes con el asistente" {...soltar.props}>
           {contexto === 'crear-rifa' || contexto === 'video' ? <ContextoAsistente e={e} juego={juego} {...(contexto === 'crear-rifa' ? { paso: pasoDeRuta(ruta) } : {})} /> : null}
           {c.items.length ? (

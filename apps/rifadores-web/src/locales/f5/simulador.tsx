@@ -8,7 +8,7 @@
 import { useState, type ReactNode } from 'react';
 import { formatearPesos, formatearPorcentaje, type BorradorRifa, type ReglasRifa } from '@clover/datos-rifadores';
 import { Boton, Etiqueta, Icono, Segmentado } from '@clover/ui-web';
-import { Dialogo } from '@/locales/kit';
+import { Dialogo, useCelular } from '@/locales/kit';
 import { sinCortar } from './comun';
 import { cuentasR8, type CuentasR8, type FilaCuenta } from './cuentas';
 import { Enlace, Nota, SIN_AUTORIZACION } from './piezas';
@@ -28,7 +28,8 @@ export function TarjetaRegla({ c, reglas, valorPremio, calculando, combo = false
   const minimo = c.r?.premioMinimo ?? 0;
   const lleno = minimo ? Math.max(4, Math.min(98, (valorPremio / minimo) * 80)) : 4;
   const mal = !c.cumple;
-  const estado = calculando ? 'Calculando…' : mal ? `No cumple. Faltan ${c.falta} ${combo ? 'en premios' : 'de valor de premio'}.` : combo && !c.justo ? `Cumple. Te sobran ${formatearPesos(valorPremio - minimo)}.` : c.justo ? 'Cumple. Tu premio está justo en el mínimo.' : 'Cumple. Tu premio supera el mínimo.';
+  const celular = useCelular();
+  const estado = calculando ? 'Calculando…' : mal ? `No cumple. Faltan ${c.falta} ${combo ? 'en premios' : celular ? 'de valor en el premio' : 'de valor de premio'}.` : combo && celular ? `Cumple. Tu combo ${c.justo ? 'está justo en el' : 'supera el'} mínimo.` : combo && !c.justo ? `Cumple. Te sobran ${formatearPesos(valorPremio - minimo)}.` : c.justo ? 'Cumple. Tu premio está justo en el mínimo.' : 'Cumple. Tu premio supera el mínimo.';
   return (
     <section className={`rw-c-tarjeta rw-c-regla${mal ? ' is-mal' : ''}`} aria-label={sinCortar(`Regla del ${pm}`)}>
       <dl>
@@ -86,6 +87,7 @@ function Grupo({ titulo, filas, conOrigen }: { titulo?: string; filas: FilaCuent
 function TeQuedan({ c, escenario, alCambiar, calculando }: { c: CuentasR8; escenario: Escenario; alCambiar: (e: Escenario) => void; calculando: boolean }) {
   const e = c[escenario];
   const otro = c[escenario === 'todo' ? 'parcial' : 'todo'];
+  const celular = useCelular();
   return (
     <section className="rw-c-menta rw-c-quedan" aria-label="Lo que te queda">
       <Segmentado
@@ -101,11 +103,11 @@ function TeQuedan({ c, escenario, alCambiar, calculando }: { c: CuentasR8; escen
       <div className={calculando ? 'is-calculando' : undefined} aria-live="polite" aria-busy={calculando}>
         <p className="rw-c-quedan__rotulo">Te quedan</p>
         <p className="rw-c-quedan__cifra">{sinCortar(e.teQuedan)}</p>
-        <p className="rw-c-quedan__rotulo">{sinCortar(e.base)}</p>
+        <p className="rw-c-quedan__rotulo">{celular && c.despuesDe ? c.despuesDe : sinCortar(e.base)}</p>
         <p className="rw-c-quedan__otro">
           {sinCortar(`${otro.titulo}, te quedan ${otro.teQuedan}`)}
-          <br />
-          {c.despuesDe ?? (
+          {celular && c.despuesDe ? null : <br />}
+          {c.despuesDe ? (celular ? null : c.despuesDe) : (
             <>
               Ganancia estimada <b>{sinCortar(e.ganancia)}</b>, después del premio
             </>
@@ -148,6 +150,7 @@ export function DialogoCalculo({ c, reglas, escenario, alCambiar, alCerrar }: { 
 export function LateralCuentas({ c, reglas, calculando = false, inicial = null, previa }: { c: CuentasR8; reglas: ReglasRifa; calculando?: boolean; inicial?: Escenario | null; /** La vista previa, entre lo que te queda y las cuentas. */ previa?: ReactNode }) {
   const [escenario, setEscenario] = useState<Escenario>(inicial ?? 'todo');
   const [calculo, setCalculo] = useState(inicial !== null);
+  const celular = useCelular();
   if (!c.cumple) {
     return (
       <section className="rw-c-tarjeta rw-c-sin-cuentas" aria-label="Las cuentas">
@@ -174,7 +177,7 @@ export function LateralCuentas({ c, reglas, calculando = false, inicial = null, 
         </div>
         <p className="rw-c-pequeno">
           {c.notaAjuste} {NOTA_PORCENTAJES}
-          {c.despuesDe ? ' Los gastos de escritura y traspaso van aparte.' : ''}
+          {c.despuesDe && !celular ? ' Los gastos de escritura y traspaso van aparte.' : ''}
         </p>
         <Nota>{`${SIN_AUTORIZACION} Clover revisa tu identidad y el premio, y la aprueba a mano.`}</Nota>
       </section>

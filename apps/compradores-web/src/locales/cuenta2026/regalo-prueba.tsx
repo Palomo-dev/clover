@@ -10,14 +10,17 @@ import { useConsulta } from '@/datos/consulta';
 import { guardarArchivo } from '@/datos/documentos';
 import { useRepositorio } from '@/datos/proveedor';
 import { Marco, Migas, Pagina } from '@/locales';
+import { TituloGrande, useCelular } from '../f2/celular';
 import { Avisos, avisar, compartir } from '../f3/comunes';
 import { BarraAccion, Cargando, Columnas, Encabezado, Esqueleto, EsqueletoLista, EstadoCentrado, EstadoErrorCarga } from '../kit';
+import { CentradoCelular, EsperandoCelular, NoCargoCelular, PantallaRegalo, PruebaCelular } from './regalo-celular';
 import { FilaRegalo, Lista, mensajeError, rutaRegalo } from './regalo-piezas';
 
 const ICONOS: NombreIcono[] = ['candado', 'azar', 'check'];
 
 function Prueba({ prueba }: { prueba: PruebaRegalo }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const [ocupado, setOcupado] = useState(false);
   const descargar = async (que: 'lista' | 'documento') => {
     setOcupado(true);
@@ -30,6 +33,13 @@ function Prueba({ prueba }: { prueba: PruebaRegalo }) {
     }
   };
   const alCompartir = () => void compartir(rutaRegalo(prueba.id, '/prueba'), `Así se eligió: ${prueba.nombre}`);
+  if (celular)
+    return (
+      <>
+        <PruebaCelular prueba={prueba} ocupado={ocupado} descargar={(que) => void descargar(que)} compartir={alCompartir} />
+        <Avisos />
+      </>
+    );
   const lista = (texto: string, clase = '') => (
     <button type="button" className={`cl-btn ${clase}`} disabled={ocupado} onClick={() => void descargar('lista')}>
       <Icono nombre="descargar" tamano={20} />
@@ -132,7 +142,31 @@ export function PaginaPruebaRegalo() {
   const { regalo } = useParams<{ regalo: string }>();
   const id = decodeURIComponent(regalo);
   const c = useConsulta((r) => r.pruebaRegalo(id), [id]);
+  const celular = useCelular();
   const codigo = c.estado === 'error' && c.error instanceof ErrorDatos ? c.error.codigo : null;
+  if (celular)
+    return (
+      <PantallaRegalo atras={rutaRegalo(id)} conDock={c.estado === 'listo'} centrada={c.estado === 'error'}>
+        {c.estado === 'listo' ? (
+          <Prueba prueba={c.datos} />
+        ) : c.estado !== 'error' ? (
+          <>
+            <TituloGrande>Así se eligió</TituloGrande>
+            <EsperandoCelular etiqueta="Cargando la prueba" altos={[110, 240]} />
+          </>
+        ) : codigo === 'no_encontrado' ? (
+          <CentradoCelular icono="buscar" tono="gris" titulo="No encontramos esa prueba" texto="Revisa que el código esté completo." />
+        ) : codigo === 'paso_no_disponible' ? (
+          <CentradoCelular icono="reloj" tono="gris" titulo="Todavía no se elige" texto="La prueba sale aquí apenas se elija el regalo.">
+            <button type="button" className="cl-btn cl-btn--secundario" onClick={c.recargar}>
+              Volver a mirar
+            </button>
+          </CentradoCelular>
+        ) : (
+          <NoCargoCelular titulo="No pudimos cargar la prueba" alReintentar={c.recargar} />
+        )}
+      </PantallaRegalo>
+    );
   return (
     <Marco activa="boletos" pie sinPestanas={c.estado === 'listo'} celular={{ atras: rutaRegalo(id) }}>
       <Pagina className={c.estado === 'error' ? 'cw-llena' : 'cw-regalo'}>

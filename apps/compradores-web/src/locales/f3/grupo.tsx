@@ -9,14 +9,16 @@ import { Buscador } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Esqueleto, Icono, Responsable } from '@/locales';
-import { Av, avisar, compartir, Confirmar, copiar, FotoMini, MenuMas, miembrosDe, Modal, puedeCompartir } from './comunes';
+import { Av, avisar, compartir, Confirmar, copiar, FotoMini, MenuMas, miembrosDe, Modal, puedeCompartir, type OpcionMenu } from './comunes';
 import { CabeceraChat, conDias, FranjaSinEscribir, FranjaSinRed, Hilo, PanelContexto, Redactar, useMensajes } from './chat';
 import { claveDe, useHilo, useSilenciar } from './hilo';
-import { useReportar } from './reportar';
+import { useAlBloquear, useReportar } from './reportar';
 import { useMiFoto } from '@/datos/foto-propia';
 import { AvatarConversacion } from './bandeja';
 import { ElegirRifa, ErrorHilo, EsqueletoHilo, MensajeConAviso } from './uno-a-uno';
 import { InvitarAlGrupo } from './seguidos';
+import { NotaIcono, useCelular } from './celular';
+import { GrupoListoCelular, MiembrosCelular, RifasGrupoCelular } from './grupo-celular';
 import { QuierenEntrar } from '../cuenta2026/solicitudes';
 
 interface DatosGrupo {
@@ -32,6 +34,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
   const { comprador } = useSesion();
   const { refrescarBandeja } = useMensajes();
   const hilo = useHilo(conv.id);
+  const celular = useCelular();
   const g = useConsulta<DatosGrupo>(
     async (r) => {
       const grupo = await r.grupo(conv.id);
@@ -51,6 +54,8 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
   const [silenciado, alternarSilencio] = useSilenciar(conv);
   const [salir, setSalir] = useState(params.get('dialogo') === 'salir');
   const [fuera, setFuera] = useState(false);
+  // Salió desde el reporte.
+  useAlBloquear(conv.id, () => setFuera(true));
   const [listo, setListo] = useState(creado);
   // La marca de «recién creado» sale de la dirección: al recargar no vuelve el aviso.
   const cerrarListo = () => {
@@ -98,6 +103,20 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
       avisar(e instanceof ErrorDatos && e.message ? e.message : 'No pudimos quitar a esa persona. Intenta de nuevo.', 'error');
     }
   };
+  const opcionesDe = (m: Grupo['miembros'][number], alBloquear: () => void): OpcionMenu[] => [
+    { texto: 'Ver perfil', icono: 'perfil', alElegir: () => router.push(perfilDe(m.alias)) },
+    { texto: 'Escribirle', icono: 'mensajes', alElegir: () => void escribirle(m.id) },
+    { texto: 'Bloquear', icono: 'bloquear', alElegir: alBloquear },
+    {
+      texto: 'Reportar',
+      icono: 'reportar',
+      alElegir: () => {
+        setVerMiembros(false);
+        reportar('perfil', m.id);
+      },
+    },
+    ...(soyAdmin ? [{ texto: 'Quitar del grupo', icono: 'salir' as const, alElegir: () => void quitar(m.id, m.alias) }] : []),
+  ];
   const salirse = async () => {
     setSalir(false);
     try {
@@ -134,43 +153,55 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
           <MenuMas
             etiqueta={`Opciones de ${m.alias}`}
             ancho={240}
-            opciones={[
-              { texto: 'Ver perfil', icono: 'perfil', alElegir: () => router.push(perfilDe(m.alias)) },
-              { texto: 'Escribirle', icono: 'mensajes', alElegir: () => void escribirle(m.id) },
-              { texto: 'Bloquear', icono: 'bloquear', alElegir: () => void bloquear(m.id, m.alias) },
-              {
-                texto: 'Reportar',
-                icono: 'reportar',
-                alElegir: () => {
-                  setVerMiembros(false);
-                  reportar('perfil', m.id);
-                },
-              },
-              ...(soyAdmin
-                ? [
-                    {
-                      texto: 'Quitar del grupo',
-                      icono: 'salir' as const,
-                      alElegir: () => void quitar(m.id, m.alias),
-                    },
-                  ]
-                : []),
-            ]}
+            opciones={opcionesDe(m, () => void bloquear(m.id, m.alias))}
           />
         )}
       </li>
     );
   };
 
+  const verMiembrosHref = `/mensajes/${conv.id}?ver=miembros`;
+  const enCelular: OpcionMenu[] = [
+    ...(fuera ? [] : [{ texto: 'Invitar', apoyo: 'A quienes sigues o con un enlace', icono: 'seguir' as const, alElegir: () => setInvitar(true) }]),
+    { texto: 'Ver miembros y rifas', icono: 'usuarios', alElegir: () => router.push(verMiembrosHref) },
+    { texto: 'Silenciar', apoyo: 'No te avisamos de mensajes nuevos', icono: 'silencio', activo: silenciado, alElegir: alternarSilencio },
+    { texto: 'Reportar grupo', icono: 'reportar', alElegir: () => reportar('grupo', conv.id) },
+    ...(fuera ? [] : [{ texto: 'Salir del grupo', icono: 'salir' as const, alElegir: () => setSalir(true) }]),
+  ];
+  // En celular, los miembros y las rifas son sus propias pantallas.
+  const pantalla = celular ? params.get('ver') : null;
+  const rifasDelGrupo = g.datos?.rifas ?? {};
+
   return (
     <>
+      {pantalla === 'miembros' ? (
+        <MiembrosCelular
+          conv={conv}
+          grupo={grupo}
+          rifas={rifasDelGrupo}
+          lista={lista}
+          total={miembros}
+          yo={yo}
+          miFoto={miFoto}
+          fuera={fuera}
+          quierenEntrar={pidenEntrar}
+          opcionesGrupo={enCelular.filter((o) => o.icono !== 'usuarios')}
+          opcionesDe={opcionesDe}
+          alInvitar={() => setInvitar(true)}
+          alBloquear={(m) => void bloquear(m.id, m.alias)}
+        />
+      ) : pantalla === 'rifas' ? (
+        <RifasGrupoCelular conv={conv} grupo={grupo} rifas={rifasDelGrupo} opcionesGrupo={enCelular} />
+      ) : (
       <section className="cw-m-chat" aria-label="Grupo">
         <CabeceraChat
           avatar={<AvatarConversacion c={grupo?.foto ? { ...conv, foto: grupo.foto } : conv} tam={42} />}
           nombre={conv.nombre}
-          silenciado={silenciado}
+          silenciado={silenciado && 'Silenciado'}
           subtitulo={miembrosDe(miembros)}
           textoPanel="Miembros y rifas"
+          hrefCelular={verMiembrosHref}
+          enCelular={enCelular}
           opciones={[
             { texto: 'Invitar', icono: 'seguir', alElegir: () => setInvitar(true) },
             { texto: 'Silenciar', icono: 'silencio', activo: silenciado, alElegir: alternarSilencio },
@@ -179,18 +210,21 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
           ]}
         />
         <FranjaSinRed />
-        <p className="cw-m-reglas" role="note">
-          <Icono nombre="info" tam={20} />
-          Nada de ventas por fuera de Clover, teléfonos ni enlaces de pago.
-        </p>
-        {/* Sin panel al lado, quien administra las ve encima del chat. */}
-        {pidenEntrar && <div className="cw-m-entran26">{pidenEntrar}</div>}
+        {!celular && (
+          <p className="cw-m-reglas" role="note">
+            <Icono nombre="info" tam={20} />
+            Nada de ventas por fuera de Clover, teléfonos ni enlaces de pago.
+          </p>
+        )}
+        {/* Sin panel al lado, quien administra las ve encima del chat. En celular están en «Miembros». */}
+        {pidenEntrar && !celular && <div className="cw-m-entran26">{pidenEntrar}</div>}
         {hilo.consulta.estado === 'error' ? (
           <ErrorHilo titulo="No cargó el grupo" alReintentar={hilo.consulta.recargar} />
         ) : hilo.consulta.estado === 'cargando' ? (
           <EsqueletoHilo />
         ) : (
           <Hilo etiqueta="Mensajes del grupo" cuenta={hilo.todos.length} enviados={hilo.enviados}>
+            {celular && <NotaIcono icono="info">Nada de ventas por fuera de Clover, teléfonos ni enlaces de pago.</NotaIcono>}
             {conDias(
               hilo.todos,
               (m) => {
@@ -214,7 +248,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
           <FranjaSinEscribir texto="Ya no eres parte de este grupo." />
         ) : (
           <Redactar
-            marcador="Escribe un mensaje"
+            marcador={celular ? 'Escribe al grupo' : 'Escribe un mensaje'}
             alEnviar={(t) => void hilo.enviar(t)}
             adjuntar={{
               alElegirFoto: (f) => void hilo.adjuntar({ tipo: 'texto', texto: f.name, imagen: URL.createObjectURL(f) }, (idCliente) => repo.enviarMensaje(conv.id, '', { fotos: [f], idCliente })),
@@ -223,6 +257,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
           />
         )}
       </section>
+      )}
 
       <PanelContexto titulo={conv.nombre}>
         {pidenEntrar}
@@ -302,7 +337,8 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
           alElegir: () => void salirse(),
         }}
       />
-      <Modal abierto={listo} alCerrar={cerrarListo} titulo="Tu grupo está listo" ancho={480}>
+      {celular && <GrupoListoCelular abierto={listo} alCerrar={cerrarListo} nombre={conv.nombre} invitados={invitados} enlace={conEnlace ? enlace : undefined} />}
+      <Modal abierto={listo && !celular} alCerrar={cerrarListo} titulo="Tu grupo está listo" ancho={480}>
         <p>
           {invitados > 0 && `Invitamos a ${invitados} ${invitados === 1 ? 'persona' : 'personas'}. `}
           {conEnlace
@@ -328,7 +364,7 @@ export function ChatGrupo({ conv }: { conv: Conversacion }) {
           </button>
         </div>
       </Modal>
-      <InvitarAlGrupo abierto={invitar} alCerrar={() => setInvitar(false)} enlace={enlace} grupo={conv.nombre} grupoId={conv.id} />
+      <InvitarAlGrupo abierto={invitar} alCerrar={() => setInvitar(false)} enlace={enlace} grupo={conv.nombre} grupoId={conv.id} miembros={lista.map((m) => m.id)} />
       <ElegirRifa
         abierto={compartirRifa}
         alCerrar={() => setCompartirRifa(false)}

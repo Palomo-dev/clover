@@ -18,7 +18,8 @@ import { useAsistente } from './contexto';
 import { Enlace, ErrorTexto, VistaPrevia } from './piezas';
 import { errorMinimo, maximoMinimo, precioTopeMinima, topesDe } from './minima';
 import { arreglosCombo, topesCombo } from './combo';
-import { ListaPremios } from './combo-piezas';
+import { useCelular } from '@/locales/kit';
+import { ListaPremios, MosaicoCombo } from './combo-piezas';
 import { DialogoMinima, FilaMinima } from './minima-dialogos';
 import { cuentasDe, LateralCuentas, TarjetaRegla } from './simulador';
 
@@ -79,6 +80,7 @@ export function R8Numeros() {
   const router = useRouter();
   const variante = useVariante();
   const { borrador: b, reglas } = a;
+  const celular = useCelular();
   const [precioTexto, setPrecioTexto] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** El límite se dice como error de la cantidad si fue lo último que se cambió. */
@@ -117,7 +119,8 @@ export function R8Numeros() {
   const conCuentas = !!c?.listas && !!b.boletos;
   const textoCampo = precioTexto ?? (b.precio ? agruparMiles(b.precio) : '');
   const errorDeCantidad = incumple && ultimo === 'cantidad' && reglas && b.boletos ? errorCantidad(valor, b.boletos, reglas.porcentajes, que) : null;
-  const mensaje = incumple ? (errorDeCantidad ? null : c.errorPrecio) : error;
+  // En celular el error va siempre bajo el precio, como en la app.
+  const mensaje = incumple ? (errorDeCantidad ? (celular ? errorDeCantidad : null) : c.errorPrecio) : error;
   const topes = topesDe(reglas);
   const minimo = b.compraMinima?.cantidad ?? 1;
   const conMinima = maximoMinimo(b.precio, topes) >= 2;
@@ -183,8 +186,20 @@ export function R8Numeros() {
           />
         ) : null
       }
-      lateral={combo && incumple ? <ListaPremios titulo="Lo que lleva hoy" premios={combo.premios} /> : conCuentas && reglas ? <LateralCuentas c={c} reglas={reglas} calculando={calculando} inicial={inicial} previa={minimo > 1 && conMinima ? <VistaPrevia hasta="numeros" borrador={b} /> : null} /> : <VistaPrevia hasta="numeros" borrador={b} />}
+      lateral={celular && combo && incumple ? null : combo && incumple ? <ListaPremios titulo="Lo que lleva hoy" premios={combo.premios} /> : conCuentas && reglas ? <LateralCuentas c={c} reglas={reglas} calculando={calculando} inicial={inicial} previa={minimo > 1 && conMinima ? <VistaPrevia hasta="numeros" borrador={b} /> : null} /> : <VistaPrevia hasta="numeros" borrador={b} />}
     >
+      {celular && combo ? (
+        <div className="rw-co-suman">
+          <MosaicoCombo premios={combo.premios} className="rw-co-suman__mosaico" />
+          <p>
+            {combo.premios.length === 1 ? 'El premio vale' : `Los ${combo.premios.length} premios suman`}
+            <b>{sinCortar(formatearPesos(combo.suma))}</b>
+          </p>
+          <Enlace href="/crear/premio?sigue=1" etiqueta="Cambiar los premios">
+            Cambiar
+          </Enlace>
+        </div>
+      ) : null}
       <div className="cl-campo">
         <h2 className="rw-c-rotulo" id="r8-cantidad-et">
           Cantidad de boletos
@@ -199,7 +214,7 @@ export function R8Numeros() {
             a.cambiar((x) => ({ ...x, boletos: n }));
           }}
         />
-        <ErrorTexto>{errorDeCantidad}</ErrorTexto>
+        <ErrorTexto>{celular ? null : errorDeCantidad}</ErrorTexto>
         {tamano ? <p className="cl-campo__ayuda">{ayudaCantidad(tamano)}</p> : null}
       </div>
       <div className={`cl-campo${mensaje ? ' is-error' : ''}`}>

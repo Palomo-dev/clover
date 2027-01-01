@@ -282,10 +282,6 @@
 }
 @media (max-width:767px){
   .cw-pago .cw-com__form > .cw-filas-premio + div.cw-pago__dato.cw-pago__dato{margin-top:12px}
-  .cw-uncombo__tuyo{margin-top:24px}
-  .cw-uncombo__tuyo p{display:flex;align-items:center;gap:14px;margin-top:12px;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
-  .cw-uncombo__tuyo .cl-numero{flex:none;min-height:56px;padding:0 20px;font-size:1.375rem}
-  .cw-uncombo__si-sale{display:flex;align-items:center;gap:12px;margin-top:16px;padding:16px 18px;border-radius:var(--cl-esquina-tarjeta);background:var(--cl-energia);color:var(--cl-sobre-energia);font-size:.9375rem;line-height:1.3125rem;font-weight:600}
 }
 
 /* ---- Boleto recién comprado: los otros y lo que te llevas ---- */
@@ -653,12 +649,6 @@ a.cw-c3__fila{color:inherit;text-decoration:none}
   .cw-caso .cw-premio:has(.cw-caso__promesas) .cw-caso__premio{order:1}
   .cw-caso .cw-premio:has(.cw-caso__promesas) .cw-caso__promesas{order:2;align-self:stretch;width:auto;max-width:none;margin:0}
   .cw-caso .cw-premio:has(.cw-caso__promesas) .cw-enlaces{order:3}
-}
-
-/* En celular el rifador y su lotería no caben en una línea: van en dos y ninguno se corta. */
-@media (max-width:767px){
-  .cl-rifa--vertical .cl-rifa__rifador{flex-direction:column;align-items:flex-start;gap:0}
-  .cl-rifa--vertical .cl-rifa__rifador > [aria-hidden]{display:none}
 }
 
 /* Una cifra con su signo no se parte entre dos renglones. */

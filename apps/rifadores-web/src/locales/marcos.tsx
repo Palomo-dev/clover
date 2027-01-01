@@ -24,7 +24,6 @@ import {
   BarraSuperior,
   BarraTableta,
   CabeceraCelular,
-  InvitacionApp,
   MenuLado,
   Pie,
   useDatosMenu,
@@ -63,8 +62,6 @@ export interface PropsMarco {
   menu?: DatosMenu;
   /** Campana con punto: hay notificaciones nuevas. */
   avisos?: boolean;
-  /** Invitación a la app, solo en celular. */
-  invitacion?: boolean;
   /** Pie con juego responsable. Por defecto sí; con `sinContenido`, no. */
   pie?: boolean;
   /** Sin la barra de abajo en tableta y celular (conversación abierta, o una página con `BarraAccion`). */
@@ -87,7 +84,6 @@ export function Marco({
   sinCabeceraEnMovil,
   menu,
   avisos = false,
-  invitacion,
   pie = !sinContenido,
   sinBarra,
   menuAngosto,
@@ -102,6 +98,9 @@ export function Marco({
   const cerrarCrear = useCallback(() => setCreando(false), []);
   const cerrarAsistente = useCallback(() => setAsistente(false), []);
 
+  // Como en la app: la firma va solo en Inicio; Mis rifas, Mensajes y Perfil empiezan con su título grande.
+  const sinCabeza = !celular && (activo === 'rifas' || activo === 'mensajes' || activo === 'perfil');
+
   const cabeza =
     titulo !== undefined || migas || acciones ? (
       <div className={sinCabeceraEnMovil ? 'rw-solo-escritorio' : undefined}>
@@ -112,13 +111,12 @@ export function Marco({
 
   return (
     <ProveedorAvisos fijo={avisos}>
-      <div className={`rw-raiz rw-sitio${sinBarra === true ? '' : ' rw-con-barra'}${sinBarra === 'celular' ? ' es-barra-tableta' : ''}`}>
+      <div className={`rw-raiz rw-sitio${sinBarra === true ? '' : ' rw-con-barra'}${sinBarra === 'celular' ? ' es-barra-tableta' : ''}${sinCabeza ? ' rw-sin-cabeza' : ''}`}>
         <MenuLado activo={activo} mensajes={mensajes} alCrear={crear} {...(menuAngosto ? { angosto: true } : {})} />
         <div className="rw-sitio__cuerpo">
           <div className="rw-cabeza-fija">
             <BarraSuperior datos={datos} asistente={ruta === '/asistente' ? undefined : { abierto: asistente, alternar: () => setAsistente((v) => !v) }} />
-            <CabeceraCelular datos={datos} {...(celular ?? {})} />
-            {invitacion ? <InvitacionApp /> : null}
+            {sinCabeza ? null : <CabeceraCelular {...(celular ?? {})} />}
           </div>
           {sinContenido ? (
             <div id="contenido" className="rw-propio">

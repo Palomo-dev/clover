@@ -10,13 +10,14 @@ import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Marco, Migas, Pagina } from '@/locales';
 import { Av, AvGrupo, Avisos, avisar, compartir, Confirmar, FotoMini, miembrosDe, Modal } from '../f3/comunes';
-import { useExigirSesion } from '../f3/sesion';
+import { useCelular, useSesionDePagina } from '../f3/celular';
 import { Columnas, Encabezado, EsqueletoLista, EstadoCentrado, EstadoErrorCarga } from '../kit';
 import { DibujoGusto } from './gustos';
+import { ComunidadCelular, EnlaceGrupoCelular, InvitarAGrupoCelular, TuGenteCelular } from './gente-celular';
 import { mensajeError, nombreCorto } from './regalo-piezas';
+import { rutaPersona } from './rutas-gente';
 
-export const rutaPersona = (p: Pick<Persona, 'id' | 'tipo' | 'nombre' | 'alias'>, desde: string) =>
-  p.tipo === 'rifador' ? `/rifadores/${p.id}?desde=${desde}` : `/compradores/${encodeURIComponent(p.alias ?? p.nombre)}?desde=${desde}`;
+export { rutaPersona };
 
 /** Lleva al chat que ya existe con esa persona, o a uno nuevo. */
 export function useEscribirle() {
@@ -75,6 +76,7 @@ function FilaPersona({ p, desde, children }: { p: Persona; desde: string; childr
 export function TuGente({ vista }: { vista: VistaGente }) {
   const { comprador, cargando } = useSesion();
   const [grupo, setGrupo] = useState<VistaGente>(vista);
+  const celular = useCelular();
   const c = useConsulta(
     async (r) => {
       const [amigos, seguidos, seguidores] = await Promise.all([r.amigos(), r.seguidos(), r.seguidores()]);
@@ -88,9 +90,9 @@ export function TuGente({ vista }: { vista: VistaGente }) {
   const escribirle = useEscribirle();
   const [dejar, setDejar] = useState<Persona | null>(null);
 
-  if (c.estado === 'cargando') return <EsqueletoLista filas={4} />;
-  if (c.estado === 'error') return <EstadoErrorCarga titulo="No cargó tu gente" alReintentar={c.recargar} />;
-  const { amigos, seguidos, seguidores } = c.datos;
+  if (!celular && c.estado === 'cargando') return <EsqueletoLista filas={4} />;
+  if (!celular && c.estado === 'error') return <EstadoErrorCarga titulo="No cargó tu gente" alReintentar={c.recargar} />;
+  const { amigos, seguidos, seguidores } = c.estado === 'listo' ? c.datos : { amigos: [], seguidos: [], seguidores: [] };
   const rifadores = seguidos.filter((p) => p.tipo === 'rifador');
   const deAmigos = new Set(amigos.map((p) => p.id));
   const meSiguen = seguidores.filter((p) => !deAmigos.has(p.id));
@@ -121,6 +123,42 @@ export function TuGente({ vista }: { vista: VistaGente }) {
     ['rifadores', 'Rifadores', rifadores.filter((p) => sigue({ ...p, loSigo: true })).length],
     ['seguidores', 'Seguidores', seguidores.length],
   ];
+
+  const preguntaDejar = (
+    <Confirmar
+      abierto={dejar !== null}
+      alCerrar={() => setDejar(null)}
+      titulo={`¿Dejar de seguir a ${dejar?.nombre ?? ''}?`}
+      texto={dejar?.tipo === 'rifador' ? 'Sus videos ya no aparecerán primero en Descubrir.' : 'Si te escribe, le llega como solicitud. No le avisamos.'}
+      confirmar={{
+        texto: 'Dejar de seguir',
+        alElegir: () => {
+          if (dejar) void seguir(dejar, false);
+          setDejar(null);
+        },
+      }}
+    />
+  );
+
+  if (celular)
+    return (
+      <TuGenteCelular
+        vista={grupo}
+        alCambiar={setGrupo}
+        alias={comprador?.alias ?? ''}
+        datos={
+          c.estado === 'cargando'
+            ? null
+            : c.estado === 'error'
+              ? 'error'
+              : { amigos, meSiguen, soloYo, rifadores, seguidores, esAmigo: (p) => p.esAmigo || deAmigos.has(p.id), cuentas: { amigos: chips[0]?.[2] ?? 0, rifadores: chips[1]?.[2] ?? 0, seguidores: chips[2]?.[2] ?? 0 } }
+        }
+        alReintentar={c.recargar}
+        botonSeguir={botonSeguir}
+        botonEscribir={botonEscribir}
+        capas={preguntaDejar}
+      />
+    );
 
   return (
     <>
@@ -208,19 +246,7 @@ export function TuGente({ vista }: { vista: VistaGente }) {
           <EstadoCentrado nivel={2} icono="usuarios" titulo="Todavía nadie te sigue" texto="Comparte tu perfil con quien quieras tener cerca." acciones={<BotonCompartirPerfil />} />
         ))}
 
-      <Confirmar
-        abierto={dejar !== null}
-        alCerrar={() => setDejar(null)}
-        titulo={`¿Dejar de seguir a ${dejar?.nombre ?? ''}?`}
-        texto={dejar?.tipo === 'rifador' ? 'Sus videos ya no aparecerán primero en Descubrir.' : 'Si te escribe, le llega como solicitud. No le avisamos.'}
-        confirmar={{
-          texto: 'Dejar de seguir',
-          alElegir: () => {
-            if (dejar) void seguir(dejar, false);
-            setDejar(null);
-          },
-        }}
-      />
+      {preguntaDejar}
     </>
   );
 }
@@ -343,7 +369,7 @@ function TarjetaGrupo({ g, entradas }: { g: GrupoResumen; entradas: ReturnType<t
 const MINIMO = 3;
 
 export function PaginaComunidad() {
-  const { comprador, cargando } = useExigirSesion('/comunidad');
+  const { comprador, cargando, celular, invitar } = useSesionDePagina('/comunidad');
   const [texto, setTexto] = useState('');
   const [buscado, setBuscado] = useState('');
   const q = texto.trim();
@@ -368,6 +394,9 @@ export function PaginaComunidad() {
   const b = useConsulta(async (r) => (comprador && buscado.length >= MINIMO ? r.buscarEnComunidad(buscado) : null), [comprador?.id, buscado]);
   const { sigue, seguir } = useSeguimiento();
   const entradas = useEntrarAGrupo();
+
+  if (celular)
+    return <ComunidadCelular invitar={invitar} alias={comprador?.alias} texto={texto} setTexto={setTexto} minimo={MINIMO} buscado={buscado} inicio={c} busqueda={b} sigue={sigue} seguir={seguir} entradas={entradas} />;
 
   const personas = (lista: Persona[], rifas: Record<string, Rifa> = {}) => (
     <ul className="cw-personas26">
@@ -494,6 +523,8 @@ export function PaginaEnlaceGrupo({ codigo }: { codigo: string }) {
   const c = useConsulta((r) => r.grupoPorEnlace(codigo), [codigo, comprador?.id], { activa: !cargando });
   const entradas = useEntrarAGrupo();
   const volver = `/ingresar?volver=${encodeURIComponent(`/g/${encodeURIComponent(codigo)}`)}`;
+  const celular = useCelular();
+  if (celular) return <EnlaceGrupoCelular codigo={codigo} c={c} cargando={cargando} conSesion={Boolean(comprador)} entradas={entradas} />;
 
   const cuerpo = () => {
     if (c.estado === 'cargando' || cargando) return <EsqueletoLista filas={2} />;
@@ -589,6 +620,10 @@ export function DialogoInvitarAGrupo({ abierto, alCerrar, persona, yaEsta }: { a
   };
   const lista = c.datos ?? [];
   const puede = lista.some((g) => !yaEsta.includes(g.id));
+  const celular = useCelular();
+  if (celular) {
+    return <InvitarAGrupoCelular abierto={abierto} alCerrar={alCerrar} alias={persona.alias} grupos={c} yaEsta={yaEsta} elegido={elegido} alElegir={setElegido} ocupado={ocupado} fallo={fallo} alInvitar={() => void invitar()} />;
+  }
   return (
     <Modal
       abierto={abierto}

@@ -5,9 +5,14 @@ import Link from 'next/link';
 import { agruparRegalos, etapaRegalo, fecha, type EtapaRegalo, type Regalo } from '@clover/datos-compradores';
 import { Etiqueta, Icono } from '@clover/ui-web';
 import { useConsulta, useDemo } from '@/datos/consulta';
-import { useExigirSesion } from '../f3/sesion';
+import { useSesion } from '@/datos/proveedor';
+import { TituloGrande, useCelular } from '../f2/celular';
+import { Avisos } from '../f3/comunes';
+import { useRequiereSesion } from '../f2/piezas';
+import { InvitaCelular, useInvitar } from '../f2/sin-sesion';
 import { Cargando, Encabezado, Esqueleto, EsqueletoLista, EstadoCentrado } from '../kit';
 import { MarcoAjustes } from './marco-ajustes';
+import { CentradoCelular, EsperandoCelular, NoCargoCelular, PantallaRegalo, RegalosCelular } from './regalo-celular';
 import { FilaRegalo, Lista, enFrase, nombreCorto, pegarPesos, rutaRegalo, tituloMio } from './regalo-piezas';
 
 /** Qué se le pide o se le cuenta en el bloque de arriba. */
@@ -111,11 +116,37 @@ function Vista({ lista }: { lista: Regalo[] }) {
 }
 
 export function TusRegalos() {
-  const { comprador } = useExigirSesion('/perfil/regalos');
+  const celular = useCelular();
+  useRequiereSesion(celular);
+  const { comprador } = useSesion();
+  const invitar = useInvitar();
   const demo = useDemo();
   const c = useConsulta((r) => r.regalos(), [comprador?.id], { activa: Boolean(comprador) });
   const lista = c.estado === 'listo' && demo !== 'vacio' ? c.datos : [];
   const { pendientes, pronto, anteriores } = agruparRegalos(lista, new Date());
+  const vacio = pendientes.length + pronto.length + anteriores.length === 0;
+  if (invitar) return <InvitaCelular texto="Tus regalos están en tu cuenta. Con tu celular basta." />;
+  if (celular)
+    return (
+      <PantallaRegalo atras="/perfil" centrada={c.estado === 'error' || (c.estado === 'listo' && vacio)} fuera={<Avisos />}>
+        {c.estado === 'error' ? (
+          <NoCargoCelular titulo="No pudimos cargar tus regalos" texto="Lo que te salió sigue siendo tuyo. Revisa tu conexión e intenta otra vez." alReintentar={c.recargar} />
+        ) : c.estado !== 'listo' ? (
+          <>
+            <TituloGrande detalle="Los que te salieron y los que vienen.">Tus regalos</TituloGrande>
+            <EsperandoCelular etiqueta="Cargando tus regalos" altos={[180, 76, 76, 76]} />
+          </>
+        ) : vacio ? (
+          <CentradoCelular icono="regalo" titulo="Aquí van tus regalos" texto="Algunos rifadores regalan bonos o productos entre quienes ya les compraron. Si te sale uno, te avisamos.">
+            <Link className="cl-btn" href="/perfil">
+              Volver a mi perfil
+            </Link>
+          </CentradoCelular>
+        ) : (
+          <RegalosCelular lista={lista} llamado={llamado} />
+        )}
+      </PantallaRegalo>
+    );
   return (
     <MarcoAjustes activa="regalos" titulo="Tus regalos" className="cw-regalos">
       {c.estado === 'error' ? (
@@ -140,7 +171,7 @@ export function TusRegalos() {
             </div>
           </Cargando>
         </>
-      ) : pendientes.length + pronto.length + anteriores.length === 0 ? (
+      ) : vacio ? (
         <EstadoCentrado
           icono="regalo"
           titulo="Aquí van tus regalos"

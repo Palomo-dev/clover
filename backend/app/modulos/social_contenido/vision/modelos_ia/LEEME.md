@@ -98,9 +98,12 @@ Medido el 2026-12-30 con fotos que no estudió. «Avisa» es por foto, contando 
 | Foto entera donde sale un menor (229) | 65 % | 16 % si sale un adulto parecido (234); 3 % en otras |
 | Arma de fuego o blanca (312) | 86 % | 11 % en objetos que se parecen (208); 1 % en lo demás (260) |
 | Desnudo, en 4.884 fotos normales | sin medir | 2,5 % en una foto; 0,5 % muy claro |
+| Desnudo mirado tres veces, en 400 fotos normales en vertical | sin medir | 1,2 % en una foto; 0 % muy claro (antes 0,25 %) |
 
 - **Los adolescentes se le pasan más de la mitad de las veces.** No reemplaza a quien revisa ni a los reportes.
 - **Cuántos desnudos nota no lo midió Clover**: habría que juntar esas fotos. Sus autores dicen que acierta el 98,6 % en su propio examen.
+- **Lo que parece un desnudo se mira tres veces** (aplastado, completo y el centro) y cuenta el promedio: un sofá o una mano cerca de la cámara,
+  aplastados, parecían piel. Solo lo muy claro frena el video; una duda sale en amarillo con el segundo, para que una persona lo mire.
 - **De dónde salieron:** 5.400 caras de [FairFace](https://github.com/joojs/fairface) (CC BY 4.0), la mitad dañadas como las de un celular, y 4.884
   fotos de Open Images V7 (CC BY 2.0), con su lista en `scripts/fotos_capa_cuidado.csv.gz`. Ninguna se guarda aquí.
 - **Tiempo:** entre 25 y 31 segundos por video, contando el producto y la voz, y cerca de 1 GB de memoria, con el procesador de un computador de

@@ -44,15 +44,15 @@ export const esVecino = (lugar: LugarVenta | undefined, codigo: string): boolean
 
 export type PasoUbicacion = { tipo: 'confirma' } | { tipo: 'no' } | { tipo: 'borde'; municipio?: string } | { tipo: 'fuera'; lugares: LugaresDeError };
 
-const y = (a: string, b: string) => `${a} ${/^h?i(?![aeo])/i.test(b) ? 'e' : 'y'} ${b}`;
+export const y = (a: string, b: string) => `${a} ${/^h?i(?![aeo])/i.test(b) ? 'e' : 'y'} ${b}`;
 
-const minutos = (seg: number | null | undefined) => {
+export const minutos = (seg: number | null | undefined) => {
   if (typeof seg !== 'number' || seg <= 0) return '';
   const m = Math.max(1, Math.floor(seg / 60));
   return ` Tus números siguen reservados ${m} ${m === 1 ? 'minuto' : 'minutos'}.`;
 };
 
-function DialogoActivar({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
+export function DialogoActivar({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
   return (
     <Dialogo
       abierto={abierto}

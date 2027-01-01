@@ -17,7 +17,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { conInvitado, type Comprador, type RepositorioCompradores } from '@clover/datos-compradores';
-import { ESCENAS_CONTROL, crearRepositorioEjemplo, type EscenaControl } from '@clover/datos-compradores/ejemplo';
+import { ESCENAS_CONTROL, ESCENAS_VIVO, crearRepositorioEjemplo, type EscenaControl, type OpcionesVivoEjemplo } from '@clover/datos-compradores/ejemplo';
 import { crearRepositorioApi } from '@clover/datos-compradores/api';
 import { guardaDeSesion } from '@clover/tokens/red';
 import { AvisoInvitado } from '@/locales/aviso-invitado';
@@ -72,6 +72,14 @@ function escenaControl(): EscenaControl | undefined {
   return ESCENAS_CONTROL.find((e) => e === pedida);
 }
 
+/** Con datos de ejemplo, `?vivo=` pone el en vivo de la moto en ese momento (ver `ESCENAS_VIVO`). */
+function escenaVivo(): OpcionesVivoEjemplo {
+  if (typeof window === 'undefined') return {};
+  const pedida = new URLSearchParams(window.location.search).get('vivo');
+  const escena = ESCENAS_VIVO.find((e) => e === pedida);
+  return escena ? { escenas: { 'moto-yamaha-mt03': escena } } : {};
+}
+
 /** Repositorio según el entorno (el de ejemplo vive en memoria). */
 function crearSegunEntorno(): RepositorioCompradores {
   const modo = process.env.NEXT_PUBLIC_CLOVER_DATOS ?? 'ejemplo';
@@ -91,7 +99,7 @@ function crearSegunEntorno(): RepositorioCompradores {
       },
     });
   }
-  return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), rifasNuevas: true, alPerderSesion, control: escenaControl() });
+  return crearRepositorioEjemplo({ latenciaMs: 300, sesionIniciada: sesionGuardada(), rifasNuevas: true, alPerderSesion, control: escenaControl(), vivo: escenaVivo() });
 }
 
 /** Nota `sesion_reemplazada` en cualquier llamada y, sin cuenta, deja en este navegador lo que la persona sigue, guarda y le gusta. */
@@ -114,7 +122,10 @@ export function ponerRepositorio(repo: RepositorioCompradores | null): void {
 export const ensayo = process.env.NEXT_PUBLIC_CLOVER_ENSAYO === '1';
 
 interface ContextoSesion {
+  /** Quien ya tiene su cuenta completa. Con el código confirmado y sin sus datos todavía no es nadie: va en `porTerminar`. */
   comprador: Comprador | null;
+  /** Confirmó su código y salió antes de dar sus datos: sigue sin cuenta y /ingresar retoma en ese paso. */
+  porTerminar: Comprador | null;
   /** true mientras se averigua si hay sesión. */
   cargando: boolean;
   refrescar: () => Promise<void>;
@@ -126,14 +137,16 @@ interface ContextoSesion {
 const Contexto = createContext<ContextoSesion | null>(null);
 
 export function ProveedorDatos({ children }: { children: ReactNode }) {
-  const [comprador, setComprador] = useState<Comprador | null>(null);
+  const [sesion, setSesion] = useState<Comprador | null>(null);
+  const comprador = sesion?.porCompletar ? null : sesion;
+  const porTerminar = sesion?.porCompletar ? sesion : null;
   const [cargando, setCargando] = useState(true);
 
   const refrescar = useCallback(async () => {
     try {
-      setComprador(await obtenerRepositorio().sesion());
+      setSesion(await obtenerRepositorio().sesion());
     } catch {
-      setComprador(null);
+      setSesion(null);
     } finally {
       setCargando(false);
     }
@@ -145,8 +158,8 @@ export function ProveedorDatos({ children }: { children: ReactNode }) {
     obtenerRepositorio()
       .sesion()
       .then(
-        (c) => vigente && (setComprador(c), setCargando(false)),
-        () => vigente && (setComprador(null), setCargando(false)),
+        (c) => vigente && (setSesion(c), setCargando(false)),
+        () => vigente && (setSesion(null), setCargando(false)),
       );
     return () => {
       vigente = false;
@@ -163,7 +176,7 @@ export function ProveedorDatos({ children }: { children: ReactNode }) {
         } catch {
           /* almacenamiento bloqueado */
         }
-        setComprador(null);
+        setSesion(null);
       }),
     [],
   );
@@ -171,7 +184,7 @@ export function ProveedorDatos({ children }: { children: ReactNode }) {
   const salir = useCallback(async () => {
     await obtenerRepositorio().cerrarSesion();
     window.localStorage.setItem(CLAVE_SESION, 'no');
-    setComprador(null);
+    setSesion(null);
   }, []);
 
   const marcarIngreso = useCallback(async () => {
@@ -180,8 +193,8 @@ export function ProveedorDatos({ children }: { children: ReactNode }) {
   }, [refrescar]);
 
   const valor = useMemo(
-    () => ({ comprador, cargando, refrescar, salir, marcarIngreso }),
-    [comprador, cargando, refrescar, salir, marcarIngreso],
+    () => ({ comprador, porTerminar, cargando, refrescar, salir, marcarIngreso }),
+    [comprador, porTerminar, cargando, refrescar, salir, marcarIngreso],
   );
   return (
     <Contexto.Provider value={valor}>
@@ -201,7 +214,7 @@ export function useSesion(): ContextoSesion {
   const c = useContext(Contexto);
   const hidratado = useHidratado();
   if (!c) throw new Error('useSesion debe usarse dentro de ProveedorDatos');
-  if (!hidratado) return { ...c, comprador: null, cargando: true };
+  if (!hidratado) return { ...c, comprador: null, porTerminar: null, cargando: true };
   return c;
 }
 

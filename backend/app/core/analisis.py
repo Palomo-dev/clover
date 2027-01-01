@@ -22,6 +22,10 @@ class AnalisisNoDisponible(Exception):
     """No hubo respuesta. Vale la pena volver a intentar."""
 
 
+# De «no salen armas ni desnudos»: con más que esto es una duda; con esto o menos, se ve claro.
+CLARO_PB = 5000
+
+
 class AnalisisEnCurso(AnalisisNoDisponible):
     """El reconocedor todavía lo está mirando."""
 

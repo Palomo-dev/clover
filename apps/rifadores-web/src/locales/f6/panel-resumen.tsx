@@ -2,7 +2,7 @@
 
 /** R14 · Pestaña «Resumen»: el recaudo con los últimos siete días, lo que hay por vender, lo que viene y las garantías. */
 import { useEffect, useState } from 'react';
-import { diaSemana, textoLugar, formatearCantidad, formatearFecha, formatearHora, formatearPesos, numeroBoleto, type CompraMinima, type Entrega, type InstanteISO, type Liquidacion, type ReglasRifa, type ResultadoSorteo, type ResumenVentas, type Rifa, type SelloBoletos } from '@clover/datos-rifadores';
+import { diaSemana, textoLugar, formatearCantidad, formatearFecha, formatearHora, formatearPesos, numeroBoleto, type CompraMinima, type Entrega, type InstanteISO, type Liquidacion, type ReglasRifa, type ResultadoSorteo, type ResumenVentas, type Rifa, type SelloBoletos, type VivoDeRifa } from '@clover/datos-rifadores';
 import { Icono, InsigniaVerificado, TextoApp, useIdioma } from '@clover/ui-web';
 import { letrasDe } from '@/locales/kit';
 import { sinCortar } from '../f5/comun';
@@ -11,6 +11,7 @@ import { EnlaceRifa } from './compartir';
 import type { GarantiaRifa } from './panel-dialogos';
 import { MinimaPanel, promedioCompra, QuePremioAtrae } from './panel-partes';
 import { FilaPanel, ListaPanel, sinPartir, textoBoletos } from './panel-piezas';
+import { BloqueVivo } from '../vivo/bloque';
 
 /** `N días HH:MM:SS`. */
 export function formatearCuenta(segundos: number): string {
@@ -78,6 +79,8 @@ export interface PropsResumen {
   entrega: Entrega | null;
   liquidacion: Liquidacion | null;
   sello: SelloBoletos | null;
+  /** El en vivo; `null` si la rifa no está en venta o no se pudo leer. */
+  vivo: VivoDeRifa | null;
   garantias: readonly GarantiaRifa[];
   rutaSorteo: string;
   rutas: { entrega: string; pago: string; compradores: string; resumen: string };
@@ -216,7 +219,8 @@ export function PestanaResumen(p: PropsResumen) {
         </section>
   );
   return (
-    <div className={`rw-p-resumen${vieneAlLado ? ' rw-p-resumen--lado' : ''}`}>
+    <div className={`rw-p-resumen${vieneAlLado ? ' rw-p-resumen--lado' : ''}${p.vivo ? ' rw-p-resumen--vivo' : ''}`}>
+      {p.vivo ? <BloqueVivo vivo={p.vivo} ruta={p.rutas.resumen} /> : null}
       <div className="rw-p-resumen__principal">
         {sinVentas ? (
           <section className="rw-p-estreno">

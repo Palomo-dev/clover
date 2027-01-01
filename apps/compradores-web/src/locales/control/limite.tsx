@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 import { PERIODO, PERIODOS, diaLargo, fecha, fechaCorta, limiteDe, pesos, ultimoDia, type TuControl } from '@clover/datos-compradores';
 import { useRepositorio } from '@/datos/proveedor';
 import { Migas } from '@/locales/basicos';
+import { DetalleCelular, PreguntaCelular } from '../cuenta-celular/control-limite';
+import { segunPantalla } from '../cuenta-celular/piezas';
 import { avisar } from '../f3/comunes';
 import { PonerLimite, QuitarLimite, SubirLimite } from './limite-dialogos';
 import { BarraGasto, Centrado, Filas, MarcoControl, MarcoPaso, Nota, RUTA, TarjetaPaso, conControl, llevas, useAccion, useTexto } from './piezas';
@@ -81,7 +83,7 @@ function Detalle({ control }: { control: TuControl }) {
     </MarcoControl>
   );
 }
-export const DetalleLimite = conControl(Detalle);
+export const DetalleLimite = conControl(segunPantalla(DetalleCelular, Detalle), 'Tu límite');
 
 /** Pasaron los días de espera: ¿todavía lo quiere? Dejarlo como está va primero. */
 function Pregunta({ control }: { control: TuControl }) {
@@ -119,4 +121,4 @@ function Pregunta({ control }: { control: TuControl }) {
     </MarcoPaso>
   );
 }
-export const ConfirmarLimite = conControl(Pregunta);
+export const ConfirmarLimite = conControl(segunPantalla(PreguntaCelular, Pregunta), 'Tu límite');

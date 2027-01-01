@@ -13,6 +13,9 @@ import { AreaTexto, Campo, Casilla } from '@clover/ui-web';
 import { Esqueleto, Icono } from '@/locales';
 import { avisar, Confirmar, conPunto, miembrosDe, Modal, useEstable } from './comunes';
 import { TextoChat } from './chat';
+import { useCelular } from './celular';
+import { GraciasCelular, ReporteCelular } from './reportar-celular';
+import { ReporteRespuesta } from './asistente-celular';
 
 export type ObjetoReportable = ObjetoReporte | 'respuesta' | 'rifa';
 
@@ -75,6 +78,9 @@ interface Descripcion {
   /** Casilla extra: bloquear a alguien o salir del grupo. */
   bloquear?: { id: string; nombre: string };
   salirGrupo?: boolean;
+  /** Para el avatar, en celular. */
+  quien?: { nombre: string; foto?: string | null; rifador?: boolean };
+  grupo?: { nombre: string; foto?: string };
 }
 
 function leerParametro(valor: string | null): { objeto: ObjetoReportable; id: string } | null {
@@ -161,6 +167,7 @@ function FormularioReporte({
   const repo = useRepositorio();
   const idCampo = useId();
   const idError = useId();
+  const celular = useCelular();
   const esRespuesta = objeto === 'respuesta';
   const [desc, setDesc] = useState<Descripcion | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -171,7 +178,7 @@ function FormularioReporte({
   const [marcado, setMarcado] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState(false);
-  const [enviado, setEnviado] = useState<{ codigo: string; bloqueo: boolean } | null>(null);
+  const [enviado, setEnviado] = useState<{ codigo: string; bloqueo: boolean; ademas: string | null } | null>(null);
   const [descartar, setDescartar] = useState(false);
   const archivo = useRef<HTMLInputElement>(null);
 
@@ -183,17 +190,17 @@ function FormularioReporte({
       if (objeto === 'perfil') {
         try {
           const p = await repo.perfilComprador(id);
-          return { titulo: `Perfil de ${p.alias}`, icono: 'perfil', bloquear: { id, nombre: p.alias } };
+          return { titulo: `Perfil de ${p.alias}`, icono: 'perfil', bloquear: { id, nombre: p.alias }, quien: { nombre: p.alias, foto: p.foto ?? null } };
         } catch {
           const r = await repo.rifador(id);
-          return { titulo: `Perfil de ${r.nombre}`, icono: 'perfil', bloquear: { id, nombre: r.nombre } };
+          return { titulo: `Perfil de ${r.nombre}`, icono: 'perfil', bloquear: { id, nombre: r.nombre }, quien: { nombre: r.nombre, foto: r.foto ?? null, rifador: true } };
         }
       }
       if (objeto === 'grupo') {
         const g = await repo.grupo(id);
         const c = await repo.conversacion(id).catch(() => null);
         const n = c?.miembros ?? g.miembros.length;
-        return { titulo: `Grupo ${g.nombre} · ${miembrosDe(n)}`, salirGrupo: true };
+        return { titulo: `Grupo ${g.nombre} · ${miembrosDe(n)}`, salirGrupo: true, grupo: { nombre: g.nombre } };
       }
       if (objeto === 'conversacion') {
         const c = await repo.conversacion(id);
@@ -274,12 +281,20 @@ function FormularioReporte({
         bloqueo = await repo.bloquear(desc.bloquear.id).then(() => true, () => false);
         if (bloqueo) window.dispatchEvent(new CustomEvent(BLOQUEO, { detail: desc.bloquear.id }));
       }
+      // En celular, «Salir también del grupo» sale de verdad, como en la app.
+      let ademas = bloqueo && desc?.bloquear ? conPunto(`También bloqueaste a ${desc.bloquear.nombre}`) : null;
+      if (celular && marcado && desc?.salirGrupo) {
+        const nombre = desc.grupo?.nombre ?? 'el grupo';
+        const salio = await repo.salirDeGrupo(id).then(() => true, () => false);
+        if (salio) window.dispatchEvent(new CustomEvent(BLOQUEO, { detail: id }));
+        ademas = salio ? conPunto(`También saliste de ${nombre}`) : `No pudimos sacarte de ${nombre}. Sal desde el menú del grupo.`;
+      }
       if (esRespuesta) {
         avisar('Gracias. El equipo de Clover revisa esta respuesta.');
         alCerrar();
         return;
       }
-      setEnviado({ codigo: r.id, bloqueo });
+      setEnviado({ codigo: r.id, bloqueo, ademas });
     } catch {
       setErrorEnvio(true);
     } finally {
@@ -297,6 +312,51 @@ function FormularioReporte({
     setErrorCarga(false);
     setCapturas((c) => [...c, { nombre: f.name, url: URL.createObjectURL(f), archivo: f }].slice(0, 3));
   };
+
+  const preguntaDescartar = (
+    <Confirmar
+      abierto={descartar}
+      alCerrar={() => setDescartar(false)}
+      titulo="¿Descartar el reporte?"
+      texto="Perderás lo que escribiste."
+      peligro
+      confirmar={{
+        texto: 'Descartar',
+        alElegir: () => {
+          setDescartar(false);
+          alCerrar();
+        },
+      }}
+      cancelar="Seguir reportando"
+    />
+  );
+
+  if (celular && enviado) return <GraciasCelular codigo={enviado.codigo} ademas={enviado.ademas} alCerrar={alCerrar} />;
+  if (celular) {
+    const comunes = { motivos, motivo, setMotivo, detalle, setDetalle, enviando, error: errorEnvio, alEnviar: () => void enviar(), alCerrar: intentarCerrar };
+    return (
+      <>
+        {esRespuesta ? (
+          <ReporteRespuesta {...comunes} />
+        ) : (
+          <ReporteCelular
+            {...comunes}
+            lo={desc}
+            peligro={PELIGRO.has(motivo)}
+            capturas={capturas}
+            alAgregar={agregarCaptura}
+            alQuitar={(i) => setCapturas((l) => l.filter((_, j) => j !== i))}
+            errorCarga={errorCarga}
+            incluyeMensajes={objeto === 'mensaje'}
+            casilla={desc?.bloquear ? `Bloquear también a ${desc.bloquear.nombre}` : desc?.salirGrupo ? 'Salir también del grupo' : null}
+            marcado={marcado}
+            setMarcado={setMarcado}
+          />
+        )}
+        {preguntaDescartar}
+      </>
+    );
+  }
 
   if (enviado) {
     return (
@@ -446,21 +506,7 @@ function FormularioReporte({
           )}
         </div>
       </Modal>
-      <Confirmar
-        abierto={descartar}
-        alCerrar={() => setDescartar(false)}
-        titulo="¿Descartar el reporte?"
-        texto="Perderás lo que escribiste."
-        peligro
-        confirmar={{
-          texto: 'Descartar',
-          alElegir: () => {
-            setDescartar(false);
-            alCerrar();
-          },
-        }}
-        cancelar="Seguir reportando"
-      />
+      {preguntaDescartar}
     </>
   );
 }

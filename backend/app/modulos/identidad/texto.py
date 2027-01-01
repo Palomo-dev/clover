@@ -12,6 +12,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from app.core import modelos_ia
 from app.modulos.identidad.imagen import Foto, recortar, reducir
 
 LADO_LECTURA = 1600
@@ -51,7 +52,7 @@ def _motor() -> Any:
     motor = RapidOCR(
         params={
             "Global.log_level": "critical",
-            "EngineConfig.onnxruntime.intra_op_num_threads": 4,
+            "EngineConfig.onnxruntime.intra_op_num_threads": modelos_ia.hilos_de_lectura(),
             "EngineConfig.onnxruntime.inter_op_num_threads": 1,
         }
     )

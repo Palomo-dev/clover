@@ -122,7 +122,7 @@ function detalleDesembolso(extra: J = {}): J {
     rifa: rifaBreve, movimiento: "MV-004802", estado: "por_aprobar", estado_interno: "por_aprobar", valor: 25_000_000, valor_texto: "$ 25.000.000",
     vence: "2027-01-08T23:59:00-05:00", retencion: null, pagado: null, mas_del_umbral: true,
     liquidacion: {
-      boletos: 1000, precio: 80_000, total_emitido: 80_000_000, vendidos: 400, vendido: 32_000_000, pasarela: 928_000, pasarela_porcentaje: "2,9 %",
+      boletos: 1000, precio: 80_000, total_emitido: 80_000_000, vendidos: 400, vendido: 32_000_000, recaudado_pasarela: 31_920_000, pasarela: 928_000, pasarela_porcentaje: "2,9 %",
       derechos_pagados: 11_200_000, derechos_causados: 4_480_000, devolucion_derechos: 6_720_000, comision_pagada: 6_400_000,
       comision_causada: 2_560_000, devolucion_comision: 3_840_000, contracargos_y_devoluciones: 0, desembolso_liquidado: 25_000_000,
       neto: 25_000_000, conciliado: false, formula: "…",
@@ -286,7 +286,7 @@ describe("A7 · finanzas (/admin/finanzas)", () => {
     const r = await repo.detalleDesembolso(t, "MV-004802");
     if (!r.ok) throw new Error(r.mensaje);
     expect(api.llamadas.map((l) => l.ruta)).toContain("/admin/finanzas/desembolsos/RF-00210");
-    expect(r.valor.liquidacion).toMatchObject({ vendidos: 400, vendido: 32_000_000, comision: 0, devolucionComision: 3_840_000, devolucionDerechos: 6_720_000, comisionPorcentaje: 8, pasarelaPorcentaje: 2.9, derechos: { porcentaje: 14, valor: 11_200_000 } });
+    expect(r.valor.liquidacion).toMatchObject({ vendidos: 400, vendido: 32_000_000, recaudadoPasarela: 31_920_000, comision: 0, devolucionComision: 3_840_000, devolucionDerechos: 6_720_000, comisionPorcentaje: 8, pasarelaPorcentaje: 2.9, derechos: { porcentaje: 14, valor: 11_200_000 } });
     expect(r.valor.cuenta).toEqual({ titular: "Motos del Pacífico S.A.S.", nit: "915510805-1", tipo: "corriente", terminacion: "4321", verificada: "2026-11-01" });
     expect(r.valor.aprobacionesRequeridas).toBe(2);
     expect(r.valor.pidio).toEqual({ quien: "agomez", cuando: AHORA });

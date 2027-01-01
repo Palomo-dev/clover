@@ -35,8 +35,12 @@ import { DIA_SORTEO_EN_VIVO, DIA_SORTEO_GANADOR, DIA_SORTEO_SIN_VENDER } from '@
 import { Bloque, Boton, CuadriculaNumeros, Icono, LeyendaNumeros, Selector } from '@clover/ui-web';
 import { descargar } from '@/datos/descargas';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { AvisoFlotante, AvisoSinRed, Dialogo, EstadoCentrado, horaAhora, useUltimos } from '@/locales/kit';
+import { AvisoFlotante, AvisoSinRed, Dialogo, EstadoCentrado, horaAhora, useCelular, useUltimos } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
+import { HojaComo } from './celular/ganador';
+import { MarcoEsperaApp, MarcoRifaApp } from './celular/marco-rifa';
+import { FilaApp, FilasDatoApp, GrupoApp, HojaApp } from './celular/piezas';
+import { SorteoCelular } from './celular/sorteo';
 import { nombreParcial, razonCierre, rutaConversacion, textoPlazoReclamo, useRifaId } from './comunes';
 import { HORA_ESCENA, RESULTADO_ESCENA } from './datos-locales';
 import { DiaDelSorteo } from './dia-sorteo';
@@ -101,8 +105,14 @@ export function SorteoResultado() {
     return { tipo: 'loteria', rifa, resultado, reglas, tamano: tamanoDe(rifa.boletos, reglas.tamanos), bloques, conversaciones: c, sello, hora: horaAhora() };
   }, [id]);
   const { datos, viejo } = useUltimos(carga);
+  const celular = useCelular();
+  const fallo = variante === 'error' || (carga.estado === 'error' && !datos);
 
-  if (variante === 'error' || (carga.estado === 'error' && !datos)) {
+  if (celular && (fallo || variante === 'cargando' || !datos)) {
+    // Mientras no llega la rifa no se sabe si sortea con lotería: el aviso sirve para las dos.
+    return <MarcoEsperaApp id={id} titulo="Sorteo" error={fallo ? 'No pudimos cargar el resultado' : undefined} alReintentar={carga.recargar} cargando="Cargando el sorteo" bloque={240} />;
+  }
+  if (fallo) {
     return <ErrorRifa id={id} tituloCelular="Sorteo" titulo="No pudimos cargar el sorteo" alReintentar={carga.recargar} />;
   }
   if (variante === 'cargando' || !datos) return <CargandoRifa id={id} titulo="Sorteo" etiqueta="Cargando el sorteo" />;
@@ -149,6 +159,7 @@ type Hoja = 'reporte' | 'como' | 'evidencia' | 'numeros' | null;
 function ConLoteria({ d, variante, sinRed, recargar }: { d: DatosSorteo; variante: string; sinRed: string | null; recargar: () => void }) {
   const { rifa, resultado, tamano, reglas, conversaciones } = d;
   const escena = useRepositorio().origen === 'ejemplo';
+  const celular = useCelular();
   const ahora = useAhora(escena ? `${rifa.fechaSorteo}T${HORA_ESCENA}:00-05:00` : undefined);
   const fase: Fase = variante === 'sin-red' ? 'cerradas' : FASES.includes(variante) ? (variante as Fase) : faseDe(d, ahora);
   const [hoja, setHoja] = useState<Hoja>(null);
@@ -162,6 +173,41 @@ function ConLoteria({ d, variante, sinRed, recargar }: { d: DatosSorteo; variant
   const ctx: Contexto = { d, escena, ahora, fase, vendidos, canal, abrir: setHoja };
 
   const premio = conResultado ? { numero: conResultado.numeroPremioMayor, serie: conResultado.seriePremioMayor } : undefined;
+  if (celular) {
+    const visto = conResultado ? premioVistoDe(ctx, conResultado) : null;
+    const capas = (
+      <>
+        {hoja === 'como' ? <HojaComo rifa={rifa} tamano={tamano} resultado={premio} alCerrar={cerrar} /> : null}
+        <DialogoReporte abierto={hoja === 'reporte'} alCerrar={cerrar} ctx={ctx} avisar={setAviso} />
+        {conResultado ? <DialogoEvidencia abierto={hoja === 'evidencia'} alCerrar={cerrar} ctx={ctx} resultado={conResultado} avisar={setAviso} /> : null}
+        {aviso ? <AvisoFlotante texto={aviso} alCerrar={() => setAviso('')} /> : null}
+      </>
+    );
+    if (conResultado && (enviada || proponiendo)) {
+      return (
+        <MarcoRifaApp rifa={rifa} atras={() => (setProponiendo(false), setEnviada(null))} capas={capas} aire={enviada ? 14 : 24}>
+          {enviada ? (
+            <SolicitudEnviada propuesta={enviada} motivo="Boleto sin vender" siguen={vendidos} enviada={enviada.cuando} canal={canal} autorizada={Boolean(rifa.autorizacion)} alVerComo={() => setHoja('como')} />
+          ) : (
+            <ProponerLoteria ctx={ctx} resultado={conResultado} reglas={reglas} alVolver={() => setProponiendo(false)} alEnviar={setEnviada} />
+          )}
+        </MarcoRifaApp>
+      );
+    }
+    return (
+      <SorteoCelular
+        ctx={ctx}
+        resultado={conResultado}
+        visto={visto}
+        pasos={conResultado ? pasosVerificacion(ctx, conResultado) : pasosReporte(ctx)}
+        plazo={plazoParaReclamar(rifa, reglas)}
+        sinRed={sinRed}
+        recargar={recargar}
+        capas={capas}
+        alProponer={() => setProponiendo(true)}
+      />
+    );
+  }
   return (
     <MarcoRifa
       rifa={rifa}
@@ -201,7 +247,7 @@ function ConLoteria({ d, variante, sinRed, recargar }: { d: DatosSorteo; variant
   );
 }
 
-interface Contexto {
+export interface Contexto {
   d: DatosSorteo;
   escena: boolean;
   ahora: number;
@@ -317,14 +363,15 @@ function codigoReporte(ctx: Contexto): string | null {
   return ctx.escena && cierre ? `R-${ctx.d.rifa.id.replace(/\D/g, '')}-${cierre.slice(5, 7)}${cierre.slice(8, 10)}` : null;
 }
 
-function Reporte({ ctx }: { ctx: Contexto }) {
-  const { d, vendidos, escena, abrir } = ctx;
+/** La lista de boletos, desde que cerraron las ventas. Solo dice «sellada» si lo está. */
+function pasosReporte(ctx: Contexto): PasoLinea[] {
+  const { d, vendidos, escena } = ctx;
   const { rifa, sello } = d;
   const cierre = cierreDe(d);
   const sinVender = rifa.boletos - vendidos;
   const sellada = escena || (sello !== null && sello.vendidos > 0 && sello.sellados >= sello.vendidos);
   const codigo = codigoReporte(ctx);
-  const pasos: PasoLinea[] = [
+  return [
     { titulo: 'Se cerraron las ventas', detalle: cierre ? fechaYHora(cierre) : razonCierre(d.reglas), estado: 'hecho' },
     { titulo: 'Se guardó la lista de boletos', detalle: `${formatearCantidad(vendidos)} vendidos, ${formatearCantidad(sinVender)} sin vender`, estado: 'hecho' },
     sellada
@@ -332,10 +379,14 @@ function Reporte({ ctx }: { ctx: Contexto }) {
       : { titulo: 'Estamos sellando la lista', detalle: sello ? `${formatearCantidad(sello.sellados)} de ${formatearCantidad(sello.vendidos)} boletos` : 'Para que nadie la pueda cambiar', estado: 'actual' },
     { titulo: 'Lista publicada', detalle: codigo ? `Código ${codigo}` : undefined, estado: sellada ? 'hecho' : 'pendiente' },
   ];
+}
+
+function Reporte({ ctx }: { ctx: Contexto }) {
+  const { vendidos, abrir } = ctx;
   return (
     <section aria-label="Reporte antes del sorteo">
       <h2 className="rw-h2">Reporte antes del sorteo</h2>
-      <LineaPasos pasos={pasos} etiqueta="Reporte antes del sorteo" />
+      <LineaPasos pasos={pasosReporte(ctx)} etiqueta="Reporte antes del sorteo" />
       <Filas className="rw-aire-12">
         <Fila icono="documento" titulo="Ver el reporte" detalle={`PDF · ${plural(vendidos, 'boleto', 'boletos')}`} alPresionar={() => abrir('reporte')} />
       </Filas>
@@ -363,18 +414,22 @@ function DialogoReporte({ abierto, alCerrar, ctx, avisar }: { abierto: boolean; 
     }));
     avisar(r.ok ? 'Reporte descargado.' : r.mensaje);
   };
+  const celular = useCelular();
+  const boton = (
+    <Boton icono="descargar" onClick={() => void bajar()}>
+      Descargar PDF
+    </Boton>
+  );
+  if (celular) {
+    return abierto ? (
+      <HojaApp titulo="Reporte antes del sorteo" alCerrar={alCerrar} acciones={boton}>
+        <FilasDatoApp filas={filas} />
+        <p className="rwa-pie is-2">{quien}</p>
+      </HojaApp>
+    ) : null;
+  }
   return (
-    <Dialogo
-      abierto={abierto}
-      alCerrar={alCerrar}
-      titulo="Reporte antes del sorteo"
-      ancho={600}
-      pie={
-        <Boton icono="descargar" onClick={() => void bajar()}>
-          Descargar PDF
-        </Boton>
-      }
-    >
+    <Dialogo abierto={abierto} alCerrar={alCerrar} titulo="Reporte antes del sorteo" ancho={600} pie={boton}>
       <Datos className="rw-filas rw-filas--gris" filas={filas} />
       <p className="rw-nota rw-aire-12">{quien}</p>
     </Dialogo>
@@ -383,14 +438,18 @@ function DialogoReporte({ abierto, alCerrar, ctx, avisar }: { abierto: boolean; 
 
 // ---------------------------------------------------------------- con resultado
 
+/** El premio mayor que se muestra, en partes, y el boleto que sale de él. */
+function premioVistoDe({ d, fase, escena }: Contexto, resultado: ResultadoSorteo) {
+  const premio = { numero: resultado.numeroPremioMayor, ...(resultado.seriePremioMayor ? { serie: resultado.seriePremioMayor } : {}) };
+  // La variante «sin-vender» muestra el premio mayor de su tablero, no el del ganador de ejemplo.
+  const visto = fase === 'sin-vender' && resultado.vendido && escena ? { ...premio, numero: '5315' } : premio;
+  return { premio: visto, numero: visto.numero, partes: partirPremio(visto.numero, visto.serie, d.tamano), boleto: numeroBoleto(boletoGanador(visto, d.tamano), d.tamano.cifras) };
+}
+
 function ConResultado({ ctx, resultado, alProponer }: { ctx: Contexto; resultado: ResultadoSorteo; alProponer: () => void }) {
   const { d, escena, fase, vendidos, canal, abrir } = ctx;
   const { rifa, tamano, reglas } = d;
-  const premio = { numero: resultado.numeroPremioMayor, ...(resultado.seriePremioMayor ? { serie: resultado.seriePremioMayor } : {}) };
-  // La variante «sin-vender» muestra el premio mayor de su tablero, no el del ganador de ejemplo.
-  const premioVisto = fase === 'sin-vender' && resultado.vendido && escena ? { ...premio, numero: '5315' } : premio;
-  const partes = partirPremio(premioVisto.numero, premioVisto.serie, tamano);
-  const boleto = numeroBoleto(boletoGanador(premioVisto, tamano), tamano.cifras);
+  const { premio: premioVisto, partes, boleto } = premioVistoDe(ctx, resultado);
   const lot = loteria(rifa.loteria).nombre;
   const g = resultado.ganador;
   const ge = resultado.ganadorEntrega;
@@ -589,18 +648,30 @@ function DialogoEvidencia({ abierto, alCerrar, ctx, resultado, avisar }: { abier
     }));
     avisar(r.ok ? 'Evidencia descargada.' : r.mensaje);
   };
+  const celular = useCelular();
+  const boton = (
+    <Boton icono="descargar" onClick={() => void bajar()}>
+      Descargar
+    </Boton>
+  );
+  if (celular) {
+    return abierto ? (
+      <HojaApp titulo="Evidencia del resultado" alCerrar={alCerrar} acciones={boton}>
+        <div className="rwa-captura rwa-pie is-2">
+          <span>Captura del resultado</span>
+          <b>{resultado.numeroPremioMayor}</b>
+          <span>{`${serie ? `Serie ${serie} · ` : ''}${lot} · ${fecha}`}</span>
+        </div>
+        <GrupoApp suelta>
+          <FilaApp icono="documento" titulo={`Sitio web de la ${lot}`} detalle="Fuente 1" />
+          <FilaApp icono="reproducir" titulo="Transmisión de la lotería" detalle="Fuente 2" />
+          <FilaApp icono="verificado" titulo="Confirmado por Clover" detalle={confirmado} />
+        </GrupoApp>
+      </HojaApp>
+    ) : null;
+  }
   return (
-    <Dialogo
-      abierto={abierto}
-      alCerrar={alCerrar}
-      titulo="Evidencia del resultado"
-      ancho={600}
-      pie={
-        <Boton icono="descargar" onClick={() => void bajar()}>
-          Descargar
-        </Boton>
-      }
-    >
+    <Dialogo abierto={abierto} alCerrar={alCerrar} titulo="Evidencia del resultado" ancho={600} pie={boton}>
       <div className="rw-captura">
         <span>Captura del resultado</span>
         <b>{resultado.numeroPremioMayor}</b>

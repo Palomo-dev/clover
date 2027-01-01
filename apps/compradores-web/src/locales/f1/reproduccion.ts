@@ -7,6 +7,7 @@
  * recorre la duración y avisa al terminar (`useVideoSimulado`). Los dos se comportan igual: avanzan de 0 a 1, respetan
  * pausa y velocidad, y al llegar al final la pantalla decide si pasa al siguiente o vuelve a empezar.
  */
+import { destinoDelSalto, type SaltoVideo } from '@clover/datos-compradores';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as EventoRaton, type PointerEvent as EventoPuntero, type RefObject, type SyntheticEvent } from 'react';
 
 /** La información sobre el video se oculta tras 4 s sin interacción. */
@@ -62,7 +63,17 @@ export function useVideoSimulado({ clave, duracion, reproduciendo, velocidad, al
     setVuelta((n) => n + 1);
   }, []);
 
-  return { avance: estado.clave === clave && estado.vuelta === vuelta ? estado.avance : 0, reiniciar };
+  /** Lo lleva a otra parte. */
+  const mover = useCallback(
+    (salto: SaltoVideo) => {
+      const total = Math.max(1, duracion);
+      avanceRef.current = destinoDelSalto(salto, avanceRef.current * total, total) / total;
+      setEstado({ clave, vuelta, avance: avanceRef.current });
+    },
+    [clave, vuelta, duracion],
+  );
+
+  return { avance: estado.clave === clave && estado.vuelta === vuelta ? estado.avance : 0, reiniciar, mover };
 }
 
 const oirPestana = (aviso: () => void) => {
@@ -137,6 +148,19 @@ export function useVideoReal({ ref, clave, fuente, reproduciendo, velocidad, alA
     if (v) v.currentTime = segundo;
   }, [ref]);
 
+  /** Lo lleva a otra parte y dice en qué segundo quedó; `null` si todavía no se sabe cuánto dura. */
+  const mover = useCallback(
+    (salto: SaltoVideo): number | null => {
+      const v = ref.current;
+      if (!v || !(v.duration > 0) || !Number.isFinite(v.duration)) return null;
+      const segundo = destinoDelSalto(salto, v.currentTime, v.duration);
+      v.currentTime = segundo;
+      setEstado({ clave, avance: segundo / v.duration, segundo });
+      return segundo;
+    },
+    [ref, clave],
+  );
+
   const eventos = {
     onTimeUpdate(e: SyntheticEvent<HTMLVideoElement>) {
       const { currentTime: t, duration: d } = e.currentTarget;
@@ -149,7 +173,7 @@ export function useVideoReal({ ref, clave, fuente, reproduciendo, velocidad, alA
   };
 
   const va = estado.clave === clave ? estado : { avance: 0, segundo: 0 };
-  return { fuente: viva, eventos, avance: va.avance, segundo: va.segundo, reiniciar, irA };
+  return { fuente: viva, eventos, avance: va.avance, segundo: va.segundo, reiniciar, irA, mover };
 }
 
 export type Zona = 'izquierda' | 'centro' | 'derecha';
@@ -166,7 +190,7 @@ const INTERACTIVO = 'a,button,input,select,textarea,summary,[role="button"],[rol
 
 interface OpcionesGestos {
   /** Toque corto (menos de MANTENER_MS, sin arrastrar). */
-  alTocar: () => void;
+  alTocar: (zona: Zona) => void;
   /** Se cumplió el umbral manteniendo presionado. */
   alMantener: (zona: Zona) => void;
   /** Se soltó (o se canceló) después de mantener. */
@@ -178,7 +202,7 @@ interface OpcionesGestos {
  * Arrastrar más de 10 px (p. ej. desplazar la página en el celular) cancela el toque.
  */
 export function useGestosVideo(opciones: OpcionesGestos) {
-  const toque = useRef<{ id: number; x: number; y: number; reloj: number; sostenido: boolean } | null>(null);
+  const toque = useRef<{ id: number; x: number; y: number; zona: Zona; reloj: number; sostenido: boolean } | null>(null);
   const cb = useRef(opciones);
   useEffect(() => {
     cb.current = opciones;
@@ -196,7 +220,7 @@ export function useGestosVideo(opciones: OpcionesGestos) {
     window.clearTimeout(t.reloj);
     toque.current = null;
     if (t.sostenido) cb.current.alSoltar();
-    else if (tocar) cb.current.alTocar();
+    else if (tocar) cb.current.alTocar(t.zona);
   }, []);
 
   return {
@@ -216,7 +240,7 @@ export function useGestosVideo(opciones: OpcionesGestos) {
         t.sostenido = true;
         cb.current.alMantener(zona);
       }, MANTENER_MS);
-      toque.current = { id: e.pointerId, x: e.clientX, y: e.clientY, reloj, sostenido: false };
+      toque.current = { id: e.pointerId, x: e.clientX, y: e.clientY, zona, reloj, sostenido: false };
     },
     onPointerMove(e: EventoPuntero<HTMLElement>) {
       const t = toque.current;

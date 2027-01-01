@@ -14,7 +14,6 @@ import { EnlaceDocumento } from '@/datos/documentos';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  CAMPOS_LECTURA,
   documentoQueVence,
   GENEROS,
   TIPOS_IDENTIFICACION,
@@ -34,28 +33,31 @@ import {
   type ErroresJugador,
   type EstadoRegistro,
   type FalloFoto,
-  type ParametrosCompra,
   type Genero,
-  type LecturaDocumento,
   type TipoIdentificacion,
 } from '@clover/datos-compradores';
 import { Casilla, Icono } from '@clover/ui-web';
 import { EstadoCentrado } from '@/locales/kit';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { useParametros } from '@/datos/parametros';
-import { Aviso } from '@/locales/f1/comun';
+import { Aviso, useMedia } from '@/locales/f1/comun';
 import { VisorCamara } from '@/locales/f2/camara';
 import { CampoFecha, CampoFoto, CampoLista, CampoLugar, CampoTexto, fechaCorta } from './campos';
 import { SeccionMunicipio } from './municipio';
+import { RegistroCelular, type MarcoRegistro } from './registro-celular';
+import {
+  BORRADOR_MAXIMO_MS,
+  DATOS_REVISION,
+  baseDesdeCuenta,
+  camposDeError,
+  deContacto,
+  imagenDeRevision,
+  lecturaVacia,
+  textoRecordatorio,
+  type Simulacion,
+  type VistaRegistro,
+} from './registro-datos';
 import { guardarBorrador, leerBorrador } from '@/locales/borrador';
-
-export type Simulacion = 'completa' | 'parcial' | 'ilegible';
-/** «Te lo preguntamos cada 12 meses…», con el plazo de los parámetros (`jugador_actualizacion_meses`). */
-export function textoRecordatorio(p: ParametrosCompra | null): string {
-  return p
-    ? `Te lo preguntamos cada ${p.textos.actualizacionJugador} para que tus boletos y premios lleguen bien.`
-    : 'Te lo preguntamos cada cierto tiempo para que tus boletos y premios lleguen bien.';
-}
 
 /** Lo que se guarda del registro a medio llenar (30 minutos, en la pestaña). */
 interface BorradorRegistro {
@@ -65,24 +67,6 @@ interface BorradorRegistro {
   paso: number;
   leido: boolean;
 }
-const BORRADOR_MAXIMO_MS = 30 * 60 * 1000;
-
-export type VistaRegistro =
-  | 'elegir'
-  | 'camara'
-  | 'negada'
-  | 'reverso'
-  | 'subir'
-  | 'leyendo'
-  | 'ilegible'
-  | 'confirmacion'
-  | 'parcial'
-  | 'manual'
-  | 'menor'
-  | 'en-uso'
-  | 'recordatorio'
-  | 'resumen';
-
 /** Línea honesta del registro (texto del usuario). */
 export const LINEA_NORMA = 'Estos datos los exige la norma de rifas de Colombia. Se piden una sola vez.';
 
@@ -96,29 +80,6 @@ const T = {
   faltan: 'Completa los datos marcados para continuar.',
   errorGuardar: 'No pudimos guardar tus datos. Revisa tu conexión e inténtalo de nuevo.',
   confirmados: (f: string, v: string) => `Los confirmaste el ${f}. Te pediremos revisarlos de nuevo el ${v}.`,
-};
-
-/**
- * Solo para revisar el diseño con `?vista=recordatorio` o `?vista=resumen` cuando la sesión todavía no tiene
- * datos guardados (como el paso de datos de C5 con `?paso=datos`).
- */
-const DATOS_REVISION: DatosJugador = {
-  tipoIdentificacion: 'CC',
-  numeroIdentificacion: '1036654821',
-  primerNombre: 'Laura',
-  segundoNombre: 'Marcela',
-  primerApellido: 'Restrepo',
-  segundoApellido: 'Gómez',
-  genero: 'femenino',
-  fechaNacimiento: '1994-03-15',
-  lugarNacimiento: { municipio: { codigoDane: '05001', nombre: 'Medellín', departamento: 'Antioquia' }, texto: 'Medellín, Antioquia' },
-  fechaExpedicion: '2012-04-10',
-  lugarExpedicion: { municipio: { codigoDane: '05001', nombre: 'Medellín', departamento: 'Antioquia' }, texto: 'Medellín, Antioquia' },
-  correo: 'laura@ejemplo.com',
-  celular: '3001234567',
-  municipio: { codigoDane: '05001', nombre: 'Medellín', departamento: 'Antioquia' },
-  direccion: 'Calle 10 # 43A-30, apto 502',
-  autorizaDatos: true,
 };
 
 /** Los cuatro pasos a mano: rótulo de la barra, título y apoyo. */
@@ -166,54 +127,6 @@ interface FotoLado {
   fallo?: FalloFoto;
 }
 type Fotos = Partial<Record<Lado, FotoLado>>;
-
-/** Imagen de prueba para revisar con `?vista=` (la API exige una imagen real): un JPEG pequeño hecho en un lienzo. */
-function imagenDeRevision(): Promise<Blob> {
-  return new Promise((resolver) => {
-    try {
-      const lienzo = document.createElement('canvas');
-      lienzo.width = 640;
-      lienzo.height = 400;
-      const c = lienzo.getContext('2d');
-      if (c) {
-        c.fillStyle = '#f2f2f2';
-        c.fillRect(0, 0, 640, 400);
-      }
-      lienzo.toBlob((b) => resolver(b ?? new Blob(['ensayo'], { type: 'image/jpeg' })), 'image/jpeg', 0.8);
-    } catch {
-      resolver(new Blob(['ensayo'], { type: 'image/jpeg' }));
-    }
-  });
-}
-
-/** Lectura sin ningún dato: se trata como documento ilegible. */
-function lecturaVacia(l: LecturaDocumento): boolean {
-  return CAMPOS_LECTURA.every((c) => (l[c] as { valor: unknown }).valor === null);
-}
-
-/** Primer nombre y segundo a partir de «Laura María» (para precargar desde la cuenta). */
-function partirNombre(texto: string | undefined): [string, string] {
-  const [primero = '', ...resto] = (texto ?? '').trim().split(/\s+/);
-  return [primero, resto.join(' ')];
-}
-
-function deContacto(contacto?: string): BorradorJugador {
-  if (!contacto) return {};
-  return contacto.includes('@') ? { correo: contacto } : { celular: formatoCelular(limpiarCelular(contacto)) };
-}
-
-/** Lo que se sabe de la cuenta: correo, celular y, si los hay, nombres y apellidos. */
-export function baseDesdeCuenta(c: Comprador | null): BorradorJugador {
-  if (!c) return {};
-  const [primerNombre, segundoNombre] = partirNombre(c.nombre);
-  const [primerApellido, segundoApellido] = partirNombre(c.apellido);
-  return {
-    correo: c.correo || undefined,
-    celular: c.celular ? formatoCelular(c.celular) : undefined,
-    ...(primerNombre ? { primerNombre, segundoNombre: segundoNombre || undefined } : {}),
-    ...(primerApellido ? { primerApellido, segundoApellido: segundoApellido || undefined } : {}),
-  };
-}
 
 /** Resumen de los datos de registro, agrupado como la confirmación. */
 export function ResumenRegistro({ datos }: { datos: DatosJugador }) {
@@ -341,7 +254,7 @@ export interface PropsRegistro {
 
 /** Su documento ya tiene otra cuenta: entra con esa. Aquí no se dice nada más de ella. */
 function DocumentoEnUso({ cedula, alSoltar }: { cedula: boolean; /** La reserva es de esta cuenta y con ella no se puede pagar: queda libre. */ alSoltar?: () => void }) {
-  const { comprador, salir } = useSesion();
+  const { comprador, porTerminar, salir } = useSesion();
   return (
     <div role="alert">
       <EstadoCentrado
@@ -357,7 +270,7 @@ function DocumentoEnUso({ cedula, alSoltar }: { cedula: boolean; /** La reserva 
               href="/ingresar"
               onClick={() => {
                 alSoltar?.();
-                if (comprador) void salir().catch(() => undefined);
+                if (comprador || porTerminar) void salir().catch(() => undefined);
               }}
             >
               Entrar a mi cuenta
@@ -374,18 +287,13 @@ function DocumentoEnUso({ cedula, alSoltar }: { cedula: boolean; /** La reserva 
   );
 }
 
-/** El dato que no aceptó el servidor, también si fue al crear la cuenta (ahí el nombre va en una sola pieza). */
-function camposDeError(e: ErrorDatos): ErroresJugador {
-  const { nombre, apellido, documento, ...suyos } = (e.detalle as { campos?: ErroresJugador & { nombre?: string; apellido?: string; documento?: string } } | undefined)?.campos ?? {};
-  return {
-    ...suyos,
-    ...(nombre ? { primerNombre: nombre } : {}),
-    ...(apellido ? { primerApellido: apellido } : {}),
-    ...(documento ? { numeroIdentificacion: documento } : {}),
-  };
+/** En celular, con las pantallas de la app y su propio marco; en computador, dentro de la página. */
+export function RegistroJugador({ marco, ...props }: PropsRegistro & { marco?: MarcoRegistro }) {
+  const movil = useMedia('(max-width: 767px)');
+  return movil && marco ? <RegistroCelular {...props} marco={marco} /> : <RegistroComputador {...props} />;
 }
 
-export function RegistroJugador({
+function RegistroComputador({
   contexto,
   comprador,
   estado,

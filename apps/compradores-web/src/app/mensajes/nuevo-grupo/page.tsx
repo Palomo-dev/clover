@@ -12,10 +12,13 @@ import { Av, Confirmar, Modal, useEstable } from '@/locales/f3/comunes';
 import { CentroVacio } from '@/locales/f3/centro';
 import { useMensajes } from '@/locales/f3/chat';
 import { ListaSeguidos, useSeguidos } from '@/locales/f3/seguidos';
+import { useCelular } from '@/locales/f3/celular';
+import { CrearGrupoCelular } from '@/locales/f3/grupo-celular';
 
 export default function CrearGrupo() {
   const router = useRouter();
   const repo = useRepositorio();
+  const celular = useCelular();
   const { refrescarBandeja } = useMensajes();
   const seguidos = useSeguidos();
   const [nombre, setNombre] = useState('');
@@ -65,6 +68,45 @@ export default function CrearGrupo() {
       setCreando(false);
     }
   };
+
+  const preguntaDescartar = (
+    <Confirmar
+      abierto={descartar}
+      alCerrar={() => setDescartar(false)}
+      titulo="¿Descartar el grupo?"
+      texto="Perderás lo que escribiste."
+      peligro
+      confirmar={{ texto: 'Descartar', alElegir: salir }}
+      cancelar="Seguir editando"
+    />
+  );
+  if (celular) {
+    return (
+      <>
+        <CrearGrupoCelular
+          nombre={nombre}
+          setNombre={setNombre}
+          alSalirDelNombre={() => setTocado(true)}
+          errorNombre={errorNombre}
+          descripcion={descripcion}
+          setDescripcion={setDescripcion}
+          foto={foto}
+          setFoto={setFoto}
+          seguidos={seguidos.datos ?? []}
+          cargandoSeguidos={seguidos.estado === 'cargando'}
+          invitados={invitados}
+          setInvitados={setInvitados}
+          conEnlace={conEnlace}
+          setConEnlace={setConEnlace}
+          creando={creando}
+          error={error}
+          alCrear={() => void crear()}
+          alCerrar={intentarCerrar}
+        />
+        {preguntaDescartar}
+      </>
+    );
+  }
 
   return (
     <>
@@ -156,15 +198,7 @@ export default function CrearGrupo() {
           )}
         </form>
       </Modal>
-      <Confirmar
-        abierto={descartar}
-        alCerrar={() => setDescartar(false)}
-        titulo="¿Descartar el grupo?"
-        texto="Perderás lo que escribiste."
-        peligro
-        confirmar={{ texto: 'Descartar', alElegir: salir }}
-        cancelar="Seguir editando"
-      />
+      {preguntaDescartar}
     </>
   );
 }

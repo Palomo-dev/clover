@@ -6,7 +6,9 @@ import { useParams } from 'next/navigation';
 import { formatearFecha, type CertificadoRespaldo } from '@clover/datos-rifadores';
 import { Boton, Icono, LineaResponsable, Logo } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Cargando, EstadoCentrado } from '@/locales/kit';
+import { ErrorApp, EstadoApp, SiluetaApp } from '@/locales/f6/celular/piezas';
+import { Verificado } from '@/locales/f5/respaldo-celular';
+import { Cargando, EstadoCentrado, useCelular } from '@/locales/kit';
 import { ahoraDe } from '@/locales/regalos/comun';
 import { Certificado } from './certificado';
 
@@ -22,6 +24,7 @@ export function VerificarRespaldo() {
   const p = useParams<{ codigo: string }>();
   const codigo = decodeURIComponent(p?.codigo ?? '');
   const repo = useRepositorio();
+  const celular = useCelular();
   const carga = useDatos(async (r) => {
     try {
       const [c, ahora] = await Promise.all([r.verificarRespaldo(codigo), ahoraDe(r)]);
@@ -45,8 +48,18 @@ export function VerificarRespaldo() {
           </Boton>
         ) : null}
       </header>
-      <main id="contenido">
-        {carga.estado === 'cargando' ? (
+      <main id="contenido" className={celular ? 'rwa-raiz rw-ra' : undefined}>
+        {celular ? (
+          carga.estado === 'cargando' ? (
+            <SiluetaApp etiqueta="Verificando el respaldo" bloque={230} filas={2} />
+          ) : carga.estado === 'error' ? (
+            <ErrorApp nivel={1} titulo="No pudimos verificarlo" texto="Revisa tu conexión e intenta de nuevo antes de comprar." alReintentar={carga.recargar} />
+          ) : listo?.c ? (
+            <Verificado c={listo.c} cuando={listo.ahora} />
+          ) : (
+            <EstadoApp nivel={1} error icono="alerta" titulo="Este código no es de Clover" {...('mensaje' in carga.datos && carga.datos.mensaje ? { texto: carga.datos.mensaje } : {})} />
+          )
+        ) : carga.estado === 'cargando' ? (
           <Cargando etiqueta="Verificando el respaldo">
             <span className="cl-esqueleto rw-hoja__esqueleto" />
           </Cargando>

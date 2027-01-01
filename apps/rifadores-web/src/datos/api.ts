@@ -20,6 +20,11 @@ export function crearRepositorioApi(url: string): RepositorioRifadores {
     sesionEnCookie: true,
     token: marcaSesion.leer,
     guardarToken: marcaSesion.guardar,
+    // Se va a la página de la pasarela en esta misma pestaña; ella devuelve a `/crear/resumen?rifa=…&pago=…`.
+    abrirPasarela: (pagina) => {
+      window.location.assign(pagina);
+      return new Promise(() => undefined);
+    },
     // Sesión única (A-06): otro dispositivo reemplazó esta sesión.
     alSesionReemplazada: avisarSesionReemplazada,
     alSesionVencida: avisarSesionVencida,

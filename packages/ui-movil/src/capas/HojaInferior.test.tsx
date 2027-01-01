@@ -24,4 +24,11 @@ describe("HojaInferior", () => {
     const s = estilo(screen.getByTestId("h"));
     expect([s.borderTopLeftRadius, s.borderTopRightRadius]).toEqual([radio.hoja, radio.hoja]);
   });
+
+  it("sobre un video ocupa poco más de la mitad y no lo oscurece del todo", async () => {
+    await render(<HojaInferior abierta alCerrar={() => undefined} titulo="Elige tu boleto" sobreVideo testID="h" />);
+    const s = estilo(screen.getByTestId("h"));
+    expect(typeof s.maxHeight).toBe("number");
+    expect(s.maxHeight).toBeGreaterThanOrEqual(480);
+  });
 });

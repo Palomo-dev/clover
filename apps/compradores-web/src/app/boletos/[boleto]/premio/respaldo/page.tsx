@@ -13,7 +13,7 @@ export default function PaginaRespaldoPremio() {
   const { boleto } = useParams<{ boleto: string }>();
   const premioId = useSearchParams().get('premio') ?? undefined;
   return (
-    <PantallaPremio titulo="Tu premio" hoja="Respaldo de entrega" volverAlPremio>
+    <PantallaPremio titulo="Tu premio" hoja="Respaldo de entrega" volverAlPremio invita="Ingresa para pedir el respaldo de tu premio.">
       {(datos) => <RespaldoDelPremio key={`${boleto}-${premioId ?? ''}`} datos={datos} premioId={premioId} />}
     </PantallaPremio>
   );

@@ -13,7 +13,7 @@ import { useConsulta } from '@/datos/consulta';
 import { obtenerRepositorio } from '@/datos/proveedor';
 import { Icono, Marco, Pagina } from '@/locales';
 import { Cargando, Columnas, Encabezado, Esqueleto, EstadoErrorCarga, EstadoSinConexion, Tarjeta } from '@/locales/kit';
-import { useSinRed } from '@/locales/f1/comun';
+import { useMedia, useSinRed } from '@/locales/f1/comun';
 import { Filas, Franja, useAviso } from '@/locales/f2/comunes';
 import { EnlaceDato, useEstadoRevision } from '@/locales/sorteo/comun';
 import {
@@ -28,6 +28,7 @@ import {
   useCompartirSorteo,
   useNivelSorteo,
 } from '@/locales/sorteo/sorteo';
+import { SorteoCelular } from '@/locales/sorteo/sorteo-celular';
 
 export default function PaginaPublica() {
   const { rifa: rifaId } = useParams<{ rifa: string }>();
@@ -39,6 +40,7 @@ export default function PaginaPublica() {
   const pagina = vivo ?? (consulta.estado === 'listo' ? consulta.datos : null);
   const { compartir, dialogo } = useCompartirSorteo(pagina);
   const sinRed = useSinRed();
+  const movil = useMedia('(max-width:767px)');
 
   // En vivo: cada cambio de estado del sorteo vuelve a leer la página pública (los pasos cortos y el enlace).
   const recargar = consulta.recargar;
@@ -71,6 +73,24 @@ export default function PaginaPublica() {
     // `opciones` se deriva de `simular`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rifaId, simular, listo]);
+
+  if (movil)
+    return (
+      <SorteoCelular
+        lectura={{ estado: consulta.estado, recargar: consulta.recargar }}
+        sorteo={pagina}
+        rifaId={rifaId}
+        publica={pagina}
+        alCompartir={() => void compartir()}
+        alAviso={(t) => mostrar(t, 'info')}
+        encima={
+          <>
+            {dialogo}
+            {aviso}
+          </>
+        }
+      />
+    );
 
   return (
     <Marco

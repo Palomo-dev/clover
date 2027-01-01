@@ -33,6 +33,11 @@ export interface PropsMarcoPasos {
   alIr?: (paso: number) => void;
   /** A dónde lleva la firma. */
   inicio?: { href: string; etiqueta: string };
+  /**
+   * La cabecera de la app, solo en celular: el título, y debajo la barra con «Paso 1 de 3 · Tu cuenta». Sin `paso` no
+   * hay barra. Con esto no se ve `salida`: lo que vaya a la derecha es `acciones`.
+   */
+  celular?: { titulo: string; paso?: { actual: number; total: number; nombre: string }; acciones?: ReactNode; cerrar?: boolean };
   /** Atrás, en la cabecera de celular. */
   atras?: { etiqueta: string; alPresionar: () => void };
   lateral?: ReactNode;
@@ -54,6 +59,7 @@ export function MarcoPasos({
   salida,
   alIr,
   inicio = { href: '/inicio', etiqueta: 'Clover, ir a Inicio' },
+  celular,
   atras,
   lateral,
   etiquetaLateral,
@@ -64,18 +70,20 @@ export function MarcoPasos({
   children,
 }: PropsMarcoPasos) {
   const paso = pasos[actual - 1];
+  const enBarra = celular ? celular.paso : { actual, total: pasos.length, nombre: paso?.nombre ?? '' };
   return (
     <div className={`rw-raiz rw-pasos-raiz${className ? ` ${className}` : ''}`}>
-      <header className={`rw-pasos${pasos.length > 4 ? ' rw-pasos--largo' : ''}`}>
+      <header className={`rw-pasos${pasos.length > 4 ? ' rw-pasos--largo' : ''}${celular ? ' rw-pasos--app' : ''}`}>
         <Link className="rw-pasos__firma" href={inicio.href} aria-label={inicio.etiqueta}>
           <Logo className="rw-pasos__larga" alto={46} alt="" />
           <Logo className="rw-pasos__corta" variante="simbolo_positivo_sinfondo" alto={40} alt="" />
         </Link>
         {atras ? (
           <button type="button" className="cl-btn-icono rw-pasos__atras" aria-label={atras.etiqueta} onClick={atras.alPresionar}>
-            <Icono nombre="atras" />
+            <Icono nombre={celular?.cerrar ? 'cerrar' : 'atras'} />
           </button>
         ) : null}
+        {celular ? <p className="rw-pasos__titulo">{celular.titulo}</p> : null}
         <ol className="rw-pasos__lista" aria-label="Pasos">
           {pasos.map((p, i) => {
             const n = i + 1;
@@ -107,13 +115,15 @@ export function MarcoPasos({
             );
           })}
         </ol>
-        <p className="rw-pasos__corto">
-          <span>
-            <span className="rw-pasos__palabra">Paso </span>
-            {actual} de {pasos.length}
-          </span>{' '}
-          <b>{paso?.nombre}</b>
-        </p>
+        {enBarra ? (
+          <p className="rw-pasos__corto">
+            <span>
+              <span className="rw-pasos__palabra">Paso </span>
+              {enBarra.actual} de {enBarra.total}
+            </span>{' '}
+            <b>{enBarra.nombre}</b>
+          </p>
+        ) : null}
         <div className="rw-pasos__lado">
           {nota ? (
             <span className="rw-pasos__nota" aria-live="polite">
@@ -122,11 +132,14 @@ export function MarcoPasos({
           ) : null}
           {salida}
         </div>
-        <span className="rw-pasos__avance" aria-hidden="true">
-          {pasos.map((p, i) => (
-            <i key={p.nombre} className={i + 1 <= actual ? 'is-hecho' : undefined} />
-          ))}
-        </span>
+        {celular?.acciones ? <div className="rw-pasos__acciones">{celular.acciones}</div> : null}
+        {enBarra ? (
+          <span className="rw-pasos__avance" aria-hidden="true">
+            {Array.from({ length: enBarra.total }, (_, i) => (
+              <i key={i} className={i + 1 <= enBarra.actual ? 'is-hecho' : undefined} />
+            ))}
+          </span>
+        ) : null}
       </header>
       <main id="contenido" className={`rw-pasos__cuerpo rw-pasos__cuerpo--${ancho}${lateral ? ' con-lateral' : ''}`}>
         <div className="rw-pasos__principal">{children}</div>

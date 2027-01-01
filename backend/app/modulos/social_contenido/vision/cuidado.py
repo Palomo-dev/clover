@@ -16,6 +16,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from app.core import modelos_ia
 from app.modulos.identidad import rostro
 from app.modulos.identidad.imagen import Foto, reducir
 from app.modulos.social_contenido.vision import modelo
@@ -51,11 +52,9 @@ class Cuidado:
 def _sesion() -> Any:
     import onnxruntime as ort
 
-    ort.disable_telemetry_events()
-    opciones = ort.SessionOptions()
-    opciones.intra_op_num_threads = 2
-    opciones.inter_op_num_threads = 1
-    return ort.InferenceSession(str(modelo.MODELOS / ARCHIVO), opciones, providers=["CPUExecutionProvider"])
+    return ort.InferenceSession(
+        str(modelo.MODELOS / ARCHIVO), modelos_ia.opciones(), providers=["CPUExecutionProvider"]
+    )
 
 
 @lru_cache(maxsize=1)
@@ -71,8 +70,27 @@ def parece(e: np.ndarray, que: str) -> np.ndarray:
     return 1 / (1 + np.exp(-puntos))
 
 
+def _cuadradas(f: Foto) -> tuple[Foto, Foto]:
+    """La foto sin deformar: completa, con relleno gris, y solo el centro."""
+    alto, ancho = f.shape[:2]
+    grande, chico = max(alto, ancho), min(alto, ancho)
+    y, x = (grande - alto) // 2, (grande - ancho) // 2
+    completa = np.full((grande, grande, 3), 127, np.uint8)
+    completa[y : y + alto, x : x + ancho] = f
+    y, x = (alto - chico) // 2, (ancho - chico) // 2
+    return completa, f[y : y + chico, x : x + chico]
+
+
 def desnudos(fotos: Sequence[Foto]) -> np.ndarray:
-    """Por foto, de 0 a 1."""
+    """Por foto, de 0 a 1. La que parece se vuelve a mirar sin deformar: un video vertical aplastado en un cuadrado
+    hace que un sofá o un brazo parezcan piel. Cuenta el promedio de las tres miradas."""
+    primera = _parecen_desnudos(fotos)
+    for i in np.flatnonzero(primera >= ESCALAS["desnudo"][1][0]):
+        primera[i] = (primera[i] + _parecen_desnudos(_cuadradas(fotos[i])).sum()) / 3
+    return primera
+
+
+def _parecen_desnudos(fotos: Sequence[Foto]) -> np.ndarray:
     salida = []
     for f in fotos:
         chica = cv2.cvtColor(cv2.resize(f, (LADO, LADO), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)

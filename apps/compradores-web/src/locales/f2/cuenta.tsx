@@ -27,6 +27,8 @@ import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Icono } from '@/locales';
 import { Dialogo, Encabezado } from '@/locales/kit';
 import { FilaRegistro } from '@/locales/registro/fila';
+import { CuentaCelular } from '../cuenta-celular/cuenta';
+import { segunPantalla } from '../cuenta-celular/piezas';
 import { Franja, useAviso } from './comunes';
 import { ConCuenta, FilaAjuste, MarcoCuenta, SeccionCuenta, useDatosCuenta, type DatosDeCuenta } from './cuenta-marco';
 
@@ -48,7 +50,10 @@ function permisoNavegador(): Permiso {
   return p === 'granted' ? 'concedido' : p === 'denied' ? 'negado' : 'sin_pedir';
 }
 
-export function CuentaYSoporte() {
+/** En celular, la pantalla de la app. */
+export const CuentaYSoporte = segunPantalla(CuentaCelular, CuentaEscritorio);
+
+function CuentaEscritorio() {
   const consulta = useDatosCuenta();
   return (
     <MarcoCuenta activa="cuenta" titulo="Cuenta y soporte" atras="/perfil">

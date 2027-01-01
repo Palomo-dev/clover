@@ -24,6 +24,8 @@ export interface FotoPremioProps extends HTMLAttributes<HTMLDivElement> {
   medida?: string;
   /** La primera foto de la página: se baja de una. Las demás, cuando se acercan a la pantalla. */
   prioritaria?: boolean;
+  /** Área del patrón en px. En celular, la de la tarjeta: las hojas quedan del tamaño de la app. */
+  areaPatron?: { ancho: number; alto: number };
   /** No cargó (404, sin red): quien la usa pone el dibujo. */
   alFallar?: () => void;
 }
@@ -43,6 +45,7 @@ export function FotoPremio({
   categoria = "premio",
   medida = "(min-width: 1024px) 400px, (min-width: 768px) 50vw, 100vw",
   prioritaria = false,
+  areaPatron = { ancho: 240, alto: 150 },
   alFallar,
   className,
   ...resto
@@ -71,7 +74,7 @@ export function FotoPremio({
             {esCategoria(categoria) ? <Ilustracion categoria={categoria} /> : <Icono nombre={categoria} tamano={tamanoIcono} />}
           </span>
           <span className="cl-foto__patron">
-            <PatronGiro ancho={240} alto={150} />
+            <PatronGiro {...areaPatron} />
           </span>
         </>
       )}

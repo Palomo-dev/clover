@@ -6,11 +6,12 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MAXIMO_NUMEROS, fecha, hora, miles, nombreLoteria, numeroBoleto, pesos, type Rifa } from '@clover/datos-compradores';
-import { CantidadBoletos, Etiqueta, Icono, NumerosElegidos, Segmentado } from '@clover/ui-web';
+import { CantidadBoletos, Etiqueta, Icono, NumerosElegidos, Segmentado, useIdioma } from '@clover/ui-web';
 import { FotoRifa } from '@/locales/kit';
 import { useRepositorio } from '@/datos/proveedor';
 import { estadoVisible } from '@/locales/estados-numero';
-import { cuantosPremios } from './combo';
+import { Seccion } from '@/locales/f1/celular-piezas';
+import { cuantosPremios, teLlevas } from './combo';
 import { IconoLugar } from './iconos';
 
 export type ModoNumeros = 'azar' | 'mano';
@@ -80,7 +81,7 @@ export function LlevasDe({ numeros, minimo, alQuitar, alPorQue }: { numeros: str
 }
 
 /** Quedan menos boletos que el mínimo: se venden sueltos. */
-export function UltimosNumeros({ rifa, libres, elegidos, alAlternar, vuelta }: { rifa: Rifa; libres: number; elegidos: string[]; alAlternar: (n: string) => void; /** Cambia cuando cambia la disponibilidad. */ vuelta: number }) {
+export function UltimosNumeros({ rifa, libres, elegidos, alAlternar, vuelta, alReintentar }: { rifa: Rifa; libres: number; elegidos: string[]; alAlternar: (n: string) => void; /** Cambia cuando cambia la disponibilidad. */ vuelta: number; alReintentar?: () => void }) {
   const repo = useRepositorio();
   const [numeros, setNumeros] = useState<string[] | null>(null);
   const [fallo, setFallo] = useState(false);
@@ -107,9 +108,15 @@ export function UltimosNumeros({ rifa, libres, elegidos, alAlternar, vuelta }: {
         <h1>{libres === 1 ? 'Queda 1 boleto' : `Quedan ${libres} boletos`}</h1>
         <p>{opciones}</p>
       </div>
+      <h2 className="cw-num__h2 cw-solo-celular">{libres === 1 ? 'El último' : 'Los últimos'}</h2>
       {fallo && !numeros ? (
         <p className="cw-num__apoyo" role="alert">
-          No pudimos cargar los últimos números. Revisa tu conexión.
+          No pudimos cargar los últimos números. Revisa tu conexión.{' '}
+          {alReintentar && (
+            <button type="button" className="cl-enlace cw-solo-celular" onClick={alReintentar}>
+              Reintentar
+            </button>
+          )}
         </p>
       ) : (
         <ul className="cw-ultimos" aria-label="Los últimos">
@@ -132,9 +139,12 @@ export function UltimosNumeros({ rifa, libres, elegidos, alAlternar, vuelta }: {
 }
 
 const OTROS = 15;
+/** En celular se ven ocho, sin el que ya eligió. */
+const OTROS_CELULAR = 8;
 
 /** Un combo de miles de boletos: escribe el tuyo o deja que salga al azar. */
-export function NumeroDeCombo({ rifa, elegido, libres, alElegir, alVerTodos }: { rifa: Rifa; elegido: string | undefined; libres: number; alElegir: (n: string | null) => void; alVerTodos: () => void }) {
+export function NumeroDeCombo({ rifa, elegido, libres, alElegir, alVerTodos, celular, minutos }: { /** Menos de 768: la forma de la app. */ celular?: boolean; /** Lo que dura la reserva. */ minutos?: number | undefined; rifa: Rifa; elegido: string | undefined; libres: number; alElegir: (n: string | null) => void; alVerTodos: () => void }) {
+  const { t } = useIdioma();
   const repo = useRepositorio();
   const [texto, setTexto] = useState(elegido ?? '');
   const [ocupado, setOcupado] = useState<{ numero: string; texto: string } | null>(null);
@@ -194,6 +204,73 @@ export function NumeroDeCombo({ rifa, elegido, libres, alElegir, alVerTodos }: {
     }
   };
 
+  if (celular)
+    return (
+      <div className="ca-uncombo">
+        <div className="cl-entrada cl-entrada--buscar">
+          <Icono nombre="buscar" />
+          <input type="text" inputMode="numeric" autoComplete="off" aria-label={t(`Escribe tu número, de ${cifras} cifras`)} placeholder={t(`Ej.: ${numeroBoleto(427, cifras)}`)} maxLength={cifras} value={texto} onChange={(e) => void escribir(e.target.value)} />
+          <span role="status">
+            {elegido && elegido === texto ? (
+              <Etiqueta tono="exito" icono="check">
+                {t('Está libre')}
+              </Etiqueta>
+            ) : (
+              ocupado && <Etiqueta tono="pendiente">{t(ocupado.texto)}</Etiqueta>
+            )}
+          </span>
+        </div>
+        {elegido && (
+          <Seccion id="ca-tu-numero" titulo="Tu número">
+            <p className="ca-uncombo__tuyo">
+              <span className="cl-numero is-seleccionado">{elegido}</span>
+              <span>{t(minutos ? `Al continuar lo guardamos ${minutos} minutos a tu nombre mientras pagas.` : 'Al continuar lo guardamos a tu nombre mientras pagas.')}</span>
+            </p>
+          </Seccion>
+        )}
+        <section className="ca-seccion" aria-labelledby="ca-otros-libres">
+          <div className="ca-seccion__titulo">
+            <h2 id="ca-otros-libres">{t('Otros libres')}</h2>
+            <button type="button" className="ca-enlace" aria-label={t('Cambiar los números')} onClick={() => setVuelta((v) => v + 1)}>
+              {t('Cambiar')}
+            </button>
+          </div>
+          {fallo && !otros ? (
+            <p className="ca-nota" role="alert">
+              {t('No pudimos cargar los números. Revisa tu conexión.')}
+            </p>
+          ) : (
+            <div className="ca-uncombo__otros">
+              {otros
+                ? otros
+                    .filter((n) => n !== elegido)
+                    .slice(0, OTROS_CELULAR)
+                    .map((n) => (
+                      <button key={n} type="button" className="cl-numero is-libre" aria-label={t(`Elegir el ${n}`)} onClick={() => poner(n)}>
+                        {n}
+                      </button>
+                    ))
+                : Array.from({ length: OTROS_CELULAR }, (_, i) => <span key={i} className="cl-esqueleto cl-numero" />)}
+            </div>
+          )}
+          <button type="button" className="cl-btn cl-btn--secundario cl-btn--bloque" onClick={() => void azar()}>
+            <Icono nombre="azar" tamano={20} />
+            {t('Uno al azar')}
+          </button>
+          <p className="ca-uncombo__gana">
+            <IconoLugar nombre="corona" />
+            <span>{t(teLlevas(rifa))}</span>
+          </p>
+        </section>
+        <div className="ca-uncombo__todos">
+          <p>{t(`Hay ${miles(libres)} números libres, del ${numeroBoleto(0, cifras)} al ${numeroBoleto(rifa.cantidadBoletos - 1, cifras)}.`)}</p>
+          <button type="button" className="ca-enlace" onClick={alVerTodos}>
+            {t('Ver todos y llevar varios')}
+          </button>
+        </div>
+      </div>
+    );
+
   return (
     <>
       <div className="cw-uncombo__caja">
@@ -216,15 +293,6 @@ export function NumeroDeCombo({ rifa, elegido, libres, alElegir, alVerTodos }: {
           Uno al azar
         </button>
       </div>
-      {elegido && (
-        <div className="cw-uncombo__tuyo cw-solo-celular">
-          <h2 className="cw-num__h2">Tu número</h2>
-          <p>
-            <span className="cl-numero is-seleccionado">{elegido}</span>
-            <span>Al continuar lo guardamos a tu nombre mientras pagas.</span>
-          </p>
-        </div>
-      )}
       <div className="cw-cuantos__titulo">
         <h2 className="cw-num__h2">Otros libres</h2>
         <button type="button" className="cl-enlace" onClick={() => setVuelta((v) => v + 1)}>
@@ -251,10 +319,6 @@ export function NumeroDeCombo({ rifa, elegido, libres, alElegir, alVerTodos }: {
         <button type="button" className="cl-enlace" onClick={alVerTodos}>
           Ver todos y llevar varios
         </button>
-      </p>
-      <p className="cw-uncombo__si-sale cw-solo-celular">
-        <IconoLugar nombre="corona" />
-        Si sale, te llevas los {cuantosPremios(rifa)} premios.
       </p>
     </>
   );

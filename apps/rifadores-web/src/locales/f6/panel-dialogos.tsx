@@ -1,13 +1,14 @@
 'use client';
 
 /** R14 · Lo que se abre encima del panel: las garantías y sus comprobantes, y el reporte de ventas. */
-import { calcularAdelanto, formatearCantidad, formatearFecha, formatearPesos, type ReglasRifa, type Rifa, type Rifador, type Venta } from '@clover/datos-rifadores';
+import { calcularAdelanto, formatearCantidad, formatearFecha, formatearPesos, textoLugar, type ReglasRifa, type Rifa, type Rifador, type Venta } from '@clover/datos-rifadores';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Boton, BotonIcono, Icono } from '@clover/ui-web';
 import { descargar } from '@/datos/descargas';
 import { useRepositorio } from '@/datos/proveedor';
-import { Dialogo } from '@/locales/kit';
+import { Dialogo, useCelular } from '@/locales/kit';
 import { soloNumero } from '../f5/comprobante';
+import { FilaApp, FilasDatoApp, GrupoApp, HojaApp, NotaApp } from './celular/piezas';
 import { FilaPanel, ListaPanel, numerosCortos, sinPartir } from './panel-piezas';
 import { bajarPdf } from './pdf';
 
@@ -51,6 +52,18 @@ export function DialogoComprobantes({ rifa, garantias, alCerrar, alAvisar }: { r
     const r = g.icono === 'derechos-pagados' ? await descargar(repo, { clave: 'comprobante_publicacion', rifaId: rifa.id }, enNavegador) : { ok: enNavegador(), mensaje: 'No pudimos descargar el comprobante' };
     alAvisar(r.ok ? 'Comprobante descargado' : r.mensaje);
   };
+  const celular = useCelular();
+  if (celular)
+    return (
+      <HojaApp titulo="Comprobantes" alCerrar={alCerrar}>
+        <GrupoApp suelta>
+          {garantias.map((g) => (
+            <FilaApp key={g.titulo} icono={g.icono} titulo={g.titulo} detalle={g.detalle} derecha={<BotonIcono variante="relleno" icono="descargar" etiqueta={`Descargar: ${g.titulo}`} onClick={() => void bajar(g)} />} />
+          ))}
+        </GrupoApp>
+        {rifa.autorizacion ? null : <NotaApp>Esta rifa no tiene todavía autorización de operador.</NotaApp>}
+      </HojaApp>
+    );
   return (
     <Dialogo abierto alCerrar={alCerrar} titulo="Comprobantes" ancho={600} {...(rifa.autorizacion ? { pie: <Boton onClick={alCerrar}>Listo</Boton> } : {})}>
       <ListaPanel className="rw-p-lista--suelta">
@@ -79,6 +92,7 @@ export interface DatosReporte {
 export function DialogoReporte({ rifa, reporte, alCerrar, alAvisar }: { rifa: Rifa; reporte: DatosReporte; alCerrar: () => void; alAvisar: (texto: string) => void }) {
   const vendidos = `${formatearCantidad(reporte.vendidos)} de ${formatearCantidad(rifa.boletos)}`;
   const repo = useRepositorio();
+  const celular = useCelular();
   const bajar = async () => {
     const r = await descargar(repo, { clave: 'reporte_ventas', rifaId: rifa.id }, () => bajarPdf(`ventas-${rifa.id}.pdf`, {
       titulo: 'Reporte de ventas',
@@ -101,17 +115,33 @@ export function DialogoReporte({ rifa, reporte, alCerrar, alAvisar }: { rifa: Ri
     ['Recaudo', formatearPesos(reporte.recaudo)],
     ['Corte', reporte.corte],
   ];
+  const boton = (
+    <Boton icono="descargar" onClick={() => void bajar()}>
+      Descargar PDF
+    </Boton>
+  );
+  if (celular)
+    return (
+      <HojaApp titulo="Reporte de ventas" alCerrar={alCerrar} acciones={boton}>
+        <FilasDatoApp
+          filas={[
+            { concepto: 'Rifa', valor: rifa.id },
+            { concepto: 'Boletos vendidos', valor: vendidos },
+            { concepto: 'Recaudo', valor: formatearPesos(reporte.recaudo) },
+            { concepto: 'Se vende en', valor: textoLugar(rifa.lugar) },
+            { concepto: 'Corte', valor: reporte.corte },
+          ]}
+        />
+        <p className="rwa-pie is-2">Lleva alias y cantidad de boletos. No trae nombres ni documentos.</p>
+      </HojaApp>
+    );
   return (
     <Dialogo
       abierto
       alCerrar={alCerrar}
       titulo="Reporte de ventas"
       ancho={520}
-      pie={
-        <Boton icono="descargar" onClick={() => void bajar()}>
-          Descargar PDF
-        </Boton>
-      }
+      pie={boton}
     >
       <dl className="rw-p-datos">
         {filas.map(([c, v]) => (

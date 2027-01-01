@@ -19,29 +19,17 @@ import { Dialogo, Encabezado, EstadoCentrado, EstadoErrorCarga, Tarjeta } from '
 import { errorDeArchivo } from './carga';
 import { Franja, Historia } from './comunes';
 import { ConCuenta, EtiquetaReclamo, MarcoCuenta, useDatosCuenta, type DatosDeCuenta } from './cuenta-marco';
+import { segunPantalla } from '../cuenta-celular/piezas';
+import { ReclamoCelular, ReclamoDetalleCelular, ReclamosCelular } from '../cuenta-celular/reclamos';
+import { MAXIMO, MAXIMO_ARCHIVOS, MINIMO, TIPOS, tipoDe, type Tipo } from './reclamo-tipos';
 
 /* ------------------------------------------------------------------------- */
 /* Abrir un reclamo                                                          */
 /* ------------------------------------------------------------------------- */
 
-/** Lo que se lee en la opción y el tema con que queda guardado el reclamo. */
-const TIPOS = [
-  { clave: 'pago', texto: 'Un pago', tema: 'Pago o cobro' },
-  { clave: 'boleto', texto: 'Un boleto', tema: 'Mi boleto' },
-  { clave: 'sorteo', texto: 'Un sorteo', tema: 'Sorteo o resultado' },
-  { clave: 'entrega', texto: 'Un premio', tema: 'Entrega del premio' },
-  { clave: 'rifador', texto: 'Un rifador', tema: 'Un rifador' },
-  { clave: 'cuenta', texto: 'Mi cuenta', tema: 'Mi cuenta' },
-  { clave: 'otro', texto: 'Otro', tema: 'Otro' },
-] as const;
-type Tipo = (typeof TIPOS)[number]['clave'];
-const tipoDe = (clave: string | null): Tipo | null => (clave === 'venta' ? 'boleto' : (TIPOS.find((t) => t.clave === clave)?.clave ?? null));
+export const PaginaReclamo = segunPantalla(ReclamoCelular, ReclamoEscritorio);
 
-const MINIMO = 20;
-const MAXIMO = 1000;
-const MAXIMO_ARCHIVOS = 3;
-
-export function PaginaReclamo() {
+function ReclamoEscritorio() {
   const consulta = useDatosCuenta();
   const [enviado, setEnviado] = useState<{ id: string; antes?: string; correo: string } | null>(null);
 
@@ -339,7 +327,9 @@ function lineaReclamo(r: ReclamoCuenta): string {
   return `${r.id} · ${fecha(r.fecha)}${r.respuestaAntesDe ? ` · Respuesta antes del ${fecha(r.respuestaAntesDe)}` : ''}`;
 }
 
-export function PaginaReclamos() {
+export const PaginaReclamos = segunPantalla(ReclamosCelular, ReclamosEscritorio);
+
+function ReclamosEscritorio() {
   const consulta = useDatosCuenta();
   const reclamos = consulta.estado === 'listo' ? consulta.datos.cuenta.reclamos : null;
   return (
@@ -394,7 +384,9 @@ export function PaginaReclamos() {
 /* Detalle de un reclamo                                                     */
 /* ------------------------------------------------------------------------- */
 
-export function PaginaReclamoDetalle() {
+export const PaginaReclamoDetalle = segunPantalla(ReclamoDetalleCelular, ReclamoDetalleEscritorio);
+
+function ReclamoDetalleEscritorio() {
   const { reclamo } = useParams<{ reclamo: string }>();
   const id = decodeURIComponent(reclamo);
   const consulta = useDatosCuenta();

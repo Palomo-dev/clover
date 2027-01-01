@@ -13,15 +13,17 @@ import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { anotarPaisAvisado, fijarIdioma, fijarPais, fijarPaisesAvisados, idiomaActual, olvidarPaisAvisado, useIdiomaApp, usePaisApp, usePaisAvisado } from '@/idiomas';
 import { Marco, Pagina } from '@/locales';
+import { useCelular } from '../cuenta-celular/piezas';
+import { PaisCelular, RegionCelular } from '../cuenta-celular/region';
 import { Avisos, Modal, avisar } from '../f3/comunes';
 import { AvisoFlotante, BarraAccion, Cargando, Encabezado, EsqueletoLista, EstadoCentrado } from '../kit';
 import { MarcoAjustes } from './marco-ajustes';
 import { FilaRegalo, mensajeError } from './regalo-piezas';
 
-const esCodigo = (c: string): c is CodigoIdioma => c === 'es' || c === 'en' || c === 'pt';
+export const esCodigo = (c: string): c is CodigoIdioma => c === 'es' || c === 'en' || c === 'pt';
 
 /** Guarda el país abierto en la cuenta si hay sesión; el navegador ya lo tiene. */
-function useGuardarRegion() {
+export function useGuardarRegion() {
   const repo = useRepositorio();
   const { comprador } = useSesion();
   return (cambios: { idioma?: CodigoIdioma; pais?: string }) => {
@@ -106,7 +108,7 @@ function ListaPaises({ elegido, alElegir, alSinAbrir }: { elegido: string; alEle
 
 /* ---------- Perfil → Idioma y país ---------- */
 
-const AHORA: Record<CodigoIdioma, string> = { es: 'Clover ya está en español.', en: 'Clover ya está en inglés.', pt: 'Clover ya está en portugués.' };
+export const AHORA: Record<CodigoIdioma, string> = { es: 'Clover ya está en español.', en: 'Clover ya está en inglés.', pt: 'Clover ya está en portugués.' };
 
 function Region() {
   const router = useRouter();
@@ -205,7 +207,18 @@ function Region() {
   );
 }
 
+/** En celular es la pantalla de la app. */
 export function PaginaIdiomaPais() {
+  return useCelular() ? (
+    <Suspense>
+      <RegionCelular />
+    </Suspense>
+  ) : (
+    <IdiomaPaisEscritorio />
+  );
+}
+
+function IdiomaPaisEscritorio() {
   const { comprador, cargando } = useSesion();
   const { t } = useIdioma();
   const cuerpo = (
@@ -276,6 +289,10 @@ export function useAvisarPais(pais: string) {
 }
 
 export function PaginaPais() {
+  return useCelular() ? <PaisCelular /> : <PaisEscritorio />;
+}
+
+function PaisEscritorio() {
   const { pais: codigo } = useParams<{ pais: string }>();
   const pais = codigo.toUpperCase();
   const nombre = nombrePais(pais);

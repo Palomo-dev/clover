@@ -16,6 +16,8 @@
  *   se oculta a los 4 s; un toque en el video la muestra y otro la oculta; mover el ratón sobre el video la muestra.
  *   Nunca se ocultan la franja legal (nivel · +18 · Juega con responsabilidad), la barra de avance ni la compra.
  * - Mantener presionado el centro pausa; un costado, 2× (con la pastilla «2×»). Toque corto: información.
+ * - En el celular los toques son los de la app (`./toques-celular`): el centro pausa o sigue, la derecha va más rápido,
+ *   la izquierda vuelve 5 s (mantenida, 0,5×) y la barra de avance se arrastra para ir a cualquier parte.
  * - Teclado: Espacio pausa, ↑/↓ cambian de video, M silencia; pausar y la velocidad también están en «Más».
  * - Lector de pantalla: no se detecta de forma fiable en la web. Por eso, en cuanto se usa el teclado
  *   (cualquier tecla, incluido Tab) la información queda visible y no hay avance automático, hasta el
@@ -26,8 +28,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { diaMes, fecha, hora, miles, nombreLoteria, parteDelPremio, pesos, porcentaje, premioEnSegundo } from '@clover/datos-compradores';
-import type { ElementoDescubrir, PremioRifa, PropuestaGusto, RespuestaNoInteresa, RespuestaPropuesta } from '@clover/datos-compradores';
+import { diaMes, fecha, hora, miles, nombreLoteria, parteDelPremio, pesos, porcentaje, premioEnSegundo, SEGUNDOS_ATRAS, SENAL_TOQUE_MS, siguienteVelocidad, textoVelocidad, VELOCIDAD_LENTA } from '@clover/datos-compradores';
+import type { ElementoDescubrir, PremioRifa, PropuestaGusto, RespuestaNoInteresa, RespuestaPropuesta, SaltoVideo, VelocidadVideo } from '@clover/datos-compradores';
 import { Avatar, BotonIcono, Icono, InsigniaVerificado } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Marco } from '@/locales';
@@ -46,6 +48,9 @@ import { pausaDeVentas } from '@/locales/ventas-pausa';
 import { EtiquetaRifa, SelloYFrase, disponibles, textoSello, useMedia } from './comun';
 import { TarjetaCompartir, useCompartir } from './capas';
 import { useCarrete, useMirada, type Pestana } from './carrete';
+import { CargandoCelular, EncimaCelular, EstadoCelular, HojaMas, PistaDeslizar, PropuestaCelular } from './descubrir-celular';
+import { useDeslizar } from './deslizar';
+import { AyudaToques, BarraAvance, PastillaVelocidad, SenalToque, duracion } from './toques-celular';
 import { memoria } from './memoria';
 import { OCULTAR_INFO_MS, hayCapaAbierta, useGestosVideo, useVideoReal, useVideoSimulado, videoALaVista, type Zona } from './reproduccion';
 
@@ -70,6 +75,8 @@ const MODIFICADORAS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'A
 /** Controles donde Espacio tiene su propio efecto (activar, escribir). */
 const CON_ESPACIO = 'button,input,textarea,select,summary,[role="button"],[role="checkbox"],[role="switch"],[role="radio"],[role="tab"],[contenteditable="true"]';
 
+const NO_GUARDO = 'No pudimos guardar el cambio. Inténtalo de nuevo.';
+
 export function Descubrir() {
   const { ciudad, paraBuscar, listo } = useLugar();
   // La del registro la sabe el servidor. Con otra ciudad son otros videos: se empieza de nuevo.
@@ -78,6 +85,9 @@ export function Descubrir() {
 }
 
 function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boolean }) {
+  /** Menos de 768: se pinta como la app, con las piezas de `./descubrir-celular`. */
+  const celular = useMedia('(max-width: 767px)');
+  const [masAbierto, setMasAbierto] = useState(false);
   const [eligiendo, setEligiendo] = useState(false);
   const [premioVisto, setPremioVisto] = useState<{ video: string; i: number } | null>(null);
   const repo = useRepositorio();
@@ -109,10 +119,15 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   /** Pausa elegida (botón o Espacio). Con «reducir movimiento» cada video empieza en pausa. */
   const pausaElegida = pausadoUsuario ?? reducirMovimiento;
   /** Mantener presionado: el centro pausa y los costados van a 2× mientras dure. */
-  const [sostenido, setSostenido] = useState<'pausa' | 'rapido' | null>(null);
-  const [velocidadElegida, setVelocidadElegida] = useState<1 | 2>(1);
+  const [sostenido, setSostenido] = useState<'pausa' | 'rapido' | 'lento' | null>(null);
+  const [velocidadElegida, setVelocidadElegida] = useState<VelocidadVideo>(1);
+  /** En el celular: está moviendo la barra, o leyendo cómo se maneja el video la primera vez. */
+  const [arrastrando, setArrastrando] = useState(false);
+  const [ayudaPendiente, setAyudaPendiente] = useState(() => !memoria.toquesVistos());
+  /** «5 s atrás» o la velocidad nueva, un momento después de tocar un costado. */
+  const [senal, setSenal] = useState<{ lado: 'atras' | 'rapido' } | null>(null);
   const pausado = pausaElegida || sostenido === 'pausa';
-  const velocidad = sostenido === 'rapido' ? 2 : velocidadElegida;
+  const velocidad = sostenido === 'rapido' ? 2 : sostenido === 'lento' ? VELOCIDAD_LENTA : velocidadElegida;
   const [silencio, setSilencio] = useState(true);
   /** Información sobre el video y detalle del panel. */
   const [infoVisible, setInfoVisible] = useState(true);
@@ -130,6 +145,9 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   /** El ratón está sobre un control o el panel: no se oculta mientras tanto. */
   const sobreControl = useRef(false);
   const automatico = !reducirMovimiento && !teclado;
+  const refPagina = useRef<HTMLDivElement>(null);
+  /** «Desliza hacia arriba…»: 3 s en los dos primeros videos, hasta que pasa el primero. */
+  const [pista, setPista] = useState(() => !memoria.pistaVista());
 
   const anunciar = (texto: string) => setAnuncio((a) => ({ texto, n: a.n + 1 }));
   const contarInteraccion = useCallback((espaciar = false) => {
@@ -151,6 +169,9 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   const actual = visibles[indice];
   const fallo = demo === 'error' || (error !== null && !pidiendo);
   const cargando = !actual && !fallo && (pidiendo || demo === 'cargando');
+  const ayuda = celular && ayudaPendiente && Boolean(actual);
+  /** Se va todo menos la franja legal y la barra, y el video espera. */
+  const limpio = ayuda || arrastrando;
   /** El servidor tiene más. Solo sin más se dice «Viste todos los videos». */
   const quedanMas = hayMas && demo !== 'vacio';
 
@@ -169,6 +190,8 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     setInfoVisible(true);
     setInteraccion((n) => n + 1);
     setSostenido(null);
+    setArrastrando(false);
+    setSenal(null);
     setPausadoUsuario(null);
     if (videoVisto !== null && idActual !== null) {
       const texto = actual ? `Video ${indice + 1}` : idActual === 'espera' ? 'Cargando más videos' : idActual === 'fin' && visibles.length > 0 ? 'Viste todos los videos' : '';
@@ -187,6 +210,19 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     [visibles, indice, router, pestana, ponerPosicion],
   );
 
+  useEffect(() => {
+    if (!celular || !pista || !actual || ayuda) return;
+    if (indice > 0) memoria.marcarPista();
+    const t = window.setTimeout(() => setPista(false), 3000);
+    return () => window.clearTimeout(t);
+  }, [celular, pista, actual, ayuda, indice]);
+
+  useEffect(() => {
+    if (!senal) return;
+    const t = window.setTimeout(() => setSenal(null), SENAL_TOQUE_MS);
+    return () => window.clearTimeout(t);
+  }, [senal]);
+
   /** Al terminar, pasa solo al siguiente únicamente si nada lo impide. */
   const puedeAvanzarSolo = () => automatico && sostenido === null && !hayCapaAbierta() && videoALaVista(refVideo.current);
 
@@ -198,7 +234,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   });
 
   const clave = actual?.video.id ?? null;
-  const reproduciendo = Boolean(actual) && !pausado;
+  const reproduciendo = Boolean(actual) && !pausado && !limpio;
   const real = useVideoReal({
     ref: refMedio,
     clave,
@@ -217,10 +253,16 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     alTerminar: () => (puedeAvanzarSolo() ? ir(1) : simulado.reiniciar()),
   });
   const avance = real.fuente ? real.avance : simulado.avance;
+  /** Lo lleva a otra parte. Con la barra, lo que se saltó no cuenta como visto. */
+  const mover = (salto: SaltoVideo) => {
+    if (!real.fuente) return simulado.mover(salto);
+    const segundo = real.mover(salto);
+    if (segundo !== null && 'fraccion' in salto) mirada.mueve(segundo);
+  };
 
   // Cuenta de 4 s para ocultar la información. Si al cumplirse hay una capa abierta, el ratón está sobre
   // un control o el video no está a la vista, vuelve a contar en vez de ocultar.
-  const puedeOcultar = automatico && infoVisible && Boolean(actual) && !pausaElegida && sostenido === null;
+  const puedeOcultar = automatico && infoVisible && Boolean(actual) && !pausaElegida && sostenido === null && !limpio;
   useEffect(() => {
     if (!puedeOcultar) return;
     const t = window.setTimeout(() => {
@@ -237,13 +279,14 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   const alternarPausa = useCallback(() => {
     const nuevo = !pausaElegida;
     setPausadoUsuario(nuevo);
+    if (celular) setInfoVisible(true);
     setAnuncio((a) => ({ texto: nuevo ? 'En pausa' : 'Reproduciendo', n: a.n + 1 }));
-  }, [pausaElegida]);
+  }, [pausaElegida, celular]);
 
   const alternarVelocidad = () => {
-    const nueva = velocidadElegida === 2 ? 1 : 2;
+    const nueva = celular ? siguienteVelocidad(velocidadElegida) : velocidadElegida === 1 ? 2 : 1;
     setVelocidadElegida(nueva);
-    anunciar(`Velocidad ${nueva}×`);
+    anunciar(`Velocidad ${textoVelocidad(nueva)}`);
     contarInteraccion();
   };
 
@@ -296,23 +339,40 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   }, [ir, alternarPausa]);
 
   const gestos = useGestosVideo({
-    alTocar: () => {
+    alTocar: (zona: Zona) => {
+      if (celular) {
+        contarInteraccion();
+        if (zona === 'izquierda') {
+          mover({ suma: -SEGUNDOS_ATRAS });
+          setSenal({ lado: 'atras' });
+          anunciar(`${SEGUNDOS_ATRAS} segundos atrás`);
+        } else if (zona === 'derecha' && !pausaElegida) {
+          alternarVelocidad();
+          setSenal({ lado: 'rapido' });
+        } else alternarPausa();
+        return;
+      }
       anclaRaton.current = null;
       setInfoVisible((v) => !v);
       contarInteraccion();
     },
     alMantener: (zona: Zona) => {
-      if (zona === 'centro') {
+      // En pausa no hay qué acelerar ni qué detener.
+      if (celular && pausaElegida) return;
+      if (celular && zona === 'izquierda') {
+        setSostenido('lento');
+        anunciar(`Velocidad ${textoVelocidad(VELOCIDAD_LENTA)}`);
+      } else if (zona === 'centro') {
         setSostenido('pausa');
         if (!pausaElegida) anunciar('En pausa');
       } else {
         setSostenido('rapido');
-        if (velocidadElegida === 1) anunciar('Velocidad 2×');
+        if (velocidadElegida !== 2) anunciar('Velocidad 2×');
       }
     },
     alSoltar: () => {
       if (sostenido === 'pausa' && !pausaElegida) anunciar('Reproduciendo');
-      if (sostenido === 'rapido' && velocidadElegida === 1) anunciar('Velocidad 1×');
+      if (sostenido === 'lento' || (sostenido === 'rapido' && velocidadElegida !== 2)) anunciar(`Velocidad ${textoVelocidad(velocidadElegida)}`);
       setSostenido(null);
       contarInteraccion();
     },
@@ -383,6 +443,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
       if (nuevo && estabaVacia) deQuienesSigue.volverAEmpezar();
     } catch {
       ponerSiguiendo(actual.rifador.id, !nuevo);
+      if (celular) setAvisoGusto({ texto: NO_GUARDO, falla: true });
     }
   };
 
@@ -395,6 +456,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
       await repo.guardarRifa(rifaId, nuevo);
     } catch {
       ponerGuardada(rifaId, !nuevo);
+      if (celular) setAvisoGusto({ texto: NO_GUARDO, falla: true });
     }
   };
 
@@ -427,7 +489,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   const minimo = actual ? minimoDe(actual.rifa, disponibles(actual.rifa)) : 1;
   const montoCompra = (actual?.rifa.precioBoleto ?? 0) * minimo;
   const pausa = actual && !cerradas ? pausaDeVentas(actual.rifa, null, parametros) : null;
-  const oculta = !infoVisible && Boolean(actual);
+  const oculta = (!infoVisible || limpio) && Boolean(actual);
 
   const verPestana = (p: Pestana) => {
     setPestana(p);
@@ -455,9 +517,10 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
 
   /** «Por qué veo esto» y «¿Qué no te gustó?» del video que está en pantalla cuando se abren. */
   const [gustos, setGustos] = useState<{ capa: 'por-que' | 'no-interesa'; elemento: ElementoDescubrir } | null>(null);
-  const [avisoGusto, setAvisoGusto] = useState<{ texto: string; quitado?: { elemento: ElementoDescubrir; lugares: Record<Pestana, number>; marca: string } } | null>(null);
+  const [avisoGusto, setAvisoGusto] = useState<{ texto: string; falla?: boolean; quitado?: { elemento: ElementoDescubrir; lugares: Record<Pestana, number>; marca: string } } | null>(null);
   const pedirNoInteresa = (elemento: ElementoDescubrir) => {
-    if (!comprador) return pedirIngreso();
+    // Sin cuenta, la app solo quita el video de esta lista.
+    if (!comprador) return celular ? quitarVideo(elemento.video.id) : pedirIngreso();
     setGustos({ capa: 'no-interesa', elemento });
   };
   const listoNoInteresa = (elemento: ElementoDescubrir, r: RespuestaNoInteresa) => {
@@ -511,12 +574,172 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     </button>
   );
 
+  const deslizar = useDeslizar({
+    activo: celular,
+    pagina: refPagina,
+    clave: `${pestana}:${idActual ?? ''}`,
+    hayAnterior: indice > 0,
+    haySiguiente: Boolean(actual),
+    sinMovimiento: reducirMovimiento,
+    alEmpezar: () => setSostenido(null),
+    alPasar: ir,
+    alJalar: desdeElPrimero,
+  });
+  const hrefPreguntar = actual && (comprador || cargandoSesion ? `/rifas/${actual.rifa.id}/preguntas` : `/ingresar?volver=${encodeURIComponent(`/rifas/${actual.rifa.id}/preguntas`)}`);
+
+  /** El video de al lado, quieto: se alcanza a ver mientras se desliza. */
+  const vecina = (paso: 1 | -1) => {
+    const e = visibles[indice + paso];
+    if (!e) return paso === 1 && actual && !quedanMas ? <div className="cw-des__vecina cw-des__vecina--siguiente is-fin" aria-hidden="true" /> : null;
+    const primero = esCombo(e.rifa) ? e.rifa.premios?.[0] : undefined;
+    return (
+      <div key={e.video.id} className={`cw-des__vecina cw-des__vecina--${paso === 1 ? 'siguiente' : 'anterior'}`} aria-hidden="true" inert>
+        <div className="cw-des__medio">{primero ? <FotoDePremio premio={primero} /> : <FotoRifa rifa={e.rifa} />}</div>
+        <EncimaCelular vecina elemento={e} pausa={pausaDeVentas(e.rifa, null, parametros)} premios={{ cual: 0, alCambiar: () => undefined }} />
+      </div>
+    );
+  };
+
+  /** Por qué no hay video en pantalla, con las palabras de la app. */
+  const vacioCelular = () => {
+    const verRifas = { texto: 'Ver rifas', href: '/rifas' };
+    const intereses = { texto: 'Editar intereses', href: '/perfil/intereses' };
+    if (fallo && cargados === 0)
+      return <EstadoCelular icono="alerta" titulo="Sin conexión" texto="Revisa tu conexión a internet y vuelve a intentarlo." alerta principal={{ texto: 'Reintentar', alPresionar: reintentar }} />;
+    if (quedanMas && !fallo)
+      return <EstadoCelular icono="video" titulo="Todavía quedan videos" texto="No encontramos más en esta parte. Podemos seguir buscando." principal={{ texto: 'Buscar más', alPresionar: reintentar }} />;
+    if (quedanMas)
+      return <EstadoCelular icono="alerta" titulo="No pudimos cargar más videos" texto="Los que ya viste siguen aquí. Revisa tu conexión y vuelve a intentarlo." alerta principal={{ texto: 'Reintentar', alPresionar: reintentar }} />;
+    if (pestana === 'siguiendo' && visibles.length === 0)
+      return <EstadoCelular icono="seguir" titulo="Aún no sigues a nadie" texto="Cuando sigas a un rifador, sus videos aparecen aquí." principal={{ texto: 'Ver videos para ti', alPresionar: () => verPestana('para-ti') }} />;
+    if (visibles.length === 0 && sinCiudad)
+      return <EstadoCelular icono="ubicacion" titulo="Solo ves los videos de todo el país" texto="Con tu ciudad te mostramos también los de rifas locales." principal={{ texto: 'Elegir mi ciudad', alPresionar: () => router.push('/rifas?ciudad=elegir&de=descubrir') }} otras={[verRifas]} />;
+    if (visibles.length === 0)
+      return <EstadoCelular icono="video" titulo="Todavía no hay videos" texto="Cuando un rifador publique su rifa, el video sale aquí." principal={verRifas} otras={[intereses]} />;
+    return (
+      <EstadoCelular
+        icono="check"
+        titulo="Viste todos los videos"
+        texto="Hay más rifas en el catálogo. También puedes ajustar tus intereses."
+        principal={{ texto: 'Volver a empezar', alPresionar: desdeElPrimero }}
+        otras={[verRifas, intereses]}
+      />
+    );
+  };
+
+  const pintarCelular = () => (
+    <div className="cw-des__pantalla">
+      <div ref={refPagina} className="cw-des__pagina">
+        {vecina(-1)}
+        {actual ? (
+          <div
+            ref={refVideo}
+            className="cw-des__video"
+            role="region"
+            aria-label={`Video de la rifa ${actual.rifa.nombre}, de ${actual.rifador.nombre}`}
+            onPointerDown={gestos.onPointerDown}
+            onPointerMove={moverSobreVideo}
+            onPointerUp={gestos.onPointerUp}
+            onPointerCancel={gestos.onPointerCancel}
+            onContextMenu={gestos.onContextMenu}
+            // El clic que el navegador inventa después del toque caería en lo que el toque acaba de mostrar (la rifa, el rifador).
+            onTouchEnd={(e) => {
+              if (e.cancelable) e.preventDefault();
+            }}
+          >
+            <div className="cw-des__medio" aria-hidden="true">
+              {premioDelVideo ? <FotoDePremio premio={premioDelVideo} /> : <FotoRifa rifa={actual.rifa} />}
+              {real.fuente && <video ref={refMedio} className="cw-des__fuente" src={real.fuente} muted={silencio} playsInline preload="auto" tabIndex={-1} {...real.eventos} />}
+            </div>
+            {pausado && !limpio && (
+              <div className="cw-des__pausa">
+                <button type="button" className="cw-des__play" aria-label="Reproducir" onClick={alternarPausa}>
+                  <Icono nombre="reproducir" tamano={32} />
+                </button>
+                <span>{`${duracion(avance * actual.video.duracion)} / ${duracion(actual.video.duracion)}`}</span>
+              </div>
+            )}
+            {senal && !limpio && <SenalToque lado={senal.lado} velocidad={velocidadElegida} />}
+            {pista && !pausado && !limpio && indice < 2 && <PistaDeslizar />}
+          </div>
+        ) : cargando ? (
+          <CargandoCelular etiqueta={cargados > 0 ? 'Cargando más videos' : 'Cargando videos'} />
+        ) : (
+          vacioCelular()
+        )}
+        {ayuda && (
+          <AyudaToques
+            alCerrar={() => {
+              memoria.marcarToques();
+              setAyudaPendiente(false);
+              contarInteraccion();
+            }}
+          />
+        )}
+        {actual && (
+          <EncimaCelular
+            elemento={actual}
+            barra={
+              <BarraAvance
+                key={actual.video.id}
+                avance={avance}
+                dura={actual.video.duracion}
+                gruesa={pausado || ayuda}
+                alArrastrar={(si) => {
+                  setArrastrando(si);
+                  if (!si) setInfoVisible(true);
+                  contarInteraccion();
+                }}
+                alLlevar={(fraccion) => mover({ fraccion })}
+                alSumar={(suma) => mover({ suma })}
+              />
+            }
+            oculta={oculta}
+            premios={premiosDelVideo}
+            pausa={pausa}
+            propuesta={propuesta && <PropuestaCelular propuesta={propuesta} ocupado={contestando} alContestar={(r) => void contestar(r)} />}
+            {...(hrefPreguntar ? { hrefPreguntar } : {})}
+            alSeguir={() => void seguir()}
+            alGuardar={() => void guardar()}
+            alCompartir={compartir}
+          />
+        )}
+        {vecina(1)}
+      </div>
+
+      <div className="cw-des__arriba" inert={oculta}>
+        <nav aria-label="Videos">
+          {(['para-ti', 'siguiendo'] as const).map((p) => (
+            <button key={p} type="button" aria-current={pestana === p ? 'page' : undefined} onClick={() => verPestana(p)}>
+              {p === 'para-ti' ? 'Para ti' : 'Siguiendo'}
+            </button>
+          ))}
+        </nav>
+        {/* A quien usa teclado o pidió menos movimiento se le deja a la vista: no puede mantener presionado. */}
+        {!automatico && actual && <BotonIcono variante="sobre-video" icono={pausaElegida ? 'reproducir' : 'pausa'} etiqueta={pausaElegida ? 'Reproducir el video' : 'Pausar el video'} onClick={alternarPausa} />}
+        <BotonIcono variante="sobre-video" icono={silencio ? 'silencio' : 'volumen'} etiqueta={silencio ? 'Activar sonido' : 'Silenciar'} onClick={() => setSilencio((s) => !s)} />
+        <BotonIcono variante="sobre-video" icono="mas-opciones" etiqueta="Más" aria-haspopup="dialog" deshabilitado={!actual} onClick={() => setMasAbierto(true)} />
+      </div>
+      {velocidad !== 1 && !limpio && actual && <PastillaVelocidad velocidad={velocidad} />}
+      {/* Quien no puede deslizar pasa con estos: se ven al llegar con el teclado. */}
+      <div className="cw-des__flechas">
+        <button className="cl-btn-icono cw-des__circulo" type="button" aria-label="Video anterior" disabled={indice === 0} onClick={() => ir(-1)}>
+          <Icono nombre="arriba" />
+        </button>
+        <button className="cl-btn-icono cw-des__circulo" type="button" aria-label="Video siguiente" disabled={!actual} onClick={() => ir(1)}>
+          <Icono nombre="abajo" />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <Marco activa="descubrir" oscuro>
       <section
-        className={`cw-des${oculta ? ' is-info-oculta' : ''}`}
+        className={`cw-des${celular ? ' cw-des--celular' : ''}${oculta ? ' is-info-oculta' : ''}${celular && limpio ? ' is-limpio' : ''}`}
         aria-label="Videos de rifas"
         onWheel={rueda}
+        {...(celular ? deslizar : {})}
         onPointerDownCapture={() => contarInteraccion()}
         onPointerOver={(e) => {
           if (e.pointerType === 'mouse') sobreControl.current = Boolean((e.target as Element).closest('a,button,.cw-pop,.cw-des__panel'));
@@ -530,7 +753,9 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
           {anuncio.n % 2 ? '\u00a0' : ''}
         </p>
 
-        {fallo && cargados === 0 ? (
+        {celular ? (
+          pintarCelular()
+        ) : fallo && cargados === 0 ? (
           <EstadoVideos icono="sin-red" titulo="No cargaron los videos" texto="Revisa tu conexión. Tus boletos están a salvo." alerta>
             <button type="button" className="cl-btn cl-btn--compra" onClick={reintentar}>
               Reintentar
@@ -878,12 +1103,26 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
       </section>
 
       {dialogoCompartir}
+      {celular && masAbierto && actual && (
+        <HojaMas
+          elemento={actual}
+          pausado={pausaElegida}
+          velocidad={velocidadElegida}
+          conCuenta={Boolean(comprador)}
+          alCerrar={() => setMasAbierto(false)}
+          alPausar={alternarPausa}
+          alCambiarVelocidad={alternarVelocidad}
+          alPorQue={() => setGustos({ capa: 'por-que', elemento: actual })}
+          alNoInteresa={() => pedirNoInteresa(actual)}
+        />
+      )}
       {gustos?.capa === 'por-que' && <DialogoPorQue elemento={gustos.elemento} alCerrar={() => setGustos(null)} alVerMenos={() => pedirNoInteresa(gustos.elemento)} />}
       <DialogoLugar abierto={eligiendo} alCerrar={() => setEligiendo(false)} />
       {gustos?.capa === 'no-interesa' && <DialogoNoInteresa elemento={gustos.elemento} alCerrar={() => setGustos(null)} alListo={(r) => listoNoInteresa(gustos.elemento, r)} />}
       {avisoGusto && (
         <AvisoFlotante
           texto={avisoGusto.texto}
+          {...(avisoGusto.falla ? { icono: 'alerta' as const } : {})}
           alCerrar={() => setAvisoGusto(null)}
           duracion={8000}
           {...(avisoGusto.quitado ? { accion: { etiqueta: 'Deshacer', alPresionar: () => void deshacerNoInteresa() } } : {})}

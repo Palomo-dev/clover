@@ -24,11 +24,11 @@ import {
 import Link from 'next/link';
 import { AreaTexto, Boton, BotonIcono, Campo, Icono, InsigniaVerificado } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { BarraAccion, Cargando, Columnas, Dialogo, EstadoCentrado, EsqueletoLista, Migas } from '@/locales/kit';
+import { BarraAccion, Cargando, Columnas, Dialogo, EstadoCentrado, EsqueletoLista, Migas, useCelular } from '@/locales/kit';
 import { CabeceraRifa, EsqueletoRifa } from '@/locales/kit/cabecera-rifa';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
-import { AvatarIA, Caja, Confirmar, MenuMas, RifaCitada, copiar, errorArchivo, errorContacto, inicialesNombre, useAvisos, useEstable, useFoto } from './comun';
+import { AvatarIA, Caja, Confirmar, HojaFilas, MenuMas, RifaCitada, cabezaCerrar, copiar, errorArchivo, errorContacto, inicialesNombre, plural, useAvisos, useEstable, useFoto } from './comun';
 import { conCambios, useAjustar, useBandeja } from './estado-bandeja';
 
 const MAXIMO = 500;
@@ -102,8 +102,12 @@ function ideas(d: DatosCanal) {
   ];
 }
 
+/** Cabecera de celular: el ícono del canal, su título y cuántos lo leen. */
+const cabezaCanal = { titulo: 'Canal de la rifa', atras: '/mensajes', inicio: <Caja icono="canal" tono="pino" lado={44} /> };
+
 export function PantallaCanal({ conv }: { conv: Conversacion }) {
   const variante = useVariante();
+  const celular = useCelular();
   const datos = useDatos<DatosCanal>(
     async (r) => {
       if (!conv.rifaId) throw new Error('Este canal no tiene rifa.');
@@ -140,9 +144,9 @@ export function PantallaCanal({ conv }: { conv: Conversacion }) {
 
   if (datos.estado !== 'listo' || variante === 'cargando' || variante === 'error-carga') {
     return (
-      <Marco activo="rifas" celular={{ titulo: 'Canal de la rifa', atras: '/mensajes' }}>
+      <Marco activo="rifas" sinBarra="celular" claseContenido="rw-cta" celular={cabezaCanal}>
         {datos.estado === 'error' || variante === 'error-carga' ? (
-          <EstadoCentrado tono="error" titulo="No pudimos cargar el canal" texto="Lo que publicaste sigue ahí. Vuelve a intentar." acciones={<Boton onClick={datos.recargar}>Reintentar</Boton>} />
+          <EstadoCentrado tono="error" {...(celular ? { icono: 'sin-red' as const } : {})} titulo="No pudimos cargar el canal" texto="Lo que publicaste sigue ahí. Vuelve a intentar." acciones={<Boton onClick={datos.recargar}>Reintentar</Boton>} />
         ) : (
           <Cargando etiqueta="Cargando el canal">
             <EsqueletoRifa />
@@ -157,6 +161,7 @@ export function PantallaCanal({ conv }: { conv: Conversacion }) {
 
 function CanalListo({ conv, d, variante }: { conv: Conversacion; d: DatosCanal; variante: string }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const { mostrar, dibujo } = useAvisos();
   const lista = ideas(d);
   const [editor, setEditor] = useState<{ texto: string; sugerido: boolean } | null>(
@@ -223,8 +228,8 @@ function CanalListo({ conv, d, variante }: { conv: Conversacion; d: DatosCanal; 
 
   if (editor)
     return (
-      <Marco activo="rifas" celular={{ titulo: 'Nueva novedad', atras: () => document.getElementById('rw-cancelar-novedad')?.click() }} capas={dibujo}>
-        {cabecera}
+      <Marco activo="rifas" sinBarra="celular" claseContenido="rw-cta" celular={cabezaCerrar(() => document.getElementById('rw-cancelar-novedad')?.click(), { titulo: 'Novedad' })} capas={dibujo}>
+        {celular ? null : cabecera}
         <EscribirNovedad
           key={editor.texto}
           d={d}
@@ -245,7 +250,7 @@ function CanalListo({ conv, d, variante }: { conv: Conversacion; d: DatosCanal; 
       etiqueta="Más opciones del canal"
       titulo="Canal de la rifa"
       filas={[
-        { icono: 'perfil', texto: 'Ver compradores', apoyo: gente, href: `/rifas/${rifa.id}?pestana=compradores` },
+        { icono: celular ? 'usuarios' : 'perfil', texto: 'Ver compradores', ...(celular ? (compradores ? { apoyo: plural(compradores, 'persona', 'personas') } : {}) : { apoyo: gente }), href: `/rifas/${rifa.id}?pestana=compradores` },
         {
           icono: silenciado ? 'volumen' : 'silencio',
           texto: silenciado ? 'Volver a avisarme' : 'Silenciar',
@@ -265,8 +270,8 @@ function CanalListo({ conv, d, variante }: { conv: Conversacion; d: DatosCanal; 
   );
 
   return (
-    <Marco activo="rifas" celular={{ titulo: 'Canal de la rifa', atras: '/mensajes' }} capas={dibujo}>
-      {cabecera}
+    <Marco activo="rifas" sinBarra="celular" claseContenido="rw-cta rw-cta--canal" celular={{ ...cabezaCanal, subtitulo: compradores ? gente : 'Aún sin compradores', acciones: menu }} capas={dibujo}>
+      {celular ? null : cabecera}
       <Columnas
         ancho={424}
         etiquetaLateral="Escribir en el canal"
@@ -293,14 +298,20 @@ function CanalListo({ conv, d, variante }: { conv: Conversacion; d: DatosCanal; 
         }
       >
         <section aria-labelledby="rw-canal">
-          <div className="rw-m-canal__cabeza">
-            <Caja icono="canal" tono="pino" lado={44} />
-            <div>
-              <h2 id="rw-canal">Canal de la rifa</h2>
-              <p>{gente}</p>
+          {celular ? (
+            <h1 id="rw-canal" className="cl-solo-lector">
+              Canal de la rifa
+            </h1>
+          ) : (
+            <div className="rw-m-canal__cabeza">
+              <Caja icono="canal" tono="pino" lado={44} />
+              <div>
+                <h2 id="rw-canal">Canal de la rifa</h2>
+                <p>{gente}</p>
+              </div>
+              {menu}
             </div>
-            {menu}
-          </div>
+          )}
           {terminada && d.resultado ? (
             <div className="rw-m-gano">
               <b>Publicado por Clover</b>
@@ -332,7 +343,8 @@ function CanalListo({ conv, d, variante }: { conv: Conversacion; d: DatosCanal; 
                       etiqueta={`Opciones de la novedad: ${n.fecha}`}
                       titulo="Esta novedad"
                       variante="normal"
-                      {...(n.vistas ? { nota: `La vieron ${formatearCantidad(n.vistas)} de ${formatearCantidad(compradores)}.` } : {})}
+                      {...(celular && typeof n.vistas === 'number' ? { antes: <DatoVistas vistas={n.vistas} compradores={compradores} /> } : {})}
+                      {...(n.vistas && !celular ? { nota: `La vieron ${formatearCantidad(n.vistas)} de ${formatearCantidad(compradores)}.` } : {})}
                       filas={[
                         {
                           icono: 'copiar',
@@ -348,22 +360,18 @@ function CanalListo({ conv, d, variante }: { conv: Conversacion; d: DatosCanal; 
                   {n.vistas !== undefined ? (
                     <small role="status">
                       <Icono nombre={n.vistas === null ? 'reloj' : 'ojo'} tamano={16} />
-                      {n.vistas === null ? `Enviando a ${gente}…` : n.vistas === 0 ? 'Aún nadie la ha visto' : `La ${n.vistas === 1 ? 'vio 1 persona' : `vieron ${formatearCantidad(n.vistas)} personas`}`}
+                      {n.vistas === null ? `Enviando a ${gente}…` : n.vistas === 0 ? 'Aún nadie la ha visto' : celular ? `Lo ${n.vistas === 1 ? 'vio' : 'vieron'} ${plural(n.vistas, 'comprador', 'compradores')}` : `La ${n.vistas === 1 ? 'vio 1 persona' : `vieron ${formatearCantidad(n.vistas)} personas`}`}
                     </small>
                   ) : null}
                 </article>
               ))
-            : cerradas || terminada
+            : (cerradas || terminada) && !celular
               ? null
-              : <EstadoCentrado nivel={2} icono="canal" titulo="Cuéntales cómo va la rifa" texto="Lo que publiques aquí les llega a todos los que compraron." />}
-          {terminada ? <p className="rw-m-cerrada">Este canal está cerrado. Tus compradores pueden seguir leyéndolo.</p> : null}
+              : <EstadoCentrado nivel={2} icono="canal" titulo="Cuéntales cómo va la rifa" texto={terminada ? 'No publicaste novedades en esta rifa.' : 'Lo que publiques aquí les llega a todos los que compraron.'} />}
+          {terminada && !celular ? <p className="rw-m-cerrada">Este canal está cerrado. Tus compradores pueden seguir leyéndolo.</p> : null}
         </section>
       </Columnas>
-      {terminada ? null : (
-        <div className="rw-solo-celular">
-          <BarraAccion etiqueta="Escribir en el canal" accion={escribir} />
-        </div>
-      )}
+      {celular ? <BarraAccion etiqueta="Escribir en el canal" accion={terminada ? <p className="rw-m-apoyo">Este canal está cerrado. Tus compradores pueden seguir leyéndolo.</p> : escribir} /> : null}
       {borrar ? (
         <Confirmar
           titulo="¿Borrar esta novedad?"
@@ -376,6 +384,23 @@ function CanalListo({ conv, d, variante }: { conv: Conversacion; d: DatosCanal; 
         />
       ) : null}
     </Marco>
+  );
+}
+
+/** Cuántos la vieron, encima de las opciones de la novedad. */
+function DatoVistas({ vistas, compradores }: { vistas: number; compradores: number }) {
+  const ahora = new Date();
+  const verbo = vistas === 1 ? 'vio' : 'vieron';
+  return (
+    <div className="rw-m-menu__dato">
+      <Caja icono="ojo" lado={44} />
+      <span>
+        <b>{!vistas ? 'Aún nadie la ha visto' : compradores >= vistas ? `Lo ${verbo} ${formatearCantidad(vistas)} de ${formatearCantidad(compradores)}` : `Lo ${verbo} ${plural(vistas, 'persona', 'personas')}`}</b>
+        <small>
+          Hasta hoy a las {String(ahora.getHours()).padStart(2, '0')}:{String(ahora.getMinutes()).padStart(2, '0')}
+        </small>
+      </span>
+    </div>
   );
 }
 
@@ -415,9 +440,17 @@ function FotoNovedad({ src, children }: { src: string; children?: ReactNode }) {
 }
 
 function Ideas({ lista, alElegir }: { lista: ReturnType<typeof ideas>; alElegir: (texto: string) => void }) {
+  const celular = useCelular();
   return (
     <section className="rw-m-ideas" aria-labelledby="rw-ideas">
-      <h2 id="rw-ideas">Ideas del asistente</h2>
+      {celular ? (
+        <h2 id="rw-ideas" className="rw-m-firma-ia">
+          <AvatarIA lado={22} />
+          Ideas del asistente · Inteligencia artificial
+        </h2>
+      ) : (
+        <h2 id="rw-ideas">Ideas del asistente</h2>
+      )}
       <ul className="rw-m-lista">
         {lista.map((i) => (
           <li key={i.titulo}>
@@ -446,6 +479,7 @@ function EscribirNovedad({ d, gente, inicial, sugeridoInicial, confirmando, list
   alPublicar: (texto: string, foto: FotoElegida | null) => Promise<void>;
   alFallar: (e: unknown) => void;
 }) {
+  const celular = useCelular();
   const [texto, setTexto] = useState(inicial);
   const [sugerido, setSugerido] = useState(sugeridoInicial);
   const [ignorada, setIgnorada] = useState<string | null>(null);
@@ -454,9 +488,14 @@ function EscribirNovedad({ d, gente, inicial, sugeridoInicial, confirmando, list
   const [confirmar, setConfirmar] = useState(confirmando);
   const [salir, setSalir] = useState(false);
   const [publicando, setPublicando] = useState(false);
+  const [adjuntar, setAdjuntar] = useState(false);
   const archivo = useRef<HTMLInputElement>(null);
+  const camara = useRef<HTMLInputElement>(null);
   const caja = useRef<HTMLDivElement>(null);
-  useEffect(() => caja.current?.querySelector('textarea')?.focus({ preventScroll: true }), []);
+  // En celular el teclado taparía la mitad de la página: lo abre quien escribe.
+  useEffect(() => {
+    if (!window.matchMedia?.('(max-width: 767px)').matches) caja.current?.querySelector('textarea')?.focus({ preventScroll: true });
+  }, []);
 
   const error = errorContacto(texto, ERROR_NOVEDAD);
   const presion = !error && PRESION.test(texto) && ignorada !== texto && d.disponibles > 0;
@@ -464,6 +503,14 @@ function EscribirNovedad({ d, gente, inicial, sugeridoInicial, confirmando, list
   const cerrarConfirmar = useEstable(() => {
     if (!publicando) setConfirmar(false);
   });
+  const elegirFoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    const mal = errorArchivo('adjunto_mensaje', f);
+    setErrorFoto(mal);
+    if (!mal) setFoto({ archivo: f, url: URL.createObjectURL(f) });
+  };
   const usar = (t: string) => {
     setTexto(t);
     setSugerido(true);
@@ -476,7 +523,7 @@ function EscribirNovedad({ d, gente, inicial, sugeridoInicial, confirmando, list
       </div>
       <Columnas ancho={424} etiquetaLateral="Ideas" lateral={<div className="rw-m-canal__lado rw-solo-escritorio"><Ideas lista={lista} alElegir={usar} /></div>}>
         <div className="rw-m-editor" ref={caja}>
-          <p>{d.compradores ? `Llega a los ${gente}, con notificación.` : 'Aún no hay compradores: la leen quienes compren después.'}</p>
+          <p>{d.compradores ? `Llega a los ${gente}, con notificación.` : celular ? 'Les llega a tus compradores, con notificación.' : 'Aún no hay compradores: la leen quienes compren después.'}</p>
           <p className="cl-solo-lector" role="alert">
             {error}
           </p>
@@ -513,7 +560,7 @@ function EscribirNovedad({ d, gente, inicial, sugeridoInicial, confirmando, list
             </FotoNovedad>
           ) : (
             <div className="rw-m-editor__foto">
-              <Boton compacto variante="secundario" icono="imagen" onClick={() => archivo.current?.click()}>
+              <Boton compacto variante="secundario" icono="imagen" onClick={() => (celular ? setAdjuntar(true) : archivo.current?.click())}>
                 Agregar foto
               </Boton>
               {errorFoto ? <small role="alert">{errorFoto}</small> : <small>Sin menores, sin dinero en efectivo y sin datos de contacto.</small>}
@@ -524,15 +571,9 @@ function EscribirNovedad({ d, gente, inicial, sugeridoInicial, confirmando, list
             type="file"
             accept="image/jpeg,image/png,image/webp"
             hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (!f) return;
-              const mal = errorArchivo('adjunto_mensaje', f);
-              setErrorFoto(mal);
-              if (!mal) setFoto({ archivo: f, url: URL.createObjectURL(f) });
-            }}
+            onChange={elegirFoto}
           />
+          <input ref={camara} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onChange={elegirFoto} />
           {presion ? (
             <div className="rw-m-consejo" role="status">
               <p className="rw-m-consejo__firma">
@@ -598,12 +639,23 @@ function EscribirNovedad({ d, gente, inicial, sugeridoInicial, confirmando, list
         }
       >
         <article className="rw-m-novedad rw-m-novedad--previa">
-          <Firma nombre={d.rifador.nombre} verificado={d.rifador.verificado} />
+          <Firma nombre={d.rifador.nombre} verificado={d.rifador.verificado} {...(celular ? { fecha: 'Ahora' } : {})} />
           {foto ? <FotoNovedad src={foto.url} /> : null}
           <p>{texto}</p>
         </article>
         <p className="rw-m-apoyo">Les llega a {gente}. No se puede editar después; sí puedes borrarla.</p>
       </Dialogo>
+      {adjuntar ? (
+        <HojaFilas
+          titulo="Adjuntar"
+          alCerrar={() => setAdjuntar(false)}
+          filas={[
+            { icono: 'camara', texto: 'Tomar una foto', alElegir: () => camara.current?.click() },
+            { icono: 'imagen', texto: 'Elegir de la galería', alElegir: () => archivo.current?.click() },
+          ]}
+          nota="Sin dinero en efectivo, sin menores y sin datos de contacto."
+        />
+      ) : null}
       {salir ? <Confirmar titulo="¿Salir sin publicar?" texto="Se borra lo que escribiste." si="Salir" no="Seguir editando" peligro alSi={alCerrar} alNo={() => setSalir(false)} /> : null}
     </>
   );

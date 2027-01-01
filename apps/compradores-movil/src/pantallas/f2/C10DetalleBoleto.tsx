@@ -32,7 +32,6 @@ import {
   Pantalla,
   Pasos,
   Progreso,
-  Qr,
   Seccion,
   SelloGarantias,
   Tarjeta,
@@ -44,6 +43,7 @@ import { PermisoPrevio, abrirAjustesTelefono, usePermiso } from "@/permisos/perm
 import { claro, color, espacio, margen } from "@/tema";
 import { CambioDeFecha } from "../comun/cambio-fecha";
 import { AsiSaleElGanador, autorizacionDe, Enlaces } from "../comun/rifa";
+import { enlaceBoleto, QrEnlace } from "../compra2026/caso-piezas";
 import { RecordarEnBoleto } from "../compra2026/recordar";
 import { RegalosDeLaRifa } from "../cuenta/regalo-entradas";
 import { copiarTexto, FichaNumero } from "./comun/componentes";
@@ -209,6 +209,7 @@ export default function C10DetalleBoleto() {
         sorteo={fecha(rifa.fechaSorteo)}
         sorteoAntes={rifa.cambioFecha ? fecha(rifa.cambioFecha.antes) : undefined}
         alCopiar={() => void copiar()}
+        qr={<QrEnlace enlace={enlaceBoleto(b)} lado={96} blanco={0} etiqueta={`Código QR del boleto ${numeroBoleto(b.numero, rifa.cifras)}`} />}
         alAbrirQr={() => setQrGrande(true)}
         loteria={nombreLoteria(rifa.loteria)}
         valor={pesos(b.valor, b.moneda)}
@@ -407,7 +408,7 @@ export default function C10DetalleBoleto() {
               {numero}
             </Texto>
             <View style={{ padding: espacio[2], borderWidth: 1, borderColor: color.borde, borderRadius: 20 }}>
-              <Qr tamano={272} etiqueta={`Código QR del boleto ${numero}`} />
+              <QrEnlace enlace={enlaceBoleto(boleto)} lado={272} etiqueta={`Código QR del boleto ${numero}`} />
             </View>
             <View style={{ alignItems: "center", gap: espacio[1] }}>
               <Texto nivel="h2" alineacion="center">

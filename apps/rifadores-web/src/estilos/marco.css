@@ -37,10 +37,7 @@ body.cl-app{background:var(--cl-pagina)}
 .rw-sup__perfil{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px 0 6px;border:0;border-radius:999px;background:var(--cl-superficie-elevada);box-shadow:0 0 0 1px var(--cl-borde);color:inherit;font-size:1rem;line-height:1.5rem;cursor:pointer}
 .rw-sup__perfil b{font-weight:700;max-width:18ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rw-sup__perfil .cl-avatar{width:36px;height:36px;font-size:.75rem}
-.rw-sup__perfil--solo{width:48px;padding:0;justify-content:center;background:none;box-shadow:none}
-.rw-sup__perfil--solo > :not(.cl-avatar){display:none}
-.rw-sup__perfil--solo .cl-avatar{width:40px;height:40px}
-@media (hover:hover){.rw-sup__perfil:not(.rw-sup__perfil--solo):hover{background:var(--cl-superficie-hundida)}}
+@media (hover:hover){.rw-sup__perfil:hover{background:var(--cl-superficie-hundida)}}
 /* Con la página ya abajo, se recoge en una píldora de vidrio: 16 + 72 = los mismos 88 */
 .rw-sup.is-bajo{height:72px;margin:16px 24px 0;padding:0 12px}
 .rw-cabeza-fija:has(> .is-bajo){pointer-events:none}
@@ -132,7 +129,7 @@ body.cl-app{background:var(--cl-pagina)}
 .rw-pasos-raiz{--rw-cabeza:80px;--rw-margen:48px;flex-direction:column}
 .rw-pasos{position:sticky;top:0;z-index:40;display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);align-items:center;gap:20px;height:80px;padding:0 var(--rw-margen);background:var(--cl-lienzo);box-shadow:0 1px 0 var(--cl-borde)}
 .rw-pasos__firma,.rw-solo-firma a{justify-self:start;border-radius:var(--cl-radio-celda)}
-.rw-pasos .rw-pasos__corta,.rw-pasos__corto,.rw-pasos__atras,.rw-pasos__avance{display:none!important}
+.rw-pasos .rw-pasos__corta,.rw-pasos__corto,.rw-pasos__atras,.rw-pasos__avance,.rw-pasos__titulo,.rw-pasos__acciones{display:none!important}
 .rw-pasos__lista{display:flex;align-items:center;margin:0;padding:0;list-style:none;font-size:.9375rem;line-height:1.25rem;font-weight:700;color:var(--cl-texto-terciario)}
 .rw-pasos__lista li{display:flex;align-items:center;white-space:nowrap}
 .rw-pasos__lista li > :is(a,span){display:flex;align-items:center;gap:8px;min-height:44px;border-radius:12px;color:inherit;text-decoration:none}
@@ -203,16 +200,36 @@ body.cl-app{background:var(--cl-pagina)}
   .rw-barra-tableta{display:none}
   .rw-sitio > .rw-barra-celular{display:grid}
   .rw-con-barra{--rw-abajo:calc(96px + env(safe-area-inset-bottom))}
-  .rw-cabecera{min-height:56px;background:var(--cl-pagina)}
+  /* Botones de la app: 56 con letra de 17; el compacto, 44 con 15 */
+  .cl-btn:where(:not(.cl-btn--compacto,.cl-btn--texto)){min-height:56px;font-size:1.0625rem;line-height:1.375rem}
+  .cl-btn:where(:not(.cl-btn--compacto,.cl-btn--texto,.cl-btn--compra,.cl-btn--secundario,.cl-btn--suave,.cl-btn--destructivo,:disabled)){box-shadow:var(--cl-elevacion-accion)}
+  .cl-btn--compacto{min-height:44px;font-size:.9375rem;line-height:1.25rem}
+  /* La cabecera de la app: círculos blancos y, debajo del título, de qué rifa se habla */
+  .rw-cabecera{gap:12px;min-height:56px;padding:4px var(--rw-margen);background:var(--cl-pagina)}
+  .rw-cabecera > .cl-cabecera__titulo{padding-left:0;white-space:normal;text-overflow:clip}
+  .rw-cabecera .cl-cabecera__titulo p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.375rem}
+  .rw-cabecera .cl-cabecera__titulo small{white-space:normal}
+  .rw-cabecera .cl-cabecera__acciones{gap:8px}
+  .rw-cabecera .cl-cabecera__acciones .cl-btn-icono:not(:has(.cl-avatar)){background:var(--cl-superficie-elevada);box-shadow:0 0 0 1px var(--cl-borde)}
   .rw-cabecera.cl-cabecera--marca{display:flex;align-items:center;justify-content:space-between;padding-inline:var(--rw-margen) 8px}
   .rw-cabecera .cl-cabecera__acciones{display:flex;align-items:center}
-  .rw-cabecera .rw-campana .cl-btn-icono{background:none;box-shadow:none}
   .rw-cabecera .rw-pop{position:fixed;top:60px;left:16px;right:16px;width:auto;max-width:none}
-  .rw-invitacion{display:flex;align-items:center;min-height:56px;padding:4px 4px 4px 20px;gap:12px;background:var(--cl-energia);color:var(--cl-sobre-energia)}
-  .rw-invitacion p{flex:1;min-width:0;font-size:.8125rem;line-height:1.125rem;font-weight:600}
-  .rw-invitacion .cl-btn--compacto{min-height:44px;padding:0 16px;font-size:.875rem}
-  .rw-pie{padding:16px 0 8px}
+  .rw-cabecera .cl-cabecera__acciones .cl-avatar{width:48px;height:48px;font-size:1rem}
+  /* Barra de abajo y chips, con las medidas de la app */
+  .cl-tabbar{padding:6px}
+  .cl-tabbar :is(a,button){font-size:.75rem;line-height:1rem}
+  .cl-tabbar__aviso{top:-2px;min-width:20px;height:20px;border-radius:10px;font-weight:600;line-height:20px}
+  .cl-tabbar:not(.cl-tabbar--negativo) :is(a,button):not([aria-current="page"]){color:var(--cl-texto)}
+  .cl-chip{font-size:.9375rem}
+  .rw-pie{justify-content:center;padding:8px 0}  /* como en la app: solo la línea responsable, al centro */
+  .rw-pie .cl-responsable{font-size:.6875rem;line-height:.875rem;font-weight:500;text-align:center}
+  .rw-pie__enlaces{display:none}
   .rw-aviso{bottom:calc(96px + env(safe-area-inset-bottom));width:calc(100vw - 40px)}
+  /* Como en la app: píldora que se va sola a los 5 segundos, sin X. */
+  .rw-aviso,.rw-aviso .cl-toast{border-radius:30px}
+  .rw-aviso .cl-btn-icono{display:none}
+  .rw-aviso .cl-toast{min-height:56px;padding:12px 16px;font-weight:400}
+  .rw-aviso .cl-toast :is(.cl-btn,.cl-enlace){min-height:44px;margin-block:-6px;padding-inline:0;font-size:.875rem;line-height:1.25rem;color:var(--cl-energia)}
   .rw-velo{place-items:end center;padding:0}
   .rw-velo > .rw-dialogo{width:100%;max-height:calc(100dvh - 24px);padding:8px 20px calc(24px + env(safe-area-inset-bottom));border-radius:32px 32px 0 0}
   .rw-dialogo::before{content:"";flex:none;align-self:center;width:40px;height:5px;margin-bottom:16px;border-radius:3px;background:color-mix(in srgb,var(--cl-texto) 24%,transparent)}
@@ -244,5 +261,22 @@ body.cl-app{background:var(--cl-pagina)}
   .rw-pasos__avance .is-hecho{background:var(--cl-protagonista)}
   .rw-pasos__cuerpo,.rw-pasos__cuerpo.con-lateral{padding:20px 0 24px}
   .rw-pasos__pie .cl-btn{flex:1 1 140px}
+  /* La cabecera de la app: círculo, título, y debajo la barra con su paso */
+  .rw-pasos--app{grid-template-columns:auto minmax(0,1fr) auto;gap:0 12px;height:auto;padding:4px var(--rw-margen) 12px}
+  .rw-pasos--app .rw-pasos__atras{background:var(--cl-superficie-elevada);box-shadow:0 0 0 1px var(--cl-borde)}
+  .rw-pasos--app .rw-pasos__titulo{display:block!important;min-height:22px;font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.375rem;letter-spacing:-.01em;font-weight:700}
+  .rw-pasos--app .rw-pasos__acciones{display:flex!important;align-items:center;gap:8px}
+  .rw-pasos--app .rw-pasos__firma,.rw-pasos--app .rw-pasos__salida{display:none}
+  .rw-pasos--app .rw-pasos__avance{position:static;order:1;grid-column:1/-1;gap:4px;margin-top:6px}
+  .rw-pasos--app .rw-pasos__avance i{height:6px;border-radius:3px;background:var(--cl-borde)}
+  .rw-pasos--app .rw-pasos__avance i.is-hecho{background:var(--cl-protagonista)}
+  .rw-pasos--app .rw-pasos__corto{order:2;grid-column:1/3;margin-top:8px;font-size:.75rem;line-height:1rem}
+  .rw-pasos--app .rw-pasos__corto b{font-weight:600;color:inherit}
+  .rw-pasos--app .rw-pasos__lado{order:3;margin-top:8px}
+  .rw-pasos--app .rw-pasos__nota{position:static;width:auto;height:auto;clip-path:none;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario)}
   .rw-solo-firma{height:64px}
+  /* Mis rifas y Mensajes, sin cabecera: empiezan con su título */
+  .rw-raiz.rw-sin-cabeza{--rw-cabeza:calc(12px + env(safe-area-inset-top))}
+  .rw-sin-cabeza #contenido{padding-top:var(--rw-cabeza)}
+  .rw-campana.is-nueva .cl-btn-icono[data-cuantos]::after{content:attr(data-cuantos);top:-3px;right:-3px;display:grid;place-items:center;width:auto;min-width:20px;height:20px;padding:0 5px;border-radius:10px;box-shadow:none;color:var(--cl-sobre-protagonista);font:700 .75rem/1 var(--cl-familia-texto)}
 }

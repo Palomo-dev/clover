@@ -15,7 +15,7 @@ import { agruparMiles, datosDeFactura, facturaNoSirve, formatearFecha, formatear
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Boton, Icono, Logo } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
-import { Dialogo, horaAhora } from '@/locales/kit';
+import { Dialogo, horaAhora, useCelular } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
 import { AsistentePasos } from './asistente-pasos';
 import { leerPesos, megas, mensajeSubida, revisarArchivo, sinCortar } from './comun';
@@ -23,6 +23,7 @@ import { useAsistente } from './contexto';
 import { PapelesDelCombo } from './combo-papeles';
 import { ModoCorreccion } from './correccion';
 import { CargaPdf, TarjetaDocumento, type ArchivoConError } from './documento';
+import { Trazo } from './iconos-tanda2';
 import { archivoListo, EVIDENCIAS_BASE, LECTURA_FACTURA, nuevaClave, type EstadoLectura } from './ejemplo';
 import { CampoForm, describe, Enlace, useFija, VistaPrevia } from './piezas';
 
@@ -171,6 +172,7 @@ function R10Asistente({ variante }: { variante: string }) {
   const a = useAsistente();
   const repo = useRepositorio();
   const router = useRouter();
+  const celular = useCelular();
   const { borrador: b, locales: l } = a;
   // En el ejemplo son marcadores; con la API, lo que de verdad dice la factura.
   const deEjemplo = repo.origen === 'ejemplo';
@@ -411,9 +413,10 @@ function R10Asistente({ variante }: { variante: string }) {
       titulo="Pruebas del premio"
       apoyo="Con esto el equipo de Clover verifica, uno por uno, que el premio es nuevo y es tuyo."
       validar={validar}
+      celular={{ nombre: 'Evidencias' }}
       etiquetaLateral={conLectura ? 'Lo que ya revisamos solos' : 'Así va tu rifa'}
       lateral={
-        !conLectura ? <VistaPrevia hasta="sorteo" borrador={b} /> : <LoRevisado
+        celular ? null : !conLectura ? <VistaPrevia hasta="sorteo" borrador={b} /> : <LoRevisado
           filas={[
             { titulo: 'Factura a tu nombre', detalle: a.titular.nombre, estado: otroNombre ? 'revisar' : yaLeida && (deEjemplo || revisado('comprador')) ? 'bien' : espera },
             { titulo: 'El valor coincide', detalle: valorPremio ? formatearPesos(valorPremio) : 'Con el valor del premio', estado: yaLeida && (deEjemplo || leida?.total !== undefined) ? revisar(leido === valorPremio) : espera },
@@ -500,7 +503,7 @@ function R10Asistente({ variante }: { variante: string }) {
           </div>
         ) : null}
 
-        <TarjetaDocumento id="r10-serial" icono="etiqueta" titulo="Serial del premio" detalle={esMoto ? 'Como están grabados en la moto' : 'Como está grabado en el premio'} alSoltar={(f) => poner('serial', f)}>
+        <TarjetaDocumento id="r10-serial" icono="etiqueta" {...(celular ? { dibujo: <Trazo nombre="en-vivo" /> } : {})} titulo="Serial del premio" detalle={esMoto ? 'Como están grabados en la moto' : 'Como está grabado en el premio'} alSoltar={(f) => poner('serial', f)}>
           <CampoSerial
             id="r10-numero"
             etiqueta={etiquetaSerial}
@@ -519,7 +522,7 @@ function R10Asistente({ variante }: { variante: string }) {
           {carga('propiedad', 'Subir PDF')}
         </TarjetaDocumento>
       </div>
-      <p className="rw-c-pequeno">{sinCortar(PERMITIDOS)}<span className="rw-solo-escritorio"> También puedes arrastrar cada archivo a su tarjeta.</span></p>
+      {celular ? null : <p className="rw-c-pequeno">{sinCortar(PERMITIDOS)}<span className="rw-solo-escritorio"> También puedes arrastrar cada archivo a su tarjeta.</span></p>}
     </AsistentePasos>
   );
 }

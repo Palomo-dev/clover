@@ -16,6 +16,7 @@ import { EnlaceDocumento } from '@/datos/documentos';
 import { useRepositorio } from '@/datos/proveedor';
 import { Icono, Migas, Pagina } from '@/locales';
 import { Columnas, Dialogo, Encabezado, Tarjeta } from '@/locales/kit';
+import { AvisoCelular, Columna, DockCelular, EnlaceCelular, Fila, Grupo, NotaCelular, PasosCelular, Seccion, TituloGrande, useCelular } from '@/locales/f2/celular';
 import { Cuadro, Filas, Franja, Historia, useAviso } from '@/locales/f2/comunes';
 import { useAhora } from '@/locales/f2/piezas';
 import { enlaceReclamoPremio, type DatosPremio } from '@/locales/f2/proceso';
@@ -39,6 +40,7 @@ const Foto = ({ datos, p }: { datos: DatosPremio; p: PremioComboReclamo }) => <F
 export function EntregaCombo({ datos }: { datos: DatosPremio }) {
   const params = useSearchParams();
   const repo = useRepositorio();
+  const celular = useCelular();
   const { boleto, rifa, rifador } = datos.actual;
   const [crudo, setCombo] = useState<ComboReclamo>(() => datos.reclamo.combo as ComboReclamo);
   const combo = { ...crudo, premios: porFecha(crudo.premios) };
@@ -75,12 +77,13 @@ export function EntregaCombo({ datos }: { datos: DatosPremio }) {
       <ul className="cw-actas">
         {combo.premios.map((p) => (
           <li key={p.id}>
+            {celular && <Cuadro icono="documento" />}
             <div>
               <b>{p.nombre}</b>
               <small>{p.entregado ? filaDePremio(p, { responde }).apoyo : 'La ves cuando lo recibas'}</small>
             </div>
             {p.entregado && (
-              <EnlaceDocumento className="cl-btn cl-btn--secundario cl-btn--compacto" ejemplo={ACTA} api={acta(boleto.id, p.id)} aria-label={`Ver el acta: ${p.nombre} (PDF)`}>
+              <EnlaceDocumento className={celular ? 'ca-enlace' : 'cl-btn cl-btn--secundario cl-btn--compacto'} ejemplo={ACTA} api={acta(boleto.id, p.id)} aria-label={`Ver el acta: ${p.nombre} (PDF)`}>
                 Ver
               </EnlaceDocumento>
             )}
@@ -188,6 +191,159 @@ export function EntregaCombo({ datos }: { datos: DatosPremio }) {
 
   const abiertoPremio = combo.premios.find((p) => p.id === abierto?.premioId);
 
+  const bloque = (
+    <section className={`cw-caso__bloque cw-avance ${caso ? 'cw-caso__bloque--menta cl-bloque--menta' : 'cw-caso__bloque--pino cl-bloque--pino'}`} aria-live="polite">
+      {!celular && (
+        <Etiqueta tono={caso ? 'activa' : 'exito'} icono="regalo" className="cw-solo-escritorio">
+          {`Combo de ${n} premios`}
+        </Etiqueta>
+      )}
+      {celular ? <h2>{titulo}</h2> : <h1>{titulo}</h1>}
+      <p>{texto}</p>
+      <ol className="cw-avance__tramos" aria-label={`Has recibido ${recibidos.length} de ${n}`}>
+        {[...recibidos, ...pendientes.filter((p) => p === reclamado), ...pendientes.filter((p) => p !== reclamado)].map((p) => (
+          <li key={p.id} className={p.entregado ? 'is-hecho' : p === reclamado ? 'is-caso' : undefined} />
+        ))}
+      </ol>
+    </section>
+  );
+  const dialogos = (
+    <>
+      {actas}
+      <Dialogo abierto={abierto?.cual === 'codigo'} alCerrar={cerrar} titulo="Tu código de entrega" className="cw-dialogo--480">
+        <CodigoEntrega boletoId={boleto.id} codigo={datos.reclamo.codigoEntrega} suelto />
+      </Dialogo>
+      {abierto?.cual === 'recibi' && abiertoPremio && !abiertoPremio.entregado && (
+        <ConfirmarPremio
+          datos={datos}
+          p={abiertoPremio}
+          sigue={loQueSigue(pendientes.filter((x) => x !== abiertoPremio))}
+          verEntrega={detalle(abiertoPremio)}
+          alCerrar={cerrar}
+          alProblema={() => setAbierto({ cual: 'falta', premioId: abiertoPremio.id })}
+          alConfirmar={async () => {
+            const r = await repo.confirmarRecibido(boleto.id, { premioId: abiertoPremio.id });
+            if (r.combo) setCombo(r.combo);
+            cerrar();
+          }}
+        />
+      )}
+      {abierto?.cual === 'falta' && (
+        <PremioConProblema
+          premios={combo.premios}
+          inicial={abierto.premioId ?? reclamado?.id ?? atrasados[0] ?? pendientes[0]?.id ?? ''}
+          respaldoDe={(id) => respaldos[id] ?? undefined}
+          alCerrar={cerrar}
+          alEnviar={async (p, que, direccion) => {
+            const r = respaldos[p.id];
+            if (r?.puedePedir) {
+              await repo.pedirRespaldo(boleto.id, { motivo: 'no_entregado', direccion: direccion || 'La dirección de mi cuenta', ...(que ? { detalle: que } : {}) }, { premioId: p.id });
+              casos.recargar();
+              cerrar();
+              return;
+            }
+            const nuevo = await repo.abrirReclamo('Entrega del premio', `${p.nombre}, boleto ${boleto.numero}. ${que || 'Tengo un problema con este premio.'}`, rifa.id);
+            cerrar();
+            mostrar(`Recibimos tu reclamo ${nuevo.id}`);
+          }}
+        />
+      )}
+      {aviso}
+    </>
+  );
+
+  if (celular)
+    return (
+      <>
+        <Columna corta className={`cb-sinpie${caso || proxima || conPasos ? '' : ' cb-sindock'}`}>
+          {bloque}
+          {datos.reclamo.pasos.identidad !== 'hecho' && (
+            <Grupo>
+              <Fila icono="perfil" titulo="Primero verifica tu identidad" detalle="Desde ahí corre el plazo del rifador" href={`${base}/identidad`} />
+            </Grupo>
+          )}
+          <ul className="ca-tarjeta cb-premios cb-premios--entrega">
+            {combo.premios.map((p) => {
+              const fila = filaDePremio(p, { responde, pedidoEl: respaldos[p.id]?.caso?.pedidoEn, conRespaldo: Boolean(respaldos[p.id]?.respaldo), hoy });
+              const a = accionDe(p, fila.accion);
+              const dentro = (
+                <>
+                  <span className="cb-premios__foto">
+                    <Foto datos={datos} p={p} />
+                  </span>
+                  <span className="cb-premios__texto">
+                    <b>{p.nombre}</b>
+                    <small>{fila.apoyo}</small>
+                    <Etiqueta tono={fila.chapa.tono} icono={fila.chapa.icono}>
+                      {fila.chapa.texto}
+                    </Etiqueta>
+                  </span>
+                  {a && !a.acta && <Icono nombre="adelante" tam={20} />}
+                </>
+              );
+              const etiqueta = a && `${p.nombre}. ${fila.apoyo}. ${fila.chapa.texto}. ${a.texto}`;
+              return (
+                <li key={p.id}>
+                  {!a ? (
+                    <div>{dentro}</div>
+                  ) : a.acta ? (
+                    <EnlaceDocumento ejemplo={ACTA} api={acta(boleto.id, p.id)} aria-label={`${etiqueta} (PDF)`}>
+                      {dentro}
+                    </EnlaceDocumento>
+                  ) : a.href ? (
+                    <Link href={a.href} aria-label={etiqueta ?? undefined}>
+                      {dentro}
+                    </Link>
+                  ) : (
+                    <button type="button" aria-haspopup="dialog" aria-label={etiqueta ?? undefined} onClick={a.alTocar}>
+                      {dentro}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {caso && (
+            <div className="ca-tarjeta">
+              <PasosCelular etiqueta="Cómo va el premio que no llegó" pasos={pasosDelCaso(caso)} />
+            </div>
+          )}
+          {casos.estado === 'error' && (
+            <AvisoCelular tono="alerta" icono="alerta">
+              No pudimos revisar si ya pediste ayuda por un premio atrasado.
+            </AvisoCelular>
+          )}
+          {conCodigo && (
+            <Grupo>
+              <Fila icono="candado" titulo="Tu código de entrega" detalle="Uno para todos los premios" alTocar={() => setAbierto({ cual: 'codigo' })} hoja />
+            </Grupo>
+          )}
+          <div>
+            <EnlaceCelular alTocar={() => setAbierto({ cual: 'falta' })}>Tengo un problema con un premio</EnlaceCelular>
+          </div>
+        </Columna>
+        {caso ? (
+          <DockCelular>{escribirAClover}</DockCelular>
+        ) : proxima ? (
+          <DockCelular>
+            <Link className="cl-btn" href={detalle(proxima)}>
+              <Icono nombre="fecha" />
+              Ver mi próxima cita
+            </Link>
+          </DockCelular>
+        ) : (
+          conPasos && (
+            <DockCelular>
+              <Link className="cl-btn" href={detalle(conPasos)}>
+                Ver qué falta
+              </Link>
+            </DockCelular>
+          )
+        )}
+        {dialogos}
+      </>
+    );
+
   return (
     <>
       <Pagina className="cw-caso cw-entrega-combo">
@@ -218,18 +374,7 @@ export function EntregaCombo({ datos }: { datos: DatosPremio }) {
             </>
           }
         >
-          <section className={`cw-caso__bloque cw-avance ${caso ? 'cw-caso__bloque--menta cl-bloque--menta' : 'cw-caso__bloque--pino cl-bloque--pino'}`} aria-live="polite">
-            <Etiqueta tono={caso ? 'activa' : 'exito'} icono="regalo" className="cw-solo-escritorio">
-              {`Combo de ${n} premios`}
-            </Etiqueta>
-            <h1>{titulo}</h1>
-            <p>{texto}</p>
-            <ol className="cw-avance__tramos" aria-label={`Has recibido ${recibidos.length} de ${n}`}>
-              {[...recibidos, ...pendientes.filter((p) => p === reclamado), ...pendientes.filter((p) => p !== reclamado)].map((p) => (
-                <li key={p.id} className={p.entregado ? 'is-hecho' : p === reclamado ? 'is-caso' : undefined} />
-              ))}
-            </ol>
-          </section>
+          {bloque}
           {datos.reclamo.pasos.identidad !== 'hecho' && (
             <Franja
               icono="perfil"
@@ -310,46 +455,7 @@ export function EntregaCombo({ datos }: { datos: DatosPremio }) {
         )}
       </Pagina>
 
-      {actas}
-      <Dialogo abierto={abierto?.cual === 'codigo'} alCerrar={cerrar} titulo="Tu código de entrega" className="cw-dialogo--480">
-        <CodigoEntrega boletoId={boleto.id} codigo={datos.reclamo.codigoEntrega} suelto />
-      </Dialogo>
-      {abierto?.cual === 'recibi' && abiertoPremio && !abiertoPremio.entregado && (
-        <ConfirmarPremio
-          datos={datos}
-          p={abiertoPremio}
-          sigue={loQueSigue(pendientes.filter((x) => x !== abiertoPremio))}
-          verEntrega={detalle(abiertoPremio)}
-          alCerrar={cerrar}
-          alProblema={() => setAbierto({ cual: 'falta', premioId: abiertoPremio.id })}
-          alConfirmar={async () => {
-            const r = await repo.confirmarRecibido(boleto.id, { premioId: abiertoPremio.id });
-            if (r.combo) setCombo(r.combo);
-            cerrar();
-          }}
-        />
-      )}
-      {abierto?.cual === 'falta' && (
-        <PremioConProblema
-          premios={combo.premios}
-          inicial={abierto.premioId ?? reclamado?.id ?? atrasados[0] ?? pendientes[0]?.id ?? ''}
-          respaldoDe={(id) => respaldos[id] ?? undefined}
-          alCerrar={cerrar}
-          alEnviar={async (p, que, direccion) => {
-            const r = respaldos[p.id];
-            if (r?.puedePedir) {
-              await repo.pedirRespaldo(boleto.id, { motivo: 'no_entregado', direccion: direccion || 'La dirección de mi cuenta', ...(que ? { detalle: que } : {}) }, { premioId: p.id });
-              casos.recargar();
-              cerrar();
-              return;
-            }
-            const nuevo = await repo.abrirReclamo('Entrega del premio', `${p.nombre}, boleto ${boleto.numero}. ${que || 'Tengo un problema con este premio.'}`, rifa.id);
-            cerrar();
-            mostrar(`Recibimos tu reclamo ${nuevo.id}`);
-          }}
-        />
-      )}
-      {aviso}
+      {dialogos}
     </>
   );
 }
@@ -522,6 +628,7 @@ export function EscrituraVivienda({ datos }: { datos: DatosPremio }) {
   const { boleto, rifa, rifador } = datos.actual;
   const { vivienda, combo, premioId } = datos.reclamo as Reclamo & { vivienda: NonNullable<Reclamo['vivienda']> };
   const { modo } = useRepositorio();
+  const celular = useCelular();
   const p = combo?.premios.find((x) => x.id === premioId);
   const deRifa = p ? premioDeLaRifa(rifa, p) : undefined;
   const nombre = p?.nombre ?? rifa.nombre;
@@ -547,6 +654,55 @@ export function EscrituraVivienda({ datos }: { datos: DatosPremio }) {
       Agregar al calendario
     </button>
   );
+  if (celular)
+    return (
+      <>
+        <Columna corta className="cb-sinpie">
+          <TituloGrande nivel={2} detalle={listo ? 'Quedó registrado a tu nombre.' : `Queda a tu nombre cuando se registre. ${vivienda.gastos?.quienPaga === 'ganador' ? (vivienda.gastos.texto ?? '') : 'No pagas nada.'}`.trim()}>
+            {titulo}
+          </TituloGrande>
+          <div className="ca-tarjeta">
+            <PasosCelular etiqueta="Pasos de la escritura" pasos={vivienda.pasos.map((x) => ({ titulo: x.texto, estado: x.estado, texto: [x.fecha && fecha(x.fecha), x.detalle].filter(Boolean).join(' · ') }))} />
+          </div>
+          {!firmado && (
+            <Seccion id="c-notaria" titulo="Qué llevar a la notaría">
+              <Grupo>
+                <Fila icono="perfil" titulo="Tu cédula original" />
+                {/* El servidor todavía no entrega la minuta: se le pide al rifador por el chat. */}
+                <Fila
+                  icono="documento"
+                  titulo="La minuta"
+                  detalle="Léela antes de firmar"
+                  derecha={
+                    modo === 'api' ? (
+                      <EnlaceCelular href={`/mensajes/c-${rifador.id}`}>Pedirla</EnlaceCelular>
+                    ) : (
+                      <a className="ca-enlace" href={MINUTA} target="_blank" rel="noopener noreferrer">
+                        Leer
+                      </a>
+                    )
+                  }
+                />
+              </Grupo>
+            </Seccion>
+          )}
+          {calendario && (
+            <div>
+              <EnlaceCelular href={`/mensajes/c-${rifador.id}`}>Escribirle al rifador</EnlaceCelular>
+            </div>
+          )}
+          <NotaCelular menta>Nadie te puede pedir plata para la escritura. Si pasa, avísanos.</NotaCelular>
+        </Columna>
+        <DockCelular>
+          {calendario || (
+            <Link className="cl-btn" href={`/mensajes/c-${rifador.id}`}>
+              <Icono nombre="mensajes" />
+              Escribirle al rifador
+            </Link>
+          )}
+        </DockCelular>
+      </>
+    );
   const datosFicha = (deRifa?.datos ?? []).filter((d) => /[áa]rea|matr[ií]cula/i.test(d.rotulo));
   return (
     <Pagina className="cw-caso cw-escritura">

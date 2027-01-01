@@ -209,6 +209,7 @@ export function DialogoAprobarVideo({
   frenado?: boolean;
 }) {
   const explicar = Boolean(chequeo) || frenado;
+  const [otro, setOtro] = useState(false);
   return (
     <DialogoModeracion
       titulo={chequeo ? "¿Aprobar aunque un chequeo no cumple?" : frenado ? "¿Aprobar algo que el sistema frenó?" : "¿Aprobar y publicar?"}
@@ -216,7 +217,7 @@ export function DialogoAprobarVideo({
         chequeo
           ? `«${chequeo}» no cumple. Si lo apruebas, sale en Descubrir y queda a tu nombre en la bitácora.`
           : frenado
-            ? "Explica por qué lo apruebas. Sale en Descubrir y queda a tu nombre en la bitácora."
+            ? "Elige por qué lo apruebas. Sale en Descubrir y queda a tu nombre en la bitácora."
             : `Sale ya mismo en Descubrir y en la rifa ${rifa}.`
       }
       {...(explicar ? {} : { ancho: 460 })}
@@ -228,7 +229,23 @@ export function DialogoAprobarVideo({
       ocultos={{ id: b.id }}
       textoBoton="Aprobar y publicar"
     >
-      {explicar && <CampoMotivo id="a13a" opciones={MOTIVOS_APROBAR_CON_FALLA} minimo={20} ayuda="Lo ve el equipo, no el rifador." />}
+      {explicar && (
+        <div
+          className="pn-dialogo__campos"
+          onChange={(e) => {
+            if (e.target instanceof HTMLSelectElement) setOtro(e.target.value === "otro");
+          }}
+        >
+          <CampoMotivo
+            id="a13a"
+            opciones={MOTIVOS_APROBAR_CON_FALLA}
+            minimo={20}
+            detalleOpcional={!otro}
+            etiquetaDetalle={otro ? "Explícalo (obligatorio)" : "Explícalo (opcional)"}
+            ayuda={otro ? "Escribe al menos 20 letras. Lo ve el equipo, no el rifador." : "Lo ve el equipo, no el rifador."}
+          />
+        </div>
+      )}
     </DialogoModeracion>
   );
 }

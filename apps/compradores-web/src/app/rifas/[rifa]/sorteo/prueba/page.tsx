@@ -12,10 +12,11 @@ import { BotonIcono } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { Icono, Marco, Migas, Pagina } from '@/locales';
 import { Cargando, Encabezado, Esqueleto, EstadoCentrado, EstadoErrorCarga, EstadoSinConexion, Tarjeta } from '@/locales/kit';
-import { useSinRed } from '@/locales/f1/comun';
+import { useMedia, useSinRed } from '@/locales/f1/comun';
 import { Filas, Historia, useAviso } from '@/locales/f2/comunes';
 import { EnlaceDato, useEstadoRevision } from '@/locales/sorteo/comun';
 import { DialogoDetallesTecnicos, ESCENARIOS, NumeroAzar, descargarPrueba, useCompartirSorteo, useConEstado } from '@/locales/sorteo/sorteo';
+import { PruebaCelular } from '@/locales/sorteo/sorteo-celular';
 
 export default function PaginaPrueba() {
   const { rifa: rifaId } = useParams<{ rifa: string }>();
@@ -27,6 +28,24 @@ export default function PaginaPrueba() {
   const sorteo = consulta.estado === 'listo' ? consulta.datos : null;
   const { compartir, dialogo } = useCompartirSorteo(sorteo);
   const mios = Boolean(sorteo?.tusBoletos.length);
+  const movil = useMedia('(max-width:767px)');
+
+  if (movil)
+    return (
+      <PruebaCelular
+        lectura={{ estado: consulta.estado, recargar: consulta.recargar }}
+        sorteo={sorteo}
+        rifaId={rifaId}
+        alCompartir={() => void compartir()}
+        alAviso={(t) => mostrar(t, 'info')}
+        encima={
+          <>
+            {dialogo}
+            {aviso}
+          </>
+        }
+      />
+    );
 
   return (
     <Marco

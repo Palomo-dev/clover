@@ -6,7 +6,8 @@ import { formatearFecha } from '@clover/datos-rifadores';
 import { Boton } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { useRifaId } from '@/locales/f6/comunes';
-import { AvisoFlotante, Cargando, EstadoCentrado, Migas } from '@/locales/kit';
+import { DocumentoCelular } from '@/locales/f5/respaldo-celular';
+import { AvisoFlotante, Cargando, EstadoCentrado, Migas, useCelular } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { bajarRespaldo } from './bajar';
 import { Certificado } from './certificado';
@@ -15,11 +16,13 @@ import { rutaRespaldo } from './respaldo';
 export function RespaldoPdf() {
   const id = useRifaId();
   const repo = useRepositorio();
+  const celular = useCelular();
   const carga = useDatos((r) => r.respaldoDeRifa(id), [id]);
   const [aviso, setAviso] = useState('');
   const [bajando, setBajando] = useState(false);
   const c = carga.estado === 'listo' ? carga.datos?.certificado : undefined;
   const atras = rutaRespaldo(id);
+  if (celular && c) return <DocumentoCelular c={c} atras={atras} />;
   return (
     <Marco
       activo="rifas"

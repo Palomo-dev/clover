@@ -9,15 +9,29 @@ const EN_WEB = Platform.OS === "web";
 
 /** Deja el video en un archivo que se pueda reproducir: `blob:` en web, la caché en el celular. */
 export async function videoParaVer(id: string, traer: () => Promise<Blob>): Promise<string> {
-  const archivo = EN_WEB ? null : new File(Paths.cache, `video-${id.replace(/[^\w-]+/g, "-")}.mp4`);
+  const archivo = EN_WEB ? null : enCache(id);
   if (archivo?.exists) return archivo.uri;
   const contenido = await traer();
   if (!archivo) return URL.createObjectURL(contenido);
   const url = await aDataUrl(contenido);
-  archivo.create();
-  archivo.write(url.slice(url.indexOf(",") + 1), { encoding: "base64" });
-  return archivo.uri;
+  // Se escribe con otro nombre y se le pone el suyo al terminar: a medio guardar, el celular no lo abre y queda negro.
+  const parte = new File(Paths.cache, `${nombreDe(id)}.parte`);
+  if (parte.exists) parte.delete();
+  parte.create();
+  await parte.write(url.slice(url.indexOf(",") + 1), { encoding: "base64" });
+  await parte.move(enCache(id));
+  return enCache(id).uri;
 }
+
+/** El guardado no abre: la próxima vez se vuelve a traer. */
+export function olvidarVideo(id: string): void {
+  if (EN_WEB) return;
+  const archivo = enCache(id);
+  if (archivo.exists) archivo.delete();
+}
+
+const nombreDe = (id: string) => `video-${id.replace(/[^\w-]+/g, "-")}-completo`;
+const enCache = (id: string) => new File(Paths.cache, `${nombreDe(id)}.mp4`);
 
 interface VideoWeb {
   muted: boolean;

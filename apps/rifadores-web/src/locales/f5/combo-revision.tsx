@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { agruparMiles, ErrorRepositorio, falloDePapel, formatearPesos, loteria as datosLoteria, quienAutoriza, type DatosPapel, type PlanPremios, type PremioCombo, type Rifa, type TipoPruebaPremio } from '@clover/datos-rifadores';
 import { Boton, Etiqueta, Icono } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
-import { BarraAccion, Dialogo } from '@/locales/kit';
+import { BarraAccion, Dialogo, useCelular } from '@/locales/kit';
 import { conArticulo, deEse, enMayuscula, enumerar, esFemenino, nombreCorto } from './combo';
 import { resumenPapeles, useFormPapeles } from './combo-papeles';
 import { DibujoPremio, FilasIcono } from './combo-piezas';
@@ -136,7 +136,7 @@ export function CorreccionCombo({ rifa, plan, titular, hoy }: { rifa: Rifa; plan
   const premio = actual.premios.find((p) => p.id === pendientes[cual]);
   const volver = `/rifas/${encodeURIComponent(rifa.id)}/revision`;
   return (
-    <MarcoRevision rifa={rifa} estado={{ tono: 'alerta', texto: 'Con observaciones' }} atras={volver} titulo="Corregir">
+    <MarcoRevision rifa={rifa} estado={{ tono: 'alerta', texto: 'Con observaciones' }} atras={volver} titulo="Corregir" corrige>
       {premio ? (
         <CorregirPremio key={premio.id} rifa={rifa} premio={premio} plan={actual} titular={titular} hoy={hoy} ultimo={cual === pendientes.length - 1} alGuardar={setActual} alSeguir={() => setCual((x) => x + 1)} />
       ) : (
@@ -169,6 +169,8 @@ function CorregirPremio({ rifa, premio, plan, titular, hoy, ultimo, alGuardar, a
   const [guardado, setGuardado] = useState(false);
   const cambioValor = valor !== premio.valor;
   const puede = cambio || cambioValor || guardado;
+  const celular = useCelular();
+  const sinPago = rifa.nivelGarantias === 'verificada' ? 'La revisamos otra vez y te avisamos.' : 'No tienes que pagar de nuevo.';
 
   const reenviar = async () => {
     if (!valor) return setErrorValor('Escribe el valor del premio.');
@@ -180,7 +182,7 @@ function CorregirPremio({ rifa, premio, plan, titular, hoy, ultimo, alGuardar, a
       setGuardado(true);
       if (!ultimo) return alSeguir();
       await repo.corregirRifa(rifa.id, '');
-      router.push(`/rifas/${encodeURIComponent(rifa.id)}/revision`);
+      router.push(`/rifas/${encodeURIComponent(rifa.id)}/revision${celular ? '?aviso=correccion' : ''}`);
     } catch (e) {
       setFallo(mensaje(e));
     } finally {
@@ -198,6 +200,12 @@ function CorregirPremio({ rifa, premio, plan, titular, hoy, ultimo, alGuardar, a
     <>
       <div className="rw-r-cols">
         <div className="rw-c-form">
+          {celular ? (
+            <div className="rw-co-titular">
+              <DibujoPremio premio={premio} className="rw-co-foto rw-co-foto--64" />
+              <h2 className="rw-r-titular">{`Papeles ${deEse(premio)}`}</h2>
+            </div>
+          ) : null}
           {fallo ? (
             <div className="rw-c-tarjeta rw-c-sin-guardar" role="alert">
               <Icono nombre="sin-red" />
@@ -207,7 +215,7 @@ function CorregirPremio({ rifa, premio, plan, titular, hoy, ultimo, alGuardar, a
             <section className="rw-c-tarjeta rw-r-corregir">
               <h2>
                 <Icono nombre="alerta" />
-                {`Qué corregir ${deEse(premio)}`}
+                {celular ? 'Qué corregir' : `Qué corregir ${deEse(premio)}`}
               </h2>
               <p>{observacion ?? 'Revisa los papeles de este premio.'}</p>
               <small>Equipo de Clover{textoObservacion(rifa).fecha ? ` · ${textoObservacion(rifa).fecha}` : ''}</small>
@@ -230,13 +238,11 @@ function CorregirPremio({ rifa, premio, plan, titular, hoy, ultimo, alGuardar, a
             </span>
           </CampoForm>
           {tarjetas}
-          <p className="rw-c-pequeno" id="rw-r-sin-pago">
-            {rifa.nivelGarantias === 'verificada' ? 'La revisamos otra vez y te avisamos.' : 'No tienes que pagar de nuevo.'}
-          </p>
+          {celular ? null : <p className="rw-c-pequeno" id="rw-r-sin-pago">{sinPago}</p>}
           <div className="rw-r-acciones rw-solo-escritorio">{boton}</div>
         </div>
         <div className="rw-r-lado">
-          {demas.length ? (
+          {demas.length && !celular ? (
             <section>
               <h2>Sin cambios</h2>
               <ul className="rw-c-tarjeta rw-co-lista">
@@ -256,7 +262,9 @@ function CorregirPremio({ rifa, premio, plan, titular, hoy, ultimo, alGuardar, a
         </div>
       </div>
       <div className="rw-p-solo-barra">
-        <BarraAccion accion={boton} etiqueta="Enviar la corrección" />
+        <BarraAccion accion={boton} etiqueta="Enviar la corrección">
+          {celular ? <p className="rw-r-nota-barra" id="rw-r-sin-pago">{sinPago}</p> : null}
+        </BarraAccion>
       </div>
     </>
   );

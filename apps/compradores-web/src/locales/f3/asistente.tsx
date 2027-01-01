@@ -13,6 +13,7 @@ import {
   ErrorDatos,
   fecha,
   fechaHora,
+  hora,
   nombreLoteria,
   pareceTarjeta,
   pesos,
@@ -21,7 +22,6 @@ import {
   temporizador,
   MEDIOS_PAGO,
   nivelDe,
-  type AccionAsistente,
   type Boleto,
   type BoletoConRifa,
   type Comprador,
@@ -30,7 +30,6 @@ import {
   type Reserva,
   type RespuestaAsistente,
   type Rifa,
-  type Rifador,
   frenoDe,
   type FrenoDeCompra,
 } from '@clover/datos-compradores';
@@ -44,8 +43,10 @@ import { AyudaDelAsistente } from '@/locales/control/asistente';
 import { Esqueleto, Icono, Responsable } from '@/locales';
 import { FotoRifa } from '@/locales/kit';
 import { AvatarAsistente, compartir, copiar, Modal, Sello, sorteaEl } from './comunes';
-import { AvisoBloqueo, CabeceraChat, FranjaSinRed, Hilo, PanelContexto, Redactar, textoDia, textoPlano, useMensajes } from './chat';
+import { AvisoBloqueo, AvisoCandado, CabeceraChat, FranjaSinRed, Hilo, PanelContexto, Redactar, textoDia, textoPlano, useMensajes } from './chat';
 import { useReportar } from './reportar';
+import { useCelular } from './celular';
+import { BienvenidaCelular, ComoFunciona, destino, PresentacionCelular, RelojCelular, RespuestaCelular, SugerenciasCelular, useFicha } from './asistente-celular';
 import { Pasarela, PasarelaPlegada } from './pasarela';
 import { ErrorHilo, EsqueletoHilo } from './uno-a-uno';
 import { BotonesPorLugar, PropuestaVarios } from '@/locales/compra2026/asistente-extra';
@@ -115,6 +116,9 @@ function desdeRepositorio(m: Mensaje): Item {
   };
 }
 
+/** En celular, lo que pasó con la reserva va en la misma respuesta que ofrece volver a reservar. */
+const textoLibres = (c: Compra | null) => `${c?.porRechazo ? 'El pago no pasó' : 'Se acabó el tiempo'} y ${(c?.numeros.length ?? 1) > 1 ? 'los números quedaron libres' : `el ${c?.numeros[0] ?? 'número'} quedó libre`}. No se cobró nada.`;
+
 const ahoraIso = () => new Date().toISOString();
 
 /* --- Pantalla --------------------------------------------------------------- */
@@ -123,6 +127,7 @@ export function Asistente() {
   const repo = useRepositorio();
   const router = useRouter();
   const reportar = useReportar();
+  const celular = useCelular();
   const { cerrarPanel } = useMensajes();
   const { comprador } = useSesion();
   const { recargar: recargarControl } = useControl();
@@ -287,7 +292,9 @@ export function Asistente() {
             texto:
               r.boletos.length > 1
                 ? `Pago aprobado. Tus ${r.boletos.length} boletos ya están a tu nombre.`
-                : `Pago aprobado. Tu boleto ${r.boletos.map((b) => b.numero).join(', ')} ya está a tu nombre.`,
+                : celular
+                  ? `Pago aprobado. El ${r.boletos[0]?.numero ?? ''} es tuyo.`
+                  : `Pago aprobado. Tu boleto ${r.boletos.map((b) => b.numero).join(', ')} ya está a tu nombre.`,
             boletos: r.boletos.map((b) => b.id),
             textoFinal: 'Te uniste al canal de la rifa.',
           },
@@ -376,6 +383,12 @@ export function Asistente() {
           nombre="Asistente de Clover"
           subtitulo="Inteligencia artificial"
           textoPanel={enPanel ? 'Ver tu compra' : 'Qué puede hacer'}
+          tituloMenu="Tu asistente"
+          enCelular={[
+            { texto: 'Conversación nueva', icono: 'crear', alElegir: nueva },
+            ...(ultimaIa ? [{ texto: 'Reportar una respuesta', icono: 'reportar' as const, alElegir: () => reportar('respuesta', ultimaIa.id) }] : []),
+            { texto: 'Cómo funciona el asistente', icono: 'info', alElegir: () => setComo(true) },
+          ]}
           opciones={[
             { texto: 'Conversación nueva', icono: 'editar', alElegir: nueva },
             ...(ultimaIa ? [{ texto: 'Reportar una respuesta', icono: 'reportar' as const, alElegir: () => reportar('respuesta', ultimaIa.id) }] : []),
@@ -387,6 +400,8 @@ export function Asistente() {
           <ErrorHilo titulo="No pude responder ahora" alReintentar={historial.recargar} />
         ) : items === null ? (
           <EsqueletoHilo />
+        ) : inicio && celular ? (
+          <BienvenidaCelular nombre={comprador?.nombre} sugerencias={SUGERENCIAS_INICIO} alPreguntar={(t) => void preguntar(t)} />
         ) : inicio ? (
           <div className="cw-ia-bienvenida">
             <div className="cw-ia-bienvenida__bloque">
@@ -409,12 +424,20 @@ export function Asistente() {
           </div>
         ) : (
           <Hilo etiqueta="Conversación con el asistente" cuenta={lista.length}>
+            {celular && (
+              <Respuesta>
+                <PresentacionCelular />
+              </Respuesta>
+            )}
             {conDiasItems(lista, (i) => {
               switch (i.k) {
                 case 'yo':
                   return (
                     <div key={i.id} className="cw-m-msj is-propia">
-                      <div className="cl-burbuja cl-burbuja--propia">{i.texto}</div>
+                      <div className="cl-burbuja cl-burbuja--propia">
+                        {i.texto}
+                        {celular && <span className="cl-burbuja__hora">{hora(i.fecha)}</span>}
+                      </div>
                     </div>
                   );
                 case 'pensando':
@@ -445,10 +468,11 @@ export function Asistente() {
                   return (
                     <Respuesta key={i.id}>
                       <p>
+                        {celular ? `Listo, ${(compra?.numeros.length ?? 0) > 1 ? `los ${compra?.numeros.length} números están reservados` : `el ${compra?.numeros[0] ?? 'número'} está reservado`} a tu nombre. Paga en el formulario de la pasarela: yo no veo los datos de tu tarjeta.` : <>
                         {(compra?.numeros.length ?? 0) > 1 ? `Listo, tus ${compra?.numeros.length} números están reservados` : `Listo, el ${compra?.numeros.join(', ')} está reservado`} a tu nombre. Paga en el formulario de la pasarela de pagos. Yo no veo los datos de
-                        tu tarjeta.
+                        tu tarjeta.</>}
                       </p>
-                      {compra?.reserva && reservaViva && <TemporizadorReserva segundos={segundos} />}
+                      {compra?.reserva && reservaViva && (celular ? <RelojCelular numeros={compra.numeros} segundos={segundos} /> : <TemporizadorReserva segundos={segundos} />)}
                     </Respuesta>
                   );
                 case 'freno':
@@ -485,7 +509,7 @@ export function Asistente() {
                     <RespuestaIa
                       key={i.id}
                       id={i.id}
-                      r={i.r}
+                      r={vencida && celular ? { texto: textoLibres(compra) } : i.r}
                       compra={i.compra}
                       boletos={boletos}
                       boletosNuevos={boletosNuevos}
@@ -503,7 +527,7 @@ export function Asistente() {
                               Volver a reservar
                             </button>
                             <button type="button" className="cl-btn cl-btn--secundario" onClick={() => router.push(`/rifas/${compra.rifaId}/numeros`)}>
-                              Elegir otro número
+                              {celular && compra.numeros.length > 1 ? 'Elegir otros números' : 'Elegir otro número'}
                             </button>
                           </div>
                         ) : undefined
@@ -513,7 +537,7 @@ export function Asistente() {
                 }
               }
             })}
-            {!compraAbierta && enLinea && ultima?.k === 'ia' && !ultima.r.sugerencias?.length && (
+            {!celular && !compraAbierta && enLinea && ultima?.k === 'ia' && !ultima.r.sugerencias?.length && (
               <div className="cw-ia-chips" role="group" aria-label="Sugerencias">
                 {SUGERENCIAS.map((s) => (
                   <Chip key={s} alPresionar={() => void preguntar(s)}>
@@ -526,12 +550,13 @@ export function Asistente() {
         )}
         <Redactar
           marcador="Pregúntale al asistente"
+          sugerencias={celular && items !== null && !inicio && !reservaViva ? <SugerenciasCelular sugerencias={SUGERENCIAS} alPreguntar={(t) => void preguntar(t)} /> : undefined}
           ayuda="Pregunta lo que quieras"
           alEnviar={enviar}
           avisoTelefono={false}
           ocupado={lista.some((i) => i.k === 'pensando')}
           alDetener={detener}
-          bloqueoExterno={tarjetaEnChat ? <AvisoBloqueo texto={AVISO_TARJETA} /> : undefined}
+          bloqueoExterno={tarjetaEnChat ? celular ? <AvisoCandado texto={AVISO_TARJETA} /> : <AvisoBloqueo texto={AVISO_TARJETA} /> : undefined}
           pie={LINEA_IA}
         />
       </section>
@@ -558,8 +583,9 @@ export function Asistente() {
         </PanelContexto>
       )}
 
+      {celular && <ComoFunciona abierto={como} alCerrar={() => setComo(false)} />}
       <Modal
-        abierto={como}
+        abierto={como && !celular}
         alCerrar={() => setComo(false)}
         titulo="Lo que hace y lo que no"
         ancho={520}
@@ -625,9 +651,9 @@ function conDiasItems(lista: Item[], pintar: (i: Item) => ReactNode): ReactNode[
 /* --- Piezas de la respuesta ------------------------------------------------- */
 
 /** Respuesta sin burbuja: el símbolo de Clover a la izquierda y el contenido al lado. */
-function Respuesta({ children }: { children: ReactNode }) {
+function Respuesta({ children, sigue }: { children: ReactNode; /** En celular: lo mismo que la respuesta de arriba, sin repetir el símbolo. */ sigue?: boolean }) {
   return (
-    <div className="cw-ia-respuesta">
+    <div className={`cw-ia-respuesta${sigue ? ' cs-sigue' : ''}`}>
       <AvatarAsistente tam={32} />
       <div className="cw-ia-respuesta__cuerpo">
         <span className="cl-oculto">Asistente de Clover, inteligencia artificial, dice: </span>
@@ -649,25 +675,6 @@ function AccionesIa({ id, texto }: { id: string; texto: string }) {
       </button>
     </div>
   );
-}
-
-function destino(a: AccionAsistente): string {
-  switch (a.destino) {
-    case 'rifa':
-      return `/rifas/${a.id ?? ''}`;
-    case 'comprobantes':
-      return `/rifas/${a.id ?? ''}/garantias`;
-    case 'boletos':
-      return '/boletos';
-    case 'boleto':
-      return `/boletos/${a.id ?? ''}`;
-    case 'premio':
-      return `/boletos/${a.id ?? ''}/premio`;
-    case 'control':
-      return '/perfil/control';
-    case 'completar_cuenta':
-      return `/ingresar?volver=${encodeURIComponent('/mensajes/asistente')}`;
-  }
 }
 
 function RespuestaIa({
@@ -700,6 +707,7 @@ function RespuestaIa({
   extra?: ReactNode;
 }) {
   const g = useFicha(r.garantiasDe);
+  const celular = useCelular();
   const libres = /ya no está disponible/.test(r.texto) ? (r.texto.split('libres:')[1]?.match(/\b\d{4}\b/g) ?? []) : [];
   const principal = r.acciones?.find((a) => a.destino === 'completar_cuenta');
   const otras = compra ? [] : (r.acciones ?? []).filter((a) => a.destino !== 'completar_cuenta');
@@ -710,6 +718,30 @@ function RespuestaIa({
     return (
       <Respuesta>
         <Esqueleto alto={240} />
+      </Respuesta>
+    );
+  }
+  if (celular) {
+    return (
+      <Respuesta>
+        <RespuestaCelular
+          id={id}
+          texto={libres.length > 0 ? r.texto : texto}
+          r={r}
+          garantias={g.datos ?? null}
+          libres={libres}
+          compra={compra ?? false}
+          boletos={boletos}
+          boletosNuevos={boletosNuevos}
+          reserva={reserva}
+          comprador={comprador ?? null}
+          respondida={respondida ?? false}
+          vieja={vieja ?? false}
+          alPreguntar={(t) => alPreguntar?.(t)}
+          alReservar={(rifaId, numeros) => alReservar?.(rifaId, numeros)}
+          alCambiarNumero={(rifaId) => alCambiarNumero?.(rifaId)}
+          extra={extra}
+        />
       </Respuesta>
     );
   }
@@ -773,10 +805,6 @@ function RespuestaIa({
       )}
     </Respuesta>
   );
-}
-
-function useFicha(rifaId: string | undefined) {
-  return useConsulta<{ rifa: Rifa; rifador: Rifador } | null>(async (r) => (rifaId ? r.rifa(rifaId) : null), [rifaId]);
 }
 
 function TarjetaIa({ rifaId, alComprar }: { rifaId: string; alComprar: (nombre: string) => void }) {
@@ -965,11 +993,16 @@ function PasoPasarela({
   alPagar: (m: MedioPago, rechaza: boolean) => void;
 }) {
   const f = useFicha(compra?.rifaId);
+  const celular = useCelular();
   if (!compra?.reserva || !f.datos) return null;
   const { reserva } = compra;
   const numero = reserva.numeros.join(', ');
   if (compra.estado === 'aprobado' && pagadoEn) {
     return <PasarelaPlegada texto="Pago aprobado" dato={`${pesos(reserva.total, reserva.moneda)} · ${fechaHora(pagadoEn)}${compra.referencia ? ` · Ref. ${compra.referencia}` : ''}`} />;
+  }
+  if (compra.estado === 'vencida' && celular) {
+    const libre = reserva.numeros.length > 1 ? 'los números quedaron libres' : `el ${numero} quedó libre`;
+    return <PasarelaPlegada texto={compra.porRechazo ? 'La pasarela rechazó el pago. No se hizo ningún cobro.' : `Tu reserva venció y ${libre}. No se cobró nada.`} />;
   }
   if (compra.estado === 'vencida') {
     return (
@@ -981,8 +1014,8 @@ function PasoPasarela({
   const procesando = compra.estado === 'procesando';
   const enCelular = medio === 'nequi' || medio === 'daviplata';
   return (
-    <Respuesta>
-      {procesando && (
+    <Respuesta {...(celular ? { sigue: true } : {})}>
+      {procesando && !celular && (
         <>
           <p>{enCelular ? `Estamos esperando la confirmación de ${MEDIOS_PAGO[medio]}.` : 'Estamos confirmando tu pago.'}</p>
           <div className="cw-ia-aprueba" role="status">
@@ -997,7 +1030,7 @@ function PasoPasarela({
         </>
       )}
       {/* El formulario sigue montado mientras el pago se confirma: si lo rechazan, conserva el medio elegido. */}
-      <div className="cw-ia-pago" hidden={procesando}>
+      <div className="cw-ia-pago" hidden={procesando && !celular}>
         <Pasarela
           rifa={f.datos.rifa}
           numero={numero}
@@ -1005,8 +1038,9 @@ function PasoPasarela({
           {...(reserva.moneda ? { moneda: reserva.moneda } : {})}
           procesando={procesando}
           sinConexion={!enLinea}
+          sinConfirmar={rechazo}
           alConfirmar={alPagar}
-          rechazo={rechazo ? <p role="alert">No pudimos confirmar el pago. Revisa tu conexión e inténtalo otra vez: {reserva.numeros.length > 1 ? 'tus números siguen reservados' : `el ${numero} sigue reservado`}.</p> : undefined}
+          rechazo={rechazo && !celular ? <p role="alert">No pudimos confirmar el pago. Revisa tu conexión e inténtalo otra vez: {reserva.numeros.length > 1 ? 'tus números siguen reservados' : `el ${numero} sigue reservado`}.</p> : undefined}
         />
         <Responsable />
       </div>

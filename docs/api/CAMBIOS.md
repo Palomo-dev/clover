@@ -6,6 +6,72 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · Notificaciones en las dos webs (CW, RW)
+
+Migración `0078`: `dispositivos_push.token` admite 1.600 caracteres. Se enciende con `CLOVER_WEB_PUSH_LLAVE`.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /avisos/navegador` | Nuevo, sin sesión. `llave`: la que pide el navegador para suscribirse. `null`: el servidor no manda notificaciones a las webs. |
+| `POST /usuarios/yo/dispositivos` | Con `plataforma: "web"`, el token es el JSON `{"u": endpoint, "p": p256dh, "a": auth, "app": "compradores" \| "rifadores"}` en base64url. Cada web recibe solo lo suyo, más lo de la cuenta. |
+
+## 01/01/2027 · El rifador vuelve al resumen después de pagar por adelantado (RW)
+
+Sin migración.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /pagos/{referencia}/vuelta` | Con el pago por adelantado de una rifa, la pasarela devuelve a `/crear/resumen?rifa=RF-…&pago=PG-…` (antes, a `/rifas`). Ahí se pregunta `GET /pagos/{referencia}` y se dice si se aprobó, si el banco lo está confirmando o si no pasó. |
+| `POST /rifador/rifas/{codigo}/pago-previo` | No cambia, pero la app ya no da el pago por aprobado: abre `url_pasarela` y espera lo que diga la pasarela. |
+
+## 01/01/2027 · Cuántos siguen al rifador, en la ficha de la rifa (CM, CW)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /rifas/{codigo}` | `rifador.seguidores`: cuántas personas con cuenta activa lo siguen. Antes la ficha decía siempre 0. |
+
+## 01/01/2027 · Lo que recaudó la pasarela, en el desembolso (P)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /admin/finanzas/desembolsos/{codigo}` | `liquidacion.recaudado_pasarela`: lo que la pasarela reportó de esa rifa, sin los contracargos. `null` si todavía no llega ningún corte. El panel ya no lo copia de lo vendido. |
+
+## 31/12/2026 · Aprobar un video que la revisión frenó (P)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `POST /admin/videos/{codigo}/aprobacion` | Con un `motivo_codigo` de `aprobar_con_falla` basta: `motivo_detalle` es opcional, salvo con `otro`, que pide al menos 20 caracteres. El motivo queda guardado. |
+| Lo que parece un arma o un desnudo | Solo frena (rojo) si se ve claro. Una duda queda en amarillo y dice el segundo: «No es claro si sale un desnudo en 0:04. Míralo.». |
+
+## 31/12/2026 · El rifador en vivo (CW, RW, P; CM y RM después)
+
+Migración 0077. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /en-vivos` | Quién está en vivo ahora y lo que viene. |
+| `GET /rifas/{codigo}/en-vivo` | La página que se comparte: antes, durante y después, con el mismo enlace. |
+| `GET /rifas/{codigo}/en-vivo/pulso` | Lo que cambia mientras está en vivo. Se pide cada 2 segundos **sin sesión**; es igual para todos. |
+| `POST …/presencia`, `…/comentarios`, `…/reportes`; `PUT …/me-gusta`, `…/recordatorio` | Mirar no pide cuenta; lo demás sí. Un comentario con teléfono, cuenta o enlace responde 422 `COMENTARIO_CON_CONTACTO`. |
+| `/rifador/rifas/{codigo}/en-vivo` | `sala` (permiso para entrar con la cámara), `salir`, `latido` cada 8 segundos, `terminar`, `programado`, `fijado`, `grabacion`. |
+| `/admin/en-vivos` | Mirar, escribir como Clover, cortar con motivo (`cortar_en_vivo`), dejar pasar y levantar. Permisos `en_vivo.ver` y `en_vivo.cortar`. |
+| Avisos `en_vivo` y `en_vivo_recordado` | Llevan a `/rifas/{codigo}/en-vivo`. |
+
+## 31/12/2026 · Descubrir aprende mientras se baja (CM, CW)
+
+Sin migración ni cambios en lo que llega.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /descubrir` con `cursor` | Si en ese rato aprendimos algo de la persona, lo que falta se vuelve a ordenar. Nunca repite lo que ya le salió. |
+| Videos casi iguales en puntos | Cuál va antes cambia con cada persona y cada vez que abre, para que no a todos les salgan los mismos. |
+
 ## 31/12/2026 · Portada y transmisión en el panel (P)
 
 Sin migración. Aditivo.

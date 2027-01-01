@@ -115,6 +115,6 @@ export function firmaParaSubir(f: Pick<TrazosFirma, "trazos">, nombre: string): 
   const archivo = new File(Paths.cache, nombre);
   if (archivo.exists) archivo.delete();
   archivo.create();
-  archivo.write(png);
+  archivo.writeSync(png);
   return { uri: archivo.uri, name: nombre, type: "image/png" };
 }

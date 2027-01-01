@@ -18,6 +18,10 @@ CUANTOS = 12
 PARA_CUIDAR = 3 * CUANTOS  # más seguidas; de cada tres, la del medio es una de las `CUANTOS`
 LADO = 960
 LADO_MAXIMO = 8192
+# Saltar a cada foto obliga a empezar de nuevo desde atrás. Pasar el video de corrido da las mismas y tarda la sexta
+# parte, salvo que sea muy grande o que las fotos queden muy lejos una de otra.
+LADO_SEGUIDO = 1920
+SALTO = 120
 CAJAS = (b"ftyp", b"moov", b"wide", b"mdat", b"free", b"skip")  # cómo empieza un MP4 o un MOV
 
 
@@ -55,10 +59,19 @@ def leer(ruta: str | Path, cuantos: int = CUANTOS) -> list[Cuadro]:
         if not video.isOpened() or total < 1 or por_segundo <= 0 or not 0 < max(ancho, alto) <= LADO_MAXIMO:
             raise VideoNoAbre("dañado")
         salida = []
+        seguido = max(ancho, alto) <= LADO_SEGUIDO and total / cuantos <= SALTO
+        va = 0  # cuántas fotos del video ya pasaron
         for i in range(cuantos):
             segundo = (i + 0.5) * total / por_segundo / cuantos
-            video.set(cv2.CAP_PROP_POS_MSEC, segundo * 1000)
-            bien, foto = video.read()
+            lugar = int(segundo * por_segundo + 0.5)
+            while seguido and va <= lugar:
+                seguido = video.grab()
+                va += 1
+            if seguido:
+                bien, foto = video.retrieve()
+            else:
+                video.set(cv2.CAP_PROP_POS_MSEC, segundo * 1000)
+                bien, foto = video.read()
             if bien and foto is not None:
                 salida.append(Cuadro(segundo, reducir(foto, LADO), i))
         if not salida:

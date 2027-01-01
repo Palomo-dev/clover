@@ -9,6 +9,10 @@ import { Marco, Migas, Pagina } from '@/locales';
 import { Cargando, EstadoCentrado, EstadoErrorCarga } from '@/locales/kit';
 import { useConsulta } from '@/datos/consulta';
 import { Franja, useCompartirEnlace } from '@/locales/f2/comunes';
+import { RespaldoCelular } from '@/locales/compra2026/respaldo-celular';
+import { EsperandoCelular, NoCargoCelular, PantallaRegalo } from '@/locales/cuenta2026/regalo-celular';
+import { useCelular } from '@/locales/f2/celular';
+import { RespaldoNoExiste } from '@/locales/f2/verificador-celular';
 import { Certificado, FilasQue, NO_ES_SEGURO, rutaDocumentoRespaldo } from '@/locales/compra2026/respaldo';
 
 export default function PaginaRespaldo() {
@@ -29,6 +33,29 @@ export default function PaginaRespaldo() {
     ruta: `/respaldos/${encodeURIComponent(r?.codigo ?? codigo)}`,
     texto: `Respaldo de entrega ${r?.codigo ?? codigo} de Clover.`,
   });
+
+  const celular = useCelular();
+  if (celular)
+    return (
+      <PantallaRegalo
+        atras={r ? `/rifas/${r.rifa.id}/garantias` : '/rifas'}
+        titulo="Respaldo de entrega"
+        clase="cb-respaldo"
+        centrada={consulta.estado === 'error' || (consulta.estado === 'listo' && !r)}
+        {...(r ? { acciones: <BotonIcono icono="compartir" etiqueta="Compartir" onClick={() => void compartir()} /> } : {})}
+        fuera={dialogo}
+      >
+        {consulta.estado === 'error' ? (
+          <NoCargoCelular nivel={2} titulo="No pudimos cargar el respaldo" alReintentar={consulta.recargar} />
+        ) : consulta.estado !== 'listo' ? (
+          <EsperandoCelular etiqueta="Cargando el respaldo" altos={[248, 120, 220, 280]} />
+        ) : r ? (
+          <RespaldoCelular r={r} />
+        ) : (
+          <RespaldoNoExiste codigo={codigo} />
+        )}
+      </PantallaRegalo>
+    );
 
   return (
     <Marco

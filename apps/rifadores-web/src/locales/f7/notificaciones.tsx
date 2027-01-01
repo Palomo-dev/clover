@@ -9,7 +9,8 @@ import type { PreferenciasAvisos } from '@clover/datos-rifadores';
 import { Boton, Icono, Interruptor } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { AvisoFlotante, Cargando, Dialogo, Encabezado, EsqueletoLista, EstadoErrorCarga, Migas, useUltimos } from '@/locales/kit';
+import { AvisoFlotante, Cargando, Dialogo, Encabezado, EsqueletoLista, Migas, useUltimos } from '@/locales/kit';
+import { ErrorPagina } from '@/locales/f7m/comun';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 
@@ -67,7 +68,9 @@ export function PantallaNotificaciones() {
   return (
     <Marco
       activo="perfil"
-      celular={{ titulo: 'Notificaciones', atras: '/perfil' }}
+      claseContenido="rw-cta rw-cta--avisos"
+      sinBarra="celular"
+      celular={{ atras: '/perfil' }}
       capas={
         <>
           <Dialogo abierto={como} alCerrar={cerrar} titulo="Cómo activar los avisos" ancho={520} pie={<Boton onClick={cerrar}>Entendido</Boton>}>
@@ -84,8 +87,7 @@ export function PantallaNotificaciones() {
       <div className="rw-solo-escritorio">
         <Migas pasos={[{ texto: 'Perfil', href: '/perfil' }, { texto: 'Notificaciones' }]} />
       </div>
-      <Encabezado titulo="Notificaciones" apoyo={negado ? 'Los avisos de seguridad y de pagos siempre llegan por correo.' : 'Los avisos de seguridad y de pagos siempre llegan.'} soloEscritorio />
-      <p className="rw-nota rw-solo-celular">{negado ? 'Los avisos de seguridad y de pagos siempre llegan por correo.' : 'Los avisos de seguridad y de pagos siempre llegan.'}</p>
+      <Encabezado titulo="Notificaciones" apoyo={negado ? 'Los avisos de seguridad y de pagos siempre llegan por correo.' : 'Los avisos de seguridad y de pagos siempre llegan.'} />
       <div className="rw-avisos">
         {negado ? (
           <div className="rw-apagada">
@@ -106,7 +108,7 @@ export function PantallaNotificaciones() {
         ) : null}
         {!activos ? (
           carga.estado === 'error' ? (
-            <EstadoErrorCarga nivel={2} titulo="No pudimos cargar tus preferencias" alReintentar={carga.recargar} />
+            <ErrorPagina nivel={2} titulo="No pudimos cargar tus preferencias" corto="No pudimos cargar esto" alReintentar={carga.recargar} />
           ) : (
             <Cargando etiqueta="Cargando tus preferencias">
               <EsqueletoLista filas={5} />

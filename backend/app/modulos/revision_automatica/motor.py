@@ -110,8 +110,9 @@ def al_cambiar_rifa(db: Session, datos: dict[str, Any]) -> None:
 
 
 def al_reconocer_video(db: Session, datos: dict[str, Any]) -> None:
-    """El reconocedor terminó: el caso que lo esperaba se revisa ya."""
-    db.execute(
+    """El reconocedor terminó: el caso que lo esperaba se revisa ya. Si volvió a mirar uno que sigue sin decidir
+    (aprendió algo nuevo), se revisa otra vez con lo que ve ahora."""
+    esperaban = db.execute(
         update(Revision)
         .where(
             Revision.area == Area.VIDEOS,
@@ -120,7 +121,13 @@ def al_reconocer_video(db: Session, datos: dict[str, Any]) -> None:
             Revision.reintentar_en.is_not(None),
         )
         .values(reintentar_en=reloj.ahora())
-    )
+    ).rowcount
+    video = None if esperaban else db.get(Video, uuid.UUID(str(datos["video_id"])))
+    if video is None or video.estado != EstadoVideo.EN_REVISION:
+        return
+    previa = ultima(db, Area.VIDEOS, str(video.id))
+    if previa is not None and previa.accion != Accion.PENDIENTE and previa.decision_persona is None:
+        encolar(db, Area.VIDEOS, str(video.id), video.codigo, previa.objeto_nombre, video.rifador_id)
 
 
 def al_decidir_video(db: Session, datos: dict[str, Any]) -> None:

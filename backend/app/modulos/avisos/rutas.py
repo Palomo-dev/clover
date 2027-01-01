@@ -13,7 +13,7 @@ from app.core.db import obtener_db
 from app.core.paginacion import Pagina, Paginacion, paginacion
 from app.modulos.acceso.dependencias import requiere_permiso, usuario_actual
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.avisos import rebotes, recordatorios, servicio, sns
+from app.modulos.avisos import navegador, rebotes, recordatorios, servicio, sns
 
 App = Literal["compradores", "rifadores"]
 EN_QUE_APP = Query("compradores", description="Los de esa app, más los de la cuenta y el soporte")
@@ -50,11 +50,28 @@ class Recordatorio(BaseModel):
     texto: str | None
 
 
+class LlaveNavegador(BaseModel):
+    llave: str | None = Field(
+        description="`applicationServerKey` para `pushManager.subscribe`. null: las webs no reciben notificaciones"
+    )
+
+
 class CorreoBloqueado(BaseModel):
     correo: str = Field(min_length=5, max_length=254)
 
 
 router = APIRouter(tags=["Avisos"])
+
+
+@router.get(
+    "/avisos/navegador",
+    response_model=LlaveNavegador,
+    summary="Con qué llave se suscribe el navegador a las notificaciones",
+    description="La suscripción se guarda con `POST /usuarios/yo/dispositivos`, plataforma «web» y este token: el JSON "
+    '`{"u": endpoint, "p": p256dh, "a": auth, "app": "compradores" | "rifadores"}` en base64url sin relleno.',
+)
+def llave_del_navegador() -> LlaveNavegador:
+    return LlaveNavegador(llave=navegador.llave_publica())
 
 
 @router.get("/avisos", response_model=Pagina[AvisoSalida], summary="Mis avisos, del más nuevo al más viejo")

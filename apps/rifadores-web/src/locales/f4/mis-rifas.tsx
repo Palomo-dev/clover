@@ -24,9 +24,10 @@ import {
 } from '@clover/datos-rifadores';
 import { Boton, Chip, Chips, ElementoLista, Etiqueta, Icono, Lista, SelloGarantias, type TonoEtiqueta } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
-import { AvisoSinRed, Cargando, Esqueleto, EstadoCentrado, EstadoErrorCarga, horaAhora, MiniaturaPremio, useUltimos, type TonoMiniatura } from '@/locales/kit';
+import { AvisoSinRed, Cargando, Esqueleto, EstadoCentrado, EstadoErrorCarga, horaAhora, MiniaturaPremio, useCelular, useUltimos, type TonoMiniatura } from '@/locales/kit';
 import { avanceDeBorrador } from '@/locales/f5/pasos';
 import { rutaDeBorrador } from '@/locales/marco/crear';
+import { MisRifasCelular } from '@/locales/f6/celular/mis-rifas';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { rutaDeRifa } from './rutas';
@@ -248,6 +249,7 @@ function Esqueletos() {
 
 export function MisRifas() {
   const variante = useVariante();
+  const celular = useCelular();
   const [filtro, setFiltro] = useState<IdGrupo | null>(null);
   const carga = useDatos(
     async (r) => {
@@ -278,6 +280,17 @@ export function MisRifas() {
   })).filter((g) => g.filas.length > 0);
   const total = todos.reduce((s, g) => s + g.filas.length, 0);
   const elegido = todos.some((g) => g.id === filtro) ? filtro : null;
+
+  if (celular)
+    return (
+      <Marco activo="rifas" titulo="Mis rifas" claseContenido="rwa rwa--28 rwa-mis">
+        <MisRifasCelular
+          datos={d ? { rifas, borrador: suelto, rifador: d.rifador, sinRed: viejo || variante === 'sin-red' ? d.hora : null } : null}
+          error={!d && carga.estado === 'error'}
+          alReintentar={carga.recargar}
+        />
+      </Marco>
+    );
 
   return (
     <Marco

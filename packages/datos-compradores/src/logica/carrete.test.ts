@@ -92,6 +92,24 @@ describe('contar lo visto', () => {
     expect(registrar.mock.calls).toEqual([['a', { segundos: 12, salida: 'otra' }]]);
   });
 
+  it('lo que se saltó con la barra no cuenta como visto, y lo que repite tampoco suma dos veces', () => {
+    const { m, registrar, pasan } = armar();
+    m.en('a');
+    m.avanzo(4);
+    for (const s of [8, 15, 30]) m.mueve(s);
+    // El reproductor alcanza a decir el segundo de antes.
+    m.avanzo(4.2);
+    for (const s of [30.2, 31, 32]) m.avanzo(s);
+    m.mueve(0);
+    m.avanzo(32.1);
+    for (const s of [1, 2, 3, 4, 5, 6]) m.avanzo(s);
+    pasan(14);
+    m.en('b');
+    m.salir();
+    // De 0 a 6 y de 30 a 32.
+    expect(registrar.mock.calls).toEqual([['a', { segundos: 8, salida: 'otra' }]]);
+  });
+
   it('si saltó a un premio del combo, cuenta desde ahí y solo para ese', () => {
     const { m, registrar, pasan } = armar();
     m.en('a');

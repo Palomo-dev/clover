@@ -49,19 +49,31 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Crea el secreto de las llaves de Mux, para transmitir los sorteos (se llena a mano).
+  UsaLiveKit:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Crea el secreto de las llaves de LiveKit, para el en vivo de los rifadores (se llena a mano).
   UsaMensajes:
     Type: String
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Crea el secreto de las llaves de los SMS y de los avisos al celular (se llena a mano).
+  UsaAvisosWeb:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Crea la llave con que se mandan las notificaciones a los navegadores (la genera Amazon, no hay que llenarla).
 
 Conditions:
   DosZonas: !Equals [!Ref BaseEnDosZonas, "si"]
   ConResend: !Equals [!Ref ProveedorCorreo, resend]
   ConAsistente: !Equals [!Ref UsaAsistente, "si"]
   ConMux: !Equals [!Ref UsaMux, "si"]
+  ConLiveKit: !Equals [!Ref UsaLiveKit, "si"]
   ConMensajes: !Equals [!Ref UsaMensajes, "si"]
   ConWompi: !Equals [!Ref UsaWompi, "si"]
+  ConAvisosWeb: !Equals [!Ref UsaAvisosWeb, "si"]
 
 Resources:
   # ---- Red ----------------------------------------------------------------------------------------------------
@@ -283,7 +295,24 @@ Resources:
       Name: clover/mux
       Description: Llaves de Mux y claves de YouTube y Facebook - llenarlas en la consola
       SecretString: '{"token_id":"","token_secreto":"","secreto_avisos":"","youtube":"","facebook":""}'
+  SecretoLiveKit:
+    Type: AWS::SecretsManager::Secret
+    Condition: ConLiveKit
+    Properties:
+      Name: clover/livekit
+      Description: Llaves de LiveKit - llenarlas en la consola
+      SecretString: '{"url":"","api_key":"","api_secret":""}'
   # Los tres nombres tienen que existir siempre. El que no se use se deja vacio.
+  # Si cambia, cada navegador tiene que volver a entrar para recibir avisos. 43 letras y numeros son 32 bytes en base64.
+  SecretoAvisosWeb:
+    Type: AWS::SecretsManager::Secret
+    Condition: ConAvisosWeb
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: clover/avisos-web
+      Description: Llave de las notificaciones de las dos webs
+      GenerateSecretString: { PasswordLength: 43, ExcludePunctuation: true }
   SecretoMensajes:
     Type: AWS::SecretsManager::Secret
     Condition: ConMensajes
@@ -513,6 +542,14 @@ Outputs:
     Condition: ConMux
     Value: !Ref SecretoMux
     Export: { Name: clover-secreto-mux }
+  SecretoLiveKitArn:
+    Condition: ConLiveKit
+    Value: !Ref SecretoLiveKit
+    Export: { Name: clover-secreto-livekit }
+  SecretoAvisosWebArn:
+    Condition: ConAvisosWeb
+    Value: !Ref SecretoAvisosWeb
+    Export: { Name: clover-secreto-avisos-web }
   SecretoMensajesArn:
     Condition: ConMensajes
     Value: !Ref SecretoMensajes

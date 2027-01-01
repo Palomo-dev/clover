@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
-from app.core.analisis import AnalisisEnCurso, AnalisisNoDisponible, AnalisisVideo, PremioVisto
+from app.core.analisis import CLARO_PB, AnalisisEnCurso, AnalisisNoDisponible, AnalisisVideo, PremioVisto
 from app.core.errores import ErrorClover
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.catalogo.servicio import parametro
@@ -396,7 +396,9 @@ def _detalles(db: Session, video: Video, v: dict[str, Any]) -> dict[str, str]:
         suyas = [(como, frase, s) for como, tipo, frase, s in todos if tipo in tipos]
         return [f"{como} «{frase}» {_en([s])}." for como, frase, s in suyas[:3]]
 
-    fuerte = [f"Parece que sale {n} {_en(v[k])}." for k, n in (("arma", "un arma"), ("desnudo", "un desnudo")) if v[k]]
+    claro = (v.get("sano_pb") or 0) <= CLARO_PB
+    visto = [f"{n} {_en(v[k])}." for k, n in (("arma", "un arma"), ("desnudo", "un desnudo")) if v[k]]
+    fuerte = [f"Parece que sale {x}" if claro else f"No es claro si sale {x} Míralo." for x in visto]
     codigo = [f"Muestra un código QR {_en(v['codigos'])}."] if v.get("codigos") else []
     salida = {
         "promesas_dichas": frases("promesa", *(["escasez"] if muchos else [])),

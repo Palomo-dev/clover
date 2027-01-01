@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { formatearPesos, type PremioCombo } from '@clover/datos-rifadores';
 import { Etiqueta, Icono } from '@clover/ui-web';
+import { useCelular } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
-import { AsistentePasos } from './asistente-pasos';
+import { AsistentePasos, useVuelveAlResumen } from './asistente-pasos';
 import { sinCortar } from './comun';
 import { deEse, enumerar, nombreCorto } from './combo';
 import { FilasIcono } from './combo-piezas';
@@ -26,6 +27,8 @@ export function ComboGastos() {
   const a = useAsistente();
   const router = useRouter();
   const variante = useVariante();
+  const celular = useCelular();
+  const vuelve = useVuelveAlResumen();
   const plan = a.borrador.combo;
   const guardado = plan?.gastos?.quienPaga ?? null;
   const [elegido, setElegido] = useState<Quien | null>(variante === 'rifador' || variante === 'ganador' ? variante : null);
@@ -47,7 +50,7 @@ export function ComboGastos() {
     const e = await guardar();
     if (e) return setError(e);
     await a.guardar(2);
-    router.push('/crear/numeros');
+    router.push(vuelve ? '/crear/resumen' : '/crear/numeros');
   };
 
   const suma = plan?.suma ?? 0;
@@ -66,7 +69,8 @@ export function ComboGastos() {
       apoyo="Un premio grande trae impuestos y trámites."
       alAtras={() => void guardar().then(() => router.push('/crear/premio?sigue=1'))}
       antesDeSalir={guardar}
-      accion={{ texto: 'Siguiente', alPresionar: () => void seguir(), cargando: a.guardando }}
+      celular={{ nombre: 'Gastos' }}
+      accion={{ texto: vuelve ? 'Volver al resumen' : 'Siguiente', alPresionar: () => void seguir(), cargando: a.guardando }}
       etiquetaLateral="Cuánto es"
       lateral={
         plan ? (
@@ -74,14 +78,14 @@ export function ComboGastos() {
             <h2 className="rw-co-titulo">Cuánto es</h2>
             <FilasIcono
               filas={[
-                { icono: 'finanzas', titulo: 'Impuesto por el premio', detalle: suma ? `${Math.round((impuesto * 100) / suma)} % de ${formatearPesos(suma)}` : 'Según el valor', derecha: <b className="rw-co-valor">{sinCortar(formatearPesos(impuesto))}</b> },
-                ...(viviendas.length ? [{ icono: 'documento' as const, titulo: 'Escritura y registro', detalle: deLos(viviendas), derecha: deQuien }] : []),
-                ...(vehiculos.length ? [{ icono: 'cedula' as const, titulo: 'Traspasos y matrículas', detalle: deLos(vehiculos), derecha: deQuien }] : []),
+                { icono: celular ? 'documento' : 'finanzas', titulo: 'Impuesto por el premio', detalle: suma ? `${Math.round((impuesto * 100) / suma)} % de ${formatearPesos(suma)}` : 'Según el valor', derecha: <b className="rw-co-valor">{sinCortar(formatearPesos(impuesto))}</b> },
+                ...(viviendas.length ? [{ icono: celular ? ('inicio' as const) : ('documento' as const), titulo: 'Escritura y registro', detalle: deLos(viviendas), derecha: deQuien }] : []),
+                ...(vehiculos.length ? [{ icono: celular ? ('firma' as const) : ('cedula' as const), titulo: 'Traspasos y matrículas', detalle: deLos(vehiculos), derecha: deQuien }] : []),
               ]}
             />
             {quien ? (
               <p className="rw-c-menta rw-co-consejo">
-                <Icono nombre={quien === 'rifador' ? 'autorizacion' : 'info'} />
+                <Icono nombre={quien === 'rifador' ? (celular ? 'check' : 'autorizacion') : 'info'} />
                 <span>
                   {sinCortar(
                     quien === 'rifador'
@@ -96,12 +100,14 @@ export function ComboGastos() {
         ) : null
       }
     >
-      <div className="rw-co-tipos" role="radiogroup" aria-label="Quién paga los gastos" {...(error ? { 'aria-describedby': 'gastos-error' } : {})}>
+      <div className="rw-co-tipos rw-co-gastos" role="radiogroup" aria-label="Quién paga los gastos" {...(error ? { 'aria-describedby': 'gastos-error' } : {})}>
         {opciones.map((o) => (
           <label key={o.valor} className={`rw-c-tarjeta rw-co-tipo${quien === o.valor ? ' is-elegida' : ''}${error && !quien ? ' is-mal' : ''}`}>
-            <span className="cl-icono-caja">
-              <Icono nombre={o.valor === 'rifador' ? 'banco' : 'usuarios'} />
-            </span>
+            {celular ? null : (
+              <span className="cl-icono-caja">
+                <Icono nombre={o.valor === 'rifador' ? 'banco' : 'usuarios'} />
+              </span>
+            )}
             <span className="rw-c-fila__texto">
               <b>{o.titulo}</b>
               <small>{o.detalle}</small>

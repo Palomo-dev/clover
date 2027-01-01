@@ -73,7 +73,7 @@ function escribirDisco(b: BorradorVideo) {
     const g: Guardado = { ...resto, archivo: copia ? { ...(medidas as ArchivoVideo), copia } : null, imagen: (imagen && copias.get(imagen)) ?? null };
     const f = ficha();
     if (!f.exists) f.create();
-    f.write(JSON.stringify(g));
+    f.writeSync(JSON.stringify(g));
   } catch {
     // Sin espacio en el celular: sigue en la memoria.
   }

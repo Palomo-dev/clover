@@ -11,10 +11,10 @@ import { useState } from 'react';
 import { ErrorRepositorio, type CharlaAsistente, type DetalleCharlaAsistente } from '@clover/datos-rifadores';
 import { Boton, Icono } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
-import { EstadoCentrado, MiniaturaPremio, useUltimos } from '@/locales/kit';
+import { MiniaturaPremio, useCelular, useUltimos } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { PanelAsistente } from '@/locales/panel-asistente';
-import { AvatarIA, BarraHilo, diaCorto, Trio, useAlFinal } from '@/locales/f7m/comun';
+import { AvatarIA, BarraHilo, diaCorto, ErrorPagina, Trio, useAlFinal } from '@/locales/f7m/comun';
 import { hoyIso } from '@/locales/f6/historial/datos';
 import { useVariante } from '@/locales/variante';
 import {
@@ -37,9 +37,16 @@ import {
 
 const inicioBarra = <AvatarIA lado={44} />;
 
+/** Cerrar vuelve a donde se abrió; si se entró directo, a Mensajes. */
+function useCerrar() {
+  const router = useRouter();
+  return () => (window.history.length > 1 ? router.back() : router.push('/mensajes'));
+}
+
 export function PantallaAsistente() {
   const variante = useVariante();
   const id = useSearchParams().get('c');
+  const cerrar = useCerrar();
   const [nueva, setNueva] = useState(0);
   const escena = useEscena();
   const charla = useDatos((r): Promise<DetalleCharlaAsistente | null> => (id ? r.obtenerCharlaAsistente(id).catch((e: unknown) => (e instanceof ErrorRepositorio && e.codigo === 'no-encontrado' ? null : Promise.reject(e))) : Promise.resolve(null)), [id]);
@@ -55,14 +62,18 @@ export function PantallaAsistente() {
         etiquetaCentro="Asistente de Clover"
         centro={
           <>
-            <BarraHilo volver="/inicio" etiquetaVolver="Volver al inicio" inicio={inicioBarra} titulo="Asistente de Clover" apoyo="Inteligencia artificial" />
+            <BarraHilo cierra alVolver={cerrar} etiquetaVolver="Cerrar el asistente" inicio={inicioBarra} titulo="Asistente de Clover" apoyo="Inteligencia artificial" />
             {escena.estado === 'error' || charla.estado === 'error' ? (
-              <EstadoCentrado tono="error" nivel={2} titulo="No pudimos abrir el asistente" texto="Tus rifas están bien. Vuelve a intentar." acciones={<Boton 
-                    onClick={() => {
-                      if (escena.estado === 'error') escena.recargar();
-                      else if (charla.estado === 'error') charla.recargar();
-                    }}
-                  >Reintentar</Boton>} />
+              <ErrorPagina
+                nivel={2}
+                titulo="No pudimos abrir el asistente"
+                texto="Revisa tu conexión y vuelve a intentar."
+                escritorio="Tus rifas están bien. Vuelve a intentar."
+                alReintentar={() => {
+                  if (escena.estado === 'error') escena.recargar();
+                  else if (charla.estado === 'error') charla.recargar();
+                }}
+              />
             ) : (
               <div className="rw-m-bloques" role="status">
                 <span className="cl-solo-lector">Cargando el asistente…</span>
@@ -80,13 +91,19 @@ export function PantallaAsistente() {
 
 function Asistente({ e, variante, charla, perdida, alNueva }: { e: Escena; variante: string; charla: DetalleCharlaAsistente | null; perdida: boolean; alNueva: () => void }) {
   const router = useRouter();
+  const cerrar = useCerrar();
+  // La que está abierta se queda guardada: solo se empieza otra.
+  const empezar = () => {
+    if (charla || variante) router.push('/asistente');
+    alNueva();
+  };
   const lista = useDatos((r) => r.listarCharlasAsistente(), []);
   const { datos: charlas } = useUltimos(lista);
   const juego: Juego = variante === 'videos' && e.rifa ? 'video' : 'crear';
-  const c = useConversacion(e, perdida ? [{ k: 'texto', texto: 'Esa conversación ya no existe. Aquí puedes empezar otra.' }] : hiloDe(variante, e), { juego, alCambiar: lista.recargar, ...(charla ? { charla, alBorrar: () => router.replace('/asistente') } : {}) });
+  const c = useConversacion(e, perdida ? [{ k: 'texto', texto: 'Esa conversación ya no existe. Aquí puedes empezar otra.' }] : hiloDe(variante, e), { juego, alNueva: empezar, alCambiar: lista.recargar, ...(charla ? { charla, alBorrar: () => router.replace('/asistente') } : {}) });
   usePreguntaInicial(variante, e, c);
   const soltar = useSoltarArchivo(c);
-  const hilo = useAlFinal(c.items.length * 2 - (c.items.some((x) => x.k === 'espera' || x.k === 'leyendo') ? 1 : 0), '.rw-ia-piezas > *');
+  const hilo = useAlFinal(c.items.length * 2 - (c.items.some((x) => x.k === 'espera' || x.k === 'leyendo') ? 1 : 0), useCelular() ? '.rw-ia-piezas > .cl-burbuja--propia' : '.rw-ia-piezas > *');
 
   return (
     <Marco activo="asistente" sinContenido capas={<DialogosAsistente c={c} />}>
@@ -100,17 +117,13 @@ function Asistente({ e, variante, charla, perdida, alNueva }: { e: Escena; varia
             falla={lista.estado === 'error'}
             alReintentar={lista.recargar}
             actual={charla?.id ?? null}
-            alEmpezar={() => {
-              // La que está abierta se queda guardada: solo se empieza otra.
-              if (charla || variante) router.push('/asistente');
-              alNueva();
-            }}
+            alEmpezar={empezar}
           />
         }
         etiquetaCentro="Conversación con el asistente"
         centro={
           <>
-            <BarraHilo volver="/inicio" etiquetaVolver="Volver al inicio" nivel={2} inicio={inicioBarra} titulo="Asistente de Clover" apoyo="Inteligencia artificial" acciones={<MenuAsistente c={c} />} />
+            <BarraHilo cierra alVolver={cerrar} etiquetaVolver="Cerrar el asistente" nivel={2} inicio={inicioBarra} titulo="Asistente de Clover" apoyo="Inteligencia artificial" acciones={<MenuAsistente c={c} />} />
             <div className={`rw-m-hilo rw-ia-hilo${soltar.soltando ? ' is-soltando' : ''}`} ref={hilo} tabIndex={0} role="region" aria-label="Mensajes con el asistente" {...soltar.props}>
               <ContextoAsistente e={e} juego={juego} />
               {c.items.length ? (

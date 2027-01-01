@@ -227,6 +227,7 @@ export function VistaVideo({
   cargando,
   cuadroCargando,
   onSinArchivo,
+  onFallo,
   children,
 }: {
   uri: string | null;
@@ -249,6 +250,8 @@ export function VistaVideo({
   cuadroCargando?: boolean;
   /** Al tocar reproducir cuando no hay un archivo (datos de ejemplo). */
   onSinArchivo?: () => void;
+  /** El celular no pudo abrir el archivo. */
+  onFallo?: () => void;
   children?: ReactNode;
 } & Omit<CuadroVideo, "cargando">) {
   const jugador = useVideoPlayer(uri, (p) => {
@@ -257,6 +260,10 @@ export function VistaVideo({
   const [andando, setAndando] = useState(false);
   /** Antes de reproducir se ve la portada. */
   const [visto, setVisto] = useState(false);
+  const alFallar = useRef(onFallo);
+  useEffect(() => {
+    alFallar.current = onFallo;
+  }, [onFallo]);
   const conPortada = Boolean(uri && imagen) && !visto && !arrancar && saltarA === undefined;
   useEffect(() => {
     if (saltarA === undefined || !uri) return;
@@ -275,9 +282,15 @@ export function VistaVideo({
   useEffect(() => {
     const cambio = jugador.addListener("playingChange", ({ isPlaying }) => setAndando(isPlaying));
     const fin = jugador.addListener("playToEnd", () => setAndando(false));
+    const estado = jugador.addListener("statusChange", ({ status }) => {
+      if (status !== "error") return;
+      setAndando(false);
+      alFallar.current?.();
+    });
     return () => {
       cambio.remove();
       fin.remove();
+      estado.remove();
     };
   }, [jugador]);
   const tocar = () => {

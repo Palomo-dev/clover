@@ -21,14 +21,14 @@ import {
   type Mensaje,
   type Rifa,
 } from '@clover/datos-rifadores';
-import { Boton, Chat, Icono } from '@clover/ui-web';
+import { Boton, BotonIcono, Chat, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { EstadoCentrado, useUltimos } from '@/locales/kit';
+import { Dialogo, EstadoCentrado, useCelular, useUltimos } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { Bandeja } from './bandeja';
 import { PantallaCanal } from './canal';
-import { Av, AvatarIA, BarraHilo, MenuMas, RifaCitada, TextoConOcultos, Trio, diaCorto, errorArchivo, plural, useAlFinal, useAvisos, useFoto } from './comun';
+import { Av, AvatarIA, BarraHilo, MenuMas, RifaCitada, RifaCitadaContenido, TextoConOcultos, Trio, diaCorto, errorArchivo, plural, useAlFinal, useAvisos, useFoto } from './comun';
 import { useMensajesNuevos } from './en-vivo';
 import { Compositor, type RefCompositor } from './compositor';
 import { DialogoBloquear, DialogoReportar } from './dialogos';
@@ -107,10 +107,12 @@ export function PantallaConversacion({ id }: { id: string }) {
 }
 
 export function ErrorHilo({ alReintentar }: { alReintentar: () => void }) {
-  return <EstadoCentrado tono="error" nivel={2} titulo="No pudimos cargar la conversación" texto="Tus mensajes siguen guardados. Vuelve a intentar." acciones={<Boton onClick={alReintentar}>Reintentar</Boton>} />;
+  const celular = useCelular();
+  return <EstadoCentrado tono="error" nivel={2} {...(celular ? { icono: 'sin-red' as const } : {})} titulo="No pudimos cargar la conversación" texto="Tus mensajes siguen guardados. Vuelve a intentar." acciones={<Boton onClick={alReintentar}>Reintentar</Boton>} />;
 }
 
 export function HiloCargando({ barra }: { barra?: ReactNode }) {
+  const celular = useCelular();
   return (
     <>
       {barra ?? <BarraHilo volver="/mensajes" titulo="Conversación" />}
@@ -122,6 +124,7 @@ export function HiloCargando({ barra }: { barra?: ReactNode }) {
         <i className="cl-esqueleto" />
         <i className="cl-esqueleto" />
       </div>
+      {celular ? <Compositor valor="" alCambiar={() => undefined} alEnviar={() => undefined} apagado adjuntar={<BotonIcono icono="mas" variante="relleno" etiqueta="Adjuntar" deshabilitado />} /> : null}
     </>
   );
 }
@@ -245,7 +248,10 @@ function PorQueTeToca({ pregunta }: { pregunta: string }) {
 
 /** Los mensajes con sus días, lo oculto y por qué se ocultó. */
 export function Burbujas({ mensajes, hoy, reintentar, conAutor, alias }: { mensajes: MensajeHilo[]; hoy: string; reintentar: (m: MensajeHilo) => void; conAutor?: boolean; alias: string }) {
+  const celular = useCelular();
   const dias = mensajes.map((m) => (m.instante ? m.instante.slice(0, 10) : hoy));
+  /** En celular, como en la app, «Leído» va debajo y solo en el último de los tuyos. */
+  const ultimaTuya = mensajes.findLastIndex((m) => m.autor === 'rifador');
   return (
     <>
       {mensajes.map((m, i) => {
@@ -256,12 +262,13 @@ export function Burbujas({ mensajes, hoy, reintentar, conAutor, alias }: { mensa
         const hora = m.instante ? (
           <span className="cl-burbuja__hora">
             {formatearHora(m.instante)}
-            {leido ? ' · Leído' : ''}
+            {leido && !celular ? ' · Leído' : ''}
           </span>
         ) : null;
         // En los grupos, el ejemplo guarda «alias: texto»; el servidor manda el alias aparte.
         const autor = conAutor && m.autor === 'comprador' ? (m.alias ? ['', m.alias, m.texto] : /^([\w.]+): ([\s\S]*)$/.exec(m.texto)) : null;
         const ultimo = i === mensajes.length - 1;
+        const teToca = m.autor === 'automatica' && /^Le pasé tu pregunta/.test(m.texto);
         return (
           <Fragment key={claveDe(m)}>
             {i === 0 || dias[i - 1] !== dia ? <span className="cl-chat__dia">{diaCorto(dia, hoy)}</span> : null}
@@ -277,12 +284,12 @@ export function Burbujas({ mensajes, hoy, reintentar, conAutor, alias }: { mensa
                   {m.texto}
                   {hora}
                 </div>
-                {conAutor ? null : (
+                {conAutor || (celular && teToca) ? null : (
                   <Link className="rw-m-corregir" href="/respuestas-automaticas">
                     Corregir esta respuesta
                   </Link>
                 )}
-                {/^Le pasé tu pregunta/.test(m.texto) && ultimo ? (
+                {teToca && ultimo ? (
                   <p className="rw-m-tetoca">
                     <Icono nombre="info" tamano={24} />
                     <PorQueTeToca pregunta={mensajes.slice(0, i).findLast((x) => x.autor === 'comprador')?.texto ?? ''} />
@@ -321,7 +328,13 @@ export function Burbujas({ mensajes, hoy, reintentar, conAutor, alias }: { mensa
                 {propia ? YA_OCULTO[a](alias) : AVISOS_CHAT[a]}
               </p>
             ))}
-            {m.estado === 'enviando' ? <span className="rw-m-enviado">Enviando…</span> : m.nuevo && ultimo ? <span className="rw-m-enviado">Enviado</span> : null}
+            {m.estado === 'enviando' ? (
+              <span className="rw-m-enviado">Enviando…</span>
+            ) : celular && leido && i === ultimaTuya ? (
+              <span className="rw-m-enviado">Leído</span>
+            ) : m.nuevo && ultimo ? (
+              <span className="rw-m-enviado">Enviado</span>
+            ) : null}
           </Fragment>
         );
       })}
@@ -331,6 +344,21 @@ export function Burbujas({ mensajes, hoy, reintentar, conAutor, alias }: { mensa
 
 /** «+»: lo que se puede mandar además de texto. */
 export function Adjuntar({ rifa, alFoto, alRifa, alFallar }: { rifa: Rifa | null; alFoto: (foto: File) => void; alRifa: (r: Rifa) => void; alFallar: (mensaje: string) => void }) {
+  const celular = useCelular();
+  const repo = useRepositorio();
+  /** En celular se elige entre las que están en venta, como en la app. */
+  const [rifas, setRifas] = useState<Rifa[] | null>(null);
+  const pedirRifa = async () => {
+    try {
+      const enVenta = (await repo.listarRifas()).filter((r) => r.estado === 'En venta');
+      const [una] = enVenta;
+      if (!una) alFallar('No tienes rifas en venta para enviar.');
+      else if (enVenta.length === 1) alRifa(una);
+      else setRifas(enVenta);
+    } catch {
+      alFallar('No pudimos cargar tus rifas. Inténtalo de nuevo.');
+    }
+  };
   const camara = useRef<HTMLInputElement>(null);
   const galeria = useRef<HTMLInputElement>(null);
   const elegir = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -344,21 +372,40 @@ export function Adjuntar({ rifa, alFoto, alRifa, alFallar }: { rifa: Rifa | null
   return (
     <>
       <MenuMas
-        etiqueta="Agregar"
-        titulo="Agregar"
+        etiqueta={celular ? 'Adjuntar' : 'Agregar'}
+        titulo={celular ? 'Adjuntar' : 'Agregar'}
         icono="mas"
-        variante="normal"
+        variante={celular ? 'relleno' : 'normal'}
         lado="izquierda"
         ancho={340}
         filas={[
           { icono: 'camara', texto: 'Tomar una foto', alElegir: () => camara.current?.click() },
           { icono: 'imagen', texto: 'Elegir de la galería', alElegir: () => galeria.current?.click() },
-          ...(rifa ? [{ icono: 'rifas' as const, texto: 'Enviar una rifa', alElegir: () => alRifa(rifa) }] : []),
+          ...(celular ? [{ icono: 'rifas' as const, texto: 'Enviar una rifa', alElegir: () => void pedirRifa() }] : rifa ? [{ icono: 'rifas' as const, texto: 'Enviar una rifa', alElegir: () => alRifa(rifa) }] : []),
         ]}
         nota="Sin dinero en efectivo, sin menores y sin datos de contacto."
       />
       <input ref={camara} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onChange={elegir} />
       <input ref={galeria} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={elegir} />
+      {rifas ? (
+        <Dialogo abierto alCerrar={() => setRifas(null)} titulo="¿Qué rifa le envías?">
+          <div className="rw-m-elige-rifa">
+            {rifas.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                className="rw-m-rifa"
+                onClick={() => {
+                  setRifas(null);
+                  alRifa(r);
+                }}
+              >
+                <RifaCitadaContenido rifa={r} />
+              </button>
+            ))}
+          </div>
+        </Dialogo>
+      ) : null}
     </>
   );
 }
@@ -376,6 +423,7 @@ const TEXTO_EJEMPLO: Record<string, string> = {
 /** R23 · Conversación con quien compró. */
 export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; alCambiar: () => void; lista?: ReactNode }) {
   const variante = useVariante();
+  const celular = useCelular();
   const repo = useRepositorio();
   const router = useRouter();
   const alias = conv.titulo;
@@ -433,7 +481,9 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
   const teBloqueo = variante === 'te-bloqueo';
   const perfil = `/mensajes/${conv.id}/perfil`;
   const pensando = variante === 'sugerencias-cargando';
-  const conSugerencias = !texto && !locales.length && (pensando || Boolean(d?.sugerencias.length));
+  // En celular, como en la app: si lo último lo escribiste tú, no hay nada que contestar.
+  const contestada = celular && hilo.at(-1)?.autor === 'rifador';
+  const conSugerencias = !texto && !locales.length && (pensando || (Boolean(d?.sugerencias.length) && !contestada));
 
   const mandar = () => {
     enviar(texto);
@@ -496,7 +546,7 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
               texto: actual.archivada ? 'Volver a Mensajes' : 'Archivar',
               alElegir: () => void ajustar(actual, { archivada: !actual.archivada }).then((si) => si && router.push('/mensajes')),
             },
-            { icono: 'automatica', texto: 'Respuestas automáticas', href: '/respuestas-automaticas' },
+            ...(celular ? [] : [{ icono: 'automatica' as const, texto: 'Respuestas automáticas', href: '/respuestas-automaticas' }]),
             { icono: 'reportar', texto: 'Reportar', alElegir: () => setDialogo('reportar') },
             ...(bloqueadaAhora ? [] : [{ icono: 'bloquear' as const, texto: 'Bloquear', alElegir: () => setDialogo('bloquear') }]),
           ]}
@@ -505,17 +555,32 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
     />
   );
 
+  const sugerencias =
+    conSugerencias && d ? (
+      <Sugerencias
+        oculta={sinSugerencias}
+        alAlternar={() => setSinSugerencias((v) => !v)}
+        pensando={pensando}
+        textos={d.sugerencias.map((s) => s.texto)}
+        alElegir={(t) => {
+          setTexto(t);
+          setSugerido(true);
+          requestAnimationFrame(() => compositor.current?.enfocar());
+        }}
+      />
+    ) : null;
+
   const centro =
     (!d && datos.estado === 'cargando') || variante === 'cargando' ? (
       <HiloCargando barra={barra} />
     ) : !d ? (
       <>
-        {barra}
+        {celular ? <BarraHilo volver="/mensajes" nivel={2} titulo={alias} /> : barra}
         <ErrorHilo alReintentar={datos.recargar} />
       </>
     ) : reportada ? (
       <>
-        {barra}
+        {celular ? <BarraHilo alVolver={() => setReportada(false)} etiquetaVolver="Volver a la conversación" /> : barra}
         <EstadoCentrado
           tono="exito"
           nivel={2}
@@ -544,6 +609,7 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
           <Chat etiqueta={`Conversación con ${alias}`} className="rw-m-chat">
             {hilo.length ? <Burbujas mensajes={hilo} hoy={d.hoy} reintentar={reintentar} alias={alias} /> : <p className="rw-m-sin-mensajes">Aún no hay mensajes con {alias}</p>}
           </Chat>
+          {celular && !bloqueadaAhora && !teBloqueo ? sugerencias : null}
         </div>
         {bloqueadaAhora || teBloqueo ? (
           <div className="rw-m-pie">
@@ -562,19 +628,7 @@ export function ChatComprador({ conv, alCambiar, lista }: { conv: Conversacion; 
           </div>
         ) : (
           <>
-            {conSugerencias ? (
-              <Sugerencias
-                oculta={sinSugerencias}
-                alAlternar={() => setSinSugerencias((v) => !v)}
-                pensando={pensando}
-                textos={d.sugerencias.map((s) => s.texto)}
-                alElegir={(t) => {
-                  setTexto(t);
-                  setSugerido(true);
-                  requestAnimationFrame(() => compositor.current?.enfocar());
-                }}
-              />
-            ) : null}
+            {celular ? null : sugerencias}
             <Compositor
               ref={compositor}
               alias={alias}
@@ -668,6 +722,7 @@ export function listaDeBoletos(boletos: number[], cifras?: number, total = bolet
 
 /** Respuestas que propone el asistente: elegir una solo la pone en la caja. */
 function Sugerencias({ oculta, alAlternar, pensando, textos, alElegir }: { oculta: boolean; alAlternar: () => void; pensando: boolean; textos: string[]; alElegir: (t: string) => void }) {
+  const celular = useCelular();
   if (oculta)
     return (
       <div className="rw-m-sugerencias">
@@ -681,12 +736,19 @@ function Sugerencias({ oculta, alAlternar, pensando, textos, alElegir }: { ocult
     <div className="rw-m-sugerencias" role="group" aria-label="Respuestas sugeridas">
       <p>
         <AvatarIA lado={22} />
-        <span>Sugerencias · Inteligencia artificial</span>
-        <button type="button" onClick={alAlternar}>
-          Ocultar
-        </button>
+        <span>{celular && pensando ? 'El asistente está pensando…' : 'Sugerencias · Inteligencia artificial'}</span>
+        {celular && pensando ? null : (
+          <button type="button" onClick={alAlternar}>
+            Ocultar
+          </button>
+        )}
       </p>
-      {pensando ? (
+      {celular && pensando ? (
+        <div className="rw-m-sugerencias__filas" role="status" aria-label="El asistente está pensando">
+          <i className="cl-esqueleto" />
+          <i className="cl-esqueleto" />
+        </div>
+      ) : pensando ? (
         <div className="rw-m-pensando" role="status">
           El asistente está pensando…
         </div>

@@ -24,8 +24,11 @@ import { AvisoVentasEnPausa, pausaDeVentas } from '@/locales/ventas-pausa';
 import { SelloYFrase, conConteos, disponibles, hrefGrupo, useAhora, useConteosEnVivo, useMedia, useSinRed } from '@/locales/f1/comun';
 import { TarjetaCompartir, useCompartir } from '@/locales/f1/capas';
 import { AsiSaleElGanador, Galeria, GarantiasFicha, Plegable, TarjetaRifador, TituloSeccion } from '@/locales/f1/ficha';
+import { BarraCompra } from '@/locales/f1/celular-piezas';
+import { FichaCelular, FichaCelularCargando, FichaCelularEstado } from '@/locales/f1/ficha-celular';
 import { textoCompartirRifa } from '@/locales/f1/descubrir';
 import { EnlaceSorteo } from '@/locales/sorteo/enlace';
+import { EntradaEnVivo } from '@/locales/vivo/lista';
 import { useLugar } from '@/locales/compra2026/ciudad';
 import { PremiosDelCombo, UnaPersonaGana, cuantosPremios, esCombo } from '@/locales/compra2026/combo';
 import { BandaLugar, LineaLugar } from '@/locales/compra2026/ficha-lugar';
@@ -279,7 +282,9 @@ export default function PaginaFicha() {
 
   let cuerpo: ReactNode;
   let barra: ReactNode = null;
-  if (noDisponible) {
+  if (celular && (noDisponible || consulta.estado === 'error')) {
+    cuerpo = <FichaCelularEstado error={!noDisponible} alReintentar={consulta.recargar} />;
+  } else if (noDisponible) {
     cuerpo = (
       <EstadoCentrado
         tono="error"
@@ -312,7 +317,7 @@ export default function PaginaFicha() {
       />
     );
   } else if (!rifa || !rifador) {
-    cuerpo = <FichaCargando />;
+    cuerpo = celular ? <FichaCelularCargando /> : <FichaCargando />;
   } else {
     const cerrada = rifa.estado !== 'en_venta';
     // Ventas en pausa (A-14): el botón queda a la vista, deshabilitado, con la explicación.
@@ -323,9 +328,9 @@ export default function PaginaFicha() {
     const libres = disponibles(rifa);
     const minimo = minimoDe(rifa, libres);
     // En otra ciudad se puede mirar, pero no comprar.
-    const fuera = !cerrada && !otroPais && ciudad !== null && seCompraDesde(rifa.lugar, ciudad.municipio) === false;
+    const fuera = !cerrada && !otroPais && ciudad !== null && (!celular || ciudad.origen !== 'elegida') && seCompraDesde(rifa.lugar, ciudad.municipio) === false;
     const textoElegir = combo && rifa.cantidadBoletos > 1000 ? 'Elegir número' : 'Elegir números';
-    const elegir = (clase: string) =>
+    const elegir = (clase: string, sinFlecha = false) =>
       otroPais ? (
         <button className={`cl-btn ${clase}`} type="button" disabled>
           {t('Solo se vende en Colombia')}
@@ -344,8 +349,8 @@ export default function PaginaFicha() {
         </button>
       ) : (
         <Link className={`cl-btn cl-btn--compra ${clase}`} href={numeros}>
-          {t(minimo > 1 && clase ? `Elegir ${minimo} · ${pesos(minimo * rifa.precioBoleto, rifa.moneda)}` : textoElegir)}
-          <Icono nombre="adelante" tamano={20} />
+          {t(minimo > 1 && clase && !celular ? `Elegir ${minimo} · ${pesos(minimo * rifa.precioBoleto, rifa.moneda)}` : textoElegir)}
+          {!sinFlecha && <Icono nombre="adelante" tamano={20} />}
         </Link>
       );
     const { videos, pregunta } = extra.estado === 'listo' ? extra.datos : { videos: [], pregunta: null };
@@ -353,7 +358,16 @@ export default function PaginaFicha() {
   const noVendido = rifa.reglas.find((r) => r.startsWith('Si el número ganador no se vendió'))?.replace(/^Si el número ganador no se vendió, /, '');
     const estadoPremio = rifa.reglas.some((r) => r.startsWith('El premio es nuevo, con factura')) ? 'Nuevo, con factura' : null;
 
-    barra = cerrada ? null : otroPais ? (
+    // En celular, con las ventas cerradas la barra lleva a tu boleto o a otras rifas.
+    barra = cerrada ? (
+      celular && (
+        <BarraCompra etiqueta={t('Qué sigue')}>
+          <Link className="cl-btn cl-btn--grande" href={boleto ? `/boletos/${boleto.id}` : hrefGrupo(rifa)}>
+            {t(boleto ? 'Ver mi boleto' : 'Ver rifas parecidas')}
+          </Link>
+        </BarraCompra>
+      )
+    ) : otroPais ? (
       celular && <BarraOtroPais />
     ) : fuera ? (
       celular && (
@@ -380,6 +394,13 @@ export default function PaginaFicha() {
       <BarraAccion etiqueta={t('Comprar')} accion={null}>
         <SinComprar />
       </BarraAccion>
+    ) : celular ? (
+      <BarraCompra
+        total={t(minimo > 1 ? `Desde ${pesos(rifa.pagoMinimo ?? minimo * rifa.precioBoleto, rifa.moneda)}` : `${miles(libres)} disponibles`)}
+        detalle={t(minimo > 1 ? `${minimo} boletos de ${pesos(rifa.precioBoleto, rifa.moneda)}` : `${porcentaje(rifa.vendidos, rifa.cantidadBoletos)} % vendido`)}
+      >
+        {elegir('cl-btn--grande', minimo > 1)}
+      </BarraCompra>
     ) : (
       <BarraAccion
         etiqueta={t('Comprar')}
@@ -389,7 +410,55 @@ export default function PaginaFicha() {
       />
     );
 
-    cuerpo = (
+    const reglasDeEsta = [
+      ...(rifa.reglasTituladas ?? []).map((r) => ({ ...r, abierta: true })),
+      ...((rifa.compraMinima ?? 1) > 1
+        ? [
+            { titulo: 'Cuántos boletos puedo comprar', texto: `Desde ${rifa.compraMinima} en cada compra. Todos cuestan ${pesos(rifa.precioBoleto, rifa.moneda)}, compres los que compres.`, abierta: true },
+            { titulo: 'Qué opciones tengo de ganar', texto: `Con ${rifa.compraMinima} boletos juegas con ${rifa.compraMinima} números de ${miles(rifa.cantidadBoletos)}. Todos los números tienen la misma opción.`, abierta: true },
+          ]
+        : []),
+      ...(yaDice('Cómo se elige al ganador')
+        ? []
+        : [
+            {
+              titulo: 'Cómo se elige al ganador',
+              texto: rifa.loteria
+                ? `Con el premio mayor de la ${nombreLoteria(rifa.loteria)} del ${fecha(rifa.fechaSorteo)}. El resultado se publica aquí, con el enlace a la lotería.`
+                : `Con un número al azar que se pide en vivo el ${fecha(rifa.fechaSorteo)}. El resultado se publica aquí.`,
+              abierta: !combo && (rifa.compraMinima ?? 1) === 1,
+            },
+          ]),
+      ...(rifa.reglasTituladas?.length ? [] : [{ titulo: 'Si el número ganador no se vendió', texto: noVendido ? noVendido.charAt(0).toUpperCase() + noVendido.slice(1) : 'Lo dice el reglamento de esta rifa.' }]),
+      ...(rifa.reglasTituladas?.length ? [] : [{ titulo: 'Cómo se entrega el premio', texto: 'Si ganas, verificamos tu identidad y coordinamos la entrega con el rifador. Al recibirlo firmas un acta.' }]),
+    ];
+
+    cuerpo = celular ? (
+      <FichaCelular
+        rifa={rifa}
+        rifador={rifador}
+        video={videoDeFicha(rifa, videos)}
+        pregunta={pregunta}
+        parametros={parametros}
+        ciudad={ciudad}
+        combo={combo}
+        minimo={minimo}
+        libres={libres}
+        ahora={ahora}
+        sinConexion={sinConexion}
+        pausa={pausa && <AvisoVentasEnPausa pausa={pausa} id="c2-pausa" />}
+        boleto={boleto}
+        cuantos={tuBoleto.datos?.cuantos ?? 0}
+        conCuenta={Boolean(comprador)}
+        reglas={reglasDeEsta}
+        guardada={guardada}
+        sigue={sigue}
+        alCompartir={compartir}
+        alGuardar={guardar}
+        alSeguir={seguir}
+        alReglamento={() => setReglamento(true)}
+      />
+    ) : (
       <div className="cw-pagina">
         <div className="cw-contenedor">
           <Migas pasos={[{ texto: t('Rifas'), href: '/rifas' }, combo ? { texto: t('Combos'), href: '/rifas?grupo=combos' } : { texto: t(rifa.categoria), href: hrefGrupo(rifa) }, { texto: rifa.nombre }]} />
@@ -430,6 +499,7 @@ export default function PaginaFicha() {
                   {rifa.lugar && !cerrada && <LineaLugar lugar={rifa.lugar} />}
                 </div>
                 <div className="cw-larifa__compra">
+                  <EntradaEnVivo rifaId={rifa.id} />
                   <CambioDeFecha rifa={rifa} />
                   {sinConexion && <Aviso>{t('Los boletos disponibles pueden no estar actualizados. Reconectando…')}</Aviso>}
                   {cerrada ? (
@@ -612,7 +682,7 @@ export default function PaginaFicha() {
   }
 
   return (
-    <Marco activa="rifas" pie invitacion sinPestanas={Boolean(barra)}>
+    <Marco activa="rifas" pie atrasEncima="/rifas" sinPestanas={Boolean(barra) || (celular && !rifa)}>
       {cuerpo}
       {barra}
       {dialogo}

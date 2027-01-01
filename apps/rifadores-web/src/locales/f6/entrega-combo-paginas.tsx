@@ -24,7 +24,7 @@ import {
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Avatar, Bloque, Boton, Calendario, Campo, Casilla, Entrada, Etiqueta, Icono } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
-import { Dialogo, Migas } from '@/locales/kit';
+import { Dialogo, Migas, useCelular } from '@/locales/kit';
 import { conArticulo, enMayuscula, nombreCorto } from '../f5/combo';
 import { DibujoPremio } from '../f5/combo-piezas';
 import { SubirPdf, type ArchivoActa } from './acta-piezas';
@@ -207,7 +207,7 @@ interface Formulario {
   fecha: string;
   icono?: NombreIcono;
 }
-const FORMULARIOS: Record<PasoVivienda, Formulario> = {
+export const FORMULARIOS: Record<PasoVivienda, Formulario> = {
   tradicion: { boton: 'Subir el certificado de tradición', titulo: 'Certificado de tradición', fecha: 'Fecha del certificado', icono: 'subir' },
   cita: { boton: 'Poner la cita', titulo: 'Cita en la notaría', fecha: 'Fecha' },
   escritura: { boton: 'Subir la escritura firmada', titulo: 'Escritura firmada', fecha: 'Fecha de la firma', icono: 'subir' },
@@ -226,6 +226,29 @@ function textoPaso(p: TramiteVivienda['pasos'][number], corto: string): string {
   };
   return textos[p.codigo] ?? p.texto;
 }
+
+/** La línea de los pasos. Con la escritura firmada, lo de antes ya no hace falta. */
+export function pasosDeVivienda(v: TramiteVivienda, { corto, limite, enMenta, enRegistro = 'Sube el recibo de registro' }: { corto: string; limite?: string | undefined; enMenta: boolean; enRegistro?: string }): PasoLinea[] {
+  return v.pasos
+    .filter((p) => !enMenta || !['identidad', 'tradicion'].includes(p.codigo))
+    .filter((p) => p.codigo !== 'cita')
+    .map((p): PasoLinea => {
+      const detalle =
+        p.codigo === 'registro' && p.estado === 'hecho' && p.fecha
+          ? `Desde el ${formatearFecha(p.fecha)}`
+          : p.codigo === 'escritura' && p.estado !== 'hecho'
+            ? v.cita ? formatearFecha(v.cita.fecha) : 'Cuando tengan la cita'
+            : p.codigo === 'registro' && p.estado !== 'hecho'
+              ? enRegistro
+              : p.codigo === 'llaves'
+                ? `Con acta y fotos${limite ? `, máximo el ${formatearFecha(limite)}` : ''}`
+                : p.fecha ? formatearFecha(p.fecha) : p.detalle;
+      return { titulo: textoPaso(p, corto), detalle, estado: p.estado };
+    });
+}
+
+/** Los papeles ya subidos que se muestran en este paso. */
+export const subidosDe = (v: TramiteVivienda, paso: PasoVivienda) => v.documentos.filter((d) => !d.falta && (paso === 'certificado' ? ['escritura', 'registro'].includes(d.tipo) : paso === 'registro' ? d.tipo === 'escritura' : paso === 'cita' && d.tipo === 'tradicion'));
 
 export function EntregaVivienda({ rifa, premio, entrega, quien, escena, dialogo, alCambiar }: { rifa: Rifa; premio: EntregaPremio; entrega: Entrega; quien: QuienGano; escena: boolean; dialogo?: boolean; alCambiar: (e: Entrega) => void }) {
   const v = entrega.vivienda;
@@ -246,24 +269,8 @@ export function EntregaVivienda({ rifa, premio, entrega, quien, escena, dialogo,
     certificado: ['Ya está en registro', 'Tarda unos 10 días hábiles. Cuando salga, sube el certificado y entregas las llaves.'],
   };
   const [titulo, apoyo] = textos[paso];
-  // Con la escritura firmada, lo de antes ya no hace falta en la línea.
-  const pasos = v.pasos
-    .filter((p) => !enMenta || !['identidad', 'tradicion'].includes(p.codigo))
-    .filter((p) => p.codigo !== 'cita')
-    .map((p): PasoLinea => {
-      const detalle =
-        p.codigo === 'registro' && p.estado === 'hecho' && p.fecha
-          ? `Desde el ${formatearFecha(p.fecha)}`
-          : p.codigo === 'escritura' && p.estado !== 'hecho'
-            ? v.cita ? formatearFecha(v.cita.fecha) : 'Cuando tengan la cita'
-            : p.codigo === 'registro' && p.estado !== 'hecho'
-              ? 'Sube el recibo de registro'
-              : p.codigo === 'llaves'
-                ? `Con acta y fotos${limite ? `, máximo el ${formatearFecha(limite)}` : ''}`
-                : p.fecha ? formatearFecha(p.fecha) : p.detalle;
-      return { titulo: textoPaso(p, corto), detalle, estado: p.estado };
-    });
-  const subidos = v.documentos.filter((d) => !d.falta && (paso === 'certificado' ? ['escritura', 'registro'].includes(d.tipo) : paso === 'registro' ? d.tipo === 'escritura' : paso === 'cita' && d.tipo === 'tradicion'));
+  const pasos = pasosDeVivienda(v, { corto, limite, enMenta });
+  const subidos = subidosDe(v, paso);
 
   return (
     <>
@@ -334,7 +341,8 @@ export function EntregaVivienda({ rifa, premio, entrega, quien, escena, dialogo,
 type Campos = 'fecha' | 'hora' | 'notaria' | 'numero' | 'archivo' | 'nombre';
 
 /** Un paso de la vivienda: su fecha, lo que pide y el documento en PDF. */
-function DialogoPaso({ paso, rifa, premio, tramite, corto, escena, alCerrar, alGuardar }: { paso: PasoVivienda; rifa: Rifa; premio: EntregaPremio; tramite: TramiteVivienda; corto: string; escena: boolean; alCerrar: () => void; alGuardar: (e: Entrega) => void }) {
+export function DialogoPaso({ paso, rifa, premio, tramite, corto, escena, alCerrar, alGuardar }: { paso: PasoVivienda; rifa: Rifa; premio: EntregaPremio; tramite: TramiteVivienda; corto: string; escena: boolean; alCerrar: () => void; alGuardar: (e: Entrega) => void }) {
+  const celular = useCelular();
   const repo = useRepositorio();
   const cita = tramite.cita;
   const conCita = paso === 'cita';
@@ -401,8 +409,9 @@ function DialogoPaso({ paso, rifa, premio, tramite, corto, escena, alCerrar, alG
 
   if (calendario)
     return (
-      <Dialogo abierto alCerrar={() => setCalendario(false)} titulo={FORMULARIOS[paso].fecha} ancho={440}>
+      <Dialogo abierto alCerrar={() => setCalendario(false)} titulo={FORMULARIOS[paso].fecha} ancho={440} {...(celular ? { className: 'rwa-hoja' } : {})}>
         <Calendario
+          {...(celular ? { className: 'rwa-solo' } : {})}
           etiqueta={FORMULARIOS[paso].fecha}
           {...(elegida ? { valor: elegida } : {})}
           {...(conCita ? { minimo: hoy || rifa.fechaSorteo, ...(limite ? { maximo: limite } : {}) } : hoy ? { maximo: hoy } : {})}
@@ -419,11 +428,14 @@ function DialogoPaso({ paso, rifa, premio, tramite, corto, escena, alCerrar, alG
       alCerrar={alCerrar}
       titulo={FORMULARIOS[paso].titulo}
       ancho={520}
+      {...(celular ? { className: 'rwa-hoja' } : {})}
       pie={
         <>
-          <Boton variante="secundario" onClick={alCerrar}>
-            Cancelar
-          </Boton>
+          {celular ? null : (
+            <Boton variante="secundario" onClick={alCerrar}>
+              Cancelar
+            </Boton>
+          )}
           <Boton cargando={guardando} onClick={() => void guardar()}>
             Guardar
           </Boton>
@@ -431,7 +443,7 @@ function DialogoPaso({ paso, rifa, premio, tramite, corto, escena, alCerrar, alG
       }
     >
       <form
-        className="rw-form"
+        className={celular ? 'rwa-form rwa-form--16' : 'rw-form'}
         noValidate
         aria-label={FORMULARIOS[paso].titulo}
         onSubmit={(ev) => {
@@ -439,7 +451,7 @@ function DialogoPaso({ paso, rifa, premio, tramite, corto, escena, alCerrar, alG
           void guardar();
         }}
       >
-        <DosCampos dos={conCita}>
+        <DosCampos dos={conCita && !celular}>
           <Campo etiqueta={FORMULARIOS[paso].fecha} {...conError('fecha')}>
             <Entrada
               valor={f.fecha}
@@ -471,7 +483,7 @@ function DialogoPaso({ paso, rifa, premio, tramite, corto, escena, alCerrar, alG
           </Campo>
         ) : null}
         {conCita ? (
-          <p className="rw-nota">Le avisamos a {corto} apenas la guardes.</p>
+          <p className={celular ? 'rwa-pie is-2' : 'rw-nota'}>Le avisamos a {corto} apenas la guardes.</p>
         ) : (
           <div>
             <SubirPdf

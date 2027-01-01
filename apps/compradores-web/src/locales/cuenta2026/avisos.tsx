@@ -16,7 +16,7 @@ import { Cargando, Esqueleto } from '../estados';
 import { MenuEmergente } from '../kit/menu';
 import { pegarPesos } from './regalo-piezas';
 
-const DIBUJO: Record<IconoAviso, NombreIcono> = {
+export const DIBUJO: Record<IconoAviso, NombreIcono> = {
   boleto: 'boleto',
   regalo: 'regalo',
   corona: 'ganador',
@@ -30,7 +30,7 @@ const DIBUJO: Record<IconoAviso, NombreIcono> = {
   escudo: 'verificado',
   alerta: 'alerta',
 };
-const GRUPOS = [
+export const GRUPOS = [
   ['hoy', 'Hoy'],
   ['ayer', 'Ayer'],
   ['antes', 'Antes'],

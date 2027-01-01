@@ -11,7 +11,7 @@ import type { NombreIcono } from '@clover/tokens/iconos';
 import { formatearCantidad, formatearFecha, formatearHora, ocultarContactos, validarArchivo, type AvisoOcultado, type Grupo, type PropositoArchivo, type Rifa } from '@clover/datos-rifadores';
 import { Boton, BotonIcono, Icono, InsigniaVerificado } from '@clover/ui-web';
 import { useEstable, useFoto } from '@/datos/foto-propia';
-import { AvisoFlotante, CerrarMenu, Dialogo, FilaMenu, MenuEmergente, MiniaturaPremio } from '@/locales/kit';
+import { AvisoFlotante, CerrarMenu, Dialogo, EstadoCentrado, EstadoErrorCarga, FilaMenu, MenuEmergente, MiniaturaPremio, useCelular } from '@/locales/kit';
 
 /** Lo que `ocultarContactos` deja en lugar de un teléfono o un enlace. */
 export const MARCA_OCULTO = '••••';
@@ -132,22 +132,25 @@ export function Trio({ panel, lista, etiquetaLista, centro, etiquetaCentro, lado
 }
 
 /** Barra de arriba de una conversación. En celular trae volver. */
-export function BarraHilo({ volver, etiquetaVolver = 'Volver a Mensajes', alVolver, inicio, titulo, apoyo, acciones, nivel = 1 }: {
+export function BarraHilo({ volver, etiquetaVolver = 'Volver a Mensajes', alVolver, inicio, titulo, apoyo, acciones, nivel = 1, cierra }: {
   volver?: string;
   etiquetaVolver?: string;
   alVolver?: () => void;
   inicio?: ReactNode;
-  titulo: ReactNode;
+  /** Sin él, solo el círculo de volver (una página que ya tiene su título grande). */
+  titulo?: ReactNode;
   apoyo?: ReactNode;
   acciones?: ReactNode;
   nivel?: 1 | 2;
+  /** Una X en lugar de la flecha: la página se cierra. */
+  cierra?: boolean;
 }) {
   const Titulo = nivel === 1 ? 'h1' : 'h2';
   return (
     <header className="rw-m-barra">
       {alVolver ? (
         <span className="rw-solo-celular">
-          <BotonIcono icono="atras" etiqueta={etiquetaVolver} onClick={alVolver} />
+          <BotonIcono icono={cierra ? 'cerrar' : 'atras'} etiqueta={etiquetaVolver} onClick={alVolver} />
         </span>
       ) : volver ? (
         <Link className="cl-btn-icono rw-solo-celular" href={volver} aria-label={etiquetaVolver}>
@@ -156,13 +159,20 @@ export function BarraHilo({ volver, etiquetaVolver = 'Volver a Mensajes', alVolv
       ) : null}
       {inicio}
       <div className="rw-m-barra__texto">
-        <Titulo>{titulo}</Titulo>
+        {titulo ? <Titulo>{titulo}</Titulo> : null}
         {apoyo ? <p>{apoyo}</p> : null}
       </div>
       {acciones}
     </header>
   );
 }
+
+/** Cabecera de celular de una página que se cierra: solo el círculo con la X. */
+export const cabezaCerrar = (alCerrar: () => void, mas: { titulo?: string; acciones?: ReactNode } = {}) => ({
+  titulo: ' ',
+  inicio: <BotonIcono icono="cerrar" etiqueta="Cerrar" variante="relleno" onClick={alCerrar} />,
+  ...mas,
+});
 
 /* --- Menú de opciones ------------------------------------------------------ */
 
@@ -209,10 +219,12 @@ function Colocar({ lado }: { lado: 'derecha' | 'izquierda' }) {
 }
 
 /** «…» con sus opciones. En celular sube como hoja, con `titulo`. Las flechas pasan de una fila a otra. */
-export function MenuMas({ etiqueta, titulo, filas, nota, icono = 'mas-opciones', variante = 'relleno', lado = 'derecha', ancho, className }: {
+export function MenuMas({ etiqueta, titulo, filas, antes, nota, icono = 'mas-opciones', variante = 'relleno', lado = 'derecha', ancho, className }: {
   etiqueta: string;
   titulo: ReactNode;
   filas: FilaMas[];
+  /** Encima de las filas: un dato que no se toca. */
+  antes?: ReactNode;
   nota?: ReactNode;
   icono?: NombreIcono;
   variante?: 'normal' | 'relleno';
@@ -242,6 +254,7 @@ export function MenuMas({ etiqueta, titulo, filas, nota, icono = 'mas-opciones',
           <b>{titulo}</b>
           <CerrarMenu />
         </div>
+        {antes}
         {filas.map((f, i) => (
           <FilaMenu
             key={i}
@@ -260,10 +273,61 @@ export function MenuMas({ etiqueta, titulo, filas, nota, icono = 'mas-opciones',
   );
 }
 
+/** Hoja de abajo con filas que se tocan. Solo en celular: en escritorio esas opciones van en un menú o en la página. */
+export function HojaFilas({ titulo, filas, alCerrar, antes, nota }: { titulo: string; filas: FilaMas[]; alCerrar: () => void; antes?: ReactNode; nota?: ReactNode }) {
+  const cerrar = useEstable(alCerrar);
+  return (
+    <Dialogo abierto alCerrar={cerrar} titulo={titulo}>
+      {antes}
+      <ul className="rw-m-hoja">
+        {filas.map((f, i) => {
+          const dentro = (
+            <>
+              <Caja icono={f.icono} lado={44} />
+              <span>
+                <b>{f.texto}</b>
+                {f.apoyo ? <small>{f.apoyo}</small> : null}
+              </span>
+              <Icono nombre="adelante" tamano={20} />
+            </>
+          );
+          return (
+            <li key={i}>
+              {f.href ? (
+                <Link href={f.href}>{dentro}</Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled={f.deshabilitada}
+                  onClick={() => {
+                    alCerrar();
+                    f.alElegir?.();
+                  }}
+                >
+                  {dentro}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {nota ? <p className="rw-m-apoyo">{nota}</p> : null}
+    </Dialogo>
+  );
+}
+
+/** No cargó: en celular, con el ícono y las palabras de la app. */
+export function ErrorPagina({ alReintentar, nivel = 1, titulo = 'No pudimos cargar esto', corto = titulo, texto = 'Revisa tu conexión e intenta de nuevo.', escritorio }: { alReintentar: () => void; nivel?: 1 | 2; titulo?: string; /** El título en celular, si es otro. */ corto?: string; texto?: string; /** En computador y tableta, si no es el texto de siempre. */ escritorio?: string }) {
+  const celular = useCelular();
+  const acciones = <Boton onClick={alReintentar}>Reintentar</Boton>;
+  if (!celular) return escritorio ? <EstadoCentrado tono="error" nivel={nivel} titulo={titulo} texto={escritorio} acciones={acciones} /> : <EstadoErrorCarga nivel={nivel} titulo={titulo} alReintentar={alReintentar} />;
+  return <EstadoCentrado tono="error" icono="sin-red" nivel={nivel} titulo={corto} texto={texto} acciones={acciones} />;
+}
+
 /* --- Diálogos -------------------------------------------------------------- */
 
 /** Una pregunta y dos salidas. `peligro`: borra, bloquea o cierra algo. */
-export function Confirmar({ titulo, texto, si, no = 'Cancelar', alSi, alNo, peligro, compra, ocupado, ancho, children }: {
+export function Confirmar({ titulo, texto, si, no = 'Cancelar', alSi, alNo, peligro, compra, ocupado, ancho, hoja, children }: {
   titulo: string;
   texto?: ReactNode;
   si: string;
@@ -275,6 +339,8 @@ export function Confirmar({ titulo, texto, si, no = 'Cancelar', alSi, alNo, peli
   compra?: boolean;
   ocupado?: boolean;
   ancho?: 440 | 520 | 600;
+  /** En celular sube desde abajo: lo que se confirma hay que leerlo, no solo decir que sí. */
+  hoja?: boolean;
   children?: ReactNode;
 }) {
   const cerrar = useEstable(alNo);
@@ -283,6 +349,7 @@ export function Confirmar({ titulo, texto, si, no = 'Cancelar', alSi, alNo, peli
       abierto
       alCerrar={cerrar}
       titulo={titulo}
+      {...(hoja ? {} : { className: 'rw-cta-centro' })}
       {...(ancho ? { ancho } : {})}
       pie={
         <>
@@ -420,9 +487,18 @@ const ESTADO_CITA: Partial<Record<Rifa['estado'], string>> = {
 
 /** La rifa de la que se habla: lleva a su página. */
 export function RifaCitada({ rifa, className }: { rifa: Rifa; className?: string }) {
-  const estado = ESTADO_CITA[rifa.estado];
   return (
     <Link className={`rw-m-rifa${className ? ` ${className}` : ''}`} href={`/rifas/${rifa.id}`}>
+      <RifaCitadaContenido rifa={rifa} />
+    </Link>
+  );
+}
+
+export function RifaCitadaContenido({ rifa }: { rifa: Rifa }) {
+  // La app siempre dice qué la respalda; su estado ya lo cuenta el canal.
+  const estado = useCelular() ? undefined : ESTADO_CITA[rifa.estado];
+  return (
+    <>
       <MiniaturaPremio premio={rifa.premio} tono="pino" className="rw-m-rifa__foto" />
       <span className="rw-m-rifa__texto">
         <b>{rifa.titulo}</b>
@@ -437,7 +513,7 @@ export function RifaCitada({ rifa, className }: { rifa: Rifa; className?: string
         </span>
       </span>
       <Icono nombre="adelante" tamano={20} />
-    </Link>
+    </>
   );
 }
 

@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 585 esquemas · 713 operaciones (658 «listo») · 0 rutas pendientes
+ * 595 esquemas · 742 operaciones (686 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -1370,6 +1370,21 @@ export interface CuerpoAviso {
   aviso?: string | null;
 }
 
+export interface CuerpoClover {
+  texto: string;
+}
+
+export interface CuerpoComentario {
+  texto: string;
+  /** Solo lo usa el rifador. */
+  responde_a?: number | null;
+}
+
+export interface CuerpoCorte {
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+}
+
 export interface CuerpoDecision {
   accion: 'detener' | 'seguir_esperando' | 'reenviar' | 'suspender';
   motivo: string;
@@ -1392,8 +1407,17 @@ export interface CuerpoEncender {
   explicacion: string;
 }
 
+export interface CuerpoFijar {
+  /** Vacío: ninguno. */
+  comentario_id: number | null;
+}
+
 export interface CuerpoFirma {
   nota?: string | null;
+}
+
+export interface CuerpoGrabacion {
+  visible: boolean;
 }
 
 export interface CuerpoMedidas {
@@ -1470,13 +1494,6 @@ export interface CuerpoPremios {
   formato?: string | null;
 }
 
-export interface CuerpoPresencia {
-  /** Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie. UUID. */
-  sesion: string;
-  destino: 'pagina' | 'app';
-  dispositivo: 'android' | 'iphone' | 'computador' | 'otros';
-}
-
 export interface CuerpoPrivacidad {
   mostrar_foto?: boolean | null;
   mostrar_intereses?: boolean | null;
@@ -1489,6 +1506,11 @@ export interface CuerpoPrivacidad {
   /** Las rifas en las que vas, nunca tus números ni cuánto gastas. */
   mostrar_rifas?: boolean | null;
   quien_escribe?: ('todos' | 'seguidos' | 'nadie') | null;
+}
+
+export interface CuerpoPrograma {
+  /** Con zona horaria. Fecha y hora ISO 8601. */
+  para: string;
 }
 
 export interface CuerpoPropuesta {
@@ -1509,13 +1531,6 @@ export interface CuerpoRechazo {
   nota_interna?: string | null;
 }
 
-export interface CuerpoReporte {
-  codigo: string;
-  hash_archivo: string;
-  diferencias?: Record<string, unknown>[];
-  nota?: string | null;
-}
-
 export interface CuerpoReprogramacion {
   /** Acto de la autoridad que autoriza la nueva fecha. Obligatorio en rifas autorizadas; no va en las «Verificada por Clover» */
   acto?: string | null;
@@ -1528,6 +1543,11 @@ export interface CuerpoReprogramacion {
 export interface CuerpoRespuesta {
   /** 1 a 500 caracteres, sin teléfonos ni enlaces. */
   texto: string;
+}
+
+export interface CuerpoSalir {
+  /** Avisarles a los seguidores. */
+  avisar?: boolean;
 }
 
 export interface CuerpoSenal {
@@ -1943,6 +1963,7 @@ export interface Diferencia {
 }
 
 export interface DispositivoEntrada {
+  /** Con «web»: ver GET /avisos/navegador. */
   token: string;
   plataforma: 'ios' | 'android' | 'web';
 }
@@ -2922,6 +2943,11 @@ export interface Llamada {
   resultado: 'va_a_entregar' | 'no_va_a_entregar' | 'no_contesto';
   /** Qué dijo. Obligatoria si contestó. */
   nota?: string | null;
+}
+
+export interface LlaveNavegador {
+  /** `applicationServerKey` para `pushManager.subscribe`. null: las webs no reciben notificaciones. */
+  llave: string | null;
 }
 
 /** Dónde se vende la rifa. Queda fijo al publicar. */
@@ -5138,6 +5164,8 @@ export interface RifadorFicha {
   en_clover_desde: string | null;
   rifas_realizadas: number;
   premios_entregados: number;
+  /** Cuántas personas lo siguen, con cuenta activa. */
+  seguidores?: number;
   /** Código público y estable del rifador («US-100214») */
   id?: string | null;
 }
@@ -6342,6 +6370,17 @@ export interface app__modulos__dinero_entrega__rutas__Motivo {
   motivo_detalle?: string | null;
 }
 
+export interface app__modulos__en_vivo__rutas__CuerpoPresencia {
+  /** Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie. UUID. */
+  sesion: string;
+}
+
+export interface app__modulos__en_vivo__rutas__CuerpoReporte {
+  motivo: string;
+  detalle?: string | null;
+  comentario_id?: number | null;
+}
+
 export interface app__modulos__regalos__rutas__Confirmacion {
   mensaje?: string | null;
   /** Mostrar el mensaje en el perfil del rifador, sin el valor. */
@@ -6463,6 +6502,20 @@ export interface app__modulos__soporte_control__esquemas__Resolucion {
 export interface app__modulos__sorteos__esquemas__PersonaPanel {
   id: string;
   nombre: string;
+}
+
+export interface app__modulos__transparencia__rutas__CuerpoPresencia {
+  /** Al azar, nuevo cada vez que se abre el reproductor. No identifica a nadie. UUID. */
+  sesion: string;
+  destino: 'pagina' | 'app';
+  dispositivo: 'android' | 'iphone' | 'computador' | 'otros';
+}
+
+export interface app__modulos__transparencia__rutas__CuerpoReporte {
+  codigo: string;
+  hash_archivo: string;
+  diferencias?: Record<string, unknown>[];
+  nota?: string | null;
 }
 
 // ---- Operaciones ----
@@ -11481,6 +11534,22 @@ export interface Operaciones {
     cuerpo: never;
     salida: null;
   };
+  /** La primera foto del premio de una rifa, para el equipo (aunque todavía no esté publicada) · A4 · listo */
+  'GET /admin/rifas/{codigo}/portada': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Ancho en puntos: 320, 800 o 1600 (WebP, sin los datos de la cámara). Sin él, 1600. */
+      ancho?: Ancho | null;
+    };
+    encabezados: {
+      'If-None-Match'?: string | null;
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
   /** Cola de moderación de videos (A13): riesgo alto primero, por cursor · A13 · listo */
   'GET /admin/videos': {
     ruta: never;
@@ -13627,7 +13696,7 @@ export interface Operaciones {
     encabezados: {
       authorization?: string | null;
     };
-    cuerpo: CuerpoReporte;
+    cuerpo: app__modulos__transparencia__rutas__CuerpoReporte;
     salida: Record<string, unknown>;
   };
   /** Datos exactos con que se calculó la huella (TC2d) · TC2 · listo */
@@ -13669,7 +13738,7 @@ export interface Operaciones {
     };
     consulta: never;
     encabezados: never;
-    cuerpo: CuerpoPresencia;
+    cuerpo: app__modulos__transparencia__rutas__CuerpoPresencia;
     salida: null;
   };
   /** Avisos de las señales de video (los manda Mux, con su firma) · TA2 · listo */
@@ -14198,6 +14267,14 @@ export interface Operaciones {
     };
     cuerpo: CuerpoSimular;
     salida: Record<string, unknown>;
+  };
+  /** Con qué llave se suscribe el navegador a las notificaciones · fuera_del_plan */
+  'GET /avisos/navegador': {
+    ruta: never;
+    consulta: never;
+    encabezados: never;
+    cuerpo: never;
+    salida: LlaveNavegador;
   };
   /** Mis avisos, del más nuevo al más viejo · C16 · listo */
   'GET /avisos': {
@@ -15619,6 +15696,337 @@ export interface Operaciones {
     cuerpo: PasoEntrada;
     salida: PruebaSalida;
   };
+  /** Quién está en vivo ahora y lo que viene · En vivo · listo */
+  'GET /en-vivos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** El en vivo de una rifa: antes, durante y después, con un solo enlace · En vivo · listo */
+  'GET /rifas/{codigo}/en-vivo': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Lo que cambia mientras está en vivo (se pide cada 2 segundos) · En vivo · listo */
+  'GET /rifas/{codigo}/en-vivo/pulso': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: never;
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** El reproductor avisa que sigue abierto (cada 30 segundos) · En vivo · listo */
+  'POST /rifas/{codigo}/en-vivo/presencia': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: never;
+    cuerpo: app__modulos__en_vivo__rutas__CuerpoPresencia;
+    salida: null;
+  };
+  /** Comentar en el en vivo · En vivo · listo */
+  'POST /rifas/{codigo}/en-vivo/comentarios': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoComentario;
+    salida: Record<string, unknown>;
+  };
+  /** Quitar un comentario · En vivo · listo */
+  'DELETE /rifas/{codigo}/en-vivo/comentarios/{comentario_id}': {
+    ruta: {
+      codigo: string;
+      comentario_id: number;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Dar me gusta (una vez por persona) · En vivo · listo */
+  'PUT /rifas/{codigo}/en-vivo/me-gusta': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** «Recordarme» un en vivo programado · En vivo · listo */
+  'PUT /rifas/{codigo}/en-vivo/recordatorio': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Ya no recordarme · En vivo · listo */
+  'DELETE /rifas/{codigo}/en-vivo/recordatorio': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Reportar el en vivo o un comentario · En vivo · listo */
+  'POST /rifas/{codigo}/en-vivo/reportes': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: app__modulos__en_vivo__rutas__CuerpoReporte;
+    salida: null;
+  };
+  /** Mi en vivo: si puedo salir, cómo va y cómo me fue · En vivo (rifador) · listo */
+  'GET /rifador/rifas/{codigo}/en-vivo': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Quitar el programado o salir de la prueba · En vivo (rifador) · listo */
+  'DELETE /rifador/rifas/{codigo}/en-vivo': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Programarlo para otro día, o cambiarle la hora · En vivo (rifador) · listo */
+  'PUT /rifador/rifas/{codigo}/en-vivo/programado': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoPrograma;
+    salida: Record<string, unknown>;
+  };
+  /** Entrar a la sala con la cámara (prueba, o volver después de un corte de internet) · En vivo (rifador) · listo */
+  'POST /rifador/rifas/{codigo}/en-vivo/sala': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, string>;
+  };
+  /** Salir en vivo · En vivo (rifador) · listo */
+  'POST /rifador/rifas/{codigo}/en-vivo/salir': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoSalir;
+    salida: Record<string, unknown>;
+  };
+  /** Sigo aquí (cada 8 segundos mientras la cámara está prendida) · En vivo (rifador) · listo */
+  'POST /rifador/rifas/{codigo}/en-vivo/latido': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Terminar el en vivo · En vivo (rifador) · listo */
+  'POST /rifador/rifas/{codigo}/en-vivo/terminar': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Fijar una pregunta en pantalla, o quitarla · En vivo (rifador) · listo */
+  'PUT /rifador/rifas/{codigo}/en-vivo/fijado': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoFijar;
+    salida: null;
+  };
+  /** Mostrar o no la grabación en la página de la rifa · En vivo (rifador) · listo */
+  'PUT /rifador/rifas/{codigo}/en-vivo/grabacion': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoGrabacion;
+    salida: Record<string, unknown>;
+  };
+  /** No dejarle escribir más a esa persona · En vivo (rifador) · listo */
+  'POST /rifador/rifas/{codigo}/en-vivo/comentarios/{comentario_id}/callar': {
+    ruta: {
+      codigo: string;
+      comentario_id: number;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** En vivos: ahora, próximos y anteriores · En vivo (panel) · listo */
+  'GET /admin/en-vivos': {
+    ruta: never;
+    consulta: {
+      filtro?: 'ahora' | 'hoy' | 'proximos' | 'anteriores';
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Pagina_dict_str__Any__;
+  };
+  /** Mirar un en vivo, con sus comentarios y reportes · En vivo (panel) · listo */
+  'GET /admin/en-vivos/{en_vivo_id}': {
+    ruta: {
+      /** UUID. */
+      en_vivo_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Cortar el en vivo, con motivo · En vivo (panel) · listo */
+  'POST /admin/en-vivos/{en_vivo_id}/corte': {
+    ruta: {
+      /** UUID. */
+      en_vivo_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoCorte;
+    salida: Record<string, unknown>;
+  };
+  /** Escribir como Clover · En vivo (panel) · listo */
+  'POST /admin/en-vivos/{en_vivo_id}/comentarios': {
+    ruta: {
+      /** UUID. */
+      en_vivo_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoClover;
+    salida: Record<string, unknown>;
+  };
+  /** Quitar un comentario reportado · En vivo (panel) · listo */
+  'DELETE /admin/en-vivos/{en_vivo_id}/comentarios/{comentario_id}': {
+    ruta: {
+      /** UUID. */
+      en_vivo_id: string;
+      comentario_id: number;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Se miró y no hay falta: los reportes quedan atendidos · En vivo (panel) · listo */
+  'POST /admin/en-vivos/{en_vivo_id}/sin-falta': {
+    ruta: {
+      /** UUID. */
+      en_vivo_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Otra persona revisó el corte: el rifador puede volver a salir · En vivo (panel) · listo */
+  'POST /admin/en-vivos/{en_vivo_id}/levantar': {
+    ruta: {
+      /** UUID. */
+      en_vivo_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
 }
 
 export type ClaveOperacion = keyof Operaciones;
@@ -16020,6 +16428,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /rifador/preguntas/{codigo}/ocultamiento': { metodo: 'POST', ruta: '/rifador/preguntas/{codigo}/ocultamiento', operacion: 'ocultar_rifador_preguntas__codigo__ocultamiento_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'DELETE /rifador/preguntas/{codigo}/ocultamiento': { metodo: 'DELETE', ruta: '/rifador/preguntas/{codigo}/ocultamiento', operacion: 'mostrar_rifador_preguntas__codigo__ocultamiento_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/personas/{codigo}/foto': { metodo: 'GET', ruta: '/admin/personas/{codigo}/foto', operacion: 'foto_persona_admin_personas__codigo__foto_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/rifas/{codigo}/portada': { metodo: 'GET', ruta: '/admin/rifas/{codigo}/portada', operacion: 'portada_rifa_admin_rifas__codigo__portada_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/videos': { metodo: 'GET', ruta: '/admin/videos', operacion: 'cola_admin_videos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/videos/{codigo}': { metodo: 'GET', ruta: '/admin/videos/{codigo}', operacion: 'detalle_admin_videos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/videos/{codigo}/toma': { metodo: 'POST', ruta: '/admin/videos/{codigo}/toma', operacion: 'tomar_admin_videos__codigo__toma_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -16237,6 +16646,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /admin/transparencia/autoridad/transmisiones': { metodo: 'GET', ruta: '/admin/transparencia/autoridad/transmisiones', operacion: 'transmisiones_admin_transparencia_autoridad_transmisiones_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/transparencia/autoridad/transmisiones/{codigo}': { metodo: 'GET', ruta: '/admin/transparencia/autoridad/transmisiones/{codigo}', operacion: 'reporte_transmision_admin_transparencia_autoridad_transmisiones__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/transparencia/ensayo/simular': { metodo: 'POST', ruta: '/admin/transparencia/ensayo/simular', operacion: 'simular_admin_transparencia_ensayo_simular_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /avisos/navegador': { metodo: 'GET', ruta: '/avisos/navegador', operacion: 'llave_del_navegador_avisos_navegador_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /avisos': { metodo: 'GET', ruta: '/avisos', operacion: 'listar_avisos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /avisos/no-leidos': { metodo: 'GET', ruta: '/avisos/no-leidos', operacion: 'contar_avisos_no_leidos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /avisos/lectura': { metodo: 'POST', ruta: '/avisos/lectura', operacion: 'leer_todos_avisos_lectura_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -16349,6 +16759,33 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /identidad/avance': { metodo: 'GET', ruta: '/identidad/avance', operacion: 'avance_identidad_avance_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'POST /identidad/rostro': { metodo: 'POST', ruta: '/identidad/rostro', operacion: 'empezar_identidad_rostro_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'POST /identidad/rostro/{prueba_id}/pasos': { metodo: 'POST', ruta: '/identidad/rostro/{prueba_id}/pasos', operacion: 'dar_paso_identidad_rostro__prueba_id__pasos_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /en-vivos': { metodo: 'GET', ruta: '/en-vivos', operacion: 'lista_en_vivos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/en-vivo': { metodo: 'GET', ruta: '/rifas/{codigo}/en-vivo', operacion: 'pagina_rifas__codigo__en_vivo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/en-vivo/pulso': { metodo: 'GET', ruta: '/rifas/{codigo}/en-vivo/pulso', operacion: 'pulso_rifas__codigo__en_vivo_pulso_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifas/{codigo}/en-vivo/presencia': { metodo: 'POST', ruta: '/rifas/{codigo}/en-vivo/presencia', operacion: 'presente_rifas__codigo__en_vivo_presencia_post', estado: 'listo', exitos: [204], cuerpoRequerido: true },
+  'POST /rifas/{codigo}/en-vivo/comentarios': { metodo: 'POST', ruta: '/rifas/{codigo}/en-vivo/comentarios', operacion: 'comentar_rifas__codigo__en_vivo_comentarios_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'DELETE /rifas/{codigo}/en-vivo/comentarios/{comentario_id}': { metodo: 'DELETE', ruta: '/rifas/{codigo}/en-vivo/comentarios/{comentario_id}', operacion: 'quitar_rifas__codigo__en_vivo_comentarios__comentario_id__delete', estado: 'listo', exitos: [204], cuerpoRequerido: false },
+  'PUT /rifas/{codigo}/en-vivo/me-gusta': { metodo: 'PUT', ruta: '/rifas/{codigo}/en-vivo/me-gusta', operacion: 'me_gusta_rifas__codigo__en_vivo_me_gusta_put', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /rifas/{codigo}/en-vivo/recordatorio': { metodo: 'PUT', ruta: '/rifas/{codigo}/en-vivo/recordatorio', operacion: 'recordar_rifas__codigo__en_vivo_recordatorio_put', estado: 'listo', exitos: [204], cuerpoRequerido: false },
+  'DELETE /rifas/{codigo}/en-vivo/recordatorio': { metodo: 'DELETE', ruta: '/rifas/{codigo}/en-vivo/recordatorio', operacion: 'no_recordar_rifas__codigo__en_vivo_recordatorio_delete', estado: 'listo', exitos: [204], cuerpoRequerido: false },
+  'POST /rifas/{codigo}/en-vivo/reportes': { metodo: 'POST', ruta: '/rifas/{codigo}/en-vivo/reportes', operacion: 'reportar_rifas__codigo__en_vivo_reportes_post', estado: 'listo', exitos: [204], cuerpoRequerido: true },
+  'GET /rifador/rifas/{codigo}/en-vivo': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/en-vivo', operacion: 'mi_en_vivo_rifador_rifas__codigo__en_vivo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'DELETE /rifador/rifas/{codigo}/en-vivo': { metodo: 'DELETE', ruta: '/rifador/rifas/{codigo}/en-vivo', operacion: 'cancelar_rifador_rifas__codigo__en_vivo_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /rifador/rifas/{codigo}/en-vivo/programado': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/en-vivo/programado', operacion: 'programar_rifador_rifas__codigo__en_vivo_programado_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /rifador/rifas/{codigo}/en-vivo/sala': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/en-vivo/sala', operacion: 'sala_rifador_rifas__codigo__en_vivo_sala_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifador/rifas/{codigo}/en-vivo/salir': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/en-vivo/salir', operacion: 'salir_rifador_rifas__codigo__en_vivo_salir_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /rifador/rifas/{codigo}/en-vivo/latido': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/en-vivo/latido', operacion: 'latido_rifador_rifas__codigo__en_vivo_latido_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifador/rifas/{codigo}/en-vivo/terminar': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/en-vivo/terminar', operacion: 'terminar_rifador_rifas__codigo__en_vivo_terminar_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /rifador/rifas/{codigo}/en-vivo/fijado': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/en-vivo/fijado', operacion: 'fijar_rifador_rifas__codigo__en_vivo_fijado_put', estado: 'listo', exitos: [204], cuerpoRequerido: true },
+  'PUT /rifador/rifas/{codigo}/en-vivo/grabacion': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/en-vivo/grabacion', operacion: 'grabacion_rifador_rifas__codigo__en_vivo_grabacion_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /rifador/rifas/{codigo}/en-vivo/comentarios/{comentario_id}/callar': { metodo: 'POST', ruta: '/rifador/rifas/{codigo}/en-vivo/comentarios/{comentario_id}/callar', operacion: 'callar_rifador_rifas__codigo__en_vivo_comentarios__comentario_id__callar_post', estado: 'listo', exitos: [204], cuerpoRequerido: false },
+  'GET /admin/en-vivos': { metodo: 'GET', ruta: '/admin/en-vivos', operacion: 'del_panel_admin_en_vivos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/en-vivos/{en_vivo_id}': { metodo: 'GET', ruta: '/admin/en-vivos/{en_vivo_id}', operacion: 'uno_admin_en_vivos__en_vivo_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/en-vivos/{en_vivo_id}/corte': { metodo: 'POST', ruta: '/admin/en-vivos/{en_vivo_id}/corte', operacion: 'cortar_admin_en_vivos__en_vivo_id__corte_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/en-vivos/{en_vivo_id}/comentarios': { metodo: 'POST', ruta: '/admin/en-vivos/{en_vivo_id}/comentarios', operacion: 'como_clover_admin_en_vivos__en_vivo_id__comentarios_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'DELETE /admin/en-vivos/{en_vivo_id}/comentarios/{comentario_id}': { metodo: 'DELETE', ruta: '/admin/en-vivos/{en_vivo_id}/comentarios/{comentario_id}', operacion: 'quitar_desde_el_panel_admin_en_vivos__en_vivo_id__comentarios__comentario_id__delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/en-vivos/{en_vivo_id}/sin-falta': { metodo: 'POST', ruta: '/admin/en-vivos/{en_vivo_id}/sin-falta', operacion: 'sin_falta_admin_en_vivos__en_vivo_id__sin_falta_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/en-vivos/{en_vivo_id}/levantar': { metodo: 'POST', ruta: '/admin/en-vivos/{en_vivo_id}/levantar', operacion: 'levantar_admin_en_vivos__en_vivo_id__levantar_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
 };
 
 /** Rutas que ESTADO.md anuncia como pendientes y que todavía no están en el contrato. */

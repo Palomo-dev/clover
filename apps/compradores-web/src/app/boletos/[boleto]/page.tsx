@@ -37,6 +37,9 @@ import {
   type PasoHistoria,
 } from '@/locales/f2';
 import { QrEnlace } from '@/locales/compra2026/qr';
+import { BoletoCelular, BoletoCelularCargando } from '@/locales/f2/boleto-celular';
+import { useCelular } from '@/locales/f2/celular';
+import { InvitaCelular, useInvitar } from '@/locales/f2/sin-sesion';
 
 interface Datos {
   actual: BoletoConRifa;
@@ -48,7 +51,9 @@ interface Datos {
 }
 
 export default function PaginaBoleto() {
-  const conSesion = useRequiereSesion();
+  const celular = useCelular();
+  const conSesion = useRequiereSesion(celular);
+  const invitar = useInvitar();
   const sinRed = useSinRed();
   const { boleto: id } = useParams<{ boleto: string }>();
   const consulta = useConsulta<Datos>(
@@ -69,6 +74,9 @@ export default function PaginaBoleto() {
     // Se pide una sola vez, cuando ya hay sesión (antes salía una consulta sin sesión y otra con sesión).
     { activa: conSesion },
   );
+
+  if (invitar) return <InvitaCelular texto="Ingresa para ver tu boleto." />;
+  if (celular) return consulta.estado === 'listo' ? <BoletoCelular key={id} datos={consulta.datos} /> : <BoletoCelularCargando {...(consulta.estado === 'error' ? { alReintentar: consulta.recargar } : {})} />;
 
   return (
     <Marco activa="boletos" pie celular={{ titulo: 'Tu boleto', atras: '/boletos' }}>

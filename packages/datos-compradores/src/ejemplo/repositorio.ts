@@ -89,6 +89,7 @@ import { municipioPorCodigo, municipios as municipiosEjemplo } from './municipio
 import { crearTransparenciaEjemplo, type OpcionesTransparenciaEjemplo } from './transparencia';
 import { crearControlEjemplo, type EscenaControl } from './control';
 import { crearCuentaComunidadEjemplo } from './cuenta-comunidad';
+import { crearVivoEjemplo, type OpcionesVivoEjemplo } from './vivo';
 import {
   formatoCelular,
   limpiarCelular,
@@ -201,6 +202,8 @@ export interface OpcionesEjemplo {
   transparencia?: OpcionesTransparenciaEjemplo;
   /** «Tu control» en un estado concreto, para mirar cada pantalla. Sin esto, libre y sin límites. */
   control?: EscenaControl;
+  /** El en vivo de cada rifa en un momento concreto. Sin esto, una está al aire y otra sale el sábado. */
+  vivo?: OpcionesVivoEjemplo;
 }
 
 const MENSAJE_SESION_REEMPLAZADA =
@@ -1137,6 +1140,17 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     grupos: () => catalogoEjemplo.grupos.map((g) => ({ codigo: g.codigo, nombre: g.nombre })),
   });
 
+  const vivo = crearVivoEjemplo({
+    ahora,
+    pausa,
+    haySesion: () => e.sesion,
+    exigirSesion,
+    comprador: () => e.comprador,
+    rifa: (id) => e.rifas.find((r) => r.id === id),
+    rifador: (id) => e.rifadores.find((r) => r.id === id),
+    opciones: opciones.vivo ?? {},
+  });
+
   /** Lo que sale en Descubrir, en orden. */
   function carrete(intereses: Categoria[] = e.comprador.intereses): ElementoDescubrir[] {
     if (bloqueado()) return [];
@@ -1208,6 +1222,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     ...transparencia,
     ...cuentaComunidad,
     ...control,
+    ...vivo,
 
     // Sesión y cuenta ---------------------------------------------------------
 
@@ -1276,6 +1291,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
 
     async registrarTelefono() {
       await pausa();
+    },
+
+    async llaveNavegador() {
+      return null;
     },
 
     async cerrarSesion() {

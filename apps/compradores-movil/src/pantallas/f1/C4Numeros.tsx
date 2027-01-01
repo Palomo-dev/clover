@@ -23,14 +23,15 @@ import {
   type RangoNumeros,
   type Rifa,
 } from "@clover/datos-compradores";
-import { CeldaNumero, Entrada, LeyendaNumeros, Notificacion, NumerosElegidos, useReducirMovimiento, type EstadoNumero as EstadoVisual } from "@clover/ui-movil";
+import { CeldaNumero, Entrada, esperarCapas, LeyendaNumeros, Notificacion, NumerosElegidos, useReducirMovimiento, type EstadoNumero as EstadoVisual } from "@clover/ui-movil";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { Aviso, Boton, BotonIcono, Cabecera, Dock, Enlace, ErrorCarga, Esqueleto, Hoja, Icono, LineaResponsable, Pantalla, Tarjeta, Texto, useHuecoInferior, useTema } from "@/locales";
+import { SinTraducir } from "@/idiomas";
 import { volverAtras } from "@/navegacion/volver";
-import { color, esquina, espacio, margen, sombra } from "@/tema";
+import { color, esquina, espacio, estiloFamilia, margen, sombra } from "@/tema";
 import { HojaMinimo } from "../compra2026/minimo";
 import { AlAzarConMinimo, ComoElegir, NumeroDeCombo, UltimosNumeros, type ModoNumeros } from "../compra2026/numeros";
 import { DialogoConflicto, TaparCabecera, useReservar, type ConflictoReserva } from "../compra2026/reservar";
@@ -119,8 +120,19 @@ function BotonPorQueMinimo({ rifa }: { rifa: Rifa }) {
 
 /* ---------- Selector ---------- */
 
-function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegidos?: string; minimo: number; /** Con compra mínima: volver a «Al azar». */ onModo?: (m: ModoNumeros) => void }) {
+/** Los números en una hoja sobre el en vivo, que sigue. */
+export interface HojaSobreVivo {
+  abierta: boolean;
+  alAbrir: () => void;
+  alCerrar: () => void;
+  /** La franja legal, que no se oculta nunca. */
+  legal: string;
+}
+
+export function Selector({ rifa, preelegidos, minimo, onModo, sobreVivo }: { rifa: Rifa; preelegidos?: string; minimo: number; /** Con compra mínima: volver a «Al azar». */ onModo?: (m: ModoNumeros) => void; sobreVivo?: HojaSobreVivo }) {
   const repo = useRepositorio();
+  const columnas = sobreVivo ? 4 : 5;
+  const { width } = useWindowDimensions();
   const grande = rifa.cantidadBoletos > MIL;
   const total = rifa.cantidadBoletos;
   const rango = useCallback((desde: number, tam: number): RangoNumeros => ({ desde, hasta: Math.min(total - 1, desde + tam - 1) }), [total]);
@@ -145,6 +157,8 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
   const [conflicto, setConflicto] = useState<ConflictoReserva | null>(null);
 
   const grilla = useRef<ComponentRef<typeof ScrollView>>(null);
+  /** En la hoja, dónde empieza la cuadrícula. */
+  const altoGrilla = useRef(0);
   const temporizadorAviso = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seleccionRef = useRef(seleccion);
   useEffect(() => {
@@ -160,6 +174,16 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
   useEffect(() => () => {
     if (temporizadorAviso.current) clearTimeout(temporizadorAviso.current);
   }, []);
+
+  /** En la hoja: la cierra antes de ir a otra pantalla, para que no quede tapándola. */
+  const salir = async () => {
+    sobreVivo?.alCerrar();
+    await esperarCapas();
+  };
+  const irAPagarRef = useRef(irAPagar);
+  useEffect(() => {
+    irAPagarRef.current = sobreVivo ? (id: string) => void salir().then(() => irAPagar(id)) : irAPagar;
+  });
 
   /* --- Carga por bloques --- */
 
@@ -277,7 +301,8 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
   }, [grande, repo, rifa.id, mil, bloque, avisar]);
 
   /* Los números se releen solo cuando cambió algo; mientras tanto se pregunta por los conteos, que pesan nada. */
-  const enFoco = useIsFocused();
+  const enPantalla = useIsFocused();
+  const enFoco = enPantalla && (sobreVivo?.abierta ?? true);
   const versionRef = useRef<number | null>(null);
   const refrescarRef = useRef(refrescar);
   useEffect(() => {
@@ -323,7 +348,7 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
       }
       if (celda.reservaId) {
         const suya = celda.reservaId;
-        avisar({ texto: `El ${n} está guardado para ti. Falta pagarlo.`, accion: { texto: "Ir a pagar", onPress: () => irAPagar(suya) } }, 6000);
+        avisar({ texto: `El ${n} está guardado para ti. Falta pagarlo.`, accion: { texto: "Ir a pagar", onPress: () => irAPagarRef.current(suya) } }, 6000);
         return;
       }
       if (celda.estado === "tuyo") {
@@ -344,11 +369,11 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
     (n: string, desde: number) => {
       setResaltado(n);
       setTimeout(() => setResaltado((r) => (r === n ? null : r)), 2000);
-      const fila = Math.floor((Number(n) - desde) / 5);
-      const y = fila * (CELDA_ALTO + CELDA_ESPACIO);
+      const fila = Math.floor((Number(n) - desde) / columnas);
+      const y = altoGrilla.current + fila * (CELDA_ALTO + CELDA_ESPACIO);
       setTimeout(() => grilla.current?.scrollTo({ y: Math.max(0, y - CELDA_ALTO), animated: true }), 50);
     },
-    [],
+    [columnas],
   );
 
   const alAzar = async () => {
@@ -458,12 +483,20 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
   const { reservar, reservando, pantalla, hoja } = useReservar(rifa, {
     alReservar: () => setSeleccion([]),
     alConflicto: (c) => {
+      sobreVivo?.alAbrir();
       setSeleccion(c.quedan);
       setConflicto(c);
       void refrescar();
     },
-    alAvisar: (texto) => avisar({ texto }, 6000),
-    alPerderConexion: () => setSinConexion(true),
+    alAvisar: (texto) => {
+      sobreVivo?.alAbrir();
+      avisar({ texto }, 6000);
+    },
+    alPerderConexion: () => {
+      sobreVivo?.alAbrir();
+      setSinConexion(true);
+    },
+    ...(sobreVivo ? { alSalir: salir } : {}),
   });
 
   /* --- Derivados --- */
@@ -488,6 +521,154 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
   /* Hasta diez puestos caben a la vista en el dock; con más, van en fichas. */
   const conPuestos = minimo > 1 && minimo <= 10 && (n > 0 || !elegirBloques) && n <= 10;
 
+  const campoBuscar = (
+    <Entrada
+      tipo="buscar"
+      etiqueta={sobreVivo ? "Busca un número" : `Busca un número, por ejemplo ${numeroBoleto(427, rifa.cifras)}`}
+      marcador={sobreVivo ? "Busca un número" : `Número, ej.: ${numeroBoleto(427, rifa.cifras)}`}
+      valor={consulta}
+      alCambiar={(v) => {
+        const cifras = v.replace(/\D/g, "");
+        setConsulta(cifras);
+        if (!cifras) setResultado(null);
+      }}
+      onSubmitEditing={() => void buscar(consulta)}
+      keyboardType="number-pad"
+      maxLength={rifa.cifras}
+      style={sobreVivo ? undefined : { flex: 1 }}
+    />
+  );
+  const sinRed = sinConexion ? (
+    <Aviso tono="alerta">
+      <View style={{ gap: espacio[2] }}>
+        <Texto>Sin conexión. Los números pueden haber cambiado.</Texto>
+        <Enlace onPress={() => void refrescar()}>Reintentar</Enlace>
+      </View>
+    </Aviso>
+  ) : null;
+  const encontrado = resultado ? <ResultadoBusqueda resultado={resultado} elegidos={seleccion} onElegir={elegirNumero} onPagar={(id) => irAPagarRef.current(id)} /> : null;
+  const cambiarMil =
+    grande && mil ? (
+      <Pressable
+        onPress={() => {
+          setMil(null);
+          setBloque(null);
+          setCeldas(null);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`Bloque ${numeroBoleto(mil.desde, rifa.cifras)} a ${numeroBoleto(mil.hasta, rifa.cifras)}. Cambiar bloque`}
+        style={{ flexDirection: "row", alignItems: "center", gap: espacio[2], minHeight: 48 }}
+      >
+        <Icono nombre="atras" tamano={20} />
+        <Texto nivel="h3" style={{ flex: 1 }}>{`${numeroBoleto(mil.desde, rifa.cifras)} al ${numeroBoleto(mil.hasta, rifa.cifras)}`}</Texto>
+        <Texto nivel="pieFuerte" tono="verde" style={{ textDecorationLine: "underline" }}>
+          Cambiar bloque
+        </Texto>
+      </Pressable>
+    ) : null;
+  const tira = conTira ? <TiraRangos enHoja={Boolean(sobreVivo)} bloques={centenas} activo={bloque?.desde ?? null} cifras={rifa.cifras} onElegir={(desde) => void cargarCeldas(rango(desde, CENTENA))} /> : null;
+  const cuadricula = celdas && bloque && !cargandoCeldas ? <Cuadricula celdas={celdas} columnas={columnas} seleccion={seleccion} resaltado={resaltado} onTocar={alternar} /> : <CuadriculaCargando columnas={columnas} />;
+  const notificacion = aviso ? (
+    <Notificacion
+      icono="info"
+      accion={
+        aviso.accion ? (
+          <Boton variante="texto" compacto onPress={aviso.accion.onPress}>
+            {aviso.accion.texto}
+          </Boton>
+        ) : undefined
+      }
+    >
+      {aviso.texto}
+    </Notificacion>
+  ) : null;
+  const botonAzar = (
+    <Boton bloque={!sobreVivo} icono="azar" deshabilitado={sinConexion} onPress={() => void completar(seleccionRef.current)} etiqueta={n === 0 ? `Dame ${minimo} números al azar` : `Completar al azar los ${faltan} que faltan`}>
+      {n === 0 ? `Dame ${minimo} al azar` : "Completar al azar"}
+    </Boton>
+  );
+  const dialogoConflicto = (
+    <DialogoConflicto
+      conflicto={conflicto}
+      minimo={minimo}
+      onReservar={(quedan) => {
+        setConflicto(null);
+        void reservar(quedan);
+      }}
+      onCompletar={(quedan) => {
+        setConflicto(null);
+        void completar(quedan);
+      }}
+      onCerrar={() => setConflicto(null)}
+    />
+  );
+  const reintentarInicio = () => {
+    setErrorInicial(false);
+    void abrirIndice(0);
+  };
+
+  if (sobreVivo)
+    return (
+      <>
+        <Hoja
+          sobreVideo
+          visible={sobreVivo.abierta}
+          onCerrar={sobreVivo.alCerrar}
+          titulo="Elige tu boleto"
+          lista={grilla}
+          testID="elegir-boleto"
+          acciones={
+            <>
+              {notificacion}
+              <CompraCerca total={rifa.precioBoleto * n} moneda={rifa.moneda} />
+              <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: espacio[2] }}>
+                <View accessible accessibilityLiveRegion="polite">
+                  <Texto nivel="pie" tono="2">
+                    {n === 0 && minimo > 1 ? `Desde ${minimo} boletos` : cantidad(n, "boleto")}
+                  </Texto>
+                  <Texto style={[estiloFamilia(800, "marca"), width < 360 ? { fontSize: 22, lineHeight: 28, letterSpacing: -0.8 } : { fontSize: 28, lineHeight: 32, letterSpacing: -1.1 }]}>{pesos(rifa.precioBoleto * n, rifa.moneda)}</Texto>
+                </View>
+                {faltan > 0 && minimo > 1 ? (
+                  botonAzar
+                ) : (
+                  <Boton variante="compra" deshabilitado={n === 0 || sinConexion} cargando={reservando} onPress={() => void reservar(seleccion)}>
+                    Seguir al pago
+                  </Boton>
+                )}
+              </View>
+              <Texto nivel="rotulo" tono="2">
+                {sobreVivo.legal}
+              </Texto>
+            </>
+          }
+        >
+          <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+            <SinTraducir>
+              <Texto nivel="pie" tono="2">{`${rifa.nombre} · `}</Texto>
+            </SinTraducir>
+            <Texto nivel="pie" tono="2">{`${miles(disponibles)} disponibles`}</Texto>
+          </View>
+          {campoBuscar}
+          {encontrado}
+          {sinRed}
+          {errorInicial ? (
+            <ErrorCarga onReintentar={reintentarInicio} />
+          ) : elegirBloques ? (
+            <ListaBloques bloques={superiores} disponibles={disponibles} onElegir={(desde) => void abrirIndice(desde)} />
+          ) : (
+            <>
+              {cambiarMil}
+              {tira ? <View style={{ marginHorizontal: -margen, marginVertical: -espacio[3] }}>{tira}</View> : null}
+              <View onLayout={(e) => (altoGrilla.current = e.nativeEvent.layout.y)}>{cuadricula}</View>
+            </>
+          )}
+          {dialogoConflicto}
+        </Hoja>
+        {pantalla}
+        {hoja}
+      </>
+    );
+
   if (pantalla) return pantalla;
   return (
     <View style={{ flex: 1 }}>
@@ -497,21 +678,7 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
         </View>
       ) : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[2], paddingHorizontal: margen, paddingTop: espacio[1] }}>
-        <Entrada
-          tipo="buscar"
-          etiqueta={`Busca un número, por ejemplo ${numeroBoleto(427, rifa.cifras)}`}
-          marcador={`Número, ej.: ${numeroBoleto(427, rifa.cifras)}`}
-          valor={consulta}
-          alCambiar={(v) => {
-            const cifras = v.replace(/\D/g, "");
-            setConsulta(cifras);
-            if (!cifras) setResultado(null);
-          }}
-          onSubmitEditing={() => void buscar(consulta)}
-          keyboardType="number-pad"
-          maxLength={rifa.cifras}
-          style={{ flex: 1 }}
-        />
+        {campoBuscar}
         <Boton variante="suave" compacto icono="azar" onPress={() => void alAzar()} style={{ minHeight: 48 }}>
           Al azar
         </Boton>
@@ -526,51 +693,22 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
         contentContainerStyle={{ paddingBottom: hueco + espacio[6] }}
       >
         <View style={{ paddingHorizontal: margen, gap: espacio[3], paddingTop: espacio[3] }}>
-          {resultado ? <ResultadoBusqueda resultado={resultado} elegidos={seleccion} onElegir={elegirNumero} /> : null}
-          {sinConexion ? (
-            <Aviso tono="alerta">
-              <View style={{ gap: espacio[2] }}>
-                <Texto>Sin conexión. Los números pueden haber cambiado.</Texto>
-                <Enlace onPress={() => void refrescar()}>Reintentar</Enlace>
-              </View>
-            </Aviso>
-          ) : null}
-          {grande && mil ? (
-            <Pressable
-              onPress={() => {
-                setMil(null);
-                setBloque(null);
-                setCeldas(null);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Bloque ${numeroBoleto(mil.desde, rifa.cifras)} a ${numeroBoleto(mil.hasta, rifa.cifras)}. Cambiar bloque`}
-              style={{ flexDirection: "row", alignItems: "center", gap: espacio[2], minHeight: 48 }}
-            >
-              <Icono nombre="atras" tamano={20} />
-              <Texto nivel="h3" style={{ flex: 1 }}>{`${numeroBoleto(mil.desde, rifa.cifras)} al ${numeroBoleto(mil.hasta, rifa.cifras)}`}</Texto>
-              <Texto nivel="pieFuerte" tono="verde" style={{ textDecorationLine: "underline" }}>
-                Cambiar bloque
-              </Texto>
-            </Pressable>
-          ) : null}
+          {encontrado}
+          {sinRed}
+          {cambiarMil}
         </View>
 
-        {conTira ? <TiraRangos bloques={centenas} activo={bloque?.desde ?? null} cifras={rifa.cifras} onElegir={(desde) => void cargarCeldas(rango(desde, CENTENA))} /> : <View />}
+        {tira ?? <View />}
 
         <View style={{ paddingHorizontal: margen, gap: espacio[4], opacity: sinConexion ? 0.5 : 1 }}>
           {errorInicial ? (
-            <ErrorCarga
-              onReintentar={() => {
-                setErrorInicial(false);
-                void abrirIndice(0);
-              }}
-            />
+            <ErrorCarga onReintentar={reintentarInicio} />
           ) : elegirBloques ? (
             <ListaBloques bloques={superiores} disponibles={disponibles} onElegir={(desde) => void abrirIndice(desde)} />
           ) : (
             <>
               <Leyenda />
-              {celdas && bloque && !cargandoCeldas ? <Cuadricula celdas={celdas} seleccion={seleccion} resaltado={resaltado} onTocar={alternar} /> : <CuadriculaCargando />}
+              {cuadricula}
               {siguiente && celdas ? (
                 <Boton
                   variante="secundario"
@@ -587,20 +725,9 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
         </View>
       </ScrollView>
 
-      {aviso ? (
+      {notificacion ? (
         <View pointerEvents="box-none" style={{ position: "absolute", left: margen, right: margen, bottom: hueco + espacio[3] }}>
-          <Notificacion
-            icono="info"
-            accion={
-              aviso.accion ? (
-                <Boton variante="texto" compacto onPress={aviso.accion.onPress}>
-                  {aviso.accion.texto}
-                </Boton>
-              ) : undefined
-            }
-          >
-            {aviso.texto}
-          </Notificacion>
+          {notificacion}
         </View>
       ) : null}
 
@@ -626,9 +753,7 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
         <View style={{ alignSelf: "stretch", flexGrow: 1, gap: espacio[3] }}>
           {conPuestos ? <NumerosElegidos numeros={[...seleccion].sort()} minimo={minimo} alQuitar={(x) => setSeleccion((s) => s.filter((y) => y !== x))} /> : null}
           {faltan > 0 && minimo > 1 ? (
-            <Boton bloque icono="azar" deshabilitado={sinConexion} onPress={() => void completar(seleccionRef.current)} etiqueta={n === 0 ? `Dame ${minimo} números al azar` : `Completar al azar los ${faltan} que faltan`}>
-              {n === 0 ? `Dame ${minimo} al azar` : "Completar al azar"}
-            </Boton>
+            botonAzar
           ) : (
             <Boton
               bloque
@@ -645,19 +770,7 @@ function Selector({ rifa, preelegidos, minimo, onModo }: { rifa: Rifa; preelegid
         </View>
       </Dock>
 
-      <DialogoConflicto
-        conflicto={conflicto}
-        minimo={minimo}
-        onReservar={(quedan) => {
-          setConflicto(null);
-          void reservar(quedan);
-        }}
-        onCompletar={(quedan) => {
-          setConflicto(null);
-          void completar(quedan);
-        }}
-        onCerrar={() => setConflicto(null)}
-      />
+      {dialogoConflicto}
       {hoja}
     </View>
   );
@@ -691,7 +804,7 @@ function BotonComoFunciona() {
 
 /* ---------- Búsqueda ---------- */
 
-function ResultadoBusqueda({ resultado, elegidos, onElegir }: { resultado: Resultado; elegidos: string[]; onElegir: (n: string) => void }) {
+function ResultadoBusqueda({ resultado, elegidos, onElegir, onPagar }: { resultado: Resultado; elegidos: string[]; onElegir: (n: string) => void; onPagar: (reservaId: string) => void }) {
   const reducir = useReducirMovimiento();
   if (resultado.tipo === "error") return <Aviso tono="alerta">{resultado.texto}</Aviso>;
   const { numero, cercanos } = resultado;
@@ -715,7 +828,7 @@ function ResultadoBusqueda({ resultado, elegidos, onElegir }: { resultado: Resul
             Elegir
           </Boton>
         ) : numero.reservaId && !elegido ? (
-          <Boton compacto onPress={() => irAPagar(numero.reservaId ?? "")}>
+          <Boton compacto onPress={() => onPagar(numero.reservaId ?? "")}>
             Ir a pagar
           </Boton>
         ) : null}
@@ -735,7 +848,7 @@ function ResultadoBusqueda({ resultado, elegidos, onElegir }: { resultado: Resul
 
 /* ---------- Tira de rangos y bloques ---------- */
 
-const TiraRangos = memo(function TiraRangos({ bloques, activo, cifras, onElegir }: { bloques: BloqueNumeros[] | null; activo: number | null; cifras: number; onElegir: (desde: number) => void }) {
+const TiraRangos = memo(function TiraRangos({ bloques, activo, cifras, onElegir, enHoja }: { /** Sobre el blanco de la hoja, sin su propio fondo. */ enHoja: boolean; bloques: BloqueNumeros[] | null; activo: number | null; cifras: number; onElegir: (desde: number) => void }) {
   const tema = useTema();
   const { width } = useWindowDimensions();
   const ancho = cifras > 4 ? 132 : 116;
@@ -750,7 +863,7 @@ const TiraRangos = memo(function TiraRangos({ bloques, activo, cifras, onElegir 
   }, [indice, width, ancho]);
 
   return (
-    <View style={{ backgroundColor: tema.pagina }}>
+    <View style={{ backgroundColor: enHoja ? "transparent" : tema.pagina }}>
       <ScrollView ref={propio} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: espacio[2], paddingHorizontal: margen, paddingVertical: espacio[3] }}>
         {lista.map((b) => {
           const esActivo = Number(b.desde) === activo;
@@ -834,10 +947,10 @@ const Leyenda = () => (
   />
 );
 
-function Cuadricula({ celdas, seleccion, resaltado, onTocar }: { celdas: Numero[]; seleccion: string[]; resaltado: string | null; onTocar: (c: Numero) => void }) {
+function Cuadricula({ celdas, columnas, seleccion, resaltado, onTocar }: { celdas: Numero[]; columnas: number; seleccion: string[]; resaltado: string | null; onTocar: (c: Numero) => void }) {
   const reducir = useReducirMovimiento();
   const filas: Numero[][] = [];
-  for (let i = 0; i < celdas.length; i += 5) filas.push(celdas.slice(i, i + 5));
+  for (let i = 0; i < celdas.length; i += columnas) filas.push(celdas.slice(i, i + columnas));
   return (
     <View accessibilityRole="list" style={{ gap: CELDA_ESPACIO }}>
       {filas.map((fila, i) => (
@@ -845,7 +958,7 @@ function Cuadricula({ celdas, seleccion, resaltado, onTocar }: { celdas: Numero[
           {fila.map((c) => (
             <Celda key={c.numero} celda={c} elegida={seleccion.includes(c.numero)} resaltada={resaltado === c.numero} reducir={reducir} onTocar={onTocar} />
           ))}
-          {Array.from({ length: 5 - fila.length }, (_, k) => (
+          {Array.from({ length: columnas - fila.length }, (_, k) => (
             <View key={`vacia-${k}`} style={{ flex: 1 }} />
           ))}
         </View>
@@ -871,12 +984,12 @@ const Celda = memo(function Celda({ celda, elegida, resaltada, reducir, onTocar 
   );
 });
 
-function CuadriculaCargando() {
+function CuadriculaCargando({ columnas = 5 }: { columnas?: number }) {
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel="Cargando los números" style={{ gap: CELDA_ESPACIO }}>
       {Array.from({ length: 8 }, (_, i) => (
         <View key={i} style={{ flexDirection: "row", gap: CELDA_ESPACIO }}>
-          {Array.from({ length: 5 }, (_, j) => (
+          {Array.from({ length: columnas }, (_, j) => (
             <View key={j} style={{ flex: 1 }}>
               <Esqueleto alto={CELDA_ALTO} />
             </View>

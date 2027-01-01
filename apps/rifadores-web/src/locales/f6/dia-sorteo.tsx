@@ -11,7 +11,10 @@ import { cadaTanto } from '@clover/tokens/red';
 import { formatearCantidad, formatearFecha, formatearHora, tamanoDe, type DiaSorteo, type ReglasRifa, type Rifa, type TamanoRifa } from '@clover/datos-rifadores';
 import { Bloque, Boton, BotonIcono, Icono } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
-import { AvisoFlotante, Dialogo, EstadoCentrado } from '@/locales/kit';
+import { AvisoFlotante, Dialogo, EstadoCentrado, useCelular } from '@/locales/kit';
+import { ConGanadorApp, EnVivoApp, HojaPrueba, PreparacionApp } from './celular/dia-sorteo';
+import { MarcoRifaApp } from './celular/marco-rifa';
+import { EstadoApp } from './celular/piezas';
 import { copiarTexto } from './comunes';
 import { ESCENA_DIA_SORTEO } from './datos-locales';
 import { Acciones, compartirOCopiar, Datos, diaDe, DialogoComo, fechaYHora, Fila, Filas, Ganador, LineaPasos, MarcoRifa, textoFalta, useAhora, type PasoLinea } from './piezas-sorteo';
@@ -56,6 +59,7 @@ export function DiaDelSorteo({
   const ahora = useAhora(escena ? ESCENA_DIA_SORTEO : undefined);
   const [enviado, setEnviado] = useState<DiaSorteo | null>(null);
   const [aviso, setAviso] = useState('');
+  const celular = useCelular();
   const [hoja, setHoja] = useState<'como' | 'prueba' | null>(null);
   const cerrar = useCallback(() => setHoja(null), []);
   const dia = enviado ?? recibido;
@@ -73,6 +77,57 @@ export function DiaDelSorteo({
     if (que === 'copiado') setAviso('Enlace copiado.');
   };
   const comun: Comun = { rifa, dia: dia as DiaSorteo, compartir, avisar: setAviso };
+  const registrado = dia?.resultado ? fechaSegundos(dia.resultado.registrado) : '';
+  const solicitud =
+    dia?.estado === 'sin_vender' && dia.reprogramacion?.enviada ? (
+      <SolicitudEnviada
+        propuesta={{ fecha: dia.reprogramacion.fechaPropuesta, hora: dia.reprogramacion.horaPropuesta }}
+        motivo={dia.reprogramacion.motivo}
+        soporte={dia.reprogramacion.soporte}
+        siguen={dia.reprogramacion.boletosQueSiguen}
+        enviada={escena ? `${dia.fecha}T20:14:00-05:00` : dia.reprogramacion.enviada}
+        canal={canal}
+        autorizada={Boolean(rifa.autorizacion)}
+        alVerComo={() => setHoja('como')}
+      />
+    ) : dia?.estado === 'sin_vender' && dia.resultado ? (
+      <ProponerFecha
+        numero={dia.resultado.numero}
+        desde={dia.fecha}
+        {...(dia.reprogramacion ? { inicial: { fecha: dia.reprogramacion.fechaPropuesta, hora: dia.reprogramacion.horaPropuesta }, motivo: dia.reprogramacion.motivo } : { inicial: { hora: dia.hora } })}
+        reglas={reglas}
+        siguen={dia.reprogramacion?.boletosQueSiguen ?? rifa.vendidos}
+        autorizada={Boolean(rifa.autorizacion)}
+        alEnviar={async (p) => setEnviado(await repo.pedirReprogramacion(dia.rifaId, p))}
+      />
+    ) : null;
+
+  if (celular)
+    return (
+      <MarcoRifaApp
+        rifa={rifa}
+        tono={dia?.estado === 'en_vivo' || dia?.estado === 'con_ganador' ? 'trebol' : 'menta'}
+        aire={dia?.estado === 'sin_vender' && !dia.reprogramacion?.enviada ? 24 : 14}
+        capas={
+          <>
+            {dia && hoja === 'prueba' ? <HojaPrueba dia={dia} registrado={registrado} alCerrar={cerrar} alCompartir={() => void compartir(textoPrueba(comun))} /> : null}
+            {aviso ? <AvisoFlotante texto={aviso} alCerrar={() => setAviso('')} /> : null}
+          </>
+        }
+      >
+        {!dia ? (
+          <EstadoApp icono="reloj" titulo="Todavía no hay nada que ver" texto="Aquí sigues el sorteo de esta rifa cuando se acerque la fecha." />
+        ) : dia.estado === 'preparacion' ? (
+          <PreparacionApp {...comun} ahora={ahora} pasos={pasosPreparacion(dia, diaDe(ahora), true)} redes={listaEnTexto(dia.redes)} />
+        ) : dia.estado === 'en_vivo' ? (
+          <EnVivoApp {...comun} pasos={pasosEnVivo(dia)} sinRed={sinRed} recargar={recargar} />
+        ) : dia.estado === 'con_ganador' ? (
+          <ConGanadorApp {...comun} registrado={registrado} alVerPrueba={() => setHoja('prueba')} />
+        ) : (
+          solicitud
+        )}
+      </MarcoRifaApp>
+    );
 
   return (
     <MarcoRifa
@@ -106,26 +161,9 @@ export function DiaDelSorteo({
         <EnVivo {...comun} sinRed={sinRed} recargar={recargar} />
       ) : dia.estado === 'con_ganador' ? (
         <ConGanador {...comun} alVerPrueba={() => setHoja('prueba')} />
-      ) : dia.reprogramacion?.enviada ? (
-        <SolicitudEnviada
-          propuesta={{ fecha: dia.reprogramacion.fechaPropuesta, hora: dia.reprogramacion.horaPropuesta }}
-          motivo={dia.reprogramacion.motivo}
-          soporte={dia.reprogramacion.soporte}
-          siguen={dia.reprogramacion.boletosQueSiguen}
-          enviada={escena ? `${dia.fecha}T20:14:00-05:00` : dia.reprogramacion.enviada}
-          canal={canal}
-          alVerComo={() => setHoja('como')}
-        />
-      ) : dia.resultado ? (
-        <ProponerFecha
-          numero={dia.resultado.numero}
-          desde={dia.fecha}
-          {...(dia.reprogramacion ? { inicial: { fecha: dia.reprogramacion.fechaPropuesta, hora: dia.reprogramacion.horaPropuesta }, motivo: dia.reprogramacion.motivo } : { inicial: { hora: dia.hora } })}
-          reglas={reglas}
-          siguen={dia.reprogramacion?.boletosQueSiguen ?? rifa.vendidos}
-          alEnviar={async (p) => setEnviado(await repo.pedirReprogramacion(dia.rifaId, p))}
-        />
-      ) : null}
+      ) : (
+        solicitud
+      )}
     </MarcoRifa>
   );
 }
@@ -139,13 +177,23 @@ interface Comun {
 
 // ---------------------------------------------------------------- antes
 
+/** Lo que se hace antes del sorteo. En celular, lo que falta lleva la frase sin la fecha delante. */
+function pasosPreparacion(dia: DiaSorteo, hoy: string, celular = false): PasoLinea[] {
+  return dia.preparacion.map((p) => {
+    const cuando = p.fecha ? (p.fecha.slice(0, 10) === hoy ? `Hoy${celular ? '' : ','} ${formatearHora(p.fecha)}` : fechaYHora(p.fecha)) : '';
+    const detalle = [cuando, p.detalle ?? ''].filter(Boolean).join(' · ');
+    return { titulo: p.titulo, detalle: (celular ? detalle : mayuscula(detalle)) || undefined, estado: p.estado };
+  });
+}
+
+const pasosEnVivo = (dia: DiaSorteo): PasoLinea[] => (dia.pasos ?? []).map((p) => ({ titulo: p.titulo, detalle: p.fecha ? horaSegundos(p.fecha) : undefined, estado: p.estado }));
+
+const textoPrueba = ({ rifa, dia }: Pick<Comun, 'rifa' | 'dia'>) => (dia.resultado ? `Sorteo de ${rifa.titulo}: ganó el boleto ${dia.resultado.numero}. Número al azar ${dia.resultado.numeroAlAzar}, registrado el ${fechaSegundos(dia.resultado.registrado)}. Prueba: ${dia.resultado.prueba}.` : '');
+
 function Preparacion({ dia, rifa, ahora, compartir, avisar }: Comun & { ahora: number }) {
   const hoy = diaDe(ahora);
   const falta = textoFalta(Math.floor((Date.parse(dia.instante) - ahora) / 1000));
-  const pasos: PasoLinea[] = dia.preparacion.map((p) => {
-    const cuando = p.fecha ? (p.fecha.slice(0, 10) === hoy ? `Hoy, ${formatearHora(p.fecha)}` : fechaYHora(p.fecha)) : '';
-    return { titulo: p.titulo, detalle: mayuscula([cuando, p.detalle ?? ''].filter(Boolean).join(' · ')) || undefined, estado: p.estado };
-  });
+  const pasos = pasosPreparacion(dia, hoy);
   const copiar = async () => avisar((await copiarTexto(`https://${dia.enlace}`)) ? 'Enlace copiado.' : 'No pudimos copiar el enlace. Selecciónalo y cópialo.');
   return (
     <div className="rw-dos rw-dos--400">
@@ -204,7 +252,7 @@ function EnVivo({ rifa, dia, compartir, sinRed, recargar }: Comun & { sinRed: st
   const t = dia.transmision;
   const numero = dia.resultado?.numero;
   const cifras = String(rifa.boletos - 1).length;
-  const pasos: PasoLinea[] = (dia.pasos ?? []).map((p) => ({ titulo: p.titulo, detalle: p.fecha ? horaSegundos(p.fecha) : undefined, estado: p.estado }));
+  const pasos = pasosEnVivo(dia);
   return (
     <div className="rw-dos rw-dos--400">
       <div className="rw-dos__principal">
@@ -327,7 +375,7 @@ function DialogoPrueba({ abierto, alCerrar, rifa, dia, compartir }: Comun & { ab
       pie={
         <Boton
           icono="compartir"
-          onClick={() => void compartir(`Sorteo de ${rifa.titulo}: ganó el boleto ${r.numero}. Número al azar ${r.numeroAlAzar}, registrado el ${fechaSegundos(r.registrado)}. Prueba: ${r.prueba}.`)}
+          onClick={() => void compartir(textoPrueba({ rifa, dia }))}
         >
           Compartir la prueba
         </Boton>

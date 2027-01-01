@@ -1342,13 +1342,24 @@ def devolver_a_revision(db: Session, video_id: uuid.UUID, actor: Usuario, motivo
     return True
 
 
+def _motivo_para_aprobar(db: Session, datos: dict[str, Any]) -> Any:
+    """Elegir un motivo de la lista ya explica por qué se aprueba; solo «Otro» pide escribirlo."""
+    codigo, detalle = datos.get("motivo_codigo"), (datos.get("motivo_detalle") or "").strip()
+    if codigo != "otro" and len(detalle) <= catalogo_motivos.MAXIMO_DETALLE:
+        for m in catalogo_motivos.listar(db, "aprobar_con_falla"):
+            if m.codigo == codigo:
+                return m
+    return catalogo_motivos.validar(db, "aprobar_con_falla", codigo, detalle)
+
+
 def aprobar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> dict[str, Any]:
     video = video_por_codigo(db, codigo, bloquear=True)
     _exigir_decidible(db, video, actor)
     _exigir_preparado(video)
-    proveedores.obtener("revision_automatica").exigir_para_aprobar(
-        db, "videos", str(video.id), actor, datos.get("motivo_detalle")
-    )
+    detalle = (datos.get("motivo_detalle") or "").strip()
+    elegido = _motivo_para_aprobar(db, datos) if datos.get("motivo_codigo") else None
+    explica = detalle if elegido is None or elegido.codigo == "otro" else f"{elegido.texto}. {detalle}"
+    proveedores.obtener("revision_automatica").exigir_para_aprobar(db, "videos", str(video.id), actor, explica)
     rifa = db.get(Rifa, video.rifa_id, with_for_update=True)
     assert rifa is not None
     if rifa.estado != EstadoRifa.EN_VENTA:
@@ -1361,23 +1372,22 @@ def aprobar(db: Session, actor: Usuario, codigo: str, datos: dict[str, Any]) -> 
     chequeos = calcular_chequeos(db, rifa, texto_completo(video), video.ancho, video.alto, video.duracion_segundos)
     fallan = [c for c in chequeos if c["estado"] == "no_cumple"]
     motivo = None
-    if fallan:
-        if not datos.get("motivo_codigo"):
-            raise ErrorClover(
-                "CONFIRMACION_REQUERIDA",
-                f"El chequeo «{fallan[0]['titulo']}» no cumple. Para aprobar, elige un motivo y explica por qué.",
-                422,
-                detalles={"chequeos": [c["clave"] for c in fallan], "lista": "aprobar_con_falla"},
-            )
-        m = catalogo_motivos.validar(db, "aprobar_con_falla", datos.get("motivo_codigo"), datos.get("motivo_detalle"))
+    if fallan and elegido is None:
+        raise ErrorClover(
+            "CONFIRMACION_REQUERIDA",
+            f"El chequeo «{fallan[0]['titulo']}» no cumple. Para aprobar, elige un motivo.",
+            422,
+            detalles={"chequeos": [c["clave"] for c in fallan], "lista": "aprobar_con_falla"},
+        )
+    if elegido is not None:
         motivo = {
-            "codigo": m.codigo,
-            "texto": m.texto,
-            "detalle": (datos.get("motivo_detalle") or "").strip(),
+            "codigo": elegido.codigo,
+            "texto": elegido.texto,
+            "detalle": detalle,
             "chequeos": [c["clave"] for c in fallan],
         }
-    elif (datos.get("motivo_detalle") or "").strip():  # explicó por qué aprueba lo que frenó la revisión automática
-        motivo = {"codigo": None, "texto": None, "detalle": datos["motivo_detalle"].strip(), "chequeos": []}
+    elif detalle:  # explicó por qué aprueba lo que frenó la revisión automática
+        motivo = {"codigo": None, "texto": None, "detalle": detalle, "chequeos": []}
     _cambiar(video, EstadoVideo.PUBLICADO)
     ahora = comun.ahora()
     video.chequeos = chequeos

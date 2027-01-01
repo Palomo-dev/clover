@@ -85,7 +85,7 @@ export function useIdiomaApp(): CodigoIdioma {
 }
 
 /** Páginas que se traducen enteras. Las demás pasan sus textos por `t`, y lo que falte sale en español. */
-export const paginaTraducida = (ruta: string): boolean => /^\/(crear|videos)(\/|$)/.test(ruta);
+export const paginaTraducida = (ruta: string): boolean => /^\/(crear|videos|rifas\/[^/]+\/en-vivo)(\/|$)/.test(ruta);
 
 export function ProveedorIdiomaApp({ children }: { children: ReactNode }) {
   const idioma = useIdiomaApp();

@@ -204,6 +204,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     obtenerSesion: () => esperar<Sesion>({ rifador, hoy: D.HOY, ensayo: opciones.ensayo ?? false }),
     cerrarSesion: () => Promise.resolve(),
     registrarTelefono: () => Promise.resolve(),
+    llaveNavegador: () => Promise.resolve(null),
     obtenerReglas: () => esperar(reglas),
     fechasDeLoteria: (id, desde, hasta) => esperar(D.fechasDeLoteriaEjemplo(id, desde, hasta)),
     revisarRegistro: ({ tipoPersona, persona }) => {
@@ -388,6 +389,13 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         ? { aprobado: true, referencia: '', simulado: true, sinPago: true }
         : { aprobado: true, referencia: nuevoId('PG'), simulado: true };
       return esperar({ rifa, pago });
+    },
+    resultadoPagoPrevio: (id, referencia) => {
+      try {
+        return esperar({ rifa: buscarRifa(id), pago: { aprobado: true, referencia, simulado: true } });
+      } catch (e) {
+        return Promise.reject(e);
+      }
     },
     obtenerRifa: (id) => {
       try {

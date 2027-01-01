@@ -14,10 +14,13 @@ import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { CampoFecha } from '@/locales/campo-fecha';
 import { useRifaId } from '@/locales/f6/comunes';
 import { horaDeTexto, normalizarHora } from '@/locales/f6/proponer-fecha';
-import { Cargando, Dialogo, EstadoCentrado } from '@/locales/kit';
+import { MarcoEsperaApp, MarcoRifaApp } from '@/locales/f6/celular/marco-rifa';
+import { EstadoApp } from '@/locales/f6/celular/piezas';
+import { Cargando, Dialogo, EstadoCentrado, useCelular } from '@/locales/kit';
 import { EnlaceSalida, MarcoPasos } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { ahoraDe, Caja, Fallo, mensajeDe, Renglones, rutaRegalo, rutaRegalos } from './comun';
+import { NuevoCelular } from './celular/nuevo';
 import { diaYHora, personas, soloDia, tituloRegalo } from './logica';
 
 const TIPOS: readonly { tipo: TipoRegalo; icono: NombreIcono; titulo: string; apoyo: string }[] = [
@@ -58,7 +61,17 @@ export function NuevoRegalo() {
   }, [id]);
   const router = useRouter();
   const salir = rutaRegalos(id);
+  const celular = useCelular();
 
+  if (celular) {
+    if (carga.estado !== 'listo') return <MarcoEsperaApp seguida id={id} titulo="" atras={salir} bloque={40} cargando="Abriendo el regalo" {...(carga.estado === 'error' ? { error: 'No pudimos abrir el regalo', alReintentar: carga.recargar } : {})} />;
+    if (carga.datos.de.puedeCrear) return <NuevoCelular key={variante} {...carga.datos} variante={variante} />;
+    return (
+      <MarcoRifaApp rifa={carga.datos.rifa} tono={null} titulo="" propio atras={salir}>
+        <EstadoApp nivel={1} icono="regalo" titulo="Por ahora no puedes crear otro regalo" {...(carga.datos.de.impedimento ? { texto: carga.datos.de.impedimento.mensaje } : {})} acciones={<Boton onClick={() => router.push(salir)}>Volver a tus regalos</Boton>} />
+      </MarcoRifaApp>
+    );
+  }
   if (carga.estado === 'listo' && carga.datos.de.puedeCrear) return <Pantalla key={variante} {...carga.datos} variante={variante} />;
   return (
     <Marco salir={salir} alSalir={() => router.push(salir)}>

@@ -324,6 +324,46 @@ describe('R12 · pagar y enviar (pasarela simulada)', () => {
   });
 });
 
+describe('R12 · al volver de la página de la pasarela', () => {
+  afterEach(() => {
+    nav.params = '';
+  });
+  const volver = (pago: Record<string, unknown>, estado: 'Borrador' | 'En revisión') => {
+    nav.ruta = '/crear/resumen';
+    nav.params = 'rifa=RF-00142&pago=PG-1';
+    const repo = crearRepositorioEjemplo();
+    const preguntas: string[][] = [];
+    repo.resultadoPagoPrevio = async (id, referencia) => {
+      preguntas.push([id, referencia]);
+      return { rifa: { ...(await repo.obtenerRifa(id)), estado }, pago: { aprobado: false, referencia, simulado: false, monto: 18_240_000, medio: 'nequi', ...pago } };
+    };
+    montar(<R12Resumen />, repo);
+    return preguntas;
+  };
+
+  it('aprobado: dice que la rifa está en revisión, con lo que se pagó', async () => {
+    const preguntas = volver({ aprobado: true, pagadoEn: '2027-01-01T09:02:00-05:00' }, 'En revisión');
+    expect(await screen.findByText('Tu rifa está en revisión')).toBeTruthy();
+    expect(screen.getByText('Nequi')).toBeTruthy();
+    expect(preguntas).toEqual([['RF-00142', 'PG-1']]);
+  });
+
+  it('rechazado: no se cobró nada y se puede intentar de nuevo', async () => {
+    volver({}, 'Borrador');
+    expect(await screen.findByText('Tu pago no se aprobó')).toBeTruthy();
+    expect(screen.getByText('$ 18.240.000')).toBeTruthy();
+    expect(screen.queryByText('Tu rifa está en revisión')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Intentar de nuevo' })).toBeTruthy();
+  });
+
+  it('pendiente: el banco lo está confirmando y no se ofrece pagar otra vez', async () => {
+    volver({ pendiente: true }, 'Borrador');
+    expect(await screen.findByText('Tu banco está confirmando el pago')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Intentar de nuevo' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Revisar el estado del pago' })).toBeTruthy();
+  });
+});
+
 describe('R13 · estado de la revisión', () => {
   it('«Verificada por Clover»: aprobada sin pago previo, sin resolución y sin decir que está autorizada', async () => {
     nav.ruta = '/rifas/RF-00142/revision';

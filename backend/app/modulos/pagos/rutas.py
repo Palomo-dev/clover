@@ -6,6 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import obtener_settings
@@ -96,13 +97,19 @@ def vuelta(
     db: Session = Depends(obtener_db),
 ) -> RedirectResponse:
     from app.modulos.avisos.configuracion import config_avisos
+    from app.modulos.rifas.modelos import Rifa
 
     pago = servicio.volver(db, referencia, id) if id else servicio.obtener_pago(db, referencia)
     if pago.tipo == TipoPago.COMPRA_BOLETOS:
         # La misma compra: ahí se espera el resultado y se muestra el boleto, o por qué no pasó.
         web = obtener_settings().url_publica.rstrip("/")
         return RedirectResponse(f"{web}/compra/{pago.reserva_id}/pago?referencia={pago.referencia}", 303)
-    return RedirectResponse(f"{config_avisos().url_rifadores.rstrip('/')}/rifas", 303)
+    rifadores = config_avisos().url_rifadores.rstrip("/")
+    codigo = db.scalar(select(Rifa.codigo).where(Rifa.id == pago.rifa_id)) if pago.rifa_id else None
+    if pago.tipo == TipoPago.PAGO_PREVIO_RIFA and codigo:
+        # El resumen de esa rifa: ahí se dice si el pago se aprobó, si falta confirmarlo o por qué no pasó.
+        return RedirectResponse(f"{rifadores}/crear/resumen?rifa={codigo}&pago={pago.referencia}", 303)
+    return RedirectResponse(f"{rifadores}/rifas", 303)
 
 
 class ResultadoSimulado(BaseModel):

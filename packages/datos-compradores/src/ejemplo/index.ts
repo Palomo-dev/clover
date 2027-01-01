@@ -14,6 +14,7 @@ export {
   type OpcionesTransparenciaEjemplo,
 } from './transparencia';
 export { ESCENAS_CONTROL, type EscenaControl } from './control';
+export { ESCENAS_VIVO, type EscenaVivo, type OpcionesVivoEjemplo } from './vivo';
 export {
   CODIGO_EJEMPLO,
   coincideClave,
