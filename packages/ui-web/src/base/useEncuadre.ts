@@ -38,7 +38,6 @@ export function useEncuadre(activo: boolean, video: () => HTMLVideoElement | nul
       clearInterval(reloj);
       setEncuadrada(false);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo se leen al mirar
   }, [activo]);
   return encuadrada;
 }
