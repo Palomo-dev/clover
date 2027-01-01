@@ -211,8 +211,18 @@ aws cloudformation deploy --stack-name clover-tarea-api --template-file infra/aw
 - **Trabajos automáticos** (cerrar ventas, sorteos, avisos, correos, videos): servicio `trabajos`, una sola copia. Si se
   quedan callados 10 minutos llega la alarma `clover-trabajos-detenidos`; si uno rápido se queda pegado 5 minutos, ECS lo
   reinicia solo. Sus registros están en `/clover/api`, con el nombre `trabajos/…`.
-- **Más de 2 copias de la API:** primero sube la base a `db.t4g.small` (cada copia abre hasta 30 conexiones). El límite
-  por persona se cuenta en cada copia; el del cortafuegos es común.
+- **Más de 2 copias de la API:** primero sube la base a `db.t4g.small` (cada copia abre hasta 35 conexiones). El límite
+  por persona se cuenta en cada copia; el del cortafuegos es común. Al desplegar conviven las copias viejas y las nuevas:
+  no lo hagas en medio de un en vivo grande.
+- **Cortafuegos:** por dirección y cada 5 minutos, 300 ingresos, 6.000 pedidos a la API y las páginas, y aparte 60.000 de
+  lo que reparte la red (fotos, videos, archivos de las webs y el pulso del en vivo: unas 400 personas mirando desde la
+  misma red). Si en `30-entrada.yaml` se guarda una ruta nueva, va también en las dos reglas de `cortafuegos.json`. Para
+  aplicar un cambio, pide el `Id` y el `LockToken` y pásalos con el archivo:
+
+```powershell
+aws wafv2 list-web-acls --region us-east-1 --scope CLOUDFRONT
+aws wafv2 update-web-acl --region us-east-1 --cli-binary-format raw-in-base64-out --id ID --lock-token LOCK_TOKEN --cli-input-json file://infra/aws/cortafuegos.json
+```
 
 ## Recuperar la base
 

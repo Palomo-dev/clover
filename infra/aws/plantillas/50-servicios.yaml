@@ -22,7 +22,7 @@ Parameters:
     MinValue: 1
     MaxValue: 6
     Description: >-
-      Copias de la API cuando hay mucha gente. Cada una abre hasta 30 conexiones; con db.t4g.micro no pasar de 2.
+      Copias de la API cuando hay mucha gente. Cada una abre hasta 35 conexiones; con db.t4g.micro no pasar de 2.
   MaximoCompradores: { Type: Number, Default: 3, MinValue: 1, MaxValue: 10 }
   Ahorro:
     Type: String

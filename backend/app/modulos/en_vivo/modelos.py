@@ -95,7 +95,11 @@ class EnVivo(Base):
 
 class Comentario(Base):
     __tablename__ = "viv_comentarios"
-    __table_args__ = (Index("ix_viv_comentarios_en_vivo", "en_vivo_id", "id"),)
+    __table_args__ = (
+        Index("ix_viv_comentarios_en_vivo", "en_vivo_id", "id"),
+        # Los del rifador y los de Clover salen siempre en el pulso: se buscan sin leer los de toda la gente.
+        Index("ix_viv_comentarios_de_la_casa", "en_vivo_id", "id", postgresql_where=text("del_rifador OR de_clover")),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     en_vivo_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("viv_en_vivos.id", ondelete="CASCADE"), nullable=False)
@@ -143,6 +147,22 @@ class Presencia(Base):
     en_vivo_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("viv_en_vivos.id", ondelete="CASCADE"), primary_key=True)
     sesion: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     ultima_en: Mapped[datetime] = mapped_column(nullable=False)
+    # A cuántas personas representa: el N más pequeño de la muestra con el que avisó (`multitud.py`).
+    peso: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+
+
+class Medida(Base):
+    """Lo que cambia a cada rato mientras mira mucha gente. Va aparte para no tocar la fila del en vivo."""
+
+    __tablename__ = "viv_medidas"
+
+    en_vivo_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("viv_en_vivos.id", ondelete="CASCADE"), primary_key=True)
+    uno_de: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    antes: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    desde: Mapped[datetime | None]
+    me_gusta: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Sube con cada cosa que debe verse ya (quitar, callar, fijar): ninguna copia de la API entrega un pulso anterior.
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 class Reporte(Base):

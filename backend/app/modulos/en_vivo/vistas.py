@@ -3,17 +3,20 @@
 import threading
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import Any, NamedTuple
 
-from sqlalchemy import func, select
+import structlog
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core import proveedores, reloj
+from app.core import eventos, proveedores, reloj
 from app.core.errores import NoEncontrado
+from app.core.memoria import Memoria
 from app.modulos.acceso.asignaciones import persona
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.en_vivo import comun, estudio, servicio
+from app.modulos.en_vivo import comun, estudio, multitud, servicio
 from app.modulos.en_vivo.modelos import (
     SALIO,
     Callado,
@@ -26,12 +29,17 @@ from app.modulos.en_vivo.modelos import (
     Reporte,
 )
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
-from app.modulos.social_contenido import relaciones, tarjetas
+from app.modulos.social_contenido import tarjetas
 from app.modulos.social_contenido.modelos import Seguimiento
+from app.modulos.transparencia.adaptadores import ErrorAdaptador
 
+log = structlog.get_logger("clover.en_vivo")
 COMENTARIOS = 50
 RECIEN = timedelta(days=1)
 PULSO_SEGUNDOS = 1.5  # a cuánta gente mirando le sirve la misma respuesta
+PULSO_VIEJO = 10.0  # mientras uno arma el siguiente, los demás reciben el anterior si no pasa de esto
+PAGINA_SEGUNDOS = 5
+DE_LA_CASA = timedelta(seconds=60)  # en este rato, lo del rifador y lo de Clover no lo tapa nadie
 CAMPOS_RIFA = (
     "codigo",
     "nombre_premio",
@@ -49,8 +57,18 @@ CAMPOS_RIFA = (
 )
 CAMPOS_RIFADOR = ("codigo", "nombre", "verificado", "foto_url")
 
-_pulsos: dict[uuid.UUID, tuple[float, dict[str, Any]]] = {}
+
+class _Pulso(NamedTuple):
+    hasta: float
+    version: int  # la de la base al empezar a armarlo (`multitud.cambio`)
+    datos: dict[str, Any]
+
+
+_pulsos: dict[uuid.UUID, _Pulso] = {}
+_armando: dict[uuid.UUID, threading.Lock] = {}
+_entregando: set[uuid.UUID] = set()
 _candado = threading.Lock()
+_paginas: Memoria[dict[str, Any]] = Memoria(maximo=300, segundos=PAGINA_SEGUNDOS)
 
 
 def _iso(d: Any) -> str | None:
@@ -68,14 +86,44 @@ def _rifador(db: Session, uid: uuid.UUID) -> dict[str, Any]:
     return {k: todo.get(k) for k in CAMPOS_RIFADOR}
 
 
-def comentarios(db: Session, ev: EnVivo, limite: int = COMENTARIOS, quitados: bool = False) -> list[dict[str, Any]]:
-    """Los últimos, del más viejo al más nuevo. De quien compra solo sale el alias."""
+def comentarios(
+    db: Session, ev: EnVivo, limite: int = COMENTARIOS, quitados: bool = False, antes: int | None = None
+) -> list[dict[str, Any]]:
+    """Los últimos, del más viejo al más nuevo. De quien compra solo sale el alias. `antes`: los anteriores a ese."""
     q = select(Comentario).where(Comentario.en_vivo_id == ev.id)
     if not quitados:
         q = q.where(Comentario.quitado_en.is_(None))
-    filas = list(db.scalars(q.order_by(Comentario.id.desc()).limit(limite)))[::-1]
-    if ev.fijado_id and all(c.id != ev.fijado_id for c in filas) and (f := db.get(Comentario, ev.fijado_id)):
-        filas.insert(0, f)
+    if antes is not None:
+        q = q.where(Comentario.id < antes)
+    return _vestir(db, ev, list(db.scalars(q.order_by(Comentario.id.desc()).limit(limite)))[::-1], quitados)
+
+
+def _del_pulso(db: Session, ev: EnVivo) -> list[Comentario]:
+    """Los últimos que caben. Con mucha gente pasan de largo en segundos: el fijado, lo que acaban de decir el rifador y
+    Clover, y la pregunta que respondieron, siempre van. Lo de una persona callada no sale, aunque
+    haya quedado guardado."""
+    callada = exists().where(Callado.en_vivo_id == ev.id, Callado.usuario_id == Comentario.autor_id)
+    visibles = select(Comentario).where(
+        Comentario.en_vivo_id == ev.id,
+        Comentario.quitado_en.is_(None),
+        or_(Comentario.del_rifador, Comentario.de_clover, ~callada),
+    )
+    ultimos = list(db.scalars(visibles.order_by(Comentario.id.desc()).limit(COMENTARIOS)))
+    fijos: dict[int, Comentario] = {}
+    if len(ultimos) == COMENTARIOS:
+        casa = visibles.where(
+            or_(Comentario.del_rifador, Comentario.de_clover), Comentario.en > reloj.ahora() - DE_LA_CASA
+        )
+        fijos = {c.id: c for c in db.scalars(casa.order_by(Comentario.id.desc()).limit(10))}
+    faltan = {c.responde_a for c in fijos.values() if c.responde_a} | ({ev.fijado_id} if ev.fijado_id else set())
+    if faltan:
+        fijos |= {c.id: c for c in db.scalars(visibles.where(Comentario.id.in_(faltan)))}
+    campo = COMENTARIOS - len(fijos)
+    demas = [c for c in ultimos if c.id not in fijos][:campo]
+    return sorted([*demas, *fijos.values()], key=lambda c: c.id)
+
+
+def _vestir(db: Session, ev: EnVivo, filas: list[Comentario], quitados: bool = False) -> list[dict[str, Any]]:
     rifador = _rifador(db, ev.rifador_id)
     fichas = proveedores.obtener("relaciones").fichas(
         db, {c.autor_id for c in filas if not (c.del_rifador or c.de_clover)}
@@ -106,53 +154,114 @@ def comentarios(db: Session, ev: EnVivo, limite: int = COMENTARIOS, quitados: bo
     return salida
 
 
-def _armar_pulso(db: Session, ev: EnVivo) -> dict[str, Any]:
-    gente = servicio.conectados(db, ev)
+def contenido_del_pulso(db: Session, ev: EnVivo) -> dict[str, Any]:
+    """Todo lo que dice el pulso, sin nada de quien mira. Lo usa la ruta, y sirve igual para dejarlo escrito en un
+    archivo que reparta la red. Lo llama uno solo cada dos segundos: aquí también se ajusta la muestra."""
+    if ev.estado != EstadoVivo.EN_VIVO:
+        return {"en_vivo": False, "estado": ev.estado if ev.estado in SALIO else "nada", "comentarios": []}
+    gente, uno_de, me_gusta = multitud.medir(db, ev)
     rifa = db.get_one(Rifa, ev.rifa_id, populate_existing=True)
     vendidos, disponibles = tarjetas.conteos(db, [rifa]).get(ev.rifa_id, (0, 0))
     return {
-        "en_vivo": ev.estado == EstadoVivo.EN_VIVO,
+        "en_vivo": True,
         "estado": "reconectando" if servicio.reconectando(ev) else ev.estado,
         "inicio": _iso(ev.inicio_en),
-        "video": estudio.actual().video(ev.estudio) if ev.estado == EstadoVivo.EN_VIVO else None,
-        "llega_video": bool(ev.estudio.get("llega")),
+        **estudio.para_ver(ev.estudio),
         "conectados": gente,
-        "me_gusta": servicio.me_gusta(db, ev),
+        "presencia": {"uno_de": uno_de},
+        "cada_ms": multitud.cada_ms(gente),
+        "me_gusta": me_gusta,
         "vendidos": vendidos,
         "disponibles": disponibles,
         "en_venta": rifa.estado == EstadoRifa.EN_VENTA
         and (rifa.cierre_ventas_en is None or rifa.cierre_ventas_en > reloj.ahora()),
         "fijado": ev.fijado_id,
-        "comentarios": comentarios(db, ev),
+        "comentarios": _vestir(db, ev, _del_pulso(db, ev)),
     }
 
 
 def pulso(db: Session, codigo: str) -> dict[str, Any]:
     """Lo que cambia mientras está en vivo, igual para todos: la red de entrega lo guarda 2 segundos y este proceso
-    otro rato, así que mil personas mirando le cuestan a la base lo mismo que una."""
+    otro rato, así que cien mil personas mirando le cuestan a la base lo mismo que una. Lo de la memoria solo sirve si
+    nadie ha quitado nada desde que se armó, en esta copia de la API o en otra: eso se pregunta siempre."""
+    vivo = multitud.version_al_aire(db, codigo)
+    version = vivo[1] if vivo else 0
+    if vivo and (listo := _vigente(vivo[0], version)) and listo.hasta > time.monotonic():
+        return listo.datos
     rifa = tarjetas.rifa_publica(db, codigo)
     ev = db.scalar(select(EnVivo).where(EnVivo.rifa_id == rifa.id, EnVivo.estado == EstadoVivo.EN_VIVO))
     if ev is None:
         ultimo = servicio.ultimo_que_salio(db, rifa.id)
-        if ultimo and ultimo.fin_en and ultimo.fin_en < reloj.ahora() - RECIEN:
-            ultimo = None  # «El en vivo terminó» es noticia ese día; después queda la grabación
-        return {"en_vivo": False, "estado": ultimo.estado if ultimo else "nada", "comentarios": []}
+        if ultimo is None or (ultimo.fin_en and ultimo.fin_en < reloj.ahora() - RECIEN):
+            # «El en vivo terminó» es noticia ese día; después queda la grabación
+            return {"en_vivo": False, "estado": "nada", "comentarios": []}
+        return contenido_del_pulso(db, ultimo)
+    guardado = _vigente(ev.id, version)
+    with _candado:
+        turno = _armando.setdefault(ev.id, threading.Lock())
+    if not turno.acquire(blocking=guardado is None or guardado.hasta < time.monotonic() - PULSO_VIEJO):
+        return guardado.datos  # type: ignore[union-attr]  # otro ya arma el siguiente
+    try:
+        return _renovar(db, ev, version)
+    finally:
+        turno.release()
+
+
+def _vigente(ev_id: uuid.UUID, version: int) -> _Pulso | None:
+    with _candado:
+        guardado = _pulsos.get(ev_id)
+    return guardado if guardado and guardado.version >= version else None
+
+
+def _renovar(db: Session, ev: EnVivo, version: int) -> dict[str, Any]:
+    guardado = _vigente(ev.id, version)
+    if guardado and guardado.hasta > time.monotonic():  # lo armó otro mientras este esperaba
+        return guardado.datos
+    armado, version, datos = _armar(db, ev)
     ahora = time.monotonic()
     with _candado:
-        guardado = _pulsos.get(ev.id)
-    if guardado and guardado[0] > ahora:
-        return guardado[1]
-    datos = _armar_pulso(db, ev)
-    with _candado:
-        for viejo in [k for k, v in _pulsos.items() if v[0] < ahora - 60]:
+        for viejo in [k for k, v in _pulsos.items() if v.hasta < ahora - 60]:
             del _pulsos[viejo]
-        _pulsos[ev.id] = (ahora + PULSO_SEGUNDOS, datos)
+            _armando.pop(viejo, None)
+        _pulsos[ev.id] = _Pulso(ahora + PULSO_SEGUNDOS, version, datos)
+        if ev.estudio.get("propio") and ev.id not in _entregando:
+            _entregando.add(ev.id)
+            threading.Thread(target=_entregar, args=(ev.id, dict(ev.estudio), datos, armado), daemon=True).start()
     return datos
 
 
-def olvidar_pulso(ev_id: uuid.UUID) -> None:
-    with _candado:
-        _pulsos.pop(ev_id, None)
+def _armar(db: Session, ev: EnVivo) -> tuple[float, int, dict[str, Any]]:
+    """(a qué hora, con qué versión, el pulso). Si quitan un comentario mientras se arma, se arma otra vez: lo que sale
+    de aquí lo guarda la red y lo ve toda la gente."""
+    for intento in range(4):
+        if intento:
+            db.refresh(ev)
+        armado, version = time.time(), multitud.version(db, ev.id)
+        datos = contenido_del_pulso(db, ev)
+        if multitud.version(db, ev.id) == version:
+            break
+    return armado, version, datos
+
+
+def _entregar(ev_id: uuid.UUID, de_estudio: dict[str, Any], contenido: dict[str, Any], armado: float) -> bool:
+    """El mismo pulso, al lado del video propio. Aparte, para que quien lo pidió no espere al empaque. Lo mandan varios
+    procesos: con la hora en que se empezó a armar, el empaque bota el que llegue tarde."""
+    try:
+        return bool(estudio.actual().pulso(de_estudio, {**contenido, "armado_ms": int(armado * 1000)}))
+    except ErrorAdaptador as e:
+        log.warning("en_vivo_fallo", donde="pulso", motivo=str(e))
+        return False
+    finally:
+        with _candado:
+            _entregando.discard(ev_id)
+
+
+def dejar_pulso(db: Session, ev_id: uuid.UUID) -> bool:
+    ev = db.get_one(EnVivo, ev_id, populate_existing=True)
+    armado, _, contenido = _armar(db, ev)
+    de_estudio = dict(ev.estudio)
+    db.commit()  # nada queda ocupado mientras el empaque responde
+    return _entregar(ev_id, de_estudio, contenido, armado)
 
 
 def _grabacion(ev: EnVivo | None) -> dict[str, Any] | None:
@@ -174,28 +283,107 @@ def pagina(db: Session, codigo: str, visor: Usuario | None) -> dict[str, Any]:
     """La página que se comparte: antes, en vivo y después, con el mismo enlace."""
     rifa = tarjetas.rifa_publica(db, codigo)
     ev = servicio.abierto(db, rifa.id)
-    vivo = ev if ev and ev.estado == EstadoVivo.EN_VIVO else None
-    programado = ev if ev and ev.programado_para and not vivo else None
-    anterior = servicio.ultimo_que_salio(db, rifa.id, EstadoVivo.TERMINADO)
-    grabacion = _grabacion(anterior)
-    mio = None
-    if visor is not None:
-        mio = {
-            "sigue": relaciones.sigue_a(db, visor.id, rifa.rifador_id),
-            "me_gusta": bool(vivo and db.get(MeGusta, (vivo.id, visor.id))),
-            "recordar": bool(programado and db.get(Recordatorio, (programado.id, visor.id))),
-            "puede_comentar": not (vivo and db.get(Callado, (vivo.id, visor.id))),
-            "es_mio": visor.id == rifa.rifador_id,
-        }
+    return {**_de_todos(db, rifa, ev), "mio": _mio(db, _armar_de_quien(db, rifa, ev), visor.id) if visor else None}
+
+
+def _de_todos(db: Session, rifa: Rifa, ev: EnVivo | None) -> dict[str, Any]:
+    programado = ev if ev and ev.programado_para and ev.estado != EstadoVivo.EN_VIVO else None
+    grabacion = _grabacion(servicio.ultimo_que_salio(db, rifa.id, EstadoVivo.TERMINADO))
     return {
         "rifa": _rifa(db, rifa),
         "rifador": _rifador(db, rifa.rifador_id),
         "programado_para": _iso(programado.programado_para) if programado else None,
         "anterior": grabacion if grabacion and grabacion["video"] and grabacion["visible"] else None,
-        "ahora": pulso(db, codigo),
-        "mio": mio,
+        "ahora": pulso(db, rifa.codigo),
         "motivos_reporte": [{"codigo": k, "texto": v} for k, v in comun.REPORTES.items()],
     }
+
+
+def _mio(db: Session, rifa: "_DeQuien", visor_id: uuid.UUID) -> dict[str, bool]:
+    """Todo en una sola consulta: con mucha gente la piden todos los que entran con cuenta."""
+    sigue, gusta, recordar, callado = db.execute(
+        select(
+            exists().where(Seguimiento.seguidor_id == visor_id, Seguimiento.seguido_id == rifa.rifador_id),
+            exists().where(MeGusta.en_vivo_id == rifa.vivo, MeGusta.usuario_id == visor_id),
+            exists().where(Recordatorio.en_vivo_id == rifa.programado, Recordatorio.usuario_id == visor_id),
+            exists().where(Callado.en_vivo_id == rifa.vivo, Callado.usuario_id == visor_id),
+        )
+    ).one()
+    return {
+        "sigue": sigue,
+        "me_gusta": gusta,
+        "recordar": recordar,
+        "puede_comentar": not callado,
+        "es_mio": visor_id == rifa.rifador_id,
+    }
+
+
+@dataclass(frozen=True)
+class _DeQuien:
+    """De qué rifa y de qué en vivo se habla. Es igual para todos; nada de quien mira."""
+
+    id: uuid.UUID
+    codigo: str
+    rifador_id: uuid.UUID
+    en_venta: bool
+    vivo: uuid.UUID | None
+    programado: uuid.UUID | None
+    uno_de: int
+
+
+_de_quien: Memoria[_DeQuien] = Memoria(maximo=300, segundos=2)
+
+
+def _armar_de_quien(db: Session, rifa: Rifa, ev: EnVivo | None) -> _DeQuien:
+    vivo = ev if ev and ev.estado == EstadoVivo.EN_VIVO else None
+    return _DeQuien(
+        id=rifa.id,
+        codigo=rifa.codigo,
+        rifador_id=rifa.rifador_id,
+        en_venta=rifa.estado == EstadoRifa.EN_VENTA,
+        vivo=vivo.id if vivo else None,
+        programado=ev.id if ev and ev.programado_para and not vivo else None,
+        uno_de=multitud.uno_de(db, vivo.id) if vivo else 1,
+    )
+
+
+def publica(db: Session, codigo: str) -> dict[str, Any]:
+    """La misma página, sin nada de quien mira y con la ficha de la rifa: una sola respuesta para toda la gente."""
+
+    def armar() -> dict[str, Any]:
+        from app.modulos.rifas import catalogo_publico
+        from app.modulos.rifas.rutas_publicas import FichaSalida
+
+        rifa = tarjetas.rifa_publica(db, codigo)
+        ficha = FichaSalida.model_validate({**catalogo_publico.ficha(db, rifa.codigo), "oculto": None})
+        return {**_de_todos(db, rifa, servicio.abierto(db, rifa.id)), "ficha": ficha.model_dump(mode="json")}
+
+    return _paginas.dar(codigo.strip().upper(), armar)
+
+
+def publica_en_memoria(codigo: str) -> dict[str, Any] | None:
+    return _paginas.si_hay(codigo.strip().upper())
+
+
+def mio(db: Session, codigo: str, visor: Usuario) -> dict[str, bool]:
+    """Lo de quien mira. `oculta`: por su autoexclusión no se le muestra la ficha de la rifa."""
+    from app.modulos.rifas import catalogo_publico
+
+    def armar() -> _DeQuien:
+        r = tarjetas.rifa_publica(db, codigo)
+        return _armar_de_quien(db, r, servicio.abierto(db, r.id))
+
+    rifa = _de_quien.dar(codigo.strip().upper(), armar)
+    oculto = proveedores.obtener("juego_responsable").bloqueo(db, visor)
+    oculta = bool(oculto and oculto["motivo"] == "autoexclusion") and not catalogo_publico.tiene_boleto(
+        db, rifa.codigo, visor
+    )
+    # Como al abrir la ficha, de ahí aprende Descubrir. Con mucha gente no: son ocho órdenes más a la base por persona.
+    if rifa.en_venta and not oculta and rifa.uno_de == 1:
+        eventos.publicar(db, "rifa.abierta", {"usuario_id": str(visor.id), "rifa_id": str(rifa.id)})
+    salida = {**_mio(db, rifa, visor.id), "oculta": oculta}
+    db.commit()
+    return salida
 
 
 def lista(db: Session, visor: Usuario | None = None, limite: int = 20) -> dict[str, Any]:
@@ -225,7 +413,7 @@ def lista(db: Session, visor: Usuario | None = None, limite: int = 20) -> dict[s
             "rifador": {k: rifadores.get(r.rifador_id, {}).get(k) for k in CAMPOS_RIFADOR},
         }
         if ev.estado == EstadoVivo.EN_VIVO:
-            ahora.append({**base, "conectados": servicio.conectados(db, ev), "inicio": _iso(ev.inicio_en)})
+            ahora.append({**base, "conectados": multitud.conectados(db, ev), "inicio": _iso(ev.inicio_en)})
         elif ev.programado_para and ev.programado_para > reloj.ahora():
             mio = {"recordar": ev.id in pedidos} if visor else {}
             proximos.append({**base, "programado_para": _iso(ev.programado_para), **mio})
@@ -280,7 +468,7 @@ def _motivo(codigo: str | None) -> str | None:
 
 
 def _fila(db: Session, ev: EnVivo, rifa: Rifa, abiertos: int) -> dict[str, Any]:
-    vivo = ev.estado == EstadoVivo.EN_VIVO
+    vivo, ver = ev.estado == EstadoVivo.EN_VIVO, estudio.para_ver(ev.estudio)
     return {
         "id": str(ev.id),
         "rifa": {"codigo": rifa.codigo, "nombre_premio": rifa.nombre_premio},
@@ -289,12 +477,13 @@ def _fila(db: Session, ev: EnVivo, rifa: Rifa, abiertos: int) -> dict[str, Any]:
         "programado_para": _iso(ev.programado_para),
         "inicio": _iso(ev.inicio_en),
         "fin": _iso(ev.fin_en),
-        "conectados": servicio.conectados(db, ev) if vivo else 0,
+        "conectados": multitud.conectados(db, ev) if vivo else 0,
         "reportes_abiertos": abiertos,
         "reporte_principal": _motivo(_mas_repetido(db, ev)) if abiertos else None,
         "recordatorios": db.scalar(select(func.count()).where(Recordatorio.en_vivo_id == ev.id)) or 0,
         "grabacion": (ev.grabacion or {}).get("estado"),
-        "video": estudio.actual().video(ev.estudio) if vivo else None,
+        "video": ver["video"] if vivo else None,
+        "video_respaldo": ver["video_respaldo"] if vivo else None,
     }
 
 
@@ -339,6 +528,14 @@ def panel(db: Session, filtro: str, desde: int, cuantos: int) -> tuple[list[dict
     return [_fila(db, ev, rifa, n) for ev, rifa, n in filas], total
 
 
+def comentarios_anteriores(db: Session, ev_id: uuid.UUID, antes: int | None) -> list[dict[str, Any]]:
+    """Para revisar todos los que se guardaron, no solo los que alcanzaron a salir."""
+    ev = db.get(EnVivo, ev_id)
+    if ev is None:
+        raise NoEncontrado("No encontramos ese en vivo.", "EN_VIVO_NO_ENCONTRADO")
+    return comentarios(db, ev, 100, quitados=True, antes=antes)
+
+
 def uno_del_panel(db: Session, ev_id: uuid.UUID, visor: Usuario) -> dict[str, Any]:
     ev = db.get(EnVivo, ev_id)
     if ev is None or ev.estado in (EstadoVivo.EN_PRUEBA, EstadoVivo.CANCELADO):
@@ -362,9 +559,7 @@ def uno_del_panel(db: Session, ev_id: uuid.UUID, visor: Usuario) -> dict[str, An
         }
     return {
         **_fila(db, ev, rifa, abiertos),
-        "video": estudio.actual().video(ev.estudio)
-        if ev.estado == EstadoVivo.EN_VIVO
-        else (_grabacion(ev) or {}).get("video"),
+        **({} if ev.estado == EstadoVivo.EN_VIVO else {"video": (_grabacion(ev) or {}).get("video")}),
         "resumen": contado,
         "comentarios": comentarios(db, ev, 100, quitados=True),
         "reportes": [

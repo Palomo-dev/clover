@@ -39,6 +39,12 @@ class Memoria[T]:
                     self._armando.pop(clave, None)
         return valor
 
+    def si_hay(self, clave: Hashable) -> T | None:
+        """Lo guardado, sin armarlo ni esperar a quien lo arma."""
+        with self._candado:
+            hay = self._vigente(clave)
+            return hay[1] if hay is not None else None
+
     def olvidar(self) -> None:
         with self._candado:
             self._listo.clear()

@@ -107,7 +107,10 @@ class Navegador:
 
     def abrir(self, ruta: str) -> Pagina:
         url = f"http://127.0.0.1:{self._web.server_address[1]}{ruta}"
-        p = Pagina(self._pedir(f"/json/new?{url}", "PUT")["webSocketDebuggerUrl"])
+        # Cada página en su ventana: en una pestaña tapada Chrome no dibuja el video.
+        mando = Pagina(self._pedir("/json/version")["webSocketDebuggerUrl"])
+        id_ = mando.cdp("Target.createTarget", url=url, newWindow=True)["targetId"]
+        p = Pagina(f"ws://127.0.0.1:{self._puerto}/devtools/page/{id_}")
         for _ in range(40):
             if p.js("location.href") == url and p.js("document.readyState") == "complete":
                 return p

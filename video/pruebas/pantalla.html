@@ -3,13 +3,16 @@
 <title>Pantalla de ensayo</title>
 <video id="v" muted autoplay playsinline style="height: 90vh"></video>
 <script src="/hls.js"></script>
+<script src="/livekit.js"></script>
 <script>
   // Quien mira: lee de cada cuadro la hora en que lo dio la cámara. `cuadros` = [hora de la cámara, hora en pantalla].
   const v = document.getElementById('v');
   const c = new OffscreenCanvas(180, 320);
   const x = c.getContext('2d', { willReadFrequently: true });
   window.cuadros = [];
-  window.estado = { primero: 0, errores: [] };
+  window.estado = { primero: 0, errores: [], calidades: [], quieta: 0 };
+  // Lo mismo que usa la web de compradores (`video-en-vivo.tsx`).
+  const EN_VIVO = { capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1_500_000, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 10, maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 10 };
   function leer() {
     x.drawImage(v, 0, 0, 180, 320);
     const d = x.getImageData(0, 0, 180, 320).data;
@@ -20,20 +23,14 @@
     const t = bytes.slice(0, 6).reduce((a, b) => a * 256 + b, 0);
     return Math.abs(Date.now() - t) < 600_000 ? t : 0;
   }
-  window.ver = (url) => {
-    window.pedido = Date.now();
-    window.hls?.destroy();
-    const hls = new Hls({ lowLatencyMode: true });
-    window.hls = hls;
-    hls.on(Hls.Events.ERROR, (_, e) => {
-      window.estado.errores.push([e.details, e.fatal, Date.now()]);
-      if (!e.fatal) return;
-      if (e.type === Hls.ErrorTypes.MEDIA_ERROR) return hls.recoverMediaError();
-      setTimeout(() => hls.loadSource(url), 1000);
-    });
-    hls.loadSource(url);
-    hls.attachMedia(v);
-    if (window.mirando) return true;
+  let detenido = 0;
+  v.addEventListener('waiting', () => (detenido ||= Date.now()));
+  v.addEventListener('playing', () => {
+    if (detenido) window.estado.quieta += Date.now() - detenido;
+    detenido = 0;
+  });
+  const mirar = () => {
+    if (window.mirando) return;
     window.mirando = true;
     const cada = () => {
       window.estado.primero ||= Date.now();
@@ -42,6 +39,33 @@
       v.requestVideoFrameCallback(cada);
     };
     v.requestVideoFrameCallback(cada);
+  };
+  // Lo que se ve dentro de la sala, sin mezcla ni reparto.
+  window.verSala = async (url, permiso) => {
+    const sala = new LivekitClient.Room();
+    sala.on(LivekitClient.RoomEvent.TrackSubscribed, (p) => p.kind === 'video' && p.attach(v));
+    mirar();
+    await sala.connect(url, permiso);
+    return true;
+  };
+  window.ver = (url, mas = {}) => {
+    window.pedido = Date.now();
+    window.hls?.destroy();
+    const config = { ...EN_VIVO, ...mas };
+    if (!config.liveSyncDurationCount) for (const k of ['liveSyncDurationCount', 'liveMaxLatencyDurationCount']) delete config[k];
+    const hls = new Hls(config);
+    window.hls = hls;
+    hls.on(Hls.Events.LEVEL_LOADED, (_, { details }) => (hls.config.liveMaxLatencyDurationCount = Math.max(5, Math.round(20 / details.targetduration))));
+    hls.on(Hls.Events.LEVEL_SWITCHED, (_, { level }) => window.estado.calidades.push([hls.levels[level].height, Date.now()]));
+    hls.on(Hls.Events.ERROR, (_, e) => {
+      window.estado.errores.push([e.details, e.fatal, Date.now()]);
+      if (!e.fatal) return;
+      if (e.type === Hls.ErrorTypes.MEDIA_ERROR) return hls.recoverMediaError();
+      setTimeout(() => hls.loadSource(url), 1000);
+    });
+    hls.loadSource(url);
+    hls.attachMedia(v);
+    mirar();
     return true;
   };
 </script>

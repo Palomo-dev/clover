@@ -3,7 +3,8 @@
 **Decidido (2026-12-31): todo propio, por etapas y con Mux de respaldo mientras pasa las pruebas.**
 
 1. Sala y mezcla propias, entregando a Mux.
-2. Empaque y reparto propios. La mezcla manda la misma señal a los dos sitios (dos direcciones RTMP en el mismo egress).
+2. Empaque y reparto propios. Hay una mezcla por destino, una para Mux y otra para el empaque, y cada una se reinicia
+   sola. Lo que no se negocia: Mux sigue vivo aunque lo propio se caiga.
 3. Lo propio queda de principal cuando pase las pruebas de «Para salir con público». Mux queda de respaldo.
 
 Las pantallas no cambian: son las 29 láminas aprobadas. Cambia lo que hay detrás.
@@ -18,7 +19,7 @@ ningún servidor. Como lo que se reparte son archivos iguales para todos, el ser
 ```
  cámara ──WebRTC──► sala ──► mezcla ──RTMP──► empaque ──archivos──► almacén ──► red ──► quien mira
  (web o app)       LiveKit   egress          MediaMTX + ffmpeg      S3 o R2    caché     hls.js, Safari, expo-video
-                   abierto                   720/480/360/audio                  ▲
+                   abierto  └─RTMP──► Mux    720/480/360/audio                  ▲
  comentarios, me gusta, «sigo aquí» ──► API ──► base ──► pulso.json (uno cada 2 s) ┘
 ```
 
@@ -71,15 +72,37 @@ El empaque escucha solo en la red interna. Todo va con `Authorization: Bearer <C
 
 | | |
 |---|---|
-| `POST /senales` `{minutos, grabar}` | `201 {id, codigo, entrada, ver}`: `entrada` es la dirección RTMP con su clave, `ver` la pública |
+| `POST /senales` `{minutos, grabar, llave}` | `201 {id, codigo, entrada, ver}`: `entrada` es la dirección RTMP con su clave, `ver` la pública. Repetirlo con la misma `llave` (16 a 64 letras o números) entrega la misma señal mientras siga abierta, con otra clave |
 | `GET /senales/{id}` | `{estado: esperando·activa·cortada·cerrada, desde, ultimo_trozo_en, calidades, atraso_ms}` |
+| `POST /senales/{id}/entrada` | `201 {entrada}`: otra clave para la misma señal; saca a la mezcla anterior. `409` si ya se cerró |
+| `PUT /senales/{id}/pulso` | `204`: deja el cuerpo como `pulso.json`, máximo uno por segundo. Con `armado_ms` bota el que se armó antes que el último que llegó |
 | `POST /senales/{id}/cerrar` | cierra la lista y arma la grabación; repetirlo no daña |
 | `GET /senales/{id}/grabacion` | `null` mientras se arma; `{}` si no quedó; `{ver, duracion_segundos, bytes}` |
-| `DELETE /senales/{id}` | borra sus archivos |
-| `GET /salud` | `{ok, activas, cupo}` |
+| `DELETE /senales/{id}` | cortar: deja de servirla y borra sus archivos. Si el empaque se apaga a la mitad, al volver termina de borrar |
+| `GET /salud` | `{ok, activas, cupo, libre_mb}`: `libre_mb` es `null` con `s3` |
+
+Si no hay cupo, `POST /senales` responde `503 {error: SIN_CUPO}`; con el disco casi lleno, `SIN_ESPACIO`. Se sale al aire
+solo por Mux y se vuelve a pedir.
 
 En la API: `CLOVER_VIV_ESTUDIO=propio` → `EstudioPropio` con los mismos métodos que `EstudioLiveKit`
-(`abrir, permiso, salir, cuidar, cerrar, video, grabacion, borrar`). Los otros dos se conservan.
+(`abrir, permiso, volver, salir, cuidar, cerrar, cortar, video, caminos, pulso, grabacion, borrar`). Los otros dos se
+conservan. `cuidar` mira cada destino por separado y vuelve a empezar solo la mezcla del que no está recibiendo; de sala
+se cambia cuando a ninguno de los dos le llega. Entre todo no se demora más de 22 s, y la marca de quién lo está haciendo
+dura 40: dos procesos no arreglan lo mismo a la vez. Cortar hace todo al tiempo y responde en 8 s; lo que falte, lo
+insiste `vigilar_en_vivos`, que tiene carril propio.
+
+**Mux va primero también entre varios en vivos:** si no hay mezcla libre para el Mux de uno, se para la mezcla propia de
+otro que también esté saliendo por Mux. A quien solo le quede lo propio no se le quita.
+
+La API entrega `video` y `video_respaldo` en el pulso, en la página y en el panel. En el pulso y en la página, además,
+`video_camino` y `video_respaldo_camino` (`propio`, `mux` o `null`) y `video_llega` y `video_respaldo_llega`.
+
+**Las direcciones no se mueven.** `video` es el camino con el que se salió al aire (`CLOVER_VIDEO_PRINCIPAL`: `mux` hasta
+la etapa 3, después `propio`) y `video_respaldo` el otro, le llegue o no: no se cambian entre sí ni se quitan, porque cada
+cambio le corta la imagen a quien ve bien. Solo pasan dos cosas: un `video_respaldo` que era `null` aparece, si lo propio
+entró tarde; y la dirección propia cambia, si su señal se cerró después de dos minutos sin recibir nada. Quién recibe lo
+dicen los `…_llega`; el reproductor los usa para escoger al abrir o cuando ya se le congeló, nunca para mover a quien ve
+bien.
 
 ## Metas que se califican
 
@@ -113,7 +136,7 @@ todo en 4 núcleos y con el computador al 100 % por otros programas. Son cifras 
 | Primer cuadro al abrir | 1,7 a 5,8 s |
 | Mezcla | 2,8 a 3,4 núcleos (picos de 4) y 0,9 GB. Sin Chrome: 3,0 núcleos y 0,7 GB, pero no aguanta un corte |
 | Sala | 0,1 núcleos y 60 MB |
-| Dos destinos a la vez | Mux recibió los dos; la mezcla gastó lo mismo (3,35 núcleos) |
+| Dos destinos en la misma mezcla | Mux recibió los dos; gastó lo mismo (3,35 núcleos). Ver abajo: no son independientes |
 | El rifador sin internet 20 s | Vuelve solo, con la misma señal y una sola grabación; la gente se pierde unos 25 s |
 | Se apaga la mezcla | La gente vuelve a ver a los 51 y 60 s (2 de 2), con la misma grabación |
 | Se apaga la sala | Pasa a la de repuesto y la gente vuelve a ver a los 64, 71 y 95 s (3 de 3) |
@@ -121,10 +144,39 @@ todo en 4 núcleos y con el computador al 100 % por otros programas. Son cifras 
 - **Sin resolver:** en una de esas tres, la imagen se volvió a congelar después de volver y no se recuperó. La mezcla de
   repuesto iba atrasada (perdía audio y mandaba tiempos hacia atrás) y Mux seguía diciendo que le llegaba, así que la API
   no lo notó. La de repuesto corría en los mismos 4 núcleos; falta repetirlo con ella en otra máquina.
+- **Causa probable (etapa 2):** si a la mezcla le falta procesador, el video sale segundos detrás del audio y el
+  empaquetador FLV cambia la hora o bota cuadros. En una corrida con Chrome: 2.253 avisos y 1.546 cuadros botados; Mux
+  siguió diciendo que le llegaba. Falta repetir la caída de la sala con los arreglos de abajo.
 - **Mux recibe una sola mezcla por clave.** Si la sala se cae y su mezcla sigue, la nueva queda por fuera; por eso la API
   cambia la clave. El enlace es el mismo, pero la grabación queda en dos partes.
 - Que a Mux le llega se sabe por `connected`, no por `status`: este sigue `active` hasta 120 s después del corte.
 - Falta medir: LiveKit Cloud de repuesto, celular real, la web de rifadores real, Amazon y un equipo desocupado.
+
+Etapa 2, los dos caminos a la vez (2027-01-01). Mismo computador, entre 69 y 88 % ocupado al medir; los
+contenedores en 4 hilos y las pantallas en 2. **Medidas sin terminar:** pocas corridas, y faltan las de la lista final.
+
+| | Resultado |
+|---|---|
+| Mezcla sin Chrome (`enable_template_sdk`) | 1,5 y 1,6 núcleos y 0,4 GB, sin botar cuadros (2 corridas). Con Chrome: 3,3 núcleos |
+| Empaque y sala | 1,1 y 1,2 núcleos y 125 MB; 0,1 núcleos y 60 MB (2 corridas) |
+| Empieza | Lo propio a los 13 a 16 s de pedirlo; Mux activa a los 18 a 19 s (4 corridas) |
+| Cámara a pantalla, con el reproductor como está hoy | Propio 12,3 y 18,2 s; Mux 18,8 y 19,5 s (2 corridas). **No cumple** |
+| Lo mismo, abriendo más cerca del vivo | Propio 6,9, 7,4, 7,8 y 11,5 s; Mux 9,8 a 11,4 s (4 corridas). **No siempre cumple** |
+| Por dónde se va lo propio | Sala 0,1 s; mezcla 1,1 s; empaque 2,5 s (2 son el trozo); reproductor 10 s (1 corrida) |
+| Después de una pausa de 10 s | Como hoy, a los 48 s iba más atrás que al volver (de 16,2 a 19,5 s). Con permiso de acelerar a 1,2 bajó de 13,3 a 2,1 s, pero el empaque venía 11,7 s atrasado: hay que repetirlo (1 corrida) |
+| Primer cuadro | Propio 1,9 a 7,2 s; Mux 4,2 a 5,3 s (4 corridas). **Lo propio no siempre cumple** |
+| Cortar | Lo propio deja de abrir a los 2,8 s y Mux a los 5,8 s (1 corrida) |
+| Apagar el empaque | Nada de lo escrito se pierde, pero **la gente no volvió a ver por ninguno de los dos** (1 corrida) |
+
+- **La mayor parte de la demora la pone el reproductor:** si se atrasa, no se pone al día. Se propone
+  `liveSyncDurationCount` en 2 para lo propio y `maxLiveSyncPlaybackRate`; este último falta confirmarlo.
+- Sin procesador suficiente, el empaque se atrasa (hasta 11,7 s en una corrida) pero no pierde video.
+- **Dos destinos en la misma mezcla no son independientes.** Al apagar el empaque, la mezcla también dejó de mandarle a
+  Mux y a los 37 s se rindió. Causa probable, sin comprobar: al reponer una salida se detiene el empaquetador FLV que
+  comparten. Por eso ahora hay una mezcla por destino, cada una en su contenedor; sin Chrome, las dos gastarían unos
+  3 núcleos, lo mismo que antes una. **Está programado y probado con dobles; falta medirlo.**
+- Falta: mala red, caída de la sala, de la mezcla y del internet del rifador con la mezcla sin Chrome, dos cámaras a la
+  vez en la imagen, R2 de verdad, un celular y Amazon.
 
 ## Para salir con público (condiciones, no metas)
 

@@ -119,13 +119,15 @@ def test_la_red_de_entrega_solo_guarda_fotos_y_videos_y_ninguna_pagina(app_rutas
             assert not cae(ruta), f"{web}: {ruta}"
 
 
-def test_el_pulso_del_en_vivo_se_comparte_y_no_lleva_sesion():
+def test_lo_que_es_igual_para_todos_en_el_en_vivo_se_comparte_y_no_lleva_sesion():
     recursos = _recursos()
     reglas = recursos["Distribucion"]["Properties"]["DistributionConfig"]["CacheBehaviors"]
-    [regla] = [r for r in reglas if r["CachePolicyId"] == "CopiaPulso"]
-    for ruta in ("/rifas/RF-00001/en-vivo/pulso", "/api-clover/rifas/RF-00001/en-vivo/pulso"):
-        assert fnmatchcase(ruta, regla["PathPattern"])
-    assert not fnmatchcase("/rifas/RF-00001/en-vivo", regla["PathPattern"])
+    patrones = [r["PathPattern"] for r in reglas if r["CachePolicyId"] == "CopiaPulso"]
+    for cual in ("pulso", "publico"):
+        for ruta in (f"/rifas/RF-00001/en-vivo/{cual}", f"/api-clover/rifas/RF-00001/en-vivo/{cual}"):
+            assert any(fnmatchcase(ruta, p) for p in patrones), ruta
+    for propia in ("", "/mio", "/presencia", "/comentarios", "/me-gusta"):
+        assert not any(fnmatchcase(f"/rifas/RF-00001/en-vivo{propia}", p) for p in patrones)
     llave = recursos["CopiaPulso"]["Properties"]["CachePolicyConfig"]["ParametersInCacheKeyAndForwardedToOrigin"]
     assert llave["CookiesConfig"]["CookieBehavior"] == "none" and "Authorization" not in str(llave)
 

@@ -32,6 +32,10 @@ ERRORES: dict[str, tuple[str, str]] = {
         "That live is no longer open.",
         "Essa transmissão ao vivo já não está aberta.",
     ),
+    "Hay mucha gente comentando. Inténtalo en unos segundos.": (
+        "A lot of people are commenting. Try again in a few seconds.",
+        "Há muita gente comentando. Tente em alguns segundos.",
+    ),
     "El en vivo ya terminó.": (
         "The live has ended.",
         "A transmissão ao vivo já terminou.",

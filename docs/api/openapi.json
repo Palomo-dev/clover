@@ -94071,12 +94071,118 @@
         }
       }
     },
+    "/rifas/{codigo}/en-vivo/publico": {
+      "get": {
+        "tags": [
+          "En vivo · público"
+        ],
+        "summary": "La página del en vivo, igual para todos",
+        "description": "Lo mismo que la página, sin lo de quien mira y con la ficha de la rifa (`ficha`). Se pide sin sesión: la red la puede guardar unos segundos. Lo de cada persona está en `/mio`.",
+        "operationId": "publico_rifas__codigo__en_vivo_publico_get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Publico Rifas  Codigo  En Vivo Publico Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rifas/{codigo}/en-vivo/presencia": {
       "post": {
         "tags": [
           "En vivo · público"
         ],
         "summary": "El reproductor avisa que sigue abierto (cada 30 segundos)",
+        "description": "El pulso dice `presencia.uno_de`: avisa 1 de cada N. Avisa quien tenga `sesion`, leída como un número de 0 a 1, por debajo de 1/N. Si avisa de más no pasa nada: lo que sobra no se cuenta.",
         "operationId": "presente_rifas__codigo__en_vivo_presencia_post",
         "parameters": [
           {
@@ -94176,12 +94282,135 @@
         }
       }
     },
+    "/rifas/{codigo}/en-vivo/mio": {
+      "get": {
+        "tags": [
+          "En vivo · comprador"
+        ],
+        "summary": "Lo de quien mira: si lo sigue, si puede comentar, si ya dio me gusta",
+        "operationId": "mio_rifas__codigo__en_vivo_mio_get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Mio Rifas  Codigo  En Vivo Mio Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rifas/{codigo}/en-vivo/comentarios": {
       "post": {
         "tags": [
           "En vivo · comprador"
         ],
         "summary": "Comentar en el en vivo",
+        "description": "Con demasiada gente comentando responde 429 `MUCHOS_COMENTARIOS`. Todos los que se reciben se guardan; en el pulso salen los últimos que caben.",
         "operationId": "comentar_rifas__codigo__en_vivo_comentarios_post",
         "parameters": [
           {
@@ -95998,6 +96227,147 @@
         }
       }
     },
+    "/rifador/rifas/{codigo}/en-vivo/comentarios": {
+      "get": {
+        "tags": [
+          "En vivo · rifador"
+        ],
+        "summary": "Todos los comentarios de mi en vivo, de a 100, del más nuevo hacia atrás",
+        "operationId": "comentarios_rifador_rifas__codigo__en_vivo_comentarios_get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Codigo"
+            }
+          },
+          {
+            "name": "antes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "El id más viejo que ya se tiene",
+              "title": "Antes"
+            },
+            "description": "El id más viejo que ya se tiene"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Comentarios Rifador Rifas  Codigo  En Vivo Comentarios Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rifador/rifas/{codigo}/en-vivo/comentarios/{comentario_id}/callar": {
       "post": {
         "tags": [
@@ -96391,13 +96761,153 @@
         }
       }
     },
-    "/admin/en-vivos/{en_vivo_id}/corte": {
+    "/admin/en-vivos/{en_vivo_id}/comentarios": {
+      "get": {
+        "tags": [
+          "En vivo · panel"
+        ],
+        "summary": "Todos los comentarios, de a 100, del más nuevo hacia atrás",
+        "operationId": "comentarios_del_panel_admin_en_vivos__en_vivo_id__comentarios_get",
+        "parameters": [
+          {
+            "name": "en_vivo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "En Vivo Id"
+            }
+          },
+          {
+            "name": "antes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "El id más viejo que ya se tiene",
+              "title": "Antes"
+            },
+            "description": "El id más viejo que ya se tiene"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Comentarios Del Panel Admin En Vivos  En Vivo Id  Comentarios Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "En vivo · panel"
         ],
-        "summary": "Cortar el en vivo, con motivo",
-        "operationId": "cortar_admin_en_vivos__en_vivo_id__corte_post",
+        "summary": "Escribir como Clover",
+        "operationId": "como_clover_admin_en_vivos__en_vivo_id__comentarios_post",
         "parameters": [
           {
             "name": "en_vivo_id",
@@ -96431,20 +96941,20 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CuerpoCorte"
+                "$ref": "#/components/schemas/CuerpoClover"
               }
             }
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "Successful Response",
             "content": {
               "application/json; charset=utf-8": {
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Cortar Admin En Vivos  En Vivo Id  Corte Post"
+                  "title": "Response Como Clover Admin En Vivos  En Vivo Id  Comentarios Post"
                 }
               }
             }
@@ -96522,13 +97032,13 @@
         }
       }
     },
-    "/admin/en-vivos/{en_vivo_id}/comentarios": {
+    "/admin/en-vivos/{en_vivo_id}/corte": {
       "post": {
         "tags": [
           "En vivo · panel"
         ],
-        "summary": "Escribir como Clover",
-        "operationId": "como_clover_admin_en_vivos__en_vivo_id__comentarios_post",
+        "summary": "Cortar el en vivo, con motivo",
+        "operationId": "cortar_admin_en_vivos__en_vivo_id__corte_post",
         "parameters": [
           {
             "name": "en_vivo_id",
@@ -96562,20 +97072,20 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CuerpoClover"
+                "$ref": "#/components/schemas/CuerpoCorte"
               }
             }
           }
         },
         "responses": {
-          "201": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json; charset=utf-8": {
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Como Clover Admin En Vivos  En Vivo Id  Comentarios Post"
+                  "title": "Response Cortar Admin En Vivos  En Vivo Id  Corte Post"
                 }
               }
             }

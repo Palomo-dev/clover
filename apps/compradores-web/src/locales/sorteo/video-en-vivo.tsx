@@ -1,12 +1,21 @@
 /**
  * El video en vivo, del sorteo o de un rifador. Safari lo reproduce solo; los demás navegadores necesitan `hls.js`, que se baja apenas
- * hace falta. Empieza en silencio porque el navegador no deja sonar un video que nadie tocó. Si se corta, reintenta.
+ * hace falta. Empieza en silencio porque el navegador no deja sonar un video que nadie tocó. Si se corta o se congela, pasa
+ * solo al otro camino cuando la transmisión llega por dos; si no, abre el mismo otra vez. Mientras se vea bien, no se toca.
  */
 import { useEffect, useRef, useState } from 'react';
-import { PRESENCIA_MS, sesionReproductor, type ReproductorSorteo } from '@clover/datos-compradores';
+import { caminoDeCambio, caminoParaAbrir, caminoQueSigue, esperaReintento, leTocaAvisar, PRESENCIA_MS, REPARTO_CAMBIO_MS, sesionReproductor, VigiaVideo, type ReproductorSorteo } from '@clover/datos-compradores';
 import { obtenerRepositorio } from '@/datos/proveedor';
 
-const REINTENTO_MS = 4_000;
+/**
+ * En vivo: arranca en una calidad media y la cambia sola según la red, nunca baja más calidad de la que cabe en la pantalla y
+ * guarda poco, para no gastar datos de más ni quedarse atrás.
+ */
+const EN_VIVO = { capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1_500_000, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 10, maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 10 };
+/** El camino propio manda pedazos parejos: se puede ver más cerca del momento. */
+const PROPIO = { liveSyncDurationCount: 2 };
+/** Si se atrasa más de esto, salta a lo que está pasando. */
+const ATRASO_S = 20;
 
 const dispositivo = (): ReproductorSorteo['dispositivo'] => {
   const a = navigator.userAgent;
@@ -16,13 +25,20 @@ const dispositivo = (): ReproductorSorteo['dispositivo'] => {
 const enElSorteo = (rifaId: string, sesion: string): Promise<void> =>
   obtenerRepositorio().presenciaSorteo(rifaId, { sesion, destino: 'pagina', dispositivo: dispositivo() });
 
-/** Mientras el video está a la vista, avisa que hay alguien mirando. `avisa` no debe cambiar en cada dibujo. */
-export function usePresencia(rifaId: string, activo: boolean, avisa: (rifaId: string, sesion: string) => Promise<void> = enElSorteo) {
+/**
+ * Mientras el video está a la vista, avisa que hay alguien mirando. `avisa` no debe cambiar en cada dibujo.
+ * `unoDe`: con mucha gente solo avisa 1 de cada tantos, y de ahí se sabe cuántos son.
+ */
+export function usePresencia(rifaId: string, activo: boolean, avisa: (rifaId: string, sesion: string) => Promise<void> = enElSorteo, unoDe = 1) {
   const [sesion] = useState(sesionReproductor);
+  const muestra = useRef(unoDe);
+  useEffect(() => {
+    muestra.current = unoDe;
+  });
   useEffect(() => {
     if (!activo) return;
     const avisar = () => {
-      if (document.visibilityState === 'visible') void avisa(rifaId, sesion).catch(() => undefined);
+      if (document.visibilityState === 'visible' && leTocaAvisar(sesion, muestra.current)) void avisa(rifaId, sesion).catch(() => undefined);
     };
     avisar();
     const reloj = setInterval(avisar, PRESENCIA_MS);
@@ -32,6 +48,9 @@ export function usePresencia(rifaId: string, activo: boolean, avisa: (rifaId: st
 
 export function VideoEnVivo({
   fuente,
+  respaldo,
+  propio,
+  sinSenal,
   silencio,
   alCambiar,
   etiqueta = 'Video del sorteo en vivo',
@@ -40,6 +59,12 @@ export function VideoEnVivo({
   alMedir,
 }: {
   fuente: string;
+  /** La misma transmisión por otro camino. */
+  respaldo?: string;
+  /** Cuál de los dos sale del servidor de Clover. */
+  propio?: string;
+  /** A cuáles no les llega video, según el servidor. */
+  sinSenal?: string[];
   silencio: boolean;
   alCambiar: (seVe: boolean) => void;
   etiqueta?: string;
@@ -49,8 +74,18 @@ export function VideoEnVivo({
   /** Si la imagen es más alta que ancha; se avisa otra vez si quien transmite gira el teléfono. */
   alMedir?: (vertical: boolean) => void;
 }) {
+  const grabacion = controles === true;
   const video = useRef<HTMLVideoElement>(null);
   const [intento, setIntento] = useState(0);
+  const fallas = useRef(0);
+  const [camino, setCamino] = useState(() => caminoParaAbrir({ fuente, respaldo, sinSenal }));
+  const senal = caminoQueSigue(camino, { fuente, respaldo, sinSenal });
+  if (senal !== camino) setCamino(senal);
+  // Lo que dice el servidor puede cambiar mientras se ve: se consulta al fallar, no rearma el reproductor.
+  const caminos = useRef({ fuente, respaldo, sinSenal, propio });
+  useEffect(() => {
+    caminos.current = { fuente, respaldo, sinSenal, propio };
+  });
 
   useEffect(() => {
     const el = video.current;
@@ -60,12 +95,33 @@ export function VideoEnVivo({
     let espera: ReturnType<typeof setTimeout> | undefined;
     const fallo = () => {
       if (!vigente || espera) return;
+      const van = fallas.current++;
       alCambiar(false);
-      espera = setTimeout(() => setIntento((n) => n + 1), REINTENTO_MS);
+      // Con dos caminos, las dos primeras fallas seguidas prueban el otro de una vez; si ninguno sirve, se espacia.
+      const otro = () => caminoDeCambio(senal, caminos.current);
+      espera = setTimeout(
+        () => {
+          setCamino(otro());
+          setIntento((n) => n + 1);
+        },
+        otro() !== senal && van < 2 ? Math.random() * REPARTO_CAMBIO_MS : esperaReintento(van),
+      );
     };
+    const vigia = new VigiaVideo();
+    let guardado = false; // el reproductor del teléfono no dice qué pedazos van: se mira hasta dónde hay guardado
+    const ronda = grabacion
+      ? undefined
+      : setInterval(() => {
+          if (el.paused || document.visibilityState !== 'visible') return vigia.descansa();
+          vigia.va(el.currentTime);
+          if (guardado && el.buffered.length) vigia.llega(el.buffered.end(el.buffered.length - 1));
+          if (vigia.quieto) fallo();
+          else if (vigia.sano) fallas.current = 0;
+        }, 1_000);
     const arrancar = () => void el.play()?.catch(() => undefined);
     const nativo = () => {
-      el.src = fuente;
+      guardado = true;
+      el.src = senal;
       el.addEventListener('error', fallo);
       soltar = () => {
         el.removeEventListener('error', fallo);
@@ -77,22 +133,28 @@ export function VideoEnVivo({
     void import('hls.js').then(({ default: Hls }) => {
       if (!vigente) return;
       if (!Hls.isSupported()) return nativo();
-      const hls = new Hls();
+      const hls = new Hls(grabacion ? { capLevelToPlayerSize: true } : { ...EN_VIVO, ...(senal === caminos.current.propio ? PROPIO : {}) });
+      if (!grabacion)
+        hls.on(Hls.Events.LEVEL_LOADED, (_, { details }) => {
+          vigia.llega(details.endSN, details.targetduration);
+          hls.config.liveMaxLatencyDurationCount = Math.max(5, Math.round(ATRASO_S / details.targetduration));
+        });
       hls.on(Hls.Events.MANIFEST_PARSED, arrancar);
       hls.on(Hls.Events.ERROR, (_, datos) => {
         if (datos.fatal) fallo();
       });
-      hls.loadSource(fuente);
+      hls.loadSource(senal);
       hls.attachMedia(el);
       soltar = () => hls.destroy();
     }, fallo);
     return () => {
       vigente = false;
       clearTimeout(espera);
+      clearInterval(ronda);
       soltar();
       alCambiar(false);
     };
-  }, [fuente, intento, alCambiar]);
+  }, [senal, intento, alCambiar, grabacion]);
 
   const medir = () => {
     const el = video.current;
@@ -107,7 +169,10 @@ export function VideoEnVivo({
       muted={silencio}
       controls={controles}
       aria-label={etiqueta}
-      onPlaying={() => alCambiar(true)}
+      onPlaying={() => {
+        if (grabacion) fallas.current = 0;
+        alCambiar(true);
+      }}
       onLoadedMetadata={medir}
       onResize={medir}
     />

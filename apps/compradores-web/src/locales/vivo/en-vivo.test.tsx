@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { ErrorDatos, type PaginaVivo, type PulsoAlAire, type PulsoVivo, type RepositorioCompradores } from '@clover/datos-compradores';
+import { ErrorDatos, type PaginaVivo, type PulsoAlAire, type PulsoVivo, type RepositorioCompradores, type TuControl } from '@clover/datos-compradores';
 import { crearRepositorioEjemplo, type EscenaVivo, type OpcionesVivoEjemplo } from '@clover/datos-compradores/ejemplo';
 
 const MOTO = 'moto-yamaha-mt03';
@@ -56,6 +56,7 @@ vi.mock('hls.js', () => ({
   },
 }));
 
+import { ProveedorControl } from '@/datos/control';
 import { ListaAvisos } from '@/locales/cuenta2026/avisos';
 import { EnVivoEnRifas, EntradaEnVivo } from './lista';
 import { PaginaEnVivo } from './pagina';
@@ -73,7 +74,7 @@ function poner(escena: EscenaVivo, mas: OpcionesVivoEjemplo = {}, cambia: Partia
 const asentar = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
 const pasar = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 async function abrir() {
-  const r = render(<PaginaEnVivo rifaId={MOTO} />);
+  const r = render(<PaginaEnVivo rifaId={MOTO} />, { wrapper: ProveedorControl });
   for (let i = 0; i < 6; i += 1) await asentar();
   return r;
 }
@@ -104,6 +105,139 @@ afterEach(() => {
   vista('visible');
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe('con mucha gente mirando', () => {
+  const MUCHA = { unoDe: 40, cadaMs: 5_000, conectados: 96_000 };
+  /** Página y pulso con N = 40; lo de quien mira, pendiente. */
+  async function llena(cambia: Partial<RepositorioCompradores> = {}) {
+    const base = poner('en_vivo');
+    const p = await base.enVivo(MOTO);
+    const { rifa } = await base.rifa(MOTO);
+    const conMucha = (x: PulsoVivo): PulsoVivo => (x.enVivo ? { ...x, ...MUCHA } : x);
+    const { mio, ...sinMio } = p;
+    poner('en_vivo', {}, {
+      enVivo: async () => ({ ...sinMio, ahora: conMucha(p.ahora), mioPendiente: true, ficha: rifa }),
+      pulsoEnVivo: async (id) => conMucha(await base.pulsoEnVivo(id)),
+      mioEnVivo: async () => ({ ...mio!, sigue: true }),
+      ...cambia,
+    });
+  }
+
+  it('pide el pulso más espaciado, y la ficha y lo suyo no salen al entrar', async () => {
+    await llena();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const [rifa, rifador, mio] = (['rifa', 'rifador', 'mioEnVivo'] as const).map((m) => vi.spyOn(h.repo, m));
+    await abrir();
+    expect(screen.getByText(/96\.000/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Elegir boleto' })).toHaveLength(1);
+    await pasar(10_100);
+    expect(pulso).toHaveBeenCalledTimes(2);
+    expect([rifa, rifador, mio].map((f) => f!.mock.calls.length)).toEqual([0, 0, 0]);
+    expect(screen.getByRole('button', { name: 'Seguir' })).toBeTruthy();
+    await pasar(200_000);
+    expect(mio).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Siguiendo' })).toBeTruthy();
+  });
+
+  describe('mientras no se sabe si se autoexcluyó', () => {
+    const NIVEL = /^(Verificada por Clover|5 garantías) ·/;
+    const seOfrece = () => [screen.queryByRole('button', { name: 'Elegir boleto' }), screen.queryByRole('link', { name: 'Elegir boleto' }), screen.queryByText(NIVEL)].map(Boolean);
+    const nunca = () => new Promise<never>(() => undefined);
+    const falla = async () => Promise.reject(new ErrorDatos('sin_conexion', 'Sin conexión'));
+    const excluida = async () => ({ ...(await crearRepositorioEjemplo({ latenciaMs: 0, sesionIniciada: true }).control()), estado: 'autoexclusion' }) as TuControl;
+    beforeEach(() => void vi.spyOn(Math, 'random').mockReturnValue(0.5));
+
+    it('no hay ficha ni compra; aparecen apenas responde', async () => {
+      let responder: (c: TuControl) => void = () => undefined;
+      await llena({ control: () => new Promise<TuControl>((r) => (responder = r)) });
+      const libre = await crearRepositorioEjemplo({ latenciaMs: 0, sesionIniciada: true }).control();
+      await abrir();
+      await pasar(20_000);
+      expect(seOfrece()).toEqual([false, false, false]);
+      await act(async () => responder(libre));
+      expect(seOfrece()).toEqual([true, false, true]);
+    });
+
+    it('si no se pudo saber, tampoco, y se pregunta pronto', async () => {
+      await llena({ control: falla, mioEnVivo: falla });
+      const mio = vi.spyOn(h.repo, 'mioEnVivo');
+      await abrir();
+      await pasar(31_000);
+      expect(mio).toHaveBeenCalled();
+      await pasar(600_000);
+      expect(seOfrece()).toEqual([false, false, false]);
+      mio.mockResolvedValue({ sigue: false, meGusta: false, recordar: false, puedeComentar: true, esMio: false, oculta: false });
+      await pasar(65_000);
+      expect(seOfrece()).toEqual([true, false, true]);
+    });
+
+    it('quien se autoexcluyó no la ve ni un momento; si tiene boletos de esa rifa, sí', async () => {
+      const suyo = { sigue: false, meGusta: false, recordar: false, puedeComentar: true, esMio: false };
+      await llena({ control: excluida, mioEnVivo: async () => ({ ...suyo, oculta: true }) });
+      const { unmount } = await abrir();
+      expect(seOfrece()).toEqual([false, false, false]);
+      await pasar(61_000);
+      expect(seOfrece()).toEqual([false, false, false]);
+      unmount();
+      await llena({ control: excluida, mioEnVivo: async () => ({ ...suyo, oculta: false }) });
+      await abrir();
+      await pasar(61_000);
+      expect(seOfrece()).toEqual([false, false, true]);
+      expect(screen.getByText('Autoexclusión activa')).toBeTruthy();
+    });
+
+    it('sin cuenta se ve de una vez', async () => {
+      h.comprador = null;
+      await llena({ control: nunca });
+      await abrir();
+      expect(seOfrece()).toEqual([true, false, true]);
+    });
+  });
+
+  it('solo avisa que mira si cae en la muestra; si N baja, empieza a avisar', async () => {
+    let n = 40;
+    const base = poner('en_vivo');
+    await llena({ pulsoEnVivo: async (id) => ({ ...(await base.pulsoEnVivo(id)), unoDe: n }) as PulsoVivo });
+    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    const presencia = vi.spyOn(h.repo, 'presenciaEnVivo');
+    await abrir();
+    await pasar(31_000);
+    expect(presencia).not.toHaveBeenCalled();
+    n = 1;
+    await pasar(6_000); // un pulso, y se dibuja con el N nuevo
+    await pasar(25_000);
+    expect(presencia).toHaveBeenCalledTimes(1);
+  });
+
+  it('el me gusta se ve al instante y se manda después; al salir se manda de una vez', async () => {
+    await llena();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const dar = vi.spyOn(h.repo, 'meGustaEnVivo').mockResolvedValue(900);
+    const { unmount } = await abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Me gusta' }));
+    expect(screen.getByRole('button', { name: 'Me gusta' }).getAttribute('aria-pressed')).toBe('true');
+    await pasar(10_000);
+    expect(dar).not.toHaveBeenCalled();
+    unmount();
+    await asentar();
+    expect(dar).toHaveBeenCalledTimes(1);
+  });
+
+  it('al terminar, la página se vuelve a leer repartida y no todos a la vez', async () => {
+    let fin = false;
+    const base = poner('en_vivo');
+    await llena({ pulsoEnVivo: async (id) => (fin ? { enVivo: false, estado: 'terminado' } : ({ ...(await base.pulsoEnVivo(id)), ...MUCHA } as PulsoVivo)) });
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const pagina = vi.spyOn(h.repo, 'enVivo');
+    await abrir();
+    fin = true;
+    await pasar(5_100);
+    expect(document.querySelector('.cv-senal')).toBeNull();
+    expect(pagina).toHaveBeenCalledTimes(1);
+    await pasar(200_000);
+    expect(pagina).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('antes del en vivo', () => {

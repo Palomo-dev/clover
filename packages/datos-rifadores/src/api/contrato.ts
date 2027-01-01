@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 675 rutas · 595 esquemas
+// Clover API 0.1.0 · 678 rutas · 595 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -6957,7 +6957,9 @@ export const RUTAS = {
   "GET /en-vivos": "Record<string, unknown>",
   "GET /rifas/{codigo}/en-vivo": "Record<string, unknown>",
   "GET /rifas/{codigo}/en-vivo/pulso": "Record<string, unknown>",
+  "GET /rifas/{codigo}/en-vivo/publico": "Record<string, unknown>",
   "POST /rifas/{codigo}/en-vivo/presencia": "void",
+  "GET /rifas/{codigo}/en-vivo/mio": "Record<string, boolean>",
   "POST /rifas/{codigo}/en-vivo/comentarios": "Record<string, unknown>",
   "DELETE /rifas/{codigo}/en-vivo/comentarios/{comentario_id}": "void",
   "PUT /rifas/{codigo}/en-vivo/me-gusta": "Record<string, unknown>",
@@ -6973,11 +6975,13 @@ export const RUTAS = {
   "POST /rifador/rifas/{codigo}/en-vivo/terminar": "Record<string, unknown>",
   "PUT /rifador/rifas/{codigo}/en-vivo/fijado": "void",
   "PUT /rifador/rifas/{codigo}/en-vivo/grabacion": "Record<string, unknown>",
+  "GET /rifador/rifas/{codigo}/en-vivo/comentarios": "Record<string, unknown>[]",
   "POST /rifador/rifas/{codigo}/en-vivo/comentarios/{comentario_id}/callar": "void",
   "GET /admin/en-vivos": "_",
   "GET /admin/en-vivos/{en_vivo_id}": "Record<string, unknown>",
-  "POST /admin/en-vivos/{en_vivo_id}/corte": "Record<string, unknown>",
+  "GET /admin/en-vivos/{en_vivo_id}/comentarios": "Record<string, unknown>[]",
   "POST /admin/en-vivos/{en_vivo_id}/comentarios": "Record<string, unknown>",
+  "POST /admin/en-vivos/{en_vivo_id}/corte": "Record<string, unknown>",
   "DELETE /admin/en-vivos/{en_vivo_id}/comentarios/{comentario_id}": "Record<string, unknown>",
   "POST /admin/en-vivos/{en_vivo_id}/sin-falta": "Record<string, unknown>",
   "POST /admin/en-vivos/{en_vivo_id}/levantar": "Record<string, unknown>",

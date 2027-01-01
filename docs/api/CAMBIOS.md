@@ -6,6 +6,22 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · El en vivo con mucha gente mirando (CM, CW; RW y P si quieren)
+
+Migraciones `0079` y `0080`. Aditivo: las apps instaladas siguen igual.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /rifas/{codigo}/en-vivo/pulso` | Trae `presencia.uno_de` (N) y `cada_ms`. Avisa que está mirando 1 de cada N: quien tenga su `sesion`, leída como un número de 0 a 1, por debajo de 1/N. `conectados` es avisos por N; con menos de 3.000 personas N es 1 y la cuenta es exacta. `cada_ms`: cada cuánto volver a pedirlo (2.000, 3.000 o 5.000). |
+| `video_respaldo` en el pulso, en `ahora` de la página (`GET /rifas/{codigo}/en-vivo` y `/publico`) y en `GET /admin/en-vivos` y su detalle | Nuevo, al lado de `video`: otro enlace `.m3u8` con lo mismo, por otro camino, o `null`. Si `video` se congela, se abre ese. Las dos direcciones se quedan quietas todo el en vivo, aunque a una no le llegue señal: no se cambian entre sí ni se quitan. `llega_video` es `true` si a cualquiera de los dos le llega. |
+| `video_camino`, `video_respaldo_camino`, `video_llega` y `video_respaldo_llega` en el pulso y en `ahora` de la página | Nuevos. Por dónde va cada enlace (`propio`, `mux`, o `null` si no hay) y si le está llegando señal. Con `…_llega` se escoge cuál abrir al entrar o cuando se congela; a quien está viendo bien no se le cambia. |
+| `comentarios` del pulso | Siguen siendo máximo 50. Con mucha gente siempre van el fijado, lo que dijeron el rifador y Clover en el último minuto, y la pregunta que respondieron. |
+| `GET /rifas/{codigo}/en-vivo/publico` | Nuevo, sin sesión e igual para todos (`public, max-age=5`): la página del en vivo sin `mio` y con `ficha`, que es lo mismo que `GET /rifas/{codigo}` sin sesión. |
+| `GET /rifas/{codigo}/en-vivo/mio` | Nuevo, con sesión: lo mismo que `mio` en la página, más `oculta` (por su autoexclusión no se le muestra la ficha). Con poca gente cuenta como abrir la ficha, para Descubrir; con mucha (`uno_de` mayor que 1), no. **Con sesión y mientras no se sepa si la persona se autoexcluyó** (por aquí o por «Tu control»), o si no se pudo saber, no se muestra la ficha ni se deja comprar. |
+| `POST /rifas/{codigo}/en-vivo/comentarios` | 429 `MUCHOS_COMENTARIOS` si en ese en vivo entran más de 30 por segundo. Hay que devolverle el texto a la persona. El rifador no tiene ese tope. Cada persona, 20 por minuto: 429 `DEMASIADAS_CONSULTAS`. |
+| `GET …/pulso`, `GET …/publico`, `PUT …/me-gusta`, `GET …/mio`, `POST …/presencia` | 429 `MUCHA_GENTE` si no hay lugar: se vuelve a intentar solo, más tarde. |
+| `GET /rifador/rifas/{codigo}/en-vivo/comentarios`, `GET /admin/en-vivos/{id}/comentarios` | Nuevos: todos los comentarios guardados, de a 100 hacia atrás con `antes`. |
+
 ## 01/01/2027 · Notificaciones en las dos webs (CW, RW)
 
 Migración `0078`: `dispositivos_push.token` admite 1.600 caracteres. Se enciende con `CLOVER_WEB_PUSH_LLAVE`.

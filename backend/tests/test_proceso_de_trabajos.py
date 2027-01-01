@@ -219,12 +219,69 @@ def test_en_aws_la_api_no_usa_la_capacidad_que_amazon_puede_pedir_de_vuelta() ->
 def test_el_cortafuegos_frena_por_direccion_y_la_entrada_lo_usa() -> None:
     reglas = json.loads((PLANTILLAS.parent / "cortafuegos.json").read_text(encoding="utf-8"))
     topes = {r["Name"]: r["Statement"]["RateBasedStatement"]["Limit"] for r in reglas["Rules"] if "Action" in r}
-    assert reglas["Scope"] == "CLOUDFRONT" and topes == {"ingreso-por-ip": 300, "todo-por-ip": 6000}
+    assert reglas["Scope"] == "CLOUDFRONT"
+    assert topes == {"ingreso-por-ip": 300, "todo-por-ip": 6000, "lo-que-reparte-la-red-por-ip": 60_000}
     entrada = _plantilla("30-entrada.yaml")
     assert entrada["Resources"]["Distribucion"]["Properties"]["DistributionConfig"]["WebACLId"] == {
         "Ref": "CortafuegosArn"
     }
     assert "CortafuegosArn" in entrada["Parameters"]
+
+
+def _frenos(ruta: str) -> dict[str, int]:
+    """Qué reglas por dirección cuentan esta ruta, como las lee el cortafuegos, y su tope en 5 minutos."""
+
+    def casa(s: dict) -> bool:
+        if "NotStatement" in s:
+            return not casa(s["NotStatement"]["Statement"])
+        if "RegexMatchStatement" in s:
+            return re.search(s["RegexMatchStatement"]["RegexString"], ruta) is not None
+        assert s["ByteMatchStatement"]["PositionalConstraint"] == "CONTAINS"
+        return s["ByteMatchStatement"]["SearchString"] in ruta.lower()
+
+    reglas = json.loads((PLANTILLAS.parent / "cortafuegos.json").read_text(encoding="utf-8"))["Rules"]
+    por_ip = {r["Name"]: r["Statement"]["RateBasedStatement"] for r in reglas if "Action" in r}
+    return {n: s["Limit"] for n, s in por_ip.items() if "ScopeDownStatement" not in s or casa(s["ScopeDownStatement"])}
+
+
+def test_mirar_un_en_vivo_desde_la_misma_direccion_no_impide_comprar() -> None:
+    """Cuarenta personas en la misma red piden el pulso 6.000 veces en 5 minutos: eso no le quita cupo a la compra."""
+    compra = _frenos("/rifas/RF-00001/reservas")
+    assert compra == {"todo-por-ip": 6000}
+    assert "ingreso-por-ip" in _frenos("/acceso/codigo") and "todo-por-ip" in _frenos("/acceso/codigo")
+    reglas = _plantilla("30-entrada.yaml")["Resources"]["Distribucion"]["Properties"]["DistributionConfig"]
+    guardadas = [r["PathPattern"].replace("*/en-vivo", "/rifas/*/en-vivo") for r in reglas["CacheBehaviors"]]
+    guardadas += ["/rifas/*/premios/*/fotos/*", "/rifas/*/video/portada"]  # caen en los mismos patrones
+    for ruta in (g.replace("*", "RF-00001") for g in guardadas):
+        frenos = _frenos(ruta)
+        assert not frenos.keys() & compra.keys(), ruta
+        [tope] = frenos.values()  # con tope propio: nada queda sin contar
+        # 300 personas detrás de la misma dirección, pidiendo el pulso cada 2 segundos.
+        assert tope >= 300 * 150
+    # Lo que no se guarda en la red sigue en la regla de siempre, también si imita el final de una ruta guardada.
+    for ruta in (
+        "/rifas/X/en-vivo",
+        "/rifas/X/en-vivo/presencia",
+        "/rifas/X/en-vivo/mio",
+        "/reservas/X/pagos",
+        "/rifas",
+        "/acceso/codigo/en-vivo/pulso",
+        "/rifas/X/fotos",
+        "/videos/X/vista",
+    ):
+        assert _frenos(ruta).get("todo-por-ip") == 6000, ruta
+
+
+def test_las_conexiones_de_la_api_caben_en_la_base() -> None:
+    """Dos copias de la API en `db.t4g.micro` (unas 80 conexiones) y lo que usa el proceso de trabajos."""
+    from app.core import db
+
+    parametros = _plantilla("50-servicios.yaml")["Parameters"]["MaximoApi"]
+    assert parametros["Default"] * db.POR_COPIA <= 70
+    grupos = (db.motor(), db.motor_aparte(), db.motor_en_vivo())
+    assert sum(m.pool.size() + m.pool._max_overflow for m in grupos) == db.POR_COPIA
+    assert f"hasta {db.POR_COPIA} conexiones" in parametros["Description"]
+    assert f"hasta {db.POR_COPIA} conexiones" in (PLANTILLAS.parent / "LEEME.md").read_text("utf-8")
 
 
 def test_el_despliegue_entrega_las_dos_tareas() -> None:
