@@ -6,6 +6,14 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · Lo que recaudó la pasarela, en el desembolso (P)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /admin/finanzas/desembolsos/{codigo}` | `liquidacion.recaudado_pasarela`: lo que la pasarela reportó de esa rifa, sin los contracargos. `null` si todavía no llega ningún corte. El panel ya no lo copia de lo vendido. |
+
 ## 31/12/2026 · Aprobar un video que la revisión frenó (P)
 
 Sin migración. Aditivo.

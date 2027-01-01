@@ -203,6 +203,9 @@ def test_partida_abierta_frena_el_desembolso(cliente, db):
     cliente.get(f"/admin/finanzas/conciliacion/{esc.rifa.codigo}", headers=esc.eq.camila.h)
     d = cliente.get(f"/admin/finanzas/desembolsos/{esc.rifa.codigo}", headers=esc.eq.sofia.h).json()
     assert d["acciones"]["aprobar"] == {"razon": "partidas_abiertas", "cantidad": 1}
+    # Lo recaudado es lo que reportó la pasarela (el pago de Laura, cobrado dos veces; los demás boletos no pasaron
+    # por ella): no se copia de lo vendido.
+    assert d["liquidacion"]["vendido"] == 880_000 and d["liquidacion"]["recaudado_pasarela"] == 160_000
     r = cliente.post(
         f"/admin/finanzas/desembolsos/{esc.rifa.codigo}/aprobacion", headers=esc.eq.sofia.h, json={"revisado": True}
     )

@@ -117,7 +117,7 @@ export function DesgloseDesembolso({ d }: { d: DetalleDesembolso }) {
               ? [{ concepto: "Recaudado", nota: cuantos, monto: l.vendido }]
               : [
                   { concepto: "Vendido", nota: cuantos, monto: l.vendido },
-                  { concepto: "Recaudado en la pasarela", nota: "falta conciliar", monto: l.recaudadoPasarela },
+                  ...(l.recaudadoPasarela === null ? [] : [{ concepto: "Recaudado en la pasarela", nota: l.conciliado ? undefined : "falta conciliar", monto: l.recaudadoPasarela }]),
                 ]),
             // Pagada por adelantado: no se descuenta, y lo que sobró vuelve más abajo.
             ...(l.comision > 0 || !l.devolucionComision ? [{ concepto: "Comisión de Clover", nota: `${porcentaje(l.comisionPorcentaje)} de lo vendido`, monto: l.comision, resta: true }] : []),

@@ -327,8 +327,7 @@ export function detalleDesembolso(x: J, pct: PorcentajesDinero): DetalleDesembol
     totalEmitido: numero(l.total_emitido) ?? boletos * precio,
     vendidos: numero(l.vendidos) ?? 0,
     vendido: numero(l.vendido) ?? 0,
-    // El recaudo de la pasarela por rifa no viene en el desembolso: se toma lo vendido (BRECHAS-api.md, A7).
-    recaudadoPasarela: numero(l.vendido) ?? 0,
+    recaudadoPasarela: numero(l.recaudado_pasarela) ?? null,
     conciliado: l.conciliado === true,
     comisionPorcentaje: pct.comision,
     // Solo lo que se descuenta aquí: si la pagó por adelantado, ya salió de su bolsillo.

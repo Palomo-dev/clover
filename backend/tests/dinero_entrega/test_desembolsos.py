@@ -55,6 +55,9 @@ def test_hasta_el_umbral_basta_una_aprobacion_de_otra_persona(cliente, db):
     # 10 vendidos + 1 de Laura: el desembolso queda muy por debajo de $ 20.000.000.
     esc, liq = _hasta_liquidar(cliente, db, vendidos_extra=10)
     assert liq["desembolso"] < 20_000_000
+    # Sin ningún corte leído no se dice cuánto recaudó la pasarela.
+    d = cliente.get(_url(esc), headers=esc.eq.camila.h).json()
+    assert d["liquidacion"]["recaudado_pasarela"] is None and d["liquidacion"]["vendido"] == 880_000
 
     def lo_que_ve_el_rifador() -> str:
         d = cliente.get(f"/rifador/rifas/{esc.rifa.codigo}/liquidacion", headers=esc.rifador.h).json()

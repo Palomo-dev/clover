@@ -1124,8 +1124,8 @@ export function liquidacion(l: C.LiquidacionSalida): Liquidacion {
     totalEmitido: l.total_emitido ?? 0,
     vendidos: l.boletos_vendidos,
     vendido: l.ventas,
-    // La API no expone el recaudo de la pasarela ni la conciliación por rifa (ver BRECHAS-api.md).
-    recaudadoPasarela: l.ventas,
+    // Esta ruta no dice qué reportó la pasarela: eso lo trae el desembolso.
+    recaudadoPasarela: null,
     conciliado: false,
     comisionPorcentaje: comisionPb !== undefined ? comisionPb / 100 : 0,
     comision: l.comision_causada,

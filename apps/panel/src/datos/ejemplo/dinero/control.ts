@@ -440,7 +440,7 @@ export function crearControl(ctx: Contexto, est: EstadoDinero, exportarTranspare
         autorizacion: r.autorizacion ?? "", precio: r.precio, boletos: r.boletos, totalEmitido: l.totalEmitido, premio: r.premio,
         premioPorcentaje: Math.round((r.premio / l.totalEmitido) * 10_000) / 100, polizaHasta: sumarDias(fechaDe(r.sorteo), 61),
       },
-      ventas: { vendidos: r.vendidos, recaudado: l.vendido, pasarela: l.recaudadoPasarela, estado: c ? conciliacionEstado(c) : "conciliado" },
+      ventas: { vendidos: r.vendidos, recaudado: l.vendido, pasarela: l.recaudadoPasarela ?? 0, estado: c ? conciliacionEstado(c) : "conciliado" },
       derechos: l.derechos,
       liquidacion: { vendido: l.vendido, comisionPorcentaje: l.comisionPorcentaje, comision: l.comision, pasarelaPorcentaje: l.pasarelaPorcentaje, pasarela: l.pasarela, neto: l.neto },
       comprobantes: comprobantes(r),
