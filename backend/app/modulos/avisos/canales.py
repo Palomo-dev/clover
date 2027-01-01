@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.config import obtener_settings
 from app.core.externos import elegir
 from app.modulos.acceso.modelos import MensajeSimulado
+from app.modulos.avisos import navegador
 from app.modulos.avisos.errores import ErrorCanal as ErrorCanal
 from app.modulos.avisos.proveedores import PushExpo, SmsInfobip, SmsTwilio
 
@@ -79,9 +80,11 @@ def registrar_sms(proveedor: ProveedorSms | None) -> None:
     _sms[:] = [proveedor] if proveedor is not None else []
 
 
-def push() -> ProveedorPush | None:
+def push(plataforma: str = "") -> ProveedorPush | None:
     if _push:
         return _push[0]
+    if plataforma == "web" and navegador.llave_publica():
+        return navegador.PushNavegador()
     return elegir(obtener_settings().push, PUSH, lambda: None)
 
 

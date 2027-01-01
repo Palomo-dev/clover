@@ -30,7 +30,7 @@ from app.modulos.acceso.notificador_correo import (
     politica_actual,
 )
 from app.modulos.acceso.plantilla_correo import componer, en_texto, pie_actual
-from app.modulos.avisos import canales, rebotes
+from app.modulos.avisos import canales, navegador, rebotes
 from app.modulos.avisos.configuracion import config_avisos
 from app.modulos.avisos.enlaces import para_app
 from app.modulos.avisos.modelos import AppAviso, Aviso, AvisoEnvio, CanalEnvio, EstadoEnvioAviso
@@ -165,6 +165,10 @@ def preparar(db: Session, aviso: Aviso, usuario: Usuario, correo: Correo | None 
         if tipo.pasajero and cuando > ahora:
             return
         for d in db.scalars(select(DispositivoPush).where(DispositivoPush.usuario_id == usuario.id)):
+            if d.plataforma == "web" and aviso.app != AppAviso.AMBAS:
+                navegador_suyo = navegador.leer(d.token)
+                if navegador_suyo and navegador_suyo.app != aviso.app:
+                    continue  # quien compra y también rifa: cada web recibe lo suyo
             _agregar(db, aviso, CanalEnvio.PUSH, d.token, {}, cuando)
 
 
@@ -265,11 +269,13 @@ def _enviar_al_celular(db: Session, fila: AvisoEnvio, aviso: Aviso) -> bool:
                     DispositivoPush.token == c["destino"], DispositivoPush.usuario_id == aviso.usuario_id
                 )
             )
-            push = canales.push()
+            push = canales.push(d.plataforma if d else "")
             if d is None or push is None:
                 _cerrar(fila, E.OMITIDO, "sin_dispositivo" if d is None else "sin_proveedor")
                 return False
-            datos = {"aviso": str(aviso.id), "app": aviso.app, "enlace": para_app(aviso.enlace, aviso.app)}
+            # Las webs abren `ruta` tal como viene; las apps, la suya.
+            enlace = (aviso.enlace or {}).get("ruta") if d.plataforma == "web" else para_app(aviso.enlace, aviso.app)
+            datos = {"aviso": str(aviso.id), "app": aviso.app, "enlace": enlace}
             proveedor_id = push.enviar(db, d.token, d.plataforma, aviso.titulo, aviso.detalle, datos, str(fila.id))
     except canales.ErrorCanal as e:
         if e.destino_invalido and fila.canal == CanalEnvio.PUSH and d is not None:

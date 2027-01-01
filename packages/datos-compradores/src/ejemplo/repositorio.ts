@@ -1293,6 +1293,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       await pausa();
     },
 
+    async llaveNavegador() {
+      return null;
+    },
+
     async cerrarSesion() {
       await pausa();
       e.sesion = false;

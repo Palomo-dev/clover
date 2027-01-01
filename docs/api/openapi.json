@@ -79141,6 +79141,98 @@
         }
       }
     },
+    "/avisos/navegador": {
+      "get": {
+        "tags": [
+          "Avisos"
+        ],
+        "summary": "Con qué llave se suscribe el navegador a las notificaciones",
+        "description": "La suscripción se guarda con `POST /usuarios/yo/dispositivos`, plataforma «web» y este token: el JSON `{\"u\": endpoint, \"p\": p256dh, \"a\": auth, \"app\": \"compradores\" | \"rifadores\"}` en base64url sin relleno.",
+        "operationId": "llave_del_navegador_avisos_navegador_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlaveNavegador"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/avisos": {
       "get": {
         "tags": [
@@ -106911,9 +107003,10 @@
         "properties": {
           "token": {
             "type": "string",
-            "maxLength": 400,
+            "maxLength": 1600,
             "minLength": 8,
-            "title": "Token"
+            "title": "Token",
+            "description": "Con «web»: ver GET /avisos/navegador"
           },
           "plataforma": {
             "type": "string",
@@ -112029,6 +112122,27 @@
           "resultado"
         ],
         "title": "Llamada"
+      },
+      "LlaveNavegador": {
+        "properties": {
+          "llave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llave",
+            "description": "`applicationServerKey` para `pushManager.subscribe`. null: las webs no reciben notificaciones"
+          }
+        },
+        "type": "object",
+        "required": [
+          "llave"
+        ],
+        "title": "LlaveNavegador"
       },
       "LugarEntrada": {
         "properties": {

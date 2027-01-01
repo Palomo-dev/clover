@@ -118,6 +118,7 @@ export const OPERACIONES_API = [
   'obtenerSesion',
   'cerrarSesion',
   'registrarTelefono',
+  'llaveNavegador',
   'obtenerReglas',
   'fechasDeLoteria',
   'obtenerCategorias',
@@ -1498,6 +1499,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       await conSesion('/usuarios/yo/dispositivos', { method: 'POST', json: { token, plataforma } });
       telefono = token;
     },
+    llaveNavegador: async () => (await pedir<C.LlaveNavegador>('/avisos/navegador')).llave,
     cerrarSesion: async () => {
       const t = leerToken();
       const suyo = telefono;
@@ -1507,8 +1509,8 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
       // Primero se avisa al servidor (la llamada lleva el token) y enseguida se borra aquí: sin conexión también se sale.
       const aviso = t
         ? (suyo ? pedir(`/usuarios/yo/dispositivos/${encodeURIComponent(suyo)}`, { method: 'DELETE' }).catch(() => undefined) : Promise.resolve())
-            // El token ya se borró de aquí: va puesto, para que la sesión se cierre después de quitar el teléfono.
-            .then(() => pedir('/acceso/sesiones/actual', { method: 'DELETE', ...(suyo ? { headers: { Authorization: `Bearer ${t}` } } : {}) }))
+            // El token (o la marca de la cookie) ya se borró de aquí: va puesto, para que la sesión se cierre después de quitar el teléfono.
+            .then(() => pedir('/acceso/sesiones/actual', { method: 'DELETE', ...(suyo ? (opciones.sesionEnCookie ? { credentials: 'include' as const, headers: { 'X-Clover-App': 'rifadores' } } : { headers: { Authorization: `Bearer ${t}` } }) : {}) }))
             .catch(() => undefined)
         : undefined;
       guardar(null);

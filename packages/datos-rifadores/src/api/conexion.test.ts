@@ -45,6 +45,26 @@ const EVIDENCIAS = [
   { tipo: 'propiedad', archivo_ref: 'ARC-P', datos: {} },
 ];
 
+describe('notificaciones de este navegador', () => {
+  it('al salir se quita de la cuenta y después se cierra la sesión, con su cookie', async () => {
+    const hechas: [string, RequestInit | undefined][] = [];
+    let marca: string | null = 'hay-sesion';
+    const falsa = (async (u: string | URL | Request, init?: RequestInit) => {
+      hechas.push([`${init?.method ?? 'GET'} ${new URL(String(u)).pathname}`, init]);
+      return Response.json({});
+    }) as typeof fetch;
+    const repo = crearRepositorioApi({ baseUrl: 'http://api.prueba', fetch: falsa, sesionEnCookie: true, token: () => marca, guardarToken: (t) => void (marca = t) });
+    await repo.registrarTelefono('este-navegador', 'web');
+    await repo.cerrarSesion();
+    expect(hechas.map(([c]) => c)).toEqual(['POST /usuarios/yo/dispositivos', 'DELETE /usuarios/yo/dispositivos/este-navegador', 'DELETE /acceso/sesiones/actual']);
+    const cierre = hechas[2]?.[1];
+    expect(cierre?.credentials).toBe('include');
+    expect(new Headers(cierre?.headers).get('X-Clover-App')).toBe('rifadores');
+    expect(new Headers(cierre?.headers).get('Authorization')).toBeNull();
+    expect(marca).toBeNull();
+  });
+});
+
 describe('enviar una rifa: la ruta depende del nivel de garantías', () => {
   it('«Verificada por Clover» se envía sin pago previo', async () => {
     const a = api({ ...comunes, 'GET /rifador/rifas/RF-1': detalle({ estado: 'borrador' }), 'POST /rifador/rifas/RF-1/envio': detalle({ estado: 'en_revision' }) });

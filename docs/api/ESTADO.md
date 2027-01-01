@@ -711,6 +711,7 @@ Además, implementados fuera del plan:
 - `GET /admin/sorteos/proximos`
 - `GET /admin/sorteos/proximos/{codigo}`
 - `GET /admin/verificaciones/{verificacion_id}`
+- `GET /avisos/navegador`
 - `GET /buscar`
 - `GET /cuenta/rifas-guardadas`
 - `GET /identidad/avance`

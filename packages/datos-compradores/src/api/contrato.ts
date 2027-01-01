@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 594 esquemas · 741 operaciones (686 «listo») · 0 rutas pendientes
+ * 595 esquemas · 742 operaciones (686 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -1963,6 +1963,7 @@ export interface Diferencia {
 }
 
 export interface DispositivoEntrada {
+  /** Con «web»: ver GET /avisos/navegador. */
   token: string;
   plataforma: 'ios' | 'android' | 'web';
 }
@@ -2942,6 +2943,11 @@ export interface Llamada {
   resultado: 'va_a_entregar' | 'no_va_a_entregar' | 'no_contesto';
   /** Qué dijo. Obligatoria si contestó. */
   nota?: string | null;
+}
+
+export interface LlaveNavegador {
+  /** `applicationServerKey` para `pushManager.subscribe`. null: las webs no reciben notificaciones. */
+  llave: string | null;
 }
 
 /** Dónde se vende la rifa. Queda fijo al publicar. */
@@ -14262,6 +14268,14 @@ export interface Operaciones {
     cuerpo: CuerpoSimular;
     salida: Record<string, unknown>;
   };
+  /** Con qué llave se suscribe el navegador a las notificaciones · fuera_del_plan */
+  'GET /avisos/navegador': {
+    ruta: never;
+    consulta: never;
+    encabezados: never;
+    cuerpo: never;
+    salida: LlaveNavegador;
+  };
   /** Mis avisos, del más nuevo al más viejo · C16 · listo */
   'GET /avisos': {
     ruta: never;
@@ -16632,6 +16646,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /admin/transparencia/autoridad/transmisiones': { metodo: 'GET', ruta: '/admin/transparencia/autoridad/transmisiones', operacion: 'transmisiones_admin_transparencia_autoridad_transmisiones_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/transparencia/autoridad/transmisiones/{codigo}': { metodo: 'GET', ruta: '/admin/transparencia/autoridad/transmisiones/{codigo}', operacion: 'reporte_transmision_admin_transparencia_autoridad_transmisiones__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/transparencia/ensayo/simular': { metodo: 'POST', ruta: '/admin/transparencia/ensayo/simular', operacion: 'simular_admin_transparencia_ensayo_simular_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /avisos/navegador': { metodo: 'GET', ruta: '/avisos/navegador', operacion: 'llave_del_navegador_avisos_navegador_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'GET /avisos': { metodo: 'GET', ruta: '/avisos', operacion: 'listar_avisos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /avisos/no-leidos': { metodo: 'GET', ruta: '/avisos/no-leidos', operacion: 'contar_avisos_no_leidos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /avisos/lectura': { metodo: 'POST', ruta: '/avisos/lectura', operacion: 'leer_todos_avisos_lectura_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },

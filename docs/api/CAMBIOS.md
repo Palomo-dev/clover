@@ -6,6 +6,15 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · Notificaciones en las dos webs (CW, RW)
+
+Migración `0078`: `dispositivos_push.token` admite 1.600 caracteres. Se enciende con `CLOVER_WEB_PUSH_LLAVE`.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /avisos/navegador` | Nuevo, sin sesión. `llave`: la que pide el navegador para suscribirse. `null`: el servidor no manda notificaciones a las webs. |
+| `POST /usuarios/yo/dispositivos` | Con `plataforma: "web"`, el token es el JSON `{"u": endpoint, "p": p256dh, "a": auth, "app": "compradores" \| "rifadores"}` en base64url. Cada web recibe solo lo suyo, más lo de la cuenta. |
+
 ## 01/01/2027 · El rifador vuelve al resumen después de pagar por adelantado (RW)
 
 Sin migración.

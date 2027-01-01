@@ -204,6 +204,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     obtenerSesion: () => esperar<Sesion>({ rifador, hoy: D.HOY, ensayo: opciones.ensayo ?? false }),
     cerrarSesion: () => Promise.resolve(),
     registrarTelefono: () => Promise.resolve(),
+    llaveNavegador: () => Promise.resolve(null),
     obtenerReglas: () => esperar(reglas),
     fechasDeLoteria: (id, desde, hasta) => esperar(D.fechasDeLoteriaEjemplo(id, desde, hasta)),
     revisarRegistro: ({ tipoPersona, persona }) => {

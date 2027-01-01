@@ -18,6 +18,7 @@ os.environ["CLOVER_LOG_NIVEL"] = "WARNING"
 os.environ["CLOVER_OTP_REENVIO_SEGUNDOS"] = "0"
 # Las pruebas de negocio usan documentos inventados; el lector y el rostro de verdad se prueban en tests/identidad.
 os.environ["CLOVER_LECTOR_DOCUMENTO"] = "simulado"
+os.environ["CLOVER_WEB_PUSH_LLAVE"] = ""  # nunca se le escribe al navegador de nadie
 os.environ["CLOVER_IDENTIDAD"] = "simulado"
 os.environ["CLOVER_ANALISIS"] = "simulado"
 # Ninguna prueba lee la página de una lotería: las de `test_lectura_resultados.py` traen las suyas guardadas.

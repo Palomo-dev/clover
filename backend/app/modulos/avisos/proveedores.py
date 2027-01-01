@@ -34,6 +34,9 @@ class ConfigCelular(BaseSettings):
     infobip_url: str = ""  # la dirección propia de la cuenta: xxxxx.api.infobip.com
     infobip_llave: SecretStr = SecretStr("")
     infobip_remitente: str = ""
+    # Notificaciones de las webs (avisos/navegador.py). Vacía: las webs no piden el permiso para esto.
+    web_push_llave: SecretStr = SecretStr("")
+    web_push_contacto: str = "https://goclover.app"  # a quién le escribe el servicio del navegador si algo anda mal
 
 
 @lru_cache

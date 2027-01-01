@@ -1680,6 +1680,10 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       telefono = token;
     },
 
+    async llaveNavegador() {
+      return (await llamar('GET /avisos/navegador')).llave;
+    },
+
     async cerrarSesion() {
       cerrando = true;
       const suyo = telefono;

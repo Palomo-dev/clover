@@ -187,7 +187,9 @@ export interface RepositorioRifadores extends ServiciosRifador {
   /** Cierra la sesión: la anula en el servidor y borra el token del equipo, aunque no haya conexión. */
   cerrarSesion(): Promise<void>;
   /** A dónde mandar las notificaciones de esta cuenta. Al cerrar la sesión, este teléfono deja de recibirlas. */
-  registrarTelefono(token: string, plataforma: 'ios' | 'android'): Promise<void>;
+  registrarTelefono(token: string, plataforma: 'ios' | 'android' | 'web'): Promise<void>;
+  /** Con qué llave se suscribe el navegador a las notificaciones. null: el servidor no las manda a la web. */
+  llaveNavegador(): Promise<string | null>;
   obtenerReglas(): Promise<ReglasRifa>;
   /** Los días en que juega esa lotería entre las dos fechas, con los festivos ya corridos. Los da el servidor. */
   fechasDeLoteria(loteria: IdLoteria, desde: FechaISO, hasta: FechaISO): Promise<FechaDeLoteria[]>;

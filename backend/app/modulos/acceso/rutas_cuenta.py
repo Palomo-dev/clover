@@ -113,7 +113,7 @@ class ConfirmacionContacto(SolicitudContacto):
 
 
 class DispositivoEntrada(BaseModel):
-    token: str = Field(min_length=8, max_length=400)
+    token: str = Field(min_length=8, max_length=1600, description="Con «web»: ver GET /avisos/navegador")
     plataforma: Literal["ios", "android", "web"]
 
 

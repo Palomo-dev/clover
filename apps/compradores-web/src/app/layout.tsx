@@ -30,6 +30,7 @@ import '@/estilos/celular-compra.css';
 import '@/estilos/celular-boletos.css';
 import '@/estilos/celular-social.css';
 import '@/estilos/celular-cuenta.css';
+import { AvisosDelNavegador } from '@/datos/avisos-navegador';
 import { ProveedorControl } from '@/datos/control';
 import { ProveedorDatos } from '@/datos/proveedor';
 import { ProveedorIdiomaApp } from '@/idiomas';
@@ -49,6 +50,7 @@ export default function RaizLayout({ children }: { children: ReactNode }) {
           Saltar al contenido
         </a>
         <ProveedorDatos>
+          <AvisosDelNavegador />
           {/* Las pantallas leen ?demo= con useSearchParams: el límite de Suspense va aquí. */}
           <Suspense>
             <ProveedorIdiomaApp>

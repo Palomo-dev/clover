@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 674 rutas · 594 esquemas
+// Clover API 0.1.0 · 675 rutas · 595 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -1997,6 +1997,7 @@ export interface Diferencia {
 }
 
 export interface DispositivoEntrada {
+  /** Con «web»: ver GET /avisos/navegador */
   token: string;
   plataforma: "ios" | "android" | "web";
 }
@@ -2942,6 +2943,11 @@ export interface Llamada {
   resultado: "va_a_entregar" | "no_va_a_entregar" | "no_contesto";
   /** Qué dijo. Obligatoria si contestó */
   nota?: string | null;
+}
+
+export interface LlaveNavegador {
+  /** `applicationServerKey` para `pushManager.subscribe`. null: las webs no reciben notificaciones */
+  llave: string | null;
 }
 
 export interface LoteriaSalida_catalogo {
@@ -6835,6 +6841,7 @@ export const RUTAS = {
   "GET /admin/transparencia/autoridad/transmisiones": "Record<string, unknown>[]",
   "GET /admin/transparencia/autoridad/transmisiones/{codigo}": "Record<string, unknown>",
   "POST /admin/transparencia/ensayo/simular": "Record<string, unknown>",
+  "GET /avisos/navegador": "LlaveNavegador",
   "GET /avisos": "Pagina_AvisoSalida_",
   "GET /avisos/no-leidos": "AvisosNoLeidos",
   "POST /avisos/lectura": "AvisosNoLeidos",
