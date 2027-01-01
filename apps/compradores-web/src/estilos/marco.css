@@ -38,7 +38,8 @@ body.cl-app{background:var(--cl-pagina)}
 /* Con la página ya abajo, se recoge en una píldora de vidrio: 16 + 72 = los mismos 88 */
 .cw-sup.is-bajo{height:72px;margin:16px 24px 0;padding:0 12px}
 .cw-cabeza-fija:has(> .is-bajo){pointer-events:none;margin-bottom:0}
-.cw-cabeza-fija > .is-bajo{pointer-events:auto}
+/* `> *` y no solo la píldora: en celular la barra de escritorio sigue ahí, escondida, y apagaba la cabecera al bajar */
+.cw-cabeza-fija > *{pointer-events:auto}
 
 /* Negro, solo Descubrir */
 .cw-sitio--oscuro{background:#000}
