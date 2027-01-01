@@ -79,7 +79,7 @@ describe('TecladoDelCelular', () => {
     expect(window.scrollBy).toHaveBeenCalledTimes(1);
   });
 
-  it('al bajar hasta el final con el teclado abierto, sigue abierto: los botones no vuelven a flotar', async () => {
+  it('al bajar hasta el final con el teclado abierto, sigue abierto: la bandeja no aparece flotando', async () => {
     const { campo } = montar();
     campo.focus();
     await avisar({ height: 380 });
@@ -88,23 +88,65 @@ describe('TecladoDelCelular', () => {
     expect(raiz.style.getPropertyValue('--cl-teclado')).toBe('0px');
   });
 
-  it('si el botón de enviar cabe con el campo, muestra los dos', async () => {
-    const r = render(
-      <form>
-        <input aria-label="Celular" />
-        <button type="submit">Enviar código</button>
-        <TecladoDelCelular />
-      </form>,
-    );
-    const lugar = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
-    const campo = r.getByLabelText('Celular');
-    campo.getBoundingClientRect = lugar(150, 206);
-    r.getByRole('button').getBoundingClientRect = lugar(290, 346);
+  const lugar = (e: Element, top: number, bottom: number) => {
+    e.getBoundingClientRect = () => ({ top, bottom, width: 300, height: bottom - top }) as DOMRect;
+  };
+  const escribir = async (campo: HTMLElement, cambio: Partial<typeof vista> = {}) => {
     campo.focus();
-    await avisar({ height: 320 });
+    await avisar({ height: 380, ...cambio });
     await new Promise((listo) => setTimeout(listo, 200));
-    // El campo ya se ve (queda libre debajo); falta subir el botón: 346 - (320 - 16) = 42. Cabe si no pasa de 210.
-    expect(window.scrollBy).toHaveBeenCalledWith({ top: 42, behavior: 'instant' });
+  };
+
+  it('si Safari corrió la página y no hacía falta, vuelve y se ve la cabecera', async () => {
+    const { campo } = montar();
+    lugar(campo, 150, 206);
+    await escribir(campo, { offsetTop: 90 });
+    expect(window.scrollTo).toHaveBeenCalledTimes(2);
+    expect(window.scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('si el campo solo se ve con la página corrida, la deja', async () => {
+    const { campo } = montar();
+    lugar(campo, 400, 456);
+    await escribir(campo, { offsetTop: 300 });
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('aunque Safari diga que la página termina más arriba, sabe que el teclado está abierto', async () => {
+    const { campo } = montar();
+    await avisar({ height: 700 });
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue({ top: 300, bottom: 400 } as DOMRect);
+    await escribir(campo);
+    expect(raiz.dataset['teclado']).toBe('');
+  });
+
+  describe('bajar con el dedo mientras se escribe', () => {
+    const arrastrar = (donde: Element, dx: number, dy: number) => {
+      const tocar = (tipo: string, x: number, y: number) => {
+        const e = Object.assign(new Event(tipo, { bubbles: true, cancelable: true }), { touches: [{ clientX: x, clientY: y }] });
+        donde.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      tocar('touchstart', 100, 300);
+      return tocar('touchmove', 100 + dx, 300 + dy);
+    };
+    const pagina = async (fin: number) => {
+      const m = montar();
+      lugar(m.campo, 150, 206);
+      lugar(m.casilla, fin - 24, fin);
+      await escribir(m.campo);
+      return m.campo;
+    };
+    it('si ya se ve todo, la página no baja a un hueco; hacia arriba y de lado, sí se mueve', async () => {
+      const campo = await pagina(300);
+      expect([arrastrar(campo, 0, -40), arrastrar(campo, 0, 40), arrastrar(campo, 60, -10)]).toEqual([true, false, false]);
+    });
+    it('si falta algo por ver, baja', async () => expect(arrastrar(await pagina(600), 0, -40)).toBe(false));
+    it('con el teclado cerrado no se toca', async () => {
+      const campo = await pagina(300);
+      await avisar({ height: 700 });
+      expect(arrastrar(campo, 0, -40)).toBe(false);
+    });
   });
 
   it('una casilla no abre teclado', async () => {

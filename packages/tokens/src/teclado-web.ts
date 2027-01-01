@@ -1,7 +1,7 @@
 /**
  * El teclado del celular en las dos webs. Al abrirse no encoge la página: la tapa, con lo pegado abajo. Aquí se mide cuánto
- * tapa y se deja en `--cl-teclado` y `data-teclado` de la raíz. Con eso (`estilos/teclado.css`) los botones de abajo dejan de
- * flotar y quedan al final del formulario, y las hojas y las cajas de escribir suben.
+ * tapa y se deja en `--cl-teclado` y `data-teclado` de la raíz. Con eso (`estilos/teclado.css`) la bandeja de abajo queda
+ * escondida mientras se escribe, como si el teclado la tapara, y suben solo las hojas y las cajas de escribir.
  *
  * Desde la versión 26, Safari en iPhone pone encima del teclado una barra (flechas, ✓ y la dirección) que flota sobre la página
  * y no se descuenta de lo que dice que se ve. `--cl-barra-teclado` es lo que ocupa: ahí no se deja nada que haya que tocar.
@@ -14,10 +14,8 @@ const BARRA = '--cl-barra-teclado';
 const ALTO_BARRA = 96;
 /** Menos que esto no es un teclado: son las barras del navegador al aparecer y esconderse. */
 const MINIMO = 120;
-/** Lo que se deja libre bajo el campo para que la bandeja no lo tape. */
+/** Lo que se deja libre entre el campo y el teclado: la barra de Safari, con la ayuda o el error del campo encima. */
 const AIRE = 150;
-/** Lo que ocupa la cabecera pegada arriba, con el nombre del campo debajo. */
-const CABECERA = 110;
 /** De un campo más alto que el espacio que queda, se muestra el comienzo. */
 const RENGLONES = 110;
 const SIN_TECLADO = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
@@ -50,6 +48,19 @@ function capaFija(e: Element): Element | null {
   return null;
 }
 
+/** Dónde termina lo que hay escrito en la página, sin contar lo que flota. */
+function finDelContenido(): number {
+  let fin = -Infinity;
+  for (const e of document.body.querySelectorAll('input,textarea,button,a,p,span,b,small,label,h1,h2,h3,li,img,svg')) {
+    const { bottom, width, height } = e.getBoundingClientRect();
+    if (bottom <= fin || width < 2 || height < 2) continue;
+    let flota = getComputedStyle(e).visibility === 'hidden';
+    for (let x: Element | null = e; !flota && x && x !== document.body; x = x.parentElement) flota = /fixed|sticky/.test(getComputedStyle(x).position);
+    if (!flota) fin = bottom;
+  }
+  return fin;
+}
+
 /** Empieza a mirar el teclado. Devuelve cómo dejar de hacerlo. */
 export function vigilarTeclado(): () => void {
   const vista = typeof window === 'undefined' ? null : window.visualViewport;
@@ -66,11 +77,13 @@ export function vigilarTeclado(): () => void {
   let abierto = false;
   let alto = 0;
   let cuadro = 0;
+  /** Lo que se ve sin teclado, con el ancho de ese momento. */
+  let completa = { ancho: 0, alto: 0 };
   let reloj: ReturnType<typeof setTimeout> | undefined;
 
-  /** En iPhone, al cerrar el teclado la página puede quedar corrida, con una franja vacía abajo: moverla la acomoda. */
+  /** El navegador dejó la página corrida: moverla un punto y devolverla la acomoda. */
   const acomodar = () => {
-    if (abierto || vista.offsetTop <= 0 || Math.abs(vista.scale - 1) > 0.05) return;
+    if (vista.offsetTop <= 0 || Math.abs(vista.scale - 1) > 0.05) return;
     const { scrollX: x, scrollY: y } = window;
     window.scrollTo({ left: x, top: y + 1, behavior: 'instant' });
     window.scrollTo({ left: x, top: y, behavior: 'instant' });
@@ -84,18 +97,41 @@ export function vigilarTeclado(): () => void {
       return;
     }
     const { top, bottom } = campo.getBoundingClientRect();
+    // Safari corre la vista para centrar el campo y esconde la cabecera y el título. Si el campo se ve sin eso, se devuelve.
+    if (vista.offsetTop > 0 && bottom <= vista.height - AIRE) {
+      acomodar();
+      return;
+    }
     const fin = vista.offsetTop + vista.height;
-    let sobra = Math.min(bottom, top + RENGLONES) - (fin - AIRE);
-    // Si el botón de enviar cabe con el campo (un solo dato), se muestran los dos.
-    const boton = campo.closest('form')?.querySelector('[type=submit]')?.getBoundingClientRect();
-    if (boton && boton.bottom - top < vista.height - barra - CABECERA) sobra = Math.max(sobra, boton.bottom - (fin - barra - 16));
+    const sobra = Math.min(bottom, top + RENGLONES) - (fin - AIRE);
     if (sobra > 0) window.scrollBy({ top: sobra, behavior: 'instant' });
+  };
+
+  /**
+   * Con el teclado abierto, Safari deja bajar la página el alto del teclado aunque ya se vea entera, y queda un hueco. En las
+   * apps no se puede: aquí, si no falta nada por ver, el dedo tampoco baja.
+   */
+  let dedo: { x: number; y: number } | null = null;
+  const alTocar = (e: TouchEvent) => {
+    const t = e.touches[0];
+    dedo = null;
+    if (!abierto || !t || e.touches.length > 1 || !(e.target instanceof Element) || e.target instanceof HTMLTextAreaElement || capaFija(e.target)) return;
+    if (finDelContenido() <= vista.offsetTop + vista.height - barra - 16) dedo = { x: t.clientX, y: t.clientY };
+  };
+  const alMover = (e: TouchEvent) => {
+    const t = e.touches[0];
+    if (!dedo || !t || !e.cancelable) return;
+    const baja = dedo.y - t.clientY;
+    if (baja > 0 && baja > Math.abs(dedo.x - t.clientX)) e.preventDefault();
   };
 
   const medir = () => {
     cuadro = 0;
     const fondo = sonda.getBoundingClientRect().bottom;
-    const ahora = seEscribe(document.activeElement) && tecladoAbierto(fondo, vista);
+    if (completa.ancho !== window.innerWidth) completa = { ancho: window.innerWidth, alto: 0 };
+    completa.alto = Math.max(completa.alto, vista.height);
+    // Con la página corrida, Safari no siempre dice igual dónde termina: también cuenta cuánto se encogió lo que se ve.
+    const ahora = seEscribe(document.activeElement) && tecladoAbierto(Math.max(fondo, completa.alto), vista);
     const nuevo = ahora ? altoDelTeclado(fondo, vista) : 0;
     if (ahora === abierto && nuevo === alto) return;
     const antes = abierto;
@@ -109,7 +145,11 @@ export function vigilarTeclado(): () => void {
       delete raiz.dataset['teclado'];
     }
     if (abierto === antes) return;
+    // Solo mientras se escribe: un oyente que puede frenar el dedo hace más lento el desplazamiento.
+    if (abierto) document.addEventListener('touchmove', alMover, { passive: false });
+    else document.removeEventListener('touchmove', alMover);
     clearTimeout(reloj);
+    // Al cerrar, puede quedar corrida, con una franja vacía abajo.
     reloj = abierto ? setTimeout(mostrarCampo, 120) : setTimeout(acomodar, 350);
   };
   const pedir = () => {
@@ -123,15 +163,19 @@ export function vigilarTeclado(): () => void {
     reloj = setTimeout(mostrarCampo, 120);
   };
 
+  medir();
   vista.addEventListener('resize', pedir);
   vista.addEventListener('scroll', pedir);
   document.addEventListener('focusin', enfocar);
   document.addEventListener('focusout', pedir);
+  document.addEventListener('touchstart', alTocar, { passive: true });
   return () => {
     vista.removeEventListener('resize', pedir);
     vista.removeEventListener('scroll', pedir);
     document.removeEventListener('focusin', enfocar);
     document.removeEventListener('focusout', pedir);
+    document.removeEventListener('touchstart', alTocar);
+    document.removeEventListener('touchmove', alMover);
     cancelAnimationFrame(cuadro);
     clearTimeout(reloj);
     sonda.remove();
