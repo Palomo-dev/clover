@@ -8,6 +8,9 @@
  *
  * Para mostrar lo del final, el navegador corre la vista sobre el teclado sin que la página crezca. Por eso a la página no se le
  * suma el alto del teclado (quedaría un hueco), y que la vista esté corrida no quiere decir que el teclado se cerró.
+ *
+ * Como en las apps, bajando hasta el final se llega al botón sin cerrar el teclado: la bandeja pasa a ser lo último de la página
+ * (`data-al-final`). Si no se puede (está en una hoja, tiene el campo adentro), sigue escondida hasta tocar el ✓.
  */
 const VARIABLE = '--cl-teclado';
 const BARRA = '--cl-barra-teclado';
@@ -18,6 +21,11 @@ const MINIMO = 120;
 const AIRE = 150;
 /** De un campo más alto que el espacio que queda, se muestra el comienzo. */
 const RENGLONES = 110;
+const AL_FINAL = 'data-al-final';
+/** Lo que mide la bandeja, lo que hay que correrla si no cuelga de la página, y lo que se deja debajo de ella. */
+const ALTO_BANDEJA = '--cl-alto-bandeja';
+const CORRE_BANDEJA = '--cl-corre-bandeja';
+const DEBAJO = '--cl-debajo-bandeja';
 const SIN_TECLADO = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
 
 export function barraSobreElTeclado(agente: string): number {
@@ -61,8 +69,21 @@ function finDelContenido(): number {
   return fin;
 }
 
-/** Empieza a mirar el teclado. Devuelve cómo dejar de hacerlo. */
-export function vigilarTeclado(): () => void {
+/** La bandeja de la página, si hay una sola y nada la recorta. */
+function bandejaSuelta(bandejas: string): HTMLElement | null {
+  if (!bandejas) return null;
+  const [una, otra] = [...document.querySelectorAll<HTMLElement>(bandejas)].filter((b) => b.getClientRects().length > 0);
+  if (!una || otra || una.contains(document.activeElement) || (una.parentElement && capaFija(una.parentElement))) return null;
+  for (let x = una.parentElement; x && x !== document.body; x = x.parentElement) {
+    const { position, overflowX, overflowY } = getComputedStyle(x);
+    if (/auto|scroll/.test(overflowY) && x.scrollHeight > x.clientHeight + 1) return null;
+    if (/relative|absolute|sticky/.test(position) && /hidden|clip|auto|scroll/.test(overflowX + overflowY)) return null;
+  }
+  return una;
+}
+
+/** Empieza a mirar el teclado. `bandejas`: las de abajo, las mismas de `estilos/teclado.css`. Devuelve cómo dejar de hacerlo. */
+export function vigilarTeclado(bandejas = ''): () => void {
   const vista = typeof window === 'undefined' ? null : window.visualViewport;
   if (!vista) return () => undefined;
   const raiz = document.documentElement;
@@ -89,6 +110,55 @@ export function vigilarTeclado(): () => void {
     window.scrollTo({ left: x, top: y, behavior: 'instant' });
   };
 
+  let bandeja: HTMLElement | null = null;
+  const mideBandeja = () => {
+    if (bandeja) raiz.style.setProperty(ALTO_BANDEJA, `${bandeja.offsetHeight}px`);
+  };
+  const tamano = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(mideBandeja);
+  const quitarDelFinal = () => {
+    tamano?.disconnect();
+    bandeja?.removeAttribute(AL_FINAL);
+    bandeja = null;
+    delete raiz.dataset['bandeja'];
+    for (const v of [ALTO_BANDEJA, CORRE_BANDEJA]) raiz.style.removeProperty(v);
+  };
+  const ponerAlFinal = () => {
+    const nueva = bandejaSuelta(bandejas);
+    if (nueva === bandeja) return;
+    quitarDelFinal();
+    if (!nueva) return;
+    bandeja = nueva;
+    bandeja.setAttribute(AL_FINAL, '');
+    raiz.dataset['bandeja'] = '';
+    mideBandeja();
+    if (bandeja.getBoundingClientRect().width < document.body.getBoundingClientRect().width - 2) {
+      quitarDelFinal();
+      return;
+    }
+    colocar();
+    tamano?.observe(bandeja);
+  };
+  /** Si cuelga de otra caja de la página y no de la página misma, se corre la diferencia. */
+  const colocar = () => {
+    if (!bandeja) return;
+    raiz.style.removeProperty(CORRE_BANDEJA);
+    const corre = Math.round(bandeja.getBoundingClientRect().bottom - (document.body.getBoundingClientRect().bottom - debajo));
+    if (corre) raiz.style.setProperty(CORRE_BANDEJA, `${corre}px`);
+  };
+
+  /**
+   * Safari deja bajar un tramo después del final de la página, y ahí cabe su barra: por eso debajo de la bandeja no se deja nada.
+   * En un teléfono donde ese tramo no alcance, se deja lo que falte. Solo crece, para que la página no salte.
+   */
+  let debajo = 0;
+  const dejarDebajo = (falta: number) => {
+    const nuevo = Math.min(barra, Math.round(falta));
+    if (nuevo <= debajo) return;
+    debajo = nuevo;
+    raiz.style.setProperty(DEBAJO, `${debajo}px`);
+    colocar();
+  };
+
   const mostrarCampo = () => {
     const campo = document.activeElement;
     if (!abierto || !seEscribe(campo)) return;
@@ -104,7 +174,14 @@ export function vigilarTeclado(): () => void {
     }
     const fin = vista.offsetTop + vista.height;
     const sobra = Math.min(bottom, top + RENGLONES) - (fin - AIRE);
-    if (sobra > 0) window.scrollBy({ top: sobra, behavior: 'instant' });
+    if (sobra <= 0) return;
+    window.scrollBy({ top: sobra, behavior: 'instant' });
+    // Ya no había más página: se deja lugar para que la barra no tape el último campo.
+    const caja = campo.getBoundingClientRect();
+    const tapado = Math.min(caja.bottom, caja.top + RENGLONES) - (vista.offsetTop + vista.height - barra - 8);
+    if (!bandeja || !barra || tapado <= 0) return;
+    dejarDebajo(debajo + tapado);
+    window.scrollBy({ top: tapado, behavior: 'instant' });
   };
 
   /**
@@ -112,17 +189,46 @@ export function vigilarTeclado(): () => void {
    * apps no se puede: aquí, si no falta nada por ver, el dedo tampoco baja.
    */
   let dedo: { x: number; y: number } | null = null;
+  /** Cuánto va bajada la página, contando lo que Safari corre la vista. */
+  const bajada = () => vista.offsetTop - document.body.getBoundingClientRect().top;
+  let gesto: { desde: number; y: number; baja: number } | null = null;
+  let quieta: ReturnType<typeof setTimeout> | undefined;
+  /** El dedo pidió bajar más de lo que la página bajó: es el final. Se mira si la bandeja quedó por encima de la barra. */
+  const alParar = () => {
+    quieta = undefined;
+    if (abierto && bandeja && gesto && gesto.baja > 24 && bajada() - gesto.desde < gesto.baja - 8)
+      dejarDebajo(barra - (vista.offsetTop + vista.height - document.body.getBoundingClientRect().bottom));
+    gesto = null;
+  };
+  const esperarQuieta = () => {
+    clearTimeout(quieta);
+    quieta = setTimeout(alParar, 300);
+  };
+  const alSoltar = () => {
+    if (gesto) esperarQuieta();
+  };
+  const alBajar = () => {
+    if (quieta !== undefined) esperarQuieta();
+  };
   const alTocar = (e: TouchEvent) => {
     const t = e.touches[0];
     dedo = null;
+    gesto = null;
+    clearTimeout(quieta);
+    quieta = undefined;
+    if (abierto && barra && bandeja && t && e.touches.length === 1) gesto = { desde: bajada(), y: t.clientY, baja: 0 };
     if (!abierto || !t || e.touches.length > 1 || !(e.target instanceof Element) || e.target instanceof HTMLTextAreaElement || capaFija(e.target)) return;
     if (finDelContenido() <= vista.offsetTop + vista.height - barra - 16) dedo = { x: t.clientX, y: t.clientY };
   };
   const alMover = (e: TouchEvent) => {
     const t = e.touches[0];
+    if (gesto && t) gesto.baja = gesto.y - t.clientY;
     if (!dedo || !t || !e.cancelable) return;
     const baja = dedo.y - t.clientY;
-    if (baja > 0 && baja > Math.abs(dedo.x - t.clientX)) e.preventDefault();
+    if (baja > 0 && baja > Math.abs(dedo.x - t.clientX)) {
+      e.preventDefault();
+      gesto = null;
+    }
   };
 
   const medir = () => {
@@ -145,6 +251,8 @@ export function vigilarTeclado(): () => void {
       delete raiz.dataset['teclado'];
     }
     if (abierto === antes) return;
+    if (abierto) ponerAlFinal();
+    else quitarDelFinal();
     // Solo mientras se escribe: un oyente que puede frenar el dedo hace más lento el desplazamiento.
     if (abierto) document.addEventListener('touchmove', alMover, { passive: false });
     else document.removeEventListener('touchmove', alMover);
@@ -159,16 +267,30 @@ export function vigilarTeclado(): () => void {
   const enfocar = () => {
     pedir();
     if (!abierto) return;
+    ponerAlFinal();
     clearTimeout(reloj);
     reloj = setTimeout(mostrarCampo, 120);
   };
 
+  /** «Guardar» y otros botones aparecen o se van cuando ya se está escribiendo. */
+  let revisar: ReturnType<typeof setTimeout> | undefined;
+  const alCambiar = () => {
+    if (!abierto) return;
+    clearTimeout(revisar);
+    revisar = setTimeout(() => abierto && ponerAlFinal(), 80);
+  };
+
   medir();
+  document.addEventListener('input', alCambiar);
+  document.addEventListener('click', alCambiar);
   vista.addEventListener('resize', pedir);
   vista.addEventListener('scroll', pedir);
   document.addEventListener('focusin', enfocar);
   document.addEventListener('focusout', pedir);
   document.addEventListener('touchstart', alTocar, { passive: true });
+  document.addEventListener('touchend', alSoltar, { passive: true });
+  vista.addEventListener('scroll', alBajar);
+  window.addEventListener('scroll', alBajar, { passive: true });
   return () => {
     vista.removeEventListener('resize', pedir);
     vista.removeEventListener('scroll', pedir);
@@ -176,11 +298,20 @@ export function vigilarTeclado(): () => void {
     document.removeEventListener('focusout', pedir);
     document.removeEventListener('touchstart', alTocar);
     document.removeEventListener('touchmove', alMover);
+    document.removeEventListener('touchend', alSoltar);
+    vista.removeEventListener('scroll', alBajar);
+    window.removeEventListener('scroll', alBajar);
+    document.removeEventListener('input', alCambiar);
+    document.removeEventListener('click', alCambiar);
+    clearTimeout(quieta);
+    clearTimeout(revisar);
+    quitarDelFinal();
     cancelAnimationFrame(cuadro);
     clearTimeout(reloj);
     sonda.remove();
     raiz.style.removeProperty(VARIABLE);
     raiz.style.removeProperty(BARRA);
+    raiz.style.removeProperty(DEBAJO);
     delete raiz.dataset['teclado'];
   };
 }

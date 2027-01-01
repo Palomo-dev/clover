@@ -2,7 +2,9 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { altoDelTeclado, barraSobreElTeclado, tecladoAbierto } from '@clover/tokens/teclado-web';
-import { TecladoDelCelular } from './teclado';
+import { readFileSync } from 'node:fs';
+import { BANDEJAS as DE_COMPRADORES } from '../../../compradores-web/src/datos/teclado';
+import { BANDEJAS, TecladoDelCelular } from './teclado';
 
 const raiz = document.documentElement;
 let vista: EventTarget & { offsetTop: number; height: number; scale: number };
@@ -147,6 +149,101 @@ describe('TecladoDelCelular', () => {
       await avisar({ height: 700 });
       expect(arrastrar(campo, 0, -40)).toBe(false);
     });
+  });
+
+  describe('el botón al final de la página', () => {
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
+    const conBandeja = (clase = 'rw-accion', envuelta = '') => {
+      const m = montar();
+      const padre = envuelta ? m.container.appendChild(document.createElement('div')) : m.container;
+      if (envuelta) padre.style.cssText = envuelta;
+      const bandeja = padre.appendChild(document.createElement('div'));
+      bandeja.className = clase;
+      bandeja.getClientRects = () => [{}] as unknown as DOMRectList;
+      Object.defineProperty(bandeja, 'offsetHeight', { value: 68 });
+      lugar(bandeja, 632, 700);
+      return { ...m, bandeja };
+    };
+    const alFinal = (b: Element) => b.hasAttribute('data-al-final');
+    const deslizar = (dy: number) => {
+      const tocar = (tipo: string, y: number) =>
+        document.body.dispatchEvent(Object.assign(new Event(tipo, { bubbles: true, cancelable: true }), { touches: [{ clientX: 100, clientY: y }] }));
+      tocar('touchstart', 300);
+      tocar('touchmove', 300 - dy);
+      tocar('touchend', 300 - dy);
+    };
+
+    it('mientras se escribe, la bandeja es lo último de la página; al cerrar, vuelve abajo', async () => {
+      const { campo, bandeja } = conBandeja();
+      await escribir(campo);
+      expect([alFinal(bandeja), raiz.dataset['bandeja'], raiz.style.getPropertyValue('--cl-alto-bandeja')]).toEqual([true, '', '68px']);
+      await avisar({ height: 700 });
+      expect([alFinal(bandeja), raiz.dataset['bandeja'], raiz.style.getPropertyValue('--cl-alto-bandeja')]).toEqual([false, undefined, '']);
+    });
+
+    it('la que aparece cuando ya se está escribiendo, también', async () => {
+      const { campo, bandeja, container } = conBandeja();
+      bandeja.remove();
+      await escribir(campo);
+      container.append(bandeja);
+      campo.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((listo) => setTimeout(listo, 120));
+      expect([alFinal(bandeja), raiz.dataset['bandeja']]).toEqual([true, '']);
+    });
+
+    it('si cuelga de otra caja, se corre hasta el final', async () => {
+      const { campo, bandeja } = conBandeja();
+      lugar(document.body, 0, 900);
+      await escribir(campo);
+      expect([alFinal(bandeja), raiz.style.getPropertyValue('--cl-corre-bandeja')]).toEqual([true, '-200px']);
+    });
+
+    it('no toca la de una hoja, la que una caja recorta ni la que tiene el campo adentro', async () => {
+      const hoja = conBandeja('rw-accion', 'position:fixed');
+      await escribir(hoja.campo);
+      expect(alFinal(hoja.bandeja)).toBe(false);
+      await avisar({ height: 700 });
+      cleanup();
+      const caja = conBandeja('rw-accion', 'position:relative;overflow-y:hidden');
+      await escribir(caja.campo);
+      expect(alFinal(caja.bandeja)).toBe(false);
+      await avisar({ height: 700 });
+      cleanup();
+      const propia = conBandeja();
+      await escribir(propia.bandeja.appendChild(document.createElement('input')));
+      expect(alFinal(propia.bandeja)).toBe(false);
+    });
+
+    describe('en Safari de iPhone', () => {
+      beforeEach(() => void vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(IPHONE));
+      const debajo = () => raiz.style.getPropertyValue('--cl-debajo-bandeja');
+      const llegarAlFinal = async (finDeLaPagina: number) => {
+        const m = conBandeja();
+        lugar(m.campo, 150, 206);
+        await escribir(m.campo);
+        await avisar({ offsetTop: 320 });
+        lugar(document.body, -200, finDeLaPagina);
+        deslizar(100);
+        await new Promise((listo) => setTimeout(listo, 350));
+      };
+      it('si deja bajar más allá del final, el botón ya queda sobre la barra', async () => {
+        await llegarAlFinal(700 - 136);
+        expect(debajo()).toBe('');
+      });
+      it('si no deja, se agrega el lugar de la barra', async () => {
+        await llegarAlFinal(700);
+        expect(debajo()).toBe('96px');
+      });
+      it('si deja un poco, se agrega lo que falta', async () => {
+        await llegarAlFinal(700 - 30);
+        expect(debajo()).toBe('66px');
+      });
+    });
+  });
+
+  it('las bandejas del código son las mismas de los estilos, en las dos webs', () => {
+    for (const [web, lista] of [['rifadores', BANDEJAS], ['compradores', DE_COMPRADORES]])
+      expect(readFileSync(`${process.cwd().replace(/\\/g, '/').replace(/\/apps\/.*/, '')}/apps/${web}-web/src/estilos/teclado.css`, 'utf8')).toContain(`:is(${lista}):not(:focus-within):not([data-al-final])`);
   });
 
   it('una casilla no abre teclado', async () => {
