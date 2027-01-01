@@ -370,7 +370,7 @@
   .cs-al-inicio{align-items:flex-start}
   .cs-h3{font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.375rem;letter-spacing:-.02em;font-weight:700}
   .cw-dialogo .cw-m-enlace{min-height:60px;margin:0;padding:8px 8px 8px 16px}
-  .cw-dialogo .cw-m-enlace input{font-size:.875rem;line-height:1.25rem}
+  .cw-dialogo .cw-m-enlace input{font-size:1rem;line-height:1.5rem}  /* con menos de 16, el iPhone acerca la página al tocarlo */
   .cs-invitar-hoja .cs-enlace{align-self:center}
   .cs-enlace-nuevo{display:block;padding:16px;border-radius:var(--cl-esquina-chica);background:var(--cl-superficie-hundida);font-size:1rem;line-height:1.5rem;font-weight:600;overflow-wrap:anywhere;user-select:all}
   .cw-dialogo .cs-pila > .cs-pila > .cl-btn{width:100%}

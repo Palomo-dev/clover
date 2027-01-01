@@ -30,9 +30,11 @@ import '@/estilos/celular-compra.css';
 import '@/estilos/celular-boletos.css';
 import '@/estilos/celular-social.css';
 import '@/estilos/celular-cuenta.css';
+import '@/estilos/teclado.css';
 import { AvisosDelNavegador } from '@/datos/avisos-navegador';
 import { ProveedorControl } from '@/datos/control';
 import { ProveedorDatos } from '@/datos/proveedor';
+import { TecladoDelCelular } from '@/datos/teclado';
 import { ProveedorIdiomaApp } from '@/idiomas';
 
 export const metadata: Metadata = {
@@ -49,6 +51,7 @@ export default function RaizLayout({ children }: { children: ReactNode }) {
         <a className="cl-oculto cw-saltar" href="#contenido">
           Saltar al contenido
         </a>
+        <TecladoDelCelular />
         <ProveedorDatos>
           <AvisosDelNavegador />
           {/* Las pantallas leen ?demo= con useSearchParams: el límite de Suspense va aquí. */}

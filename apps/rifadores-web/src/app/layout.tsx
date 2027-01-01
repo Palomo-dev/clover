@@ -18,6 +18,7 @@ import '../estilos/celular-alta.css';
 import '../estilos/celular-crear.css';
 import '../estilos/celular-rifa.css';
 import '../estilos/celular-cuenta.css';
+import '../estilos/teclado.css';
 import { Proveedores } from './proveedores';
 
 export const metadata: Metadata = {

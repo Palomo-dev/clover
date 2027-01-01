@@ -19,6 +19,7 @@
     "./fotos": "./src/fotos.ts",
     "./red": "./src/red.ts",
     "./avisos-navegador": "./src/avisos-navegador.ts",
+    "./teclado-web": "./src/teclado-web.ts",
     "./css/tokens.css": "./css/tokens.css",
     "./css/fuentes.css": "./css/fuentes.css",
     "./fuentes/Geist-VariableFont_wght.ttf": "./fuentes/movil/Inter-Regular.ttf",
