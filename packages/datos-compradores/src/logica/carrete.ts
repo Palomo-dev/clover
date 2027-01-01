@@ -150,7 +150,8 @@ export function crearMirada(
     avanzo(segundo) {
       if (!actual || !Number.isFinite(segundo) || segundo < 0) return;
       actual.vio = true;
-      const t = actual.tramos.at(-1)!;
+      const t = actual.tramos.at(-1);
+      if (!t) return;
       if (!t.llevado || segundo - t.hasta <= PASO_MAXIMO) t.hasta = Math.max(t.hasta, segundo);
     },
     salto(premioId) {
@@ -158,9 +159,9 @@ export function crearMirada(
     },
     mueve(segundo) {
       if (!actual || !Number.isFinite(segundo)) return;
-      const t = actual.tramos.at(-1)!;
+      const t = actual.tramos.at(-1);
       // Mientras arrastra pasa por muchos segundos: solo queda el último.
-      if (t.llevado && t.hasta === t.desde) actual.tramos.pop();
+      if (t?.llevado && t.hasta === t.desde) actual.tramos.pop();
       actual.tramos.push(nuevo(Math.max(0, segundo), true));
     },
     salir: () => contar('otra'),

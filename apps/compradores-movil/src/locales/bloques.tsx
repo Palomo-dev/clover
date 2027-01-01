@@ -6,7 +6,6 @@ import {
   Etiqueta as EtiquetaBase,
   FotoPremio,
   Icono,
-  QrMarcador,
   Resumen as ResumenBase,
   SelloGarantias as SelloBase,
   Verificado as VerificadoBase,
@@ -336,15 +335,6 @@ export function Avatar({ iniciales, foto, tamano = 40, empresa }: { iniciales: s
     <View style={{ width: tamano, height: tamano, alignItems: "center", justifyContent: "center" }}>
       <View style={{ transform: [{ scale: tamano / cercano }] }}>{avatar}</View>
     </View>
-  );
-}
-
-/** QR sobre blanco, con su nombre para el lector de pantalla. */
-export function Qr({ tamano = 112, etiqueta }: { tamano?: number; etiqueta: string }) {
-  return (
-    <VistaConEtiqueta accessible accessibilityRole="image" accessibilityLabel={etiqueta} style={{ width: tamano, height: tamano }}>
-      <QrMarcador tamano={tamano} />
-    </VistaConEtiqueta>
   );
 }
 

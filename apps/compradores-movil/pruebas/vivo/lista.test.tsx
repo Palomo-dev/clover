@@ -10,7 +10,12 @@ import { limpiar, MOTO, pintar, rutas } from "../f1/ayuda";
 jest.mock("expo-router", () => (jest.requireActual("../f1/routerSimulado") as { fabricaRouter: () => unknown }).fabricaRouter());
 jest.mock("@/permisos/permisos", () => (jest.requireActual("../compra2026/ayuda") as { fabricaPermisos: () => unknown }).fabricaPermisos());
 
-beforeEach(limpiar);
+beforeEach(() => {
+  /* Un martes: el de ejemplo sale el sábado, y con la fecha de verdad diría «mañana» los viernes. */
+  jest.useFakeTimers({ now: new Date("2027-01-05T10:00:00-05:00"), advanceTimers: true });
+  limpiar();
+});
+afterEach(() => jest.useRealTimers());
 
 it("muestra quién está al aire y quién sale después, y deja recordarlo", async () => {
   const r = repoCon();

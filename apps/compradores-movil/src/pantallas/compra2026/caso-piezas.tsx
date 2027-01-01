@@ -97,16 +97,19 @@ export function PaginaCumplida({ icono, titulo, texto, respaldo, capas, children
 
 /* ---------- QR ---------- */
 
+/** La dirección corta que trae el QR del boleto: quien lo escanea ve si es válido, sin cuenta. */
+export const enlaceBoleto = (b: { codigo: string; codigoCorto?: string | undefined }): string => `https://goclover.app/v/${b.codigoCorto ?? b.codigo}`;
+
 /** El código QR de un enlace corto. Si no cabe, no se pinta: el enlace va escrito al lado. */
-export function QrEnlace({ enlace, lado = 120 }: { enlace: string; lado?: number }) {
+export function QrEnlace({ enlace, lado = 120, blanco = 4, etiqueta }: { enlace: string; lado?: number; /** Margen blanco, en módulos: 0 si la caja ya lo trae. */ blanco?: number; etiqueta?: string }) {
   const modulos = useMemo(() => modulosQr(enlace), [enlace]);
   if (!modulos) return null;
   const n = modulos.length;
   const trazo = modulos.flatMap((fila, y) => fila.flatMap((negro, x) => (negro ? [`M${x} ${y}h1v1h-1z`] : []))).join("");
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={`Código QR de ${enlace.replace(/^https:\/\//, "")}`} style={{ width: lado, height: lado }}>
-      <Svg width={lado} height={lado} viewBox={`-4 -4 ${n + 8} ${n + 8}`}>
-        <Rect x={-4} y={-4} width={n + 8} height={n + 8} fill={color.lienzo} />
+    <View accessible accessibilityRole="image" accessibilityLabel={etiqueta ?? `Código QR de ${enlace.replace(/^https:\/\//, "")}`} style={{ width: lado, height: lado }}>
+      <Svg width={lado} height={lado} viewBox={`${-blanco} ${-blanco} ${n + 2 * blanco} ${n + 2 * blanco}`}>
+        <Rect x={-blanco} y={-blanco} width={n + 2 * blanco} height={n + 2 * blanco} fill={color.lienzo} />
         <Path d={trazo} fill={color.estructura} />
       </Svg>
     </View>

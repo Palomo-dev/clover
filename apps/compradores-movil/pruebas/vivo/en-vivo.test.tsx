@@ -67,7 +67,8 @@ const escribir = async (texto: string) => {
 };
 
 beforeEach(() => {
-  jest.useFakeTimers();
+  /* Un martes: el de ejemplo sale el sábado, y con la fecha de verdad diría «mañana» los viernes. */
+  jest.useFakeTimers({ now: new Date("2027-01-05T10:00:00-05:00") });
   limpiar();
   olvidarPreferencias();
   oyentes.clear();
