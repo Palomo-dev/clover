@@ -241,7 +241,7 @@ export function operacionesFiscal(n: DependenciasFiscal): OperacionesFiscal {
     comprobanteFiscal: (token, rifa, tipo) =>
       ver(token, async () => {
         const c = await comprobante(token, rifa, tipo);
-        return { rifa, tipo, disponible: c !== null, ...(c?.fecha ? { fecha: c.fecha } : {}) };
+        return { rifa, tipo, disponible: c !== null, ...(c && !c.archivo ? { sinArchivo: true as const } : {}), ...(c?.fecha ? { fecha: c.fecha } : {}) };
       }),
 
     descargarComprobante: (token, rifa, tipo) =>

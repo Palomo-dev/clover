@@ -2,7 +2,7 @@
  * C10 · Detalle de boleto: los boletos que tienes en la rifa (se deslizan o se eligen por su número), con su QR y su código, cómo va el sorteo, sus datos, cómo sale el ganador y la
  * historia de la rifa. «Verificar» abre C15 con el código puesto. Guardar en fotos, compartir y copiar van en «···».
  */
-import { type BoletoConRifa, type EventoLinea, type Reclamo, avancePremio, esCombo, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, numeroBoleto, pesos, porcentaje, premioRecibido } from "@clover/datos-compradores";
+import { type BoletoConRifa, type EventoLinea, type Reclamo, avancePremio, esCombo, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, numeroBoleto, pesos, porcentaje, premioRecibido, textoEntrega, yaSeEntrego } from "@clover/datos-compradores";
 import { Boleto, type EstadoBoleto, ModalCapa, useReducirMovimiento } from "@clover/ui-movil";
 import * as MediaLibrary from "expo-media-library";
 import { router, useLocalSearchParams } from "expo-router";
@@ -226,7 +226,7 @@ export default function C10DetalleBoleto() {
     rifador: rifador.nombre,
     estado: boleto.estado,
     linea,
-    plazo: reclamo?.plazo,
+    reclamo,
     ganadorNumero,
     pct,
   });
@@ -235,7 +235,7 @@ export default function C10DetalleBoleto() {
   const enJuego = boleto.estado === "en_venta";
   const [titulo, texto] =
     boleto.estado === "ganador"
-      ? [`Ganaste con el ${numero}`, reclamo && !premioRecibido(reclamo) ? (combo && reclamo.combo && reclamo.pasos.identidad === "hecho" ? `Has recibido ${reclamo.combo.entregados} de ${reclamo.combo.total} premios.` : avancePremio(reclamo) === "entregado" ? "Ya te lo entregaron. Falta tu declaración para cerrar." : `Reclama ${combo ? "tus premios" : "tu premio"} antes del ${fecha(reclamo.plazo)}.`) : combo ? "Guardamos tu boleto y las actas de la entrega." : "Guardamos tu boleto y el acta de la entrega."]
+      ? [`Ganaste con el ${numero}`, reclamo && !premioRecibido(reclamo) ? textoEntrega(reclamo, rifador.nombre) : combo ? "Guardamos tu boleto y las actas de la entrega." : "Guardamos tu boleto y el acta de la entrega."]
       : boleto.estado === "no_ganador"
         ? [ganadorNumero ? `Ganó el ${ganadorNumero}` : "Esta vez no ganaste", "Guardamos tu boleto y la evidencia del sorteo."]
         : enJuego
@@ -433,7 +433,8 @@ export function pasosLinea(d: {
   rifador: string;
   estado: "en_venta" | "sorteo_pendiente" | "ganador" | "no_ganador";
   linea: EventoLinea[];
-  plazo?: string;
+  /** Lo que ganó y cómo va su entrega. */
+  reclamo?: Reclamo | null;
   ganadorNumero: string | null;
   pct: number;
 }): PasoVisual[] {
@@ -442,7 +443,7 @@ export function pasosLinea(d: {
   const cierreHecho = rifa.estado !== "en_venta" || hecho("Cierre de ventas");
   const sorteoHecho = rifa.estado === "sorteada" || hecho("Sorteo");
   const resultadoHecho = Boolean(rifa.resultado);
-  const entregado = hecho("Entrega del premio");
+  const entregado = yaSeEntrego(d.linea) || (d.estado === "ganador" && premioRecibido(d.reclamo));
   const r = rifa.resultado;
   const lista: { titulo: string; hecho: boolean; texto: string; accion?: PasoVisual["accion"] }[] = [
     { titulo: "Compra", hecho: true, texto: `Compraste el ${d.numero} el ${fecha(d.compradoEn)}.` },
@@ -473,10 +474,10 @@ export function pasosLinea(d: {
       hecho: entregado,
       texto:
         d.estado === "ganador"
-          ? entregado
-            ? "Recibiste tu premio."
-            : d.plazo
-              ? `Reclama tu premio antes del ${fecha(d.plazo)}.`
+          ? d.reclamo
+            ? textoEntrega(d.reclamo, d.rifador)
+            : entregado
+              ? "Recibiste tu premio."
               : "Reclama tu premio."
           : resultadoHecho
             ? entregado

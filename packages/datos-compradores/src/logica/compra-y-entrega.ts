@@ -423,3 +423,24 @@ export const avancePremio = (r: Pick<Reclamo, 'combo' | 'entrega' | 'pasos'> | n
   if (premioRecibido(r) || (!r.combo && r.entrega?.actaFirmada)) return 'entregado';
   return r.combo && r.pasos.identidad === 'hecho' ? 'en_camino' : 'por_reclamar';
 };
+
+/** El último paso de la línea de tiempo: «Entrega del premio» o, en un combo, «Entrega de los premios». */
+export const yaSeEntrego = (linea: readonly { titulo: string; hecho: boolean }[]): boolean => linea.some((e) => /^Entrega de/.test(e.titulo) && e.hecho);
+
+/** Cómo va la entrega de lo que ganó, en una frase: lo mismo que dice su premio paso por paso. */
+export function textoEntrega(r: Pick<Reclamo, 'combo' | 'entrega' | 'pasos' | 'plazo' | 'rechazo' | 'variante'>, rifador: string): string {
+  const { identidad, entrega } = r.pasos;
+  const e = r.entrega;
+  if (r.combo ? premioRecibido(r) : e?.recibido) return r.combo ? `Recibiste los ${r.combo.total} premios.` : 'Recibiste tu premio.';
+  if (avancePremio(r) === 'entregado') return 'Ya te lo entregaron. Falta tu declaración para cerrar.';
+  if (r.variante === 'vencido') return `El plazo para reclamar terminó el ${fecha(r.plazo)}.`;
+  if (identidad === 'en_revision') return 'Recibimos tus fotos. Te avisamos en menos de 24 horas.';
+  if (identidad === 'rechazado') return r.rechazo?.motivo ?? 'No pudimos confirmar que eres tú con esas fotos.';
+  if (identidad !== 'hecho') return `Reclama ${r.combo ? 'tus premios' : 'tu premio'} antes del ${fecha(r.plazo)}.`;
+  if (r.combo) return `Has recibido ${r.combo.entregados} de ${r.combo.total} premios.`;
+  const franja = e ? e.franja.charAt(0).toLowerCase() + e.franja.slice(1) : '';
+  if (entrega === 'hecho' && e) return `Entrega el ${fecha(e.fecha)}, ${franja}.`;
+  const conPunto = (s: string) => (s.endsWith('.') ? s : `${s}.`);
+  if (entrega === 'en_revision') return `Te avisamos cuando ${rifador} responda.`;
+  return e && !e.acordada ? `${rifador} propuso entregarte tu premio el ${fecha(e.fecha)}, ${franja}.` : conPunto(`Acuerda fecha, hora y lugar con ${rifador}`);
+}

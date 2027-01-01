@@ -456,6 +456,7 @@ export function rutaDescarga(p: PedidoDescarga): string | null {
   if (p.clave === 'terminos') return '/legales/terminos.pdf';
   if (p.clave === 'terminos_rifadores') return '/legales/terminos-rifadores.pdf';
   if (p.clave === 'politica_datos') return '/legales/politica-datos.pdf';
+  if (p.clave === 'archivo') return p.archivo ? `/archivos/${encodeURIComponent(p.archivo)}/contenido` : null;
   if (p.clave === 'extracto') {
     const q = new URLSearchParams({ ...(p.desde ? { desde: p.desde } : {}), ...(p.hasta ? { hasta: p.hasta } : {}) }).toString();
     return `/rifador/extracto.${f}${q ? `?${q}` : ''}`;

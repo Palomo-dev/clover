@@ -17,7 +17,7 @@ from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.avisos import control, difusiones, paises, regalos, servicio
 from app.modulos.avisos.difusiones import fecha, numero, premio
 from app.modulos.avisos.enlaces import enlace
-from app.modulos.avisos.modelos import AppAviso, Aviso
+from app.modulos.avisos.modelos import AppAviso, Aviso, PedidoSorteoAleatorio
 from app.modulos.boletos.modelos import Boleto
 from app.modulos.boletos.numeros import codigo_publico
 from app.modulos.catalogo import servicio as catalogo
@@ -689,7 +689,7 @@ def cuenta_eliminada(db: Session, d: Datos) -> None:
     from app.modulos.internacional.modelos import InteresPais
     from app.modulos.regalos.modelos import AvisoPedido
 
-    for modelo in (Aviso, AvisoPedido, InteresPais):
+    for modelo in (Aviso, AvisoPedido, InteresPais, PedidoSorteoAleatorio):
         db.execute(delete(modelo).where(modelo.usuario_id == uuid.UUID(d["usuario_id"])))
 
 

@@ -185,7 +185,7 @@ def test_la_grabacion_dice_hasta_cuando_se_guarda_y_los_cortes_van_por_senal(db:
     db.expire_all()
     (fila,) = informes.transmisiones(db, [e.rifa], None, None)
     assert (fila["cortes"], fila["cortes_principal"], fila["cortes_alterna"]) == (3, 2, 1)
-    assert fila["grabacion"] == texto
+    assert fila["grabacion"] == texto and fila["personas"] is None
 
 
 def test_sumar_meses_cuida_el_fin_de_mes() -> None:

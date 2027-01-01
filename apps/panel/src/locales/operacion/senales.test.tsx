@@ -54,6 +54,13 @@ describe("transmisión con video de verdad", () => {
     expect(transmisionDe(cruda({ transmision: { estado: "en_vivo" }, audiencia }), opera).audiencia).toMatchObject({ conectados: 42, total: 61, unicos: 53, pico: 45 });
   });
 
+  it("sin video de verdad no hay audiencia ni calidad de señal: van con «—»", () => {
+    const t = transmisionDe(cruda({ transmision: { estado: "en_vivo" }, audiencia: null, senales: { principal: { via: null, mbps: null, calidad: null, estado: "al_aire" }, alterna: { estado: "lista" } } }), opera);
+    expect(t.audiencia).toBeUndefined();
+    expect(t.senales.map((s) => s.detalle)).toEqual(["—", "—"]);
+    expect(t.datos).toMatchObject({ audioVideo: "Sin medir", retraso: "Sin medir" });
+  });
+
   it("el aviso se elige de la lista y se puede quitar", () => {
     const { rerender } = render(<CampoAviso avisos={["Reconectando", "Gracias por acompañarnos"]} />);
     expect(screen.queryByRole("textbox")).toBeNull();

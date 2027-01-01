@@ -104,11 +104,10 @@ export function Carpeta() {
   );
 }
 
-const RENGLONES = [60, 95, 88, 92, 40, 0, 90, 96, 84, 93, 55, 0, 88, 70] as const;
-/** Los que arma el servidor. La póliza y la resolución las guarda el equipo: se piden a Soporte. */
+/** Los que arma el servidor. Lo que subió el rifador se baja de su archivo; lo demás se pide a Soporte. */
 const SE_BAJA: Record<string, "acta_entrega" | "liquidacion"> = { "Actas de entrega": "acta_entrega", Liquidaciones: "liquidacion" };
 
-/** El documento en grande, sobre negro. */
+/** Un documento, sobre negro: sus datos y cómo bajarlo. No se dibuja uno que no se ha abierto. */
 export function Visor() {
   const { doc, tipo = "", rifa = "" } = useLocalSearchParams<{ doc?: string; tipo?: string; rifa?: string }>();
   const repo = useRepositorio();
@@ -128,6 +127,8 @@ export function Visor() {
   const suya = carpeta?.rifas.find((r) => r.id === rifa);
   const nombre = documento ? nombreDocumento(documento) : carpeta && suya ? `${carpeta.suelto} · ${suya.titulo}` : "Documento";
   const clave = SE_BAJA[tipo];
+  /* La póliza de una carpeta es la misma de la lista de documentos. */
+  const archivo = (documento ?? (carpeta?.titulo === "Pólizas" ? d.documentos.find((x) => x.tipo === "poliza" && x.rifaId === rifa) : undefined))?.archivo;
   const estado = documento && seRevisa(documento) ? "En revisión" : documento?.estado;
   const pares = documento
     ? [
@@ -140,24 +141,14 @@ export function Visor() {
       ? [{ rotulo: "Rifa", valor: suya.titulo }, { rotulo: carpeta?.suelto ?? "Documento", valor: suya.detalle }]
       : [];
   const descargar = async () => {
-    if (!clave) return;
-    const mal = await bajar(clave, () => repo.descargarDocumento({ clave, rifaId: rifa }));
+    if (!clave && !archivo) return;
+    const mal = await bajar(clave ?? "archivo", () => repo.descargarDocumento(clave ? { clave, rifaId: rifa } : { clave: "archivo", archivo: archivo ?? "" }));
     toast.mostrar(mal ?? "Documento descargado.");
   };
   return (
     <Pantalla sobreTinta cabecera={{ titulo: nombre, cerrar }} encima={<AvisoBreve icono="info" texto={toast.aviso?.texto ?? ""} visible={Boolean(toast.aviso)} onCerrar={toast.cerrar} />}>
-      <View style={{ alignItems: "center" }}>
-        <View accessible accessibilityRole="image" accessibilityLabel={`Dibujo del documento ${nombre}`} style={{ width: 270, minHeight: 330, backgroundColor: color.superficie, borderRadius: 6, paddingVertical: 26, paddingHorizontal: 22, gap: 11 }}>
-          <Texto nivel="h3" accessibilityRole="text" style={{ fontSize: 15, lineHeight: 19, color: color.texto }}>
-            {nombre}
-          </Texto>
-          {RENGLONES.map((ancho, i) => (
-            <View key={i} style={{ height: 7, width: `${ancho}%`, borderRadius: 4, backgroundColor: color.borde }} />
-          ))}
-        </View>
-      </View>
       {pares.length ? <Datos pares={pares} /> : null}
-      {clave ? (
+      {clave || archivo ? (
         <Boton texto="Descargar" icono="descargar" variante="secundario" bloque cargando={bajando !== null} onPress={() => void descargar()} />
       ) : (
         <>

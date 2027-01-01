@@ -5,11 +5,11 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { crearRepositorioEjemplo } from "@/datos/ejemplo";
 import { CODIGO_ENSAYO, CONTRASENA_ENSAYO } from "@/datos/ejemplo/equipo";
 
-const entorno = vi.hoisted(() => ({ repo: null as unknown, token: "", sesion: null as unknown }));
+const entorno = vi.hoisted(() => ({ repo: null as unknown, token: "", sesion: null as unknown, fuente: "ejemplo" }));
 const acciones = vi.hoisted(() => ({ registrarRespuesta: vi.fn(async (_: unknown, _fd: FormData) => ({})) }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/autorizaciones" }));
-vi.mock("@/datos", () => ({ obtenerRepositorio: () => entorno.repo, fuenteDeDatos: () => "ejemplo" }));
+vi.mock("@/datos", () => ({ obtenerRepositorio: () => entorno.repo, fuenteDeDatos: () => entorno.fuente }));
 vi.mock("@/locales/sesion", () => ({ exigirPantalla: async () => ({ token: entorno.token, sesion: entorno.sesion }) }));
 vi.mock("@/acciones/operacion", () => ({
   desistirTramite: vi.fn(async () => ({})),
@@ -40,11 +40,34 @@ beforeEach(async () => {
   if (!uno.ok) throw new Error(uno.mensaje);
   const dos = await repo.verificarCodigo(uno.valor.intento, CODIGO_ENSAYO);
   if (!dos.ok) throw new Error(dos.mensaje);
-  Object.assign(entorno, { repo, token: dos.valor.token, sesion: { ...dos.valor, entorno: "produccion", ahora: "2026-12-04T10:42:00-05:00" } });
+  Object.assign(entorno, { fuente: "ejemplo", repo, token: dos.valor.token, sesion: { ...dos.valor, entorno: "produccion", ahora: "2026-12-04T10:42:00-05:00" } });
 });
 afterEach(cleanup);
 
 const abrir = async (p: Record<string, string>) => render(await Autorizaciones({ searchParams: Promise.resolve(p) }));
+
+describe("A5 · quién radica, según el servidor", () => {
+  const conOperador = (operador: string | null) => Object.assign(entorno, { fuente: "api", sesion: { ...(entorno.sesion as object), operador } });
+
+  it("dice el operador de hoy, sin convenio ni reparto por lotería", async () => {
+    conOperador("aliado");
+    await abrir({ accion: "modo" });
+    expect(screen.getByRole("link", { name: /Modo: Operador aliado/, hidden: true })).toBeTruthy();
+    expect(document.body.textContent).toContain("radica el operador aliado");
+    expect(document.body.textContent).not.toMatch(/CV-2026|convenio|Según la lotería/);
+  });
+
+  it("sin operador lo dice; si no se pudo saber, va una raya", async () => {
+    conOperador("sin_operador");
+    await abrir({ accion: "modo" });
+    expect(document.body.textContent).toContain("todavía no hay operador que radique");
+    cleanup();
+    conOperador(null);
+    await abrir({ accion: "modo" });
+    expect(screen.getByRole("link", { name: /Modo: —/, hidden: true })).toBeTruthy();
+    expect(document.body.textContent).toContain("No pudimos saber quién radica hoy.");
+  });
+});
 
 describe("A5 · Autorizaciones en producción", () => {
   it("con el operador aliado, «Radicar» confirma qué se envía", async () => {

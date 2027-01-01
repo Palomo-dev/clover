@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 599 esquemas · 745 operaciones (686 «listo») · 0 rutas pendientes
+ * 599 esquemas · 746 operaciones (687 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -2034,6 +2034,8 @@ export interface DocumentoRifador {
   detalle: string | null;
   rifa_codigo: string | null;
   rifa_nombre: string | null;
+  /** Lo que subiste: se baja con GET /archivos/{archivo_ref}/contenido. null si no hay. */
+  archivo_ref?: string | null;
   /** Lo último que mandaste para reemplazarlo. null si ya se aprobó o no has mandado. */
   renovacion?: RenovacionDocumento | null;
 }
@@ -3966,7 +3968,7 @@ export interface PerfilPublicoRespuesta {
   /** «Cali · En Clover desde 03/2025» */
   linea: string;
   cifras_pie: string;
-  /** null: la capa social llega en otra ronda. */
+  /** Cuántas personas con cuenta activa lo siguen. */
   seguidores: number | null;
   editables: string[];
   mensaje?: string | null;
@@ -5247,6 +5249,8 @@ export interface RifadorPanel {
   verificado_en: string | null;
   rifas_realizadas: number;
   rifas_en_el_mes: number;
+  /** El certificado de Cámara que subió (ARC-…) */
+  certificado_ref?: string | null;
 }
 
 export interface RifadorTarjeta {
@@ -5933,6 +5937,8 @@ export interface TramitePanel {
   mensaje: string | null;
   /** Fecha y hora ISO 8601. */
   creado_en: string;
+  /** Lo que adjuntó el equipo al registrar la respuesta (ARC-…). null: no adjuntó nada. */
+  documento_ref?: string | null;
 }
 
 export interface TramiteSalida {
@@ -14485,6 +14491,16 @@ export interface Operaciones {
     cuerpo: never;
     salida: Recordatorio;
   };
+  /** Avisarme cuando se pueda sortear con número al azar (TR1c, idempotente) · TR1 · listo */
+  'PUT /rifador/avisos/sorteo-aleatorio': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
   /** Verificar un respaldo por su código (goclover.app/rc/00142) · RC · listo */
   'GET /respaldos/{codigo}': {
     ruta: {
@@ -16754,6 +16770,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /rifas/{codigo}/recordatorio': { metodo: 'GET', ruta: '/rifas/{codigo}/recordatorio', operacion: 'ver_recordatorio_rifas__codigo__recordatorio_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /rifas/{codigo}/recordatorio': { metodo: 'PUT', ruta: '/rifas/{codigo}/recordatorio', operacion: 'activar_recordatorio_rifas__codigo__recordatorio_put', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'DELETE /rifas/{codigo}/recordatorio': { metodo: 'DELETE', ruta: '/rifas/{codigo}/recordatorio', operacion: 'quitar_recordatorio_rifas__codigo__recordatorio_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /rifador/avisos/sorteo-aleatorio': { metodo: 'PUT', ruta: '/rifador/avisos/sorteo-aleatorio', operacion: 'pedir_aviso_sorteo_aleatorio_rifador_avisos_sorteo_aleatorio_put', estado: 'listo', exitos: [204], cuerpoRequerido: false },
   'GET /respaldos/{codigo}': { metodo: 'GET', ruta: '/respaldos/{codigo}', operacion: 'verificar_respaldos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /premios/{boleto_id}/respaldo': { metodo: 'GET', ruta: '/premios/{boleto_id}/respaldo', operacion: 'ver_mi_caso_premios__boleto_id__respaldo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /premios/{boleto_id}/respaldo': { metodo: 'POST', ruta: '/premios/{boleto_id}/respaldo', operacion: 'pedir_respaldo_premios__boleto_id__respaldo_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },

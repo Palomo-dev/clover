@@ -511,7 +511,7 @@ const DESTINO: Record<string, string> = { app: "la app" };
 
 export function DetalleTransmisionVista({ d, hrefReporte }: { d: DetalleTransmision; hrefReporte?: string }) {
   const idRazon = `razon-transmision-${d.rifa.id}`;
-  const otros = 100 - d.ubicaciones.reduce((t, x) => t + x.porcentaje, 0);
+  const otros = d.ubicaciones.length ? 100 - d.ubicaciones.reduce((t, x) => t + x.porcentaje, 0) : 0;
   const lugares = [...d.ubicaciones, ...(otros > 0 ? [{ nombre: "Otros", porcentaje: otros }] : [])];
   return (
     <Detalle
@@ -540,8 +540,8 @@ export function DetalleTransmisionVista({ d, hrefReporte }: { d: DetalleTransmis
     >
       <SeccionDetalle>
         <div className="pn-ct-publico">
-          <Cifra etiqueta="Personas distintas" valor={numero(d.unicos)} />
-          <p>Hasta {numero(d.pico)} al mismo tiempo en nuestro reproductor</p>
+          <Cifra etiqueta="Personas distintas" valor={d.unicos === undefined ? "—" : numero(d.unicos)} />
+          <p>{d.pico === undefined ? "No hay una cuenta de quienes la vieron" : `Hasta ${numero(d.pico)} al mismo tiempo en nuestro reproductor`}</p>
         </div>
       </SeccionDetalle>
       <SeccionDetalle titulo="Grabación">
@@ -573,14 +573,18 @@ export function DetalleTransmisionVista({ d, hrefReporte }: { d: DetalleTransmis
         )}
       </SeccionDetalle>
       <SeccionDetalle titulo="Desde dónde la vieron">
-        <dl className="pn-ct-lugares">
-          {lugares.map((x) => (
-            <div key={x.nombre} className="pn-caja-gris">
-              <dt className="pn-etiqueta">{x.nombre}</dt>
-              <dd className="pn-numero">{porcentaje(x.porcentaje)}</dd>
-            </div>
-          ))}
-        </dl>
+        {lugares.length > 0 ? (
+          <dl className="pn-ct-lugares">
+            {lugares.map((x) => (
+              <div key={x.nombre} className="pn-caja-gris">
+                <dt className="pn-etiqueta">{x.nombre}</dt>
+                <dd className="pn-numero">{porcentaje(x.porcentaje)}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="pn-ct-falta">Sin datos</p>
+        )}
         <Datos filas={d.dispositivos.map((x) => ({ etiqueta: DISPOSITIVO[x.nombre] ?? x.nombre, valor: porcentaje(x.porcentaje) }))} />
         <p className="pn-tenue pn-pequeno pn-ct-razon">{d.nota}</p>
       </SeccionDetalle>

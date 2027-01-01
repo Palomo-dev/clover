@@ -4,7 +4,7 @@ import type { LugarVenta, PremioComboReclamo, RespaldoPremio, RespaldoPublico, R
 import {
   alcance, casillasDe, citaIcs, ciudadDeDireccion, conY, diaYMes, direccionDeEntrega, enumerar, esCodigoRespaldo, estadoDelCodigo, filaDePremio, franjaConArticulo, franjaCorta,
   loQueSigue, lugaresDeError, minimoDe, minutosReservados, momentoCaso, nombreCorto, nombreLugar, palabraPremio, papelesDelCombo, pasosDelCaso, pasosDelSorteo, pideUbicacion, porCercania, porFecha,
-  porQueNoRespaldo, premioEnFrase, premioRecibido, avancePremio, respaldoDeQr, respuestaRespaldo, seCompraDesde, textoMinimo, tituloEscritura, veredicto,
+  porQueNoRespaldo, premioEnFrase, premioRecibido, avancePremio, textoEntrega, yaSeEntrego, respaldoDeQr, respuestaRespaldo, seCompraDesde, textoMinimo, tituloEscritura, veredicto,
 } from './compra-y-entrega';
 
 const premio = (d: Partial<PremioComboReclamo>) => ({ id: 'p', orden: 1, nombre: 'Renault Kwid 2027', categoriaCodigo: 'carro', entregado: false, ...d }) as PremioComboReclamo;
@@ -255,5 +255,28 @@ describe('entregar y sortear', () => {
     expect(avancePremio(r('hecho', { entrega: { actaFirmada: true, recibido: false } }))).toBe('entregado');
     expect(avancePremio(r('hecho', { combo: { entregados: 1, total: 3 }, entrega: { actaFirmada: true } }))).toBe('en_camino');
     expect(avancePremio(r('hecho', { combo: { entregados: 3, total: 3 } }))).toBe('entregado');
+  });
+
+  it('dice cómo va la entrega del premio, paso por paso', () => {
+    const r = (identidad: string, entrega = 'pendiente', mas: object = {}) => textoEntrega({ plazo: '2027-11-26T23:59:00-05:00', pasos: { identidad, entrega, declaracion: 'pendiente' }, ...mas } as never, 'Motos del Valle S.A.S.');
+    const cita = { fecha: '2027-01-20T09:00:00-05:00', franja: 'Entre 09:00 y 12:00' };
+    expect(r('pendiente')).toBe('Reclama tu premio antes del 26/11/2027.');
+    expect(r('pendiente', 'pendiente', { variante: 'vencido' })).toBe('El plazo para reclamar terminó el 26/11/2027.');
+    expect(r('en_revision')).toBe('Recibimos tus fotos. Te avisamos en menos de 24 horas.');
+    expect(r('rechazado', 'pendiente', { rechazo: { motivo: 'La foto salió borrosa.' } })).toBe('La foto salió borrosa.');
+    expect(r('hecho')).toBe('Acuerda fecha, hora y lugar con Motos del Valle S.A.S.');
+    expect(r('hecho', 'en_revision')).toBe('Te avisamos cuando Motos del Valle S.A.S. responda.');
+    expect(r('hecho', 'pendiente', { entrega: { ...cita, acordada: false } })).toBe('Motos del Valle S.A.S. propuso entregarte tu premio el 20/01/2027, entre 09:00 y 12:00.');
+    expect(r('hecho', 'hecho', { entrega: { ...cita, acordada: true } })).toBe('Entrega el 20/01/2027, entre 09:00 y 12:00.');
+    expect(r('hecho', 'hecho', { entrega: { ...cita, actaFirmada: true } })).toBe('Ya te lo entregaron. Falta tu declaración para cerrar.');
+    expect(r('hecho', 'hecho', { entrega: { ...cita, recibido: true } })).toBe('Recibiste tu premio.');
+    expect(r('hecho', 'hecho', { combo: { entregados: 1, total: 3 } })).toBe('Has recibido 1 de 3 premios.');
+    expect(r('hecho', 'hecho', { combo: { entregados: 3, total: 3 } })).toBe('Recibiste los 3 premios.');
+  });
+
+  it('reconoce la entrega también en un combo', () => {
+    expect(yaSeEntrego([{ titulo: 'Entrega de los premios', hecho: true }])).toBe(true);
+    expect(yaSeEntrego([{ titulo: 'Entrega del premio', hecho: true }])).toBe(true);
+    expect(yaSeEntrego([{ titulo: 'Resultado', hecho: true }, { titulo: 'Entrega del premio', hecho: false }])).toBe(false);
   });
 });

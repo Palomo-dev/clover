@@ -493,8 +493,7 @@ export function detalleContracargo(x: J): DetalleContracargo {
     pago: {
       cuando: fechaHora(pago.cuando) ?? "",
       nominativoA: texto(pago.nominativo_a) ?? "",
-      // La API no dice si el banco verificó el pago (BRECHAS-api.md, A7).
-      verificacionBanco: "sin_verificacion",
+      // Ninguna pasarela nos dice si el banco verificó el pago: se muestra «—», no «Sin verificación».
     },
     motivoBanco: texto(x.motivo_banco) ?? "",
     evidencias: lista(x.evidencias).map((e) => ({ codigo: e.codigo as DetalleContracargo["evidencias"][number]["codigo"], texto: texto(e.texto) ?? "", disponible: e.disponible === true })),

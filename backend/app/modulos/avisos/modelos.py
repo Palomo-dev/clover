@@ -148,3 +148,13 @@ class RecordatorioSorteo(Base):
     activado_en: Mapped[datetime] = mapped_column(nullable=False)
     # La fecha de sorteo que ya se recordó: si la rifa cambia de fecha, se recuerda la nueva.
     avisado_para: Mapped[datetime | None]
+
+
+class PedidoSorteoAleatorio(Base):
+    """«Avisarme cuando esté»: el rifador que quiere saber cuándo se pueda sortear con número al azar."""
+
+    __tablename__ = "avisos_sorteo_aleatorio"
+
+    usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    pedido_en: Mapped[datetime] = mapped_column(nullable=False)
+    avisado_en: Mapped[datetime | None]

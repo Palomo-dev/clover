@@ -1,21 +1,14 @@
-"""Transmisión simulada (ensayo): estados y cifras verosímiles y deterministas, sin proveedor ni red.
+"""Transmisión simulada (ensayo): estados deterministas, sin proveedor ni red. No inventa cifras.
 
 Las señales (principal y alterna) y su estado viven en la base (`trn_transmisiones`); el proveedor real avisaría
 caídas por su webhook y aquí se provocan desde el endpoint de ensayo. Este adaptador da:
-- la calidad de cada señal (Mbps, resolución) y el desfase de audio y video;
-- la audiencia del reproductor propio (conectados, únicos, pico, por dispositivo y por ubicación, §2.2 g) y el total
-  que entrega cada red, derivados del tiempo al aire y del código de la rifa;
+- las dos señales, sin calidad, ancho de banda ni desfase: no hay video que medir;
 - la grabación al finalizar (duración y una huella del archivo simulado).
 """
 
 import hashlib
-import math
 from datetime import datetime
 from typing import Any
-
-
-def _semilla(ref: str) -> int:
-    return int(hashlib.sha256(ref.encode()).hexdigest()[:8], 16)
 
 
 class TransmisorSimulado:
@@ -28,41 +21,10 @@ class TransmisorSimulado:
 
     def senales(self, ref: str, principal: str, alterna: str) -> dict[str, Any]:
         return {
-            "principal": {
-                "via": "fibra dedicada",
-                "mbps": 6.0 if principal == "al_aire" else 0.0,
-                "dedicados_mbps": 40,
-                "calidad": "1080p 30 fps",
-            },
-            "alterna": {
-                "via": "segundo proveedor",
-                "mbps": 4.5 if alterna == "al_aire" else 0.0,
-                "calidad": "720p 30 fps",
-            },
-            "desfase_audio_video_ms": 12,
-            "retraso_publico_s": 8,
-        }
-
-    def audiencia(self, ref: str, inicio: datetime | None, ahora: datetime, vendidos: int) -> dict[str, Any]:
-        minutos = 0.0 if inicio is None or ahora <= inicio else (ahora - inicio).total_seconds() / 60
-        s = _semilla(ref)
-        base = max(50, int(vendidos * (0.05 + (s % 5) / 100)))  # entre 5 % y 9 % de los compradores
-        curva = 1 - math.exp(-minutos / 4) if minutos > 0 else 0.0
-        propia = int(base * curva)
-        youtube = int(propia * 0.32)
-        facebook = int(propia * 0.16)
-        return {
-            "propia": {
-                "conectados": propia,
-                "unicos": int(propia * 1.28),
-                "por_destino": {"pagina": int(propia * 0.65), "app": propia - int(propia * 0.65)},
-                "por_dispositivo": {"android": 58, "iphone": 27, "computador": 13, "otros": 2},
-                "por_ubicacion": {"Valle del Cauca": 41, "Antioquia": 19, "Bogotá D.C.": 16, "Otros": 24},
-            },
-            "redes": {"youtube": youtube, "facebook": facebook},
-            "total": propia + youtube + facebook,
-            "nota": "Las cifras de cada red las da la red y no traen dispositivo ni ubicación por espectador.",
-            "ensayo": True,
+            "principal": {"via": None, "mbps": None, "calidad": None},
+            "alterna": {"via": None, "mbps": None, "calidad": None},
+            "desfase_audio_video_ms": None,
+            "retraso_publico_s": None,
         }
 
     def finalizar(self, ref: str, inicio: datetime | None, fin: datetime) -> dict[str, Any]:

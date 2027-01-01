@@ -963,7 +963,9 @@ export type ClaveDescarga =
   | 'respuesta_soporte'
   | 'terminos'
   | 'terminos_rifadores'
-  | 'politica_datos';
+  | 'politica_datos'
+  /** Lo que subió el rifador: su certificado, la certificación del banco, la póliza. */
+  | 'archivo';
 
 export type FormatoDescarga = 'pdf' | 'xlsx' | 'csv' | 'zip';
 
@@ -979,6 +981,8 @@ export interface PedidoDescarga {
   caso?: string;
   /** `acta_entrega` de un combo: el premio. */
   premioId?: string;
+  /** `archivo`: su referencia, de `Documento.archivo`. */
+  archivo?: string;
 }
 
 export interface ArchivoDescargado {
@@ -1067,6 +1071,8 @@ export interface Documento {
   /** Vencimiento, si se conoce. */
   vence?: FechaISO;
   rifaId?: string;
+  /** El archivo guardado, si lo hay: se baja con la clave `archivo`. */
+  archivo?: string;
   /** Lo último que se mandó para reemplazarlo: en revisión, o devuelto con lo que hay que corregir. */
   renovacion?: { estado: 'en revisión' | 'devuelto'; enviada: FechaISO; motivo?: string };
 }

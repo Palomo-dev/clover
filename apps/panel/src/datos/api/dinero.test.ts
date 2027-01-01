@@ -369,6 +369,8 @@ describe("A7 · finanzas (/admin/finanzas)", () => {
     api.en("GET /admin/finanzas/contracargos/{codigo}", () => ({ cuerpo: cc("por_responder") }));
     api.en("POST /admin/finanzas/contracargos/{codigo}/respuesta", () => ({ cuerpo: { ...cc("respondido"), mensaje: "Guardamos la respuesta. Todavía no le llega al banco." } }));
     api.en("POST /admin/finanzas/contracargos/{codigo}/aceptacion", () => ({ cuerpo: cc("perdido") }));
+    // Nadie miró si el banco verificó el pago: no se dice «Sin verificación».
+    expect(detalleContracargo(cc("por_responder")).pago).not.toHaveProperty("verificacionBanco");
     expect(await repo.detalleContracargo(t, "CC-000001" as never)).toMatchObject({ ok: true, valor: { boleto: 12, motivoBanco: "No reconoce la compra", pago: { nominativoA: "Diana S." }, vence: "2026-12-11" } });
     expect(await repo.responderContracargo(t, "CC-000001" as never, ["boleto_nominativo"])).toMatchObject({ ok: true, valor: { estado: "respondido" }, mensaje: "Guardamos la respuesta. Todavía no le llega al banco." });
     expect(detalleContracargo({ ...cc("respondido"), respuesta: { quien: null, cuando: AHORA, evidencias: ["boleto_nominativo"], envio: "enviada", enviada_en: AHORA } }).respuesta).toMatchObject({ envio: "enviada", enviadaEn: expect.any(String) });

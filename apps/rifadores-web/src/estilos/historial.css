@@ -81,13 +81,7 @@
 .rw-his-ancho--700{max-width:700px}
 .rw-his-filtros{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
 .rw-his-filtros .cl-buscador{width:300px}
-.rw-his-visor{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:40px;align-items:start}
-.rw-his-visor__mesa{display:grid;place-items:center;padding:60px 24px;border-radius:var(--cl-esquina-bloque);background:var(--cl-superficie-hundida)}
-.rw-his-visor__mesa + p{margin-top:12px}
-.rw-his-visor__hoja{display:flex;flex-direction:column;gap:11px;width:min(300px,100%);min-height:390px;padding:26px 22px;border-radius:6px;background:var(--cl-superficie-elevada)}
-.rw-his-visor__hoja b{font-family:var(--cl-familia-marca);font-size:.9375rem;line-height:1.1875rem;letter-spacing:-.02em;font-weight:700}
-.rw-his-visor__hoja i{height:7px;border-radius:4px;background:var(--cl-borde)}
-.rw-his-visor aside{display:flex;flex-direction:column;gap:12px}
+.rw-his-visor > section{display:flex;flex-direction:column;gap:12px}
 .rw-his-visor .rw-his-datos{margin:0 0 12px}
 
 .rw-his-subir,.rw-his-form{display:flex;flex-direction:column;align-items:flex-start;gap:20px}
@@ -127,12 +121,9 @@
 @media (max-width:1279px) and (min-width:1024px){
   .rw-his,.rw-his--soporte{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
   .rw-his--vacio{grid-template-columns:minmax(0,1fr)}
-  .rw-his-visor{gap:24px;grid-template-columns:minmax(0,1fr) 300px}
 }
 @media (max-width:1023px){
   .rw-his,.rw-his--soporte{grid-template-columns:minmax(0,1fr);gap:28px}
-  .rw-his-visor{grid-template-columns:minmax(0,1fr) 260px;gap:24px}
-  .rw-his-visor__mesa{padding:36px 20px}
   .rw-his-caso{grid-template-columns:300px minmax(0,1fr);height:calc(100dvh - var(--rw-cabeza) - 72px - var(--rw-abajo,0px))}
 }
 @media (max-width:767px){
@@ -143,8 +134,6 @@
   .rw-his .rw-his__col > .cl-btn,.rw-his section > .cl-btn{width:100%}
   .rw-his-fila--doc .cl-etiqueta{align-self:flex-start;margin-top:2px}
   .rw-his-filtros .cl-buscador{order:-1;width:100%}
-  .rw-his-visor{grid-template-columns:minmax(0,1fr)}
-  .rw-his-visor__mesa{padding:24px 16px}
   .rw-his-form > .rw-his-enviar,.rw-his-subir > .cl-btn{width:100%}
   .rw-his-caso{display:flex;height:calc(100dvh - 56px);min-height:0;margin:0 calc(-1*var(--rw-margen));border-radius:0;box-shadow:none}
   .rw-his-caso > section{flex:1}

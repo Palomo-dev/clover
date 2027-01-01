@@ -65,6 +65,7 @@ TIPOS: dict[str, Tipo] = {
     "regalo_plazo_rifador": Tipo(R, "reloj", preferencia="sorteo_entrega", boton="Ver el regalo"),
     "dinero_rifador": Tipo(R, "plata", boton="Ver la liquidación"),
     "resumen_ventas": Tipo(R, "plata", preferencia="resumen_ventas", boton="Ver mis rifas"),
+    "sorteo_aleatorio_listo": Tipo(R, "campana", correo="no"),  # lo pidió con «Avisarme cuando esté»
     # ---- entre personas y grupos (quien rifa los ve en las dos apps si son de sus grupos)
     "amistad": Tipo(C, "persona", preferencia="mensajes", correo="no"),
     "solicitud_mensaje": Tipo(C, "chat", preferencia="mensajes", correo="no"),

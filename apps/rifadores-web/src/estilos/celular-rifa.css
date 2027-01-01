@@ -531,9 +531,6 @@
   .rwa-certificado{display:flex;align-items:flex-start;gap:12px}
   .rwa-certificado > .cl-icono{flex:none;color:var(--cl-texto-secundario)}
   .rwa-certificado.is-roja > .cl-icono{color:var(--cl-alerta-texto)}
-  .rwa-hojadoc{display:flex;flex-direction:column;gap:11px;align-self:center;width:270px;max-width:100%;min-height:330px;padding:26px 22px;border-radius:6px;background:var(--cl-pagina);color:var(--cl-texto)}
-  .rwa-hojadoc b{font-family:var(--cl-familia-marca);font-size:.9375rem;line-height:1.1875rem;letter-spacing:-.02em;font-weight:700}
-  .rwa-hojadoc i{display:block;height:7px;border-radius:4px;background:var(--cl-borde)}
   .rwa-noche .cl-btn--secundario{border:0;background:#202624;box-shadow:none;color:#fff}
   .rwa-noche .rwa-datos2 dt,.rwa-noche > .rwa-pie{color:var(--cl-color-texto-sobre-tinta-secundario)}
   .rwa-tarjeta.rwa-archivo{flex-direction:row;align-items:center;gap:14px;padding:14px 16px}

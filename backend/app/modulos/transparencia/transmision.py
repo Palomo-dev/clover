@@ -128,6 +128,13 @@ def _destinos(tx: Transmision) -> list[dict[str, Any]]:
     return senales.destinos(tx)
 
 
+def redes_de(db: Session, tx: Transmision | None) -> list[str]:
+    """Las redes donde sale de verdad: la que está sin conectar no se le promete al rifador."""
+    if tx is None:
+        return list(comun.parametro(db, "transmision_redes"))
+    return [d["clave"] for d in tx.destinos if d.get("tipo") == "red" and d.get("estado") != "sin_conectar"]
+
+
 def _evento(db: Session, tx: Transmision, tipo: str, detalle: str, actor: Usuario | None = None) -> None:
     db.add(
         EventoTransmision(
@@ -536,20 +543,12 @@ def vigilar(db: Session) -> int:
 
 
 def audiencia_actual(db: Session, tx: Transmision | None) -> dict[str, Any] | None:
-    if tx is None or tx.estado == EstadoTransmision.PROGRAMADA:
-        return None
-    s = db.get(SorteoGna, tx.sorteo_id)
-    rifa = db.get(Rifa, tx.rifa_id)
-    if s is None or rifa is None:
+    """Quién la está viendo. Sin video de verdad no hay a quién contar: None, nunca una cifra de relleno."""
+    if tx is None or tx.estado == EstadoTransmision.PROGRAMADA or not senales.es_real(tx):
         return None
     if tx.estado == EstadoTransmision.FINALIZADA and tx.resumen:
         return tx.resumen
-    if senales.es_real(tx):
-        return presencia.contar(db, tx)
-    lista = sellado.lista_de(db, rifa.id)
-    return adaptadores.transmisor().audiencia(
-        _ref(s, rifa), tx.inicio_en, reloj.ahora(), lista[0].vendidos if lista else 0
-    )
+    return presencia.contar(db, tx)
 
 
 def _reconectando(db: Session, tx: Transmision) -> bool:
@@ -613,8 +612,7 @@ def vista_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
     db.commit()
     conmutar_al_consultar(db, tx)
     real = senales.es_real(tx)
-    transmisor = adaptadores.transmisor()
-    calidad = senales.vista(tx) if real else transmisor.senales(_ref(s, rifa), tx.principal, tx.alterna)
+    calidad = senales.vista(tx) if real else adaptadores.transmisor().senales(_ref(s, rifa), tx.principal, tx.alterna)
     aud = audiencia_actual(db, tx)
     ahora = reloj.ahora()
     destinos = []
@@ -634,7 +632,7 @@ def vista_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
             "estado": tx.estado,
             "puede_empezar": tx.estado == EstadoTransmision.PROGRAMADA and s.estado not in SIN_NADA_QUE_TRANSMITIR,
             "proveedor": tx.proveedor,
-            "ensayo": not getattr(transmisor, "es_real", False),
+            "ensayo": not real,
             "al_aire_desde": comun.iso(tx.inicio_en),
             "al_aire_segundos": int((ahora - tx.inicio_en).total_seconds()) if tx.inicio_en and not tx.fin_en else None,
             "fin": comun.iso(tx.fin_en),
@@ -726,7 +724,7 @@ def reporte(db: Session, s: SorteoGna) -> dict[str, Any] | None:
         "grabacion": grabacion_vista(db, s, tx),
         "cortes": cortes(db, [tx.id])[tx.id],
         "destinos": [d["nombre"] for d in tx.destinos if d.get("estado") != "sin_conectar"],
-        "pico": tx.pico,
+        "pico": tx.pico if aud else None,
         "unicos": (aud.get("propia") or {}).get("unicos"),
         "por_dispositivo": (aud.get("propia") or {}).get("por_dispositivo"),
         "por_ubicacion": (aud.get("propia") or {}).get("por_ubicacion"),

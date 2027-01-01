@@ -9,7 +9,7 @@ import { useDescargar } from '@/datos/documentos';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
-import { avancePremio, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, pesos, type BoletoConRifa, type EventoLinea, type Reclamo, type SelloBoleto } from '@clover/datos-compradores';
+import { avancePremio, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, pesos, premioRecibido, textoEntrega, yaSeEntrego, type BoletoConRifa, type EventoLinea, type Reclamo, type SelloBoleto } from '@clover/datos-compradores';
 import { BotonIcono, InsigniaVerificado, SelloGarantias } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
@@ -146,7 +146,7 @@ function Detalle({ datos }: { datos: Datos }) {
   const enCamino = combo && !entregado && reclamo.pasos.identidad === 'hecho' ? combo : undefined;
   const resultado = `/boletos/${boleto.id}/resultado`;
   const [titulo, apoyo] = ganador
-    ? [`Ganaste con el ${boleto.numero}`, entregado || !reclamo ? (combo ? `Guardamos tu boleto y las ${combo.total} actas.` : 'Guardamos tu boleto y el acta de la entrega.') : enCamino ? `Vas en ${enCamino.entregados} de ${enCamino.total} premios. Cada uno tiene su fecha y su acta.` : `Reclama antes del ${fecha(reclamo.plazo)}. No tiene costo.`]
+    ? [`Ganaste con el ${boleto.numero}`, entregado || !reclamo ? (combo ? `Guardamos tu boleto y las ${combo.total} actas.` : 'Guardamos tu boleto y el acta de la entrega.') : enCamino ? `Vas en ${enCamino.entregados} de ${enCamino.total} premios. Cada uno tiene su fecha y su acta.` : reclamo.pasos.identidad === 'pendiente' && reclamo.variante !== 'vencido' ? `Reclama antes del ${fecha(reclamo.plazo)}. No tiene costo.` : textoEntrega(reclamo, rifador.nombre)]
     : sinVender
       ? ['No hubo ganador en este intento', `El ${sinVender.numero} no se vendió. Tu boleto sigue participando. ${sinVender.nuevaFecha ? `Se sortea de nuevo el ${fecha(sinVender.nuevaFecha)}.` : 'Se fija una nueva fecha y te avisamos.'}`]
     : noGano
@@ -340,6 +340,7 @@ function pasosHistoria({ boleto, rifa, rifador }: BoletoConRifa, linea: EventoLi
   const r = rifa.resultado;
   const vendidos = `${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos`;
   const jugo = hecho('Sorteo');
+  const entregado = yaSeEntrego(linea) || (boleto.estado === 'ganador' && premioRecibido(reclamo));
 
   const pasos: { titulo: string; hecho: boolean; texto: string }[] = [
     { titulo: 'Compra', hecho: true, texto: fechaHora(boleto.compradoEn) },
@@ -367,17 +368,15 @@ function pasosHistoria({ boleto, rifa, rifador }: BoletoConRifa, linea: EventoLi
     },
     {
       titulo: 'Entrega del premio',
-      hecho: hecho('Entrega del premio'),
-      texto: hecho('Entrega del premio')
+      hecho: entregado,
+      texto: entregado
         ? boleto.estado === 'ganador' && reclamo?.combo
           ? `Recibiste los ${reclamo.combo.total} premios`
           : boleto.estado === 'ganador' && reclamo?.entrega
           ? `Entregado el ${fecha(reclamo.entrega.fecha)}`
           : 'Entregado a la persona ganadora'
-        : boleto.estado === 'ganador' && reclamo?.combo && reclamo.pasos.identidad === 'hecho'
-          ? `Has recibido ${reclamo.combo.entregados} de ${reclamo.combo.total} premios`
-          : boleto.estado === 'ganador' && reclamo
-          ? `Reclama tu premio antes del ${fecha(reclamo.plazo)}`
+        : boleto.estado === 'ganador' && reclamo
+          ? textoEntrega(reclamo, rifador.nombre)
           : boleto.estado === 'no_ganador'
             ? 'En coordinación'
             : `La coordina ${rifador.nombre}`,

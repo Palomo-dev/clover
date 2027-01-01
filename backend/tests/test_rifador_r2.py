@@ -500,6 +500,14 @@ def test_documentos_del_rifador(cliente, db):
     assert identidad["detalle"].startswith("Andrés Gómez · Verificada ")
     assert banco["detalle"].startswith("Cuenta terminada en 4321")
     assert poliza["grupo"] == "rifas" and poliza["estado"] == "vigente" and poliza["vence"] is not None
+    # Solo lleva archivo lo que él subió y sigue guardado; la cédula nunca.
+    assert cert["archivo_ref"] == certificado.referencia and identidad["archivo_ref"] is None
+    assert banco["archivo_ref"] is None and poliza["archivo_ref"] is None
+    otro, _ = crear_usuario(db, nombres="Otra", apellidos="Persona", documento="1000004899")
+    perfil.certificado_camara_ref = _archivo(db, otro, "certificado_camara").referencia
+    db.commit()
+    ajeno = cliente.get("/rifador/documentos", headers=cabeceras(token)).json()["items"][0]
+    assert ajeno["tipo"] == "certificado_camara" and ajeno["archivo_ref"] is None
     assert poliza["nombre"] == "Póliza N.º 000000" and poliza["rifa_nombre"] == "Moto Yamaha MT-03 2027"
     _texto_sin_datos_sensibles(r.text)
 
@@ -515,7 +523,7 @@ def test_perfil_publico_ver_y_editar_con_foto_propia(cliente, db):
     p = r.json()
     assert p["nombre_publico"] == "Motos del Valle S.A.S."
     assert p["insignia"]["activa"] is True and p["insignia"]["texto"] == "Rifador verificado"
-    assert p["seguidores"] is None and p["rifas_realizadas"] == 0 and p["premios_entregados"] == 0
+    assert p["seguidores"] == 0 and p["rifas_realizadas"] == 0 and p["premios_entregados"] == 0
     assert p["descripcion"] is None and p["foto_ref"] is None and p["ciudad"] == "Cali"
 
     foto = _archivo(db, rifador, "foto_perfil")

@@ -1,4 +1,3 @@
-import { Logo } from "@clover/ui-web";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
@@ -264,16 +263,14 @@ export default async function Fiscalizacion({ params, searchParams }: { params: 
       {visor && (
         <VisorComprobante
           key={`${rifaElegida}-${comprobante}`}
-          marca={<Logo alto={22} />}
           titulo={tipoVisor ? TEXTO_COMPROBANTE[tipoVisor] : "Comprobante"}
           id={rifaElegida ?? ""}
           detalle={[rifaElegida, rifaVisor && NOMBRE_LOTERIA[rifaVisor.loteria], rifaVisor && fecha(rifaVisor.sorteo)].filter(Boolean).join(" · ")}
-          paginas={visor.ok ? (visor.valor.paginas ?? 1) : 1}
           disponible={visor.ok && visor.valor.disponible}
           hrefCerrar={hrefCerrarVisor}
           {...(visor.ok
             ? {
-                hrefDescarga: `/fiscalizacion/comprobante?${new URLSearchParams({ rifa: visor.valor.rifa, tipo: visor.valor.tipo }).toString()}`,
+                ...(visor.valor.sinArchivo ? {} : { hrefDescarga: `/fiscalizacion/comprobante?${new URLSearchParams({ rifa: visor.valor.rifa, tipo: visor.valor.tipo }).toString()}` }),
                 ...(visor.valor.fecha ? { fechaDocumento: dia(visor.valor.fecha) } : {}),
                 ...(visor.valor.descripcion ? { descripcion: visor.valor.descripcion } : {}),
                 ...(visor.valor.fuentes ? { fuentes: visor.valor.fuentes } : {}),

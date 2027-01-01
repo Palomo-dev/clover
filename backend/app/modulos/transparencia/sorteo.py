@@ -1462,7 +1462,7 @@ def vista_rifador(db: Session, rifa: Rifa) -> dict[str, Any]:
             {"que": "Sorteo en vivo", "hecho": s.recibido_en is not None, "detalle": "Lo conduce el equipo de Clover."},
         ],
         "enlace": str(comun.parametro(db, "sorteo_pagina_publica_url")).format(rifa=rifa.codigo),
-        "redes": list(comun.parametro(db, "transmision_redes")),
+        "redes": transmision.redes_de(db, tx),
         "audiencia": transmision.audiencia_actual(db, tx) if tx else None,
         "resultado": _resultado(db, rifa, s),
         "el_numero_no_lo_pides_tu": "Lo pide el sistema a la hora en punto. No puedes adelantarlo ni repetirlo.",

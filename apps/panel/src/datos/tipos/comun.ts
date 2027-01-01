@@ -100,6 +100,8 @@ export interface Sesion {
   entorno: Entorno;
   /** Instante de la historia: viernes 04/12/2026 10:42 en los datos de ejemplo. */
   ahora: FechaHora;
+  /** Con la API, quién radica hoy según el servidor; `null` si no se pudo saber. Con los datos de ejemplo no viene. */
+  operador?: ModoOperador | "sin_operador" | null;
 }
 
 // ───────────────────────────── Vocabulario común ─────────────────────────────

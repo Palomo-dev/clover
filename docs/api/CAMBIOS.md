@@ -6,6 +6,21 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · Nada dibujado como si fuera real (CM, CW, RM, RW, P)
+
+Migración `0079`: tabla `avisos_sorteo_aleatorio`. Aditivo, salvo `boletos_validos` y las cifras de una transmisión sin
+video de verdad.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `PUT /rifador/avisos/sorteo-aleatorio` | Nuevo, 204, solo quien rifa. «Avisarme cuando esté»: se puede repetir. Cuando el sorteo con número al azar se enciende, llega una vez el aviso `sorteo_aleatorio_listo` (pantalla `mis_rifas`). 409 `SORTEO_ALEATORIO_DISPONIBLE` si ya está. |
+| `GET /rifador/documentos` y `POST /rifador/documentos/certificado` | `archivo_ref`: el archivo que subió esa persona (certificado, certificación bancaria, póliza). Se baja con `GET /archivos/{ref}/contenido`. `null`: no hay archivo para abrir; la cédula siempre va en `null`. |
+| `GET /rifador/perfil-publico` | `seguidores`: cuántos lo siguen hoy. Antes, siempre `null`. |
+| `GET /rifador/rifas/{codigo}/dia-sorteo` | `redes`: solo las que están conectadas a la transmisión. |
+| `GET /admin/rifas/{codigo}` | `rifador.certificado_ref` y `tramites[].documento_ref`: la referencia del archivo guardado, o `null`. |
+| `GET /admin/transparencia/lotes/{codigo}` | `comprobacion`: `{boletos, validos, comprobado_en}`, comprobados uno por uno al pedirlo. Reemplaza a `boletos_validos`, que era una frase fija. |
+| Transmisiones (`/admin/transparencia/transmisiones/{codigo}`, `/autoridad/transmisiones`, `GET /rifas/{codigo}/sorteo-en-vivo`) | Sin video de verdad no hay señal ni audiencia: `audiencia` y la calidad llegan en `null` y `conectados` en 0. Antes salían cifras calculadas. |
+
 ## 01/01/2027 · Pagar con tarjeta, Nequi y PSE sin salir de Clover (CM, CW)
 
 Sin migración. Aditivo: sin `cobro`, todo sigue como antes.

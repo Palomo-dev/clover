@@ -245,6 +245,8 @@ def test_sin_las_claves_de_las_redes_no_se_dice_que_salen(
     assert "al menos 2 redes" in transmision.lista_para_sorteo(db, s)[1]
     publica = cliente.get(f"/rifas/{e.rifa.codigo}/sorteo-en-vivo").json()["transmision"]
     assert {d["clave"] for d in publica["destinos"]} == {"pagina", "app", "youtube"}
+    dia = cliente.get(f"/rifador/rifas/{e.rifa.codigo}/dia-sorteo", headers=e.h("rifador")).json()
+    assert dia["redes"] == ["youtube"]
 
 
 def test_los_avisos_mueven_las_senales(db: Session, cliente: TestClient, mux: MuxImitado) -> None:

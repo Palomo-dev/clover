@@ -11,7 +11,6 @@ import type { Archivo, RespuestaOperador, TipoRespuesta } from "@/datos/tipos/op
 import { MOTIVOS_NEGACION, MOTIVOS_OBSERVACIONES } from "@/datos/tipos/operacion";
 import { CampoMotivo, Rotulo } from "@/locales/CampoMotivo";
 import { Dialogo, PieDialogo, type TonoBoton } from "@/locales/Dialogo";
-import { EnlaceQuieto } from "@/locales/marco";
 import { Icono } from "@/locales/Icono";
 
 type Accion = (previo: EstadoAccion, fd: FormData) => Promise<EstadoAccion>;
@@ -93,9 +92,9 @@ function CampoArchivo({ nombre, rotulo, detalle, actual, hrefVer }: { nombre: st
           <span> · {pesado ? "Pesa más de 10 MB. Elige otro." : (archivo?.peso ?? detalle)}</span>
         </span>
         {archivo && !nuevo && hrefVer && (
-          <EnlaceQuieto className="cl-btn cl-btn--secundario cl-btn--compacto" href={hrefVer} aria-label={`Ver ${archivo.nombre}`}>
+          <a className="cl-btn cl-btn--secundario cl-btn--compacto" href={hrefVer} target="_blank" rel="noopener noreferrer" aria-label={`Ver ${archivo.nombre}`}>
             Ver
-          </EnlaceQuieto>
+          </a>
         )}
         <label className="cl-btn cl-btn--secundario cl-btn--compacto pn-subir">
           <input
@@ -194,9 +193,9 @@ function CamposRespuesta({
                   <span> · {documento.peso}</span>
                 </span>
                 {hrefDocumento && (
-                  <EnlaceQuieto className="cl-btn cl-btn--secundario cl-btn--compacto" href={hrefDocumento} aria-label={`Ver ${documento.nombre}`}>
+                  <a className="cl-btn cl-btn--secundario cl-btn--compacto" href={hrefDocumento} target="_blank" rel="noopener noreferrer" aria-label={`Ver ${documento.nombre}`}>
                     Ver
-                  </EnlaceQuieto>
+                  </a>
                 )}
               </li>
             </ul>

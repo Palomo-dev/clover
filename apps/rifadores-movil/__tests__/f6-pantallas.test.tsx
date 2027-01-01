@@ -312,6 +312,18 @@ describe("flujo 6 · pantallas", () => {
     });
     expect(screen.getByLabelText(/^Caso (N\.º )?SP-2207/)).toBeTruthy();
   });
+
+  it("R18 un documento muestra sus datos y se baja de su archivo, sin dibujarlo", async () => {
+    const base = crearRepositorioEjemplo();
+    const descargarDocumento = jest.fn(() => Promise.resolve(null));
+    const documento = { id: "certificado_camara", nombre: "Certificado de cámara de comercio", fecha: "2026-12-03", tipo: "certificado_camara" as const, grupo: "empresa" as const, estado: "Verificado", archivo: "ARC-1" };
+    mockParametros = { vista: "visor", doc: "certificado_camara" };
+    await montar(<Historial />, { ...base, origen: "api", listarDocumentos: () => Promise.resolve([documento]), descargarDocumento });
+    expect(await screen.findByText("Verificado")).toBeTruthy();
+    expect(screen.queryByLabelText(/Dibujo del documento/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Descargar" }));
+    await waitFor(() => expect(descargarDocumento).toHaveBeenCalledWith({ clave: "archivo", archivo: "ARC-1" }));
+  });
 });
 
 it("una pregunta frecuente se abre para leer la respuesta", async () => {

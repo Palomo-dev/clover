@@ -68,7 +68,7 @@ export interface TransmisionEstado {
   aviso?: string;
   prueba?: { cuando: FechaHora; lista: { codigo: string; texto: string; ok: boolean }[]; notas?: string; guardada?: Aprobacion };
   fallas: { hora: FechaHora; que: string }[];
-  audiencia: Transmision["audiencia"];
+  audiencia: NonNullable<Transmision["audiencia"]>;
   destinos: Transmision["destinos"];
 }
 
@@ -151,7 +151,7 @@ export const ALEATORIOS_SEMILLA: Aleatorio[] = [
   },
 ];
 
-const AUDIENCIA = (conectados: number, unicos: number, pico: number): Transmision["audiencia"] => ({
+const AUDIENCIA = (conectados: number, unicos: number, pico: number): NonNullable<Transmision["audiencia"]> => ({
   conectados, total: conectados, unicos, pico,
   dispositivos: [{ nombre: "Android", porcentaje: 58 }, { nombre: "iPhone", porcentaje: 27 }, { nombre: "Computador", porcentaje: 13 }, { nombre: "Otros", porcentaje: 2 }],
   ubicaciones: [{ nombre: "Valle del Cauca", porcentaje: 41 }, { nombre: "Antioquia", porcentaje: 19 }, { nombre: "Bogotá D.C.", porcentaje: 16 }, { nombre: "Otros", porcentaje: 24 }],
