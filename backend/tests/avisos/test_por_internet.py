@@ -15,7 +15,7 @@ from app.core.errores import ErrorClover
 from app.modulos.acceso import notificador_correo
 from app.modulos.acceso.modelos import DispositivoPush
 from app.modulos.acceso.notificador_correo import Respuesta
-from app.modulos.avisos import canales, envios
+from app.modulos.avisos import canales, envios, proveedores
 from app.modulos.avisos.modelos import AvisoEnvio
 from app.modulos.avisos.proveedores import ConfigCelular, PushExpo, SmsInfobip, SmsTwilio, texto_de_sms
 from tests.avisos.ayudas import a_las, ir_a, telefono
@@ -69,6 +69,43 @@ def test_twilio_y_infobip_reciben_lo_suyo():
     destino = [{"to": "573001112233", "messageId": "k"}]
     mensaje = {"destinations": destino, "content": {"text": "Tu codigo"}, "sender": "Clover"}
     assert json.loads(cuerpo) == {"messages": [mensaje]}
+
+
+def _infobip(monkeypatch, *respuestas):
+    pausas = []
+    monkeypatch.setattr(proveedores.time, "sleep", pausas.append)
+    s = Servidor(*respuestas)
+    return SmsInfobip(_config(infobip_url="abc.api.infobip.com", infobip_llave=SecretStr("y")), s), s, pausas
+
+
+def _anotado(grupo, nombre=""):
+    return 200, {"results": [{"messageId": "k-1", "status": {"groupName": grupo, "name": nombre}}]}
+
+
+def test_infobip_recibe_el_mensaje_y_un_instante_despues_dice_que_lo_rechazo(monkeypatch):
+    sms, s, pausas = _infobip(monkeypatch, (200, {"results": []}), _anotado("REJECTED", "REJECTED_X"))
+    with pytest.raises(canales.ErrorCanal) as e:
+        sms.confirmar("k-1")
+    assert e.value.motivo == "infobip_REJECTED_X" and not e.value.reintentable
+    url, cabeceras, cuerpo = s.pedidos[0]
+    assert url == "https://abc.api.infobip.com/sms/3/logs?messageId=k-1" and cuerpo == ""
+    assert cabeceras["Authorization"] == "App y" and pausas == [1.0, 1.0]  # la primera vez aún no lo había anotado
+
+
+@pytest.mark.parametrize(
+    "respuestas",
+    [
+        [_anotado("PENDING")],
+        [_anotado("DELIVERED")],
+        [(200, {"results": []}), (200, {"results": []})],
+        [(500, {})],
+        [(401, {})],
+    ],
+)
+def test_si_no_se_sabe_que_lo_rechazo_el_codigo_sigue(monkeypatch, respuestas):
+    sms, s, _ = _infobip(monkeypatch, *respuestas)
+    sms.confirmar("k-1")
+    assert not s.respuestas
 
 
 @pytest.mark.parametrize("clase", [SmsTwilio, SmsInfobip])
@@ -144,6 +181,28 @@ def test_el_codigo_sale_por_sms_y_si_falla_se_dice(db, con_sms):
         _correo().enviar(db, "celular", "+573001112233", "Tu código", "Tu código de Clover es 123456.")
     assert e.value.codigo == "SMS_NO_ENVIADO"
     _correo().enviar(db, "sms", "+573001112233", "Aviso", "Hola")  # un aviso no frena lo que lo causó
+
+
+def test_un_sms_rechazado_se_dice_y_se_puede_intentar_con_otro_enseguida(cliente, db, con_sms, monkeypatch):
+    from app.modulos.acceso import servicio as acceso
+
+    clase, enviados = con_sms
+    confirmados = []
+
+    def confirmar(self, clave):
+        confirmados.append(clave)
+        if enviados[-1][0] == "+573001112233":
+            raise canales.ErrorCanal("infobip_REJECTED_X", reintentable=False)
+
+    monkeypatch.setattr(clase, "confirmar", confirmar, raising=False)
+    monkeypatch.setattr(acceso, "notificador", _correo)
+    r = _pedir(cliente, "3001112233")
+    assert r.status_code == 422 and r.json()["error"]["codigo"] == "SMS_RECHAZADO"
+    assert "usa tu correo" in r.json()["error"]["mensaje"]
+    assert _pedir(cliente, "3001112233").status_code == 422  # no quedó pedido: no hay que esperar un minuto
+    assert _pedir(cliente, "3009998877").status_code == 201 and len(confirmados) == 3
+    _correo().enviar(db, "sms", "+573001112233", "Aviso", "Hola")
+    assert len(confirmados) == 3  # un aviso no espera la respuesta
 
 
 @pytest.fixture

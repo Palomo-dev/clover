@@ -6,6 +6,15 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · Si el SMS con el código es rechazado, se dice (todas)
+
+Sin migración. Afecta `POST /acceso/codigos` y todo lo que manda un código por SMS.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `SMS_RECHAZADO` (422) | Nuevo. El proveedor no entrega a ese celular. El código no queda pedido y se puede intentar enseguida con otro número o con el correo. El mensaje ya lo dice: mostrarlo tal cual. |
+| Lo que tarda | Con Infobip, pedir un código por SMS tarda de 1 a 2 segundos más: se confirma que no lo haya rechazado. |
+
 ## 01/01/2027 · Pagar con tarjeta, Nequi y PSE sin salir de Clover (CM, CW)
 
 Sin migración. Aditivo: sin `cobro`, todo sigue como antes.
