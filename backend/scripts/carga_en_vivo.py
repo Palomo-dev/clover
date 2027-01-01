@@ -1,19 +1,21 @@
-"""Cuánto aguanta la API con mucha gente mirando un en vivo, mientras otros compran.
+"""Cuánto aguanta la API con mucha gente mirando un en vivo (o varios), mientras otros compran.
 
 Simula a cada persona: cuándo entra, con qué código avisa, cada cuánto y con el N que acaba de leer en el pulso. Lo que
 la red de entrega responde sola (pulso y página) pasa por una copia local con caché (nginx) y se cuenta
 cuánto se le escapa.
 
     python -m scripts.carga_en_vivo preparar
-    python -m scripts.carga_en_vivo medir --gente 100000 [--cliente viejo] [--de-golpe] [--fuerza 2]
+    python -m scripts.carga_en_vivo medir --gente 100000 [--transmisiones 4] [--compras 20] [--de-golpe]
 
-La base es propia (`clover_gente`), nunca la de nadie. La API (8097) y la copia de la red (8098) se encienden aparte:
-ver `COMO_ENCENDER`.
+La base es propia (`clover_gente`, en el contenedor `clover-carga-db`), nunca la de nadie. La API, su copia si la hay y
+la copia de la red se encienden aparte: ver `COMO_ENCENDER`.
 """
 
 import argparse
 import asyncio
+import hashlib
 import heapq
+import hmac
 import itertools
 import json
 import os
@@ -27,23 +29,28 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-BASE = os.environ.get("CARGA_BASE", "postgresql+psycopg://clover:clover_local@127.0.0.1:55432/clover_gente")
-API = os.environ.get("CARGA_API", "http://127.0.0.1:8097")
+BASE = os.environ.get("CARGA_BASE", "postgresql+psycopg://clover:clover_local@127.0.0.1:55440/clover_gente")
+API = os.environ.get("CARGA_API", "http://127.0.0.1:8097").split(",")  # con dos copias, separadas por coma
 RED = os.environ.get("CARGA_RED", "http://127.0.0.1:8098")
-CUENTAS = 3_000
+SECRETO = os.environ.get("CARGA_SECRETO", "")  # el de la pasarela simulada, para que confirme los pagos
+# «nombre=contenedor» separados por coma: de cada uno se lee el procesador que gastó, en /cg (ver COMO_ENCENDER).
+CONTENEDORES = dict(x.split("=") for x in os.environ.get("CARGA_CONTENEDORES", "").split(",") if x)
+CUENTAS, RIFADORES, RIFAS = 3_000, 4, 30
 COMO_ENCENDER = """
 Todo en contenedores de la misma red (por `localhost`, Windows demora las conexiones más que la API):
-- API: 1 núcleo y 2 GB, como en Amazon. CLOVER_ENTORNO=ensayo, CLOVER_LIMITE_CONSULTAS_MINUTO=30, sin llaves ajenas;
-  python -m uvicorn app.main:app --port 8097 --proxy-headers --forwarded-allow-ips "*" --no-access-log
+- base: la misma de Amazon en tamaño (`clover-carga-db`: 2 núcleos, 1 GB, 80 conexiones). No se usa `clover-db`.
+- API: 1 núcleo y 2 GB por copia, como en Amazon. CLOVER_ENTORNO=ensayo, CLOVER_LIMITE_CONSULTAS_MINUTO=30, sin llaves
+  ajenas; python -m uvicorn app.main:app --port 8097 --proxy-headers --forwarded-allow-ips "*" --no-access-log
 - red: nginx con proxy_cache, proxy_cache_lock on, proxy_cache_use_stale updating; la llave es solo la ruta; puerto 8098
-- este guion, con --pid container:<el de la API>, para leer cuánto procesador gasta (proceso 1)
+- este guion, con 1 núcleo y `-v /sys/fs/cgroup:/cg:ro`, para leer el procesador de cada contenedor
 """
 
 # Cuánto hace la gente, por persona y por segundo.
 COMENTA = 0.0003  # cien mil: 30 por segundo
 ME_GUSTA = 0.2 / 600  # a 1 de cada 5 le gusta en diez minutos
 CON_CUENTA = 0.7
-COMPRAS = 5.0  # por segundo, con cualquier cantidad de gente: así se comparan entre sí
+COMPRAS = 5.0  # por segundo entre todas las transmisiones, con cualquier cantidad de gente: así se comparan
+CONFIRMA = 2.0  # segundos que demora la pasarela en avisar que pagó
 MUESTRA_RED = 40.0  # pedidos por segundo que se le hacen a la copia de la red; los demás los respondería igual
 PUNTOS = 10.0  # pulsos por segundo directos a la API: veinte puntos de la red que lo renuevan cada dos segundos
 
@@ -64,11 +71,14 @@ def preparar() -> None:
 
     with nueva_sesion() as db:
         sembrar_todo(db)
-        rifador, suyo = f.crear_rifador(db)
-        rifas = [f.crear_rifa(db, rifador, cantidad=10_000, precio=20_000).codigo for _ in range(12)]
+        rifadores = []
+        for _ in range(RIFADORES):
+            rifador, ficha = f.crear_rifador(db)
+            rifas = [f.crear_rifa(db, rifador, cantidad=10_000, precio=20_000).codigo for _ in range(RIFAS)]
+            rifadores.append({"ficha": ficha, "rifas": rifas})
         fichas = [f.crear_usuario(db)[1] for _ in range(CUENTAS)]
-    _CUENTAS.write_text(json.dumps({"rifador": suyo, "rifas": rifas, "fichas": fichas}))
-    print("Listo:", rifas)
+    _CUENTAS.write_text(json.dumps({"rifadores": rifadores, "fichas": fichas}))
+    print("Listo:", [len(r["rifas"]) for r in rifadores], "rifas y", len(fichas), "cuentas")
 
 
 _CUENTAS = Path(os.environ.get("CARGA_CARPETA", tempfile.gettempdir())) / "clover_carga_en_vivo.json"
@@ -99,10 +109,15 @@ def _base(consulta: str) -> Any:
     return salida
 
 
-def _procesador() -> float:
-    """Segundos de procesador que lleva gastados la API."""
-    campos = Path("/proc/1/stat").read_text().rsplit(")", 1)[1].split()
-    return (int(campos[11]) + int(campos[12])) / os.sysconf("SC_CLK_TCK")
+def _procesador() -> dict[str, tuple[float, float]]:
+    """De cada contenedor, los segundos de procesador que lleva gastados y los que lo han tenido frenado por llegar a
+    su tope. Se lee del sistema: lo que dice PostgreSQL (`active_time`) cuenta también las esperas."""
+    salida = {}
+    for nombre, c in CONTENEDORES.items():
+        gasto = int(Path(f"/cg/cpuacct/docker/{c}/cpuacct.usage").read_text()) / 1e9
+        freno = dict(x.split() for x in Path(f"/cg/cpu/docker/{c}/cpu.stat").read_text().splitlines())
+        salida[nombre] = (gasto, int(freno.get("throttled_time", 0)) / 1e9)
+    return salida
 
 
 class Cliente:
@@ -148,13 +163,33 @@ class Cliente:
         return int(primera.split(" ", 2)[1]), llegan, salida
 
 
+class Transmision:
+    """Un en vivo con su gente."""
+
+    def __init__(self, rifador: dict[str, Any], van: int, a: argparse.Namespace, azar: random.Random) -> None:
+        self.dueno = {"Authorization": f"Bearer {rifador['ficha']}"}
+        self.ficha, self.codigo = rifador["ficha"], rifador["rifas"][van % len(rifador["rifas"])]
+        self.mio, self.pub = f"/rifador/rifas/{self.codigo}/en-vivo", f"/rifas/{self.codigo}/en-vivo"
+        self.n = 1
+        # Cada persona avisa al entrar y cada 30 s: se guardan por el décimo de segundo en que les toca.
+        self.turnos: list[list[tuple[float, uuid.UUID]]] = [[] for _ in range(300)]
+        self.llegan: list[tuple[float, float, uuid.UUID]] = []
+        for _ in range(a.gente):
+            s = uuid.UUID(int=azar.getrandbits(128), version=4)
+            self.llegan.append((azar.random() * a.entrada, s.int / 2**128, s))
+        self.llegan.sort()
+        self.entraron = 0
+        self.luego: list[tuple[float, int]] = []
+        self.ritmos: dict[str, tuple[float, Any]] = {}
+        self.deben: dict[str, float] = {}
+
+
 async def medir(a: argparse.Namespace) -> None:
     cuentas = json.loads(_CUENTAS.read_text())
     viejo = a.cliente == "viejo"
     azar = random.Random(7)
     m = Medidas()
-    dueno = {"Authorization": f"Bearer {cuentas['rifador']}"}
-    api, red = Cliente(API), Cliente(RED)
+    apis, red = itertools.cycle([Cliente(x) for x in API]), Cliente(RED)
     # Si la corrida anterior se cortó, su en vivo quedó abierto.
     _base(
         "WITH v AS (UPDATE viv_en_vivos SET estado = 'terminado', fin_en = now() "
@@ -163,33 +198,42 @@ async def medir(a: argparse.Namespace) -> None:
     usados = Path(str(_CUENTAS) + ".usadas")
     van = int(usados.read_text()) if usados.exists() else 0
     usados.write_text(str(van + 1))
-    codigo = cuentas["rifas"][van % len(cuentas["rifas"])]
-    mio, pub = f"/rifador/rifas/{codigo}/en-vivo", f"/rifas/{codigo}/en-vivo"
-    for paso in ("sala", "salir"):
-        sale = await api.pedir("POST", f"{mio}/{paso}", dueno, {"avisar": False} if paso == "salir" else None)
-        if sale[0] != 200:
-            raise SystemExit(f"No salió al aire ({paso}): {sale}")
+    vivos = [Transmision(r, van, a, azar) for r in cuentas["rifadores"][: a.transmisiones]]
+    if len(vivos) < a.transmisiones:
+        raise SystemExit(f"Solo hay {len(vivos)} rifadores preparados.")
+    for v in vivos:
+        for paso in ("sala", "salir"):
+            cuerpo = {"avisar": False} if paso == "salir" else None
+            sale = await next(apis).pedir("POST", f"{v.mio}/{paso}", v.dueno, cuerpo)
+            if sale[0] != 200:
+                raise SystemExit(f"No salió al aire ({paso}): {sale}")
     if not viejo and not a.de_golpe and a.gente > 3_000:
         # Como cuando tantos lo esperaban: al salir ya se sabe que son muchos (`multitud.empezar`).
         n = -(-a.gente // 2_400)
         _base(
-            f"UPDATE viv_medidas SET uno_de = {n}, antes = {n}, desde = now() WHERE en_vivo_id = "  # noqa: S608
-            f"(SELECT id FROM viv_en_vivos WHERE estado = 'en_vivo' ORDER BY creado_en DESC LIMIT 1) RETURNING 1"
+            f"WITH v AS (UPDATE viv_medidas SET uno_de = {n}, antes = {n}, desde = now() WHERE en_vivo_id IN "  # noqa: S608
+            f"(SELECT id FROM viv_en_vivos WHERE estado = 'en_vivo') RETURNING 1) SELECT count(*) FROM v"
         )
 
-    estado = {"n": 1, "conectados": 0}
     tareas: set[asyncio.Task[None]] = set()
     fichas = itertools.cycle(cuentas["fichas"])
+    vendidos: list[tuple[str, int]] = []
 
     async def pedir(
-        que: str, metodo: str, ruta: str, cuenta: str | None = None, cuerpo: Any = None, por: Cliente = api
+        que: str,
+        metodo: str,
+        ruta: str,
+        cuenta: str | None = None,
+        cuerpo: Any = None,
+        por: Cliente | None = None,
+        ademas: dict[str, str] | None = None,
     ) -> Any:
         h = {"X-Forwarded-For": f"181.{azar.randrange(256)}.{azar.randrange(256)}.{azar.randrange(1, 255)}"}
         if cuenta:
             h["Authorization"] = f"Bearer {cuenta}"
         inicio = time.perf_counter()
         try:
-            codigo_http, llegan, datos = await por.pedir(metodo, ruta, h, cuerpo)
+            codigo_http, llegan, datos = await (por or next(apis)).pedir(metodo, ruta, h | (ademas or {}), cuerpo)
         except (OSError, TimeoutError, asyncio.IncompleteReadError) as e:
             m.anotar(que, inicio, 0)
             m.fallas[f"{que}: {type(e).__name__}"] += 1
@@ -204,100 +248,119 @@ async def medir(a: argparse.Namespace) -> None:
         tareas.add(t)
         t.add_done_callback(tareas.discard)
 
-    async def pulso() -> None:
-        p = await pedir("pulso por la red", "GET", pub + "/pulso", por=red)
+    async def pulso(v: Transmision) -> None:
+        p = await pedir("pulso por la red", "GET", v.pub + "/pulso", por=red)
         if p and p["en_vivo"]:
-            estado.update(n=p.get("presencia", {}).get("uno_de", 1), conectados=p["conectados"])
+            v.n = p.get("presencia", {}).get("uno_de", 1)
 
-    async def comprar(cuenta: str) -> None:
+    async def comprar(v: Transmision, cuenta: str) -> None:
         inicio = time.perf_counter()
-        r = await pedir("reservar", "POST", f"/rifas/{codigo}/reservas", cuenta, {"al_azar": 1})
-        if r:
-            p = await pedir("pagar", "POST", f"/reservas/{r['id']}/pagos", cuenta, {"medio": "pse"})
-            m.anotar("comprar (las dos)", inicio, 201 if p else 0)
+        r = await pedir("reservar", "POST", f"/rifas/{v.codigo}/reservas", cuenta, {"al_azar": 1})
+        p = await pedir("pagar", "POST", f"/reservas/{r['id']}/pagos", cuenta, {"medio": "pse"}) if r else None
+        m.anotar("comprar (las dos)", inicio, 201 if p else 0)
+        if not p or not SECRETO:
+            return
+        # Lo que hace la pasarela cuando el banco responde: también le cuesta a la API, y ahí nace el boleto.
+        await asyncio.sleep(CONFIRMA)
+        aviso = {
+            "evento_id": f"EV-{uuid.uuid4().hex[:16]}",
+            "referencia": p["referencia"],
+            "resultado": "aprobado",
+            "referencia_pasarela": f"SIM-{p['referencia']}",
+            "monto": p["monto"],
+            "moneda": "COP",
+            "motivo": None,
+        }
+        firma = hmac.new(SECRETO.encode(), json.dumps(aviso).encode(), hashlib.sha256).hexdigest()
+        if await pedir(
+            "confirmar el pago", "POST", "/pasarela/notificaciones", cuerpo=aviso, ademas={"X-Firma-Pasarela": firma}
+        ):
+            vendidos.append((v.codigo, r["id"]))
 
-    # Cada persona avisa al entrar y cada 30 s: se guardan por el décimo de segundo en que les toca.
-    entrada = a.entrada
-    turnos: list[list[tuple[float, uuid.UUID]]] = [[] for _ in range(300)]
-    llegan: list[tuple[float, float, uuid.UUID]] = []
-    for _ in range(a.gente):
-        s = uuid.UUID(int=azar.getrandbits(128), version=4)
-        llegan.append((azar.random() * entrada, s.int / 2**128, s))
-    llegan.sort()
-    luego: list[tuple[float, int, Any]] = []
-    cuenta_llegada = itertools.count()
+    def avisar(v: Transmision, u: float, s: uuid.UUID) -> None:
+        if viejo or u < 1 / v.n:
+            lanzar(pedir("presencia", "POST", f"{v.pub}/presencia", cuerpo={"sesion": str(s)}))
 
-    def avisar(u: float, s: uuid.UUID) -> None:
-        if viejo or u < 1 / estado["n"]:
-            lanzar(pedir("presencia", "POST", f"{pub}/presencia", cuerpo={"sesion": str(s)}))
-
-    def suyo() -> None:
-        ruta = pub if viejo else f"{pub}/mio"
+    def suyo(v: Transmision) -> None:
+        ruta = v.pub if viejo else f"{v.pub}/mio"
         lanzar(pedir("la página" if viejo else "lo de quien mira", "GET", ruta, next(fichas)))
 
-    ritmos = {  # por segundo
-        "pulso": (MUESTRA_RED, lambda: lanzar(pulso())),
-        "publico": (0 if viejo else 10, lambda: lanzar(pedir("página por la red", "GET", f"{pub}/publico", por=red))),
-        "puntos": (PUNTOS, lambda: lanzar(pedir("pulso a la API", "GET", f"{pub}/pulso"))),
-        "comenta": (
-            a.gente * COMENTA * a.fuerza,
-            lambda: lanzar(
-                pedir("comentar", "POST", f"{pub}/comentarios", next(fichas), cuerpo={"texto": "¡Qué belleza!"})
+    def ritmos(v: Transmision) -> dict[str, tuple[float, Any]]:  # por segundo
+        pub = v.pub
+        return {
+            "pulso": (MUESTRA_RED, lambda: lanzar(pulso(v))),
+            "publico": (
+                0 if viejo else 10,
+                lambda: lanzar(pedir("página por la red", "GET", f"{pub}/publico", por=red)),
             ),
-        ),
-        "gusta": (
-            a.gente * ME_GUSTA * a.fuerza,
-            lambda: lanzar(pedir("me gusta", "PUT", f"{pub}/me-gusta", next(fichas))),
-        ),
-        "compra": (COMPRAS, lambda: lanzar(comprar(next(fichas)))),
-        "latido": (0.1, lambda: lanzar(pedir("latido", "POST", f"{mio}/latido", cuentas["rifador"]))),
-    }
-    deben = dict.fromkeys(ritmos, 0.0)
-    await pulso()
+            "puntos": (PUNTOS, lambda: lanzar(pedir("pulso a la API", "GET", f"{pub}/pulso"))),
+            "comenta": (
+                a.gente * COMENTA * a.fuerza,
+                lambda: lanzar(
+                    pedir("comentar", "POST", f"{pub}/comentarios", next(fichas), cuerpo={"texto": "¡Qué belleza!"})
+                ),
+            ),
+            "gusta": (
+                a.gente * ME_GUSTA * a.fuerza,
+                lambda: lanzar(pedir("me gusta", "PUT", f"{pub}/me-gusta", next(fichas))),
+            ),
+            "compra": (a.compras / len(vivos), lambda: lanzar(comprar(v, next(fichas)))),
+            "latido": (0.1, lambda: lanzar(pedir("latido", "POST", f"{v.mio}/latido", v.ficha))),
+        }
+
+    for v in vivos:
+        v.ritmos = ritmos(v)
+        v.deben = dict.fromkeys(v.ritmos, 0.0)
+        await pulso(v)
     inicio = time.perf_counter()
-    total = entrada + a.calienta + a.segundos
-    i, antes_db, antes_cpu, tic = 0, None, 0.0, 0
+    total = a.entrada + a.calienta + a.segundos
+    antes_db, antes_cpu, tic = None, {}, 0
+    orden = itertools.count()
     while (t := time.perf_counter() - inicio) < total:
         tic += 1
-        if antes_db is None and t >= (0 if a.de_golpe else entrada + a.calienta):
+        if antes_db is None and t >= (0 if a.de_golpe or a.entrando else a.entrada + a.calienta):
             antes_cpu = await asyncio.to_thread(_procesador)
             antes_db = await asyncio.to_thread(_base, _ACTIVIDAD)
             m.desde = time.perf_counter()
-        for u, s in turnos[tic % 300]:
-            avisar(u, s)
-        while i < len(llegan) and llegan[i][0] <= t:
-            _, u, s = llegan[i]
-            i += 1
-            turnos[tic % 300].append((u, s))
-            avisar(u, s)
-            if azar.random() < CON_CUENTA:
-                espera = 0.0 if viejo or estado["n"] == 1 else azar.random() * estado["n"] * 10
-                heapq.heappush(luego, (t + espera, next(cuenta_llegada), None))
-        while luego and luego[0][0] <= t:
-            heapq.heappop(luego)
-            suyo()
-        for k, (ritmo, hacer) in ritmos.items():
-            deben[k] += ritmo / 10
-            while deben[k] >= 1:
-                deben[k] -= 1
-                hacer()
-        proximo = inicio + tic * 0.1
-        falta = proximo - time.perf_counter()
+        for v in vivos:
+            turno = v.turnos[tic % 300]
+            for u, s in turno:
+                avisar(v, u, s)
+            while v.entraron < len(v.llegan) and v.llegan[v.entraron][0] <= t:
+                _, u, s = v.llegan[v.entraron]
+                v.entraron += 1
+                turno.append((u, s))
+                avisar(v, u, s)
+                if azar.random() < CON_CUENTA:
+                    # «Tu control» lo pide cada cuenta al abrir, sin repartirse; lo suyo de esta rifa, repartido.
+                    lanzar(pedir("tu control", "GET", "/cuenta/control", next(fichas)))
+                    espera = 0.0 if viejo or v.n == 1 else azar.random() * v.n * 10
+                    heapq.heappush(v.luego, (t + espera, next(orden)))
+            while v.luego and v.luego[0][0] <= t:
+                heapq.heappop(v.luego)
+                suyo(v)
+            for k, (ritmo, hacer) in v.ritmos.items():
+                v.deben[k] += ritmo / 10
+                while v.deben[k] >= 1:
+                    v.deben[k] -= 1
+                    hacer()
+        falta = inicio + tic * 0.1 - time.perf_counter()
         m.atraso = max(m.atraso, -falta)
         await asyncio.sleep(max(0, falta))
     duro = time.perf_counter() - m.desde
     fin_db, fin_cpu = await asyncio.to_thread(_base, _ACTIVIDAD), await asyncio.to_thread(_procesador)
     if tareas:
         _, quedan = await asyncio.wait(tareas, timeout=30)
-        for t in quedan:
-            t.cancel()
+        for x in quedan:
+            x.cancel()
         await asyncio.gather(*quedan, return_exceptions=True)
-    final = json.loads((await api.pedir("GET", f"{pub}/pulso", {}))[2])
-    await api.pedir("POST", f"{mio}/terminar", dueno)
 
     if m.atraso > 2:
         print("NO SIRVE: este guion no alcanzó a mandar a tiempo; el equipo está ocupado.")
-    print(f"\n{a.gente:,} personas, app {a.cliente}{', de golpe' if a.de_golpe else ''}, {duro:.0f} s medidos")
+    print(
+        f"\n{a.gente:,} personas en {len(vivos)} transmisión(es), {len(API)} copia(s), app {a.cliente}, "
+        f"{a.compras:g} compras/s{', de golpe' if a.de_golpe else ''}, entran en {a.entrada:g} s, {duro:.0f} s medidos"
+    )
     print(f"{'':22}{'por s':>7}{'p50':>8}{'p95':>8}{'máx':>8}  respuestas")
     a_la_api = 0.0
     for que, ts in sorted(m.tiempos.items()):
@@ -313,25 +376,48 @@ async def medir(a: argparse.Namespace) -> None:
     if m.fallas:
         print(f"Sin respuesta: {dict(m.fallas)}")
     print(f"A la API: {a_la_api + escapan / duro:.0f} por segundo")
-    print(
-        f"Base: {(fin_db[0] - antes_db[0]) / duro / 1000:.2f} consultas activas a la vez (cuenta las esperas), "
-        f"{(fin_db[1] - antes_db[1]) / duro:.0f} tandas/s"
+    print(f"Base: {(fin_db[0] - antes_db[0]) / duro:.0f} tandas/s, {fin_db[1]} conexiones al final")
+    for nombre, (gasto, freno) in fin_cpu.items():
+        print(
+            f"Procesador de {nombre}: {(gasto - antes_cpu[nombre][0]) / duro * 100:.0f} % de un núcleo; "
+            f"frenado por llegar a su tope: {(freno - antes_cpu[nombre][1]) / duro * 100:.0f} % del tiempo"
+        )
+    for v in vivos:
+        final = json.loads((await next(apis).pedir("GET", f"{v.pub}/pulso", {}))[2])
+        await next(apis).pedir("POST", f"{v.mio}/terminar", v.dueno)
+        print(
+            f"Conteo de {v.codigo}: {final.get('conectados')} de {v.entraron}, N = {final.get('presencia')}, "
+            f"me gusta {final.get('me_gusta')}"
+        )
+    print(f"Atraso de este guion: {m.atraso:.1f} s; gastó {time.process_time():.0f} s de procesador")
+    _cuadrar(len(vendidos))
+
+
+def _cuadrar(confirmadas: int) -> None:
+    """Ningún número vendido dos veces y ningún pago aprobado sin su boleto."""
+    dobles, sin_boleto, boletos = _base(
+        "SELECT (SELECT count(*) FROM (SELECT 1 FROM boletos WHERE estado <> 'anulado' GROUP BY rifa_id, numero "
+        "HAVING count(*) > 1) x), (SELECT count(*) FROM pagos p WHERE p.estado = 'aprobado' "
+        "AND p.tipo = 'compra_boletos' AND NOT EXISTS (SELECT 1 FROM boletos b WHERE b.pago_id = p.id)), "
+        "(SELECT count(*) FROM boletos)"
     )
-    print(f"Procesador de la API: {(fin_cpu - antes_cpu) / duro * 100:.0f} % de un núcleo")
     print(
-        f"Conteo: {final.get('conectados')} de {len(llegan)}, N = {final.get('presencia')}, "
-        f"me gusta {final.get('me_gusta')}; atraso de este guion: {m.atraso:.1f} s"
+        f"Cuentas: {confirmadas} pagos confirmados en esta corrida; en toda la base, {boletos} boletos, "
+        f"{dobles} números vendidos dos veces y {sin_boleto} pagos aprobados sin boleto"
     )
 
 
-_ACTIVIDAD = "SELECT active_time, xact_commit FROM pg_stat_database WHERE datname = 'clover_gente'"
+_ACTIVIDAD = "SELECT xact_commit, numbackends FROM pg_stat_database WHERE datname = 'clover_gente'"
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("que", choices=["preparar", "medir"])
-    p.add_argument("--gente", type=int, default=1_000)
+    p.add_argument("--gente", type=int, default=1_000, help="en cada transmisión")
+    p.add_argument("--transmisiones", type=int, default=1)
+    p.add_argument("--compras", type=float, default=COMPRAS, help="por segundo, entre todas")
     p.add_argument("--cliente", choices=["nuevo", "viejo"], default="nuevo")
     p.add_argument("--de-golpe", action="store_true", help="nadie los esperaba: se mide desde que entra el primero")
+    p.add_argument("--entrando", action="store_true", help="mide desde que entra el primero; sin esto, ya adentro")
     p.add_argument("--entrada", type=float, default=30, help="segundos en que entran todos")
     p.add_argument("--calienta", type=float, default=15)
     p.add_argument("--segundos", type=float, default=60)

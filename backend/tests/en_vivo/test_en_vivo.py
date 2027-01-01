@@ -516,6 +516,30 @@ def test_dos_videos_y_el_pulso_al_lado_del_propio(cliente, db, video, rifador, r
     assert trabajos.pulsos(db) == 1 and video.pulsos[-1]["estado"] == "terminado" and not video.pulsos[-1]["en_vivo"]
 
 
+def test_el_panel_ve_el_camino_al_que_le_llega_y_a_la_gente_no_se_le_mueve(cliente, db, video, rifador, rifa):
+    al_aire(cliente, rifa, rifador)
+    ana = Persona(*f.crear_admin(db, "Ana"))
+    ev = uno(db)
+    mux, propio = "https://video.test/v1.m3u8", "https://propio.test/c1"
+
+    def panel(a_mux: bool, a_propio: bool) -> tuple:
+        video.propio = {"video": propio, "llega": a_propio}
+        ev.estudio = {**ev.estudio, "propio": {"id": "p1"}, "llega": a_mux}
+        db.commit()
+        vistas._pulsos.clear()
+        p = pulso(cliente, rifa)
+        assert (p["video"], p["video_respaldo"]) == (mux, propio)  # la gente: cada dirección en su puesto
+        fila = bien(cliente.get("/admin/en-vivos", headers=ana.h))["items"][0]
+        sala = bien(cliente.get(f"/admin/en-vivos/{ev.id}", headers=ana.h))
+        assert (sala["video"], sala["video_respaldo"]) == (fila["video"], fila["video_respaldo"])
+        return fila["video"], fila["video_respaldo"]
+
+    assert panel(True, True) == panel(True, False) == panel(False, False) == (mux, propio)
+    assert panel(False, True) == (propio, mux)
+    bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))
+    assert bien(cliente.get(f"/admin/en-vivos/{ev.id}", headers=ana.h))["video"] is None
+
+
 def test_grabacion_se_publica_y_se_borra_a_los_90_dias(cliente, db, video, rifador, rifa):
     al_aire(cliente, rifa, rifador)
     bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))

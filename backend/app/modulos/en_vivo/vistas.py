@@ -467,8 +467,18 @@ def _motivo(codigo: str | None) -> str | None:
 # ---- el panel ----------------------------------------------------------------------------------------------------
 
 
+def _para_vigilar(datos: dict[str, Any]) -> tuple[str | None, str | None]:
+    """El panel abre solo `video`: ahí va el camino al que le llega señal. Si al de siempre no le llega y al otro sí, se
+    cambian de puesto, para que quien vigila no se quede a oscuras. A la gente no se le mueven (`estudio.para_ver`)."""
+    ver = estudio.para_ver(datos)
+    if ver["video_respaldo_llega"] and not ver["video_llega"]:
+        return ver["video_respaldo"], ver["video"]
+    return ver["video"], ver["video_respaldo"]
+
+
 def _fila(db: Session, ev: EnVivo, rifa: Rifa, abiertos: int) -> dict[str, Any]:
-    vivo, ver = ev.estado == EstadoVivo.EN_VIVO, estudio.para_ver(ev.estudio)
+    vivo = ev.estado == EstadoVivo.EN_VIVO
+    video, respaldo = _para_vigilar(ev.estudio) if vivo else (None, None)
     return {
         "id": str(ev.id),
         "rifa": {"codigo": rifa.codigo, "nombre_premio": rifa.nombre_premio},
@@ -482,8 +492,8 @@ def _fila(db: Session, ev: EnVivo, rifa: Rifa, abiertos: int) -> dict[str, Any]:
         "reporte_principal": _motivo(_mas_repetido(db, ev)) if abiertos else None,
         "recordatorios": db.scalar(select(func.count()).where(Recordatorio.en_vivo_id == ev.id)) or 0,
         "grabacion": (ev.grabacion or {}).get("estado"),
-        "video": ver["video"] if vivo else None,
-        "video_respaldo": ver["video_respaldo"] if vivo else None,
+        "video": video,
+        "video_respaldo": respaldo,
     }
 
 

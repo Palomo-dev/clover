@@ -12,12 +12,13 @@
 """
 
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from app.core import eventos, reloj
@@ -75,10 +76,9 @@ def pagado(db: Session, usuario_id: uuid.UUID, moneda: str, desde: datetime, has
     return int(db.scalar(q if hasta is None else q.where(Boleto.emitido_en < hasta)) or 0)
 
 
-def reservado(db: Session, usuario_id: uuid.UUID, moneda: str, sin: uuid.UUID | None = None) -> int:
-    """Reservas vivas: las que no han vencido y las que esperan la respuesta de la pasarela."""
+def _suma_reservado(usuario_id: uuid.UUID, moneda: str) -> Select[tuple[int]]:
     pagando = select(Pago.id).where(Pago.reserva_id == Reserva.id, Pago.estado == EstadoPago.PENDIENTE).exists()
-    q = (
+    return (
         select(func.coalesce(func.sum(Reserva.monto_total), 0))
         .join(Rifa, Rifa.id == Reserva.rifa_id)
         .where(
@@ -88,6 +88,11 @@ def reservado(db: Session, usuario_id: uuid.UUID, moneda: str, sin: uuid.UUID | 
             or_(Reserva.expira_en > reloj.ahora(), pagando),
         )
     )
+
+
+def reservado(db: Session, usuario_id: uuid.UUID, moneda: str, sin: uuid.UUID | None = None) -> int:
+    """Reservas vivas: las que no han vencido y las que esperan la respuesta de la pasarela."""
+    q = _suma_reservado(usuario_id, moneda)
     return int(db.scalar(q if sin is None else q.where(Reserva.id != sin)) or 0)
 
 
@@ -117,7 +122,10 @@ def moneda_de(db: Session, usuario: Usuario) -> str:
 def limites(db: Session, usuario_id: uuid.UUID, moneda: str | None = None) -> list[LimiteGasto]:
     """Del día al mes."""
     q = select(LimiteGasto).where(LimiteGasto.usuario_id == usuario_id, LimiteGasto.quitado_en.is_(None))
-    filas = list(db.scalars(q if moneda is None else q.where(LimiteGasto.moneda == moneda)))
+    return _en_orden(db.scalars(q if moneda is None else q.where(LimiteGasto.moneda == moneda)))
+
+
+def _en_orden(filas: Iterable[LimiteGasto]) -> list[LimiteGasto]:
     return sorted(filas, key=lambda x: (x.moneda, comun.ORDEN.index(Periodo(x.periodo))))
 
 
@@ -136,8 +144,7 @@ def medir(db: Session, usuario_id: uuid.UUID, moneda: str | None = None, sin: uu
 # ---- ¿puede comprar? ---------------------------------------------------------------------------------------------
 
 
-def autoexclusion_de(db: Session, usuario: Usuario, bloquear: bool = False) -> Autoexclusion | None:
-    """La vigente de esa cuenta o de esa cédula, en cualquier cuenta."""
+def _su_autoexclusion(usuario: Usuario) -> Select[tuple[Autoexclusion]]:
     de_quien = [Autoexclusion.usuario_id == usuario.id]
     documento = comun.huella_documento(usuario.pais, usuario.tipo_documento, usuario.numero_documento)
     if documento:
@@ -147,22 +154,31 @@ def autoexclusion_de(db: Session, usuario: Usuario, bloquear: bool = False) -> A
         IntentoCuenta.cuenta_id == usuario.id, IntentoCuenta.estado == EstadoIntento.MISMA_PERSONA
     )
     de_quien.append(Autoexclusion.id.in_(suya))
-    q = (
+    return (
         select(Autoexclusion)
         .where(or_(*de_quien), Autoexclusion.estado.in_(VIGENTES))
         .order_by(Autoexclusion.minimo_hasta.desc())
         .limit(1)
     )
+
+
+def autoexclusion_de(db: Session, usuario: Usuario, bloquear: bool = False) -> Autoexclusion | None:
+    """La vigente de esa cuenta o de esa cédula, en cualquier cuenta."""
+    q = _su_autoexclusion(usuario)
     return db.scalar(q.with_for_update().execution_options(populate_existing=True) if bloquear else q)
 
 
-def pausa_de(db: Session, usuario_id: uuid.UUID, bloquear: bool = False) -> Pausa | None:
-    q = (
+def _su_pausa(usuario_id: uuid.UUID) -> Select[tuple[Pausa]]:
+    return (
         select(Pausa)
         .where(Pausa.usuario_id == usuario_id, Pausa.fin > reloj.ahora())
         .order_by(Pausa.fin.desc())
         .limit(1)
     )
+
+
+def pausa_de(db: Session, usuario_id: uuid.UUID, bloquear: bool = False) -> Pausa | None:
+    q = _su_pausa(usuario_id)
     return db.scalar(q.with_for_update().execution_options(populate_existing=True) if bloquear else q)
 
 
@@ -316,6 +332,10 @@ def _abierto(db: Session, limite: LimiteGasto) -> CambioLimite | None:
 def cambio_vigente(db: Session, limite: LimiteGasto) -> CambioLimite | None:
     """El cambio en espera, si todavía se puede responder."""
     c = db.scalar(select(CambioLimite).where(CambioLimite.limite_id == limite.id, CambioLimite.estado.in_(ABIERTOS)))
+    return _se_puede_responder(c)
+
+
+def _se_puede_responder(c: CambioLimite | None) -> CambioLimite | None:
     return c if c is not None and c.confirmar_hasta is not None and c.confirmar_hasta > reloj.ahora() else None
 
 
@@ -898,13 +918,102 @@ def al_cambiar_pago(db: Session, d: dict[str, Any]) -> None:
         db.add(PreguntaLimite(usuario_id=usuario_id, mes=mes, creada_en=reloj.ahora()))
 
 
+def _sin_ver(usuario_id: uuid.UUID) -> ColumnElement[bool]:
+    return and_(
+        PreguntaLimite.usuario_id == usuario_id,
+        PreguntaLimite.mes == comun.inicio_de(Periodo.MES),
+        PreguntaLimite.vista_en.is_(None),
+    )
+
+
 def pregunta_pendiente(db: Session, usuario_id: uuid.UUID) -> PreguntaLimite | None:
-    return db.scalar(
-        select(PreguntaLimite).where(
-            PreguntaLimite.usuario_id == usuario_id,
-            PreguntaLimite.mes == comun.inicio_de(Periodo.MES),
-            PreguntaLimite.vista_en.is_(None),
+    return db.scalar(select(PreguntaLimite).where(_sin_ver(usuario_id)))
+
+
+# ---- «Tu control», leído junto --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Situacion:
+    moneda: str
+    autoexclusion: Autoexclusion | None
+    pausa: Pausa | None
+    medidas: list[Medida]  # en su moneda
+    cambios: dict[uuid.UUID, CambioLimite]  # por límite, los que todavía se pueden responder
+    limite_en_otra_moneda: bool
+    pregunta: PreguntaLimite | None
+    gastado: dict[Periodo, int]
+    ultimo_mes: int
+    reservado: int
+    boletos_mes: int
+    rifas_mes: int
+    por_sortear: int
+
+
+def situacion(db: Session, usuario: Usuario) -> Situacion:
+    """Todo lo que muestra «Tu control», en dos consultas: cada persona lo pide al abrir la app. Las condiciones son
+    las mismas de arriba; `tests/juego_responsable/test_control_en_pocas_consultas.py` las compara con las que usa la
+    compra."""
+    ahora = reloj.ahora()
+    exclusion = _su_autoexclusion(usuario).with_only_columns(Autoexclusion.id).correlate(None).scalar_subquery()
+    pausa = _su_pausa(usuario.id).with_only_columns(Pausa.id).correlate(None).scalar_subquery()
+    filas = db.execute(
+        select(Pais.moneda, Autoexclusion, Pausa, PreguntaLimite, LimiteGasto, CambioLimite)
+        .select_from(Pais)
+        .outerjoin(Autoexclusion, Autoexclusion.id == exclusion)
+        .outerjoin(Pausa, Pausa.id == pausa)
+        .outerjoin(PreguntaLimite, _sin_ver(usuario.id))
+        .outerjoin(LimiteGasto, and_(LimiteGasto.usuario_id == usuario.id, LimiteGasto.quitado_en.is_(None)))
+        .outerjoin(CambioLimite, and_(CambioLimite.limite_id == LimiteGasto.id, CambioLimite.estado.in_(ABIERTOS)))
+        .where(Pais.codigo == usuario.pais)
+    ).all()
+    moneda, suya, en_pausa, pregunta, *_ = filas[0]  # el país es llave foránea; lo demás, a lo sumo una fila
+
+    inicios = {p: comun.inicio_de(p, ahora) for p in Periodo}
+    desde = {p: comun.medianoche(d) for p, d in inicios.items()}
+    valen = and_(Boleto.estado != EstadoBoleto.ANULADO, Rifa.moneda == moneda)
+
+    def suma(inicio: datetime) -> Any:
+        return func.coalesce(func.sum(Boleto.precio_pagado).filter(valen, Boleto.emitido_en >= inicio), 0)
+
+    del_mes = and_(valen, Boleto.emitido_en >= desde[Periodo.MES])
+    *sumas, ultimo_mes, boletos, rifas, por_sortear, en_reserva = db.execute(
+        select(
+            *(suma(desde[p]) for p in Periodo),
+            suma(ahora - timedelta(days=30)),
+            func.count().filter(del_mes),
+            func.count(Boleto.rifa_id.distinct()).filter(del_mes),
+            func.count().filter(Boleto.estado == EstadoBoleto.VIGENTE),
+            _suma_reservado(usuario.id, moneda).correlate(None).scalar_subquery(),
         )
+        .select_from(Boleto)
+        .join(Rifa, Rifa.id == Boleto.rifa_id)
+        .where(Boleto.titular_id == usuario.id)
+    ).one()
+    gastado = {p: int(s) for p, s in zip(Periodo, sumas, strict=True)}
+    puestos = [x.LimiteGasto for x in filas if x.LimiteGasto is not None]
+    return Situacion(
+        moneda=moneda,
+        autoexclusion=suya,
+        pausa=en_pausa,
+        medidas=[
+            Medida(
+                x,
+                gastado[Periodo(x.periodo)],
+                int(en_reserva),
+                comun.medianoche(comun.siguiente(x.periodo, inicios[Periodo(x.periodo)])),
+            )
+            for x in _en_orden(x for x in puestos if x.moneda == moneda)
+        ],
+        cambios={x.CambioLimite.limite_id: x.CambioLimite for x in filas if _se_puede_responder(x.CambioLimite)},
+        limite_en_otra_moneda=any(x.moneda != moneda for x in puestos),
+        pregunta=pregunta,
+        gastado=gastado,
+        ultimo_mes=int(ultimo_mes),
+        reservado=int(en_reserva),
+        boletos_mes=boletos,
+        rifas_mes=rifas,
+        por_sortear=por_sortear,
     )
 
 
