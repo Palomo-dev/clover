@@ -7,6 +7,7 @@ Leído en la documentación de cada uno el 29/12/2026 (ver docs/PROVEEDORES.md).
 """
 
 import json
+import time
 import unicodedata
 from base64 import b64encode
 from functools import lru_cache
@@ -21,6 +22,8 @@ from app.modulos.acceso.notificador_correo import Respuesta, Transporte, transpo
 from app.modulos.avisos.errores import ErrorCanal
 
 ESPERA_SEGUNDOS = 10.0
+ESPERA_ESTADO = 3.0  # preguntar qué pasó no puede demorar a quien espera su código
+PAUSA_ESTADO = 1.0
 
 
 class ConfigCelular(BaseSettings):
@@ -61,10 +64,17 @@ def texto_de_sms(texto: str) -> str:
     return " ".join("".join(salida).split())
 
 
-def _pedir(transporte: Transporte, url: str, cabeceras: dict[str, str], cuerpo: bytes) -> tuple[int, dict[str, Any]]:
+def _pedir(
+    transporte: Transporte,
+    url: str,
+    cabeceras: dict[str, str],
+    cuerpo: bytes,
+    metodo: str = "POST",
+    espera: float = ESPERA_SEGUNDOS,
+) -> tuple[int, dict[str, Any]]:
     """(estado, respuesta). Sobrecarga o caída del proveedor: se reintenta más tarde."""
     try:
-        r: Respuesta = transporte("POST", url, {"Accept": "application/json", **cabeceras}, cuerpo, ESPERA_SEGUNDOS)
+        r: Respuesta = transporte(metodo, url, {"Accept": "application/json", **cabeceras}, cuerpo, espera)
     except OSError as e:  # sin conexión, o no contestó a tiempo
         raise ErrorCanal("sin_respuesta") from e
     if r.estado == 429 or r.estado >= 500:
@@ -195,19 +205,42 @@ class SmsInfobip:
         }
         if c.infobip_remitente:
             mensaje["sender"] = c.infobip_remitente
-        servidor = c.infobip_url.removeprefix("https://").rstrip("/")
         estado, r = _pedir(
             self._transporte,
-            f"https://{servidor}/sms/3/messages",
+            self._url("messages"),
             {"Authorization": f"App {llave}", "Content-Type": "application/json"},
             json.dumps({"messages": [mensaje]}, ensure_ascii=False).encode(),
         )
         if estado != 200:
             raise ErrorCanal(f"infobip_{r.get('errorCode') or estado}", reintentable=False)
         uno = next((m for m in r.get("messages") or [] if isinstance(m, dict)), {})
+        self._exigir_que_siga(uno)
+        return str(uno.get("messageId") or clave)
+
+    def confirmar(self, clave: str) -> None:
+        """Infobip recibe el mensaje y lo rechaza un instante después (cuenta de prueba, número o texto no permitido).
+        Lanza `ErrorCanal` si ya lo rechazó; si no se sabe, sigue: la falta de respuesta no es un rechazo."""
+        llave = {"Authorization": f"App {self._c.infobip_llave.get_secret_value()}"}
+        for _ in range(2):
+            time.sleep(PAUSA_ESTADO)
+            try:
+                url = f"{self._url('logs')}?{urlencode({'messageId': clave})}"
+                estado, r = _pedir(self._transporte, url, llave, b"", "GET", ESPERA_ESTADO)
+            except ErrorCanal:
+                return
+            uno = next((m for m in r.get("results") or [] if isinstance(m, dict)), None)
+            if estado != 200:
+                return
+            if uno is not None:  # todavía sin anotar: se mira una vez más
+                return self._exigir_que_siga(uno)
+
+    def _url(self, ruta: str) -> str:
+        return f"https://{self._c.infobip_url.removeprefix('https://').rstrip('/')}/sms/3/{ruta}"
+
+    @staticmethod
+    def _exigir_que_siga(uno: dict[str, Any]) -> None:
         situacion = uno.get("status") or {}
         if situacion.get("groupName") == "UNDELIVERABLE":
             raise ErrorCanal("no_registrado", destino_invalido=True)
         if situacion.get("groupName") in ("REJECTED", "EXPIRED"):
             raise ErrorCanal(f"infobip_{situacion.get('name') or situacion['groupName']}", reintentable=False)
-        return str(uno.get("messageId") or clave)

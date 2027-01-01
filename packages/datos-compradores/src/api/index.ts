@@ -235,6 +235,9 @@ const CODIGOS_API: Record<string, CodigoError> = {
   DEMASIADAS_CONSULTAS: 'demasiadas_consultas',
   DEMASIADOS_INTENTOS: 'demasiadas_consultas',
   ESPERA_PARA_REENVIAR: 'demasiadas_consultas',
+  SMS_RECHAZADO: 'codigo_no_enviado',
+  SMS_NO_ENVIADO: 'codigo_no_enviado',
+  CORREO_NO_ENVIADO: 'codigo_no_enviado',
   // Norma de Coljuegos
   SESION_REEMPLAZADA: 'sesion_reemplazada',
   DATOS_JUGADOR_INCOMPLETOS: 'registro_incompleto',

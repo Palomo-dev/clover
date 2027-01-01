@@ -213,6 +213,10 @@ ERRORES: dict[str, tuple[str, str]] = {
         "We couldn't send your code. Try again in a moment.",
         "Não conseguimos enviar o código. Tente de novo em instantes.",
     ),
+    "No pudimos enviar el mensaje a ese celular. Revisa el número o usa tu correo.": (
+        "We couldn't send the message to that phone. Check the number or use your email.",
+        "Não conseguimos enviar a mensagem para esse celular. Confira o número ou use seu e-mail.",
+    ),
     "Pide un código nuevo para seguir.": ("Request a new code to continue.", "Peça um novo código para continuar."),
     "Este código venció. Pide uno nuevo.": (
         "This code has expired. Request a new one.",

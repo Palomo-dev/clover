@@ -101,6 +101,8 @@ export type CodigoError =
   | 'destino_en_uso'
   /** 429 DEMASIADAS_CONSULTAS (o esperar para reenviar un código). */
   | 'demasiadas_consultas'
+  /** SMS_RECHAZADO, SMS_NO_ENVIADO, CORREO_NO_ENVIADO: el código no salió. El mensaje del servidor dice qué hacer. */
+  | 'codigo_no_enviado'
   /** El registro del jugador dice que tiene menos de 18 años: no puede comprar. */
   | 'menor_de_edad'
   /** El lector no pudo leer el documento (foto borrosa, reflejo, no es una cédula). */

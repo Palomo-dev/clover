@@ -214,6 +214,16 @@ describe("C5 · Registro o ingreso", () => {
     expect(await screen.findByText("Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.")).toBeTruthy();
     expect(screen.queryByText(/Revisa tu conexión/)).toBeNull();
   });
+
+  it("si el proveedor rechaza el SMS dice qué hacer, y no que revise la conexión", async () => {
+    const repo = crearRepoPrueba();
+    repo.enviarCodigo = () => Promise.reject(new ErrorDatos("codigo_no_enviado", "No pudimos enviar el mensaje a ese celular. Revisa el número o usa tu correo."));
+    await pintar(<C5Ingreso />, { repositorio: repo });
+    await fireEvent.changeText(screen.getByLabelText("Número de celular"), "311 222 3333");
+    await fireEvent.press(screen.getByRole("button", { name: "Enviar código" }));
+    expect(await screen.findByText("No pudimos enviar el mensaje a ese celular. Revisa el número o usa tu correo.")).toBeTruthy();
+    expect(screen.queryByText(/Revisa tu conexión/)).toBeNull();
+  });
 });
 
 describe("C6 · Resumen y pago", () => {
