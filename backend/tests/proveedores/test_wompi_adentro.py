@@ -1,6 +1,6 @@
 """Pagar con Wompi sin salir de las pantallas de Clover."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import delete, func, select
@@ -115,7 +115,11 @@ def test_lo_que_falta_en_la_cuenta_sale_del_registro(cliente, db, esc, mesa, qui
         assert mesa.cobros[0]["customer_data"]["phone_number"] == "573009998877"
 
 
-def test_daviplata_se_ofrece_y_se_paga_en_la_pagina_de_wompi(cliente, esc, mesa, quien):
+def test_daviplata_sin_cedula_se_paga_en_la_pagina_de_wompi(cliente, db, esc, mesa, quien):
+    datos = db.get(DatosJugador, quien.id)
+    quien.tipo_documento = datos.tipo_documento = "ce"
+    datos.vencimiento_documento = date(2040, 1, 1)
+    db.commit()
     reserva = _reserva(cliente, esc)
     assert "daviplata" in cliente.get("/parametros").json()["medios_que_se_cobran"]
     assert not _formulario(cliente, esc, reserva, "daviplata")["dentro"]
@@ -128,7 +132,7 @@ def test_si_wompi_no_da_el_formulario_queda_su_pagina(cliente, esc, mesa, quien)
     mesa.sin_comercio = True
     assert _formulario(cliente, esc, _reserva(cliente, esc), "tarjeta") == {
         "dentro": False, "pasarela": None, "terminos_url": None, "datos_url": None, "llave_publica": None,
-        "tarjetas_url": None, "bancos": [],
+        "tarjetas_url": None, "bancos": [], "documento": None,
     }  # fmt: skip
 
 
@@ -203,7 +207,6 @@ def test_pse_entrega_la_pagina_del_banco(cliente, db, esc, mesa, quien):
         ("tarjeta", {"token": "4242424242424242"}, "Revisa los datos de tu tarjeta."),
         ("nequi", {}, "Escribe el celular de tu Nequi."),
         ("pse", {}, "Elige tu banco."),
-        ("daviplata", {}, "Ese medio se paga en la página de la pasarela."),
     ],
 )
 def test_lo_que_falta_se_dice_antes_de_crear_el_pago(cliente, db, esc, mesa, quien, medio, cobro, texto):

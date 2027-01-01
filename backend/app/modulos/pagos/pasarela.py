@@ -69,6 +69,7 @@ class Formulario:
     llave_publica: str | None = None  # con ella el teléfono cambia la tarjeta por un código
     tarjetas_url: str | None = None
     bancos: list[dict[str, str]] = field(default_factory=list)  # {codigo, nombre}
+    documento: str | None = None  # «C.C. *4821»: la de quien paga, si la pasarela cobra con ella
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,19 @@ class DatosDeCobro:
     celular: str | None = field(default=None, repr=False)  # 3001234567
     banco: str | None = None
     persona: str = "natural"  # natural | juridica
+
+
+# Se aprueban con un código que la pasarela manda por mensaje de texto y la persona escribe en Clover (`codigo.py`).
+CON_CODIGO = frozenset({"daviplata"})
+
+
+@dataclass(frozen=True)
+class RespuestaCodigo:
+    """Qué hizo la pasarela con el código. Si el pago pasó o no, se le pregunta después."""
+
+    recibido: bool  # False: ese código no es, y el pago lo sigue esperando
+    agotado: bool = False  # ya no recibe más intentos con ese código: hay que pedir otro
+    quedan: int | None = None  # intentos, si lo dice
 
 
 class CobroDesconocido(LookupError):
@@ -146,6 +160,16 @@ class Pasarela(Protocol):
     def cobrar(self, cobro: Cobro, datos: DatosDeCobro, pagador: Pagador) -> EstadoCobro:
         """Cobra con lo que la persona puso en la pantalla de Clover. `OrdenRechazada` si no acepta el cobro y
         `NoSeCobro` si no alcanzó a pedirse; cualquier otro error deja en duda si cobró."""
+
+    # Solo las que cobran medios de `CON_CODIGO`. `llave`: la que devolvió el último `otro_codigo`.
+
+    def revisar_codigo(
+        self, referencia: str, referencia_pasarela: str | None, codigo: str, llave: str | None
+    ) -> RespuestaCodigo:
+        """Le entrega el código que escribió la persona. Cualquier error deja en duda si lo recibió."""
+
+    def otro_codigo(self, referencia: str, referencia_pasarela: str | None, llave: str | None) -> str | None:
+        """Manda otro y devuelve la llave para entregarlo. None: ya no manda más para ese cobro."""
 
     def consultar_pago(self, referencia: str, referencia_pasarela: str | None) -> EstadoCobro:
         """Cómo va un cobro, con nuestra referencia y la suya si ya la dio. Lanza si no se pudo preguntar, y

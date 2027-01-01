@@ -5,8 +5,8 @@
  * tarjeta va del navegador a la pasarela (`codigoDeTarjeta`) y Clover nunca lo recibe.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { buscarBanco, cantidad, COBRO_VACIO, MEDIOS_PAGO, revisarCobro, type CamposCobro, type ErroresCobro, type FormularioCobro, type MedioPago } from '@clover/datos-compradores';
-import { Campo, Casilla, Chip, Chips, Entrada, Icono, Segmentado } from '@clover/ui-web';
+import { buscarBanco, cantidad, COBRO_VACIO, ErrorDatos, MEDIOS_PAGO, revisarCobro, type CamposCobro, type ErroresCobro, type FormularioCobro, type MedioPago, type ResultadoPago } from '@clover/datos-compradores';
+import { Campo, Casilla, Chip, Chips, CodigoVerificacion, Entrada, Icono, Segmentado } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
 import { useTx } from '@/locales/cuenta-celular/piezas';
 
@@ -23,6 +23,109 @@ const VENCE = (t: string) => {
 const CELULAR = (t: string) => enGrupos(cifras(t.replace(/^\s*\+57/, ''), 10), [3, 6, 10]).join(' ');
 
 export const tituloCobro = (medio: MedioPago) => `Paga con ${medio === 'tarjeta' ? 'tarjeta' : MEDIOS_PAGO[medio]}`;
+
+/** Daviplata, después de «Recibir el código»: la persona escribe el que le llegó por mensaje de texto. */
+export interface PasoCodigo {
+  ocupado: boolean;
+  /** «Ese no es. Te queda 1 intento.» */
+  error: string | null;
+  aviso: string | null;
+  /** Cambia con cada código pedido: las casillas empiezan vacías. */
+  vuelta: number;
+  alEntregar: (codigo: string) => void;
+  alPedirOtro: () => void;
+}
+
+const SIN_PASO = { error: null, aviso: null, ocupado: false };
+
+/** El paso del código en una reserva. `paso` es null mientras no se está esperando uno. */
+export function usePasoCodigo(
+  reservaId: string,
+  cada: {
+    /** Pasados `esperaMs`, la pasarela todavía no dice cómo quedó. */
+    alEsperar: () => void;
+    esperaMs: number;
+    /** No era, o no se pudo entregar: se vuelve a las casillas. */
+    alVolver: () => void;
+    alTerminar: (pago: Exclude<ResultadoPago, { estado: 'codigo' }>) => void;
+  },
+) {
+  const repo = useRepositorio();
+  const [estado, setEstado] = useState<{ reservaId: string; vuelta: number; ocupado: boolean; error: string | null; aviso: string | null } | null>(null);
+  const abrir = () => setEstado((e) => ({ reservaId, vuelta: (e?.vuelta ?? 0) + 1, ...SIN_PASO }));
+  const poner = (c: Partial<typeof SIN_PASO> | { error: string } | { aviso: string }) => setEstado((e) => e && { ...e, ...SIN_PASO, ...c });
+  const falla = (e: unknown) => poner({ error: e instanceof ErrorDatos && e.message ? e.message : 'No pudimos confirmar el pago. Inténtalo de nuevo.' });
+  const entregar = async (codigo: string) => {
+    poner({ ocupado: true });
+    const espera = setTimeout(cada.alEsperar, cada.esperaMs);
+    try {
+      const pago = await repo.entregarCodigoPago(reservaId, codigo);
+      clearTimeout(espera);
+      if (pago.estado === 'codigo') {
+        abrir();
+        cada.alVolver();
+      } else {
+        setEstado(null);
+        cada.alTerminar(pago);
+      }
+    } catch (e) {
+      clearTimeout(espera);
+      falla(e);
+      cada.alVolver();
+    }
+  };
+  const pedirOtro = async () => {
+    poner({ ocupado: true });
+    try {
+      await repo.pedirOtroCodigoPago(reservaId);
+      setEstado((e) => e && { ...e, ...SIN_PASO, vuelta: e.vuelta + 1, aviso: 'Te enviamos otro código.' });
+    } catch (e) {
+      falla(e);
+    }
+  };
+  const paso: PasoCodigo | null =
+    estado?.reservaId === reservaId
+      ? { ocupado: estado.ocupado, error: estado.error, aviso: estado.aviso, vuelta: estado.vuelta, alEntregar: (c) => void entregar(c), alPedirOtro: () => void pedirOtro() }
+      : null;
+  return { paso, abrir, cerrar: () => setEstado(null) };
+}
+
+/** Las seis casillas. Los botones van aparte, como en el formulario del medio. */
+export function FormularioCodigo({ id, paso }: { id: string; paso: PasoCodigo }) {
+  return <CasillasCodigo key={paso.vuelta} id={id} paso={paso} />;
+}
+
+function CasillasCodigo({ id, paso }: { id: string; paso: PasoCodigo }) {
+  const t = useTx();
+  const [codigo, setCodigo] = useState('');
+  const [faltan, setFaltan] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const error = faltan ? 'Escribe las 6 cifras.' : paso.error;
+  useEffect(() => {
+    if (!paso.ocupado) form.current?.querySelector('input')?.focus();
+  }, [paso.ocupado]);
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    if (paso.ocupado) return;
+    setFaltan(codigo.length < 6);
+    if (codigo.length === 6) paso.alEntregar(codigo);
+  };
+  return (
+    <form id={id} ref={form} className="cw-cobro cw-cobro--codigo" noValidate autoComplete="off" onSubmit={enviar}>
+      <p>{t('Te lo envió Daviplata por mensaje de texto. Al escribirlo, apruebas el pago.')}</p>
+      <Campo como="grupo" etiqueta={t('Código de 6 cifras')} deshabilitado={paso.ocupado} {...(error ? { error: t(error) } : { ayuda: t('No se lo des a nadie. Clover no lo guarda.') })}>
+        <CodigoVerificacion
+          valor={codigo}
+          alCambiar={(v) => {
+            setCodigo(v);
+            setFaltan(false);
+          }}
+        />
+      </Campo>
+      {paso.aviso && !error && <p role="status">{t(paso.aviso)}</p>}
+    </form>
+  );
+}
 
 export type ComoSePaga = { estado: 'cargando' | 'simulado' | 'afuera' } | { estado: 'dentro'; formulario: FormularioCobro };
 
@@ -162,6 +265,20 @@ export function FormularioCobroPasarela({
               </ul>
             )}
           </div>
+        </>
+      ) : medio === 'daviplata' ? (
+        <>
+          <p className="cw-cobro__cedula">
+            <b>{formulario.documento}</b>
+            <small>{t('La cédula de tu registro')}</small>
+          </p>
+          <p className="cw-cobro__nota">{t('Te llega un código por mensaje de texto al celular de tu Daviplata.')}</p>
+          {error && (
+            <p className="cl-campo__error" role="alert">
+              <Icono nombre="alerta" tamano={16} />
+              {t(error)}
+            </p>
+          )}
         </>
       ) : (
         <Campo etiqueta={t(`Celular ${MEDIOS_PAGO[medio]}`)} ayuda={t('Te llega una notificación para aprobar el pago.')} {...mal('celular', true)} {...comun}>

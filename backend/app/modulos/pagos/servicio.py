@@ -316,6 +316,7 @@ def exigir_datos(medio: str, datos: DatosDeCobro) -> None:
         "tarjeta": None if datos.token and not datos.token.isdigit() else "Revisa los datos de tu tarjeta.",
         "nequi": None if datos.celular else "Escribe el celular de tu Nequi.",
         "pse": None if datos.banco else "Elige tu banco.",
+        "daviplata": None,  # la cédula es la del registro
     }.get(medio, "Ese medio se paga en la página de la pasarela.")
     if falta:
         raise ErrorClover("DATOS_DEL_PAGO", falta, 422)
@@ -335,6 +336,12 @@ def cobrar(db: Session, pago: Pago, datos: DatosDeCobro, usuario: Any) -> None:
         structlog.get_logger("clover.pagos").warning("cobro_en_duda", referencia=referencia, error=type(e).__name__)
         return
     _anotar_respuesta(db, referencia, dice, "cobro")
+
+
+def olvidar_consulta(referencia: str) -> None:
+    """Acaba de pasar algo con ese pago: la próxima pregunta no espera."""
+    _RECIEN.quitar(referencia)
+    _HACE_RATO.quitar(referencia)
 
 
 def preguntar_ya(db: Session, pago: Pago) -> bool:

@@ -105,12 +105,17 @@ class MesaWompi:
         self.cobros: list[dict[str, Any]] = []
         self.al_cobrar: Callable[[dict[str, Any]], Respuesta] | None = None  # en vez de dejarlo pendiente
         self.sin_comercio = False
+        self.codigos: list[tuple[str, str]] = []  # (llave con que llegó, código)
+        self.al_codigo: Callable[[dict[str, Any], str], Respuesta] | None = None
+        self.envios = 1
 
     def limpiar(self) -> None:
         self.transacciones.clear()
         self.pedidas.clear()
         self.cobros.clear()
         self.al_cobrar, self.sin_comercio = None, False
+        self.codigos.clear()
+        self.al_codigo, self.envios = None, 1
         wompi._ENLACES.olvidar()
         wompi._BANCOS.olvidar()
         for nombre, valor in self.llaves.items():
@@ -123,6 +128,8 @@ class MesaWompi:
             return Respuesta(500) if self.sin_comercio else self._responde(200, self._comercio())
         if url.endswith("/pse/financial_institutions"):
             return self._responde(200, [self._banco("0", "Seleccione su banco"), self._banco("1007", "BANCOLOMBIA")])
+        if "/webhook_events/" in url:
+            return self._codigo(url, cabeceras["Authorization"].removeprefix("Bearer "), json.loads(cuerpo))
         if metodo == "POST":
             return self._cobrar(json.loads(cuerpo))
         if "?reference=" in url:
@@ -160,8 +167,40 @@ class MesaWompi:
             "payment_method": {"type": cuerpo["payment_method"]["type"], "extra": {}},
             **{k: cuerpo[k] for k in ("reference", "amount_in_cents", "currency")},
         }
+        if cuerpo["payment_method"]["type"] == "DAVIPLATA":
+            sitio = (
+                f"https://api-sandbox.wompi.co/v1/webhook_events/daviplata_response/sandbox?transaction_id={t['id']}"
+            )
+            t["payment_method"]["extra"]["url_services"] = {
+                "token": "llave-1",
+                "code_otp_send": f"{sitio}&operation=RESEND_OTP",
+                "code_otp_validate": f"{sitio}&operation=VALIDATE_OTP_API",
+            }
         self.transacciones[t["id"]] = t
         return self._responde(201, t)
+
+    def _codigo(self, url: str, llave: str, cuerpo: dict[str, Any]) -> Respuesta:
+        """Como el ensayo de Wompi: 574829 aprueba, 932015 no, y cualquier otro deja otro intento, de dos. Cada envío
+        cambia la llave, y la anterior ya no sirve."""
+        t = self.transacciones[url.split("transaction_id=")[1].split("&")[0]]
+        if t["status"] != "PENDING":
+            return Respuesta(404, b'{"error": {"type": "NOT_FOUND_ERROR"}}')
+        if llave != f"llave-{self.envios}":
+            return Respuesta(401, b"{}")
+        if "RESEND" in url:
+            if self.envios == 2:
+                return Respuesta(422, b'{"data": {"status": "PENDING"}}')
+            self.envios, self.codigos = 2, []
+            return self._responde(200, {"authorization": {"access_token": "llave-2"}})
+        self.codigos.append((llave, cuerpo["code"]))
+        if self.al_codigo:
+            return self.al_codigo(t, cuerpo["code"])
+        if len(self.codigos) > 2:
+            return Respuesta(422, b'{"data": {"status": "PENDING"}}')
+        t["status"] = {"574829": "APPROVED", "932015": "DECLINED"}.get(cuerpo["code"], "PENDING")
+        pasos = {"PurchaseIntention": [{}], **({} if t["status"] == "PENDING" else {"ConfirmIntention": [{}]})}
+        van = {"currentValidateCode": len(self.codigos), "limitValidateCode": 2}
+        return self._responde(200, {"transaction": {"status": t["status"], "steps": pasos}, "attempts": van})
 
     def transaccion(self, pago: Any, estado: str, monto: int | None = None) -> dict[str, Any]:
         return {

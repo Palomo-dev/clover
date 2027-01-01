@@ -5,8 +5,9 @@ Su documentación: https://docs.wompi.co/docs/colombia/. Lo que hay que saber:
 
 - La página de pago es un enlace que arma Clover: abrirla no le habla a nadie. La firma impide cambiarle el valor.
 - En las pantallas de Clover: la tarjeta va del teléfono a Wompi, que responde un código de un solo uso; Nequi le manda
-  la aprobación al celular; PSE siempre pasa por la página del banco. Cada cobro lleva la aceptación de los términos y
-  del uso de datos, que Wompi da para una sola vez.
+  la aprobación al celular; PSE siempre pasa por la página del banco; Daviplata le manda un código por mensaje de
+  texto al celular de esa cédula, y Clover se lo entrega a Wompi (`revisar_codigo`). Cada cobro
+  lleva la aceptación de los términos y del uso de datos, que Wompi da para una sola vez.
 - Un pago se pregunta por SU identificador, que llega con el aviso, al cobrar o cuando la persona vuelve
   (`servicio.volver`), o por nuestra referencia mientras no lo haya.
 - No devuelve por su API (solo anula tarjetas, completas): la devolución queda «fallida» y la hace una persona.
@@ -48,6 +49,7 @@ from app.modulos.pagos.pasarela import (
     NoSeCobro,
     OrdenDevolucion,
     Pagador,
+    RespuestaCodigo,
     RespuestaContracargo,
 )
 
@@ -153,17 +155,17 @@ class PasarelaWompi:
             llave_publica=llave if medio == "tarjeta" else None,
             tarjetas_url=f"{self._sitio()}/tokens/cards" if medio == "tarjeta" else None,
             bancos=_BANCOS.dar(llave, self._bancos) if medio == "pse" else [],
+            documento=f"C.C. *{(pagador.documento or '')[-4:]}" if medio == "daviplata" else None,
         )
 
     @staticmethod
     def _alcanza(medio: str, pagador: Pagador) -> bool:
-        """Wompi pide el correo para cobrar, y en PSE además la cédula y el celular. Sin ellos se paga en su página,
-        que los pregunta. Daviplata se paga allá: pide un código por mensaje de texto."""
-        if not pagador.correo or medio == "daviplata":
+        """Wompi pide el correo para cobrar, en Daviplata además la cédula, y en PSE también el celular. Sin ellos se
+        paga en su página, que los pregunta."""
+        if not pagador.correo:
             return False
-        return medio != "pse" or bool(
-            pagador.tipo_documento == "cc" and pagador.documento and pagador.celular and pagador.nombre
-        )
+        cedula = bool(pagador.tipo_documento == "cc" and pagador.documento)
+        return {"daviplata": cedula, "pse": bool(cedula and pagador.celular and pagador.nombre)}.get(medio, True)
 
     def cobrar(self, cobro: Cobro, datos: DatosDeCobro, pagador: Pagador) -> EstadoCobro:
         self.exigir_listo()
@@ -202,6 +204,13 @@ class PasarelaWompi:
             return {"type": "CARD", "token": datos.token, "installments": datos.cuotas}
         if cobro.medio == "nequi":
             return {"type": "NEQUI", "phone_number": datos.celular}
+        if cobro.medio == "daviplata":
+            return {
+                "type": "DAVIPLATA",
+                "user_legal_id_type": "CC",
+                "user_legal_id": pagador.documento,
+                "payment_description": cobro.descripcion[:30],
+            }
         return {
             "type": "PSE",
             "user_type": 1 if datos.persona == "juridica" else 0,
@@ -226,6 +235,65 @@ class PasarelaWompi:
             for b in json.loads(r.cuerpo)["data"]
         ]
         return [b for b in bancos if b["codigo"] != "0"]  # el 0 es «Seleccione su banco»
+
+    # ---- el código de Daviplata ----
+
+    def revisar_codigo(
+        self, referencia: str, referencia_pasarela: str | None, codigo: str, llave: str | None
+    ) -> RespuestaCodigo:
+        servicios = self._servicios_del_codigo(referencia, referencia_pasarela)
+        if servicios is None:
+            return RespuestaCodigo(recibido=True)  # ya se resolvió
+        r = self._con_codigo(servicios["code_otp_validate"], llave or servicios["token"], {"code": codigo})
+        if r.estado == 401:  # se acabó el tiempo de ese código
+            return RespuestaCodigo(recibido=False, agotado=True)
+        if r.estado == 404:  # así responde cuando la transacción ya terminó
+            return RespuestaCodigo(recibido=True)
+        if r.estado not in (200, 422):
+            raise ConnectionError(f"Wompi respondió {r.estado}.")
+        datos = json.loads(r.cuerpo).get("data") or {}
+        t = datos.get("transaction") or {}
+        if str(t.get("status") or datos.get("status")) != "PENDING" or (t.get("steps") or {}).get("ConfirmIntention"):
+            return RespuestaCodigo(recibido=True)
+        if r.estado == 422:
+            return RespuestaCodigo(recibido=False, agotado=True)
+        va = datos.get("attempts") or {}
+        tope, llevan = va.get("limitValidateCode"), va.get("currentValidateCode")
+        quedan = max(0, tope - llevan) if isinstance(tope, int) and isinstance(llevan, int) else None
+        return RespuestaCodigo(recibido=False, quedan=quedan)
+
+    def otro_codigo(self, referencia: str, referencia_pasarela: str | None, llave: str | None) -> str | None:
+        servicios = self._servicios_del_codigo(referencia, referencia_pasarela)
+        if servicios is None:
+            return None
+        r = self._con_codigo(servicios["code_otp_send"], llave or servicios["token"], {})
+        if 400 <= r.estado < 500 and r.estado not in (408, 429):
+            return None
+        if r.estado != 200:
+            raise ConnectionError(f"Wompi respondió {r.estado}.")
+        nueva = ((json.loads(r.cuerpo).get("data") or {}).get("authorization") or {}).get("access_token")
+        return str(nueva or llave or servicios["token"])
+
+    def _servicios_del_codigo(self, referencia: str, suya: str | None) -> dict[str, str] | None:
+        """Las direcciones y la llave de ESE cobro. None si ya no está pendiente."""
+        t = self._transaccion(suya) if suya else self._por_referencia(referencia)
+        if self._estado(t, referencia).resultado != "pendiente":
+            return None
+        servicios = ((t.get("payment_method") or {}).get("extra") or {}).get("url_services")
+        if not isinstance(servicios, dict):  # las da un momento después de crear el cobro
+            raise ConnectionError("Wompi todavía no dice cómo entregar el código.")
+        return servicios
+
+    def _con_codigo(self, direccion: str, llave: str, cuerpo: dict[str, Any]) -> Respuesta:
+        sitio = urlsplit(direccion)
+        if sitio.scheme != "https" or not (sitio.hostname or "").endswith(".wompi.co"):
+            raise ValueError("Esa dirección no es de Wompi.")
+        cabeceras = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {llave}",
+        }
+        return self._transporte("POST", direccion, cabeceras, json.dumps(cuerpo).encode(), SEGUNDOS)
 
     # ---- cómo va un pago ----
 

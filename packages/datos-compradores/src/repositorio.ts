@@ -454,6 +454,12 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   pagoExterno(): Promise<boolean>;
   /** Lo que pide la pasarela para pagar sin salir de Clover. `null`: se paga en su página (`pagar` de una vez). */
   formularioPago(reservaId: Id, medio: MedioPago): Promise<FormularioCobro | null>;
+  /**
+   * Con el pago en `codigo`: se lo entrega a la pasarela y espera cómo quedó. `codigo_invalido`: no es, o hay que pedir
+   * otro; el mensaje lo dice. Para dejar ese pago basta con llamar a `pagar` otra vez.
+   */
+  entregarCodigoPago(reservaId: Id, codigo: string): Promise<ResultadoPago>;
+  pedirOtroCodigoPago(reservaId: Id): Promise<void>;
   /** Espera el resultado de un pago que ya empezó: la persona vuelve de la página de la pasarela. Pide sesión. */
   resultadoPago(reservaId: Id, referencia: string): Promise<ResultadoPago>;
 

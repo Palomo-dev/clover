@@ -73,10 +73,10 @@ const FORMULARIO: FormularioCobro = {
   ],
 };
 
-async function conFormulario(medio: string, pagar: (...a: unknown[]) => Promise<ResultadoPago>) {
+async function conFormulario(medio: string, pagar: (...a: unknown[]) => Promise<ResultadoPago>, formulario = FORMULARIO, mas: object = {}) {
   const base = crearRepositorioEjemplo({ latenciaMs: 0, sesionIniciada: true });
   reservaId = (await base.reservar(MOTO, await base.alAzar(MOTO, 1))).id;
-  ponerRepositorio({ ...base, pagoExterno: async () => true, formularioPago: async () => FORMULARIO, pagar: pagar as never });
+  ponerRepositorio({ ...base, pagoExterno: async () => true, formularioPago: async () => formulario, pagar: pagar as never, ...mas });
   parametros = new URLSearchParams(`medio=${medio}`);
   pagina();
   fireEvent.click((await screen.findAllByRole('button', { name: 'Pagar $ 80.000' }, { timeout: 5000 }))[0]!);
@@ -126,6 +126,41 @@ it('con Nequi la espera dice que se aprueba en la otra app', async () => {
   fireEvent.click(hoja.getByRole('checkbox'));
   pagarEn(hoja);
   expect(await screen.findByRole('heading', { name: 'Aprueba el pago en Nequi' }, { timeout: 4000 })).toBeTruthy();
+});
+
+it('con Daviplata se escribe el código aquí mismo: dice si no es, deja pedir otro y termina en el boleto', async () => {
+  const repo = {
+    entregarCodigoPago: vi
+      .fn<(reserva: string, codigo: string) => Promise<ResultadoPago>>()
+      .mockRejectedValueOnce(new ErrorDatos('codigo_invalido', 'Ese no es. Te queda 1 intento.'))
+      .mockResolvedValue({ estado: 'aprobado', boletos: [], referencia: 'PG-1' }),
+    pedirOtroCodigoPago: vi.fn(async () => undefined),
+  };
+  const pagar = vi.fn(async (): Promise<ResultadoPago> => ({ estado: 'codigo', referencia: 'PG-1' }));
+  const hoja = await conFormulario('daviplata', pagar, { ...FORMULARIO, documento: 'C.C. *4821' }, repo);
+  expect(hoja.getByText('C.C. *4821')).toBeTruthy();
+  const recibir = () => fireEvent.click(hoja.getByRole('button', { name: 'Recibir el código' }));
+  recibir();
+  expect(await hoja.findByText('Acéptalos para pagar.')).toBeTruthy();
+  fireEvent.click(hoja.getByRole('checkbox'));
+  recibir();
+  const poner = (codigo: string) => fireEvent.change(hoja.getAllByRole('textbox')[0]!, { target: { value: codigo } });
+  expect(await hoja.findByText('No se lo des a nadie. Clover no lo guarda.')).toBeTruthy();
+  pagarEn(hoja);
+  expect(await hoja.findByText('Escribe las 6 cifras.')).toBeTruthy();
+  poner('123456');
+  pagarEn(hoja);
+  expect(await hoja.findByText('Ese no es. Te queda 1 intento.')).toBeTruthy();
+  fireEvent.click(hoja.getByRole('button', { name: 'Pedir otro código' }));
+  expect(await hoja.findByText('Te enviamos otro código.')).toBeTruthy();
+  expect((hoja.getAllByRole('textbox')[0] as HTMLInputElement).value).toBe('');
+  poner('574829');
+  pagarEn(hoja);
+  await waitFor(() => expect(reemplazar).toHaveBeenCalledWith(`/compra/${reservaId}/boleto`));
+  expect(repo.entregarCodigoPago.mock.calls).toEqual([
+    [reservaId, '123456'],
+    [reservaId, '574829'],
+  ]);
 });
 
 it('al volver con la referencia espera el resultado y muestra el boleto', async () => {

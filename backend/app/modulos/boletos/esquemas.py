@@ -308,6 +308,10 @@ class BancoPse(BaseModel):
     nombre: str
 
 
+class CodigoPago(BaseModel):
+    codigo: str = Field(pattern=r"^\d{6}$", description="El que llegó por mensaje de texto", examples=["123456"])
+
+
 class FormularioPago(BaseModel):
     """Si el pago se hace en las pantallas de la app, y lo que ellas necesitan."""
 
@@ -318,6 +322,7 @@ class FormularioPago(BaseModel):
     llave_publica: str | None = Field(default=None, description="Tarjeta: con ella la app le pide el código")
     tarjetas_url: str | None = Field(default=None, description="Tarjeta: a dónde la manda la app")
     bancos: list[BancoPse] = Field(default_factory=list)
+    documento: str | None = Field(default=None, description="Daviplata: «C.C. *4821», la cédula que paga")
 
 
 # ---- C7 · Boleto (talón) ------------------------------------------------------------------------
@@ -373,6 +378,9 @@ class ResultadoCompra(BaseModel):
     referencia_intento: str | None = None
     referencia_texto: str | None = None
     url_banco: str | None = Field(default=None, description="PSE: la página del banco donde se aprueba el pago")
+    pide_codigo: bool = Field(
+        default=False, description="Daviplata: falta el código del mensaje (`POST /reservas/{id}/pagos/codigo`)"
+    )
     hubo_cobro: bool = False
     cobro_texto: str | None = None
     reclamo: str | None = None

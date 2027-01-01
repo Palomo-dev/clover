@@ -269,9 +269,9 @@ describe("C6 · Resumen y pago", () => {
         { codigo: "1001", nombre: "BANCO DE BOGOTÁ" },
       ],
     };
-    async function abrir(medio: RegExp | null, pagar: jest.Mock) {
+    async function abrir(medio: RegExp | null, pagar: jest.Mock, mas: object = {}) {
       const { repo, reserva } = await conReserva();
-      await pintar(<C6Pago />, { repositorio: { ...repo, pagoExterno: async () => true, formularioPago: async () => formulario, pagar } });
+      await pintar(<C6Pago />, { repositorio: { ...repo, pagoExterno: async () => true, formularioPago: async () => formulario, pagar, ...mas } });
       await screen.findByRole("button", { name: "Pagar $ 80.000" });
       if (medio) {
         await fireEvent.press(screen.getByRole("button", { name: /Cambiar/ }));
@@ -286,6 +286,33 @@ describe("C6 · Resumen y pago", () => {
       const botones = screen.getAllByRole("button", { name: "Pagar $ 80.000" });
       await fireEvent.press(botones[botones.length - 1]!);
     };
+
+    it("Daviplata: se escribe el código aquí mismo; dice si no es y deja pedir otro", async () => {
+      const pagar = jest.fn(async () => ({ estado: "codigo", referencia: "PG-1" }));
+      const entregarCodigoPago = jest.fn().mockRejectedValueOnce(new ErrorDatos("codigo_invalido", "Ese no es. Te queda 1 intento.")).mockResolvedValue({ estado: "aprobado", boletos: [], referencia: "PG-1" });
+      const pedirOtroCodigoPago = jest.fn(async () => undefined);
+      const reserva = await abrir(/Daviplata/, pagar, { formularioPago: async () => ({ ...formulario, documento: "C.C. *4821" }), entregarCodigoPago, pedirOtroCodigoPago });
+      expect(screen.getByText("C.C. *4821")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("checkbox"));
+      await fireEvent.press(screen.getByRole("button", { name: "Recibir el código" }));
+      const casillas = () => screen.getByLabelText("Código de 6 cifras");
+      await waitFor(() => expect(casillas()).toBeTruthy());
+      await pagarEnLaHoja();
+      expect(screen.getByText("Escribe las 6 cifras.")).toBeTruthy();
+      await fireEvent.changeText(casillas(), "123456");
+      await pagarEnLaHoja();
+      expect(await screen.findByText("Ese no es. Te queda 1 intento.")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Pedir otro código" }));
+      expect(await screen.findByText("Te enviamos otro código.")).toBeTruthy();
+      expect(casillas().props.value).toBe("");
+      await fireEvent.changeText(casillas(), "574829");
+      await pagarEnLaHoja();
+      await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(`/compra/${reserva.id}/boleto`));
+      expect(entregarCodigoPago.mock.calls).toEqual([
+        [reserva.id, "123456"],
+        [reserva.id, "574829"],
+      ]);
+    });
 
     it("PSE: dice lo que falta, busca el banco y paga sin abrir otra página", async () => {
       const pagar = jest.fn(async () => ({ estado: "aprobado", boletos: [], referencia: "PG-1" }));

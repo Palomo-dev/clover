@@ -9,7 +9,7 @@ import { MEDIOS_PAGO, pesos, rechazaEnPrueba, type CamposCobro, type FormularioC
 import { Campo, Entrada, Icono } from '@clover/ui-web';
 import { BANCOS_PSE } from '@/locales/bancos';
 import { Dialogo } from '@/locales/kit';
-import { FormularioCobroPasarela, tituloCobro } from './cobro';
+import { FormularioCobroPasarela, FormularioCodigo, tituloCobro, type PasoCodigo } from './cobro';
 
 export type ResultadoPasarela = 'aprobar' | 'rechazar';
 
@@ -18,6 +18,8 @@ export interface CobroAqui {
   formulario: FormularioCobro;
   pagando: boolean;
   error: string | null;
+  /** Daviplata: ya pidió el código y falta escribirlo. */
+  paso: PasoCodigo | null;
   alCobrar: (campos: CamposCobro) => void;
 }
 
@@ -46,6 +48,8 @@ export function Pasarela({
   const id = useId();
   const alEscribir = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setRechaza(rechazaEnPrueba(medio, e.target.value) ? medio : null);
   const monto = pesos(total, moneda);
+  const paso = cobro?.paso;
+  const ocupado = cobro?.pagando || paso?.ocupado;
   const app = medio === 'nequi' || medio === 'daviplata';
   const cuotas = [1, 2, 3];
 
@@ -53,16 +57,16 @@ export function Pasarela({
     <>
       <Dialogo
         abierto={abierto && !confirmar}
-        alCerrar={() => !cobro?.pagando && setConfirmar(true)}
-        titulo={tituloCobro(medio)}
+        alCerrar={() => !ocupado && setConfirmar(true)}
+        titulo={paso ? 'Escribe el código' : tituloCobro(medio)}
         className={`cw-pasarela${app ? ' cw-pasarela--app' : ''}`}
         pie={
           <>
-            <button type="button" className="cl-btn cl-btn--secundario" disabled={cobro?.pagando} onClick={() => setConfirmar(true)}>
-              Cancelar
+            <button type="button" className="cl-btn cl-btn--secundario" disabled={ocupado} onClick={paso ? paso.alPedirOtro : () => setConfirmar(true)}>
+              {paso ? 'Pedir otro código' : 'Cancelar'}
             </button>
-            <button type="submit" form={id} className="cl-btn cl-btn--compra" disabled={cobro?.pagando} aria-busy={cobro?.pagando}>
-              Pagar {monto}
+            <button type="submit" form={id} className="cl-btn cl-btn--compra" disabled={ocupado} aria-busy={ocupado}>
+              {cobro && medio === 'daviplata' && !paso ? 'Recibir el código' : `Pagar ${monto}`}
             </button>
           </>
         }
@@ -73,7 +77,9 @@ export function Pasarela({
         </p>
         <p className="cw-pasarela__monto">{monto}</p>
         <p className="cw-pasarela__concepto">{concepto}</p>
-        {cobro ? (
+        {paso ? (
+          <FormularioCodigo id={id} paso={paso} />
+        ) : cobro ? (
           <FormularioCobroPasarela key={medio} id={id} formulario={cobro.formulario} medio={medio} ocupado={cobro.pagando} error={cobro.error} alCobrar={cobro.alCobrar} />
         ) : (
         <form

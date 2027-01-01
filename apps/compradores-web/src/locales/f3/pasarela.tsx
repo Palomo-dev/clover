@@ -12,7 +12,7 @@ import { Aviso, Chip, GrupoOpciones, Opcion, Segmentado } from '@clover/ui-web';
 import { useCelular } from './celular';
 import { Modal } from './comunes';
 import { BANCOS_PSE } from '@/locales/bancos';
-import { FormularioCobroPasarela, useComoSePaga } from '@/locales/f1/cobro';
+import { FormularioCobroPasarela, FormularioCodigo, useComoSePaga, type PasoCodigo } from '@/locales/f1/cobro';
 
 const ORDEN: MedioPago[] = ['pse', 'tarjeta', 'nequi', 'daviplata'];
 const CUOTAS = ['1 cuota', '2 cuotas', '3 cuotas', '6 cuotas', '12 cuotas'];
@@ -65,6 +65,8 @@ export function Pasarela({
   rechazo,
   sinConfirmar,
   error,
+  paso,
+  alDejarCodigo,
   alConfirmar,
 }: {
   reservaId: string;
@@ -81,6 +83,10 @@ export function Pasarela({
   sinConfirmar?: boolean;
   /** Lo que la pasarela no aceptó de lo escrito. */
   error?: string | null;
+  /** Daviplata: ya pidió el código y falta escribirlo. */
+  paso: PasoCodigo | null;
+  /** Eligió otro medio con el código pedido. */
+  alDejarCodigo: () => void;
   alConfirmar: (medio: MedioPago, pago: PagoEnChat) => void;
 }) {
   const id = useId();
@@ -149,6 +155,7 @@ export function Pasarela({
   // Un formulario no puede ir dentro de otro: el de la pasarela de verdad trae el suyo.
   const Marco = como.estado === 'dentro' ? 'div' : 'form';
   const simulado = como.estado === 'simulado';
+  const pideCodigo = como.estado === 'dentro' && medio === 'daviplata' && !paso;
   return (
     <>
       {rechazo}
@@ -229,6 +236,7 @@ export function Pasarela({
                   className="cl-btn"
                   onClick={() => {
                     setMedio(provisional);
+                    alDejarCodigo();
                     setErrores({});
                     setElegir(false);
                     cambiar.current?.focus();
@@ -241,7 +249,8 @@ export function Pasarela({
           </div>
           </>)}
 
-          {como.estado === 'dentro' && (
+          {como.estado === 'dentro' && paso && <FormularioCodigo id={`${id}-cobro`} paso={paso} />}
+          {como.estado === 'dentro' && !paso && (
             <FormularioCobroPasarela
               key={medio}
               id={`${id}-cobro`}
@@ -448,12 +457,17 @@ export function Pasarela({
           <button
             className="cl-btn cl-btn--compra cl-btn--bloque"
             {...(como.estado === 'dentro' ? { type: 'submit', form: `${id}-cobro` } : { type: 'button', onClick: confirmar })}
-            disabled={procesando || como.estado === 'cargando'}
+            disabled={procesando || paso?.ocupado || como.estado === 'cargando'}
           >
             {procesando && <span className="cw-girando" aria-hidden="true" />}
-            {procesando ? 'Procesando pago…' : enCelular && sinConfirmar ? 'Intentar otra vez' : 'Confirmar y pagar'}
-            {enCelular && !procesando && <span className="cs-monto">{pesos(total, moneda)}</span>}
+            {procesando ? 'Procesando pago…' : pideCodigo ? 'Recibir el código' : enCelular && sinConfirmar ? 'Intentar otra vez' : 'Confirmar y pagar'}
+            {enCelular && !procesando && !pideCodigo && <span className="cs-monto">{pesos(total, moneda)}</span>}
           </button>
+          {paso && !procesando && (
+            <button type="button" className="cl-btn cl-btn--secundario cl-btn--bloque" disabled={paso.ocupado} onClick={paso.alPedirOtro}>
+              Pedir otro código
+            </button>
+          )}
           {enCelular && sinConfirmar && (
             <button type="button" className="cl-btn cl-btn--secundario cl-btn--bloque" onClick={abrirMedios}>
               Usar otro medio
@@ -478,6 +492,7 @@ export function Pasarela({
               className="cl-btn cs-bloque"
               onClick={() => {
                 setMedio(provisional);
+                alDejarCodigo();
                 setErrores({});
                 setElegir(false);
               }}

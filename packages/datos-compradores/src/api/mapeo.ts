@@ -1049,6 +1049,8 @@ export function resultadoPagoDe(r: C.ResultadoCompra, referencia = ''): Resultad
       return { estado: 'rechazado', motivo: r.textos[0] ?? r.titulo, referencia: ref };
     case 'reserva_vencida':
       return { estado: 'reserva_vencida' };
+    case 'confirmando_pago':
+      return r.pide_codigo ? { estado: 'codigo', referencia: ref } : null;
     default:
       return null;
   }

@@ -38,6 +38,7 @@ import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { TEXTO_RESPONSABLE } from '@/locales';
 import { Aviso, SelloYFrase, useMedia } from '@/locales/f1/comun';
+import { usePasoCodigo } from '@/locales/f1/cobro';
 import { CabezaResumen, MarcoCompraF1, NumerosCompra, ResumenCargando, TarjetaReloj, useSegundos } from '@/locales/f1/compra';
 import { CLAVES, memoria, useGuardado } from '@/locales/f1/memoria';
 import { PagoCelular, PagoCelularEspera, PagoCelularProcesando } from '@/locales/f1/pago-celular';
@@ -65,12 +66,14 @@ const MEDIO: Record<MedioPago, { apoyo: string; icono: NombreIcono }> = {
   pse: { apoyo: 'Débito desde tu cuenta', icono: 'banco' },
   tarjeta: { apoyo: 'Débito o crédito', icono: 'tarjeta' },
   nequi: { apoyo: 'Apruebas en la app de Nequi', icono: 'celular' },
-  daviplata: { apoyo: 'Apruebas en la app de Daviplata', icono: 'celular' },
+  daviplata: { apoyo: 'Te llega un código por mensaje de texto', icono: 'celular' },
 };
 
 /** La hoja espera a la pasarela: si la tarjeta está mal escrita, se corrige ahí mismo. En Nequi el aviso ya llegó. */
 const ESPERA_COBRO_MS = 6000;
 const ESPERA_NEQUI_MS = 1500;
+/** En Daviplata la hoja sigue abierta: después se escribe el código ahí mismo. */
+const ESPERA_CODIGO_MS = 20_000;
 
 const ORDEN_MEDIOS: MedioPago[] = ['nequi', 'daviplata', 'pse', 'tarjeta'];
 
@@ -288,7 +291,12 @@ export default function PaginaPago() {
     let vigente = true;
     repo
       .resultadoPago(compra.idReserva, referencia)
-      .then((pago) => vigente && terminar(compra.idReserva, pago, medioDeVuelta))
+      .then((pago) => {
+        if (!vigente) return;
+        // Falta el código de Daviplata: puede pagar de nuevo, con este medio o con otro.
+        if (pago.estado === 'codigo') setProcesando(false);
+        else terminar(compra.idReserva, pago, medioDeVuelta);
+      })
       .catch(() => {
         if (!vigente) return;
         setProcesando(false);
@@ -308,6 +316,26 @@ export default function PaginaPago() {
     return () => window.removeEventListener('pageshow', alMostrar);
   }, []);
 
+  const codigo = usePasoCodigo(compra.idReserva, {
+    esperaMs: ESPERA_COBRO_MS,
+    alEsperar: () => {
+      setPasarela(false);
+      setProcesando(true);
+    },
+    alVolver: () => {
+      setProcesando(false);
+      setPasarela(true);
+    },
+    alTerminar: (pago) => {
+      void recargarControl();
+      terminar(compra.idReserva, pago, 'daviplata');
+    },
+  });
+  const cerrarPasarela = () => {
+    setPasarela(false);
+    codigo.cerrar();
+  };
+
   const resultado = async (r: ResultadoPasarela, campos?: CamposCobro) => {
     if (!reserva || !medio) return;
     const aqui = campos && formulario ? { formulario, campos } : null;
@@ -319,13 +347,18 @@ export default function PaginaPago() {
     if (aqui) {
       setErrorCobro(null);
       setPagando(true);
-      espera = setTimeout(esperar, medio === 'nequi' ? ESPERA_NEQUI_MS : ESPERA_COBRO_MS);
+      espera = setTimeout(esperar, medio === 'nequi' ? ESPERA_NEQUI_MS : medio === 'daviplata' ? ESPERA_CODIGO_MS : ESPERA_COBRO_MS);
     } else esperar();
     try {
       // Con el dato de prueba que rechaza, la pasarela simulada rechaza este pago. Con permiso, va la ubicación.
       const { ubicacion } = await ubicacionParaCompra();
       const opciones = { ...(r === 'rechazar' ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}), ...(aqui ? { cobro: aqui } : {}) };
       const pago = await repo.pagar(reserva.id, medio, Object.keys(opciones).length ? opciones : undefined);
+      if (pago.estado === 'codigo') {
+        setProcesando(false);
+        codigo.abrir();
+        return setPasarela(true);
+      }
       void recargarControl();
       terminar(reserva.id, pago, medio);
     } catch (e) {
@@ -416,7 +449,7 @@ export default function PaginaPago() {
     if (f) setPasarela(true);
     else void resultado('aprobar');
   };
-  const cobroAqui = formulario ? { formulario, pagando, error: errorCobro, alCobrar: (campos: CamposCobro) => void resultado('aprobar', campos) } : null;
+  const cobroAqui = formulario ? { formulario, pagando, error: errorCobro, paso: codigo.paso, alCobrar: (campos: CamposCobro) => void resultado('aprobar', campos) } : null;
   const abrirPago = async () => {
     if (!reserva || pausa || abriendo) return;
     if (!medio) {
@@ -463,7 +496,7 @@ export default function PaginaPago() {
       />
     );
   if (procesando) {
-    const enApp = medio === 'nequi' || medio === 'daviplata' ? MEDIOS_PAGO[medio] : null;
+    const enApp = medio === 'nequi' || (medio === 'daviplata' && !formulario) ? MEDIOS_PAGO[medio] : null;
     return (
       <div className="cw-confirma">
         <header>
@@ -562,7 +595,7 @@ export default function PaginaPago() {
         {...(pausa ? { pausa: <AvisoVentasEnPausa pausa={pausa} id="c6-pausa" sinCobro /> } : {})}
         alPagar={() => void abrirPago()}
         pasarela={pasarela}
-        alCerrarPasarela={() => setPasarela(false)}
+        alCerrarPasarela={cerrarPasarela}
         alResultado={(r) => void resultado(r)}
         {...(cobroAqui ? { cobro: cobroAqui } : {})}
       >
@@ -670,7 +703,7 @@ export default function PaginaPago() {
           concepto={`${n === 1 ? 'Boleto' : 'Boletos'} ${compra.numeros.join(', ')} · ${compra.rifa.nombre}`}
           {...(cobroAqui ? { cobro: cobroAqui } : {})}
           alResultado={(r) => void resultado(r)}
-          alCancelar={() => setPasarela(false)}
+          alCancelar={cerrarPasarela}
         />
       )}
       {aviso && <AvisoFlotante texto={aviso} icono="check-circulo" alCerrar={cerrarAviso} />}

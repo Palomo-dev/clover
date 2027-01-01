@@ -27,6 +27,7 @@ import {
   type MedioPago,
   type Mensaje,
   type Reserva,
+  type ResultadoPago,
   type RespuestaAsistente,
   type Rifa,
   type Rifador,
@@ -35,7 +36,7 @@ import { GrupoOpciones } from "@clover/ui-movil";
 import { router, type Href } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, Share, View } from "react-native";
-import { useComoSePaga } from "@/adaptadores/cobro";
+import { useComoSePaga, usePasoCodigo } from "@/adaptadores/cobro";
 import { codigoError, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { useControl } from "@/estado/control";
@@ -291,6 +292,28 @@ export default function C30Asistente() {
     }
   };
 
+  /** El pago ya tiene respuesta: el boleto en el hilo, o los números libres. */
+  const acabar = async (c: Compra, r: Exclude<ResultadoPago, { estado: "codigo" }>) => {
+    if (r.estado === "aprobado") {
+      setCompra({ ...c, fase: "aprobada", boletos: r.boletos, aprobadoEn: new Date(), referencia: r.referencia });
+      setItems((l) => [...l, { tipo: "aprobado", id: nuevoId("aprobado"), compraId: c.id }]);
+      void cargarBoletos();
+    } else {
+      /* Aquí se vuelve a reservar: los números de antes se sueltan. */
+      if (r.estado === "rechazado" && c.reserva) await repo.liberarReserva(c.reserva.id).catch(() => undefined);
+      marcarVencida(c, r.estado === "rechazado");
+    }
+  };
+
+  const codigo = usePasoCodigo(compra?.reserva?.id ?? "", {
+    esperaMs: 0,
+    alEsperar: () => setCompra((c) => c && { ...c, fase: "pagando" }),
+    alVolver: () => setCompra((c) => c && { ...c, fase: "reservada" }),
+    alTerminar: (r) => {
+      if (compra) void acabar(compra, r);
+    },
+  });
+
   const pagar = async ({ rechaza, cobro, formulario }: { rechaza?: boolean; cobro?: CamposCobro; formulario?: FormularioCobro }) => {
     if (!compra?.reserva) return;
     setErrorCobro(null);
@@ -300,15 +323,10 @@ export default function C30Asistente() {
     try {
       const ubicacion = await ubicacionConLimite(3000);
       const r = await repo.pagar(reserva.id, c.medio, { ...(ubicacion ? { ubicacion } : {}), ...(rechaza ? { simularRechazo: true } : {}), ...(cobro && formulario ? { cobro: { formulario, campos: cobro } } : {}) });
-      if (r.estado === "aprobado") {
-        setCompra({ ...c, fase: "aprobada", boletos: r.boletos, aprobadoEn: new Date(), referencia: r.referencia });
-        setItems((l) => [...l, { tipo: "aprobado", id: nuevoId("aprobado"), compraId: c.id }]);
-        void cargarBoletos();
-      } else {
-        /* Aquí se vuelve a reservar: los números de antes se sueltan. */
-        if (r.estado === "rechazado") await repo.liberarReserva(reserva.id).catch(() => undefined);
-        marcarVencida(c, r.estado === "rechazado");
-      }
+      if (r.estado === "codigo") {
+        setCompra({ ...c, fase: "reservada" });
+        codigo.abrir();
+      } else await acabar(c, r);
     } catch (e) {
       const freno = frenoDe(e);
       if (freno) {
@@ -495,6 +513,7 @@ export default function C30Asistente() {
                     onCambiarMedio={() => setMedios(true)}
                     como={como}
                     error={errorCobro}
+                    paso={codigo.paso}
                     onPagar={(pago) => void pagar(pago)}
                   />
                   <LineaResponsable />
@@ -696,6 +715,7 @@ export default function C30Asistente() {
           medio={compra?.medio ?? "tarjeta"}
           onUsar={(m) => {
             setMedios(false);
+            codigo.cerrar();
             setCompra((c) => (c ? { ...c, medio: m, fase: c.fase === "sin_confirmar" ? "reservada" : c.fase } : c));
           }}
         />

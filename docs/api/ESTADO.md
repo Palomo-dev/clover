@@ -742,6 +742,8 @@ Además, implementados fuera del plan:
 - `POST /admin/tramites/{codigo}/asignacion`
 - `POST /admin/verificaciones/{verificacion_id}/asignacion`
 - `POST /admin/verificaciones/{verificacion_id}/documento`
+- `POST /reservas/{reserva_id}/pagos/codigo`
+- `POST /reservas/{reserva_id}/pagos/codigo/otro`
 - `POST /rifador/cuenta-bancaria/certificacion`
 - `POST /rifador/rifas/{codigo}/envio`
 - `POST /rifador/rifas/{codigo}/factura/lectura`

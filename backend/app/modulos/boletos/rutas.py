@@ -18,6 +18,7 @@ from app.modulos.acceso.modelos import Usuario
 from app.modulos.boletos import apartados, en_vivo, servicio
 from app.modulos.boletos.esquemas import (
     BusquedaNumero,
+    CodigoPago,
     ConteosEnVivo,
     DetalleBoleto,
     DetalleReserva,
@@ -280,6 +281,37 @@ def pagar(
     jugadores.registrar_ubicacion(db, "pago", reserva_id, pago.id, usuario.id, ubicacion)
     db.commit()
     return PagoIniciado(**iniciado)
+
+
+@router.post(
+    "/reservas/{reserva_id}/pagos/codigo",
+    response_model=ResultadoCompra,
+    summary="Daviplata: entregar el código que llegó por mensaje de texto (C6)",
+)
+def entregar_codigo(
+    reserva_id: uuid.UUID,
+    cuerpo: CodigoPago,
+    request: Request,
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> ResultadoCompra:
+    apartados.limitar_ritmo(db, request, usuario, "codigo_pago")
+    return ResultadoCompra(**servicio.entregar_codigo(db, reserva_id, usuario, cuerpo.codigo))
+
+
+@router.post(
+    "/reservas/{reserva_id}/pagos/codigo/otro",
+    status_code=204,
+    summary="Daviplata: pedir otro código (C6)",
+)
+def pedir_otro_codigo(
+    reserva_id: uuid.UUID,
+    request: Request,
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> None:
+    apartados.limitar_ritmo(db, request, usuario, "codigo_pago")
+    servicio.pedir_otro_codigo(db, reserva_id, usuario)
 
 
 @router.get(

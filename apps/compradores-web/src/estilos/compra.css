@@ -133,6 +133,11 @@ h1 + .cw-pago__dato{margin-top:24px}
 .cw-cobro__bancos button{display:block;width:100%;min-height:48px;padding:12px 0;border:0;background:none;font:inherit;text-align:left;color:inherit;cursor:pointer}
 .cw-cobro__bancos button:hover{text-decoration:underline}
 .cw-cobro .cl-casilla__texto{font-size:.875rem;line-height:1.25rem}
+.cw-cobro__cedula{display:flex;flex-direction:column;padding:16px;border-radius:var(--cl-esquina-tarjeta);background:var(--cl-superficie)}
+.cw-cobro__cedula b{font-size:1rem;line-height:1.5rem;font-weight:600}
+.cw-cobro__cedula small,.cw-cobro__nota{font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cw-cobro--codigo > p{font-size:1rem;line-height:1.5rem;color:var(--cl-texto-terciario)}
+.cw-cobro--codigo .cl-campo__etiqueta{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 .cw-cobro__botones{display:flex;flex-direction:column;gap:12px;margin-top:20px}
 .cw-pasarela--app .cw-dialogo__pie{flex-direction:column-reverse}
 .cw-pasarela--app .cw-dialogo__pie .cl-btn{flex:none;width:100%}

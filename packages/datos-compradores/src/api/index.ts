@@ -293,6 +293,9 @@ const CODIGOS_API: Record<string, CodigoError> = {
   GANADOR_NO_ENCONTRADO: 'no_encontrado',
   REGALO_DATOS: 'datos_invalidos',
   DATOS_DEL_PAGO: 'datos_invalidos',
+  CODIGO_DEL_PAGO: 'codigo_invalido',
+  CODIGO_AGOTADO: 'codigo_invalido',
+  SIN_MAS_CODIGOS: 'codigo_invalido',
   REGALO_DATOS_CERRADOS: 'paso_no_disponible',
   REGALO_DATOS_VENCIDOS: 'paso_no_disponible',
   REGALO_SIN_ENVIAR: 'paso_no_disponible',
@@ -2077,7 +2080,27 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         ...(f.llave_publica ? { llavePublica: f.llave_publica } : {}),
         ...(f.tarjetas_url ? { tarjetasUrl: f.tarjetas_url } : {}),
         bancos: f.bancos ?? [],
+        ...(f.documento ? { documento: f.documento } : {}),
       };
+    },
+
+    async entregarCodigoPago(reservaId, codigo) {
+      exigirSesion();
+      try {
+        const r = await llamar('POST /reservas/{reserva_id}/pagos/codigo', { ruta: { reserva_id: reservaId }, cuerpo: { codigo } });
+        return M.resultadoPagoDe(r) ?? (await esperarResultado(reservaId, r.referencia_intento ?? '', 15 * 60_000));
+      } catch (e) {
+        if (!(e instanceof ErrorDatos)) throw e;
+        // Ya lo había recibido, o ese pago terminó mientras escribía: se mira cómo quedó.
+        if ((e.detalle as DetalleErrorApi | undefined)?.codigoApi === 'PAGO_SIN_CODIGO') return esperarResultado(reservaId, '');
+        if (e.codigo === 'reserva_vencida') return { estado: 'reserva_vencida' };
+        throw e;
+      }
+    },
+
+    async pedirOtroCodigoPago(reservaId) {
+      exigirSesion();
+      await llamar('POST /reservas/{reserva_id}/pagos/codigo/otro', { ruta: { reserva_id: reservaId } });
     },
 
     async resultadoPago(reservaId, referencia) {

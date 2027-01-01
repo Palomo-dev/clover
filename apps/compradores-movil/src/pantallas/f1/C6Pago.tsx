@@ -3,13 +3,13 @@
  * y los campos del medio en una hoja propia (el número de la tarjeta nunca llega a Clover). Aprobado → C7; rechazado o
  * reserva vencida → C8. Cerrar la pasarela no cancela nada: los números siguen reservados y se puede elegir otro medio.
  */
-import { cantidad, ErrorDatos, esCombo, frenoDe, lugaresDeError, MEDIOS_PAGO, nivelDe, nombreLugar, pesos, pideUbicacion, reservaPorVencer, segundosRestantes, temporizador, type CamposCobro, type FormularioCobro, type FrenoDeCompra, type LugaresDeError, type MedioPago, type Municipio, type Ubicacion } from "@clover/datos-compradores";
+import { cantidad, ErrorDatos, esCombo, frenoDe, lugaresDeError, MEDIOS_PAGO, nivelDe, nombreLugar, pesos, pideUbicacion, reservaPorVencer, segundosRestantes, temporizador, type CamposCobro, type FormularioCobro, type FrenoDeCompra, type LugaresDeError, type MedioPago, type Municipio, type ResultadoPago, type Ubicacion } from "@clover/datos-compradores";
 import { FRASE_SIN_AUTORIZACION, GrupoOpciones, Opcion } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { AccessibilityInfo, View, type ScrollView } from "react-native";
 import { VistaConEtiqueta } from "@clover/ui-movil";
-import { FormularioCobroPasarela, tituloCobro } from "@/adaptadores/cobro";
+import { FormularioCobroPasarela, FormularioCodigo, tituloCobro, usePasoCodigo } from "@/adaptadores/cobro";
 import { FormularioPasarela, ROTULO_PASARELA } from "@/adaptadores/pasarela";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useControl } from "@/estado/control";
@@ -52,13 +52,15 @@ const DESCRIPCION: Record<MedioPago, string> = {
   pse: "Débito desde tu cuenta",
   tarjeta: "Débito o crédito",
   nequi: "Apruebas en la app de Nequi",
-  daviplata: "Apruebas en la app de Daviplata",
+  daviplata: "Te llega un código por mensaje de texto",
 };
 const ORDEN_MEDIOS: MedioPago[] = ["nequi", "daviplata", "pse", "tarjeta"];
 /** Si la pasarela tarda más que esto en responder, se muestra «Estamos confirmando tu pago». */
 const ESPERA_PROCESO_MS = 1500;
 /** Con los datos en la hoja se espera más: si la tarjeta está mal escrita, se corrige ahí mismo. En Nequi ya llegó el aviso. */
 const ESPERA_COBRO_MS = 6000;
+/** En Daviplata la hoja sigue abierta: después se escribe el código ahí mismo. */
+const ESPERA_CODIGO_MS = 20_000;
 const FALTA_DECLARAR = "Confírmalo para pagar.";
 
 export default function C6Pago() {
@@ -216,34 +218,32 @@ function Contenido() {
     return true;
   };
 
-  const externo = carga.estado === "listo" && carga.datos.externo;
-  const pasarAPagar = async () => {
-    if (!externo || !medio) return setPasarela(true);
-    setPidiendo(true);
-    const f = await repo.formularioPago(reservaId, medio).catch(() => null);
-    setPidiendo(false);
-    if (saliendo.current) return;
-    setFormulario(f);
-    setErrorCobro(null);
-    if (f) setPasarela(true);
-    else void pagar({});
+  const terminar = (resultado: Exclude<ResultadoPago, { estado: "codigo" }>, conMedio: MedioPago) => {
+    if (resultado.estado === "aprobado") {
+      compra.registrarPago(reservaId, conMedio, new Date().toISOString(), resultado.referencia);
+      saliendo.current = true;
+      setPasarela(false);
+      void recargarControl();
+      router.replace(`/compra/${reservaId}/boleto`);
+    } else if (resultado.estado === "rechazado") irAFallo("pago", resultado.referencia);
+    else irAFallo("vencida");
   };
 
-  const abrirPago = async () => {
-    setErrorPasarela(null);
-    if (combo && !declara) {
-      /* «Pagar» está fijo abajo y la casilla puede estar fuera de la pantalla: se lleva a la persona hasta ella. */
-      setFaltaDeclarar(true);
-      lista.current?.scrollTo({ y: Math.max(0, altoCasilla.current - espacio[6]), animated: true });
-      AccessibilityInfo.announceForAccessibility(FALTA_DECLARAR);
-      return;
-    }
-    if (local) {
-      if (permiso.estado !== "concedido") return setPasoUbicacion({ tipo: permiso.estado === "bloqueado" ? "no" : "confirma" });
-      if (!(await mirarLugar())) return;
-    }
-    await pasarAPagar();
-  };
+  const codigo = usePasoCodigo(reservaId, {
+    esperaMs: ESPERA_COBRO_MS,
+    alEsperar: () => {
+      setPasarela(false);
+      setEnProceso(true);
+    },
+    alVolver: () => {
+      if (saliendo.current) return;
+      setEnProceso(false);
+      setPasarela(true);
+    },
+    alTerminar: (resultado) => {
+      if (!saliendo.current) terminar(resultado, "daviplata");
+    },
+  });
 
   const pagar = async ({ rechaza, cobro }: { rechaza?: boolean; cobro?: CamposCobro }) => {
     if (!medio || carga.estado !== "listo") return;
@@ -255,7 +255,7 @@ function Contenido() {
         setPasarela(false);
         setEnProceso(true);
       },
-      cobro && medio !== "nequi" ? ESPERA_COBRO_MS : ESPERA_PROCESO_MS,
+      !cobro || medio === "nequi" ? ESPERA_PROCESO_MS : medio === "daviplata" ? ESPERA_CODIGO_MS : ESPERA_COBRO_MS,
     );
     try {
       /* La ubicación va solo si ya dio el permiso; en una rifa de un lugar es la que se acaba de confirmar. */
@@ -265,16 +265,11 @@ function Contenido() {
       /* Volvió a intentar y ya respondió el otro intento. */
       if (saliendo.current) return;
       compra.setMedio(medio);
-      if (resultado.estado === "aprobado") {
-        compra.registrarPago(reservaId, medio, new Date().toISOString(), resultado.referencia);
-        saliendo.current = true;
-        setPasarela(false);
-        void recargarControl();
-        router.replace(`/compra/${reservaId}/boleto`);
-      } else {
-        if (resultado.estado === "rechazado") irAFallo("pago", resultado.referencia);
-        else irAFallo("vencida");
-      }
+      if (resultado.estado === "codigo") {
+        setEnProceso(false);
+        setPasarela(true);
+        codigo.abrir();
+      } else terminar(resultado, medio);
     } catch (e) {
       clearTimeout(espera);
       if (saliendo.current) return;
@@ -305,6 +300,39 @@ function Contenido() {
       setPagando(false);
     }
   };
+
+  const externo = carga.estado === "listo" && carga.datos.externo;
+  const pasarAPagar = async () => {
+    /* Cerró la hoja con un código sin escribir: se empieza de nuevo. */
+    codigo.cerrar();
+    if (!externo || !medio) return setPasarela(true);
+    setPidiendo(true);
+    const f = await repo.formularioPago(reservaId, medio).catch(() => null);
+    setPidiendo(false);
+    if (saliendo.current) return;
+    setFormulario(f);
+    setErrorCobro(null);
+    if (f) setPasarela(true);
+    else void pagar({});
+  };
+
+  const abrirPago = async () => {
+    setErrorPasarela(null);
+    if (combo && !declara) {
+      /* «Pagar» está fijo abajo y la casilla puede estar fuera de la pantalla: se lleva a la persona hasta ella. */
+      setFaltaDeclarar(true);
+      lista.current?.scrollTo({ y: Math.max(0, altoCasilla.current - espacio[6]), animated: true });
+      AccessibilityInfo.announceForAccessibility(FALTA_DECLARAR);
+      return;
+    }
+    if (local) {
+      if (permiso.estado !== "concedido") return setPasoUbicacion({ tipo: permiso.estado === "bloqueado" ? "no" : "confirma" });
+      if (!(await mirarLugar())) return;
+    }
+    await pasarAPagar();
+  };
+
+  const ocupado = pagando || Boolean(codigo.paso?.ocupado);
 
   if (enProceso && formulario && medio === "nequi") {
     /* Lámina «PagoConfirmando»: la pantalla va en Trébol porque la acción está en la otra app. */
@@ -473,12 +501,14 @@ function Contenido() {
       <Hoja
         visible={pasarela}
         onCerrar={() => {
-          if (!pagando) setPasarela(false);
+          if (!ocupado) setPasarela(false);
         }}
-        titulo={formulario && medio ? tituloCobro(medio) : ROTULO_PASARELA}
-        bloqueada={pagando}
+        titulo={codigo.paso ? "Escribe el código" : formulario && medio ? tituloCobro(medio) : ROTULO_PASARELA}
+        bloqueada={ocupado}
       >
-        {medio && formulario ? (
+        {codigo.paso ? (
+          <FormularioCodigo paso={codigo.paso} total={total} />
+        ) : medio && formulario ? (
           <FormularioCobroPasarela key={medio} formulario={formulario} medio={medio} total={total} pagando={pagando} error={errorCobro} onCobrar={(cobro) => void pagar({ cobro })} onCancelar={() => setPasarela(false)} />
         ) : medio ? (
           <FormularioPasarela medio={medio} total={total} pagando={pagando} onPagar={(rechaza) => void pagar({ rechaza })} />

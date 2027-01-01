@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 676 rutas · 598 esquemas
+// Clover API 0.1.0 · 678 rutas · 599 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -775,6 +775,11 @@ export interface CodigoEnviado {
   destino: string;
   expira_en: string;
   reenviar_desde: string;
+}
+
+export interface CodigoPago {
+  /** El que llegó por mensaje de texto */
+  codigo: string;
 }
 
 export type Color = "verde" | "amarillo" | "rojo";
@@ -2484,6 +2489,8 @@ export interface FormularioPago {
   /** Tarjeta: a dónde la manda la app */
   tarjetas_url?: string | null;
   bancos?: BancoPse[];
+  /** Daviplata: «C.C. *4821», la cédula que paga */
+  documento?: string | null;
 }
 
 export interface FotosDocumento {
@@ -4805,6 +4812,8 @@ export interface ResultadoCompra {
   referencia_texto?: string | null;
   /** PSE: la página del banco donde se aprueba el pago */
   url_banco?: string | null;
+  /** Daviplata: falta el código del mensaje (`POST /reservas/{id}/pagos/codigo`) */
+  pide_codigo?: boolean;
   hubo_cobro?: boolean;
   cobro_texto?: string | null;
   reclamo?: string | null;
@@ -6428,6 +6437,8 @@ export const RUTAS = {
   "POST /reservas/{reserva_id}/asociacion": "DetalleReserva",
   "GET /reservas/{reserva_id}/pagos/formulario": "FormularioPago",
   "POST /reservas/{reserva_id}/pagos": "PagoIniciado",
+  "POST /reservas/{reserva_id}/pagos/codigo": "ResultadoCompra",
+  "POST /reservas/{reserva_id}/pagos/codigo/otro": "void",
   "GET /reservas/{reserva_id}/resultado": "ResultadoCompra",
   "GET /boletos": "MisBoletos",
   "GET /boletos/{boleto_id}": "DetalleBoleto",

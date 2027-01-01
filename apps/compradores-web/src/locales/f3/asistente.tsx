@@ -28,6 +28,7 @@ import {
   type MedioPago,
   type Mensaje,
   type Reserva,
+  type ResultadoPago,
   type RespuestaAsistente,
   type Rifa,
   frenoDe,
@@ -48,6 +49,7 @@ import { useReportar } from './reportar';
 import { useCelular } from './celular';
 import { BienvenidaCelular, ComoFunciona, destino, PresentacionCelular, RelojCelular, RespuestaCelular, SugerenciasCelular, useFicha } from './asistente-celular';
 import { Pasarela, PasarelaPlegada, type PagoEnChat } from './pasarela';
+import { usePasoCodigo, type PasoCodigo } from '@/locales/f1/cobro';
 import { ErrorHilo, EsqueletoHilo } from './uno-a-uno';
 import { BotonesPorLugar, PropuestaVarios } from '@/locales/compra2026/asistente-extra';
 import { ubicacionParaCompra } from '@/locales/registro/ubicacion';
@@ -271,6 +273,46 @@ export function Asistente() {
     }
   };
 
+  /** El pago ya tiene respuesta: el boleto en el hilo, o los números libres. */
+  const acabar = async (compra: Compra, r: Exclude<ResultadoPago, { estado: 'codigo' }>) => {
+    if (r.estado === 'aprobado') {
+      const cuando = ahoraIso();
+      setPagadoEn(cuando);
+      setBoletosNuevos(r.boletos);
+      setCompra({ ...compra, estado: 'aprobado', referencia: r.referencia });
+      agregar({
+        k: 'ia',
+        id: nuevoId(),
+        fecha: cuando,
+        compra: true,
+        r: {
+          texto:
+            r.boletos.length > 1
+              ? `Pago aprobado. Tus ${r.boletos.length} boletos ya están a tu nombre.`
+              : celular
+                ? `Pago aprobado. El ${r.boletos[0]?.numero ?? ''} es tuyo.`
+                : `Pago aprobado. Tu boleto ${r.boletos.map((b) => b.numero).join(', ')} ya está a tu nombre.`,
+          boletos: r.boletos.map((b) => b.id),
+          textoFinal: 'Te uniste al canal de la rifa.',
+        },
+      });
+      misBoletos.recargar();
+    } else {
+      // Aquí se vuelve a reservar: los números de antes se sueltan.
+      if (r.estado === 'rechazado' && compra.reserva) await repo.liberarReserva(compra.reserva.id).catch(() => undefined);
+      vencer(r.estado === 'rechazado');
+    }
+  };
+
+  const codigo = usePasoCodigo(compra?.reserva?.id ?? '', {
+    esperaMs: 0,
+    alEsperar: () => setCompra((c) => c && { ...c, estado: 'procesando' }),
+    alVolver: () => setCompra((c) => c && { ...c, estado: 'pago' }),
+    alTerminar: (pago) => {
+      if (compra) void acabar(compra, pago);
+    },
+  });
+
   const pagar = async (medio: MedioPago, { rechaza, cobro }: PagoEnChat) => {
     if (!compra?.reserva) return;
     setErrorCobro(null);
@@ -279,34 +321,12 @@ export function Asistente() {
     setRechazo(false);
     try {
       const { ubicacion } = await ubicacionParaCompra();
-      const r = await repo.pagar(compra.reserva.id, medio, { ...(rechaza ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}), ...(cobro ? { cobro } : {}) });
-      if (r.estado === 'aprobado') {
-        const cuando = ahoraIso();
-        setPagadoEn(cuando);
-        setBoletosNuevos(r.boletos);
-        setCompra({ ...compra, estado: 'aprobado', referencia: r.referencia });
-        agregar({
-          k: 'ia',
-          id: nuevoId(),
-          fecha: cuando,
-          compra: true,
-          r: {
-            texto:
-              r.boletos.length > 1
-                ? `Pago aprobado. Tus ${r.boletos.length} boletos ya están a tu nombre.`
-                : celular
-                  ? `Pago aprobado. El ${r.boletos[0]?.numero ?? ''} es tuyo.`
-                  : `Pago aprobado. Tu boleto ${r.boletos.map((b) => b.numero).join(', ')} ya está a tu nombre.`,
-            boletos: r.boletos.map((b) => b.id),
-            textoFinal: 'Te uniste al canal de la rifa.',
-          },
-        });
-        misBoletos.recargar();
-      } else {
-        // Aquí se vuelve a reservar: los números de antes se sueltan.
-        if (r.estado === 'rechazado') await repo.liberarReserva(compra.reserva.id).catch(() => undefined);
-        vencer(r.estado === 'rechazado');
+      const pago = await repo.pagar(compra.reserva.id, medio, { ...(rechaza ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}), ...(cobro ? { cobro } : {}) });
+      if (pago.estado === 'codigo') {
+        setCompra({ ...compra, estado: 'pago' });
+        return codigo.abrir();
       }
+      await acabar(compra, pago);
     } catch (e) {
       const freno = frenoDe(e);
       if (freno) {
@@ -504,6 +524,8 @@ export function Asistente() {
                       enLinea={enLinea}
                       pagadoEn={pagadoEn}
                       errorCobro={errorCobro}
+                      paso={codigo.paso}
+                      alDejarCodigo={codigo.cerrar}
                       alPagar={(m, pago) => void pagar(m, pago)}
                     />
                   );
@@ -988,6 +1010,8 @@ function PasoPasarela({
   enLinea,
   pagadoEn,
   errorCobro,
+  paso,
+  alDejarCodigo,
   alPagar,
 }: {
   compra: Compra | null;
@@ -996,6 +1020,8 @@ function PasoPasarela({
   enLinea: boolean;
   pagadoEn: string | null;
   errorCobro: string | null;
+  paso: PasoCodigo | null;
+  alDejarCodigo: () => void;
   alPagar: (m: MedioPago, pago: PagoEnChat) => void;
 }) {
   const f = useFicha(compra?.rifaId);
@@ -1018,7 +1044,7 @@ function PasoPasarela({
     );
   }
   const procesando = compra.estado === 'procesando';
-  const enCelular = medio === 'nequi' || medio === 'daviplata';
+  const enCelular = medio === 'nequi';
   return (
     <Respuesta {...(celular ? { sigue: true } : {})}>
       {procesando && !celular && (
@@ -1040,6 +1066,8 @@ function PasoPasarela({
         <Pasarela
           reservaId={reserva.id}
           error={errorCobro}
+          paso={paso}
+          alDejarCodigo={alDejarCodigo}
           rifa={f.datos.rifa}
           numero={numero}
           total={reserva.total}

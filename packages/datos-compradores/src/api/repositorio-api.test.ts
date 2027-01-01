@@ -1615,6 +1615,38 @@ describe('reserva y pago', () => {
     expect(abiertas).toHaveLength(1);
   });
 
+  it('con Daviplata pide el código, dice si no es y espera cómo quedó', async () => {
+    const entregados: unknown[] = [];
+    let otros = 0;
+    const base = { reserva_id: RESERVA, rifa_codigo: MOTO, textos: ['No pasó.'], referencia_intento: 'PAG-0011' };
+    const esperando = { ...base, tipo: 'confirmando_pago', titulo: 'Estamos confirmando tu pago' };
+    const { repo } = repoCon(
+      {
+        ...rutasRifa,
+        'GET /entorno': () => ({ cuerpo: { entorno: 'ensayo', es_ensayo: true, pago_externo: true } }),
+        [`GET /reservas/${RESERVA}/pagos/formulario`]: () => ({
+          cuerpo: { dentro: true, pasarela: 'wompi', terminos_url: 'https://e.test/t', datos_url: 'https://e.test/d', bancos: [], documento: 'C.C. *4821' },
+        }),
+        [`POST /reservas/${RESERVA}/pagos`]: () => ({ estado: 201, cuerpo: { referencia: 'PAG-0011', estado: 'pendiente', url_pasarela: '' } }),
+        [`GET /reservas/${RESERVA}/resultado`]: () => ({ cuerpo: entregados.length < 2 ? { ...esperando, pide_codigo: true } : { ...base, tipo: 'pago_fallido', titulo: 'El pago no se completó' } }),
+        [`POST /reservas/${RESERVA}/pagos/codigo`]: (l) => {
+          entregados.push(l.cuerpo);
+          return entregados.length === 1 ? { estado: 422, cuerpo: error('CODIGO_DEL_PAGO', 'Ese no es. Te queda 1 intento.', { quedan: 1 }) } : { cuerpo: { ...esperando, pide_codigo: false } };
+        },
+        [`POST /reservas/${RESERVA}/pagos/codigo/otro`]: () => (otros++, { estado: 204 }),
+      },
+      { token: () => TOKEN },
+    );
+    const formulario = (await repo.formularioPago(RESERVA, 'daviplata'))!;
+    expect(formulario.documento).toBe('C.C. *4821');
+    expect(await repo.pagar(RESERVA, 'daviplata', { cobro: { formulario, campos: { ...COBRO_VACIO, acepta: true } } })).toEqual({ estado: 'codigo', referencia: 'PAG-0011' });
+    await expect(repo.entregarCodigoPago(RESERVA, '123456')).rejects.toMatchObject({ codigo: 'codigo_invalido', message: 'Ese no es. Te queda 1 intento.' });
+    await repo.pedirOtroCodigoPago(RESERVA);
+    expect(otros).toBe(1);
+    expect(await repo.entregarCodigoPago(RESERVA, '574829')).toMatchObject({ estado: 'rechazado', referencia: 'PAG-0011' });
+    expect(entregados).toEqual([{ codigo: '123456' }, { codigo: '574829' }]);
+  });
+
   it('simula el rechazo con la pasarela de ensayo (C8)', async () => {
     const { repo, ingresar, decision } = compra();
     ingresar();

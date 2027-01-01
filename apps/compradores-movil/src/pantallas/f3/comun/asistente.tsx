@@ -7,7 +7,7 @@ import { MEDIOS_PAGO, fecha, fechaHora, hora, nivelDe, nombreLoteria, numeroBole
 import { Boleto as BoletoBase, useReducirMovimiento } from "@clover/ui-movil";
 import { useEffect, useState, type ReactNode } from "react";
 import { Animated, View } from "react-native";
-import { FormularioCobroPasarela, type ComoSePaga } from "@/adaptadores/cobro";
+import { FormularioCobroPasarela, FormularioCodigo, type ComoSePaga, type PasoCodigo } from "@/adaptadores/cobro";
 import { FormularioPasarela } from "@/adaptadores/pasarela";
 import { FotoRifa } from "@/pantallas/comun/rifa";
 import { FichaNumero } from "@/pantallas/f2/comun/componentes";
@@ -141,6 +141,7 @@ export function PasarelaChat({
   sinConfirmar,
   como,
   error,
+  paso,
   onCambiarMedio,
   onPagar,
 }: {
@@ -154,6 +155,8 @@ export function PasarelaChat({
   /** Aquí mismo, en la página de la pasarela o con la simulada. */
   como: ComoSePaga;
   error?: string | null;
+  /** Daviplata: ya pidió el código y falta escribirlo. */
+  paso?: PasoCodigo | null;
   onPagar: (pago: { rechaza?: boolean; cobro?: CamposCobro; formulario?: FormularioCobro }) => void;
 }) {
   const textoBoton = sinConfirmar ? "Intentar otra vez" : "Confirmar y pagar";
@@ -174,7 +177,9 @@ export function PasarelaChat({
         </Aviso>
       ) : null}
       <View pointerEvents={pagando ? "none" : "auto"}>
-        {como.estado === "dentro" ? (
+        {paso ? (
+          <FormularioCodigo breve paso={paso} total={pesos(total, moneda)} textoBoton="Confirmar y pagar" />
+        ) : como.estado === "dentro" ? (
           <FormularioCobroPasarela key={medio} breve formulario={como.formulario} medio={medio} total={pesos(total, moneda)} pagando={pagando} error={error} onCobrar={(cobro) => onPagar({ cobro, formulario: como.formulario })} textoBoton={textoBoton} />
         ) : como.estado === "simulado" ? (
           <FormularioPasarela medio={medio} total={pesos(total, moneda)} pagando={pagando} onPagar={(rechaza) => onPagar({ rechaza })} textoBoton={textoBoton} />

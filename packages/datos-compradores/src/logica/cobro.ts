@@ -19,6 +19,8 @@ export interface FormularioCobro {
   llavePublica?: string;
   tarjetasUrl?: string;
   bancos: BancoCobro[];
+  /** «C.C. *4821»: con la que se paga en Daviplata. */
+  documento?: string;
 }
 
 /** Lo que la persona escribió. Vive solo mientras la pantalla está abierta. */
@@ -72,7 +74,7 @@ export function revisarCobro(medio: MedioPago, c: CamposCobro, hoy = new Date())
     if (c.nombre.trim().length < 5) e.nombre = 'Escribe el nombre completo.';
   } else if (medio === 'pse') {
     if (!c.banco) e.banco = 'Elige tu banco.';
-  } else if (!/^3\d{9}$/.test(cifras(c.celular))) e.celular = 'Escribe un celular de 10 números.';
+  } else if (medio === 'nequi' && !/^3\d{9}$/.test(cifras(c.celular))) e.celular = 'Escribe un celular de 10 números.';
   if (!c.acepta) e.acepta = 'Acéptalos para pagar.';
   return e;
 }

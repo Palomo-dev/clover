@@ -29,7 +29,7 @@ import { nombreCorto, nombreLugar, seCompraDesde } from '@/locales/compra2026/lu
 import { AvisoLinea, Boton, Caja, Esperando, Hoja, Seccion, useTx } from '@/locales/cuenta-celular/piezas';
 import { EstadoCelular } from './celular-piezas';
 import { EsperaCompra, MarcoCompraCelular, ReservaVence, ResumenPago, ResumenPagoCombo } from './compra-celular';
-import { CabezaCobro, FormularioCobroPasarela, tituloCobro } from './cobro';
+import { CabezaCobro, FormularioCobroPasarela, FormularioCodigo, tituloCobro } from './cobro';
 import type { CobroAqui, ResultadoPasarela } from './pasarela';
 
 /* ---------- Cómo se ve cada dato mientras se escribe ---------- */
@@ -148,17 +148,29 @@ function HojaPasarela({ medio, total, alResultado, alCerrar }: { medio: MedioPag
 /** La misma hoja con la pasarela de verdad: lámina «PagoNequi». */
 function HojaCobro({ medio, total, cobro, alCerrar }: { medio: MedioPago; total: string; cobro: CobroAqui; alCerrar: () => void }) {
   const t = useTx();
+  const { paso } = cobro;
+  const ocupado = cobro.pagando || paso?.ocupado;
   return (
-    <Hoja titulo={tituloCobro(medio)} alCerrar={() => !cobro.pagando && alCerrar()} className="ca-pasarela">
+    <Hoja titulo={paso ? 'Escribe el código' : tituloCobro(medio)} alCerrar={() => !ocupado && alCerrar()} className="ca-pasarela">
       <CabezaCobro total={total} />
-      <FormularioCobroPasarela key={medio} id="ca-cobro" formulario={cobro.formulario} medio={medio} ocupado={cobro.pagando} error={cobro.error} alCobrar={cobro.alCobrar} />
+      {paso ? (
+        <FormularioCodigo id="ca-cobro" paso={paso} />
+      ) : (
+        <FormularioCobroPasarela key={medio} id="ca-cobro" formulario={cobro.formulario} medio={medio} ocupado={cobro.pagando} error={cobro.error} alCobrar={cobro.alCobrar} />
+      )}
       <div className="cw-cobro__botones">
-        <button type="submit" form="ca-cobro" className="cl-btn cl-btn--compra cl-btn--bloque" disabled={cobro.pagando} aria-busy={cobro.pagando}>
-          <span>{t('Pagar')}</span>
-          <span>{total}</span>
+        <button type="submit" form="ca-cobro" className="cl-btn cl-btn--compra cl-btn--bloque" disabled={ocupado} aria-busy={ocupado}>
+          {medio === 'daviplata' && !paso ? (
+            t('Recibir el código')
+          ) : (
+            <>
+              <span>{t('Pagar')}</span>
+              <span>{total}</span>
+            </>
+          )}
         </button>
-        <button type="button" className="cl-btn cl-btn--secundario cl-btn--bloque" disabled={cobro.pagando} onClick={alCerrar}>
-          {t('Cancelar')}
+        <button type="button" className="cl-btn cl-btn--secundario cl-btn--bloque" disabled={ocupado} onClick={paso ? paso.alPedirOtro : alCerrar}>
+          {t(paso ? 'Pedir otro código' : 'Cancelar')}
         </button>
       </div>
     </Hoja>
