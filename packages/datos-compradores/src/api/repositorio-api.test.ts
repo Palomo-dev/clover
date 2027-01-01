@@ -1545,6 +1545,7 @@ describe('reserva y pago', () => {
 
   it('si se paga en la página de la pasarela, la abre y espera; un pago que ya empezó la vuelve a abrir', async () => {
     const abiertas: string[] = [];
+    let cerradas = 0;
     let empezado = false;
     let consultas = 0;
     const url = 'https://pagos.prueba/p/?reference=PAG-0009';
@@ -1564,12 +1565,13 @@ describe('reserva y pago', () => {
               : { reserva_id: RESERVA, rifa_codigo: MOTO, tipo: 'pago_fallido', titulo: 'El pago no se completó', textos: ['No pasó.'] },
         }),
       },
-      { token: () => TOKEN, abrirPasarela: async (u) => void abiertas.push(u) },
+      { token: () => TOKEN, abrirPasarela: async (u) => (abiertas.push(u), () => void cerradas++) },
     );
     expect(await repo.pagoExterno()).toBe(true);
     expect((await repo.pagar(RESERVA, 'pse')).estado).toBe('rechazado');
     expect((await repo.pagar(RESERVA, 'pse')).estado).toBe('rechazado');
     expect(abiertas).toEqual([url, url]);
+    expect(cerradas).toBe(2);
     expect(await repo.resultadoPago(RESERVA, 'PAG-0009')).toMatchObject({ estado: 'rechazado', referencia: 'PAG-0009' });
     expect(llamadas.some((l) => l.ruta.startsWith('/ensayo/'))).toBe(false);
   });

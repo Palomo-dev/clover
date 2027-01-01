@@ -6,6 +6,7 @@
 import { conInvitado, type RepositorioCompradores } from "@clover/datos-compradores";
 import { crearRepositorioApi } from "@clover/datos-compradores/api";
 import { crearRepositorioEjemplo, ESCENAS_CONTROL, ESCENAS_VIVO, type EscenaControl, type OpcionesVivoEjemplo } from "@clover/datos-compradores/ejemplo";
+import * as WebBrowser from "expo-web-browser";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, Platform } from "react-native";
 import { configuracion } from "../config";
@@ -34,6 +35,24 @@ function escenaVivo(): OpcionesVivoEjemplo | undefined {
   return escena && { escenas: { "moto-yamaha-mt03": escena } };
 }
 
+/**
+ * La página de pago, en una ventana encima de la app: nadie sale de Clover. Devuelve cómo cerrarla cuando el pago ya
+ * se resolvió. En iPhone `openBrowserAsync` no termina hasta que se cierra, así que no se espera: solo se mira que abra.
+ */
+export async function abrirPasarela(url: string): Promise<(() => void) | undefined> {
+  if (Platform.OS === "web") {
+    await Linking.openURL(url);
+    return undefined;
+  }
+  const ventana = WebBrowser.openBrowserAsync(url, { dismissButtonStyle: "close", createTask: false });
+  await Promise.race([ventana, new Promise((listo) => setTimeout(listo, 400))]);
+  ventana.catch(() => undefined);
+  return () => {
+    /* En Android no se puede cerrar desde la app: la persona vuelve con «atrás» y ya encuentra su boleto. */
+    if (Platform.OS === "ios") void WebBrowser.dismissBrowser();
+  };
+}
+
 /** Con cuenta o sin ella, las pantallas llaman lo mismo: sin sesión, seguir, guardar e intereses quedan en el teléfono. */
 export const crearRepositorio = (): RepositorioCompradores => conInvitado(crearSegunEntorno(), almacenInvitado);
 
@@ -45,9 +64,7 @@ function crearSegunEntorno(): RepositorioCompradores {
       ...(Platform.OS === "web" ? {} : { leerArchivo }),
       ...almacenToken(),
       alPerderSesion: avisarSesionPerdida,
-      abrirPasarela: async (url) => {
-        await Linking.openURL(url);
-      },
+      abrirPasarela,
     });
   }
   return crearRepositorioEjemplo({ latenciaMs: 250, rifasNuevas: true, alPerderSesion: avisarSesionPerdida, control: escenaControl(), vivo: escenaVivo() });

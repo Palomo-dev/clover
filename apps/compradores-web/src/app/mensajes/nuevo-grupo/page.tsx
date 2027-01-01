@@ -186,7 +186,7 @@ export default function CrearGrupo() {
           <Interruptor etiqueta="Crear enlace de invitación" activo={conEnlace} alCambiar={setConEnlace} />
           <p className="cw-m-letra">
             Al crearlo aceptas las reglas: nada de ventas por fuera de Clover, teléfonos ni enlaces de pago.{' '}
-            <Link className="cl-enlace" href="/perfil/cuenta#terminos" target="_blank">
+            <Link className="cl-enlace" href="/perfil/cuenta/terminos" target="_blank">
               Ver las reglas
             </Link>
           </p>

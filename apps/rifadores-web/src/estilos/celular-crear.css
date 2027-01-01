@@ -78,7 +78,9 @@
   /* --- Premio --- */
   .rw-c-fotos__vacia b{margin-top:16px;font-size:1.0625rem}
   .rw-c-fotos__pie{font-weight:600}
-  .rw-c-foto:not(.rw-c-foto--portada) .rw-c-foto__quitar span{margin:-14px -14px 0 0}
+  /* En las fotos chicas el área de «quitar» no llega al centro: tocar la foto es moverla, no borrarla. */
+  .rw-c-foto:not(.rw-c-foto--portada) .rw-c-foto__quitar{place-items:start end;width:28px;height:34px;padding:4px 4px 0 0}
+  .rw-c-foto:not(.rw-c-foto--portada) .rw-c-foto__quitar span{margin:0}
   .rw-c-foto:not(.rw-c-foto--portada) .rw-c-foto__quitar .cl-icono{width:14px;height:14px}
   .rw-c-foto__portada{font-weight:600;color:var(--cl-texto-terciario)}
   .rw-c-foto--portada .cl-foto__patron{zoom:.67}

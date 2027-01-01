@@ -18,6 +18,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { View, type ScrollView, type TextInput } from "react-native";
 import { configuracion } from "@/config";
+import { useDocumento } from "@/datos/documentos";
 import { useIngresoCelular } from "@/datos/ingresoCelular";
 import { useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
@@ -74,6 +75,7 @@ export default function C5Ingreso() {
   const [tipo, setTipo] = useState<(typeof TIPOS)[number]>("Cédula de ciudadanía");
   const [documento, setDocumento] = useState("");
   const [mayor, setMayor] = useState(false);
+  const abrirDocumento = useDocumento();
   const [terminos, setTerminos] = useState(false);
   const [tratamiento, setTratamiento] = useState(false);
   const [errores, setErrores] = useState<Record<string, string>>({});
@@ -411,7 +413,7 @@ export default function C5Ingreso() {
                 <Casilla marcada={terminos} onCambio={setTerminos} error={terminos ? undefined : errores.autorizacion}>
                   <Texto>
                     Acepto los{" "}
-                    <Texto tono="verde" style={{ textDecorationLine: "underline" }}>
+                    <Texto tono="verde" style={{ textDecorationLine: "underline" }} role="link" onPress={() => void abrirDocumento("/legales/terminos.pdf")}>
                       Términos y condiciones
                     </Texto>
                     .
@@ -420,7 +422,7 @@ export default function C5Ingreso() {
                 <Casilla marcada={tratamiento} onCambio={setTratamiento} error={tratamiento || !terminos ? undefined : errores.autorizacion}>
                   <Texto>
                     Autorizo el tratamiento de mis datos según la{" "}
-                    <Texto tono="verde" style={{ textDecorationLine: "underline" }}>
+                    <Texto tono="verde" style={{ textDecorationLine: "underline" }} role="link" onPress={() => void abrirDocumento("/legales/politica-datos.pdf")}>
                       Política de datos
                     </Texto>
                     .

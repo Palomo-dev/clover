@@ -41,7 +41,8 @@ body.cl-app{background:var(--cl-pagina)}
 /* Con la página ya abajo, se recoge en una píldora de vidrio: 16 + 72 = los mismos 88 */
 .rw-sup.is-bajo{height:72px;margin:16px 24px 0;padding:0 12px}
 .rw-cabeza-fija:has(> .is-bajo){pointer-events:none}
-.rw-cabeza-fija > .is-bajo{pointer-events:auto}
+/* `> *` y no solo la píldora: en celular la barra de escritorio sigue ahí, escondida, y apagaba la cabecera al bajar */
+.rw-cabeza-fija > *{pointer-events:auto}
 .rw-campana.is-nueva .cl-btn-icono::after{content:"";position:absolute;top:12px;right:13px;width:9px;height:9px;border-radius:50%;background:var(--cl-protagonista);box-shadow:0 0 0 2px var(--cl-superficie-elevada)}
 .rw-campana .cl-btn-icono{position:relative}
 

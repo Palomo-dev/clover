@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { BarraPestanas as BarraPestanasSistema, BarraSitio, Avatar, MenuSitio, useIdioma, type SeccionSitio, type Traducir } from '@clover/ui-web';
+import { EnlaceDocumento } from '@/datos/documentos';
 import { useMiFoto } from '@/datos/foto-propia';
 import { useSesion } from '@/datos/proveedor';
 import { useConsulta } from '@/datos/consulta';
@@ -367,8 +368,10 @@ export function Pie() {
       <nav className="cw-pie__enlaces" aria-label={t('Pie')}>
         <Link href="/verificar">{t('Verificar un boleto')}</Link>
         <Link href="/perfil/cuenta#ayuda">{t('Ayuda')}</Link>
-        <Link href="/perfil/cuenta#terminos">{t('Términos')}</Link>
-        <Link href="/perfil/cuenta#datos">{t('Datos')}</Link>
+        <Link href="/perfil/cuenta/terminos">{t('Términos')}</Link>
+        <EnlaceDocumento ejemplo="/ejemplo/tratamiento-de-datos.pdf" api="/legales/politica-datos.pdf">
+          {t('Datos')}
+        </EnlaceDocumento>
       </nav>
     </footer>
   );

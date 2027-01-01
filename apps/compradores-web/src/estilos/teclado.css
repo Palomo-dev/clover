@@ -1,0 +1,19 @@
+/* Celular: las bandejas de abajo y el teclado. Va de última. `--cl-teclado` y `data-teclado` los pone `@clover/tokens/teclado-web`. */
+@media (max-width:767px){
+  /* El color de la bandeja sigue por debajo de ella: en iPhone, al cerrar el teclado o esconderse la barra, ahí se veía una franja de la página. */
+  .ca-pie-fijo::after,.cc-dock::after,.cs-pie::after,.cw-accion::after{content:"";position:absolute;top:100%;left:0;right:0;height:120px;background:var(--cl-superficie-elevada);pointer-events:none}
+
+  /* Con el teclado abierto, suben con él. El !important gana a las reglas de cada pantalla, que son muchas. */
+  :root[data-teclado] .ca-pie-fijo,:root[data-teclado] .cc-dock,:root[data-teclado] .cs-pie,:root[data-teclado] .cw-accion,:root[data-teclado] .cl-dock--fijo{bottom:var(--cl-teclado)!important}
+  :root[data-teclado] .ca-pie-fijo,:root[data-teclado] .cc-dock,:root[data-teclado] .cs-pie,:root[data-teclado] .cw-accion{padding-bottom:14px!important}
+  :root[data-teclado] body{padding-bottom:var(--cl-teclado)}
+  :root[data-teclado] .cc-redactar.cl-redactar{bottom:calc(var(--cl-teclado) + 8px)!important}
+  :root[data-teclado] .cw-m[data-panel="conversacion"] > .cw-m-chat,:root[data-teclado] .cw-raiz.cv-pantalla,:root[data-teclado] .cw-velo > .cw-dialogo.cs-reporte{height:calc(100dvh - var(--cl-teclado))!important;min-height:0!important}
+  :root[data-teclado] :is(.cw-velo,.cl-velo){bottom:var(--cl-teclado)}
+  :root[data-teclado] :is(.cw-velo > .cw-dialogo,.cl-velo > *){max-height:calc(100dvh - var(--cl-teclado) - 12px)!important}
+  /* En una hoja con botones pegados abajo, el campo queda por encima de ellos. */
+  :root[data-teclado] :is(.cw-dialogo,.cl-velo) :is(input,textarea){scroll-margin-bottom:112px}
+  :root[data-teclado] .cw-aviso{bottom:calc(var(--cl-teclado) + 92px)!important}
+  .cl-dock--fijo::after{content:"";position:absolute;top:100%;left:0;right:0;height:120px;background:var(--cl-superficie-elevada);pointer-events:none}
+  :root[data-teclado] .ca-flota{bottom:calc(var(--cl-teclado) + var(--ca-dock,116px) + 12px)}
+}

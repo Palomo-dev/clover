@@ -119,10 +119,11 @@ export interface OpcionesApi {
   /** Para pruebas o entornos sin `fetch` global. */
   fetch?: typeof fetch;
   /**
-   * Abre la página de la pasarela (`pagoExterno`). Mientras tanto, `pagar` sigue preguntando por el resultado.
+   * Abre la página de la pasarela (`pagoExterno`). Mientras tanto, `pagar` sigue preguntando por el resultado, y
+   * apenas lo sabe (o falla) llama a lo que esto devuelva: ahí se cierra la ventana.
    * Con la pasarela simulada no se usa: `pagar` decide el final con la ruta de ensayo del contrato.
    */
-  abrirPasarela?: (url: string, referencia: string) => Promise<void>;
+  abrirPasarela?: (url: string, referencia: string) => Promise<(() => void) | undefined>;
   /** Espera máxima por el resultado del pago, en milisegundos. Por defecto, 2 minutos (15 si se paga afuera). */
   esperaPagoMs?: number;
   /** Cada cuánto se consulta el resultado del pago, en milisegundos. Por defecto, 1.500. */
@@ -2003,8 +2004,12 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         }
         if (url && /^https?:/.test(url)) {
           if (!opciones.abrirPasarela) throw new ErrorDatos('no_implementado', 'Aquí no se puede abrir la página de pagos.');
-          await opciones.abrirPasarela(url, referencia);
-          return await esperarResultado(reservaId, referencia, 15 * 60_000);
+          const cerrar = await opciones.abrirPasarela(url, referencia);
+          try {
+            return await esperarResultado(reservaId, referencia, 15 * 60_000);
+          } finally {
+            cerrar?.();
+          }
         }
         if ((await entorno()).es_ensayo) {
           // Pasarela simulada del contrato: quien paga decide el final del pago.

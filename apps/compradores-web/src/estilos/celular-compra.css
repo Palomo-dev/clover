@@ -90,7 +90,7 @@
   .ca-visor__pagina::after{content:"";position:absolute;inset:-6px}
 
   /* ---- Preguntas ---- */
-  .ca-preguntas{display:flex;flex-direction:column;gap:16px;padding:8px var(--cw-margen) 24px}
+  .ca-preguntas{display:flex;flex-direction:column;gap:16px;padding:8px var(--cw-margen) calc(var(--ca-dock,88px) + 24px + env(safe-area-inset-bottom))}  /* el botón de abajo no tapa la última respuesta */
   .ca-preguntas > :first-child{display:flex;flex-direction:column;gap:2px}
   .ca-preguntas h1{font-family:var(--cl-familia-marca);font-size:2.125rem;line-height:2.375rem;letter-spacing:-.04em;font-weight:800}
   .ca-preguntas > :first-child p{font-size:1rem;line-height:1.5rem;color:var(--cl-texto-terciario)}
@@ -402,6 +402,8 @@
   /* la línea responsable va justo debajo de lo último, como en la app */
   .cw-raiz:has(.ca-compra:not(.cc-pagina--centrada)) main{flex:none;min-height:0}
   .ca-compra.cc-pagina,.ca-compra.cc-pagina--dock{padding-bottom:16px}
+  /* sin esa línea («Tus datos» desde el perfil), el hueco de la bandeja lo pone la página */
+  .cw-raiz:not(:has(.cw-pie)) .ca-compra.cc-pagina--dock{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
   .cw-raiz:has(.ca-compra):has(.cc-dock) .cw-pie{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
   /* el boleto recién comprado, y el pago que no pasó */
   .ca-generando{display:flex;align-items:center;gap:12px;color:var(--cl-texto-terciario)}
