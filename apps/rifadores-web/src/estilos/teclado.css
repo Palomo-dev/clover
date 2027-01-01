@@ -5,16 +5,14 @@
   /* Las que van dentro de la página, con sombra: un bloque alargaría la página. */
   .rw-pasos-raiz .rw-al-acciones,.rw-alta-suelta .rw-al-acciones,.rw-bien__dock,.rwa-dock{box-shadow:0 -1px 0 var(--cl-borde),0 40px 0 var(--cl-superficie-elevada),0 80px 0 var(--cl-superficie-elevada),0 120px 0 var(--cl-superficie-elevada)}
 
-  /* Mientras se escribe, los botones de abajo no flotan: quedan al final de la página, donde termina el formulario. Pegados al teclado, la barra de Safari los tapa. El !important gana a las reglas de cada pantalla, que son muchas. */
-  :root[data-teclado] :is(.rw-accion,.rw-c-pie,.rw-fija,.rw-cta .rw-m-editor__pie,.rw-q__cuerpo .rw-q__pie,.rw-pasos-raiz .rw-al-acciones,.rw-alta-suelta .rw-al-acciones,.rw-bien__dock,.rwa-dock,.rw-auto__guardar){position:static!important;margin-top:0!important;border:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  :root[data-teclado] :is(.rw-accion,.rw-c-pie,.rw-fija,.rw-cta .rw-m-editor__pie,.rw-q__cuerpo .rw-q__pie){margin:0!important;padding:8px 0 0!important}
-  :root[data-teclado] :is(.rw-accion,.rw-c-pie,.rw-fija,.rw-cta .rw-m-editor__pie,.rw-q__cuerpo .rw-q__pie)::after{content:none}
+  /* Mientras se escribe, el teclado tapa la bandeja de abajo: se cierra con el ✓ y ahí está el botón. Se esconde del todo porque Safari deja correr la página por encima del teclado y la bandeja quedaba flotando en la mitad, con un hueco debajo. Si se escribe dentro de ella, sube. El !important gana a las reglas de cada pantalla, que son muchas. */
+  :root[data-teclado] :is(.rw-accion,.rw-c-pie,.rw-fija,.rw-cta .rw-m-editor__pie,.rw-q__cuerpo .rw-q__pie,.rw-pasos-raiz .rw-al-acciones,.rw-alta-suelta .rw-al-acciones,.rw-bien__dock,.rwa-dock,.rw-auto__guardar):not(:focus-within){visibility:hidden!important;height:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;box-shadow:none!important}
+  :root[data-teclado] :is(.rw-accion,.rw-c-pie,.rw-fija,.rw-cta .rw-m-editor__pie,.rw-q__cuerpo .rw-q__pie,.rw-pasos-raiz .rw-al-acciones,.rw-alta-suelta .rw-al-acciones,.rw-bien__dock,.rwa-dock,.rw-auto__guardar):focus-within{bottom:var(--cl-teclado)!important}
   :root[data-teclado] .rw-accion-aire{display:none}
   /* Las pestañas de abajo no suben con la página mientras se escribe. */
   :root[data-teclado] :is(.cl-tabbar--fija,.cl-barra-sitio){visibility:hidden}
-  /* El aire que la página dejaba para la bandeja ya no va antes del botón: va después, para la barra de Safari. Del teclado no se suma nada: el navegador corre la vista solo. */
+  /* Sin bandeja, el aire que la página le dejaba sobra. Del teclado no se suma nada: el navegador corre la vista solo. */
   :root[data-teclado] :is(.rw-pie,.rw-c .rw-pasos__cuerpo){padding-bottom:16px!important}
-  :root[data-teclado] body:has(.rw-accion,.rw-c-pie,.rw-fija,.rw-m-editor__pie,.rw-q__pie,.rw-al-acciones,.rw-bien__dock,.rwa-dock,.rw-auto__guardar){padding-bottom:calc(var(--cl-barra-teclado,0px) + 16px)}
   :root[data-teclado] .rwa-escribir{bottom:calc(var(--cl-teclado) + var(--cl-barra-teclado,0px))!important}
   :root[data-teclado] .rw-m[data-panel="centro"] > .rw-m__centro{height:calc(100dvh - var(--cl-teclado) - var(--cl-barra-teclado,0px))!important;min-height:0!important}
   :root[data-teclado] :is(.rw-velo,.cl-velo){bottom:var(--cl-teclado)}
