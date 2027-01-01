@@ -54,7 +54,8 @@ describe("A5 · quién radica, según el servidor", () => {
     await abrir({ accion: "modo" });
     expect(screen.getByRole("link", { name: /Modo: Operador aliado/, hidden: true })).toBeTruthy();
     expect(document.body.textContent).toContain("radica el operador aliado");
-    expect(document.body.textContent).not.toMatch(/CV-2026|convenio|Según la lotería/);
+    // El radicado de atrás sí dice el convenio con que se envió: es un dato de ese trámite.
+    expect(screen.getByRole("dialog", { name: "¿Quién radica los trámites?" }).textContent).not.toMatch(/CV-2026|convenio|Según la lotería/i);
   });
 
   it("sin operador lo dice; si no se pudo saber, va una raya", async () => {
