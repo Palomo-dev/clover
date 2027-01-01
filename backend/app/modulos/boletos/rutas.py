@@ -21,6 +21,7 @@ from app.modulos.boletos.esquemas import (
     ConteosEnVivo,
     DetalleBoleto,
     DetalleReserva,
+    FormularioPago,
     MisBoletos,
     NumerosAlAzar,
     NumerosEnRango,
@@ -242,6 +243,20 @@ def cancelar_reserva(
     return DetalleReserva(**servicio.cancelar_reserva(db, reserva_id, usuario, x_token_reserva))
 
 
+@router.get(
+    "/reservas/{reserva_id}/pagos/formulario",
+    response_model=FormularioPago,
+    summary="Lo que necesita la app para cobrar con ese medio sin sacar a la persona (C6)",
+)
+def formulario_de_pago(
+    reserva_id: uuid.UUID,
+    medio: str = Query(max_length=16, examples=["tarjeta"]),
+    usuario: Usuario = Depends(usuario_actual),
+    db: Session = Depends(obtener_db),
+) -> FormularioPago:
+    return FormularioPago(**servicio.formulario_de_pago(db, reserva_id, usuario, medio))
+
+
 @router.post(
     "/reservas/{reserva_id}/pagos",
     response_model=PagoIniciado,
@@ -258,7 +273,9 @@ def pagar(
     apartados.limitar_ritmo(db, request, usuario, "pagos")
     ubicacion = cuerpo.ubicacion.model_dump() if cuerpo.ubicacion else None
     jugadores.validar_ubicacion(db, ubicacion)
-    iniciado = servicio.pagar_reserva(db, reserva_id, usuario, cuerpo.medio, ubicacion)
+    iniciado = servicio.pagar_reserva(
+        db, reserva_id, usuario, cuerpo.medio, ubicacion, cuerpo.cobro.model_dump() if cuerpo.cobro else None
+    )
     pago = pagos_servicio.obtener_pago(db, iniciado["referencia"])
     jugadores.registrar_ubicacion(db, "pago", reserva_id, pago.id, usuario.id, ubicacion)
     db.commit()

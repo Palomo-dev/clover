@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 595 esquemas · 742 operaciones (686 «listo») · 0 rutas pendientes
+ * 598 esquemas · 743 operaciones (686 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -346,6 +346,11 @@ export interface AvisosEnviados {
 
 export interface AvisosNoLeidos {
   no_leidos: number;
+}
+
+export interface BancoPse {
+  codigo: string;
+  nombre: string;
 }
 
 export interface Banda {
@@ -1657,6 +1662,25 @@ export interface DatoComprobante {
   valor: string;
 }
 
+/**
+ * Lo que la persona puso en la pantalla de pago de Clover. El número de la tarjeta NUNCA va aquí: la app se lo da
+ * a la pasarela (`tarjetas_url`) y manda el código con que ella responde.
+ */
+export interface DatosCobro {
+  /** La que dijo `GET /reservas/{reserva_id}/pagos/formulario`. */
+  pasarela: string;
+  /** Aceptó los términos de la pasarela y el uso de sus datos. */
+  acepta: true;
+  /** Tarjeta: el código. */
+  token?: string | null;
+  cuotas?: number;
+  /** Nequi. */
+  celular?: string | null;
+  /** PSE: `codigo` del banco. */
+  banco?: string | null;
+  persona?: 'natural' | 'juridica';
+}
+
 /** C5 paso 3 · Tus datos. */
 export interface DatosComprador {
   nombres: string;
@@ -2428,6 +2452,20 @@ export interface Firma {
   codigo: string;
   /** «Leí el compromiso y lo acepto» */
   acepta: boolean;
+}
+
+/** Si el pago se hace en las pantallas de la app, y lo que ellas necesitan. */
+export interface FormularioPago {
+  /** false: se paga en la página de la pasarela (`url_pasarela`) */
+  dentro: boolean;
+  pasarela?: string | null;
+  terminos_url?: string | null;
+  datos_url?: string | null;
+  /** Tarjeta: con ella la app le pide el código. */
+  llave_publica?: string | null;
+  /** Tarjeta: a dónde la manda la app. */
+  tarjetas_url?: string | null;
+  bancos?: BancoPse[];
 }
 
 export interface FotosDocumento {
@@ -3554,6 +3592,7 @@ export interface PagoIniciado {
   moneda?: string;
   estado: string;
   medio: string;
+  /** Vacía si se pagó con `cobro`: se espera el resultado. */
   url_pasarela: string;
   resumen: ResumenCompra;
 }
@@ -4719,6 +4758,8 @@ export interface ResultadoCompra {
   aviso_numeros?: string | null;
   referencia_intento?: string | null;
   referencia_texto?: string | null;
+  /** PSE: la página del banco donde se aprueba el pago. */
+  url_banco?: string | null;
   hubo_cobro?: boolean;
   cobro_texto?: string | null;
   reclamo?: string | null;
@@ -5457,6 +5498,8 @@ export interface SolicitudPago {
   medio: string;
   /** Obligatoria en producción; en ensayo, sin ella queda la marca «sin ubicación» */
   ubicacion?: UbicacionCompra | null;
+  /** Para pagar sin salir de la app; sin él, `url_pasarela`. */
+  cobro?: DatosCobro | null;
 }
 
 /** R19 · PATCH: solo cambian los campos que llegan. `foto_ref` null o vacío quita la foto. */
@@ -8320,6 +8363,21 @@ export interface Operaciones {
     };
     cuerpo: never;
     salida: DetalleReserva;
+  };
+  /** Lo que necesita la app para cobrar con ese medio sin sacar a la persona (C6) · fuera_del_plan */
+  'GET /reservas/{reserva_id}/pagos/formulario': {
+    ruta: {
+      /** UUID. */
+      reserva_id: string;
+    };
+    consulta: {
+      medio: string;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: FormularioPago;
   };
   /** Pagar la reserva: crea el cobro en la pasarela (C6 «Pagar») · C6 · listo */
   'POST /reservas/{reserva_id}/pagos': {
@@ -16188,6 +16246,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /reservas/{reserva_id}': { metodo: 'GET', ruta: '/reservas/{reserva_id}', operacion: 'detalle_reserva_reservas__reserva_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'DELETE /reservas/{reserva_id}': { metodo: 'DELETE', ruta: '/reservas/{reserva_id}', operacion: 'cancelar_reserva_reservas__reserva_id__delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /reservas/{reserva_id}/asociacion': { metodo: 'POST', ruta: '/reservas/{reserva_id}/asociacion', operacion: 'asociar_reserva_reservas__reserva_id__asociacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /reservas/{reserva_id}/pagos/formulario': { metodo: 'GET', ruta: '/reservas/{reserva_id}/pagos/formulario', operacion: 'formulario_de_pago_reservas__reserva_id__pagos_formulario_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'POST /reservas/{reserva_id}/pagos': { metodo: 'POST', ruta: '/reservas/{reserva_id}/pagos', operacion: 'pagar_reservas__reserva_id__pagos_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'GET /reservas/{reserva_id}/resultado': { metodo: 'GET', ruta: '/reservas/{reserva_id}/resultado', operacion: 'resultado_reservas__reserva_id__resultado_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /boletos': { metodo: 'GET', ruta: '/boletos', operacion: 'mis_boletos_boletos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },

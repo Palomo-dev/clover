@@ -6,6 +6,17 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · Pagar con tarjeta, Nequi y PSE sin salir de Clover (CM, CW)
+
+Sin migración. Aditivo: sin `cobro`, todo sigue como antes.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /reservas/{id}/pagos/formulario?medio=` | Nuevo. Con qué pasarela se cobra y lo que necesita la pantalla: enlaces de términos y datos, llave pública y dirección para cambiar la tarjeta por un código, y los bancos de PSE. `null`: con ese medio se paga en la página de la pasarela, como hasta ahora. |
+| `POST /reservas/{id}/pagos` | `cobro`: la pasarela que dijo el formulario, `acepta: true` y, según el medio, `token` y `cuotas`, `celular`, o `banco` y `persona`. El número de la tarjeta va del dispositivo a la pasarela: Clover solo recibe el código y rechaza un `token` que parezca una tarjeta. |
+| Errores de ese envío | `DATOS_DEL_PAGO` (422): falta algo y no se creó el pago. `PASARELA_CAMBIO` (409): se pide otra vez el formulario. |
+| `GET /reservas/{id}/resultado` | `url_banco`: la página del banco para PSE; aparece unos segundos después y se abre una vez. Mientras se espera, el servidor le pregunta a la pasarela sin aguardar su aviso. |
+
 ## 01/01/2027 · Notificaciones en las dos webs (CW, RW)
 
 Migración `0078`: `dispositivos_push.token` admite 1.600 caracteres. Se enciende con `CLOVER_WEB_PUSH_LLAVE`.

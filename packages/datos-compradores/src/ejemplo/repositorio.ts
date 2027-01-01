@@ -1856,6 +1856,7 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     },
 
     pagoExterno: () => Promise.resolve(false),
+    formularioPago: () => Promise.resolve(null),
 
     // En el ejemplo se paga aquí mismo: nadie vuelve de ninguna parte.
     resultadoPago: (_reservaId, referencia) => Promise.resolve({ estado: 'rechazado', motivo: 'No pudimos confirmar el pago.', referencia }),

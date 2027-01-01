@@ -27,6 +27,7 @@ export * from './logica/hash';
 export * from './logica/transparencia';
 export * from './logica/compra-y-entrega';
 export * from './logica/pago-prueba';
+export * from './logica/cobro';
 export * from './logica/qr';
 export * from './logica/control';
 export * from './logica/vivo';

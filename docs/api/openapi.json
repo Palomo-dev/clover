@@ -18512,6 +18512,138 @@
         }
       }
     },
+    "/reservas/{reserva_id}/pagos/formulario": {
+      "get": {
+        "tags": [
+          "Boletos"
+        ],
+        "summary": "Lo que necesita la app para cobrar con ese medio sin sacar a la persona (C6)",
+        "operationId": "formulario_de_pago_reservas__reserva_id__pagos_formulario_get",
+        "parameters": [
+          {
+            "name": "reserva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Reserva Id"
+            }
+          },
+          {
+            "name": "medio",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 16,
+              "examples": [
+                "tarjeta"
+              ],
+              "title": "Medio"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormularioPago"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/reservas/{reserva_id}/pagos": {
       "post": {
         "tags": [
@@ -98751,6 +98883,24 @@
         ],
         "title": "AvisosNoLeidos"
       },
+      "BancoPse": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "nombre"
+        ],
+        "title": "BancoPse"
+      },
       "Banda": {
         "properties": {
           "visible": {
@@ -105187,6 +105337,87 @@
         ],
         "title": "DatoComprobante"
       },
+      "DatosCobro": {
+        "properties": {
+          "pasarela": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Pasarela",
+            "description": "La que dijo `GET /reservas/{reserva_id}/pagos/formulario`"
+          },
+          "acepta": {
+            "type": "boolean",
+            "const": true,
+            "title": "Acepta",
+            "description": "Aceptó los términos de la pasarela y el uso de sus datos"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{8,160}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token",
+            "description": "Tarjeta: el código"
+          },
+          "cuotas": {
+            "type": "integer",
+            "maximum": 36.0,
+            "minimum": 1.0,
+            "title": "Cuotas",
+            "default": 1
+          },
+          "celular": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^3\\d{9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Celular",
+            "description": "Nequi",
+            "examples": [
+              "3001234567"
+            ]
+          },
+          "banco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{1,12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banco",
+            "description": "PSE: `codigo` del banco"
+          },
+          "persona": {
+            "type": "string",
+            "enum": [
+              "natural",
+              "juridica"
+            ],
+            "title": "Persona",
+            "default": "natural"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pasarela",
+          "acepta"
+        ],
+        "title": "DatosCobro",
+        "description": "Lo que la persona puso en la pantalla de pago de Clover. El número de la tarjeta NUNCA va aquí: la app se lo da\na la pasarela (`tarjetas_url`) y manda el código con que ella responde."
+      },
       "DatosComprador": {
         "properties": {
           "nombres": {
@@ -109467,6 +109698,85 @@
           "acepta"
         ],
         "title": "Firma"
+      },
+      "FormularioPago": {
+        "properties": {
+          "dentro": {
+            "type": "boolean",
+            "title": "Dentro",
+            "description": "false: se paga en la página de la pasarela (`url_pasarela`)"
+          },
+          "pasarela": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pasarela"
+          },
+          "terminos_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminos Url"
+          },
+          "datos_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datos Url"
+          },
+          "llave_publica": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llave Publica",
+            "description": "Tarjeta: con ella la app le pide el código"
+          },
+          "tarjetas_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tarjetas Url",
+            "description": "Tarjeta: a dónde la manda la app"
+          },
+          "bancos": {
+            "items": {
+              "$ref": "#/components/schemas/BancoPse"
+            },
+            "type": "array",
+            "title": "Bancos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dentro"
+        ],
+        "title": "FormularioPago",
+        "description": "Si el pago se hace en las pantallas de la app, y lo que ellas necesitan."
       },
       "FotosDocumento": {
         "properties": {
@@ -114931,7 +115241,8 @@
           },
           "url_pasarela": {
             "type": "string",
-            "title": "Url Pasarela"
+            "title": "Url Pasarela",
+            "description": "Vacía si se pagó con `cobro`: se espera el resultado"
           },
           "resumen": {
             "$ref": "#/components/schemas/ResumenCompra"
@@ -121046,6 +121357,18 @@
             ],
             "title": "Referencia Texto"
           },
+          "url_banco": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Banco",
+            "description": "PSE: la página del banco donde se aprueba el pago"
+          },
           "hubo_cobro": {
             "type": "boolean",
             "title": "Hubo Cobro",
@@ -125335,6 +125658,17 @@
               }
             ],
             "description": "Obligatoria en producción; en ensayo, sin ella queda la marca «sin ubicación»"
+          },
+          "cobro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatosCobro"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Para pagar sin salir de la app; sin él, `url_pasarela`"
           }
         },
         "type": "object",

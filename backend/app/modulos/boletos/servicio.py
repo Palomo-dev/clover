@@ -27,7 +27,7 @@ import uuid
 import zlib
 from collections import Counter, OrderedDict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -1526,8 +1526,19 @@ def cancelar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | None
 # ---- C6 · Pagar ---------------------------------------------------------------------------------
 
 
+def formulario_de_pago(db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: str) -> dict[str, Any]:
+    _reserva_del_dueno(db, reserva_id, usuario, None)
+    hoja = pagos.formulario(db, medio, usuario, reserva_id)
+    return {"dentro": True, "pasarela": hoja[0], **asdict(hoja[1])} if hoja else {"dentro": False}
+
+
 def pagar_reserva(
-    db: Session, reserva_id: uuid.UUID, usuario: Usuario, medio: str, ubicacion: dict[str, Any] | None = None
+    db: Session,
+    reserva_id: uuid.UUID,
+    usuario: Usuario,
+    medio: str,
+    ubicacion: dict[str, Any] | None = None,
+    cobro: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     params = catalogo.parametros(db)
     if medio not in params.medios_pago:
@@ -1537,6 +1548,10 @@ def pagar_reserva(
             f"Elige un medio de pago: {_enumerar(nombres).replace(' y ', ' o ')}.",
             422,
         )
+    datos = None
+    if cobro:
+        datos = pagos.DatosDeCobro(**{k: cobro[k] for k in ("token", "cuotas", "celular", "banco", "persona")})
+        pagos.exigir_datos(medio, datos)
     control = proveedores.obtener("juego_responsable")
     control.tomar_turno(db, usuario.id)
     reserva = _reserva_del_dueno(db, reserva_id, usuario, None, bloquear=True)
@@ -1586,13 +1601,18 @@ def pagar_reserva(
             "numeros": sorted(reserva.numeros),
             "rifa": rifa.codigo,
             **({} if registrado else {"sin_registro_jugador": True}),
+            **({"adentro": True, "acepto_terminos_en": reloj.ahora().isoformat()} if cobro else {}),
         },
+        con_pasarela=cobro["pasarela"] if cobro else None,
     )
     # Reintentar no alarga sin fin: nunca más que los minutos de la reserva y lo que se le da a un pago.
     tope = reserva.creada_en + timedelta(minutes=params.reserva_minutos) + ESPERA_DEL_PAGO
     reserva.expira_en = max(reserva.expira_en, min(reloj.ahora() + ESPERA_DEL_PAGO, tope))
     resumen = _resumen_compra(db, reserva, rifa, usuario)
     db.commit()
+    if datos:
+        pagos.cobrar(db, pago, datos, usuario)
+        db.refresh(pago)
     url = pagos.abrir(db, pago)
     return {
         "referencia": pago.referencia,
@@ -1789,6 +1809,9 @@ def _talon(db: Session, boleto: Boleto, rifa: Rifa) -> dict[str, Any]:
 
 def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | None, token: str | None) -> dict[str, Any]:
     _reserva_del_dueno(db, reserva_id, usuario, token)
+    pago = _ultimo_pago(db, reserva_id)
+    if pago is not None:
+        pagos.preguntar_ya(db, pago)  # antes de vencerla: pudo pagar en el último segundo
     _vencer_si_toca(db, reserva_id)
     reserva = _reserva_del_dueno(db, reserva_id, usuario, token)
     db.refresh(reserva)
@@ -1839,6 +1862,7 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
                 ],
                 "numeros": _numeros_con_estado(db, reserva),
                 "referencia_intento": pago.referencia,
+                "url_banco": pagos.url_pasarela(pago) if pagos.es_adentro(pago) else None,
             }
         if pago is not None and pago.estado == EstadoPago.RECHAZADO and not (pago.detalle or {}).get("sin_abrir"):
             siguen = "Tu número sigue apartado" if len(reserva.numeros) == 1 else "Tus números siguen apartados"

@@ -41,12 +41,12 @@ describe('pasarela del Asistente', () => {
     ['4242424242424242', false],
   ])('tarjeta %s → rechaza: %s', async (tarjeta, rechaza) => {
     const alConfirmar = vi.fn();
-    render(<PasarelaChat rifa={rifa} numero="0427" total={80_000} procesando={false} sinConexion={false} alConfirmar={alConfirmar} />);
-    await userEvent.type(screen.getByLabelText('Número de la tarjeta'), tarjeta);
+    render(<PasarelaChat reservaId="RS-1" rifa={rifa} numero="0427" total={80_000} procesando={false} sinConexion={false} alConfirmar={alConfirmar} />);
+    await userEvent.type(await screen.findByLabelText('Número de la tarjeta'), tarjeta);
     await userEvent.type(screen.getByLabelText('Vence'), '1230');
     await userEvent.type(screen.getByLabelText('CVV'), '123');
     await userEvent.type(screen.getByLabelText('Nombre como aparece en la tarjeta'), 'LAURA PRUEBA');
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar y pagar' }));
-    expect(alConfirmar).toHaveBeenCalledExactlyOnceWith('tarjeta', rechaza);
+    expect(alConfirmar).toHaveBeenCalledExactlyOnceWith('tarjeta', { rechaza });
   });
 });

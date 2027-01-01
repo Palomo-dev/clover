@@ -29,7 +29,8 @@ import { nombreCorto, nombreLugar, seCompraDesde } from '@/locales/compra2026/lu
 import { AvisoLinea, Boton, Caja, Esperando, Hoja, Seccion, useTx } from '@/locales/cuenta-celular/piezas';
 import { EstadoCelular } from './celular-piezas';
 import { EsperaCompra, MarcoCompraCelular, ReservaVence, ResumenPago, ResumenPagoCombo } from './compra-celular';
-import type { ResultadoPasarela } from './pasarela';
+import { CabezaCobro, FormularioCobroPasarela, tituloCobro } from './cobro';
+import type { CobroAqui, ResultadoPasarela } from './pasarela';
 
 /* ---------- Cómo se ve cada dato mientras se escribe ---------- */
 
@@ -144,6 +145,26 @@ function HojaPasarela({ medio, total, alResultado, alCerrar }: { medio: MedioPag
   );
 }
 
+/** La misma hoja con la pasarela de verdad: lámina «PagoNequi». */
+function HojaCobro({ medio, total, cobro, alCerrar }: { medio: MedioPago; total: string; cobro: CobroAqui; alCerrar: () => void }) {
+  const t = useTx();
+  return (
+    <Hoja titulo={tituloCobro(medio)} alCerrar={() => !cobro.pagando && alCerrar()} className="ca-pasarela">
+      <CabezaCobro total={total} />
+      <FormularioCobroPasarela key={medio} id="ca-cobro" formulario={cobro.formulario} medio={medio} ocupado={cobro.pagando} error={cobro.error} alCobrar={cobro.alCobrar} />
+      <div className="cw-cobro__botones">
+        <button type="submit" form="ca-cobro" className="cl-btn cl-btn--compra cl-btn--bloque" disabled={cobro.pagando} aria-busy={cobro.pagando}>
+          <span>{t('Pagar')}</span>
+          <span>{total}</span>
+        </button>
+        <button type="button" className="cl-btn cl-btn--secundario cl-btn--bloque" disabled={cobro.pagando} onClick={alCerrar}>
+          {t('Cancelar')}
+        </button>
+      </div>
+    </Hoja>
+  );
+}
+
 /* ---------- Dónde está la persona ---------- */
 
 /** «Estás en Cali · Esta rifa se vende solo ahí», o el permiso por dar. Solo en rifas de un lugar. */
@@ -208,6 +229,8 @@ export interface DatosPagoCelular {
   pasarela: boolean;
   alCerrarPasarela: () => void;
   alResultado: (r: ResultadoPasarela) => void;
+  /** La pasarela deja pagar aquí mismo. */
+  cobro?: CobroAqui;
   children?: ReactNode;
 }
 
@@ -329,7 +352,7 @@ export function PagoCelular(d: DatosPagoCelular) {
       </p>
 
       {d.eligiendo && <HojaMedios medios={d.medios} medio={medio} apoyo={d.apoyo} alElegir={d.alElegir} alCerrar={d.alCerrarMedios} />}
-      {d.pasarela && medio && <HojaPasarela medio={medio} total={total} alResultado={d.alResultado} alCerrar={d.alCerrarPasarela} />}
+      {d.pasarela && medio && (d.cobro ? <HojaCobro medio={medio} total={total} cobro={d.cobro} alCerrar={d.alCerrarPasarela} /> : <HojaPasarela medio={medio} total={total} alResultado={d.alResultado} alCerrar={d.alCerrarPasarela} />)}
       {d.children}
     </MarcoCompraCelular>
   );

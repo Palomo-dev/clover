@@ -1,17 +1,18 @@
 'use client';
 
 /**
- * Formulario simulado de la «pasarela de pagos» dentro del chat (C31). Es de otro dueño: la app de
- * Clover nunca recibe los datos de la tarjeta; aquí solo se validan y se descartan. Solo sale el medio.
+ * La «pasarela de pagos» dentro del chat (C31): los campos de verdad si la pasarela deja pagar aquí mismo, los simulados
+ * (se validan y se descartan) o solo el botón, si se paga en su página. El número de la tarjeta nunca llega a Clover.
  * Enter en los campos no paga ni envía el chat: el pago sale solo con «Confirmar y pagar».
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { MEDIOS_PAGO, pesos, rechazaEnPrueba, type MedioPago, type Rifa } from '@clover/datos-compradores';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { MEDIOS_PAGO, pesos, rechazaEnPrueba, type CamposCobro, type FormularioCobro, type MedioPago, type Rifa } from '@clover/datos-compradores';
 import { Icono } from '@/locales';
 import { Aviso, Chip, GrupoOpciones, Opcion, Segmentado } from '@clover/ui-web';
 import { useCelular } from './celular';
 import { Modal } from './comunes';
 import { BANCOS_PSE } from '@/locales/bancos';
+import { FormularioCobroPasarela, useComoSePaga } from '@/locales/f1/cobro';
 
 const ORDEN: MedioPago[] = ['pse', 'tarjeta', 'nequi', 'daviplata'];
 const CUOTAS = ['1 cuota', '2 cuotas', '3 cuotas', '6 cuotas', '12 cuotas'];
@@ -47,7 +48,14 @@ const sinEnter = (e: KeyboardEvent<HTMLElement>) => {
   if (e.key === 'Enter') e.preventDefault();
 };
 
+/** `rechaza`: se escribió el dato de prueba con el que el pago no pasa. */
+export interface PagoEnChat {
+  rechaza?: boolean;
+  cobro?: { formulario: FormularioCobro; campos: CamposCobro };
+}
+
 export function Pasarela({
+  reservaId,
   rifa,
   numero,
   total,
@@ -56,8 +64,10 @@ export function Pasarela({
   sinConexion,
   rechazo,
   sinConfirmar,
+  error,
   alConfirmar,
 }: {
+  reservaId: string;
   rifa: Rifa;
   numero: string;
   total: number;
@@ -69,12 +79,14 @@ export function Pasarela({
   rechazo?: ReactNode;
   /** En celular: falló la conexión al pagar y la reserva sigue. */
   sinConfirmar?: boolean;
-  /** `rechaza`: se escribió el dato de prueba con el que el pago no pasa. */
-  alConfirmar: (medio: MedioPago, rechaza: boolean) => void;
+  /** Lo que la pasarela no aceptó de lo escrito. */
+  error?: string | null;
+  alConfirmar: (medio: MedioPago, pago: PagoEnChat) => void;
 }) {
   const id = useId();
   const enCelular = useCelular();
   const [medio, setMedio] = useState<MedioPago>('tarjeta');
+  const como = useComoSePaga(reservaId, medio);
   const [elegir, setElegir] = useState(false);
   const [provisional, setProvisional] = useState<MedioPago>('tarjeta');
   const [numeroTarjeta, setNumeroTarjeta] = useState('');
@@ -98,6 +110,7 @@ export function Pasarela({
     setElegir(true);
   };
   const confirmar = () => {
+    if (como.estado === 'afuera') return alConfirmar(medio, {});
     let e: Errores = {};
     if (medio === 'tarjeta') e = validarTarjeta(numeroTarjeta, vence, cvv, nombre);
     else if (medio === 'pse') {
@@ -113,7 +126,7 @@ export function Pasarela({
     const rechaza = rechazaEnPrueba(medio, medio === 'tarjeta' ? numeroTarjeta : medio === 'pse' ? banco : celular);
     setNumeroTarjeta('');
     setCvv('');
-    alConfirmar(medio, rechaza);
+    alConfirmar(medio, { rechaza });
   };
 
   const campo = (clave: keyof Errores, etiqueta: string, control: ReactNode, ayuda?: string) => (
@@ -133,10 +146,13 @@ export function Pasarela({
   );
   const desc = (clave: keyof Errores) => (errores[clave] ? `${id}-${clave}-error` : undefined);
 
+  // Un formulario no puede ir dentro de otro: el de la pasarela de verdad trae el suyo.
+  const Marco = como.estado === 'dentro' ? 'div' : 'form';
+  const simulado = como.estado === 'simulado';
   return (
     <>
       {rechazo}
-      <form className="cw-pas" aria-label="Formulario de la pasarela de pagos" onSubmit={(e) => e.preventDefault()} onKeyDown={sinEnter}>
+      <Marco className="cw-pas" aria-label="Formulario de la pasarela de pagos" {...(como.estado === 'dentro' ? { role: 'group' } : { onSubmit: (e: FormEvent) => e.preventDefault() })} onKeyDown={sinEnter}>
         {enCelular ? (
           <div className="cs-pas__medio">
             <span className="cl-icono-caja">
@@ -225,7 +241,18 @@ export function Pasarela({
           </div>
           </>)}
 
-          {medio === 'tarjeta' && (
+          {como.estado === 'dentro' && (
+            <FormularioCobroPasarela
+              key={medio}
+              id={`${id}-cobro`}
+              formulario={como.formulario}
+              medio={medio}
+              ocupado={procesando}
+              {...(error ? { error } : {})}
+              alCobrar={(campos) => alConfirmar(medio, { cobro: { formulario: como.formulario, campos } })}
+            />
+          )}
+          {simulado && medio === 'tarjeta' && (
             <>
               {campo(
                 'numero',
@@ -337,7 +364,7 @@ export function Pasarela({
             </>
           )}
 
-          {medio === 'pse' && (
+          {simulado && medio === 'pse' && (
             <>
               {enCelular ? (
                 <Segmentado
@@ -389,7 +416,8 @@ export function Pasarela({
             </>
           )}
 
-          {(medio === 'nequi' || medio === 'daviplata') &&
+          {simulado &&
+            (medio === 'nequi' || medio === 'daviplata') &&
             campo(
               'celular',
               medio === 'nequi' ? 'Celular Nequi' : 'Celular Daviplata',
@@ -417,7 +445,11 @@ export function Pasarela({
               </p>
             </div>
           )}
-          <button className="cl-btn cl-btn--compra cl-btn--bloque" type="button" onClick={confirmar} disabled={procesando}>
+          <button
+            className="cl-btn cl-btn--compra cl-btn--bloque"
+            {...(como.estado === 'dentro' ? { type: 'submit', form: `${id}-cobro` } : { type: 'button', onClick: confirmar })}
+            disabled={procesando || como.estado === 'cargando'}
+          >
             {procesando && <span className="cw-girando" aria-hidden="true" />}
             {procesando ? 'Procesando pago…' : enCelular && sinConfirmar ? 'Intentar otra vez' : 'Confirmar y pagar'}
             {enCelular && !procesando && <span className="cs-monto">{pesos(total, moneda)}</span>}
@@ -428,9 +460,9 @@ export function Pasarela({
             </button>
           )}
           {procesando && <p className="cl-pie" role="status">No cierres esta pantalla.</p>}
-          <p className="cl-pie cl-texto-2">{enCelular ? 'Formulario de la pasarela de pagos. El asistente no ve tus datos.' : 'Al pagar aceptas los términos de la pasarela de pagos.'}</p>
+          <p className="cl-pie cl-texto-2">{enCelular || como.estado === 'dentro' ? 'Formulario de la pasarela de pagos. El asistente no ve tus datos.' : 'Al pagar aceptas los términos de la pasarela de pagos.'}</p>
         </fieldset>
-      </form>
+      </Marco>
       {enCelular && (
         <Modal abierto={elegir} alCerrar={() => setElegir(false)} titulo="Medio de pago">
           <div className="cs-pila">

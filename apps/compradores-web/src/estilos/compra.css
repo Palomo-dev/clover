@@ -108,7 +108,7 @@ h1 + .cw-pago__dato{margin-top:24px}
 .cw-pago__acepta{margin-top:12px;font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario);text-align:center}
 .cw-pago__acepta b{display:block;margin-top:4px;font-weight:600}
 
-/* Pasarela simulada */
+/* Pasarela: la simulada y los campos de la de verdad (locales/f1/cobro.tsx) */
 .cw-velo > .cw-pasarela.cw-dialogo{width:min(480px,100%)}
 .cw-dialogo__cuerpo > p.cw-pasarela__quien{display:flex;align-items:center;gap:8px;font-size:.875rem;line-height:1.25rem;font-weight:600;color:var(--cl-texto-terciario)}
 .cw-pasarela__quien .cl-icono{width:18px;height:18px}
@@ -118,6 +118,22 @@ h1 + .cw-pago__dato{margin-top:24px}
 .cw-pasarela__dos{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
 .cw-dialogo__cuerpo > p.cw-pasarela__nota{margin-top:16px;font-size:.8125rem;line-height:1.125rem;font-weight:500;color:var(--cl-texto-terciario)}
 .cw-pasarela__nota .cl-enlace{min-height:32px;padding:0;border:0;background:none;font:inherit;font-weight:600;cursor:pointer}
+.cw-cobro{display:flex;flex-direction:column;gap:18px;min-width:0}
+.cw-cobro .cl-campo{margin:0}
+.cw-cobro__dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:16px}
+.cw-cobro__cuotas{display:flex;flex-direction:column;gap:6px}
+.cw-cobro__cuotas b,.cw-cobro__cuotas small{font-size:.875rem;line-height:1.25rem;font-weight:600}
+.cw-cobro__cuotas small{font-weight:500;color:var(--cl-texto-terciario)}
+.cw-cobro__cuotas .cl-chips{flex-wrap:wrap;width:auto;max-width:none;margin:0;padding:0;overflow:visible}
+.cw-cobro__oculta input{-webkit-text-security:disc}
+.cw-cobro__oculta input::placeholder{-webkit-text-security:none}
+.cw-cobro__bancos{margin:4px 0 0;padding:0;list-style:none}
+.cw-cobro__bancos li{border-bottom:1px solid var(--cl-borde);font-size:1rem;line-height:1.5rem}
+.cw-cobro__bancos li:not(:has(button)){padding:12px 0;border:0;font-size:.875rem;color:var(--cl-texto-terciario)}
+.cw-cobro__bancos button{display:block;width:100%;min-height:48px;padding:12px 0;border:0;background:none;font:inherit;text-align:left;color:inherit;cursor:pointer}
+.cw-cobro__bancos button:hover{text-decoration:underline}
+.cw-cobro .cl-casilla__texto{font-size:.875rem;line-height:1.25rem}
+.cw-cobro__botones{display:flex;flex-direction:column;gap:12px;margin-top:20px}
 .cw-pasarela--app .cw-dialogo__pie{flex-direction:column-reverse}
 .cw-pasarela--app .cw-dialogo__pie .cl-btn{flex:none;width:100%}
 

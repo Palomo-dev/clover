@@ -1,10 +1,14 @@
-"""Wompi (Bancolombia): la persona paga en la página de Wompi y Clover se entera por su aviso firmado.
+"""Wompi (Bancolombia): se paga en las pantallas de Clover o, si falta algún dato, en la página de Wompi. Clover se
+entera por su aviso firmado o preguntando.
 
 Su documentación: https://docs.wompi.co/docs/colombia/. Lo que hay que saber:
 
 - La página de pago es un enlace que arma Clover: abrirla no le habla a nadie. La firma impide cambiarle el valor.
-- Wompi dice cómo va un pago solo si se le da SU identificador, y ese llega con el aviso o cuando la persona vuelve
-  (`servicio.volver`). Sin ninguno de los dos no hay cómo preguntar: a las 24 horas lo mira una persona.
+- En las pantallas de Clover: la tarjeta va del teléfono a Wompi, que responde un código de un solo uso; Nequi le manda
+  la aprobación al celular; PSE siempre pasa por la página del banco. Cada cobro lleva la aceptación de los términos y
+  del uso de datos, que Wompi da para una sola vez.
+- Un pago se pregunta por SU identificador, que llega con el aviso, al cobrar o cuando la persona vuelve
+  (`servicio.volver`), o por nuestra referencia mientras no lo haya.
 - No devuelve por su API (solo anula tarjetas, completas): la devolución queda «fallida» y la hace una persona.
 - Tampoco entrega un reporte del día ni recibe evidencias de contracargos por su API. El corte se arma preguntándole
   por cada pago que Clover conoce: descubre un valor distinto, no un cobro que Clover nunca supo.
@@ -21,7 +25,7 @@ import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 import structlog
 from sqlalchemy import select
@@ -30,14 +34,20 @@ from sqlalchemy.orm import Session
 from app.core.config import obtener_settings
 from app.core.errores import ErrorClover
 from app.core.externos import IGNORADO, Aviso, AvisoIlegible, FirmaInvalida, OrdenRechazada
-from app.modulos.acceso.notificador_correo import Transporte, transporte_urllib
+from app.core.memoria import Memoria
+from app.modulos.acceso.notificador_correo import Respuesta, Transporte, transporte_urllib
 from app.modulos.pagos.pasarela import (
     MONEDA,
     Cobro,
     CobroAbierto,
+    CobroDesconocido,
+    DatosDeCobro,
     EstadoCobro,
+    Formulario,
     LineaReporte,
+    NoSeCobro,
     OrdenDevolucion,
+    Pagador,
     RespuestaContracargo,
 )
 
@@ -47,6 +57,10 @@ PAGINA = "https://checkout.wompi.co/p/"
 SEGUNDOS = 15.0
 _ID = re.compile(r"[A-Za-z0-9-]{6,64}")
 _RESULTADO = {"APPROVED": "aprobado", "DECLINED": "rechazado", "ERROR": "rechazado", "VOIDED": "rechazado"}
+# Con una referencia puede haber varios intentos: manda el que cobró, y si no, el que sigue en curso.
+_ORDEN = {"APPROVED": 0, "PENDING": 1}
+_ENLACES: Memoria[dict[str, Any]] = Memoria(4, segundos=600)
+_BANCOS: Memoria[list[dict[str, str]]] = Memoria(4, segundos=3600)
 _MOTIVO = {"DECLINED": "El banco no aprobó el pago.", "VOIDED": "Wompi anuló el cobro."}
 _LLAVES = {  # ajuste → cómo empieza la llave
     "wompi_llave_publica": "pub_{}_",
@@ -125,28 +139,143 @@ class PasarelaWompi:
             log.warning("wompi_sin_vuelta", motivo="CLOVER_URL_API necesita un nombre, no una IP ni localhost")
         return CobroAbierto(f"{PAGINA}?{urlencode(datos)}")
 
+    # ---- cobrar en las pantallas de Clover ----
+
+    def formulario(self, medio: str, pagador: Pagador) -> Formulario | None:
+        self.exigir_listo()
+        if not self._alcanza(medio, pagador):
+            return None
+        llave = self._llave("wompi_llave_publica")
+        enlaces = _ENLACES.dar(llave, self._comercio)
+        return Formulario(
+            terminos_url=enlaces["presigned_acceptance"]["permalink"],
+            datos_url=enlaces["presigned_personal_data_auth"]["permalink"],
+            llave_publica=llave if medio == "tarjeta" else None,
+            tarjetas_url=f"{self._sitio()}/tokens/cards" if medio == "tarjeta" else None,
+            bancos=_BANCOS.dar(llave, self._bancos) if medio == "pse" else [],
+        )
+
+    @staticmethod
+    def _alcanza(medio: str, pagador: Pagador) -> bool:
+        """Wompi pide el correo para cobrar, y en PSE además la cédula y el celular. Sin ellos se paga en su página,
+        que los pregunta."""
+        if not pagador.correo:
+            return False
+        return medio != "pse" or bool(
+            pagador.tipo_documento == "cc" and pagador.documento and pagador.celular and pagador.nombre
+        )
+
+    def cobrar(self, cobro: Cobro, datos: DatosDeCobro, pagador: Pagador) -> EstadoCobro:
+        self.exigir_listo()
+        centavos = cobro.monto * 100
+        cuerpo: dict[str, Any] = {
+            "amount_in_cents": centavos,
+            "currency": cobro.moneda,
+            "reference": cobro.referencia,
+            "customer_email": pagador.correo,
+            "signature": firma_integridad(
+                cobro.referencia, centavos, cobro.moneda, self._llave("wompi_secreto_integridad")
+            ),
+            "payment_method": self._medio(cobro, datos, pagador),
+        }
+        if cobro.medio == "pse":
+            celular = (pagador.celular or "").lstrip("+")
+            cuerpo["customer_data"] = {"phone_number": celular, "full_name": pagador.nombre}
+            if cobro.volver_a and _acepta(cobro.volver_a):
+                cuerpo["redirect_url"] = cobro.volver_a
+        try:
+            comercio = self._comercio()  # la aceptación sirve para un solo cobro
+            cuerpo["acceptance_token"] = comercio["presigned_acceptance"]["acceptance_token"]
+            cuerpo["accept_personal_auth"] = comercio["presigned_personal_data_auth"]["acceptance_token"]
+        except Exception as e:
+            raise NoSeCobro from e
+        r = self._red("POST", "/transactions", "wompi_llave_privada", cuerpo)
+        if 400 <= r.estado < 500 and r.estado not in (408, 409, 429):
+            raise OrdenRechazada("Wompi no aceptó los datos del pago.")
+        if r.estado not in (200, 201):
+            raise ConnectionError(f"Wompi respondió {r.estado}.")
+        return self._estado(json.loads(r.cuerpo)["data"], cobro.referencia)
+
+    @staticmethod
+    def _medio(cobro: Cobro, datos: DatosDeCobro, pagador: Pagador) -> dict[str, Any]:
+        if cobro.medio == "tarjeta":
+            return {"type": "CARD", "token": datos.token, "installments": datos.cuotas}
+        if cobro.medio == "nequi":
+            return {"type": "NEQUI", "phone_number": datos.celular}
+        return {
+            "type": "PSE",
+            "user_type": 1 if datos.persona == "juridica" else 0,
+            "user_legal_id_type": "CC",
+            "user_legal_id": pagador.documento,
+            "financial_institution_code": datos.banco,
+            "payment_description": cobro.descripcion[:30],
+        }
+
+    def _comercio(self) -> dict[str, Any]:
+        r = self._red("GET", f"/merchants/{self._llave('wompi_llave_publica')}")
+        if r.estado != 200:
+            raise ConnectionError(f"Wompi respondió {r.estado}.")
+        return json.loads(r.cuerpo)["data"]
+
+    def _bancos(self) -> list[dict[str, str]]:
+        r = self._red("GET", "/pse/financial_institutions", "wompi_llave_publica")
+        if r.estado != 200:
+            raise ConnectionError(f"Wompi respondió {r.estado}.")
+        bancos = [
+            {"codigo": str(b["financial_institution_code"]), "nombre": str(b["financial_institution_name"]).strip()}
+            for b in json.loads(r.cuerpo)["data"]
+        ]
+        return [b for b in bancos if b["codigo"] != "0"]  # el 0 es «Seleccione su banco»
+
+    # ---- cómo va un pago ----
+
     def consultar_pago(self, referencia: str, referencia_pasarela: str | None) -> EstadoCobro:
-        if not referencia_pasarela:
-            raise LookupError("Wompi no busca por nuestra referencia.")
-        t = self._transaccion(referencia_pasarela)
+        t = self._transaccion(referencia_pasarela) if referencia_pasarela else self._por_referencia(referencia)
+        return self._estado(t, referencia)
+
+    @staticmethod
+    def _estado(t: dict[str, Any], referencia: str) -> EstadoCobro:
         if t.get("reference") != referencia:
             raise LookupError("Esa transacción de Wompi es de otro pago.")
         resultado = _RESULTADO.get(str(t.get("status")), "pendiente")
+        banco = ((t.get("payment_method") or {}).get("extra") or {}).get("async_payment_url")
         return EstadoCobro(
             resultado,
             _de_centavos(t.get("amount_in_cents")),
             str(t.get("currency") or ""),
             str(t["id"]),
             _MOTIVO.get(str(t.get("status"))) if resultado == "rechazado" else None,
+            banco if isinstance(banco, str) and banco.startswith("https://") else None,
         )
+
+    @staticmethod
+    def _sitio() -> str:
+        return f"https://{'production' if obtener_settings().es_produccion else 'sandbox'}.wompi.co/v1"
+
+    def _red(self, metodo: str, ruta: str, llave: str | None = None, cuerpo: dict[str, Any] | None = None) -> Respuesta:
+        cabeceras = {"Accept": "application/json"}
+        if llave:
+            cabeceras["Authorization"] = f"Bearer {self._llave(llave)}"
+        if cuerpo is not None:
+            cabeceras["Content-Type"] = "application/json"
+        crudo = b"" if cuerpo is None else json.dumps(cuerpo).encode()
+        return self._transporte(metodo, f"{self._sitio()}{ruta}", cabeceras, crudo, SEGUNDOS)
+
+    def _por_referencia(self, referencia: str) -> dict[str, Any]:
+        self.exigir_listo()
+        r = self._red("GET", f"/transactions?reference={quote(referencia, safe='')}", "wompi_llave_privada")
+        if r.estado != 200:
+            raise ConnectionError(f"Wompi respondió {r.estado}.")
+        suyas = [t for t in json.loads(r.cuerpo)["data"] if t.get("reference") == referencia]
+        if not suyas:
+            raise CobroDesconocido("Wompi no tiene un cobro con esa referencia.")
+        return min(suyas, key=lambda t: _ORDEN.get(str(t.get("status")), 2))
 
     def _transaccion(self, id_: str) -> dict[str, Any]:
         if not _ID.fullmatch(id_):
             raise LookupError("Ese no es un identificador de Wompi.")
         self.exigir_listo()
-        sitio = "production" if obtener_settings().es_produccion else "sandbox"
-        cabeceras = {"Authorization": f"Bearer {self._llave('wompi_llave_privada')}", "Accept": "application/json"}
-        r = self._transporte("GET", f"https://{sitio}.wompi.co/v1/transactions/{id_}", cabeceras, b"", SEGUNDOS)
+        r = self._red("GET", f"/transactions/{id_}", "wompi_llave_privada")
         if r.estado != 200:
             raise ConnectionError(f"Wompi respondió {r.estado}.")
         datos = json.loads(r.cuerpo)["data"]

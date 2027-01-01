@@ -717,6 +717,7 @@ Además, implementados fuera del plan:
 - `GET /identidad/avance`
 - `GET /municipios/cercano`
 - `GET /pagos/{referencia}/vuelta`
+- `GET /reservas/{reserva_id}/pagos/formulario`
 - `GET /rifador/cuenta-bancaria/bancos`
 - `GET /rifador/perfil-publico/ciudad-sugerida`
 - `GET /rifador/rifas/{codigo}/compradores`

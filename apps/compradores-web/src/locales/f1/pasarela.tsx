@@ -1,16 +1,25 @@
 'use client';
 
 /**
- * Formulario de la pasarela de pagos (C6), simulado (tableros PagoNequi, PagoPse y PagoTarjeta).
- * Lo escrito no sale del formulario: solo se compara con el dato de prueba que rechaza y la app recibe el resultado.
+ * Formulario de la pasarela de pagos (C6; tableros PagoNequi, PagoPse y PagoTarjeta): el de verdad, si la pasarela deja
+ * pagar aquí mismo, o el simulado, que solo compara lo escrito con el dato de prueba que rechaza.
  */
 import { useId, useState, type ChangeEvent } from 'react';
-import { MEDIOS_PAGO, pesos, rechazaEnPrueba, type MedioPago } from '@clover/datos-compradores';
+import { MEDIOS_PAGO, pesos, rechazaEnPrueba, type CamposCobro, type FormularioCobro, type MedioPago } from '@clover/datos-compradores';
 import { Campo, Entrada, Icono } from '@clover/ui-web';
 import { BANCOS_PSE } from '@/locales/bancos';
 import { Dialogo } from '@/locales/kit';
+import { FormularioCobroPasarela, tituloCobro } from './cobro';
 
 export type ResultadoPasarela = 'aprobar' | 'rechazar';
+
+/** Pagar aquí mismo con la pasarela de verdad. */
+export interface CobroAqui {
+  formulario: FormularioCobro;
+  pagando: boolean;
+  error: string | null;
+  alCobrar: (campos: CamposCobro) => void;
+}
 
 export function Pasarela({
   abierto,
@@ -18,6 +27,7 @@ export function Pasarela({
   total,
   moneda,
   concepto,
+  cobro,
   alResultado,
   alCancelar,
 }: {
@@ -27,6 +37,7 @@ export function Pasarela({
   /** Solo si no son pesos colombianos. */
   moneda?: string;
   concepto: string;
+  cobro?: CobroAqui;
   alResultado: (r: ResultadoPasarela) => void;
   alCancelar: () => void;
 }) {
@@ -42,15 +53,15 @@ export function Pasarela({
     <>
       <Dialogo
         abierto={abierto && !confirmar}
-        alCerrar={() => setConfirmar(true)}
-        titulo={`Paga con ${medio === 'tarjeta' ? 'tarjeta' : MEDIOS_PAGO[medio]}`}
+        alCerrar={() => !cobro?.pagando && setConfirmar(true)}
+        titulo={tituloCobro(medio)}
         className={`cw-pasarela${app ? ' cw-pasarela--app' : ''}`}
         pie={
           <>
-            <button type="button" className="cl-btn cl-btn--secundario" onClick={() => setConfirmar(true)}>
+            <button type="button" className="cl-btn cl-btn--secundario" disabled={cobro?.pagando} onClick={() => setConfirmar(true)}>
               Cancelar
             </button>
-            <button type="submit" form={id} className="cl-btn cl-btn--compra">
+            <button type="submit" form={id} className="cl-btn cl-btn--compra" disabled={cobro?.pagando} aria-busy={cobro?.pagando}>
               Pagar {monto}
             </button>
           </>
@@ -62,6 +73,9 @@ export function Pasarela({
         </p>
         <p className="cw-pasarela__monto">{monto}</p>
         <p className="cw-pasarela__concepto">{concepto}</p>
+        {cobro ? (
+          <FormularioCobroPasarela key={medio} id={id} formulario={cobro.formulario} medio={medio} ocupado={cobro.pagando} error={cobro.error} alCobrar={cobro.alCobrar} />
+        ) : (
         <form
           id={id}
           autoComplete="off"
@@ -119,6 +133,7 @@ export function Pasarela({
             </Campo>
           )}
         </form>
+        )}
       </Dialogo>
       <Dialogo
         abierto={abierto && confirmar}

@@ -47,7 +47,7 @@ import { AvisoBloqueo, AvisoCandado, CabeceraChat, FranjaSinRed, Hilo, PanelCont
 import { useReportar } from './reportar';
 import { useCelular } from './celular';
 import { BienvenidaCelular, ComoFunciona, destino, PresentacionCelular, RelojCelular, RespuestaCelular, SugerenciasCelular, useFicha } from './asistente-celular';
-import { Pasarela, PasarelaPlegada } from './pasarela';
+import { Pasarela, PasarelaPlegada, type PagoEnChat } from './pasarela';
 import { ErrorHilo, EsqueletoHilo } from './uno-a-uno';
 import { BotonesPorLugar, PropuestaVarios } from '@/locales/compra2026/asistente-extra';
 import { ubicacionParaCompra } from '@/locales/registro/ubicacion';
@@ -141,6 +141,7 @@ export function Asistente() {
   const [boletosNuevos, setBoletosNuevos] = useState<Boleto[]>([]);
   const [pagadoEn, setPagadoEn] = useState<string | null>(null);
   const [rechazo, setRechazo] = useState(false);
+  const [errorCobro, setErrorCobro] = useState<string | null>(null);
   const [medioUsado, setMedioUsado] = useState<MedioPago>('tarjeta');
   const [tarjetaEnChat, setTarjetaEnChat] = useState(false);
   const [enLinea, setEnLinea] = useState(true);
@@ -270,14 +271,15 @@ export function Asistente() {
     }
   };
 
-  const pagar = async (medio: MedioPago, rechaza: boolean) => {
+  const pagar = async (medio: MedioPago, { rechaza, cobro }: PagoEnChat) => {
     if (!compra?.reserva) return;
+    setErrorCobro(null);
     setMedioUsado(medio);
     setCompra({ ...compra, estado: 'procesando' });
     setRechazo(false);
     try {
       const { ubicacion } = await ubicacionParaCompra();
-      const r = await repo.pagar(compra.reserva.id, medio, { ...(rechaza ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}) });
+      const r = await repo.pagar(compra.reserva.id, medio, { ...(rechaza ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}), ...(cobro ? { cobro } : {}) });
       if (r.estado === 'aprobado') {
         const cuando = ahoraIso();
         setPagadoEn(cuando);
@@ -320,6 +322,7 @@ export function Asistente() {
         return;
       }
       setCompra({ ...compra, estado: 'sin_confirmar' });
+      if (cobro && e instanceof ErrorDatos && e.codigo === 'datos_invalidos') return setErrorCobro(e.message);
       setRechazo(true);
     }
   };
@@ -500,7 +503,8 @@ export function Asistente() {
                       rechazo={rechazo}
                       enLinea={enLinea}
                       pagadoEn={pagadoEn}
-                      alPagar={(m, rechaza) => void pagar(m, rechaza)}
+                      errorCobro={errorCobro}
+                      alPagar={(m, pago) => void pagar(m, pago)}
                     />
                   );
                 case 'ia': {
@@ -983,6 +987,7 @@ function PasoPasarela({
   rechazo,
   enLinea,
   pagadoEn,
+  errorCobro,
   alPagar,
 }: {
   compra: Compra | null;
@@ -990,7 +995,8 @@ function PasoPasarela({
   rechazo: boolean;
   enLinea: boolean;
   pagadoEn: string | null;
-  alPagar: (m: MedioPago, rechaza: boolean) => void;
+  errorCobro: string | null;
+  alPagar: (m: MedioPago, pago: PagoEnChat) => void;
 }) {
   const f = useFicha(compra?.rifaId);
   const celular = useCelular();
@@ -1032,6 +1038,8 @@ function PasoPasarela({
       {/* El formulario sigue montado mientras el pago se confirma: si lo rechazan, conserva el medio elegido. */}
       <div className="cw-ia-pago" hidden={procesando && !celular}>
         <Pasarela
+          reservaId={reserva.id}
+          error={errorCobro}
           rifa={f.datos.rifa}
           numero={numero}
           total={reserva.total}

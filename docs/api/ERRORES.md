@@ -196,6 +196,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CUENTA_YA_REGISTRADA` | Ya registraste tu cuenta bancaria. | rifadores | en, pt |
 | `CUPO_DE_ARCHIVOS_LLENO` | Llegaste al tope de {texto} de archivos guardados. Escríbele a soporte para seguir subiendo. | archivos |  |
 | `CURSOR_INVALIDO` | La lista cambió. Vuelve a cargarla desde el principio. | social_contenido |  |
+| `DATOS_DEL_PAGO` |  | pagos |  |
 | `DATOS_DE_TARJETA` |  | asistente |  |
 | `DATOS_EVIDENCIA_LARGOS` | Los datos del documento son demasiado largos. | rifas |  |
 | `DATOS_INCOMPLETOS` | Completa tus datos: el boleto queda a tu nombre. Usa los datos de tu documento. | asistente, boletos | en, pt |
@@ -529,6 +530,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PARAMETRO_NO_SIMULABLE` | Solo se prueban los mínimos en porcentaje de esta área. | revision_automatica |  |
 | `PARTIDAS_ABIERTAS` | Falta{'n' if abiertas > 1 else ''} {abiertas} partida{'s' if abiertas > 1 else ''} por resolver. | dinero_entrega |  |
 | `PARTIDA_NO_ENCONTRADA` | No encontramos esa partida en esta rifa. | dinero_entrega |  |
+| `PASARELA_CAMBIO` | Este medio de pago cambió. Vuelve a intentarlo. | pagos |  |
 | `PASARELA_NO_CONFIGURADA` | Todavía no hay pasarela de pagos real configurada. | pagos | en, pt |
 | `PASARELA_NO_RESPONDE` | La pasarela no entregó el reporte del día. Intenta más tarde. | dinero_entrega, pagos |  |
 | `PASO_EQUIVOCADO` | Ese no es el paso que sigue. | identidad |  |

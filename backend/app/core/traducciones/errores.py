@@ -7,6 +7,18 @@ Si cambias un mensaje en el código, cambia aquí su clave: `tests/test_idiomas_
 """
 
 ERRORES: dict[str, tuple[str, str]] = {
+    # ---- Pagar en las pantallas de Clover -------------------------------------------------------------------------
+    "Revisa los datos de tu tarjeta.": ("Check your card details.", "Confira os dados do seu cartão."),
+    "Escribe el celular de tu Nequi.": ("Enter your Nequi phone number.", "Digite o celular do seu Nequi."),
+    "Elige tu banco.": ("Choose your bank.", "Escolha seu banco."),
+    "Ese medio se paga en la página de la pasarela.": (
+        "That method is paid on the gateway's page.",
+        "Esse meio é pago na página da plataforma.",
+    ),
+    "Este medio de pago cambió. Vuelve a intentarlo.": (
+        "This payment method changed. Try again.",
+        "Este meio de pagamento mudou. Tente de novo.",
+    ),
     # ---- En vivo ------------------------------------------------------------------------------------------------
     "Para salir en vivo primero verifica tu identidad.": (
         "To go live, verify your identity first.",
