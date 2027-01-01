@@ -218,7 +218,9 @@ def preparar(db: Session, rifador: Usuario, codigo: str) -> dict[str, str]:
         _exigir_que_pueda(db, rifador, rifa)
     datos = dict(ev.estudio) if ev is not None else {}
     db.commit()
-    if not datos.get("sala"):
+    if ev is not None and datos.get("sala"):
+        datos = _volver_a_la_sala(db, ev.id, datos)
+    else:
         try:
             datos = estudio.actual().abrir()
         except ErrorAdaptador as e:
@@ -246,13 +248,60 @@ def _empezar_prueba(db: Session, rifador: Usuario, rifa_id: uuid.UUID, datos: di
     return datos
 
 
+def _volver_a_la_sala(db: Session, ev_id: uuid.UUID, datos: dict[str, Any]) -> dict[str, Any]:
+    """La misma sala, o la de repuesto si esa ya no sirve. Si estaba al aire, la mezcla empieza allá de una vez."""
+    if saliendo(datos):
+        return datos
+    try:
+        cambio = estudio.actual().volver(datos)
+    except ErrorAdaptador as e:
+        raise _no_disponible(e, "volver") from e
+    if not cambio:
+        return datos
+    otra = "sala" in cambio
+    if otra and datos.get("senal"):
+        cambio |= {
+            "saliendo": reloj.ahora().isoformat(),
+            "llega": False,
+        }  # nadie más empieza otra mezcla mientras tanto
+    nuevos = adoptar(db, ev_id, datos, cambio)
+    if otra and datos.get("senal") and nuevos["sala"] == cambio["sala"]:
+        try:
+            otros = estudio.actual().cuidar(nuevos)
+        except ErrorAdaptador as e:
+            log.warning("en_vivo_fallo", donde="cuidar", motivo=str(e))
+            otros = {}  # la empieza el próximo latido
+        nuevos = adoptar(db, ev_id, nuevos, {**otros, "saliendo": None})
+    return nuevos
+
+
+def saliendo(datos: dict[str, Any]) -> bool:
+    return bool(datos.get("saliendo")) and datetime.fromisoformat(datos["saliendo"]) > reloj.ahora() - SALIENDO
+
+
+def adoptar(db: Session, ev_id: uuid.UUID, vistos: dict[str, Any], cambio: dict[str, Any]) -> dict[str, Any]:
+    """Anota lo que cambió afuera, si el en vivo sigue abierto y en la sala que se miró. Si no, apaga lo que sobró."""
+    ev = db.get_one(EnVivo, ev_id, with_for_update=True, populate_existing=True)
+    if ev.estado in (EstadoVivo.EN_PRUEBA, EstadoVivo.EN_VIVO) and ev.estudio.get("sala") == vistos.get("sala"):
+        ev.estudio = {k: v for k, v in {**ev.estudio, **cambio}.items() if v is not None}
+        db.commit()
+        return dict(ev.estudio)
+    estado, actuales = ev.estado, dict(ev.estudio)
+    db.commit()
+    if "sala" in cambio:
+        _cerrar_afuera({k: cambio[k] for k in ("sala", "donde", "transmision") if k in cambio})
+    if estado not in (EstadoVivo.EN_PRUEBA, EstadoVivo.EN_VIVO):
+        raise Conflicto("EN_VIVO_CERRADO", "Ese en vivo ya no está abierto.")
+    return actuales
+
+
 def salir(db: Session, rifador: Usuario, codigo: str, avisar: bool) -> Rifa:
     rifa = rifa_de(db, rifador, codigo)
     _exigir_que_pueda(db, rifador, rifa)
     ev = _exigir(db, rifa, EstadoVivo.EN_PRUEBA)
     ahora = reloj.ahora()
     datos = dict(ev.estudio)
-    if datos.get("saliendo") and datetime.fromisoformat(datos["saliendo"]) > ahora - SALIENDO:
+    if saliendo(datos):
         raise Conflicto("EN_VIVO_SALIENDO", "Ya estás saliendo en vivo. Espera unos segundos.")
     ev.estudio = {**datos, "saliendo": ahora.isoformat()}
     ev_id, minutos = ev.id, comun.parametro(db, "vivo_minutos_maximo")
@@ -289,12 +338,39 @@ def latido(db: Session, rifador: Usuario, codigo: str) -> dict[str, Any]:
         raise NoEncontrado("Esta rifa no tiene en vivo.", "EN_VIVO_NO_ENCONTRADO")
     if ev.estado in (EstadoVivo.EN_VIVO, EstadoVivo.EN_PRUEBA):
         ev.senal_en = reloj.ahora()
+        if ev.estudio.get("entradas"):  # sí logró entrar a la sala
+            ev.estudio = {**ev.estudio, "entradas": 0}
     queda = None
     if ev.estado == EstadoVivo.EN_VIVO and ev.inicio_en:
         fin = ev.inicio_en + timedelta(minutes=comun.parametro(db, "vivo_minutos_maximo"))
         queda = max(0, int((fin - reloj.ahora()).total_seconds()))
+    dicho = {"estado": ev.estado, "fin_motivo": ev.fin_motivo, "segundos_restantes": queda}
+    falta_video = ev.estado == EstadoVivo.EN_VIVO and not ev.estudio.get("llega")
     db.commit()
-    return {"estado": ev.estado, "fin_motivo": ev.fin_motivo, "segundos_restantes": queda}
+    if falta_video:
+        mirar_video(db, ev.id)
+    return dicho
+
+
+def mirar_video(db: Session, ev_id: uuid.UUID) -> None:
+    """¿Está saliendo el video? Si no, lo vuelve a empezar. De a uno, y sin nada bloqueado mientras responden."""
+    ev = db.get_one(EnVivo, ev_id, with_for_update=True, populate_existing=True)
+    datos = dict(ev.estudio)
+    mirar = datos.get("transmision") or datos.get("senal")
+    if not mirar or ev.estado != EstadoVivo.EN_VIVO or reconectando(ev) or saliendo(datos):
+        db.commit()
+        return
+    ev.estudio = {**datos, "saliendo": reloj.ahora().isoformat()}
+    db.commit()
+    cambio: dict[str, Any] = {}
+    try:
+        cambio = estudio.actual().cuidar(datos)
+    except ErrorAdaptador as e:
+        log.warning("en_vivo_fallo", donde="cuidar", motivo=str(e))
+    try:
+        adoptar(db, ev_id, datos, {**cambio, "saliendo": None})
+    except Conflicto:
+        return  # se cerró mientras se miraba
 
 
 # ---- terminar ----------------------------------------------------------------------------------------------------

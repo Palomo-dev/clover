@@ -88,7 +88,7 @@ def _al_aire(db: Session) -> int:
     volver = timedelta(seconds=comun.parametro(db, "vivo_segundos_volver"))
     maximo = timedelta(minutes=comun.parametro(db, "vivo_minutos_maximo"))
     for ev_id in _ids(db, EnVivo.estado == EstadoVivo.EN_VIVO):
-        nuevo = _mirar(db, ev_id)
+        servicio.mirar_video(db, ev_id)
         ev = _bloquear(db, ev_id, EstadoVivo.EN_VIVO)
         if ev is None:
             continue
@@ -103,26 +103,11 @@ def _al_aire(db: Session) -> int:
         elif rifa.estado not in RIFA_ABIERTA:
             motivo = Fin.RIFA
         ev.pico = max(ev.pico, servicio.conectados(db, ev))
-        ev.estudio = {**ev.estudio, **nuevo}
         if motivo is not None:
             servicio.cerrar(db, ev, rifa, motivo, None)
             hechos += 1
         db.commit()
     return hechos
-
-
-def _mirar(db: Session, ev_id: uuid.UUID) -> dict[str, Any]:
-    """¿Sigue saliendo el video? Sin nada bloqueado mientras responden."""
-    ev = db.get_one(EnVivo, ev_id, populate_existing=True)
-    datos, ido = dict(ev.estudio), servicio.reconectando(ev)
-    db.commit()
-    if ido or not datos.get("transmision"):
-        return {}
-    try:
-        return estudio.actual().cuidar(datos)
-    except ErrorAdaptador as e:
-        log.warning("en_vivo_fallo", donde="cuidar", motivo=str(e))
-        return {}
 
 
 def _apagar_lo_que_falto(db: Session) -> int:

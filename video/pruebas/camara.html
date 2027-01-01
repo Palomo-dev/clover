@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Cámara de ensayo</title>
+<canvas id="c" width="720" height="1280" style="height: 90vh"></canvas>
+<script src="/livekit.js"></script>
+<script>
+  // Una cámara inventada: la hora de cada cuadro va pintada en cuadros blancos y negros (48 bits y 8 de control), para
+  // leerla de vuelta en la pantalla de quien mira. Se publica con las mismas opciones que `sala.ts`.
+  const c = document.getElementById('c');
+  const x = c.getContext('2d');
+  const LADO = 80;
+  let n = 0;
+  function pintar() {
+    const t = Date.now();
+    n += 1;
+    for (let i = 0; i < 16; i++) {
+      x.fillStyle = `hsl(${(n * 2 + i * 22) % 360} 60% 45%)`;
+      x.fillRect(0, i * 80, 720, 80);
+    }
+    x.fillStyle = '#fff';
+    for (let i = 0; i < 60; i++) x.fillRect((n * (3 + (i % 7)) + i * 97) % 720, (i * 211) % 1280, 14, 14);
+    const bits = t.toString(2).padStart(48, '0').split('').map(Number);
+    let control = 0;
+    for (let i = 0; i < 6; i++) control ^= parseInt(bits.slice(i * 8, i * 8 + 8).join(''), 2);
+    bits.push(...control.toString(2).padStart(8, '0').split('').map(Number));
+    bits.forEach((b, i) => {
+      x.fillStyle = b ? '#fff' : '#000';
+      x.fillRect(40 + (i % 8) * LADO, 360 + Math.floor(i / 8) * LADO, LADO, LADO);
+    });
+  }
+  setInterval(pintar, 1000 / 30);
+
+  const audio = new AudioContext();
+  const tono = audio.createOscillator();
+  const volumen = audio.createGain();
+  const salida = audio.createMediaStreamDestination();
+  volumen.gain.value = 0.05;
+  tono.connect(volumen).connect(salida);
+  tono.start();
+  const pistas = [c.captureStream(30).getVideoTracks()[0], salida.stream.getAudioTracks()[0]];
+
+  const { Room, RoomEvent, Track } = LivekitClient;
+  window.eventos = [];
+  const anotar = (q) => window.eventos.push([q, Date.now()]);
+  window.entrar = async (url, permiso) => {
+    const sala = new Room({ stopLocalTrackOnUnpublish: false });
+    window.sala = sala;
+    for (const e of ['SignalReconnecting', 'Reconnecting', 'Reconnected', 'Disconnected']) sala.on(RoomEvent[e], () => sala === window.sala && anotar(e));
+    await sala.connect(url, permiso, { autoSubscribe: false });
+    for (const p of pistas)
+      await sala.localParticipant.publishTrack(p, {
+        source: p.kind === 'video' ? Track.Source.Camera : Track.Source.Microphone,
+        ...(p.kind === 'video' ? { simulcast: false, videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 30 } } : {}),
+      });
+    anotar('adentro');
+    return true;
+  };
+  window.irse = async () => {
+    const s = window.sala;
+    window.sala = null;
+    await s?.disconnect(false);
+    return true;
+  };
+</script>

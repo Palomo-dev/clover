@@ -35,6 +35,8 @@ class Doble(estudio.EstudioSimulado):
         self.hecho: list[str] = []
         self.falla: str | None = None
         self.listo: dict[str, Any] | None = None
+        self.cambio: dict[str, Any] = {}
+        self.cerrado: dict[str, Any] = {}
 
     def _paso(self, nombre: str) -> None:
         self.hecho.append(nombre)
@@ -53,8 +55,12 @@ class Doble(estudio.EstudioSimulado):
         self._paso("cuidar")
         return {"llega": True}
 
+    def volver(self, datos: dict[str, Any]) -> dict[str, Any]:
+        return self.cambio
+
     def cerrar(self, datos: dict[str, Any]) -> None:
         self._paso("cerrar")
+        self.cerrado = datos
 
     def video(self, datos: dict[str, Any]) -> str | None:
         return f"https://video.test/{datos['ver']}.m3u8" if datos.get("ver") else None
@@ -207,6 +213,64 @@ def test_se_va_la_senal_y_vuelve_o_se_cierra(cliente, db, video, rifador, rifa):
     trabajos.vigilar(db)
     assert (uno(db).estado, uno(db).fin_motivo) == ("terminado", "sin_senal")
     assert bien(cliente.post(f"{mio(rifa)}/latido", headers=rifador.h))["fin_motivo"] == "sin_senal"
+
+
+def test_si_la_sala_se_pierde_vuelve_por_la_otra_sin_perder_la_senal(cliente, db, video, rifador, rifa):
+    al_aire(cliente, rifa, rifador)
+    f.ir_a(reloj.ahora() + timedelta(seconds=40))
+    video.cambio = {"sala": "v-otra", "donde": "repuesto", "transmision": ""}
+    bien(cliente.post(f"{mio(rifa)}/sala", headers=rifador.h))
+    datos = uno(db).estudio
+    assert (datos["sala"], datos["donde"], datos["senal"], datos["ver"]) == ("v-otra", "repuesto", "s1", "v1")
+    # La mezcla empieza en la sala nueva de una vez, sin esperar al trabajo.
+    assert video.hecho[-1] == "cuidar" and datos["llega"] and "saliendo" not in datos
+    bien(cliente.post(f"{mio(rifa)}/latido", headers=rifador.h))
+    assert pulso(cliente, rifa)["estado"] == "en_vivo"
+    # Si justo falla, el permiso sale igual y el trabajo la empieza después.
+    video.falla = "cuidar"
+    assert cliente.post(f"{mio(rifa)}/sala", headers=rifador.h).status_code == 200
+    video.falla = None
+    trabajos.vigilar(db)
+    assert video.hecho[-1] == "cuidar" and uno(db).estudio["llega"]
+
+
+def test_mientras_no_llega_el_video_lo_mira_cada_latido(cliente, db, video, rifador, rifa):
+    """Así la gente lo ve apenas llega, sin esperar los 30 segundos del trabajo."""
+    al_aire(cliente, rifa, rifador)
+    assert not pulso(cliente, rifa)["llega_video"]
+    bien(cliente.post(f"{mio(rifa)}/latido", headers=rifador.h))
+    assert pulso(cliente, rifa)["llega_video"] and "saliendo" not in uno(db).estudio
+    bien(cliente.post(f"{mio(rifa)}/latido", headers=rifador.h))
+    assert video.hecho.count("cuidar") == 1  # ya llegó: de ahí en adelante, solo el trabajo
+
+
+def test_el_trabajo_no_pisa_la_sala_nueva(cliente, db, video, rifador, rifa, monkeypatch):
+    """El trabajo se demoró mirando la sala vieja, y el rifador ya pasó a otra."""
+    al_aire(cliente, rifa, rifador)
+    antes = uno(db).estudio["sala"]
+
+    def cuidar(datos: dict[str, Any]) -> dict[str, Any]:
+        monkeypatch.setattr(video, "cuidar", lambda _d: {"llega": True})
+        video.cambio = {"sala": "v-otra", "transmision": ""}
+        bien(cliente.post(f"{mio(rifa)}/sala", headers=rifador.h))
+        assert uno(db).estudio["sala"] == antes  # mientras uno mira, nadie más la cambia
+        f.ir_a(reloj.ahora() + timedelta(seconds=41))
+        bien(cliente.post(f"{mio(rifa)}/sala", headers=rifador.h))
+        return {"sala": "v-tarde", "donde": "repuesto", "transmision": "t-tarde"}
+
+    monkeypatch.setattr(video, "cuidar", cuidar)
+    trabajos.vigilar(db)
+    assert uno(db).estudio["sala"] == "v-otra" and uno(db).estudio["transmision"] == ""
+    assert video.cerrado == {"sala": "v-tarde", "donde": "repuesto", "transmision": "t-tarde"}  # sin la señal
+
+
+def test_si_no_logra_entrar_se_cuenta_hasta_el_primer_latido(cliente, db, video, rifador, rifa):
+    bien(cliente.post(f"{mio(rifa)}/sala", headers=rifador.h))
+    video.cambio = {"entradas": 1}
+    bien(cliente.post(f"{mio(rifa)}/sala", headers=rifador.h))
+    assert uno(db).estudio["entradas"] == 1 and "cuidar" not in video.hecho
+    bien(cliente.post(f"{mio(rifa)}/latido", headers=rifador.h))
+    assert uno(db).estudio["entradas"] == 0
 
 
 def test_se_cierra_al_completar_el_tiempo_o_si_la_rifa_se_cancela(cliente, db, video, rifador, rifa):

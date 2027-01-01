@@ -164,13 +164,22 @@ class TransmisorMux:
         return {"id": d["id"], "ver": d["playback_ids"][0]["id"], "gratis": bool(d.get("test"))}
 
     def senal(self, id_senal: str) -> dict[str, Any]:
-        """Cómo va: `idle`, `active` o `disabled`, y cómo va cada red."""
+        """Cómo va: `idle`, `active` o `disabled`, y cómo va cada red. Si se corta lo que llega, sigue `active` mientras
+        espera que vuelva; `conectada` lo dice al instante."""
         d = self._llamar("GET", f"/live-streams/{id_senal}")
         redes = {t.get("passthrough"): t.get("status") for t in d.get("simulcast_targets") or []}
-        return {"estado": d.get("status"), "redes": {k: v for k, v in redes.items() if k}}
+        return {
+            "estado": d.get("status"),
+            "conectada": bool(d.get("connected")),
+            "redes": {k: v for k, v in redes.items() if k},
+        }
 
     def clave(self, id_senal: str) -> str:
         return str(self._llamar("GET", f"/live-streams/{id_senal}")["stream_key"])
+
+    def clave_nueva(self, id_senal: str) -> None:
+        """Cambia la clave y saca a quien esté transmitiendo. El enlace es el mismo, pero empieza otra grabación."""
+        self._llamar("POST", f"/live-streams/{id_senal}/reset-stream-key")
 
     def cerrar(self, id_senal: str) -> None:
         """Corta la señal, cierra su grabación y no deja volver a entrar. Si ya no existe, está cerrada."""
