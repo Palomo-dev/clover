@@ -22,7 +22,7 @@ son simulados.
 Copy-Item .env.example .env
 ```
 
-2. Base de datos (PostgreSQL 16 en el puerto 55432 del anfitrión; crea también la base de pruebas):
+2. Base de datos (PostgreSQL 18 en el puerto 55432 del anfitrión; crea también la base de pruebas):
 
 ```powershell
 docker compose up -d db
@@ -87,7 +87,7 @@ Las pruebas usan la base `clover_test` (la crea el contenedor la primera vez) y 
 .\.venv\Scripts\ruff check app tests scripts
 ```
 
-En GitHub, `.github/workflows/backend.yml` corre lo mismo en cada solicitud de cambios, con PostgreSQL 16 y la suite repartida en 8 partes
+En GitHub, `.github/workflows/backend.yml` corre lo mismo en cada solicitud de cambios, con PostgreSQL 18 y la suite repartida en 8 partes
 (`scripts/repartir_pruebas.py`). No despliega ni usa secretos.
 
 ## Cómo se entra en ensayo

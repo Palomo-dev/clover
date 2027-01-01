@@ -126,7 +126,7 @@ sesiones y deja de enviarle correos.
 ## 8. Copias de seguridad y cómo restaurar
 
 - **Railway**: activa *Backups* del volumen de PostgreSQL (diarios, retención 7 días o más).
-- **Además, una copia lógica diaria fuera de Railway** (si Railway falla o se cierra la cuenta). Con PostgreSQL 16
+- **Además, una copia lógica diaria fuera de Railway** (si Railway falla o se cierra la cuenta). Con PostgreSQL 18
   instalado en un computador de confianza y el *TCP Proxy* de la base prendido solo durante la copia:
   ```powershell
   pg_dump --format=custom --no-owner --file "clover-$(Get-Date -Format yyyyMMdd).dump" "postgresql://USUARIO:CLAVE@HOST:PUERTO/railway"
@@ -183,7 +183,7 @@ Ya está escrito: `infra/aws/` (plantillas, imagen de las webs, despliegue y gu�
 | Pieza del piloto | En AWS |
 | --- | --- |
 | Contenedor de la API (Railway) | ECS en Fargate (o App Runner) detrás de un Application Load Balancer; imagen en ECR. La misma `backend/Dockerfile` |
-| PostgreSQL (Railway) | RDS for PostgreSQL 16, Multi-AZ, copias automáticas con recuperación a un punto en el tiempo |
+| PostgreSQL (Railway) | RDS for PostgreSQL 18, Multi-AZ, copias automáticas con recuperación a un punto en el tiempo |
 | Balde R2 | S3 (mismo código: cambiar `CLOVER_S3_ENDPOINT`, región y `CLOVER_S3_ESTILO_RUTA=false`), cifrado con KMS |
 | Correo | Amazon SES, con el rol de la tarea (ya programado: `correo_ses.py`) |
 | Webs (Vercel) | Contenedores en ECS detrás de CloudFront (`infra/aws/web/Dockerfile`) |

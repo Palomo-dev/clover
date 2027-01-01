@@ -4,7 +4,7 @@ name: clover
 
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     container_name: clover-db
     # Desarrollo y ensayo: confirmar sin esperar al disco. Ante una caída se pueden perder los últimos
     # segundos, nunca se corrompe la base. En producción se usa la configuración durable por defecto.
@@ -17,7 +17,8 @@ services:
     ports:
       - "127.0.0.1:${CLOVER_DB_PUERTO:-55432}:5432"
     volumes:
-      - clover-db-datos:/var/lib/postgresql/data
+      # Desde la 18 la imagen guarda cada versión en su carpeta: se monta la de arriba, no `data`.
+      - clover-db-datos-18:/var/lib/postgresql
       - ./docker/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U clover -d clover"]
@@ -26,4 +27,4 @@ services:
       retries: 20
 
 volumes:
-  clover-db-datos:
+  clover-db-datos-18:

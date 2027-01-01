@@ -236,6 +236,23 @@ Los tres nombres se ven en RDS → `clover` → *Connectivity* y *Configuration*
 bórrala. Si es de verdad: apaga los servicios, renombra `clover` a `clover-danada` y `clover-recuperada` a `clover` (así
 conserva la dirección que usa la API) y vuelve a encender. Los archivos borrados se recuperan 30 días por versiones en S3.
 
+## Pasar la base a PostgreSQL 18
+
+`VersionBase` dice la versión; mientras no se cambie, la base sigue igual. La base se apaga unos minutos y **no hay vuelta
+atrás**: volver a la 16 es restaurar una copia. Por eso, antes:
+
+- [ ] Restaurar una copia de verdad (paso anterior) y pasar esa copia a la 18. Si la organización de AWS no deja
+      restaurar, no seguir: tampoco habría cómo devolverse.
+- [ ] Elegir una hora sin sorteos ni en vivo.
+
+Después, con una copia manual recién hecha, mirar el cambio (`--no-execute-changeset`) y aplicarlo:
+
+```powershell
+aws cloudformation deploy --stack-name clover-base --template-file infra/aws/plantillas/20-base.yaml --capabilities CAPABILITY_NAMED_IAM --tags proyecto=clover --parameter-overrides VersionBase=18
+```
+
+Al terminar, comprobar `https://api.DOMINIO/entorno`, entrar, comprar un boleto de prueba y mirar el panel.
+
 ## Pausar o cerrar
 
 - **Pausar:** borra solo la pila `clover-servicios`. La base, los archivos y el correo quedan; se vuelve con *Desplegar*.
