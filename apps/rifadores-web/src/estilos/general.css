@@ -1,5 +1,6 @@
 /* Lo que no es de un flujo: la raíz, el panel lateral y los ajustes a piezas compartidas. */
-.rw-todo{min-height:100vh}
+/* dvh: en iPhone, 100vh cuenta también lo que tapa la barra de Safari y dejaba una franja bajo las bandejas */
+.rw-todo{min-height:100dvh}
 #reglas{scroll-margin-top:-8px}
 .cl-insignia-verificado{flex:none;display:inline-block;vertical-align:middle}
 
