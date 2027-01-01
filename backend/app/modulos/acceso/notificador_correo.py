@@ -444,9 +444,19 @@ def _enviar_sms(db: Session, celular: str, texto: str, es_codigo: bool) -> None:
         sms = canales.sms()
         if sms is None:
             raise canales.ErrorCanal("sin_proveedor")
-        sms.enviar(db, celular, texto, str(uuid4()))
+        clave = str(uuid4())
+        sms.enviar(db, celular, texto, clave)
+        confirmar = getattr(sms, "confirmar", None)
+        if es_codigo and confirmar is not None:
+            confirmar(clave)
     except canales.ErrorCanal as e:
         log.warning("sms_no_enviado", motivo=e.motivo, codigo=es_codigo)
+        if es_codigo and not e.reintentable:
+            raise ErrorClover(
+                "SMS_RECHAZADO",
+                "No pudimos enviar el mensaje a ese celular. Revisa el número o usa tu correo.",
+                422,
+            ) from None
         if es_codigo:
             raise ErrorClover(
                 "SMS_NO_ENVIADO", "No pudimos enviarte el código. Inténtalo de nuevo en un momento.", 503

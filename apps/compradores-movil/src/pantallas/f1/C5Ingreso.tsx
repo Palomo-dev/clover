@@ -124,7 +124,7 @@ export default function C5Ingreso() {
   /* --- Paso 1 --- */
   /** «Hoy ya te enviamos muchos códigos» o «espera un momento» no son la conexión: se dice lo que respondió el servidor. */
   const falloCodigo = (e: unknown) => {
-    setMensajeApi(e instanceof ErrorDatos && e.codigo === "demasiadas_consultas" && e.message ? e.message : null);
+    setMensajeApi(e instanceof ErrorDatos && (e.codigo === "demasiadas_consultas" || e.codigo === "codigo_no_enviado") && e.message ? e.message : null);
     setErrorConexion(true);
   };
   /** Pide el código y toma del servidor cuánto sirve y desde cuándo se puede pedir otro. */

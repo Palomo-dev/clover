@@ -23,6 +23,15 @@ Migraciones `0079` y `0080`. Aditivo: las apps instaladas siguen igual.
 | `GET …/pulso`, `GET …/publico`, `PUT …/me-gusta`, `GET …/mio`, `POST …/presencia` | 429 `MUCHA_GENTE` si no hay lugar: se vuelve a intentar solo, más tarde. |
 | `GET /rifador/rifas/{codigo}/en-vivo/comentarios`, `GET /admin/en-vivos/{id}/comentarios` | Nuevos: todos los comentarios guardados, de a 100 hacia atrás con `antes`. |
 
+## 01/01/2027 · Si el SMS con el código es rechazado, se dice (todas)
+
+Sin migración. Afecta `POST /acceso/codigos` y todo lo que manda un código por SMS.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `SMS_RECHAZADO` (422) | Nuevo. El proveedor no entrega a ese celular. El código no queda pedido y se puede intentar enseguida con otro número o con el correo. El mensaje ya lo dice: mostrarlo tal cual. |
+| Lo que tarda | Con Infobip, pedir un código por SMS tarda de 1 a 2 segundos más: se confirma que no lo haya rechazado. |
+
 ## 01/01/2027 · Pagar con tarjeta, Nequi y PSE sin salir de Clover (CM, CW)
 
 Sin migración. Aditivo: sin `cobro`, todo sigue como antes.
