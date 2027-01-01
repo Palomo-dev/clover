@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
+from app.core.dinero import MONEDA, formato_pesos
 from app.modulos.social_contenido.escucha.voz import Palabra
 from app.modulos.social_contenido.vision.texto import llano
 
@@ -73,6 +74,7 @@ class DeLaRifa:
     fecha: date | None
     loteria: str | None
     loterias: tuple[str, ...] = ()  # todas las que hay en Clover
+    moneda: str = MONEDA
 
 
 @dataclass(frozen=True)
@@ -185,22 +187,21 @@ def _plata(p: Sequence[_P]) -> list[tuple[str, int, int, int]]:
     return salida
 
 
-def _pesos(n: int) -> str:
-    return f"$ {n:,}".replace(",", ".")
-
-
 def _dinero(p: Sequence[_P], rifa: DeLaRifa) -> list[Distinto]:
     salida = []
     dichos = _plata(p)
     precios = [x for x in dichos if x[0] == "precio"]
     if rifa.precio and precios and all(c != rifa.precio for _, c, *_ in precios):
         _, c, a, _ = precios[0]
-        salida.append(Distinto("precio", _pesos(c), _pesos(rifa.precio), p[a].segundo))
+        salida.append(
+            Distinto("precio", formato_pesos(c, rifa.moneda), formato_pesos(rifa.precio, rifa.moneda), p[a].segundo)
+        )
     # Lo que no llega ni a la décima parte habla de otra cosa: un abono, un accesorio.
     valores = [x for x in dichos if x[0] == "valor" and rifa.valores and x[1] >= min(rifa.valores) / 10]
     if valores and not any(abs(c - v) <= v * MARGEN_VALOR for _, c, *_ in valores for v in rifa.valores):
         _, c, a, _ = valores[0]
-        salida.append(Distinto("valor", _pesos(c), _pesos(max(rifa.valores)), p[a].segundo))
+        es = formato_pesos(max(rifa.valores), rifa.moneda)
+        salida.append(Distinto("valor", formato_pesos(c, rifa.moneda), es, p[a].segundo))
     return salida
 
 

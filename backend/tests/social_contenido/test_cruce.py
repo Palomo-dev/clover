@@ -100,3 +100,10 @@ def test_dice_la_frase_lo_que_es_y_el_segundo() -> None:
 
 def test_lo_escrito_bien_tapa_lo_mal_oido() -> None:
     assert _dice("este iPhone 16", pantalla=[(1, "iPhone 13 Pro")]) == []
+
+
+def test_el_dinero_sale_en_la_moneda_de_la_rifa() -> None:
+    mexicana = DeLaRifa(("Moto Yamaha MT-03 2027",), (90_000,), 200, None, None, LOTERIAS, "MXN")
+    voz: list[Palabra] = []
+    salida = cruzar(voz, [(4, "VALOR $45.000")], mexicana)
+    assert [(x.dice, x.es) for x in salida] == [("MXN 45.000", "MXN 90.000")]

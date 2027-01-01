@@ -481,6 +481,7 @@ def _distinto(db: Session, video: Video, rifa: Rifa) -> list[str]:
         fecha=f.date() if (f := reloj.en_zona(rifa.fecha_sorteo)) else None,
         loteria=loterias.get(rifa.loteria_codigo or ""),
         loterias=tuple(loterias.values()),
+        moneda=rifa.moneda,
     )
     que = cruce.cruzar(voces, [(x["inicio"], x["texto"]) for x in a.get("letreros") or []], de_la_rifa)
     return [f"Dice «{x.dice}»{'' if x.segundo is None else f' {_en([x.segundo])}'} y la rifa es «{x.es}»." for x in que]
