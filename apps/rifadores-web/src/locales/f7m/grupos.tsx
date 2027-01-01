@@ -10,12 +10,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorRepositorio, ocultarContactos, type Conversacion, type Grupo } from '@clover/datos-rifadores';
 import { AreaTexto, Boton, Campo, Entrada, Etiqueta, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Cargando, EstadoCentrado, EsqueletoLista, Migas, useUltimos } from '@/locales/kit';
+import { BarraAccion, Cargando, Encabezado, EstadoCentrado, EsqueletoLista, Migas, useCelular, useUltimos } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { textoMayores, useReglas } from '@/locales/reglas';
 import { useVariante } from '@/locales/variante';
 import { Bandeja, conversacionDeGrupo } from './bandeja';
-import { CajaGrupo, MenuMas, Radios, TextoConOcultos, errorArchivo } from './comun';
+import { CajaGrupo, MenuMas, cabezaCerrar, Radios, TextoConOcultos, errorArchivo } from './comun';
 import { ChatGrupo, ElegirSeguidores, InfoGrupo, SOLO_CONVERSAR, cuantosMiembros, rutaGrupo, useOpcionesGrupo } from './grupo';
 import { bandeja, conCambios, useBandeja } from './estado-bandeja';
 
@@ -25,6 +25,7 @@ const MAX_GRUPOS = 5;
 
 export function PantallaGrupos() {
   const variante = useVariante();
+  const celular = useCelular();
   const router = useRouter();
   const params = useSearchParams();
   const [version, setVersion] = useState(0);
@@ -66,7 +67,7 @@ export function PantallaGrupos() {
 
   if (variante === 'crear')
     return (
-      <Marco activo="mensajes" celular={{ titulo: 'Crear un grupo', atras: '/mensajes/grupos' }}>
+      <Marco activo="mensajes" sinBarra="celular" claseContenido="rw-cta" celular={cabezaCerrar(() => router.push('/mensajes/grupos'))}>
         <CrearGrupo
           seguidores={d?.seguidores ?? null}
           lleno={creados >= MAX_GRUPOS}
@@ -83,7 +84,12 @@ export function PantallaGrupos() {
 
   if (elegido)
     return (
-      <Marco activo="mensajes" celular={{ titulo: ver === 'info' ? 'Información del grupo' : 'Invitar', atras: rutaGrupo(elegido.id) }}>
+      <Marco
+        activo="mensajes"
+        sinBarra="celular"
+        claseContenido="rw-cta"
+        celular={ver === 'info' ? { atras: rutaGrupo(elegido.id), acciones: <MenuMas etiqueta="Más opciones del grupo" titulo={elegido.nombre} filas={opciones.filas(elegido, conv, 'info')} /> } : { titulo: 'Invitar seguidores', atras: rutaGrupo(elegido.id, 'info') }}
+      >
         {ver === 'info' ? (
           <InfoGrupo grupo={elegido} alCambiar={alCambiar} opciones={opciones} />
         ) : (
@@ -100,24 +106,26 @@ export function PantallaGrupos() {
       </Marco>
     );
 
+  const maximo = <p className="rw-m-apoyo">Ya creaste {MAX_GRUPOS} grupos, el máximo. Para crear otro, cierra uno.</p>;
   const crear = (
     <Boton variante="compra" href="/mensajes/grupos?estado=crear" comoEnlace={Link}>
       Crear un grupo
     </Boton>
   );
   return (
-    <Marco activo="mensajes" celular={{ titulo: 'Grupos', atras: '/mensajes' }}>
+    <Marco activo="mensajes" sinBarra="celular" claseContenido="rw-cta" celular={{ atras: '/mensajes' }}>
+      {celular && !(d && !grupos.length) ? <Encabezado titulo="Grupos" {...(variante === 'error-carga' || (!d && datos.estado === 'error') ? {} : { apoyo: `Para conversar con quienes te siguen. ${SOLO_CONVERSAR}` })} /> : null}
       {d && !grupos.length ? (
-        <EstadoCentrado icono="usuarios" titulo="Reúne a quienes te siguen" texto="Un grupo sirve para conversar. Las ventas van siempre por la rifa." acciones={crear} />
+        <EstadoCentrado icono="usuarios" titulo="Reúne a quienes te siguen" texto="Un grupo sirve para conversar. Las ventas van siempre por la rifa." {...(celular ? {} : { acciones: crear })} />
       ) : (!d && datos.estado === 'error') || variante === 'error-carga' ? (
-        <EstadoCentrado tono="error" titulo="No pudimos cargar tus grupos" texto="Siguen ahí. Vuelve a intentar." acciones={<Boton onClick={datos.recargar}>Reintentar</Boton>} />
+        <EstadoCentrado tono="error" nivel={celular ? 2 : 1} {...(celular ? { icono: 'sin-red' as const } : {})} titulo="No pudimos cargar tus grupos" texto="Siguen ahí. Vuelve a intentar." acciones={<Boton onClick={datos.recargar}>Reintentar</Boton>} />
       ) : (
         <div className="rw-m-grupos">
           <div className="rw-solo-escritorio">
             <Migas pasos={[{ texto: 'Mensajes', href: '/mensajes' }, { texto: 'Grupos' }]} />
             <h1>Grupos</h1>
           </div>
-          <p>Para conversar con quienes te siguen. {SOLO_CONVERSAR}</p>
+          {celular ? null : <p>Para conversar con quienes te siguen. {SOLO_CONVERSAR}</p>}
           {!d || variante === 'cargando' ? (
             <Cargando etiqueta="Cargando tus grupos">
               <EsqueletoLista filas={4} />
@@ -129,11 +137,12 @@ export function PantallaGrupos() {
                   <FilaGrupo key={g.id} g={g} conv={conversacionDeGrupo(g, d.conversaciones)} filas={opciones.filas} />
                 ))}
               </ul>
-              {creados >= MAX_GRUPOS ? <p className="rw-m-apoyo">Ya creaste {MAX_GRUPOS} grupos, el máximo. Para crear otro, cierra uno.</p> : crear}
+              {celular ? null : creados >= MAX_GRUPOS ? maximo : crear}
             </>
           )}
         </div>
       )}
+      {celular && d && variante !== 'cargando' && variante !== 'error-carga' ? <BarraAccion etiqueta="Crear un grupo" accion={creados >= MAX_GRUPOS || variante === 'limite' ? maximo : crear} /> : null}
       {opciones.dialogos}
     </Marco>
   );
@@ -172,6 +181,7 @@ function FilaGrupo({ g, conv, filas }: { g: Grupo; conv: Conversacion | undefine
 
 function CrearGrupo({ seguidores, lleno, alCrear }: { seguidores: number | null; lleno: boolean; alCrear: (g: Grupo) => void }) {
   const reglas = useReglas();
+  const celular = useCelular();
   const repo = useRepositorio();
   const [nombre, setNombre] = useState('');
   const [descripcion, setDescripcion] = useState('');
@@ -208,6 +218,7 @@ function CrearGrupo({ seguidores, lleno, alCrear }: { seguidores: number | null;
     }
   };
 
+  const nota = `${textoMayores(reglas)} Nadie entra sin aceptar. También aquí se ocultan los teléfonos y los enlaces de pago.`;
   return (
     <form
       className="rw-m-crear"
@@ -221,7 +232,8 @@ function CrearGrupo({ seguidores, lleno, alCrear }: { seguidores: number | null;
         <Migas pasos={[{ texto: 'Grupos', href: '/mensajes/grupos' }, { texto: 'Crear un grupo' }]} />
         <h1>Crear un grupo</h1>
       </div>
-      {lleno ? (
+      {celular ? <Encabezado titulo="Crear un grupo" /> : null}
+      {lleno && !celular ? (
         <p className="rw-m-tetoca" role="alert">
           <Icono nombre="info" tamano={24} />
           Ya creaste {MAX_GRUPOS} grupos, el máximo. Para crear otro, cierra uno.
@@ -276,19 +288,38 @@ function CrearGrupo({ seguidores, lleno, alCrear }: { seguidores: number | null;
           { valor: 'seguidores', texto: 'Quienes te siguen', apoyo: 'Lo ven en tu perfil y piden entrar' },
         ]}
       />
-      <p className="rw-m-apoyo" aria-live="polite">
-        {quien === 'seguidores' ? `${cuantos} ` : ''}
-        {textoMayores(reglas)} Nadie entra sin aceptar. También aquí se ocultan los teléfonos y los enlaces de pago.
-      </p>
+      {celular && quien !== 'seguidores' ? null : (
+        <p className="rw-m-apoyo" aria-live="polite">
+          {quien === 'seguidores' ? cuantos : ''}
+          {celular ? '' : `${quien === 'seguidores' ? ' ' : ''}${nota}`}
+        </p>
+      )}
       {falla ? (
         <p className="rw-m-fallo" role="alert">
           <Icono nombre="alerta" tamano={20} />
           {falla}
         </p>
       ) : null}
-      <Boton variante="compra" type="submit" cargando={enviando} deshabilitado={lleno || (!nombre.trim() && !tocado)}>
-        Crear el grupo
-      </Boton>
+      {celular ? (
+        <BarraAccion
+          etiqueta="Crear el grupo"
+          accion={
+            lleno ? (
+              <p className="rw-m-apoyo">Ya creaste {MAX_GRUPOS} grupos, el máximo. Para crear otro, cierra uno.</p>
+            ) : (
+              <Boton variante="compra" type="submit" cargando={enviando} deshabilitado={Boolean(error)}>
+                Crear el grupo
+              </Boton>
+            )
+          }
+        >
+          {lleno ? null : <p className="rw-cta__nota">{nota}</p>}
+        </BarraAccion>
+      ) : (
+        <Boton variante="compra" type="submit" cargando={enviando} deshabilitado={lleno || (!nombre.trim() && !tocado)}>
+          Crear el grupo
+        </Boton>
+      )}
     </form>
   );
 }

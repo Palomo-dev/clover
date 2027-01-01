@@ -12,6 +12,7 @@
  * ejemplo se puede cambiar y queda en revisión, como en el tablero.
  */
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   formatearCantidad,
@@ -26,12 +27,13 @@ import {
   type RifaPasada,
   type Video,
 } from '@clover/datos-rifadores';
-import { AreaTexto, Avatar, Boton, Campo, Entrada, Icono, InsigniaVerificado, Segmentado, Selector, SelloGarantias } from '@clover/ui-web';
+import { AreaTexto, Avatar, Boton, BotonIcono, Campo, Entrada, Icono, InsigniaVerificado, LineaResponsable, Segmentado, Selector, SelloGarantias } from '@clover/ui-web';
 import { cambioMiFoto, useMiFoto } from '@/datos/foto-propia';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
+import { useIdiomaApp } from '@/idiomas';
 import { Camara } from '@/locales/f6/acta-piezas';
 import { Acciones, Fila, Filas } from '@/locales/f6/piezas-sorteo';
-import { AvisoFlotante, Dialogo, Encabezado, Migas, MiniaturaPremio, type TonoMiniatura } from '@/locales/kit';
+import { AvisoFlotante, BarraAccion, Dialogo, Encabezado, Migas, MiniaturaPremio, useCelular, type TonoMiniatura } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { Barrita } from './barrita';
@@ -82,6 +84,8 @@ export function PantallaPerfilPublico({ enVista = false }: { enVista?: boolean }
 }
 
 function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; enVista: boolean }) {
+  const esCelular = useCelular();
+  const router = useRouter();
   const repo = useRepositorio();
   const escena = repo.origen === 'ejemplo';
   const { rifador } = d;
@@ -104,7 +108,9 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
   const [errorApi, setErrorApi] = useState<{ campo: 'descripcion' | 'ciudad'; texto: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState(variante === 'guardado' ? 'Tu perfil quedó actualizado.' : '');
-  const [capa, setCapa] = useState<'foto' | 'camara' | 'insignia' | null>(null);
+  const [capa, setCapa] = useState<'foto' | 'camara' | 'insignia' | null>(variante === 'foto' || variante === 'insignia' ? variante : null);
+  /** En el celular la ciudad que falta se señala después de tocarla; abajo siempre se dice. */
+  const [tocoCiudad, setTocoCiudad] = useState(false);
   /** La recién elegida; mientras tanto, la guardada. */
   const [nueva, setNueva] = useState<string | undefined>();
   const guardada = useMiFoto(rifador);
@@ -230,6 +236,16 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
       setVista(false);
       window.scrollTo?.(0, 0);
     };
+    if (esCelular)
+      return (
+        <Marco activo="perfil" claseContenido="rw-cta rw-cta--completa" sinBarra="celular">
+          <div className="rw-banda-vista">
+            <h1>Así te ven los compradores</h1>
+            <BotonIcono className="cl-vidrio cl-vidrio--oscuro" icono="cerrar" etiqueta="Cerrar la vista previa" onClick={enVista ? () => router.push('/perfil') : volver} />
+          </div>
+          {completo}
+        </Marco>
+      );
     return (
       <Marco activo="perfil" celular={{ titulo: 'Así te ven', atras: enVista ? '/perfil' : volver }}>
         <h1 className="cl-solo-lector">Así te ven los compradores</h1>
@@ -250,13 +266,29 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
   return (
     <Marco
       activo="perfil"
-      celular={{ titulo: 'Tu perfil público', atras: () => salir.pedir('/perfil') }}
+      claseContenido="rw-cta rw-cta--publico"
+      sinBarra="celular"
+      celular={{
+        atras: () => salir.pedir('/perfil'),
+        acciones:
+          segmento === 'asi' ? (
+            <BotonIcono
+              icono="ojo"
+              etiqueta="Ver en pantalla completa"
+              variante="relleno"
+              onClick={() => {
+                setVista(true);
+                window.scrollTo?.(0, 0);
+              }}
+            />
+          ) : undefined,
+      }}
       capas={
         <>
           <Dialogo abierto={capa === 'foto'} alCerrar={cerrarCapa} titulo="Tu foto" ancho={440}>
-            <Filas className="rw-filas--gris">
+            <Filas className={esCelular ? 'rw-filas--sueltas' : 'rw-filas--gris'}>
               <Fila icono="camara" titulo="Tomar una foto" alPresionar={() => (celu ? camara.current?.click() : setCapa('camara'))} />
-              <Fila icono="imagen" titulo={celu ? 'Elegir de tus fotos' : 'Buscar en este computador'} alPresionar={() => archivo.current?.click()} />
+              <Fila icono="imagen" titulo={esCelular ? 'Elegir de la galería' : celu ? 'Elegir de tus fotos' : 'Buscar en este computador'} alPresionar={() => archivo.current?.click()} />
               {foto || escena ? (
                 <Fila
                   icono="eliminar"
@@ -290,6 +322,7 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
             abierto={salir.destino !== null}
             alCerrar={salir.quedarse}
             titulo="¿Salir sin guardar?"
+            className="rw-cta-centro"
             ancho={440}
             pie={
               <>
@@ -311,7 +344,7 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
           <div className="rw-solo-escritorio">
         <Migas pasos={[{ texto: 'Perfil', href: '/perfil' }, { texto: 'Perfil público' }]} />
       </div>
-          <Encabezado titulo="Tu perfil público" apoyo="Es lo que ven los compradores antes de confiar en ti." soloEscritorio />
+          <Encabezado titulo="Tu perfil público" {...(esCelular && segmento === 'asi' ? {} : { apoyo: 'Es lo que ven los compradores antes de confiar en ti.' })} />
           <Segmentado
             className="rw-solo-celular"
             etiqueta="Editar o ver tu perfil"
@@ -376,7 +409,7 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
             <div>
               <Campo
                 etiqueta="Nombre público"
-                ayuda={errorNombre ? undefined : !escena ? 'Tu nombre sale de tu verificación de identidad.' : cambioNombre ? 'Lo revisamos antes de mostrarlo a los compradores.' : enRevision ? undefined : `${nombre.length} de ${MAX_NOMBRE}`}
+                ayuda={errorNombre ? undefined : !escena ? 'Tu nombre sale de tu verificación de identidad.' : cambioNombre ? 'Lo revisamos antes de mostrarlo a los compradores.' : enRevision && !esCelular ? undefined : `${nombre.length} de ${MAX_NOMBRE}`}
                 {...(errorNombre ? { error: errorNombre } : {})}
               >
                 <Entrada valor={nombre} alCambiar={setNombre} maxLength={MAX_NOMBRE} readOnly={!escena} placeholder="Como te encuentran" autoComplete="off" {...(escena ? {} : { iconoFinal: 'candado' as const })} />
@@ -399,13 +432,14 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
                 }}
               />
             </Campo>
-            <Campo etiqueta="Ciudad" {...(errorCiudad && !otraCiudad ? { error: errorCiudad } : {})}>
+            <Campo etiqueta="Ciudad" {...(errorCiudad && !otraCiudad && (!esCelular || tocoCiudad || errorApi) ? { error: errorCiudad } : {})}>
               <Selector
                 opciones={[...opciones, { valor: OTRA, etiqueta: 'Otra ciudad' }]}
                 valor={otraCiudad ? OTRA : ciudad}
                 marcador="Elige tu ciudad"
                 alCambiar={(v) => {
                   tocadaCiudad.current = true;
+                  setTocoCiudad(true);
                   setFalloCiudad('');
                   setOtraCiudad(v === OTRA);
                   setCiudad(v === OTRA ? '' : v);
@@ -425,7 +459,7 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
             ) : null}
             {escena ? null : (
               <div>
-                <Boton type="button" compacto variante="secundario" cargando={buscandoCiudad} onClick={() => void usarUbicacion()}>
+                <Boton type="button" compacto variante="secundario" {...(esCelular ? { icono: 'ubicacion' as const } : {})} cargando={buscandoCiudad} onClick={() => void usarUbicacion()}>
                   Usar mi ubicación
                 </Boton>
               </div>
@@ -435,7 +469,7 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
                 {falloCiudad}
               </p>
             ) : null}
-            {conCambios || errores.length ? (
+            {(conCambios || errores.length) && !esCelular ? (
               <Acciones>
                 <Boton type="submit" cargando={guardando} deshabilitado={!conCambios || errores.length > 0}>
                   Guardar cambios
@@ -488,8 +522,8 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
               )}
               <Filas className={conInsignia ? '' : 'rw-aire-12'}>
                 {conInsignia ? <Fila icono="autorizacion" titulo="Rifador verificado" detalle="Identidad, cuenta y certificado al día" alPresionar={() => setCapa('insignia')} /> : null}
-                <Fila icono="mis-rifas" titulo={`${formatearCantidad(rifador.rifasRealizadas)} ${rifador.rifasRealizadas === 1 ? 'rifa realizada' : 'rifas realizadas'}`} />
-                <Fila icono="premio" titulo={`${formatearCantidad(rifador.premiosEntregados)} ${rifador.premiosEntregados === 1 ? 'premio entregado' : 'premios entregados'}`} />
+                <Fila icono={esCelular ? 'rifas' : 'mis-rifas'} titulo={`${formatearCantidad(rifador.rifasRealizadas)} ${rifador.rifasRealizadas === 1 ? 'rifa realizada' : 'rifas realizadas'}`} />
+                <Fila icono={esCelular ? 'regalo' : 'premio'} titulo={`${formatearCantidad(rifador.premiosEntregados)} ${rifador.premiosEntregados === 1 ? 'premio entregado' : 'premios entregados'}`} />
                 <Fila icono="fecha" titulo={`En Clover desde ${mesAnio(rifador.enCloverDesde)}`} />
               </Filas>
               {conInsignia ? null : (
@@ -500,24 +534,46 @@ function Editor({ d, variante, enVista }: { d: DatosPerfil; variante: string; en
             </section>
           )}
         </div>
+        {esCelular && (conCambios || errores.length) ? (
+          <BarraAccion
+            etiqueta="Guardar tu perfil"
+            accion={
+              <Boton bloque cargando={guardando} deshabilitado={!conCambios || errores.length > 0} onClick={() => void guardar()}>
+                Guardar cambios
+              </Boton>
+            }
+          >
+            {errores.length ? (
+              <p className="rw-m-accion-nota is-error" role="status">
+                <Icono nombre="alerta" tamano={16} />
+                {errores.length > 1 ? `Faltan ${errores.length} datos` : errorTexto ? 'Corrige la descripción' : (errores[0] ?? '').replace(/\.$/, '')}
+              </p>
+            ) : null}
+          </BarraAccion>
+        ) : null}
       </div>
     </Marco>
   );
 }
 
 /** `null`: la API todavía no trae los seguidores. Se muestra «—», nunca 0. */
-function cifrasDe(r: Rifador): { nombre: string; valor: ReactNode }[] {
+function cifrasDe(r: Rifador, soloConDato = false): { nombre: string; valor: ReactNode }[] {
   return [
     { nombre: 'Seguidores', valor: r.seguidores === null ? <span role="img" aria-label="Seguidores: sin dato">—</span> : formatearCantidad(r.seguidores) },
     { nombre: 'Rifas', valor: formatearCantidad(r.rifasRealizadas) },
     { nombre: 'Entregados', valor: formatearCantidad(r.premiosEntregados) },
-  ];
+  ].filter((c) => !soloConDato || c.nombre !== 'Seguidores' || r.seguidores !== null);
 }
+
+/** Seguir a alguien. En el diccionario, «Seguir» es pasar al paso que sigue. */
+const SEGUIR = { es: 'Seguir', en: 'Follow', pt: 'Acompanhar' } as const;
 
 const TONOS: readonly TonoMiniatura[] = ['trebol', 'tinta', 'pino', 'menta'];
 
 /** La ficha entera, como sale en la app de compradores. */
 function PerfilCompleto({ d, rifador, nombre, descripcion, ciudad, foto }: { d: DatosPerfil; rifador: Rifador; nombre: string; descripcion: string; ciudad: string; foto?: string | undefined }) {
+  const esCelular = useCelular();
+  const idioma = useIdiomaApp();
   const activas = d.rifas.filter((r) => r.estado === 'En venta');
   const videos = d.videos.filter((v) => v.estado === 'Publicado');
   return (
@@ -525,7 +581,7 @@ function PerfilCompleto({ d, rifador, nombre, descripcion, ciudad, foto }: { d: 
       <div>
         <Identidad rifador={rifador} nombre={nombre} ciudad={ciudad} foto={foto} />
         <dl className="rw-cuentas is-arriba">
-          {cifrasDe(rifador).map((c) => (
+          {cifrasDe(rifador, esCelular).map((c) => (
             <div key={c.nombre}>
               <dt>{c.nombre}</dt>
               <dd>{c.valor}</dd>
@@ -534,7 +590,7 @@ function PerfilCompleto({ d, rifador, nombre, descripcion, ciudad, foto }: { d: 
         </dl>
         {descripcion ? <p>{descripcion}</p> : null}
         <div className="rw-ficha-perfil__botones" inert>
-          <Boton>Seguir</Boton>
+          <Boton>{SEGUIR[idioma]}</Boton>
           <Boton variante="secundario">Escribir</Boton>
         </div>
       </div>
@@ -560,7 +616,7 @@ function PerfilCompleto({ d, rifador, nombre, descripcion, ciudad, foto }: { d: 
                 const vendido = Math.round((r.vendidos / r.boletos) * 100);
                 return (
                   <li key={r.id}>
-                    <MiniaturaPremio premio={r.premio} />
+                    <MiniaturaPremio premio={r.premio} {...(esCelular ? { tono: 'pino' as const } : {})} />
                     <div>
                       <h3>{r.titulo}</h3>
                       <p>
@@ -585,7 +641,7 @@ function PerfilCompleto({ d, rifador, nombre, descripcion, ciudad, foto }: { d: 
                   <div>
                     <h3>{p.titulo}</h3>
                     <p>
-                      {p.boletoGanador >= 0 ? `Ganó el boleto ${numeroBoleto(p.boletoGanador, p.cifras ?? tamanoDe(p.boletos, d.reglas.tamanos).cifras)}` : `Sorteo ${formatearFecha(p.fechaSorteo)}`}
+                      {p.boletoGanador >= 0 ? `${esCelular ? 'Ganó el N.º' : 'Ganó el boleto'} ${numeroBoleto(p.boletoGanador, p.cifras ?? tamanoDe(p.boletos, d.reglas.tamanos).cifras)}` : `Sorteo ${formatearFecha(p.fechaSorteo)}`}
                       {p.entregado ? ' · Entregado' : ''}
                     </p>
                     <Sello />
@@ -595,6 +651,7 @@ function PerfilCompleto({ d, rifador, nombre, descripcion, ciudad, foto }: { d: 
             </ul>
           </section>
         ) : null}
+        {esCelular ? <LineaResponsable /> : null}
       </div>
     </div>
   );

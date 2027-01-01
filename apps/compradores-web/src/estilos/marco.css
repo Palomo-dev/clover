@@ -175,8 +175,9 @@ body.cl-app{background:var(--cl-pagina)}
   .cw-sitio--oscuro .cl-tabbar{background:rgba(0,0,0,.82)}
   .cw-cabecera .cl-cabecera__acciones .cl-avatar{width:48px;height:48px;font-size:1rem}
   /* Barra de abajo y chips, con las medidas de la app */
-  .cl-tabbar{padding:1px}
+  .cl-tabbar{padding:6px}
   .cl-tabbar :is(a,button){font-size:.75rem;line-height:1rem}
+  .cl-tabbar__aviso{top:-2px;min-width:20px;height:20px;border-radius:10px;font-weight:600;line-height:20px}
   .cl-tabbar:not(.cl-tabbar--negativo) :is(a,button):not([aria-current="page"]){color:var(--cl-texto)}
   .cl-chip{font-size:.9375rem}
   .cw-pie{justify-content:center;padding:8px 0}  /* como en la app: solo la línea responsable, al centro */

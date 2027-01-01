@@ -2183,6 +2183,11 @@ const FRASES: Readonly<Record<string, readonly [en: string, pt: string]>> = {
   "«{n}» es una promesa. Nadie puede asegurar un premio.": ["“{n}” is a promise. No one can guarantee a prize.", "«{n}» é uma promessa. Ninguém pode garantir um prêmio."],
   "Derechos {n} + comisión {a} + póliza {c}": ["Operating fees {n} + fee {a} + insurance policy {c}", "Taxas de exploração {n} + comissão {a} + apólice {c}"],
   "Nuevo, sin uso y con factura a nombre de {n}": ["New, unused and invoiced to {n}", "Novo, sem uso e com nota fiscal em nome de {n}"],
+  "Cerrar las reglas": ["Close the rules", "Fechar as regras"],
+  "Enviar el video": ["Send the video", "Enviar o vídeo"],
+  "Qué puedes hacer": ["What you can do", "O que você pode fazer"],
+  "Copiar el código {n}": ["Copy the code {n}", "Copiar o código {n}"],
+  "Seguir": ["Continue", "Continuar"],
 };
 
 export function frasesEn(idioma: "en" | "pt"): Record<string, string> {

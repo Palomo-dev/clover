@@ -5,11 +5,12 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ErrorRepositorio, formatearCantidad, quienAutoriza, quienesCompran, textoLugar, type CompraMinima, type ResumenVentas, type Rifa } from '@clover/datos-rifadores';
 import { useRepositorio } from '@/datos/proveedor';
-import { Migas } from '@/locales/kit';
+import { Migas, useCelular } from '@/locales/kit';
 import { enMayuscula, nombreCorto } from '../f5/combo';
 import { DibujoPremio } from '../f5/combo-piezas';
 import { cuantosBoletos } from '../f5/minima';
 import { DialogoBajarMinima, FilaMinima } from '../f5/minima-dialogos';
+import { BajarMinimaApp } from './celular/minima';
 import { FilaPanel, ListaPanel } from './panel-piezas';
 
 /** Una barra con su nombre y su cifra. `parte` va de 0 a 1. */
@@ -31,6 +32,7 @@ function Barra({ nombre, valor, parte }: { nombre: string; valor: string; parte:
 
 export function MinimaPanel({ rifa, disponibles, vista, alAvisar, alCambiar }: { rifa: Rifa; disponibles: number; vista: string; alAvisar: (texto: string) => void; alCambiar: (m: CompraMinima | undefined) => void }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const [abierto, setAbierto] = useState(vista === 'minimo-cambiar' || vista === 'minimo-confirmar' || vista === 'minimo-quitar');
   const cantidad = rifa.compraMinima?.cantidad;
   if (!cantidad) return null;
@@ -49,10 +51,11 @@ export function MinimaPanel({ rifa, disponibles, vista, alAvisar, alCambiar }: {
       return e instanceof ErrorRepositorio && e.codigo !== 'red' ? e.message : 'No pudimos cambiar el mínimo. Revisa tu conexión e intenta de nuevo.';
     }
   };
+  const Bajar = celular ? BajarMinimaApp : DialogoBajarMinima;
   return (
     <>
       <FilaMinima cantidad={cantidad} precio={rifa.precio} alAbrir={seCambia ? () => setAbierto(true) : undefined} />
-      {abierto && seCambia ? <DialogoBajarMinima precio={rifa.precio} cantidad={cantidad} vista={vista === 'minimo-confirmar' || vista === 'minimo-quitar' ? 'confirmar' : 'elegir'} a={vista === 'minimo-quitar' ? 1 : 2} alCerrar={() => setAbierto(false)} alBajar={bajar} /> : null}
+      {abierto && seCambia ? <Bajar precio={rifa.precio} cantidad={cantidad} vista={vista === 'minimo-confirmar' || vista === 'minimo-quitar' ? 'confirmar' : 'elegir'} a={vista === 'minimo-quitar' ? 1 : 2} alCerrar={() => setAbierto(false)} alBajar={bajar} /> : null}
     </>
   );
 }

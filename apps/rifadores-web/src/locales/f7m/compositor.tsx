@@ -7,7 +7,8 @@
 import { forwardRef, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { AvisoOcultado } from '@clover/datos-rifadores';
 import { Boton, Icono } from '@clover/ui-web';
-import { detectarContactos, useCrece } from './comun';
+import { useCelular } from '@/locales/kit';
+import { AvatarIA, detectarContactos, useCrece } from './comun';
 
 /** Antes de enviar: qué se va a ocultar y por qué. */
 export const ANTES_DE_ENVIAR: Record<AvisoOcultado, { titulo: string; texto: (alias: string) => string }> = {
@@ -43,12 +44,15 @@ export interface PropsCompositor {
   nota?: ReactNode;
   /** Sin revisar contactos: al asistente se le puede escribir cualquier cosa. */
   libre?: boolean;
+  /** Mientras carga la conversación: se ve, pero no se usa. */
+  apagado?: boolean;
 }
 
 export const Compositor = forwardRef<RefCompositor, PropsCompositor>(function Compositor(
-  { valor, alCambiar, alEnviar, etiqueta = 'Escribe un mensaje', alias = 'Tu grupo', sugerido, alQuitarSugerido, enviando, revisando = false, adjuntar, nota, libre },
+  { valor, alCambiar, alEnviar, etiqueta = 'Escribe un mensaje', alias = 'Tu grupo', sugerido, alQuitarSugerido, enviando, revisando = false, adjuntar, nota, libre, apagado },
   ref,
 ) {
+  const celular = useCelular();
   const area = useRef<HTMLTextAreaElement>(null);
   const [revisar, setRevisar] = useState(revisando);
   const idAviso = useId();
@@ -102,7 +106,8 @@ export const Compositor = forwardRef<RefCompositor, PropsCompositor>(function Co
           </div>
         ) : sugerido && valor ? (
           <p className="rw-m-sugerido">
-            Texto sugerido. Revísalo antes de enviar.
+            {celular ? <AvatarIA lado={22} /> : null}
+            <span>Texto sugerido. Revísalo antes de enviar.</span>
             <button type="button" onClick={alQuitarSugerido}>
               Quitar
             </button>
@@ -117,6 +122,7 @@ export const Compositor = forwardRef<RefCompositor, PropsCompositor>(function Co
           placeholder={etiqueta}
           aria-label={etiqueta}
           value={valor}
+          disabled={apagado}
           onChange={(e) => {
             setRevisar(false);
             alCambiar(e.target.value);
@@ -130,7 +136,7 @@ export const Compositor = forwardRef<RefCompositor, PropsCompositor>(function Co
           {...(antes ? { 'aria-describedby': idAviso } : {})}
         />
         <button className="rw-m-enviar" type="button" aria-label="Enviar" disabled={vacio || enviando} onClick={enviar}>
-          <Icono nombre="arriba" tamano={24} />
+          <Icono nombre={celular ? 'enviar' : 'arriba'} tamano={24} />
         </button>
       </div>
       {nota ? <p className="rw-m-pie__nota">{nota}</p> : null}

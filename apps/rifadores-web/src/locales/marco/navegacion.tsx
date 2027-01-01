@@ -14,7 +14,6 @@ import { formatearFecha } from '@clover/datos-rifadores';
 import { Avatar, BarraPestanas as BarraPestanasSistema, BarraSitio, Boton, BotonIcono, Icono, InsigniaVerificado, LineaResponsable, Logo, MenuSitio, TextoApp, useIdioma, type SeccionSitio, type Traducir } from '@clover/ui-web';
 import { useMiFoto } from '@/datos/foto-propia';
 import { useDatos } from '@/datos/proveedor';
-import { useHidratado } from '@/datos/hidratado';
 import { FilaMenu, MenuEmergente } from '../kit/menu';
 import { traerIdiomaDeLaCuenta } from '@/idiomas';
 import { Avisos } from './avisos';
@@ -275,7 +274,7 @@ export function TextoCupo({ cupo }: { cupo: NonNullable<DatosMenu['cupo']> }) {
 }
 
 /** El menú del perfil: la ficha, lo que no cabe en el menú y cerrar sesión. */
-function MenuPerfil({ datos, celular }: { datos: DatosDelMenu | null; celular?: boolean }) {
+function MenuPerfil({ datos }: { datos: DatosDelMenu | null }) {
   const [saliendo, setSaliendo] = useState(false);
   const nombre = datos ? nombreCorto(datos.rifador.nombre) : 'Tu perfil';
   const miFoto = useMiFoto(datos?.rifador);
@@ -285,7 +284,7 @@ function MenuPerfil({ datos, celular }: { datos: DatosDelMenu | null; celular?: 
         etiqueta="Tu perfil"
         ancho={336}
         boton={(p) => (
-          <button type="button" className={celular ? 'rw-sup__perfil rw-sup__perfil--solo' : 'rw-sup__perfil'} aria-label={datos ? `Tu perfil, ${nombre}` : 'Tu perfil'} {...p}>
+          <button type="button" className="rw-sup__perfil" aria-label={datos ? `Tu perfil, ${nombre}` : 'Tu perfil'} {...p}>
             <Avatar nombre={nombre} {...(miFoto ? { imagen: miFoto } : {})} rifador decorativo />
             <b>{nombre}</b>
             <Icono nombre="abajo" tamano={16} />
@@ -307,17 +306,14 @@ function MenuPerfil({ datos, celular }: { datos: DatosDelMenu | null; celular?: 
           </div>
         ) : null}
         <FilaMenu icono="perfil" href="/perfil/publico">Perfil público</FilaMenu>
-        <FilaMenu icono="video" href="/videos" className="rw-solo-celular">Mis videos</FilaMenu>
         <FilaMenu icono="preguntar" href="/preguntas" {...(datos?.preguntas !== undefined && datos.preguntas !== 0 ? { derecha: <CuentaPreguntas valor={datos.preguntas} /> } : {})}>
           Preguntas
         </FilaMenu>
         <FilaMenu icono="automatica" href="/respuestas-automaticas">Respuestas automáticas</FilaMenu>
-        <FilaMenu icono="finanzas" href="/pagos" className="rw-solo-celular">Pagos</FilaMenu>
         <FilaMenu icono="banco" href="/cuenta/banco" {...(datos?.rifador.cuentaBancaria ? { apoyo: `Termina en ${datos.rifador.cuentaBancaria.terminaEn}` } : {})}>
           Cuenta bancaria
         </FilaMenu>
         <FilaMenu icono="ubicacion" href="/cuenta/idioma">Idioma y país</FilaMenu>
-        <FilaMenu icono="asistente" href="/asistente" className="rw-solo-celular">Asistente</FilaMenu>
         <FilaMenu icono="historial" href="/historial" className="rw-hasta-1023">Historial y documentos</FilaMenu>
         <FilaMenu icono="info" href={RUTA_AYUDA} className="rw-hasta-1023">Ayuda</FilaMenu>
         <FilaMenu icono="salir" alElegir={() => setSaliendo(true)}>Cerrar sesión</FilaMenu>
@@ -365,6 +361,8 @@ export function BarraSuperior({ datos, asistente }: { datos: DatosDelMenu | null
 
 export interface PropsCabeceraCelular {
   titulo?: string;
+  /** La segunda línea: casi siempre, el premio. */
+  subtitulo?: string | undefined;
   atras?: string | (() => void);
   /** Antes del título: la miniatura del premio. */
   inicio?: ReactNode;
@@ -372,14 +370,17 @@ export interface PropsCabeceraCelular {
 }
 
 /** Cabecera de celular (56 px). `atras` y `titulo` la vuelven cabecera de paso. */
-export function CabeceraCelular({ titulo, atras, inicio, acciones, datos }: PropsCabeceraCelular & { datos: DatosDelMenu | null }) {
+export function CabeceraCelular({ titulo, subtitulo, atras, inicio, acciones }: PropsCabeceraCelular) {
   const router = useRouter();
   if (titulo || atras) {
     return (
       <header className="cl-cabecera rw-cabecera rw-solo-celular">
-        {atras ? <BotonIcono icono="atras" etiqueta="Atrás" onClick={() => (typeof atras === 'string' ? router.push(atras) : atras())} /> : null}
+        {atras ? <BotonIcono icono="atras" etiqueta="Atrás" variante="relleno" onClick={() => (typeof atras === 'string' ? router.push(atras) : atras())} /> : null}
         {inicio}
-        <p className="cl-cabecera__titulo">{titulo}</p>
+        <div className="cl-cabecera__titulo">
+          <p>{titulo}</p>
+          {subtitulo ? <small>{subtitulo}</small> : null}
+        </div>
         {acciones ? <div className="cl-cabecera__acciones">{acciones}</div> : null}
       </header>
     );
@@ -392,35 +393,8 @@ export function CabeceraCelular({ titulo, atras, inicio, acciones, datos }: Prop
       <div className="cl-cabecera__acciones">
         {acciones}
         <Avisos />
-        <MenuPerfil datos={datos} celular />
       </div>
     </header>
-  );
-}
-
-const CLAVE_INVITACION = 'clover-rifadores-invitacion-cerrada';
-
-/** Invitación a la app, solo en celular. Se cierra y no vuelve en la visita. */
-export function InvitacionApp() {
-  const hidratado = useHidratado();
-  const [cerrada, setCerrada] = useState(false);
-  // sessionStorage solo se lee en el cliente ya hidratado: el servidor no pinta la franja.
-  if (!hidratado || cerrada || window.sessionStorage.getItem(CLAVE_INVITACION) === '1') return null;
-  return (
-    <div className="rw-invitacion rw-solo-celular" role="region" aria-label="Invitación a la app">
-      <p>Sigue tus rifas desde la app de Clover.</p>
-      <Boton compacto href="#abrir-app">
-        Abrir la app
-      </Boton>
-      <BotonIcono
-        icono="cerrar"
-        etiqueta="Cerrar la invitación"
-        onClick={() => {
-          window.sessionStorage.setItem(CLAVE_INVITACION, '1');
-          setCerrada(true);
-        }}
-      />
-    </div>
   );
 }
 

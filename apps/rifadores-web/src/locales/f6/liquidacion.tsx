@@ -24,11 +24,14 @@ import {
   type Rifador,
   type PedidoDescarga,
 } from '@clover/datos-rifadores';
-import { Bloque, Boton, Icono } from '@clover/ui-web';
+import { Bloque, Boton, Icono, useIdioma } from '@clover/ui-web';
 import { descargar } from '@/datos/descargas';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { AvisoFlotante, Dialogo, EstadoCentrado } from '@/locales/kit';
+import { AvisoFlotante, Dialogo, EstadoCentrado, useCelular } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
+import { LiquidacionCelular, PagoSoloCelular } from './celular/liquidacion';
+import { MarcoEsperaApp, MarcoRifaApp } from './celular/marco-rifa';
+import { EstadoApp, FilasDatoApp, HojaApp } from './celular/piezas';
 import { rutaConversacion, useRifaId } from './comunes';
 import { cuentaDe, type GrupoCuenta } from './cuenta';
 import { cuentaCombo, esperaEntregas, PagoGuardado, pasosCombo } from './liquidacion-combo';
@@ -77,7 +80,12 @@ export function LiquidacionRifa() {
     return { rifa, liquidacion, reglas, rifador, resultado, conversaciones };
   }, [id]);
 
-  if (variante === 'error' || datos.estado === 'error') return <ErrorRifa id={id} tituloCelular="Liquidación" titulo="No pudimos cargar tu liquidación" alReintentar={datos.recargar} />;
+  const celular = useCelular();
+  const fallo = variante === 'error' || datos.estado === 'error';
+  if (celular && (fallo || variante === 'cargando' || datos.estado !== 'listo')) {
+    return <MarcoEsperaApp id={id} titulo="Liquidación" {...(fallo ? { error: 'No pudimos cargar tu liquidación' } : {})} texto="Revisa tu conexión e intenta de nuevo. Tu plata sigue segura en Clover." alReintentar={datos.recargar} cargando="Cargando tu liquidación" filas={4} />;
+  }
+  if (fallo) return <ErrorRifa id={id} tituloCelular="Liquidación" titulo="No pudimos cargar tu liquidación" alReintentar={datos.recargar} />;
   if (variante === 'cargando' || datos.estado === 'cargando') return <CargandoRifa id={id} titulo="Liquidación" etiqueta="Cargando tu liquidación" />;
   const d = datos.datos;
   return <Pantalla key={variante} d={d} liq={variante === 'sin-liquidacion' ? null : d.liquidacion} variante={variante} />;
@@ -121,12 +129,15 @@ function pasosDe(liq: Liquidacion, fase: Fase, reglas: ReglasRifa, escena: boole
 function Pantalla({ d, liq, variante }: { d: DatosLiquidacion; liq: Liquidacion | null; variante: string }) {
   const repo = useRepositorio();
   const escena = repo.origen === 'ejemplo';
+  const { t } = useIdioma();
   const { rifa: original, reglas, rifador, resultado, conversaciones } = d;
   // Para ver el resultado negativo con los datos de ejemplo.
   const rifa = variante === 'negativo' ? { ...original, premio: { ...original.premio, valor: 90_000_000 } } : original;
   const [comprobante, setComprobante] = useState(variante === 'comprobante');
   const [abiertos, setAbiertos] = useState<'todos' | string[]>(variante === 'detalle' ? 'todos' : []);
   const [aviso, setAviso] = useState('');
+  const celular = useCelular();
+  const [verCuenta, setVerCuenta] = useState(false);
   const cerrar = useCallback(() => setComprobante(false), []);
   const base = `/rifas/${encodeURIComponent(rifa.id)}`;
   // En un combo la plata sale completa: mientras falte un premio, espera.
@@ -141,13 +152,31 @@ function Pantalla({ d, liq, variante }: { d: DatosLiquidacion; liq: Liquidacion 
     canal: rutaConversacion(conversaciones, (c) => c.tipo === 'canal' && c.rifaId === rifa.id),
   };
 
+  const tituloVacio = rifa.estado === 'Premio entregado' ? 'Estamos haciendo tu liquidación' : rifa.estado === 'Sorteada' ? 'Tu liquidación aparece cuando entregues el premio' : 'Tu liquidación aparece cuando se cierre el sorteo';
+  if (!liq && celular) {
+    const sorteada = rifa.estado === 'Premio entregado' || rifa.estado === 'Sorteada';
+    return (
+      <MarcoRifaApp rifa={rifa} tono={null} titulo="Liquidación">
+        <EstadoApp
+          icono="finanzas"
+          titulo={tituloVacio}
+          texto="Aquí vas a ver cuánto te desembolsa Clover, en qué va el pago y la cuenta completa."
+          acciones={
+            <Link className="cl-btn cl-btn--secundario" href={`${base}/${sorteada ? 'entrega' : 'sorteo'}`}>
+              {t(sorteada ? 'Ver la entrega' : 'Ver el sorteo')}
+            </Link>
+          }
+        />
+      </MarcoRifaApp>
+    );
+  }
   if (!liq) {
     return (
       <MarcoRifa {...marco} {...(rifa.estado === 'En venta' ? { etapa: 'venta' as const } : {})}>
         <EstadoCentrado
           icono="finanzas"
           nivel={2}
-          titulo={rifa.estado === 'Premio entregado' ? 'Estamos haciendo tu liquidación' : rifa.estado === 'Sorteada' ? 'Tu liquidación aparece cuando entregues el premio' : 'Tu liquidación aparece cuando se cierre el sorteo'}
+          titulo={tituloVacio}
           texto={rifa.estado === 'Premio entregado' ? 'Clover ya validó el acta. Aquí vas a ver cuánto te llega, en qué va el pago y la cuenta completa.' : 'Aquí vas a ver cuánto te desembolsa Clover, en qué va el pago y la cuenta completa.'}
           acciones={
             rifa.estado === 'Premio entregado' || rifa.estado === 'Sorteada' ? (
@@ -176,11 +205,13 @@ function Pantalla({ d, liq, variante }: { d: DatosLiquidacion; liq: Liquidacion 
   const titular = destino?.titular ?? registrada?.titular ?? rifador.nombre;
   const documento = titular === registrada?.titular ? registrada.documentoTitular : titular === rifador.nombre ? rifador.nit : undefined;
   const fechaTransferida = liq.linea.find((l) => l.estado === 'Transferido')?.fecha;
-  const cuando = fechaTransferida ? `${formatearFecha(fechaTransferida)}${escena ? ` · ${HORAS.Transferido}` : ''}` : '';
+  // La app no dice la hora de los pasos: en celular, solo la fecha.
+  const conHoras = escena && !celular;
+  const cuando = fechaTransferida ? `${formatearFecha(fechaTransferida)}${conHoras ? ` · ${HORAS.Transferido}` : ''}` : '';
   const transferido = fase === 'transferido';
   const devuelto = fase === 'devuelto';
   const combo = liq.combo ? { ...liq, combo: liq.combo } : null;
-  const pasos = combo && !guardada ? pasosCombo(combo, fase, reglas.umbralDobleAprobacion) : pasosDe(liq, fase, reglas, escena, escena && fechaTransferida ? `${formatearFecha(fechaTransferida)} · ${HORAS.devuelta}` : liq.devuelto?.motivo ?? `La cuenta terminada en ${terminaEn} no la recibió`);
+  const pasos = combo && !guardada ? pasosCombo(combo, fase, reglas.umbralDobleAprobacion) : pasosDe(liq, fase, reglas, conHoras, conHoras && fechaTransferida ? `${formatearFecha(fechaTransferida)} · ${HORAS.devuelta}` : liq.devuelto?.motivo ?? `La cuenta terminada en ${terminaEn} no la recibió${celular ? '.' : ''}`);
 
   const estaAbierto = (g: GrupoCuenta) => abiertos === 'todos' || abiertos.includes(g.titulo);
   const todos = cuenta.grupos.every(estaAbierto);
@@ -202,7 +233,7 @@ function Pantalla({ d, liq, variante }: { d: DatosLiquidacion; liq: Liquidacion 
     ...(banco ? [{ concepto: 'Banco', valor: banco }] : []),
     { concepto: 'Cuenta', valor: [tipo, `termina en ${terminaEn}`].filter(Boolean).join(' · ') },
     { concepto: 'Titular', valor: titular },
-    ...(documento ? [{ concepto: rifador.tipoPersona === 'juridica' ? 'NIT' : 'Documento', valor: documento }] : []),
+    ...(documento && !celular ? [{ concepto: rifador.tipoPersona === 'juridica' ? 'NIT' : 'Documento', valor: documento }] : []),
     ...(escena || liq.comprobante?.referencia ? [{ concepto: 'Referencia', valor: liq.comprobante?.referencia ?? REFERENCIA_LIQUIDACION }] : []),
   ];
   const textos = (filas: Dato[]) => filas.map((f) => [f.concepto, String(f.valor)] as const);
@@ -229,29 +260,66 @@ function Pantalla({ d, liq, variante }: { d: DatosLiquidacion; liq: Liquidacion 
       'Liquidación descargada.',
     );
   const notaPoliza = cuenta.poliza > 0 ? `La póliza${reglas.porcentajes.poliza.valor ? ` (${formatearPorcentaje(reglas.porcentajes.poliza.valor)} del valor del premio)` : ''} no se devuelve. ` : '';
+  const botonComprobante = (
+    <Boton
+      icono="descargar"
+      onClick={() => {
+        cerrar();
+        void bajar('transferencia', `comprobante-${rifa.id}.pdf`, 'Comprobante de transferencia', [['Rifa', `${rifa.titulo} · ${rifa.id}`], ...textos(comprobanteFilas)], 'Comprobante descargado.');
+      }}
+    >
+      Descargar PDF
+    </Boton>
+  );
+
+  if (celular) {
+    // Los datos de ejemplo no traen un pago que salga solo: `?estado=auto` lo muestra.
+    const solo = variante === 'auto' ? { ...liq, saleSolo: true, programadoPara: new Date().toISOString() } : liq;
+    if (solo.saleSolo && !verCuenta && (!variante || variante === 'auto')) return <PagoSoloCelular liq={solo} rifa={rifa} alVerCuenta={() => setVerCuenta(true)} />;
+    return (
+      <LiquidacionCelular
+        rifa={rifa}
+        liq={liq}
+        reglas={reglas}
+        fase={fase}
+        guardada={guardada}
+        vendidos={marco.vendidos}
+        destino={`${banco ? `${banco}, cuenta` : 'Cuenta'} terminada en ${terminaEn}`}
+        titular={titular}
+        cuando={cuando}
+        cuadra={cuadra}
+        cuenta={cuenta}
+        cuentaDelCombo={combo ? cuentaCombo(liq, rifa, reglas.porcentajes).map((f) => ({ concepto: f.concepto, valor: String(f.valor), ...(f.apoyo ? { detalle: String(f.apoyo) } : {}), ...(f.fuerte ? { fuerte: true } : {}) })) : null}
+        pasos={pasos}
+        abierto={estaAbierto}
+        alAlternar={alternar}
+        todos={todos}
+        alVerTodo={() => setAbiertos(todos ? [] : 'todos')}
+        alBajar={bajarCuenta}
+        alVerComprobante={() => setComprobante(true)}
+        atras={verCuenta ? () => setVerCuenta(false) : undefined}
+        soporte={SOPORTE}
+        capas={
+          <>
+            {comprobante ? (
+              <HojaApp titulo="Comprobante" alCerrar={cerrar} acciones={botonComprobante}>
+                <FilasDatoApp filas={comprobanteFilas.map((f) => ({ concepto: f.concepto, valor: String(f.valor), ...(f.fuerte ? { fuerte: true } : {}) }))} />
+              </HojaApp>
+            ) : null}
+            {aviso ? <AvisoFlotante texto={aviso} alCerrar={() => setAviso('')} /> : null}
+          </>
+        }
+      />
+    );
+  }
+
 
   return (
     <MarcoRifa
       {...marco}
       capas={
         <>
-          <Dialogo
-            abierto={comprobante}
-            alCerrar={cerrar}
-            titulo="Comprobante"
-            ancho={520}
-            pie={
-              <Boton
-                icono="descargar"
-                onClick={() => {
-                  cerrar();
-                  void bajar('transferencia', `comprobante-${rifa.id}.pdf`, 'Comprobante de transferencia', [['Rifa', `${rifa.titulo} · ${rifa.id}`], ...textos(comprobanteFilas)], 'Comprobante descargado.');
-                }}
-              >
-                Descargar PDF
-              </Boton>
-            }
-          >
+          <Dialogo abierto={comprobante} alCerrar={cerrar} titulo="Comprobante" ancho={520} pie={botonComprobante}>
             <Datos filas={comprobanteFilas} />
           </Dialogo>
           {aviso ? <AvisoFlotante texto={aviso} alCerrar={() => setAviso('')} /> : null}

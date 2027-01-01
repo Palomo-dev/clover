@@ -19,6 +19,11 @@ export type NumeroPaso = Paso['n'];
 
 export const pasosDe = (conPoliza: boolean): Paso[] => PASOS.filter((p) => conPoliza || p.n !== 6);
 
+const EN_CELULAR: Record<NumeroPaso, string> = { 1: 'Premio', 2: 'Números y precio', 3: 'Dónde se vende', 4: 'Sorteo', 5: 'Evidencias', 6: 'Garantía', 7: 'Revisa y paga' };
+
+/** El nombre del paso en la barra de celular, igual que en la app. */
+export const nombreEnCelular = (n: NumeroPaso, sinPago: boolean): string => (n === 7 && sinPago ? 'Revisa y envía' : EN_CELULAR[n]);
+
 type Guardado = Pick<BorradorRifa, 'paso' | 'lugar' | 'fechaSorteo'>;
 
 /** El paso de la web en el que quedó un borrador guardado. */

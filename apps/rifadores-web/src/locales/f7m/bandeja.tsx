@@ -6,11 +6,13 @@
  */
 import Link from 'next/link';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { formatearCantidad, type Conversacion, type Grupo, type TipoConversacion } from '@clover/datos-rifadores';
+import { formatearCantidad, formatearFecha, type Conversacion, type Grupo, type TipoConversacion } from '@clover/datos-rifadores';
+import type { NombreIcono } from '@clover/tokens/iconos';
 import { Boton, Buscador, Chip, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { EstadoCentrado, horaAhora, useUltimos } from '@/locales/kit';
+import { EstadoCentrado, horaAhora, useCelular, useUltimos } from '@/locales/kit';
 import { Av, AvatarIA, Caja, CajaGrupo, MenuMas, cuandoCorto, plural, useAvisos, type FilaMas } from './comun';
+import { FilaDeslizable, type AccionDeslizar } from './deslizable';
 import { useMensajesNuevos } from './en-vivo';
 import { DialogoBloquear, DialogoReportar } from './dialogos';
 import { bandeja, conCambios, useAjustar, useBandeja } from './estado-bandeja';
@@ -29,6 +31,13 @@ const SIN_FILAS: Record<Exclude<Filtro, 'todos'>, { titulo: string; texto: strin
   canal: { titulo: 'Aún no tienes canales', texto: 'Cada rifa en venta tiene su canal. Se crea solo cuando empiezan las ventas.' },
   grupo: { titulo: 'Aún no tienes grupos', texto: 'Sirven para conversar con quienes te siguen.' },
   comprador: { titulo: 'Nadie te ha escrito', texto: 'Cuando alguien te escriba, lo ves aquí.' },
+};
+
+/** En celular, lo mismo con la forma y las palabras de la app. */
+const SIN_FILAS_CELULAR: Record<Exclude<Filtro, 'todos'>, { icono: NombreIcono; titulo: string; texto: string }> = {
+  canal: { icono: 'canal', ...SIN_FILAS.canal },
+  grupo: { icono: 'usuarios', ...SIN_FILAS.grupo },
+  comprador: { icono: 'mensajes', titulo: 'Ningún comprador te ha escrito', texto: SIN_FILAS.comprador.texto },
 };
 
 export interface OpcionesLista {
@@ -129,7 +138,8 @@ export function EstadoSinResultados({ l, nivel = 2 }: { l: Lista; nivel?: 1 | 2 
 }
 
 export function EstadoErrorMensajes({ alReintentar }: { alReintentar: () => void }) {
-  return <EstadoCentrado tono="error" nivel={2} titulo="No pudimos cargar tus mensajes" texto="Siguen guardados. Vuelve a intentar." acciones={<Boton onClick={alReintentar}>Reintentar</Boton>} />;
+  const celular = useCelular();
+  return <EstadoCentrado tono="error" nivel={2} {...(celular ? { icono: 'sin-red' as const } : {})} titulo="No pudimos cargar tus mensajes" texto="Siguen guardados. Vuelve a intentar." acciones={<Boton onClick={alReintentar}>Reintentar</Boton>} />;
 }
 
 export function EstadoSinMensajes({ rifa }: { rifa: string | null }) {
@@ -160,6 +170,7 @@ export function Bandeja({ aviso, ...opciones }: OpcionesLista & { aviso?: ReactN
 export function ListaMensajes({ l, aviso, centro }: { l: Lista; aviso?: ReactNode; centro?: boolean }) {
   const tira = useRef<HTMLDivElement>(null);
   const repo = useRepositorio();
+  const celular = useCelular();
   const { mostrar, dibujo } = useAvisos();
   const [persona, setPersona] = useState<{ c: Conversacion; que: 'reportar' | 'bloquear' } | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -189,8 +200,19 @@ export function ListaMensajes({ l, aviso, centro }: { l: Lista; aviso?: ReactNod
       ...(c.tipo === 'comprador' && !l.bloqueadas.some((b) => b.id === c.id) ? [{ icono: 'bloquear' as const, texto: 'Bloquear', alElegir: () => setPersona({ c, que: 'bloquear' }) }] : []),
     ];
   };
+  /** Lo que aparece al deslizar la fila en celular. */
+  const deslizar = (c: Conversacion): { izquierda?: AccionDeslizar; derecha: AccionDeslizar[] } =>
+    l.vista === 'archivados'
+      ? { derecha: [{ texto: 'Volver a Mensajes', icono: 'mensajes', alElegir: () => archivar(c, false) }] }
+      : {
+          izquierda: { texto: c.sinLeer ? 'Leída' : 'No leída', icono: 'check', alElegir: () => void ajustar(c, { noLeida: !c.sinLeer }) },
+          derecha: [
+            { texto: c.silenciada ? 'Con aviso' : 'Silenciar', icono: c.silenciada ? 'volumen' : 'silencio', alElegir: () => silenciar(c) },
+            ...(c.tipo === 'canal' || administro(c) ? [] : [{ texto: 'Archivar', icono: 'archivar' as const, oscura: true, alElegir: () => archivar(c) }]),
+          ],
+        };
   const fila = (c: Conversacion) => (
-    <FilaConversacion key={c.id} c={c} hoy={d?.hoy ?? ''} q={l.vista === 'bandeja' ? l.q : ''} abierta={l.abierta === c.id} silenciada={Boolean(c.silenciada)} opciones={opcionesDe(c)} {...(c.tipo === 'grupo' && d ? { grupo: d.grupos.find((g) => conversacionDeGrupo(g, [c])) } : {})} />
+    <FilaConversacion key={c.id} {...(celular ? { deslizar: deslizar(c) } : {})} c={c} hoy={d?.hoy ?? ''} q={l.vista === 'bandeja' ? l.q : ''} abierta={l.abierta === c.id} silenciada={Boolean(c.silenciada)} opciones={opcionesDe(c)} {...(c.tipo === 'grupo' && d ? { grupo: d.grupos.find((g) => conversacionDeGrupo(g, [c])) } : {})} />
   );
 
   const capas = (
@@ -241,7 +263,9 @@ export function ListaMensajes({ l, aviso, centro }: { l: Lista; aviso?: ReactNod
           </button>
           <h1>{bloqueados ? 'Bloqueados' : 'Archivados'}</h1>
         </div>
-        {filas.length ? (
+        {celular && bloqueados ? (
+          <BloqueadosCelular avisar={mostrar} alCambiar={l.recargar} />
+        ) : filas.length ? (
           <>
             <ul className="rw-m-filas">
               {bloqueados
@@ -274,6 +298,8 @@ export function ListaMensajes({ l, aviso, centro }: { l: Lista; aviso?: ReactNod
             </ul>
             <p className="rw-m-apoyo">{bloqueados ? 'No te pueden escribir. Sus boletos siguen vigentes.' : 'Si te escriben, vuelven a Mensajes.'}</p>
           </>
+        ) : celular ? (
+          <EstadoCentrado nivel={2} icono="archivar" titulo="No tienes conversaciones archivadas" texto="Desliza una conversación en Mensajes para guardarla aquí." />
         ) : (
           <SinFilas titulo={bloqueados ? 'No has bloqueado a nadie' : 'No tienes conversaciones archivadas'} texto={bloqueados ? 'A quien bloquees lo puedes desbloquear desde aquí.' : 'Archiva una conversación desde sus opciones para guardarla aquí.'} />
         )}
@@ -283,7 +309,7 @@ export function ListaMensajes({ l, aviso, centro }: { l: Lista; aviso?: ReactNod
   }
 
   const filtros = [...FILTROS].sort((a, b) => Number(b.id === l.filtro) - Number(a.id === l.filtro));
-  const grupos = l.filtro === 'grupo' && !l.q && d ? d.grupos.filter((g) => !conversacionDeGrupo(g, d.conversaciones)) : [];
+  const grupos = l.filtro === 'grupo' && !l.q && d && !celular ? d.grupos.filter((g) => !conversacionDeGrupo(g, d.conversaciones)) : [];
   return (
     <>
       <div className="rw-m-titulo">
@@ -299,7 +325,8 @@ export function ListaMensajes({ l, aviso, centro }: { l: Lista; aviso?: ReactNod
               href: '/respuestas-automaticas',
               ...(d && d.automaticas !== null ? { apoyo: d.automaticas ? `Encendidas para ${plural(d.automaticas, 'rifa', 'rifas')}` : 'Apagadas' } : {}),
             },
-            { icono: 'usuarios', texto: 'Grupos', href: '/mensajes/grupos', ...(d ? { apoyo: plural(d.grupos.length, 'grupo', 'grupos') } : {}) },
+            // En celular, como en la app, a los grupos se llega por su filtro y por Perfil.
+            ...(celular ? [] : [{ icono: 'usuarios' as const, texto: 'Grupos', href: '/mensajes/grupos', ...(d ? { apoyo: plural(d.grupos.length, 'grupo', 'grupos') } : {}) }]),
             { icono: 'archivar', texto: 'Archivados', apoyo: plural(l.archivadas.length, 'conversación', 'conversaciones'), alElegir: () => l.setVista('archivados') },
             { icono: 'bloquear', texto: 'Bloqueados', apoyo: plural(l.bloqueadas.length, 'persona', 'personas'), alElegir: () => l.setVista('bloqueados') },
           ]}
@@ -350,7 +377,7 @@ export function ListaMensajes({ l, aviso, centro }: { l: Lista; aviso?: ReactNod
 
       {d && !l.vacia && !l.q ? (
         <>
-          <div ref={tira} className="rw-m-filtros" role="group" aria-label="Filtrar">
+          <div ref={tira} className={`rw-m-filtros${l.viejo ? ' rw-solo-escritorio' : ''}`} role="group" aria-label="Filtrar">
             {filtros.map((f) => (
               <Chip
                 key={f.id}
@@ -392,6 +419,20 @@ export function ListaMensajes({ l, aviso, centro }: { l: Lista; aviso?: ReactNod
                 </li>
               ))}
             </ul>
+          ) : celular ? (
+            <EstadoCentrado
+              nivel={2}
+              {...SIN_FILAS_CELULAR[l.filtro]}
+              {...(l.filtro === 'grupo'
+                ? {
+                    acciones: (
+                      <Boton href="/mensajes/grupos?estado=crear" comoEnlace={Link}>
+                        Crear un grupo
+                      </Boton>
+                    ),
+                  }
+                : {})}
+            />
           ) : (
             <SinFilas {...SIN_FILAS[l.filtro]}>
               {l.filtro === 'grupo' ? (
@@ -420,6 +461,48 @@ function SinFilas({ titulo, texto, children }: { titulo: string; texto: string; 
       <p>{texto}</p>
       {children}
     </div>
+  );
+}
+
+/** A quiénes bloqueaste y desde cuándo, con la forma de la app. */
+function BloqueadosCelular({ avisar, alCambiar }: { avisar: ReturnType<typeof useAvisos>['mostrar']; alCambiar: () => void }) {
+  const repo = useRepositorio();
+  const carga = useDatos((r) => r.listarBloqueados(), []);
+  const { datos: gente } = useUltimos(carga);
+  if (!gente) return carga.estado === 'error' ? <EstadoErrorMensajes alReintentar={carga.recargar} /> : <ListaCargando />;
+  if (!gente.length) return <EstadoCentrado nivel={2} icono="bloquear" titulo="No has bloqueado a nadie" texto="A quien bloquees lo puedes desbloquear desde aquí." />;
+  return (
+    <>
+      <ul className="rw-m-filas">
+        {gente.map((p) => (
+          <li key={p.persona} className="rw-m-fila rw-m-fila--bloqueada">
+            <Av alias={p.alias} />
+            <span className="rw-m-fila__texto">
+              <b>{p.alias}</b>
+              <span>Bloqueado el {formatearFecha(p.desde)}</span>
+            </span>
+            <Boton
+              compacto
+              variante="secundario"
+              aria-label={`Desbloquear a ${p.alias}`}
+              onClick={() =>
+                void repo.desbloquearPersona(p.persona).then(
+                  () => {
+                    avisar(`Desbloqueaste a ${p.alias}.`);
+                    carga.recargar();
+                    alCambiar();
+                  },
+                  () => avisar(`No pudimos desbloquear a ${p.alias}. Inténtalo de nuevo.`, { icono: 'alerta' }),
+                )
+              }
+            >
+              Desbloquear
+            </Boton>
+          </li>
+        ))}
+      </ul>
+      <p className="rw-m-apoyo">No te pueden escribir. Sus boletos siguen vigentes.</p>
+    </>
   );
 }
 
@@ -469,40 +552,53 @@ function Resaltado({ texto, q }: { texto: string; q: string }) {
   );
 }
 
-function FilaConversacion({ c, hoy, q, abierta, silenciada, opciones, grupo }: { c: Conversacion; hoy: string; q: string; abierta: boolean; silenciada: boolean; opciones: FilaMas[]; grupo?: Grupo | undefined }) {
+function FilaConversacion({ c, hoy, q, abierta, silenciada, opciones, grupo, deslizar }: { /** Solo en celular. */ deslizar?: { izquierda?: AccionDeslizar; derecha: AccionDeslizar[] }; c: Conversacion; hoy: string; q: string; abierta: boolean; silenciada: boolean; opciones: FilaMas[]; grupo?: Grupo | undefined }) {
   const titulo = c.tipo === 'canal' ? `Canal · ${c.titulo.replace(/ · Canal$/, '')}` : c.titulo;
+  const sinNada = deslizar ? (c.tipo === 'canal' ? 'Aún sin novedades' : 'Aún no hay mensajes') : 'Todavía no hay mensajes';
+  const caja = useRef<HTMLLIElement>(null);
+  const abrirOpciones = () => caja.current?.querySelector<HTMLElement>('[aria-expanded="false"]')?.click();
+  const enlace = (
+    <Link href={grupo && c.tipo === 'grupo' ? `/mensajes/grupos?grupo=${grupo.id}` : `/mensajes/${c.id}`} onClick={() => bandeja.marcar(c, 0)} {...(abierta ? { 'aria-current': 'true' as const } : {})}>
+      {c.tipo === 'comprador' ? <Av alias={c.titulo} foto={c.foto} /> : c.tipo === 'grupo' ? <CajaGrupo grupo={{ id: c.id, conFoto: Boolean(c.foto), ...(c.foto ? { foto: c.foto } : {}) }} lado={48} /> : <Caja icono="canal" tono="pino" />}
+      <span className="rw-m-fila__texto">
+        <b>
+          <Resaltado texto={titulo} q={q} />
+        </b>
+        <span>
+          {c.ultimo ? <Resaltado texto={c.ultimo} q={q} /> : sinNada}
+        </span>
+      </span>
+      <span className="rw-m-fila__lado">
+        <time dateTime={c.instante}>{cuandoCorto(c.instante, hoy)}</time>
+        {c.sinLeer > 0 ? (
+          <span className="rw-m-cuenta" role="img" aria-label={`${c.sinLeer} sin leer`}>
+            {c.sinLeer}
+          </span>
+        ) : silenciada ? (
+          <Icono nombre="silencio" tamano={16} etiqueta="Silenciada" />
+        ) : null}
+      </span>
+    </Link>
+  );
   return (
     <li
+      ref={caja}
       className="rw-m-fila"
       data-elegida={abierta || undefined}
       data-sin-leer={c.sinLeer > 0 || undefined}
       // Clic derecho, o mantener el dedo: las mismas opciones del botón.
       onContextMenu={(e) => {
         e.preventDefault();
-        e.currentTarget.querySelector<HTMLElement>('[aria-expanded="false"]')?.click();
+        abrirOpciones();
       }}
     >
-      <Link href={grupo && c.tipo === 'grupo' ? `/mensajes/grupos?grupo=${grupo.id}` : `/mensajes/${c.id}`} onClick={() => bandeja.marcar(c, 0)} {...(abierta ? { 'aria-current': 'true' as const } : {})}>
-        {c.tipo === 'comprador' ? <Av alias={c.titulo} foto={c.foto} /> : c.tipo === 'grupo' ? <CajaGrupo grupo={{ id: c.id, conFoto: Boolean(c.foto), ...(c.foto ? { foto: c.foto } : {}) }} lado={48} /> : <Caja icono="canal" tono="pino" />}
-        <span className="rw-m-fila__texto">
-          <b>
-            <Resaltado texto={titulo} q={q} />
-          </b>
-          <span>
-            {c.ultimo ? <Resaltado texto={c.ultimo} q={q} /> : 'Todavía no hay mensajes'}
-          </span>
-        </span>
-        <span className="rw-m-fila__lado">
-          <time dateTime={c.instante}>{cuandoCorto(c.instante, hoy)}</time>
-          {c.sinLeer > 0 ? (
-            <span className="rw-m-cuenta" role="img" aria-label={`${c.sinLeer} sin leer`}>
-              {c.sinLeer}
-            </span>
-          ) : silenciada ? (
-            <Icono nombre="silencio" tamano={16} etiqueta="Silenciada" />
-          ) : null}
-        </span>
-      </Link>
+      {deslizar ? (
+        <FilaDeslizable {...deslizar} alMantener={abrirOpciones}>
+          {enlace}
+        </FilaDeslizable>
+      ) : (
+        enlace
+      )}
       <MenuMas className="rw-m-fila__mas" etiqueta={`Opciones de ${titulo}`} titulo={titulo} filas={opciones} variante="normal" lado="izquierda" />
     </li>
   );

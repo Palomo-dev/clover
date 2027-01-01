@@ -14,6 +14,10 @@ import '../estilos/f3.css';
 import '../estilos/tanda2-crear.css';
 import '../estilos/tanda2-cuenta.css';
 import '../estilos/vivo.css';
+import '../estilos/celular-alta.css';
+import '../estilos/celular-crear.css';
+import '../estilos/celular-rifa.css';
+import '../estilos/celular-cuenta.css';
 import { Proveedores } from './proveedores';
 
 export const metadata: Metadata = {

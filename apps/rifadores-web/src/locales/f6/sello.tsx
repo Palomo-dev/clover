@@ -11,11 +11,13 @@ import { formatearCantidad, formatearFecha, formatearHora, type Conversacion, ty
 import { SELLO_MOTO_DEMORADOS } from '@clover/datos-rifadores/ejemplo';
 import { Boton, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { AvisoFlotante, CabeceraRifa, Cargando, EsqueletoRifa, EstadoCentrado, Migas, rutasDeRifa } from '@/locales/kit';
+import { AvisoFlotante, CabeceraRifa, Cargando, EsqueletoRifa, EstadoCentrado, Migas, rutasDeRifa, useCelular } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { copiarTexto, rutaConversacion, useRifaId } from './comunes';
 import { descargar as bajarDelServidor } from '@/datos/descargas';
+import { MarcoEsperaApp, MarcoRifaApp } from './celular/marco-rifa';
+import { SelloCelular, SinSelloCelular } from './celular/sello';
 import { bajarArchivo, FilaPanel, ListaPanel } from './panel-piezas';
 
 const TITULO = 'Sello de tus boletos';
@@ -42,8 +44,26 @@ export function SelloRifa() {
   }, [id]);
   const tecnico = useSearchParams().get('vista') === 'tecnico';
   const atras = `/rifas/${encodeURIComponent(id)}`;
+  const celular = useCelular();
+  const fallo = variante === 'error' || datos.estado === 'error';
 
-  if (variante === 'error' || datos.estado === 'error') {
+  if (celular && (fallo || variante === 'cargando' || datos.estado !== 'listo')) {
+    return (
+      <MarcoEsperaApp
+        id={id}
+        titulo=""
+        grande={TITULO}
+        {...(fallo ? { error: 'No pudimos cargar el sello' } : {})}
+        texto="Tus boletos se siguen sellando solos. Revisa tu conexión e intenta de nuevo."
+        alReintentar={datos.recargar}
+        cargando="Cargando el sello de tus boletos"
+        bloque={120}
+        filas={2}
+      />
+    );
+  }
+
+  if (fallo) {
     return (
       <Marco activo="rifas" celular={{ atras }}>
         <EstadoCentrado
@@ -78,6 +98,13 @@ export function SelloRifa() {
   const canal = rutaConversacion(conversaciones, (c) => c.tipo === 'canal' && c.rifaId === rifa.id);
   const resumen = rutasDeRifa(rifa).resumen;
   const verTecnico = tecnico && !!sello;
+  if (celular) {
+    return (
+      <MarcoRifaApp rifa={rifa} tono={null} titulo={verTecnico ? 'Detalle técnico' : ''} atras={verTecnico ? `${resumen}/sello` : resumen} aire={24}>
+        {!sello || sello.vendidos === 0 ? <SinSelloCelular /> : <Sello rifa={rifa} sello={sello} hoy={hoy} tecnico={tecnico} />}
+      </MarcoRifaApp>
+    );
+  }
   return (
     <Marco activo="rifas" celular={verTecnico ? { titulo: 'Detalle técnico', atras: `${resumen}/sello` } : { atras }}>
       <CabeceraRifa rifa={rifa} activa="resumen" canal={canal} />
@@ -119,6 +146,7 @@ function Dos({ principal, lateral }: { principal: ReactNode; lateral: ReactNode 
 
 function Sello({ rifa, sello, hoy, tecnico }: { rifa: Rifa; sello: SelloBoletos; hoy: string; tecnico: boolean }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const [aviso, setAviso] = useState<string | null>(null);
   const [descargando, setDescargando] = useState(false);
   const todos = sello.sellados >= sello.vendidos;
@@ -159,15 +187,24 @@ function Sello({ rifa, sello, hoy, tecnico }: { rifa: Rifa; sello: SelloBoletos;
   const cuandoVuelve = (instante: string) => `Vuelve a intentar ${instante.slice(0, 10) === hoy ? 'hoy' : `el ${formatearFecha(instante)}`} a las ${formatearHora(instante)}`;
   const flotante = aviso ? <AvisoFlotante texto={aviso} icono={aviso.startsWith('No pudimos') ? 'alerta' : 'check'} alCerrar={() => setAviso(null)} /> : null;
 
+  const filas: [string, string][] = [
+    ...(sello.ultimoSello ? [['Último sello', fechaYHora(sello.ultimoSello)] as [string, string]] : []),
+    ['Sellados', formatearCantidad(sello.sellados)],
+    ['En camino', formatearCantidad(sello.sellando)],
+    ['Con sello demorado', formatearCantidad(sello.demorados)],
+    ...(intentos ? [['Intentos por boleto', `Hasta ${intentos}`] as [string, string]] : []),
+    ['Red', 'Registro público'],
+  ];
+
+  if (celular) {
+    return (
+      <>
+        <SelloCelular rifa={rifa} sello={sello} filas={filas.map(([c, v]) => [c === 'Con sello demorado' ? 'Demorados' : c, v])} tecnico={tecnico} pct={pct} descargando={descargando} alDescargar={() => void descargar()} alCompartir={() => void compartirVerificador()} />
+        {flotante}
+      </>
+    );
+  }
   if (tecnico) {
-    const filas: [string, string][] = [
-      ...(sello.ultimoSello ? [['Último sello', fechaYHora(sello.ultimoSello)] as [string, string]] : []),
-      ['Sellados', formatearCantidad(sello.sellados)],
-      ['En camino', formatearCantidad(sello.sellando)],
-      ['Con sello demorado', formatearCantidad(sello.demorados)],
-      ...(intentos ? [['Intentos por boleto', `Hasta ${intentos}`] as [string, string]] : []),
-      ['Red', 'Registro público'],
-    ];
     return (
       <>
         <Dos

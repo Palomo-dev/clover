@@ -37,7 +37,7 @@ import {
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Boton, Etiqueta, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Cargando, Dialogo, Esqueleto } from '@/locales/kit';
+import { Cargando, Dialogo, Esqueleto, useCelular } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
 import { AsistentePasos } from './asistente-pasos';
 import { Calendario } from './calendario';
@@ -102,6 +102,13 @@ export function horasPosibles(desde = '00:00', hasta = '23:30', paso = 30): stri
   return horas;
 }
 
+/** La hora que se escribe en celular, como en la app: «8:05» → «08:05»; `null` si no es una hora. */
+export function leerHora(texto: string): string | null {
+  const m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(texto);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  return `${m[1]?.padStart(2, '0')}:${m[2]}`;
+}
+
 /** «YouTube y Facebook»; «A, B y C». */
 function unirLista(xs: readonly string[]): string {
   return xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`;
@@ -130,6 +137,7 @@ function fechaCorta(f: string): string {
 function AsiSale({ t, tipo }: { t: TamanoRifa; tipo: TipoSorteo }) {
   const n = t.regla.tipo === 'ultimas-cifras' ? t.regla.cifras : 0;
   const mayor = '5427';
+  const celular = useCelular();
   const num = (x: number) => formatearBoleto(x, t.cifras).replace('N.º ', '');
   const cuenta = n && tipo === 'loteria' ? mayor.slice(-n) : '';
   return (
@@ -146,14 +154,16 @@ function AsiSale({ t, tipo }: { t: TamanoRifa; tipo: TipoSorteo }) {
             <i>→</i>
             <b>{num(Number(cuenta))}</b>
           </div>
-          <p>Cuentan las {n} últimas cifras del premio mayor.</p>
+          <p>{celular && n === mayor.length ? `Cuentan las ${n} cifras del premio mayor.` : `Cuentan las ${n} últimas cifras del premio mayor.`}</p>
         </>
       ) : (
         <p>Gana el boleto que coincide con las últimas cifras del número al azar que Clover pide a la hora del sorteo.</p>
       )}
-      <p>
-        Tus boletos van del {num(0)} al {num(t.boletos - 1)}.
-      </p>
+      {celular ? null : (
+        <p>
+          Tus boletos van del {num(0)} al {num(t.boletos - 1)}.
+        </p>
+      )}
     </section>
   );
 }
@@ -182,12 +192,12 @@ interface PropsTipo {
   /** Por qué no se puede elegir. */
   motivo?: string;
   alElegir: () => void;
-  alVer: () => void;
+  alVer?: () => void;
   children?: ReactNode;
 }
 
 /** Una de las dos formas de elegir al ganador, como radio del grupo «¿Cómo se elige al ganador?». */
-function OpcionTipo({ id, icono, titulo, elegida, apagada, pronto, puntos, motivo, alElegir, alVer, children }: PropsTipo) {
+export function OpcionTipo({ id, icono, titulo, elegida, apagada, pronto, puntos, motivo, alElegir, alVer, children }: PropsTipo) {
   return (
     <div className={`rw-c-tarjeta rw-c-tipo${elegida ? ' is-elegida' : ''}${apagada && !pronto ? ' is-apagada' : ''}`}>
       <button type="button" role="radio" aria-checked={elegida} aria-labelledby={`${id}-t`} aria-describedby={`${id}-d`} {...(apagada ? { 'aria-disabled': true } : {})} onClick={alElegir}>
@@ -211,7 +221,7 @@ function OpcionTipo({ id, icono, titulo, elegida, apagada, pronto, puntos, motiv
           </ul>
         ) : null}
       </div>
-      {!motivo && !elegida ? (
+      {!motivo && !elegida && alVer ? (
         <Enlace onClick={alVer} etiqueta={`Ver qué implica: ${titulo.toLowerCase()}`}>
           Ver qué implica
         </Enlace>
@@ -223,6 +233,7 @@ function OpcionTipo({ id, icono, titulo, elegida, apagada, pronto, puntos, motiv
 
 /** «Dos formas de sortear»: las dos, lado a lado, y lo que implica cada una. */
 function DialogoFormas({ dias, maximoLoteria, maximo, redes, costo, alCerrar }: { dias: number; maximoLoteria: number; maximo: number; redes: readonly string[]; costo: number | null; alCerrar: () => void }) {
+  const celular = useCelular();
   return (
     <Dialogo abierto alCerrar={alCerrar} titulo="Dos formas de sortear" pie={<Boton onClick={alCerrar}>Entendido</Boton>}>
       <div className="rw-c-formas">
@@ -241,12 +252,16 @@ function DialogoFormas({ dias, maximoLoteria, maximo, redes, costo, alCerrar }: 
           <p>El día que quieras</p>
           <p>Clover lo conduce y publica</p>
           <p>La prueba queda pública</p>
-          {costo !== null ? <p>Cuesta {sinCortar(formatearPesos(costo))} por sorteo</p> : null}
+          {costo !== null ? <p>{`${celular ? '' : 'Cuesta '}${sinCortar(formatearPesos(costo))} por sorteo`}</p> : null}
         </section>
       </div>
-      <p className="rw-c-pequeno">
-        En las dos, el sorteo va a más de {dias} días. Al azar, la transmisión en vivo es obligatoria, en Clover y en al menos dos redes{redes.length ? `: ${unirLista(redes)}` : ''}. Cuando aprobemos la rifa recibes un enlace único para compartirlo.
-      </p>
+      {celular ? (
+        <Nota>{`En las dos, el sorteo va a más de ${dias} días. Al azar, la transmisión en vivo es obligatoria, en Clover y en al menos dos redes. Cuando aprobemos tu rifa te damos el enlace para compartirla.`}</Nota>
+      ) : (
+        <p className="rw-c-pequeno">
+          En las dos, el sorteo va a más de {dias} días. Al azar, la transmisión en vivo es obligatoria, en Clover y en al menos dos redes{redes.length ? `: ${unirLista(redes)}` : ''}. Cuando aprobemos la rifa recibes un enlace único para compartirlo.
+        </p>
+      )}
     </Dialogo>
   );
 }
@@ -256,6 +271,7 @@ export function R9Sorteo() {
   const repo = useRepositorio();
   const router = useRouter();
   const variante = useVariante();
+  const celular = useCelular();
   const { borrador: b, reglas } = a;
   const hoy = a.hoy;
   const primera = primeraFechaPosible(hoy, reglas ? diasCalendario(reglas) : 0);
@@ -272,13 +288,19 @@ export function R9Sorteo() {
   // Lo elegido con el otro tipo, para verlo como estaba al volver (no se borra hasta guardar otra cosa).
   const [conLoteria, setConLoteria] = useState<Partial<BorradorRifa> | null>(null);
   const [conAleatorio, setConAleatorio] = useState<Partial<BorradorRifa> | null>(null);
+  /** Lo que se escribe en «Hora» en celular; `null`, lo del borrador. */
+  const [horaEscrita, setHoraEscrita] = useState<string | null>(null);
   const [avisarme, setAvisarme] = useState<'enviando' | 'listo' | 'error' | null>(null);
   const aplicada = useRef(false);
 
   // Mesa TR1b: la rifa de 100.000 boletos a $ 2.000 con el sorteo el 05/02/2027 a las 20:00 (diseno/sorteo/ENTREGA.md).
   useEffect(() => {
-    if (variante !== 'aleatorio' || aplicada.current || a.estado !== 'listo') return;
+    if (!['aleatorio', 'sin-loteria', 'sin-fecha'].includes(variante) || aplicada.current || a.estado !== 'listo') return;
     aplicada.current = true;
+    if (variante !== 'aleatorio') {
+      a.cambiar((x) => (variante === 'sin-fecha' ? quitar(x, 'fechaSorteo', 'cierreVentas') : quitar(x, 'loteria', 'fechaSorteo', 'cierreVentas')));
+      return;
+    }
     a.cambiar((x) => ({
       ...quitar(x, 'loteria', 'cierreVentas'),
       premio: { ...x.premio, nombre: 'Yamaha Tracer 9 GT 2027', valor: 82_000_000 },
@@ -325,6 +347,7 @@ export function R9Sorteo() {
 
   const elegirTipo = (t: TipoSorteo) => {
     if (t === tipo) return;
+    setHoraEscrita(null);
     // El motivo ya está escrito en la tarjeta apagada.
     if (t === 'aleatorio' ? !aleatorioDisponible : !loteriaPermitida) return;
     setError(null);
@@ -384,6 +407,15 @@ export function R9Sorteo() {
     if (f < primera) setAviso(`El ${formatearFecha(f)} está muy cerca. La primera fecha posible es el ${formatearFecha(primera)}.`);
   };
 
+  /** En celular la hora se escribe: solo llega al borrador cuando es una hora. */
+  const escribirHora = (texto: string) => {
+    setHoraEscrita(texto);
+    setError(null);
+    const h = leerHora(texto);
+    if (h) fijarAleatorio({ horaSorteo: h });
+    else if (horaA) a.cambiar((x) => quitar(x, 'horaSorteo', 'cierreVentas'));
+  };
+
   const validar = () => {
     if (!tipo) return false;
     if (tipo === 'aleatorio') {
@@ -393,12 +425,12 @@ export function R9Sorteo() {
         return false;
       }
       if (!horaA) {
-        setError('Elige la hora del sorteo.');
+        setError(!celular ? 'Elige la hora del sorteo.' : horaEscrita?.trim() ? 'Escribe la hora así: hh:mm.' : 'Escribe la hora.');
         document.getElementById('r9-hora')?.focus();
         return false;
       }
       if (minutos(horaA) < minutos(desde) || minutos(horaA) > minutos(hasta)) {
-        setError(`Elige una hora entre las ${desde} y las ${hasta}.`);
+        setError(celular ? `Entre las ${desde} y las ${hasta}.` : `Elige una hora entre las ${desde} y las ${hasta}.`);
         return false;
       }
       a.cambiar((x) => ({ ...quitar(x, 'loteria'), tipoSorteo: 'aleatorio' }));
@@ -436,7 +468,7 @@ export function R9Sorteo() {
   const cierreConRegla = reglas?.cierreVentas?.regla === 'dia_habil_anterior' ? ', el día hábil anterior' : '';
   const textoVentas = fecha && cierreInstante ? `Las ventas cierran el ${formatearFecha(cierreInstante)} a las ${formatearHora(cierreInstante)}${cierreConRegla}.` : reglas ? reglaCierre(reglas).texto : '';
   const errorFecha = error === 'Elige la fecha del sorteo.' ? error : null;
-  const errorHora = error && /hora/.test(error) ? error : null;
+  const errorHora = error && /hora|^Entre las/.test(error) ? error : null;
   const sinForma = tipo === null;
   const cantidad = b.boletos ? formatearCantidad(b.boletos) : '';
 
@@ -466,7 +498,15 @@ export function R9Sorteo() {
       <ErrorTexto>{errorFecha}</ErrorTexto>
     </>
   );
-  const explica = reglas ? (
+  const revision = reglas?.diasRevisionEsperados ?? 0;
+  const explica = celular ? (
+    // Como en la app: solo mientras falta la fecha.
+    fecha || errorFecha || !primeraPosible ? null : (
+      <p className="rw-c-pequeno rw-c-explica" id="r9-explica">
+        {`Más de ${dias} días${revision ? ` después de la revisión, que toma unos ${revision}` : ' desde hoy'}. La primera posible es el ${formatearFecha(primeraPosible)}.`}
+      </p>
+    )
+  ) : reglas ? (
     <p className="cl-campo__ayuda" id="r9-explica">
       {textoDiasSolicitud(reglas)} {primeraPosible ? `La primera posible es el ${formatearFecha(primeraPosible)}. ` : ''}Si la revisión se demora, la fecha puede tener que cambiar.
     </p>
@@ -495,7 +535,7 @@ export function R9Sorteo() {
                 <p className="rw-c-tu-sorteo__cierre">{textoVentas}</p>
               </section>
             ) : null}
-            {tamano && tipo ? <AsiSale t={tamano} tipo={tipo} /> : null}
+            {tamano && tipo && !(celular && tipo === 'aleatorio') ? <AsiSale t={tamano} tipo={tipo} /> : null}
           </div>
         )
       }
@@ -533,7 +573,7 @@ export function R9Sorteo() {
             elegida={tipo === 'loteria'}
             apagada={!loteriaPermitida}
             {...(loteriaPermitida ? {} : { motivo: motivoLoteria })}
-            puntos={['Gana el que coincide con las últimas cifras', 'La lotería lo juega y lo transmite', 'Clover confirma el resultado en dos fuentes y lo publica']}
+            puntos={['Gana el que coincide con las últimas cifras', 'La lotería lo juega y lo transmite', celular ? 'Clover registra el número desde dos fuentes' : 'Clover confirma el resultado en dos fuentes y lo publica']}
             alElegir={() => elegirTipo('loteria')}
             alVer={() => setCapa('formas')}
           />
@@ -609,7 +649,7 @@ export function R9Sorteo() {
           </div>
           {lot ? (
             <div className={`cl-campo${errorFecha ? ' is-error' : ''}`}>
-              <h2 className="rw-c-rotulo" id="r9-cuando">
+              <h2 className={celular && cambio ? 'cl-solo-lector' : 'rw-c-rotulo'} id="r9-cuando">
                 ¿Cuándo se sortea?
               </h2>
               {explica}
@@ -650,6 +690,12 @@ export function R9Sorteo() {
               <label className="cl-campo__etiqueta" htmlFor="r9-hora">
                 Hora
               </label>
+              {celular ? (
+                <span className="cl-entrada">
+                  <input id="r9-hora" type="text" inputMode="text" autoComplete="off" maxLength={5} placeholder="20:00" value={horaEscrita ?? horaA ?? ''} aria-describedby={errorHora ? 'r9-hora-error' : 'r9-hora-ayuda'} {...(errorHora ? { 'aria-invalid': true } : {})} onChange={(e) => escribirHora(e.target.value)} />
+                  <Icono nombre="reloj" tamano={20} />
+                </span>
+              ) : (
               <span className="cl-entrada">
                 <select
                   id="r9-hora"
@@ -671,6 +717,7 @@ export function R9Sorteo() {
                 </select>
                 <Icono nombre="reloj" tamano={20} />
               </span>
+              )}
               {errorHora ? (
                 <ErrorTexto id="r9-hora-error">{errorHora}</ErrorTexto>
               ) : (
@@ -681,14 +728,14 @@ export function R9Sorteo() {
             </div>
             <div className="cl-campo">
               <span className="cl-campo__etiqueta">Transmite</span>
-              <span className="cl-entrada">
+              <span className="cl-entrada rw-c-transmite">
                 <span className="rw-c-fijo">Clover</span>
-                <Icono nombre="candado" tamano={20} />
+                <Icono nombre="candado" tamano={celular ? 16 : 20} />
               </span>
-              <p className="cl-campo__ayuda">Y al menos dos redes{redes.length ? `: ${unirLista(redes)}` : ''}</p>
+              <p className="cl-campo__ayuda">Y al menos dos redes{redes.length && !celular ? `: ${unirLista(redes)}` : ''}</p>
             </div>
           </div>
-          {costo !== null ? <Nota>{`Costo del sorteo: ${formatearPesos(costo)}. Se suma a lo que pagas al enviar la rifa.`}</Nota> : null}
+          {costo !== null && !celular ? <Nota>{`Costo del sorteo: ${formatearPesos(costo)}. Se suma a lo que pagas al enviar la rifa.`}</Nota> : null}
         </>
       ) : null}
     </AsistentePasos>

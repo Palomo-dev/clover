@@ -94,7 +94,7 @@ describe('R24 · canal', () => {
     if (!conv) throw new Error('Falta CV-canal en los datos de ejemplo');
     const antes = (await repo.listarMensajes('CV-canal')).length;
     conRepo(<PantallaCanal conv={conv} />, repo);
-    fireEvent.click((await screen.findAllByRole('button', { name: /¿Qué les cuentas|Escribir una novedad|Escribe una novedad/ }))[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: /Escribe aquí|Escribir una novedad/ }))[0]!);
     const campo = await screen.findByRole('textbox');
     fireEvent.change(campo, { target: { value: 'Escríbanme al 3001234567' } });
     const publicar = () => screen.getByRole('button', { name: /^Publicar/ }) as HTMLButtonElement;

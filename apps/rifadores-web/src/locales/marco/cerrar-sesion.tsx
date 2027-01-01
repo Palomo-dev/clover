@@ -12,6 +12,7 @@ export function DialogoCerrarSesion({ abierto, alCerrar }: { abierto: boolean; a
   const router = useRouter();
   return (
     <Dialogo
+      className="rw-cta-centro"
       abierto={abierto}
       alCerrar={alCerrar}
       titulo="¿Cerrar sesión?"

@@ -6,16 +6,17 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { agruparMiles, type DatosPremio, type NuevoPremioCombo, type PremioCombo } from '@clover/datos-rifadores';
 import { Boton, Casilla, Icono, Selector } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
-import { Dialogo, EstadoCentrado } from '@/locales/kit';
+import { Dialogo, EstadoCentrado, useCelular } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
 import { AsistentePasos } from './asistente-pasos';
+import { CamaraDocumento, PERMISO_PREMIO } from './camara-documento';
 import { formatearMB, leerPesos, mensajeSubida, revisarArchivo } from './comun';
 import { enMayuscula, leerSitio, nombreCorto, textoSitio } from './combo';
 import { DibujoPremio } from './combo-piezas';
 import { useAsistente } from './contexto';
 import { archivoListo, nuevaClave, type ArchivoLocal } from './ejemplo';
-import { CampoForm, describe, ErrorTexto, Nota, useFija } from './piezas';
-import { Archivo, FilaAgregar, MAX_FOTOS, MAX_MB, MAX_NOMBRE, MIN_FOTOS, TIPOS_FOTO, TIPOS_FOTO_NI } from './r7-premio';
+import { BotonElegir, CampoForm, describe, ErrorTexto, ListaOpciones, Nota, useFija } from './piezas';
+import { Archivo, FilaAgregar, MAX_FOTOS, MAX_MB, MAX_NOMBRE, MIN_FOTOS, SeccionFotos, TIPOS_FOTO, TIPOS_FOTO_NI } from './r7-premio';
 
 type Clase = PremioCombo['tipo'];
 export const claseDe = (categoria: string): Clase => (/casa|apart|vivienda|inmueble|lote/i.test(categoria) ? 'vivienda' : /moto|carro|veh/i.test(categoria) ? 'vehiculo' : 'articulo');
@@ -105,13 +106,27 @@ export function PremioDelCombo() {
   const { premioId } = useParams<{ premioId: string }>();
   const categoria = useSearchParams().get('categoria') ?? '';
   const router = useRouter();
+  const celular = useCelular();
   const nuevo = premioId === 'nuevo';
   const premio = a.borrador.combo?.premios.find((p) => p.id === decodeURIComponent(premioId)) ?? null;
   const falta = a.estado === 'listo' && (!a.borrador.combo || (nuevo ? !categoria : !premio));
   if (a.estado !== 'listo' || falta)
     return (
-      <AsistentePasos paso={1} titulo={falta ? 'No encontramos ese premio' : 'Premio'} lateral={null} accion={{ texto: 'Ver el combo', variante: 'principal', alPresionar: () => router.push('/crear/premio?sigue=1') }}>
-        <EstadoCentrado titulo="Puede que ya no esté en el combo" texto="Vuelve a la lista para ver los premios que tienes." />
+      <AsistentePasos celular={{ suelta: true }} {...(celular ? { alAtras: () => router.push('/crear/premio?sigue=1') } : {})} paso={1} titulo={falta ? 'No encontramos ese premio' : 'Premio'} lateral={null} accion={{ texto: 'Ver el combo', variante: 'principal', alPresionar: () => router.push('/crear/premio?sigue=1') }}>
+        {celular && falta ? (
+          <EstadoCentrado
+            icono="premio"
+            titulo="No encontramos ese premio"
+            texto="Puede que ya no esté en el combo."
+            acciones={
+              <Boton bloque onClick={() => router.push('/crear/premio?sigue=1')}>
+                Ver el combo
+              </Boton>
+            }
+          />
+        ) : (
+          <EstadoCentrado titulo="Puede que ya no esté en el combo" texto="Vuelve a la lista para ver los premios que tienes." />
+        )}
       </AsistentePasos>
     );
   return <Formulario key={premioId} premio={nuevo ? null : premio} categoria={premio?.categoria ?? categoria} />;
@@ -123,6 +138,9 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
   const router = useRouter();
   const variante = useVariante();
   const conError = variante === 'error';
+  const celular = useCelular();
+  const [eligeEstado, setEligeEstado] = useState(false);
+  const cerrarEstado = useFija(() => setEligeEstado(false));
   const clase = premio?.tipo ?? claseDe(categoria);
   const [f, setF] = useState<Ficha>(() => (conError ? { ...fichaDe(premio), nombre: '', estado: 'usado', valor: 0 } : fichaDe(premio)));
   const [fotos, setFotos] = useState<ArchivoLocal[]>(() => (premio?.fotosRef ?? []).slice(0, conError ? 1 : MAX_FOTOS).map((r, i) => ({ nombre: `Foto ${i + 1}`, bytes: 0, referencia: r })));
@@ -131,6 +149,7 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const [errorServidor, setErrorServidor] = useState<string | null>(null);
   const [agregando, setAgregando] = useState(variante === 'fotos');
+  const [tomando, setTomando] = useState(false);
   const camara = useRef<HTMLInputElement>(null);
   const galeria = useRef<HTMLInputElement>(null);
   const cerrar = useFija(() => setAgregando(false));
@@ -148,7 +167,7 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
     setFotos(refFotos.current);
     if (refFotos.current.filter(archivoListo).length >= MIN_FOTOS) setErrores((e) => (e.fotos ? { ...e, fotos: undefined } : e));
   };
-  const agregarFotos = (lista: FileList) => {
+  const agregarFotos = (lista: FileList | File[]) => {
     let error: string | null = null;
     for (const x of Array.from(lista).slice(0, MAX_FOTOS - refFotos.current.length)) {
       if (revisarArchivo('foto_premio', x)) {
@@ -177,6 +196,7 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
     const e = revisarPremio(f, clase, listas.length, fotos.some((x) => x.subiendo));
     setErrores(e);
     const primero = (['nombre', 'area', 'habitaciones', 'sitio', 'matricula', 'color', 'estado', 'descripcion', 'valor', 'deudas', 'fotos'] as const).find((k) => e[k]);
+    if (celular && e.fotos) return document.getElementById('premio-fotos')?.focus();
     if (primero) return document.getElementById(`premio-${primero}`)?.focus();
     const datos: NuevoPremioCombo = {
       nombre: f.nombre.trim(),
@@ -195,8 +215,8 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
 
   // Con la variante de error, el foco no se mueve: se ve todo el formulario.
   useEffect(() => {
-    if (!conError) document.getElementById('premio-nombre')?.focus({ preventScroll: true });
-  }, [conError]);
+    if (!conError && !celular) document.getElementById('premio-nombre')?.focus({ preventScroll: true });
+  }, [conError, celular]);
 
   const texto = (campo: 'nombre' | 'color' | 'area' | 'habitaciones' | 'sitio' | 'matricula', etiqueta: string, extra: { ayuda?: string; marcador?: string; numerico?: boolean; maximo?: number; sufijo?: string } = {}) => (
     <CampoForm id={`premio-${campo}`} etiqueta={etiqueta} error={errores[campo]} {...(extra.ayuda ? { ayuda: extra.ayuda } : {})}>
@@ -217,6 +237,21 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
     </CampoForm>
   );
 
+  const estados = [
+    { valor: 'nuevo', etiqueta: femenino ? 'Nueva' : 'Nuevo' },
+    { valor: 'usado', etiqueta: femenino ? 'Usada' : 'Usado' },
+  ];
+  const ponerEstado = (v: string) => {
+    poner({ estado: v as Ficha['estado'] });
+    setErrores((e) => ({ ...e, estado: v === 'usado' ? 'Debe ser nuevo.' : undefined }));
+  };
+  const archivos = (
+    <>
+      {celular && tomando ? <CamaraDocumento titulo="Foto del premio" permiso={PERMISO_PREMIO} alCerrar={() => setTomando(false)} alArchivo={() => (setTomando(false), galeria.current?.click())} alUsar={(x) => (setTomando(false), agregarFotos([x]))} /> : null}
+      <Archivo referencia={camara} etiqueta="Tomar una foto del premio" accept="image/*" camara alElegir={agregarFotos} />
+      <Archivo referencia={galeria} etiqueta="Elegir fotos del premio" accept="image/jpeg,image/png,image/webp" varios alElegir={agregarFotos} />
+    </>
+  );
   const portada = fotos[0];
   const lateral = (
     <section id="premio-fotos" tabIndex={-1} className={`rw-co-fotos${errores.fotos ? ' is-error' : ''}`} aria-label="Sus fotos">
@@ -261,8 +296,7 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
           De {MIN_FOTOS} a {MAX_FOTOS}. Toca una para ponerla de portada.
         </p>
       )}
-      <Archivo referencia={camara} etiqueta="Tomar una foto del premio" accept="image/*" camara alElegir={agregarFotos} />
-      <Archivo referencia={galeria} etiqueta="Elegir fotos del premio" accept="image/jpeg,image/png,image/webp" varios alElegir={agregarFotos} />
+      {archivos}
     </section>
   );
 
@@ -272,20 +306,58 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
       titulo={tituloDe({ nombre: premio?.nombre ?? '', categoria, tipo: clase })}
       alAtras={volver}
       accion={{ texto: 'Guardar el premio', alPresionar: () => void guardar(), cargando: a.guardando, deshabilitada: bloqueado }}
-      lateral={lateral}
+      lateral={celular ? null : lateral}
       etiquetaLateral="Sus fotos"
+      celular={{ suelta: true, sobrePie: <ErrorTexto>{errorServidor}</ErrorTexto> }}
       capas={
-        agregando ? (
+        eligeEstado ? (
+          <Dialogo abierto alCerrar={cerrarEstado} titulo="Estado">
+            <ListaOpciones
+              etiqueta="Estado"
+              opciones={estados.map((o) => ({ clave: o.valor, titulo: o.etiqueta }))}
+              elegida={f.estado || null}
+              alElegir={(v) => {
+                ponerEstado(v);
+                setEligeEstado(false);
+              }}
+            />
+          </Dialogo>
+        ) : agregando ? (
           <Dialogo abierto alCerrar={cerrar} titulo="Agregar fotos">
             <div className="rw-c-agregar">
-              <FilaAgregar icono="camara" titulo="Tomar una foto" alElegir={() => elegirCon(camara)} />
-              <FilaAgregar icono="imagen" titulo="Elegir de mis fotos" detalle={`${TIPOS_FOTO} de hasta ${MAX_MB} MB`} alElegir={() => elegirCon(galeria)} />
+              <FilaAgregar icono="camara" titulo="Tomar una foto" alElegir={() => (celular ? (setAgregando(false), setTomando(true)) : elegirCon(camara))} />
+              <FilaAgregar icono="imagen" titulo="Elegir de mis fotos" detalle={`${TIPOS_FOTO} ${celular ? '' : 'de '}hasta ${MAX_MB} MB`} alElegir={() => elegirCon(galeria)} />
             </div>
           </Dialogo>
         ) : null
       }
     >
       {bloqueado ? <Nota>Este premio ya quedó aprobado: no se cambia.</Nota> : null}
+      {celular ? (
+        <>
+          {archivos}
+          <SeccionFotos
+            id="premio"
+            fotos={fotos}
+            categoria={categoria}
+            error={errorFoto ?? errores.fotos}
+            cuenta
+            bloqueadas={bloqueado}
+            dibujar={(x) => <DibujoPremio premio={{ ...visto, fotosRef: x.referencia ? [x.referencia] : undefined }} foto={x.url} />}
+            alPedir={() => setAgregando(true)}
+            alAgregar={agregarFotos}
+            alQuitar={(i) => ponerFotos((y) => y.filter((_, j) => j !== i))}
+            alMover={(de, al) =>
+              ponerFotos((y) => {
+                const z = [...y];
+                const [m] = z.splice(de, 1);
+                if (m) z.splice(al, 0, m);
+                return z;
+              })
+            }
+          />
+        </>
+      ) : null}
       {texto('nombre', 'Nombre', { marcador: vivienda ? 'Apartamento en Bello' : 'Marca, modelo y año', maximo: MAX_NOMBRE })}
       {vivienda ? (
         <>
@@ -299,28 +371,26 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
       ) : (
         <>
           <div className="rw-co-dos">
-            {texto('color', clase === 'vehiculo' ? 'Color' : 'Color (opcional)', { maximo: 30 })}
+            {texto('color', clase === 'vehiculo' ? 'Color' : celular ? 'Color, si aplica' : 'Color (opcional)', { maximo: 30 })}
             <CampoForm id="premio-estado" etiqueta="Estado" error={errores.estado}>
+              {celular ? (
+                <BotonElegir id="premio-estado" valor={estados.find((o) => o.valor === f.estado)?.etiqueta} marcador="Elige" error={errores.estado} deshabilitado={bloqueado} alAbrir={() => setEligeEstado(true)} />
+              ) : (
               <Selector
                 id="premio-estado"
                 aria-labelledby="premio-estado-et"
                 marcador="Elige"
                 valor={f.estado}
                 deshabilitado={bloqueado}
-                opciones={[
-                  { valor: 'nuevo', etiqueta: femenino ? 'Nueva' : 'Nuevo' },
-                  { valor: 'usado', etiqueta: femenino ? 'Usada' : 'Usado' },
-                ]}
-                alCambiar={(v) => {
-                  poner({ estado: v as Ficha['estado'] });
-                  setErrores((e) => ({ ...e, estado: v === 'usado' ? 'Debe ser nuevo.' : undefined }));
-                }}
+                opciones={estados}
+                alCambiar={ponerEstado}
                 {...describe('premio-estado', errores.estado)}
               />
+              )}
             </CampoForm>
           </div>
           {clase === 'articulo' ? (
-            <CampoForm id="premio-descripcion" etiqueta="Qué incluye" error={errores.descripcion} ayuda={/viaje/i.test(categoria) ? 'Las fechas, los tiquetes, el hotel y lo que no incluye.' : 'Lo que recibe quien gane, con sus accesorios.'}>
+            <CampoForm id="premio-descripcion" etiqueta="Qué incluye" error={errores.descripcion} ayuda={/viaje/i.test(categoria) ? 'Las fechas, los tiquetes, el hotel y lo que no incluye.' : celular ? 'Lo que recibe quien gane.' : 'Lo que recibe quien gane, con sus accesorios.'}>
               <span className="cl-entrada cl-entrada--area">
                 <textarea id="premio-descripcion" rows={3} maxLength={600} disabled={bloqueado} value={f.descripcion} onChange={(e) => poner({ descripcion: e.target.value }, 'descripcion')} {...describe('premio-descripcion', errores.descripcion, true)} />
               </span>
@@ -337,7 +407,7 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
       {clase === 'vehiculo' ? (
         <fieldset className="rw-co-incluye">
           <legend className="rw-co-titulo">Qué incluye</legend>
-          {INCLUYE.filter(([k]) => k !== 'impuesto_rodamiento' || !femenino).map(([k, t]) => (
+          {INCLUYE.filter(([k]) => celular || k !== 'impuesto_rodamiento' || !femenino).map(([k, t]) => (
             <Casilla key={k} marcada={f.incluye.includes(k)} deshabilitado={bloqueado} alCambiar={(v) => poner({ incluye: v ? [...f.incluye, k] : f.incluye.filter((x) => x !== k) })}>
               {t}
             </Casilla>
@@ -346,22 +416,22 @@ function Formulario({ premio, categoria }: { premio: PremioCombo | null; categor
       ) : null}
       {vivienda ? (
         <>
-          <Nota>Tienes 90 días para entregarlo, porque hay que hacer escritura y registro.</Nota>
+          <Nota icono={celular ? 'reloj' : 'info'}>Tienes 90 días para entregarlo, porque hay que hacer escritura y registro.</Nota>
           <Casilla id="premio-deudas" marcada={f.sinDeudas} deshabilitado={bloqueado} alCambiar={(v) => poner({ sinDeudas: v }, 'deudas')} {...(errores.deudas ? { error: errores.deudas } : {})}>
             No tiene hipoteca, embargos ni deudas de administración.
           </Casilla>
           <Casilla marcada={f.sinAdministracion} deshabilitado={bloqueado} alCambiar={(v) => poner({ sinAdministracion: v })}>
-            No paga administración. Así solo te pedimos el paz y salvo del predial.
+            {celular ? 'No paga administración.' : 'No paga administración. Así solo te pedimos el paz y salvo del predial.'}
           </Casilla>
         </>
       ) : null}
-      {errorServidor ? (
+      {errorServidor && !celular ? (
         <p className="rw-c-tarjeta rw-c-fallo" role="alert">
           <Icono nombre="alerta" tamano={24} />
           <span>{enMayuscula(errorServidor)}</span>
         </p>
       ) : null}
-      {bloqueado ? (
+      {bloqueado && !celular ? (
         <Boton variante="secundario" onClick={volver}>
           Ver el combo
         </Boton>

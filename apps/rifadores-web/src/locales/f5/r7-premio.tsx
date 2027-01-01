@@ -6,9 +6,10 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode, type RefOb
 import { agruparMiles, calcularCupo, formatearFecha, formatearHora, HOY, LIMITES_ARCHIVO, type BorradorRifa, type Categoria } from '@clover/datos-rifadores';
 import { Boton, Icono, Ilustracion } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Dialogo, dibujoCategoria } from '@/locales/kit';
+import { Dialogo, dibujoCategoria, useCelular } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
 import { AsistentePasos, useAbrirAsistente } from './asistente-pasos';
+import { CamaraDocumento, PERMISO_PREMIO } from './camara-documento';
 import { formatearMB, leerPesos, mensajeSubida, revisarArchivo } from './comun';
 import { useAsistente, type Cupo } from './contexto';
 import { archivoListo, nuevaClave, type ArchivoLocal } from './ejemplo';
@@ -37,6 +38,9 @@ const NO_SE_PUEDE = [
   'Vivienda sin certificado de tradición a tu nombre, o con hipoteca o embargos',
   'Boletos de otras rifas o loterías',
 ];
+
+/** En celular, la lista corta de la app. */
+const NO_SE_PUEDE_APP = ['Dinero, bonos o criptomonedas', 'Bienes usados o remanufacturados', 'Armas y municiones', 'Alcohol, tabaco y vapeadores', 'Medicamentos y sustancias', 'Animales', 'Réplicas o marcas falsas', 'Bienes con deuda o embargo', 'Inmuebles sin póliza de una aseguradora'];
 
 type Campo = 'fotos' | 'nombre' | 'categoria' | 'valor' | 'descripcion' | 'video';
 
@@ -169,7 +173,7 @@ function DialogoNoSePuede({ alCerrar }: { alCerrar: () => void }) {
       }
     >
       <ul>
-        {NO_SE_PUEDE.map((t) => (
+        {(useCelular() ? NO_SE_PUEDE_APP : NO_SE_PUEDE).map((t) => (
           <li key={t}>
             <Icono nombre="cerrar" tamano={20} />
             {t}
@@ -210,10 +214,15 @@ interface PropsFotos {
   alAgregar: (f: FileList) => void;
   alQuitar: (i: number) => void;
   alMover: (de: number, a: number) => void;
+  /** En un combo: el dibujo propio del premio, «4 fotos» en vez de «Portada» y las fotos ya aprobadas, sin cambios. */
+  dibujar?: (f: ArchivoLocal) => ReactNode;
+  cuenta?: boolean;
+  bloqueadas?: boolean;
+  id?: string;
 }
 
 /** La portada en grande y las demás en una rejilla de cinco, con «+» al final. Vacía, el bloque Menta que las pide. */
-function SeccionFotos({ fotos, categoria, error, alPedir, alAgregar, alQuitar, alMover }: PropsFotos) {
+export function SeccionFotos({ fotos, categoria, error, alPedir, alAgregar, alQuitar, alMover, dibujar, cuenta, bloqueadas, id = 'r7' }: PropsFotos) {
   const [encima, setEncima] = useState(false);
   /** La foto que se está moviendo: al arrastrarla, o al tocarla (celular y teclado). */
   const [moviendo, setMoviendo] = useState<number | null>(null);
@@ -235,7 +244,7 @@ function SeccionFotos({ fotos, categoria, error, alPedir, alAgregar, alQuitar, a
     setMoviendo(null);
   };
   return (
-    <section className={`rw-c-fotos${encima ? ' is-encima' : ''}${error ? ' is-error' : ''}`} id="r7-fotos" tabIndex={-1} aria-label="Fotos" {...(error ? { 'aria-describedby': 'r7-error-fotos' } : {})} {...zona}>
+    <section className={`rw-c-fotos${encima ? ' is-encima' : ''}${error ? ' is-error' : ''}`} id={`${id}-fotos`} tabIndex={-1} aria-label="Fotos" {...(error ? { 'aria-describedby': `${id}-error-fotos` } : {})} {...(bloqueadas ? {} : zona)}>
       {fotos.length === 0 ? (
         <button type="button" className="rw-c-fotos__vacia" onClick={alPedir}>
           <span className="rw-c-fotos__camara">
@@ -252,7 +261,7 @@ function SeccionFotos({ fotos, categoria, error, alPedir, alAgregar, alQuitar, a
             <div
               key={f.clave ?? f.referencia ?? `${f.nombre}-${i}`}
               className={`rw-c-foto${i === 0 ? ' rw-c-foto--portada' : ''}${moviendo === i ? ' is-moviendo' : ''}${f.noSirve ? ' is-mala' : ''}`}
-              draggable
+              draggable={!bloqueadas}
               onDragStart={() => setMoviendo(i)}
               onDragEnd={() => setMoviendo(null)}
               onDrop={(e) => {
@@ -263,9 +272,9 @@ function SeccionFotos({ fotos, categoria, error, alPedir, alAgregar, alQuitar, a
               }}
             >
               <div className="rw-c-foto__imagen" role="img" aria-label={`Foto ${i + 1} del premio${i === 0 ? ', portada' : ''}${f.subiendo ? ', subiendo' : ''}${f.noSirve ? ', no sirve' : ''}`}>
-                <FotoBorrador foto={f} categoria={categoria} />
+                {dibujar ? dibujar(f) : <FotoBorrador foto={f} categoria={categoria} />}
               </div>
-              {fotos.length > 1 ? (
+              {fotos.length > 1 && !bloqueadas ? (
                 <button
                   type="button"
                   className="rw-c-foto__mover"
@@ -275,22 +284,26 @@ function SeccionFotos({ fotos, categoria, error, alPedir, alAgregar, alQuitar, a
                 />
               ) : null}
               {f.noSirve || f.subiendo || f.progreso !== undefined ? <span className="rw-c-foto__velo">{f.noSirve ?? (f.progreso !== undefined ? `${f.progreso} %` : 'Subiendo…')}</span> : null}
-              {i === 0 && !f.noSirve && !f.subiendo ? <span className="rw-c-foto__portada">Portada</span> : null}
-              <button className="rw-c-foto__quitar" type="button" aria-label={`Quitar foto ${i + 1}`} onClick={() => alQuitar(i)}>
-                <span>
-                  <Icono nombre="cerrar" tamano={16} />
-                </span>
-              </button>
+              {i === 0 && !f.noSirve && !f.subiendo ? <span className="rw-c-foto__portada">{cuenta ? `${fotos.length} ${fotos.length === 1 ? 'foto' : 'fotos'}` : 'Portada'}</span> : null}
+              {bloqueadas ? null : (
+                <button className="rw-c-foto__quitar" type="button" aria-label={`Quitar foto ${i + 1}`} onClick={() => alQuitar(i)}>
+                  <span>
+                    <Icono nombre="cerrar" tamano={16} />
+                  </span>
+                </button>
+              )}
             </div>
           ))}
-          {fotos.length < MAX_FOTOS ? (
+          {fotos.length < MAX_FOTOS && !bloqueadas ? (
             <button className="rw-c-foto rw-c-foto--mas" type="button" aria-label="Agregar foto" onClick={alPedir}>
               <Icono nombre="mas" />
             </button>
           ) : null}
         </div>
       )}
-      {fotos.length ? (
+      {fotos.length && cuenta ? (
+        error ? null : <p className="rw-c-fotos__pie" aria-live="polite">{moviendo === null ? `De ${MIN_FOTOS} a ${MAX_FOTOS}. Toca una para moverla.` : 'Toca el lugar donde va'}</p>
+      ) : fotos.length ? (
         <p className="rw-c-fotos__pie">
           <span>
             {fotos.length} de {MAX_FOTOS} fotos · mínimo {MIN_FOTOS}
@@ -301,7 +314,7 @@ function SeccionFotos({ fotos, categoria, error, alPedir, alAgregar, alQuitar, a
       <p className="cl-solo-lector" role="status" aria-live="polite">
         {subiendo ? (subiendo === 1 ? 'Subiendo… Falta 1 foto.' : `Subiendo… Faltan ${subiendo} fotos.`) : ''}
       </p>
-      <ErrorTexto id="r7-error-fotos">{error}</ErrorTexto>
+      <ErrorTexto id={`${id}-error-fotos`}>{error}</ErrorTexto>
     </section>
   );
 }
@@ -369,6 +382,8 @@ export function useDialogoEntrada(): { dialogo: ReactNode; cupoAgotado: Cupo | n
   const a = useAsistente();
   const router = useRouter();
   const variante = useVariante();
+  // En celular, como en la app, el cupo agotado se dice en la página y no tapa el formulario.
+  const celular = useCelular();
   const [cerradoVariante, setCerradoVariante] = useState(false);
   const { borrador: b } = a;
   const listo = a.estado === 'listo';
@@ -388,7 +403,7 @@ export function useDialogoEntrada(): { dialogo: ReactNode; cupoAgotado: Cupo | n
         return e;
       }}
     />
-  ) : (a.entrada === 'sin-cupo' || (variante === 'sin-cupo' && !cerradoVariante)) && cupoMostrado ? (
+  ) : !celular && (a.entrada === 'sin-cupo' || (variante === 'sin-cupo' && !cerradoVariante)) && cupoMostrado ? (
     <DialogoSinCupo
       cupo={cupoMostrado}
       alPreparar={() => {
@@ -415,6 +430,8 @@ export function R7Premio() {
   const camaraRef = useRef<HTMLInputElement>(null);
   const fotosRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLInputElement>(null);
+  const celular = useCelular();
+  const [tomando, setTomando] = useState(false);
   const cerrarCapa = useFija(() => setCapa(null));
   const { borrador: b, locales: l } = a;
   const listo = a.estado === 'listo';
@@ -442,7 +459,7 @@ export function R7Premio() {
    * Cada foto se sube al elegirla. La que no cumple queda a la vista, marcada, con el porqué; si falla la subida,
    * sale de la lista y se muestra el mensaje de la API.
    */
-  const agregarFotos = (lista: FileList) => {
+  const agregarFotos = (lista: FileList | File[]) => {
     const buenas = l.fotos.filter((f) => !f.noSirve);
     const nuevas: { archivo: File; local: ArchivoLocal }[] = [];
     let error: string | undefined;
@@ -506,7 +523,7 @@ export function R7Premio() {
   const categoria = b.premio.categoria ?? '';
   const opciones = categorias.estado === 'listo' ? categorias.datos.filter((c) => c.disponibleParaCrear) : [];
   const elegida = opciones.find((c) => c.nombre === categoria);
-  const lista = opciones.map((c) => ({ clave: c.nombre, titulo: textoCategoria(c) }));
+  const lista = opciones.map((c) => ({ clave: c.nombre, titulo: celular ? c.nombre : textoCategoria(c) }));
   // Un borrador viejo puede traer una categoría que ya no está en la lista: se muestra igual.
   if (categoria && categorias.estado === 'listo' && !elegida) lista.unshift({ clave: categoria, titulo: categoria });
   const video = l.video;
@@ -527,6 +544,7 @@ export function R7Premio() {
       capas={
         <>
           {dialogo}
+          {celular && tomando ? <CamaraDocumento titulo="Foto del premio" permiso={PERMISO_PREMIO} alCerrar={() => setTomando(false)} alArchivo={() => (setTomando(false), fotosRef.current?.click())} alUsar={(f) => (setTomando(false), agregarFotos([f]))} /> : null}
           {capa === 'no' ? <DialogoNoSePuede alCerrar={cerrarCapa} /> : null}
           {capa === 'categoria' ? (
             <Dialogo abierto alCerrar={cerrarCapa} titulo="Categoría">
@@ -543,14 +561,14 @@ export function R7Premio() {
                   setCapa(null);
                 }}
               />
-              <Enlace onClick={() => setCapa('no')}>Qué no se puede rifar</Enlace>
+              {celular ? null : <Enlace onClick={() => setCapa('no')}>Qué no se puede rifar</Enlace>}
             </Dialogo>
           ) : null}
           {capa === 'agregar' ? (
             <Dialogo abierto alCerrar={cerrarCapa} titulo="Agregar">
               <div className="rw-c-agregar">
-                <FilaAgregar icono="camara" titulo="Tomar una foto" alElegir={() => elegirCon(camaraRef)} />
-                <FilaAgregar icono="imagen" titulo="Elegir de mis fotos" detalle={`${TIPOS_FOTO} de hasta ${MAX_MB} MB`} alElegir={() => elegirCon(fotosRef)} />
+                <FilaAgregar icono="camara" titulo="Tomar una foto" alElegir={() => (celular ? (setCapa(null), setTomando(true)) : elegirCon(camaraRef))} />
+                <FilaAgregar icono="imagen" titulo="Elegir de mis fotos" detalle={`${TIPOS_FOTO} ${celular ? '' : 'de '}hasta ${MAX_MB} MB`} alElegir={() => elegirCon(fotosRef)} />
                 <FilaAgregar icono="video" titulo={video ? 'Cambiar el video' : 'Agregar un video'} detalle={`MP4 o MOV, vertical, hasta ${MAX_VIDEO_S} s`} alElegir={() => elegirCon(videoRef)} />
               </div>
             </Dialogo>
@@ -558,9 +576,16 @@ export function R7Premio() {
         </>
       }
     >
+      {celular ? <TarjetaFila icono="ganador" titulo="¿Rifas varios premios?" detalle="Arma un combo para una sola persona" derecha={<Icono nombre="adelante" tamano={20} />} onClick={() => a.elegirTipo(false)} className="rw-c-fila--abre" /> : null}
       {cupoMostrado ? (
         <div className="rw-c-tarjeta rw-c-cupo" role="status">
-          <Icono nombre="fecha" />
+          {celular ? (
+            <span className="cl-icono-caja">
+              <Icono nombre="fecha" />
+            </span>
+          ) : (
+            <Icono nombre="fecha" />
+          )}
           <div>
             <h2>{textoSinCupo(cupoMostrado).titulo}</h2>
             <p>{textoSinCupo(cupoMostrado).detalle}</p>
@@ -603,7 +628,7 @@ export function R7Premio() {
       >
         <BotonElegir
           id="r7-categoria"
-          valor={elegida ? textoCategoria(elegida) : categoria}
+          valor={elegida && !celular ? textoCategoria(elegida) : categoria}
           marcador={categorias.estado === 'cargando' ? 'Cargando categorías…' : 'Elige una'}
           error={errores.categoria}
           deshabilitado={categorias.estado !== 'listo'}
@@ -657,34 +682,15 @@ export function R7Premio() {
       </div>
       <section aria-label="Video" id="r7-video" tabIndex={-1}>
         <Archivo referencia={videoRef} etiqueta="Elegir el video del premio" accept="video/mp4,video/quicktime" alElegir={(f) => f[0] && elegirVideo(f[0])} {...(errorDelVideo ? { 'aria-describedby': 'r7-error-video' } : {})} />
-        {video ? (
-          <TarjetaFila
-            icono="video"
-            titulo={video.nombre}
-            detalle={video.subiendo ? <span aria-live="polite">Subiendo…</span> : [video.duracion, video.bytes > 0 ? formatearMB(video.bytes) : ''].filter(Boolean).join(' · ') || 'Video del premio'}
-            derecha={
-              <>
-                <Enlace onClick={() => videoRef.current?.click()} etiqueta="Cambiar el video">
-                  Cambiar
-                </Enlace>
-                <button
-                  className="cl-btn-icono"
-                  type="button"
-                  aria-label="Quitar video"
-                  onClick={() => {
-                    a.cambiarLocales((x) => ({ ...x, video: null }));
-                    cambiarPremio({ tieneVideo: false, videoRef: undefined });
-                    limpiarVideo();
-                  }}
-                >
-                  <Icono nombre="eliminar" />
-                </button>
-              </>
-            }
-          />
-        ) : (
-          <TarjetaFila icono="video" titulo="Agregar un video" detalle={`Opcional. Vertical, hasta ${MAX_VIDEO_S} segundos`} derecha={<Icono nombre="mas" />} onClick={() => videoRef.current?.click()} />
-        )}
+        <TarjetaVideo
+          video={video}
+          alElegir={() => videoRef.current?.click()}
+          alQuitar={() => {
+            a.cambiarLocales((x) => ({ ...x, video: null }));
+            cambiarPremio({ tieneVideo: false, videoRef: undefined });
+            limpiarVideo();
+          }}
+        />
         <ErrorTexto id="r7-error-video">{errorDelVideo}</ErrorTexto>
         {video ? <p className="rw-c-pequeno">Va en la ficha de la rifa. Los videos para Descubrir se suben aparte, cuando esté en venta.</p> : null}
       </section>
@@ -699,6 +705,29 @@ export function R7Premio() {
         ) : null}
       </section>
     </AsistentePasos>
+  );
+}
+
+/** El video del premio: la invitación a agregarlo o el que ya está, con «Cambiar» y quitar. */
+export function TarjetaVideo({ video, detalle = `Opcional. Vertical, hasta ${MAX_VIDEO_S} segundos`, alElegir, alQuitar }: { video: ArchivoLocal | null; detalle?: string; alElegir: () => void; alQuitar: () => void }) {
+  if (!video) return <TarjetaFila icono="video" titulo="Agregar un video" detalle={detalle} derecha={<Icono nombre="mas" />} onClick={alElegir} className="rw-c-video" />;
+  return (
+    <TarjetaFila
+      icono="video"
+      className="rw-c-video"
+      titulo={video.nombre}
+      detalle={video.subiendo ? <span aria-live="polite">Subiendo…</span> : [video.duracion, video.bytes > 0 ? formatearMB(video.bytes) : ''].filter(Boolean).join(' · ') || 'Video del premio'}
+      derecha={
+        <>
+          <Enlace onClick={alElegir} etiqueta="Cambiar el video">
+            Cambiar
+          </Enlace>
+          <button className="cl-btn-icono" type="button" aria-label="Quitar video" onClick={alQuitar}>
+            <Icono nombre="eliminar" />
+          </button>
+        </>
+      }
+    />
   );
 }
 

@@ -77,7 +77,7 @@ export function Avisos() {
       etiqueta="Avisos"
       ancho={420}
       className={cuantos ? 'rw-campana is-nueva' : 'rw-campana'}
-      boton={(p) => <BotonIcono icono="notificaciones" etiqueta={cuantos ? `Notificaciones, ${cuantos === 1 ? '1 nueva' : `${cuantos} nuevas`}` : 'Notificaciones'} variante="relleno" {...p} />}
+      boton={(p) => <BotonIcono icono="notificaciones" etiqueta={cuantos ? `Notificaciones, ${cuantos === 1 ? '1 nueva' : `${cuantos} nuevas`}` : 'Notificaciones'} variante="relleno" {...(cuantos ? { 'data-cuantos': cuantos > 99 ? '99+' : cuantos } : {})} {...p} />}
     >
       <ListaAvisos />
     </MenuEmergente>

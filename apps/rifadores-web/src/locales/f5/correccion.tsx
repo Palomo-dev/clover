@@ -6,11 +6,12 @@ import { useRef, useState } from 'react';
 import { ErrorRepositorio, type Evidencia, type Rifa } from '@clover/datos-rifadores';
 import { Boton, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { BarraAccion, horaAhora } from '@/locales/kit';
+import { BarraAccion, horaAhora, useCelular } from '@/locales/kit';
 import { formatearMB, mensajeSubida, revisarArchivo } from './comun';
 import { CorreccionCombo } from './combo-revision';
 import { CargaPdf, TarjetaDocumento, type ArchivoConError } from './documento';
 import { EVIDENCIAS_BASE, nuevaClave } from './ejemplo';
+import { Trazo } from './iconos-tanda2';
 import { CampoSerial, ICONO_EVIDENCIA, LARGO_CHASIS, NOMBRE_EVIDENCIA, revisarEvidencia } from './r10-evidencias';
 import { MarcoRevision, RevisionCargando, RevisionError, textoObservacion } from './revision-marco';
 
@@ -23,6 +24,7 @@ async function primeraRifa(r: { listarRifas: () => Promise<Rifa[]> }): Promise<R
 export function ModoCorreccion() {
   const repo = useRepositorio();
   const router = useRouter();
+  const celular = useCelular();
   const parametros = useSearchParams();
   const pedida = parametros.get('rifa');
   const datos = useDatos(async (r) => {
@@ -80,13 +82,14 @@ export function ModoCorreccion() {
     setFallo(null);
     try {
       await repo.corregirRifa(rifa.id, observada, archivo?.referencia, hayDatos ? cambiados : undefined);
-      router.push(volver);
+      router.push(celular ? `${volver}?aviso=correccion` : volver);
     } catch (e) {
       setFallo(e instanceof ErrorRepositorio && e.codigo !== 'red' ? e.message : 'No pudimos enviar la corrección. Lo que cambiaste sigue aquí.');
       setEnviando(false);
     }
   };
 
+  const sinPago = rifa.nivelGarantias === 'verificada' ? 'La revisamos otra vez y te avisamos.' : 'No tienes que pagar de nuevo.';
   const boton = (
     <Boton variante="compra" deshabilitado={!puedeEnviar} cargando={enviando} aria-describedby="rw-r-sin-pago" onClick={() => void reenviar()}>
       {fallo ? 'Intentar de nuevo' : 'Reenviar a revisión'}
@@ -94,7 +97,7 @@ export function ModoCorreccion() {
   );
 
   return (
-    <MarcoRevision rifa={rifa} estado={{ tono: 'alerta', texto: 'Con observaciones' }} atras={volver} titulo="Corregir">
+    <MarcoRevision rifa={rifa} estado={{ tono: 'alerta', texto: 'Con observaciones' }} atras={volver} titulo="Corregir" corrige>
       <div className="rw-r-cols">
         <div className="rw-c-form">
           {fallo ? (
@@ -112,7 +115,7 @@ export function ModoCorreccion() {
               <small>Equipo de Clover{obs.fecha ? ` · ${obs.fecha}` : ''}</small>
             </section>
           )}
-          <TarjetaDocumento icono={ICONO_EVIDENCIA[observada]} titulo={base.nombre} detalle={observada === 'factura' ? `PDF a nombre de ${titular}` : observada === 'serial' ? 'JPG, PNG o PDF, que se lea el número' : 'Solo PDF, completo y legible'} alSoltar={elegir}>
+          <TarjetaDocumento icono={ICONO_EVIDENCIA[observada]} {...(celular && observada === 'serial' ? { dibujo: <Trazo nombre="en-vivo" /> } : {})} titulo={base.nombre} detalle={observada === 'factura' ? `PDF a nombre de ${titular}` : celular ? (observada === 'serial' ? 'Como está grabado en el premio' : 'En PDF') : observada === 'serial' ? 'JPG, PNG o PDF, que se lea el número' : 'Solo PDF, completo y legible'} alSoltar={elegir}>
             {campos.map((k) => (
               <CampoSerial
                 key={k}
@@ -132,7 +135,7 @@ export function ModoCorreccion() {
               id="r10-correccion"
               nombre={NOMBRE_EVIDENCIA[observada]}
               archivo={archivo ?? (vieja?.archivo ? { nombre: /^ARC-/.test(vieja.archivo) ? base.nombre : vieja.archivo, bytes: 0, ...(observada === 'serial' ? {} : { error: 'Es la que te pedimos cambiar.' }) } : null)}
-              textoAgregar={observada === 'serial' ? 'Agregar la foto' : 'Subir PDF'}
+              textoAgregar={observada === 'serial' ? (celular ? 'Cambiar la foto' : 'Agregar la foto') : 'Subir PDF'}
               {...(observada === 'serial' ? { foto: campos[0] === 'vin' ? 'Foto del chasis' : 'Foto del serial' } : {})}
               {...(archivo?.referencia ? { detalle: `Factura nueva${archivo.bytes ? ` · ${formatearMB(archivo.bytes)}` : ''}`.replace('Factura nueva', observada === 'factura' ? 'Factura nueva' : 'Archivo nuevo') } : {})}
               alElegir={elegir}
@@ -142,9 +145,7 @@ export function ModoCorreccion() {
               }}
             />
           </TarjetaDocumento>
-          <p className="rw-c-pequeno" id="rw-r-sin-pago">
-            {rifa.nivelGarantias === 'verificada' ? 'La revisamos otra vez y te avisamos.' : 'No tienes que pagar de nuevo.'}
-          </p>
+          {celular ? null : <p className="rw-c-pequeno" id="rw-r-sin-pago">{sinPago}</p>}
           <div className="rw-r-acciones rw-solo-escritorio">{boton}</div>
         </div>
         <div className="rw-r-lado">
@@ -153,12 +154,10 @@ export function ModoCorreccion() {
             <ul className="rw-c-tarjeta rw-r-lista">
               {EVIDENCIAS_BASE.filter((e) => e.id !== observada).map((e) => (
                 <li key={e.id}>
-                  <span className="cl-icono-caja">
-                    <Icono nombre={ICONO_EVIDENCIA[e.id]} />
-                  </span>
+                  <span className="cl-icono-caja">{celular && e.id === 'serial' ? <Trazo nombre="en-vivo" /> : <Icono nombre={ICONO_EVIDENCIA[e.id]} />}</span>
                   <span className="rw-c-fila__texto">
                     <b>{e.nombre}</b>
-                    <small>Está bien, no la cambies</small>
+                    <small>{!celular ? 'Está bien, no la cambies' : e.id === 'serial' ? 'Aprobado' : 'Aprobada'}</small>
                   </span>
                   <Icono nombre="check" tamano={20} />
                 </li>
@@ -168,7 +167,9 @@ export function ModoCorreccion() {
         </div>
       </div>
       <div className="rw-p-solo-barra">
-        <BarraAccion accion={boton} etiqueta="Enviar la corrección" />
+        <BarraAccion accion={boton} etiqueta="Enviar la corrección">
+          {celular ? <p className="rw-r-nota-barra" id="rw-r-sin-pago">{sinPago}</p> : null}
+        </BarraAccion>
       </div>
     </MarcoRevision>
   );

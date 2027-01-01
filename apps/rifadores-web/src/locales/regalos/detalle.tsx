@@ -12,11 +12,13 @@ import { formatearCantidad, formatearPesos, type Conversacion, type DetalleRegal
 import { Avatar, Boton, Etiqueta, Icono, Logo } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { rutaConversacion, useRifaId } from '@/locales/f6/comunes';
-import { AvisoFlotante, Cargando, Columnas, Dialogo, EsqueletoRifa, EstadoCentrado, Migas } from '@/locales/kit';
+import { AvisoFlotante, Cargando, Columnas, Dialogo, EsqueletoRifa, EstadoCentrado, Migas, useCelular } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
+import { MarcoEsperaApp } from '@/locales/f6/celular/marco-rifa';
 import { useVariante } from '@/locales/variante';
 import { ahoraDe, Caja, canalDe, Fallo, LineaPasos, MarcoRegalos, mensajeDe, NotaRegalo, RondasDeLaRifa, rutaRegalos } from './comun';
 import { DialogoCanal, DialogoDatos, DialogoEleccion, DialogoFecha, DialogoRevisar, DialogoSubir, DialogoVerPrueba, type PruebaElegida } from './dialogos';
+import { DetalleCelular } from './celular/detalle';
 import { cuando, diaYHora, enLista, etiquetaDe, falta, filaDe, pasosDe, personas, soloDia, vigentes, vistaDe, type AccionGanador } from './logica';
 
 interface Datos {
@@ -42,7 +44,9 @@ export function DetalleDeRegalo() {
     [id, codigo],
   );
   const atras = rutaRegalos(id);
+  const celular = useCelular();
   if (carga.estado === 'listo') return <Pantalla key={codigo} inicial={carga.datos} />;
+  if (celular) return <MarcoEsperaApp seguida id={id} titulo="" atras={atras} bloque={230} cargando="Cargando el regalo" texto="Lo que ya hiciste sigue en pie." {...(carga.estado === 'error' ? { error: 'No pudimos cargar este regalo', alReintentar: carga.recargar } : {})} />;
   return (
     <Marco activo="rifas" celular={{ titulo: 'Regalo', atras }}>
       {carga.estado === 'cargando' ? (
@@ -84,6 +88,7 @@ function capaDePrevia(estado: string, r: DetalleRegalo): Capa {
 
 function Pantalla({ inicial }: { inicial: Datos }) {
   const { rifa, conversaciones, de } = inicial;
+  const celular = useCelular();
   const repo = useRepositorio();
   const router = useRouter();
   const variante = useVariante();
@@ -165,6 +170,21 @@ function Pantalla({ inicial }: { inicial: Datos }) {
   const una = r.cantidad === 1;
   const loQue = r.tipo === 'producto' ? `«${r.descripcion ?? r.nombre}»` : formatearPesos(r.valor);
   const plazo = pasos[3]?.apoyo.replace(/^Hasta el /, '');
+
+  if (celular)
+    return (
+      <DetalleCelular
+        rifa={rifa}
+        r={r}
+        ahora={ahora}
+        de={de}
+        canal={canal}
+        previa={repo.origen === 'ejemplo' ? variante : ''}
+        avisoInicial={nuevo && inicial.r.estado === 'programado' ? `Listo. Ya les avisamos a ${personas(inicial.r.participan ?? de.participan)}.` : ''}
+        alCambiar={setR}
+        alEscribir={escribirle}
+      />
+    );
 
   const principal = (
     <>

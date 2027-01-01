@@ -41,6 +41,22 @@ export interface Falta {
   icono: NombreIcono;
 }
 
+/** El mismo listado con las palabras de la app: los nombres de sus pasos y qué le falta a cada premio. */
+export function loQueFaltaEnCelular(b: BorradorRifa, sinPoliza = false): Falta[] {
+  const nombres: Record<number, string> = { 1: b.combo ? 'Combo' : 'Premio', 2: 'Números y precio', 3: 'Dónde se vende', 4: 'Sorteo', 5: 'Evidencias', 6: 'Garantía' };
+  const titulos: Record<string, string> = { 'Completa el serial y su foto': 'Sube la foto del serial', 'Elige la hora del sorteo': 'Escribe la hora del sorteo' };
+  return loQueFalta(b, sinPoliza).map((f) => {
+    const premio = b.combo?.premios.find((p) => f.ruta === `/crear/premio/${encodeURIComponent(p.id)}`);
+    const que = premio ? faltaEnPremio(premio) : null;
+    return {
+      ...f,
+      nombre: f.ruta === '/crear/gastos' ? 'Gastos' : (nombres[f.paso] ?? f.nombre),
+      titulo: que ? `${f.titulo}: ${que}` : f.titulo.startsWith('Agrega ') ? `Agrega al menos ${b.combo?.minimo ?? 3} premios` : (titulos[f.titulo] ?? f.titulo),
+      icono: f.icono === 'etiqueta' ? 'documento' : f.icono,
+    };
+  });
+}
+
 /** Lo que falta en el borrador para poder enviarlo, en el orden de los pasos. Sin pago previo no se pide póliza. */
 export function loQueFalta(b: BorradorRifa, sinPoliza = false): Falta[] {
   const premio = (titulo: string): Falta => ({ titulo, paso: 1, nombre: 'Premio', ruta: '/crear/premio?sigue=1', icono: 'premio' });

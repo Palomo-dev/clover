@@ -8,13 +8,13 @@
  * `en-venta`, `publicada`, `previa`, los del respaldo (`PASO_DE_VARIANTE`, `firmada`, `poliza-enviada`), `sin-conexion`, `cargando`, `error`. Sin parámetro, el estado real.
  */
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { ErrorRepositorio, formatearCantidad, formatearFecha, formatearHora, formatearPesos, loteria as datosLoteria, type Respaldo, type Rifa } from '@clover/datos-rifadores';
 import { Boton, BotonIcono, Icono, SelloGarantias, type TonoEtiqueta } from '@clover/ui-web';
 import { descargar } from '@/datos/descargas';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { AvisoFlotante, AvisoSinRed, BarraAccion, Dialogo, FilaMenu, horaAhora, MenuEmergente, useUltimos } from '@/locales/kit';
+import { AvisoFlotante, AvisoSinRed, BarraAccion, Dialogo, FilaMenu, horaAhora, MenuEmergente, useCelular, useUltimos } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { useTextosPendientes } from '@/locales/marco/textos-pendientes';
 import { useVariante } from '@/locales/variante';
@@ -25,11 +25,13 @@ import { BotonCorregir, EstadoCombo, lineaCombo, PremiosRevisados } from './comb
 import { TarjetaGarantias } from './garantias';
 import { construirLinea, vistaDe, type PasoLinea, type VistaRevision } from './linea';
 import { Enlace, Nota, SIN_AUTORIZACION, useFija } from './piezas';
+import { PreviaCelular, PublicadaCelular, RevisionCelular, rutaPasoRespaldo, textoCierre, type HojaRevision } from './r13-celular';
 import { AVISOS_RESPALDO, detalleRespaldo, DialogosRespaldo, PASO_DE_VARIANTE, pendienteDe, type PasoRespaldo } from './respaldo';
 import { MarcoRevision, RevisionCargando, RevisionError, textoObservacion } from './revision-marco';
 import { PortadaPremio } from '@/locales/kit/miniatura';
 
-type Capa = 'publicar' | 'comprobante' | 'resolucion' | null;
+/** `menu` es la hoja de «Más opciones» de celular; en computador se despliega. */
+type Capa = HojaRevision | null;
 
 const LEIDO: Record<PasoLinea['tipo'], string> = { hecho: 'hecho', actual: 'paso actual', observacion: 'te pedimos un cambio', pendiente: 'pendiente' };
 
@@ -219,6 +221,9 @@ export function R13Revision({ id }: { id: string }) {
   const variante = useVariante();
   const repo = useRepositorio();
   const router = useRouter();
+  const celular = useCelular();
+  /** Al firmar el respaldo en celular se vuelve con la hoja de publicar abierta. */
+  const pidePublicar = useSearchParams().get('publicar') === '1';
   const carga = useDatos(
     async (r) => {
       const [rifa, reglas, inicio, rifador, respaldo] = await Promise.all([r.obtenerRifa(id), r.obtenerReglas(), r.obtenerInicio().catch(() => null), r.obtenerRifador().catch(() => null), r.obtenerRespaldo(id).catch(() => null)]);
@@ -227,7 +232,7 @@ export function R13Revision({ id }: { id: string }) {
     [id],
   );
   const { datos, viejo } = useUltimos(carga);
-  const [capa, setCapa] = useState<Capa>(null);
+  const [capa, setCapa] = useState<Capa>(pidePublicar ? 'publicar' : null);
   const [previa, setPrevia] = useState(variante === 'previa');
   const [publicada, setPublicada] = useState<Rifa | null>(null);
   const [publicando, setPublicando] = useState(false);
@@ -239,7 +244,9 @@ export function R13Revision({ id }: { id: string }) {
   const [pasoRespaldo, setPasoRespaldo] = useState<PasoRespaldo | null>(PASO_DE_VARIANTE[variante] ?? null);
   /** El respaldo después de firmar o de subir la póliza, sin volver a cargar la página. */
   const [respaldoNuevo, setRespaldoNuevo] = useState<Respaldo | null>(null);
-  const [aviso, setAviso] = useState<string | null>(variante === 'firmada' ? AVISOS_RESPALDO.firmado : variante === 'poliza-enviada' ? AVISOS_RESPALDO.poliza : null);
+  /** Al volver de «Corregir» en celular. */
+  const corregida = useSearchParams().get('aviso') === 'correccion';
+  const [aviso, setAviso] = useState<string | null>(variante === 'firmada' ? AVISOS_RESPALDO.firmado : variante === 'poliza-enviada' ? AVISOS_RESPALDO.poliza : corregida ? 'Enviamos tu corrección.' : null);
   const cerrar = useFija(() => {
     if (publicando) return;
     setCapa(null);
@@ -253,9 +260,11 @@ export function R13Revision({ id }: { id: string }) {
   const { reglas, cupo, rifador, hora } = datos;
   // «aprobada» muestra la rifa del ejemplo sin número: el nivel «Verificada por Clover».
   const rifa: Rifa = variante === 'aprobada' ? (({ autorizacion: _, ...r }) => r)(datos.rifa) : datos.rifa;
-  if (publicada || variante === 'publicada') return <Publicada rifa={publicada ?? rifa} />;
-  if (previa)
-    return <Previa rifa={rifa} rifador={rifador ? [rifador.nombre, rifador.ciudad].filter(Boolean).join(' · ') : null} alVolver={() => setPrevia(false)} />;
+  if (publicada || variante === 'publicada') return celular ? <PublicadaCelular rifa={publicada ?? rifa} /> : <Publicada rifa={publicada ?? rifa} />;
+  if (previa) {
+    const VistaPrevia = celular ? PreviaCelular : Previa;
+    return <VistaPrevia rifa={rifa} rifador={rifador ? [rifador.nombre, rifador.ciudad].filter(Boolean).join(' · ') : null} alVolver={() => setPrevia(false)} />;
+  }
 
   const vista = variante === 'sin-conexion' || variante === 'previa' ? 'en-revision' : vistaDe(rifa, variante);
   const total = adelantoDe(rifa, reglas);
@@ -277,8 +286,10 @@ export function R13Revision({ id }: { id: string }) {
     } catch (e) {
       const api = e instanceof ErrorRepositorio ? e.codigoApi : undefined;
       if (respaldo && (api === 'RESPALDO_SIN_FIRMAR' || api === 'RESPALDO_SUPERA_TOPE')) {
+        const paso = api === 'RESPALDO_SIN_FIRMAR' ? 'compromiso' : 'tope';
         setCapa(null);
-        setPasoRespaldo(api === 'RESPALDO_SIN_FIRMAR' ? 'compromiso' : 'tope');
+        if (celular) router.push(rutaPasoRespaldo(id, paso));
+        else setPasoRespaldo(paso);
         return;
       }
       setFalloPublicar(e instanceof ErrorRepositorio && e.codigo !== 'red' ? e.message : 'Revisa tu conexión e intenta de nuevo.');
@@ -286,6 +297,42 @@ export function R13Revision({ id }: { id: string }) {
       setPublicando(false);
     }
   };
+
+  const bajarComprobante = () =>
+    void descargar(repo, { clave: 'comprobante_publicacion', rifaId: rifa.id }, () => descargarComprobante({ numero: rifa.comprobanteDerechos, titulo: rifa.titulo, valor: total, fecha: fechaPago })).then((r) => setFalloDescarga(r.ok ? null : r.mensaje));
+
+  if (celular) {
+    return (
+      <RevisionCelular
+        rifa={rifa}
+        vista={vista}
+        respaldo={respaldo}
+        rifador={rifador}
+        total={sinPago ? 0 : total}
+        fechaPago={fechaPago}
+        conceptos={conceptos}
+        cierre={textoCierre(rifa, reglaCierre(reglas).texto)}
+        cupo={cupo}
+        sinRed={viejo || variante === 'sin-conexion'}
+        recargar={carga.recargar}
+        hoja={capa}
+        alHoja={(h) => (h ? setCapa(h) : cerrar())}
+        alVerPrevia={() => setPrevia(true)}
+        antesDePublicar={textos.antesDe}
+        publicar={() => void publicar()}
+        publicando={publicando}
+        falloPublicar={falloPublicar}
+        descargar={bajarComprobante}
+        falloDescarga={falloDescarga}
+        capas={
+          <>
+            {textos.dialogo}
+            {aviso ? <AvisoFlotante texto={aviso} alCerrar={() => setAviso(null)} /> : null}
+          </>
+        }
+      />
+    );
+  }
 
   const combo = rifa.combo;
   const devuelto = vista === 'observaciones' && !!combo?.premios.some((p) => p.estado === 'devuelto');
@@ -383,11 +430,7 @@ export function R13Revision({ id }: { id: string }) {
             pie={
               <Boton
                 icono="descargar"
-                onClick={() =>
-                  void descargar(repo, { clave: 'comprobante_publicacion', rifaId: rifa.id }, () => descargarComprobante({ numero: rifa.comprobanteDerechos, titulo: rifa.titulo, valor: total, fecha: fechaPago })).then((r) =>
-                    setFalloDescarga(r.ok ? null : r.mensaje),
-                  )
-                }
+                onClick={bajarComprobante}
               >
                 Descargar comprobante
               </Boton>

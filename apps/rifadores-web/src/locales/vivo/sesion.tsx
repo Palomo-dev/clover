@@ -206,8 +206,8 @@ export function Sesion({ id, vivo, rifa, alTerminar }: { id: string; vivo: VivoD
     </Boton>
   );
   const solo = (contenido: React.ReactNode) => (
-    <Marco activo="rifas" celular={{ titulo: 'Salir en vivo', atras: ruta }} capas={<>{confirmar}{flotante}</>}>
-      {contenido}
+    <Marco activo="rifas" sinBarra="celular" celular={{ titulo: 'Salir en vivo', atras: ruta }} capas={<>{confirmar}{flotante}</>}>
+      <div className="rwa-estados" style={{ display: 'contents' }}>{contenido}</div>
     </Marco>
   );
 

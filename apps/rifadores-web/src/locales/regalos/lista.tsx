@@ -9,10 +9,12 @@ import { escenaRegalos, formatearPesos, formatearCantidad, type Conversacion, ty
 import { Boton, Etiqueta } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
 import { useRifaId } from '@/locales/f6/comunes';
-import { Cargando, Columnas, EsqueletoRifa, EstadoCentrado, rutasDeRifa } from '@/locales/kit';
+import { Cargando, Columnas, EsqueletoRifa, EstadoCentrado, rutasDeRifa, useCelular } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
+import { MarcoEsperaApp } from '@/locales/f6/celular/marco-rifa';
 import { useVariante } from '@/locales/variante';
 import { Caja, ComoFunciona, MarcoRegalos, NotaRegalo, RondasDeLaRifa, rutaRegalo, rutaRegalos } from './comun';
+import { ListaRegalosCelular } from './celular/lista';
 import { diaYHora, etiquetaRonda, personas, soloDia } from './logica';
 
 interface Datos {
@@ -45,6 +47,11 @@ export function ListaRegalos() {
     [id, variante],
   );
   const atras = `/rifas/${encodeURIComponent(id)}`;
+  const celular = useCelular();
+
+  if (celular && (variante === 'error' || carga.estado === 'error')) return <MarcoEsperaApp seguida id={id} titulo="" cargando="Cargando tus regalos" error="No pudimos cargar tus regalos" texto="Los que programaste siguen en pie." alReintentar={carga.recargar} />;
+  if (celular && (variante === 'cargando' || carga.estado !== 'listo')) return <MarcoEsperaApp seguida id={id} titulo="" grande="Regalos" cargando="Cargando tus regalos" />;
+  if (celular && carga.estado === 'listo') return <ListaRegalosCelular rifa={carga.datos.rifa} de={carga.datos.de} balance={carga.datos.cumplidos} />;
 
   if (variante === 'cargando' || carga.estado === 'cargando') {
     return (

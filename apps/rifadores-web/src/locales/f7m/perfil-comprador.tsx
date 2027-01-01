@@ -5,10 +5,10 @@ import Link from 'next/link';
 import { ErrorRepositorio, formatearFecha, formatearPesos, type FichaComprador } from '@clover/datos-rifadores';
 import { Boton, Icono } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
-import { Cargando, EstadoCentrado, EstadoErrorCarga, EsqueletoEncabezado, EsqueletoLista, Migas } from '@/locales/kit';
+import { Cargando, EstadoCentrado, EsqueletoEncabezado, EsqueletoLista, Migas, useCelular } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
-import { Av, Caja, plural } from './comun';
+import { Av, Caja, ErrorPagina, plural } from './comun';
 import { listaDeBoletos } from './conversacion';
 
 /** Las que ya terminaron van juntas en una sola fila. */
@@ -21,6 +21,7 @@ const mes = (instante: string) => formatearFecha(instante).slice(3);
 
 export function PantallaPerfilComprador({ id }: { id: string }) {
   const variante = useVariante();
+  const celular = useCelular();
   const carga = useDatos(async (r): Promise<FichaComprador | null> => {
     try {
       return await r.obtenerFichaComprador(id);
@@ -35,16 +36,17 @@ export function PantallaPerfilComprador({ id }: { id: string }) {
   const vivas = d?.compras.filter((c) => !TERMINADAS.has(c.estado)) ?? [];
   const pasadas = d?.compras.filter((c) => TERMINADAS.has(c.estado)) ?? [];
   return (
-    <Marco activo="mensajes" celular={{ titulo: d?.alias ?? 'Perfil', atras: chat }}>
+    <Marco activo="mensajes" sinBarra="celular" claseContenido="rw-cta" celular={{ atras: chat }}>
       {carga.estado === 'cargando' ? (
         <Cargando etiqueta="Cargando el perfil">
-          <EsqueletoEncabezado />
+          {celular ? null : <EsqueletoEncabezado />}
           <EsqueletoLista filas={3} />
         </Cargando>
       ) : carga.estado === 'error' ? (
-        <EstadoErrorCarga alReintentar={carga.recargar} />
+        <ErrorPagina {...(celular ? { titulo: 'No pudimos cargar el perfil', texto: 'Vuelve a intentar.' } : {})} alReintentar={carga.recargar} />
       ) : !d ? (
         <EstadoCentrado
+          {...(celular ? { icono: 'perfil' as const } : {})}
           titulo="No puedes ver este perfil"
           texto="La conversación ya no existe o hay un bloqueo entre los dos."
           acciones={
@@ -84,7 +86,7 @@ export function PantallaPerfilComprador({ id }: { id: string }) {
                             {plural(c.boletos, 'boleto', 'boletos')} de {c.titulo}
                           </b>
                           <small>
-                            {listaDeBoletos(c.numeros, c.cifras, c.boletos)} · pagó {formatearPesos(c.pagado)}
+                            {celular ? listaDeBoletos(c.numeros, c.cifras, c.boletos).replaceAll('N.º ', '') : `${listaDeBoletos(c.numeros, c.cifras, c.boletos)} · pagó ${formatearPesos(c.pagado)}`}
                           </small>
                         </span>
                         <Icono nombre="adelante" tamano={20} />
@@ -102,7 +104,7 @@ export function PantallaPerfilComprador({ id }: { id: string }) {
                       </div>
                     </li>
                   ) : null}
-                  {d.primeraCompra ? (
+                  {d.primeraCompra && !celular ? (
                     <li>
                       <div>
                         <Caja icono="fecha" lado={44} />

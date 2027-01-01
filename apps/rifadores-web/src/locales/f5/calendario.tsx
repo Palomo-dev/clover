@@ -9,9 +9,12 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { diaSemana, formatearFecha, sumarDias } from '@clover/datos-rifadores';
 import { Icono } from '@clover/ui-web';
+import { useCelular } from '@/locales/kit';
 import { mesCapital } from './comun';
 
 const SEMANA = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+/** En celular, como los escribe la app. */
+const SEMANA_CELULAR = ['lu', 'ma', 'mi', 'ju', 'vi', 'sá', 'do'];
 
 function iso(a: number, m: number, d: number): string {
   return `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -36,9 +39,14 @@ export interface PropsCalendario {
   /** Toque en una fecha apagada: el porqué. */
   alNoValida: (fecha: string) => void;
   descripcion?: string;
+  /** Qué fecha se elige; sin esto, la del sorteo. */
+  etiqueta?: string;
+  /** Solo el mes: sin las explicaciones de abajo. */
+  simple?: boolean;
 }
 
-export function Calendario({ mes, alCambiarMes, mesMinimo, validas, elegida, alElegir, alNoValida, descripcion }: PropsCalendario) {
+export function Calendario({ mes, alCambiarMes, mesMinimo, validas, elegida, alElegir, alNoValida, descripcion, etiqueta = 'Fecha del sorteo', simple = false }: PropsCalendario) {
+  const celular = useCelular();
   const [a, m] = mes.split('-').map(Number) as [number, number];
   const primeraVisible = iso(a, m, 1);
   const total = diasDelMes(a, m);
@@ -84,7 +92,7 @@ export function Calendario({ mes, alCambiarMes, mesMinimo, validas, elegida, alE
 
   const titulo = `${mesCapital(m)} ${a}`;
   return (
-    <div className="rw-c-tarjeta rw-c-cal" ref={refCal} role="group" aria-label="Fecha del sorteo" {...(descripcion ? { 'aria-describedby': descripcion } : {})}>
+    <div className="rw-c-tarjeta rw-c-cal" ref={refCal} role="group" aria-label={etiqueta} {...(descripcion ? { 'aria-describedby': descripcion } : {})}>
       <div className="rw-c-cal__cabeza">
         <button className="cl-btn-icono" type="button" aria-label="Mes anterior" disabled={mes <= mesMinimo} onClick={() => alCambiarMes(iso(...mesSiguiente(a, m, -1), 1).slice(0, 7))}>
           <Icono nombre="atras" />
@@ -95,7 +103,7 @@ export function Calendario({ mes, alCambiarMes, mesMinimo, validas, elegida, alE
         </button>
       </div>
       <div className="rw-c-cal__dias" role="group" aria-label={titulo}>
-        {SEMANA.map((s, i) => (
+        {(celular ? SEMANA_CELULAR : SEMANA).map((s, i) => (
           <span key={i} aria-hidden="true">
             {s}
           </span>
@@ -127,11 +135,25 @@ export function Calendario({ mes, alCambiarMes, mesMinimo, validas, elegida, alE
           );
         })}
       </div>
-      <div className="rw-c-cal__leyenda" aria-hidden="true">
-        <span>Disponible</span>
-        <span>Elegida</span>
-        <span>No disponible</span>
-      </div>
+      {simple ? null : (
+        <div className="rw-c-cal__leyenda" aria-hidden="true">
+          <span>Disponible</span>
+          <span>Elegida</span>
+          <span>No disponible</span>
+        </div>
+      )}
+      {celular && !simple ? (
+        <p className="rw-c-cal__elegida" aria-live="polite">
+          <Icono nombre="fecha" tamano={20} />
+          {elegida ? (
+            <>
+              Fecha elegida <b>{formatearFecha(elegida)}</b>
+            </>
+          ) : (
+            'Elige una fecha en el calendario.'
+          )}
+        </p>
+      ) : null}
     </div>
   );
 }

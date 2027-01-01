@@ -5,11 +5,12 @@
  * el combo pasa el tope, se sube una póliza que cubra todos los premios o se pide que una persona acompañe la rifa.
  * Estados: `tope`, `poliza` (los diálogos).
  */
+import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { formatearPesos } from '@clover/datos-rifadores';
-import { Icono } from '@clover/ui-web';
+import { Boton, Icono } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
-import { Esqueleto } from '@/locales/kit';
+import { Esqueleto, useCelular } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
 import { AsistentePasos, useAvisoBreve } from './asistente-pasos';
 import { enMayuscula, enumerar, nombreCorto, plazosDe } from './combo';
@@ -23,9 +24,10 @@ export const TITULO_GARANTIA = 'Quién respalda la entrega';
 
 /** El bloque con el que abre el paso: Pino si responde Clover, Menta si hace falta una aseguradora. */
 export function BloqueGarantia({ tono, icono, titulo, children }: { tono: 'pino' | 'menta'; icono: Parameters<typeof Icono>[0]['nombre']; titulo: string; children: ReactNode }) {
+  const celular = useCelular();
   return (
     <section className={`rw-co-bloque rw-co-bloque--${tono}`} aria-label={titulo}>
-      <Icono nombre={icono} tamano={32} />
+      <Icono nombre={icono} tamano={celular && tono === 'pino' ? 48 : 32} />
       <h2>{sinCortar(titulo)}</h2>
       <p>{children}</p>
     </section>
@@ -50,6 +52,8 @@ export function FilasMonto({ etiqueta, filas }: { etiqueta: string; filas: { con
 
 export function GarantiaDelCombo() {
   const a = useAsistente();
+  const celular = useCelular();
+  const router = useRouter();
   const variante = useVariante();
   const { borrador: b } = a;
   const premios = b.combo?.premios ?? [];
@@ -67,8 +71,19 @@ export function GarantiaDelCombo() {
       paso={6}
       titulo={TITULO_GARANTIA}
       etiquetaLateral="Lo que cubre"
-      lateral={<ListaPremios titulo="Lo que cubre" premios={premios} />}
-      {...(falta && !enRevision ? { accion: { texto: 'Ver qué puedes hacer', variante: 'principal' as const, alPresionar: () => setPaso('tope') } } : {})}
+      lateral={celular ? null : <ListaPremios titulo="Lo que cubre" premios={premios} />}
+      {...(falta && !enRevision
+        ? {
+            celular: {
+              bajoPie: (
+                <Boton variante="secundario" className="rw-c-pie__accion" onClick={() => void a.guardar(6).then(() => router.push('/crear/resumen'))}>
+                  Seguir y resolverlo después
+                </Boton>
+              ),
+            },
+          }
+        : {})}
+      {...(falta && !enRevision ? { accion: { texto: 'Ver qué puedes hacer', variante: celular ? ('compra' as const) : ('principal' as const), alPresionar: () => setPaso('tope') } } : {})}
       capas={
         <>
           {r ? (
@@ -87,7 +102,16 @@ export function GarantiaDelCombo() {
         </>
       }
     >
-      {datos.estado === 'error' ? (
+      {datos.estado === 'error' && celular ? (
+        <div className="rw-c-sin-respaldo">
+          <div className="rw-c-tarjeta rw-c-sin-guardar" role="alert">
+            <Icono nombre="sin-red" tamano={20} />
+            <p>No pudimos consultar el respaldo.</p>
+            <Enlace onClick={datos.recargar}>Reintentar</Enlace>
+          </div>
+          <p className="rw-c-pequeno">Puedes seguir: lo volvemos a mirar antes de publicar la rifa.</p>
+        </div>
+      ) : datos.estado === 'error' ? (
         <section className="rw-c-tarjeta rw-c-aviso rw-c-aviso--neutro" role="alert">
           <Icono nombre="sin-red" />
           <h2>No pudimos consultar el respaldo</h2>

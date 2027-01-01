@@ -38,7 +38,9 @@ export function Pagos() {
   return (
     <Marco
       activo="pagos"
-      celular={{ titulo: 'Pagos', atras: '/perfil' }}
+      claseContenido="rw-cta"
+      sinBarra="celular"
+      celular={{ atras: '/perfil' }}
       capas={
         <>
           {extracto && d ? <Extracto hoy={d.hoy} alCerrar={() => setExtracto(false)} alAvisar={setAviso} /> : null}

@@ -6,16 +6,16 @@
  * arriba con «Reintentar» y pregunta antes de salir.
  * En celular el pie queda fijo abajo, con el monto y la acción; «Atrás» está en la cabecera.
  */
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Boton, Icono, type BotonProps } from '@clover/ui-web';
-import { AvisoFlotante, Cargando, Dialogo, Encabezado, Esqueleto, EstadoErrorCarga } from '@/locales/kit';
+import { AvisoFlotante, Cargando, Dialogo, Encabezado, Esqueleto, EstadoErrorCarga, useCelular } from '@/locales/kit';
 import { EnlaceSalida, MarcoPasos } from '@/locales/marcos';
 import { PanelAsistente } from '@/locales/panel-asistente';
 import { sinCortar } from './comun';
 import { useAsistente } from './contexto';
 import { HORAS_EJEMPLO } from './ejemplo';
-import { pasoGuardado, pasosDe, recordarPaso, type NumeroPaso, type Paso } from './pasos';
+import { nombreEnCelular, pasoGuardado, pasosDe, recordarPaso, type NumeroPaso, type Paso } from './pasos';
 import { Enlace } from './piezas';
 
 /** Un aviso corto abajo; se va solo. `[nodo, avisar]` */
@@ -30,6 +30,12 @@ const AbrirAsistente = createContext<() => void>(() => undefined);
 /** Abre el panel del Asistente de Clover, p. ej. desde «Redactar con el asistente». */
 export function useAbrirAsistente(): () => void {
   return useContext(AbrirAsistente);
+}
+
+/** «Editar» en el resumen de celular: al terminar el paso se vuelve a él, como en la app. */
+export function useVuelveAlResumen(): boolean {
+  const desde = useSearchParams().get('desde');
+  return useCelular() && desde === 'resumen';
 }
 
 export interface PropsAsistente {
@@ -59,6 +65,8 @@ export interface PropsAsistente {
   alSeguir?: (() => void) | undefined;
   /** Antes de salir o de ir a otro paso: guarda lo que esta pantalla tenga sin guardar. */
   antesDeSalir?: (() => Promise<unknown>) | undefined;
+  /** En celular, el nombre del paso en la barra («Combo», «Gastos») o una pantalla suelta: solo «atrás», sin pasos. */
+  celular?: { nombre?: string; total?: number; suelta?: boolean; sobrePie?: ReactNode; bajoPie?: ReactNode };
 }
 
 function EsqueletoPaso() {
@@ -83,13 +91,15 @@ export function usePasos(): Paso[] {
   return pasosDe(!reglas?.porcentajes.sinPagoPrevio || !!borrador.combo);
 }
 
-export function AsistentePasos({ paso, titulo, figura, apoyo, children, lateral, etiquetaLateral = 'Así va tu rifa', validar, monto, accion, siguienteDeshabilitado, ayuda, pieEnLateral, capas, alAtras, alSeguir, antesDeSalir }: PropsAsistente) {
+export function AsistentePasos({ paso, titulo, figura, apoyo, children, lateral, etiquetaLateral = 'Así va tu rifa', validar, monto, accion, siguienteDeshabilitado, ayuda, pieEnLateral, capas, alAtras, alSeguir, antesDeSalir, celular }: PropsAsistente) {
   const a = useAsistente();
   const router = useRouter();
   const [ia, setIa] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
   const [aviso, avisar] = useAvisoBreve();
   const pasos = usePasos();
+  const enCelular = useCelular();
+  const vuelve = useVuelveAlResumen() && paso < 7;
   const lugar = (n: number) => Math.max(1, pasos.filter((p) => p.n <= n).length);
   const actual = lugar(paso);
   const alcanzado = lugar(Math.max(pasoGuardado(a.borrador, pasos.some((p) => p.n === 6)).n, paso));
@@ -110,9 +120,9 @@ export function AsistentePasos({ paso, titulo, figura, apoyo, children, lateral,
   const siguiente = () => {
     if (validar && !validar()) return;
     if (alSeguir) alSeguir();
-    else void ir(actual + 1);
+    else void ir(vuelve ? pasos.length : actual + 1);
   };
-  const atrasar = () => (alAtras ? alAtras() : void ir(actual - 1));
+  const atrasar = () => (alAtras ? alAtras() : void ir(vuelve ? pasos.length : actual - 1));
 
   const guardarYSalir = async () => {
     await antesDeSalir?.();
@@ -131,7 +141,7 @@ export function AsistentePasos({ paso, titulo, figura, apoyo, children, lateral,
     </Boton>
   ) : (
     <Boton variante="compra" className="rw-c-pie__accion" deshabilitado={siguienteDeshabilitado ?? false} onClick={siguiente} {...(ayuda ? { 'aria-describedby': 'rw-c-ayuda' } : {})}>
-      Siguiente
+      {vuelve ? 'Volver al resumen' : 'Siguiente'}
     </Boton>
   );
   const total = monto ? (
@@ -160,14 +170,28 @@ export function AsistentePasos({ paso, titulo, figura, apoyo, children, lateral,
     'Borrador nuevo'
   );
 
+  // En celular, como en la app: el primer paso se cierra (y guarda); las pantallas sueltas solo vuelven.
+  const suelta = celular?.suelta ?? false;
+  const cierra = enCelular && paso === 1 && !suelta;
+
   return (
     <MarcoPasos
-      className="rw-c"
+      className={`rw-c${suelta ? ' rw-c--suelta' : ''}`}
       pasos={pasos.map((p) => ({ nombre: p.nombre, href: p.ruta }))}
       actual={actual}
       alcanzado={alcanzado}
       alIr={(n) => void ir(n)}
-      {...(paso > 1 || alAtras ? { atras: { etiqueta: alAtras ? 'Volver' : 'Paso anterior', alPresionar: atrasar } } : {})}
+      {...(cierra
+        ? { atras: { etiqueta: 'Cerrar y guardar borrador', alPresionar: () => void guardarYSalir() } }
+        : paso > 1 || alAtras
+          ? { atras: { etiqueta: alAtras ? 'Volver' : 'Paso anterior', alPresionar: atrasar } }
+          : {})}
+      celular={{
+        titulo: suelta ? '' : 'Crear rifa',
+        ...(suelta ? {} : { paso: { actual, total: celular?.total ?? pasos.length, nombre: celular?.nombre ?? nombreEnCelular(paso, a.reglas?.porcentajes.sinPagoPrevio ?? false) } }),
+        ...(paso > 1 && !suelta ? { acciones: <Enlace onClick={() => void guardarYSalir()}>Guardar y salir</Enlace> } : {}),
+        cerrar: cierra,
+      }}
       nota={nota}
       salida={
         <>
@@ -207,6 +231,7 @@ export function AsistentePasos({ paso, titulo, figura, apoyo, children, lateral,
               abierto
               alCerrar={() => setSaliendo(false)}
               titulo="¿Salir sin guardar?"
+              className="rw-c-centro"
               pie={
                 <>
                   <Boton variante="destructivo" onClick={() => router.push('/inicio')}>
@@ -258,9 +283,11 @@ export function AsistentePasos({ paso, titulo, figura, apoyo, children, lateral,
             <div className="rw-c-pie rw-c-pie--solo-atras">{atras}</div>
           ) : (
             <div className="rw-c-pie">
+              {enCelular ? celular?.sobrePie : null}
               {atras}
               {total}
               {principal}
+              {enCelular ? celular?.bajoPie : null}
             </div>
           )}
           {ayuda ? (

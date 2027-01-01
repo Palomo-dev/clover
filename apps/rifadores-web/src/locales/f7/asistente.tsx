@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import {
   ErrorRepositorio,
+  formatearFecha,
   formatearHora,
   formatearPorcentaje,
   frasePendientes,
@@ -25,15 +26,15 @@ import {
   type Video,
 } from '@clover/datos-rifadores';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { Boton, Chip, Icono } from '@clover/ui-web';
+import { AreaTexto, Boton, BotonIcono, Campo, Chip, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Dialogo, MiniaturaPremio, horaAhora } from '@/locales/kit';
-import { AvatarIA, Caja, Confirmar, MenuMas, copiar, useAvisos, useEstable } from '@/locales/f7m/comun';
+import { Dialogo, EstadoCentrado, MiniaturaPremio, horaAhora, useCelular } from '@/locales/kit';
+import { AvatarIA, Caja, Confirmar, ErrorPagina, HojaFilas, MenuMas, copiar, errorArchivo, useAvisos, useEstable } from '@/locales/f7m/comun';
 import { Compositor } from '@/locales/f7m/compositor';
 import { AntesDespues } from '@/locales/f7m/dialogos';
 import { sinCortar } from '@/locales/f5/comun';
 import { topesDe } from '@/locales/f5/minima';
-import { pasoGuardado, PASOS, pasosDe } from '@/locales/f5/pasos';
+import { nombreEnCelular, pasoGuardado, PASOS, pasosDe } from '@/locales/f5/pasos';
 import { preguntaPorMinimo, TarjetaMinimo, textoMinimo } from './asistente-minimo';
 import type { PremioConFoto } from '@/datos/fotos';
 
@@ -138,7 +139,8 @@ export type Item =
   /** ¿Conviene una compra mínima? `precio`, si no es el de la rifa que se está viendo. */
   | { id: number; k: 'minimo'; precio?: number }
   | { id: number; k: 'no-lee' }
-  | { id: number; k: 'leyendo' }
+  /** Lee la factura, o escucha el video. */
+  | { id: number; k: 'leyendo'; video?: boolean }
   | { id: number; k: 'sugeridas'; contexto: Contexto }
   | { id: number; k: 'aplicada'; que: 'descripcion' | 'factura'; texto: string; accionId: string; puedeDeshacer: boolean }
   | { id: number; k: 'texto'; texto: string }
@@ -149,7 +151,7 @@ type SinId<T> = T extends unknown ? Omit<T, 'id'> : never;
 export type NuevoItem = SinId<Item>;
 
 /** Lo que se confirma en un diálogo. */
-export type DialogoAsistente = (BloqueAsistente & { tipo: 'sugerencia' | 'factura' | 'guion' }) | 'borrar' | 'como' | null;
+export type DialogoAsistente = (BloqueAsistente & { tipo: 'sugerencia' | 'factura' | 'guion' }) | 'borrar' | 'como' | 'leer' | 'texto' | 'guardadas' | null;
 
 export const CHIPS: Record<Juego, readonly (readonly [string, string])[]> = {
   crear: [
@@ -191,8 +193,11 @@ const preguntaDe = (chip: string, e: Escena): string =>
 
 const MAX_ARCHIVO = 10 * 1024 * 1024;
 const SIN_RED = 'No se envió. Elige para reintentar';
+const esVideo = (f: File) => f.type.startsWith('video/') || /\.(mp4|mov)$/i.test(f.name);
+/** Lo que se le pide con cada archivo. */
+const pedidoDe = (f: File) => (esVideo(f) ? 'Ponle subtítulos a mi video' : 'Lee mi factura');
 const porQue = (e: unknown, siNo: string) => (e instanceof ErrorRepositorio && e.codigoApi && e.codigo !== 'red' ? e.message : siNo);
-const iconoArchivo = (nombre: string): NombreIcono => (/\.pdf$/i.test(nombre) ? 'factura' : 'imagen');
+const iconoArchivo = (nombre: string): NombreIcono => (/\.pdf$/i.test(nombre) ? 'factura' : /\.(mp4|mov)$/i.test(nombre) ? 'video' : 'imagen');
 
 /** Un mensaje guardado, como pieza del hilo. */
 const itemDe = (m: MensajeAsistente): NuevoItem => (m.autor === 'yo' ? { k: 'propia', texto: m.texto, hora: m.instante ? formatearHora(m.instante) : '' } : { k: 'mensaje', mensaje: m });
@@ -203,13 +208,16 @@ interface OpcionesConversacion {
   charla?: { id: string; mensajes: MensajeAsistente[] };
   /** Paso de crear en el que se abrió. */
   paso?: number;
+  /** Empieza otra; la que está abierta queda guardada. */
+  alNueva?: () => void;
   /** Cambió la lista: empezó una o se borró. */
   alCambiar?: () => void;
   alBorrar?: () => void;
 }
 
-export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 'crear', charla, paso, alCambiar, alBorrar }: OpcionesConversacion = {}) {
+export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 'crear', charla, paso, alNueva, alCambiar, alBorrar }: OpcionesConversacion = {}) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const router = useRouter();
   const avisos = useAvisos();
   const { mostrar } = avisos;
@@ -244,9 +252,9 @@ export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 
   const consultar = async (texto: string, idPropia: number, archivo?: File) => {
     const id = ++sec.current;
     const primera = !idCharla.current;
-    setItems((xs) => [...xs.map((x) => (x.id === idPropia && x.k === 'propia' ? { id: x.id, k: x.k, texto: x.texto, hora: x.hora, ...(x.adjunto ? { adjunto: x.adjunto } : {}), ...(x.archivo ? { archivo: x.archivo } : {}) } : x)), { id, k: archivo ? 'leyendo' : 'espera' }]);
+    setItems((xs) => [...xs.map((x) => (x.id === idPropia && x.k === 'propia' ? { id: x.id, k: x.k, texto: x.texto, hora: x.hora, ...(x.adjunto ? { adjunto: x.adjunto } : {}), ...(x.archivo ? { archivo: x.archivo } : {}) } : x)), archivo ? { id, k: 'leyendo', ...(esVideo(archivo) ? { video: true } : {}) } : { id, k: 'espera' }]);
     try {
-      const mensaje = await repo.enviarAlAsistente(await abrir(), texto, archivo ? { archivo, nombre: archivo.name } : undefined);
+      const mensaje = await repo.enviarAlAsistente(await abrir(), texto, archivo ? { archivo, nombre: archivo.name, ...(esVideo(archivo) ? { proposito: 'video_contenido' as const } : {}) } : undefined);
       // La respuesta llena la misma burbuja que decía «Escribiendo»: si fuera otra, el chat daría un salto.
       setItems((xs) => xs.map((x) => (x.id === id ? { id, k: 'mensaje', mensaje } : x)));
       if (primera) alCambiar?.();
@@ -267,10 +275,12 @@ export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 
 
   const adjuntar = (f: File | undefined) => {
     if (!f) return;
-    const legible = /\.(pdf|jpe?g|png)$/i.test(f.name) && f.size <= MAX_ARCHIVO;
+    const mal = esVideo(f) ? errorArchivo('video_contenido', f) : '';
+    if (mal) return mostrar(mal, { icono: 'alerta' });
+    const legible = esVideo(f) || (/\.(pdf|jpe?g|png)$/i.test(f.name) && f.size <= MAX_ARCHIVO);
     const id = ++sec.current;
     setItems((xs) => [...xs, { id, k: 'propia', texto: '', hora: horaAhora(), adjunto: { icono: iconoArchivo(f.name), texto: f.name }, archivo: f }]);
-    if (legible) void consultar('Lee mi factura', id, f);
+    if (legible) void consultar(pedidoDe(f), id, f);
     else agregar({ k: 'no-lee' });
   };
 
@@ -278,7 +288,13 @@ export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 
   const elegirFactura = useRef<() => void>(() => undefined);
   /** El compositor dice cómo abrir su selector de archivos. */
   const alElegirFactura = useCallback((abrir: () => void) => void (elegirFactura.current = abrir), []);
+  const elegirVideo = useRef<() => void>(() => undefined);
+  const alElegirVideo = useCallback((abrir: () => void) => void (elegirVideo.current = abrir), []);
   const chip = (c: string) => {
+    // En celular, como en la app: los subtítulos piden el video, y la revisión, el texto que se va a revisar.
+    if (celular && !escena.ejemplo && c === 'subtitulos') return elegirVideo.current();
+    if (celular && !escena.ejemplo && c === 'revision') return setDialogo('texto');
+    if (celular && c === 'factura' && !escena.ejemplo) return setDialogo('leer');
     if (c !== 'factura') return preguntar(preguntaDe(c, escena));
     if (escena.ejemplo) adjuntar(new File(['ejemplo'], 'factura-moto.pdf', { type: 'application/pdf' }));
     else elegirFactura.current();
@@ -310,6 +326,7 @@ export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 
     preguntar,
     adjuntar,
     alElegirFactura,
+    alElegirVideo,
     dialogo,
     setDialogo,
     ocupado,
@@ -326,6 +343,12 @@ export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 
       // Si no llega, la propuesta igual vence sola.
       repo.descartarCambioAsistente(accionId).catch(() => undefined);
     },
+    empezarOtra: () => {
+      if (alNueva) return alNueva();
+      idCharla.current = null;
+      setItems([]);
+    },
+    textoDelVideo: escena.video?.texto ?? '',
     deshacer: async (accionId: string) => {
       try {
         mostrar(await repo.deshacerCambioAsistente(accionId));
@@ -341,7 +364,7 @@ export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 
         mostrar(porQue(e, 'No pudimos guardarlo. Inténtalo de nuevo.'), { icono: 'alerta' });
       }
     },
-    reintentar: (it: Item & { k: 'propia' }) => void consultar(it.archivo ? 'Lee mi factura' : it.texto, it.id, it.archivo),
+    reintentar: (it: Item & { k: 'propia' }) => void consultar(it.archivo ? pedidoDe(it.archivo) : it.texto, it.id, it.archivo),
     copiarTexto: async (t: string, dicho = 'Copiaste el texto.') => mostrar((await copiar(t)) ? dicho : 'Tu navegador no dejó copiar el texto.', { icono: 'copiar' }),
     avisos: avisos.dibujo,
     borrar: async () => {
@@ -382,6 +405,7 @@ function Respuesta({ texto, equipo, children }: { texto?: ReactNode; equipo?: bo
 const Botones = ({ children }: { children: ReactNode }) => <div className="rw-ia-botones">{children}</div>;
 
 export function ListaFalta({ b, conPoliza }: { b: Pendientes; conPoliza: boolean }) {
+  const celular = useCelular();
   const { listos, total } = b;
   const primera = b.filas.find((p) => !p.listo);
   return (
@@ -391,13 +415,15 @@ export function ListaFalta({ b, conPoliza }: { b: Pendientes; conPoliza: boolean
           <b>
             Llevas {listos} de {total}
           </b>
-          <span>{total === listos ? 'Todo listo' : `Faltan ${total - listos}`}</span>
+          <span>{total === listos ? (celular ? '' : 'Todo listo') : celular && total - listos === 1 ? 'Falta 1' : `Faltan ${total - listos}`}</span>
         </p>
         <progress value={listos} max={total} aria-label={`Llevas ${listos} de ${total}`} />
       </div>
       <ul className="rw-m-lista">
         {b.filas.map((p) => {
           const n = PASO_WEB[p.paso];
+          // «Premio: Sube al menos 3 fotos.» llega en una sola línea.
+          const [titulo = p.texto, ...detalle] = celular && !p.listo ? p.texto.split(': ') : [p.texto];
           return (
             <li key={p.texto}>
               {p.listo ? (
@@ -410,10 +436,14 @@ export function ListaFalta({ b, conPoliza }: { b: Pendientes; conPoliza: boolean
               ) : (
                 <Link href={rutaPaso(n)}>
                   <span>
-                    <b>{p.texto}</b>
-                    <small>
-                      Paso {textoPaso(n, conPoliza).split(' ')[0]} · {PASOS[n - 1]?.nombre}
-                    </small>
+                    <b>{titulo}</b>
+                    {celular ? (
+                      <small>{detalle.join(': ') || nombreEnCelular(PASOS[n - 1]?.n ?? 7, !conPoliza)}</small>
+                    ) : (
+                      <small>
+                        Paso {textoPaso(n, conPoliza).split(' ')[0]} · {PASOS[n - 1]?.nombre}
+                      </small>
+                    )}
                   </span>
                   <Icono nombre="adelante" tamano={20} />
                 </Link>
@@ -455,6 +485,7 @@ const conAlerta = (cumple: boolean) => <Caja icono={cumple ? 'check' : 'alerta'}
 
 /** Una tarjeta de la respuesta. */
 function Bloque({ b, e, c }: { b: BloqueAsistente; e: Escena; c: Conversacion }) {
+  const celular = useCelular();
   const lista = 'accionId' in b && c.resuelta(b.accionId);
   const usada = 'accionId' in b && c.usada(b.accionId);
   switch (b.tipo) {
@@ -509,7 +540,7 @@ function Bloque({ b, e, c }: { b: BloqueAsistente; e: Escena; c: Conversacion })
           {b.nota ? <p>{sinCortar(b.nota)}</p> : null}
           <Botones>
             <Boton compacto deshabilitado={lista} onClick={() => c.setDialogo(b)}>
-              Llenar pruebas
+              {celular ? 'Llenar evidencias' : 'Llenar pruebas'}
             </Boton>
             <Boton compacto variante="secundario" deshabilitado={lista} onClick={() => c.descartar(b.accionId)}>
               No, gracias
@@ -642,6 +673,7 @@ function Bloque({ b, e, c }: { b: BloqueAsistente; e: Escena; c: Conversacion })
 
 /** Una pieza del hilo. */
 export function PiezaHilo({ item, e, c }: { item: Item; e: Escena; c: Conversacion }) {
+  const celular = useCelular();
   switch (item.k) {
     case 'presentacion':
       return (
@@ -662,8 +694,8 @@ export function PiezaHilo({ item, e, c }: { item: Item; e: Escena; c: Conversaci
           </div>
           {item.error === SIN_RED ? (
             <button className="rw-m-reintentar" type="button" onClick={() => c.reintentar(item)}>
-              <Icono nombre="alerta" tamano={20} />
-              {SIN_RED}
+              <Icono nombre="alerta" tamano={celular ? 16 : 20} />
+              {celular ? 'No se envió. Toca para reintentar' : SIN_RED}
             </button>
           ) : item.error ? (
             // El servidor dijo por qué (tope del mes, número de tarjeta): repetirlo igual no sirve.
@@ -706,10 +738,10 @@ export function PiezaHilo({ item, e, c }: { item: Item; e: Escena; c: Conversaci
     }
     case 'leyendo':
       return (
-        <Respuesta texto="Leyendo tu factura…">
+        <Respuesta texto={item.video ? 'Escuchando tu video…' : 'Leyendo tu factura…'}>
           <div className="rw-ia-leyendo" role="status">
             <i />
-            <small>Suele tardar menos de 20 segundos.</small>
+            <small>{item.video ? 'Mientras más largo, más tarda.' : 'Suele tardar menos de 20 segundos.'}</small>
           </div>
         </Respuesta>
       );
@@ -743,7 +775,7 @@ export function PiezaHilo({ item, e, c }: { item: Item; e: Escena; c: Conversaci
           <Botones>
             {/* Enlace normal, no de la app: así «crear» vuelve a leer la rifa con el cambio puesto. */}
             <Boton compacto {...(item.que === 'descripcion' ? { href: `${rutaPaso(1)}?sigue=1` } : { href: `${rutaPaso(5)}?sigue=1` })} {...(e.ejemplo ? { comoEnlace: Link } : {})}>
-              {item.que === 'descripcion' ? 'Ver el premio' : 'Ver las pruebas'}
+              {item.que === 'descripcion' ? 'Ver el premio' : celular ? 'Ver las evidencias' : 'Ver las pruebas'}
             </Boton>
             {!item.puedeDeshacer ? null : c.deshecha(item.accionId) ? (
               <span className="rw-m-apoyo">Lo deshiciste.</span>
@@ -798,17 +830,18 @@ function ElegirArchivo({ alElegir, secundario }: { alElegir: (f: File | undefine
 
 /** De qué se está hablando: lleva a esa pantalla. */
 export function ContextoAsistente({ e, juego, paso }: { e: Escena; juego: Juego; paso?: number }) {
+  const celular = useCelular();
   if (e.general) return null;
   const n = paso ?? e.paso;
   const [icono, texto, href]: [NombreIcono, string, string] =
     juego === 'video'
-      ? ['video', `Video: ${e.video?.titulo ?? e.titulo}`, '/videos']
+      ? [celular ? 'reproducir' : 'video', `Video: ${e.video?.titulo ?? e.titulo}`, '/videos']
       : e.creando
         ? ['rifas', `Creando: ${e.titulo} · Paso ${textoPaso(n, e.conPoliza)}`, rutaPaso(n)]
         : ['rifas', `Tu rifa: ${e.titulo}`, `/rifas/${e.rifa?.id ?? ''}`];
   return (
     <Link className="rw-ia-contexto" href={href}>
-      <Icono nombre={icono} tamano={20} />
+      <Icono nombre={icono} tamano={celular ? 16 : 20} />
       <span>{texto}</span>
       <Icono nombre="adelante" tamano={20} />
     </Link>
@@ -887,7 +920,10 @@ export function Redactar({ c }: { c: Conversacion }) {
   const camara = useRef<HTMLInputElement>(null);
   const imagen = useRef<HTMLInputElement>(null);
   const archivo = useRef<HTMLInputElement>(null);
-  const { alElegirFactura } = c;
+  const video = useRef<HTMLInputElement>(null);
+  const celular = useCelular();
+  const { alElegirFactura, alElegirVideo } = c;
+  useEffect(() => alElegirVideo(() => video.current?.click()), [alElegirVideo]);
   useEffect(() => alElegirFactura(() => archivo.current?.click()), [alElegirFactura]);
   const elegido = (ev: React.ChangeEvent<HTMLInputElement>) => {
     c.adjuntar(ev.target.files?.[0]);
@@ -906,6 +942,22 @@ export function Redactar({ c }: { c: Conversacion }) {
       nota={NOTA_ASISTENTE}
       adjuntar={
         <>
+          {celular ? (
+            <>
+              <BotonIcono icono="mas" etiqueta="Adjuntar" onClick={() => (c.juego === 'video' ? video.current?.click() : c.setDialogo('leer'))} />
+              {c.dialogo === 'leer' ? (
+                <HojaFilas
+                  titulo="¿Qué quieres que lea?"
+                  alCerrar={() => c.setDialogo(null)}
+                  filas={[
+                    { icono: 'camara', texto: 'Tomar una foto', alElegir: () => camara.current?.click() },
+                    { icono: 'imagen', texto: 'Elegir de la galería', alElegir: () => imagen.current?.click() },
+                    { icono: 'documento', texto: 'Elegir un archivo', apoyo: 'PDF, JPG o PNG hasta 10 MB', alElegir: () => archivo.current?.click() },
+                  ]}
+                />
+              ) : null}
+            </>
+          ) : (
           <MenuMas
             etiqueta="Adjuntar"
             titulo="Adjuntar"
@@ -919,6 +971,8 @@ export function Redactar({ c }: { c: Conversacion }) {
               { icono: 'documento', texto: 'Elegir un archivo', apoyo: 'PDF, JPG o PNG hasta 10 MB', alElegir: () => archivo.current?.click() },
             ]}
           />
+          )}
+          <input ref={video} type="file" accept="video/mp4,video/quicktime" hidden onChange={elegido} />
           <input ref={camara} type="file" accept="image/*" capture="environment" hidden onChange={elegido} />
           <input ref={imagen} type="file" accept="image/jpeg,image/png" hidden onChange={elegido} />
           <input ref={archivo} type="file" accept="application/pdf,image/jpeg,image/png" aria-label="Adjuntar un archivo" hidden onChange={elegido} />
@@ -950,15 +1004,19 @@ export function useSoltarArchivo(c: Conversacion) {
 
 /** «…» de la conversación con el asistente. */
 export function MenuAsistente({ c }: { c: Conversacion }) {
+  const celular = useCelular();
+  const hay = c.items.length > 0;
   return (
     <MenuMas
       etiqueta="Más opciones"
       titulo="Asistente de Clover"
       filas={[
+        ...(celular && hay ? [{ icono: 'mas' as const, texto: 'Nueva conversación', alElegir: c.empezarOtra }] : []),
+        ...(celular ? [{ icono: 'historial' as const, texto: 'Conversaciones guardadas', alElegir: () => c.setDialogo('guardadas') }] : []),
         { icono: 'info', texto: 'Cómo funciona', alElegir: () => c.setDialogo('como') },
         { icono: 'automatica', texto: 'Respuestas automáticas', href: '/respuestas-automaticas' },
         { icono: 'perfil', texto: 'Hablar con una persona', href: SOPORTE },
-        { icono: 'eliminar', texto: 'Borrar la conversación', alElegir: () => c.setDialogo('borrar'), deshabilitada: !c.items.length },
+        ...(celular && !hay ? [] : [{ icono: 'eliminar' as const, texto: 'Borrar la conversación', alElegir: () => c.setDialogo('borrar'), deshabilitada: !hay }]),
       ]}
     />
   );
@@ -975,8 +1033,12 @@ const COMO_FUNCIONA: [NombreIcono, string, string][] = [
 
 export function DialogosAsistente({ c }: { c: Conversacion }) {
   const cerrar = useEstable(() => c.setDialogo(null));
+  const celular = useCelular();
   const d = c.dialogo;
-  if (!d) return null;
+  // «leer» lo pinta la caja de escribir, que tiene los selectores de archivos.
+  if (!d || d === 'leer') return null;
+  if (d === 'texto') return <DialogoTexto c={c} alCerrar={cerrar} />;
+  if (d === 'guardadas') return <Guardadas alCerrar={cerrar} />;
   if (d === 'borrar')
     return <Confirmar titulo="¿Borrar esta conversación?" texto="Se borran las preguntas y las respuestas. Los cambios que ya aplicaste en tu rifa se quedan." si="Borrar" peligro ocupado={c.ocupado} alSi={() => void c.borrar()} alNo={cerrar} />;
   if (d === 'como')
@@ -988,27 +1050,27 @@ export function DialogosAsistente({ c }: { c: Conversacion }) {
               <Caja icono={icono} lado={44} />
               <div>
                 <h3>{titulo}</h3>
-                <p>{texto}</p>
+                <p>{celular && icono === 'perfil' ? 'Si no sabe algo, te pasa con el equipo de Clover, que puede revisar lo que hablas aquí para mejorarlo.' : texto}</p>
               </div>
             </li>
           ))}
         </ul>
       </Dialogo>
     );
-  const comun = { compra: true, ancho: 600, ocupado: c.ocupado, alSi: () => void c.aplicar(d), alNo: cerrar } as const;
+  const comun = { compra: true, hoja: true, ancho: 600, ocupado: c.ocupado, alSi: () => void c.aplicar(d), alNo: cerrar } as const;
   switch (d.tipo) {
     case 'sugerencia':
       return (
         <Confirmar titulo="¿Cambiar la descripción?" si="Aplicar el cambio" no="Dejarla como está" {...comun}>
           <AntesDespues antes={d.cambio?.antes || 'Está vacía.'} despues={d.cambio?.despues ?? d.texto} />
-          <p className="rw-m-apoyo">La puedes editar después en el paso Premio.</p>
+          {celular ? null : <p className="rw-m-apoyo">La puedes editar después en el paso Premio.</p>}
         </Confirmar>
       );
     case 'factura':
       return (
-        <Confirmar titulo="¿Llenar las pruebas?" si="Llenar pruebas" {...comun}>
+        <Confirmar titulo={celular ? '¿Llenar las evidencias?' : '¿Llenar las pruebas?'} si={celular ? 'Llenar evidencias' : 'Llenar pruebas'} {...comun}>
           <TablaDatos filas={d.cambios} />
-          <p className="rw-m-apoyo">Compara el serial con el del premio antes de enviar. Clover lo revisa. Nada se envía a revisión todavía.</p>
+          <p className="rw-m-apoyo">{celular ? 'Compara los datos con los del premio antes de enviar. Clover los revisa.' : 'Compara el serial con el del premio antes de enviar. Clover lo revisa. Nada se envía a revisión todavía.'}</p>
         </Confirmar>
       );
     case 'guion':
@@ -1024,6 +1086,70 @@ export function DialogosAsistente({ c }: { c: Conversacion }) {
         </Confirmar>
       );
   }
+}
+
+/** El texto del video que se revisa: el servidor mira lo que va entre comillas. */
+function DialogoTexto({ c, alCerrar }: { c: Conversacion; alCerrar: () => void }) {
+  const [texto, setTexto] = useState(c.textoDelVideo);
+  return (
+    <Dialogo
+      abierto
+      alCerrar={alCerrar}
+      titulo="¿Qué texto reviso?"
+      pie={
+        <Boton
+          deshabilitado={!texto.trim()}
+          onClick={() => {
+            alCerrar();
+            c.preguntar(preguntaDeRevision(texto));
+          }}
+        >
+          Revisar
+        </Boton>
+      }
+    >
+      <Campo etiqueta="Lo que dices o escribes en el video">
+        <AreaTexto filas={5} maxLength={600} valor={texto} alCambiar={setTexto} />
+      </Campo>
+    </Dialogo>
+  );
+}
+
+/** «Revisa el texto de mi video: «…»», sin comillas adentro que lo corten. */
+export const preguntaDeRevision = (texto: string) => `Revisa el texto de mi video: «${texto.trim().replace(/[«»"“”]/g, "'").replace(/\s+/g, ' ')}»`;
+
+/** Las conversaciones guardadas, en una hoja: en escritorio están a la izquierda. */
+function Guardadas({ alCerrar }: { alCerrar: () => void }) {
+  const carga = useDatos((r) => r.listarCharlasAsistente(), []);
+  return (
+    <Dialogo abierto alCerrar={alCerrar} titulo="Conversaciones guardadas">
+      {carga.estado === 'error' ? (
+        <ErrorPagina nivel={2} titulo="No pudimos traerlas" texto="Revisa tu conexión y vuelve a intentar." alReintentar={carga.recargar} />
+      ) : carga.estado !== 'listo' ? (
+        <p role="status">Buscando tus conversaciones…</p>
+      ) : !carga.datos.length ? (
+        <EstadoCentrado nivel={2} icono="mensajes" titulo="Aún no hay conversaciones" texto="Cuando le preguntes algo al asistente, queda guardado aquí." />
+      ) : (
+        <ul className="rw-m-hoja">
+          {carga.datos.map((x) => (
+            <li key={x.id}>
+              <Link href={`/asistente?c=${encodeURIComponent(x.id)}`} onClick={alCerrar}>
+                <span>
+                  <b>{x.titulo}</b>
+                  {x.actividad ? (
+                    <small>
+                      {formatearFecha(x.actividad)}, {formatearHora(x.actividad)}
+                    </small>
+                  ) : null}
+                </span>
+                <Icono nombre="adelante" tamano={20} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialogo>
+  );
 }
 
 /** Piezas ya puestas, para ver un momento de la conversación (`?estado=`). */

@@ -4,15 +4,16 @@
  * R14 · Pestaña «Compartir»: el enlace, las piezas listas (historia, publicación, mensaje y código QR) y la vista previa.
  * Las imágenes se arman en el navegador (`pieza-imagen.ts`). El nivel de garantías y la línea responsable son fijos.
  */
-import { useRef, useState, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { cifrasEnPalabras, cifrasGanadoras, formatearFecha, formatearPesos, loteria, type Rifa, type Rifador, type TamanoRifa } from '@clover/datos-rifadores';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { Boton, InsigniaVerificado, QrMarcador, TEXTO_NIVEL } from '@clover/ui-web';
-import { BarraAccion } from '@/locales/kit';
+import { Boton, Ilustracion, InsigniaVerificado, Qr, TEXTO_NIVEL, useIdioma } from '@clover/ui-web';
+import { BarraAccion, useCelular } from '@/locales/kit';
+import { DockApp, EnlaceApp, PastillaEnlaceApp, SeccionApp } from './celular/piezas';
 import { copiarTexto } from './comunes';
 import { bajarArchivo, FilaPanel, ListaPanel } from './panel-piezas';
 import { imagenPieza, imagenQr } from './pieza-imagen';
-import { PortadaPremio } from '@/locales/kit/miniatura';
+import { dibujoCategoria, PortadaPremio } from '@/locales/kit/miniatura';
 import { useFotoPremio } from '@/datos/fotos';
 
 export type Pieza = 'historia' | 'publicacion' | 'mensaje' | 'qr';
@@ -100,7 +101,7 @@ function VistaPieza({ pieza, rifa, rifador, tamano }: { pieza: Pieza; rifa: Rifa
     return (
       <div className="rw-p-qr">
         <span className="rw-p-qr__marco">
-          <QrMarcador etiqueta={`Código QR de ${rifa.titulo}`} />
+          <Qr valor={`https://${rifa.enlace.replace(/^https?:\/\//, '')}`} className="cl-boleto__qr" etiqueta={`Código QR de ${rifa.titulo}. Abre ${rifa.enlace}`} />
         </span>
         <h4>{rifa.titulo}</h4>
         <p>{rifa.enlace}</p>
@@ -135,6 +136,56 @@ function VistaPieza({ pieza, rifa, rifador, tamano }: { pieza: Pieza; rifa: Rifa
   );
 }
 
+/** La pieza en celular: la misma de la app, con la foto (o el dibujo del premio) arriba y los datos en negro sobre Trébol. */
+function PiezaCelular({ pieza, rifa, foto }: { pieza: Pieza; rifa: Rifa; foto: string | null | undefined }) {
+  const { t } = useIdioma();
+  const enlace = rifa.enlace.replace(/^https?:\/\//, '');
+  if (pieza === 'mensaje') {
+    const m = lineasMensaje(rifa);
+    return <p className="rwa-tarjeta rwa-cuerpo rwa-pieza-mensaje">{[...m.antes, enlace, '', m.legal].join('\n')}</p>;
+  }
+  if (pieza === 'qr')
+    return (
+      <div className="rwa-tarjeta rwa-pieza-qr">
+        <span>
+          <Qr valor={`https://${enlace}`} className="cl-boleto__qr" etiqueta={`Código QR de ${rifa.titulo}. Abre ${enlace}`} />
+        </span>
+        <p className="rwa-h3">{rifa.titulo}</p>
+        <p className="rwa-pie is-2">{enlace}</p>
+      </div>
+    );
+  const categoria = dibujoCategoria(rifa.premio.categoria);
+  return (
+    <div className={`rwa-pieza rwa-pieza--${pieza}${rifa.titulo.length > 34 ? ' is-largo' : ''}`} role="img" aria-label={t(`${pieza === 'historia' ? 'Historia' : 'Publicación'} de ${rifa.titulo}: ${formatearPesos(rifa.precio)} el boleto, sortea el ${formatearFecha(rifa.fechaSorteo)}, ${conQueSortea(rifa)}. ${RESPONSABLE}`)}>
+      <div className="rwa-pieza__foto">
+        {foto ? (
+          // eslint-disable-next-line @next/next/no-img-element -- la foto del premio, ya bajada con la sesión
+          <img src={foto} alt="" />
+        ) : categoria ? (
+          <span className="cl-foto__caja"><Ilustracion categoria={categoria} /></span>
+        ) : null}
+      </div>
+      <b className="rwa-pieza__titulo">
+        {/* Se parte por palabras: «MT-03» no queda en dos renglones. */}
+        {rifa.titulo.split(' ').map((palabra, i) => (
+          <Fragment key={i}>
+            {i ? ' ' : ''}
+            <span>{palabra}</span>
+          </Fragment>
+        ))}
+      </b>
+      <b className="rwa-pieza__precio">{formatearPesos(rifa.precio)} el boleto</b>
+      <span>Sortea el {formatearFecha(rifa.fechaSorteo)}</span>
+      <span>{enlace}</span>
+      <span className="rwa-pieza__nivel">
+        <InsigniaVerificado tamano={16} tono="pino" decorativo />
+        {rifa.autorizacion ? `${TEXTO_NIVEL.cinco} · ${rifa.autorizacion}` : TEXTO_NIVEL.verificada}
+      </span>
+      <small>{RESPONSABLE}</small>
+    </div>
+  );
+}
+
 /** Comparte con la hoja del sistema. `false` si el navegador no la tiene; cancelar cuenta como hecho. */
 async function hojaDelSistema(datos: ShareData): Promise<boolean> {
   if (typeof navigator.share !== 'function' || (datos.files && !navigator.canShare?.(datos))) return false;
@@ -147,6 +198,8 @@ async function hojaDelSistema(datos: ShareData): Promise<boolean> {
 }
 
 export function PestanaCompartir({ rifa, rifador, tamano, piezaInicial = 'historia', alAvisar, aviso }: { rifa: Rifa; rifador: Rifador; tamano: TamanoRifa; piezaInicial?: Pieza; alAvisar: (texto: string) => void; aviso?: ReactNode }) {
+  const { t } = useIdioma();
+  const celular = useCelular();
   const [pieza, setPieza] = useState<Pieza>(piezaInicial);
   const [haciendo, setHaciendo] = useState<'compartir' | 'descargar' | null>(null);
   const vista = useRef<HTMLDivElement>(null);
@@ -166,7 +219,8 @@ export function PestanaCompartir({ rifa, rifador, tamano, piezaInicial = 'histor
             {
               titulo: rifa.titulo,
               precio: `${formatearPesos(rifa.precio)} el boleto`,
-              lineas: [`Sortea el ${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}`, conQueSortea(rifa).replace(/^n/, 'N'), rifa.enlace],
+              // En celular sale lo mismo que se ve en la pantalla.
+              lineas: celular ? [`Sortea el ${formatearFecha(rifa.fechaSorteo)}`, rifa.enlace.replace(/^https?:\/\//, '')] : [`Sortea el ${formatearFecha(rifa.fechaSorteo)} · ${rifa.horaSorteo}`, conQueSortea(rifa).replace(/^n/, 'N'), rifa.enlace],
               nivel: rifa.autorizacion ? `${TEXTO_NIVEL.cinco} · ${rifa.autorizacion}` : TEXTO_NIVEL.verificada,
               legal: RESPONSABLE,
               foto: foto.url,
@@ -217,6 +271,30 @@ export function PestanaCompartir({ rifa, rifador, tamano, piezaInicial = 'histor
       {p.compartir}
     </Boton>
   );
+
+  if (celular)
+    return (
+      <>
+        {aviso}
+        <h2 className="cl-solo-lector">{t('Compartir la rifa')}</h2>
+        <SeccionApp titulo="Enlace de tu rifa" arriba={8}>
+          <PastillaEnlaceApp enlace={rifa.enlace} alCopiar={() => void copiarTexto(rifa.enlace).then((pudo) => alAvisar(pudo ? 'Enlace copiado' : 'No pudimos copiar. Mantén presionado el enlace para copiarlo.'))} />
+        </SeccionApp>
+        <SeccionApp titulo="Piezas listas">
+          <div className="rwa-chips is-corrida" role="group" aria-label={t('Piezas listas')}>
+            {PIEZAS.map((x) => (
+              <button key={x.clave} type="button" className="cl-chip" aria-pressed={x.clave === pieza} onClick={() => setPieza(x.clave)}>{t(x.corto)}</button>
+            ))}
+          </div>
+          <div ref={vista} className="rwa-vistapieza">
+            <PiezaCelular pieza={pieza} rifa={rifa} foto={foto.url} />
+          </div>
+          <p className="rwa-pie is-2 is-centrado">{t('La línea de juego responsable no se puede quitar.')}</p>
+          <EnlaceApp centrado alTocar={() => void descargar()}>{pieza === 'mensaje' ? 'Copiar el texto' : 'Descargar'}</EnlaceApp>
+        </SeccionApp>
+        <DockApp>{principal}</DockApp>
+      </>
+    );
 
   return (
     <div className="rw-p-compartir">

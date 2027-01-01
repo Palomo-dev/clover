@@ -4,11 +4,12 @@
 import type { ReactNode } from 'react';
 import { formatearCantidad, formatearFecha, formatearPesos, type Rifa } from '@clover/datos-rifadores';
 import { Etiqueta, type TonoEtiqueta } from '@clover/ui-web';
-import { Cargando, Esqueleto, EsqueletoLista, EstadoErrorCarga, Migas, MiniaturaPremio } from '@/locales/kit';
+import { Cargando, Esqueleto, EsqueletoLista, EstadoErrorCarga, Migas, MiniaturaPremio, useCelular } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { MosaicoCombo } from './combo-piezas';
 import { dondeCombo } from './combo-lugar';
 import { sinCortar } from './comun';
+import { EsperaCelular, FallaCelular } from './r13-celular';
 
 export function MarcoRevision({
   rifa,
@@ -17,6 +18,7 @@ export function MarcoRevision({
   titulo = 'Tu rifa',
   acciones,
   capas,
+  corrige,
   children,
 }: {
   rifa: Rifa;
@@ -26,11 +28,13 @@ export function MarcoRevision({
   titulo?: string;
   acciones?: ReactNode;
   capas?: ReactNode;
+  /** La corrección: en celular la rifa no se repite arriba. */
+  corrige?: boolean;
   children: ReactNode;
 }) {
   return (
     <Marco activo="rifas" celular={{ titulo, atras, ...(acciones ? { acciones } : {}) }} capas={capas}>
-      <div className="rw-r">
+      <div className={`rw-r${corrige ? ' rw-r--corrige' : ''}`}>
         <div className="rw-solo-escritorio">
           <Migas pasos={[{ texto: 'Mis rifas', href: '/rifas' }, ...(atras === '/rifas' ? [] : [{ texto: rifa.titulo, href: atras }]), { texto: atras === '/rifas' ? rifa.titulo : titulo }]} />
         </div>
@@ -54,6 +58,7 @@ export function MarcoRevision({
 }
 
 export function RevisionCargando({ titulo = 'Tu rifa' }: { titulo?: string }) {
+  if (useCelular()) return <EsperaCelular titulo={titulo} />;
   return (
     <Marco activo="rifas" celular={{ titulo, atras: '/rifas' }}>
       <Cargando etiqueta="Cargando el estado de la revisión">
@@ -74,6 +79,7 @@ export function RevisionCargando({ titulo = 'Tu rifa' }: { titulo?: string }) {
 }
 
 export function RevisionError({ reintentar, titulo = 'Tu rifa' }: { reintentar: () => void; titulo?: string }) {
+  if (useCelular()) return <FallaCelular titulo={titulo} reintentar={reintentar} />;
   return (
     <Marco activo="rifas" celular={{ titulo, atras: '/rifas' }}>
       <EstadoErrorCarga nivel={1} titulo="No pudimos abrir tu rifa" alReintentar={reintentar} />

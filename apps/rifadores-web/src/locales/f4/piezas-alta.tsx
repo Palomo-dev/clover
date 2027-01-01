@@ -5,11 +5,13 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { aplicarPorcentaje, formatearCantidad, formatearPesos, formatearPorcentaje, type ReglasRifa } from '@clover/datos-rifadores';
-import { Bloque, Icono } from '@clover/ui-web';
-import { Cargando, Esqueleto } from '@/locales/kit';
+import { Bloque, Boton, ElementoLista, Icono, Lista, useIdioma } from '@clover/ui-web';
+import { Cargando, Dialogo, Esqueleto } from '@/locales/kit';
 
 /** «Las rifas que creas hoy…»: va en la bienvenida, en las reglas y antes de aceptar. */
 export const SIN_OPERADOR = 'Las rifas que creas hoy no tienen todavía autorización de operador. Clover verifica tu identidad y el premio, y aprueba cada rifa antes de publicarla.';
+/** La misma nota, con las palabras de la app. */
+export const NOTA_AUTORIZACION = 'Las rifas que creas hoy no tienen todavía autorización de operador. Clover verifica tu identidad y el premio, y aprueba cada rifa a mano antes de publicarla.';
 
 type FilaLateral = readonly [icono: NombreIcono, titulo: string, detalle: string];
 
@@ -85,10 +87,10 @@ export function EnlaceAlta({ href, alPresionar, children, etiqueta, deshabilitad
   );
 }
 
-export function NotaAlta({ children }: { children: ReactNode }) {
+export function NotaAlta({ children, icono = 'info' }: { children: ReactNode; icono?: NombreIcono }) {
   return (
     <div className="rw-al-nota">
-      <Icono nombre="info" tamano={20} />
+      <Icono nombre={icono} tamano={20} />
       <p>{children}</p>
     </div>
   );
@@ -103,6 +105,46 @@ export function AvisoRed({ children }: { children: ReactNode }) {
   );
 }
 
+/** Un error que no es de un campo: ícono y frase en rojo. */
+export function ErrorAlta({ children }: { children: ReactNode }) {
+  return (
+    <p className="rw-al-error" role="alert">
+      <Icono nombre="alerta" tamano={20} />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/** De dónde sale el documento, en celular: la hoja de la app. Los dos certificados se reciben solo en PDF. */
+export function HojaOrigen({ abierto, alCerrar, titulo, detalle, alElegir }: { abierto: boolean; alCerrar: () => void; titulo: string; detalle: string; alElegir: () => void }) {
+  return (
+    <Dialogo abierto={abierto} alCerrar={alCerrar} titulo={titulo} className="rw-alta-hoja">
+      <p className="rw-al-pie">{detalle}</p>
+      <Lista sinLineaFinal>
+        <ElementoLista
+          icono="documento"
+          titulo="Elegir un archivo"
+          detalle="Desde tu celular o la nube"
+          alPresionar={() => {
+            alElegir();
+            alCerrar();
+          }}
+        />
+      </Lista>
+    </Dialogo>
+  );
+}
+
+/** El aviso negro de la app, encima de los botones de abajo. Solo en celular. */
+export function AvisoFlotante({ children }: { children: ReactNode }) {
+  return (
+    <p className="rw-alta-flota" role="status">
+      <Icono nombre="check" tamano={20} />
+      {children}
+    </p>
+  );
+}
+
 export type EstadoCaja = 'normal' | 'sigue' | 'lista' | 'alerta';
 
 /** Tarjeta de un archivo: qué es, cómo va y qué se puede hacer. */
@@ -114,6 +156,7 @@ export function TarjetaArchivo({
   avance,
   accion,
   id,
+  alPresionar,
 }: {
   estado?: EstadoCaja;
   icono?: NombreIcono;
@@ -123,18 +166,29 @@ export function TarjetaArchivo({
   avance?: boolean;
   accion?: ReactNode;
   id?: string;
+  /** Vacía, en celular se toca toda la tarjeta. */
+  alPresionar?: () => void;
 }) {
-  return (
-    <div className="rw-al-archivo" id={id}>
+  const contenido = (
+    <>
       <span className={`rw-al-caja is-${estado}`}>
         <Icono nombre={icono ?? (estado === 'lista' ? 'check' : estado === 'alerta' ? 'alerta' : 'documento')} tamano={20} />
       </span>
-      <div className="rw-al-archivo__texto">
+      <span className="rw-al-archivo__texto">
         <b>{titulo}</b>
         <span role={estado === 'alerta' ? 'alert' : undefined}>{detalle}</span>
         {avance ? <span className="rw-al-avance" aria-hidden="true" /> : null}
-      </div>
-      {accion}
+      </span>
+      {alPresionar ? <Icono nombre="adelante" tamano={20} /> : accion}
+    </>
+  );
+  return alPresionar ? (
+    <button type="button" className="rw-al-archivo" id={id} onClick={alPresionar}>
+      {contenido}
+    </button>
+  ) : (
+    <div className="rw-al-archivo" id={id}>
+      {contenido}
     </div>
   );
 }
@@ -213,12 +267,67 @@ export function CedulaDibujada({ borrosa, reverso }: { borrosa?: boolean; revers
   );
 }
 
-export function Silueta() {
-  return (
+/** `fina`: la de la app, para el celular. */
+export function Silueta({ fina }: { fina?: boolean }) {
+  return fina ? (
+    <svg className="rw-silueta rw-silueta--fina" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="8" r="4.2" />
+      <path d="M3.8 21.3a8.2 8.2 0 0 1 16.4 0" />
+    </svg>
+  ) : (
     <svg className="rw-silueta" viewBox="0 0 100 108" aria-hidden="true">
       <circle cx="50" cy="28" r="24" />
       <path d="M4 104c0-26 20-42 46-42s46 16 46 42" />
     </svg>
+  );
+}
+
+/** La palomita grande de «Ya tenemos tu selfie», mientras no haya foto. */
+export function Palomita() {
+  return (
+    <svg className="rw-alta-palomita" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 12.8l4.8 4.7L20.2 6.4" />
+    </svg>
+  );
+}
+
+/** Frases con chulo de las pantallas de permiso. */
+export function Chulos({ textos }: { textos: readonly string[] }) {
+  return (
+    <div className="rw-alta-chulos">
+      {textos.map((t) => (
+        <NotaAlta key={t} icono="check">
+          {t}
+        </NotaAlta>
+      ))}
+    </div>
+  );
+}
+
+/** El permiso de notificaciones en celular: a pantalla completa, antes de que pregunte el navegador. */
+export function PedirAvisos({ abierto, alSeguir, alCerrar }: { abierto: boolean; alSeguir: () => void; alCerrar: () => void }) {
+  const { idioma, t } = useIdioma();
+  return (
+    <Dialogo
+      abierto={abierto}
+      alCerrar={alCerrar}
+      titulo={idioma === 'es' ? 'Entérate de\ncada venta' : t('Entérate de cada venta')}
+      className="rw-alta-capa"
+      pie={
+        <>
+          <Boton variante="secundario" onClick={alCerrar}>
+            {t('Ahora no')}
+          </Boton>
+          <Boton onClick={alSeguir}>{t('Continuar')}</Boton>
+        </>
+      }
+    >
+      <span className="rw-alta-capa__icono">
+        <Icono nombre="notificaciones" tamano={48} />
+      </span>
+      <p>{t('Te avisamos cuando pasa algo que te importa. Tu celular te pedirá el permiso.')}</p>
+      <Chulos textos={['Ventas y preguntas de tus rifas', 'Respuestas de las revisiones', 'Sorteos y desembolsos'].map(t)} />
+    </Dialogo>
   );
 }
 

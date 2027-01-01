@@ -10,15 +10,16 @@ import { formatearCantidad, formatearPesos, type BorradorRifa, type PremioCombo 
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Boton, Etiqueta, Icono, Ilustracion } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
-import { Dialogo, dibujoCategoria } from '@/locales/kit';
+import { Dialogo, dibujoCategoria, useCelular } from '@/locales/kit';
 import { useVariante } from '@/locales/variante';
-import { AsistentePasos } from './asistente-pasos';
+import { AsistentePasos, useVuelveAlResumen } from './asistente-pasos';
 import { sinCortar } from './comun';
 import { conArticulo, detalleDe, enMayuscula, faltaEnPremio, topesCombo } from './combo';
 import { COMBO_DE_MUESTRA, DibujoPremio, FilasIcono, MosaicoCombo } from './combo-piezas';
 import { useAsistente } from './contexto';
-import { CampoForm, describe, ErrorTexto, useFija, VistaPrevia } from './piezas';
-import { Archivo, MAX_NOMBRE, R7Premio, useDialogoEntrada, useVideoPremio } from './r7-premio';
+import { pasosDe } from './pasos';
+import { CampoForm, describe, ErrorTexto, TarjetaFila, useFija, VistaPrevia } from './piezas';
+import { Archivo, MAX_NOMBRE, R7Premio, TarjetaVideo, useDialogoEntrada, useVideoPremio } from './r7-premio';
 
 /** Nada escrito todavía: se pregunta si es un premio o un combo. */
 export const borradorSinPremio = (b: BorradorRifa) => !b.combo && !b.premio.nombre?.trim() && !b.premio.categoria && !b.premio.valor && !b.premio.fotos;
@@ -41,6 +42,8 @@ function ComboTipo({ alElegir }: { alElegir: () => void }) {
   const [combo, setCombo] = useState(!!a.borrador.combo || variante === 'tipo');
   const [error, setError] = useState<string | null>(null);
   const topes = topesCombo(a.reglas, a.borrador.combo);
+  const celular = useCelular();
+  const sinPago = a.reglas?.porcentajes.sinPagoPrevio ?? false;
   const seguir = async () => {
     setError(null);
     if (combo !== !!a.borrador.combo) {
@@ -53,8 +56,8 @@ function ComboTipo({ alElegir }: { alElegir: () => void }) {
     a.elegirTipo(true);
   };
   const opciones: { valor: boolean; icono: NombreIcono; titulo: string; detalle: string }[] = [
-    { valor: false, icono: 'premio', titulo: 'Un solo premio', detalle: 'Una moto, un viaje, un celular' },
-    { valor: true, icono: 'regalo', titulo: 'Un combo', detalle: `De ${topes.minimo} a ${topes.maximo} premios para una sola persona` },
+    { valor: false, icono: celular ? 'regalo' : 'premio', titulo: 'Un solo premio', detalle: 'Una moto, un viaje, un celular' },
+    { valor: true, icono: celular ? 'ganador' : 'regalo', titulo: 'Un combo', detalle: `De ${topes.minimo} a ${topes.maximo} premios para una sola persona` },
   ];
   return (
     <AsistentePasos
@@ -64,6 +67,7 @@ function ComboTipo({ alElegir }: { alElegir: () => void }) {
       accion={{ texto: 'Continuar', variante: 'compra', alPresionar: () => void seguir(), cargando: a.guardando }}
       lateral={<VistaPrevia hasta="premio" borrador={a.borrador} />}
       capas={dialogo}
+      celular={{ nombre: 'Premio', total: pasosDe(!sinPago || combo).length }}
     >
       <div className="rw-co-tipos" role="radiogroup" aria-label="Cómo es tu rifa">
         {opciones.map((o) => (
@@ -80,7 +84,7 @@ function ComboTipo({ alElegir }: { alElegir: () => void }) {
         ))}
       </div>
       {combo ? (
-        <div>
+        <div className="rw-co-asi">
           <MosaicoCombo premios={COMBO_DE_MUESTRA} className="rw-co-muestra" />
           <p className="rw-co-ejemplo">Por ejemplo, un apartamento, un carro y una moto. Cada premio lleva sus fotos y sus papeles.</p>
         </div>
@@ -102,6 +106,7 @@ const GRUPOS: { titulo: string; detalle: string; de: RegExp }[] = [
 
 function DialogoAgregar({ alCerrar, alElegir }: { alCerrar: () => void; alElegir: (categoria: string) => void }) {
   const categorias = useDatos((r) => r.obtenerCategorias(), []);
+  const celular = useCelular();
   const [grupo, setGrupo] = useState<{ titulo: string; categorias: string[] } | null>(null);
   const disponibles = categorias.estado === 'listo' ? categorias.datos.filter((c) => c.disponibleParaCrear).map((c) => c.nombre) : [];
   const con = GRUPOS.map((g) => ({ ...g, categorias: disponibles.filter((c) => g.de.test(c)) })).filter((g) => g.categorias.length);
@@ -110,7 +115,7 @@ function DialogoAgregar({ alCerrar, alElegir }: { alCerrar: () => void; alElegir
     ? grupo.categorias.map((c) => ({ titulo: c, detalle: '', categorias: [c] }))
     : [...con, ...(otras.length ? [{ titulo: 'Otra cosa', detalle: 'Muebles, bicicletas, herramientas y más', categorias: otras }] : [])];
   return (
-    <Dialogo abierto alCerrar={alCerrar} ancho={600} titulo={grupo ? grupo.titulo : '¿Qué premio agregas?'} {...(grupo ? { pie: <Boton variante="secundario" onClick={() => setGrupo(null)}>Volver</Boton> } : {})}>
+    <Dialogo abierto alCerrar={alCerrar} ancho={600} titulo={grupo ? grupo.titulo : '¿Qué premio agregas?'} {...(grupo ? { pie: <Boton variante="secundario" onClick={() => setGrupo(null)}>{celular ? 'Ver todas' : 'Volver'}</Boton> } : {})}>
       {categorias.estado === 'cargando' ? <p role="status">Cargando las categorías…</p> : null}
       {categorias.estado === 'error' ? (
         <div className="rw-co-falla" role="alert">
@@ -142,6 +147,9 @@ function DialogoAgregar({ alCerrar, alElegir }: { alCerrar: () => void; alElegir
 
 const ORDINALES = ['primer', 'segundo'];
 
+/** Cuántos lugares se movió una fila llevada con el dedo. */
+export const pasosDeArrastre = (dy: number, alto: number): number => Math.round(dy / alto) || 0;
+
 function BotonAgregar({ texto, id, alPresionar }: { texto: string; id?: string; alPresionar: () => void }) {
   return (
     <button type="button" className="rw-co-mas" onClick={alPresionar} {...(id ? { id } : {})}>
@@ -163,11 +171,12 @@ function crearCola() {
 type Capa = { tipo: 'agregar' } | { tipo: 'editar' | 'quitar'; premio: PremioCombo } | null;
 
 function ComboLista() {
+  const vuelve = useVuelveAlResumen();
   const a = useAsistente();
   const router = useRouter();
   const variante = useVariante();
   const { dialogo } = useDialogoEntrada();
-  const { errorVideo, elegirVideo } = useVideoPremio();
+  const { errorVideo, elegirVideo, limpiarVideo } = useVideoPremio();
   const video = useRef<HTMLInputElement>(null);
   const plan = a.borrador.combo;
   const premios = plan?.premios ?? [];
@@ -178,6 +187,14 @@ function ComboLista() {
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ texto: string; antes: string[] } | null>(null);
   const [arrastra, setArrastra] = useState<string | null>(null);
+  const celular = useCelular();
+  /** Con el dedo: la fila que se lleva del asa, desde dónde y cuánto va. */
+  const [dedo, setDedo] = useState<{ id: string; desde: number; alto: number; dy: number } | null>(null);
+  const soltar = (i: number) => {
+    const pasos = dedo ? pasosDeArrastre(dedo.dy, dedo.alto) : 0;
+    setDedo(null);
+    if (dedo && pasos) alLugar(dedo.id, Math.max(0, Math.min(n - 1, i + pasos)));
+  };
   const [nombre, setNombre] = useState(a.borrador.premio.nombre ?? '');
   const [errores, setErrores] = useState<{ premios?: string; nombre?: string; video?: string }>({});
   const cerrar = useFija(() => setCapa(null));
@@ -256,6 +273,16 @@ function ComboLista() {
   const v = a.locales.video;
   const errorDelVideo = errorVideo ?? errores.video;
   const suma = plan?.suma ?? 0;
+  const bloqueSuma = (
+    <section className="rw-co-suma" aria-label={n > 1 ? `Los ${n} premios suman` : 'El primer premio vale'}>
+      <div>
+        <p>{n > 1 ? `Los ${n} premios suman` : 'El primer premio vale'}</p>
+        <strong>{sinCortar(formatearPesos(suma))}</strong>
+      </div>
+      <Icono nombre="ganador" tamano={celular ? 24 : 48} />
+    </section>
+  );
+  const completo = celular ? n >= topes.minimo : n > 0;
   const previa: ReactNode = <VistaPrevia hasta="premio" borrador={{ ...a.borrador, premio: { ...a.borrador.premio, nombre: nombre.trim() || delPlan } }} />;
 
   return (
@@ -269,24 +296,19 @@ function ComboLista() {
       {...(n < topes.minimo ? { ayuda: `Necesitas al menos ${topes.minimo} premios.` } : {})}
       alSeguir={() => {
         guardarNombre();
-        void enCola().then(() => a.guardar(1)).then((g) => (g ? router.push('/crear/gastos') : undefined));
+        void enCola().then(() => a.guardar(1)).then((g) => (g ? router.push(vuelve ? '/crear/resumen' : '/crear/gastos') : undefined));
       }}
       lateral={
-        n ? (
+        n && !celular ? (
           <>
-            <section className="rw-co-suma" aria-label={n > 1 ? `Los ${n} premios suman` : 'El primer premio vale'}>
-              <div>
-                <p>{n > 1 ? `Los ${n} premios suman` : 'El primer premio vale'}</p>
-                <strong>{sinCortar(formatearPesos(suma))}</strong>
-              </div>
-              <Icono nombre="ganador" tamano={48} />
-            </section>
+            {bloqueSuma}
             {previa}
           </>
         ) : (
           previa
         )
       }
+      celular={{ nombre: 'Combo' }}
       capas={
         <>
           {dialogo}
@@ -333,6 +355,7 @@ function ComboLista() {
               alCerrar={cerrar}
               titulo={`¿Quitar ${conArticulo(capa.premio)}?`}
               ancho={520}
+              className="rw-c-centro rw-c-conx"
               pie={
                 <>
                   <Boton variante="secundario" onClick={cerrar}>
@@ -366,7 +389,8 @@ function ComboLista() {
               <li
                 key={p.id}
                 draggable
-                className={arrastra === p.id ? 'is-moviendo' : undefined}
+                className={arrastra === p.id ? 'is-moviendo' : dedo?.id === p.id ? 'is-llevado' : undefined}
+                style={dedo?.id === p.id ? { transform: `translateY(${dedo.dy}px)` } : undefined}
                 onDragStart={() => setArrastra(p.id)}
                 onDragEnd={() => setArrastra(null)}
                 onDragOver={(e) => (arrastra ? e.preventDefault() : undefined)}
@@ -376,13 +400,22 @@ function ComboLista() {
                   setArrastra(null);
                 }}
               >
-                <button type="button" id={`mover-${p.id}`} className="rw-co-asa" aria-label={`Mover ${p.nombre || 'el premio'}: usa las flechas arriba y abajo`} onKeyDown={(e) => teclas(e, p, i)}>
+                <button type="button" id={`mover-${p.id}`} className="rw-co-asa" aria-label={`Mover ${p.nombre || 'el premio'}: usa las flechas arriba y abajo`} onKeyDown={(e) => teclas(e, p, i)}
+                  onPointerDown={(e) => {
+                    if (e.pointerType === 'mouse') return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    setDedo({ id: p.id, desde: e.clientY, alto: e.currentTarget.parentElement?.offsetHeight ?? 96, dy: 0 });
+                  }}
+                  onPointerMove={(e) => setDedo((d) => (d?.id === p.id ? { ...d, dy: e.clientY - d.desde } : d))}
+                  onPointerUp={() => soltar(i)}
+                  onPointerCancel={() => setDedo(null)}
+                >
                   <span aria-hidden="true" />
                 </button>
                 <DibujoPremio premio={p} className="rw-co-foto" />
                 <div className="rw-co-fila__texto">
-                  {i === 0 && n > 1 ? <Etiqueta tono="exito">Portada</Etiqueta> : null}
-                  <h2>{p.nombre || 'Sin nombre'}</h2>
+                  {i === 0 && (celular || n > 1) ? <Etiqueta tono="exito">Portada</Etiqueta> : null}
+                  <h2>{p.nombre || (celular ? 'Premio sin nombre' : 'Sin nombre')}</h2>
                   <p>{faltaEnPremio(p) ? <span className="rw-co-falta">{faltaEnPremio(p)}</span> : sinCortar(detalleDe(p))}</p>
                   <b>{sinCortar(formatearPesos(p.valor))}</b>
                 </div>
@@ -406,7 +439,7 @@ function ComboLista() {
           <BotonAgregar texto="Agregar otro premio" alPresionar={() => setCapa({ tipo: 'agregar' })} />
         ) : (
           <p className="rw-c-nota rw-co-lleno">
-            <Icono nombre="info" tamano={20} />
+            {celular ? null : <Icono nombre="info" tamano={20} />}
             Llegaste a los {formatearCantidad(topes.maximo)} premios, el máximo.
           </p>
         )}
@@ -424,16 +457,34 @@ function ComboLista() {
             >
               Deshacer
             </button>
+            {celular ? (
+              <button type="button" className="cl-btn-icono" aria-label="Cerrar el aviso" onClick={() => setAviso(null)}>
+                <Icono nombre="cerrar" tamano={20} />
+              </button>
+            ) : null}
           </div>
         ) : null}
       </section>
-      {n ? (
+      {completo ? (
         <>
+          {celular ? bloqueSuma : null}
           <CampoForm id="combo-nombre" etiqueta="Nombre de la rifa" error={errores.nombre} ayuda="Lo armamos solo. Puedes cambiarlo.">
             <span className="cl-entrada">
               <input id="combo-nombre" autoComplete="off" maxLength={MAX_NOMBRE} value={nombre} onChange={(e) => setNombre(e.target.value)} onBlur={guardarNombre} {...describe('combo-nombre', errores.nombre, true)} />
             </span>
           </CampoForm>
+          {celular ? (
+            <TarjetaVideo
+              video={v}
+              detalle={`Muestra los ${n} premios`}
+              alElegir={() => video.current?.click()}
+              alQuitar={() => {
+                a.cambiarLocales((x) => ({ ...x, video: null }));
+                a.cambiar((x) => ({ ...x, premio: { ...x.premio, tieneVideo: false, videoRef: undefined } }));
+                limpiarVideo();
+              }}
+            />
+          ) : (
           <div className="rw-c-tarjeta rw-r-lista">
             <button type="button" onClick={() => video.current?.click()} {...(errorDelVideo ? { 'aria-describedby': 'combo-error-video' } : {})}>
               <span className="cl-icono-caja">
@@ -446,6 +497,7 @@ function ComboLista() {
               <Icono nombre="adelante" tamano={20} />
             </button>
           </div>
+          )}
           <Archivo referencia={video} etiqueta="Elegir el video del combo" accept="video/mp4,video/quicktime" alElegir={(f) => (f[0] ? elegirVideo(f[0]) : undefined)} />
           <ErrorTexto id="combo-error-video">{errorDelVideo}</ErrorTexto>
         </>
@@ -456,9 +508,10 @@ function ComboLista() {
             filas={[
               { icono: 'ganador', titulo: 'Gana una sola persona', detalle: 'Se lleva todos los premios' },
               { icono: 'autorizacion', titulo: 'Revisamos cada premio', detalle: 'Con su factura o su certificado' },
-              { icono: 'entregas', titulo: 'Entregas cada uno por aparte', detalle: 'Cada premio tiene su acta' },
+              { icono: celular ? 'regalo' : 'entregas', titulo: 'Entregas cada uno por aparte', detalle: 'Cada premio tiene su acta' },
             ]}
           />
+          {celular && !n ? <TarjetaFila icono="premio" titulo="Mejor un solo premio" derecha={<Icono nombre="adelante" tamano={20} />} onClick={() => a.elegirTipo(false)} className="rw-c-fila--suelta" /> : null}
         </section>
       )}
     </AsistentePasos>

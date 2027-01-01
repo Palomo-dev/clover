@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from 'react';
 import { agruparMiles, formatearCantidad, formatearPesos } from '@clover/datos-rifadores';
 import { Boton, Etiqueta, Icono } from '@clover/ui-web';
-import { Dialogo } from '@/locales/kit';
+import { Dialogo, useCelular } from '@/locales/kit';
 import { sinCortar } from './comun';
 import { cuantosBoletos, errorMinimo, maximoMinimo, opcionesMinimo, porCompra, precioTopeMinima, SUGERIDO, tablaMinimos } from './minima';
 import { ErrorTexto } from './piezas';
@@ -58,6 +58,7 @@ export function FilaMinima({ cantidad, precio, titulo, detalle, mal, alAbrir }: 
 function OtraCantidad({ inicial, precio, topes, alVolver, alUsar }: { inicial: string; precio: number; topes: Topes; alVolver: () => void; alUsar: (n: number) => void }) {
   const [texto, setTexto] = useState(inicial);
   const [tocado, setTocado] = useState(false);
+  const celular = useCelular();
   const maximo = maximoMinimo(precio, topes);
   const n = Number(texto.replace(/\D/g, '')) || undefined;
   const error = errorMinimo(n, precio, topes);
@@ -77,9 +78,11 @@ function OtraCantidad({ inicial, precio, topes, alVolver, alUsar }: { inicial: s
       ancho={440}
       pie={
         <>
-          <Boton variante="secundario" onClick={alVolver}>
-            Volver
-          </Boton>
+          {celular ? null : (
+            <Boton variante="secundario" onClick={alVolver}>
+              Volver
+            </Boton>
+          )}
           <Boton onClick={usar}>{pasa ? `Usar ${formatearCantidad(maximo)}, el máximo` : n && n > 1 ? `Usar ${cuantosBoletos(n)}` : 'Usar esta cantidad'}</Boton>
         </>
       }
@@ -93,19 +96,23 @@ function OtraCantidad({ inicial, precio, topes, alVolver, alUsar }: { inicial: s
             inputMode="numeric"
             autoComplete="off"
             maxLength={5}
+            {...(celular ? { placeholder: '0', autoFocus: true } : {})}
             value={texto}
             aria-invalid={!!mostrar}
             {...(mostrar ? { 'aria-describedby': 'mi-otra-error' } : {})}
             onChange={(e) => setTexto(agruparMiles(Number(e.target.value.replace(/\D/g, '').slice(0, 4)) || 0).replace(/^0$/, ''))}
             onKeyDown={(e) => e.key === 'Enter' && usar()}
           />
-          <span aria-hidden="true">boletos</span>
+          <span aria-hidden="true">{celular ? 'boletos por compra' : 'boletos'}</span>
         </span>
         <ErrorTexto id="mi-otra-error">{mostrar}</ErrorTexto>
       </div>
       {!error && n ? (
         <p className="rw-c-menta rw-mi-cuenta" aria-live="polite">
-          <span>{sinCortar(`${cuantosBoletos(n)} × ${formatearPesos(precio)}`)}</span>
+          <span>
+            {sinCortar(`${cuantosBoletos(n)} × ${formatearPesos(precio)}`)}
+            {celular ? <strong>Por compra</strong> : null}
+          </span>
           <b>{sinCortar(formatearPesos(n * precio))}</b>
         </p>
       ) : null}
@@ -119,6 +126,7 @@ export function DialogoMinima({ precio, topes, cantidad, vista = 'elegir', escri
   const propia = cantidad > 1 && !opciones.includes(cantidad) && cantidad <= maximo;
   const [elegida, setElegida] = useState<number | 'otra'>(propia ? 'otra' : cantidad > 1 && cantidad <= maximo ? cantidad : opciones.includes(SUGERIDO) && cantidad > maximo ? SUGERIDO : 1);
   const [otra, setOtra] = useState(vista === 'otra');
+  const celular = useCelular();
 
   if (maximo < 2) {
     return (
@@ -156,7 +164,11 @@ export function DialogoMinima({ precio, topes, cantidad, vista = 'elegir', escri
         {opciones.map((n) => (
           <OpcionTarjeta key={n} grupo="minimo" titulo={cuantosBoletos(n)} detalle={porCompra(n, precio)} {...(n === SUGERIDO ? { sello: 'Sugerido' } : {})} elegida={elegida === n} alElegir={() => setElegida(n)} />
         ))}
-        <OpcionTarjeta grupo="minimo" titulo="Otra cantidad" detalle={propia ? `${cuantosBoletos(cantidad)} · ${porCompra(cantidad, precio)}` : `Hasta ${cuantosBoletos(maximo)}`} elegida={elegida === 'otra'} alElegir={() => setElegida('otra')} />
+        <OpcionTarjeta grupo="minimo" titulo="Otra cantidad" detalle={propia ? `${cuantosBoletos(cantidad)} · ${porCompra(cantidad, precio)}` : `Hasta ${cuantosBoletos(maximo)}`} elegida={elegida === 'otra'} alElegir={() => {
+          setElegida('otra');
+          // En celular, como en la app, se pasa de una a escribirla.
+          if (celular) setOtra(true);
+        }} />
       </div>
       <p className="rw-c-pequeno">Entre más bajo, más personas pueden participar. Después de publicar lo puedes bajar o quitar, no subir.</p>
     </Dialogo>

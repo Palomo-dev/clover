@@ -8,6 +8,7 @@ import { ScrollView, View } from "react-native";
 import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
 import { formatearBoleto, formatearFecha, formatearPesos, type Rifa, type Rifador, type RifaPasada, type Video } from "@clover/datos-rifadores";
 import { Avatar, Boton, Grupo, Icono, MiniaturaDePremio, type PremioConFoto, Progreso, Seccion, Texto, useTema } from "@/locales";
+import { useIdiomaApp } from "@/idiomas";
 import { espacio, margen } from "@/tema";
 import { FilaMetricas, MiniaturaVideo } from "@/flujos/f7/video";
 
@@ -51,6 +52,9 @@ export const CIUDADES = [
   "Yopal",
 ] as const;
 
+/** Seguir a alguien. En el diccionario, «Seguir» es pasar al paso que sigue. */
+const SEGUIR = { es: "Seguir", en: "Follow", pt: "Acompanhar" } as const;
+
 export function VistaPreviaPerfil({
   rifador,
   nombre,
@@ -70,6 +74,7 @@ export function VistaPreviaPerfil({
   pasadas?: readonly RifaPasada[];
   videos?: readonly Video[];
 }) {
+  const idioma = useIdiomaApp();
   // Las cifras que la API aún no trae (null) no se muestran.
   const cifras = [
     { etiqueta: "Seguidores", valor: rifador.seguidores },
@@ -102,7 +107,7 @@ export function VistaPreviaPerfil({
       <FilaMetricas metricas={cifras} arriba />
       {descripcion ? <Texto>{descripcion}</Texto> : null}
       <View style={{ flexDirection: "row", gap: 10, opacity: 0.5 }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Boton texto="Seguir" onPress={() => undefined} style={{ flex: 1 }} />
+        <Boton texto={SEGUIR[idioma]} onPress={() => undefined} style={{ flex: 1 }} />
         <Boton texto="Escribir" variante="secundario" onPress={() => undefined} style={{ flex: 1 }} />
       </View>
 

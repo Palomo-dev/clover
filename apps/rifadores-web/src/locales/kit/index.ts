@@ -10,3 +10,4 @@ export * from './miniatura';
 export * from './ultimos';
 export * from './cabecera-rifa';
 export * from './cifra';
+export * from './media';

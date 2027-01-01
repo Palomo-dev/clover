@@ -12,13 +12,14 @@ import { ErrorRepositorio, textoArchivosPermitidos, validarArchivo, validarCedul
 import { Boton, Campo as CampoForma, Casilla, CodigoVerificacion, ElementoLista, Entrada, Icono, Lista, Segmentado } from '@clover/ui-web';
 import { useIngresoCelular } from '@/datos/ingreso-celular';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { EstadoErrorCarga } from '@/locales/kit';
+import { EstadoErrorCarga, useCelular } from '@/locales/kit';
 import { DialogoDatosPersonales, DialogoTerminos, EnlaceSalida, MarcoPasos, PASOS_ALTA } from '@/locales/marcos';
 import { useReglas } from '@/locales/reglas';
 import { useVariante } from '@/locales/variante';
+import { cedulaEscrita, celularEscrito, celularTapado, digitoNitBien, errorEnCelular, nitEscrito } from './alta-celular';
 import { mensajeServidor } from './codigo';
 import { memoriaAlta, minutosSegundos, pesoArchivo, useArchivoLocal, useCuentaRegresiva, type ArchivoLocal } from './comun';
-import { AccionesAlta, AvisoRed, CargandoAlta, EnlaceAlta, NotaAlta, SIN_OPERADOR, TarjetaArchivo, TenAMano, TituloAlta } from './piezas-alta';
+import { AccionesAlta, AvisoFlotante, AvisoRed, CargandoAlta, EnlaceAlta, ErrorAlta, HojaOrigen, NOTA_AUTORIZACION, NotaAlta, SIN_OPERADOR, TarjetaArchivo, TenAMano, TituloAlta } from './piezas-alta';
 
 /** Correo de ejemplo de rifa/f4.md §R2 (el repositorio no trae el del representante). */
 export const CORREO_EJEMPLO = 'andres.gomez@ejemplo.com';
@@ -158,6 +159,9 @@ function lleno(r: Rifador): Formulario {
   };
 }
 
+/** El primero que se corrige: el de más arriba en la pantalla. */
+const ORDEN_EN_CELULAR: readonly Campo[] = ['correo', 'celular', 'tipo', 'certificado', 'razon', 'nit', 'representante', 'cedulaRep', 'nombre', 'cedula', 'mayor', 'terminos', 'datos'];
+
 type Parte = 1 | 2 | 3;
 
 /** Qué se pregunta en cada parte. */
@@ -230,6 +234,8 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
   const edadMinima = useReglas()?.edadMinima;
   const [parte, setParte] = useState<Parte>(parteInicial);
   const conCelular = useIngresoCelular();
+  const celular = useCelular();
+  const [hoja, setHoja] = useState(false);
   const [escrito, setF] = useState<Formulario>(inicial);
   const f: Formulario = conCelular ? escrito : { ...escrito, medio: 'correo' };
   const [errores, setErrores] = useState<Errores>(() => (conErrores ? erroresDe(inicial, parteInicial) : {}));
@@ -255,7 +261,17 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
   }
 
   const conError = (Object.keys(errores) as Campo[]).filter((c) => errores[c]);
+  /** El error de un campo, con las palabras de la app en celular. */
+  const dice = (c: Campo): string | undefined => (errores[c] && celular ? errorEnCelular(errores[c]) : errores[c]);
+  /** Lleva a lo que hay que corregir: en celular, como en la app, el error se ve en el campo y no en un resumen arriba. */
+  const irAlError = (e: Errores) =>
+    requestAnimationFrame(() => {
+      const primero = ORDEN_EN_CELULAR.find((c) => e[c]);
+      if (!celular) refResumen.current?.focus();
+      else if (primero) document.getElementById(ID[primero])?.focus();
+    });
   const juridica = f.tipo === 'juridica';
+  const pedirArchivo = () => (celular ? setHoja(true) : archivo.abrir());
 
   function ir(a: Parte) {
     setErrores({});
@@ -300,7 +316,7 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
         if (Object.keys(propios).length) {
           setParte(propios.correo || propios.celular ? 1 : 2);
           setErrores(propios);
-          requestAnimationFrame(() => refResumen.current?.focus());
+          irAlError(propios);
         }
         if (general) setMotivo({ texto: general.mensaje, aviso: revision.aviso });
         setEnviando(false);
@@ -320,25 +336,29 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
   function continuar(e: FormEvent) {
     e.preventDefault();
     const nuevos = erroresDe(f, parte);
+    if (celular && f.tipo === 'juridica' && parte === 2 && !nuevos.nit && !digitoNitBien(f.nit)) nuevos.nit = 'El dígito de verificación no coincide.';
     setErrores(nuevos);
     setErrorRed(false);
     setMotivo(null);
     if (Object.keys(nuevos).length > 0) {
-      requestAnimationFrame(() => refResumen.current?.focus());
+      irAlError(nuevos);
       return;
     }
     if (parte < 3) ir((parte + 1) as Parte);
     else void enviar();
   }
 
-  const texto = (campo: 'razon' | 'nit' | 'representante' | 'cedulaRep' | 'nombre' | 'cedula', extra: { ayuda?: string; marcador?: string; cifras?: boolean; completar?: string } = {}) => (
-    <CampoForma etiqueta={NOMBRE_CAMPO[campo]} idControl={ID[campo]} {...(errores[campo] ? { error: errores[campo] } : extra.ayuda ? { ayuda: extra.ayuda } : {})}>
-      <Entrada tipo={extra.cifras ? 'numero' : 'texto'} mono={!!extra.cifras} valor={f[campo]} alCambiar={(v) => cambiar(campo, v)} {...(extra.marcador ? { placeholder: extra.marcador } : {})} autoComplete={extra.completar ?? 'off'} />
-    </CampoForma>
-  );
+  const texto = (campo: 'razon' | 'nit' | 'representante' | 'cedulaRep' | 'nombre' | 'cedula', extra: { ayuda?: string; marcador?: string; cifras?: boolean; completar?: string } = {}) => {
+    const error = dice(campo);
+    return (
+      <CampoForma etiqueta={NOMBRE_CAMPO[campo]} idControl={ID[campo]} {...(error ? { error } : extra.ayuda ? { ayuda: extra.ayuda } : {})}>
+        <Entrada tipo={extra.cifras ? 'numero' : 'texto'} mono={!!extra.cifras} valor={f[campo]} alCambiar={(v) => cambiar(campo, celular && extra.cifras ? (campo === 'nit' ? nitEscrito(v) : cedulaEscrita(v)) : v)} {...(extra.marcador ? { placeholder: extra.marcador } : {})} autoComplete={extra.completar ?? 'off'} />
+      </CampoForma>
+    );
+  };
 
   const casilla = (campo: 'mayor' | 'terminos' | 'datos', contenido: ReactNode) => (
-    <Casilla id={ID[campo]} marcada={f[campo]} alCambiar={(v) => cambiar(campo, v)} deshabilitado={enviando} {...(errores[campo] ? { error: errores[campo] } : {})}>
+    <Casilla id={ID[campo]} marcada={f[campo]} alCambiar={(v) => cambiar(campo, v)} deshabilitado={enviando} {...(errores[campo] && !celular ? { error: errores[campo] } : {})}>
       {contenido}
     </Casilla>
   );
@@ -353,8 +373,18 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
       salida={<EnlaceSalida href="/bienvenida">Salir</EnlaceSalida>}
       lateral={<TenAMano />}
       etiquetaLateral="Ten a mano"
+      className="rw-alta"
+      celular={{ titulo: 'Crear cuenta', paso: { actual: 1, total: 3, nombre: 'Tu cuenta' } }}
+      nota={celular ? `${parte} de 3` : undefined}
       capas={
         <>
+          <HojaOrigen
+            abierto={hoja}
+            alCerrar={() => setHoja(false)}
+            titulo="Sube el certificado"
+            detalle={`De la Cámara de Comercio, expedido hace menos de 30 días. ${textoArchivosPermitidos('certificado_camara')}`}
+            alElegir={archivo.abrir}
+          />
           <DialogoTerminos abierto={legal === 'terminos'} alCerrar={() => setLegal(null)} />
           <DialogoDatosPersonales abierto={legal === 'datos'} alCerrar={() => setLegal(null)} />
         </>
@@ -362,10 +392,16 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
     >
       <form onSubmit={continuar} noValidate>
         {parte === 1 ? (
-          <TituloAlta apoyo="Te enviamos un código para confirmar que eres tú.">Crea tu cuenta de rifador</TituloAlta>
+          <TituloAlta apoyo="Te enviamos un código para confirmar que eres tú.">
+            Crea tu cuenta <br className="rw-solo-celular" />
+            de rifador
+          </TituloAlta>
         ) : parte === 2 ? (
           juridica ? (
-            <TituloAlta>Los datos de tu empresa</TituloAlta>
+            <TituloAlta>
+              Los datos de <br className="rw-solo-celular" />
+              tu empresa
+            </TituloAlta>
           ) : (
             <TituloAlta apoyo="Como aparecen en tu cédula.">Tus datos</TituloAlta>
           )
@@ -374,7 +410,7 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
         )}
 
         <div className="rw-al-pila">
-          {conError.length > 0 ? (
+          {conError.length > 0 && !celular ? (
             <div className="rw-al-resumen" role="alert" tabIndex={-1} ref={refResumen}>
               <p>
                 Revisa {conError.length} {conError.length === 1 ? 'dato' : 'datos'} para seguir.
@@ -391,7 +427,7 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
 
           {parte === 1 ? (
             <>
-              <Contacto conCelular={conCelular} f={f} cambiar={(campo, v) => cambiar(campo, v as never)} error={errores[f.medio]} ayudas />
+              <Contacto conCelular={conCelular} f={f} cambiar={(campo, v) => cambiar(campo, (celular && campo === 'celular' ? celularEscrito(v) : v) as never)} error={errores[f.medio]} ayudas />
               <fieldset className="rw-al-tipo" id={ID.tipo} tabIndex={-1} aria-describedby={errores.tipo ? 'r2-tipo-error' : undefined}>
                 <legend>{NOMBRE_CAMPO.tipo}</legend>
                 <div className="rw-al-tarjeta">
@@ -409,12 +445,13 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
                   ))}
                 </div>
                 {errores.tipo ? (
-                  <p className="cl-campo__error" id="r2-tipo-error">
-                    <Icono nombre="alerta" tamano={16} />
-                    {errores.tipo}
+                  <p className={celular ? 'rw-al-error' : 'cl-campo__error'} id="r2-tipo-error">
+                    <Icono nombre="alerta" tamano={celular ? 20 : 16} />
+                    {dice('tipo')}
                   </p>
                 ) : null}
               </fieldset>
+              {celular ? <EnlaceAlta href="/registro?paso=ingresar">¿Ya tienes cuenta? Ingresar</EnlaceAlta> : null}
             </>
           ) : null}
 
@@ -425,11 +462,11 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
                 {errores.certificado ? (
                   <TarjetaArchivo
                     estado="alerta"
-                    titulo={f.certificado ? f.certificado.nombre : 'Falta el certificado'}
+                    titulo={f.certificado ? (celular ? 'Certificado de existencia' : f.certificado.nombre) : 'Falta el certificado'}
                     detalle={f.certificado ? errores.certificado : textoArchivosPermitidos('certificado_camara')}
                     accion={
-                      <EnlaceAlta alPresionar={archivo.abrir} etiqueta="Subir el certificado">
-                        Subir
+                      <EnlaceAlta alPresionar={pedirArchivo} etiqueta={celular && f.certificado ? 'Cambiar el certificado' : 'Subir el certificado'}>
+                        {celular && f.certificado ? 'Cambiar' : 'Subir'}
                       </EnlaceAlta>
                     }
                   />
@@ -437,12 +474,19 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
                   <TarjetaArchivo
                     estado="lista"
                     titulo="Certificado de existencia"
-                    detalle={f.certificado.bytes === undefined ? f.certificado.nota : `${f.certificado.nombre} · ${f.certificado.nota}`}
+                    detalle={f.certificado.bytes === undefined ? f.certificado.nota : celular ? `PDF · ${f.certificado.nota}` : `${f.certificado.nombre} · ${f.certificado.nota}`}
                     accion={
-                      <EnlaceAlta alPresionar={archivo.abrir} etiqueta="Cambiar el certificado">
+                      <EnlaceAlta alPresionar={pedirArchivo} etiqueta="Cambiar el certificado">
                         Cambiar
                       </EnlaceAlta>
                     }
+                  />
+                ) : celular ? (
+                  <TarjetaArchivo
+                    icono="mas"
+                    titulo="Certificado de existencia"
+                    detalle={`De la Cámara de Comercio. ${textoArchivosPermitidos('certificado_camara')}`}
+                    alPresionar={pedirArchivo}
                   />
                 ) : (
                   <TarjetaArchivo
@@ -458,27 +502,29 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
                 )}
               </div>
               {texto('razon', { completar: 'organization' })}
-              {texto('nit', { ayuda: 'Con el dígito de verificación.', cifras: true })}
+              {texto('nit', { ayuda: 'Con el dígito de verificación.', cifras: true, ...(celular ? { marcador: '900.000.000-0' } : {}) })}
               {texto('representante', { marcador: 'Nombre completo', completar: 'name' })}
               {texto('cedulaRep', { cifras: true })}
-              <NotaAlta>En el paso 3, el representante legal se verifica con su cédula y una selfie. Si no eres tú, ten a esa persona cerca.</NotaAlta>
+              <NotaAlta>En el paso {celular ? 2 : 3}, el representante legal se verifica con su cédula y una selfie. Si no eres tú, ten a esa persona cerca.</NotaAlta>
             </>
           ) : null}
 
           {parte === 2 && !juridica ? (
             <>
               {texto('nombre', { completar: 'name' })}
-              {texto('cedula', { ayuda: 'La verificamos en el paso 3.', cifras: true })}
+              {texto('cedula', { ayuda: `La verificamos en el paso ${celular ? 2 : 3}.`, cifras: true })}
             </>
           ) : null}
 
           {parte === 3 ? (
             <>
+              {celular && errorRed ? <AvisoRed>No pudimos enviar el código. Tus datos siguen aquí.</AvisoRed> : null}
+              {celular && motivo ? <ErrorAlta>{motivo.texto}</ErrorAlta> : null}
               <Lista className="rw-al-tarjeta" sinLineaFinal>
                 <ElementoLista
-                  icono={f.medio === 'correo' ? 'correo' : 'celular'}
+                  icono={celular ? 'mensajes' : f.medio === 'correo' ? 'correo' : 'celular'}
                   titulo={f.medio === 'correo' ? 'Correo' : 'Celular'}
-                  detalle={f.medio === 'correo' ? f.correo.replace('@', '\u200b@') : `+57 ${celularPartido(f.celular)}`}
+                  detalle={f.medio === 'correo' ? celular ? f.correo.trim().replace('@', '@\u200b') : f.correo.replace('@', '\u200b@') : `+57 ${celularPartido(f.celular)}`}
                   final={
                     <EnlaceAlta alPresionar={() => ir(1)} etiqueta={f.medio === 'correo' ? 'Cambiar el correo' : 'Cambiar el celular'}>
                       Cambiar
@@ -497,13 +543,13 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
                 />
               </Lista>
               <div className="rw-al-casillas">
-                {casilla('mayor', `${edadMinima === undefined ? 'Soy mayor de edad' : `Tengo más de ${edadMinima} años`}${juridica ? ' y puedo actuar por la empresa.' : '.'}`)}
+                {casilla('mayor', `${edadMinima === undefined ? 'Soy mayor de edad' : `Tengo más de ${edadMinima} años`}${juridica ? (celular ? ' y poder para actuar por la empresa.' : ' y puedo actuar por la empresa.') : '.'}`)}
                 {casilla('terminos', 'Acepto los Términos y condiciones para rifadores.')}
                 <EnlaceAlta alPresionar={() => setLegal('terminos')}>Leer los términos</EnlaceAlta>
                 {casilla('datos', 'Acepto la Política de tratamiento de datos.')}
                 <EnlaceAlta alPresionar={() => setLegal('datos')}>Leer la política</EnlaceAlta>
               </div>
-              {motivo ? (
+              {motivo && !celular ? (
                 <div className="rw-al-resumen" role="alert">
                   <p>{motivo.texto}</p>
                   {motivo.aviso ? <p>{motivo.aviso}</p> : null}
@@ -512,7 +558,17 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
                   </p>
                 </div>
               ) : null}
-              {errorRed ? <AvisoRed>No pudimos enviar el código. Tus datos siguen aquí.</AvisoRed> : <NotaAlta>{SIN_OPERADOR}</NotaAlta>}
+              {celular ? (
+                conError[0] ? (
+                  <ErrorAlta>{dice(conError[0])}</ErrorAlta>
+                ) : (
+                  <NotaAlta>{NOTA_AUTORIZACION}</NotaAlta>
+                )
+              ) : errorRed ? (
+                <AvisoRed>No pudimos enviar el código. Tus datos siguen aquí.</AvisoRed>
+              ) : (
+                <NotaAlta>{SIN_OPERADOR}</NotaAlta>
+              )}
             </>
           ) : null}
         </div>
@@ -525,7 +581,7 @@ function FormularioRegistro({ inicial, parteInicial, conErrores, sinRed, noDispo
             <Boton className="rw-al-volver" variante="secundario" onClick={() => ir((parte - 1) as Parte)} deshabilitado={enviando}>
               Volver
             </Boton>
-          ) : (
+          ) : celular ? null : (
             <p className="rw-al-otra">
               ¿Ya tienes cuenta? <EnlaceAlta href="/registro?paso=ingresar">Ingresar</EnlaceAlta>
             </p>
@@ -582,26 +638,28 @@ function PasoFormulario() {
 
 function FormularioDeEjemplo() {
   const variante = useVariante();
+  const celular = useCelular();
   const rifador = useDatos((r) => r.obtenerRifador(), []);
 
   if (rifador.estado !== 'listo') {
     return (
-      <MarcoPasos pasos={PASOS_ALTA} actual={1} ancho="angosto" inicio={{ href: '/bienvenida', etiqueta: 'Clover, ir a la bienvenida' }} salida={<EnlaceSalida href="/bienvenida">Salir</EnlaceSalida>}>
+      <MarcoPasos pasos={PASOS_ALTA} actual={1} ancho="angosto" inicio={{ href: '/bienvenida', etiqueta: 'Clover, ir a la bienvenida' }} salida={<EnlaceSalida href="/bienvenida">Salir</EnlaceSalida>} className="rw-alta" celular={{ titulo: 'Crear cuenta', paso: { actual: 1, total: 3, nombre: 'Tu cuenta' } }}>
         {rifador.estado === 'cargando' ? <CargandoAlta /> : <EstadoErrorCarga alReintentar={rifador.recargar} />}
       </MarcoPasos>
     );
   }
-  const { inicial, parte, conErrores } = preparar(variante, lleno(rifador.datos), rifador.datos);
-  return <FormularioRegistro inicial={inicial} parteInicial={parte} conErrores={conErrores} sinRed={variante === 'sin-red'} noDisponible={variante === 'no-disponible'} />;
+  const { inicial, parte, conErrores } = preparar(variante, celular ? vacio() : lleno(rifador.datos), rifador.datos);
+  return <FormularioRegistro key={celular ? 'celular' : 'escritorio'} inicial={inicial} parteInicial={parte} conErrores={conErrores} sinRed={variante === 'sin-red'} noDisponible={variante === 'no-disponible'} />;
 }
 
 // ---------------------------------------------------------------- Ingresar
 
-function PasoIngresar() {
+function PasoIngresar({ vacia }: { vacia: boolean }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const router = useRouter();
   const conCelular = useIngresoCelular();
-  const [escrito, setF] = useState<Pick<Formulario, 'medio' | 'correo' | 'celular'>>(() => ({ medio: repo.origen === 'ejemplo' ? 'correo' : 'celular', correo: repo.origen === 'ejemplo' ? CORREO_EJEMPLO : '', celular: '' }));
+  const [escrito, setF] = useState<Pick<Formulario, 'medio' | 'correo' | 'celular'>>(() => ({ medio: vacia ? 'celular' : 'correo', correo: vacia ? '' : CORREO_EJEMPLO, celular: '' }));
   const f: typeof escrito = conCelular ? escrito : { ...escrito, medio: 'correo' };
   const [error, setError] = useState<string>();
   const [enviando, setEnviando] = useState(false);
@@ -640,7 +698,8 @@ function PasoIngresar() {
       salida={<EnlaceSalida href="/bienvenida">Salir</EnlaceSalida>}
       lateral={<TenAMano />}
       etiquetaLateral="Ten a mano"
-
+      className="rw-alta"
+      celular={{ titulo: '' }}
     >
       <form onSubmit={(e) => void enviar(e)} noValidate>
         <TituloAlta apoyo="Te enviamos un código. No necesitas contraseña.">Ingresa a tu cuenta</TituloAlta>
@@ -650,19 +709,25 @@ function PasoIngresar() {
             error={error}
             deshabilitado={enviando}
             cambiar={(campo, v) => {
-              setF((x) => ({ ...x, [campo]: v }));
+              setF((x) => ({ ...x, [campo]: celular && campo === 'celular' ? celularEscrito(v) : v }));
               setError(undefined);
+              // Como en la app: al cambiar de medio se puede escribir de una vez.
+              if (celular && campo === 'medio') requestAnimationFrame(() => document.getElementById(ID[v === 'correo' ? 'correo' : 'celular'])?.focus());
             }}
           />
-          {errorRed ? <AvisoRed>No pudimos enviar el código. Revisa tu conexión.</AvisoRed> : null}
+          {errorRed ? <AvisoRed>No pudimos enviar el código. {celular ? 'Lo que escribiste sigue aquí.' : 'Revisa tu conexión.'}</AvisoRed> : null}
         </div>
         <AccionesAlta>
           <Boton variante="compra" type="submit" deshabilitado={enviando} aria-busy={enviando || undefined}>
             {enviando ? 'Enviando código…' : errorRed ? 'Reintentar' : 'Enviar código'}
           </Boton>
-          <p className="rw-al-otra">
-            ¿Aún no tienes cuenta? <EnlaceAlta href="/registro">Crear cuenta</EnlaceAlta>
-          </p>
+          {celular ? (
+            <EnlaceAlta href="/registro">¿No tienes cuenta? Crear cuenta</EnlaceAlta>
+          ) : (
+            <p className="rw-al-otra">
+              ¿Aún no tienes cuenta? <EnlaceAlta href="/registro">Crear cuenta</EnlaceAlta>
+            </p>
+          )}
         </AccionesAlta>
       </form>
     </MarcoPasos>
@@ -688,6 +753,7 @@ const INTENTOS = 3;
 function PasoCodigo() {
   const router = useRouter();
   const repo = useRepositorio();
+  const celular = useCelular();
   const variante = useVariante();
   const armado = CODIGOS[variante];
 
@@ -794,7 +860,9 @@ function PasoCodigo() {
       salida={<EnlaceSalida href="/bienvenida">Salir</EnlaceSalida>}
       lateral={<TenAMano />}
       etiquetaLateral="Ten a mano"
-
+      className="rw-alta"
+      celular={{ titulo: '' }}
+      capas={celular && aviso?.bien ? <AvisoFlotante>{aviso.texto}</AvisoFlotante> : null}
     >
       <form
         noValidate
@@ -803,7 +871,7 @@ function PasoCodigo() {
           void verificar(codigo);
         }}
       >
-        <TituloAlta apoyo={medio === 'celular' ? `Lo enviamos por SMS al +57 ${celularPartido(contacto)}` : `Lo enviamos a ${contacto}`}>Escribe el código</TituloAlta>
+        <TituloAlta apoyo={celular && medio === 'celular' ? `Lo enviamos a ${celularTapado(contacto)}` : medio === 'celular' ? `Lo enviamos por SMS al +57 ${celularPartido(contacto)}` : `Lo enviamos a ${contacto}`}>Escribe el código</TituloAlta>
         <p className="rw-al-junto">
           <EnlaceAlta href={volver}>{medio === 'celular' ? 'Cambiar celular' : 'Cambiar correo'}</EnlaceAlta>
         </p>
@@ -818,7 +886,9 @@ function PasoCodigo() {
           />
         </div>
         <div className="rw-al-debajo">
-          {textoFallo ? (
+          {celular && fallo?.tipo === 'red' ? (
+            <AvisoRed>{textoFallo}</AvisoRed>
+          ) : textoFallo ? (
             <p className="rw-al-error" role="alert">
               <Icono nombre={fallo?.tipo === 'red' ? 'sin-red' : 'alerta'} tamano={20} />
               {textoFallo}
@@ -829,15 +899,20 @@ function PasoCodigo() {
               Listo, eres tú.
             </p>
           ) : (
-            <p className="rw-al-codigo__tiempo">El código vence en 10 minutos.{ingresa ? '' : ` ${memoriaAlta.leer('aviso') ?? ''}`}</p>
+            <>
+              {celular && !ingresa && !validando && memoriaAlta.leer('aviso') ? <p className="rw-al-pie">{memoriaAlta.leer('aviso')}</p> : null}
+              <p className="rw-al-codigo__tiempo">{celular && validando ? 'Verificando…' : `El código vence en 10 minutos.${ingresa || celular ? '' : ` ${memoriaAlta.leer('aviso') ?? ''}`}`}</p>
+            </>
           )}
-          {exito || pideOtro ? null : segundos > 0 ? (
-            <p className="rw-al-codigo__tiempo">Puedes pedir otro en {minutosSegundos(segundos)}</p>
+          {exito || pideOtro || (celular && (validando || fallo?.tipo === 'red' || fallo?.tipo === 'sin-cuenta')) ? null : segundos > 0 ? (
+            <p className={celular ? 'rw-al-pie' : 'rw-al-codigo__tiempo'}>Puedes pedir otro en {minutosSegundos(segundos)}</p>
           ) : (
             <EnlaceAlta alPresionar={() => void reenviar()}>Reenviar código</EnlaceAlta>
           )}
           <div aria-live="polite">
-            {aviso ? (
+            {aviso && celular ? (
+              aviso.bien ? null : <AvisoRed>{aviso.texto}</AvisoRed>
+            ) : aviso ? (
               <p className="rw-al-tinta">
                 <Icono nombre={aviso.bien ? 'check' : 'sin-red'} tamano={20} />
                 {aviso.texto}
@@ -847,13 +922,18 @@ function PasoCodigo() {
         </div>
         <AccionesAlta>
           {fallo?.tipo === 'sin-cuenta' ? (
-            <Boton onClick={() => router.push('/registro')}>Crear cuenta</Boton>
-          ) : pideOtro ? (
-            <Boton variante="secundario" onClick={() => void reenviar()} deshabilitado={agotado && bloqueo > 0}>
-              Pedir un código nuevo
+            <Boton {...(celular ? { variante: 'compra' as const } : {})} onClick={() => router.push('/registro')}>
+              {celular ? 'Crear mi cuenta' : 'Crear cuenta'}
             </Boton>
+          ) : pideOtro ? (
+            <>
+              <Boton variante={celular && !agotado ? 'compra' : 'secundario'} onClick={() => void reenviar()} deshabilitado={agotado && bloqueo > 0}>
+                Pedir un código nuevo
+              </Boton>
+              {celular && agotado ? <EnlaceAlta href="/historial?seccion=soporte">Hablar con soporte</EnlaceAlta> : null}
+            </>
           ) : (
-            <Boton variante="compra" type="submit" deshabilitado={validando} aria-busy={validando || undefined}>
+            <Boton variante={celular && validando ? 'secundario' : 'compra'} type="submit" deshabilitado={validando || (celular && !exito && (codigo.length < 6 || fallo?.tipo === 'no-coincide'))} aria-busy={validando || undefined}>
               {validando ? 'Verificando…' : fallo?.tipo === 'red' ? 'Reintentar' : 'Continuar'}
             </Boton>
           )}
@@ -872,7 +952,11 @@ export function useMontado(): boolean {
 
 export function Registro({ paso }: { paso: string | null }) {
   const montado = useMontado();
-  if (paso === 'ingresar') return <PasoIngresar />;
+  // La app empieza vacía; con los datos de ejemplo, en computador el correo ya viene escrito.
+  const celular = useCelular();
+  const deEjemplo = useRepositorio().origen === 'ejemplo';
+  const vacia = celular || !deEjemplo;
+  if (paso === 'ingresar') return <PasoIngresar key={vacia ? 'vacia' : 'ejemplo'} vacia={vacia} />;
   if (paso !== 'codigo') return <PasoFormulario />;
   return montado ? <PasoCodigo /> : null;
 }

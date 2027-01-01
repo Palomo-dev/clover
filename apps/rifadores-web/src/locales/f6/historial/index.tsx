@@ -15,9 +15,13 @@ import { Avatar, InsigniaVerificado, Segmentado } from '@clover/ui-web';
 import { useMiFoto } from '@/datos/foto-propia';
 import { useDatos } from '@/datos/proveedor';
 import type { Rifador } from '@clover/datos-rifadores';
-import { Cargando, Esqueleto, EstadoErrorCarga, Migas, useUltimos } from '@/locales/kit';
+import { Cargando, Esqueleto, EstadoErrorCarga, Migas, useCelular, useUltimos } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { formatearMesAnio } from '../comunes';
+import { MarcoHistorial, QuienApp, RifasHistorial, SelectorHistorial, SiluetaHistorial, TodasCelular } from '../celular/historial';
+import { CarpetaCelular, DocumentosHistorial, RevisionCelular, SubirCertificadoCelular, VisorCelular } from '../celular/historial-documentos';
+import { EnviadoApp, SoporteHistorial } from '../celular/historial-soporte';
+import { ErrorApp, SiluetaApp } from '../celular/piezas';
 import { ES_SOPORTE, esCertificado, leerHistorial, VISTAS, type DatosHistorial, type Vista } from './datos';
 import { AvisoCertificado, Carpeta, EnRevision, SeccionDocumentos, SubirDocumento, TIPO_CARPETA, Visor } from './documentos';
 import { Reputacion, SeccionRifas, TodasLasRifas, VacioRifas } from './rifas';
@@ -85,6 +89,7 @@ function Esqueletos() {
 }
 
 export function HistorialCuenta() {
+  const celular = useCelular();
   const params = useSearchParams();
   const router = useRouter();
   const ruta = usePathname();
@@ -98,6 +103,7 @@ export function HistorialCuenta() {
   const { datos: ultimos } = useUltimos(carga);
   const d = estado !== 'cargando' ? ultimos : null;
 
+  if (vista && d && celular) return <VistaCelular key={params.toString()} vista={vista} d={d} params={params} muestra={estado === 'muestra'} />;
   if (vista && d) return <PaginaVista key={params.toString()} vista={vista} d={d} params={params} muestra={estado === 'muestra'} />;
 
   const ir = (s: Seccion) => router.replace(s === 'rifas' ? ruta : `${ruta}?seccion=${s}`, { scroll: false });
@@ -107,6 +113,29 @@ export function HistorialCuenta() {
       {children}
     </div>
   );
+
+  if (celular)
+    return (
+      <MarcoHistorial soporte={seccion === 'soporte'} titulo="Historial y documentos" atras="/perfil">
+        {carga.estado === 'error' && !d ? (
+          <>
+            <SelectorHistorial seccion={seccion} alCambiar={ir} />
+            <ErrorApp titulo="No pudimos cargar tu historial" texto="Tus datos están a salvo. Revisa tu conexión y vuelve a intentar." alReintentar={carga.recargar} />
+          </>
+        ) : (
+          <>
+            {d ? <QuienApp rifador={d.rifador} /> : <SiluetaHistorial />}
+            <SelectorHistorial seccion={seccion} alCambiar={ir} />
+            {d ? null : <SiluetaApp etiqueta="Cargando tu historial" bloque={212} seguida filas={4} />}
+            {d ? (
+              <div className="rwa-panel" id="his-panel" role="tabpanel" aria-label={SECCIONES.find((s) => s.clave === seccion)?.etiqueta}>
+                {seccion === 'documentos' ? <DocumentosHistorial d={d} /> : seccion === 'soporte' ? <SoporteHistorial d={d} abrirPrimera={estado === 'ayuda'} /> : <RifasHistorial d={d} abrirPrimera={estado === 'detalle'} />}
+              </div>
+            ) : null}
+          </>
+        )}
+      </MarcoHistorial>
+    );
 
   return (
     <Marco activo={seccion === 'soporte' ? 'ayuda' : 'historial'} celular={{ titulo: 'Historial y documentos', atras: '/perfil' }}>
@@ -187,3 +216,28 @@ function PaginaVista({ vista, d, params, muestra }: { vista: Vista; d: DatosHist
   );
 }
 
+/** Cada página de adentro en celular, con la cabecera que lleva en la app. */
+function VistaCelular({ vista, d, params, muestra }: { vista: Vista; d: DatosHistorial; params: { get(k: string): string | null }; muestra: boolean }) {
+  const idDoc = params.get('doc') ?? '';
+  const doc = d.documentos.find((x) => x.id === idDoc);
+  const tipo = TIPO_CARPETA(params.get('tipo'));
+  const caso = params.get('caso') ?? '';
+  switch (vista) {
+    case 'todas':
+      return <MarcoHistorial titulo="Rifas anteriores" atras={RUTA_SECCION.rifas}><TodasCelular d={d} /></MarcoHistorial>;
+    case 'carpeta':
+      return <MarcoHistorial titulo={tipo} atras={RUTA_SECCION.documentos}><CarpetaCelular d={d} tipo={tipo} /></MarcoHistorial>;
+    case 'visor':
+      return <MarcoHistorial noche titulo={doc ? (esCertificado(doc) ? 'Certificado de existencia' : doc.nombre) : idDoc || 'Documento'} atras={RUTA_SECCION.documentos}><VisorCelular d={d} doc={doc} nombre={idDoc || 'Documento'} rifaId={params.get('rifa') ?? undefined} /></MarcoHistorial>;
+    case 'subir':
+      return <MarcoHistorial atras={RUTA_SECCION.documentos}><SubirCertificadoCelular doc={doc ?? d.documentos.find(esCertificado)} muestra={muestra} /></MarcoHistorial>;
+    case 'revision':
+      return <MarcoHistorial atras={RUTA_SECCION.documentos}><RevisionCelular /></MarcoHistorial>;
+    case 'escribir':
+      return <EscribirSoporte d={d} muestra={muestra} pedido={params.get('tema')} />;
+    case 'enviado':
+      return <MarcoHistorial soporte atras={RUTA_SECCION.soporte}><EnviadoApp caso={caso} casos={d.casos} /></MarcoHistorial>;
+    case 'caso':
+      return <CasoSoporteVista d={d} id={caso} />;
+  }
+}

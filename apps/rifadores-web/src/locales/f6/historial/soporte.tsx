@@ -8,10 +8,13 @@ import { ErrorRepositorio, formatearFecha, formatearHora, MAX_ADJUNTOS_CASO, MIN
 import { AreaTexto, Boton, Burbuja, Campo, Chat, Chip, Chips, DiaChat, ElementoLista, Icono, Lista, Logo, Redactar, Selector } from '@clover/ui-web';
 import { descargar } from '@/datos/descargas';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Cargando, Dialogo, EsqueletoLista, EstadoCentrado, EstadoErrorCarga } from '@/locales/kit';
+import { Cargando, Dialogo, EsqueletoLista, EstadoCentrado, EstadoErrorCarga, useCelular } from '@/locales/kit';
 import { Confirmar, MenuMas, diaCorto, useAlFinal, useAvisos, type FilaMas } from '@/locales/f7m/comun';
 import { DialogoCerrarSesion } from '@/locales/marco/cerrar-sesion';
 import { DialogoDatosPersonales, DialogoTerminos } from '@/locales/marco/legales';
+import { MarcoHistorial } from '../celular/historial';
+import { CasoApp, EscribirApp } from '../celular/historial-soporte';
+import { ErrorApp, EstadoApp, SiluetaApp } from '../celular/piezas';
 import { ListaCapturas, useCapturas } from './capturas';
 import { HORARIO, hoyIso, MAX_MENSAJE, RESPUESTAS, rutaVista, TEMAS, type DatosHistorial, type Respuesta } from './datos';
 
@@ -142,11 +145,12 @@ export function LadoSoporte({ d, abrirPrimera }: { d: DatosHistorial; abrirPrime
 
 const NINGUNA = 'Ninguna en especial';
 
-export function EscribirSoporte({ d, muestra }: { d: DatosHistorial; muestra?: boolean }) {
+export function EscribirSoporte({ d, muestra, pedido }: { d: DatosHistorial; muestra?: boolean; /** El tema con el que se abre. */ pedido?: string | null }) {
+  const celular = useCelular();
   const repo = useRepositorio();
   const router = useRouter();
   const enVenta = d.rifas.filter((r) => r.estado === 'En venta').map((r) => r.titulo);
-  const [tema, setTema] = useState<string>('Mi plata');
+  const [tema, setTema] = useState<string>(TEMAS.find((t) => t === pedido) ?? 'Mi plata');
   const [rifa, setRifa] = useState(enVenta[0] ?? NINGUNA);
   const [texto, setTexto] = useState(muestra ? 'La comisión que aparece en la liquidación no coincide con lo que pagué.' : '');
   const capturas = useCapturas();
@@ -175,6 +179,12 @@ export function EscribirSoporte({ d, muestra }: { d: DatosHistorial; muestra?: b
       setEnviando(false);
     }
   };
+  const problema = sobra > 0 ? `Te pasaste por ${sobra} letras.` : falta ? `Cuéntanos un poco más: mínimo ${MIN_DESCRIPCION_CASO} letras.` : undefined;
+  if (celular) {
+    // Como en la app: también las que están en revisión o ya sorteadas, no solo las que se venden.
+    const todas = [...new Set([...d.rifas.filter((r) => r.estado !== 'Borrador').map((r) => r.titulo), ...d.historial.map((r) => r.titulo), NINGUNA])].map((t) => ({ valor: t, etiqueta: t }));
+    return <EscribirApp tema={tema} alTema={setTema} rifas={todas} rifa={rifa} alRifa={setRifa} texto={texto} alTexto={setTexto} problema={problema} capturas={capturas} error={error} enviando={enviando} puede={largo > 0 && sobra <= 0} alEnviar={() => void enviar()} />;
+  }
   return (
     <form
       className="rw-his-ancho rw-his-ancho--700 rw-his-form"
@@ -199,7 +209,7 @@ export function EscribirSoporte({ d, muestra }: { d: DatosHistorial; muestra?: b
         <Selector opciones={opciones} valor={rifa} alCambiar={setRifa} />
       </Campo>
       <div>
-        <Campo etiqueta="Cuéntanos qué pasó" {...(sobra > 0 ? { error: `Te pasaste por ${sobra} letras.` } : falta ? { error: `Cuéntanos un poco más: mínimo ${MIN_DESCRIPCION_CASO} letras.` } : {})}>
+        <Campo etiqueta="Cuéntanos qué pasó" {...(problema ? { error: problema } : {})}>
           <AreaTexto filas={4} valor={texto} alCambiar={setTexto} />
         </Campo>
         <p className="rw-his-cuenta">{texto.length} de 1.000</p>
@@ -252,10 +262,25 @@ export function MensajeEnviado({ caso, casos }: { caso: string; casos: readonly 
 const conCapturas = (n: number) => (n === 1 ? 'Con 1 captura' : `Con ${n} capturas`);
 
 export function CasoSoporteVista({ d, id }: { d: DatosHistorial; id: string }) {
+  const celular = useCelular();
   const elegido = id || (d.casos[0]?.id ?? '');
   /** El caso abierto como está ahora: en la lista se ve igual que en la conversación. */
   const [leido, setLeido] = useState<DetalleCaso | null>(null);
   const carga = useDatos((r): Promise<DetalleCaso | null> => (elegido ? r.obtenerCaso(elegido).catch((e: unknown) => (e instanceof ErrorRepositorio && e.codigo === 'no-encontrado' ? null : Promise.reject(e))) : Promise.resolve(null)), [elegido]);
+  if (celular) {
+    if (carga.estado === 'listo' && carga.datos) return <Conversacion key={elegido} inicial={carga.datos} alLeer={setLeido} />;
+    return (
+      <MarcoHistorial soporte atras="/historial?seccion=soporte">
+        {carga.estado === 'error' ? (
+          <ErrorApp titulo="No pudimos cargar el caso" alReintentar={carga.recargar} />
+        ) : carga.estado === 'listo' ? (
+          <EstadoApp icono="mensajes" titulo="No encontramos ese caso" texto="Tus casos están en Soporte." acciones={<Boton href="/historial?seccion=soporte" comoEnlace={Link}>Ver mis casos</Boton>} />
+        ) : (
+          <SiluetaApp etiqueta="Cargando el caso" bloque={0} seguida filas={2} />
+        )}
+      </MarcoHistorial>
+    );
+  }
   if (carga.estado === 'listo' && !carga.datos)
     return (
       <EstadoCentrado
@@ -294,6 +319,7 @@ export function CasoSoporteVista({ d, id }: { d: DatosHistorial; id: string }) {
 }
 
 function Conversacion({ inicial, alLeer }: { inicial: DetalleCaso; alLeer: (c: DetalleCaso) => void }) {
+  const celular = useCelular();
   const repo = useRepositorio();
   const { mostrar, dibujo } = useAvisos();
   const [caso, setCaso] = useState(inicial);
@@ -352,6 +378,7 @@ function Conversacion({ inicial, alLeer }: { inicial: DetalleCaso; alLeer: (c: D
     const r = await descargar(repo, { clave: 'respuesta_soporte', caso: caso.id }, () => false);
     if (!r.ok) mostrar(repo.origen === 'ejemplo' ? 'Con los datos de ejemplo no hay PDF para descargar.' : r.mensaje, { icono: 'alerta' });
   };
+  if (celular) return <CasoApp caso={caso} capturas={capturas} borrador={borrador} alBorrador={setBorrador} ocupado={ocupado} alEnviar={(t) => void enviar(t)} alCerrarCaso={() => void cerrarlo()} alDescargar={caso.respuesta && caso.cerradoEn ? () => void bajar() : undefined} avisos={dibujo} />;
   const filas: FilaMas[] = [
     ...(conRespuesta ? [{ icono: 'descargar' as const, texto: 'Descargar la respuesta', apoyo: 'En PDF', alElegir: () => void bajar() }] : []),
     ...(caso.abierto ? [{ icono: 'check' as const, texto: 'Cerrar el caso', apoyo: 'Si ya lo resolviste', alElegir: () => setCerrar(true) }] : []),

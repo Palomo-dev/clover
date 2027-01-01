@@ -10,10 +10,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorRepositorio, formatearHora, ocultarContactos, type Pregunta, type PreguntaOculta, type Rifa } from '@clover/datos-rifadores';
 import { AreaTexto, Boton, Campo, Icono, Segmentado } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Dialogo, EstadoCentrado, MiniaturaPremio } from '@/locales/kit';
+import { Dialogo, EstadoCentrado, MiniaturaPremio, useCelular } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
-import { AvatarIA, BarraHilo, Confirmar, MenuMas, Radios, Trio, cuandoCorto, plural, selloDe, useAvisos, useEstable } from './comun';
+import { AvatarIA, BarraHilo, Confirmar, HojaFilas, MenuMas, Radios, Trio, cuandoCorto, plural, selloDe, useAvisos, useEstable } from './comun';
 import { AntesDespues, DialogoReportar } from './dialogos';
 
 const MAXIMO = 500;
@@ -48,6 +48,7 @@ const cuando = (instante: string, hoy: string) => (instante.slice(0, 10) === hoy
 
 export function PantallaPreguntas() {
   const variante = useVariante();
+  const celular = useCelular();
   const repo = useRepositorio();
   const [version, setVersion] = useState(0);
   const datos = useDatos(async (r) => {
@@ -154,7 +155,7 @@ export function PantallaPreguntas() {
       mostrar('Tu respuesta ya está en la ficha.');
       respondio.current = true;
       // Queda en Respondidas, arriba de todas; si se estaba editando, vuelve a leerla.
-      if (!editando) {
+      if (!editando || celular) {
         setPestana('respondidas');
         setElegidaId('');
       }
@@ -204,7 +205,7 @@ export function PantallaPreguntas() {
       etiqueta="Opciones de la pregunta"
       titulo="Esta pregunta"
       filas={[
-        ...(elegida.respuesta
+        ...(elegida.respuesta && !celular
           ? [
               {
                 icono: 'editar' as const,
@@ -216,7 +217,7 @@ export function PantallaPreguntas() {
               },
             ]
           : []),
-        { icono: 'ojo', texto: 'Ver en la ficha', href: `/rifas/${elegida.rifaId}` },
+        ...(celular ? [] : [{ icono: 'ojo' as const, texto: 'Ver en la ficha', href: `/rifas/${elegida.rifaId}` }]),
         { icono: 'ojo-tachado', texto: 'Ocultar la pregunta', apoyo: 'Queda registrado', alElegir: () => setDialogo('ocultar') },
         { icono: 'reportar', texto: 'Reportar', alElegir: () => setDialogo('reportar') },
       ]}
@@ -224,14 +225,20 @@ export function PantallaPreguntas() {
   ) : null;
 
   const vacio = Boolean(d) && !pendientes.length && pestana === 'pendientes';
-  const enCelularSolo = Boolean(elegida);
+  // Lo ya contestado y lo oculto abren sus opciones en una hoja; responder y editar, su propia pantalla.
+  const enHoja = celular && leyendo;
+  const enCelularSolo = Boolean(elegida) && !enHoja;
+  const soltar = () => {
+    setDialogo(null);
+    if (enHoja) setElegidaId('');
+  };
 
   const columnaLista = (
     <>
       <div className="rw-solo-celular rw-m-volver">
-        <BarraHilo volver="/mensajes" titulo="Preguntas" />
+        <BarraHilo volver="/mensajes" />
       </div>
-      <h1 className="rw-q__titulo rw-solo-escritorio">Preguntas</h1>
+      <h1 className={`rw-q__titulo${falla ? ' rw-solo-escritorio' : ''}`}>Preguntas</h1>
       {falla ? null : (
         <>
           <Segmentado
@@ -240,18 +247,18 @@ export function PantallaPreguntas() {
             alCambiar={cambiarPestana}
             opciones={[
               { clave: 'pendientes', etiqueta: `Pendientes ${d ? pendientes.length : ''}`.trim() },
-              { clave: 'respondidas', etiqueta: `Respondidas ${d ? respondidas.length : ''}`.trim() },
-              ...(ocultas.length || pestana === 'ocultas' ? [{ clave: 'ocultas', etiqueta: `Ocultas ${ocultas.length}` }] : []),
+              { clave: 'respondidas', etiqueta: celular && (ocultas.length || pestana === 'ocultas') ? 'Respondidas' : `Respondidas ${d ? respondidas.length : ''}`.trim() },
+              ...(ocultas.length || pestana === 'ocultas' ? [{ clave: 'ocultas', etiqueta: celular ? 'Ocultas' : `Ocultas ${ocultas.length}` }] : []),
             ]}
           />
-          {rifas.length ? (
-            <button type="button" className="rw-q__rifa" aria-haspopup="dialog" onClick={() => setDialogo('filtro')}>
-              {muestra ? <MiniaturaPremio premio={muestra.premio} tono="pino" className="rw-q__foto" /> : null}
+          {rifas.length || (celular && !d) ? (
+            <button type="button" className="rw-q__rifa" disabled={!d} aria-haspopup="dialog" onClick={() => setDialogo('filtro')}>
+              {muestra ? <MiniaturaPremio premio={muestra.premio} tono="pino" className="rw-q__foto" /> : celular ? <MiniaturaPremio className="rw-q__foto" /> : null}
               <span>{rifa || rifas.length === 1 ? muestra?.titulo : 'Todas tus rifas'}</span>
               <Icono nombre="abajo" tamano={20} />
             </button>
           ) : null}
-          {d ? <p className="rw-m-apoyo">{pestana === 'ocultas' ? 'No se ven en la ficha de la rifa.' : 'Las ve cualquiera en la ficha de la rifa, con tu respuesta.'}</p> : null}
+          {d || celular ? <p className="rw-m-apoyo">{pestana === 'ocultas' ? 'No se ven en la ficha de la rifa.' : 'Las ve cualquiera en la ficha de la rifa, con tu respuesta.'}</p> : null}
           {!d ? (
             <div className="rw-m-cargando" role="status">
               <span className="cl-solo-lector">Cargando las preguntas…</span>
@@ -282,7 +289,7 @@ export function PantallaPreguntas() {
               ))}
             </ul>
           ) : pestana === 'respondidas' ? (
-            <p className="rw-m-apoyo">Aún no has respondido preguntas.</p>
+            <p className="rw-m-apoyo">{celular ? `Todavía no has respondido preguntas${rifa ? ' de esta rifa' : ''}.` : 'Aún no has respondido preguntas.'}</p>
           ) : pestana === 'ocultas' ? (
             <p className="rw-m-apoyo">No tienes preguntas ocultas.</p>
           ) : null}
@@ -306,7 +313,7 @@ export function PantallaPreguntas() {
       }
     />
   );
-  const errorCarga = <EstadoCentrado tono="error" nivel={2} titulo="No pudimos cargar las preguntas" texto="Siguen guardadas. Vuelve a intentar." acciones={<Boton onClick={datos.recargar}>Reintentar</Boton>} />;
+  const errorCarga = <EstadoCentrado tono="error" nivel={2} {...(celular ? { icono: 'sin-red' as const } : {})} titulo="No pudimos cargar las preguntas" texto="Siguen guardadas. Vuelve a intentar." acciones={<Boton onClick={datos.recargar}>Reintentar</Boton>} />;
 
   const detalle = !elegida ? (
     falla ? (
@@ -323,7 +330,7 @@ export function PantallaPreguntas() {
   ) : (
     <div className="rw-q__detalle">
       <div className="rw-solo-celular">
-        <BarraHilo alVolver={cerrar} etiquetaVolver="Volver a Preguntas" titulo="Responder" nivel={2} acciones={menu} />
+        <BarraHilo cierra alVolver={cerrar} etiquetaVolver="Cerrar" titulo="Responder" nivel={2} acciones={menu} />
       </div>
       <div className="rw-q__cuerpo">
         <div className="rw-q__cabeza">
@@ -433,7 +440,7 @@ export function PantallaPreguntas() {
                 ) : null}
                 <div>
                   {propuestaLista?.texto ? (
-                    <Boton compacto onClick={() => setDialogo('cambiar')}>
+                    <Boton compacto onClick={() => (celular ? usar(propuestaLista.texto ?? '') : setDialogo('cambiar'))}>
                       Usar este texto
                     </Boton>
                   ) : null}
@@ -470,10 +477,10 @@ export function PantallaPreguntas() {
               ) : null
             ) : null}
             <div className="rw-q__pie">
-              <Boton variante="compra" onClick={responder} deshabilitado={Boolean(contacto)} className={!texto.trim() ? 'rw-q__apagado' : ''}>
+              <Boton variante="compra" onClick={responder} deshabilitado={Boolean(contacto) || (celular && !texto.trim())} className={!texto.trim() ? 'rw-q__apagado' : ''}>
                 Publicar respuesta
               </Boton>
-              {editando ? (
+              {editando && !celular ? (
                 <Boton variante="secundario" onClick={() => conCuidado(() => undefined)}>
                   Cancelar
                 </Boton>
@@ -487,7 +494,7 @@ export function PantallaPreguntas() {
   );
 
   return (
-    <Marco activo="preguntas" sinContenido>
+    <Marco activo="preguntas" sinContenido sinBarra="celular">
       <Trio
         className={`rw-q${vacio || falla ? ' rw-q--entero' : ''}`}
         panel={enCelularSolo ? 'centro' : 'lista'}
@@ -501,6 +508,58 @@ export function PantallaPreguntas() {
         }
         centro={detalle}
       />
+      {enHoja && elegida && !dialogo ? (
+        <HojaFilas
+          titulo="Esta pregunta"
+          alCerrar={() => setElegidaId('')}
+          {...(oculta
+            ? {
+                antes: (
+                  <p>
+                    {oculta.puedesMostrarla ? 'La ocultaste tú. No se ve en la ficha y Clover puede revisarlo.' : 'La ocultó Clover. Si crees que es un error, escríbele a Soporte.'}
+                    {oculta.motivo ? ` Motivo: ${oculta.motivo}` : ''}
+                  </p>
+                ),
+              }
+            : {})}
+          filas={
+            oculta
+              ? oculta.puedesMostrarla
+                ? [{ icono: 'ojo', texto: 'Volver a mostrarla', alElegir: () => void mover(oculta, 'mostrar') }]
+                : [{ icono: 'mensajes', texto: 'Escribir a Soporte', href: '/historial?vista=escribir' }]
+              : [
+                  {
+                    icono: 'editar',
+                    texto: 'Editar la respuesta',
+                    ...(elegida.automatica ? { apoyo: 'La contestó el asistente' } : {}),
+                    alElegir: () => {
+                      setElegidaId(elegida.id);
+                      setTexto(elegida.respuesta ?? '');
+                      setEditando(true);
+                    },
+                  },
+                  { icono: 'ojo', texto: 'Ver en la ficha', href: `/rifas/${elegida.rifaId}` },
+                  {
+                    icono: 'ojo-tachado',
+                    texto: 'Ocultar la pregunta',
+                    apoyo: 'Queda registrado',
+                    alElegir: () => {
+                      setElegidaId(elegida.id);
+                      setDialogo('ocultar');
+                    },
+                  },
+                  {
+                    icono: 'reportar',
+                    texto: 'Reportar',
+                    alElegir: () => {
+                      setElegidaId(elegida.id);
+                      setDialogo('reportar');
+                    },
+                  },
+                ]
+          }
+        />
+      ) : null}
       {dialogo === 'confirmar' && elegida ? (
         <Confirmar
           titulo="¿Publicar tu respuesta?"
@@ -535,7 +594,7 @@ export function PantallaPreguntas() {
           peligro
           ocupado={moviendo}
           alSi={() => void mover(elegida, 'ocultar')}
-          alNo={() => setDialogo(null)}
+          alNo={soltar}
         />
       ) : null}
       {dialogo === 'reportar' && elegida ? (
@@ -543,9 +602,9 @@ export function PantallaPreguntas() {
           alias={elegida.alias}
           pregunta
           alEnviar={(motivo) => repo.reportarPregunta(elegida.id, motivo)}
-          alCerrar={() => setDialogo(null)}
+          alCerrar={soltar}
           alListo={() => {
-            setDialogo(null);
+            soltar();
             mostrar('Recibimos tu reporte. Clover lo revisa.');
           }}
         />

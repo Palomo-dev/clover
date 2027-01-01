@@ -17,11 +17,11 @@ import {
   type ResultadoInvitar,
   type SolicitudGrupo,
 } from '@clover/datos-rifadores';
-import { AreaTexto, Boton, Buscador, Campo, Casilla, Chat, Entrada } from '@clover/ui-web';
+import { AreaTexto, Boton, Buscador, Campo, Casilla, Chat, Entrada, Icono } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Cargando, Dialogo, EsqueletoLista, EstadoCentrado, Migas, useUltimos } from '@/locales/kit';
+import { BarraAccion, Cargando, Dialogo, EsqueletoLista, EstadoCentrado, Migas, useCelular, useUltimos } from '@/locales/kit';
 import { textoMayores, useReglas } from '@/locales/reglas';
-import { Av, BarraHilo, CajaGrupo, Confirmar, MenuMas, Trio, copiar, cuandoCorto, useAlFinal, useAvisos, useEstable, type FilaMas } from './comun';
+import { Av, BarraHilo, CajaGrupo, Confirmar, MenuMas, Trio, copiar, cuandoCorto, diaCorto, useAlFinal, useAvisos, useEstable, type FilaMas } from './comun';
 import { useMensajesNuevos } from './en-vivo';
 import { Compositor } from './compositor';
 import { Adjuntar, Burbujas, ErrorHilo, HiloCargando, juntar, useEnvio, type MensajeHilo } from './conversacion';
@@ -48,6 +48,7 @@ export type OpcionesGrupo = ReturnType<typeof useOpcionesGrupo>;
 /** Las opciones de un grupo, iguales en la lista y en la conversación, con los diálogos que abren. */
 export function useOpcionesGrupo(alCambiar?: () => void) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const guardado = useBandeja();
   const { cerrados } = guardado;
   const { mostrar, dibujo } = useAvisos();
@@ -60,16 +61,16 @@ export function useOpcionesGrupo(alCambiar?: () => void) {
 
   const estaCerrado = (g: Grupo) => Boolean(g.cerrado) || cerrados.includes(g.id);
   /** Sin conversación a la mano, el grupo y su conversación comparten código. */
-  const filas = (g: Grupo, conv?: Conversacion): FilaMas[] => {
+  const filas = (g: Grupo, conv?: Conversacion, dentro?: 'info'): FilaMas[] => {
     const hilo = conCambios(conv ?? { id: g.id, tipo: 'grupo', titulo: g.nombre, ultimo: '', instante: '', sinLeer: 0 }, guardado);
     const silenciado = Boolean(hilo.silenciada);
     const abierto = !estaCerrado(g);
     return [
-      { icono: 'info', texto: 'Ver el grupo', href: rutaGrupo(g.id, 'info') },
+      ...(dentro === 'info' ? [] : [{ icono: 'info' as const, texto: 'Ver el grupo', href: rutaGrupo(g.id, 'info') }]),
       ...(abierto && administra(g)
         ? [
             { icono: 'compartir' as const, texto: 'Invitar', alElegir: () => setInvitar(g) },
-            { icono: 'editar' as const, texto: 'Editar el nombre', alElegir: () => setEditar(g) },
+            { icono: 'editar' as const, texto: celular ? 'Editar el grupo' : 'Editar el nombre', alElegir: () => setEditar(g) },
           ]
         : []),
       {
@@ -123,7 +124,7 @@ export function useOpcionesGrupo(alCambiar?: () => void) {
       {salir ? (
         <Confirmar
           titulo={`¿Salir de ${salir.nombre}?`}
-          texto="Dejas de ver sus mensajes y de administrarlo."
+          texto={!celular || administra(salir) ? 'Dejas de ver sus mensajes y de administrarlo.' : 'Dejas de ver sus mensajes.'}
           si="Salir del grupo"
           peligro
           ocupado={ocupado}
@@ -151,6 +152,7 @@ export function useOpcionesGrupo(alCambiar?: () => void) {
 
 function DialogoEditar({ grupo, alCerrar, alGuardar }: { grupo: Grupo; alCerrar: () => void; alGuardar: () => void }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const [nombre, setNombre] = useState(grupo.nombre);
   const [descripcion, setDescripcion] = useState(grupo.descripcion);
   const [ocupado, setOcupado] = useState(false);
@@ -174,9 +176,11 @@ function DialogoEditar({ grupo, alCerrar, alGuardar }: { grupo: Grupo; alCerrar:
       ancho={520}
       pie={
         <>
-          <Boton variante="secundario" onClick={alCerrar}>
-            Cancelar
-          </Boton>
+          {celular ? null : (
+            <Boton variante="secundario" onClick={alCerrar}>
+              Cancelar
+            </Boton>
+          )}
           <Boton cargando={ocupado} deshabilitado={!nombre.trim()} onClick={() => void guardar()}>
             Guardar
           </Boton>
@@ -198,6 +202,7 @@ function DialogoEditar({ grupo, alCerrar, alGuardar }: { grupo: Grupo; alCerrar:
 /** Compartir el enlace, elegir entre quienes te siguen o dejarlo para después. */
 export function DialogoInvitar({ grupo, alCerrar, alAvisar }: { grupo: Grupo; alCerrar: () => void; alAvisar: (texto: string, mas?: { icono: 'copiar' | 'alerta' }) => void }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const cerrar = useEstable(alCerrar);
   const [ocupado, setOcupado] = useState(false);
   const compartir = async () => {
@@ -232,7 +237,7 @@ export function DialogoInvitar({ grupo, alCerrar, alAvisar }: { grupo: Grupo; al
       className="rw-m-invitar"
       pie={
         <>
-          <Boton variante="secundario" onClick={alCerrar}>
+          <Boton variante={celular ? 'texto' : 'secundario'} onClick={alCerrar}>
             Después
           </Boton>
           <Boton variante="secundario" href={rutaGrupo(grupo.id, 'seguidores')} comoEnlace={Link} onClick={alCerrar}>
@@ -244,8 +249,10 @@ export function DialogoInvitar({ grupo, alCerrar, alAvisar }: { grupo: Grupo; al
         </>
       }
     >
-      <p>Quien abra el enlace pide entrar y acepta las reglas.</p>
-      {grupo.enlace ? null : <p className="rw-m-apoyo">El enlace sirve {DIAS_ENLACE} días.</p>}
+      <p>
+        Quien abra el enlace pide entrar y acepta las reglas.{celular && !grupo.enlace ? ` Sirve ${DIAS_ENLACE} días.` : ''}
+      </p>
+      {grupo.enlace || celular ? null : <p className="rw-m-apoyo">El enlace sirve {DIAS_ENLACE} días.</p>}
     </Dialogo>
   );
 }
@@ -269,6 +276,7 @@ function Gente({ grupo, buscador, alCambiar, alAvisar, titulo }: {
   titulo: ReactNode;
 }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const [q, setQ] = useState('');
   const [sacar, setSacar] = useState<MiembroGrupo | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -310,7 +318,7 @@ function Gente({ grupo, buscador, alCambiar, alAvisar, titulo }: {
       ? [
           {
             icono: 'autorizacion' as const,
-            texto: m.rol === 'administrador' ? 'Quitarle la administración' : 'Volver administrador',
+            texto: m.rol === 'administrador' ? 'Quitarle la administración' : celular ? 'Que también administre' : 'Volver administrador',
             alElegir: () =>
               void hacer(
                 m.persona,
@@ -336,7 +344,7 @@ function Gente({ grupo, buscador, alCambiar, alAvisar, titulo }: {
                   <Av alias={s.nombre} foto={s.foto} lado={44} />
                   <span>
                     <b>{s.nombre}</b>
-                    <small>Pidió entrar · {cuandoCorto(s.instante, d.hoy)}</small>
+                    <small>Pidió entrar · {celular ? diaCorto(s.instante.slice(0, 10), d.hoy).toLowerCase() : cuandoCorto(s.instante, d.hoy)}</small>
                   </span>
                 </div>
                 <p>
@@ -378,7 +386,7 @@ function Gente({ grupo, buscador, alCambiar, alAvisar, titulo }: {
             return (
               <li key={m.persona}>
                 <div>
-                  <Av alias={m.nombre} foto={m.foto} lado={44} pino={m.soyYo} />
+                  <Av alias={m.nombre} foto={m.foto} lado={44} pino={Boolean(m.soyYo)} />
                   <span>
                     <b>{m.nombre}</b>
                     <small>{papel(m)}</small>
@@ -392,7 +400,7 @@ function Gente({ grupo, buscador, alCambiar, alAvisar, titulo }: {
       ) : (
         <p className="rw-m-apoyo">Nadie del grupo se llama «{q}».</p>
       )}
-      {d && !q && grupo.miembros > d.miembros.length ? <p className="rw-m-apoyo">Son {formatearCantidad(grupo.miembros)} en total.</p> : null}
+      {d && !q && grupo.miembros > d.miembros.length ? <p className="rw-m-apoyo">{celular ? `Ves ${d.miembros.length} de ${formatearCantidad(grupo.miembros)}. Busca a quien necesites.` : `Son ${formatearCantidad(grupo.miembros)} en total.`}</p> : null}
       {sacar ? (
         <Confirmar
           titulo={`¿Sacar a ${sacar.nombre}?`}
@@ -421,6 +429,7 @@ function useHilo(idHilo: string, grupo: Grupo | undefined, nombre: string, versi
 /** `conv` cuando se llega desde la bandeja; `grupo`, desde Grupos. */
 export function ChatGrupo({ conv, grupo, alCambiar, lista, volver = '/mensajes' }: { conv?: Conversacion; grupo?: Grupo; alCambiar: () => void; lista: ReactNode; volver?: string }) {
   const reglas = useReglas();
+  const celular = useCelular();
   const idHilo = conv?.id ?? grupo?.id ?? '';
   const nombre = grupo?.nombre ?? conv?.titulo ?? '';
   const [version, setVersion] = useState(0);
@@ -446,7 +455,7 @@ export function ChatGrupo({ conv, grupo, alCambiar, lista, volver = '/mensajes' 
       inicio={<CajaGrupo grupo={g} lado={44} />}
       titulo={nombre}
       apoyo={cuantosMiembros(miembros)}
-      acciones={g ? <MenuMas etiqueta="Opciones del grupo" titulo={nombre} filas={filas(g, conv)} /> : null}
+      acciones={g ? <MenuMas etiqueta={celular ? 'Más opciones del grupo' : 'Opciones del grupo'} titulo={nombre} filas={filas(g, conv)} /> : null}
     />
   );
   return (
@@ -470,7 +479,9 @@ export function ChatGrupo({ conv, grupo, alCambiar, lista, volver = '/mensajes' 
               <div className="rw-m-hilo" ref={ref} tabIndex={0} role="region" aria-label={`Mensajes de ${nombre}`}>
                 {g?.solicitudesPendientes && !estaCerrado(g) ? (
                   <Link className="rw-at-aviso rw-hasta-1023" href={rutaGrupo(g.id, 'info')}>
+                    {celular ? <Icono nombre="usuarios" tamano={20} /> : null}
                     {g.solicitudesPendientes === 1 ? '1 persona pide entrar' : `${g.solicitudesPendientes} personas piden entrar`}
+                    {celular ? <Icono nombre="adelante" tamano={20} /> : null}
                   </Link>
                 ) : null}
                 <p className="rw-m-nota">{SOLO_CONVERSAR}</p>
@@ -513,8 +524,10 @@ export function ChatGrupo({ conv, grupo, alCambiar, lista, volver = '/mensajes' 
 /** Información del grupo: de qué se habla, quiénes están, quiénes piden entrar e invitar. */
 export function InfoGrupo({ grupo, alCambiar, opciones }: { grupo: Grupo; alCambiar: () => void; opciones: OpcionesGrupo }) {
   const reglas = useReglas();
+  const celular = useCelular();
   const cerrado = opciones.estaCerrado(grupo);
   const desde = grupo.creado ? ` · desde ${formatearFecha(grupo.creado).slice(3)}` : '';
+  const nota = <p className="rw-m-apoyo">{textoMayores(reglas)} Nadie entra sin aceptar. También aquí se ocultan los teléfonos y los enlaces de pago.</p>;
   return (
     <>
       <div className="rw-solo-escritorio">
@@ -540,14 +553,19 @@ export function InfoGrupo({ grupo, alCambiar, opciones }: { grupo: Grupo; alCamb
               Invitar
             </Boton>
           ) : null}
-          <Boton bloque variante="secundario" icono="mensajes" href={rutaGrupo(grupo.id)} comoEnlace={Link}>
-            Ir a la conversación
-          </Boton>
-          <p className="rw-m-apoyo">{textoMayores(reglas)} Nadie entra sin aceptar. También aquí se ocultan los teléfonos y los enlaces de pago.</p>
+          {celular ? null : (
+            <>
+              <Boton bloque variante="secundario" icono="mensajes" href={rutaGrupo(grupo.id)} comoEnlace={Link}>
+                Ir a la conversación
+              </Boton>
+              {nota}
+            </>
+          )}
         </div>
         <section aria-labelledby="rw-miembros">
           <Gente grupo={{ ...grupo, cerrado }} buscador alCambiar={alCambiar} alAvisar={opciones.mostrar} titulo={<h2 id="rw-miembros">Miembros</h2>} />
         </section>
+        {celular ? nota : null}
       </div>
     </>
   );
@@ -566,6 +584,7 @@ export function resumenInvitar({ invitadas, fuera }: ResultadoInvitar): string {
 
 export function ElegirSeguidores({ grupo, seguidores, alInvitar }: { grupo: Grupo; seguidores: number | null; alInvitar: (resumen: string) => void }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const [q, setQ] = useState('');
   const [marcados, setMarcados] = useState<string[]>([]);
   const [ocupado, setOcupado] = useState(false);
@@ -582,16 +601,23 @@ export function ElegirSeguidores({ grupo, seguidores, alInvitar }: { grupo: Grup
       setOcupado(false);
     }
   };
+  const enviar = (
+    <Boton deshabilitado={!marcados.length} cargando={ocupado} onClick={() => void invitar()}>
+      {marcados.length ? `Invitar a ${marcados.length}` : 'Invitar'}
+    </Boton>
+  );
+  // Sin nadie que te siga no hay qué buscar.
+  const sinNadie = celular && Boolean(gente) && !gente?.length && !q;
   return (
     <>
       <div className="rw-solo-escritorio">
         <Migas pasos={[{ texto: 'Grupos', href: '/mensajes/grupos' }, { texto: grupo.nombre, href: rutaGrupo(grupo.id, 'info') }, { texto: 'Invitar' }]} />
       </div>
       <div className="rw-m-elegir">
-        <h1 className="cl-solo-lector">Elige a quiénes invitas a {grupo.nombre}</h1>
-        <Buscador valor={q} alCambiar={setQ} etiqueta={seguidores === null ? 'Buscar entre tus seguidores' : `Buscar entre ${formatearCantidad(seguidores)} seguidores`} />
+        {celular ? null : <h1 className="cl-solo-lector">Elige a quiénes invitas a {grupo.nombre}</h1>}
+        {sinNadie ? null : <Buscador valor={q} alCambiar={setQ} etiqueta={seguidores === null ? 'Buscar entre tus seguidores' : `Buscar entre ${formatearCantidad(seguidores)} seguidores`} />}
         {!gente && carga.estado === 'error' ? (
-          <EstadoCentrado tono="error" nivel={2} titulo="No pudimos cargar a tus seguidores" texto="Vuelve a intentar." acciones={<Boton onClick={carga.recargar}>Reintentar</Boton>} />
+          <EstadoCentrado tono="error" nivel={2} {...(celular ? { icono: 'sin-red' as const } : {})} titulo="No pudimos cargar a tus seguidores" texto="Vuelve a intentar." acciones={<Boton onClick={carga.recargar}>Reintentar</Boton>} />
         ) : !gente ? (
           <Cargando etiqueta="Cargando a tus seguidores">
             <EsqueletoLista filas={5} />
@@ -611,17 +637,17 @@ export function ElegirSeguidores({ grupo, seguidores, alInvitar }: { grupo: Grup
               );
             })}
           </ul>
+        ) : sinNadie ? (
+          <EstadoCentrado icono="usuarios" nivel={2} titulo="Aún no te sigue nadie" texto="Cuando alguien te siga, aparece aquí. Mientras tanto, comparte el enlace del grupo." />
         ) : (
-          <p className="rw-m-apoyo">{q ? `Nadie se llama «${q}».` : 'Cuando alguien te siga, aparece aquí.'}</p>
+          <p className="rw-m-apoyo">{q && celular ? `Nadie que te siga se llama «${q}».` : q ? `Nadie se llama «${q}».` : 'Cuando alguien te siga, aparece aquí.'}</p>
         )}
         {falla ? (
           <p className="rw-m-fallo" role="alert">
             {falla}
           </p>
         ) : null}
-        <Boton deshabilitado={!marcados.length} cargando={ocupado} onClick={() => void invitar()}>
-          {marcados.length ? `Invitar a ${marcados.length}` : 'Invitar'}
-        </Boton>
+        {celular ? <BarraAccion etiqueta="Invitar" accion={enviar} /> : enviar}
       </div>
     </>
   );

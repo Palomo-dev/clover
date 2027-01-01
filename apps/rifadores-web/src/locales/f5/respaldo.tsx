@@ -174,7 +174,7 @@ export function DialogoComoFunciona({ abierto, alCerrar, valor, codigo, dias = 3
   );
 }
 
-const ENVIO_EJEMPLO: CodigoEnviado = { enviadoA: 'terminado en 00', canal: 'celular', cifras: 4, segundosParaReenviar: 45 };
+export const ENVIO_EJEMPLO: CodigoEnviado = { enviadoA: 'terminado en 00', canal: 'celular', cifras: 4, segundosParaReenviar: 45 };
 
 function PasoCodigo({ rifaId, envio, armado, alVolver, alFirmar }: { rifaId: string; envio: CodigoEnviado; armado: string; alVolver: () => void; alFirmar: (r: Respaldo) => void }) {
   const repo = useRepositorio();
@@ -216,7 +216,14 @@ type CampoPoliza = 'archivo' | 'aseguradora' | 'numero' | 'valor' | 'vigencia';
 /** Lo que hace falta de la rifa: sirve también con un borrador, desde «Revisa y envía». */
 export type RifaRespaldo = Pick<Rifa, 'id' | 'fechaSorteo'> & { estado?: Rifa['estado']; premio: Pick<Rifa['premio'], 'valor'> };
 
-function PasoPoliza({ rifa, armado, alVolver, alSubir }: { rifa: RifaRespaldo; armado: boolean; alVolver: () => void; alSubir: (r: Respaldo) => void }) {
+/** Pone las barras de la fecha mientras se escribe: «15/05/2027». */
+export function conBarras(v: string): string {
+  const d = v.replace(/\D/g, '').slice(0, 8);
+  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/');
+}
+
+/** En un diálogo; con `pagina`, como la pantalla de celular: recibe los campos y el botón de enviar. */
+export function PasoPoliza({ rifa, armado, alVolver, alSubir, pagina }: { rifa: RifaRespaldo; armado: boolean; alVolver: () => void; alSubir: (r: Respaldo) => void; pagina?: (campos: ReactNode, enviar: ReactNode) => ReactNode }) {
   const repo = useRepositorio();
   const minima = vigenciaMinima(rifa.fechaSorteo);
   const [f, setF] = useState({ aseguradora: '', numero: '', valor: armado ? '25000000' : '', vigencia: '' });
@@ -283,11 +290,40 @@ function PasoPoliza({ rifa, armado, alVolver, alSubir }: { rifa: RifaRespaldo; a
           {...(extra.numerico ? { inputMode: 'numeric' as const } : {})}
           {...(extra.marcador ? { placeholder: extra.marcador } : {})}
           {...describe(`rc-${k}`, errores[k], !!extra.ayuda)}
-          onChange={(e) => poner(k, k === 'valor' ? e.target.value.replace(/\D/g, '').slice(0, 12) : e.target.value)}
+          onChange={(e) => poner(k, k === 'valor' ? e.target.value.replace(/\D/g, '').slice(0, 12) : k === 'vigencia' && pagina ? conBarras(e.target.value) : e.target.value)}
         />
       </span>
     </CampoForm>
   );
+
+  const campos = (
+    <>
+      {campo('aseguradora', 'Aseguradora')}
+      {campo('numero', 'Número de póliza')}
+      {campo('valor', 'Cubre hasta', { numerico: true, ayuda: `Al menos ${formatearPesos(rifa.premio.valor)}` })}
+      {campo('vigencia', 'Vigente hasta', { numerico: true, marcador: 'DD/MM/AAAA', ayuda: `Al menos hasta el ${formatearFecha(minima)}` })}
+    </>
+  );
+  const error = fallo ? (
+    <p className="rw-al-error" role="alert">
+      <Icono nombre="alerta" tamano={20} />
+      {fallo}
+    </p>
+  ) : null;
+  if (pagina) {
+    return pagina(
+      <>
+        <div className="rw-c-tarjeta">
+          <CargaPdf id="rc-archivo" nombre="póliza en PDF" archivo={archivo} textoAgregar="Subir la póliza" error={errores.archivo} alElegir={elegir} alCancelar={() => { pedido.current++; setArchivo(null); }} />
+        </div>
+        {campos}
+        {error}
+      </>,
+      <Boton cargando={enviando} onClick={() => void enviar()}>
+        {enviando ? 'Enviando…' : 'Enviar la póliza'}
+      </Boton>,
+    );
+  }
 
   return (
     <Dialogo
@@ -312,17 +348,9 @@ function PasoPoliza({ rifa, armado, alVolver, alSubir }: { rifa: RifaRespaldo; a
           <CargaPdf id="rc-archivo" nombre="póliza en PDF" archivo={archivo} textoAgregar="Subir la póliza en PDF" error={errores.archivo} alElegir={elegir} alCancelar={() => { pedido.current++; setArchivo(null); }} />
           {archivo || errores.archivo ? null : <p className="cl-campo__ayuda">{sinCortar(textoArchivosPermitidos('poliza'))}</p>}
         </div>
-        {campo('aseguradora', 'Aseguradora')}
-        {campo('numero', 'Número de póliza')}
-        {campo('valor', 'Cubre hasta', { numerico: true, ayuda: `Al menos ${formatearPesos(rifa.premio.valor)}` })}
-        {campo('vigencia', 'Vigente hasta', { numerico: true, marcador: 'DD/MM/AAAA', ayuda: `Al menos hasta el ${formatearFecha(minima)}` })}
+        {campos}
       </div>
-      {fallo ? (
-        <p className="rw-al-error" role="alert">
-          <Icono nombre="alerta" tamano={20} />
-          {fallo}
-        </p>
-      ) : null}
+      {error}
     </Dialogo>
   );
 }

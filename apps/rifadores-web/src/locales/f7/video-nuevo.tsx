@@ -12,13 +12,14 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorRepositorio, formatearFecha, formatearPesos, type RevisionPreviaVideo, type Rifa, type Video } from '@clover/datos-rifadores';
-import { AreaTexto, Bloque, Boton, Campo, Icono, InsigniaVerificado, Logo } from '@clover/ui-web';
+import { AreaTexto, Bloque, Boton, Campo, Casilla, Icono, InsigniaVerificado, Logo } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { Acciones, Datos } from '@/locales/f6/piezas-sorteo';
-import { AvisoFlotante, Cargando, Dialogo, EstadoCentrado, EstadoErrorCarga, horaAhora, MiniaturaPremio } from '@/locales/kit';
+import { AvisoFlotante, BarraAccion, Cargando, Dialogo, EstadoCentrado, horaAhora, MiniaturaPremio, useCelular } from '@/locales/kit';
+import { PanelAsistente } from '@/locales/panel-asistente';
 import { useVariante } from '@/locales/variante';
 import { Barrita } from './barrita';
-import { useEstable } from '@/locales/f7m/comun';
+import { ErrorPagina, useEstable } from '@/locales/f7m/comun';
 import { useSalirSinGuardar } from './comun';
 import { agregarFrase, cuadroDeVideo, MAX_TEXTO_VIDEO, megas, mmss, tituloDesdeTexto } from './logica';
 import { errorDeArchivo, errorDeMedidas, errorTextoVideo, fraseFechaYPrecio, NO_SE_LEE, revisar, type ErrorVideo, type Revision } from './reglas-video';
@@ -81,7 +82,7 @@ export function PantallaVideoNuevo() {
   if (variante === 'error' || carga.estado === 'error') {
     return (
       <MarcoEnfocado titulo="Nuevo video" alCerrar={salir}>
-        <EstadoErrorCarga alReintentar={carga.recargar} />
+        <ErrorPagina alReintentar={carga.recargar} />
       </MarcoEnfocado>
     );
   }
@@ -89,6 +90,7 @@ export function PantallaVideoNuevo() {
 }
 
 function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: string; rifas: Rifa[]; ejemploEnviado: Video | null; alOtro: () => void }) {
+  const esCelular = useCelular();
   const repo = useRepositorio();
   const router = useRouter();
   const params = useSearchParams();
@@ -100,7 +102,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
   const [audio, setAudio] = useState(conEjemplo && variante !== 'ok' ? AUDIO_EJEMPLO : undefined);
   const [progreso, setProgreso] = useState(['subiendo', 'fallo', 'descartar'].includes(variante) ? 42 : 0);
   const [error, setError] = useState<ErrorVideo | null>(ERRORES[variante] ?? null);
-  const [camara, setCamara] = useState<'cerrada' | 'abierta' | 'negada'>(variante === 'camara-no' ? 'negada' : ESCENAS[variante] ? 'abierta' : 'cerrada');
+  const [camara, setCamara] = useState<'cerrada' | 'previa' | 'abierta' | 'negada'>(variante === 'camara-no' ? 'negada' : variante === 'previa' ? 'previa' : ESCENAS[variante] ? 'abierta' : 'cerrada');
   const [escena, setEscena] = useState(ESCENAS[variante]);
   const [rifaId, setRifaId] = useState(() => {
     const pedida = params.get('rifa');
@@ -121,6 +123,10 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
   const [soltando, setSoltando] = useState(false);
   /** En un combo, antes de enviar se confirma qué premios se ven. */
   const [viendoPremios, setViendoPremios] = useState(variante.startsWith('premios'));
+  /** En el celular, qué sale se marca en la misma página, como en la app. */
+  const [salen, setSalen] = useState<string[]>([]);
+  const [otraCosa, setOtraCosa] = useState(false);
+  const [asistente, setAsistente] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState<{ video: Video; hora: string } | null>(variante === 'enviado' && ejemploEnviado ? { video: ejemploEnviado, hora: '09:40' } : null);
   const entrada = useRef<HTMLInputElement>(null);
@@ -222,20 +228,27 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
     setFase('eligiendo');
   };
   const elegirArchivo = () => entrada.current?.click();
-  const grabar = () => {
-    setError(null);
+  const abrirCamara = () => {
     setEscena(undefined);
     setCamara('abierta');
   };
+  const grabar = async () => {
+    setError(null);
+    // En el celular primero se cuenta para qué es la cámara, antes de que pregunte el navegador.
+    if (esCelular && !(await camaraPermitida())) return setCamara('previa');
+    abrirCamara();
+  };
 
   const segundoDe = (i: number) => Math.round(((i + 0.5) * (archivo?.segundos ?? 30)) / CUADROS);
-  const sePuedeEnviar = fase === 'revisado' && rifa !== null && texto.trim() !== '' && !errorTexto && !revisandoAhora;
+  const delCombo = esCelular && conApi ? (rifa?.combo?.premios ?? []) : [];
+  const dijoQueSale = !delCombo.length || otraCosa || salen.length > 0;
+  const sePuedeEnviar = dijoQueSale && fase === 'revisado' && rifa !== null && texto.trim() !== '' && !errorTexto && !revisandoAhora;
   const nota =
-    fase === 'subiendo' ? 'Espera a que termine de subir.' : fase === 'fallo' ? 'Falta subir el video.' : revisandoAhora ? 'Primero termina la revisión previa.' : errorTexto ? 'Corrige el texto del video.' : !texto.trim() ? 'Falta el texto del video.' : '';
+    fase === 'subiendo' ? 'Espera a que termine de subir.' : fase === 'fallo' ? 'Falta subir el video.' : revisandoAhora ? 'Primero termina la revisión previa.' : errorTexto ? 'Corrige el texto del video.' : !texto.trim() ? 'Falta el texto del video.' : dijoQueSale ? '' : 'Marca qué sale en tu video.';
 
-  const premios = rifa?.combo?.premios;
+  const premios = esCelular ? undefined : rifa?.combo?.premios;
   const seguir = () => {
-    if (!premios) return void enviar();
+    if (!premios) return void enviar(delCombo.length ? salen : undefined);
     setDialogo(null);
     setViendoPremios(true);
     window.scrollTo?.(0, 0);
@@ -330,12 +343,15 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
     </>
   );
 
+  const ayuda = () => setAsistente(true);
   const capas = (
     <>
+      {asistente ? <PanelAsistente alCerrar={() => setAsistente(false)} /> : null}
       <Dialogo
         abierto={salida.destino !== null || dialogo === 'descartar'}
         alCerrar={() => (dialogo === 'descartar' ? setDialogo(null) : salida.quedarse())}
         titulo="¿Descartar este video?"
+        className="rw-cta-centro"
         ancho={520}
         pie={
           <>
@@ -348,7 +364,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
       >
         <p>Se pierden el video, el texto y la portada. El original sigue en tu galería.</p>
       </Dialogo>
-      <Dialogo abierto={dialogo === 'reglas'} alCerrar={cerrar} titulo="Reglas de los videos" ancho={680} pie={<Boton onClick={cerrar}>Entendido</Boton>}>
+      <Dialogo abierto={dialogo === 'reglas' && !esCelular} alCerrar={cerrar} titulo="Reglas de los videos" ancho={680} pie={<Boton onClick={cerrar}>Entendido</Boton>}>
         <ReglasCompletas nivel={3} />
       </Dialogo>
       <Dialogo abierto={dialogo === 'ajustes'} alCerrar={cerrar} titulo="Cómo activar la cámara" ancho={520} pie={<Boton onClick={cerrar}>Entendido</Boton>}>
@@ -366,7 +382,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
               <MiniaturaPremio premio={r.premio} tono="pino" />
               <span className="rw-renglon__texto">
                 <b>{r.titulo}</b>
-                <small>{selloVideo(r)}</small>
+                <small>{esCelular ? `Sorteo ${formatearFecha(r.fechaSorteo)} · ${formatearPesos(r.precio)}` : selloVideo(r)}</small>
               </span>
               {r.id === rifaId ? <Icono nombre="check" tamano={20} /> : null}
             </label>
@@ -391,7 +407,8 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
           </Boton>
         }
       >
-        <Cuadro archivo={archivo} segundo={segundoDe(portadaElegida)} imagen={imagenElegida} premio={rifa?.premio} className="is-portada" />
+        <Cuadro archivo={archivo} segundo={segundoDe(portadaElegida)} imagen={imagenElegida} premio={rifa?.premio} className="is-portada" sinTiempo={esCelular} />
+        {esCelular && !imagenElegida ? <p className="rw-portada__segundo">Segundo {mmss(segundoDe(portadaElegida))}</p> : null}
         <div role="radiogroup" aria-label="Cuadros del video" className="rw-cuadros">
           {Array.from({ length: CUADROS }, (_, i) => (
             <label key={i} className={!imagenElegida && i === portadaElegida ? 'is-elegido' : ''}>
@@ -431,7 +448,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
           <dt>Ahora</dt>
           <dd>{texto.trim() || 'Sin texto'}</dd>
           <dt>Con la fecha y el precio</dt>
-          <dd>{rifa ? agregarFrase(texto, fraseFechaYPrecio(rifa)) : ''}</dd>
+          <dd>{!rifa ? '' : esCelular ? <Agregado antes={texto.trim()} despues={agregarFrase(texto, fraseFechaYPrecio(rifa))} /> : agregarFrase(texto, fraseFechaYPrecio(rifa))}</dd>
         </dl>
       </Dialogo>
       {campos}
@@ -439,14 +456,56 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
     </>
   );
 
+  // ---- Las reglas completas, a pantalla entera
+  if (esCelular && dialogo === 'reglas') {
+    return (
+      <MarcoEnfocado titulo="Reglas de los videos" alCerrar={cerrar} capas={campos}>
+        <h1 className="rw-titulo-video">Reglas de los videos</h1>
+        <ReglasCompletas />
+        <BarraAccion
+          etiqueta="Cerrar las reglas"
+          accion={
+            <Boton bloque onClick={cerrar}>
+              Entendido
+            </Boton>
+          }
+        />
+      </MarcoEnfocado>
+    );
+  }
+
+  // ---- Para qué es la cámara, antes de la pregunta del navegador
+  if (camara === 'previa') {
+    return (
+      <MarcoEnfocado titulo="Nuevo video" alCerrar={() => setCamara('cerrada')} capas={campos}>
+        <EstadoCentrado icono="camara" titulo="Vamos a usar tu cámara y tu micrófono" texto="Solo mientras grabas el video de tu rifa.">
+          <ul className="rw-vn-puntos">
+            {['Puedes repetir la toma', 'No se publica hasta que lo envíes'].map((t) => (
+              <li key={t}>
+                <Icono nombre="check" tamano={20} />
+                {t}
+              </li>
+            ))}
+          </ul>
+          <div className="rw-estado__acciones">
+            <Boton onClick={abrirCamara}>Continuar</Boton>
+            <Boton variante="secundario" onClick={() => setCamara('cerrada')}>
+              Ahora no
+            </Boton>
+          </div>
+        </EstadoCentrado>
+      </MarcoEnfocado>
+    );
+  }
+
   // ---- Enviado
   if (fase === 'enviado') {
     return (
-      <MarcoEnfocado titulo="Nuevo video" alCerrar={() => router.push('/videos')} className="con-lado">
+      <MarcoEnfocado titulo="Nuevo video" alCerrar={() => router.push('/videos')} ayuda={ayuda} capas={asistente ? <PanelAsistente alCerrar={() => setAsistente(false)} /> : null} className="con-lado es-enviado">
         <div className="rw-enfocado__principal">
           <Bloque tono="menta" className="rw-video-enviado">
             <h1>Tu video está en revisión</h1>
-            <p>El sistema lo revisa en minutos. Si algo no está claro, lo mira una persona hoy mismo.</p>
+            <p>{esCelular ? 'Casi siempre tarda unos minutos. Si algo no se entiende, lo mira una persona.' : 'El sistema lo revisa en minutos. Si algo no está claro, lo mira una persona hoy mismo.'}</p>
           </Bloque>
           {enviado ? (
             <div className="rw-filas rw-aire-12">
@@ -462,11 +521,22 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
           <Boton className="rw-aire-16" variante="secundario" bloque onClick={alOtro}>
             Subir otro video
           </Boton>
-          <Acciones>
-            <Boton href="/videos" comoEnlace={Link}>
-              Ver mis videos
-            </Boton>
-          </Acciones>
+          {esCelular ? (
+            <BarraAccion
+              etiqueta="Ver mis videos"
+              accion={
+                <Boton bloque href="/videos" comoEnlace={Link}>
+                  Ver mis videos
+                </Boton>
+              }
+            />
+          ) : (
+            <Acciones>
+              <Boton href="/videos" comoEnlace={Link}>
+                Ver mis videos
+              </Boton>
+            </Acciones>
+          )}
         </div>
         <aside className="rw-enfocado__lado">
           <h2 className="rw-h2">Lo que revisa el sistema</h2>
@@ -497,7 +567,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
   // ---- Sin rifas en venta
   if (rifas.length === 0) {
     return (
-      <MarcoEnfocado titulo="Nuevo video" alCerrar={() => router.push('/videos')}>
+      <MarcoEnfocado titulo="Nuevo video" alCerrar={() => router.push('/videos')} ayuda={ayuda} capas={asistente ? <PanelAsistente alCerrar={() => setAsistente(false)} /> : null}>
         <EstadoCentrado
           icono="video"
           titulo="Primero publica una rifa"
@@ -539,7 +609,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
   // ---- Elegir
   if (!archivo) {
     return (
-      <MarcoEnfocado titulo="Nuevo video" alCerrar={pedirSalida} capas={capas} className="con-lado es-reglas">
+      <MarcoEnfocado titulo="Nuevo video" alCerrar={pedirSalida} ayuda={ayuda} capas={capas} className="con-lado es-reglas">
         <div className="rw-enfocado__principal">
           <h1 className="rw-titulo-video">Nuevo video</h1>
           {camara === 'negada' ? (
@@ -573,7 +643,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
               </div>
               <div className="rw-mitades">
                 <Boton onClick={elegirArchivo}>Elegir otro</Boton>
-                <Boton variante="secundario" onClick={grabar}>
+                <Boton variante="secundario" onClick={() => void grabar()}>
                   Grabar
                 </Boton>
               </div>
@@ -601,19 +671,19 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
                 <span className="rw-solo-escritorio">{soltando ? 'Suéltalo aquí' : 'Arrastra tu video aquí'}</span>
                 <span className="rw-solo-celular">Graba o elige un video</span>
               </h2>
-              <p>MP4 o MOV, vertical, hasta 200 MB</p>
+              <p>{esCelular ? 'MP4 o MOV, hasta 200 MB. Lo revisamos antes de publicarlo.' : 'MP4 o MOV, vertical, hasta 200 MB'}</p>
             </div>
             <div className="rw-soltar__botones rw-solo-escritorio">
               <Boton onClick={elegirArchivo}>
                 <span className="rw-desde-1024">Buscar en este computador</span>
                 <span className="rw-hasta-1023">Buscar en esta tableta</span>
               </Boton>
-              <Boton variante="secundario" onClick={grabar}>
+              <Boton variante="secundario" onClick={() => void grabar()}>
                 Grabar con la cámara
               </Boton>
             </div>
             <div className="rw-soltar__botones rw-solo-celular">
-              <Boton icono="video" onClick={grabar}>
+              <Boton icono="video" onClick={() => void grabar()}>
                 Grabar
               </Boton>
               <Boton variante="secundario" icono="imagen" onClick={elegirArchivo}>
@@ -623,7 +693,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
           </section>
         </div>
         <aside className="rw-enfocado__lado">
-          <ReglasCortas rifa={rifa ?? undefined} {...(texto.trim() ? { alVerTodas: () => setDialogo('reglas') } : {})} />
+          <ReglasCortas rifa={rifa ?? undefined} {...(esCelular || texto.trim() ? { alVerTodas: () => setDialogo('reglas') } : {})} />
         </aside>
       </MarcoEnfocado>
     );
@@ -645,7 +715,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
         alGrabar={() => {
           setViendoPremios(false);
           quitarVideo();
-          grabar();
+          void grabar();
         }}
         alEnviar={() => void enviar()}
         alSinArchivo={() => setAviso({ texto: 'Es un video de ejemplo.' })}
@@ -670,6 +740,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
     <MarcoEnfocado
       titulo="Nuevo video"
       alCerrar={pedirSalida}
+      ayuda={ayuda}
       className="con-lado es-previa"
       capas={
         <>
@@ -678,6 +749,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
             abierto={dialogo === 'confirmar' && pendientes > 0}
             alCerrar={cerrar}
             titulo={`¿Enviar con ${pendientes} ${pendientes === 1 ? 'cosa' : 'cosas'} por revisar?`}
+            className="rw-cta-centro"
             ancho={520}
             pie={
               <>
@@ -731,7 +803,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
           ) : null}
         </section>
         {fase === 'fallo' ? (
-          <section className="rw-hoja-video rw-aviso-video is-error is-antes" role="alert">
+          <section className="rw-hoja-video rw-aviso-video is-error is-antes is-corte" role="alert">
             <div className="rw-renglon">
               <span className="cl-icono-caja">
                 <Icono nombre="alerta" tamano={20} />
@@ -751,9 +823,25 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
         ) : null}
         <div className="rw-aire-20">
           <Campo etiqueta="Texto" ayuda={errorTexto ? undefined : `${texto.length} de ${MAX_TEXTO_VIDEO}`} {...(errorTexto ? { error: errorTexto } : {})}>
-            <AreaTexto valor={texto} alCambiar={setTexto} filas={3} placeholder="Cuenta qué rifas, cuándo es el sorteo y cuánto vale el boleto." />
+            <AreaTexto valor={texto} alCambiar={setTexto} filas={3} placeholder={esCelular ? 'Qué rifas, cuándo es el sorteo y cuánto vale el boleto' : 'Cuenta qué rifas, cuándo es el sorteo y cuánto vale el boleto.'} />
           </Campo>
         </div>
+        {delCombo.length ? (
+          <section aria-label="Qué sale en tu video">
+            <h2 className="rw-h2">¿Qué sale en tu video?</h2>
+            <div className="rw-filas rw-vn-salen">
+              {delCombo.map((p) => (
+                <Casilla key={p.id} marcada={salen.includes(p.id)} alCambiar={(si) => setSalen((xs) => (si ? [...xs, p.id] : xs.filter((x) => x !== p.id)))}>
+                  {p.nombre}
+                </Casilla>
+              ))}
+              <Casilla marcada={otraCosa} alCambiar={setOtraCosa}>
+                Otra cosa de la rifa
+              </Casilla>
+            </div>
+            <p className="rw-nota">Así se lo mostramos a quien le gusta cada premio. Lo confirma quien revisa tu video.</p>
+          </section>
+        ) : null}
         <section aria-label="Portada" className="rw-aire-24">
           <div className="rw-cabeza-seccion">
             <h2 className="rw-h2">Portada</h2>
@@ -785,7 +873,7 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
             <Bloque tono="menta" className="rw-asistente-video">
               <p className="rw-asistente-video__firma">
                 <span>
-                  <Logo variante="simbolo_negativo_sinfondo" alto={16} alt="" />
+                  <Logo variante="simbolo_negativo_sinfondo" alto={esCelular ? 21 : 16} alt="" />
                 </span>
                 Asistente · Inteligencia artificial
               </p>
@@ -841,21 +929,42 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
             ) : null}
           </section>
         ) : null}
-        <Acciones className="rw-enviar-video">
-          <Boton variante="compra" cargando={enviando} deshabilitado={!sePuedeEnviar} aria-describedby={nota ? 'r20-nota' : undefined} onClick={() => (pendientes ? setDialogo('confirmar') : seguir())}>
-            {premios ? 'Seguir' : 'Enviar a revisión'}
-          </Boton>
-          {enviando && conApi ? (
-            <p className="rw-nota" role="status">
-              Subiendo el video ({megas(archivo.bytes)}). No cierres esta página.
-            </p>
-          ) : null}
-          {nota ? (
-            <p id="r20-nota" className="rw-nota">
-              {nota}
-            </p>
-          ) : null}
-        </Acciones>
+        {esCelular ? (
+          <BarraAccion
+            etiqueta="Enviar el video"
+            accion={
+              <Boton bloque variante="compra" cargando={enviando} deshabilitado={!sePuedeEnviar} aria-describedby={nota ? 'r20-nota' : undefined} onClick={() => (pendientes ? setDialogo('confirmar') : seguir())}>
+                Enviar a revisión
+              </Boton>
+            }
+          >
+            {enviando && conApi ? (
+              <p className="rw-m-accion-nota" role="status">
+                Subiendo el video ({megas(archivo.bytes)}). No cierres esta página.
+              </p>
+            ) : nota ? (
+              <p id="r20-nota" className="rw-m-accion-nota">
+                {nota.replace(/\.$/, '')}
+              </p>
+            ) : null}
+          </BarraAccion>
+        ) : (
+          <Acciones className="rw-enviar-video">
+            <Boton variante="compra" cargando={enviando} deshabilitado={!sePuedeEnviar} aria-describedby={nota ? 'r20-nota' : undefined} onClick={() => (pendientes ? setDialogo('confirmar') : seguir())}>
+              {premios ? 'Seguir' : 'Enviar a revisión'}
+            </Boton>
+            {enviando && conApi ? (
+              <p className="rw-nota" role="status">
+                Subiendo el video ({megas(archivo.bytes)}). No cierres esta página.
+              </p>
+            ) : null}
+            {nota ? (
+              <p id="r20-nota" className="rw-nota">
+                {nota}
+              </p>
+            ) : null}
+          </Acciones>
+        )}
       </div>
 
       <aside className="rw-enfocado__lado rw-previa" aria-label="Así se verá">
@@ -901,6 +1010,27 @@ function Formulario({ variante, rifas, ejemploEnviado, alOtro }: { variante: str
         )}
       </aside>
     </MarcoEnfocado>
+  );
+}
+
+/** Si el navegador ya dejó usar la cámara y el micrófono. Cuando no se sabe, se cuenta primero para qué es. */
+async function camaraPermitida(): Promise<boolean> {
+  try {
+    const si = await Promise.all(['camera', 'microphone'].map((name) => navigator.permissions.query({ name: name as PermissionName })));
+    return si.every((p) => p.state === 'granted');
+  } catch {
+    return false;
+  }
+}
+
+/** El texto completo, con lo que se agrega en verde. */
+function Agregado({ antes, despues }: { antes: string; despues: string }) {
+  if (!antes || !despues.startsWith(antes)) return <>{despues}</>;
+  return (
+    <>
+      {antes}
+      <ins>{despues.slice(antes.length)}</ins>
+    </>
   );
 }
 

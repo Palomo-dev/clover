@@ -5,18 +5,19 @@
  * Los datos y el orden de lo que hay por hacer están en `inicio-datos.ts`.
  *
  * Para verla: `?estado=` nuevo · sin-cupo · sin-ventas · varias · verificar · verificacion-en-revision ·
- * verificacion-rechazada · sin-red · error (fallaron las ventas) · error-total · cargando.
+ * verificacion-rechazada · avisos (el permiso de notificaciones, en celular) · sin-red · error (fallaron las ventas) · error-total · cargando.
  */
 import Link from 'next/link';
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { diasEntre, disponiblesDe, formatearCantidad, formatearFecha, formatearPesos, loteria, type Cupo, type Rifa } from '@clover/datos-rifadores';
 import { Avatar, Bloque, Boton, ElementoLista, Etiqueta, Icono, Lista, SelloGarantias, TextoApp, useIdioma } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
-import { AvisoSinRed, Cargando, Esqueleto, EstadoErrorCarga, letrasDe, MiniaturaPremio, useUltimos } from '@/locales/kit';
+import { AvisoSinRed, Cargando, Esqueleto, EstadoErrorCarga, letrasDe, MiniaturaPremio, useCelular, useUltimos } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { useVariante } from '@/locales/variante';
 import { fechaConDia } from './comun';
-import { leerInicio, type Paso, type RifaEnVenta, type Tarea, type VistaInicio } from './inicio-datos';
+import { EnlaceAlta, PedirAvisos } from './piezas-alta';
+import { inicioEnCelular, leerInicio, type Paso, type RifaEnVenta, type Tarea, type VistaInicio } from './inicio-datos';
 import { rutaDeRifa } from './rutas';
 import { PortadaPremio } from '@/locales/kit/miniatura';
 
@@ -136,19 +137,22 @@ function textosCupo(cupo: Cupo, mes: string): { titulo: string; texto: string } 
 
 const comoSortea = (rifa: Rifa) => (rifa.tipoSorteo === 'aleatorio' ? 'Número al azar en vivo' : loteria(rifa.loteria).nombre);
 
+/** La portada en la app mide esto: así las hojas del fondo quedan del mismo tamaño. */
+const AREA_APP = { ancho: 350, alto: 168 };
+
 /** «Faltan 46 días · 23:00». */
 function faltan(rifa: Rifa, hoy: string): string {
   const n = diasEntre(hoy, rifa.fechaSorteo);
   return n > 1 ? `Faltan ${n} días` : n === 1 ? 'Falta 1 día' : 'Se sortea hoy';
 }
 
-function TarjetaViva({ dato, hoy, varias }: { dato: RifaEnVenta; hoy: string; varias: boolean }) {
+function TarjetaViva({ dato, hoy, varias, celular = false }: { dato: RifaEnVenta; hoy: string; varias: boolean; celular?: boolean }) {
   const { rifa } = dato;
   const { t } = useIdioma();
   const pct = Math.round((rifa.vendidos * 100) / rifa.boletos);
   return (
     <Link className="rw-viva" href={rutaDeRifa(rifa)}>
-      <PortadaPremio className="rw-viva__foto" premio={rifa.premio} />
+      <PortadaPremio className="rw-viva__foto" premio={rifa.premio} {...(celular ? { areaPatron: AREA_APP } : {})} />
       <div className="rw-viva__cuerpo">
         <p className="rw-viva__sellos">
           <Etiqueta tono="activa">{rifa.estado}</Etiqueta>
@@ -156,9 +160,13 @@ function TarjetaViva({ dato, hoy, varias }: { dato: RifaEnVenta; hoy: string; va
         </p>
         <h3>{rifa.titulo}</h3>
         <p className="rw-viva__sorteo">
-          {t(`Sortea el ${formatearFecha(rifa.fechaSorteo)} · ${comoSortea(rifa)}`)}
-          <br />
-          {t(`${faltan(rifa, hoy)} · ${rifa.horaSorteo}`)}
+          {t(`Sortea el ${formatearFecha(rifa.fechaSorteo)} · ${celular && rifa.tipoSorteo === 'aleatorio' ? `En vivo, ${rifa.horaSorteo}` : comoSortea(rifa)}`)}
+          {celular ? null : (
+            <>
+              <br />
+              {t(`${faltan(rifa, hoy)} · ${rifa.horaSorteo}`)}
+            </>
+          )}
         </p>
         <p className="rw-viva__plata">
           <b>{t(formatearPesos(rifa.vendidos * rifa.precio))}</b>
@@ -200,6 +208,160 @@ function FilaEnCurso({ rifa }: { rifa: Rifa }) {
       </span>
       <Icono nombre="adelante" tamano={20} />
     </Link>
+  );
+}
+
+function VentasFallaron({ recargar }: { recargar: () => void }) {
+  const { t } = useIdioma();
+  return (
+    <section className="rw-tarjeta rw-ini-fallo" aria-label="Ventas de hoy">
+      <Icono nombre="alerta" tamano={24} />
+      <div role="alert">
+        <h2>{t('No pudimos cargar tus ventas de hoy')}</h2>
+        <p>{t('Lo demás sí está al día.')}</p>
+      </div>
+      <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" onClick={recargar}>
+        {t('Reintentar')}
+      </button>
+    </section>
+  );
+}
+
+const YA_OFRECIDOS = 'clover-avisos-inicio';
+
+/** Se ofrece una vez, y solo si el navegador aún no ha preguntado. Sin almacenamiento se vuelve a ofrecer. */
+function faltaOfrecerAvisos(): boolean {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'default') return false;
+  try {
+    return window.localStorage.getItem(YA_OFRECIDOS) === null;
+  } catch {
+    return true;
+  }
+}
+
+/** «Entérate de cada venta»: activa los avisos del navegador. */
+function OfrecerAvisos({ variante }: { variante: string | null }) {
+  const { t } = useIdioma();
+  const [ofrecer, setOfrecer] = useState(() => !variante && faltaOfrecerAvisos());
+  const [pidiendo, setPidiendo] = useState(variante === 'avisos');
+  const cerrar = () => {
+    setPidiendo(false);
+    setOfrecer(false);
+    try {
+      window.localStorage.setItem(YA_OFRECIDOS, '1');
+    } catch {
+      // Sin almacenamiento no se recuerda; se vuelve a ofrecer en la próxima visita.
+    }
+  };
+  const seguir = async () => {
+    try {
+      await Notification.requestPermission();
+    } catch {
+      // El navegador no deja preguntar: se puede activar después en Notificaciones.
+    }
+    cerrar();
+  };
+  return (
+    <>
+      {ofrecer ? (
+        <Lista sinLineaFinal className="rw-ini-lista rw-ini-avisos">
+          <ElementoLista
+            icono="notificaciones"
+            titulo="Entérate de cada venta"
+            detalle="Ventas, preguntas y sorteos"
+            final={
+              <span className="rw-ini-avisos__acciones">
+                <EnlaceAlta alPresionar={() => setPidiendo(true)} etiqueta={t('Activar las notificaciones')}>
+                  {t('Activar')}
+                </EnlaceAlta>
+                <button type="button" className="cl-btn-icono" onClick={cerrar} aria-label={t('Ahora no')}>
+                  <Icono nombre="cerrar" tamano={24} />
+                </button>
+              </span>
+            }
+          />
+        </Lista>
+      ) : null}
+      <PedirAvisos abierto={pidiendo} alSeguir={() => void seguir()} alCerrar={cerrar} />
+    </>
+  );
+}
+
+/** Inicio en celular: el orden, los textos y los grupos de la app. */
+function ContenidoCelular({ d, viejo, variante, recargar }: { d: VistaInicio; viejo: boolean; variante: string | null; recargar: () => void }) {
+  const { t } = useIdioma();
+  const { paso, pendientes } = inicioEnCelular(d);
+  const lleno = d.cupo.restantes === 0;
+  const cupo = <TarjetaCupo {...textosCupo(d.cupo, d.mes)} boton={d.sinRifas ? 'Ver reglas' : lleno ? 'Preparar borrador' : 'Crear rifa'} ruta={d.sinRifas ? '/reglas' : '/crear/premio'} />;
+  return (
+    <div className="rw-ini-app">
+      <div className="rw-ini-app__grupo">
+        {viejo ? <AvisoSinRed hora={d.hora} alReintentar={recargar} texto="Son los datos de las" /> : null}
+        {d.sinRifas ? null : !d.ventasHoy ? (
+          <VentasFallaron recargar={recargar} />
+        ) : d.enVenta.length > 0 || d.ventasHoy.boletos > 0 ? (
+          <VentasHoy d={{ ...d, ventasHoy: d.ventasHoy }} />
+        ) : null}
+        {paso ? <SiguientePaso paso={paso} /> : null}
+        {d.verif === 'pendiente' || d.verif === 'en-revision' ? (
+          d.sinRifas ? (
+            <Bloque tono="menta" className="rw-ini-nota">
+              <h2>{t(d.verif === 'pendiente' ? 'Sin verificar no puedes enviar rifas' : 'Mientras tanto, adelanta tu rifa')}</h2>
+              <p>{t(d.verif === 'pendiente' ? 'Sí puedes preparar el borrador y completar tu perfil.' : 'La envías a revisión cuando aprobemos tu identidad.')}</p>
+            </Bloque>
+          ) : null
+        ) : d.sinRifas && !d.verif ? (
+          <Bloque tono="menta" className="rw-primera" aria-label="Aún no tienes rifas">
+            <div>
+              <h2>{t('Todo listo para tu primera rifa')}</h2>
+              <p>{t('Ten a mano la factura, el serial y buenas fotos del premio.')}</p>
+              <Boton variante="compra" href="/crear/premio" comoEnlace={Link}>
+                Crear mi primera rifa
+              </Boton>
+            </div>
+          </Bloque>
+        ) : null}
+        <OfrecerAvisos variante={variante} />
+        {lleno && !d.sinRifas ? cupo : null}
+      </div>
+      {d.sinRifas ? (
+        <div className="rw-ini-app__grupo">
+          <Tareas titulo={d.verif ? 'Avanza en esto' : 'Mientras tanto'} tareas={pendientes} />
+          {d.verif ? null : cupo}
+        </div>
+      ) : (
+        <>
+          <Seccion
+            titulo="Rifas activas"
+            accion={
+              <Link className="cl-enlace" href="/rifas" aria-label={t('Ver todas mis rifas')}>
+                {t('Ver todas')}
+              </Link>
+            }
+          >
+            <div className="rw-ini-app__grupo">
+              {d.enVenta.map((x) => (
+                <TarjetaViva key={x.rifa.id} dato={x} hoy={d.hoy} varias={false} celular />
+              ))}
+              {d.enCurso.length > 0 && (
+                <Lista sinLineaFinal className="rw-ini-lista">
+                  {d.enCurso.map((r) => (
+                    <FilaEnCurso key={r.id} rifa={r} />
+                  ))}
+                </Lista>
+              )}
+              {d.enVenta.length + d.enCurso.length === 0 && <p className="rw-ini-vacio">{t('Ahora no tienes rifas en venta.')}</p>}
+            </div>
+          </Seccion>
+          {pendientes.length > 0 || !lleno ? (
+            <div className="rw-ini-app__grupo">
+              {pendientes.length > 0 ? <Tareas titulo="Pendientes" tareas={pendientes} /> : null}
+              {lleno ? null : cupo}
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -280,16 +442,7 @@ function Contenido({ d, viejo, recargar }: { d: VistaInicio; viejo: boolean; rec
           {d.ventasHoy ? (
             <VentasHoy d={{ ...d, ventasHoy: d.ventasHoy }} />
           ) : (
-            <section className="rw-tarjeta rw-ini-fallo" aria-label="Ventas de hoy">
-              <Icono nombre="alerta" tamano={24} />
-              <div role="alert">
-                <h2>{t('No pudimos cargar tus ventas de hoy')}</h2>
-                <p>{t('Lo demás sí está al día.')}</p>
-              </div>
-              <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" onClick={recargar}>
-                {t('Reintentar')}
-              </button>
-            </section>
+            <VentasFallaron recargar={recargar} />
           )}
           {d.paso && <SiguientePaso paso={d.paso} />}
         </div>
@@ -353,7 +506,27 @@ function Contenido({ d, viejo, recargar }: { d: VistaInicio; viejo: boolean; rec
   );
 }
 
-function Esqueletos() {
+function Esqueletos({ celular }: { celular: boolean }) {
+  if (celular)
+    return (
+      <Cargando etiqueta="Cargando tu inicio">
+        <div className="rw-ini-app-esq">
+          <Esqueleto forma="bloque" ancho="80%" alto={30} />
+          <Esqueleto forma="bloque" ancho="40%" alto={14} />
+          <span className="cl-esqueleto rw-ini-esq__caja" />
+          <Esqueleto forma="bloque" ancho="45%" alto={24} />
+          {[0, 1].map((i) => (
+            <div key={i}>
+              <span className="cl-esqueleto" />
+              <p>
+                <Esqueleto forma="bloque" ancho="80%" alto={16} />
+                <Esqueleto forma="bloque" ancho="50%" alto={12} />
+              </p>
+            </div>
+          ))}
+        </div>
+      </Cargando>
+    );
   return (
     <Cargando etiqueta="Cargando tu inicio">
       <div className="rw-ini-esq">
@@ -380,6 +553,7 @@ function Esqueletos() {
 
 export function Inicio() {
   const variante = useVariante();
+  const celular = useCelular();
   const { idioma, t } = useIdioma();
   /** «Miércoles 23/12/2026»; en otros idiomas, «Wednesday, Dec 23, 2026». */
   const conDia = (f: string) => (idioma === 'es' ? fechaConDia(f) : fechaConDia(f).split(' ').map(t).join(', '));
@@ -393,7 +567,6 @@ export function Inicio() {
       {...(d ? { titulo: `Hola, ${d.nombre}`, apoyo: conDia(d.hoy) } : {})}
       claseContenido="rw-inicio"
       avisos
-      invitacion
       {...(d && deVariante
         ? {
             menu: {
@@ -403,7 +576,7 @@ export function Inicio() {
           }
         : {})}
     >
-      {d ? <Contenido d={d} viejo={viejo || variante === 'sin-red'} recargar={carga.recargar} /> : carga.estado === 'error' ? <EstadoErrorCarga titulo="No pudimos cargar tu inicio" alReintentar={carga.recargar} /> : <Esqueletos />}
+      {d && celular ? <ContenidoCelular key={variante ?? ''} d={d} variante={variante} viejo={viejo || variante === 'sin-red'} recargar={carga.recargar} /> : d ? <Contenido d={d} viejo={viejo || variante === 'sin-red'} recargar={carga.recargar} /> : carga.estado === 'error' ? <EstadoErrorCarga titulo="No pudimos cargar tu inicio" alReintentar={carga.recargar} /> : <Esqueletos celular={celular} />}
     </Marco>
   );
 }

@@ -33,8 +33,8 @@ export function PantallaEnVivo() {
   }, [id]);
   const [termino, setTermino] = useState<VivoDeRifa | null>(null);
   const marco = (contenido: React.ReactNode) => (
-    <Marco activo="rifas" celular={{ titulo: 'Salir en vivo', atras: ruta }}>
-      {contenido}
+    <Marco activo="rifas" sinBarra="celular" celular={{ titulo: 'Salir en vivo', atras: ruta }}>
+      <div className="rwa-estados" style={{ display: 'contents' }}>{contenido}</div>
     </Marco>
   );
 

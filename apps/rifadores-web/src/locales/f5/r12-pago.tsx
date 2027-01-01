@@ -1,21 +1,22 @@
 'use client';
 
-/** Lo que sigue a «Pagar y enviar»: el diálogo de la pasarela simulada, «Estamos confirmando tu pago» y los resultados. */
+/** Lo que sigue a «Pagar y enviar»: el diálogo de la pasarela, «Estamos confirmando tu pago» y los resultados. */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { ErrorRepositorio, formatearFecha, formatearPesos, type Rifa } from '@clover/datos-rifadores';
+import { ErrorRepositorio, formatearFecha, formatearHora, formatearPesos, type Rifa } from '@clover/datos-rifadores';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Boton, Icono, Logo } from '@clover/ui-web';
 import { descargar } from '@/datos/descargas';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
-import { Dialogo, EsqueletoLista, EstadoErrorCarga } from '@/locales/kit';
+import { Dialogo, EsqueletoLista, EstadoErrorCarga, useCelular } from '@/locales/kit';
 import { EnlaceSalida, MarcoPasos } from '@/locales/marcos';
 import { useAvisoBreve, usePasos } from './asistente-pasos';
 import { adelantoDe, descargarComprobante, soloNumero } from './comprobante';
 import { sinCortar } from './comun';
 import { HORA_PAGO_EJEMPLO, type MedioPago } from './ejemplo';
 import { useFija } from './piezas';
+import { MEDIOS } from './r12-datos';
 
 export interface DatosEnvio {
   rifa: Rifa;
@@ -62,13 +63,16 @@ export function Pasarela({ total, medio, alCerrar, alPagar }: { total: number; m
 }
 
 /** Marco de los resultados: los pasos hechos y «Ir a Mis rifas». */
-function MarcoFin({ children, pagando }: { children: ReactNode; pagando?: boolean }) {
+function MarcoFin({ children, pagando, alCerrar }: { children: ReactNode; pagando?: boolean; /** La X de celular; por defecto lleva a Inicio. */ alCerrar?: (() => void) | undefined }) {
   const pasos = usePasos();
+  const router = useRouter();
   return (
     <MarcoPasos
       className="rw-c rw-c-fin"
       pasos={pasos.map((p) => ({ nombre: p.nombre }))}
       actual={pagando ? pasos.length : pasos.length + 1}
+      celular={{ titulo: '', cerrar: true }}
+      {...(pagando ? {} : { atras: { etiqueta: 'Cerrar', alPresionar: alCerrar ?? (() => router.push('/inicio')) } })}
       {...(pagando ? {} : { salida: <EnlaceSalida href="/rifas">Ir a Mis rifas</EnlaceSalida> })}
     >
       {children}
@@ -76,14 +80,15 @@ function MarcoFin({ children, pagando }: { children: ReactNode; pagando?: boolea
   );
 }
 
-export function Pagando({ total, medio, sinPago }: { total: number; medio: MedioPago; sinPago?: boolean }) {
+export function Pagando({ total, medio, sinPago }: { total?: number; medio?: MedioPago; sinPago?: boolean }) {
+  const celular = useCelular();
   return (
     <MarcoFin pagando>
       <div className="rw-c-pagando" role="status" aria-live="assertive">
-        <Logo variante="simbolo_positivo_sinfondo" alto={88} alt="" />
+        <Logo variante={celular ? 'simbolo_negativo_sinfondo' : 'simbolo_positivo_sinfondo'} alto={88} alt="" />
         <h1>{sinPago ? <>Estamos enviando tu&nbsp;rifa</> : <>Estamos confirmando tu&nbsp;pago</>}</h1>
         <p>No cierres esta ventana. Puede tardar unos segundos.</p>
-        {sinPago ? null : (
+        {sinPago || total === undefined ? null : (
           <>
             <strong>{sinCortar(formatearPesos(total))}</strong>
             <p>{medio}</p>
@@ -94,9 +99,10 @@ export function Pagando({ total, medio, sinPago }: { total: number; medio: Medio
   );
 }
 
-function Resultado({ icono, tono, titulo, texto, filas, nota, acciones, capas }: { icono?: NombreIcono; tono?: 'alerta'; titulo: string; texto: string; filas: [string, string][]; nota?: string; acciones: ReactNode; capas?: ReactNode }) {
+function Resultado({ icono, tono, titulo, texto, filas, nota, acciones, capas, alCerrar }: { alCerrar?: (() => void) | undefined; icono?: NombreIcono; tono?: 'alerta'; titulo: string; texto: string; filas: [string, string][]; nota?: string; acciones: ReactNode; capas?: ReactNode }) {
+  const celular = useCelular();
   return (
-    <MarcoFin>
+    <MarcoFin alCerrar={alCerrar}>
       <div className="rw-c-resultado" role="status">
         {icono ? (
           <span className={`cl-icono-caja rw-c-resultado__icono${tono ? ' is-alerta' : ''}`}>
@@ -106,19 +112,19 @@ function Resultado({ icono, tono, titulo, texto, filas, nota, acciones, capas }:
         <h1>{titulo}</h1>
         <p>{texto}</p>
       </div>
-      <Filas filas={filas} />
+      <Filas filas={filas} grande={!icono} />
       {nota ? <p className="rw-c-pequeno">{nota}</p> : null}
-      <div className="rw-c-fin__acciones">{acciones}</div>
+      <div className={celular ? 'rw-c-pie rw-c-pie--columna' : 'rw-c-fin__acciones'}>{acciones}</div>
       {capas}
     </MarcoFin>
   );
 }
 
-function Filas({ filas }: { filas: [string, string][] }) {
+function Filas({ filas, grande = true }: { filas: [string, string][]; grande?: boolean }) {
   return (
     <dl className="rw-c-tarjeta rw-c-tarjeta--lista rw-r-filas">
       {filas.map(([t, v]) => (
-        <div key={t} className={t === 'Pagaste' || t === 'Valor' ? 'is-total' : undefined}>
+        <div key={t} className={t === 'Pagaste' || t === 'Valor' ? (grande ? 'is-total' : 'is-total is-normal') : undefined}>
           <dt>{t}</dt>
           <dd>{sinCortar(v)}</dd>
         </div>
@@ -130,7 +136,7 @@ function Filas({ filas }: { filas: [string, string][] }) {
 export type EstadoPago = 'pendiente' | 'rechazado' | 'sin-respuesta';
 
 /** El pago que no terminó. Antes de volver a pagar se pregunta por la rifa: si ya salió de borrador, el pago entró. */
-export function PagoSinTerminar({ estado, id, total, medio, alEntrar, alReintentar, alCambiarMedio }: { estado: EstadoPago; id: string; total: number; medio: MedioPago; alEntrar: (r: Rifa) => void; alReintentar: () => void; alCambiarMedio: () => void }) {
+export function PagoSinTerminar({ estado, id, total, medio, alEntrar, alReintentar, alCambiarMedio, alCerrar }: { alCerrar?: (() => void) | undefined; estado: EstadoPago; id: string; total: number; medio: MedioPago; alEntrar: (r: Rifa) => void; alReintentar: () => void; alCambiarMedio: () => void }) {
   const repo = useRepositorio();
   const router = useRouter();
   const [aviso, avisar] = useAvisoBreve();
@@ -157,6 +163,7 @@ export function PagoSinTerminar({ estado, id, total, medio, alEntrar, alReintent
   if (estado === 'rechazado')
     return (
       <Resultado
+        alCerrar={alCerrar}
         icono="alerta"
         tono="alerta"
         titulo="Tu pago no se aprobó"
@@ -211,6 +218,20 @@ export function PagoSinTerminar({ estado, id, total, medio, alEntrar, alReintent
   );
 }
 
+/** Al volver de la página de la pasarela: se pregunta cómo quedó ese pago y se dice. */
+export function VueltaDelPago({ rifaId, referencia }: { rifaId: string; referencia: string }) {
+  const router = useRouter();
+  const [entro, setEntro] = useState<Rifa | null>(null);
+  const datos = useDatos((r) => r.resultadoPagoPrevio(rifaId, referencia), [rifaId, referencia]);
+  if (datos.estado !== 'listo') return datos.estado === 'error' ? <MarcoFin><EstadoErrorCarga alReintentar={datos.recargar} /></MarcoFin> : <Pagando />;
+  const { pago, rifa } = datos.datos;
+  const medio = MEDIOS.find((m) => m.api === pago.medio)?.clave ?? 'PSE';
+  if (pago.aprobado || entro) return <Enviado datos={{ rifa: entro ?? rifa, referencia, medio, hora: formatearHora(pago.pagadoEn ?? new Date().toISOString()) }} />;
+  // Para pagar otra vez se vuelve al resumen: la rifa sigue en borrador.
+  const alResumen = () => router.replace('/crear/resumen');
+  return <PagoSinTerminar estado={pago.pendiente ? 'pendiente' : 'rechazado'} id={rifaId} total={pago.monto ?? 0} medio={medio} alEntrar={setEntro} alReintentar={alResumen} alCambiarMedio={alResumen} />;
+}
+
 /** El estado `enviado`, con la primera rifa del repositorio. */
 export function EnviadoEjemplo() {
   const datos = useDatos(async (r) => (await r.listarRifas())[0] ?? null, []);
@@ -225,6 +246,7 @@ export function Enviado({ datos }: { datos: DatosEnvio }) {
   const reglas = useDatos((r) => r.obtenerReglas(), []);
   const repo = useRepositorio();
   const [aviso, avisar] = useAvisoBreve();
+  const celular = useCelular();
   const { rifa, referencia, medio, hora, sinPago = false } = datos;
   const total = reglas.estado === 'listo' ? adelantoDe(rifa, reglas.datos) : null;
   const numero = soloNumero(rifa.comprobanteDerechos ?? referencia);
@@ -236,7 +258,7 @@ export function Enviado({ datos }: { datos: DatosEnvio }) {
           <Icono nombre="check" tamano={32} />
         </span>
         <h1>Tu rifa está en revisión</h1>
-        <p>{sinPago ? 'Recibimos tu rifa. Revisamos el premio y las evidencias, y te avisamos aquí y por correo.' : 'Recibimos tu pago. Revisamos el premio, las evidencias y la póliza, y te avisamos aquí y por correo.'}</p>
+        <p>{sinPago && celular ? 'Revisamos el premio y las evidencias, y te avisamos aquí y por correo.' : sinPago ? 'Recibimos tu rifa. Revisamos el premio y las evidencias, y te avisamos aquí y por correo.' : 'Recibimos tu pago. Revisamos el premio, las evidencias y la póliza, y te avisamos aquí y por correo.'}</p>
       </section>
       {sinPago ? null : (
         <Filas
@@ -248,7 +270,7 @@ export function Enviado({ datos }: { datos: DatosEnvio }) {
           ]}
         />
       )}
-      <div className="rw-c-fin__acciones">
+      <div className={celular ? 'rw-c-pie rw-c-pie--columna' : 'rw-c-fin__acciones'}>
         <Boton comoEnlace={Link} href={`/rifas/${encodeURIComponent(rifa.id)}/revision`}>Ver cómo va la revisión</Boton>
         {sinPago ? null : (
           <Boton

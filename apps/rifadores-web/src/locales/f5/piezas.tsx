@@ -101,10 +101,10 @@ export function ListaOpciones({ etiqueta, opciones, elegida, alElegir }: { etiqu
 }
 
 /** La foto de portada: la que se acaba de subir o, sin vista previa, el dibujo de la categoría. */
-export function FotoBorrador({ foto, categoria, nombre, className }: { foto?: ArchivoLocal | undefined; categoria?: string | undefined; nombre?: string | undefined; className?: string }) {
+export function FotoBorrador({ foto, categoria, nombre, className, areaPatron }: { foto?: ArchivoLocal | undefined; categoria?: string | undefined; nombre?: string | undefined; className?: string; areaPatron?: { ancho: number; alto: number } }) {
   // Al volver a un borrador ya subido no hay vista previa local: se trae la guardada.
   if (!foto?.url && foto?.referencia) return <PortadaPremio premio={{ categoria, fotosRef: [foto.referencia] }} alt={nombre || 'Foto del premio'} tamanoIcono={32} {...(className ? { className } : {})} />;
-  return <FotoPremio {...(foto?.url ? { imagen: foto.url, alt: nombre || 'Foto del premio' } : {})} categoria={dibujoCategoria(categoria) ?? 'premio'} tamanoIcono={32} {...(className ? { className } : {})} />;
+  return <FotoPremio {...(foto?.url ? { imagen: foto.url, alt: nombre || 'Foto del premio' } : {})} categoria={dibujoCategoria(categoria) ?? 'premio'} tamanoIcono={32} {...(areaPatron ? { areaPatron } : {})} {...(className ? { className } : {})} />;
 }
 
 function Dato({ children }: { children: ReactNode }) {

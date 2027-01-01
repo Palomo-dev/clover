@@ -27,7 +27,7 @@ export function ProgramarEnVivo() {
   }, [id]);
   const marco = (contenido: ReactNode) => (
     <Marco activo="rifas" titulo="Programar el en vivo" sinCabeceraEnMovil sinBarra="celular" celular={{ titulo: 'Programar el en vivo', atras: ruta }}>
-      {contenido}
+      <div className="rwa-estados" style={{ display: 'contents' }}>{contenido}</div>
     </Marco>
   );
   if (carga.estado === 'error') return marco(<EstadoErrorCarga alReintentar={carga.recargar} />);
