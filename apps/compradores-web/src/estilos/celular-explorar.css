@@ -14,7 +14,7 @@
   /* ---- Descubrir ---- */
   .cw-des{width:100%;margin-bottom:calc(-1*var(--cw-abajo))}
   .cw-des,.cw-des__pantalla{touch-action:pinch-zoom}
-  .cw-des__pantalla{position:relative;height:calc(100dvh - var(--cw-cabeza));overflow:hidden;background:#000}
+  .cw-des__pantalla{position:relative;height:calc(100dvh - var(--cw-cabeza));overflow:clip;background:#000}
   .cw-des__pagina{position:absolute;inset:0;will-change:transform}
   .cw-des--celular .cw-des__video{position:absolute;inset:0;height:auto;touch-action:pinch-zoom}
   .cw-des--celular .cw-des__medio{border-radius:0;background:#000}
@@ -41,10 +41,44 @@
   .cw-des__arriba nav button[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:6px;height:3px;border-radius:2px;background:var(--cl-protagonista)}
   .cw-des--celular .cw-des__arriba .cl-btn-icono{width:48px;height:48px;background-color:var(--cl-vidrio-oscuro-fondo)}
   .cw-des--celular .cw-des__arriba .cl-btn-icono:disabled{opacity:.45;color:#fff}
-  .cw-des--celular .cw-des__rapido{top:calc(60px + env(safe-area-inset-top));padding:4px 16px;background:rgba(0,0,0,.6);font-size:1rem;line-height:1.375rem;letter-spacing:-.01em;font-weight:700}
-  .cw-des--celular .cw-des__play{width:64px;height:64px;background:rgba(0,0,0,.4)}
+  .cw-des--celular .cw-des__rapido{top:calc(56px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;background:rgba(0,0,0,.62);font-size:.9375rem;line-height:1.25rem;font-weight:700;white-space:nowrap}
+  /* Tocar: en pausa, «5 s atrás» y la velocidad nueva. */
+  .cw-des__pausa{position:absolute;z-index:2;top:35%;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:none}
+  .cw-des--celular .cw-des__play{position:static;width:76px;height:76px;margin:0;background:rgba(0,0,0,.52);pointer-events:none}
   .cw-des--celular .cw-des__play .cl-icono{width:32px;height:32px}
-  .cw-des__pista{position:absolute;z-index:1;top:40%;left:50%;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 16px);padding:8px 16px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:.875rem;line-height:1.25rem;font-weight:500;translate:-50%;pointer-events:none}
+  @media (max-height:699px){.cw-des__pausa{top:25%}}
+  .cw-des__pausa > span{padding:4px 12px;border-radius:999px;background:rgba(0,0,0,.52);color:#fff;font-family:var(--cl-familia-marca);font-size:.875rem;line-height:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .cw-des__senal{position:absolute;z-index:2;top:22.5%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:132px;height:35.5%;background:rgba(255,255,255,.2);color:#fff;font-family:var(--cl-familia-marca);font-size:.9375rem;line-height:1.25rem;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none}
+  .cw-des__senal--atras{left:0;border-radius:0 200px 200px 0}
+  .cw-des__senal--rapido{right:0;border-radius:200px 0 0 200px}
+  /* La barra de avance: se toca en 44 px aunque se vea delgada. */
+  .cw-des--celular .cw-des__fijo{position:relative}
+  .cw-des--celular .cw-des__fijo > .cw-des__avance{display:block}
+  .cw-des__barra{position:absolute;left:-20px;right:-20px;bottom:-10px;height:44px;pointer-events:auto;cursor:pointer;touch-action:pinch-zoom}
+  .cw-des__legal:has(~ .cw-des__barra){padding-bottom:11px}
+  .cw-des__barra .cw-des__avance{position:absolute;left:20px;right:20px;bottom:10px;height:3px;overflow:visible;border-radius:8px}
+  .cw-des__barra .cw-des__avance span{border-radius:8px}
+  .cw-des__barra i{position:absolute;top:50%;width:0;height:0;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.5);transform:translate(-50%,-50%)}
+  .cw-des__barra.is-gruesa .cw-des__avance{bottom:8.5px;height:6px}
+  .cw-des__barra.is-gruesa i{width:18px;height:18px}
+  .cw-des__barra.is-arrastra .cw-des__avance{bottom:7.5px;height:8px}
+  .cw-des__barra.is-arrastra i{width:20px;height:20px}
+  .cw-des__tiempo{position:absolute;left:0;right:0;bottom:calc(100% + 40px);text-align:center;font-family:var(--cl-familia-marca);font-size:2.5rem;line-height:2.75rem;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+  .cw-des__tiempo small{font-size:1.25rem;font-weight:700;letter-spacing:-.01em}
+  .is-limpio .cw-des__pagina > .cw-des__encima :is(.cw-des__fila,.cw-des__compra){visibility:hidden}
+  /* La primera vez: qué hace cada parte de la pantalla. */
+  .cw-des__ayuda{position:absolute;z-index:1;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:calc(16px + env(safe-area-inset-top)) 8px calc(var(--cw-abajo) + 54px);background:rgba(0,0,0,.66);color:#fff;text-align:center}
+  .cw-des__ayuda h2{margin-top:auto;font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;font-weight:800;letter-spacing:-.035em}
+  .cw-des__ayuda ul{display:flex;width:100%}
+  .cw-des__ayuda li{flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px 4px;list-style:none}
+  .cw-des__ayuda li + li{border-left:1px solid rgba(255,255,255,.35)}
+  .cw-des__ayuda li svg{width:36px;height:36px}
+  .cw-des__ayuda li p{font-size:.875rem;line-height:1.25rem;font-weight:500}
+  .cw-des__ayuda li b{display:block;font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.375rem;font-weight:800;letter-spacing:-.02em}
+  .cw-des__ayuda button{min-width:180px;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:#fff;color:#000;font:inherit;font-family:var(--cl-familia-marca);font-weight:800;letter-spacing:-.02em;cursor:pointer}
+  .cw-des__ayuda ~ .cw-des__encima::after{opacity:0}
+  .cw-des__ayuda > p{margin-top:auto;font-family:var(--cl-familia-marca);font-size:.9375rem;line-height:1.25rem;font-weight:700}
+  .cw-des__pista{position:absolute;z-index:1;top:40%;left:50%;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 8px);padding:8px 16px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;white-space:nowrap;font-size:.875rem;line-height:1.25rem;font-weight:500;translate:-50%;pointer-events:none}
   .cw-des__pista .cl-icono{flex:none}
   /* Con teclado se ven al enfocarlas; sin él, se desliza */
   .cw-des--celular .cw-des__flechas{position:absolute;z-index:4;top:50%;left:12px;transform:translateY(-50%)}

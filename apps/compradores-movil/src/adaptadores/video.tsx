@@ -12,7 +12,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useIsFocused } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import { PRESENCIA_MS, sesionReproductor } from "@clover/datos-compradores";
+import { destinoDelSalto, PRESENCIA_MS, sesionReproductor, type SaltoVideo } from "@clover/datos-compradores";
 import { useRepositorio } from "@/datos/repositorio";
 import { useALaVista } from "@/navegacion/aLaVista";
 import { Icono } from "../locales/Icono";
@@ -25,7 +25,7 @@ export interface PropsVideoRifa {
   activo: boolean;
   pausado?: boolean;
   silenciado?: boolean;
-  /** 1 o 2 (mantener presionado un costado). */
+  /** 1 es la normal; de 0,5 a 2. */
   velocidad?: number;
   /** Duración en segundos (la usa el marcador; el video real trae la suya). */
   duracion?: number;
@@ -33,15 +33,19 @@ export interface PropsVideoRifa {
   onTerminar?: () => void;
   /** Segundo del reproductor, solo mientras reproduce. */
   onSegundo?: (segundo: number) => void;
-  /** Llevarlo a este segundo; uno nuevo cada vez, aunque sea el mismo segundo. */
-  salto?: { segundo: number } | null;
+  /** Moverlo; uno nuevo cada vez, aunque sea al mismo lugar. */
+  salto?: SaltoVideo | null;
+  /** La persona está arrastrando la barra: importa que la imagen siga al dedo más que el segundo exacto. */
+  arrastrando?: boolean;
+  /** Quedó en este segundo porque lo llevaron con la barra. */
+  onLlevado?: (segundo: number) => void;
   /** Texto del marcador (p. ej. «Video del premio · 0:42»). */
   nota?: string;
   etiqueta: string;
 }
 
 /** Guarda las funciones más recientes sin volver a crear efectos. */
-function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar" | "onSegundo">) {
+function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar" | "onSegundo" | "onLlevado">) {
   const ref = useRef(p);
   useEffect(() => {
     ref.current = p;
@@ -51,8 +55,8 @@ function useUltimas(p: Pick<PropsVideoRifa, "onProgreso" | "onTerminar" | "onSeg
 
 const PASO_MS = 250;
 
-function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onProgreso, onTerminar, onSegundo, salto, onFalla, etiqueta }: PropsVideoRifa & { fuente: string; onFalla: () => void }) {
-  const llamadas = useUltimas({ onProgreso, onTerminar, onSegundo });
+function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onProgreso, onTerminar, onSegundo, salto, arrastrando = false, onLlevado, duracion = 0, onFalla, etiqueta }: PropsVideoRifa & { fuente: string; onFalla: () => void }) {
+  const llamadas = useUltimas({ onProgreso, onTerminar, onSegundo, onLlevado });
   const jugador = useVideoPlayer(fuente, (j) => {
     j.loop = false;
     j.muted = Boolean(silenciado);
@@ -87,10 +91,27 @@ function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onPro
     if (activo && !pausado) jugador.play();
     else jugador.pause();
   }, [jugador, activo, pausado]);
+  /* Antes que el salto: al soltar la barra, el último va al segundo exacto. */
   useEffect(() => {
     // eslint-disable-next-line react-hooks/immutability
-    if (salto) jugador.currentTime = salto.segundo;
-  }, [jugador, salto]);
+    jugador.seekTolerance = arrastrando ? { toleranceBefore: 0.5, toleranceAfter: 0.5 } : { toleranceBefore: 0, toleranceAfter: 0 };
+    jugador.scrubbingModeOptions = { scrubbingModeEnabled: arrastrando };
+  }, [jugador, arrastrando]);
+  const dura = useRef(duracion);
+  useEffect(() => {
+    dura.current = duracion;
+  });
+  // eslint-disable-next-line react-hooks/immutability
+  useEffect(() => {
+    if (!salto) return;
+    const total = jugador.duration > 0 ? jugador.duration : dura.current;
+    const a = destinoDelSalto(salto, jugador.currentTime, total);
+    if ("fraccion" in salto) llamadas.current.onLlevado?.(a);
+    // eslint-disable-next-line react-hooks/immutability
+    jugador.currentTime = a;
+    /* En pausa el reproductor no avisa que se movió. */
+    if (total > 0) llamadas.current.onProgreso?.(a / total);
+  }, [jugador, salto, llamadas]);
   useEffect(() => {
     if (activo) return;
     // eslint-disable-next-line react-hooks/immutability
@@ -105,8 +126,11 @@ function Marcador({ activo, pausado, velocidad = 1, duracion = 30, onProgreso, o
   const llamadas = useUltimas({ onProgreso, onTerminar });
   const avance = useRef(0);
   useEffect(() => {
-    if (salto) avance.current = Math.min(1, salto.segundo / Math.max(1, duracion));
-  }, [salto, duracion]);
+    if (!salto) return;
+    const total = Math.max(1, duracion);
+    avance.current = destinoDelSalto(salto, avance.current * total, total) / total;
+    llamadas.current.onProgreso?.(avance.current);
+  }, [salto, duracion, llamadas]);
   useEffect(() => {
     if (activo) return;
     avance.current = 0;

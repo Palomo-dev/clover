@@ -88,12 +88,34 @@ export interface Mirada {
   avanzo(segundo: number): void;
   /** En un combo, saltó a este premio: lo de antes no lo vio, así que la vista cuenta solo para ese. */
   salto(premioId: Id): void;
+  /** Lo llevó a este segundo con la barra: lo que se saltó no lo vio. */
+  mueve(segundo: number): void;
   /** Se fue sin pasar al siguiente: abrió la rifa, cambió de pantalla o guardó el celular. */
   salir(): void;
 }
 
 /** Pasarlo antes de estos segundos es pasarlo rápido. */
 export const SEGUNDOS_RAPIDO = 3;
+
+/** Un pedazo que se vio seguido. `llevado`: empezó donde la persona soltó la barra. */
+interface Tramo {
+  desde: number;
+  hasta: number;
+  llevado: boolean;
+}
+/** Recién llevado, el reproductor puede alcanzar a decir todavía el segundo de antes: de un golpe no avanza tanto. */
+const PASO_MAXIMO = 3;
+
+/** Cuánto suman los pedazos, sin contar dos veces lo que repitió. */
+function loVisto(tramos: Tramo[]): number {
+  let total = 0;
+  let hasta = 0;
+  for (const t of [...tramos].sort((a, b) => a.desde - b.desde)) {
+    total += Math.max(0, t.hasta - Math.max(t.desde, hasta));
+    hasta = Math.max(hasta, t.hasta);
+  }
+  return total;
+}
 
 /**
  * Cuenta cada video una vez al salir. Si nunca se reprodujo (no cargó, no tiene video) no se cuenta: no se sabe si le
@@ -104,15 +126,16 @@ export function crearMirada(
   alProponer: (p: PropuestaGusto) => void = () => undefined,
   reloj: () => number = Date.now,
 ): Mirada {
-  let actual: { id: Id; lejos: number | null; desde: number; premioId?: Id } | null = null;
+  let actual: { id: Id; vio: boolean; tramos: Tramo[]; desde: number; premioId?: Id } | null = null;
+  const nuevo = (desde = 0, llevado = false): Tramo => ({ desde, hasta: desde, llevado });
 
   function contar(salida: SalidaVideo) {
     const v = actual;
     actual = null;
-    if (!v || v.lejos === null) return;
+    if (!v?.vio) return;
     // Lo tuvo en pausa un rato: no fue que lo pasara rápido.
     const mirando = (reloj() - v.desde) / 1000;
-    registrar(v.id, { segundos: Math.floor(v.lejos), salida: mirando >= SEGUNDOS_RAPIDO ? 'otra' : salida, ...(v.premioId ? { premioId: v.premioId } : {}) }).then(
+    registrar(v.id, { segundos: Math.floor(loVisto(v.tramos)), salida: mirando >= SEGUNDOS_RAPIDO ? 'otra' : salida, ...(v.premioId ? { premioId: v.premioId } : {}) }).then(
       (p) => p && alProponer(p),
       () => undefined,
     );
@@ -122,14 +145,23 @@ export function crearMirada(
     en(id) {
       if (actual?.id === id) return;
       contar('deslizo');
-      actual = id === null ? null : { id, lejos: null, desde: reloj() };
+      actual = id === null ? null : { id, vio: false, tramos: [nuevo()], desde: reloj() };
     },
     avanzo(segundo) {
       if (!actual || !Number.isFinite(segundo) || segundo < 0) return;
-      actual.lejos = Math.max(actual.lejos ?? 0, segundo);
+      actual.vio = true;
+      const t = actual.tramos.at(-1)!;
+      if (!t.llevado || segundo - t.hasta <= PASO_MAXIMO) t.hasta = Math.max(t.hasta, segundo);
     },
     salto(premioId) {
-      if (actual) actual = { ...actual, premioId, lejos: null };
+      if (actual) actual = { ...actual, premioId, vio: false, tramos: [nuevo()] };
+    },
+    mueve(segundo) {
+      if (!actual || !Number.isFinite(segundo)) return;
+      const t = actual.tramos.at(-1)!;
+      // Mientras arrastra pasa por muchos segundos: solo queda el último.
+      if (t.llevado && t.hasta === t.desde) actual.tramos.pop();
+      actual.tramos.push(nuevo(Math.max(0, segundo), true));
     },
     salir: () => contar('otra'),
   };

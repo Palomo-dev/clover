@@ -32,6 +32,7 @@ export * from './logica/control';
 export * from './logica/vivo';
 export * from './logica/invitado';
 export * from './logica/carrete';
+export * from './logica/reproductor';
 export * from './logica/video-ficha';
 export * from './logica/conteos';
 export * from './logica/busqueda';

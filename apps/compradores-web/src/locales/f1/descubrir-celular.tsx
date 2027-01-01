@@ -7,8 +7,8 @@
  */
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { diaMes, miles, nivelDe, pesos, ventasAbiertas } from '@clover/datos-compradores';
-import type { ElementoDescubrir, PremioRifa, PropuestaGusto, RespuestaPropuesta, Rifa } from '@clover/datos-compradores';
+import { diaMes, etiquetaVelocidad, miles, nivelDe, pesos, textoVelocidad, ventasAbiertas } from '@clover/datos-compradores';
+import type { ElementoDescubrir, PremioRifa, PropuestaGusto, RespuestaPropuesta, Rifa, VelocidadVideo } from '@clover/datos-compradores';
 import { Avatar, BotonIcono, Icono, InsigniaVerificado, TEXTO_NIVEL } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Dialogo } from '@/locales/dialogo';
@@ -28,7 +28,8 @@ export function compraDe(rifa: Rifa): { texto: string; precio: string } {
 
 interface PropsEncima {
   elemento: ElementoDescubrir;
-  avance?: number;
+  /** La barra de avance; el video de al lado no tiene. */
+  barra?: ReactNode;
   oculta?: boolean;
   premios: { cual: number; alCambiar: (i: number) => void; sePulsa?: (p: PremioRifa) => boolean };
   /** Con las ventas en pausa se dice en vez de vender. */
@@ -43,7 +44,7 @@ interface PropsEncima {
 }
 
 /** Todo lo que va sobre el video, de abajo hacia arriba: el avance, la franja legal, la compra y la información. */
-export function EncimaCelular({ elemento, avance = 0, oculta = false, premios, pausa, propuesta, hrefPreguntar = '#', alSeguir, alGuardar, alCompartir, vecina = false }: PropsEncima) {
+export function EncimaCelular({ elemento, barra, oculta = false, premios, pausa, propuesta, hrefPreguntar = '#', alSeguir, alGuardar, alCompartir, vecina = false }: PropsEncima) {
   const { rifa, rifador, siguiendo, guardada, video } = elemento;
   const enVenta = abierta(rifa);
   const compra = compraDe(rifa);
@@ -112,9 +113,7 @@ export function EncimaCelular({ elemento, avance = 0, oculta = false, premios, p
 
       <div className="cw-des__fijo">
         <p className="cw-des__legal">{`${TEXTO_NIVEL[nivelDe(rifa)]} · +18 · Juega con responsabilidad`}</p>
-        <div className="cw-des__avance" aria-hidden="true">
-          <span style={{ width: `${Math.round(avance * 1000) / 10}%` }} />
-        </div>
+        {barra ?? <span className="cw-des__avance" />}
       </div>
     </div>
   );
@@ -228,7 +227,7 @@ export function HojaMas({
 }: {
   elemento: ElementoDescubrir;
   pausado: boolean;
-  velocidad: 1 | 2;
+  velocidad: VelocidadVideo;
   conCuenta: boolean;
   alCerrar: () => void;
   alPausar: () => void;
@@ -244,13 +243,13 @@ export function HojaMas({
     <Dialogo abierto alCerrar={alCerrar} titulo="Más">
       <div className="cw-grupoc">
         <FilaMas icono="rifas" titulo="Ver la rifa" href={`/rifas/${elemento.rifa.id}`} alPresionar={alCerrar} />
-        <FilaMas icono={pausado ? 'reproducir' : 'pausa'} titulo={pausado ? 'Reproducir' : 'Pausar'} detalle="También manteniendo el centro" flecha={false} alPresionar={y(alPausar)} />
+        <FilaMas icono={pausado ? 'reproducir' : 'pausa'} titulo={pausado ? 'Reproducir' : 'Pausar'} detalle="También tocando el centro" flecha={false} alPresionar={y(alPausar)} />
         <FilaMas
           icono="reloj"
           titulo="Velocidad"
-          detalle="También manteniendo un costado"
-          derecha={`${velocidad}×`}
-          etiqueta={velocidad === 2 ? 'Velocidad 2×. Volver a velocidad normal' : 'Velocidad normal. Reproducir a 2×'}
+          detalle="También tocando la derecha"
+          derecha={textoVelocidad(velocidad)}
+          etiqueta={etiquetaVelocidad(velocidad)}
           alPresionar={alCambiarVelocidad}
         />
         <FilaMas icono="info" titulo="Por qué veo esto" alPresionar={y(alPorQue)} />

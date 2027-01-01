@@ -6,13 +6,33 @@
  * Reproductor (reglas al final de `comun/piezas.tsx`):
  * - Al terminar un video pasa solo al siguiente (no en pausa, presionado, con una hoja abierta ni en modo
  *   accesible). Los videos llegan por páginas; «Viste todos los videos» solo sale cuando de verdad no quedan más.
- * - La información se oculta a los 4 s; un toque la muestra u oculta y cualquier interacción reinicia la cuenta.
- *   Nunca se ocultan la franja legal, la barra de avance, «Elegir números» (corto) ni la barra de pestañas.
- * - Mantener presionado el centro pausa; un costado reproduce a 2× con la pastilla «2×» y una vibración leve.
+ * - La información se oculta a los 4 s y vuelve al pausar o al mover la barra; cualquier interacción reinicia la cuenta.
+ *   Nunca se ocultan la franja legal, la barra de avance, «Elegir números» (corto) ni la barra de pestañas; solo
+ *   mientras se arrastra la barra se va todo menos la franja legal, para ver bien la imagen.
+ * - Tocar el centro pausa o sigue; la derecha va a 1,5×, 2× y normal (en pausa, sigue); la izquierda vuelve 5 s.
+ *   Mantener presionado: el centro pausa, la derecha va a 2× y la izquierda a 0,5×, con su pastilla y una vibración leve.
+ * - La barra de avance se toca o se arrastra para ir a cualquier parte. La primera vez se explica todo esto.
  * - Con lector de pantalla o «reducir movimiento», la información no se oculta y no hay avance automático.
  * - La franja del borde izquierdo no reacciona, para no pelear con el gesto de volver de iOS.
  */
-import { diaMes, miles, parteDelPremio, premioEnSegundo, ventasAbiertas, type ElementoDescubrir, type PropuestaGusto, type RespuestaNoInteresa, type RespuestaPropuesta } from "@clover/datos-compradores";
+import {
+  diaMes,
+  etiquetaVelocidad,
+  miles,
+  parteDelPremio,
+  premioEnSegundo,
+  SEGUNDOS_ATRAS,
+  SENAL_TOQUE_MS,
+  siguienteVelocidad,
+  textoVelocidad,
+  ventasAbiertas,
+  type ElementoDescubrir,
+  type PropuestaGusto,
+  type RespuestaNoInteresa,
+  type RespuestaPropuesta,
+  type SaltoVideo,
+  type VelocidadVideo,
+} from "@clover/datos-compradores";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -22,7 +42,6 @@ import {
   Platform,
   Pressable,
   RefreshControl,
-  StyleSheet,
   useWindowDimensions,
   View,
   type GestureResponderEvent,
@@ -32,6 +51,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AccionVideo, Bloque, CajaIcono, CompraVideo, InsigniaVerificado, SeguirVideo, SOMBRA_TEXTO, VeloVideo } from "@clover/ui-movil";
 import { VideoRifa } from "@/adaptadores/video";
+import { guardarPreferencia, leerPreferencia } from "@/datos/preferencias";
 import { useRepositorio } from "@/datos/repositorio";
 import { useAvisoPropio } from "@/pantallas/cuenta/piezas";
 import { HojaNoInteresa, HojaPorQue } from "@/pantallas/cuenta/video-gustos";
@@ -61,6 +81,7 @@ import {
   zonaDeToque,
   type Zona,
 } from "./comun/piezas";
+import { AyudaToques, BarraAvance, EnPausa, PastillaVelocidad, SenalToque } from "./comun/toques";
 
 type Pagina = { tipo: "video"; e: ElementoDescubrir } | { /** Lo que va después del último cargado. */ tipo: "cola" };
 /** Dónde iba en una pestaña: el video, o el número si ese video ya no está. */
@@ -77,7 +98,7 @@ const NEGRO = color.estructura;
 const NATIVO = Platform.OS !== "web";
 
 /** Lector de pantalla activo o «reducir movimiento» del sistema. */
-function useModoAccesible(): { accesible: boolean; reducido: boolean } {
+function useModoAccesible(): { accesible: boolean; reducido: boolean; lector: boolean } {
   const [lector, setLector] = useState(false);
   const [reducido, setReducido] = useState(false);
   useEffect(() => {
@@ -99,7 +120,7 @@ function useModoAccesible(): { accesible: boolean; reducido: boolean } {
       b?.remove();
     };
   }, []);
-  return { accesible: lector || reducido, reducido };
+  return { accesible: lector || reducido, reducido, lector };
 }
 
 export default function C17Descubrir() {
@@ -142,15 +163,17 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   const [vuelta, setVuelta] = useState(0);
   const [pista, setPista] = useState(!compra.pistaVista());
   const [progreso, setProgreso] = useState(0);
-  /* Mantener presionado: zona (centro = pausa; costado = 2×). Botón de velocidad para quien no puede mantener. */
+  /* Mantener presionado: zona (centro = pausa; derecha = 2×; izquierda = 0,5×). Aparte, la velocidad que eligió tocando. */
   const [presionado, setPresionado] = useState(false);
   const [zona, setZona] = useState<Zona | null>(null);
-  const [rapidoFijo, setRapidoFijo] = useState(false);
+  const [elegida, setElegida] = useState<VelocidadVideo>(1);
+  const [arrastrando, setArrastrando] = useState(false);
+  const [ayudaPendiente, setAyudaPendiente] = useState(() => leerPreferencia("toques-video") === null);
   /* Información visible; `toques` reinicia la cuenta de 4 s con cada interacción. */
   const [infoVisible, setInfoVisible] = useState(true);
   const [toques, setToques] = useState(0);
   const lista = useRef<FlatList<Pagina>>(null);
-  const { accesible, reducido } = useModoAccesible();
+  const { accesible, reducido, lector } = useModoAccesible();
 
   /* Con «reducir movimiento»: sin reproducción automática (portada con el ícono de reproducir). */
   const [pausaInicialAplicada, setPausaInicialAplicada] = useState(false);
@@ -166,13 +189,28 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     setCualPrevio(cual);
     setInfoVisible(true);
     setProgreso(0);
+    setArrastrando(false);
+    /* La pausa era de ese video, no del que sigue. */
+    if (!reducido) setPausado(false);
     setToques((t) => t + 1);
   }
 
-  const hojaAbierta = mas !== null || porQue !== null || noInteresa !== null || compartiendo;
+
+  const paginas = useMemo(() => paginasDe(carga.items, pestana, descartadas), [carga.items, descartadas, pestana]);
+  const enPantalla = paginas[activo];
+
+  /* Con lector de pantalla los toques son otros: no se explican estos. */
+  const ayuda = ayudaPendiente && enPantalla?.tipo === "video" && !lector;
+  const cerrarAyuda = () => {
+    guardarPreferencia("toques-video", "1");
+    setAyudaPendiente(false);
+    interactuar();
+  };
+
+  const hojaAbierta = mas !== null || porQue !== null || noInteresa !== null || compartiendo || ayuda || arrastrando;
   const estado = { pausado, presionado, hojaAbierta, accesible };
-  const infoMostrada = infoVisible || accesible;
-  const velocidad = rapidoFijo ? 2 : velocidadDe(presionado, zona);
+  const infoMostrada = (infoVisible || accesible) && !ayuda && !arrastrando;
+  const velocidad = velocidadDe(presionado, zona, elegida);
 
   /* A los 4 s de la última interacción se oculta la información. */
   const ocultable = puedeOcultarInfo(estado);
@@ -186,12 +224,10 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
 
   /* La pista de deslizar se ve 3 s en los dos primeros videos (o hasta el primer deslizamiento) y no vuelve. */
   useEffect(() => {
-    if (!pista) return;
+    if (!pista || ayuda) return;
     const t = setTimeout(() => setPista(false), 3000);
     return () => clearTimeout(t);
-  }, [pista, activo]);
-
-  const paginas = useMemo(() => paginasDe(carga.items, pestana, descartadas), [carga.items, descartadas, pestana]);
+  }, [pista, ayuda, activo]);
 
   /* Lo que falta por ver se cuenta en la lista que se ve: sin los descartados ni los que dejó de seguir son menos. */
   const cargados = carga.items.length;
@@ -257,7 +293,6 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   }, [entrada]);
 
   /* Contar lo visto y, si el servidor lo propone, preguntar una sola vez si quiere ver más. */
-  const enPantalla = paginas[activo];
   const mirando = enFoco && !porBuscar;
   const alProponer = useCallback((p: PropuestaGusto) => {
     if (compra.propuestaVista()) return;
@@ -341,12 +376,19 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
 
   const alternarPausa = () => {
     interactuar();
+    setInfoVisible(true);
     setPausado((p) => !p);
   };
 
-  const alternarVelocidad = () => {
+  const cambiarVelocidad = () => {
     interactuar();
-    setRapidoFijo((r) => !r);
+    setElegida(siguienteVelocidad);
+  };
+
+  const arrastrar = (si: boolean) => {
+    interactuar();
+    setArrastrando(si);
+    if (!si) setInfoVisible(true);
   };
 
   /** Deja de ver este video sin haberlo pasado. */
@@ -467,6 +509,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     setAncho(Math.round(ev.nativeEvent.layout.width));
   };
   const arriba = zonas.top;
+  const hueco = useHuecoInferior();
   const pausaVisible = pausado || (presionado && zona === "centro");
 
   return (
@@ -494,6 +537,8 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
             snapToAlignment="start"
             decelerationRate="fast"
             disableIntervalMomentum
+            /* Arrastrando la barra, el dedo puede subir un poco sin pasar de video. */
+            scrollEnabled={!arrastrando}
             showsVerticalScrollIndicator={false}
             getItemLayout={(_, i) => ({ length: alto, offset: alto * i, index: i })}
             onViewableItemsChanged={alCambiarVisible}
@@ -568,14 +613,19 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
                   alto={alto}
                   ancho={anchoMedido || ventana.width}
                   activo={index === activo && enFoco}
-                  reproduciendo={reproduce(index === activo && enFoco, estado, zona)}
-                  pausaVisible={pausaVisible && index === activo}
+                  reproduciendo={reproduce(index === activo && enFoco, estado, zona) && !ayuda && !arrastrando}
+                  pausado={pausado && index === activo}
+                  pausaVisible={pausaVisible && !ayuda && !arrastrando && index === activo}
                   velocidad={velocidad}
+                  elegida={elegida}
+                  arrastrando={arrastrando && index === activo}
+                  ayuda={ayuda && index === activo ? <AyudaToques arriba={zonas.top} abajo={hueco + 54} onCerrar={cerrarAyuda} /> : null}
+                  conZonas={!lector}
                   silenciado={silenciado}
                   progreso={index === activo ? progreso : 0}
                   infoMostrada={infoMostrada}
                   opacidad={opacidad}
-                  pista={pista && index === activo && index < 2}
+                  pista={pista && !pausado && !ayuda && !arrastrando && index === activo && index < 2}
                   propuesta={
                     pregunta && index === activo ? (
                       <TarjetaPropuesta texto={pregunta.texto} ocupado={respondiendo} reducido={reducido} onResponder={(r) => void responder(pregunta, r)} />
@@ -585,10 +635,9 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
                   onSegundo={mirada.avanzo}
                   onSalto={mirada.salto}
                   onTerminar={alTerminar}
-                  onToque={() => {
-                    setInfoVisible((v) => !v);
-                    interactuar();
-                  }}
+                  onLlevado={mirada.mueve}
+                  onVelocidad={cambiarVelocidad}
+                  onArrastrar={arrastrar}
                   onMantener={mantener}
                   onSoltar={soltar}
                   onAlternarPausa={alternarPausa}
@@ -638,15 +687,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
               />
             </Animated.View>
           </View>
-          {velocidad === 2 ? (
-            <View pointerEvents="none" style={{ alignItems: "center", marginTop: espacio[3] }} accessibilityLiveRegion="polite">
-              <View testID="c17-pastilla-2x" style={{ paddingHorizontal: espacio[4], paddingVertical: espacio[1], borderRadius: radio.pildora, backgroundColor: alfa(NEGRO, 0.6) }}>
-                <Texto nivel="dato" style={{ color: BLANCO }} accessibilityLabel="Reproduciendo a 2×">
-                  2×
-                </Texto>
-              </View>
-            </View>
-          ) : null}
+          {velocidad !== 1 && !ayuda && !arrastrando && enPantalla?.tipo === "video" ? <PastillaVelocidad velocidad={velocidad} /> : null}
         </View>
       </View>
 
@@ -656,17 +697,17 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
           <Fila
             icono={pausado ? "reproducir" : "pausa"}
             titulo={pausado ? "Reproducir" : "Pausar"}
-            detalle="También manteniendo el centro"
+            detalle="También tocando el centro"
             sinFlecha
             onPress={() => conMas(alternarPausa)}
           />
           <Fila
             icono="reloj"
             titulo="Velocidad"
-            detalle="También manteniendo un costado"
-            etiqueta={rapidoFijo ? "Velocidad 2×. Volver a velocidad normal" : "Velocidad normal. Reproducir a 2×"}
-            derecha={<Texto nivel="dato">{rapidoFijo ? "2×" : "1×"}</Texto>}
-            onPress={alternarVelocidad}
+            detalle="También tocando la derecha"
+            etiqueta={etiquetaVelocidad(elegida)}
+            derecha={<Texto nivel="dato">{textoVelocidad(elegida)}</Texto>}
+            onPress={cambiarVelocidad}
           />
           <Fila icono="info" titulo="Por qué veo esto" onPress={() => conMas(setPorQue)} />
           <Fila
@@ -704,8 +745,17 @@ interface PropsPagina {
   ancho: number;
   activo: boolean;
   reproduciendo: boolean;
+  /** Pausa elegida, no la de mantener el centro. */
+  pausado: boolean;
   pausaVisible: boolean;
   velocidad: number;
+  /** La que eligió tocando la derecha. */
+  elegida: VelocidadVideo;
+  arrastrando: boolean;
+  /** La explicación de los toques, solo la primera vez. */
+  ayuda: ReactNode;
+  /** Con lector de pantalla un toque siempre es el centro. */
+  conZonas: boolean;
   silenciado: boolean;
   progreso: number;
   infoMostrada: boolean;
@@ -718,7 +768,10 @@ interface PropsPagina {
   /** En un combo, saltó a donde sale ese premio. */
   onSalto: (premioId: string) => void;
   onTerminar: () => void;
-  onToque: () => void;
+  /** Lo llevó con la barra a este segundo. */
+  onLlevado: (segundo: number) => void;
+  onVelocidad: () => void;
+  onArrastrar: (si: boolean) => void;
   onMantener: (z: Zona) => void;
   onSoltar: () => void;
   onAlternarPausa: () => void;
@@ -736,8 +789,13 @@ function PaginaVideo({
   ancho,
   activo,
   reproduciendo,
+  pausado,
   pausaVisible,
   velocidad,
+  elegida,
+  arrastrando,
+  ayuda,
+  conZonas,
   silenciado,
   progreso,
   infoMostrada,
@@ -748,7 +806,9 @@ function PaginaVideo({
   onSegundo,
   onSalto,
   onTerminar,
-  onToque,
+  onLlevado,
+  onVelocidad,
+  onArrastrar,
   onMantener,
   onSoltar,
   onAlternarPausa,
@@ -766,13 +826,37 @@ function PaginaVideo({
     : `Ventas cerradas · Sortea el ${diaMes(rifa.fechaSorteo)}`;
   const etiqueta = `Video de la rifa ${rifa.nombre}, de ${rifador.nombre}`;
   /* Dónde empezó a presionar (para saber el tercio) y si ya cuenta como «mantener». */
-  const inicioX = useRef(0);
+  const inicioX = useRef<number | null>(null);
   const manteniendo = useRef(false);
   /* Lo que ocupa la barra de pestañas, que flota sobre el video. */
   const hueco = useHuecoInferior();
   /* En un combo, qué premio se ve: sin video, el que eligió; con video, el que sale en ese segundo. */
   const [elegido, setElegido] = useState(0);
-  const [salto, setSalto] = useState<{ segundo: number } | null>(null);
+  const [salto, setSalto] = useState<SaltoVideo | null>(null);
+  /* «5 s atrás» o la velocidad nueva, un momento después de tocar un costado. */
+  const [senal, setSenal] = useState<{ lado: "atras" | "rapido" } | null>(null);
+  useEffect(() => {
+    if (!senal) return;
+    const t = setTimeout(() => setSenal(null), SENAL_TOQUE_MS);
+    return () => clearTimeout(t);
+  }, [senal]);
+  const devolver = () => {
+    onInteraccion();
+    setSalto({ suma: -SEGUNDOS_ATRAS });
+    setSenal({ lado: "atras" });
+  };
+  const acelerar = () => {
+    onVelocidad();
+    setSenal({ lado: "rapido" });
+  };
+  const tocar = () => {
+    /* Sin saber dónde tocó (un lector de pantalla), es el centro. */
+    const z = conZonas && inicioX.current !== null ? zonaDeToque(inicioX.current, ancho) : "centro";
+    inicioX.current = null;
+    if (z === "izquierda") devolver();
+    else if (z === "derecha" && !pausado) acelerar();
+    else onAlternarPausa();
+  };
   const cual = video.fuente ? premioEnSegundo(video, rifa.premios ?? [], progreso * video.duracion) : elegido;
   const verPremio = (i: number) => {
     onInteraccion();
@@ -784,6 +868,14 @@ function PaginaVideo({
     setSalto({ segundo: sale.desde });
   };
   const laCompra = compraVideo(rifa);
+  /* Arrastrando la barra o con la explicación abierta se va todo menos la franja legal. */
+  const limpio = arrastrando || Boolean(ayuda);
+  const seVa = {
+    pointerEvents: limpio ? ("none" as const) : ("box-none" as const),
+    importantForAccessibility: limpio ? ("no-hide-descendants" as const) : ("auto" as const),
+    accessibilityElementsHidden: limpio,
+    style: { opacity: limpio ? 0 : 1 },
+  };
   const seOculta = {
     pointerEvents: infoMostrada ? ("box-none" as const) : ("none" as const),
     importantForAccessibility: infoMostrada ? ("auto" as const) : ("no-hide-descendants" as const),
@@ -804,6 +896,8 @@ function PaginaVideo({
         onTerminar={activo ? onTerminar : undefined}
         onSegundo={activo ? onSegundo : undefined}
         salto={salto}
+        arrastrando={arrastrando}
+        onLlevado={activo ? onLlevado : undefined}
         etiqueta={etiqueta}
         nota={`Video del premio · ${duracion(video.duracion)}`}
       />
@@ -817,37 +911,38 @@ function PaginaVideo({
           inicioX.current = ev.nativeEvent.locationX + BORDE_VOLVER;
         }}
         onLongPress={() => {
+          /* En pausa no hay qué acelerar ni qué detener. */
+          if (pausado) return;
           manteniendo.current = true;
-          onMantener(zonaDeToque(inicioX.current, ancho));
+          onMantener(zonaDeToque(inicioX.current ?? ancho / 2, ancho));
         }}
         onPressOut={() => {
           if (!manteniendo.current) return;
           manteniendo.current = false;
           onSoltar();
         }}
-        onPress={onToque}
+        onPress={tocar}
         accessibilityRole="button"
         accessibilityLabel={etiqueta}
-        accessibilityHint={infoMostrada ? "Toca para ocultar la información" : "Toca para ver la información"}
+        accessibilityHint={pausado ? "Toca para reproducir" : "Toca para pausar"}
         accessibilityActions={[
           { name: "pausa", label: reproduciendo ? "Pausar" : "Reproducir" },
+          { name: "atras", label: "5 segundos atrás" },
+          { name: "velocidad", label: etiquetaVelocidad(elegida) },
           { name: "siguiente", label: "Siguiente rifa" },
           { name: "anterior", label: "Rifa anterior" },
         ]}
         onAccessibilityAction={(ev) => {
           const a = ev.nativeEvent.actionName;
           if (a === "pausa") onAlternarPausa();
+          else if (a === "atras") devolver();
+          else if (a === "velocidad") acelerar();
           else if (a === "siguiente") onSiguiente();
           else onAnterior();
         }}
       />
-      {pausaVisible ? (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}>
-          <View testID="c17-indicador-pausa" style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: alfa(NEGRO, 0.4), alignItems: "center", justifyContent: "center" }}>
-            <Icono nombre="reproducir" tamano={32} color={BLANCO} />
-          </View>
-        </View>
-      ) : null}
+      {pausaVisible ? <EnPausa alto={alto} va={progreso * video.duracion} dura={video.duracion} /> : null}
+      {senal && !arrastrando ? <SenalToque lado={senal.lado} velocidad={elegida} alto={alto} /> : null}
 
       {/* El velo grande se va con la información; queda uno bajo para la franja legal. */}
       <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: Math.min(440, alto), opacity: opacidad }}>
@@ -866,7 +961,10 @@ function PaginaVideo({
         </View>
       ) : null}
 
+      {ayuda}
+
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: hueco + 12, paddingHorizontal: margen, gap: 14 }}>
+        <View {...seVa} style={[seVa.style, { gap: 14 }]}>
         {/* La pregunta va en la columna de la izquierda, encima del rifador: así no tapa los botones, la compra ni la franja legal. */}
         <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "flex-end", gap: espacio[2] }}>
           <View pointerEvents="box-none" style={{ flex: 1, gap: espacio[4] }}>
@@ -929,6 +1027,7 @@ function PaginaVideo({
         {abiertas ? (
           <CompraVideo texto={laCompra.texto} precio={infoMostrada ? laCompra.precio : undefined} etiqueta={infoMostrada ? laCompra.etiqueta : undefined} onPress={() => router.push(`/numeros/${rifa.id}`)} testID="c17-elegir" />
         ) : null}
+        </View>
         <View style={{ gap: espacio[2] }}>
           <View testID="c17-franja-legal">
             {/* Siempre completa: si no cabe, va en dos líneas. */}
@@ -936,11 +1035,24 @@ function PaginaVideo({
               {`${textoNivel(rifa)} · +18 · Juega con responsabilidad`}
             </Texto>
           </View>
-          <View testID="c17-avance" style={{ height: 3, borderRadius: 2, overflow: "hidden", backgroundColor: alfa(BLANCO, 0.35) }} importantForAccessibility="no-hide-descendants">
-            <View style={{ height: 3, width: `${Math.round(progreso * 1000) / 10}%`, backgroundColor: color.protagonista }} />
-          </View>
+          {/* El lugar de la barra de avance, que va aparte para poder tocarla en todo el ancho. */}
+          <View style={{ height: 3 }} />
         </View>
       </View>
+      <BarraAvance
+        progreso={progreso}
+        dura={video.duracion}
+        ancho={ancho}
+        abajo={hueco + 13.5}
+        gruesa={pausado || Boolean(ayuda)}
+        quieta={Boolean(ayuda)}
+        onArrastrar={onArrastrar}
+        onLlevar={(fraccion) => {
+          if (!arrastrando) onInteraccion();
+          setSalto({ fraccion });
+        }}
+        onSumar={(suma) => setSalto({ suma })}
+      />
     </View>
   );
 }

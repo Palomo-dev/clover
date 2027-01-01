@@ -16,6 +16,8 @@
  *   se oculta a los 4 s; un toque en el video la muestra y otro la oculta; mover el ratón sobre el video la muestra.
  *   Nunca se ocultan la franja legal (nivel · +18 · Juega con responsabilidad), la barra de avance ni la compra.
  * - Mantener presionado el centro pausa; un costado, 2× (con la pastilla «2×»). Toque corto: información.
+ * - En el celular los toques son los de la app (`./toques-celular`): el centro pausa o sigue, la derecha va más rápido,
+ *   la izquierda vuelve 5 s (mantenida, 0,5×) y la barra de avance se arrastra para ir a cualquier parte.
  * - Teclado: Espacio pausa, ↑/↓ cambian de video, M silencia; pausar y la velocidad también están en «Más».
  * - Lector de pantalla: no se detecta de forma fiable en la web. Por eso, en cuanto se usa el teclado
  *   (cualquier tecla, incluido Tab) la información queda visible y no hay avance automático, hasta el
@@ -26,8 +28,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { diaMes, fecha, hora, miles, nombreLoteria, parteDelPremio, pesos, porcentaje, premioEnSegundo } from '@clover/datos-compradores';
-import type { ElementoDescubrir, PremioRifa, PropuestaGusto, RespuestaNoInteresa, RespuestaPropuesta } from '@clover/datos-compradores';
+import { diaMes, fecha, hora, miles, nombreLoteria, parteDelPremio, pesos, porcentaje, premioEnSegundo, SEGUNDOS_ATRAS, SENAL_TOQUE_MS, siguienteVelocidad, textoVelocidad, VELOCIDAD_LENTA } from '@clover/datos-compradores';
+import type { ElementoDescubrir, PremioRifa, PropuestaGusto, RespuestaNoInteresa, RespuestaPropuesta, SaltoVideo, VelocidadVideo } from '@clover/datos-compradores';
 import { Avatar, BotonIcono, Icono, InsigniaVerificado } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Marco } from '@/locales';
@@ -48,6 +50,7 @@ import { TarjetaCompartir, useCompartir } from './capas';
 import { useCarrete, useMirada, type Pestana } from './carrete';
 import { CargandoCelular, EncimaCelular, EstadoCelular, HojaMas, PistaDeslizar, PropuestaCelular } from './descubrir-celular';
 import { useDeslizar } from './deslizar';
+import { AyudaToques, BarraAvance, PastillaVelocidad, SenalToque, duracion } from './toques-celular';
 import { memoria } from './memoria';
 import { OCULTAR_INFO_MS, hayCapaAbierta, useGestosVideo, useVideoReal, useVideoSimulado, videoALaVista, type Zona } from './reproduccion';
 
@@ -116,10 +119,15 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   /** Pausa elegida (botón o Espacio). Con «reducir movimiento» cada video empieza en pausa. */
   const pausaElegida = pausadoUsuario ?? reducirMovimiento;
   /** Mantener presionado: el centro pausa y los costados van a 2× mientras dure. */
-  const [sostenido, setSostenido] = useState<'pausa' | 'rapido' | null>(null);
-  const [velocidadElegida, setVelocidadElegida] = useState<1 | 2>(1);
+  const [sostenido, setSostenido] = useState<'pausa' | 'rapido' | 'lento' | null>(null);
+  const [velocidadElegida, setVelocidadElegida] = useState<VelocidadVideo>(1);
+  /** En el celular: está moviendo la barra, o leyendo cómo se maneja el video la primera vez. */
+  const [arrastrando, setArrastrando] = useState(false);
+  const [ayudaPendiente, setAyudaPendiente] = useState(() => !memoria.toquesVistos());
+  /** «5 s atrás» o la velocidad nueva, un momento después de tocar un costado. */
+  const [senal, setSenal] = useState<{ lado: 'atras' | 'rapido' } | null>(null);
   const pausado = pausaElegida || sostenido === 'pausa';
-  const velocidad = sostenido === 'rapido' ? 2 : velocidadElegida;
+  const velocidad = sostenido === 'rapido' ? 2 : sostenido === 'lento' ? VELOCIDAD_LENTA : velocidadElegida;
   const [silencio, setSilencio] = useState(true);
   /** Información sobre el video y detalle del panel. */
   const [infoVisible, setInfoVisible] = useState(true);
@@ -161,6 +169,9 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   const actual = visibles[indice];
   const fallo = demo === 'error' || (error !== null && !pidiendo);
   const cargando = !actual && !fallo && (pidiendo || demo === 'cargando');
+  const ayuda = celular && ayudaPendiente && Boolean(actual);
+  /** Se va todo menos la franja legal y la barra, y el video espera. */
+  const limpio = ayuda || arrastrando;
   /** El servidor tiene más. Solo sin más se dice «Viste todos los videos». */
   const quedanMas = hayMas && demo !== 'vacio';
 
@@ -179,6 +190,8 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     setInfoVisible(true);
     setInteraccion((n) => n + 1);
     setSostenido(null);
+    setArrastrando(false);
+    setSenal(null);
     setPausadoUsuario(null);
     if (videoVisto !== null && idActual !== null) {
       const texto = actual ? `Video ${indice + 1}` : idActual === 'espera' ? 'Cargando más videos' : idActual === 'fin' && visibles.length > 0 ? 'Viste todos los videos' : '';
@@ -198,11 +211,17 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   );
 
   useEffect(() => {
-    if (!celular || !pista || !actual) return;
+    if (!celular || !pista || !actual || ayuda) return;
     if (indice > 0) memoria.marcarPista();
     const t = window.setTimeout(() => setPista(false), 3000);
     return () => window.clearTimeout(t);
-  }, [celular, pista, actual, indice]);
+  }, [celular, pista, actual, ayuda, indice]);
+
+  useEffect(() => {
+    if (!senal) return;
+    const t = window.setTimeout(() => setSenal(null), SENAL_TOQUE_MS);
+    return () => window.clearTimeout(t);
+  }, [senal]);
 
   /** Al terminar, pasa solo al siguiente únicamente si nada lo impide. */
   const puedeAvanzarSolo = () => automatico && sostenido === null && !hayCapaAbierta() && videoALaVista(refVideo.current);
@@ -215,7 +234,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   });
 
   const clave = actual?.video.id ?? null;
-  const reproduciendo = Boolean(actual) && !pausado;
+  const reproduciendo = Boolean(actual) && !pausado && !limpio;
   const real = useVideoReal({
     ref: refMedio,
     clave,
@@ -234,10 +253,16 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     alTerminar: () => (puedeAvanzarSolo() ? ir(1) : simulado.reiniciar()),
   });
   const avance = real.fuente ? real.avance : simulado.avance;
+  /** Lo lleva a otra parte. Con la barra, lo que se saltó no cuenta como visto. */
+  const mover = (salto: SaltoVideo) => {
+    if (!real.fuente) return simulado.mover(salto);
+    const segundo = real.mover(salto);
+    if (segundo !== null && 'fraccion' in salto) mirada.mueve(segundo);
+  };
 
   // Cuenta de 4 s para ocultar la información. Si al cumplirse hay una capa abierta, el ratón está sobre
   // un control o el video no está a la vista, vuelve a contar en vez de ocultar.
-  const puedeOcultar = automatico && infoVisible && Boolean(actual) && !pausaElegida && sostenido === null;
+  const puedeOcultar = automatico && infoVisible && Boolean(actual) && !pausaElegida && sostenido === null && !limpio;
   useEffect(() => {
     if (!puedeOcultar) return;
     const t = window.setTimeout(() => {
@@ -254,13 +279,14 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   const alternarPausa = useCallback(() => {
     const nuevo = !pausaElegida;
     setPausadoUsuario(nuevo);
+    if (celular) setInfoVisible(true);
     setAnuncio((a) => ({ texto: nuevo ? 'En pausa' : 'Reproduciendo', n: a.n + 1 }));
-  }, [pausaElegida]);
+  }, [pausaElegida, celular]);
 
   const alternarVelocidad = () => {
-    const nueva = velocidadElegida === 2 ? 1 : 2;
+    const nueva = celular ? siguienteVelocidad(velocidadElegida) : velocidadElegida === 1 ? 2 : 1;
     setVelocidadElegida(nueva);
-    anunciar(`Velocidad ${nueva}×`);
+    anunciar(`Velocidad ${textoVelocidad(nueva)}`);
     contarInteraccion();
   };
 
@@ -313,23 +339,40 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   }, [ir, alternarPausa]);
 
   const gestos = useGestosVideo({
-    alTocar: () => {
+    alTocar: (zona: Zona) => {
+      if (celular) {
+        contarInteraccion();
+        if (zona === 'izquierda') {
+          mover({ suma: -SEGUNDOS_ATRAS });
+          setSenal({ lado: 'atras' });
+          anunciar(`${SEGUNDOS_ATRAS} segundos atrás`);
+        } else if (zona === 'derecha' && !pausaElegida) {
+          alternarVelocidad();
+          setSenal({ lado: 'rapido' });
+        } else alternarPausa();
+        return;
+      }
       anclaRaton.current = null;
       setInfoVisible((v) => !v);
       contarInteraccion();
     },
     alMantener: (zona: Zona) => {
-      if (zona === 'centro') {
+      // En pausa no hay qué acelerar ni qué detener.
+      if (celular && pausaElegida) return;
+      if (celular && zona === 'izquierda') {
+        setSostenido('lento');
+        anunciar(`Velocidad ${textoVelocidad(VELOCIDAD_LENTA)}`);
+      } else if (zona === 'centro') {
         setSostenido('pausa');
         if (!pausaElegida) anunciar('En pausa');
       } else {
         setSostenido('rapido');
-        if (velocidadElegida === 1) anunciar('Velocidad 2×');
+        if (velocidadElegida !== 2) anunciar('Velocidad 2×');
       }
     },
     alSoltar: () => {
       if (sostenido === 'pausa' && !pausaElegida) anunciar('Reproduciendo');
-      if (sostenido === 'rapido' && velocidadElegida === 1) anunciar('Velocidad 1×');
+      if (sostenido === 'lento' || (sostenido === 'rapido' && velocidadElegida !== 2)) anunciar(`Velocidad ${textoVelocidad(velocidadElegida)}`);
       setSostenido(null);
       contarInteraccion();
     },
@@ -446,7 +489,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   const minimo = actual ? minimoDe(actual.rifa, disponibles(actual.rifa)) : 1;
   const montoCompra = (actual?.rifa.precioBoleto ?? 0) * minimo;
   const pausa = actual && !cerradas ? pausaDeVentas(actual.rifa, null, parametros) : null;
-  const oculta = !infoVisible && Boolean(actual);
+  const oculta = (!infoVisible || limpio) && Boolean(actual);
 
   const verPestana = (p: Pestana) => {
     setPestana(p);
@@ -599,27 +642,58 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
             onPointerUp={gestos.onPointerUp}
             onPointerCancel={gestos.onPointerCancel}
             onContextMenu={gestos.onContextMenu}
+            // El clic que el navegador inventa después del toque caería en lo que el toque acaba de mostrar (la rifa, el rifador).
+            onTouchEnd={(e) => {
+              if (e.cancelable) e.preventDefault();
+            }}
           >
             <div className="cw-des__medio" aria-hidden="true">
               {premioDelVideo ? <FotoDePremio premio={premioDelVideo} /> : <FotoRifa rifa={actual.rifa} />}
               {real.fuente && <video ref={refMedio} className="cw-des__fuente" src={real.fuente} muted={silencio} playsInline preload="auto" tabIndex={-1} {...real.eventos} />}
             </div>
-            {pausado && (
-              <button type="button" className="cw-des__play" aria-label="Reproducir" onClick={alternarPausa}>
-                <Icono nombre="reproducir" tamano={32} />
-              </button>
+            {pausado && !limpio && (
+              <div className="cw-des__pausa">
+                <button type="button" className="cw-des__play" aria-label="Reproducir" onClick={alternarPausa}>
+                  <Icono nombre="reproducir" tamano={32} />
+                </button>
+                <span>{`${duracion(avance * actual.video.duracion)} / ${duracion(actual.video.duracion)}`}</span>
+              </div>
             )}
-            {pista && indice < 2 && <PistaDeslizar />}
+            {senal && !limpio && <SenalToque lado={senal.lado} velocidad={velocidadElegida} />}
+            {pista && !pausado && !limpio && indice < 2 && <PistaDeslizar />}
           </div>
         ) : cargando ? (
           <CargandoCelular etiqueta={cargados > 0 ? 'Cargando más videos' : 'Cargando videos'} />
         ) : (
           vacioCelular()
         )}
+        {ayuda && (
+          <AyudaToques
+            alCerrar={() => {
+              memoria.marcarToques();
+              setAyudaPendiente(false);
+              contarInteraccion();
+            }}
+          />
+        )}
         {actual && (
           <EncimaCelular
             elemento={actual}
-            avance={avance}
+            barra={
+              <BarraAvance
+                key={actual.video.id}
+                avance={avance}
+                dura={actual.video.duracion}
+                gruesa={pausado || ayuda}
+                alArrastrar={(si) => {
+                  setArrastrando(si);
+                  if (!si) setInfoVisible(true);
+                  contarInteraccion();
+                }}
+                alLlevar={(fraccion) => mover({ fraccion })}
+                alSumar={(suma) => mover({ suma })}
+              />
+            }
             oculta={oculta}
             premios={premiosDelVideo}
             pausa={pausa}
@@ -646,11 +720,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
         <BotonIcono variante="sobre-video" icono={silencio ? 'silencio' : 'volumen'} etiqueta={silencio ? 'Activar sonido' : 'Silenciar'} onClick={() => setSilencio((s) => !s)} />
         <BotonIcono variante="sobre-video" icono="mas-opciones" etiqueta="Más" aria-haspopup="dialog" deshabilitado={!actual} onClick={() => setMasAbierto(true)} />
       </div>
-      {velocidad === 2 && actual && (
-        <span className="cw-des__rapido" aria-hidden="true">
-          2×
-        </span>
-      )}
+      {velocidad !== 1 && !limpio && actual && <PastillaVelocidad velocidad={velocidad} />}
       {/* Quien no puede deslizar pasa con estos: se ven al llegar con el teclado. */}
       <div className="cw-des__flechas">
         <button className="cl-btn-icono cw-des__circulo" type="button" aria-label="Video anterior" disabled={indice === 0} onClick={() => ir(-1)}>
@@ -666,7 +736,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   return (
     <Marco activa="descubrir" oscuro>
       <section
-        className={`cw-des${celular ? ' cw-des--celular' : ''}${oculta ? ' is-info-oculta' : ''}`}
+        className={`cw-des${celular ? ' cw-des--celular' : ''}${oculta ? ' is-info-oculta' : ''}${celular && limpio ? ' is-limpio' : ''}`}
         aria-label="Videos de rifas"
         onWheel={rueda}
         {...(celular ? deslizar : {})}

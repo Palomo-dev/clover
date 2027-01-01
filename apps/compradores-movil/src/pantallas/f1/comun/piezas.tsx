@@ -7,7 +7,10 @@ import {
   porcentaje,
   temporizador,
   temporizadorHablado,
+  VELOCIDAD_DOBLE,
+  VELOCIDAD_LENTA,
   type Rifa,
+  type VelocidadVideo,
 } from "@clover/datos-compradores";
 import * as Linking from "expo-linking";
 import { useEffect, useState } from "react";
@@ -194,8 +197,9 @@ export function OpcionUnica({ texto, detalle, elegida, onPress, linea = true }: 
 }
 
 /* ---------- Reglas del reproductor de Descubrir (C17) ----------
- * Pedido del usuario (01/12/2026): avance automático, información que se oculta sola, mantener
- * presionado el centro para pausar y los costados para ver a 2×.
+ * Pedido del usuario (01/12/2026 y 31/12/2026): avance automático e información que se oculta sola. Tocar el centro
+ * pausa o sigue, la derecha va más rápido y la izquierda vuelve 5 s. Mantener presionado: el centro pausa, la derecha
+ * va a 2× y la izquierda a 0,5×.
  */
 
 /** La información se oculta a los 4 s de empezar cada video o de la última interacción. */
@@ -204,12 +208,9 @@ export const OCULTAR_INFO_MS = 4000;
 export const MANTENER_MS = 250;
 /** Franja del borde izquierdo que no reacciona, para no pelear con el gesto de volver de iOS. */
 export const BORDE_VOLVER = 24;
-/** Velocidad al mantener presionado un costado. */
-export const VELOCIDAD_RAPIDA = 2;
-
 export type Zona = "izquierda" | "centro" | "derecha";
 
-/** Tercio de la pantalla donde se mantuvo presionado. */
+/** Tercio de la pantalla donde tocó. */
 export function zonaDeToque(x: number, ancho: number): Zona {
   if (ancho <= 0) return "centro";
   if (x < ancho / 3) return "izquierda";
@@ -244,7 +245,8 @@ export function reproduce(activo: boolean, e: Pick<EstadoReproductor, "pausado" 
   return !(e.presionado && zona === "centro");
 }
 
-/** Velocidad efectiva: 2× solo mientras se mantiene un costado. */
-export function velocidadDe(presionado: boolean, zona: Zona | null): 1 | 2 {
-  return presionado && (zona === "izquierda" || zona === "derecha") ? VELOCIDAD_RAPIDA : 1;
+/** A qué velocidad va: la que eligió tocando, o la del costado que mantiene presionado. */
+export function velocidadDe(presionado: boolean, zona: Zona | null, elegida: VelocidadVideo = 1): number {
+  if (!presionado || zona === "centro" || zona === null) return elegida;
+  return zona === "derecha" ? VELOCIDAD_DOBLE : VELOCIDAD_LENTA;
 }
