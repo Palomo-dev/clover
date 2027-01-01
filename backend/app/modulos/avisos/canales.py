@@ -39,6 +39,8 @@ class ProveedorSms(Protocol):
 
     def enviar(self, db: Session, celular: str, texto: str, clave: str) -> str: ...
 
+    # Opcional, `confirmar(clave)`: para los códigos. Lanza `ErrorCanal` si lo rechazaron después de recibirlo.
+
 
 class PushSimulado:
     nombre = "simulado"

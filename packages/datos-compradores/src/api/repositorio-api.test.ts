@@ -1706,6 +1706,8 @@ describe('errores', () => {
       [400, 'CODIGO_VENCIDO', 'codigo_invalido'],
       [429, 'DEMASIADAS_CONSULTAS', 'demasiadas_consultas'],
       [429, 'ESPERA_PARA_REENVIAR', 'demasiadas_consultas'],
+      [422, 'SMS_RECHAZADO', 'codigo_no_enviado'],
+      [503, 'SMS_NO_ENVIADO', 'codigo_no_enviado'],
       [422, 'ALIAS_INVALIDO', 'desconocido'],
     ];
     for (const [estado, codigo, esperado] of casos) {

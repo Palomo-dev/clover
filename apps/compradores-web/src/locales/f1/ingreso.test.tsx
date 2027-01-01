@@ -42,4 +42,15 @@ describe('ingresar', () => {
     expect(await screen.findByText('Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana.')).toBeTruthy();
     expect(screen.queryByText(/Revisa tu conexión/)).toBeNull();
   });
+
+  it('si el proveedor rechaza el SMS dice qué hacer, y no que revise la conexión', async () => {
+    const enviarCodigo = vi.fn(() => Promise.reject(new ErrorDatos('codigo_no_enviado', 'No pudimos enviar el mensaje a ese celular. Revisa el número o usa tu correo.')));
+    repo.actual = { ...crearRepositorioEjemplo(), modo: 'api', ingresoCelular: async () => false, enviarCodigo };
+    render(<FormularioIngreso alTerminar={vi.fn()} textoFinal="Seguir" />);
+    fireEvent.change(await screen.findByLabelText('Correo electrónico'), { target: { value: 'laura@ejemplo.com' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar código' }));
+    expect(await screen.findByText('No pudimos enviar el mensaje a ese celular. Revisa el número o usa tu correo.')).toBeTruthy();
+    expect(screen.queryByText(/Revisa tu conexión/)).toBeNull();
+  });
 });

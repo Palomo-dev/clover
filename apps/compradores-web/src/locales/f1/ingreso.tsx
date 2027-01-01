@@ -31,7 +31,8 @@ const TIPOS: { id: TipoDocumento; texto: string }[] = [
 ];
 
 /** «Hoy ya te enviamos muchos códigos» o «espera un momento» no son la conexión: se dice lo que respondió el servidor. */
-const motivo = (e: unknown): string => (e instanceof ErrorDatos && e.codigo === 'demasiadas_consultas' && e.message ? e.message : ERRORES.conexion);
+const motivo = (e: unknown): string =>
+  e instanceof ErrorDatos && (e.codigo === 'demasiadas_consultas' || e.codigo === 'codigo_no_enviado') && e.message ? e.message : ERRORES.conexion;
 
 const ERRORES = {
   celular: 'Escribe un celular de 10 cifras que empiece por 3.',
