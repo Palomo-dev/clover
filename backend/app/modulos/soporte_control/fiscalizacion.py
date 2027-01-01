@@ -352,6 +352,12 @@ def resumen(db: Session) -> dict[str, Any]:
     autorizadas = [r for r in rifas if r.numero_autorizacion]
     vendido = sum(v for _, v in ventas.values())
     derechos = sum(int(r.derechos_pagados or 0) for r in rifas)
+    # Solo cuenta lo que ya tiene resultado confirmado: una rifa programada o a la venta no es un sorteo realizado.
+    sorteos = db.scalar(
+        select(func.count(func.distinct(Sorteo.rifa_id))).where(
+            Sorteo.rifa_id.in_(ids), Sorteo.estado == EstadoSorteo.CONFIRMADO
+        )
+    )
     ahora = reloj.ahora()
     return {
         "datos_al": ahora,
@@ -359,6 +365,7 @@ def resumen(db: Session) -> dict[str, Any]:
         "rifas_autorizadas": len(autorizadas),
         "ventas": vendido,
         "derechos_pagados": derechos,
+        "sorteos_realizados": int(sorteos or 0),
         "texto": (
             f"Datos al {ahora.strftime('%d/%m/%Y %H:%M')} · {len(autorizadas)} rifas autorizadas · "
             f"Ventas {formato_pesos(vendido)} · Derechos pagados {formato_pesos(derechos)}"

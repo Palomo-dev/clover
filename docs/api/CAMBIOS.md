@@ -17,6 +17,7 @@ video de verdad.
 | `GET /rifador/documentos` y `POST /rifador/documentos/certificado` | `archivo_ref`: el archivo que subió esa persona (certificado, certificación bancaria, póliza). Se baja con `GET /archivos/{ref}/contenido`. `null`: no hay archivo para abrir; la cédula siempre va en `null`. |
 | `GET /rifador/perfil-publico` | `seguidores`: cuántos lo siguen hoy. Antes, siempre `null`. |
 | `GET /rifador/rifas/{codigo}/dia-sorteo` | `redes`: solo las que están conectadas a la transmisión. |
+| `GET /fiscalizacion/resumen` | `sorteos_realizados`: rifas con resultado confirmado. Antes el panel contaba también las que seguían a la venta. |
 | `GET /admin/rifas/{codigo}` | `rifador.certificado_ref` y `tramites[].documento_ref`: la referencia del archivo guardado, o `null`. |
 | `GET /admin/transparencia/lotes/{codigo}` | `comprobacion`: `{boletos, validos, comprobado_en}`, comprobados uno por uno al pedirlo. Reemplaza a `boletos_validos`, que era una frase fija. |
 | Transmisiones (`/admin/transparencia/transmisiones/{codigo}`, `/autoridad/transmisiones`, `GET /rifas/{codigo}/sorteo-en-vivo`) | Sin video de verdad no hay señal ni audiencia: `audiencia` y la calidad llegan en `null` y `conectados` en 0. Antes salían cifras calculadas. |

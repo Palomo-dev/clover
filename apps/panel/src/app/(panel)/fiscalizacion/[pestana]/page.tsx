@@ -156,8 +156,10 @@ export default async function Fiscalizacion({ params, searchParams }: { params: 
           repo.fiscalDerechos(token, { desde: f.filtro.desde, hasta: f.filtro.hasta, porPagina: 1 }),
         ]);
         const s = exigir(sorteos).filas;
+        // Con el servidor, los resultados confirmados; la tabla también trae las que siguen a la venta.
+        const hechos = resumen.sorteosRealizados;
         cifras = (
-          <CifrasFiscales r={resumen} derechos={tasaDerechos(exigir(derechos).filas.elementos[0])} sorteos={s.total} conActa={s.elementos.filter((x) => x.actaDisponible).length} />
+          <CifrasFiscales r={resumen} derechos={tasaDerechos(exigir(derechos).filas.elementos[0])} sorteos={hechos ?? s.total} conActa={hechos ?? s.elementos.filter((x) => x.actaDisponible).length} />
         );
       }
     }

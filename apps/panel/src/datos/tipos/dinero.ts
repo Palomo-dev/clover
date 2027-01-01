@@ -1489,6 +1489,8 @@ export interface ResumenFiscalizacion {
   rifasAutorizadas: number;
   ventas: Pesos;
   derechosPagados: Pesos;
+  /** Rifas con resultado confirmado; cada una tiene su acta. */
+  sorteosRealizados?: number;
 }
 
 export interface FilaFiscalRifa {
