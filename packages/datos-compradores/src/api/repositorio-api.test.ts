@@ -96,6 +96,7 @@ const ficha: C.FichaSalida = {
     en_clover_desde: '03/2025',
     rifas_realizadas: 12,
     premios_entregados: 12,
+    seguidores: 318,
     id: RIFADOR_MOTO,
   },
   reglas: [

@@ -123656,6 +123656,12 @@
             "type": "integer",
             "title": "Premios Entregados"
           },
+          "seguidores": {
+            "type": "integer",
+            "title": "Seguidores",
+            "description": "Cuántas personas lo siguen, con cuenta activa",
+            "default": 0
+          },
           "id": {
             "anyOf": [
               {

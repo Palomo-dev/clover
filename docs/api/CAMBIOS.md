@@ -6,6 +6,14 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · Cuántos siguen al rifador, en la ficha de la rifa (CM, CW)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /rifas/{codigo}` | `rifador.seguidores`: cuántas personas con cuenta activa lo siguen. Antes la ficha decía siempre 0. |
+
 ## 01/01/2027 · Lo que recaudó la pasarela, en el desembolso (P)
 
 Sin migración. Aditivo.

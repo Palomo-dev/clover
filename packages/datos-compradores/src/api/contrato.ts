@@ -5158,6 +5158,8 @@ export interface RifadorFicha {
   en_clover_desde: string | null;
   rifas_realizadas: number;
   premios_entregados: number;
+  /** Cuántas personas lo siguen, con cuenta activa. */
+  seguidores?: number;
   /** Código público y estable del rifador («US-100214») */
   id?: string | null;
 }

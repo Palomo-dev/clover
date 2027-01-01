@@ -37,6 +37,7 @@ from app.modulos.rifas import azar, busqueda, ciclo, lugares, premios, reglas, v
 from app.modulos.rifas import garantias as garantias_rifa
 from app.modulos.rifas import servicio as srv
 from app.modulos.rifas.modelos import EstadoRifa, EvidenciaRifa, ModoPoliza, PremioRifa, Rifa, TipoEvidencia
+from app.modulos.social_contenido import relaciones
 from app.modulos.sorteos import fechas
 
 E = EstadoRifa
@@ -552,6 +553,7 @@ def ficha(db: Session, codigo: str, persona: LugarPersona | None = None) -> dict
             "en_clover_desde": f"{srv.bogota(perfil.creado_en):%m/%Y}" if perfil and perfil.creado_en else None,
             "rifas_realizadas": cifras.realizadas(db, perfil) if perfil else 0,
             "premios_entregados": cifras.entregados(db, perfil) if perfil else 0,
+            "seguidores": relaciones.contar_seguidores(db, rifa.rifador_id),
         },
         "reglas": reglas_ficha,
         "juego_responsable": srv.JUEGO_RESPONSABLE,

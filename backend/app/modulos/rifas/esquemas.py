@@ -964,6 +964,7 @@ class RifadorFicha(BaseModel):
     en_clover_desde: str | None
     rifas_realizadas: int
     premios_entregados: int
+    seguidores: int = Field(default=0, description="Cuántas personas lo siguen, con cuenta activa")
 
 
 class Regla(BaseModel):
