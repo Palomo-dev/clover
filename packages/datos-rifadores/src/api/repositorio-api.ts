@@ -14,7 +14,7 @@ import { REGLAS } from '../ejemplo/datos';
 import { ciudadCorta } from '../ciudad';
 import { cifrasBoleto, fijarMoneda, nombreMes } from '../formato';
 import { nombrePropio } from '../lugar';
-import { ErrorRepositorio, type BloqueNumeros, type DatosCuenta, type DatosPersona, type MapaNumeros, type RepositorioRifadores } from '../repositorio';
+import { ErrorRepositorio, type BloqueNumeros, type DatosCuenta, type DatosPersona, type MapaNumeros, type RepositorioRifadores, type ResultadoPago } from '../repositorio';
 import type {
   ArchivoParaSubir,
   ArchivoSubido,
@@ -149,6 +149,7 @@ export const OPERACIONES_API = [
   'guardarBorrador',
   'descartarBorrador',
   'pagarYEnviar',
+  'resultadoPagoPrevio',
   'obtenerRifa',
   'corregirRifa',
   'publicarRifa',
@@ -252,6 +253,11 @@ export interface OpcionesApi {
    * Los bytes de un archivo del teléfono. En Expo hace falta: su `fetch` no manda `{uri}` y la subida falla antes de salir.
    */
   leerArchivo?: (uri: string) => Promise<Uint8Array>;
+  /** Lleva a la página de la pasarela. En la web se sale de esta pestaña y la pasarela devuelve al resumen de la rifa. */
+  abrirPasarela?: (url: string, referencia: string) => Promise<void>;
+  /** Para pruebas: cuánto se espera al banco y cada cuánto se pregunta. */
+  esperaPagoMs?: number;
+  intervaloPagoMs?: number;
   /** fetch inyectable para pruebas. */
   fetch?: typeof fetch;
   /**
@@ -1344,6 +1350,28 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     return { vendidos: fila?.vendidos ?? 0, reservados: 0 };
   }
 
+  /** Solo la pasarela dice si un pago pasó: se le pregunta al servidor hasta que lo sepa o se acabe la espera. */
+  async function comoQuedoElPago(codigo: string, referencia: string): Promise<{ rifa: Rifa; pago: ResultadoPago }> {
+    const limite = Date.now() + (opciones.esperaPagoMs ?? 20_000);
+    for (;;) {
+      const p = await conSesion<C.EstadoDePago>(`/pagos/${encodeURIComponent(referencia)}`);
+      if (p.estado === 'pendiente' && Date.now() < limite) {
+        await new Promise((listo) => setTimeout(listo, opciones.intervaloPagoMs ?? 1500));
+        continue;
+      }
+      const pago: ResultadoPago = {
+        aprobado: p.estado === 'aprobado',
+        referencia,
+        simulado: !/^https?:/.test(p.url_pasarela ?? 'https:'),
+        ...(p.estado === 'pendiente' ? { pendiente: true as const } : {}),
+        monto: p.monto,
+        medio: p.medio,
+        ...(p.resuelto_en ? { pagadoEn: p.resuelto_en } : {}),
+      };
+      return { rifa: await rifa(codigo), pago };
+    }
+  }
+
   async function rifa(codigo: string): Promise<Rifa> {
     const [d, c] = await Promise.all([detalle(codigo), conteo(codigo)]);
     return rifaDesdeDetalle(d, c);
@@ -1795,14 +1823,32 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
         await conSesion(`${base}/envio`, { method: 'POST', json: { confirma_veracidad: true, acepta_reglamento: true } });
         return { rifa: await rifa(borradorId), pago: { aprobado: true, referencia: '', simulado: e.es_ensayo, sinPago: true } };
       }
-      const pago = await conSesion<C.PagoPrevioCreado>(`${base}/pago-previo`, {
-        method: 'POST',
-        json: { medio: medio.toLowerCase(), confirma_veracidad: true, acepta_reglamento: true },
-      });
-      // La pasarela es simulada: en ensayo se aprueba el pago con el adaptador de ensayo.
-      if (e.es_ensayo) await conSesion(`/ensayo/pasarela/${encodeURIComponent(pago.referencia)}/resultado`, { method: 'POST', json: { resultado: 'aprobado' } });
-      return { rifa: await rifa(borradorId), pago: { aprobado: true, referencia: pago.referencia, simulado: e.es_ensayo } };
+      let referencia: string;
+      let url: string | null;
+      try {
+        const nuevo = await conSesion<C.PagoPrevioCreado>(`${base}/pago-previo`, {
+          method: 'POST',
+          json: { medio: medio.toLowerCase(), confirma_veracidad: true, acepta_reglamento: true },
+        });
+        referencia = nuevo.referencia;
+        url = nuevo.url_pasarela;
+      } catch (error) {
+        // Ya había un pago abierto: se sigue con ese, para no cobrar dos veces.
+        const previa = error instanceof ErrorApi && error.codigoApi === 'PAGO_PREVIO_PENDIENTE' ? (await detalle(borradorId)).pago_previo?.referencia : null;
+        if (!previa) throw error;
+        referencia = previa;
+        url = (await conSesion<C.EstadoDePago>(`/pagos/${encodeURIComponent(previa)}`)).url_pasarela;
+      }
+      if (url && /^https?:/.test(url)) {
+        if (!opciones.abrirPasarela) throw new ErrorRepositorio('no-disponible', 'Aquí no se puede abrir la página de pagos.');
+        await opciones.abrirPasarela(url, referencia);
+      } else if (e.es_ensayo) {
+        // Sin una pasarela de verdad, quien paga decide el final del pago.
+        await conSesion(`/ensayo/pasarela/${encodeURIComponent(referencia)}/resultado`, { method: 'POST', json: { resultado: 'aprobado' } });
+      }
+      return comoQuedoElPago(borradorId, referencia);
     },
+    resultadoPagoPrevio: (rifaId, referencia) => comoQuedoElPago(rifaId, referencia),
     corregirRifa: async (id, evidenciaId, archivo, datos) => {
       const base = rutaRifa(id);
       if (archivo || datos) {

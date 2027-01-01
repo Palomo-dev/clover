@@ -389,6 +389,13 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         : { aprobado: true, referencia: nuevoId('PG'), simulado: true };
       return esperar({ rifa, pago });
     },
+    resultadoPagoPrevio: (id, referencia) => {
+      try {
+        return esperar({ rifa: buscarRifa(id), pago: { aprobado: true, referencia, simulado: true } });
+      } catch (e) {
+        return Promise.reject(e);
+      }
+    },
     obtenerRifa: (id) => {
       try {
         return esperar(buscarRifa(id));

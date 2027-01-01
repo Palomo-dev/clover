@@ -6,6 +6,15 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · El rifador vuelve al resumen después de pagar por adelantado (RW)
+
+Sin migración.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /pagos/{referencia}/vuelta` | Con el pago por adelantado de una rifa, la pasarela devuelve a `/crear/resumen?rifa=RF-…&pago=PG-…` (antes, a `/rifas`). Ahí se pregunta `GET /pagos/{referencia}` y se dice si se aprobó, si el banco lo está confirmando o si no pasó. |
+| `POST /rifador/rifas/{codigo}/pago-previo` | No cambia, pero la app ya no da el pago por aprobado: abre `url_pasarela` y espera lo que diga la pasarela. |
+
 ## 01/01/2027 · Cuántos siguen al rifador, en la ficha de la rifa (CM, CW)
 
 Sin migración. Aditivo.
