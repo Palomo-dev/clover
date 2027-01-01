@@ -100,7 +100,7 @@ def _de_centavos(centavos: Any) -> int | None:
 class PasarelaWompi:
     nombre = "wompi"
     real = True
-    medios = frozenset({"pse", "tarjeta", "nequi"})
+    medios = frozenset({"pse", "tarjeta", "nequi", "daviplata"})
 
     def __init__(self, transporte: Transporte | None = None) -> None:
         self._transporte = transporte or transporte_urllib
@@ -158,8 +158,8 @@ class PasarelaWompi:
     @staticmethod
     def _alcanza(medio: str, pagador: Pagador) -> bool:
         """Wompi pide el correo para cobrar, y en PSE además la cédula y el celular. Sin ellos se paga en su página,
-        que los pregunta."""
-        if not pagador.correo:
+        que los pregunta. Daviplata se paga allá: pide un código por mensaje de texto."""
+        if not pagador.correo or medio == "daviplata":
             return False
         return medio != "pse" or bool(
             pagador.tipo_documento == "cc" and pagador.documento and pagador.celular and pagador.nombre

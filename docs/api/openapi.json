@@ -115927,6 +115927,14 @@
             "type": "array",
             "title": "Parametros"
           },
+          "medios_que_se_cobran": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Medios Que Se Cobran",
+            "description": "De los de `medios_pago`, los que hoy cobra alguna pasarela: los que se le ofrecen a quien compra"
+          },
           "tamanos_rifa": {
             "items": {
               "$ref": "#/components/schemas/TamanoSalida"
@@ -115938,6 +115946,7 @@
         "type": "object",
         "required": [
           "parametros",
+          "medios_que_se_cobran",
           "tamanos_rifa"
         ],
         "title": "ParametrosSalida"

@@ -115,6 +115,15 @@ def test_lo_que_falta_en_la_cuenta_sale_del_registro(cliente, db, esc, mesa, qui
         assert mesa.cobros[0]["customer_data"]["phone_number"] == "573009998877"
 
 
+def test_daviplata_se_ofrece_y_se_paga_en_la_pagina_de_wompi(cliente, esc, mesa, quien):
+    reserva = _reserva(cliente, esc)
+    assert "daviplata" in cliente.get("/parametros").json()["medios_que_se_cobran"]
+    assert not _formulario(cliente, esc, reserva, "daviplata")["dentro"]
+    r = cliente.post(f"/reservas/{reserva}/pagos", json={"medio": "daviplata"}, headers=esc.laura.h)
+    assert r.status_code == 201, r.text
+    assert r.json()["url_pasarela"].startswith("https://checkout.wompi.co/p/?")
+
+
 def test_si_wompi_no_da_el_formulario_queda_su_pagina(cliente, esc, mesa, quien):
     mesa.sin_comercio = True
     assert _formulario(cliente, esc, _reserva(cliente, esc), "tarjeta") == {

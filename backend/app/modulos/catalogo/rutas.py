@@ -142,6 +142,9 @@ class TamanoSalida(BaseModel):
 
 class ParametrosSalida(BaseModel):
     parametros: list[ParametroSalida]
+    medios_que_se_cobran: list[str] = Field(
+        description="De los de `medios_pago`, los que hoy cobra alguna pasarela: los que se le ofrecen a quien compra"
+    )
     tamanos_rifa: list[TamanoSalida]
 
 
@@ -176,6 +179,7 @@ def _tamanos(db: Session) -> list[TamanoSalida]:
 )
 def parametros(db: Session = Depends(obtener_db)) -> ParametrosSalida:
     return ParametrosSalida(
+        medios_que_se_cobran=pasarela.medios_que_se_cobran(servicio.parametros(db).medios_pago),
         parametros=[
             ParametroSalida(
                 clave=p.clave,

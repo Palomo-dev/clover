@@ -16,6 +16,7 @@ Sin migración. Aditivo: sin `cobro`, todo sigue como antes.
 | `POST /reservas/{id}/pagos` | `cobro`: la pasarela que dijo el formulario, `acepta: true` y, según el medio, `token` y `cuotas`, `celular`, o `banco` y `persona`. El número de la tarjeta va del dispositivo a la pasarela: Clover solo recibe el código y rechaza un `token` que parezca una tarjeta. |
 | Errores de ese envío | `DATOS_DEL_PAGO` (422): falta algo y no se creó el pago. `PASARELA_CAMBIO` (409): se pide otra vez el formulario. |
 | `GET /reservas/{id}/resultado` | `url_banco`: la página del banco para PSE; aparece unos segundos después y se abre una vez. Mientras se espera, el servidor le pregunta a la pasarela sin aguardar su aviso. |
+| `GET /parametros` | `medios_que_se_cobran`: de los medios puestos en `medios_pago`, los que hoy cobra alguna pasarela. Son los que se le ofrecen a quien compra. |
 
 ## 01/01/2027 · Notificaciones en las dos webs (CW, RW)
 

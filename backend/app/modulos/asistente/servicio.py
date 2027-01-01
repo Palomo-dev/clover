@@ -35,6 +35,7 @@ from app.modulos.catalogo import servicio as catalogo
 from app.modulos.juego_responsable import comun as control
 from app.modulos.jugadores import lugar as lugar_persona
 from app.modulos.jugadores import servicio as jugadores
+from app.modulos.pagos import pasarela as pagos_pasarela
 from app.modulos.rifas import ciclo, lugares
 from app.modulos.rifas import servicio as rifas
 
@@ -824,7 +825,8 @@ def _ejecutar_accion(
         if len(textos_numeros) > boletos.EN_LISTA:
             numeros += f" y {len(textos_numeros) - boletos.EN_LISTA} más"
         params = catalogo.parametros(db)
-        medios = [{"clave": c, "nombre": boletos.MEDIOS_PAGO.get(c, (c.upper(), ""))[0]} for c in params.medios_pago]
+        se_cobran = pagos_pasarela.medios_que_se_cobran(params.medios_pago)
+        medios = [{"clave": c, "nombre": boletos.MEDIOS_PAGO.get(c, (c.upper(), ""))[0]} for c in se_cobran]
         bloques = [
             {"tipo": "temporizador", "reserva_id": reserva["id"], "expira_en": reserva["expira_en"].isoformat()},
             {

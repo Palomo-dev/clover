@@ -3761,6 +3761,8 @@ export interface ParametroSalida {
 
 export interface ParametrosSalida {
   parametros: ParametroSalida[];
+  /** De los de `medios_pago`, los que hoy cobra alguna pasarela: los que se le ofrecen a quien compra */
+  medios_que_se_cobran: string[];
   tamanos_rifa: TamanoSalida[];
 }
 

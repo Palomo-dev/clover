@@ -530,7 +530,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PARAMETRO_NO_SIMULABLE` | Solo se prueban los mínimos en porcentaje de esta área. | revision_automatica |  |
 | `PARTIDAS_ABIERTAS` | Falta{'n' if abiertas > 1 else ''} {abiertas} partida{'s' if abiertas > 1 else ''} por resolver. | dinero_entrega |  |
 | `PARTIDA_NO_ENCONTRADA` | No encontramos esa partida en esta rifa. | dinero_entrega |  |
-| `PASARELA_CAMBIO` | Este medio de pago cambió. Vuelve a intentarlo. | pagos |  |
+| `PASARELA_CAMBIO` | Este medio de pago cambió. Vuelve a intentarlo. | pagos | en, pt |
 | `PASARELA_NO_CONFIGURADA` | Todavía no hay pasarela de pagos real configurada. | pagos | en, pt |
 | `PASARELA_NO_RESPONDE` | La pasarela no entregó el reporte del día. Intenta más tarde. | dinero_entrega, pagos |  |
 | `PASO_EQUIVOCADO` | Ese no es el paso que sigue. | identidad |  |
