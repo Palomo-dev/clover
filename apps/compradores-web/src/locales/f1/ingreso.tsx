@@ -15,6 +15,7 @@ import {
   type TipoDocumento,
 } from '@clover/datos-compradores';
 import { BarraPasos, Campo, Casilla, Entrada, Icono, Segmentado } from '@clover/ui-web';
+import { EnlaceDocumento } from '@/datos/documentos';
 import { useIngresoCelular } from '@/datos/ingreso-celular';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { AvisoLinea, Boton, Enlace, TituloGrande } from '@/locales/cuenta-celular/piezas';
@@ -586,7 +587,8 @@ export function FormularioIngreso({
               'terminos',
               <>
                 Acepto los{' '}
-                <a className="cl-enlace" href="/perfil/cuenta#terminos" target="_blank" rel="noreferrer">
+                {/* Quien se registra todavía no tiene cuenta: las dos salen sin pedirla, y el formulario sigue abierto. */}
+                <a className="cl-enlace" href="/perfil/cuenta/terminos" target="_blank" rel="noreferrer">
                   Términos y condiciones
                 </a>
                 .
@@ -596,9 +598,9 @@ export function FormularioIngreso({
               'datos',
               <>
                 Autorizo el tratamiento de mis datos según la{' '}
-                <a className="cl-enlace" href="/perfil/cuenta#datos" target="_blank" rel="noreferrer">
+                <EnlaceDocumento className="cl-enlace" ejemplo="/ejemplo/tratamiento-de-datos.pdf" api="/legales/politica-datos.pdf">
                   Política de datos
-                </a>
+                </EnlaceDocumento>
                 .
               </>,
             )}

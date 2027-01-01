@@ -166,6 +166,14 @@ describe("C5 · Registro o ingreso", () => {
     await pintar(<Retomar />, { repositorio: repo });
     await fireEvent.press(await screen.findByLabelText("por terminar"));
     expect(await screen.findByText("Crea tu cuenta")).toBeTruthy();
+    // Los textos legales se leen antes de aceptar: abrirlos no marca la casilla.
+    Object.assign(repo, { modo: "api" });
+    const descargar = jest.spyOn(repo, "descargar").mockRejectedValue(new Error("sin red"));
+    await fireEvent.press(screen.getByText("Términos y condiciones"));
+    await waitFor(() => expect(descargar).toHaveBeenLastCalledWith("/legales/terminos.pdf"));
+    await fireEvent.press(screen.getByText("Política de datos"));
+    await waitFor(() => expect(descargar).toHaveBeenLastCalledWith("/legales/politica-datos.pdf"));
+    for (const casilla of screen.getAllByRole("checkbox")) expect(casilla.props.accessibilityState.checked).toBe(false);
     await fireEvent.changeText(screen.getByLabelText("Nombres"), "Laura");
     await fireEvent.changeText(screen.getByLabelText("Apellidos"), "Restrepo");
     await fireEvent.changeText(screen.getByLabelText("Número de documento"), "1000004821");

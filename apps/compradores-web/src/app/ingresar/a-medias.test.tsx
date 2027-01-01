@@ -69,6 +69,19 @@ describe('registro a medias', () => {
     await waitFor(() => expect(ruta.replace).toHaveBeenCalled());
   });
 
+  it('lee los textos legales sin tener cuenta y sin perder el formulario', async () => {
+    const descargar = vi.fn(async () => Promise.reject(new Error('sin red')));
+    ponerRepositorio({ ...crearRepositorioEjemplo({ sesionIniciada: false }), modo: 'api', sesion: async () => actual, descargar });
+    await abrir(<PaginaIngresar />);
+    const terminos = await screen.findByRole('link', { name: 'Términos y condiciones' });
+    // `/perfil/cuenta` pide cuenta y devolvía a este mismo formulario.
+    expect(terminos.getAttribute('href')).toBe('/perfil/cuenta/terminos');
+    expect(terminos.getAttribute('target')).toBe('_blank');
+    fireEvent.click(screen.getByRole('link', { name: 'Política de datos' }));
+    await waitFor(() => expect(descargar).toHaveBeenCalledWith('/legales/politica-datos.pdf'));
+    for (const c of screen.getAllByRole('checkbox')) expect((c as HTMLInputElement).checked).toBe(false);
+  });
+
   it('puede entrar con otro número', async () => {
     await abrir(<PaginaIngresar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Cambiar número' }));
