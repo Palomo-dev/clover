@@ -181,6 +181,16 @@ describe('TecladoDelCelular', () => {
       expect([alFinal(bandeja), raiz.dataset['bandeja'], raiz.style.getPropertyValue('--cl-alto-bandeja')]).toEqual([false, undefined, '']);
     });
 
+    it('la que aparece cuando ya se está escribiendo, también', async () => {
+      const { campo, bandeja, container } = conBandeja();
+      bandeja.remove();
+      await escribir(campo);
+      container.append(bandeja);
+      campo.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((listo) => setTimeout(listo, 120));
+      expect([alFinal(bandeja), raiz.dataset['bandeja']]).toEqual([true, '']);
+    });
+
     it('si cuelga de otra caja, se corre hasta el final', async () => {
       const { campo, bandeja } = conBandeja();
       lugar(document.body, 0, 900);

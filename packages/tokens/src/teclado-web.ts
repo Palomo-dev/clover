@@ -272,7 +272,17 @@ export function vigilarTeclado(bandejas = ''): () => void {
     reloj = setTimeout(mostrarCampo, 120);
   };
 
+  /** «Guardar» y otros botones aparecen o se van cuando ya se está escribiendo. */
+  let revisar: ReturnType<typeof setTimeout> | undefined;
+  const alCambiar = () => {
+    if (!abierto) return;
+    clearTimeout(revisar);
+    revisar = setTimeout(() => abierto && ponerAlFinal(), 80);
+  };
+
   medir();
+  document.addEventListener('input', alCambiar);
+  document.addEventListener('click', alCambiar);
   vista.addEventListener('resize', pedir);
   vista.addEventListener('scroll', pedir);
   document.addEventListener('focusin', enfocar);
@@ -291,7 +301,10 @@ export function vigilarTeclado(bandejas = ''): () => void {
     document.removeEventListener('touchend', alSoltar);
     vista.removeEventListener('scroll', alBajar);
     window.removeEventListener('scroll', alBajar);
+    document.removeEventListener('input', alCambiar);
+    document.removeEventListener('click', alCambiar);
     clearTimeout(quieta);
+    clearTimeout(revisar);
     quitarDelFinal();
     cancelAnimationFrame(cuadro);
     clearTimeout(reloj);
