@@ -37,7 +37,7 @@ from app.modulos.rifas import premios
 from app.modulos.rifas.modelos import EstadoPremio, EvidenciaRifa, PremioRifa, Rifa, TipoEvidencia
 from app.modulos.social_contenido import comun, conversion, cruce, tarjetas
 from app.modulos.social_contenido.adaptador_video import PENDIENTE, servicio_video
-from app.modulos.social_contenido.escucha import dicho, voz
+from app.modulos.social_contenido.escucha import dicho, temas, voz
 from app.modulos.social_contenido.modelos import (
     EstadoReconocimiento,
     EstadoVideo,
@@ -317,6 +317,11 @@ def _esperados(db: Session, rifa_id: uuid.UUID) -> list[reconocer.Premio]:
     ]
 
 
+def _de_que_habla(frases: list[tuple[int, str]]) -> list[list[Any]]:
+    """Para qué dice que sirve el premio, con los segundos. Solo lo usa Descubrir."""
+    return [[t.codigo, t.seguridad_pb, list(t.segundos)] for t in temas.de_frases(frases)]
+
+
 def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None, copia: str | None = None) -> None:
     ahora = reloj.ahora()
     db.execute(
@@ -336,6 +341,8 @@ def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None, copia: str
     palabras = oido.palabras if oido is not None and oido.habla else ()
     hallados = dicho.en_voz(palabras)
     letreros = dicho.letreros(visto.pantalla)
+    lineas = dicho.renglones(palabras, hallados)
+    frases = [(x["inicio"], "".join(t["texto"] for t in x["trozos"])) for x in lineas]
     minimo = int(comun.parametro(db, "soc_reconocer_minimo_pb"))
     fila.estado = "listo"
     fila.visto = {
@@ -351,6 +358,7 @@ def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None, copia: str
         "codigos": list(mirado.codigos),
         "copia": copia,
         "voz": None if oido is None else {"habla": oido.habla, "claro_pb": oido.claro_pb},
+        "temas": _de_que_habla([*frases, *((x["inicio"], x["texto"]) for x in letreros)]),
         "hallados": [[h.tipo, h.frase, h.segundo] for h in hallados],
         "leidos": [[h.tipo, h.frase, x["inicio"]] for x in letreros for h in dicho.en_texto(x["texto"])],
     }
@@ -359,7 +367,7 @@ def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None, copia: str
     video.analisis = {
         "transcripcion": " ".join(p.texto for p in palabras),
         "texto_en_pantalla": visto.letreros,
-        "lineas": dicho.renglones(palabras, hallados),
+        "lineas": lineas,
         "letreros": letreros,
         "analizado_en": ahora.isoformat(),
     }

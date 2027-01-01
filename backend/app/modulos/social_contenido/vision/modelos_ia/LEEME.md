@@ -94,6 +94,25 @@ Medido el 2026-12-30, sin videos reales de rifadores:
 El promedio de cada video queda guardado en 768 números. Con 3 rifas que le gustaron, `../../orden.py` sube las que se parecen. Con 3.983 fotos de
 119 modelos y personas simuladas, entre los 8 primeros acierta 38 % en vez de 26 % (al azar, 17 %). Falta medirlo con gente de verdad.
 
+## Lo que se aprende de todos juntos
+
+`../../red_gustos.py`. Cada noche aprende cuánto valen seis pistas (la categoría, la imagen y para qué sirve el premio, de siempre y de este rato) y se
+examina con lo que cada persona vio el último día. Ensayado el 2027-01-01 con 900 personas **simuladas** y 400 videos, con fotos y frases de verdad:
+de cada pareja de un video que vio entero y uno que no, cuántas veces puso primero el que vio.
+
+| Aprendió de | La forma de hoy | Con lo aprendido | Lo máximo posible |
+| --- | --- | --- | --- |
+| 50 personas | 69 % | 73 % | 85 % |
+| 150 | 68 % | 74 % | 87 % |
+| 300 | 65 % | 71 % | 86 % |
+| 800 | 68 % | 73 % | 89 % |
+
+- Sin los temas de la voz queda en 69 a 72 %: casi la mitad de lo que mejora viene de ahí.
+- **Se probó una red de dos lados con capas ocultas y no sumó nada** (73,9 % con ella y sin ella); sola perdía contra la forma de hoy. Tampoco sumó
+  pasar la voz a números (`sentido.numeros`). La gente simulada no tiene gustos que se contagien entre productos; la de verdad quizá sí. Hay que
+  repetir la comparación cuando haya unas semanas de uso real.
+- Son personas inventadas: dicen que funciona, no cuánto va a mejorar. Por eso está apagada hasta que una prueba con 5 de cada 100 lo muestre.
+
 ## Qué no distingue
 
 Un carro o una moto eléctricos se ven como los demás: solo cuentan si el rifador lo escribió. Dos productos iguales en el mismo combo tampoco se

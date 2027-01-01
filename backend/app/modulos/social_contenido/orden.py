@@ -16,6 +16,9 @@
 
 Lo que la persona ya vio sale después de todo lo que no ha visto, con sus mismos puntos: no desaparece.
 
+Si a la persona le tocó una prueba con la red (`red_gustos.py`), la mitad de «le gusta» la pone la red, y uno de cada
+diez puestos es para un video de estreno: nuevo, que casi nadie ha visto y de lo que más le puede gustar.
+
 Nunca salen más de dos videos seguidos del mismo rifador si hay otros, y uno de cada diez es de algo distinto a lo de
 siempre. Nadie paga por salir primero. Entre los que le gustan igual y quedan casi iguales (`CASI` puntos o menos), cuál
 va antes cambia con cada persona y cada vez que abre: si no, a todos les saldrían los mismos y los demás no los vería
@@ -42,7 +45,7 @@ from app.modulos.catalogo import servicio as catalogo
 from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.rifas import lugares, premios
 from app.modulos.rifas.modelos import EstadoRifa, PremioRifa, Rifa
-from app.modulos.social_contenido import comun, prueba_orden, relaciones
+from app.modulos.social_contenido import comun, prueba_orden, red_gustos, relaciones
 from app.modulos.social_contenido.gustos import Gusto
 from app.modulos.social_contenido.modelos import (
     Descarte,
@@ -62,6 +65,8 @@ VENTANA = 30  # cuántos se comparan para elegir el siguiente
 CASI = 4.0  # puntos: con esta diferencia o menos son casi iguales; menos que cambiar de rifador o de categoría (5)
 SEGUIDOS = 2
 CADA_DISTINTO = 10
+ESTRENO_VISTAS = 30  # con más, ya no es de estreno
+PUESTO_ESTRENO = 4  # el quinto de cada diez
 MINUTOS_COMPARTIDA = 5
 QUEDA = Decimal("0.3")
 # Cuánto pesa cada cosa en el detalle, y cuánto puede mover el detalle al gusto por la categoría.
@@ -99,7 +104,9 @@ def pesos(db: Session) -> dict[str, float]:
 def pesos_para(db: Session, visor: Usuario | None, entrar: bool = False) -> dict[str, float]:
     """Los de todos o, si a esta persona le tocó la prueba en curso, los que se prueban."""
     probados = prueba_orden.pesos_de(db, visor, entrar)
-    return pesos(db) if probados is None else {k: float(probados[k]) for k in PARTES}
+    if probados is None:
+        return pesos(db)
+    return {k: float(probados[k]) for k in PARTES} | ({"red": 1.0} if probados.get("red") else {})
 
 
 def filtros_publicos(visor_id: uuid.UUID | None, donde: LugarPersona | None = None) -> list[Any]:
@@ -341,11 +348,47 @@ def _por_parecido(db: Session, filas: list[Fila], gusto: Gusto, tope: float) -> 
     filas.sort(key=lambda f: f.base, reverse=True)
 
 
-def _acomodar(filas: list[Fila], distintos: list[Fila], peso_variedad: float, semilla: str = "") -> list[Fila]:
+def _con_la_red(db: Session, filas: list[Fila], gusto: Gusto, visor_id: uuid.UUID, tope: float) -> bool:
+    """La mitad de «le gusta» la pone la red. Lo que la persona pidió ver menos no sube."""
+    notas = red_gustos.para(db, visor_id, [f.video_id for f in filas]) if tope > 0 else None
+    if notas is None:
+        return False
+    hoy = np.array([f.partes["gusto"] / tope for f in filas])
+    for f, n in zip(filas, red_gustos.mezclar(hoy, notas), strict=True):
+        antes = f.partes["gusto"]
+        nuevo = round(tope * float(n), 4)
+        f.partes["gusto"] = min(antes, nuevo) if f.categoria in gusto.menos else nuevo
+        f.base += Decimal(str(round(f.partes["gusto"] - antes, 4)))
+    filas.sort(key=lambda f: f.base, reverse=True)
+    return True
+
+
+def _de_estreno(db: Session, filas: list[Fila]) -> list[Fila]:
+    """Los nuevos que casi nadie ha visto, primero los que más le pueden gustar: uno por cada diez de la lista."""
+    nuevos = [f for f in filas if f.partes["nueva"] > 0 and f.base > -YA_VISTO / 2]
+    vistos: dict[uuid.UUID, int] = dict(
+        db.execute(
+            select(Vista.video_id, func.count())
+            .where(Vista.video_id.in_([f.video_id for f in nuevos]))
+            .group_by(Vista.video_id)
+        ).all()
+    )
+    pocos = [f for f in nuevos if vistos.get(f.video_id, 0) < ESTRENO_VISTAS]
+    return sorted(pocos, key=lambda f: f.partes["gusto"], reverse=True)[: -(-len(filas) // 10)]
+
+
+def _acomodar(
+    filas: list[Fila],
+    distintos: list[Fila],
+    peso_variedad: float,
+    semilla: str = "",
+    estrenos: list[Fila] | None = None,
+) -> list[Fila]:
     """Suma la variedad y evita más de dos seguidos del mismo rifador, sin sacar a nadie de la lista. `semilla`: con
     qué se decide entre los casi iguales."""
     suerte = random.Random(semilla)
     quedan, aparte = [(f, float(f.base), suerte.random()) for f in filas], list(distintos)
+    por_estrenar = list(estrenos or [])
     salida: list[Fila] = []
     while quedan or aparte:
         ultimos = [x.rifador_id for x in salida[-SEGUIDOS:]]
@@ -358,6 +401,14 @@ def _acomodar(filas: list[Fila], distintos: list[Fila], peso_variedad: float, se
             elegido.partes["variedad"] = peso_variedad
             salida.append(elegido)
             continue
+        if por_estrenar and len(salida) % 10 == PUESTO_ESTRENO:
+            ya = {f.video_id for f in salida}
+            por_estrenar = [f for f in por_estrenar if f.video_id not in ya]
+            estreno = next((f for f in por_estrenar if f.rifador_id != cansa), None)
+            if estreno is not None:
+                quedan = [q for q in quedan if q[0] is not estreno]
+                salida.append(estreno)
+                continue
         rifadores = {x.rifador_id for x in salida[-3:]}
         categorias = {x.categoria for x in salida[-3:]}
         pueden: list[tuple[float, float, int, float, float]] = []  # puntos, suerte, dónde está, variedad, gusto
@@ -420,8 +471,13 @@ def ordenar(
         fuera = {f.video_id for f in distintos}
         filas = [f for f in filas if f.video_id not in fuera]
     _poner_categorias(db, [*filas, *distintos], gusto)
-    _por_parecido(db, filas, gusto, p["gusto"])  # la parte que sigue empieza donde dijo la base: no se repite nada
-    return _acomodar(filas, distintos, p["variedad"], f"{visor_id}|{t0.isoformat()}"), sigue, apartados
+    estrenos: list[Fila] = []
+    con_red = bool(p.get("red")) and visor_id is not None and gusto.aprende
+    if con_red and visor_id is not None and _con_la_red(db, filas, gusto, visor_id, p["gusto"]):
+        estrenos = _de_estreno(db, filas) if gusto.nuevas else []
+    else:
+        _por_parecido(db, filas, gusto, p["gusto"])  # la parte que sigue empieza donde dijo la base: no se repite nada
+    return _acomodar(filas, distintos, p["variedad"], f"{visor_id}|{t0.isoformat()}", estrenos), sigue, apartados
 
 
 # ---- La lista guardada -----------------------------------------------------------------------------------------

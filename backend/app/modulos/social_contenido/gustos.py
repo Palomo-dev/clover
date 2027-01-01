@@ -123,6 +123,7 @@ class Gusto:
     detalle: dict[str, dict[str, float]] = field(default_factory=dict)  # de −0,5 a 1 por producto, marca y formato
     parecido: dict[str, np.ndarray] = field(default_factory=dict)  # por categoría, cómo se ve lo que le gusta
     nunca: set[str] = field(default_factory=set)
+    menos: set[str] = field(default_factory=set)
     aprende: bool = True
     cierran_pronto: bool = True
     nuevas: bool = True
@@ -330,6 +331,7 @@ def de(db: Session, usuario: Usuario | None) -> Gusto:
         if fila.aprender
         else {},
         nunca={c for c, a in fila.ajustes.items() if a == "nunca"},
+        menos={c for c, a in fila.ajustes.items() if a == "menos"},
         aprende=fila.aprender,
         cierran_pronto=fila.cierran_pronto,
         nuevas=fila.nuevas,

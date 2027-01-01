@@ -482,6 +482,24 @@ class PruebaOrden(Base):
     resultado: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # cifras de cada lado; de nadie en particular
 
 
+class RedGustos(Base):
+    """Lo que se aprendió cada noche de todos juntos (`red_gustos.py`), con su nota en el examen. De nadie."""
+
+    __tablename__ = "soc_redes_gustos"
+    __table_args__ = (Index("ix_soc_redes_gustos_entrenada_en", "entrenada_en"),)
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    entrenada_en: Mapped[datetime] = mapped_column(nullable=False)
+    version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    media: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    pesos: Mapped[list[float]] = mapped_column(JSONB, nullable=False)
+    sirve: Mapped[bool] = mapped_column(nullable=False)
+    nota: Mapped[float] = mapped_column(Float, nullable=False)
+    nota_de_hoy: Mapped[float] = mapped_column(Float, nullable=False)
+    personas: Mapped[int] = mapped_column(Integer, nullable=False)
+    vistas: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 class PersonaPruebaOrden(Base):
     """Quién está en la prueba en curso y con qué pesos ve Descubrir. Se borra al terminar."""
 

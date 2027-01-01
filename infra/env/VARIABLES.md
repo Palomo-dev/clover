@@ -80,6 +80,7 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_CATALOGO_SEGUNDOS` | no | `3` | Cuánto sirve la misma lista de rifas a quien mira sin cuenta. `0`: se lee cada vez |
 | `CLOVER_LIMITE_CONCURRENCIA` | no | `200` | Peticiones simultáneas antes de responder 503 |
 | `CLOVER_HILOS_MODELOS` | no | `2`; en Amazon `1` | Hilos de los modelos propios (videos, letras, voz). No más que los procesadores de la tarea |
+| `CLOVER_OIDO_CARPETA` | no | vacía | Carpeta con el segundo oyente de los videos (670 MB, no viene con el código; `escucha/modelos_ia/LEEME.md`). Vacía: oye solo el primero |
 | `CLOVER_LOG_NIVEL` | no | `INFO` | Nunca `DEBUG` en internet |
 | `CLOVER_LOG_JSON` | no | `true` | Registros estructurados |
 | `CLOVER_MIGRAR_AL_ARRANCAR` | no | `false` en Railway (migra el paso previo) | |

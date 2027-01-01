@@ -108,6 +108,8 @@ class Settings(BaseSettings):
     # Trabajos en segundo plano (app/trabajos.py). 0 los apaga. El rápido es para lo que espera una persona.
     # Hilos de los modelos propios (videos, letras, voz). No más que procesadores: en Amazon es 1.
     hilos_modelos: int = Field(default=2, ge=1, le=8)
+    # Carpeta del segundo oyente de videos (650 MB, no viene con el código). Vacío: oye solo el primero.
+    oido_carpeta: str = ""
     trabajos_intervalo_segundos: int = 30
     trabajos_intervalo_rapido_segundos: int = Field(default=5, ge=1)
     limite_consultas_minuto: int = 30
