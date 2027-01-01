@@ -61,6 +61,12 @@ def _trabajo_red(db):  # type: ignore[no-untyped-def]
     return red_gustos.entrenar_de_noche(db)
 
 
+def _trabajo_correcciones(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import correcciones
+
+    return correcciones.aprender_de_noche(db)
+
+
 def _trabajo_prueba(db):  # type: ignore[no-untyped-def]
     from app.modulos.social_contenido import prueba_orden
 
@@ -125,6 +131,7 @@ MODULO = Modulo(
         "retirar_videos_sin_venta": _trabajo_retirar,
         "aprender_gustos": _trabajo_gustos,
         "entrenar_red_de_gustos": _trabajo_red,
+        "aprender_de_correcciones": _trabajo_correcciones,
         "pulso_de_rifas": _trabajo_pulso,
         "cerrar_prueba_de_orden": _trabajo_prueba,
         "reconocer_premios": _trabajo_reconocer,

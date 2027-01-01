@@ -6,6 +6,9 @@ tanto se parece la foto a las frases del catálogo (`frases.npz`).
 """
 
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -25,6 +28,7 @@ FUERZA = 100.0  # de parecidos (0,05 a 0,15) a proporciones que suman 1
 VERSION = 6  # sube al cambiar el modelo, la capa, las frases o las reglas: los videos se vuelven a mirar
 ESCALA = 20.0  # la misma con la que se entrenó la capa
 _turno = threading.Lock()
+_ajuste: ContextVar[np.ndarray | None] = ContextVar("ajuste_vision", default=None)
 
 
 @lru_cache(maxsize=1)
@@ -82,7 +86,19 @@ def con_capa(fotos: np.ndarray, capa: dict[str, np.ndarray]) -> np.ndarray:
 
 def productos(fotos: np.ndarray) -> np.ndarray:
     """Por foto, una columna por producto de `catalogo.visibles()` y la última para «no se ve ninguno»."""
-    return con_capa(fotos, _capa()) / FUERZA
+    puntos = con_capa(fotos, _capa())
+    ajuste = _ajuste.get()
+    return (puntos if ajuste is None else puntos + fotos * ESCALA @ ajuste) / FUERZA
+
+
+@contextmanager
+def con_ajuste(ajuste: np.ndarray | None) -> Iterator[None]:
+    """Mientras dura, `productos` suma lo que se aprendió de las correcciones del panel (`correcciones.py`)."""
+    antes = _ajuste.set(ajuste)
+    try:
+        yield
+    finally:
+        _ajuste.reset(antes)
 
 
 def proporciones(parecidos: np.ndarray) -> np.ndarray:

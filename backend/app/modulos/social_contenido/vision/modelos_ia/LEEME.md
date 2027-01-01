@@ -7,6 +7,7 @@ Corre en el procesador del servidor. No sale a internet, no cobra y no se descar
 | `siglip2_base_patch16_224_q4.onnx` | Convertir una foto en números que se comparan con frases | [SigLIP 2 de Google](https://huggingface.co/google/siglip2-base-patch16-224), en ONNX por [onnx-community](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX) (`onnx/vision_model_q4.onnx`, versión `dedd1e35`) | Apache-2.0 | `03e61be280fb2411` |
 | `frases.npz` | Las frases de `../catalogo.py` ya convertidas | `python -m scripts.armar_frases_vision` | Propio | cambia con el catálogo |
 | `capa.npz` | La capa entrenada por Clover: de esos números al producto | `python -m scripts.entrenar_capa_vision` | Propio | cambia al entrenar |
+| `examen.npz` | El examen fijo que tiene que pasar lo aprendido del panel | 2.228 fotos de Open Images y Commons que la capa no estudió, ya en números: las fotos no están | CC BY 2.0 y otras libres | cambia con el catálogo |
 | `marqo_nsfw_384.onnx` | Si en la foto hay un desnudo | [nsfw-image-detection-384 de Marqo](https://huggingface.co/Marqo/nsfw-image-detection-384), pasado a ONNX por Clover (da lo mismo, con diferencias de 0,0000005) | Apache-2.0 | `3f9f5566c741` |
 | `cuidado.npz` | Si parece que sale un menor o un arma | `python -m scripts.entrenar_capa_cuidado` | Propio | cambia al entrenar |
 
@@ -57,6 +58,25 @@ de eso confirma una persona.
 
 Faltan los videos reales de rifadores: hay que repetir la medida con ellos antes de abrir al público. El tipo de contenido (`FORMATOS`) no está
 medido con videos reales; con menos de 85 % no se usa.
+
+## Lo que aprende de las correcciones del panel
+
+`../../correcciones.py`. Cuando una persona confirma o corrige el producto de un video, eso enseña. Una vez por noche se calcula un ajuste pequeño
+encima de la capa, que no se toca. Solo se usa si pasa dos exámenes: los videos de rifadores con los que no aprendió, donde la mejora no puede ser
+suerte (1 de cada 100), y las fotos de `examen.npz`, donde no puede bajar. Pide 60 videos de 15 rifadores o más. Si una noche no pasa, se apaga.
+
+Medido el 2027-01-01 con correcciones **simuladas**, sin videos reales:
+
+| Correcciones | Antes | Con lo aprendido | Examen fijo | Se usa |
+| --- | --- | --- | --- | --- |
+| 1.732 fotos dañadas como las de un celular | 95,3 % | 98,4 % | de 97,4 a 99,2 % | Sí |
+| 162 fotos viejas y difíciles | 80,9 % | 89,5 % | de 97,4 a 98,2 % | Sí |
+| 400 fotos como de otra cámara | 95,5 % | 98,0 % | no baja | Sí |
+| 60 a 150 fotos como de otra cámara | | | | No: todavía puede ser suerte |
+| Un panel que responde al azar | | | baja a 77 % | No |
+
+- Las fotos dañadas de la primera fila son las mismas del examen fijo: ahí el examen sale mejor de lo que debería. La que vale es la segunda.
+- Solo enseñan las rifas de un premio: en un combo no se sabe qué foto es de cuál.
 
 ## Comparar con las fotos aprobadas del premio
 
@@ -111,6 +131,7 @@ de cada pareja de un video que vio entero y uno que no, cuántas veces puso prim
 - **Se probó una red de dos lados con capas ocultas y no sumó nada** (73,9 % con ella y sin ella); sola perdía contra la forma de hoy. Tampoco sumó
   pasar la voz a números (`sentido.numeros`). La gente simulada no tiene gustos que se contagien entre productos; la de verdad quizá sí. Hay que
   repetir la comparación cuando haya unas semanas de uso real.
+- Lo que se dice cuenta solo para quien alcanzó a oírlo: irse antes no dice nada de ese tema. Entró después de esta medida.
 - Son personas inventadas: dicen que funciona, no cuánto va a mejorar. Por eso está apagada hasta que una prueba con 5 de cada 100 lo muestre.
 
 ## Qué no distingue

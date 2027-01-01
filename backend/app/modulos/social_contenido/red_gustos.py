@@ -4,6 +4,7 @@
   otro, lo que la persona vio: lo de siempre y lo de este rato, y cuánto le gustó frente a lo demás que le salió. De
   ahí salen seis pistas, y de noche se aprende cuánto vale cada una. Sirve con un video recién publicado, que nadie ha
   visto, y con una persona nueva apenas ve unos cuantos.
+- Lo que se dice en un video cuenta solo para quien alcanzó a oírlo: si se fue antes, ni le gustó ni le disgustó.
 - No guarda quién es nadie. Lo que compró, cuánto gasta o cuándo paga no entra: no aprende a hacer gastar.
 - Se examina adivinando lo que cada persona vio el último día, que no estudió. Solo queda lista (`sirve`) si le gana a
   la forma de hoy con 99 % de seguridad y al menos `MINIMO` personas.
@@ -54,9 +55,17 @@ class Videos:
     imagen: np.ndarray
     categorias: np.ndarray
     temas: np.ndarray
+    empieza: np.ndarray | None = None  # en qué segundo se empieza a hablar de cada tema
 
     def de(self, cuales: np.ndarray) -> "Videos":
-        return Videos(self.imagen[cuales], self.categorias[cuales], self.temas[cuales])
+        empieza = None if self.empieza is None else self.empieza[cuales]
+        return Videos(self.imagen[cuales], self.categorias[cuales], self.temas[cuales], empieza)
+
+    def hasta_donde_vio(self, segundos: np.ndarray | None) -> "Videos":
+        """Una fila por vista: sin los temas a los que no alcanzó a llegar."""
+        if segundos is None or self.empieza is None:
+            return self
+        return Videos(self.imagen, self.categorias, self.temas * (segundos[:, None] >= self.empieza))
 
 
 @dataclass
@@ -68,10 +77,16 @@ class Vistas:
     video: np.ndarray
     dia: np.ndarray
     gusto: np.ndarray
+    segundos: np.ndarray | None = None  # hasta dónde vio
 
     def hasta(self, dia: float) -> "Vistas":
         q = self.dia < dia
-        return Vistas(self.persona[q], self.video[q], self.dia[q], self.gusto[q])
+        segundos = None if self.segundos is None else self.segundos[q]
+        return Vistas(self.persona[q], self.video[q], self.dia[q], self.gusto[q], segundos)
+
+    def vio(self, videos: Videos, cuales: slice) -> Videos:
+        segundos = None if self.segundos is None else self.segundos[cuales]
+        return videos.de(self.video[cuales]).hasta_donde_vio(segundos)
 
 
 @dataclass
@@ -128,7 +143,7 @@ def entrenar(videos: Videos, v: Vistas) -> Red:
         for i in range(a + CONOCIDA, b, 3):
             antes, sigue = slice(max(a, i - HISTORIA), i), slice(i, min(i + 3, b))
             p, r = historia(v.dia[antes], v.gusto[antes], float(v.dia[i]))
-            x.append(pistas(media, videos.de(v.video[sigue]), videos.de(v.video[antes]), p, r))
+            x.append(pistas(media, videos.de(v.video[sigue]), v.vio(videos, antes), p, r))
             y.append(v.gusto[sigue])
     if not x:
         return Red(media, np.zeros((len(RATOS), len(PISTAS))), 0.0)
@@ -187,7 +202,7 @@ def examinar(red: Red, videos: Videos, v: Vistas, desde: float) -> np.ndarray:
         medio += (b - medio) // 3
         antes = slice(max(a, medio - HISTORIA), medio)
         p, r = historia(v.dia[antes], v.gusto[antes], float(v.dia[medio]))
-        suyos, vio, gusto = videos.de(v.video[medio:b]), videos.de(v.video[antes]), v.gusto[medio:b]
+        suyos, vio, gusto = videos.de(v.video[medio:b]), v.vio(videos, antes), v.gusto[medio:b]
         hoy = como_hoy(suyos, vio, p, v.gusto[antes])
         nueva, vieja = separa(mezclar(hoy, notas(red, suyos, vio, p, r)), gusto), separa(hoy, gusto)
         if nueva is not None and vieja is not None:
@@ -210,6 +225,7 @@ def traer(db: Session, ids: Sequence[uuid.UUID]) -> Videos:
     fila = {v: i for i, v in enumerate(ids)}
     imagen = np.zeros((len(ids), modelo.LARGO), np.float32)
     suyos = np.zeros((len(ids), len(temas.CODIGOS)), np.float32)
+    empieza = np.zeros_like(suyos)
     for video, vector, de_que in db.execute(
         select(VideoContenido.video_id, VideoContenido.vector, VideoContenido.visto["temas"]).where(
             VideoContenido.video_id.in_(ids)
@@ -219,7 +235,8 @@ def traer(db: Session, ids: Sequence[uuid.UUID]) -> Videos:
             imagen[fila[video]] = copias.abrir(vector, modelo.LARGO)[0]
         for t in de_que or []:
             if t[0] in temas.CODIGOS:
-                suyos[fila[video], temas.CODIGOS.index(t[0])] = 1
+                donde = fila[video], temas.CODIGOS.index(t[0])
+                suyos[donde], empieza[donde] = 1, min(t[2], default=0)
     codigos = premios.codigos_categoria(db)
     columnas = {c: i for i, c in enumerate(sorted(set(codigos.values())))}
     categorias = np.zeros((len(ids), len(columnas)), np.float32)
@@ -231,7 +248,7 @@ def traer(db: Session, ids: Sequence[uuid.UUID]) -> Videos:
         codigo = codigos.get((categoria or "").lower())
         if codigo:
             categorias[fila[video], columnas[codigo]] = 1
-    return Videos(imagen, categorias, suyos)
+    return Videos(imagen, categorias, suyos, empieza)
 
 
 _CUANTO_VIO = case(
@@ -251,7 +268,7 @@ def _dias(momento: object) -> float:
 def _vistas(db: Session) -> tuple[list[uuid.UUID], Vistas]:
     ahora = reloj.ahora()
     filas = db.execute(
-        select(Vista.usuario_id, Vista.video_id, Vista.vista_en, _CUANTO_VIO)
+        select(Vista.usuario_id, Vista.video_id, Vista.vista_en, _CUANTO_VIO, Vista.segundos)
         .join(Video, Video.id == Vista.video_id)
         .outerjoin(GustoPersona, GustoPersona.usuario_id == Vista.usuario_id)
         .where(Vista.vista_en >= ahora - timedelta(days=DIAS_SENAL), _SE_PUEDE)
@@ -268,6 +285,7 @@ def _vistas(db: Session) -> tuple[list[uuid.UUID], Vistas]:
         np.array([donde[f[1]] for f in filas], np.int64),
         np.array([_dias(f[2]) for f in filas]),
         np.array([float(f[3]) for f in filas]),
+        np.array([f[4] for f in filas]),
     )
 
 
@@ -328,7 +346,7 @@ def para(db: Session, usuario_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> np.nda
     if red is None:
         return None
     filas = db.execute(
-        select(Vista.video_id, Vista.vista_en, _CUANTO_VIO)
+        select(Vista.video_id, Vista.vista_en, _CUANTO_VIO, Vista.segundos)
         .join(Video, Video.id == Vista.video_id)
         .outerjoin(GustoPersona, GustoPersona.usuario_id == Vista.usuario_id)
         .where(Vista.usuario_id == usuario_id, _SE_PUEDE)
@@ -342,4 +360,5 @@ def para(db: Session, usuario_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> np.nda
     p, r = historia(
         np.array([_dias(f[1]) for f in filas]), np.array([float(f[2]) for f in filas]), _dias(reloj.ahora())
     )
-    return notas(red, videos.de(np.arange(len(ids))), videos.de(np.array([donde[f[0]] for f in filas])), p, r)
+    vio = videos.de(np.array([donde[f[0]] for f in filas])).hasta_donde_vio(np.array([f[3] for f in filas]))
+    return notas(red, videos.de(np.arange(len(ids))), vio, p, r)

@@ -35,7 +35,7 @@ from app.modulos.identidad import imagen
 from app.modulos.identidad.imagen import Foto
 from app.modulos.rifas import premios
 from app.modulos.rifas.modelos import EstadoPremio, EvidenciaRifa, PremioRifa, Rifa, TipoEvidencia
-from app.modulos.social_contenido import comun, conversion, cruce, tarjetas
+from app.modulos.social_contenido import comun, conversion, correcciones, cruce, tarjetas
 from app.modulos.social_contenido.adaptador_video import PENDIENTE, servicio_video
 from app.modulos.social_contenido.escucha import dicho, temas, voz
 from app.modulos.social_contenido.modelos import (
@@ -269,6 +269,7 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
         .limit(maximo)
     ).all()
     n = 0
+    ajuste = correcciones.listo(db) if ids else None
     for ident in ids:
         if not sigue():
             break
@@ -281,7 +282,7 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
         duracion, codigo = video.duracion_segundos, video.codigo
         mirado, copia = None, None
         try:
-            with _abrir(db, video) as flujo:
+            with _abrir(db, video) as flujo, modelo.con_ajuste(ajuste):
                 db.commit()
                 mirado = _mirar(flujo, duracion, esperados)
             _comparar(mirado, duracion, aprobadas)

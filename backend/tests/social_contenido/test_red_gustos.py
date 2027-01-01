@@ -238,6 +238,24 @@ def test_entrena_una_vez_por_noche_y_solo_con_gente(db, monkeypatch) -> None:
     assert db.scalar(select(func.count()).select_from(RedGustos)) == 1
 
 
+def test_un_tema_cuenta_solo_si_alcanzo_a_oirlo(db) -> None:
+    """Dos personas dejan el mismo video a medias: una antes de que hable de viajes y la otra después."""
+    _red(db)
+    vistos = _videos(db, ["Motos"] * 5, [None] * 5)
+    [habla] = _videos(db, ["Motos"], ["viajar"])
+    contenido = db.get(VideoContenido, habla.id)
+    contenido.visto = {"temas": [["viajar", 9500, [10, 14]]]}
+    [otro] = _videos(db, ["Hogar"], ["viajar"])
+    notas = []
+    for segundo in (4, 11):
+        usuario = crear_usuario(db)[0]
+        _ve(db, usuario, vistos, 1.0)
+        db.add(Vista(usuario_id=usuario.id, video_id=habla.id, vista_en=reloj.ahora(), segundos=segundo))
+        db.commit()
+        notas.append(red_gustos.para(db, usuario.id, [otro.id])[0])
+    assert notas[0] == pytest.approx(0) and notas[1] < -0.1
+
+
 def test_no_aprende_de_quien_no_quiere(db) -> None:
     videos = _videos(db, ["Motos"] * 2, [None] * 2)
     a, b = crear_usuario(db)[0], crear_usuario(db)[0]

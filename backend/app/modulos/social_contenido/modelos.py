@@ -500,6 +500,24 @@ class RedGustos(Base):
     vistas: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
+class AjusteVision(Base):
+    """Lo que el reconocedor aprendió cada noche de las correcciones del panel (`correcciones.py`), con sus notas."""
+
+    __tablename__ = "soc_ajustes_vision"
+    __table_args__ = (Index("ix_soc_ajustes_vision_aprendido_en", "aprendido_en"),)
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    aprendido_en: Mapped[datetime] = mapped_column(nullable=False)
+    version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    ajuste: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    sirve: Mapped[bool] = mapped_column(nullable=False)
+    nota: Mapped[float] = mapped_column(Float, nullable=False)
+    nota_de_hoy: Mapped[float] = mapped_column(Float, nullable=False)
+    examen_fijo: Mapped[float] = mapped_column(Float, nullable=False)
+    examen_fijo_de_hoy: Mapped[float] = mapped_column(Float, nullable=False)
+    videos: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 class PersonaPruebaOrden(Base):
     """Quién está en la prueba en curso y con qué pesos ve Descubrir. Se borra al terminar."""
 

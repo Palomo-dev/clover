@@ -1,6 +1,7 @@
-"""Descubrir guarda lo que aprende cada noche de todos juntos.
+"""Descubrir y el revisor guardan lo que aprenden cada noche.
 
 - `soc_redes_gustos`: cuánto vale cada pista, con su nota en el examen. No guarda nada de ninguna persona.
+- `soc_ajustes_vision`: lo que el reconocedor aprendió de las correcciones del panel, con sus notas.
 
 Revisión: 0081
 Anterior: 0078
@@ -34,7 +35,23 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_soc_redes_gustos")),
     )
     op.create_index("ix_soc_redes_gustos_entrenada_en", "soc_redes_gustos", ["entrenada_en"])
+    op.create_table(
+        "soc_ajustes_vision",
+        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("aprendido_en", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("version", sa.SmallInteger(), nullable=False),
+        sa.Column("ajuste", sa.LargeBinary(), nullable=False),
+        sa.Column("sirve", sa.Boolean(), nullable=False),
+        sa.Column("nota", sa.Float(), nullable=False),
+        sa.Column("nota_de_hoy", sa.Float(), nullable=False),
+        sa.Column("examen_fijo", sa.Float(), nullable=False),
+        sa.Column("examen_fijo_de_hoy", sa.Float(), nullable=False),
+        sa.Column("videos", sa.Integer(), nullable=False),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_soc_ajustes_vision")),
+    )
+    op.create_index("ix_soc_ajustes_vision_aprendido_en", "soc_ajustes_vision", ["aprendido_en"])
 
 
 def downgrade() -> None:
+    op.drop_table("soc_ajustes_vision")
     op.drop_table("soc_redes_gustos")
