@@ -9,7 +9,11 @@ Cada pago queda con la pasarela que lo abrió: solo ella lo aprueba, lo devuelve
 
 Agregar una: escribir una clase con lo que pide `Pasarela`, ponerla en `PROVEEDORES` y darle su banco de pruebas en
 `tests/proveedores/` (sin él, la suite falla). Lo que diga entra siempre por `pagos.servicio` o por
-`dinero_entrega.avisos`, nunca se aplica aquí. Clover nunca ve datos de tarjeta.
+`dinero_entrega.avisos`, nunca se aplica aquí.
+
+Se paga de dos maneras: en la página de la pasarela (`crear_cobro`) o en las pantallas de Clover (`formulario` y
+`cobrar`), si ella lo permite. Clover nunca ve datos de tarjeta: el teléfono se los da a la pasarela y aquí solo llega
+el código de un solo uso con que ella responde.
 """
 
 import hashlib
@@ -24,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import obtener_settings
 from app.core.errores import Conflicto, ErrorClover
-from app.core.externos import Aviso, FirmaInvalida, elegir, leer_firmado
+from app.core.externos import Aviso, FirmaInvalida, OrdenRechazada, elegir, leer_firmado
 from app.core.seguridad import codigo_alfanumerico
 
 MONEDA = "COP"  # la única en que se cobra hoy
@@ -48,12 +52,66 @@ class CobroAbierto:
 
 
 @dataclass(frozen=True)
+class Pagador:
+    nombre: str
+    correo: str | None
+    celular: str | None  # +573000000000
+    tipo_documento: str | None
+    documento: str | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True)
+class Formulario:
+    """Lo que necesitan las pantallas de Clover para cobrar con esa pasarela sin salir de ellas."""
+
+    terminos_url: str  # lo que la persona acepta al pagar, en el sitio de la pasarela
+    datos_url: str
+    llave_publica: str | None = None  # con ella el teléfono cambia la tarjeta por un código
+    tarjetas_url: str | None = None
+    bancos: list[dict[str, str]] = field(default_factory=list)  # {codigo, nombre}
+    documento: str | None = None  # «C.C. *4821»: la de quien paga, si la pasarela cobra con ella
+
+
+@dataclass(frozen=True)
+class DatosDeCobro:
+    """Lo que la persona puso en la pantalla de pago. No se guarda ni se escribe en los registros."""
+
+    token: str | None = field(default=None, repr=False)  # la tarjeta, ya cambiada por un código de un solo uso
+    cuotas: int = 1
+    celular: str | None = field(default=None, repr=False)  # 3001234567
+    banco: str | None = None
+    persona: str = "natural"  # natural | juridica
+
+
+# Se aprueban con un código que la pasarela manda por mensaje de texto y la persona escribe en Clover (`codigo.py`).
+CON_CODIGO = frozenset({"daviplata"})
+
+
+@dataclass(frozen=True)
+class RespuestaCodigo:
+    """Qué hizo la pasarela con el código. Si el pago pasó o no, se le pregunta después."""
+
+    recibido: bool  # False: ese código no es, y el pago lo sigue esperando
+    agotado: bool = False  # ya no recibe más intentos con ese código: hay que pedir otro
+    quedan: int | None = None  # intentos, si lo dice
+
+
+class CobroDesconocido(LookupError):
+    """La pasarela respondió, y no tiene ningún cobro con esa referencia."""
+
+
+class NoSeCobro(Exception):
+    """Falló antes de pedir el cobro: es seguro que no se cobró."""
+
+
+@dataclass(frozen=True)
 class EstadoCobro:
     resultado: str  # pendiente | aprobado | rechazado
     monto: int | None = None  # pesos que de verdad cobró; obligatorio si está aprobado
     moneda: str = MONEDA
     referencia_pasarela: str | None = None
     motivo: str | None = None
+    url: str | None = None  # la página del banco, si la persona tiene que pasar por ella
 
 
 @dataclass(frozen=True)
@@ -96,8 +154,26 @@ class Pasarela(Protocol):
         """Abre la página de pago. Con una `referencia` que ya conoce, devuelve la misma. Lanza `OrdenRechazada` si no
         acepta el cobro."""
 
+    def formulario(self, medio: str, pagador: Pagador) -> Formulario | None:
+        """Lo que se necesita para cobrarle a esa persona en las pantallas de Clover. None: se paga en su página."""
+
+    def cobrar(self, cobro: Cobro, datos: DatosDeCobro, pagador: Pagador) -> EstadoCobro:
+        """Cobra con lo que la persona puso en la pantalla de Clover. `OrdenRechazada` si no acepta el cobro y
+        `NoSeCobro` si no alcanzó a pedirse; cualquier otro error deja en duda si cobró."""
+
+    # Solo las que cobran medios de `CON_CODIGO`. `llave`: la que devolvió el último `otro_codigo`.
+
+    def revisar_codigo(
+        self, referencia: str, referencia_pasarela: str | None, codigo: str, llave: str | None
+    ) -> RespuestaCodigo:
+        """Le entrega el código que escribió la persona. Cualquier error deja en duda si lo recibió."""
+
+    def otro_codigo(self, referencia: str, referencia_pasarela: str | None, llave: str | None) -> str | None:
+        """Manda otro y devuelve la llave para entregarlo. None: ya no manda más para ese cobro."""
+
     def consultar_pago(self, referencia: str, referencia_pasarela: str | None) -> EstadoCobro:
-        """Cómo va un cobro, con nuestra referencia y la suya si ya la dio. Lanza si no se pudo preguntar."""
+        """Cómo va un cobro, con nuestra referencia y la suya si ya la dio. Lanza si no se pudo preguntar, y
+        `CobroDesconocido` si respondió que no lo tiene."""
 
     def devolver(self, orden: OrdenDevolucion) -> str:
         """Pide devolver al mismo medio de pago. El resultado llega luego por aviso. Con una `referencia` que ya
@@ -126,6 +202,12 @@ class PasarelaSimulada:
     real = False
     medios = None
     estados: ClassVar[dict[str, EstadoCobro]] = {}
+
+    def formulario(self, medio: str, pagador: Pagador) -> Formulario | None:
+        return None  # la app ya tiene el suyo de muestra: el resultado lo decide quien paga
+
+    def cobrar(self, cobro: Cobro, datos: DatosDeCobro, pagador: Pagador) -> EstadoCobro:
+        raise OrdenRechazada("La pasarela simulada no cobra.")
 
     def exigir_listo(self) -> None:
         return None
@@ -190,7 +272,10 @@ class PasarelaNoConfigurada:
     def _no_hay(self, *_: Any, **__: Any) -> Any:
         self.exigir_listo()
 
-    crear_cobro = consultar_pago = devolver = leer_aviso = leer_reporte = responder_contracargo = _no_hay
+    def formulario(self, medio: str, pagador: Pagador) -> Formulario | None:
+        return None
+
+    crear_cobro = cobrar = consultar_pago = devolver = leer_aviso = leer_reporte = responder_contracargo = _no_hay
 
 
 def _wompi() -> Pasarela:
@@ -243,6 +328,15 @@ def para_cobrar(medio: str, menos: Collection[str] = ()) -> Pasarela:
     elegida = _al_azar([p for p in sirven if p.nombre not in menos] or sirven)
     elegida.exigir_listo()
     return elegida
+
+
+def la_elegida(nombre: str, medio: str) -> Pasarela:
+    """La que dio el formulario que la persona ya llenó. Si en ese rato dejó de estar activa, se empieza de nuevo."""
+    quien = next((p for p in activas() if p.nombre == nombre and (p.medios is None or medio in p.medios)), None)
+    if quien is None:
+        raise Conflicto("PASARELA_CAMBIO", "Este medio de pago cambió. Vuelve a intentarlo.")
+    quien.exigir_listo()
+    return quien
 
 
 def leer_aviso(cuerpo: bytes, cabeceras: Mapping[str, str]) -> tuple[Pasarela, Aviso]:

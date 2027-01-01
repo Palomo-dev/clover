@@ -36,6 +36,7 @@ from app.core import eventos, reloj
 from app.core.config import obtener_settings
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.core.externos import IGNORADO, AvisoIlegible, FirmaInvalida, OrdenRechazada
+from app.core.memoria import Memoria
 from app.core.seguridad import codigo_alfanumerico, firmar
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.pagos import pasarela
@@ -47,7 +48,18 @@ from app.modulos.pagos.modelos import (
     Pago,
     TipoPago,
 )
-from app.modulos.pagos.pasarela import MONEDA, Cobro, PasarelaSimulada, de
+from app.modulos.pagos.pasarela import (
+    MONEDA,
+    Cobro,
+    CobroDesconocido,
+    DatosDeCobro,
+    EstadoCobro,
+    Formulario,
+    NoSeCobro,
+    Pagador,
+    PasarelaSimulada,
+    de,
+)
 
 PASARELA_SIMULADA = PasarelaSimulada.nombre
 _DESCRIPCION = {TipoPago.COMPRA_BOLETOS: "Boletos de Clover", TipoPago.PAGO_PREVIO_RIFA: "Pago previo de tu rifa"}
@@ -136,10 +148,15 @@ def crear_pago(
     rifa_id: uuid.UUID | None = None,
     reserva_id: uuid.UUID | None = None,
     detalle: dict[str, Any] | None = None,
+    con_pasarela: str | None = None,
 ) -> Pago:
     if not isinstance(monto, int) or monto <= 0:
         raise ErrorClover("MONTO_INVALIDO", "El monto a pagar no es válido.", 422)
-    proveedor = pasarela.para_cobrar(medio, _las_que_fallaron(db, tipo, rifa_id, reserva_id))
+    proveedor = (
+        pasarela.la_elegida(con_pasarela, medio)
+        if con_pasarela
+        else pasarela.para_cobrar(medio, _las_que_fallaron(db, tipo, rifa_id, reserva_id))
+    )
     pago = Pago(
         referencia=f"PG-{codigo_alfanumerico(10)}",
         tipo=tipo,
@@ -178,17 +195,10 @@ def abrir(db: Session, pago: Pago) -> str:
     con una transacción abierta. Si no se puede abrir, el pago queda rechazado (nadie alcanzó a pagarlo) y la persona
     puede intentar de nuevo."""
     ya = url_pasarela(pago)
-    if ya:
-        return ya
+    if ya or es_adentro(pago):
+        return ya or ""
     referencia, proveedor = pago.referencia, de(pago.pasarela)
-    cobro = Cobro(
-        referencia,
-        pago.monto,
-        pago.medio,
-        _DESCRIPCION.get(pago.tipo, "Clover"),
-        vence=_vence(db, pago),
-        volver_a=f"{base}/pagos/{referencia}/vuelta" if (base := obtener_settings().url_api.rstrip("/")) else None,
-    )
+    cobro = _cobro_de(db, pago)
     db.commit()
     falla: Exception | None = None
     motivo = "No pudimos abrir la pasarela."
@@ -199,31 +209,8 @@ def abrir(db: Session, pago: Pago) -> str:
     except Exception as e:
         falla = e
     if falla is not None:
-        # Solo el tipo de error: el texto del proveedor podría traer datos de la persona.
-        structlog.get_logger("clover.pagos").warning(
-            "pago_no_abierto", referencia=referencia, error=type(falla).__name__
-        )
-        pago.detalle = {**(pago.detalle or {}), "sin_abrir": True}
-        db.flush()
-        aplicar_resultado(
-            db,
-            {
-                "evento_id": f"SIN-ABRIR-{referencia}",
-                "referencia": referencia,
-                "resultado": "rechazado",
-                "motivo": motivo,
-                "origen": "apertura",
-            },
-        )
-        if isinstance(falla, OrdenRechazada):
-            raise Conflicto(
-                "PAGO_NO_ABIERTO", "La pasarela no aceptó este pago. No te cobramos nada. Prueba con otro medio."
-            ) from falla
-        raise ErrorClover(
-            "PASARELA_NO_RESPONDE",
-            "No pudimos abrir el pago. No te cobramos nada. Intenta de nuevo en un momento.",
-            503,
-        ) from falla
+        _no_abrio(db, pago, falla, motivo)
+        raise _por_que_no_abrio(falla) from falla
     fila = db.scalar(
         select(Pago).where(Pago.referencia == referencia).with_for_update().execution_options(populate_existing=True)
     )
@@ -233,6 +220,183 @@ def abrir(db: Session, pago: Pago) -> str:
         fila.referencia_pasarela = abierto.referencia_pasarela[:64]
     db.commit()
     return abierto.url
+
+
+def _cobro_de(db: Session, pago: Pago) -> Cobro:
+    base = obtener_settings().url_api.rstrip("/")
+    return Cobro(
+        pago.referencia,
+        pago.monto,
+        pago.medio,
+        _DESCRIPCION.get(pago.tipo, "Clover"),
+        vence=_vence(db, pago),
+        volver_a=f"{base}/pagos/{pago.referencia}/vuelta" if base else None,
+    )
+
+
+def _no_abrio(db: Session, pago: Pago, falla: Exception, motivo: str) -> None:
+    """El cobro no existe en la pasarela: el pago queda rechazado y la persona puede intentar de nuevo."""
+    # Solo el tipo de error: el texto del proveedor podría traer datos de la persona.
+    structlog.get_logger("clover.pagos").warning(
+        "pago_no_abierto", referencia=pago.referencia, error=type(falla).__name__
+    )
+    pago.detalle = {**(pago.detalle or {}), "sin_abrir": True}
+    db.flush()
+    aplicar_resultado(
+        db,
+        {
+            "evento_id": f"SIN-ABRIR-{pago.referencia}",
+            "referencia": pago.referencia,
+            "resultado": "rechazado",
+            "motivo": motivo,
+            "origen": "apertura",
+        },
+    )
+
+
+def _por_que_no_abrio(falla: Exception) -> ErrorClover:
+    if isinstance(falla, OrdenRechazada):
+        return Conflicto(
+            "PAGO_NO_ABIERTO", "La pasarela no aceptó este pago. No te cobramos nada. Prueba con otro medio."
+        )
+    return ErrorClover(
+        "PASARELA_NO_RESPONDE",
+        "No pudimos abrir el pago. No te cobramos nada. Intenta de nuevo en un momento.",
+        503,
+    )
+
+
+# ---- Pagar en las pantallas de Clover ---------------------------------------------------------------------------
+
+_SE_DA_POR_PERDIDO = timedelta(seconds=60)  # sin rastro en la pasarela después de esto, el cobro no le llegó
+_RECIEN: Memoria[bool] = Memoria(20_000, segundos=2)
+_HACE_RATO: Memoria[bool] = Memoria(20_000, segundos=8)
+
+
+def es_adentro(pago: Pago) -> bool:
+    return bool((pago.detalle or {}).get("adentro"))
+
+
+def _pagador(db: Session, usuario: Any) -> Pagador:
+    """Lo de la cuenta y, si falta, lo del registro del comprador: quien entra con el celular puso ahí su correo."""
+    from app.modulos.jugadores.modelos import DatosJugador
+
+    registro = db.get(DatosJugador, usuario.id)
+    nombre = f"{usuario.nombres or ''} {usuario.apellidos or ''}".strip()
+    if registro is None:
+        tipo, documento = usuario.tipo_documento, usuario.numero_documento
+    else:
+        tipo, documento = registro.tipo_documento, registro.numero_documento
+        nombre = nombre or f"{registro.primer_nombre} {registro.primer_apellido}"
+    return Pagador(
+        nombre=nombre,
+        correo=usuario.correo or (registro.correo if registro else None),
+        celular=usuario.celular or (registro.celular if registro else None),
+        tipo_documento=tipo,
+        documento=documento,
+    )
+
+
+def formulario(db: Session, medio: str, usuario: Any, reserva_id: uuid.UUID) -> tuple[str, Formulario] | None:
+    """Con qué pasarela se le cobra y lo que necesita la pantalla. None: se paga en la página de la pasarela."""
+    quien = pasarela.para_cobrar(medio, _las_que_fallaron(db, TipoPago.COMPRA_BOLETOS, None, reserva_id))
+    pagador = _pagador(db, usuario)
+    db.commit()  # no se le habla a nadie por red con una transacción abierta
+    try:
+        hoja = quien.formulario(medio, pagador)
+    except Exception as e:  # su página puede estar bien aunque esto falle
+        structlog.get_logger("clover.pagos").warning("sin_formulario", pasarela=quien.nombre, error=type(e).__name__)
+        return None
+    return (quien.nombre, hoja) if hoja else None
+
+
+def exigir_datos(medio: str, datos: DatosDeCobro) -> None:
+    """Antes de crear el pago: que esté lo que pide cada medio."""
+    falta = {
+        "tarjeta": None if datos.token and not datos.token.isdigit() else "Revisa los datos de tu tarjeta.",
+        "nequi": None if datos.celular else "Escribe el celular de tu Nequi.",
+        "pse": None if datos.banco else "Elige tu banco.",
+        "daviplata": None,  # la cédula es la del registro
+    }.get(medio, "Ese medio se paga en la página de la pasarela.")
+    if falta:
+        raise ErrorClover("DATOS_DEL_PAGO", falta, 422)
+
+
+def cobrar(db: Session, pago: Pago, datos: DatosDeCobro, usuario: Any) -> None:
+    """Cobra con lo que la persona puso en la pantalla de Clover. Va DESPUÉS del commit que creó el pago. Si no se
+    sabe si la pasarela alcanzó a cobrar, el pago sigue pendiente y se le pregunta (`preguntar_ya`)."""
+    referencia, quien, cobro, pagador = pago.referencia, de(pago.pasarela), _cobro_de(db, pago), _pagador(db, usuario)
+    db.commit()
+    try:
+        dice = quien.cobrar(cobro, datos, pagador)
+    except (OrdenRechazada, NoSeCobro) as e:
+        _no_abrio(db, pago, e, getattr(e, "motivo", "No pudimos abrir la pasarela."))
+        raise _por_que_no_abrio(e) from e
+    except Exception as e:
+        structlog.get_logger("clover.pagos").warning("cobro_en_duda", referencia=referencia, error=type(e).__name__)
+        return
+    _anotar_respuesta(db, referencia, dice, "cobro")
+
+
+def olvidar_consulta(referencia: str) -> None:
+    """Acaba de pasar algo con ese pago: la próxima pregunta no espera."""
+    _RECIEN.quitar(referencia)
+    _HACE_RATO.quitar(referencia)
+
+
+def preguntar_ya(db: Session, pago: Pago) -> bool:
+    """La persona está esperando en la pantalla: se le pregunta a la pasarela sin esperar su aviso, cada dos segundos
+    en el primer minuto y después cada ocho. Devuelve si algo pudo cambiar."""
+    if pago.estado != EstadoPago.PENDIENTE or not es_adentro(pago):
+        return False
+    lleva = db.scalar(select(func.now())) - pago.creado_en
+    frecuencia = _RECIEN if lleva < _SE_DA_POR_PERDIDO else _HACE_RATO
+    me_toca: list[bool] = []
+    frecuencia.dar(pago.referencia, lambda: me_toca.append(True) or True)
+    if not me_toca:
+        return False
+    referencia, suya, quien = pago.referencia, pago.referencia_pasarela, de(pago.pasarela)
+    db.commit()
+    try:
+        dice = quien.consultar_pago(referencia, suya)
+    except CobroDesconocido as e:
+        if lleva < _SE_DA_POR_PERDIDO:
+            return False
+        _no_abrio(db, pago, e, "La pasarela no recibió el pago.")
+        return True
+    except Exception as e:  # el aviso o la próxima consulta lo resuelven
+        structlog.get_logger("clover.pagos").warning(
+            "consulta_sin_respuesta", referencia=referencia, error=type(e).__name__
+        )
+        return False
+    _anotar_respuesta(db, referencia, dice, "consulta")
+    return True
+
+
+def _anotar_respuesta(db: Session, referencia: str, dice: EstadoCobro, origen: str) -> None:
+    """Lo que dijo la pasarela cuando se le preguntó: entra por el mismo camino de su aviso."""
+    if dice.resultado in ("aprobado", "rechazado"):
+        aplicar_resultado(
+            db,
+            {
+                "evento_id": f"{origen.upper()}-{referencia}-{dice.resultado}",
+                "referencia": referencia,
+                "resultado": dice.resultado,
+                "monto": dice.monto,
+                "moneda": dice.moneda,
+                "referencia_pasarela": dice.referencia_pasarela,
+                "motivo": dice.motivo,
+                "origen": origen,
+            },
+        )
+        return
+    fila = bloquear(db, referencia)
+    if fila is not None and fila.estado == EstadoPago.PENDIENTE:
+        if dice.referencia_pasarela and not fila.referencia_pasarela:
+            fila.referencia_pasarela = dice.referencia_pasarela[:64]  # con él ya se puede seguir preguntando
+        if dice.url and not url_pasarela(fila):
+            fila.detalle = {**(fila.detalle or {}), "url_pago": dice.url}
+    db.commit()
 
 
 def _vence(db: Session, pago: Pago) -> datetime | None:
@@ -260,25 +424,7 @@ def volver(db: Session, referencia: str, id_en_la_pasarela: str) -> Pago:
             "vuelta_sin_respuesta", referencia=referencia, error=type(e).__name__
         )
         return pago
-    if dice.resultado in ("aprobado", "rechazado"):
-        aplicar_resultado(
-            db,
-            {
-                "evento_id": f"VUELTA-{referencia}-{dice.resultado}",
-                "referencia": referencia,
-                "resultado": dice.resultado,
-                "monto": dice.monto,
-                "moneda": dice.moneda,
-                "referencia_pasarela": dice.referencia_pasarela,
-                "motivo": dice.motivo,
-                "origen": "vuelta",
-            },
-        )
-    elif dice.referencia_pasarela:  # con ese identificador ya se puede seguir preguntando
-        fila = bloquear(db, referencia)
-        if fila is not None and fila.estado == EstadoPago.PENDIENTE and not fila.referencia_pasarela:
-            fila.referencia_pasarela = dice.referencia_pasarela[:64]
-        db.commit()
+    _anotar_respuesta(db, referencia, dice, "vuelta")
     return pago
 
 

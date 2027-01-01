@@ -40,6 +40,19 @@ class SolicitudReserva(BaseModel):
         return self
 
 
+class DatosCobro(BaseModel):
+    """Lo que la persona puso en la pantalla de pago de Clover. El número de la tarjeta NUNCA va aquí: la app se lo da
+    a la pasarela (`tarjetas_url`) y manda el código con que ella responde."""
+
+    pasarela: str = Field(max_length=24, description="La que dijo `GET /reservas/{reserva_id}/pagos/formulario`")
+    acepta: Literal[True] = Field(description="Aceptó los términos de la pasarela y el uso de sus datos")
+    token: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,160}$", description="Tarjeta: el código")
+    cuotas: int = Field(default=1, ge=1, le=36)
+    celular: str | None = Field(default=None, pattern=r"^3\d{9}$", description="Nequi", examples=["3001234567"])
+    banco: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,12}$", description="PSE: `codigo` del banco")
+    persona: Literal["natural", "juridica"] = "natural"
+
+
 class SolicitudPago(BaseModel):
     """C6 «Pagar»: medio elegido en la hoja «Elige cómo pagar»."""
 
@@ -47,6 +60,7 @@ class SolicitudPago(BaseModel):
     ubicacion: UbicacionCompra | None = Field(
         default=None, description="Obligatoria en producción; en ensayo, sin ella queda la marca «sin ubicación»"
     )
+    cobro: DatosCobro | None = Field(default=None, description="Para pagar sin salir de la app; sin él, `url_pasarela`")
 
 
 # ---- Piezas comunes -----------------------------------------------------------------------------
@@ -285,8 +299,30 @@ class PagoIniciado(BaseModel):
     moneda: str = Field(default="COP", description="En qué moneda van los montos (ISO)")
     estado: str
     medio: str
-    url_pasarela: str
+    url_pasarela: str = Field(description="Vacía si se pagó con `cobro`: se espera el resultado")
     resumen: ResumenCompra
+
+
+class BancoPse(BaseModel):
+    codigo: str
+    nombre: str
+
+
+class CodigoPago(BaseModel):
+    codigo: str = Field(pattern=r"^\d{6}$", description="El que llegó por mensaje de texto", examples=["123456"])
+
+
+class FormularioPago(BaseModel):
+    """Si el pago se hace en las pantallas de la app, y lo que ellas necesitan."""
+
+    dentro: bool = Field(description="false: se paga en la página de la pasarela (`url_pasarela`)")
+    pasarela: str | None = None
+    terminos_url: str | None = None
+    datos_url: str | None = None
+    llave_publica: str | None = Field(default=None, description="Tarjeta: con ella la app le pide el código")
+    tarjetas_url: str | None = Field(default=None, description="Tarjeta: a dónde la manda la app")
+    bancos: list[BancoPse] = Field(default_factory=list)
+    documento: str | None = Field(default=None, description="Daviplata: «C.C. *4821», la cédula que paga")
 
 
 # ---- C7 · Boleto (talón) ------------------------------------------------------------------------
@@ -341,6 +377,10 @@ class ResultadoCompra(BaseModel):
     aviso_numeros: str | None = None
     referencia_intento: str | None = None
     referencia_texto: str | None = None
+    url_banco: str | None = Field(default=None, description="PSE: la página del banco donde se aprueba el pago")
+    pide_codigo: bool = Field(
+        default=False, description="Daviplata: falta el código del mensaje (`POST /reservas/{id}/pagos/codigo`)"
+    )
     hubo_cobro: bool = False
     cobro_texto: str | None = None
     reclamo: str | None = None

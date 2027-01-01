@@ -40,6 +40,7 @@ describe('C31 · Compra guiada en el chat', () => {
     expect(screen.getAllByText(/Tu reserva vence en/).length).toBe(2);
     for (const t of screen.getAllByRole('timer')) expect((t.querySelector('b')?.textContent ?? '') <= '10:00').toBe(true);
 
+    await screen.findByLabelText('Número de la tarjeta', {}, espera);
     // Sin datos de tarjeta no paga: muestra el error del campo.
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar y pagar' }));
     expect(screen.getByText('Revisa el número de la tarjeta.')).toBeTruthy();
@@ -87,7 +88,7 @@ describe('C31 · Compra guiada en el chat', () => {
       const ubicacion = { latitud: 6.2442, longitud: -75.5812, precision: 30 };
       expect(reservar).toHaveBeenCalledWith(expect.any(String), expect.any(Array), { ubicacion });
 
-      fireEvent.change(screen.getByLabelText('Número de la tarjeta'), { target: { value: '4242 4242 4242 4242' } });
+      fireEvent.change(await screen.findByLabelText('Número de la tarjeta', {}, espera), { target: { value: '4242 4242 4242 4242' } });
       fireEvent.change(screen.getByLabelText('Vence'), { target: { value: '12/30' } });
       fireEvent.change(screen.getByLabelText('CVV'), { target: { value: '123' } });
       fireEvent.change(screen.getByLabelText('Nombre como aparece en la tarjeta'), { target: { value: 'Laura Restrepo' } });

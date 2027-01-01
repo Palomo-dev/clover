@@ -119,7 +119,9 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CLOVER_YA_COMPRO` | Clover ya compró tu premio y acuerda la entrega contigo. | dinero_entrega | en, pt |
 | `COBRO_INVALIDO` | El rifador debe {formato_pesos(debe, rifa.moneda)}. | respaldo |  |
 | `CODIGOS_REQUERIDOS` | Envía al menos un código de rifa. | asistente |  |
+| `CODIGO_AGOTADO` | Ese código ya no sirve. Pide otro. | pagos | en, pt |
 | `CODIGO_BLOQUEADO` | El código se bloqueó por intentos fallidos. Pídele a quien ganó que genere uno nuevo en su app. | dinero_entrega |  |
+| `CODIGO_DEL_PAGO` |  | pagos |  |
 | `CODIGO_DE_OTROS_DATOS` | Cambiaste los datos después de pedir el código. Pide uno nuevo. | acceso | en, pt |
 | `CODIGO_INCORRECTO` | El código no es correcto. Te quedan {restantes} intentos. | acceso, respaldo | en, pt |
 | `CODIGO_INEXISTENTE` | Pide un código nuevo para seguir. | acceso | en, pt |
@@ -196,6 +198,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CUENTA_YA_REGISTRADA` | Ya registraste tu cuenta bancaria. | rifadores | en, pt |
 | `CUPO_DE_ARCHIVOS_LLENO` | Llegaste al tope de {texto} de archivos guardados. Escríbele a soporte para seguir subiendo. | archivos |  |
 | `CURSOR_INVALIDO` | La lista cambió. Vuelve a cargarla desde el principio. | social_contenido |  |
+| `DATOS_DEL_PAGO` |  | pagos |  |
 | `DATOS_DE_TARJETA` |  | asistente |  |
 | `DATOS_EVIDENCIA_LARGOS` | Los datos del documento son demasiado largos. | rifas |  |
 | `DATOS_INCOMPLETOS` | Completa tus datos: el boleto queda a tu nombre. Usa los datos de tu documento. | asistente, boletos | en, pt |
@@ -516,6 +519,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PAGO_PREVIO_PENDIENTE` |  | rifas |  |
 | `PAGO_PREVIO_REQUERIDO` | Esta rifa se envía con su pago previo: derechos, comisión y póliza. | rifas |  |
 | `PAGO_PREVIO_YA_HECHO` | Esta rifa ya está pagada. No tienes que pagar de nuevo. | rifas | en, pt |
+| `PAGO_SIN_CODIGO` | Ese pago ya no espera un código. | pagos | en, pt |
 | `PAGO_SIN_MANEJADOR` | No hay quien aplique pagos de tipo {pago.tipo}. | pagos |  |
 | `PAIS_NO_DISPONIBLE` | Por ahora Clover no está disponible en ese país. | internacional | en, pt |
 | `PAIS_NO_ENCONTRADO` | No encontramos ese país. | documentos, internacional, soporte_control |  |
@@ -530,6 +534,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PARAMETRO_NO_SIMULABLE` | Solo se prueban los mínimos en porcentaje de esta área. | revision_automatica |  |
 | `PARTIDAS_ABIERTAS` | Falta{'n' if abiertas > 1 else ''} {abiertas} partida{'s' if abiertas > 1 else ''} por resolver. | dinero_entrega |  |
 | `PARTIDA_NO_ENCONTRADA` | No encontramos esa partida en esta rifa. | dinero_entrega |  |
+| `PASARELA_CAMBIO` | Este medio de pago cambió. Vuelve a intentarlo. | pagos | en, pt |
 | `PASARELA_NO_CONFIGURADA` | Todavía no hay pasarela de pagos real configurada. | pagos | en, pt |
 | `PASARELA_NO_RESPONDE` | La pasarela no entregó el reporte del día. Intenta más tarde. | dinero_entrega, pagos |  |
 | `PASO_EQUIVOCADO` | Ese no es el paso que sigue. | identidad |  |
@@ -734,6 +739,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SIN_FUENTES_PARA_LEER` | Clover todavía no tiene permiso para leer las páginas de esta lotería. Escribe tú el resultado. | sorteos |  |
 | `SIN_LECTOR` | Clover todavía no sabe leer esa página. Pide primero que la agreguemos. | soporte_control |  |
 | `SIN_LOTERIA` | Esta rifa no juega con una lotería: su sorteo se reprograma en Sorteos con número aleatorio. | sorteos |  |
+| `SIN_MAS_CODIGOS` | Ya no podemos enviarte más códigos para este pago. Cierra y elige otra vez cómo pagar. | pagos | en, pt |
 | `SIN_MOVIMIENTOS` | No tienes ventas ni movimientos en esas fechas. | documentos |  |
 | `SIN_NUMEROS` | Elige al menos un número. | boletos | en, pt |
 | `SIN_NUMEROS_DISPONIBLES` | La rifa no está en venta: no tiene números disponibles. | documentos |  |

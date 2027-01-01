@@ -721,6 +721,7 @@ Además, implementados fuera del plan:
 - `GET /identidad/avance`
 - `GET /municipios/cercano`
 - `GET /pagos/{referencia}/vuelta`
+- `GET /reservas/{reserva_id}/pagos/formulario`
 - `GET /rifador/cuenta-bancaria/bancos`
 - `GET /rifador/perfil-publico/ciudad-sugerida`
 - `GET /rifador/rifas/{codigo}/compradores`
@@ -745,6 +746,8 @@ Además, implementados fuera del plan:
 - `POST /admin/tramites/{codigo}/asignacion`
 - `POST /admin/verificaciones/{verificacion_id}/asignacion`
 - `POST /admin/verificaciones/{verificacion_id}/documento`
+- `POST /reservas/{reserva_id}/pagos/codigo`
+- `POST /reservas/{reserva_id}/pagos/codigo/otro`
 - `POST /rifador/cuenta-bancaria/certificacion`
 - `POST /rifador/rifas/{codigo}/envio`
 - `POST /rifador/rifas/{codigo}/factura/lectura`

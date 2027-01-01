@@ -54,6 +54,12 @@ class PasarelaDePrueba:
         self.cobros.append(cobro)
         return p.CobroAbierto(f"https://pagos.prueba.test/c/{cobro.referencia}", f"ch_{cobro.referencia}")
 
+    def formulario(self, medio: str, pagador: p.Pagador) -> p.Formulario | None:
+        return None
+
+    def cobrar(self, cobro: p.Cobro, datos: p.DatosDeCobro, pagador: p.Pagador) -> p.EstadoCobro:
+        raise OrdenRechazada("Solo cobra en su página.")
+
     def consultar_pago(self, referencia: str, referencia_pasarela: str | None) -> p.EstadoCobro:
         self._fallar()
         return self.estados.get(referencia, p.EstadoCobro("pendiente"))

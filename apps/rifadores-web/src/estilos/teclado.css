@@ -5,15 +5,27 @@
   /* Las que van dentro de la página, con sombra: un bloque alargaría la página. */
   .rw-pasos-raiz .rw-al-acciones,.rw-alta-suelta .rw-al-acciones,.rw-bien__dock,.rwa-dock{box-shadow:0 -1px 0 var(--cl-borde),0 40px 0 var(--cl-superficie-elevada),0 80px 0 var(--cl-superficie-elevada),0 120px 0 var(--cl-superficie-elevada)}
 
-  /* Con el teclado abierto, suben con él. El !important gana a las reglas de cada pantalla, que son muchas. */
-  :root[data-teclado] .rw-accion,:root[data-teclado] .rw-c-pie,:root[data-teclado] .rw-fija,:root[data-teclado] .rw-cta .rw-m-editor__pie,:root[data-teclado] .rw-q__cuerpo .rw-q__pie,:root[data-teclado] .rw-pasos-raiz .rw-al-acciones,:root[data-teclado] .rw-alta-suelta .rw-al-acciones,:root[data-teclado] .rw-bien__dock,:root[data-teclado] .rwa-dock,:root[data-teclado] .rwa-escribir,:root[data-teclado] .rw-auto__guardar{bottom:var(--cl-teclado)!important}
-  :root[data-teclado] .rw-accion,:root[data-teclado] .rw-c-pie,:root[data-teclado] .rw-fija,:root[data-teclado] .rw-cta .rw-m-editor__pie,:root[data-teclado] .rw-q__cuerpo .rw-q__pie,:root[data-teclado] .rw-pasos-raiz .rw-al-acciones,:root[data-teclado] .rw-alta-suelta .rw-al-acciones,:root[data-teclado] .rw-bien__dock,:root[data-teclado] .rwa-dock{padding-bottom:14px!important}
-  :root[data-teclado] body{padding-bottom:var(--cl-teclado)}
-  :root[data-teclado] .rw-m[data-panel="centro"] > .rw-m__centro{height:calc(100dvh - var(--cl-teclado))!important;min-height:0!important}
+  /* Mientras se escribe, el teclado tapa la bandeja de abajo: se cierra con el ✓ y ahí está el botón. Se esconde del todo porque Safari deja correr la página por encima del teclado y la bandeja quedaba flotando en la mitad, con un hueco debajo. Si se escribe dentro de ella, sube. El !important gana a las reglas de cada pantalla, que son muchas. */
+  :root[data-teclado] :is(.rw-accion,.rw-c-pie,.rw-fija,.rw-cta .rw-m-editor__pie,.rw-q__cuerpo .rw-q__pie,.rw-pasos-raiz .rw-al-acciones,.rw-alta-suelta .rw-al-acciones,.rw-bien__dock,.rwa-dock,.rw-auto__guardar):not(:focus-within){visibility:hidden!important;height:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;box-shadow:none!important}
+  :root[data-teclado] :is(.rw-accion,.rw-c-pie,.rw-fija,.rw-cta .rw-m-editor__pie,.rw-q__cuerpo .rw-q__pie,.rw-pasos-raiz .rw-al-acciones,.rw-alta-suelta .rw-al-acciones,.rw-bien__dock,.rwa-dock,.rw-auto__guardar):focus-within{bottom:var(--cl-teclado)!important}
+  :root[data-teclado] .rw-accion-aire{display:none}
+  /* Las pestañas de abajo no suben con la página mientras se escribe. */
+  :root[data-teclado] :is(.cl-tabbar--fija,.cl-barra-sitio){visibility:hidden}
+  /* Sin bandeja, el aire que la página le dejaba sobra; queda el de la barra de Safari, para que no tape el último campo. Del teclado no se suma nada: el navegador corre la vista solo. */
+  :root[data-teclado] body:has(.rw-accion,.rw-c-pie,.rw-fija,.rw-m-editor__pie,.rw-q__pie,.rw-al-acciones,.rw-bien__dock,.rwa-dock,.rw-auto__guardar){padding-bottom:calc(var(--cl-barra-teclado,0px) + 16px)}
+  :root[data-teclado] :is(.rw-pie,.rw-c .rw-pasos__cuerpo){padding-bottom:16px!important}
+  :root[data-teclado] .rwa-escribir{bottom:calc(var(--cl-teclado) + var(--cl-barra-teclado,0px))!important}
+  :root[data-teclado] .rw-m[data-panel="centro"] > .rw-m__centro{height:calc(100dvh - var(--cl-teclado) - var(--cl-barra-teclado,0px))!important;min-height:0!important}
   :root[data-teclado] :is(.rw-velo,.cl-velo){bottom:var(--cl-teclado)}
   :root[data-teclado] :is(.rw-velo > .rw-dialogo,.cl-velo > *){max-height:calc(100dvh - var(--cl-teclado) - 12px)!important}
-  /* En una hoja con botones pegados abajo, el campo queda por encima de ellos. */
+  /* En una hoja, los botones también van después del último campo, y por encima de la barra de Safari. */
+  :root[data-teclado] .rw-dialogo .rw-dialogo__pie.rw-dialogo__pie{position:static!important}
+  :root[data-teclado] :is(.rw-velo > .rw-dialogo,.cl-velo > :is(.cl-hoja,.cl-dialogo)){padding-bottom:calc(24px + var(--cl-barra-teclado,0px))!important}
+  :root[data-teclado] .rw-velo:has(> :is(.rw-c-centro,.rw-cta-centro,.rwa-centro)){padding-bottom:var(--cl-barra-teclado,0px)}
+  :root[data-teclado] .rw-velo > .rw-dialogo:is(.rw-c-centro,.rw-cta-centro,.rwa-centro){max-height:calc(100dvh - var(--cl-teclado) - var(--cl-barra-teclado,0px) - 12px)!important;padding-bottom:24px!important}
+  /* El campo no queda detrás de lo que va pegado abajo. */
   :root[data-teclado] :is(.rw-dialogo,.cl-velo) :is(input,textarea){scroll-margin-bottom:112px}
   :root[data-teclado] :is(.rw-aviso,.rw-c .rw-co-aviso,.rw-alta-flota){bottom:calc(var(--cl-teclado) + 92px)!important}
   :root[data-teclado] .rv-sala{bottom:var(--cl-teclado)}
+  :root[data-teclado] .es-aire > .rv-lado{bottom:calc(var(--cl-barra-teclado,0px) + 12px)}
 }

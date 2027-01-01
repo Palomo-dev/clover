@@ -25,6 +25,8 @@ import {
   type ParametrosCompra,
   type ResultadoPago,
   frenoDe,
+  type CamposCobro,
+  type FormularioCobro,
   type FrenoDeCompra,
 } from '@clover/datos-compradores';
 import { useControl } from '@/datos/control';
@@ -36,6 +38,7 @@ import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { TEXTO_RESPONSABLE } from '@/locales';
 import { Aviso, SelloYFrase, useMedia } from '@/locales/f1/comun';
+import { usePasoCodigo } from '@/locales/f1/cobro';
 import { CabezaResumen, MarcoCompraF1, NumerosCompra, ResumenCargando, TarjetaReloj, useSegundos } from '@/locales/f1/compra';
 import { CLAVES, memoria, useGuardado } from '@/locales/f1/memoria';
 import { PagoCelular, PagoCelularEspera, PagoCelularProcesando } from '@/locales/f1/pago-celular';
@@ -63,8 +66,14 @@ const MEDIO: Record<MedioPago, { apoyo: string; icono: NombreIcono }> = {
   pse: { apoyo: 'Débito desde tu cuenta', icono: 'banco' },
   tarjeta: { apoyo: 'Débito o crédito', icono: 'tarjeta' },
   nequi: { apoyo: 'Apruebas en la app de Nequi', icono: 'celular' },
-  daviplata: { apoyo: 'Apruebas en la app de Daviplata', icono: 'celular' },
+  daviplata: { apoyo: 'Te llega un código por mensaje de texto', icono: 'celular' },
 };
+
+/** La hoja espera a la pasarela: si la tarjeta está mal escrita, se corrige ahí mismo. En Nequi el aviso ya llegó. */
+const ESPERA_COBRO_MS = 6000;
+const ESPERA_NEQUI_MS = 1500;
+/** En Daviplata la hoja sigue abierta: después se escribe el código ahí mismo. */
+const ESPERA_CODIGO_MS = 20_000;
 
 const ORDEN_MEDIOS: MedioPago[] = ['nequi', 'daviplata', 'pse', 'tarjeta'];
 
@@ -133,6 +142,11 @@ export default function PaginaPago() {
   const [procesando, setProcesando] = useState(demo === 'confirmando' || Boolean(referencia));
   const externo = useConsulta((r) => r.pagoExterno(), []);
   const [errorPasarela, setErrorPasarela] = useState(false);
+  // Si la pasarela deja pagar aquí mismo: su formulario, y cómo va el cobro.
+  const [formulario, setFormulario] = useState<FormularioCobro | null>(null);
+  const [abriendo, setAbriendo] = useState(false);
+  const [pagando, setPagando] = useState(false);
+  const [errorCobro, setErrorCobro] = useState<string | null>(null);
   const avisoGuardado = useGuardado<string>('session', CLAVES.aviso);
   const [avisoCerrado, setAvisoCerrado] = useState(false);
   const aviso = avisoCerrado ? null : avisoGuardado;
@@ -173,8 +187,8 @@ export default function PaginaPago() {
   const reserva = compra.estado === 'listo' ? compra.reserva : null;
   const irAVencida = useCallback(() => {
     // Si ya se soltaron los números por el lugar, no hay reserva que vencer.
-    if (!procesando && !freno && pasoUbicacion?.tipo !== 'fuera') router.replace(`/compra/${compra.idReserva}/fallido?motivo=vencida`);
-  }, [router, compra.idReserva, procesando, pasoUbicacion, freno]);
+    if (!procesando && !pagando && !freno && pasoUbicacion?.tipo !== 'fuera') router.replace(`/compra/${compra.idReserva}/fallido?motivo=vencida`);
+  }, [router, compra.idReserva, procesando, pagando, pasoUbicacion, freno]);
   const seg = useSegundos(reserva?.vence, irAVencida);
 
   const combo = compra.estado === 'listo' && esCombo(compra.rifa);
@@ -277,7 +291,12 @@ export default function PaginaPago() {
     let vigente = true;
     repo
       .resultadoPago(compra.idReserva, referencia)
-      .then((pago) => vigente && terminar(compra.idReserva, pago, medioDeVuelta))
+      .then((pago) => {
+        if (!vigente) return;
+        // Falta el código de Daviplata: puede pagar de nuevo, con este medio o con otro.
+        if (pago.estado === 'codigo') setProcesando(false);
+        else terminar(compra.idReserva, pago, medioDeVuelta);
+      })
       .catch(() => {
         if (!vigente) return;
         setProcesando(false);
@@ -297,19 +316,59 @@ export default function PaginaPago() {
     return () => window.removeEventListener('pageshow', alMostrar);
   }, []);
 
-  const resultado = async (r: ResultadoPasarela) => {
-    if (!reserva || !medio) return;
+  const codigo = usePasoCodigo(compra.idReserva, {
+    esperaMs: ESPERA_COBRO_MS,
+    alEsperar: () => {
+      setPasarela(false);
+      setProcesando(true);
+    },
+    alVolver: () => {
+      setProcesando(false);
+      setPasarela(true);
+    },
+    alTerminar: (pago) => {
+      void recargarControl();
+      terminar(compra.idReserva, pago, 'daviplata');
+    },
+  });
+  const cerrarPasarela = () => {
     setPasarela(false);
-    setProcesando(true);
+    codigo.cerrar();
+  };
+
+  const resultado = async (r: ResultadoPasarela, campos?: CamposCobro) => {
+    if (!reserva || !medio) return;
+    const aqui = campos && formulario ? { formulario, campos } : null;
+    const esperar = () => {
+      setPasarela(false);
+      setProcesando(true);
+    };
+    let espera: ReturnType<typeof setTimeout> | undefined;
+    if (aqui) {
+      setErrorCobro(null);
+      setPagando(true);
+      espera = setTimeout(esperar, medio === 'nequi' ? ESPERA_NEQUI_MS : medio === 'daviplata' ? ESPERA_CODIGO_MS : ESPERA_COBRO_MS);
+    } else esperar();
     try {
       // Con el dato de prueba que rechaza, la pasarela simulada rechaza este pago. Con permiso, va la ubicación.
       const { ubicacion } = await ubicacionParaCompra();
-      const opciones = { ...(r === 'rechazar' ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}) };
+      const opciones = { ...(r === 'rechazar' ? { simularRechazo: true } : {}), ...(ubicacion ? { ubicacion } : {}), ...(aqui ? { cobro: aqui } : {}) };
       const pago = await repo.pagar(reserva.id, medio, Object.keys(opciones).length ? opciones : undefined);
+      if (pago.estado === 'codigo') {
+        setProcesando(false);
+        codigo.abrir();
+        return setPasarela(true);
+      }
       void recargarControl();
       terminar(reserva.id, pago, medio);
     } catch (e) {
+      clearTimeout(espera);
       setProcesando(false);
+      if (aqui && e instanceof ErrorDatos && e.codigo === 'datos_invalidos') {
+        setErrorCobro(e.message);
+        return setPasarela(true);
+      }
+      setPasarela(false);
       if (e instanceof ErrorDatos && (e.codigo === 'registro_incompleto' || e.codigo === 'registro_por_actualizar')) {
         return router.replace(`/compra/${reserva.id}/registro`);
       }
@@ -328,6 +387,9 @@ export default function PaginaPago() {
       if (lugares) return void soltarPorLugar(lugares);
       if (pideUbicacion(e)) return setPasoUbicacion({ tipo: permiso === 'negado' || permiso === 'sin-soporte' ? 'no' : 'confirma' });
       setErrorPasarela(true);
+    } finally {
+      clearTimeout(espera);
+      setPagando(false);
     }
   };
 
@@ -377,9 +439,19 @@ export default function PaginaPago() {
   const moneda = compra.estado === 'listo' ? compra.rifa.moneda : undefined;
   const total = compra.estado === 'listo' ? compra.rifa.precioBoleto * compra.numeros.length : 0;
   const bloqueado = !medio || !reserva || Boolean(pausa);
-  const pasarAPagar = () => (externo.estado === 'listo' && externo.datos ? void resultado('aprobar') : setPasarela(true));
+  const pasarAPagar = async () => {
+    if (externo.estado !== 'listo' || !externo.datos || !reserva || !medio) return setPasarela(true);
+    setAbriendo(true);
+    const f = await repo.formularioPago(reserva.id, medio).catch(() => null);
+    setAbriendo(false);
+    setFormulario(f);
+    setErrorCobro(null);
+    if (f) setPasarela(true);
+    else void resultado('aprobar');
+  };
+  const cobroAqui = formulario ? { formulario, pagando, error: errorCobro, paso: codigo.paso, alCobrar: (campos: CamposCobro) => void resultado('aprobar', campos) } : null;
   const abrirPago = async () => {
-    if (!reserva || pausa) return;
+    if (!reserva || pausa || abriendo) return;
     if (!medio) {
       // En celular los medios van en una hoja; desde 768 px ya están a la vista.
       const primero = document.querySelector<HTMLElement>('.cw-com__form .cw-formas input');
@@ -391,7 +463,7 @@ export default function PaginaPago() {
       if (permiso !== 'concedido') return setPasoUbicacion({ tipo: permiso === 'negado' ? 'no' : 'confirma' });
       if (!(await confirmarLugar())) return;
     }
-    pasarAPagar();
+    await pasarAPagar();
   };
   const botonPagar = (clase: string) => (
     <button
@@ -399,7 +471,7 @@ export default function PaginaPago() {
       type="button"
       aria-disabled={bloqueado}
       aria-describedby={pausa ? 'c6-pausa' : undefined}
-      aria-busy={pidiendo}
+      aria-busy={pidiendo || abriendo}
       onClick={() => void abrirPago()}
     >
       {pidiendo ? 'Mirando dónde estás…' : medio ? `Pagar ${pesos(total, moneda)}` : 'Elige cómo pagar'}
@@ -408,7 +480,8 @@ export default function PaginaPago() {
 
   if (freno && compra.estado === 'listo') return <PagoTope freno={freno} total={total} rifaId={compra.rifa.id} />;
 
-  if (procesando && movil)
+  // En Nequi la acción está en la otra app: la misma pantalla en Trébol de la app y del computador.
+  if (procesando && movil && !(formulario && medio === 'nequi'))
     return (
       <PagoCelularProcesando
         desdeApp={Boolean(referencia) && !cargandoSesion && !comprador}
@@ -423,7 +496,7 @@ export default function PaginaPago() {
       />
     );
   if (procesando) {
-    const enApp = medio === 'nequi' || medio === 'daviplata' ? MEDIOS_PAGO[medio] : null;
+    const enApp = medio === 'nequi' || (medio === 'daviplata' && !formulario) ? MEDIOS_PAGO[medio] : null;
     return (
       <div className="cw-confirma">
         <header>
@@ -463,7 +536,7 @@ export default function PaginaPago() {
           // Faltaba la ubicación para reservar: ahora sí.
           reservandoNueva.current = false;
           compra.recargar();
-        } else if (medio) pasarAPagar();
+        } else if (medio) void pasarAPagar();
       });
     if (movil) return <UbicacionCelular paso={paso} lugar={lugarRifa} rifaId={compra.rifa.id} seg={reserva ? seg : null} mirando={pidiendo} alUsar={usarYSeguir} alCerrar={cerrar} />;
     return (
@@ -516,14 +589,15 @@ export default function PaginaPago() {
         {...(lugarRifa ? { lugar: lugarRifa } : {})}
         permiso={permiso ?? 'preguntar'}
         municipio={municipio}
-        mirando={pidiendo}
+        mirando={pidiendo || abriendo}
         alMirar={() => void confirmarLugar()}
         errorPasarela={errorPasarela}
         {...(pausa ? { pausa: <AvisoVentasEnPausa pausa={pausa} id="c6-pausa" sinCobro /> } : {})}
         alPagar={() => void abrirPago()}
         pasarela={pasarela}
-        alCerrarPasarela={() => setPasarela(false)}
+        alCerrarPasarela={cerrarPasarela}
         alResultado={(r) => void resultado(r)}
+        {...(cobroAqui ? { cobro: cobroAqui } : {})}
       >
         {aviso && <AvisoFlotante texto={aviso} icono="check-circulo" alCerrar={cerrarAviso} />}
       </PagoCelular>
@@ -627,8 +701,9 @@ export default function PaginaPago() {
           total={total}
           {...(moneda ? { moneda } : {})}
           concepto={`${n === 1 ? 'Boleto' : 'Boletos'} ${compra.numeros.join(', ')} · ${compra.rifa.nombre}`}
+          {...(cobroAqui ? { cobro: cobroAqui } : {})}
           alResultado={(r) => void resultado(r)}
-          alCancelar={() => setPasarela(false)}
+          alCancelar={cerrarPasarela}
         />
       )}
       {aviso && <AvisoFlotante texto={aviso} icono="check-circulo" alCerrar={cerrarAviso} />}

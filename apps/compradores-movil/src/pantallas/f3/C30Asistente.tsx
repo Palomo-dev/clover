@@ -3,7 +3,7 @@
  * El asistente se identifica siempre como inteligencia artificial: en la presentación, en el
  * encabezado y en la línea fija bajo la barra. Responde con
  * `repo.preguntarAsistente` (guion). Comprar pide dos toques de Laura: «Sí, reservar» (`repo.reservar`)
- * y el botón del formulario de la pasarela (`repo.pagar`). La app nunca ve datos de tarjeta, y un
+ * y el botón del formulario de la pasarela (`repo.pagar`). El número de la tarjeta nunca llega a Clover, y un
  * mensaje que parece un número de tarjeta no se envía.
  */
 import {
@@ -21,10 +21,13 @@ import {
   type AccionAsistente,
   type BoletoConRifa,
   type Boleto,
+  type CamposCobro,
+  type FormularioCobro,
   type FrenoDeCompra,
   type MedioPago,
   type Mensaje,
   type Reserva,
+  type ResultadoPago,
   type RespuestaAsistente,
   type Rifa,
   type Rifador,
@@ -33,6 +36,7 @@ import { GrupoOpciones } from "@clover/ui-movil";
 import { router, type Href } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, Share, View } from "react-native";
+import { useComoSePaga, usePasoCodigo } from "@/adaptadores/cobro";
 import { codigoError, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { useControl } from "@/estado/control";
@@ -110,6 +114,8 @@ export default function C30Asistente() {
   const [fichas, setFichas] = useState<Record<string, { rifa: Rifa; rifador: Rifador }>>({});
   const [boletos, setBoletos] = useState<BoletoConRifa[]>([]);
   const [compra, setCompra] = useState<Compra | null>(null);
+  const como = useComoSePaga(compra?.reserva?.id, compra?.medio);
+  const [errorCobro, setErrorCobro] = useState<string | null>(null);
   const [texto, setTexto] = useState("");
   const [avisoTarjeta, setAvisoTarjeta] = useState(false);
   const [pensando, setPensando] = useState(false);
@@ -286,23 +292,41 @@ export default function C30Asistente() {
     }
   };
 
-  const pagar = async (rechaza: boolean) => {
+  /** El pago ya tiene respuesta: el boleto en el hilo, o los números libres. */
+  const acabar = async (c: Compra, r: Exclude<ResultadoPago, { estado: "codigo" }>) => {
+    if (r.estado === "aprobado") {
+      setCompra({ ...c, fase: "aprobada", boletos: r.boletos, aprobadoEn: new Date(), referencia: r.referencia });
+      setItems((l) => [...l, { tipo: "aprobado", id: nuevoId("aprobado"), compraId: c.id }]);
+      void cargarBoletos();
+    } else {
+      /* Aquí se vuelve a reservar: los números de antes se sueltan. */
+      if (r.estado === "rechazado" && c.reserva) await repo.liberarReserva(c.reserva.id).catch(() => undefined);
+      marcarVencida(c, r.estado === "rechazado");
+    }
+  };
+
+  const codigo = usePasoCodigo(compra?.reserva?.id ?? "", {
+    esperaMs: 0,
+    alEsperar: () => setCompra((c) => c && { ...c, fase: "pagando" }),
+    alVolver: () => setCompra((c) => c && { ...c, fase: "reservada" }),
+    alTerminar: (r) => {
+      if (compra) void acabar(compra, r);
+    },
+  });
+
+  const pagar = async ({ rechaza, cobro, formulario }: { rechaza?: boolean; cobro?: CamposCobro; formulario?: FormularioCobro }) => {
     if (!compra?.reserva) return;
+    setErrorCobro(null);
     const c = compra;
     const reserva = compra.reserva;
     setCompra({ ...c, fase: "pagando" });
     try {
       const ubicacion = await ubicacionConLimite(3000);
-      const r = await repo.pagar(reserva.id, c.medio, { ...(ubicacion ? { ubicacion } : {}), ...(rechaza ? { simularRechazo: true } : {}) });
-      if (r.estado === "aprobado") {
-        setCompra({ ...c, fase: "aprobada", boletos: r.boletos, aprobadoEn: new Date(), referencia: r.referencia });
-        setItems((l) => [...l, { tipo: "aprobado", id: nuevoId("aprobado"), compraId: c.id }]);
-        void cargarBoletos();
-      } else {
-        /* Aquí se vuelve a reservar: los números de antes se sueltan. */
-        if (r.estado === "rechazado") await repo.liberarReserva(reserva.id).catch(() => undefined);
-        marcarVencida(c, r.estado === "rechazado");
-      }
+      const r = await repo.pagar(reserva.id, c.medio, { ...(ubicacion ? { ubicacion } : {}), ...(rechaza ? { simularRechazo: true } : {}), ...(cobro && formulario ? { cobro: { formulario, campos: cobro } } : {}) });
+      if (r.estado === "codigo") {
+        setCompra({ ...c, fase: "reservada" });
+        codigo.abrir();
+      } else await acabar(c, r);
     } catch (e) {
       const freno = frenoDe(e);
       if (freno) {
@@ -319,6 +343,9 @@ export default function C30Asistente() {
         decir((e as ErrorDatos).message, { texto: "Seguir en el pago", ruta: `/compra/${reserva.id}` });
       } else if (codigoError(e) === "reserva_vencida") {
         marcarVencida(c);
+      } else if (cobro && e instanceof ErrorDatos && e.codigo === "datos_invalidos") {
+        setCompra({ ...c, fase: "reservada" });
+        setErrorCobro(e.message);
       } else if (e instanceof ErrorDatos && e.codigo !== "sin_conexion" && e.message) {
         setCompra({ ...c, fase: "reservada" });
         decir(e.message);
@@ -484,7 +511,10 @@ export default function C30Asistente() {
                     pagando={c.fase === "pagando"}
                     sinConfirmar={c.fase === "sin_confirmar"}
                     onCambiarMedio={() => setMedios(true)}
-                    onPagar={(rechaza) => void pagar(rechaza)}
+                    como={como}
+                    error={errorCobro}
+                    paso={codigo.paso}
+                    onPagar={(pago) => void pagar(pago)}
                   />
                   <LineaResponsable />
                 </>
@@ -685,6 +715,7 @@ export default function C30Asistente() {
           medio={compra?.medio ?? "tarjeta"}
           onUsar={(m) => {
             setMedios(false);
+            codigo.cerrar();
             setCompra((c) => (c ? { ...c, medio: m, fase: c.fase === "sin_confirmar" ? "reservada" : c.fase } : c));
           }}
         />

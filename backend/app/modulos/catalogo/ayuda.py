@@ -13,6 +13,7 @@ from app.core.dinero import formato_pb
 from app.modulos.catalogo import niveles
 from app.modulos.catalogo.niveles import NivelGarantias
 from app.modulos.catalogo.servicio import parametro, parametros
+from app.modulos.pagos.pasarela import medios_que_se_cobran
 
 _MEDIO = {"pse": "PSE", "tarjeta": "tarjeta", "nequi": "Nequi", "daviplata": "Daviplata"}
 
@@ -45,7 +46,7 @@ def _entrega(db: Session) -> tuple[int, int]:
 def _compradores(db: Session) -> list[dict[str, Any]]:
     p = parametros(db)
     edad = p.edad_minima
-    medios = _lista([_MEDIO.get(m, m) for m in parametro(db, "medios_pago")])
+    medios = _lista([_MEDIO.get(m, m) for m in medios_que_se_cobran(p.medios_pago)])
     entrega, vivienda = _entrega(db)
     fotos = int(parametro(db, "documento_imagen_retencion_minutos"))
     return [

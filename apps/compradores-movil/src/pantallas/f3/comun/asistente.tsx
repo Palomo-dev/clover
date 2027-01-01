@@ -1,12 +1,13 @@
 /**
  * Piezas del asistente (C30, C31): respuesta con el símbolo de Clover al lado, indicador de que está pensando, resumen
  * de compra con confirmación explícita, la pasarela de pagos y el boleto aprobado.
- * El formulario de pago lo pinta `FormularioPasarela` (de la pasarela): la app nunca ve datos de tarjeta.
+ * El formulario de pago es el mismo de C6: el número de la tarjeta nunca llega a Clover ni al asistente.
  */
-import { MEDIOS_PAGO, fecha, fechaHora, hora, nivelDe, nombreLoteria, numeroBoleto, pesos, type Comprador, type MedioPago, type Rifa, type Rifador } from "@clover/datos-compradores";
+import { MEDIOS_PAGO, fecha, fechaHora, hora, nivelDe, nombreLoteria, numeroBoleto, pesos, type CamposCobro, type Comprador, type FormularioCobro, type MedioPago, type Rifa, type Rifador } from "@clover/datos-compradores";
 import { Boleto as BoletoBase, useReducirMovimiento } from "@clover/ui-movil";
 import { useEffect, useState, type ReactNode } from "react";
 import { Animated, View } from "react-native";
+import { FormularioCobroPasarela, FormularioCodigo, type ComoSePaga, type PasoCodigo } from "@/adaptadores/cobro";
 import { FormularioPasarela } from "@/adaptadores/pasarela";
 import { FotoRifa } from "@/pantallas/comun/rifa";
 import { FichaNumero } from "@/pantallas/f2/comun/componentes";
@@ -138,6 +139,9 @@ export function PasarelaChat({
   medio,
   pagando,
   sinConfirmar,
+  como,
+  error,
+  paso,
   onCambiarMedio,
   onPagar,
 }: {
@@ -148,8 +152,14 @@ export function PasarelaChat({
   /** Falló la conexión al pagar: la reserva sigue y se puede intentar otra vez. */
   sinConfirmar: boolean;
   onCambiarMedio: () => void;
-  onPagar: (rechaza: boolean) => void;
+  /** Aquí mismo, en la página de la pasarela o con la simulada. */
+  como: ComoSePaga;
+  error?: string | null;
+  /** Daviplata: ya pidió el código y falta escribirlo. */
+  paso?: PasoCodigo | null;
+  onPagar: (pago: { rechaza?: boolean; cobro?: CamposCobro; formulario?: FormularioCobro }) => void;
 }) {
+  const textoBoton = sinConfirmar ? "Intentar otra vez" : "Confirmar y pagar";
   return (
     <Tarjeta testID="pasarela-chat" style={{ gap: espacio[4] }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
@@ -167,7 +177,17 @@ export function PasarelaChat({
         </Aviso>
       ) : null}
       <View pointerEvents={pagando ? "none" : "auto"}>
-        <FormularioPasarela medio={medio} total={pesos(total, moneda)} pagando={pagando} onPagar={onPagar} textoBoton={sinConfirmar ? "Intentar otra vez" : "Confirmar y pagar"} />
+        {paso ? (
+          <FormularioCodigo breve paso={paso} total={pesos(total, moneda)} textoBoton="Confirmar y pagar" />
+        ) : como.estado === "dentro" ? (
+          <FormularioCobroPasarela key={medio} breve formulario={como.formulario} medio={medio} total={pesos(total, moneda)} pagando={pagando} error={error} onCobrar={(cobro) => onPagar({ cobro, formulario: como.formulario })} textoBoton={textoBoton} />
+        ) : como.estado === "simulado" ? (
+          <FormularioPasarela medio={medio} total={pesos(total, moneda)} pagando={pagando} onPagar={(rechaza) => onPagar({ rechaza })} textoBoton={textoBoton} />
+        ) : (
+          <Boton variante="compra" bloque cargando={pagando || como.estado === "cargando"} onPress={() => onPagar({})} dato={pesos(total, moneda)} etiqueta={`${textoBoton} ${pesos(total, moneda)}`}>
+            {textoBoton}
+          </Boton>
+        )}
       </View>
       {sinConfirmar ? (
         <Boton bloque variante="secundario" onPress={onCambiarMedio}>

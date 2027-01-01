@@ -71,6 +71,12 @@ def test_quien_compra_solo_ve_los_medios_que_alguna_cobra(cliente, esc, dos, mon
     r = cliente.post(f"/rifas/{esc.rifa.codigo}/reservas", json={"numeros": [500]}, headers=esc.laura.h).json()
     detalle = cliente.get(f"/reservas/{r['id']}", headers=esc.laura.h).json()
     assert {m["clave"] for m in detalle["medios_pago"]} == {"pse", "tarjeta"}
+    todo = cliente.get("/parametros").json()
+    assert todo["medios_que_se_cobran"] == ["pse", "tarjeta"]
+    [puestos] = [p["valor"] for p in todo["parametros"] if p["clave"] == "medios_pago"]
+    assert "nequi" in puestos  # el panel sigue viendo lo que está puesto
+    ayuda = cliente.get("/ayuda/preguntas", params={"app": "compradores"}).text
+    assert "PSE" in ayuda and "Nequi" not in ayuda
     malo = cliente.post(f"/reservas/{r['id']}/pagos", json={"medio": "nequi"}, headers=esc.laura.h)
     assert malo.status_code == 409 and malo.json()["error"]["codigo"] == "MEDIO_SIN_PASARELA"
 

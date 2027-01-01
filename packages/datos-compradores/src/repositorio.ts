@@ -73,6 +73,7 @@ import type {
   TuLugar,
 } from './tipos';
 import type { MetodosAvisos } from './avisos';
+import type { CamposCobro, FormularioCobro } from './logica/cobro';
 import type { Hallazgo, OpcionesBuscar } from './logica/busqueda';
 import type { MetodosGustos } from './gustos';
 import type { MetodosControl } from './control';
@@ -208,6 +209,8 @@ export interface OpcionesPago {
   simularRechazo?: boolean;
   /** Ubicación al comprar (RQ-109). En ensayo es opcional; en producción será obligatoria. */
   ubicacion?: Ubicacion;
+  /** Lo escrito en la pantalla de Clover, con el formulario que dio `formularioPago`. Sin esto, se paga en la página de la pasarela. */
+  cobro?: { formulario: FormularioCobro; campos: CamposCobro };
 }
 
 export interface OpcionesReserva {
@@ -445,10 +448,18 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   /** Pasa a la cuenta una reserva hecha sin sesión (C5). Pide sesión. */
   asociarReserva(reservaId: Id): Promise<Reserva>;
   liberarReserva(id: Id): Promise<void>;
-  /** Pasarela simulada en ejemplo; la app nunca ve datos de tarjeta. Pide sesión. */
+  /** Pasarela simulada en ejemplo. El número de la tarjeta nunca llega a Clover. Pide sesión. */
   pagar(reservaId: Id, medio: MedioPago, opciones?: OpcionesPago): Promise<ResultadoPago>;
-  /** Se paga en la página de la pasarela: la app no muestra un formulario propio, llama `pagar` de una vez. */
+  /** Cobra una pasarela de verdad: primero se pide `formularioPago`. */
   pagoExterno(): Promise<boolean>;
+  /** Lo que pide la pasarela para pagar sin salir de Clover. `null`: se paga en su página (`pagar` de una vez). */
+  formularioPago(reservaId: Id, medio: MedioPago): Promise<FormularioCobro | null>;
+  /**
+   * Con el pago en `codigo`: se lo entrega a la pasarela y espera cómo quedó. `codigo_invalido`: no es, o hay que pedir
+   * otro; el mensaje lo dice. Para dejar ese pago basta con llamar a `pagar` otra vez.
+   */
+  entregarCodigoPago(reservaId: Id, codigo: string): Promise<ResultadoPago>;
+  pedirOtroCodigoPago(reservaId: Id): Promise<void>;
   /** Espera el resultado de un pago que ya empezó: la persona vuelve de la página de la pasarela. Pide sesión. */
   resultadoPago(reservaId: Id, referencia: string): Promise<ResultadoPago>;
 

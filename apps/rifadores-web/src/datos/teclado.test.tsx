@@ -1,7 +1,7 @@
-/** Con el teclado del celular abierto, lo pegado abajo sube con él; al cerrarlo, todo vuelve a su sitio. */
+/** Con el teclado del celular abierto se sabe cuánto tapa y se ve el campo; al cerrarlo, todo vuelve a su sitio. */
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { altoDelTeclado } from '@clover/tokens/teclado-web';
+import { altoDelTeclado, barraSobreElTeclado, tecladoAbierto } from '@clover/tokens/teclado-web';
 import { TecladoDelCelular } from './teclado';
 
 const raiz = document.documentElement;
@@ -30,8 +30,18 @@ afterEach(() => {
 describe('altoDelTeclado', () => {
   it('es lo que tapa de la página', () => expect(altoDelTeclado(700, { offsetTop: 0, height: 380, scale: 1 })).toBe(320));
   it('descuenta lo que la pantalla se corrió para mostrar el campo', () => expect(altoDelTeclado(700, { offsetTop: 100, height: 380, scale: 1 })).toBe(220));
+  it('con la vista corrida hasta el final no hay que subir nada, y el teclado sigue abierto', () => {
+    const vista = { offsetTop: 320, height: 380, scale: 1 };
+    expect([altoDelTeclado(700, vista), tecladoAbierto(700, vista)]).toEqual([0, true]);
+  });
   it('no confunde las barras del navegador con el teclado', () => expect(altoDelTeclado(700, { offsetTop: 0, height: 620, scale: 1 })).toBe(0));
   it('no confunde ampliar a dos dedos con el teclado', () => expect(altoDelTeclado(700, { offsetTop: 0, height: 350, scale: 2 })).toBe(0));
+});
+
+describe('barraSobreElTeclado', () => {
+  const safari = (v: string) => `Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${v} Mobile/15E148 Safari/604.1`;
+  it('Safari de iPhone la tiene desde la versión 26', () => expect([barraSobreElTeclado(safari('18.6')), barraSobreElTeclado(safari('26.1'))]).toEqual([0, 96]));
+  it('Android no', () => expect(barraSobreElTeclado('Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36')).toBe(0));
 });
 
 describe('TecladoDelCelular', () => {
@@ -57,7 +67,7 @@ describe('TecladoDelCelular', () => {
     expect(raiz.dataset['teclado']).toBeUndefined();
   });
 
-  it('al pasar a otro campo con el teclado abierto, lo muestra por encima de la bandeja', async () => {
+  it('al pasar a otro campo con el teclado abierto, lo muestra por encima', async () => {
     const { campo, casilla } = montar();
     campo.focus();
     await avisar({ height: 380 });
@@ -67,6 +77,76 @@ describe('TecladoDelCelular', () => {
     otro.focus();
     await new Promise((r) => setTimeout(r, 200));
     expect(window.scrollBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('al bajar hasta el final con el teclado abierto, sigue abierto: la bandeja no aparece flotando', async () => {
+    const { campo } = montar();
+    campo.focus();
+    await avisar({ height: 380 });
+    await avisar({ offsetTop: 320 });
+    expect(raiz.dataset['teclado']).toBe('');
+    expect(raiz.style.getPropertyValue('--cl-teclado')).toBe('0px');
+  });
+
+  const lugar = (e: Element, top: number, bottom: number) => {
+    e.getBoundingClientRect = () => ({ top, bottom, width: 300, height: bottom - top }) as DOMRect;
+  };
+  const escribir = async (campo: HTMLElement, cambio: Partial<typeof vista> = {}) => {
+    campo.focus();
+    await avisar({ height: 380, ...cambio });
+    await new Promise((listo) => setTimeout(listo, 200));
+  };
+
+  it('si Safari corrió la página y no hacía falta, vuelve y se ve la cabecera', async () => {
+    const { campo } = montar();
+    lugar(campo, 150, 206);
+    await escribir(campo, { offsetTop: 90 });
+    expect(window.scrollTo).toHaveBeenCalledTimes(2);
+    expect(window.scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('si el campo solo se ve con la página corrida, la deja', async () => {
+    const { campo } = montar();
+    lugar(campo, 400, 456);
+    await escribir(campo, { offsetTop: 300 });
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('aunque Safari diga que la página termina más arriba, sabe que el teclado está abierto', async () => {
+    const { campo } = montar();
+    await avisar({ height: 700 });
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue({ top: 300, bottom: 400 } as DOMRect);
+    await escribir(campo);
+    expect(raiz.dataset['teclado']).toBe('');
+  });
+
+  describe('bajar con el dedo mientras se escribe', () => {
+    const arrastrar = (donde: Element, dx: number, dy: number) => {
+      const tocar = (tipo: string, x: number, y: number) => {
+        const e = Object.assign(new Event(tipo, { bubbles: true, cancelable: true }), { touches: [{ clientX: x, clientY: y }] });
+        donde.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      tocar('touchstart', 100, 300);
+      return tocar('touchmove', 100 + dx, 300 + dy);
+    };
+    const pagina = async (fin: number) => {
+      const m = montar();
+      lugar(m.campo, 150, 206);
+      lugar(m.casilla, fin - 24, fin);
+      await escribir(m.campo);
+      return m.campo;
+    };
+    it('si ya se ve todo, la página no baja a un hueco; hacia arriba y de lado, sí se mueve', async () => {
+      const campo = await pagina(300);
+      expect([arrastrar(campo, 0, -40), arrastrar(campo, 0, 40), arrastrar(campo, 60, -10)]).toEqual([true, false, false]);
+    });
+    it('si falta algo por ver, baja', async () => expect(arrastrar(await pagina(600), 0, -40)).toBe(false));
+    it('con el teclado cerrado no se toca', async () => {
+      const campo = await pagina(300);
+      await avisar({ height: 700 });
+      expect(arrastrar(campo, 0, -40)).toBe(false);
+    });
   });
 
   it('una casilla no abre teclado', async () => {

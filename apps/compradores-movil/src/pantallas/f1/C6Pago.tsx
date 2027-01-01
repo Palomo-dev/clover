@@ -1,14 +1,15 @@
 /**
  * C6 · Resumen y pago. Temporizador de la reserva, resumen de compra, medio de pago (hoja «Elige cómo pagar»)
- * y la pasarela simulada en una hoja propia (la app nunca ve datos de tarjeta). Aprobado → C7; rechazado o
+ * y los campos del medio en una hoja propia (el número de la tarjeta nunca llega a Clover). Aprobado → C7; rechazado o
  * reserva vencida → C8. Cerrar la pasarela no cancela nada: los números siguen reservados y se puede elegir otro medio.
  */
-import { cantidad, ErrorDatos, esCombo, frenoDe, lugaresDeError, MEDIOS_PAGO, nivelDe, nombreLugar, pesos, pideUbicacion, reservaPorVencer, segundosRestantes, type FrenoDeCompra, type LugaresDeError, type MedioPago, type Municipio, type Ubicacion } from "@clover/datos-compradores";
+import { cantidad, ErrorDatos, esCombo, frenoDe, lugaresDeError, MEDIOS_PAGO, nivelDe, nombreLugar, pesos, pideUbicacion, reservaPorVencer, segundosRestantes, temporizador, type CamposCobro, type FormularioCobro, type FrenoDeCompra, type LugaresDeError, type MedioPago, type Municipio, type ResultadoPago, type Ubicacion } from "@clover/datos-compradores";
 import { FRASE_SIN_AUTORIZACION, GrupoOpciones, Opcion } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { AccessibilityInfo, View, type ScrollView } from "react-native";
 import { VistaConEtiqueta } from "@clover/ui-movil";
+import { FormularioCobroPasarela, FormularioCodigo, tituloCobro, usePasoCodigo } from "@/adaptadores/cobro";
 import { FormularioPasarela, ROTULO_PASARELA } from "@/adaptadores/pasarela";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useControl } from "@/estado/control";
@@ -26,6 +27,7 @@ import {
   Hoja,
   Icono,
   LineaResponsable,
+  Logo,
   Pantalla,
   Seccion,
   Tarjeta,
@@ -36,7 +38,7 @@ import {
 } from "@/locales";
 import { volverAtras } from "@/navegacion/volver";
 import { usePermiso } from "@/permisos/permisos";
-import { espacio, margen } from "@/tema";
+import { color, espacio, margen } from "@/tema";
 import { autorizacionDe } from "../comun/rifa";
 import { ReservaVence, ResumenPago, ResumenPagoCombo, TarjetaUbicacion } from "../compra2026/pago";
 import { PantallaUbicacion, ubicacionConLimite, useConfirmarLugar, type PasoUbicacion } from "../compra2026/ubicacion";
@@ -50,11 +52,15 @@ const DESCRIPCION: Record<MedioPago, string> = {
   pse: "Débito desde tu cuenta",
   tarjeta: "Débito o crédito",
   nequi: "Apruebas en la app de Nequi",
-  daviplata: "Apruebas en la app de Daviplata",
+  daviplata: "Te llega un código por mensaje de texto",
 };
 const ORDEN_MEDIOS: MedioPago[] = ["nequi", "daviplata", "pse", "tarjeta"];
 /** Si la pasarela tarda más que esto en responder, se muestra «Estamos confirmando tu pago». */
 const ESPERA_PROCESO_MS = 1500;
+/** Con los datos en la hoja se espera más: si la tarjeta está mal escrita, se corrige ahí mismo. En Nequi ya llegó el aviso. */
+const ESPERA_COBRO_MS = 6000;
+/** En Daviplata la hoja sigue abierta: después se escribe el código ahí mismo. */
+const ESPERA_CODIGO_MS = 20_000;
 const FALTA_DECLARAR = "Confírmalo para pagar.";
 
 export default function C6Pago() {
@@ -77,7 +83,7 @@ function Contenido() {
       const anterior = compra.medio() ?? ((await r.boletos().catch(() => [])).length > 0 ? "pse" : null);
       /* La norma pide el registro antes de la primera compra. En el ejemplo la cuenta ya compró. */
       const registro = r.modo === "api" ? await r.estadoRegistro().catch(() => null) : null;
-      /* Se paga en la página de la pasarela, en el navegador del teléfono. */
+      /* Cobra una pasarela de verdad: aquí mismo si da su formulario, o en su página. */
       const externo = await r.pagoExterno();
       return { reserva, rifa, rifador, sesion, anterior, externo, faltaRegistro: registro !== null && (!registro.completo || registro.requiereConfirmacion) };
     },
@@ -95,6 +101,9 @@ function Contenido() {
   const { recargar: recargarControl } = useControl();
   const [freno, setFreno] = useState<FrenoDeCompra | null>(null);
   const [errorPasarela, setErrorPasarela] = useState<string | null>(null);
+  const [formulario, setFormulario] = useState<FormularioCobro | null>(null);
+  const [pidiendo, setPidiendo] = useState(false);
+  const [errorCobro, setErrorCobro] = useState<string | null>(null);
   const permiso = usePermiso("ubicacion");
   const lugar = useConfirmarLugar();
   const [municipio, setMunicipio] = useState<Municipio | null>(null);
@@ -209,54 +218,68 @@ function Contenido() {
     return true;
   };
 
-  const externo = carga.estado === "listo" && carga.datos.externo;
-  const pasarAPagar = () => (externo ? void pagar(false) : setPasarela(true));
-
-  const abrirPago = async () => {
-    setErrorPasarela(null);
-    if (combo && !declara) {
-      /* «Pagar» está fijo abajo y la casilla puede estar fuera de la pantalla: se lleva a la persona hasta ella. */
-      setFaltaDeclarar(true);
-      lista.current?.scrollTo({ y: Math.max(0, altoCasilla.current - espacio[6]), animated: true });
-      AccessibilityInfo.announceForAccessibility(FALTA_DECLARAR);
-      return;
-    }
-    if (local) {
-      if (permiso.estado !== "concedido") return setPasoUbicacion({ tipo: permiso.estado === "bloqueado" ? "no" : "confirma" });
-      if (!(await mirarLugar())) return;
-    }
-    pasarAPagar();
+  const terminar = (resultado: Exclude<ResultadoPago, { estado: "codigo" }>, conMedio: MedioPago) => {
+    if (resultado.estado === "aprobado") {
+      compra.registrarPago(reservaId, conMedio, new Date().toISOString(), resultado.referencia);
+      saliendo.current = true;
+      setPasarela(false);
+      void recargarControl();
+      router.replace(`/compra/${reservaId}/boleto`);
+    } else if (resultado.estado === "rechazado") irAFallo("pago", resultado.referencia);
+    else irAFallo("vencida");
   };
 
-  const pagar = async (rechaza: boolean) => {
+  const codigo = usePasoCodigo(reservaId, {
+    esperaMs: ESPERA_COBRO_MS,
+    alEsperar: () => {
+      setPasarela(false);
+      setEnProceso(true);
+    },
+    alVolver: () => {
+      if (saliendo.current) return;
+      setEnProceso(false);
+      setPasarela(true);
+    },
+    alTerminar: (resultado) => {
+      if (!saliendo.current) terminar(resultado, "daviplata");
+    },
+  });
+
+  const pagar = async ({ rechaza, cobro }: { rechaza?: boolean; cobro?: CamposCobro }) => {
     if (!medio || carga.estado !== "listo") return;
     setPagando(true);
     setErrorPasarela(null);
-    const espera = setTimeout(() => {
-      setPasarela(false);
-      setEnProceso(true);
-    }, ESPERA_PROCESO_MS);
+    setErrorCobro(null);
+    const espera = setTimeout(
+      () => {
+        setPasarela(false);
+        setEnProceso(true);
+      },
+      !cobro || medio === "nequi" ? ESPERA_PROCESO_MS : medio === "daviplata" ? ESPERA_CODIGO_MS : ESPERA_COBRO_MS,
+    );
     try {
       /* La ubicación va solo si ya dio el permiso; en una rifa de un lugar es la que se acaba de confirmar. */
       const donde = ubicacion.current ?? (permiso.estado === "concedido" ? await ubicacionConLimite(3000) : null);
-      const resultado = await repo.pagar(reservaId, medio, { ...(donde ? { ubicacion: donde } : {}), ...(rechaza ? { simularRechazo: true } : {}) });
+      const resultado = await repo.pagar(reservaId, medio, { ...(donde ? { ubicacion: donde } : {}), ...(rechaza ? { simularRechazo: true } : {}), ...(cobro && formulario ? { cobro: { formulario, campos: cobro } } : {}) });
       clearTimeout(espera);
       /* Volvió a intentar y ya respondió el otro intento. */
       if (saliendo.current) return;
       compra.setMedio(medio);
-      if (resultado.estado === "aprobado") {
-        compra.registrarPago(reservaId, medio, new Date().toISOString(), resultado.referencia);
-        saliendo.current = true;
-        setPasarela(false);
-        void recargarControl();
-        router.replace(`/compra/${reservaId}/boleto`);
-      } else {
-        if (resultado.estado === "rechazado") irAFallo("pago", resultado.referencia);
-        else irAFallo("vencida");
-      }
+      if (resultado.estado === "codigo") {
+        setEnProceso(false);
+        setPasarela(true);
+        codigo.abrir();
+      } else terminar(resultado, medio);
     } catch (e) {
       clearTimeout(espera);
       if (saliendo.current) return;
+      if (cobro && e instanceof ErrorDatos && e.codigo === "datos_invalidos") {
+        /* Se corrige en la misma hoja; si ya se había cerrado, vuelve a abrirse con lo escrito perdido. */
+        setEnProceso(false);
+        setPasarela(true);
+        setErrorCobro(e.message);
+        return;
+      }
       setPasarela(false);
       setEnProceso(false);
       const lugares = lugaresDeError(e);
@@ -278,6 +301,59 @@ function Contenido() {
     }
   };
 
+  const externo = carga.estado === "listo" && carga.datos.externo;
+  const pasarAPagar = async () => {
+    /* Cerró la hoja con un código sin escribir: se empieza de nuevo. */
+    codigo.cerrar();
+    if (!externo || !medio) return setPasarela(true);
+    setPidiendo(true);
+    const f = await repo.formularioPago(reservaId, medio).catch(() => null);
+    setPidiendo(false);
+    if (saliendo.current) return;
+    setFormulario(f);
+    setErrorCobro(null);
+    if (f) setPasarela(true);
+    else void pagar({});
+  };
+
+  const abrirPago = async () => {
+    setErrorPasarela(null);
+    if (combo && !declara) {
+      /* «Pagar» está fijo abajo y la casilla puede estar fuera de la pantalla: se lleva a la persona hasta ella. */
+      setFaltaDeclarar(true);
+      lista.current?.scrollTo({ y: Math.max(0, altoCasilla.current - espacio[6]), animated: true });
+      AccessibilityInfo.announceForAccessibility(FALTA_DECLARAR);
+      return;
+    }
+    if (local) {
+      if (permiso.estado !== "concedido") return setPasoUbicacion({ tipo: permiso.estado === "bloqueado" ? "no" : "confirma" });
+      if (!(await mirarLugar())) return;
+    }
+    await pasarAPagar();
+  };
+
+  const ocupado = pagando || Boolean(codigo.paso?.ocupado);
+
+  if (enProceso && formulario && medio === "nequi") {
+    /* Lámina «PagoConfirmando»: la pantalla va en Trébol porque la acción está en la otra app. */
+    return (
+      <Pantalla testID="c6" style={{ backgroundColor: color.protagonista }}>
+        <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: margen, gap: espacio[3] }} accessibilityLiveRegion="polite">
+          <View style={{ transform: [{ rotate: "12deg" }], alignSelf: "flex-start" }}>
+            <Logo nombre="simbolo_mono_negro" ancho={104} />
+          </View>
+          <Texto nivel="h1" style={{ fontSize: 44, lineHeight: 46 }}>
+            Aprueba el pago en Nequi
+          </Texto>
+          <Texto>{`Abre la app y acepta ${carga.estado === "listo" ? pesos(carga.datos.reserva.total, carga.datos.reserva.moneda) : "el pago"}. Apenas confirme, te mostramos tu boleto.`}</Texto>
+        </View>
+        <Texto nivel="pieFuerte" style={{ paddingHorizontal: margen, paddingBottom: espacio[6] }}>
+          {`No cierres esta pantalla. Tus números siguen guardados${segundos ? `: ${temporizador(segundos)}` : "."}`}
+        </Texto>
+      </Pantalla>
+    );
+  }
+
   if (enProceso) {
     return (
       <Pantalla testID="c6">
@@ -287,7 +363,7 @@ function Contenido() {
           <Texto nivel="pie" tono="2">
             Tus números siguen reservados. Si cierras esta pantalla, te avisamos y el boleto aparece en Boletos.
           </Texto>
-          {externo ? (
+          {externo && !formulario ? (
             <Boton
               variante="secundario"
               onPress={() => {
@@ -320,7 +396,7 @@ function Contenido() {
         rifaId={datos.rifa.id}
         segundos={segundos}
         mirando={lugar.mirando}
-        onUsar={() => void mirarLugar().then((sigue) => sigue && medio && pasarAPagar())}
+        onUsar={() => void mirarLugar().then((sigue) => sigue && medio && void pasarAPagar())}
         onCerrar={() => setPasoUbicacion(null)}
       />
     );
@@ -384,7 +460,7 @@ function Contenido() {
 
           <Dock total={combo && medio ? total : undefined} detalle={combo ? cantidad(datos.reserva.numeros.length, "boleto") : undefined}>
             {medio ? (
-              <Boton variante="compra" bloque={!combo} cargando={lugar.mirando} onPress={() => void abrirPago()} dato={combo ? undefined : total} etiqueta={`Pagar ${total}`}>
+              <Boton variante="compra" bloque={!combo} cargando={lugar.mirando || pidiendo} onPress={() => void abrirPago()} dato={combo ? undefined : total} etiqueta={`Pagar ${total}`}>
                 Pagar
               </Boton>
             ) : (
@@ -425,12 +501,18 @@ function Contenido() {
       <Hoja
         visible={pasarela}
         onCerrar={() => {
-          if (!pagando) setPasarela(false);
+          if (!ocupado) setPasarela(false);
         }}
-        titulo={ROTULO_PASARELA}
-        bloqueada={pagando}
+        titulo={codigo.paso ? "Escribe el código" : formulario && medio ? tituloCobro(medio) : ROTULO_PASARELA}
+        bloqueada={ocupado}
       >
-        {medio ? <FormularioPasarela medio={medio} total={total} pagando={pagando} onPagar={(rechaza) => void pagar(rechaza)} /> : null}
+        {codigo.paso ? (
+          <FormularioCodigo paso={codigo.paso} total={total} />
+        ) : medio && formulario ? (
+          <FormularioCobroPasarela key={medio} formulario={formulario} medio={medio} total={total} pagando={pagando} error={errorCobro} onCobrar={(cobro) => void pagar({ cobro })} onCancelar={() => setPasarela(false)} />
+        ) : medio ? (
+          <FormularioPasarela medio={medio} total={total} pagando={pagando} onPagar={(rechaza) => void pagar({ rechaza })} />
+        ) : null}
       </Hoja>
 
       <Dialogo

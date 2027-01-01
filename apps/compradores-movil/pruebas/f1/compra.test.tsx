@@ -1,4 +1,4 @@
-import { DURACION_RESERVA_MS, ErrorDatos, MAXIMO_NUMEROS, type ResultadoPago } from "@clover/datos-compradores";
+import { DURACION_RESERVA_MS, ErrorDatos, MAXIMO_NUMEROS, type FormularioCobro, type ResultadoPago } from "@clover/datos-compradores";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -255,6 +255,104 @@ describe("C6 · Resumen y pago", () => {
     await act(async () => responder.forEach((r) => r({ estado: "aprobado", boletos: [], referencia: "PG-1" })));
     await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(`/compra/${reserva.id}/boleto`));
     expect(rutas.replace).toHaveBeenCalledTimes(1);
+  });
+
+  describe("si la pasarela deja pagar aquí mismo", () => {
+    const formulario: FormularioCobro = {
+      pasarela: "wompi",
+      terminosUrl: "https://ejemplo.test/terminos.pdf",
+      datosUrl: "https://ejemplo.test/datos.pdf",
+      llavePublica: "pub_test",
+      tarjetasUrl: "https://sandbox.wompi.co/v1/tokens/cards",
+      bancos: [
+        { codigo: "1007", nombre: "BANCOLOMBIA" },
+        { codigo: "1001", nombre: "BANCO DE BOGOTÁ" },
+      ],
+    };
+    async function abrir(medio: RegExp | null, pagar: jest.Mock, mas: object = {}) {
+      const { repo, reserva } = await conReserva();
+      await pintar(<C6Pago />, { repositorio: { ...repo, pagoExterno: async () => true, formularioPago: async () => formulario, pagar, ...mas } });
+      await screen.findByRole("button", { name: "Pagar $ 80.000" });
+      if (medio) {
+        await fireEvent.press(screen.getByRole("button", { name: /Cambiar/ }));
+        await fireEvent.press(await screen.findByRole("radio", { name: medio }));
+        await fireEvent.press(screen.getByRole("button", { name: /^Usar / }));
+      }
+      await fireEvent.press(screen.getByRole("button", { name: "Pagar $ 80.000" }));
+      await screen.findByText("Formulario de la pasarela de pagos");
+      return reserva;
+    }
+    const pagarEnLaHoja = async () => {
+      const botones = screen.getAllByRole("button", { name: "Pagar $ 80.000" });
+      await fireEvent.press(botones[botones.length - 1]!);
+    };
+
+    it("Daviplata: se escribe el código aquí mismo; dice si no es y deja pedir otro", async () => {
+      const pagar = jest.fn(async () => ({ estado: "codigo", referencia: "PG-1" }));
+      const entregarCodigoPago = jest.fn().mockRejectedValueOnce(new ErrorDatos("codigo_invalido", "Ese no es. Te queda 1 intento.")).mockResolvedValue({ estado: "aprobado", boletos: [], referencia: "PG-1" });
+      const pedirOtroCodigoPago = jest.fn(async () => undefined);
+      const reserva = await abrir(/Daviplata/, pagar, { formularioPago: async () => ({ ...formulario, documento: "C.C. *4821" }), entregarCodigoPago, pedirOtroCodigoPago });
+      expect(screen.getByText("C.C. *4821")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("checkbox"));
+      await fireEvent.press(screen.getByRole("button", { name: "Recibir el código" }));
+      const casillas = () => screen.getByLabelText("Código de 6 cifras");
+      await waitFor(() => expect(casillas()).toBeTruthy());
+      await pagarEnLaHoja();
+      expect(screen.getByText("Escribe las 6 cifras.")).toBeTruthy();
+      await fireEvent.changeText(casillas(), "123456");
+      await pagarEnLaHoja();
+      expect(await screen.findByText("Ese no es. Te queda 1 intento.")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Pedir otro código" }));
+      expect(await screen.findByText("Te enviamos otro código.")).toBeTruthy();
+      expect(casillas().props.value).toBe("");
+      await fireEvent.changeText(casillas(), "574829");
+      await pagarEnLaHoja();
+      await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(`/compra/${reserva.id}/boleto`));
+      expect(entregarCodigoPago.mock.calls).toEqual([
+        [reserva.id, "123456"],
+        [reserva.id, "574829"],
+      ]);
+    });
+
+    it("PSE: dice lo que falta, busca el banco y paga sin abrir otra página", async () => {
+      const pagar = jest.fn(async () => ({ estado: "aprobado", boletos: [], referencia: "PG-1" }));
+      const reserva = await abrir(null, pagar);
+      expect(screen.getByText("Paga con PSE")).toBeTruthy();
+      await pagarEnLaHoja();
+      expect(screen.getByText("Elige tu banco.")).toBeTruthy();
+      expect(screen.getByText("Acéptalos para pagar.")).toBeTruthy();
+      expect(pagar).not.toHaveBeenCalled();
+      await fireEvent.changeText(screen.getByPlaceholderText("Busca tu banco"), "bogota");
+      expect(screen.queryByRole("button", { name: "BANCOLOMBIA" })).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "BANCO DE BOGOTÁ" }));
+      await fireEvent.press(screen.getByRole("checkbox"));
+      await pagarEnLaHoja();
+      await waitFor(() => expect(rutas.replace).toHaveBeenCalledWith(`/compra/${reserva.id}/boleto`));
+      expect(pagar).toHaveBeenCalledWith(reserva.id, "pse", { cobro: { formulario, campos: expect.objectContaining({ banco: "1001", acepta: true }) } });
+    });
+
+    it("tarjeta: si la pasarela no acepta el número, se corrige en la misma hoja", async () => {
+      const pagar = jest.fn().mockRejectedValueOnce(new ErrorDatos("datos_invalidos", "Revisa los datos de tu tarjeta."));
+      await abrir(/Tarjeta/, pagar);
+      await fireEvent.changeText(screen.getByLabelText("Número de la tarjeta"), "4242424242424242");
+      await fireEvent.changeText(screen.getByLabelText("Vence"), "1239");
+      await fireEvent.changeText(screen.getByLabelText("CVV"), "123");
+      await fireEvent.changeText(screen.getByLabelText("Nombre como aparece en la tarjeta"), "Laura Prueba");
+      await fireEvent.press(screen.getByRole("checkbox"));
+      await pagarEnLaHoja();
+      expect(await screen.findByText("Revisa los datos de tu tarjeta.")).toBeTruthy();
+      expect(screen.getByLabelText("Número de la tarjeta").props.value).toBe("4242 4242 4242 4242");
+      expect(rutas.replace).not.toHaveBeenCalled();
+    });
+
+    it("Nequi: la espera dice que se aprueba en la otra app y no ofrece repetir el cobro", async () => {
+      await abrir(/Nequi/, jest.fn(() => new Promise(() => undefined)));
+      await fireEvent.changeText(screen.getByLabelText("Celular Nequi"), "3991111111");
+      await fireEvent.press(screen.getByRole("checkbox"));
+      await pagarEnLaHoja();
+      expect(await screen.findByText("Aprueba el pago en Nequi", {}, { timeout: 4000 })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Volver a intentar" })).toBeNull();
+    });
   });
 
   it("pago rechazado va a C8 con motivo «pago»", async () => {

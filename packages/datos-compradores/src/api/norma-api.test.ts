@@ -230,6 +230,15 @@ describe('parámetros (`GET /parametros`)', () => {
     expect(llamadas).toHaveLength(1);
   });
 
+  it('a quien compra solo se le ofrecen los medios que hoy cobra alguna pasarela; si no hay ninguno, todos', async () => {
+    const con = async (hoy: string[]) => {
+      const { repo } = repoDePrueba({ 'GET /parametros': { cuerpo: { parametros: [parametro('medios_pago', ['pse', 'nequi', 'daviplata'])], medios_que_se_cobran: hoy, tamanos_rifa: [] } } });
+      return (await repo.parametros()).mediosPago.map((m) => m.codigo);
+    };
+    expect(await con(['pse', 'nequi'])).toEqual(['pse', 'nequi']);
+    expect(await con([])).toEqual(['pse', 'nequi', 'daviplata']);
+  });
+
   it('con los de la norma (plan A-01, A-02, A-12, A-14), cuando la API los publique', async () => {
     const { repo } = repoDePrueba({
       'GET /parametros': {

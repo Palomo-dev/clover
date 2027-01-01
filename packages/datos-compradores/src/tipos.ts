@@ -455,6 +455,8 @@ export const MEDIOS_PAGO: Record<MedioPago, string> = {
 export type ResultadoPago =
   | { estado: 'aprobado'; boletos: Boleto[]; referencia: string }
   | { estado: 'rechazado'; motivo: string; referencia: string }
+  /** Daviplata: la persona escribe el código que le llegó por mensaje de texto (`entregarCodigoPago`). */
+  | { estado: 'codigo'; referencia: string }
   | { estado: 'reserva_vencida' };
 
 export interface Boleto {
