@@ -3,15 +3,30 @@
   /* El color de la bandeja sigue por debajo de ella: en iPhone, al cerrar el teclado o esconderse la barra, ahí se veía una franja de la página. */
   .ca-pie-fijo::after,.cc-dock::after,.cs-pie::after,.cw-accion::after{content:"";position:absolute;top:100%;left:0;right:0;height:120px;background:var(--cl-superficie-elevada);pointer-events:none}
 
-  /* Con el teclado abierto, suben con él. El !important gana a las reglas de cada pantalla, que son muchas. */
-  :root[data-teclado] .ca-pie-fijo,:root[data-teclado] .cc-dock,:root[data-teclado] .cs-pie,:root[data-teclado] .cw-accion,:root[data-teclado] .cl-dock--fijo{bottom:var(--cl-teclado)!important}
-  :root[data-teclado] .ca-pie-fijo,:root[data-teclado] .cc-dock,:root[data-teclado] .cs-pie,:root[data-teclado] .cw-accion{padding-bottom:14px!important}
-  :root[data-teclado] body{padding-bottom:var(--cl-teclado)}
-  :root[data-teclado] .cc-redactar.cl-redactar{bottom:calc(var(--cl-teclado) + 8px)!important}
-  :root[data-teclado] .cw-m[data-panel="conversacion"] > .cw-m-chat,:root[data-teclado] .cw-raiz.cv-pantalla,:root[data-teclado] .cw-velo > .cw-dialogo.cs-reporte{height:calc(100dvh - var(--cl-teclado))!important;min-height:0!important}
+  /* Mientras se escribe, los botones de abajo no flotan: quedan al final de la página, donde termina el formulario. Pegados al teclado, la barra de Safari los tapa. El !important gana a las reglas de cada pantalla, que son muchas. */
+  :root[data-teclado] :is(.ca-pie-fijo,.cc-dock,.cs-pie,.cw-accion,.cl-dock--fijo){position:static!important;margin:0!important;padding:8px 20px 0!important;border:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  :root[data-teclado] .cl-dock--fijo{padding:8px 0 0!important}
+  :root[data-teclado] .cl-dock--fijo .cl-dock__vidrio{border:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  :root[data-teclado] :is(form :is(.cc-dock,.cs-pie,.cw-accion),.cs-pantalla .cs-pie){padding-inline:0!important}
+  /* El contenido no se estira hasta el fondo: el botón queda justo después. */
+  :root[data-teclado] main:has(> .cc-pagina){min-height:0!important}
+  :root[data-teclado] main > .cc-pagina:has(~ .cc-dock){flex:none}
+  :root[data-teclado] :is(.ca-pie-fijo,.cc-dock,.cs-pie,.cw-accion,.cl-dock--fijo)::after{content:none}
+  :root[data-teclado] .cw-accion-aire{display:none}
+  /* El aire que la página dejaba para la bandeja ya no va antes del botón: va después, para la barra de Safari. Del teclado no se suma nada: el navegador corre la vista solo. */
+  :root[data-teclado] :is(.cw-pie,.cw-sitio__cuerpo:has(.cs-pie),.cs-pantalla,.cc-pagina--dock,.cc-pagina--dock-doble){padding-bottom:16px!important}
+  :root[data-teclado] body:has(.ca-pie-fijo,.cc-dock,.cs-pie,.cw-accion,.cl-dock--fijo){padding-bottom:calc(var(--cl-barra-teclado,0px) + 16px)}
+  :root[data-teclado] .cc-redactar.cl-redactar{bottom:calc(var(--cl-teclado) + var(--cl-barra-teclado,0px) + 8px)!important}
+  :root[data-teclado] :is(.cw-m[data-panel="conversacion"] > .cw-m-chat:not(.cs-pantalla),.cw-raiz.cv-pantalla){height:calc(100dvh - var(--cl-teclado) - var(--cl-barra-teclado,0px))!important;min-height:0!important}
+  :root[data-teclado] .cw-velo > .cw-dialogo.cs-reporte{height:calc(100dvh - var(--cl-teclado))!important;max-height:none!important;min-height:0!important}
   :root[data-teclado] :is(.cw-velo,.cl-velo){bottom:var(--cl-teclado)}
   :root[data-teclado] :is(.cw-velo > .cw-dialogo,.cl-velo > *){max-height:calc(100dvh - var(--cl-teclado) - 12px)!important}
-  /* En una hoja con botones pegados abajo, el campo queda por encima de ellos. */
+  /* En una hoja, los botones también van después del último campo, y por encima de la barra de Safari. */
+  :root[data-teclado] .cw-dialogo .cw-dialogo__pie.cw-dialogo__pie{position:static!important}
+  :root[data-teclado] :is(.cw-velo > .cw-dialogo,.cl-velo > :is(.cl-hoja,.cl-dialogo)){padding-bottom:calc(24px + var(--cl-barra-teclado,0px))!important}
+  :root[data-teclado] .cw-velo:has(> .cc-dialogo),:root[data-teclado] body:has(.cs-area,.cw-m) .cw-velo:has(> .cw-dialogo--480 > .cw-dialogo__pie){padding-bottom:var(--cl-barra-teclado,0px)}
+  :root[data-teclado] .cw-velo > .cc-dialogo.cw-dialogo,:root[data-teclado] body:has(.cs-area,.cw-m) .cw-velo > .cw-dialogo--480:has(> .cw-dialogo__pie){max-height:calc(100dvh - var(--cl-teclado) - var(--cl-barra-teclado,0px) - 12px)!important;padding-bottom:24px!important}
+  /* El campo no queda detrás de lo que va pegado abajo. */
   :root[data-teclado] :is(.cw-dialogo,.cl-velo) :is(input,textarea){scroll-margin-bottom:112px}
   :root[data-teclado] .cw-aviso{bottom:calc(var(--cl-teclado) + 92px)!important}
   .cl-dock--fijo::after{content:"";position:absolute;top:100%;left:0;right:0;height:120px;background:var(--cl-superficie-elevada);pointer-events:none}
