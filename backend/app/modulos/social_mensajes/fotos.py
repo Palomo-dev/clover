@@ -23,7 +23,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import eventos, proveedores, reloj
-from app.core.analisis import AnalisisFoto, AnalisisNoDisponible, analisis
+from app.core.analisis import CLARO_PB, AnalisisFoto, AnalisisNoDisponible, analisis
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.core.paginacion import Paginacion
 from app.modulos.acceso.modelos import Rol, Usuario
@@ -70,10 +70,11 @@ def analizar(db: Session, f: Foto) -> AnalisisFoto:
     dice = " ".join(r.texto for r in lector.letreros(foto) if r.seguridad >= SEGURIDAD_LETRA)
     odio = next((h.frase for h in dicho.en_texto(dice) if h.tipo == "odio"), None)
     fuerte = [n for n, si in (("un arma", visto.armas), ("un desnudo", visto.desnudos)) if si]
+    parece = "Parece que" if visto.sin_violencia_pb <= CLARO_PB else "No es claro si"
     detalles = {
         "adultos": "Parece que sale un menor de edad." if visto.menores else "",
         "contacto": "Muestra un código QR." if qr.ajeno(foto) else "",
-        "violencia": f"Parece que sale {' y '.join(fuerte)}." if fuerte else f"Dice «{odio}»." if odio else "",
+        "violencia": f"{parece} sale {' y '.join(fuerte)}." if fuerte else f"Dice «{odio}»." if odio else "",
     }
     return AnalisisFoto(
         solo_adultos_pb=visto.solo_adultos_pb,

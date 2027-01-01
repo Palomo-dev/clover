@@ -14,7 +14,7 @@ import { mensajeServidor } from "@/datos/errores";
 import { useFoto, useFotoPremio } from "@/datos/fotos";
 import { horaBogota } from "@/datos/reloj";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
-import { videoParaVer } from "@/datos/video";
+import { olvidarVideo, videoParaVer } from "@/datos/video";
 import { Boton, BotonIcono, Bloque, Enlace, ErrorCarga, Icono, MiniaturaDePremio, Pantalla, Seccion, Tarjeta, Texto, useTema, Vacio } from "@/locales";
 import { espacio, margen } from "@/tema";
 import { VistaVideo } from "@/flujos/f7/camara";
@@ -115,6 +115,14 @@ function Contenido() {
     }
   };
 
+  /** Vuelve la portada con su botón, para intentar otra vez con el video recién traído. */
+  const noAbrio = () => {
+    if (!archivo) return;
+    olvidarVideo(id);
+    setArchivo(null);
+    toast.mostrar("No pudimos abrir el video. Vuelve a intentar.");
+  };
+
   const dock =
     estado === "Publicado" ? (
       <Boton texto="Compartir" icono="compartir" onPress={compartir} bloque />
@@ -150,6 +158,7 @@ function Contenido() {
         silencio={silencio}
         aSangre
         onSinArchivo={() => void traer()}
+        onFallo={noAbrio}
       >
         <View style={[estilos.controles, { top: zona.top + espacio[2] }]} pointerEvents="box-none">
           <BotonIcono icono="atras" etiqueta="Volver" variante="sobre-video" onPress={() => (router.canGoBack() ? router.back() : router.replace("/videos"))} />

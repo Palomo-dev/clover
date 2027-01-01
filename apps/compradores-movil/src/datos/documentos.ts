@@ -35,7 +35,7 @@ export async function entregar(a: ArchivoDescargado): Promise<void> {
   const archivo = new File(Paths.cache, a.nombre.replace(/[^\w.-]+/g, "-"));
   if (archivo.exists) archivo.delete();
   archivo.create();
-  archivo.write(url.slice(url.indexOf(",") + 1), { encoding: "base64" });
+  await archivo.write(url.slice(url.indexOf(",") + 1), { encoding: "base64" });
   await Sharing.shareAsync(archivo.uri, { mimeType: a.tipo || "application/pdf", dialogTitle: a.nombre, UTI: a.tipo === "text/calendar" ? "com.apple.ical.ics" : "com.adobe.pdf" });
 }
 

@@ -43,7 +43,7 @@ export function guardarPreferencia(clave: ClavePreferencia, valor: string): void
     else {
       const a = archivo();
       if (!a.exists) a.create();
-      a.write(texto);
+      a.writeSync(texto);
     }
   } catch {
     /* queda en memoria */

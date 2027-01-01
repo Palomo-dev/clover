@@ -168,6 +168,7 @@ def test_encendida_publica_lo_claro_y_lo_dudoso_lo_ve_una_persona(cliente: Any, 
     [
         ({"solo_adultos_pb": 5000}, "adultos", "amarillo"),
         ({"sin_violencia_pb": 5000}, "violencia", "rojo"),
+        ({"sin_violencia_pb": 9000}, "violencia", "amarillo"),
         ({"texto_en_pantalla": "Escríbeme al 300 123 45 67"}, "contacto", "amarillo"),
         ({"texto_en_pantalla": "Ganas seguro"}, "promesas", "amarillo"),
     ],
@@ -195,6 +196,7 @@ def propio(monkeypatch: Any) -> None:
     [
         (Cuidado(4000, 9950, menores=(0,)), "", "adultos", "Parece que sale un menor de edad."),
         (Cuidado(9900, 500, armas=(0,)), "", "violencia", "Parece que sale un arma."),
+        (Cuidado(9900, 9000, desnudos=(0,)), "", "violencia", "No es claro si sale un desnudo."),
         (Cuidado(9900, 9950), "Escríbeme al 300 123 45 67", "contacto", None),
         (Cuidado(9900, 9950), "", None, None),
     ],

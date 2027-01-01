@@ -29,7 +29,8 @@ jest.mock("expo-file-system", () => ({
       this.uri = `${carpeta}/${nombre}`;
     }
     create() {}
-    write() {}
+    async write() {}
+    writeSync() {}
     delete() {}
   },
 }));

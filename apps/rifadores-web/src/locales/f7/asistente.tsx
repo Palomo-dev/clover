@@ -220,6 +220,7 @@ export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 
   const [ocupado, setOcupado] = useState(false);
   /** Propuestas que ya se resolvieron en esta visita: sus botones se apagan. */
   const [resueltas, setResueltas] = useState<string[]>([]);
+  const [enUso, setEnUso] = useState<string | null>(null);
   const [deshechas, setDeshechas] = useState<string[]>([]);
   /** Lo aplicado cambió la rifa guardada en el servidor. */
   const [aplico, setAplico] = useState(false);
@@ -288,6 +289,7 @@ export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 
     try {
       const r = await repo.confirmarCambioAsistente(b.accionId);
       setResueltas((x) => [...x, b.accionId]);
+      if (b.tipo !== 'factura') setEnUso(b.accionId);
       if (b.tipo === 'guion') {
         if (escena.rifa) router.push(`/videos/nuevo?estado=eligiendo&rifa=${encodeURIComponent(escena.rifa.id)}&texto=${encodeURIComponent(b.resumen)}`);
       } else {
@@ -314,6 +316,8 @@ export function useConversacion(escena: Escena, inicial: NuevoItem[], { juego = 
     aplicar,
     aplico,
     resuelta: (accionId: string) => resueltas.includes(accionId),
+    /** La que la persona aceptó y sigue puesta. */
+    usada: (accionId: string) => accionId === enUso && !deshechas.includes(accionId),
     deshecha: (accionId: string) => deshechas.includes(accionId),
     agregar,
     descartar: (accionId: string) => {
@@ -452,6 +456,7 @@ const conAlerta = (cumple: boolean) => <Caja icono={cumple ? 'check' : 'alerta'}
 /** Una tarjeta de la respuesta. */
 function Bloque({ b, e, c }: { b: BloqueAsistente; e: Escena; c: Conversacion }) {
   const lista = 'accionId' in b && c.resuelta(b.accionId);
+  const usada = 'accionId' in b && c.usada(b.accionId);
   switch (b.tipo) {
     case 'calculo':
       return (
@@ -483,8 +488,8 @@ function Bloque({ b, e, c }: { b: BloqueAsistente; e: Escena; c: Conversacion })
           <Botones>
             {b.cambio ? (
               <>
-                <Boton compacto deshabilitado={lista} onClick={() => c.setDialogo(b)}>
-                  Usar este texto
+                <Boton compacto icono={usada ? 'check' : undefined} deshabilitado={lista} onClick={() => c.setDialogo(b)}>
+                  {usada ? 'Ya usas este texto' : 'Usar este texto'}
                 </Boton>
                 <Boton compacto variante="secundario" onClick={() => c.chip('otra')}>
                   Escribir otra
@@ -529,8 +534,8 @@ function Bloque({ b, e, c }: { b: BloqueAsistente; e: Escena; c: Conversacion })
           </ol>
           <Botones>
             {e.rifa?.estado === 'En venta' ? (
-              <Boton compacto deshabilitado={lista} onClick={() => c.setDialogo(b)}>
-                Usar como texto
+              <Boton compacto icono={usada ? 'check' : undefined} deshabilitado={lista} onClick={() => c.setDialogo(b)}>
+                {usada ? 'Ya usas este texto' : 'Usar como texto'}
               </Boton>
             ) : null}
             <Boton compacto variante="secundario" onClick={() => c.chip('otro-guion')}>

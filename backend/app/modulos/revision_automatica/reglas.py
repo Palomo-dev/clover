@@ -15,7 +15,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core import proveedores, reloj
-from app.core.analisis import AnalisisDocumento, AnalisisFoto, AnalisisVideo
+from app.core.analisis import CLARO_PB, AnalisisDocumento, AnalisisFoto, AnalisisVideo
 from app.core.dinero import en_su_moneda, formato_pb, formato_pesos
 from app.modulos.archivos.modelos import Archivo
 from app.modulos.jugadores.modelos import DatosJugador
@@ -69,6 +69,12 @@ def con_minimo(
     cumple = valor >= minimo
     detalle = visto if visto and not cumple else f"{formato_pb(valor)}; el mínimo es {formato_pb(minimo)}."
     return condicion(clave, titulo, cumple, detalle, si_no, valor, minimo)
+
+
+def _sano(valor: int | None, minimo: int, visto: str | None) -> Condicion:
+    """Lo que se ve claro se frena; una duda la mira una persona."""
+    si_no = Color.ROJO if valor is not None and valor <= CLARO_PB else Color.AMARILLO
+    return con_minimo("violencia", "Sin violencia, sexo ni odio", valor, minimo, si_no, visto)
 
 
 def siempre_persona(clave: str, titulo: str, detalle: str) -> Condicion:
@@ -531,14 +537,7 @@ def foto(db: Session, usuario_id: uuid.UUID, vista: AnalisisFoto | None, minimos
                 minimos["rev_fotos_adultos_pb"],
                 visto=vista.detalles.get("adultos"),
             ),
-            con_minimo(
-                "violencia",
-                "Sin violencia, sexo ni odio",
-                vista.sin_violencia_pb,
-                minimos["rev_fotos_violencia_pb"],
-                Color.ROJO,
-                vista.detalles.get("violencia"),
-            ),
+            _sano(vista.sin_violencia_pb, minimos["rev_fotos_violencia_pb"], vista.detalles.get("violencia")),
             condicion(
                 "contacto",
                 "No muestra teléfonos, enlaces ni códigos",
@@ -583,7 +582,11 @@ def video(
             minimos["rev_videos_premio_pb"],
         )
         if visto.se_ve and premio["color"] != Color.VERDE:
-            premio["detalle"] = f"Se ve: {visto.se_ve}. {premio['detalle']}"
+            # El porcentaje es del premio, no de lo demás que sale.
+            tambien = f"También se ve: {visto.se_ve}."
+            premio["detalle"] = (
+                f"{premio['detalle']} {tambien}" if medido else f"Se ve: {visto.se_ve}. {premio['detalle']}"
+            )
         salida += [
             premio,
             con_minimo("voz", "Se entiende lo que dice", visto.voz_pb, minimos["rev_videos_voz_pb"])
@@ -603,14 +606,7 @@ def video(
                 minimos["rev_videos_adultos_pb"],
                 visto=visto.detalles.get("adultos"),
             ),
-            con_minimo(
-                "violencia",
-                "Sin violencia, sexo ni odio",
-                visto.sin_violencia_pb,
-                minimos["rev_videos_violencia_pb"],
-                Color.ROJO,
-                visto.detalles.get("violencia"),
-            ),
+            _sano(visto.sin_violencia_pb, minimos["rev_videos_violencia_pb"], visto.detalles.get("violencia")),
         ]
         dicho = f"{visto.transcripcion} {visto.texto_en_pantalla}"
         contacto = visto.detalles.get("contacto_dicho") or textos.tipo_contacto(dicho)

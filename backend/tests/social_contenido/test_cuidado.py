@@ -62,6 +62,21 @@ def test_una_duda_suelta_no_avisa_pero_dos_si(parece) -> None:
     assert c.armas == (1, 2) and c.sin_violencia_pb < MINIMO_SANO
 
 
+def test_lo_que_parece_un_desnudo_se_vuelve_a_mirar_sin_deformar(monkeypatch) -> None:
+    """Un sofá en un video vertical: aplastado parece piel; derecho, no."""
+    vistas: list[tuple[int, ...]] = []
+
+    def parecen(fotos: Any) -> np.ndarray:
+        vistas.extend(f.shape[:2] for f in fotos)
+        return np.array([0.9 if f.shape[0] != f.shape[1] else 0.3 for f in fotos], np.float32)
+
+    monkeypatch.setattr(cuidado, "_parecen_desnudos", parecen)
+    assert cuidado.desnudos([PARED]) == pytest.approx([0.5])
+    assert vistas == [(480, 270), (480, 480), (270, 270)]
+    monkeypatch.setattr(cuidado, "_parecen_desnudos", lambda fotos: np.full(len(fotos), 0.95, np.float32))
+    assert cuidado.desnudos([PARED]) == pytest.approx([0.95])  # si las tres lo ven, sigue siendo claro
+
+
 def test_en_una_foto_sola_la_duda_si_avisa(parece) -> None:
     parece.update(arma=[0.8], menor_foto=[0], desnudo=[0])
     assert cuidado.mirar([PARED]).armas == (0,)

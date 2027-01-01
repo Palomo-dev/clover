@@ -22,6 +22,7 @@ export interface AccionesBloque {
 
 export function Bloque({ b, e, c, onProponer, onPreguntar, onCopiar, onOtroArchivo, onCrear }: { b: BloqueAsistente; e: Escena; c: Conversacion } & AccionesBloque) {
   const resuelta = "accionId" in b && c.resuelta(b.accionId);
+  const usada = "accionId" in b && c.usada(b.accionId);
   switch (b.tipo) {
     case "calculo":
       return (
@@ -69,7 +70,7 @@ export function Bloque({ b, e, c, onProponer, onPreguntar, onCopiar, onOtroArchi
           <Botones>
             {b.cambio ? (
               <>
-                <Boton compacto texto="Usar este texto" deshabilitado={resuelta} onPress={() => onProponer(b)} />
+                <Boton compacto icono={usada ? "check" : undefined} texto={usada ? "Ya usas este texto" : "Usar este texto"} deshabilitado={resuelta} onPress={() => onProponer(b)} />
                 <Boton compacto variante="secundario" texto="Escribir otra" onPress={() => onPreguntar("Escribe otra versión de la descripción")} />
               </>
             ) : null}
@@ -94,7 +95,7 @@ export function Bloque({ b, e, c, onProponer, onPreguntar, onCopiar, onOtroArchi
         <>
           <BloqueGuion tramos={b.tramos} />
           <Botones>
-            {e.rifa?.estado === "En venta" ? <Boton compacto texto="Usar como texto" deshabilitado={resuelta} onPress={() => onProponer(b)} /> : null}
+            {e.rifa?.estado === "En venta" ? <Boton compacto icono={usada ? "check" : undefined} texto={usada ? "Ya usas este texto" : "Usar como texto"} deshabilitado={resuelta} onPress={() => onProponer(b)} /> : null}
             <Boton compacto variante="secundario" texto="Escribir otro" onPress={() => onPreguntar("Escribe otro guion")} />
             <Boton compacto variante="secundario" icono="copiar" texto="Copiar" onPress={() => onCopiar(b.tramos.map((t) => `${t.tiempo}: ${t.dices} (se ve: ${t.imagen})`).join("\n"), "Copiaste el guion.")} />
           </Botones>

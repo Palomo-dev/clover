@@ -6,6 +6,15 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 31/12/2026 · Aprobar un video que la revisión frenó (P)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `POST /admin/videos/{codigo}/aprobacion` | Con un `motivo_codigo` de `aprobar_con_falla` basta: `motivo_detalle` es opcional, salvo con `otro`, que pide al menos 20 caracteres. El motivo queda guardado. |
+| Lo que parece un arma o un desnudo | Solo frena (rojo) si se ve claro. Una duda queda en amarillo y dice el segundo: «No es claro si sale un desnudo en 0:04. Míralo.». |
+
 ## 31/12/2026 · El rifador en vivo (CW, RW, P; CM y RM después)
 
 Migración 0077. Aditivo.
