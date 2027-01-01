@@ -252,6 +252,8 @@ Con `Entorno=ensayo` los pagos, la identidad y el banco son simulados. Pasar a `
   `clover/mensajes` lo que se use; luego, en `clover-tarea-api`, `UsaMensajes=si`, `Push=expo` y `Sms=infobip` con su
   `InfobipUrl` (o `Sms=twilio` con `TwilioCuenta`, `TwilioLlave` y `TwilioRemitente`). Expo no necesita llave, salvo que
   se encienda allá la seguridad reforzada.
+- **Para las notificaciones de las dos webs:** `UsaAvisosWeb=si` en `clover-base` y luego en `clover-tarea-api`. La llave la
+  genera Amazon (`clover/avisos-web`, 0,40 USD al mes) y no hay que llenar nada.
 - **Sin esto arranca, pero esas partes responden «no configurado»:** pasarela que acepte rifas, por escrito (Wompi las
   excluye); verificación de identidad; banco para los premios; número aleatorio real si hay sorteos sin lotería. Cada
   una hay que programarla cuando se escoja el proveedor.

@@ -154,3 +154,10 @@ def test_la_web_se_suscribe_recibe_lo_suyo_y_se_va(cliente, db, config, monkeypa
     assert fila.estado == "enviado" and fila.contenido is None
     assert cliente.delete(f"/usuarios/yo/dispositivos/{compra}", headers=h).is_success
     assert [d.token for d in db.scalars(select(DispositivoPush).where(DispositivoPush.usuario_id == u.id))] == [rifa]
+
+
+def test_sirve_la_llave_que_genera_amazon() -> None:
+    """Allá son 43 letras y números al azar (`infra/aws/plantillas/20-base.yaml`)."""
+    una = "Q7mZk2Vt9LxR4cWp8NfB1dHs6JyG3aTe5UqK0iMoXzA"
+    publica = navegador.llave_publica(ConfigCelular(web_push_llave=una))
+    assert publica and len(publica) == 87

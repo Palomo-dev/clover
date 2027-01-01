@@ -68,6 +68,11 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Si 20-base se aplico con UsaMensajes=si y sus llaves ya estan puestas.
+  UsaAvisosWeb:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Si 20-base se aplico con UsaAvisosWeb=si. Notificaciones de las dos webs, directas a cada navegador.
   Push:
     Type: String
     Default: simulado
@@ -97,6 +102,7 @@ Conditions:
   ConLiveKit: !Equals [!Ref UsaLiveKit, "si"]
   ConMensajes: !Equals [!Ref UsaMensajes, "si"]
   ConWompi: !Equals [!Ref UsaWompi, "si"]
+  ConAvisosWeb: !Equals [!Ref UsaAvisosWeb, "si"]
 
 Resources:
   Registro:
@@ -157,6 +163,7 @@ Resources:
             - { Name: CLOVER_SMS, Value: !Ref Sms }
             - { Name: CLOVER_INFOBIP_URL, Value: !Ref InfobipUrl }
             - { Name: CLOVER_INFOBIP_REMITENTE, Value: !Ref InfobipRemitente }
+            - { Name: CLOVER_WEB_PUSH_CONTACTO, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_TWILIO_CUENTA, Value: !Ref TwilioCuenta }
             - { Name: CLOVER_TWILIO_LLAVE, Value: !Ref TwilioLlave }
             - { Name: CLOVER_TWILIO_REMITENTE, Value: !Ref TwilioRemitente }
@@ -263,6 +270,10 @@ Resources:
             - !If
               - ConMensajes
               - { Name: CLOVER_EXPO_TOKEN, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":expo_token::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConAvisosWeb
+              - { Name: CLOVER_WEB_PUSH_LLAVE, ValueFrom: !ImportValue clover-secreto-avisos-web }
               - !Ref AWS::NoValue
 
   # La misma imagen con los mismos ajustes y otra orden: solo los trabajos automaticos. Nadie le habla: sin puerto.
@@ -318,6 +329,7 @@ Resources:
             - { Name: CLOVER_SMS, Value: !Ref Sms }
             - { Name: CLOVER_INFOBIP_URL, Value: !Ref InfobipUrl }
             - { Name: CLOVER_INFOBIP_REMITENTE, Value: !Ref InfobipRemitente }
+            - { Name: CLOVER_WEB_PUSH_CONTACTO, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_TWILIO_CUENTA, Value: !Ref TwilioCuenta }
             - { Name: CLOVER_TWILIO_LLAVE, Value: !Ref TwilioLlave }
             - { Name: CLOVER_TWILIO_REMITENTE, Value: !Ref TwilioRemitente }
@@ -424,6 +436,10 @@ Resources:
             - !If
               - ConMensajes
               - { Name: CLOVER_EXPO_TOKEN, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":expo_token::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConAvisosWeb
+              - { Name: CLOVER_WEB_PUSH_LLAVE, ValueFrom: !ImportValue clover-secreto-avisos-web }
               - !Ref AWS::NoValue
 
   ErroresContados:
