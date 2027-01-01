@@ -73,11 +73,7 @@ export function FormularioCobroPasarela({
   const form = useRef<HTMLFormElement>(null);
   const poner = <C extends keyof CamposCobro>(campo: C, valor: CamposCobro[C]) => {
     setCampos((c) => ({ ...c, [campo]: valor }));
-    setErrores((e) => {
-      const resto = { ...e };
-      delete resto[campo];
-      return resto;
-    });
+    setErrores((e) => ({ ...e, [campo]: undefined }));
   };
   const enviar = (e: FormEvent) => {
     e.preventDefault();
