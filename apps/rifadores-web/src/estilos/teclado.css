@@ -11,7 +11,8 @@
   :root[data-teclado] .rw-accion-aire{display:none}
   /* Las pestañas de abajo no suben con la página mientras se escribe. */
   :root[data-teclado] :is(.cl-tabbar--fija,.cl-barra-sitio){visibility:hidden}
-  /* Sin bandeja, el aire que la página le dejaba sobra. Del teclado no se suma nada: el navegador corre la vista solo. */
+  /* Sin bandeja, el aire que la página le dejaba sobra; queda el de la barra de Safari, para que no tape el último campo. Del teclado no se suma nada: el navegador corre la vista solo. */
+  :root[data-teclado] body:has(.rw-accion,.rw-c-pie,.rw-fija,.rw-m-editor__pie,.rw-q__pie,.rw-al-acciones,.rw-bien__dock,.rwa-dock,.rw-auto__guardar){padding-bottom:calc(var(--cl-barra-teclado,0px) + 16px)}
   :root[data-teclado] :is(.rw-pie,.rw-c .rw-pasos__cuerpo){padding-bottom:16px!important}
   :root[data-teclado] .rwa-escribir{bottom:calc(var(--cl-teclado) + var(--cl-barra-teclado,0px))!important}
   :root[data-teclado] .rw-m[data-panel="centro"] > .rw-m__centro{height:calc(100dvh - var(--cl-teclado) - var(--cl-barra-teclado,0px))!important;min-height:0!important}

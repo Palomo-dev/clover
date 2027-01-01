@@ -9,7 +9,8 @@
   :root[data-teclado] .cw-accion-aire{display:none}
   /* Las pestañas de abajo no suben con la página mientras se escribe. */
   :root[data-teclado] :is(.cl-tabbar--fija,.cl-barra-sitio){visibility:hidden}
-  /* Sin bandeja, el aire que la página le dejaba sobra. Del teclado no se suma nada: el navegador corre la vista solo. */
+  /* Sin bandeja, el aire que la página le dejaba sobra; queda el de la barra de Safari, para que no tape el último campo. Del teclado no se suma nada: el navegador corre la vista solo. */
+  :root[data-teclado] body:has(.ca-pie-fijo,.cc-dock,.cs-pie,.cw-accion,.cl-dock--fijo){padding-bottom:calc(var(--cl-barra-teclado,0px) + 16px)}
   :root[data-teclado] :is(.cw-pie,.cw-sitio__cuerpo:has(.cs-pie),.cs-pantalla,.cc-pagina--dock,.cc-pagina--dock-doble){padding-bottom:16px!important}
   :root[data-teclado] .cc-redactar.cl-redactar{bottom:calc(var(--cl-teclado) + var(--cl-barra-teclado,0px) + 8px)!important}
   :root[data-teclado] .cw-m[data-panel="conversacion"] > .cw-m-chat:not(.cs-pantalla){height:calc(100dvh - var(--cl-teclado) - var(--cl-barra-teclado,0px))!important;min-height:0!important}
