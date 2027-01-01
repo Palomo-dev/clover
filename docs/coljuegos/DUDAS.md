@@ -26,7 +26,7 @@ referencias RQ-### son de `REQUISITOS.md`.
 ### D-03 · SQL Server sin alternativa
 - **Qué dice:** «Base de datos en motor SQL Server última versión estable y actualizable» (§1(b) p.15). No hay «o
   equivalente». §19 (p.93) permite proponer mejoras «sin poner en riesgo la seguridad».
-- **Por qué importa:** Clover usa PostgreSQL 16 con funciones propias de ese motor (JSONB, índices parciales, disparadores
+- **Por qué importa:** Clover usa PostgreSQL 18 con funciones propias de ese motor (JSONB, índices parciales, disparadores
   de la bitácora, candados de migración). Migrar es caro (ver `PLAN.md` B-03).
 - **Pregunta (Coljuegos):** ¿la exigencia es para la base de producción del SGR, para la réplica o para ambas? ¿Aceptan
   PostgreSQL (u otro motor ACID) en producción con la réplica en SQL Server, o una propuesta por §19?

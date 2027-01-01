@@ -9,6 +9,13 @@ Parameters:
     Default: db.t4g.micro
     AllowedValues: [db.t4g.micro, db.t4g.small, db.t4g.medium, db.m7g.large]
     Description: Tamano de la base. Cambiarlo reinicia la base (unos minutos) o usa la replica si es Multi-AZ.
+  VersionBase:
+    Type: String
+    Default: "16"
+    AllowedValues: ["16", "18"]
+    Description: >-
+      Version de PostgreSQL. Pasar a 18 apaga la base unos minutos y no tiene vuelta atras, salvo restaurar una copia
+      (pasos en LEEME.md).
   BaseEnDosZonas:
     Type: String
     Default: "no"
@@ -330,7 +337,7 @@ Resources:
   AjustesBase:
     Type: AWS::RDS::DBParameterGroup
     Properties:
-      Family: postgres16
+      Family: !Sub "postgres${VersionBase}"
       Description: Clover - exige conexion cifrada y anota consultas lentas
       Parameters:
         rds.force_ssl: "1"
@@ -345,7 +352,8 @@ Resources:
     Properties:
       DBInstanceIdentifier: clover
       Engine: postgres
-      EngineVersion: "16"
+      EngineVersion: !Ref VersionBase
+      AllowMajorVersionUpgrade: true
       EngineLifecycleSupport: open-source-rds-extended-support-disabled
       DBInstanceClass: !Ref ClaseBase
       DBName: clover

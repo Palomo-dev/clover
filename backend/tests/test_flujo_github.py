@@ -33,7 +33,7 @@ def test_corre_cuando_cambia_algo_que_las_pruebas_leen() -> None:
 
 def test_el_flujo_revisa_cada_solicitud_y_no_despliega_ni_usa_secretos() -> None:
     assert "pull_request:" in FLUJO and "pull_request_target" not in FLUJO
-    assert "postgres:16" in FLUJO and "ruff check app tests scripts" in FLUJO
+    assert "postgres:18" in FLUJO and "ruff check app tests scripts" in FLUJO
     assert "secrets." not in FLUJO and FLUJO.count("permissions:") == 1 and "contents: read" in FLUJO
     assert not re.search(r"docker push|aws |deploy|railway|vercel", FLUJO)
     # Las acciones de otros van fijas por su huella, no por una etiqueta que se puede mover.
