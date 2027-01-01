@@ -175,7 +175,7 @@ describe("orden de Descubrir", () => {
 
   it("lo aprendido, encendido, sin datos y sin ventaja", () => {
     const hoy = { gusto: 35, cierra_pronto: 15, interesa: 15, nueva: 15, siguiendo: 10, variedad: 10 };
-    const noches = [{ fecha: "2026-12-31T03:10", hoyPb: 6800, aprendidoPb: 6850, personas: 1240, gana: false }];
+    const noches = [{ fecha: "2026-12-31T03:10:00-05:00", hoyPb: 6800, aprendidoPb: 6850, personas: 1240, gana: false }];
     const prueba = { activa: true, conLoAprendido: true, dia: 9, pesos: hoy, pesosDeHoy: hoy, partePb: 500, termina: "2027-01-15T10:00", personas: { hoy: 18420, prueba: 969 }, minimo: 100, medidas: [{ nombre: "Videos vistos hasta el final", hoyPb: 3100, pruebaPb: 3600, lectura: "mejor" as const }] };
     const { rerender } = render(<TarjetaAprendido aprendido={{ estado: "listo", personasAyer: 1240, minimo: 100, noches }} prueba={prueba} dias={14} partePb={500} apagar="/x" />);
     expect(screen.getByText("Encendido · día 9 de 14")).toBeTruthy();

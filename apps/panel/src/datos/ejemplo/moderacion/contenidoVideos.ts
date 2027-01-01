@@ -250,9 +250,9 @@ export function crearContenidoVideos(ctx: Contexto, est: EstadoModeracion): Meto
             personasAyer: 1_240,
             minimo: 100,
             noches: [
-              { fecha: "2026-12-31T03:10", hoyPb: 6_800, aprendidoPb: 7_300, personas: 1_240, gana: true },
-              { fecha: "2026-12-30T03:10", hoyPb: 6_900, aprendidoPb: 7_200, personas: 1_118, gana: true },
-              { fecha: "2026-12-29T03:10", hoyPb: 7_000, aprendidoPb: 7_100, personas: 964, gana: false },
+              { fecha: "2026-12-31T03:10:00-05:00", hoyPb: 6_800, aprendidoPb: 7_300, personas: 1_240, gana: true },
+              { fecha: "2026-12-30T03:10:00-05:00", hoyPb: 6_900, aprendidoPb: 7_200, personas: 1_118, gana: true },
+              { fecha: "2026-12-29T03:10:00-05:00", hoyPb: 7_000, aprendidoPb: 7_100, personas: 964, gana: false },
             ],
           },
         },
