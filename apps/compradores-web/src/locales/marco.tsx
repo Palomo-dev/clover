@@ -15,7 +15,7 @@ import type { Reserva } from '@clover/datos-compradores';
 import { useIdioma } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
 import { DialogoReportar } from './f3/reportar';
-import { BarraPestanas, BarraTableta, CabeceraCelular, InvitacionApp, MenuLado, NavSuperior, Pie, useNoLeidos, type Pestana } from './navegacion';
+import { BarraPestanas, BarraTableta, CabeceraCelular, MenuLado, NavSuperior, Pie, useNoLeidos, type Pestana } from './navegacion';
 import { Icono } from './basicos';
 import { AvisoFlotante } from './kit/flotantes';
 import { Dialogo } from './dialogo';
@@ -24,7 +24,6 @@ export function Marco({
   activa,
   children,
   pie,
-  invitacion,
   celular,
   sinPestanas,
   oscuro = false,
@@ -35,10 +34,8 @@ export function Marco({
   children: ReactNode;
   /** Pie web (páginas públicas y de consulta). */
   pie?: boolean;
-  /** Invitación a la app en celular (solo C2, C3 y C15). */
-  invitacion?: boolean;
   /** Encabezado de celular: título y atrás para pantallas internas; acciones extra. */
-  celular?: { titulo?: string; atras?: string | (() => void); acciones?: ReactNode };
+  celular?: { titulo?: string; subtitulo?: string; atras?: string | (() => void); acciones?: ReactNode };
   /** Oculta la barra flotante de tableta y celular (conversación abierta, o una página con `BarraAccion`). */
   sinPestanas?: boolean;
   /** Página negra con la navegación en negativo: solo Descubrir. */
@@ -58,8 +55,7 @@ export function Marco({
       <div className="cw-sitio__cuerpo">
         <div className="cw-cabeza-fija">
           <NavSuperior oscuro={oscuro} />
-          {!sinCabeza && <CabeceraCelular titulo={celular?.titulo} atras={celular?.atras} acciones={celular?.acciones} />}
-          {invitacion && <InvitacionApp />}
+          {!sinCabeza && <CabeceraCelular titulo={celular?.titulo} subtitulo={celular?.subtitulo} atras={celular?.atras} acciones={celular?.acciones} />}
         </div>
         <main id="contenido">
           {atrasEncima && (

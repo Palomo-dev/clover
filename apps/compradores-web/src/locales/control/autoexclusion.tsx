@@ -10,6 +10,8 @@ import { useConsulta } from '@/datos/consulta';
 import { useRepositorio } from '@/datos/proveedor';
 import { Icono, Marco } from '@/locales';
 import { Migas } from '@/locales/basicos';
+import { AutoexclusionCelular } from '../cuenta-celular/control-paginas';
+import { segunPantalla } from '../cuenta-celular/piezas';
 import { Encabezado } from '../kit';
 import { Avisos } from '../f3/comunes';
 import { CampoCodigo, useCodigo } from './codigo';
@@ -168,7 +170,7 @@ function Contenido({ control }: { control: TuControl }) {
     </MarcoPaso>
   );
 }
-export const Autoexclusion = conControl(Contenido);
+export const Autoexclusion = conControl(segunPantalla(AutoexclusionCelular, Contenido), 'Autoexclusión');
 
 function Que({ control, alSeguir }: { control: TuControl; alSeguir: () => void }) {
   const { t } = useIdioma();

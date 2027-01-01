@@ -5,7 +5,7 @@
  * PagoCombo, BoletoCombo, GanadorCombo).
  */
 import { useState, type ReactNode } from 'react';
-import { pesos, type PremioRifa, type Rifa } from '@clover/datos-compradores';
+import { corto, enumerar, pesos, type PremioRifa, type Rifa } from '@clover/datos-compradores';
 import { Icono } from '@clover/ui-web';
 import { Dialogo } from '@/locales/kit';
 import { FotoDePremio } from './dibujos';
@@ -14,6 +14,10 @@ import { IconoLugar } from './iconos';
 /** «los 3», para las frases del combo. */
 export const cuantosPremios = (rifa: Pick<Rifa, 'premios'>): number => rifa.premios?.length ?? 0;
 export const esCombo = (rifa: Pick<Rifa, 'esCombo' | 'premios'>): boolean => Boolean(rifa.esCombo) && cuantosPremios(rifa) > 1;
+
+/** «Si sale, te llevas el apartamento, el carro y la moto.» */
+export const teLlevas = (rifa: Pick<Rifa, 'premios'>): string =>
+  `Si sale, te llevas ${enumerar((rifa.premios ?? []).map((p) => corto({ nombre: p.nombre, ...(p.tipo === 'vehiculo' ? { categoriaCodigo: palabraPremio(p).toLowerCase() } : {}) })))}.`;
 
 /** «Apartamento», «Carro», «Moto», «Nevera»: el premio en una palabra, para chapas y pestañas. */
 export function palabraPremio(p: Pick<PremioRifa, 'nombre' | 'tipo' | 'categoria'>): string {

@@ -46,6 +46,8 @@ import { pausaDeVentas } from '@/locales/ventas-pausa';
 import { EtiquetaRifa, SelloYFrase, disponibles, textoSello, useMedia } from './comun';
 import { TarjetaCompartir, useCompartir } from './capas';
 import { useCarrete, useMirada, type Pestana } from './carrete';
+import { CargandoCelular, EncimaCelular, EstadoCelular, HojaMas, PistaDeslizar, PropuestaCelular } from './descubrir-celular';
+import { useDeslizar } from './deslizar';
 import { memoria } from './memoria';
 import { OCULTAR_INFO_MS, hayCapaAbierta, useGestosVideo, useVideoReal, useVideoSimulado, videoALaVista, type Zona } from './reproduccion';
 
@@ -70,6 +72,8 @@ const MODIFICADORAS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'A
 /** Controles donde Espacio tiene su propio efecto (activar, escribir). */
 const CON_ESPACIO = 'button,input,textarea,select,summary,[role="button"],[role="checkbox"],[role="switch"],[role="radio"],[role="tab"],[contenteditable="true"]';
 
+const NO_GUARDO = 'No pudimos guardar el cambio. Inténtalo de nuevo.';
+
 export function Descubrir() {
   const { ciudad, paraBuscar, listo } = useLugar();
   // La del registro la sabe el servidor. Con otra ciudad son otros videos: se empieza de nuevo.
@@ -78,6 +82,9 @@ export function Descubrir() {
 }
 
 function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boolean }) {
+  /** Menos de 768: se pinta como la app, con las piezas de `./descubrir-celular`. */
+  const celular = useMedia('(max-width: 767px)');
+  const [masAbierto, setMasAbierto] = useState(false);
   const [eligiendo, setEligiendo] = useState(false);
   const [premioVisto, setPremioVisto] = useState<{ video: string; i: number } | null>(null);
   const repo = useRepositorio();
@@ -130,6 +137,9 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   /** El ratón está sobre un control o el panel: no se oculta mientras tanto. */
   const sobreControl = useRef(false);
   const automatico = !reducirMovimiento && !teclado;
+  const refPagina = useRef<HTMLDivElement>(null);
+  /** «Desliza hacia arriba…»: 3 s en los dos primeros videos, hasta que pasa el primero. */
+  const [pista, setPista] = useState(() => !memoria.pistaVista());
 
   const anunciar = (texto: string) => setAnuncio((a) => ({ texto, n: a.n + 1 }));
   const contarInteraccion = useCallback((espaciar = false) => {
@@ -186,6 +196,13 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     },
     [visibles, indice, router, pestana, ponerPosicion],
   );
+
+  useEffect(() => {
+    if (!celular || !pista || !actual) return;
+    if (indice > 0) memoria.marcarPista();
+    const t = window.setTimeout(() => setPista(false), 3000);
+    return () => window.clearTimeout(t);
+  }, [celular, pista, actual, indice]);
 
   /** Al terminar, pasa solo al siguiente únicamente si nada lo impide. */
   const puedeAvanzarSolo = () => automatico && sostenido === null && !hayCapaAbierta() && videoALaVista(refVideo.current);
@@ -383,6 +400,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
       if (nuevo && estabaVacia) deQuienesSigue.volverAEmpezar();
     } catch {
       ponerSiguiendo(actual.rifador.id, !nuevo);
+      if (celular) setAvisoGusto({ texto: NO_GUARDO, falla: true });
     }
   };
 
@@ -395,6 +413,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
       await repo.guardarRifa(rifaId, nuevo);
     } catch {
       ponerGuardada(rifaId, !nuevo);
+      if (celular) setAvisoGusto({ texto: NO_GUARDO, falla: true });
     }
   };
 
@@ -455,9 +474,10 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
 
   /** «Por qué veo esto» y «¿Qué no te gustó?» del video que está en pantalla cuando se abren. */
   const [gustos, setGustos] = useState<{ capa: 'por-que' | 'no-interesa'; elemento: ElementoDescubrir } | null>(null);
-  const [avisoGusto, setAvisoGusto] = useState<{ texto: string; quitado?: { elemento: ElementoDescubrir; lugares: Record<Pestana, number>; marca: string } } | null>(null);
+  const [avisoGusto, setAvisoGusto] = useState<{ texto: string; falla?: boolean; quitado?: { elemento: ElementoDescubrir; lugares: Record<Pestana, number>; marca: string } } | null>(null);
   const pedirNoInteresa = (elemento: ElementoDescubrir) => {
-    if (!comprador) return pedirIngreso();
+    // Sin cuenta, la app solo quita el video de esta lista.
+    if (!comprador) return celular ? quitarVideo(elemento.video.id) : pedirIngreso();
     setGustos({ capa: 'no-interesa', elemento });
   };
   const listoNoInteresa = (elemento: ElementoDescubrir, r: RespuestaNoInteresa) => {
@@ -511,12 +531,145 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     </button>
   );
 
+  const deslizar = useDeslizar({
+    activo: celular,
+    pagina: refPagina,
+    clave: `${pestana}:${idActual ?? ''}`,
+    hayAnterior: indice > 0,
+    haySiguiente: Boolean(actual),
+    sinMovimiento: reducirMovimiento,
+    alEmpezar: () => setSostenido(null),
+    alPasar: ir,
+    alJalar: desdeElPrimero,
+  });
+  const hrefPreguntar = actual && (comprador || cargandoSesion ? `/rifas/${actual.rifa.id}/preguntas` : `/ingresar?volver=${encodeURIComponent(`/rifas/${actual.rifa.id}/preguntas`)}`);
+
+  /** El video de al lado, quieto: se alcanza a ver mientras se desliza. */
+  const vecina = (paso: 1 | -1) => {
+    const e = visibles[indice + paso];
+    if (!e) return paso === 1 && actual && !quedanMas ? <div className="cw-des__vecina cw-des__vecina--siguiente is-fin" aria-hidden="true" /> : null;
+    const primero = esCombo(e.rifa) ? e.rifa.premios?.[0] : undefined;
+    return (
+      <div key={e.video.id} className={`cw-des__vecina cw-des__vecina--${paso === 1 ? 'siguiente' : 'anterior'}`} aria-hidden="true" inert>
+        <div className="cw-des__medio">{primero ? <FotoDePremio premio={primero} /> : <FotoRifa rifa={e.rifa} />}</div>
+        <EncimaCelular vecina elemento={e} pausa={pausaDeVentas(e.rifa, null, parametros)} premios={{ cual: 0, alCambiar: () => undefined }} />
+      </div>
+    );
+  };
+
+  /** Por qué no hay video en pantalla, con las palabras de la app. */
+  const vacioCelular = () => {
+    const verRifas = { texto: 'Ver rifas', href: '/rifas' };
+    const intereses = { texto: 'Editar intereses', href: '/perfil/intereses' };
+    if (fallo && cargados === 0)
+      return <EstadoCelular icono="alerta" titulo="Sin conexión" texto="Revisa tu conexión a internet y vuelve a intentarlo." alerta principal={{ texto: 'Reintentar', alPresionar: reintentar }} />;
+    if (quedanMas && !fallo)
+      return <EstadoCelular icono="video" titulo="Todavía quedan videos" texto="No encontramos más en esta parte. Podemos seguir buscando." principal={{ texto: 'Buscar más', alPresionar: reintentar }} />;
+    if (quedanMas)
+      return <EstadoCelular icono="alerta" titulo="No pudimos cargar más videos" texto="Los que ya viste siguen aquí. Revisa tu conexión y vuelve a intentarlo." alerta principal={{ texto: 'Reintentar', alPresionar: reintentar }} />;
+    if (pestana === 'siguiendo' && visibles.length === 0)
+      return <EstadoCelular icono="seguir" titulo="Aún no sigues a nadie" texto="Cuando sigas a un rifador, sus videos aparecen aquí." principal={{ texto: 'Ver videos para ti', alPresionar: () => verPestana('para-ti') }} />;
+    if (visibles.length === 0 && sinCiudad)
+      return <EstadoCelular icono="ubicacion" titulo="Solo ves los videos de todo el país" texto="Con tu ciudad te mostramos también los de rifas locales." principal={{ texto: 'Elegir mi ciudad', alPresionar: () => router.push('/rifas?ciudad=elegir&de=descubrir') }} otras={[verRifas]} />;
+    if (visibles.length === 0)
+      return <EstadoCelular icono="video" titulo="Todavía no hay videos" texto="Cuando un rifador publique su rifa, el video sale aquí." principal={verRifas} otras={[intereses]} />;
+    return (
+      <EstadoCelular
+        icono="check"
+        titulo="Viste todos los videos"
+        texto="Hay más rifas en el catálogo. También puedes ajustar tus intereses."
+        principal={{ texto: 'Volver a empezar', alPresionar: desdeElPrimero }}
+        otras={[verRifas, intereses]}
+      />
+    );
+  };
+
+  const pintarCelular = () => (
+    <div className="cw-des__pantalla">
+      <div ref={refPagina} className="cw-des__pagina">
+        {vecina(-1)}
+        {actual ? (
+          <div
+            ref={refVideo}
+            className="cw-des__video"
+            role="region"
+            aria-label={`Video de la rifa ${actual.rifa.nombre}, de ${actual.rifador.nombre}`}
+            onPointerDown={gestos.onPointerDown}
+            onPointerMove={moverSobreVideo}
+            onPointerUp={gestos.onPointerUp}
+            onPointerCancel={gestos.onPointerCancel}
+            onContextMenu={gestos.onContextMenu}
+          >
+            <div className="cw-des__medio" aria-hidden="true">
+              {premioDelVideo ? <FotoDePremio premio={premioDelVideo} /> : <FotoRifa rifa={actual.rifa} />}
+              {real.fuente && <video ref={refMedio} className="cw-des__fuente" src={real.fuente} muted={silencio} playsInline preload="auto" tabIndex={-1} {...real.eventos} />}
+            </div>
+            {pausado && (
+              <button type="button" className="cw-des__play" aria-label="Reproducir" onClick={alternarPausa}>
+                <Icono nombre="reproducir" tamano={32} />
+              </button>
+            )}
+            {pista && indice < 2 && <PistaDeslizar />}
+          </div>
+        ) : cargando ? (
+          <CargandoCelular etiqueta={cargados > 0 ? 'Cargando más videos' : 'Cargando videos'} />
+        ) : (
+          vacioCelular()
+        )}
+        {actual && (
+          <EncimaCelular
+            elemento={actual}
+            avance={avance}
+            oculta={oculta}
+            premios={premiosDelVideo}
+            pausa={pausa}
+            propuesta={propuesta && <PropuestaCelular propuesta={propuesta} ocupado={contestando} alContestar={(r) => void contestar(r)} />}
+            {...(hrefPreguntar ? { hrefPreguntar } : {})}
+            alSeguir={() => void seguir()}
+            alGuardar={() => void guardar()}
+            alCompartir={compartir}
+          />
+        )}
+        {vecina(1)}
+      </div>
+
+      <div className="cw-des__arriba" inert={oculta}>
+        <nav aria-label="Videos">
+          {(['para-ti', 'siguiendo'] as const).map((p) => (
+            <button key={p} type="button" aria-current={pestana === p ? 'page' : undefined} onClick={() => verPestana(p)}>
+              {p === 'para-ti' ? 'Para ti' : 'Siguiendo'}
+            </button>
+          ))}
+        </nav>
+        {/* A quien usa teclado o pidió menos movimiento se le deja a la vista: no puede mantener presionado. */}
+        {!automatico && actual && <BotonIcono variante="sobre-video" icono={pausaElegida ? 'reproducir' : 'pausa'} etiqueta={pausaElegida ? 'Reproducir el video' : 'Pausar el video'} onClick={alternarPausa} />}
+        <BotonIcono variante="sobre-video" icono={silencio ? 'silencio' : 'volumen'} etiqueta={silencio ? 'Activar sonido' : 'Silenciar'} onClick={() => setSilencio((s) => !s)} />
+        <BotonIcono variante="sobre-video" icono="mas-opciones" etiqueta="Más" aria-haspopup="dialog" deshabilitado={!actual} onClick={() => setMasAbierto(true)} />
+      </div>
+      {velocidad === 2 && actual && (
+        <span className="cw-des__rapido" aria-hidden="true">
+          2×
+        </span>
+      )}
+      {/* Quien no puede deslizar pasa con estos: se ven al llegar con el teclado. */}
+      <div className="cw-des__flechas">
+        <button className="cl-btn-icono cw-des__circulo" type="button" aria-label="Video anterior" disabled={indice === 0} onClick={() => ir(-1)}>
+          <Icono nombre="arriba" />
+        </button>
+        <button className="cl-btn-icono cw-des__circulo" type="button" aria-label="Video siguiente" disabled={!actual} onClick={() => ir(1)}>
+          <Icono nombre="abajo" />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <Marco activa="descubrir" oscuro>
       <section
-        className={`cw-des${oculta ? ' is-info-oculta' : ''}`}
+        className={`cw-des${celular ? ' cw-des--celular' : ''}${oculta ? ' is-info-oculta' : ''}`}
         aria-label="Videos de rifas"
         onWheel={rueda}
+        {...(celular ? deslizar : {})}
         onPointerDownCapture={() => contarInteraccion()}
         onPointerOver={(e) => {
           if (e.pointerType === 'mouse') sobreControl.current = Boolean((e.target as Element).closest('a,button,.cw-pop,.cw-des__panel'));
@@ -530,7 +683,9 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
           {anuncio.n % 2 ? '\u00a0' : ''}
         </p>
 
-        {fallo && cargados === 0 ? (
+        {celular ? (
+          pintarCelular()
+        ) : fallo && cargados === 0 ? (
           <EstadoVideos icono="sin-red" titulo="No cargaron los videos" texto="Revisa tu conexión. Tus boletos están a salvo." alerta>
             <button type="button" className="cl-btn cl-btn--compra" onClick={reintentar}>
               Reintentar
@@ -878,12 +1033,26 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
       </section>
 
       {dialogoCompartir}
+      {celular && masAbierto && actual && (
+        <HojaMas
+          elemento={actual}
+          pausado={pausaElegida}
+          velocidad={velocidadElegida}
+          conCuenta={Boolean(comprador)}
+          alCerrar={() => setMasAbierto(false)}
+          alPausar={alternarPausa}
+          alCambiarVelocidad={alternarVelocidad}
+          alPorQue={() => setGustos({ capa: 'por-que', elemento: actual })}
+          alNoInteresa={() => pedirNoInteresa(actual)}
+        />
+      )}
       {gustos?.capa === 'por-que' && <DialogoPorQue elemento={gustos.elemento} alCerrar={() => setGustos(null)} alVerMenos={() => pedirNoInteresa(gustos.elemento)} />}
       <DialogoLugar abierto={eligiendo} alCerrar={() => setEligiendo(false)} />
       {gustos?.capa === 'no-interesa' && <DialogoNoInteresa elemento={gustos.elemento} alCerrar={() => setGustos(null)} alListo={(r) => listoNoInteresa(gustos.elemento, r)} />}
       {avisoGusto && (
         <AvisoFlotante
           texto={avisoGusto.texto}
+          {...(avisoGusto.falla ? { icono: 'alerta' as const } : {})}
           alCerrar={() => setAvisoGusto(null)}
           duracion={8000}
           {...(avisoGusto.quitado ? { accion: { etiqueta: 'Deshacer', alPresionar: () => void deshacerNoInteresa() } } : {})}

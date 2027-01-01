@@ -31,7 +31,7 @@ const DIFERENCIAS: Record<string, { web?: string[]; movil?: string[] }> = {
   Interruptor: { movil: ["etiquetaVisible"] },
   Chip: { movil: ["discontinuo"] },
   // En la web el navegador escoge el tamaño y cuándo bajarla; en el celular lo decide el propio componente.
-  FotoPremio: { web: ["medida", "prioritaria", "alFallar"], movil: ["tono"] },
+  FotoPremio: { web: ["medida", "prioritaria", "alFallar", "areaPatron"], movil: ["tono"] },
   SelloGarantias: { movil: ["transparente"] },
   Numero: { movil: ["ancho"] },
   CuadriculaNumeros: { web: ["columnas"] },

@@ -1,16 +1,17 @@
 'use client';
 
 /** C23 · Privacidad (`/perfil/privacidad`). */
-import { useRouter } from 'next/navigation';
-import { useEffect, useId, useState } from 'react';
+import { useId } from 'react';
 import type { Privacidad, Visibilidad } from '@clover/datos-compradores';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import Link from 'next/link';
-import { useConsulta, useDemo } from '@/datos/consulta';
-import { useRepositorio } from '@/datos/proveedor';
+import { useConsulta } from '@/datos/consulta';
 import { Cargando, Icono, Marco, Pagina } from '@/locales';
+import { useEditarPrivacidad } from '@/locales/cuenta-celular/editar-privacidad';
+import { useCelular } from '@/locales/cuenta-celular/piezas';
+import { PrivacidadCelular, PrivacidadEsperando } from '@/locales/cuenta-celular/privacidad';
 import { Encabezado, EstadoErrorCarga } from '@/locales/kit';
-import { Av, Avisos, avisar, Confirmar, Modal, SubnavAjustes } from '@/locales/f3/comunes';
+import { Av, Avisos, Confirmar, Modal, SubnavAjustes } from '@/locales/f3/comunes';
 import { NotaPerfil } from '@/locales/f3/perfil-publico';
 import { useExigirSesion } from '@/locales/f3/sesion';
 
@@ -30,6 +31,8 @@ const OPCIONES: { valor: Visibilidad; texto: string }[] = [
 export default function PaginaPrivacidad() {
   const { comprador, cargando } = useExigirSesion('/perfil/privacidad');
   const c = useConsulta((repo) => repo.privacidad(), [comprador?.id], { activa: !cargando });
+  const celular = useCelular();
+  if (celular) return c.estado === 'listo' ? <PrivacidadCelular inicial={c.datos} /> : <PrivacidadEsperando {...(c.estado === 'error' ? { alReintentar: c.recargar } : {})} />;
   return (
     <Marco activa="perfil" pie celular={{ titulo: 'Privacidad', atras: '/perfil' }}>
       <Pagina>
@@ -55,89 +58,9 @@ export default function PaginaPrivacidad() {
   );
 }
 
-function igual(a: Privacidad, b: Privacidad) {
-  return (
-    a.mostrarFoto === b.mostrarFoto &&
-    a.mostrarIntereses === b.mostrarIntereses &&
-    a.mostrarSiguiendo === b.mostrarSiguiendo &&
-    a.mostrarPremios === b.mostrarPremios &&
-    a.quienPuedeEscribir === b.quienPuedeEscribir
-  );
-}
-
 function Formulario({ inicial }: { inicial: Privacidad }) {
-  const repo = useRepositorio();
-  const router = useRouter();
-  const demo = useDemo();
   const id = useId();
-  const [guardado, setGuardado] = useState(inicial);
-  const [borrador, setBorrador] = useState(inicial);
-  const [guardando, setGuardando] = useState(false);
-  const [salirA, setSalirA] = useState<string | null>(null);
-  const [desbloquear, setDesbloquear] = useState<{ id: string; alias: string } | null>(null);
-  const bloqueados = demo === 'vacio' ? [] : guardado.bloqueados;
-  const cambios = !igual(guardado, borrador);
-
-  // Salir sin guardar: aviso del navegador al cerrar la pestaña y diálogo al seguir un enlace.
-  useEffect(() => {
-    if (!cambios) return;
-    const antes = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    const clic = (e: MouseEvent) => {
-      const a = (e.target as HTMLElement).closest?.('a[href]') as HTMLAnchorElement | null;
-      if (!a || a.target === '_blank' || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
-      const destino = new URL(a.href, window.location.href);
-      if (destino.origin !== window.location.origin || destino.pathname === window.location.pathname) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setSalirA(destino.pathname + destino.search);
-    };
-    window.addEventListener('beforeunload', antes);
-    document.addEventListener('click', clic, true);
-    return () => {
-      window.removeEventListener('beforeunload', antes);
-      document.removeEventListener('click', clic, true);
-    };
-  }, [cambios]);
-
-  const guardar = async (): Promise<boolean> => {
-    setGuardando(true);
-    try {
-      await repo.guardarPrivacidad(borrador);
-      setGuardado(borrador);
-      avisar('Guardamos tus cambios.');
-      return true;
-    } catch {
-      avisar('No pudimos guardar tus cambios. Revisa tu conexión e intenta de nuevo.', 'error');
-      return false;
-    } finally {
-      setGuardando(false);
-    }
-  };
-
-  const confirmarDesbloqueo = async () => {
-    const b = desbloquear;
-    setDesbloquear(null);
-    if (!b) return;
-    try {
-      await repo.desbloquear(b.id);
-      const lista = guardado.bloqueados.filter((x) => x.id !== b.id);
-      setGuardado((g) => ({ ...g, bloqueados: lista }));
-      setBorrador((g) => ({ ...g, bloqueados: lista }));
-      avisar(`Desbloqueaste a ${b.alias}.`);
-    } catch {
-      avisar('No pudimos guardar tus cambios. Revisa tu conexión e intenta de nuevo.', 'error');
-    }
-  };
-
-  const salir = () => {
-    const destino = salirA;
-    setBorrador(guardado);
-    setSalirA(null);
-    if (destino) window.setTimeout(() => router.push(destino), 0);
-  };
+  const { borrador, cambiar, bloqueados, cambios, guardando, guardar, salirA, setSalirA, salir, guardarYSalir, desbloquear, setDesbloquear, confirmarDesbloqueo } = useEditarPrivacidad(inicial);
 
   return (
     <>
@@ -180,7 +103,7 @@ function Formulario({ inicial }: { inicial: Privacidad }) {
                         className="cl-interruptor"
                         aria-label={i.texto}
                         checked={borrador[i.clave]}
-                        onChange={(e) => setBorrador((b) => ({ ...b, [i.clave]: e.target.checked }))}
+                        onChange={(e) => cambiar({ [i.clave]: e.target.checked })}
                         aria-describedby={i.ayuda ? `${id}-${i.clave}` : undefined}
                       />
                     </label>
@@ -206,7 +129,7 @@ function Formulario({ inicial }: { inicial: Privacidad }) {
                       className="cw-radio"
                       name={`${id}-escribir`}
                       checked={borrador.quienPuedeEscribir === o.valor}
-                      onChange={() => setBorrador((b) => ({ ...b, quienPuedeEscribir: o.valor }))}
+                      onChange={() => cambiar({ quienPuedeEscribir: o.valor })}
                     />
                   </label>
                 ))}
@@ -260,7 +183,7 @@ function Formulario({ inicial }: { inicial: Privacidad }) {
             <button type="button" className="cl-btn cl-btn--secundario" onClick={salir}>
               Salir sin guardar
             </button>
-            <button type="button" className="cl-btn" disabled={guardando} onClick={() => void guardar().then((si) => si && salirA && router.push(salirA))}>
+            <button type="button" className="cl-btn" disabled={guardando} onClick={() => void guardarYSalir()}>
               Guardar y salir
             </button>
           </>

@@ -33,13 +33,17 @@ import {
 import { AreaTexto, Campo, Icono } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useDescargar } from '@/datos/documentos';
-import { useRepositorio } from '@/datos/proveedor';
+import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Marco, Migas, Pagina } from '@/locales';
 import { Avisos, Modal, avisar } from '../f3/comunes';
 import { errorDeArchivo } from '../f2/carga';
+import { DatosCelular, EnlaceCelular, useCelular } from '../f2/celular';
 import { Historia, type PasoHistoria } from '../f2/comunes';
-import { useExigirSesion } from '../f3/sesion';
+import { HojaArchivo } from '../f2/entrega-celular';
+import { useRequiereSesion } from '../f2/piezas';
+import { InvitaCelular, useInvitar } from '../f2/sin-sesion';
 import { BarraAccion, Cargando, Columnas, Esqueleto, EstadoCentrado, EstadoErrorCarga } from '../kit';
+import { CentradoCelular, EsperandoCelular, NoCargoCelular, PantallaRegalo, RegaloCelular } from './regalo-celular';
 import {
   BloqueRegalo,
   DialogoAzar,
@@ -172,6 +176,7 @@ export function motivosNoLlego(r: Regalo): { id: MotivoNoLlego; texto: string; a
 
 /** RegaloNoLlego */
 function DialogoNoLlego({ regalo, abierto, alCerrar, alListo }: { regalo: Regalo; abierto: boolean; alCerrar: () => void; alListo: (r: Regalo) => void }) {
+  const celular = useCelular();
   const repo = useRepositorio();
   const [motivo, setMotivo] = useState<MotivoNoLlego | null>('no_veo');
   const [detalle, setDetalle] = useState('');
@@ -212,7 +217,7 @@ function DialogoNoLlego({ regalo, abierto, alCerrar, alListo }: { regalo: Regalo
           </label>
         ))}
       </div>
-      <Campo etiqueta="Cuéntanos" opcional={motivo !== 'otra'} ayuda={`${detalle.length} de ${MAXIMO_DETALLE_REGALO}`}>
+      <Campo etiqueta="Cuéntanos" opcional={motivo !== 'otra'} {...(detalle || !celular ? { ayuda: `${detalle.length} de ${MAXIMO_DETALLE_REGALO}` } : {})}>
         <AreaTexto valor={detalle} alCambiar={setDetalle} maxLength={MAXIMO_DETALLE_REGALO} filas={2} placeholder="Máximo 200 caracteres" />
       </Campo>
       {fallo && <Fallo>{fallo}</Fallo>}
@@ -222,6 +227,7 @@ function DialogoNoLlego({ regalo, abierto, alCerrar, alListo }: { regalo: Regalo
 
 /** RegaloComprobante */
 function DialogoPrueba({ regalo, abierto, alCerrar }: { regalo: Regalo; abierto: boolean; alCerrar: () => void }) {
+  const celular = useCelular();
   const m = regalo.mio;
   const archivo = m?.prueba?.archivo;
   const { descargar, ocupado } = useDescargar();
@@ -244,16 +250,20 @@ function DialogoPrueba({ regalo, abierto, alCerrar }: { regalo: Regalo; abierto:
       }
     >
       <PapelPrueba regalo={regalo} />
-      <dl className="cw-datos26">
-        {datos
-          .filter(([, v]) => v)
-          .map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-      </dl>
+      {celular ? (
+        <DatosCelular pares={datos.filter(([, v]) => v).map(([rotulo, valor]) => ({ rotulo, valor }))} />
+      ) : (
+        <dl className="cw-datos26">
+          {datos
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+        </dl>
+      )}
       {archivo && !archivo.esImagen && (
         <button type="button" className="cl-enlace" disabled={ocupado} onClick={() => void descargar(archivo.ruta).then(setFallo)}>
           {ocupado ? 'Bajando…' : 'Abrir el archivo'}
@@ -276,6 +286,8 @@ function DialogoPrueba({ regalo, abierto, alCerrar }: { regalo: Regalo; abierto:
 
 /** «Agregar información»: algo más sobre un regalo en revisión, con texto, foto o los dos. */
 function DialogoInformacion({ regalo, abierto, alCerrar, alListo }: { regalo: Regalo; abierto: boolean; alCerrar: () => void; alListo: (r: Regalo) => void }) {
+  const celular = useCelular();
+  const [eligiendo, setEligiendo] = useState(false);
   const repo = useRepositorio();
   const entrada = useRef<HTMLInputElement>(null);
   const [texto, setTexto] = useState('');
@@ -303,13 +315,26 @@ function DialogoInformacion({ regalo, abierto, alCerrar, alListo }: { regalo: Re
       setTexto('');
       setFoto(null);
       alListo(r);
-      avisar('Listo. Quien revisa tu caso ya lo ve.');
+      avisar(celular ? 'Listo. Ya lo pueden ver.' : 'Listo. Quien revisa tu caso ya lo ve.');
     } catch (e) {
       setFallo(mensajeError(e, 'No pudimos enviarlo. Intenta otra vez.'));
     } finally {
       setOcupado(false);
     }
   };
+  if (celular && eligiendo)
+    return (
+      <HojaArchivo
+        abierta={abierto}
+        titulo="Agregar una foto"
+        soloFotos
+        alCerrar={() => setEligiendo(false)}
+        alElegir={(f) => {
+          setEligiendo(false);
+          elegir(f);
+        }}
+      />
+    );
   return (
     <Modal
       abierto={abierto}
@@ -326,14 +351,18 @@ function DialogoInformacion({ regalo, abierto, alCerrar, alListo }: { regalo: Re
         Lo ven el rifador y la persona de Clover que revisa tu caso.
         {quedan ? ` Puedes agregar ${quedan === 1 ? 'una vez más' : `${quedan} veces más`}.` : ''}
       </p>
-      <Campo etiqueta="Cuéntanos" ayuda={`${texto.length} de ${MAXIMO_INFORMACION_REGALO}`}>
+      <Campo etiqueta="Cuéntanos" {...(texto || !celular ? { ayuda: `${texto.length} de ${MAXIMO_INFORMACION_REGALO}` } : {})}>
         <AreaTexto valor={texto} alCambiar={setTexto} maxLength={MAXIMO_INFORMACION_REGALO} filas={3} />
       </Campo>
       {foto && <FotoPrivada ruta={foto.url} etiqueta="La foto que vas a enviar" />}
-      <button type="button" className="cl-btn cl-btn--secundario" disabled={ocupado} onClick={() => (foto ? setFoto(null) : entrada.current?.click())}>
-        <Icono nombre={foto ? 'eliminar' : 'imagen'} tamano={20} />
-        {foto ? 'Quitar la foto' : 'Agregar una foto'}
-      </button>
+      {celular && foto ? (
+        <EnlaceCelular alTocar={() => setFoto(null)}>Quitar la foto</EnlaceCelular>
+      ) : (
+        <button type="button" className="cl-btn cl-btn--secundario" disabled={ocupado} onClick={() => (foto ? setFoto(null) : celular ? setEligiendo(true) : entrada.current?.click())}>
+          <Icono nombre={foto ? 'eliminar' : celular ? 'camara' : 'imagen'} tamano={20} />
+          {foto ? 'Quitar la foto' : 'Agregar una foto'}
+        </button>
+      )}
       <input
         ref={entrada}
         type="file"
@@ -370,6 +399,7 @@ function Rejilla() {
 
 function Contenido({ regalo, poner }: { regalo: Regalo; poner: (r: Regalo) => void }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const ahora = new Date();
   const etapa = etapaRegalo(regalo, ahora);
   const de = useRifaDelRegalo(regalo);
@@ -397,7 +427,7 @@ function Contenido({ regalo, poner }: { regalo: Regalo; poner: (r: Regalo) => vo
     setAvisando(true);
     try {
       poner(await repo.avisarmeRegalo(regalo.id, si));
-      avisar(si ? `Te avisamos el ${diaSemana(regalo.eligeEn)} a las ${hora(regalo.eligeEn)}.` : 'Listo, ya no te avisamos de este regalo.');
+      avisar(si ? `Te avisamos el ${diaSemana(regalo.eligeEn)}${celular ? ', cuando elijan' : ` a las ${hora(regalo.eligeEn)}`}.` : 'Listo, ya no te avisamos de este regalo.');
     } catch (e) {
       avisar(mensajeError(e, 'No pudimos guardarlo. Intenta otra vez.'), 'error');
     } finally {
@@ -419,6 +449,9 @@ function Contenido({ regalo, poner }: { regalo: Regalo; poner: (r: Regalo) => vo
       <Avisos />
     </>
   );
+
+  if (celular)
+    return <RegaloCelular regalo={regalo} de={de} abrir={setCapa} avisando={avisando} pedirAviso={(si) => void pedirAviso(si)} mirar={dondeMirar(regalo)} papel={<PapelPrueba regalo={regalo} />} hojas={capas} />;
 
   /* Los que son una sola cosa, en el centro. */
   if (etapa === 'no_saliste' || etapa === 'vencio' || etapa === 'cancelado' || etapa === 'recibido' || etapa === 'sin_participar') {
@@ -920,8 +953,27 @@ function Contenido({ regalo, poner }: { regalo: Regalo; poner: (r: Regalo) => vo
 }
 
 /** Espera y error de las páginas de un regalo. */
-export function EsperaRegalo({ consulta }: { consulta: { estado: string; error?: unknown; recargar: () => void } }) {
+export function EsperaRegalo({ consulta, invita = 'Este regalo está en la cuenta de quien compró.' }: { consulta: { estado: string; error?: unknown; recargar: () => void }; /** Para qué ingresar, si no hay cuenta. En celular. */ invita?: string }) {
+  const celular = useCelular();
+  const invitar = useInvitar();
   const noEsta = consulta.estado === 'error' && consulta.error instanceof ErrorDatos && consulta.error.codigo === 'no_encontrado';
+  if (invitar) return <InvitaCelular texto={invita} />;
+  if (celular)
+    return (
+      <PantallaRegalo centrada={consulta.estado === 'error'}>
+        {noEsta ? (
+          <CentradoCelular icono="buscar" tono="gris" titulo="No encontramos ese regalo" texto="Mira en Tus regalos: ahí están todos los que te salieron y los que vienen.">
+            <Link className="cl-btn" href="/perfil/regalos">
+              Ver mis regalos
+            </Link>
+          </CentradoCelular>
+        ) : consulta.estado === 'error' ? (
+          <NoCargoCelular titulo="No pudimos cargar tu regalo" alReintentar={consulta.recargar} />
+        ) : (
+          <EsperandoCelular etiqueta="Cargando tu regalo" altos={[264, 90, 220]} />
+        )}
+      </PantallaRegalo>
+    );
   return (
     <Marco activa="boletos" pie celular={{ atras: '/perfil/regalos' }}>
       <Pagina className={consulta.estado === 'error' ? 'cw-llena' : 'cw-regalo'}>
@@ -954,7 +1006,8 @@ export function EsperaRegalo({ consulta }: { consulta: { estado: string; error?:
 export function useRegalo() {
   const { regalo: codigo } = useParams<{ regalo: string }>();
   const id = decodeURIComponent(codigo);
-  const { comprador } = useExigirSesion();
+  useRequiereSesion(useCelular());
+  const { comprador } = useSesion();
   return useConsulta((r) => r.regalo(id), [id, comprador?.id], { activa: Boolean(comprador) });
 }
 

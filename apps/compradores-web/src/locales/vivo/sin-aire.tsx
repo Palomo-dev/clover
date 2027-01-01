@@ -6,7 +6,7 @@ import { fichaGrabacion, tituloEspera, type GrabacionVivo, type PaginaVivo, type
 import { BotonIcono, Icono } from '@clover/ui-web';
 import { useSesion } from '@/datos/proveedor';
 import { Marco } from '@/locales';
-import { useAhora } from '@/locales/f1/comun';
+import { useAhora, useMedia } from '@/locales/f1/comun';
 import { useAviso, useCompartirEnlace } from '@/locales/f2/comunes';
 import { VideoEnVivo } from '@/locales/sorteo/video-en-vivo';
 import { HojaEntrar, type ParaQue } from './hojas';
@@ -44,6 +44,7 @@ export function SinAire({ pagina, estado, ficha }: { pagina: PaginaVivo; estado:
   const ruta = rutaVivo(rifa.id);
   const { comprador } = useSesion();
   const ahora = useAhora(30_000);
+  const celular = useMedia('(max-width: 767px)');
   const recordar = useRecordarVivo(rifa.id, mio?.recordar ?? false);
   const [entrar, setEntrar] = useState<ParaQue | null>(null);
   const cerrar = useCallback(() => setEntrar(null), []);
@@ -61,7 +62,11 @@ export function SinAire({ pagina, estado, ficha }: { pagina: PaginaVivo; estado:
     if (fallo) mostrar(fallo, 'alerta');
   };
   return (
-    <Marco activa="rifas" celular={{ titulo: 'En vivo', atras: `/rifas/${encodeURIComponent(rifa.id)}`, acciones: <BotonIcono icono="compartir" etiqueta="Compartir" onClick={() => void compartir()} /> }}>
+    <Marco
+      activa="rifas"
+      {...(celular ? { sinPestanas: true } : {})}
+      celular={{ titulo: 'En vivo', atras: `/rifas/${encodeURIComponent(rifa.id)}`, acciones: <BotonIcono icono="compartir" etiqueta="Compartir este en vivo" onClick={() => void compartir()} /> }}
+    >
       <div className="cw-pagina">
         <div className={`cw-contenedor cv-espera${anterior ? '' : ' is-solo'}`}>
           <section className="cv-espera__bloque">

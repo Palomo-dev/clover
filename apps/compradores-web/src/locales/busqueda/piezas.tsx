@@ -35,11 +35,11 @@ const Nombre = ({ r, palabras }: { r: RifadorHallado; palabras: readonly string[
   </b>
 );
 
-export function FilaRifador({ r, palabras, alAbrir }: { r: RifadorHallado; palabras: readonly string[]; alAbrir?: () => void }) {
+export function FilaRifador({ r, palabras, alAbrir, seguir }: { r: RifadorHallado; palabras: readonly string[]; alAbrir?: () => void; /** Con el botón de seguir en vez de cuántas rifas tiene (los resultados en celular). */ seguir?: ReactNode }) {
   const { t } = useIdioma();
   const cuantas = t(r.rifasEnVenta === 1 ? '1 rifa' : `${r.rifasEnVenta} rifas`);
   return (
-    <li>
+    <li {...(seguir ? { className: 'cw-bq-sigue' } : {})}>
       <Link className="cw-bq-fila" href={`/rifadores/${r.id}`} onClick={alAbrir}>
         <Avatar nombre={r.nombre} iniciales={r.iniciales} {...(r.foto ? { imagen: r.foto } : {})} rifador decorativo />
         <span className="cw-bq-fila__texto">
@@ -48,7 +48,7 @@ export function FilaRifador({ r, palabras, alAbrir }: { r: RifadorHallado; palab
             <Marcado texto={detalleDeRifador(r)} palabras={palabras} />
           </small>
         </span>
-        {r.rifasEnVenta ? (
+        {seguir ? null : r.rifasEnVenta ? (
           <span className="cw-bq-cuantas">
             <b>{cuantas.match(/^\d+/)?.[0]}</b>
             {cuantas.replace(/^\d+/, '')}
@@ -57,6 +57,7 @@ export function FilaRifador({ r, palabras, alAbrir }: { r: RifadorHallado; palab
           <span className="cw-bq-cuantas is-no">{t('Sin rifas hoy')}</span>
         )}
       </Link>
+      {seguir}
     </li>
   );
 }

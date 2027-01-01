@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { type MotivoReporteVivo } from '@clover/datos-compradores';
 import { Icono, useIdioma } from '@clover/ui-web';
+import { useMedia } from '@/locales/f1/comun';
 import { Dialogo } from '@/locales/kit';
 import { obtenerRepositorio } from '@/datos/proveedor';
 import { motivoDe } from './usar-en-vivo';
@@ -22,6 +23,7 @@ const TITULO: Record<ParaQue, string> = {
 export function HojaEntrar({ para, volver, alCerrar }: { para: ParaQue | null; volver: string; alCerrar: () => void }) {
   // También sale en Rifas, donde cada texto pasa por `t`.
   const { t } = useIdioma();
+  const celular = useMedia('(max-width: 767px)');
   const ruta = `/ingresar?volver=${encodeURIComponent(volver)}`;
   return (
     <Dialogo
@@ -29,7 +31,7 @@ export function HojaEntrar({ para, volver, alCerrar }: { para: ParaQue | null; v
       alCerrar={alCerrar}
       titulo={t(TITULO[para ?? 'comentar'])}
       className="cv-hoja"
-      sinCerrar
+      sinCerrar={!celular}
       pie={
         <>
           <Link className="cl-btn cl-btn--compra cl-btn--bloque" href={ruta}>

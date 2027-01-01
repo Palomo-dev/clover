@@ -11,8 +11,13 @@ import type { EstadoRegistro } from '@clover/datos-compradores';
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { Marco, Migas, Pagina } from '@/locales';
 import { AvisoFlotante, Cargando, EstadoErrorCarga, Esqueleto } from '@/locales/kit';
+import { Esperando, NoCargo } from '@/locales/cuenta-celular/piezas';
+import { useMedia } from '@/locales/f1/comun';
+import { MarcoCompraCelular } from '@/locales/f1/compra-celular';
+import { avisar } from '@/locales/f3/comunes';
 import { useExigirSesion } from '@/locales/f3/sesion';
-import { RegistroJugador, type VistaRegistro } from '@/locales/registro/registro';
+import { RegistroJugador } from '@/locales/registro/registro';
+import type { VistaRegistro } from '@/locales/registro/registro-datos';
 
 export default function PaginaRegistroPerfil() {
   const router = useRouter();
@@ -26,6 +31,27 @@ export default function PaginaRegistroPerfil() {
   const [aviso, setAviso] = useState<string | null>(null);
   const cerrarAviso = useCallback(() => setAviso(null), []);
 
+  const movil = useMedia('(max-width: 767px)');
+  if (movil) {
+    const atras = '/perfil/cuenta';
+    return registro.estado === 'listo' ? (
+      <RegistroJugador
+        contexto="perfil"
+        comprador={comprador}
+        estado={registro.datos}
+        vista={vista}
+        alTerminar={() => {
+          avisar(registro.datos.requiereConfirmacion ? 'Listo, tus datos quedaron confirmados.' : 'Guardamos tus datos.');
+          router.push(atras);
+        }}
+        marco={{ atras }}
+      />
+    ) : (
+      <MarcoCompraCelular titulo="Tus datos" atras={atras}>
+        {registro.estado === 'error' ? <NoCargo titulo="No pudimos cargar tus datos" alReintentar={registro.recargar} /> : <Esperando etiqueta="Cargando tus datos" altos={[40, 200, 56]} />}
+      </MarcoCompraCelular>
+    );
+  }
   return (
     <Marco activa="perfil" pie celular={{ titulo: 'Tus datos de registro', atras: '/perfil/cuenta' }}>
       <Pagina>

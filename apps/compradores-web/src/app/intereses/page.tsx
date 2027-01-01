@@ -11,6 +11,8 @@ import { Icono, Marco, Pagina } from '@/locales';
 import { useInvitado } from '@/datos/invitado';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { memoria } from '@/locales/f1/memoria';
+import { InteresesInicioCelular } from '@/locales/cuenta-celular/intereses-inicio';
+import { useCelular } from '@/locales/cuenta-celular/piezas';
 import { elegidos, RejillaIntereses } from '@/locales/f3/intereses';
 
 export default function PaginaInteresesPrimerIngreso() {
@@ -20,6 +22,7 @@ export default function PaginaInteresesPrimerIngreso() {
   const { comprador, refrescar } = useSesion();
   const invitado = useInvitado();
   const [elegido, setElegido] = useState<Categoria[] | null>(null);
+  const celular = useCelular();
   const [estado, setEstado] = useState<'quieto' | 'guardando' | 'error'>('quieto');
   const valor = elegido ?? comprador?.intereses ?? invitado.intereses;
 
@@ -41,6 +44,10 @@ export default function PaginaInteresesPrimerIngreso() {
     }
   };
 
+  const omitir = () => seguir('Puedes elegir tus intereses después en Perfil.');
+
+  if (celular) return <InteresesInicioCelular valor={valor} alCambiar={setElegido} estado={estado} guardar={() => void guardar()} omitir={omitir} />;
+
   return (
     <Marco activa={null} pie sinPestanas>
       <Pagina>
@@ -50,7 +57,7 @@ export default function PaginaInteresesPrimerIngreso() {
               <h1>¿Qué te gusta?</h1>
               <p>Elige y te mostramos primero esas rifas.</p>
             </div>
-            <button type="button" className="cl-enlace cw-p-omitir" onClick={() => seguir('Puedes elegir tus intereses después en Perfil.')}>
+            <button type="button" className="cl-enlace cw-p-omitir" onClick={omitir}>
               Omitir
             </button>
           </div>

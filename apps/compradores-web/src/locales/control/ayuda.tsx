@@ -14,6 +14,8 @@ import { useSesion } from '@/datos/proveedor';
 import { usePaisApp } from '@/idiomas';
 import { Icono, Marco, Pagina } from '@/locales';
 import { Migas } from '@/locales/basicos';
+import { AyudaCelular, AyudaPublicaCelular, OtraCelular } from '../cuenta-celular/control-paginas';
+import { segunPantalla } from '../cuenta-celular/piezas';
 import { Encabezado } from '../kit';
 import { Avisos, copiar, puedeCompartir } from '../f3/comunes';
 import { Filas, MarcoControl, RUTA, conControl, useTexto, type FilaDeControl } from './piezas';
@@ -90,7 +92,7 @@ function Contenido({ control }: { control: TuControl }) {
     </MarcoControl>
   );
 }
-export const AyudaJuego = conControl(Contenido);
+export const AyudaJuego = conControl(segunPantalla(AyudaCelular, Contenido), 'Hablar con alguien');
 
 /* ---------- Otra persona ---------- */
 
@@ -151,12 +153,12 @@ function Otra({ control }: { control: TuControl }) {
     </MarcoControl>
   );
 }
-export const AyudaOtra = conControl(Otra);
+export const AyudaOtra = conControl(segunPantalla(OtraCelular, Otra), 'Cómo ayudar a alguien');
 
 /* ---------- Sin cuenta ---------- */
 
 /** `/ayuda`: se comparte. Con sesión, la línea es la de la cuenta. */
-export function AyudaPublica() {
+function AyudaPublicaEscritorio() {
   const t = useTexto();
   const pais = usePaisApp();
   const { comprador } = useSesion();
@@ -182,3 +184,4 @@ export function AyudaPublica() {
     </Marco>
   );
 }
+export const AyudaPublica = segunPantalla(AyudaPublicaCelular, AyudaPublicaEscritorio);

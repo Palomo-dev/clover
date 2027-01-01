@@ -8,6 +8,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { MEDIOS_PAGO, pesos, rechazaEnPrueba, type MedioPago, type Rifa } from '@clover/datos-compradores';
 import { Icono } from '@/locales';
+import { Aviso, Chip, GrupoOpciones, Opcion, Segmentado } from '@clover/ui-web';
+import { useCelular } from './celular';
+import { Modal } from './comunes';
 import { BANCOS_PSE } from '@/locales/bancos';
 
 const ORDEN: MedioPago[] = ['pse', 'tarjeta', 'nequi', 'daviplata'];
@@ -52,6 +55,7 @@ export function Pasarela({
   procesando,
   sinConexion,
   rechazo,
+  sinConfirmar,
   alConfirmar,
 }: {
   rifa: Rifa;
@@ -63,10 +67,13 @@ export function Pasarela({
   sinConexion: boolean;
   /** Aviso de pago rechazado (va sobre el bloque). */
   rechazo?: ReactNode;
+  /** En celular: falló la conexión al pagar y la reserva sigue. */
+  sinConfirmar?: boolean;
   /** `rechaza`: se escribió el dato de prueba con el que el pago no pasa. */
   alConfirmar: (medio: MedioPago, rechaza: boolean) => void;
 }) {
   const id = useId();
+  const enCelular = useCelular();
   const [medio, setMedio] = useState<MedioPago>('tarjeta');
   const [elegir, setElegir] = useState(false);
   const [provisional, setProvisional] = useState<MedioPago>('tarjeta');
@@ -86,6 +93,10 @@ export function Pasarela({
     if (elegir) panel.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
   }, [elegir]);
 
+  const abrirMedios = () => {
+    setProvisional(medio);
+    setElegir(true);
+  };
   const confirmar = () => {
     let e: Errores = {};
     if (medio === 'tarjeta') e = validarTarjeta(numeroTarjeta, vence, cvv, nombre);
@@ -126,6 +137,17 @@ export function Pasarela({
     <>
       {rechazo}
       <form className="cw-pas" aria-label="Formulario de la pasarela de pagos" onSubmit={(e) => e.preventDefault()} onKeyDown={sinEnter}>
+        {enCelular ? (
+          <div className="cs-pas__medio">
+            <span className="cl-icono-caja">
+              <Icono nombre={medio === 'pse' ? 'banco' : medio === 'tarjeta' ? 'tarjeta' : 'celular'} tam={20} />
+            </span>
+            <b>{MEDIOS_PAGO[medio]}</b>
+            <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" aria-label="Cambiar el medio de pago" disabled={procesando} onClick={abrirMedios}>
+              Cambiar
+            </button>
+          </div>
+        ) : (
         <div className="cw-pas__franja">
           <div>
             <Icono nombre="candado" />
@@ -134,7 +156,14 @@ export function Pasarela({
           </div>
           <p className="cl-pie cl-texto-2">Este formulario es de la pasarela de pagos. El Asistente de Clover no ve ni guarda los datos de tu tarjeta.</p>
         </div>
+        )}
+        {enCelular && sinConfirmar && (
+          <Aviso tono="alerta" titulo="No pudimos confirmar el pago">
+            Tu número sigue reservado. Revisa tu conexión e inténtalo otra vez.
+          </Aviso>
+        )}
         <fieldset className="cw-pas__cuerpo" disabled={procesando}>
+          {!enCelular && (<>
           <div className="cw-pas__total">
             <span className="cl-cuerpo">
               Boleto <b>{numero}</b> · {rifa.nombre}
@@ -194,6 +223,7 @@ export function Pasarela({
               </div>
             )}
           </div>
+          </>)}
 
           {medio === 'tarjeta' && (
             <>
@@ -201,7 +231,7 @@ export function Pasarela({
                 'numero',
                 'Número de la tarjeta',
                 <div className="cl-entrada cl-entrada--mono">
-                  <Icono nombre="tarjeta" />
+                  {!enCelular && <Icono nombre="tarjeta" />}
                   <input
                     id={`${id}-numero`}
                     type="text"
@@ -262,7 +292,7 @@ export function Pasarela({
                   </div>,
                   'Los 3 números del respaldo.',
                 )}
-                <div className="cl-campo">
+                {!enCelular && <div className="cl-campo">
                   <label className="cl-campo__etiqueta" htmlFor={`${id}-cuotas`}>
                     Cuotas
                   </label>
@@ -274,7 +304,7 @@ export function Pasarela({
                     </select>
                     <Icono nombre="abajo" />
                   </div>
-                </div>
+                </div>}
               </div>
               {campo(
                 'nombre',
@@ -291,11 +321,35 @@ export function Pasarela({
                   />
                 </div>,
               )}
+              {enCelular && (
+                <div className="cs-pas__cuotas" role="group" aria-label="Cuotas">
+                  <b>Cuotas</b>
+                  <div className="cs-chips">
+                    {CUOTAS.map((c) => (
+                      <Chip key={c} seleccionado={cuotas === c} alPresionar={() => setCuotas(c)}>
+                        {c}
+                      </Chip>
+                    ))}
+                  </div>
+                  <p>Solo con tarjeta de crédito.</p>
+                </div>
+              )}
             </>
           )}
 
           {medio === 'pse' && (
             <>
+              {enCelular ? (
+                <Segmentado
+                  etiqueta="Tipo de persona"
+                  activa={persona}
+                  alCambiar={setPersona}
+                  opciones={[
+                    { clave: 'natural', etiqueta: 'Natural' },
+                    { clave: 'juridica', etiqueta: 'Jurídica' },
+                  ]}
+                />
+              ) : (
               <fieldset className="cw-pas__persona">
                 <legend className="cl-campo__etiqueta">Tipo de persona</legend>
                 <div className="cw-pas__fila">
@@ -307,14 +361,15 @@ export function Pasarela({
                   ))}
                 </div>
               </fieldset>
+              )}
               {campo(
                 'banco',
                 'Banco',
                 <div className="cl-entrada">
-                  <Icono nombre="buscar" tam={20} />
+                  {!enCelular && <Icono nombre="buscar" tam={20} />}
                   <input
                     id={`${id}-banco`}
-                    type="search"
+                    type={enCelular ? 'text' : 'search'}
                     list={`${id}-bancos`}
                     placeholder="Busca tu banco"
                     title="Elige tu banco"
@@ -364,12 +419,42 @@ export function Pasarela({
           )}
           <button className="cl-btn cl-btn--compra cl-btn--bloque" type="button" onClick={confirmar} disabled={procesando}>
             {procesando && <span className="cw-girando" aria-hidden="true" />}
-            {procesando ? 'Procesando pago…' : 'Confirmar y pagar'}
+            {procesando ? 'Procesando pago…' : enCelular && sinConfirmar ? 'Intentar otra vez' : 'Confirmar y pagar'}
+            {enCelular && !procesando && <span className="cs-monto">{pesos(total, moneda)}</span>}
           </button>
+          {enCelular && sinConfirmar && (
+            <button type="button" className="cl-btn cl-btn--secundario cl-btn--bloque" onClick={abrirMedios}>
+              Usar otro medio
+            </button>
+          )}
           {procesando && <p className="cl-pie" role="status">No cierres esta pantalla.</p>}
-          <p className="cl-pie cl-texto-2">Al pagar aceptas los términos de la pasarela de pagos.</p>
+          <p className="cl-pie cl-texto-2">{enCelular ? 'Formulario de la pasarela de pagos. El asistente no ve tus datos.' : 'Al pagar aceptas los términos de la pasarela de pagos.'}</p>
         </fieldset>
       </form>
+      {enCelular && (
+        <Modal abierto={elegir} alCerrar={() => setElegir(false)} titulo="Medio de pago">
+          <div className="cs-pila">
+            <GrupoOpciones etiqueta="Elige un medio" className="cs-motivos">
+              {ORDEN.map((m) => (
+                <Opcion key={m} seleccionada={provisional === m} alElegir={() => setProvisional(m)}>
+                  {MEDIOS_PAGO[m]}
+                </Opcion>
+              ))}
+            </GrupoOpciones>
+            <button
+              type="button"
+              className="cl-btn cs-bloque"
+              onClick={() => {
+                setMedio(provisional);
+                setErrores({});
+                setElegir(false);
+              }}
+            >
+              Usar este medio
+            </button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

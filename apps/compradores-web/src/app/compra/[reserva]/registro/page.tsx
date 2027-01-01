@@ -13,11 +13,14 @@ import { ErrorDatos, type DatosJugador, type EstadoRegistro } from '@clover/dato
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Esqueleto } from '@/locales/kit';
-import { Aviso } from '@/locales/f1/comun';
+import { AvisoLinea, Esperando, NoCargo } from '@/locales/cuenta-celular/piezas';
+import { Aviso, useMedia } from '@/locales/f1/comun';
 import { MarcoCompraF1, ResumenCargando, ResumenCompra, useSegundos } from '@/locales/f1/compra';
+import { MarcoCompraCelular } from '@/locales/f1/compra-celular';
 import { CLAVES, memoria, useGuardado, type CuentaNueva } from '@/locales/f1/memoria';
 import { useCompra } from '@/locales/f1/usarCompra';
-import { RegistroJugador, type VistaRegistro } from '@/locales/registro/registro';
+import { RegistroJugador } from '@/locales/registro/registro';
+import type { VistaRegistro } from '@/locales/registro/registro-datos';
 import { ubicacionParaCompra } from '@/locales/registro/ubicacion';
 
 export default function PaginaRegistroCompra() {
@@ -129,6 +132,42 @@ export default function PaginaRegistroCompra() {
   const listo = listoAhora || fijo;
   const estado = registro.estado === 'listo' ? registro.datos : null;
 
+  const movil = useMedia('(max-width: 767px)');
+  const registroJugador = (
+    <RegistroJugador
+      contexto="compra"
+      comprador={comprador}
+      estado={estado}
+      cuentaNueva={Boolean(contactoCuenta)}
+      contacto={contactoCuenta}
+      ensayo={verEnsayo}
+      vista={vista}
+      pasoManual={pasoManual}
+      antesDeGuardar={contactoCuenta ? crearCuenta : undefined}
+      alTerminar={() => void alTerminar()}
+      alMenor={alMenor}
+      marco={{ atras: volver, numeros: compra.estado === 'listo' && reserva ? compra.numeros : undefined, seg: menor ? null : seg }}
+    />
+  );
+
+  if (movil) {
+    if (listo && compra.estado !== 'error' && registro.estado !== 'error' && !errorReserva) return registroJugador;
+    return (
+      <MarcoCompraCelular titulo="Tus datos" atras={volver}>
+        {compra.estado === 'error' && compra.codigo !== 'reserva_vencida' ? (
+          <NoCargo titulo="No encontramos tu reserva" alReintentar={compra.recargar} />
+        ) : registro.estado === 'error' ? (
+          <NoCargo titulo="No pudimos cargar tus datos" alReintentar={registro.recargar} />
+        ) : errorReserva ? (
+          <AvisoLinea tono="alerta" icono="alerta">
+            No pudimos reservar tus números. Vuelve a elegirlos.
+          </AvisoLinea>
+        ) : (
+          <Esperando etiqueta="Cargando tus datos" altos={[40, 200, 56]} />
+        )}
+      </MarcoCompraCelular>
+    );
+  }
   return (
     <MarcoCompraF1
       paso={2}
@@ -154,19 +193,7 @@ export default function PaginaRegistroCompra() {
                 No pudimos cargar tus datos. Revisa tu conexión e inténtalo de nuevo.
               </Aviso>
             ) : listo ? (
-              <RegistroJugador
-                contexto="compra"
-                comprador={comprador}
-                estado={estado}
-                cuentaNueva={Boolean(contactoCuenta)}
-                contacto={contactoCuenta}
-                ensayo={verEnsayo}
-                vista={vista}
-                pasoManual={pasoManual}
-                antesDeGuardar={contactoCuenta ? crearCuenta : undefined}
-                alTerminar={() => void alTerminar()}
-                alMenor={alMenor}
-              />
+              registroJugador
             ) : (
               <div aria-busy="true">
                 <span className="cl-oculto" role="status">

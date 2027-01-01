@@ -217,9 +217,7 @@ p.cw-p-oculta{max-width:none;padding:16px 18px;border-radius:18px 0 18px 18px;ba
 /* Celular: como la app */
 @media (max-width:767px){
   .cw-ajustes{padding-top:0}
-  .cw-ajustes__menu{flex-wrap:nowrap;margin:0 calc(-1*var(--cw-margen)) 20px;padding:1px var(--cw-margen);overflow-x:auto;scrollbar-width:none}
-  .cw-ajustes__menu::-webkit-scrollbar{display:none}
-  .cw-ajustes__menu a{flex:none}
+  .cw-ajustes__menu{display:none}  /* en la app se llega desde Perfil */
   .cw-ajustes__contenido > .cw-encabezado:not(:has(p)){display:none}
   .cw-p-cabeza{flex-direction:column;gap:14px;padding:24px 16px 16px;border-radius:var(--cl-esquina-bloque);text-align:center}
   .cw-p-cabeza .cw-av--120{--a:96px}

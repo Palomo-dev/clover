@@ -2,7 +2,7 @@
 
 /**
  * C3 · Garantías (tableros Garantias, GarantiasCinco, Comprobante y GarantiasT). Desde 768, la lista y el comprobante
- * juntos (`?ver=premio` abre ese; en tableta va debajo); en celular, cada garantía abre su página propia.
+ * juntos (`?ver=premio` abre ese; en tableta va debajo); en celular, cada garantía abre su página propia (GarantiasCelular).
  */
 import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -15,6 +15,9 @@ import { useConsulta } from '@/datos/consulta';
 import { ORDEN_GARANTIAS, VisorComprobante, comprobanteDePremio, garantiasDe, type TipoGarantia } from '@/locales/f1/garantias';
 import { PestanasPremio, cuantosPremios, esCombo } from '@/locales/compra2026/combo';
 import { TarjetaCompartir, useCompartir } from '@/locales/f1/capas';
+import { EstadoCelular } from '@/locales/f1/celular-piezas';
+import { useMedia } from '@/locales/f1/comun';
+import { GarantiasCelular } from '@/locales/f1/garantias-celular';
 
 export default function PaginaGarantias() {
   const { rifa: id } = useParams<{ rifa: string }>();
@@ -28,6 +31,7 @@ export default function PaginaGarantias() {
     const [ficha, comprobantes, parametros] = await Promise.all([r.rifa(id), r.comprobantes(id), r.parametros().catch(() => null)]);
     return { ...ficha, comprobantes, parametros };
   }, [id]);
+  const celular = useMedia('(max-width:767px)');
   const pedido = params.get('ver') as TipoGarantia | null;
   const ver: TipoGarantia = pedido && ORDEN_GARANTIAS.includes(pedido) ? pedido : 'premio';
   const tituloVisor = useRef<HTMLHeadingElement>(null);
@@ -49,17 +53,32 @@ export default function PaginaGarantias() {
   });
 
   const abrir = (tipo: TipoGarantia) => {
-    if (window.matchMedia('(max-width: 767px)').matches) {
-      router.push(`/rifas/${id}/garantias/${tipo}`);
-      return;
-    }
     elegidoAhora.current = true;
     router.replace(`${ruta}?ver=${tipo}`, { scroll: false });
     if (tipo === ver) tituloVisor.current?.focus();
   };
 
   let cuerpo: ReactNode;
-  if (consulta.estado === 'error') {
+  if (celular) {
+    cuerpo =
+      consulta.estado === 'error' ? (
+        <EstadoCelular error icono="alerta" titulo="No pudimos cargar esto" texto="Revisa tu conexión e inténtalo de nuevo.">
+          <button className="cl-btn" type="button" onClick={consulta.recargar}>
+            Reintentar
+          </button>
+        </EstadoCelular>
+      ) : datos ? (
+        <GarantiasCelular rifa={datos.rifa} rifador={datos.rifador} parametros={datos.parametros} comprobantes={datos.comprobantes} />
+      ) : (
+        <Cargando etiqueta="Cargando las garantías">
+          <div className="ca-garantias">
+            {[128, 120, 120, 120, 120].map((alto, i) => (
+              <span key={i} className="cl-esqueleto" style={{ height: alto }} />
+            ))}
+          </div>
+        </Cargando>
+      );
+  } else if (consulta.estado === 'error') {
     cuerpo = (
       <EstadoCentrado
         tono="error"
@@ -171,8 +190,8 @@ export default function PaginaGarantias() {
     <Marco
       activa="rifas"
       pie
-      invitacion
-      celular={{ titulo: 'Garantías', atras: `/rifas/${id}`, acciones: <BotonIcono icono="compartir" etiqueta="Compartir" onClick={compartir} /> }}
+      sinPestanas={celular}
+      celular={{ titulo: 'Garantías', subtitulo: datos?.rifa.nombre, atras: `/rifas/${id}`, acciones: celular ? undefined : <BotonIcono icono="compartir" etiqueta="Compartir" onClick={compartir} /> }}
     >
       <div className="cw-pagina">
         <div className="cw-contenedor">{cuerpo}</div>

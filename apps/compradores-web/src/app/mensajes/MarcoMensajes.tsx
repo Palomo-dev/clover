@@ -17,12 +17,12 @@ import { Bandeja } from '@/locales/f3/bandeja';
 import { DialogoNuevo } from '@/locales/f3/centro';
 import { Contexto, usePanelContexto, type Filtro } from '@/locales/f3/chat';
 import { DialogoReportar } from '@/locales/f3/reportar';
-import { useExigirSesion } from '@/locales/f3/sesion';
+import { InvitaAIngresar, useSesionDePagina } from '@/locales/f3/celular';
 
 export default function MarcoMensajes({ children }: { children: ReactNode }) {
-  const { comprador } = useExigirSesion();
   const ruta = usePathname();
   const params = useSearchParams();
+  const { comprador, celular, invitar } = useSesionDePagina(`${ruta}${params.toString() ? `?${params.toString()}` : ''}`);
   const segmento = ruta.split('/')[2];
   const nuevoGrupo = segmento === 'nuevo-grupo';
   const abierta = segmento && !nuevoGrupo ? decodeURIComponent(segmento) : undefined;
@@ -73,10 +73,23 @@ export default function MarcoMensajes({ children }: { children: ReactNode }) {
     [panel.panel, panel.hoja, panel.mostrarPanel, panel.cerrarPanel, refrescarBandeja, lista, estado, filtro, busqueda, abrirNuevo],
   );
 
+  const verSolicitudes = celular && !abierta && !nuevoGrupo && params.get('ver') === 'solicitudes';
+  if (invitar) {
+    return (
+      <Marco activa="mensajes">
+        <div className="cs-area">
+          <div className="cw-contenedor">
+            <InvitaAIngresar texto={verSolicitudes ? 'Ingresa para ver quién quiere escribirte.' : 'Ingresa para ver tus mensajes.'} volver={`${ruta}${params.toString() ? `?${params.toString()}` : ''}`} />
+          </div>
+        </div>
+      </Marco>
+    );
+  }
+
   return (
     <Contexto.Provider value={valor}>
-      <Marco activa="mensajes">
-        <div className="cw-m" data-panel={abierta ? 'conversacion' : 'bandeja'}>
+      <Marco activa="mensajes" {...(verSolicitudes ? { sinPestanas: true } : {})}>
+        <div className="cw-m" data-panel={abierta || (celular && nuevoGrupo) ? 'conversacion' : 'bandeja'}>
           <Bandeja
             estado={estado}
             conversaciones={vacio ? [] : lista}

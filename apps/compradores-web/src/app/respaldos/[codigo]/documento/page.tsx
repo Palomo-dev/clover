@@ -11,6 +11,10 @@ import { useRepositorio } from '@/datos/proveedor';
 import { Marco, Migas, Pagina } from '@/locales';
 import { BarraAccion, Cargando, EstadoCentrado, EstadoErrorCarga } from '@/locales/kit';
 import { HojaRespaldo, rutaDocumentoRespaldo, rutaRespaldo } from '@/locales/compra2026/respaldo';
+import { DocumentoCelular } from '@/locales/compra2026/respaldo-celular';
+import { EsperandoCelular, NoCargoCelular, PantallaRegalo } from '@/locales/cuenta2026/regalo-celular';
+import { useCelular } from '@/locales/f2/celular';
+import { RespaldoNoExiste } from '@/locales/f2/verificador-celular';
 import { useCompartirEnlace } from '@/locales/f2/comunes';
 
 export default function PaginaDocumentoRespaldo() {
@@ -58,6 +62,29 @@ export default function PaginaDocumentoRespaldo() {
       {bajando ? 'Descargando…' : 'Descargar'}
     </button>
   );
+
+  const celular = useCelular();
+  if (celular)
+    return (
+      <PantallaRegalo
+        atras={rutaRespaldo(codigo)}
+        titulo={`${r?.codigo ?? codigo}.pdf`}
+        conDock={Boolean(r)}
+        centrada={consulta.estado === 'error' || (consulta.estado === 'listo' && !r)}
+        {...(r ? { acciones: <BotonIcono icono="compartir" etiqueta="Compartir" onClick={() => void compartir()} /> } : {})}
+        fuera={dialogo}
+      >
+        {consulta.estado === 'error' ? (
+          <NoCargoCelular nivel={2} titulo="No pudimos cargar el documento" alReintentar={consulta.recargar} />
+        ) : consulta.estado !== 'listo' ? (
+          <EsperandoCelular etiqueta="Cargando el documento" altos={[560]} />
+        ) : r ? (
+          <DocumentoCelular r={r} error={error} bajando={bajando} alDescargar={() => void descargar()} />
+        ) : (
+          <RespaldoNoExiste codigo={codigo} />
+        )}
+      </PantallaRegalo>
+    );
 
   return (
     <Marco

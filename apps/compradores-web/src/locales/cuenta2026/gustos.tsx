@@ -7,12 +7,14 @@
 import { Fragment, useState } from 'react';
 import { parteNivelGusto, textoNivelGusto, unirNombres, type AjusteGusto, type Categoria, type DetalleGusto, type Gusto, type Gustos } from '@clover/datos-compradores';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { Chip, Icono, Ilustracion } from '@clover/ui-web';
+import { Chip, Icono } from '@clover/ui-web';
 import Link from 'next/link';
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Confirmar, Modal, avisar } from '../f3/comunes';
-import { RejillaIntereses, dibujoDe, elegidos } from '../f3/intereses';
+import { GustosCelular } from '../cuenta-celular/gustos';
+import { segunPantalla } from '../cuenta-celular/piezas';
+import { DibujoGusto, RejillaIntereses, elegidos } from '../f3/intereses';
 import { useExigirSesion } from '../f3/sesion';
 import { Cargando, Encabezado, Esqueleto, EsqueletoLista, EstadoCentrado, EstadoErrorCarga } from '../kit';
 import { MarcoAjustes } from './marco-ajustes';
@@ -22,18 +24,6 @@ type Capa = 'elegir' | 'que' | 'pausar' | 'borrar' | null;
 
 /** Ancho de la barra por nivel, de 0 a 4. */
 const BARRA = [0, 18, 38, 64, 92];
-
-const DE_SUBCATEGORIA = [
-  [/celular|comput|televis/i, 'tecnologia'],
-  [/hogar|mueble/i, 'hogar'],
-  [/biciclet|deporte/i, 'deportes'],
-] as const;
-
-export function DibujoGusto({ nombre, tamano = 48 }: { nombre: string; tamano?: 24 | 32 | 40 | 48 }) {
-  // El servidor aprende por subcategoría («Celulares»), que usa el dibujo de su grupo.
-  const c = dibujoDe(nombre) ?? DE_SUBCATEGORIA.find(([es]) => es.test(nombre))?.[1];
-  return c ? <Ilustracion categoria={c} tamano={tamano} /> : <Icono nombre="premio" tamano={tamano === 24 ? 24 : 32} />;
-}
 
 function DialogoAjustar({ gusto, alCerrar, alGuardar }: { gusto: Gusto; alCerrar: () => void; alGuardar: (a: AjusteGusto) => Promise<boolean> }) {
   const [valor, setValor] = useState<AjusteGusto>(gusto.ajuste);
@@ -408,7 +398,7 @@ function Contenido({ gustos, poner, recargar }: { gustos: Gustos; poner: (g: Gus
   );
 }
 
-export function LoQueTeGusta() {
+function GustosEscritorio() {
   const demo = useDemo();
   const { comprador } = useExigirSesion();
   const c = useConsulta((r) => r.gustos(), [comprador?.id], { activa: Boolean(comprador) });
@@ -431,3 +421,8 @@ export function LoQueTeGusta() {
     </MarcoAjustes>
   );
 }
+
+/** En celular es la pantalla de la app. */
+export const LoQueTeGusta = segunPantalla(GustosCelular, GustosEscritorio);
+
+export { DibujoGusto };

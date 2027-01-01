@@ -9,11 +9,13 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { fecha } from '@clover/datos-compradores';
 import { Icono } from '@clover/ui-web';
-import { Marco, TEXTO_RESPONSABLE } from '@/locales';
+import { Marco } from '@/locales';
 import { Esqueleto } from '@/locales/kit';
 import { useConsulta } from '@/datos/consulta';
 import { memoria } from '@/locales/f1/memoria';
 import { useParametros } from '@/datos/parametros';
+import { useMedia } from '@/locales/f1/comun';
+import { FallidoCelular } from '@/locales/f1/fallido-celular';
 import { estadoVisible, textoEstadoNumero } from '@/locales/estados-numero';
 
 export default function PaginaFallido() {
@@ -48,7 +50,24 @@ export default function PaginaFallido() {
 
   const viva = datos?.viva ?? false;
   const varios = (datos?.estados.length ?? 2) > 1;
+  const movil = useMedia('(max-width: 767px)');
+  const explicacion = vencida
+    ? `${parametros ? `Pasaron los ${parametros.textos.reserva} sin recibir el pago` : 'No recibimos el pago a tiempo'}. No se hizo ningún cobro.`
+    : `La pasarela lo rechazó. No se hizo ningún cobro.${viva ? ` ${varios ? 'Tus números siguen reservados' : 'Tu número sigue reservado'} mientras se acaba el tiempo.` : ''}`;
 
+  if (movil)
+    return (
+      <FallidoCelular
+        vencida={vencida}
+        explicacion={explicacion}
+        estado={consulta.estado}
+        numeros={datos?.estados ?? []}
+        viva={viva}
+        seguir={viva ? `/compra/${id}/pago` : volverAElegir}
+        intento={datos?.intento}
+        alReintentar={consulta.recargar}
+      />
+    );
   return (
     <Marco activa="rifas" pie celular={{ titulo: vencida ? 'Reserva vencida' : 'Pago', atras: datos?.origen ?? '/rifas' }}>
       <div className="cw-pagina">
@@ -57,11 +76,7 @@ export default function PaginaFallido() {
             <Icono nombre={vencida ? 'reloj' : 'alerta'} tamano={32} />
           </span>
           <h1>{vencida ? 'Se acabó el tiempo' : 'El pago no pasó'}</h1>
-          <p className="cw-com__apoyo">
-            {vencida
-              ? `${parametros ? `Pasaron los ${parametros.textos.reserva} sin recibir el pago` : 'No recibimos el pago a tiempo'}. No se hizo ningún cobro.`
-              : `La pasarela lo rechazó. No se hizo ningún cobro.${viva ? ` ${varios ? 'Tus números siguen reservados' : 'Tu número sigue reservado'} mientras se acaba el tiempo.` : ''}`}
-          </p>
+          <p className="cw-com__apoyo">{explicacion}</p>
           <h2>Tus números</h2>
           {consulta.estado === 'cargando' ? (
             <Esqueleto alto={136} />
@@ -102,7 +117,6 @@ export default function PaginaFallido() {
               Referencia del intento: {datos.intento.referencia} · {fecha(datos.intento.fecha)}
             </p>
           )}
-          <p className="cw-fallo__legal cw-solo-celular">{TEXTO_RESPONSABLE}</p>
         </div>
       </div>
     </Marco>

@@ -3,7 +3,7 @@
 /**
  * C1 · Rifas (tableros Main, RifasBajar, RifasBuscar, RifasFiltradas, RifasOrden, RifasVacio y los de tableta).
  * Desde 1024: filtros fijos a la izquierda y tarjetas a la derecha. Tableta: una fila con Filtros, categorías y orden.
- * Celular: buscador, categorías que se deslizan y orden, como en la app.
+ * Celular: las pantallas de la app, en `@/locales/f1/rifas-celular`; los datos y la dirección son los mismos.
  * Las categorías son los grupos de la lista única (`catalogoCategorias`): «Tecnología» = Celulares + Computadores y
  * tecnología. El servidor filtra y ordena todo (grupo, precio, fecha, tramo, lotería y orden); la tarjeta ya trae el
  * rifador, así que no se pide nada por tarjeta.
@@ -14,7 +14,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { cantidad, conSeguido, type FiltroRifas, type Rifa } from '@clover/datos-compradores';
+import { cantidad, conSeguido, miles, type Rifa } from '@clover/datos-compradores';
 import { ConRifas } from '@/locales/control/en-compra';
 import { Aviso, Logo, useIdioma } from '@clover/ui-web';
 import { Icono, Marco } from '@/locales';
@@ -38,114 +38,17 @@ import {
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { useInvitado } from '@/datos/invitado';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
-import { chipsDeGrupos, useSinRed } from '@/locales/f1/comun';
+import { chipsDeGrupos, useMedia, useSinRed } from '@/locales/f1/comun';
+import { CiudadCelular, ResultadosCelular, RifasCelular, type DatosRifas } from '@/locales/f1/rifas-celular';
+import { cantidadExacta, CANTIDADES, COMBOS, FECHAS, filtroRepo, leerFiltros, LOTERIAS, MINIMO, ORDENES, PRECIOS, type Alcance, type Orden } from '@/locales/f1/rifas-filtros';
 import { useLugar, type Ciudad } from '@/locales/compra2026/ciudad';
 import { AvisoCiudad, AvisoViaje, BotonCiudad, DialogoLugar } from '@/locales/compra2026/lugar';
 import { IconoLugar } from '@/locales/compra2026/iconos';
 import { porCercania } from '@/locales/compra2026/lugar-texto';
 import { EnVivoEnRifas } from '@/locales/vivo/lista';
 
-type Orden = 'para-ti' | 'cerca' | 'cercano' | 'precio' | 'vendidas' | 'recientes';
-const ORDENES: { id: Orden; texto: string; apoyo?: string }[] = [
-  { id: 'para-ti', texto: 'Para ti', apoyo: 'Según tus intereses' },
-  { id: 'cerca', texto: 'Cerca de ti' },
-  { id: 'cercano', texto: 'Sorteo más próximo' },
-  { id: 'precio', texto: 'Precio más bajo' },
-  { id: 'vendidas', texto: 'Más vendidas' },
-  { id: 'recientes', texto: 'Nuevas' },
-];
-const ORDEN_REPO: Record<Orden, NonNullable<FiltroRifas['orden']>> = {
-  'para-ti': 'recomendadas',
-  // La página parte la lista en secciones con el lugar de cada rifa; el orden ya viene del servidor.
-  cerca: 'cercania',
-  cercano: 'sorteo_cercano',
-  precio: 'precio_menor',
-  vendidas: 'mas_vendidas',
-  recientes: 'recientes',
-};
-
-const PRECIOS = [
-  { id: 'hasta-20', texto: 'Hasta $ 20.000', min: undefined, max: 20000 },
-  { id: '20-50', texto: '$ 20.000 a $ 50.000', min: 20000, max: 50000 },
-  { id: '50-100', texto: '$ 50.000 a $ 100.000', min: 50000, max: 100000 },
-  { id: 'mas-100', texto: 'Más de $ 100.000', min: 100000, max: undefined },
-] as const;
-
-const DIA = 24 * 60 * 60 * 1000;
-/** Días desde hoy: `hasta` va como `sorteoAntesDe` y `desde` como `sorteoDespuesDe`. */
-const FECHAS = [
-  { id: 'semana', texto: 'Esta semana', desde: undefined, hasta: 7 },
-  { id: 'mes', texto: 'Este mes', desde: undefined, hasta: 31 },
-  { id: '3-meses', texto: 'Próximos 3 meses', desde: undefined, hasta: 92 },
-  { id: 'adelante', texto: 'Más adelante', desde: 92, hasta: undefined },
-] as const;
-
-/** El tamaño de la rifa ya no es fijo: se elige por tramos (`cantidadMin` y `cantidadMax`, extremos incluidos). */
-const CANTIDADES = [
-  { id: 'hasta-100', texto: 'Hasta 100', min: undefined, max: 100 },
-  { id: 'hasta-1000', texto: 'Hasta 1.000', min: 101, max: 1000 },
-  { id: 'hasta-10000', texto: 'Hasta 10.000', min: 1001, max: 10000 },
-  { id: 'mas-10000', texto: 'Más de 10.000', min: 10001, max: undefined },
-] as const;
-
-/** «Combos» va con las categorías, pero no es un grupo de la lista única. */
-const COMBOS = 'combos';
 /** Para revisar el diseño de «¿Estás en Cali?» con `?estado=viaje`. */
 const CALI: Ciudad = { municipio: '76001', nombre: 'Cali', departamento: 'Valle del Cauca', origen: 'dispositivo' };
-const MINIMO = [{ id: 'no', texto: 'Sin mínimo' }] as const;
-type Alcance = 'municipio' | 'departamento' | 'pais';
-
-const LOTERIAS = ['Medellín', 'Manizales', 'Bogotá', 'Boyacá', 'Tolima', 'Huila'] as const;
-
-interface Filtros {
-  /** Código del grupo (o su nombre, si llegó por el enlace viejo `?categoria=`); `null` = «Todas». */
-  grupo: string | null;
-  precio: string | null;
-  fecha: string | null;
-  boletos: string | null;
-  loteria: string | null;
-  /** Dónde se vende: `municipio`, `departamento` o `pais`. */
-  lugar: string | null;
-  /** `no`: solo las que se compran de a un boleto. */
-  minimo: string | null;
-}
-
-function leerFiltros(p: URLSearchParams): Filtros {
-  const categoria = p.get('categoria');
-  return {
-    grupo: p.get('grupo') || (categoria && categoria !== 'Todas' ? categoria : null),
-    precio: p.get('precio'),
-    fecha: p.get('fecha'),
-    boletos: p.get('boletos'),
-    loteria: p.get('loteria'),
-    lugar: p.get('lugar'),
-    minimo: p.get('minimo'),
-  };
-}
-
-/** Lo que se le pide al servidor: él filtra y ordena; la app no vuelve a filtrar. */
-function filtroRepo(f: Filtros, busqueda: string, orden: Orden, ahora: number, desde: Ciudad | null): FiltroRifas {
-  const precio = PRECIOS.find((x) => x.id === f.precio);
-  const fechaF = FECHAS.find((x) => x.id === f.fecha);
-  const cant = CANTIDADES.find((x) => x.id === f.boletos);
-  const loteria = LOTERIAS.find((l) => l === f.loteria);
-  const dia = (n: number) => new Date(ahora + n * DIA).toISOString();
-  return {
-    ...(f.grupo === COMBOS ? { combos: true } : f.grupo ? { grupo: f.grupo } : {}),
-    ...(f.minimo === 'no' ? { sinMinimo: true } : {}),
-    // La ciudad del registro la sabe el servidor: solo se manda la elegida para mirar o la que se encontró sola.
-    ...(desde ? { municipio: desde.municipio } : {}),
-    ...(busqueda ? { busqueda } : {}),
-    ...(precio?.min !== undefined ? { precioMinimo: precio.min } : {}),
-    ...(precio?.max !== undefined ? { precioMaximo: precio.max } : {}),
-    ...(fechaF?.hasta !== undefined ? { sorteoAntesDe: dia(fechaF.hasta) } : {}),
-    ...(fechaF?.desde !== undefined ? { sorteoDespuesDe: dia(fechaF.desde) } : {}),
-    ...(cant?.min !== undefined ? { cantidadMin: cant.min } : {}),
-    ...(cant?.max !== undefined ? { cantidadMax: cant.max } : {}),
-    ...(loteria ? { loteria } : {}),
-    orden: ORDEN_REPO[orden],
-  };
-}
 
 /** Un grupo de filtros: se elige uno, y al volver a tocarlo se quita. En celular se ven como pastillas. */
 function Grupo({
@@ -267,6 +170,7 @@ function Catalogo() {
   const ruta = usePathname();
   const params = useSearchParams();
   const demo = useDemo();
+  const celular = useMedia('(max-width: 767px)');
   const sinRed = useSinRed() || params.get('red') === 'no';
   const { comprador } = useSesion();
   const filtros = leerFiltros(params);
@@ -282,16 +186,22 @@ function Catalogo() {
   const cerrarHoja = useCallback(() => setHoja(null), [setHoja]);
   const [fallo, setFallo] = useState(false);
   const [ultimo, setUltimo] = useState<ResultadoRifas | null>(null);
+  /** Qué se buscaba en lo último que cargó. */
+  const [ultimaBusqueda, setUltimaBusqueda] = useState('');
   const [ahora] = useState(() => Date.now());
 
   const { ciudad, paraBuscar, listo: lugarListo } = useLugar();
   const [eligiendo, setEligiendo] = useState(false);
-  const filtro = filtroRepo(filtros, busqueda, orden, ahora, paraBuscar);
+  // Por cercanía, el celular parte en secciones la lista de siempre, como la app.
+  const filtro = filtroRepo(filtros, busqueda, celular && orden === 'cerca' ? 'para-ti' : orden, ahora, paraBuscar);
   const consulta = useConsulta((r) => leerRifas(r, filtro, tal), [filtro, tal]);
   // Los grupos de la lista única; si no cargan, queda solo «Todas» y los filtros siguen sirviendo.
   const catalogo = useConsulta((r) => r.catalogoCategorias(), []);
   // Lo último que cargó, para no vaciar la lista si falla una actualización (estado de render anterior).
-  if (consulta.estado === 'listo' && consulta.datos !== ultimo) setUltimo(consulta.datos);
+  if (consulta.estado === 'listo' && consulta.datos !== ultimo) {
+    setUltimo(consulta.datos);
+    setUltimaBusqueda(busqueda);
+  }
 
   const poner = (cambios: Record<string, string | null>) => {
     const p = new URLSearchParams(params.toString());
@@ -315,12 +225,13 @@ function Catalogo() {
       ]
     : [];
   const limpiar = () => poner({ grupo: null, precio: null, fecha: null, boletos: null, loteria: null, lugar: null, minimo: null });
+  const exacta = cantidadExacta(filtros.boletos);
   const puestos = [
     { clave: 'lugar', texto: opcionesLugar.find((x) => x.id === filtros.lugar)?.texto },
     { clave: 'precio', texto: PRECIOS.find((x) => x.id === filtros.precio)?.texto },
     { clave: 'minimo', texto: MINIMO.find((x) => x.id === filtros.minimo)?.texto },
     { clave: 'fecha', texto: FECHAS.find((x) => x.id === filtros.fecha)?.texto },
-    { clave: 'boletos', texto: CANTIDADES.find((x) => x.id === filtros.boletos)?.texto, sufijo: ' boletos' },
+    { clave: 'boletos', texto: exacta ? miles(exacta) : CANTIDADES.find((x) => x.id === filtros.boletos)?.texto, sufijo: ' boletos' },
     { clave: 'loteria', texto: LOTERIAS.find((l) => l === filtros.loteria) },
   ].filter((x) => x.texto);
   const activos = puestos.length + (filtros.grupo ? 1 : 0);
@@ -367,6 +278,33 @@ function Catalogo() {
       setFallo(true);
     }
   };
+
+  const tarjeta = (r: Rifa, destacada = false) => (
+    <li key={r.id} className={destacada ? 'cw-c1__destacada' : undefined}>
+      <TarjetaDeRifa rifa={r} destacada={destacada} guardada={guardada(r.id)} alGuardar={() => guardar(r.id)} />
+    </li>
+  );
+  const avisoFallo = fallo && <AvisoFlotante icono="alerta" texto={t('No pudimos guardar el cambio. Inténtalo de nuevo.')} alCerrar={() => setFallo(false)} />;
+  const avisoViaje = <AvisoViaje forzar={params.get('estado') === 'viaje' ? CALI : undefined} />;
+
+  if (celular && params.get('ciudad') === 'elegir') return <CiudadCelular />;
+  if (celular) {
+    // Al entrar o salir de una búsqueda no se deja a la vista la lista de antes.
+    const otra = consulta.estado !== 'listo' && ultimaBusqueda !== busqueda;
+    const suyo: DatosRifas = { filtros, orden, busqueda, puestos: puestos.length, ahora, ciudad, paraBuscar, lista: otra ? [] : lista, cargando: cargando || (actualizando && otra), actualizando, fallo: consulta.estado === 'error', poner, recargar: consulta.recargar };
+    return (
+      <Marco activa="rifas" pie>
+        {busqueda ? (
+          <ResultadosCelular {...suyo} hallazgo={demo === 'vacio' ? undefined : datos?.hallazgo} sinConexion={sinRed || (consulta.estado === 'error' && esSinConexion(consulta.error))} alSeguir={alSeguir} />
+        ) : (
+          <RifasCelular {...suyo} categorias={categorias} grupoActivo={grupoActivo} conSesion={Boolean(comprador)} lugarListo={lugarListo} tarjeta={tarjeta} />
+        )}
+        {avisoViaje}
+        <AvisoCiudad />
+        {avisoFallo}
+      </Marco>
+    );
+  }
 
   // Falló una búsqueda: lo último que cargó, si es la conexión; si no, se dice y se puede repetir.
   if (consulta.estado === 'error' && busqueda) {
@@ -485,11 +423,6 @@ function Catalogo() {
         : sinCiudad && activos === 0
           ? `${cantidad(lista.length, 'rifa')} de todo el país`
           : `${cantidad(lista.length, 'rifa')} ${paraTi ? `para ti${enCiudad}` : activos === 0 && !busqueda && ciudad ? enCiudad.trim() : 'en venta'}`;
-  const tarjeta = (r: Rifa, destacada = false) => (
-    <li key={r.id} className={destacada ? 'cw-c1__destacada' : undefined}>
-      <TarjetaDeRifa rifa={r} destacada={destacada} guardada={guardada(r.id)} alGuardar={() => guardar(r.id)} />
-    </li>
-  );
 
   return (
     <Marco activa="rifas" pie>
@@ -743,9 +676,9 @@ function Catalogo() {
         </div>
       </Dialogo>
       <DialogoLugar abierto={eligiendo} alCerrar={() => setEligiendo(false)} />
-      <AvisoViaje forzar={params.get('estado') === 'viaje' ? CALI : undefined} />
+      {avisoViaje}
       <AvisoCiudad />
-      {fallo && <AvisoFlotante icono="alerta" texto={t('No pudimos guardar el cambio. Inténtalo de nuevo.')} alCerrar={() => setFallo(false)} />}
+      {avisoFallo}
     </Marco>
   );
 }

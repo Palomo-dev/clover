@@ -69,11 +69,6 @@
 .cw-ingreso--solo .cw-com__acciones{flex-direction:column;align-items:stretch;gap:12px;margin-top:24px}
 .cw-ingreso--solo .cw-ingreso__datos{grid-template-columns:minmax(0,1fr)}
 .cw-ingreso .cl-aviso{margin-top:20px}
-.cw-pasos{margin-bottom:20px}
-.cw-pasos > div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.cw-pasos span{height:4px;border-radius:2px;background:var(--cl-protagonista)}
-.cw-pasos .is-pendiente{background:var(--cl-borde)}
-.cw-pasos p{margin-top:8px;font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-terciario)}
 
 /* Pago */
 .cw-pago__dato{display:flex;align-items:center;gap:14px;padding:16px;margin-top:12px}

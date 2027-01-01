@@ -33,10 +33,14 @@ import { useConsulta, useDemo } from '@/datos/consulta';
 import { useControl } from '@/datos/control';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { CompraCerca, DialogoFreno, SinComprar } from '@/locales/control/en-compra';
+import { AvisoLinea } from '@/locales/cuenta-celular/piezas';
 import { Aviso, SelloYFrase, conConteos, disponibles, hrefGrupo, useConteosEnVivo, useMedia } from '@/locales/f1/comun';
 import { CabezaResumen } from '@/locales/f1/compra';
 import { memoria } from '@/locales/f1/memoria';
 import { BloquesMil, ColumnaBloques, Cuadricula, Leyenda } from '@/locales/f1/selector';
+import { BarraCompra, EstadoCelular } from '@/locales/f1/celular-piezas';
+import { BarraNumeros, BuscarCelular, CambiarBloque, ConflictoCelular, EncontradoCelular, FlotaCelular, HojaComoFunciona, LeyendaCelular, ListaBloques, SinRedCelular, TiraRangos } from '@/locales/f1/numeros-celular';
+import { UbicacionCelular } from '@/locales/compra2026/ubicacion-celular';
 import { pedirUbicacion } from '@/locales/registro/ubicacion';
 import { useParametros } from '@/datos/parametros';
 import { estadoVisible, type EstadoVisibleNumero } from '@/locales/estados-numero';
@@ -354,16 +358,24 @@ export default function PaginaNumeros() {
 
   // El aviso se va solo cuando tiene tiempo.
   useEffect(() => {
-    if (!aviso?.ms) return;
-    const t = window.setTimeout(() => setAviso(null), aviso.ms);
+    // En celular flota sobre la barra: ninguno se queda, salvo el de la conexión.
+    const ms = aviso?.ms ?? (movil && aviso && aviso.clase !== 'conexion' ? 6000 : 0);
+    if (!ms) return;
+    const t = window.setTimeout(() => setAviso(null), ms);
     return () => window.clearTimeout(t);
-  }, [aviso]);
+  }, [aviso, movil]);
 
   useEffect(() => {
     if (!resaltado) return;
     const t = window.setTimeout(() => setResaltado(null), 2000);
     return () => window.clearTimeout(t);
   }, [resaltado]);
+
+  // En celular, el número que se buscó o salió al azar queda a la vista.
+  const aLaVista = movil && resaltado !== null && celdasVistas !== null;
+  useEffect(() => {
+    if (aLaVista) document.querySelector('.ca-num .is-resaltado')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [aLaVista, resaltado]);
 
   const irANumero = (numero: string) => {
     if (!rifa) return;
@@ -438,10 +450,10 @@ export default function PaginaNumeros() {
   }
 
   const buscar = async () => {
-    if (!rifa) return;
+    if (!rifa || (movil && !texto)) return;
     const error = validarNumeroBuscado(texto, cantidad, rifa.cifras);
     if (error) {
-      setBusqueda({ tipo: 'error', texto: error });
+      setBusqueda({ tipo: 'error', texto: movil ? error.replace(/va del (\S+) al /, 'va de $1 a ') : error });
       return;
     }
     try {
@@ -449,7 +461,7 @@ export default function PaginaNumeros() {
       irANumero(n.numero);
       const visible = estadoVisible(n);
       if (visible === 'disponible') {
-        setBusqueda(elegidos.includes(n.numero) ? null : { tipo: 'disponible', numero: n.numero });
+        setBusqueda(elegidos.includes(n.numero) && !movil ? null : { tipo: 'disponible', numero: n.numero });
         return;
       }
       const i = Number(n.numero);
@@ -842,6 +854,25 @@ export default function PaginaNumeros() {
   );
   const apoyoRifa = rifa && (combo ? `Combo de ${combo} premios · ${pesos(rifa.precioBoleto, rifa.moneda)} por boleto` : `${rifa.nombre} · ${pesos(rifa.precioBoleto, rifa.moneda)} por boleto${minimoRifa > 1 ? ` · desde ${minimoRifa} boletos` : ''}`);
 
+  const dialogoFreno = rifa && freno && (
+    <DialogoFreno
+      freno={freno}
+      rifa={rifa}
+      alCerrar={() => setFreno(null)}
+      llevando={reservando}
+      {...(freno.tipo === 'limite' && freno.alcanzan >= minimo
+        ? {
+            alLlevar: (cuantos: number) => {
+              const estos = elegidos.slice(0, cuantos);
+              setFreno(null);
+              setElegidos(estos);
+              void reservar(estos);
+            },
+          }
+        : {})}
+    />
+  );
+
   if (faltaUbicacion && rifa) {
     const usar = async () => {
       setReservando(true);
@@ -851,18 +882,238 @@ export default function PaginaNumeros() {
       setFaltaUbicacion(null);
       void reservar(faltaUbicacion.numeros);
     };
+    if (movil) return <UbicacionCelular paso={{ tipo: faltaUbicacion.tipo }} lugar={rifa.lugar} rifaId={id} mirando={reservando} alUsar={() => void usar()} alCerrar={() => setFaltaUbicacion(null)} />;
     return (
       <Marco activa="rifas" pie sinPestanas={false} celular={{ titulo: 'Elige tus números', atras: () => setFaltaUbicacion(null) }}>
         <PedirUbicacion paso={{ tipo: faltaUbicacion.tipo }} lugar={rifa.lugar} pidiendo={reservando} alUsar={() => void usar()} alDejar={() => setFaltaUbicacion(null)} />
       </Marco>
     );
   }
+  if (fueraDeLugar && movil) return <UbicacionCelular paso={{ tipo: 'fuera', lugares: fueraDeLugar }} lugar={rifa?.lugar} rifaId={id} mirando={false} alUsar={() => {}} alCerrar={() => setFueraDeLugar(null)} />;
   if (fueraDeLugar)
     return (
       <Marco activa="rifas" pie sinPestanas={false} celular={{ titulo: 'Elige tus números', atras: `/rifas/${id}` }}>
         <NoSeVendeAqui lugares={fueraDeLugar} rifaId={id} />
       </Marco>
     );
+
+  if (movil) {
+    const encima = (
+      <>
+        <CompraCerca total={total} {...(rifa?.moneda ? { moneda: rifa.moneda } : {})} />
+        <SinComprar />
+      </>
+    );
+    const conexionCaida = sinConexion || aviso?.clase === 'conexion';
+    const flota = aviso && aviso.clase !== 'conexion' ? aviso : null;
+    const aMano = !sinCuadricula;
+    const abreAlAzar = minimo > 1 && enVenta && (eligeMil || !grande) ? setModoUsuario : undefined;
+    const sigue = rangoVisto && rangoVisto.hasta < cantidad - 1 ? rangoVisto.hasta + 1 : null;
+    const quitar = (x: string) => setElegidos((e) => e.filter((y) => y !== x));
+    const precio = pesos(rifa?.precioBoleto ?? 0, rifa?.moneda);
+    const boletos = (cuantos: number) => (cuantos === 1 ? '1 boleto' : `${cuantos} boletos de ${precio}`);
+    return (
+      <Marco
+        activa="rifas"
+        pie
+        sinPestanas
+        celular={{
+          titulo: vistaCombo ? 'Elige tu número' : 'Elige tus números',
+          ...(rifa ? { subtitulo: `${combo ? `Combo de ${combo} premios` : rifa.nombre} · ${precio}` } : {}),
+          atras: verTodos ? () => setVerTodos(false) : origen,
+          acciones: <BotonIcono icono="info" variante="relleno" etiqueta={minimo > 1 ? 'Por qué hay un mínimo' : 'Cómo funciona'} onClick={() => (minimo > 1 ? setPorQue(true) : setComo(true))} />,
+        }}
+      >
+        <div className="ca-num">
+          {errorCarga ? (
+            <EstadoCelular error icono="alerta" titulo="No pudimos cargar esto" texto="Revisa tu conexión e inténtalo de nuevo.">
+              <button className="cl-btn" type="button" onClick={reintentar}>
+                Reintentar
+              </button>
+            </EstadoCelular>
+          ) : !rifa || inicial.estado !== 'listo' ? (
+            <Cargando etiqueta="Cargando los números">
+              <div className="ca-num__esq">
+                <span className="cl-esqueleto" style={{ height: 48 }} />
+                <span className="cl-esqueleto" style={{ height: 60 }} />
+                <span className="cl-esqueleto" style={{ height: 440 }} />
+              </div>
+            </Cargando>
+          ) : (
+            <>
+              {aMano && (
+                <BuscarCelular
+                  cifras={rifa.cifras}
+                  texto={texto}
+                  apagado={false}
+                  sinAzar={ventaCerrada}
+                  alEscribir={(v) => {
+                    setTexto(v);
+                    setBusqueda(null);
+                  }}
+                  alBuscar={() => void buscar()}
+                  alAzar={() => void azar()}
+                  {...(abreAlAzar ? { modo: abreAlAzar } : {})}
+                />
+              )}
+              <div className="ca-num__avisos">
+                {pausa && <AvisoVentasEnPausa pausa={pausa} id="c4-pausa" />}
+                {ventaCerrada && !pausa && <Aviso>Las ventas de esta rifa ya cerraron. Puedes ver los números, pero no reservarlos.</Aviso>}
+                {aMano && busqueda?.tipo === 'error' && (
+                  <AvisoLinea tono="alerta" icono="alerta">
+                    {busqueda.texto}
+                  </AvisoLinea>
+                )}
+                {aMano && busqueda && busqueda.tipo !== 'error' && (
+                  <EncontradoCelular
+                    numero={busqueda.numero}
+                    estado={busqueda.tipo === 'ocupado' ? busqueda.estado : 'disponible'}
+                    elegido={elegidos.includes(busqueda.numero)}
+                    parecidos={busqueda.tipo === 'ocupado' ? busqueda.cercanos : []}
+                    cerrada={ventaCerrada}
+                    alElegir={agregar}
+                    {...(busqueda.tipo === 'ocupado' && busqueda.reservaId ? { alPagar: () => hacerAccion({ texto: '', tipo: 'pagar', reservaId: busqueda.reservaId ?? '' }) } : {})}
+                  />
+                )}
+                {conexionCaida && <SinRedCelular alReintentar={() => setVueltaLectura((v) => v + 1)} />}
+                {aMano && enBloqueMil && <CambiarBloque rango={del(rangos.bloques)} alCambiar={() => setLugar({ mil: null, cien: 0 })} />}
+              </div>
+              {vistaCombo ? (
+                <NumeroDeCombo key={rifa.id} celular minutos={parametros?.reservaMinutos} rifa={rifa} elegido={elegidos[0]} libres={libresRifa} alElegir={(x) => setElegidosUsuario(x ? [x] : [])} alVerTodos={() => setVerTodos(true)} />
+              ) : ultimos ? (
+                <div className="ca-ultimos">
+                  <UltimosNumeros rifa={rifa} libres={libresRifa} elegidos={elegidos} vuelta={vueltaLectura} alReintentar={() => setVueltaLectura((v) => v + 1)} alAlternar={(x) => setElegidos((e) => (e.includes(x) ? e.filter((y) => y !== x) : [...e, x].sort()))} />
+                </div>
+              ) : modo === 'azar' ? (
+                <div className="ca-azar">
+                  <ComoElegir modo="azar" alCambiar={setModoUsuario} />
+                  <AzarConMinimo
+                    cantidad={cantidadAzar}
+                    minimo={minimo}
+                    libres={libresRifa}
+                    numeros={elegidos}
+                    alCambiarCantidad={setCantidadUsuario}
+                    alCambiarNumeros={() => {
+                      setCantidadUsuario(cantidadAzar);
+                      setElegidosUsuario([]);
+                    }}
+                  />
+                </div>
+              ) : eligeMil ? (
+                <ListaBloques bloques={bloques} disponibles={libresRifa} alElegir={entrarMil} />
+              ) : (
+                <>
+                  {cantidad > CIEN && <TiraRangos bloques={bloques} activo={lugar?.cien ?? 0} alElegir={elegirBloque} />}
+                  <div className={`ca-num__cuerpo${conexionCaida ? ' is-atenuado' : ''}`}>
+                    <LeyendaCelular extra={extraLeyenda} />
+                    {celdasVistas ? (
+                      <Cuadricula
+                        celdas={celdasVistas}
+                        elegidos={elegidos}
+                        columnas={5}
+                        foco={Math.min(foco, celdasVistas.length - 1)}
+                        alFoco={setFoco}
+                        alElegir={elegir}
+                        alCambiarBloque={cambiarBloque}
+                        resaltado={resaltado}
+                        etiqueta={rangoVisto ? `Números del ${del(rangoVisto)}` : 'Números'}
+                        enfocar={enfocar}
+                      />
+                    ) : (
+                      <Cargando etiqueta="Cargando los números">
+                        <div className="cw-num__grilla">
+                          {Array.from({ length: 8 }, (_, f) => (
+                            <div key={f}>
+                              {Array.from({ length: 5 }, (_, c) => (
+                                <span key={c} className="cl-esqueleto cl-numero" />
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      </Cargando>
+                    )}
+                    {sigue !== null && celdasVistas && (
+                      <button
+                        type="button"
+                        className="cl-btn cl-btn--secundario cl-btn--bloque"
+                        aria-label={`Ver los siguientes, ${numeroBoleto(sigue, rifa.cifras)}–${numeroBoleto(Math.min(cantidad - 1, sigue + CIEN - 1), rifa.cifras)}`}
+                        onClick={() => {
+                          cambiarBloque(1);
+                          window.scrollTo({ top: 0 });
+                        }}
+                      >
+                        Ver los siguientes
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </div>
+
+        {flota && <FlotaCelular {...(flota.accion ? { accion: { texto: flota.accion.texto, alTocar: () => hacerAccion(flota.accion) } } : {})}>{flota.texto}</FlotaCelular>}
+        {rifa &&
+          !errorCarga &&
+          (ventaCerrada ? (
+            <BarraCompra etiqueta="Ventas cerradas" className="ca-dock-uno">
+              <Link className="cl-btn cl-btn--bloque" href={hrefGrupo(rifa)}>
+                Ver rifas parecidas
+              </Link>
+            </BarraCompra>
+          ) : vistaCombo ? (
+            <BarraCompra encima={encima} total={precio} detalle="1 número">
+              <button type="button" className="cl-btn" disabled={!puedeReservar} aria-busy={reservando} onClick={() => void reservar(elegidos)}>
+                Continuar
+              </button>
+            </BarraCompra>
+          ) : ultimos || modo === 'azar' ? (
+            <BarraCompra encima={encima} total={pesos((rifa.precioBoleto || 0) * (ultimos ? Math.max(1, n) : cantidadAzar), rifa.moneda)} detalle={ultimos && n === 0 ? 'cada boleto' : boletos(ultimos ? n : cantidadAzar)}>
+              <button type="button" className="cl-btn cl-btn--compra" disabled={!puedeReservar || (!ultimos && n !== cantidadAzar)} aria-busy={reservando} onClick={() => void reservar(elegidos)}>
+                {ultimos && n === 0 ? 'Elige un boleto' : `Reservar ${ultimos ? n : cantidadAzar}`}
+                {!(ultimos && n === 0) && <Icono nombre="adelante" tamano={20} />}
+              </button>
+            </BarraCompra>
+          ) : (
+            <BarraNumeros
+              rifa={rifa}
+              elegidos={elegidos}
+              minimo={minimo}
+              eligeBloque={eligeMil}
+              minutos={parametros?.reservaMinutos}
+              sinConexion={conexionCaida}
+              pausada={pausa !== null}
+              puede={puedeReservar}
+              reservando={reservando}
+              encima={encima}
+              alQuitar={quitar}
+              alCompletar={() => void completar(elegidos)}
+              alReservar={() => void reservar(elegidos)}
+            />
+          ))}
+        <span className="cl-oculto" aria-live="polite">
+          {n > 0 ? `Tus números: ${lista(elegidos)}. ${rotuloTotal}, ${pesos(total, rifa?.moneda)}.` : ''}
+        </span>
+
+        <HojaComoFunciona abierta={como} alCerrar={() => setComo(false)} minutos={parametros?.reservaMinutos} extra={extraLeyenda} />
+        {rifa && <DialogoMinimo rifa={rifa} abierto={porQue} alCerrar={() => setPorQue(false)} />}
+        {dialogoFreno}
+        {tomados && (
+          <ConflictoCelular
+            ocupados={tomados.ocupados}
+            quedan={tomados.libres}
+            minimo={minimo}
+            alCerrar={() => setTomados(null)}
+            alReservar={() => void reservar(tomados.libres)}
+            alCompletar={() => {
+              setTomados(null);
+              void completar(tomados.libres);
+            }}
+          />
+        )}
+      </Marco>
+    );
+  }
 
   return (
     <Marco
@@ -1090,24 +1341,7 @@ export default function PaginaNumeros() {
       </Dialogo>
 
       {rifa && <DialogoMinimo rifa={rifa} abierto={porQue} alCerrar={() => setPorQue(false)} />}
-      {rifa && freno && (
-        <DialogoFreno
-          freno={freno}
-          rifa={rifa}
-          alCerrar={() => setFreno(null)}
-          llevando={reservando}
-          {...(freno.tipo === 'limite' && freno.alcanzan >= minimo
-            ? {
-                alLlevar: (cuantos: number) => {
-                  const estos = elegidos.slice(0, cuantos);
-                  setFreno(null);
-                  setElegidos(estos);
-                  void reservar(estos);
-                },
-              }
-            : {})}
-        />
-      )}
+      {dialogoFreno}
 
       <Dialogo
         abierto={tomados !== null}

@@ -18,13 +18,15 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode, type ChangeEvent } from 'react';
-import { fecha, hora, pareceTelefono, trozos, type Conversacion, type Mensaje } from '@clover/datos-compradores';
+import { Aviso } from '@clover/ui-web';
+import { AVISO_TARJETA, fecha, hora, pareceTarjeta, pareceTelefono, trozos, type Conversacion, type Mensaje } from '@clover/datos-compradores';
 import { Dialogo, Esqueleto, Icono } from '@/locales';
 import { useConsulta } from '@/datos/consulta';
 import { useMedia, useSinRed } from '@/locales/f1/comun';
 import { useHidratado } from '@/datos/hidratado';
 import { guardarBorrador, leerBorrador } from '@/locales/borrador';
 import { copiar, MenuMas, type OpcionMenu } from './comunes';
+import { Circulo, HojaOpciones, Menu, useCelular, useLargo } from './celular';
 
 /* ------------------------------------------------------------------------- */
 /* Contexto del marco de Mensajes                                            */
@@ -112,19 +114,55 @@ export function CabeceraChat({
   opciones,
   silenciado,
   textoPanel = 'Ver detalles',
+  tituloMenu,
+  hrefCelular = href,
+  enCelular = opciones,
 }: {
   avatar: ReactNode;
   nombre: ReactNode;
   subtitulo?: ReactNode;
   href?: string;
   opciones: OpcionMenu[];
-  silenciado?: boolean;
+  /** En celular se dice al lado de quién es: «Silenciada», o la palabra que llegue. */
+  silenciado?: boolean | string;
   /** Cómo se llama el lateral cuando no cabe al lado y se abre en un diálogo. */
   textoPanel?: string;
+  /** En celular no hay lateral: el menú es una hoja con este título y la cabecera puede llevar a otra parte. */
+  tituloMenu?: string;
+  hrefCelular?: string | null | undefined;
+  enCelular?: OpcionMenu[];
 }) {
   const { panel, mostrarPanel, cerrarPanel } = useMensajes();
   const router = useRouter();
   const sinLateral = useMedia('(max-width: 1279px)');
+  const celular = useCelular();
+  if (celular) {
+    const quien = (
+      <>
+        {avatar}
+        <span className="cw-m-cabeza__texto">
+          <h1>{nombre}</h1>
+          <small>
+            {subtitulo}
+            {silenciado && ` · ${silenciado === true ? 'Silenciada' : silenciado}`}
+          </small>
+        </span>
+      </>
+    );
+    return (
+      <header className="cw-m-cabeza cs-chat-cabeza">
+        <Circulo icono="atras" etiqueta="Volver a Mensajes" href="/mensajes" />
+        {hrefCelular ? (
+          <Link className="cw-m-cabeza__id" href={hrefCelular}>
+            {quien}
+          </Link>
+        ) : (
+          <div className="cw-m-cabeza__id">{quien}</div>
+        )}
+        <Menu titulo={tituloMenu ?? (typeof nombre === 'string' ? nombre : 'Opciones')} opciones={enCelular} />
+      </header>
+    );
+  }
   const contenido = (
     <>
       {avatar}
@@ -169,6 +207,8 @@ export function CabeceraChat({
 
 export function PanelContexto({ titulo, children }: { titulo: string; children: ReactNode }) {
   const { panel, hoja, cerrarPanel } = useMensajes();
+  // En celular, como en la app, lo del lateral está en el perfil, en la rifa o en «Miembros».
+  if (useCelular()) return null;
   return (
     <>
       {panel && (
@@ -224,6 +264,7 @@ export function Hilo({
   etiqueta,
   rol = 'log',
   clase,
+  desdeArriba,
   cuenta,
   enviados = cuenta,
 }: {
@@ -231,6 +272,8 @@ export function Hilo({
   etiqueta: string;
   rol?: 'log' | 'feed';
   clase?: string;
+  /** Lo más reciente va de primero: no baja solo. */
+  desdeArriba?: boolean;
   /** Cambia cuando hay mensajes nuevos. */
   cuenta: number;
   /** Los que mandó la persona: con uno propio se baja siempre; con uno ajeno, solo si no estaba leyendo arriba. */
@@ -247,9 +290,9 @@ export function Hilo({
   };
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el) el.scrollTop = el.scrollHeight;
-    pegado.current = true;
-  }, [enviados]);
+    if (el) el.scrollTop = desdeArriba ? 0 : el.scrollHeight;
+    pegado.current = !desdeArriba;
+  }, [enviados, desdeArriba]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && pegado.current) el.scrollTop = el.scrollHeight;
@@ -279,6 +322,7 @@ export function Hilo({
         // Se despega solo si la persona sube: si lo que creció fue el hilo, sigue pegado.
         const subio = el.scrollTop < altura.current;
         altura.current = el.scrollTop;
+        if (desdeArriba) return;
         if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) pegado.current = true;
         else if (subio && toco.current) pegado.current = false;
       }}
@@ -295,6 +339,15 @@ export function Hilo({
       {children}
     </div>
   );
+}
+
+/** Lo que va abajo flota sobre el hilo en celular: el hilo deja libre su alto (`--cs-pie`). */
+export function medirPie(el: HTMLElement | null) {
+  const caja = el?.closest<HTMLElement>('.cw-m-chat');
+  if (!el || !caja || typeof ResizeObserver === 'undefined') return;
+  const obs = new ResizeObserver(() => window.requestAnimationFrame(() => caja.style.setProperty('--cs-pie', `${el.offsetHeight}px`)));
+  obs.observe(el);
+  return () => obs.disconnect();
 }
 
 /** Separadores de día entre mensajes. */
@@ -368,12 +421,20 @@ export function Burbuja({
 }) {
   const propia = m.autor === 'yo';
   const demora = useDemora(m.estado === 'enviando' && !m.fallido);
+  const celular = useCelular();
+  const [menu, setMenu] = useState(false);
+  const largo = useLargo(() => setMenu(true));
+  const opciones: OpcionMenu[] = [
+    { texto: 'Copiar', icono: 'copiar', alElegir: () => void copiar(textoPlano(m.texto), 'Copiamos el mensaje.') },
+    ...(alReportar && !propia ? [{ texto: 'Reportar mensaje', icono: 'reportar' as const, alElegir: alReportar }] : []),
+  ];
   return (
     <div className={`cw-m-msj${propia ? ' is-propia' : ''}`}>
-      {autor && <span className={`cw-m-autor${avatar ? ' cw-m-autor--sangria' : ''}`}>{autor}</span>}
+      {autor && !celular && <span className={`cw-m-autor${avatar ? ' cw-m-autor--sangria' : ''}`}>{autor}</span>}
       <div className="cw-m-msj__fila">
         {avatar}
-        <div className={`cl-burbuja ${propia ? 'cl-burbuja--propia' : 'cl-burbuja--ajena'}`}>
+        <div className={`cl-burbuja ${propia ? 'cl-burbuja--propia' : 'cl-burbuja--ajena'}`} {...(celular ? largo : {})}>
+          {autor && celular && <span className="cw-m-autor">{autor}</span>}
           {m.imagen ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img className="cw-m-imagen" src={m.imagen} alt="Foto que enviaste" />
@@ -390,28 +451,42 @@ export function Burbuja({
             </span>
           )}
         </div>
-        <MenuMas
-          className="cw-m-msj__mas"
-          clase="cl-btn-icono cw-m-chico"
-          ancho={240}
-          lado={propia ? 'derecha' : 'izquierda'}
-          opciones={[
-            { texto: 'Copiar', icono: 'copiar', alElegir: () => void copiar(textoPlano(m.texto), 'Copiamos el mensaje.') },
-            ...(alReportar && !propia ? [{ texto: 'Reportar mensaje', icono: 'reportar' as const, alElegir: alReportar }] : []),
-          ]}
-        />
+        {celular ? (
+          <>
+            <button type="button" className="cs-al-foco" onClick={() => setMenu(true)}>
+              Opciones del mensaje
+            </button>
+            <HojaOpciones abierto={menu} alCerrar={() => setMenu(false)} titulo="Mensaje" opciones={opciones} />
+          </>
+        ) : (
+          <MenuMas className="cw-m-msj__mas" clase="cl-btn-icono cw-m-chico" ancho={240} lado={propia ? 'derecha' : 'izquierda'} opciones={opciones} />
+        )}
       </div>
       {m.fallido && (
         <p className="cw-m-fallo" role="alert">
-          <Icono nombre="alerta" tam={16} />
-          No se envió
+          {!celular && <Icono nombre="alerta" tam={16} />}
+          {celular ? 'No se envió ·' : 'No se envió'}
           <button type="button" className="cl-enlace" onClick={alReintentar}>
             Reintentar
           </button>
         </p>
       )}
-      {propia && m.ocultos?.includes('telefono') && <p className="cw-m-nota-msj">{AVISO_TELEFONO_REMITENTE}</p>}
-      {propia && m.ocultos?.includes('enlace_pago') && <p className="cw-m-nota-msj">{AVISO_ENLACE_REMITENTE}</p>}
+      {propia && m.ocultos?.includes('telefono') && (celular ? <AvisoCandado texto={AVISO_TELEFONO_REMITENTE} /> : <p className="cw-m-nota-msj">{AVISO_TELEFONO_REMITENTE}</p>)}
+      {propia && m.ocultos?.includes('enlace_pago') && (celular ? <AvisoCandado texto={AVISO_ENLACE_REMITENTE} /> : <p className="cw-m-nota-msj">{AVISO_ENLACE_REMITENTE}</p>)}
+    </div>
+  );
+}
+
+/** En celular: candado y la primera frase en negrita. */
+export function AvisoCandado({ texto }: { texto: string }) {
+  const i = texto.indexOf('. ');
+  return (
+    <div className="cs-candado" role="note">
+      <Icono nombre="candado" tam={20} />
+      <p>
+        {i > 0 && <b>{texto.slice(0, i + 1)} </b>}
+        {i > 0 ? texto.slice(i + 2) : texto}
+      </p>
     </div>
   );
 }
@@ -475,9 +550,13 @@ export function Redactar({
   const texto = escrito && escrito.clave === claveBorrador ? escrito.texto : guardado;
   const setTexto = (t: string) => {
     setEscrito({ clave: claveBorrador, texto: t });
+    setConTarjeta(false);
     if (claveBorrador) guardarBorrador(claveBorrador, t);
   };
   const tactil = useMedia('(pointer: coarse)');
+  const celular = useCelular();
+  /** En el celular se avisa antes de mandarlo, como en la app; el servidor tampoco lo deja pasar. */
+  const [conTarjeta, setConTarjeta] = useState(false);
   const campo = useRef<HTMLTextAreaElement>(null);
   const archivo = useRef<HTMLInputElement>(null);
   const camara = useRef<HTMLInputElement>(null);
@@ -494,6 +573,7 @@ export function Redactar({
   const enviar = () => {
     const limpio = texto.trim();
     if (!limpio || deshabilitado) return;
+    if (celular && avisoTelefono && pareceTarjeta(limpio)) return setConTarjeta(true);
     if (alEnviar(limpio) !== false) setTexto('');
   };
 
@@ -512,17 +592,36 @@ export function Redactar({
   };
 
   return (
-    <div className="cw-m-pie">
-      {telefono && (
+    <div className="cw-m-pie" ref={medirPie}>
+      {celular && sugerencias}
+      {conTarjeta && <AvisoCandado texto={AVISO_TARJETA} />}
+      {telefono && celular && !conTarjeta && (
+        <div role="status" id={`${id}-tel`}>
+          <Aviso>Parece un número de teléfono. Lo ocultaremos al enviar.</Aviso>
+        </div>
+      )}
+      {telefono && !celular && (
         <p className="cw-m-aviso-barra" role="status" id={`${id}-tel`}>
           <Icono nombre="ojo-tachado" tam={16} />
           Parece un número de teléfono. Lo ocultaremos al enviar.
         </p>
       )}
       {bloqueoExterno}
-      {sugerencias}
+      {!celular && sugerencias}
       <div className="cw-m-redactar">
-        {adjuntar && (
+        {adjuntar && celular && (
+          <Menu
+            titulo="Compartir"
+            etiqueta="Adjuntar"
+            icono="mas"
+            opciones={[
+              { texto: 'Tomar una foto', icono: 'camara', alElegir: () => camara.current?.click() },
+              { texto: 'Elegir de la galería', icono: 'imagen', alElegir: () => archivo.current?.click() },
+              { texto: 'Compartir una rifa', icono: 'rifas', alElegir: adjuntar.alCompartirRifa },
+            ]}
+          />
+        )}
+        {adjuntar && !celular && (
           <MenuMas
             etiqueta="Adjuntar"
             icono="mas"
@@ -562,7 +661,7 @@ export function Redactar({
           </button>
         ) : (
           <button type="button" className="cl-btn-icono cl-btn-icono--compra" aria-label="Enviar" disabled={!texto.trim() || deshabilitado} onClick={enviar}>
-            <Icono nombre="arriba" />
+            <Icono nombre={celular ? 'enviar' : 'arriba'} />
           </button>
         )}
       </div>
@@ -586,7 +685,7 @@ export function FranjaSinRed({ texto = 'Sin conexión. Esto es lo último que ca
 /** Lo que va en lugar de la barra de escribir (bloqueado, fuera del grupo…). */
 export function FranjaSinEscribir({ texto, accion }: { texto: string; accion?: ReactNode }) {
   return (
-    <div className="cw-m-cerrado" role="status">
+    <div className="cw-m-cerrado" role="status" ref={medirPie}>
       <p>{texto}</p>
       {accion}
     </div>

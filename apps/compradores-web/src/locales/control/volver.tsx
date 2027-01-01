@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { PERIODO, PERIODOS, diaSinAno, enDias, type PeriodoLimite, type TuControl } from '@clover/datos-compradores';
 import { Segmentado, useIdioma } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
+import { VolverCelular } from '../cuenta-celular/control-paginas';
+import { segunPantalla } from '../cuenta-celular/piezas';
 import { CampoCodigo, useCodigo } from './codigo';
 import { CampoMonto, MarcoPaso, RUTA, Rapidos, conControl, useAccion, useTexto } from './piezas';
 
@@ -96,4 +98,4 @@ function Contenido({ control }: { control: TuControl }) {
     </MarcoPaso>
   );
 }
-export const Volver = conControl(Contenido);
+export const Volver = conControl(segunPantalla(VolverCelular, Contenido), 'Volver a comprar');

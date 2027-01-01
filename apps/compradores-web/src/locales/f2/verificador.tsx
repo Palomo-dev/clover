@@ -90,14 +90,7 @@ const FORMAS: { clave: Forma; etiqueta: string }[] = [
 const ESTADOS_COMPROBACION = ['coincide', 'no_coincide', 'sellando'] as const;
 type EstadoComprobacion = (typeof ESTADOS_COMPROBACION)[number];
 
-export function Verificador({
-  repo,
-  codigoInicial,
-  huellaInicial,
-  pdfInicial,
-  estado,
-  demo,
-}: {
+export interface PropsVerificador {
   repo: RepositorioCompradores;
   /** Desde el QR o el enlace: el campo llega lleno y se verifica solo. */
   codigoInicial?: string | null;
@@ -109,8 +102,12 @@ export function Verificador({
   estado?: string | null;
   /** Para revisar: `?demo=cargando|error|limite`. */
   demo?: string | null;
-}) {
-  const id = useId();
+}
+
+/** Lo que maneja el verificador: lo comparten el escritorio y la pantalla de celular (`verificador-celular`). */
+export type ControlVerificador = ReturnType<typeof useVerificador>;
+
+export function useVerificador({ repo, codigoInicial, huellaInicial, pdfInicial, estado, demo }: PropsVerificador) {
   const entrada = useRef<HTMLInputElement>(null);
   const zona = useRef<HTMLDivElement>(null);
   const consultas = useRef<number[]>([]);
@@ -231,6 +228,37 @@ export function Verificador({
       window.scrollTo?.({ top: 0 });
     }, 0);
   };
+  const cambiarCodigo = (t: string) => {
+    setCodigo(formatearCodigo(t));
+    setErrorFormato(false);
+    if (resultado.tipo === 'listo' || resultado.tipo === 'error') setResultado({ tipo: 'nada' });
+  };
+  const reintentar = () => {
+    const u = ultima.current;
+    if (u) void consultar(u.leer, u.bajar);
+    else enviar();
+  };
+  const quitarArchivo = () => {
+    setArchivo(null);
+    setResultado({ tipo: 'nada' });
+  };
+  /** El boleto de verdad, cuando el PDF o el QR decían otra cosa. */
+  const verReal = (c: string) => {
+    setForma('codigo');
+    setArchivo(null);
+    setCodigo(c);
+    void porCodigo(c, true);
+  };
+  /** Lo que leyó la cámara. Devuelve falso si ese QR no es de Clover. */
+  const leerQr = (texto: string): boolean => {
+    const qr = leerQrBoleto(texto);
+    const c = qr?.codigo ?? codigoDeQr(texto) ?? respaldoDeQr(texto);
+    if (!c) return false;
+    setForma('codigo');
+    setCodigo(c);
+    void (esCodigoRespaldo(c) ? porCodigo(c, true) : porQr(c, qr?.huella, true));
+    return true;
+  };
   const enviar = () => {
     if (hayBoleto) return otro();
     if (incompleto) {
@@ -241,6 +269,17 @@ export function Verificador({
     void porCodigo(codigo, !enPagina);
   };
 
+  return { repo, entrada, zona, codigo, cambiarCodigo, forma, cambiarForma, errorFormato, setErrorFormato, resultado, archivo, quitarArchivo, mostrar, aviso, incompleto, deRespaldo, cargando, s, v, rc, hayBoleto, escribir, otro, enviar, reintentar, porPdf, verReal, leerQr, enPagina };
+}
+
+export function Verificador(props: PropsVerificador) {
+  return <VistaVerificador control={useVerificador(props)} />;
+}
+
+/** El verificador en computador y tableta. */
+export function VistaVerificador({ control: c }: { control: ControlVerificador }) {
+  const { repo, entrada, zona, codigo, forma, cambiarForma, errorFormato, setErrorFormato, resultado, archivo, mostrar, aviso, incompleto, deRespaldo, cargando, s, v, rc, hayBoleto, escribir, otro, enviar, porPdf, enPagina } = c;
+  const id = useId();
   const idPanel = `${id}-panel`;
   const etiquetaArchivo = s ? (!s.encontrado ? 'No se pudo leer' : s.resultado === 'no_coincide' ? 'No coincide' : 'Coincide') : null;
   const peso = archivo?.tamano ?? (s?.encontrado ? s.archivo?.tamanoBytes : undefined);
@@ -274,11 +313,7 @@ export function Verificador({
                     autoCorrect="off"
                     spellCheck={false}
                     valor={codigo}
-                    alCambiar={(t) => {
-                      setCodigo(formatearCodigo(t));
-                      setErrorFormato(false);
-                      if (resultado.tipo === 'listo' || resultado.tipo === 'error') setResultado({ tipo: 'nada' });
-                    }}
+                    alCambiar={c.cambiarCodigo}
                     onBlur={() => setErrorFormato(codigo.length > 0 && incompleto)}
                   />
                 </Campo>
@@ -306,15 +341,7 @@ export function Verificador({
                     </div>
                     {etiquetaArchivo && <Etiqueta tono={etiquetaArchivo === 'Coincide' ? 'exito' : 'activa'}>{etiquetaArchivo}</Etiqueta>}
                   </div>
-                  <button
-                    className="cl-btn cl-btn--secundario cl-btn--bloque"
-                    type="button"
-                    disabled={cargando}
-                    onClick={() => {
-                      setArchivo(null);
-                      setResultado({ tipo: 'nada' });
-                    }}
-                  >
+                  <button className="cl-btn cl-btn--secundario cl-btn--bloque" type="button" disabled={cargando} onClick={c.quitarArchivo}>
                     Elegir otro PDF
                   </button>
                 </>
@@ -342,15 +369,7 @@ export function Verificador({
             alCerrar={() => cambiarForma('codigo')}
             textoSalida="Escribir el código"
             alSalida={escribir}
-            alLeerQr={(texto) => {
-              const qr = leerQrBoleto(texto);
-              const c = qr?.codigo ?? codigoDeQr(texto) ?? respaldoDeQr(texto);
-              if (!c) return 'Este QR no es de un boleto de Clover';
-              setForma('codigo');
-              setCodigo(c);
-              void (esCodigoRespaldo(c) ? porCodigo(c, true) : porQr(c, qr?.huella, true));
-              return null;
-            }}
+            alLeerQr={(texto) => (c.leerQr(texto) ? null : 'Este QR no es de un boleto de Clover')}
           />
         ) : resultado.tipo === 'nada' ? (
           <div className="cw-verificador__inicio cl-bloque--pino">
@@ -377,15 +396,7 @@ export function Verificador({
           <Respuesta tono="ambar" icono="alerta" titulo="No pudimos verificarlo" texto="Puede ser la conexión">
             <p>Revisa tu internet e intenta de nuevo. No quiere decir que {deRespaldo ? 'el respaldo' : 'el boleto'} sea falso.</p>
             <div className="cw-respuesta__acciones">
-              <button
-                type="button"
-                className="cl-btn"
-                onClick={() => {
-                  const u = ultima.current;
-                  if (u) void consultar(u.leer, u.bajar);
-                  else enviar();
-                }}
-              >
+              <button type="button" className="cl-btn" onClick={c.reintentar}>
                 Intentar de nuevo
               </button>
             </div>
@@ -405,12 +416,7 @@ export function Verificador({
             </div>
           </Respuesta>
         ) : (
-          <Contenido v={v} s={s} consultado={resultado.consultado} codigo={codigo} repo={repo} alAviso={mostrar} alEscribir={escribir} alVerReal={(c) => {
-            setForma('codigo');
-            setArchivo(null);
-            setCodigo(c);
-            void porCodigo(c, true);
-          }} />
+          <Contenido v={v} s={s} consultado={resultado.consultado} codigo={codigo} repo={repo} alAviso={mostrar} alEscribir={escribir} alVerReal={c.verReal} />
         )}
         {hayBoleto && (
           <button className="cl-btn cl-btn--bloque cw-verificador__otro" type="button" onClick={otro}>

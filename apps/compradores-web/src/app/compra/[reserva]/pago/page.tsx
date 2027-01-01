@@ -31,13 +31,14 @@ import { useControl } from '@/datos/control';
 import { PagoTope } from '@/locales/control/en-compra';
 import type { NombreIcono } from '@clover/tokens/iconos';
 import { Icono } from '@clover/ui-web';
-import { AvisoFlotante, BarraAccion, Dialogo } from '@/locales/kit';
+import { AvisoFlotante } from '@/locales/kit';
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { TEXTO_RESPONSABLE } from '@/locales';
-import { Aviso, SelloYFrase } from '@/locales/f1/comun';
+import { Aviso, SelloYFrase, useMedia } from '@/locales/f1/comun';
 import { CabezaResumen, MarcoCompraF1, NumerosCompra, ResumenCargando, TarjetaReloj, useSegundos } from '@/locales/f1/compra';
 import { CLAVES, memoria, useGuardado } from '@/locales/f1/memoria';
+import { PagoCelular, PagoCelularEspera, PagoCelularProcesando } from '@/locales/f1/pago-celular';
 import { Pasarela, type ResultadoPasarela } from '@/locales/f1/pasarela';
 import { useCompra } from '@/locales/f1/usarCompra';
 import { pedirUbicacion, permisoUbicacion, ubicacionParaCompra, type PermisoUbicacion } from '@/locales/registro/ubicacion';
@@ -45,6 +46,7 @@ import { useParametros } from '@/datos/parametros';
 import { AvisoVentasEnPausa, pausaDeError, pausaDeVentas } from '@/locales/ventas-pausa';
 import { FilasDePremios, esCombo } from '@/locales/compra2026/combo';
 import { ResumenDeCombo } from '@/locales/compra2026/numeros';
+import { UbicacionCelular } from '@/locales/compra2026/ubicacion-celular';
 import {
   NoSeVendeAqui,
   PedirUbicacion,
@@ -112,6 +114,7 @@ export default function PaginaPago() {
   const params = useSearchParams();
   const repo = useRepositorio();
   const demo = useDemo();
+  const movil = useMedia('(max-width: 767px)');
   const { comprador, cargando: cargandoSesion } = useSesion();
   const compra = useCompra();
   const parametros = useParametros();
@@ -405,6 +408,20 @@ export default function PaginaPago() {
 
   if (freno && compra.estado === 'listo') return <PagoTope freno={freno} total={total} rifaId={compra.rifa.id} />;
 
+  if (procesando && movil)
+    return (
+      <PagoCelularProcesando
+        desdeApp={Boolean(referencia) && !cargandoSesion && !comprador}
+        {...(referencia && comprador
+          ? {
+              alReintentar: () => {
+                setProcesando(false);
+                router.replace(`/compra/${compra.idReserva}/pago`);
+              },
+            }
+          : {})}
+      />
+    );
   if (procesando) {
     const enApp = medio === 'nequi' || medio === 'daviplata' ? MEDIOS_PAGO[medio] : null;
     return (
@@ -439,6 +456,16 @@ export default function PaginaPago() {
       setPasoUbicacion(null);
       if (params.get('estado')) router.replace(`/compra/${compra.idReserva}/pago`);
     };
+    const usarYSeguir = () =>
+      void confirmarLugar().then((sigue) => {
+        if (!sigue) return;
+        if (!reserva) {
+          // Faltaba la ubicación para reservar: ahora sí.
+          reservandoNueva.current = false;
+          compra.recargar();
+        } else if (medio) pasarAPagar();
+      });
+    if (movil) return <UbicacionCelular paso={paso} lugar={lugarRifa} rifaId={compra.rifa.id} seg={reserva ? seg : null} mirando={pidiendo} alUsar={usarYSeguir} alCerrar={cerrar} />;
     return (
       <MarcoCompraF1
         paso={3}
@@ -456,20 +483,50 @@ export default function PaginaPago() {
               seg={seg}
               pidiendo={pidiendo}
               alDejar={cerrar}
-              alUsar={() =>
-                void confirmarLugar().then((sigue) => {
-                  if (!sigue) return;
-                  if (!reserva) {
-                    // Faltaba la ubicación para reservar: ahora sí.
-                    reservandoNueva.current = false;
-                    compra.recargar();
-                  } else if (medio) pasarAPagar();
-                })
-              }
+              alUsar={usarYSeguir}
             />
           )}
         </div>
       </MarcoCompraF1>
+    );
+  }
+
+  if (movil) {
+    const faltaRegistro = registro.estado === 'listo' && registro.datos && (!registro.datos.completo || registro.datos.requiereConfirmacion);
+    if (compra.estado !== 'listo' || !reserva || typeof seg !== 'number' || faltaRegistro)
+      return (
+        <PagoCelularEspera
+          atras={compra.estado === 'listo' ? `/rifas/${compra.rifa.id}/numeros` : () => router.back()}
+          {...(compra.estado === 'error' && compra.codigo !== 'reserva_vencida' ? { alReintentar: compra.recargar } : {})}
+        />
+      );
+    return (
+      <PagoCelular
+        compra={compra}
+        reserva={reserva}
+        seg={seg}
+        comprador={comprador}
+        medios={medios}
+        medio={medio}
+        apoyo={MEDIO}
+        eligiendo={hoja}
+        alAbrirMedios={() => setHoja(true)}
+        alCerrarMedios={() => setHoja(false)}
+        alElegir={elegir}
+        {...(lugarRifa ? { lugar: lugarRifa } : {})}
+        permiso={permiso ?? 'preguntar'}
+        municipio={municipio}
+        mirando={pidiendo}
+        alMirar={() => void confirmarLugar()}
+        errorPasarela={errorPasarela}
+        {...(pausa ? { pausa: <AvisoVentasEnPausa pausa={pausa} id="c6-pausa" sinCobro /> } : {})}
+        alPagar={() => void abrirPago()}
+        pasarela={pasarela}
+        alCerrarPasarela={() => setPasarela(false)}
+        alResultado={(r) => void resultado(r)}
+      >
+        {aviso && <AvisoFlotante texto={aviso} icono="check-circulo" alCerrar={cerrarAviso} />}
+      </PagoCelular>
     );
   }
 
@@ -488,7 +545,7 @@ export default function PaginaPago() {
       <div className="cw-pagina">
         <div className="cw-contenedor cw-com cw-pago">
           <section className="cw-com__form">
-            <h1 className="cw-solo-escritorio">{combo ? 'Revisa y paga' : 'Resumen y pago'}</h1>
+            <h1>{combo ? 'Revisa y paga' : 'Resumen y pago'}</h1>
             {compra.estado === 'listo' && combo && (
               <>
                 <p className="cw-juegas-por">Juegas por</p>
@@ -511,19 +568,7 @@ export default function PaginaPago() {
             {/* Ubicación al comprar (RQ-109). Negada: se avisa y se puede seguir (todavía sin exigirla). */}
             {permiso && permiso !== 'sin-soporte' && <TarjetaUbicacion permiso={permiso} lugar={lugarRifa} municipio={municipio} alUsar={() => void usarUbicacion()} />}
             <h2 className="cw-pago__titulo">¿Cómo pagas?</h2>
-            <div className="cw-solo-escritorio">
-              <FilasMedio medios={medios} medio={medio} alElegir={elegir} nombre="medio" />
-            </div>
-            <button type="button" className="cw-tarjeta cw-pago__dato cw-pago__medio cw-solo-celular" onClick={() => setHoja(true)} aria-haspopup="dialog">
-              <span className="cl-icono-caja">
-                <Icono nombre={medio ? MEDIO[medio].icono : 'tarjeta'} />
-              </span>
-              <span>
-                <b>{medio ? (medio === 'tarjeta' ? 'Tarjeta' : MEDIOS_PAGO[medio]) : 'Elige un medio de pago'}</b>
-                {medio && <small>{MEDIO[medio].apoyo}</small>}
-              </span>
-              {medio ? <span className="cl-enlace">Cambiar</span> : <Icono nombre="adelante" tamano={20} />}
-            </button>
+            <FilasMedio medios={medios} medio={medio} alElegir={elegir} nombre="medio" />
             <p className="cw-pago__nota">
               <Icono nombre="candado" tamano={20} />
               <span>El pago lo procesa la pasarela. Clover no ve los datos de tu tarjeta ni de tu cuenta.</span>
@@ -575,11 +620,6 @@ export default function PaginaPago() {
         </div>
       </div>
 
-      {compra.estado === 'listo' && (
-        <div className="cw-solo-celular">
-          <BarraAccion etiqueta="Tu pago" valor={pesos(total, moneda)} apoyo={rotulo} accion={botonPagar('')} />
-        </div>
-      )}
       {compra.estado === 'listo' && medio && (
         <Pasarela
           abierto={pasarela}
@@ -591,9 +631,6 @@ export default function PaginaPago() {
           alCancelar={() => setPasarela(false)}
         />
       )}
-      <Dialogo abierto={hoja} alCerrar={() => setHoja(false)} titulo="¿Cómo pagas?">
-        <FilasMedio medios={medios} medio={medio} alElegir={elegir} nombre="medio-hoja" />
-      </Dialogo>
       {aviso && <AvisoFlotante texto={aviso} icono="check-circulo" alCerrar={cerrarAviso} />}
     </MarcoCompraF1>
   );

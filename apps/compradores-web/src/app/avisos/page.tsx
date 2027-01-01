@@ -6,6 +6,8 @@ import { Icono } from '@clover/ui-web';
 import { Marco, Pagina } from '@/locales';
 import { useExigirSesion } from '@/locales/f3/sesion';
 import { Encabezado } from '@/locales/kit';
+import { AvisosCelular } from '@/locales/cuenta-celular/avisos';
+import { useCelular } from '@/locales/cuenta-celular/piezas';
 import { ListaAvisos } from '@/locales/cuenta2026/avisos';
 
 const Ajustes = ({ clase }: { clase: string }) => (
@@ -17,6 +19,8 @@ const Ajustes = ({ clase }: { clase: string }) => (
 
 export default function PaginaAvisos() {
   const { comprador } = useExigirSesion('/avisos');
+  const celular = useCelular();
+  if (celular) return <AvisosCelular conCuenta={Boolean(comprador)} />;
   return (
     <Marco activa="perfil" pie celular={{ titulo: 'Avisos', atras: '/perfil', acciones: <Ajustes clase="cl-btn-icono" /> }}>
       <Pagina className="cw-bandeja-pagina">

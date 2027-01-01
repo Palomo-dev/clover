@@ -27,7 +27,7 @@ import { Confirmar, Modal, avisar } from '../f3/comunes';
 import { CampoMonto, Filas, Frase, Nota, Rapidos, SiFalla, useAccion, useTexto } from './piezas';
 
 /** Guarda el valor y cuenta qué quedó. */
-function useGuardar(control: TuControl, alCerrar: () => void) {
+export function useGuardar(control: TuControl, alCerrar: () => void) {
   const repo = useRepositorio();
   const t = useTexto();
   const accion = useAccion();

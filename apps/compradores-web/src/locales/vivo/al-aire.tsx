@@ -48,6 +48,7 @@ export function AlAire({ vivo, pagina, ahora, ficha }: { vivo: ReturnType<typeof
   const { comprador } = useSesion();
   const conCuenta = comprador !== null;
   const ancho = useMedia('(min-width:1024px)');
+  const celular = useMedia('(max-width: 767px)');
   useSinDesplazar(!ancho);
   const [silencio, setSilencio] = useState(true);
   const { hoja, abrir, cerrar } = useHoja<'reportar' | 'elegir'>();
@@ -213,7 +214,7 @@ export function AlAire({ vivo, pagina, ahora, ficha }: { vivo: ReturnType<typeof
         <div className="cv-velo" aria-hidden="true" />
         <div className="cv-arriba">
           <Quien rifador={rifador} apoyo={hoja === 'elegir' ? 'Te sigue hablando' : <span translate="no">{rifa.nombre}</span>} />
-          {hoja === null && botonSeguir}
+          {(hoja === null || (celular && hoja === 'reportar')) && botonSeguir}
           <Link className="cl-btn-icono cv-redondo" aria-label="Salir del en vivo" href={`/rifas/${encodeURIComponent(rifa.id)}`}>
             <Icono nombre="cerrar" tamano={24} />
           </Link>

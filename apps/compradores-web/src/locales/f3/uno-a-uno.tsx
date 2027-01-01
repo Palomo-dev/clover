@@ -16,7 +16,7 @@ import {
   type Rifador,
   textoTusBoletos,
 } from '@clover/datos-compradores';
-import { Casilla, Chip, Numero } from '@clover/ui-web';
+import { Buscador, Casilla, Chip, Numero } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio } from '@/datos/proveedor';
 import { Cargando, Esqueleto, Icono } from '@/locales';
@@ -30,6 +30,7 @@ import {
   FranjaSinEscribir,
   FranjaSinRed,
   Hilo,
+  medirPie,
   PanelContexto,
   Redactar,
   useMensajes,
@@ -42,6 +43,7 @@ import { VacioCentro } from './centro';
 import { chipInteres, notaPrivacidad } from './perfil-publico';
 import { mensajeError } from '../cuenta2026/regalo-piezas';
 import { PieSolicitud } from '../cuenta2026/solicitudes';
+import { Avatar, Fila, Grupo, NoCargo, NotaIcono, useCelular, Vacio } from './celular';
 
 interface Contexto {
   rifa: Rifa | null;
@@ -62,6 +64,7 @@ export function ChatUnoAUno({ conv: inicial }: { conv: Conversacion }) {
   const router = useRouter();
   const params = useSearchParams();
   const reportar = useReportar();
+  const celular = useCelular();
   const { refrescarBandeja } = useMensajes();
   // Es el mismo chat, que ya existe: cambia la dirección sin volver a cargar la conversación.
   const alCrear = useCallback((id: string) => {
@@ -162,7 +165,10 @@ export function ChatUnoAUno({ conv: inicial }: { conv: Conversacion }) {
   const espera = solicitud === 'enviada' && mandado;
   const comun = ctx.datos?.perfil?.rifas?.find((r) => r.tuTambien)?.nombre;
   const enComun = comun ? `Van por la misma rifa: ${comun}` : ctx.datos?.perfil?.enComun;
-  const quien = esRifador ? (conv.verificado ? 'Rifador verificado' : 'Rifador') : solicitud === 'recibida' ? 'Quiere escribirte' : solicitud === 'enviada' ? 'Todavía no te sigue' : 'Comprador';
+  const quien = esRifador ? (conv.verificado ? 'Rifador verificado' : 'Rifador') : solicitud === 'recibida' ? 'Quiere escribirte' : solicitud === 'enviada' ? 'Todavía no te sigue' : celular && !conv.id.startsWith('nueva-') && ctx.datos?.perfil?.esAmigo ? 'Amigos' : 'Comprador';
+  // Como en la app, «Visto» va solo en el último que mandó.
+  const ultimoMio = mensajes.findLast((m) => m.autor === 'yo');
+  const conVisto = (m: MensajeLocal): MensajeLocal => (celular && m.estado === 'visto' && m !== ultimoMio ? { ...m, estado: 'enviado' } : m);
   const vacio = hilo.consulta.estado === 'listo' && mensajes.length === 0;
   const preguntar = () => setPreguntaBloquear(true);
   // Quien todavía no tiene alias propio no tiene perfil: no se ofrece un enlace que no abre.
@@ -192,14 +198,24 @@ export function ChatUnoAUno({ conv: inicial }: { conv: Conversacion }) {
           ]}
         />
         <FranjaSinRed />
-        {esRifador && rifa && <FranjaRifa rifa={rifa} numeros={numeros} />}
+        {esRifador && rifa && !(celular && conv.id.startsWith('nueva-')) && <FranjaRifa rifa={rifa} numeros={numeros} />}
         {hilo.consulta.estado === 'error' ? (
           <ErrorHilo titulo="No cargó la conversación" alReintentar={hilo.consulta.recargar} />
         ) : hilo.consulta.estado === 'cargando' ? (
           <EsqueletoHilo />
         ) : (
-          <Hilo etiqueta={`Mensajes con ${conv.nombre}`} cuenta={mensajes.length} enviados={hilo.enviados}>
-            {solicitud === 'recibida' && enComun ? (
+          <Hilo etiqueta={`Mensajes con ${conv.nombre}`} {...(celular && solicitud ? { clase: 'cs-hilo--arriba' } : {})} cuenta={mensajes.length} enviados={hilo.enviados}>
+            {vacio && celular && (
+              <div className="cs-escribele">
+                <Avatar nombre={conv.nombre} tam={72} rifador={esRifador} verificado={esRifador && Boolean(conv.verificado)} foto={conv.foto ?? null} />
+                <h2>Escríbele a {conv.nombre}</h2>
+              </div>
+            )}
+            {solicitud === 'recibida' && enComun && celular ? (
+              <NotaIcono menta icono="usuarios">
+                {enComun}
+              </NotaIcono>
+            ) : solicitud === 'recibida' && enComun ? (
               <p className="cw-p-comun cw-m-comun26">
                 <Icono nombre="usuarios" tam={20} />
                 {enComun}
@@ -212,7 +228,7 @@ export function ChatUnoAUno({ conv: inicial }: { conv: Conversacion }) {
               (m) => (
                 <MensajeConAviso
                   key={claveDe(m)}
-                  m={m}
+                  m={conVisto(m)}
                   rifaId={rifa?.id}
                   alReportar={() => reportar('mensaje', m.id)}
                   alReintentar={() => void hilo.enviar(m.original ?? m.texto, m.id)}
@@ -220,6 +236,7 @@ export function ChatUnoAUno({ conv: inicial }: { conv: Conversacion }) {
               ),
               claveDe,
             )}
+            {vacio && celular && esRifador && <p className="cs-para-empezar">Para empezar</p>}
             {solicitud === 'enviada' && (
               <div className="cw-m-llego26" role="status">
                 <b>{espera ? 'Le llegó como solicitud' : 'Tu primer mensaje le llega como solicitud'}</b>
@@ -248,21 +265,26 @@ export function ChatUnoAUno({ conv: inicial }: { conv: Conversacion }) {
             }}
           />
         ) : espera ? (
-          <p className="cw-m-espera26">Esperando a que {conv.nombre} acepte</p>
+          <p className="cw-m-espera26" ref={medirPie}>Esperando a que {conv.nombre} acepte</p>
         ) : conv.bloqueada || conv.noPuedeEscribir ? (
           <FranjaSinEscribir texto={conv.noPuedeEscribir ?? 'No puedes enviar mensajes en esta conversación.'} />
         ) : (
           <Redactar
             marcador="Escribe un mensaje"
             alEnviar={enviar}
-            adjuntar={{
-              alElegirFoto: (f) => void hilo.adjuntar({ tipo: 'texto', texto: f.name, imagen: URL.createObjectURL(f) }, (idCliente) => repo.enviarMensaje(conv.id, '', { fotos: [f], idCliente })),
-              alCompartirRifa: () => setCompartirRifa(true),
-            }}
+            // En celular, a quien no la sigue primero se le escribe: las fotos y las rifas van cuando acepte, como en la app.
+            adjuntar={
+              celular && solicitud === 'enviada'
+                ? undefined
+                : {
+                    alElegirFoto: (f) => void hilo.adjuntar({ tipo: 'texto', texto: f.name, imagen: URL.createObjectURL(f) }, (idCliente) => repo.enviarMensaje(conv.id, '', { fotos: [f], idCliente })),
+                    alCompartirRifa: () => setCompartirRifa(true),
+                  }
+            }
             sugerencias={
               vacio && esRifador ? (
-                <div className="cw-m-sugerencias" role="group" aria-label="Para empezar">
-                  <p>Para empezar</p>
+                <div className={`cw-m-sugerencias${celular ? ' cs-chips' : ''}`} role="group" aria-label="Para empezar">
+                  {!celular && <p>Para empezar</p>}
                   {SUGERENCIAS.map((s) => (
                     <Chip key={s} alPresionar={() => enviar(s)}>
                       {s}
@@ -335,14 +357,18 @@ export function ChatUnoAUno({ conv: inicial }: { conv: Conversacion }) {
   );
 }
 
+/** «$ 80.000 · Sortea 15/01/2027», como en la app. */
+export const lineaRifa = (r: Rifa) => (r.estado === 'en_venta' ? `${pesos(r.precioBoleto, r.moneda)} · Sortea ${fecha(r.fechaSorteo)}` : `Ventas cerradas · ${fecha(r.fechaSorteo)}`);
+
 /** Renglón bajo la cabecera con la rifa de la que se habla. */
-export function FranjaRifa({ rifa, numeros }: { rifa: Rifa; numeros: string[] }) {
+export function FranjaRifa({ rifa, numeros, titulo = rifa.nombre, detalle }: { rifa: Rifa; numeros: string[]; /** En celular, el canal dice aquí cuándo se sortea. */ titulo?: string; detalle?: string }) {
+  const celular = useCelular();
   return (
     <Link className="cw-m-franja" href={`/rifas/${rifa.id}`} aria-label={`Ver la rifa ${rifa.nombre}`}>
       <FotoMini rifa={rifa} />
       <span className="cw-m-fila__texto">
-        <b>{rifa.nombre}</b>
-        <small>{textoTusBoletos(numeros) || `${pesos(rifa.precioBoleto, rifa.moneda)} · ${sorteaEl(rifa)}`}</small>
+        <b>{titulo}</b>
+        <small>{detalle ?? (textoTusBoletos(numeros) || (celular ? lineaRifa(rifa) : `${pesos(rifa.precioBoleto, rifa.moneda)} · ${sorteaEl(rifa)}`))}</small>
       </span>
       <Icono nombre="adelante" tam={20} />
     </Link>
@@ -376,13 +402,14 @@ export function TarjetaRifaLado({ rifa, numeros, children }: { rifa: Rifa; numer
 
 /** Rifa compartida dentro del hilo. */
 export function TarjetaRifaHilo({ rifa }: { rifa: Rifa }) {
+  const celular = useCelular();
   return (
     <div className="cw-m-rifa">
       <div className="cw-m-rifa__arriba">
         <FotoMini rifa={rifa} tam={56} />
         <span className="cw-m-fila__texto">
           <b>{rifa.nombre}</b>
-          <small>{rifa.estado === 'en_venta' ? `${pesos(rifa.precioBoleto, rifa.moneda)} · Sortea ${fecha(rifa.fechaSorteo)}` : `Ventas cerradas · Sorteo ${fecha(rifa.fechaSorteo)}`}</small>
+          <small>{celular ? lineaRifa(rifa) : rifa.estado === 'en_venta' ? `${pesos(rifa.precioBoleto, rifa.moneda)} · Sortea ${fecha(rifa.fechaSorteo)}` : `Ventas cerradas · Sorteo ${fecha(rifa.fechaSorteo)}`}</small>
         </span>
       </div>
       <Link className="cl-btn cl-btn--compacto cl-btn--bloque" href={`/rifas/${rifa.id}`}>
@@ -410,12 +437,13 @@ export function MensajeConAviso({
   alReintentar: () => void;
   rifas?: Record<string, Rifa>;
 }) {
+  const celular = useCelular();
   if (m.tipo === 'sistema') return <p className="cw-m-sistema">{m.texto}</p>;
   if (m.tipo === 'rifa' && m.rifaId) {
     const r = rifas?.[m.rifaId];
     return (
       <div className={`cw-m-msj${m.autor === 'yo' ? ' is-propia' : ''}`}>
-        {autor && <span className="cw-m-autor cw-m-autor--sangria">{autor}</span>}
+        {autor && <span className={`cw-m-autor cw-m-autor--${celular ? 'rifa' : 'sangria'}`}>{autor}</span>}
         <div className="cw-m-msj__fila">
           {avatar}
           {r ? <TarjetaRifaHilo rifa={r} /> : <RifaPorId id={m.rifaId} />}
@@ -436,15 +464,16 @@ export function MensajeConAviso({
       {ajeno && m.ocultos?.includes('telefono') && <AvisoBloqueo texto="Ocultamos un dato de contacto." acciones={reporte} />}
       {ajeno && m.ocultos?.includes('enlace_pago') && (
         <AvisoBloqueo
-          texto={avisoBloqueo('enlace_pago')}
+          texto={celular ? 'Ocultamos un enlace de pago.' : avisoBloqueo('enlace_pago')}
           acciones={
             <>
+              {celular && <>{reporte} </>}
               {rifaId && (
                 <Link className="cl-enlace" href={`/rifas/${rifaId}`}>
                   Ver la rifa
                 </Link>
               )}{' '}
-              {reporte}
+              {!celular && reporte}
             </>
           }
         />
@@ -462,6 +491,35 @@ function RifaPorId({ id }: { id: string }) {
 /** «Compartir una rifa» desde la barra de escribir. */
 export function ElegirRifa({ abierto, alCerrar, alElegir }: { abierto: boolean; alCerrar: () => void; alElegir: (r: Rifa) => void }) {
   const c = useConsulta(async (r) => (abierto ? r.rifas() : []), [abierto]);
+  const [busca, setBusca] = useState('');
+  if (useCelular()) {
+    const q = busca.trim().toLowerCase();
+    const lista = (c.datos ?? []).filter((r) => !q || r.nombre.toLowerCase().includes(q)).slice(0, 6);
+    return (
+      <Modal abierto={abierto} alCerrar={alCerrar} titulo="Compartir una rifa">
+        {c.estado === 'cargando' ? (
+          <Cargando etiqueta="Cargando las rifas">
+            <Esqueleto alto={72} />
+          </Cargando>
+        ) : c.estado === 'error' ? (
+          <NoCargo titulo="No cargaron las rifas" alReintentar={c.recargar} />
+        ) : (
+          <div className="cs-elegir">
+            <Buscador valor={busca} alCambiar={setBusca} etiqueta="Busca una rifa" />
+            {lista.length === 0 ? (
+              <Vacio icono="rifas" titulo={q ? 'No encontramos esa rifa' : 'Ahora no hay rifas en venta'} />
+            ) : (
+              <Grupo suelto>
+                {lista.map((r) => (
+                  <Fila key={r.id} izquierda={<FotoMini rifa={r} />} titulo={r.nombre} detalle={lineaRifa(r)} sinFlecha alTocar={() => alElegir(r)} />
+                ))}
+              </Grupo>
+            )}
+          </div>
+        )}
+      </Modal>
+    );
+  }
   return (
     <Modal abierto={abierto} alCerrar={alCerrar} titulo="Compartir una rifa">
       {c.estado === 'cargando' && <Esqueleto alto={72} />}

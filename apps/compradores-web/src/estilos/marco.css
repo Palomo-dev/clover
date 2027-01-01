@@ -152,7 +152,17 @@ body.cl-app{background:var(--cl-pagina)}
   .cw-barra-tableta{display:none}
   .cw-sitio > .cw-barra-celular{display:grid}
   .cw-con-pestanas{--cw-abajo:calc(96px + env(safe-area-inset-bottom))}
-  .cw-cabecera{min-height:56px;background:var(--cl-pagina)}
+  /* Botones de la app: 56 con letra de 17; el compacto, 44 con 15 */
+  .cl-btn:where(:not(.cl-btn--compacto,.cl-btn--texto)){min-height:56px;font-size:1.0625rem;line-height:1.375rem}
+  .cl-btn:where(:not(.cl-btn--compacto,.cl-btn--texto,.cl-btn--compra,.cl-btn--secundario,.cl-btn--suave,.cl-btn--destructivo,:disabled)){box-shadow:var(--cl-elevacion-accion)}
+  .cl-btn--compacto{min-height:44px;font-size:.9375rem;line-height:1.25rem}
+  /* La cabecera de la app: círculos blancos y, debajo del título, de qué rifa se habla */
+  .cw-cabecera{gap:12px;min-height:56px;padding:4px var(--cw-margen);background:var(--cl-pagina)}
+  .cw-cabecera > .cl-cabecera__titulo{padding-left:0;white-space:normal;text-overflow:clip}
+  .cw-cabecera .cl-cabecera__titulo h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:inherit;font-size:1.0625rem;line-height:1.375rem;letter-spacing:-.01em}
+  .cw-cabecera .cl-cabecera__titulo small{white-space:normal}
+  .cw-cabecera .cl-cabecera__acciones{gap:8px}
+  .cw-cabecera .cl-cabecera__acciones .cl-btn-icono:not(:has(.cl-avatar)){background:var(--cl-superficie-elevada);box-shadow:0 0 0 1px var(--cl-borde)}
   .cw-cabecera.cl-cabecera--marca{padding-inline:var(--cw-margen) 12px}
   .cw-cabecera a:has(.cl-avatar){text-decoration:none}
   .cw-cabecera__firma img{display:block;width:112px;height:auto}
@@ -163,12 +173,16 @@ body.cl-app{background:var(--cl-pagina)}
   .cw-sin-cabeza:is(.cw-sitio--oscuro,.cw-con-foto,:has([data-panel="conversacion"])){--cw-cabeza:0px}
   .cw-atras-encima{position:absolute;z-index:3;top:calc(12px + env(safe-area-inset-top));left:16px;width:44px;height:44px;color:#fff}
   .cw-sitio--oscuro .cl-tabbar{background:rgba(0,0,0,.82)}
-  .cw-invitacion{display:flex;align-items:center;min-height:56px;padding:4px 4px 4px 20px;gap:12px;background:var(--cl-energia);color:var(--cl-sobre-energia);border:0}
-  .cw-invitacion img{flex:none;width:40px;height:40px;margin-left:-8px}
-  .cw-invitacion p{flex:1;min-width:0;font-size:.8125rem;line-height:1.125rem;font-weight:600}
-  .cw-invitacion .cl-btn--compacto{min-height:44px;padding:0 16px;font-size:.875rem}
-  .cw-pie{flex-direction:column;align-items:flex-start;padding:24px 0 8px}
-  .cw-pie__enlaces a{min-height:44px}
+  .cw-cabecera .cl-cabecera__acciones .cl-avatar{width:48px;height:48px;font-size:1rem}
+  /* Barra de abajo y chips, con las medidas de la app */
+  .cl-tabbar{padding:1px}
+  .cl-tabbar :is(a,button){font-size:.75rem;line-height:1rem}
+  .cl-tabbar:not(.cl-tabbar--negativo) :is(a,button):not([aria-current="page"]){color:var(--cl-texto)}
+  .cl-chip{font-size:.9375rem}
+  .cw-pie{justify-content:center;padding:8px 0}  /* como en la app: solo la línea responsable, al centro */
+  .cw-pie .cl-responsable{font-size:.6875rem;line-height:1rem;font-weight:500;text-align:center}
+  .cw-aviso .cl-toast{border-radius:28px;font-size:1rem;line-height:1.5rem;font-weight:500}
+  .cw-aviso .cl-toast > .cl-btn-icono{display:none}  /* se va solo, como en la app */
   .cw-aviso{bottom:calc(96px + env(safe-area-inset-bottom));width:calc(100vw - 40px)}
   .cw-velo{place-items:end center;padding:0}
   .cw-velo > .cw-dialogo{width:100%;max-height:calc(100dvh - 24px);padding:8px 20px calc(24px + env(safe-area-inset-bottom));border-radius:32px 32px 0 0}

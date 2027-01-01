@@ -88,6 +88,9 @@ export const memoria = {
   /** «¿Quieres ver más?» en Descubrir: una por sesión de uso. */
   propuestaMostrada: () => leer<boolean>('session', 'clover-f1-propuesta') === true,
   marcarPropuesta: () => escribir('session', 'clover-f1-propuesta', true),
+  /** «Desliza hacia arriba…» en Descubrir: no vuelve después de pasar el primer video. */
+  pistaVista: () => leer<boolean>('session', 'clover-f1-pista') === true,
+  marcarPista: () => escribir('session', 'clover-f1-pista', true),
 };
 
 function crudo(almacen: 'session' | 'local', clave: string): string | null {

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Campo, Entrada, Interruptor } from '@clover/ui-web';
-import { AYUDA_ALIAS, ErrorDatos, limpiarAlias, miles, validarAlias, type BoletoConRifa, type Comprador, type Conversacion, type PerfilComprador, type Privacidad, type Rifador } from '@clover/datos-compradores';
+import { agruparRegalos, AYUDA_ALIAS, ErrorDatos, limpiarAlias, miles, validarAlias, type BoletoConRifa, type Comprador, type Conversacion, type PerfilComprador, type Persona, type Privacidad, type Rifador } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
 import { useExcluida } from '@/datos/control';
 import { ponerMiFoto } from '@/datos/foto-propia';
@@ -15,8 +15,8 @@ import { Encabezado, EstadoErrorCarga } from '@/locales/kit';
 import { Av, AvGrupo, Avisos, avisar, compartir, FotoMini, Modal, SubnavAjustes } from '@/locales/f3/comunes';
 import { PildorasIntereses } from '@/locales/f3/intereses';
 import { BloquePerfil, CabezaPerfil, EsqueletoPerfil, FilaPerfil, perfilPorAlias, PerfilPublico } from '@/locales/f3/perfil-publico';
-import { useExigirSesion } from '@/locales/f3/sesion';
-import { useAvisosSinLeer } from '@/locales/cuenta2026/avisos';
+import { AsiTeVen, EditarCelular, PerfilSinCarga, PortadaPerfil } from '@/locales/f3/perfil-celular';
+import { Esperando, InvitaAIngresar, useCelular, useSesionDePagina } from '@/locales/f3/celular';
 import { TuGente, vistaDeGente } from '@/locales/cuenta2026/comunidad';
 
 interface Seguido {
@@ -33,6 +33,8 @@ interface DatosMiPerfil {
   boletos: BoletoConRifa[];
   grupos: Conversacion[];
   siguiendo: Seguido[];
+  /** Solo en celular: lo que muestra la portada de la app. */
+  celular?: { seguidos: Persona[]; amigos: number; porResponder: number };
 }
 
 const cuantos = (n: number, uno: string, varios: string) => `${miles(n)} ${n === 1 ? uno : varios}`;
@@ -43,7 +45,7 @@ const local = new Map<string, string | null>();
 const fotoDe = (p: PerfilComprador): string | null => (local.has(p.id) ? (local.get(p.id) ?? null) : (p.foto ?? null));
 
 export default function MiPerfil() {
-  const { comprador } = useExigirSesion('/perfil');
+  const { comprador, celular, invitar } = useSesionDePagina('/perfil');
   const params = useSearchParams();
   const router = useRouter();
   const editar = params.get('editar') === '1';
@@ -60,23 +62,58 @@ export default function MiPerfil() {
         repo.boletos(),
         repo.conversaciones().catch(() => []),
       ]);
+      const seguidos = await repo.seguidos();
+      const grupos = conversaciones.filter((x) => x.tipo === 'grupo');
+      if (celular) {
+        const [amigos, porResponder] = await Promise.all([
+          repo.amigos().then((l) => l.length, () => 0),
+          repo.regalos().then((l) => agruparRegalos(l, new Date()).pendientes.length, () => 0),
+        ]);
+        return { publico, privacidad, boletos, grupos, siguiendo: [], celular: { seguidos, amigos, porResponder } };
+      }
       const siguiendo = await Promise.all(
-        (await repo.seguidos()).map(async (p): Promise<Seguido> => {
+        seguidos.map(async (p): Promise<Seguido> => {
           const rifador = p.tipo === 'rifador' ? await repo.rifador(p.id).catch(() => null) : null;
           if (rifador) return { nombre: p.nombre, href: `/rifadores/${rifador.id}?desde=perfil`, rifador, ciudad: rifador.ciudad, foto: p.foto };
           const alias = p.alias ?? p.nombre;
           return { nombre: alias, href: `/compradores/${encodeURIComponent(alias)}?desde=perfil`, ...(p.ciudad ? { ciudad: p.ciudad } : {}), foto: p.foto };
         }),
       );
-      return { publico, privacidad, boletos, grupos: conversaciones.filter((x) => x.tipo === 'grupo'), siguiendo };
+      return { publico, privacidad, boletos, grupos, siguiendo };
     },
-    [comprador?.id],
+    [comprador?.id, celular],
   );
 
   const ir = (ruta: string) => router.push(ruta);
   const listo = c.estado === 'listo' && comprador;
   const conMenu = editar || gente !== null;
   const titulo = editar ? 'Editar perfil' : gente ? 'Tu gente' : ver === 'publico' ? 'Así te ven' : 'Perfil';
+
+  if (celular) {
+    const d = c.estado === 'listo' ? c.datos : null;
+    const quien = d?.celular && comprador ? { comprador, foto: fotoDe(d.publico), publico: d.publico, privacidad: d.privacidad, boletos: d.boletos, siguiendo: d.celular.seguidos } : null;
+    if (gente && !invitar) return <TuGente key={gente} vista={gente} />;
+    return (
+      <Marco activa="perfil" pie sinPestanas={editar} celular={{ titulo: 'Perfil' }}>
+        <Pagina className="cs-area cs-propia">
+          {invitar ? (
+            <InvitaAIngresar texto="Ingresa o crea tu cuenta para ver tu perfil." volver="/perfil" />
+          ) : c.estado === 'error' && comprador ? (
+            <PerfilSinCarga alReintentar={c.recargar} />
+          ) : !d || !quien || !d.celular ? (
+            <Esperando etiqueta="Cargando tu perfil" altos={[88, 48, 56, 120, 180]} />
+          ) : editar ? (
+            <Editar comprador={quien.comprador} fotoActual={quien.foto} privacidad={d.privacidad} alSalir={() => ir('/perfil')} />
+          ) : ver === 'publico' ? (
+            <AsiTeVen {...quien} />
+          ) : (
+            <PortadaPerfil {...quien} grupos={d.grupos} amigos={d.celular.amigos} porResponder={d.celular.porResponder} />
+          )}
+        </Pagina>
+        <Avisos />
+      </Marco>
+    );
+  }
 
   const cuerpo = c.estado === 'error' ? (
     <EstadoErrorCarga titulo="No cargó tu perfil" alReintentar={c.recargar} />
@@ -133,12 +170,6 @@ function oculto(p: Privacidad): { nota: string } {
   const ultimo = partes.pop();
   const frase = partes.length ? `${partes.join(', ')} y ${ultimo}` : `${ultimo}`;
   return { nota: `No se ve: ${frase}.` };
-}
-
-/** En celular la campana solo está en Rifas: aquí también se llega a los avisos, como en la app. */
-function FilaAvisos() {
-  const { cuantos } = useAvisosSinLeer();
-  return <FilaPerfil className="cw-solo-celular" icono="notificaciones" titulo="Avisos" apoyo={cuantos > 0 ? `${miles(cuantos)} sin leer` : undefined} href="/avisos" />;
 }
 
 function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: DatosMiPerfil; alEditar: () => void }) {
@@ -260,7 +291,6 @@ function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: Da
           <BloquePerfil>
             <FilaPerfil icono="usuarios" titulo="Tus amigos" apoyo="Se siguen los dos y se escriben directo" href="/perfil?ver=amigos" />
             {!excluida && <FilaPerfil icono="buscar" titulo="Tu gente en Clover" apoyo="Personas de tus mismas rifas y grupos" href="/comunidad" />}
-            <FilaAvisos />
             <FilaPerfil icono="ojo" titulo="Privacidad" apoyo="Tú eliges qué se ve y quién te escribe" href="/perfil/privacidad" />
             <FilaPerfil icono="ajustes" titulo="Cuenta y soporte" href="/perfil/cuenta" />
           </BloquePerfil>
@@ -273,6 +303,7 @@ function Vista({ comprador, datos, alEditar }: { comprador: Comprador; datos: Da
 function Editar({ comprador, fotoActual, privacidad, alSalir }: { comprador: Comprador; fotoActual: string | null; privacidad: Privacidad; alSalir: () => void }) {
   const repo = useRepositorio();
   const { refrescar } = useSesion();
+  const celular = useCelular();
   const [alias, setAlias] = useState(comprador.alias);
   const [ciudad, setCiudad] = useState(comprador.ciudad);
   const [foto, setFoto] = useState<string | null>(fotoActual);
@@ -280,6 +311,7 @@ function Editar({ comprador, fotoActual, privacidad, alSalir }: { comprador: Com
   const [porSubir, setPorSubir] = useState<File | null | undefined>(undefined);
   const elegido = useRef<File | null>(null);
   const [mostrarFoto, setMostrarFoto] = useState(privacidad.mostrarFoto);
+  const [mostrarCiudad, setMostrarCiudad] = useState(privacidad.mostrarCiudad ?? false);
   const [recorte, setRecorte] = useState<string | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -320,7 +352,8 @@ function Editar({ comprador, fotoActual, privacidad, alSalir }: { comprador: Com
     }
     try {
       await repo.actualizarCuenta({ alias: limpio, ciudad: ciudad.trim(), ...(porSubir !== undefined ? { foto: porSubir } : {}) });
-      if (mostrarFoto !== privacidad.mostrarFoto) await repo.guardarPrivacidad({ ...privacidad, mostrarFoto });
+      const cambiaCiudad = mostrarCiudad !== (privacidad.mostrarCiudad ?? false);
+      if (mostrarFoto !== privacidad.mostrarFoto || cambiaCiudad) await repo.guardarPrivacidad({ ...privacidad, mostrarFoto, ...(cambiaCiudad ? { mostrarCiudad } : {}) });
     } catch (e) {
       setGuardando(false);
       if (e instanceof ErrorDatos && e.message) setError(e.message);
@@ -336,6 +369,50 @@ function Editar({ comprador, fotoActual, privacidad, alSalir }: { comprador: Com
     avisar('Guardamos tu perfil.');
     alSalir();
   };
+
+  const usarRecorte = () => {
+    const url = recorte;
+    setRecorte(null);
+    setSubiendo(true);
+    window.setTimeout(() => {
+      setFoto(url);
+      setPorSubir(elegido.current ?? undefined);
+      setSubiendo(false);
+    }, 600);
+  };
+  const quitarFoto = () => {
+    setFoto(null);
+    setPorSubir(null);
+  };
+
+  if (celular)
+    return (
+      <EditarCelular
+        alias={alias}
+        setAlias={(v) => {
+          setAlias(v);
+          setError(null);
+        }}
+        error={error}
+        ciudad={ciudad}
+        setCiudad={setCiudad}
+        foto={foto}
+        quitarFoto={quitarFoto}
+        elegirArchivo={elegir}
+        recorte={recorte}
+        usarRecorte={usarRecorte}
+        cerrarRecorte={() => setRecorte(null)}
+        mostrarFoto={mostrarFoto}
+        setMostrarFoto={setMostrarFoto}
+        mostrarCiudad={mostrarCiudad}
+        setMostrarCiudad={setMostrarCiudad}
+        subiendo={subiendo}
+        guardando={guardando}
+        cambios={alias !== comprador.alias || ciudad !== comprador.ciudad || porSubir !== undefined || mostrarFoto !== privacidad.mostrarFoto || mostrarCiudad !== (privacidad.mostrarCiudad ?? false)}
+        guardar={() => void guardar()}
+        alSalir={alSalir}
+      />
+    );
 
   return (
     <form
@@ -353,7 +430,7 @@ function Editar({ comprador, fotoActual, privacidad, alSalir }: { comprador: Com
           {subiendo ? 'Subiendo…' : 'Cambiar foto'}
         </button>
         {foto && (
-          <button className="cl-enlace" type="button" onClick={() => { setFoto(null); setPorSubir(null); }}>
+          <button className="cl-enlace" type="button" onClick={quitarFoto}>
             Quitar foto
           </button>
         )}
@@ -402,16 +479,7 @@ function Editar({ comprador, fotoActual, privacidad, alSalir }: { comprador: Com
             <button
               type="button"
               className="cl-btn"
-              onClick={() => {
-                const url = recorte;
-                setRecorte(null);
-                setSubiendo(true);
-                window.setTimeout(() => {
-                  setFoto(url);
-                  setPorSubir(elegido.current ?? undefined);
-                  setSubiendo(false);
-                }, 600);
-              }}
+              onClick={usarRecorte}
             >
               Usar foto
             </button>

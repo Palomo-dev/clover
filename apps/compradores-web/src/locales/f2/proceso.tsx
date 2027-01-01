@@ -13,10 +13,13 @@ import { useConsulta } from '@/datos/consulta';
 import { Icono, Marco, Migas, Pagina } from '@/locales';
 import { Cargando, Esqueleto, EstadoCentrado, EstadoErrorCarga, EstadoSinConexion, FotoRifa, Tarjeta } from '@/locales/kit';
 import { useSinRed } from '@/locales/f1/comun';
+import { useCelular } from './celular';
 import { Cuadro, Filas } from './comunes';
 import { conPunto, minuscula, premioCorto } from './formato';
 import { esSinPremio, useRequiereSesion } from './piezas';
 import type { VariantePremio } from './premio';
+import { PremioCelularEnEspera } from './premio-celular';
+import { InvitaCelular, useInvitar } from './sin-sesion';
 
 export interface DatosPremio {
   actual: BoletoConRifa;
@@ -28,6 +31,8 @@ export function PantallaPremio({
   titulo,
   hoja,
   volverAlPremio,
+  enCelular,
+  invita = 'Ingresa para ver tu premio.',
   children,
 }: {
   /** Título de la cabecera del celular. */
@@ -35,9 +40,15 @@ export function PantallaPremio({
   /** Último paso de las migas mientras carga. */
   hoja: string;
   volverAlPremio?: boolean;
+  /** Lo que cambia en la cabecera del celular: el título de la app y sus botones. */
+  enCelular?: (d: DatosPremio | null) => { titulo?: string; atras?: string; acciones?: ReactNode };
+  /** Para qué ingresar, si no hay cuenta. En celular. */
+  invita?: string;
   children: (datos: DatosPremio, poner: (d: DatosPremio) => void) => ReactNode;
 }) {
-  const conSesion = useRequiereSesion();
+  const celular = useCelular();
+  const conSesion = useRequiereSesion(celular);
+  const invitar = useInvitar();
   const sinRed = useSinRed();
   const { boleto: id } = useParams<{ boleto: string }>();
   // En un combo, de cuál de los premios se habla. Sin él, el primero que falte.
@@ -51,6 +62,16 @@ export function PantallaPremio({
     },
     [id, conSesion, premioId],
   );
+  const atras = volverAlPremio ? `/boletos/${id}/premio` : `/boletos/${id}`;
+  if (invitar) return <InvitaCelular texto={invita} />;
+  if (celular) {
+    const d = consulta.estado === 'listo' ? consulta.datos : null;
+    return (
+      <Marco activa="boletos" pie sinPestanas celular={{ titulo: typeof titulo === 'string' ? titulo : d ? titulo(d) : hoja, atras, ...enCelular?.(d) }}>
+        {d ? children(d, consulta.poner) : <PremioCelularEnEspera estado={consulta.estado === 'error' ? (esSinPremio(consulta.error) ? 'sin-premio' : 'error') : 'cargando'} boletoId={id} alReintentar={consulta.recargar} />}
+      </Marco>
+    );
+  }
   return (
     <Marco activa="boletos" pie celular={{ titulo: typeof titulo === 'string' ? titulo : consulta.estado === 'listo' ? titulo(consulta.datos) : hoja, atras: volverAlPremio ? `/boletos/${id}/premio` : `/boletos/${id}` }}>
       {consulta.estado === 'listo' ? (

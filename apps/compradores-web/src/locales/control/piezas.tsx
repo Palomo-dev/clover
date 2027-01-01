@@ -10,6 +10,7 @@ import { useControl } from '@/datos/control';
 import { Cargando, Esqueleto, Icono, Marco, Pagina } from '@/locales';
 import { MarcoAjustes } from '../cuenta2026/marco-ajustes';
 import { pegarPesos } from '../cuenta2026/regalo-piezas';
+import { Esperando, MarcoApp, NoCargo, useCelular } from '../cuenta-celular/piezas';
 import { Avisos } from '../f3/comunes';
 import { useExigirSesion } from '../f3/sesion';
 import { EstadoCentrado } from '../kit';
@@ -55,7 +56,7 @@ export function MarcoPaso({ titulo, atras, className, children }: { titulo?: str
 }
 
 /** Pide sesión y «Tu control»; vuelve a pedirlo al entrar a la página. */
-export function conControl(Contenido: ComponentType<{ control: TuControl }>) {
+export function conControl(Contenido: ComponentType<{ control: TuControl }>, /** El de la cabecera mientras carga, en celular. */ titulo = 'Tu control') {
   return function RutaControl() {
     const { comprador } = useExigirSesion();
     const { control, error, recargar } = useControl();
@@ -65,7 +66,22 @@ export function conControl(Contenido: ComponentType<{ control: TuControl }>) {
     useEffect(() => {
       if (id) void recargar();
     }, [id, recargar]);
+    const celular = useCelular();
     if (control) return <Contenido control={control} />;
+    const reintentar = () => {
+      setIntentando(true);
+      void recargar().finally(() => setIntentando(false));
+    };
+    if (celular)
+      return (
+        <MarcoApp titulo={titulo} atras={titulo === 'Tu control' ? '/perfil' : RUTA}>
+          {error && !intentando ? (
+            <NoCargo titulo="No pudimos cargar tu control" texto="Revisa tu conexión. Si tienes un límite, sigue rigiendo." alReintentar={reintentar} />
+          ) : (
+            <Esperando etiqueta="Cargando tu control" altos={[150, 150, 56, 200]} />
+          )}
+        </MarcoApp>
+      );
     return (
       <MarcoControl titulo="Tu control">
         <h1 className="cw-ctl__titulo cw-solo-escritorio">{t('Tu control')}</h1>
@@ -79,10 +95,7 @@ export function conControl(Contenido: ComponentType<{ control: TuControl }>) {
               <button
                 type="button"
                 className="cl-btn"
-                onClick={() => {
-                  setIntentando(true);
-                  void recargar().finally(() => setIntentando(false));
-                }}
+                onClick={reintentar}
               >
                 {t('Reintentar')}
               </button>

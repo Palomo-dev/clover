@@ -14,6 +14,8 @@ import { Av, AvatarAsistente, AvGrupo, avisar, FotoMini, MenuMas, type OpcionMen
 import { FranjaSinRed, textoPlano, useMensajes, type Filtro } from './chat';
 import { useReportar } from './reportar';
 import { FilaSolicitudes, ListaSolicitudes } from '../cuenta2026/solicitudes';
+import { useCelular } from './celular';
+import { AvatarDe, BandejaCelular, SolicitudesCelular } from './mensajes-celular';
 
 const FILTROS: { id: Filtro; texto: string }[] = [
   { id: 'todos', texto: 'Todos' },
@@ -51,6 +53,8 @@ function FotoDeCanal({ rifaId }: { rifaId?: string }) {
 
 /** 46 en la bandeja (el canal, con la foto de su rifa) y 42 en la cabecera del chat. */
 export function AvatarConversacion({ c, tam = 46 }: { c: Pick<Conversacion, 'tipo' | 'nombre' | 'rifaId' | 'verificado' | 'foto'>; tam?: 42 | 46 }) {
+  const celular = useCelular();
+  if (celular && c.tipo !== 'asistente') return <AvatarDe c={c} tam={tam === 42 ? 40 : 48} />;
   if (c.tipo === 'asistente') return <AvatarAsistente tam={tam} />;
   if (c.tipo === 'canal') return tam === 46 ? <FotoDeCanal rifaId={c.rifaId} /> : <Av nombre={c.nombre} tam={tam} rifador icono="canal" />;
   if (c.tipo === 'grupo') return <AvGrupo foto={c.foto} nombre={c.nombre} tam={tam} />;
@@ -82,6 +86,7 @@ function TarjetaNotificaciones({ forzar }: { forzar: boolean }) {
   const base = useSyncExternalStore(sinSuscripcion, () => estadoNavegador(forzar), (): EstadoTarjeta => 'oculta');
   const [elegido, setEstado] = useState<EstadoTarjeta | null>(null);
   const estado = elegido ?? base;
+  const celular = useCelular();
 
   const recordar = (valor: string) => {
     try {
@@ -104,6 +109,35 @@ function TarjetaNotificaciones({ forzar }: { forzar: boolean }) {
   };
 
   if (estado === 'oculta') return null;
+  if (celular) {
+    return (
+      <div className="cs-tarjeta cs-permiso" role="region" aria-label="Notificaciones">
+        <div className="cs-permiso__arriba">
+          <span className="cl-icono-caja" aria-hidden="true">
+            <Icono nombre="notificaciones" tam={20} />
+          </span>
+          <div>
+            <h2>{estado === 'pedir' ? 'Entérate cuando te respondan' : 'Las notificaciones están apagadas'}</h2>
+            <p>
+              {estado === 'pedir'
+                ? 'Te avisamos de mensajes, de los canales de tus rifas y del resultado de tus sorteos.'
+                : 'Actívalas en los ajustes de tu navegador para saber de tus sorteos a tiempo.'}
+            </p>
+          </div>
+        </div>
+        <div className="cs-permiso__botones">
+          {estado === 'pedir' && (
+            <button className="cl-btn cl-btn--compacto" type="button" onClick={() => void activar()}>
+              Activar notificaciones
+            </button>
+          )}
+          <button className="cl-btn cl-btn--compacto cl-btn--secundario" type="button" onClick={ahoraNo}>
+            Ahora no
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="cw-m-permiso" role="region" aria-label="Notificaciones">
       <Icono nombre="notificaciones" />
@@ -162,6 +196,7 @@ export function Bandeja({
   const params = useSearchParams();
   const reportar = useReportar();
   const { abrirNuevo } = useMensajes();
+  const celular = useCelular();
   const repo = useRepositorio();
   /** Lo que se cambió aquí; lo demás sale de cada conversación. */
   const [silencio, setSilencio] = useState<Record<string, boolean>>({});
@@ -244,6 +279,32 @@ export function Bandeja({
         : { texto: 'Bloquear', icono: 'bloquear', alElegir: () => router.push(`/mensajes/${c.id}?dialogo=bloquear`) },
     ];
   };
+
+  if (celular) {
+    if (soloSolicitudes) return <SolicitudesCelular estado={estado} solicitudes={solicitudes} alReintentar={alReintentar} />;
+    return (
+      <BandejaCelular
+        estado={estado}
+        filas={filas}
+        silenciados={silenciados}
+        solicitudes={solicitudes}
+        filtros={FILTROS}
+        filtro={filtro}
+        alFiltrar={alFiltrar}
+        busqueda={busqueda}
+        alBuscar={alBuscar}
+        alReintentar={alReintentar}
+        excluida={excluida}
+        estaCallada={estaCallada}
+        opciones={(c) =>
+          // En la hoja el nombre ya dice de quién se trata: basta el verbo, como en la app.
+          opciones(c).map((o) => (o.icono === 'silencio' ? { texto: o.texto, icono: o.icono, activo: o.activo ?? false, alElegir: o.alElegir } : o.icono === 'reportar' ? { ...o, texto: 'Reportar' } : o))
+        }
+        abrirNuevo={abrirNuevo}
+        permiso={excluida ? null : <TarjetaNotificaciones forzar={params.get('notificaciones') === '1'} />}
+      />
+    );
+  }
 
   return (
     <aside ref={raiz} className="cw-m-bandeja" aria-label="Bandeja de mensajes">

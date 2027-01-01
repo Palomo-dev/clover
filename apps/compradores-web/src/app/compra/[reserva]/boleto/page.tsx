@@ -5,7 +5,6 @@
  * para revisar, un boleto por su id (`/compra/b-0427/boleto?medio=pse`).
  */
 import { useDescargar } from '@/datos/documentos';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
@@ -15,7 +14,9 @@ import { Marco, Pagina } from '@/locales';
 import { AvisoFlotante, Dialogo, EstadoCentrado, Esqueleto } from '@/locales/kit';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
+import { BoletoCompradoCelular, BoletoCompradoEspera } from '@/locales/f1/boleto-comprado-celular';
 import { useCompartir } from '@/locales/f1/capas';
+import { useMedia } from '@/locales/f1/comun';
 import { BoletoTalon, descargarBoleto } from '@/locales/f2/boleto';
 import { HuellaBoleto } from '@/locales/huella';
 import { enlaceAbrible } from '@/locales/sorteo/comun';
@@ -49,7 +50,7 @@ export default function PaginaBoleto() {
   const [qr, setQr] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [permisoUsuario, setPermiso] = useState<Permiso | null>(null);
-  const [invitacion, setInvitacion] = useState(true);
+  const movil = useMedia('(max-width: 767px)');
   const pago = useGuardado<PagoRecordado>('session', CLAVES.pago(id));
   const respondido = useGuardado<boolean>('local', CLAVES.notificaciones);
   const permisoNavegador = usePermisoNotificaciones();
@@ -81,7 +82,9 @@ export default function PaginaBoleto() {
         : 'preguntar';
   const permiso = permisoUsuario ?? permisoInicial;
 
-  const boletos = consulta.estado === 'listo' ? consulta.datos : [];
+  const comprados = consulta.estado === 'listo' ? consulta.datos : [];
+  // En celular, del número más bajo al más alto, como en la app.
+  const boletos = movil ? [...comprados].sort((a, b) => a.boleto.numero.localeCompare(b.boleto.numero)) : comprados;
   const primero = boletos[0];
   const actual = boletos[cual] ?? primero;
   const numeros = boletos.map((b) => b.boleto.numero);
@@ -99,24 +102,26 @@ export default function PaginaBoleto() {
     ruta: primero ? `/verificar?codigo=${encodeURIComponent(primero.boleto.codigoCorto ?? primero.boleto.codigo)}` : '/verificar',
   });
 
-  const guardarImagen = async () => {
-    for (const b of boletos) await descargarBoleto(b.boleto, b.rifa, b.rifador);
-    setAviso(boletos.length === 1 ? 'Guardamos la imagen de tu boleto.' : 'Guardamos las imágenes de tus boletos.');
+  const guardarImagen = async (solo?: BoletoConRifa) => {
+    const cuales = solo ? [solo] : boletos;
+    for (const b of cuales) await descargarBoleto(b.boleto, b.rifa, b.rifador);
+    setAviso(cuales.length === 1 ? 'Guardamos la imagen de tu boleto.' : 'Guardamos las imágenes de tus boletos.');
   };
   // Con el PDF del boleto ya publicado, se descarga. Mientras no exista, el navegador imprime o guarda como PDF todos los de la compra.
-  const guardarPdf = async () => {
+  const guardarPdf = async (solo?: BoletoConRifa) => {
+    const cuales = solo ? [solo] : boletos;
     if (modo === 'api') {
       // Todos los de la compra en un solo PDF; sin la referencia del pago, uno por uno.
-      const rutas = pago?.referencia
+      const rutas = pago?.referencia && !solo
         ? [`/pagos/${encodeURIComponent(pago.referencia)}/boletos.pdf`]
-        : boletos.map((b) => `/boletos/${encodeURIComponent(b.boleto.id)}/comprobante.pdf`);
+        : cuales.map((b) => `/boletos/${encodeURIComponent(b.boleto.id)}/comprobante.pdf`);
       for (const ruta of rutas) {
         const error = await descargar(ruta);
         if (error) return setAviso(error);
       }
-      return setAviso(boletos.length === 1 ? 'Guardamos el PDF de tu boleto.' : 'Guardamos el PDF de tus boletos.');
+      return setAviso(cuales.length === 1 ? 'Guardamos el PDF de tu boleto.' : 'Guardamos el PDF de tus boletos.');
     }
-    const archivos = boletos.map((b) => sellos?.[b.boleto.id]?.enlacePdf);
+    const archivos = cuales.map((b) => sellos?.[b.boleto.id]?.enlacePdf);
     if (!archivos.length || !archivos.every(enlaceAbrible)) return window.print();
     for (const url of archivos) {
       const enlace = document.createElement('a');
@@ -147,6 +152,33 @@ export default function PaginaBoleto() {
       setPermiso('oculto');
     } else setPermiso('negado');
   };
+
+  if (movil) {
+    if (consulta.estado === 'cargando') return <BoletoCompradoEspera />;
+    if (consulta.estado === 'error' || !primero) return <BoletoCompradoEspera fallo />;
+    return (
+      <BoletoCompradoCelular
+        boletos={boletos}
+        cual={cual}
+        alElegir={setCual}
+        medio={medio}
+        pagado={pago?.fecha ?? primero.boleto.compradoEn}
+        correo={comprador?.correo}
+        todosEnPdf={modo !== 'api' || Boolean(pago?.referencia)}
+        avisos={permiso}
+        avisosActivos={permisoNavegador === 'granted'}
+        alActivarAvisos={() => void activar()}
+        alAhoraNo={ahoraNo}
+        alCompartir={compartir}
+        alCopiar={(codigo) => void copiar(codigo)}
+        alGuardarImagen={(b) => void guardarImagen(b)}
+        alGuardarPdf={(b) => void guardarPdf(b)}
+      >
+        {dialogo}
+        {aviso && <AvisoFlotante texto={aviso} icono="check-circulo" alCerrar={() => setAviso(null)} />}
+      </BoletoCompradoCelular>
+    );
+  }
 
   let contenido: React.ReactNode;
   if (consulta.estado === 'cargando') {
@@ -251,23 +283,6 @@ export default function PaginaBoleto() {
                   {permiso === 'preguntar' ? 'Activar avisos' : 'Intentar de nuevo'}
                 </button>
                 <button className="cl-btn cl-btn--texto cl-btn--compacto" type="button" onClick={ahoraNo}>
-                  Ahora no
-                </button>
-              </div>
-            </section>
-          )}
-          {invitacion && (
-            <section className="cw-tarjeta cw-activar cw-solo-celular" aria-label="Invitación a la app">
-              <Image src="/marca/clover_simbolo_positivo_sinfondo.svg" alt="" width={32} height={32} unoptimized />
-              <div>
-                <h2>Instala la app para ver el sorteo en vivo y recibir el resultado.</h2>
-                <p>Tu boleto ya es válido. También te llega por correo.</p>
-              </div>
-              <div>
-                <a className="cl-btn cl-btn--secundario cl-btn--compacto" href="#instalar-app">
-                  Instalar la app
-                </a>
-                <button className="cl-btn cl-btn--texto cl-btn--compacto" type="button" onClick={() => setInvitacion(false)}>
                   Ahora no
                 </button>
               </div>

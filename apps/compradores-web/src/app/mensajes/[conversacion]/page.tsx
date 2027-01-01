@@ -62,8 +62,8 @@ export default function PaginaConversacion() {
   if (c.estado !== 'listo') {
     return (
       <section className="cw-m-chat" aria-label="Conversación">
-        <div className="cw-m-cabeza">
-          <Link className="cl-btn-icono cw-solo-celular" href="/mensajes" aria-label="Volver a Mensajes">
+        <div className="cw-m-cabeza cs-chat-cabeza">
+          <Link className="cl-btn-icono cl-btn-icono--relleno cs-circulo cw-solo-celular" href="/mensajes" aria-label="Volver a Mensajes">
             <Icono nombre="atras" />
           </Link>
         </div>

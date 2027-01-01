@@ -11,10 +11,11 @@ import { fechaHora, miles, type SorteoRifa } from '@clover/datos-compradores';
 import { useConsulta } from '@/datos/consulta';
 import { Icono, Marco, Migas, Pagina } from '@/locales';
 import { Cargando, Encabezado, Esqueleto, EstadoCentrado, EstadoErrorCarga, EstadoSinConexion, Tarjeta } from '@/locales/kit';
-import { useSinRed } from '@/locales/f1/comun';
+import { useMedia, useSinRed } from '@/locales/f1/comun';
 import { Cuadro, useAviso } from '@/locales/f2/comunes';
 import { useEstadoRevision } from '@/locales/sorteo/comun';
 import { BotonRecordar, DialogoDetallesTecnicos, ESCENARIOS, useConEstado } from '@/locales/sorteo/sorteo';
+import { ComoCelular } from '@/locales/sorteo/sorteo-celular';
 
 export default function PaginaComoSeElige() {
   const { rifa: rifaId } = useParams<{ rifa: string }>();
@@ -24,6 +25,15 @@ export default function PaginaComoSeElige() {
   const consulta = useConsulta((repo) => repo.sorteo(rifaId, simular ? { simular } : undefined), [rifaId, simular]);
   const { mostrar, aviso } = useAviso();
   const mios = consulta.estado === 'listo' && consulta.datos.tusBoletos.length > 0;
+  const movil = useMedia('(max-width:767px)');
+
+  if (movil)
+    return (
+      <>
+        <ComoCelular lectura={{ estado: consulta.estado, recargar: consulta.recargar }} sorteo={consulta.estado === 'listo' ? consulta.datos : null} rifaId={rifaId} alAviso={(t) => mostrar(t, 'info')} />
+        {aviso}
+      </>
+    );
 
   return (
     <Marco activa={mios ? 'boletos' : 'rifas'} pie celular={{ titulo: 'Cómo se elige', atras: () => (window.history.length > 1 ? router.back() : router.push('/rifas')) }}>

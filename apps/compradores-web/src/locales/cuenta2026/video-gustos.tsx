@@ -9,13 +9,16 @@ import { Casilla, Icono } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio } from '@/datos/proveedor';
 import { Modal } from '../f3/comunes';
-import { dibujoDe } from '../f3/intereses';
+import { Aparte, Boton, Esperando, Fallo, Fila as FilaApp, FilaRadio, Hoja, NoCargo, useCelular } from '../cuenta-celular/piezas';
+import { DibujoGusto, dibujoDe, dibujoDeGusto } from '../f3/intereses';
 import { Cargando, EsqueletoLista, EstadoErrorCarga } from '../kit';
-import { DibujoGusto } from './gustos';
 import { mensajeError } from './regalo-piezas';
 
 const ICONO: Record<PorQueVideo['razones'][number]['icono'], NombreIcono> = { gusto: 'guardar', lugar: 'ubicacion', persona: 'seguir', reloj: 'reloj', nuevo: 'rayo' };
 const TONO: Record<string, string> = { Mucho: 'cl-etiqueta--activa', Bastante: 'cl-etiqueta--exito', Nuevo: 'cl-etiqueta--neutra' };
+
+/** Primero lo que más le gusta. */
+const puesto = (nivel?: string): number => (nivel === 'Mucho' ? 0 : nivel === 'Bastante' ? 1 : 2);
 
 /** «Los carros» desde «Carros», «La tecnología» desde «Tecnología». */
 export function conArticulo(categoria: string): string {
@@ -40,10 +43,69 @@ function Fila({ icono, dibujo, titulo, detalle, nivel }: { icono: NombreIcono; d
   );
 }
 
+/** Lo mismo, con la caja Menta de la app y el dibujo del premio si lo tiene. */
+const FilaRazon = ({ icono, dibujo, titulo, detalle, nivel }: { icono: NombreIcono; dibujo?: string; titulo: string; detalle?: string; nivel?: string }) => (
+  <FilaApp
+    titulo={titulo}
+    {...(detalle ? { detalle } : {})}
+    {...(dibujo && dibujoDeGusto(dibujo)
+      ? {
+          izquierda: (
+            <span className="cc-caja" aria-hidden="true">
+              <DibujoGusto nombre={dibujo} tamano={28} />
+            </span>
+          ),
+        }
+      : { icono })}
+    {...(nivel ? { derecha: <span className={`cl-etiqueta ${TONO[nivel] ?? 'cl-etiqueta--neutra'}`}>{nivel}</span> } : {})}
+  />
+);
+
 export function DialogoPorQue({ elemento, alCerrar, alVerMenos }: { elemento: ElementoDescubrir; alCerrar: () => void; alVerMenos: () => void }) {
   const c = useConsulta((r) => r.porQueVideo(elemento.video.id), [elemento.video.id]);
   const combo = Boolean(elemento.rifa.esCombo);
   const p = c.estado === 'listo' ? c.datos : null;
+  const celular = useCelular();
+  if (celular)
+    return (
+      <Hoja
+        titulo={combo ? 'Por qué te sale este combo' : 'Por qué te sale este video'}
+        alCerrar={alCerrar}
+        className="cc-hoja--junta"
+        acciones={
+          p?.puedeAjustar ? (
+            <div className="cc-dos">
+              <Boton variante="secundario" alTocar={alVerMenos}>
+                Ver menos así
+              </Boton>
+              <Boton href="/perfil/intereses">Mis gustos</Boton>
+            </div>
+          ) : (
+            <Boton alTocar={alCerrar}>Entendido</Boton>
+          )
+        }
+      >
+        {c.estado === 'error' ? (
+          <NoCargo titulo="No pudimos cargar esto" alReintentar={c.recargar} />
+        ) : !p ? (
+          <Esperando etiqueta="Cargando por qué te sale" altos={[60, 60, 60]} />
+        ) : (
+          <>
+            <div className="cc-lisa">
+              {[...(p.premios ?? [])]
+                .sort((a, b) => puesto(a.nivel) - puesto(b.nivel))
+                .map((x) => (
+                  <FilaRazon key={x.id} icono="premio" dibujo={x.categoria} titulo={/^trae /i.test(x.titulo) ? x.titulo : `Trae ${x.titulo}`} {...(x.detalle ? { detalle: x.detalle } : {})} {...(x.nivel ? { nivel: x.nivel } : {})} />
+                ))}
+              {p.razones.map((x) => (
+                <FilaRazon key={x.titulo} icono={ICONO[x.icono]} titulo={x.titulo} {...(x.icono === 'gusto' ? { dibujo: elemento.rifa.categoria } : {})} {...(x.detalle ? { detalle: x.detalle } : {})} />
+              ))}
+            </div>
+            <Aparte>{p.regla}</Aparte>
+          </>
+        )}
+      </Hoja>
+    );
   return (
     <Modal
       abierto
@@ -146,6 +208,44 @@ export function DialogoNoInteresa({ elemento, alCerrar, alListo }: { elemento: E
     }
   };
 
+  const celular = useCelular();
+  const sigue = quedan ? conArticulo(quedan.categoria) : '';
+  const cambiarCon = (o: Marca, si: boolean) => setElegidas(!varias ? [o.clave] : marcarNoInteresa(elegidas, o, si, p?.unaSolaRazon === true));
+  if (celular)
+    return (
+      <Hoja
+        titulo="¿Qué no te gustó?"
+        alCerrar={alCerrar}
+        className="cc-hoja--junta"
+        acciones={
+          <Boton cargando={ocupado} deshabilitado={elegidas.length === 0} alTocar={() => void listo()}>
+            Listo
+          </Boton>
+        }
+      >
+        {c.estado === 'error' ? (
+          <NoCargo titulo="No pudimos cargar las opciones" alReintentar={c.recargar} />
+        ) : !p ? (
+          <Esperando etiqueta="Cargando las opciones" altos={[52, 52, 52, 52]} />
+        ) : (
+          <>
+            <div className="cc-lisa" role={varias ? 'group' : 'radiogroup'} aria-label="¿Qué no te gustó?">
+              {opciones.map((o) =>
+                varias ? (
+                  <Casilla key={o.clave} marcada={elegidas.includes(o.clave)} alCambiar={(si) => cambiarCon(o, si)}>
+                    {o.texto}
+                  </Casilla>
+                ) : (
+                  <FilaRadio key={o.clave} texto={o.texto} elegida={elegidas.includes(o.clave)} alTocar={() => cambiarCon(o, true)} />
+                ),
+              )}
+            </div>
+            {varias && <Aparte>{`Solo cambia lo que marques.${sigue ? ` ${sigue} te ${/^(Las|Los) /.test(sigue) ? 'siguen' : 'sigue'} saliendo.` : ''}`}</Aparte>}
+            {fallo && <Fallo>{fallo}</Fallo>}
+          </>
+        )}
+      </Hoja>
+    );
   return (
     <Modal
       abierto
@@ -167,7 +267,7 @@ export function DialogoNoInteresa({ elemento, alCerrar, alListo }: { elemento: E
         <>
           <div role={varias ? 'group' : 'radiogroup'} aria-label="¿Qué no te gustó?">
             {opciones.map((o) => {
-              const cambiar = (si: boolean) => setElegidas(!varias ? [o.clave] : marcarNoInteresa(elegidas, o, si, p.unaSolaRazon === true));
+              const cambiar = (si: boolean) => cambiarCon(o, si);
               return varias ? (
                 <Casilla key={o.clave} marcada={elegidas.includes(o.clave)} alCambiar={cambiar}>
                   {o.texto}

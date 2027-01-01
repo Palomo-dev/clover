@@ -36,8 +36,8 @@ import {
   type DatosPremio,
   type ModoCamara,
 } from '@/locales/f2';
+import { IdentidadCelular, type Captura } from '@/locales/f2/identidad-celular';
 
-type Captura = 'frente' | 'respaldo' | 'selfie';
 const CAPTURAS: { id: Captura; titulo: string; texto: string; icono: NombreIcono; boton: string; falta: string }[] = [
   { id: 'frente', titulo: 'Cédula, frente', texto: 'Con buena luz', icono: 'documento', boton: 'Tomar foto', falta: 'frente de la cédula' },
   { id: 'respaldo', titulo: 'Cédula, respaldo', texto: 'Sin reflejos', icono: 'documento', boton: 'Tomar foto', falta: 'respaldo de la cédula' },
@@ -63,14 +63,26 @@ function porRepetir(rechazo: Reclamo['rechazo']): Captura[] {
 }
 
 export default function PaginaIdentidad() {
+  const params = useSearchParams();
+  // En celular, después de un rechazo: ya tocó «Repetir» y vuelve la lista de fotos.
+  const [corrigiendo, setCorrigiendo] = useState(false);
   return (
-    <PantallaPremio titulo="Tu identidad" hoja="Tu identidad" volverAlPremio>
-      {(datos, poner) => <Identidad datos={datos} poner={poner} />}
+    <PantallaPremio
+      invita="Ingresa para verificar tu identidad."
+      titulo="Tu identidad"
+      hoja="Tu identidad"
+      volverAlPremio
+      enCelular={(d) => {
+        const estado = d && reclamoDemo(d.reclamo, params.get('reclamo')).pasos.identidad;
+        return { titulo: estado === 'en_revision' || estado === 'hecho' || (estado === 'rechazado' && !corrigiendo) ? '' : 'Verifica tu identidad' };
+      }}
+    >
+      {(datos, poner) => <Identidad datos={datos} poner={poner} corrigiendo={corrigiendo} alCorregir={setCorrigiendo} />}
     </PantallaPremio>
   );
 }
 
-function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremio) => void }) {
+function Identidad({ datos, poner, corrigiendo, alCorregir }: { datos: DatosPremio; poner: (d: DatosPremio) => void; corrigiendo: boolean; alCorregir: (si: boolean) => void }) {
   const params = useSearchParams();
   const router = useRouter();
   const repo = useRepositorio();
@@ -133,6 +145,7 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
       setEnviadasEn(new Date());
       // Si toca repetir, se toman otra vez.
       setFotos({});
+      alCorregir(false);
       if (params.get('reclamo')) router.replace(`${base}/identidad`);
       poner({ actual: datos.actual, reclamo: nuevo });
     } catch (e) {
@@ -150,6 +163,7 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
       const nuevo = await repo.enviarVerificacion(boleto.id, { cedula: [] }, { biometriaAutorizada: false });
       setPersona(false);
       setPidiendo('no');
+      alCorregir(false);
       if (params.get('reclamo')) router.replace(`${base}/identidad`);
       poner({ actual: datos.actual, reclamo: nuevo });
     } catch {
@@ -157,7 +171,7 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
     }
   };
 
-  if (estado === 'en_revision')
+  if (estado === 'en_revision' && !enCelular)
     return (
       <Pagina className="cw-llena">
         <EstadoCentrado
@@ -179,7 +193,7 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
       </Pagina>
     );
 
-  if (estado === 'hecho' && reclamo.modalidadIdentidad === 'en_persona')
+  if (estado === 'hecho' && !enCelular && reclamo.modalidadIdentidad === 'en_persona')
     return (
       <Pagina className="cw-llena">
         <EstadoCentrado
@@ -195,7 +209,7 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
       </Pagina>
     );
 
-  if (estado === 'hecho')
+  if (estado === 'hecho' && !enCelular)
     return (
       <Pagina className="cw-llena">
         <div className="cw-estado" role="status">
@@ -281,6 +295,75 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
       })}
     </ul>
   );
+
+  const camara = (
+    <VisorCamara
+      abierto={visor !== null}
+      modo={visor ?? 'frente'}
+      cuenta={visor === 'frente' ? 'Foto 1 de 3' : visor === 'respaldo' ? 'Foto 2 de 3' : undefined}
+      alCerrar={() => setVisor(null)}
+      textoSalida={enCelular || visor === 'selfie' ? 'Lo hago en persona' : 'Seguir en el celular'}
+      alSalida={() => {
+        if (enCelular || visor === 'selfie') setPersona(true);
+        else setElegida('celular');
+        setVisor(null);
+      }}
+      alCapturar={(imagen, ref) => {
+        if (!visor || visor === 'qr') return;
+        const nuevas = { ...fotos, [visor]: { imagen, ref } };
+        setFotos(nuevas);
+        setVisor(null);
+        // De una foto pasa a la siguiente que falte. En celular, del frente al respaldo y de ahí a la lista, como en la app.
+        const falta = siguiente(nuevas);
+        if (falta && (!enCelular || (visor === 'frente' && falta === 'respaldo'))) abrir(falta);
+      }}
+    />
+  );
+  if (enCelular)
+    return (
+      <>
+        <IdentidadCelular
+          reclamo={reclamo}
+          numero={boleto.numero}
+          comprador={comprador}
+          rifador={rifador.nombre}
+          control={{
+            ocupada: enviando ? 'fotos' : pidiendo === 'si' ? 'persona' : null,
+            enviadasEn,
+            fallo,
+            aRepetir,
+            corrigiendo,
+            alCorregir: () => alCorregir(true),
+            imagen: (c) => fotos[c]?.imagen,
+            lista,
+            alTomar: abrir,
+            alRepetir: (c) => {
+              setFotos((f) => ({ ...f, [c]: undefined }));
+              abrir(c);
+            },
+            alEnviar: () => void enviar(),
+            autorizacion: AUTORIZACION,
+            autoriza,
+            alAutorizar: setAutoriza,
+            persona,
+            alPersona: setPersona,
+            falloPersona: pidiendo === 'error',
+            alPedirPersona: () => void verificarEnPersona(),
+            pideAutorizar: autorizando,
+            alPideAutorizar: setAutorizando,
+            alAutorizarYSeguir: () => {
+              setAutoriza(true);
+              setAutorizando(false);
+              setVisor('selfie');
+            },
+            guardado,
+            base,
+            reclamarDatos: enlaceReclamoPremio(boleto.id),
+          }}
+        />
+        {camara}
+      </>
+    );
 
   return (
     <>
@@ -480,27 +563,7 @@ function Identidad({ datos, poner }: { datos: DatosPremio; poner: (d: DatosPremi
         )}
       </Pagina>
 
-      <VisorCamara
-        abierto={visor !== null}
-        modo={visor ?? 'frente'}
-        cuenta={visor === 'frente' ? 'Foto 1 de 3' : visor === 'respaldo' ? 'Foto 2 de 3' : undefined}
-        alCerrar={() => setVisor(null)}
-        textoSalida={enCelular || visor === 'selfie' ? 'Lo hago en persona' : 'Seguir en el celular'}
-        alSalida={() => {
-          if (enCelular || visor === 'selfie') setPersona(true);
-          else setElegida('celular');
-          setVisor(null);
-        }}
-        alCapturar={(imagen, ref) => {
-          if (!visor || visor === 'qr') return;
-          const nuevas = { ...fotos, [visor]: { imagen, ref } };
-          setFotos(nuevas);
-          setVisor(null);
-          // De una foto pasa a la siguiente que falte.
-          const falta = siguiente(nuevas);
-          if (falta) abrir(falta);
-        }}
-      />
+      {camara}
 
       <Dialogo
         abierto={autorizando}

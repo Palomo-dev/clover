@@ -7,7 +7,7 @@ import { Icono } from '@/locales';
 import { RUTA, useTexto } from './piezas';
 
 /** «0427 y 0433» o «12 números». */
-function numerosDe(n: string[]): string {
+export function numerosDe(n: string[]): string {
   if (n.length > 3) return cantidad(n.length, 'número');
   return n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}` : (n[0] ?? '');
 }

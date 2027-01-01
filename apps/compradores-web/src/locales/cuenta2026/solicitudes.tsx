@@ -7,8 +7,9 @@ import type { Conversacion, Persona } from '@clover/datos-compradores';
 import { Icono } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio } from '@/datos/proveedor';
-import { textoPlano } from '../f3/chat';
+import { medirPie, textoPlano } from '../f3/chat';
 import { Av, avisar } from '../f3/comunes';
+import { Avatar, FilaConBoton, Grupo, NoCargo, Seccion, useCelular } from '../f3/celular';
 import { mensajeError } from './regalo-piezas';
 
 /** «Solicitudes», debajo del Asistente. Con una sola lleva directo al mensaje; con varias, a la lista. */
@@ -62,7 +63,7 @@ export function ListaSolicitudes({ solicitudes, elegida }: { solicitudes: Conver
 /** En lugar de la barra de escribir, hasta que la persona responda. */
 export function PieSolicitud({ nombre, ocupado, alResponder, alReportar }: { nombre: string; ocupado: boolean; alResponder: (aceptar: boolean) => void; alReportar: () => void }) {
   return (
-    <div className="cw-m-pide26" role="group" aria-label={`Solicitud de ${nombre}`}>
+    <div className="cw-m-pide26" ref={medirPie} role="group" aria-label={`Solicitud de ${nombre}`}>
       <b>¿Quieres hablar con {nombre}?</b>
       <small>No sabe que lo leíste hasta que aceptes.</small>
       <div className="cw-dos-botones26">
@@ -100,7 +101,36 @@ export function QuierenEntrar({ grupoId, alCambiar }: { grupoId: string; alCambi
     }
   };
   const lista = (c.datos ?? []).filter((p) => !resueltas.includes(p.id));
+  const celular = useCelular();
+  if (celular && c.estado === 'error') return <NoCargo titulo="No cargaron las solicitudes" alReintentar={c.recargar} />;
   if (lista.length === 0) return null;
+  if (celular) {
+    return (
+      <Seccion titulo="Quieren entrar">
+        <Grupo>
+          {lista.map((p) => (
+            <FilaConBoton
+              key={p.id}
+              avatar={<Avatar nombre={p.nombre} tam={40} foto={p.foto ?? null} />}
+              nombre={p.nombre}
+              detalle={p.ciudad}
+              href={`/compradores/${encodeURIComponent(p.alias ?? p.nombre)}?desde=mensajes`}
+              boton={
+                <>
+                  <button type="button" className="cl-btn cl-btn--secundario cl-btn--compacto" disabled={ocupado === p.id} aria-label={`No dejar entrar a ${p.nombre}`} onClick={() => void responder(p, false)}>
+                    No
+                  </button>
+                  <button type="button" className="cl-btn cl-btn--compacto" disabled={ocupado === p.id} aria-label={`Aceptar a ${p.nombre}`} onClick={() => void responder(p, true)}>
+                    Aceptar
+                  </button>
+                </>
+              }
+            />
+          ))}
+        </Grupo>
+      </Seccion>
+    );
+  }
   return (
     <div className="cw-m-tarjeta">
       <h2>Quieren entrar</h2>

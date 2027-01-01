@@ -27,10 +27,12 @@ import {
   type DatosPremio,
 } from '@/locales/f2';
 import { EntregaCombo } from '@/locales/compra2026/entrega-combo';
+import { useCelular } from '@/locales/f2/celular';
+import { PremioCelular } from '@/locales/f2/premio-celular';
 
 export default function PaginaPremio() {
   return (
-    <PantallaPremio titulo="Tu premio" hoja="Reclamar">
+    <PantallaPremio titulo="Tu premio" hoja="Reclamar" enCelular={(d) => ({ titulo: d?.reclamo.combo ? 'Tus premios' : 'Tu premio' })}>
       {(datos) => <Premio datos={datos} />}
     </PantallaPremio>
   );
@@ -39,9 +41,11 @@ export default function PaginaPremio() {
 function Premio({ datos }: { datos: DatosPremio }) {
   const params = useSearchParams();
   const ahora = useAhora();
+  const celular = useCelular();
   const reclamo = reclamoDemo(datos.reclamo, params.get('reclamo'));
   const { boleto, rifa, rifador } = datos.actual;
   if (!ahora) return null;
+  if (celular) return <PremioCelular datos={datos} reclamo={reclamo} ahora={ahora} />;
 
   const base = `/boletos/${boleto.id}/premio`;
   const variante = variantePremio(reclamo, ahora);

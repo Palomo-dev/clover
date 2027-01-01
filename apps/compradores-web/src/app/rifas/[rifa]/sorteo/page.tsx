@@ -12,7 +12,7 @@ import { BotonIcono } from '@clover/ui-web';
 import { Icono, Marco, Migas, Pagina } from '@/locales';
 import { useConsulta } from '@/datos/consulta';
 import { Cargando, Columnas, Encabezado, Esqueleto, EstadoErrorCarga, EstadoSinConexion, Tarjeta } from '@/locales/kit';
-import { useSinRed } from '@/locales/f1/comun';
+import { useMedia, useSinRed } from '@/locales/f1/comun';
 import { Datos, Filas, Franja, useAviso } from '@/locales/f2/comunes';
 import { EnlaceDato, useEstadoRevision } from '@/locales/sorteo/comun';
 import {
@@ -32,6 +32,7 @@ import {
   useNivelSorteo,
   useSorteoEnVivo,
 } from '@/locales/sorteo/sorteo';
+import { SorteoCelular } from '@/locales/sorteo/sorteo-celular';
 
 export default function PaginaSorteo() {
   const { rifa: rifaId } = useParams<{ rifa: string }>();
@@ -52,6 +53,24 @@ export default function PaginaSorteo() {
         ? 'Sorteo en vivo'
         : 'Resultado del sorteo';
   const mios = Boolean(sorteo?.tusBoletos.length);
+  const movil = useMedia('(max-width:767px)');
+
+  if (movil)
+    return (
+      <SorteoCelular
+        lectura={{ estado: vivo.estado, recargar: vivo.recargar }}
+        sorteo={sorteo}
+        rifaId={rifaId}
+        alCompartir={() => void compartir()}
+        alAviso={avisar}
+        encima={
+          <>
+            {dialogo}
+            {aviso}
+          </>
+        }
+      />
+    );
 
   return (
     <Marco

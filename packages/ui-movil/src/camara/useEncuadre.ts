@@ -3,7 +3,10 @@ import { Platform } from "react-native";
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { decode } from "jpeg-js";
+import { ANCHO_MIRADA, recorteDelMarco, type Rectangulo } from "@clover/tokens/cedula";
 import { cedulaEncuadrada } from "./cedula";
+
+export { recorteDelMarco, type Rectangulo };
 
 /** Lo que devuelve la cámara: un archivo, o en iOS la imagen que todavía está en memoria. */
 interface Foto {
@@ -17,12 +20,6 @@ declare const atob: (base64: string) => string;
 /** Lo que se usa de `CameraView`. */
 interface Camara {
   takePictureAsync: (opciones: { quality: number; shutterSound: boolean; pictureRef: true }) => Promise<unknown>;
-}
-export interface Rectangulo {
-  x: number;
-  y: number;
-  ancho: number;
-  alto: number;
 }
 
 export interface OpcionesEncuadre {
@@ -38,27 +35,6 @@ export interface OpcionesEncuadre {
 const PAUSA_MS = 350;
 /** Si la mirada en curso no termina, la foto de la persona no se queda esperando. */
 const ESPERA_MS = 1500;
-/** Lo que se mira por fuera del marco a cada lado, en anchos del marco. */
-const AIRE = 0.12;
-/** Ancho de la imagen que se mira: alcanza para ver los bordes y tarda milésimas. */
-const ANCHO_MIRADA = 240;
-
-/** El pedazo de la foto que se ve en el marco, con un poco de aire. La cámara llena su vista y recorta lo que sobra. */
-export function recorteDelMarco(foto: { width: number; height: number }, area: { ancho: number; alto: number }, marco: Rectangulo) {
-  const escala = Math.max(area.ancho / foto.width, area.alto / foto.height);
-  const ancho = marco.ancho / escala;
-  const alto = marco.alto / escala;
-  const x = (marco.x - (area.ancho - foto.width * escala) / 2) / escala;
-  const y = (marco.y - (area.alto - foto.height * escala) / 2) / escala;
-  const aire = ancho * AIRE;
-  // Un marco casi tan ancho como la pantalla deja menos aire a los lados: se recorta lo que haya.
-  const originX = Math.max(0, Math.round(x - aire));
-  const originY = Math.max(0, Math.round(y - aire));
-  return {
-    recorte: { originX, originY, width: Math.min(foto.width, Math.round(x + ancho + aire)) - originX, height: Math.min(foto.height, Math.round(y + alto + aire)) - originY },
-    marco: { x: x - originX, y: y - originY, ancho },
-  };
-}
 
 function borrar(uri: string | undefined) {
   if (!uri?.startsWith("file:")) return;

@@ -12,7 +12,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { BarraPestanas as BarraPestanasSistema, BarraSitio, Avatar, MenuSitio, useIdioma, type SeccionSitio, type Traducir } from '@clover/ui-web';
 import { useMiFoto } from '@/datos/foto-propia';
-import { useHidratado, useSesion } from '@/datos/proveedor';
+import { useSesion } from '@/datos/proveedor';
 import { useConsulta } from '@/datos/consulta';
 import { useControl, useExcluida } from '@/datos/control';
 import { Firma, Icono, Responsable } from './basicos';
@@ -295,10 +295,13 @@ export function NavSuperior({ oscuro = false }: { oscuro?: boolean }) {
 /** Cabecera de celular (56 px). `atras` y `titulo` la vuelven cabecera de paso. */
 export function CabeceraCelular({
   titulo,
+  subtitulo,
   atras,
   acciones,
 }: {
   titulo?: string;
+  /** La segunda línea de la cabecera: casi siempre, el premio. */
+  subtitulo?: string | undefined;
   atras?: string | (() => void);
   acciones?: ReactNode;
 }) {
@@ -311,12 +314,19 @@ export function CabeceraCelular({
     return (
       <header className="cl-cabecera cw-cabecera cw-solo-celular">
         {atras && (
-          <button type="button" className="cl-btn-icono" aria-label={t('Atrás')} onClick={() => (typeof atras === 'string' ? router.push(atras) : atras())}>
+          <button type="button" className="cl-btn-icono cl-btn-icono--relleno" aria-label={t('Atrás')} onClick={() => (typeof atras === 'string' ? router.push(atras) : atras())}>
             <Icono nombre="atras" />
           </button>
         )}
         {/* Sin título, el h1 lo pone la página. */}
-        {titulo ? <h1 className="cl-cabecera__titulo">{titulo}</h1> : <span className="cl-cabecera__titulo" />}
+        {titulo ? (
+          <div className="cl-cabecera__titulo">
+            <h1>{titulo}</h1>
+            {subtitulo && <small>{subtitulo}</small>}
+          </div>
+        ) : (
+          <span className="cl-cabecera__titulo" />
+        )}
         {acciones && <div className="cl-cabecera__acciones">{acciones}</div>}
       </header>
     );
@@ -361,36 +371,5 @@ export function Pie() {
         <Link href="/perfil/cuenta#datos">{t('Datos')}</Link>
       </nav>
     </footer>
-  );
-}
-
-const CLAVE_INVITACION = 'clover-invitacion-cerrada';
-
-/** Invitación a la app, solo en celular (C2, C3 y C15). Se cierra y no vuelve en la visita. */
-export function InvitacionApp() {
-  const hidratado = useHidratado();
-  const [cerrada, setCerrada] = useState(false);
-  // sessionStorage solo se lee en el cliente ya hidratado: el servidor no pinta la franja.
-  const visible = hidratado && !cerrada && window.sessionStorage.getItem(CLAVE_INVITACION) !== '1';
-  if (!visible) return null;
-  return (
-    <div className="cw-invitacion cw-solo-celular" role="complementary" aria-label="App de Clover">
-      <Firma simbolo />
-      <p>Sigue tus boletos en la app de Clover</p>
-      <a className="cl-btn cl-btn--compacto" href="#abrir-app">
-        Abrir la app
-      </a>
-      <button
-        className="cl-btn-icono"
-        type="button"
-        aria-label="Cerrar"
-        onClick={() => {
-          window.sessionStorage.setItem(CLAVE_INVITACION, '1');
-          setCerrada(true);
-        }}
-      >
-        <Icono nombre="cerrar" tam={20} />
-      </button>
-    </div>
   );
 }

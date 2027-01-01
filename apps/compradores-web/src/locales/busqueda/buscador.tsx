@@ -8,7 +8,7 @@
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { CATEGORIAS, crearBusqueda, esCodigoRifa, type Busqueda, type EstadoBusqueda, type Hallazgo } from '@clover/datos-compradores';
+import { CATEGORIAS, crearBusqueda, esCodigoRifa, sePuedeBuscar, type Busqueda, type EstadoBusqueda, type Hallazgo } from '@clover/datos-compradores';
 import { Buscador, useIdioma } from '@clover/ui-web';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import { Icono, type NombreIcono } from '../basicos';
@@ -36,9 +36,11 @@ export interface PropsBuscadorVivo {
   celular?: boolean;
   filtros?: number;
   alFiltrar?: () => void;
+  /** En la página de resultados del celular, la flecha también sale con el buscador cerrado. */
+  alVolver?: () => void;
 }
 
-export function BuscadorVivo({ className = '', q, alBuscar, alBorrar, celular = false, filtros = 0, alFiltrar }: PropsBuscadorVivo) {
+export function BuscadorVivo({ className = '', q, alBuscar, alBorrar, celular = false, filtros = 0, alFiltrar, alVolver }: PropsBuscadorVivo) {
   const { t } = useIdioma();
   const repo = useRepositorio();
   const { paraBuscar } = useLugar();
@@ -126,8 +128,8 @@ export function BuscadorVivo({ className = '', q, alBuscar, alBorrar, celular = 
       onBlur={(e) => e.relatedTarget && !caja.current?.contains(e.relatedTarget) && setAbierto(false)}
     >
       <div className="cw-bq__arriba">
-        {celular && abierto && (
-          <button type="button" className="cl-btn-icono" aria-label={t('Volver a Rifas')} onClick={volver}>
+        {celular && (abierto || alVolver) && (
+          <button type="button" className="cl-btn-icono" aria-label={t('Volver a Rifas')} onClick={abierto ? volver : alVolver}>
             <Icono nombre="atras" />
           </button>
         )}
@@ -146,6 +148,8 @@ export function BuscadorVivo({ className = '', q, alBuscar, alBorrar, celular = 
             }}
             alBuscar={(v) => {
               recordarBusqueda(v);
+              // En celular lo hallado ya está debajo: solo se guarda el teclado, como en la app.
+              if (celular) return campo()?.blur();
               cerrar();
               alBuscar(v.trim());
             }}
@@ -156,7 +160,7 @@ export function BuscadorVivo({ className = '', q, alBuscar, alBorrar, celular = 
       </div>
       {abierto && (
         <div ref={panel} id={id} className={`cw-bq__panel${unaColumna ? ' is-una' : ''}`} role="region" aria-label={t('Resultados')}>
-          {estado.paso === 'vacio' ? <Comienzo alPoner={poner} alCerrar={cerrar} conCategorias={celular} /> : <Resultado estado={estado} busqueda={busqueda} alCerrar={cerrar} />}
+          {estado.paso === 'vacio' ? <Comienzo alPoner={poner} alCerrar={cerrar} conCategorias={celular} /> : <Resultado estado={estado} busqueda={busqueda} alCerrar={cerrar} celular={celular} />}
         </div>
       )}
     </div>
@@ -189,6 +193,17 @@ function Comienzo({ alPoner, alCerrar, conCategorias }: { alPoner: (q: string, y
   const recientes = useRecientes();
   const { ciudad } = useLugar();
   const lugar = ciudad?.nombre ?? 'Cali';
+  const categorias = conCategorias && (
+    <GrupoBuscar titulo={t('Por categoría')}>
+      <div className="cw-bq-categorias">
+        {[...CATEGORIAS, 'Combos'].map((c) => (
+          <Link key={c} className="cl-chip" href={c === 'Combos' ? '/rifas?grupo=combos' : `/rifas?categoria=${encodeURIComponent(c)}`} onClick={alCerrar}>
+            {t(c)}
+          </Link>
+        ))}
+      </div>
+    </GrupoBuscar>
+  );
   return (
     <>
       <div className="cw-bq__dos">
@@ -208,6 +223,7 @@ function Comienzo({ alPoner, alCerrar, conCategorias }: { alPoner: (q: string, y
             </Lista>
           </GrupoBuscar>
         )}
+        {recientes.length > 0 && categorias}
         <GrupoBuscar titulo={t('También puedes buscar por')}>
           <Lista>
             <FilaTexto icono="ubicacion" texto={lugar} detalle="Una ciudad" alTocar={() => alPoner(lugar, true)} />
@@ -215,17 +231,7 @@ function Comienzo({ alPoner, alCerrar, conCategorias }: { alPoner: (q: string, y
             <FilaTexto icono="boleto" texto="RF-00142" detalle="El código de una rifa" alTocar={() => alPoner('RF-', false)} />
           </Lista>
         </GrupoBuscar>
-        {conCategorias && (
-          <GrupoBuscar titulo={t('Por categoría')}>
-            <div className="cw-bq-categorias">
-              {[...CATEGORIAS, 'Combos'].map((c) => (
-                <Link key={c} className="cl-chip" href={c === 'Combos' ? '/rifas?grupo=combos' : `/rifas?categoria=${encodeURIComponent(c)}`} onClick={alCerrar}>
-                  {t(c)}
-                </Link>
-              ))}
-            </div>
-          </GrupoBuscar>
-        )}
+        {recientes.length === 0 && categorias}
       </div>
       {recientes.length > 0 && <NotaBuscar icono="candado">{t('Lo que buscas se guarda solo en este navegador.')}</NotaBuscar>}
     </>
@@ -253,7 +259,7 @@ export function FalloBuscar({ alReintentar, alVerTodas }: { alReintentar: () => 
   );
 }
 
-function Resultado({ estado, busqueda, alCerrar }: { estado: Exclude<EstadoBusqueda, { paso: 'vacio' }>; busqueda: Busqueda; alCerrar: () => void }) {
+function Resultado({ estado, busqueda, alCerrar, celular }: { estado: Exclude<EstadoBusqueda, { paso: 'vacio' }>; busqueda: Busqueda; alCerrar: () => void; celular: boolean }) {
   const { t } = useIdioma();
   const router = useRouter();
   if (estado.paso === 'fallo')
@@ -270,7 +276,7 @@ function Resultado({ estado, busqueda, alCerrar }: { estado: Exclude<EstadoBusqu
     return (
       <>
         <NotaSinConexion />
-        <Hallado h={estado.hallazgo} q={estado.q} busqueda={busqueda} alCerrar={alCerrar} sinRed />
+        <Hallado h={estado.hallazgo} q={estado.q} busqueda={busqueda} alCerrar={alCerrar} celular={celular} sinRed />
         <button type="button" className="cl-btn cl-btn--secundario cw-bq__reintentar" onClick={busqueda.reintentar}>
           {t('Volver a intentar')}
         </button>
@@ -293,20 +299,22 @@ function Resultado({ estado, busqueda, alCerrar }: { estado: Exclude<EstadoBusqu
         </div>
       </>
     );
-  return <Hallado h={h} q={estado.q} busqueda={busqueda} alCerrar={alCerrar} esperando={estado.paso === 'buscando'} />;
+  return <Hallado h={h} q={estado.q} busqueda={busqueda} alCerrar={alCerrar} celular={celular} esperando={estado.paso === 'buscando'} />;
 }
 
 interface PropsHallado {
   h: Hallazgo;
   q: string;
-  busqueda: Busqueda;
+  /** Para repetir tal como está y para seguir; donde no hay nada de eso, no va. */
+  busqueda?: Pick<Busqueda, 'tal' | 'siguiendo'>;
   alCerrar: () => void;
   sinRed?: boolean;
   /** Llega lo nuevo: se sigue viendo lo anterior. */
   esperando?: boolean;
+  celular?: boolean;
 }
 
-function Hallado({ h, q, busqueda, alCerrar, sinRed, esperando }: PropsHallado) {
+export function Hallado({ h, q, busqueda, alCerrar, sinRed, esperando, celular }: PropsHallado) {
   const { t } = useIdioma();
   const asistente = useHrefAsistente();
   const { palabras, rifas, rifadores, parecidas } = h;
@@ -344,7 +352,10 @@ function Hallado({ h, q, busqueda, alCerrar, sinRed, esperando }: PropsHallado) 
   const nada = rifas.total + rifadores.total === 0;
   const [unico] = rifas.total === 0 && rifadores.total === 1 ? rifadores.items : [];
   const deVerdad = parecidas?.son === 'parecidas';
+  // En celular el botón sale solo si hay más que ver, como en la app.
+  const verTodo = !celular || (!esperando && sePuedeBuscar(buscado) && (rifas.total > rifas.items.length || rifadores.total > rifadores.items.length || (rifas.total > 0 && rifadores.total > 0)));
   const hayParecidas = Boolean(parecidas && parecidas.rifas.length + parecidas.rifadores.length);
+  const rifadoresParecidos = parecidas && parecidas.rifadores.length > 0 && <GrupoBuscar titulo={t(deVerdad ? 'Rifadores parecidos' : 'Otros rifadores')}>{listaRifadores(parecidas.rifadores)}</GrupoBuscar>;
   return (
     <>
       <p className="cl-solo-lector" role="status">
@@ -368,7 +379,7 @@ function Hallado({ h, q, busqueda, alCerrar, sinRed, esperando }: PropsHallado) 
         </div>
       )}
       <div className="cw-bq__dos" aria-busy={esperando || undefined}>
-        {unico && unico.rifasEnVenta === 0 && !sinRed ? (
+        {unico && unico.rifasEnVenta === 0 && !sinRed && busqueda ? (
           <GrupoBuscar titulo={t('Rifadores')}>
             <RifadorSinRifas r={unico} alSeguir={busqueda.siguiendo} alAbrir={elegido} />
           </GrupoBuscar>
@@ -376,16 +387,17 @@ function Hallado({ h, q, busqueda, alCerrar, sinRed, esperando }: PropsHallado) 
           rifadores.items.length > 0 && <GrupoBuscar titulo={t('Rifadores')}>{listaRifadores(rifadores.items)}</GrupoBuscar>
         )}
         {rifas.items.length > 0 && <GrupoBuscar titulo={t('Rifas')}>{listaRifas(rifas.items)}</GrupoBuscar>}
-        {parecidas && parecidas.rifadores.length > 0 && <GrupoBuscar titulo={t(deVerdad ? 'Rifadores parecidos' : 'Otros rifadores')}>{listaRifadores(parecidas.rifadores)}</GrupoBuscar>}
+        {!celular && rifadoresParecidos}
         {parecidas && parecidas.rifas.length > 0 && <GrupoBuscar titulo={t(deVerdad ? 'Rifas parecidas' : 'Otras rifas')}>{listaRifas(parecidas.rifas)}</GrupoBuscar>}
+        {celular && rifadoresParecidos}
       </div>
-      {h.corregido && !esperando && (
+      {h.corregido && !esperando && busqueda && (
         <button type="button" className="cl-enlace cw-bq__tal" onClick={busqueda.tal}>
           {`${t('Buscar')} «${q}» ${t('tal como está')}`}
         </button>
       )}
-      {!nada && !sinRed && (
-        <Link className="cl-btn cw-bq__todo" href={hrefResultados(buscado)} onClick={elegido}>
+      {!nada && !sinRed && verTodo && (
+        <Link className="cl-btn cw-bq__todo" href={`${hrefResultados(buscado)}${celular && !rifas.total ? '&ver=rifadores' : ''}`} onClick={elegido}>
           {`${t('Ver todo lo de')} «${buscado}»`}
           <Icono nombre="adelante" tam={16} />
         </Link>

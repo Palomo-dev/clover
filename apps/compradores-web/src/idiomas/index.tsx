@@ -124,7 +124,7 @@ const paginaTraducida = (ruta: string): boolean => /^\/compra\//.test(ruta) || /
 
 /** Pantallas que ya están en los tres idiomas. Las demás lo dicen arriba. */
 export function traducida(ruta: string): boolean {
-  return paginaTraducida(ruta) || ruta === '/rifas' || /^\/rifas\/(?!para-ti$)[^/]+$/.test(ruta) || ruta === '/perfil/idioma' || ruta === '/ayuda' || /^\/perfil\/control(\/|$)/.test(ruta);
+  return paginaTraducida(ruta) || ruta === '/rifas' || /^\/rifas\/(?!para-ti$)[^/]+$/.test(ruta) || ruta === '/perfil/idioma' || ruta === '/ayuda' || /^\/pais\/[^/]+$/.test(ruta) || /^\/perfil\/control(\/|$)/.test(ruta);
 }
 
 const SIGUE: Record<'en' | 'pt', string> = {

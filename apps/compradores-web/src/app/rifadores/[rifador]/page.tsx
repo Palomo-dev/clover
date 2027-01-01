@@ -4,7 +4,7 @@
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
-import { fecha, miles, type EntregaRifador, type Rifa, type RifaPasada, type Rifador, type Video } from '@clover/datos-compradores';
+import { ErrorDatos, fecha, miles, type EntregaRifador, type Rifa, type RifaPasada, type Rifador, type Video } from '@clover/datos-compradores';
 import { useConsulta, useDemo } from '@/datos/consulta';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
 import type { NombreIcono } from '@clover/tokens/iconos';
@@ -13,6 +13,8 @@ import { Icono, Marco, Migas, Pagina, type Pestana } from '@/locales';
 import { EstadoCentrado, EstadoErrorCarga, FotoRifa, TarjetaDeRifa } from '@/locales/kit';
 import { Av, Avisos, avisar, compartir, Confirmar, conPunto, Insignia, MenuMas, Modal } from '@/locales/f3/comunes';
 import { CabezaPerfil, EsqueletoPerfil, FilaPerfil, PerfilBloqueado } from '@/locales/f3/perfil-publico';
+import { useCelular } from '@/locales/f3/celular';
+import { FilasRevision, MarcoPerfil, PerfilCargando, PerfilNoCargo, PerfilNoEsta, RifadorCelular, SeccionesRifador } from '@/locales/f3/perfiles-celular';
 import { DialogoReportar, useReportar } from '@/locales/f3/reportar';
 import { EnlaceDocumento } from '@/datos/documentos';
 
@@ -46,6 +48,16 @@ export default function PerfilRifador() {
     [id],
   );
 
+  if (useCelular()) {
+    if (c.estado === 'listo') return <Perfil datos={c.datos} vacio={demo === 'vacio'} enCelular={activa} />;
+    const noEsta = c.estado === 'error' && c.error instanceof ErrorDatos && c.error.codigo === 'no_encontrado';
+    return (
+      <MarcoPerfil activa={activa} respaldo={`/${activa}`}>
+        {c.estado === 'cargando' ? <PerfilCargando /> : noEsta ? <PerfilNoEsta texto="El rifador cerró su cuenta en Clover." /> : <PerfilNoCargo alReintentar={c.recargar} />}
+      </MarcoPerfil>
+    );
+  }
+
   return (
     <Marco activa={activa} pie celular={{ titulo: 'Rifador', atras: () => window.history.back() }}>
       <Pagina className="cw-llena">
@@ -69,7 +81,7 @@ export default function PerfilRifador() {
   );
 }
 
-function Perfil({ datos, vacio }: { datos: DatosPerfil; vacio: boolean }) {
+function Perfil({ datos, vacio, enCelular }: { datos: DatosPerfil; vacio: boolean; /** Pestaña de la que se llegó: con ella sale la versión de la app. */ enCelular?: Pestana }) {
   const { rifador } = datos;
   const activas = vacio ? [] : datos.activas;
   const pasadas = vacio ? [] : datos.pasadas;
@@ -87,6 +99,7 @@ function Perfil({ datos, vacio }: { datos: DatosPerfil; vacio: boolean }) {
   const [queRevisamos, setQueRevisamos] = useState(false);
   const [dejar, setDejar] = useState(false);
   const [bloquear, setBloquear] = useState(false);
+  const [preguntaDesbloquear, setPreguntaDesbloquear] = useState(false);
   const [bloqueadoElegido, setBloqueado] = useState<boolean | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -129,6 +142,96 @@ function Perfil({ datos, vacio }: { datos: DatosPerfil; vacio: boolean }) {
   const cifra = (n: number) => (sinEntregas && vacio ? '0' : miles(n));
 
   const cuenta = (hacer: () => void) => () => (comprador ? hacer() : router.push(volver));
+
+  const capas = (
+    <>
+      <Modal
+        abierto={queRevisamos}
+        alCerrar={() => setQueRevisamos(false)}
+        titulo="Qué revisamos"
+        ancho={520}
+        pie={
+          <button type="button" className="cl-btn" onClick={() => setQueRevisamos(false)}>
+            Entendido
+          </button>
+        }
+      >
+        {enCelular ? (
+          <FilasRevision filas={QUE_REVISAMOS_APP} />
+        ) : (
+          <>
+            {QUE_REVISAMOS.map((q) => (
+              <FilaPerfil key={q.titulo} icono={q.icono} titulo={q.titulo} apoyo={q.apoyo} despues={<Icono nombre="check" tam={20} />} />
+            ))}
+            <p className="cw-m-letra cw-p-aire">La insignia la pone Clover; el rifador no puede agregarla ni quitarla.</p>
+          </>
+        )}
+      </Modal>
+      <Confirmar
+        abierto={dejar}
+        alCerrar={() => setDejar(false)}
+        titulo={`¿Dejar de seguir a ${rifador.nombre}?`}
+        texto="Sus videos nuevos dejarán de aparecer primero en Descubrir."
+        confirmar={{ texto: 'Dejar de seguir', alElegir: () => void seguir(false) }}
+        ocupado={ocupado}
+      />
+      <Confirmar
+        abierto={bloquear}
+        alCerrar={() => setBloquear(false)}
+        titulo={`¿Bloquear a ${rifador.nombre}?`}
+        texto={enCelular ? 'No podrá escribirte. Tus boletos siguen vigentes y sus rifas se siguen viendo en el catálogo.' : 'No podrá escribirte. No le avisamos.'}
+        peligro
+        confirmar={{
+          texto: 'Bloquear',
+          alElegir: async () => {
+            setBloquear(false);
+            try {
+              await repo.bloquear(rifador.id);
+              setBloqueado(true);
+              if (enCelular) avisar(conPunto(`Bloqueaste a ${rifador.nombre}`));
+            } catch {
+              avisar('No pudimos bloquear este perfil. Intenta de nuevo.', 'error');
+            }
+          },
+        }}
+      />
+      <Confirmar
+        abierto={preguntaDesbloquear}
+        alCerrar={() => setPreguntaDesbloquear(false)}
+        titulo={`¿Desbloquear a ${rifador.nombre}?`}
+        texto="Podrá volver a escribirte según tu privacidad."
+        confirmar={{
+          texto: 'Desbloquear',
+          alElegir: () => {
+            setPreguntaDesbloquear(false);
+            void desbloquear();
+          },
+        }}
+      />
+    </>
+  );
+
+  if (enCelular)
+    return (
+      <RifadorCelular
+        rifador={rifador}
+        activa={enCelular}
+        seguidores={seguidores}
+        siguiendo={siguiendo}
+        bloqueado={bloqueado}
+        ocupado={ocupado}
+        alSeguir={() => void seguir(true)}
+        alDejar={() => setDejar(true)}
+        alEscribir={() => void escribirle()}
+        alCompartir={() => void compartir(`/rifadores/${rifador.id}`, rifador.nombre)}
+        alReportar={cuenta(() => reportar('perfil', rifador.id))}
+        alBloquear={cuenta(() => setBloquear(true))}
+        alDesbloquear={() => setPreguntaDesbloquear(true)}
+        alVerRevision={() => setQueRevisamos(true)}
+        secciones={<Secciones rifador={rifador} activas={activas} pasadas={pasadas} videos={videos} entregas={entregas} totalRifas={vacio ? 0 : rifador.rifasRealizadas} />}
+        capas={capas}
+      />
+    );
 
   return (
     <>
@@ -203,53 +306,11 @@ function Perfil({ datos, vacio }: { datos: DatosPerfil; vacio: boolean }) {
               <Icono nombre="adelante" tam={20} />
             </button>
           )}
-          <Secciones activas={activas} pasadas={pasadas} videos={videos} entregas={entregas} totalRifas={vacio ? 0 : rifador.rifasRealizadas} />
+          <Secciones rifador={rifador} activas={activas} pasadas={pasadas} videos={videos} entregas={entregas} totalRifas={vacio ? 0 : rifador.rifasRealizadas} />
         </>
       )}
 
-      <Modal
-        abierto={queRevisamos}
-        alCerrar={() => setQueRevisamos(false)}
-        titulo="Qué revisamos"
-        ancho={520}
-        pie={
-          <button type="button" className="cl-btn" onClick={() => setQueRevisamos(false)}>
-            Entendido
-          </button>
-        }
-      >
-        {QUE_REVISAMOS.map((q) => (
-          <FilaPerfil key={q.titulo} icono={q.icono} titulo={q.titulo} apoyo={q.apoyo} despues={<Icono nombre="check" tam={20} />} />
-        ))}
-        <p className="cw-m-letra cw-p-aire">La insignia la pone Clover; el rifador no puede agregarla ni quitarla.</p>
-      </Modal>
-      <Confirmar
-        abierto={dejar}
-        alCerrar={() => setDejar(false)}
-        titulo={`¿Dejar de seguir a ${rifador.nombre}?`}
-        texto="Sus videos nuevos dejarán de aparecer primero en Descubrir."
-        confirmar={{ texto: 'Dejar de seguir', alElegir: () => void seguir(false) }}
-        ocupado={ocupado}
-      />
-      <Confirmar
-        abierto={bloquear}
-        alCerrar={() => setBloquear(false)}
-        titulo={`¿Bloquear a ${rifador.nombre}?`}
-        texto="No podrá escribirte. No le avisamos."
-        peligro
-        confirmar={{
-          texto: 'Bloquear',
-          alElegir: async () => {
-            setBloquear(false);
-            try {
-              await repo.bloquear(rifador.id);
-              setBloqueado(true);
-            } catch {
-              avisar('No pudimos bloquear este perfil. Intenta de nuevo.', 'error');
-            }
-          },
-        }}
-      />
+      {capas}
     </>
   );
 }
@@ -259,6 +320,9 @@ const QUE_REVISAMOS: { icono: NombreIcono; titulo: string; apoyo: string }[] = [
   { icono: 'documento', titulo: 'Registro mercantil', apoyo: 'Empresa activa' },
   { icono: 'tarjeta', titulo: 'Cuenta bancaria', apoyo: 'A nombre de la empresa' },
 ];
+
+/** Los íconos de la app, para celular. */
+const QUE_REVISAMOS_APP = QUE_REVISAMOS.map((q, i) => ({ ...q, icono: (['cedula', 'documento', 'banco'] as const)[i] ?? q.icono }));
 
 const SECCIONES = [
   { clave: 'rifas', etiqueta: 'Rifas' },
@@ -287,8 +351,9 @@ function useSeccion(): [Seccion, (s: Seccion) => void] {
   ];
 }
 
-function Secciones({ activas, pasadas, videos, entregas, totalRifas }: { activas: Rifa[]; pasadas: RifaPasada[]; videos: Video[]; entregas: EntregaRifador[]; totalRifas: number }) {
+function Secciones({ rifador, activas, pasadas, videos, entregas, totalRifas }: { rifador: Rifador; activas: Rifa[]; pasadas: RifaPasada[]; videos: Video[]; entregas: EntregaRifador[]; totalRifas: number }) {
   const repo = useRepositorio();
+  const celular = useCelular();
   const [seccion, setSeccion] = useSeccion();
   const [todas, setTodas] = useState(false);
   const { comprador } = useSesion();
@@ -309,6 +374,9 @@ function Secciones({ activas, pasadas, videos, entregas, totalRifas }: { activas
       avisar('No pudimos guardar el cambio. Intenta de nuevo.', 'error');
     }
   };
+
+  if (celular)
+    return <SeccionesRifador opciones={SECCIONES} seccion={seccion} alCambiar={setSeccion} rifador={rifador} activas={activas} pasadas={pasadas} videos={videos} entregas={entregas} guardada={guardada} alGuardar={(id) => void guardar(id)} />;
 
   return (
     <>

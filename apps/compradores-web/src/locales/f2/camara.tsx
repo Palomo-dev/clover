@@ -11,10 +11,12 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { createPortal } from 'react-dom';
 import { falloDeFoto, type FalloFoto } from '@clover/datos-compradores';
 import { ASI_ES_LA_SELFIE, avisoVida } from '@clover/tokens/prueba-vida';
-import { cuadroNitido, usePruebaVida } from '@clover/ui-web';
+import { cuadroNitido, useEncuadre, usePruebaVida } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
 import { Icono } from '@/locales';
 import { EstadoCentrado } from '@/locales/kit';
+import { PermisoCamaraCelular, VistaCamaraCelular } from './camara-celular';
+import { useCelular } from './celular';
 import { useCapa } from './modal';
 
 export type ModoCamara = 'frente' | 'respaldo' | 'selfie' | 'qr';
@@ -33,6 +35,11 @@ const GUIAS: Record<ModoCamara, string> = {
 };
 const SIN_LECTOR = 'Este navegador no lee códigos QR. Escribe el código del talón';
 
+/** Lo que se espera desde que se reconoce el código de la cédula hasta tomar la foto, para que la mano quede quieta. */
+const QUIETO_MS = 900;
+/** En celular: lo que se ve «Se lee bien» antes de seguir sola. */
+const LISTO_MS = 700;
+
 type Estado = 'mirando' | 'permiso' | 'pidiendo' | 'visor' | 'revision' | 'negado';
 
 const ICONO_HACIA = { izquierda: 'atras', derecha: 'adelante', cerca: 'mas' } as const;
@@ -48,6 +55,15 @@ function blobDe(dataUrl: string): Blob {
 interface Detector {
   detect(fuente: HTMLVideoElement): Promise<{ rawValue: string }[]>;
 }
+/** El lector de códigos del navegador, cuando lo tiene. */
+const lectorDe = (formato: 'qr_code' | 'pdf417'): Detector | null => {
+  const Clase = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
+  try {
+    return Clase ? new Clase({ formats: [formato] }) : null;
+  } catch {
+    return null;
+  }
+};
 
 /** Si falta pedir el permiso. Sin la consulta de permisos (Firefox, Safari) se pide de una vez. */
 async function faltaPermiso(): Promise<boolean> {
@@ -101,6 +117,13 @@ export function VisorCamara({
   /** La selfie arranca cuando la persona ya leyó cómo es. */
   const [empezo, setEmpezo] = useState(false);
 
+  const celular = useCelular() && !integrada;
+  /** En celular, el respaldo se toma solo cuando se reconoce su código de barras; si esa foto no sirvió, la toma la persona. */
+  const [detectada, setDetectada] = useState(false);
+  const [sola, setSola] = useState(true);
+  /** `null`: la cámara no tiene linterna o el navegador no la maneja. */
+  const [linterna, setLinterna] = useState<boolean | null>(null);
+
   const apagar = useCallback(() => {
     flujo.current?.getTracks().forEach((t) => t.stop());
     flujo.current = null;
@@ -124,6 +147,8 @@ export function VisorCamara({
         });
         if (!vigente) return s.getTracks().forEach((t) => t.stop());
         flujo.current = s;
+        const capacidades = s.getVideoTracks?.()[0]?.getCapabilities?.() as { torch?: boolean } | undefined;
+        setLinterna(capacidades?.torch ? false : null);
         setEstado('visor');
       } catch {
         if (vigente) setEstado('negado');
@@ -196,13 +221,12 @@ export function VisorCamara({
   // Lector de QR del navegador (BarcodeDetector) cuando existe.
   useEffect(() => {
     if (!abierto || modo !== 'qr' || estado !== 'visor') return;
-    const Clase = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
-    if (!Clase) {
+    const detector = lectorDe('qr_code');
+    if (!detector) {
       const t = window.setTimeout(() => setAviso(SIN_LECTOR), 0);
       return () => window.clearTimeout(t);
     }
     if (!video.current) return;
-    const detector = new Clase({ formats: ['qr_code'] });
     const t = window.setInterval(async () => {
       if (!video.current) return;
       try {
@@ -215,7 +239,37 @@ export function VisorCamara({
     return () => window.clearInterval(t);
   }, [abierto, modo, estado, alLeerQr]);
 
+  // El código de barras de la cédula, si el navegador lo lee.
+  useEffect(() => {
+    if (!celular || !abierto || modo !== 'respaldo' || estado !== 'visor' || !sola || detectada) return;
+    const detector = lectorDe('pdf417');
+    if (!detector) return;
+    const t = window.setInterval(() => {
+      if (video.current) detector.detect(video.current).then(([leido]) => leido && setDetectada(true), () => undefined);
+    }, 400);
+    return () => window.clearInterval(t);
+  }, [celular, abierto, modo, estado, sola, detectada]);
+  useEffect(() => {
+    if (!detectada || estado !== 'visor') return;
+    const t = window.setTimeout(capturar, QUIETO_MS);
+    return () => window.clearTimeout(t);
+  }, [detectada, estado, capturar]);
+
+  const encuadrada = useEncuadre(celular && abierto && (modo === 'frente' || modo === 'respaldo') && estado === 'visor', () => video.current, () => video.current?.parentElement?.querySelector('.cb-cam__marco') ?? null);
+  useEffect(() => {
+    if (encuadrada) navigator.vibrate?.(15);
+  }, [encuadrada]);
+
+  const alternarLinterna = () => {
+    const pista = flujo.current?.getVideoTracks()[0];
+    const nueva = !linterna;
+    pista?.applyConstraints({ advanced: [{ torch: nueva } as MediaTrackConstraintSet] }).then(() => setLinterna(nueva), () => setLinterna(null));
+  };
+
   const reiniciar = () => {
+    setDetectada(false);
+    setSola(true);
+    setLinterna(null);
     apagar();
     turno.current += 1;
     setEstado('mirando');
@@ -239,6 +293,8 @@ export function VisorCamara({
   const otra = () => {
     turno.current += 1;
     setFoto(null);
+    setDetectada(false);
+    setSola(false);
     if (modo === 'selfie') repetirVida();
     else setEstado('visor');
   };
@@ -251,6 +307,23 @@ export function VisorCamara({
   const sinRevisar = deCedula && foto !== null && (fallo?.motivo === 'conexion' || fallo?.motivo === 'otro');
   const paso = vida.fase === 'paso' ? vida : null;
   const guiaVida = avisoVida(vida);
+
+  const usar = () => {
+    if (!ref || !foto) return;
+    reiniciar();
+    alCapturar?.(foto, ref);
+  };
+  // En celular, la cédula que sirve sigue sola, como en la app.
+  const alUsar = useRef(usar);
+  useEffect(() => {
+    alUsar.current = usar;
+  });
+  const sigue = celular && deCedula && ref !== undefined;
+  useEffect(() => {
+    if (!sigue) return;
+    const t = window.setTimeout(() => alUsar.current(), LISTO_MS);
+    return () => window.clearTimeout(t);
+  }, [sigue]);
 
   // La barra espaciadora toma la foto desde cualquier parte, salvo sobre otro botón.
   useEffect(() => {
@@ -267,6 +340,47 @@ export function VisorCamara({
   if (!abierto) return null;
 
   const botonSalida = textoSalida && alSalida;
+  if (celular) {
+    const permiso = estado === 'permiso' || estado === 'negado';
+    return (
+      <Capa celular clara={permiso} idTitulo={idTitulo} alCerrar={cerrar}>
+        {permiso ? (
+          <PermisoCamaraCelular
+            id={idTitulo}
+            negado={estado === 'negado'}
+            qr={modo === 'qr'}
+            salida={botonSalida ? { texto: textoSalida === 'Lo hago en persona' ? 'Prefiero verificarme en persona' : textoSalida, alTocar: salir } : undefined}
+            alPedir={pedir}
+            alAhoraNo={modo === 'qr' && botonSalida ? salir : cerrar}
+            alCerrar={cerrar}
+          />
+        ) : (
+          <VistaCamaraCelular
+            id={idTitulo}
+            modo={modo}
+            video={<video ref={video} className={modo === 'selfie' ? 'is-espejo' : undefined} muted playsInline aria-hidden="true" />}
+            lista={estado === 'visor'}
+            foto={quieta ? foto : null}
+            fallo={fallo}
+            sirve={ref !== undefined}
+            sinRevisar={sinRevisar}
+            sola={detectada}
+            encuadrada={encuadrada}
+            linterna={linterna === null ? null : { encendida: linterna, alTocar: alternarLinterna }}
+            aviso={aviso}
+            vida={{ aviso: guiaVida, empezo, hechos: paso?.hechos ?? 0, total: paso?.total ?? 4 }}
+            salida={botonSalida ? { texto: textoSalida, alTocar: salir, fotos: para === 'registro' } : undefined}
+            alCerrar={cerrar}
+            alTomar={capturar}
+            alRepetir={otra}
+            alRevisar={() => foto && void revisar(foto)}
+            alEmpezar={() => setEmpezo(true)}
+            alUsar={usar}
+          />
+        )}
+      </Capa>
+    );
+  }
   if (estado === 'permiso' || estado === 'negado')
     return (
       <Capa clara idTitulo={idTitulo} alCerrar={cerrar}>
@@ -409,10 +523,7 @@ export function VisorCamara({
               <button
                 type="button"
                 className="cl-btn cl-btn--compra"
-                onClick={() => {
-                  reiniciar();
-                  alCapturar?.(foto, ref);
-                }}
+                onClick={usar}
               >
                 <Icono nombre="check" />
                 Usar esta
@@ -449,10 +560,10 @@ export function VisorCamara({
   );
 }
 
-function Capa({ clara, idTitulo, alCerrar, children }: { clara?: boolean; idTitulo: string; alCerrar: () => void; children: ReactNode }) {
+function Capa({ clara, celular, idTitulo, alCerrar, children }: { clara?: boolean; celular?: boolean; idTitulo: string; alCerrar: () => void; children: ReactNode }) {
   const caja = useCapa(true, alCerrar);
   return createPortal(
-    <div ref={caja} className={`cl-app cw-camara${clara ? ' cw-camara--clara' : ''}`} role="dialog" aria-modal="true" aria-labelledby={idTitulo} tabIndex={-1}>
+    <div ref={caja} className={celular ? `cl-app cb-cam${clara ? ' cb-cam--clara' : ''}` : `cl-app cw-camara${clara ? ' cw-camara--clara' : ''}`} role="dialog" aria-modal="true" aria-labelledby={idTitulo} tabIndex={-1}>
       {children}
     </div>,
     document.body,

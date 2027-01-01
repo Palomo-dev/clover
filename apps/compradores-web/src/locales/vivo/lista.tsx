@@ -7,7 +7,7 @@ import { diaConSemana, hora12, miles, tituloEspera, type ListaVivos, type VivoPr
 import { Avatar, Icono, useIdioma } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { obtenerRepositorio, useSesion } from '@/datos/proveedor';
-import { useAhora } from '@/locales/f1/comun';
+import { useAhora, useMedia } from '@/locales/f1/comun';
 import { useAviso } from '@/locales/f2/comunes';
 import { HojaEntrar } from './hojas';
 import { ChipVivo, FotoVivo, rutaVivo } from './piezas';
@@ -26,11 +26,31 @@ function Proximo({ vivo, alPedirCuenta, alFallar }: { vivo: VivoProximo; alPedir
   const { comprador } = useSesion();
   const recordar = useRecordarVivo(vivo.rifa.id, vivo.recordar ?? false);
   const dia = t(diaConSemana(vivo.programadoPara));
+  const celular = useMedia('(max-width: 767px)');
   const alRecordar = async () => {
     if (!comprador) return alPedirCuenta(vivo.rifa.id);
     const fallo = await recordar.alternar();
     if (fallo) alFallar(fallo);
   };
+  // En celular, como en la app: la fila entera abre el en vivo y el recordatorio va debajo, con su campana.
+  if (celular)
+    return (
+      <li>
+        <Link href={rutaVivo(vivo.rifa.id)}>
+          <Avatar nombre={vivo.rifador.nombre} rifador decorativo {...(vivo.rifador.foto ? { imagen: vivo.rifador.foto } : {})} />
+          <span>
+            <b translate="no">{vivo.rifa.nombre}</b>
+            <time dateTime={vivo.programadoPara}>{`${dia.charAt(0).toUpperCase()}${dia.slice(1)}, ${t(hora12(vivo.programadoPara))}`}</time>
+          </span>
+          <Icono nombre="adelante" tamano={20} />
+        </Link>
+        <button type="button" className={`cl-btn cl-btn--${recordar.activo ? 'suave' : 'secundario'} cl-btn--compacto`} aria-pressed={recordar.activo} disabled={recordar.ocupado} onClick={() => void alRecordar()}>
+          <Icono nombre={recordar.activo ? 'check' : 'notificaciones'} tamano={20} />
+          {t(recordar.activo ? 'Te lo recordamos' : 'Recordarme')}
+          <span className="cl-oculto">: {vivo.rifa.nombre}</span>
+        </button>
+      </li>
+    );
   return (
     <li>
       <Avatar nombre={vivo.rifador.nombre} rifador decorativo {...(vivo.rifador.foto ? { imagen: vivo.rifador.foto } : {})} />

@@ -14,3 +14,4 @@ export { formatearEntero, porcentaje, iniciales } from "../utilidades/formato";
 export { Ilustracion, type IlustracionProps } from "./Ilustracion";
 export { usePruebaVida } from "./usePruebaVida";
 export { cuadroNitido } from "./cuadroNitido";
+export { useEncuadre } from "./useEncuadre";

@@ -15,6 +15,7 @@
     "./patron": "./src/patron.ts",
     "./categorias": "./src/categorias.ts",
     "./prueba-vida": "./src/prueba-vida.ts",
+    "./cedula": "./src/cedula.ts",
     "./fotos": "./src/fotos.ts",
     "./red": "./src/red.ts",
     "./css/tokens.css": "./css/tokens.css",

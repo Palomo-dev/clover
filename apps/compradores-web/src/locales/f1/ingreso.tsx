@@ -14,11 +14,11 @@ import {
   type Comprador,
   type TipoDocumento,
 } from '@clover/datos-compradores';
-import { Campo, Casilla, Entrada, Icono } from '@clover/ui-web';
+import { BarraPasos, Campo, Casilla, Entrada, Icono, Segmentado } from '@clover/ui-web';
 import { useIngresoCelular } from '@/datos/ingreso-celular';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
-import { Aviso } from './comun';
-import { PasosMovil } from './compra';
+import { AvisoLinea, Boton, Enlace, TituloGrande } from '@/locales/cuenta-celular/piezas';
+import { Aviso, useMedia } from './comun';
 
 export type PasoIngreso = 'contacto' | 'codigo' | 'datos';
 
@@ -162,6 +162,7 @@ export function FormularioIngreso({
   alCuentaNueva,
   medioInicial,
   retomada,
+  arriba,
 }: {
   pasoInicial?: PasoIngreso;
   /** Paso controlado desde fuera (el atrás del encabezado de celular). */
@@ -179,7 +180,10 @@ export function FormularioIngreso({
   medioInicial?: 'celular' | 'correo';
   /** Ya confirmó su código otra vez y le faltaron los datos: no se le pide de nuevo. */
   retomada?: Pick<Comprador, 'correo' | 'celular'>;
+  /** En celular, encima de los pasos: el tiempo que le queda a la reserva. */
+  arriba?: ReactNode;
 }) {
+  const movil = useMedia('(max-width: 767px)');
   const repo = useRepositorio();
   const { marcarIngreso, refrescar } = useSesion();
   const uid = useId();
@@ -233,7 +237,8 @@ export function FormularioIngreso({
       return;
     }
     setErrorContacto(undefined);
-    if (!enCompra && !datos.mayor) {
+    // En celular, como en la app, la mayoría de edad se declara al crear la cuenta.
+    if (!enCompra && !movil && !datos.mayor) {
       setErroresDatos({ mayor: ERRORES.mayor });
       document.getElementById(`${uid}-mayor`)?.focus();
       return;
@@ -283,7 +288,7 @@ export function FormularioIngreso({
       if (e instanceof ErrorDatos && e.codigo === 'codigo_invalido') {
         const quedan = intentos - 1;
         setIntentos(quedan);
-        setErrorCodigo(quedan <= 0 ? ERRORES.intentos : ERRORES.codigo(quedan));
+        setErrorCodigo(quedan <= 0 ? ERRORES.intentos : movil ? ERRORES.codigo(quedan).replace('Ese no es.', 'El código no es correcto.') : ERRORES.codigo(quedan));
       } else if (e instanceof ErrorDatos && e.codigo === 'reserva_vencida') {
         setErrorCodigo(ERRORES.vencido);
       } else setErrorRed(motivo(e));
@@ -323,7 +328,13 @@ export function FormularioIngreso({
   };
 
   const numeroPaso = paso === 'contacto' ? 1 : paso === 'codigo' ? 2 : 3;
-  const titulo = (p: PasoIngreso, texto: string, apoyo: string) => (
+  const titulo = (p: PasoIngreso, texto: string, apoyo: string) => movil ? (
+    <div id={`${uid}-titulo-${p}`} tabIndex={-1} className="ca-ingreso__titulo">
+      <TituloGrande nivel={2} detalle={apoyo}>
+        {texto}
+      </TituloGrande>
+    </div>
+  ) : (
     <>
       <h1 id={`${uid}-titulo-${p}`} tabIndex={-1}>
         {texto}
@@ -331,7 +342,7 @@ export function FormularioIngreso({
       <p className="cw-com__apoyo">{apoyo}</p>
     </>
   );
-  const avisoRed = errorRed && <Aviso tipo="error">{errorRed}</Aviso>;
+  const avisoRed = errorRed && (movil ? <AvisoLinea tono="alerta" icono="alerta">{errorRed}</AvisoLinea> : <Aviso tipo="error">{errorRed}</Aviso>);
   const casilla = (clave: 'mayor' | 'terminos' | 'datos', texto: ReactNode) => (
     <Casilla
       id={`${uid}-${clave}`}
@@ -346,7 +357,7 @@ export function FormularioIngreso({
       {texto}
     </Casilla>
   );
-  const campo = (clave: 'nombre' | 'apellido' | 'documento', etiqueta: string, resto: { autoComplete?: string; mono?: boolean; inputMode?: 'numeric' | 'text'; ayuda?: string } = {}) => {
+  const campo = (clave: 'nombre' | 'apellido' | 'documento', etiqueta: string, resto: { autoComplete?: string; mono?: boolean; inputMode?: 'numeric' | 'text'; ayuda?: string; placeholder?: string } = {}) => {
     const { ayuda, ...entrada } = resto;
     const error = erroresDatos[clave];
     return (
@@ -358,10 +369,28 @@ export function FormularioIngreso({
   const cambiarContacto = medio === 'celular' ? 'Cambiar número' : 'Cambiar correo';
   const reloj = `${String(Math.floor(reenviar / 60)).padStart(2, '0')}:${String(reenviar % 60).padStart(2, '0')}`;
   const puedeReenviar = reenviar <= 0 || errorCodigo === ERRORES.vencido;
+  const porCorreo = () => {
+    setMedio('correo');
+    irA('contacto');
+  };
+  /** El botón del paso: en su sitio o, en celular, en la bandeja de abajo. */
+  const acciones = (texto: string, apagado: boolean, mas?: ReactNode) => (
+    <div className={movil ? 'cc-dock cl-vidrio cl-vidrio--claro' : 'cw-com__acciones'}>
+      <button className="cl-btn" type="submit" disabled={enviando || apagado}>
+        {enviando ? 'Enviando…' : texto}
+      </button>
+      {mas}
+    </div>
+  );
 
   return (
-    <div className={`cw-ingreso${enCompra ? '' : ' cw-ingreso--solo'}`}>
-      <PasosMovil paso={numeroPaso} />
+    <div className={movil ? 'ca-ingreso' : `cw-ingreso${enCompra ? '' : ' cw-ingreso--solo'}`}>
+      {movil && (
+        <div className="ca-pasos">
+          {arriba}
+          <BarraPasos actual={numeroPaso} total={3} />
+        </div>
+      )}
 
       {paso === 'contacto' && (
         <form
@@ -371,10 +400,23 @@ export function FormularioIngreso({
             void enviarCodigo();
           }}
         >
-          {enCompra
+          {enCompra || movil
             ? titulo('contacto', '¿A dónde te enviamos el código?', 'Sirve para ingresar o crear tu cuenta. No necesitas contraseña.')
             : titulo('contacto', 'Ingresa o crea tu cuenta', 'Te enviamos un código. No necesitas contraseña.')}
-          {conCelular ? (
+          {conCelular && movil ? (
+            <Segmentado
+              etiqueta="Cómo quieres recibir el código"
+              opciones={[
+                { clave: 'celular', etiqueta: 'Celular' },
+                { clave: 'correo', etiqueta: 'Correo' },
+              ]}
+              activa={medio}
+              alCambiar={(m) => {
+                setMedio(m);
+                setErrorContacto(undefined);
+              }}
+            />
+          ) : conCelular ? (
             <div className="cw-ingreso__medio" role="tablist" aria-label="Cómo te enviamos el código">
               {(['celular', 'correo'] as const).map((m) => (
                 <button
@@ -397,7 +439,15 @@ export function FormularioIngreso({
             idControl={`${uid}-contacto`}
             etiqueta={medio === 'celular' ? 'Número de celular' : 'Correo electrónico'}
             deshabilitado={enviando}
-            {...(errorContacto ? { error: errorContacto } : { ayuda: medio === 'celular' ? 'Te llega un SMS con seis cifras.' : 'Te llega un correo con seis cifras.' })}
+            {...(errorContacto ? { error: errorContacto } : {
+                  ayuda: movil
+                    ? medio === 'celular'
+                      ? 'Te enviamos un SMS con un código de 6 cifras.'
+                      : 'Te enviamos un correo con un código de 6 cifras.'
+                    : medio === 'celular'
+                      ? 'Te llega un SMS con seis cifras.'
+                      : 'Te llega un correo con seis cifras.',
+                })}
           >
             <Entrada
               key={medio}
@@ -409,16 +459,11 @@ export function FormularioIngreso({
               placeholder={medio === 'celular' ? '300 000 0000' : 'laura@ejemplo.com'}
               valor={medio === 'celular' ? celular : correo}
               alCambiar={medio === 'celular' ? setCelular : setCorreo}
-              {...(medio === 'celular' ? { prefijo: '+57' } : {})}
+              {...(medio === 'celular' ? { prefijo: '+57', ...(movil ? { mono: true } : {}) } : {})}
             />
           </Campo>
           {avisoRed}
-          <div className="cw-com__acciones">
-            <button className="cl-btn" type="submit" disabled={enviando}>
-              {enviando ? 'Enviando…' : 'Enviar código'}
-            </button>
-            {!enCompra && casilla('mayor', 'Tengo 18 años o más.')}
-          </div>
+          {acciones('Enviar código', false, !enCompra && !movil && casilla('mayor', 'Tengo 18 años o más.'))}
         </form>
       )}
 
@@ -433,7 +478,12 @@ export function FormularioIngreso({
           {titulo(
             'codigo',
             'Escribe el código',
-            `Lo enviamos por ${medio === 'celular' ? 'SMS al' : 'correo a'} ${contactoVisible}. Sirve por ${minutosCodigo ? `${minutosCodigo} ${minutosCodigo === 1 ? 'minuto' : 'minutos'}` : 'unos minutos'}.`,
+            `Lo enviamos ${medio === 'celular' ? 'por SMS al' : movil ? 'al correo' : 'por correo a'} ${contactoVisible}. Sirve por ${minutosCodigo ? `${minutosCodigo} ${minutosCodigo === 1 ? 'minuto' : 'minutos'}` : 'unos minutos'}.`,
+          )}
+          {movil && (
+            <p className="cl-campo__etiqueta" aria-hidden="true">
+              Código de 6 cifras
+            </p>
           )}
           <CampoCodigo
             valor={codigo}
@@ -453,34 +503,38 @@ export function FormularioIngreso({
             </p>
           )}
           {!puedeReenviar && <p className="cw-ingreso__espera">Reenviar en {reloj}</p>}
-          <div className="cw-ingreso__enlaces">
-            <button className="cl-enlace" type="button" onClick={() => irA('contacto')}>
-              {cambiarContacto}
-            </button>
-            {medio === 'celular' && (
-              <button
-                className="cl-enlace"
-                type="button"
-                onClick={() => {
-                  setMedio('correo');
-                  irA('contacto');
-                }}
-              >
-                {enCompra ? 'Prefiero recibirlo por correo' : 'Usar mi correo'}
+          {movil ? (
+            <>
+              {puedeReenviar && (
+                <Boton variante="secundario" deshabilitado={enviando} alTocar={() => void enviarCodigo()}>
+                  Reenviar código
+                </Boton>
+              )}
+              <Enlace alTocar={() => irA('contacto')}>{cambiarContacto}</Enlace>
+              {medio === 'celular' && <Enlace alTocar={porCorreo}>Prefiero recibirlo por correo</Enlace>}
+            </>
+          ) : (
+            <div className="cw-ingreso__enlaces">
+              <button className="cl-enlace" type="button" onClick={() => irA('contacto')}>
+                {cambiarContacto}
               </button>
-            )}
-          </div>
+              {medio === 'celular' && (
+                <button className="cl-enlace" type="button" onClick={porCorreo}>
+                  {enCompra ? 'Prefiero recibirlo por correo' : 'Usar mi correo'}
+                </button>
+              )}
+            </div>
+          )}
           {avisoRed}
-          <div className="cw-com__acciones">
-            <button className="cl-btn" type="submit" disabled={enviando || codigo.replace(/\D/g, '').length !== 6 || intentos <= 0}>
-              {enviando ? 'Enviando…' : 'Confirmar'}
-            </button>
-            {puedeReenviar && (
+          {acciones(
+            'Confirmar',
+            codigo.replace(/\D/g, '').length !== 6 || intentos <= 0,
+            puedeReenviar && !movil && (
               <button className="cl-btn cl-btn--secundario" type="button" disabled={enviando} onClick={() => void enviarCodigo()}>
                 Reenviar código
               </button>
-            )}
-          </div>
+            ),
+          )}
         </form>
       )}
 
@@ -495,16 +549,18 @@ export function FormularioIngreso({
           {enCompra
             ? titulo('datos', '¿A nombre de quién?', 'El boleto queda a tu nombre. Usa los datos de tu documento: los pedimos si ganas.')
             : titulo('datos', 'Crea tu cuenta', 'Usa los datos de tu documento: los pedimos si ganas.')}
-          <p className="cw-ingreso__contacto">
-            <Icono nombre="check-circulo" tamano={20} />
-            {medio === 'celular' ? `+57 ${contactoVisible}` : contactoVisible}
-            <button className="cl-btn cl-btn--texto cl-btn--compacto" type="button" onClick={() => irA('contacto')}>
-              {cambiarContacto}
-            </button>
-          </p>
+          {!movil && (
+            <p className="cw-ingreso__contacto">
+              <Icono nombre="check-circulo" tamano={20} />
+              {medio === 'celular' ? `+57 ${contactoVisible}` : contactoVisible}
+              <button className="cl-btn cl-btn--texto cl-btn--compacto" type="button" onClick={() => irA('contacto')}>
+                {cambiarContacto}
+              </button>
+            </p>
+          )}
           <div className="cw-ingreso__datos">
-            {campo('nombre', 'Nombres', { autoComplete: 'given-name' })}
-            {campo('apellido', 'Apellidos', { autoComplete: 'family-name' })}
+            {campo('nombre', 'Nombres', { autoComplete: 'given-name', ...(movil ? { placeholder: 'Laura' } : {}) })}
+            {campo('apellido', 'Apellidos', { autoComplete: 'family-name', ...(movil ? { placeholder: 'Restrepo' } : {}) })}
             <Campo etiqueta="Tipo de documento" idControl={`${uid}-tipo`} deshabilitado={enviando}>
               <span className="cl-entrada cw-selector">
                 <select id={`${uid}-tipo`} value={datos.tipo} disabled={enviando} onChange={(e) => setDatos({ ...datos, tipo: e.target.value as TipoDocumento })}>
@@ -519,6 +575,7 @@ export function FormularioIngreso({
             </Campo>
             {campo('documento', 'Número de documento', {
               mono: true,
+              ...(movil ? { placeholder: '1000004821' } : {}),
               inputMode: datos.tipo === 'CC' || datos.tipo === 'CE' ? 'numeric' : 'text',
               ayuda: 'Sin puntos ni espacios.',
             })}
@@ -547,11 +604,7 @@ export function FormularioIngreso({
             )}
           </div>
           {avisoRed}
-          <div className="cw-com__acciones">
-            <button className="cl-btn" type="submit" disabled={!datosCompletos(datos) || enviando}>
-              {enviando ? 'Enviando…' : textoFinal}
-            </button>
-          </div>
+          {acciones(movil && !enCompra ? 'Crear mi cuenta' : textoFinal, !movil && !datosCompletos(datos))}
         </form>
       )}
     </div>
