@@ -623,6 +623,8 @@ def video(
             )
         )
         salida.append(_lugar_dicho(db, rifa_video, dicho))
+        otra = visto.detalles.get("distinto")
+        salida.append(condicion("coincide", "Lo que dice es lo de la rifa", otra is None, otra or "No dice otra cosa."))
         copia = visto.detalles.get("copiado")
         salida.append(condicion("copiado", "No es de otro rifador", copia is None, copia or "No se parece a otro."))
     if primero:

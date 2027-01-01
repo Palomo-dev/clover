@@ -58,6 +58,25 @@ de eso confirma una persona.
 Faltan los videos reales de rifadores: hay que repetir la medida con ellos antes de abrir al público. El tipo de contenido (`FORMATOS`) no está
 medido con videos reales; con menos de 85 % no se usa.
 
+## Comparar con las fotos aprobadas del premio
+
+`../fotos_premio.py`. Cuando una persona ya aprobó las fotos de un premio, el video se compara con ellas. Sirve para cualquier premio, también los que
+no están en el catálogo. Medido el 2027-01-01 con 4.676 fotos libres de 163 modelos y 8.000 videos simulados (12 fotos, el premio en 3 a 8):
+
+| Parecido | El premio de verdad pasa | Otro producto pasa |
+| --- | --- | --- |
+| 0,64 o más | 95 % | 12,5 % |
+| 0,70 o más | 87 % | 2,6 % |
+| 0,73 o más | 80 % | 1,1 % |
+| 0,76 o más | 70 % | 0,28 % |
+
+- **No distingue el modelo:** entre dos del mismo producto (dos motos, dos iPhone) acierta cuál es 62 % de las veces. Por eso confirma que se ve el
+  premio y no dice cuál modelo es. El modelo lo cruza `../../cruce.py` con lo que se dice y lo que está escrito.
+- Se probó enseñarle a separar modelos con la mitad de ellos y medir con la otra mitad: no mejoró (separa 0,845 contra 0,857). No se usa.
+- La seguridad supone que uno de cada diez videos muestra otra cosa y nunca pasa de 98 %. Falta medirlo con videos reales.
+
+De cada momento del video se miran tres fotos seguidas y queda la más nítida (`../cuadros.py`).
+
 ## Letreros, códigos QR y videos copiados
 
 Medido el 2026-12-30, sin videos reales de rifadores:
@@ -100,7 +119,10 @@ Medido el 2026-12-30 con fotos que no estudió. «Avisa» es por foto, contando 
 | Desnudo, en 4.884 fotos normales | sin medir | 2,5 % en una foto; 0,5 % muy claro |
 | Desnudo mirado tres veces, en 400 fotos normales en vertical | sin medir | 1,2 % en una foto; 0 % muy claro (antes 0,25 %) |
 
-- **Los adolescentes se le pasan más de la mitad de las veces.** No reemplaza a quien revisa ni a los reportes.
+- **En las fotos del chat, los adolescentes se le pasan más de la mitad de las veces.** No reemplaza a quien revisa ni a los reportes.
+- **En los videos solo pasa quien es claramente adulto** (`cara_video`, desde el 2027-01-01). Por cara, los manda a una persona así: 91 % de 10 a 19
+  años, 100 % de los menores de 10, 57 % de 20 a 29, 26 % de 30 a 39 y 8 % de 40 o más. Es el precio de no dejar pasar adolescentes: con este modelo
+  no se separan mejor. No acusa a nadie: dice «no es claro» y muestra el segundo.
 - **Cuántos desnudos nota no lo midió Clover**: habría que juntar esas fotos. Sus autores dicen que acierta el 98,6 % en su propio examen.
 - **Lo que parece un desnudo se mira tres veces** (aplastado, completo y el centro) y cuenta el promedio: un sofá o una mano cerca de la cámara,
   aplastados, parecían piel. Solo lo muy claro frena el video; una duda sale en amarillo con el segundo, para que una persona lo mire.

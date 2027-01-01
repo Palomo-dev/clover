@@ -54,7 +54,7 @@ def _vio(monkeypatch: Any, **k: Any) -> None:
         v.pantalla = k.get("pantalla", [])
         palabras = [voz.Palabra(w, float(i), k.get("claro", 0.99)) for i, w in enumerate(k.get("dicho", "").split())]
         oido = None if k.get("sin_oir") else voz.Oido(tuple(palabras), bool(palabras))
-        extra = {n: k[n] for n in ("codigos", "fotos", "e") if n in k}
+        extra = {n: k[n] for n in ("codigos", "fotos", "e", "segundos_e") if n in k}
         return contenido.Mirado(v, k.get("cuidado", SANO), tuple(range(12)), oido, **extra)
 
     monkeypatch.setattr(contenido, "_mirar", mirar)
@@ -139,6 +139,20 @@ def test_pasar_el_video_de_corrido_da_las_mismas_fotos_que_saltar(tmp_path, monk
     saltando = cuadros.leer(ruta, 36)
     assert len(de_corrido) == 36 and [c.segundo for c in de_corrido] == [c.segundo for c in saltando]
     assert all(np.array_equal(a.foto, b.foto) for a, b in zip(de_corrido, saltando, strict=True))
+
+
+def test_de_cada_momento_se_queda_con_la_foto_mas_nitida(tmp_path) -> None:
+    ruta = tmp_path / "v.mp4"
+    v = cv2.VideoWriter(str(ruta), cv2.VideoWriter_fourcc(*"mp4v"), 30, (320, 480))
+    nitida = np.zeros((480, 320, 3), np.uint8)
+    nitida[:, ::16] = 255
+    borrosa = cv2.GaussianBlur(nitida, (0, 0), 9)
+    for i in range(120):
+        v.write(nitida if i % 30 >= 20 else borrosa)  # la del medio de cada segundo sale movida
+    v.release()
+    fotos = cuadros.leer(ruta, 4)
+    assert [round(c.segundo, 2) for c in fotos] == [0.77, 1.77, 2.77, 3.77]
+    assert all(c.foto.std() > 40 for c in fotos)
 
 
 # ---- Lo que queda guardado ---------------------------------------------------------------------------------------

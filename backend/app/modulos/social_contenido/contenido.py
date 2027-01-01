@@ -27,11 +27,15 @@ from app.core import eventos, reloj
 from app.core.analisis import CLARO_PB, AnalisisEnCurso, AnalisisNoDisponible, AnalisisVideo, PremioVisto
 from app.core.errores import ErrorClover
 from app.modulos.acceso.modelos import Usuario
+from app.modulos.archivos import servicio as archivos
+from app.modulos.archivos.modelos import Archivo
+from app.modulos.catalogo.modelos import Loteria
 from app.modulos.catalogo.servicio import parametro
+from app.modulos.identidad import imagen
 from app.modulos.identidad.imagen import Foto
 from app.modulos.rifas import premios
-from app.modulos.rifas.modelos import PremioRifa, Rifa
-from app.modulos.social_contenido import comun, conversion, tarjetas
+from app.modulos.rifas.modelos import EstadoPremio, EvidenciaRifa, PremioRifa, Rifa, TipoEvidencia
+from app.modulos.social_contenido import comun, conversion, cruce, tarjetas
 from app.modulos.social_contenido.adaptador_video import PENDIENTE, servicio_video
 from app.modulos.social_contenido.escucha import dicho, voz
 from app.modulos.social_contenido.modelos import (
@@ -43,7 +47,17 @@ from app.modulos.social_contenido.modelos import (
     VideoContenido,
     VideoPremio,
 )
-from app.modulos.social_contenido.vision import catalogo, copias, cuadros, cuidado, modelo, qr, reconocer, texto
+from app.modulos.social_contenido.vision import (
+    catalogo,
+    copias,
+    cuadros,
+    cuidado,
+    fotos_premio,
+    modelo,
+    qr,
+    reconocer,
+    texto,
+)
 from app.trabajos import sigue
 
 log = structlog.get_logger("clover.contenido")
@@ -116,6 +130,7 @@ class Mirado:
     codigos: tuple[int, ...] = ()  # en qué segundos muestra un código QR que no es de Clover
     fotos: tuple[Foto, ...] = ()  # las del producto, y las mismas en números: para ver si es copiado
     e: np.ndarray | None = None
+    segundos_e: tuple[float, ...] = ()  # de cada fila de `e`
 
 
 def _mirar(flujo: BinaryIO, duracion: int, esperados: list[reconocer.Premio]) -> Mirado:
@@ -130,14 +145,64 @@ def _mirar(flujo: BinaryIO, duracion: int, esperados: list[reconocer.Premio]) ->
         suyas = _del_producto(fotos)
         dice = " ".join(p.texto for p in oido.palabras) if oido is not None and oido.habla else ""
         visto = reconocer.mirar([fotos[i] for i in suyas], duracion, esperados, e[suyas], fotos, dice)
-        revisado = cuidado.mirar([c.foto for c in fotos], e)
+        revisado = cuidado.mirar([c.foto for c in fotos], e, "cara_video")
         codigos = sorted({int(c.segundo) for c in fotos if qr.ajeno(c.foto)})
     segundos = tuple(int(c.segundo) for c in fotos)
-    return Mirado(visto, revisado, segundos, oido, tuple(codigos), tuple(fotos[i].foto for i in suyas), e[suyas])
+    return Mirado(
+        visto,
+        revisado,
+        segundos,
+        oido,
+        tuple(codigos),
+        tuple(fotos[i].foto for i in suyas),
+        e[suyas],
+        tuple(fotos[i].segundo for i in suyas),
+    )
 
 
 def _del_producto(fotos: list[cuadros.Cuadro]) -> list[int]:
     return [i for i, c in enumerate(fotos) if c.lugar % 3 == 1] or list(range(len(fotos)))
+
+
+def _fotos_aprobadas(db: Session, rifa_id: uuid.UUID) -> dict[str, list[Archivo]]:
+    """Por premio, las primeras fotos que ya aprobó una persona. Sueltas de la sesión: se abren sin transacción."""
+    lista = list(
+        db.scalars(select(PremioRifa).where(PremioRifa.rifa_id == rifa_id, PremioRifa.estado == EstadoPremio.APROBADO))
+    )
+    evidencias = list(
+        db.scalars(
+            select(EvidenciaRifa).where(EvidenciaRifa.rifa_id == rifa_id, EvidenciaRifa.tipo == TipoEvidencia.FOTO)
+        )
+    )
+    refs = {str(i): r[: fotos_premio.FOTOS] for i, r in premios.fotos_publicas(db, lista, evidencias).items() if r}
+    todas = [r for suyas in refs.values() for r in suyas]
+    de = {a.referencia: a for a in db.scalars(select(Archivo).where(Archivo.referencia.in_(todas)))} if todas else {}
+    for a in de.values():
+        db.expunge(a)
+    return {i: [de[r] for r in suyas if r in de] for i, suyas in refs.items()}
+
+
+def _comparar(mirado: Mirado, duracion: int, aprobadas: dict[str, list[Archivo]]) -> None:
+    """Si el video muestra lo mismo que las fotos aprobadas, eso también dice en qué segundos sale cada premio."""
+    if mirado.e is None:
+        return
+    numeros = {}
+    for premio_id, suyas in aprobadas.items():
+        abiertas = []
+        for a in suyas:
+            try:
+                with archivos.abrir(a) as f:
+                    abiertas.append(imagen.reducir(imagen.abrir(f.read(), ("JPEG", "PNG", "WEBP")), cuadros.LADO))
+            except (ErrorClover, OSError):  # una foto que ya no abre no deja sin mirar el video
+                continue
+        if abiertas:
+            numeros[premio_id] = modelo.convertir(abiertas)
+    if not numeros:
+        return
+    iguales = fotos_premio.comparar(mirado.e, np.array(mirado.segundos_e), duracion, numeros)
+    for premio_id, parte in iguales.items():
+        if parte[2] > mirado.visto.partes.get(premio_id, (0, 0, 0))[2]:
+            mirado.visto.partes[premio_id] = parte
 
 
 def _copiado_de(db: Session, video: Video, mirado: Mirado) -> str | None:
@@ -212,12 +277,14 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
             continue
         _declarar(db, PremioRifa.rifa_id == video.rifa_id, 10)
         esperados = _esperados(db, video.rifa_id)
+        aprobadas = _fotos_aprobadas(db, video.rifa_id)
         duracion, codigo = video.duracion_segundos, video.codigo
         mirado, copia = None, None
         try:
             with _abrir(db, video) as flujo:
                 db.commit()
                 mirado = _mirar(flujo, duracion, esperados)
+            _comparar(mirado, duracion, aprobadas)
             copia = _copiado_de(db, video, mirado)
         except (ErrorClover, cuadros.VideoNoAbre, conversion.VideoNoSirve, OSError) as e:
             db.rollback()
@@ -375,7 +442,11 @@ def para_el_semaforo(db: Session, video: Video) -> AnalisisVideo:
         transcripcion=(video.analisis or {}).get("transcripcion") or "",
         texto_en_pantalla=(video.analisis or {}).get("texto_en_pantalla") or "",
         se_ve=", ".join(dict.fromkeys(n[:1].lower() + n[1:] for n in raros)),
-        premios_medidos=all(p.categoria in con_ojos for p in _esperados(db, video.rifa_id)),
+        # Un viaje no se reconoce con los ojos, salvo que el video muestre lo mismo que sus fotos aprobadas.
+        premios_medidos=all(
+            p.categoria in con_ojos or ((x := filas.get(uuid.UUID(p.id))) is not None and x.seguridad_pb > 0)
+            for p in _esperados(db, video.rifa_id)
+        ),
     )
 
 
@@ -383,6 +454,34 @@ def _en(segundos: Sequence[int]) -> str:
     """«en 0:03, 0:07 y 0:12»"""
     veces = [f"{s // 60}:{s % 60:02d}" for s in segundos[:4]]
     return "en " + (f"{', '.join(veces[:-1])} y {veces[-1]}" if len(veces) > 1 else veces[0])
+
+
+def _distinto(db: Session, video: Video, rifa: Rifa) -> list[str]:
+    """Lo que dice o muestra el video y no es lo de la rifa, tal como está hoy."""
+    a = video.analisis or {}
+    voces = [
+        voz.Palabra(w, float(x["inicio"]), 1.0)
+        for x in a.get("lineas") or []
+        for w in "".join(t["texto"] for t in x["trozos"]).split()
+    ]
+    lista = premios.de_rifa(db, rifa.id)
+    loterias = {c: n for c, n in db.execute(select(Loteria.codigo, Loteria.nombre))}
+    de_la_rifa = cruce.DeLaRifa(
+        nombres=tuple(p.nombre for p in lista if p.nombre),
+        valores=tuple(v for v in (*(p.valor for p in lista), rifa.valor_premio) if v),
+        precio=rifa.precio_boleto,
+        fecha=f.date() if (f := reloj.en_zona(rifa.fecha_sorteo)) else None,
+        loteria=loterias.get(rifa.loteria_codigo or ""),
+        loterias=tuple(loterias.values()),
+    )
+    que = cruce.cruzar(voces, [(x["inicio"], x["texto"]) for x in a.get("letreros") or []], de_la_rifa)
+    return [f"Dice «{x.dice}»{'' if x.segundo is None else f' {_en([x.segundo])}'} y la rifa es «{x.es}»." for x in que]
+
+
+def _menor(claro: bool, cuando: str) -> str:
+    if claro:
+        return f"Parece que sale un menor de edad {cuando}."
+    return f"No es claro que todos sean mayores de edad {cuando}. Míralo."
 
 
 def _detalles(db: Session, video: Video, v: dict[str, Any]) -> dict[str, str]:
@@ -403,8 +502,9 @@ def _detalles(db: Session, video: Video, v: dict[str, Any]) -> dict[str, str]:
     salida = {
         "promesas_dichas": frases("promesa", *(["escasez"] if muchos else [])),
         "contacto_dicho": codigo + frases("contacto"),
+        "distinto": _distinto(db, video, rifa),
         "copiado": [f"Se ve igual al video {v['copia']}, de otro rifador."] if v.get("copia") else [],
-        "adultos": [f"Parece que sale un menor de edad {_en(v['menor'])}."] if v["menor"] else [],
+        "adultos": [_menor((v.get("adultos_pb") or 0) <= CLARO_PB, _en(v["menor"]))] if v["menor"] else [],
         "violencia": fuerte + frases("odio"),
     }
     return {k: " ".join(x) for k, x in salida.items() if x}

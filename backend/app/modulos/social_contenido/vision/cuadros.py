@@ -22,6 +22,10 @@ LADO_MAXIMO = 8192
 # parte, salvo que sea muy grande o que las fotos queden muy lejos una de otra.
 LADO_SEGUIDO = 1920
 SALTO = 120
+# Al lado de cada foto se miran otras dos y queda la más nítida: con la mano en movimiento, una de cada tantas sale
+# borrosa. La del medio se queda si la otra no es claramente mejor.
+AL_LADO = 0.25  # segundos
+MAS_NITIDA = 1.15
 CAJAS = (b"ftyp", b"moov", b"wide", b"mdat", b"free", b"skip")  # cómo empieza un MP4 o un MOV
 
 
@@ -51,6 +55,31 @@ def sacar(flujo: BinaryIO, cuantos: int = CUANTOS) -> list[Cuadro]:
         os.unlink(copia.name)
 
 
+def _nitidez(foto: Foto) -> float:
+    gris = cv2.cvtColor(reducir(foto, 320), cv2.COLOR_BGR2GRAY)
+    return float(cv2.Laplacian(gris, cv2.CV_64F).var())
+
+
+def _pasar(video: cv2.VideoCapture, va: int, lugares: list[int]) -> tuple[list[tuple[int, Foto]], int]:
+    """Pasa el video desde la foto `va` y abre solo las de `lugares`. También dice en cuál quedó."""
+    salida = []
+    for lugar in lugares:
+        while va <= lugar:
+            if not video.grab():
+                return salida, va
+            va += 1
+        abrio, foto = video.retrieve()
+        if abrio and foto is not None:
+            salida.append((lugar, foto))
+    return salida, va
+
+
+def _la_mas_nitida(fotos: list[tuple[int, Foto]], lugar: int) -> tuple[int, Foto]:
+    """`fotos`: el número de cada foto del video y la foto."""
+    notas = [(_nitidez(f) * (MAS_NITIDA if n == lugar else 1.0), n == lugar) for n, f in fotos]
+    return fotos[max(range(len(fotos)), key=notas.__getitem__)]
+
+
 def leer(ruta: str | Path, cuantos: int = CUANTOS) -> list[Cuadro]:
     video = cv2.VideoCapture(str(ruta), cv2.CAP_FFMPEG)
     try:
@@ -61,19 +90,20 @@ def leer(ruta: str | Path, cuantos: int = CUANTOS) -> list[Cuadro]:
         salida = []
         seguido = max(ancho, alto) <= LADO_SEGUIDO and total / cuantos <= SALTO
         va = 0  # cuántas fotos del video ya pasaron
+        paso = min(round(AL_LADO * por_segundo), int(total / cuantos / 3))
         for i in range(cuantos):
             segundo = (i + 0.5) * total / por_segundo / cuantos
             lugar = int(segundo * por_segundo + 0.5)
-            while seguido and va <= lugar:
-                seguido = video.grab()
-                va += 1
+            lugares = sorted({max(0, lugar - paso), lugar, lugar + paso})
             if seguido:
-                bien, foto = video.retrieve()
-            else:
-                video.set(cv2.CAP_PROP_POS_MSEC, segundo * 1000)
-                bien, foto = video.read()
-            if bien and foto is not None:
-                salida.append(Cuadro(segundo, reducir(foto, LADO), i))
+                cerca, va = _pasar(video, va, lugares)
+                seguido = bool(cerca)
+            if not seguido:
+                video.set(cv2.CAP_PROP_POS_MSEC, lugares[0] / por_segundo * 1000)
+                cerca, _ = _pasar(video, lugares[0], lugares)
+            if cerca:
+                este, foto = _la_mas_nitida(cerca, lugar)
+                salida.append(Cuadro(segundo + (este - lugar) / por_segundo, reducir(foto, LADO), i))
         if not salida:
             raise VideoNoAbre("sin fotos")
         return salida

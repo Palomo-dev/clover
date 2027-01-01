@@ -77,6 +77,16 @@ def test_un_telefono_dicho_se_nota(cliente, db, monkeypatch) -> None:
     assert claves(r) == {"contacto_dicho": "amarillo"} and "Dice «" in _razon(r, "contacto_dicho")["detalle"]
 
 
+def test_si_dice_otro_modelo_o_otro_precio_lo_mira_una_persona(cliente, db, monkeypatch) -> None:
+    _, _, rifa, video = _con_video(cliente, db)
+    assert rifa.nombre_premio == "Moto Yamaha MT-03 2027" and rifa.precio_boleto == 80_000
+    r = _revisado(db, video, monkeypatch, dicho="Gánate esta MT 09 y cada boleto vale 50 mil pesos")
+    assert claves(r) == {"coincide": "amarillo"} and r.accion == Accion.A_UNA_PERSONA
+    assert _razon(r, "coincide")["detalle"] == (
+        "Dice «mt 09» en 0:00 y la rifa es «Moto Yamaha MT-03 2027». Dice «$ 50.000» en 0:00 y la rifa es «$ 80.000»."
+    )
+
+
 def test_un_menor_lo_mira_una_persona_y_un_arma_lo_frena(cliente, db, monkeypatch) -> None:
     *_, video = _con_video(cliente, db)
     r = _revisado(db, video, monkeypatch, cuidado=Cuidado(4000, 9950, (3, 7), (), ()))
