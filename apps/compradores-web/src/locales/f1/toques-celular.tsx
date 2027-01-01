@@ -53,20 +53,35 @@ export function BarraAvance({ avance, dura, gruesa, alArrastrar, alLlevar, alSum
   const [arrastra, setArrastra] = useState(false);
   const toma = useRef<{ id: number; x: number; y: number; ultimo: number; va: boolean } | null>(null);
   const reloj = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(reloj.current), []);
+  const espera = useRef<number | undefined>(undefined);
+  useEffect(
+    () => () => {
+      window.clearTimeout(reloj.current);
+      window.clearTimeout(espera.current);
+    },
+    [],
+  );
 
   const llevar = (e: PointerEvent<HTMLElement>, yaMismo: boolean) => {
     const caja = e.currentTarget.getBoundingClientRect();
     const f = fraccionEnBarra(e.clientX - caja.left, caja.width, MARGEN);
     setDedo(f);
     const t = toma.current;
-    if (!t || (!yaMismo && Date.now() - t.ultimo < CADA_MS)) return;
-    t.ultimo = Date.now();
-    alLlevar(f);
+    if (!t) return;
+    const lleva = () => {
+      t.ultimo = Date.now();
+      alLlevar(f);
+    };
+    // Si va muy seguido, espera: así la imagen queda donde el dedo se detuvo.
+    const falta = yaMismo ? 0 : CADA_MS - (Date.now() - t.ultimo);
+    window.clearTimeout(espera.current);
+    if (falta > 0) espera.current = window.setTimeout(lleva, falta);
+    else lleva();
   };
   const acabar = (e: PointerEvent<HTMLElement>, cuenta: boolean) => {
     const t = toma.current;
     if (t?.id !== e.pointerId) return;
+    window.clearTimeout(espera.current);
     if (cuenta) llevar(e, true);
     toma.current = null;
     if (t.va) {

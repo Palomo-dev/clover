@@ -156,6 +156,17 @@ describe("C17 · reproductor en pantalla", () => {
     expect(screen.queryByTestId("c17-pastilla-velocidad")).toBeNull();
   });
 
+  it("con el dedo quieto en la barra, el video queda donde se detuvo", async () => {
+    await pintarConAlto();
+    await arrastrar(20, 60, 120, 195);
+    await esperarMs(300);
+    /* Si el sistema le quita el toque no hay último aviso: queda lo que ya había llevado. */
+    await fireEvent(screen.getAllByTestId("c17-avance")[0]!, "responderTerminate", {});
+    await esperarMs(600);
+    await tocarEn(195);
+    expect(screen.getByText(/^83\d:\d\d \/ 1666:40$/)).toBeTruthy();
+  });
+
   it("arrastrar la barra lo lleva a otra parte; mientras tanto solo quedan la hora y la franja legal", async () => {
     await pintarConAlto();
     /* También está el del video de al lado, que no se ve. */

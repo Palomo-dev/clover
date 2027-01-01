@@ -184,6 +184,17 @@ describe('C17 en celular · los toques de la app', () => {
     expect(h.replace).not.toHaveBeenCalled();
   });
 
+  it('con el dedo quieto en la barra, el video queda donde se detuvo', async () => {
+    await montarListo();
+    fireEvent.pointerDown(barra(), en(40));
+    for (const x of [60, 120, 195]) fireEvent.pointerMove(barra(), en(x));
+    pasar(200);
+    // Si el sistema le quita el toque no hay último aviso: queda lo que ya había llevado.
+    fireEvent.pointerCancel(barra(), en(195));
+    pasar(450);
+    expect(va()).toBeGreaterThanOrEqual(Math.round(Number(barra().getAttribute('aria-valuemax')) / 2));
+  });
+
   it('si el dedo sube desde la barra no la mueve; un toque en ella sí', async () => {
     await montarListo();
     fireEvent.pointerDown(barra(), en(300));

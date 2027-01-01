@@ -116,16 +116,30 @@ export function BarraAvance({
   const [arrastra, setArrastra] = useState(false);
   const toma = useRef({ base: 0, x: 0, ultimo: 0, va: false });
   const reloj = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(reloj.current), []);
+  const espera = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(reloj.current);
+      clearTimeout(espera.current);
+    },
+    [],
+  );
 
   const llevar = (e: GestureResponderEvent, yaMismo = false) => {
     const f = fraccionEnBarra(e.nativeEvent.pageX - toma.current.base, ancho, margen);
     setDedo(f);
-    if (!yaMismo && Date.now() - toma.current.ultimo < CADA_MS) return;
-    toma.current.ultimo = Date.now();
-    onLlevar(f);
+    const lleva = () => {
+      toma.current.ultimo = Date.now();
+      onLlevar(f);
+    };
+    /* Si va muy seguido, espera: así la imagen queda donde el dedo se detuvo. */
+    const falta = yaMismo ? 0 : CADA_MS - (Date.now() - toma.current.ultimo);
+    clearTimeout(espera.current);
+    if (falta > 0) espera.current = setTimeout(lleva, falta);
+    else lleva();
   };
   const acabar = () => {
+    clearTimeout(espera.current);
     if (toma.current.va) onArrastrar(false);
     toma.current.va = false;
     setArrastra(false);
