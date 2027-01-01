@@ -13,11 +13,19 @@
   :root[data-teclado] main > .cc-pagina:has(~ .cc-dock){flex:none}
   :root[data-teclado] :is(.ca-pie-fijo,.cc-dock,.cs-pie,.cw-accion,.cl-dock--fijo)::after{content:none}
   :root[data-teclado] .cw-accion-aire{display:none}
+  /* Las pestañas de abajo no suben con la página mientras se escribe. */
+  :root[data-teclado] :is(.cl-tabbar--fija,.cl-barra-sitio){visibility:hidden}
   /* El aire que la página dejaba para la bandeja ya no va antes del botón: va después, para la barra de Safari. Del teclado no se suma nada: el navegador corre la vista solo. */
   :root[data-teclado] :is(.cw-pie,.cw-sitio__cuerpo:has(.cs-pie),.cs-pantalla,.cc-pagina--dock,.cc-pagina--dock-doble){padding-bottom:16px!important}
   :root[data-teclado] body:has(.ca-pie-fijo,.cc-dock,.cs-pie,.cw-accion,.cl-dock--fijo){padding-bottom:calc(var(--cl-barra-teclado,0px) + 16px)}
   :root[data-teclado] .cc-redactar.cl-redactar{bottom:calc(var(--cl-teclado) + var(--cl-barra-teclado,0px) + 8px)!important}
-  :root[data-teclado] :is(.cw-m[data-panel="conversacion"] > .cw-m-chat:not(.cs-pantalla),.cw-raiz.cv-pantalla){height:calc(100dvh - var(--cl-teclado) - var(--cl-barra-teclado,0px))!important;min-height:0!important}
+  :root[data-teclado] .cw-m[data-panel="conversacion"] > .cw-m-chat:not(.cs-pantalla){height:calc(100dvh - var(--cl-teclado) - var(--cl-barra-teclado,0px))!important;min-height:0!important}
+  /* En vivo: el video sigue por detrás de la barra de Safari y sube la caja de escribir. Mientras se escribe no caben los botones ni el boleto. */
+  :root[data-teclado] .cw-raiz.cv-pantalla{height:calc(100dvh - var(--cl-teclado))!important;min-height:0!important}
+  :root[data-teclado] .cv-pantalla .cv-abajo{padding-bottom:calc(var(--cl-barra-teclado,0px) + 12px)}
+  :root[data-teclado] .cv-pantalla .cv-abajo__charla{display:block}
+  :root[data-teclado] .cv-pantalla .cv-abajo__charla > div:first-child{max-height:calc(100dvh - var(--cl-teclado) - var(--cl-barra-teclado,0px) - 170px)}
+  :root[data-teclado] .cv-pantalla :is(.cv-acciones,.cv-premio){display:none}
   :root[data-teclado] .cw-velo > .cw-dialogo.cs-reporte{height:calc(100dvh - var(--cl-teclado))!important;max-height:none!important;min-height:0!important}
   :root[data-teclado] :is(.cw-velo,.cl-velo){bottom:var(--cl-teclado)}
   :root[data-teclado] :is(.cw-velo > .cw-dialogo,.cl-velo > *){max-height:calc(100dvh - var(--cl-teclado) - 12px)!important}
@@ -26,6 +34,7 @@
   :root[data-teclado] :is(.cw-velo > .cw-dialogo,.cl-velo > :is(.cl-hoja,.cl-dialogo)){padding-bottom:calc(24px + var(--cl-barra-teclado,0px))!important}
   :root[data-teclado] .cw-velo:has(> .cc-dialogo),:root[data-teclado] body:has(.cs-area,.cw-m) .cw-velo:has(> .cw-dialogo--480 > .cw-dialogo__pie){padding-bottom:var(--cl-barra-teclado,0px)}
   :root[data-teclado] .cw-velo > .cc-dialogo.cw-dialogo,:root[data-teclado] body:has(.cs-area,.cw-m) .cw-velo > .cw-dialogo--480:has(> .cw-dialogo__pie){max-height:calc(100dvh - var(--cl-teclado) - var(--cl-barra-teclado,0px) - 12px)!important;padding-bottom:24px!important}
+  :root[data-teclado] .cb-hoja.cb-hoja > .cl-grupo-botones{position:static;margin-bottom:0;padding-bottom:0}
   /* El campo no queda detrás de lo que va pegado abajo. */
   :root[data-teclado] :is(.cw-dialogo,.cl-velo) :is(input,textarea){scroll-margin-bottom:112px}
   :root[data-teclado] .cw-aviso{bottom:calc(var(--cl-teclado) + 92px)!important}

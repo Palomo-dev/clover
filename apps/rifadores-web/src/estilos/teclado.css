@@ -10,6 +10,8 @@
   :root[data-teclado] :is(.rw-accion,.rw-c-pie,.rw-fija,.rw-cta .rw-m-editor__pie,.rw-q__cuerpo .rw-q__pie){margin:0!important;padding:8px 0 0!important}
   :root[data-teclado] :is(.rw-accion,.rw-c-pie,.rw-fija,.rw-cta .rw-m-editor__pie,.rw-q__cuerpo .rw-q__pie)::after{content:none}
   :root[data-teclado] .rw-accion-aire{display:none}
+  /* Las pestañas de abajo no suben con la página mientras se escribe. */
+  :root[data-teclado] :is(.cl-tabbar--fija,.cl-barra-sitio){visibility:hidden}
   /* El aire que la página dejaba para la bandeja ya no va antes del botón: va después, para la barra de Safari. Del teclado no se suma nada: el navegador corre la vista solo. */
   :root[data-teclado] :is(.rw-pie,.rw-c .rw-pasos__cuerpo){padding-bottom:16px!important}
   :root[data-teclado] body:has(.rw-accion,.rw-c-pie,.rw-fija,.rw-m-editor__pie,.rw-q__pie,.rw-al-acciones,.rw-bien__dock,.rwa-dock,.rw-auto__guardar){padding-bottom:calc(var(--cl-barra-teclado,0px) + 16px)}
@@ -25,5 +27,6 @@
   /* El campo no queda detrás de lo que va pegado abajo. */
   :root[data-teclado] :is(.rw-dialogo,.cl-velo) :is(input,textarea){scroll-margin-bottom:112px}
   :root[data-teclado] :is(.rw-aviso,.rw-c .rw-co-aviso,.rw-alta-flota){bottom:calc(var(--cl-teclado) + 92px)!important}
-  :root[data-teclado] .rv-sala{bottom:calc(var(--cl-teclado) + var(--cl-barra-teclado,0px))}
+  :root[data-teclado] .rv-sala{bottom:var(--cl-teclado)}
+  :root[data-teclado] .es-aire > .rv-lado{bottom:calc(var(--cl-barra-teclado,0px) + 12px)}
 }
