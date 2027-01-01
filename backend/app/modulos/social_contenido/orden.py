@@ -2,9 +2,10 @@
 
     100 = le gusta 35 + cierra pronto 15 + le interesa a mucha gente 15 + es nueva 15 + lo sigue 10 + variedad 10
 
-- **Le gusta**: el gusto de la persona por la categoría del premio, afinado por el producto, la marca y el tipo de video
-  que más ve (`vision/`) y, dentro de cada parte de la lista, por cuánto se parece a los que le gustaron. Un combo
-  entra por el premio que más le interese; tener más premios no suma.
+- **Le gusta**: el gusto de la persona por la categoría del premio, afinado por el producto, la marca, el tipo de video
+  que más ve (`vision/`) y para qué sirve el premio según lo que se dice (`escucha/temas.py`). Dentro de cada parte de
+  la lista, también por cuánto se parece a los que le gustaron. Un combo entra por el premio que más le interese;
+  tener más premios no suma.
 - **Cierra pronto**: completo en los últimos 3 días de venta y baja hasta cero a los 30. Si ya sabemos qué le gusta,
   solo cuenta en eso.
 - **Le interesa a mucha gente**: personas distintas que compraron o preguntaron (ver `gustos.tomar_pulso`).
@@ -70,7 +71,7 @@ PUESTO_ESTRENO = 4  # el quinto de cada diez
 MINUTOS_COMPARTIDA = 5
 QUEDA = Decimal("0.3")
 # Cuánto pesa cada cosa en el detalle, y cuánto puede mover el detalle al gusto por la categoría.
-DETALLE = {"producto": Decimal("0.60"), "marca": Decimal("0.25"), "formato": Decimal("0.15")}
+DETALLE = {"producto": Decimal("0.60"), "marca": Decimal("0.25"), "formato": Decimal("0.15"), "tema": Decimal("0.25")}
 AFINA = Decimal("0.5")
 PARA_COMPARAR = 4  # videos de la misma categoría para poder decir cuál se parece más
 YA_VISTO = Decimal(1000)  # más que todos los puntos juntos: lo visto va detrás de lo que no ha visto
@@ -169,14 +170,19 @@ def _sql_puntos(
 ) -> dict[str, Any]:
     t = literal(t0)
     interes: Any = literal(Decimal(0)) if por_rifa is None else func.coalesce(por_rifa.c.peso, Decimal(0))
-    if por_rifa is not None and gusto.detalle.get("formato"):
-        formato = (
-            select(_de_lista(VideoContenido.formato, gusto.detalle["formato"]))
+    formatos, de_que = gusto.detalle.get("formato", {}), gusto.detalle.get("tema", {})
+    if por_rifa is not None and (formatos or de_que):
+        # Un video habla de dos temas como mucho: cuenta el que más le guste.
+        suyos = sorted(de_que.items(), key=lambda x: -x[1])
+        casos = [(VideoContenido.temas.has_key(c), Decimal(str(p))) for c, p in suyos]
+        tema: Any = case(*casos, else_=Decimal(0)) if casos else literal(Decimal(0))
+        del_video = (
+            select(_de_lista(VideoContenido.formato, formatos) * DETALLE["formato"] + tema * DETALLE["tema"])
             .where(VideoContenido.video_id == Video.id)
             .correlate(Video)
             .scalar_subquery()
         )
-        interes = _afinar(interes, func.coalesce(formato, Decimal(0)) * DETALLE["formato"])
+        interes = _afinar(interes, func.coalesce(del_video, Decimal(0)))
     dias = func.extract("epoch", Rifa.cierre_ventas_en - t) / 86400
     v = comun.parametros(db, ("soc_feed_cierre_dias_pleno", "soc_feed_cierre_dias_cero", "soc_feed_nueva_horas"))
     pleno = Decimal(str(v["soc_feed_cierre_dias_pleno"]))
@@ -220,6 +226,7 @@ class Fila:
     base: Decimal
     partes: dict[str, float]
     detalle: str | None = None  # «producto:moto-deportiva»: lo que explica por qué le gusta este premio y no otro
+    tema: str | None = None  # para qué sirve el premio, si eso también contó: «trabajar»
     categoria: str | None = None  # la que más le gusta de la rifa; si ninguna, la del primer premio
     distinto: bool = False
 
@@ -315,6 +322,15 @@ def _poner_categorias(db: Session, filas: list[Fila], gusto: Gusto) -> None:
         suyas = por_rifa.get(f.rifa_id, [])
         f.categoria = max(suyas, key=lambda c: gusto.pesos.get(c, 0.0), default=None)
         f.detalle = detalles.get((f.rifa_id, f.categoria)) if f.categoria else None
+    de_que = {c: p for c, p in gusto.detalle.get("tema", {}).items() if p >= 0.25}
+    con_gusto = {f.video_id: f for f in filas if f.partes["gusto"] > 0} if de_que else {}
+    if con_gusto:
+        for video_id, suyos in db.execute(
+            select(VideoContenido.video_id, VideoContenido.temas).where(
+                VideoContenido.video_id.in_(con_gusto), VideoContenido.temas != {}
+            )
+        ):
+            con_gusto[video_id].tema = max((c for c in suyos if c in de_que), key=lambda c: de_que[c], default=None)
 
 
 def _por_parecido(db: Session, filas: list[Fila], gusto: Gusto, tope: float) -> None:
@@ -555,6 +571,7 @@ def lista(
                 "p": [round(f.partes.get(k, 0.0), 2) for k in PARTES],
                 "c": f.categoria,
                 **({"e": f.detalle} if f.detalle else {}),
+                **({"t": f.tema} if f.tema else {}),
                 **({"d": True} if f.distinto else {}),
             }
             for f in filas

@@ -6,6 +6,18 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · Para qué te gustan los premios, y lo aprendido de todos (CM, CW, P)
+
+Migración `0081`. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /cuenta/gustos` | `temas`: para qué le gustan los premios, por lo que se dice en los videos que ve (`tipo: "tema"`, `codigo`, `nombre`: «Para trabajar»). Vacío mientras no haya tres videos diferentes donde alcanzó a oírlo. |
+| `DELETE /cuenta/gustos/detalles/{tipo}/{codigo}` | `tipo` acepta `tema`. |
+| `GET /videos/{codigo}/por-que` | En `razones` puede venir «Porque te gustan los premios para trabajar». `detalles`: de algunas razones, qué hizo la persona, con la misma frase como llave («Viste 6 videos así hasta el final»). |
+| `GET /admin/descubrir` | `aprendido`: `estado` (`faltan_datos`, `sin_mejora`, `listo`), `personas_ayer`, `minimo_personas` y las últimas tres `noches`. En `prueba`, `con_lo_aprendido`. |
+| `POST /admin/descubrir/aprendido` | Nuevo. Pide que lo aprendido les salga a una parte de las personas; empieza cuando otra persona lo apruebe (`descubrir.probar_aprendido`). `APRENDIDO_NO_LISTO` (409): no le gana al orden de hoy. Se apaga con `POST /admin/descubrir/prueba/fin`. |
+
 ## 01/01/2027 · Si el SMS con el código es rechazado, se dice (todas)
 
 Sin migración. Afecta `POST /acceso/codigos` y todo lo que manda un código por SMS.

@@ -19,6 +19,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Any
 
 import numpy as np
 from sqlalchemy import Float, and_, case, cast, delete, func, or_, select
@@ -227,16 +228,16 @@ def traer(db: Session, ids: Sequence[uuid.UUID]) -> Videos:
     suyos = np.zeros((len(ids), len(temas.CODIGOS)), np.float32)
     empieza = np.zeros_like(suyos)
     for video, vector, de_que in db.execute(
-        select(VideoContenido.video_id, VideoContenido.vector, VideoContenido.visto["temas"]).where(
+        select(VideoContenido.video_id, VideoContenido.vector, VideoContenido.temas).where(
             VideoContenido.video_id.in_(ids)
         )
     ):
         if vector:
             imagen[fila[video]] = copias.abrir(vector, modelo.LARGO)[0]
-        for t in de_que or []:
-            if t[0] in temas.CODIGOS:
-                donde = fila[video], temas.CODIGOS.index(t[0])
-                suyos[donde], empieza[donde] = 1, min(t[2], default=0)
+        for codigo, desde in de_que.items():
+            if codigo in temas.CODIGOS:
+                donde = fila[video], temas.CODIGOS.index(codigo)
+                suyos[donde], empieza[donde] = 1, desde
     codigos = premios.codigos_categoria(db)
     columnas = {c: i for i, c in enumerate(sorted(set(codigos.values())))}
     categorias = np.zeros((len(ids), len(columnas)), np.float32)
@@ -331,6 +332,31 @@ def aprender(db: Session) -> RedGustos:
     return fila
 
 
+def panel(db: Session) -> dict[str, Any]:
+    """Cómo salió lo aprendido en las últimas noches. De nadie en particular."""
+    ahora = reloj.ahora()
+    noches = db.scalars(select(RedGustos).order_by(RedGustos.entrenada_en.desc()).limit(3)).all()
+    ayer = db.scalar(
+        select(func.count(func.distinct(Vista.usuario_id))).where(Vista.vista_en >= ahora - timedelta(days=1))
+    )
+    reciente = bool(noches) and ahora - noches[0].entrenada_en < timedelta(hours=48)
+    return {
+        "estado": "faltan_datos" if not reciente else "listo" if lista(db) is not None else "sin_mejora",
+        "personas_ayer": ayer or 0,
+        "minimo_personas": MINIMO,
+        "noches": [
+            {
+                "fecha": reloj.en_zona(n.entrenada_en),
+                "hoy_pb": round(n.nota_de_hoy * 10_000),
+                "aprendido_pb": round(n.nota * 10_000),
+                "personas": n.personas,
+                "gana": n.sirve,
+            }
+            for n in noches
+        ],
+    }
+
+
 def lista(db: Session) -> Red | None:
     """La última, si pasó el examen. Si la de anoche no lo pasó, ninguna: se ordena como siempre."""
     fila = db.scalar(select(RedGustos).order_by(RedGustos.entrenada_en.desc()).limit(1))
@@ -357,6 +383,8 @@ def para(db: Session, usuario_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> np.nda
         return None
     todos = list(dict.fromkeys([*ids, *(f[0] for f in filas)]))
     videos, donde = traer(db, todos), {v: i for i, v in enumerate(todos)}
+    quitados = db.scalar(select(GustoPersona.detalle_fuera).where(GustoPersona.usuario_id == usuario_id)) or []
+    videos.temas[:, [i for i, c in enumerate(temas.CODIGOS) if f"tema:{c}" in quitados]] = 0
     p, r = historia(
         np.array([_dias(f[1]) for f in filas]), np.array([float(f[2]) for f in filas]), _dias(reloj.ahora())
     )

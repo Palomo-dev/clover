@@ -350,6 +350,8 @@ class VideoContenido(Base):
     formato_origen: Mapped[str | None] = mapped_column(String(12))
     # {formato: [código, seguridad], otros: [[código, seguridad, segundos]], cuadros}. Nada de personas ni textos.
     visto: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
+    # {para qué sirve el premio: desde qué segundo se dice}. Aparte de `visto`, que es largo: se lee al abrir Descubrir
+    temas: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
     version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     intentos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1, server_default="1")
     analizado_en: Mapped[datetime | None]
@@ -412,7 +414,7 @@ class GustoPersona(Base):
     aprendido: Mapped[dict[str, float]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'")
     )  # categoría → puntos de lo que hizo, sin lo elegido
-    # {producto|marca|formato: {código: de −0,5 a 1}}, y lo que la persona quitó: ["producto:moto-deportiva"]
+    # {producto|marca|formato|tema: {código: de −0,5 a 1}}, y lo que la persona quitó: ["producto:moto-deportiva"]
     detalle: Mapped[dict[str, dict[str, float]]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'")
     )

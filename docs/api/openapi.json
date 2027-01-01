@@ -49777,7 +49777,7 @@
         "tags": [
           "Social · contenido"
         ],
-        "summary": "Quitar un producto, una marca o un tipo de video de lo aprendido (C18)",
+        "summary": "Quitar un producto, una marca, un tipo de video o un tema de lo aprendido (C18)",
         "operationId": "quitar_detalle_cuenta_gustos_detalles__tipo___codigo__delete",
         "parameters": [
           {
@@ -49788,7 +49788,8 @@
               "enum": [
                 "producto",
                 "marca",
-                "formato"
+                "formato",
+                "tema"
               ],
               "type": "string",
               "title": "Tipo"
@@ -52679,7 +52680,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CuerpoMotivo"
+                "$ref": "#/components/schemas/app__modulos__social_contenido__rutas_panel__CuerpoMotivo"
               }
             }
           }
@@ -53057,7 +53058,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CuerpoMotivo"
+                "$ref": "#/components/schemas/app__modulos__social_contenido__rutas_panel__CuerpoMotivo"
               }
             }
           }
@@ -53542,6 +53543,127 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Probar Admin Descubrir Prueba Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/descubrir/aprendido": {
+      "post": {
+        "tags": [
+          "Panel · social"
+        ],
+        "summary": "Pedir que se pruebe lo aprendido de todos (A13)",
+        "operationId": "probar_aprendido_admin_descubrir_aprendido_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__modulos__social_contenido__rutas_gustos__CuerpoMotivo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Probar Aprendido Admin Descubrir Aprendido Post"
                 }
               }
             }
@@ -104582,30 +104704,6 @@
         ],
         "title": "CuerpoMedidas"
       },
-      "CuerpoMotivo": {
-        "properties": {
-          "motivo_codigo": {
-            "type": "string",
-            "title": "Motivo Codigo"
-          },
-          "motivo_detalle": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Motivo Detalle"
-          }
-        },
-        "type": "object",
-        "required": [
-          "motivo_codigo"
-        ],
-        "title": "CuerpoMotivo"
-      },
       "CuerpoMuestra": {
         "properties": {
           "de_acuerdo": {
@@ -131273,6 +131371,55 @@
           "juega"
         ],
         "title": "LoteriaSalida"
+      },
+      "app__modulos__social_contenido__rutas_gustos__CuerpoMotivo": {
+        "properties": {
+          "motivo_codigo": {
+            "type": "string",
+            "title": "Motivo Codigo",
+            "description": "Lista configuracion"
+          },
+          "motivo_detalle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Detalle"
+          }
+        },
+        "type": "object",
+        "required": [
+          "motivo_codigo"
+        ],
+        "title": "CuerpoMotivo"
+      },
+      "app__modulos__social_contenido__rutas_panel__CuerpoMotivo": {
+        "properties": {
+          "motivo_codigo": {
+            "type": "string",
+            "title": "Motivo Codigo"
+          },
+          "motivo_detalle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Detalle"
+          }
+        },
+        "type": "object",
+        "required": [
+          "motivo_codigo"
+        ],
+        "title": "CuerpoMotivo"
       },
       "app__modulos__social_mensajes__esquemas__Motivo": {
         "properties": {

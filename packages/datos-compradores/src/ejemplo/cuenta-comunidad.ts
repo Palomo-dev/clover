@@ -197,10 +197,15 @@ const DETALLES: Record<string, DetalleGusto[]> = {
   Tecnología: [{ tipo: 'producto', codigo: 'computador-portatil', nombre: 'Computador portátil' }],
 };
 const CONTENIDOS: DetalleGusto[] = [{ tipo: 'formato', codigo: 'persona_explica', nombre: 'Una persona explica' }];
+const TEMAS: DetalleGusto[] = [
+  { tipo: 'tema', codigo: 'trabajar', nombre: 'Para trabajar' },
+  { tipo: 'tema', codigo: 'casa', nombre: 'Para la casa' },
+  { tipo: 'tema', codigo: 'viajar', nombre: 'Para viajar y pasear' },
+];
 /** Videos distintos de una categoría para preguntarle si quiere ver más. */
 const PROPONER_CON = 3;
 const ORDEN: NivelGusto[] = ['mucho', 'bastante', 'algo', 'poco', 'nunca'];
-const USAMOS = ['Lo que ves y por cuánto tiempo, y lo que pasas rápido', 'Qué productos, marcas y tipos de video ves', 'Los rifadores que sigues', 'Lo que guardas y compartes', 'Las preguntas que haces en una rifa', 'De qué son las rifas que compras'];
+const USAMOS = ['Lo que ves y por cuánto tiempo, y lo que pasas rápido', 'Qué productos, marcas y tipos de video ves', 'Para qué sirve el premio, según lo que se dice en los videos que ves', 'Los rifadores que sigues', 'Lo que guardas y compartes', 'Las preguntas que haces en una rifa', 'De qué son las rifas que compras'];
 const NO_USAMOS = ['Tus mensajes privados', 'Cuánto gastas o cómo pagas', 'Tus documentos'];
 
 // ---- Avisos ----------------------------------------------------------------------------------------
@@ -311,6 +316,7 @@ export function crearCuentaComunidadEjemplo(d: DependenciasCuentaComunidad): Met
       aprender: estado.aprender,
       categorias,
       contenidos: estado.aprender ? sinQuitados(CONTENIDOS) : [],
+      temas: estado.aprender ? sinQuitados(TEMAS) : [],
       agregar: d.grupos().filter((g) => !nombres.includes(g.nombre)),
       mostrar: { ...estado.mostrar },
       usamos: USAMOS,
@@ -531,6 +537,9 @@ export function crearCuentaComunidadEjemplo(d: DependenciasCuentaComunidad): Met
       return {
         videoId,
         razones: [
+          ...(rifa.categoria === 'Motos' && !premios.length && d.haySesion() && gustos().temas?.some((x) => x.codigo === 'trabajar')
+            ? [{ icono: 'tema' as const, titulo: 'Te gustan los premios para trabajar', detalle: 'Viste 6 videos así hasta el final' }]
+            : []),
           ...(g ? [{ icono: 'gusto' as const, titulo: `Te ${/s$/.test(nombre) ? 'gustan' : 'gusta'} ${conArticulo(rifa.categoria)}`, detalle: g.motivo }] : []),
           { icono: 'lugar', titulo: premios.length ? 'Lo puedes comprar' : 'La puedes comprar', detalle: rifa.lugar && rifa.lugar.tipo !== 'pais' ? 'Se vende donde estás' : 'Se vende en todo el país' },
           ...(sigo ? [{ icono: 'persona' as const, titulo: `Sigues a ${rifador.nombre.replace(/ S\.A\.S\.?$/, '')}` }] : []),

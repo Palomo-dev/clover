@@ -50,6 +50,11 @@ class CuerpoPesos(BaseModel):
     motivo_detalle: str | None = None
 
 
+class CuerpoMotivo(BaseModel):
+    motivo_codigo: str = Field(..., description="Lista configuracion")
+    motivo_detalle: str | None = None
+
+
 class CuerpoEjemplo(BaseModel):
     categorias: list[str] = Field(default_factory=list, max_length=12, description="Códigos de categoría que le gustan")
     municipio: str | None = Field(None, max_length=5)
@@ -101,10 +106,10 @@ def ajustar(
 
 @router.delete(
     "/cuenta/gustos/detalles/{tipo}/{codigo}",
-    summary="Quitar un producto, una marca o un tipo de video de lo aprendido (C18)",
+    summary="Quitar un producto, una marca, un tipo de video o un tema de lo aprendido (C18)",
 )
 def quitar_detalle(
-    tipo: Literal["producto", "marca", "formato"],
+    tipo: Literal["producto", "marca", "formato", "tema"],
     codigo: str,
     usuario: Usuario = Depends(usuario_actual),
     db: Session = Depends(obtener_db),
@@ -138,6 +143,17 @@ def pesos(cuerpo: CuerpoPesos, actor: Usuario = Depends(cambiar_pesos), db: Sess
 @panel.post("/admin/descubrir/prueba", status_code=202, summary="Pedir que se prueben otros pesos con una parte (A13)")
 def probar(cuerpo: CuerpoPesos, actor: Usuario = Depends(cambiar_pesos), db: Session = Depends(obtener_db)) -> Objeto:
     return orden_panel.pedir_pesos(db, actor, cuerpo.model_dump(), orden_panel.ACCION_PROBAR)
+
+
+@panel.post(
+    "/admin/descubrir/aprendido",
+    status_code=202,
+    summary="Pedir que se pruebe lo aprendido de todos (A13)",
+)
+def probar_aprendido(
+    cuerpo: CuerpoMotivo, actor: Usuario = Depends(cambiar_pesos), db: Session = Depends(obtener_db)
+) -> Objeto:
+    return orden_panel.pedir_aprendido(db, actor, cuerpo.motivo_codigo, cuerpo.motivo_detalle)
 
 
 @panel.post("/admin/descubrir/prueba/fin", summary="Terminar la prueba en curso: vuelven los pesos de todos (A13)")

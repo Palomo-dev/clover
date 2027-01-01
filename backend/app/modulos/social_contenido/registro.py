@@ -211,6 +211,7 @@ MODULO = Modulo(
         ("A13", "GET", "/admin/descubrir", "Cómo ordena Descubrir"),
         ("A13", "POST", "/admin/descubrir/pesos", "Pedir el cambio de los pesos"),
         ("A13", "POST", "/admin/descubrir/prueba", "Pedir que se prueben otros pesos con una parte"),
+        ("A13", "POST", "/admin/descubrir/aprendido", "Pedir que se pruebe lo aprendido de todos con una parte"),
         ("A13", "POST", "/admin/descubrir/prueba/fin", "Terminar la prueba en curso"),
         ("A13", "POST", "/admin/descubrir/ejemplo", "Lo que vería una persona de ejemplo"),
         ("A13", "GET", "/admin/videos/{codigo}/premios", "Premios que salen en el video"),

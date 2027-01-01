@@ -338,6 +338,15 @@ function Contenido({ gustos, poner, recargar }: { gustos: Gustos; poner: (g: Gus
           </Lista>
         </div>
       </div>
+      {gustos.aprender && (gustos.temas?.length ?? 0) > 0 && (
+        <section aria-labelledby="gustos-temas">
+          <h2 id="gustos-temas" className="cw-gustos__mas cw-gustos__mas--junto">
+            Para qué te gustan
+          </h2>
+          <p className="cw-gustos__apoyo">Por lo que se dice en los videos que ves. Toca la X para quitar uno.</p>
+          <Detalles detalles={gustos.temas ?? []} alQuitar={quitar} ocupado={ocupado} />
+        </section>
+      )}
       {gustos.aprender && (gustos.contenidos?.length ?? 0) > 0 && (
         <section aria-labelledby="gustos-contenidos">
           <h2 id="gustos-contenidos" className="cw-gustos__mas">

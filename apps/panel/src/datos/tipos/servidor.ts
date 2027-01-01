@@ -1094,11 +1094,25 @@ export interface OrdenDescubrir {
   paraProbar: { partePb: number; dias: number };
   /** La que está en curso o, si no hay, la última. */
   prueba?: PruebaOrden;
+  /** Lo que se aprende cada noche de lo que le gusta a la gente. Falta si el servidor todavía no lo manda. */
+  aprendido?: AprendidoDeTodos;
+}
+export interface AprendidoDeTodos {
+  estado: "faltan_datos" | "sin_mejora" | "listo";
+  personasAyer: number;
+  /** Personas que hacen falta para hacer el examen. */
+  minimo: number;
+  /** La más reciente primero. */
+  noches: { fecha: string; hoyPb: number; aprendidoPb: number; personas: number; gana: boolean }[];
 }
 export type LecturaMedida = "mejor" | "peor" | "igual" | "faltan_datos";
 /** Otros pesos probados con una parte de las personas, frente a las demás. */
 export interface PruebaOrden {
   activa: boolean;
+  /** Se prueba lo aprendido de todos, con los pesos de hoy. */
+  conLoAprendido?: boolean;
+  /** En qué día va, desde 1. */
+  dia?: number;
   pesos: Record<ClavePeso, number>;
   pesosDeHoy: Record<ClavePeso, number>;
   partePb: number;
@@ -1283,6 +1297,8 @@ export interface RepositorioComplementos {
   proponerPesos(token: string, pesos: Record<ClavePeso, number>, m: Motivo): R;
   /** Deja el pedido: al aprobarlo otra persona, empieza la prueba. */
   probarPesos(token: string, pesos: Record<ClavePeso, number>, m: Motivo): R;
+  /** Deja el pedido: al aprobarlo otra persona, lo aprendido les sale a una parte de las personas. */
+  probarAprendido(token: string, m: Motivo): R;
   terminarPruebaPesos(token: string): R;
   riesgoRifas(token: string): R<RiesgoRifa[]>;
   /** El correo al que salen los avisos del sorteo. Vacío hasta que se configure. */

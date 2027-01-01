@@ -1,6 +1,7 @@
 """Descubrir y el revisor guardan lo que aprenden cada noche.
 
 - `soc_redes_gustos`: cuánto vale cada pista, con su nota en el examen. No guarda nada de ninguna persona.
+- `soc_video_contenido.temas`: para qué sirve el premio y desde qué segundo se dice.
 - `soc_ajustes_vision`: lo que el reconocedor aprendió de las correcciones del panel, con sus notas.
 
 Revisión: 0081
@@ -20,6 +21,10 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    op.add_column(
+        "soc_video_contenido",
+        sa.Column("temas", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'")),
+    )
     op.create_table(
         "soc_redes_gustos",
         sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -55,3 +60,4 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("soc_ajustes_vision")
     op.drop_table("soc_redes_gustos")
+    op.drop_column("soc_video_contenido", "temas")

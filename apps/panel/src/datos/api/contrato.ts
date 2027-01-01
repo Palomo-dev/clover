@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 594 · Rutas: 674
+ * Esquemas: 600 · Rutas: 679
  */
 
 export interface AbrirConversacion {
@@ -361,6 +361,19 @@ export interface app__modulos__rifas__esquemas__LoteriaSalida {
   juega: string;
 }
 
+/** CuerpoMotivo */
+export interface app__modulos__social_contenido__rutas_gustos__CuerpoMotivo {
+  /** Lista configuracion */
+  motivo_codigo: string;
+  motivo_detalle?: string | null;
+}
+
+/** CuerpoMotivo */
+export interface app__modulos__social_contenido__rutas_panel__CuerpoMotivo {
+  motivo_codigo: string;
+  motivo_detalle?: string | null;
+}
+
 /** Motivo */
 export interface app__modulos__social_mensajes__esquemas__Motivo {
   motivo_codigo: string;
@@ -603,6 +616,11 @@ export interface AvisosEnviados {
 
 export interface AvisosNoLeidos {
   no_leidos: number;
+}
+
+export interface BancoPse {
+  codigo: string;
+  nombre: string;
 }
 
 export interface Banda {
@@ -1000,6 +1018,11 @@ export interface CodigoEnviado {
   destino: string;
   expira_en: string;
   reenviar_desde: string;
+}
+
+export interface CodigoPago {
+  /** El que llegó por mensaje de texto */
+  codigo: string;
 }
 
 export type Color = "verde" | "amarillo" | "rojo";
@@ -1637,11 +1660,6 @@ export interface CuerpoMedidas {
   alto: number;
 }
 
-export interface CuerpoMotivo {
-  motivo_codigo: string;
-  motivo_detalle?: string | null;
-}
-
 export interface CuerpoMuestra {
   /** «¿Tú también lo habrías aprobado?» */
   de_acuerdo: boolean;
@@ -1856,6 +1874,25 @@ export interface CupoSalida {
 export interface DatoComprobante {
   etiqueta: string;
   valor: string;
+}
+
+/**
+ * Lo que la persona puso en la pantalla de pago de Clover. El número de la tarjeta NUNCA va aquí: la app se lo da
+ * a la pasarela (`tarjetas_url`) y manda el código con que ella responde.
+ */
+export interface DatosCobro {
+  /** La que dijo `GET /reservas/{reserva_id}/pagos/formulario` */
+  pasarela: string;
+  /** Aceptó los términos de la pasarela y el uso de sus datos */
+  acepta: true;
+  /** Tarjeta: el código */
+  token?: string | null;
+  cuotas?: number;
+  /** Nequi */
+  celular?: string | null;
+  /** PSE: `codigo` del banco */
+  banco?: string | null;
+  persona?: "natural" | "juridica";
 }
 
 /** C5 paso 3 · Tus datos. */
@@ -2155,6 +2192,7 @@ export interface Diferencia {
 }
 
 export interface DispositivoEntrada {
+  /** Con «web»: ver GET /avisos/navegador */
   token: string;
   plataforma: "ios" | "android" | "web";
 }
@@ -2595,6 +2633,22 @@ export interface Firma {
   codigo: string;
   /** «Leí el compromiso y lo acepto» */
   acepta: boolean;
+}
+
+/** Si el pago se hace en las pantallas de la app, y lo que ellas necesitan. */
+export interface FormularioPago {
+  /** false: se paga en la página de la pasarela (`url_pasarela`) */
+  dentro: boolean;
+  pasarela?: string | null;
+  terminos_url?: string | null;
+  datos_url?: string | null;
+  /** Tarjeta: con ella la app le pide el código */
+  llave_publica?: string | null;
+  /** Tarjeta: a dónde la manda la app */
+  tarjetas_url?: string | null;
+  bancos?: BancoPse[];
+  /** Daviplata: «C.C. *4821», la cédula que paga */
+  documento?: string | null;
 }
 
 export interface FotosDocumento {
@@ -3092,6 +3146,11 @@ export interface Llamada {
   resultado: "va_a_entregar" | "no_va_a_entregar" | "no_contesto";
   /** Qué dijo. Obligatoria si contestó */
   nota?: string | null;
+}
+
+export interface LlaveNavegador {
+  /** `applicationServerKey` para `pushManager.subscribe`. null: las webs no reciben notificaciones */
+  llave: string | null;
 }
 
 /** Dónde se vende la rifa. Queda fijo al publicar. */
@@ -3714,6 +3773,7 @@ export interface PagoIniciado {
   moneda?: string;
   estado: string;
   medio: string;
+  /** Vacía si se pagó con `cobro`: se espera el resultado */
   url_pasarela: string;
   resumen: ResumenCompra;
 }
@@ -3849,6 +3909,8 @@ export interface ParametroSalida {
 
 export interface ParametrosSalida {
   parametros: ParametroSalida[];
+  /** De los de `medios_pago`, los que hoy cobra alguna pasarela: los que se le ofrecen a quien compra */
+  medios_que_se_cobran: string[];
   tamanos_rifa: TamanoSalida[];
 }
 
@@ -4837,6 +4899,10 @@ export interface ResultadoCompra {
   aviso_numeros?: string | null;
   referencia_intento?: string | null;
   referencia_texto?: string | null;
+  /** PSE: la página del banco donde se aprueba el pago */
+  url_banco?: string | null;
+  /** Daviplata: falta el código del mensaje (`POST /reservas/{id}/pagos/codigo`) */
+  pide_codigo?: boolean;
   hubo_cobro?: boolean;
   cobro_texto?: string | null;
   reclamo?: string | null;
@@ -5116,6 +5182,8 @@ export interface RifadorFicha {
   en_clover_desde: string | null;
   rifas_realizadas: number;
   premios_entregados: number;
+  /** Cuántas personas lo siguen, con cuenta activa */
+  seguidores?: number;
   /** Código público y estable del rifador («US-100214») */
   id?: string | null;
 }
@@ -5547,6 +5615,8 @@ export interface SolicitudPago {
   medio: string;
   /** Obligatoria en producción; en ensayo, sin ella queda la marca «sin ubicación» */
   ubicacion?: UbicacionCompra | null;
+  /** Para pagar sin salir de la app; sin él, `url_pasarela` */
+  cobro?: DatosCobro | null;
 }
 
 /** R19 · PATCH: solo cambian los campos que llegan. `foto_ref` null o vacío quita la foto. */
@@ -6356,6 +6426,8 @@ export interface Esquemas {
   app__modulos__respaldo__rutas__Respuesta: app__modulos__respaldo__rutas__Respuesta;
   app__modulos__rifadores__esquemas__DecisionVerificacion: app__modulos__rifadores__esquemas__DecisionVerificacion;
   app__modulos__rifas__esquemas__LoteriaSalida: app__modulos__rifas__esquemas__LoteriaSalida;
+  app__modulos__social_contenido__rutas_gustos__CuerpoMotivo: app__modulos__social_contenido__rutas_gustos__CuerpoMotivo;
+  app__modulos__social_contenido__rutas_panel__CuerpoMotivo: app__modulos__social_contenido__rutas_panel__CuerpoMotivo;
   app__modulos__social_mensajes__esquemas__Motivo: app__modulos__social_mensajes__esquemas__Motivo;
   app__modulos__social_mensajes__esquemas__NuevoMensaje: app__modulos__social_mensajes__esquemas__NuevoMensaje;
   app__modulos__social_mensajes__esquemas__Respuesta: app__modulos__social_mensajes__esquemas__Respuesta;
@@ -6384,6 +6456,7 @@ export interface Esquemas {
   AvisosDePaises: AvisosDePaises;
   AvisosEnviados: AvisosEnviados;
   AvisosNoLeidos: AvisosNoLeidos;
+  BancoPse: BancoPse;
   Banda: Banda;
   Bloque: Bloque;
   BloqueoCuenta: BloqueoCuenta;
@@ -6423,6 +6496,7 @@ export interface Esquemas {
   CodigoCuentaEnviado: CodigoCuentaEnviado;
   CodigoDeControl: CodigoDeControl;
   CodigoEnviado: CodigoEnviado;
+  CodigoPago: CodigoPago;
   Color: Color;
   CompartirRifa: CompartirRifa;
   Compra: Compra;
@@ -6486,7 +6560,6 @@ export interface Esquemas {
   CuerpoFirma: CuerpoFirma;
   CuerpoGrabacion: CuerpoGrabacion;
   CuerpoMedidas: CuerpoMedidas;
-  CuerpoMotivo: CuerpoMotivo;
   CuerpoMuestra: CuerpoMuestra;
   CuerpoOcultar: CuerpoOcultar;
   CuerpoPerfil: CuerpoPerfil;
@@ -6514,6 +6587,7 @@ export interface Esquemas {
   CupoInicio: CupoInicio;
   CupoSalida: CupoSalida;
   DatoComprobante: DatoComprobante;
+  DatosCobro: DatosCobro;
   DatosComprador: DatosComprador;
   DatosDeEntrega: DatosDeEntrega;
   DatosJugadorEntrada: DatosJugadorEntrada;
@@ -6576,6 +6650,7 @@ export interface Esquemas {
   FilaTramite: FilaTramite;
   FiltrosExportacion: FiltrosExportacion;
   Firma: Firma;
+  FormularioPago: FormularioPago;
   FotosDocumento: FotosDocumento;
   FuenteDeLectura: FuenteDeLectura;
   FuentePublica: FuentePublica;
@@ -6624,6 +6699,7 @@ export interface Esquemas {
   LiquidacionSalida: LiquidacionSalida;
   ListaDocumentos: ListaDocumentos;
   Llamada: Llamada;
+  LlaveNavegador: LlaveNavegador;
   LugarEntrada: LugarEntrada;
   LugarNombre: LugarNombre;
   LugarPersonaSalida: LugarPersonaSalida;
@@ -7087,6 +7163,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /asistente/conversaciones/{conversacion_id}",
   "GET /asistente/presentacion",
   "GET /avisos",
+  "GET /avisos/navegador",
   "GET /avisos/no-leidos",
   "GET /ayuda/preguntas",
   "GET /boletos",
@@ -7190,6 +7267,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /reportes/estado",
   "GET /reportes/motivos",
   "GET /reservas/{reserva_id}",
+  "GET /reservas/{reserva_id}/pagos/formulario",
   "GET /reservas/{reserva_id}/resultado",
   "GET /respaldos/{codigo}",
   "GET /respaldos/{codigo}/documento.pdf",
@@ -7334,6 +7412,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /admin/configuracion/paises/{codigo}/textos",
   "POST /admin/configuracion/paises/{codigo}/textos/{texto_id}/revision",
   "POST /admin/cuentas-bancarias/{cuenta_id}/decision",
+  "POST /admin/descubrir/aprendido",
   "POST /admin/descubrir/ejemplo",
   "POST /admin/descubrir/pesos",
   "POST /admin/descubrir/prueba",
@@ -7547,6 +7626,8 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /reportes",
   "POST /reservas/{reserva_id}/asociacion",
   "POST /reservas/{reserva_id}/pagos",
+  "POST /reservas/{reserva_id}/pagos/codigo",
+  "POST /reservas/{reserva_id}/pagos/codigo/otro",
   "POST /rifador/cuenta-bancaria/certificacion",
   "POST /rifador/cuenta-bancaria/codigo",
   "POST /rifador/cuenta-bancaria/recordatorio",

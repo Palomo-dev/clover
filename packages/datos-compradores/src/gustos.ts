@@ -18,7 +18,7 @@ export interface Gusto {
   detalles?: DetalleGusto[];
 }
 
-export type TipoDetalleGusto = 'producto' | 'marca' | 'formato';
+export type TipoDetalleGusto = 'producto' | 'marca' | 'formato' | 'tema';
 export interface DetalleGusto {
   tipo: TipoDetalleGusto;
   codigo: string;
@@ -50,6 +50,8 @@ export interface Gustos {
   agregar: { codigo: string; nombre: string }[];
   /** Los tipos de video que más ve: «Una persona explica». */
   contenidos?: DetalleGusto[];
+  /** Para qué le gustan los premios, por lo que se dice en los videos que ve: «Para trabajar». */
+  temas?: DetalleGusto[];
   mostrar: { cierranPronto: boolean; nuevas: boolean; distinto: boolean };
   usamos: string[];
   noUsamos: string[];
@@ -78,7 +80,7 @@ export interface PremioDelVideo {
 
 export interface PorQueVideo {
   videoId: Id;
-  razones: { icono: 'gusto' | 'lugar' | 'persona' | 'reloj' | 'nuevo'; titulo: string; detalle?: string }[];
+  razones: { icono: 'gusto' | 'tema' | 'lugar' | 'persona' | 'reloj' | 'nuevo'; titulo: string; detalle?: string }[];
   /** «El rifador no pagó para salir aquí.» */
   regla: string;
   /** En un combo, la razón de cada premio. */
@@ -113,7 +115,7 @@ export interface MetodosGustos {
   ajustarGusto(codigo: string, cambio: { ajuste?: AjusteGusto | null; elegida?: boolean }): Promise<Gustos>;
   /** Olvida lo aprendido; queda lo que eligió. No se deshace. */
   borrarGustos(): Promise<Gustos>;
-  /** Quita un producto, una marca o un tipo de video de lo aprendido. No se vuelve a aprender hasta que borre todo. */
+  /** Quita un producto, una marca, un tipo de video o un tema de lo aprendido. No se vuelve a aprender hasta que borre todo. */
   quitarDetalleGusto(tipo: TipoDetalleGusto, codigo: string): Promise<Gustos>;
   /** Hasta qué segundo vio un video, y a qué premio del combo saltó. Sin cuenta no se guarda nada. Puede traer una propuesta para mostrar. */
   registrarVista(videoId: Id, vista: VistaVideo): Promise<PropuestaGusto | null>;

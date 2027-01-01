@@ -153,7 +153,7 @@ describe('API · regalos', () => {
 describe('API · gustos y «No me interesa»', () => {
   const rutas = {
     'GET /videos/VD-1': { cuerpo: VIDEO },
-    'GET /videos/VD-1/por-que': { cuerpo: { codigo: 'VD-1', razones: ['Te gustan las motos', 'Sigues a Motos del Valle'], regla: 'El rifador no pagó para salir aquí.', puede_ajustar: true } },
+    'GET /videos/VD-1/por-que': { cuerpo: { codigo: 'VD-1', razones: ['Porque te gustan los premios para trabajar', 'Porque te gustan las motos', 'Sigues a Motos del Valle'], detalles: { 'Porque te gustan los premios para trabajar': 'Viste 6 videos así hasta el final' }, regla: 'El rifador no pagó para salir aquí.', puede_ajustar: true } },
     'GET /cuenta/gustos': { cuerpo: GUSTOS },
     'PUT /cuenta/gustos/categorias/motos': { cuerpo: GUSTOS },
     'PUT /videos/VD-1/no-me-interesa': { cuerpo: { codigo: 'VD-1', descartado: true, mensaje: 'Listo.' } },
@@ -163,7 +163,11 @@ describe('API · gustos y «No me interesa»', () => {
     const { repo, llamadas } = repoDePrueba(rutas);
     const p = await repo.porQueVideo('VD-1');
     expect(p.motivos).toEqual(['categoria', 'precio', 'repetido', 'rifador', 'video']);
-    expect(p.razones.map((r) => r.icono)).toEqual(['gusto', 'persona']);
+    expect(p.razones).toEqual([
+      { icono: 'tema', titulo: 'Te gustan los premios para trabajar', detalle: 'Viste 6 videos así hasta el final' },
+      { icono: 'gusto', titulo: 'Te gustan las motos' },
+      { icono: 'persona', titulo: 'Sigues a Motos del Valle' },
+    ]);
     await repo.noMeInteresa('VD-1', [{ motivo: 'precio' }]);
     expect(llamadas.at(-1)?.consulta).toEqual({ motivo: 'precio' });
   });

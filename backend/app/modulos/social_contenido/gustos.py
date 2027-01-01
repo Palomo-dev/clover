@@ -10,6 +10,8 @@ tipo de señal.
   mucho `TOPE_RAPIDO`, la mitad de lo que suma elegirlo; si después lo ve bien, deja de restar.
 - Con `DISTINTOS` rifas que le gustaron de una categoría también aprende cómo se ven (`Gusto.parecido`): el promedio de
   sus videos en números. Con eso, entre dos motos sale primero la que se parece a las que le gustan (`orden.py`).
+- Lo mismo con para qué sirve el premio («para trabajar»), según lo que se dice en el video (`escucha/temas.py`). Cuenta
+  solo si la persona alcanzó a oírlo.
 - «No me interesa» por el precio o por ser combo no baja la categoría: baja las rifas con el boleto igual o más caro
   que lo que descartó, o los combos (`Gusto.precio_desde` y `Gusto.sin_combos`). Es lo que dijo, no cuánto gasta.
 - Con «Aprender de lo que hago» apagado no se guarda nada nuevo ni se usa lo aprendido: queda para si vuelve.
@@ -41,6 +43,7 @@ from app.modulos.catalogo.modelos import CategoriaPremio
 from app.modulos.rifas import premios
 from app.modulos.rifas.modelos import EstadoRifa, PremioRifa, Rifa
 from app.modulos.social_contenido import comun
+from app.modulos.social_contenido.escucha import temas
 from app.modulos.social_contenido.modelos import (
     Descarte,
     EstadoReconocimiento,
@@ -120,7 +123,7 @@ class Gusto:
     """Lo que se usa para ordenar: de 0 a 1 por categoría."""
 
     pesos: dict[str, float] = field(default_factory=dict)
-    detalle: dict[str, dict[str, float]] = field(default_factory=dict)  # de −0,5 a 1 por producto, marca y formato
+    detalle: dict[str, dict[str, float]] = field(default_factory=dict)  # de −0,5 a 1; las claves, en `GustoPersona`
     parecido: dict[str, np.ndarray] = field(default_factory=dict)  # por categoría, cómo se ve lo que le gusta
     nunca: set[str] = field(default_factory=set)
     menos: set[str] = field(default_factory=set)
@@ -210,8 +213,8 @@ def recalcular(db: Session, fila: GustoPersona) -> None:
 
 
 def _detalle(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, dict[str, float]]:
-    """Qué productos, marcas y tipos de video le gustan, sacado de las mismas señales. Solo desde `DISTINTOS` videos o
-    rifas diferentes: con menos, sería adivinar."""
+    """Qué productos, marcas, tipos de video y temas le gustan, sacado de las mismas señales. Solo desde `DISTINTOS`
+    videos o rifas diferentes: con menos, sería adivinar."""
     dias = func.extract("epoch", literal(ahora) - SenalGusto.en) / 86400
     suyas = (
         select(
@@ -246,12 +249,30 @@ def _detalle(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, dict
         .group_by(VideoContenido.formato, suyas.c.objeto_id)
     )
     todo = union_all(*de_premio, de_video).subquery()
-    salida: dict[str, dict[str, float]] = {}
-    for tipo, codigo, puntos in db.execute(
-        select(todo.c.tipo, todo.c.codigo, func.sum(todo.c.puntos))
-        .group_by(todo.c.tipo, todo.c.codigo)
-        .having(func.count(todo.c.objeto_id.distinct()) >= DISTINTOS)
+    filas = [
+        tuple(f)
+        for f in db.execute(
+            select(todo.c.tipo, todo.c.codigo, func.sum(todo.c.puntos))
+            .group_by(todo.c.tipo, todo.c.codigo)
+            .having(func.count(todo.c.objeto_id.distinct()) >= DISTINTOS)
+        )
+    ]
+    # Lo que se dice: solo los videos donde la persona alcanzó a oírlo.
+    oidos: dict[str, list[float]] = {}
+    for de_que, hasta, puntos in db.execute(
+        select(VideoContenido.temas, Vista.segundos, func.max(suyas.c.puntos))
+        .select_from(suyas)
+        .join(VideoContenido, VideoContenido.video_id == suyas.c.video_id)
+        .join(Vista, and_(Vista.video_id == suyas.c.video_id, Vista.usuario_id == fila.usuario_id))
+        .where(VideoContenido.temas != {})
+        .group_by(suyas.c.video_id, VideoContenido.temas, Vista.segundos)
     ):
+        for codigo, empieza in de_que.items():
+            if hasta >= empieza and codigo in temas.TEMAS:
+                oidos.setdefault(codigo, []).append(float(puntos))
+    filas += [("tema", c, sum(p)) for c, p in oidos.items() if len(p) >= DISTINTOS]
+    salida: dict[str, dict[str, float]] = {}
+    for tipo, codigo, puntos in filas:
         if f"{tipo}:{codigo}" not in fila.detalle_fuera:
             p = float(puntos)
             peso = 1 - math.exp(-p / ESCALA) if p > 0 else max(-0.5, p / ESCALA)
@@ -639,6 +660,7 @@ _NIVELES = ((0.75, "mucho", "Mucho"), (0.5, "bastante", "Bastante"), (0.25, "alg
 USAMOS = [
     "Los videos que ves, guardas o compartes, y los que pasas rápido",
     "Qué productos, marcas y tipos de video ves, y cómo se ven",
+    "Para qué sirve el premio, según lo que se dice en los videos que ves",
     "Lo que marcas con «No me interesa» y por qué",
     "Las rifas que abres y en las que preguntas, apartas números o participas",
     "Lo que eliges aquí",
@@ -713,9 +735,48 @@ def _contenidos(fila: GustoPersona) -> list[dict[str, str]]:
     ]
 
 
+def _temas(fila: GustoPersona) -> list[dict[str, str]]:
+    return [
+        {"tipo": "tema", "codigo": c, "nombre": temas.TEMAS[c]} for c in _positivos(fila, "tema") if c in temas.TEMAS
+    ]
+
+
+def cuantos_hasta_el_final(
+    db: Session, usuario_id: uuid.UUID, categoria: str | None, tema: str | None
+) -> dict[str, int]:
+    """Lo que explica «Por qué te sale este video»: cuántos como este vio enteros. Con los códigos."""
+    desde = reloj.ahora() - timedelta(days=DIAS_SENAL)
+    salida: dict[str, int] = {}
+    if categoria:
+        salida["categoria"] = db.scalar(
+            select(func.count()).where(
+                SenalGusto.usuario_id == usuario_id,
+                SenalGusto.tipo == str(TipoSenal.VISTA),
+                SenalGusto.categoria == categoria,
+                SenalGusto.fuerza >= VISTA_COMPLETA,
+                SenalGusto.en >= desde,
+            )
+        )
+    if tema:
+        borrado = select(GustoPersona.borrado_en).where(GustoPersona.usuario_id == usuario_id).scalar_subquery()
+        salida["tema"] = db.scalar(
+            select(func.count())
+            .select_from(Vista)
+            .join(Video, Video.id == Vista.video_id)
+            .join(VideoContenido, VideoContenido.video_id == Vista.video_id)
+            .where(
+                Vista.usuario_id == usuario_id,
+                Vista.vista_en >= func.greatest(desde, func.coalesce(borrado, desde)),
+                Vista.segundos >= Video.duracion_segundos * 0.9,
+                VideoContenido.temas.has_key(tema),
+            )
+        )
+    return salida
+
+
 def quitar_detalle(db: Session, usuario: Usuario, tipo: str, codigo: str) -> dict[str, Any]:
-    """La persona dijo que ese producto, marca o tipo de video no: no se vuelve a aprender hasta que borre todo."""
-    lista = {"producto": vision.PRODUCTO, "marca": vision.MARCA, "formato": vision.FORMATO}[tipo]
+    """La persona dijo que ese producto, marca, tipo de video o tema no: no se vuelve a aprender si no borra todo."""
+    lista = {"producto": vision.PRODUCTO, "marca": vision.MARCA, "formato": vision.FORMATO, "tema": temas.TEMAS}[tipo]
     if codigo not in lista:
         raise NoEncontrado("No encontramos eso en lo que te gusta.", "DETALLE_NO_ENCONTRADO")
     fila = fila_de(db, usuario.id, crear=True)
@@ -790,6 +851,7 @@ def ver(db: Session, usuario: Usuario) -> dict[str, Any]:
         "guardado por si vuelves a encenderlo.",
         "categorias": items,
         "contenidos": _contenidos(fila),
+        "temas": _temas(fila),
         "agregar": [
             {"codigo": c.codigo, "nombre": c.nombre}
             for c in catalogo.categorias(db, solo_usables=True)

@@ -25,19 +25,19 @@ export function TarjetaPrueba({ prueba, terminar, usar }: { prueba: PruebaOrden;
         {!activa && usar && <EnlaceTexto href={usar}>Usar estos pesos</EnlaceTexto>}
       </div>
       <p className="pn-ct-pie">
-        {cambios.map((k) => `${NOMBRE_PESO[k]}: de ${prueba.pesosDeHoy[k]} a ${prueba.pesos[k]}`).join(" · ")}.{" "}
+        {prueba.conLoAprendido ? "Lo aprendido de todos" : cambios.map((k) => `${NOMBRE_PESO[k]}: de ${prueba.pesosDeHoy[k]} a ${prueba.pesos[k]}`).join(" · ")}.{" "}
         {activa ? `Termina sola el ${fechaHora(prueba.termina)}.` : `${prueba.motivoFin ? FIN[prueba.motivoFin] : "Terminó"} el ${fechaHora(prueba.termino ?? prueba.termina)}.`}
       </p>
       <table className="cl-tabla cl-tabla--estatica">
-        <caption className="cl-solo-lector">Los pesos de hoy frente a los de la prueba</caption>
+        <caption className="cl-solo-lector">{prueba.conLoAprendido ? "El orden de hoy frente a lo aprendido de todos" : "Los pesos de hoy frente a los de la prueba"}</caption>
         <thead>
           <tr>
             <th scope="col">Medida</th>
             <th scope="col" className="cl-tabla__num">
-              Con los de hoy
+              {prueba.conLoAprendido ? "Con el orden de hoy" : "Con los de hoy"}
             </th>
             <th scope="col" className="cl-tabla__num">
-              Con los de la prueba
+              {prueba.conLoAprendido ? "Con lo aprendido" : "Con los de la prueba"}
             </th>
             <th scope="col">Resultado</th>
           </tr>

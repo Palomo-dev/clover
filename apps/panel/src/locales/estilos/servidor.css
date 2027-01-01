@@ -129,3 +129,25 @@
 .pn-repetidas p{margin:0}
 .pn-repetidas__cabeza{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;width:100%}
 .pn-repetidas__marcas{display:flex;flex-wrap:wrap;gap:8px}
+
+/* Lo aprendido de todos, en el orden de Descubrir */
+.pn-apr .pn-tarjeta__cabeza{align-items:center;padding:18px 20px 12px}
+.pn-apr__titulo{flex:1;min-width:0}
+.pn-apr :is(p,h3){margin:0}
+.pn-apr__titulo p{margin-top:2px;max-width:760px;font-size:.875rem;line-height:1.25rem;color:var(--cl-texto-terciario)}
+.pn-apr__cuerpo{padding:4px 20px 18px;border-bottom:1px solid var(--cl-borde);font-size:.875rem;line-height:1.25rem}
+.pn-apr__cuerpo h3{margin-bottom:4px;font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-secundario)}
+.pn-apr__cuerpo p{margin-top:8px;font-size:.8125rem;line-height:1.125rem;color:var(--cl-texto-terciario)}
+.pn-apr__barra{display:flex;align-items:center;gap:16px;padding:9px 0}
+.pn-apr__barra > span:first-child{flex:none;width:210px;font-weight:600}
+.pn-apr__barra > span + span{flex:1}
+.pn-apr__barra > span + span,.pn-apr__sola{display:block;height:12px;border-radius:999px;background:var(--cl-borde);overflow:hidden}
+.pn-apr__barra i,.pn-apr__sola i{display:block;height:100%;border-radius:inherit;background:var(--cl-protagonista)}
+.pn-apr__barra .is-gris i{background:#8FA89B}
+.pn-apr__barra b,.pn-apr__faltan b{font-family:var(--cl-familia-marca);font-size:1.125rem;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.pn-apr__barra b{width:118px;text-align:right}
+.pn-apr__faltan{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:8px;font-weight:600}
+.pn-apr__pie{display:flex;align-items:center;gap:12px;padding:14px 24px;border-top:1px solid var(--cl-borde)}
+.pn-apr__cuerpo + .pn-apr__pie{border-top:0}
+.pn-apr__pie p{flex:1;min-width:0;font-size:.875rem;line-height:1.25rem;color:var(--cl-texto-terciario)}
+.pn-apr__pie .cl-btn{flex:none}

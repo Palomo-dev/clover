@@ -14,6 +14,7 @@ import numpy as np
 
 from app.modulos.identidad import rostro
 from app.modulos.identidad import texto as lector
+from app.modulos.identidad.imagen import Foto
 from app.modulos.social_contenido.vision import catalogo, modelo, texto
 from app.modulos.social_contenido.vision.cuadros import Cuadro
 
@@ -25,6 +26,11 @@ CADA = 2  # segundos entre una foto y otra al buscar letreros
 IGUALES = 10  # si ningún pedazo cambió más que esto (de 255), la foto dice lo mismo que la anterior
 SEGURIDAD_LETRA = 80
 LETRAS_GUARDADAS = 2000
+# Un premio pequeño en la foto se pierde al mirarla entera: donde no se ve ninguno, se mira por pedazos.
+DE_CERCA = 6  # cuántas fotos, como mucho: cada una son cinco miradas más
+PEDAZO = 0.6
+ESQUINAS = ((0.0, 0.0), (0.4, 0.0), (0.0, 0.4), (0.4, 0.4), (0.2, 0.2))
+SEGURO_DE_CERCA = 0.9
 
 
 @dataclass(frozen=True)
@@ -70,7 +76,8 @@ def mirar(
     visto = Visto(len(cuadros))
     e = modelo.convertir([c.foto for c in cuadros]) if e is None else e
     segundos = np.array([c.segundo for c in cuadros])
-    parecidos = modelo.productos(e)
+    enteros = modelo.productos(e)
+    parecidos = _de_cerca(cuadros, enteros, {p.categoria for p in premios})
     for p in premios:
         if p.producto is None or catalogo.PRODUCTO[p.producto].frases:
             h = _producto(parecidos, segundos, p.categoria)
@@ -79,13 +86,48 @@ def mirar(
     visto.partes = _partes(parecidos, segundos, duracion, premios)
     letras, visto.letreros, visto.pantalla = _letreros(cuadros, todos or cuadros, duracion)
     visto.marcas = _marcas([*letras, (texto.llano(dice), 0.0)], premios)
-    visto.otros = _otros(parecidos, segundos, {p.categoria for p in premios})
-    visto.formato = _formato(cuadros, e, parecidos, letras)
+    visto.otros = _otros(enteros, segundos, {p.categoria for p in premios})
+    visto.formato = _formato(cuadros, e, enteros, letras)
     return visto
 
 
 def _columnas(categorias: set[str | None]) -> list[int]:
     return [i for i, p in enumerate(catalogo.visibles()) if p.categoria in categorias]
+
+
+def _pedazos(foto: Foto) -> list[Foto]:
+    alto, ancho = foto.shape[:2]
+    return [
+        foto[int(y * alto) : int((y + PEDAZO) * alto), int(x * ancho) : int((x + PEDAZO) * ancho)] for y, x in ESQUINAS
+    ]
+
+
+def _de_cerca(cuadros: list[Cuadro], parecidos: np.ndarray, categorias: set[str | None]) -> np.ndarray:
+    """Los mismos parecidos, pero las fotos donde no se veía ningún premio dicen lo de su mejor pedazo. Un pedazo solo
+    puede engañar: cuenta si en otra foto, entera o de cerca, se ve ese mismo producto."""
+    columnas = _columnas(categorias)
+    if not columnas:
+        return parecidos
+    suyas = [*columnas, -1]
+    p = modelo.proporciones(parecidos[:, suyas])
+    sin = np.flatnonzero(p[:, -1] >= 0.5)
+    if not len(sin):
+        return parecidos
+    if len(sin) > DE_CERCA:
+        sin = sin[np.linspace(0, len(sin) - 1, DE_CERCA).round().astype(int)]
+    filas = modelo.productos(modelo.convertir([x for i in sin for x in _pedazos(cuadros[i].foto)]))
+    de_cerca = modelo.proporciones(filas[:, suyas])[:, :-1].reshape(len(sin), len(ESQUINAS), -1)
+    halladas = {}
+    for n, i in enumerate(sin):
+        pedazo, producto = np.unravel_index(int(de_cerca[n].argmax()), de_cerca[n].shape)
+        if de_cerca[n, pedazo, producto] >= SEGURO_DE_CERCA:
+            halladas[int(i)] = (int(producto), filas[n * len(ESQUINAS) + int(pedazo)])
+    veces = [int(c) for c in p[p[:, -1] < 0.5][:, :-1].argmax(axis=1)] + [c for c, _ in halladas.values()]
+    salida = parecidos.copy()
+    for i, (producto, fila) in halladas.items():
+        if veces.count(producto) >= 2:
+            salida[i] = fila
+    return salida
 
 
 def _producto(parecidos: np.ndarray, segundos: np.ndarray, categoria: str | None) -> Hallazgo | None:

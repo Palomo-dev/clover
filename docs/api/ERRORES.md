@@ -38,6 +38,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `APELACION_LARGA` | La apelación puede tener hasta 1.000 caracteres. | social_mensajes |  |
 | `APELACION_NO_ENCONTRADA` | No encontramos esa apelación. | social_mensajes |  |
 | `APP_DESCONOCIDA` | La app debe ser «compradores» o «rifadores». | asistente |  |
+| `APRENDIDO_NO_LISTO` | Lo aprendido todavía no le gana al orden de hoy. Espera a otra noche. | social_contenido |  |
 | `APROBACION_NO_ENCONTRADA` | No encontramos esa aprobación. | aprobaciones, rifas |  |
 | `APROBACION_PENDIENTE` | Ya hay un pedido pendiente sobre esto ({ya.codigo}). Resuélvelo o retíralo antes de pedir otro. | aprobaciones |  |
 | `APROBO_LA_RIFA` | Quien aprobó esta rifa no puede armar su sorteo. Pídeselo a otra persona del equipo. | transparencia |  |

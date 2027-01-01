@@ -10,9 +10,10 @@ const entorno = vi.hoisted(() => ({ repo: null as unknown, token: "", sesion: nu
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/videos", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/datos", () => ({ obtenerRepositorio: () => entorno.repo, fuenteDeDatos: () => "ejemplo" }));
 vi.mock("@/locales/sesion", () => ({ exigirPantalla: async () => ({ token: entorno.token, sesion: entorno.sesion }) }));
-vi.mock("@/acciones/servidor", () => ({ corregirPremioVideo: vi.fn(async () => ({})), corregirTipoVideo: vi.fn(async () => ({})), retirarVideo: vi.fn(async () => ({})), proponerPesos: vi.fn(async () => ({})), probarPesos: vi.fn(async () => ({})), terminarPruebaPesos: vi.fn(async () => ({})), aprobarPedido: vi.fn(async () => ({})), rechazarPedido: vi.fn(async () => ({})) }));
+vi.mock("@/acciones/servidor", () => ({ corregirPremioVideo: vi.fn(async () => ({})), corregirTipoVideo: vi.fn(async () => ({})), retirarVideo: vi.fn(async () => ({})), proponerPesos: vi.fn(async () => ({})), probarPesos: vi.fn(async () => ({})), probarAprendido: vi.fn(async () => ({})), terminarPruebaPesos: vi.fn(async () => ({})), aprobarPedido: vi.fn(async () => ({})), rechazarPedido: vi.fn(async () => ({})) }));
 vi.mock("@/acciones/moderacion", () => new Proxy({}, { get: (_, k) => (k === "then" ? undefined : vi.fn(async () => ({}))), has: () => true, getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true, value: vi.fn(async () => ({})) }) }));
 
+import { TarjetaAprendido } from "@/locales/servidor/Aprendido";
 import { TarjetaPrueba } from "@/locales/servidor/PruebaOrden";
 import OrdenDescubrir from "./descubrir/page";
 import Videos from "./page";
@@ -153,6 +154,45 @@ describe("orden de Descubrir", () => {
     expect(screen.getByRole("link", { name: "Cambiarlo para todos", hidden: true })).toBeTruthy();
     expect(screen.getByText(/Lo aprueba otra persona y empieza: al 5 % de las personas les sale este orden durante 14 días/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Pedir la prueba" })).toBeTruthy();
+  });
+
+  it("lo aprendido de todos: cómo le fue anoche y se pide la prueba", async () => {
+    await entrar("agomez");
+    render(await OrdenDescubrir({ searchParams: Promise.resolve({}) }));
+    const tarjeta = within(screen.getByRole("region", { name: "Lo aprendido de todos" }));
+    expect(tarjeta.getByText("Listo para probar")).toBeTruthy();
+    expect(tarjeta.getByText("Examen de anoche · 1.240 personas")).toBeTruthy();
+    expect([tarjeta.getByText("68 de 100"), tarjeta.getByText("73 de 100")]).toHaveLength(2);
+    const noches = within(tarjeta.getByRole("table", { name: "Cómo le fue en las últimas noches" }));
+    expect(noches.getAllByRole("row").slice(1).map((f) => f.textContent)).toEqual(["31/12/202668731.240Gana", "30/12/202669721.118Gana", "29/12/20267071964Sin diferencia clara"]);
+    expect(tarjeta.getByText(/Lo aprueba otra persona. Dura 14 días y se apaga sola/)).toBeTruthy();
+    expect(tarjeta.getByRole("link", { name: "Probar con 5 de cada 100" }).getAttribute("href")).toContain("accion=aprendido");
+    cleanup();
+    render(await OrdenDescubrir({ searchParams: Promise.resolve({ accion: "aprendido" }) }));
+    expect(screen.getByText(/a 5 de cada 100 personas les sale este orden durante 14 días/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pedir la prueba" })).toBeTruthy();
+  });
+
+  it("lo aprendido, encendido, sin datos y sin ventaja", () => {
+    const hoy = { gusto: 35, cierra_pronto: 15, interesa: 15, nueva: 15, siguiendo: 10, variedad: 10 };
+    const noches = [{ fecha: "2026-12-31T03:10", hoyPb: 6800, aprendidoPb: 6850, personas: 1240, gana: false }];
+    const prueba = { activa: true, conLoAprendido: true, dia: 9, pesos: hoy, pesosDeHoy: hoy, partePb: 500, termina: "2027-01-15T10:00", personas: { hoy: 18420, prueba: 969 }, minimo: 100, medidas: [{ nombre: "Videos vistos hasta el final", hoyPb: 3100, pruebaPb: 3600, lectura: "mejor" as const }] };
+    const { rerender } = render(<TarjetaAprendido aprendido={{ estado: "listo", personasAyer: 1240, minimo: 100, noches }} prueba={prueba} dias={14} partePb={500} apagar="/x" />);
+    expect(screen.getByText("Encendido · día 9 de 14")).toBeTruthy();
+    expect(screen.getByText(/Le sale a 5 de cada 100 personas. Termina el 15\/01\/2027/)).toBeTruthy();
+    expect(screen.getByText("Mejor")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Apagar" })).toBeTruthy();
+    expect(screen.queryByText("Últimas noches")).toBeNull();
+    rerender(<TarjetaAprendido aprendido={{ estado: "faltan_datos", personasAyer: 38, minimo: 100, noches: [] }} dias={14} partePb={500} />);
+    expect(screen.getByText("38 de 100")).toBeTruthy();
+    expect(screen.getByText(/Con menos de 100 personas el examen no dice nada seguro/)).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+    rerender(<TarjetaAprendido aprendido={{ estado: "sin_mejora", personasAyer: 1240, minimo: 100, noches }} dias={14} partePb={500} />);
+    expect(screen.getAllByText("Sin diferencia clara")).toHaveLength(2);
+    expect(screen.getByText(/Mientras tanto todo sale con el orden de hoy/)).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+    rerender(<TarjetaAprendido aprendido={{ estado: "listo", personasAyer: 1240, minimo: 100, noches }} dias={14} partePb={500} otraEnCurso />);
+    expect(screen.getByText(/Hay otra prueba en curso/)).toBeTruthy();
   });
 
   it("la tarjeta dice cómo va, sin afirmar de más", () => {

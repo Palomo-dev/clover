@@ -331,6 +331,13 @@ function Contenido({ gustos, poner }: { gustos: Gustos; poner: (g: Gustos) => vo
             </Grupo>
             <Enlace href={ELEGIR}>Agregar otra</Enlace>
           </div>
+          {gustos.temas?.length ? (
+            <div className="cc-gustos__para">
+              <Seccion titulo="Para qué te gustan" detalle="Por lo que se dice en los videos que ves. Toca la X para quitar uno.">
+                <Fichas detalles={gustos.temas} ocupado={ocupado} alQuitar={quitar} etiqueta="Para qué te gustan" />
+              </Seccion>
+            </div>
+          ) : null}
           {gustos.contenidos?.length ? (
             <Seccion titulo="Videos que más ves">
               <Fichas detalles={gustos.contenidos} ocupado={ocupado} alQuitar={quitar} etiqueta="Videos que más ves" />

@@ -17,7 +17,7 @@ from app.modulos.catalogo import servicio as catalogo
 from app.modulos.catalogo.modelos import Parametro
 from app.modulos.jugadores import lugar
 from app.modulos.rifas.modelos import Rifa
-from app.modulos.social_contenido import comun, gustos, orden, prueba_orden
+from app.modulos.social_contenido import comun, gustos, orden, prueba_orden, red_gustos
 from app.modulos.social_contenido.modelos import (
     Compartido,
     Descarte,
@@ -32,6 +32,7 @@ from app.modulos.social_contenido.modelos import (
 
 ACCION_PESOS = "descubrir.cambiar_pesos"
 ACCION_PROBAR = "descubrir.probar_pesos"
+ACCION_APRENDIDO = "descubrir.probar_aprendido"
 NOMBRES = {
     "gusto": "Le gusta",
     "cierra_pronto": "Cierra pronto",
@@ -86,6 +87,7 @@ def resumen(db: Session) -> dict[str, Any]:
         ],
         "para_probar": prueba_orden.condiciones(db),
         "prueba": prueba_orden.panel(db),
+        "aprendido": red_gustos.panel(db),
         "usamos": gustos.USAMOS,
         "no_usamos": gustos.NO_USAMOS,
     }
@@ -169,6 +171,31 @@ def al_aprobar_prueba(db: Session, ap: Aprobacion, actor: Usuario) -> dict[str, 
     return detalle
 
 
+def validar_aprendido(db: Session, _objeto_id: str, _datos: dict[str, Any], _actor: Usuario) -> dict[str, Any]:
+    prueba_orden.exigir_ninguna(db)
+    if red_gustos.lista(db) is None:
+        raise Conflicto("APRENDIDO_NO_LISTO", "Lo aprendido todavía no le gana al orden de hoy. Espera a otra noche.")
+    return {}
+
+
+def al_aprobar_aprendido(db: Session, ap: Aprobacion, actor: Usuario) -> dict[str, Any]:
+    validar_aprendido(db, "", {}, actor)  # pudo perder el examen mientras lo aprobaban
+    hoy = vigentes(db)
+    prueba = prueba_orden.empezar(db, {**hoy, "red": 1}, hoy)
+    detalle = {"lo_aprendido": True, "parte_pb": prueba.parte_pb, "termina_en": prueba.termina_en.isoformat()}
+    auditoria.registrar(db, "descubrir.prueba_empezada", "parametro", "descubrir", actor, detalle)
+    return detalle
+
+
+def pedir_aprendido(db: Session, actor: Usuario, motivo: str, detalle: str | None) -> dict[str, Any]:
+    ap = aprobaciones.pedir(db, actor, ACCION_APRENDIDO, "descubrir", motivo, detalle, {})
+    return {
+        "aprobacion": ap.codigo,
+        "estado": ap.estado,
+        "mensaje": "Pedido enviado. Empieza cuando otra persona del equipo lo apruebe.",
+    }
+
+
 def pedir_pesos(db: Session, actor: Usuario, cuerpo: dict[str, Any], accion: str = ACCION_PESOS) -> dict[str, Any]:
     ap = aprobaciones.pedir(
         db,
@@ -207,4 +234,14 @@ def registrar() -> None:
         validar_prueba,
         lista_motivos="configuracion",
         titulo="Probar otro orden de Descubrir",
+    )
+    aprobaciones.registrar_accion(
+        ACCION_APRENDIDO,
+        "parametro",
+        "descubrir.proponer",
+        "descubrir.aprobar",
+        al_aprobar_aprendido,
+        validar_aprendido,
+        lista_motivos="configuracion",
+        titulo="Probar lo aprendido de todos en Descubrir",
     )

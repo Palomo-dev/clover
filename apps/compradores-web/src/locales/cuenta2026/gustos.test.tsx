@@ -57,14 +57,26 @@ describe('detalles de lo que te gusta', () => {
     expect(screen.queryByRole('region', { name: 'Videos que más ves' })).toBeNull();
   });
 
+  it('«Para qué te gustan» dice de dónde sale y se quita de a uno', async () => {
+    await abrir();
+    const seccion = screen.getByRole('region', { name: 'Para qué te gustan' });
+    expect(within(seccion).getByText(/Por lo que se dice en los videos/)).toBeTruthy();
+    const quitar = vi.spyOn(obtenerRepositorio(), 'quitarDetalleGusto');
+    fireEvent.click(within(seccion).getByRole('button', { name: 'Quitar Para la casa' }));
+    await screen.findByText('Listo. Quitamos Para la casa.');
+    expect(quitar).toHaveBeenCalledWith('tema', 'casa');
+    expect(within(seccion).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Quitar Para trabajar', 'Quitar Para viajar y pasear']);
+  });
+
   it('sin detalles no aparece nada nuevo', async () => {
     const repo = crearRepositorioEjemplo({ latenciaMs: 0, sesionIniciada: true });
     const g = await repo.gustos();
-    const sin: Gustos = { ...g, contenidos: [], categorias: g.categorias.map((c) => ({ ...c, detalles: [] })) };
+    const sin: Gustos = { ...g, contenidos: [], temas: [], categorias: g.categorias.map((c) => ({ ...c, detalles: [] })) };
     ponerRepositorio({ ...repo, gustos: async () => sin });
     await abrir();
     expect(screen.queryByRole('list', { name: /^Lo que más ves de/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Videos que más ves' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Para qué te gustan' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Quitar / })).toBeNull();
   });
 });

@@ -346,6 +346,8 @@ def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None, copia: str
     frases = [(x["inicio"], "".join(t["texto"] for t in x["trozos"])) for x in lineas]
     minimo = int(comun.parametro(db, "soc_reconocer_minimo_pb"))
     fila.estado = "listo"
+    de_que = _de_que_habla([*frases, *((x["inicio"], x["texto"]) for x in letreros)])
+    fila.temas = {codigo: min(segundos, default=0) for codigo, _, segundos in de_que}
     fila.visto = {
         "cuadros": visto.cuadros,
         "formato": [visto.formato.codigo, visto.formato.seguridad_pb],
@@ -359,7 +361,7 @@ def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None, copia: str
         "codigos": list(mirado.codigos),
         "copia": copia,
         "voz": None if oido is None else {"habla": oido.habla, "claro_pb": oido.claro_pb},
-        "temas": _de_que_habla([*frases, *((x["inicio"], x["texto"]) for x in letreros)]),
+        "temas": de_que,
         "hallados": [[h.tipo, h.frase, h.segundo] for h in hallados],
         "leidos": [[h.tipo, h.frase, x["inicio"]] for x in letreros for h in dicho.en_texto(x["texto"])],
     }

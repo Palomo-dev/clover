@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 599 esquemas · 745 operaciones (686 «listo») · 0 rutas pendientes
+ * 600 esquemas · 746 operaciones (687 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -1443,11 +1443,6 @@ export interface CuerpoMedidas {
   ancho: number;
   /** Alto en píxeles. */
   alto: number;
-}
-
-export interface CuerpoMotivo {
-  motivo_codigo: string;
-  motivo_detalle?: string | null;
 }
 
 export interface CuerpoMuestra {
@@ -6496,6 +6491,17 @@ export interface app__modulos__rifas__esquemas__LoteriaSalida {
   juega: string;
 }
 
+export interface app__modulos__social_contenido__rutas_gustos__CuerpoMotivo {
+  /** Lista configuracion. */
+  motivo_codigo: string;
+  motivo_detalle?: string | null;
+}
+
+export interface app__modulos__social_contenido__rutas_panel__CuerpoMotivo {
+  motivo_codigo: string;
+  motivo_detalle?: string | null;
+}
+
 export interface app__modulos__social_mensajes__esquemas__Motivo {
   motivo_codigo: string;
   motivo_detalle?: string | null;
@@ -11462,10 +11468,10 @@ export interface Operaciones {
     cuerpo: CuerpoAjuste;
     salida: Record<string, unknown>;
   };
-  /** Quitar un producto, una marca o un tipo de video de lo aprendido (C18) · C18 · listo */
+  /** Quitar un producto, una marca, un tipo de video o un tema de lo aprendido (C18) · C18 · listo */
   'DELETE /cuenta/gustos/detalles/{tipo}/{codigo}': {
     ruta: {
-      tipo: 'producto' | 'marca' | 'formato';
+      tipo: 'producto' | 'marca' | 'formato' | 'tema';
       codigo: string;
     };
     consulta: never;
@@ -11749,7 +11755,7 @@ export interface Operaciones {
     encabezados: {
       authorization?: string | null;
     };
-    cuerpo: CuerpoMotivo;
+    cuerpo: app__modulos__social_contenido__rutas_panel__CuerpoMotivo;
     salida: Record<string, unknown>;
   };
   /** Territorio autorizado de una rifa · A13 · listo */
@@ -11785,7 +11791,7 @@ export interface Operaciones {
     encabezados: {
       authorization?: string | null;
     };
-    cuerpo: CuerpoMotivo;
+    cuerpo: app__modulos__social_contenido__rutas_panel__CuerpoMotivo;
     salida: Record<string, unknown>;
   };
   /** Volver a mostrar una pregunta · A14 · listo */
@@ -11828,6 +11834,16 @@ export interface Operaciones {
       authorization?: string | null;
     };
     cuerpo: CuerpoPesos;
+    salida: Record<string, unknown>;
+  };
+  /** Pedir que se pruebe lo aprendido de todos (A13) · A13 · listo */
+  'POST /admin/descubrir/aprendido': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: app__modulos__social_contenido__rutas_gustos__CuerpoMotivo;
     salida: Record<string, unknown>;
   };
   /** Terminar la prueba en curso: vuelven los pesos de todos (A13) · A13 · listo */
@@ -16542,6 +16558,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /admin/descubrir': { metodo: 'GET', ruta: '/admin/descubrir', operacion: 'resumen_admin_descubrir_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/descubrir/pesos': { metodo: 'POST', ruta: '/admin/descubrir/pesos', operacion: 'pesos_admin_descubrir_pesos_post', estado: 'listo', exitos: [202], cuerpoRequerido: true },
   'POST /admin/descubrir/prueba': { metodo: 'POST', ruta: '/admin/descubrir/prueba', operacion: 'probar_admin_descubrir_prueba_post', estado: 'listo', exitos: [202], cuerpoRequerido: true },
+  'POST /admin/descubrir/aprendido': { metodo: 'POST', ruta: '/admin/descubrir/aprendido', operacion: 'probar_aprendido_admin_descubrir_aprendido_post', estado: 'listo', exitos: [202], cuerpoRequerido: true },
   'POST /admin/descubrir/prueba/fin': { metodo: 'POST', ruta: '/admin/descubrir/prueba/fin', operacion: 'terminar_prueba_admin_descubrir_prueba_fin_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/descubrir/ejemplo': { metodo: 'POST', ruta: '/admin/descubrir/ejemplo', operacion: 'ejemplo_admin_descubrir_ejemplo_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /admin/videos/{codigo}/premios': { metodo: 'GET', ruta: '/admin/videos/{codigo}/premios', operacion: 'premios_del_video_admin_videos__codigo__premios_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },

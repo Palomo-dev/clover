@@ -5,6 +5,7 @@ para todas.
   termina sola. También termina si los pesos de todos cambian: ya no habría contra qué comparar.
 - A quién le toca sale de su cuenta y de la prueba: no cambia de un día para otro y en la siguiente les toca a otras
   personas. Entra al abrir «Para ti». No entra quien mira sin cuenta ni quien apagó «Aprender de lo que hago».
+- También se prueba así lo aprendido de todos (`red_gustos.py`): los mismos pesos de hoy y, aparte, `red`.
 - Cada persona cuenta una vez en cada medida, y solo por lo que hizo después de entrar. Solo se dice «mejor» o «peor»
   con `MINIMO` personas en cada lado y 99 % de seguridad; con menos, faltan datos.
 - Al terminar se guardan las cifras y se borra quién estuvo.
@@ -239,7 +240,8 @@ def _salida(db: Session, prueba: PruebaOrden) -> dict[str, Any]:
     cifras = prueba.resultado or _cifras(db, prueba)
     return {
         "estado": "terminada" if prueba.termino_en else "activa",
-        "pesos": prueba.pesos,
+        "pesos": {k: v for k, v in prueba.pesos.items() if k != "red"},
+        "con_lo_aprendido": bool(prueba.pesos.get("red")),
         "pesos_de_hoy": prueba.pesos_de_hoy,
         "parte_pb": prueba.parte_pb,
         "empezo_en": reloj.en_zona(prueba.empezo_en),

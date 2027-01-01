@@ -80,7 +80,11 @@ def _foto_de(monkeypatch: Any, *frases: str) -> list[Cuadro]:
     """Fotos que el modelo ve justo como esas frases: así se prueban las cuentas sin fotos de nadie."""
     e, lugar = modelo._frases()
     filas = np.stack([e[lugar[f]] for f in frases])
-    monkeypatch.setattr(modelo, "convertir", lambda fotos: filas)
+    nada = e[lugar[catalogo.NADA[0]]]
+    # De cerca no se ve nada más: los pedazos llegan más pequeños que la foto.
+    monkeypatch.setattr(
+        modelo, "convertir", lambda fotos: filas if len(fotos[0]) == 96 else np.stack([nada] * len(fotos))
+    )
     negra = np.zeros((96, 54, 3), np.uint8)
     return [Cuadro(i + 0.5, negra) for i in range(len(frases))]
 
@@ -94,6 +98,36 @@ def test_dice_en_que_segundos_sale_cada_premio_del_combo(monkeypatch) -> None:
     assert v.productos["m"].codigo == "moto-deportiva" and v.productos["c"].codigo == "celular-iphone"
     # Dos celulares iguales no se separan solos.
     assert reconocer.mirar(fotos, 6, [Premio("a", "celulares"), Premio("b", "celulares")]).partes == {}
+
+
+def _con_pequeno(monkeypatch: Any, donde: dict[int, str]) -> list[Cuadro]:
+    """Seis fotos donde entera no se ve nada. En las de `donde`, el pedazo de abajo a la derecha sí muestra algo."""
+    e, lugar = modelo._frases()
+    nada = e[lugar[catalogo.NADA[0]]]
+
+    def convertir(fotos: list[Any]) -> np.ndarray:
+        return np.stack([e[lugar[donde[int(f[-1, -1, 0])]]] if f[-1, -1, 1] and len(f) < 90 else nada for f in fotos])
+
+    monkeypatch.setattr(modelo, "convertir", convertir)
+    fotos = [np.zeros((100, 60, 3), np.uint8) for _ in range(6)]
+    for i in donde:
+        fotos[i][-1, -1] = (i, 1, 0)
+    return [Cuadro(i + 0.5, f) for i, f in enumerate(fotos)]
+
+
+def test_un_premio_pequeno_se_busca_por_pedazos(monkeypatch) -> None:
+    moto = catalogo.PRODUCTO["moto-deportiva"].frases[0]
+    fotos = _con_pequeno(monkeypatch, {1: moto, 2: moto, 3: moto})
+    v = reconocer.mirar(fotos, 6, [Premio("m", "motos")])
+    assert v.productos["m"].codigo == "moto-deportiva" and v.productos["m"].segundos == (1, 2, 3)
+    assert v.partes["m"][:2] == (1, 4)
+
+
+def test_un_pedazo_de_una_sola_foto_no_basta(monkeypatch) -> None:
+    moto, scooter = (catalogo.PRODUCTO[x].frases[0] for x in ("moto-deportiva", "moto-scooter"))
+    assert reconocer.mirar(_con_pequeno(monkeypatch, {1: moto}), 6, [Premio("m", "motos")]).productos == {}
+    v = reconocer.mirar(_con_pequeno(monkeypatch, {1: moto, 4: scooter}), 6, [Premio("m", "motos")])
+    assert v.productos == {} and v.partes == {}
 
 
 def test_lo_que_no_es_de_la_rifa_queda_solo_para_el_equipo(monkeypatch) -> None:

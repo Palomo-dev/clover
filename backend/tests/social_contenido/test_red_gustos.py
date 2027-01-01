@@ -84,7 +84,8 @@ def _videos(db: Any, categorias: list[str], temas: list[str | None], dias: int =
                 video_id=video.id,
                 estado="listo",
                 version=modelo.VERSION,
-                visto={"temas": [[tema, 9500, [1]]] if tema else []},
+                visto={},
+                temas={tema: 1} if tema else {},
                 vector=copias.empacar(np.random.default_rng(i).normal(size=modelo.LARGO)),
             )
         )
@@ -244,7 +245,7 @@ def test_un_tema_cuenta_solo_si_alcanzo_a_oirlo(db) -> None:
     vistos = _videos(db, ["Motos"] * 5, [None] * 5)
     [habla] = _videos(db, ["Motos"], ["viajar"])
     contenido = db.get(VideoContenido, habla.id)
-    contenido.visto = {"temas": [["viajar", 9500, [10, 14]]]}
+    contenido.temas = {"viajar": 10}
     [otro] = _videos(db, ["Hogar"], ["viajar"])
     notas = []
     for segundo in (4, 11):

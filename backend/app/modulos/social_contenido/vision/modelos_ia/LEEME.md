@@ -54,6 +54,10 @@ de eso confirma una persona.
 - El primer examen también sirvió para ajustar qué tan segura se dice la capa y para decidir cómo limpiar: sus números pueden salir algo optimistas.
 - En las 162 viejas se equivoca más cuando está segura. De cinco de esas fotos, dos tenían mal el rótulo (una consola puesta como accesorio y una
   tableta puesta como portátil). No se corrigieron.
+- **Cuando el premio sale pequeño** (desde el 2027-01-01): si en una foto entera no se ve ninguno, se mira otra vez en cinco pedazos, en seis fotos
+  como mucho. Cuenta solo si el mismo producto sale en dos fotos. Medido con 70 productos y 60 fotos sin ninguno, exigiendo 90 %: lo encuentra el
+  91 % de las veces a tamaño normal (antes 83 %), el 74 % a la mitad (antes 37 %) y el 50 % a la tercera parte (antes 11 %). En una foto sola,
+  inventar pasa de 0,3 a 0,6 %. Suma entre 15 y 35 segundos, y solo a los videos donde no se veía claro.
 - **Tiempo:** unos 10 segundos por video solo para el producto, en segundo plano. La capa casi no suma.
 
 Faltan los videos reales de rifadores: hay que repetir la medida con ellos antes de abrir al público. El tipo de contenido (`FORMATOS`) no está
