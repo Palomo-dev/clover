@@ -126,6 +126,8 @@ def _compra(db: Session, pago: Pago, rifa: Rifa, d: Datos) -> None:
             enlace=enlace("mi_rifa", rifa=rifa.codigo),
         )
     elif hacia == EstadoPago.RECHAZADO:
+        if (pago.detalle or {}).get("dejado"):  # no escribió el código: está eligiendo otra vez cómo pagar
+            return
         servicio.avisar(
             db,
             pago.pagador_id,

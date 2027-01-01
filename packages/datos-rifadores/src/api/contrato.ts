@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 675 rutas · 595 esquemas
+// Clover API 0.1.0 · 678 rutas · 599 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -361,6 +361,11 @@ export interface AvisosEnviados {
 
 export interface AvisosNoLeidos {
   no_leidos: number;
+}
+
+export interface BancoPse {
+  codigo: string;
+  nombre: string;
 }
 
 export interface Banda {
@@ -770,6 +775,11 @@ export interface CodigoEnviado {
   destino: string;
   expira_en: string;
   reenviar_desde: string;
+}
+
+export interface CodigoPago {
+  /** El que llegó por mensaje de texto */
+  codigo: string;
 }
 
 export type Color = "verde" | "amarillo" | "rojo";
@@ -1666,6 +1676,23 @@ export interface DatoComprobante {
   valor: string;
 }
 
+/** Lo que la persona puso en la pantalla de pago de Clover. El número de la tarjeta NUNCA va aquí: la app se lo da
+ * a la pasarela (`tarjetas_url`) y manda el código con que ella responde. */
+export interface DatosCobro {
+  /** La que dijo `GET /reservas/{reserva_id}/pagos/formulario` */
+  pasarela: string;
+  /** Aceptó los términos de la pasarela y el uso de sus datos */
+  acepta: true;
+  /** Tarjeta: el código */
+  token?: string | null;
+  cuotas?: number;
+  /** Nequi */
+  celular?: string | null;
+  /** PSE: `codigo` del banco */
+  banco?: string | null;
+  persona?: "natural" | "juridica";
+}
+
 /** C5 paso 3 · Tus datos. */
 export interface DatosComprador {
   nombres: string;
@@ -2448,6 +2475,22 @@ export interface Firma {
   codigo: string;
   /** «Leí el compromiso y lo acepto» */
   acepta: boolean;
+}
+
+/** Si el pago se hace en las pantallas de la app, y lo que ellas necesitan. */
+export interface FormularioPago {
+  /** false: se paga en la página de la pasarela (`url_pasarela`) */
+  dentro: boolean;
+  pasarela?: string | null;
+  terminos_url?: string | null;
+  datos_url?: string | null;
+  /** Tarjeta: con ella la app le pide el código */
+  llave_publica?: string | null;
+  /** Tarjeta: a dónde la manda la app */
+  tarjetas_url?: string | null;
+  bancos?: BancoPse[];
+  /** Daviplata: «C.C. *4821», la cédula que paga */
+  documento?: string | null;
 }
 
 export interface FotosDocumento {
@@ -3589,6 +3632,7 @@ export interface PagoIniciado {
   moneda?: string;
   estado: string;
   medio: string;
+  /** Vacía si se pagó con `cobro`: se espera el resultado */
   url_pasarela: string;
   resumen: ResumenCompra;
 }
@@ -3724,6 +3768,8 @@ export interface ParametroSalida {
 
 export interface ParametrosSalida {
   parametros: ParametroSalida[];
+  /** De los de `medios_pago`, los que hoy cobra alguna pasarela: los que se le ofrecen a quien compra */
+  medios_que_se_cobran: string[];
   tamanos_rifa: TamanoSalida[];
 }
 
@@ -4764,6 +4810,10 @@ export interface ResultadoCompra {
   aviso_numeros?: string | null;
   referencia_intento?: string | null;
   referencia_texto?: string | null;
+  /** PSE: la página del banco donde se aprueba el pago */
+  url_banco?: string | null;
+  /** Daviplata: falta el código del mensaje (`POST /reservas/{id}/pagos/codigo`) */
+  pide_codigo?: boolean;
   hubo_cobro?: boolean;
   cobro_texto?: string | null;
   reclamo?: string | null;
@@ -5473,6 +5523,8 @@ export interface SolicitudPago {
   medio: string;
   /** Obligatoria en producción; en ensayo, sin ella queda la marca «sin ubicación» */
   ubicacion?: UbicacionCompra | null;
+  /** Para pagar sin salir de la app; sin él, `url_pasarela` */
+  cobro?: DatosCobro | null;
 }
 
 /** R19 · PATCH: solo cambian los campos que llegan. `foto_ref` null o vacío quita la foto. */
@@ -6383,7 +6435,10 @@ export const RUTAS = {
   "GET /reservas/{reserva_id}": "DetalleReserva",
   "DELETE /reservas/{reserva_id}": "DetalleReserva",
   "POST /reservas/{reserva_id}/asociacion": "DetalleReserva",
+  "GET /reservas/{reserva_id}/pagos/formulario": "FormularioPago",
   "POST /reservas/{reserva_id}/pagos": "PagoIniciado",
+  "POST /reservas/{reserva_id}/pagos/codigo": "ResultadoCompra",
+  "POST /reservas/{reserva_id}/pagos/codigo/otro": "void",
   "GET /reservas/{reserva_id}/resultado": "ResultadoCompra",
   "GET /boletos": "MisBoletos",
   "GET /boletos/{boleto_id}": "DetalleBoleto",

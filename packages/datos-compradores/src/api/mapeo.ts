@@ -1049,6 +1049,8 @@ export function resultadoPagoDe(r: C.ResultadoCompra, referencia = ''): Resultad
       return { estado: 'rechazado', motivo: r.textos[0] ?? r.titulo, referencia: ref };
     case 'reserva_vencida':
       return { estado: 'reserva_vencida' };
+    case 'confirmando_pago':
+      return r.pide_codigo ? { estado: 'codigo', referencia: ref } : null;
     default:
       return null;
   }
@@ -1730,6 +1732,12 @@ export function reclamoDe(r: unknown, declaracionRecordada?: { nombre: string; t
 const MEDIOS_CONOCIDOS = Object.keys(MEDIOS_PAGO) as MedioPago[];
 const CODIGOS_COLJUEGOS: readonly CodigoColjuegosPago[] = ['BC', 'CR', 'IN'];
 
+/** Solo los que hoy cobra alguna pasarela. Si no queda ninguno, todos: al pagar se dice por qué no se puede. */
+const seCobran = (medios: MedioPagoNorma[] | undefined, hoy: unknown): MedioPagoNorma[] | undefined => {
+  const quedan = Array.isArray(hoy) ? medios?.filter((m) => hoy.includes(m.codigo)) : undefined;
+  return quedan?.length ? quedan : medios;
+};
+
 /** Lista `medios_pago`: códigos («pse») u objetos `{codigo, nombre, codigo_coljuegos, estado}` (A-12). */
 function mediosPagoDe(valor: unknown): MedioPagoNorma[] | undefined {
   if (!Array.isArray(valor)) return undefined;
@@ -1782,7 +1790,7 @@ export function parametrosDe(p: C.ParametrosSalida): ParametrosCompra {
     ubicacionRequerida: booleano('ubicacion_compra_requerida', true),
     sesionUnica: booleano('sesion_unica', true),
     maximoNumerosPorCompra: numero('max_numeros_por_compra') ?? MAXIMO_NUMEROS,
-    mediosPago: mediosPagoDe(valores.get('medios_pago')) ?? MEDIOS_CONOCIDOS.map((codigo) => ({ codigo, nombre: MEDIOS_PAGO[codigo] })),
+    mediosPago: seCobran(mediosPagoDe(valores.get('medios_pago')), abierto(p).medios_que_se_cobran) ?? MEDIOS_CONOCIDOS.map((codigo) => ({ codigo, nombre: MEDIOS_PAGO[codigo] })),
     franjasEntrega: Array.isArray(franjas) ? franjas.filter((x): x is string => typeof x === 'string').map(franjaEnPalabras) : [],
     ...(suspendidas ? { ventasSuspendidas: suspendidas } : {}),
     ...opcional('derechosExplotacionPb', numero('derechos_explotacion_pb')),

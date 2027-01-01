@@ -12,6 +12,7 @@ import type * as C from './contrato';
 import { RECLAMO } from './reclamos-api.test-datos';
 import { OPERACIONES, RUTAS_PENDIENTES } from './contrato';
 import { crearRepositorioApi, errorHttp, type FuenteEventos, type OpcionesApi } from './index';
+import { COBRO_VACIO } from '../logica/cobro';
 import { avisoCambioFecha } from '../logica/control';
 import { catalogoCategoriasDe, consultaCatalogo, loteriaDe, pesosDeTexto, titularCorto } from './mapeo';
 
@@ -1574,6 +1575,76 @@ describe('reserva y pago', () => {
     expect(cerradas).toBe(2);
     expect(await repo.resultadoPago(RESERVA, 'PAG-0009')).toMatchObject({ estado: 'rechazado', referencia: 'PAG-0009' });
     expect(llamadas.some((l) => l.ruta.startsWith('/ensayo/'))).toBe(false);
+  });
+
+  it('paga sin salir de Clover: la tarjeta va solo a la pasarela y la página del banco se abre una vez', async () => {
+    const abiertas: string[] = [];
+    let consultas = 0;
+    const pagos: unknown[] = [];
+    const tarjetas = 'https://sandbox.wompi.co/v1/tokens/cards';
+    const { repo, llamadas } = repoCon(
+      {
+        ...rutasRifa,
+        'GET /entorno': () => ({ cuerpo: { entorno: 'ensayo', es_ensayo: true, pago_externo: true } }),
+        [`GET /reservas/${RESERVA}/pagos/formulario`]: () => ({
+          cuerpo: { dentro: true, pasarela: 'wompi', terminos_url: 'https://e.test/t', datos_url: 'https://e.test/d', llave_publica: 'pub_test', tarjetas_url: tarjetas, bancos: [{ codigo: '1', nombre: 'Banco' }] },
+        }),
+        [`POST /reservas/${RESERVA}/pagos`]: (l) => {
+          pagos.push(l.cuerpo);
+          return { estado: 201, cuerpo: { referencia: 'PAG-0010', estado: 'pendiente', url_pasarela: '' } };
+        },
+        [`GET /reservas/${RESERVA}/resultado`]: () => ({
+          cuerpo:
+            ++consultas % 3
+              ? { reserva_id: RESERVA, rifa_codigo: MOTO, tipo: 'confirmando_pago', titulo: 'Estamos confirmando tu pago', textos: [], url_banco: pagos.length === 1 ? 'https://banco.test/aprobar' : null }
+              : { reserva_id: RESERVA, rifa_codigo: MOTO, tipo: 'pago_fallido', titulo: 'El pago no se completó', textos: ['No pasó.'] },
+        }),
+        'POST /v1/tokens/cards': () => ({ estado: 201, cuerpo: { data: { id: 'tok_test_1' } } }),
+      },
+      { token: () => TOKEN, abrirPasarela: async (u) => void abiertas.push(u) },
+    );
+    const pse = (await repo.formularioPago(RESERVA, 'pse'))!;
+    await repo.pagar(RESERVA, 'pse', { cobro: { formulario: pse, campos: { ...COBRO_VACIO, banco: '1', acepta: true } } });
+    expect(abiertas).toEqual(['https://banco.test/aprobar']);
+    await repo.pagar(RESERVA, 'tarjeta', { cobro: { formulario: pse, campos: { ...COBRO_VACIO, numero: '4242 4242 4242 4242', vence: '12/39', cvv: '123', nombre: 'Laura Prueba', cuotas: 3, acepta: true } } });
+    expect(pagos).toEqual([
+      { medio: 'pse', cobro: { pasarela: 'wompi', acepta: true, cuotas: 1, persona: 'natural', banco: '1' } },
+      { medio: 'tarjeta', cobro: { pasarela: 'wompi', acepta: true, cuotas: 3, persona: 'natural', token: 'tok_test_1' } },
+    ]);
+    expect(JSON.stringify(llamadas.filter((l) => !l.ruta.includes('tokens/cards')))).not.toMatch(/4242/);
+    expect(abiertas).toHaveLength(1);
+  });
+
+  it('con Daviplata pide el código, dice si no es y espera cómo quedó', async () => {
+    const entregados: unknown[] = [];
+    let otros = 0;
+    const base = { reserva_id: RESERVA, rifa_codigo: MOTO, textos: ['No pasó.'], referencia_intento: 'PAG-0011' };
+    const esperando = { ...base, tipo: 'confirmando_pago', titulo: 'Estamos confirmando tu pago' };
+    const { repo } = repoCon(
+      {
+        ...rutasRifa,
+        'GET /entorno': () => ({ cuerpo: { entorno: 'ensayo', es_ensayo: true, pago_externo: true } }),
+        [`GET /reservas/${RESERVA}/pagos/formulario`]: () => ({
+          cuerpo: { dentro: true, pasarela: 'wompi', terminos_url: 'https://e.test/t', datos_url: 'https://e.test/d', bancos: [], documento: 'C.C. *4821' },
+        }),
+        [`POST /reservas/${RESERVA}/pagos`]: () => ({ estado: 201, cuerpo: { referencia: 'PAG-0011', estado: 'pendiente', url_pasarela: '' } }),
+        [`GET /reservas/${RESERVA}/resultado`]: () => ({ cuerpo: entregados.length < 2 ? { ...esperando, pide_codigo: true } : { ...base, tipo: 'pago_fallido', titulo: 'El pago no se completó' } }),
+        [`POST /reservas/${RESERVA}/pagos/codigo`]: (l) => {
+          entregados.push(l.cuerpo);
+          return entregados.length === 1 ? { estado: 422, cuerpo: error('CODIGO_DEL_PAGO', 'Ese no es. Te queda 1 intento.', { quedan: 1 }) } : { cuerpo: { ...esperando, pide_codigo: false } };
+        },
+        [`POST /reservas/${RESERVA}/pagos/codigo/otro`]: () => (otros++, { estado: 204 }),
+      },
+      { token: () => TOKEN },
+    );
+    const formulario = (await repo.formularioPago(RESERVA, 'daviplata'))!;
+    expect(formulario.documento).toBe('C.C. *4821');
+    expect(await repo.pagar(RESERVA, 'daviplata', { cobro: { formulario, campos: { ...COBRO_VACIO, acepta: true } } })).toEqual({ estado: 'codigo', referencia: 'PAG-0011' });
+    await expect(repo.entregarCodigoPago(RESERVA, '123456')).rejects.toMatchObject({ codigo: 'codigo_invalido', message: 'Ese no es. Te queda 1 intento.' });
+    await repo.pedirOtroCodigoPago(RESERVA);
+    expect(otros).toBe(1);
+    expect(await repo.entregarCodigoPago(RESERVA, '574829')).toMatchObject({ estado: 'rechazado', referencia: 'PAG-0011' });
+    expect(entregados).toEqual([{ codigo: '123456' }, { codigo: '574829' }]);
   });
 
   it('simula el rechazo con la pasarela de ensayo (C8)', async () => {

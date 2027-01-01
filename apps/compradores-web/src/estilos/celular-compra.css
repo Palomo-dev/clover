@@ -531,6 +531,8 @@
   .ca-medios .cl-opcion{gap:12px;padding:16px}
   .ca-medios .cl-opcion .cl-casilla__texto{font-weight:400}
   .ca-medios .cl-opcion .cl-campo__ayuda{font-size:.9375rem;line-height:1.375rem;font-weight:400;margin-top:0}
+  .ca-pasarela.cc-hoja .cw-dialogo__cuerpo > p.cw-pasarela__quien{font-size:.875rem;line-height:1.25rem;font-weight:600;color:var(--cl-texto-terciario)}
+  .ca-pasarela.cc-hoja .cw-dialogo__cuerpo > p.cw-pasarela__monto{margin:2px 0 8px;font-family:var(--cl-familia-marca);font-size:2.25rem;line-height:2.5rem;letter-spacing:-.045em;font-weight:800;color:var(--cl-texto)}
   .ca-pasarela form{display:flex;flex-direction:column;gap:16px}
   .ca-pasarela form > .cl-campo{margin:0}
   .ca-pasarela__dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}

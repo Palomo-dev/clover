@@ -1,16 +1,27 @@
 'use client';
 
 /**
- * Formulario de la pasarela de pagos (C6), simulado (tableros PagoNequi, PagoPse y PagoTarjeta).
- * Lo escrito no sale del formulario: solo se compara con el dato de prueba que rechaza y la app recibe el resultado.
+ * Formulario de la pasarela de pagos (C6; tableros PagoNequi, PagoPse y PagoTarjeta): el de verdad, si la pasarela deja
+ * pagar aquí mismo, o el simulado, que solo compara lo escrito con el dato de prueba que rechaza.
  */
 import { useId, useState, type ChangeEvent } from 'react';
-import { MEDIOS_PAGO, pesos, rechazaEnPrueba, type MedioPago } from '@clover/datos-compradores';
+import { MEDIOS_PAGO, pesos, rechazaEnPrueba, type CamposCobro, type FormularioCobro, type MedioPago } from '@clover/datos-compradores';
 import { Campo, Entrada, Icono } from '@clover/ui-web';
 import { BANCOS_PSE } from '@/locales/bancos';
 import { Dialogo } from '@/locales/kit';
+import { FormularioCobroPasarela, FormularioCodigo, tituloCobro, type PasoCodigo } from './cobro';
 
 export type ResultadoPasarela = 'aprobar' | 'rechazar';
+
+/** Pagar aquí mismo con la pasarela de verdad. */
+export interface CobroAqui {
+  formulario: FormularioCobro;
+  pagando: boolean;
+  error: string | null;
+  /** Daviplata: ya pidió el código y falta escribirlo. */
+  paso: PasoCodigo | null;
+  alCobrar: (campos: CamposCobro) => void;
+}
 
 export function Pasarela({
   abierto,
@@ -18,6 +29,7 @@ export function Pasarela({
   total,
   moneda,
   concepto,
+  cobro,
   alResultado,
   alCancelar,
 }: {
@@ -27,6 +39,7 @@ export function Pasarela({
   /** Solo si no son pesos colombianos. */
   moneda?: string;
   concepto: string;
+  cobro?: CobroAqui;
   alResultado: (r: ResultadoPasarela) => void;
   alCancelar: () => void;
 }) {
@@ -35,6 +48,8 @@ export function Pasarela({
   const id = useId();
   const alEscribir = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setRechaza(rechazaEnPrueba(medio, e.target.value) ? medio : null);
   const monto = pesos(total, moneda);
+  const paso = cobro?.paso;
+  const ocupado = cobro?.pagando || paso?.ocupado;
   const app = medio === 'nequi' || medio === 'daviplata';
   const cuotas = [1, 2, 3];
 
@@ -42,16 +57,16 @@ export function Pasarela({
     <>
       <Dialogo
         abierto={abierto && !confirmar}
-        alCerrar={() => setConfirmar(true)}
-        titulo={`Paga con ${medio === 'tarjeta' ? 'tarjeta' : MEDIOS_PAGO[medio]}`}
+        alCerrar={() => !ocupado && setConfirmar(true)}
+        titulo={paso ? 'Escribe el código' : tituloCobro(medio)}
         className={`cw-pasarela${app ? ' cw-pasarela--app' : ''}`}
         pie={
           <>
-            <button type="button" className="cl-btn cl-btn--secundario" onClick={() => setConfirmar(true)}>
-              Cancelar
+            <button type="button" className="cl-btn cl-btn--secundario" disabled={ocupado} onClick={paso ? paso.alPedirOtro : () => setConfirmar(true)}>
+              {paso ? 'Pedir otro código' : 'Cancelar'}
             </button>
-            <button type="submit" form={id} className="cl-btn cl-btn--compra">
-              Pagar {monto}
+            <button type="submit" form={id} className="cl-btn cl-btn--compra" disabled={ocupado} aria-busy={ocupado}>
+              {cobro && medio === 'daviplata' && !paso ? 'Recibir el código' : `Pagar ${monto}`}
             </button>
           </>
         }
@@ -62,6 +77,11 @@ export function Pasarela({
         </p>
         <p className="cw-pasarela__monto">{monto}</p>
         <p className="cw-pasarela__concepto">{concepto}</p>
+        {paso ? (
+          <FormularioCodigo id={id} paso={paso} />
+        ) : cobro ? (
+          <FormularioCobroPasarela key={medio} id={id} formulario={cobro.formulario} medio={medio} ocupado={cobro.pagando} error={cobro.error} alCobrar={cobro.alCobrar} />
+        ) : (
         <form
           id={id}
           autoComplete="off"
@@ -119,6 +139,7 @@ export function Pasarela({
             </Campo>
           )}
         </form>
+        )}
       </Dialogo>
       <Dialogo
         abierto={abierto && confirmar}

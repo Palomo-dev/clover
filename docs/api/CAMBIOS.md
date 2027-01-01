@@ -6,6 +6,22 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · Pagar con tarjeta, Nequi y PSE sin salir de Clover (CM, CW)
+
+Sin migración. Aditivo: sin `cobro`, todo sigue como antes.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /reservas/{id}/pagos/formulario?medio=` | Nuevo. Con qué pasarela se cobra y lo que necesita la pantalla: enlaces de términos y datos, llave pública y dirección para cambiar la tarjeta por un código, y los bancos de PSE. `null`: con ese medio se paga en la página de la pasarela, como hasta ahora. |
+| `POST /reservas/{id}/pagos` | `cobro`: la pasarela que dijo el formulario, `acepta: true` y, según el medio, `token` y `cuotas`, `celular`, o `banco` y `persona`. El número de la tarjeta va del dispositivo a la pasarela: Clover solo recibe el código y rechaza un `token` que parezca una tarjeta. |
+| Errores de ese envío | `DATOS_DEL_PAGO` (422): falta algo y no se creó el pago. `PASARELA_CAMBIO` (409): se pide otra vez el formulario. |
+| `GET /reservas/{id}/resultado` | `url_banco`: la página del banco para PSE; aparece unos segundos después y se abre una vez. Mientras se espera, el servidor le pregunta a la pasarela sin aguardar su aviso. |
+| Daviplata | Con `cobro` (solo `pasarela` y `acepta`; la cédula es la del registro) la pasarela le manda un código por mensaje de texto al celular de ese Daviplata. Mientras falta, `GET /reservas/{id}/resultado` trae `pide_codigo: true`. Con otro documento, `formulario` dice `dentro: false` y se paga en la página de la pasarela. |
+| `POST /reservas/{id}/pagos/codigo` | Nuevo. `{"codigo": "123456"}`; responde lo mismo que `resultado`. `CODIGO_DEL_PAGO` (422, `detalles.quedan`): no es. `CODIGO_AGOTADO` (409): hay que pedir otro. `PAGO_SIN_CODIGO` (409): se vuelve a pedir `resultado`. `PASARELA_NO_RESPONDE` (503): se intenta otra vez. |
+| `POST /reservas/{id}/pagos/codigo/otro` | Nuevo, 204. `SIN_MAS_CODIGOS` (409): se cierra y se elige otra vez cómo pagar. |
+| Dejar un pago de Daviplata | Si la persona cierra sin escribir el código, basta con pagar de nuevo con cualquier medio: el que esperaba el código queda terminado. |
+| `GET /parametros` | `medios_que_se_cobran`: de los medios puestos en `medios_pago`, los que hoy cobra alguna pasarela. Son los que se le ofrecen a quien compra. |
+
 ## 01/01/2027 · Notificaciones en las dos webs (CW, RW)
 
 Migración `0078`: `dispositivos_push.token` admite 1.600 caracteres. Se enciende con `CLOVER_WEB_PUSH_LLAVE`.

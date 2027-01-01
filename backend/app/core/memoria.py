@@ -43,6 +43,10 @@ class Memoria[T]:
         with self._candado:
             self._listo.clear()
 
+    def quitar(self, clave: Hashable) -> None:
+        with self._candado:
+            self._listo.pop(clave, None)
+
     def _vigente(self, clave: Hashable) -> tuple[float, T] | None:
         hay = self._listo.get(clave)
         if hay is None or (self._segundos is not None and time.monotonic() - hay[0] >= self._segundos):

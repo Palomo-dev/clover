@@ -7,6 +7,46 @@ Si cambias un mensaje en el código, cambia aquí su clave: `tests/test_idiomas_
 """
 
 ERRORES: dict[str, tuple[str, str]] = {
+    # ---- Pagar en las pantallas de Clover -------------------------------------------------------------------------
+    "Revisa los datos de tu tarjeta.": ("Check your card details.", "Confira os dados do seu cartão."),
+    "Escribe el celular de tu Nequi.": ("Enter your Nequi phone number.", "Digite o celular do seu Nequi."),
+    "Elige tu banco.": ("Choose your bank.", "Escolha seu banco."),
+    "Ese medio se paga en la página de la pasarela.": (
+        "That method is paid on the gateway's page.",
+        "Esse meio é pago na página da plataforma.",
+    ),
+    "Ese pago ya no espera un código.": (
+        "That payment is no longer waiting for a code.",
+        "Esse pagamento já não espera um código.",
+    ),
+    "Ese código ya no sirve. Pide otro.": (
+        "That code no longer works. Ask for another one.",
+        "Esse código não serve mais. Peça outro.",
+    ),
+    "Ese no es. Míralo otra vez en el mensaje.": (
+        "That's not it. Check the message again.",
+        "Não é esse. Confira a mensagem de novo.",
+    ),
+    "Ese no es. Te queda 1 intento.": (
+        "That's not it. You have 1 try left.",
+        "Não é esse. Você tem mais 1 tentativa.",
+    ),
+    "Ese no es. Te quedan {} intentos.": (
+        "That's not it. You have {0} tries left.",
+        "Não é esse. Você tem mais {0} tentativas.",
+    ),
+    "Ya no podemos enviarte más códigos para este pago. Cierra y elige otra vez cómo pagar.": (
+        "We can't send you more codes for this payment. Close and choose how to pay again.",
+        "Não podemos enviar mais códigos para este pagamento. Feche e escolha de novo como pagar.",
+    ),
+    "La pasarela no responde. Intenta de nuevo en un momento.": (
+        "The payment gateway isn't responding. Try again in a moment.",
+        "A plataforma de pagamento não responde. Tente de novo em instantes.",
+    ),
+    "Este medio de pago cambió. Vuelve a intentarlo.": (
+        "This payment method changed. Try again.",
+        "Este meio de pagamento mudou. Tente de novo.",
+    ),
     # ---- En vivo ------------------------------------------------------------------------------------------------
     "Para salir en vivo primero verifica tu identidad.": (
         "To go live, verify your identity first.",

@@ -52,6 +52,7 @@ import type {
   TuLugar,
 } from '../tipos';
 import { crearCargado, halladaDe } from '../logica/busqueda';
+import { codigoDeTarjeta } from '../logica/cobro';
 import { MAXIMO_NUMEROS } from '../logica/reserva';
 import { formatoCelular, limpiarCelular, tipoContacto, validarContacto } from '../logica/validaciones';
 import { EDAD_MINIMA, edadEn, hayErrores, limpiarAlias, validarDatosJugador } from '../logica/registro';
@@ -291,6 +292,10 @@ const CODIGOS_API: Record<string, CodigoError> = {
   REGALO_NO_ENCONTRADO: 'no_encontrado',
   GANADOR_NO_ENCONTRADO: 'no_encontrado',
   REGALO_DATOS: 'datos_invalidos',
+  DATOS_DEL_PAGO: 'datos_invalidos',
+  CODIGO_DEL_PAGO: 'codigo_invalido',
+  CODIGO_AGOTADO: 'codigo_invalido',
+  SIN_MAS_CODIGOS: 'codigo_invalido',
   REGALO_DATOS_CERRADOS: 'paso_no_disponible',
   REGALO_DATOS_VENCIDOS: 'paso_no_disponible',
   REGALO_SIN_ENVIAR: 'paso_no_disponible',
@@ -1029,12 +1034,14 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
   }
 
   /** Consulta el resultado de la compra hasta que sea definitivo (C7 o C8). */
-  async function esperarResultado(id: Id, referencia: string, maximoMs = 120_000): Promise<ResultadoPago> {
+  /** `alBanco`: la página del banco, apenas se sepa (PSE). */
+  async function esperarResultado(id: Id, referencia: string, maximoMs = 120_000, alBanco?: (url: string) => void): Promise<ResultadoPago> {
     const limite = Date.now() + (opciones.esperaPagoMs ?? maximoMs);
     for (let vez = 1; ; vez++) {
       const r = await llamar('GET /reservas/{reserva_id}/resultado', { ruta: { reserva_id: id }, encabezados: tokenDe(id) });
       const resultado = M.resultadoPagoDe(r, referencia);
       if (resultado) return resultado;
+      if (r.url_banco) alBanco?.(r.url_banco);
       if (Date.now() >= limite) {
         // El dominio no tiene «confirmando tu pago»: se avisa con el texto de la API (ver BRECHAS-api.md).
         throw new ErrorDatos('desconocido', r.textos[0] ?? r.titulo, { tipo: r.tipo, referencia: r.referencia_intento });
@@ -1987,10 +1994,29 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
         if (tokensReserva.has(reservaId)) await asociar(reservaId);
         let referencia: string;
         let url: string | null = null;
+        const { cobro } = opcionesPago;
+        // Antes de crear el pago: si la tarjeta está mal escrita, no hay nada que deshacer.
+        const token = cobro && medio === 'tarjeta' ? await codigoDeTarjeta(cobro.formulario, cobro.campos, opciones.fetch) : null;
         try {
           const p = await llamar('POST /reservas/{reserva_id}/pagos', {
             ruta: { reserva_id: reservaId },
-            cuerpo: { medio, ...(opcionesPago.ubicacion ? { ubicacion: M.ubicacionApi(opcionesPago.ubicacion) } : {}) },
+            cuerpo: {
+              medio,
+              ...(opcionesPago.ubicacion ? { ubicacion: M.ubicacionApi(opcionesPago.ubicacion) } : {}),
+              ...(cobro
+                ? {
+                    cobro: {
+                      pasarela: cobro.formulario.pasarela,
+                      acepta: true as const,
+                      cuotas: medio === 'tarjeta' ? cobro.campos.cuotas : 1,
+                      persona: cobro.campos.persona,
+                      ...(token ? { token } : {}),
+                      ...(medio === 'nequi' ? { celular: cobro.campos.celular.replace(/\D/g, '') } : {}),
+                      ...(medio === 'pse' ? { banco: cobro.campos.banco } : {}),
+                    },
+                  }
+                : {}),
+            },
           });
           referencia = p.referencia;
           url = p.url_pasarela;
@@ -2011,6 +2037,17 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
             cerrar?.();
           }
         }
+        if (cobro) {
+          // PSE se aprueba en la página del banco, que aparece unos segundos después. Se abre una sola vez.
+          let ventana: Promise<(() => void) | undefined> | undefined;
+          try {
+            return await esperarResultado(reservaId, referencia, 15 * 60_000, (banco) => {
+              ventana ??= opciones.abrirPasarela?.(banco, referencia);
+            });
+          } finally {
+            void ventana?.then((cerrar) => cerrar?.(), () => undefined);
+          }
+        }
         if ((await entorno()).es_ensayo) {
           // Pasarela simulada del contrato: quien paga decide el final del pago.
           await llamar('POST /ensayo/pasarela/{referencia}/resultado', {
@@ -2029,6 +2066,41 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
 
     async pagoExterno() {
       return (await entorno()).pago_externo === true;
+    },
+
+    async formularioPago(reservaId, medio) {
+      exigirSesion();
+      if (tokensReserva.has(reservaId)) await asociar(reservaId);
+      const f = await llamar('GET /reservas/{reserva_id}/pagos/formulario', { ruta: { reserva_id: reservaId }, consulta: { medio } });
+      if (!f.dentro || !f.pasarela || !f.terminos_url || !f.datos_url) return null;
+      return {
+        pasarela: f.pasarela,
+        terminosUrl: f.terminos_url,
+        datosUrl: f.datos_url,
+        ...(f.llave_publica ? { llavePublica: f.llave_publica } : {}),
+        ...(f.tarjetas_url ? { tarjetasUrl: f.tarjetas_url } : {}),
+        bancos: f.bancos ?? [],
+        ...(f.documento ? { documento: f.documento } : {}),
+      };
+    },
+
+    async entregarCodigoPago(reservaId, codigo) {
+      exigirSesion();
+      try {
+        const r = await llamar('POST /reservas/{reserva_id}/pagos/codigo', { ruta: { reserva_id: reservaId }, cuerpo: { codigo } });
+        return M.resultadoPagoDe(r) ?? (await esperarResultado(reservaId, r.referencia_intento ?? '', 15 * 60_000));
+      } catch (e) {
+        if (!(e instanceof ErrorDatos)) throw e;
+        // Ya lo había recibido, o ese pago terminó mientras escribía: se mira cómo quedó.
+        if ((e.detalle as DetalleErrorApi | undefined)?.codigoApi === 'PAGO_SIN_CODIGO') return esperarResultado(reservaId, '');
+        if (e.codigo === 'reserva_vencida') return { estado: 'reserva_vencida' };
+        throw e;
+      }
+    },
+
+    async pedirOtroCodigoPago(reservaId) {
+      exigirSesion();
+      await llamar('POST /reservas/{reserva_id}/pagos/codigo/otro', { ruta: { reserva_id: reservaId } });
     },
 
     async resultadoPago(reservaId, referencia) {
