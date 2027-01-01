@@ -1,6 +1,6 @@
 # Clover · arquitectura del backend
 
-Monolito modular en Python 3.12 + FastAPI, PostgreSQL 16 con Alembic. Un solo backend para las apps de
+Monolito modular en Python 3.12 + FastAPI, PostgreSQL 18 con Alembic. Un solo backend para las apps de
 compradores, rifadores y el panel. Este documento es corto a propósito: dice cómo está partido el código,
 qué contrato expone cada módulo y qué reglas no se rompen.
 

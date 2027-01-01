@@ -110,7 +110,7 @@ Rutas de código relativas a `backend/app/` salvo que se diga otra cosa.
 | RQ-022 | Módulo de autorización y operación | No aplica | Parcial | Rifa por pasos, revisión, radicación, venta, sorteo (`rifas/`, `sorteos/`); faltan los submódulos de la norma (RQ-081 a RQ-098). |
 | RQ-023 | Módulo de reportes combinables | No aplica | Parcial | Liquidación, reporte previo, ventas por rifa, bitácora en CSV; fiscalización (A12) en construcción; sin reportes de libre combinación. |
 | RQ-024 | Todo el software licenciado | No aplica | Parcial | Componentes de código abierto; sin antivirus ni cortafuegos licenciados. |
-| RQ-025 | Motor SQL Server | No aplica | No cumple | PostgreSQL 16 (`docker-compose.yml`, `docs/arquitectura.md:3`). |
+| RQ-025 | Motor SQL Server | No aplica | No cumple | PostgreSQL 18 (`docker-compose.yml`, `docs/arquitectura.md:3`). |
 | RQ-026 | Maestro-esclavo para la réplica | No aplica | No cumple | Una sola base. |
 | RQ-027 | Diccionario de datos, E-R, documentación | No aplica | Parcial | Modelos SQLAlchemy y lista de tablas en `docs/arquitectura.md` §3; sin diccionario ni diagrama E-R. |
 | RQ-028 | Herramienta de integridad y logs de cambio de cada dato | No aplica | Parcial | Bitácora solo-agrega con huellas encadenadas y disparadores contra UPDATE, DELETE y TRUNCATE (`alembic/versions/0001_esquema_inicial.py:503–520`; prueba `test_bitacora_solo_agrega_y_encadena`). Registra acciones de la app, no cada cambio de dato en la base. |
