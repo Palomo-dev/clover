@@ -175,7 +175,7 @@ describe('con dos caminos', () => {
     render(dos());
     await segundos(60, true);
     expect(fuentes()).toEqual([UNO]);
-    expect(h.hls[0]!.ajustes).toMatchObject({ liveSyncDurationCount: 2 });
+    expect(h.hls[0]!.ajustes).toMatchObject({ liveSyncDurationCount: 2, maxLiveSyncPlaybackRate: 1.1 });
   });
 
   it('si la imagen se congela sin dar error, pasa al otro en menos de 15 segundos y se queda ahí', async () => {

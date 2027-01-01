@@ -178,6 +178,26 @@ contenedores en 4 hilos y las pantallas en 2. **Medidas sin terminar:** pocas co
 - Falta: mala red, caída de la sala, de la mezcla y del internet del rifador con la mezcla sin Chrome, dos cámaras a la
   vez en la imagen, R2 de verdad, un celular y Amazon.
 
+La API con 100.000 personas (2027-01-01, `backend/scripts/carga_en_vivo.py`). Mismo computador, con otros programas: la
+API y la base usaron entre 16 y 21 % del equipo, que estuvo entre 61 y 100 %. Cada copia de la API con 1 núcleo; una
+corrida de 60 s por fila. Son **del código anterior** a los últimos arreglos y hay que repetirlas con el equipo libre; las
+hechas después de las 17:13 no valen. En todas: 0 números vendidos dos veces y 0 pagos sin boleto.
+
+| Copias | Compras/s | Comprar p50 / p95 | Salieron | Pedidos/s a la API | 429 de presencia | Contó de 100.000 |
+|---|---|---|---|---|---|---|
+| 1, sin gente (mediana de 3) | 1 | 0,21 / 0,88 s | 60 de 60 | 3 | | |
+| 2 para todo | 1 | 1,9 / 3,5 s | 60 de 60 | 156 | 53 % | 73.500 |
+| 1 de compras + 1 del en vivo | 1 | 0,65 / 1,7 s | 60 de 60 | 156 | 66 % | 15.785 |
+| 2 para todo (2 corridas) | 2 | 13,5 y 22,1 / 30,0 y 34,0 s | 113 y 99 de 120 | 159 | 95 y 90 % | 7.686 y 13.482 |
+| 1 de compras + 1 del en vivo, equipo al 82 a 100 % | 2 | 47,9 / 53,4 s | 65 de 120 | 158 | 62 % | 15.618 |
+
+- **Cumple:** menos de 300 pedidos por segundo. **No cumple:** comprar en menos de 0,5 s (p95), menos de 1 % de 429 y contar
+  con menos de 5 % de error. Con 1.000 personas y 2 compras/s: 1,9 s de p95, sin 429 y contó 1.000 de 1.000.
+- Separar las copias ayudó con 1 compra/s (una corrida contra una). Con 2 no se sabe: el equipo estaba más cargado. Una
+  sola copia no alcanza para la audiencia: llegó al 100 % de su núcleo. Está listo en `infra/aws`, apagado.
+- Sin gente, lo que pasa de 0,5 s es el disco mecánico: sin esperar a que escriba, el p95 fue 0,37 s (mediana de 3, solo
+  para buscar la causa). En Amazon no se ha medido nada de esto.
+
 ## Para salir con público (condiciones, no metas)
 
 - **Respaldo automático:** la página entrega `video` y `video_respaldo`. Si lo propio se congela, el reproductor cambia

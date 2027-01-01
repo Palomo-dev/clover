@@ -28,7 +28,8 @@ CORTAR = requiere_permiso(comun.CORTAR)
 
 
 def _al_aire(db: Session, codigo: str) -> EnVivo:
-    return servicio.al_aire(db, tarjetas.rifa_publica(db, codigo).id)
+    ev = servicio.al_aire_con(db, codigo)
+    return ev if ev is not None else servicio.al_aire(db, tarjetas.rifa_publica(db, codigo).id)  # dice por qué no
 
 
 # ---- la página que se comparte -----------------------------------------------------------------------------------
@@ -89,10 +90,9 @@ class CuerpoPresencia(BaseModel):
     summary="El reproductor avisa que sigue abierto (cada 30 segundos)",
     description="El pulso dice `presencia.uno_de`: avisa 1 de cada N. Avisa quien tenga `sesion`, leída como un número "
     "de 0 a 1, por debajo de 1/N. Si avisa de más no pasa nada: lo que sobra no se cuenta.",
-    dependencies=[Depends(multitud.lugar)],
 )
-def presente(codigo: str, cuerpo: CuerpoPresencia, request: Request) -> None:
-    multitud.presente(codigo, cuerpo.sesion, direccion(request))
+async def presente(codigo: str, cuerpo: CuerpoPresencia, request: Request) -> None:
+    await multitud.presente(codigo, cuerpo.sesion, direccion(request))  # él mismo pide lugar
 
 
 # ---- con cuenta --------------------------------------------------------------------------------------------------
@@ -138,8 +138,8 @@ def quitar(
     summary="Dar me gusta (una vez por persona)",
     dependencies=[Depends(multitud.lugar)],
 )
-def me_gusta(codigo: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)) -> Objeto:
-    return {"me_gusta": multitud.dar_me_gusta(_al_aire(db, codigo).id, usuario.id)}
+def me_gusta(codigo: str, usuario: Usuario = Depends(usuario_actual)) -> Objeto:
+    return {"me_gusta": multitud.me_gusta_en(codigo, usuario.id)}
 
 
 @comprador.put("/rifas/{codigo}/en-vivo/recordatorio", status_code=204, summary="«Recordarme» un en vivo programado")

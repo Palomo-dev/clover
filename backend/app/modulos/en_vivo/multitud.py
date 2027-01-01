@@ -49,6 +49,7 @@ COMENTARIOS_SEGUNDO = 30  # los que se reciben por en vivo; más no los alcanza 
 COMENTARIOS_PERSONA = 20  # por minuto
 A_LA_VEZ = 6  # de los lugares con base que tiene cada copia de la API (`db.TURNOS`)
 ESPERA = 0.5
+SABIDO = 10  # segundos que una copia le cree a lo que recuerda de un en vivo antes de volverlo a mirar
 # Los que leen a la vez lo que es igual para todos. Con una tanda de avisos y una de me gusta son las cuatro conexiones
 # del en vivo: nadie espera por ellas.
 MIRAR_A_LA_VEZ = 2
@@ -70,7 +71,8 @@ class Muestra:
         return max(self.antes, self.uno_de) if reciente else self.uno_de
 
     def siguiente(self, gente: int, por_segundo: float, ahora: datetime) -> "Muestra":
-        """`por_segundo`: los avisos que llegan de verdad. Sirve al empezar, cuando entran todos antes de contarlos."""
+        """`por_segundo`: los avisos que llegan, quepan o no. Sirve al empezar, cuando entran todos antes de contarlos,
+        y si la API se ahoga: que no se alcancen a guardar no quiere decir que haya menos gente."""
         necesita = max(gente / CABEN, self.uno_de * por_segundo / AVISOS)
         nuevo = max(1, math.ceil(max(gente / HOLGADO, self.uno_de * por_segundo / AVISOS * CABEN / HOLGADO)))
         if necesita > self.uno_de:
@@ -129,6 +131,8 @@ def medir(db: Session, ev: EnVivo) -> tuple[int, int, int]:
     muestra = _muestra(m)
     gente = _contar(db, ev.id, muestra.cuenta_con(ahora))
     nueva = muestra.siguiente(gente, _llegada.por_segundo(ev.id), ahora)
+    if nueva.uno_de < muestra.uno_de and _llegada.apretada(ev.id):
+        nueva = muestra  # con varias copias de la API, cada una ve solo parte de los avisos
     if nueva != muestra:
         with motor_en_vivo().connect() as conexion:
             conexion.execute(_ANOTAR_MUESTRA, {"ev": ev.id, "n": nueva.uno_de, "antes": nueva.antes, "ahora": ahora})
@@ -209,6 +213,18 @@ class Llegada:
     def __init__(self) -> None:
         self._candado = threading.Lock()
         self._van: dict[uuid.UUID, tuple[float, int]] = {}
+        self._no_cupo: dict[uuid.UUID, float] = {}
+
+    def no_cupo(self, ev_id: uuid.UUID) -> None:
+        with self._candado:
+            self._no_cupo[ev_id] = time.monotonic()
+
+    def apretada(self, ev_id: uuid.UUID) -> bool:
+        """Hace menos de un minuto hubo avisos que no cupieron: la cuenta se quedó corta y no dice que se hayan ido."""
+        with self._candado:
+            desde = time.monotonic() - FIRME.total_seconds()
+            self._no_cupo = {k: v for k, v in self._no_cupo.items() if v > desde}
+            return ev_id in self._no_cupo
 
     def sumar(self, ev_id: uuid.UUID) -> None:
         with self._candado:
@@ -406,6 +422,15 @@ def dar_me_gusta(ev_id: uuid.UUID, usuario_id: uuid.UUID) -> int:
     return cuantos
 
 
+def me_gusta_en(codigo: str, usuario_id: uuid.UUID) -> int:
+    """Como los avisos: cuál está al aire sale de la memoria, y quien guarda confirma que no haya terminado."""
+    try:
+        return dar_me_gusta(_abierto(codigo)[0], usuario_id)
+    except Conflicto:
+        _abiertos.olvidar()  # ese terminó; quizá ya salió otro con la misma rifa
+        return dar_me_gusta(_abierto(codigo)[0], usuario_id)
+
+
 def cuadrar_me_gusta(db: Session, ev: EnVivo) -> None:
     """Trabajo: el conteo se lleva aparte para no contar las filas a cada rato; de vez en cuando se confirma."""
     m = db.get(Medida, ev.id, with_for_update=True, populate_existing=True)
@@ -432,13 +457,58 @@ def _abierto(codigo: str) -> tuple[uuid.UUID, int]:
     return _abiertos.dar(codigo.strip().upper(), buscar)
 
 
-def presente(codigo: str, sesion: uuid.UUID, direccion: str) -> None:
-    """Un reproductor avisa que sigue abierto. Si no cae en la muestra, ya se sabe cuánto vale: no se guarda."""
+_mirando_de_nuevo: set[str] = set()
+
+
+async def _lo_que_se_sabe(codigo: str) -> tuple[uuid.UUID, int] | None:
+    """Si es viejo, UN aviso lo vuelve a mirar y los demás siguen con lo sabido. No puede esperar a que alguien caiga en
+    la muestra: si la gente se fue y N bajó en otra copia, aquí no caería nadie y la cuenta quedaría corta."""
+    clave = codigo.strip().upper()
+    hay = _abiertos.lo_ultimo(clave)
+    if hay is None:
+        return None
+    sabido, hace = hay
+    if hace < SABIDO or clave in _mirando_de_nuevo:
+        return sabido
+    _mirando_de_nuevo.add(clave)
+    try:
+        async with _con_cuenta.ocupar(ESPERA, _mucha_gente):
+            return await run_in_threadpool(_abierto, codigo)
+    except ErrorClover as e:
+        if e.codigo == "MUCHA_GENTE":
+            return sabido  # sin lugar: lo intenta el aviso que sigue
+        _abiertos.quitar(clave)  # ya terminó
+        raise
+    finally:
+        _mirando_de_nuevo.discard(clave)
+
+
+async def presente(codigo: str, sesion: uuid.UUID, direccion: str) -> None:
+    """Un reproductor avisa que sigue abierto. Con lo que ya se sabe del en vivo se cuenta al llegar, antes de pedir
+    lugar; a quien no cae en la muestra se le responde ahí mismo, sin ocupar ni lugar ni hilo."""
+    sabido = await _lo_que_se_sabe(codigo)
+    if sabido is not None:
+        if not cae(sesion, sabido[1]):
+            return
+        _llegada.sumar(sabido[0])
+
+    def no_cupo() -> ErrorClover:
+        if sabido is not None:
+            _llegada.no_cupo(sabido[0])
+        return _mucha_gente()
+
+    async with _con_cuenta.ocupar(ESPERA, no_cupo):
+        await run_in_threadpool(_guardar_aviso, codigo, sesion, direccion, sabido is not None)
+
+
+def _guardar_aviso(codigo: str, sesion: uuid.UUID, direccion: str, contado: bool) -> None:
     for _ in range(2):
         ev_id, uno_de = _abierto(codigo)
         if not cae(sesion, uno_de):
             return
-        _llegada.sumar(ev_id)
+        if not contado:
+            _llegada.sumar(ev_id)
+            contado = True
         # El tope baja con la muestra: cada aviso vale por N, y desde una sola conexión no se puede inflar la cuenta.
         if obtener_settings().limite_consultas_minuto > 0 and not _direcciones.cabe(
             (direccion, ev_id), max(15, POR_DIRECCION // uno_de)

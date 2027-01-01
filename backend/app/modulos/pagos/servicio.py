@@ -614,8 +614,16 @@ def _aplicar_aprobado(db: Session, pago: Pago, manejador: _Manejador, cobrado: i
         return _dejar_por_devolver(db, pago, cobrado, "La pasarela cobró un valor distinto al de la compra.")
     punto = db.begin_nested()
     try:
-        efecto = manejador.al_aprobar(db, pago)
-        _cambiar_estado(pago, EstadoPago.APROBADO)
+        if pago.tipo == TipoPago.COMPRA_BOLETOS:
+            # Se anota después de los avisos: desde ahí hasta el commit esperan las demás compras de la plataforma.
+            # Solo las compras: su `al_aprobar` no publica eventos, y lo que anote uno que falla no debe quedar.
+            with auditoria.apartar(db) as bitacora:
+                efecto = manejador.al_aprobar(db, pago)
+            _cambiar_estado(pago, EstadoPago.APROBADO)
+            bitacora.anotar()
+        else:
+            efecto = manejador.al_aprobar(db, pago)
+            _cambiar_estado(pago, EstadoPago.APROBADO)
         punto.commit()
         return efecto
     except PagoNoAplicable as e:

@@ -22,8 +22,16 @@ Parameters:
     Description: >-
       Cortafuegos de infra/aws/cortafuegos.json. Va aparte porque los de CloudFront solo viven en us-east-1, y la cuenta
       no deja usar CloudFormation en esa region (LEEME, paso 5).
+  VivoAparte:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: >-
+      si - quien mira un en vivo va al servicio vivo y no le quita procesador a las compras. Antes de poner si, ese
+      servicio debe estar sano (CopiasVivo en 50-servicios); si no, el en vivo responde 503.
 
 Conditions:
+  ConVivoAparte: !Equals [!Ref VivoAparte, "si"]
   ConZona: !Not [!Equals [!Ref ZonaRoute53, ""]]
 
 Resources:
@@ -45,6 +53,18 @@ Resources:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
       Name: clover-api
+      TargetType: ip
+      VpcId: !ImportValue clover-red
+      Protocol: HTTP
+      Port: 8000
+      HealthCheckPath: /salud
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "20" }]
+  DestinoVivo:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: clover-vivo
       TargetType: ip
       VpcId: !ImportValue clover-red
       Protocol: HTTP
@@ -105,6 +125,22 @@ Resources:
       Priority: 10
       Conditions: [{ Field: host-header, HostHeaderConfig: { Values: [!Sub "api.${Dominio}"] } }]
       Actions: [{ Type: forward, TargetGroupArn: !Ref DestinoApi }]
+  # Solo lo de quien mira. Lo del rifador y lo del panel siguen en la API: cortar no puede esperar a la multitud.
+  # Los dos destinos van siempre, con peso 0 o 1: ECS no crea un servicio si su destino no cuelga del balanceador.
+  ReglaVivo:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref Escucha
+      Priority: 5
+      Conditions:
+        - { Field: host-header, HostHeaderConfig: { Values: [!Sub "api.${Dominio}"] } }
+        - { Field: path-pattern, PathPatternConfig: { Values: ["/rifas/*/en-vivo", "/rifas/*/en-vivo/*"] } }
+      Actions:
+        - Type: forward
+          ForwardConfig:
+            TargetGroups:
+              - { TargetGroupArn: !Ref DestinoApi, Weight: !If [ConVivoAparte, 0, 1] }
+              - { TargetGroupArn: !Ref DestinoVivo, Weight: !If [ConVivoAparte, 1, 0] }
   ReglaRifadores:
     Type: AWS::ElasticLoadBalancingV2::ListenerRule
     Properties:
@@ -344,6 +380,8 @@ Outputs:
     Value: !GetAtt Distribucion.DomainName
   DestinoApiArn: { Value: !Ref DestinoApi, Export: { Name: clover-destino-api } }
   DestinoApiNombre: { Value: !GetAtt DestinoApi.TargetGroupFullName, Export: { Name: clover-destino-api-nombre } }
+  DestinoVivoArn: { Value: !Ref DestinoVivo, Export: { Name: clover-destino-vivo } }
+  DestinoVivoNombre: { Value: !GetAtt DestinoVivo.TargetGroupFullName, Export: { Name: clover-destino-vivo-nombre } }
   DestinoCompradoresArn: { Value: !Ref DestinoCompradores, Export: { Name: clover-destino-compradores } }
   DestinoRifadoresArn: { Value: !Ref DestinoRifadores, Export: { Name: clover-destino-rifadores } }
   DestinoPanelArn: { Value: !Ref DestinoPanel, Export: { Name: clover-destino-panel } }

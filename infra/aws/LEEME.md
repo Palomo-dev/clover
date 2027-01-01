@@ -214,6 +214,17 @@ aws cloudformation deploy --stack-name clover-tarea-api --template-file infra/aw
 - **Más de 2 copias de la API:** primero sube la base a `db.t4g.small` (cada copia abre hasta 35 conexiones). El límite
   por persona se cuenta en cada copia; el del cortafuegos es común. Al desplegar conviven las copias viejas y las nuevas:
   no lo hagas en medio de un en vivo grande.
+- **Un en vivo muy grande (apagado de fábrica):** quien mira puede ir a copias aparte y no quitarle procesador a las
+  compras. Medido solo en un computador, no en Amazon (`docs/en-vivo-propio.md`). Necesita la base en `db.t4g.small` y se
+  enciende con tiempo, en este orden; para apagarlo, al revés (primero `VivoAparte=no`, después `CopiasVivo=0`):
+
+```powershell
+# 1. Crea el destino sin mandarle a nadie. 2. Enciende la copia. 3. Cuando `clover-vivo` esté sano, le manda la gente.
+aws cloudformation deploy --stack-name clover-entrada --template-file infra/aws/plantillas/30-entrada.yaml --parameter-overrides VivoAparte=no
+aws cloudformation deploy --stack-name clover-servicios --template-file infra/aws/plantillas/50-servicios.yaml --parameter-overrides CopiasVivo=1
+aws cloudformation deploy --stack-name clover-entrada --template-file infra/aws/plantillas/30-entrada.yaml --parameter-overrides VivoAparte=si
+```
+
 - **Cortafuegos:** por dirección y cada 5 minutos, 300 ingresos, 6.000 pedidos a la API y las páginas, y aparte 60.000 de
   lo que reparte la red (fotos, videos, archivos de las webs y el pulso del en vivo: unas 400 personas mirando desde la
   misma red). Si en `30-entrada.yaml` se guarda una ruta nueva, va también en las dos reglas de `cortafuegos.json`. Para

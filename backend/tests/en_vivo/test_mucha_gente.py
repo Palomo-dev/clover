@@ -431,6 +431,43 @@ def test_los_me_gusta_se_guardan_juntos_y_nadie_cuenta_dos_veces(cliente, db, vi
     assert pulso(cliente, rifa)["me_gusta"] == 12
 
 
+def test_el_me_gusta_no_pregunta_cada_vez_cual_en_vivo_esta_al_aire(cliente, db, video, rifador, rifa, laura):  # noqa: F811
+    al_aire(cliente, rifa, rifador)
+    avisar(cliente, rifa, gente(1)[0])
+    pide: list[str] = []
+
+    def antes(_con, _cur, sql, *_):
+        pide.append(sql)
+
+    event.listen(motor(), "before_cursor_execute", antes)
+    try:
+        assert bien(cliente.put(f"{pub(rifa)}/me-gusta", headers=laura.h)) == {"me_gusta": 1}
+    finally:
+        event.remove(motor(), "before_cursor_execute", antes)
+    assert not [x for x in pide if "FROM rifas" in x]
+    # Si ese terminó y ya salió otro con la misma rifa, el me gusta va para el nuevo.
+    bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))
+    error(cliente.put(f"{pub(rifa)}/me-gusta", headers=laura.h), 409, "EN_VIVO_CERRADO")
+    al_aire(cliente, rifa, rifador)
+    assert bien(cliente.put(f"{pub(rifa)}/me-gusta", headers=laura.h)) == {"me_gusta": 1}
+
+
+def test_comentar_no_pregunta_dos_veces_lo_mismo(cliente, db, video, rifador, rifa, laura):  # noqa: F811
+    al_aire(cliente, rifa, rifador)
+    pide: list[str] = []
+
+    def antes(_con, _cur, sql, *_):
+        pide.append(sql)
+
+    event.listen(motor(), "before_cursor_execute", antes)
+    try:
+        bien(cliente.post(f"{pub(rifa)}/comentarios", json={"texto": "¡Hola!"}, headers=laura.h))
+    finally:
+        event.remove(motor(), "before_cursor_execute", antes)
+    assert len([x for x in pide if "FROM rifas" in x or "FROM viv_en_vivos" in x]) == 1
+    assert len([x for x in pide if "viv_callados" in x]) == 1
+
+
 def test_los_me_gusta_a_medias_no_detienen_el_trabajo_que_cuida_el_en_vivo(cliente, db, video, rifador, rifa, laura):  # noqa: F811
     al_aire(cliente, rifa, rifador)
     ev = uno(db)
@@ -564,6 +601,130 @@ def test_lo_del_en_vivo_no_usa_las_conexiones_de_los_limites(cliente, db, video,
         assert salidas == []
     finally:
         event.remove(nucleo_db.motor_aparte(), "checkout", sale)
+
+
+def test_los_avisos_que_no_caben_tambien_dicen_cuanta_gente_hay(cliente, db, video, rifador, rifa, monkeypatch):  # noqa: F811
+    """Si la API se ahoga, los avisos no alcanzan a guardarse. Eso no es menos gente: si bajara N, avisarían todos y se
+    ahogaría más (medido con cien mil: N pasaba de 42 a 1)."""
+    al_aire(cliente, rifa, rifador)
+    hace = reloj.ahora() - timedelta(minutes=5)
+    db.merge(Medida(en_vivo_id=uno(db).id, uno_de=42, antes=42, desde=hace))
+    db.commit()
+    multitud._abiertos.olvidar()
+    de_la_muestra = uuid.UUID(int=5)
+    avisar(cliente, rifa, de_la_muestra)
+    monkeypatch.setattr(multitud, "ESPERA", 0.01)
+    monkeypatch.setattr(multitud, "_con_cuenta", multitud.Lugares(0))  # no cabe nadie más
+    multitud._llegada.__init__()
+    for _ in range(90):
+        error(cliente.post(f"{pub(rifa)}/presencia", json={"sesion": str(de_la_muestra)}), 429, "MUCHA_GENTE")
+    _, n = multitud._llegada._van[uno(db).id]
+    assert n == 90
+    multitud._llegada._van[uno(db).id] = (time.monotonic() - 1.01, n)  # todos en un segundo
+    assert pulso(cliente, rifa)["presencia"]["uno_de"] == 42
+    # Con varias copias de la API, a esta le llegan pocos: mientras haya quien no cabe, tampoco baja.
+    vistas._pulsos.clear()
+    multitud._llegada._van[uno(db).id] = (time.monotonic() - 10, 90)
+    assert pulso(cliente, rifa)["presencia"]["uno_de"] == 42
+    vistas._pulsos.clear()
+    multitud._llegada._van[uno(db).id] = (time.monotonic() - 10, 90)
+    multitud._llegada._no_cupo[uno(db).id] -= 61
+    assert pulso(cliente, rifa)["presencia"]["uno_de"] < 42
+
+
+def test_quien_no_cae_en_la_muestra_recibe_respuesta_aunque_este_lleno(cliente, db, video, rifador, rifa, monkeypatch):  # noqa: F811
+    al_aire(cliente, rifa, rifador)
+    db.merge(Medida(en_vivo_id=uno(db).id, uno_de=42, antes=42, desde=reloj.ahora()))
+    db.commit()
+    multitud._abiertos.olvidar()
+    avisar(cliente, rifa, uuid.UUID(int=5))  # ya se sabe cuál está al aire
+    monkeypatch.setattr(multitud, "ESPERA", 0.01)
+    monkeypatch.setattr(multitud, "_con_cuenta", multitud.Lugares(0))
+    multitud._llegada.__init__()
+    avisar(cliente, rifa, uuid.UUID(int=(1 << 128) - 5))
+    assert multitud._llegada._van == {}
+
+
+def _sabido_hace(rifa, hace: float, uno_de: int | None = None) -> None:  # noqa: F811
+    """Lo que esta copia recuerda del en vivo, como si lo hubiera leído hace `hace` segundos."""
+    (clave,) = [k for k in multitud._abiertos._listo if k == rifa.codigo]
+    _, (ev_id, n) = multitud._abiertos._listo[clave]
+    multitud._abiertos._listo[clave] = (time.monotonic() - hace, (ev_id, uno_de or n))
+
+
+def _que_no_caen(n: int, uno_de: int) -> list[uuid.UUID]:
+    return [s for s in gente(n * 3) if not cae(s, uno_de)][:n]
+
+
+def test_si_la_gente_se_fue_una_copia_no_se_queda_con_la_muestra_vieja(cliente, db, video, rifador, rifa):  # noqa: F811
+    """Eran 42.000 y quedan 50. Otra copia ya bajó N a 1; esta recuerda 42 y a ninguno de los 50 le toca esa muestra."""
+    al_aire(cliente, rifa, rifador)
+    avisar(cliente, rifa, _que_no_caen(1, 42)[0])
+    _sabido_hace(rifa, multitud.SABIDO + 1, uno_de=42)
+    for s in _que_no_caen(50, 42):
+        avisar(cliente, rifa, s)
+    vistas._pulsos.clear()
+    assert pulso(cliente, rifa)["conectados"] == 50
+
+
+def test_lo_viejo_lo_vuelve_a_mirar_uno_solo_y_los_demas_no_esperan(
+    cliente,
+    db,
+    video,  # noqa: F811
+    rifador,  # noqa: F811
+    rifa,  # noqa: F811
+    monkeypatch,
+):
+    al_aire(cliente, rifa, rifador)
+    sesiones = _que_no_caen(12, 42)
+    avisar(cliente, rifa, sesiones[0])
+    _sabido_hace(rifa, multitud.SABIDO + 1, uno_de=42)
+    mira, seguir, miradas, real = threading.Event(), threading.Event(), [], multitud._abierto
+
+    def despacio(codigo: str) -> tuple[uuid.UUID, int]:
+        miradas.append(codigo)
+        mira.set()
+        assert seguir.wait(20)
+        return real(codigo)
+
+    monkeypatch.setattr(multitud, "_abierto", despacio)
+    with ThreadPoolExecutor(max_workers=12) as hilos:
+        primero = hilos.submit(avisar, cliente, rifa, sesiones[0])
+        try:
+            assert mira.wait(20)
+            for x in [hilos.submit(avisar, cliente, rifa, s) for s in sesiones[1:]]:
+                x.result(timeout=10)  # responden aunque el primero siga mirando
+            assert len(miradas) == 1 and not primero.done()
+        finally:
+            seguir.set()
+        primero.result(timeout=10)
+
+
+def test_a_quien_mira_uno_que_ya_termino_se_le_dice(cliente, db, video, rifador, rifa):  # noqa: F811
+    """Lo cerró otra copia: aquí se recuerda al aire, y a quien no cae en la muestra se le respondía que todo bien."""
+    al_aire(cliente, rifa, rifador)
+    sesiones = _que_no_caen(3, 42)
+    avisar(cliente, rifa, sesiones[0])
+    recuerda = dict(multitud._abiertos._listo)
+    bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))
+    multitud._abiertos._listo.update(recuerda)
+    _sabido_hace(rifa, multitud.SABIDO + 1, uno_de=42)
+    for s in sesiones:
+        error(cliente.post(f"{pub(rifa)}/presencia", json={"sesion": str(s)}), 409, "EN_VIVO_CERRADO")
+
+
+def test_si_no_hay_lugar_para_volver_a_mirar_se_sigue_con_lo_sabido(cliente, db, video, rifador, rifa, monkeypatch):  # noqa: F811
+    al_aire(cliente, rifa, rifador)
+    s = _que_no_caen(1, 42)[0]
+    avisar(cliente, rifa, s)
+    _sabido_hace(rifa, multitud.SABIDO + 1, uno_de=42)
+    monkeypatch.setattr(multitud, "ESPERA", 0.01)
+    with monkeypatch.context() as m:
+        m.setattr(multitud, "_con_cuenta", multitud.Lugares(0))
+        avisar(cliente, rifa, s)
+    assert multitud._abiertos.lo_ultimo(rifa.codigo)[0][1] == 42
+    avisar(cliente, rifa, s)  # ya hay lugar: el que sigue sí lo vuelve a mirar
+    assert multitud._abiertos.lo_ultimo(rifa.codigo)[0][1] == 1
 
 
 def test_lo_que_se_hace_con_cuenta_en_el_en_vivo_tiene_pocos_lugares(monkeypatch):

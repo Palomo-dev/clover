@@ -37,6 +37,7 @@ from app.modulos.en_vivo.modelos import (
     Recordatorio,
 )
 from app.modulos.rifadores.modelos import PerfilRifador
+from app.modulos.rifas.catalogo_publico import ESTADOS_PUBLICOS
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
 from app.modulos.social_contenido.modelos import Seguimiento
 from app.modulos.social_mensajes import filtro, sanciones
@@ -80,6 +81,19 @@ def al_aire(db: Session, rifa_id: uuid.UUID) -> EnVivo:
     if ev is None:
         raise Conflicto("EN_VIVO_CERRADO", "El en vivo ya terminó.")
     return ev
+
+
+def al_aire_con(db: Session, codigo: str) -> EnVivo | None:
+    """El que está al aire con una rifa que se ve en público, en una sola consulta."""
+    return db.scalar(
+        select(EnVivo)
+        .join(Rifa, Rifa.id == EnVivo.rifa_id)
+        .where(
+            Rifa.codigo == codigo.strip().upper(),
+            Rifa.estado.in_(ESTADOS_PUBLICOS),
+            EnVivo.estado == EstadoVivo.EN_VIVO,
+        )
+    )
 
 
 def reconectando(ev: EnVivo) -> bool:
@@ -505,7 +519,7 @@ def comentar(db: Session, ev: EnVivo, autor: Usuario, texto: str, responde_a: in
     limpio, del_rifador = _limpiar(texto), autor.id == ev.rifador_id
     if not del_rifador:
         sanciones.exigir_puede_escribir(db, autor)
-        if db.get(Callado, (ev.id, autor.id)) or _bloqueado(db, ev.rifador_id, autor.id):
+        if _bloqueado(db, ev.rifador_id, autor.id):  # si la callaron se mira al guardar, abajo
             raise _no_puede_comentar()
         responde_a = None
     elif responde_a is not None:

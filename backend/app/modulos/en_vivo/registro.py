@@ -28,6 +28,7 @@ MODULO = Modulo(
     nombre="en_vivo",
     descripcion="El rifador en vivo con su premio: cámara, comentarios, compra y control desde el panel",
     routers=[rutas.publicas, rutas.comprador, rutas.rifador, rutas.panel],
+    de_primeras=[rutas.publicas, rutas.comprador],
     permisos=comun.PERMISOS,
     motivos=comun.MOTIVOS,
     parametros=comun.PARAMETROS,

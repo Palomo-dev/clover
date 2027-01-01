@@ -9,9 +9,9 @@ import { obtenerRepositorio } from '@/datos/proveedor';
 
 /**
  * En vivo: arranca en una calidad media y la cambia sola según la red, nunca baja más calidad de la que cabe en la pantalla y
- * guarda poco, para no gastar datos de más ni quedarse atrás.
+ * guarda poco, para no gastar datos de más. Si se atrasa, se pone al día yendo hasta un 10 % más rápido, sin saltos.
  */
-const EN_VIVO = { capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1_500_000, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 10, maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 10 };
+const EN_VIVO = { capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1_500_000, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 10, maxLiveSyncPlaybackRate: 1.1, maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 10 };
 /** El camino propio manda pedazos parejos: se puede ver más cerca del momento. */
 const PROPIO = { liveSyncDurationCount: 2 };
 /** Si se atrasa más de esto, salta a lo que está pasando. */
