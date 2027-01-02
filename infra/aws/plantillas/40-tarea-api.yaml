@@ -63,6 +63,18 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Si 20-base se aplico con UsaLiveKit=si y sus llaves ya estan puestas. Tambien necesita UsaMux=si.
+  UsaVideoPropio:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: >-
+      si - el en vivo usa la sala y el empaque de 60-video, con Mux al lado y LiveKit de repuesto. Antes, llenar los campos
+      sala_llave, sala_secreto y video_llave en el secreto clover/mux - si falta uno, la API no arranca.
+  VideoPrincipal:
+    Type: String
+    Default: mux
+    AllowedValues: [mux, propio]
+    Description: Cual abre primero la gente. El otro queda de respaldo.
   UsaMensajes:
     Type: String
     Default: "no"
@@ -95,8 +107,14 @@ Rules:
     Assertions:
       - Assert: !Equals [!Ref UsaMensajes, "si"]
         AssertDescription: Para mandar SMS, primero 20-base con UsaMensajes=si y las llaves en clover/mensajes.
+  ElVideoPropioPideMux:
+    RuleCondition: !Equals [!Ref UsaVideoPropio, "si"]
+    Assertions:
+      - Assert: !Equals [!Ref UsaMux, "si"]
+        AssertDescription: El en vivo propio sale siempre tambien por Mux, y sus llaves van en clover/mux. Poner UsaMux=si.
 
 Conditions:
+  ConVideoPropio: !Equals [!Ref UsaVideoPropio, "si"]
   ConAsistente: !Equals [!Ref UsaAsistente, "si"]
   ConMux: !Equals [!Ref UsaMux, "si"]
   ConLiveKit: !Equals [!Ref UsaLiveKit, "si"]
@@ -188,7 +206,11 @@ Resources:
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
             - { Name: CLOVER_TRN_GENERADOR, Value: !Ref Generador }
             - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
-            - { Name: CLOVER_VIV_ESTUDIO, Value: !If [ConLiveKit, livekit, simulado] }
+            - { Name: CLOVER_VIV_ESTUDIO, Value: !If [ConVideoPropio, propio, !If [ConLiveKit, livekit, simulado]] }
+            - { Name: CLOVER_SALA_URL, Value: !If [ConVideoPropio, !Sub "wss://sala.${Dominio}", ""] }
+            - { Name: CLOVER_SALA_URL_INTERNA, Value: !If [ConVideoPropio, "http://sala.clover.interno:7880", ""] }
+            - { Name: CLOVER_VIDEO_URL, Value: !If [ConVideoPropio, "http://empaque.clover.interno:8090", ""] }
+            - { Name: CLOVER_VIDEO_PRINCIPAL, Value: !Ref VideoPrincipal }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
             # La red privada: CloudFront entra por ella y el balanceador anota la IP de la persona.
             - { Name: CLOVER_PROXIES_CONFIABLES, Value: 10.20.0.0/16 }
@@ -258,6 +280,18 @@ Resources:
             - !If
               - ConMux
               - { Name: CLOVER_FACEBOOK_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":facebook::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConVideoPropio
+              - { Name: CLOVER_SALA_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_llave::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConVideoPropio
+              - { Name: CLOVER_SALA_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_secreto::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConVideoPropio
+              - { Name: CLOVER_VIDEO_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":video_llave::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConMensajes
@@ -354,7 +388,11 @@ Resources:
             - { Name: CLOVER_TRN_SELLADOR, Value: !Ref Sellador }
             - { Name: CLOVER_TRN_GENERADOR, Value: !Ref Generador }
             - { Name: CLOVER_TRN_TRANSMISION, Value: !If [ConMux, mux, simulada] }
-            - { Name: CLOVER_VIV_ESTUDIO, Value: !If [ConLiveKit, livekit, simulado] }
+            - { Name: CLOVER_VIV_ESTUDIO, Value: !If [ConVideoPropio, propio, !If [ConLiveKit, livekit, simulado]] }
+            - { Name: CLOVER_SALA_URL, Value: !If [ConVideoPropio, !Sub "wss://sala.${Dominio}", ""] }
+            - { Name: CLOVER_SALA_URL_INTERNA, Value: !If [ConVideoPropio, "http://sala.clover.interno:7880", ""] }
+            - { Name: CLOVER_VIDEO_URL, Value: !If [ConVideoPropio, "http://empaque.clover.interno:8090", ""] }
+            - { Name: CLOVER_VIDEO_PRINCIPAL, Value: !Ref VideoPrincipal }
             - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: !If [ConAsistente, claude, simulado] }
             # La red privada: CloudFront entra por ella y el balanceador anota la IP de la persona.
             - { Name: CLOVER_PROXIES_CONFIABLES, Value: 10.20.0.0/16 }
@@ -424,6 +462,18 @@ Resources:
             - !If
               - ConMux
               - { Name: CLOVER_FACEBOOK_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":facebook::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConVideoPropio
+              - { Name: CLOVER_SALA_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_llave::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConVideoPropio
+              - { Name: CLOVER_SALA_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_secreto::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConVideoPropio
+              - { Name: CLOVER_VIDEO_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":video_llave::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConMensajes

@@ -842,3 +842,27 @@ def test_la_clave_de_entrada_no_queda_en_los_registros(tmp_path, puerta, caplog,
     assert "pass=" not in " ".join(
         codificador.orden(f"rtmp://127.0.0.1:1935/vivo/{s['id']}", dict.fromkeys(CALIDADES, 9))
     )
+
+
+# ---- Amazon
+
+
+def test_en_amazon_corre_lo_mismo_que_aqui() -> None:
+    """`infra/aws/plantillas/60-video.yaml` y `compose.yaml`: mismas versiones, ajustes y variables."""
+    raiz = Path(__file__).resolve().parents[2]
+    alla = (raiz / "infra/aws/plantillas/60-video.yaml").read_text("utf-8")
+    aqui = (raiz / "video/compose.yaml").read_text("utf-8")
+    for imagen in re.findall(r"^\s+image: ((?:livekit|redis)\S+)", aqui, re.M):
+        assert re.search(rf"Image: \S*{re.escape(imagen)}$", alla, re.M), imagen
+    for ajuste in ("jitter_buffer_latency", "audio_mixer_latency", "pipeline_latency"):
+        [valor] = re.findall(rf"{ajuste}: \$\{{\w+:-(\w+)\}}", aqui)
+        assert f"{ajuste}: {valor}" in alla
+    for linea in ("video_encoder_threads: 4", "room: { auto_create: false }", "advertise_internal_ip: true"):
+        assert linea in aqui and linea in alla
+    assert "room_composite_cpu_cost: 2.5" in aqui and 'Costo: "2.5"' in alla
+
+    lee = set(re.findall(r'_e\("([A-Z0-9_]+)"', (raiz / "video/empaque/config.py").read_text("utf-8")))
+    variables = (raiz / "infra/env/VARIABLES.md").read_text("utf-8")
+    assert all(f"`CLOVER_VIDEO_{n}`" in variables for n in lee), lee
+    # El puerto, la espera y la carpeta se quedan con su valor de siempre.
+    assert lee - set(re.findall(r"CLOVER_VIDEO_([A-Z0-9_]+)", alla)) == {"PUERTO", "ESPERA", "ESPACIO_MB", "CARPETA"}

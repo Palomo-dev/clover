@@ -29,8 +29,16 @@ Parameters:
     Description: >-
       si - quien mira un en vivo va al servicio vivo y no le quita procesador a las compras. Antes de poner si, ese
       servicio debe estar sano (CopiasVivo en 50-servicios); si no, el en vivo responde 503.
+  Sala:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: >-
+      si - agrega sala.DOMINIO, por donde entra la camara del en vivo propio (60-video). No cuesta. Va antes de crear
+      clover-video y necesita ese nombre en el DNS. Sin la sala prendida responde 503.
 
 Conditions:
+  ConSala: !Equals [!Ref Sala, "si"]
   ConVivoAparte: !Equals [!Ref VivoAparte, "si"]
   ConZona: !Not [!Equals [!Ref ZonaRoute53, ""]]
 
@@ -109,6 +117,19 @@ Resources:
       Matcher: { HttpCode: "200-399" }
       HealthyThresholdCount: 2
       TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "20" }]
+  DestinoSala:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Condition: ConSala
+    Properties:
+      Name: clover-sala
+      TargetType: ip
+      VpcId: !ImportValue clover-red
+      Protocol: HTTP
+      Port: 7880
+      HealthCheckPath: /
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "20" }]
   Escucha:
     Type: AWS::ElasticLoadBalancingV2::Listener
     Properties:
@@ -162,6 +183,18 @@ Resources:
       Priority: 40
       Conditions: [{ Field: host-header, HostHeaderConfig: { Values: [!Ref Dominio] } }]
       Actions: [{ Type: forward, TargetGroupArn: !Ref DestinoCompradores }]
+  # Solo la entrada de la camara (WebSocket). Lo que crea salas y mezclas (/twirp) no sale a internet: la API lo pide por
+  # dentro. El video no pasa por aqui: va directo a la direccion publica de la sala.
+  ReglaSala:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: ConSala
+    Properties:
+      ListenerArn: !Ref Escucha
+      Priority: 50
+      Conditions:
+        - { Field: host-header, HostHeaderConfig: { Values: [!Sub "sala.${Dominio}"] } }
+        - { Field: path-pattern, PathPatternConfig: { Values: [/rtc, /rtc/*] } }
+      Actions: [{ Type: forward, TargetGroupArn: !Ref DestinoSala }]
 
   # ---- CloudFront -----------------------------------------------------------------------------------------------
   Origen:
@@ -280,6 +313,7 @@ Resources:
           - !Sub "rifadores.${Dominio}"
           - !Sub "panel.${Dominio}"
           - !Sub "api.${Dominio}"
+          - !If [ConSala, !Sub "sala.${Dominio}", !Ref AWS::NoValue]
         ViewerCertificate: { AcmCertificateArn: !Ref CertificadoArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
         WebACLId: !Ref CortafuegosArn
         Origins:
@@ -373,6 +407,10 @@ Resources:
         - { Name: !Sub "rifadores.${Dominio}", Type: CNAME, TTL: "300", ResourceRecords: [!GetAtt Distribucion.DomainName] }
         - { Name: !Sub "panel.${Dominio}", Type: CNAME, TTL: "300", ResourceRecords: [!GetAtt Distribucion.DomainName] }
         - { Name: !Sub "api.${Dominio}", Type: CNAME, TTL: "300", ResourceRecords: [!GetAtt Distribucion.DomainName] }
+        - !If
+          - ConSala
+          - { Name: !Sub "sala.${Dominio}", Type: CNAME, TTL: "300", ResourceRecords: [!GetAtt Distribucion.DomainName] }
+          - !Ref AWS::NoValue
 
 Outputs:
   DireccionCloudFront:
@@ -385,4 +423,5 @@ Outputs:
   DestinoCompradoresArn: { Value: !Ref DestinoCompradores, Export: { Name: clover-destino-compradores } }
   DestinoRifadoresArn: { Value: !Ref DestinoRifadores, Export: { Name: clover-destino-rifadores } }
   DestinoPanelArn: { Value: !Ref DestinoPanel, Export: { Name: clover-destino-panel } }
+  DestinoSalaArn: { Condition: ConSala, Value: !Ref DestinoSala, Export: { Name: clover-destino-sala } }
   BalanceadorNombre: { Value: !GetAtt Balanceador.LoadBalancerFullName, Export: { Name: clover-balanceador-nombre } }

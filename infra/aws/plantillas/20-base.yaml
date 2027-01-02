@@ -566,4 +566,5 @@ Outputs:
   RolEjecucionArn: { Value: !GetAtt RolEjecucion.Arn, Export: { Name: clover-rol-ejecucion } }
   RolTareaApiArn: { Value: !GetAtt RolTareaApi.Arn, Export: { Name: clover-rol-tarea-api } }
   RolTareaWebArn: { Value: !GetAtt RolTareaWeb.Arn, Export: { Name: clover-rol-tarea-web } }
+  NombresInternosId: { Value: !Ref NombresInternos, Export: { Name: clover-nombres-internos } }
   NombreApiArn: { Value: !GetAtt NombreApi.Arn, Export: { Name: clover-nombre-api } }

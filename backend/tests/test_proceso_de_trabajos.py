@@ -207,6 +207,74 @@ def test_en_aws_se_pueden_conectar_los_sms_y_los_avisos() -> None:
     assert pide <= tiene, pide - tiene
 
 
+def test_en_aws_se_puede_conectar_el_en_vivo_propio_y_viene_apagado() -> None:
+    from app.modulos.en_vivo.estudio import ConfigSala, ConfigVideo
+
+    plantilla = _plantilla("40-tarea-api.yaml")
+    [api] = plantilla["Resources"]["Tarea"]["Properties"]["ContainerDefinitions"]
+    tiene = set(re.findall(r"CLOVER_[A-Z_]+", str(api["Environment"]) + str(api["Secrets"])))
+    pide = {f"CLOVER_{n.upper()}" for c in (ConfigSala, ConfigVideo) for n in c.model_fields}
+    variables = (PLANTILLAS.parents[1] / "env" / "VARIABLES.md").read_text("utf-8")
+    assert pide <= tiene and all(f"`{n}`" in variables for n in pide), pide - tiene
+    assert plantilla["Parameters"]["UsaVideoPropio"]["Default"] == "no"
+    assert plantilla["Parameters"]["VideoPrincipal"]["Default"] == "mux"
+    assert _plantilla("30-entrada.yaml")["Parameters"]["Sala"]["Default"] == "no"
+
+    video = _plantilla("60-video.yaml")
+    assert video["Parameters"]["Encender"]["Default"] == "no"
+    servicios = {n: r["Properties"] for n, r in video["Resources"].items() if r["Type"] == "AWS::ECS::Service"}
+    assert set(servicios) == {"ServicioSala", "ServicioMezcla", "ServicioEmpaque"}
+    for s in servicios.values():
+        assert s["DesiredCount"]["If"][0] == "Prendido" and s["DesiredCount"]["If"][2] == 0
+        assert s["DeploymentConfiguration"]["MaximumPercent"] == 100  # nunca dos a la vez
+        assert s["LaunchType"] == "FARGATE"
+    # Una alarma tambien se cobra, y avisaria de algo que esta apagado a proposito.
+    alarmas = [r for r in video["Resources"].values() if r["Type"] == "AWS::CloudWatch::Alarm"]
+    assert alarmas and all(a["Condition"] == "Prendido" for a in alarmas)
+    # Cada contenedor de mezcla toma un solo pedido: con uno adentro, lo que queda no alcanza para otro.
+    for procesador, m in video["Mappings"]["Mezcla"].items():
+        nucleos, costo = int(procesador) / 1024, float(m["Costo"])
+        assert costo <= nucleos and nucleos * 0.8 - costo < costo
+
+
+def test_del_en_vivo_propio_solo_el_video_de_las_camaras_entra_de_internet() -> None:
+    recursos = _plantilla("60-video.yaml")["Resources"]
+    abiertos = {
+        (n, r["IpProtocol"], r["FromPort"], r["ToPort"])
+        for n, g in recursos.items()
+        for r in g["Properties"].get("SecurityGroupIngress", [])
+        if "SourceSecurityGroupId" not in r
+    }
+    assert abiertos == {("GrupoSala", "udp", 7882, 7882), ("GrupoSala", "tcp", 7881, 7881)}
+    # Crear salas y mezclas no sale por el balanceador.
+    regla = _plantilla("30-entrada.yaml")["Resources"]["ReglaSala"]["Properties"]["Conditions"]
+    assert regla[1]["PathPatternConfig"]["Values"] == ["/rtc", "/rtc/*"]
+    # Las llaves van solo como secreto, y de un secreto que ya existe: la cuenta no deja crear otro.
+    texto = (PLANTILLAS / "60-video.yaml").read_text("utf-8")
+    assert "AWS::SecretsManager" not in texto
+    for r in recursos.values():
+        for c in r["Properties"].get("ContainerDefinitions", []):
+            claro = {e["Name"] for e in c.get("Environment", [])}
+            assert not {n for n in claro if re.search("LLAVE|SECRET|API_KEY", n)}
+
+
+def test_lo_que_una_plantilla_le_pide_a_otra_existe() -> None:
+    textos = {p.name: p.read_text("utf-8") for p in PLANTILLAS.glob("*.yaml")}
+    salen = {n for t in textos.values() for n in re.findall(r"Export: \{ Name: ([\w-]+) \}", t)}
+    for nombre, t in textos.items():
+        pide = set(re.findall(r"!ImportValue ([\w-]+)", t))
+        assert pide <= salen, (nombre, pide - salen)
+
+
+def test_la_imagen_del_empaque_no_frena_el_despliegue_si_no_se_usa() -> None:
+    for flujo in (".github/workflows/desplegar.yml", "infra/aws/github/desplegar.yml"):
+        pasos = (BACKEND.parent / flujo).read_text("utf-8")
+        assert pasos.index('"$CON_EMPAQUE" != si') < pasos.index("aws ecr describe-images")
+        assert "HEAD:video/empaque" in pasos[: pasos.index("docker build")]
+    cuenta = _plantilla("10-cuenta.yaml")["Resources"]
+    assert cuenta["RepoEmpaque"]["Properties"]["RepositoryName"] == "clover/empaque"
+
+
 def test_en_aws_la_api_no_usa_la_capacidad_que_amazon_puede_pedir_de_vuelta() -> None:
     servicios = _plantilla("50-servicios.yaml")["Resources"]
     baratos = {n for n, r in servicios.items() if "CapacityProviderStrategy" in r["Properties"]}

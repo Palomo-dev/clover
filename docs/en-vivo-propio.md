@@ -121,8 +121,9 @@ escrito.
 - Con las restricciones de Fargate (sin `SYS_ADMIN`, 4 núcleos, 8 GB) la mezcla arrancó y Mux la recibió a los 36 s, pero
   ocupó los 4 núcleos completos con el computador cargado. Hay que medirla en Amazon antes de fijar 4 u 8.
 - Cuenta de Amazon: tope de 12 vCPU de Fargate a la vez (sin Spot), contando la API. Con 4 por mezcla caben 2
-  transmisiones a la vez; con el empaque propio, 1. Subirlo se pide y no cuesta. El balanceador es interno: la sala
-  entraría por CloudFront (WebSocket) y el video por la dirección pública de la tarea.
+  transmisiones a la vez; con el empaque propio, 1. Subirlo se pide y no cuesta. La sala entra
+  por CloudFront (WebSocket) y el video por la dirección pública de la tarea. Está escrito y apagado en
+  `infra/aws/plantillas/60-video.yaml`, sin probar en Amazon; pasos y costos, en `infra/aws/LEEME.md`.
 
 Etapa 1 con `video/pruebas/medir.py`: cámara inventada → sala → mezcla → Mux gratis → pantalla, 720×1280 a 30 cuadros,
 todo en 4 núcleos y con el computador al 100 % por otros programas. Son cifras de un equipo saturado, no de Amazon.
