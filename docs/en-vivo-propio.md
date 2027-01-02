@@ -199,6 +199,37 @@ hechas después de las 17:13 no valen. En todas: 0 números vendidos dos veces y
 - Sin gente, lo que pasa de 0,5 s es el disco mecánico: sin esperar a que escriba, el p95 fue 0,37 s (mediana de 3, solo
   para buscar la causa). En Amazon no se ha medido nada de esto.
 
+### Con el código final (2027-01-01, noche)
+
+100.000 personas, una corrida de 60 s por fila, equipo entre 50 y 80 %. Se descartaron tres: dos porque el guion no alcanzó
+a mandar a tiempo (una se repitió, y es la última fila) y la de sin gente, con el equipo al 97 %. En todas: 0 números vendidos
+dos veces y 0 pagos sin boleto.
+
+| Copias | Compras/s | Reservar / pagar / confirmar, p95 | Las dos juntas, p95 | Pedidos/s | 429 de presencia | Contó |
+|---|---|---|---|---|---|---|
+| 1 de compras + 1 del en vivo | 1 | 0,27 / 0,47 / 0,47 s | 0,66 s | 156 | 34 % | 87.738 |
+| 1 de compras + 1 del en vivo | 2 | 0,20 / 0,26 / 0,36 s | 0,45 s | 141 | 29 % | 94.140 |
+| 1 de compras + 2 del en vivo | 2 | 0,56 / 0,55 / 0,88 s | 1,1 s | 159 | 6 % | 98.826 |
+
+- Con 2 copias del en vivo cuenta bien (1,2 % de error). La compra pasó de 0,5 s en esa corrida: casi todo es esperar el turno
+  de la bitácora, que se suelta cuando el disco mecánico termina de escribir. Falta medirla en Amazon.
+
+Video, una corrida por caso. **No vale como demora:** las dos mezclas, el empaque y la sala pedían más que los 4 hilos que
+comparten, y el empaque llegó a ir 30 s atrasado. En Amazon cada pieza tiene los suyos.
+
+| Caso | Resultado |
+|---|---|
+| Cámara a pantalla antes de atrasarse | Propio 7,3 a 10,5 s; Mux 7,6 a 16,8 s (7 corridas; en otra, lo propio empezó atrasado y dio 19 s) |
+| Cortar | El enlace propio deja de abrir a los 1,5 s y el de Mux a los 5,9 s. **Cumple** |
+| Apagar una mezcla | El otro camino ni se entera (quieto 0,2 s). El caído vuelve a los 29 s (Mux) y 35 s (propio) |
+| Apagar el empaque | Mux sigue igual; lo propio vuelve a los 45 s (meta 30); 0 trozos perdidos de 27 |
+| 20 s sin internet | Vuelve solo, 16 s después de recuperarlo; la gente pierde 17 s de cámara |
+| Apagar la sala | Pasa a la de repuesto, pero la gente tardó 134 s: la de repuesto corría en los mismos 4 hilos y no contestaba |
+| Mala red | Baja de calidad, pero se quedó quieta 6 y 8 de cada 30 s (meta 3), con el empaque atrasado |
+
+Cloudflare, con R2 de verdad y el plan gratis: los trozos salen de la caché, la lista de 1 segundo también y se revisa al
+vencer, y un archivo que no existe no se guarda.
+
 ## Para salir con público (condiciones, no metas)
 
 - **Respaldo automático:** la página entrega `video` y `video_respaldo`. Si lo propio se congela, el reproductor cambia
