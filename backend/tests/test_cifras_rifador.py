@@ -28,7 +28,7 @@ def test_la_ficha_y_el_perfil_cuentan_las_rifas_de_verdad(cliente, db) -> None:
 
 
 def test_la_ficha_dice_cuantas_personas_siguen_al_rifador(cliente, db) -> None:
-    rifador, _ = crear_rifador(db)
+    rifador, t_rifador = crear_rifador(db)
     rifa = crear_rifa(db, rifador)
     seguidores = lambda: cliente.get(f"/rifas/{rifa.codigo}").json()["rifador"]["seguidores"]  # noqa: E731
     assert seguidores() == 0
@@ -36,6 +36,8 @@ def test_la_ficha_dice_cuantas_personas_siguen_al_rifador(cliente, db) -> None:
         _, token = crear_usuario(db)
         assert cliente.put(f"/seguimientos/{rifador.codigo}", headers=cabeceras(token)).status_code < 300
     assert seguidores() == 2
+    # Lo mismo que ve él en su perfil.
+    assert cliente.get("/rifador/perfil-publico", headers=cabeceras(t_rifador)).json()["seguidores"] == 2
     assert cliente.delete(f"/seguimientos/{rifador.codigo}", headers=cabeceras(token)).status_code < 300
     assert seguidores() == 1
 

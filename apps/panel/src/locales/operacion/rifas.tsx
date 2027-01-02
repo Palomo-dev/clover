@@ -233,21 +233,24 @@ function SeccionPremio({ d }: { d: DetalleRevision }) {
 
 export const NOMBRE_PAGO = { conciliado: "conciliado", por_verificar: "por verificar", incompleto: "pago incompleto" } as const;
 
-function SeccionPropiedad({ d, hrefDocumento }: { d: DetalleRevision; hrefDocumento: (clave: string) => string }) {
+/** `ref`: el archivo guardado, si lo hay. */
+type HrefDocumento = (clave: string, ref?: string) => string;
+
+function SeccionPropiedad({ d, hrefDocumento }: { d: DetalleRevision; hrefDocumento: HrefDocumento }) {
   const f = d.propiedad;
   const p = d.poliza?.archivo.nombre ? d.poliza : undefined;
   // Con el servidor la factura va con su premio; aquí quedan la póliza y los pagos.
   const conPremios = !!d.servidor;
   const items: DocumentoPanel[] = [
-    ...(conPremios ? [] : [{ clave: "factura", nombre: f.archivo.nombre, detalle: `a nombre de ${f.aNombreDe} · ${pesos(f.valor, d.rifa.moneda)}`, icono: "factura" as const, href: hrefDocumento("factura") }]),
+    ...(conPremios ? [] : [{ clave: "factura", nombre: f.archivo.nombre, detalle: `a nombre de ${f.aNombreDe} · ${pesos(f.valor, d.rifa.moneda)}`, icono: "factura" as const, href: hrefDocumento("factura", f.archivo.nombre) }]),
     ...(p
       ? [
           {
             clave: "poliza",
-            nombre: p.archivo.nombre,
+            nombre: /^ARC-/.test(p.archivo.nombre) ? "Póliza" : p.archivo.nombre,
             detalle: `cubre ${pesos(p.valorAsegurado, d.rifa.moneda)}${p.vigenciaHasta ? ` · hasta ${dia(p.vigenciaHasta)}` : ""}`,
             icono: "documento" as const,
-            href: hrefDocumento("poliza"),
+            href: hrefDocumento("poliza", p.archivo.nombre),
           },
         ]
       : []),
@@ -316,7 +319,7 @@ function SeccionRifador({ d }: { d: DetalleRevision }) {
 }
 
 /** Rifa, premio, propiedad y rifador: lo que se revisa antes de decidir. */
-export function LoQueEnvio(p: { d: DetalleRevision; parametros: Parametros; hrefDocumento: (clave: string) => string; /** Con el servidor, cada premio trae sus papeles y sus reglas. */ premios?: ReactNode; video?: ReactNode; condiciones?: ReactNode }) {
+export function LoQueEnvio(p: { d: DetalleRevision; parametros: Parametros; hrefDocumento: HrefDocumento; /** Con el servidor, cada premio trae sus papeles y sus reglas. */ premios?: ReactNode; video?: ReactNode; condiciones?: ReactNode }) {
   return (
     <>
       <SeccionRifa d={p.d} parametros={p.parametros} />
@@ -330,7 +333,7 @@ export function LoQueEnvio(p: { d: DetalleRevision; parametros: Parametros; href
 }
 
 /** Lo mismo, plegado: ya se decidió y no hace falta leerlo. */
-export function LoQueEnvioPlegado(p: { d: DetalleRevision; parametros: Parametros; hrefDocumento: (clave: string) => string; premios?: ReactNode; video?: ReactNode; condiciones?: ReactNode }) {
+export function LoQueEnvioPlegado(p: { d: DetalleRevision; parametros: Parametros; hrefDocumento: HrefDocumento; premios?: ReactNode; video?: ReactNode; condiciones?: ReactNode }) {
   return (
     <SeccionDetalle>
       <Pliegue className="pn-secciones" icono="documento" titulo="Lo que envió el rifador" detalle="Rifa, premio, documentos y rifador">
@@ -392,14 +395,14 @@ export function pasosAprobada(d: DetalleRevision, tramite: DetalleTramite | null
   ];
 }
 
-export function DetalleRechazada({ d, hrefDocumento }: { d: DetalleRevision; hrefDocumento: (clave: string) => string }) {
+export function DetalleRechazada({ d, hrefDocumento }: { d: DetalleRevision; hrefDocumento: HrefDocumento }) {
   const re = d.reapertura;
   const r = d.rechazo;
   const enCurso = re && !re.segunda && !re.rechazo;
   const apelacion = d.apelacion && (
     <Documentos
       className="pn-tras-lista"
-      items={[{ clave: "apelacion", nombre: d.apelacion.archivo.nombre, detalle: fechaHora(d.apelacion.cuando), href: hrefDocumento("apelacion") }]}
+      items={[{ clave: "apelacion", nombre: d.apelacion.archivo.nombre, detalle: fechaHora(d.apelacion.cuando), href: hrefDocumento("apelacion", d.apelacion.archivo.nombre) }]}
     />
   );
   if (!re) {

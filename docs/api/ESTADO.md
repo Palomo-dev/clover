@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**691 de 691 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**692 de 692 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -564,6 +564,7 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | C2 | `GET` | `/rifas/{codigo}/recordatorio` | Si pedí que me recuerden el sorteo | listo |
 | C2 | `PUT` | `/rifas/{codigo}/recordatorio` | Recuérdame el sorteo: un aviso el día antes | listo |
 | C2 | `DELETE` | `/rifas/{codigo}/recordatorio` | Quitar el recordatorio | listo |
+| TR1 | `PUT` | `/rifador/avisos/sorteo-aleatorio` | Avisarme cuando se pueda sortear con número al azar | listo |
 | A9 | `POST` | `/admin/avisos/correos-bloqueados/liberacion` | Volver a escribirle a un correo que rebotó | listo |
 | A9 | `POST` | `/avisos/correo/ses` | Rebotes y quejas de Amazon SES (con firma de SNS) | listo |
 | RC | `GET` | `/respaldos/{codigo}` | Verificar un respaldo por su código (goclover.app/rc/00142) | listo |

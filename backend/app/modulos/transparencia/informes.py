@@ -16,7 +16,7 @@ from app.documentos.archivos import Campo
 from app.modulos.auditoria.reportes import ReporteFiscal
 from app.modulos.boletos.modelos import Boleto
 from app.modulos.rifas.modelos import Rifa
-from app.modulos.transparencia import comun, transmision
+from app.modulos.transparencia import comun, senales, transmision
 from app.modulos.transparencia.modelos import (
     Ancla,
     EstadoTransmision,
@@ -142,7 +142,7 @@ def transmisiones(
             "senal": t.senal_activa.capitalize(),
             "inicio": _hora(t.inicio_en),
             "fin": _hora(t.fin_en),
-            "personas": t.pico,
+            "personas": t.pico if senales.es_real(t) else None,
             "cortes": cortes[t.id]["total"],
             "cortes_principal": cortes[t.id]["principal"],
             "cortes_alterna": cortes[t.id]["alterna"],

@@ -12,7 +12,7 @@ import { Vidrio } from "../base/Vidrio";
 import { estiloFoco, estiloPulsado, type EstadoPulsable } from "../base/interaccion";
 import { useReducirMovimiento } from "../base/movimiento";
 import { estiloFamilia } from "../base/tipografia";
-import { formatoMiles, porcentaje } from "../base/formato";
+import { formatoMiles, textoPorcentaje } from "../base/formato";
 import { FotoPremio } from "./FotoPremio";
 import { ContextoMarcoFoto, ContextoSobreFoto } from "./marcoFoto";
 import { Progreso } from "./Progreso";
@@ -269,7 +269,7 @@ function Caja(props: TarjetaRifaProps) {
     minimo,
     faltan ?? `sorteo ${fechaSorteo}`,
     alcance,
-    vendidos !== undefined && total !== undefined ? `${porcentaje(vendidos, total)} % vendido` : boletos,
+    vendidos !== undefined && total !== undefined ? `${textoPorcentaje(vendidos, total)} vendido` : boletos,
     rifador ? (traducir ? rifador : `de ${rifador}`) : null,
     rifador && verificado ? "verificado" : null,
   ]

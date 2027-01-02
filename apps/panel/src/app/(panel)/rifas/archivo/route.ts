@@ -7,5 +7,5 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const ref = req.nextUrl.searchParams.get("ref") ?? "";
   if (!/^[\w.-]{1,120}$/.test(ref)) return new NextResponse("Falta el archivo.", { status: 400 });
-  return descargar(req, (repo, token) => repo.bajarArchivo(token, ref));
+  return descargar(req, (repo, token) => repo.bajarArchivo(token, ref), true);
 }

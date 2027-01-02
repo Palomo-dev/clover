@@ -776,6 +776,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SOLO_RIFADORES` | El asistente del rifador es para cuentas de rifador. | asistente, soporte_control |  |
 | `SOLO_SIMULADO` | El sellador real no se puede hacer fallar. | transparencia |  |
 | `SOPORTE_REQUERIDO` | Adjunta el soporte del banco. | dinero_entrega |  |
+| `SORTEO_ALEATORIO_DISPONIBLE` | El sorteo con número al azar ya está disponible. | avisos | en, pt |
 | `SORTEO_CAMBIO_ENTRE_TANTO` | El resultado cambió después de este pedido. Rechaza el pedido y haz uno nuevo. | sorteos |  |
 | `SORTEO_CONFIRMADO` | Este resultado ya está confirmado. Corregirlo pide doble aprobación y motivo. | sorteos |  |
 | `SORTEO_EN_CURSO` | No se termina la transmisión mientras se espera el número. | transparencia |  |

@@ -3,6 +3,7 @@ import C1Rifas from "@/pantallas/f1/C1Rifas";
 import C2Ficha from "@/pantallas/f1/C2Ficha";
 import C3Comprobante from "@/pantallas/f1/C3Comprobante";
 import C3Garantias from "@/pantallas/f1/C3Garantias";
+import { HojaFiltros, SIN_FILTROS } from "@/pantallas/f1/comun/filtros";
 import { crearRepoPrueba } from "../utilidades";
 import { CARRO, conParametros, limpiar, MOTO, pintar, rutas } from "./ayuda";
 
@@ -32,6 +33,26 @@ describe("C1 · Rifas", () => {
     expect(screen.getByText("Juega con responsabilidad · +18 · Aplican condiciones")).toBeTruthy();
     await fireEvent.press(screen.getAllByRole("button", { name: /Moto Yamaha MT-03 2027/ })[0]!);
     expect(rutas.push).toHaveBeenCalledWith(`/rifa/${MOTO}`);
+  });
+
+  it("«Sin compra mínima» es un interruptor: apagado por omisión, recalcula el botón y «Limpiar» lo apaga", async () => {
+    const aplicar = jest.fn();
+    const rifas = await crearRepoPrueba().rifas();
+    const conMinimo = rifas.slice(0, 3).map((r, i) => ({ ...r, compraMinima: i === 0 ? 5 : 1 }));
+    await pintar(<HojaFiltros visible onCerrar={() => undefined} filtros={SIN_FILTROS} onAplicar={aplicar} rifas={conMinimo} ciudad={null} />);
+    const interruptor = () => screen.getByRole("switch", { name: "Sin compra mínima" });
+    expect(screen.getByText("Solo rifas que venden desde 1 boleto")).toBeTruthy();
+    expect(screen.queryByText("Sin mínimo")).toBeNull();
+    expect(interruptor().props.accessibilityState.checked).toBe(false);
+    expect(screen.getByRole("button", { name: "Ver 3 rifas" })).toBeTruthy();
+    await fireEvent.press(interruptor());
+    expect(interruptor().props.accessibilityState.checked).toBe(true);
+    expect(screen.getByRole("button", { name: "Ver 2 rifas" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Limpiar" }));
+    expect(interruptor().props.accessibilityState.checked).toBe(false);
+    await fireEvent.press(interruptor());
+    await fireEvent.press(screen.getByRole("button", { name: "Ver 2 rifas" }));
+    expect(aplicar).toHaveBeenCalledWith({ ...SIN_FILTROS, sinMinimo: true });
   });
 });
 

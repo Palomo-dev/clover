@@ -189,9 +189,13 @@ export function detalleEntrega(x: J): DetalleEntrega {
   // Detener, reanudar y dar más plazo piden el mismo permiso que cerrar.
   const maneja = cierre === true || !["sin_permiso", "solo_lectura"].includes(cierre.razon);
   const sigue = maneja && !["cerrada", "esperando_resultado", "prescrito"].includes(texto(x.estado) ?? "");
+  const abrirCon = (d: J) => {
+    const archivo = !maneja || !d.subido ? undefined : d.tipo === "acta" ? "acta_entrega" : texto(d.referencia);
+    return archivo ? { archivo } : {};
+  };
   const documentos: DocumentoEntrega[] = lista(x.documentos)
     .filter((d) => TIPOS_DOCUMENTO.has(texto(d.tipo) ?? ""))
-    .map((d) => ({ tipo: d.tipo as DocumentoEntrega["tipo"], formato: d.tipo === "foto" ? "JPG" : "PDF", subido: fechaHora(d.subido) }));
+    .map((d) => ({ tipo: d.tipo as DocumentoEntrega["tipo"], formato: d.tipo === "foto" ? "JPG" : "PDF", subido: fechaHora(d.subido), ...abrirCon(d) }));
   const revision: RevisionEntrega[] = lista(x.revision).map((r) => ({
     codigo: r.codigo as RevisionEntrega["codigo"],
     texto: texto(r.texto) ?? "",
@@ -493,8 +497,7 @@ export function detalleContracargo(x: J): DetalleContracargo {
     pago: {
       cuando: fechaHora(pago.cuando) ?? "",
       nominativoA: texto(pago.nominativo_a) ?? "",
-      // La API no dice si el banco verificó el pago (BRECHAS-api.md, A7).
-      verificacionBanco: "sin_verificacion",
+      // Ninguna pasarela nos dice si el banco verificó el pago: se muestra «—», no «Sin verificación».
     },
     motivoBanco: texto(x.motivo_banco) ?? "",
     evidencias: lista(x.evidencias).map((e) => ({ codigo: e.codigo as DetalleContracargo["evidencias"][number]["codigo"], texto: texto(e.texto) ?? "", disponible: e.disponible === true })),

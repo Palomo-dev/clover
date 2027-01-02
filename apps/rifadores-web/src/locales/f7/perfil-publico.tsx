@@ -27,7 +27,7 @@ import {
   type RifaPasada,
   type Video,
 } from '@clover/datos-rifadores';
-import { AreaTexto, Avatar, Boton, BotonIcono, Campo, Entrada, Icono, InsigniaVerificado, LineaResponsable, Segmentado, Selector, SelloGarantias } from '@clover/ui-web';
+import { AreaTexto, Avatar, Boton, BotonIcono, Campo, Entrada, Icono, InsigniaVerificado, LineaResponsable, Segmentado, Selector, SelloGarantias, textoPorcentaje } from '@clover/ui-web';
 import { cambioMiFoto, useMiFoto } from '@/datos/foto-propia';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { useIdiomaApp } from '@/idiomas';
@@ -613,7 +613,6 @@ function PerfilCompleto({ d, rifador, nombre, descripcion, ciudad, foto }: { d: 
             <h2 className="rw-h2">Rifas activas</h2>
             <ul className="rw-filas rw-rifas-perfil">
               {activas.map((r) => {
-                const vendido = Math.round((r.vendidos / r.boletos) * 100);
                 return (
                   <li key={r.id}>
                     <MiniaturaPremio premio={r.premio} {...(esCelular ? { tono: 'pino' as const } : {})} />
@@ -622,7 +621,7 @@ function PerfilCompleto({ d, rifador, nombre, descripcion, ciudad, foto }: { d: 
                       <p>
                         {formatearPesos(r.precio)} · Sorteo {formatearFecha(r.fechaSorteo)}
                       </p>
-                      <Barrita valor={vendido} etiqueta={`${vendido} % vendido`} />
+                      <Barrita valor={(r.vendidos * 100) / r.boletos} etiqueta={`${textoPorcentaje(r.vendidos, r.boletos)} vendido`} />
                       <Sello autorizacion={r.autorizacion} />
                     </div>
                   </li>

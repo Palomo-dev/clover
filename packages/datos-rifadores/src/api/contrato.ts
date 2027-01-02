@@ -1,5 +1,5 @@
 // GENERADO desde docs/api/openapi.json por herramientas/generar-contrato.mjs. No editar a mano.
-// Clover API 0.1.0 · 681 rutas · 599 esquemas
+// Clover API 0.1.0 · 682 rutas · 599 esquemas
 
 export interface _ {
   items: Record<string, unknown>[];
@@ -2062,6 +2062,8 @@ export interface DocumentoRifador {
   detalle: string | null;
   rifa_codigo: string | null;
   rifa_nombre: string | null;
+  /** Lo que subiste: se baja con GET /archivos/{archivo_ref}/contenido. null si no hay */
+  archivo_ref?: string | null;
   /** Lo último que mandaste para reemplazarlo. null si ya se aprobó o no has mandado */
   renovacion?: RenovacionDocumento | null;
 }
@@ -4010,7 +4012,7 @@ export interface PerfilPublicoRespuesta {
   /** «Cali · En Clover desde 03/2025» */
   linea: string;
   cifras_pie: string;
-  /** null: la capa social llega en otra ronda */
+  /** Cuántas personas con cuenta activa lo siguen */
   seguidores: number | null;
   editables: string[];
   mensaje?: string | null;
@@ -5121,6 +5123,8 @@ export interface RifadorPanel {
   verificado_en: string | null;
   rifas_realizadas: number;
   rifas_en_el_mes: number;
+  /** El certificado de Cámara que subió (ARC-…) */
+  certificado_ref?: string | null;
 }
 
 export interface RifadorTarjeta {
@@ -5924,6 +5928,8 @@ export interface TramitePanel {
   numero_autorizacion: string | null;
   mensaje: string | null;
   creado_en: string;
+  /** Lo que adjuntó el equipo al registrar la respuesta (ARC-…). null: no adjuntó nada */
+  documento_ref?: string | null;
 }
 
 export interface TramiteSalida {
@@ -6291,6 +6297,40 @@ export interface VideoRevision {
 
 /** Cada operación del contrato y el tipo de su respuesta (como texto, para revisar la cobertura). */
 export const RUTAS = {
+  "GET /en-vivos": "Record<string, unknown>",
+  "GET /rifas/{codigo}/en-vivo": "Record<string, unknown>",
+  "GET /rifas/{codigo}/en-vivo/pulso": "Record<string, unknown>",
+  "GET /rifas/{codigo}/en-vivo/publico": "Record<string, unknown>",
+  "POST /rifas/{codigo}/en-vivo/presencia": "void",
+  "GET /rifas/{codigo}/en-vivo/mio": "Record<string, boolean>",
+  "POST /rifas/{codigo}/en-vivo/comentarios": "Record<string, unknown>",
+  "DELETE /rifas/{codigo}/en-vivo/comentarios/{comentario_id}": "void",
+  "PUT /rifas/{codigo}/en-vivo/me-gusta": "Record<string, unknown>",
+  "PUT /rifas/{codigo}/en-vivo/recordatorio": "void",
+  "DELETE /rifas/{codigo}/en-vivo/recordatorio": "void",
+  "POST /rifas/{codigo}/en-vivo/reportes": "void",
+  "GET /rifas/{codigo}/numeros": "NumerosRifa",
+  "GET /rifas/{codigo}/numeros/azar": "NumerosAlAzar",
+  "GET /rifas/{codigo}/conteos": "ConteosEnVivo",
+  "GET /rifas/{codigo}/numeros/eventos": "void",
+  "GET /rifas/{codigo}/numeros/rango": "NumerosEnRango",
+  "GET /rifas/{codigo}/numeros/{numero}": "BusquedaNumero",
+  "POST /rifas/{codigo}/reservas": "ReservaCreada",
+  "GET /reservas/{reserva_id}": "DetalleReserva",
+  "DELETE /reservas/{reserva_id}": "DetalleReserva",
+  "POST /reservas/{reserva_id}/asociacion": "DetalleReserva",
+  "GET /reservas/{reserva_id}/pagos/formulario": "FormularioPago",
+  "POST /reservas/{reserva_id}/pagos": "PagoIniciado",
+  "POST /reservas/{reserva_id}/pagos/codigo": "ResultadoCompra",
+  "POST /reservas/{reserva_id}/pagos/codigo/otro": "void",
+  "GET /reservas/{reserva_id}/resultado": "ResultadoCompra",
+  "GET /boletos": "MisBoletos",
+  "GET /boletos/{boleto_id}": "DetalleBoleto",
+  "GET /verificador/{codigo}": "Verificacion",
+  "POST /pasarela/notificaciones": "ResultadoNotificacion",
+  "GET /pagos/{referencia}": "EstadoDePago",
+  "GET /pagos/{referencia}/vuelta": "void",
+  "POST /ensayo/pasarela/{referencia}/resultado": "ResultadoNotificacion",
   "GET /salud": "Record<string, string>",
   "GET /entorno": "InfoEntorno",
   "GET /ayuda/preguntas": "PreguntasFrecuentes",
@@ -6425,28 +6465,6 @@ export const RUTAS = {
   "GET /rifas/{codigo}/garantias": "GarantiasSalida",
   "GET /admin/operador/modo": "Record<string, string>",
   "GET /admin/operador/tramites": "TramiteSalida[]",
-  "GET /rifas/{codigo}/numeros": "NumerosRifa",
-  "GET /rifas/{codigo}/numeros/azar": "NumerosAlAzar",
-  "GET /rifas/{codigo}/conteos": "ConteosEnVivo",
-  "GET /rifas/{codigo}/numeros/eventos": "void",
-  "GET /rifas/{codigo}/numeros/rango": "NumerosEnRango",
-  "GET /rifas/{codigo}/numeros/{numero}": "BusquedaNumero",
-  "POST /rifas/{codigo}/reservas": "ReservaCreada",
-  "GET /reservas/{reserva_id}": "DetalleReserva",
-  "DELETE /reservas/{reserva_id}": "DetalleReserva",
-  "POST /reservas/{reserva_id}/asociacion": "DetalleReserva",
-  "GET /reservas/{reserva_id}/pagos/formulario": "FormularioPago",
-  "POST /reservas/{reserva_id}/pagos": "PagoIniciado",
-  "POST /reservas/{reserva_id}/pagos/codigo": "ResultadoCompra",
-  "POST /reservas/{reserva_id}/pagos/codigo/otro": "void",
-  "GET /reservas/{reserva_id}/resultado": "ResultadoCompra",
-  "GET /boletos": "MisBoletos",
-  "GET /boletos/{boleto_id}": "DetalleBoleto",
-  "GET /verificador/{codigo}": "Verificacion",
-  "POST /pasarela/notificaciones": "ResultadoNotificacion",
-  "GET /pagos/{referencia}": "EstadoDePago",
-  "GET /pagos/{referencia}/vuelta": "void",
-  "POST /ensayo/pasarela/{referencia}/resultado": "ResultadoNotificacion",
   "POST /admin/rifas/{codigo}/cierre-ventas": "CierreSalida",
   "POST /admin/rifas/{codigo}/reporte-previo": "ReporteSalida",
   "GET /admin/sorteos": "Pagina_SorteoResumen_",
@@ -6906,6 +6924,7 @@ export const RUTAS = {
   "GET /rifas/{codigo}/recordatorio": "Recordatorio",
   "PUT /rifas/{codigo}/recordatorio": "Recordatorio",
   "DELETE /rifas/{codigo}/recordatorio": "Recordatorio",
+  "PUT /rifador/avisos/sorteo-aleatorio": "void",
   "GET /respaldos/{codigo}": "Record<string, unknown>",
   "GET /premios/{boleto_id}/respaldo": "Record<string, unknown>",
   "POST /premios/{boleto_id}/respaldo": "Record<string, unknown>",
@@ -7009,18 +7028,6 @@ export const RUTAS = {
   "GET /identidad/avance": "AvanceSalida",
   "POST /identidad/rostro": "PruebaSalida",
   "POST /identidad/rostro/{prueba_id}/pasos": "PruebaSalida",
-  "GET /en-vivos": "Record<string, unknown>",
-  "GET /rifas/{codigo}/en-vivo": "Record<string, unknown>",
-  "GET /rifas/{codigo}/en-vivo/pulso": "Record<string, unknown>",
-  "GET /rifas/{codigo}/en-vivo/publico": "Record<string, unknown>",
-  "POST /rifas/{codigo}/en-vivo/presencia": "void",
-  "GET /rifas/{codigo}/en-vivo/mio": "Record<string, boolean>",
-  "POST /rifas/{codigo}/en-vivo/comentarios": "Record<string, unknown>",
-  "DELETE /rifas/{codigo}/en-vivo/comentarios/{comentario_id}": "void",
-  "PUT /rifas/{codigo}/en-vivo/me-gusta": "Record<string, unknown>",
-  "PUT /rifas/{codigo}/en-vivo/recordatorio": "void",
-  "DELETE /rifas/{codigo}/en-vivo/recordatorio": "void",
-  "POST /rifas/{codigo}/en-vivo/reportes": "void",
   "GET /rifador/rifas/{codigo}/en-vivo": "Record<string, unknown>",
   "DELETE /rifador/rifas/{codigo}/en-vivo": "Record<string, unknown>",
   "PUT /rifador/rifas/{codigo}/en-vivo/programado": "Record<string, unknown>",

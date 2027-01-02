@@ -132,6 +132,7 @@ export function Interruptor({
   activo,
   onCambio,
   etiqueta,
+  nivel = "cuerpoFuerte",
   detalle,
   icono,
   deshabilitado,
@@ -140,6 +141,8 @@ export function Interruptor({
   activo: boolean;
   onCambio: (v: boolean) => void;
   etiqueta: string;
+  /** `h3` cuando va entre grupos con ese título. */
+  nivel?: "cuerpoFuerte" | "h3";
   detalle?: string;
   icono?: NombreIcono;
   deshabilitado?: boolean;
@@ -149,7 +152,7 @@ export function Interruptor({
     <View style={{ flexDirection: "row", alignItems: "center", gap: icono ? 14 : espacio[3], minHeight: 60, paddingVertical: espacio[2] }}>
       {icono ? <CajaIconoBase icono={icono} tamanoIcono={20} /> : null}
       <View style={{ flex: 1 }} accessibilityElementsHidden={Platform.OS === "ios" && !detalle}>
-        <Texto nivel="cuerpoFuerte" tono={deshabilitado ? "3" : "1"}>
+        <Texto nivel={nivel} tono={deshabilitado ? "3" : "1"}>
           {etiqueta}
         </Texto>
         {detalle ? (

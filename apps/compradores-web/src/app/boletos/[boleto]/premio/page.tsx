@@ -6,7 +6,7 @@
  */
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { fecha } from '@clover/datos-compradores';
+import { fecha, identidadEnPersona } from '@clover/datos-compradores';
 import { Icono, Migas, Pagina } from '@/locales';
 import { Columnas, EstadoCentrado } from '@/locales/kit';
 import {
@@ -81,14 +81,15 @@ function Premio({ datos }: { datos: DatosPremio }) {
     );
 
   const casi = `Ya casi es ${suyo}`;
+  const enPersona = identidadEnPersona(reclamo) !== undefined;
   // Dos plazos distintos: el tuyo para reclamar y, con la identidad lista, el del rifador para entregar.
   const hasta = reclamo.venceEntrega ? ` ${rifador.nombre} tiene hasta el ${fecha(reclamo.venceEntrega)} para entregárte${lo}.` : '';
   const { titulo, texto, accion } = {
     inicial: { titulo: reclamo.combo ? `Son tuyos los ${reclamo.combo.total}. Ahora reclámalos` : `Es ${suyo}. Ahora reclám${lo === 'la' ? 'ala' : 'alo'}`, texto: `Son tres pasos. Hazlo antes del ${plazo}.`, accion: { texto: 'Verificar mi identidad', href: `${base}/identidad` } },
     revision: { titulo: casi, texto: 'Estamos revisando tus fotos. Después acuerdas la entrega.', accion: { texto: 'Ver el estado', href: `${base}/identidad` } },
     rechazado: { titulo: 'Falta una foto clara', texto: `Repítela y seguimos. Hazlo antes del ${plazo}.`, accion: { texto: 'Corregir mi verificación', href: `${base}/identidad` } },
-    propuesta: { titulo: casi, texto: `Verificamos tu identidad. Falta acordar cuándo ${lo} recibes.${hasta}`, accion: { texto: 'Revisar la propuesta', href: `${base}/entrega` } },
-    coordinar: { titulo: casi, texto: `Verificamos tu identidad. Falta acordar cuándo ${lo} recibes.${hasta}`, accion: { texto: 'Coordinar la entrega', href: `${base}/entrega` } },
+    propuesta: { titulo: casi, texto: `${enPersona ? '' : 'Verificamos tu identidad. '}Falta acordar cuándo ${lo} recibes.${hasta}`, accion: { texto: 'Revisar la propuesta', href: `${base}/entrega` } },
+    coordinar: { titulo: casi, texto: `${enPersona ? '' : 'Verificamos tu identidad. '}Falta acordar cuándo ${lo} recibes.${hasta}`, accion: { texto: 'Coordinar la entrega', href: `${base}/entrega` } },
     declaracion: { titulo: casi, texto: `Ya acordaste la entrega. Firma la declaración el día que ${lo} recibas.`, accion: { texto: 'Ver la entrega', href: `${base}/entrega` } },
     completo: {
       titulo: `${mayuscula(premio)} ya es ${suyo}`,

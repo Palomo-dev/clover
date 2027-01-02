@@ -21,6 +21,7 @@ import { DialogoAccion } from "@/locales/operacion/DialogoAccion";
 import { DialogoPasar } from "@/locales/operacion/DialogoPasar";
 import { paraPasar } from "@/locales/servidor/lista";
 import { DialogoArchivo, EtiquetaNivel, Linea } from "@/locales/operacion/documentos";
+import { hrefGuardado } from "@/locales/servidor/enlaces";
 import { ESTADO_RIFA, Etiq, EtiquetaRiesgo, NOMBRE_PERSONA } from "@/locales/operacion/piezas";
 import { DialogoDevolver } from "@/locales/operacion/revision";
 import {
@@ -102,7 +103,8 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
   const base: Parametros = d ? { ...p, id: d.id } : p;
   const volver = urlCon(RUTA, base, SIN);
   const con = (a: string, extra: Record<string, string> = {}) => urlCon(RUTA, base, { ...SIN, accion: a, ...extra });
-  const hrefDocumento = (clave: string) => urlCon(RUTA, p, { accion: "documento", doc: clave });
+  /** La factura y la póliza guardadas se abren de verdad; un pago, con sus datos. */
+  const hrefDocumento = (clave: string, ref?: string) => hrefGuardado(ref) ?? urlCon(RUTA, p, { accion: "documento", doc: clave });
   const ahora = sesion.ahora;
   const r = cola.resumen;
   const equipo = await repo.equipo();
@@ -116,7 +118,8 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
   const rechazarRe = ofrece("rechazar_reapertura");
   const conApi = fuenteDeDatos() === "api";
   const nivel = d ? nivelDe(d) : "autorizada";
-  const modo = d ? (sesion.entorno === "ensayo" ? "simulado" : MODO_POR_LOTERIA[d.loteria]) : "simulado";
+  // Con la API, el modo guardado en la rifa; por lotería solo se reparte en los datos de ejemplo.
+  const modo = !d ? undefined : conApi ? d.modo : sesion.entorno === "ensayo" ? "simulado" : MODO_POR_LOTERIA[d.loteria];
   const tramite = d?.estado === "aprobada" && nivel === "autorizada" ? await repo.detalleTramite(token, d.id) : null;
 
   // Lo que solo trae el servidor: premios de un combo, comprobaciones, semáforo y documentos.
@@ -541,7 +544,7 @@ export default async function Rifas({ searchParams }: { searchParams: Promise<Pa
                   columnas={2}
                   filas={[
                     { etiqueta: "Juega con", valor: NOMBRE_LOTERIA[d.loteria] },
-                    { etiqueta: "Se radica en modo", valor: NOMBRE_MODO[modo] },
+                    { etiqueta: "Se radica en modo", valor: modo ? NOMBRE_MODO[modo] : "—" },
                   ]}
                 />
                 {d.chequeo.some((c) => c.tipo === "riesgo" && !c.cumple) && (

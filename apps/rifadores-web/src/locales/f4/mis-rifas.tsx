@@ -22,7 +22,7 @@ import {
   type RifaPasada,
   type TamanoRifa,
 } from '@clover/datos-rifadores';
-import { Boton, Chip, Chips, ElementoLista, Etiqueta, Icono, Lista, SelloGarantias, type TonoEtiqueta } from '@clover/ui-web';
+import { anchoAvance, Boton, Chip, Chips, ElementoLista, Etiqueta, Icono, Lista, SelloGarantias, textoPorcentaje, type TonoEtiqueta } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
 import { AvisoSinRed, Cargando, Esqueleto, EstadoCentrado, EstadoErrorCarga, horaAhora, MiniaturaPremio, useCelular, useUltimos, type TonoMiniatura } from '@/locales/kit';
 import { avanceDeBorrador } from '@/locales/f5/pasos';
@@ -72,7 +72,9 @@ interface FilaDatos {
   detalle: string;
   premio: PremioConFoto;
   recaudo?: string;
-  vendido?: number;
+  vendido?: string;
+  /** Ancho de la barra de ventas. */
+  avance?: number;
   boletos?: string;
   autorizacion?: string;
   ruta: string;
@@ -116,7 +118,7 @@ function filaDeRifa(r: Rifa): FilaDatos {
     ruta: rutaDeRifa(r),
     ...(r.autorizacion ? { autorizacion: r.autorizacion } : {}),
     ...(CON_VENTAS.has(r.estado)
-      ? { recaudo: formatearPesos(r.vendidos * r.precio), vendido: Math.round((r.vendidos * 100) / r.boletos), boletos: `${formatearCantidad(r.vendidos)} de ${formatearCantidad(r.boletos)} vendidos` }
+      ? { recaudo: formatearPesos(r.vendidos * r.precio), vendido: textoPorcentaje(r.vendidos, r.boletos), avance: anchoAvance(r.vendidos, r.boletos), boletos: `${formatearCantidad(r.vendidos)} de ${formatearCantidad(r.boletos)} vendidos` }
       : {}),
   };
 }
@@ -151,7 +153,7 @@ function filaPasada(r: RifaPasada, tamanos: readonly TamanoRifa[]): FilaDatos {
     premio: { categoria: r.titulo, fotosRef: r.fotosRef },
     ruta: '/historial',
     recaudo: formatearPesos(r.vendidos * r.precio),
-    vendido: Math.round((r.vendidos * 100) / r.boletos),
+    vendido: textoPorcentaje(r.vendidos, r.boletos),
     boletos: `${formatearCantidad(r.vendidos)} de ${formatearCantidad(r.boletos)} vendidos`,
   };
 }
@@ -168,7 +170,7 @@ function Fila({ f }: { f: FilaDatos }) {
       <Link
         className={`rw-fila${viva ? ' rw-fila--viva' : ''}`}
         href={f.ruta}
-        aria-label={[`${f.titulo}, ${estado}`, f.detalle.replace('\n', '. '), f.recaudo ? `Recaudo ${f.recaudo}, ${f.boletos}, ${f.vendido} %` : ''].filter(Boolean).join('. ')}
+        aria-label={[`${f.titulo}, ${estado}`, f.detalle.replace('\n', '. '), f.recaudo ? `Recaudo ${f.recaudo}, ${f.boletos}, ${f.vendido}` : ''].filter(Boolean).join('. ')}
       >
         <MiniaturaPremio premio={f.premio} tono={a.mini} />
         <span className="rw-fila__que">
@@ -181,14 +183,14 @@ function Fila({ f }: { f: FilaDatos }) {
         </span>
         <span className="rw-fila__plata">
           {f.recaudo ?? '—'}
-          {f.vendido !== undefined && <small>{f.vendido} % vendido</small>}
+          {f.vendido !== undefined && <small>{f.vendido} vendido</small>}
         </span>
-        <span className="rw-fila__pct">{f.vendido === undefined ? '—' : `${f.vendido} %`}</span>
+        <span className="rw-fila__pct">{f.vendido ?? '—'}</span>
         {viva && (
           <span className="rw-fila__avance rw-solo-celular">
             <span className="cl-progreso">
               <span className="cl-progreso__barra">
-                <span style={{ '--valor': `${f.vendido}%` } as CSSProperties} />
+                <span style={{ '--valor': `${f.avance ?? 0}%` } as CSSProperties} />
               </span>
             </span>
             {f.boletos}

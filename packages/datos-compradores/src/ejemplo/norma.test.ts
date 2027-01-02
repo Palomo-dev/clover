@@ -3,6 +3,7 @@
  * registro antes de pagar, parámetros, premios, hash determinista y estado de la norma).
  */
 import { describe, expect, it } from 'vitest';
+import { identidadEnPersona, identidadVista, pasoIdentidad } from '../logica/compra-y-entrega';
 import { ErrorDatos } from '../repositorio';
 import { crearRepositorioEjemplo } from './repositorio';
 
@@ -112,7 +113,14 @@ describe('ejemplo · norma de Coljuegos', () => {
     const rechazada = await repo.enviarVerificacion('b-0058', { cedula: ['a.jpg', 'b.jpg'], selfie: 'c.jpg' }, { simular: 'rechazada' });
     expect(rechazada).toMatchObject({ pasos: { identidad: 'rechazado' }, rechazo: { fotoARepetir: 'cedula_reverso', intento: 1 } });
     const enPersona = await repo.enviarVerificacion('b-0058', { cedula: [], selfie: '' }, { biometriaAutorizada: false });
-    expect(enPersona).toMatchObject({ modalidadIdentidad: 'en_persona', pasos: { identidad: 'hecho' } });
+    expect(enPersona).toMatchObject({ modalidadIdentidad: 'en_persona', enLaApp: 'disponible', pasos: { identidad: 'hecho' } });
+    expect(identidadVista(enPersona)).toBe(false);
+    expect(identidadEnPersona(enPersona)).toEqual({ texto: 'Muestras tu cédula al recibir', enlace: 'Verificarme aquí mismo' });
+    const mirando = await repo.enviarVerificacion('b-0058', { cedula: ['a.jpg', 'b.jpg'], selfie: 'c.jpg' });
+    expect([pasoIdentidad(mirando), mirando.pasos.identidad]).toEqual(['en_revision', 'hecho']);
+    const enLaApp = await repo.enviarVerificacion('b-0058', { cedula: ['a.jpg', 'b.jpg'], selfie: 'c.jpg' }, { simular: 'aprobada' });
+    expect(identidadVista(enLaApp)).toBe(true);
+    expect(identidadEnPersona(enLaApp)).toBeUndefined();
     const conArchivo = await repo.subirDeclaracion('b-0058', { nombre: 'declaracion.pdf', tamano: 12, contenido: { uri: 'file:///d.pdf' } });
     expect(conArchivo.declaracion).toEqual({ nombre: 'declaracion.pdf', tamano: 12 });
     const deptos = (await repo.departamentos?.()) ?? [];

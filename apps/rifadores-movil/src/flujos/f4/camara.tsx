@@ -44,6 +44,7 @@ export function useHayCamara(): boolean | null {
 
 export function VistaCamara({
   real,
+  llave,
   visible,
   facing,
   linterna,
@@ -53,6 +54,8 @@ export function VistaCamara({
   fondo = color.tinta,
 }: {
   real: boolean;
+  /** Al cambiar, la cámara se cierra y se abre otra vez en el mismo sitio. */
+  llave?: number;
   /** `false` la esconde sin quitarla, mientras abre. */
   visible?: boolean;
   facing: "back" | "front";
@@ -67,6 +70,7 @@ export function VistaCamara({
   return (
     <CajaCamara visible={visible}>
       <CameraView
+        key={llave}
         ref={camaraRef}
         style={StyleSheet.absoluteFill}
         facing={facing}

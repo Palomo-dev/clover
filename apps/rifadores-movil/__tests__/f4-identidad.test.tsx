@@ -91,15 +91,44 @@ it("la selfie sigue los pasos que manda el servidor", async () => {
   // En iPhone, si la cámara cambia de sitio al abrir, la primera foto cierra la app.
   expect(caja()).toBe(antes);
   expect(caja().props.collapsable).toBe(false);
-  expect(screen.getByText("Pon tu cara en el marco")).toBeTruthy();
+  expect(screen.getByText("Pon tu cara en el óvalo")).toBeTruthy();
   await act(async () => jest.advanceTimersByTimeAsync(2300));
   expect(screen.getByText("No te muevas")).toBeTruthy();
   expect(caja()).toBe(antes);
   await act(async () => jest.advanceTimersByTimeAsync(3500));
   expect(screen.getByText("Gira la cabeza a tu izquierda")).toBeTruthy();
-  await act(async () => jest.advanceTimersByTimeAsync(4700));
+  await act(async () => jest.advanceTimersByTimeAsync(5800));
   expect(screen.getByText("Ya tenemos tu selfie")).toBeTruthy();
   expect(leerAlta().revisadas.selfie).toBe("ARC-S");
+});
+
+it("si la selfie se detiene, sigue en la misma foto; a la tercera ofrece la videollamada", async () => {
+  jest.useFakeTimers();
+  const pasos: PasoVida[] = ["frente", "izquierda"];
+  const con = (hechos: number): PruebaVida => ({ id: "p", pasos, hechos, siguiente: pasos[hechos] ?? null, selfie: null });
+  const empezarPruebaVida = jest.fn(async () => con(0));
+  mockParams.current = { variante: "capturando" };
+  await pintar(
+    <Selfie />,
+    servidor({
+      empezarPruebaVida,
+      pasoPruebaVida: async (_id, paso) => {
+        if (paso === "izquierda") throw new ErrorRepositorio("red", "Sin conexión");
+        return con(1);
+      },
+    }),
+  );
+  await act(async () => mockVisor.onCameraReady?.());
+  await act(async () => jest.advanceTimersByTimeAsync(11_000));
+  for (let i = 0; i < 2; i += 1) {
+    expect(screen.queryByText("Verificarme por videollamada")).toBeNull();
+    expect(screen.getByText("Foto 2 de 2")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Intentar otra vez"));
+    await act(async () => jest.advanceTimersByTimeAsync(6_000));
+  }
+  expect(screen.getByText("Verificarme por videollamada")).toBeTruthy();
+  expect(screen.getByText("Intentar otra vez")).toBeTruthy();
+  expect(empezarPruebaVida).toHaveBeenCalledTimes(1);
 });
 
 it("envía las referencias revisadas y, si falta una, dice cuál", async () => {

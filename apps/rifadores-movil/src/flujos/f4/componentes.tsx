@@ -1,9 +1,8 @@
 /**
- * Piezas del alta que no existen en `@/locales` ni en `@clover/ui-movil`: la cámara a pantalla completa, la cédula y
- * el óvalo dibujados, la tarjeta del archivo, la opción con radio y el código con foco propio.
+ * Piezas del alta que no existen en `@/locales` ni en `@clover/ui-movil`: la cámara a pantalla completa, la cédula
+ * dibujada, la tarjeta del archivo, la opción con radio y el código con foco propio.
  */
 import type { PropositoArchivo } from "@clover/datos-rifadores";
-import type { AvisoVida } from "@clover/tokens/prueba-vida";
 import { useAlEnfocar, type Rectangulo } from "@clover/ui-movil";
 import { StatusBar } from "expo-status-bar";
 import { forwardRef, useRef, useState, type ComponentRef, type ReactNode } from "react";
@@ -383,53 +382,9 @@ export function CedulaDibujada({ cara = "frente", ancho = 336, borrosa, apagada 
   );
 }
 
-const CAPSULA = "M131 4 A127 127 0 0 1 258 131 V205 A127 127 0 0 1 4 205 V131 A127 127 0 0 1 131 4";
-/** Largo del trazo: dos semicírculos de 127 y dos lados de 74. */
-const LARGO_CAPSULA = Math.round(2 * Math.PI * 127 + 148);
-
-const ICONO_HACIA = { izquierda: "atras", derecha: "adelante", cerca: "mas" } as const;
-
-/** Sobre la cara: hacia dónde moverse, la cuenta 3, 2, 1 y el visto bueno de cada foto. */
-function SenalSelfie({ aviso }: { aviso: AvisoVida }) {
-  const icono = aviso.tono === "bien" ? "check" : aviso.hacia ? ICONO_HACIA[aviso.hacia] : null;
-  const lado = aviso.cuenta || aviso.tono === "bien" || aviso.hacia === "cerca" ? "center" : aviso.hacia === "izquierda" ? "flex-start" : "flex-end";
-  return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { justifyContent: "center", alignItems: lado, padding: 18 }]} importantForAccessibility="no-hide-descendants" aria-hidden>
-      {aviso.cuenta ? (
-        <Texto nivel="h1" style={{ fontSize: 132, lineHeight: 148, color: color.lienzo, textShadowColor: "rgba(0,0,0,.55)", textShadowRadius: 18 }}>
-          {aviso.cuenta}
-        </Texto>
-      ) : icono ? (
-        <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: color.protagonista }}>
-          <Icono nombre={icono} tamano={32} color={color.sobreProtagonista} />
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-/** Óvalo de la selfie con el anillo que avanza por tramos (0 a 1). Adentro, la cámara, la foto o la silueta. */
-export function OvaloSelfie({ avance, children, listo, aviso }: { avance: number; children?: ReactNode; listo?: boolean; aviso?: AvisoVida }) {
-  return (
-    <View style={{ width: 262, height: 336 }}>
-      <View style={estilos.ovalo}>
-        {listo ? <Palomita /> : <Silueta sobreOscuro />}
-        {children ? <View style={StyleSheet.absoluteFill}>{children}</View> : null}
-      </View>
-      <Svg width={262} height={336} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Path d={CAPSULA} fill="none" stroke={color.lienzo} strokeOpacity={0.24} strokeWidth={8} />
-        {avance > 0 ? (
-          <Path d={CAPSULA} fill="none" stroke={color.protagonista} strokeWidth={8} strokeLinecap="round" strokeDasharray={`${LARGO_CAPSULA * Math.min(1, avance)} ${LARGO_CAPSULA}`} />
-        ) : null}
-      </Svg>
-      {aviso ? <SenalSelfie aviso={aviso} /> : null}
-    </View>
-  );
-}
-
 /** La silueta de «perfil» en grande. */
-export function Silueta({ sobreOscuro, apagada }: { sobreOscuro?: boolean; apagada?: boolean }) {
-  const tinta = sobreOscuro ? color.energia : apagada ? color.neutro[500] : color.sobreEnergia;
+export function Silueta({ apagada }: { apagada?: boolean }) {
+  const tinta = apagada ? color.neutro[500] : color.sobreEnergia;
   return (
     <View importantForAccessibility="no-hide-descendants" aria-hidden>
       <Svg width={140} height={140} viewBox="0 0 24 24" fill="none" stroke={tinta} strokeWidth={1.1} strokeLinecap="round">
@@ -437,15 +392,6 @@ export function Silueta({ sobreOscuro, apagada }: { sobreOscuro?: boolean; apaga
         <Path d="M3.8 21.3a8.2 8.2 0 0 1 16.4 0" />
       </Svg>
     </View>
-  );
-}
-
-/** La palomita grande de «Ya tenemos tu selfie»; el ícono compartido llega hasta 48. */
-function Palomita() {
-  return (
-    <Svg width={96} height={96} viewBox="0 0 24 24" fill="none" stroke={color.protagonista} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <Path d="M4 12.8l4.8 4.7L20.2 6.4" />
-    </Svg>
   );
 }
 
@@ -462,23 +408,26 @@ export function PantallaCamara({
   detalle,
   pie,
   panel,
+  visor,
 }: {
   titulo: string;
   onCerrar: () => void;
   derecha?: ReactNode;
   /** La vista de la cámara, detrás de todo. */
   fondo?: ReactNode;
-  guia: ReactNode;
+  guia?: ReactNode;
   mensaje?: string;
   detalle?: string;
   pie?: ReactNode;
   panel?: ReactNode;
+  /** La selfie ya trae su guía, su texto y sus botones: ocupa todo debajo del título. */
+  visor?: ReactNode;
 }) {
   const zona = useSafeAreaInsets();
   return (
     <ProveedorTema nombre="negativo">
       <StatusBar style="light" />
-      <View style={{ flex: 1, backgroundColor: negativo.fondo, backgroundImage: `linear-gradient(180deg, ${color.neutro[800]}, ${color.neutro[900]})` } as ViewStyle}>
+      <View style={{ flex: 1, backgroundColor: negativo.fondo, ...(visor ? {} : { backgroundImage: `linear-gradient(180deg, ${color.neutro[800]}, ${color.neutro[900]})` }) } as ViewStyle}>
         {fondo}
         <View style={[estilos.cabecera, { marginTop: zona.top }]}>
           <BotonIcono icono="cerrar" etiqueta="Cerrar" relleno sobreTinta onPress={onCerrar} />
@@ -487,6 +436,7 @@ export function PantallaCamara({
           </Texto>
           <View style={{ width: 48 }}>{derecha}</View>
         </View>
+        {visor ? <View style={{ flex: 1, paddingBottom: zona.bottom, backgroundColor: negativo.fondo }}>{visor}</View> : (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: margen }}>
           {guia}
           {mensaje ? (
@@ -502,6 +452,7 @@ export function PantallaCamara({
             </View>
           ) : null}
         </View>
+        )}
         {pie ? <View style={{ minHeight: 110, paddingHorizontal: margen, paddingBottom: 34 + zona.bottom, justifyContent: "center" }}>{pie}</View> : null}
         {panel ? (
           <ProveedorTema nombre="claro">
@@ -577,7 +528,6 @@ const estilos = StyleSheet.create({
     ...sombra.tarjeta,
   },
   guia: { width: 336, height: 212, borderWidth: 3, borderColor: color.lienzo, alignItems: "center", justifyContent: "center" },
-  ovalo: { position: "absolute", top: 4, left: 4, right: 4, bottom: 4, borderRadius: 127, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   obturador: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: color.lienzo, alignItems: "center", justifyContent: "center" },
   obturadorCentro: { width: 60, height: 60, borderRadius: 30, backgroundColor: color.lienzo },
 });

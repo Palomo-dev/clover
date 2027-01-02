@@ -2,8 +2,8 @@
 
 La versión anterior de la API sigue sirviendo con esto: lo nuevo tiene valor de fábrica.
 
-Revisión: 0079
-Anterior: 0078
+Revisión: 0080
+Anterior: 0079
 """
 
 from collections.abc import Sequence
@@ -12,8 +12,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0079"
-down_revision: str | None = "0078"
+revision: str = "0080"
+down_revision: str | None = "0079"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

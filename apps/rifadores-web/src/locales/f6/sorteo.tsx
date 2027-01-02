@@ -548,7 +548,7 @@ function ConResultado({ ctx, resultado, alProponer }: { ctx: Contexto; resultado
           <>
             <p className="rw-listo">
               <Icono nombre="check" tamano={20} />
-              Identidad verificada. Ya puedes coordinar la entrega.
+              {ge?.verificacionTexto || 'Identidad verificada'}. Ya puedes coordinar la entrega.
             </p>
             {dias !== undefined ? (
               <p className="rw-nota rw-aire-8">

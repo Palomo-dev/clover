@@ -101,8 +101,9 @@ export function ProgresoApp({ valor, fina, etiqueta }: { valor: number; fina?: b
   const { t } = useIdioma();
   const v = Math.max(0, Math.min(100, valor));
   return (
-    <div className={`rwa-progreso${fina ? ' is-fina' : ''}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v)} {...(etiqueta ? { 'aria-label': t(etiqueta) } : { 'aria-hidden': true })}>
-      <i style={{ width: `${v}%` }} />
+    <div className={`rwa-progreso${fina ? ' is-fina' : ''}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(v)} {...(etiqueta ? { 'aria-label': t(etiqueta) } : { 'aria-hidden': true })}>
+      {/* Lo poco también se alcanza a ver. */}
+      <i style={{ width: `${v > 0 ? Math.max(2, v) : 0}%` }} />
     </div>
   );
 }

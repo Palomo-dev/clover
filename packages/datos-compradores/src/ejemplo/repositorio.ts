@@ -1966,8 +1966,10 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       if (opcionesVerificacion.biometriaAutorizada === false) {
         // Sin autorización biométrica: se verifica en persona el día de la entrega.
         r.modalidadIdentidad = 'en_persona';
+        r.identidadVista = false;
+        r.enLaApp = 'disponible';
         r.pasos.identidad = 'hecho';
-        r.fechas = { ...r.fechas, identidad: isoColombia(ahora()) };
+        delete r.rechazo;
         return clonar(r);
       }
       if (!r.rechazo && (!archivos.cedula[0] || !archivos.cedula[1] || !archivos.selfie)) {
@@ -1976,7 +1978,8 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
       const escenario = opcionesVerificacion.simular ?? 'en_revision';
       if (escenario === 'rechazada' || escenario === 'no_coincide') {
         const intento = (r.rechazo?.intento ?? 0) + 1;
-        r.pasos.identidad = 'rechazado';
+        if (r.enLaApp) r.enLaApp = 'rechazada';
+        else r.pasos.identidad = 'rechazado';
         r.rechazo = {
           motivo: escenario === 'rechazada' ? 'La foto del respaldo de la cédula salió borrosa.' : 'La cédula no coincide con el titular del boleto.',
           ...(escenario === 'rechazada' ? { fotoARepetir: 'cedula_reverso' } : {}),
@@ -1987,6 +1990,16 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
         return clonar(r);
       }
       delete r.rechazo;
+      if (r.enLaApp && escenario === 'en_revision') {
+        // La entrega sigue su curso mientras miran las fotos.
+        r.enLaApp = 'en_revision';
+        return clonar(r);
+      }
+      if (escenario === 'aprobada') {
+        delete r.enLaApp;
+        delete r.modalidadIdentidad;
+        r.identidadVista = true;
+      }
       r.pasos.identidad = escenario === 'aprobada' ? 'hecho' : 'en_revision';
       r.fechas = { ...r.fechas, identidad: isoColombia(ahora()) };
       return clonar(r);
@@ -2664,6 +2677,11 @@ export function crearRepositorioEjemplo(opciones: OpcionesEjemplo = {}): Reposit
     async pasoPruebaVida(_id, paso) {
       await pausa();
       return pasoDeEjemplo(PASOS_VIDA.indexOf(paso) + 1);
+    },
+
+    async selfieHecha() {
+      await pausa();
+      return null;
     },
 
     async departamentos(): Promise<Departamento[]> {

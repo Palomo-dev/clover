@@ -189,6 +189,8 @@ export function zonaDelToque(x: number, izquierda: number, ancho: number): Zona 
 const INTERACTIVO = 'a,button,input,select,textarea,summary,[role="button"],[role="menu"],[role="menuitem"],[role="menuitemradio"],[role="dialog"],.cw-des__propuesta';
 
 interface OpcionesGestos {
+  /** El dedo acaba de bajar sobre el video; todavía no se sabe qué va a hacer. */
+  alBajar?: () => void;
   /** Toque corto (menos de MANTENER_MS, sin arrastrar). */
   alTocar: (zona: Zona) => void;
   /** Se cumplió el umbral manteniendo presionado. */
@@ -241,6 +243,7 @@ export function useGestosVideo(opciones: OpcionesGestos) {
         cb.current.alMantener(zona);
       }, MANTENER_MS);
       toque.current = { id: e.pointerId, x: e.clientX, y: e.clientY, zona, reloj, sostenido: false };
+      cb.current.alBajar?.();
     },
     onPointerMove(e: EventoPuntero<HTMLElement>) {
       const t = toque.current;

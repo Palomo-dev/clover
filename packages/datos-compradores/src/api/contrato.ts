@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 599 esquemas · 749 operaciones (690 «listo») · 0 rutas pendientes
+ * 599 esquemas · 750 operaciones (691 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -2034,6 +2034,8 @@ export interface DocumentoRifador {
   detalle: string | null;
   rifa_codigo: string | null;
   rifa_nombre: string | null;
+  /** Lo que subiste: se baja con GET /archivos/{archivo_ref}/contenido. null si no hay. */
+  archivo_ref?: string | null;
   /** Lo último que mandaste para reemplazarlo. null si ya se aprobó o no has mandado. */
   renovacion?: RenovacionDocumento | null;
 }
@@ -3966,7 +3968,7 @@ export interface PerfilPublicoRespuesta {
   /** «Cali · En Clover desde 03/2025» */
   linea: string;
   cifras_pie: string;
-  /** null: la capa social llega en otra ronda. */
+  /** Cuántas personas con cuenta activa lo siguen. */
   seguidores: number | null;
   editables: string[];
   mensaje?: string | null;
@@ -5247,6 +5249,8 @@ export interface RifadorPanel {
   verificado_en: string | null;
   rifas_realizadas: number;
   rifas_en_el_mes: number;
+  /** El certificado de Cámara que subió (ARC-…) */
+  certificado_ref?: string | null;
 }
 
 export interface RifadorTarjeta {
@@ -5933,6 +5937,8 @@ export interface TramitePanel {
   mensaje: string | null;
   /** Fecha y hora ISO 8601. */
   creado_en: string;
+  /** Lo que adjuntó el equipo al registrar la respuesta (ARC-…). null: no adjuntó nada. */
+  documento_ref?: string | null;
 }
 
 export interface TramiteSalida {
@@ -6579,6 +6585,445 @@ export type EstadoOperacion = 'listo' | 'pendiente' | 'fuera_del_plan';
 
 /** Tipos de cada operación: parámetros de ruta, consulta, encabezados, cuerpo y respuesta de éxito. */
 export interface Operaciones {
+  /** Quién está en vivo ahora y lo que viene · En vivo · listo */
+  'GET /en-vivos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** El en vivo de una rifa: antes, durante y después, con un solo enlace · En vivo · listo */
+  'GET /rifas/{codigo}/en-vivo': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Lo que cambia mientras está en vivo (se pide cada 2 segundos) · En vivo · listo */
+  'GET /rifas/{codigo}/en-vivo/pulso': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: never;
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** La página del en vivo, igual para todos · En vivo · listo */
+  'GET /rifas/{codigo}/en-vivo/publico': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: never;
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** El reproductor avisa que sigue abierto (cada 30 segundos) · En vivo · listo */
+  'POST /rifas/{codigo}/en-vivo/presencia': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: never;
+    cuerpo: app__modulos__en_vivo__rutas__CuerpoPresencia;
+    salida: null;
+  };
+  /** Lo de quien mira: si lo sigue, si puede comentar, si ya dio me gusta · En vivo · listo */
+  'GET /rifas/{codigo}/en-vivo/mio': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, boolean>;
+  };
+  /** Comentar en el en vivo · En vivo · listo */
+  'POST /rifas/{codigo}/en-vivo/comentarios': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CuerpoComentario;
+    salida: Record<string, unknown>;
+  };
+  /** Quitar un comentario · En vivo · listo */
+  'DELETE /rifas/{codigo}/en-vivo/comentarios/{comentario_id}': {
+    ruta: {
+      codigo: string;
+      comentario_id: number;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Dar me gusta (una vez por persona) · En vivo · listo */
+  'PUT /rifas/{codigo}/en-vivo/me-gusta': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** «Recordarme» un en vivo programado · En vivo · listo */
+  'PUT /rifas/{codigo}/en-vivo/recordatorio': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Ya no recordarme · En vivo · listo */
+  'DELETE /rifas/{codigo}/en-vivo/recordatorio': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Reportar el en vivo o un comentario · En vivo · listo */
+  'POST /rifas/{codigo}/en-vivo/reportes': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: app__modulos__en_vivo__rutas__CuerpoReporte;
+    salida: null;
+  };
+  /** Disponibilidad de la rifa: conteos, bloques (en varios niveles) y mis números reservados (C4) · C4 · listo */
+  'GET /rifas/{codigo}/numeros': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Inicio del rango para bajar de nivel (con `hasta`) */
+      desde?: number | null;
+      /** Fin del rango para bajar de nivel (con `desde`) */
+      hasta?: number | null;
+      /** Números por bloque. Sin él: 100 bloques del rango (mínimo 100 en la rifa entera) */
+      tamano_bloque?: number | null;
+    };
+    encabezados: {
+      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
+      'X-Token-Reserva'?: string | null;
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: NumerosRifa;
+  };
+  /** Elegir números libres al azar, sin reservarlos (C4 «Elegir al azar») · C4 · listo */
+  'GET /rifas/{codigo}/numeros/azar': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      /** Cuántos números (hasta el máximo por compra) */
+      cantidad?: number;
+      /** Números que no se deben elegir: 427,428. */
+      excluir?: string | null;
+    };
+    encabezados: never;
+    cuerpo: never;
+    salida: NumerosAlAzar;
+  };
+  /** Conteos en vivo, livianos, con ETag: responde 304 si no cambió nada (C2, C4) · C2 · C4 · listo */
+  'GET /rifas/{codigo}/conteos': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      'If-None-Match'?: string | null;
+    };
+    cuerpo: never;
+    salida: ConteosEnVivo;
+  };
+  /** Disponibilidad en vivo por Server-Sent Events: «conteos» al conectar y al cambiar (C2, C4) · C2 · C4 · listo */
+  'GET /rifas/{codigo}/numeros/eventos': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: never;
+    cuerpo: never;
+    salida: null;
+  };
+  /** Estado de cada número de un rango, hasta 1.000 por consulta (C4, cuadrícula) · C4 · listo */
+  'GET /rifas/{codigo}/numeros/rango': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: {
+      desde: number;
+      hasta: number;
+    };
+    encabezados: {
+      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
+      'X-Token-Reserva'?: string | null;
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: NumerosEnRango;
+  };
+  /** Buscar un número: su estado y hasta 3 cercanos disponibles (C4, buscador) · C4 · listo */
+  'GET /rifas/{codigo}/numeros/{numero}': {
+    ruta: {
+      codigo: string;
+      numero: number;
+    };
+    consulta: never;
+    encabezados: {
+      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
+      'X-Token-Reserva'?: string | null;
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: BusquedaNumero;
+  };
+  /** Reservar números, con o sin sesión (C4 «Reservar») · C4 · listo */
+  'POST /rifas/{codigo}/reservas': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: SolicitudReserva;
+    salida: ReservaCreada;
+  };
+  /** Reserva: tiempo restante, números con su estado actual y resumen de compra (C5, C6, C8) · C5 · C6 · C8 · listo */
+  'GET /reservas/{reserva_id}': {
+    ruta: {
+      /** UUID. */
+      reserva_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
+      'X-Token-Reserva'?: string | null;
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: DetalleReserva;
+  };
+  /** Cancelar la reserva y liberar sus números (C6) · C4 · listo */
+  'DELETE /reservas/{reserva_id}': {
+    ruta: {
+      /** UUID. */
+      reserva_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
+      'X-Token-Reserva'?: string | null;
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: DetalleReserva;
+  };
+  /** Asociar a mi cuenta la reserva hecha sin sesión (C5 → C6) · C5 · listo */
+  'POST /reservas/{reserva_id}/asociacion': {
+    ruta: {
+      /** UUID. */
+      reserva_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
+      'X-Token-Reserva'?: string | null;
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: DetalleReserva;
+  };
+  /** Lo que necesita la app para cobrar con ese medio sin sacar a la persona (C6) · fuera_del_plan */
+  'GET /reservas/{reserva_id}/pagos/formulario': {
+    ruta: {
+      /** UUID. */
+      reserva_id: string;
+    };
+    consulta: {
+      medio: string;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: FormularioPago;
+  };
+  /** Pagar la reserva: crea el cobro en la pasarela (C6 «Pagar») · C6 · listo */
+  'POST /reservas/{reserva_id}/pagos': {
+    ruta: {
+      /** UUID. */
+      reserva_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: SolicitudPago;
+    salida: PagoIniciado;
+  };
+  /** Daviplata: entregar el código que llegó por mensaje de texto (C6) · fuera_del_plan */
+  'POST /reservas/{reserva_id}/pagos/codigo': {
+    ruta: {
+      /** UUID. */
+      reserva_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CodigoPago;
+    salida: ResultadoCompra;
+  };
+  /** Daviplata: pedir otro código (C6) · fuera_del_plan */
+  'POST /reservas/{reserva_id}/pagos/codigo/otro': {
+    ruta: {
+      /** UUID. */
+      reserva_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
+  /** Resultado de la compra: boletos emitidos (C7), pago fallido o reserva vencida (C8) · C7 · C8 · listo */
+  'GET /reservas/{reserva_id}/resultado': {
+    ruta: {
+      /** UUID. */
+      reserva_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
+      'X-Token-Reserva'?: string | null;
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: ResultadoCompra;
+  };
+  /** Mis boletos agrupados por rifa, paginados (C9) · C9 · listo */
+  'GET /boletos': {
+    ruta: never;
+    consulta: {
+      estado?: 'todos' | 'por_sortear' | 'sorteados';
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: MisBoletos;
+  };
+  /** Detalle de mi boleto (C10) · C10 · listo */
+  'GET /boletos/{boleto_id}': {
+    ruta: {
+      /** UUID. */
+      boleto_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: DetalleBoleto;
+  };
+  /** Verificador público de boletos, sin cuenta (C15) · C15 · listo */
+  'GET /verificador/{codigo}': {
+    ruta: {
+      codigo: string;
+    };
+    consulta: never;
+    encabezados: never;
+    cuerpo: never;
+    salida: Verificacion;
+  };
+  /** Aviso firmado de la pasarela (idempotente). Único camino para confirmar un pago. · Pasarela · listo */
+  'POST /pasarela/notificaciones': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      'x-firma-pasarela'?: string;
+    };
+    cuerpo: never;
+    salida: ResultadoNotificacion;
+  };
+  /** Estado de un pago (C6, R12) · C6 · R12 · listo */
+  'GET /pagos/{referencia}': {
+    ruta: {
+      referencia: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: EstadoDePago;
+  };
+  /** A donde vuelve quien pagó en la página de la pasarela: se le pregunta a ella cómo quedó · fuera_del_plan */
+  'GET /pagos/{referencia}/vuelta': {
+    ruta: {
+      referencia: string;
+    };
+    consulta: {
+      /** El identificador que puso la pasarela. */
+      id?: string;
+    };
+    encabezados: never;
+    cuerpo: never;
+    salida: unknown;
+  };
+  /** Pasarela simulada: decide el final del pago y envía el aviso firmado (solo local y ensayo) · Ensayo · listo */
+  'POST /ensayo/pasarela/{referencia}/resultado': {
+    ruta: {
+      referencia: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: ResultadoSimulado;
+    salida: ResultadoNotificacion;
+  };
   /** Comprobación de vida · Todas · listo */
   'GET /salud': {
     ruta: never;
@@ -8227,308 +8672,6 @@ export interface Operaciones {
     };
     cuerpo: never;
     salida: TramiteSalida[];
-  };
-  /** Disponibilidad de la rifa: conteos, bloques (en varios niveles) y mis números reservados (C4) · C4 · listo */
-  'GET /rifas/{codigo}/numeros': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: {
-      /** Inicio del rango para bajar de nivel (con `hasta`) */
-      desde?: number | null;
-      /** Fin del rango para bajar de nivel (con `desde`) */
-      hasta?: number | null;
-      /** Números por bloque. Sin él: 100 bloques del rango (mínimo 100 en la rifa entera) */
-      tamano_bloque?: number | null;
-    };
-    encabezados: {
-      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
-      'X-Token-Reserva'?: string | null;
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: NumerosRifa;
-  };
-  /** Elegir números libres al azar, sin reservarlos (C4 «Elegir al azar») · C4 · listo */
-  'GET /rifas/{codigo}/numeros/azar': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: {
-      /** Cuántos números (hasta el máximo por compra) */
-      cantidad?: number;
-      /** Números que no se deben elegir: 427,428. */
-      excluir?: string | null;
-    };
-    encabezados: never;
-    cuerpo: never;
-    salida: NumerosAlAzar;
-  };
-  /** Conteos en vivo, livianos, con ETag: responde 304 si no cambió nada (C2, C4) · C2 · C4 · listo */
-  'GET /rifas/{codigo}/conteos': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: {
-      'If-None-Match'?: string | null;
-    };
-    cuerpo: never;
-    salida: ConteosEnVivo;
-  };
-  /** Disponibilidad en vivo por Server-Sent Events: «conteos» al conectar y al cambiar (C2, C4) · C2 · C4 · listo */
-  'GET /rifas/{codigo}/numeros/eventos': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: never;
-    cuerpo: never;
-    salida: null;
-  };
-  /** Estado de cada número de un rango, hasta 1.000 por consulta (C4, cuadrícula) · C4 · listo */
-  'GET /rifas/{codigo}/numeros/rango': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: {
-      desde: number;
-      hasta: number;
-    };
-    encabezados: {
-      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
-      'X-Token-Reserva'?: string | null;
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: NumerosEnRango;
-  };
-  /** Buscar un número: su estado y hasta 3 cercanos disponibles (C4, buscador) · C4 · listo */
-  'GET /rifas/{codigo}/numeros/{numero}': {
-    ruta: {
-      codigo: string;
-      numero: number;
-    };
-    consulta: never;
-    encabezados: {
-      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
-      'X-Token-Reserva'?: string | null;
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: BusquedaNumero;
-  };
-  /** Reservar números, con o sin sesión (C4 «Reservar») · C4 · listo */
-  'POST /rifas/{codigo}/reservas': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: SolicitudReserva;
-    salida: ReservaCreada;
-  };
-  /** Reserva: tiempo restante, números con su estado actual y resumen de compra (C5, C6, C8) · C5 · C6 · C8 · listo */
-  'GET /reservas/{reserva_id}': {
-    ruta: {
-      /** UUID. */
-      reserva_id: string;
-    };
-    consulta: never;
-    encabezados: {
-      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
-      'X-Token-Reserva'?: string | null;
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: DetalleReserva;
-  };
-  /** Cancelar la reserva y liberar sus números (C6) · C4 · listo */
-  'DELETE /reservas/{reserva_id}': {
-    ruta: {
-      /** UUID. */
-      reserva_id: string;
-    };
-    consulta: never;
-    encabezados: {
-      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
-      'X-Token-Reserva'?: string | null;
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: DetalleReserva;
-  };
-  /** Asociar a mi cuenta la reserva hecha sin sesión (C5 → C6) · C5 · listo */
-  'POST /reservas/{reserva_id}/asociacion': {
-    ruta: {
-      /** UUID. */
-      reserva_id: string;
-    };
-    consulta: never;
-    encabezados: {
-      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
-      'X-Token-Reserva'?: string | null;
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: DetalleReserva;
-  };
-  /** Lo que necesita la app para cobrar con ese medio sin sacar a la persona (C6) · fuera_del_plan */
-  'GET /reservas/{reserva_id}/pagos/formulario': {
-    ruta: {
-      /** UUID. */
-      reserva_id: string;
-    };
-    consulta: {
-      medio: string;
-    };
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: FormularioPago;
-  };
-  /** Pagar la reserva: crea el cobro en la pasarela (C6 «Pagar») · C6 · listo */
-  'POST /reservas/{reserva_id}/pagos': {
-    ruta: {
-      /** UUID. */
-      reserva_id: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: SolicitudPago;
-    salida: PagoIniciado;
-  };
-  /** Daviplata: entregar el código que llegó por mensaje de texto (C6) · fuera_del_plan */
-  'POST /reservas/{reserva_id}/pagos/codigo': {
-    ruta: {
-      /** UUID. */
-      reserva_id: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: CodigoPago;
-    salida: ResultadoCompra;
-  };
-  /** Daviplata: pedir otro código (C6) · fuera_del_plan */
-  'POST /reservas/{reserva_id}/pagos/codigo/otro': {
-    ruta: {
-      /** UUID. */
-      reserva_id: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: null;
-  };
-  /** Resultado de la compra: boletos emitidos (C7), pago fallido o reserva vencida (C8) · C7 · C8 · listo */
-  'GET /reservas/{reserva_id}/resultado': {
-    ruta: {
-      /** UUID. */
-      reserva_id: string;
-    };
-    consulta: never;
-    encabezados: {
-      /** Token que entregó la reserva hecha sin sesión (C4 → C5). */
-      'X-Token-Reserva'?: string | null;
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: ResultadoCompra;
-  };
-  /** Mis boletos agrupados por rifa, paginados (C9) · C9 · listo */
-  'GET /boletos': {
-    ruta: never;
-    consulta: {
-      estado?: 'todos' | 'por_sortear' | 'sorteados';
-      /** Página, desde 1. */
-      pagina?: number;
-      /** Elementos por página (máximo 100) */
-      por_pagina?: number;
-    };
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: MisBoletos;
-  };
-  /** Detalle de mi boleto (C10) · C10 · listo */
-  'GET /boletos/{boleto_id}': {
-    ruta: {
-      /** UUID. */
-      boleto_id: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: DetalleBoleto;
-  };
-  /** Verificador público de boletos, sin cuenta (C15) · C15 · listo */
-  'GET /verificador/{codigo}': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: never;
-    cuerpo: never;
-    salida: Verificacion;
-  };
-  /** Aviso firmado de la pasarela (idempotente). Único camino para confirmar un pago. · Pasarela · listo */
-  'POST /pasarela/notificaciones': {
-    ruta: never;
-    consulta: never;
-    encabezados: {
-      'x-firma-pasarela'?: string;
-    };
-    cuerpo: never;
-    salida: ResultadoNotificacion;
-  };
-  /** Estado de un pago (C6, R12) · C6 · R12 · listo */
-  'GET /pagos/{referencia}': {
-    ruta: {
-      referencia: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: EstadoDePago;
-  };
-  /** A donde vuelve quien pagó en la página de la pasarela: se le pregunta a ella cómo quedó · fuera_del_plan */
-  'GET /pagos/{referencia}/vuelta': {
-    ruta: {
-      referencia: string;
-    };
-    consulta: {
-      /** El identificador que puso la pasarela. */
-      id?: string;
-    };
-    encabezados: never;
-    cuerpo: never;
-    salida: unknown;
-  };
-  /** Pasarela simulada: decide el final del pago y envía el aviso firmado (solo local y ensayo) · Ensayo · listo */
-  'POST /ensayo/pasarela/{referencia}/resultado': {
-    ruta: {
-      referencia: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: ResultadoSimulado;
-    salida: ResultadoNotificacion;
   };
   /** Cerrar las ventas y enviar el reporte previo al sorteo (A6) · A6 · listo */
   'POST /admin/rifas/{codigo}/cierre-ventas': {
@@ -14485,6 +14628,16 @@ export interface Operaciones {
     cuerpo: never;
     salida: Recordatorio;
   };
+  /** Avisarme cuando se pueda sortear con número al azar (TR1c, idempotente) · TR1 · listo */
+  'PUT /rifador/avisos/sorteo-aleatorio': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: null;
+  };
   /** Verificar un respaldo por su código (goclover.app/rc/00142) · RC · listo */
   'GET /respaldos/{codigo}': {
     ruta: {
@@ -15791,143 +15944,6 @@ export interface Operaciones {
     cuerpo: PasoEntrada;
     salida: PruebaSalida;
   };
-  /** Quién está en vivo ahora y lo que viene · En vivo · listo */
-  'GET /en-vivos': {
-    ruta: never;
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: Record<string, unknown>;
-  };
-  /** El en vivo de una rifa: antes, durante y después, con un solo enlace · En vivo · listo */
-  'GET /rifas/{codigo}/en-vivo': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: Record<string, unknown>;
-  };
-  /** Lo que cambia mientras está en vivo (se pide cada 2 segundos) · En vivo · listo */
-  'GET /rifas/{codigo}/en-vivo/pulso': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: never;
-    cuerpo: never;
-    salida: Record<string, unknown>;
-  };
-  /** La página del en vivo, igual para todos · En vivo · listo */
-  'GET /rifas/{codigo}/en-vivo/publico': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: never;
-    cuerpo: never;
-    salida: Record<string, unknown>;
-  };
-  /** El reproductor avisa que sigue abierto (cada 30 segundos) · En vivo · listo */
-  'POST /rifas/{codigo}/en-vivo/presencia': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: never;
-    cuerpo: app__modulos__en_vivo__rutas__CuerpoPresencia;
-    salida: null;
-  };
-  /** Lo de quien mira: si lo sigue, si puede comentar, si ya dio me gusta · En vivo · listo */
-  'GET /rifas/{codigo}/en-vivo/mio': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: Record<string, boolean>;
-  };
-  /** Comentar en el en vivo · En vivo · listo */
-  'POST /rifas/{codigo}/en-vivo/comentarios': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: CuerpoComentario;
-    salida: Record<string, unknown>;
-  };
-  /** Quitar un comentario · En vivo · listo */
-  'DELETE /rifas/{codigo}/en-vivo/comentarios/{comentario_id}': {
-    ruta: {
-      codigo: string;
-      comentario_id: number;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: null;
-  };
-  /** Dar me gusta (una vez por persona) · En vivo · listo */
-  'PUT /rifas/{codigo}/en-vivo/me-gusta': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: Record<string, unknown>;
-  };
-  /** «Recordarme» un en vivo programado · En vivo · listo */
-  'PUT /rifas/{codigo}/en-vivo/recordatorio': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: null;
-  };
-  /** Ya no recordarme · En vivo · listo */
-  'DELETE /rifas/{codigo}/en-vivo/recordatorio': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: never;
-    salida: null;
-  };
-  /** Reportar el en vivo o un comentario · En vivo · listo */
-  'POST /rifas/{codigo}/en-vivo/reportes': {
-    ruta: {
-      codigo: string;
-    };
-    consulta: never;
-    encabezados: {
-      authorization?: string | null;
-    };
-    cuerpo: app__modulos__en_vivo__rutas__CuerpoReporte;
-    salida: null;
-  };
   /** Mi en vivo: si puedo salir, cómo va y cómo me fue · En vivo (rifador) · listo */
   'GET /rifador/rifas/{codigo}/en-vivo': {
     ruta: {
@@ -16192,6 +16208,40 @@ export interface InfoOperacion {
 
 /** Tabla de operaciones en tiempo de ejecución. */
 export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
+  'GET /en-vivos': { metodo: 'GET', ruta: '/en-vivos', operacion: 'lista_en_vivos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/en-vivo': { metodo: 'GET', ruta: '/rifas/{codigo}/en-vivo', operacion: 'pagina_rifas__codigo__en_vivo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/en-vivo/pulso': { metodo: 'GET', ruta: '/rifas/{codigo}/en-vivo/pulso', operacion: 'pulso_rifas__codigo__en_vivo_pulso_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/en-vivo/publico': { metodo: 'GET', ruta: '/rifas/{codigo}/en-vivo/publico', operacion: 'publico_rifas__codigo__en_vivo_publico_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifas/{codigo}/en-vivo/presencia': { metodo: 'POST', ruta: '/rifas/{codigo}/en-vivo/presencia', operacion: 'presente_rifas__codigo__en_vivo_presencia_post', estado: 'listo', exitos: [204], cuerpoRequerido: true },
+  'GET /rifas/{codigo}/en-vivo/mio': { metodo: 'GET', ruta: '/rifas/{codigo}/en-vivo/mio', operacion: 'mio_rifas__codigo__en_vivo_mio_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifas/{codigo}/en-vivo/comentarios': { metodo: 'POST', ruta: '/rifas/{codigo}/en-vivo/comentarios', operacion: 'comentar_rifas__codigo__en_vivo_comentarios_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'DELETE /rifas/{codigo}/en-vivo/comentarios/{comentario_id}': { metodo: 'DELETE', ruta: '/rifas/{codigo}/en-vivo/comentarios/{comentario_id}', operacion: 'quitar_rifas__codigo__en_vivo_comentarios__comentario_id__delete', estado: 'listo', exitos: [204], cuerpoRequerido: false },
+  'PUT /rifas/{codigo}/en-vivo/me-gusta': { metodo: 'PUT', ruta: '/rifas/{codigo}/en-vivo/me-gusta', operacion: 'me_gusta_rifas__codigo__en_vivo_me_gusta_put', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /rifas/{codigo}/en-vivo/recordatorio': { metodo: 'PUT', ruta: '/rifas/{codigo}/en-vivo/recordatorio', operacion: 'recordar_rifas__codigo__en_vivo_recordatorio_put', estado: 'listo', exitos: [204], cuerpoRequerido: false },
+  'DELETE /rifas/{codigo}/en-vivo/recordatorio': { metodo: 'DELETE', ruta: '/rifas/{codigo}/en-vivo/recordatorio', operacion: 'no_recordar_rifas__codigo__en_vivo_recordatorio_delete', estado: 'listo', exitos: [204], cuerpoRequerido: false },
+  'POST /rifas/{codigo}/en-vivo/reportes': { metodo: 'POST', ruta: '/rifas/{codigo}/en-vivo/reportes', operacion: 'reportar_rifas__codigo__en_vivo_reportes_post', estado: 'listo', exitos: [204], cuerpoRequerido: true },
+  'GET /rifas/{codigo}/numeros': { metodo: 'GET', ruta: '/rifas/{codigo}/numeros', operacion: 'numeros_de_rifa_rifas__codigo__numeros_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/numeros/azar': { metodo: 'GET', ruta: '/rifas/{codigo}/numeros/azar', operacion: 'numeros_al_azar_rifas__codigo__numeros_azar_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/conteos': { metodo: 'GET', ruta: '/rifas/{codigo}/conteos', operacion: 'conteos_en_vivo_rifas__codigo__conteos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/numeros/eventos': { metodo: 'GET', ruta: '/rifas/{codigo}/numeros/eventos', operacion: 'eventos_numeros_rifas__codigo__numeros_eventos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/numeros/rango': { metodo: 'GET', ruta: '/rifas/{codigo}/numeros/rango', operacion: 'numeros_en_rango_rifas__codigo__numeros_rango_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /rifas/{codigo}/numeros/{numero}': { metodo: 'GET', ruta: '/rifas/{codigo}/numeros/{numero}', operacion: 'buscar_numero_rifas__codigo__numeros__numero__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /rifas/{codigo}/reservas': { metodo: 'POST', ruta: '/rifas/{codigo}/reservas', operacion: 'reservar_rifas__codigo__reservas_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'GET /reservas/{reserva_id}': { metodo: 'GET', ruta: '/reservas/{reserva_id}', operacion: 'detalle_reserva_reservas__reserva_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'DELETE /reservas/{reserva_id}': { metodo: 'DELETE', ruta: '/reservas/{reserva_id}', operacion: 'cancelar_reserva_reservas__reserva_id__delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /reservas/{reserva_id}/asociacion': { metodo: 'POST', ruta: '/reservas/{reserva_id}/asociacion', operacion: 'asociar_reserva_reservas__reserva_id__asociacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /reservas/{reserva_id}/pagos/formulario': { metodo: 'GET', ruta: '/reservas/{reserva_id}/pagos/formulario', operacion: 'formulario_de_pago_reservas__reserva_id__pagos_formulario_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
+  'POST /reservas/{reserva_id}/pagos': { metodo: 'POST', ruta: '/reservas/{reserva_id}/pagos', operacion: 'pagar_reservas__reserva_id__pagos_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /reservas/{reserva_id}/pagos/codigo': { metodo: 'POST', ruta: '/reservas/{reserva_id}/pagos/codigo', operacion: 'entregar_codigo_reservas__reserva_id__pagos_codigo_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
+  'POST /reservas/{reserva_id}/pagos/codigo/otro': { metodo: 'POST', ruta: '/reservas/{reserva_id}/pagos/codigo/otro', operacion: 'pedir_otro_codigo_reservas__reserva_id__pagos_codigo_otro_post', estado: 'fuera_del_plan', exitos: [204], cuerpoRequerido: false },
+  'GET /reservas/{reserva_id}/resultado': { metodo: 'GET', ruta: '/reservas/{reserva_id}/resultado', operacion: 'resultado_reservas__reserva_id__resultado_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /boletos': { metodo: 'GET', ruta: '/boletos', operacion: 'mis_boletos_boletos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /boletos/{boleto_id}': { metodo: 'GET', ruta: '/boletos/{boleto_id}', operacion: 'detalle_boleto_boletos__boleto_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /verificador/{codigo}': { metodo: 'GET', ruta: '/verificador/{codigo}', operacion: 'verificar_verificador__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /pasarela/notificaciones': { metodo: 'POST', ruta: '/pasarela/notificaciones', operacion: 'notificacion_pasarela_notificaciones_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /pagos/{referencia}': { metodo: 'GET', ruta: '/pagos/{referencia}', operacion: 'estado_pago_pagos__referencia__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /pagos/{referencia}/vuelta': { metodo: 'GET', ruta: '/pagos/{referencia}/vuelta', operacion: 'vuelta_pagos__referencia__vuelta_get', estado: 'fuera_del_plan', exitos: [], cuerpoRequerido: false },
+  'POST /ensayo/pasarela/{referencia}/resultado': { metodo: 'POST', ruta: '/ensayo/pasarela/{referencia}/resultado', operacion: 'simular_ensayo_pasarela__referencia__resultado_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'GET /salud': { metodo: 'GET', ruta: '/salud', operacion: 'salud_salud_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /entorno': { metodo: 'GET', ruta: '/entorno', operacion: 'entorno_entorno_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /ayuda/preguntas': { metodo: 'GET', ruta: '/ayuda/preguntas', operacion: 'preguntas_frecuentes_ayuda_preguntas_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -16326,28 +16376,6 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /rifas/{codigo}/garantias': { metodo: 'GET', ruta: '/rifas/{codigo}/garantias', operacion: 'garantias_rifas__codigo__garantias_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/operador/modo': { metodo: 'GET', ruta: '/admin/operador/modo', operacion: 'modo_admin_operador_modo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/operador/tramites': { metodo: 'GET', ruta: '/admin/operador/tramites', operacion: 'tramites_admin_operador_tramites_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /rifas/{codigo}/numeros': { metodo: 'GET', ruta: '/rifas/{codigo}/numeros', operacion: 'numeros_de_rifa_rifas__codigo__numeros_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /rifas/{codigo}/numeros/azar': { metodo: 'GET', ruta: '/rifas/{codigo}/numeros/azar', operacion: 'numeros_al_azar_rifas__codigo__numeros_azar_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /rifas/{codigo}/conteos': { metodo: 'GET', ruta: '/rifas/{codigo}/conteos', operacion: 'conteos_en_vivo_rifas__codigo__conteos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /rifas/{codigo}/numeros/eventos': { metodo: 'GET', ruta: '/rifas/{codigo}/numeros/eventos', operacion: 'eventos_numeros_rifas__codigo__numeros_eventos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /rifas/{codigo}/numeros/rango': { metodo: 'GET', ruta: '/rifas/{codigo}/numeros/rango', operacion: 'numeros_en_rango_rifas__codigo__numeros_rango_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /rifas/{codigo}/numeros/{numero}': { metodo: 'GET', ruta: '/rifas/{codigo}/numeros/{numero}', operacion: 'buscar_numero_rifas__codigo__numeros__numero__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'POST /rifas/{codigo}/reservas': { metodo: 'POST', ruta: '/rifas/{codigo}/reservas', operacion: 'reservar_rifas__codigo__reservas_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
-  'GET /reservas/{reserva_id}': { metodo: 'GET', ruta: '/reservas/{reserva_id}', operacion: 'detalle_reserva_reservas__reserva_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'DELETE /reservas/{reserva_id}': { metodo: 'DELETE', ruta: '/reservas/{reserva_id}', operacion: 'cancelar_reserva_reservas__reserva_id__delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'POST /reservas/{reserva_id}/asociacion': { metodo: 'POST', ruta: '/reservas/{reserva_id}/asociacion', operacion: 'asociar_reserva_reservas__reserva_id__asociacion_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /reservas/{reserva_id}/pagos/formulario': { metodo: 'GET', ruta: '/reservas/{reserva_id}/pagos/formulario', operacion: 'formulario_de_pago_reservas__reserva_id__pagos_formulario_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
-  'POST /reservas/{reserva_id}/pagos': { metodo: 'POST', ruta: '/reservas/{reserva_id}/pagos', operacion: 'pagar_reservas__reserva_id__pagos_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
-  'POST /reservas/{reserva_id}/pagos/codigo': { metodo: 'POST', ruta: '/reservas/{reserva_id}/pagos/codigo', operacion: 'entregar_codigo_reservas__reserva_id__pagos_codigo_post', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: true },
-  'POST /reservas/{reserva_id}/pagos/codigo/otro': { metodo: 'POST', ruta: '/reservas/{reserva_id}/pagos/codigo/otro', operacion: 'pedir_otro_codigo_reservas__reserva_id__pagos_codigo_otro_post', estado: 'fuera_del_plan', exitos: [204], cuerpoRequerido: false },
-  'GET /reservas/{reserva_id}/resultado': { metodo: 'GET', ruta: '/reservas/{reserva_id}/resultado', operacion: 'resultado_reservas__reserva_id__resultado_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /boletos': { metodo: 'GET', ruta: '/boletos', operacion: 'mis_boletos_boletos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /boletos/{boleto_id}': { metodo: 'GET', ruta: '/boletos/{boleto_id}', operacion: 'detalle_boleto_boletos__boleto_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /verificador/{codigo}': { metodo: 'GET', ruta: '/verificador/{codigo}', operacion: 'verificar_verificador__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'POST /pasarela/notificaciones': { metodo: 'POST', ruta: '/pasarela/notificaciones', operacion: 'notificacion_pasarela_notificaciones_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /pagos/{referencia}': { metodo: 'GET', ruta: '/pagos/{referencia}', operacion: 'estado_pago_pagos__referencia__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /pagos/{referencia}/vuelta': { metodo: 'GET', ruta: '/pagos/{referencia}/vuelta', operacion: 'vuelta_pagos__referencia__vuelta_get', estado: 'fuera_del_plan', exitos: [], cuerpoRequerido: false },
-  'POST /ensayo/pasarela/{referencia}/resultado': { metodo: 'POST', ruta: '/ensayo/pasarela/{referencia}/resultado', operacion: 'simular_ensayo_pasarela__referencia__resultado_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /admin/rifas/{codigo}/cierre-ventas': { metodo: 'POST', ruta: '/admin/rifas/{codigo}/cierre-ventas', operacion: 'cerrar_ventas_admin_rifas__codigo__cierre_ventas_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /admin/rifas/{codigo}/reporte-previo': { metodo: 'POST', ruta: '/admin/rifas/{codigo}/reporte-previo', operacion: 'reenviar_reporte_admin_rifas__codigo__reporte_previo_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /admin/sorteos': { metodo: 'GET', ruta: '/admin/sorteos', operacion: 'listar_sorteos_admin_sorteos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
@@ -16807,6 +16835,7 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /rifas/{codigo}/recordatorio': { metodo: 'GET', ruta: '/rifas/{codigo}/recordatorio', operacion: 'ver_recordatorio_rifas__codigo__recordatorio_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /rifas/{codigo}/recordatorio': { metodo: 'PUT', ruta: '/rifas/{codigo}/recordatorio', operacion: 'activar_recordatorio_rifas__codigo__recordatorio_put', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'DELETE /rifas/{codigo}/recordatorio': { metodo: 'DELETE', ruta: '/rifas/{codigo}/recordatorio', operacion: 'quitar_recordatorio_rifas__codigo__recordatorio_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /rifador/avisos/sorteo-aleatorio': { metodo: 'PUT', ruta: '/rifador/avisos/sorteo-aleatorio', operacion: 'pedir_aviso_sorteo_aleatorio_rifador_avisos_sorteo_aleatorio_put', estado: 'listo', exitos: [204], cuerpoRequerido: false },
   'GET /respaldos/{codigo}': { metodo: 'GET', ruta: '/respaldos/{codigo}', operacion: 'verificar_respaldos__codigo__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /premios/{boleto_id}/respaldo': { metodo: 'GET', ruta: '/premios/{boleto_id}/respaldo', operacion: 'ver_mi_caso_premios__boleto_id__respaldo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'POST /premios/{boleto_id}/respaldo': { metodo: 'POST', ruta: '/premios/{boleto_id}/respaldo', operacion: 'pedir_respaldo_premios__boleto_id__respaldo_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
@@ -16910,18 +16939,6 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'GET /identidad/avance': { metodo: 'GET', ruta: '/identidad/avance', operacion: 'avance_identidad_avance_get', estado: 'fuera_del_plan', exitos: [200], cuerpoRequerido: false },
   'POST /identidad/rostro': { metodo: 'POST', ruta: '/identidad/rostro', operacion: 'empezar_identidad_rostro_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'POST /identidad/rostro/{prueba_id}/pasos': { metodo: 'POST', ruta: '/identidad/rostro/{prueba_id}/pasos', operacion: 'dar_paso_identidad_rostro__prueba_id__pasos_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
-  'GET /en-vivos': { metodo: 'GET', ruta: '/en-vivos', operacion: 'lista_en_vivos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /rifas/{codigo}/en-vivo': { metodo: 'GET', ruta: '/rifas/{codigo}/en-vivo', operacion: 'pagina_rifas__codigo__en_vivo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /rifas/{codigo}/en-vivo/pulso': { metodo: 'GET', ruta: '/rifas/{codigo}/en-vivo/pulso', operacion: 'pulso_rifas__codigo__en_vivo_pulso_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'GET /rifas/{codigo}/en-vivo/publico': { metodo: 'GET', ruta: '/rifas/{codigo}/en-vivo/publico', operacion: 'publico_rifas__codigo__en_vivo_publico_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'POST /rifas/{codigo}/en-vivo/presencia': { metodo: 'POST', ruta: '/rifas/{codigo}/en-vivo/presencia', operacion: 'presente_rifas__codigo__en_vivo_presencia_post', estado: 'listo', exitos: [204], cuerpoRequerido: true },
-  'GET /rifas/{codigo}/en-vivo/mio': { metodo: 'GET', ruta: '/rifas/{codigo}/en-vivo/mio', operacion: 'mio_rifas__codigo__en_vivo_mio_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'POST /rifas/{codigo}/en-vivo/comentarios': { metodo: 'POST', ruta: '/rifas/{codigo}/en-vivo/comentarios', operacion: 'comentar_rifas__codigo__en_vivo_comentarios_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
-  'DELETE /rifas/{codigo}/en-vivo/comentarios/{comentario_id}': { metodo: 'DELETE', ruta: '/rifas/{codigo}/en-vivo/comentarios/{comentario_id}', operacion: 'quitar_rifas__codigo__en_vivo_comentarios__comentario_id__delete', estado: 'listo', exitos: [204], cuerpoRequerido: false },
-  'PUT /rifas/{codigo}/en-vivo/me-gusta': { metodo: 'PUT', ruta: '/rifas/{codigo}/en-vivo/me-gusta', operacion: 'me_gusta_rifas__codigo__en_vivo_me_gusta_put', estado: 'listo', exitos: [200], cuerpoRequerido: false },
-  'PUT /rifas/{codigo}/en-vivo/recordatorio': { metodo: 'PUT', ruta: '/rifas/{codigo}/en-vivo/recordatorio', operacion: 'recordar_rifas__codigo__en_vivo_recordatorio_put', estado: 'listo', exitos: [204], cuerpoRequerido: false },
-  'DELETE /rifas/{codigo}/en-vivo/recordatorio': { metodo: 'DELETE', ruta: '/rifas/{codigo}/en-vivo/recordatorio', operacion: 'no_recordar_rifas__codigo__en_vivo_recordatorio_delete', estado: 'listo', exitos: [204], cuerpoRequerido: false },
-  'POST /rifas/{codigo}/en-vivo/reportes': { metodo: 'POST', ruta: '/rifas/{codigo}/en-vivo/reportes', operacion: 'reportar_rifas__codigo__en_vivo_reportes_post', estado: 'listo', exitos: [204], cuerpoRequerido: true },
   'GET /rifador/rifas/{codigo}/en-vivo': { metodo: 'GET', ruta: '/rifador/rifas/{codigo}/en-vivo', operacion: 'mi_en_vivo_rifador_rifas__codigo__en_vivo_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'DELETE /rifador/rifas/{codigo}/en-vivo': { metodo: 'DELETE', ruta: '/rifador/rifas/{codigo}/en-vivo', operacion: 'cancelar_rifador_rifas__codigo__en_vivo_delete', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'PUT /rifador/rifas/{codigo}/en-vivo/programado': { metodo: 'PUT', ruta: '/rifador/rifas/{codigo}/en-vivo/programado', operacion: 'programar_rifador_rifas__codigo__en_vivo_programado_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },

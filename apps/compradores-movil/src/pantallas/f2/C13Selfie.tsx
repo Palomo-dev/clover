@@ -1,22 +1,21 @@
 /**
- * C13 · Selfie con prueba de vida (`/verificacion/[boletoId]/selfie`). Cámara frontal y marco vertical con anillo de
- * avance. Primero se explica cómo es. Después se pide un movimiento a la vez, en un orden que manda el servidor y que
+ * C13 · Selfie con prueba de vida (`/verificacion/[boletoId]/selfie`). Cámara frontal con la cara en un óvalo y
+ * el avance en su borde. Primero se explica cómo es. Después se pide un movimiento a la vez, en un orden que manda el servidor y que
  * cambia cada vez, con cuenta regresiva antes de cada foto; él la revisa y dice por qué no sirvió. Al terminar, la
  * persona ve la selfie y decide si la usa o la repite.
  */
 import { falloDeFoto } from "@clover/datos-compradores";
-import { ASI_ES_LA_SELFIE, avisoVida } from "@clover/tokens/prueba-vida";
-import { CajaCamara, haptica, usePruebaVida } from "@clover/ui-movil";
+import { CAMARA_NO_ABRE } from "@clover/tokens/prueba-vida";
+import { CajaCamara, haptica, useCamaraViva, usePruebaVida, VisorSelfie } from "@clover/ui-movil";
 import { CameraView } from "expo-camera";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import { imagenDe } from "@/datos/imagen";
 import { useRepositorio } from "@/datos/repositorio";
-import { Boton, Pantalla, Texto } from "@/locales";
+import { Boton, Pantalla } from "@/locales";
 import { PermisoNegado } from "@/permisos/permisos";
-import { color, esquina, espacio, margen } from "@/tema";
-import { AnilloAvance, EncabezadoCamara, GuiaSelfie, MarcoVisor } from "./comun/componentes";
+import { EncabezadoCamara } from "./comun/componentes";
 import { ConCamara } from "./comun/ConCamara";
 import { guardarCaptura, useAutorizado } from "./comun/estado";
 import { textosCamaraVerificacion } from "./C13Camara";
@@ -33,30 +32,31 @@ export default function C13Selfie() {
   if (!autorizado) return null;
   return (
     <ConCamara textos={textos} onCerrar={cerrar} onAhoraNo={cerrar}>
-      <VisorSelfie boletoId={boletoId} onCerrar={cerrar} negado={textos.negado} />
+      <CamaraSelfie boletoId={boletoId} onCerrar={cerrar} negado={textos.negado} />
     </ConCamara>
   );
 }
 
-function VisorSelfie({ boletoId, onCerrar, negado }: { boletoId: string; onCerrar: () => void; negado: ReturnType<typeof textosCamaraVerificacion>["negado"] }) {
+function CamaraSelfie({ boletoId, onCerrar, negado }: { boletoId: string; onCerrar: () => void; negado: ReturnType<typeof textosCamaraVerificacion>["negado"] }) {
   const repo = useRepositorio();
   const camara = useRef<CameraView>(null);
   const [foto, setFoto] = useState("");
-  const [abierta, setAbierta] = useState(false);
+  const viva = useCamaraViva();
   const [empezo, setEmpezo] = useState(false);
   const [sinCamara, setSinCamara] = useState(false);
-  const { estado, repetir } = usePruebaVida<string>(abierta && empezo && !sinCamara, {
+  const { estado, repetir } = usePruebaVida<string>(viva.abierta && empezo && !sinCamara, {
     empezar: () => repo.empezarPruebaVida(),
     darPaso: async (id, paso, uri) => {
-      const prueba = await repo.pasoPruebaVida(id, paso, await imagenDe(uri, `rostro-${paso}.jpg`));
       if (paso === "frente") setFoto(uri); // la que se guarda como selfie; las demás solo prueban que es en vivo
-      return prueba;
+      return repo.pasoPruebaVida(id, paso, await imagenDe(uri, `rostro-${paso}.jpg`));
     },
     // Sin espejo: el servidor mira hacia qué lado gira de verdad.
     tomar: async () => {
       const r = await camara.current?.takePictureAsync({ quality: 0.5, shutterSound: false }).catch(() => undefined);
       return r?.uri ?? null;
     },
+    reabrir: viva.reabrir,
+    selfieHecha: () => repo.selfieHecha(),
     falloDe: falloDeFoto,
     alAcertar: haptica.confirmacion,
     alContar: haptica.seleccion,
@@ -76,72 +76,47 @@ function VisorSelfie({ boletoId, onCerrar, negado }: { boletoId: string; onCerra
     );
   }
 
-  const enPaso = estado.fase === "paso" ? estado : null;
-  const aviso = avisoVida(estado);
+  const visto = viva.muerta ? CAMARA_NO_ABRE : estado;
   return (
     <Pantalla negativa testID="visor-selfie">
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <EncabezadoCamara titulo="Selfie" subtitulo={aviso.avance} onCerrar={onCerrar} />
-      <View style={{ flex: 1 }}>
-        <CajaCamara>
-          <CameraView ref={camara} style={StyleSheet.absoluteFill} facing="front" mirror={false} onCameraReady={() => setAbierta(true)} onMountError={() => setSinCamara(true)} />
-        </CajaCamara>
-        <MarcoVisor
-          ancho={240}
-          alto={300}
-          abajo={
-            <View style={{ gap: espacio[3], alignItems: "center" }}>
-              <View style={{ gap: 2 }} accessibilityLiveRegion="assertive">
-                <Texto nivel="h2" alineacion="center">
-                  {empezo ? aviso.titulo : "Así es la selfie"}
-                </Texto>
-                {empezo ? (
-                  <Texto alineacion="center" tono="2">
-                    {aviso.detalle}
-                  </Texto>
-                ) : (
-                  ASI_ES_LA_SELFIE.map((linea) => (
-                    <Texto key={linea} alineacion="center" tono="2" style={{ marginTop: espacio[2] }}>
-                      {linea}
-                    </Texto>
-                  ))
-                )}
-              </View>
-              {!empezo ? (
-                <Boton variante="compra" onPress={() => setEmpezo(true)}>
-                  Empezar
-                </Boton>
-              ) : selfie ? (
-                <View style={{ flexDirection: "row", gap: espacio[3] }}>
-                  <Boton variante="secundario" onPress={repetir}>
-                    Repetir
-                  </Boton>
-                  <Boton variante="compra" onPress={usar}>
-                    Usar esta
-                  </Boton>
-                </View>
-              ) : estado.fase === "detenida" ? (
-                <Boton variante="compra" onPress={repetir}>
-                  Intentar otra vez
-                </Boton>
-              ) : null}
-            </View>
-          }
-        >
-          <View style={[StyleSheet.absoluteFill, { ...esquina.bloque, overflow: "visible" }]} pointerEvents="none">
-            {selfie && foto ? <Image source={{ uri: foto }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Tu selfie" /> : null}
-            {empezo && !selfie ? <GuiaSelfie aviso={aviso} /> : null}
-            <AnilloAvance ancho={240} alto={300} hechos={selfie ? 1 : (enPaso?.hechos ?? 0)} total={selfie ? 1 : enPaso?.total} />
-          </View>
-        </MarcoVisor>
-      </View>
-      {negado.alternativa ? (
-        <View style={{ padding: margen, alignItems: "center", backgroundColor: color.estructura }}>
-          <Boton variante="texto" onPress={negado.alternativa.onPress}>
-            Lo hago en persona
-          </Boton>
-        </View>
-      ) : null}
+      <EncabezadoCamara titulo="Selfie" onCerrar={onCerrar} />
+      <VisorSelfie
+        camara={
+          <CajaCamara>
+            <CameraView key={viva.llave} ref={camara} style={StyleSheet.absoluteFill} facing="front" mirror={false} onCameraReady={viva.alAbrir} onMountError={() => setSinCamara(true)} />
+          </CajaCamara>
+        }
+        foto={foto}
+        estado={empezo ? visto : null}
+        botones={
+          !empezo ? (
+            <Boton variante="compra" onPress={() => setEmpezo(true)}>
+              Empezar
+            </Boton>
+          ) : selfie ? (
+            <>
+              <Boton variante="secundario" onPress={repetir}>
+                Repetir
+              </Boton>
+              <Boton variante="compra" onPress={usar}>
+                Usar esta
+              </Boton>
+            </>
+          ) : visto.fase === "detenida" ? (
+            <Boton variante="compra" onPress={viva.muerta ? viva.otraVez : repetir}>
+              Intentar otra vez
+            </Boton>
+          ) : null
+        }
+        enlace={
+          negado.alternativa ? (
+            <Boton variante="texto" onPress={negado.alternativa.onPress}>
+              Lo hago en persona
+            </Boton>
+          ) : null
+        }
+      />
     </Pantalla>
   );
 }

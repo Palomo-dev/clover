@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ErrorDatos, type Rifa, type Rifador } from '@clover/datos-compradores';
 import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
-import { conComprobante, fichaGarantia } from '@/locales/f1/garantias';
+import { ComprobanteCelular } from '@/locales/f1/garantias-celular';
+import { SIN_DOCUMENTO, VisorComprobante, conComprobante, fichaGarantia } from '@/locales/f1/garantias';
 import { EnlaceDocumento, rutaDeApi } from './documentos';
 
 const repo = vi.hoisted(() => ({ modo: 'api', descargar: vi.fn() }));
@@ -57,5 +58,23 @@ describe('garantías con los comprobantes del servidor', () => {
     const delServidor = conComprobante(ficha, [{ id: 'p', tipo: 'poliza', titulo: 'Entrega respaldada', cumplida: true, dato: 'RC-00142', datos: [{ rotulo: 'Número', valor: 'RC-00142' }] }]);
     expect(delServidor).toMatchObject({ dato: 'RC-00142', cumplida: true, filas: [{ rotulo: 'Número', valor: 'RC-00142' }] });
     expect(conComprobante(ficha, [{ id: 'p', tipo: 'poliza', titulo: 'x', datos: [] }])).toBe(ficha);
+  });
+
+  it('con el servidor no dibuja un documento: van los datos y se dice por qué no está', async () => {
+    const { rifa, rifador } = (await crearRepositorioEjemplo({ latenciaMs: 0 }).rifa('moto-yamaha-mt03')) as { rifa: Rifa; rifador: Rifador };
+    const ficha = conComprobante(fichaGarantia('premio', rifa, rifador), [{ id: 'p', tipo: 'premio', titulo: 'Premio verificado', cumplida: true, datos: [{ rotulo: 'Factura', valor: 'FE-4410' }] }]);
+
+    const ancha = render(<VisorComprobante ficha={ficha} acciones={<button type="button">Ver en grande</button>} />);
+    expect(screen.getByText('FE-4410')).toBeTruthy();
+    expect(screen.getByText(SIN_DOCUMENTO)).toBeTruthy();
+    expect(ancha.container.querySelector('.cw-visor__papel, .cw-visor__renglon')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    cleanup();
+
+    const celular = render(<ComprobanteCelular rifa={rifa} ficha={ficha} alReintentar={vi.fn()} />);
+    expect(screen.getByText('FE-4410')).toBeTruthy();
+    expect(screen.getByText(SIN_DOCUMENTO)).toBeTruthy();
+    expect(celular.container.querySelector('.ca-visor')).toBeNull();
+    expect(screen.queryByText('Guardar PDF')).toBeNull();
   });
 });

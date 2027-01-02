@@ -7,6 +7,7 @@ import { codigoError, useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Aviso, Boton, BotonIcono, Cabecera, CajaIcono, Datos, Desplazable, Dialogo, ErrorCarga, Esqueleto, Estado, Fila, Grupo, Hoja, Icono, LineaResponsable, Pantalla, Seccion, Tarjeta, Texto } from "@/locales";
 import { FotoRifa, TarjetaDeRifa } from "@/pantallas/comun/rifa";
+import { useAlVolver } from "@/pantallas/cuenta/gustos-comun";
 import { color, espacio, margen } from "@/tema";
 import { frase } from "./comun/datos";
 import { CabeceraPerfil } from "./comun/perfil";
@@ -48,6 +49,7 @@ export default function C19Rifador() {
       bloqueado: privacidad?.bloqueados.some((b) => b.id === id) ?? false,
     };
   }, [id]);
+  useAlVolver(() => void carga.refrescar());
   const [seccion, setSeccion] = useState<Pestana>("rifas");
   const [menu, setMenu] = useState(false);
   const [hojaVerificado, setHojaVerificado] = useState(false);

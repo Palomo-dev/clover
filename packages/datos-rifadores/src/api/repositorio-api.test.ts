@@ -258,6 +258,10 @@ describe('parámetros y catálogo de tamaños desde la API', () => {
       ['poliza-RF-00142', 'Vigente', 'rifas'],
     ]);
     expect(d[3]?.vence).toBe('2027-05-17');
+    // El archivo solo cuando el servidor lo da.
+    const cert = leer<{ items: C.DocumentoRifador[] }>('documentos').items[0]!;
+    expect('archivo' in documentoDesdeApi(cert)).toBe(false);
+    expect(documentoDesdeApi({ ...cert, archivo_ref: 'ARC-1' } as C.DocumentoRifador).archivo).toBe('ARC-1');
   });
 
   it('R19: perfil público con seguidores en null (la capa social no existe aún)', () => {
@@ -395,8 +399,7 @@ describe('repositorio de la API (respuestas grabadas)', () => {
 
   it('lo que la API aún no trae avisa que no está; nunca sale un dato del ejemplo', async () => {
     const { repo } = nuevo();
-    expect(operacionesSinRuta(repo)).toEqual(['registrarEntrega', 'avisarSorteoAleatorio']);
-    await expect(repo.avisarSorteoAleatorio()).rejects.toMatchObject({ codigo: 'no-disponible' });
+    expect(operacionesSinRuta(repo)).toEqual(['registrarEntrega']);
     await expect(repo.registrarEntrega('RF-00142', { fecha: '2027-01-20', lugar: 'Cali', acta: 'acta.pdf', declaracion: 'declaracion.pdf' })).rejects.toMatchObject({ codigo: 'no-disponible' });
     // La API de mentira no tiene estas rutas: tiene que llegar el error, no la lista del ejemplo.
     await expect(repo.listarVideos()).rejects.toMatchObject({ codigoApi: 'NO_GRABADA' });

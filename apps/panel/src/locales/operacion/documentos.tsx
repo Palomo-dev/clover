@@ -47,9 +47,7 @@ export function EtiquetaNivel({ nivel = "autorizada" }: { nivel?: NivelRifa }) {
   );
 }
 
-const RENGLONES = [46, 70, 58, 0, 90, 84, 90, 76, 0, 40];
-
-/** Abre un documento sin salir del caso. El panel de ejemplo no guarda los archivos: dibuja una muestra. */
+/** Lo que se sabe de un documento sin salir del caso. El archivo mismo se abre aparte; nunca se dibuja uno. */
 export function DialogoArchivo({
   abierto,
   hrefCerrar,
@@ -62,22 +60,13 @@ export function DialogoArchivo({
   archivo: Pick<Archivo, "nombre" | "legible">;
   /** «220 KB · lo envió Sergio Patiño». */
   detalle?: ReactNode;
-  /** En vez de la muestra: los datos de un movimiento. */
+  /** Los datos del movimiento o del radicado. */
   children?: ReactNode;
 }) {
   return (
     <Dialogo titulo={archivo.nombre} abierto={abierto} hrefCerrar={hrefCerrar} ancho={560} {...(detalle ? { detalle } : {})}>
       <div className="pn-documento">
-        {children ??
-          (archivo.legible === false ? (
-            <p>No pudimos leer este PDF.</p>
-          ) : (
-            <div className="pn-documento__hoja" role="img" aria-label={`${archivo.nombre} (muestra)`}>
-              {RENGLONES.map((x, i) => (
-                <i key={i} className={x === 0 ? "is-linea" : i === 0 || i === RENGLONES.length - 1 ? "is-titulo" : undefined} style={x ? { width: `${x}%` } : undefined} />
-              ))}
-            </div>
-          ))}
+        {children ?? <p role="status">{archivo.legible === false ? "No pudimos leer este PDF." : "Este archivo no está guardado. No se puede abrir."}</p>}
       </div>
       <PieDialogo hrefCerrar={hrefCerrar} cancelar="Cerrar" />
     </Dialogo>

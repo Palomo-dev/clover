@@ -329,7 +329,7 @@ def salida(db: Session, rifa: Rifa, entrega: Entrega, para: str) -> dict[str, An
         (
             "identidad",
             f"Identidad de {gano} verificada",
-            entrega.estado in IDENTIDAD_RESUELTA,
+            entregas._identidad_vista(db, entrega),
             iso(entrega.identidad_verificada_en),
             None,
         ),

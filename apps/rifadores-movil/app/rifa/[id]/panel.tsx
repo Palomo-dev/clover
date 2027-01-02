@@ -23,7 +23,7 @@ import {
   type CompraMinima,
   type EstadoRifa,
 } from "@clover/datos-rifadores";
-import { FRASE_SIN_AUTORIZACION } from "@clover/ui-movil";
+import { FRASE_SIN_AUTORIZACION, textoPorcentaje } from "@clover/ui-movil";
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -63,7 +63,6 @@ import {
   cierreDeVentas,
   elegirVariante,
   mensajeCompartir,
-  porcentajeVendido,
 } from "@/flujos/f6/logica";
 import { BuscarNumero, PantallaTramo, PestanaNumeros, rutaDeNumero, type DatosNumeros, type Nivel } from "@/flujos/f6/numeros";
 import { EncabezadoRifa, FilasDato, Nota, PastillaEnlace, PestanasRifa, Silueta, useAtras, useAviso, useCargaViva } from "@/flujos/f6/partes";
@@ -297,7 +296,7 @@ function PanelRifa() {
     <Boton texto="Compartir" icono="compartir" variante="compra" bloque onPress={() => setPestana("compartir")} />
   );
 
-  const pct = porcentajeVendido(vendidos, rifa.boletos);
+  const avance = textoPorcentaje(vendidos, rifa.boletos);
   const vendidosDe = `${formatearCantidad(vendidos)} de ${formatearCantidad(rifa.boletos)} vendidos`;
 
   const lugar = textoLugar(rifa.lugar);
@@ -345,11 +344,11 @@ function PanelRifa() {
             </View>
             <CifraPlata valor={formatearPesos(recaudo)} style={{ marginTop: 6 }} />
             <View style={{ marginTop: espacio[3] }}>
-              <Progreso valor={pct} fina sobreTinta etiqueta={`${pct} % vendido: ${vendidosDe}`} />
+              <Progreso valor={(vendidos * 100) / rifa.boletos} fina sobreTinta etiqueta={`${avance} vendido: ${vendidosDe}`} />
             </View>
             <View style={[estilos.entre, { marginTop: 10 }]}>
               <Texto nivel="pieFuerte">{vendidosDe}</Texto>
-              <Texto nivel="dato">{pct} %</Texto>
+              <Texto nivel="dato">{avance}</Texto>
             </View>
             <View style={estilos.pieBloque}>
               <Texto nivel="pieFuerte" tono="verde">

@@ -177,6 +177,7 @@
   .ca-valor__arriba span{font-size:.75rem;line-height:1rem;font-weight:600;color:var(--cl-texto-terciario)}
   .ca-valor__arriba b{font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.375rem;letter-spacing:-.02em;font-weight:700}
   .ca-valor__arriba strong{font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.75rem;letter-spacing:-.03em;font-weight:700}
+  .ca-valor__arriba strong.is-texto{flex:none;font-size:1.0625rem;line-height:1.375rem;letter-spacing:-.02em}
   .ca-valor__barra{height:6px;border-radius:3px;background:var(--cl-borde)}
   .ca-valor__barra span{display:block;height:6px;border-radius:3px;background:var(--cl-protagonista)}
   .ca-valor__pie{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;margin-top:-4px;font-size:.75rem;line-height:1rem;font-weight:500}

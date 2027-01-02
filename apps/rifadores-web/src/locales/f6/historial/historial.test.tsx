@@ -149,6 +149,31 @@ describe('R18 · con datos de la API', () => {
     expect(screen.queryByText(/Tu certificado vence/)).toBeNull();
   });
 
+  it('un documento se baja de verdad: el que subió, su archivo; el acta, la que arma el servidor. Nunca un dibujo', async () => {
+    const descargarDocumento = vi.fn<RepositorioRifadores['descargarDocumento']>(async () => ({ nombre: 'certificado.pdf', tipo: 'application/pdf', contenido: new Blob(['%PDF']) }));
+    const documentos: Documento[] = [
+      { id: 'certificado_camara', nombre: 'Certificado de cámara de comercio', fecha: '2026-12-03', tipo: 'certificado_camara', grupo: 'empresa', estado: 'Verificado', archivo: 'ARC-1' },
+      { id: 'verificacion_identidad', nombre: 'Tu cédula', fecha: '2026-12-03', tipo: 'verificacion_identidad', grupo: 'empresa', estado: 'Verificado' },
+    ];
+    const repo = comoApi({ listarDocumentos: async () => documentos, descargarDocumento });
+    ruta.query = 'vista=visor&doc=certificado_camara';
+    montar(<HistorialCuenta />, repo);
+    fireEvent.click(await screen.findByRole('button', { name: /^Descargar/ }));
+    await waitFor(() => expect(descargarDocumento).toHaveBeenLastCalledWith({ clave: 'archivo', archivo: 'ARC-1' }));
+    expect(screen.queryByRole('img', { name: /Vista previa|Dibujo/ })).toBeNull();
+    cleanup();
+    ruta.query = new URLSearchParams({ vista: 'visor', doc: 'Acta · Moto', rifa: 'RF-00099' }).toString();
+    montar(<HistorialCuenta />, repo);
+    fireEvent.click(await screen.findByRole('button', { name: /^Descargar/ }));
+    await waitFor(() => expect(descargarDocumento).toHaveBeenLastCalledWith({ clave: 'acta_entrega', rifaId: 'RF-00099' }));
+    cleanup();
+    // Sin archivo que bajar no se ofrece: se pide a Soporte.
+    ruta.query = 'vista=visor&doc=verificacion_identidad';
+    montar(<HistorialCuenta />, repo);
+    expect(await screen.findByText('Si necesitas una copia, pídesela a Soporte.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Descargar/ })).toBeNull();
+  });
+
   const escribir = async (texto: string) => {
     fireEvent.change(await screen.findByLabelText('Cuéntanos qué pasó'), { target: { value: texto } });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));

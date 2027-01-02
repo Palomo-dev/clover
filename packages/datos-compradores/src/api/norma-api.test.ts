@@ -339,7 +339,7 @@ describe('premio (C12–C14)', () => {
                 },
               }),
             }
-          : { cuerpo: premio({ verificacion: { modalidad: 'en_persona', intentos: 1, rechazo: null } }) },
+          : { cuerpo: premio({ verificacion: { modalidad: 'en_persona', intentos: 1, rechazo: null, verificada: false, en_la_app: 'disponible' } }) },
     });
     const r = await repo.enviarVerificacion(
       BOLETO,
@@ -361,7 +361,7 @@ describe('premio (C12–C14)', () => {
 
     const enPersona = await repo.enviarVerificacion(BOLETO, { cedula: [], selfie: '' }, { biometriaAutorizada: false });
     expect(llamadas.at(-1)?.cuerpo).toEqual({ biometria_autorizada: false });
-    expect(enPersona.modalidadIdentidad).toBe('en_persona');
+    expect(enPersona).toMatchObject({ modalidadIdentidad: 'en_persona', identidadVista: false, enLaApp: 'disponible' });
   });
 
   it('declaración: sube el archivo (declaracion_jurada) y recuerda su nombre; sin contenido, pide elegirlo de nuevo', async () => {

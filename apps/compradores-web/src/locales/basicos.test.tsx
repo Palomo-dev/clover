@@ -16,4 +16,10 @@ describe('componentes básicos', () => {
     expect(barra.getAttribute('aria-label')).toBe('640 de 1.000 boletos vendidos');
     expect(screen.getByText('64 %')).toBeTruthy();
   });
+
+  it('4 de 1.000 no es «0 %» y la barra se alcanza a ver', () => {
+    const { container } = render(<Progreso vendidos={4} total={1000} />);
+    expect(screen.getByText('Menos del 1 %')).toBeTruthy();
+    expect(container.querySelector('.cl-progreso__barra > span')?.getAttribute('style')).toContain('2%');
+  });
 });

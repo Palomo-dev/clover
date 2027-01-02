@@ -1,12 +1,13 @@
 /**
  * C9 · Boletos. Todos los boletos de la persona agrupados por rifa: primero lo que pide acción
  * (premio por reclamar), luego los próximos sorteos por fecha y al final los sorteos realizados.
- * Arrastrar para actualizar; si falla, la lista anterior queda visible con un aviso.
+ * Se pone al día al volver (la pestaña queda montada debajo de la compra) y al arrastrar; si falla, la lista anterior
+ * queda visible con un aviso.
  */
-import { type BoletoConRifa, type Reclamo, type Rifa, type Rifador, cantidad, avancePremio, esCombo, fecha, numeroBoleto, premioRecibido } from "@clover/datos-compradores";
+import { type BoletoConRifa, type Reclamo, type Rifa, type Rifador, cantidad, avancePremio, esCombo, fecha, miles, numeroBoleto, premioRecibido } from "@clover/datos-compradores";
 import { Bloque, CifraMonumental, Ilustracion } from "@clover/ui-movil";
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, View } from "react-native";
 import { useRepositorio } from "@/datos/repositorio";
 import {
@@ -33,6 +34,7 @@ import {
 import { color, espacio, esquina } from "@/tema";
 import { useControl, useExcluida } from "@/estado/control";
 import { AvisoSinLimite, BannerExcluido } from "../control/enCompra";
+import { useAlVolver } from "../cuenta/gustos-comun";
 import { RegaloAviso } from "../cuenta/regalo-entradas";
 import { dibujoCategoria, FotoRifa, tieneImagen } from "../comun/rifa";
 import { FichaNumero } from "./comun/componentes";
@@ -89,43 +91,44 @@ export default function C9Boletos() {
     return { lista, reclamos };
   }, [repo]);
 
-  const cargarDeNuevo = useCallback(async () => {
-    setEstado("cargando");
-    try {
-      setDatos(await cargar());
-      setEstado("listo");
-    } catch {
-      setEstado("error");
-    }
+  /* Cada pedido lleva su turno: una respuesta vieja que llega tarde no tapa la nueva. */
+  const turno = useRef({ pedido: 0, puesto: 0 });
+  const traer = useCallback(() => {
+    const mio = ++turno.current.pedido;
+    return cargar().then(
+      (llega) => {
+        if (mio < turno.current.puesto) return;
+        turno.current.puesto = mio;
+        setDatos(llega);
+        setEstado("listo");
+        setFallo(false);
+      },
+      () => {
+        if (mio < turno.current.puesto) return;
+        setEstado((e) => (e === "listo" ? e : "error"));
+        setFallo(true);
+      },
+    );
   }, [cargar]);
 
   useEffect(() => {
-    let vivo = true;
-    cargar()
-      .then((d) => {
-        if (!vivo) return;
-        setDatos(d);
-        setEstado("listo");
-      })
-      .catch(() => {
-        if (vivo) setEstado("error");
-      });
-    return () => {
-      vivo = false;
-    };
-  }, [cargar]);
+    void traer();
+  }, [traer]);
+  /* Al volver de comprar, los boletos nuevos ya tienen que estar. */
+  useAlVolver(() => void traer());
 
-  const actualizar = useCallback(async () => {
+  const cargarDeNuevo = () => {
+    setEstado("cargando");
+    setFallo(false);
+    void traer();
+  };
+
+  const actualizar = async () => {
     setActualizando(true);
     setFallo(false);
-    try {
-      setDatos(await cargar());
-    } catch {
-      setFallo(true);
-    } finally {
-      setActualizando(false);
-    }
-  }, [cargar]);
+    await traer();
+    setActualizando(false);
+  };
 
   const { control } = useControl();
   const preguntarLimite = control?.estado === "libre" && control.preguntarLimite !== undefined;
@@ -153,7 +156,7 @@ export default function C9Boletos() {
             icono="alerta"
             titulo="No pudimos cargar tus boletos"
             texto="Revisa tu conexión e intenta de nuevo. Tus boletos siguen registrados a tu nombre."
-            accion={{ texto: "Intentar de nuevo", onPress: () => void cargarDeNuevo() }}
+            accion={{ texto: "Intentar de nuevo", onPress: cargarDeNuevo }}
           />
         ) : vacio ? (
           <EstadoVacio />
@@ -246,6 +249,8 @@ function Ganado({ grupo: { rifa, boletos, reclamo } }: { grupo: Grupo }) {
         <View>
           <CifraMonumental tamano="numero" valor={numero} />
           <Texto nivel="h3">{rifa.nombre}</Texto>
+          {/* Los otros números de esta rifa no se ven aquí: sin decirlo, el total de arriba no cuadra. */}
+          {boletos.length > 1 ? <Texto nivel="pie">{`Jugaste con ${miles(boletos.length)} boletos`}</Texto> : null}
         </View>
       </Pressable>
       <Boton bloque onPress={() => router.push(`/premio/${ganador.id}`)}>

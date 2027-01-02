@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  anchoAvance,
   cantidad,
   cuentaRegresiva,
   cifrasDe,
@@ -11,6 +12,7 @@ import {
   pesos,
   porcentaje,
   rangoBoletos,
+  textoPorcentaje,
   textoVendidos,
 } from './formato';
 
@@ -48,6 +50,13 @@ describe('porcentaje y vendidos', () => {
     expect(porcentaje(999, 1000)).toBe(99);
     expect(porcentaje(1, 0)).toBe(0);
     expect(textoVendidos(640, 1000)).toBe('640 de 1.000 vendidos · 64 %');
+  });
+
+  it('con la primera venta ya no dice «0 %» y la barra se alcanza a ver', () => {
+    expect(porcentaje(57, 100)).toBe(57);
+    expect([0, 4, 10, 640].map((n) => textoPorcentaje(n, 1000))).toEqual(['0 %', 'Menos del 1 %', '1 %', '64 %']);
+    expect([0, 4, 10, 640].map((n) => anchoAvance(n, 1000))).toEqual([0, 2, 2, 64]);
+    expect(textoVendidos(4, 1000)).toBe('4 de 1.000 vendidos · Menos del 1 %');
   });
 
   it('pone el plural', () => {

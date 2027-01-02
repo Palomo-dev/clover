@@ -46,7 +46,6 @@ Lo que se dejó por fuera a propósito:
 
 ## No hay ruta, o la ruta no recibe el dato
 
-- `avisarSorteoAleatorio`: avisar cuando el sorteo con número aleatorio esté disponible.
 - PDF del acta de entrega para el rifador.
 - Ciudad del comprador en `ventas/recientes`.
 - Selfie desde el celular con código QR (R3).

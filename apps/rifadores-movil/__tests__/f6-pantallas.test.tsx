@@ -109,6 +109,13 @@ describe("flujo 6 · pantallas", () => {
     expect(mockEmpujar).toHaveBeenCalledWith("/rifa/RF-00142/panel");
   });
 
+  it("con las primeras ventas Mis rifas dice «Menos del 1 %», no «0 %»", async () => {
+    const base = crearRepositorioEjemplo();
+    await montar(<MisRifas />, { ...base, listarRifas: async () => (await base.listarRifas()).map((r) => ({ ...r, vendidos: Math.min(r.vendidos, 4) })) });
+    expect((await screen.findAllByText("Menos del 1 %")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("0 %")).toBeNull();
+  });
+
   it("R14 pinta las ventas en vivo y cuándo cierran", async () => {
     mockParametros = { id: "RF-00142" };
     await montar(<Panel />);
@@ -311,6 +318,18 @@ describe("flujo 6 · pantallas", () => {
       await fireEvent.press(screen.getByRole("tab", { name: "Soporte" }));
     });
     expect(screen.getByLabelText(/^Caso (N\.º )?SP-2207/)).toBeTruthy();
+  });
+
+  it("R18 un documento muestra sus datos y se baja de su archivo, sin dibujarlo", async () => {
+    const base = crearRepositorioEjemplo();
+    const descargarDocumento = jest.fn(() => Promise.resolve(null));
+    const documento = { id: "certificado_camara", nombre: "Certificado de cámara de comercio", fecha: "2026-12-03", tipo: "certificado_camara" as const, grupo: "empresa" as const, estado: "Verificado", archivo: "ARC-1" };
+    mockParametros = { vista: "visor", doc: "certificado_camara" };
+    await montar(<Historial />, { ...base, origen: "api", listarDocumentos: () => Promise.resolve([documento]), descargarDocumento });
+    expect(await screen.findByText("Verificado")).toBeTruthy();
+    expect(screen.queryByLabelText(/Dibujo del documento/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Descargar" }));
+    await waitFor(() => expect(descargarDocumento).toHaveBeenCalledWith({ clave: "archivo", archivo: "ARC-1" }));
   });
 });
 

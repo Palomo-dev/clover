@@ -647,7 +647,7 @@ describe("Transparencia · TA3 cola de sellado", () => {
     expect(c.resumen).toMatchObject({ hoySellados: 3412, enCamino: 1290, conFalla: 4, pestanas: { lotes: 38, falla: 1, sellados: null } });
     const d = valor(await repo.detalleLote(t, "L-0951"));
     expect(d.pasos.map((p) => p.texto).join(" ")).not.toMatch(/rápida|transacción/i);
-    expect(d).toMatchObject({ estado: "esperando_bloque", boletosValidos: 412, calendarios: { respondieron: 4, total: 4 } });
+    expect(d).toMatchObject({ estado: "esperando_bloque", comprobados: { boletos: 412, validos: 412 }, calendarios: { respondieron: 4, total: 4 } });
   });
 
   it("reintentar pide sellado.reintentar y queda en la bitácora", async () => {

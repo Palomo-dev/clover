@@ -24,6 +24,7 @@ vi.mock('@/datos/proveedor', () => ({
 import PaginaBoletos from '@/app/boletos/page';
 import PaginaVerificar from '@/app/verificar/page';
 import { pasosDelAviso } from '@/locales/cuenta2026/regalo-celular';
+import { BoletosCelular } from './boletos-celular';
 import { mensajeCedula } from './camara-celular';
 import { diasParaProponer } from './entrega-celular';
 import { textoFaltan } from './identidad-celular';
@@ -122,6 +123,19 @@ describe('el verificador en celular', () => {
     expect(await screen.findByRole('heading', { name: 'Ese respaldo no existe' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Escribirlo de nuevo' }));
     expect((screen.getByLabelText('Código de verificación') as HTMLInputElement).value).toBe('');
+  });
+});
+
+describe('Boletos en celular', () => {
+  it('la tarjeta del premio dice con cuántos boletos jugó: el total cuadra con lo que se ve', async () => {
+    const lista = await crearRepositorioEjemplo({ latenciaMs: 0 }).boletos();
+    const ganador = lista.find((b) => b.boleto.estado === 'ganador')!;
+    const items = [ganador, ...Array.from({ length: 9 }, (_, i) => ({ ...ganador, boleto: { ...ganador.boleto, id: `n-${i}`, numero: `090${i}`, estado: 'no_ganador' as const } }))];
+    ctx.repo = crearRepositorioEjemplo({ latenciaMs: 0 });
+    render(<BoletosCelular estado="listo" grupos={[{ rifaId: ganador.rifa.id, items, seccion: 'accion' }]} total={10} filtro="todos" alFiltrar={() => {}} alReintentar={() => {}} excluida={false} pedido={null} />);
+    expect(screen.getByText('1 rifa · 10 boletos')).toBeTruthy();
+    expect(screen.getByText('Jugaste con 10 boletos')).toBeTruthy();
+    cleanup();
   });
 });
 

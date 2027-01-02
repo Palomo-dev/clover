@@ -3,7 +3,7 @@
 /** R14 · Pestaña «Resumen»: el recaudo con los últimos siete días, lo que hay por vender, lo que viene y las garantías. */
 import { useEffect, useState } from 'react';
 import { diaSemana, textoLugar, formatearCantidad, formatearFecha, formatearHora, formatearPesos, numeroBoleto, type CompraMinima, type Entrega, type InstanteISO, type Liquidacion, type ReglasRifa, type ResultadoSorteo, type ResumenVentas, type Rifa, type SelloBoletos, type VivoDeRifa } from '@clover/datos-rifadores';
-import { Icono, InsigniaVerificado, TextoApp, useIdioma } from '@clover/ui-web';
+import { anchoAvance, Icono, InsigniaVerificado, porcentaje, TextoApp, textoPorcentaje, useIdioma } from '@clover/ui-web';
 import { letrasDe } from '@/locales/kit';
 import { sinCortar } from '../f5/comun';
 import { nombreSorteo, razonCierre } from './comunes';
@@ -97,8 +97,7 @@ export interface PropsResumen {
 function BloqueRecaudo(p: PropsResumen) {
   const { rifa, cifras, etapa, cierre } = p;
   const { t } = useIdioma();
-  // Falta por vender: nunca dice 100 %.
-  const pct = Math.min(cifras.vendidos < rifa.boletos ? 99 : 100, Math.round((cifras.vendidos * 100) / rifa.boletos));
+  const avance = textoPorcentaje(cifras.vendidos, rifa.boletos);
   const vendidosDe = `${formatearCantidad(cifras.vendidos)} de ${formatearCantidad(rifa.boletos)} vendidos`;
   const corte = etapa === 'terminada' ? '' : etapa === 'cerrada' ? (cierre ? `${formatearFecha(cierre).slice(0, 5)} · ${formatearHora(cierre)}` : '') : p.actualizado;
   const sinVender = rifa.boletos - cifras.vendidos;
@@ -112,12 +111,12 @@ function BloqueRecaudo(p: PropsResumen) {
         <p className="rw-p-recaudo__valor" style={letrasDe(t(formatearPesos(cifras.recaudo)))}>
           {t(formatearPesos(cifras.recaudo))}
         </p>
-        <div className="rw-p-recaudo__barra" role="progressbar" aria-label="Boletos vendidos" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${pct} % vendido: ${formatearCantidad(cifras.vendidos)} de ${formatearCantidad(rifa.boletos)} boletos`}>
-          <i style={{ width: `${pct}%` }} />
+        <div className="rw-p-recaudo__barra" role="progressbar" aria-label="Boletos vendidos" aria-valuemin={0} aria-valuemax={100} aria-valuenow={porcentaje(cifras.vendidos, rifa.boletos)} aria-valuetext={`${avance} vendido: ${formatearCantidad(cifras.vendidos)} de ${formatearCantidad(rifa.boletos)} boletos`}>
+          <i style={{ width: `${anchoAvance(cifras.vendidos, rifa.boletos)}%` }} />
         </div>
         <p className="rw-p-recaudo__avance">
           <span>{t(vendidosDe)}</span>
-          <span>{t(`${pct} %`)}</span>
+          <span>{t(avance)}</span>
         </p>
         <p className="rw-p-recaudo__pie">
           {t(etapa === 'terminada'

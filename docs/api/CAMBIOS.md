@@ -8,7 +8,7 @@ Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores m�
 
 ## 01/01/2027 · El en vivo con mucha gente mirando (CM, CW; RW y P si quieren)
 
-Migraciones `0079` y `0080`. Aditivo: las apps instaladas siguen igual.
+Migraciones `0080` y `0081`. Aditivo: las apps instaladas siguen igual.
 
 | Qué | Cómo queda |
 | --- | --- |
@@ -22,6 +22,33 @@ Migraciones `0079` y `0080`. Aditivo: las apps instaladas siguen igual.
 | `POST /rifas/{codigo}/en-vivo/comentarios` | 429 `MUCHOS_COMENTARIOS` si en ese en vivo entran más de 30 por segundo. Hay que devolverle el texto a la persona. El rifador no tiene ese tope. Cada persona, 20 por minuto: 429 `DEMASIADAS_CONSULTAS`. |
 | `GET …/pulso`, `GET …/publico`, `PUT …/me-gusta`, `GET …/mio`, `POST …/presencia` | 429 `MUCHA_GENTE` si no hay lugar: se vuelve a intentar solo, más tarde. |
 | `GET /rifador/rifas/{codigo}/en-vivo/comentarios`, `GET /admin/en-vivos/{id}/comentarios` | Nuevos: todos los comentarios guardados, de a 100 hacia atrás con `antes`. |
+
+## 01/01/2027 · De «en persona» a verificarse en la app (CM, CW, P)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `POST /premios/{boleto}/verificacion` | Quien había escogido mostrar la cédula en persona puede mandar sus fotos mientras no haya acta. La entrega no cambia de paso ni de fecha. Si no sirven, sigue en persona o lo intenta otra vez. Con `biometria_autorizada: false` otra vez, se queda en persona. |
+| `GET /premios/{boleto}` | `verificacion.verificada`: si alguien ya comprobó quién es. Con `modalidad: "en_persona"`, `pasos.identidad` dice `hecho` (ya puede acordar la entrega) pero `verificada` es `false` hasta que hay acta: no mostrar «Identidad verificada». `verificacion.en_la_app`: `disponible`, `en_revision` o `rechazada`; `null` si no le toca. |
+| `POST /admin/entregas/{rifa}/verificacion/decision` | También decide esas fotos, con la entrega ya andando. `acciones.decidir_verificacion` ya lo dice. |
+| Avisos | Con «en persona» ya no llega «Verificamos tu identidad»: se le recuerda llevar la cédula, y al rifador, que la va a ver ese día. |
+
+## 01/01/2027 · Nada dibujado como si fuera real (CM, CW, RM, RW, P)
+
+Migración `0079`: tabla `avisos_sorteo_aleatorio`. Aditivo, salvo `boletos_validos` y las cifras de una transmisión sin
+video de verdad.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `PUT /rifador/avisos/sorteo-aleatorio` | Nuevo, 204, solo quien rifa. «Avisarme cuando esté»: se puede repetir. Cuando el sorteo con número al azar se enciende, llega una vez el aviso `sorteo_aleatorio_listo` (pantalla `mis_rifas`). 409 `SORTEO_ALEATORIO_DISPONIBLE` si ya está. |
+| `GET /rifador/documentos` y `POST /rifador/documentos/certificado` | `archivo_ref`: el archivo que subió esa persona (certificado, certificación bancaria, póliza). Se baja con `GET /archivos/{ref}/contenido`. `null`: no hay archivo para abrir; la cédula siempre va en `null`. |
+| `GET /rifador/perfil-publico` | `seguidores`: cuántos lo siguen hoy. Antes, siempre `null`. |
+| `GET /rifador/rifas/{codigo}/dia-sorteo` | `redes`: solo las que están conectadas a la transmisión. |
+| `GET /fiscalizacion/resumen` | `sorteos_realizados`: rifas con resultado confirmado. Antes el panel contaba también las que seguían a la venta. |
+| `GET /admin/rifas/{codigo}` | `rifador.certificado_ref` y `tramites[].documento_ref`: la referencia del archivo guardado, o `null`. |
+| `GET /admin/transparencia/lotes/{codigo}` | `comprobacion`: `{boletos, validos, comprobado_en}`, comprobados uno por uno al pedirlo. Reemplaza a `boletos_validos`, que era una frase fija. |
+| Transmisiones (`/admin/transparencia/transmisiones/{codigo}`, `/autoridad/transmisiones`, `GET /rifas/{codigo}/sorteo-en-vivo`) | Sin video de verdad no hay señal ni audiencia: `audiencia` y la calidad llegan en `null` y `conectados` en 0. Antes salían cifras calculadas. |
 
 ## 01/01/2027 · Si el SMS con el código es rechazado, se dice (todas)
 

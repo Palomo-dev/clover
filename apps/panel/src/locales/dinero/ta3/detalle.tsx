@@ -95,6 +95,8 @@ function cabeza(d: DetalleLote): { estado: ReactNode; vence?: { etiqueta: string
 }
 
 function LoteConFalla({ d, equipo }: { d: DetalleLote; equipo: Persona[] }) {
+  const c = d.comprobados;
+  const todos = !!c && c.validos === c.boletos;
   const sigue: FilaDatos[] = [
     { etiqueta: "Espera entre intentos", valor: `${enLista(d.esperaMinutos.map(String))} min` },
     { etiqueta: `Si pasan ${numero(d.avisoHoras)} horas`, valor: "Aviso al rifador y a la autoridad" },
@@ -103,13 +105,15 @@ function LoteConFalla({ d, equipo }: { d: DetalleLote; equipo: Persona[] }) {
   return (
     <>
       <SeccionDetalle>
-        <p className="pn-nota is-bien">
-          <Icono nombre="check" />
+        <p className={`pn-nota${todos ? " is-bien" : ""}`}>
+          <Icono nombre={todos ? "check" : c ? "alerta" : "info"} />
           <span>
             <b>
-              {d.boletosValidos === d.boletos
-                ? `Los ${numero(d.boletos)} boletos son válidos.`
-                : `${numero(d.boletosValidos)} de ${numero(d.boletos)} boletos son válidos.`}
+              {!c
+                ? "Todavía no comprobamos los boletos de este lote."
+                : todos
+                  ? `Los ${numero(c.boletos)} boletos son válidos.`
+                  : `${numero(c.validos)} de ${numero(c.boletos)} boletos son válidos.`}
             </b>{" "}
             Sus huellas ya están guardadas; solo falta el sello público.{d.boletosPorRifa.length > 0 ? ` Son ${textoBoletosPorRifa(d)}.` : ""}
           </span>
@@ -208,11 +212,11 @@ export function DetalleLoteVista({
         <>
           <SeccionDetalle>
             {d.estado === "sellado" && d.bloque !== undefined ? (
-              <Cifra etiqueta="Bloque de Bitcoin" valor={numero(d.bloque)} detalle={`${numero(d.boletosValidos)} de ${numero(d.boletos)} boletos`} />
+              <Cifra etiqueta="Bloque de Bitcoin" valor={numero(d.bloque)} detalle={d.comprobados ? `${numero(d.comprobados.validos)} de ${numero(d.comprobados.boletos)} boletos comprobados` : `${numero(d.boletos)} en el lote`} />
             ) : (
               <Cifra
-                etiqueta="Boletos ya válidos"
-                valor={`${numero(d.boletosValidos)} de ${numero(d.boletos)}`}
+                etiqueta={d.comprobados ? "Boletos ya válidos" : "En el lote"}
+                valor={d.comprobados ? `${numero(d.comprobados.validos)} de ${numero(d.comprobados.boletos)}` : numero(d.boletos)}
                 detalle="El sello público es una prueba más: los boletos valen desde el pago"
               />
             )}

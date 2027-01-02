@@ -172,6 +172,24 @@ describe("C9, C10 y C11 · Un premio entregado o un boleto que perdió", () => {
     await render(<ProveedorDePrueba repositorio={repo}>{ui}</ProveedorDePrueba>);
   };
 
+  it("«Tu boleto» dice cómo va la entrega, también en la línea de tiempo", async () => {
+    const base = repoCon();
+    const original = base.reclamo.bind(base);
+    const cita = { fecha: "2027-01-20T09:00:00-05:00", franja: "Entre 09:00 y 12:00", acordada: true, actaFirmada: false, recibido: false };
+    parametros({ id: "b-0058" });
+    await pintar(
+      <C10DetalleBoleto />,
+      repoCon({
+        reclamo: async (id: string) => {
+          const r = await original(id);
+          return { ...r, pasos: { identidad: "hecho", entrega: "hecho", declaracion: "pendiente" }, entrega: { ...r.entrega, ...cita } } as Awaited<ReturnType<typeof original>>;
+        },
+      }),
+    );
+    expect((await screen.findAllByText("Entrega el 20/01/2027, entre 09:00 y 12:00.")).length).toBe(2);
+    expect(screen.queryByText(/Reclama tu premio antes/)).toBeNull();
+  });
+
   it("la lista no pide reclamarlo otra vez", async () => {
     await pintar(<C9Boletos />);
     expect(await screen.findByText(/^Ganaste · /)).toBeTruthy();

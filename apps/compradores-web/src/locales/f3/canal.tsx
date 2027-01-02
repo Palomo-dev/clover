@@ -3,7 +3,7 @@
 /** C28 · Canal de la rifa: publicaciones del rifador (y datos de Clover), solo lectura. */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { boletoPrincipal, faltan, fecha, hora, miles, textoTusBoletos, type BoletoConRifa, type Conversacion, type Mensaje, type Rifa, type Rifador } from '@clover/datos-compradores';
+import { anchoAvance, boletoPrincipal, faltan, fecha, hora, miles, porcentaje, textoPorcentaje, textoTusBoletos, type BoletoConRifa, type Conversacion, type Mensaje, type Rifa, type Rifador } from '@clover/datos-compradores';
 import { Etiqueta } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { Esqueleto, Icono, Responsable } from '@/locales';
@@ -145,24 +145,21 @@ export function Canal({ conv }: { conv: Conversacion }) {
   );
 }
 
-const porciento = (r: Rifa) => (r.cantidadBoletos > 0 ? Math.floor((r.vendidos / r.cantidadBoletos) * 100) : 0);
-
 /** Barra de ventas: «640 vendidos de 1.000» en el hilo; «64 %» y «640 de 1.000 boletos» en el lateral. */
 function Vendido({ rifa, conCifra }: { rifa: Rifa; conCifra?: boolean }) {
-  const pct = porciento(rifa);
   return (
     <div className="cw-m-vendido">
-      {conCifra && <b>{pct} %</b>}
+      {conCifra && <b>{textoPorcentaje(rifa.vendidos, rifa.cantidadBoletos)}</b>}
       <div className="cl-progreso">
         <div
           className="cl-progreso__barra"
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={pct}
+          aria-valuenow={porcentaje(rifa.vendidos, rifa.cantidadBoletos)}
           aria-label={`${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} boletos vendidos`}
         >
-          <span style={{ ['--valor' as string]: `${pct}%` }} />
+          <span style={{ ['--valor' as string]: `${anchoAvance(rifa.vendidos, rifa.cantidadBoletos)}%` }} />
         </div>
       </div>
       <small>{conCifra ? `${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} boletos` : `${miles(rifa.vendidos)} vendidos de ${miles(rifa.cantidadBoletos)}`}</small>
@@ -201,7 +198,7 @@ function PublicacionCelular({ m, rifa, rifador, ahora }: { m: Mensaje; rifa?: Ri
       </header>
       {avance ? (
         <>
-          <h2>Vamos en {porciento(rifa)} % vendido</h2>
+          <h2>Vamos en {textoPorcentaje(rifa.vendidos, rifa.cantidadBoletos).toLowerCase()} vendido</h2>
           <Vendido rifa={rifa} />
         </>
       ) : recordatorio && rifa ? (

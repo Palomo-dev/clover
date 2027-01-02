@@ -748,6 +748,9 @@ class DocumentoRifador(BaseModel):
     detalle: str | None
     rifa_codigo: str | None
     rifa_nombre: str | None
+    archivo_ref: str | None = Field(
+        default=None, description="Lo que subiste: se baja con GET /archivos/{archivo_ref}/contenido. null si no hay"
+    )
     renovacion: RenovacionDocumento | None = Field(
         default=None, description="Lo último que mandaste para reemplazarlo. null si ya se aprobó o no has mandado"
     )
@@ -802,7 +805,7 @@ class PerfilPublicoRespuesta(BaseModel):
     en_clover_desde_en: datetime
     linea: str = Field(description="«Cali · En Clover desde 03/2025»")
     cifras_pie: str
-    seguidores: int | None = Field(description="null: la capa social llega en otra ronda")
+    seguidores: int | None = Field(description="Cuántas personas con cuenta activa lo siguen")
     editables: list[str]
     mensaje: str | None = None
 

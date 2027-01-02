@@ -31,7 +31,7 @@ export function limpiar() {
   (useLocalSearchParams as jest.Mock).mockReturnValue({});
   compra.reiniciar();
   /* La explicación de los toques de Descubrir ya se vio; quien la prueba la vuelve a pedir. */
-  guardarPreferencia("toques-video", "1");
+  guardarPreferencia("toques-video-2", "1");
 }
 
 export async function pintar(ui: ReactElement, opciones: { repositorio?: RepositorioCompradores; primerIngreso?: boolean } = {}) {

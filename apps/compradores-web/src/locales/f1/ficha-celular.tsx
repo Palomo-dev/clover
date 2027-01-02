@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { diaMes, faltan, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, pesos, porcentaje, type Boleto, type LugarVenta, type ParametrosCompra, type Pregunta, type Rifa, type Rifador, type VideoFicha } from '@clover/datos-compradores';
+import { anchoAvance, diaMes, faltan, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, pesos, porcentaje, textoPorcentaje, type Boleto, type LugarVenta, type ParametrosCompra, type Pregunta, type Rifa, type Rifador, type VideoFicha } from '@clover/datos-compradores';
 import { Aviso, Avatar, BotonIcono, Etiqueta, FRASE_SIN_AUTORIZACION, Icono, InsigniaVerificado, useIdioma } from '@clover/ui-web';
 import { CambioDeFecha } from '@/locales/cambio-fecha';
 import { EntradaEnVivo } from '@/locales/vivo/lista';
@@ -108,10 +108,12 @@ function TarjetaValor({ rifa, libres, combo, abiertas }: { rifa: Rifa; libres: n
           <span>{t(combo ? 'Suman' : 'Valor del premio')}</span>
           <b>{t(pesos(rifa.valorPremio, rifa.moneda))}</b>
         </p>
-        <strong aria-hidden="true">{pct} %</strong>
+        <strong aria-hidden="true" className={pct === 0 && rifa.vendidos > 0 ? 'is-texto' : undefined}>
+          {t(textoPorcentaje(rifa.vendidos, rifa.cantidadBoletos))}
+        </strong>
       </div>
       <div className="ca-valor__barra" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={t(`${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} boletos vendidos`)}>
-        <span style={{ width: `${pct}%` }} />
+        <span style={{ width: `${anchoAvance(rifa.vendidos, rifa.cantidadBoletos)}%` }} />
       </div>
       <p className="ca-valor__pie">
         <span>

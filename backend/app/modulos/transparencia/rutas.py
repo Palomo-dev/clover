@@ -651,7 +651,7 @@ def lote(codigo: str, db: Session = Depends(obtener_db)) -> Objeto:
         "intentos_detalle": [
             {"intento": i.numero, "en": comun.iso(i.en), "resultado": i.resultado, "error": i.error} for i in intentos
         ],
-        "boletos_validos": "Son válidos: sus huellas ya están guardadas; solo falta el sello público.",
+        "comprobacion": sellado.comprobar_lote(lo, huellas),
     }
 
 

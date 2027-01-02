@@ -95,6 +95,33 @@
 .cl-camara__leyendo{color:var(--cl-energia)}
 .cl-camara__alternativas{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--cl-espacio-2)}
 
+/* Selfie con prueba de vida, en celular: siempre oscura --------------------- */
+.cl-selfie{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:#000;color:#fff}
+.cl-selfie__camara{position:absolute;inset:0 0 auto;height:72%;overflow:hidden}
+.cl-selfie__camara > :is(video,img){position:absolute;inset:0;width:100%;max-width:none;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cl-selfie__zona{position:relative;flex:1;min-height:150px;display:grid;place-items:center;overflow:hidden;container-type:size}
+.cl-selfie__ovalo{position:relative;height:max(120px,min(100cqh - 24px,400px,(100cqw - 64px)/.75));aspect-ratio:.75;border-radius:50%}
+.cl-selfie__ovalo::before{content:"";position:absolute;inset:7px;border-radius:50%;box-shadow:0 0 0 100vmax rgba(0,0,0,.68)}
+.cl-selfie__anillo{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-linecap:round;stroke:rgba(255,255,255,.38)}
+.cl-selfie__anillo .is-actual{stroke:#fff}
+.cl-selfie__anillo .is-hecho{stroke:var(--cl-protagonista)}
+/* Abajo del óvalo, en el cuello y no sobre la cara. */
+.cl-selfie__senal{--lado:clamp(56px,26cqh,88px);position:absolute;left:50%;bottom:5%;display:grid;place-items:center;width:var(--lado);height:var(--lado);margin-left:calc(var(--lado)/-2);border-radius:50%;background:#fff;color:#000}
+.cl-selfie__senal.is-cuenta{background:#000;color:#fff}
+.cl-selfie__senal.is-bien{background:var(--cl-protagonista);color:var(--cl-sobre-protagonista)}
+.cl-selfie__senal b{font-family:var(--cl-familia-marca);font-size:calc(var(--lado)*.72);line-height:1;font-weight:800}
+.cl-selfie__panel{position:relative;flex:0 1 auto;min-height:28%;display:flex;flex-direction:column;padding:16px 20px calc(12px + env(safe-area-inset-bottom));background:#000;text-align:center}
+.cl-selfie__texto{flex:0 1 auto;min-height:6.25rem;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.cl-selfie__texto.is-explica{gap:8px}
+.cl-selfie__texto > *{flex:none}
+.cl-selfie__texto small{font-size:.75rem;line-height:1rem;font-weight:600;color:#B4C0BA;font-variant-numeric:tabular-nums}
+.cl-selfie__texto h3{font-family:var(--cl-familia-marca);font-size:1.375rem;line-height:1.6875rem;letter-spacing:-.03em;font-weight:800;color:#fff;text-wrap:balance}
+.cl-selfie__texto p{font-size:1rem;line-height:1.5rem;color:#B4C0BA;text-wrap:balance}
+.cl-selfie__botones{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding-top:16px}
+.cl-selfie .cl-selfie__botones .cl-btn--secundario{background:#1F2623;color:#fff;box-shadow:none}
+.cl-selfie__enlace{flex:none;padding-top:4px}
+.cl-selfie__enlace button{min-height:48px;padding:0 16px;border:0;background:none;color:#B8F5D4;font-family:var(--cl-familia-marca);font-size:1rem;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+
 /* Mapa de números ----------------------------------------------------------- */
 .cl-mapa{display:flex;flex-direction:column;gap:var(--cl-espacio-3)}
 .cl-mapa__leyenda{display:flex;flex-wrap:wrap;gap:var(--cl-espacio-2) var(--cl-espacio-4);margin:0;padding:0;list-style:none}

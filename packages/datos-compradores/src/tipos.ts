@@ -570,6 +570,10 @@ export interface Reclamo {
   rechazo?: RechazoVerificacion;
   /** «en_persona» cuando no autorizó la biometría: se verifica el día de la entrega. */
   modalidadIdentidad?: string;
+  /** Si alguien ya comprobó quién es. Con «en_persona», nadie hasta el día de la entrega. */
+  identidadVista?: boolean;
+  /** Escogió «en_persona» y todavía puede verificarse en la app, o cómo va. La fecha de la entrega no se mueve. */
+  enLaApp?: 'disponible' | 'en_revision' | 'rechazada';
   /** Franjas válidas para proponer otra fecha («Entre 09:00 y 12:00»). */
   franjas?: string[];
   /** Aviso antifraude («Reclamar tu premio no tiene costo…»). */
