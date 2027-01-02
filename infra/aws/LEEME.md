@@ -275,9 +275,10 @@ Cámara ─ video directo (UDP 7882 o TCP 7881) ─► sala ─► mezcla 2 ─�
    | `video_llave` | La que usa la API para hablarle al empaque |
    | `r2_llave`, `r2_secreto` | *Access Key ID* y *Secret Access Key* de R2 |
    | `cloudflare_purga` | La llave para borrar de la red lo que se corta |
+   | `livekit_url`, `livekit_llave`, `livekit_secreto` | Los de LiveKit, la sala de repuesto. Solo con `UsaLiveKit=si` |
 
-   Lo más fácil: `powershell -ExecutionPolicy Bypass -File infra/aws/llaves-video.ps1`. Pide las tres de Cloudflare, inventa las
-   otras tres y las agrega sin tocar las demás.
+   Lo más fácil: `powershell -ExecutionPolicy Bypass -File infra/aws/llaves-video.ps1`. Pide las tres de Cloudflare y
+   las de LiveKit, inventa las otras tres y las agrega sin tocar las demás. Se puede repetir: Enter deja la que ya estaba.
 
    Si falta uno, lo que lo usa no arranca. No los pongas en `20-base.yaml`: al aplicarla se borrarían los valores.
 3. **Las pilas.** Mira antes los cambios con `--no-execute-changeset`: en la cuenta y en la base solo debe aparecer lo nuevo.
@@ -414,8 +415,8 @@ Con `Entorno=ensayo` los pagos, la identidad y el banco son simulados. Pasar a `
   `clover/mux`; luego `UsaMux=si` en `clover-tarea-api`. En Mux, el aviso (webhook) apunta a
   `https://<la API>/transmisiones/avisos/mux` y su secreto de firma es `secreto_avisos`. Producción exige un plan de pago:
   la señal gratis se corta a los 5 minutos.
-- **Para el en vivo de los rifadores:** con Mux ya encendido, `UsaLiveKit=si` en `clover-base`; llenar los tres valores
-  de Secrets Manager → `clover/livekit`; luego `UsaLiveKit=si` en `clover-tarea-api`.
+- **Para el en vivo de los rifadores:** con Mux ya encendido, llenar los tres valores de LiveKit en Secrets Manager →
+  `clover/mux` (con `llaves-video.ps1`); luego `UsaLiveKit=si` en `clover-tarea-api`.
 - **Para los SMS y los avisos al celular:** `UsaMensajes=si` en `clover-base`; llenar en Secrets Manager →
   `clover/mensajes` lo que se use; luego, en `clover-tarea-api`, `UsaMensajes=si`, `Push=expo` y `Sms=infobip` con su
   `InfobipUrl` (o `Sms=twilio` con `TwilioCuenta`, `TwilioLlave` y `TwilioRemitente`). Expo no necesita llave, salvo que

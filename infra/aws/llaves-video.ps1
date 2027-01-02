@@ -1,14 +1,18 @@
 # Guarda las llaves del en vivo propio en el secreto clover/mux, sin tocar las que ya tiene. Lo corre una persona.
 #   powershell -ExecutionPolicy Bypass -File infra/aws/llaves-video.ps1
-# Pide las tres de Cloudflare (no se ven al pegarlas) e inventa las otras tres. No muestra ninguna.
+# Pide las tres de Cloudflare y las tres de LiveKit (no se ven al pegarlas) e inventa las otras tres. No muestra ninguna.
+# Se puede repetir: Enter deja la que ya estaba.
 param([string]$Perfil = "clover", [string]$Region = "us-east-2", [string]$Secreto = "clover/mux")
 $ErrorActionPreference = "Stop"
 
-function Read-Llave([string]$que, [string]$forma) {
+function Read-Llave([string]$campo, [string]$que, [string]$forma, [bool]$opcional = $false) {
+    $ya = [string]$antes[$campo]
+    if ($ya) { $que += " (Enter deja la que ya esta)" } elseif ($opcional) { $que += " (Enter si no la tienes)" }
     while ($true) {
         $s = Read-Host $que -AsSecureString
         $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
         try { $v = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p).Trim() } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
+        if (-not $v -and ($ya -or $opcional)) { return $ya }
         if ($v -cmatch $forma) { return $v }
         Write-Host "Esa no tiene la forma esperada. Copiala completa y pegala otra vez." -ForegroundColor Yellow
     }
@@ -40,9 +44,16 @@ $antes = @{}
 foreach ($c in $todo.PSObject.Properties) { $antes[$c.Name] = [string]$c.Value }
 
 $nuevas = [ordered]@{
-    r2_llave         = Read-Llave "1 de 3. R2, Access Key ID" '^[0-9a-f]{32}$'
-    r2_secreto       = Read-Llave "2 de 3. R2, Secret Access Key" '^[0-9a-f]{64}$'
-    cloudflare_purga = Read-Llave "3 de 3. Llave de Cache Purge" '^[A-Za-z0-9_-]{40,100}$'
+    r2_llave         = Read-Llave "r2_llave" "1 de 6. R2, Access Key ID" '^[0-9a-f]{32}$'
+    r2_secreto       = Read-Llave "r2_secreto" "2 de 6. R2, Secret Access Key" '^[0-9a-f]{64}$'
+    cloudflare_purga = Read-Llave "cloudflare_purga" "3 de 6. Llave de Cache Purge" '^[A-Za-z0-9_-]{40,100}$'
+}
+# LiveKit es la sala de repuesto: o estan las tres o ninguna.
+$url = Read-Llave "livekit_url" "4 de 6. LiveKit, URL que empieza por wss://" '^wss://[a-z0-9.-]+$' $true
+if ($url) {
+    $nuevas["livekit_url"] = $url
+    $nuevas["livekit_llave"] = Read-Llave "livekit_llave" "5 de 6. LiveKit, API Key" '^[A-Za-z0-9]{8,64}$'
+    $nuevas["livekit_secreto"] = Read-Llave "livekit_secreto" "6 de 6. LiveKit, API Secret" '^[A-Za-z0-9_-]{32,128}$'
 }
 # Las que se inventan solo se crean una vez: cambiarlas con un en vivo andando lo corta.
 foreach ($x in @(@("sala_llave", 8), @("sala_secreto", 32), @("video_llave", 32))) {

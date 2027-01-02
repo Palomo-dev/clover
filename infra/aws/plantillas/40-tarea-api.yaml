@@ -62,7 +62,9 @@ Parameters:
     Type: String
     Default: "no"
     AllowedValues: ["si", "no"]
-    Description: Si 20-base se aplico con UsaLiveKit=si y sus llaves ya estan puestas. Tambien necesita UsaMux=si.
+    Description: >-
+      Necesita UsaMux=si y los campos livekit_url, livekit_llave y livekit_secreto llenos en el secreto clover/mux - si falta
+      uno, la API no arranca.
   UsaVideoPropio:
     Type: String
     Default: "no"
@@ -251,15 +253,15 @@ Resources:
               - !Ref AWS::NoValue
             - !If
               - ConLiveKit
-              - { Name: CLOVER_LIVEKIT_URL, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":url::"]] }
+              - { Name: CLOVER_LIVEKIT_URL, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_url::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConLiveKit
-              - { Name: CLOVER_LIVEKIT_API_KEY, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":api_key::"]] }
+              - { Name: CLOVER_LIVEKIT_API_KEY, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_llave::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConLiveKit
-              - { Name: CLOVER_LIVEKIT_API_SECRET, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":api_secret::"]] }
+              - { Name: CLOVER_LIVEKIT_API_SECRET, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_secreto::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConMux
@@ -433,15 +435,15 @@ Resources:
               - !Ref AWS::NoValue
             - !If
               - ConLiveKit
-              - { Name: CLOVER_LIVEKIT_URL, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":url::"]] }
+              - { Name: CLOVER_LIVEKIT_URL, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_url::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConLiveKit
-              - { Name: CLOVER_LIVEKIT_API_KEY, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":api_key::"]] }
+              - { Name: CLOVER_LIVEKIT_API_KEY, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_llave::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConLiveKit
-              - { Name: CLOVER_LIVEKIT_API_SECRET, ValueFrom: !Join ["", [!ImportValue clover-secreto-livekit, ":api_secret::"]] }
+              - { Name: CLOVER_LIVEKIT_API_SECRET, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_secreto::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConMux
