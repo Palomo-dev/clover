@@ -736,4 +736,10 @@ export const EN: Catalogo = {
   'Avísame cuando abran': 'Let me know when you open',
   'Mirar sin comprar': 'Browse without buying',
   'Ya no me avisen': 'Stop this alert',
+  'No publicamos el documento porque trae datos personales.': 'We don’t publish the document because it contains personal data.',
+  'Recibimos tus fotos. Te avisamos en menos de 24 horas.': 'We received your photos. We’ll let you know in less than 24 hours.',
+  'Te avisamos cuando {n} responda.': 'We’ll let you know when {n} replies.',
+  'El plazo para reclamar terminó el {n}.': 'The deadline to claim ended on {n}.',
+  'Recibiste los {n} premios.': 'You received all {n} prizes.',
+  'El sorteo sigue igual: el número no sale del video. Si la imagen no vuelve, mira el paso a paso aquí abajo.': 'The draw goes on: the number doesn\'t come from the video. If the picture doesn\'t come back, follow the step-by-step below.',
 };

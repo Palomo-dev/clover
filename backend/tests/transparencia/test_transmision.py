@@ -61,7 +61,7 @@ def test_caida_de_la_principal_pasa_sola_a_la_alterna(db: Session, cliente: Test
     )
     assert r.status_code == 409 and r.json()["error"]["codigo"] == "SENAL_CAIDA"
     vista = cliente.get(f"/admin/transparencia/transmisiones/{e.rifa.codigo}", headers=e.h("andrea")).json()
-    assert vista["senales"]["principal"]["estado"] == "caida" and vista["audiencia"]["propia"]["por_dispositivo"]
+    assert vista["senales"]["principal"]["estado"] == "caida"
 
 
 def test_un_sorteo_suspendido_no_sale_al_aire(db: Session, cliente: TestClient) -> None:
@@ -78,14 +78,21 @@ def test_un_sorteo_suspendido_no_sale_al_aire(db: Session, cliente: TestClient) 
     assert cliente.get(base, headers=e.h("andrea")).json()["transmision"]["puede_empezar"] is False
 
 
-def test_el_pico_nunca_es_menor_que_los_que_hay_ahora(db: Session, cliente: TestClient) -> None:
+def test_sin_video_de_verdad_no_se_inventa_senal_ni_audiencia(db: Session, cliente: TestClient) -> None:
     e = ayudas.escena(db)
     base = f"/admin/transparencia/transmisiones/{e.rifa.codigo}"
     ayudas.preparar_transmision(cliente, e)
     assert cliente.post(f"{base}/inicio", headers=e.h("andrea")).status_code == 200
     ir_a(reloj.ahora() + timedelta(minutes=3))
-    aud = cliente.get(base, headers=e.h("andrea")).json()["audiencia"]
-    assert aud["propia"]["conectados"] > 0 and aud["pico"] >= aud["propia"]["conectados"]
+    vista = cliente.get(base, headers=e.h("andrea")).json()
+    assert vista["audiencia"] is None and vista["transmision"]["ensayo"] is True
+    assert all(d["ahora"] is None for d in vista["destinos"])
+    s = vista["senales"]
+    assert s["desfase_audio_video_ms"] is None and s["retraso_publico_s"] is None
+    assert {(s[k]["via"], s[k]["mbps"], s[k]["calidad"]) for k in ("principal", "alterna")} == {(None, None, None)}
+    assert cliente.get(f"/rifas/{e.rifa.codigo}/sorteo-en-vivo").json()["transmision"]["conectados"] == 0
+    db.expire_all()
+    assert _tx(db, e).pico == 0
 
 
 def test_finalizar_guarda_la_grabacion_y_su_huella_se_sella(db: Session, cliente: TestClient) -> None:
@@ -108,7 +115,9 @@ def test_finalizar_guarda_la_grabacion_y_su_huella_se_sella(db: Session, cliente
     assert abs(g["duracion_segundos"] - 19 * 60) <= 5 and len(g["huella"]) == 64
     assert db.scalar(select(Huella).where(Huella.tipo == "grabacion")) is not None
     rep = cliente.get(f"/admin/transparencia/autoridad/transmisiones/{e.rifa.codigo}", headers=e.h("andrea")).json()
-    assert rep["grabacion"]["huella"] == g["huella"] and rep["por_ubicacion"]
+    assert rep["grabacion"]["huella"] == g["huella"]
+    # A la autoridad tampoco se le dan personas que nadie contó.
+    assert (rep["pico"], rep["unicos"], rep["por_ubicacion"]) == (None, None, None)
 
 
 def test_la_conmutacion_tambien_ocurre_al_consultar_la_pagina(db: Session, cliente: TestClient) -> None:

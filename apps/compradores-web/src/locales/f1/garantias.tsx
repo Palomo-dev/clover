@@ -8,7 +8,7 @@
 import { forwardRef, useState, type ReactNode } from 'react';
 import { nivelDe, pesos, porcentaje, type Comprobante, type ParametrosCompra, type PremioRifa, type Rifa, type Rifador } from '@clover/datos-compradores';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { BotonIcono, Icono } from '@clover/ui-web';
+import { BotonIcono, Icono, useIdioma } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
 import { cuantosPremios, esCombo, palabraPremio } from '../compra2026/combo';
 
@@ -242,8 +242,12 @@ export function garantiasDe(rifa: Rifa, rifador: Rifador, parametros?: Parametro
 const PAGINAS = 2;
 const RENGLONES = [70, 90, 85, 40, 92, 88, 60, 82, 35];
 
+/** El documento trae datos de personas: se dice que existe, no se dibuja uno. */
+export const SIN_DOCUMENTO = 'No publicamos el documento porque trae datos personales.';
+
 /**
- * El comprobante: título, documento con sus páginas y acercar, datos y «Verifícalo por tu cuenta».
+ * El comprobante: título, datos y «Verifícalo por tu cuenta». Con el servidor no hay documento público, así que solo
+ * van los datos que revisó Clover; la hoja con páginas y acercar es del ejemplo.
  * `acciones` va junto a Descargar («Ver en grande»); `grande` es la versión del diálogo.
  */
 export const VisorComprobante = forwardRef<
@@ -251,6 +255,8 @@ export const VisorComprobante = forwardRef<
   { ficha: FichaGarantia; archivo?: string; id?: string; acciones?: ReactNode; /** Las pestañas de un combo. */ antes?: ReactNode; grande?: boolean; sinTitulo?: boolean }
 >(function VisorComprobante({ ficha, archivo, id, acciones, antes, grande, sinTitulo }, titulo) {
   const { modo } = useRepositorio();
+  const { t } = useIdioma();
+  const conHoja = modo !== 'api';
   const [pagina, setPagina] = useState(1);
   const [zoom, setZoom] = useState(1);
   const idTitulo = `${id ?? 'comprobante'}-titulo`;
@@ -266,16 +272,39 @@ export const VisorComprobante = forwardRef<
           <p>Revisado por Clover</p>
         </div>
         <div className="cw-visor__acciones">
-          <BotonIcono icono="menos" variante="relleno" tamanoIcono={20} etiqueta="Alejar" deshabilitado={zoom <= 1} onClick={() => acercar(-0.25)} />
-          <BotonIcono icono="mas" variante="relleno" tamanoIcono={20} etiqueta="Acercar" deshabilitado={zoom >= 2} onClick={() => acercar(0.25)} />
+          {conHoja && (
+            <>
+              <BotonIcono icono="menos" variante="relleno" tamanoIcono={20} etiqueta="Alejar" deshabilitado={zoom <= 1} onClick={() => acercar(-0.25)} />
+              <BotonIcono icono="mas" variante="relleno" tamanoIcono={20} etiqueta="Acercar" deshabilitado={zoom >= 2} onClick={() => acercar(0.25)} />
+            </>
+          )}
           {archivo && (
             <a className="cl-btn-icono cl-btn-icono--relleno" href={archivo} download aria-label="Guardar PDF">
               <Icono nombre="descargar" tamano={20} />
             </a>
           )}
-          {acciones}
+          {conHoja && acciones}
         </div>
       </div>
+      {!conHoja && (
+        <>
+          <dl className="cw-visor__datos">
+            {ficha.filas.map((f) => (
+              <div key={f.rotulo}>
+                <dt>{f.rotulo}</dt>
+                <dd>{f.valor}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="cw-visor__pie">
+            <p>
+              <Icono nombre="candado" tamano={20} />
+              {archivo ? 'Ocultamos los datos personales del documento.' : t(SIN_DOCUMENTO)}
+            </p>
+          </div>
+        </>
+      )}
+      {conHoja && (
       <div
         className="cw-visor__hoja"
         role="group"
@@ -300,9 +329,11 @@ export const VisorComprobante = forwardRef<
             {(pagina === 1 ? RENGLONES.slice(4) : RENGLONES).map((ancho, i) => (
               <span key={i} aria-hidden="true" className="cw-visor__renglon" style={{ width: `${ancho}%` }} />
             ))}
-            <p className="cw-visor__ejemplo">{modo === 'api' ? 'Resumen de lo que revisó Clover' : 'Documento de ejemplo'}</p>
+            <p className="cw-visor__ejemplo">Documento de ejemplo</p>
           </div>
       </div>
+      )}
+      {conHoja && (
       <div className="cw-visor__pie">
         <p>
           <Icono nombre="candado" tamano={20} />
@@ -316,6 +347,7 @@ export const VisorComprobante = forwardRef<
           <BotonIcono icono="adelante" variante="relleno" tamanoIcono={20} etiqueta="Página siguiente" deshabilitado={pagina === PAGINAS} onClick={() => setPagina(pagina + 1)} />
         </div>
       </div>
+      )}
       {ficha.verificar && (
         <div className="cw-visor__verificar">
           <h3>Verifícalo por tu cuenta</h3>

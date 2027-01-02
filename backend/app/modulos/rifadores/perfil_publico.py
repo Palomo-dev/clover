@@ -6,7 +6,7 @@ Contrato:
     ciudad_de_cedula(db, usuario) -> str | None # para proponerla; no se guarda sola
 
 El rifador edita la descripción, la foto y la ciudad. La insignia, las rifas realizadas, los premios
-entregados y «En Clover desde» los pone el sistema. Los seguidores son de la capa social (otra ronda): null.
+entregados, los seguidores y «En Clover desde» los pone el sistema.
 """
 
 import re
@@ -26,6 +26,7 @@ from app.modulos.jugadores import municipios
 from app.modulos.rifadores import cifras, lecturas
 from app.modulos.rifadores.modelos import PerfilRifador, VerificacionIdentidad
 from app.modulos.rifadores.servicio import perfil_de
+from app.modulos.social_contenido import relaciones
 
 # Largo de las columnas (técnico, no regla del negocio).
 DESCRIPCION_MAXIMO = 600
@@ -83,7 +84,7 @@ def _salida(db: Session, perfil: PerfilRifador) -> dict[str, Any]:
         "en_clover_desde_en": desde,
         "linea": " · ".join(x for x in (perfil.ciudad, f"En Clover desde {desde:%m/%Y}") if x),
         "cifras_pie": TEXTO_CIFRAS,
-        "seguidores": None,
+        "seguidores": relaciones.contar_seguidores(db, perfil.usuario_id),
         "editables": ["descripcion", "foto_ref", "ciudad"],
     }
 

@@ -553,7 +553,6 @@ export const EN: Catalogo = {
   'Código de la prueba': 'Proof code',
   'Cómo te fue en tu último en vivo': 'How your last live went',
   'Debe ser antes del {f}, {n} días desde que Clover verificó a quien ganó.': 'It must be before {f}, {n} days after Clover verified the winner.',
-  'Dibujo del documento {x}': 'Drawing of the document {x}',
   'Dile dónde se ven': 'Tell them where to meet',
   'Documento descargado.': 'Document downloaded.',
   'El sistema elige {n} entre las {m} que ya compraron. No se puede repetir ni cambiar.': 'The system picks {n} among the {m} who already bought. It can\'t be repeated or changed.',
@@ -701,4 +700,7 @@ export const EN: Catalogo = {
   dos: 'two',
   tres: 'three',
   cuatro: 'four',
+  'Es una estimación con la tarifa vigente de Clover. La aseguradora la expide cuando confirmemos tu pago. La prima no se devuelve.': 'This is an estimate based on Clover\'s current rate. The insurer issues it once we confirm your payment. The premium is non-refundable.',
+  'Prima estimada': 'Estimated premium',
+  'Prima estimada, {n} del premio': 'Estimated premium, {n} of the prize',
 };

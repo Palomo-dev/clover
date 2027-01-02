@@ -65,6 +65,15 @@ describe('notificaciones de este navegador', () => {
   });
 });
 
+describe('avisarme cuando esté el sorteo con número al azar', () => {
+  it('queda guardado en el servidor y dice si no se pudo', async () => {
+    const a = api({ 'PUT /rifador/avisos/sorteo-aleatorio': () => new Response(null, { status: 204 }) });
+    await expect(a.repo.avisarSorteoAleatorio()).resolves.toBeUndefined();
+    expect(a.claves()).toEqual(['PUT /rifador/avisos/sorteo-aleatorio']);
+    await expect(api({}).repo.avisarSorteoAleatorio()).rejects.toMatchObject({ codigoApi: 'NO_GRABADA' });
+  });
+});
+
 describe('enviar una rifa: la ruta depende del nivel de garantías', () => {
   it('«Verificada por Clover» se envía sin pago previo', async () => {
     const a = api({ ...comunes, 'GET /rifador/rifas/RF-1': detalle({ estado: 'borrador' }), 'POST /rifador/rifas/RF-1/envio': detalle({ estado: 'en_revision' }) });
@@ -332,6 +341,8 @@ describe('descargas', () => {
     expect(rutaDescarga({ clave: 'reporte_ventas', rifaId: 'RF-1', formato: 'xlsx' })).toBe('/rifador/rifas/RF-1/reporte-ventas.xlsx');
     expect(rutaDescarga({ clave: 'comprobante_publicacion', rifaId: 'RF-1' })).toBe('/rifador/rifas/RF-1/comprobante-publicacion.pdf');
     expect(rutaDescarga({ clave: 'acta_resultado', rifaId: 'RF-1' })).toBe('/rifas/RF-1/acta-resultado.pdf');
+    expect(rutaDescarga({ clave: 'archivo', archivo: 'ARC-1' })).toBe('/archivos/ARC-1/contenido');
+    expect(rutaDescarga({ clave: 'archivo' })).toBeNull();
   });
   it('el nombre es el del servidor', () => {
     expect(nombreDescarga('attachment; filename="clover-afiche-qr-rf-1.pdf"', 'x.pdf')).toBe('clover-afiche-qr-rf-1.pdf');

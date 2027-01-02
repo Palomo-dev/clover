@@ -11,7 +11,7 @@ import { descargar } from '@/datos/descargas';
 import { useRepositorio } from '@/datos/proveedor';
 import { AvisoFlotante } from '@/locales/kit';
 import { CERTIFICADO_POR_VENCER } from '../datos-locales';
-import { esCertificado, esDeRifas, iconoDocumento, pesoArchivo, porVencer, problemaArchivo, rutaVista, seRevisa, TIPOS_ARCHIVO, visita, type DatosHistorial } from '../historial/datos';
+import { archivoDe, esCertificado, esDeRifas, iconoDocumento, pesoArchivo, porVencer, problemaArchivo, rutaVista, seRevisa, TIPOS_ARCHIVO, visita, type DatosHistorial } from '../historial/datos';
 import { TituloApp } from './entrega';
 import { FilaRifa, ParesApp, tonoPremio } from './historial';
 import { DockApp, EnlaceApp, EstadoApp, FilaApp, GrupoApp, SeccionApp, TarjetaApp } from './piezas';
@@ -117,9 +117,7 @@ export function CarpetaCelular({ d, tipo }: { d: DatosHistorial; tipo: string })
   );
 }
 
-const RENGLONES = [60, 95, 88, 92, 40, 0, 90, 96, 84, 93, 55, 0, 88, 70] as const;
-
-/** El documento en grande, sobre negro. `nombre` es «Acta · Moto…» cuando viene de una carpeta. */
+/** Un documento, sobre negro: sus datos y cómo bajarlo. No se dibuja uno que no se ha abierto. `nombre` es «Acta · Moto…» cuando viene de una carpeta. */
 export function VisorCelular({ d, doc, nombre: pedido, rifaId }: { d: DatosHistorial; doc: Documento | undefined; nombre: string; rifaId: string | undefined }) {
   const { t } = useIdioma();
   const repo = useRepositorio();
@@ -127,7 +125,7 @@ export function VisorCelular({ d, doc, nombre: pedido, rifaId }: { d: DatosHisto
   const [bajando, setBajando] = useState(false);
   const carpeta = doc ? undefined : carpetasDe(d).find((c) => pedido.startsWith(`${c.suelto} · `));
   const suya = carpeta?.rifas.find((r) => r.id === rifaId || `${carpeta.suelto} · ${r.titulo}` === pedido);
-  const nombre = doc ? nombreDe(doc) : pedido;
+  const archivo = archivoDe(d, doc, pedido, suya?.id);
   const estado = doc && seRevisa(doc) ? 'En revisión' : doc?.estado;
   const pares = doc
     ? [
@@ -141,22 +139,17 @@ export function VisorCelular({ d, doc, nombre: pedido, rifaId }: { d: DatosHisto
       : [];
   const clave = suya ? carpeta?.clave : undefined;
   const bajar = async () => {
-    if (!clave || !suya) return;
+    const que = clave && suya ? { clave, rifaId: suya.id } : archivo ? { clave: 'archivo' as const, archivo } : null;
+    if (!que) return;
     setBajando(true);
-    const r = await descargar(repo, { clave, rifaId: suya.id }, () => false);
+    const r = await descargar(repo, que, () => false);
     setBajando(false);
     setAviso(r.ok ? 'Documento descargado.' : r.mensaje);
   };
   return (
     <>
-      <div className="rwa-hojadoc" role="img" aria-label={t(`Dibujo del documento ${nombre}`)}>
-        <b>{t(nombre)}</b>
-        {RENGLONES.map((ancho, i) => (
-          <i key={i} style={{ width: `${ancho}%` }} />
-        ))}
-      </div>
       {pares.length ? <ParesApp pares={pares} /> : null}
-      {clave ? (
+      {clave || archivo ? (
         <Boton icono="descargar" variante="secundario" bloque cargando={bajando} onClick={() => void bajar()}>{t('Descargar')}</Boton>
       ) : (
         <>

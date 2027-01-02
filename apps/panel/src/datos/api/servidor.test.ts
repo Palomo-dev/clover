@@ -152,6 +152,19 @@ describe("boletos sellados para la autoridad", () => {
   });
 });
 
+describe("detalle de un lote sellado", () => {
+  it("los válidos son los que el servidor comprobó; si no lo dice, no se inventan", async () => {
+    con(["sellado.ver"]);
+    rutas.set("GET /admin/transparencia/lotes", () => ({ cuerpo: { lotes: [] } }));
+    const lote = { codigo: "L-0001", estado: "sellado", boletos: 3, huellas: [], intentos_detalle: [] };
+    rutas.set("GET /admin/transparencia/lotes/L-0001", () => ({ cuerpo: { ...lote, comprobacion: { boletos: 3, validos: 2, comprobado_en: "2026-12-25T10:00:00-05:00" } } }));
+    expect(await repo.detalleLote(T, "L-0001")).toMatchObject({ ok: true, valor: { comprobados: { boletos: 3, validos: 2 } } });
+    rutas.set("GET /admin/transparencia/lotes/L-0001", () => ({ cuerpo: lote }));
+    const sin = await repo.detalleLote(T, "L-0001");
+    expect(sin.ok && sin.valor).not.toHaveProperty("comprobados");
+  });
+});
+
 describe("revisión automática", () => {
   it("un área desconocida o sin estado nunca se lee como encendida", () => {
     expect(areaDe({ area: "fotos", nombre: "Fotos", estado: "otra", modo: "otra" })).toMatchObject({ estado: "apagada", modo: "apagada" });

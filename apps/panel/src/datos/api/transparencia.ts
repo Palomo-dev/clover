@@ -254,7 +254,7 @@ export function transmisionDe(x: J, s: SesionNucleo): Transmision {
       return {
         tipo,
         nombre: NOMBRE_SENAL[tipo],
-        detalle: [texto(q.via), ANCHO_BANDA(q.mbps), texto(q.calidad)].filter(Boolean).join(" · "),
+        detalle: [texto(q.via), ANCHO_BANDA(q.mbps), texto(q.calidad)].filter(Boolean).join(" · ") || "—",
         estado: caida ? "caida" : vivo ? (tipo === activa ? "al_aire" : "en_espera") : conexion && q.recibe !== true ? (q.via === "Sin crear" ? "sin_crear" : "sin_video") : "lista",
       };
     }),
@@ -270,14 +270,18 @@ export function transmisionDe(x: J, s: SesionNucleo): Transmision {
       ...si("ahora", numero(d.ahora)),
     })),
     ...(conexion ? { conexion: { creadas: conexion.creadas === true, ...si("minutosMaximo", numero(conexion.minutos_maximo)) } } : {}),
-    audiencia: {
-      conectados: numero(propia?.conectados) ?? 0,
-      total: numero(aud?.total) ?? 0,
-      unicos: numero(propia?.unicos) ?? 0,
-      pico: numero(aud?.pico) ?? numero(propia?.pico) ?? 0,
-      dispositivos: reparto(propia?.por_dispositivo),
-      ubicaciones: reparto(propia?.por_ubicacion),
-    },
+    ...(aud && propia
+      ? {
+          audiencia: {
+            conectados: numero(propia.conectados) ?? 0,
+            total: numero(aud.total) ?? 0,
+            unicos: numero(propia.unicos) ?? 0,
+            pico: numero(aud.pico) ?? numero(propia.pico) ?? 0,
+            dispositivos: reparto(propia.por_dispositivo),
+            ubicaciones: reparto(propia.por_ubicacion),
+          },
+        }
+      : {}),
     monitor: { rotulo: "En pantalla", texto: texto(t.aviso_pantalla) ? (texto(obj(x.avisos)?.[t.aviso_pantalla as string]) ?? (t.aviso_pantalla as string)) : (texto(monitor.estado) ?? ""), ...si("numero", numeroRecibido) },
     avisos: Object.values(obj(x.avisos) ?? {}).map(String),
     ...si("avisoPuesto", texto(t.aviso_pantalla)),
@@ -606,6 +610,7 @@ export function operacionesTransparencia(n: Nucleo): OperacionesTransparencia {
           ok: i.resultado === "ok",
         }));
         const enviado = intentos.find((i) => i.ok);
+        const comprobacion = obj(x.comprobacion);
         const sellado = fila.estado === "sellado";
         const puede = s.permisos.includes("sellado.reintentar") && !s.soloLectura;
         const permitir = (ok: boolean) => (!puede ? ({ razon: s.soloLectura ? "solo_lectura" : "sin_permiso" } as const) : ok ? (true as const) : ({ razon: "estado" } as const));
@@ -619,7 +624,7 @@ export function operacionesTransparencia(n: Nucleo): OperacionesTransparencia {
             { texto: "Bloque confirmado", hecho: sellado, ...(fila.bloque ? { detalle: `Bloque ${fila.bloque}` } : {}) },
           ],
           calendarios: { respondieron: calendarios.filter((c) => c.respondio === true).length, total: calendarios.length },
-          boletosValidos: fila.boletos,
+          ...(comprobacion ? { comprobados: { boletos: numero(comprobacion.boletos) ?? 0, validos: numero(comprobacion.validos) ?? 0 } } : {}),
           ...(sellado ? {} : si("proximaRevision", fechaHora(ancla?.proxima_revision))),
           listaIntentos: intentos,
           boletosPorRifa: [...porRifa].map(([nombre, numeros]) => ({ rifa: { id: "" as IdRifa, nombre }, numeros })),
@@ -782,7 +787,7 @@ export function operacionesTransparencia(n: Nucleo): OperacionesTransparencia {
           ...filaTransmision(x, rifaDe(mapa, x)),
           grabacion: { duracion: segundos ? `${Math.floor(segundos / 60)} min ${segundos % 60} s` : "Sin grabación", huella: texto(g?.huella) ?? "" },
           destinos: textos(x.destinos),
-          pico: numero(x.pico) ?? 0,
+          ...si("pico", numero(x.pico)),
           dispositivos: pares(x.por_dispositivo),
           ubicaciones: pares(x.por_ubicacion),
           fallasLista: lista(x.fallas).map((q) => ({ cuando: fechaHora(q.en) ?? "", texto: FALLA[texto(q.tipo) ?? ""] ?? texto(q.detalle) ?? "" })),
@@ -799,7 +804,7 @@ function filaTransmision(x: J, rifa: RifaSorteo): FilaTransmision {
     rifa,
     horaAutorizada: fechaHora(x.hora_autorizada) ?? "",
     alAire: { desde: fechaHora(aire.desde) ?? "", hasta: fechaHora(aire.hasta) ?? "" },
-    unicos: numero(x.unicos) ?? 0,
+    ...si("unicos", numero(x.unicos)),
     fallas: { cantidad: numero(obj(x.cortes)?.total) ?? (Array.isArray(x.fallas) ? x.fallas.length : (numero(x.fallas) ?? 0)) },
   };
 }

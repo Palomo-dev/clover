@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
 import { Cifra, Datos, Detalle, Documentos, Pliegue, SeccionDetalle, type DocumentoPanel } from "@clover/ui-web";
 import { fuenteDeDatos, obtenerRepositorio } from "@/datos";
-import { LOTERIAS, type ClavePersona, type FechaHora, type Loteria, type ModoOperador } from "@/datos/tipos/comun";
+import { LOTERIAS, type ClavePersona, type FechaHora, type Loteria, type ModoOperador, type Sesion } from "@/datos/tipos/comun";
 import type { DetalleTramite, DocumentoTramite, FilaTramite, PasoTramite, PestanaAutorizaciones, Radicado } from "@/datos/tipos/operacion";
 import { CONVENIO_ALIADO, DIAS_DE_RESPUESTA, MODO_POR_LOTERIA, MOTIVOS_DESISTIR, MOTIVOS_NEGACION, MOTIVOS_OBSERVACIONES } from "@/datos/tipos/operacion";
 import { desistirTramite, radicar, registrarRespuesta, simularRespuesta } from "@/acciones/operacion";
@@ -25,6 +26,7 @@ import { DialogoAccion } from "@/locales/operacion/DialogoAccion";
 import { DialogoPasar } from "@/locales/operacion/DialogoPasar";
 import { paraPasar } from "@/locales/servidor/lista";
 import { DialogoArchivo, EtiquetaNivel, Linea } from "@/locales/operacion/documentos";
+import { hrefDocumentoRifa, hrefGuardado } from "@/locales/servidor/enlaces";
 import { esHoy, Etiq, NOMBRE_PERSONA } from "@/locales/operacion/piezas";
 import { textoMotivo } from "@/locales/operacion/rifas";
 import { HORA_CIERRE_VENTAS } from "@/reglas/dias-habiles";
@@ -115,13 +117,23 @@ function venceDe(d: DetalleTramite, ahora: string): { etiqueta: string; valor: s
   return d.registro && { etiqueta: "Registrada", valor: cuando(d.registro.cuando, ahora) };
 }
 
+/** Un archivo guardado: se abre en otra pestaña. */
+function AbrirArchivo({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a className="cl-btn cl-btn--secundario" href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  );
+}
+
 /** Por dónde se radica. */
 function medio(ante: Radicado["ante"], convenio?: string): { valor: string; nota?: string } {
   if (ante === "operador_aliado") return { valor: "Operador aliado", ...(convenio ? { nota: `Convenio ${convenio}` } : {}) };
   return ante === "autoridad" ? { valor: "Clover, en la ventanilla" } : { valor: "Nadie", nota: "Es una simulación: no se envía nada" };
 }
 
-function documentoPanel(d: DocumentoTramite, derechos: string, href: (clave: string) => string): DocumentoPanel {
+/** `href`: dónde se abre el archivo de verdad; sin él no sale «Ver». */
+function documentoPanel(d: DocumentoTramite, derechos: string, href: string | undefined): DocumentoPanel {
   const [nombre, detalle]: [string, string | undefined] = {
     solicitud: ["Solicitud de autorización", "la genera Clover"] as [string, string],
     reglamento: ["Reglamento y plan de premios", undefined] as [string, undefined],
@@ -134,7 +146,7 @@ function documentoPanel(d: DocumentoTramite, derechos: string, href: (clave: str
     clave: d.codigo,
     nombre,
     ...(d.listo ? (detalle ? { detalle } : {}) : { detalle: "falta" }),
-    ...(d.listo ? { href: href(d.codigo) } : { icono: "alerta" as const }),
+    ...(!d.listo ? { icono: "alerta" as const } : href ? { href } : {}),
   };
 }
 
@@ -190,7 +202,7 @@ function SeccionRadicado({ d }: { d: DetalleTramite }) {
           { etiqueta: "Por medio de", ...medio(r.ante, r.convenio) },
           { etiqueta: "Plazo de respuesta", valor: fecha(r.venceRespuesta), nota: `${DIAS_DE_RESPUESTA} días hábiles` },
           ...filasRifa(d),
-          ...(r.simulado ? [{ etiqueta: "Número de autorización", valor: d.respuesta?.numero ?? "Res. 0000 de 2026", nota: "Simulado" }] : []),
+          ...(r.simulado ? [{ etiqueta: "Número de autorización", valor: d.respuesta?.numero ?? "—", nota: "Simulado" }] : []),
         ]}
       />
     </SeccionDetalle>
@@ -310,7 +322,54 @@ const loteriasDe = (m: ModoOperador) =>
     .join(", ")
     .replace(/, ([^,]*)$/, " y $1");
 
-/** Quién radica. Hoy lo define la lotería de cada rifa; en ensayo, nadie. */
+/** Con la API: quién radica hoy, según el servidor. No hay convenio ni reparto por lotería que mostrar. */
+const QUIEN_RADICA: Record<NonNullable<Sesion["operador"]>, { boton: string; frase: string; titulo: string; texto: string }> = {
+  aliado: {
+    boton: "Operador aliado",
+    frase: "radica el operador aliado",
+    titulo: "Operador aliado",
+    texto: "Un operador autorizado radica y responde por nosotros. El radicado vuelve solo.",
+  },
+  propio: {
+    boton: "Clover radica",
+    frase: "radica Clover",
+    titulo: "Clover",
+    texto: "Clover radica directamente ante la autoridad. El radicado lo escribe quien radicó.",
+  },
+  simulado: {
+    boton: "Simulado",
+    frase: "no se envía nada a ninguna autoridad",
+    titulo: "Simulado · solo para probar",
+    texto: "No se envía nada. Tú eliges la respuesta para ensayar el trámite.",
+  },
+  sin_operador: {
+    boton: "Sin operador",
+    frase: "todavía no hay operador que radique",
+    titulo: "Sin operador",
+    texto: "Todavía no hay un operador que radique. Solo se publican rifas Verificadas por Clover.",
+  },
+};
+
+function DialogoModoServidor({ abierto, hrefCerrar, operador }: { abierto: boolean; hrefCerrar: string; operador: Sesion["operador"] }) {
+  const q = operador ? QUIEN_RADICA[operador] : undefined;
+  return (
+    <Dialogo titulo="¿Quién radica los trámites?" detalle="Cada rifa se tramita como quedó guardada al crearla." abierto={abierto} hrefCerrar={hrefCerrar}>
+      <ul role="list" className="pn-modos">
+        <li>
+          <b>{q?.titulo ?? "—"}</b>
+          <p>{q?.texto ?? "No pudimos saber quién radica hoy."}</p>
+        </li>
+      </ul>
+      <p className="pn-nota pn-tras-lista">
+        <Icono nombre="info" />
+        <span>Las rifas Verificadas por Clover no pasan por esta cola.</span>
+      </p>
+      <PieDialogo hrefCerrar={hrefCerrar} cancelar="Cerrar" />
+    </Dialogo>
+  );
+}
+
+/** Quién radica en los datos de ejemplo: lo define la lotería de cada rifa; en ensayo, nadie. */
 function DialogoModo({ abierto, hrefCerrar, ensayo }: { abierto: boolean; hrefCerrar: string; ensayo: boolean }) {
   return (
     <Dialogo
@@ -376,6 +435,7 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
   const ahora = sesion.ahora;
   const r = cola.resumen;
   const ensayo = sesion.entorno === "ensayo";
+  const conApi = fuenteDeDatos() === "api";
   const equipo = await repo.equipo();
   const tramitan = equipo.filter((x) => PERMISOS_POR_ROL[x.rol].includes("autorizaciones.tramitar")).map((x) => x.clave);
   const ofrece = (a: string) => d?.acciones.find((x) => x.accion === a);
@@ -455,6 +515,7 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
 
   const bloqueo = ofrece("radicar")?.bloqueo;
   const resolucion = d?.registro?.respuesta.tipo === "autorizada" ? (d.registro.respuesta.documento ?? d.respuesta?.documento) : d?.respuesta?.documento;
+  const hrefResolucion = hrefGuardado(resolucion?.nombre);
   const barra = !d ? null : d.acciones.length > 0 ? (
     <BarraDecision
       responsable={d.paso === "respuesta_por_simular" ? "Nada sale de aquí" : <Responsable {...(d.responsable ? { nombre: NOMBRE_PERSONA[d.responsable] } : {})} />}
@@ -489,20 +550,22 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
     </BarraDecision>
   ) : d.paso === "autorizada" ? (
     <BarraDecision responsable="La ficha muestra el sello «5 garantías» y este número.">
-      {resolucion && <BotonEnlace href={hrefDocumento("respuesta")}>Ver la resolución</BotonEnlace>}
+      {hrefResolucion && <AbrirArchivo href={hrefResolucion}>Ver la resolución</AbrirArchivo>}
     </BarraDecision>
-  ) : resolucion && d.registro ? (
+  ) : hrefResolucion && d.registro ? (
     <BarraDecision>
-      <BotonEnlace href={hrefDocumento("respuesta")}>Ver la respuesta</BotonEnlace>
+      <AbrirArchivo href={hrefResolucion}>Ver la respuesta</AbrirArchivo>
     </BarraDecision>
   ) : null;
 
   const regla = parametros.cierre_ventas_regla?.texto ?? "El día hábil anterior al sorteo";
-  const enviados = d && <Documentos items={d.documentos.map((x) => documentoPanel(x, derechosPct, hrefDocumento))} />;
+  // El comprobante de los derechos lo arma el servidor; los demás son los que subió el rifador.
+  const hrefDe = (x: DocumentoTramite) =>
+    hrefGuardado(x.archivo) ?? (d && x.codigo === "derechos" && paraBajar.some((y) => y.clave === "derechos") ? hrefDocumentoRifa(d.id, "derechos") : undefined);
+  const enviados = d && <Documentos items={d.documentos.map((x) => documentoPanel(x, derechosPct, hrefDe(x)))} />;
   const listos = d?.documentos.filter((x) => x.listo).length ?? 0;
 
   const doc = accion === "documento" ? param(p, "doc") : undefined;
-  const documento = d?.documentos.find((x) => x.codigo === doc && x.listo);
   const comprobante = d?.radicadoDatos?.comprobante;
 
   return (
@@ -511,11 +574,17 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
       marcas={<VencenHoy n={r.vencenHoy ?? 0} />}
       descripcion={[
         r.pendientes === 0 ? "Nada pendiente" : `${r.pendientes} ${r.pendientes === 1 ? "trámite" : "trámites"}${ensayo ? (r.pendientes === 1 ? " simulado" : " simulados") : ""}`,
-        ensayo ? "no se envía nada a ninguna autoridad" : `radica el operador aliado, convenio ${CONVENIO_ALIADO}, o Clover`,
-      ].join(" · ")}
+        conApi
+          ? sesion.operador && QUIEN_RADICA[sesion.operador].frase
+          : ensayo
+            ? "no se envía nada a ninguna autoridad"
+            : `radica el operador aliado, convenio ${CONVENIO_ALIADO}, o Clover`,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
       acciones={
         <EnlaceQuieto className="cl-btn cl-btn--secundario" href={con("modo")}>
-          {ensayo ? "Modo: Simulado" : "Modo: Según la lotería"}
+          {conApi ? `Modo: ${sesion.operador ? QUIEN_RADICA[sesion.operador].boton : "—"}` : ensayo ? "Modo: Simulado" : "Modo: Según la lotería"}
           <Icono nombre="abajo" tam={16} />
         </EnlaceQuieto>
       }
@@ -602,7 +671,7 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
                       rifador={d.rifador}
                       {...(d.respuesta ? { respuesta: d.respuesta } : {})}
                       {...derechos}
-                      hrefDocumento={hrefDocumento("respuesta")}
+                      {...(hrefResolucion ? { hrefDocumento: hrefResolucion } : {})}
                     />
                   </SeccionDetalle>
                 )}
@@ -656,7 +725,11 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
         </EleccionRespuesta>
       )}
 
-      <DialogoModo abierto={accion === "modo"} hrefCerrar={volver} ensayo={ensayo} />
+      {conApi ? (
+        <DialogoModoServidor abierto={accion === "modo"} hrefCerrar={volver} operador={sesion.operador} />
+      ) : (
+        <DialogoModo abierto={accion === "modo"} hrefCerrar={volver} ensayo={ensayo} />
+      )}
       {d && territorio?.puede && departamentos && (
         <DialogoServidor
           titulo="Registrar el territorio"
@@ -677,15 +750,6 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
       )}
       {d && (
         <>
-          {documento && (
-            <DialogoArchivo
-              abierto
-              hrefCerrar={volver}
-              archivo={{ nombre: documentoPanel(documento, derechosPct, hrefDocumento).nombre }}
-              detalle={[documentoPanel(documento, derechosPct, hrefDocumento).detalle, `${d.id} ${d.nombre}`].filter(Boolean).join(" · ")}
-            />
-          )}
-          {doc === "respuesta" && resolucion && <DialogoArchivo abierto hrefCerrar={volver} archivo={resolucion} detalle={`${resolucion.peso} · respuesta a ${d.radicado ?? d.id}`} />}
           {doc === "radicado" && d.radicadoDatos && (
             <DialogoArchivo
               abierto
@@ -699,17 +763,15 @@ export default async function Autorizaciones({ searchParams }: { searchParams: P
                     : `Lo devolvió el operador aliado${d.radicadoDatos.recibido ? ` ${cuandoLlego(d.radicadoDatos.recibido, ahora)}` : ""}`
               }
             >
-              {!comprobante && (
-                <Datos
-                  columnas={2}
-                  filas={[
-                    { etiqueta: "Radicado", valor: d.radicadoDatos.numero },
-                    { etiqueta: "Fecha", valor: fechaHora(d.radicadoDatos.fecha) },
-                    { etiqueta: "Radicó", valor: NOMBRE_PERSONA[d.radicadoDatos.quien] },
-                    { etiqueta: "Por medio de", ...medio(d.radicadoDatos.ante, d.radicadoDatos.convenio) },
-                  ]}
-                />
-              )}
+              <Datos
+                columnas={2}
+                filas={[
+                  { etiqueta: "Radicado", valor: d.radicadoDatos.numero },
+                  { etiqueta: "Fecha", valor: fechaHora(d.radicadoDatos.fecha) },
+                  { etiqueta: "Radicó", valor: NOMBRE_PERSONA[d.radicadoDatos.quien] },
+                  { etiqueta: "Por medio de", ...medio(d.radicadoDatos.ante, d.radicadoDatos.convenio) },
+                ]}
+              />
             </DialogoArchivo>
           )}
           <DialogoAccion

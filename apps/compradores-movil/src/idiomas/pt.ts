@@ -615,4 +615,10 @@ export const PT: Catalogo = {
   'Guardamos los otros {q} y te falta 1 para completar {n}.': 'Guardamos os outros {q} e falta 1 para completar {n}.',
   'Guardamos los otros {q} y te faltan {m} para completar {n}.': 'Guardamos os outros {q} e faltam {m} para completar {n}.',
   'Bloque {a} a {b}': 'Bloco {a} a {b}',
+  'No publicamos el documento porque trae datos personales.': 'Não publicamos o documento porque ele contém dados pessoais.',
+  'Recibimos tus fotos. Te avisamos en menos de 24 horas.': 'Recebemos suas fotos. Avisamos você em menos de 24 horas.',
+  'Te avisamos cuando {n} responda.': 'Avisamos você quando {n} responder.',
+  'El plazo para reclamar terminó el {n}.': 'O prazo para resgatar terminou em {n}.',
+  'Recibiste los {n} premios.': 'Você recebeu os {n} prêmios.',
+  'El sorteo sigue igual: el número no sale del video. Si la imagen no vuelve, mira el paso a paso aquí abajo.': 'O sorteio continua igual: o número não sai do vídeo. Se a imagem não voltar, acompanhe o passo a passo aqui embaixo.',
 };

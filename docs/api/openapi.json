@@ -80720,6 +80720,108 @@
         }
       }
     },
+    "/rifador/avisos/sorteo-aleatorio": {
+      "put": {
+        "tags": [
+          "Avisos"
+        ],
+        "summary": "Avisarme cuando se pueda sortear con número al azar (TR1c, idempotente)",
+        "operationId": "pedir_aviso_sorteo_aleatorio_rifador_avisos_sorteo_aleatorio_put",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Datos que no cumplen una regla del negocio",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o sesión vencida (NO_AUTENTICADO)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (SIN_PERMISO, SOLO_LECTURA, SEPARACION_DE_FUNCIONES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de estado (TRANSICION_NO_PERMITIDA, NUMEROS_NO_DISPONIBLES…)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos (DATOS_INVALIDOS con detalles.campos) o regla incumplida",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas o intentos",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRespuesta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/respaldos/{codigo}": {
       "get": {
         "tags": [
@@ -107710,6 +107812,18 @@
             ],
             "title": "Rifa Nombre"
           },
+          "archivo_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivo Ref",
+            "description": "Lo que subiste: se baja con GET /archivos/{archivo_ref}/contenido. null si no hay"
+          },
           "renovacion": {
             "anyOf": [
               {
@@ -117334,7 +117448,7 @@
               }
             ],
             "title": "Seguidores",
-            "description": "null: la capa social llega en otra ronda"
+            "description": "Cuántas personas con cuenta activa lo siguen"
           },
           "editables": {
             "items": {
@@ -124547,6 +124661,18 @@
           "rifas_en_el_mes": {
             "type": "integer",
             "title": "Rifas En El Mes"
+          },
+          "certificado_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certificado Ref",
+            "description": "El certificado de Cámara que subió (ARC-…)"
           }
         },
         "type": "object",
@@ -128468,6 +128594,18 @@
             "type": "string",
             "format": "date-time",
             "title": "Creado En"
+          },
+          "documento_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documento Ref",
+            "description": "Lo que adjuntó el equipo al registrar la respuesta (ARC-…). null: no adjuntó nada"
           }
         },
         "type": "object",

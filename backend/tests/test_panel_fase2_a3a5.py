@@ -653,6 +653,30 @@ def test_radicada_esperando_respuesta_simulada_y_autorizada(cliente, db):
     assert otra.status_code == 409 and _error(otra) == "SIN_TRAMITE_PENDIENTE"
 
 
+def test_solo_se_ofrece_abrir_lo_que_esta_guardado(cliente, db):
+    """El certificado y la respuesta llevan su referencia si se subieron; un nombre suelto no se puede abrir."""
+    rifador, _ = crear_rifador(db)
+    rifa = _crear(db, rifador, estado="aprobada")
+    db.get(PerfilRifador, rifador.id).certificado_camara_ref = "ARC-CERTIFICADO1"
+    tramite = TramiteOperador(
+        rifa_id=rifa.id, rifador_id=rifador.id, tipo="radicar_rifa", modo="simulado", estado="aprobado"
+    )
+    tramite.respuesta = {"tipo": "autorizada", "documento_ref": "ARC-RESPUESTA01"}
+    db.add(tramite)
+    db.commit()
+    h = _persona(db, Rol.CUMPLIMIENTO)
+    d = cliente.get(f"/admin/rifas/{rifa.codigo}", headers=h).json()
+    assert d["rifador"]["certificado_ref"] == "ARC-CERTIFICADO1"
+    assert [t["documento_ref"] for t in d["tramites"]] == ["ARC-RESPUESTA01"]
+
+    db.get(PerfilRifador, rifador.id).certificado_camara_ref = "certificado.pdf"
+    tramite.respuesta = {"tipo": "autorizada", "documento_ref": "respuesta.pdf"}
+    db.commit()
+    d = cliente.get(f"/admin/rifas/{rifa.codigo}", headers=h).json()
+    assert d["rifador"]["certificado_ref"] is None
+    assert [t["documento_ref"] for t in d["tramites"]] == [None]
+
+
 def test_radicacion_propia_escrita_a_mano_y_observaciones(cliente, db):
     rifador, token = crear_rifador(db)
     rifa = _crear(db, rifador, estado="aprobada")

@@ -652,6 +652,8 @@ export interface DetalleRevision extends FilaRevision {
   derechosPagados?: Pesos;
   /** Con la API: reglas con las palabras del servidor, semáforo, premios, compra mínima y lugar de venta. */
   servidor?: RifaServidor;
+  /** Con la API: cómo se radica esta rifa, tal como quedó guardado en ella. */
+  modo?: ModoOperador;
   /** Personas que no pueden decidir esta revisión (quien la rechazó, tras una reapertura). */
   excluidos: ClavePersona[];
   historial: EventoDetalle[];
@@ -820,6 +822,8 @@ export interface DocumentoTramite {
   referencia?: string;
   valor?: Pesos;
   listo: boolean;
+  /** Referencia del archivo guardado (ARC-…). Sin ella no hay nada que abrir. */
+  archivo?: string;
 }
 
 export type RespuestaARegistrar =
@@ -1305,7 +1309,8 @@ export interface Transmision {
   destinos: { destino: string; estado: "al_aire" | "caido" | "privado" | "sin_conectar"; /** Falta si la red no lo dice. */ ahora?: number }[];
   /** Solo con video de verdad. */
   conexion?: { creadas: boolean; minutosMaximo?: number };
-  audiencia: {
+  /** Falta mientras no haya video que alguien esté viendo: se muestra «—», nunca una cifra. */
+  audiencia?: {
     /** En la página y la app. */
     conectados: number;
     /** Con lo que cuenta cada red. */

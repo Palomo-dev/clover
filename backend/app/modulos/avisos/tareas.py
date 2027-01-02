@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core import reloj
 from app.core.dinero import formato_pesos
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.avisos import difusiones, recordatorios, servicio
+from app.modulos.avisos import difusiones, recordatorios, servicio, sorteo_aleatorio
 from app.modulos.avisos.difusiones import cuando_es, fecha_hora, premio
 from app.modulos.avisos.enlaces import enlace
 from app.modulos.avisos.modelos import Aviso
@@ -137,4 +137,10 @@ def resumenes_de_ventas(db: Session) -> int:
 
 
 def programar(db: Session) -> int:
-    return reservas_por_vencer(db) + recordatorios.avisar(db) + sorteos_cercanos(db) + resumenes_de_ventas(db)
+    return (
+        reservas_por_vencer(db)
+        + recordatorios.avisar(db)
+        + sorteos_cercanos(db)
+        + resumenes_de_ventas(db)
+        + sorteo_aleatorio.avisar(db)
+    )

@@ -292,4 +292,7 @@ export const PT: Catalogo = {
   'Puede que el enlace esté incompleto o que ya no exista.': 'O link pode estar incompleto ou não existir mais.',
   'Ir a Inicio': 'Ir para o Início',
   'Aún sin rifas terminadas': 'Ainda sem rifas concluídas',
+  'Es una estimación con la tarifa vigente de Clover. La aseguradora la expide cuando confirmemos tu pago. La prima no se devuelve.': 'É uma estimativa com a tarifa vigente da Clover. A seguradora emite a apólice quando confirmarmos seu pagamento. O prêmio do seguro não é devolvido.',
+  'Prima estimada': 'Prêmio do seguro estimado',
+  'Prima estimada, {n} del premio': 'Prêmio do seguro estimado, {n} do prêmio',
 };

@@ -81,14 +81,14 @@ export default function C3Comprobante() {
             </View>
             {premio ? <Segmentado etiqueta="Premio" opciones={premios.map((p) => ({ valor: p.id, texto: palabraPremio(p) }))} valor={premio.id} onCambio={setPremioId} /> : null}
             {/* El servidor da los datos del comprobante, no el documento: sin documento no hay visor. */}
-            {documento || datos.ejemplo ? <Visor documento={documento} pagina={pagina} onPagina={setPagina} reintentos={reintentos} onReintentar={() => setReintentos((n) => n + 1)} /> : null}
+            {datos.ejemplo ? <Visor documento={documento} pagina={pagina} onPagina={setPagina} reintentos={reintentos} onReintentar={() => setReintentos((n) => n + 1)} /> : null}
             <Tarjeta>
               <Datos pares={g.filas} />
             </Tarjeta>
             <Seccion titulo={g.verificar ? "Verifícalo por tu cuenta" : undefined}>
               {g.verificar ? <Texto tono="2">{g.verificar}</Texto> : null}
               <Texto nivel="pie" tono="2">
-                Ocultamos los datos personales del documento.
+                {documento || datos.ejemplo ? "Ocultamos los datos personales del documento." : "No publicamos el documento porque trae datos personales."}
               </Texto>
             </Seccion>
             {documento || datos.ejemplo ? (

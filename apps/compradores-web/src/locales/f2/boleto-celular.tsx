@@ -19,7 +19,9 @@ import {
   numeroBoleto,
   pesos,
   premioRecibido,
+  textoEntrega,
   textoPorcentaje,
+  yaSeEntrego,
   type BoletoConRifa,
   type EventoLinea,
   type Reclamo,
@@ -145,11 +147,7 @@ export function BoletoCelular({ datos }: { datos: DatosBoleto }) {
     ? [
         `Ganaste con el ${numero}`,
         reclamo && !recibido
-          ? combo && reclamo.combo && reclamo.pasos.identidad === 'hecho'
-            ? `Has recibido ${reclamo.combo.entregados} de ${reclamo.combo.total} premios.`
-            : avance === 'entregado'
-              ? 'Ya te lo entregaron. Falta tu declaración para cerrar.'
-              : `Reclama ${combo ? 'tus premios' : 'tu premio'} antes del ${fecha(reclamo.plazo)}.`
+          ? textoEntrega(reclamo, rifador.nombre)
           : `Guardamos tu boleto y ${combo ? 'las actas' : 'el acta'} de la entrega.`,
       ]
     : sinVender
@@ -211,7 +209,7 @@ export function BoletoCelular({ datos }: { datos: DatosBoleto }) {
         <RegalosDeLaRifa rifaId={rifa.id} />
         <Seccion id="como-va" titulo="Cómo va la rifa">
           <div className="ca-tarjeta">
-            <PasosCelular pasos={pasosDeLaRifa({ numero, compradoEn: boleto.compradoEn, rifa, rifador: rifador.nombre, estado: boleto.estado, linea, plazo: reclamo?.plazo, numeroGanador })} />
+            <PasosCelular pasos={pasosDeLaRifa({ numero, compradoEn: boleto.compradoEn, rifa, rifador: rifador.nombre, estado: boleto.estado, linea, reclamo, numeroGanador })} />
           </div>
         </Seccion>
         <Seccion id="la-rifa" titulo="La rifa">
@@ -401,7 +399,8 @@ export function pasosDeLaRifa(d: {
   rifador: string;
   estado: BoletoConRifa['boleto']['estado'];
   linea: readonly EventoLinea[];
-  plazo?: string | undefined;
+  /** Lo que ganó y cómo va su entrega. */
+  reclamo?: Reclamo | null;
   numeroGanador: string | null;
 }): PasoCelular[] {
   const { rifa } = d;
@@ -409,7 +408,7 @@ export function pasosDeLaRifa(d: {
   const cerro = rifa.estado !== 'en_venta' || hecho('Cierre de ventas');
   const jugo = rifa.estado === 'sorteada' || hecho('Sorteo');
   const r = rifa.resultado;
-  const entregado = hecho('Entrega del premio');
+  const entregado = yaSeEntrego(d.linea) || (d.estado === 'ganador' && premioRecibido(d.reclamo));
   const vendidos = `${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos`;
   const lista: { titulo: string; hecho: boolean; texto: string; extra?: React.ReactNode }[] = [
     { titulo: 'Compra', hecho: true, texto: `Compraste el ${d.numero} el ${fecha(d.compradoEn)}.` },
@@ -442,10 +441,10 @@ export function pasosDeLaRifa(d: {
       hecho: entregado,
       texto:
         d.estado === 'ganador'
-          ? entregado
-            ? 'Recibiste tu premio.'
-            : d.plazo
-              ? `Reclama tu premio antes del ${fecha(d.plazo)}.`
+          ? d.reclamo
+            ? textoEntrega(d.reclamo, d.rifador)
+            : entregado
+              ? 'Recibiste tu premio.'
               : 'Reclama tu premio.'
           : r
             ? entregado

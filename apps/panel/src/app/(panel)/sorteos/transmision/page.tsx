@@ -235,7 +235,7 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
       lado={
         <>
           <Pieza titulo="Monitor">
-            <Monitor nombre={t.nombre} rifa={t.id} vivo conectados={a.total} titulo={t.monitor.numero ? `Gana el ${t.monitor.numero}` : t.monitor.texto} detalle={LEYENDA} />
+            <Monitor nombre={t.nombre} rifa={t.id} vivo {...(a ? { conectados: a.total } : {})} titulo={t.monitor.numero ? `Gana el ${t.monitor.numero}` : t.monitor.texto} detalle={LEYENDA} />
           </Pieza>
           <Pieza titulo="Controles">
             <div className="pn-controles">
@@ -348,17 +348,17 @@ export default async function TransmisionSorteo({ searchParams }: { searchParams
         <Pieza titulo="Audiencia en nuestro reproductor">
           <div className="pn-audiencia">
             {[
-              { valor: a.conectados, texto: "ahora" },
-              { valor: a.unicos, texto: "únicos" },
-              { valor: a.pico, texto: "pico" },
+              { valor: a?.conectados, texto: "ahora" },
+              { valor: a?.unicos, texto: "únicos" },
+              { valor: a?.pico, texto: "pico" },
             ].map((x) => (
               <p key={x.texto}>
-                <b>{numero(x.valor)}</b>
+                <b>{x.valor === undefined ? "—" : numero(x.valor)}</b>
                 <span className="pn-tenue">{x.texto}</span>
               </p>
             ))}
           </div>
-          {a.dispositivos.length + a.ubicaciones.length > 0 && (
+          {a && a.dispositivos.length + a.ubicaciones.length > 0 && (
             <div className="pn-audiencia__barras">
               {a.dispositivos.length > 0 && <Barras etiqueta="Por dispositivo" filas={a.dispositivos} />}
               {a.ubicaciones.length > 0 && <Barras etiqueta="Por ubicación" filas={a.ubicaciones} />}

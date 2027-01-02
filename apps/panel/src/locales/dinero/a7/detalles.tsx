@@ -741,7 +741,9 @@ export function DetalleContracargoVista({ d, c }: { d: DetalleContracargo; c: Co
           filas={[
             { etiqueta: "Pagado", valor: fechaHora(d.pago.cuando) },
             { etiqueta: varios ? "Boletos" : "Boleto", valor: `${n}, a nombre de ${d.pago.nominativoA}` },
-            { etiqueta: "Verificación del banco", valor: d.pago.verificacionBanco === "aprobada" ? "Aprobada" : "Sin verificación" },
+            d.pago.verificacionBanco
+              ? { etiqueta: "Verificación del banco", valor: d.pago.verificacionBanco === "aprobada" ? "Aprobada" : "Sin verificación" }
+              : { etiqueta: "Verificación del banco", valor: "—", nota: "La pasarela no nos lo dice" },
             { etiqueta: "Recibido", valor: fechaHora(d.recibido) },
             { etiqueta: "Rifa", valor: d.rifa.nombre },
             ...(d.alerta ? [{ etiqueta: "Alerta ligada", valor: <EnlaceTexto href={`/reclamos?pestana=alertas&id=${d.alerta}`}>{d.alerta}</EnlaceTexto> }] : []),

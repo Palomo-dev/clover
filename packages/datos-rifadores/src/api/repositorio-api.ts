@@ -219,6 +219,7 @@ export const OPERACIONES_API = [
   'listarRegistroAutomatico',
   'listarCasosSoporte',
   'abrirCasoSoporte',
+  'avisarSorteoAleatorio',
   ...OPERACIONES_SERVICIOS,
 ] as const;
 
@@ -895,7 +896,7 @@ export function cuentaDesdeApi(c: C.CuentaBancariaRespuesta): CuentaBancaria {
 
 /**
  * Perfil de la API + cuenta + perfil público (R19) + contacto de la cuenta (`GET /usuarios/yo`).
- * `seguidores` llega en `null` mientras no exista la capa social.
+ * `seguidores` queda en `null` si no se pudo leer el perfil público.
  */
 export function rifadorDesdeApi(
   p: C.PerfilRifadorRespuesta,
@@ -1171,6 +1172,8 @@ export function documentoDesdeApi(d: C.DocumentoRifador): Documento {
   if (d.detalle) doc.detalle = d.detalle;
   if (d.vence) doc.vence = d.vence.slice(0, 10);
   if (d.rifa_codigo) doc.rifaId = d.rifa_codigo;
+  const archivo = (d as { archivo_ref?: string | null }).archivo_ref;
+  if (archivo) doc.archivo = archivo;
   const nueva = d.renovacion;
   if (nueva) doc.renovacion = { estado: nueva.estado === 'devuelta' ? 'devuelto' : 'en revisión', enviada: soloFecha(nueva.enviada_en) ?? '', ...(nueva.motivo ? { motivo: nueva.motivo } : {}) };
   return doc;
@@ -2045,7 +2048,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     },
     descargarDocumento: async (pedido) => {
       const ruta = rutaDescarga(pedido);
-      if (!ruta) throw new ErrorRepositorio('invalido', 'Elige de qué rifa es el documento.');
+      if (!ruta) throw new ErrorRepositorio('invalido', pedido.clave === 'archivo' ? 'Ese documento no está guardado.' : 'Elige de qué rifa es el documento.');
       const r = await protegida(() => pedirCrudo(ruta, { headers: { Accept: '*/*' } }));
       const formato = pedido.clave === 'sellos' ? 'csv' : (pedido.formato ?? 'pdf');
       return {
@@ -2065,7 +2068,9 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
     },
     obtenerSello: async (rifaId) => selloDesdeApi(await conSesion<SellosApi>(`${rutaRifa(rifaId)}/sellos`)),
     reporteSellos: async (rifaId) => (await protegida(() => pedirCrudo(`${rutaRifa(rifaId)}/sellos.csv`, { headers: { Accept: '*/*' } }))).text(),
-    avisarSorteoAleatorio: noDisponible('Todavía no podemos guardar este aviso. Vuelve a revisar aquí más adelante.'),
+    avisarSorteoAleatorio: async () => {
+      await conSesion('/rifador/avisos/sorteo-aleatorio', { method: 'PUT' });
+    },
 
     // ---- Videos
     listarVideos: async () => (await todas<VideoApi>('/rifador/videos')).map(videoDesdeApi),

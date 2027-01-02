@@ -8,7 +8,7 @@
  */
 import type {
   AccionDobleAprobacion, Actor, ClavePersona, DobleAprobacion, EstadoRifa, EventoHistorial, Fecha, FechaHora, IdRadicado,
-  IdRifa, IdUsuario, Loteria, Persona, Riesgo, Rifa, Rol, TamanoRifa,
+  IdRifa, IdUsuario, Loteria, ModoOperador, Persona, Riesgo, Rifa, Rol, TamanoRifa,
 } from "../tipos/comun";
 import { LOTERIAS } from "../tipos/comun";
 import type {
@@ -18,7 +18,7 @@ import type {
   FilaTramite, ImagenVerificacion, PagoPrevio, PasoLineaTiempo, PasoTramite, Radicado, ReglaTamano, Reprogramacion, ConteoNumeros,
 } from "../tipos/operacion";
 import type { RevisionAutomatica } from "../tipos/automatica";
-import { MOTIVO_POR_REGLA, MODO_POR_LOTERIA } from "../tipos/operacion";
+import { MOTIVO_POR_REGLA } from "../tipos/operacion";
 import type { CodigoEventoUsuario, CuentaDestino, FilaBitacora, Liquidacion, OrigenBitacora, TamanoConfigurado, TipoAccionBitacora } from "../tipos/dinero";
 import { imagenesDe, revisionDe, si } from "./comun";
 import { lecturaDe, refDe } from "./cuentasFotos";
@@ -493,8 +493,10 @@ export function detalleRevision(
       { accion: "rechazar" },
     );
   }
+  const modo = modoDe(d.modo_operador);
   return {
     ...f,
+    ...(modo ? { modo } : {}),
     chequeo,
     rifa: {
       ...(d.moneda && d.moneda !== "COP" ? { moneda: d.moneda } : {}),
@@ -576,18 +578,26 @@ export function pasoTramite(estado: string): PasoTramite {
   }
 }
 
+/** El modo del operador que mandó el servidor; `undefined` si no radica nadie o no se conoce. */
+export function modoDe(modo: unknown): ModoOperador | undefined {
+  return modo === "simulado" || modo === "aliado" || modo === "propio" ? modo : undefined;
+}
+
 export function anteDe(modo: string): Radicado["ante"] {
   return modo === "aliado" ? "operador_aliado" : modo === "propio" ? "autoridad" : "simulado";
 }
+
+/** Solo lo que se subió tiene referencia ARC-…: lo demás (un nombre suelto) no se puede abrir. */
+const guardado = (ref: string | null | undefined): Pick<DocumentoTramite, "archivo"> => (ref?.startsWith("ARC-") ? { archivo: ref } : {});
 
 function documentosTramite(d: C.RifaPanelDetalle): DocumentoTramite[] {
   const factura = d.evidencias.find((e) => e.tipo === "factura");
   const numeroFactura = factura?.datos?.numero_factura ?? factura?.datos?.numero;
   return [
-    { codigo: "factura", referencia: typeof numeroFactura === "string" ? numeroFactura : undefined, valor: d.premio.valor ?? undefined, listo: Boolean(factura) },
-    { codigo: "poliza", referencia: d.poliza.numero ?? undefined, valor: d.poliza.valor_asegurado ?? undefined, listo: Boolean(d.poliza.numero) },
+    { codigo: "factura", referencia: typeof numeroFactura === "string" ? numeroFactura : undefined, valor: d.premio.valor ?? undefined, listo: Boolean(factura), ...guardado(factura?.archivo_ref) },
+    { codigo: "poliza", referencia: d.poliza.numero ?? undefined, valor: d.poliza.valor_asegurado ?? undefined, listo: Boolean(d.poliza.numero), ...guardado(d.poliza.documento_ref) },
     { codigo: "derechos", referencia: d.comprobante_derechos ?? undefined, valor: d.derechos_pagados ?? undefined, listo: Boolean(d.derechos_pagados) },
-    { codigo: "certificado", referencia: d.rifador?.nombre, listo: Boolean(d.rifador?.verificado) },
+    { codigo: "certificado", referencia: d.rifador?.nombre, listo: Boolean(d.rifador?.verificado), ...guardado((d.rifador as { certificado_ref?: string | null } | null)?.certificado_ref) },
   ];
 }
 
@@ -697,6 +707,9 @@ export function detalleTramite(
   const tipoR = typeof r.tipo === "string" && (TIPOS_RESPUESTA as readonly string[]).includes(r.tipo) ? (r.tipo as (typeof TIPOS_RESPUESTA)[number]) : undefined;
   const cuandoR = typeof r.cuando === "string" ? r.cuando : typeof r.registrada_en === "string" ? r.registrada_en : typeof r.recibida_en === "string" ? r.recibida_en : undefined;
   const texto = (k: string) => (typeof r[k] === "string" ? (r[k] as string) : undefined);
+  // El documento que adjuntó quien registró la respuesta.
+  const adjunto = guardado((tramite as { documento_ref?: string | null } | undefined)?.documento_ref ?? texto("documento_ref")).archivo;
+  const documento = adjunto ? { documento: archivo(adjunto) } : {};
   const respuesta = tipoR
     ? {
         tipo: tipoR,
@@ -708,6 +721,7 @@ export function detalleTramite(
         vigenteHasta: texto("vigente_hasta"),
         observacion: texto("observacion"),
         simulada: r.simulada === true || simulado,
+        ...documento,
       }
     : autorizo
       ? {
@@ -717,6 +731,7 @@ export function detalleTramite(
           numero: d.numero_autorizacion ?? undefined,
           fechaResolucion: d.autorizada_en ? fechaDe(d.autorizada_en) : undefined,
           simulada: simulado,
+          ...documento,
         }
       : undefined;
   const pasos: PasoLineaTiempo[] = [
@@ -754,9 +769,6 @@ export function detalleTramite(
     acciones,
   };
 }
-
-/** Modo que se usaría en producción según la lotería (solo informativo; en ensayo la API dice «simulado»). */
-export const modoProduccion = (l: Loteria) => MODO_POR_LOTERIA[l];
 
 // ───────────────────────────── A6 · Sorteos ─────────────────────────────
 
