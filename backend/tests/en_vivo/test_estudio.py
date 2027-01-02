@@ -120,3 +120,55 @@ def test_la_grabacion_espera_a_que_todas_terminen():
         "duracion_segundos": 30,
         "archivos": ["a"],
     }
+
+
+def test_si_quedo_en_varias_partes_salen_todas_y_en_orden():
+    """Mux las entrega de la última a la primera. El enlace de siempre es la más larga: las apps abren uno."""
+    url = "assets?live_stream_id=s1&limit=100"
+    partes = [("c", 65, 300), ("b", 4, 200), ("a", 85, 100)]
+    red = Red(
+        **{
+            url: {
+                "data": [
+                    {"id": i, "status": "ready", "duration": d, "created_at": str(c), "playback_ids": [{"id": f"g{i}"}]}
+                    for i, d, c in partes
+                ]
+            }
+        }
+    )
+    g = estudio.EstudioLiveKit(red).grabacion({"senal": "s1"})
+    assert (g["video"], g["duracion_segundos"]) == ("https://stream.mux.com/ga.m3u8", 85)
+    assert [(p["video"][-6], p["duracion_segundos"]) for p in g["partes"]] == [("a", 85), ("b", 4), ("c", 65)]
+    assert sorted(g["archivos"]) == ["a", "b", "c"]
+
+
+def test_sin_lo_propio_prendido_a_mux_no_se_le_pide_borrar_lo_propio():
+    red = Red()
+    e = estudio.EstudioLiveKit(red)
+    assert e.borrar(["a1", "propia:p1"]) == ["propia:p1"]
+    assert [p[1].rsplit("/", 1)[-1] for p in red.pedidos] == ["a1"]
+    # Y se sabe que falta preguntar por ella.
+    g = e.grabacion({"senal": "s1", "propias": ["p1"]})
+    assert g == {"falta": True, "archivos": ["propia:p1"]}
+
+
+def test_antes_de_salir_para_la_mezcla_que_quedo_sin_dueno():
+    """La API se apagó mientras salía: la mezcla empezó y nadie la anotó."""
+    red = Red(
+        **{
+            "live-streams": {"data": {"id": "s2", "playback_ids": [{"id": "v2"}]}},
+            "s2": {"data": {"id": "s2", "stream_key": "CLAVE"}},
+            "StartRoomCompositeEgress": {"egress_id": "EG_2"},
+            "ListEgress": {
+                "items": [
+                    {"egress_id": "EG_1", "room_name": "v-1", "status": "EGRESS_ACTIVE"},
+                    {"egress_id": "EG_X", "room_name": "v-otra", "status": "EGRESS_ACTIVE"},
+                ]
+            },
+        }
+    )
+    datos = estudio.EstudioLiveKit(red).salir({"sala": "v-1"}, 60)
+    assert datos == {"sala": "v-1", "senal": "s2", "ver": "v2", "transmision": "EG_2"}
+    hechos = [(p[1].rsplit("/", 1)[-1], p[3].get("egress_id")) for p in red.pedidos]
+    assert [x for x in hechos if x[0] == "StopEgress"] == [("StopEgress", "EG_1")]
+    assert hechos.index(("StopEgress", "EG_1")) < hechos.index(("StartRoomCompositeEgress", None))

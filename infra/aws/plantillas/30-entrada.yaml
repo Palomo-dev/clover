@@ -22,8 +22,24 @@ Parameters:
     Description: >-
       Cortafuegos de infra/aws/cortafuegos.json. Va aparte porque los de CloudFront solo viven en us-east-1, y la cuenta
       no deja usar CloudFormation en esa region (LEEME, paso 5).
+  VivoAparte:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: >-
+      si - quien mira un en vivo va al servicio vivo y no le quita procesador a las compras. Antes de poner si, ese
+      servicio debe estar sano (CopiasVivo en 50-servicios); si no, el en vivo responde 503.
+  Sala:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: >-
+      si - agrega sala.DOMINIO, por donde entra la camara del en vivo propio (60-video). No cuesta. Va antes de crear
+      clover-video y necesita ese nombre en el DNS. Sin la sala prendida responde 503.
 
 Conditions:
+  ConSala: !Equals [!Ref Sala, "si"]
+  ConVivoAparte: !Equals [!Ref VivoAparte, "si"]
   ConZona: !Not [!Equals [!Ref ZonaRoute53, ""]]
 
 Resources:
@@ -45,6 +61,18 @@ Resources:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
       Name: clover-api
+      TargetType: ip
+      VpcId: !ImportValue clover-red
+      Protocol: HTTP
+      Port: 8000
+      HealthCheckPath: /salud
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "20" }]
+  DestinoVivo:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: clover-vivo
       TargetType: ip
       VpcId: !ImportValue clover-red
       Protocol: HTTP
@@ -89,6 +117,19 @@ Resources:
       Matcher: { HttpCode: "200-399" }
       HealthyThresholdCount: 2
       TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "20" }]
+  DestinoSala:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Condition: ConSala
+    Properties:
+      Name: clover-sala
+      TargetType: ip
+      VpcId: !ImportValue clover-red
+      Protocol: HTTP
+      Port: 7880
+      HealthCheckPath: /
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "20" }]
   Escucha:
     Type: AWS::ElasticLoadBalancingV2::Listener
     Properties:
@@ -105,6 +146,22 @@ Resources:
       Priority: 10
       Conditions: [{ Field: host-header, HostHeaderConfig: { Values: [!Sub "api.${Dominio}"] } }]
       Actions: [{ Type: forward, TargetGroupArn: !Ref DestinoApi }]
+  # Solo lo de quien mira. Lo del rifador y lo del panel siguen en la API: cortar no puede esperar a la multitud.
+  # Los dos destinos van siempre, con peso 0 o 1: ECS no crea un servicio si su destino no cuelga del balanceador.
+  ReglaVivo:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref Escucha
+      Priority: 5
+      Conditions:
+        - { Field: host-header, HostHeaderConfig: { Values: [!Sub "api.${Dominio}"] } }
+        - { Field: path-pattern, PathPatternConfig: { Values: ["/rifas/*/en-vivo", "/rifas/*/en-vivo/*"] } }
+      Actions:
+        - Type: forward
+          ForwardConfig:
+            TargetGroups:
+              - { TargetGroupArn: !Ref DestinoApi, Weight: !If [ConVivoAparte, 0, 1] }
+              - { TargetGroupArn: !Ref DestinoVivo, Weight: !If [ConVivoAparte, 1, 0] }
   ReglaRifadores:
     Type: AWS::ElasticLoadBalancingV2::ListenerRule
     Properties:
@@ -126,6 +183,18 @@ Resources:
       Priority: 40
       Conditions: [{ Field: host-header, HostHeaderConfig: { Values: [!Ref Dominio] } }]
       Actions: [{ Type: forward, TargetGroupArn: !Ref DestinoCompradores }]
+  # Solo la entrada de la camara (WebSocket). Lo que crea salas y mezclas (/twirp) no sale a internet: la API lo pide por
+  # dentro. El video no pasa por aqui: va directo a la direccion publica de la sala.
+  ReglaSala:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: ConSala
+    Properties:
+      ListenerArn: !Ref Escucha
+      Priority: 50
+      Conditions:
+        - { Field: host-header, HostHeaderConfig: { Values: [!Sub "sala.${Dominio}"] } }
+        - { Field: path-pattern, PathPatternConfig: { Values: [/rtc, /rtc/*] } }
+      Actions: [{ Type: forward, TargetGroupArn: !Ref DestinoSala }]
 
   # ---- CloudFront -----------------------------------------------------------------------------------------------
   Origen:
@@ -169,8 +238,8 @@ Resources:
           HeadersConfig: { HeaderBehavior: whitelist, Headers: [Host, Authorization, Origin, X-Clover-App] }
           CookiesConfig: { CookieBehavior: whitelist, Cookies: [__Host-clover_comprador, __Host-clover_rifador] }
           QueryStringsConfig: { QueryStringBehavior: whitelist, QueryStrings: [ancho, enlace] }
-  # Lo que cambia en un en vivo: igual para todos y sin sesion. La API dice 2 segundos: mil personas mirando le
-  # cuestan lo mismo que una.
+  # El en vivo, igual para todos y sin sesion. La API dice cuanto: 2 segundos el pulso y 5 la pagina. Mil personas
+  # mirando le cuestan lo mismo que una.
   CopiaPulso:
     Type: AWS::CloudFront::CachePolicy
     Properties:
@@ -244,6 +313,7 @@ Resources:
           - !Sub "rifadores.${Dominio}"
           - !Sub "panel.${Dominio}"
           - !Sub "api.${Dominio}"
+          - !If [ConSala, !Sub "sala.${Dominio}", !Ref AWS::NoValue]
         ViewerCertificate: { AcmCertificateArn: !Ref CertificadoArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
         WebACLId: !Ref CortafuegosArn
         Origins:
@@ -308,6 +378,14 @@ Resources:
             Compress: true
             CachePolicyId: !Ref CopiaPulso
             ResponseHeadersPolicyId: !Ref Cabeceras
+          # La pagina para todos: al empezar un en vivo la abren todos a la vez.
+          - PathPattern: "*/en-vivo/publico"
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: true
+            CachePolicyId: !Ref CopiaPulso
+            ResponseHeadersPolicyId: !Ref Cabeceras
           - PathPattern: /videos/*/portada
             TargetOriginId: balanceador
             ViewerProtocolPolicy: redirect-to-https
@@ -329,6 +407,10 @@ Resources:
         - { Name: !Sub "rifadores.${Dominio}", Type: CNAME, TTL: "300", ResourceRecords: [!GetAtt Distribucion.DomainName] }
         - { Name: !Sub "panel.${Dominio}", Type: CNAME, TTL: "300", ResourceRecords: [!GetAtt Distribucion.DomainName] }
         - { Name: !Sub "api.${Dominio}", Type: CNAME, TTL: "300", ResourceRecords: [!GetAtt Distribucion.DomainName] }
+        - !If
+          - ConSala
+          - { Name: !Sub "sala.${Dominio}", Type: CNAME, TTL: "300", ResourceRecords: [!GetAtt Distribucion.DomainName] }
+          - !Ref AWS::NoValue
 
 Outputs:
   DireccionCloudFront:
@@ -336,7 +418,10 @@ Outputs:
     Value: !GetAtt Distribucion.DomainName
   DestinoApiArn: { Value: !Ref DestinoApi, Export: { Name: clover-destino-api } }
   DestinoApiNombre: { Value: !GetAtt DestinoApi.TargetGroupFullName, Export: { Name: clover-destino-api-nombre } }
+  DestinoVivoArn: { Value: !Ref DestinoVivo, Export: { Name: clover-destino-vivo } }
+  DestinoVivoNombre: { Value: !GetAtt DestinoVivo.TargetGroupFullName, Export: { Name: clover-destino-vivo-nombre } }
   DestinoCompradoresArn: { Value: !Ref DestinoCompradores, Export: { Name: clover-destino-compradores } }
   DestinoRifadoresArn: { Value: !Ref DestinoRifadores, Export: { Name: clover-destino-rifadores } }
   DestinoPanelArn: { Value: !Ref DestinoPanel, Export: { Name: clover-destino-panel } }
+  DestinoSalaArn: { Condition: ConSala, Value: !Ref DestinoSala, Export: { Name: clover-destino-sala } }
   BalanceadorNombre: { Value: !GetAtt Balanceador.LoadBalancerFullName, Export: { Name: clover-balanceador-nombre } }

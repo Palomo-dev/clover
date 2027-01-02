@@ -85,9 +85,20 @@ CARRILES: dict[str, tuple[str, ...]] = {
     # Convierte y mira los videos en este mismo procesador: hasta un minuto por video.
     "videos": ("social_contenido.convertir_videos", "social_contenido.reconocer_contenido"),
     "sellado": ("transparencia.transparencia_sellos",),
+    # Le habla por red al empaque del video: aparte y seguido, porque es lo que ve la gente mientras mira.
+    "pulsos": ("en_vivo.pulsos_en_vivo",),
+    # Vuelve a prender el video que se cayó e insiste en el corte que falló.
+    "vivos": ("en_vivo.vigilar_en_vivos",),
     FONDO: (),
 }
-RAPIDOS = {"sorteo", "personas", "avisos", "correos"}  # cada CLOVER_TRABAJOS_INTERVALO_RAPIDO_SEGUNDOS
+RAPIDOS = {
+    "sorteo",
+    "personas",
+    "avisos",
+    "correos",
+    "pulsos",
+    "vivos",
+}  # cada CLOVER_TRABAJOS_INTERVALO_RAPIDO_SEGUNDOS
 
 TURNO_SEGUNDOS = 10.0
 RESPIRO_SEGUNDOS = 0.05  # entre tandas: deja pasar a las peticiones y a los otros carriles

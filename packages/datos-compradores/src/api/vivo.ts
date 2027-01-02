@@ -1,5 +1,7 @@
 /** El en vivo contra la API. Las respuestas no traen esquema en el contrato: aquí se leen con cuidado. */
-import type { AutorComentario, ComentarioVivo, ListaVivos, MetodosVivo, PaginaVivo, PulsoVivo, RifadorVivo } from '../vivo';
+import { ErrorDatos } from '../repositorio';
+import type { Rifa } from '../tipos';
+import type { AutorComentario, ComentarioVivo, ListaVivos, MetodosVivo, MioVivo, PaginaVivo, PulsoVivo, RifadorVivo } from '../vivo';
 import type { ContextoCuentaComunidad } from './cuenta-comunidad';
 import { fechaApi } from './mapeo';
 
@@ -34,6 +36,17 @@ const comentarioDe = (c: Objeto, base: string): ComentarioVivo => ({
   en: fecha(c.en),
 });
 
+/** De cada dirección: si sale del servidor de Clover y si le está llegando video. */
+const caminosDe = (p: Objeto): { videoPropio?: string; sinSenal?: string[] } => {
+  const dos = [
+    { url: texto(p.video), camino: p.video_camino, llega: p.video_llega },
+    { url: texto(p.video_respaldo), camino: p.video_respaldo_camino, llega: p.video_respaldo_llega },
+  ].filter((c) => c.url);
+  const propio = dos.find((c) => c.camino === 'propio');
+  const sin = dos.filter((c) => c.llega === false).map((c) => c.url);
+  return { ...(propio ? { videoPropio: propio.url } : {}), ...(sin.length ? { sinSenal: sin } : {}) };
+};
+
 export function pulsoVivoDe(x: unknown, base = ''): PulsoVivo {
   const p = obj(x);
   if (p.en_vivo !== true) return { enVivo: false, estado: p.estado === 'terminado' || p.estado === 'cortado' ? p.estado : 'nada' };
@@ -42,8 +55,12 @@ export function pulsoVivoDe(x: unknown, base = ''): PulsoVivo {
     estado: p.estado === 'reconectando' ? 'reconectando' : 'en_vivo',
     ...(texto(p.inicio) ? { inicio: fecha(p.inicio) } : {}),
     ...(texto(p.video) ? { video: texto(p.video) } : {}),
+    ...(texto(p.video_respaldo) ? { videoRespaldo: texto(p.video_respaldo) } : {}),
+    ...caminosDe(p),
     llegaVideo: p.llega_video === true,
     conectados: numero(p.conectados),
+    ...(numero(obj(p.presencia).uno_de) > 1 ? { unoDe: numero(obj(p.presencia).uno_de) } : {}),
+    ...(numero(p.cada_ms) > 0 ? { cadaMs: numero(p.cada_ms) } : {}),
     meGusta: numero(p.me_gusta),
     vendidos: numero(p.vendidos),
     disponibles: numero(p.disponibles),
@@ -53,11 +70,22 @@ export function pulsoVivoDe(x: unknown, base = ''): PulsoVivo {
   };
 }
 
+const mioDe = (x: unknown): MioVivo => {
+  const m = obj(x);
+  return {
+    sigue: m.sigue === true,
+    meGusta: m.me_gusta === true,
+    recordar: m.recordar === true,
+    puedeComentar: m.puede_comentar !== false,
+    esMio: m.es_mio === true,
+    ...(m.oculta === true ? { oculta: true } : {}),
+  };
+};
+
 export function paginaVivoDe(x: unknown, base = ''): PaginaVivo {
   const p = obj(x);
   const r = obj(p.rifa);
   const a = obj(p.anterior);
-  const mio = p.mio ? obj(p.mio) : null;
   return {
     rifa: {
       id: texto(r.codigo),
@@ -76,9 +104,7 @@ export function paginaVivoDe(x: unknown, base = ''): PaginaVivo {
       ? { anterior: { video: texto(a.video), fecha: fecha(a.fecha), ...(numero(a.duracion_segundos) ? { duracionSegundos: numero(a.duracion_segundos) } : {}) } }
       : {}),
     ahora: pulsoVivoDe(p.ahora, base),
-    ...(mio
-      ? { mio: { sigue: mio.sigue === true, meGusta: mio.me_gusta === true, recordar: mio.recordar === true, puedeComentar: mio.puede_comentar !== false, esMio: mio.es_mio === true } }
-      : {}),
+    ...(p.mio ? { mio: mioDe(p.mio) } : {}),
     motivosReporte: lista(p.motivos_reporte).map((m) => ({ codigo: texto(m.codigo), texto: texto(m.texto) })),
   };
 }
@@ -95,15 +121,40 @@ export function listaVivosDe(x: unknown, base = ''): ListaVivos {
   };
 }
 
-export function crearVivo(ctx: ContextoCuentaComunidad & { pedirPublico: (ruta: string) => Promise<unknown> }): MetodosVivo {
-  const { llamar, exigirSesion, base, pedirPublico } = ctx;
+interface ContextoVivo extends ContextoCuentaComunidad {
+  pedirPublico: (ruta: string) => Promise<unknown>;
+  /** La ficha que viene en la página. `undefined`: esa rifa se pide completa aparte. */
+  fichaDe: (ficha: unknown) => Promise<Rifa | undefined>;
+}
+
+/** Un servidor que todavía no tiene la página para todos: no es que la rifa no exista. */
+const sinEsaRuta = (e: unknown): boolean => e instanceof ErrorDatos && e.codigo === 'no_encontrado' && (e.detalle as { codigoApi?: string } | undefined)?.codigoApi !== 'RIFA_NO_ENCONTRADA';
+
+export function crearVivo(ctx: ContextoVivo): MetodosVivo {
+  const { llamar, haySesion, exigirSesion, base, pedirPublico, fichaDe } = ctx;
+  const mioEnVivo = async (rifaId: string) => mioDe(await llamar('GET /rifas/{codigo}/en-vivo/mio', { ruta: { codigo: rifaId } }));
   return {
     async enVivos() {
       return listaVivosDe(await llamar('GET /en-vivos'), base);
     },
     async enVivo(rifaId) {
-      return paginaVivoDe(await llamar('GET /rifas/{codigo}/en-vivo', { ruta: { codigo: rifaId } }), base);
+      let datos: unknown;
+      try {
+        datos = await pedirPublico(`/rifas/${encodeURIComponent(rifaId)}/en-vivo/publico`);
+      } catch (e) {
+        if (!sinEsaRuta(e)) throw e;
+        return paginaVivoDe(await llamar('GET /rifas/{codigo}/en-vivo', { ruta: { codigo: rifaId } }), base);
+      }
+      const ficha = await fichaDe(obj(datos).ficha);
+      const pagina: PaginaVivo = { ...paginaVivoDe(datos, base), ...(ficha ? { ficha } : {}) };
+      if (!haySesion()) return pagina;
+      if (!(pagina.ahora.enVivo && (pagina.ahora.unoDe ?? 1) > 1)) {
+        const mio = await mioEnVivo(rifaId).catch(() => null);
+        if (mio) return { ...pagina, mio };
+      }
+      return { ...pagina, mioPendiente: true };
     },
+    mioEnVivo,
     async pulsoEnVivo(rifaId) {
       return pulsoVivoDe(await pedirPublico(`/rifas/${encodeURIComponent(rifaId)}/en-vivo/pulso`), base);
     },

@@ -73,6 +73,12 @@ def test_cada_trabajo_tiene_un_solo_carril_y_todos_existen() -> None:
     assert SELLOS not in {n for c in trabajos.RAPIDOS for n in trabajos.CARRILES[c]}
 
 
+def test_vigilar_los_en_vivos_no_espera_a_nadie() -> None:
+    """Es lo que vuelve a prender un video caído e insiste en un corte que falló."""
+    carril = next(c for c, nombres in trabajos.CARRILES.items() if "en_vivo.vigilar_en_vivos" in nombres)
+    assert carril in trabajos.RAPIDOS and trabajos.CARRILES[carril] == ("en_vivo.vigilar_en_vivos",)
+
+
 def test_un_aviso_urgente_llega_mientras_corre_un_trabajo_largo(db, poner) -> None:
     empezo, soltar = threading.Event(), threading.Event()
 

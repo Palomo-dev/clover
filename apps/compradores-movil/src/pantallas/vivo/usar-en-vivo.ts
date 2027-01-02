@@ -2,10 +2,11 @@
  * Lo que necesita la pantalla del en vivo: la página de la rifa, el pulso que la mantiene al día y lo que hace quien mira.
  * El pulso va sin sesión (lo comparten todos), se detiene si la app o la pantalla no están a la vista y se pone al día al volver.
  */
-import { ErrorDatos, PULSO_VIVO_MS, type ComentarioVivo, type PaginaVivo, type PulsoVivo } from "@clover/datos-compradores";
-import { useRef, useState } from "react";
+import { ErrorDatos, Esperas, OTRA_VEZ_LO_SUYO_MS, pausaDelPulso, repartoDeLoSuyo, verRifaEnVivo, type ComentarioVivo, type MioVivo, type PaginaVivo, type PulsoVivo } from "@clover/datos-compradores";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
+import { useControl } from "@/estado/control";
 import { useCadaTanto } from "@/navegacion/aLaVista";
 
 /** Sin nadie al aire basta con mirar cada tanto si ya salió. */
@@ -36,8 +37,11 @@ export function useEnVivo(rifaId: string) {
   const { sesion } = useApp();
   const carga = useCarga((r) => r.enVivo(rifaId), [rifaId, sesion?.id]);
   // Al volver a leer la página (el en vivo terminó) se sigue viendo la que había.
-  const [pagina, setPagina] = useState<PaginaVivo | null>(null);
-  if (carga.estado === "listo" && carga.datos !== pagina) setPagina(carga.datos);
+  const [leida, setLeida] = useState<PaginaVivo | null>(null);
+  if (carga.estado === "listo" && carga.datos !== leida) setLeida(carga.datos);
+  // Con mucha gente, lo de quien mira llega después que la página.
+  const [aparte, setAparte] = useState<{ de: PaginaVivo; mio: MioVivo } | null>(null);
+  const pagina = useMemo<PaginaVivo | null>(() => (leida && aparte?.de === leida ? { ...leida, mio: aparte.mio, mioPendiente: false } : leida), [leida, aparte]);
 
   const [pulso, setPulso] = useState<PulsoVivo | null>(null);
   const [fallas, setFallas] = useState(0);
@@ -46,9 +50,42 @@ export function useEnVivo(rifaId: string) {
   const [mios, setMios] = useState<Record<string, number>>({});
   const [gusta, setGusta] = useState<{ dado: boolean; cuantos: number } | null>(null);
   const siguiente = useRef(0);
+  const [suerte] = useState(Math.random);
+  const [esperas] = useState(() => new Esperas());
+  const montado = useRef(false);
+  useEffect(() => {
+    montado.current = true;
+    esperas.abrir();
+    return () => {
+      montado.current = false;
+      esperas.cortar();
+    };
+  }, [esperas]);
 
   const ahora: PulsoVivo = pulso ?? pagina?.ahora ?? { enVivo: false, estado: "nada" };
+  const unoDe = ahora.enVivo ? ahora.unoDe : 1;
   const { recargar } = carga;
+
+  // Si se autoexcluyó no se le muestra la rifa: se sabe por «Tu control», que no espera a nadie, o por lo suyo.
+  const { control, error: sinControl } = useControl();
+  const reparto = repartoDeLoSuyo(control, sinControl);
+  const [intento, setIntento] = useState(0);
+  const faltaLoSuyo = Boolean(leida?.mioPendiente) && aparte?.de !== leida;
+  useEffect(() => {
+    if (!leida || !faltaLoSuyo) return;
+    let vigente = true;
+    const n = leida.ahora.enVivo ? leida.ahora.unoDe : 1;
+    esperas
+      .repartir(async () => (vigente ? repo.mioEnVivo(rifaId) : null), n, reparto)
+      .then((mio) => vigente && mio && setAparte({ de: leida, mio }))
+      .catch(async () => {
+        await esperas.de(OTRA_VEZ_LO_SUYO_MS);
+        if (vigente) setIntento((i) => i + 1);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [repo, esperas, leida, rifaId, faltaLoSuyo, reparto, intento]);
 
   const pedir = async () => {
     try {
@@ -61,13 +98,13 @@ export function useEnVivo(rifaId: string) {
         setPropios((l) => l.filter((c) => !c.id || (!llegaron.has(c.id) && c.desde > limite)));
       }
       // Empezó o terminó: cambia lo demás de la página (la grabación, lo programado, si puede comentar).
-      if (p.enVivo !== ahora.enVivo) void recargar();
+      if (p.enVivo !== ahora.enVivo) void esperas.repartir(async () => void (montado.current && recargar()), Math.max(unoDe ?? 1, (p.enVivo && p.unoDe) || 1), "pagina");
     } catch (e) {
       setFallas((n) => n + 1);
       if (noExiste(e)) void recargar();
     }
   };
-  useCadaTanto(pedir, ahora.enVivo ? PULSO_VIVO_MS : ESPERA_VIVO_MS, pagina !== null);
+  useCadaTanto(pedir, ahora.enVivo ? pausaDelPulso(ahora.cadaMs, suerte) : ESPERA_VIVO_MS, pagina !== null);
 
   /** `null` si quedó; si no, el motivo en palabras para devolver el texto al campo. */
   const comentar = async (texto: string): Promise<string | null> => {
@@ -85,11 +122,11 @@ export function useEnVivo(rifaId: string) {
   };
 
   const delPulso = ahora.enVivo ? ahora.meGusta : 0;
-  /** Uno por persona, no se quita. Se ve al instante; si falla, vuelve atrás y lanza el error. */
+  /** Uno por persona, no se quita. Se ve al instante, aunque con mucha gente se mande un rato después; si falla, vuelve atrás y lanza el error. */
   const darMeGusta = async () => {
     setGusta({ dado: true, cuantos: delPulso + 1 });
     try {
-      const cuantos = await repo.meGustaEnVivo(rifaId);
+      const cuantos = await esperas.repartir(() => repo.meGustaEnVivo(rifaId), unoDe);
       setGusta({ dado: true, cuantos });
     } catch (e) {
       setGusta(null);
@@ -109,6 +146,7 @@ export function useEnVivo(rifaId: string) {
 
   return {
     pagina,
+    verRifa: verRifaEnVivo(sesion !== null, pagina?.mio, control),
     error: carga.estado === "error" ? carga.error : null,
     reintentar: () => {
       setPulso(null);

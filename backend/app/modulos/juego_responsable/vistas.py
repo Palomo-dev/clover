@@ -40,7 +40,7 @@ def _cambio(c: CambioLimite | None) -> Json | None:
     }
 
 
-def _limite(db: Session, m: servicio.Medida) -> Json:
+def _limite(m: servicio.Medida, cambio: CambioLimite | None) -> Json:
     x, ahora = m.limite, reloj.ahora()
     obligatorio = x.obligatorio_hasta if x.obligatorio_hasta and x.obligatorio_hasta > ahora else None
     return {
@@ -55,7 +55,7 @@ def _limite(db: Session, m: servicio.Medida) -> Json:
         "renueva_texto": f"Se renueva {comun.cuando_se_renueva(x.periodo, m.renueva)}",
         "desde": iso(x.desde),
         "obligatorio_hasta": iso(obligatorio),
-        "cambio": _cambio(servicio.cambio_vigente(db, x)),
+        "cambio": _cambio(cambio),
     }
 
 
@@ -144,38 +144,25 @@ def _opciones(db: Session, pais: str, pausa: Pausa | None) -> Json:
 
 
 def control(db: Session, usuario: Usuario) -> Json:
-    ex = servicio.autoexclusion_de(db, usuario)
-    pausa = servicio.pausa_de(db, usuario.id) if ex is None else None
-    moneda = servicio.moneda_de(db, usuario)
-    ahora = reloj.ahora()
-    medidas = servicio.medir(db, usuario.id, moneda)
-    en_reserva = servicio.reservado(db, usuario.id, moneda)
-    gastado = {
-        p.value: servicio.pagado(db, usuario.id, moneda, comun.medianoche(comun.inicio_de(p, ahora))) for p in Periodo
-    }
-    mes = comun.medianoche(comun.inicio_de(Periodo.MES))
-    boletos, rifas = _cuantos(db, usuario.id, moneda, mes)
-    pregunta = None if ex or pausa or medidas else servicio.pregunta_pendiente(db, usuario.id)
+    s = servicio.situacion(db, usuario)
+    ex = s.autoexclusion
+    pausa = s.pausa if ex is None else None
+    pregunta = None if ex or pausa or s.medidas else s.pregunta
     return {
         "estado": "autoexclusion" if ex else "pausa" if pausa else "libre",
-        "moneda": moneda,
-        "gastado": gastado,
-        "ultimo_mes": servicio.pagado(db, usuario.id, moneda, ahora - timedelta(days=30)),
-        "en_reserva": en_reserva,
-        "mes": {"boletos": boletos, "rifas": rifas},
-        "limites": [_limite(db, m) for m in medidas],
-        "falta_en_esta_moneda": not medidas and bool(servicio.limites(db, usuario.id)),
+        "moneda": s.moneda,
+        "gastado": {p.value: v for p, v in s.gastado.items()},
+        "ultimo_mes": s.ultimo_mes,
+        "en_reserva": s.reservado,
+        "mes": {"boletos": s.boletos_mes, "rifas": s.rifas_mes},
+        "limites": [_limite(m, s.cambios.get(m.limite.id)) for m in s.medidas],
+        "falta_en_esta_moneda": not s.medidas and s.limite_en_otra_moneda,
         "pausa": _pausa(pausa),
         "autoexclusion": autoexclusion(ex, usuario.id),
         "opciones": _opciones(db, usuario.pais, pausa),
-        "preguntar_limite": {"gastado": gastado["mes"]} if pregunta else None,
+        "preguntar_limite": {"gastado": s.gastado[Periodo.MES]} if pregunta else None,
         "linea_ayuda": str(comun.parametro(db, "juego_linea_ayuda", usuario.pais)),
-        "por_sortear": db.scalar(
-            select(func.count())
-            .select_from(Boleto)
-            .where(Boleto.titular_id == usuario.id, Boleto.estado == EstadoBoleto.VIGENTE)
-        )
-        or 0,
+        "por_sortear": s.por_sortear,
     }
 
 

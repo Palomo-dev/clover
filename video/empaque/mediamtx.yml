@@ -1,0 +1,23 @@
+# Solo entra RTMP, y solo quien tenga la clave de una señal abierta. Nada de esto sale de la red interna.
+logLevel: warn
+readTimeout: 10s
+writeTimeout: 10s
+writeQueueSize: 1024
+
+authMethod: http
+authHTTPAddress: http://127.0.0.1:9996/permiso
+
+api: yes
+apiAddress: 127.0.0.1:9997
+
+rtmp: yes
+rtmpAddress: :1935
+rtsp: no
+hls: no
+webrtc: no
+srt: no
+moq: no
+
+paths:
+  "~^vivo/[a-f0-9]{32}$":
+    overridePublisher: yes

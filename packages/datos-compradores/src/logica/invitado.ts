@@ -164,6 +164,10 @@ export function conInvitado<R extends RepositorioCompradores>(repo: R, almacen: 
       const r = await repo.rifador(id);
       return leer().siguiendo.includes(id) ? { ...r, loSigo: true } : r;
     },
+    async enVivo(id) {
+      const p = await repo.enVivo(id);
+      return p.mio || p.mioPendiente ? p : { ...p, loSigo: leer().siguiendo.includes(p.rifador.id) };
+    },
     async perfilComprador(id) {
       const p = await repo.perfilComprador(id);
       return leer().siguiendo.includes(p.id) ? { ...p, loSigo: true } : p;

@@ -147,11 +147,15 @@ def contar(clave: str, maximo: int, segundos: int = 60, error: ErrorClover | Non
     if obtener_settings().limite_consultas_minuto <= 0:
         return
     if maximo <= 0 or _consultar(_ANOTAR, clave, maximo=maximo, segundos=segundos) is None:
-        raise error or ErrorClover(
-            "DEMASIADAS_CONSULTAS",
-            "Hiciste muchas consultas seguidas. Espera 1 minuto y vuelve a intentarlo.",
-            estado_http=429,
-        )
+        raise error or muchas_seguidas()
+
+
+def muchas_seguidas() -> ErrorClover:
+    return ErrorClover(
+        "DEMASIADAS_CONSULTAS",
+        "Hiciste muchas consultas seguidas. Espera 1 minuto y vuelve a intentarlo.",
+        estado_http=429,
+    )
 
 
 def limitar(grupo: str, tope: int | None = None):  # type: ignore[no-untyped-def]

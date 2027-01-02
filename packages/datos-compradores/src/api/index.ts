@@ -46,6 +46,7 @@ import type {
   PreferenciasNotificacion,
   ResultadoPago,
   ResultadoSorteo,
+  Rifa,
   ReclamoCuenta,
   ArchivoDescargado,
   DocumentoDescarga,
@@ -65,6 +66,7 @@ import {
   type ClaveOperacion,
   type ConteosEnVivo,
   type CuentaSalida,
+  type FichaSalida,
   type NumerosRifa,
   type Operaciones,
   type RegistroJugador,
@@ -827,6 +829,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     return { rifa, rifador };
   }
 
+  /** La ficha que viene en la página del en vivo. De una ya sorteada falta el resultado: esa se pide completa. */
+  async function fichaDelVivo(ficha: unknown): Promise<Rifa | undefined> {
+    const f = ficha as FichaSalida | null | undefined;
+    if (!f || M.estadoRifaDe(f.estado) === 'sorteada') return undefined;
+    return M.rifaDe(f, undefined, await catalogoOpcional(), base);
+  }
+
   /** Recuerda las fichas pedidas durante una misma llamada (p. ej. varios boletos de una rifa). */
   function memoRifas() {
     const memo = new Map<string, ReturnType<typeof rifaCompleta>>();
@@ -1346,7 +1355,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     referenciaDe,
     usarIdioma: (i) => (idioma = i),
   };
-  const cuentaComunidad = { ...crearCuentaComunidad(contextoCuenta), ...crearControl(contextoCuenta), ...crearVivo({ ...contextoCuenta, pedirPublico }) };
+  const cuentaComunidad = { ...crearCuentaComunidad(contextoCuenta), ...crearControl(contextoCuenta), ...crearVivo({ ...contextoCuenta, pedirPublico, fichaDe: fichaDelVivo }) };
 
   // ---- Documentos -----------------------------------------------------------------------------
 

@@ -10,9 +10,9 @@
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useIsFocused } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
-import { destinoDelSalto, PRESENCIA_MS, SEGUIR_SALTANDO_MS, sesionReproductor, type SaltoVideo } from "@clover/datos-compradores";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, Platform, StyleSheet, View } from "react-native";
+import { caminoDeCambio, caminoParaAbrir, caminoQueSigue, destinoDelSalto, esperaReintento, leTocaAvisar, PRESENCIA_MS, REPARTO_CAMBIO_MS, SEGUIR_SALTANDO_MS, sesionReproductor, VigiaVideo, type SaltoVideo } from "@clover/datos-compradores";
 import { useRepositorio } from "@/datos/repositorio";
 import { useALaVista } from "@/navegacion/aLaVista";
 import { Icono } from "../locales/Icono";
@@ -175,19 +175,19 @@ export function VideoRifa(props: PropsVideoRifa) {
   return <Marcador {...props} />;
 }
 
-const REINTENTO_MS = 4_000;
-
-/** Avisa cada tanto que el reproductor sigue abierto, mientras la pantalla está a la vista. */
-function usePresencia(avisar: (sesion: string) => Promise<void>) {
+/** Avisa cada tanto que el reproductor sigue abierto, mientras la pantalla está a la vista. Con mucha gente, solo 1 de cada `unoDe`. */
+function usePresencia(avisar: (sesion: string) => Promise<void>, unoDe = 1) {
   const [sesion] = useState(sesionReproductor);
   const aLaVista = useALaVista();
-  const ultima = useRef(avisar);
+  const ultima = useRef({ avisar, unoDe });
   useEffect(() => {
-    ultima.current = avisar;
+    ultima.current = { avisar, unoDe };
   });
   useEffect(() => {
     if (!aLaVista) return;
-    const decir = () => void ultima.current(sesion).catch(() => undefined);
+    const decir = () => {
+      if (leTocaAvisar(sesion, ultima.current.unoDe)) void ultima.current.avisar(sesion).catch(() => undefined);
+    };
     decir();
     const reloj = setInterval(decir, PRESENCIA_MS);
     return () => clearInterval(reloj);
@@ -206,9 +206,9 @@ export function VideoEnVivo({ rifaId, fuente, silenciado, onSeVe }: { rifaId: st
  * El en vivo de un rifador, a pantalla completa. Si no está a la vista (otra pantalla encima, la app en segundo plano) se
  * suelta: ni suena ni gasta datos, y al volver entra en lo que está pasando y no donde quedó.
  */
-export function VideoDeRifador({ rifaId, ...resto }: { rifaId: string; fuente: string; silenciado: boolean; onSeVe: (seVe: boolean) => void; etiqueta: string }) {
+export function VideoDeRifador({ rifaId, unoDe, ...resto }: { rifaId: string; unoDe?: number; fuente: string; respaldo?: string; sinSenal?: string[]; silenciado: boolean; onSeVe: (seVe: boolean) => void; etiqueta: string }) {
   const repo = useRepositorio();
-  usePresencia((sesion) => repo.presenciaEnVivo(rifaId, sesion));
+  usePresencia((sesion) => repo.presenciaEnVivo(rifaId, sesion), unoDe);
   return useALaVista() ? <SenalTerca {...resto} ajuste="segun-video" /> : null;
 }
 
@@ -219,6 +219,10 @@ export function VideoGrabado({ fuente, etiqueta, onSeVe }: { fuente: string; eti
 
 interface PropsSenal {
   fuente: string;
+  /** La misma transmisión por otro camino: si el primero se corta o se congela, pasa solo a este. */
+  respaldo?: string;
+  /** A cuáles no les llega video, según el servidor. Sirve para escoger al abrir o al fallar. */
+  sinSenal?: string[];
   silenciado: boolean;
   onSeVe: (seVe: boolean) => void;
   etiqueta: string;
@@ -229,10 +233,30 @@ interface PropsSenal {
 
 function SenalTerca(props: PropsSenal) {
   const [intento, setIntento] = useState(0);
-  return <Senal key={`${props.fuente}|${intento}`} {...props} onFalla={() => setIntento((n) => n + 1)} />;
+  const fallas = useRef(0);
+  const { fuente, respaldo, sinSenal, controles } = props;
+  const caminos = { fuente, respaldo, sinSenal };
+  /* A quien está viendo por un camino no se le mueve mientras ese siga en la lista, aunque el servidor cambie el orden. */
+  const [camino, setCamino] = useState(() => caminoParaAbrir(caminos));
+  const senal = caminoQueSigue(camino, caminos);
+  if (senal !== camino) setCamino(senal);
+  const otro = caminoDeCambio(senal, caminos);
+  const alAndar = useCallback(() => {
+    fallas.current = 0;
+  }, []);
+  /* Con dos caminos, las dos primeras fallas seguidas prueban el otro de una vez; si ninguno sirve, se espacia. */
+  const alFallar = () => {
+    const van = fallas.current++;
+    return otro !== senal && van < 2 ? Math.random() * REPARTO_CAMBIO_MS : esperaReintento(van);
+  };
+  const otraVez = () => {
+    setCamino(otro);
+    setIntento((n) => n + 1);
+  };
+  return <Senal key={`${senal}|${intento}`} {...props} fuente={senal} vigilar={!controles} alAndar={alAndar} alFallar={alFallar} onFalla={otraVez} />;
 }
 
-function Senal({ fuente, silenciado, onSeVe, etiqueta, ajuste = "entero", controles = false, onFalla }: PropsSenal & { onFalla: () => void }) {
+function Senal({ fuente, silenciado, onSeVe, etiqueta, ajuste = "entero", controles = false, vigilar, alAndar, alFallar, onFalla }: Omit<PropsSenal, "respaldo" | "sinSenal"> & { /** Notar si se congela sin dar error. */ vigilar: boolean; /** Lleva un buen rato bien. */ alAndar: () => void; alFallar: () => number; onFalla: () => void }) {
   const espera = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [horizontal, setHorizontal] = useState(false);
   const enFoco = useIsFocused();
@@ -243,11 +267,32 @@ function Senal({ fuente, silenciado, onSeVe, etiqueta, ajuste = "entero", contro
   useEventListener(jugador, "playingChange", ({ isPlaying }) => {
     if (isPlaying) onSeVe(true);
   });
-  useEventListener(jugador, "statusChange", ({ status }) => {
-    if (status !== "error" || espera.current) return;
+  const fallo = () => {
+    if (espera.current) return;
     onSeVe(false);
-    espera.current = setTimeout(onFalla, REINTENTO_MS);
+    espera.current = setTimeout(onFalla, alFallar());
+  };
+  useEventListener(jugador, "statusChange", ({ status }) => {
+    if (status === "error") fallo();
   });
+  const ultimoFallo = useRef(fallo);
+  useEffect(() => {
+    ultimoFallo.current = fallo;
+  });
+  useEffect(() => {
+    if (!vigilar) return;
+    const vigia = new VigiaVideo();
+    const ronda = setInterval(() => {
+      /* Una llamada u otra app encima lo detienen: no es una falla. Al volver, sigue. */
+      if (AppState.currentState === "inactive" || AppState.currentState === "background") return vigia.descansa();
+      if (!jugador.playing) jugador.play();
+      vigia.va(jugador.currentTime);
+      if (jugador.bufferedPosition >= 0) vigia.llega(jugador.bufferedPosition);
+      if (vigia.quieto) ultimoFallo.current();
+      else if (vigia.sano) alAndar();
+    }, 1000);
+    return () => clearInterval(ronda);
+  }, [jugador, vigilar, alAndar]);
   useEventListener(jugador, "videoTrackChange", ({ videoTrack }) => {
     if (videoTrack?.size.width) setHorizontal(videoTrack.size.width > videoTrack.size.height);
   });

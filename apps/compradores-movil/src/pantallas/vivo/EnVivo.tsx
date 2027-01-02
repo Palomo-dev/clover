@@ -29,9 +29,12 @@ const Marco = ({ children, centrada }: { children: ReactNode; centrada?: boolean
 
 function Pagina({ rifaId }: { rifaId: string }) {
   const vivo = useEnVivo(rifaId);
-  const carga = useCarga((r) => r.rifa(rifaId), [rifaId]);
-  const ficha = carga.datos?.rifa ?? null;
   const { pagina, ahora, error } = vivo;
+  // La ficha viene con la página. Si no vino, se pide aparte.
+  const seVe = vivo.verRifa === "si";
+  const falta = seVe && pagina !== null && !pagina.ficha;
+  const carga = useCarga(async (r) => (falta ? (await r.rifa(rifaId)).rifa : null), [rifaId, falta]);
+  const ficha = seVe ? (pagina?.ficha ?? carga.datos ?? null) : null;
 
   if (pagina && !noExiste(error)) return ahora.enVivo ? <AlAire vivo={vivo} pagina={pagina} ahora={ahora} ficha={ficha} /> : <SinAire pagina={pagina} estado={ahora.estado} ficha={ficha} />;
   if (!error) return <Marco>{ESPERANDO}</Marco>;

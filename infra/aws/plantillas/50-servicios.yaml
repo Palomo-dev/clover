@@ -22,7 +22,15 @@ Parameters:
     MinValue: 1
     MaxValue: 6
     Description: >-
-      Copias de la API cuando hay mucha gente. Cada una abre hasta 30 conexiones; con db.t4g.micro no pasar de 2.
+      Copias de la API cuando hay mucha gente. Cada una abre hasta 35 conexiones; con db.t4g.micro no pasar de 2.
+  CopiasVivo:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 6
+    Description: >-
+      Copias de la API solo para quien mira un en vivo. 0 - no hay. Cada una abre hasta 35 conexiones, que se suman a las
+      de la API; con db.t4g.micro no pasar de 2 entre todas. Encender y apagar en el orden de infra/aws/LEEME.md.
   MaximoCompradores: { Type: Number, Default: 3, MinValue: 1, MaxValue: 10 }
   Ahorro:
     Type: String
@@ -34,6 +42,7 @@ Parameters:
 
 Conditions:
   ConAhorro: !Equals [!Ref Ahorro, "si"]
+  ConVivo: !Not [!Equals [!Ref CopiasVivo, 0]]
 
 Resources:
   Registro:
@@ -63,6 +72,30 @@ Resources:
           SecurityGroups: [!ImportValue clover-grupo-api]
       LoadBalancers: [{ ContainerName: api, ContainerPort: 8000, TargetGroupArn: !ImportValue clover-destino-api }]
       ServiceRegistries: [{ RegistryArn: !ImportValue clover-nombre-api }]
+
+  # La misma tarea de la API, pero solo le llega lo de quien mira (ReglaVivo en 30-entrada). Numero fijo de copias: la
+  # gente entra en segundos y el escalado tarda minutos.
+  ServicioVivo:
+    Type: AWS::ECS::Service
+    Condition: ConVivo
+    Properties:
+      ServiceName: vivo
+      Cluster: clover
+      TaskDefinition: !Ref TareaApi
+      DesiredCount: !Ref CopiasVivo
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 120
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!ImportValue clover-grupo-api]
+      LoadBalancers: [{ ContainerName: api, ContainerPort: 8000, TargetGroupArn: !ImportValue clover-destino-vivo }]
 
   # Uno solo. Al desplegar conviven unos segundos el viejo y el nuevo: cada trabajo toma su candado en la base y no se
   # repite.
@@ -276,6 +309,23 @@ Resources:
       Namespace: AWS/ApplicationELB
       MetricName: HealthyHostCount
       Dimensions: [{ Name: TargetGroup, Value: !ImportValue clover-destino-api-nombre }, { Name: LoadBalancer, Value: !ImportValue clover-balanceador-nombre }]
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!ImportValue clover-avisos-arn]
+      OKActions: [!ImportValue clover-avisos-arn]
+  AlarmaVivoCaido:
+    Type: AWS::CloudWatch::Alarm
+    Condition: ConVivo
+    Properties:
+      AlarmName: clover-vivo-caido
+      AlarmDescription: Ninguna copia para quien mira el en vivo responde.
+      Namespace: AWS/ApplicationELB
+      MetricName: HealthyHostCount
+      Dimensions: [{ Name: TargetGroup, Value: !ImportValue clover-destino-vivo-nombre }, { Name: LoadBalancer, Value: !ImportValue clover-balanceador-nombre }]
       Statistic: Minimum
       Period: 60
       EvaluationPeriods: 3

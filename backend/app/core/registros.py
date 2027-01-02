@@ -6,9 +6,8 @@ import time
 import uuid
 
 import structlog
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
-from starlette.responses import Response
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import obtener_settings
 
@@ -32,21 +31,30 @@ def configurar_registros() -> None:
     )
 
 
-class MiddlewarePeticion(BaseHTTPMiddleware):
+class MiddlewarePeticion:
     """Asigna un id a cada petición y registra método, ruta, estado y duración (sin cuerpos ni tokens)."""
 
-    async def dispatch(self, request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
-        id_peticion = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        id_peticion = Headers(scope=scope).get("x-request-id") or uuid.uuid4().hex[:16]
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(id_peticion=id_peticion)
         inicio = time.perf_counter()
-        respuesta = await call_next(request)
-        respuesta.headers["x-request-id"] = id_peticion
-        structlog.get_logger("clover.http").info(
-            "peticion",
-            metodo=request.method,
-            ruta=request.url.path,
-            estado=respuesta.status_code,
-            ms=round((time.perf_counter() - inicio) * 1000, 1),
-        )
-        return respuesta
+
+        async def enviar(mensaje: Message) -> None:
+            if mensaje["type"] == "http.response.start":
+                MutableHeaders(scope=mensaje)["x-request-id"] = id_peticion
+                structlog.get_logger("clover.http").info(
+                    "peticion",
+                    metodo=scope["method"],
+                    ruta=scope["path"],
+                    estado=mensaje["status"],
+                    ms=round((time.perf_counter() - inicio) * 1000, 1),
+                )
+            await send(mensaje)
+
+        await self.app(scope, receive, enviar)

@@ -207,6 +207,74 @@ def test_en_aws_se_pueden_conectar_los_sms_y_los_avisos() -> None:
     assert pide <= tiene, pide - tiene
 
 
+def test_en_aws_se_puede_conectar_el_en_vivo_propio_y_viene_apagado() -> None:
+    from app.modulos.en_vivo.estudio import ConfigSala, ConfigVideo
+
+    plantilla = _plantilla("40-tarea-api.yaml")
+    [api] = plantilla["Resources"]["Tarea"]["Properties"]["ContainerDefinitions"]
+    tiene = set(re.findall(r"CLOVER_[A-Z_]+", str(api["Environment"]) + str(api["Secrets"])))
+    pide = {f"CLOVER_{n.upper()}" for c in (ConfigSala, ConfigVideo) for n in c.model_fields}
+    variables = (PLANTILLAS.parents[1] / "env" / "VARIABLES.md").read_text("utf-8")
+    assert pide <= tiene and all(f"`{n}`" in variables for n in pide), pide - tiene
+    assert plantilla["Parameters"]["UsaVideoPropio"]["Default"] == "no"
+    assert plantilla["Parameters"]["VideoPrincipal"]["Default"] == "mux"
+    assert _plantilla("30-entrada.yaml")["Parameters"]["Sala"]["Default"] == "no"
+
+    video = _plantilla("60-video.yaml")
+    assert video["Parameters"]["Encender"]["Default"] == "no"
+    servicios = {n: r["Properties"] for n, r in video["Resources"].items() if r["Type"] == "AWS::ECS::Service"}
+    assert set(servicios) == {"ServicioSala", "ServicioMezcla", "ServicioEmpaque"}
+    for s in servicios.values():
+        assert s["DesiredCount"]["If"][0] == "Prendido" and s["DesiredCount"]["If"][2] == 0
+        assert s["DeploymentConfiguration"]["MaximumPercent"] == 100  # nunca dos a la vez
+        assert s["LaunchType"] == "FARGATE"
+    # Una alarma tambien se cobra, y avisaria de algo que esta apagado a proposito.
+    alarmas = [r for r in video["Resources"].values() if r["Type"] == "AWS::CloudWatch::Alarm"]
+    assert alarmas and all(a["Condition"] == "Prendido" for a in alarmas)
+    # Cada contenedor de mezcla toma un solo pedido: con uno adentro, lo que queda no alcanza para otro.
+    for procesador, m in video["Mappings"]["Mezcla"].items():
+        nucleos, costo = int(procesador) / 1024, float(m["Costo"])
+        assert costo <= nucleos and nucleos * 0.8 - costo < costo
+
+
+def test_del_en_vivo_propio_solo_el_video_de_las_camaras_entra_de_internet() -> None:
+    recursos = _plantilla("60-video.yaml")["Resources"]
+    abiertos = {
+        (n, r["IpProtocol"], r["FromPort"], r["ToPort"])
+        for n, g in recursos.items()
+        for r in g["Properties"].get("SecurityGroupIngress", [])
+        if "SourceSecurityGroupId" not in r
+    }
+    assert abiertos == {("GrupoSala", "udp", 7882, 7882), ("GrupoSala", "tcp", 7881, 7881)}
+    # Crear salas y mezclas no sale por el balanceador.
+    regla = _plantilla("30-entrada.yaml")["Resources"]["ReglaSala"]["Properties"]["Conditions"]
+    assert regla[1]["PathPatternConfig"]["Values"] == ["/rtc", "/rtc/*"]
+    # Las llaves van solo como secreto, y de un secreto que ya existe: la cuenta no deja crear otro.
+    texto = (PLANTILLAS / "60-video.yaml").read_text("utf-8")
+    assert "AWS::SecretsManager" not in texto
+    for r in recursos.values():
+        for c in r["Properties"].get("ContainerDefinitions", []):
+            claro = {e["Name"] for e in c.get("Environment", [])}
+            assert not {n for n in claro if re.search("LLAVE|SECRET|API_KEY", n)}
+
+
+def test_lo_que_una_plantilla_le_pide_a_otra_existe() -> None:
+    textos = {p.name: p.read_text("utf-8") for p in PLANTILLAS.glob("*.yaml")}
+    salen = {n for t in textos.values() for n in re.findall(r"Export: \{ Name: ([\w-]+) \}", t)}
+    for nombre, t in textos.items():
+        pide = set(re.findall(r"!ImportValue ([\w-]+)", t))
+        assert pide <= salen, (nombre, pide - salen)
+
+
+def test_la_imagen_del_empaque_no_frena_el_despliegue_si_no_se_usa() -> None:
+    for flujo in (".github/workflows/desplegar.yml", "infra/aws/github/desplegar.yml"):
+        pasos = (BACKEND.parent / flujo).read_text("utf-8")
+        assert pasos.index('"$CON_EMPAQUE" != si') < pasos.index("aws ecr describe-images")
+        assert "HEAD:video/empaque" in pasos[: pasos.index("docker build")]
+    cuenta = _plantilla("10-cuenta.yaml")["Resources"]
+    assert cuenta["RepoEmpaque"]["Properties"]["RepositoryName"] == "clover/empaque"
+
+
 def test_en_aws_la_api_no_usa_la_capacidad_que_amazon_puede_pedir_de_vuelta() -> None:
     servicios = _plantilla("50-servicios.yaml")["Resources"]
     baratos = {n for n, r in servicios.items() if "CapacityProviderStrategy" in r["Properties"]}
@@ -219,12 +287,69 @@ def test_en_aws_la_api_no_usa_la_capacidad_que_amazon_puede_pedir_de_vuelta() ->
 def test_el_cortafuegos_frena_por_direccion_y_la_entrada_lo_usa() -> None:
     reglas = json.loads((PLANTILLAS.parent / "cortafuegos.json").read_text(encoding="utf-8"))
     topes = {r["Name"]: r["Statement"]["RateBasedStatement"]["Limit"] for r in reglas["Rules"] if "Action" in r}
-    assert reglas["Scope"] == "CLOUDFRONT" and topes == {"ingreso-por-ip": 300, "todo-por-ip": 6000}
+    assert reglas["Scope"] == "CLOUDFRONT"
+    assert topes == {"ingreso-por-ip": 300, "todo-por-ip": 6000, "lo-que-reparte-la-red-por-ip": 60_000}
     entrada = _plantilla("30-entrada.yaml")
     assert entrada["Resources"]["Distribucion"]["Properties"]["DistributionConfig"]["WebACLId"] == {
         "Ref": "CortafuegosArn"
     }
     assert "CortafuegosArn" in entrada["Parameters"]
+
+
+def _frenos(ruta: str) -> dict[str, int]:
+    """Qué reglas por dirección cuentan esta ruta, como las lee el cortafuegos, y su tope en 5 minutos."""
+
+    def casa(s: dict) -> bool:
+        if "NotStatement" in s:
+            return not casa(s["NotStatement"]["Statement"])
+        if "RegexMatchStatement" in s:
+            return re.search(s["RegexMatchStatement"]["RegexString"], ruta) is not None
+        assert s["ByteMatchStatement"]["PositionalConstraint"] == "CONTAINS"
+        return s["ByteMatchStatement"]["SearchString"] in ruta.lower()
+
+    reglas = json.loads((PLANTILLAS.parent / "cortafuegos.json").read_text(encoding="utf-8"))["Rules"]
+    por_ip = {r["Name"]: r["Statement"]["RateBasedStatement"] for r in reglas if "Action" in r}
+    return {n: s["Limit"] for n, s in por_ip.items() if "ScopeDownStatement" not in s or casa(s["ScopeDownStatement"])}
+
+
+def test_mirar_un_en_vivo_desde_la_misma_direccion_no_impide_comprar() -> None:
+    """Cuarenta personas en la misma red piden el pulso 6.000 veces en 5 minutos: eso no le quita cupo a la compra."""
+    compra = _frenos("/rifas/RF-00001/reservas")
+    assert compra == {"todo-por-ip": 6000}
+    assert "ingreso-por-ip" in _frenos("/acceso/codigo") and "todo-por-ip" in _frenos("/acceso/codigo")
+    reglas = _plantilla("30-entrada.yaml")["Resources"]["Distribucion"]["Properties"]["DistributionConfig"]
+    guardadas = [r["PathPattern"].replace("*/en-vivo", "/rifas/*/en-vivo") for r in reglas["CacheBehaviors"]]
+    guardadas += ["/rifas/*/premios/*/fotos/*", "/rifas/*/video/portada"]  # caen en los mismos patrones
+    for ruta in (g.replace("*", "RF-00001") for g in guardadas):
+        frenos = _frenos(ruta)
+        assert not frenos.keys() & compra.keys(), ruta
+        [tope] = frenos.values()  # con tope propio: nada queda sin contar
+        # 300 personas detrás de la misma dirección, pidiendo el pulso cada 2 segundos.
+        assert tope >= 300 * 150
+    # Lo que no se guarda en la red sigue en la regla de siempre, también si imita el final de una ruta guardada.
+    for ruta in (
+        "/rifas/X/en-vivo",
+        "/rifas/X/en-vivo/presencia",
+        "/rifas/X/en-vivo/mio",
+        "/reservas/X/pagos",
+        "/rifas",
+        "/acceso/codigo/en-vivo/pulso",
+        "/rifas/X/fotos",
+        "/videos/X/vista",
+    ):
+        assert _frenos(ruta).get("todo-por-ip") == 6000, ruta
+
+
+def test_las_conexiones_de_la_api_caben_en_la_base() -> None:
+    """Dos copias de la API en `db.t4g.micro` (unas 80 conexiones) y lo que usa el proceso de trabajos."""
+    from app.core import db
+
+    parametros = _plantilla("50-servicios.yaml")["Parameters"]["MaximoApi"]
+    assert parametros["Default"] * db.POR_COPIA <= 70
+    grupos = (db.motor(), db.motor_aparte(), db.motor_en_vivo())
+    assert sum(m.pool.size() + m.pool._max_overflow for m in grupos) == db.POR_COPIA
+    assert f"hasta {db.POR_COPIA} conexiones" in parametros["Description"]
+    assert f"hasta {db.POR_COPIA} conexiones" in (PLANTILLAS.parent / "LEEME.md").read_text("utf-8")
 
 
 def test_el_despliegue_entrega_las_dos_tareas() -> None:

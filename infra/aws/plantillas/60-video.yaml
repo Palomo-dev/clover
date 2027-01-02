@@ -1,0 +1,440 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Clover 60 - En vivo propio. Sala (LiveKit), mezcla y empaque. APAGADO de fabrica - con Encender=no no corre ni se cobra
+  nada. Lo aplica una persona; GitHub no lo toca. Orden y costos en infra/aws/LEEME.md.
+
+# Camara -- wss --> CloudFront --> balanceador --> sala:7880          (30-entrada con Sala=si)
+# Camara -- video por UDP 7882, o TCP 7881 --> direccion publica de la sala
+# sala --> mezcla 1 --> Mux
+# sala --> mezcla 2 --> empaque --> R2 --> red de Cloudflare --> la gente
+#
+# Las mismas versiones y los mismos ajustes de video/compose.yaml; lo revisa video/pruebas/test_empaque.py.
+
+Parameters:
+  Encender:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: >-
+      si - prende la sala, la mezcla y el empaque, y se empieza a cobrar. no - los apaga; lo guardado en R2 se sigue viendo.
+      Apagar en pleno en vivo lo corta.
+  EnVivosALaVez:
+    Type: String
+    Default: "1"
+    AllowedValues: ["1", "2"]
+    Description: >-
+      Con 2 y ProcesadorMezcla=4096 son 20,5 procesadores. No caben en el tope de 12 de la cuenta - primero pedir mas.
+  ProcesadorMezcla:
+    Type: String
+    Default: "4096"
+    AllowedValues: ["2048", "4096"]
+    Description: >-
+      Por cada mezcla, y son dos por en vivo. En el computador uso 1,6 nucleos; en Amazon no se ha medido. Empezar con 4096 y
+      bajar a 2048 si en el ensayo no pasa de 40 por ciento.
+  Etiqueta:
+    Type: String
+    AllowedPattern: "[0-9a-f]{40}"
+    Description: Commit de la imagen clover/empaque que subio GitHub.
+  Dominio:
+    Type: String
+    AllowedPattern: "[a-z0-9-]+([.][a-z0-9-]+)+"
+  R2Direccion:
+    Type: String
+    Default: ""
+    AllowedPattern: "(https://[0-9a-f]{32}([.](eu|fedramp))?[.]r2[.]cloudflarestorage[.]com)?"
+    Description: Direccion S3 de la cuenta de Cloudflare, sin barra final.
+  R2Publico: { Type: String, Default: clover-en-vivo, Description: Balde que la gente ve por video.DOMINIO. }
+  R2Estado: { Type: String, Default: clover-en-vivo-estado, Description: Balde privado. Lo que el empaque anota para seguir si se reinicia. }
+  CloudflareZona:
+    Type: String
+    Default: ""
+    AllowedPattern: "([0-9a-f]{32})?"
+    Description: Id de la zona de DOMINIO. Con el se borra de la red un en vivo cortado.
+
+Rules:
+  PrenderPideR2:
+    RuleCondition: !Equals [!Ref Encender, "si"]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref R2Direccion, ""]]
+        AssertDescription: Falta R2Direccion.
+      - Assert: !Not [!Equals [!Ref CloudflareZona, ""]]
+        AssertDescription: Falta CloudflareZona. Sin ella, un en vivo cortado se seguiria viendo desde la red.
+
+Mappings:
+  # Dos mezclas por en vivo: una para Mux y otra para el empaque. Si una se dana, la otra sigue.
+  Cupo:
+    "1": { Mezclas: 2, Procesador: "2048", Memoria: "4096" }
+    "2": { Mezclas: 4, Procesador: "4096", Memoria: "8192" }
+  # Costo: lo que la mezcla aparta por cada pedido. Con estos, cada contenedor toma uno solo y al segundo le dice que no.
+  Mezcla:
+    "2048": { Memoria: "4096", Costo: "1.5" }
+    "4096": { Memoria: "8192", Costo: "2.5" }
+
+Conditions:
+  Prendido: !Equals [!Ref Encender, "si"]
+
+Resources:
+  Registro:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties: { LogGroupName: /clover/video, RetentionInDays: 30 }
+
+  # ---- Quien puede hablar con quien ---------------------------------------------------------------------------
+  GrupoMezcla:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Clover mezcla - no entra nadie
+      VpcId: !ImportValue clover-red
+      Tags: [{ Key: Name, Value: clover-mezcla }]
+  GrupoSala:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Clover sala - el video de las camaras entra de internet
+      VpcId: !ImportValue clover-red
+      SecurityGroupIngress:
+        # Lo unico abierto a internet. Sin un permiso firmado por la API, la sala no recibe nada.
+        - { Description: Video por UDP, IpProtocol: udp, FromPort: 7882, ToPort: 7882, CidrIp: 0.0.0.0/0 }
+        - { Description: Video por TCP si la red no deja UDP, IpProtocol: tcp, FromPort: 7881, ToPort: 7881, CidrIp: 0.0.0.0/0 }
+        - { Description: Entrada desde el balanceador, IpProtocol: tcp, FromPort: 7880, ToPort: 7880, SourceSecurityGroupId: !ImportValue clover-grupo-balanceador }
+        - { Description: La API crea salas y mezclas, IpProtocol: tcp, FromPort: 7880, ToPort: 7880, SourceSecurityGroupId: !ImportValue clover-grupo-api }
+        - { Description: La mezcla entra a la sala, IpProtocol: tcp, FromPort: 7880, ToPort: 7880, SourceSecurityGroupId: !Ref GrupoMezcla }
+        - { Description: La mezcla recibe los pedidos por Redis, IpProtocol: tcp, FromPort: 6379, ToPort: 6379, SourceSecurityGroupId: !Ref GrupoMezcla }
+      Tags: [{ Key: Name, Value: clover-sala }]
+  GrupoEmpaque:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Clover empaque - solo la mezcla y la API
+      VpcId: !ImportValue clover-red
+      SecurityGroupIngress:
+        - { Description: La senal de la mezcla, IpProtocol: tcp, FromPort: 1935, ToPort: 1935, SourceSecurityGroupId: !Ref GrupoMezcla }
+        - { Description: Lo que pide la API, IpProtocol: tcp, FromPort: 8090, ToPort: 8090, SourceSecurityGroupId: !ImportValue clover-grupo-api }
+      Tags: [{ Key: Name, Value: clover-empaque }]
+
+  # sala.clover.interno y empaque.clover.interno
+  NombreSala:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: sala
+      NamespaceId: !ImportValue clover-nombres-internos
+      DnsConfig: { RoutingPolicy: MULTIVALUE, DnsRecords: [{ Type: A, TTL: 10 }] }
+      HealthCheckCustomConfig: { FailureThreshold: 1 }
+  NombreEmpaque:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: empaque
+      NamespaceId: !ImportValue clover-nombres-internos
+      DnsConfig: { RoutingPolicy: MULTIVALUE, DnsRecords: [{ Type: A, TTL: 10 }] }
+      HealthCheckCustomConfig: { FailureThreshold: 1 }
+
+  # ---- Sala ---------------------------------------------------------------------------------------------------
+  # Redis va al lado, sin guardar nada: solo sirve para que la sala le pase los pedidos a la mezcla.
+  TareaSala:
+    Type: AWS::ECS::TaskDefinition
+    DependsOn: Registro
+    Properties:
+      Family: clover-sala
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: "512"
+      Memory: "1024"
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      # Sin ningun permiso en la cuenta, como las webs.
+      TaskRoleArn: !ImportValue clover-rol-tarea-web
+      ContainerDefinitions:
+        - Name: redis
+          Image: public.ecr.aws/docker/library/redis:7-alpine
+          Essential: true
+          Command: [redis-server, --save, "", --appendonly, "no"]
+          PortMappings: [{ ContainerPort: 6379, Protocol: tcp }]
+          HealthCheck: { Command: [CMD, redis-cli, ping], Interval: 10, Timeout: 3, Retries: 3 }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/video, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: redis }
+        - Name: sala
+          Image: livekit/livekit-server:v1.14.1
+          Essential: true
+          DependsOn: [{ ContainerName: redis, Condition: HEALTHY }]
+          # LiveKit pide la llave y el secreto en una sola variable; aqui llegan por separado.
+          EntryPoint: [sh, -c]
+          Command: ['export LIVEKIT_KEYS="$SALA_LLAVE: $SALA_SECRETO"; unset SALA_LLAVE SALA_SECRETO; exec /livekit-server']
+          StopTimeout: 30
+          PortMappings:
+            - { ContainerPort: 7880, Protocol: tcp }
+            - { ContainerPort: 7881, Protocol: tcp }
+            - { ContainerPort: 7882, Protocol: udp }
+          HealthCheck:
+            Command: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1:7880/ || exit 1"]
+            Interval: 15
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 30
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/video, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: sala }
+          Environment:
+            # La direccion publica cambia en cada encendida: la sala la averigua sola (use_external_ip, por STUN). La mezcla
+            # entra por la de adentro (advertise_internal_ip).
+            - Name: LIVEKIT_CONFIG
+              Value: |
+                port: 7880
+                redis: { address: "127.0.0.1:6379" }
+                rtc:
+                  tcp_port: 7881
+                  udp_port: 7882
+                  use_external_ip: true
+                  skip_external_ip_validation: true
+                  advertise_internal_ip: true
+                room: { auto_create: false }
+          Secrets:
+            - { Name: SALA_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_llave::"]] }
+            - { Name: SALA_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_secreto::"]] }
+  ServicioSala:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: sala
+      Cluster: clover
+      TaskDefinition: !Ref TareaSala
+      DesiredCount: !If [Prendido, 1, 0]
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 60
+      # Nunca dos a la vez, y que AWS no la pase de zona en pleno en vivo.
+      AvailabilityZoneRebalancing: DISABLED
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!Ref GrupoSala]
+      LoadBalancers: [{ ContainerName: sala, ContainerPort: 7880, TargetGroupArn: !ImportValue clover-destino-sala }]
+      ServiceRegistries: [{ RegistryArn: !GetAtt NombreSala.Arn }]
+
+  # ---- Mezcla -------------------------------------------------------------------------------------------------
+  # Sin Chrome: Fargate no da el permiso que Chrome pide para aislarse (SYS_ADMIN), y gasta la mitad.
+  TareaMezcla:
+    Type: AWS::ECS::TaskDefinition
+    DependsOn: Registro
+    Properties:
+      Family: clover-mezcla
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: !Ref ProcesadorMezcla
+      Memory: !FindInMap [Mezcla, !Ref ProcesadorMezcla, Memoria]
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      TaskRoleArn: !ImportValue clover-rol-tarea-web
+      ContainerDefinitions:
+        - Name: mezcla
+          Image: livekit/egress:v1.16.0
+          Essential: true
+          # Lo maximo que deja Fargate: al apagar, termina lo que este mandando.
+          StopTimeout: 120
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/video, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: mezcla }
+          Environment:
+            - Name: EGRESS_CONFIG_BODY
+              Value: !Sub
+                - |
+                  ws_url: ws://sala.clover.interno:7880
+                  redis: { address: "sala.clover.interno:6379" }
+                  cpu_cost: { room_composite_cpu_cost: ${Costo} }
+                  enable_template_sdk: true
+                  video_encoder_threads: 4
+                  logging: { level: info }
+                  latency:
+                    jitter_buffer_latency: 2s
+                    audio_mixer_latency: 2750ms
+                    pipeline_latency: 3s
+                - Costo: !FindInMap [Mezcla, !Ref ProcesadorMezcla, Costo]
+          Secrets:
+            - { Name: LIVEKIT_API_KEY, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_llave::"]] }
+            - { Name: LIVEKIT_API_SECRET, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_secreto::"]] }
+  ServicioMezcla:
+    Type: AWS::ECS::Service
+    # Sin Redis no arranca: espera a que la sala este sana.
+    DependsOn: ServicioSala
+    Properties:
+      ServiceName: mezcla
+      Cluster: clover
+      TaskDefinition: !Ref TareaMezcla
+      DesiredCount: !If [Prendido, !FindInMap [Cupo, !Ref EnVivosALaVez, Mezclas], 0]
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      AvailabilityZoneRebalancing: DISABLED
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!Ref GrupoMezcla]
+
+  # ---- Empaque ------------------------------------------------------------------------------------------------
+  # No guarda nada en la tarea: todo queda en R2, y si se reinicia sigue donde iba.
+  TareaEmpaque:
+    Type: AWS::ECS::TaskDefinition
+    DependsOn: Registro
+    Properties:
+      Family: clover-empaque
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: !FindInMap [Cupo, !Ref EnVivosALaVez, Procesador]
+      Memory: !FindInMap [Cupo, !Ref EnVivosALaVez, Memoria]
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      TaskRoleArn: !ImportValue clover-rol-tarea-web
+      ContainerDefinitions:
+        - Name: empaque
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/clover/empaque:${Etiqueta}"
+          Essential: true
+          StopTimeout: 30
+          LinuxParameters: { InitProcessEnabled: true, Capabilities: { Drop: [ALL] } }
+          PortMappings:
+            - { ContainerPort: 1935, Protocol: tcp }
+            - { ContainerPort: 8090, Protocol: tcp }
+          HealthCheck:
+            Command:
+              - CMD
+              - python3
+              - -c
+              - "import json,os,sys,urllib.request as u; r=u.Request('http://127.0.0.1:8090/salud',headers={'Authorization':'Bearer '+os.environ['CLOVER_VIDEO_LLAVE'].strip()}); sys.exit(0 if json.load(u.urlopen(r,timeout=4))['ok'] else 1)"
+            Interval: 15
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 30
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/video, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: empaque }
+          Environment:
+            - { Name: CLOVER_VIDEO_CUPO, Value: !Ref EnVivosALaVez }
+            - { Name: CLOVER_VIDEO_ENTRADA, Value: "rtmp://empaque.clover.interno:1935" }
+            - { Name: CLOVER_VIDEO_PUBLICA, Value: !Sub "https://video.${Dominio}" }
+            - { Name: CLOVER_VIDEO_ALMACEN, Value: s3 }
+            - { Name: CLOVER_VIDEO_S3_URL, Value: !Ref R2Direccion }
+            - { Name: CLOVER_VIDEO_S3_REGION, Value: auto }
+            - { Name: CLOVER_VIDEO_S3_BALDE, Value: !Ref R2Publico }
+            - { Name: CLOVER_VIDEO_S3_BALDE_ESTADO, Value: !Ref R2Estado }
+            - { Name: CLOVER_VIDEO_CF_ZONA, Value: !Ref CloudflareZona }
+          Secrets:
+            - { Name: CLOVER_VIDEO_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":video_llave::"]] }
+            - { Name: CLOVER_VIDEO_S3_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":r2_llave::"]] }
+            - { Name: CLOVER_VIDEO_S3_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":r2_secreto::"]] }
+            - { Name: CLOVER_VIDEO_CF_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":cloudflare_purga::"]] }
+  ServicioEmpaque:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: empaque
+      Cluster: clover
+      TaskDefinition: !Ref TareaEmpaque
+      DesiredCount: !If [Prendido, 1, 0]
+      LaunchType: FARGATE
+      PropagateTags: SERVICE
+      # Dos a la vez escribirian encima de la misma transmision.
+      AvailabilityZoneRebalancing: DISABLED
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!Ref GrupoEmpaque]
+      ServiceRegistries: [{ RegistryArn: !GetAtt NombreEmpaque.Arn }]
+
+  # ---- Alarmas: solo existen mientras esta prendido ---------------------------------------------------------------
+  AlarmaSalaCaida:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Prendido
+    DependsOn: ServicioSala
+    Properties:
+      AlarmName: clover-video-sala-caida
+      AlarmDescription: La sala del en vivo propio no esta corriendo. Los en vivos pasan a LiveKit, si tiene llaves.
+      Namespace: AWS/ECS
+      MetricName: LiveTaskCount
+      Dimensions: [{ Name: ClusterName, Value: clover }, { Name: ServiceName, Value: sala }]
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!ImportValue clover-avisos-arn]
+      OKActions: [!ImportValue clover-avisos-arn]
+  AlarmaMezclaCaida:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Prendido
+    DependsOn: ServicioMezcla
+    Properties:
+      AlarmName: clover-video-mezcla-caida
+      AlarmDescription: Falta alguna mezcla. Un en vivo puede estar saliendo por un solo camino.
+      Namespace: AWS/ECS
+      MetricName: LiveTaskCount
+      Dimensions: [{ Name: ClusterName, Value: clover }, { Name: ServiceName, Value: mezcla }]
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: !FindInMap [Cupo, !Ref EnVivosALaVez, Mezclas]
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!ImportValue clover-avisos-arn]
+      OKActions: [!ImportValue clover-avisos-arn]
+  AlarmaEmpaqueCaido:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Prendido
+    DependsOn: ServicioEmpaque
+    Properties:
+      AlarmName: clover-video-empaque-caido
+      AlarmDescription: El empaque no esta corriendo. La gente ve por Mux.
+      Namespace: AWS/ECS
+      MetricName: LiveTaskCount
+      Dimensions: [{ Name: ClusterName, Value: clover }, { Name: ServiceName, Value: empaque }]
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!ImportValue clover-avisos-arn]
+      OKActions: [!ImportValue clover-avisos-arn]
+  AlarmaMezclaProcesador:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Prendido
+    Properties:
+      AlarmName: clover-video-mezcla-procesador
+      AlarmDescription: Una mezcla lleva 3 minutos por encima del 85 por ciento. Sin procesador de sobra, la senal sale danada.
+      Namespace: AWS/ECS
+      MetricName: CPUUtilization
+      Dimensions: [{ Name: ClusterName, Value: clover }, { Name: ServiceName, Value: mezcla }]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 85
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue clover-avisos-arn]
+  # Para que no se quede prendido por olvido: es lo unico que cuesta de verdad.
+  AlarmaSigueEncendido:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Prendido
+    Properties:
+      AlarmName: clover-video-sigue-encendido
+      AlarmDescription: El en vivo propio lleva 6 horas encendido. Si no hay en vivos, apagarlo con Encender=no.
+      Namespace: AWS/ECS
+      MetricName: LiveTaskCount
+      Dimensions: [{ Name: ClusterName, Value: clover }, { Name: ServiceName, Value: sala }]
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 6
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue clover-avisos-arn]

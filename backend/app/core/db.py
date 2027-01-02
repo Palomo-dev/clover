@@ -33,7 +33,12 @@ class Base(DeclarativeBase):
     }
 
 
-CONEXIONES, CONEXIONES_EXTRA = 10, 20
+# Las que abre cada copia de la API, sumadas, son las que caben en la base de Amazon con dos copias (`POR_COPIA`; lo
+# cuida `tests/test_entrega.py`). Si se sube un grupo, se baja otro o se agranda la base.
+CONEXIONES, CONEXIONES_EXTRA = 10, 16
+APARTE, APARTE_EXTRA = 2, 3
+EN_VIVO, EN_VIVO_EXTRA = 2, 2
+POR_COPIA = CONEXIONES + CONEXIONES_EXTRA + APARTE + APARTE_EXTRA + EN_VIVO + EN_VIVO_EXTRA
 # Cuántas peticiones usan la base al mismo tiempo. Las demás hacen fila sin ocupar ni conexión ni hilo: si entraran
 # todas, unas tendrían la conexión y otras el hilo que la primera necesita para seguir, y se vencería la espera de
 # todas. Quedan libres unas conexiones para los trabajos de fondo y para cerrar las que van terminando.
@@ -43,6 +48,7 @@ _filas: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakKe
 
 _motor: Engine | None = None
 _motor_aparte: Engine | None = None
+_motor_en_vivo: Engine | None = None
 
 
 class Sesion(Session):
@@ -57,8 +63,8 @@ _fabrica: sessionmaker[Sesion] | None = None
 
 def configurar_motor(url: str | None = None) -> Engine:
     """Crea (o recrea) el motor. Las pruebas lo llaman con la base de pruebas."""
-    global _motor, _motor_aparte, _fabrica
-    for viejo in (_motor, _motor_aparte):
+    global _motor, _motor_aparte, _motor_en_vivo, _fabrica
+    for viejo in (_motor, _motor_aparte, _motor_en_vivo):
         if viejo is not None:
             viejo.dispose()
     _motor = create_engine(
@@ -72,17 +78,25 @@ def configurar_motor(url: str | None = None) -> Engine:
     )
     # Pocas conexiones para sentencias sueltas que se guardan de una vez mientras la petición ya tiene la suya. Con las
     # mismas de `_motor`, muchas peticiones a la vez se quedarían todas esperando la segunda conexión.
-    _motor_aparte = create_engine(
-        _motor.url,
+    _motor_aparte = _de_a_una(_motor, APARTE, APARTE_EXTRA)
+    # Mirar un en vivo (el pulso, la página de todos, los avisos y los me gusta) va por las suyas: con cien mil
+    # personas, ni le quita un turno a quien compra ni hace esperar los límites con los que se aparta un boleto.
+    _motor_en_vivo = _de_a_una(_motor, EN_VIVO, EN_VIVO_EXTRA)
+    _fabrica = sessionmaker(bind=_motor, class_=Sesion, expire_on_commit=False, autoflush=False)
+    return _motor
+
+
+def _de_a_una(principal: Engine, fijas: int, extra: int) -> Engine:
+    """Un grupo pequeño de conexiones donde cada sentencia se guarda sola."""
+    return create_engine(
+        principal.url,
         pool_pre_ping=True,
-        pool_size=2,
-        max_overflow=3,
+        pool_size=fijas,
+        max_overflow=extra,
         pool_timeout=5,
         isolation_level="AUTOCOMMIT",
         connect_args={"options": "-c timezone=America/Bogota -c statement_timeout=5000"},
     )
-    _fabrica = sessionmaker(bind=_motor, class_=Sesion, expire_on_commit=False, autoflush=False)
-    return _motor
 
 
 def motor() -> Engine:
@@ -99,8 +113,16 @@ def motor_aparte() -> Engine:
     return _motor_aparte
 
 
-def nueva_sesion(conexion: Connection | None = None) -> Session:
-    """Con `conexion`, la sesión no la suelta entre un commit y otro (los trabajos guardan ahí su candado)."""
+def motor_en_vivo() -> Engine:
+    if _motor_en_vivo is None:
+        configurar_motor()
+    assert _motor_en_vivo is not None
+    return _motor_en_vivo
+
+
+def nueva_sesion(conexion: Connection | Engine | None = None) -> Session:
+    """Con una conexión, la sesión no la suelta entre un commit y otro (los trabajos guardan ahí su candado). Con un
+    motor, usa las de ese grupo."""
     if _fabrica is None:
         configurar_motor()
     assert _fabrica is not None

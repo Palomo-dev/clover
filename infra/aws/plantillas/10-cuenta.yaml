@@ -124,6 +124,19 @@ Resources:
         LifecyclePolicyText: >-
           {"rules":[{"rulePriority":1,"description":"Deja las 15 ultimas","selection":{"tagStatus":"any",
           "countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}
+  # El empaque del en vivo propio (60-video). GitHub lo sube solo si el entorno tiene CON_EMPAQUE=si.
+  RepoEmpaque:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: clover/empaque
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Deja las 15 ultimas","selection":{"tagStatus":"any",
+          "countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}
 
   # ---- Despliegue desde GitHub ----------------------------------------------------------------------------------
   ProveedorGitHub:
@@ -176,6 +189,7 @@ Resources:
                   - !GetAtt RepoCompradores.Arn
                   - !GetAtt RepoRifadores.Arn
                   - !GetAtt RepoPanel.Arn
+                  - !GetAtt RepoEmpaque.Arn
               - Sid: ActualizarSoloDosPilas
                 Effect: Allow
                 Action:

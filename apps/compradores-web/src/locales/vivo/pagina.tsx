@@ -14,9 +14,11 @@ import { useEnVivo } from './usar-en-vivo';
 
 export function PaginaEnVivo({ rifaId }: { rifaId: string }) {
   const vivo = useEnVivo(rifaId);
-  const consulta = useConsulta((r) => r.rifa(rifaId), [rifaId]);
-  const ficha = consulta.estado === 'listo' ? consulta.datos.rifa : null;
   const { pagina, ahora, error } = vivo;
+  const seVe = vivo.verRifa === 'si';
+  // La ficha viene con la página. Si no vino, se pide aparte.
+  const consulta = useConsulta((r) => r.rifa(rifaId), [rifaId], { activa: seVe && pagina !== null && !pagina.ficha });
+  const ficha = seVe ? (pagina?.ficha ?? (consulta.estado === 'listo' ? consulta.datos.rifa : null)) : null;
 
   if (pagina && !(error instanceof ErrorDatos && error.codigo === 'no_encontrado'))
     return ahora.enVivo ? <AlAire vivo={vivo} pagina={pagina} ahora={ahora} ficha={ficha} /> : <SinAire pagina={pagina} estado={ahora.estado} ficha={ficha} />;
